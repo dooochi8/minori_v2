@@ -495,9 +495,17 @@ function addMembership(run, email, { organizationId, name, role = "member" }) {
   return { organizationId, name, role };
 }
 
+async function loadContracts() {
+  return import(pathToFileURL(path.join(repositoryRoot, "packages/contracts/dist/index.js")).href);
+}
+
 async function currentConsentVersions() {
-  const contracts = await import(pathToFileURL(path.join(repositoryRoot, "packages/contracts/dist/index.js")).href);
-  return contracts.CURRENT_CONSENT_VERSIONS;
+  return (await loadContracts()).CURRENT_CONSENT_VERSIONS;
+}
+
+async function grantExternalAi(run, email) {
+  const { EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION } = await loadContracts();
+  executeD1(run, `INSERT OR IGNORE INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) SELECT ${sqlString(randomUUID())}, id, 'external_ai', ${sqlString(EXTERNAL_AI_CONSENT_SCOPE)}, ${sqlString(EXTERNAL_AI_CONSENT_VERSION)}, ${Date.now()} FROM user WHERE email = ${sqlString(email)};`);
 }
 
 function countAccounts(run, statements) {
@@ -531,12 +539,13 @@ async function createAccount(run, options) {
     throw new Error(`登録APIが ${response.status} を返したが ${email} が作られていない。登録APIは回数制限の超過や入力の拒否でも 202 を返す。API のログを見る。`);
   }
   const garden = typeof options.garden === "string" ? addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
+  if (options.externalAi !== false) await grantExternalAi(run, email);
   return { email, password, name, verified, garden };
 }
 
 async function seedUser(options) {
   const run = await readRun(options["run-id"]);
-  const record = await createAccount(run, options);
+  const record = await createAccount(run, { ...options, externalAi: options["without-external-ai"] !== true });
   run.seeded.push(record);
   await writeRun(run);
   console.log(JSON.stringify(record, null, 2));
@@ -683,7 +692,7 @@ async function runScenario(name, options) {
     await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
     await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
   };
-  const registerVerified = async ({ name, email, password }) => {
+  const registerVerified = async ({ name, email, password, externalAi = true }) => {
     await page.goto("/register");
     await page.getByLabel("お名前", { exact: true }).fill(name);
     await page.getByLabel("メールアドレス", { exact: true }).fill(email);
@@ -697,6 +706,7 @@ async function runScenario(name, options) {
     const status = await login({ email, password });
     if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
     await signedInHome();
+    if (externalAi) await grantExternalAi(run, email);
   };
   const note = (heading, lines) => { result.notes.push({ heading, lines: [...lines] }); };
   const account = (selector) => {
@@ -712,9 +722,10 @@ async function runScenario(name, options) {
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
     const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
+    const feedbackRows = (user) => parseD1Json(executeD1(run, `SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`, { json: true }));
     await playScenario(page, {
       capture,
-      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, note, options, ...checks }),
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, feedbackRows, note, options, ...checks }),
     });
   } catch (error) {
     result.status = "failed";
@@ -1086,7 +1097,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
   launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
   doctor     [--run-id ID]
-  seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
+  seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member] [--without-external-ai]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record] [--axe]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
   suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M] [--axe]

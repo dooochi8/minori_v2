@@ -59,6 +59,10 @@ const migrationNames = [
   "0029_organization-applications.sql",
   "0030_organization-feature-suspensions.sql",
   "0031_geki-drafts.sql",
+  "0032_feedback-submissions.sql",
+  "0033_account-deletion.sql",
+  "0034_external-ai-consent.sql",
+  "0035_artifact-usage-events.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -798,4 +802,181 @@ test("drafts, saved versions and shares survive the geki migration and geki beco
   assert.equal(cascaded[0].results[0].count, 0);
   assert.equal(cascaded[1].results[0].count, 1);
   assert.equal(cascaded[2].results[0].count, 2);
+});
+
+test("feedback submissions keep the rating apart from the provided snapshot and drop with the user", (t) => {
+  const scenario = createScenario(t, migrationNames);
+  applyMigrations(scenario);
+  const insert = (id, runId, rating, consentId, snapshot, expiresAtMs = snapshot === null ? null : 10) =>
+    `INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, snapshot_expires_at_ms, created_at_ms, updated_at_ms) VALUES ('${id}', 'user-1', 'org-1', '${runId}', ${rating}, ${consentId === null ? "NULL" : `'${consentId}'`}, ${snapshot === null ? "NULL" : `'${snapshot}'`}, ${expiresAtMs ?? "NULL"}, 1, 2);`;
+  executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms) VALUES ('consent-1', 'user-1', 'quality_improvement', 'run-low', '2026-12-16', 1, NULL);",
+    insert("rating-only", "run-high", 1, null, null),
+    insert("provided", "run-low", -1, "consent-1", "{}"),
+    insert("withdrawn", "run-low-2", -1, "consent-1", null),
+  ].join(" "));
+  for (const statement of [
+    insert("zero", "run-a", 0, null, null),
+    insert("five", "run-b", 5, null, null),
+    insert("high-with-consent", "run-c", 1, "consent-1", null),
+    insert("snapshot-without-consent", "run-d", -1, null, "{}"),
+    insert("empty-snapshot", "run-e", -1, "consent-1", ""),
+    insert("duplicate-run", "run-high", -1, null, null),
+    insert("blank-run", "", 1, null, null),
+    insert("unknown-consent", "run-f", -1, "consent-missing", "{}"),
+    insert("snapshot-without-expiry", "run-i", -1, "consent-1", "{}", null),
+    insert("expiry-without-snapshot", "run-j", -1, "consent-1", null, 10),
+    insert("expiry-before-update", "run-k", -1, "consent-1", "{}", 2),
+    "INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, created_at_ms, updated_at_ms) VALUES ('backwards', 'user-1', 'org-1', 'run-h', 1, 2, 1);",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 3);
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 0);
+});
+
+test("consent records and provided feedback survive the external AI consent migration, which stays append-only", (t) => {
+  const beforeExternalAi = migrationNames.indexOf("0034_external-ai-consent.sql");
+  const scenario = createScenario(t, migrationNames.slice(0, beforeExternalAi));
+  applyMigrations(scenario);
+  const consent = (id, purpose, scope) =>
+    `INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms) VALUES ('${id}', 'user-1', '${purpose}', '${scope}', 'v1', 1, NULL);`;
+  executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    consent("terms-1", "terms_privacy", "terms"),
+    consent("quality-1", "quality_improvement", "run-low"),
+    "INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, snapshot_expires_at_ms, created_at_ms, updated_at_ms) VALUES ('provided', 'user-1', 'org-1', 'run-low', -1, 'quality-1', '{}', 10, 1, 2);",
+  ].join(" "));
+  const rejectedBefore = executeSql(scenario, consent("external-old", "external_ai", "ai_providers"), { allowFailure: true });
+  assert.notEqual(rejectedBefore.status, 0);
+  assert.match(`${rejectedBefore.stdout}\n${rejectedBefore.stderr}`, /constraint failed/u);
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeExternalAi]), path.join(scenario.migrations, migrationNames[beforeExternalAi]));
+  applyMigrations(scenario);
+
+  const kept = query(scenario, "SELECT id, purpose FROM consent_records ORDER BY id; SELECT id, consent_id, snapshot_content FROM feedback_submissions;");
+  assert.deepEqual(kept[0].results, [{ id: "quality-1", purpose: "quality_improvement" }, { id: "terms-1", purpose: "terms_privacy" }]);
+  assert.deepEqual(kept[1].results, [{ id: "provided", consent_id: "quality-1", snapshot_content: "{}" }]);
+
+  executeSql(scenario, consent("external-1", "external_ai", "ai_providers"));
+  for (const statement of [
+    consent("unknown-purpose", "marketing", "ai_providers"),
+    "UPDATE consent_records SET purpose = 'terms_privacy' WHERE id = 'external-1';",
+    "DELETE FROM consent_records WHERE id = 'external-1';",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed|CONSENT_RECORD_APPEND_ONLY/u);
+  }
+  executeSql(scenario, "UPDATE consent_records SET withdrawn_at_ms = 5 WHERE id = 'external-1';");
+  assert.deepEqual(query(scenario, "SELECT withdrawn_at_ms FROM consent_records WHERE id = 'external-1';")[0].results, [{ withdrawn_at_ms: 5 }]);
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  const dropped = query(scenario, "SELECT COUNT(*) AS count FROM consent_records; SELECT COUNT(*) AS count FROM feedback_submissions;");
+  assert.equal(dropped[0].results[0].count, 0);
+  assert.equal(dropped[1].results[0].count, 0);
+});
+
+test("deletion jobs allow one pending account deletion per user and outlive the purged user with a tombstone", (t) => {
+  const scenario = createScenario(t, migrationNames);
+  applyMigrations(scenario);
+  const tombstone = ({ id = "account:user-2:user_request", organization = "NULL", user = "user-2", type = "account", resource = "user-2", cause = "user_request", deadline = "'2026-12-16T00:00:00.000Z'", job = "'purged-1'" } = {}) =>
+    `INSERT INTO deletion_tombstones (id, organization_id, user_id, resource_type, resource_id, cause, requested_at, cancellation_deadline, purge_due_at, d1_completed_at, job_id) VALUES ('${id}', ${organization}, '${user}', '${type}', '${resource}', '${cause}', '2026-11-16T00:00:00.000Z', ${deadline}, '2026-12-16T00:00:00.000Z', '2026-12-16T01:00:00.000Z', ${job});`;
+  const job = (id, userId, key, status, cancelled = "NULL", purged = "NULL", scope = "account") =>
+    `INSERT INTO deletion_jobs (id, scope, user_id, idempotency_key, status, requested_at_ms, purge_at_ms, cancelled_at_ms, purged_at_ms) VALUES ('${id}', '${scope}', '${userId}', '${key}', '${status}', 100, 200, ${cancelled}, ${purged});`;
+  executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    job("pending-1", "user-1", "deletion-key-000001", "pending"),
+    job("cancelled-1", "user-1", "deletion-key-000002", "cancelled", 150),
+    job("purged-1", "user-2", "deletion-key-000003", "purged", "NULL", 200),
+    tombstone(),
+    tombstone({ id: "ai-run-input:run-1:retention_expired", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-1", cause: "retention_expired", deadline: "NULL", job: "NULL" }),
+  ].join(" "));
+  for (const statement of [
+    job("pending-2", "user-1", "deletion-key-000004", "pending"),
+    job("same-key", "user-1", "deletion-key-000001", "cancelled", 150),
+    job("short-key", "user-3", "short", "pending"),
+    job("conversation", "user-3", "deletion-key-000005", "pending", "NULL", "NULL", "conversation"),
+    job("unknown-status", "user-3", "deletion-key-000006", "waiting"),
+    job("cancel-after-deadline", "user-3", "deletion-key-000007", "cancelled", 200),
+    job("purged-early", "user-3", "deletion-key-000008", "purged", "NULL", 199),
+    job("pending-with-cancel", "user-3", "deletion-key-000009", "pending", 150),
+    "INSERT INTO deletion_jobs (id, scope, user_id, idempotency_key, status, requested_at_ms, purge_at_ms) VALUES ('backwards', 'account', 'user-3', 'deletion-key-000010', 'pending', 200, 100);",
+    "UPDATE deletion_jobs SET last_purge_attempt_at_ms = 150 WHERE id = 'pending-1';",
+    tombstone({ id: "account:user-2:again" }),
+    tombstone({ id: "conversation-1", type: "conversation", resource: "c-1" }),
+    tombstone({ id: "account-retention", user: "user-4", resource: "user-4", cause: "retention_expired" }),
+    tombstone({ id: "account-missing-job", user: "user-4", resource: "user-4", job: "'missing-job'" }),
+    tombstone({ id: "account-without-job", user: "user-4", resource: "user-4", job: "NULL" }),
+    tombstone({ id: "account-other-user", user: "user-4", resource: "user-5" }),
+    tombstone({ id: "account-in-garden", user: "user-4", resource: "user-4", organization: "'garden-1'" }),
+    tombstone({ id: "account-without-deadline", user: "user-4", resource: "user-4", deadline: "NULL" }),
+    tombstone({ id: "input-without-garden", user: "user-1", type: "ai_run_input", resource: "run-2", cause: "retention_expired", deadline: "NULL", job: "NULL" }),
+    tombstone({ id: "input-with-job", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-3", cause: "retention_expired", deadline: "NULL" }),
+    tombstone({ id: "input-with-deadline", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-4", cause: "retention_expired", job: "NULL" }),
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM deletion_jobs;")[0].results[0].count, 3);
+  const removeJob = executeSql(scenario, "DELETE FROM deletion_jobs WHERE id = 'purged-1';", { allowFailure: true });
+  assert.notEqual(removeJob.status, 0, "tombstone の元の依頼は消せない");
+});
+
+test("organization states survive the test-garden flag migration and usage events keep one row per artifact and kind", (t) => {
+  const beforeFlag = migrationNames.indexOf("0035_artifact-usage-events.sql");
+  const scenario = createScenario(t, migrationNames.slice(0, beforeFlag));
+  applyMigrations(scenario);
+  executeSql(scenario, [
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1);",
+    "INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('org-1', 'active', 3, 1, 2), ('org-2', 'suspended', 1, 1, 1);",
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    "INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-1', 'org-1', 'user-1', 'owner', 1);",
+    "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('member-1', 'org-1', 'user-1', 'active', 1, 1, 1);",
+  ].join(" "));
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeFlag]), path.join(scenario.migrations, migrationNames[beforeFlag]));
+  applyMigrations(scenario);
+
+  const kept = query(scenario, "SELECT organization_id, status, is_test, version FROM organization_states ORDER BY organization_id; SELECT COUNT(*) AS count FROM membership_states;");
+  assert.deepEqual(kept[0].results, [
+    { organization_id: "org-1", status: "active", is_test: 0, version: 3 },
+    { organization_id: "org-2", status: "suspended", is_test: 0, version: 1 },
+  ]);
+  assert.equal(kept[1].results[0].count, 1);
+
+  const event = (artifactId, kind, occurredAtMs = 10) => `INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', '${artifactId}', '${kind}', 'mail', ${occurredAtMs});`;
+  executeSql(scenario, [
+    "UPDATE organization_states SET is_test = 1 WHERE organization_id = 'org-2';",
+    event("result-1", "generated"),
+    event("result-1", "copy"),
+    event("result-1", "save"),
+    event("result-1", "share"),
+    "INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', 'result-1', 'copy', 'mail', 20) ON CONFLICT DO NOTHING;",
+  ].join(" "));
+  for (const statement of [
+    "UPDATE organization_states SET is_test = 2 WHERE organization_id = 'org-1';",
+    event("result-1", "copy", 30),
+    event("result-2", "download"),
+    event("", "generated"),
+    event("result-3", "generated", -1),
+    "INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', 'result-4', 'generated', ' ', 10);",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  const events = query(scenario, "SELECT event, occurred_at_ms FROM artifact_usage_events ORDER BY event; SELECT organization_id, is_test FROM organization_states ORDER BY organization_id;");
+  assert.deepEqual(events[0].results, [
+    { event: "copy", occurred_at_ms: 10 },
+    { event: "generated", occurred_at_ms: 10 },
+    { event: "save", occurred_at_ms: 10 },
+    { event: "share", occurred_at_ms: 10 },
+  ]);
+  assert.deepEqual(events[1].results, [{ organization_id: "org-1", is_test: 0 }, { organization_id: "org-2", is_test: 1 }]);
 });

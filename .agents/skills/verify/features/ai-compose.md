@@ -19,6 +19,7 @@ Core 6 の各Appは、材料を入力し、個人情報の確認を経て実行�
 - `compose-image-prep` `/image-prep`「画像を準備する」。1枚の画像の準備。
 - `compose-privacy` 全Appで見出し「個人情報の確認」とボタン「確認へ進む」「確認して続ける」。
 - `compose-leave-guard` 入力中に離れると確認を出す（「編集を続ける」）。
+- `compose-external-ai` 全Appで免責「AIの結果は下書きです。…緊急時の対応の代わりにはなりません。」を出す。外部AI送信の許可（`external_ai`）がない利用者には、入力欄の代わりに区画「外部のAI事業者へ送る許可」（送り先は「外部のAI事業者（Google・Anthropic）」）とボタン「許可してAIを使う」を出す。許可は `/settings` のカード「外部のAI事業者へ送る許可」で取り消せ、ログアウトしない。許可がない受付はAPIが403（`EXTERNAL_AI_CONSENT_REQUIRED`）。seed-user と drive の `registerVerified` は既定で許可を記録する（`seed({ externalAi: false })` で外す）。
 
 ## How to get to it (user POV)
 
@@ -33,6 +34,7 @@ Preconditions:
 
 - `seed-user --verified --garden 検証ひまわり園 --role owner` 済み。
 
+- **外部AI送信の許可と免責。** `node scripts/verify-app.mjs run ai-external-consent`。許可していない新しい利用者で6画面を開き、区画「外部のAI事業者へ送る許可」と免責が出て入力欄（form）が出ないこと、AI受付のPOSTが0件であることを確かめる。`mail` で「許可してAIを使う」を押すと POST /api/v1/consents が201で入力欄が出て、ほかの5画面も入力欄と免責になる。`/settings` で「許可を取り消す」を2回（確認）押すと取り消しAPIが200で「許可していません」になりログインは続き、`mail` でまた許可を求める。`/legal/privacy` の表「外部の事業者に送る情報」に Google LLC（Gemini API）と Anthropic, PBC（Claude API）の行があり、有料の API を学習に使わない条件で使う旨の文がある。
 - **全入力画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。7画面それぞれのタイトルとスクリーンショットを残す。
 - **実行の成功。** `launch --synthetic` と `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run ai-mail-generate`。最初に `mail` のテキストエリア「返信で伝える要点」の入力例が改行されて表示され、「\n」の文字が出ないことを確かめる。`mail › ボタン「確認へ進む」`「確認して続ける」で「入力内容を確認しました」、`mail › ボタン「返信文面を生成」`で受付202、合成Providerの件名「園庭開放の中止について」が「生成した返信文面」に出る。下書きエディタ（「下書きの編集と保存」）がエラーなしで開き、「下書きを保存しました。」になる。「園内に共有」を押すと「共有snapshot」に件名と本文が見出しつきで出て、JSONや共有IDは出ない。確かめたら「共有を解除」する。続けて `runs` の一覧と `run` の「結果本文」を確かめる。
 - **メール返信の画面順。** `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run ai-mail-order` を、`launch` と `launch --synthetic` の両方で実行する。上から「返信の材料を入力」、確認の結果、「返信文面の生成」の順に並び、手動の編集欄は最初は閉じていてボタン「件名と本文を自分で書く」（aria-expanded）で開く。生成なしの run ではボタン「返信文面を生成（準備中）」が押せず、説明が手動で書く入口を案内する。件名を入力している間は入口が押せず（位置は動かない）、空にすると再び押せて、押すと空の編集欄が閉じる。`--synthetic` の run では生成の下に「生成した返信文面」、その下に「下書きの編集と保存」が出て、手動で書く入口は消える。

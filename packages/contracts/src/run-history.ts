@@ -58,3 +58,10 @@ export function parseAiRunHistoryEntryChange(value: unknown): AiRunHistoryEntryC
 export function aiRunHistoryTitleRule(): string {
   return `タイトルは1〜${AI_RUN_HISTORY_TITLE_MAX_LENGTH}文字で入力してください。`;
 }
+
+const RUN_ID_MAX_LENGTH = 128;
+const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u;
+
+export function isRunIdentifier(value: unknown): value is string {
+  return typeof value === "string" && value.length <= RUN_ID_MAX_LENGTH && RUN_ID_PATTERN.test(value);
+}

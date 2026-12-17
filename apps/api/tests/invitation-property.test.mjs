@@ -5,6 +5,7 @@ import test from "node:test";
 import fc from "fast-check";
 import { Miniflare } from "miniflare";
 
+import { SESSION_ABSOLUTE_MS } from "../dist/domain/session-deadlines.js";
 import { createInvitationRouter } from "../dist/transport/tenancy/invitation-router.js";
 import { fuzzOptions } from "../../../tests/helpers/fuzz-runs.mjs";
 import { createSerializedInterleaving } from "../../../tests/helpers/serialized-interleaving.mjs";
@@ -83,14 +84,19 @@ async function createScenario(environment, index) {
     database.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES (?,?,?,'owner',?)").bind(`member-${ids.owner}`, ids.garden, ids.owner, now),
     database.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES (?,?,?,'active',1,?,?)").bind(`member-${ids.owner}`, ids.garden, ids.owner, now, now),
     database.prepare("INSERT INTO session (id,expires_at,token,created_at,updated_at,user_id) VALUES (?,?,?,?,?,?), (?,?,?,?,?,?)")
-      .bind(`session-${ids.owner}`, now + 10 * TTL_MS, `token-${ids.owner}`, now, now, ids.owner, `session-${ids.recipient}`, now + 10 * TTL_MS, `token-${ids.recipient}`, now, now, ids.recipient),
+      .bind(`session-${ids.owner}`, now + SESSION_ABSOLUTE_MS, `token-${ids.owner}`, now, now, ids.owner, `session-${ids.recipient}`, now + SESSION_ABSOLUTE_MS, `token-${ids.recipient}`, now, now, ids.recipient),
   ]);
   return ids;
 }
 
+async function startFreshSession(database, userId, now) {
+  await database.prepare("UPDATE session SET created_at = ?, updated_at = ?, expires_at = ? WHERE user_id = ?")
+    .bind(now, now, now + SESSION_ABSOLUTE_MS, userId).run();
+}
+
 async function call(environment, userId, path, { method = "POST", body, database = environment.database } = {}) {
   const { router, clock } = environment;
-  await environment.database.prepare("UPDATE session SET updated_at = ? WHERE user_id = ?").bind(clock.now, userId).run();
+  await startFreshSession(environment.database, userId, clock.now);
   const headers = new Headers({ origin: ORIGIN, "idempotency-key": `operation-${crypto.randomUUID()}`, [ACTOR_HEADER]: userId });
   if (body !== undefined) headers.set("content-type", "application/json");
   const response = await router.request(new Request(`${ORIGIN}${path}`, {
@@ -198,6 +204,7 @@ test("ランダムな操作列で、招待の状態は図の辺に沿って変�
       [[{ kind: "resend" }, { kind: "acceptOld" }, { kind: "acceptLatest" }]],
       [[{ kind: "expire" }, { kind: "acceptLatest" }, { kind: "resend" }, { kind: "acceptLatest" }]],
       [[{ kind: "expire" }, { kind: "acceptLatest" }, { kind: "revoke" }, { kind: "resend" }]],
+      [[{ kind: "expire" }, { kind: "expire" }, { kind: "expire" }, { kind: "expire" }, { kind: "expire" }, { kind: "resend" }]],
     ],
   }));
   const expected = edgeKeys(chart.edges, { includeTerminals: true })

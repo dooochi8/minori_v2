@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
+import {
+  CURRENT_CONSENT_VERSIONS as consents,
+  EXTERNAL_AI_CONSENT_SCOPE,
+  EXTERNAL_AI_CONSENT_VERSION,
+} from "@minori/contracts";
 import { Miniflare } from "miniflare";
 
 import { Hono } from "hono";
@@ -26,6 +30,9 @@ const MIGRATIONS = [
   "0008_auth-email-rate-limits.sql",
   "0022_consent-records.sql",
   "0025_two-factor.sql",
+  "0032_feedback-submissions.sql",
+  "0033_account-deletion.sql",
+  "0034_external-ai-consent.sql",
 ];
 
 async function applyMigration(database, name) {
@@ -146,6 +153,47 @@ test("registration consent is listed only to its owner and opens the normal API"
     0,
   );
   assert.equal((await fixture.call("/api/v1/consents")).status, 401);
+});
+
+test("external AI consent keeps purpose, version and time, needs the current terms, and withdraws without logging out", async (t) => {
+  const fixture = await createFixture(t);
+  const userId = await register(fixture, "external733@example.test");
+  const cookie = await signIn(fixture, "external733@example.test");
+  const external = { purpose: "external_ai", resource_scope: EXTERNAL_AI_CONSENT_SCOPE, consent_version: EXTERNAL_AI_CONSENT_VERSION };
+
+  const outdated = await fixture.call("/api/v1/consents", { cookie, body: { ...external, consent_version: "2026-12-16.google" } });
+  assert.equal(outdated.status, 409);
+  assert.equal((await outdated.json()).code, "CONSENT_VERSION_OUTDATED");
+  assert.equal((await fixture.call("/api/v1/consents", { cookie, body: { ...external, resource_scope: "terms" } })).status, 400);
+
+  const created = await fixture.call("/api/v1/consents", { cookie, body: external });
+  assert.equal(created.status, 201);
+  const record = await created.json();
+  assert.deepEqual(
+    { purpose: record.purpose, actor_user_id: record.actor_user_id, resource_scope: record.resource_scope, consent_version: record.consent_version, withdrawn_at: record.withdrawn_at },
+    { ...external, actor_user_id: userId, withdrawn_at: null },
+  );
+  assert.ok(!Number.isNaN(Date.parse(record.recorded_at)));
+  const again = await fixture.call("/api/v1/consents", { cookie, body: external });
+  assert.equal(again.status, 201);
+  assert.equal((await again.json()).id, record.id);
+
+  const withdrawn = await fixture.call(`/api/v1/consents/${record.id}/withdraw`, { cookie, body: {} });
+  assert.equal(withdrawn.status, 200);
+  assert.equal(withdrawn.headers.get("set-cookie"), null);
+  const withdrawnRecord = await withdrawn.json();
+  assert.equal(withdrawnRecord.id, record.id);
+  assert.ok(!Number.isNaN(Date.parse(withdrawnRecord.withdrawn_at)));
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { cookie }));
+  const listed = (await (await fixture.call("/api/v1/consents", { cookie })).json()).consents.filter((item) => item.purpose === "external_ai");
+  assert.deepEqual(listed.map((item) => [item.id, item.consent_version, item.withdrawn_at !== null]), [[record.id, EXTERNAL_AI_CONSENT_VERSION, true]]);
+
+  const terms = (await (await fixture.call("/api/v1/consents", { cookie })).json()).consents.find((item) => item.resource_scope === "terms");
+  assert.equal((await fixture.call(`/api/v1/consents/${terms.id}/withdraw`, { cookie, body: {} })).status, 200);
+  const reSignedIn = await signIn(fixture, "external733@example.test");
+  const blocked = await fixture.call("/api/v1/consents", { cookie: reSignedIn, body: external });
+  assert.equal(blocked.status, 403);
+  assert.deepEqual(await blocked.json(), CONSENT_REQUIRED);
 });
 
 test("withdrawing logs out everywhere and blocks the API until the user agrees again", async (t) => {
@@ -275,13 +323,14 @@ test("consent records are append-only and keep no document text or network data"
 });
 
 test("a failed registration consent write still accepts the account and the gate asks for consent", async (t) => {
-  const fixture = await createFixture(t, MIGRATIONS.filter((name) => name !== "0022_consent-records.sql"));
+  const fixture = await createFixture(t, MIGRATIONS.filter((name) => name !== "0022_consent-records.sql" && name !== "0034_external-ai-consent.sql"));
   const registration = await fixture.call("/api/auth/sign-up/email", {
     body: { name: "Consent Teacher", email: "hookfail563@example.test", password, consents },
   });
   assert.equal(registration.status, 202);
   assert.equal((await registration.json()).status, "verification_required");
   await applyMigration(fixture.database, "0022_consent-records.sql");
+  await applyMigration(fixture.database, "0034_external-ai-consent.sql");
   const token = new URL(fixture.deliveries.at(-1).verificationUrl).searchParams.get("token");
   assert.equal((await fixture.call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
   const cookie = await signIn(fixture, "hookfail563@example.test");

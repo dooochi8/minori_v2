@@ -7,6 +7,7 @@ import { CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS as consents, publishFea
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { INVITATION_RESEND_INTERVAL_MS } from "../dist/domain/tenancy/invitation-service.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
@@ -61,6 +62,9 @@ const exemptRoutes = new Map([
   ["POST /api/auth/two-factor/disable", "本人の2段階認証の解除（再認証つき）"],
   ["POST /api/auth/two-factor/verify-totp", "本人のログインの2段階目"],
   ["POST /api/auth/two-factor/verify-recovery-code", "本人のログインの2段階目"],
+  ["GET /api/v1/deletion-requests", "本人のアカウント削除の依頼だけを返す"],
+  ["POST /api/v1/deletion-requests", "本人のアカウントだけを削除の対象にする（他人の ID は 403、apps/api/tests/account-deletion.test.mjs で試す）"],
+  ["POST /api/v1/deletion-requests/:requestId/cancel", "本人の依頼だけを取り消す（他人の依頼は 404 と同じ扱い）"],
   ["GET /api/v1/consents", "本人の同意だけを返す（他人の同意の取消は consents/:consentId/withdraw の行で試す）"],
   ["POST /api/v1/consents", "本人の同意を記録する"],
   ["GET /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを返す。園に結び付かない（他人の設定を読めないことは home-app-preferences.test.mjs で試す）"],
@@ -182,6 +186,10 @@ const tenantRoutes = [
     request: (resources) => ({ path: `/ai-runs/${resources.runId}`, body: { title: resources.marker, pinned: true, archived: true } }),
   },
   {
+    route: "POST /api/v1/feedback", actor: "owner", expect: "denied",
+    request: (resources, key) => ({ path: "/feedback", key, body: { run_id: resources.runId, rating: -1 } }),
+  },
+  {
     route: "POST /api/v1/ai-runs/:runId/regenerations", actor: "owner", expect: "denied",
     request: (resources, key) => ({ path: `/ai-runs/${resources.runId}/regenerations`, key, body: {} }),
   },
@@ -200,6 +208,10 @@ const tenantRoutes = [
   {
     route: "POST /api/v1/artifacts/:artifactId/shares", actor: "owner", expect: "denied", organizationByHeader: true,
     request: (resources, key) => ({ path: `/artifacts/${resources.artifactId}/shares`, key, body: { visibility: "organization", draft_revision: resources.draftRevision, draft_id: resources.draftId } }),
+  },
+  {
+    route: "POST /api/v1/usage-events", actor: "owner", expect: "denied", organizationByHeader: true,
+    request: (resources) => ({ path: "/usage-events", body: { event: "copy", artifact_id: resources.artifactId } }),
   },
   {
     route: "PATCH /api/v1/organizations/:organizationId/members/:membershipId/role", actor: "owner", expect: "denied",
@@ -335,6 +347,7 @@ async function createFixture(t, extendApp) {
     const cookie = signedIn.headers.getSetCookie().map((header) => header.split(";")[0]).find((pair) => pair.startsWith(`${sessionCookieName}=`));
     assert.ok(cookie);
     const user = await database.prepare("SELECT id FROM user WHERE email = ?").bind(email).first();
+    await externalAiConsentStatement(database, user.id).run();
     return { userId: user.id, cookie, email, name };
   }
   return { app, database, bucket, call, register, invitationDeliveries };

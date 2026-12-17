@@ -225,6 +225,34 @@
       "when": 1797393995702,
       "tag": "0031_geki-drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797403642017,
+      "tag": "0032_feedback-submissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797413291168,
+      "tag": "0033_account-deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797423460783,
+      "tag": "0034_external-ai-consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1797430634749,
+      "tag": "0035_artifact-usage-events",
+      "breakpoints": true
     }
   ]
 }

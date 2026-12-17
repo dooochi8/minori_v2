@@ -23,6 +23,7 @@
         "apps/client/app/home-favorites/components.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
@@ -61,6 +62,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -148,8 +150,10 @@
         "apps/client/app/retention/components.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
@@ -192,6 +196,7 @@
         "apps/client/app/usage/record.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -232,6 +237,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/exports/export-panel.tsx",
@@ -277,6 +283,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -327,6 +334,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
@@ -358,6 +366,7 @@
         "apps/client/app/invitations/signed-out.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -403,11 +412,14 @@
         "apps/client/app/mail-compose/navigation-guard.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -484,11 +496,14 @@
         "apps/client/app/seisaku-compose/navigation-guard.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -545,12 +560,16 @@
         "apps/client/app/nurie-compose/components.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -601,12 +620,16 @@
         "apps/client/app/illust-compose/components.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -658,11 +681,14 @@
         "apps/client/app/youroku-compose/components.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -723,11 +749,14 @@
         "apps/client/app/geki-compose/script-editor.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -795,6 +824,7 @@
         "apps/client/app/file-upload/components.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -834,7 +864,9 @@
         "apps/client/app/ai-results/history-filters.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -885,7 +917,9 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -920,7 +954,9 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -957,7 +993,9 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1014,7 +1052,7 @@
       "availability": "always",
       "module": "apps/client/app/routes/legal.tsx",
       "title": "利用規約とプライバシーポリシー | minori",
-      "description": "minoriの利用規約とプライバシーポリシー（仮の文書）",
+      "description": "minoriの利用規約とプライバシーポリシー",
       "features": [],
       "recipes": [
         ".agents/skills/verify/features/auth.md"
@@ -1168,6 +1206,64 @@
   ],
   "shared": [
     {
+      "module": "apps/client/app/account-deletion/components.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "アカウントの削除",
+          "アカウントの削除の手続き中です"
+        ],
+        "buttons": [
+          "アカウントを削除する",
+          "やめる"
+        ],
+        "labels": [
+          "日後に、園へ共有したものを含めて完全に消えることを理解しました"
+        ],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "module": "apps/client/app/ai-result-disclaimer.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/ai-results/components.tsx",
       "usedBy": [
         "illust",
@@ -1192,6 +1288,31 @@
           "/",
           "/runs"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/ai-results/feedback-panel.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [
+          "この結果の評価",
+          "改善のために本文を提供しますか（任意）"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [
+          "提供する本文",
+          "評価"
+        ],
+        "links": []
       }
     },
     {
@@ -1344,6 +1465,31 @@
         "links": [
           "/"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/consent/external-ai.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "settings",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "外部のAI事業者へ送る許可"
+        ],
+        "buttons": [
+          "もう一度確認する",
+          "やめる",
+          "許可を取り消す"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

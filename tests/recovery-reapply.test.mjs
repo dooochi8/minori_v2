@@ -100,6 +100,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "share-revoked": 1,
     "retention-shortened": 1,
     "consent-withdrawn": 1,
+    "account-deletion-requested": 0,
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
@@ -141,6 +142,39 @@ test("a due shortening in the restored D1 is never overwritten by a later one; t
   assert.equal(summarize(plan).manual["retention-shortened"], 1);
   apply(restored, plan.actions);
   assert.deepEqual({ ...value(restored, "SELECT conversation_days, pending_days FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) }, { conversation_days: 365, pending_days: 90 });
+});
+
+test("an account deletion requested in the window stays requested and signed out after reapply", async (t) => {
+  const job = { id: "recovery-test-deletion-job", scope: "account", user_id: DRILL_IDS.consenter, idempotency_key: "recovery-test-key-0001", status: "pending", requested_at_ms: IN_WINDOW, purge_at_ms: IN_WINDOW + 30 * 86_400_000 };
+  const requested = [
+    insertSql("deletion_jobs", job),
+    sql`UPDATE user_account_states SET status = 'deleted', version = version + 1, updated_at_ms = ${IN_WINDOW} WHERE user_id = ${DRILL_IDS.consenter}`,
+  ];
+  const { before, restored } = await drill(t, { inWindow: requested });
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "active");
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["account-deletion-requested"], 1);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "deleted");
+  assert.deepEqual({ ...value(restored, "SELECT status, purge_at_ms FROM deletion_jobs WHERE id = ?", job.id) }, { status: "pending", purge_at_ms: job.purge_at_ms });
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM session WHERE user_id = ?", DRILL_IDS.consenter).count, 0);
+  assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["account-deletion-requested"], 0);
+});
+
+test("a quality-improvement consent withdrawn in the window also drops the provided copy again", async (t) => {
+  const consentId = "recovery-test-quality-consent";
+  const provided = [
+    insertSql("consent_records", { id: consentId, user_id: DRILL_IDS.consenter, purpose: "quality_improvement", resource_scope: "recovery-test-run", consent_version: "drill", recorded_at_ms: SEEDED }),
+    insertSql("feedback_submissions", { id: "recovery-test-feedback", user_id: DRILL_IDS.consenter, organization_id: DRILL_IDS.organization, run_id: "recovery-test-run", rating: -1, consent_id: consentId, snapshot_content: "provided text", snapshot_expires_at_ms: SEEDED + 90 * 86_400_000, created_at_ms: SEEDED, updated_at_ms: SEEDED }),
+  ];
+  const withdrawn = [
+    sql`UPDATE consent_records SET withdrawn_at_ms = ${IN_WINDOW} WHERE id = ${consentId}`,
+    sql`UPDATE feedback_submissions SET snapshot_content = NULL, snapshot_expires_at_ms = NULL, updated_at_ms = ${IN_WINDOW} WHERE consent_id = ${consentId}`,
+  ];
+  const { before, restored } = await drill(t, { beforeRestorePoint: provided, inWindow: withdrawn });
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual({ ...value(restored, "SELECT snapshot_content, snapshot_expires_at_ms FROM feedback_submissions WHERE consent_id = ?", consentId) }, { snapshot_content: null, snapshot_expires_at_ms: null });
+  assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = ?", consentId).withdrawn_at_ms, IN_WINDOW);
 });
 
 test("two-factor rows left half-enabled in the restored D1 are replaced by the confirmed ones", async (t) => {

@@ -162,6 +162,7 @@ export const organizationStates = sqliteTable(
       .primaryKey()
       .references(() => organization.id, { onDelete: "cascade" }),
     status: text("status").notNull(),
+    isTest: integer("is_test").default(0).notNull(),
     version: integer("version").default(1).notNull(),
     createdAtMs: integer("created_at_ms").notNull(),
     updatedAtMs: integer("updated_at_ms").notNull(),
@@ -170,6 +171,10 @@ export const organizationStates = sqliteTable(
     check(
       "organization_states_status",
       sql`${table.status} IN ('active', 'suspended', 'deleted')`,
+    ),
+    check(
+      "organization_states_is_test",
+      sql`typeof(${table.isTest}) = 'integer' AND ${table.isTest} IN (0, 1)`,
     ),
     check(
       "organization_states_version",
@@ -1209,7 +1214,7 @@ export const consentRecords = sqliteTable("consent_records", {
   uniqueIndex("consent_records_active_unique")
     .on(table.userId, table.purpose, table.resourceScope, table.consentVersion)
     .where(sql`${table.withdrawnAtMs} IS NULL`),
-  check("consent_records_purpose", sql`${table.purpose} IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view')`),
+  check("consent_records_purpose", sql`${table.purpose} IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view', 'external_ai')`),
   check("consent_records_scope", sql`length(${table.resourceScope}) BETWEEN 1 AND 128`),
   check("consent_records_version", sql`length(${table.consentVersion}) BETWEEN 1 AND 64`),
   check("consent_records_timestamps", sql`typeof(${table.recordedAtMs}) = 'integer' AND ${table.recordedAtMs} >= 0 AND (${table.withdrawnAtMs} IS NULL OR (typeof(${table.withdrawnAtMs}) = 'integer' AND ${table.withdrawnAtMs} >= ${table.recordedAtMs}))`),
@@ -1341,4 +1346,90 @@ export const organizationFeatureSuspensions = sqliteTable("organization_feature_
   check("organization_feature_suspensions_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
   check("organization_feature_suspensions_suspended_by_nonempty", sql`length(trim(${table.suspendedByUserId})) > 0`),
   check("organization_feature_suspensions_suspended_at_ms", sql`typeof(${table.suspendedAtMs}) = 'integer' AND ${table.suspendedAtMs} >= 0`),
+]);
+
+export const feedbackSubmissions = sqliteTable("feedback_submissions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id").notNull(),
+  runId: text("run_id").notNull(),
+  rating: integer("rating").notNull(),
+  consentId: text("consent_id").references(() => consentRecords.id, { onDelete: "cascade" }),
+  snapshotContent: text("snapshot_content"),
+  snapshotExpiresAtMs: integer("snapshot_expires_at_ms"),
+  createdAtMs: integer("created_at_ms").notNull(),
+  updatedAtMs: integer("updated_at_ms").notNull(),
+}, (table) => [
+  uniqueIndex("feedback_submissions_user_run_unique").on(table.userId, table.runId),
+  index("feedback_submissions_consent_idx").on(table.consentId),
+  index("feedback_submissions_snapshot_expiry_idx").on(table.snapshotExpiresAtMs).where(sql`${table.snapshotExpiresAtMs} IS NOT NULL`),
+  check("feedback_submissions_identifiers", sql`length(trim(${table.id})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(${table.runId}) BETWEEN 1 AND 128`),
+  check("feedback_submissions_rating", sql`typeof(${table.rating}) = 'integer' AND ${table.rating} IN (-1, 1)`),
+  check("feedback_submissions_consent", sql`(${table.consentId} IS NULL OR ${table.rating} = -1) AND (${table.snapshotContent} IS NULL OR ${table.consentId} IS NOT NULL)`),
+  check("feedback_submissions_snapshot_size", sql`${table.snapshotContent} IS NULL OR length(CAST(${table.snapshotContent} AS BLOB)) BETWEEN 1 AND 262144`),
+  check("feedback_submissions_snapshot_expiry", sql`(${table.snapshotContent} IS NULL AND ${table.snapshotExpiresAtMs} IS NULL) OR (${table.snapshotContent} IS NOT NULL AND ${table.snapshotExpiresAtMs} IS NOT NULL AND typeof(${table.snapshotExpiresAtMs}) = 'integer' AND ${table.snapshotExpiresAtMs} > ${table.updatedAtMs})`),
+  check("feedback_submissions_timestamps", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs}`),
+]);
+
+export const deletionJobs = sqliteTable("deletion_jobs", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  userId: text("user_id").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  status: text("status").notNull(),
+  requestedAtMs: integer("requested_at_ms").notNull(),
+  purgeAtMs: integer("purge_at_ms").notNull(),
+  cancelledAtMs: integer("cancelled_at_ms"),
+  purgedAtMs: integer("purged_at_ms"),
+  lastPurgeAttemptAtMs: integer("last_purge_attempt_at_ms"),
+}, (table) => [
+  uniqueIndex("deletion_jobs_idempotency_unique").on(table.userId, table.idempotencyKey),
+  uniqueIndex("deletion_jobs_pending_account_unique").on(table.userId).where(sql`${table.scope} = 'account' AND ${table.status} = 'pending'`),
+  index("deletion_jobs_due_idx").on(table.status, table.purgeAtMs),
+  check("deletion_jobs_last_purge_attempt", sql`${table.lastPurgeAttemptAtMs} IS NULL OR (typeof(${table.lastPurgeAttemptAtMs}) = 'integer' AND ${table.lastPurgeAttemptAtMs} >= ${table.purgeAtMs})`),
+  check("deletion_jobs_identifiers", sql`length(trim(${table.id})) > 0 AND length(trim(${table.userId})) > 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128`),
+  check("deletion_jobs_scope", sql`${table.scope} IN ('account')`),
+  check("deletion_jobs_status", sql`${table.status} IN ('pending', 'cancelled', 'purged')`),
+  check("deletion_jobs_window", sql`typeof(${table.requestedAtMs}) = 'integer' AND ${table.requestedAtMs} >= 0 AND typeof(${table.purgeAtMs}) = 'integer' AND ${table.purgeAtMs} > ${table.requestedAtMs}`),
+  check("deletion_jobs_state", sql`(${table.status} = 'pending' AND ${table.cancelledAtMs} IS NULL AND ${table.purgedAtMs} IS NULL) OR (${table.status} = 'cancelled' AND typeof(${table.cancelledAtMs}) = 'integer' AND ${table.cancelledAtMs} >= ${table.requestedAtMs} AND ${table.cancelledAtMs} < ${table.purgeAtMs} AND ${table.purgedAtMs} IS NULL) OR (${table.status} = 'purged' AND ${table.cancelledAtMs} IS NULL AND typeof(${table.purgedAtMs}) = 'integer' AND ${table.purgedAtMs} >= ${table.purgeAtMs})`),
+]);
+
+export const deletionTombstones = sqliteTable("deletion_tombstones", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id"),
+  userId: text("user_id").notNull(),
+  resourceType: text("resource_type").notNull(),
+  resourceId: text("resource_id").notNull(),
+  cause: text("cause").notNull(),
+  requestedAt: text("requested_at").notNull(),
+  cancellationDeadline: text("cancellation_deadline"),
+  purgeDueAt: text("purge_due_at").notNull(),
+  d1CompletedAt: text("d1_completed_at"),
+  backupExpiresAt: text("backup_expires_at"),
+  jobId: text("job_id").references(() => deletionJobs.id, { onDelete: "restrict" }),
+}, (table) => [
+  uniqueIndex("deletion_tombstones_resource_cause_unique").on(table.resourceType, table.resourceId, table.cause),
+  check("deletion_tombstones_kind", sql`(
+    ${table.resourceType} = 'account' AND ${table.cause} = 'user_request'
+    AND ${table.organizationId} IS NULL AND ${table.jobId} IS NOT NULL
+    AND ${table.resourceId} = ${table.userId} AND ${table.cancellationDeadline} IS NOT NULL
+  ) OR (
+    ${table.resourceType} = 'ai_run_input' AND ${table.cause} = 'retention_expired'
+    AND ${table.organizationId} IS NOT NULL AND ${table.jobId} IS NULL AND ${table.cancellationDeadline} IS NULL
+  )`),
+  check("deletion_tombstones_identity", sql`length(trim(${table.id})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.resourceId})) > 0`),
+]);
+
+export const artifactUsageEvents = sqliteTable("artifact_usage_events", {
+  organizationId: text("organization_id").notNull(),
+  artifactId: text("artifact_id").notNull(),
+  event: text("event").notNull(),
+  featureId: text("feature_id").notNull(),
+  occurredAtMs: integer("occurred_at_ms").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.organizationId, table.artifactId, table.event] }),
+  index("artifact_usage_events_event_occurred_idx").on(table.event, table.occurredAtMs),
+  check("artifact_usage_events_event", sql`${table.event} IN ('generated', 'copy', 'save', 'share')`),
+  check("artifact_usage_events_identifiers", sql`length(trim(${table.organizationId})) > 0 AND length(${table.artifactId}) BETWEEN 1 AND 256 AND length(trim(${table.featureId})) > 0`),
+  check("artifact_usage_events_occurred_at_ms", sql`typeof(${table.occurredAtMs}) = 'integer' AND ${table.occurredAtMs} >= 0`),
 ]);

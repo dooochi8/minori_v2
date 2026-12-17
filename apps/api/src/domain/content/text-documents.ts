@@ -1,5 +1,4 @@
 import {
-  TEXT_FEATURE_IDS,
   decodeTextDraft,
   isTextFeatureId,
   type TextDocument,
@@ -13,7 +12,8 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
-import { settledRun } from "../ai/readable-run.js";
+import { artifactReuseStatement, ownedLiveTextArtifactStatement, type ArtifactReuseEvent, type OwnedArtifact } from "../kpi/artifact-usage.js";
+import { settledRun, textFeatureRun } from "../ai/readable-run.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 
@@ -61,7 +61,6 @@ function textVersionFromRow(row: unknown): TextVersion | null {
   if (typeof version !== "number" || typeof text !== "string" || typeof savedAt !== "string") return null;
   return { version, text, saved_at: savedAt };
 }
-const TEXT_FEATURE_SQL = TEXT_FEATURE_IDS.map((id) => `'${id}'`).join(", ");
 function artifactOrganizationFromRow(row: unknown): string | null {
   if (typeof row !== "object" || row === null || !("organization_id" in row) || typeof row.organization_id !== "string") return null;
   return row.organization_id;
@@ -100,7 +99,8 @@ function share(row: ShareRow, viewer: ShareViewer): TextShare {
 
 export const SHARE_SELECT = `SELECT s.*, author.name AS author_name,
   CASE WHEN author_state.status = 'active' THEN author_membership.id ELSE NULL END AS author_current_member_id
-  FROM shared_artifacts s
+  FROM (SELECT * FROM shared_artifacts WHERE NOT EXISTS (SELECT 1 FROM user_account_states author_account
+    WHERE author_account.user_id = shared_artifacts.author_user_id AND author_account.status = 'deleted')) s
   LEFT JOIN user author ON author.id = s.author_user_id
   LEFT JOIN member author_membership ON author_membership.id = s.author_member_id
     AND author_membership.user_id = s.author_user_id AND author_membership.organization_id = s.organization_id
@@ -212,7 +212,7 @@ export class TextDocumentsRepository {
       FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
       WHERE rr.result_reference = ?1 AND rr.user_id = ?2 AND rr.organization_id = ?3 AND r.user_id = rr.user_id
         AND r.organization_id = rr.organization_id AND r.result_reference = rr.result_reference
-        AND r.feature_id IN (${TEXT_FEATURE_SQL}) AND ${settledRun("r")} AND ${liveConversationRow("rr", "?4")}
+        AND ${textFeatureRun("r")} AND ${settledRun("r")} AND ${liveConversationRow("rr", "?4")}
       UNION ALL
       SELECT ar.id, ar.organization_id, 'image' AS kind, NULL AS content, ar.file_id, r.feature_id
       FROM artifacts ar JOIN ai_runs r ON r.id = ar.run_id
@@ -221,6 +221,20 @@ export class TextDocumentsRepository {
         AND r.user_id = ar.user_id AND r.organization_id = ar.organization_id AND r.result_reference = ar.id AND ${settledRun("r")}
         AND ar.retention_expires_at > ?4 AND pf.status = 'ready' AND pf.retention_expires_at_ms > ?5
       LIMIT 2`).bind(artifactId, userId, this.selectedOrganizationId, this.now, this.nowEpochMs);
+  }
+
+  private ownedArtifact(artifactId: string): OwnedArtifact {
+    return { artifactId, organizationId: this.selectedOrganizationId, userId: this.principal.userId };
+  }
+
+  private reuse(artifactId: string, event: ArtifactReuseEvent): D1PreparedStatement {
+    return artifactReuseStatement(this.database, this.ownedArtifact(artifactId), event, this.nowEpochMs, this.now);
+  }
+
+  async recordCopy(artifactId: string): Promise<void> {
+    if (await ownedLiveTextArtifactStatement(this.database, this.ownedArtifact(artifactId), this.now).first() === null) fail(404, "CONTENT_NOT_FOUND");
+    const auth = await this.authorization(this.selectedOrganizationId);
+    await this.protectedBatch(auth, [this.reuse(artifactId, "copy")]);
   }
 
   async getArtifact(artifactId: string): Promise<Artifact> {
@@ -303,6 +317,7 @@ export class TextDocumentsRepository {
           .bind(this.now, draftId));
         statements.push(this.database.prepare("DELETE FROM artifact_versions WHERE draft_id = ? AND version NOT IN (SELECT version FROM artifact_versions WHERE draft_id = ? ORDER BY version DESC LIMIT 20)")
           .bind(draftId, draftId));
+        statements.push(this.reuse(draft.artifact_id, "save"));
       }
       return { statements, reply: { status: 200, body: document(row) } };
     });
@@ -369,7 +384,8 @@ export class TextDocumentsRepository {
       this.database.prepare(`INSERT INTO shared_artifacts
         (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at)
         SELECT ?, organization_id, user_id, ?, feature_id, ?, 'active', text, ?, ? FROM drafts WHERE id = ? AND revision = ?`)
-        .bind(row.id, auth.memberId, visibility, this.now, row.retention_expires_at, draft.id, draftRevision)];
+        .bind(row.id, auth.memberId, visibility, this.now, row.retention_expires_at, draft.id, draftRevision),
+      this.reuse(artifactId, "share")];
       return { statements, reply: { status: 201, body: share(row, auth) } };
     });
   }

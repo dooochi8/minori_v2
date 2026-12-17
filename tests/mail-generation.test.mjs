@@ -192,7 +192,7 @@ test("生成の依頼が送信前に止まったときだけ、通知は変わ�
   assert.equal(mailSubmissionChangesNotice({ kind: "acceptance_unknown" }), true);
   assert.equal(mailSubmissionChangesNotice({ kind: "accepted", receipt: {} }), true);
   assert.equal(mailSubmissionChangesNotice({ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }), false);
-  assert.equal(mailSubmissionChangesNotice({ kind: "suspended_rejected", retry: "explicit" }), false, "止めた App の拒否も入力と下書きを残す");
+  assert.equal(mailSubmissionChangesNotice({ kind: "suspended_rejected", cause: "feature_suspended", retry: "explicit" }), false, "止めた App の拒否も入力と下書きを残す");
   assert.equal(mailSubmissionChangesNotice({ kind: "superseded" }), false);
   assert.equal(mailSubmissionChangesNotice({ kind: "request_rejected", reason: "invalid", retry: "explicit" }), false);
 });

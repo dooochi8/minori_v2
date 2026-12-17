@@ -190,7 +190,6 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
 
   return (
     <section className="settings-card" aria-labelledby="two-factor-settings-title">
-      <p className="settings-card__icon" aria-hidden="true">鍵</p>
       <div>
         <h2 id="two-factor-settings-title">2段階認証</h2>
         <p>ログインのとき、パスワードに加えて認証アプリの6桁のコードを確かめます。いまは任意です。運営が代わりに解除することはできないため、回復コードは必ず保管してください。回復コードを使い切ったら、いったん無効にしてから設定し直してください。</p>

@@ -22,11 +22,13 @@ export const RESTORED_AS_IS = Object.freeze({
   ai_run_inputs: "保持期限切れは読み取り時に隠れる",
   ai_run_results: "保持期限切れは読み取り時に隠れる",
   ai_runs: "T より後の実行は戻さない（RPO の範囲で失う）",
+  artifact_usage_events: "利用の記録は足す向き。T より後の分は戻さない（RPO の範囲で失う）",
   artifact_versions: "下書きの版は足す向きの操作",
   artifacts: "保持期限切れは読み取り時に隠れる",
   auth_rate_limit_counters: "回数制限は時間で戻る",
   content_idempotency_records: "冪等キーは期限で消える",
   content_transaction_guards: "一時的な検査用の行",
+  deletion_tombstones: "期限切れの入力と退会の消去は、毎時の定時処理が期限からまた消して作り直す",
   drafts: "保持期限切れは読み取り時に隠れる",
   email_verification_challenges: "確認リンクは本人のメールにだけ届き、期限で切れる",
   export_jobs: "書き出しは期限で消える",
@@ -47,7 +49,6 @@ export const RESTORED_AS_IS = Object.freeze({
   usage_ledger: "T より後の利用は戻さない（RPO の範囲で失う）",
   usage_ledger_quantities: "T より後の利用は戻さない（RPO の範囲で失う）",
   usage_transaction_guards: "一時的な検査用の行",
-  user_account_states: "利用者の状態を書き換える経路がない",
   user_preferences: "ホームの並びは足す向きの操作",
   verification: "2段階認証のサインイン途中の行で、数分で期限が切れる",
 });
@@ -185,14 +186,35 @@ const RULES = Object.freeze([
   },
   {
     name: "consent-withdrawn",
-    tables: ["consent_records"],
+    tables: ["consent_records", "feedback_submissions"],
     collect(before, restored, window) {
       return rows(before, "SELECT id, withdrawn_at_ms FROM consent_records WHERE withdrawn_at_ms > ? ORDER BY withdrawn_at_ms, id", window.sinceMs)
         .filter((consent) => has(restored, "SELECT 1 FROM consent_records WHERE id = ? AND withdrawn_at_ms IS NULL", consent.id))
         .map((consent) => ({
           subject: consent.id,
           at: consent.withdrawn_at_ms,
-          statements: [sql`UPDATE consent_records SET withdrawn_at_ms = MAX(recorded_at_ms, ${consent.withdrawn_at_ms}) WHERE id = ${consent.id} AND withdrawn_at_ms IS NULL`],
+          statements: [
+            sql`UPDATE consent_records SET withdrawn_at_ms = MAX(recorded_at_ms, ${consent.withdrawn_at_ms}) WHERE id = ${consent.id} AND withdrawn_at_ms IS NULL`,
+            sql`UPDATE feedback_submissions SET snapshot_content = NULL, snapshot_expires_at_ms = NULL, updated_at_ms = MAX(updated_at_ms, ${consent.withdrawn_at_ms}) WHERE consent_id = ${consent.id} AND snapshot_content IS NOT NULL`,
+          ],
+        }));
+    },
+  },
+  {
+    name: "account-deletion-requested",
+    tables: ["deletion_jobs", "user_account_states"],
+    collect(before, restored, window) {
+      return rows(before, "SELECT * FROM deletion_jobs WHERE status = 'pending' AND requested_at_ms > ? ORDER BY requested_at_ms, id", window.sinceMs)
+        .filter((job) => !has(restored, "SELECT 1 FROM deletion_jobs WHERE id = ?", job.id))
+        .map((job) => ({
+          subject: job.user_id,
+          at: job.requested_at_ms,
+          manual: has(restored, "SELECT 1 FROM deletion_jobs WHERE user_id = ? AND status = 'pending'", job.user_id),
+          statements: [
+            insertSql("deletion_jobs", job),
+            sql`UPDATE user_account_states SET status = 'deleted', version = version + 1, updated_at_ms = MAX(updated_at_ms, ${job.requested_at_ms}) WHERE user_id = ${job.user_id} AND status = 'active'`,
+            sql`DELETE FROM session WHERE user_id = ${job.user_id}`,
+          ],
         }));
     },
   },

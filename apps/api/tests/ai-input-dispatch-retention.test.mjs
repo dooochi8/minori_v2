@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
-import { MAIL_REPLY_FIXTURES, mailInputToWire, parseMailInput } from "@minori/contracts";
+import { EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION, MAIL_REPLY_FIXTURES, mailInputToWire, parseMailInput } from "@minori/contracts";
 
 import { createAiAcceptanceRouter } from "../dist/transport/ai-runs/acceptance-router.js";
 import { createAiInputRetentionService } from "../dist/domain/ai/input-retention.js";
@@ -12,6 +12,7 @@ import {
   runLocalAiDispatchWorker,
 } from "../dist/domain/ai/index.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const T1 = "2026-09-28T00:10:01.000Z";
@@ -57,24 +58,6 @@ async function createFixture(t) {
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
   await applyMigrations(database);
-  await database.prepare(
-    `CREATE TABLE IF NOT EXISTS deletion_tombstones (
-      id TEXT PRIMARY KEY NOT NULL,
-      organization_id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      resource_type TEXT NOT NULL,
-      resource_id TEXT NOT NULL,
-      cause TEXT NOT NULL,
-      requested_at TEXT NOT NULL,
-      cancellation_deadline TEXT,
-      purge_due_at TEXT NOT NULL,
-      d1_completed_at TEXT,
-      backup_expires_at TEXT,
-      CHECK (cause = 'retention_expired'),
-      CHECK (resource_type = 'ai_run_input'),
-      CHECK (cancellation_deadline IS NULL)
-    )`,
-  ).run();
   return { database, repository: createDurableAiRepository(database) };
 }
 
@@ -109,6 +92,7 @@ async function createPrincipal(database, {
         "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('member-dispatch-retention', ?1, ?2, ?3, 1, 1, 1)",
       )
       .bind(ORGANIZATION_ID, USER_ID, membershipStatus),
+    externalAiConsentStatement(database, USER_ID, 1),
   ]);
   if (userStatus !== "active") {
     await database
@@ -634,4 +618,35 @@ test("完了後purgeはRun等の正本を変えず、結果保持・getRunInput 
   assert.equal(retry.status, 503);
   assert.equal((await retry.json()).code, "AI_UNAVAILABLE");
   assert.deepEqual(await durableSnapshot(database), before);
+});
+
+test("受付後に外部AI送信の許可を取り消すと、ProviderへはおくらずRunを待たせ、許可し直すと送る", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await createPrincipal(database);
+  await repository.acceptRun(acceptance({ retention: FUTURE }));
+  await database.prepare("UPDATE consent_records SET withdrawn_at_ms = 2 WHERE user_id = ?1 AND purpose = 'external_ai'").bind(USER_ID).run();
+  let providerCalls = 0;
+  const provider = {
+    id: "provider-pending",
+    modelId: "model-pending",
+    capabilities: new Set(["text"]),
+    async execute() {
+      providerCalls += 1;
+      return { kind: "succeeded", delivery: "complete", output: "生成結果", providerRequestId: "provider-consent-1" };
+    },
+  };
+
+  const withdrawn = await runLocalAiDispatchWorker(workerOptions(database, { provider }));
+  assert.equal(providerCalls, 0);
+  assert.equal(withdrawn.records[0].outcome, "released");
+  assert.equal(withdrawn.records[0].reason, "external_ai_consent_missing");
+  assert.equal((await state(database)).results, 0);
+
+  await database
+    .prepare("INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('external-again', ?1, 'external_ai', ?2, ?3, 3)")
+    .bind(USER_ID, EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION)
+    .run();
+  const granted = await runLocalAiDispatchWorker(workerOptions(database, { provider }));
+  assert.equal(providerCalls, 1);
+  assert.equal(granted.records[0].outcome, "completed");
 });

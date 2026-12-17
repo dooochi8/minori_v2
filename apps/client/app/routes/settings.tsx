@@ -1,6 +1,8 @@
 import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
+import { AccountDeletionCard } from "../account-deletion/components";
 import { ConsentSettingsCard } from "../consent/components";
+import { ExternalAiConsentSettingsCard } from "../consent/external-ai";
 import { RetentionSettingsCard } from "../retention/components";
 import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
@@ -45,13 +47,12 @@ export default function Settings() {
     >
       <header className="settings-heading">
         <h1>設定</h1>
-        <p>表示方法と、この端末のログイン状態を管理します。</p>
+        <p>表示方法と、この端末のログイン状態、アカウントを管理します。</p>
       </header>
 
       <div className="settings-grid">
         {canManageAnyGarden(gardenState) ? (
           <section className="settings-card" aria-labelledby="usage-settings-title">
-            <p className="settings-card__icon" aria-hidden="true">枠</p>
             <div>
               <h2 id="usage-settings-title">園の利用状況</h2>
               <p>当月のクレジット・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの読み取り専用画面です。</p>
@@ -63,7 +64,6 @@ export default function Settings() {
           <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onUnauthorized={session.refresh} />
         ) : null}
         <section className="settings-card" aria-labelledby="profile-title">
-          <p className="settings-card__icon" aria-hidden="true">人</p>
           <div>
             <h2 id="profile-title">プロフィール</h2>
             <dl className="profile-list">
@@ -75,7 +75,6 @@ export default function Settings() {
         </section>
 
         <section className="settings-card" aria-labelledby="theme-title">
-          <p className="settings-card__icon" aria-hidden="true">◐</p>
           <div>
             <h2 id="theme-title">表示テーマ</h2>
             <fieldset className="theme-options">
@@ -104,14 +103,22 @@ export default function Settings() {
 
         <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} />
 
+        <ExternalAiConsentSettingsCard userId={session.state.session.user.id} onUnauthorized={session.refresh} />
+
         <section className="settings-card settings-card--danger" aria-labelledby="session-settings-title">
-          <p className="settings-card__icon" aria-hidden="true">↪</p>
           <div>
             <h2 id="session-settings-title">ログアウト</h2>
             <p>このブラウザからログアウトします。他の端末のログイン状態には影響しません。</p>
             <SignOutButton onSignedOut={session.markSignedOut} />
           </div>
         </section>
+
+        <AccountDeletionCard
+          key={`deletion:${session.state.session.user.id}`}
+          userId={session.state.session.user.id}
+          onSignedOut={session.markSignedOut}
+          signOut={<SignOutButton onSignedOut={session.markSignedOut} />}
+        />
       </div>
     </AppFrame>
   );

@@ -30,7 +30,7 @@ screens: login, register, verify-email, legal
 - 未ログインで `/` を開き、リンク「ログイン」または「アカウントを作成」を選ぶ。
 - `/login` のリンク「新規登録」、`/register` のリンク「ログイン」で行き来する。
 - 確認メールのリンクから `/verify-email` を開く（ローカルでは `launch --synthetic` の受信箱から得る）。
-- 登録画面と同意画面のリンクから `/legal/terms`、`/legal/privacy` を開く（仮の文書と版）。
+- 登録画面と同意画面のリンクから `/legal/terms`、`/legal/privacy` を開く（施行日・版と本文。同意欄のリンクは別タブで開く）。
 - `/settings` のカード「利用規約とプライバシー」で同意の記録を見て、撤回する。
 
 ## Driving it with verify-app

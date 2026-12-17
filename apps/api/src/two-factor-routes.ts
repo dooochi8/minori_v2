@@ -26,7 +26,7 @@ import {
 } from "./auth-http.js";
 import {
   deleteUserSessions,
-  hasActiveAccount,
+  readAccountAccess,
   resolveSession,
   type AuthenticatedUpstream,
 } from "./session-state.js";
@@ -152,7 +152,7 @@ async function completeSignInChallenge(
   const database = context.env.DB;
   const auth = createAuthRuntime(context.env, options);
   const resolution = await resolveSession(auth, context.req.raw, database);
-  if (resolution.kind === "active") return rejected(409, "ALREADY_SIGNED_IN");
+  if (resolution.kind === "active" || resolution.kind === "deletion_pending") return rejected(409, "ALREADY_SIGNED_IN");
   if (kind === "totp") {
     const userId = await challengedUserId(database, context.req.raw);
     const use = { secret: context.env.AUTH_SECRET, code: validated.code, nowMs: systemClock.epochMs() };
@@ -171,7 +171,7 @@ async function completeSignInChallenge(
     if (signedIn) await deleteSessionByToken(database, signedIn.userId, signedIn.token);
     return rejected(503, "TWO_FACTOR_UNAVAILABLE", expiredCookies(headers));
   }
-  if (!(await hasActiveAccount(database, signedIn.userId))) {
+  if ((await readAccountAccess(database, signedIn.userId)) === "unavailable") {
     await deleteUserSessions(database, signedIn.userId);
     return rejected(403, "ACCOUNT_UNAVAILABLE", expiredCookies(headers));
   }

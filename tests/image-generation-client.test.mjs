@@ -114,6 +114,7 @@ test("送信後の通信不明・不正receiptはunknown、確定拒否はreject
   }
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) })).kind, "rejected");
   assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "AI_FEATURE_SUSPENDED", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "この園では、このAI Appを一時的に止めています。" });
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "EXTERNAL_AI_CONSENT_REQUIRED", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "外部のAI事業者へ入力を送る許可が必要です。画面を開き直して許可してから、もう一度お試しください。" });
   assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) }), { kind: "rejected", message: "この園では画像を生成できません。所属と権限を確認してください。" });
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
 });

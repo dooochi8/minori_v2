@@ -70,7 +70,7 @@
 | Q64 | A | 認証を含むSchema・Migrationの正本はDrizzle | [02-architecture-decisions/ADR-051-migrations.md](02-architecture-decisions/ADR-051-migrations.md) |
 | Q65 | A | 現在の所属と参加・退園・再入園イベントを分離 | [03-data-architecture.md](03-data-architecture.md) |
 | Q66 | A／履歴A・20版 | AI原文・下書き・版・共有を分離、保存版は直近20版 | [03-data-architecture.md](03-data-architecture.md) |
-| Q67 | A | 共有を園へ保持、作成者は退会済み。Apple要件整合は未解決 | [06-security-privacy.md](06-security-privacy.md) |
+| Q67 | 確定 | 退会者が園へ共有した成果物も取消期限（30日）の後に消す（2026-12-16 本人決定、CR-022） | [06-security-privacy.md](06-security-privacy.md) |
 | Q68 | A／分離承認 | 同意履歴を保存。非共有会話は本人だけがサポート許可 | [06-security-privacy.md](06-security-privacy.md) |
 | Q69 | A | 保持短縮は既存にも適用、7日警告。削除済みを復活させない | [06-security-privacy.md](06-security-privacy.md) |
 | Q70 | A／7日／再送 | メール指定・1回限り招待。標準7日、再送可能 | [03-data-architecture.md](03-data-architecture.md) |
@@ -126,7 +126,7 @@
 
 | ID | 仮決定 | 採用する内容 | 正本 |
 |---|---|---|---|
-| D-7-1 | A | 今回の完了からベータ判定を外す。REL-BLOCK-01とQ67は、実データの外部ベータ開始前と申請準備完了前の関門のまま | [07-release-migration.md](07-release-migration.md) |
+| D-7-1 | A | 今回の完了からベータ判定を外す。REL-BLOCK-01とQ67は、実データの外部ベータ開始前と申請準備完了前の関門だった（2026-12-16 に解決、CR-022） | [07-release-migration.md](07-release-migration.md) |
 | D-7-2 | C | 月1,000円の警告と月3,000円の高原価処理停止は園ごと。サービス全体の緊急上限は別。金額は月15,000円（※提案値、最終額ではない） | [03-data-architecture.md](03-data-architecture.md) |
 | D-7-3 | A | ベータのAI成功率95%はRun単位。分母から利用者の取消（cancelled）、refused、emptyを除く。アプリ起因のエラー率1%未満は別指標 | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
 
@@ -142,7 +142,7 @@
 
 ## CR-008 仮決定（2026-10-10）
 
-共有物の退園、最後のownerのアカウント削除、ダウンロード、保持期間。仮決定であり、再検討できる。Q67とApple削除要件の整合は未解決のまま。
+共有物の退園、最後のownerのアカウント削除、ダウンロード、保持期間。仮決定であり、再検討できる。Q67 は 2026-12-16 に「退会者の共有物も30日後に消す」で決まった（CR-022）。
 
 | ID | 仮決定 | 採用する内容 | 正本 |
 |---|---|---|---|
@@ -186,4 +186,4 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。
 
-今回の要注意差分はQ63（仮URL／TestFlight）、Q70（常にメール指定招待で開始）、Q77（単独評価）。Q67は望む仕様の記録であって、Apple適合の確認結果ではない。
+今回の要注意差分はQ63（仮URL／TestFlight）、Q70（常にメール指定招待で開始）、Q77（単独評価）。Q67 は 2026-12-16 に共有物も消す方針で決まった（CR-022）。

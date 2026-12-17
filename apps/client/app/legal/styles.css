@@ -1,0 +1,30 @@
+.legal-document h2 { margin: 2rem 0 0.6rem; font-size: 1.1rem; line-height: 1.5; }
+.legal-document__lead > p,
+.legal-document section > p,
+.legal-document li,
+.legal-document td,
+.legal-document tbody th { color: var(--app-ink); line-height: 1.75; }
+.legal-document ol,
+.legal-document ul { margin: 0.5rem 0; padding-left: 1.5rem; display: grid; gap: 0.4rem; }
+.legal-document a { color: var(--app-link); overflow-wrap: anywhere; }
+.legal-document__effective { font-weight: 700; }
+.legal-table { margin: 0.75rem 0; overflow-x: auto; border: 1px solid var(--app-line); border-radius: var(--radius-small); }
+.legal-table table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.legal-table th,
+.legal-table td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--app-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.legal-table thead th { color: var(--app-muted); font-weight: 700; background: var(--app-surface-soft); }
+.legal-table tbody th { font-weight: 700; }
+.legal-table tbody tr:last-child > * { border-bottom: 0; }
+@media (max-width: 30rem) {
+  .legal-table thead { display: none; }
+  .legal-table table,
+  .legal-table tbody,
+  .legal-table tr,
+  .legal-table th,
+  .legal-table td { display: block; }
+  .legal-table tr { padding: 0.5rem 0; border-bottom: 1px solid var(--app-line); }
+  .legal-table tbody tr:last-child { border-bottom: 0; }
+  .legal-table th,
+  .legal-table td { padding: 0.2rem 0.75rem; border-bottom: 0; }
+  .legal-table td::before { content: attr(data-label) "："; color: var(--app-muted); font-weight: 700; }
+}

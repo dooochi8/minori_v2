@@ -178,7 +178,6 @@ export function ConsentSettingsCard({
 
   return (
     <section className="settings-card" aria-labelledby="consent-settings-title">
-      <p className="settings-card__icon" aria-hidden="true">約</p>
       <div>
         <h2 id="consent-settings-title">利用規約とプライバシー</h2>
         <p>同意した文書の版と日時です。同意を撤回すると、すべての端末からログアウトし、再び同意するまで使えなくなります。アカウントとデータは残ります。</p>
