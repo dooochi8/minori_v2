@@ -57,12 +57,12 @@ D1 を T へ戻すと、T のあとに起きた取り消しも消える。その
 
 ## 手順
 
-演習でも事故でも同じ順に進める。Wrangler はリポジトリルートで `pnpm --filter @minori/api exec wrangler <サブコマンド> --config wrangler.dev.jsonc --env development` の形で呼ぶ（[Cloudflare開発環境](cloudflare-development.md)の deploy 手順5と同じく、作業ツリーで `account_id` と `database_id` を実値に置換し、終わったら `git checkout -- apps/api/wrangler.dev.jsonc` で戻す）。以下では `pnpm --filter @minori/api exec wrangler` を `W` と書き、`--config`・`--env` を省く。作業用のファイルはリポジトリの外のディレクトリ（以下 `$D`）に置き、終わったら消す。時刻は `Z` か `+09:00` を付けた ISO 8601 で渡す（付けないとスクリプトが拒否する）。
+演習でも事故でも同じ順に進める。Wrangler は `apps/api` で `WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler <サブコマンド> --config wrangler.dev.jsonc --env development` の形で呼ぶ（`pnpm --filter @minori/api exec` 経由だと終わらないことがあった。[Cloudflare開発環境](cloudflare-development.md)の deploy 手順5と同じく、作業ツリーで `account_id` と `database_id` を実値に置換し、終わったら `git checkout -- apps/api/wrangler.dev.jsonc` で戻す）。以下ではこの呼び方を `W` と書き、`--config`・`--env` を省く。作業用のファイルはリポジトリの外のディレクトリ（以下 `$D`）に置き、終わったら消す。時刻は `Z` か `+09:00` を付けた ISO 8601 で渡す（付けないとスクリプトが拒否する）。
 
 1. **受け付ける**：事故の報告を受けたら、下の「連絡」の重大障害として初動を始め、開始時刻を記録する。
 2. **I と T を決める**：ログ・監査ログ・報告から I を決める。T は I の直前で、いまから7日以内にする。`W d1 time-travel info <db> --timestamp <T>` で T の bookmark が取れることを確かめる。
 3. **事故前の写しを取る**：`W d1 export <db> --remote --output $D/before.sql`。
-4. **D1 を戻す**：`W d1 time-travel restore <db> --timestamp <T>`。この時刻を R とする。出力の「元に戻すための bookmark」を記録する（戻し先を誤ったとき、この bookmark へもう一度 restore すれば戻せる）。
+4. **D1 を戻す**：`W d1 time-travel restore <db> --timestamp <T>`（`-y` はなく、非対話では確認に yes が使われてそのまま進む）。この時刻を R とする。出力の「元に戻すための bookmark」を記録する（戻し先を誤ったとき、この bookmark へもう一度 restore すれば戻せる）。
 5. **再適用する**：手順4から間を空けずに、`W d1 export <db> --remote --output $D/restored.sql` のあと次を実行する。標準出力には規則ごとの件数だけが出る。`$D/review.sql` を読み、必要なら `--include-after-incident` を付けて作り直してから、`W d1 execute <db> --remote --file $D/reapply.sql` で当てる。
 
    ```bash
@@ -98,6 +98,8 @@ D1 を T へ戻すと、T のあとに起きた取り消しも消える。その
 | `check --snapshot <export>` | 復旧後の D1 で取り消しが保たれているかを1行ずつ ok／NG で出す。NG があれば終了コード1 |
 | `cleanup` | 演習用の行をすべて消す SQL |
 
+始める前に `W d1 migrations list <db> --remote` で未適用の migration が無いことを確かめる（2026-12-17 の演習では開発環境の D1 が 0023 で止まっていて、revoke が表の不足で失敗した）。Mac は蓋を閉じるとスリープで止まるので、起きたままにして続けて行う。
+
 順番は、seed → R2 に置く → バックアップ → T を記録 → revoke → I を記録 → incident → 上の「手順」の3〜7 → `check` → cleanup。試験（`tests/recovery-reapply.test.mjs`）も同じ SQL を使う。
 
 ## 連絡
@@ -129,6 +131,28 @@ D1 を T へ戻すと、T のあとに起きた取り消しも消える。その
 
 ## 演習の記録
 
-### 2026-12-16 開発環境（HIRANO-639）
+### 2026-12-17 開発環境（HIRANO-639）
 
-演習の結果はこの節に記録する。
+開発環境の D1（`minori-v2-dev`）と R2 で、本人の Mac から実行した。開始前に未適用だった migration 0024〜0035 を当てた（Worker の deploy はしていない）。
+
+| 時点 | 時刻（JST） |
+|---|---|
+| S（開始） | 09:39:26 |
+| T（復旧時点） | 09:40:47 |
+| I（事故） | 09:42:10 |
+| R（restore） | 09:42:40 |
+| E（完了） | 09:43:15 |
+
+- R − T は1分53秒（RPO 24時間以内）、E − I は1分05秒（RTO 48時間以内）。
+- 1回目の plan：10規則がそれぞれ1件、事故の後の取り消しは確認用に1件（事故の共有の取り消し。当てていない）、確認が要るものは0件、R2 の孤立キーは1件。
+- 2回目の plan（復旧後）：再適用はすべて0件。
+- `check` は12項目すべて ok（終了コード0）。`/api/health` は200。
+- R2：主バケットに残っていたキーは1件、バックアップから戻したキーは0件、失ったキーは0件、主から消した孤立キーは1件。バックアップから戻す経路は、主のオブジェクトが消えていなかったため通っていない。
+- 演習の行と R2 のキーは後片付けで消した。バックアップ用バケットは8日の期限付きで残した。
+
+つまずいた点：
+
+1. `pnpm --filter @minori/api exec wrangler` が終わらないことがあった → 手順の呼び方を直接呼び出しに変えた。
+2. 開発環境の D1 が 0023 で止まっていて、revoke が表の不足で失敗した（変更は1行も残らなかった） → 開始前の確認を「演習の手順」に足した。
+3. 1回目は Mac がスリープして途中で止まった（restore の前だったので影響なし）。
+4. 開発環境の Worker は古いコードのまま、新しい表と組み合わさっている。次の deploy で合わせる。
