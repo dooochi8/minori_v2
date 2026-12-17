@@ -115,7 +115,7 @@ CR-024：理由は、HIRANO-630 で週次利用園数と成果物の再利用率
 
 CR-025：理由は、HIRANO-750 で06の「Usage／監査 本文なし730日」の期限での削除を実装するにあたり、対象の表が決まっておらず、利用枠と原価の帳簿（usage_ledger）は削除できないようトリガーで固めてあったこと。判断（2026-12-17、本人）は、帳簿（usage_ledger・usage_ledger_quantities・usage_event_receipts）は原価の証拠として残し、730日では消さない。対応は、成果物の利用記録（artifact_usage_events）・園の監査ログ（audit_logs）・運営の監査ログ（operator_audit_logs）のうち、記録から730日を過ぎた行（ちょうど730日の行は残す）を毎時の定時処理で上限つきで消す。migration と04は変えない。影響は03、06、定時処理。v0.6は変更しない。
 
-CR-026：理由は、HIRANO-722 で API ファザーが、AI実行履歴の一覧（listRuns）の 400・401・403・503 の本文が小文字の code だけで message が無く、Errorスキーマ（UPPER_SNAKEのcodeとmessage）に合わないことを見つけたこと。04の listRuns の説明はその既存実装を例外として書いていたが、Errorスキーマの説明は「小文字codeを返す実装は契約に合わせて直す」としている。対応は、エラー本文を Error に合わせ、code を INVALID_ORGANIZATION_ID、INVALID_HISTORY_QUERY、VERIFIED_SESSION_REQUIRED、HISTORY_ACCESS_DENIED、HISTORY_UNAVAILABLE にし、message と request_id を付ける。状態コードと判定の順は変えない。画面は状態コードだけを見ているので変更なし。migration は変えない。影響は04の listRuns の説明。v0.6は変更しない。
+CR-026：理由は、HIRANO-722 で API ファザーが、AI実行履歴の一覧（listRuns）の 400・401・403・503 の本文が小文字の code だけで message が無く、Errorスキーマ（UPPER_SNAKEのcodeとmessage）に合わないことを見つけたこと。04の listRuns の説明はその既存実装を例外として書いていたが、Errorスキーマの説明は「小文字codeを返す実装は契約に合わせて直す」としている。対応は、エラー本文を Error に合わせ、code を INVALID_ORGANIZATION_ID、INVALID_HISTORY_QUERY、VERIFIED_SESSION_REQUIRED、HISTORY_ACCESS_DENIED、HISTORY_UNAVAILABLE にし、message と request_id を付ける。状態コードと判定の順は変えない。履歴の成功応答は件数と各項目の長さの検査で上限が決まるため、結果用の応答サイズ上限（RUN_PAYLOAD_TOO_LARGE）を通さない。画面は状態コードだけを見ているので変更なし。migration は変えない。影響は04の listRuns の説明と実装文書（ai-run-domain.md）。v0.6は変更しない。
 
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 
