@@ -33,6 +33,8 @@ export const ACCOUNT_PURGE_COVERAGE: Readonly<Record<string, AccountPurgeTreatme
   "organization_applications.applicant_user_id": "cascade_from_user",
   "organization_applications.decided_by_user_id": "kept_as_garden_record",
   "organization_feature_suspensions.suspended_by_user_id": "kept_as_garden_record",
+  "organization_quota_grants.granted_by_user_id": "kept_as_garden_record",
+  "organization_quota_grants.revoked_by_user_id": "kept_as_garden_record",
   "organization_retention_policies.pending_requested_by_user_id": "kept_as_garden_record",
   "platform_operators.user_id": "cascade_from_user",
   "private_file_deletion_receipts.owner_user_id": "deleted",
