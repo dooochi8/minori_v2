@@ -286,6 +286,9 @@
 | 2026-12-17 | HIRANO-760 | version-pinned-check | 主色を変えると追随するかの試験が、今の主色の値を文字列で置き換えており、主色を変えると空振りする形だった（thermos 両担当と Opus のレビュー）。宣言を正規表現で置き換え、置き換え先があることも検査した | 文章のみ: どの値を試験に固定するかは試験ごとの判断が要り、静的に判定できない |
 | 2026-12-17 | HIRANO-741 | route-unrouted-in-flight | drive で生成の受付（POST）を page.route で保留し、202 を受けた直後に page.unroute していた。遅い CI でだけ、画面が 202 を受け取れず「実行状況を確認しています」のまま60秒止まった（CI の失敗時の記録で URL に runId が入らないことを確認）。保留の解除と route の取り外しを分け（support/held-acceptance.mjs の release と dispose）、取り外しは画面が結果を出した後にした。compose-motion の既存の同じ書き方も直した | 記録 |
 | 2026-12-17 | HIRANO-761 | hang-without-timeout | #447 で drive シナリオ staff-navigation が waitForResponse で受けた園一覧の応答の finished() を待つ形になり、時間切れがないため、#451 の main の CI で再実行を含め2回 Drive (1/2) が13分で打ち切られた（CI。#453 では通過しており、タイミング次第）。Response.finished() は requestfinished でだけ解決し、取得が本文の途中で中断されると来ないのが最も有力な原因。requestfinished を waitForEvent で待つ形にし、drive-response-body の検査で止めた。検査が止めるのは drive シナリオの応答の finished() だけで、#412 の種類の待ちは捕まえない（直す前のシナリオで検査が失敗、直した後に通過を確認） | ルール化 HIRANO-761 |
+| 2026-12-17 | HIRANO-746 | float-percent-floor | 残りの割合を `Math.floor(remaining / limit * 100)` で出し、浮動小数の誤差で 29/100 が「28%」になっていた。整数の額から `Math.floor(remaining * 100 / limit)` で計算し、誤る値を表の試験に足した（Opus レビュー） | 記録 |
+| 2026-12-17 | HIRANO-746 | color-only-state | 残り2割以下の注意を弧の色だけで伝え、ライトの通常色と注意色の明度比が 1.06 で見分けにくかった。見出しを「残りわずか」に替えて文字でも伝えた（thermo-nuclear と Opus レビュー） | 記録 |
+| 2026-12-17 | HIRANO-746 | display-threshold-mismatch | 注意の印を丸める前の割合で決め、表示は切り捨てた値のため、同じ「20%」で色が付くときと付かないときがあった。表示する割合で判定し、201/1000 などを試験に足した（保守性と thermo-nuclear レビュー） | 記録 |
 
 ## 集計できていない範囲
 
