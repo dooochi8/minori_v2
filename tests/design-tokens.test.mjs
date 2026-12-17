@@ -20,6 +20,7 @@ const { light, darkOverrides, systemOverrides } = themeBlocks(tokens);
 const themes = [["light", light], ["dark", `${light}\n${darkOverrides}`], ["system", `${light}\n${systemOverrides}`]];
 
 const TEXT = ["--color-ink", "--color-ink-muted", "--color-accent-ink"];
+const ACCENT_TEXT = [["--color-accent", "--color-bg"], ["--color-accent", "--color-surface"]];
 const SURFACES = ["--color-bg", "--color-surface", "--color-surface-soft", "--color-accent-weak", "--color-warn-bg", "--color-input-bg"];
 const STATUS_TEXT = [
   ["--color-ok-ink", "--color-ok-bg"], ["--color-ok-ink", "--color-surface"],
@@ -63,7 +64,7 @@ const ratio = (theme, foreground, background) => contrastRatio(tokenValue(theme,
 test("日だまりの仕様の色・角丸・影を tokens.css に持ち、root で styles.css より先に読み込む", () => {
   for (const [token, value] of [
     ["--color-bg", "#FFF3E6"], ["--color-surface", "#FFFFFF"], ["--color-ink", "#3B2A20"], ["--color-ink-muted", "#74604F"],
-    ["--color-accent", "#B8551F"], ["--color-on-accent", "#FFFFFF"], ["--color-line", "#F1DCC6"],
+    ["--color-accent", "#A65C3A"], ["--color-on-accent", "#FFFFFF"], ["--color-line", "#F1DCC6"],
   ]) assert.equal(tokenValue(light, token), value, token);
   assert.equal(tokenValue(light, "--radius-card"), "1.75rem");
   assert.equal(tokenValue(light, "--radius-pill"), "999px");
@@ -79,7 +80,7 @@ test("本文は 4.5:1、大きな文字と部品は 3:1 を light・dark・syste
     for (const foreground of TEXT) {
       for (const background of SURFACES) assert.ok(ratio(theme, foreground, background) >= 4.5, `${name}: ${foreground} on ${background}`);
     }
-    for (const [foreground, background] of [...STATUS_TEXT, ...FILLS]) {
+    for (const [foreground, background] of [...STATUS_TEXT, ...FILLS, ...ACCENT_TEXT]) {
       assert.ok(ratio(theme, foreground, background) >= 4.5, `${name}: ${foreground} on ${background}`);
     }
     for (const [foreground, background] of NAV_TEXT) {
