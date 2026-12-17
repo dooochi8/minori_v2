@@ -1,6 +1,6 @@
 ---
 name: handoff-brief
-description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す最初の依頼文を、依頼の共通手順の数行の形で検査して作る。create_session や send_message で作業を渡す前、並列運用でイシューを割り当てる前に使う。
+description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す依頼文を、所有者の基本指示と依頼の共通手順の数行の形で検査して作る。create_session や send_message で作業を渡す前、並列運用でイシューを割り当てる前、作業中のセッションへ途中の連絡を送る前に使う。
 ---
 
 # 別セッションへの依頼文を作る
@@ -13,7 +13,7 @@ description: 別のクラウドセッションへ minori_v2 の実装イシュ�
    - 終了コード 1 なら、欠けた項目や矛盾が `✖` で出る。直して、もう一度実行する。
    - 終了コード 0 なら、標準出力が依頼文になる。手で書き足さず、そのまま `create_session` の prompt に渡す。
 4. 起動したら、セッション ID と依頼の要点を Linear のイシューに記録する。
-5. 同じセッションへ途中で連絡するときも、文の冒頭に基本指示（`node -e 'import("./scripts/handoff-brief.mjs").then((m) => console.log(m.BASE_INSTRUCTION))'` で出る）をそのまま入れる。
+5. 同じセッションへ途中で連絡するときも、文の冒頭に基本指示（リポジトリのルートで `node -e 'import("./scripts/handoff-brief.mjs").then((m) => console.log(m.baseInstruction()))'` で出る）をそのまま入れる。
 
 ## 項目
 

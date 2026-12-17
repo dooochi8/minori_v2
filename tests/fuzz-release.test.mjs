@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { EXIT, FILING_LIMIT, RECURRENCE_STOP, checkWeakening, issueBody, run, triage } from "../scripts/fuzz-release.mjs";
-import { render as renderBrief, validate as validateBrief } from "../scripts/handoff-brief.mjs";
+import { baseInstruction, render as renderBrief, validate as validateBrief } from "../scripts/handoff-brief.mjs";
 
 const root = new URL("../", import.meta.url);
 const skill = new URL(".agents/skills/fuzz-release/", root);
@@ -256,7 +256,7 @@ test("スキルの依頼文の雛形は、イシュー固有の項目を足さ�
     assert.deepEqual(validateBrief(spec, []), [], name);
     const brief = renderBrief(spec);
     assert.match(brief, /fuzz-release/u, name);
-    assert.match(brief, /^\/poteto-mode \S[^\n]*\n(?:- [^\n]+\n)+\nHIRANO-1 例\n/u, name);
+    assert.ok(brief.startsWith(`${baseInstruction()}\n\nHIRANO-1 例\n`), name);
     assert.match(brief, /Draft を外さない。マージも自動マージの予約もしない。/u, name);
   }
 });

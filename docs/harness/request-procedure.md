@@ -2,7 +2,7 @@
 
 イシューを1つ受けて実装からマージまで進めるときの共通手順。依頼文は、下の基本指示に続けて件ごとの数行だけを書き、残りはこの文書に従う（所有者の決定、2026-12-16）。
 
-```text
+```text request-format
 <基本指示>
 
 HIRANO-N タイトル
@@ -14,7 +14,7 @@ Linear: <イシューの URL>
 
 ## 基本指示
 
-作業スレッドへ送る文の冒頭には、毎回この基本指示をそのまま入れる（所有者の決定、2026-12-17）。最初の依頼文だけでなく、途中の連絡・追加の依頼・レビュー指摘の転送も同じにする。送る前に、冒頭に入っているかを確かめる。基本指示が `/poteto-mode` で始まるので、件ごとの行には `/poteto-mode` を重ねない。`handoff-brief` の出力は、この節の原文から始まる（`tests/handoff-brief.test.mjs` が固定）。
+作業スレッドへ送る文の冒頭には、毎回この基本指示をそのまま入れる（所有者の決定、2026-12-17）。最初の依頼文だけでなく、途中の連絡・追加の依頼・レビュー指摘の転送も同じにする。途中の連絡は `handoff-brief` を通らないので、リポジトリのルートで `node -e 'import("./scripts/handoff-brief.mjs").then((m) => console.log(m.baseInstruction()))'` の出力をそのまま冒頭に貼り、送る前に入っているかを確かめる。基本指示が `/poteto-mode` で始まるので、件ごとの行には `/poteto-mode` を重ねない。`handoff-brief` の出力は、この節の原文から始まる。原文は `tests/handoff-brief.test.mjs` が全文で固定していて、変えるには所有者の確認が要る。
 
 ```text base-instruction
 /poteto-mode このアプリに全てを賭けています。100点ではなく120点の仕事で、実証的に改善してください。
@@ -47,7 +47,7 @@ playbook はイシューの種類に合わせて選ぶ（バグ＝`bug-fix`、�
 5. verify：最後の変更のあとに `verify` で実物を確かめ（挙動が変わったら `/maintain-verification-skill`、形式検証があれば `/maintain-formal-verification-skill`）、`CI=true pnpm verify` を回す。画面変更は `pnpm drive run` の表を貼る。終了コードと件数を PR 本文に貼る。
 6. Draft のまま PR を作る。タイトルの `(HIRANO-N)` と本文の `Part of` は、[AGENTS.md](../../AGENTS.md) の「Git and GitHub workflow」どおり（完了条件が PR の外に残るときはタイトルに入れず、本文に `Part of HIRANO-N`）。クラウドセッションでは PR の作成と参照を `gh pr` ではなく、組み込みの作成か `gh api` の REST で行う（コマンドは [GitHub手順の「マージ」](../github.md#マージ)）。
 7. レビュー：Draft のまま `thermos` と Opus のレビュー役。認証・認可・外部入力・秘密情報・決済に触れたら `security-review`。指摘は Low・Nit まで同じブランチで直し、採らないものは理由を PR に残す。直したら verify をやり直す。
-8. 指摘が解消したら Draft を外し、自動マージを squash で予約する（base が main の PR だけ。コマンドと、予約後に直すときの取り消しは [GitHub手順の「マージ」](../github.md#マージ)）。`CI result` が緑なら自動でマージされるので張り付かない。赤なら同じブランチで直す。新しいルールや仕様を足す PR（ハーネス・手順・規範・要件・仕様の文書を変える PR）は、Draft を外さず予約もしないで、所有者の確認を待つ（基本指示）。
+8. 新しいルールや仕様を足す PR（規則・手順・要件・仕様の文書に決まりを足す PR と、lint・型・`harness.config.json` のルールを足す PR）は、指摘が解消しても Draft を外さず、自動マージも予約しないで、所有者の確認を待つ（基本指示）。それ以外は、指摘が解消したら Draft を外し、自動マージを squash で予約する（base が main の PR だけ。コマンドと、予約後に直すときの取り消しは [GitHub手順の「マージ」](../github.md#マージ)）。`CI result` が緑なら自動でマージされるので張り付かない。赤なら同じブランチで直す。
 9. 終了時に結果を同じ Linear イシューに記録し、マージ後の状態を読み戻す。
 
 ## そのほか

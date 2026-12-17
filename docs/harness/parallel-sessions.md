@@ -9,7 +9,7 @@
 ## 始める前提
 
 - CI の並列化（HIRANO-510）が main に入っている。CI 1回の待ち時間は約11〜14分。
-- 依頼の手順の正本は [依頼の共通手順](request-procedure.md)。依頼文はその数行の形で、`handoff-brief` スキル（`node scripts/handoff-brief.mjs <JSON>`）が検査して出力する。欠けた項目は `✖` で止まる。
+- 依頼の手順の正本は [依頼の共通手順](request-procedure.md)。依頼文はその基本指示と数行の形で、`handoff-brief` スキル（`node scripts/handoff-brief.mjs <JSON>`）が検査して出力する。欠けた項目は `✖` で止まる。
 - 各セッションは最初の `pnpm install` で push 前の検査（`.githooks/pre-push`）が有効になる。lint・境界・ハーネス・型の失敗は push の時点で止まる。
 - 作業中のセッションは最大3本（所有者の決定、2026-12-12）。所有者の確認待ちで止まったイシューは、この数に入れない。上限を変えるかどうかは、試行の記録を見て所有者が決める。
 

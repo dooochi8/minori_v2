@@ -290,6 +290,15 @@
 | 2026-12-17 | HIRANO-746 | float-percent-floor | 残りの割合を `Math.floor(remaining / limit * 100)` で出し、浮動小数の誤差で 29/100 が「28%」になっていた。整数の額から `Math.floor(remaining * 100 / limit)` で計算し、誤る値を表の試験に足した（Opus レビュー） | 記録 |
 | 2026-12-17 | HIRANO-746 | color-only-state | 残り2割以下の注意を弧の色だけで伝え、ライトの通常色と注意色の明度比が 1.06 で見分けにくかった。見出しを「残りわずか」に替えて文字でも伝えた（thermo-nuclear と Opus レビュー） | 記録 |
 | 2026-12-17 | HIRANO-746 | display-threshold-mismatch | 注意の印を丸める前の割合で決め、表示は切り捨てた値のため、同じ「20%」で色が付くときと付かないときがあった。表示する割合で判定し、201/1000 などを試験に足した（保守性と thermo-nuclear レビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | copy-change-missed-references | 自動マージの例外を依頼の共通手順だけに足し、マージの正本 docs/github.md と github-workflow スキル、handoff-brief の description・skills.md・parallel-sessions.md の説明を古いまま残した（Opus のレビュー） | ルール化待ち HIRANO-747 |
+| 2026-12-17 | HIRANO-766 | exception-after-instruction | 工程8で「Draft を外して自動マージを予約する」を先に書き、ルールを足す PR の例外を後ろに置いたうえ、範囲を「文書を変える PR」にして lint・harness のルール追加を漏らした（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | import-time-file-read | handoff-brief がモジュールの読み込み時に手順書を読んだため、ブロックが崩れると import した fuzz-release の試験まで落ち、CLI も ✖ と終了コードを返せなかった。初回の render で読み、run で ✖ にした（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | lf-only-parse | 手順書から基本指示を取り出す正規表現が LF だけを前提にし、CRLF で取り出すと「ブロックがない」で落ちた。改行をそろえてから読み、CRLF の試験を足した（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | vacuous-test | 原文との一致の試験が同じファイルを同じ関数で2回読んで比べるだけで、原文の書き換えを1行しか検出しなかった。所有者の原文の全文を期待値にした。修正前に失敗・修正後に通過を確認（「120点」を「110点」に変えると、修正前の試験は18件すべて通り、修正後は2件が落ちる）（Opus のレビュー） | ルール化待ち HIRANO-767 |
+| 2026-12-17 | HIRANO-766 | unnamed-block-select | 書式のブロックを「最初の ```text」という位置で選び、ブロックの順番に頼っていた。request-format の名前で選ぶようにした（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | unstated-check-method | 「送る前に、冒頭に入っているかを確かめる」とだけ書き、handoff-brief を通らない途中の連絡で確かめる方法を書かなかった（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | planned-paths-drift | Linear の変更予定パスに、実際に変えた tests/fuzz-release.test.mjs や docs/github.md などがなかった（Opus のレビュー） | 一回限り |
+| 2026-12-17 | HIRANO-766 | untested-branch | 基本指示を読めないときの ✖ の分岐に試験がなく、render 全体を try で包んだため別の例外まで同じ ✖ に変えていた。読み込みだけを包み、読めない場合の試験を足した（thermo-nuclear の自己レビュー） | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲
 
