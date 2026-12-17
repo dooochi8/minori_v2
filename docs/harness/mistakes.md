@@ -284,6 +284,7 @@
 | 2026-12-17 | HIRANO-740 | accent-text-surface-unchecked | 主色を文字に使う箇所（招待カードのリンク）があるのに、試験は主色の文字が 4.5:1 に届かない面（surface-soft・accent-weak）を見ておらず、使い方の側の制約もなかった（thermos 両担当と Opus のレビュー）。リンクを文字用の --app-link に変えた | 記録 |
 | 2026-12-17 | HIRANO-760 | token-role-mismatch | 明るいテーマだけが対象なのに、ダークのメール返信の地の色を文字用の --color-accent-ink の参照に変え、文字のための調整がアイコンの地に波及する形にした（Opus のレビュー）。ダークは元の値に戻した | 記録 |
 | 2026-12-17 | HIRANO-760 | version-pinned-check | 主色を変えると追随するかの試験が、今の主色の値を文字列で置き換えており、主色を変えると空振りする形だった（thermos 両担当と Opus のレビュー）。宣言を正規表現で置き換え、置き換え先があることも検査した | 文章のみ: どの値を試験に固定するかは試験ごとの判断が要り、静的に判定できない |
+| 2026-12-17 | HIRANO-741 | route-unrouted-in-flight | drive で生成の受付（POST）を page.route で保留し、202 を受けた直後に page.unroute していた。遅い CI でだけ、画面が 202 を受け取れず「実行状況を確認しています」のまま60秒止まった（CI の失敗時の記録で URL に runId が入らないことを確認）。保留の解除と route の取り外しを分け（support/held-acceptance.mjs の release と dispose）、取り外しは画面が結果を出した後にした。compose-motion の既存の同じ書き方も直した | 記録 |
 | 2026-12-17 | HIRANO-708 | guard-misses-equivalent-forms | useRef の目印の検査が、書き込みより後ろのどこかに戻す finally があれば通し、間の早期 return・例外・分岐の経路と、条件付きで戻す finally、関係のない Promise の .finally、同じ名前の別の変数、許容した目印への新しい書き込みを見逃した（thermos の2本と Opus のレビュー）。変えた直後の try/finally を求め、名前でなく宣言で照合し、許容を件数にした | ルール化待ち HIRANO-737 |
 | 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
 

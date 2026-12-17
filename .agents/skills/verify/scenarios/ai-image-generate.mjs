@@ -1,4 +1,5 @@
 import { open } from "node:fs/promises";
+import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["nurie", "illust", "runs", "run"];
@@ -10,10 +11,7 @@ const APPS = [
     screen: "nurie",
     path: "/ai/nurie",
     inputHeading: "ぬりえの題材を入力",
-    fill: async (page) => {
-      await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
-      await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");
-    },
+    fill: COMPOSE_FILLS.nurie,
     generate: "ぬりえを生成",
     regenerate: "別のぬりえを生成",
   },
@@ -21,10 +19,7 @@ const APPS = [
     screen: "illust",
     path: "/ai/illust",
     inputHeading: "イラストの題材を入力",
-    fill: async (page) => {
-      await page.getByRole("textbox", { name: /^内容/u }).fill("園庭の大きな木");
-      await page.getByRole("textbox", { name: /^画風/u }).fill("やわらかい水彩");
-    },
+    fill: COMPOSE_FILLS.illust,
     generate: "イラストを生成",
     regenerate: "別のイラストを生成",
   },

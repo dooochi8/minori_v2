@@ -812,6 +812,7 @@
     "copy-assumes-context": "copy-change-missed-references は文言を変えたときに旧文言の参照を検索から漏らす誤り。こちらは文言が成り立たない状態でも同じ文言を出す誤りで、原因も機械化の方法も別",
     "checker-scope-includes-records": "checker-skips-unparsed-lines は検査が読むべき行を読み飛ばす誤り。こちらは旧文言を残すことが目的の記録まで検査の対象に含める誤りで、範囲のずれる向きが逆",
     "duplicate-is-record": "duplicate-state-shape は同じ状態の形を複数の型や値で持つ誤り。こちらは contracts の isRecord を import せずに同じ判定関数を定義し直す誤り。既存の補助関数を写して持つ点で duplicated-ast-helpers（#385）と同じ型の誤りで、ルールにしたのでキーはルール ID にそろえた",
-    "raw-use-blocker": "raw-timer はタイマーでタイミングを合わせる誤り。こちらは react-router の useBlocker を画面で直接使い、離脱ガードを compose-leave-guard の外で作り直す誤りで、照合する API も直す先も別"
+    "raw-use-blocker": "raw-timer はタイマーでタイミングを合わせる誤り。こちらは react-router の useBlocker を画面で直接使い、離脱ガードを compose-leave-guard の外で作り直す誤りで、照合する API も直す先も別",
+    "route-unrouted-in-flight": "route-left-active は足した page.route を外し忘れて後の手順に遅延が残る誤り。こちらは保留した通信の応答を画面が受け取る前に page.unroute する誤りで、外す時機のずれる向きが逆"
   }
 }
