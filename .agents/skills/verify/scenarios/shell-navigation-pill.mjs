@@ -4,7 +4,8 @@ export const screens = ["home", "runs", "settings", "mail"];
 const GARDEN = "検証ひだまりナビ園";
 const GAP_PX = 12;
 const TOUCH_PX = 44;
-const ICON_STROKE = "1.5px";
+const ICON_STROKE_PX = 1.5;
+const STROKE_TOLERANCE_PX = 0.05;
 const STROKED_SHAPES = "path, circle, ellipse, line, polyline, polygon, rect";
 const RING_MIN_PX = 2;
 const SUBPIXEL_PX = 0.5;
@@ -61,16 +62,18 @@ function gapProblems(boxes) {
 }
 
 async function strokeProblems(navigation) {
-  const shapes = await navigation.locator("svg").evaluateAll((icons, selector) => icons.flatMap((icon) => (
-    [...icon.querySelectorAll(selector)].map((shape) => {
+  const strokes = await navigation.locator("svg").evaluateAll((icons, selector) => icons.flatMap((icon) => {
+    const viewBoxWidth = icon.viewBox.baseVal?.width ?? 0;
+    const scale = viewBoxWidth > 0 ? icon.getBoundingClientRect().width / viewBoxWidth : Number.NaN;
+    return [...icon.querySelectorAll(selector)].map((shape) => {
       const style = getComputedStyle(shape);
-      return { width: style.strokeWidth, effect: style.vectorEffect };
-    })
-  )), STROKED_SHAPES);
-  if (shapes.length === 0) return ["線を持つ図形が見つからない"];
-  return shapes
-    .filter(({ width, effect }) => width !== ICON_STROKE || effect !== "non-scaling-stroke")
-    .map(({ width, effect }) => `${width}（vector-effect: ${effect}）`);
+      return Number.parseFloat(style.strokeWidth) * (style.vectorEffect === "non-scaling-stroke" ? 1 : scale);
+    });
+  }), STROKED_SHAPES);
+  if (strokes.length === 0) return ["線を持つ図形が見つからない"];
+  return strokes
+    .filter((stroke) => !(Math.abs(stroke - ICON_STROKE_PX) <= STROKE_TOLERANCE_PX))
+    .map((stroke) => `表示上 ${Number.isNaN(stroke) ? "測れない（viewBox がない）" : `${stroke.toFixed(2)}px`}`);
 }
 
 async function alignmentProblems(page, { row, start, end }) {
@@ -148,7 +151,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   const mobileBoxes = await linkBoxes(mobile);
   expectNoProblems("320px のタブバーで 44px に届かない項目", touchProblems(mobileBoxes));
   expectNoProblems("320px のタブバーの項目どうしの隙間", gapProblems(mobileBoxes));
-  expectNoProblems("タブバーと上部バーで 1.5px の拡大しない線でないアイコン", [...await strokeProblems(mobile), ...await strokeProblems(page.locator(".app-topbar"))]);
+  expectNoProblems("タブバーと上部バーで 表示上 1.5px の線でないアイコン", [...await strokeProblems(mobile), ...await strokeProblems(page.locator(".app-topbar"))]);
   expectNoProblems("320px の上部バー", await bandHeightProblems(page, ".app-topbar"));
   expectNoProblems("320px の上部バーのロゴと設定ボタン", await alignmentProblems(page, { row: ".app-topbar", start: ".app-brand--mobile", end: ".topbar-settings" }));
   const home = await pillOf(mobileLink("ホーム"));
@@ -213,7 +216,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expectNoProblems("1280px のナビで 44px に届かない項目", touchProblems(mainBoxes));
   expectNoProblems("1280px のロゴ・ナビ・利用者の表示", await alignmentProblems(page, { row: ".app-masthead .app-nav", start: ".app-masthead .app-brand", end: ".app-masthead .app-user" }));
   expectNoProblems("1280px のナビの項目どうしの隙間", gapProblems(mainBoxes));
-  expectNoProblems("1280px のナビで 1.5px の拡大しない線でないアイコン", await strokeProblems(main));
+  expectNoProblems("1280px のナビで 表示上 1.5px の線でないアイコン", await strokeProblems(main));
   expectNoProblems("1280px のナビの端の項目のフォーカス", await ringProblems(page, mainLink));
   await step(`settings › 1280px：キーボードで「${LAST_EDGE_LINK}」にフォーカス → 輪郭が全丸ナビの内側に収まる`, { screen: "settings", fullPage: false });
   await mainLink("ホーム").click();

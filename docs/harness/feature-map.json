@@ -28,6 +28,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -65,6 +66,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
@@ -154,6 +156,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
@@ -201,6 +204,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -242,6 +246,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -279,13 +284,15 @@
       "components": [
         "apps/client/app/ops/applications.tsx",
         "apps/client/app/ops/feature-suspensions.tsx",
-        "apps/client/app/ops/overview.tsx"
+        "apps/client/app/ops/overview.tsx",
+        "apps/client/app/ops/quota-grants.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/route-fallback.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -303,17 +310,26 @@
         "buttons": [
           "もう一度取得する",
           "やめる",
+          "一時追加枠を付ける",
           "却下する",
           "最新の情報を取得",
+          "取り消しを確定する",
+          "取り消す",
           "承認して園を作る",
           "承認を確定する"
         ],
         "labels": [
           "AI App",
+          "一時追加枠の AI App",
           "却下するときの理由（申請者に表示します）",
+          "最後の日（この日の終わりまで）",
+          "取り消す理由（監査ログに残ります）",
+          "職員1人あたり月に足す回数（1〜 ）",
+          "付ける理由（監査ログに残ります）",
           "理由（監査ログに残ります）"
         ],
         "ariaLabels": [
+          "一時追加枠の取り消しの確認",
           "承認の確認"
         ],
         "links": [
@@ -338,6 +354,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -369,6 +386,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -422,6 +440,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -506,6 +525,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -574,6 +594,7 @@
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -634,6 +655,7 @@
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -691,6 +713,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -759,6 +782,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -829,6 +853,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -873,6 +898,7 @@
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -924,6 +950,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -962,6 +989,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
@@ -1000,6 +1028,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
@@ -1642,6 +1671,37 @@
           "別のぬりえを生成",
           "利用状態を再確認"
         ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/line-icon.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": []

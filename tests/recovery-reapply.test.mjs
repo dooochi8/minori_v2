@@ -106,6 +106,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
+    "quota-grant-revoked": 1,
     "two-factor-enabled": 1,
   });
   apply(restored, plan.actions);

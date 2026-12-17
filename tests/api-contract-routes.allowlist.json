@@ -15,7 +15,9 @@
     { "operation": "GET /ops/organization-applications", "reason": "運営者だけが使う園の新設申請の一覧（HIRANO-638）。運営者以外には 404 を返し存在を見せない。契約へ入れるかは未決定。" },
     { "operation": "POST /ops/organization-applications/{applicationId}/approve", "reason": "運営者だけが使う園の新設申請の承認（HIRANO-638）。運営者以外には 404。契約へ入れるかは未決定。" },
     { "operation": "POST /ops/organization-applications/{applicationId}/reject", "reason": "運営者だけが使う園の新設申請の却下（HIRANO-638）。運営者以外には 404。契約へ入れるかは未決定。" },
-    { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/suspend", "reason": "運営者だけが使う園ごとの AI App の停止（HIRANO-636）。運営者以外には 404。契約へ入れるかは本人判断待ち。" },
-    { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/resume", "reason": "運営者だけが使う園ごとの AI App の再開（HIRANO-636）。運営者以外には 404。契約へ入れるかは本人判断待ち。" }
+    { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/suspend", "reason": "運営者だけが使う園ごとの AI App の停止（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" },
+    { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/resume", "reason": "運営者だけが使う園ごとの AI App の再開（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" },
+    { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/quota-grants", "reason": "運営者だけが使う園への一時追加枠の付与（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" },
+    { "operation": "POST /ops/organizations/{organizationId}/quota-grants/{grantId}/revoke", "reason": "運営者だけが使う一時追加枠の取消（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" }
   ]
 }

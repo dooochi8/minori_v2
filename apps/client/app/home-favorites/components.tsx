@@ -1,5 +1,6 @@
 import type { Core6FeatureId } from "@minori/contracts";
 
+import { LineIcon } from "../line-icon.js";
 import type { HomeFavoritesState } from "./hooks.js";
 import type { FavoriteAppIds, MoveDirection } from "./model.js";
 
@@ -45,7 +46,7 @@ export function FavoriteControls(props: {
         aria-label={`${app.name}をお気に入り`}
         onClick={() => { if (!busy) props.onToggle(app.id); }}
       >
-        <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
+        <LineIcon name="favorite" filled={favorite} />
         お気に入り
       </button>
       {favorite ? (
