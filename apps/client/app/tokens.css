@@ -32,7 +32,7 @@
   --color-disabled-surface: #F1E4D8;
   --color-disabled-ink: #5E4E43;
   --color-disabled-line: #8C7766;
-  --color-app-mail: #9C4515;
+  --color-app-mail: var(--color-accent);
   --color-app-seisaku: #7A5A05;
   --color-app-nurie: #335A24;
   --color-app-illust: #2B5577;

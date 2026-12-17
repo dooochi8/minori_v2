@@ -27,6 +27,43 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 - deploy の前に `git fetch origin` を行い、`git rev-parse HEAD` が `git rev-parse origin/main` と一致することを確かめる。deploy の作業ツリーにはコミットしない config の置換（`account_id`・`database_id`・`AUTH_TRUSTED_ORIGIN`、Resend を使うときは `AUTH_EMAIL_DELIVERY`）が入るので、`git status --porcelain` に出る行が ` M apps/api/wrangler.dev.jsonc` の1行だけであることも確かめる（`git diff --stat` は staged の変更と未追跡のファイルを見ないので、build に入るのにタグの HEAD にない変更を見落とす）。`web-*` タグはこの HEAD に打つ。
 - タグのメッセージには、deployment の ID ではなく version の ID を書く（`rollback` が受け取るのは version-id）。deploy の出力と `wrangler deployments list` のどの行に version-id が出るかは**未確認**で、次の deploy で確かめてここに書く。
 
+### deploy前のmigrationの確認
+
+`node scripts/cloudflare-dev.mjs` の `preflight`・`dry-run`・`deploy` は、`wrangler deploy` を起動する前に remote D1 の履歴表 `d1_migrations` を `SELECT` だけで読み、`packages/db/drizzle/*.sql` の全件と名前・順序まで照合する。一致しなければ `wrangler deploy` を起動せず、終了コード1で止まる（検査の読取にも Wrangler を使うが、`secret list`・`d1 list`・`d1 execute` の読取だけ）（HIRANO-751）。`--env production` を付けたときも同じで、対象は `minori-v2-prod` になる。止まる場面は `tests/cloudflare-dev.test.mjs` が開発・本番の両方で確かめている。
+
+| 出る文言 | 原因 | 対処 |
+|---|---|---|
+| `未適用のmigrationがN件あります: <ファイル名>` | main に入った migration を、その環境の D1 にまだ当てていない | 下の手順で当て、`preflight` からやり直す |
+| `このcheckoutに無いmigrationが当たっています` | 作業ツリーが古い、または main 以外のブランチから migration を当てた（D1 の方が先に進んでいる） | `git fetch origin` のあと `git rev-parse HEAD` と `git rev-parse origin/main` の一致を確かめ直す。示された migration が origin/main に無ければ deploy せず、イシューに書く。当てた migration は戻さない |
+| `migration履歴がローカルと一致しません` | 順序の入れ替え・重複・適用済みファイルの名前変更 | deploy しない。[Database migration](database.md#recovery-rule) の Recovery rule どおり、適用済みのファイルは編集せず、原因を調べてイシューに書く |
+| `Cloudflareの読取結果を確認できません` | ログイン切れ・権限不足、または一度も migration を当てていない D1（履歴表が無い） | `wrangler whoami` で対象 account を確かめる。新しい D1 なら全件を当てる（本番は「本番の作成と初回 deploy」の手順6、開発は [Cloudflare開発環境](cloudflare-development.md#remote-d1-migration許可後のみ)） |
+
+未適用と出たときの対処（本人の Mac、リポジトリルート）：
+
+1. 当てる migration の SQL を読み、古いコードが新しい schema で動くことを確かめる（下の「D1」）。
+2. `node scripts/cloudflare-dev.mjs target`（本番は `target --env production`）で、config の `database_id` が Cloudflare 上の同じ名前の D1 と一致することを確かめる。
+3. 当てる。適用の前に出る account と D1 名を確かめ、違えば中止する。remote D1 への適用は戻せない。
+
+   ```bash
+   # 開発
+   pnpm --filter @minori/api exec wrangler d1 migrations apply minori-v2-dev --config wrangler.dev.jsonc --env development --remote
+   # 本番
+   pnpm --filter @minori/api exec wrangler d1 migrations apply minori-v2-prod --config wrangler.production.jsonc --env production --remote
+   ```
+
+4. 履歴を読み戻し、ローカルの `packages/db/drizzle/*.sql` と同じ並びになったことを見る。`--remote` を落とすとローカルの D1 を読むので落とさない。
+
+   ```bash
+   # 開発
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command 'SELECT name FROM d1_migrations ORDER BY id'
+   # 本番
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-prod --config wrangler.production.jsonc --env production --remote --json --command 'SELECT name FROM d1_migrations ORDER BY id'
+   ```
+
+5. `preflight` をもう一度実行し、通ってから `dry-run`・`deploy` へ進む。
+
+例: 本番 D1 の履歴が 0035 までで、checkout に `0036_organization-quota-grants.sql` があるとき、`preflight --env production` や `deploy --env production` は 0036 を名前で示して止まる。
+
 ## 本番環境
 
 園の実データを扱う本番は、開発環境と別の Worker・D1・R2・Secret で動かす（HIRANO-731）。設定は `apps/api/wrangler.production.jsonc` の `production` 環境だけにあり、開発の `apps/api/wrangler.dev.jsonc` とは設定ファイルごと分ける。`node scripts/cloudflare-dev.mjs <check|preflight|bundle-check|dry-run|deploy> --env production` が本番を対象にする。`--env` を付けなければ開発が対象になるので、本番は名前を書いたときだけ動く。
@@ -118,7 +155,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 ### 本番の 2回目以降の deploy と migration
 
 1. 上の手順1と4（置換）を行う。
-2. その deploy で新しい migration が入るときは、上の手順6で本番 D1 に当て、履歴を読み戻す。古いコードが新しい schema で動くことを先に確かめる（下の「D1」）。migration を当てずに deploy すると `preflight` が履歴の不一致で止める。
+2. その deploy で新しい migration が入るときは、上の手順6で本番 D1 に当て、履歴を読み戻す。古いコードが新しい schema で動くことを先に確かめる（下の「D1」）。migration を当てずに deploy すると、`preflight`・`deploy` が未適用の migration を名前で示して止める（上の「deploy前のmigrationの確認」）。
 3. 上の手順7〜10を行う。
 
 ### 本番の rollback
