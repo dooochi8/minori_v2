@@ -113,6 +113,8 @@ CR-023：理由は、HIRANO-733 で外部AI（Google・Anthropic）へ入力を�
 
 CR-024：理由は、HIRANO-630 で週次利用園数と成果物の再利用率（REQ-MEASURE-01、T-KPI-01）を本文なしで数えるにあたり、04に画面のコピーを記録する操作が無く、合成データ・運営の試験の園を集計から外す印も無かったこと。判断（2026-12-16、本人。HIRANO-697 の推奨どおり）は、コピーは画面から event copy と artifact_id と園のヘッダーだけを送る専用の操作にする、テスト園の印は organization_states の is_test（既定 false）を監査つきの運営 CLI でだけ付ける、保存は createVersion つきの明示保存だけを数える、の3点。対応は、04に recordUsageEvent（POST /usage-events、204）を足し、保存と共有は既存の操作の中で記録する。migration 0035 で artifact_usage_events を作り、organization_states に is_test を足す。再利用率は文章の App だけで数え、コピー・保存・共有の記録がない画像の App は利用園数にだけ入れる（実装時の解釈で、本人確認待ち）。影響は03、04、作成画面のコピー。v0.6は変更しない。
 
+CR-025：理由は、HIRANO-750 で06の「Usage／監査 本文なし730日」の期限での削除を実装するにあたり、対象の表が決まっておらず、利用枠と原価の帳簿（usage_ledger）は削除できないようトリガーで固めてあったこと。判断（2026-12-17、本人）は、帳簿（usage_ledger・usage_ledger_quantities・usage_event_receipts）は原価の証拠として残し、730日では消さない。対応は、成果物の利用記録（artifact_usage_events）・園の監査ログ（audit_logs）・運営の監査ログ（operator_audit_logs）のうち、記録から730日を過ぎた行（ちょうど730日の行は残す）を毎時の定時処理で上限つきで消す。migration と04は変えない。影響は03、06、定時処理。v0.6は変更しない。
+
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 
 2026-10-16：unlimited（chat、画面名 minori AI、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477）。core6の表の行、T-FEAT-05、D-9-2、04の会話APIは残す。REQ-APP-02の直近の検証順から外す。G2、ベータ合格、T-APP-02の直近は mail、seisaku、nurie、illust、youroku の5機能。以前の文言「6機能」「外部ベータは6機能」は履歴。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度。mail、seisaku、nurie、illust、yourokuの機能記述は変えない。v0.6とアプリケーションコードは変えない。Issueの状態は変えない。SHA256SUMS.txt と requirements-index.json の T-APP-02 を同じ内容へ合わせる。

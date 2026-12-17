@@ -49,3 +49,11 @@ export function sqlText(fragment: SqlFragment): string {
 export function prepareSql(database: D1Database, fragment: SqlFragment): D1PreparedStatement {
   return database.prepare(fragment.text).bind(...fragment.bindings);
 }
+
+export function changedRows(result: D1Result | undefined, label: string): number {
+  const changed = result?.meta.changes;
+  if (result?.success !== true || typeof changed !== "number" || !Number.isSafeInteger(changed) || changed < 0) {
+    throw new Error(`${label} result is invalid`);
+  }
+  return changed;
+}

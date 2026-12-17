@@ -2,6 +2,7 @@ import { applyDueConversationRetentionChanges, describeFailure } from "../../dom
 import { purgeDueAccountDeletions } from "../../domain/account-deletion/purge.js";
 import { purgeExpiredFeedbackSnapshots } from "../../domain/feedback/submissions.js";
 import { purgeExpiredHistoryTitles } from "../../domain/retention/history-titles.js";
+import { purgeExpiredUsageAndAuditLogs } from "../../domain/retention/usage-audit-logs.js";
 
 type RetentionTaskOutcome = { readonly ok: true } | { readonly ok: false; readonly error: unknown };
 
@@ -30,6 +31,7 @@ export async function runScheduledRetention(bindings: Pick<CloudflareBindings, "
     await runLoggedRetentionTask("retention.history_titles", () => purgeExpiredHistoryTitles(bindings.DB, scheduledTime)),
     await runLoggedRetentionTask("retention.feedback_snapshots", () => purgeExpiredFeedbackSnapshots(bindings.DB, scheduledTime)),
     await runLoggedRetentionTask("account_deletion.purge", () => purgeAccountDeletions(bindings, scheduledTime)),
+    await runLoggedRetentionTask("retention.usage_audit_logs", () => purgeExpiredUsageAndAuditLogs(bindings.DB, scheduledTime)),
   ];
   for (const outcome of outcomes) {
     if (!outcome.ok) throw outcome.error;

@@ -12,18 +12,25 @@ import { runScheduledRetention } from "../dist/transport/retention/scheduled.js"
 import { parseAiRunHistoryEntryChange } from "@minori/contracts";
 
 const MIGRATIONS = [
+  "0000_audit-logs-base.sql",
+  "0002_audit-log-constraints.sql",
   "0003_better-auth-organization.sql",
+  "0005_quick_wallflower.sql",
   "0007_rich_sharon_carter.sql",
   "0009_magenta_adam_destine.sql",
   "0011_goofy_wrecker.sql",
   "0013_motionless_gladiator.sql",
   "0016_classy_shotgun.sql",
   "0017_image_artifacts.sql",
-  "0023_organization-retention-policies.sql",
   "0022_consent-records.sql",
+  "0023_organization-retention-policies.sql",
+  "0026_platform-operators.sql",
   "0028_ai-run-history-preferences.sql",
-  "0033_account-deletion.sql",
+  "0029_organization-applications.sql",
+  "0030_organization-feature-suspensions.sql",
   "0032_feedback-submissions.sql",
+  "0033_account-deletion.sql",
+  "0035_artifact-usage-events.sql",
 ];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };
@@ -482,5 +489,5 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   });
   logs.length = 0;
   await assert.rejects(runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z")), /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge"]);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs"]);
 });
