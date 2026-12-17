@@ -40,7 +40,7 @@ description: ファジング（pnpm fuzz:api、FUZZ_RUNS の増量、UI ラン�
 
 ## 5. 直す
 
-起票したイシューごとに1イシュー1PR。別のセッションへ渡すときは [handoff-fix.json](handoff-fix.json)（実行そのものを渡すときは [handoff-run.json](handoff-run.json)）を写し、`issue`・`slug`・`title`・`paths`・`approvedAt` を足して `node scripts/handoff-brief.mjs` で依頼文を作る。足りなければ `✖` で止まる。
+起票したイシューごとに1イシュー1PR。別のセッションへ渡すときは [handoff-fix.json](handoff-fix.json)（実行そのものを渡すときは [handoff-run.json](handoff-run.json)）を写し、`issue`・`title`・`paths` を足して `node scripts/handoff-brief.mjs` で依頼文を作る。足りなければ `✖` で止まる。
 
 1. 最小化した入力から再現テストを書き、修正前に失敗する出力を残す（[tdd](../tdd/SKILL.md)）。
 2. 直す。`apps/api/tests/api-fuzz-known.json` に行があれば消す。

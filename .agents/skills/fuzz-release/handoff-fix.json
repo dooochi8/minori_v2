@@ -1,14 +1,9 @@
 {
-  "repo": "dooochi8/minori_v2",
-  "goal": "ファジングで見つかった反例を最小の再現テストにし、修正前に失敗することを示してから直す。",
-  "pr": {
-    "strategy": "single"
-  },
-  "completion": "complete",
-  "runtimeEvidence": "画面の変更はない。再現テストが修正前に失敗し修正後に通る出力と、イシューの「再生」のコマンドが失敗しなくなった出力を PR 本文に貼る。",
+  "reservation": "なし",
   "undraft": false,
   "notes": [
-    "手順は `.agents/skills/fuzz-release/SKILL.md` の「5. 直す」に従う。直した反例の行が `apps/api/tests/api-fuzz-known.json` にあれば消す。",
+    "ファジングで見つかった反例を最小の再現テストにし、修正前に失敗することを示してから直す。手順は `.agents/skills/fuzz-release/SKILL.md` の「5. 直す」に従う。直した反例の行が `apps/api/tests/api-fuzz-known.json` にあれば消す。",
+    "画面の変更はない。再現テストが修正前に失敗し修正後に通る出力と、イシューの「再生」のコマンドが失敗しなくなった出力を PR 本文に貼る。",
     "PR を作る前に `node scripts/fuzz-release.mjs weaken` を回す。終了コード 1 なら Draft のまま止め、出力と各行がなぜ弱めていないかを PR 本文に書いて親セッションに知らせる。"
   ]
 }

@@ -1,14 +1,9 @@
 {
-  "repo": "dooochi8/minori_v2",
-  "goal": "リリースの起点で API のファザー・プロパティテストの増量・UI ランダムウォークを回し、出た反例を fuzz-release スキルの手順で重複確認・起票し、結果と設定を記録する。",
-  "pr": {
-    "strategy": "single"
-  },
-  "completion": "complete",
-  "runtimeEvidence": "画面の変更はない。3つの実行の標準出力（seed・runs・fingerprint）と、`node scripts/fuzz-release.mjs triage` の出力を PR 本文に貼る。",
+  "reservation": "なし",
   "undraft": false,
   "notes": [
-    "手順は `.agents/skills/fuzz-release/SKILL.md` に従う。起票は triage の文案だけを使い、手で書き換えない。",
+    "リリースの起点で API のファザー・プロパティテストの増量・UI ランダムウォークを回し、出た反例を重複確認・起票し、結果と設定を記録する。手順は `.agents/skills/fuzz-release/SKILL.md` に従う。起票は triage の文案だけを使い、手で書き換えない。",
+    "画面の変更はない。3つの実行の標準出力（seed・runs・fingerprint）と、`node scripts/fuzz-release.mjs triage` の出力を PR 本文に貼る。",
     "triage が終了コード 1（止める条件）を返したら、起票を止め、理由と起点・fingerprint を HIRANO-542 にコメントして親セッションに知らせる。",
     "反例の修正はこのイシューで行わない。起票したイシューごとに別のセッションへ依頼する。"
   ]
