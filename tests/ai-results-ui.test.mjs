@@ -36,7 +36,7 @@ test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・re
   }
   assert.match(css, /@media \(max-width: 32rem\)/u);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/u);
-  assert.match(css, /ai-results-history__item:hover/u);
+  assert.match(css, /ai-results-history__item:has\(> \.ai-results-history__link:hover\)/u);
   assert.doesNotMatch(css, /transition:\s*all/u);
 });
 

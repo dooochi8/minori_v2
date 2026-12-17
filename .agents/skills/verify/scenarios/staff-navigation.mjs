@@ -1,4 +1,4 @@
-import { nextFrames } from "./support/frames.mjs";
+import { nextFrames } from "./support/press.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home", "settings"];
