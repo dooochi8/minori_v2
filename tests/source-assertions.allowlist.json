@@ -4,7 +4,7 @@
     "tests/app-shell-state.test.mjs": 3,
     "tests/app-shell-ui.test.mjs": 58,
     "tests/bounded-json.test.mjs": 1,
-    "tests/garden-model.test.mjs": 6,
+    "tests/garden-model.test.mjs": 5,
     "tests/garden-ui.test.mjs": 22,
     "tests/helpers/hirano473-mail-acceptance-recovery.mjs": 1,
     "tests/home-refinement-ui.test.mjs": 3,
