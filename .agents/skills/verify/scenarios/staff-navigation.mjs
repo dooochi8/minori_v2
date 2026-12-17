@@ -13,8 +13,14 @@ function managementLink(page) {
   return visibleNavigation(page).getByRole("link", { name: "園の管理", exact: true });
 }
 
-async function gardensSettled(page, gardensResponse) {
-  await (await gardensResponse).finished();
+function gardensFetched(page) {
+  return page.waitForEvent("requestfinished", {
+    predicate: async (request) => new URL(request.url()).pathname === "/api/v1/organizations" && (await request.response())?.ok() === true,
+  });
+}
+
+async function gardensSettled(page, gardensRequest) {
+  await gardensRequest;
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
@@ -27,11 +33,11 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
 }
 
 async function openSettings(page) {
-  const gardensResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/organizations" && response.ok());
+  const gardensRequest = gardensFetched(page);
   await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
   await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
   const count = await managementLink(page).count();
-  await gardensSettled(page, gardensResponse);
+  await gardensSettled(page, gardensRequest);
   return count;
 }
 

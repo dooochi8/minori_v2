@@ -29,6 +29,30 @@ test("await した約束の json() を、行番号・原因・代わりの書き
   assert.match(message, /route\.fetch\(\)/u);
 });
 
+test("受けた応答の finished() を、時間切れがなく止まる理由と代わりの待ち方つきで止める", () => {
+  const reads = pageResponseBodyReads(scenario(
+    "  const gardens = page.waitForResponse((response) => response.url().endsWith(\"/organizations\") && response.ok());",
+    "  await page.getByRole(\"link\", { name: \"設定\" }).click();",
+    "  await (await gardens).finished();",
+    "  page.on(\"response\", (response) => response.finished());",
+  ));
+  assert.deepEqual(reads, [{ line: 4, method: "finished" }, { line: 5, method: "finished" }]);
+  const message = describeRead("scenarios/bad.mjs", reads[0]);
+  assert.match(message, /^scenarios\/bad\.mjs:4 が .*\.finished\(\) を待っている/u);
+  assert.match(message, /完了も失敗も通知されず/u);
+  assert.match(message, /waitForEvent\("requestfinished", \{ predicate \}\)/u);
+});
+
+test("requestfinished を待って request.response() の status だけ見る書き方は止めない", () => {
+  assert.deepEqual(pageResponseBodyReads(scenario(
+    "  const gardens = page.waitForEvent(\"requestfinished\", {",
+    "    predicate: async (request) => request.url().endsWith(\"/organizations\") && (await request.response())?.ok() === true,",
+    "  });",
+    "  await page.getByRole(\"link\", { name: \"設定\" }).click();",
+    "  await gardens;",
+  )), []);
+});
+
 test("text・body・文字列の添字・条件式・??・||・後からの代入・waitForEvent でも止める", () => {
   assert.deepEqual(pageResponseBodyReads(scenario(
     "  const direct = await page.waitForResponse(\"**/usage\");",

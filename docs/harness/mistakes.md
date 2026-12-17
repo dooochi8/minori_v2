@@ -284,6 +284,7 @@
 | 2026-12-17 | HIRANO-740 | accent-text-surface-unchecked | 主色を文字に使う箇所（招待カードのリンク）があるのに、試験は主色の文字が 4.5:1 に届かない面（surface-soft・accent-weak）を見ておらず、使い方の側の制約もなかった（thermos 両担当と Opus のレビュー）。リンクを文字用の --app-link に変えた | 記録 |
 | 2026-12-17 | HIRANO-760 | token-role-mismatch | 明るいテーマだけが対象なのに、ダークのメール返信の地の色を文字用の --color-accent-ink の参照に変え、文字のための調整がアイコンの地に波及する形にした（Opus のレビュー）。ダークは元の値に戻した | 記録 |
 | 2026-12-17 | HIRANO-760 | version-pinned-check | 主色を変えると追随するかの試験が、今の主色の値を文字列で置き換えており、主色を変えると空振りする形だった（thermos 両担当と Opus のレビュー）。宣言を正規表現で置き換え、置き換え先があることも検査した | 文章のみ: どの値を試験に固定するかは試験ごとの判断が要り、静的に判定できない |
+| 2026-12-17 | HIRANO-761 | hang-without-timeout | drive シナリオ staff-navigation が waitForResponse で受けた園一覧の応答の finished() を待ち、画面が取得を本文の途中で中断すると完了も失敗も通知されず、時間切れもないため main の CI の Drive (1/2) が13分で打ち切られた（2回連続）。requestfinished を waitForEvent で待つ形にし、drive-response-body の検査で finished() を止めた（直す前のシナリオで検査が失敗、直した後に通過を確認） | ルール化 HIRANO-761 |
 
 ## 集計できていない範囲
 

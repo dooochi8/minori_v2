@@ -6,7 +6,7 @@ import ts from "typescript";
 import { bindingIdentifiers, calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
-const bodyReaders = new Set(["json", "text", "body"]);
+const bodyReaders = new Set(["json", "text", "body", "finished"]);
 const listenerMethods = new Set(["on", "once", "addListener", "prependListener"]);
 const eventKinds = new Map([["response", "response"], ["request", "request"], ["requestfinished", "request"], ["requestfailed", "request"]]);
 const waitKinds = new Map([["waitForResponse", "response"], ["waitForRequest", "request"]]);
@@ -16,6 +16,7 @@ const settledMethods = new Set(["catch", "finally"]);
 const collectingMethods = new Set(["push", "unshift"]);
 const passingOperators = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken]);
 
+const finishedRemedy = "取得の完了は page.waitForEvent(\"requestfinished\", { predicate }) で待つ。中断された取得は数えず、次の取得の完了で進み、来なければ既定の時間切れで失敗する";
 const remedy = "状態コードは response.status() で確かめる。本文が要るときは page.evaluate 内の fetch で取り直すか、page.route の route.fetch() で受ける。取り直した本文は別の応答なので、そう分かる名前と文言にする";
 
 function eventKind(node) {
@@ -202,6 +203,10 @@ export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
 }
 
 export function describeRead(file, { line, method }) {
+  if (method === "finished") {
+    return `${file}:${line} が waitForResponse・waitForEvent("response")・on("response") で受けた応答の .finished() を待っている。` +
+      `画面が取得を本文の途中で中断すると、その応答は完了も失敗も通知されず、時間切れのない finished() がシナリオを止める（main の CI で Drive が13分で打ち切られた、HIRANO-761）。${finishedRemedy}。`;
+  }
   return `${file}:${line} が waitForResponse・waitForEvent("response")・on("response") で受けた応答の .${method}() を読んでいる。` +
     `画面が遷移すると、その応答の本文は「Response body is not available for a response that was navigated away from.」で読めなくなり、シナリオがタイミング次第で落ちる（HIRANO-537、HIRANO-649）。${remedy}。`;
 }
@@ -230,5 +235,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { files, problems } = await checkScenarios();
   for (const problem of problems) console.error(`✖ ${problem}`);
   if (problems.length > 0) process.exit(1);
-  console.log(`drive-response-body: シナリオ ${files} 本に、応答本文を読む書き方はない。`);
+  console.log(`drive-response-body: シナリオ ${files} 本に、応答本文を読む書き方と finished() を待つ書き方はない。`);
 }
