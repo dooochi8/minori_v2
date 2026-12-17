@@ -4,7 +4,7 @@
 .image-generation-result button { min-height: 2.75rem; padding: 0.7rem 1.1rem; border: 1px solid var(--color-control-line); border-radius: var(--radius-pill); color: var(--color-ink); background: var(--color-surface); font: inherit; font-weight: 700; cursor: pointer; box-shadow: none; transition: background-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
 .image-generation-result button:focus-visible { outline: 0.2rem solid var(--app-focus); outline-offset: 0.2rem; }
 .image-generation-result button:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.98); }
-.image-generation-result__actions span, .image-generation-result__status { color: var(--app-muted); font-size: 0.875rem; line-height: 1.7; }
+.image-generation-result__actions > span, .image-generation-result__status { color: var(--app-muted); font-size: 0.875rem; line-height: 1.7; }
 .image-generation-result__unavailable { padding: 1rem; border-radius: var(--radius-control); background: var(--color-surface-soft); }
 @media (hover: hover) and (pointer: fine) { .image-generation-result button:hover:not(:disabled) { border-color: var(--color-accent); color: var(--color-ink); background: var(--color-surface); } }
 @media (max-width: 32rem) { .image-generation-result__actions { align-items: stretch; flex-direction: column; } }

@@ -1,5 +1,6 @@
 import { open } from "node:fs/promises";
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["nurie", "illust", "runs", "run"];
@@ -63,6 +64,8 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     await showImage();
     await step(`${app.screen} › ボタン「${app.generate}」→ 保存した画像を表示`, { screen: app.screen });
 
+    const savedMark = image.locator(".download-mark[data-saved]");
+    const markShown = savedMark.waitFor({ state: "attached", timeout: 10_000 }).then(() => true, () => false);
     const downloading = page.waitForEvent("download");
     await image.getByRole("button", { name: "PNGをダウンロード", exact: true }).click();
     const download = await downloading;
@@ -72,7 +75,10 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     await handle.close();
     expect(download.suggestedFilename() === "minori-image.png" && head.toString("hex") === PNG_SIGNATURE, `PNGをダウンロードできるはず: ${download.suggestedFilename()}`);
     await image.getByText("ダウンロードを開始しました。", { exact: true }).waitFor();
-    await step(`${app.screen} › ボタン「PNGをダウンロード」→ PNGを保存`, { screen: app.screen });
+    expect(await markShown, `${app.screen}: 保存できたらボタンの矢印がチェックに変わるはず`);
+    await settleMotion(page);
+    await step(`${app.screen} › ボタン「PNGをダウンロード」→ PNGを保存し、矢印がチェックに変わる`, { screen: app.screen });
+    await savedMark.waitFor({ state: "detached", timeout: 4_000 });
 
     const firstRunId = runIds.at(-1);
     const regenerated = acceptance("/ai-runs");
@@ -85,6 +91,13 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     runIds.push(new URL(page.url()).searchParams.get("runId"));
     await showImage();
     await step(`${app.screen} › ボタン「${app.regenerate}」→ 別の Run の画像を表示`, { screen: app.screen });
+
+    const failedDownload = (url) => url.pathname.endsWith("/content") && url.searchParams.get("download") === "1";
+    await page.route(failedDownload, (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+    await image.getByRole("button", { name: "PNGをダウンロード", exact: true }).click();
+    await image.getByText("ダウンロードできませんでした。", { exact: false }).waitFor();
+    expect(await image.locator(".download-mark[data-saved]").count() === 0, `${app.screen}: 保存できなかったときは矢印のままのはず`);
+    await page.unroute(failedDownload);
   }
 
   await page.goto("/runs");
