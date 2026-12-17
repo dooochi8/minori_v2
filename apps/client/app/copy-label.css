@@ -28,29 +28,5 @@
   width: 1em;
   height: 1em;
   flex: none;
-  fill: none;
-  stroke: currentcolor;
   stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.copy-label__stroke {
-  transform-box: fill-box;
-  transform-origin: left center;
-}
-
-.copy-label[data-copied] .copy-label__stroke {
-  animation: motion-draw calc(var(--motion-base) / 3) var(--ease-out) backwards;
-}
-
-.copy-label[data-copied] .copy-label__stroke--long {
-  animation-duration: calc(var(--motion-base) * 2 / 3);
-  animation-delay: calc(var(--motion-base) / 3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .copy-label[data-copied] .copy-label__stroke {
-    animation-name: motion-fade;
-  }
 }
