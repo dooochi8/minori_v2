@@ -38,10 +38,6 @@
   to { opacity: 0.5; }
 }
 
-@keyframes motion-slide {
-  from { opacity: 0.6; transform: translateX(calc(var(--nav-pill-from) * 100%)); }
-}
-
 @keyframes motion-shimmer {
   from { opacity: 0; transform: translateX(-100%); }
   50% { opacity: 1; }
