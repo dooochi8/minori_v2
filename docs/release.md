@@ -11,7 +11,7 @@
 | 節目 | 意味 | タグ | 打つ人・時点 |
 |---|---|---|---|
 | Gate 合格 | 07 の G1〜G4 の完了条件を満たし、判定を記録した | `gate-G1` 〜 `gate-G4`（注釈付きタグ。main の判定時点のコミット） | 所有者が判定を記録した後 |
-| Web の deploy | 下の「Web の deploy」の手順で Cloudflare へ deploy した | `web-YYYYMMDD-N`（注釈付きタグ。deploy した作業ツリーの HEAD＝置換前の main のコミット。日付は JST、同じ日の N 回目は 1 から） | deploy した人が、Cloudflare開発環境の deploy 手順10（固定URLの受入表）を確かめた後 |
+| Web の deploy | 下の「Web の deploy」の手順で Cloudflare へ deploy した | 開発は `web-YYYYMMDD-N`、本番は `web-prod-YYYYMMDD-N`（注釈付きタグ。deploy した作業ツリーの HEAD＝置換前の main のコミット。日付は JST、同じ日の N 回目は 1 から） | deploy した人が、Cloudflare開発環境の deploy 手順10（固定URLの受入表）を確かめた後 |
 | iOS の提出 | TestFlight へ build を upload した | `ios-<MARKETING_VERSION>-<build番号>`（注釈付きタグ。build した作業ツリーの HEAD＝main のコミット。例 `ios-1.0-12`） | 提出した人が、App Store Connect で build が処理済みになったのを確かめた後 |
 
 - 打ち方: `git tag -a gate-G1 -m "G1 合格（判定の記録: HIRANO-N）" <main のコミット>`。Web は `git tag -a web-20261212-1 -m "Web deploy（Cloudflare の version-id: <id>、記録: HIRANO-N）" HEAD`、iOS は `git tag -a ios-1.0-12 -m "TestFlight 提出（記録: HIRANO-N）" HEAD` のように、戻すときに要る対応（Web は version-id）をタグのメッセージに残す。どのタグも打った後に `git push origin <タグ名>` で push する。注釈付きタグにするのは、打った人と日時（tagger date）と判定の記録先をタグ自体に残すため。軽量タグは使わない。
@@ -26,6 +26,120 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 
 - deploy の前に `git fetch origin` を行い、`git rev-parse HEAD` が `git rev-parse origin/main` と一致することを確かめる。deploy の作業ツリーにはコミットしない config の置換（`account_id`・`database_id`・`AUTH_TRUSTED_ORIGIN`、Resend を使うときは `AUTH_EMAIL_DELIVERY`）が入るので、`git status --porcelain` に出る行が ` M apps/api/wrangler.dev.jsonc` の1行だけであることも確かめる（`git diff --stat` は staged の変更と未追跡のファイルを見ないので、build に入るのにタグの HEAD にない変更を見落とす）。`web-*` タグはこの HEAD に打つ。
 - タグのメッセージには、deployment の ID ではなく version の ID を書く（`rollback` が受け取るのは version-id）。deploy の出力と `wrangler deployments list` のどの行に version-id が出るかは**未確認**で、次の deploy で確かめてここに書く。
+
+## 本番環境
+
+園の実データを扱う本番は、開発環境と別の Worker・D1・R2・Secret で動かす（HIRANO-731）。設定は `apps/api/wrangler.production.jsonc` の `production` 環境だけにあり、開発の `apps/api/wrangler.dev.jsonc` とは設定ファイルごと分ける。`node scripts/cloudflare-dev.mjs <check|preflight|bundle-check|dry-run|deploy> --env production` が本番を対象にする。`--env` を付けなければ開発が対象になるので、本番は名前を書いたときだけ動く。
+
+状態（2026-12-17 JST）: 設定と手順を用意した。本番の resource の作成・Secret の投入・migration・deploy・rollback の実行結果は、実施後に下の「実施記録」と HIRANO-731 に書く。Workers・D1 は無料プランで始める（本人決定 2026-12-16）。
+
+### 本番と開発の対応
+
+| 対象 | 本番 | 開発 |
+|---|---|---|
+| Wrangler config / 環境 | `apps/api/wrangler.production.jsonc` / `production` | `apps/api/wrangler.dev.jsonc` / `development` |
+| Worker・固定URL | `minori-v2`・`https://minori-v2.<account-subdomain>.workers.dev` | `minori-v2-dev`・`https://minori-v2-dev.<account-subdomain>.workers.dev` |
+| D1（binding `DB`） | `minori-v2-prod` | `minori-v2-dev` |
+| R2（binding `FILES`） | `minori-v2-prod-files`（Standard） | `minori-v2-dev-files` |
+| R2 バックアップ（binding なし） | `minori-v2-prod-files-backup`（Standard、8日の期限。[復旧手順](recovery.md)） | `minori-v2-dev-files-backup` |
+| `APP_ENV` | `production` | `development` |
+| メール | `AUTH_EMAIL_DELIVERY=resend` に固定 | `unavailable`（deploy 時に `resend` へ置換できる） |
+| 必須 Worker Secret | `AUTH_SECRET`・`RESEND_API_KEY` | `AUTH_SECRET` |
+| cron | 毎時（`0 * * * *`） | 毎時 |
+
+`scripts/cloudflare-dev.mjs` の検査は、本番の設定ファイルに別の環境が入っていること、Worker・D1・R2 の名前が上の表と違うこと、`APP_ENV` が `production` でないこと、メールが `resend` でないこと、Worker の入口が `src/index.ts` でないことを拒否する。deploy 前の検査（`preflight`・`dry-run`・`deploy`）は、`AUTH_TRUSTED_ORIGIN` が本番の固定URL（`https://minori-v2.<account-subdomain>.workers.dev`、パスなし）でないことと、2つの必須 Secret の片方でも無いことも拒否する。確認メールと招待メールのリンクが開発を指すのを防ぐため。
+
+独自ドメインは当面使わない（HIRANO-625）。送信元は `minori <onboarding@resend.dev>` のままで、Resend は独自ドメインを検証するまで Resend に登録したアドレスにしか届けない。
+
+### 本番で動かないもの
+
+| 対象 | 本番で動かない理由 | 確かめ方 |
+|---|---|---|
+| 確認メールを D1 に書く試験用の入口（`src/test-entry.ts`） | 試験用の `wrangler.test.jsonc` だけが使う。本番の検査は入口が `src/index.ts` でなければ止める | `tests/cloudflare-dev.test.mjs` |
+| 合成 Provider（`synthetic`） | `APP_ENV=development` のときだけ登録される（`apps/api/src/domain/ai/worker-providers.ts`）。今は Gemini も同じで、本番の AI 受付はすべて閉じる。本番で開けるのは HIRANO-610 | `apps/api/tests/ai-worker-runtime.test.mjs` |
+| 開発ビルド限定の画面（`/ai/shared-form`） | `build:web` の本番ビルドから外れる | `node scripts/check-production-routes.mjs` |
+| 開発の Web オリジン（`http://localhost:5173`）からの認証 | `AUTH_TRUSTED_ORIGIN` を信頼するのは `APP_ENV=development` のときだけ | `apps/api/tests/registration.test.mjs` |
+
+### Secret の置き場と入れ方
+
+本番の Secret は、本番 Worker（`minori-v2`）の Worker Secret だけに置く。リポジトリ、`.dev.vars`、`vars`、Issue、PR、チャット、ログには書かない。投入は本人の Mac で本人の Cloudflare アカウントから行う。
+
+| 名前 | 必須 | 入れ方 |
+|---|---|---|
+| `AUTH_SECRET` | 必須 | 開発と別の値を新しく作る。下の1行で、値を画面・ファイル・シェル変数に出さずに直接渡す |
+| `RESEND_API_KEY` | 必須 | Resend で本番用に別の key（権限 Sending access）を作り、`secret put` の入力に貼る。開発の key を使い回さない |
+| `GEMINI_API_KEY` | 入れない | 本番で実 Provider を開けるとき（HIRANO-610）に入れる |
+
+```bash
+node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' | pnpm --filter @minori/api exec wrangler secret put AUTH_SECRET --config wrangler.production.jsonc --env production
+pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrangler.production.jsonc --env production
+pnpm --filter @minori/api exec wrangler secret list --config wrangler.production.jsonc --env production --format json
+```
+
+`secret list` では名前と型（`secret_text`）だけを見る。値は読み戻せない。既にある本番の Secret を入れ替えるときは、全員のログインが切れる（`AUTH_SECRET`）などの影響を先に確かめる。
+
+### iOS の本番 Build がつなぐ API
+
+iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は、本番の固定URL `https://minori-v2.<account-subdomain>.workers.dev` の API につなぐ。開発の固定URLやローカルの開発サーバーを本番 Build に入れない（Release 構成は `capacitor.config.json` に `server` が残っていると build を止める。[iOS実機・Simulator検証](ios-device-validation.md)）。`capacitor://localhost` から別オリジンの API へつなぐ方式と Cookie の条件は HIRANO-393 で決める。独自ドメイン（HIRANO-625）に移るときは、この URL と確認メールのリンクを一緒に変える。
+
+### 本番の作成と初回 deploy（本人の Mac）
+
+リポジトリルート・Node 24・固定版 Wrangler 4.135.0 で、上から順に行う。`pnpm --filter @minori/api exec` が終わらないときは、`apps/api` で `WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler …` と直接呼ぶ。account ID・D1 ID・Secret の値は記録に残さない。
+
+1. `git fetch origin` のあと、`git rev-parse HEAD` が `git rev-parse origin/main` と一致し、`git status --porcelain` が空であることを確かめる。
+2. `pnpm --filter @minori/api exec wrangler whoami` で対象 account を確かめる。`wrangler d1 list` と `wrangler r2 bucket list` で、本番の名前（`minori-v2-prod`・`minori-v2-prod-files`・`minori-v2-prod-files-backup`）がまだ無いことと、開発の resource があることを見る。
+3. 作る。R2 は Standard クラス。支払情報やプラン変更を求められたら止めて本人が判断する。
+
+   ```bash
+   pnpm --filter @minori/api exec wrangler d1 create minori-v2-prod
+   pnpm --filter @minori/api exec wrangler r2 bucket create minori-v2-prod-files
+   pnpm --filter @minori/api exec wrangler r2 bucket create minori-v2-prod-files-backup
+   pnpm --filter @minori/api exec wrangler r2 bucket lifecycle add minori-v2-prod-files-backup expire-8d --expire-days 8 -y
+   ```
+
+4. 作業ツリーの `apps/api/wrangler.production.jsonc` だけを置換する：`account_id`、`database_id`（手順3の出力）、`AUTH_TRUSTED_ORIGIN`（`https://minori-v2.<account-subdomain>.workers.dev`）。この3行はコミットしない。
+5. 上の「Secret の置き場と入れ方」で `AUTH_SECRET` と `RESEND_API_KEY` を入れる。Worker が無いと Wrangler が空の `minori-v2` を作る（開発の 2026-12-09 と同じ）。名前が `minori-v2` 以外なら中止する。
+6. 空の本番 D1 へ全 migration を当て、履歴とトリガーを読み戻して、ローカルの `packages/db/drizzle/*.sql` の全件と `CREATE TRIGGER` の全件に照合する。
+
+   ```bash
+   pnpm --filter @minori/api exec wrangler d1 migrations apply minori-v2-prod --config wrangler.production.jsonc --env production --remote
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-prod --config wrangler.production.jsonc --env production --remote --json --command 'SELECT name FROM d1_migrations ORDER BY id'
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-prod --config wrangler.production.jsonc --env production --remote --json --command "SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name"
+   ```
+
+   適用の前に出る対象（account・`minori-v2-prod`）を確かめ、違えば中止する。`d1 migrations list` は履歴の表を作るので検査に使わない。
+7. `pnpm --filter @minori/client build:web` のあと、`node scripts/cloudflare-dev.mjs preflight --env production`、`node scripts/cloudflare-dev.mjs dry-run --env production` を実行する。dry-run の bindings が `DB (minori-v2-prod)`・`FILES (minori-v2-prod-files)`・`ASSETS` と vars 4つ（`APP_ENV` が `production`）であることを確かめる。
+8. `node scripts/cloudflare-dev.mjs deploy --env production` を実行し、出力の version-id を控える。
+9. 下の「本番の受入」を確かめる。
+10. `git checkout -- apps/api/wrangler.production.jsonc` で戻し、`git status --porcelain` が空なのを確かめてから、手順1の HEAD に `web-prod-YYYYMMDD-N` の注釈付きタグを打って push する（メッセージに version-id と記録先のイシュー）。
+
+### 本番の 2回目以降の deploy と migration
+
+1. 上の手順1と4（置換）を行う。
+2. その deploy で新しい migration が入るときは、上の手順6で本番 D1 に当て、履歴を読み戻す。古いコードが新しい schema で動くことを先に確かめる（下の「D1」）。migration を当てずに deploy すると `preflight` が履歴の不一致で止める。
+3. 上の手順7〜10を行う。
+
+### 本番の rollback
+
+上の「Web（Cloudflare Workers）」の手順を、`--config wrangler.production.jsonc --env production` に変えて行う。戻す先の version-id は `web-prod-*` タグのメッセージから取る。作業ツリーで `account_id` を置換し、終わったら `git checkout -- apps/api/wrangler.production.jsonc` で戻す。D1 の schema は戻らない（下の「D1」）。データを戻すのは [復旧手順](recovery.md)で、そのときは `minori-v2-prod`・`minori-v2-prod-files`・`minori-v2-prod-files-backup` を対象にする。
+
+### 本番の受入
+
+| 確認 | 期待値 |
+|---|---|
+| `/`・SPA のルート | 200 `text/html` |
+| `/api/health` | 200 JSON |
+| 存在しない `/api/*`・AASA | 404。SPA へ fallback しない |
+| `/ai/shared-form` | 本番ビルドに無い（SPA のルートとして表示されない） |
+| 登録→確認メール→ログイン | Resend に登録したアドレスで1通届き、リンクの URL が本番の固定URL |
+| 園参加 | 運営 CLI（[最初の園と owner を作る運営 CLI](owner-bootstrap.md)）を `--remote --config apps/api/wrangler.production.jsonc --env production` で使い、手順の利用者を owner にした園がホームに出る。2人目の招待は独自ドメインまで Resend が届けないので HIRANO-625 の後 |
+| AI 受付 | 本番では Provider が無いので、受付は準備中として拒否され、Run とクレジットの予約が作られない（受付が通るのは HIRANO-610） |
+| 開発と分かれていること | 本番で登録した利用者が開発 D1 に無く、開発の利用者で本番にログインできない |
+| Secret とログ | `secret list` が名前と型だけを返す。`wrangler tail --config wrangler.production.jsonc --env production` で受入の間のログに、メール本文・確認リンクのトークン・Secret が出ない |
+
+### 実施記録
+
+まだない。実施したら日時（JST）・HEAD のコミット・version-id の有無・各受入の結果を書き、ID や Secret の値は書かない。
 
 ## ファジングの起点
 

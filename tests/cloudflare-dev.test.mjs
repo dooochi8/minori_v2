@@ -8,11 +8,17 @@ import { fileURLToPath } from "node:url";
 
 import {
   assertDeployReady,
+  deploymentContracts,
   developmentContract,
+  loadDeploymentConfig,
   loadDevelopmentConfig,
+  parseCommandLine,
   resolveWranglerEntry,
+  validateDeploymentConfig,
   validateDevelopmentConfig,
 } from "../scripts/cloudflare-dev.mjs";
+
+const productionContract = deploymentContracts.production;
 
 test("development config keeps Worker, D1 and R2 isolated", async () => {
   const config = await loadDevelopmentConfig();
@@ -72,7 +78,7 @@ test("API and AASA never fall through to the SPA shell", async () => {
 });
 
 test("unresolved Cloudflare IDs block deployment", async () => {
-  await assert.rejects(assertDeployReady(), /account IDが未設定または不正/u);
+  await assert.rejects(assertDeployReady(developmentContract), /account IDが未設定または不正/u);
 });
 
 test("missing, empty and malformed account IDs are rejected", async () => {
@@ -192,7 +198,7 @@ async function deploymentFixture(t) {
 test("preflight refuses missing registered Secret even with resolved IDs and Assets", async (t) => {
   const { filePath } = await deploymentFixture(t);
   await assert.rejects(
-    assertDeployReady(filePath, {
+    assertDeployReady(developmentContract, filePath, {
       runReadCommand: async () => "[]",
     }),
     /必須Secretが未登録/u,
@@ -205,7 +211,7 @@ const appliedMigrations = [{ success: true, results: [{ name: "0000_fixture.sql"
 test("preflight reads only names and migration history in the exact development target", async (t) => {
   const { filePath, config } = await deploymentFixture(t);
   const commands = [];
-  const ready = await assertDeployReady(filePath, {
+  const ready = await assertDeployReady(developmentContract, filePath, {
     runReadCommand: async (args, accountId) => {
       commands.push(args);
       assert.equal(accountId, config.account_id);
@@ -227,7 +233,7 @@ test("preflight rejects missing, failed, malformed and ahead-of-checkout migrati
     [], {}, null, [{ success: true, results: [{}] }],
     [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "9999_unknown.sql" }] }],
   ]) {
-    await assert.rejects(assertDeployReady(filePath, {
+    await assert.rejects(assertDeployReady(developmentContract, filePath, {
       runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets : history),
     }), /migration/u);
   }
@@ -236,10 +242,10 @@ test("preflight rejects missing, failed, malformed and ahead-of-checkout migrati
 test("preflight rejects invalid Secret metadata and cannot leak raw CLI errors", async (t) => {
   const { filePath } = await deploymentFixture(t);
   for (const output of ["not-json", "{}", "null", '[{"name":"AUTH_SECRET","type":"plain_text"}]']) {
-    await assert.rejects(assertDeployReady(filePath, { runReadCommand: async () => output }));
+    await assert.rejects(assertDeployReady(developmentContract, filePath, { runReadCommand: async () => output }));
   }
   for (const failedCommand of ["secret", "d1"]) {
-    await assert.rejects(assertDeployReady(filePath, {
+    await assert.rejects(assertDeployReady(developmentContract, filePath, {
       runReadCommand: async (args) => {
         if (args[0] === failedCommand) throw new Error("fixture-sensitive-cli-output");
         return JSON.stringify(registeredSecrets);
@@ -255,12 +261,12 @@ test("preflight rejects reordered and duplicated remote migration history", asyn
     ["0001_next.sql", "0000_fixture.sql"],
     ["0000_fixture.sql", "0001_next.sql", "0001_next.sql"],
   ]) {
-    await assert.rejects(assertDeployReady(filePath, {
+    await assert.rejects(assertDeployReady(developmentContract, filePath, {
       runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
         [{ success: true, results: names.map((name) => ({ name })) }]),
     }), /migration履歴/u);
   }
-  await assertDeployReady(filePath, {
+  await assertDeployReady(developmentContract, filePath, {
     runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
       [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "0001_next.sql" }] }]),
   });
@@ -308,7 +314,7 @@ async function fakeWranglerOutputs(t, directory, accountId) {
 test("preflight reads Wrangler output only, even when pnpm would print install logs first", async (t) => {
   const { filePath, directory, config } = await deploymentFixture(t);
   const { wranglerEntry } = await fakeWranglerOutputs(t, directory, config.account_id);
-  assert.deepEqual(await assertDeployReady(filePath, { wranglerEntry }), config);
+  assert.deepEqual(await assertDeployReady(developmentContract, filePath, { wranglerEntry }), config);
 });
 
 test("the installed Wrangler entry resolves from apps/api and runs without pnpm", async () => {
@@ -327,17 +333,17 @@ test("local config, Assets and migration layout errors prevent all remote reads"
   const failOnRead = async () => assert.fail("remote read must not run");
   config.env.development.d1_databases[0].migrations_table = 'invalid"; DROP TABLE user;';
   await writeFile(filePath, JSON.stringify(config));
-  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /table名/u);
+  await assert.rejects(assertDeployReady(developmentContract, filePath, { runReadCommand: failOnRead }), /table名/u);
   delete config.env.development.d1_databases[0].migrations_table;
   config.env.development.d1_databases[0].migrations_pattern = "**/*.sql";
   await writeFile(filePath, JSON.stringify(config));
-  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /pattern/u);
+  await assert.rejects(assertDeployReady(developmentContract, filePath, { runReadCommand: failOnRead }), /pattern/u);
   delete config.env.development.d1_databases[0].migrations_pattern;
   await writeFile(filePath, JSON.stringify(config));
   await rm(path.join(directory, "migrations/0000_fixture.sql"));
-  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /ローカルmigration/u);
+  await assert.rejects(assertDeployReady(developmentContract, filePath, { runReadCommand: failOnRead }), /ローカルmigration/u);
   await rm(path.join(directory, "assets/index.html"));
-  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /ENOENT/u);
+  await assert.rejects(assertDeployReady(developmentContract, filePath, { runReadCommand: failOnRead }), /ENOENT/u);
 });
 
 test("deployment docs describe every required Secret as required, not planned", async () => {
@@ -346,4 +352,153 @@ test("deployment docs describe every required Secret as required, not planned", 
     assert.ok(doc.includes(`| 必須Worker Secret | \`${name}\` |`));
   }
   assert.doesNotMatch(doc, /現時点ではWorker Secretを必須化しない/u);
+});
+
+async function resolvedProductionConfig() {
+  const config = await loadDeploymentConfig(productionContract.configPath);
+  config.account_id = "0123456789abcdef0123456789abcdef";
+  config.env.production.d1_databases[0].database_id = "123e4567-e89b-42d3-a456-426614174000";
+  config.env.production.vars.AUTH_TRUSTED_ORIGIN = "https://minori-v2.example.workers.dev";
+  return config;
+}
+
+test("production config uses its own Worker, D1, R2 and config file, never the development ones", async () => {
+  const config = await loadDeploymentConfig(productionContract.configPath);
+  const { database, bucket, environment } = validateDeploymentConfig(config, productionContract);
+
+  assert.notEqual(productionContract.configPath, developmentContract.configPath);
+  for (const key of ["workerName", "databaseName", "bucketName"]) {
+    assert.notEqual(productionContract[key], developmentContract[key], key);
+  }
+  assert.deepEqual(Object.keys(config.env), ["production"]);
+  assert.equal(environment.name, "minori-v2");
+  assert.equal(database.database_name, "minori-v2-prod");
+  assert.equal(bucket.bucket_name, "minori-v2-prod-files");
+  assert.equal(environment.vars.APP_ENV, "production");
+  assert.equal(environment.vars.AUTH_EMAIL_DELIVERY, "resend");
+  assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET", "RESEND_API_KEY"] });
+  assert.deepEqual(environment.triggers, { crons: ["0 * * * *"] });
+  assert.equal(config.observability.redact_query_string, true);
+  for (const name of Object.keys(environment.vars)) {
+    assert.doesNotMatch(name, /^AI_|SECRET|API_KEY/u, `${name} は本番の設定ファイルに置かない`);
+  }
+});
+
+test("development config cannot be validated as production and vice versa", async () => {
+  const development = await loadDevelopmentConfig();
+  const production = await loadDeploymentConfig(productionContract.configPath);
+  assert.throws(() => validateDeploymentConfig(development, productionContract), /production環境がありません/u);
+  assert.throws(() => validateDeploymentConfig(production, developmentContract), /development環境がありません/u);
+  const both = structuredClone(production);
+  both.env.development = development.env.development;
+  assert.throws(() => validateDeploymentConfig(both, productionContract), /別の環境/u);
+});
+
+test("production rejects development-only settings: APP_ENV, unavailable mail, development resources", async () => {
+  const cases = [
+    [(environment) => { environment.vars.APP_ENV = "development"; }, /APP_ENV/u],
+    [(environment) => { environment.vars.AUTH_EMAIL_DELIVERY = "unavailable"; }, /AUTH_EMAIL_DELIVERY/u],
+    [(environment) => { environment.vars.AUTH_EMAIL_DELIVERY = "test-only"; }, /AUTH_EMAIL_DELIVERY/u],
+    [(environment) => { environment.name = "minori-v2-dev"; }, /Worker名/u],
+    [(environment) => { environment.d1_databases[0].database_name = "minori-v2-dev"; }, /D1名/u],
+    [(environment) => { environment.r2_buckets[0].bucket_name = "minori-v2-dev-files"; }, /R2名/u],
+    [(environment) => { environment.secrets.required = ["AUTH_SECRET"]; }, /必須Secret/u],
+    [(environment) => { environment.vars.RESEND_API_KEY = "must-not-be-in-config"; }, /varsへ保存/u],
+  ];
+  for (const [mutate, expected] of cases) {
+    const config = await loadDeploymentConfig(productionContract.configPath);
+    mutate(config.env.production);
+    assert.throws(() => validateDeploymentConfig(config, productionContract), expected, String(expected));
+  }
+});
+
+test("every deployment refuses the test Worker entry that records verification mail in D1", async () => {
+  for (const contract of Object.values(deploymentContracts)) {
+    const config = await loadDeploymentConfig(contract.configPath);
+    config.main = "src/test-entry.ts";
+    assert.throws(() => validateDeploymentConfig(config, contract), /src\/index\.ts/u, contract.environment);
+  }
+});
+
+test("production deploy requires its own https workers.dev origin for mail links", async () => {
+  const config = await resolvedProductionConfig();
+  assert.doesNotThrow(() => validateDeploymentConfig(config, productionContract, { requireResolvedIds: true }));
+  for (const origin of [
+    "REPLACE_WITH_PRODUCTION_ORIGIN",
+    undefined,
+    "http://minori-v2.example.workers.dev",
+    "https://minori-v2-dev.example.workers.dev",
+    "https://minori-v2.example.workers.dev/",
+    "https://minori-v2.example.workers.dev/login",
+    "https://minori-v2.example.com",
+    ["https://evil", "minori-v2", "example", "workers", "dev"].join("."),
+  ]) {
+    config.env.production.vars.AUTH_TRUSTED_ORIGIN = origin;
+    assert.throws(
+      () => validateDeploymentConfig(config, productionContract, { requireResolvedIds: true }),
+      /AUTH_TRUSTED_ORIGIN/u,
+      String(origin),
+    );
+  }
+});
+
+test("production preflight reads the production target and requires the mail Secret", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "minori-production-preflight-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const config = await resolvedProductionConfig();
+  config.env.production.d1_databases[0].migrations_dir = "./migrations";
+  config.assets.directory = "./assets";
+  await mkdir(path.join(directory, "assets"));
+  await mkdir(path.join(directory, "migrations"));
+  await writeFile(path.join(directory, "assets/index.html"), "fixture");
+  await writeFile(path.join(directory, "migrations/0000_fixture.sql"), "SELECT 1;");
+  const filePath = path.join(directory, "wrangler.production.jsonc");
+  await writeFile(filePath, JSON.stringify(config));
+
+  await assert.rejects(assertDeployReady(productionContract, filePath, {
+    runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets : appliedMigrations),
+  }), /必須Secretが未登録です: RESEND_API_KEY/u);
+
+  const commands = [];
+  const productionSecrets = [...registeredSecrets, { name: "RESEND_API_KEY", type: "secret_text" }];
+  await assertDeployReady(productionContract, filePath, {
+    runReadCommand: async (args) => {
+      commands.push(args);
+      return JSON.stringify(args[0] === "secret" ? productionSecrets : appliedMigrations);
+    },
+  });
+  assert.deepEqual(commands, [
+    ["secret", "list", "--format", "json", "--config", filePath, "--env", "production"],
+    ["d1", "execute", "minori-v2-prod", "--remote", "--json", "--command", 'SELECT name FROM "d1_migrations" ORDER BY id', "--config", filePath, "--env", "production"],
+  ]);
+});
+
+test("the command line targets development unless production is named explicitly", () => {
+  assert.equal(parseCommandLine([]).contract, developmentContract);
+  assert.equal(parseCommandLine(["deploy"]).contract, developmentContract);
+  assert.equal(parseCommandLine(["deploy", "--env", "production"]).contract, productionContract);
+  assert.equal(parseCommandLine(["check", "--env", "development"]).contract, developmentContract);
+  for (const argv of [
+    ["deploy", "--env"],
+    ["deploy", "--env", "prod"],
+    ["deploy", "--env", "toString"],
+    ["deploy", "production"],
+    ["deploy", "--env", "production", "--env", "development"],
+  ]) {
+    assert.throws(() => parseCommandLine(argv), undefined, argv.join(" "));
+  }
+});
+
+test("release docs name every production resource and required Secret", async () => {
+  const doc = await readFile(new URL("../docs/release.md", import.meta.url), "utf8");
+  for (const value of [
+    productionContract.workerName,
+    productionContract.databaseName,
+    productionContract.bucketName,
+    ...productionContract.requiredSecrets,
+  ]) {
+    assert.ok(doc.includes(`\`${value}\``), value);
+  }
+  assert.ok(doc.includes("`apps/api/wrangler.production.jsonc`"));
+  assert.ok(doc.includes("`minori-v2-prod-files-backup`"));
 });

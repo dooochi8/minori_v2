@@ -42,7 +42,7 @@ Cloudflare API TokenはCI・CLIのdeploy資格情報であり、Workerへ渡すS
 
 Wranglerのnamed environmentでは`vars`、Secrets、D1、R2等が自動継承されない。このため`development`内に現在必要なbindingを明示する。後続でSecretを導入するときも同じenvironment内へ明示する。
 
-ローカル開発はD1/R2とも`remote: false`とし、Cloudflare上の開発データを暗黙に読み書きしない。remote resourceを使う確認は別の明示手順として実施する。本番用resourceはこのconfigへ追加せず、別IssueでWorker、D1、R2、Secretsを別名・別IDで定義する。
+ローカル開発はD1/R2とも`remote: false`とし、Cloudflare上の開発データを暗黙に読み書きしない。remote resourceを使う確認は別の明示手順として実施する。本番用resourceはこのconfigへ追加しない。本番のWorker、D1、R2、Secretsは別の設定ファイル`apps/api/wrangler.production.jsonc`に別名で定義し、手順は[リリースとロールバック](release.md)の「本番環境」にある（HIRANO-731）。
 
 ## Preview方針
 
