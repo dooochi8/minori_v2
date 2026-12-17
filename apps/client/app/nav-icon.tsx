@@ -15,13 +15,13 @@ export function NavIcon({ name }: { readonly name: NavDestination }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
-      <path d={NAV_ICON_PATHS[name]} />
+      <path d={NAV_ICON_PATHS[name]} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

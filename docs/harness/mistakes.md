@@ -263,7 +263,7 @@
 | 2026-12-17 | HIRANO-641 | guard-misses-equivalent-forms | Release の守りが capacitor.config.json を行単位の grep で調べ、url を最後に置いた allowNavigation つきの server や plugins 側の url で通った（Opus のレビュー）。JSON として読んで server 全体を完全一致で比べ、悪例を試験に足した | ルール化 HIRANO-641 |
 | 2026-12-17 | HIRANO-641 | absent-config-passes | 同期していない clone では capacitor.config.json が無く、Release の守りが素通りした（Opus のレビュー）。無ければ失敗させ、試験を足した | 記録 |
 | 2026-12-17 | HIRANO-641 | weakened-release-guard | Release の守りを緩めて開発環境を読む build を通し、外部配布での取り違えを手順書の目視に任せた（thermos の2本と Opus のレビュー）。専用の TestFlightInternal 構成に分け、Release は server を拒否したままにした | 記録 |
-| 2026-12-17 | HIRANO-755 | guard-misses-equivalent-forms | ナビのアイコンの線の検査が svg 要素の stroke-width だけを見て、path 側の stroke-width や non-scaling-stroke で変えた線を見逃す（Opus のレビュー）。path ごとに計算した値で測るようにした | 文章のみ: drive の測り方の網羅は対象の部品ごとに判断が要る。path 単位で測る形にそろえた |
+| 2026-12-17 | HIRANO-755 | guard-misses-equivalent-forms | ナビのアイコンの線の検査が svg 要素の stroke-width だけ、直した後も path だけを見て、ほかの図形や path 側で変えた線を見逃す（Opus のレビューと thermos）。アイコンを non-scaling-stroke の 1.5px にし、線を持つ図形すべての計算済みの値を比べるようにした | 文章のみ: drive の測り方の網羅は対象の部品ごとに判断が要る。図形の種類をまとめた定数で測る形にそろえた |
 | 2026-12-17 | HIRANO-755 | rule-message-misdirects | フォーカスの輪郭が出ないときに「輪郭がバーの外へ Infinity px 出る」と別の原因を示す失敗文になる（Opus のレビュー）。輪郭が出ないことと外へ出ることを別の検査に分けた | 文章のみ: 文言が原因を正しく言い当てているかは判断が要り、機械で確かめられない。分岐ごとに別の expect にした |
 
 ## 集計できていない範囲

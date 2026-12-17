@@ -403,7 +403,6 @@ input:disabled {
 .app-shell .step-label { font-size: 0.8125rem; }
 
 .app-shell {
-  --nav-ring: 0.125rem;
   min-height: 100dvh;
 }
 
@@ -467,8 +466,9 @@ input:disabled {
 .app-user div > span { color: var(--app-muted); font-size: 0.8125rem; }
 
 .app-nav {
+  --nav-ring: max(2px, 0.125rem);
   isolation: isolate;
-  padding: 0.375rem;
+  padding: calc(var(--nav-ring) * 3);
   border-radius: var(--radius-pill);
   background: var(--color-nav-bg);
   box-shadow: var(--shadow-nav);
