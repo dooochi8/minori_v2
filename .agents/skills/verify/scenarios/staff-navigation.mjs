@@ -51,6 +51,10 @@ async function openSettingsInner(page) {
 
 export default async function staffNavigation(scenario) {
   const { page, step, seed, addMember, expect } = scenario;
+  await page.addInitScript(() => {
+    const orig = AbortController.prototype.abort;
+    AbortController.prototype.abort = function (...a) { console.log("ABORT " + location.pathname + " " + (new Error().stack ?? "").split("\n").slice(1, 5).map((l) => l.trim().replace(/http:\/\/localhost:15173/g, "").replace(/\?v=\w+/g, "")).join(" | ")); return orig.apply(this, a); };
+  });
   const t0 = Date.now();
   const log = (kind, r, extra = "") => { if (r.url().includes("/api/")) console.error(`[${Date.now() - t0}ms] ${kind} ${r.method()} ${new URL(r.url()).pathname} ${extra}`); };
   page.on("request", (r) => log("request", r));
