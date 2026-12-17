@@ -83,15 +83,25 @@ test("職員の一覧だけを読むときも、招待を読まず、同じ識�
     paths.push(input);
     return new Response(JSON.stringify({ ...identity, members: [member] }), { status: 200 });
   };
-  assert.deepEqual(await fetchManagementMembers(membersOnly, identity.userId, identity.organizationId), { kind: "ready", members: [member] });
+  assert.deepEqual(await fetchManagementMembers({ request: membersOnly, ...identity }), { kind: "ready", members: [member] });
   assert.deepEqual(paths, ["/api/v1/organizations/garden-a/management/members"]);
-  assert.deepEqual(await fetchManagementMembers(async () => new Response("", { status: 401 }), identity.userId, identity.organizationId), { kind: "unauthorized" });
-  assert.deepEqual(await fetchManagementMembers(async () => new Response("", { status: 403 }), identity.userId, identity.organizationId), { kind: "forbidden" });
-  assert.deepEqual(await fetchManagementMembers(async () => new Response("", { status: 503 }), identity.userId, identity.organizationId), { kind: "unavailable" });
-  assert.deepEqual(await fetchManagementMembers(async () => new Response("{}", { status: 200 }), identity.userId, identity.organizationId), { kind: "failed" });
+  assert.deepEqual(await fetchManagementMembers({ request: async () => new Response("", { status: 401 }), ...identity }), { kind: "unauthorized" });
+  assert.deepEqual(await fetchManagementMembers({ request: async () => new Response("", { status: 403 }), ...identity }), { kind: "forbidden" });
+  assert.deepEqual(await fetchManagementMembers({ request: async () => new Response("", { status: 503 }), ...identity }), { kind: "unavailable" });
+  assert.deepEqual(await fetchManagementMembers({ request: async () => new Response("{}", { status: 200 }), ...identity }), { kind: "failed" });
   const otherUser = async () => new Response(JSON.stringify({ userId: "user-b", organizationId: identity.organizationId, members: [member] }), { status: 200 });
-  assert.deepEqual(await fetchManagementMembers(otherUser, identity.userId, identity.organizationId), { kind: "identity_mismatch" });
-  assert.deepEqual(await fetchManagementMembers(membersOnly, "", identity.organizationId), { kind: "identity_mismatch" });
+  assert.deepEqual(await fetchManagementMembers({ request: otherUser, ...identity }), { kind: "identity_mismatch" });
+  assert.deepEqual(await fetchManagementMembers({ request: membersOnly, userId: "", organizationId: identity.organizationId }), { kind: "identity_mismatch" });
+});
+
+test("管理readは、片方の解析失敗を別人の応答より先に失敗として扱う", async () => {
+  const mixed = async (input) => new Response(input.includes("/members")
+    ? JSON.stringify({ userId: "user-b", organizationId: identity.organizationId, members: [member] })
+    : "{}", { status: 200 });
+  assert.deepEqual(await fetchManagement(mixed, identity.userId, identity.organizationId), {
+    kind: "failed",
+    message: "園の管理情報を取得できませんでした。時間をおいて再度お試しください。",
+  });
 });
 
 test("再送と取消はbodyなしで送り、400は失敗メッセージ、202と200は成功になる", async () => {

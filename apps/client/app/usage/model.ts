@@ -50,7 +50,7 @@ export async function loadUsageWithMemberNames(
 ): Promise<UsageLoadResult> {
   const [usage, members] = await Promise.all([
     fetchOrganizationUsage(organizationId, userId, signal, request),
-    fetchManagementMembers(request, userId, organizationId, signal),
+    fetchManagementMembers({ request, userId, organizationId, signal }),
   ]);
   if (usage.kind !== "ready") return usage;
   return {
@@ -69,42 +69,37 @@ export function formatUsageYen(micros: number | null): string {
   return micros % MICROS_PER_YEN === 0 ? `${yen} 円` : `約 ${yen} 円`;
 }
 
+const SHARED_SCOPE_LABEL = "園共通";
+const OWN_SCOPE_LABEL = "あなた";
 const OTHER_STAFF_LABEL = "ほかの職員";
 
-export const hasOtherStaff = (balances: readonly UsageBalance[], viewerUserId: string) =>
-  balances.some((balance) => balance.user_id !== null && balance.user_id !== viewerUserId);
+const looksLikeFixedLabel = (name: string) =>
+  name === SHARED_SCOPE_LABEL || name === OWN_SCOPE_LABEL || name.startsWith(OTHER_STAFF_LABEL);
 
-export function usageScopeLabeler(
+export type ScopedUsageBalance = Readonly<{ balance: UsageBalance; scope: string }>;
+
+export function labelUsageScopes(
   balances: readonly UsageBalance[],
   viewerUserId: string,
-  memberNames: ReadonlyMap<string, string>,
-): (balanceUserId: string | null) => string {
+  memberNames: ReadonlyMap<string, string> | null,
+): Readonly<{ rows: readonly ScopedUsageBalance[]; namesMissing: boolean }> {
   const others = [...new Set(balances.flatMap((balance) =>
     balance.user_id === null || balance.user_id === viewerUserId ? [] : [balance.user_id]))].sort();
-  const nameCounts = new Map<string, number>();
-  for (const id of others) {
-    const name = memberNames.get(id);
-    if (name !== undefined) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
-  }
-  const labels = new Map<string, string>();
-  const nameOrdinals = new Map<string, number>();
-  let unnamed = 0;
-  for (const id of others) {
-    const name = memberNames.get(id);
-    if (name === undefined) {
-      unnamed += 1;
-      labels.set(id, `${OTHER_STAFF_LABEL} ${unnamed}`);
-    } else if (nameCounts.get(name) === 1) {
-      labels.set(id, name);
-    } else {
-      const ordinal = (nameOrdinals.get(name) ?? 0) + 1;
-      nameOrdinals.set(name, ordinal);
-      labels.set(id, `${name}（${ordinal}）`);
-    }
-  }
-  return (balanceUserId) => {
-    if (balanceUserId === null) return "園共通";
-    if (balanceUserId === viewerUserId) return "あなた";
-    return labels.get(balanceUserId) ?? OTHER_STAFF_LABEL;
+  const nameOf = (userId: string) => memberNames?.get(userId);
+  const unnamed = others.filter((userId) => nameOf(userId) === undefined);
+  const staffLabel = (userId: string) => {
+    const name = nameOf(userId);
+    if (name === undefined) return `${OTHER_STAFF_LABEL} ${unnamed.indexOf(userId) + 1}`;
+    const sameName = others.filter((other) => nameOf(other) === name);
+    return sameName.length === 1 && !looksLikeFixedLabel(name) ? name : `${name}（${sameName.indexOf(userId) + 1}）`;
+  };
+  return {
+    rows: balances.map((balance) => ({
+      balance,
+      scope: balance.user_id === null ? SHARED_SCOPE_LABEL
+        : balance.user_id === viewerUserId ? OWN_SCOPE_LABEL
+        : staffLabel(balance.user_id),
+    })),
+    namesMissing: memberNames === null && others.length > 0,
   };
 }

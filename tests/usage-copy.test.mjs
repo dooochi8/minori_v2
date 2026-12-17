@@ -7,7 +7,7 @@ import { isOrganizationUsage, USAGE_PROVIDER_COST_UNIT } from "../packages/contr
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { UsageRecord, UsageUnavailable } = await import("../apps/client/dist/types/app/usage/record.js");
-const { formatUsageYen, loadUsageWithMemberNames } = await import("../apps/client/dist/types/app/usage/model.js");
+const { formatUsageYen, labelUsageScopes, loadUsageWithMemberNames } = await import("../apps/client/dist/types/app/usage/model.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -205,4 +205,12 @@ test("読み込みを中止したら、職員の一覧だけの中止でも結�
     throw new DOMException("aborted", "AbortError");
   });
   await assert.rejects(loadUsageWithMemberNames(ORG, USER, controller.signal, aborting), { name: "AbortError" });
+});
+
+test("画面の決まった言葉と同じ・紛らわしい名前の職員には番号を添え、あなた・園共通・番号の人と取り違えない", () => {
+  const usage = usageOf([creditOf(USER), creditOf(null), creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf("user-staff-4")]);
+  const names = new Map([["user-staff-2", "あなた"], ["user-staff-3", "園共通"], ["user-staff-4", "ほかの職員 1"]]);
+  const { rows, namesMissing } = labelUsageScopes(usage.balances, USER, names);
+  assert.deepEqual(rows.map((row) => row.scope), ["あなた", "園共通", "あなた（1）", "園共通（1）", "ほかの職員 1（1）"]);
+  assert.equal(namesMissing, false);
 });

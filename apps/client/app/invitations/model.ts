@@ -248,11 +248,14 @@ async function readErrorBody(response: Response): Promise<Record<string, unknown
 
 type ManagementListResult<T> =
   | Readonly<{ kind: "ok"; value: T }>
-  | Readonly<{ kind: "unauthorized" | "forbidden" | "unavailable" | "failed" }>;
+  | Readonly<{ kind: "unauthorized" | "forbidden" | "unavailable" | "failed" | "identity_mismatch" }>;
 
-async function readList<T>(
+type ManagementIdentity = Readonly<{ userId: string; organizationId: string }>;
+
+async function readList<T extends ManagementIdentity>(
   request: ManagementRequest,
   path: string,
+  expected: ManagementIdentity,
   parse: (value: unknown) => T | null,
   signal?: AbortSignal,
 ): Promise<ManagementListResult<T>> {
@@ -268,26 +271,30 @@ async function readList<T>(
     if (response.status === 503) return { kind: "unavailable" };
     if (!response.ok) return { kind: "failed" };
     const parsed = parse(await readBoundedJson(response, MANAGEMENT_RESPONSE_LIMITS));
-    return parsed === null ? { kind: "failed" } : { kind: "ok", value: parsed };
+    if (parsed === null) return { kind: "failed" };
+    if (parsed.userId !== expected.userId || parsed.organizationId !== expected.organizationId) return { kind: "identity_mismatch" };
+    return { kind: "ok", value: parsed };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     return { kind: "failed" };
   }
 }
 
-const readMembers = (request: ManagementRequest, expectedUserId: string, organizationId: string, signal?: AbortSignal) =>
+const readMembers = (request: ManagementRequest, expected: ManagementIdentity, signal?: AbortSignal) =>
   readList(
     request,
-    `${MEMBERS_PATH}/${encodeURIComponent(organizationId)}/management/members`,
-    (value) => parseManagementMembersResponse(value, expectedUserId, organizationId),
+    `${MEMBERS_PATH}/${encodeURIComponent(expected.organizationId)}/management/members`,
+    expected,
+    (value) => parseManagementMembersResponse(value, expected.userId, expected.organizationId),
     signal,
   );
 
-const readInvitations = (request: ManagementRequest, expectedUserId: string, organizationId: string, signal?: AbortSignal) =>
+const readInvitations = (request: ManagementRequest, expected: ManagementIdentity, signal?: AbortSignal) =>
   readList(
     request,
-    `${MEMBERS_PATH}/${encodeURIComponent(organizationId)}/invitations`,
-    (value) => parseManagementInvitationsResponse(value, expectedUserId, organizationId),
+    `${MEMBERS_PATH}/${encodeURIComponent(expected.organizationId)}/invitations`,
+    expected,
+    (value) => parseManagementInvitationsResponse(value, expected.userId, expected.organizationId),
     signal,
   );
 
@@ -295,19 +302,15 @@ export type ManagementMembersFetchResult =
   | Readonly<{ kind: "ready"; members: readonly ManagementMember[] }>
   | Readonly<{ kind: "unauthorized" | "forbidden" | "unavailable" | "failed" | "identity_mismatch" }>;
 
-export async function fetchManagementMembers(
-  request: ManagementRequest,
-  expectedUserId: string,
-  organizationId: string,
-  signal?: AbortSignal,
-): Promise<ManagementMembersFetchResult> {
-  if (!isIdentifier(expectedUserId) || !isIdentifier(organizationId)) return { kind: "identity_mismatch" };
-  const members = await readMembers(request, expectedUserId, organizationId, signal);
-  if (members.kind !== "ok") return { kind: members.kind };
-  if (members.value.userId !== expectedUserId || members.value.organizationId !== organizationId) {
-    return { kind: "identity_mismatch" };
-  }
-  return { kind: "ready", members: members.value.members };
+export async function fetchManagementMembers({ request, userId, organizationId, signal }: Readonly<{
+  request: ManagementRequest;
+  userId: string;
+  organizationId: string;
+  signal?: AbortSignal;
+}>): Promise<ManagementMembersFetchResult> {
+  if (!isIdentifier(userId) || !isIdentifier(organizationId)) return { kind: "identity_mismatch" };
+  const members = await readMembers(request, { userId, organizationId }, signal);
+  return members.kind === "ok" ? { kind: "ready", members: members.value.members } : { kind: members.kind };
 }
 
 export async function fetchManagement(
@@ -317,20 +320,16 @@ export async function fetchManagement(
   signal?: AbortSignal,
 ): Promise<ManagementFetchResult> {
   if (!isIdentifier(expectedUserId) || !isIdentifier(organizationId)) return { kind: "identity_mismatch" };
+  const expected = { userId: expectedUserId, organizationId };
   const [members, invitations] = await Promise.all([
-    readMembers(request, expectedUserId, organizationId, signal),
-    readInvitations(request, expectedUserId, organizationId, signal),
+    readMembers(request, expected, signal),
+    readInvitations(request, expected, signal),
   ]);
   if (members.kind === "unauthorized" || invitations.kind === "unauthorized") return { kind: "unauthorized" };
   if (members.kind === "forbidden" || invitations.kind === "forbidden") return { kind: "forbidden" };
   if (members.kind === "unavailable" || invitations.kind === "unavailable") return { kind: "unavailable" };
-  if (members.kind !== "ok" || invitations.kind !== "ok") return { kind: "failed", message: MANAGEMENT_FETCH_ERROR_MESSAGE };
-  if (
-    members.value.userId !== expectedUserId ||
-    members.value.organizationId !== organizationId ||
-    invitations.value.userId !== expectedUserId ||
-    invitations.value.organizationId !== organizationId
-  ) return { kind: "identity_mismatch" };
+  if (members.kind === "failed" || invitations.kind === "failed") return { kind: "failed", message: MANAGEMENT_FETCH_ERROR_MESSAGE };
+  if (members.kind !== "ok" || invitations.kind !== "ok") return { kind: "identity_mismatch" };
   return {
     kind: "ready",
     userId: expectedUserId,
