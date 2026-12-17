@@ -260,6 +260,9 @@
 | 2026-12-17 | #426 | untested-branch | 退会の申し込みの再適用だけを足し、T〜I の退会の取り消しを拾わなかったため、戻した D1 で本人が取り消したアカウントを毎時の消去が消すおそれがあった（Opus のレビュー）。取り消しの規則と、取り消し・再申し込み・最後のオーナーの試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-17 | #426 | invariant-counted-differently | 退会の再適用で、アプリが受付時に確かめる「ほかに有効なオーナーがいる」を戻した D1 で確かめず、オーナーのいない園を作りえた（Opus のレビュー）。アプリと同じ条件で確かめ、当てはまれば確認用に回した | 文章のみ: どの不変条件を別の経路で数え直すべきかは業務の判断が要り、静的に見つけられない。新しい経路はアプリの条件を写した試験で確かめる |
 | 2026-12-17 | #426 | docs-claims-unverified-behavior | 「保持期限切れの AI の入力は毎時の定時処理がまた消す」と書いたが、その処理は定時処理につながっていなかった（Opus のレビュー）。未接続と書き直した | ルール化待ち HIRANO-724 |
+| 2026-12-17 | HIRANO-641 | guard-misses-equivalent-forms | Release の守りが capacitor.config.json を行単位の grep で調べ、url を最後に置いた allowNavigation つきの server や plugins 側の url で通った（Opus のレビュー）。JSON として読んで server 全体を完全一致で比べ、悪例を試験に足した | ルール化 HIRANO-641 |
+| 2026-12-17 | HIRANO-641 | absent-config-passes | 同期していない clone では capacitor.config.json が無く、Release の守りが素通りした（Opus のレビュー）。無ければ失敗させ、試験を足した | 記録 |
+| 2026-12-17 | HIRANO-641 | weakened-release-guard | Release の守りを緩めて開発環境を読む build を通し、外部配布での取り違えを手順書の目視に任せた（thermos の2本と Opus のレビュー）。専用の TestFlightInternal 構成に分け、Release は server を拒否したままにした | 記録 |
 
 ## 集計できていない範囲
 
