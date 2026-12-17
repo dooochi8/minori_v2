@@ -121,6 +121,65 @@ test("finally・.finally・cleanup で戻す書き込みが条件付き、入れ
   assert.deepEqual(labels(unscopedIntentFlags("view.tsx", source)), ["busy:4", "busy:8", "busy:12", "busy:13", "busy:16", "busy:21", "busy:25", "busy:29"]);
 });
 
+test("effect でない呼び出し・effect の早期 return・finally の中の先行する文・論理代入での戻し・try の中のコールバックを見つける", () => {
+  const source = component(`  const busy = useRef(false);
+  subscribe(() => {
+    busy.current = true;
+    return () => { busy.current = false; };
+  });
+  useEffect(() => {
+    busy.current = true;
+    if (!ok) return;
+    return () => { busy.current = false; };
+  });
+  async function logsFirst() {
+    busy.current = true;
+    try { await load(); } finally { onSelect(); busy.current = false; }
+  }
+  async function returnsFirst() {
+    busy.current = true;
+    try { await load(); } finally { if (ok) return; busy.current = false; }
+  }
+  async function logicalRestore() {
+    busy.current = true;
+    try { await load(); } finally { busy.current ||= false; }
+  }
+  function callbackInTry() {
+    try { load.items.forEach(() => { busy.current = true; }); } finally { busy.current = false; }
+  }
+  function getterInTry() {
+    try { return { get value() { busy.current = true; return 1; } }; } finally { busy.current = false; }
+  }
+  function setAgainInFinally() {
+    try { load(); } finally { busy.current = false; busy.current = true; }
+  }`);
+  assert.deepEqual(labels(unscopedIntentFlags("view.tsx", source)), ["busy:4", "busy:8", "busy:13", "busy:17", "busy:21", "busy:25", "busy:28", "busy:31"]);
+});
+
+test("await・return の .finally、式を本体にしたコールバック、catch の中、括弧で包んだ書き込み、useEffect の cleanup は通す", () => {
+  const source = component(`  const busy = useRef(false);
+  async function awaited() {
+    busy.current = true;
+    await load().finally(() => busy.current = false);
+  }
+  function returned() {
+    busy.current = true;
+    return load().finally(() => { busy.current = false; });
+  }
+  async function inCatch() {
+    try { await load(); } catch { busy.current = true; onSelect(); } finally { busy.current = false; }
+  }
+  async function parenthesized() {
+    (busy.current = true);
+    try { await load(); } finally { busy.current = false; }
+  }
+  useEffect(() => {
+    busy.current = true;
+    return () => { busy.current = false; };
+  }, []);`);
+  assert.deepEqual(unscopedIntentFlags("view.tsx", source), []);
+});
+
 test("言い換えた書き方（別名・添字・論理代入・React.useRef・型引数・型の付け直し）でも見つける", () => {
   const source = component(`  const busy = React.useRef<boolean>(false);
   const alias = busy;

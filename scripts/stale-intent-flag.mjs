@@ -51,7 +51,7 @@ function flagWriter(refs, checker) {
     const owner = currentOwner(node.left);
     const ref = owner && ts.isIdentifier(owner) ? refs.get(checker.getSymbolAtLocation(owner)) : undefined;
     const value = booleanLiteral(withoutTransparentWrappers(node.right));
-    return ref && value !== null ? { ref, value } : null;
+    return ref && value !== null ? { ref, value, operator: node.operatorToken.kind } : null;
   };
 }
 
@@ -59,22 +59,26 @@ function statementWrite(statement, flagWrite) {
   return ts.isExpressionStatement(statement) ? flagWrite(withoutTransparentWrappers(statement.expression)) : null;
 }
 
+function isRestore(write, ref) {
+  return write?.ref === ref && write.value === ref.initial && write.operator === ts.SyntaxKind.EqualsToken;
+}
+
 function restores(body, ref, flagWrite) {
   if (!body) return false;
-  if (!ts.isBlock(body)) {
-    const write = flagWrite(withoutTransparentWrappers(body));
-    return write?.ref === ref && write.value === ref.initial;
-  }
-  return body.statements.some((statement) => {
+  if (!ts.isBlock(body)) return isRestore(flagWrite(withoutTransparentWrappers(body)), ref);
+  for (const statement of body.statements) {
     const write = statementWrite(statement, flagWrite);
-    return write?.ref === ref && write.value === ref.initial;
-  });
+    if (isRestore(write, ref)) return true;
+    if (write?.operator !== ts.SyntaxKind.EqualsToken) return false;
+  }
+  return false;
 }
 
 function finallyCallback(statement) {
-  if (!ts.isExpressionStatement(statement)) return null;
+  if (!ts.isExpressionStatement(statement) && !ts.isReturnStatement(statement)) return null;
   let expression = withoutTransparentWrappers(statement.expression);
-  if (ts.isVoidExpression(expression)) expression = withoutTransparentWrappers(expression.expression);
+  while (expression && (ts.isVoidExpression(expression) || ts.isAwaitExpression(expression))) expression = withoutTransparentWrappers(expression.expression);
+  if (!expression) return null;
   if (!ts.isCallExpression(expression) || !ts.isPropertyAccessExpression(expression.expression) || expression.expression.name.text !== "finally") return null;
   const callback = expression.arguments[0];
   return callback && isFunctionLike(callback) ? callback : null;
@@ -90,12 +94,26 @@ function restoredByFollowingStatement(statement, ref, flagWrite) {
   return restores(finallyCallback(next)?.body, ref, flagWrite);
 }
 
+function isScopeBoundary(node) {
+  return ts.isFunctionLike(node) || ts.isClassStaticBlockDeclaration(node) || ts.isSourceFile(node);
+}
+
 function restoredByEnclosingTry(statement, ref, flagWrite) {
   for (let child = statement, parent = statement.parent; parent; child = parent, parent = parent.parent) {
-    if (isFunctionLike(parent) || ts.isMethodDeclaration(parent) || ts.isSourceFile(parent)) return false;
-    if (ts.isTryStatement(parent) && parent.tryBlock === child && restores(parent.finallyBlock, ref, flagWrite)) return true;
+    if (isScopeBoundary(parent)) return false;
+    if (ts.isTryStatement(parent) && (parent.tryBlock === child || parent.catchClause === child) && restores(parent.finallyBlock, ref, flagWrite)) return true;
   }
   return false;
+}
+
+function returnsOf(body) {
+  const found = [];
+  const visit = (node) => {
+    if (ts.isReturnStatement(node)) found.push(node);
+    if (!isScopeBoundary(node)) ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  return found;
 }
 
 function restoredByEffectCleanup(statement, ref, flagWrite) {
@@ -104,16 +122,17 @@ function restoredByEffectCleanup(statement, ref, flagWrite) {
   if (!ts.isBlock(body) || !effect || !(ts.isArrowFunction(effect) || ts.isFunctionExpression(effect))) return false;
   const call = effect.parent;
   if (!ts.isCallExpression(call) || call.arguments[0] !== effect || !EFFECT_HOOK.test(calleeName(call.expression) ?? "")) return false;
-  return body.statements.some((candidate) => {
-    if (!ts.isReturnStatement(candidate)) return false;
+  const returns = returnsOf(body);
+  return returns.length > 0 && ts.isReturnStatement(body.statements.at(-1)) && returns.every((candidate) => {
     const cleanup = withoutTransparentWrappers(candidate.expression);
     return cleanup !== undefined && isFunctionLike(cleanup) && restores(cleanup.body, ref, flagWrite);
   });
 }
 
 function guarded(node, ref, flagWrite) {
-  const statement = node.parent;
-  if (!ts.isExpressionStatement(statement) || withoutTransparentWrappers(statement.expression) !== node) return false;
+  let statement = node.parent;
+  while (ts.isParenthesizedExpression(statement)) statement = statement.parent;
+  if (!ts.isExpressionStatement(statement)) return false;
   return restoredByEnclosingTry(statement, ref, flagWrite) ||
     restoredByFollowingStatement(statement, ref, flagWrite) ||
     restoredByEffectCleanup(statement, ref, flagWrite);
