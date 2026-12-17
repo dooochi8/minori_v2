@@ -60,3 +60,24 @@ test("project check rejects an App target that drops the sandboxing pin", () => 
 
   assert.deepEqual(findProjectSettingViolations(project), ["App target does not pin user script sandboxing to NO"]);
 });
+
+function findPrivacyManifestViolations(project) {
+  const fileRef = project.match(/\n\t\t([0-9A-F]{24}) \/\* PrivacyInfo\.xcprivacy \*\/ = \{isa = PBXFileReference;[^\n]*path = PrivacyInfo\.xcprivacy;/u)?.[1];
+  if (fileRef === undefined) return ["PrivacyInfo.xcprivacy has no file reference"];
+  const violations = [];
+  const appGroup = project.match(/\/\* App \*\/ = \{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = \(([\s\S]*?)\);/u)?.[1] ?? "";
+  if (!appGroup.includes(fileRef)) violations.push("PrivacyInfo.xcprivacy is not in the App group");
+  const buildFile = project.match(new RegExp(`\\n\\t\\t([0-9A-F]{24}) [^\\n]*= \\{isa = PBXBuildFile; fileRef = ${fileRef} `, "u"))?.[1];
+  const resources = project.match(/isa = PBXResourcesBuildPhase;[\s\S]*?files = \(([\s\S]*?)\);/u)?.[1] ?? "";
+  if (buildFile === undefined || !resources.includes(buildFile)) violations.push("PrivacyInfo.xcprivacy is not in the Resources build phase");
+  return violations;
+}
+
+test("committed iOS project bundles the app's privacy manifest as a resource", () => {
+  assert.deepEqual(findPrivacyManifestViolations(readCommittedProject()), []);
+});
+
+test("privacy manifest check rejects a project whose build file entry was dropped", () => {
+  const project = readCommittedProject().replace(/\n\t\t[0-9A-F]{24} \/\* PrivacyInfo\.xcprivacy in Resources \*\/ = \{isa = PBXBuildFile;[^\n]*/u, "");
+  assert.deepEqual(findPrivacyManifestViolations(project), ["PrivacyInfo.xcprivacy is not in the Resources build phase"]);
+});
