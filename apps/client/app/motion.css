@@ -33,7 +33,7 @@
   from { opacity: 0; transform: scaleX(0); }
 }
 
-@keyframes motion-sweep {
+@keyframes motion-turn-in {
   from { opacity: 0; transform: rotate(-0.25turn); }
 }
 
