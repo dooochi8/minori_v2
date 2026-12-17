@@ -19,7 +19,6 @@ export const deploymentContracts = Object.freeze({
     environment: "development",
     configPath: path.join(apiDirectory, "wrangler.dev.jsonc"),
     workerName: "minori-v2-dev",
-    appEnv: "development",
     databaseBinding: "DB",
     databaseName: "minori-v2-dev",
     bucketBinding: "FILES",
@@ -32,7 +31,6 @@ export const deploymentContracts = Object.freeze({
     environment: "production",
     configPath: path.join(apiDirectory, "wrangler.production.jsonc"),
     workerName: "minori-v2",
-    appEnv: "production",
     databaseBinding: "DB",
     databaseName: "minori-v2-prod",
     bucketBinding: "FILES",
@@ -127,7 +125,7 @@ export function validateDeploymentConfig(
   );
   assert(environment.workers_dev === true, `${label}ではworkers.devを有効にします`);
   assert(environment.preview_urls === false, `${label}のPreview URLは無効にします`);
-  assert(environment.vars?.APP_ENV === contract.appEnv, `APP_ENVが${contract.appEnv}ではありません`);
+  assert(environment.vars?.APP_ENV === contract.environment, `APP_ENVが${contract.environment}ではありません`);
   assert(
     contract.emailDeliveryModes.includes(environment.vars?.AUTH_EMAIL_DELIVERY),
     `AUTH_EMAIL_DELIVERYは${contract.emailDeliveryModes.join("か")}にしてください`,
@@ -152,7 +150,7 @@ export function validateDeploymentConfig(
     database.database_name === contract.databaseName,
     `${label} D1名が想定と一致しません`,
   );
-  assert(database.remote === false, "local devでremote D1へ接続しないでください");
+  assert(database.remote === false, "remote: trueにしないでください（wrangler devがCloudflare上のD1を読み書きする）");
 
   const bucket = bindingByName(
     environment.r2_buckets ?? [],
@@ -163,7 +161,7 @@ export function validateDeploymentConfig(
     bucket.bucket_name === contract.bucketName,
     `${label} R2名が想定と一致しません`,
   );
-  assert(bucket.remote === false, "local devでremote R2へ接続しないでください");
+  assert(bucket.remote === false, "remote: trueにしないでください（wrangler devがCloudflare上のR2を読み書きする）");
 
   if (requireResolvedIds) {
     assertResolvedCloudflareIds(config.account_id, database.database_id);
@@ -223,6 +221,26 @@ async function readJson(runReadCommand, args, accountId) {
   }
 }
 
+export async function assertDatabaseTarget(contract, config, database, readCommand) {
+  const databases = await readJson(readCommand, ["d1", "list", "--json"], config.account_id);
+  assert(Array.isArray(databases) && databases.every((row) => typeof row?.name === "string" && typeof row?.uuid === "string"),
+    "D1一覧の応答形式が不正です");
+  const named = databases.filter((row) => row.name === contract.databaseName);
+  assert(named.length === 1, `Cloudflare上に${contract.databaseName}が1つだけある状態ではありません`);
+  assert(named[0].uuid === database.database_id,
+    `database_idがCloudflare上の${contract.databaseName}のIDと一致しません（別環境のIDを貼っていないか確認）`);
+}
+
+function defaultReadCommand(wranglerEntry) {
+  return runWranglerRead.bind(null, wranglerEntry ?? resolveWranglerEntry());
+}
+
+export async function assertTargetDatabase(contract, filePath = contract.configPath, { runReadCommand } = {}) {
+  const config = await loadDeploymentConfig(filePath);
+  const { database } = validateDeploymentConfig(config, contract, { requireResolvedIds: true });
+  await assertDatabaseTarget(contract, config, database, runReadCommand ?? defaultReadCommand());
+}
+
 export async function assertDeployReady(
   contract,
   filePath = contract.configPath,
@@ -252,13 +270,14 @@ export async function assertDeployReady(
   assert(new Set(migrations.map((name) => Number.parseInt(name, 10))).size === migrations.length,
     "ローカルmigrationの番号が重複しています");
 
-  const readCommand = runReadCommand ?? runWranglerRead.bind(null, wranglerEntry ?? resolveWranglerEntry());
+  const readCommand = runReadCommand ?? defaultReadCommand(wranglerEntry);
   const targetArgs = ["--config", path.resolve(filePath), "--env", contract.environment];
   const secrets = await readJson(readCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
   assert(Array.isArray(secrets) && secrets.every((secret) => typeof secret?.name === "string"), "Secret一覧の応答形式が不正です");
   for (const name of contract.requiredSecrets) {
     assert(secrets.some((secret) => secret.name === name && secret.type === "secret_text"), `必須Secretが未登録です: ${name}`);
   }
+  await assertDatabaseTarget(contract, config, database, readCommand);
 
   // `d1 migrations list` initializes a table; use a read-only SELECT instead.
   const result = await readJson(readCommand, [
@@ -274,19 +293,16 @@ export async function assertDeployReady(
   return config;
 }
 
+export function wranglerDeployArgs(mode, contract, filePath) {
+  const args = ["deploy", "--config", path.resolve(filePath), "--env", contract.environment];
+  return mode === "deploy" ? args : [...args, "--dry-run"];
+}
+
 async function runWrangler(mode, contract, filePath = contract.configPath) {
   const config = mode === "bundle-check"
     ? await loadDeploymentConfig(filePath)
     : await assertDeployReady(contract, filePath);
-  const args = [
-    resolveWranglerEntry(),
-    "deploy",
-    "--config",
-    path.resolve(filePath),
-    "--env",
-    contract.environment,
-  ];
-  if (mode === "dry-run" || mode === "bundle-check") args.push("--dry-run");
+  const args = [resolveWranglerEntry(), ...wranglerDeployArgs(mode, contract, filePath)];
 
   const child = spawn(process.execPath, args, {
     cwd: apiDirectory,
@@ -331,10 +347,12 @@ async function runLocalBundleCheck(contract) {
   }
 }
 
-const usage = "使い方: cloudflare-dev.mjs [check|preflight|bundle-check|dry-run|deploy] [--env development|production]";
+const commands = Object.freeze(["check", "preflight", "target", "bundle-check", "dry-run", "deploy"]);
+const usage = `使い方: cloudflare-dev.mjs [${commands.join("|")}] [--env development|production]（--envを付けるときはコマンドも書く。--envを省くとdevelopment）`;
 
 export function parseCommandLine(argv) {
   const [command = "check", ...rest] = argv;
+  assert(commands.includes(command), usage);
   if (rest.length === 0) return { command, contract: developmentContract };
   assert(rest.length === 2 && rest[0] === "--env", usage);
   return { command, contract: deploymentContract(rest[1]) };
@@ -352,15 +370,16 @@ async function main() {
     console.log(`${contract.environment} deploy前提を確認しました（Secret名とremote D1履歴を読み取り確認）。`);
     return;
   }
+  if (command === "target") {
+    await assertTargetDatabase(contract);
+    console.log(`${contract.environment}のD1 IDがCloudflare上の${contract.databaseName}と一致しました。`);
+    return;
+  }
   if (command === "bundle-check") {
     await runLocalBundleCheck(contract);
     return;
   }
-  if (command === "dry-run" || command === "deploy") {
-    await runWrangler(command, contract);
-    return;
-  }
-  throw new Error(usage);
+  await runWrangler(command, contract);
 }
 
 const invokedPath = process.argv[1]

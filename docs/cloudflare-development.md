@@ -113,7 +113,7 @@ pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrang
 4. deploy手順5で置換する作業ツリーのconfigで、developmentの`AUTH_EMAIL_DELIVERY`も`resend`へ置換する。この行もコミットしない。
 5. deploy後、固定URLで自分のResend登録アドレスを使って登録し、確認メールが届いてリンクから確認できることを見る。
 
-同じ設定で園への招待メールも送られる（HIRANO-670）。招待リンクは`AUTH_TRUSTED_ORIGIN`から作るので、`resend`のままdeploy手順5の固定URLへの置換を忘れると、メールのリンクが`http://localhost:5173`を指してしまうので、`scripts/cloudflare-dev.mjs`のdeploy前検査が`AUTH_TRUSTED_ORIGIN`がhttpsでないことを理由に止める。
+同じ設定で園への招待メールも送られる（HIRANO-670）。招待リンクは`AUTH_TRUSTED_ORIGIN`から作るので、`resend`のままdeploy手順5の固定URLへの置換を忘れると、メールのリンクが`http://localhost:5173`を指してしまうので、`scripts/cloudflare-dev.mjs`のdeploy前検査が、`AUTH_TRUSTED_ORIGIN`が開発の固定URL（`https://minori-v2-dev.<account-subdomain>.workers.dev`、パスなし）でないことを理由に止める。deploy前検査は、config の D1 `database_id` が Cloudflare 上の`minori-v2-dev`のIDと一致することも`wrangler d1 list --json`で確かめる。
 
 独自ドメインを検証しない間は、Resendに登録したアドレス宛てにしか届かない。T-AUTH-01の20回試験（HIRANO-626）で別のアドレスが要るため、ドメインをResendで検証して`AUTH_EMAIL_FROM`をそのドメインのアドレスへ変える（HIRANO-625）。
 

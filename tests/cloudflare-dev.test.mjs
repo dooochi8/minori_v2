@@ -12,11 +12,14 @@ import {
   developmentContract,
   loadDeploymentConfig,
   loadDevelopmentConfig,
+  assertTargetDatabase,
   parseCommandLine,
   resolveWranglerEntry,
   validateDeploymentConfig,
   validateDevelopmentConfig,
+  wranglerDeployArgs,
 } from "../scripts/cloudflare-dev.mjs";
+import { resolveTarget } from "../scripts/d1-operator.mjs";
 
 const productionContract = deploymentContracts.production;
 
@@ -127,7 +130,7 @@ test("deploy preflight rejects resend delivery whose invitation links would not 
     "123e4567-e89b-42d3-a456-426614174000";
   config.env.development.vars.AUTH_EMAIL_DELIVERY = "resend";
 
-  for (const origin of [undefined, "", "not a url", "http://localhost:5173"]) {
+  for (const origin of [undefined, "", "not a url", "http://localhost:5173", "https://minori-v2.example.workers.dev"]) {
     config.env.development.vars.AUTH_TRUSTED_ORIGIN = origin;
     assert.throws(
       () => validateDevelopmentConfig(config, { requireResolvedIds: true }),
@@ -148,7 +151,7 @@ test("local development cannot silently use remote D1 or R2", async () => {
 
   assert.throws(
     () => validateDevelopmentConfig(config),
-    /local devでremote D1へ接続しない/u,
+    /remote: trueにしないでください/u,
   );
 });
 
@@ -177,13 +180,22 @@ test("required Secret declarations cannot drift from the deployment contract", a
   }
 });
 
-async function deploymentFixture(t) {
+const developmentDatabaseId = "123e4567-e89b-42d3-a456-426614174000";
+const productionDatabaseId = "223e4567-e89b-42d3-a456-426614174000";
+const cloudflareDatabases = [
+  { name: "minori-v2-dev", uuid: developmentDatabaseId },
+  { name: "minori-v2-prod", uuid: productionDatabaseId },
+];
+
+async function deploymentFixture(t, contract = developmentContract) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "minori-preflight-test-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const config = await loadDevelopmentConfig();
+  const config = await loadDeploymentConfig(contract.configPath);
   config.account_id = "0123456789abcdef0123456789abcdef";
-  const database = config.env.development.d1_databases[0];
-  database.database_id = "123e4567-e89b-42d3-a456-426614174000";
+  const environment = config.env[contract.environment];
+  environment.vars.AUTH_TRUSTED_ORIGIN = ["https://" + contract.workerName, "example", "workers", "dev"].join(".");
+  const database = environment.d1_databases[0];
+  database.database_id = contract === productionContract ? productionDatabaseId : developmentDatabaseId;
   database.migrations_dir = "./migrations";
   config.assets.directory = "./assets";
   await mkdir(path.join(directory, "assets"));
@@ -193,6 +205,14 @@ async function deploymentFixture(t) {
   const filePath = path.join(directory, "wrangler.jsonc");
   await writeFile(filePath, JSON.stringify(config));
   return { filePath, directory, config };
+}
+
+function cloudflareRead({ secrets = registeredSecrets, history = appliedMigrations, databases = cloudflareDatabases } = {}) {
+  return async (args) => {
+    if (args[0] === "secret") return JSON.stringify(secrets);
+    if (args[1] === "list") return JSON.stringify(databases);
+    return JSON.stringify(history);
+  };
 }
 
 test("preflight refuses missing registered Secret even with resolved IDs and Assets", async (t) => {
@@ -215,12 +235,13 @@ test("preflight reads only names and migration history in the exact development 
     runReadCommand: async (args, accountId) => {
       commands.push(args);
       assert.equal(accountId, config.account_id);
-      return JSON.stringify(args[0] === "secret" ? registeredSecrets : appliedMigrations);
+      return cloudflareRead()(args);
     },
   });
   assert.deepEqual(ready, config);
   assert.deepEqual(commands, [
     ["secret", "list", "--format", "json", "--config", filePath, "--env", "development"],
+    ["d1", "list", "--json"],
     ["d1", "execute", "minori-v2-dev", "--remote", "--json", "--command", 'SELECT name FROM "d1_migrations" ORDER BY id', "--config", filePath, "--env", "development"],
   ]);
 });
@@ -234,7 +255,7 @@ test("preflight rejects missing, failed, malformed and ahead-of-checkout migrati
     [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "9999_unknown.sql" }] }],
   ]) {
     await assert.rejects(assertDeployReady(developmentContract, filePath, {
-      runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets : history),
+      runReadCommand: cloudflareRead({ history }),
     }), /migration/u);
   }
 });
@@ -262,13 +283,11 @@ test("preflight rejects reordered and duplicated remote migration history", asyn
     ["0000_fixture.sql", "0001_next.sql", "0001_next.sql"],
   ]) {
     await assert.rejects(assertDeployReady(developmentContract, filePath, {
-      runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
-        [{ success: true, results: names.map((name) => ({ name })) }]),
+      runReadCommand: cloudflareRead({ history: [{ success: true, results: names.map((name) => ({ name })) }] }),
     }), /migration履歴/u);
   }
   await assertDeployReady(developmentContract, filePath, {
-    runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
-      [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "0001_next.sql" }] }]),
+    runReadCommand: cloudflareRead({ history: [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "0001_next.sql" }] }] }),
   });
 });
 
@@ -279,6 +298,7 @@ async function fakeWranglerOutputs(t, directory, accountId) {
   await mkdir(responseDirectory);
   await writeFile(path.join(responseDirectory, "secret.json"), JSON.stringify(registeredSecrets));
   await writeFile(path.join(responseDirectory, "d1.json"), JSON.stringify(appliedMigrations));
+  await writeFile(path.join(responseDirectory, "d1-list.json"), JSON.stringify(cloudflareDatabases));
   const binDirectory = path.join(directory, "bin");
   await mkdir(binDirectory);
   const fakePnpm = path.join(binDirectory, "pnpm");
@@ -299,7 +319,8 @@ async function fakeWranglerOutputs(t, directory, accountId) {
     'import path from "node:path";',
     `if (process.cwd() !== ${JSON.stringify(apiDirectory)}) process.exit(2);`,
     `if (process.env.CLOUDFLARE_ACCOUNT_ID !== ${JSON.stringify(accountId)} || process.env.CI !== "true") process.exit(3);`,
-    `process.stdout.write(readFileSync(path.join(${JSON.stringify(responseDirectory)}, \`\${process.argv[2]}.json\`)));`,
+    `const name = process.argv[2] === "d1" && process.argv[3] === "list" ? "d1-list" : process.argv[2];`,
+    `process.stdout.write(readFileSync(path.join(${JSON.stringify(responseDirectory)}, \`\${name}.json\`)));`,
     "",
   ].join("\n"));
   const originalPath = process.env.PATH;
@@ -443,34 +464,84 @@ test("production deploy requires its own https workers.dev origin for mail links
 });
 
 test("production preflight reads the production target and requires the mail Secret", async (t) => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "minori-production-preflight-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const config = await resolvedProductionConfig();
-  config.env.production.d1_databases[0].migrations_dir = "./migrations";
-  config.assets.directory = "./assets";
-  await mkdir(path.join(directory, "assets"));
-  await mkdir(path.join(directory, "migrations"));
-  await writeFile(path.join(directory, "assets/index.html"), "fixture");
-  await writeFile(path.join(directory, "migrations/0000_fixture.sql"), "SELECT 1;");
-  const filePath = path.join(directory, "wrangler.production.jsonc");
-  await writeFile(filePath, JSON.stringify(config));
-
-  await assert.rejects(assertDeployReady(productionContract, filePath, {
-    runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets : appliedMigrations),
-  }), /必須Secretが未登録です: RESEND_API_KEY/u);
+  const { filePath } = await deploymentFixture(t, productionContract);
+  await assert.rejects(assertDeployReady(productionContract, filePath, { runReadCommand: cloudflareRead() }),
+    /必須Secretが未登録です: RESEND_API_KEY/u);
 
   const commands = [];
-  const productionSecrets = [...registeredSecrets, { name: "RESEND_API_KEY", type: "secret_text" }];
+  const read = cloudflareRead({ secrets: [...registeredSecrets, { name: "RESEND_API_KEY", type: "secret_text" }] });
   await assertDeployReady(productionContract, filePath, {
     runReadCommand: async (args) => {
       commands.push(args);
-      return JSON.stringify(args[0] === "secret" ? productionSecrets : appliedMigrations);
+      return read(args);
     },
   });
   assert.deepEqual(commands, [
     ["secret", "list", "--format", "json", "--config", filePath, "--env", "production"],
+    ["d1", "list", "--json"],
     ["d1", "execute", "minori-v2-prod", "--remote", "--json", "--command", 'SELECT name FROM "d1_migrations" ORDER BY id', "--config", filePath, "--env", "production"],
   ]);
+});
+
+test("a D1 ID copied from another environment is refused before any migration history is read", async (t) => {
+  const productionSecrets = [...registeredSecrets, { name: "RESEND_API_KEY", type: "secret_text" }];
+  const cases = [
+    [productionContract, developmentDatabaseId],
+    [developmentContract, productionDatabaseId],
+  ];
+  for (const [contract, wrongId] of cases) {
+    const { filePath, config } = await deploymentFixture(t, contract);
+    config.env[contract.environment].d1_databases[0].database_id = wrongId;
+    await writeFile(filePath, JSON.stringify(config));
+    const read = cloudflareRead({ secrets: productionSecrets });
+    await assert.rejects(assertDeployReady(contract, filePath, {
+      runReadCommand: async (args) => {
+        assert.notEqual(args[1], "execute", "migration history must not be read for a mismatched D1");
+        return read(args);
+      },
+    }), /database_idがCloudflare上の/u, contract.environment);
+    await assert.rejects(assertTargetDatabase(contract, filePath, { runReadCommand: read }), /database_idがCloudflare上の/u);
+  }
+});
+
+test("the D1 identity check refuses a missing, duplicated or malformed Cloudflare list", async (t) => {
+  const { filePath } = await deploymentFixture(t);
+  for (const databases of [
+    [],
+    [{ name: "minori-v2-prod", uuid: productionDatabaseId }],
+    [...cloudflareDatabases, { name: "minori-v2-dev", uuid: productionDatabaseId }],
+    [{ name: "minori-v2-dev" }],
+    {},
+  ]) {
+    await assert.rejects(assertTargetDatabase(developmentContract, filePath, { runReadCommand: cloudflareRead({ databases }) }));
+  }
+  await assertTargetDatabase(developmentContract, filePath, { runReadCommand: cloudflareRead() });
+});
+
+test("deploy runs Wrangler against the named environment, and only deploy omits --dry-run", () => {
+  for (const contract of Object.values(deploymentContracts)) {
+    assert.deepEqual(wranglerDeployArgs("deploy", contract, contract.configPath),
+      ["deploy", "--config", contract.configPath, "--env", contract.environment]);
+    for (const mode of ["dry-run", "bundle-check"]) {
+      assert.deepEqual(wranglerDeployArgs(mode, contract, contract.configPath).at(-1), "--dry-run");
+    }
+  }
+});
+
+test("both environments run the same Worker build settings", async () => {
+  const development = await loadDevelopmentConfig();
+  const production = await loadDeploymentConfig(productionContract.configPath);
+  for (const key of ["main", "compatibility_date", "compatibility_flags", "assets", "observability", "workers_dev", "preview_urls"]) {
+    assert.deepEqual(production[key], development[key], key);
+  }
+});
+
+test("the operator CLI refuses a config whose D1 name does not match the environment", async () => {
+  const config = await loadDeploymentConfig(productionContract.configPath);
+  config.env.production.d1_databases[0].database_name = "minori-v2-dev";
+  assert.throws(() => resolveTarget(config, { environment: "production", remote: false, persistTo: null }), /minori-v2-prod/u);
+  const original = await loadDeploymentConfig(productionContract.configPath);
+  assert.equal(resolveTarget(original, { environment: "production", remote: false, persistTo: null }).databaseName, "minori-v2-prod");
 });
 
 test("the command line targets development unless production is named explicitly", () => {
@@ -484,6 +555,8 @@ test("the command line targets development unless production is named explicitly
     ["deploy", "--env", "toString"],
     ["deploy", "production"],
     ["deploy", "--env", "production", "--env", "development"],
+    ["bogus"],
+    ["--env", "production"],
   ]) {
     assert.throws(() => parseCommandLine(argv), undefined, argv.join(" "));
   }
