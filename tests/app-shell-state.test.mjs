@@ -324,12 +324,11 @@ test("reset後に旧activityの成功応答で間隔抑制を復活させない"
   assert.equal(callCount, 2);
 });
 
-test("園状態は未接続、空、失敗、取得済みを別の案内にする", () => {
-  assert.deepEqual(Object.keys(GARDEN_STATUS_COPY), ["unconnected", "empty", "failed", "ready"]);
+test("園状態は未接続、空、失敗を別の案内にし、園を選べているときは案内を持たない", () => {
+  assert.deepEqual(Object.keys(GARDEN_STATUS_COPY), ["unconnected", "empty", "failed"]);
   assert.match(GARDEN_STATUS_COPY.unconnected.description, /未接続/u);
   assert.match(GARDEN_STATUS_COPY.empty.description, /所属/u);
   assert.match(GARDEN_STATUS_COPY.failed.description, /取得/u);
-  assert.match(GARDEN_STATUS_COPY.ready.description, /選択/u);
 });
 
 test("AI Appの入口はカタログのhrefだけで、未接続の機能はhrefを持たない", () => {

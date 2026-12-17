@@ -436,6 +436,8 @@ input:disabled {
   gap: 0.75rem 1rem;
 }
 
+.app-masthead:not(:has(> .garden-status)) { grid-template-areas: "brand nav user"; }
+
 .app-brand {
   width: fit-content;
   color: var(--app-heading);

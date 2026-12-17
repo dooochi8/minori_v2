@@ -197,7 +197,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
     const box = element.getBoundingClientRect();
     const brand = document.querySelector(".app-masthead .app-brand").getBoundingClientRect();
     const user = document.querySelector(".app-masthead .app-user").getBoundingClientRect();
-    const garden = document.querySelector(".app-masthead .garden-status").getBoundingClientRect();
+    const garden = document.querySelector(".app-masthead .garden-status");
     return {
       centerX: box.left + box.width / 2,
       pageCenterX: window.innerWidth / 2,
@@ -206,12 +206,12 @@ export default async function shellNavigationPill({ page, step, login, signedInH
       bottom: box.bottom,
       brandRight: brand.right,
       userLeft: user.left,
-      gardenTop: garden.top,
+      gardenShown: garden !== null,
     };
   });
   expect(Math.abs(layout.centerX - layout.pageCenterX) <= MIDLINE_PX, `PC のナビが上中央にない: ${JSON.stringify(layout)}`);
   expect(layout.brandRight <= layout.left && layout.userLeft >= layout.right, `PC のナビとロゴ・利用者の表示が重なる: ${JSON.stringify(layout)}`);
-  expect(layout.gardenTop >= layout.bottom, `PC の園の表示はナビの下の段に出るはず: ${JSON.stringify(layout)}`);
+  expect(!layout.gardenShown, `園を選べているときは上部に園の札を出さない（各画面の「表示中の園」と二重になる）: ${JSON.stringify(layout)}`);
   const mainBoxes = await linkBoxes(main);
   expectNoProblems("1280px のナビで 44px に届かない項目", touchProblems(mainBoxes));
   expectNoProblems("1280px のロゴ・ナビ・利用者の表示", await alignmentProblems(page, { row: ".app-masthead .app-nav", start: ".app-masthead .app-brand", end: ".app-masthead .app-user" }));
