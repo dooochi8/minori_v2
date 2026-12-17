@@ -113,7 +113,9 @@
 .management-count {
   flex: 0 0 auto;
   color: var(--app-muted);
+  font-family: var(--font-number);
   font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .management-invite-form {

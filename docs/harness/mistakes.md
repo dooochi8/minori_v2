@@ -274,6 +274,8 @@
 | 2026-12-17 | #441 | retry-offered-for-permanent-rejection | 再生成で元の結果が見つからない 404 まで「入力を保ってもう一度生成」にし、押し直しても同じ 404 が続くのに再生成を案内していた（thermos と Opus のレビュー）。再生成の not_found は従来の扱いに戻し、分類の試験を足した | 記録 |
 | 2026-12-17 | #441 | unchecked-type-guard | 入力を保つ拒否の型ガードを `ReadonlySet<string>` の has で書き、種類が増えても検査で気づけなかった（thermos のレビュー）。全種類を satisfies で網羅させた表に変えた | 記録 |
 | 2026-12-17 | #441 | untested-branch | 3画面の受付拒否を初回の生成だけで確かめ、再生成で前の結果を保つ分岐に試験がなかった（Opus のレビュー）。drive シナリオに再生成の 400 を足した | ルール化待ち HIRANO-717 |
+| 2026-12-17 | HIRANO-755 | guard-misses-equivalent-forms | ナビのアイコンの線の検査が svg 要素の stroke-width だけ、直した後も path だけを見て、ほかの図形や path 側で変えた線を見逃す（Opus のレビューと thermos）。線を持つ図形すべてを、表示の倍率と vector-effect を入れた値で測るようにした | 文章のみ: drive の測り方の網羅は対象の部品ごとに判断が要る。図形の種類をまとめた定数で測る形にそろえた |
+| 2026-12-17 | HIRANO-755 | rule-message-misdirects | フォーカスの輪郭が出ないときに「輪郭がバーの外へ Infinity px 出る」と別の原因を示す失敗文になる（Opus のレビュー）。輪郭が出ないことと外へ出ることを別の検査に分けた | 文章のみ: 文言が原因を正しく言い当てているかは判断が要り、機械で確かめられない。分岐ごとに別の expect にした |
 | 2026-12-17 | HIRANO-722 | vacuous-test | 履歴 router の「他園の行が混ざる」の試験が、必須項目を欠いた行を渡したため形の検査で 503 になり、園の照合を消しても通った（thermos の保守性担当と Opus のレビュー）。正しい形の行の園だけを替え、照合を消すと失敗し戻すと通ることを確認した。修正前に失敗・修正後に通過を確認 | 文章のみ: 何を守る試験かは試験ごとの判断が要り、静的に判定できない。変異で落ちることを PR で確かめる |
 | 2026-12-17 | HIRANO-722 | requirements-checksum-missed | 要件の04と09を変えたのに SHA256SUMS.txt を作り直さなかった（thermos のバグ担当と Opus のレビュー）。`pnpm verify` の要件チェックサム試験で失敗する | 一回限り |
 | 2026-12-17 | HIRANO-722 | mixed-error-table | 履歴一覧のエラーコードを Run 詳細・取消の RUN_ERROR_MESSAGES に足し、履歴 router が Run 用のコードも型で受け付けた（thermos の保守性担当）。HISTORY_ERROR_MESSAGES に分けた | 記録 |
