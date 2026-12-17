@@ -107,7 +107,7 @@
 | 2026-12-15 | HIRANO-706 | ignored-files-counted | 一覧を作る処理が作業ツリーを全部読み、.DS_Store など git が無視するファイルまで数えたため、案内どおり作り直すと CI で落ちる形だった（thermos のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | version-pinned-check | 検査の対象を v0.7 に固定し、次の版を切ると現行の基準点が黙って検査から外れる形だった。v0.6 の一致の主張も検査していなかった（thermos のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | layered-diagnostics | 対処が「作り直す」の1つなのに、行の形・重複・CRLF・並びを別々の分岐で診断し、同じ壊れ方を二重に報告する余地を作った（thermos のレビュー） | 一回限り |
-| 2026-12-15 | #398 | stale-intent-flag | 離脱確認の共通 hook で、園切替の後の移動を止めない目印を立てたまま戻さず、切替が反映されないと以後の離脱確認が出なくなった（thermos の2本と Opus のレビュー） | ルール化待ち HIRANO-708 |
+| 2026-12-15 | #398 | stale-intent-flag | 離脱確認の共通 hook で、園切替の後の移動を止めない目印を立てたまま戻さず、切替が反映されないと以後の離脱確認が出なくなった（thermos の2本と Opus のレビュー） | ルール化 HIRANO-708 |
 | 2026-12-15 | #398 | untested-branch | 共通 hook に足した既定値（canLeave・onDiscard）と目印を使う illust・nurie の形と、園切替が反映されない経路の試験がなかった（thermos と Opus のレビュー） | 文章のみ: どの分岐が共通化で隠れるかは差分ごとの判断が要り機械化できない。5画面の hook の試験と変異の確認を足した |
 | 2026-12-15 | #398 | ambiguous-predicate-names | hook の引数 isLocked と canLeave が互いの否定に読め、seisaku は同じ値を否定して2回渡していた（thermos の保守性担当と Opus） | 一回限り |
 | 2026-12-15 | HIRANO-707 | vacuous-test | drive の step と試験のステータス判定が、何も確かめずに合格できた（2026-12-13 の振り返りで #291・#299・#304・#311・#314・#329・#352・#359 から集計）。Opus のレビューで、操作の前の判定や対象0件の測定でも step の条件を満たす穴を指摘され、操作の後の判定だけを数え、測る前に対象を waitFor する形にした。drive は修正前のシナリオで9本が判定0回の step で失敗し、判定を足した後に全56本が通った。判定を数える部分は変異5種で試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化 HIRANO-707 |
@@ -195,11 +195,11 @@
 | 2026-12-16 | #421 | silent-none-fallback | `drive axe --evidence` に誤ったパスを渡しても「axe の結果がない」で成功した（thermos のバグ担当のレビュー）。result.json が1件もなければ durations と同じく失敗にした | 文章のみ: 「読めなかった」と「ない」の区別はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
 | 2026-12-16 | #421 | untested-branch | 一覧から撮り直しを除く分岐を、試験のない CLI 側に書いた（thermos の保守性担当のレビュー）。描画の関数へ移して試験した | ルール化待ち HIRANO-717 |
 | 2026-12-16 | #421 | duplicated-ast-helpers | 規則の集計（step ごとと規則×画面ごと）を同じ形で2つ書いた（thermos の保守性担当のレビュー）。aggregateRules に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
-| 2026-12-16 | HIRANO-620 | stale-intent-flag | 劇脚本の保存できない編集の印を真偽値で持ち、本文と結び付けなかったため、版を戻している間の編集で印が残ったまま古い本文を自動保存した（thermos の2本と Opus のレビュー）。印を「どの本文の上で保存できなくなったか」に替え、保存できない間は自動保存しない試験を足した | ルール化待ち HIRANO-708 |
+| 2026-12-16 | HIRANO-620 | stale-intent-flag | 劇脚本の保存できない編集の印を真偽値で持ち、本文と結び付けなかったため、版を戻している間の編集で印が残ったまま古い本文を自動保存した（thermos の2本と Opus のレビュー）。印を「どの本文の上で保存できなくなったか」に替え、保存できない間は自動保存しない試験を足した | 文章のみ: useState の印で、何に結び付けるべきかは画面ごとの判断が要る（HIRANO-708 のルールは useRef の真偽値だけを見る） |
 | 2026-12-16 | HIRANO-620 | conflated-state-kinds | 劇脚本の画面が下書きの ready のときだけ未保存を見たため、保存に失敗した下書き（unavailable）を保存済みと同じに扱い、離脱確認と再生成の止めが外れた（thermos のバグ担当のレビュー）。製作計画と同じく未保存の下書きの対象を ready と loading でだけ更新する。conflated-state-kinds の3回目 | ルール化待ち HIRANO-728 |
 | 2026-12-16 | HIRANO-620 | duplicated-ast-helpers | 下書きの全文コピーで、劇脚本の見出しつき全文を contracts の gekiScriptText と別に組み立てた（thermos の保守性担当のレビュー）。contracts の textResultCopyText に1つにした。duplicated-ast-helpers の3回目 | ルール化待ち HIRANO-729 |
 | 2026-12-16 | #424 | theme-variant-untested | 生成待ちの光に、ダークで上書きのない --color-accent-glow を使い、暗い面で文字のコントラストが約 1.9:1 に落ちた（thermos のバグ担当と Opus のレビュー）。ダーク用の --color-busy-glow を足し、光の濃さを下げた | ルール化 HIRANO-734 |
-| 2026-12-16 | #424 | stale-intent-flag | 共有フォームの「コピーしました」を本文と結び付けず、編集や版の復元の後も表示が残った（thermos のバグ担当と Opus のレビュー）。コピーした本文と今の本文が同じときだけ見せる | ルール化待ち HIRANO-708 |
+| 2026-12-16 | #424 | stale-intent-flag | 共有フォームの「コピーしました」を本文と結び付けず、編集や版の復元の後も表示が残った（thermos のバグ担当と Opus のレビュー）。コピーした本文と今の本文が同じときだけ見せる | 文章のみ: useState の印で、何に結び付けるべきかは画面ごとの判断が要る（HIRANO-708 のルールは useRef の真偽値だけを見る） |
 | 2026-12-16 | #424 | unloaded-component-style | CopyLabel の CSS を作成画面の CSS に置いたため、それを読まない /ai/shared-form で SVG が既定の大きさで描かれた（Opus と thermos の保守性担当のレビュー）。部品が自分の CSS を import する形にした | 記録 |
 | 2026-12-16 | #424 | reduced-motion-transform-jump | motion の MotionConfig reducedMotion="user" は位置・大きさを動かさないのではなく終わりの値へ飛ばすため、reduced-motion でも離脱確認が 8px 沈んで縮んだ（Opus のレビュー）。useReducedMotion で exit を透明度だけにし、drive で transform を確かめた | 記録 |
 | 2026-12-16 | #424 | stagger-on-late-insert | 下書きの段落を時間差で出す規則を子要素すべてに当て、あとから出る通知や版の一覧まで遅れて現れた（Opus のレビュー）。最初に描く段落だけに絞り、通知に動きがないことを drive で確かめた | 記録 |

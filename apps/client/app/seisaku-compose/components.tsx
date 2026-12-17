@@ -250,14 +250,17 @@ export function SeisakuComposeForm({
   function discardUnknown() {
     if (recoveryLock.current || generation.unknownRecovery !== "discard" || isNavigationLocked()) return;
     recoveryLock.current = true;
-    if (generation.discardUnknown()) {
-      publishHandoff({ type: "reset" });
-      setDiscardRecoveryOpen(false);
-      setSubmissionError(null);
-    } else {
-      setSubmissionError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+    try {
+      if (generation.discardUnknown()) {
+        publishHandoff({ type: "reset" });
+        setDiscardRecoveryOpen(false);
+        setSubmissionError(null);
+      } else {
+        setSubmissionError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+      }
+    } finally {
+      recoveryLock.current = false;
     }
-    recoveryLock.current = false;
   }
 
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
