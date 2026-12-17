@@ -1,3 +1,5 @@
+import { nextFrames } from "./support/press.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "settings"];
 
@@ -13,9 +15,10 @@ function managementLink(page) {
   return visibleNavigation(page).getByRole("link", { name: "園の管理", exact: true });
 }
 
-async function gardensSettled(page, gardensResponse) {
-  await (await gardensResponse).finished();
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+function gardensFetched(page) {
+  return page.waitForEvent("requestfinished", {
+    predicate: async (request) => new URL(request.url()).pathname === "/api/v1/organizations" && (await request.response())?.ok() === true,
+  });
 }
 
 async function signIn({ page, context, login, signedInHome, expect }, user) {
@@ -27,11 +30,13 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
 }
 
 async function openSettings(page) {
-  const gardensResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/organizations" && response.ok());
-  await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
-  await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
-  const count = await managementLink(page).count();
-  await gardensSettled(page, gardensResponse);
+  const gardens = gardensFetched(page);
+  const [, count] = await Promise.all([gardens, (async () => {
+    await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
+    await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
+    return managementLink(page).count();
+  })()]);
+  await nextFrames(page);
   return count;
 }
 
