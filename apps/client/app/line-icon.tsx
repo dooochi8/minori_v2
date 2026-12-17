@@ -1,0 +1,41 @@
+import type { Core6FeatureId } from "@minori/contracts";
+
+export type LineIconName = Core6FeatureId | "all" | "favorite" | "document";
+
+const LINE_ICON_PATHS: Readonly<Record<LineIconName, string>> = {
+  mail: "M4 5.5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM3.5 7l8.5 6 8.5-6",
+  seisaku: "M9 7.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM9 16.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM8.6 9 20 18M8.6 15 20 6",
+  nurie: "M14.5 4.5l5 5L9 20H4v-5L14.5 4.5ZM12.5 6.5l5 5",
+  illust: "M4 4.5h16a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1ZM3 16l5-5 4 4 3-3 6 6M15.5 9h.01",
+  unlimited: "M4 4.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.5L7 19.5v-4H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z",
+  youroku: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 3v5h5M9 13h6M9 17h6",
+  geki: "M3 5.5h5.5A3.5 3.5 0 0 1 12 9v11a2.5 2.5 0 0 0-2.5-2.5H3ZM21 5.5h-5.5A3.5 3.5 0 0 0 12 9v11a2.5 2.5 0 0 1 2.5-2.5H21Z",
+  all: "M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z",
+  favorite: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z",
+  document: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 3v5h5",
+};
+
+const isLineIconName = (value: string): value is LineIconName => Object.hasOwn(LINE_ICON_PATHS, value);
+
+export function featureIconName(featureId: string): LineIconName {
+  return isLineIconName(featureId) ? featureId : "document";
+}
+
+export function LineIcon({ name, filled = false }: { readonly name: LineIconName; readonly filled?: boolean }) {
+  return (
+    <svg
+      className="line-icon"
+      data-icon={name}
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={LINE_ICON_PATHS[name]} />
+    </svg>
+  );
+}

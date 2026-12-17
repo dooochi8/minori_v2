@@ -300,51 +300,40 @@ export const GARDEN_STATUS_COPY: Record<
 const AI_APP_PRESENTATION = {
   mail: {
     description: "保護者向けメールの下書きを整えます。",
-    mark: "✉",
     href: "/ai/mail",
   },
   seisaku: {
     description: "年齢や素材に合わせた製作案を考えます。",
-    mark: "✂",
     href: "/ai/seisaku",
   },
   nurie: {
     description: "年齢に合った線画のぬりえを作ります。",
-    mark: "◌",
     href: "/ai/nurie",
   },
   illust: {
     description: "保育で使えるオリジナル画像を作ります。",
-    mark: "◇",
     href: "/ai/illust",
   },
   unlimited: {
     description: "日々の相談や調べものを支えます。",
-    mark: "✦",
     href: null,
   },
   youroku: {
     description: "記録をもとに文案と校正結果を作ります。",
-    mark: "▤",
     href: "/ai/youroku",
   },
   geki: {
     description: "人数と学年に合わせた劇の台本を作ります。",
-    mark: "◎",
     href: "/ai/geki",
   },
 } as const satisfies Record<
   Core6FeatureId,
   {
     readonly description: string;
-    readonly mark: string;
     readonly href: string | null;
   }
 >;
 
-export function aiAppMark(id: Core6FeatureId): string {
-  return AI_APP_PRESENTATION[id].mark;
-}
 
 export const AI_APPS = CORE6_FEATURES.map((feature) => {
   const presentation = AI_APP_PRESENTATION[feature.id];
@@ -352,7 +341,6 @@ export const AI_APPS = CORE6_FEATURES.map((feature) => {
     id: feature.id,
     name: feature.name,
     description: presentation.description,
-    mark: presentation.mark,
     href: presentation.href,
   };
 });

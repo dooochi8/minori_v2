@@ -173,8 +173,8 @@ test("お気に入りの切り替えは見える文言を名前に含めて押�
   const geki = { id: "geki", name: "劇脚本メーカー" };
   const off = controls(mail, []);
   assert.match(off, /aria-pressed="false" aria-disabled="false" aria-label="メール返信をお気に入り"/u);
-  assert.match(off, /☆<\/span>お気に入り<\/button>/u);
-  assert.match(controls(mail, ["mail"]), /★<\/span>お気に入り<\/button>/u);
+  assert.match(off, /data-icon="favorite" viewBox="0 0 24 24" fill="none"[^>]*>.*<\/svg>お気に入り<\/button>/u);
+  assert.match(controls(mail, ["mail"]), /data-icon="favorite" viewBox="0 0 24 24" fill="currentColor"[^>]*>.*<\/svg>お気に入り<\/button>/u);
   assert.doesNotMatch(off, /並び順/u);
 
   const first = controls(mail, ["mail", "geki"]);
