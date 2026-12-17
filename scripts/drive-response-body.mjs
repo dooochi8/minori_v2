@@ -6,7 +6,7 @@ import ts from "typescript";
 import { bindingIdentifiers, calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
-const bodyReaders = new Set(["json", "text", "body", "finished"]);
+const responseReaders = new Set(["json", "text", "body", "finished"]);
 const listenerMethods = new Set(["on", "once", "addListener", "prependListener"]);
 const eventKinds = new Map([["response", "response"], ["request", "request"], ["requestfinished", "request"], ["requestfailed", "request"]]);
 const waitKinds = new Map([["waitForResponse", "response"], ["waitForRequest", "request"]]);
@@ -196,7 +196,7 @@ export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
   walk(sourceFile, (node) => {
     if (!ts.isCallExpression(node)) return;
     const method = readerName(node.expression);
-    if (!bodyReaders.has(method) || kindOf(node.expression.expression) !== "response") return;
+    if (!responseReaders.has(method) || kindOf(node.expression.expression) !== "response") return;
     reads.push({ line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1, method });
   });
   return reads;
@@ -204,7 +204,7 @@ export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
 
 export function describeRead(file, { line, method }) {
   if (method === "finished") {
-    return `${file}:${line} が waitForResponse・waitForEvent("response")・on("response") で受けた応答の .finished() を待っている。` +
+    return `${file}:${line} が waitForResponse・waitForEvent("response")・on("response")・request.response() で受けた応答の .finished() を待っている（requestfinished で受けた request の応答も区別せずに止める）。` +
       `画面が取得を本文の途中で中断すると、その応答は完了も失敗も通知されず、時間切れのない finished() がシナリオを止める（main の CI で Drive が13分で打ち切られた、HIRANO-761）。${finishedRemedy}。`;
   }
   return `${file}:${line} が waitForResponse・waitForEvent("response")・on("response") で受けた応答の .${method}() を読んでいる。` +

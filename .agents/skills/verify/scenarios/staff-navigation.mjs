@@ -19,10 +19,6 @@ function gardensFetched(page) {
   });
 }
 
-async function gardensSettled(page, gardensRequest) {
-  await gardensRequest;
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
 
 async function signIn({ page, context, login, signedInHome, expect }, user) {
   await context.clearCookies();
@@ -32,12 +28,15 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();
 }
 
-async function openSettings(page) {
-  const gardensRequest = gardensFetched(page);
+async function managementCountRightAfterSettings(page) {
   await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
   await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
-  const count = await managementLink(page).count();
-  await gardensSettled(page, gardensRequest);
+  return managementLink(page).count();
+}
+
+async function openSettings(page) {
+  const [, count] = await Promise.all([gardensFetched(page), managementCountRightAfterSettings(page)]);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   return count;
 }
 

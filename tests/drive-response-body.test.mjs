@@ -35,8 +35,12 @@ test("受けた応答の finished() を、時間切れがなく止まる理由�
     "  await page.getByRole(\"link\", { name: \"設定\" }).click();",
     "  await (await gardens).finished();",
     "  page.on(\"response\", (response) => response.finished());",
+    "  const settled = async (pending) => { await (await pending).finished(); };",
+    "  await settled(page.waitForResponse(\"**/organizations\"));",
+    "  const request = await page.waitForRequest(\"**/organizations\");",
+    "  await (await request.response()).finished();",
   ));
-  assert.deepEqual(reads, [{ line: 4, method: "finished" }, { line: 5, method: "finished" }]);
+  assert.deepEqual(reads, [4, 5, 6, 9].map((line) => ({ line, method: "finished" })));
   const message = describeRead("scenarios/bad.mjs", reads[0]);
   assert.match(message, /^scenarios\/bad\.mjs:4 が .*\.finished\(\) を待っている/u);
   assert.match(message, /完了も失敗も通知されず/u);
