@@ -228,13 +228,15 @@ test("入力を保つ拒否だけを、生成中・受付・受付不明・ほ�
 });
 
 test("受付されなかった失敗だけを入力を保つ通知にし、受付不明・権限の失敗・受付の再確認・他画面の既定は変えない", () => {
-  const classify = (reason, overrides = {}) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, delivery: "first", handling: "keep_input", ...overrides });
+  const classify = (reason, overrides = {}) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, delivery: "first", target: "new_run", handling: "keep_input", ...overrides });
   for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
     assert.deepEqual(classify(reason), { kind: "request_rejected", reason }, reason);
     assert.deepEqual(classify(reason, { delivery: "confirmation" }), { kind: "error", reason }, `${reason}: 受付不明の再確認では再送を開かない`);
     assert.deepEqual(classify(reason, { handling: "error" }), { kind: "error", reason }, `${reason}: 既定の画面は従来どおり`);
     assert.deepEqual(classify(reason, { mutationMayHaveCommitted: true }), { kind: "acceptance_unknown" }, `${reason}: 受付済みの可能性があれば受付不明`);
   }
+  for (const reason of ["invalid", "conflict", "unavailable"]) assert.deepEqual(classify(reason, { target: "regeneration" }), { kind: "request_rejected", reason }, `${reason}: 再生成でも入力を保つ`);
+  assert.deepEqual(classify("not_found", { target: "regeneration" }), { kind: "error", reason: "not_found" }, "元の結果がない再生成は、押し直しても通らないので再送を開かない");
   for (const reason of ["unauthorized", "forbidden"]) assert.deepEqual(classify(reason), { kind: "error", reason }, reason);
   for (const delivery of ["first", "confirmation"]) assert.deepEqual(classify("unknown", { delivery }), { kind: "acceptance_unknown" }, delivery);
 });

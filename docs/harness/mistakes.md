@@ -263,6 +263,9 @@
 | 2026-12-17 | HIRANO-641 | guard-misses-equivalent-forms | Release の守りが capacitor.config.json を行単位の grep で調べ、url を最後に置いた allowNavigation つきの server や plugins 側の url で通った（Opus のレビュー）。JSON として読んで server 全体を完全一致で比べ、悪例を試験に足した | ルール化 HIRANO-641 |
 | 2026-12-17 | HIRANO-641 | absent-config-passes | 同期していない clone では capacitor.config.json が無く、Release の守りが素通りした（Opus のレビュー）。無ければ失敗させ、試験を足した | 記録 |
 | 2026-12-17 | HIRANO-641 | weakened-release-guard | Release の守りを緩めて開発環境を読む build を通し、外部配布での取り違えを手順書の目視に任せた（thermos の2本と Opus のレビュー）。専用の TestFlightInternal 構成に分け、Release は server を拒否したままにした | 記録 |
+| 2026-12-17 | #441 | retry-offered-for-permanent-rejection | 再生成で元の結果が見つからない 404 まで「入力を保ってもう一度生成」にし、押し直しても同じ 404 が続くのに再生成を案内していた（thermos と Opus のレビュー）。再生成の not_found は従来の扱いに戻し、分類の試験を足した | 記録 |
+| 2026-12-17 | #441 | unchecked-type-guard | 入力を保つ拒否の型ガードを `ReadonlySet<string>` の has で書き、種類が増えても検査で気づけなかった（thermos のレビュー）。全種類を satisfies で網羅させた表に変えた | 記録 |
+| 2026-12-17 | #441 | untested-branch | 3画面の受付拒否を初回の生成だけで確かめ、再生成で前の結果を保つ分岐に試験がなかった（Opus のレビュー）。drive シナリオに再生成の 400 を足した | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲
 

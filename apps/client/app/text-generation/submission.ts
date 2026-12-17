@@ -1,9 +1,18 @@
-import type { TextFeatureId } from "@minori/contracts";
-
 import type { TextInputKeepingRejection, TextSubmissionNotice, TextSubmissionResult } from "./hooks.js";
 
-const INPUT_KEEPING_KINDS: ReadonlySet<string> = new Set<TextInputKeepingRejection["kind"]>(["quota_rejected", "suspended_rejected", "request_rejected"]);
+type TextSubmissionOutcome = TextSubmissionNotice | TextSubmissionResult;
 
-export function textSubmissionKeptInput<F extends TextFeatureId>(value: TextSubmissionNotice | TextSubmissionResult<F> | undefined): value is TextInputKeepingRejection {
-  return value !== undefined && INPUT_KEEPING_KINDS.has(value.kind);
+const keepsInput = {
+  submitting: false,
+  accepted: false,
+  acceptance_unknown: false,
+  rejected: false,
+  superseded: false,
+  quota_rejected: true,
+  suspended_rejected: true,
+  request_rejected: true,
+} as const satisfies Record<TextSubmissionOutcome["kind"], boolean>;
+
+export function textSubmissionKeptInput(value: TextSubmissionOutcome | undefined): value is TextInputKeepingRejection {
+  return value !== undefined && keepsInput[value.kind];
 }

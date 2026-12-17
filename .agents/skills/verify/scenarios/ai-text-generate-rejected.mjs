@@ -40,17 +40,30 @@ export default async function aiTextGenerateRejected({ page, run, step, login, s
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
 
-  let posts = [];
-  let reject = true;
-  await page.route(/\/api\/v1\/organizations\/[^/]+\/ai-runs$/u, (route) => {
+  const attempts = { posts: [], reject: true };
+  await page.route(/\/api\/v1\/(organizations\/[^/]+\/ai-runs|ai-runs\/[^/]+\/regenerations)$/u, (route) => {
     if (route.request().method() !== "POST") return route.continue();
-    posts.push(reject ? "rejected" : "accepted");
-    if (!reject) return route.continue();
+    attempts.posts.push(attempts.reject ? "rejected" : "accepted");
+    if (!attempts.reject) return route.continue();
     return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "INVALID_FEATURE_INPUT", message: "検証用の受付拒否" }) });
   });
 
+  const heading = page.getByRole("heading", { name: REJECTED_HEADING, exact: true });
+  async function expectRejected(target, button) {
+    await heading.waitFor({ timeout: 30_000 });
+    const notice = page.getByRole("alert").filter({ has: heading });
+    const text = await notice.textContent() ?? "";
+    expect(text.includes("生成していません") && text.includes("もう一度生成") && !/実行結果を取得できませんでした|二重/u.test(text), `${target.screen}: 受付拒否は閲覧の失敗や受付不明と別の文言のはず: ${text}`);
+    expect(await notice.evaluate((element) => element === document.activeElement), `${target.screen}: 受付拒否の通知へフォーカスが移るはず`);
+    const box = await notice.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box !== null && viewport !== null && box.y >= 0 && box.y + Math.min(box.height, 120) <= viewport.height, `${target.screen}: 受付拒否の通知は画面内に見えるはず: ${JSON.stringify({ box, viewport })}`);
+    expect(await page.getByRole("textbox", { name: target.kept.label }).inputValue() === target.kept.value, `${target.screen}: 受付されなかったあとも入力は残るはず`);
+    expect(await button.isEnabled(), `${target.screen}: 受付されなかったあとは、もう一度生成できるはず`);
+  }
+
   for (const target of screensUnderTest) {
-    posts = []; reject = true;
+    attempts.posts = []; attempts.reject = true;
     await page.goto(target.path);
     await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
     await target.fill(page);
@@ -59,26 +72,24 @@ export default async function aiTextGenerateRejected({ page, run, step, login, s
     const generate = page.getByRole("button", { name: target.button, exact: true });
     await generate.waitFor();
     await generate.click();
-
-    const heading = page.getByRole("heading", { name: REJECTED_HEADING, exact: true });
-    await heading.waitFor({ timeout: 30_000 });
-    const notice = page.getByRole("alert").filter({ has: heading });
-    const text = await notice.textContent();
-    expect(text.includes("生成していません") && text.includes("もう一度生成") && !/実行結果を取得できませんでした|二重/u.test(text), `${target.screen}: 受付拒否は閲覧の失敗や受付不明と別の文言のはず: ${text}`);
-    expect(await notice.evaluate((element) => element === document.activeElement), `${target.screen}: 受付拒否の通知へフォーカスが移るはず`);
-    const box = await notice.boundingBox();
-    const viewport = page.viewportSize();
-    expect(box !== null && box.y >= 0 && box.y + Math.min(box.height, 120) <= viewport.height, `${target.screen}: 受付拒否の通知は画面内に見えるはず: ${JSON.stringify({ box, viewport })}`);
-    expect(await page.getByRole("textbox", { name: target.kept.label }).inputValue() === target.kept.value, `${target.screen}: 受付されなかったあとも入力は残るはず`);
+    await expectRejected(target, generate);
     expect(new URL(page.url()).searchParams.get("runId") === null, `${target.screen}: 受付されなかった生成は runId を持たないはず`);
-    expect(await generate.isEnabled(), `${target.screen}: 受付されなかったあとは、もう一度生成できるはず`);
     await step(`${target.screen} › 生成のPOSTが400 → 受付されなかった通知が画面内に出て、入力を保ったまま生成ボタンが押せる`, { screen: target.screen });
 
-    reject = false;
+    attempts.reject = false;
     await generate.click();
     await page.waitForURL((url) => url.searchParams.has("runId"), { timeout: 30_000 });
     await heading.waitFor({ state: "detached", timeout: 30_000 });
-    expect(posts.join(",") === "rejected,accepted", `${target.screen}: 生成のPOSTは拒否と再生成の各1回のはず: ${posts}`);
+    const runId = new URL(page.url()).searchParams.get("runId");
     await step(`${target.screen} › もう一度「${target.button}」→ 受付されて実行結果へ進む`, { screen: target.screen });
+
+    const regenerate = page.getByRole("button", { name: target.button.replace(/生成$/u, "再生成"), exact: true });
+    await regenerate.and(page.locator(":enabled")).waitFor({ timeout: 60_000 });
+    attempts.reject = true;
+    await regenerate.click();
+    await expectRejected(target, regenerate);
+    expect(new URL(page.url()).searchParams.get("runId") === runId, `${target.screen}: 再生成が受付されなかったときは前の結果のままのはず`);
+    expect(attempts.posts.join(",") === "rejected,accepted,rejected", `${target.screen}: 生成のPOSTは各1回のはず: ${attempts.posts}`);
+    await step(`${target.screen} › 再生成のPOSTが400 → 前の結果を保ったまま通知が出て、再生成ボタンが押せる`, { screen: target.screen });
   }
 }

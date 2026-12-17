@@ -13,8 +13,8 @@ import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
-import { textSuspensionMessage, useTextGeneration, useTextRequestRejectionFocus, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
-import { TextRequestRejectionNotice } from "../text-generation/request-rejection-notice";
+import { textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
@@ -261,8 +261,6 @@ export function SeisakuComposeForm({
   }
 
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
-  const requestRejection = submission?.kind === "request_rejected" ? submission : null;
-  const rejectionRegion = useTextRequestRejectionFocus(requestRejection);
 
   function editInput(apply: () => void) {
     apply();
@@ -431,7 +429,7 @@ export function SeisakuComposeForm({
               ) : null}
             </section>
           ) : null}
-          {requestRejection !== null ? <TextRequestRejectionNotice rejection={requestRejection} noticeRef={rejectionRegion} /> : null}
+          <TextRequestRejectionRegion submission={submission} />
 
           {target !== null ? (
             <fieldset className="text-draft-editor-frame" disabled={generation.busy || launching}>
