@@ -1,7 +1,7 @@
 import { useCallback, useId, useRef } from "react";
 import { motion, MotionConfig, useMotionValueEvent, useScroll, type MotionValue } from "motion/react";
 
-import { LineIcon, type LineIconName } from "../line-icon";
+import { LineIcon } from "../line-icon";
 import { EASE_OUT, MOTION_BASE_SECONDS } from "../motion-tokens";
 import { featureLabel } from "./components";
 import { AI_RUN_FEATURE_IDS, type AiRunFeatureId } from "./model";
@@ -11,7 +11,7 @@ interface FeatureOption {
   readonly key: string;
   readonly feature: AiRunFeatureId | null;
   readonly label: string;
-  readonly icon: LineIconName;
+  readonly icon: AiRunFeatureId | "all";
 }
 
 const FEATURE_OPTIONS: readonly FeatureOption[] = [

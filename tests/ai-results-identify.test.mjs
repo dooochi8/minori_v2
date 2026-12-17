@@ -91,6 +91,17 @@ test("一覧の行は同じ App の実行を入力の見出しで見分けられ
   assert.notEqual(rows[0].text, rows[1].text);
 });
 
+test("一覧の行は App の線のアイコンを出し、知らない App は書類のアイコンにする", () => {
+  const html = render(createElement(HistoryList, {
+    items: [historyItem(), historyItem({ runId: "run-2", featureId: "mail" }), historyItem({ runId: "run-3", featureId: "favorite" })],
+    nextCursor: null,
+    loadingMore: false,
+    onLoadMore: () => undefined,
+  }));
+  assert.deepEqual([...html.matchAll(/data-icon="([^"]*)"/gu)].map(([, icon]) => icon), ["seisaku", "mail", "document"]);
+  assert.doesNotMatch(html, /[✉✂◌◇✦▤☆★◎]/u);
+});
+
 test("履歴の応答は見出しをnullか上限内の文字列だけ受け付ける", () => {
   const page = (summary) => ({ organizationId: "garden-a", userId: "user-a", items: [{ ...historyItem(), summary }], nextCursor: null });
   assert.equal(parseAiRunHistoryResponse(page("うさぎ / 3〜4歳"), "garden-a", "user-a").items[0].summary, "うさぎ / 3〜4歳");

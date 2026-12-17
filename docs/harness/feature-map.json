@@ -66,6 +66,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
@@ -155,6 +156,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
@@ -202,6 +204,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -243,6 +246,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -340,6 +344,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -371,6 +376,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -424,6 +430,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -508,6 +515,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -695,6 +703,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -763,6 +772,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -833,6 +843,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -1658,14 +1669,25 @@
     {
       "module": "apps/client/app/line-icon.tsx",
       "usedBy": [
+        "garden-application",
+        "geki",
         "home",
         "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
         "nurie",
         "ops",
         "run",
         "runs",
+        "seisaku",
+        "settings",
         "shared",
-        "shared-artifact"
+        "shared-artifact",
+        "usage",
+        "youroku"
       ],
       "ui": {
         "headings": [],

@@ -334,7 +334,6 @@ const AI_APP_PRESENTATION = {
   }
 >;
 
-
 export const AI_APPS = CORE6_FEATURES.map((feature) => {
   const presentation = AI_APP_PRESENTATION[feature.id];
   return {

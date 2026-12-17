@@ -1,4 +1,4 @@
-import type { Core6FeatureId } from "@minori/contracts";
+import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
 
 export type LineIconName = Core6FeatureId | "all" | "favorite" | "document";
 
@@ -15,17 +15,17 @@ const LINE_ICON_PATHS: Readonly<Record<LineIconName, string>> = {
   document: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 3v5h5",
 };
 
-const isLineIconName = (value: string): value is LineIconName => Object.hasOwn(LINE_ICON_PATHS, value);
-
-export function featureIconName(featureId: string): LineIconName {
-  return isLineIconName(featureId) ? featureId : "document";
+export function featureIconName(featureId: string): Core6FeatureId | "document" {
+  return isCore6FeatureId(featureId) ? featureId : "document";
 }
 
-export function LineIcon({ name, filled = false }: { readonly name: LineIconName; readonly filled?: boolean }) {
+type StrokeIconProps = { readonly d: string; readonly className: string; readonly icon?: string; readonly filled?: boolean };
+
+export function StrokeIcon({ d, className, icon, filled = false }: StrokeIconProps) {
   return (
     <svg
-      className="line-icon"
-      data-icon={name}
+      className={className}
+      data-icon={icon}
       viewBox="0 0 24 24"
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
@@ -35,7 +35,16 @@ export function LineIcon({ name, filled = false }: { readonly name: LineIconName
       aria-hidden="true"
       focusable="false"
     >
-      <path d={LINE_ICON_PATHS[name]} />
+      <path d={d} />
     </svg>
   );
+}
+
+type LineIconProps =
+  | { readonly name: "favorite"; readonly filled: boolean }
+  | { readonly name: Exclude<LineIconName, "favorite"> };
+
+export function LineIcon(props: LineIconProps) {
+  const filled = props.name === "favorite" && props.filled;
+  return <StrokeIcon d={LINE_ICON_PATHS[props.name]} className="line-icon" icon={props.name} filled={filled} />;
 }

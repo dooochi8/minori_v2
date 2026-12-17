@@ -19,6 +19,8 @@ function options(selected) {
     input: attributes(label.match(/<input\b[^>]*>/u)[0]),
     name: label.match(/class="feature-carousel__name">([^<]*)</u)[1],
     marked: label.includes("feature-carousel__selected"),
+    icon: label.match(/data-icon="([^"]*)"/u)?.[1],
+    html: label,
   }));
   return { legend: legend?.[1], items };
 }
@@ -46,4 +48,12 @@ test("AI App の絞り込みは、すべてと6つの AI App を1つの組の ra
   const geki = options("geki");
   assert.deepEqual(geki.items.filter((item) => "checked" in item.input).map((item) => item.input.value), ["geki"]);
   assert.deepEqual(geki.items.filter((item) => item.marked).map((item) => item.input.value), ["geki"]);
+});
+
+test("絞り込みの丸は App ごとの線のアイコンを出し、記号の文字を出さない", () => {
+  const { items } = options(null);
+  for (const item of items) {
+    assert.equal(item.icon, item.input.value, item.input.value);
+    assert.doesNotMatch(item.html, /[✉✂◌◇✦▤☆★◎]/u);
+  }
 });
