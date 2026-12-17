@@ -95,6 +95,13 @@ test("本文は 4.5:1、大きな文字と部品は 3:1 を light・dark・syste
   }
 });
 
+test("明るいテーマのメール返信の App の色は主色を参照し、主色を変えると一緒に変わる（HIRANO-760）", () => {
+  const accent = /--color-accent:\s*[^;]+;/u;
+  assert.match(light, accent);
+  const recolored = light.replace(accent, "--color-accent: #A15A39;");
+  assert.equal(tokenValue(recolored, "--color-app-mail"), "#A15A39");
+});
+
 test("ライトの --color-* は、dark と system の両方で上書きするか、理由つきの例外に載る", () => {
   assert.deepEqual(darkCoverageProblems(tokens, LIGHT_ONLY), []);
 });
