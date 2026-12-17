@@ -10,7 +10,7 @@ import { Hono } from "hono";
 
 import { createFuzzFixture, loadApiKnownFailures, routeCatalog, runApiFuzz } from "./helpers/api-fuzz.mjs";
 import { productionReaders, runBodyReaderFuzz } from "./helpers/body-reader-fuzz.mjs";
-import { fingerprint, loadKnownFailures, parseFingerprint, valueShape } from "./helpers/fuzz-core.mjs";
+import { fingerprint, loadKnownFailures, parseFingerprint, parseKnownFailures, valueShape } from "./helpers/fuzz-core.mjs";
 import { assertLocalTarget } from "./helpers/fuzz-target.mjs";
 
 const SMOKE_SEED = 20_261_215;
@@ -32,6 +32,19 @@ function rethrowingInvalidJson(reader) {
       if (error instanceof Error && error.message === "AUTH_BODY_INVALID") throw new SyntaxError("broken reader");
       throw error;
     }
+  };
+}
+
+const INVALID_UTF8_TYPE_ERRORS = ["readBoundedBody", "readBoundedJson"].map((reader) => ({
+  fingerprint: `api ${reader};uncaught;body(invalid-utf8)`,
+  detail: "決めたエラー以外を投げた: TypeError",
+  issue: "HIRANO-721",
+}));
+
+function decodingFirst(reader) {
+  return async (request, maxBytes) => {
+    new TextDecoder("utf-8", { fatal: true }).decode(await request.clone().arrayBuffer());
+    return reader(request, maxBytes);
   };
 }
 
@@ -83,7 +96,15 @@ test("JSON の誤りを決めたエラーにせず投げる壊れた reader を 
 });
 
 test("既知の一覧は対象と入力形と detail まで一致した失敗だけを通し、同じ関数の別の失敗は止める", async () => {
-  const known = await loadApiKnownFailures();
+  const known = parseKnownFailures(INVALID_UTF8_TYPE_ERRORS);
+  const strict = { readBoundedBody: decodingFirst(productionReaders.readBoundedBody), readBoundedJson: decodingFirst(productionReaders.readBoundedJson) };
+  const tolerated = await runBodyReaderFuzz({ runs: SMOKE_READER_RUNS, seed: SMOKE_SEED, readers: strict, known });
+  assert.equal(tolerated.ok, true, summary(tolerated));
+  assert.deepEqual(
+    tolerated.known.map((entry) => entry.fingerprint).sort(),
+    INVALID_UTF8_TYPE_ERRORS.map((entry) => entry.fingerprint).sort(),
+  );
+
   const alwaysTypeError = async () => {
     throw new TypeError("always");
   };

@@ -120,7 +120,7 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
   - HIRANO-589 の `usage-empty` が 1 回。同じ形に直してから #295 でマージした。
   - 2026-12-11 の時点では残っていなかったが、その後 `auth-signed-out-quiet`（HIRANO-658）と `auth-invitation-session-check`（HIRANO-680）が同じ書き方で入った。HIRANO-649 で検査を足し、2本とも状態コードは応答から、本文は `page.evaluate` 内の `fetch` で取り直す形に直した。
 - 残る 1 回は決定的な失敗。HIRANO-583 の `disabled-buttons` が、合成モードの run では確かめられない条件を求めていた。シナリオを直して通った。
-- 観測期間の後の 2026-12-17、#451 の main の CI で `Drive scenarios (1/2)` が `staff-navigation` で止まり、再実行を含め2回13分で打ち切られた（#453 では通過）。#447 で入った応答の `finished()` が、取得の中断で requestfinished が来ないと時間切れなしに待ち続けたのが最も有力な原因で、`requestfinished` を待つ形に直して検査で止めた（HIRANO-761）。
+- 観測期間の後の 2026-12-17、#451 の main の CI で `Drive scenarios (1/2)` が `staff-navigation` で止まり、再実行を含め2回13分で打ち切られた（#453 では通過）。#447 で入った応答の `finished()` が、取得の中断で requestfinished が来ないと時間切れなしに待ち続けたのが最も有力な原因で、`requestfinished` を待つ形に直して検査で止めた（HIRANO-761）。その後 CI では、画面が本文を読み終えて使った取得でも Chromium が requestfailed（net::ERR_ABORTED）を出して requestfinished が来ないことがあると分かり（#461 の CI で記録。仕組みは未特定）、完了はナビの `aria-busy="false"` で待つ形に替えて、`waitForEvent("requestfinished")` も検査で止めた（HIRANO-764）。
 - cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じ PR の次の実行が成功している。
 - 再実行で通った実行は 1 回だけ。2026-11-22 の PR #263 で、Actions の利用枠・支払いが原因でジョブが始まらなかったもので、テストの非決定性ではない。
 - 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。上限は API tests (n/3) と Drive scenarios が 15 分、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。この表は分割前の1ジョブの値で、2026-12-16 に13分の step 上限を超えたため、所要時間で2つに分けた（Drive scenarios (1/2)・(2/2)）。
