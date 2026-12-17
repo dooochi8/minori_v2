@@ -29,6 +29,7 @@ import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard"
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+import { GenerationProgress } from "../generation-progress.js";
 
 const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
 const MAIL_DRAFT_FIELDS: readonly ("subject" | "body")[] = ["subject", "body"];
@@ -555,6 +556,7 @@ export function MailComposeForm({
       </section>
 
       <div className="compose-layout__result" data-busy={generation.busy || undefined}>
+        {generation.busy ? <GenerationProgress label="下書きを作っています" /> : null}
         {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} />
           : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
             unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}

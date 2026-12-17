@@ -15,6 +15,7 @@ import { gekiHasUnsavedWork, gekiRunView } from "./model";
 import { gekiLeaveDialogCopy, useGekiNavigationGuard } from "./navigation-guard";
 import { checkGekiInput, createGekiCheckState, createGekiInputDraft, reduceGekiCheck, type GekiCheckAction, type GekiCheckState, type GekiInputDraft } from "./phases";
 import { GekiRecoveryDialog } from "./recovery-dialog";
+import { GenerationProgress } from "../generation-progress.js";
 
 function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
   readonly input: GekiInputDraft;
@@ -247,6 +248,7 @@ export function GekiComposeForm({
         ) : null}
 
         <div className="compose-layout__result" data-busy={busy || undefined}>
+          {busy ? <GenerationProgress label="下書きを作っています" /> : null}
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${failedView ? " compose-source--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
               <h2 id="geki-result-title">生成結果</h2>

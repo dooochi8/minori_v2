@@ -84,12 +84,12 @@ test("見出しは画面ごとに書体を差し替えず、大きさは見出�
   assert.deepEqual(rawSizes, ["styles.css: .home-hero h1 clamp(1.5rem, 3vw, 2.25rem)"]);
 });
 
-test("作成画面の結果待ちの空き枠は枠線と光を使わず落ち着いた面で場所を取り、生成中の光だけを残す", () => {
+test("作成画面の結果待ちの空き枠は枠線と光を使わず落ち着いた面で場所を取り、生成中も同じ高さを保つ", () => {
   const rules = cssRules(readFileSync(new URL("../apps/client/app/compose-screen.css", import.meta.url), "utf8"));
   const wide = rules.filter((rule) => rule.conditions.some((condition) => condition.startsWith("@container")));
   const emptyPanels = wide.filter((rule) => rule.selectors.some((selector) => selector.startsWith(".compose-layout__result:empty")));
   const idle = emptyPanels.find((rule) => rule.selectors.includes(".compose-layout__result:empty"));
-  const busyPanel = emptyPanels.find((rule) => rule.selectors.includes(".compose-layout__result:empty[data-busy]"));
+  const busyPanel = wide.find((rule) => rule.selectors.includes(".compose-layout__result[data-busy]"));
   const minHeight = (rule) => declarations(rule?.body ?? "").find(([property]) => property === "min-height")?.[1];
   assert.ok(minHeight(idle), "空き枠は高さを取る");
   assert.equal(minHeight(busyPanel), minHeight(idle), "生成を始めても空き枠の高さを変えない");
@@ -100,6 +100,5 @@ test("作成画面の結果待ちの空き枠は枠線と光を使わず落ち�
       assert.doesNotMatch(`${property}: ${value}`, /^(?:outline|box-shadow)\b|gradient\(|--color-(?:bg|busy|accent)-glow/u, `${rule.selectors.join(", ")} の ${property}`);
     }
   }
-  const busyGlow = rules.find((rule) => rule.conditions.length === 0 && rule.selectors.includes(".compose-layout__result[data-busy]::before"));
-  assert.match(busyGlow?.body ?? "", /radial-gradient\(/u);
+  assert.equal(rules.some((rule) => rule.selectors.some((selector) => selector.includes("[data-busy]::before"))), false, "生成中の表示は文字の光と経過秒に一本化し、枠の後ろで脈打つ光は重ねない");
 });

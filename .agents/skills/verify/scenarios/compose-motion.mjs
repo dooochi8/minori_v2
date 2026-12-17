@@ -108,16 +108,23 @@ export default async function composeMotion({ page, run, step, login, signedInHo
   const accepted = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/ai-runs") && response.request().method() === "POST");
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click();
   await page.locator(".compose-layout__result[data-busy]").waitFor({ timeout: 5_000 });
-  const glow = await animationOf(result, "::before");
+  const progress = result.locator(".generation-progress");
+  await progress.getByText("下書きを作っています", { exact: true }).waitFor();
+  const sweep = await animationOf(progress.locator(".generation-progress__label"), "::after");
+  const elapsed = progress.locator(".generation-progress__elapsed");
+  expect(await elapsed.textContent() === "0秒", `経過秒は0秒から数えるはず: ${await elapsed.textContent()}`);
+  await elapsed.getByText("1秒", { exact: true }).waitFor({ timeout: 3_000 });
+  await step("mail › ボタン「返信文面を生成」→ 結果を待つ間、「下書きを作っています」に光が流れ、経過秒が進む", { screen: "mail" });
   releaseAcceptance();
-  expect(glow.name === "motion-glow" && glow.duration === shimmer, `生成を待つ間、結果の欄は --motion-shimmer の motion-glow で脈打つはず: ${JSON.stringify(glow)}`);
-  await step("mail › ボタン「返信文面を生成」→ 結果を待つ間、結果の欄に日だまりの光が脈打つ", { screen: "mail" });
+  expect(sweep.name === "motion-shimmer" && sweep.duration === shimmer, `生成を待つ間、「下書きを作っています」の上を --motion-shimmer の motion-shimmer の光が流れるはず: ${JSON.stringify(sweep)}`);
+  expect(await elapsed.getAttribute("aria-hidden") === "true", "毎秒変わる経過秒は読み上げの通知に流さない");
+  expect(await result.evaluate((element) => getComputedStyle(element, "::before").content) === "none", "枠の後ろで脈打つ光は重ねない");
   expect((await accepted).status() === 202, "生成の受付は202のはず");
   await page.unroute("**/ai-runs");
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 60_000 });
-  expect(await result.getAttribute("data-busy") === null, "結果が出たら脈打ちを止めるはず");
+  expect(await result.getAttribute("data-busy") === null && await progress.count() === 0, "結果が出たら生成中の表示を消すはず");
   const timings = await staggerTimings(editor, STAGGERED);
   const staggered = timings.length >= 4 && timings.every((timing) => timing.name === "motion-fade" && timing.duration === base && Math.abs(seconds(timing.delay) - Math.min(timing.index, 7) * seconds(stagger)) < 0.001);
   expect(staggered, `下書きの段落は上から ${stagger} ずつ遅れて motion-fade で現れるはず（欄そのものは motion-rise で上がる）: ${JSON.stringify(timings)}`);

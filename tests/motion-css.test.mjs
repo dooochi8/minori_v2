@@ -16,7 +16,7 @@ const ANIMATED_SURFACES = [
   ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],
-  ["compose-screen.css", ".compose-layout__result[data-busy]::before"],
+  ["generation-progress.css", ".generation-progress__label::after"],
   ["compose-screen.css", ".compose-layout__result > :not(.text-draft-editor-frame)"],
   ["compose-screen.css", ".compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)"],
   ["compose-screen.css", ".compose-layout__result .text-result__section"],
