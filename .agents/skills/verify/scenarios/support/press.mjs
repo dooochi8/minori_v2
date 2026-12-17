@@ -1,10 +1,10 @@
 export const PRESSED = "matrix(0.97, 0, 0, 0.97, 0, 0)";
 
-function nextFrames(page) {
+export function nextFrames(page) {
   return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
-async function waitForTransform(page, locator, value) {
+export async function waitForTransform(page, locator, value) {
   const handle = await locator.elementHandle();
   return page
     .waitForFunction(([element, expected]) => getComputedStyle(element).transform === expected, [handle, value], { timeout: 2000 })
@@ -38,7 +38,7 @@ async function watchClicks(locator) {
   };
 }
 
-async function holdPress(page, expect, locator, name, expected) {
+async function holdPress(page, expect, locator, name, expected, surface) {
   await locator.scrollIntoViewIfNeeded();
   const box = await locator.boundingBox();
   expect(box !== null, `${name} の位置が取れない`);
@@ -46,8 +46,10 @@ async function holdPress(page, expect, locator, name, expected) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await nextFrames(page);
-  const reached = await waitForTransform(page, locator, expected);
-  const state = await locator.evaluate((element) => ({ active: element.matches(":active"), transform: getComputedStyle(element).transform }));
+  const reached = await waitForTransform(page, surface, expected);
+  const active = await locator.evaluate((element) => element.matches(":active"));
+  const transform = await surface.evaluate((element) => getComputedStyle(element).transform);
+  const state = { active, transform };
   const release = async () => {
     await page.mouse.move(0, 0);
     await page.mouse.up();
@@ -56,9 +58,9 @@ async function holdPress(page, expect, locator, name, expected) {
   return { reached, ...state, release };
 }
 
-export async function expectPress({ page, expect, step }, locator, name, { expected, active }, record) {
+export async function expectPress({ page, expect, step }, locator, name, { expected, active, surface = locator }, record) {
   if (active) await expectChromiumWhenDisabled(page, expect, locator);
-  const pressed = await holdPress(page, expect, locator, name, expected);
+  const pressed = await holdPress(page, expect, locator, name, expected, surface);
   let clicked = false;
   try {
     expect(pressed.active === active, `${name} を押している間の :active が ${active} にならない: ${pressed.active}`);
@@ -68,6 +70,6 @@ export async function expectPress({ page, expect, step }, locator, name, { expec
     clicked = await pressed.release();
   }
   expect(!clicked, `${name} を押して外で離したのに click が届いた`);
-  const back = await waitForTransform(page, locator, "none");
+  const back = await waitForTransform(page, surface, "none");
   expect(back, `${name} を離したあと transform が none に戻らない`);
 }

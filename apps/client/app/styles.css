@@ -538,7 +538,11 @@ input:disabled {
 .section-heading h2 { margin: 0; overflow-wrap: anywhere; font-size: var(--font-size-section-title); }
 .section-count { max-width: 100%; overflow-wrap: anywhere; color: var(--app-muted); font-family: var(--font-number); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
 .ai-app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.ai-app-card { min-width: 0; min-height: 15rem; padding: 1.25rem; display: flex; flex-direction: column; border: 1px solid var(--app-line); border-radius: var(--radius-card); background: var(--app-surface); box-shadow: var(--shadow-card); }
+.ai-app-card { min-width: 0; min-height: 15rem; padding: 1.25rem; display: flex; flex-direction: column; border: 1px solid var(--app-line); border-radius: var(--radius-card); background: var(--app-surface); box-shadow: var(--shadow-card); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .ai-app-card:has(> .ai-app-card__action:hover) { transform: translateY(-2px); box-shadow: var(--shadow-raised); }
+}
+.ai-app-card:has(> .ai-app-card__action:active:not(:disabled):not([aria-disabled="true"])) { transform: scale(0.97); box-shadow: var(--shadow-card); }
 .ai-app-card__topline { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.5rem; }
 [data-ai-app] { --ai-app-accent: var(--color-app-all); }
 [data-ai-app="mail"] { --ai-app-accent: var(--color-app-mail); }
@@ -668,6 +672,8 @@ button:active:not(:disabled),
   :where(:is(button, .primary-link):active:not(:disabled):not([aria-disabled="true"])),
   .app-nav a:active,
   .session-entry a:active:not([aria-disabled="true"]) { transform: none; }
+  .ai-app-card:has(> .ai-app-card__action:hover),
+  .ai-app-card:has(> .ai-app-card__action:active:not(:disabled):not([aria-disabled="true"])) { transform: none; }
   .session-spinner { animation-duration: 1.6s; }
 }
 
