@@ -46,6 +46,20 @@ async function createDatabase(t) {
   return database;
 }
 
+function assertContractError(response, status, code, name) {
+  assert.equal(response.status, status, name);
+  assert.equal(response.headers.get("cache-control"), "no-store", name);
+  assert.match(response.headers.get("content-type") ?? "", /^application\/json/u, name);
+  return response.json().then((body) => {
+    assert.deepEqual(Object.keys(body).sort(), ["code", "message", "request_id"], name);
+    assert.equal(body.code, code, name);
+    assert.equal(typeof body.message, "string", name);
+    assert.ok(body.message.length > 0, name);
+    assert.equal(typeof body.request_id, "string", name);
+    assert.ok(body.request_id.length > 0, name);
+  });
+}
+
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const UNNAMED = { title: null, resultAvailable: false, pinned: false, archived: false };
 
@@ -163,18 +177,6 @@ test("D1履歴repositoryは園×本人を限定し、updated_at/idのcursorで�
   assert.equal(second.nextCursor, null);
 });
 
-test("履歴routerはSession未確認・所属再確認失敗・repository異常をfail closedする", async () => {
-  const base = {
-    repository: { async listRuns() { throw new Error("db"); } },
-    getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
-    authorizeOrganizationAccess: async () => true,
-  };
-  const unavailable = await createAiRunHistoryRouter(base).request("/organizations/garden-a/ai-runs");
-  assert.equal(unavailable.status, 503);
-  assert.equal((await createAiRunHistoryRouter({ ...base, getVerifiedSession: async () => null }).request("/organizations/garden-a/ai-runs")).status, 401);
-  assert.equal((await createAiRunHistoryRouter({ ...base, authorizeOrganizationAccess: async () => false }).request("/organizations/garden-a/ai-runs")).status, 403);
-});
-
 test("履歴read中に所属が失効した場合はprojectionを返さない", async () => {
   let authorizationChecks = 0;
   const app = createAiRunHistoryRouter({
@@ -190,9 +192,37 @@ test("履歴read中に所属が失効した場合はprojectionを返さない", 
     },
   });
   const response = await app.request("/organizations/garden-a/ai-runs");
-  assert.equal(response.status, 403);
   assert.equal(authorizationChecks, 2);
-  assert.deepEqual(await response.json(), { code: "history_access_denied" });
+  await assertContractError(response, 403, "HISTORY_ACCESS_DENIED");
+});
+
+test("履歴routerは失敗をfail closedし、本文は04のError（UPPER_SNAKEのcodeとmessage）にする", async () => {
+  const ownItem = {
+    runId: "run-1", organizationId: "garden-a", userId: "user-a", featureId: "mail",
+    status: "queued", settlementStatus: "not_started", resultReference: null,
+    summary: null, updatedAt: "2026-09-28T00:00:00.000Z", ...UNNAMED,
+  };
+  const listing = (items) => ({ async listRuns() { return { items, nextCursor: null }; } });
+  const base = {
+    repository: listing([ownItem]),
+    getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
+    authorizeOrganizationAccess: async () => true,
+  };
+  const failing = async () => { throw new Error("down"); };
+  const cases = [
+    ["不正な園ID", base, "/organizations/%20/ai-runs", 400, "INVALID_ORGANIZATION_ID"],
+    ["不正なquery", base, "/organizations/garden-a/ai-runs?limit=", 400, "INVALID_HISTORY_QUERY"],
+    ["Session確認の失敗", { ...base, getVerifiedSession: failing }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+    ["未ログイン", { ...base, getVerifiedSession: async () => null }, "/organizations/garden-a/ai-runs", 401, "VERIFIED_SESSION_REQUIRED"],
+    ["所属確認の失敗", { ...base, authorizeOrganizationAccess: failing }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+    ["非所属", { ...base, authorizeOrganizationAccess: async () => false }, "/organizations/garden-a/ai-runs", 403, "HISTORY_ACCESS_DENIED"],
+    ["repository異常", { ...base, repository: { listRuns: failing } }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+    ["他園の行が混ざる", { ...base, repository: listing([{ ...ownItem, organizationId: "garden-b" }]) }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+  ];
+  assert.equal((await createAiRunHistoryRouter(base).request("/organizations/garden-a/ai-runs")).status, 200);
+  for (const [name, dependencies, path, status, code] of cases) {
+    await assertContractError(await createAiRunHistoryRouter(dependencies).request(path), status, code, name);
+  }
 });
 
 async function readAll(repository, filter, limit = 2) {
@@ -275,8 +305,7 @@ test("条件を変えたあとに古いcursorを使うと、repositoryもrouter�
   assert.deepEqual((await same.json()).items.map((item) => item.runId), ["run-b"]);
   for (const changed of ["", "&feature=nurie", "&feature=mail&from=2026-10-01T15:00:00.000Z", "&feature=mail&to=2026-10-02T15:00:00.000Z"]) {
     const response = await app.request(`/organizations/garden-a/ai-runs?limit=1${changed}&cursor=${cursor}`);
-    assert.equal(response.status, 400, changed);
-    assert.deepEqual(await response.json(), { code: "invalid_history_query" });
+    await assertContractError(response, 400, "INVALID_HISTORY_QUERY", changed);
   }
 });
 

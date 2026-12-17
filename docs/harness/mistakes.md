@@ -278,6 +278,9 @@
 | 2026-12-17 | HIRANO-755 | rule-message-misdirects | フォーカスの輪郭が出ないときに「輪郭がバーの外へ Infinity px 出る」と別の原因を示す失敗文になる（Opus のレビュー）。輪郭が出ないことと外へ出ることを別の検査に分けた | 文章のみ: 文言が原因を正しく言い当てているかは判断が要り、機械で確かめられない。分岐ごとに別の expect にした |
 | 2026-12-17 | HIRANO-758 | untested-branch | ナビのピルを motion にしたとき、reduced-motion で位置を動かさない分岐を確かめる試験がなく、CSS の reduced-motion の検査も外れた（Opus のレビュー）。開始の状態を純粋な関数 navPillStart にして単体試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-17 | HIRANO-758 | main-thread-animation | motion の x で位置を動かし、WAAPI でなく毎フレームの JS で描いていた（Opus のレビュー）。transform の文字列で動かし、drive で getAnimations に transform の動きがあることを確かめた | 記録 |
+| 2026-12-17 | HIRANO-722 | vacuous-test | 履歴 router の「他園の行が混ざる」の試験が、必須項目を欠いた行を渡したため形の検査で 503 になり、園の照合を消しても通った（thermos の保守性担当と Opus のレビュー）。正しい形の行の園だけを替え、照合を消すと失敗し戻すと通ることを確認した。修正前に失敗・修正後に通過を確認 | 文章のみ: 何を守る試験かは試験ごとの判断が要り、静的に判定できない。変異で落ちることを PR で確かめる |
+| 2026-12-17 | HIRANO-722 | requirements-checksum-missed | 要件の04と09を変えたのに SHA256SUMS.txt を作り直さなかった（thermos のバグ担当と Opus のレビュー）。`pnpm verify` の要件チェックサム試験で失敗する | 一回限り |
+| 2026-12-17 | HIRANO-722 | mixed-error-table | 履歴一覧のエラーコードを Run 詳細・取消の RUN_ERROR_MESSAGES に足し、履歴 router が Run 用のコードも型で受け付けた（thermos の保守性担当）。HISTORY_ERROR_MESSAGES に分けた | 記録 |
 
 ## 集計できていない範囲
 
