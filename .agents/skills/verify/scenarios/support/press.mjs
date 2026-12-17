@@ -1,8 +1,6 @@
-export const PRESSED = "matrix(0.97, 0, 0, 0.97, 0, 0)";
+import { nextFrames } from "./frames.mjs";
 
-function nextFrames(page) {
-  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
+export const PRESSED = "matrix(0.97, 0, 0, 0.97, 0, 0)";
 
 async function waitForTransform(page, locator, value) {
   const handle = await locator.elementHandle();

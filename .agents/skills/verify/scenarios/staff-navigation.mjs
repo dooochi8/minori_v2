@@ -1,3 +1,5 @@
+import { nextFrames } from "./support/frames.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "settings"];
 
@@ -19,7 +21,6 @@ function gardensFetched(page) {
   });
 }
 
-
 async function signIn({ page, context, login, signedInHome, expect }, user) {
   await context.clearCookies();
   expect(await login(user) === 200, `${user.name} のログインに失敗した`);
@@ -28,15 +29,14 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();
 }
 
-async function managementCountRightAfterSettings(page) {
-  await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
-  await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
-  return managementLink(page).count();
-}
-
 async function openSettings(page) {
-  const [, count] = await Promise.all([gardensFetched(page), managementCountRightAfterSettings(page)]);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const gardens = gardensFetched(page);
+  const [, count] = await Promise.all([gardens, (async () => {
+    await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
+    await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
+    return managementLink(page).count();
+  })()]);
+  await nextFrames(page);
   return count;
 }
 

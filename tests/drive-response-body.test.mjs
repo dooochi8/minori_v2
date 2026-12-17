@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkScenarios, describeRead, pageResponseBodyReads } from "../scripts/drive-response-body.mjs";
+import { checkScenarios, describeHazard, pageResponseHazards } from "../scripts/drive-response-body.mjs";
 
 const lines = (...rows) => rows.join("\n");
 const scenario = (...rows) => lines("export default async function scenario({ page, context, checks }) {", ...rows, "}");
-const readLines = (text) => pageResponseBodyReads(text).map(({ line }) => line);
+const readLines = (text) => pageResponseHazards(text).map(({ line }) => line);
 
 test("drive シナリオは waitForResponse・on(\"response\") で受けた応答の本文を読まない", async () => {
   const { files, problems } = await checkScenarios();
@@ -14,14 +14,14 @@ test("drive シナリオは waitForResponse・on(\"response\") で受けた応�
 });
 
 test("await した約束の json() を、行番号・原因・代わりの書き方つきで止める", () => {
-  const reads = pageResponseBodyReads(scenario(
+  const reads = pageResponseHazards(scenario(
     "  const shared = page.waitForResponse((response) => response.url().endsWith(\"/shares\"));",
     "  await page.getByRole(\"button\", { name: \"共有\" }).click();",
     "  const response = await shared;",
     "  return response.json();",
   ));
   assert.deepEqual(reads, [{ line: 5, method: "json" }]);
-  const message = describeRead("scenarios/bad.mjs", reads[0]);
+  const message = describeHazard("scenarios/bad.mjs", reads[0]);
   assert.match(message, /^scenarios\/bad\.mjs:5 が .*\.json\(\) を読んでいる/u);
   assert.match(message, /navigated away from/u);
   assert.match(message, /response\.status\(\)/u);
@@ -29,8 +29,8 @@ test("await した約束の json() を、行番号・原因・代わりの書き
   assert.match(message, /route\.fetch\(\)/u);
 });
 
-test("受けた応答の finished() を、時間切れがなく止まる理由と代わりの待ち方つきで止める", () => {
-  const reads = pageResponseBodyReads(scenario(
+test("受けた応答の finished() を、時間切れがなく止まる理由と代わりの待ち方つきで止める（requestfinished 由来も区別しない）", () => {
+  const reads = pageResponseHazards(scenario(
     "  const gardens = page.waitForResponse((response) => response.url().endsWith(\"/organizations\") && response.ok());",
     "  await page.getByRole(\"link\", { name: \"設定\" }).click();",
     "  await (await gardens).finished();",
@@ -39,16 +39,18 @@ test("受けた応答の finished() を、時間切れがなく止まる理由�
     "  await settled(page.waitForResponse(\"**/organizations\"));",
     "  const request = await page.waitForRequest(\"**/organizations\");",
     "  await (await request.response()).finished();",
+    "  const done = await page.waitForEvent(\"requestfinished\");",
+    "  await (await done.response()).finished();",
   ));
-  assert.deepEqual(reads, [4, 5, 6, 9].map((line) => ({ line, method: "finished" })));
-  const message = describeRead("scenarios/bad.mjs", reads[0]);
+  assert.deepEqual(reads, [4, 5, 6, 9, 11].map((line) => ({ line, method: "finished" })));
+  const message = describeHazard("scenarios/bad.mjs", reads[0]);
   assert.match(message, /^scenarios\/bad\.mjs:4 が .*\.finished\(\) を待っている/u);
-  assert.match(message, /完了も失敗も通知されず/u);
+  assert.match(message, /requestfinished でだけ解決し、時間切れもない/u);
   assert.match(message, /waitForEvent\("requestfinished", \{ predicate \}\)/u);
 });
 
 test("requestfinished を待って request.response() の status だけ見る書き方は止めない", () => {
-  assert.deepEqual(pageResponseBodyReads(scenario(
+  assert.deepEqual(pageResponseHazards(scenario(
     "  const gardens = page.waitForEvent(\"requestfinished\", {",
     "    predicate: async (request) => request.url().endsWith(\"/organizations\") && (await request.response())?.ok() === true,",
     "  });",
@@ -58,7 +60,7 @@ test("requestfinished を待って request.response() の status だけ見る書
 });
 
 test("text・body・文字列の添字・条件式・??・||・後からの代入・waitForEvent でも止める", () => {
-  assert.deepEqual(pageResponseBodyReads(scenario(
+  assert.deepEqual(pageResponseHazards(scenario(
     "  const direct = await page.waitForResponse(\"**/usage\");",
     "  await direct.text();",
     "  await (await page.waitForResponse(\"**/usage\")).body();",
@@ -154,7 +156,7 @@ test("Promise.all の2番目の要素・any・unshift・request イベントの�
 });
 
 test("応答以外を混ぜた Promise.all・push・then、ほかの response()、自分を呼ぶ受け手は止めず、落ちない", () => {
-  assert.deepEqual(pageResponseBodyReads(lines(
+  assert.deepEqual(pageResponseHazards(lines(
     "function response() { return { json: () => ({}) }; }",
     "function settle(value) { return value.then(settle); }",
     "export default async function scenario({ page, api }) {",
@@ -178,7 +180,7 @@ test("応答以外を混ぜた Promise.all・push・then、ほかの response()�
 });
 
 test("page.evaluate 内の fetch・route.fetch()・status() だけ見る応答・別の名前の束縛・ほかのイベントは止めない", () => {
-  assert.deepEqual(pageResponseBodyReads(lines(
+  assert.deepEqual(pageResponseHazards(lines(
     "function setup(page) {",
     "  const later = () => page.waitForResponse(\"**/later\");",
     "  return later.name;",

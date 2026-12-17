@@ -6,7 +6,6 @@ import ts from "typescript";
 import { bindingIdentifiers, calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
-const responseReaders = new Set(["json", "text", "body", "finished"]);
 const listenerMethods = new Set(["on", "once", "addListener", "prependListener"]);
 const eventKinds = new Map([["response", "response"], ["request", "request"], ["requestfinished", "request"], ["requestfailed", "request"]]);
 const waitKinds = new Map([["waitForResponse", "response"], ["waitForRequest", "request"]]);
@@ -16,8 +15,19 @@ const settledMethods = new Set(["catch", "finally"]);
 const collectingMethods = new Set(["push", "unshift"]);
 const passingOperators = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken]);
 
-const finishedRemedy = "取得の完了は page.waitForEvent(\"requestfinished\", { predicate }) で待つ。中断された取得は数えず、次の取得の完了で進み、来なければ既定の時間切れで失敗する";
-const remedy = "状態コードは response.status() で確かめる。本文が要るときは page.evaluate 内の fetch で取り直すか、page.route の route.fetch() で受ける。取り直した本文は別の応答なので、そう分かる名前と文言にする";
+
+const responseOrigins = "waitForResponse・waitForEvent(\"response\")・on(\"response\")・request.response() で受けた応答";
+const bodyHazard = Object.freeze({
+  verb: "読んでいる",
+  cause: "画面が遷移すると、その応答の本文は「Response body is not available for a response that was navigated away from.」で読めなくなり、シナリオがタイミング次第で落ちる（HIRANO-537、HIRANO-649）",
+  remedy: "状態コードは response.status() で確かめる。本文が要るときは page.evaluate 内の fetch で取り直すか、page.route の route.fetch() で受ける。取り直した本文は別の応答なので、そう分かる名前と文言にする",
+});
+const unboundedWaitHazard = Object.freeze({
+  verb: "待っている",
+  cause: "Response.finished() は requestfinished でだけ解決し、時間切れもない。画面が取得を本文の途中で中断すると requestfinished は来ないので、シナリオが止まる（HIRANO-761）",
+  remedy: "取得の完了は page.waitForEvent(\"requestfinished\", { predicate }) で待つ。中断された取得は数えず、次の取得の完了で進み、来なければ既定の時間切れで失敗する。requestfinished で受けた request の応答も区別せずに止めるが、完了済みなので finished() を待つ必要はない",
+});
+const responseHazards = new Map([["json", bodyHazard], ["text", bodyHazard], ["body", bodyHazard], ["finished", unboundedWaitHazard]]);
 
 function eventKind(node) {
   return node !== undefined && ts.isStringLiteralLike(node) ? eventKinds.get(node.text) ?? null : null;
@@ -68,7 +78,7 @@ function promiseCombination(call) {
   return promiseWinners.has(method) ? { collects: false, elements: values.elements } : null;
 }
 
-export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
+export function pageResponseHazards(text, fileName = "scenario.mjs") {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const checker = singleFileChecker(sourceFile);
   const values = new Map();
@@ -196,19 +206,15 @@ export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
   walk(sourceFile, (node) => {
     if (!ts.isCallExpression(node)) return;
     const method = readerName(node.expression);
-    if (!responseReaders.has(method) || kindOf(node.expression.expression) !== "response") return;
+    if (!responseHazards.has(method) || kindOf(node.expression.expression) !== "response") return;
     reads.push({ line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1, method });
   });
   return reads;
 }
 
-export function describeRead(file, { line, method }) {
-  if (method === "finished") {
-    return `${file}:${line} が waitForResponse・waitForEvent("response")・on("response")・request.response() で受けた応答の .finished() を待っている（requestfinished で受けた request の応答も区別せずに止める）。` +
-      `画面が取得を本文の途中で中断すると、その応答は完了も失敗も通知されず、時間切れのない finished() がシナリオを止める（main の CI で Drive が13分で打ち切られた、HIRANO-761）。${finishedRemedy}。`;
-  }
-  return `${file}:${line} が waitForResponse・waitForEvent("response")・on("response") で受けた応答の .${method}() を読んでいる。` +
-    `画面が遷移すると、その応答の本文は「Response body is not available for a response that was navigated away from.」で読めなくなり、シナリオがタイミング次第で落ちる（HIRANO-537、HIRANO-649）。${remedy}。`;
+export function describeHazard(file, { line, method }) {
+  const hazard = responseHazards.get(method);
+  return `${file}:${line} が ${responseOrigins}の .${method}() を${hazard.verb}。${hazard.cause}。${hazard.remedy}。`;
 }
 
 async function scenarioFiles(directory) {
@@ -226,7 +232,7 @@ export async function checkScenarios(root = repositoryRoot) {
   const problems = [];
   for (const file of files.sort()) {
     const relative = path.relative(root, file);
-    problems.push(...pageResponseBodyReads(await readFile(file, "utf8"), relative).map((read) => describeRead(relative, read)));
+    problems.push(...pageResponseHazards(await readFile(file, "utf8"), relative).map((hazard) => describeHazard(relative, hazard)));
   }
   return { files: files.length, problems };
 }
@@ -235,5 +241,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { files, problems } = await checkScenarios();
   for (const problem of problems) console.error(`✖ ${problem}`);
   if (problems.length > 0) process.exit(1);
-  console.log(`drive-response-body: シナリオ ${files} 本に、応答本文を読む書き方と finished() を待つ書き方はない。`);
+  console.log(`drive-response-body: シナリオ ${files} 本に、受けた応答の危うい使い方はない。`);
 }
