@@ -1,0 +1,384 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
+import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
+import { REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const MIGRATIONS = path.join(ROOT, "packages/db/drizzle");
+const REAPPLY = path.join(ROOT, "scripts/recovery-reapply.mjs");
+const DRILL = path.join(ROOT, "scripts/recovery-drill.mjs");
+const run = promisify(execFile);
+
+const SEEDED = Date.parse("2026-12-10T00:00:00.000Z");
+const RESTORE_POINT = Date.parse("2026-12-11T00:00:00.000Z");
+const IN_WINDOW = Date.parse("2026-12-11T06:00:00.000Z");
+const INCIDENT = Date.parse("2026-12-11T12:00:00.000Z");
+const AFTER_INCIDENT = Date.parse("2026-12-11T13:00:00.000Z");
+const WINDOW = Object.freeze({ restorePointMs: RESTORE_POINT, incidentMs: INCIDENT });
+const iso = (epochMs) => new Date(epochMs).toISOString();
+
+async function migratedDatabase() {
+  const database = new DatabaseSync(":memory:");
+  for (const file of (await readdir(MIGRATIONS)).filter((entry) => entry.endsWith(".sql")).sort()) {
+    for (const part of (await readFile(path.join(MIGRATIONS, file), "utf8")).split("--> statement-breakpoint")) {
+      if (part.trim()) database.exec(part);
+    }
+  }
+  return database;
+}
+
+async function scratch(t) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "recovery-reapply-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+async function drill(t, { beforeRestorePoint = [], inWindow = [] } = {}) {
+  const directory = await scratch(t);
+  const live = await migratedDatabase();
+  live.exec(drillSql("seed", SEEDED));
+  for (const statement of beforeRestorePoint) live.exec(statement);
+  const restoredPath = path.join(directory, "restored.sqlite");
+  live.exec(`VACUUM INTO '${restoredPath}'`);
+  live.exec(drillSql("revoke", IN_WINDOW));
+  for (const statement of inWindow) live.exec(statement);
+  live.exec(drillSql("incident", AFTER_INCIDENT));
+  const beforePath = path.join(directory, "before.sqlite");
+  live.exec(`VACUUM INTO '${beforePath}'`);
+  return { directory, beforePath, restoredPath, before: new DatabaseSync(beforePath, { readOnly: true }), restored: new DatabaseSync(restoredPath) };
+}
+
+const apply = (database, items) => database.exec(`BEGIN;\n${renderSql(items)}COMMIT;`);
+const value = (database, text, ...params) => database.prepare(text).get(...params);
+const rowsOf = (database, text, ...params) => database.prepare(text).all(...params).map((entry) => ({ ...entry }));
+const failedChecks = (database) => checkDrill(database).filter((result) => !result.ok).map((result) => result.label);
+const visibleShares = (database, now) => database.prepare(`SELECT id FROM shared_artifacts AS s WHERE s.organization_id = ? AND s.status = 'active' AND ${liveConversationRow("s", "?")} ORDER BY id`)
+  .all(DRILL_IDS.organization, iso(now)).map((entry) => entry.id);
+
+function dumpSql(source) {
+  const database = new DatabaseSync(source, { readOnly: true });
+  const objects = database.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
+  const lines = ["PRAGMA defer_foreign_keys=TRUE;"];
+  for (const object of objects.filter((entry) => entry.type === "table")) {
+    lines.push(`${object.sql};`);
+    for (const entry of database.prepare(`SELECT * FROM "${object.name}"`).all()) lines.push(`${insertSql(object.name, entry)};`);
+  }
+  for (const object of objects.filter((entry) => entry.type !== "table")) lines.push(`${object.sql};`);
+  return `${lines.join("\n")}\n`;
+}
+
+test("every table is either reapplied by a rule or restored as is, so a new table must be classified", async () => {
+  const database = await migratedDatabase();
+  const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((entry) => entry.name);
+  const reapplied = new Set(Object.values(REAPPLY_RULES).flat());
+  const restoredAsIs = Object.keys(RESTORED_AS_IS);
+  assert.deepEqual(restoredAsIs.filter((table) => reapplied.has(table)), []);
+  assert.deepEqual([...reapplied, ...restoredAsIs].sort(), tables);
+});
+
+test("the drill check fails on a bare restore, so it can tell a missing reapply", async (t) => {
+  const { restored } = await drill(t);
+  assert.deepEqual(checkDrill(restored).filter((result) => result.ok).map((result) => result.label), ["事故の後の変更は確認なしに再適用しない"]);
+});
+
+test("reapplying after a restore keeps the revocations made between the restore point and the incident", async (t) => {
+  const { before, restored } = await drill(t);
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(summarize(plan).actions, {
+    sessions: 1,
+    "member-left": 1,
+    "role-downgraded": 1,
+    "share-revoked": 1,
+    "retention-shortened": 1,
+    "consent-withdrawn": 1,
+    "account-deletion-cancelled": 0,
+    "account-deletion-requested": 0,
+    "invitation-revoked": 1,
+    "file-deleted": 1,
+    "feature-suspended": 1,
+    "two-factor-enabled": 1,
+  });
+  apply(restored, plan.actions);
+
+  assert.deepEqual(failedChecks(restored), []);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM membership_states WHERE member_id = ?", DRILL_IDS.leaverMember).count, 0);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id IN (?, ?)", DRILL_IDS.leftAudit, DRILL_IDS.shareAudit).count, 2);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM two_factor WHERE id = ?", DRILL_IDS.twoFactor).count, 1);
+  assert.deepEqual(plan.r2Orphans, [drillObjectKey(DRILL_IDS.upload)]);
+});
+
+test("a retention shortening applied in the window hides expired conversations again after reapply", async (t) => {
+  const { before, restored } = await drill(t);
+  const now = IN_WINDOW + 3_600_000;
+  assert.deepEqual(visibleShares(before, now), []);
+  assert.ok(visibleShares(restored, now).includes(DRILL_IDS.oldShare));
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.ok(!visibleShares(restored, now).includes(DRILL_IDS.oldShare));
+  assert.deepEqual({ ...value(restored, "SELECT conversation_days, pending_days FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) }, { conversation_days: 90, pending_days: 30 });
+});
+
+test("a shortening already pending at the restore point is left to the app instead of being rewritten", async (t) => {
+  const pending = sql`UPDATE organization_retention_policies SET pending_days = 30, pending_effective_at = ${iso(RESTORE_POINT - 60_000)}, pending_requested_at = ${iso(SEEDED + 1)}, pending_requested_by_user_id = ${DRILL_IDS.owner}, version = 2 WHERE organization_id = ${DRILL_IDS.organization}`;
+  const { before, restored } = await drill(t, { beforeRestorePoint: [pending] });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["retention-shortened"], 0);
+  assert.ok(!visibleShares(restored, IN_WINDOW).includes(DRILL_IDS.oldShare));
+});
+
+test("a due shortening in the restored D1 is never overwritten by a later one; the later one goes to review", async (t) => {
+  const duePending = sql`UPDATE organization_retention_policies SET pending_days = 90, pending_effective_at = ${iso(RESTORE_POINT - 60_000)}, pending_requested_at = ${iso(SEEDED + 1)}, pending_requested_by_user_id = ${DRILL_IDS.owner}, conversation_days = 365, version = 2 WHERE organization_id = ${DRILL_IDS.organization}`;
+  const laterShortening = sql`UPDATE organization_retention_policies SET conversation_days = 90, pending_days = 30, pending_effective_at = ${iso(INCIDENT + 7 * 86_400_000)}, pending_requested_at = ${iso(IN_WINDOW + 1)}, pending_requested_by_user_id = ${DRILL_IDS.owner}, version = version + 1, updated_at = ${iso(IN_WINDOW + 1)} WHERE organization_id = ${DRILL_IDS.organization}`;
+  const { before, restored } = await drill(t, { beforeRestorePoint: [duePending], inWindow: [laterShortening] });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["retention-shortened"], 0);
+  assert.equal(summarize(plan).manual["retention-shortened"], 1);
+  apply(restored, plan.actions);
+  assert.deepEqual({ ...value(restored, "SELECT conversation_days, pending_days FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) }, { conversation_days: 365, pending_days: 90 });
+});
+
+test("an account deletion requested in the window stays requested and signed out after reapply", async (t) => {
+  const job = { id: "recovery-test-deletion-job", scope: "account", user_id: DRILL_IDS.consenter, idempotency_key: "recovery-test-key-0001", status: "pending", requested_at_ms: IN_WINDOW, purge_at_ms: IN_WINDOW + 30 * 86_400_000 };
+  const requested = [
+    insertSql("deletion_jobs", job),
+    sql`UPDATE user_account_states SET status = 'deleted', version = version + 1, updated_at_ms = ${IN_WINDOW} WHERE user_id = ${DRILL_IDS.consenter}`,
+  ];
+  const { before, restored } = await drill(t, { inWindow: requested });
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "active");
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["account-deletion-requested"], 1);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "deleted");
+  assert.deepEqual({ ...value(restored, "SELECT status, purge_at_ms FROM deletion_jobs WHERE id = ?", job.id) }, { status: "pending", purge_at_ms: job.purge_at_ms });
+  assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["account-deletion-requested"], 0);
+});
+
+const deletionJob = (id, userId, requestedAt) => ({ id, scope: "account", user_id: userId, idempotency_key: `${id}-key-000000`, status: "pending", requested_at_ms: requestedAt, purge_at_ms: requestedAt + 30 * 86_400_000 });
+const markDeleted = (userId, at) => sql`UPDATE user_account_states SET status = 'deleted', version = version + 1, updated_at_ms = ${at} WHERE user_id = ${userId}`;
+
+test("an account deletion cancelled in the window is cancelled again, so the hourly purge cannot erase the account", async (t) => {
+  const job = deletionJob("recovery-test-cancelled-job", DRILL_IDS.consenter, SEEDED);
+  const cancelled = [
+    sql`UPDATE deletion_jobs SET status = 'cancelled', cancelled_at_ms = ${IN_WINDOW} WHERE id = ${job.id}`,
+    sql`UPDATE user_account_states SET status = 'active', version = version + 1, updated_at_ms = ${IN_WINDOW} WHERE user_id = ${DRILL_IDS.consenter}`,
+  ];
+  const { before, restored } = await drill(t, { beforeRestorePoint: [insertSql("deletion_jobs", job), markDeleted(DRILL_IDS.consenter, SEEDED)], inWindow: cancelled });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["account-deletion-cancelled"], 1);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT status FROM deletion_jobs WHERE id = ?", job.id).status, "cancelled");
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "active");
+});
+
+test("a deletion cancelled and requested again in the window replaces the older, earlier purge", async (t) => {
+  const older = deletionJob("recovery-test-older-job", DRILL_IDS.consenter, SEEDED);
+  const newer = deletionJob("recovery-test-newer-job", DRILL_IDS.consenter, IN_WINDOW + 1);
+  const again = [
+    sql`UPDATE deletion_jobs SET status = 'cancelled', cancelled_at_ms = ${IN_WINDOW} WHERE id = ${older.id}`,
+    insertSql("deletion_jobs", newer),
+  ];
+  const { before, restored } = await drill(t, { beforeRestorePoint: [insertSql("deletion_jobs", older), markDeleted(DRILL_IDS.consenter, SEEDED)], inWindow: again });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(plan.manual, []);
+  apply(restored, plan.actions);
+  assert.deepEqual(rowsOf(restored, "SELECT id, status FROM deletion_jobs WHERE user_id = ? ORDER BY id", DRILL_IDS.consenter), [{ id: newer.id, status: "pending" }, { id: older.id, status: "cancelled" }]);
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "deleted");
+});
+
+test("a deletion request that would leave a garden without an active owner in the restored D1 goes to review", async (t) => {
+  const job = deletionJob("recovery-test-owner-job", DRILL_IDS.owner, IN_WINDOW + 1);
+  const promoted = [sql`UPDATE member SET role = 'owner' WHERE id = ${DRILL_IDS.adminMember}`, insertSql("deletion_jobs", job), markDeleted(DRILL_IDS.owner, IN_WINDOW + 1)];
+  const { before, restored } = await drill(t, { inWindow: promoted });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(plan.manual.filter((item) => item.rule === "account-deletion-requested").map((item) => item.subject), [DRILL_IDS.owner]);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.owner).status, "active");
+});
+
+test("a quality-improvement consent withdrawn in the window also drops the provided copy again", async (t) => {
+  const consentId = "recovery-test-quality-consent";
+  const provided = [
+    insertSql("consent_records", { id: consentId, user_id: DRILL_IDS.consenter, purpose: "quality_improvement", resource_scope: "recovery-test-run", consent_version: "drill", recorded_at_ms: SEEDED }),
+    insertSql("feedback_submissions", { id: "recovery-test-feedback", user_id: DRILL_IDS.consenter, organization_id: DRILL_IDS.organization, run_id: "recovery-test-run", rating: -1, consent_id: consentId, snapshot_content: "provided text", snapshot_expires_at_ms: SEEDED + 90 * 86_400_000, created_at_ms: SEEDED, updated_at_ms: SEEDED }),
+  ];
+  const withdrawn = [
+    sql`UPDATE consent_records SET withdrawn_at_ms = ${IN_WINDOW} WHERE id = ${consentId}`,
+    sql`UPDATE feedback_submissions SET snapshot_content = NULL, snapshot_expires_at_ms = NULL, updated_at_ms = ${IN_WINDOW} WHERE consent_id = ${consentId}`,
+  ];
+  const { before, restored } = await drill(t, { beforeRestorePoint: provided, inWindow: withdrawn });
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual({ ...value(restored, "SELECT snapshot_content, snapshot_expires_at_ms FROM feedback_submissions WHERE consent_id = ?", consentId) }, { snapshot_content: null, snapshot_expires_at_ms: null });
+  assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = ?", consentId).withdrawn_at_ms, IN_WINDOW);
+});
+
+test("two-factor rows left half-enabled in the restored D1 are replaced by the confirmed ones", async (t) => {
+  const started = insertSql("two_factor", { id: DRILL_IDS.twoFactor, secret: "old-secret", backup_codes: "old-codes", user_id: DRILL_IDS.consenter, verified: 0, failed_verification_count: 0 });
+  const directory = await scratch(t);
+  const live = await migratedDatabase();
+  live.exec(drillSql("seed", SEEDED));
+  live.exec(started);
+  const restoredPath = path.join(directory, "restored.sqlite");
+  live.exec(`VACUUM INTO '${restoredPath}'`);
+  live.exec(sql`UPDATE two_factor SET secret = 'new-secret', backup_codes = 'new-codes', verified = 1 WHERE id = ${DRILL_IDS.twoFactor}`);
+  live.exec(sql`UPDATE user SET two_factor_enabled = 1, updated_at = ${IN_WINDOW} WHERE id = ${DRILL_IDS.consenter}`);
+  const restored = new DatabaseSync(restoredPath);
+  apply(restored, planReapply(live, restored, WINDOW).actions);
+  assert.deepEqual({ ...value(restored, "SELECT secret, verified FROM two_factor WHERE user_id = ?", DRILL_IDS.consenter) }, { secret: "new-secret", verified: 1 });
+});
+
+test("a downgrade that was undone before the incident is not reapplied", async (t) => {
+  const regranted = [
+    sql`UPDATE member SET role = 'admin' WHERE id = ${DRILL_IDS.adminMember}`,
+    insertSql("membership_events", {
+      id: "regrant", operation_id: "regrant", payload_hash: "drill", organization_id: DRILL_IDS.organization, subject_user_id: DRILL_IDS.admin, actor_user_id: DRILL_IDS.owner,
+      member_id_snapshot: DRILL_IDS.adminMember, event_type: "role_changed", previous_status: "active", next_status: "active", previous_role: "member", next_role: "admin",
+      occurred_at_ms: IN_WINDOW + 60_000, recorded_at_ms: IN_WINDOW + 60_000,
+    }),
+  ];
+  const { before, restored } = await drill(t, { inWindow: regranted });
+  assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["role-downgraded"], 0);
+});
+
+test("a second plan after reapplying is empty, so the step can be rerun safely", async (t) => {
+  const { before, restored } = await drill(t);
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  const again = planReapply(before, restored, WINDOW);
+  assert.deepEqual([again.actions.length, again.manual.length], [0, 0]);
+});
+
+test("revocations after the incident are listed for review and applied only when asked", async (t) => {
+  const { before, restored } = await drill(t);
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(plan.afterIncident.map((item) => [item.rule, item.subject]), [["share-revoked", DRILL_IDS.incidentShare]]);
+  apply(restored, [...plan.actions, ...plan.afterIncident]);
+  assert.equal(value(restored, "SELECT status FROM shared_artifacts WHERE id = ?", DRILL_IDS.incidentShare).status, "revoked");
+});
+
+test("a file deleted again after a cancelled deletion ends with a requested receipt that matches the file revision", async (t) => {
+  const directory = await scratch(t);
+  const live = await migratedDatabase();
+  live.exec(drillSql("seed", SEEDED));
+  live.exec(insertSql("private_file_deletion_receipts", {
+    id: DRILL_IDS.receipt, file_id: DRILL_IDS.photo, organization_id: DRILL_IDS.organization, owner_user_id: DRILL_IDS.owner, object_key: drillObjectKey(DRILL_IDS.photo),
+    retention_expires_at_ms: SEEDED + 80 * 86_400_000, file_revision: 2, status: "requested", requested_at_ms: SEEDED + 1, purge_at_ms: SEEDED + 86_400_000, updated_at_ms: SEEDED + 1,
+  }));
+  live.exec(sql`UPDATE private_files SET status = 'deleted', deleted_at_ms = ${SEEDED + 1}, revision = 2, updated_at_ms = ${SEEDED + 1} WHERE id = ${DRILL_IDS.photo}`);
+  live.exec(insertSql("private_file_lifecycle_guards", { id: "guard", file_id: DRILL_IDS.photo, deletion_receipt_id: DRILL_IDS.receipt, operation: "cancel", assertion: 1 }));
+  live.exec(sql`UPDATE private_files SET status = 'ready', deleted_at_ms = NULL, revision = 3, updated_at_ms = ${SEEDED + 2} WHERE id = ${DRILL_IDS.photo}`);
+  live.exec("DELETE FROM private_file_lifecycle_guards");
+  live.exec(sql`UPDATE private_file_deletion_receipts SET status = 'cancelled', cancelled_at_ms = ${SEEDED + 2}, revision = 2, updated_at_ms = ${SEEDED + 2} WHERE id = ${DRILL_IDS.receipt}`);
+  const restoredPath = path.join(directory, "restored.sqlite");
+  live.exec(`VACUUM INTO '${restoredPath}'`);
+  live.exec(sql`UPDATE private_file_deletion_receipts SET status = 'requested', cancelled_at_ms = NULL, requested_at_ms = ${IN_WINDOW}, purge_at_ms = ${IN_WINDOW + 86_400_000}, file_revision = 4, revision = 3, updated_at_ms = ${IN_WINDOW} WHERE id = ${DRILL_IDS.receipt}`);
+  live.exec(sql`UPDATE private_files SET status = 'deleted', deleted_at_ms = ${IN_WINDOW}, revision = 4, updated_at_ms = ${IN_WINDOW} WHERE id = ${DRILL_IDS.photo}`);
+  const restored = new DatabaseSync(restoredPath);
+  apply(restored, planReapply(live, restored, WINDOW).actions);
+  const file = value(restored, "SELECT status, revision FROM private_files WHERE id = ?", DRILL_IDS.photo);
+  const receipt = value(restored, "SELECT status, file_revision FROM private_file_deletion_receipts WHERE file_id = ?", DRILL_IDS.photo);
+  assert.deepEqual([file.status, file.revision, receipt.status, receipt.file_revision], ["deleted", 4, "requested", 4]);
+});
+
+function ownerLeaves(memberId, userId, atMs) {
+  return [
+    sql`DELETE FROM member WHERE id = ${memberId}`,
+    insertSql("membership_events", {
+      id: `${memberId}-left`, operation_id: `${memberId}-left`, payload_hash: "drill", organization_id: DRILL_IDS.organization, subject_user_id: userId,
+      actor_user_id: userId, member_id_snapshot: memberId, event_type: "left", previous_status: "active", next_status: "left",
+      previous_role: "owner", next_role: "owner", occurred_at_ms: atMs, recorded_at_ms: atMs,
+    }),
+  ];
+}
+
+test("removing the last owner is left for a person to decide instead of being written", async (t) => {
+  const { before, restored } = await drill(t, { inWindow: ownerLeaves(DRILL_IDS.ownerMember, DRILL_IDS.owner, IN_WINDOW) });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(plan.manual.map((item) => item.subject), [DRILL_IDS.ownerMember]);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT role FROM member WHERE id = ?", DRILL_IDS.ownerMember).role, "owner");
+  assert.match(renderReview(plan), new RegExp(`^-- DELETE FROM member WHERE id = '${DRILL_IDS.ownerMember}'`, "mu"));
+  assert.ok(renderReview(plan).split("\n").filter(Boolean).every((line) => line.startsWith("-- ")));
+});
+
+test("two owners leaving together keep one of them, so the garden never loses every owner", async (t) => {
+  const promoteAdmin = sql`UPDATE member SET role = 'owner' WHERE id = ${DRILL_IDS.adminMember}`;
+  const bothLeave = [...ownerLeaves(DRILL_IDS.ownerMember, DRILL_IDS.owner, IN_WINDOW), ...ownerLeaves(DRILL_IDS.adminMember, DRILL_IDS.admin, IN_WINDOW + 1)];
+  const { before, restored } = await drill(t, { beforeRestorePoint: [promoteAdmin], inWindow: bothLeave });
+  const plan = planReapply(before, restored, WINDOW);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM member WHERE organization_id = ? AND role = 'owner'", DRILL_IDS.organization).count, 1);
+  assert.equal(plan.manual.length, 1);
+});
+
+test("an invalid window is rejected before anything is planned", async (t) => {
+  const { before, restored } = await drill(t);
+  assert.throws(() => planReapply(before, restored, { restorePointMs: INCIDENT, incidentMs: RESTORE_POINT }), /restore point must be before/u);
+  assert.throws(() => planReapply(before, restored, { restorePointMs: Number.NaN, incidentMs: INCIDENT }), /epoch milliseconds/u);
+});
+
+test("SQL literals quote strings and refuse values that cannot be written safely", () => {
+  assert.equal(sql`SELECT ${"it's"}, ${1}, ${null}`, "SELECT 'it''s', 1, NULL");
+  assert.throws(() => sqlValue(1.5), /unsupported SQL value/u);
+  assert.throws(() => sqlValue("a\u0000b"), /unsupported SQL value/u);
+  assert.throws(() => insertSql("bad table", { id: "x" }), /invalid SQL identifier/u);
+  assert.equal(renderSql([{ rule: "sessions", subject: "a\nDROP TABLE user", statements: [] }]), "-- sessions: a_DROP_TABLE_user\n");
+});
+
+test("the plan CLI reads SQL exports, writes the reapply, review and orphan files, and prints only counts", async (t) => {
+  const { directory, beforePath, restoredPath } = await drill(t);
+  const file = (name) => path.join(directory, name);
+  await writeFile(file("before.sql"), dumpSql(beforePath));
+  await writeFile(file("restored.sql"), dumpSql(restoredPath));
+  const { stdout } = await run(process.execPath, [
+    REAPPLY, "plan", "--before", file("before.sql"), "--restored", file("restored.sql"),
+    "--restore-point", "2026-12-11T09:00:00+09:00", "--incident", iso(INCIDENT),
+    "--out", file("reapply.sql"), "--review", file("review.sql"), "--r2-orphans", file("orphans.txt"),
+  ]);
+  const summary = JSON.parse(stdout);
+  assert.deepEqual([summary.actions["member-left"], summary.afterIncident["share-revoked"], summary.r2Orphans, summary.includeAfterIncident], [1, 1, 1, false]);
+  assert.match(await readFile(file("reapply.sql"), "utf8"), new RegExp(`DELETE FROM member WHERE id = '${DRILL_IDS.leaverMember}'`, "u"));
+  assert.match(await readFile(file("review.sql"), "utf8"), new RegExp(DRILL_IDS.incidentShare, "u"));
+  assert.equal(await readFile(file("orphans.txt"), "utf8"), `${drillObjectKey(DRILL_IDS.upload)}\n`);
+  assert.doesNotMatch(stdout, /@recovery-drill\.invalid/u);
+});
+
+test("the plan CLI rejects a missing argument and a time without a zone", async () => {
+  await assert.rejects(run(process.execPath, [REAPPLY, "plan", "--before", "x.sql"]), /--restored is required/u);
+  await assert.rejects(run(process.execPath, [REAPPLY, "plan", "--before", "x", "--restored", "y", "--restore-point", "2026-12-11T00:00", "--incident", "2026-12-11T01:00Z", "--out", "z"]), /--restore-point must be an ISO 8601 time with Z/u);
+  await assert.rejects(run(process.execPath, [REAPPLY, "unknown"]), /usage: recovery-reapply\.mjs plan\|keys/u);
+});
+
+test("the keys command lists objects to back up, including files still in the cancellation window", async (t) => {
+  const { beforePath, restoredPath } = await drill(t);
+  assert.deepEqual(retainedObjectKeys(new DatabaseSync(restoredPath, { readOnly: true })), [drillObjectKey(DRILL_IDS.photo)]);
+  const { stdout } = await run(process.execPath, [REAPPLY, "keys", "--snapshot", beforePath]);
+  assert.equal(stdout, `${drillObjectKey(DRILL_IDS.photo)}\n`);
+});
+
+test("the drill CLI prints phase SQL, rejects unknown phases and exits non-zero when a check is NG", async (t) => {
+  const { stdout } = await run(process.execPath, [DRILL, "seed", "--at", iso(SEEDED)]);
+  assert.match(stdout, /INSERT INTO "organization"/u);
+  assert.throws(() => drillSql("unknown", SEEDED), /unknown drill phase/u);
+  const { restoredPath } = await drill(t);
+  await assert.rejects(
+    run(process.execPath, [DRILL, "check", "--snapshot", restoredPath]),
+    (error) => error.code === 1 && /NG\t解除した共有が戻らない/u.test(error.stdout),
+  );
+});
+
+test("the drill cleanup leaves every table empty", async () => {
+  const database = await migratedDatabase();
+  database.exec(drillSql("seed", SEEDED));
+  database.exec(drillSql("revoke", IN_WINDOW));
+  database.exec((await run(process.execPath, [DRILL, "cleanup"])).stdout);
+  const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((entry) => entry.name);
+  assert.deepEqual(tables.filter((table) => database.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count !== 0), []);
+});

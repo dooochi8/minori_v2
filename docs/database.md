@@ -16,6 +16,8 @@ pnpm --filter @minori/db test
 
 適用済みMigrationは編集しない。未適用Migrationが失敗した場合は、失敗時点の`d1_migrations`とSchemaを確認し、原因を修正してから再適用する。適用済み環境の変更が必要な場合は、既存SQLを書き換えず新しいMigrationを追加する。
 
+データを失った・壊したときに remote D1 を Time Travel で過去の時点へ戻す手順と、戻したあとの再適用は [復旧手順と障害の連絡](recovery.md) にある。表を足す Migration では、その表を復旧後に再適用するかを決める（同じ文書の「公開前の再適用」）。
+
 Better AuthとOrganization pluginのSchemaはHIRANO-385で、採用バージョンの生成結果を同じMigration系列へ統合する。
 
 ## Better Auth schema

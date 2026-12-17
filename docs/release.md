@@ -59,6 +59,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 - D1 の migration は戻さない。[Database migration](database.md) の Recovery rule どおり、適用済みの migration は編集せず、直すときは新しい migration を足して前へ進める。
 - コードだけを revert すると、新しい列や表が残ったままになる。revert する PR が migration を含む場合は、古いコードが新しい schema で動くかを確かめてから revert する。NULL を許すか既定値のある列や、新しい表の追加だけなら古いコードは動く。`NOT NULL` で既定値のない列を足していると、古いコードの INSERT は失敗する。確かめ方は、migration を当てたローカル D1 で、revert 後のコードの `pnpm verify` を通すこと。
 - 確認状況: migration の適用が途中で失敗したときの巻き戻しと再適用は、ローカル D1 の試験で確認済み（[Database migration](database.md)）。適用済みの schema を戻す手段は持たない。remote D1 は未適用で、未確認。
+- データを失った・壊したときに D1 を過去の時点へ戻す手順（Time Travel、R2 の合わせ方、公開前の再適用）は [復旧手順と障害の連絡](recovery.md) にある。schema ではなくデータを戻す手順で、migration の方針（前へ進める）は変えない。
 
 ### iOS（TestFlight）
 
