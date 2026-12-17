@@ -27,7 +27,7 @@ function findProjectSettingViolations(project) {
   for (const match of project.matchAll(/\bIPHONEOS_DEPLOYMENT_TARGET = ([^;]+);/gu)) {
     if (match[1] !== "15.0") violations.push(`deployment target is ${match[1]}`);
   }
-  if (appTargetBlocks.length !== 2) violations.push(`expected 2 App target configurations, found ${appTargetBlocks.length}`);
+  if (appTargetBlocks.length !== 3) violations.push(`expected 3 App target configurations, found ${appTargetBlocks.length}`);
   for (const block of appTargetBlocks) {
     if (!block.includes("ENABLE_USER_SCRIPT_SANDBOXING = NO;")) {
       violations.push("App target does not pin user script sandboxing to NO");
@@ -59,6 +59,22 @@ test("project check rejects an App target that drops the sandboxing pin", () => 
   const project = readCommittedProject().replace("\t\t\t\tENABLE_USER_SCRIPT_SANDBOXING = NO;\n", "");
 
   assert.deepEqual(findProjectSettingViolations(project), ["App target does not pin user script sandboxing to NO"]);
+});
+
+function configurationSettings(project, name) {
+  return [...project.matchAll(/\n\t\t[0-9A-F]{24} \/\* ([^*]+) \*\/ = \{\n\t\t\tisa = XCBuildConfiguration;\n(?:\t\t\tbaseConfigurationReference = [^\n]+\n)?\t\t\tbuildSettings = \{([\s\S]*?)\n\t\t\t\};\n\t\t\tname = ([^;]+);/gu)]
+    .filter((match) => match[3] === name)
+    .map((match) => match[2]);
+}
+
+test("the TestFlight internal configuration builds exactly like Release", () => {
+  const project = readCommittedProject();
+  const release = configurationSettings(project, "Release");
+  const internal = configurationSettings(project, "TestFlightInternal");
+
+  assert.equal(release.length, 2);
+  assert.deepEqual(internal, release);
+  assert.match(project, /baseConfigurationReference = [0-9A-F]{24} \/\* Pods-App\.testflightinternal\.xcconfig \*\/;/u);
 });
 
 function findPrivacyManifestViolations(project) {

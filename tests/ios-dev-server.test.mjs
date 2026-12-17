@@ -56,7 +56,7 @@ test("iOS dev server rejects anything but a loopback http origin", async () => {
   }
 });
 
-test("the default sync clears an exported dev server before cap sync", async () => {
+test("each sync clears the other server variable before cap sync", async () => {
   const scripts = await loadIosScripts();
 
   assert.match(scripts.sync, /MINORI_IOS_DEV_SERVER_URL= MINORI_IOS_TESTFLIGHT_SERVER_URL= cap sync ios$/u);
@@ -135,74 +135,94 @@ test("iOS shell refuses a dev server and a TestFlight server at once", async () 
   );
 });
 
-const RELEASE_GUARD = fileURLToPath(new URL("apps/ios/scripts/check-release-server.py", repositoryRoot));
+const BUILD_GUARD = fileURLToPath(new URL("apps/ios/scripts/check-build-server.py", repositoryRoot));
+const BUNDLED = { appId: "jp.minori.app", appName: "minori", webDir: "../client/build/client" };
+const ACCEPTED_WORKER_ORIGINS = [
+  WORKER_ORIGIN,
+  "https://minori-v2-dev.e.workers.dev",
+  "https://minori-v2-dev.my-example.workers.dev",
+];
 
-async function runReleaseGuard(configuration, nativeConfig) {
-  const directory = await mkdtemp(join(tmpdir(), "minori-ios-release-"));
+async function runBuildGuard(configuration, nativeConfig) {
+  const directory = await mkdtemp(join(tmpdir(), "minori-ios-build-"));
   const path = join(directory, "capacitor.config.json");
   if (nativeConfig !== undefined) await writeFile(path, `${JSON.stringify(nativeConfig, null, "\t")}\n`);
   try {
-    return spawnSync("python3", ["-I", RELEASE_GUARD, configuration, path], { encoding: "utf8" });
+    return spawnSync("python3", ["-I", BUILD_GUARD, configuration, path], { encoding: "utf8" });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 }
 
-const BUNDLED = { appId: "jp.minori.app", appName: "minori", webDir: "../client/build/client" };
-
-test("Release guard accepts the bundled web and the development worker", async () => {
+test("Release builds only the bundled web", async () => {
   const { createConfig } = await loadConfigModule();
 
-  assert.equal((await runReleaseGuard("Release", createConfig({}))).status, 0);
-  const worker = await runReleaseGuard("Release", createConfig({ testflightServerUrl: WORKER_ORIGIN }));
-  assert.equal(worker.status, 0);
-  assert.match(worker.stderr, /TestFlight Internal Only/u);
+  assert.equal((await runBuildGuard("Release", createConfig({}))).status, 0);
+  for (const nativeConfig of [
+    createConfig({ testflightServerUrl: WORKER_ORIGIN }),
+    createConfig({ devServerUrl: "http://localhost:15173" }),
+    { ...BUNDLED, server: {} },
+  ]) {
+    const result = await runBuildGuard("Release", nativeConfig);
+    assert.equal(result.status, 1, JSON.stringify(nativeConfig));
+    assert.match(result.stderr, /contains server\. Run pnpm ios:sync before a Release build/u);
+  }
 });
 
-test("Release guard rejects every server the TestFlight config rejects", async () => {
+test("TestFlightInternal accepts the development worker the TestFlight config accepts", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  for (const url of ACCEPTED_WORKER_ORIGINS) {
+    const nativeConfig = createConfig({ testflightServerUrl: url });
+    assert.deepEqual(nativeConfig.server, { url });
+    assert.equal((await runBuildGuard("TestFlightInternal", nativeConfig)).status, 0, url);
+  }
+});
+
+test("TestFlightInternal rejects every server the TestFlight config rejects", async () => {
   for (const url of REJECTED_WORKER_ORIGINS) {
-    const result = await runReleaseGuard("Release", { ...BUNDLED, server: { url } });
+    const result = await runBuildGuard("TestFlightInternal", { ...BUNDLED, server: { url } });
     assert.equal(result.status, 1, url);
   }
 });
 
-test("Release guard rejects a loopback dev server and a worker server with extra settings", async () => {
+test("TestFlightInternal rejects the bundled web and a worker server with extra settings", async () => {
   const { createConfig } = await loadConfigModule();
 
   for (const nativeConfig of [
-    createConfig({ devServerUrl: "http://localhost:15173" }),
+    createConfig({}),
     { ...BUNDLED, server: { url: WORKER_ORIGIN, cleartext: true } },
     { ...BUNDLED, server: { allowNavigation: ["*"], url: WORKER_ORIGIN } },
     { ...BUNDLED, server: { hostname: "minori.example.com", iosScheme: "https" }, plugins: { Other: { url: WORKER_ORIGIN } } },
     { ...BUNDLED, server: WORKER_ORIGIN },
     [BUNDLED],
   ]) {
-    const result = await runReleaseGuard("Release", nativeConfig);
+    const result = await runBuildGuard("TestFlightInternal", nativeConfig);
     assert.equal(result.status, 1, JSON.stringify(nativeConfig));
-    assert.match(result.stderr, /^error: /mu);
+    assert.match(result.stderr, /^error: .*Run pnpm ios:sync:testflight/mu);
   }
 });
 
-test("Release guard fails when the native config was never synced", async () => {
-  const result = await runReleaseGuard("Release", undefined);
-
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /is missing\. Run pnpm ios:sync/u);
+test("Release and TestFlightInternal fail when the native config was never synced", async () => {
+  for (const configuration of ["Release", "TestFlightInternal"]) {
+    const result = await runBuildGuard(configuration, undefined);
+    assert.equal(result.status, 1, configuration);
+    assert.match(result.stderr, /is missing\./u);
+  }
 });
 
-test("Release guard leaves Debug builds alone", async () => {
+test("Debug builds load any synced server", async () => {
   const { createConfig } = await loadConfigModule();
 
-  assert.equal((await runReleaseGuard("Debug", createConfig({ devServerUrl: "http://localhost:15173" }))).status, 0);
-  assert.equal((await runReleaseGuard("Debug", undefined)).status, 0);
+  assert.equal((await runBuildGuard("Debug", createConfig({ devServerUrl: "http://localhost:15173" }))).status, 0);
+  assert.equal((await runBuildGuard("Debug", undefined)).status, 0);
 });
 
-test("the App target runs the Release guard script on every build", async () => {
+test("the App target checks the synced server with the build configuration", async () => {
   const project = await readFile(new URL("apps/ios/ios/App/App.xcodeproj/project.pbxproj", repositoryRoot), "utf8");
+  const phase = project.match(/name = "Check server for configuration";[\s\S]*?shellScript = "([^\n]*)";/u)?.[1];
 
-  assert.ok(
-    project.includes(
-      'shellScript = "/usr/bin/python3 -I \\"$SRCROOT/../../scripts/check-release-server.py\\" \\"$CONFIGURATION\\" \\"$SRCROOT/App/capacitor.config.json\\"\\n";',
-    ),
-  );
+  assert.ok(phase?.includes("check-build-server.py"), phase);
+  assert.ok(phase?.includes('\\"$CONFIGURATION\\"'), phase);
+  assert.ok(phase?.includes("App/capacitor.config.json"), phase);
 });
