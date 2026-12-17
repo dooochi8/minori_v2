@@ -73,6 +73,7 @@
   --shadow-button: 0 1px 2px rgb(59 42 32 / 14%);
   --shadow-nav: 0 2px 6px rgb(59 42 32 / 14%), 0 0.75rem 1.75rem rgb(59 42 32 / 18%);
   --ring-accent: 0 0 0 0.22rem color-mix(in srgb, var(--color-accent) 24%, transparent);
+  --tap-highlight: color-mix(in srgb, var(--color-accent) 14%, transparent);
   --ring-warn: 0 0 0 0.22rem color-mix(in srgb, var(--color-warn) 20%, transparent);
   --ring-focus: 0 0 0 0.1rem var(--color-focus);
 

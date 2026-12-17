@@ -3,6 +3,7 @@
   background: var(--app-bg);
   font-family: var(--font-body);
   font-synthesis: none;
+  -webkit-tap-highlight-color: var(--tap-highlight);
 }
 
 * { box-sizing: border-box; }
@@ -29,14 +30,13 @@ input,
 select,
 textarea,
 label,
-summary {
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
-}
+summary { touch-action: manipulation; }
 
-time,
-.management-count,
-.shared-artifacts-detail__date { font-variant-numeric: tabular-nums; }
+button,
+.primary-link,
+.app-nav a { -webkit-tap-highlight-color: transparent; }
+
+time { font-variant-numeric: tabular-nums; }
 
 p,
 li,

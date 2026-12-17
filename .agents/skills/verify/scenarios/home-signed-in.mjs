@@ -15,7 +15,7 @@ export default async function homeSignedIn({ page, step, login, signedInHome, ac
   expect(Array.isArray(features) && features.length > 0, `機能一覧を取得できない: ${JSON.stringify(features)}`);
   const appCount = (await page.locator(".home-apps .section-count").textContent())?.trim();
   const cardCount = await page.locator(".ai-app-card").count();
-  expect(appCount === `${cardCount}つのApp`, `App の数は日本語で数える: ${appCount}`);
+  expect(appCount === `${cardCount}種類のApp`, `App の数は日本語で数える: ${appCount}（カード ${cardCount}）`);
   const withoutInput = new Set();
   for (const feature of features) {
     const card = page.locator(`.ai-app-card--${feature.id}`);
