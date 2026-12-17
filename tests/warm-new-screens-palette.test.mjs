@@ -83,3 +83,16 @@ test("見出しは画面ごとに書体を差し替えず、大きさは見出�
   assert.deepEqual(fontOverrides, []);
   assert.deepEqual(rawSizes, ["styles.css: .home-hero h1 clamp(1.5rem, 3vw, 2.25rem)"]);
 });
+
+test("作成画面の結果待ちの空き枠は破線と光のにじみを使わず、生成中の光だけを残す", () => {
+  const rules = cssRules(readFileSync(new URL("../apps/client/app/compose-screen.css", import.meta.url), "utf8"));
+  const emptyPanels = rules.filter((rule) => rule.selectors.some((selector) => selector.includes(".compose-layout__result") && selector.includes(":empty") && !selector.includes("data-busy")));
+  assert.ok(emptyPanels.some((rule) => /min-height/u.test(rule.body)), "空き枠は高さを取る");
+  for (const rule of emptyPanels) {
+    assert.doesNotMatch(rule.body, /dashed|dotted/u, rule.selectors.join(", "));
+    assert.doesNotMatch(rule.body, /gradient\(/u, rule.selectors.join(", "));
+  }
+  const busy = rules.find((rule) => rule.selectors.includes(".compose-layout__result[data-busy]::before"));
+  assert.match(busy?.body ?? "", /radial-gradient\(/u);
+  assert.match(busy?.body ?? "", /animation:/u);
+});
