@@ -13,7 +13,6 @@ const ANIMATED_SURFACES = [
   ["motion.css", ".app-main"],
   ["motion.css", "dialog[open]"],
   ["motion.css", "dialog[open]::backdrop"],
-  ["styles.css", ".app-nav a[data-nav-slide]::before"],
   ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],

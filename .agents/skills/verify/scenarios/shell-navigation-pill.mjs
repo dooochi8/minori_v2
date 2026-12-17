@@ -12,6 +12,12 @@ const SUBPIXEL_PX = 0.5;
 const MIDLINE_PX = 1;
 const EDGE_LINKS = ["ホーム", "設定"];
 const LAST_EDGE_LINK = EDGE_LINKS.at(-1);
+const PILL_WATCH_MS = 450;
+const PILL_SLIDE_MAX_MS = 250;
+const PILL_REST_SHIFT = 0.01;
+const PILL_REST_OPACITY = 0.99;
+const MOBILE_NAV = "モバイルナビゲーション";
+const MAIN_NAV = "メインナビゲーション";
 const SCRIM = "rgba(59, 42, 32, 0.4)";
 const DARK_SCRIM = "rgba(0, 0, 0, 0.55)";
 
@@ -29,16 +35,66 @@ function settle(page) {
 
 async function pillOf(link) {
   return link.evaluate((element) => {
-    const pill = getComputedStyle(element, "::before");
+    const pill = element.querySelector(".nav-pill");
     return {
       current: element.getAttribute("aria-current"),
-      slide: element.hasAttribute("data-nav-slide"),
-      from: element.style.getPropertyValue("--nav-pill-from"),
-      background: pill.backgroundColor,
-      animation: pill.animationName,
-      duration: pill.animationDuration,
+      from: pill?.getAttribute("data-nav-pill-from") ?? null,
+      background: pill ? getComputedStyle(pill).backgroundColor : null,
     };
   });
+}
+
+async function trackPill(page, navigationLabel, move) {
+  await page.evaluate(({ label, until }) => {
+    const samples = [];
+    window.navPillSamples = samples;
+    const start = performance.now();
+    const sample = (now) => {
+      const pill = document.querySelector(`nav[aria-label="${label}"] a[aria-current="page"] .nav-pill`);
+      if (pill) {
+        const box = pill.getBoundingClientRect();
+        const link = pill.parentElement.getBoundingClientRect();
+        samples.push({ t: now - start, link: pill.parentElement.textContent, shift: (box.left - link.left) / link.width, opacity: Number(getComputedStyle(pill).opacity) });
+      }
+      if (now - start < until) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, { label: navigationLabel, until: PILL_WATCH_MS });
+  await move();
+  await page.waitForFunction((until) => (window.navPillSamples.at(-1)?.t ?? 0) >= until, PILL_WATCH_MS);
+  return page.evaluate(() => window.navPillSamples);
+}
+
+function isAtRest({ shift, opacity }) {
+  return Math.abs(shift) <= PILL_REST_SHIFT && opacity >= PILL_REST_OPACITY;
+}
+
+function slideProblems(samples, { to, from }) {
+  const frames = samples.filter((frame) => frame.link === to);
+  if (frames.length === 0) return [`「${to}」にピルが出ない`];
+  const [first] = frames;
+  const rest = frames.find(isAtRest);
+  const problems = [];
+  if (Math.sign(first.shift) !== Math.sign(from) || Math.abs(first.shift) > Math.abs(from) + PILL_REST_SHIFT) {
+    problems.push(`ピルが元の項目の側（${from} 個分）から出ない: 最初の位置 ${first.shift.toFixed(2)}`);
+  }
+  if (!rest) problems.push(`ピルが ${PILL_WATCH_MS}ms 以内に止まらない: 最後 ${JSON.stringify(frames.at(-1))}`);
+  else if (rest.t - first.t > PILL_SLIDE_MAX_MS) problems.push(`ピルが止まるまで ${Math.round(rest.t - first.t)}ms かかる（${PILL_SLIDE_MAX_MS}ms 以内のはず）`);
+  const backwards = frames.slice(1).filter((frame, index) => Math.abs(frame.shift) > Math.abs(frames[index].shift) + PILL_REST_SHIFT);
+  if (backwards.length > 0) problems.push(`ピルが行き先から遠ざかるフレームがある: ${JSON.stringify(backwards[0])}`);
+  return problems;
+}
+
+function stillProblems(samples, { to, fades }) {
+  const frames = samples.filter((frame) => frame.link === to);
+  if (frames.length === 0) return [`「${to}」にピルが出ない`];
+  const problems = [];
+  const moved = frames.find(({ shift }) => Math.abs(shift) > PILL_REST_SHIFT);
+  if (moved) problems.push(`ピルが位置を動かした: ${JSON.stringify(moved)}`);
+  if (fades && frames[0].opacity >= PILL_REST_OPACITY) problems.push(`reduced-motion でピルが透明度の変化なしに出た: ${JSON.stringify(frames[0])}`);
+  if (!fades && frames.some(({ opacity }) => opacity < PILL_REST_OPACITY)) problems.push("滑らせない移動でピルが薄くなった");
+  if (!isAtRest(frames.at(-1))) problems.push(`ピルが ${PILL_WATCH_MS}ms 以内に止まらない: ${JSON.stringify(frames.at(-1))}`);
+  return problems;
 }
 
 async function linkBoxes(navigation) {
@@ -139,7 +195,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
 
-  const mobile = page.getByRole("navigation", { name: "モバイルナビゲーション" });
+  const mobile = page.getByRole("navigation", { name: MOBILE_NAV });
   const mobileLink = (name) => mobile.getByRole("link", { name, exact: true });
   await mobileLink("園の管理").waitFor();
   const bar = await mobile.evaluate((element) => {
@@ -156,32 +212,38 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expectNoProblems("320px の上部バーのロゴと設定ボタン", await alignmentProblems(page, { row: ".app-topbar", start: ".app-brand--mobile", end: ".topbar-settings" }));
   const home = await pillOf(mobileLink("ホーム"));
   const runsBefore = await pillOf(mobileLink("AI結果"));
-  expect(home.current === "page" && home.background !== "rgba(0, 0, 0, 0)", `ホームの項目にピルがない: ${JSON.stringify(home)}`);
-  expect(runsBefore.background === "rgba(0, 0, 0, 0)", `現在地でない項目にピルが出ている: ${JSON.stringify(runsBefore)}`);
-  expect(!home.slide, "ログイン直後の表示でピルが滑っている");
+  expect(home.current === "page" && home.background !== null && home.background !== "rgba(0, 0, 0, 0)", `ホームの項目にピルがない: ${JSON.stringify(home)}`);
+  expect(runsBefore.background === null, `現在地でない項目にピルが出ている: ${JSON.stringify(runsBefore)}`);
+  expect(home.from === null, "ログイン直後の表示でピルが滑っている");
   await step("home › 320px：タブバーが下に浮いた全丸で、ホームにピル。各項目は 44px 以上", { screen: "home", fullPage: false });
 
-  await mobileLink("AI結果").click();
-  await page.waitForURL((url) => url.pathname === "/runs");
+  const slide = await trackPill(page, MOBILE_NAV, async () => {
+    await mobileLink("AI結果").click();
+    await page.waitForURL((url) => url.pathname === "/runs");
+  });
   const runs = await pillOf(await currentLink(mobile, "AI結果"));
-  expect(runs.current === "page" && runs.slide && runs.from === "-2", `ホームから AI結果 へ2つ右に滑るはず: ${JSON.stringify(runs)}`);
-  expect(runs.animation === "motion-slide" && runs.duration === "0.2s", `ピルは --motion-base の motion-slide で滑るはず: ${JSON.stringify(runs)}`);
-  await settle(page);
+  expect(runs.current === "page" && runs.from === "-2", `ホームから AI結果 へ2つ右に滑るはず: ${JSON.stringify(runs)}`);
+  expectNoProblems("タブバー「AI結果」でピルがホームから滑る動き", slideProblems(slide, { to: "AI結果", from: -2 }));
   await step("runs › タブバー「AI結果」→ ホームから 200ms で滑ったピルが止まる", { screen: "runs", fullPage: false });
 
-  await page.goBack();
-  await page.waitForURL((url) => url.pathname === "/");
-  const back = await pillOf(await currentLink(mobile, "ホーム"));
-  expect(back.current === "page" && !back.slide, `戻るでは滑らせないはず: ${JSON.stringify(back)}`);
+  const back = await trackPill(page, MOBILE_NAV, async () => {
+    await page.goBack();
+    await page.waitForURL((url) => url.pathname === "/");
+  });
+  expect((await pillOf(await currentLink(mobile, "ホーム"))).from === null, "戻るではピルを滑らせないはず");
+  expectNoProblems("戻るでのピル", stillProblems(back, { to: "ホーム", fades: false }));
 
   expectNoProblems("320px のタブバーの端の項目のフォーカス", await ringProblems(page, mobileLink));
   await step(`home › キーボードで「${LAST_EDGE_LINK}」にフォーカス → 明るい輪郭がタブバーの内側に出る`, { screen: "home", fullPage: false });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await mobileLink("設定").click();
-  await page.waitForURL((url) => url.pathname === "/settings");
+  const reducedFrames = await trackPill(page, MOBILE_NAV, async () => {
+    await mobileLink("設定").click();
+    await page.waitForURL((url) => url.pathname === "/settings");
+  });
   const reduced = await pillOf(await currentLink(mobile, "設定"));
-  expect(reduced.slide && reduced.animation === "motion-fade", `reduced-motion ではピルを滑らせず透明度だけにするはず: ${JSON.stringify(reduced)}`);
+  expect(reduced.from === "-4", `reduced-motion でもナビで移ったことは同じに扱うはず: ${JSON.stringify(reduced)}`);
+  expectNoProblems("reduced-motion のピル（位置は動かさず透明度だけ）", stillProblems(reducedFrames, { to: "設定", fades: true }));
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
   await page.setViewportSize({ width: 768, height: 800 });
@@ -190,7 +252,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expectNoProblems("768px の上部バーのロゴと設定ボタン", await alignmentProblems(page, { row: ".app-topbar", start: ".app-brand--mobile", end: ".topbar-settings" }));
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  const main = page.getByRole("navigation", { name: "メインナビゲーション" });
+  const main = page.getByRole("navigation", { name: MAIN_NAV });
   const mainLink = (name) => main.getByRole("link", { name, exact: true });
   await mainLink("ホーム").waitFor();
   const layout = await main.evaluate((element) => {
@@ -219,11 +281,13 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expectNoProblems("1280px のナビで 表示上 1.5px の線でないアイコン", await strokeProblems(main));
   expectNoProblems("1280px のナビの端の項目のフォーカス", await ringProblems(page, mainLink));
   await step(`settings › 1280px：キーボードで「${LAST_EDGE_LINK}」にフォーカス → 輪郭が全丸ナビの内側に収まる`, { screen: "settings", fullPage: false });
-  await mainLink("ホーム").click();
-  await page.waitForURL((url) => url.pathname === "/");
+  const wideFrames = await trackPill(page, MAIN_NAV, async () => {
+    await mainLink("ホーム").click();
+    await page.waitForURL((url) => url.pathname === "/");
+  });
   const wide = await pillOf(await currentLink(main, "ホーム"));
-  expect(wide.slide && wide.from === "4" && wide.animation === "motion-slide", `PC でも設定からホームへ4つ左に滑るはず: ${JSON.stringify(wide)}`);
-  await settle(page);
+  expect(wide.from === "4", `PC でも設定からホームへ4つ左に滑るはず: ${JSON.stringify(wide)}`);
+  expectNoProblems("PC のナビ「ホーム」でピルが設定から滑る動き", slideProblems(wideFrames, { to: "ホーム", from: 4 }));
   await step("home › 1280px：上中央の全丸ナビ「ホーム」→ 設定から滑ったピルが止まる", { screen: "home", fullPage: false });
 
   await page.goto("/ai/mail");

@@ -46,7 +46,7 @@ async function renderAfterNavigation(active, to, state) {
 }
 
 function slidingLinks(html) {
-  return [...html.matchAll(/<a [^>]*data-nav-slide[^>]*>/gu)].map(([tag]) => /--nav-pill-from:\s*(-?\d+)/u.exec(tag)?.[1]);
+  return [...html.matchAll(/<span [^>]*class="nav-pill"[^>]*>/gu)].map(([tag]) => /data-nav-pill-from="(-?\d+)"/u.exec(tag)?.[1]).filter((from) => from !== undefined);
 }
 
 function navigation(html, label) {

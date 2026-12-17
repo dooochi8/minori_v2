@@ -488,8 +488,7 @@ input:disabled {
 }
 .app-nav a::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: var(--radius-pill); transition: background-color var(--motion-fast) var(--ease-out); }
 .app-nav a[aria-current="page"] { color: var(--color-nav-pill-ink); }
-.app-nav a[aria-current="page"]::before { background: var(--color-nav-pill); }
-.app-nav a[data-nav-slide]::before { animation: motion-slide var(--motion-base) var(--ease-out) backwards; }
+.nav-pill { position: absolute; z-index: -1; inset: 0; border-radius: var(--radius-pill); background: var(--color-nav-pill); }
 .app-nav a:focus-visible { outline: var(--nav-ring) solid var(--color-nav-focus); outline-offset: var(--nav-ring); }
 .nav-icon { width: 1.25rem; height: 1.25rem; flex: none; }
 .line-icon { display: block; width: 1.25em; height: 1.25em; flex: none; }
@@ -650,7 +649,6 @@ button:active:not(:disabled),
   :where(:is(button, .primary-link):active:not(:disabled):not([aria-disabled="true"])),
   .app-nav a:active,
   .session-entry a:active:not([aria-disabled="true"]) { transform: none; }
-  .app-nav a[data-nav-slide]::before { animation-name: motion-fade; }
   .session-spinner { animation-duration: 1.6s; }
 }
 

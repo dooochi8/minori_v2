@@ -1,4 +1,5 @@
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Link, useLocation, useNavigationType, type LinkProps } from "react-router";
 
 import {
@@ -21,6 +22,7 @@ import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
+import { EASE_OUT, MOTION_BASE_SECONDS } from "./motion-tokens";
 import { NavIcon } from "./nav-icon";
 import { PhraseText } from "./phrase-text";
 import { postAuth } from "./platform/api-client.js";
@@ -168,7 +170,23 @@ function SessionActivityLink({
   return <Link onClick={handleClick} {...props} />;
 }
 
-type PillSlideStyle = CSSProperties & { "--nav-pill-from": number };
+const PILL_TRANSITION = { duration: MOTION_BASE_SECONDS, ease: EASE_OUT };
+
+function NavPill({ from }: { readonly from: number }) {
+  const reduceMotion = useReducedMotion();
+  const sliding = from !== 0;
+  const initial = !sliding ? false : reduceMotion ? { opacity: 0 } : { x: `${from * 100}%`, opacity: 0.6 };
+  return (
+    <motion.span
+      className="nav-pill"
+      aria-hidden="true"
+      data-nav-pill-from={sliding ? from : undefined}
+      initial={initial}
+      animate={{ x: 0, opacity: 1 }}
+      transition={PILL_TRANSITION}
+    />
+  );
+}
 
 function NavigationLinks({
   items,
@@ -187,19 +205,17 @@ function NavigationLinks({
   const origin = currentItem ? navOriginState(currentItem.id) : undefined;
   return items.map((item) => {
     const current = item.id === active;
-    const slide: PillSlideStyle | undefined = current && pillOffset !== 0 ? { "--nav-pill-from": pillOffset } : undefined;
     return (
       <SessionActivityLink
         key={item.id}
         to={item.to}
         state={origin}
         aria-current={current ? "page" : undefined}
-        data-nav-slide={slide ? "" : undefined}
-        style={slide}
         onUserAction={onUserAction}
       >
         <NavIcon name={item.id} />
         <span className={labelClassName}>{item.label}</span>
+        {current ? <NavPill from={pillOffset} /> : null}
       </SessionActivityLink>
     );
   });
