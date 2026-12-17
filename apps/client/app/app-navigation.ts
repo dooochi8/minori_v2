@@ -51,3 +51,15 @@ export function navPillOffset({
   const from = items.findIndex((item) => item.id === origin);
   return to < 0 || from < 0 ? 0 : from - to;
 }
+
+export type NavPillFrame = { readonly transform: string; readonly opacity: number };
+
+export const NAV_PILL_REST: NavPillFrame = { transform: "translateX(0%)", opacity: 1 };
+const NAV_PILL_FADE_IN: NavPillFrame = { transform: NAV_PILL_REST.transform, opacity: 0 };
+const NAV_PILL_SLIDE_OPACITY = 0.6;
+
+export function navPillStart(offset: number, reduceMotion: boolean): NavPillFrame | false {
+  if (offset === 0) return false;
+  if (reduceMotion) return NAV_PILL_FADE_IN;
+  return { transform: `translateX(${offset * 100}%)`, opacity: NAV_PILL_SLIDE_OPACITY };
+}
