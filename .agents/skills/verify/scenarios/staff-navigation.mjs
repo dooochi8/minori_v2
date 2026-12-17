@@ -13,9 +13,8 @@ function managementLink(page) {
   return visibleNavigation(page).getByRole("link", { name: "園の管理", exact: true });
 }
 
-async function gardensSettled(page, gardensLoaded) {
-  await gardensLoaded;
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+function gardensSettled(page) {
+  return visibleNavigation(page).and(page.locator('[aria-busy="false"]')).waitFor();
 }
 
 async function signIn({ page, context, login, signedInHome, expect }, user) {
@@ -26,12 +25,12 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();
 }
 
-async function openSettings(page) {
-  const gardensLoaded = page.waitForEvent("requestfinished", async (request) => new URL(request.url()).pathname === "/api/v1/organizations" && (await request.response())?.ok() === true);
+async function openSettings({ page, expect }) {
   await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
   await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
   const count = await managementLink(page).count();
-  await gardensSettled(page, gardensLoaded);
+  await gardensSettled(page);
+  expect(await page.getByText("園情報を表示できません", { exact: true }).count() === 0, "設定で園情報の取得に失敗していない");
   return count;
 }
 
@@ -50,7 +49,7 @@ export default async function staffNavigation(scenario) {
   }
   await step("home › 職員のナビに「園の管理」がない", { screen: "home" });
 
-  expect(await openSettings(page) === 0, "設定へ移った直後も職員のナビに「園の管理」を出さない");
+  expect(await openSettings(scenario) === 0, "設定へ移った直後も職員のナビに「園の管理」を出さない");
   expect(await page.getByRole("link", { name: "利用状況を確認する" }).count() === 0, "職員の設定に「利用状況を確認する」を出さない");
   expect(await page.getByRole("heading", { name: "会話の保持期間" }).count() === 0, "職員の設定に保持期間の変更欄を出さない");
   expect(await managementLink(page).count() === 0, "設定でも職員のナビに「園の管理」を出さない");
@@ -59,7 +58,7 @@ export default async function staffNavigation(scenario) {
   await signIn(scenario, admin);
   await managementLink(page).waitFor();
   await step("home › 副管理者のナビには「園の管理」がある", { screen: "home" });
-  expect(await openSettings(page) === 1, "設定へ移った直後も副管理者のナビに「園の管理」を出したまま");
+  expect(await openSettings(scenario) === 1, "設定へ移った直後も副管理者のナビに「園の管理」を出したまま");
   await page.getByRole("link", { name: "利用状況を確認する" }).waitFor();
   expect(await page.getByRole("heading", { name: "会話の保持期間" }).count() === 0, "保持期間の変更欄は園長だけ");
   await step("settings › 副管理者には利用状況の欄があり、保持期間の欄はない", { screen: "settings", fullPage: true });
@@ -67,7 +66,7 @@ export default async function staffNavigation(scenario) {
   await signIn(scenario, owner);
   await managementLink(page).waitFor();
   await step("home › 園長のナビには「園の管理」がある", { screen: "home" });
-  expect(await openSettings(page) === 1, "設定へ移った直後も園長のナビに「園の管理」を出したまま");
+  expect(await openSettings(scenario) === 1, "設定へ移った直後も園長のナビに「園の管理」を出したまま");
   await page.getByRole("link", { name: "利用状況を確認する" }).waitFor();
   await page.getByRole("heading", { name: "会話の保持期間" }).waitFor();
   await step("settings › 園長には利用状況と保持期間の欄がある", { screen: "settings", fullPage: true });

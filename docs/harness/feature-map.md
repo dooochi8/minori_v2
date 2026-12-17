@@ -115,7 +115,7 @@
 - パス: `/usage`
 - 説明: 園の当月の利用枠と原価の記録
 - モジュール: `apps/client/app/routes/usage.tsx`
-- 専用部品: `apps/client/app/usage/record.tsx`
+- 専用部品: `apps/client/app/usage/record.tsx`、`apps/client/app/usage/remaining-ring.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `この園では今月まだ AI App が使われていません`、`原価`、`年 月の記録`、`利用者クレジット`、`利用状況`
 - ボタン: `もう一度取得する`、`最新の記録を取得`

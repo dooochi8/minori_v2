@@ -196,7 +196,8 @@
         ".agents/skills/verify/features/settings-usage.md"
       ],
       "components": [
-        "apps/client/app/usage/record.tsx"
+        "apps/client/app/usage/record.tsx",
+        "apps/client/app/usage/remaining-ring.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
