@@ -192,7 +192,41 @@ test("履歴read中に所属が失効した場合はprojectionを返さない", 
   const response = await app.request("/organizations/garden-a/ai-runs");
   assert.equal(response.status, 403);
   assert.equal(authorizationChecks, 2);
-  assert.deepEqual(await response.json(), { code: "history_access_denied" });
+  assertContractError(await response.json(), "HISTORY_ACCESS_DENIED");
+});
+
+function assertContractError(body, code) {
+  assert.deepEqual(Object.keys(body).sort(), ["code", "message", "request_id"]);
+  assert.equal(body.code, code);
+  assert.match(body.code, /^[A-Z][A-Z0-9_]*$/u);
+  assert.equal(typeof body.message, "string");
+  assert.ok(body.message.length > 0);
+  assert.equal(typeof body.request_id, "string");
+}
+
+test("HIRANO-722: 履歴routerのエラー本文は04のError（UPPER_SNAKEのcodeとmessage）に合う", async () => {
+  const base = {
+    repository: { async listRuns() { return { items: [], nextCursor: null }; } },
+    getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
+    authorizeOrganizationAccess: async () => true,
+  };
+  const failing = async () => { throw new Error("down"); };
+  const cases = [
+    ["不正な園ID", base, "/organizations/%20/ai-runs", 400, "INVALID_ORGANIZATION_ID"],
+    ["不正なquery", base, "/organizations/garden-a/ai-runs?limit=", 400, "INVALID_HISTORY_QUERY"],
+    ["Session確認の失敗", { ...base, getVerifiedSession: failing }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+    ["未ログイン", { ...base, getVerifiedSession: async () => null }, "/organizations/garden-fuzz/ai-runs", 401, "VERIFIED_SESSION_REQUIRED"],
+    ["所属確認の失敗", { ...base, authorizeOrganizationAccess: failing }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+    ["非所属", { ...base, authorizeOrganizationAccess: async () => false }, "/organizations/garden-a/ai-runs", 403, "HISTORY_ACCESS_DENIED"],
+    ["repository異常", { ...base, repository: { listRuns: failing } }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+    ["他園の行が混ざる", { ...base, repository: { async listRuns() { return { items: [{ runId: "x", organizationId: "garden-b" }], nextCursor: null }; } } }, "/organizations/garden-a/ai-runs", 503, "HISTORY_UNAVAILABLE"],
+  ];
+  for (const [name, dependencies, path, status, code] of cases) {
+    const response = await createAiRunHistoryRouter(dependencies).request(path);
+    assert.equal(response.status, status, name);
+    assert.equal(response.headers.get("cache-control"), "no-store", name);
+    assertContractError(await response.json(), code);
+  }
 });
 
 async function readAll(repository, filter, limit = 2) {
@@ -276,7 +310,7 @@ test("条件を変えたあとに古いcursorを使うと、repositoryもrouter�
   for (const changed of ["", "&feature=nurie", "&feature=mail&from=2026-10-01T15:00:00.000Z", "&feature=mail&to=2026-10-02T15:00:00.000Z"]) {
     const response = await app.request(`/organizations/garden-a/ai-runs?limit=1${changed}&cursor=${cursor}`);
     assert.equal(response.status, 400, changed);
-    assert.deepEqual(await response.json(), { code: "invalid_history_query" });
+    assertContractError(await response.json(), "INVALID_HISTORY_QUERY");
   }
 });
 

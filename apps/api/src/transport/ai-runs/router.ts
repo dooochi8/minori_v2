@@ -61,6 +61,10 @@ const RUN_ERROR_MESSAGES = {
   IDEMPOTENCY_CONFLICT: "同じキーで別の実行は取り消せません。",
   RUN_SETTLEMENT_IN_PROGRESS: "結果を確認中のため、いまは取り消せません。",
   RUN_CANCEL_UNAVAILABLE: "取り消しを現在受け付けられません。",
+  INVALID_ORGANIZATION_ID: "園IDを確認してください。",
+  INVALID_HISTORY_QUERY: "履歴の条件を確認してください。",
+  HISTORY_ACCESS_DENIED: "この園の履歴にはアクセスできません。",
+  HISTORY_UNAVAILABLE: "履歴を現在取得できません。",
 } as const;
 
 type RunErrorCode = keyof typeof RUN_ERROR_MESSAGES;
@@ -863,21 +867,21 @@ export function createAiRunHistoryRouter(
   app.get("/organizations/:organizationId/ai-runs", async (context) => {
     const organizationId = context.req.param("organizationId");
     if (!isRunIdentifier(organizationId)) {
-      return jsonResponse({ code: "invalid_organization_id" }, 400);
+      return errorResponse("INVALID_ORGANIZATION_ID", 400);
     }
     const query = parseHistoryQuery(context.req.raw);
     if (query === null) {
-      return jsonResponse({ code: "invalid_history_query" }, 400);
+      return errorResponse("INVALID_HISTORY_QUERY", 400);
     }
 
     let verified: { sessionId: string; userId: string } | null;
     try {
       verified = await dependencies.getVerifiedSession(context.req.raw, context.env);
     } catch {
-      return jsonResponse({ code: "history_unavailable" }, 503);
+      return errorResponse("HISTORY_UNAVAILABLE", 503);
     }
     if (verified === null) {
-      return jsonResponse({ code: "verified_session_required" }, 401);
+      return errorResponse("VERIFIED_SESSION_REQUIRED", 401);
     }
 
     let authorized: boolean;
@@ -890,10 +894,10 @@ export function createAiRunHistoryRouter(
         organizationId,
       });
     } catch {
-      return jsonResponse({ code: "history_unavailable" }, 503);
+      return errorResponse("HISTORY_UNAVAILABLE", 503);
     }
     if (authorized !== true) {
-      return jsonResponse({ code: "history_access_denied" }, 403);
+      return errorResponse("HISTORY_ACCESS_DENIED", 403);
     }
 
     const history = openAiRunHistoryRepository(dependencies, context.env);
@@ -907,7 +911,7 @@ export function createAiRunHistoryRouter(
         filter: query.filter,
       });
     } catch {
-      return jsonResponse({ code: "history_unavailable" }, 503);
+      return errorResponse("HISTORY_UNAVAILABLE", 503);
     }
     try {
       authorized = await dependencies.authorizeOrganizationAccess({
@@ -918,13 +922,13 @@ export function createAiRunHistoryRouter(
         organizationId,
       });
     } catch {
-      return jsonResponse({ code: "history_unavailable" }, 503);
+      return errorResponse("HISTORY_UNAVAILABLE", 503);
     }
     if (authorized !== true) {
-      return jsonResponse({ code: "history_access_denied" }, 403);
+      return errorResponse("HISTORY_ACCESS_DENIED", 403);
     }
     if (!isHistoryPage(page, organizationId, verified.userId, query)) {
-      return jsonResponse({ code: "history_unavailable" }, 503);
+      return errorResponse("HISTORY_UNAVAILABLE", 503);
     }
 
     return jsonResponse({
