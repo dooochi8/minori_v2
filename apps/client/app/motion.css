@@ -33,11 +33,6 @@
   from { opacity: 0; transform: scaleX(0); }
 }
 
-@keyframes motion-glow {
-  from { opacity: 0.2; }
-  to { opacity: 0.5; }
-}
-
 @keyframes motion-shimmer {
   from { opacity: 0; transform: translateX(-100%); }
   50% { opacity: 1; }

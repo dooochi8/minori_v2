@@ -12,6 +12,7 @@ import { GardenSelector } from "../garden-selector";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
+import { GenerationProgress } from "../generation-progress.js";
 import { illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
 
@@ -199,7 +200,8 @@ export function IllustComposeForm({
             </button>
           </section>
         </form>
-        <div className="compose-layout__result illust-compose-result" data-busy={generation.busy || undefined} aria-live="polite">
+        <div className="compose-layout__result illust-compose-result" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
+          {generation.generating ? <GenerationProgress label="画像を作っています" /> : null}
           {generation.state.kind === "submitting" ? <AiResultMessage title="イラストの生成を受け付けています">送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
           {generation.state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
           {generation.state.kind === "ready" ? <>

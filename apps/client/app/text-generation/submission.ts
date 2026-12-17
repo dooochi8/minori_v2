@@ -1,4 +1,4 @@
-import type { TextInputKeepingRejection, TextSubmissionNotice, TextSubmissionResult } from "./hooks.js";
+import type { TextInputKeepingRejection, TextRunState, TextSubmissionNotice, TextSubmissionResult } from "./hooks.js";
 
 type TextSubmissionOutcome = TextSubmissionNotice | TextSubmissionResult;
 
@@ -15,4 +15,10 @@ const keepsInput = {
 
 export function textSubmissionKeptInput(value: TextSubmissionOutcome | undefined): value is TextInputKeepingRejection {
   return value !== undefined && keepsInput[value.kind];
+}
+
+export function textRunGenerating(state: TextRunState): boolean {
+  if (state.kind === "submitting") return true;
+  if (state.kind !== "ready") return false;
+  return state.submission?.kind === "submitting" || !["succeeded", "failed", "cancelled"].includes(state.run.status);
 }

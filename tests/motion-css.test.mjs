@@ -16,12 +16,12 @@ const ANIMATED_SURFACES = [
   ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],
-  ["compose-screen.css", ".compose-layout__result[data-busy]::before"],
+  ["generation-progress.css", ".generation-progress__label::after"],
   ["compose-screen.css", ".compose-layout__result > :not(.text-draft-editor-frame)"],
   ["compose-screen.css", ".compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)"],
   ["compose-screen.css", ".compose-layout__result .text-result__section"],
   ["compose-screen.css", ".compose-privacy-hints"],
-  ["copy-label.css", ".copy-label[data-copied] .copy-label__stroke"],
+  ["check-mark.css", ".check-mark[data-drawn] .check-mark__stroke"],
   ["compose-dialog.css", ".compose-dialog[data-closing]::backdrop"],
 ];
 
@@ -45,6 +45,11 @@ function animationName(rule) {
   return values.get("animation-name") ?? values.get("animation")?.split(/\s+/u)[0];
 }
 
+function stops(rule) {
+  const values = new Map(declarations(rule.body));
+  return values.get("animation") === "none" || values.get("animation-name") === "none" || values.get("content") === "none";
+}
+
 function motionUses() {
   const frames = motionKeyframes();
   return sheets.flatMap(({ file, rules }) => rules
@@ -66,14 +71,16 @@ test("キーフレームは transform と opacity だけを動かす", () => {
   }
 });
 
-test("reduced-motion のとき、位置や大きさを動かす要素は、後に書いた規則で透明度だけの動きに替わる", () => {
+test("reduced-motion のとき、位置や大きさを動かす要素は、後に書いた規則で透明度だけの動きに替わるか止まる", () => {
   const frames = motionKeyframes();
   const moves = (name) => (frames.get(name) ?? []).some((property) => MOVING.test(property));
   const uses = motionUses();
   const moving = uses.filter(({ rule, name }) => rule.conditions.length === 0 && moves(name));
   assert.ok(moving.length > 0);
   for (const { file, selector, rule } of moving) {
-    const override = uses.find((use) => use.file === file && use.selector === selector && use.rule.conditions.includes(REDUCE));
+    const override = sheets.find((sheet) => sheet.file === file).rules
+      .filter((candidate) => candidate.selectors.includes(selector) && candidate.conditions.includes(REDUCE) && (stops(candidate) || frames.has(animationName(candidate))))
+      .map((candidate) => ({ rule: candidate, name: stops(candidate) ? "none" : animationName(candidate) }))[0];
     assert.ok(override, `${file} ${selector} に reduced-motion の上書きがない`);
     assert.ok(override.rule.order > rule.order, `${file} ${selector} の reduced-motion の上書きが元の規則より前にあり、効かない`);
     assert.equal(moves(override.name), false, `${file} ${selector} が reduced-motion でも動く`);

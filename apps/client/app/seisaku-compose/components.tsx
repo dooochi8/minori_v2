@@ -12,6 +12,7 @@ import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { GenerationProgress } from "../generation-progress.js";
 import { createSeisakuCopyController } from "./model";
 import { textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
@@ -403,6 +404,7 @@ export function SeisakuComposeForm({
         ) : null}
 
         <div className="compose-layout__result" data-busy={generation.busy || undefined}>
+          {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${view.kind === "error" || view.kind === "failed" ? " compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
               <h2 id="seisaku-result-title">生成結果</h2>
