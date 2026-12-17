@@ -5,6 +5,8 @@ export const OPERATOR_AUDIT_ACTIONS = {
   applicationReject: "ops.organization_application.reject",
   featureSuspend: "ops.organization_feature.suspend",
   featureResume: "ops.organization_feature.resume",
+  quotaGrantCreate: "ops.organization_quota_grant.create",
+  quotaGrantRevoke: "ops.organization_quota_grant.revoke",
 } as const;
 
 export type OperatorAuditAction = (typeof OPERATOR_AUDIT_ACTIONS)[keyof typeof OPERATOR_AUDIT_ACTIONS];

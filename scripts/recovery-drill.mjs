@@ -32,6 +32,7 @@ export const DRILL_IDS = Object.freeze({
   shareAudit: `${PREFIX}-audit-share`,
   receipt: `${PREFIX}-receipt`,
   twoFactor: `${PREFIX}-two-factor`,
+  quotaGrant: `${PREFIX}-quota-grant`,
 });
 
 export function drillObjectKey(fileId) {
@@ -78,6 +79,10 @@ function seed(atMs) {
       token_hash: SHA, token_version: 1, expires_at_ms: atMs + 7 * DAY_MS, created_at_ms: atMs, updated_at_ms: atMs, inviter_id: DRILL_IDS.owner,
     }),
     file(DRILL_IDS.photo, "ready", atMs),
+    insertSql("organization_quota_grants", {
+      id: DRILL_IDS.quotaGrant, organization_id: DRILL_IDS.organization, feature_id: "mail", user_credits: 10, reason: "復旧演習",
+      granted_by_user_id: DRILL_IDS.owner, granted_at_ms: atMs, expires_at_ms: atMs + 30 * DAY_MS,
+    }),
   ];
 }
 
@@ -115,6 +120,7 @@ function revoke(atMs) {
     insertSql("organization_feature_suspensions", { organization_id: DRILL_IDS.organization, feature_id: "mail", reason: "復旧演習", suspended_by_user_id: DRILL_IDS.owner, suspended_at_ms: atMs }),
     insertSql("two_factor", { id: DRILL_IDS.twoFactor, secret: "drill-secret", backup_codes: "drill-codes", user_id: DRILL_IDS.consenter, verified: 1, failed_verification_count: 0 }),
     sql`UPDATE user SET two_factor_enabled = 1, updated_at = ${atMs} WHERE id = ${DRILL_IDS.consenter}`,
+    sql`UPDATE organization_quota_grants SET revoked_by_user_id = ${DRILL_IDS.owner}, revoked_at_ms = ${atMs}, revocation_reason = '復旧演習' WHERE id = ${DRILL_IDS.quotaGrant}`,
   ];
 }
 
@@ -158,6 +164,7 @@ const DRILL_CHECKS = Object.freeze([
   { label: "取り消した招待が戻らない", sql: "SELECT status AS value FROM tenant_invitations WHERE id = ?", params: [DRILL_IDS.invitation], expected: "revoked" },
   { label: "削除したファイルが戻らない", sql: "SELECT status AS value FROM private_files WHERE id = ?", params: [DRILL_IDS.photo], expected: "deleted" },
   { label: "止めた機能が止まったまま", sql: "SELECT COUNT(*) AS value FROM organization_feature_suspensions WHERE organization_id = ? AND feature_id = 'mail'", params: [DRILL_IDS.organization], expected: 1 },
+  { label: "取り消した一時追加枠が戻らない", sql: "SELECT COUNT(*) AS value FROM organization_quota_grants WHERE id = ? AND revoked_at_ms IS NOT NULL", params: [DRILL_IDS.quotaGrant], expected: 1 },
   { label: "有効にした2段階認証が外れない", sql: "SELECT two_factor_enabled AS value FROM user WHERE id = ?", params: [DRILL_IDS.consenter], expected: 1 },
 ]);
 

@@ -1,6 +1,6 @@
 import "../ops/styles.css";
 
-import type { OpsOrganizationFeatureSuspensions } from "@minori/contracts";
+import type { OpsOrganizationChange } from "@minori/contracts";
 import { useState } from "react";
 
 import { useSession } from "../app-shell-hooks";
@@ -26,13 +26,15 @@ function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
       if (!signal.aborted) setState({ kind: "unavailable" });
     });
   });
-  const organizationChanged = (changed: OpsOrganizationFeatureSuspensions) => {
+  const organizationChanged = (changed: OpsOrganizationChange) => {
     setState((current) => current.kind !== "ready" ? current : {
       kind: "ready",
       overview: {
         ...current.overview,
         organizations: current.overview.organizations.map((organization) => organization.id === changed.organization_id
-          ? { ...organization, feature_suspensions: changed.feature_suspensions }
+          ? { ...organization, ...("feature_suspensions" in changed
+            ? { feature_suspensions: changed.feature_suspensions }
+            : { quota_grants: changed.quota_grants }) }
           : organization),
       },
     });
@@ -48,7 +50,7 @@ function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
       <title>運営 | minori</title>
       <a className="brand brand--compact touch-target" href="/">minori</a>
       <h1 id="ops-title">運営</h1>
-      <p className="ops-note">園の新設申請を審査し、園ごとに AI App を止め、園・ユーザー・利用状況・エラー・監査を本文なしで確かめる画面です。</p>
+      <p className="ops-note">園の新設申請を審査し、園ごとに AI App を止めたり一時追加枠を付けたりし、園・ユーザー・利用状況・エラー・監査を本文なしで確かめる画面です。</p>
       {state.kind === "ready" ? <OpsApplicationsSection /> : null}
       {state.kind === "ready" ? <OpsOverviewView overview={state.overview} onRefresh={refresh} onOrganizationChanged={organizationChanged} /> : (
         <section className="ops-message" aria-labelledby="ops-error-title">

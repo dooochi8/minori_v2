@@ -24,6 +24,7 @@ import {
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
 import { FEATURE_SUSPENSIONS_JSON_COLUMN, parseFeatureSuspensionsJson } from "../feature-suspensions/store.js";
+import { parseQuotaGrantsJson, QUOTA_GRANTS_JSON_COLUMN } from "../quota-grants/store.js";
 import { OPERATOR_AUDIT_ACTIONS, recordOperatorAudit } from "./operator-audit.js";
 
 const IDENTIFIER_MAX_LENGTH = 128;
@@ -53,6 +54,7 @@ interface OrganizationRow {
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
   readonly feature_suspensions: string;
+  readonly quota_grants: string;
 }
 
 export interface UserMembershipRow {
@@ -81,6 +83,7 @@ interface AuditRow {
   readonly target_type: string | null;
   readonly target_id: string | null;
   readonly feature_id: string | null;
+  readonly reason: string | null;
   readonly result: string | null;
   readonly created_at_ms: number;
 }
@@ -135,7 +138,7 @@ export async function isCurrentOperator(database: D1Database, session: OperatorS
     row.operator_user_id === session.userId;
 }
 
-async function readOrganizations(database: D1Database, periodKey: string): Promise<Section<OpsOrganization>> {
+async function readOrganizations(database: D1Database, periodKey: string, nowEpochMs: number): Promise<Section<OpsOrganization>> {
   const result = await database.prepare(
     `SELECT substr(organization.id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS id,
             substr(organization.name, 1, ${OPS_NAME_MAX_LENGTH}) AS name,
@@ -149,12 +152,13 @@ async function readOrganizations(database: D1Database, periodKey: string): Promi
             (SELECT SUM(quota_balances.held_amount) FROM quota_balances
               WHERE quota_balances.organization_id = organization.id
                 AND quota_balances.period_key = ?1 AND quota_balances.unit = ?2) AS unsettled_reservation_jpy_micros,
-            ${FEATURE_SUSPENSIONS_JSON_COLUMN} AS feature_suspensions
+            ${FEATURE_SUSPENSIONS_JSON_COLUMN} AS feature_suspensions,
+            ${QUOTA_GRANTS_JSON_COLUMN} AS quota_grants
        FROM organization
        LEFT JOIN organization_states ON organization_states.organization_id = organization.id
       ORDER BY organization.rowid DESC
       LIMIT ${OPS_ORGANIZATIONS_MAX_ITEMS + 1}`,
-  ).bind(periodKey, USAGE_PROVIDER_COST_UNIT).all<OrganizationRow>();
+  ).bind(periodKey, USAGE_PROVIDER_COST_UNIT, nowEpochMs).all<OrganizationRow>();
   if (!result.success) throw new Error("organizations unavailable");
   const candidates = result.results.slice(0, OPS_ORGANIZATIONS_MAX_ITEMS).map((row) => ({
     id: row.id,
@@ -164,6 +168,7 @@ async function readOrganizations(database: D1Database, periodKey: string): Promi
     estimated_cost_jpy_micros: row.estimated_cost_jpy_micros,
     unsettled_reservation_jpy_micros: row.unsettled_reservation_jpy_micros,
     feature_suspensions: parseFeatureSuspensionsJson(row.feature_suspensions),
+    quota_grants: parseQuotaGrantsJson(row.quota_grants),
   }));
   return { ...keepValid(candidates, isOpsOrganization), truncated: result.results.length > OPS_ORGANIZATIONS_MAX_ITEMS };
 }
@@ -245,7 +250,7 @@ async function readErrorGroups(database: D1Database, period: JstMonthlyPeriod): 
 
 async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>> {
   const result = await database.prepare(
-    `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, feature_id, result, created_at_ms
+    `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, feature_id, reason, result, created_at_ms
        FROM (
          SELECT * FROM (
            SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS id,
@@ -256,6 +261,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   substr(target_type, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_type,
                   substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_id,
                   NULL AS feature_id,
+                  NULL AS reason,
                   substr(CASE WHEN json_valid(result) THEN json_extract(result, '$.status') ELSE result END,
                          1, ${IDENTIFIER_MAX_LENGTH + 1}) AS result,
                   created_at_ms
@@ -272,6 +278,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   substr(target_type, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   substr(feature_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
+                  reason,
                   NULL,
                   created_at_ms
              FROM operator_audit_logs
@@ -291,6 +298,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
     target_type: row.target_type,
     target_id: row.target_id,
     feature_id: row.feature_id,
+    reason: row.reason,
     result: row.result,
     created_at: validTimestamp(row.created_at_ms) ? new Date(row.created_at_ms).toISOString() : null,
   }));
@@ -300,7 +308,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
 export async function buildOpsOverview(database: D1Database, operatorUserId: string, nowEpochMs: number): Promise<OpsOverview> {
   const period = currentJstMonthlyPeriod(nowEpochMs);
   const [organizations, users, errors, auditLogs] = await Promise.all([
-    readOrganizations(database, period.key),
+    readOrganizations(database, period.key, nowEpochMs),
     readUsers(database),
     readErrorGroups(database, period),
     readAuditLogs(database),

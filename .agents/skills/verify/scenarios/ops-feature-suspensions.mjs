@@ -23,7 +23,7 @@ export default async function opsFeatureSuspensions({ page, context, step, login
   await row.getByRole("alert").filter({ hasText: "理由を入力してください（500文字以内）。" }).waitFor();
   await step("ops › 理由が空のまま「この園で止める」を押すと、理由の入力を求める", { screen: "ops" });
 
-  await row.getByLabel("AI App").selectOption({ label: "メール返信" });
+  await row.getByLabel("AI App", { exact: true }).selectOption({ label: "メール返信" });
   await row.getByLabel("理由（監査ログに残ります）").fill(REASON);
   await row.getByRole("button", { name: "この園で止める" }).click();
   await row.getByRole("status").filter({ hasText: "メール返信を止めました。" }).waitFor();
@@ -55,7 +55,7 @@ export default async function opsFeatureSuspensions({ page, context, step, login
   await signedInHome();
   await page.goto("/ops");
   const again = page.getByRole("region", { name: "園" }).getByRole("row").filter({ hasText: owner.garden.organizationId });
-  await again.getByLabel("AI App").selectOption({ label: "メール返信" });
+  await again.getByLabel("AI App", { exact: true }).selectOption({ label: "メール返信" });
   await again.getByLabel("理由（監査ログに残ります）").fill("検証が終わったため再開");
   await again.getByRole("button", { name: "使えるように戻す" }).click();
   await again.getByRole("status").filter({ hasText: "メール返信を使えるように戻しました。" }).waitFor();

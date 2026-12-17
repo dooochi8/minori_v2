@@ -19,6 +19,11 @@ export const AI_FEATURE_SUSPENDED_MESSAGE = "この園では、このAI Appを�
 export const OPS_FEATURE_SUSPENSION_CHANGES = ["suspend", "resume"] as const;
 export type OpsFeatureSuspensionChange = (typeof OPS_FEATURE_SUSPENSION_CHANGES)[number];
 export const OPS_FEATURE_SUSPENSION_RESPONSE_MAX_BYTES = 64 * 1024;
+export const OPS_QUOTA_GRANT_MAX_CREDITS = 1000;
+export const OPS_QUOTA_GRANT_MAX_DAYS = 92;
+export const OPS_QUOTA_GRANTS_MAX_ITEMS = 20;
+export const OPS_QUOTA_GRANT_INPUT_MESSAGE =
+  `追加する回数は1〜${OPS_QUOTA_GRANT_MAX_CREDITS}、期限は明日から${OPS_QUOTA_GRANT_MAX_DAYS}日以内の日付、理由は${OPS_CHANGE_REASON_MAX_LENGTH}文字以内で入力してください。`;
 
 export const OPS_LIFECYCLE_STATUSES = ["active", "suspended", "deleted", "unrecorded"] as const;
 export type OpsLifecycleStatus = (typeof OPS_LIFECYCLE_STATUSES)[number];
@@ -38,6 +43,15 @@ export interface OpsFeatureSuspension {
   readonly suspended_at: string;
 }
 
+export interface OpsQuotaGrant {
+  readonly id: string;
+  readonly feature_id: Core6FeatureId;
+  readonly user_credits: number;
+  readonly reason: string;
+  readonly granted_at: string;
+  readonly expires_at: string;
+}
+
 export interface OpsOrganization {
   readonly id: string;
   readonly name: string;
@@ -46,6 +60,7 @@ export interface OpsOrganization {
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
   readonly feature_suspensions: readonly OpsFeatureSuspension[];
+  readonly quota_grants: readonly OpsQuotaGrant[];
 }
 
 export interface OpsOrganizationFeatureSuspensions {
@@ -53,8 +68,44 @@ export interface OpsOrganizationFeatureSuspensions {
   readonly feature_suspensions: readonly OpsFeatureSuspension[];
 }
 
+export interface OpsOrganizationQuotaGrants {
+  readonly organization_id: string;
+  readonly quota_grants: readonly OpsQuotaGrant[];
+}
+
+export type OpsOrganizationChange = OpsOrganizationFeatureSuspensions | OpsOrganizationQuotaGrants;
+
 export function validateOpsChangeReason(value: unknown): ReasonBodyValidation {
   return validateReasonBody(value, OPS_CHANGE_REASON_MAX_LENGTH);
+}
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function jstDayEndEpochMs(date: string): number | null {
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/u.exec(date);
+  if (match === null) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const start = Date.UTC(year, month - 1, day);
+  const parsed = new Date(start);
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return null;
+  return start + DAY_MS - JST_OFFSET_MS;
+}
+
+export type OpsQuotaGrantInputValidation =
+  | Readonly<{ ok: true; value: Readonly<{ userCredits: number; expiresAtMs: number; reason: string }> }>
+  | Readonly<{ ok: false }>;
+
+export function validateOpsQuotaGrantInput(value: unknown, nowEpochMs: number): OpsQuotaGrantInputValidation {
+  if (!isRecord(value) || !hasExactKeys(value, ["user_credits", "expires_on", "reason"])) return { ok: false };
+  const { user_credits: userCredits, expires_on: expiresOn } = value;
+  if (typeof userCredits !== "number" || !Number.isSafeInteger(userCredits) || userCredits < 1 ||
+    userCredits > OPS_QUOTA_GRANT_MAX_CREDITS || typeof expiresOn !== "string") return { ok: false };
+  const expiresAtMs = jstDayEndEpochMs(expiresOn);
+  if (expiresAtMs === null || expiresAtMs - DAY_MS <= nowEpochMs ||
+    expiresAtMs > nowEpochMs + (OPS_QUOTA_GRANT_MAX_DAYS + 1) * DAY_MS) return { ok: false };
+  const reason = validateOpsChangeReason({ reason: value.reason });
+  return reason.ok ? { ok: true, value: { userCredits, expiresAtMs, reason: reason.value.reason } } : { ok: false };
 }
 
 export interface OpsMembership {
@@ -93,6 +144,7 @@ export interface OpsOrganizationAuditLog extends OpsAuditLogBase {
   readonly target_type: string | null;
   readonly target_id: string | null;
   readonly feature_id: null;
+  readonly reason: null;
   readonly result: string | null;
 }
 
@@ -103,6 +155,7 @@ export interface OpsOperatorAuditLog extends OpsAuditLogBase {
   readonly target_type: "organization_application" | typeof OPS_FEATURE_AUDIT_TARGET | null;
   readonly target_id: string | null;
   readonly feature_id: Core6FeatureId | null;
+  readonly reason: string | null;
   readonly result: null;
 }
 
@@ -150,11 +203,14 @@ export function isOpsPeriod(value: unknown): value is string {
   return typeof value === "string" && /^[0-9]{4}-(0[1-9]|1[0-2])$/u.test(value);
 }
 
+function isOpsChangeReason(value: unknown): value is string {
+  const reason = validateOpsChangeReason({ reason: value });
+  return reason.ok && reason.value.reason === value;
+}
+
 export function isOpsFeatureSuspension(value: unknown): value is OpsFeatureSuspension {
   if (!isRecord(value) || !hasExactKeys(value, ["feature_id", "reason", "suspended_at"])) return false;
-  const reason = validateOpsChangeReason({ reason: value.reason });
-  return isCore6FeatureId(value.feature_id) && reason.ok && reason.value.reason === value.reason &&
-    isUtcTimestamp(value.suspended_at);
+  return isCore6FeatureId(value.feature_id) && isOpsChangeReason(value.reason) && isUtcTimestamp(value.suspended_at);
 }
 
 function isFeatureSuspensionList(value: unknown): value is readonly OpsFeatureSuspension[] {
@@ -163,15 +219,32 @@ function isFeatureSuspensionList(value: unknown): value is readonly OpsFeatureSu
   return new Set(suspensions.map((suspension) => suspension.feature_id)).size === suspensions.length;
 }
 
+export function isOpsQuotaGrant(value: unknown): value is OpsQuotaGrant {
+  if (!isRecord(value) || !hasExactKeys(value, ["id", "feature_id", "user_credits", "reason", "granted_at", "expires_at"])) return false;
+  return isApiIdentifier(value.id) && isCore6FeatureId(value.feature_id) && isCount(value.user_credits) &&
+    value.user_credits >= 1 && value.user_credits <= OPS_QUOTA_GRANT_MAX_CREDITS && isOpsChangeReason(value.reason) &&
+    isUtcTimestamp(value.granted_at) && isUtcTimestamp(value.expires_at) && value.granted_at < value.expires_at;
+}
+
+function isQuotaGrantList(value: unknown): value is readonly OpsQuotaGrant[] {
+  if (!isBoundedList(value, OPS_QUOTA_GRANTS_MAX_ITEMS, isOpsQuotaGrant)) return false;
+  return new Set(value.map((grant) => grant.id)).size === value.length;
+}
+
+export function isOpsOrganizationQuotaGrants(value: unknown): value is OpsOrganizationQuotaGrants {
+  return isRecord(value) && hasExactKeys(value, ["organization_id", "quota_grants"]) &&
+    isApiIdentifier(value.organization_id) && isQuotaGrantList(value.quota_grants);
+}
+
 export function isOpsOrganization(value: unknown): value is OpsOrganization {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "name", "status", "active_member_count", "estimated_cost_jpy_micros", "unsettled_reservation_jpy_micros",
-    "feature_suspensions",
+    "feature_suspensions", "quota_grants",
   ])) return false;
   return isApiIdentifier(value.id) && isBoundedText(value.name, OPS_NAME_MAX_LENGTH) &&
     isOneOf(OPS_LIFECYCLE_STATUSES, value.status) && isCount(value.active_member_count) &&
     isNullableCount(value.estimated_cost_jpy_micros) && isNullableCount(value.unsettled_reservation_jpy_micros) &&
-    isFeatureSuspensionList(value.feature_suspensions);
+    isFeatureSuspensionList(value.feature_suspensions) && isQuotaGrantList(value.quota_grants);
 }
 
 export function isOpsOrganizationFeatureSuspensions(value: unknown): value is OpsOrganizationFeatureSuspensions {
@@ -200,13 +273,15 @@ export function isOpsErrorGroup(value: unknown): value is OpsErrorGroup {
 
 export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
   if (!isRecord(value) || !hasExactKeys(value, [
-    "id", "scope", "organization_id", "actor_user_id", "action", "target_type", "target_id", "feature_id", "result", "created_at",
+    "id", "scope", "organization_id", "actor_user_id", "action", "target_type", "target_id", "feature_id", "reason", "result",
+    "created_at",
   ])) return false;
   const scopeShape = value.scope === "organization"
-    ? isApiIdentifier(value.organization_id) && value.feature_id === null
+    ? isApiIdentifier(value.organization_id) && value.feature_id === null && value.reason === null
     : value.scope === "operator" && value.organization_id === null && isApiIdentifier(value.actor_user_id) &&
-      (value.target_type === OPS_FEATURE_AUDIT_TARGET ? isCore6FeatureId(value.feature_id)
-        : (value.target_type === null || value.target_type === "organization_application") && value.feature_id === null) &&
+      (value.target_type === OPS_FEATURE_AUDIT_TARGET ? isCore6FeatureId(value.feature_id) && isOpsChangeReason(value.reason)
+        : (value.target_type === null || value.target_type === "organization_application") &&
+          value.feature_id === null && value.reason === null) &&
       value.result === null;
   return scopeShape && isApiIdentifier(value.id) && isNullableIdentifier(value.actor_user_id) &&
     isApiIdentifier(value.action) && isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&

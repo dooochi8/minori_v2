@@ -11,8 +11,17 @@ import {
   type UsageReservation,
   type UsageTransitionResult,
 } from "./index.js";
+import {
+  grantCreditsActiveAtSql,
+  proportionalProviderCost,
+  proportionalProviderCostSql,
+  readGrantCreditsActiveAt,
+} from "../quota-grants/store.js";
 
 export const PROVIDER_COST_JPY_MICROS_UNIT = "provider_cost_jpy_micros" as const;
+
+const GRANTED_CREDITS_SQL = grantCreditsActiveAtSql("?11", "?12", "?13");
+const RESERVATION_GUARD_SQL = `INSERT INTO usage_transaction_guards (id, assertion) SELECT ?1, CASE WHEN NOT EXISTS (SELECT 1 FROM quota_reservations WHERE id = ?2 OR source_event_key = ?3 OR run_id = ?4) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?5 AND limit_amount = ?6 AND held_amount + consumed_amount + ?7 <= limit_amount + ${GRANTED_CREDITS_SQL}) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?8 AND limit_amount = ?9 AND held_amount + consumed_amount + ?10 <= limit_amount + ${proportionalProviderCostSql(GRANTED_CREDITS_SQL, "?6", "?9")}) THEN 1 ELSE 0 END`;
 
 export type UsageRepositoryErrorCode =
   | "INVALID_INPUT"
@@ -212,9 +221,7 @@ export class D1UsageRepository {
             recordedAt,
           ),
         this.#database
-          .prepare(
-            "INSERT INTO usage_transaction_guards (id, assertion) SELECT ?1, CASE WHEN NOT EXISTS (SELECT 1 FROM quota_reservations WHERE id = ?2 OR source_event_key = ?3 OR run_id = ?4) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?5 AND limit_amount = ?6 AND held_amount + consumed_amount + ?7 <= limit_amount) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?8 AND limit_amount = ?9 AND held_amount + consumed_amount + ?10 <= limit_amount) THEN 1 ELSE 0 END",
-          )
+          .prepare(RESERVATION_GUARD_SQL)
           .bind(
             guardId,
             reservation.reservationId,
@@ -226,6 +233,9 @@ export class D1UsageRepository {
             providerBalanceId,
             input.providerCostJpyMicrosLimit,
             reservation.reservedProviderCostJpyMicros,
+            reservation.organizationId,
+            reservation.featureId,
+            Date.parse(recordedAt),
           ),
         reservationInsert(this.#database, reservation, receipt, recordedAt),
         this.#database
@@ -495,17 +505,28 @@ export class D1UsageRepository {
         "quota limit differs from the existing balance policy",
       );
     }
+    const grantedCredits = await readGrantCreditsActiveAt(
+      this.#database,
+      reservation.organizationId,
+      reservation.featureId,
+      Date.parse(reservation.reservedAt),
+    );
+    const grantedProviderCost = proportionalProviderCost(
+      grantedCredits,
+      input.userCreditLimit,
+      input.providerCostJpyMicrosLimit,
+    );
     if (
       userBalance !== null &&
       providerBalance !== null &&
       (userBalance.heldAmount +
         userBalance.consumedAmount +
         reservation.reservedUserCredits >
-        userBalance.limitAmount ||
+        userBalance.limitAmount + grantedCredits ||
         providerBalance.heldAmount +
           providerBalance.consumedAmount +
           reservation.reservedProviderCostJpyMicros >
-          providerBalance.limitAmount)
+          providerBalance.limitAmount + grantedProviderCost)
     ) {
       throw new UsageRepositoryError("QUOTA_EXCEEDED", "quota reservation exceeds its limit");
     }

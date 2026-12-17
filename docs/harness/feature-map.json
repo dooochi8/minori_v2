@@ -279,7 +279,8 @@
       "components": [
         "apps/client/app/ops/applications.tsx",
         "apps/client/app/ops/feature-suspensions.tsx",
-        "apps/client/app/ops/overview.tsx"
+        "apps/client/app/ops/overview.tsx",
+        "apps/client/app/ops/quota-grants.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
@@ -303,15 +304,21 @@
         "buttons": [
           "もう一度取得する",
           "やめる",
+          "一時追加枠を付ける",
           "却下する",
           "最新の情報を取得",
+          "取り消す",
           "承認して園を作る",
           "承認を確定する"
         ],
         "labels": [
           "AI App",
+          "一時追加枠の AI App",
           "却下するときの理由（申請者に表示します）",
-          "理由（監査ログに残ります）"
+          "最後の日（この日の終わりまで）",
+          "職員1人あたり月に足す回数（1〜 ）",
+          "理由（監査ログに残ります）",
+          "理由（付ける・取り消すとき必須。監査ログに残ります）"
         ],
         "ariaLabels": [
           "承認の確認"

@@ -63,6 +63,7 @@ const migrationNames = [
   "0033_account-deletion.sql",
   "0034_external-ai-consent.sql",
   "0035_artifact-usage-events.sql",
+  "0036_organization-quota-grants.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -979,4 +980,56 @@ test("organization states survive the test-garden flag migration and usage event
     { event: "share", occurred_at_ms: 10 },
   ]);
   assert.deepEqual(events[1].results, [{ organization_id: "org-1", is_test: 0 }, { organization_id: "org-2", is_test: 1 }]);
+});
+
+test("operator audit rows survive the quota grant migration and grants reject malformed amounts, periods and revocations", (t) => {
+  const beforeGrants = migrationNames.indexOf("0036_organization-quota-grants.sql");
+  const scenario = createScenario(t, migrationNames.slice(0, beforeGrants));
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1); INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('view', 'operator-1', 'ops.overview.view', 1); INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('suspend', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '点検', 2);",
+  );
+  const rejectedBefore = executeSql(scenario, "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('grant-early', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 3);", { allowFailure: true });
+  assert.notEqual(rejectedBefore.status, 0);
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeGrants]), path.join(scenario.migrations, migrationNames[beforeGrants]));
+  applyMigrations(scenario);
+
+  const upgraded = query(scenario, "SELECT id, action, feature_id, reason FROM operator_audit_logs ORDER BY created_at_ms;");
+  assert.deepEqual(upgraded[0].results, [
+    { id: "view", action: "ops.overview.view", feature_id: null, reason: null },
+    { id: "suspend", action: "ops.organization_feature.suspend", feature_id: "mail", reason: "点検" },
+  ]);
+
+  const grant = (id, columns, values) => `INSERT INTO organization_quota_grants (id, organization_id, feature_id, user_credits, reason, granted_by_user_id, granted_at_ms, expires_at_ms${columns}) VALUES ('${id}', 'org-1', ${values});`;
+  executeSql(scenario, [
+    grant("grant-1", "", "'mail', 10, '行事', 'operator-1', 10, 20"),
+    grant("grant-2", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'nurie', 1000, '行事', 'operator-1', 10, 20, 'operator-1', 15, '取りやめ'"),
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('grant', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 3), ('revoke', 'operator-1', 'ops.organization_quota_grant.revoke', 'organization_feature', 'org-1', 'nurie', '取りやめ', 4);",
+  ].join(" "));
+  const invalidStatements = [
+    grant("bad-feature", "", "'chat', 1, '行事', 'operator-1', 10, 20"),
+    grant("bad-zero", "", "'mail', 0, '行事', 'operator-1', 10, 20"),
+    grant("bad-large", "", "'mail', 1001, '行事', 'operator-1', 10, 20"),
+    grant("bad-real", "", "'mail', 1.5, '行事', 'operator-1', 10, 20"),
+    grant("bad-reason", "", "'mail', 1, ' 行事', 'operator-1', 10, 20"),
+    grant("bad-long", "", `'mail', 1, '${"あ".repeat(501)}', 'operator-1', 10, 20`),
+    grant("bad-period", "", "'mail', 1, '行事', 'operator-1', 20, 20"),
+    grant("bad-granter", "", "'mail', 1, '行事', ' ', 10, 20"),
+    grant("bad-partial", ", revoked_at_ms", "'mail', 1, '行事', 'operator-1', 10, 20, 15"),
+    grant("bad-after", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'mail', 1, '行事', 'operator-1', 10, 20, 'operator-1', 20, '取りやめ'"),
+    grant("bad-before", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'mail', 1, '行事', 'operator-1', 10, 20, 'operator-1', 9, '取りやめ'"),
+    grant("bad-revocation-reason", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'mail', 1, '行事', 'operator-1', 10, 20, 'operator-1', 15, ' '"),
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, created_at_ms) VALUES ('no-reason', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', 5);",
+  ];
+  for (const statement of invalidStatements) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  const counts = query(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants; SELECT COUNT(*) AS count FROM operator_audit_logs;");
+  assert.equal(counts[0].results[0].count, 2);
+  assert.equal(counts[1].results[0].count, 4);
+  executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants;")[0].results[0].count, 0, "園を消すと枠も消える");
 });

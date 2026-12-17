@@ -1290,7 +1290,7 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
   check(
     "operator_audit_logs_action_target",
-    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.reason} IS NOT NULL AND ${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND length(trim(${table.reason})) > 0)`,
+    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume', 'ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.reason} IS NOT NULL AND ${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND length(trim(${table.reason})) > 0)`,
   ),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
@@ -1346,6 +1346,29 @@ export const organizationFeatureSuspensions = sqliteTable("organization_feature_
   check("organization_feature_suspensions_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
   check("organization_feature_suspensions_suspended_by_nonempty", sql`length(trim(${table.suspendedByUserId})) > 0`),
   check("organization_feature_suspensions_suspended_at_ms", sql`typeof(${table.suspendedAtMs}) = 'integer' AND ${table.suspendedAtMs} >= 0`),
+]);
+
+export const organizationQuotaGrants = sqliteTable("organization_quota_grants", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  featureId: text("feature_id").notNull(),
+  userCredits: integer("user_credits").notNull(),
+  reason: text("reason").notNull(),
+  grantedByUserId: text("granted_by_user_id").notNull(),
+  grantedAtMs: integer("granted_at_ms").notNull(),
+  expiresAtMs: integer("expires_at_ms").notNull(),
+  revokedByUserId: text("revoked_by_user_id"),
+  revokedAtMs: integer("revoked_at_ms"),
+  revocationReason: text("revocation_reason"),
+}, (table) => [
+  index("organization_quota_grants_scope_expiry_idx").on(table.organizationId, table.featureId, table.expiresAtMs),
+  check("organization_quota_grants_id_nonempty", sql`length(trim(${table.id})) > 0`),
+  check("organization_quota_grants_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki')`),
+  check("organization_quota_grants_user_credits", sql`typeof(${table.userCredits}) = 'integer' AND ${table.userCredits} BETWEEN 1 AND 1000`),
+  check("organization_quota_grants_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
+  check("organization_quota_grants_granted_by_nonempty", sql`length(trim(${table.grantedByUserId})) > 0`),
+  check("organization_quota_grants_period", sql`typeof(${table.grantedAtMs}) = 'integer' AND ${table.grantedAtMs} >= 0 AND typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > ${table.grantedAtMs}`),
+  check("organization_quota_grants_revocation", sql`(${table.revokedByUserId} IS NULL AND ${table.revokedAtMs} IS NULL AND ${table.revocationReason} IS NULL) OR (${table.revokedByUserId} IS NOT NULL AND length(trim(${table.revokedByUserId})) > 0 AND ${table.revokedAtMs} IS NOT NULL AND typeof(${table.revokedAtMs}) = 'integer' AND ${table.revokedAtMs} >= ${table.grantedAtMs} AND ${table.revokedAtMs} < ${table.expiresAtMs} AND ${table.revocationReason} IS NOT NULL AND length(trim(${table.revocationReason})) > 0 AND ${table.revocationReason} = trim(${table.revocationReason}) AND length(${table.revocationReason}) <= 500)`),
 ]);
 
 export const feedbackSubmissions = sqliteTable("feedback_submissions", {

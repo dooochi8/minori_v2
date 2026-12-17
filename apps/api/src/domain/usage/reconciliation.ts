@@ -195,6 +195,7 @@ interface Snapshot {
   readonly reservations: readonly ReservationRow[];
   readonly receipts: readonly ReceiptRow[];
   readonly ledgerEntries: readonly LedgerRow[];
+  readonly grantedCredits: bigint;
   readonly limitedSources: readonly string[];
 }
 
@@ -365,6 +366,13 @@ async function readSnapshot(
           LIMIT ?`,
       )
       .bind(...ledgerReservationScope.params, ...ledgerScope.params, limit),
+    database
+      .prepare(
+        `SELECT CAST(COALESCE(SUM(user_credits), 0) AS TEXT) AS credits FROM organization_quota_grants
+          WHERE organization_id = ?1 AND feature_id = ?2 AND granted_at_ms < ?4 AND expires_at_ms > ?3
+            AND (revoked_at_ms IS NULL OR revoked_at_ms > ?3)`,
+      )
+      .bind(scope.organizationId, scope.featureId, Date.parse(scope.period.startsAtUtc), Date.parse(scope.period.endsAtUtc)),
   ];
 
   let results: readonly D1Result<unknown>[];
@@ -373,10 +381,14 @@ async function readSnapshot(
   } catch (error) {
     throw new DatabaseUnavailableError(error);
   }
-  if (results.length !== 4) throw new DatabaseUnavailableError();
+  if (results.length !== 5) throw new DatabaseUnavailableError();
+  const grantResult = results[4];
+  const grantRow = grantResult?.success === true && Array.isArray(grantResult.results) ? grantResult.results[0] : undefined;
+  if (!isRecord(grantRow)) throw new DatabaseUnavailableError();
+  const grantedCredits = nonNegativeInteger(grantRow, "credits");
 
   const sourceNames = ["balances", "reservations", "receipts", "ledgerEntries"] as const;
-  const bounded = results.map((result, index) => {
+  const bounded = results.slice(0, 4).map((result, index) => {
     if (result.success !== true || !Array.isArray(result.results)) {
       throw new DatabaseUnavailableError();
     }
@@ -400,8 +412,15 @@ async function readSnapshot(
     reservations: reservations.rows.map(parseReservationRow),
     receipts: receipts.rows.map(parseReceiptRow),
     ledgerEntries: ledgerEntries.rows.map(parseLedgerRow),
+    grantedCredits,
     limitedSources: bounded.filter((item) => item.limited).map((item) => item.source),
   };
+}
+
+function grantedAllowance(balance: BalanceRow, snapshot: Snapshot): bigint {
+  if (balance.unit !== PROVIDER_COST_JPY_MICROS_UNIT) return snapshot.grantedCredits;
+  const userLimit = snapshot.balances.find((row) => row.unit !== PROVIDER_COST_JPY_MICROS_UNIT)?.limit ?? 0n;
+  return userLimit > 0n ? (snapshot.grantedCredits * balance.limit) / userLimit : 0n;
 }
 
 function buildReport(
@@ -432,11 +451,12 @@ function buildReport(
     } else {
       balanceByUnit.set(balance.unit, balance);
     }
-    if (balance.held + balance.consumed > balance.limit) {
+    const grantedLimit = balance.limit + grantedAllowance(balance, snapshot);
+    if (balance.held + balance.consumed > grantedLimit) {
       findings.push({
         code: "BALANCE_OVER_LIMIT",
         unit: balance.unit,
-        expected: balance.limit.toString(),
+        expected: grantedLimit.toString(),
         actual: (balance.held + balance.consumed).toString(),
         message: "held plus consumed exceeds the recorded quota limit",
       });

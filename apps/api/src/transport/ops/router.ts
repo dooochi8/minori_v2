@@ -1,8 +1,10 @@
 import {
   isCore6FeatureId,
   OPS_CHANGE_REASON_MESSAGE,
+  OPS_QUOTA_GRANT_INPUT_MESSAGE,
   REJECTION_REASON_MESSAGE,
   validateOpsChangeReason,
+  validateOpsQuotaGrantInput,
   validateRejectionReason,
   type OpsFeatureSuspensionChange,
   type ReasonBodyValidation,
@@ -16,6 +18,7 @@ import {
   type DecideOrganizationApplicationResult,
 } from "../../domain/organization-applications/service.js";
 import { changeFeatureSuspension } from "../../domain/ops/feature-suspensions.js";
+import { createQuotaGrant, revokeQuotaGrant } from "../../domain/ops/quota-grants.js";
 import {
   buildOpsOverview,
   isCurrentOperator,
@@ -183,6 +186,59 @@ export function createOpsRouter(options: OpsRouterOptions) {
   };
   router.post("/ops/organizations/:organizationId/features/:featureId/suspend", changeFeature("suspend"));
   router.post("/ops/organizations/:organizationId/features/:featureId/resume", changeFeature("resume"));
+
+  router.post("/ops/organizations/:organizationId/features/:featureId/quota-grants", async (context) => {
+    const nowEpochMs = now();
+    const operator = await confirmedWritingOperator(context, options, nowEpochMs);
+    if (operator === null) return notFound(context);
+    const organizationId = context.req.param("organizationId");
+    const featureId = context.req.param("featureId");
+    if (!isCore6FeatureId(featureId)) {
+      return context.json({ code: "FEATURE_NOT_FOUND", message: "AI App が見つかりません。" }, 404, NO_STORE);
+    }
+    try {
+      const body = await options.readJson(context.req.raw).catch(() => null);
+      const input = validateOpsQuotaGrantInput(body, nowEpochMs);
+      if (!input.ok) {
+        return context.json({ code: "INVALID_QUOTA_GRANT", message: OPS_QUOTA_GRANT_INPUT_MESSAGE }, 400, NO_STORE);
+      }
+      const result = await createQuotaGrant(context.env.DB, {
+        grantId: crypto.randomUUID(), operatorUserId: operator.userId, organizationId, featureId, nowEpochMs, ...input.value,
+      });
+      if (result.kind === "changed") return context.json(result.organization, 201, NO_STORE);
+      if (result.kind === "organization_not_found") {
+        return context.json({ code: "ORGANIZATION_NOT_FOUND", message: "園が見つかりません。" }, 404, NO_STORE);
+      }
+      return context.json({
+        code: "QUOTA_GRANT_LIMIT_REACHED",
+        message: "この園の一時追加枠が多すぎます。期限の近いものを取り消してから追加してください。",
+      }, 409, NO_STORE);
+    } catch {
+      return unavailable(context);
+    }
+  });
+
+  router.post("/ops/organizations/:organizationId/quota-grants/:grantId/revoke", async (context) => {
+    const nowEpochMs = now();
+    const operator = await confirmedWritingOperator(context, options, nowEpochMs);
+    if (operator === null) return notFound(context);
+    const organizationId = context.req.param("organizationId");
+    const grantId = context.req.param("grantId");
+    try {
+      const reason = await readReason(options, context.req.raw, validateOpsChangeReason);
+      if (reason === null) {
+        return context.json({ code: "INVALID_OPS_CHANGE_REASON", message: OPS_CHANGE_REASON_MESSAGE }, 400, NO_STORE);
+      }
+      const result = await revokeQuotaGrant(context.env.DB, { grantId, operatorUserId: operator.userId, organizationId, reason, nowEpochMs });
+      if (result.kind === "changed") return context.json(result.organization, 200, NO_STORE);
+      if (result.kind === "grant_not_found") {
+        return context.json({ code: "QUOTA_GRANT_NOT_FOUND", message: "一時追加枠が見つかりません。" }, 404, NO_STORE);
+      }
+      return context.json({ code: "QUOTA_GRANT_INACTIVE", message: "この一時追加枠は、すでに取り消されたか期限が過ぎています。" }, 409, NO_STORE);
+    } catch {
+      return unavailable(context);
+    }
+  });
 
   return router;
 }

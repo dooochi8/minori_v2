@@ -1,6 +1,6 @@
 # 運営画面（/ops）
 
-運営（平野）が、本文を見ずに園・ユーザー・利用状況・エラー・監査を確かめる画面（REQ-OPS-01、REQ-OPS-02、HIRANO-635）。書込みは園の新設申請の承認・却下（HIRANO-638）と、園ごとの AI App の停止・再開（HIRANO-636）だけ。園の owner・admin とは別の権限で、運営者表に入っている本人だけが使える。
+運営（平野）が、本文を見ずに園・ユーザー・利用状況・エラー・監査を確かめる画面（REQ-OPS-01、REQ-OPS-02、HIRANO-635）。書込みは園の新設申請の承認・却下（HIRANO-638）と、園ごとの AI App の停止・再開と一時追加枠の付与・取消（HIRANO-636）だけ。園の owner・admin とは別の権限で、運営者表に入っている本人だけが使える。
 
 ## 運営者の判定
 
@@ -27,16 +27,16 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 
 | 区域 | 出すもの |
 |---|---|
-| 園 | 新しい順。園名と ID、状態、有効なメンバー数、当月（JST）の推定原価と処理中の分、止めている AI App と理由・日時 |
+| 園 | 新しい順。園名と ID、状態、有効なメンバー数、当月（JST）の推定原価と処理中の分、止めている AI App と理由・日時、有効な一時追加枠 |
 | ユーザーと所属 | 登録の新しい順。メールアドレスと ID、アカウントの状態、メール確認、所属（園・役割・状態）。名前は出さない |
 | エラー分類 | 当月の AI 実行のうち、失敗・拒否・空の出力の件数を AI App と分類コードごとに |
-| 監査ログ | 園の監査（`audit_logs`）と運営の閲覧（`operator_audit_logs`）を新しい順に100件。`result` が JSON の行（書き出し・保持期間・共有の解除）は `status` だけを出し、解除の理由などほかの欄は出さない |
+| 監査ログ | 園の監査（`audit_logs`）と運営の閲覧（`operator_audit_logs`）を新しい順に100件。`result` が JSON の行（書き出し・保持期間・共有の解除）は `status` だけを出し、解除の理由などほかの欄は出さない。運営の AI App の停止・再開と一時追加枠の行は、運営者が入れた理由を「理由」の欄に出す（2026-12-17 本人決定） |
 
 - 入力・結果・下書き・共有物の本文、ファイル名、Token は返さない。T-LOG-01（`apps/api/tests/no-body-observation.test.mjs`）が運営画面の応答も走査する。
 - 件数には転送の上限がある（園・ユーザー各200、所属2000、エラー分類200種類）。超えたら新しい順（エラー分類は件数の多い順）に上限まで返し、画面に「表示しています」と出す。応答が 1MiB を超えるときは 503。
 - 形が想定と違う行（空の園名、識別子の形でない ID など）はその行だけ外し、`skipped_rows` の件数を画面に出す。1行の異常で画面全体を止めない。
 - 情報を返すたびに、返す直前に `operator_audit_logs` へ `ops.overview.view` を1行残す。記録できなければ情報を返さない（503）。運営者でなくなった・読み込みに失敗した要求は記録しない。
-- 一時追加枠（HIRANO-636 の残り。本人判断待ち）とサポート閲覧（HIRANO-637）はまだない。本番の Prompt・モデル・安全設定は画面から編集しない。
+- サポート閲覧（HIRANO-637）はまだない。本番の Prompt・モデル・安全設定は画面から編集しない。
 
 ## 園の新設申請（HIRANO-638）
 
@@ -55,10 +55,19 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 止める前に受け付けた Run は止めない。配信・完了・同じ Idempotency-Key の再送はそのまま進む。
 - 職員の画面：`GET /api/v1/organizations` の各園に `suspendedFeatureIds` が付く。ホームのカードは「一時停止中」になり入力画面へのリンクを出さず、告知に App 名を出す。URL で作成画面を開いても生成ボタンは押せず、「この園では、このAI Appを一時的に止めています。」と出る（ボタンは「〇〇を生成（一時停止中）」）。作成画面を開いた後に止められたときは、受付の 403 を入力と編集内容を残す拒否として扱い、同じ文を出す（権限の拒否とは区別する）。
 - 同じ状態への変更は 409 `FEATURE_SUSPENSION_UNCHANGED`、知らない園は 404 `ORGANIZATION_NOT_FOUND`、Core 6 以外の App は 404 `FEATURE_NOT_FOUND`。どれも状態と監査を変えない。
-- 変更は `operator_audit_logs` に `ops.organization_feature.suspend`／`resume`、対象 `organization_feature`（園 ID）、`feature_id`、理由つきで残る。区域「監査ログ」の対象の欄には App 名も出す（理由は DB の監査にだけ残し、画面では今止めている App の理由だけを出す）。状態の変更・監査・運営者であることの確認は1つの batch で、運営者から外れた後の変更は書き込まない（503）。
+- 変更は `operator_audit_logs` に `ops.organization_feature.suspend`／`resume`、対象 `organization_feature`（園 ID）、`feature_id`、理由つきで残る。区域「監査ログ」の対象の欄には App 名も、「理由」の欄には理由を出す。状態の変更・監査・運営者であることの確認は1つの batch で、運営者から外れた後の変更は書き込まない（503）。
 - 状態は D1 の `organization_feature_suspensions`（園×App、行があれば停止中。migration 0030）。園を消すと行も消える。App は Core 6 の ID、理由は前後に空白のない1〜500文字だけを DB の CHECK で受ける（運営監査の行も同じ）。
 - 止め・戻しの入口は区域「園」の行なので、表に出ない園（新しい順で200件を超えた分）は画面から操作できない。
 
+## 一時追加枠（HIRANO-636）
+
+- 決定（2026-12-17 本人）：足す先は、その園の各職員の月の利用者クレジット上限。AI App ごとに付ける。内部の原価上限も同じ割合で広げる（足す原価＝回数×原価上限÷利用者クレジット上限、切り捨て）。期限が月をまたぐときは、各月に同じ量を足す。
+- 区域「園」の各行で AI App、職員1人あたり月に足す回数（1〜1000）、最後の日（明日から92日以内）、理由（1〜500文字）を入れて「一時追加枠を付ける」を押す。期限は最後の日の終わり（日本時間の翌日0時）。有効な枠は同じ欄に App・回数・最後の日・理由と「取り消す」で出る。取消にも理由が要る。1つの園で有効な枠は20件まで（超えると 409 `QUOTA_GRANT_LIMIT_REACHED`）。
+- API：`POST /api/v1/ops/organizations/{organizationId}/features/{featureId}/quota-grants`（本文 `user_credits`・`expires_on`・`reason`、201）、`POST /api/v1/ops/organizations/{organizationId}/quota-grants/{grantId}/revoke`（本文 `reason`）。形の違う入力は 400 `INVALID_QUOTA_GRANT`、見つからない枠は 404、取消済み・期限後は 409 `QUOTA_GRANT_INACTIVE`。運営者以外は 404。
+- 受付の枠の判定：`quota_balances.limit_amount` は設定値のまま保ち、予約の batch の中で「予約時刻に有効な枠の合計」を上限に足して判定する。期限・取消の後は足さないので、自動で元の枠に戻る（期限前に使った分は残る）。同時の受付も同じ batch の判定で上限を超えない。
+- 利用状況（`GET /organizations/{id}/usage`）の `limit_amount`・`remaining_amount` は、今有効な枠を足した値。照合（reconciliation）は、その月に一度でも有効だった枠の合計を上限に足して上限超えを判定する。
+- 状態は D1 の `organization_quota_grants`（migration 0036）。取消は行を消さず、取り消した運営者・時刻・理由を残す。回数・期間・理由・取消の組は DB の CHECK で受ける。付与・取消は `operator_audit_logs` に `ops.organization_quota_grant.create`／`revoke`、対象 `organization_feature`（園 ID）、`feature_id`、理由つきで残る。
+
 ## API 契約
 
-`GET /ops/overview`、`/ops/organization-applications` の3操作、AI App の停止・再開の2操作は 04-api-contract.yaml にまだ入れていない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置いている。契約へ入れるかは本人判断待ち（HIRANO-636 のコメントの5）。
+`GET /ops/overview`、`/ops/organization-applications` の3操作、AI App の停止・再開の2操作、一時追加枠の付与・取消の2操作は 04-api-contract.yaml に入れない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置く。運営の書込み API を契約に入れないことは 2026-12-17 に本人が決めた（HIRANO-636）。閲覧の2操作を契約へ入れるかは未決定。

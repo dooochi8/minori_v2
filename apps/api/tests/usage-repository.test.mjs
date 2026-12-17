@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
@@ -11,6 +10,7 @@ import {
   createJstMonthlyPeriod,
 } from "../dist/domain/usage/index.js";
 import { UsageRepositoryError } from "../dist/domain/usage/repository.js";
+import { applyUsageSchema } from "./helpers/usage-schema.mjs";
 
 async function createFixture(t) {
   const miniflare = new Miniflare({
@@ -37,13 +37,7 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  const migration = await readFile(
-    new URL("../../../packages/db/drizzle/0006_rich_nehzno.sql", import.meta.url),
-    "utf8",
-  );
-  for (const statement of migration.split("--> statement-breakpoint")) {
-    if (statement.trim().length > 0) await database.prepare(statement).run();
-  }
+  await applyUsageSchema(database);
   return { database, repository: createD1UsageRepository(database) };
 }
 
