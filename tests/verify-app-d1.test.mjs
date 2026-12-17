@@ -27,7 +27,7 @@ function d1Request({ method = "POST", token = TOKEN, body = { statements: ["SELE
   });
 }
 
-async function withD1Server(DB, use) {
+async function withD1Server(DB, exercise) {
   const server = createServer(async (incoming, outgoing) => {
     const chunks = [];
     for await (const chunk of incoming) chunks.push(chunk);
@@ -37,7 +37,7 @@ async function withD1Server(DB, use) {
   });
   await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   try {
-    await use({ runId: "r1", apiOrigin: `http://127.0.0.1:${server.address().port}`, d1Token: TOKEN });
+    await exercise({ runId: "r1", apiOrigin: `http://127.0.0.1:${server.address().port}`, d1Token: TOKEN });
   } finally {
     await new Promise((resolve) => { server.close(resolve); });
   }
