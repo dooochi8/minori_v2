@@ -32,4 +32,21 @@ export default async function usageRecorded({ page, run, step, login, signedInHo
   expect(total === "原価の合計（見込み）1 円未満", `1円未満の合計は「1 円未満」と出すはず: ${total}`);
   expect(!/\d\.\d+ ?円/u.test(text), `原価を小数で出さないはず: ${text}`);
   await step("usage › AI App の名前がホームと同じで、原価は「1 円未満」", { screen: "usage" });
+
+  const cards = page.locator(".usage-card");
+  const cardCount = await cards.count();
+  expect(cardCount >= 2 && await page.locator(".usage-card .usage-ring").count() === cardCount, `各カードに残りの輪を1つずつ出すはず: ${cardCount}`);
+  const labels = await page.locator(".usage-ring__label").allTextContents();
+  expect(labels.every((label) => /^残り(?:\d{1,3}%|1%未満)$/u.test(label)), `輪の横に残りの割合を数字で出すはず: ${JSON.stringify(labels)}`);
+  expect(await page.locator(".usage-ring__chart[aria-hidden='true']").count() === cardCount, "輪の図は読み上げに出さず、数字で伝えるはず");
+  const strokes = await page.locator(".usage-ring__value").evaluateAll((rings) => rings.map((ring) => getComputedStyle(ring).stroke));
+  expect(strokes.length > 0 && strokes.every((stroke) => stroke !== "none" && stroke !== "rgba(0, 0, 0, 0)"), `残りの弧に色が付くはず: ${JSON.stringify(strokes)}`);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const animations = await page.locator(".usage-ring__value").evaluateAll((rings) => rings.map((ring) => getComputedStyle(ring).animationName));
+  expect(animations.every((name) => name === "none"), `視差効果を減らす設定では輪を動かさないはず: ${JSON.stringify(animations)}`);
+  await page.emulateMedia({ reducedMotion: null, colorScheme: "dark" });
+  const darkStrokes = await page.locator(".usage-ring__value").evaluateAll((rings) => rings.map((ring) => getComputedStyle(ring).stroke));
+  expect(darkStrokes.every((stroke, index) => stroke !== strokes[index]), `ダークでは弧の色がダークのトークンに替わるはず: ${JSON.stringify([strokes, darkStrokes])}`);
+  await step("usage › 各カードに残りの割合の輪と数字（ダーク）", { screen: "usage" });
+  await page.emulateMedia({ colorScheme: null });
 }

@@ -33,6 +33,10 @@
   from { opacity: 0; transform: scaleX(0); }
 }
 
+@keyframes motion-sweep {
+  from { opacity: 0; transform: rotate(-0.25turn); }
+}
+
 @keyframes motion-shimmer {
   from { opacity: 0; transform: translateX(-100%); }
   50% { opacity: 1; }

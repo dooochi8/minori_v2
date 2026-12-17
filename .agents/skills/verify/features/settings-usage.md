@@ -15,7 +15,7 @@ screens: settings, usage
 - `settings-usage-link` owner・admin にだけ見出し「園の利用状況」を表示する。
 - `settings-retention` 表示中の園の owner にだけ見出し「会話の保持期間」を表示する。現在の日数、ラベル「新しい保持期間」の選択、ボタン「影響を確認する」で件数と発効日（予約から7日後）、ボタン「この内容で変更を予約」で予約。予約中は「N日への変更を予約中です。」とボタン「予約を取り消す」。
 - `settings-account-deletion` 見出し「アカウントの削除」。ボタン「アカウントを削除する」→ チェック「30日後に、園へ共有したものを含めて完全に消えることを理解しました」→「削除を依頼してログアウト」で全端末からログアウトし、ログイン画面に取り消せる期限を出す。ほかに園長（管理者）がいない園がある人は断られる。削除の手続き中にログインし直すと、見出し「アカウントの削除の手続き中です」と「削除を取り消す」だけの画面になる。
-- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価」。記録がなければ「この園では今月まだ AI App が使われていません」と、ホームへ進むリンク「AI App を選ぶ」。ボタン「最新の記録を取得」。各カードの対象は「あなた」「園共通」、ほかの職員は園の管理と同じ名前（同名は「名前（1）」、名前を取れない人は「ほかの職員 1」。番号は今月の利用者の中で利用者ごとに決まり、行の並びでは変わらない。画面の決まった言葉と紛らわしい名前にも番号を添える）で、内部の利用者IDは出さない。職員の一覧を取得できなかったときは、その旨と「最新の記録を取得」での再読み込みを注記する。
+- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価」。記録がなければ「この園では今月まだ AI App が使われていません」と、ホームへ進むリンク「AI App を選ぶ」。ボタン「最新の記録を取得」。各カードの対象は「あなた」「園共通」、ほかの職員は園の管理と同じ名前（同名は「名前（1）」、名前を取れない人は「ほかの職員 1」。番号は今月の利用者の中で利用者ごとに決まり、行の並びでは変わらない。画面の決まった言葉と紛らわしい名前にも番号を添える）で、内部の利用者IDは出さない。職員の一覧を取得できなかったときは、その旨と「最新の記録を取得」での再読み込みを注記する。各カードの右上に、利用枠（原価は上限）に対する残りの割合を輪で描き、横に「残り N%」（わずかなら「1%未満」、切り捨て）を出す。輪の図は読み上げに出さない。2割以下は注意の色。「視差効果を減らす」では輪を動かさない。
 
 ## How to get to it (user POV)
 
@@ -33,7 +33,7 @@ Preconditions:
 - **利用状況の到達。** `node scripts/verify-app.mjs run screens-smoke`。`usage` のタイトルとスクリーンショットを残す。
 - **保持期間の予約と取消。** `node scripts/verify-app.mjs run retention-change`（`launch --synthetic` のrun）。owner が「新しい保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で「30日への変更を予約中です。」、現在の保持期間は365日のまま。member の設定には変更欄がなく、member の `PATCH /retention-policy` は403 `RETENTION_OWNER_REQUIRED`。owner が「予約を取り消す」で「予約していた変更を取り消しました。保持期間は変わりません。」。
 - **記録がない月。** `node scripts/verify-app.mjs run usage-empty`。シナリオが新しい園の owner を作り、設定から利用状況へ進んで空の状態と「AI App を選ぶ」からホームへの移動を残す。
-- **記録がある月。** `node scripts/verify-app.mjs run usage-recorded`（`launch --synthetic` のrun）。`seed-user --verified --garden <園名> --role owner` の owner で mail を1回生成してから利用状況を開く。suite では suite の owner を使う（登録の送信元上限 15分20件に当たらないよう、新しい利用者を作らない）。AI App の名前はホームと同じ「メール返信」、内部の単位名は出ず、原価は円の整数（1円未満は「1 円未満」、端数は「約」）。
+- **記録がある月。** `node scripts/verify-app.mjs run usage-recorded`（`launch --synthetic` のrun）。`seed-user --verified --garden <園名> --role owner` の owner で mail を1回生成してから利用状況を開く。suite では suite の owner を使う（登録の送信元上限 15分20件に当たらないよう、新しい利用者を作らない）。AI App の名前はホームと同じ「メール返信」、内部の単位名は出ず、原価は円の整数（1円未満は「1 円未満」、端数は「約」）。各カードに残りの輪と「残り N%」があり、reduced-motion で輪の animation が none、ダークの画面も残す。
 - **ほかの職員の名前。** `node scripts/verify-app.mjs run usage-staff-names`（`launch --synthetic` のrun）。シナリオが新しい園の owner と member を作り、member が mail を1回生成してから owner が利用状況を開く。member の行は名前「検証 利用職員」で出て、内部の利用者IDと「ユーザーID」は出ない。
 - **アカウントの削除と取消。** `node scripts/verify-app.mjs run account-deletion`。シナリオが同じ園の owner と member を作る。ただ一人の owner は削除を断られ、member は「削除を依頼してログアウト」でセッションが消え `/api/v1/features` が401、ログインし直すと取消画面（通常の API は401のまま）、「削除を取り消す」でホームへ戻る。30日後の完全削除は実時間で待てないので API の試験（`apps/api/tests/account-deletion.test.mjs`）で確かめる。
 - **テーマ。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
