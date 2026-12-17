@@ -163,7 +163,6 @@ test("園状態の変換はgarden-modelに一つあり、画面は園状態を�
   for (const source of sources) {
     assert.match(source, /gardenState=\{/u);
     assert.doesNotMatch(source, /shellGardenNotice/u);
-    assert.doesNotMatch(source, /kind === "loading" \? "unconnected"/u);
   }
 });
 

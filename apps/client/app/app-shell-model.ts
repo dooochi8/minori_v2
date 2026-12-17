@@ -9,6 +9,7 @@ import {
   type Core6FeatureId,
 } from "@minori/contracts";
 import { readBoundedJson } from "./bounded-json.js";
+import type { GardenNotice } from "./garden-model.js";
 import type { StoredDatasetScriptOptions } from "./platform/stored-dataset-script.js";
 
 export type SessionState =
@@ -273,10 +274,8 @@ export async function restoreSession(
   }
 }
 
-export type GardenStatus = "unconnected" | "empty" | "failed";
-
-export const GARDEN_STATUS_COPY: Record<
-  GardenStatus,
+export const GARDEN_NOTICE_COPY: Record<
+  GardenNotice,
   { label: string; description: string }
 > = {
   unconnected: {

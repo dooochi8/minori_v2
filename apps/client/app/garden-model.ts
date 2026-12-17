@@ -49,9 +49,9 @@ export type GardenState =
       selectedGardenId: string;
     }>;
 
-export function shellGardenNotice(
-  state: GardenState,
-): "unconnected" | "empty" | "failed" | null {
+export type GardenNotice = Exclude<GardenState["kind"], "loading" | "ready">;
+
+export function shellGardenNotice(state: GardenState): GardenNotice | null {
   switch (state.kind) {
     case "loading":
     case "ready":

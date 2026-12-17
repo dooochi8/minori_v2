@@ -13,8 +13,9 @@ function managementLink(page) {
   return visibleNavigation(page).getByRole("link", { name: "園の管理", exact: true });
 }
 
-async function gardensSettled(page) {
-  await page.getByText("利用する園", { exact: true }).waitFor({ state: "attached" });
+async function gardensSettled(page, gardensResponse) {
+  await (await gardensResponse).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 async function signIn({ page, context, login, signedInHome, expect }, user) {
@@ -23,13 +24,15 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
   await signedInHome();
   await page.goto("/");
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();
-  await gardensSettled(page);
 }
 
 async function openSettings(page) {
+  const gardensResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/organizations" && response.ok());
   await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
   await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
-  return managementLink(page).count();
+  const count = await managementLink(page).count();
+  await gardensSettled(page, gardensResponse);
+  return count;
 }
 
 export default async function staffNavigation(scenario) {
@@ -48,7 +51,6 @@ export default async function staffNavigation(scenario) {
   await step("home › 職員のナビに「園の管理」がない", { screen: "home" });
 
   expect(await openSettings(page) === 0, "設定へ移った直後も職員のナビに「園の管理」を出さない");
-  await gardensSettled(page);
   expect(await page.getByRole("link", { name: "利用状況を確認する" }).count() === 0, "職員の設定に「利用状況を確認する」を出さない");
   expect(await page.getByRole("heading", { name: "会話の保持期間" }).count() === 0, "職員の設定に保持期間の変更欄を出さない");
   expect(await managementLink(page).count() === 0, "設定でも職員のナビに「園の管理」を出さない");

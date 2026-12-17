@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "r
 import { Link, useLocation, useNavigationType, type LinkProps } from "react-router";
 
 import {
-  GARDEN_STATUS_COPY,
+  GARDEN_NOTICE_COPY,
   type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
@@ -213,6 +213,7 @@ export function AppFrame({
   onUserAction,
 }: AppFrameProps) {
   const gardenNotice = shellGardenNotice(gardenState);
+  const gardenNoticeCopy = gardenNotice === null ? null : GARDEN_NOTICE_COPY[gardenNotice];
   const items = navItems(showsManagementNavigation(user.id, gardenState));
   const origin = readNavOrigin(useLocation().state);
   const navigationType = useNavigationType();
@@ -222,12 +223,12 @@ export function AppFrame({
       <a className="skip-link" href="#main-content">本文へ移動</a>
       <aside className="app-masthead">
         <SessionActivityLink className="app-brand touch-target" to="/" aria-label="minori ホーム" onUserAction={onUserAction}>minori</SessionActivityLink>
-        {gardenNotice === null ? null : (
-          <div className={`garden-status garden-status--${gardenNotice}`}>
+        {gardenNoticeCopy === null ? null : (
+          <div className="garden-status">
             <span className="garden-status__mark" aria-hidden="true" />
             <div>
-              <strong>{GARDEN_STATUS_COPY[gardenNotice].label}</strong>
-              <span>{GARDEN_STATUS_COPY[gardenNotice].description}</span>
+              <strong>{gardenNoticeCopy.label}</strong>
+              <span>{gardenNoticeCopy.description}</span>
             </div>
           </div>
         )}

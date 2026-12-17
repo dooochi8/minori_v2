@@ -198,6 +198,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
     const brand = document.querySelector(".app-masthead .app-brand").getBoundingClientRect();
     const user = document.querySelector(".app-masthead .app-user").getBoundingClientRect();
     const garden = document.querySelector(".app-masthead .garden-status");
+    const masthead = document.querySelector(".app-masthead").getBoundingClientRect();
     return {
       centerX: box.left + box.width / 2,
       pageCenterX: window.innerWidth / 2,
@@ -207,11 +208,13 @@ export default async function shellNavigationPill({ page, step, login, signedInH
       brandRight: brand.right,
       userLeft: user.left,
       gardenShown: garden !== null,
+      mastheadBottom: masthead.bottom,
     };
   });
   expect(Math.abs(layout.centerX - layout.pageCenterX) <= MIDLINE_PX, `PC のナビが上中央にない: ${JSON.stringify(layout)}`);
   expect(layout.brandRight <= layout.left && layout.userLeft >= layout.right, `PC のナビとロゴ・利用者の表示が重なる: ${JSON.stringify(layout)}`);
   expect(!layout.gardenShown, `園を選べているときは上部に園の札を出さない（各画面の「表示中の園」と二重になる）: ${JSON.stringify(layout)}`);
+  expect(layout.mastheadBottom - layout.bottom <= SUBPIXEL_PX, `園の札がないときは上部の帯が1段で、ナビの下に空きの段を残さない: ${JSON.stringify(layout)}`);
   const mainBoxes = await linkBoxes(main);
   expectNoProblems("1280px のナビで 44px に届かない項目", touchProblems(mainBoxes));
   expectNoProblems("1280px のロゴ・ナビ・利用者の表示", await alignmentProblems(page, { row: ".app-masthead .app-nav", start: ".app-masthead .app-brand", end: ".app-masthead .app-user" }));
@@ -250,4 +253,19 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   await dialog.getByRole("button", { name: "編集を続ける", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
   expect(new URL(page.url()).pathname === "/ai/mail", "「編集を続ける」で入力画面に残るはず");
+
+  await page.getByLabel("受信したメール").fill("");
+  await page.route("**/api/v1/organizations", (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+  await page.goto("/settings");
+  const notice = page.locator(".app-masthead .garden-status");
+  await notice.getByText("園情報を表示できません", { exact: true }).waitFor();
+  const failedLayout = await notice.evaluate((element) => ({
+    noticeTop: element.getBoundingClientRect().top,
+    noticeLeft: element.getBoundingClientRect().left,
+    brandLeft: document.querySelector(".app-masthead .app-brand").getBoundingClientRect().left,
+    navBottom: document.querySelector(".app-masthead .app-nav").getBoundingClientRect().bottom,
+  }));
+  expect(failedLayout.noticeTop >= failedLayout.navBottom && Math.abs(failedLayout.noticeLeft - failedLayout.brandLeft) <= SUBPIXEL_PX, `園情報を取れないときの札は、ナビの下の段にロゴと左をそろえて出す: ${JSON.stringify(failedLayout)}`);
+  await step("settings › 1280px：園情報を取れないときだけ、ナビの下に「園情報を表示できません」の札", { screen: "settings", fullPage: false });
+  await page.unroute("**/api/v1/organizations");
 }

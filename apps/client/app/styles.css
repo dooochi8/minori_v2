@@ -429,14 +429,10 @@ input:disabled {
   padding: max(1rem, env(safe-area-inset-top)) max(3rem, env(safe-area-inset-right)) 0 max(3rem, env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
-  grid-template-areas:
-    "brand nav user"
-    "garden garden garden";
+  grid-template-areas: "brand nav user";
   align-items: center;
   gap: 0.75rem 1rem;
 }
-
-.app-masthead:not(:has(> .garden-status)) { grid-template-areas: "brand nav user"; }
 
 .app-brand {
   width: fit-content;
@@ -450,7 +446,7 @@ input:disabled {
 
 .app-masthead > .app-brand { grid-area: brand; }
 .app-masthead > .app-navigation { grid-area: nav; }
-.app-masthead > .garden-status { grid-area: garden; justify-self: start; }
+.app-masthead > .garden-status { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 .app-masthead > .app-user { grid-area: user; justify-self: end; }
 
 .garden-status {
