@@ -171,7 +171,7 @@ HIRANO-658 以降、ログアウト後の `GET /api/auth/get-session` は401で�
 
 - `localhost` は先にIPv6の `::1` へ解決される。Webが `127.0.0.1` だけで待ち受けていると、最初の表示まで数十秒かかる。`::1` でも待ち受けるか、`http://127.0.0.1:<port>` を使う。どちらのオリジンにしても `AUTH_TRUSTED_ORIGIN` を合わせる。
 - `react-router dev`（開発ビルド）を読むと、WebKitのWebContentプロセスが `performance.measure` の中で1〜3分ごとに落ち、Capacitorがページを読み直す。入力中のフォームも消える。`vite preview` で本番ビルドを配信すると起きなかった。
-- ヘッダーがステータスバーとDynamic Islandに重なる（HIRANO-615）。アイコンと起動画面はCapacitorの既定のままである。
+- ヘッダーがステータスバーとDynamic Islandに重なる（HIRANO-615）。アイコンと起動画面はCapacitorの既定のままである（この確認の時点。HIRANO-732 で minori のマークに差し替えた。[TestFlight の外部配布](testflight-external.md)）。
 
 ### 残る確認
 

@@ -60,3 +60,11 @@ test("project check rejects an App target that drops the sandboxing pin", () => 
 
   assert.deepEqual(findProjectSettingViolations(project), ["App target does not pin user script sandboxing to NO"]);
 });
+
+test("committed iOS project bundles the app's privacy manifest as a resource", () => {
+  const project = readCommittedProject();
+  const resourcesPhase = project.match(/\/\* Begin PBXResourcesBuildPhase section \*\/([\s\S]*?)\/\* End PBXResourcesBuildPhase section \*\//u);
+  assert.ok(resourcesPhase, "resources build phase is missing");
+  assert.match(resourcesPhase[1], /\/\* PrivacyInfo\.xcprivacy in Resources \*\//u);
+  assert.match(project, /path = PrivacyInfo\.xcprivacy; sourceTree = "<group>";/u);
+});
