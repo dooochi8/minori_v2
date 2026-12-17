@@ -16,6 +16,7 @@ const collectingMethods = new Set(["push", "unshift"]);
 const passingOperators = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken]);
 
 
+const completionRemedy = "取得の完了は通信の出来事で待たず、画面に出る結果（見出し・リンクの有無・ナビの aria-busy=\"false\" など）を Locator で待つ";
 const responseOrigins = "waitForResponse・waitForEvent(\"response\")・on(\"response\")・request.response() で受けた応答";
 const bodyHazard = Object.freeze({
   verb: "読んでいる",
@@ -25,7 +26,11 @@ const bodyHazard = Object.freeze({
 const unboundedWaitHazard = Object.freeze({
   verb: "待っている",
   cause: "Response.finished() は requestfinished でだけ解決し、時間切れもない。画面が取得を本文の途中で中断すると requestfinished は来ないので、シナリオが止まる（HIRANO-761）",
-  remedy: "取得の完了は page.waitForEvent(\"requestfinished\", { predicate }) で待つ。中断された取得は数えず、次の取得の完了で進み、来なければ既定の時間切れで失敗する。requestfinished で受けた request の応答も区別せずに止めるが、完了済みなので finished() を待つ必要はない",
+  remedy: completionRemedy,
+});
+const completionWaitHazard = Object.freeze({
+  cause: "Chromium は、画面が本文を受け取って使った取得でも ERR_ABORTED として報告することがあり、そのとき requestfinished は来ない。CI では成功した園一覧の取得で起き、シナリオが30秒の時間切れで落ちた（HIRANO-764）",
+  remedy: completionRemedy,
 });
 const responseHazards = new Map([["json", bodyHazard], ["text", bodyHazard], ["body", bodyHazard], ["finished", unboundedWaitHazard]]);
 
@@ -205,6 +210,10 @@ export function pageResponseHazards(text, fileName = "scenario.mjs") {
   const reads = [];
   walk(sourceFile, (node) => {
     if (!ts.isCallExpression(node)) return;
+    if (calleeName(node.expression) === "waitForEvent" && eventKind(node.arguments[0]) !== null && unwrap(node.arguments[0]).text === "requestfinished") {
+      reads.push({ line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1, method: "waitForEvent", event: "requestfinished" });
+      return;
+    }
     const method = readerName(node.expression);
     if (!responseHazards.has(method) || kindOf(node.expression.expression) !== "response") return;
     reads.push({ line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1, method });
@@ -212,7 +221,10 @@ export function pageResponseHazards(text, fileName = "scenario.mjs") {
   return reads;
 }
 
-export function describeHazard(file, { line, method }) {
+export function describeHazard(file, { line, method, event }) {
+  if (event !== undefined) {
+    return `${file}:${line} が page.${method}("${event}") で取得の完了を待っている。${completionWaitHazard.cause}。${completionWaitHazard.remedy}。`;
+  }
   const hazard = responseHazards.get(method);
   return `${file}:${line} が ${responseOrigins}の .${method}() を${hazard.verb}。${hazard.cause}。${hazard.remedy}。`;
 }
@@ -241,5 +253,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { files, problems } = await checkScenarios();
   for (const problem of problems) console.error(`✖ ${problem}`);
   if (problems.length > 0) process.exit(1);
-  console.log(`drive-response-body: シナリオ ${files} 本に、受けた応答の危うい使い方はない。`);
+  console.log(`drive-response-body: シナリオ ${files} 本に、受けた応答の危うい使い方と、通信の出来事での完了待ちはない。`);
 }

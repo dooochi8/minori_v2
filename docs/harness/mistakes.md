@@ -287,6 +287,7 @@
 | 2026-12-17 | HIRANO-741 | route-unrouted-in-flight | drive で生成の受付（POST）を page.route で保留し、202 を受けた直後に page.unroute していた。遅い CI でだけ、画面が 202 を受け取れず「実行状況を確認しています」のまま60秒止まった（CI の失敗時の記録で URL に runId が入らないことを確認）。保留の解除と route の取り外しを分け（support/held-acceptance.mjs の release と dispose）、取り外しは画面が結果を出した後にした。compose-motion の既存の同じ書き方も直した | 記録 |
 | 2026-12-17 | HIRANO-761 | hang-without-timeout | #447 で drive シナリオ staff-navigation が waitForResponse で受けた園一覧の応答の finished() を待つ形になり、時間切れがないため、#451 の main の CI で再実行を含め2回 Drive (1/2) が13分で打ち切られた（CI。#453 では通過しており、タイミング次第）。Response.finished() は requestfinished でだけ解決し、取得が本文の途中で中断されると来ないのが最も有力な原因。requestfinished を waitForEvent で待つ形にし、drive-response-body の検査で止めた。検査が止めるのは drive シナリオの応答の finished() だけで、#412 の種類の待ちは捕まえない（直す前のシナリオで検査が失敗、直した後に通過を確認） | ルール化 HIRANO-761 |
 | 2026-12-17 | HIRANO-721 | shipped-list-as-fixture | 既知の失敗を読み飛ばす経路の試験が本番の api-fuzz-known.json を読んでおり、直して一覧が空になると何も確かめない試験になった（thermos の保守性担当と Opus のレビュー）。試験の中で作った既知行を渡し、読み飛ばしを壊すと落ちることを確認した | 記録 |
+| 2026-12-17 | HIRANO-764 | network-completion-wait | HIRANO-761 で drive シナリオ staff-navigation の園一覧の完了待ちを waitForEvent("requestfinished") にしたが、CI の Chromium は画面が本文を受け取って使った取得でも ERR_ABORTED と報告して requestfinished を出さず（調査用 #461 の CI で、JS の abort() 呼び出しがないことも記録）、#458・#460・#461 の Drive (1/2) が30秒の時間切れで落ちた。待ちをナビの aria-busy="false"（園情報の取得中だけ true）に替え、drive-response-body の検査で waitForEvent("requestfinished") を止めた（直す前のシナリオで検査が失敗、直した後に通過を確認） | ルール化 HIRANO-764 |
 
 ## 集計できていない範囲
 

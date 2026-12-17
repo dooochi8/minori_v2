@@ -87,3 +87,16 @@ test("役割が変わったら、次に園情報を取得した時点の判定�
   assert.equal(managementLinks(render(ready("member"), user)), 0);
   assert.equal(managementLinks(render({ kind: "loading" }, user)), 0);
 });
+
+test("園情報を取得している間だけ、デスクトップとモバイルのナビを読み込み中として示す", () => {
+  const busyNavigations = (html) => html.match(/<nav [^>]*aria-busy="true"/gu)?.length ?? 0;
+  const settledNavigations = (html) => html.match(/<nav [^>]*aria-busy="false"/gu)?.length ?? 0;
+  for (const gardenState of [ready("owner"), ready("member"), { kind: "empty" }, { kind: "failed", message: "取得できません" }, { kind: "unconnected" }]) {
+    const html = render(gardenState);
+    assert.equal(busyNavigations(html), 0, gardenState.kind);
+    assert.equal(settledNavigations(html), 2, gardenState.kind);
+  }
+  const loading = render({ kind: "loading" });
+  assert.equal(busyNavigations(loading), 2);
+  assert.equal(settledNavigations(loading), 0);
+});

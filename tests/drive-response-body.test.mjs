@@ -39,23 +39,38 @@ test("受けた応答の finished() を、時間切れがなく止まる理由�
     "  await settled(page.waitForResponse(\"**/organizations\"));",
     "  const request = await page.waitForRequest(\"**/organizations\");",
     "  await (await request.response()).finished();",
-    "  const done = await page.waitForEvent(\"requestfinished\");",
-    "  await (await done.response()).finished();",
+    "  page.on(\"requestfinished\", async (done) => { await (await done.response()).finished(); });",
   ));
-  assert.deepEqual(reads, [4, 5, 6, 9, 11].map((line) => ({ line, method: "finished" })));
+  assert.deepEqual(reads, [4, 5, 6, 9, 10].map((line) => ({ line, method: "finished" })));
   const message = describeHazard("scenarios/bad.mjs", reads[0]);
   assert.match(message, /^scenarios\/bad\.mjs:4 が .*\.finished\(\) を待っている/u);
   assert.match(message, /requestfinished でだけ解決し、時間切れもない/u);
-  assert.match(message, /waitForEvent\("requestfinished", \{ predicate \}\)/u);
+  assert.match(message, /画面に出る結果/u);
 });
 
-test("requestfinished を待って request.response() の status だけ見る書き方は止めない", () => {
-  assert.deepEqual(pageResponseHazards(scenario(
+test("取得の完了を waitForEvent(\"requestfinished\") で待つ書き方を、CI で来なかった理由と代わりの待ち方つきで止める", () => {
+  const reads = pageResponseHazards(scenario(
     "  const gardens = page.waitForEvent(\"requestfinished\", {",
     "    predicate: async (request) => request.url().endsWith(\"/organizations\") && (await request.response())?.ok() === true,",
     "  });",
     "  await page.getByRole(\"link\", { name: \"設定\" }).click();",
     "  await gardens;",
+    "  await context.waitForEvent('requestfinished');",
+  ));
+  assert.deepEqual(reads, [2, 7].map((line) => ({ line, method: "waitForEvent", event: "requestfinished" })));
+  const message = describeHazard("scenarios/bad.mjs", reads[0]);
+  assert.match(message, /^scenarios\/bad\.mjs:2 が page\.waitForEvent\("requestfinished"\) で取得の完了を待っている/u);
+  assert.match(message, /ERR_ABORTED/u);
+  assert.match(message, /aria-busy/u);
+});
+
+test("ナビの aria-busy を Locator で待つ書き方と、request・response・requestfailed の waitForEvent は止めない", () => {
+  assert.deepEqual(pageResponseHazards(scenario(
+    "  await page.getByRole(\"link\", { name: \"設定\" }).click();",
+    "  await page.getByRole(\"navigation\").and(page.locator('[aria-busy=\"false\"]')).waitFor();",
+    "  await page.waitForEvent(\"request\");",
+    "  await page.waitForEvent(\"requestfailed\");",
+    "  await page.waitForEvent(\"response\", (response) => response.status() === 200);",
   )), []);
 });
 

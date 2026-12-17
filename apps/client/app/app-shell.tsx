@@ -231,6 +231,7 @@ export function AppFrame({
   const gardenNotice = shellGardenNotice(gardenState);
   const gardenNoticeCopy = gardenNotice === null ? null : GARDEN_NOTICE_COPY[gardenNotice];
   const items = navItems(showsManagementNavigation(user.id, gardenState));
+  const navigationBusy = gardenState.kind === "loading";
   const origin = readNavOrigin(useLocation().state);
   const navigationType = useNavigationType();
   const pillOffset = navPillOffset({ items, active, origin, navigationType });
@@ -248,7 +249,7 @@ export function AppFrame({
             </div>
           </div>
         )}
-        <nav className="app-navigation app-nav" aria-label="メインナビゲーション">
+        <nav className="app-navigation app-nav" aria-label="メインナビゲーション" aria-busy={navigationBusy}>
           <NavigationLinks items={items} active={active} pillOffset={pillOffset} onUserAction={onUserAction} />
         </nav>
         <div className="app-user">
@@ -263,7 +264,7 @@ export function AppFrame({
           <SessionActivityLink className="topbar-settings" to="/settings" aria-label="設定を開く" onUserAction={onUserAction}><NavIcon name="settings" /></SessionActivityLink>
         </header>
         <main id="main-content" className="app-main">{children}</main>
-        <nav className="bottom-navigation app-nav" aria-label="モバイルナビゲーション">
+        <nav className="bottom-navigation app-nav" aria-label="モバイルナビゲーション" aria-busy={navigationBusy}>
           <NavigationLinks items={items} active={active} pillOffset={pillOffset} labelClassName="bottom-navigation__label" onUserAction={onUserAction} />
         </nav>
       </div>
