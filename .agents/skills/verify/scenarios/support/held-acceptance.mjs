@@ -11,9 +11,10 @@ export async function holdAcceptance(page) {
   return {
     async release() {
       release();
-      const response = await accepted;
+      return accepted;
+    },
+    async dispose() {
       await page.unroute(AI_RUN_ACCEPTANCE);
-      return response;
     },
   };
 }

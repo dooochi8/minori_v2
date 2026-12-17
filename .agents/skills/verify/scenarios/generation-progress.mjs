@@ -15,13 +15,24 @@ const SCREENS = [
   { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, reducedMotion: "reduce" },
 ];
 
-async function generationState(page) {
-  return page.evaluate(async () => {
+function trackRequests(page) {
+  const open = new Map();
+  const failed = [];
+  page.on("request", (request) => open.set(request, `${request.method()} ${new URL(request.url()).pathname}`));
+  page.on("requestfinished", (request) => open.delete(request));
+  page.on("requestfailed", (request) => { failed.push(`${open.get(request) ?? request.url()}: ${request.failure()?.errorText ?? ""}`); open.delete(request); });
+  return () => ({ pending: [...open.values()], failed: failed.slice(-5) });
+}
+
+async function generationState(page, requests) {
+  const pageState = await page.evaluate(async () => {
     const runId = new URL(location.href).searchParams.get("runId");
     const run = runId === null ? null : await fetch(`/api/v1/ai-runs/${encodeURIComponent(runId)}`, { credentials: "same-origin" }).then(async (response) => ({ status: response.status, body: (await response.text()).slice(0, 400) }), (error) => String(error));
     const result = document.querySelector(".compose-layout__result");
-    return { url: location.pathname + location.search, run, busy: result?.getAttribute("data-busy") ?? null, text: (result?.textContent ?? "").replace(/\s+/gu, " ").slice(0, 300) };
+    const pendingKeys = Object.keys(sessionStorage).filter((key) => key.includes("text-pending"));
+    return { url: location.pathname + location.search, run, busy: result?.getAttribute("data-busy") ?? null, dialog: document.querySelector("dialog.compose-dialog[open]") !== null, pendingKeys, text: (result?.textContent ?? "").replace(/\s+/gu, " ").slice(0, 300) };
   });
+  return { ...pageState, requests: requests() };
 }
 
 export default async function generationProgress({ page, run, step, login, signedInHome, seed, expect }) {
@@ -29,6 +40,7 @@ export default async function generationProgress({ page, run, step, login, signe
   const user = await seed({ verified: true, garden: "生成中ひかり園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
+  const requests = trackRequests(page);
 
   for (const target of SCREENS) {
     await page.emulateMedia({ reducedMotion: target.reducedMotion });
@@ -55,6 +67,7 @@ export default async function generationProgress({ page, run, step, login, signe
     if (reduced) expect(light.content === "none", `${target.screen}: 視差効果を減らす設定では光を出さず、文字と秒だけにするはず: ${JSON.stringify(light)}`);
     else expect(light.animation === "motion-shimmer", `${target.screen}: 生成中の文字の上を光が流れるはず: ${JSON.stringify(light)}`);
     const finished = await progress.waitFor({ state: "detached", timeout: 60_000 }).then(() => true, () => false);
-    expect(finished, `${target.screen}: 生成が終わったら進み具合は消えるはず: ${JSON.stringify(finished ? null : await generationState(page))}`);
+    expect(finished, `${target.screen}: 生成が終わったら進み具合は消えるはず: ${JSON.stringify(finished ? null : await generationState(page, requests))}`);
+    await acceptance.dispose();
   }
 }
