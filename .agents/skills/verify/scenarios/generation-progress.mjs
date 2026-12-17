@@ -15,6 +15,15 @@ const SCREENS = [
   { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, reducedMotion: "reduce" },
 ];
 
+async function generationState(page) {
+  return page.evaluate(async () => {
+    const runId = new URL(location.href).searchParams.get("runId");
+    const run = runId === null ? null : await fetch(`/api/v1/ai-runs/${encodeURIComponent(runId)}`, { credentials: "same-origin" }).then(async (response) => ({ status: response.status, body: (await response.text()).slice(0, 400) }), (error) => String(error));
+    const result = document.querySelector(".compose-layout__result");
+    return { url: location.pathname + location.search, run, busy: result?.getAttribute("data-busy") ?? null, text: (result?.textContent ?? "").replace(/\s+/gu, " ").slice(0, 300) };
+  });
+}
+
 export default async function generationProgress({ page, run, step, login, signedInHome, seed, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = await seed({ verified: true, garden: "生成中ひかり園", role: "owner" });
@@ -45,6 +54,7 @@ export default async function generationProgress({ page, run, step, login, signe
     expect((await acceptance.release()).status() === 202, `${target.screen}: 生成の受付は202のはず`);
     if (reduced) expect(light.content === "none", `${target.screen}: 視差効果を減らす設定では光を出さず、文字と秒だけにするはず: ${JSON.stringify(light)}`);
     else expect(light.animation === "motion-shimmer", `${target.screen}: 生成中の文字の上を光が流れるはず: ${JSON.stringify(light)}`);
-    await progress.waitFor({ state: "detached", timeout: 60_000 });
+    const finished = await progress.waitFor({ state: "detached", timeout: 60_000 }).then(() => true, () => false);
+    expect(finished, `${target.screen}: 生成が終わったら進み具合は消えるはず: ${JSON.stringify(finished ? null : await generationState(page))}`);
   }
 }
