@@ -68,6 +68,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `shell-navigation-pill` | home-shell | なし（シナリオが園の owner を作る） | 320px のタブバーが端から浮いた全丸で各項目 44px 以上、ナビで移るとピルが元の項目から motion の `transform`（WAAPI、200ms ease-out）で滑って止まり（フレームごとに測る）、戻るでは滑らず、reduced-motion は位置を動かさず透明度だけ、フォーカスの輪郭、ナビの幾何（項目の隙間・アイコンの線・輪郭の収まり・上部バーの高さ・中心線と左右の端。詳細は home-shell.md）、1280px のナビが上中央で園の表示と重ならない、mail の確認ダイアログが角丸 28px と `--color-scrim` の背景 |
 | `usage-empty` | settings-usage | 確認済み（シナリオが記録のない園の owner を作る） | 設定から利用状況へ進み、APIは200で記録なし、「この園では今月まだ AI App が使われていません」と説明を出し、クレジットの見出しや金額の欄を出さない、「AI App を選ぶ」でホームへ進む |
 | `usage-recorded` | settings-usage | `--synthetic`・確認済み・園の owner | mail で1回生成してから利用状況を開き、APIで mail の原価が精算され合計が1円未満であることを確かめ、クレジットと原価の両方にホームと同じ「メール返信」を出す、`generation_credit` などの内部名と「単位:」を出さない、合成Providerの原価は「1 円未満」で小数の円を出さない |
+| `usage-staff-names` | settings-usage | `--synthetic`（シナリオが園の owner と member を作る） | member が mail で1回生成してから owner が利用状況を開き、member の行に名前「検証 利用職員」を出し、内部の利用者IDと「ユーザーID」を出さない |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
 | `safe-area` | ログイン前の4画面・home・settings・mail | 確認済み・園あり | CDP `Emulation.setSafeAreaInsetsOverride` で iPhone 17 Pro の縦（402×874、上 62px・下 34px）と横（874×402、左右 62px・下 21px）をかけ、リンク・ボタン・入力・見出し・本文・画像が上と左右のセーフエリアに、固定表示（下部ナビ）が下のセーフエリアに入らない。「本文へ移動」はフォーカス前は画面の外、フォーカス後は上のセーフエリアの下に出る。mail で入力したままナビ「ホーム」を押した確認ダイアログも四方のセーフエリアの内側に出る。境界は 0.5px まで許す |

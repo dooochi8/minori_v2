@@ -31,9 +31,10 @@ export default async function usageStaffNames({ page, context, run, step, login,
   await signedInHome();
   const usageResponse = page.waitForResponse((response) => /\/organizations\/[^/]+\/usage$/u.test(new URL(response.url()).pathname));
   await page.goto("/usage");
-  const usage = await (await usageResponse).json();
-  const colleagueIds = [...new Set(usage.balances.map((balance) => balance.user_id).filter((id) => id !== null && id !== usage.user_id))];
-  expect(colleagueIds.length === 1, `職員1人分の利用の行があるはず: ${JSON.stringify(usage.balances)}`);
+  const usagePath = new URL((await usageResponse).url()).pathname;
+  const refetchedUsage = await page.evaluate(async (path) => (await fetch(path, { credentials: "same-origin", cache: "no-store" })).json(), usagePath);
+  const colleagueIds = [...new Set(refetchedUsage.balances.map((balance) => balance.user_id).filter((id) => id !== null && id !== refetchedUsage.user_id))];
+  expect(colleagueIds.length === 1, `職員1人分の利用の行があるはず: ${JSON.stringify(refetchedUsage.balances)}`);
   await page.getByRole("heading", { name: "利用者クレジット", exact: true }).waitFor();
   const scopes = await page.locator(".usage-scope").allTextContents();
   expect(scopes.includes(COLLEAGUE_NAME), `職員の行は園の管理と同じ名前で出すはず: ${JSON.stringify(scopes)}`);
