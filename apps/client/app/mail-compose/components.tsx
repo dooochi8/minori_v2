@@ -344,20 +344,21 @@ export function MailComposeForm({
     const input = { ...mailInputToWire(parsed.value) };
     const attempt: MailGenerationAttempt = { id: Symbol("mail-generation-attempt"), owner: generation.client, source: manualActive ? null : editorTarget,
       parentRunId: generation.runId, sourceSearch: searchParams.toString(), preserve, enteredResult: false, value: null, receipt: null };
-    requestPending.current = true; revealNoticeAfterRequest.current = true; setRecoveryPending(true);
-    generationAttempt.set(attempt);
-    setChooseInheritance(false); setSubmissionMessage(null);
-    const options = { onAccepted: (receipt: NonNullable<MailGenerationAttempt["receipt"]>) => {
-      const latest = generationAttempt.latest.current;
-      if (latest?.id !== attempt.id || receipt.target.client !== attempt.owner || receipt.parentRunId !== attempt.parentRunId) return;
-      const current = editorStateRef.current;
-      const value = attempt.source === null ? latestManualEdit.current.draft
-        : current?.kind === "ready" && current.target === attempt.source && activeTarget.current === attempt.source ? current.value : null;
-      const inherited = attempt.preserve && value !== null && decodeTextDraft("mail", JSON.stringify(value)) !== null ? value : null;
-      materials.recordGeneratedFrom(receipt.target.runId, { originalEmail, replyPoints, tone, language });
-      generationAttempt.set({ ...latest, receipt, value: inherited });
-    } };
+    requestPending.current = true; revealNoticeAfterRequest.current = true;
     try {
+      setRecoveryPending(true);
+      generationAttempt.set(attempt);
+      setChooseInheritance(false); setSubmissionMessage(null);
+      const options = { onAccepted: (receipt: NonNullable<MailGenerationAttempt["receipt"]>) => {
+        const latest = generationAttempt.latest.current;
+        if (latest?.id !== attempt.id || receipt.target.client !== attempt.owner || receipt.parentRunId !== attempt.parentRunId) return;
+        const current = editorStateRef.current;
+        const value = attempt.source === null ? latestManualEdit.current.draft
+          : current?.kind === "ready" && current.target === attempt.source && activeTarget.current === attempt.source ? current.value : null;
+        const inherited = attempt.preserve && value !== null && decodeTextDraft("mail", JSON.stringify(value)) !== null ? value : null;
+        materials.recordGeneratedFrom(receipt.target.runId, { originalEmail, replyPoints, tone, language });
+        generationAttempt.set({ ...latest, receipt, value: inherited });
+      } };
       const result = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
       finishGeneration(attempt, result);
     } finally { requestPending.current = false; setRecoveryPending(false); }
@@ -372,10 +373,12 @@ export function MailComposeForm({
 
   async function confirmUnknown() {
     if (requestPending.current || generation.unknownRecovery !== "confirm") return;
-    requestPending.current = true; revealNoticeAfterRequest.current = true; setRecoveryPending(true); setSubmissionMessage(null);
-    const attempt = generationAttempt.latest.current;
-    try { finishGeneration(attempt, await generation.confirmUnknown()); }
-    finally { requestPending.current = false; setRecoveryPending(false); }
+    requestPending.current = true; revealNoticeAfterRequest.current = true;
+    try {
+      setRecoveryPending(true); setSubmissionMessage(null);
+      const attempt = generationAttempt.latest.current;
+      finishGeneration(attempt, await generation.confirmUnknown());
+    } finally { requestPending.current = false; setRecoveryPending(false); }
   }
 
   function discardUnknown() {

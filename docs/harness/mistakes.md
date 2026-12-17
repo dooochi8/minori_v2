@@ -282,6 +282,8 @@
 | 2026-12-17 | HIRANO-722 | requirements-checksum-missed | 要件の04と09を変えたのに SHA256SUMS.txt を作り直さなかった（thermos のバグ担当と Opus のレビュー）。`pnpm verify` の要件チェックサム試験で失敗する | 一回限り |
 | 2026-12-17 | HIRANO-722 | mixed-error-table | 履歴一覧のエラーコードを Run 詳細・取消の RUN_ERROR_MESSAGES に足し、履歴 router が Run 用のコードも型で受け付けた（thermos の保守性担当）。HISTORY_ERROR_MESSAGES に分けた | 記録 |
 | 2026-12-17 | HIRANO-740 | accent-text-surface-unchecked | 主色を文字に使う箇所（招待カードのリンク）があるのに、試験は主色の文字が 4.5:1 に届かない面（surface-soft・accent-weak）を見ておらず、使い方の側の制約もなかった（thermos 両担当と Opus のレビュー）。リンクを文字用の --app-link に変えた | 記録 |
+| 2026-12-17 | HIRANO-708 | guard-misses-equivalent-forms | useRef の目印の検査が、書き込みより後ろのどこかに戻す finally があれば通し、間の早期 return・例外・分岐の経路と、条件付きで戻す finally、関係のない Promise の .finally、同じ名前の別の変数、許容した目印への新しい書き込みを見逃した（thermos の2本と Opus のレビュー）。変えた直後の try/finally を求め、名前でなく宣言で照合し、許容を件数にした | ルール化待ち HIRANO-737 |
+| 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
 
 ## 集計できていない範囲
 

@@ -234,13 +234,10 @@ export function SeisakuComposeForm({
     const pending = handoffRef.current;
     if (recoveryLock.current || generation.unknownRecovery !== "confirm" || pending.kind !== "pending" || pending.activity !== "unknown" || isNavigationLocked()) return;
     recoveryLock.current = true;
-    const confirming = publishHandoff({ type: "confirm", attempt: pending.attempt });
-    if (confirming.kind !== "pending" || confirming.activity !== "confirming") {
-      recoveryLock.current = false;
-      return;
-    }
-    setSubmissionError(null);
     try {
+      const confirming = publishHandoff({ type: "confirm", attempt: pending.attempt });
+      if (confirming.kind !== "pending" || confirming.activity !== "confirming") return;
+      setSubmissionError(null);
       finishSubmission(pending.attempt, await generation.confirmUnknown());
     } finally {
       recoveryLock.current = false;
