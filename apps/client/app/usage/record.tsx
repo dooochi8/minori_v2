@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
 
-import { formatUsageYen, labelUsageScopes, type ScopedUsageBalance } from "./model";
+import { formatUsageYen, labelUsageScopes, remainingGauge, type ScopedUsageBalance } from "./model";
+import { RemainingRing } from "./remaining-ring";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 const featureName = (featureId: string) => CORE6_FEATURES.find((feature) => feature.id === featureId)?.name ?? "AI App";
@@ -11,8 +12,13 @@ function BalanceCard({ row: { balance, scope } }: { row: ScopedUsageBalance }) {
   const format = (value: number) => cost ? formatUsageYen(value) : value.toLocaleString("ja-JP");
   return (
     <li className="usage-card">
-      <h3>{featureName(balance.feature_id)}</h3>
-      <p className="usage-scope">{scope}</p>
+      <div className="usage-card__head">
+        <div className="usage-card__title">
+          <h3>{featureName(balance.feature_id)}</h3>
+          <p className="usage-scope">{scope}</p>
+        </div>
+        <RemainingRing gauge={remainingGauge(balance.remaining_amount, balance.limit_amount)} />
+      </div>
       <dl className="usage-amounts">
         <div><dt>{cost ? "上限" : "利用枠"}</dt><dd>{format(balance.limit_amount)}</dd></div>
         <div><dt>{cost ? "使用済み（見込み）" : "使用済み"}</dt><dd>{format(balance.consumed_amount)}</dd></div>

@@ -103,3 +103,19 @@ export function labelUsageScopes(
     namesMissing: memberNames === null && others.length > 0,
   };
 }
+
+const LOW_REMAINING_PERCENT = 20;
+
+export type RemainingGauge = Readonly<{ share: number; caption: string; percentLabel: string; tone: "warn" | undefined }>;
+
+export function remainingGauge(remaining: number, limit: number): RemainingGauge {
+  const kept = limit > 0 ? Math.min(limit, Math.max(0, remaining)) : 0;
+  const percent = limit > 0 ? Math.floor((kept * 100) / limit) : 0;
+  const low = percent <= LOW_REMAINING_PERCENT;
+  return {
+    share: limit > 0 ? kept / limit : 0,
+    caption: low && kept > 0 ? "残りわずか" : "残り",
+    percentLabel: kept > 0 && percent === 0 ? "1%未満" : `${percent}%`,
+    tone: low ? "warn" : undefined,
+  };
+}
