@@ -16,7 +16,7 @@ const collectingMethods = new Set(["push", "unshift"]);
 const passingOperators = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken]);
 
 
-const completionRemedy = "取得の完了は通信の出来事で待たず、画面に出る結果（見出し・リンクの有無・ナビの aria-busy=\"false\" など）を Locator で待つ";
+const completionRemedy = "取得の完了は requestfinished で待たず、画面に出る結果（見出し・リンクの有無・ナビの aria-busy=\"false\" など）を Locator で待つ";
 const responseOrigins = "waitForResponse・waitForEvent(\"response\")・on(\"response\")・request.response() で受けた応答";
 const bodyHazard = Object.freeze({
   verb: "読んでいる",
@@ -25,14 +25,17 @@ const bodyHazard = Object.freeze({
 });
 const unboundedWaitHazard = Object.freeze({
   verb: "待っている",
-  cause: "Response.finished() は requestfinished でだけ解決し、時間切れもない。画面が取得を本文の途中で中断すると requestfinished は来ないので、シナリオが止まる（HIRANO-761）",
+  cause: "Response.finished() は requestfinished でだけ解決し、時間切れもない。requestfinished が来ない取得（画面による中断、Chromium が ERR_ABORTED と報告した取得）では、シナリオが止まる（HIRANO-761、HIRANO-764）",
   remedy: completionRemedy,
 });
 const completionWaitHazard = Object.freeze({
-  cause: "Chromium は、画面が本文を受け取って使った取得でも ERR_ABORTED として報告することがあり、そのとき requestfinished は来ない。CI では成功した園一覧の取得で起き、シナリオが30秒の時間切れで落ちた（HIRANO-764）",
+  verb: "待っている",
+  cause: "CI では、画面が本文を読み終えて使った園一覧の取得でも Chromium が requestfailed（net::ERR_ABORTED）を出し、requestfinished が来ないことがあった。前後に AbortController.abort() の呼び出しはなく、仕組みは未特定。シナリオは30秒の時間切れで落ちた（HIRANO-764）",
   remedy: completionRemedy,
 });
 const responseHazards = new Map([["json", bodyHazard], ["text", bodyHazard], ["body", bodyHazard], ["finished", unboundedWaitHazard]]);
+const eventWaitHazards = new Map([["requestfinished", completionWaitHazard]]);
+const hazards = new Map([...responseHazards, ["waitForEvent", completionWaitHazard]]);
 
 function eventKind(node) {
   return node !== undefined && ts.isStringLiteralLike(node) ? eventKinds.get(node.text) ?? null : null;
@@ -210,23 +213,22 @@ export function pageResponseHazards(text, fileName = "scenario.mjs") {
   const reads = [];
   walk(sourceFile, (node) => {
     if (!ts.isCallExpression(node)) return;
-    if (calleeName(node.expression) === "waitForEvent" && eventKind(node.arguments[0]) !== null && unwrap(node.arguments[0]).text === "requestfinished") {
-      reads.push({ line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1, method: "waitForEvent", event: "requestfinished" });
+    const line = sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+    const event = node.arguments[0] === undefined ? undefined : unwrap(node.arguments[0]);
+    if (calleeName(node.expression) === "waitForEvent" && event !== undefined && ts.isStringLiteralLike(event) && eventWaitHazards.has(event.text)) {
+      reads.push({ line, method: "waitForEvent", subject: `${node.expression.getText(sourceFile)}("${event.text}") で取得の完了` });
       return;
     }
     const method = readerName(node.expression);
     if (!responseHazards.has(method) || kindOf(node.expression.expression) !== "response") return;
-    reads.push({ line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1, method });
+    reads.push({ line, method, subject: `${responseOrigins}の .${method}() ` });
   });
   return reads;
 }
 
-export function describeHazard(file, { line, method, event }) {
-  if (event !== undefined) {
-    return `${file}:${line} が page.${method}("${event}") で取得の完了を待っている。${completionWaitHazard.cause}。${completionWaitHazard.remedy}。`;
-  }
-  const hazard = responseHazards.get(method);
-  return `${file}:${line} が ${responseOrigins}の .${method}() を${hazard.verb}。${hazard.cause}。${hazard.remedy}。`;
+export function describeHazard(file, { line, method, subject }) {
+  const hazard = hazards.get(method);
+  return `${file}:${line} が ${subject}を${hazard.verb}。${hazard.cause}。${hazard.remedy}。`;
 }
 
 async function scenarioFiles(directory) {
@@ -253,5 +255,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { files, problems } = await checkScenarios();
   for (const problem of problems) console.error(`✖ ${problem}`);
   if (problems.length > 0) process.exit(1);
-  console.log(`drive-response-body: シナリオ ${files} 本に、受けた応答の危うい使い方と、通信の出来事での完了待ちはない。`);
+  console.log(`drive-response-body: シナリオ ${files} 本に、受けた応答の危うい使い方と、requestfinished での完了待ちはない。`);
 }

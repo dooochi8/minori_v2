@@ -13,9 +13,8 @@ function managementLink(page) {
   return visibleNavigation(page).getByRole("link", { name: "園の管理", exact: true });
 }
 
-async function gardensSettled(page, expect) {
-  await visibleNavigation(page).and(page.locator('[aria-busy="false"]')).waitFor();
-  expect(await page.getByText("園情報を表示できません", { exact: true }).count() === 0, "設定で園情報の取得に失敗していない");
+function gardensSettled(page) {
+  return visibleNavigation(page).and(page.locator('[aria-busy="false"]')).waitFor();
 }
 
 async function signIn({ page, context, login, signedInHome, expect }, user) {
@@ -30,7 +29,8 @@ async function openSettings({ page, expect }) {
   await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
   await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
   const count = await managementLink(page).count();
-  await gardensSettled(page, expect);
+  await gardensSettled(page);
+  expect(await page.getByText("園情報を表示できません", { exact: true }).count() === 0, "設定で園情報の取得に失敗していない");
   return count;
 }
 

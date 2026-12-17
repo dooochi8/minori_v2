@@ -6,6 +6,7 @@ import { checkScenarios, describeHazard, pageResponseHazards } from "../scripts/
 const lines = (...rows) => rows.join("\n");
 const scenario = (...rows) => lines("export default async function scenario({ page, context, checks }) {", ...rows, "}");
 const readLines = (text) => pageResponseHazards(text).map(({ line }) => line);
+const located = (reads) => reads.map(({ line, method }) => ({ line, method }));
 
 test("drive シナリオは waitForResponse・on(\"response\") で受けた応答の本文を読まない", async () => {
   const { files, problems } = await checkScenarios();
@@ -20,7 +21,7 @@ test("await した約束の json() を、行番号・原因・代わりの書き
     "  const response = await shared;",
     "  return response.json();",
   ));
-  assert.deepEqual(reads, [{ line: 5, method: "json" }]);
+  assert.deepEqual(located(reads), [{ line: 5, method: "json" }]);
   const message = describeHazard("scenarios/bad.mjs", reads[0]);
   assert.match(message, /^scenarios\/bad\.mjs:5 が .*\.json\(\) を読んでいる/u);
   assert.match(message, /navigated away from/u);
@@ -41,7 +42,7 @@ test("受けた応答の finished() を、時間切れがなく止まる理由�
     "  await (await request.response()).finished();",
     "  page.on(\"requestfinished\", async (done) => { await (await done.response()).finished(); });",
   ));
-  assert.deepEqual(reads, [4, 5, 6, 9, 10].map((line) => ({ line, method: "finished" })));
+  assert.deepEqual(located(reads), [4, 5, 6, 9, 10].map((line) => ({ line, method: "finished" })));
   const message = describeHazard("scenarios/bad.mjs", reads[0]);
   assert.match(message, /^scenarios\/bad\.mjs:4 が .*\.finished\(\) を待っている/u);
   assert.match(message, /requestfinished でだけ解決し、時間切れもない/u);
@@ -56,11 +57,14 @@ test("取得の完了を waitForEvent(\"requestfinished\") で待つ書き方を
     "  await page.getByRole(\"link\", { name: \"設定\" }).click();",
     "  await gardens;",
     "  await context.waitForEvent('requestfinished');",
+    "  await Promise.race([page.waitForEvent((\"requestfinished\")), page.waitForEvent(\"requestfailed\")]);",
   ));
-  assert.deepEqual(reads, [2, 7].map((line) => ({ line, method: "waitForEvent", event: "requestfinished" })));
+  assert.deepEqual(located(reads), [2, 7, 8].map((line) => ({ line, method: "waitForEvent" })));
   const message = describeHazard("scenarios/bad.mjs", reads[0]);
   assert.match(message, /^scenarios\/bad\.mjs:2 が page\.waitForEvent\("requestfinished"\) で取得の完了を待っている/u);
+  assert.match(describeHazard("scenarios/bad.mjs", reads[1]), /^scenarios\/bad\.mjs:7 が context\.waitForEvent\("requestfinished"\) で取得の完了を/u);
   assert.match(message, /ERR_ABORTED/u);
+  assert.match(message, /仕組みは未特定/u);
   assert.match(message, /aria-busy/u);
 });
 
@@ -75,7 +79,7 @@ test("ナビの aria-busy を Locator で待つ書き方と、request・response
 });
 
 test("text・body・文字列の添字・条件式・??・||・後からの代入・waitForEvent でも止める", () => {
-  assert.deepEqual(pageResponseHazards(scenario(
+  assert.deepEqual(located(pageResponseHazards(scenario(
     "  const direct = await page.waitForResponse(\"**/usage\");",
     "  await direct.text();",
     "  await (await page.waitForResponse(\"**/usage\")).body();",
@@ -91,7 +95,7 @@ test("text・body・文字列の添字・条件式・??・||・後からの代�
     "  await later.json();",
     "  const event = await page.waitForEvent(\"response\");",
     "  await event.json();",
-  )), [
+  ))), [
     { line: 3, method: "text" },
     { line: 4, method: "body" },
     { line: 5, method: "json" },
