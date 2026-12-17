@@ -205,6 +205,19 @@ test("受付不明の再確認で確定拒否・storage閉鎖・旧応答を区�
   assert.deepEqual(reduceSeisakuHandoff(confirming, { type: "finished", attempt, result: { kind: "superseded" } }), { kind: "idle" });
 });
 
+test("生成の依頼が受付されなかったときは、送信情報を消せれば次の生成を開き、消せなければ再送を止める", () => {
+  const client = { scope: { organizationId: "garden-1" } };
+  const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
+  for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
+    const attempt = Symbol(reason);
+    const pending = reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt, source, value: original });
+    assert.deepEqual(reduceSeisakuHandoff(pending, { type: "finished", attempt, result: { kind: "request_rejected", reason, retry: "explicit" } }), { kind: "idle" }, reason);
+    const blocked = reduceSeisakuHandoff(pending, { type: "finished", attempt, result: { kind: "request_rejected", reason, retry: "storage_blocked" } });
+    assert.equal(blocked.activity, "blocked", reason);
+    assert.deepEqual(blocked.value, original, reason);
+  }
+});
+
 test("手動未編集nullと9欄すべて空文字を受付不明中も区別する", () => {
   const client = { scope: { organizationId: "garden-1" } };
   const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };

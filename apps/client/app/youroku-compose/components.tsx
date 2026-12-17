@@ -13,6 +13,8 @@ import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
 import { textSuspensionMessage, useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
+import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
+import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 
@@ -63,6 +65,7 @@ export function YourokuComposeForm({
     featureId: "youroku",
     organizationId: gardenState.selectedGardenId,
     userId,
+    requestRejection: "keep_input",
     onUnauthorized: () => {
       copyControllerRef.current?.invalidate();
       setAccessLost(true);
@@ -316,6 +319,7 @@ export function YourokuComposeForm({
           {generation.state.kind === "observation_failed" ? <button className="compose-secondary" type="button" disabled={!persistent.ready} onClick={retryObservation}>実行結果を再確認</button> : null}
           {submission?.kind === "quota_rejected" ? <p className="form-message" role="status">利用枠を超えています。現在の3欄を保持しています。{submission.retry === "explicit" ? "利用枠を確認してから、生成ボタンで再試行してください。" : "端末の受付情報を解除できません。編集内容を回収し、端末の保存状態を確認してください。"}</p> : null}
           {submission?.kind === "suspended_rejected" ? <p className="form-message" role="status">{textSuspensionMessage(submission)}</p> : null}
+          <TextRequestRejectionRegion submission={submission} />
           {storageUnavailable ? <p className="form-message" role="alert">端末に受付情報を保存できず、生成を開始していません。端末の保存状態を確認してから、生成ボタンで再試行してください。</p> : null}
 
           {persistent.source !== null ? (
@@ -331,7 +335,7 @@ export function YourokuComposeForm({
           ) : null}
 
           {persistent.target ? (
-            <fieldset className="text-draft-editor-frame" disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && submission?.kind !== "quota_rejected" && submission?.kind !== "suspended_rejected"}>
+            <fieldset className="text-draft-editor-frame" disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && !textSubmissionKeptInput(submission)}>
               <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange} copyFields={YOUROKU_OUTPUT_FIELDS}
                 onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
             </fieldset>

@@ -59,14 +59,16 @@ export function textSuspensionMessage(rejection: TextSuspensionRejection): strin
 }
 export type TextRequestRejectionHandling = "error" | "keep_input";
 export type TextSubmissionDelivery = "first" | "confirmation";
+export type TextSubmissionTarget = "new_run" | "regeneration";
 export type TextSubmissionFailure =
   | { readonly kind: "acceptance_unknown" }
   | { readonly kind: "request_rejected"; readonly reason: TextRequestRejectionReason }
   | { readonly kind: "error"; readonly reason: TextClientError["code"] };
-export function classifyTextSubmissionFailure(failure: { readonly reason: TextClientError["code"]; readonly mutationMayHaveCommitted: boolean; readonly delivery: TextSubmissionDelivery; readonly handling: TextRequestRejectionHandling }): TextSubmissionFailure {
+export function classifyTextSubmissionFailure(failure: { readonly reason: TextClientError["code"]; readonly mutationMayHaveCommitted: boolean; readonly delivery: TextSubmissionDelivery; readonly target: TextSubmissionTarget; readonly handling: TextRequestRejectionHandling }): TextSubmissionFailure {
   const { reason } = failure;
   if (reason === "unknown" || failure.mutationMayHaveCommitted) return { kind: "acceptance_unknown" };
-  if (failure.handling === "keep_input" && failure.delivery === "first" && isTextRequestRejectionReason(reason)) return { kind: "request_rejected", reason };
+  const sourceRunMissing = failure.target === "regeneration" && reason === "not_found";
+  if (failure.handling === "keep_input" && failure.delivery === "first" && !sourceRunMissing && isTextRequestRejectionReason(reason)) return { kind: "request_rejected", reason };
   return { kind: "error", reason };
 }
 export type TextSubmissionNotice = { readonly kind: "submitting" } | TextInputKeepingRejection;
@@ -269,7 +271,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
           return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
         }
         const reason = error instanceof TextClientError ? error.code : "unavailable";
-        const failure = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: error instanceof TextClientError && error.mutationMayHaveCommitted, delivery, handling: requestRejection });
+        const failure = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: error instanceof TextClientError && error.mutationMayHaveCommitted, delivery, target: parentRunId === null ? "new_run" : "regeneration", handling: requestRejection });
         if (failure.kind === "request_rejected") return settleRejectedSubmission((retry) => ({ ...failure, retry }));
         apply(selection, failure);
         if (reason === "unauthorized") unauthorized.current?.();

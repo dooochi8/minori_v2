@@ -8,6 +8,7 @@ import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
 import { textRunAccessDenied, textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { textRunAcceptedPush, type TextRunLocation } from "../text-generation/navigation";
 import { GekiChildrenCountContext, GekiDraftBody } from "./draft-body";
 import { gekiHasUnsavedWork, gekiRunView } from "./model";
@@ -117,6 +118,7 @@ export function GekiComposeForm({
     organizationId: gardenState.selectedGardenId,
     userId,
     onUnauthorized,
+    requestRejection: "keep_input",
     onRunError: (reason) => { if (textRunAccessDenied(reason)) resetAll(); },
   });
   const view = useMemo(() => gekiRunView(generation.state), [generation.state]);
@@ -265,6 +267,7 @@ export function GekiComposeForm({
               ) : null}
             </section>
           ) : null}
+          <TextRequestRejectionRegion submission={submission} />
 
           {editorTarget !== null ? (
             <fieldset className="text-draft-editor-frame" disabled={busy}>

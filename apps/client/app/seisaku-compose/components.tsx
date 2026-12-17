@@ -14,6 +14,7 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
 import { textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
@@ -52,7 +53,7 @@ export function SeisakuComposeForm({
   const [season, setSeason] = useState("");
   const [editor, setEditor] = useState(createSeisakuEditor);
   const draft = editor.draft;
-  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized,
+  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized, requestRejection: "keep_input",
     onRunError: (reason) => { if (seisakuAccessDeniedReason(reason)) discardForAccessDenied(); } });
   const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
   const accessDenied = seisakuAccessDenied(generation.state);
@@ -428,6 +429,7 @@ export function SeisakuComposeForm({
               ) : null}
             </section>
           ) : null}
+          <TextRequestRejectionRegion submission={submission} />
 
           {target !== null ? (
             <fieldset className="text-draft-editor-frame" disabled={generation.busy || launching}>

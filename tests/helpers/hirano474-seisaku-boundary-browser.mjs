@@ -579,15 +579,16 @@ try {
       const rejected = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/regenerations")); void rejected.catch(() => undefined);
       await generate.click(); const response = await rejected;
       assert.ok([400, 422].includes(response.status()));
-      await page.getByText("実行結果を取得できませんでした。時間をおいてページを再読み込みしてください。", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: "生成の依頼は受け付けられませんでした", exact: true }).waitFor();
+      assert.equal(await page.getByText("実行結果を取得できませんでした。時間をおいてページを再読み込みしてください。", { exact: true }).count(), 0);
       assert.equal(new URL(page.url()).searchParams.get("runId"), runId);
       assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), expected);
-      assert.equal(await generate.isDisabled(), true, "invalid does not reopen submission");
+      assert.equal(await generate.isEnabled(), true, "invalid reopens submission with the input kept");
       const after = expected + "拒否後の追加入力";
       await panel.getByRole("textbox", { name: "手順", exact: true }).fill(after);
       await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
       assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), after);
-      value.actualRejectedStatus = response.status(); value.oldRunId = runId; value.draftId = draft.id; value.autosaveBlockedPosts = 0; value.originalTargetRetained = true; value.invalidSubmissionClosed = true;
+      value.actualRejectedStatus = response.status(); value.oldRunId = runId; value.draftId = draft.id; value.autosaveBlockedPosts = 0; value.originalTargetRetained = true; value.invalidSubmissionReopened = true;
     } finally { releaseSave(); }
   });
   for (const [outcome, action] of [["refused", "cancel-regenerate"], ["failed", "discard"]]) {

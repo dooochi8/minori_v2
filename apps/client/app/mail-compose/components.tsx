@@ -10,12 +10,14 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMa
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { mailGenerationNotice, mailRequestRejectionNotice, MAIL_RETRY_STORAGE_BLOCKED } from "./copy";
+import { mailGenerationNotice } from "./copy";
+import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
+import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
-import { MailRequestRejection, MailRunNotice } from "./generation-notice";
+import { MailRunNotice } from "./generation-notice";
 import { MailGeneratedSource } from "./generated-source";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
@@ -229,7 +231,6 @@ export function MailComposeForm({
   const requestPending = useRef(false);
   const revealNoticeAfterRequest = useRef(false);
   const noticeRegion = useRef<HTMLElement>(null);
-  const rejectionRegion = useRef<HTMLElement>(null);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = useSearchParams();
   const [check, setCheck] = useState(createMailCheckState);
@@ -274,8 +275,6 @@ export function MailComposeForm({
   const editorOperationPending = editorTarget !== null && (editorState?.target !== editorTarget || editorState.kind === "loading" || (editorState.kind === "ready" && editorState.operation !== null));
   const editorCanSwitch = editorTarget === null || mailEditorCanSwitch(editorState, editorTarget, editorNeedsSave);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
-  const requestRejection = submission?.kind === "request_rejected" ? mailRequestRejectionNotice(submission) : null;
-  useFocusOnChange(submission, () => requestRejection === null ? null : rejectionRegion.current);
   const manualActive = (attemptOwnsSelection && attempt?.source === null && observation.kind !== "completed") || observation.kind === "manual" || (generation.runId === null && observation.kind === "error" &&
     !["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason));
   const { subject, body } = manualEdit.draft;
@@ -560,9 +559,9 @@ export function MailComposeForm({
           : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
             unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
             onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />}
-        {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : MAIL_RETRY_STORAGE_BLOCKED}</p> : null}
+        {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : TEXT_RETRY_STORAGE_BLOCKED}</p> : null}
         {submission?.kind === "suspended_rejected" ? <p role="alert">{textSuspensionMessage(submission)}</p> : null}
-        {requestRejection !== null ? <MailRequestRejection notice={requestRejection} noticeRef={rejectionRegion} /> : null}
+        <TextRequestRejectionRegion submission={submission} />
         {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
         {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}

@@ -1,7 +1,7 @@
 import { Fragment, type Ref } from "react";
 
 import type { TextUnknownRecovery } from "../text-generation/hooks";
-import { mailGenerationNotice, mailNoticeAction, type MailRequestRejectionNotice } from "./copy";
+import { mailGenerationNotice, mailNoticeAction } from "./copy";
 import type { MailRunObservation } from "./generation-model";
 
 export function MailRunNotice({ observation, noticeRef, onRetryObservation, unknownRecovery, recoveryPending, onConfirmUnknown, onDiscardUnknown }: {
@@ -29,13 +29,3 @@ export function MailRunNotice({ observation, noticeRef, onRetryObservation, unkn
   );
 }
 
-export function MailRequestRejection({ notice, noticeRef }: {
-  readonly notice: MailRequestRejectionNotice;
-  readonly noticeRef: Ref<HTMLElement>;
-}) {
-  return (
-    <section ref={noticeRef} tabIndex={-1} className="compose-source compose-source--notice compose-source--error" role="alert">
-      <h2>{notice.title}</h2><p>{notice.message}</p>
-    </section>
-  );
-}

@@ -19,6 +19,7 @@
   "ai-runs-identify": 13,
   "ai-runs-organize": 8,
   "ai-seisaku-regenerate": 8,
+  "ai-text-generate-rejected": 20,
   "ai-youroku-regenerate": 8,
   "auth-consent": 7,
   "auth-invitation-session-check": 3,
