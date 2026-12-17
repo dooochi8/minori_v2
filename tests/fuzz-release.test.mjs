@@ -246,17 +246,18 @@ test("行の削除・変更、numRuns の削減、既知の失敗の追加、下
   assert.match(err, /各行がなぜ弱めていないかを PR に書き、マージせずに人の判断を待つ/u);
 });
 
-test("スキルの依頼文の雛形は、イシュー固有の項目と許可日を足さないと handoff-brief で止まり、足すと Draft のまま止める依頼になる", async () => {
-  const filled = { issue: "HIRANO-1", slug: "example", title: "例", paths: ["apps/api/src/transport/request-body.ts"], approvedAt: "2026-12-16" };
+test("スキルの依頼文の雛形は、イシュー固有の項目を足さないと handoff-brief で止まり、足すと Draft のまま止める依頼になる", async () => {
+  const filled = { issue: "HIRANO-1", title: "例", paths: ["apps/api/src/transport/request-body.ts"] };
   for (const name of ["handoff-run.json", "handoff-fix.json"]) {
     const template = JSON.parse(await readFile(new URL(name, skill), "utf8"));
     const missing = validateBrief(template, []).map((problem) => problem.split(":")[0]);
-    assert.deepEqual(missing.sort(), ["approvedAt", "issue", "paths", "slug", "title"], name);
+    assert.deepEqual(missing.sort(), ["issue", "paths", "title"], name);
     const spec = { ...template, ...filled };
     assert.deepEqual(validateBrief(spec, []), [], name);
     const brief = renderBrief(spec);
     assert.match(brief, /fuzz-release/u, name);
-    assert.match(brief, /してはいけないこと：Draft を外すこと、マージ/u, name);
+    assert.match(brief, /^\/poteto-mode HIRANO-1 例\n/u, name);
+    assert.match(brief, /Draft を外さない。マージも自動マージの予約もしない。/u, name);
   }
 });
 

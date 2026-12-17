@@ -1,11 +1,11 @@
 ---
 name: handoff-brief
-description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す最初の依頼文を、必要な条件を漏らさずに作る。create_session や send_message で作業を渡す前、並列運用でイシューを割り当てる前に使う。
+description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す最初の依頼文を、依頼の共通手順の数行の形で検査して作る。create_session や send_message で作業を渡す前、並列運用でイシューを割り当てる前に使う。
 ---
 
 # 別セッションへの依頼文を作る
 
-依頼文は手で書かない。項目を JSON に書き、`scripts/handoff-brief.mjs` で検査して出力する。後から指示を足すと、届くのが遅れて、PR の分け方の食い違いや許可待ちが起きる（2026-11-15 の実例）。
+依頼の手順の正本は [依頼の共通手順](../../../docs/harness/request-procedure.md)。依頼文はそこにある数行（`/poteto-mode HIRANO-N タイトル`、`Linear:`、`予約番号:`、`この件だけの注意:`）だけで、残りの手順は受け取ったセッションがその文書から読む。このスキルは、その数行を `scripts/handoff-brief.mjs` で検査してから出力する。後から指示を足すと、届くのが遅れて、PR の分け方の食い違いや許可待ちが起きる（2026-11-15 の実例）。
 
 1. 渡すイシューを Linear で読み、本文に「変更予定パス」があることを確かめる。
 2. [example.json](example.json) を手元の作業ディレクトリに写し、項目を埋める。
@@ -18,18 +18,16 @@ description: 別のクラウドセッションへ minori_v2 の実装イシュ�
 
 | 項目 | 書くこと |
 |---|---|
-| `repo`、`issue`、`slug` | `dooochi8/minori_v2`、`HIRANO-123`、ブランチ名の後半。ブランチは `codex/issue-123-<slug>` になる |
-| `title`、`goal` | イシューの題と、目的を1〜3文 |
-| `paths` | 変更予定パス（glob 可）。直列にするパスを含むなら `serial: true` も書く |
+| `issue`、`title` | `HIRANO-123` とイシューの題。1行目の `/poteto-mode HIRANO-123 題` と `Linear:` の URL になる |
+| `reservation` | 予約番号。migration・契約変更の番号、なければ `なし` |
+| `paths` | 変更予定パス（glob 可）。直列にするパスを含むなら `serial: true` も書く。照合にだけ使い、依頼文には出さない（受け取ったセッションは Linear の本文から読む） |
 | `parallelWith` | 同時に進めるイシューと、その変更予定パス。相手が複数なら配列で書く。どれかと重なれば `✖` で止まる |
-| `pr` | `{"strategy":"single"}`、または `{"strategy":"stacked","base":"<下のブランチ>"}` |
-| `completion` | PR で完了条件をすべて満たすなら `complete`（タイトルに ID）。残るなら `partial` と `remaining`（本文に `Part of`） |
-| `runtimeEvidence` | 実際に動かして示すこと。画面の変更がないなら、その旨と代わりの確かめ方 |
+| `pr` | 積み重ねるときだけ `{"strategy":"stacked","base":"<下のブランチ>"}`。1イシュー1PR なら書かない |
+| `completion`、`remaining` | PR の外に完了条件が残るときだけ `partial` と、残る条件 |
 | `undraft` | マージの条件を満たしたら、Draft を外して squash マージしてよいか。`false` なら Draft のまま残し、マージしない。所有者の確認を待つイシューと、ファジングの修正 PR（[fuzzing.md](../../../docs/harness/fuzzing.md)）は `false` |
-| `approvedAt` | 所有者がこの依頼を許可した日（JST）。依頼ごとの許可がない定期の依頼は、運用を決めた日（2026-12-12） |
 | `ownerDecisions` | 転送する所有者の判断。「所有者本人の回答」として出力される |
-| `notes` | イシュー固有の注意（任意） |
+| `notes` | そのほかイシュー固有の注意（任意） |
 
-マージの条件は [GitHub手順の「マージ」](../../../docs/github.md#マージ) で決まっていて、依頼ごとには変えられない（`merge` や `autoMerge` を書くと `✖`）。`undraft: true` の依頼文には、その条件と、満たしたら Draft を外して squash マージしてよいことが入る。`undraft: false` の依頼文には、Draft を外さずマージしないことが入る。どちらにも、Draft のままレビューを行うこと、判断が要るときは論点と選択肢を親セッションへ知らせて止まること、PR を作ったらすぐ見張ること、親セッションへ時刻を知らせることが必ず入る。
+`serial`・`parallelWith`・`pr`・`completion`・`undraft: false`・`ownerDecisions`・`notes` は「この件だけの注意」の行になる。`parallelWith` があると、予定外のパスの前で止まることと、親セッションへ時刻を知らせることも入る。`undraft: true` は何も出さない。何もなければ `- なし`。`title`・`reservation`・`remaining` は改行を含めない。マージの条件は [GitHub手順の「マージ」](../../../docs/github.md#マージ) で決まっていて、依頼ごとには変えられない（`merge` や `autoMerge` を書くと `✖`）。
 
-出力の形は `tests/handoff-brief.test.mjs` が固定している。依頼に入れる項目を変えるときは、スクリプトと試験を一緒に変える。手順の背景は [並列の運用](../../../docs/harness/parallel-sessions.md)。
+出力の形は `tests/handoff-brief.test.mjs` が固定している。依頼の数行の形を変えるときは、先に [依頼の共通手順](../../../docs/harness/request-procedure.md) を変え、スクリプトと試験を合わせる。並列の運用は [並列の運用](../../../docs/harness/parallel-sessions.md)。

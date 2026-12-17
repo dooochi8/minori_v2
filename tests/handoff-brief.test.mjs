@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { branchOf, render, run, validate } from "../scripts/handoff-brief.mjs";
+import { render, run, validate } from "../scripts/handoff-brief.mjs";
 
 const example = JSON.parse(await readFile(new URL("../.agents/skills/handoff-brief/example.json", import.meta.url), "utf8"));
 const files = ["scripts/stack-sync.mjs", "scripts/verify-app.mjs", "docs/github.md", "package.json", ".agents/skills/verify/SKILL.md"];
@@ -13,46 +13,82 @@ function runWith(spec) {
   return { code, out: out.join("\n"), err };
 }
 
-test("スキルの例は検査を通り、依頼に必要な項目をすべて含む", () => {
+function cautionsOf(text) {
+  return text.split("この件だけの注意:\n")[1];
+}
+
+test("スキルの例は検査を通り、依頼の共通手順の数行の形で出す", () => {
   const { code, out, err } = runWith(example);
   assert.equal(code, 0, err.join("\n"));
-  for (const required of [
-    "dooochi8/minori_v2", "HIRANO-512", "`codex/issue-512-stack-sync`", "1イシュー1PR。base は main。",
-    "merge で取り込む。rebase、amend、force push はしない", "`scripts/stack-sync.mjs`", "HIRANO-516 が別のセッションで同時に進んでいる",
-    "`harness-baseline.json`", "`pnpm verify` を通す", "ランタイム検証：", "PR タイトルの末尾に `(HIRANO-512)`",
-    "所有者が 2026-12-12 に許可済み", "PR は Draft で作る", "Draft のまま、thermos の自己レビュー", "Opus のレビュー役", "security-review",
-    "Low・Nit まで", "`pnpm verify` をやり直す", "下の条件で Draft を外して squash マージすること", "Draft を外す条件：",
-    "マージの条件：", "最新コミットの `CI result` が緑", "予約を取り消してから push する",
-    "してはいけないこと：条件を満たさないままのマージ", "論点と選択肢を親セッションへ send_message で知らせて止まる",
-    "subscribe_pr_activity", "読み戻す", "send_message", "CI が成功した時刻", "マージした時刻",
-  ]) assert.ok(out.includes(required), required);
+  assert.match(out, /^\/poteto-mode HIRANO-512 積み重ねた PR の追従を自動にする\nLinear: https:\/\/linear\.app\/dooochi\/issue\/HIRANO-512\n予約番号: なし\nこの件だけの注意:\n- /u);
+  assert.match(cautionsOf(out), /HIRANO-516 が別のセッションで同時に進んでいる（変更予定パス：`scripts\/verify-app\.mjs`/u);
+  assert.match(cautionsOf(out), /- 画面の変更はない。/u);
+});
+
+test("依頼の共通手順の書式と、出力の形が一致する", async () => {
+  const procedure = await readFile(new URL("../docs/harness/request-procedure.md", import.meta.url), "utf8");
+  const format = procedure.match(/```text\n([\s\S]*?)```/u)[1];
+  const escaped = format.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  const pattern = escaped.replace("HIRANO-N", "HIRANO-\\d+").replace("タイトル", ".+").replaceAll(/<[^>]+>/gu, ".+").replace("…", "[^\\n]+(?:\\n- [^\\n]+)*");
+  assert.match(render(example), new RegExp(`^${pattern}$`, "u"));
+  assert.match(render({ ...example, parallelWith: undefined, notes: undefined }), new RegExp(`^${pattern}$`, "u"));
+});
+
+test("手順そのものは出さず、共通手順の文書に任せる", () => {
+  for (const spec of [example, { ...example, undraft: false }]) {
+    const text = render(spec);
+    for (const procedure of ["thermos", "pnpm verify", "subscribe_pr_activity", "codex/issue-", "`CI result`", "人が行う"]) assert.doesNotMatch(text, new RegExp(procedure, "u"), procedure);
+  }
+});
+
+test("この件だけの注意がなければ、なしと書く", () => {
+  const { parallelWith, notes, ...plain } = example;
+  assert.equal(parallelWith.issue, "HIRANO-516");
+  assert.equal(notes.length, 1);
+  assert.equal(cautionsOf(render(plain)), "- なし\n");
+});
+
+test("1行に収まらない値は、4行の形を壊すので拒む", () => {
+  const problems = validate({ ...example, title: "題\n2行目", reservation: 5, completion: "partial", remaining: ["配列"] }, files);
+  for (const key of ["title", "reservation", "remaining"]) assert.ok(problems.some((problem) => problem.startsWith(`${key}: 改行を含まない文字列`)), key);
+});
+
+test("並列の相手がいれば、予定外のパスの前で止まることと、親セッションへ時刻を知らせることを書く", () => {
+  const text = cautionsOf(render(example));
+  assert.match(text, /予定外のパスに触る必要が出たら、触る前に止まり/u);
+  assert.match(text, /CI が成功した時刻・マージした時刻（JST）を知らせる/u);
+  const { parallelWith, ...alone } = example;
+  assert.equal(parallelWith.issue, "HIRANO-516");
+  assert.doesNotMatch(cautionsOf(render(alone)), /時刻/u);
 });
 
 test("欠けた必須項目を、項目名つきで全部指摘する", () => {
-  const { code, err } = runWith({ repo: "dooochi8/minori_v2" });
+  const { code, err } = runWith({});
   assert.equal(code, 1);
-  for (const key of ["issue", "slug", "title", "goal", "paths", "pr", "completion", "runtimeEvidence", "undraft", "approvedAt"]) {
+  for (const key of ["issue", "title", "reservation", "paths", "undraft"]) {
     assert.ok(err.some((line) => line.startsWith(`✖ ${key}: 必須の項目がない`)), key);
   }
 });
 
-test("マージの条件を変える項目、知らない項目、形の誤りを拒む", () => {
-  const problems = validate({ ...example, merge: true, undraf: true, issue: "512", slug: "Stack Sync", approvedAt: "11/16", undraft: "yes" }, files);
+test("マージの条件を変える項目、知らない項目、共通手順へ移した項目、形の誤りを拒む", () => {
+  const problems = validate({ ...example, merge: true, undraf: true, slug: "stack-sync", approvedAt: "2026-12-12", issue: "512", undraft: "yes", notes: "一行" }, files);
   assert.ok(problems.some((problem) => problem.startsWith("merge: マージの条件は依頼ごとに変えられない")));
   assert.ok(problems.some((problem) => problem.startsWith("undraf: 知らない項目")));
+  assert.ok(problems.some((problem) => problem.startsWith("slug: 知らない項目")));
+  assert.ok(problems.some((problem) => problem.startsWith("approvedAt: 知らない項目")));
   assert.ok(problems.some((problem) => problem.startsWith("issue: HIRANO-123 の形")));
-  assert.ok(problems.some((problem) => problem.startsWith("slug:")));
-  assert.ok(problems.some((problem) => problem.startsWith("approvedAt:")));
   assert.ok(problems.some((problem) => problem.startsWith("undraft: true か false")));
+  assert.ok(problems.some((problem) => problem.startsWith("notes: 文字列の配列")));
 });
 
 test("PR の外に完了条件が残るなら、残りを書かせて Part of で結ぶ", () => {
   assert.ok(validate({ ...example, completion: "partial" }, files).some((problem) => problem.startsWith("remaining:")));
+  assert.ok(validate({ ...example, completion: "complete" }, files).some((problem) => problem.startsWith("completion:")));
+  assert.ok(validate({ ...example, remaining: "統合 E2E" }, files).some((problem) => problem.startsWith("remaining: completion: partial のときだけ")));
   const partial = { ...example, completion: "partial", remaining: "統合 E2E で使えることを確かめる" };
   assert.deepEqual(validate(partial, files), []);
-  const text = render(partial);
-  assert.match(text, /本文に `Part of HIRANO-512` と書く/u);
-  assert.doesNotMatch(text, /タイトルの末尾に `\(HIRANO-512\)`/u);
+  assert.match(cautionsOf(render(partial)), /PR の外に完了条件が残る（統合 E2E で使えることを確かめる）。PR タイトルに ID を入れず、本文に `Part of HIRANO-512` と書く。/u);
+  assert.doesNotMatch(render(example), /Part of/u);
 });
 
 test("直列のパスは serial の明示が要り、並列とは組めない", () => {
@@ -63,7 +99,7 @@ test("直列のパスは serial の明示が要り、並列とは組めない", 
   const { parallelWith, ...alone } = { ...serial, serial: true };
   assert.equal(parallelWith.issue, "HIRANO-516");
   assert.deepEqual(validate(alone, files), []);
-  assert.match(render(alone), /単独で進める/u);
+  assert.match(cautionsOf(render(alone)), /単独で進める/u);
 });
 
 test("並列の相手と変更予定パスが重なれば止める", () => {
@@ -71,42 +107,31 @@ test("並列の相手と変更予定パスが重なれば止める", () => {
   assert.ok(validate(overlap, files).some((problem) => problem.includes("docs/github.md")));
 });
 
-test("並列の相手が複数なら、全部と照合して全部を依頼文に出す", () => {
+test("並列の相手が複数なら、全部と照合して全部を注意に出す", () => {
   const second = { issue: "HIRANO-517", paths: ["scripts/drive-report.mjs"] };
   const both = { ...example, parallelWith: [example.parallelWith, second] };
   assert.deepEqual(validate(both, files), []);
-  const text = render(both);
+  const text = cautionsOf(render(both));
   assert.match(text, /HIRANO-516 が別のセッションで同時に進んでいる/u);
-  assert.match(text, /HIRANO-517 が別のセッションで同時に進んでいる/u);
-  assert.match(text, /--b "scripts\/drive-report\.mjs"/u);
+  assert.match(text, /HIRANO-517 が別のセッションで同時に進んでいる（変更予定パス：`scripts\/drive-report\.mjs`）/u);
   const overlap = validate({ ...example, parallelWith: [example.parallelWith, { issue: "HIRANO-517", paths: ["docs/github.md"] }] }, files);
   assert.ok(overlap.some((problem) => problem.startsWith("parallelWith: ") && problem.includes("docs/github.md")));
   assert.ok(validate({ ...example, parallelWith: [] }, files).some((problem) => problem.startsWith("parallelWith: issue と paths")));
 });
 
 test("積み重ねる PR は base を求め、stack-sync での追従を書く", () => {
-  assert.ok(validate({ ...example, pr: { strategy: "stacked" } }, files).some((problem) => problem.startsWith("pr.base:")));
+  assert.ok(validate({ ...example, pr: { strategy: "stacked" } }, files).some((problem) => problem.startsWith("pr:")));
+  assert.ok(validate({ ...example, pr: { strategy: "single" } }, files).some((problem) => problem.startsWith("pr:")));
   const stacked = { ...example, pr: { strategy: "stacked", base: "codex/issue-511-base" } };
-  assert.match(render(stacked), /base は `codex\/issue-511-base`。.*stack-sync/u);
-  assert.equal(branchOf(stacked), "codex/issue-512-stack-sync");
+  assert.deepEqual(validate(stacked, files), []);
+  assert.match(cautionsOf(render(stacked)), /base は `codex\/issue-511-base`。.*stack-sync/u);
 });
 
 test("Draft を外す許可がなければ、Draft のまま残してマージしないことを書く。所有者の判断は本人の回答として出す", () => {
-  const text = render({ ...example, undraft: false, ownerDecisions: ["2026-11-16 21:00 JST、範囲を mail に限ってよい"] });
-  assert.match(text, /してはいけないこと：Draft を外すこと、マージ、自動マージの予約、/u);
-  assert.doesNotMatch(text, /Draft を外して squash マージすること/u);
-  assert.doesNotMatch(text, /マージの条件：/u);
-  assert.doesNotMatch(text, /マージした時刻/u);
-  assert.match(text, /Draft のまま、thermos の自己レビュー/u);
+  const text = cautionsOf(render({ ...example, undraft: false, ownerDecisions: ["2026-11-16 21:00 JST、範囲を mail に限ってよい"] }));
+  assert.match(text, /Draft を外さない。マージも自動マージの予約もしない。/u);
   assert.match(text, /所有者本人の回答：2026-11-16 21:00 JST、範囲を mail に限ってよい/u);
-});
-
-test("古い運用の文（マージは人が行う、CI の成功だけで Draft を外す）を出さない", () => {
-  for (const spec of [example, { ...example, undraft: false }]) {
-    const text = render(spec);
-    assert.doesNotMatch(text, /人が行う/u);
-    assert.doesNotMatch(text, /CI がすべて成功したら Draft を外す/u);
-  }
+  assert.doesNotMatch(cautionsOf(render(example)), /Draft を外さない/u);
 });
 
 test("引数がなければ使い方を出して 2 を返す", () => {
@@ -121,12 +146,4 @@ test("paths が文字列の配列でなければ、落ちずに ✖ で指摘す
   assert.ok(err.some((line) => line.startsWith("✖ paths: 文字列の配列で書く")), err.join("\n"));
   const nested = validate({ ...example, parallelWith: { issue: "HIRANO-516", paths: "docs/github.md" } }, files);
   assert.ok(nested.some((problem) => problem.startsWith("parallelWith: issue と paths")));
-});
-
-test("partial の依頼は、Linear に結び付くブランチ名の形だけを禁じ、codex/issue- の形と矛盾しない", () => {
-  const text = render({ ...example, completion: "partial", remaining: "統合 E2E で使う" });
-  assert.match(text, /ブランチ：`codex\/issue-512-stack-sync`/u);
-  assert.match(text, /PR タイトルに ID を入れず、本文に `Part of HIRANO-512` と書く/u);
-  assert.match(text, /`hirano-512` の形/u);
-  assert.doesNotMatch(text, /タイトルとブランチ名に ID を入れず/u);
 });

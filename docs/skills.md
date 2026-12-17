@@ -16,7 +16,7 @@
 | `prd-to-issues` | PRDを成果単位のIssue案へ分解 |
 | `github-workflow` | PR・CI・レビュー・マージを GitHub で扱う。実装イシューは `docs/linear.md` |
 | `fuzz-release` | ファジングの反例を、重複確認・起票・再現テスト・修正の Draft PR まで進める。扱いと止める条件は `scripts/fuzz-release.mjs` が判定する |
-| `handoff-brief` | 別のクラウドセッションへイシューを渡す最初の依頼文を、`scripts/handoff-brief.mjs` で検査して作る |
+| `handoff-brief` | 別のクラウドセッションへイシューを渡す最初の依頼文を、[依頼の共通手順](harness/request-procedure.md)の数行の形で `scripts/handoff-brief.mjs` から作る |
 | `mistake-to-rule` | 同じレビュー指摘・繰り返すミスを、型・lint・`harness.config.json` のルールと試験へ変え、悪例で失敗することを示す |
 | `plan-handoff` | 別担当へ作業を渡す場合の実行指示書 |
 | `plan-eng-review` | 実装前の技術設計・データ・エラー処理のレビュー |
