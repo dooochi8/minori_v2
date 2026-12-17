@@ -16,6 +16,7 @@
     "dev:web": "pnpm --filter @minori/client dev",
     "ios:sync": "pnpm --filter @minori/ios sync",
     "ios:sync:dev": "pnpm --filter @minori/ios sync:dev",
+    "ios:sync:testflight": "pnpm --filter @minori/ios sync:testflight",
     "lint": "oxlint --deny-warnings .",
     "typegen": "pnpm --filter @minori/api typegen && pnpm --filter @minori/client typegen",
     "typecheck": "pnpm typegen && tsc -b --pretty false",
