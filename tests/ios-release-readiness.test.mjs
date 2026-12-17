@@ -38,13 +38,36 @@ test("Info.plist explains camera and photo saving that the web view's file input
   }
 });
 
+const COLLECTED_DATA_PURPOSES = new Set([
+  "NSPrivacyCollectedDataTypePurposeThirdPartyAdvertising",
+  "NSPrivacyCollectedDataTypePurposeDeveloperAdvertising",
+  "NSPrivacyCollectedDataTypePurposeAnalytics",
+  "NSPrivacyCollectedDataTypePurposeProductPersonalization",
+  "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+  "NSPrivacyCollectedDataTypePurposeOther",
+]);
+
+function collectedDataEntries(manifest) {
+  const section = manifest.match(/<key>NSPrivacyCollectedDataTypes<\/key>\s*<array>([\s\S]*)<\/array>\s*<\/dict>\s*<\/plist>/u);
+  assert.ok(section, "NSPrivacyCollectedDataTypes array is missing or not last");
+  return [...section[1].matchAll(/<dict>([\s\S]*?)<\/dict>/gu)].map(([, entry]) => {
+    const purposes = entry.match(/<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>([\s\S]*?)<\/array>/u);
+    return {
+      type: entry.match(/<key>NSPrivacyCollectedDataType<\/key>\s*<string>([^<]+)<\/string>/u)?.[1],
+      linked: plistValue(entry, "NSPrivacyCollectedDataTypeLinked"),
+      tracking: plistValue(entry, "NSPrivacyCollectedDataTypeTracking"),
+      purposes: purposes === null ? undefined : [...purposes[1].matchAll(/<string>([^<]+)<\/string>/gu)].map((match) => match[1]),
+    };
+  });
+}
+
 test("privacy manifest declares no tracking, no required-reason APIs and the data the app collects", () => {
   const manifest = readFileSync(new URL("PrivacyInfo.xcprivacy", APP_DIR), "utf8");
   assert.equal(plistValue(manifest, "NSPrivacyTracking"), false);
   assert.match(manifest, /<key>NSPrivacyTrackingDomains<\/key>\s*<array\/>/u);
   assert.match(manifest, /<key>NSPrivacyAccessedAPITypes<\/key>\s*<array\/>/u);
-  const collected = [...manifest.matchAll(/<string>(NSPrivacyCollectedDataType(?!Purpose)[A-Za-z]+)<\/string>/gu)].map((match) => match[1]);
-  assert.deepEqual(collected.sort(), [
+  const entries = collectedDataEntries(manifest);
+  assert.deepEqual(entries.map((entry) => entry.type).sort(), [
     "NSPrivacyCollectedDataTypeEmailAddress",
     "NSPrivacyCollectedDataTypeName",
     "NSPrivacyCollectedDataTypeOtherUserContent",
@@ -52,7 +75,20 @@ test("privacy manifest declares no tracking, no required-reason APIs and the dat
     "NSPrivacyCollectedDataTypeProductInteraction",
     "NSPrivacyCollectedDataTypeUserID",
   ]);
-  assert.doesNotMatch(manifest, /<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<true\/>/u);
+  for (const entry of entries) {
+    assert.equal(entry.linked, true, `${entry.type} must declare Linked`);
+    assert.equal(entry.tracking, false, `${entry.type} must declare Tracking false`);
+    assert.ok(entry.purposes !== undefined && entry.purposes.length > 0, `${entry.type} has no purposes`);
+    for (const purpose of entry.purposes) assert.ok(COLLECTED_DATA_PURPOSES.has(purpose), `${entry.type} has unknown purpose ${purpose}`);
+  }
+});
+
+test("privacy manifest check rejects an entry without purposes and a misspelled purpose", () => {
+  const manifest = readFileSync(new URL("PrivacyInfo.xcprivacy", APP_DIR), "utf8");
+  const misspelled = manifest.replace("PurposeAnalytics", "PurposeAnalytic");
+  assert.ok(collectedDataEntries(misspelled).some((entry) => entry.purposes?.some((purpose) => !COLLECTED_DATA_PURPOSES.has(purpose))));
+  const withoutPurposes = manifest.replace(/<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>[\s\S]*?<\/array>/u, "");
+  assert.ok(collectedDataEntries(withoutPurposes).some((entry) => entry.purposes === undefined));
 });
 
 test("app icon is a 1024px opaque PNG that replaced the Capacitor default", () => {
