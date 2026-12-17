@@ -264,10 +264,10 @@ export async function assertDeployReady(
     .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
     .map((entry) => entry.name);
   assert(migrations.length > 0, "ローカルmigrationがありません");
-  assert(migrations.every((name) => /^\d+_.+\.sql$/u.test(name) && Number.isSafeInteger(Number.parseInt(name, 10))),
+  assert(migrations.every((name) => Number.isSafeInteger(migrationNumber(name))),
     "migrationの番号接頭辞が不正です");
-  migrations.sort((left, right) => Number.parseInt(left, 10) - Number.parseInt(right, 10));
-  assert(new Set(migrations.map((name) => Number.parseInt(name, 10))).size === migrations.length,
+  migrations.sort((left, right) => migrationNumber(left) - migrationNumber(right));
+  assert(new Set(migrations.map(migrationNumber)).size === migrations.length,
     "ローカルmigrationの番号が重複しています");
 
   const readCommand = runReadCommand ?? defaultReadCommand(wranglerEntry);
@@ -283,14 +283,63 @@ export async function assertDeployReady(
   const result = await readJson(readCommand, [
     "d1", "execute", database.database_name, "--remote", "--json", "--command",
     `SELECT name FROM "${migrationTable}" ORDER BY id`, ...targetArgs,
-  ], config.account_id);
+  ], config.account_id).catch((error) => {
+    throw new Error(`${error.message}（一度もmigrationを当てていないD1で${migrationTable}表が無いときも出ます。docs/release.md「deploy前のmigrationの確認」）`);
+  });
   assert(Array.isArray(result) && result.length === 1 && result[0]?.success === true &&
     Array.isArray(result[0].results) && result[0].results.every((row) => typeof row?.name === "string"),
   "D1 migration履歴の応答形式が不正です");
   const applied = result[0].results.map((row) => row.name);
-  assert(applied.length === migrations.length && applied.every((name, index) => name === migrations[index]),
-    "remote D1のmigration履歴がローカルと一致しません（未適用・順序・重複を確認）");
+  const history = classifyMigrationHistory(migrations, applied);
+  if (history.kind !== "match") throw new Error(migrationHistoryMessage(history, contract));
   return config;
+}
+
+function migrationNumber(name) {
+  return /^\d+_.+\.sql$/u.test(name) ? Number.parseInt(name, 10) : Number.NaN;
+}
+
+function isPrefix(prefix, names) {
+  return prefix.length <= names.length && prefix.every((name, index) => name === names[index]);
+}
+
+function ascendsAfter(start, names) {
+  const numbers = [start, ...names.map(migrationNumber)];
+  return numbers.slice(1).every((number, index) => number > numbers[index]);
+}
+
+export function classifyMigrationHistory(local, applied) {
+  if (isPrefix(applied, local)) {
+    const pending = local.slice(applied.length);
+    return pending.length === 0 ? { kind: "match" } : { kind: "pending", names: pending };
+  }
+  const unknown = applied.slice(local.length);
+  if (isPrefix(local, applied) && ascendsAfter(migrationNumber(local.at(-1)), unknown)) {
+    return { kind: "ahead", names: unknown };
+  }
+  return { kind: "diverged" };
+}
+
+export function migrationApplyCommand(contract) {
+  return `pnpm --filter @minori/api exec wrangler d1 migrations apply ${contract.databaseName} --config ${path.basename(contract.configPath)} --env ${contract.environment} --remote`;
+}
+
+const migrationCheckSection = "docs/release.md「deploy前のmigrationの確認」";
+
+const migrationHistoryMessages = Object.freeze({
+  pending: (contract, names) =>
+    `remote D1（${contract.databaseName}）に未適用のmigrationが${names.length}件あります: ${names.join(", ")}。` +
+    `${migrationCheckSection}に従い、リポジトリルートで ${migrationApplyCommand(contract)} を実行して履歴を読み戻してから、もう一度実行してください`,
+  ahead: (contract, names) =>
+    `remote D1（${contract.databaseName}）に、このcheckoutに無いmigrationが当たっています: ${names.join(", ")}。` +
+    `${migrationCheckSection}に従い、そのmigrationがorigin/mainにあるかを確かめてください`,
+  diverged: (contract) =>
+    `remote D1（${contract.databaseName}）のmigration履歴がローカルと一致しません（順序の入れ替え・重複・名前の変更）。` +
+    `${migrationCheckSection}を見て、当てた履歴とローカルのSQLを照合してください`,
+});
+
+export function migrationHistoryMessage(history, contract) {
+  return migrationHistoryMessages[history.kind](contract, history.names);
 }
 
 export function wranglerDeployArgs(mode, contract, filePath) {
@@ -298,22 +347,26 @@ export function wranglerDeployArgs(mode, contract, filePath) {
   return mode === "deploy" ? args : [...args, "--dry-run"];
 }
 
-async function runWrangler(mode, contract, filePath = contract.configPath) {
-  const config = mode === "bundle-check"
-    ? await loadDeploymentConfig(filePath)
-    : await assertDeployReady(contract, filePath);
-  const args = [resolveWranglerEntry(), ...wranglerDeployArgs(mode, contract, filePath)];
-
-  const child = spawn(process.execPath, args, {
+function launchWrangler(args, accountId) {
+  const child = spawn(process.execPath, [resolveWranglerEntry(), ...args], {
     cwd: apiDirectory,
     stdio: "inherit",
-    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: config.account_id, WRANGLER_SEND_METRICS: "false" },
+    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: accountId, WRANGLER_SEND_METRICS: "false" },
   });
-  const exitCode = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", (code) => resolve(code ?? 1));
   });
-  process.exitCode = exitCode;
+}
+
+export async function runWrangler(
+  mode,
+  contract,
+  filePath = contract.configPath,
+  { runReadCommand, launch = launchWrangler } = {},
+) {
+  const config = await assertDeployReady(contract, filePath, { runReadCommand });
+  return launch(wranglerDeployArgs(mode, contract, filePath), config.account_id);
 }
 
 async function runLocalBundleCheck(contract) {
@@ -341,7 +394,7 @@ async function runLocalBundleCheck(contract) {
   const temporaryConfig = path.join(temporaryDirectory, path.basename(contract.configPath));
   try {
     await writeFile(temporaryConfig, `${JSON.stringify(localConfig, null, 2)}\n`);
-    await runWrangler("bundle-check", contract, temporaryConfig);
+    return await launchWrangler(wranglerDeployArgs("bundle-check", contract, temporaryConfig), localConfig.account_id);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
@@ -376,10 +429,10 @@ async function main() {
     return;
   }
   if (command === "bundle-check") {
-    await runLocalBundleCheck(contract);
+    process.exitCode = await runLocalBundleCheck(contract);
     return;
   }
-  await runWrangler(command, contract);
+  process.exitCode = await runWrangler(command, contract);
 }
 
 const invokedPath = process.argv[1]
