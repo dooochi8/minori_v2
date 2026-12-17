@@ -24,13 +24,13 @@ const LABELS = ["ホーム", "園の管理", "AI結果", "園の共有", "設定
 const OLD_GLYPHS = /[⌂♧▤✦⚙]/u;
 
 let userSequence = 0;
-function render(active) {
+function render(active, gardenState = OWNER_GARDENS) {
   userSequence += 1;
   const user = { id: `nav-user-${userSequence}`, name: "保育 花子", email: "hanako@example.test" };
   return renderToStaticMarkup(createElement(
     MemoryRouter,
     null,
-    createElement(AppFrame, { active, user, gardenState: OWNER_GARDENS }, createElement("p", null, "本文")),
+    createElement(AppFrame, { active, user, gardenState }, createElement("p", null, "本文")),
   ));
 }
 
@@ -150,4 +150,22 @@ test("ピルの開始は、滑るときは元の項目の位置から合成で�
     assert.ok(reduced.opacity < NAV_PILL_REST.opacity);
   }
   assert.deepEqual(Object.keys(NAV_PILL_REST).sort(), ["opacity", "transform"], "WAAPI で動く値だけを動かす");
+});
+
+test("上部の園の札は、伝えることがある未接続・所属なし・失敗のときだけ出し、読み込み中と園を選べているときは出さない", () => {
+  for (const gardenState of [OWNER_GARDENS, { kind: "loading" }]) {
+    const html = render("home", gardenState);
+    assert.doesNotMatch(html, /garden-status/u, gardenState.kind);
+    assert.doesNotMatch(html, /園情報は未接続です/u, gardenState.kind);
+  }
+  const cases = [
+    [{ kind: "unconnected" }, "園情報は未接続です"],
+    [{ kind: "empty" }, "所属する園がありません"],
+    [{ kind: "failed", message: "取得できません" }, "園情報を表示できません"],
+  ];
+  for (const [gardenState, label] of cases) {
+    const html = render("home", gardenState);
+    assert.match(html, /class="garden-status"/u, gardenState.kind);
+    assert.match(html, new RegExp(`<strong>${label}</strong>`, "u"));
+  }
 });

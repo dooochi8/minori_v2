@@ -9,6 +9,7 @@ import {
   type Core6FeatureId,
 } from "@minori/contracts";
 import { readBoundedJson } from "./bounded-json.js";
+import type { GardenNotice } from "./garden-model.js";
 import type { StoredDatasetScriptOptions } from "./platform/stored-dataset-script.js";
 
 export type SessionState =
@@ -273,10 +274,8 @@ export async function restoreSession(
   }
 }
 
-export type GardenStatus = "unconnected" | "empty" | "failed" | "ready";
-
-export const GARDEN_STATUS_COPY: Record<
-  GardenStatus,
+export const GARDEN_NOTICE_COPY: Record<
+  GardenNotice,
   { label: string; description: string }
 > = {
   unconnected: {
@@ -290,10 +289,6 @@ export const GARDEN_STATUS_COPY: Record<
   failed: {
     label: "園情報を表示できません",
     description: "園情報の取得に失敗しました。時間をおいて再度お試しください。",
-  },
-  ready: {
-    label: "利用する園",
-    description: "現在選択している園を表示しています。",
   },
 };
 

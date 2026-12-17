@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { Link, useLocation, useNavigationType, type LinkProps } from "react-router";
 
 import {
-  GARDEN_STATUS_COPY,
+  GARDEN_NOTICE_COPY,
   type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
@@ -18,7 +18,7 @@ import {
 } from "./app-navigation";
 import { DeletionPendingGate } from "./account-deletion/components";
 import { ConsentGate } from "./consent/components";
-import { shellGardenStatus, type GardenState } from "./garden-model";
+import { shellGardenNotice, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
 import {
   getSharedOfflineDraftLifecycle,
@@ -228,8 +228,8 @@ export function AppFrame({
   gardenState,
   onUserAction,
 }: AppFrameProps) {
-  const gardenStatus = shellGardenStatus(gardenState);
-  const garden = GARDEN_STATUS_COPY[gardenStatus];
+  const gardenNotice = shellGardenNotice(gardenState);
+  const gardenNoticeCopy = gardenNotice === null ? null : GARDEN_NOTICE_COPY[gardenNotice];
   const items = navItems(showsManagementNavigation(user.id, gardenState));
   const origin = readNavOrigin(useLocation().state);
   const navigationType = useNavigationType();
@@ -239,13 +239,15 @@ export function AppFrame({
       <a className="skip-link" href="#main-content">本文へ移動</a>
       <aside className="app-masthead">
         <SessionActivityLink className="app-brand touch-target" to="/" aria-label="minori ホーム" onUserAction={onUserAction}>minori</SessionActivityLink>
-        <div className={`garden-status garden-status--${gardenStatus}`}>
-          <span className="garden-status__mark" aria-hidden="true" />
-          <div>
-            <strong>{garden.label}</strong>
-            <span>{garden.description}</span>
+        {gardenNoticeCopy === null ? null : (
+          <div className="garden-status">
+            <span className="garden-status__mark" aria-hidden="true" />
+            <div>
+              <strong>{gardenNoticeCopy.label}</strong>
+              <span>{gardenNoticeCopy.description}</span>
+            </div>
           </div>
-        </div>
+        )}
         <nav className="app-navigation app-nav" aria-label="メインナビゲーション">
           <NavigationLinks items={items} active={active} pillOffset={pillOffset} onUserAction={onUserAction} />
         </nav>

@@ -49,19 +49,17 @@ export type GardenState =
       selectedGardenId: string;
     }>;
 
-export function shellGardenStatus(
-  state: GardenState,
-): "unconnected" | "empty" | "failed" | "ready" {
+export type GardenNotice = Exclude<GardenState["kind"], "loading" | "ready">;
+
+export function shellGardenNotice(state: GardenState): GardenNotice | null {
   switch (state.kind) {
     case "loading":
-    case "unconnected":
-      return "unconnected";
-    case "empty":
-      return "empty";
-    case "failed":
-      return "failed";
     case "ready":
-      return "ready";
+      return null;
+    case "unconnected":
+    case "empty":
+    case "failed":
+      return state.kind;
   }
 }
 

@@ -15,7 +15,7 @@ import {
   selectGarden,
   canManageAnyGarden,
   selectedOwnedGarden,
-  shellGardenStatus,
+  shellGardenNotice,
   toGardenState,
   selectedGardenSuspensions,
 } from "../apps/client/dist/types/app/garden-model.js";
@@ -128,16 +128,16 @@ test("古い園API応答を現在の試行へ適用しない", () => {
   assert.equal(guard.isCurrent(second), false);
 });
 
-test("シェルの園状態はloadingだけを未接続にし、他のkindは保つ", () => {
-  assert.equal(shellGardenStatus({ kind: "loading" }), "unconnected");
-  assert.equal(shellGardenStatus({ kind: "unconnected" }), "unconnected");
-  assert.equal(shellGardenStatus({ kind: "empty" }), "empty");
-  assert.equal(shellGardenStatus({ kind: "failed", message: "取得できません" }), "failed");
-  assert.equal(shellGardenStatus({
+test("シェルの園の案内は未接続・所属なし・失敗だけで、読み込み中と園を選べているときは出さない", () => {
+  assert.equal(shellGardenNotice({ kind: "loading" }), null);
+  assert.equal(shellGardenNotice({ kind: "unconnected" }), "unconnected");
+  assert.equal(shellGardenNotice({ kind: "empty" }), "empty");
+  assert.equal(shellGardenNotice({ kind: "failed", message: "取得できません" }), "failed");
+  assert.equal(shellGardenNotice({
     kind: "ready",
     gardens: [],
     selectedGardenId: "garden-a",
-  }), "ready");
+  }), null);
 });
 
 test("園状態の変換はgarden-modelに一つあり、画面は園状態をシェルへ渡す", async () => {
@@ -157,13 +157,12 @@ test("園状態の変換はgarden-modelに一つあり、画面は園状態を�
   ));
   const model = await readFile(new URL("../apps/client/app/garden-model.ts", import.meta.url), "utf8");
   const shell = await readFile(new URL("../apps/client/app/app-shell.tsx", import.meta.url), "utf8");
-  assert.match(model, /export function shellGardenStatus/u);
-  assert.equal((model.match(/function shellGardenStatus/gu) ?? []).length, 1);
-  assert.match(shell, /shellGardenStatus\(/u);
+  assert.match(model, /export function shellGardenNotice/u);
+  assert.equal((model.match(/function shellGardenNotice/gu) ?? []).length, 1);
+  assert.match(shell, /shellGardenNotice\(/u);
   for (const source of sources) {
     assert.match(source, /gardenState=\{/u);
-    assert.doesNotMatch(source, /shellGardenStatus/u);
-    assert.doesNotMatch(source, /kind === "loading" \? "unconnected"/u);
+    assert.doesNotMatch(source, /shellGardenNotice/u);
   }
 });
 
