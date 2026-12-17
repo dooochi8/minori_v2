@@ -13,7 +13,7 @@ const { createElement } = await import("../apps/client/node_modules/react/index.
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { MemoryRouter, RouterProvider, createMemoryRouter } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { AppFrame } = await import("../apps/client/dist/types/app/app-shell.js");
-const { navItems, navOriginState, navPillOffset, readNavOrigin } = await import("../apps/client/dist/types/app/app-navigation.js");
+const { NAV_PILL_REST, navItems, navOriginState, navPillOffset, navPillStart, readNavOrigin } = await import("../apps/client/dist/types/app/app-navigation.js");
 
 const OWNER_GARDENS = {
   kind: "ready",
@@ -45,8 +45,8 @@ async function renderAfterNavigation(active, to, state) {
   return html;
 }
 
-function slidingLinks(html) {
-  return [...html.matchAll(/<a [^>]*data-nav-slide[^>]*>/gu)].map(([tag]) => /--nav-pill-from:\s*(-?\d+)/u.exec(tag)?.[1]);
+function pillOrigins(html) {
+  return [...html.matchAll(/<span [^>]*class="nav-pill"[^>]*>/gu)].map(([tag]) => /data-nav-pill-from="(-?\d+)"/u.exec(tag)?.[1] ?? null);
 }
 
 function navigation(html, label) {
@@ -123,9 +123,33 @@ test("園の管理を出せない利用者には、ナビの項目を4つにす�
 
 test("ナビのリンクで移った現在地だけ、元の項目からの差をピルの開始位置として両方のナビに渡す", async () => {
   const pushed = await renderAfterNavigation("runs", "/runs", navOriginState("settings"));
-  assert.deepEqual(slidingLinks(pushed), ["2", "2"]);
+  assert.deepEqual(pillOrigins(pushed), ["2", "2"]);
   const withoutOrigin = await renderAfterNavigation("runs", "/runs", null);
-  assert.deepEqual(slidingLinks(withoutOrigin), []);
+  assert.deepEqual(pillOrigins(withoutOrigin), [null, null]);
+});
+
+test("ピルは両方のナビで現在地のリンクの中にだけ1つあり、ナビ外の画面では出さない", () => {
+  for (const active of ["home", "runs", "settings"]) {
+    const html = render(active);
+    for (const label of ["メインナビゲーション", "モバイルナビゲーション"]) {
+      const items = links(navigation(html, label));
+      assert.deepEqual(items.map(({ current, body }) => [current, (body.match(/class="nav-pill"/gu) ?? []).length]), items.map(({ current }) => [current, current ? 1 : 0]), `${active} ${label}`);
+    }
+  }
+  assert.doesNotMatch(render("invitation"), /class="nav-pill"/u);
+});
+
+test("ピルの開始は、滑るときは元の項目の位置から合成できる transform と透明度で、reduced-motion では位置を動かさず透明度だけにする", () => {
+  assert.equal(navPillStart(0, false), false, "滑らない移動では開始の状態を持たない");
+  assert.equal(navPillStart(0, true), false);
+  assert.deepEqual(navPillStart(-2, false), { transform: "translateX(-200%)", opacity: 0.6 });
+  assert.deepEqual(navPillStart(4, false), { transform: "translateX(400%)", opacity: 0.6 });
+  for (const offset of [-2, 4]) {
+    const reduced = navPillStart(offset, true);
+    assert.equal(reduced.transform, NAV_PILL_REST.transform, "reduced-motion では止まった位置から出す");
+    assert.ok(reduced.opacity < NAV_PILL_REST.opacity);
+  }
+  assert.deepEqual(Object.keys(NAV_PILL_REST).sort(), ["opacity", "transform"], "WAAPI で動く値だけを動かす");
 });
 
 test("上部の園の札は、伝えることがある未接続・所属なし・失敗のときだけ出し、読み込み中と園を選べているときは出さない", () => {
