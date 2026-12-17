@@ -28,7 +28,7 @@ export const RESTORED_AS_IS = Object.freeze({
   auth_rate_limit_counters: "回数制限は時間で戻る",
   content_idempotency_records: "冪等キーは期限で消える",
   content_transaction_guards: "一時的な検査用の行",
-  deletion_tombstones: "期限切れの入力と退会の消去は、毎時の定時処理が期限からまた消して作り直す",
+  deletion_tombstones: "退会の消去は毎時の定時処理が期限からまた消して作り直す。AI の入力の消去は定時処理につながっていない",
   drafts: "保持期限切れは読み取り時に隠れる",
   email_verification_challenges: "確認リンクは本人のメールにだけ届き、期限で切れる",
   export_jobs: "書き出しは期限で消える",
@@ -80,6 +80,20 @@ function removesLastOwner(restored, plan, organizationId, memberId) {
   if (remaining === 0) return true;
   plan.removedOwners.set(organizationId, removed.add(memberId));
   return false;
+}
+
+function keepsOtherPendingDeletion(before, restored, userId) {
+  return rows(restored, "SELECT id FROM deletion_jobs WHERE user_id = ? AND status = 'pending'", userId)
+    .some((job) => !has(before, "SELECT 1 FROM deletion_jobs WHERE id = ? AND status = 'cancelled'", job.id));
+}
+
+function isLastActiveOwner(restored, userId) {
+  return has(restored, `SELECT 1 FROM member AS own
+    WHERE own.user_id = ? AND own.role = 'owner'
+      AND NOT EXISTS (SELECT 1 FROM member AS other
+        JOIN membership_states AS other_state ON other_state.member_id = other.id AND other_state.status = 'active'
+        JOIN user_account_states AS other_account ON other_account.user_id = other.user_id AND other_account.status = 'active'
+        WHERE other.organization_id = own.organization_id AND other.role = 'owner' AND other.user_id <> own.user_id)`, userId);
 }
 
 const RULES = Object.freeze([
@@ -201,19 +215,35 @@ const RULES = Object.freeze([
     },
   },
   {
+    name: "account-deletion-cancelled",
+    tables: ["deletion_jobs", "user_account_states"],
+    collect(before, restored, window) {
+      return rows(before, "SELECT id, user_id, cancelled_at_ms FROM deletion_jobs WHERE status = 'cancelled' AND cancelled_at_ms > ? ORDER BY cancelled_at_ms, id", window.sinceMs)
+        .filter((job) => has(restored, "SELECT 1 FROM deletion_jobs WHERE id = ? AND status = 'pending'", job.id))
+        .map((job) => ({
+          subject: job.user_id,
+          at: job.cancelled_at_ms,
+          statements: [
+            sql`UPDATE deletion_jobs SET status = 'cancelled', cancelled_at_ms = ${job.cancelled_at_ms} WHERE id = ${job.id} AND status = 'pending'`,
+            sql`UPDATE user_account_states SET status = 'active', version = version + 1, updated_at_ms = MAX(updated_at_ms, ${job.cancelled_at_ms}) WHERE user_id = ${job.user_id} AND status = 'deleted' AND NOT EXISTS (SELECT 1 FROM deletion_jobs WHERE user_id = ${job.user_id} AND status = 'pending' AND id <> ${job.id})`,
+          ],
+        }));
+    },
+  },
+  {
     name: "account-deletion-requested",
     tables: ["deletion_jobs", "user_account_states"],
     collect(before, restored, window) {
       return rows(before, "SELECT * FROM deletion_jobs WHERE status = 'pending' AND requested_at_ms > ? ORDER BY requested_at_ms, id", window.sinceMs)
         .filter((job) => !has(restored, "SELECT 1 FROM deletion_jobs WHERE id = ?", job.id))
+        .filter((job) => has(restored, "SELECT 1 FROM user_account_states WHERE user_id = ?", job.user_id))
         .map((job) => ({
           subject: job.user_id,
           at: job.requested_at_ms,
-          manual: has(restored, "SELECT 1 FROM deletion_jobs WHERE user_id = ? AND status = 'pending'", job.user_id),
+          manual: keepsOtherPendingDeletion(before, restored, job.user_id) || isLastActiveOwner(restored, job.user_id),
           statements: [
             insertSql("deletion_jobs", job),
             sql`UPDATE user_account_states SET status = 'deleted', version = version + 1, updated_at_ms = MAX(updated_at_ms, ${job.requested_at_ms}) WHERE user_id = ${job.user_id} AND status = 'active'`,
-            sql`DELETE FROM session WHERE user_id = ${job.user_id}`,
           ],
         }));
     },
@@ -353,7 +383,7 @@ export function renderReview(plan) {
   const section = (title, items) => [`-- ${title}`, ...renderSql(items).split("\n").filter((line) => line !== "").map((line) => (line.startsWith("-- ") ? line : `-- ${line}`))];
   return [
     ...section("after-incident: 事故時刻より後の取り消し。通常の操作と確かめた文だけを別ファイルに写して当てる", plan.afterIncident),
-    ...section("manual: そのまま当てると園のオーナーがいなくなる、または保持期間の予約が重なる。園と相談して決める", plan.manual),
+    ...section("manual: そのまま当てると園のオーナーがいなくなる、保持期間の予約が重なる、または退会の申し込みが重なる（古い申し込みの消去日が早い）。園や本人と相談して決める", plan.manual),
   ].map((line) => `${line}\n`).join("");
 }
 

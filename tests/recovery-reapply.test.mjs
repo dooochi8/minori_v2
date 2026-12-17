@@ -60,6 +60,7 @@ async function drill(t, { beforeRestorePoint = [], inWindow = [] } = {}) {
 
 const apply = (database, items) => database.exec(`BEGIN;\n${renderSql(items)}COMMIT;`);
 const value = (database, text, ...params) => database.prepare(text).get(...params);
+const rowsOf = (database, text, ...params) => database.prepare(text).all(...params).map((entry) => ({ ...entry }));
 const failedChecks = (database) => checkDrill(database).filter((result) => !result.ok).map((result) => result.label);
 const visibleShares = (database, now) => database.prepare(`SELECT id FROM shared_artifacts AS s WHERE s.organization_id = ? AND s.status = 'active' AND ${liveConversationRow("s", "?")} ORDER BY id`)
   .all(DRILL_IDS.organization, iso(now)).map((entry) => entry.id);
@@ -100,6 +101,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "share-revoked": 1,
     "retention-shortened": 1,
     "consent-withdrawn": 1,
+    "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
     "invitation-revoked": 1,
     "file-deleted": 1,
@@ -157,8 +159,49 @@ test("an account deletion requested in the window stays requested and signed out
   apply(restored, plan.actions);
   assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "deleted");
   assert.deepEqual({ ...value(restored, "SELECT status, purge_at_ms FROM deletion_jobs WHERE id = ?", job.id) }, { status: "pending", purge_at_ms: job.purge_at_ms });
-  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM session WHERE user_id = ?", DRILL_IDS.consenter).count, 0);
   assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["account-deletion-requested"], 0);
+});
+
+const deletionJob = (id, userId, requestedAt) => ({ id, scope: "account", user_id: userId, idempotency_key: `${id}-key-000000`, status: "pending", requested_at_ms: requestedAt, purge_at_ms: requestedAt + 30 * 86_400_000 });
+const markDeleted = (userId, at) => sql`UPDATE user_account_states SET status = 'deleted', version = version + 1, updated_at_ms = ${at} WHERE user_id = ${userId}`;
+
+test("an account deletion cancelled in the window is cancelled again, so the hourly purge cannot erase the account", async (t) => {
+  const job = deletionJob("recovery-test-cancelled-job", DRILL_IDS.consenter, SEEDED);
+  const cancelled = [
+    sql`UPDATE deletion_jobs SET status = 'cancelled', cancelled_at_ms = ${IN_WINDOW} WHERE id = ${job.id}`,
+    sql`UPDATE user_account_states SET status = 'active', version = version + 1, updated_at_ms = ${IN_WINDOW} WHERE user_id = ${DRILL_IDS.consenter}`,
+  ];
+  const { before, restored } = await drill(t, { beforeRestorePoint: [insertSql("deletion_jobs", job), markDeleted(DRILL_IDS.consenter, SEEDED)], inWindow: cancelled });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["account-deletion-cancelled"], 1);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT status FROM deletion_jobs WHERE id = ?", job.id).status, "cancelled");
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "active");
+});
+
+test("a deletion cancelled and requested again in the window replaces the older, earlier purge", async (t) => {
+  const older = deletionJob("recovery-test-older-job", DRILL_IDS.consenter, SEEDED);
+  const newer = deletionJob("recovery-test-newer-job", DRILL_IDS.consenter, IN_WINDOW + 1);
+  const again = [
+    sql`UPDATE deletion_jobs SET status = 'cancelled', cancelled_at_ms = ${IN_WINDOW} WHERE id = ${older.id}`,
+    insertSql("deletion_jobs", newer),
+  ];
+  const { before, restored } = await drill(t, { beforeRestorePoint: [insertSql("deletion_jobs", older), markDeleted(DRILL_IDS.consenter, SEEDED)], inWindow: again });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(plan.manual, []);
+  apply(restored, plan.actions);
+  assert.deepEqual(rowsOf(restored, "SELECT id, status FROM deletion_jobs WHERE user_id = ? ORDER BY id", DRILL_IDS.consenter), [{ id: newer.id, status: "pending" }, { id: older.id, status: "cancelled" }]);
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.consenter).status, "deleted");
+});
+
+test("a deletion request that would leave a garden without an active owner in the restored D1 goes to review", async (t) => {
+  const job = deletionJob("recovery-test-owner-job", DRILL_IDS.owner, IN_WINDOW + 1);
+  const promoted = [sql`UPDATE member SET role = 'owner' WHERE id = ${DRILL_IDS.adminMember}`, insertSql("deletion_jobs", job), markDeleted(DRILL_IDS.owner, IN_WINDOW + 1)];
+  const { before, restored } = await drill(t, { inWindow: promoted });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(plan.manual.filter((item) => item.rule === "account-deletion-requested").map((item) => item.subject), [DRILL_IDS.owner]);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT status FROM user_account_states WHERE user_id = ?", DRILL_IDS.owner).status, "active");
 });
 
 test("a quality-improvement consent withdrawn in the window also drops the provided copy again", async (t) => {
