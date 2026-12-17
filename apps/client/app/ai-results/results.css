@@ -89,7 +89,7 @@
   border-radius: 1.1rem;
   background: var(--app-surface);
   box-shadow: var(--app-list-shadow);
-  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-base) var(--ease-out);
+  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 
 .ai-results-history__link {
@@ -337,13 +337,10 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .ai-results-history__item:hover {
-    border-color: var(--app-accent);
-  }
-
   .ai-results-history__item:has(> .ai-results-history__link:hover) {
+    border-color: var(--app-accent);
     transform: translateY(-2px);
-    box-shadow: var(--shadow-raised);
+    box-shadow: var(--app-shadow);
   }
 
   .ai-results-more:hover:not(:disabled) {

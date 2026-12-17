@@ -14,6 +14,18 @@ async function transformReaches(page, surface, expected) {
     .finally(() => handle.dispose());
 }
 
+function nextFrames(page) {
+  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+async function shadowChanges(page, surface, before) {
+  const handle = await surface.elementHandle();
+  return page
+    .waitForFunction(([element, value]) => getComputedStyle(element).boxShadow !== value, [handle, before], { timeout: 2000 })
+    .then(() => true, () => false)
+    .finally(() => handle.dispose());
+}
+
 async function shadowOf(surface) {
   return surface.evaluate((element) => getComputedStyle(element).boxShadow);
 }
@@ -26,21 +38,25 @@ async function checkSurface({ page, expect, step }, { surface, target, name, scr
   const box = await target.boundingBox();
   expect(box !== null, `${name}: 位置が取れない`);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await target.evaluate((element) => element.matches(":hover")), `${name}: マウスが乗っていない`);
+  await nextFrames(page);
   const hoverTransform = reduced ? "none" : LIFTED;
   expect(await transformReaches(page, surface, hoverTransform), `${name}: マウスを乗せたときの transform が ${hoverTransform} にならない`);
   if (!reduced) {
-    await page.waitForFunction(([element, before]) => getComputedStyle(element).boxShadow !== before, [await surface.elementHandle(), resting], { timeout: 2000 });
+    expect(await shadowChanges(page, surface, resting), `${name}: マウスを乗せても影が変わらない`);
     await step(`${screen} › ${name}にマウスを乗せる → 2px 浮いて影が深くなる`, { screen, fullPage: false });
   }
   const url = page.url();
   await page.mouse.down();
+  expect(await target.evaluate((element) => element.matches(":active")), `${name}: 押している状態（:active）にならない`);
+  await nextFrames(page);
   const pressTransform = reduced ? "none" : pressed;
   expect(await transformReaches(page, surface, pressTransform), `${name}: 押している間の transform が ${pressTransform} にならない`);
   await step(reduced ? `reduced-motion の ${screen} › ${name}を押している間 → 浮かず縮まない` : `${screen} › ${name}を押している間 → 少し縮む`, { screen, fullPage: false });
   await page.mouse.move(0, 0);
   await page.mouse.up();
-  expect(page.url() === url, `${name}: 外で離したのに移動した`);
   expect(await transformReaches(page, surface, "none"), `${name}: 離したあと元に戻らない`);
+  expect(page.url() === url, `${name}: 外で離したのに移動した`);
 }
 
 async function generateSeisaku(page) {
@@ -71,8 +87,14 @@ export default async function cardPress({ page, run, step, login, signedInHome, 
   await checkSurface(tools, { surface: card, target: action, name: "Appのカードの「入力画面を開く」", screen: "home", pressed: CARD_PRESSED, reduced: false });
 
   const favorite = card.locator(".home-favorite button").first();
+  await page.mouse.move(0, 0);
+  expect(await transformReaches(page, card, "none"), "home › カードから離れたら元に戻るはず");
+  const restingCard = await shadowOf(card);
   await favorite.hover();
-  expect(await transformReaches(page, card, "none"), "home › カードのお気に入りのボタンに乗せてもカードは浮かないはず");
+  expect(await favorite.evaluate((element) => element.matches(":hover")), "home › お気に入りのボタンにマウスが乗っていない");
+  await nextFrames(page);
+  await page.waitForTimeout(150);
+  expect(await card.evaluate((element) => getComputedStyle(element).transform) === "none" && await shadowOf(card) === restingCard, "home › カードのお気に入りのボタンに乗せてもカードは浮かないはず");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await checkSurface(tools, { surface: card, target: action, name: "Appのカードの「入力画面を開く」", screen: "home", pressed: CARD_PRESSED, reduced: true });
