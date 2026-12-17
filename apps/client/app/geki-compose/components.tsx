@@ -4,6 +4,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInp
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { GenerationProgress } from "../generation-progress.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
@@ -247,6 +248,7 @@ export function GekiComposeForm({
         ) : null}
 
         <div className="compose-layout__result" data-busy={busy || undefined}>
+          {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${failedView ? " compose-source--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
               <h2 id="geki-result-title">生成結果</h2>

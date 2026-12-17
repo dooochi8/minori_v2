@@ -28,6 +28,10 @@ export function isTerminalImageRun(run: AiRunRecord): boolean {
   return run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
 }
 
+export function imageRunGenerating(state: ImageGenerationState): boolean {
+  return state.kind === "submitting" || (state.kind === "ready" && !isTerminalImageRun(state.run));
+}
+
 export function canRegenerateImageRun(run: AiRunRecord): boolean {
   return isTerminalImageRun(run) && run.outcome !== null &&
     (run.status === "succeeded" || run.settlementStatus !== "reconciliation_pending");

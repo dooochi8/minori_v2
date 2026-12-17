@@ -1,0 +1,43 @@
+.generation-progress {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.generation-progress__label {
+  position: relative;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--color-accent-ink);
+}
+
+.generation-progress__label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-busy-glow) 60%, transparent), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
+  animation: motion-shimmer var(--motion-shimmer) var(--ease-in-out) infinite;
+}
+
+.generation-progress__elapsed {
+  color: var(--color-ink-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .generation-progress__label::after {
+    content: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .generation-progress__label::after {
+    content: none;
+  }
+}

@@ -1,0 +1,73 @@
+import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { holdAcceptance } from "./support/held-acceptance.mjs";
+
+export const feature = "ai-compose";
+export const screens = ["geki", "seisaku", "youroku", "nurie", "illust"];
+
+const TEXT_LABEL = "下書きを作っています";
+const IMAGE_LABEL = "画像を作っています";
+
+const SCREENS = [
+  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
+  { screen: "seisaku", path: "/ai/seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
+  { screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
+  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: IMAGE_LABEL, reducedMotion: "no-preference" },
+  { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, reducedMotion: "reduce" },
+];
+
+function trackRequests(page) {
+  const open = new Map();
+  const failed = [];
+  page.on("request", (request) => open.set(request, `${request.method()} ${new URL(request.url()).pathname}`));
+  page.on("requestfinished", (request) => open.delete(request));
+  page.on("requestfailed", (request) => { failed.push(`${open.get(request) ?? request.url()}: ${request.failure()?.errorText ?? ""}`); open.delete(request); });
+  return () => ({ pending: [...open.values()], failed: failed.slice(-5) });
+}
+
+async function generationState(page, requests) {
+  const pageState = await page.evaluate(async () => {
+    const runId = new URL(location.href).searchParams.get("runId");
+    const run = runId === null ? null : await fetch(`/api/v1/ai-runs/${encodeURIComponent(runId)}`, { credentials: "same-origin" }).then(async (response) => ({ status: response.status, body: (await response.text()).slice(0, 400) }), (error) => String(error));
+    const result = document.querySelector(".compose-layout__result");
+    const pendingKeys = Object.keys(sessionStorage).filter((key) => key.includes("text-pending"));
+    return { url: location.pathname + location.search, run, busy: result?.getAttribute("data-busy") ?? null, dialog: document.querySelector("dialog.compose-dialog[open]") !== null, pendingKeys, text: (result?.textContent ?? "").replace(/\s+/gu, " ").slice(0, 300) };
+  });
+  return { ...pageState, requests: requests() };
+}
+
+export default async function generationProgress({ page, run, step, login, signedInHome, seed, expect }) {
+  expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
+  const user = await seed({ verified: true, garden: "生成中ひかり園", role: "owner" });
+  expect(await login(user) === 200, "ログインに失敗した");
+  await signedInHome();
+  const requests = trackRequests(page);
+
+  for (const target of SCREENS) {
+    await page.emulateMedia({ reducedMotion: target.reducedMotion });
+    await page.goto(target.path);
+    await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
+    await COMPOSE_FILLS[target.screen](page);
+    await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
+    await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+    const generate = page.getByRole("button", { name: target.button, exact: true });
+    await generate.waitFor();
+
+    const acceptance = await holdAcceptance(page);
+    await generate.click();
+    const progress = page.locator(".compose-layout__result[data-busy] > .generation-progress:first-child");
+    await progress.getByText(target.label, { exact: true }).waitFor({ timeout: 5_000 });
+    const light = await progress.locator(".generation-progress__label").evaluate((element) => {
+      const sweep = getComputedStyle(element, "::after");
+      return { content: sweep.content, animation: sweep.animationName };
+    });
+    await progress.locator(".generation-progress__elapsed").getByText("1秒", { exact: true }).waitFor({ timeout: 3_000 });
+    const reduced = target.reducedMotion === "reduce";
+    await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 結果の欄の先頭に「${target.label}」と経過秒${reduced ? "（光なし）" : ""}`, { screen: target.screen });
+    expect((await acceptance.release()).status() === 202, `${target.screen}: 生成の受付は202のはず`);
+    if (reduced) expect(light.content === "none", `${target.screen}: 視差効果を減らす設定では光を出さず、文字と秒だけにするはず: ${JSON.stringify(light)}`);
+    else expect(light.animation === "motion-shimmer", `${target.screen}: 生成中の文字の上を光が流れるはず: ${JSON.stringify(light)}`);
+    const finished = await progress.waitFor({ state: "detached", timeout: 60_000 }).then(() => true, () => false);
+    expect(finished, `${target.screen}: 生成が終わったら進み具合は消えるはず: ${JSON.stringify(finished ? null : await generationState(page, requests))}`);
+    await acceptance.dispose();
+  }
+}

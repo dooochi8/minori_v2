@@ -1,3 +1,5 @@
+import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+
 export const feature = "ai-compose";
 export const screens = ["geki", "seisaku", "youroku"];
 
@@ -6,30 +8,17 @@ const REJECTED_HEADING = "生成の依頼は受け付けられませんでした
 const screensUnderTest = [
   {
     screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成",
-    fill: async (page) => {
-      await page.getByRole("combobox", { name: /^学年/u }).selectOption("年少（3歳児）");
-      await page.getByRole("textbox", { name: /^子どもの人数/u }).fill("6");
-      await page.getByRole("combobox", { name: /^台本の長さ/u }).selectOption("5分程度");
-      await page.getByRole("textbox", { name: /^物語のテーマ/u }).fill("みんなで大きなかぶを抜く");
-    },
+    fill: COMPOSE_FILLS.geki,
     kept: { label: /^物語のテーマ/u, value: "みんなで大きなかぶを抜く" },
   },
   {
     screen: "seisaku", path: "/ai/seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成",
-    fill: async (page) => {
-      await page.getByRole("textbox", { name: /^素材/u }).fill("落ち葉、画用紙、のり");
-      await page.getByRole("textbox", { name: /^対象年齢/u }).fill("3〜4歳");
-      await page.getByRole("textbox", { name: /^季節/u }).fill("秋");
-    },
+    fill: COMPOSE_FILLS.seisaku,
     kept: { label: /^素材/u, value: "落ち葉、画用紙、のり" },
   },
   {
     screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成",
-    fill: async (page) => {
-      await page.getByRole("combobox", { name: /^学年/u }).selectOption("年長");
-      await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
-      await page.getByRole("textbox", { name: /^前年度記録/u }).fill("去年は積み木を一人で積んで崩していた。");
-    },
+    fill: COMPOSE_FILLS.youroku,
     kept: { label: /^今年のエピソード/u, value: "積み木で長い道を作り、隣の友達に通してよいと声をかけた。" },
   },
 ];
