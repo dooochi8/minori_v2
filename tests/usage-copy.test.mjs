@@ -7,7 +7,7 @@ import { isOrganizationUsage, USAGE_PROVIDER_COST_UNIT } from "../packages/contr
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { UsageRecord, UsageUnavailable } = await import("../apps/client/dist/types/app/usage/record.js");
-const { formatUsageYen } = await import("../apps/client/dist/types/app/usage/model.js");
+const { formatUsageYen, labelUsageScopes, loadUsageWithMemberNames } = await import("../apps/client/dist/types/app/usage/model.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -34,8 +34,8 @@ const usageOf = (balances) => {
   return usage;
 };
 
-const render = (usage) => renderToStaticMarkup(
-  createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, onRefresh: () => undefined })),
+const render = (usage, memberNames = new Map()) => renderToStaticMarkup(
+  createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, memberNames, onRefresh: () => undefined })),
 );
 const textOf = (html) => html.replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ");
 
@@ -114,4 +114,103 @@ test("原価の欄は合計・処理中・上限を円で並べ、小数の円�
   assert.match(text, /上限 50 円/u);
   assert.match(text, /残り 約 50 円/u);
   assert.doesNotMatch(text, /\d\.\d+ ?円/u);
+});
+
+const creditOf = (userId, featureId = "mail") => (
+  { user_id: userId, feature_id: featureId, unit: "generation_credit", limit_amount: 100, held_amount: 0, consumed_amount: 1, remaining_amount: 99 }
+);
+const scopesOf = (html) => [...html.matchAll(/<p class="usage-scope">([^<]+)<\/p>/gu)].map(([, scope]) => scope);
+
+test("ほかの職員の行は内部の利用者IDを出さず、園の管理と同じ名前で見分ける", () => {
+  const usage = usageOf([creditOf(USER), creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf(null)]);
+  const html = render(usage, new Map([["user-staff-2", "山田 花子"], ["user-staff-3", "佐藤 次郎"]]));
+  assert.deepEqual(scopesOf(html), ["あなた", "山田 花子", "佐藤 次郎", "園共通"]);
+  assert.doesNotMatch(textOf(html), /user-staff|ユーザーID/u);
+});
+
+test("名前を取れない職員は「ほかの職員 N」で、同じ人は同じ番号になる", () => {
+  const usage = usageOf([creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf("user-staff-2", "nurie")]);
+  const html = render(usage);
+  assert.deepEqual(scopesOf(html), ["ほかの職員 1", "ほかの職員 2", "ほかの職員 1"]);
+  assert.doesNotMatch(textOf(html), /user-staff|ユーザーID/u);
+});
+
+test("同じ名前の職員が2人いるときは番号を添えて見分け、名前の分かる人と分からない人が混ざっても番号は別に数える", () => {
+  const usage = usageOf([creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf("user-staff-4"), creditOf("user-staff-5")]);
+  const html = render(usage, new Map([["user-staff-2", "鈴木"], ["user-staff-4", "鈴木"], ["user-staff-5", "田中"]]));
+  assert.deepEqual(scopesOf(html), ["鈴木（1）", "ほかの職員 1", "鈴木（2）", "田中"]);
+});
+
+test("職員の名前を取れなかったときは、ほかの職員の行があれば番号で出している理由と再読み込みを伝える", () => {
+  const missing = "職員の名前を取得できなかったため、ほかの職員は番号で表示しています。";
+  assert.ok(textOf(render(usageOf([creditOf(USER), creditOf("user-staff-2")]), null)).includes(missing));
+  assert.ok(!textOf(render(usageOf([creditOf(USER), creditOf(null)]), null)).includes(missing), "自分と園共通だけなら出さない");
+  assert.ok(!textOf(render(usageOf([creditOf("user-staff-2")]), new Map())).includes(missing), "一覧を取れて名前がないだけなら出さない");
+});
+
+test("番号は利用の並びでなく利用者ごとに決まり、行の順が変わっても同じ人は同じ番号になる", () => {
+  const before = scopesOf(render(usageOf([creditOf("user-staff-3"), creditOf("user-staff-2", "nurie")])));
+  const after = scopesOf(render(usageOf([creditOf("user-staff-2"), creditOf("user-staff-3", "nurie")])));
+  assert.deepEqual(before, ["ほかの職員 2", "ほかの職員 1"]);
+  assert.deepEqual(after, ["ほかの職員 1", "ほかの職員 2"]);
+});
+
+const ORG = "org-1";
+const membersBody = { userId: USER, organizationId: ORG, members: [
+  { membershipId: "membership-2", userId: "user-staff-2", name: "山田 花子", email: "staff2@example.test", role: "member", status: "active" },
+] };
+const loaderRequest = (membersResponse, usageResponse = () => new Response(JSON.stringify(usageOf([creditOf("user-staff-2")])), { status: 200 })) =>
+  async (input) => String(input).endsWith(`/organizations/${ORG}/management/members`) ? membersResponse() : usageResponse();
+
+test("利用状況と職員の一覧を同じ園・同じ利用者で読み、名前の対応を渡す", async () => {
+  const paths = [];
+  const request = async (input, init) => {
+    paths.push([String(input), init.cache]);
+    return loaderRequest(() => new Response(JSON.stringify(membersBody), { status: 200 }))(input);
+  };
+  const result = await loadUsageWithMemberNames(ORG, USER, new AbortController().signal, request);
+  assert.equal(result.kind, "ready");
+  assert.deepEqual([...result.memberNames], [["user-staff-2", "山田 花子"]]);
+  assert.deepEqual(paths.sort(), [
+    [`/api/v1/organizations/${ORG}/management/members`, "no-store"],
+    [`/api/v1/organizations/${ORG}/usage`, "no-store"],
+  ]);
+});
+
+test("職員の一覧だけが失敗・拒否・別人の応答なら、利用状況は出して名前なし（null）にし、ログアウト扱いにしない", async () => {
+  for (const members of [
+    () => new Response("", { status: 503 }),
+    () => new Response("", { status: 401 }),
+    () => new Response("", { status: 403 }),
+    () => new Response(JSON.stringify({ ...membersBody, userId: "user-other" }), { status: 200 }),
+  ]) {
+    const result = await loadUsageWithMemberNames(ORG, USER, new AbortController().signal, loaderRequest(members));
+    assert.equal(result.kind, "ready");
+    assert.equal(result.memberNames, null);
+  }
+});
+
+test("利用状況が読めないときは職員の一覧に関係なく利用状況の結果を返す", async () => {
+  const ok = () => new Response(JSON.stringify(membersBody), { status: 200 });
+  for (const [status, kind] of [[401, "unauthorized"], [403, "forbidden"], [500, "unavailable"]]) {
+    const result = await loadUsageWithMemberNames(ORG, USER, new AbortController().signal, loaderRequest(ok, () => new Response("", { status })));
+    assert.deepEqual(result, { kind });
+  }
+});
+
+test("読み込みを中止したら、職員の一覧だけの中止でも結果を返さず中止として失敗する", async () => {
+  const controller = new AbortController();
+  const aborting = loaderRequest(() => {
+    controller.abort();
+    throw new DOMException("aborted", "AbortError");
+  });
+  await assert.rejects(loadUsageWithMemberNames(ORG, USER, controller.signal, aborting), { name: "AbortError" });
+});
+
+test("画面の決まった言葉と同じ・紛らわしい名前の職員には番号を添え、あなた・園共通・番号の人と取り違えない", () => {
+  const usage = usageOf([creditOf(USER), creditOf(null), creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf("user-staff-4")]);
+  const names = new Map([["user-staff-2", "あなた"], ["user-staff-3", "園共通"], ["user-staff-4", "ほかの職員 1"]]);
+  const { rows, namesMissing } = labelUsageScopes(usage.balances, USER, names);
+  assert.deepEqual(rows.map((row) => row.scope), ["あなた", "園共通", "あなた（1）", "園共通（1）", "ほかの職員 1（1）"]);
+  assert.equal(namesMissing, false);
 });

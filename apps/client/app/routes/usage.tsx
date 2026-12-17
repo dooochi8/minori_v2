@@ -8,7 +8,7 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { fetchOrganizationUsage, type UsageFetchResult } from "../usage/model";
+import { loadUsageWithMemberNames, type UsageLoadResult } from "../usage/model";
 import { UsageRecord, UsageUnavailable } from "../usage/record";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 import { BackLink } from "../back-link";
@@ -25,11 +25,11 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
   userId: string;
   onUnauthorized: () => void;
 }) {
-  const [state, setState] = useState<UsageFetchResult | { kind: "loading" }>({ kind: "loading" });
+  const [state, setState] = useState<UsageLoadResult | { kind: "loading" }>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const unauthorized = useLatest(onUnauthorized);
   useKeyedSubscription(JSON.stringify([organizationId, userId, attempt]), (signal) => {
-    void fetchOrganizationUsage(organizationId, userId, signal).then((result) => {
+    void loadUsageWithMemberNames(organizationId, userId, signal).then((result) => {
       if (signal.aborted) return;
       if (result.kind === "unauthorized" || result.kind === "identity_mismatch") unauthorized.current();
       setState(result);
@@ -44,7 +44,7 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
   };
   if (state.kind === "loading") return <p role="status" className="usage-message">利用状況を読み込んでいます…</p>;
   if (state.kind !== "ready") return <UsageUnavailable forbidden={state.kind === "forbidden"} onRetry={refresh} />;
-  return <UsageRecord usage={state.usage} userId={userId} onRefresh={refresh} />;
+  return <UsageRecord usage={state.usage} userId={userId} memberNames={state.memberNames} onRefresh={refresh} />;
 }
 
 export default function Usage() {
