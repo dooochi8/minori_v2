@@ -290,6 +290,7 @@
 | 2026-12-17 | HIRANO-746 | float-percent-floor | 残りの割合を `Math.floor(remaining / limit * 100)` で出し、浮動小数の誤差で 29/100 が「28%」になっていた。整数の額から `Math.floor(remaining * 100 / limit)` で計算し、誤る値を表の試験に足した（Opus レビュー） | 記録 |
 | 2026-12-17 | HIRANO-746 | color-only-state | 残り2割以下の注意を弧の色だけで伝え、ライトの通常色と注意色の明度比が 1.06 で見分けにくかった。見出しを「残りわずか」に替えて文字でも伝えた（thermo-nuclear と Opus レビュー） | 記録 |
 | 2026-12-17 | HIRANO-746 | display-threshold-mismatch | 注意の印を丸める前の割合で決め、表示は切り捨てた値のため、同じ「20%」で色が付くときと付かないときがあった。表示する割合で判定し、201/1000 などを試験に足した（保守性と thermo-nuclear レビュー） | 記録 |
+| 2026-12-17 | HIRANO-764 | network-completion-wait | HIRANO-761 で drive シナリオ staff-navigation の園一覧の完了待ちを waitForEvent("requestfinished") にしたが、CI では画面が本文を読み終えて使った取得でも Chromium が requestfailed（net::ERR_ABORTED）を出して requestfinished が来ず（調査用 #461 の CI の記録。前後に AbortController.abort() の呼び出しはなく、仕組みは未特定。761 の「本文の途中での中断」という見立てもこれで改めた）、#458・#460・#461 の Drive (1/2) が30秒の時間切れで落ちた。待ちをナビの aria-busy="false"（初回の取得と取り直しで loading の間だけ true）に替え、drive-response-body の検査で waitForEvent("requestfinished") を止めた（直す前のシナリオで検査が失敗、直した後に通過を確認） | ルール化 HIRANO-764 |
 | 2026-12-17 | #463 | floor-not-raised | 3回目として、試験を足した PR が test-floor.json を上げず、main の時点で root 48 件・api 9 件が下限より多いまま守られていなかった（本人判断で HIRANO-630 の行の文章のみをやめ、検査が下限の超過も失敗にして `--raise` を示す形にした） | ルール化 #463 |
 
 ## 集計できていない範囲
