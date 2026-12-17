@@ -69,7 +69,7 @@
 
 .shared-artifacts-revoke h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--font-size-minor-title);
 }
 
 .shared-artifacts-revoke p {

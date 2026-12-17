@@ -1,6 +1,6 @@
 .garden-application { width: min(100%, 40rem); margin: 0 auto; padding: 1.5rem 0 3rem; }
 .garden-application h1 { margin: 0 0 0.5rem; color: var(--app-heading); }
-.garden-application h2 { margin: 2rem 0 0.75rem; color: var(--app-heading); font-size: 1.125rem; }
+.garden-application h2 { margin: 2rem 0 0.75rem; font-size: var(--font-size-card-title); }
 .garden-application__lede, .garden-application__note, .garden-application__meta { color: var(--app-muted); font-size: 0.875rem; line-height: 1.7; overflow-wrap: anywhere; }
 .garden-application__form { display: grid; gap: 0.5rem; margin-top: 1.5rem; }
 .garden-application__form label { margin-top: 0.75rem; font-weight: 700; }
