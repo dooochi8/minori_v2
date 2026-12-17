@@ -95,8 +95,13 @@
   .compose-layout__result:empty {
     display: block;
     min-height: 16rem;
+    border: 2px solid transparent;
     border-radius: var(--radius-card);
     background: color-mix(in srgb, var(--color-surface-soft) 55%, transparent);
+  }
+
+  .compose-layout__result:empty[data-busy] {
+    min-height: 16rem;
   }
 }
 

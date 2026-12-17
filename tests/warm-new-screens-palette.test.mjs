@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { cssRules, splitTopLevel } from "./helpers/css-rules.mjs";
+import { cssRules, declarations, splitTopLevel } from "./helpers/css-rules.mjs";
 import { contrastRatio, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
 const [styles, tokens, invitation, results] = await Promise.all([
@@ -84,15 +84,22 @@ test("見出しは画面ごとに書体を差し替えず、大きさは見出�
   assert.deepEqual(rawSizes, ["styles.css: .home-hero h1 clamp(1.5rem, 3vw, 2.25rem)"]);
 });
 
-test("作成画面の結果待ちの空き枠は破線と光のにじみを使わず、生成中の光だけを残す", () => {
+test("作成画面の結果待ちの空き枠は枠線と光を使わず落ち着いた面で場所を取り、生成中の光だけを残す", () => {
   const rules = cssRules(readFileSync(new URL("../apps/client/app/compose-screen.css", import.meta.url), "utf8"));
-  const emptyPanels = rules.filter((rule) => rule.selectors.some((selector) => selector.includes(".compose-layout__result") && selector.includes(":empty") && !selector.includes("data-busy")));
-  assert.ok(emptyPanels.some((rule) => /min-height/u.test(rule.body)), "空き枠は高さを取る");
+  const wide = rules.filter((rule) => rule.conditions.some((condition) => condition.startsWith("@container")));
+  const emptyPanels = wide.filter((rule) => rule.selectors.some((selector) => selector.startsWith(".compose-layout__result:empty")));
+  const idle = emptyPanels.find((rule) => rule.selectors.includes(".compose-layout__result:empty"));
+  const busyPanel = emptyPanels.find((rule) => rule.selectors.includes(".compose-layout__result:empty[data-busy]"));
+  const minHeight = (rule) => declarations(rule?.body ?? "").find(([property]) => property === "min-height")?.[1];
+  assert.ok(minHeight(idle), "空き枠は高さを取る");
+  assert.equal(minHeight(busyPanel), minHeight(idle), "生成を始めても空き枠の高さを変えない");
+  assert.match(idle.body, /background:\s*color-mix\(in srgb, var\(--color-surface-soft\)/u);
   for (const rule of emptyPanels) {
-    assert.doesNotMatch(rule.body, /dashed|dotted/u, rule.selectors.join(", "));
-    assert.doesNotMatch(rule.body, /gradient\(/u, rule.selectors.join(", "));
+    for (const [property, value] of declarations(rule.body)) {
+      if (/^border(?!-radius)/u.test(property)) assert.match(value, /\btransparent\b/u, `${rule.selectors.join(", ")} の ${property}`);
+      assert.doesNotMatch(`${property}: ${value}`, /^(?:outline|box-shadow)\b|gradient\(|--color-(?:bg|busy|accent)-glow/u, `${rule.selectors.join(", ")} の ${property}`);
+    }
   }
-  const busy = rules.find((rule) => rule.selectors.includes(".compose-layout__result[data-busy]::before"));
-  assert.match(busy?.body ?? "", /radial-gradient\(/u);
-  assert.match(busy?.body ?? "", /animation:/u);
+  const busyGlow = rules.find((rule) => rule.conditions.length === 0 && rule.selectors.includes(".compose-layout__result[data-busy]::before"));
+  assert.match(busyGlow?.body ?? "", /radial-gradient\(/u);
 });
