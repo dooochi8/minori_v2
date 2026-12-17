@@ -1,6 +1,7 @@
 import { decodeTextDraft, SEISAKU_OUTPUT_FIELDS, SEISAKU_TEXT_MAX_LENGTH, type SeisakuDraft, type SeisakuOutputField } from "@minori/contracts";
 import type { TextRunReceipt, TextRunState, TextSubmissionResult } from "../text-generation/hooks.js";
 import type { TextClient } from "../text-generation/client.js";
+import { textSubmissionKeptInput } from "../text-generation/submission.js";
 import type { TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 
 export interface SeisakuEditor {
@@ -104,7 +105,7 @@ export function reduceSeisakuHandoff(state: SeisakuHandoff, event: SeisakuHandof
   if (event.type === "confirm") return state.activity === "unknown" ? { ...state, activity: "confirming" } : state;
   if (event.type === "finished") {
     if (event.result.kind === "acceptance_unknown" || (event.result.kind === "rejected" && event.result.reason === "busy" && state.activity === "confirming")) return { ...state, activity: "unknown" };
-    if ((event.result.kind === "quota_rejected" || event.result.kind === "suspended_rejected") && event.result.retry === "storage_blocked") return { ...state, activity: "blocked" };
+    if (textSubmissionKeptInput(event.result) && event.result.retry === "storage_blocked") return { ...state, activity: "blocked" };
     if (event.result.kind === "accepted") return state;
     return event.result.kind === "superseded" ? { kind: "idle" } : state.previous ?? { kind: "idle" };
   }

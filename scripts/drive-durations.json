@@ -11,6 +11,7 @@
   "ai-mail-generate": 6,
   "ai-mail-generate-error": 5,
   "ai-mail-order": 4,
+  "ai-text-generate-rejected": 12,
   "ai-mail-privacy-hints": 3,
   "ai-mail-regenerate": 8,
   "ai-mail-source-import": 7,

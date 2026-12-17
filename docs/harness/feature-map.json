@@ -425,6 +425,8 @@
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -509,6 +511,8 @@
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -694,6 +698,8 @@
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -762,6 +768,8 @@
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1786,6 +1794,38 @@
           "共有snapshot",
           "再読込前の未保存の編集"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-generation/copy.ts",
+      "usedBy": [
+        "geki",
+        "mail",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-generation/request-rejection-notice.tsx",
+      "usedBy": [
+        "geki",
+        "mail",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     },

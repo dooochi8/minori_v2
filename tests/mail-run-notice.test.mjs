@@ -3,7 +3,8 @@ import { createRequire, register } from "node:module";
 import test from "node:test";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
-const { MailRunNotice, MailRequestRejection } = await import("../apps/client/dist/types/app/mail-compose/generation-notice.js");
+const { MailRunNotice } = await import("../apps/client/dist/types/app/mail-compose/generation-notice.js");
+const { TextRequestRejectionNotice } = await import("../apps/client/dist/types/app/text-generation/request-rejection-notice.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -36,7 +37,7 @@ test("結果待ちは控えめな通知でボタンを出さず、通知のな�
   assert.equal(render({ kind: "manual" }), "");
 });
 
-test("受付されなかった依頼の通知は、表の見出しと本文を注意の枠に出す", () => {
-  const html = renderToStaticMarkup(createElement(MailRequestRejection, { notice: { title: "見出し", message: "本文" }, noticeRef: null }));
-  assert.equal(html, '<section tabindex="-1" class="compose-source compose-source--notice compose-source--error" role="alert"><h2>見出し</h2><p>本文</p></section>');
+test("受付されなかった依頼の通知は、見出しと本文を注意の枠に出す", () => {
+  const html = renderToStaticMarkup(createElement(TextRequestRejectionNotice, { rejection: { kind: "request_rejected", reason: "conflict", retry: "explicit" }, noticeRef: null }));
+  assert.equal(html, '<section tabindex="-1" class="compose-source compose-source--notice compose-source--error" role="alert"><h2>生成の依頼は受け付けられませんでした</h2><p>同じ依頼の受付状態と食い違ったため、生成していません。入力はそのまま残っています。生成ボタンからもう一度生成してください。</p></section>');
 });

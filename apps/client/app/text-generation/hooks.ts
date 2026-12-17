@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { useSearchParams } from "react-router";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, type TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
+import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { webStorage } from "../platform/web-storage.js";
@@ -70,6 +71,11 @@ export function classifyTextSubmissionFailure(failure: { readonly reason: TextCl
   return { kind: "error", reason };
 }
 export type TextSubmissionNotice = { readonly kind: "submitting" } | TextInputKeepingRejection;
+export function useTextRequestRejectionFocus(rejection: TextRequestRejection | null): RefObject<HTMLElement | null> {
+  const region = useRef<HTMLElement>(null);
+  useFocusOnChange(rejection, () => region.current);
+  return region;
+}
 export type TextSubmissionResult<F extends TextFeatureId = TextFeatureId> =
   | { readonly kind: "accepted"; readonly receipt: TextRunReceipt<F> }
   | TextInputKeepingRejection

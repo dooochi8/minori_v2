@@ -6,7 +6,9 @@ import {
   attachMailSource, createMailManualEdit, editMailManualField,
   mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
-import { mailGenerationNotice, mailNoticeAction, mailRequestRejectionNotice } from "../apps/client/dist/types/app/mail-compose/copy.js";
+import { mailGenerationNotice, mailNoticeAction } from "../apps/client/dist/types/app/mail-compose/copy.js";
+import { textRequestRejectionNotice } from "../apps/client/dist/types/app/text-generation/copy.js";
+import { textSubmissionKeptInput } from "../apps/client/dist/types/app/text-generation/submission.js";
 import { classifyTextSubmissionFailure } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
@@ -201,7 +203,7 @@ test("生成の依頼が受付されなかったときは、閲覧の失敗・�
   const viewing = mailGenerationNotice({ kind: "error", reason: "invalid" });
   const unknown = mailGenerationNotice({ kind: "acceptance_unknown", runId: null });
   for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
-    const notice = mailRequestRejectionNotice({ kind: "request_rejected", reason, retry: "explicit" });
+    const notice = textRequestRejectionNotice({ kind: "request_rejected", reason, retry: "explicit" });
     assert.equal(notice.title, "生成の依頼は受け付けられませんでした", reason);
     assert.notEqual(notice.title, viewing.title, reason);
     assert.notEqual(notice.title, unknown.title, reason);
@@ -210,10 +212,19 @@ test("生成の依頼が受付されなかったときは、閲覧の失敗・�
     assert.match(notice.message, /もう一度生成/u, reason);
     assert.doesNotMatch(notice.message, /表示できません|二重/u, reason);
   }
-  const blocked = mailRequestRejectionNotice({ kind: "request_rejected", reason: "invalid", retry: "storage_blocked" });
+  const blocked = textRequestRejectionNotice({ kind: "request_rejected", reason: "invalid", retry: "storage_blocked" });
   assert.match(blocked.message, /生成していません/u);
   assert.doesNotMatch(blocked.message, /もう一度生成/u);
   assert.match(blocked.message, /再試行を停止/u);
+});
+
+test("入力を保つ拒否だけを、生成中・受付・受付不明・ほかの拒否と区別する", () => {
+  for (const kept of [{ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }, { kind: "suspended_rejected", cause: "feature_suspended", retry: "storage_blocked" }, { kind: "request_rejected", reason: "invalid", retry: "explicit" }]) {
+    assert.equal(textSubmissionKeptInput(kept), true, kept.kind);
+  }
+  for (const other of [undefined, { kind: "submitting" }, { kind: "acceptance_unknown" }, { kind: "rejected", reason: "busy" }, { kind: "superseded" }]) {
+    assert.equal(textSubmissionKeptInput(other), false, other?.kind ?? "undefined");
+  }
 });
 
 test("受付されなかった失敗だけを入力を保つ通知にし、受付不明・権限の失敗・受付の再確認・他画面の既定は変えない", () => {

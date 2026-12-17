@@ -7,7 +7,8 @@ import type { GardenState } from "../garden-model";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
-import { textRunAccessDenied, textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { textRunAccessDenied, textSuspensionMessage, useTextGeneration, useTextRequestRejectionFocus, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { TextRequestRejectionNotice } from "../text-generation/request-rejection-notice";
 import { textRunAcceptedPush, type TextRunLocation } from "../text-generation/navigation";
 import { GekiChildrenCountContext, GekiDraftBody } from "./draft-body";
 import { gekiHasUnsavedWork, gekiRunView } from "./model";
@@ -117,6 +118,7 @@ export function GekiComposeForm({
     organizationId: gardenState.selectedGardenId,
     userId,
     onUnauthorized,
+    requestRejection: "keep_input",
     onRunError: (reason) => { if (textRunAccessDenied(reason)) resetAll(); },
   });
   const view = useMemo(() => gekiRunView(generation.state), [generation.state]);
@@ -201,6 +203,8 @@ export function GekiComposeForm({
   }
 
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
+  const requestRejection = submission?.kind === "request_rejected" ? submission : null;
+  const rejectionRegion = useTextRequestRejectionFocus(requestRejection);
 
   if (view.kind === "access_denied") {
     return (
@@ -265,6 +269,7 @@ export function GekiComposeForm({
               ) : null}
             </section>
           ) : null}
+          {requestRejection !== null ? <TextRequestRejectionNotice rejection={requestRejection} noticeRef={rejectionRegion} /> : null}
 
           {editorTarget !== null ? (
             <fieldset className="text-draft-editor-frame" disabled={busy}>
