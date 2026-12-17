@@ -13,6 +13,10 @@ import {
   loadDeploymentConfig,
   loadDevelopmentConfig,
   assertTargetDatabase,
+  classifyMigrationHistory,
+  migrationApplyCommand,
+  migrationHistoryMessage,
+  runWrangler,
   parseCommandLine,
   resolveWranglerEntry,
   validateDeploymentConfig,
@@ -469,7 +473,7 @@ test("production preflight reads the production target and requires the mail Sec
     /必須Secretが未登録です: RESEND_API_KEY/u);
 
   const commands = [];
-  const read = cloudflareRead({ secrets: [...registeredSecrets, { name: "RESEND_API_KEY", type: "secret_text" }] });
+  const read = cloudflareRead({ secrets: secretsFor(productionContract) });
   await assertDeployReady(productionContract, filePath, {
     runReadCommand: async (args) => {
       commands.push(args);
@@ -483,8 +487,110 @@ test("production preflight reads the production target and requires the mail Sec
   ]);
 });
 
+function secretsFor(contract) {
+  return contract.requiredSecrets.map((name) => ({ name, type: "secret_text" }));
+}
+
+function historyOf(names) {
+  return [{ success: true, results: names.map((name) => ({ name })) }];
+}
+
+async function launchesFor(mode, contract, filePath, history) {
+  const launches = [];
+  const outcome = await runWrangler(mode, contract, filePath, {
+    runReadCommand: cloudflareRead({ secrets: secretsFor(contract), history }),
+    launch: async (args, accountId) => {
+      launches.push({ args, accountId });
+      return 0;
+    },
+  }).then((exitCode) => ({ exitCode }), (error) => ({ error }));
+  return { launches, ...outcome };
+}
+
+test("an unapplied migration stops deploy and dry-run before wrangler deploy runs, naming the file and the apply command", async (t) => {
+  for (const contract of Object.values(deploymentContracts)) {
+    const { filePath, directory } = await deploymentFixture(t, contract);
+    await writeFile(path.join(directory, "migrations/0001_next.sql"), "SELECT 1;");
+    for (const mode of ["deploy", "dry-run"]) {
+      const { launches, error } = await launchesFor(mode, contract, filePath, historyOf(["0000_fixture.sql"]));
+      assert.deepEqual(launches, [], `${contract.environment} ${mode} must not launch wrangler deploy`);
+      assert.match(error.message, /未適用のmigrationが1件あります: 0001_next\.sql/u);
+      assert.ok(error.message.includes(migrationApplyCommand(contract)));
+    }
+  }
+});
+
+test("deploy launches wrangler deploy for the named environment only after the history matches, and passes its exit code", async (t) => {
+  for (const contract of Object.values(deploymentContracts)) {
+    const { filePath, directory, config } = await deploymentFixture(t, contract);
+    await writeFile(path.join(directory, "migrations/0001_next.sql"), "SELECT 1;");
+    for (const history of [["0000_fixture.sql", "0001_next.sql", "0002_later.sql"], ["0001_next.sql", "0000_fixture.sql"]]) {
+      const { launches, error } = await launchesFor("deploy", contract, filePath, historyOf(history));
+      assert.deepEqual(launches, []);
+      assert.ok(error instanceof Error);
+    }
+    const applied = await launchesFor("deploy", contract, filePath, historyOf(["0000_fixture.sql", "0001_next.sql"]));
+    assert.equal(applied.exitCode, 0);
+    assert.deepEqual(applied.launches, [{
+      args: ["deploy", "--config", filePath, "--env", contract.environment],
+      accountId: config.account_id,
+    }]);
+  }
+  const { filePath } = await deploymentFixture(t, productionContract);
+  assert.equal(await runWrangler("deploy", productionContract, filePath, {
+    runReadCommand: cloudflareRead({ secrets: secretsFor(productionContract) }),
+    launch: async () => 7,
+  }), 7);
+});
+
+test("an unreadable migration history names a D1 that never had a migration applied", async (t) => {
+  const { filePath } = await deploymentFixture(t, productionContract);
+  const read = cloudflareRead({ secrets: secretsFor(productionContract) });
+  await assert.rejects(assertDeployReady(productionContract, filePath, {
+    runReadCommand: async (args) => {
+      if (args[1] === "execute") throw new Error("no such table: d1_migrations");
+      return read(args);
+    },
+  }), (error) => error.message.includes("読取結果") && error.message.includes("d1_migrations表が無い") && !error.message.includes("no such table"));
+});
+
+test("migration history is told apart: match, unapplied, ahead of the checkout, and diverged", () => {
+  const local = ["0035_a.sql", "0036_b.sql"];
+  assert.deepEqual(classifyMigrationHistory(local, local), { kind: "match" });
+  assert.deepEqual(classifyMigrationHistory(local, []), { kind: "pending", names: local });
+  assert.deepEqual(classifyMigrationHistory(local, ["0035_a.sql"]), { kind: "pending", names: ["0036_b.sql"] });
+  assert.deepEqual(classifyMigrationHistory(local, [...local, "0037_c.sql", "0038_d.sql"]),
+    { kind: "ahead", names: ["0037_c.sql", "0038_d.sql"] });
+  for (const applied of [
+    ["0036_b.sql", "0035_a.sql"], ["0035_a.sql", "0035_a.sql"], [...local, "0036_b.sql"],
+    [...local, "0037_c.sql", "0037_c.sql"], [...local, "0036_x.sql"], [...local, "0001_old.sql"],
+    [...local, "0038_d.sql", "0037_c.sql"], [...local, "notes.sql"], ["0035_a.sql", "0036_renamed.sql"],
+  ]) {
+    assert.deepEqual(classifyMigrationHistory(local, applied), { kind: "diverged" }, applied.join(","));
+  }
+});
+
+test("each migration history problem names the D1 and the release docs section", () => {
+  for (const history of [{ kind: "pending", names: ["0036_b.sql"] }, { kind: "ahead", names: ["0037_c.sql"] }, { kind: "diverged" }]) {
+    const message = migrationHistoryMessage(history, productionContract);
+    assert.ok(message.includes("minori-v2-prod"));
+    assert.ok(message.includes("「deploy前のmigrationの確認」"));
+    for (const name of history.names ?? []) assert.ok(message.includes(name));
+  }
+});
+
+test("release docs give the migration check and the exact apply command for each environment", async () => {
+  const releaseDocs = await readFile(new URL("../docs/release.md", import.meta.url), "utf8");
+  assert.match(releaseDocs, /^### deploy前のmigrationの確認$/mu);
+  for (const contract of Object.values(deploymentContracts)) {
+    assert.ok(releaseDocs.includes(migrationApplyCommand(contract)), `${contract.environment} apply command`);
+    const config = path.basename(contract.configPath);
+    assert.ok(releaseDocs.includes(`wrangler d1 execute ${contract.databaseName} --config ${config} --env ${contract.environment} --remote --json --command 'SELECT name FROM d1_migrations ORDER BY id'`),
+      `${contract.environment} history read-back command`);
+  }
+});
+
 test("a D1 ID copied from another environment is refused before any migration history is read", async (t) => {
-  const productionSecrets = [...registeredSecrets, { name: "RESEND_API_KEY", type: "secret_text" }];
   const cases = [
     [productionContract, developmentDatabaseId],
     [developmentContract, productionDatabaseId],
@@ -493,7 +599,7 @@ test("a D1 ID copied from another environment is refused before any migration hi
     const { filePath, config } = await deploymentFixture(t, contract);
     config.env[contract.environment].d1_databases[0].database_id = wrongId;
     await writeFile(filePath, JSON.stringify(config));
-    const read = cloudflareRead({ secrets: productionSecrets });
+    const read = cloudflareRead({ secrets: secretsFor(productionContract) });
     await assert.rejects(assertDeployReady(contract, filePath, {
       runReadCommand: async (args) => {
         assert.notEqual(args[1], "execute", "migration history must not be read for a mismatched D1");
