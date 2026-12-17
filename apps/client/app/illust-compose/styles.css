@@ -1,9 +1,6 @@
 .illust-compose-result > h2 {
   margin: 0;
-  color: var(--app-heading);
-  font-family: var(--font-heading);
-  font-size: var(--compose-heading-size);
-  font-weight: var(--font-weight-heading);
+  font-size: var(--font-size-card-title);
   line-height: 1.5;
 }
 

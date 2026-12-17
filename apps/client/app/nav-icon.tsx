@@ -1,3 +1,4 @@
+import { StrokeIcon } from "./line-icon";
 import type { NavDestination } from "./app-navigation";
 
 const NAV_ICON_PATHS: Readonly<Record<NavDestination, string>> = {
@@ -9,19 +10,5 @@ const NAV_ICON_PATHS: Readonly<Record<NavDestination, string>> = {
 };
 
 export function NavIcon({ name }: { readonly name: NavDestination }) {
-  return (
-    <svg
-      className="nav-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={NAV_ICON_PATHS[name]} />
-    </svg>
-  );
+  return <StrokeIcon d={NAV_ICON_PATHS[name]} className="nav-icon" />;
 }

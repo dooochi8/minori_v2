@@ -1,7 +1,7 @@
 import { useCallback, useId, useRef } from "react";
 import { motion, MotionConfig, useMotionValueEvent, useScroll, type MotionValue } from "motion/react";
 
-import { aiAppMark } from "../app-shell-model";
+import { LineIcon } from "../line-icon";
 import { EASE_OUT, MOTION_BASE_SECONDS } from "../motion-tokens";
 import { featureLabel } from "./components";
 import { AI_RUN_FEATURE_IDS, type AiRunFeatureId } from "./model";
@@ -11,12 +11,12 @@ interface FeatureOption {
   readonly key: string;
   readonly feature: AiRunFeatureId | null;
   readonly label: string;
-  readonly mark: string;
+  readonly icon: AiRunFeatureId | "all";
 }
 
 const FEATURE_OPTIONS: readonly FeatureOption[] = [
-  { key: "all", feature: null, label: "すべて", mark: "★" },
-  ...AI_RUN_FEATURE_IDS.map((id) => ({ key: id, feature: id, label: featureLabel(id), mark: aiAppMark(id) })),
+  { key: "all", feature: null, label: "すべて", icon: "all" },
+  ...AI_RUN_FEATURE_IDS.map((id) => ({ key: id, feature: id, label: featureLabel(id), icon: id })),
 ];
 
 const SELECTION_TRANSITION = { duration: MOTION_BASE_SECONDS, ease: EASE_OUT };
@@ -109,7 +109,7 @@ export function FeatureCarousel({
                   {selected === option.feature ? (
                     <motion.span layoutId={`${groupId}-selected`} className="feature-carousel__selected" />
                   ) : null}
-                  <span className="feature-carousel__glyph">{option.mark}</span>
+                  <span className="feature-carousel__glyph"><LineIcon name={option.icon} /></span>
                 </span>
                 <span className="feature-carousel__name">{option.label}</span>
               </label>
