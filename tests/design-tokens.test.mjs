@@ -51,7 +51,7 @@ const LEGACY = [
 
 const LIGHT_ONLY = {
   "--color-accent-glow": {
-    reason: "起動演出のマーク本体のグラデーションと周りの光（aria-hidden の装飾）にだけ使う。文字のコントラストに関わらないので、ダークでも同じ暖色の光でよい。暗い面で文字の後ろに置く光は --color-busy-glow を使う",
+    reason: "起動演出のマーク本体のグラデーションと周りの光（aria-hidden の装飾）にだけ使う。文字のコントラストに関わらないので、ダークでも同じ暖色の光でよい。生成中の文字の上を流れる光は、ダークの値を持つ --color-busy-glow を使う",
     places: ["launch-intro/"],
   },
 };
@@ -138,7 +138,7 @@ test("dark と system で上書きの値が違うと落ちる", () => {
 });
 
 test("ダークの上書きが、ダークの値のない例外のトークンを参照すると落ちる", () => {
-  const borrowed = tokens.replaceAll("--color-busy-glow: #4A3020;", "--color-busy-glow: color-mix(in srgb, var(--color-accent-glow) 40%, transparent);");
+  const borrowed = tokens.replaceAll("--color-busy-glow: #FFF1E6;", "--color-busy-glow: color-mix(in srgb, var(--color-accent-glow) 40%, transparent);");
   assert.deepEqual(darkCoverageProblems(borrowed, LIGHT_ONLY), [
     "dark: --color-busy-glow がダークの値のない --color-accent-glow を参照している",
     "system: --color-busy-glow がダークの値のない --color-accent-glow を参照している",

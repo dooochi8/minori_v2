@@ -18,7 +18,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-surface) 72%, transparent), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-busy-glow) 60%, transparent), transparent);
   transform: translateX(-100%);
   pointer-events: none;
   animation: motion-shimmer var(--motion-shimmer) var(--ease-in-out) infinite;
@@ -33,7 +33,6 @@
 @media (prefers-reduced-motion: reduce) {
   .generation-progress__label::after {
     content: none;
-    animation-name: motion-fade;
   }
 }
 

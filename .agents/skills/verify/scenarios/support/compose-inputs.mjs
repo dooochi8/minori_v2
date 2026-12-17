@@ -1,0 +1,26 @@
+export const COMPOSE_FILLS = {
+  geki: async (page) => {
+    await page.getByRole("combobox", { name: /^学年/u }).selectOption("年少（3歳児）");
+    await page.getByRole("textbox", { name: /^子どもの人数/u }).fill("6");
+    await page.getByRole("combobox", { name: /^台本の長さ/u }).selectOption("5分程度");
+    await page.getByRole("textbox", { name: /^物語のテーマ/u }).fill("みんなで大きなかぶを抜く");
+  },
+  seisaku: async (page) => {
+    await page.getByRole("textbox", { name: /^素材/u }).fill("落ち葉、画用紙、のり");
+    await page.getByRole("textbox", { name: /^対象年齢/u }).fill("3〜4歳");
+    await page.getByRole("textbox", { name: /^季節/u }).fill("秋");
+  },
+  youroku: async (page) => {
+    await page.getByRole("combobox", { name: /^学年/u }).selectOption("年長");
+    await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
+    await page.getByRole("textbox", { name: /^前年度記録/u }).fill("去年は積み木を一人で積んで崩していた。");
+  },
+  nurie: async (page) => {
+    await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
+    await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");
+  },
+  illust: async (page) => {
+    await page.getByRole("textbox", { name: /^内容/u }).fill("園庭の大きな木");
+    await page.getByRole("textbox", { name: /^画風/u }).fill("やわらかい水彩");
+  },
+};

@@ -14,7 +14,7 @@
   --color-accent-ink: #894C30;
   --color-accent-weak: #FFE3CC;
   --color-accent-glow: #FFC79A;
-  --color-busy-glow: var(--color-accent-glow);
+  --color-busy-glow: #FFFFFF;
   --color-on-accent: #FFFFFF;
   --color-ok: #3D7330;
   --color-ok-ink: #335A24;
@@ -155,7 +155,7 @@
 html[data-theme="dark"] {
   --color-bg: #251F1C;
   --color-bg-glow: #3A2B22;
-  --color-busy-glow: #4A3020;
+  --color-busy-glow: #FFF1E6;
   --color-surface: #302824;
   --color-surface-soft: #41342D;
   --color-ink: #FAF8F5;
@@ -211,7 +211,7 @@ html[data-theme="dark"] {
   html[data-theme="system"] {
     --color-bg: #251F1C;
     --color-bg-glow: #3A2B22;
-    --color-busy-glow: #4A3020;
+    --color-busy-glow: #FFF1E6;
     --color-surface: #302824;
     --color-surface-soft: #41342D;
     --color-ink: #FAF8F5;

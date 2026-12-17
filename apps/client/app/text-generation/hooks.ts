@@ -8,6 +8,7 @@ import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.j
 import { useLatest } from "../platform/use-latest.js";
 import { webStorage } from "../platform/web-storage.js";
 import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextFeatureAvailability, type TextScope } from "./client.js";
+import { textRunGenerating } from "./submission.js";
 
 const textRunTargetBrand: unique symbol = Symbol("text-run-target");
 export interface TextRunTarget<F extends TextFeatureId = TextFeatureId> {
@@ -316,7 +317,8 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
   return { client, state, runId, available: availability.session === session && availability.value === "available",
     suspended: availability.session === session && availability.value === "suspended",
-    busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && (state.submission?.kind === "submitting" || !["succeeded", "failed", "cancelled"].includes(state.run.status))),
+    generating: textRunGenerating(state),
+    busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || textRunGenerating(state),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, false, sendOptions),
     regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation,
     unknownRecovery,
