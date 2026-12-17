@@ -8,9 +8,11 @@ import {
   type SessionState,
 } from "./app-shell-model";
 import {
+  NAV_PILL_REST,
   navItems,
   navOriginState,
   navPillOffset,
+  navPillStart,
   readNavOrigin,
   type NavItem,
 } from "./app-navigation";
@@ -173,16 +175,14 @@ function SessionActivityLink({
 const PILL_TRANSITION = { duration: MOTION_BASE_SECONDS, ease: EASE_OUT };
 
 function NavPill({ from }: { readonly from: number }) {
-  const reduceMotion = useReducedMotion();
-  const sliding = from !== 0;
-  const initial = !sliding ? false : reduceMotion ? { opacity: 0 } : { x: `${from * 100}%`, opacity: 0.6 };
+  const reduceMotion = useReducedMotion() ?? false;
   return (
     <motion.span
       className="nav-pill"
       aria-hidden="true"
-      data-nav-pill-from={sliding ? from : undefined}
-      initial={initial}
-      animate={{ x: 0, opacity: 1 }}
+      data-nav-pill-from={from === 0 ? undefined : from}
+      initial={navPillStart(from, reduceMotion)}
+      animate={NAV_PILL_REST}
       transition={PILL_TRANSITION}
     />
   );
