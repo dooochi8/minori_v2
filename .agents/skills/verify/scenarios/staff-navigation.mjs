@@ -30,6 +30,15 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
 }
 
 async function openSettings(page) {
+  console.error("---- openSettings");
+  try { return await openSettingsInner(page); } catch (error) {
+    console.error(`DIAG url=${page.url()}`);
+    console.error(`DIAG body=${(await page.locator("body").innerText().catch((e) => String(e))).slice(0, 1500)}`);
+    throw error;
+  }
+}
+
+async function openSettingsInner(page) {
   const gardens = gardensFetched(page);
   const [, count] = await Promise.all([gardens, (async () => {
     await visibleNavigation(page).getByRole("link", { name: "設定", exact: true }).click();
@@ -42,6 +51,15 @@ async function openSettings(page) {
 
 export default async function staffNavigation(scenario) {
   const { page, step, seed, addMember, expect } = scenario;
+  const t0 = Date.now();
+  const log = (kind, r, extra = "") => { if (r.url().includes("/api/")) console.error(`[${Date.now() - t0}ms] ${kind} ${r.method()} ${new URL(r.url()).pathname} ${extra}`); };
+  page.on("request", (r) => log("request", r));
+  page.on("requestfinished", async (r) => log("finished", r, String((await r.response())?.status())));
+  page.on("response", (r) => log("response", r.request(), String(r.status())));
+  page.on("requestfailed", (r) => log("failed", r, r.failure()?.errorText));
+  page.on("console", (m) => console.error(`[${Date.now() - t0}ms] console.${m.type()} ${m.text()}`));
+  page.on("pageerror", (e) => console.error(`[${Date.now() - t0}ms] pageerror ${e.message}`));
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) console.error(`[${Date.now() - t0}ms] nav ${f.url()}`); });
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const staff = await seed({ verified: true, name: "検証 保育士" });
   const admin = await seed({ verified: true, name: "検証 主任" });
