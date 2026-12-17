@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { cssRules, splitTopLevel } from "./helpers/css-rules.mjs";
 import { contrastRatio, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
 const [styles, tokens, invitation, results] = await Promise.all([
@@ -34,8 +36,6 @@ test("新画面は共通tokenへ接続し、旧色直書きとMincho指定を持
   for (const source of [invitation, results]) {
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}|rgb\(/iu);
     assert.doesNotMatch(source, /Hiragino Mincho|Yu Mincho|serif/u);
-    assert.match(source, /var\(--font-(?:primary|heading|size-[a-z-]+)\)/u);
-    assert.doesNotMatch(source, /h[12][^{}]*\{[^}]*font-family:\s*var\(--font-(?:primary|body)\)/u);
     assert.match(styles, /:focus-visible/u);
     assert.match(source, /@media \(hover: hover\) and \(pointer: fine\)/u);
     assert.match(source, /@media \(max-width:/u);
@@ -60,4 +60,26 @@ test("新画面の操作部は44px以上で、招待入力は16pxかつ状態別
     assert.match(source, /:focus-visible/u);
   }
   assert.match(invitation, /\.management-field input,[\s\S]*?font-size:\s*1rem/u);
+});
+
+const appDirectory = new URL("../apps/client/app/", import.meta.url);
+const allCss = readdirSync(appDirectory, { recursive: true })
+  .filter((file) => file.endsWith(".css"))
+  .map((file) => [file, readFileSync(new URL(file, appDirectory), "utf8")]);
+const headingSubject = (selector) => /^h[1-6](?=[:.[]|$)/u.test(splitTopLevel(selector, /[\s>+~]/u).at(-1) ?? "");
+
+test("見出しは画面ごとに書体を差し替えず、大きさは見出しの段のトークンで決める", () => {
+  const fontOverrides = [];
+  const rawSizes = [];
+  for (const [file, source] of allCss) {
+    for (const { selectors, body } of cssRules(source)) {
+      const headings = selectors.filter(headingSubject);
+      if (headings.length === 0 || (file === "styles.css" && selectors.join() === "h1,h2,h3")) continue;
+      if (/(?:^|[;\s])font(?:-family)?\s*:/u.test(body)) fontOverrides.push(`${file}: ${headings.join(", ")}`);
+      const size = body.match(/(?:^|[;\s])font-size\s*:\s*([^;]+)/u)?.[1].trim();
+      if (size !== undefined && !/^var\(--font-size-[a-z-]+\)$/u.test(size)) rawSizes.push(`${file}: ${headings.join(", ")} ${size}`);
+    }
+  }
+  assert.deepEqual(fontOverrides, []);
+  assert.deepEqual(rawSizes, ["styles.css: .home-hero h1 clamp(1.5rem, 3vw, 2.25rem)"]);
 });

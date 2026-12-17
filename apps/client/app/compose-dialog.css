@@ -5,9 +5,7 @@
 
 .compose-dialog h2 {
   margin: 0;
-  font-family: var(--font-heading);
-  font-size: 1.2rem;
-  font-weight: var(--font-weight-heading);
+  font-size: var(--font-size-card-title);
   line-height: 1.5;
 }
 

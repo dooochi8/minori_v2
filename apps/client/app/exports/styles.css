@@ -11,7 +11,6 @@
 
 .export-panel h2 {
   margin: 0;
-  color: var(--app-heading);
   font-size: var(--font-size-card-title);
 }
 

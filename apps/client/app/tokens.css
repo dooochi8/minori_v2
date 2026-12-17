@@ -54,9 +54,12 @@
   --font-weight-heading: 900;
   --tracking-heading: 0.01em;
   --font-size-display: clamp(2.6rem, 5.2vw, 4rem);
+  --font-size-display-compact: clamp(2rem, 10.5vw, 3.4rem);
   --font-size-page-title: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
   --font-size-section-title: clamp(1.25rem, 1.05rem + 0.8vw, 1.5rem);
   --font-size-card-title: 1.2rem;
+  --font-size-minor-title: 1.0625rem;
+  --font-size-small-title: 0.95rem;
 
   --radius-card: 1.75rem;
   --radius-control: 1.125rem;
@@ -84,7 +87,6 @@
   --app-inline-target-min: 1.5rem;
   --compose-card-padding: clamp(1.1rem, 3vw, var(--space-card));
   --compose-card-radius: var(--radius-card);
-  --compose-heading-size: 1.3rem;
 
   --primary-main: var(--color-accent);
   --primary-light: var(--color-accent-hover);

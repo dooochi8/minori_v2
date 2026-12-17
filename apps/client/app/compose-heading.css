@@ -3,9 +3,7 @@
 }
 
 .compose-heading h1 {
-  max-width: none;
   font-size: var(--font-size-page-title);
-  line-height: 1.2;
 }
 
 .compose-heading__lede {

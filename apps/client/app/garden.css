@@ -6,7 +6,7 @@
   border: 1px solid var(--app-line);
   border-radius: 1.35rem;
   background: var(--app-surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--app-card-shadow);
 }
 
 .garden-panel--compact {
@@ -44,9 +44,7 @@
 
 .garden-panel__heading h2 {
   margin: 0;
-  color: var(--app-heading);
-  font-family: var(--font-primary);
-  font-size: 1.125rem;
+  font-size: var(--font-size-card-title);
 }
 
 
