@@ -24,7 +24,7 @@ screens: home, garden-application, ops
 
 Preconditions:
 
-- `launch` 済み（`ORGANIZATION_APPLICATIONS=open`）。シナリオが運営者と申請者を `seed` し、運営者は `grantOperator(利用者)` で運営者表に入れる。
+- `launch` 済み（`ORGANIZATION_APPLICATIONS=open`）。シナリオが運営者と申請者を `seed` し、運営者は `await grantOperator(利用者)` で運営者表に入れる。
 
 - **申請から承認まで。** `node scripts/verify-app.mjs run garden-application`。ホームの導線、入力、「審査中」、運営画面での承認と確認、申請者のホームに園が出るまでを残す。
 

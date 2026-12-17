@@ -10,8 +10,8 @@ import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
-import { VERIFY_APP_D1_TOKEN_VAR, executeLocalD1 } from "./verify-app-d1.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
+import { LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
 
 export { repositoryRoot };
 
@@ -63,8 +63,9 @@ export function runPaths(runId, root = repositoryRoot) {
   };
 }
 
-export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synthetic = false, d1Token, aiVars = {}, root = repositoryRoot }) {
+export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synthetic = false, aiVars = {}, root = repositoryRoot }) {
   validateDevelopmentConfig(config);
+  if (typeof entry !== "string" || entry === "") throw new Error("ローカルの API には生成した入口（entry）が要る");
   const local = structuredClone(config);
   local.$schema = path.join(root, "apps/api/node_modules/wrangler/config-schema.json");
   local.account_id = "00000000000000000000000000000001";
@@ -73,7 +74,7 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synt
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
   local.env.development.vars.AUTH_EMAIL_DELIVERY = synthetic ? "test-only" : "unavailable";
-  local.env.development.vars[VERIFY_APP_D1_TOKEN_VAR] = d1Token;
+  local.env.development.secrets.required = [...local.env.development.secrets.required, VERIFY_APP_D1_TOKEN_VAR];
   local.env.development.vars.ORGANIZATION_APPLICATIONS = "open";
   Object.assign(local.env.development.vars, aiVars);
   const database = local.env.development.d1_databases[0];
@@ -94,14 +95,9 @@ function entryModule(root, relative) {
 
 function plainEntrySource(root) {
   return `import worker from ${entryModule(root, "apps/api/src/index.ts")};
-import { handleVerifyAppD1, isVerifyAppD1Request } from ${entryModule(root, "scripts/verify-app-d1.mjs")};
+import { withVerifyAppD1 } from ${entryModule(root, "scripts/verify-app-d1.mjs")};
 
-export default {
-  ...worker,
-  fetch(request, env, context) {
-    return isVerifyAppD1Request(request) ? handleVerifyAppD1(request, env) : worker.fetch(request, env, context);
-  },
-};
+export default withVerifyAppD1(worker);
 `;
 }
 
@@ -112,7 +108,7 @@ export function localEntrySource({ synthetic, root = repositoryRoot }) {
 function syntheticEntrySource(root) {
   const module = (relative) => entryModule(root, relative);
   return `import { createApp } from ${module("apps/api/src/index.ts")};
-import { handleVerifyAppD1, isVerifyAppD1Request } from ${module("scripts/verify-app-d1.mjs")};
+import { withVerifyAppD1 } from ${module("scripts/verify-app-d1.mjs")};
 import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
 import { createGeminiImageAdapter } from ${module("apps/api/src/domain/ai/gemini-image-adapter.ts")};
@@ -184,9 +180,8 @@ const aiAcceptance = {
   }]))),
 };
 
-export default {
+const worker = {
   async fetch(request, env, context) {
-    if (isVerifyAppD1Request(request)) return handleVerifyAppD1(request, env);
     const app = createApp(
       { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
       {
@@ -204,6 +199,8 @@ export default {
     return response;
   },
 };
+
+export default withVerifyAppD1(worker);
 `;
 }
 
@@ -227,12 +224,6 @@ export function accountQuery(email) {
 }
 
 export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
-
-export function parseD1Json(stdout) {
-  const parsed = JSON.parse(stdout);
-  const batches = Array.isArray(parsed) ? parsed : [parsed];
-  return batches.flatMap((batch) => batch.results ?? []);
-}
 
 function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
@@ -361,7 +352,7 @@ function localOptions(run) {
 
 async function latestOutboxUrl(run, kind, recipient) {
   if (!run.synthetic) throw new Error("受信箱は `launch --synthetic` で起動した run だけにある");
-  const [row] = parseD1Json(await executeLocalD1(run, [outboxQuery(kind, recipient)]));
+  const [[row]] = await executeLocalD1(run, [outboxQuery(kind, recipient)]);
   if (!row) throw new Error(`${recipient} 宛ての ${kind} が受信箱にない`);
   return row.url;
 }
@@ -422,7 +413,6 @@ async function launch(options) {
     stateDirectory: paths.stateDirectory,
     logsDirectory: paths.logsDirectory,
     evidenceDirectory: paths.evidenceDirectory,
-    d1Token: randomBytes(32).toString("hex"),
     processes: {},
     seeded: [],
     cleanedAt: null,
@@ -434,8 +424,8 @@ async function launch(options) {
     await mkdir(assetsDirectory);
     const entry = path.join(paths.stateDirectory, "local-entry.mjs");
     await writeFile(entry, localEntrySource({ synthetic }));
-    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, d1Token: run.d1Token, aiVars: aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
-    await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), `AUTH_SECRET=${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
+    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, aiVars: aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
+    await writeFile(path.join(paths.stateDirectory, LOCAL_DEV_VARS_FILE), localDevVars({ authSecret: randomBytes(32).toString("hex"), d1Token: randomBytes(32).toString("hex") }), { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
     await cleanup({ "run-id": runId });
@@ -526,7 +516,7 @@ async function grantExternalAi(run, email) {
 }
 
 async function countAccounts(run, statements) {
-  const accounts = parseD1Json(await executeLocalD1(run, statements)).at(-1)?.accounts;
+  const accounts = (await executeLocalD1(run, statements)).at(-1)[0]?.accounts;
   if (!Number.isInteger(accounts)) throw new Error(`ローカルD1から利用者の件数を読めない: ${JSON.stringify(accounts)}`);
   return accounts;
 }
@@ -739,7 +729,7 @@ async function runScenario(name, options) {
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
     const grantOperator = (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]);
-    const feedbackRows = async (user) => parseD1Json(await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]));
+    const feedbackRows = async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0];
     await playScenario(page, {
       capture,
       run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, feedbackRows, note, options, ...checks }),
