@@ -1,3 +1,5 @@
+import { settleMotion } from "./support/motion.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "runs", "settings", "mail"];
 
@@ -29,12 +31,6 @@ async function currentLink(navigation, name) {
   const link = navigation.locator('a[aria-current="page"]').filter({ hasText: name });
   await link.waitFor();
   return link;
-}
-
-function settle(page) {
-  return page.evaluate(() => Promise.all(document.getAnimations()
-    .filter((animation) => animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
-    .map((animation) => animation.finished)));
 }
 
 async function pillOf(link) {
@@ -312,7 +308,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   await mainLink("AI結果").click();
   const dialog = page.getByRole("dialog", { name: "入力内容を破棄しますか？" });
   await dialog.waitFor();
-  await settle(page);
+  await settleMotion(page);
   const dialogLook = () => dialog.evaluate((element) => ({
     radius: getComputedStyle(element).borderTopLeftRadius,
     backdrop: getComputedStyle(element, "::backdrop").backgroundColor,

@@ -17,7 +17,8 @@ node scripts/verify-app.mjs launch --api-port 18788 --web-port 15174
 
 - run ごとに `.artifacts/verify-app/<runId>/` を作る。`state/` に wrangler 設定、run専用の `AUTH_SECRET`、ローカルD1/R2を置き、migration を適用してから `wrangler dev --local` と `react-router dev` を別プロセスグループで起動する。
 - 既存の `.dev.vars.development`、開発用D1、remote の D1/R2 は使わない。メール配送は `unavailable`。
-- `--synthetic` を付けると、run専用のWorker入口（`state/synthetic-entry.mjs`）を生成して起動する。入口は `apps/api` の `createApp` に、確認メールと招待の配送先としてローカルD1の受信箱 `verify_app_outbox` を、`mail`・`seisaku`・`youroku`・`geki` の実行に合成Providerとローカルのdispatch workerを差し込む。合成Providerは機能ごとに modelId（`synthetic-<機能>`）を分け、その機能の固定の文面を返す。`apps/api` のコード、本番の入口、本番の設定、秘密情報は変えない。生成した入口は cleanup で消える。
+- API は run専用のWorker入口（`state/local-entry.mjs`）で起動する。入口は `apps/api` の入口に、run ごとの d1Token で守ったローカルD1の窓口 `POST /api/__verify-app/d1`（`scripts/verify-app-d1.mjs`）を足す。drive の seed・前提データ・D1 の照合はこの窓口を通し、`wrangler d1 execute --local` を使わない。別プロセスの workerd が同じ SQLite を書くと、API の書き込みと重なった時点で待たずに `SQLITE_BUSY` で落ちるため（HIRANO-762）。窓口は API と同じ D1 を通すので書き込みが順に並ぶ。
+- `--synthetic` を付けると、同じ入口がさらに `apps/api` の `createApp` に、確認メールと招待の配送先としてローカルD1の受信箱 `verify_app_outbox` を、`mail`・`seisaku`・`youroku`・`geki` の実行に合成Providerとローカルのdispatch workerを差し込む。合成Providerは機能ごとに modelId（`synthetic-<機能>`）を分け、その機能の固定の文面を返す。`apps/api` のコード、本番の入口、本番の設定、秘密情報は変えない。生成した入口は cleanup で消える。
 - 準備完了の判定は `GET /api/health` が 200 かつ Web の `/` が 200。120秒で応答がなければ自分で cleanup して失敗する。
 - ポートが使用中なら起動しない。他人やほかの run のインスタンスを操作しないため。
 
@@ -35,7 +36,7 @@ node scripts/verify-app.mjs doctor [--run-id <runId>]
 node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 --role owner
 ```
 
-- 登録は実際の `POST /api/auth/sign-up/email` を通す。メール確認と園の所属は、配送や管理APIがローカルにないため、ローカルD1を直接更新する（`user.email_verified`、`organization`、`organization_states`、`member`、`membership_states`）。
+- 登録は実際の `POST /api/auth/sign-up/email` を通す。メール確認と園の所属は、配送や管理APIがローカルにないため、上の D1 の窓口でローカルD1を直接更新する（`user.email_verified`、`organization`、`organization_states`、`member`、`membership_states`）。
 - 作った利用者のメール・パスワード・園は `run.json` の `seeded` に残り、シナリオの `account()` が最後の利用者を返す。`--as <email>` で選べる。
 - seed は前提づくりであり、登録・メール確認・招待の証跡にしない。
 

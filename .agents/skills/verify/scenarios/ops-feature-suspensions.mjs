@@ -11,7 +11,7 @@ function mailCard(page) {
 export default async function opsFeatureSuspensions({ page, context, step, login, signedInHome, seed, grantOperator, expect }) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const operator = await seed({ verified: true, name: "検証 運営" });
-  grantOperator(operator);
+  await grantOperator(operator);
 
   expect(await login(operator) === 200, "運営者のログインに失敗した");
   await signedInHome();

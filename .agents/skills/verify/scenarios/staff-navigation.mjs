@@ -45,8 +45,8 @@ export default async function staffNavigation(scenario) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const staff = await seed({ verified: true, name: "検証 保育士" });
   const admin = await seed({ verified: true, name: "検証 主任" });
-  addMember(staff, owner.garden, "member");
-  addMember(admin, owner.garden, "admin");
+  await addMember(staff, owner.garden, "member");
+  await addMember(admin, owner.garden, "admin");
 
   await signIn(scenario, staff);
   expect(await managementLink(page).count() === 0, "職員のナビに「園の管理」を出さない");

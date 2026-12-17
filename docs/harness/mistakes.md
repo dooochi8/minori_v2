@@ -286,6 +286,8 @@
 | 2026-12-17 | HIRANO-760 | version-pinned-check | 主色を変えると追随するかの試験が、今の主色の値を文字列で置き換えており、主色を変えると空振りする形だった（thermos 両担当と Opus のレビュー）。宣言を正規表現で置き換え、置き換え先があることも検査した | 文章のみ: どの値を試験に固定するかは試験ごとの判断が要り、静的に判定できない |
 | 2026-12-17 | HIRANO-741 | route-unrouted-in-flight | drive で生成の受付（POST）を page.route で保留し、202 を受けた直後に page.unroute していた。遅い CI でだけ、画面が 202 を受け取れず「実行状況を確認しています」のまま60秒止まった（CI の失敗時の記録で URL に runId が入らないことを確認）。保留の解除と route の取り外しを分け（support/held-acceptance.mjs の release と dispose）、取り外しは画面が結果を出した後にした。compose-motion の既存の同じ書き方も直した | 記録 |
 | 2026-12-17 | HIRANO-761 | hang-without-timeout | #447 で drive シナリオ staff-navigation が waitForResponse で受けた園一覧の応答の finished() を待つ形になり、時間切れがないため、#451 の main の CI で再実行を含め2回 Drive (1/2) が13分で打ち切られた（CI。#453 では通過しており、タイミング次第）。Response.finished() は requestfinished でだけ解決し、取得が本文の途中で中断されると来ないのが最も有力な原因。requestfinished を waitForEvent で待つ形にし、drive-response-body の検査で止めた。検査が止めるのは drive シナリオの応答の finished() だけで、#412 の種類の待ちは捕まえない（直す前のシナリオで検査が失敗、直した後に通過を確認） | ルール化 HIRANO-761 |
+| 2026-12-17 | HIRANO-762 | animation-finished-reject | drive シナリオ shell-navigation-pill が共通の settleMotion を使わず、document.getAnimations() の finished を catch なしで Promise.all に渡す独自の settle を持っていたため、途中で取り消されたアニメーションの AbortError で撮り直しが落ちた（CI）。共通の settleMotion に寄せ、取り消しを含む待ちの試験を足した（直す前の settle で試験が失敗、直した後に通過を確認。実 Chromium でも同じ） | 記録 |
+| 2026-12-17 | HIRANO-762 | cross-process-sqlite-write | drive の seed が別プロセスの wrangler d1 execute --local で、起動中の API と同じローカル D1 の SQLite を書いていたため、書き込みが重なると待たずに SQLITE_BUSY で落ちた（CI）。seed を run ごとの d1Token で守った API の D1 窓口経由にし、drive の D1 を書くプロセスを API の1つにした | 記録 |
 
 ## 集計できていない範囲
 

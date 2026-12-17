@@ -10,6 +10,7 @@ import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
+import { VERIFY_APP_D1_TOKEN_VAR, executeLocalD1 } from "./verify-app-d1.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 
 export { repositoryRoot };
@@ -62,16 +63,17 @@ export function runPaths(runId, root = repositoryRoot) {
   };
 }
 
-export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEntry = null, aiVars = {}, root = repositoryRoot }) {
+export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synthetic = false, d1Token, aiVars = {}, root = repositoryRoot }) {
   validateDevelopmentConfig(config);
   const local = structuredClone(config);
   local.$schema = path.join(root, "apps/api/node_modules/wrangler/config-schema.json");
   local.account_id = "00000000000000000000000000000001";
-  local.main = syntheticEntry ?? path.join(root, "apps/api/src/index.ts");
+  local.main = entry;
   local.assets.directory = assetsDirectory;
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
-  local.env.development.vars.AUTH_EMAIL_DELIVERY = syntheticEntry ? "test-only" : "unavailable";
+  local.env.development.vars.AUTH_EMAIL_DELIVERY = synthetic ? "test-only" : "unavailable";
+  local.env.development.vars[VERIFY_APP_D1_TOKEN_VAR] = d1Token;
   local.env.development.vars.ORGANIZATION_APPLICATIONS = "open";
   Object.assign(local.env.development.vars, aiVars);
   const database = local.env.development.d1_databases[0];
@@ -86,9 +88,31 @@ export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthe
 export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
 export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 
-export function syntheticEntrySource({ root = repositoryRoot } = {}) {
-  const module = (relative) => JSON.stringify(path.join(root, relative));
+function entryModule(root, relative) {
+  return JSON.stringify(path.join(root, relative));
+}
+
+function plainEntrySource(root) {
+  return `import worker from ${entryModule(root, "apps/api/src/index.ts")};
+import { handleVerifyAppD1, isVerifyAppD1Request } from ${entryModule(root, "scripts/verify-app-d1.mjs")};
+
+export default {
+  ...worker,
+  fetch(request, env, context) {
+    return isVerifyAppD1Request(request) ? handleVerifyAppD1(request, env) : worker.fetch(request, env, context);
+  },
+};
+`;
+}
+
+export function localEntrySource({ synthetic, root = repositoryRoot }) {
+  return synthetic ? syntheticEntrySource(root) : plainEntrySource(root);
+}
+
+function syntheticEntrySource(root) {
+  const module = (relative) => entryModule(root, relative);
   return `import { createApp } from ${module("apps/api/src/index.ts")};
+import { handleVerifyAppD1, isVerifyAppD1Request } from ${module("scripts/verify-app-d1.mjs")};
 import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
 import { createGeminiImageAdapter } from ${module("apps/api/src/domain/ai/gemini-image-adapter.ts")};
@@ -162,6 +186,7 @@ const aiAcceptance = {
 
 export default {
   async fetch(request, env, context) {
+    if (isVerifyAppD1Request(request)) return handleVerifyAppD1(request, env);
     const app = createApp(
       { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
       {
@@ -334,18 +359,9 @@ function localOptions(run) {
   return ["--config", run.apiConfig, "--env", "development", "--local", "--persist-to", run.stateDirectory];
 }
 
-function executeD1(run, sql, { json = false } = {}) {
-  const { command, args, cwd } = wranglerCommand(["d1", "execute", DATABASE_NAME, ...localOptions(run), ...(json ? ["--json"] : []), "--command", sql]);
-  const result = spawnSync(command, args, {
-    cwd, encoding: "utf8", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" },
-  });
-  if (result.status !== 0) throw new Error(`ローカルD1の操作が失敗した:\n${result.stderr || result.stdout}`);
-  return result.stdout;
-}
-
 async function latestOutboxUrl(run, kind, recipient) {
   if (!run.synthetic) throw new Error("受信箱は `launch --synthetic` で起動した run だけにある");
-  const [row] = parseD1Json(executeD1(run, outboxQuery(kind, recipient), { json: true }));
+  const [row] = parseD1Json(await executeLocalD1(run, [outboxQuery(kind, recipient)]));
   if (!row) throw new Error(`${recipient} 宛ての ${kind} が受信箱にない`);
   return row.url;
 }
@@ -406,6 +422,7 @@ async function launch(options) {
     stateDirectory: paths.stateDirectory,
     logsDirectory: paths.logsDirectory,
     evidenceDirectory: paths.evidenceDirectory,
+    d1Token: randomBytes(32).toString("hex"),
     processes: {},
     seeded: [],
     cleanedAt: null,
@@ -415,9 +432,9 @@ async function launch(options) {
   try {
     const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
     await mkdir(assetsDirectory);
-    const syntheticEntry = synthetic ? path.join(paths.stateDirectory, "synthetic-entry.mjs") : null;
-    if (syntheticEntry) await writeFile(syntheticEntry, syntheticEntrySource());
-    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, syntheticEntry, aiVars: aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
+    const entry = path.join(paths.stateDirectory, "local-entry.mjs");
+    await writeFile(entry, localEntrySource({ synthetic }));
+    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, d1Token: run.d1Token, aiVars: aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
     await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), `AUTH_SECRET=${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
@@ -482,16 +499,16 @@ async function doctor(options) {
   if (results.some((result) => !result.ok)) process.exitCode = 1;
 }
 
-function addGarden(run, email, { garden, role = "owner" }) {
+async function addGarden(run, email, { garden, role = "owner" }) {
   const organizationId = randomUUID();
-  executeD1(run, seedStatements({
+  await executeLocalD1(run, seedStatements({
     email, verified: false, garden, role, organizationId, memberId: randomUUID(), slug: `verify-${organizationId.slice(0, 8)}`, now: Date.now(),
-  }).join(" "));
+  }));
   return { organizationId, name: garden, role };
 }
 
-function addMembership(run, email, { organizationId, name, role = "member" }) {
-  executeD1(run, membershipStatements({ email, role, organizationId, memberId: randomUUID(), now: Date.now() }).join(" "));
+async function addMembership(run, email, { organizationId, name, role = "member" }) {
+  await executeLocalD1(run, membershipStatements({ email, role, organizationId, memberId: randomUUID(), now: Date.now() }));
   return { organizationId, name, role };
 }
 
@@ -505,11 +522,11 @@ async function currentConsentVersions() {
 
 async function grantExternalAi(run, email) {
   const { EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION } = await loadContracts();
-  executeD1(run, `INSERT OR IGNORE INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) SELECT ${sqlString(randomUUID())}, id, 'external_ai', ${sqlString(EXTERNAL_AI_CONSENT_SCOPE)}, ${sqlString(EXTERNAL_AI_CONSENT_VERSION)}, ${Date.now()} FROM user WHERE email = ${sqlString(email)};`);
+  await executeLocalD1(run, [`INSERT OR IGNORE INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) SELECT ${sqlString(randomUUID())}, id, 'external_ai', ${sqlString(EXTERNAL_AI_CONSENT_SCOPE)}, ${sqlString(EXTERNAL_AI_CONSENT_VERSION)}, ${Date.now()} FROM user WHERE email = ${sqlString(email)};`]);
 }
 
-function countAccounts(run, statements) {
-  const accounts = parseD1Json(executeD1(run, statements.join(" "), { json: true })).at(-1)?.accounts;
+async function countAccounts(run, statements) {
+  const accounts = parseD1Json(await executeLocalD1(run, statements)).at(-1)?.accounts;
   if (!Number.isInteger(accounts)) throw new Error(`ローカルD1から利用者の件数を読めない: ${JSON.stringify(accounts)}`);
   return accounts;
 }
@@ -521,7 +538,7 @@ export function normalizeEmail(email) {
 
 async function createAccount(run, options) {
   const email = normalizeEmail(options.email ?? `verify-${randomUUID()}@example.invalid`);
-  if (options.email !== undefined && countAccounts(run, [accountQuery(email)]) !== 0) {
+  if (options.email !== undefined && await countAccounts(run, [accountQuery(email)]) !== 0) {
     throw new Error(`${email} は既に登録されている。seed は新しい利用者だけを作る。`);
   }
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
@@ -535,10 +552,10 @@ async function createAccount(run, options) {
     throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
   }
   const verified = options.verified === true;
-  if (countAccounts(run, [...seedStatements({ email, verified, garden: null }), accountQuery(email)]) !== 1) {
+  if (await countAccounts(run, [...seedStatements({ email, verified, garden: null }), accountQuery(email)]) !== 1) {
     throw new Error(`登録APIが ${response.status} を返したが ${email} が作られていない。登録APIは回数制限の超過や入力の拒否でも 202 を返す。API のログを見る。`);
   }
-  const garden = typeof options.garden === "string" ? addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
+  const garden = typeof options.garden === "string" ? await addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
   if (options.externalAi !== false) await grantExternalAi(run, email);
   return { email, password, name, verified, garden };
 }
@@ -716,13 +733,13 @@ async function runScenario(name, options) {
   };
 
   try {
-    executeD1(run, AUTH_RATE_LIMIT_RESET);
+    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET]);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
-    const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
-    const feedbackRows = (user) => parseD1Json(executeD1(run, `SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`, { json: true }));
+    const grantOperator = (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]);
+    const feedbackRows = async (user) => parseD1Json(await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]));
     await playScenario(page, {
       capture,
       run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, feedbackRows, note, options, ...checks }),
