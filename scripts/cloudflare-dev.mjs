@@ -9,22 +9,45 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
 export const repositoryRoot = path.resolve(moduleDirectory, "..");
 const apiDirectory = path.join(repositoryRoot, "apps/api");
-export const configPath = path.join(apiDirectory, "wrangler.dev.jsonc");
+const workerFirstRoutes = Object.freeze([
+  "/api/*",
+  "/.well-known/apple-app-site-association",
+]);
 
-export const developmentContract = Object.freeze({
-  environment: "development",
-  workerName: "minori-v2-dev",
-  databaseBinding: "DB",
-  databaseName: "minori-v2-dev",
-  bucketBinding: "FILES",
-  bucketName: "minori-v2-dev-files",
-  requiredSecrets: ["AUTH_SECRET"],
-  emailDeliveryModes: ["unavailable", "resend"],
-  workerFirstRoutes: [
-    "/api/*",
-    "/.well-known/apple-app-site-association",
-  ],
+export const deploymentContracts = Object.freeze({
+  development: Object.freeze({
+    environment: "development",
+    configPath: path.join(apiDirectory, "wrangler.dev.jsonc"),
+    workerName: "minori-v2-dev",
+    databaseBinding: "DB",
+    databaseName: "minori-v2-dev",
+    bucketBinding: "FILES",
+    bucketName: "minori-v2-dev-files",
+    requiredSecrets: Object.freeze(["AUTH_SECRET"]),
+    emailDeliveryModes: Object.freeze(["unavailable", "resend"]),
+    workerFirstRoutes,
+  }),
+  production: Object.freeze({
+    environment: "production",
+    configPath: path.join(apiDirectory, "wrangler.production.jsonc"),
+    workerName: "minori-v2",
+    databaseBinding: "DB",
+    databaseName: "minori-v2-prod",
+    bucketBinding: "FILES",
+    bucketName: "minori-v2-prod-files",
+    requiredSecrets: Object.freeze(["AUTH_SECRET", "RESEND_API_KEY"]),
+    emailDeliveryModes: Object.freeze(["resend"]),
+    workerFirstRoutes,
+  }),
 });
+
+export const developmentContract = deploymentContracts.development;
+export const configPath = developmentContract.configPath;
+
+export function deploymentContract(environment) {
+  assert(Object.hasOwn(deploymentContracts, environment), `知らない環境です: ${environment}`);
+  return deploymentContracts[environment];
+}
 
 const placeholderPattern = /^REPLACE_WITH_/u;
 const accountIdPattern = /^[a-f0-9]{32}$/u;
@@ -46,7 +69,7 @@ export function assertResolvedCloudflareIds(accountId, databaseId) {
   assert(
     !placeholderPattern.test(databaseId ?? "") &&
       databaseIdPattern.test(databaseId ?? ""),
-    "development D1 database IDが未設定または不正です",
+    "D1 database IDが未設定または不正です",
   );
 }
 
@@ -54,14 +77,24 @@ function bindingByName(bindings, name) {
   return bindings.find((binding) => binding.binding === name);
 }
 
-function isHttpsOrigin(value) {
-  return typeof value === "string" && URL.canParse(value) && new URL(value).protocol === "https:";
+function workersDevOriginProblem(value, workerName) {
+  if (typeof value !== "string" || !URL.canParse(value)) return "httpsの固定URLではありません";
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.origin !== value) return "httpsの固定URL（パスなし）ではありません";
+  const labels = url.hostname.split(".");
+  if (labels.length !== 4 || labels[0] !== workerName || labels[2] !== "workers" || labels[3] !== "dev") {
+    return `${workerName}.<account-subdomain>.workers.dev ではありません`;
+  }
+  return undefined;
 }
 
-export function validateDevelopmentConfig(
+export function validateDeploymentConfig(
   config,
+  contract,
   { requireResolvedIds = false } = {},
 ) {
+  const label = contract.environment;
+  assert(config.main === "src/index.ts", "Workerの入口はsrc/index.tsにしてください（試験用の入口をdeployしない）");
   assert(
     config.observability?.redact_query_string === true,
     "認証URLのquery stringをログから除外してください",
@@ -73,72 +106,87 @@ export function validateDevelopmentConfig(
     "Web AssetsはSPA fallbackを使用してください",
   );
 
-  for (const route of developmentContract.workerFirstRoutes) {
+  for (const route of contract.workerFirstRoutes) {
     assert(
       config.assets?.run_worker_first?.includes(route),
       `${route} はSPA fallbackより先にWorkerへ送る必要があります`,
     );
   }
 
-  const environment = config.env?.[developmentContract.environment];
-  assert(environment, "development環境がありません");
+  const environment = config.env?.[contract.environment];
+  assert(environment, `${label}環境がありません`);
   assert(
-    environment.name === developmentContract.workerName,
-    `development Worker名は${developmentContract.workerName}に固定します`,
+    Object.keys(config.env).length === 1,
+    `${label}の設定ファイルに別の環境を入れないでください`,
   );
-  assert(environment.workers_dev === true, "developmentではworkers.devを有効にします");
-  assert(environment.preview_urls === false, "developmentのPreview URLは無効にします");
-  assert(environment.vars?.APP_ENV === "development", "APP_ENVがdevelopmentではありません");
   assert(
-    developmentContract.emailDeliveryModes.includes(environment.vars?.AUTH_EMAIL_DELIVERY),
-    "AUTH_EMAIL_DELIVERYはunavailableかresendにしてください",
+    environment.name === contract.workerName,
+    `${label} Worker名は${contract.workerName}に固定します`,
+  );
+  assert(environment.workers_dev === true, `${label}ではworkers.devを有効にします`);
+  assert(environment.preview_urls === false, `${label}のPreview URLは無効にします`);
+  assert(environment.vars?.APP_ENV === contract.environment, `APP_ENVが${contract.environment}ではありません`);
+  assert(
+    contract.emailDeliveryModes.includes(environment.vars?.AUTH_EMAIL_DELIVERY),
+    `AUTH_EMAIL_DELIVERYは${contract.emailDeliveryModes.join("か")}にしてください`,
   );
   for (const scope of [config, environment]) {
     assert(
       JSON.stringify(scope.secrets?.required) ===
-        JSON.stringify(developmentContract.requiredSecrets),
-      "必須Secretの宣言がdevelopment契約と一致しません",
+        JSON.stringify(contract.requiredSecrets),
+      `必須Secretの宣言が${label}契約と一致しません`,
     );
-    for (const name of developmentContract.requiredSecrets) {
+    for (const name of contract.requiredSecrets) {
       assert(scope.vars?.[name] === undefined, "必須Secretをvarsへ保存しないでください");
     }
   }
 
   const database = bindingByName(
     environment.d1_databases ?? [],
-    developmentContract.databaseBinding,
+    contract.databaseBinding,
   );
-  assert(database, `${developmentContract.databaseBinding} D1 bindingがありません`);
+  assert(database, `${contract.databaseBinding} D1 bindingがありません`);
   assert(
-    database.database_name === developmentContract.databaseName,
-    "development D1名が想定と一致しません",
+    database.database_name === contract.databaseName,
+    `${label} D1名が想定と一致しません`,
   );
-  assert(database.remote === false, "local devでremote D1へ接続しないでください");
+  assert(database.remote === false, "remote: trueにしないでください（wrangler devがCloudflare上のD1を読み書きする）");
 
   const bucket = bindingByName(
     environment.r2_buckets ?? [],
-    developmentContract.bucketBinding,
+    contract.bucketBinding,
   );
-  assert(bucket, `${developmentContract.bucketBinding} R2 bindingがありません`);
+  assert(bucket, `${contract.bucketBinding} R2 bindingがありません`);
   assert(
-    bucket.bucket_name === developmentContract.bucketName,
-    "development R2名が想定と一致しません",
+    bucket.bucket_name === contract.bucketName,
+    `${label} R2名が想定と一致しません`,
   );
-  assert(bucket.remote === false, "local devでremote R2へ接続しないでください");
+  assert(bucket.remote === false, "remote: trueにしないでください（wrangler devがCloudflare上のR2を読み書きする）");
 
   if (requireResolvedIds) {
     assertResolvedCloudflareIds(config.account_id, database.database_id);
-    assert(
-      environment.vars.AUTH_EMAIL_DELIVERY !== "resend" || isHttpsOrigin(environment.vars.AUTH_TRUSTED_ORIGIN),
-      "AUTH_EMAIL_DELIVERYがresendのときは、AUTH_TRUSTED_ORIGINをhttpsの固定URLへ置換してください（招待メールのリンクに使う）",
-    );
+    if (environment.vars.AUTH_EMAIL_DELIVERY === "resend") {
+      const problem = workersDevOriginProblem(environment.vars.AUTH_TRUSTED_ORIGIN, contract.workerName);
+      assert(
+        problem === undefined,
+        `AUTH_EMAIL_DELIVERYがresendのときは、AUTH_TRUSTED_ORIGINを${label}の固定URLへ置換してください（確認・招待メールのリンクに使う）: ${problem}`,
+      );
+    }
   }
 
   return { database, bucket, environment };
 }
 
-export async function loadDevelopmentConfig(filePath = configPath) {
+export async function loadDeploymentConfig(filePath) {
   return JSON.parse(await readFile(filePath, "utf8"));
+}
+
+export function loadDevelopmentConfig() {
+  return loadDeploymentConfig(developmentContract.configPath);
+}
+
+export function validateDevelopmentConfig(config, options) {
+  return validateDeploymentConfig(config, developmentContract, options);
 }
 
 export function resolveWranglerEntry() {
@@ -173,12 +221,33 @@ async function readJson(runReadCommand, args, accountId) {
   }
 }
 
+export async function assertDatabaseTarget(contract, config, database, readCommand) {
+  const databases = await readJson(readCommand, ["d1", "list", "--json"], config.account_id);
+  assert(Array.isArray(databases) && databases.every((row) => typeof row?.name === "string" && typeof row?.uuid === "string"),
+    "D1一覧の応答形式が不正です");
+  const named = databases.filter((row) => row.name === contract.databaseName);
+  assert(named.length === 1, `Cloudflare上に${contract.databaseName}が1つだけある状態ではありません`);
+  assert(named[0].uuid === database.database_id,
+    `database_idがCloudflare上の${contract.databaseName}のIDと一致しません（別環境のIDを貼っていないか確認）`);
+}
+
+function defaultReadCommand(wranglerEntry) {
+  return runWranglerRead.bind(null, wranglerEntry ?? resolveWranglerEntry());
+}
+
+export async function assertTargetDatabase(contract, filePath = contract.configPath, { runReadCommand } = {}) {
+  const config = await loadDeploymentConfig(filePath);
+  const { database } = validateDeploymentConfig(config, contract, { requireResolvedIds: true });
+  await assertDatabaseTarget(contract, config, database, runReadCommand ?? defaultReadCommand());
+}
+
 export async function assertDeployReady(
-  filePath = configPath,
+  contract,
+  filePath = contract.configPath,
   { wranglerEntry, runReadCommand } = {},
 ) {
-  const config = await loadDevelopmentConfig(filePath);
-  const { database } = validateDevelopmentConfig(config, { requireResolvedIds: true });
+  const config = await loadDeploymentConfig(filePath);
+  const { database } = validateDeploymentConfig(config, contract, { requireResolvedIds: true });
 
   const assetDirectory = path.resolve(
     path.dirname(filePath),
@@ -201,13 +270,14 @@ export async function assertDeployReady(
   assert(new Set(migrations.map((name) => Number.parseInt(name, 10))).size === migrations.length,
     "ローカルmigrationの番号が重複しています");
 
-  const readCommand = runReadCommand ?? runWranglerRead.bind(null, wranglerEntry ?? resolveWranglerEntry());
-  const targetArgs = ["--config", path.resolve(filePath), "--env", developmentContract.environment];
+  const readCommand = runReadCommand ?? defaultReadCommand(wranglerEntry);
+  const targetArgs = ["--config", path.resolve(filePath), "--env", contract.environment];
   const secrets = await readJson(readCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
   assert(Array.isArray(secrets) && secrets.every((secret) => typeof secret?.name === "string"), "Secret一覧の応答形式が不正です");
-  for (const name of developmentContract.requiredSecrets) {
+  for (const name of contract.requiredSecrets) {
     assert(secrets.some((secret) => secret.name === name && secret.type === "secret_text"), `必須Secretが未登録です: ${name}`);
   }
+  await assertDatabaseTarget(contract, config, database, readCommand);
 
   // `d1 migrations list` initializes a table; use a read-only SELECT instead.
   const result = await readJson(readCommand, [
@@ -223,19 +293,16 @@ export async function assertDeployReady(
   return config;
 }
 
-async function runWrangler(mode, filePath = configPath) {
+export function wranglerDeployArgs(mode, contract, filePath) {
+  const args = ["deploy", "--config", path.resolve(filePath), "--env", contract.environment];
+  return mode === "deploy" ? args : [...args, "--dry-run"];
+}
+
+async function runWrangler(mode, contract, filePath = contract.configPath) {
   const config = mode === "bundle-check"
-    ? await loadDevelopmentConfig(filePath)
-    : await assertDeployReady(filePath);
-  const args = [
-    resolveWranglerEntry(),
-    "deploy",
-    "--config",
-    path.resolve(filePath),
-    "--env",
-    developmentContract.environment,
-  ];
-  if (mode === "dry-run" || mode === "bundle-check") args.push("--dry-run");
+    ? await loadDeploymentConfig(filePath)
+    : await assertDeployReady(contract, filePath);
+  const args = [resolveWranglerEntry(), ...wranglerDeployArgs(mode, contract, filePath)];
 
   const child = spawn(process.execPath, args, {
     cwd: apiDirectory,
@@ -249,9 +316,9 @@ async function runWrangler(mode, filePath = configPath) {
   process.exitCode = exitCode;
 }
 
-async function runLocalBundleCheck() {
-  const config = await loadDevelopmentConfig();
-  validateDevelopmentConfig(config);
+async function runLocalBundleCheck(contract) {
+  const config = await loadDeploymentConfig(contract.configPath);
+  validateDeploymentConfig(config, contract);
 
   const assetDirectory = path.join(repositoryRoot, "apps/client/build/client");
   await access(path.join(assetDirectory, "index.html"), fsConstants.R_OK);
@@ -264,45 +331,55 @@ async function runLocalBundleCheck() {
   localConfig.account_id = "00000000000000000000000000000001";
   localConfig.main = path.join(apiDirectory, "src/index.ts");
   localConfig.assets.directory = assetDirectory;
-  const database = localConfig.env.development.d1_databases[0];
+  const database = localConfig.env[contract.environment].d1_databases[0];
   database.database_id = "00000000-0000-4000-8000-000000000001";
   database.migrations_dir = path.join(repositoryRoot, "packages/db/drizzle");
 
   const temporaryDirectory = await mkdtemp(
     path.join(os.tmpdir(), "minori-cloudflare-bundle-check-"),
   );
-  const temporaryConfig = path.join(temporaryDirectory, "wrangler.dev.jsonc");
+  const temporaryConfig = path.join(temporaryDirectory, path.basename(contract.configPath));
   try {
     await writeFile(temporaryConfig, `${JSON.stringify(localConfig, null, 2)}\n`);
-    await runWrangler("bundle-check", temporaryConfig);
+    await runWrangler("bundle-check", contract, temporaryConfig);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 }
 
+const commands = Object.freeze(["check", "preflight", "target", "bundle-check", "dry-run", "deploy"]);
+const usage = `使い方: cloudflare-dev.mjs [${commands.join("|")}] [--env development|production]（--envを付けるときはコマンドも書く。--envを省くとdevelopment）`;
+
+export function parseCommandLine(argv) {
+  const [command = "check", ...rest] = argv;
+  assert(commands.includes(command), usage);
+  if (rest.length === 0) return { command, contract: developmentContract };
+  assert(rest.length === 2 && rest[0] === "--env", usage);
+  return { command, contract: deploymentContract(rest[1]) };
+}
+
 async function main() {
-  const command = process.argv[2] ?? "check";
+  const { command, contract } = parseCommandLine(process.argv.slice(2));
   if (command === "check") {
-    validateDevelopmentConfig(await loadDevelopmentConfig());
-    console.log("Cloudflare development設定の構造を確認しました（外部接続なし）。");
+    validateDeploymentConfig(await loadDeploymentConfig(contract.configPath), contract);
+    console.log(`Cloudflare ${contract.environment}設定の構造を確認しました（外部接続なし）。`);
     return;
   }
   if (command === "preflight") {
-    await assertDeployReady();
-    console.log("development deploy前提を確認しました（Secret名とremote D1履歴を読み取り確認）。");
+    await assertDeployReady(contract);
+    console.log(`${contract.environment} deploy前提を確認しました（Secret名とremote D1履歴を読み取り確認）。`);
+    return;
+  }
+  if (command === "target") {
+    await assertTargetDatabase(contract);
+    console.log(`${contract.environment}のD1 IDがCloudflare上の${contract.databaseName}と一致しました。`);
     return;
   }
   if (command === "bundle-check") {
-    await runLocalBundleCheck();
+    await runLocalBundleCheck(contract);
     return;
   }
-  if (command === "dry-run" || command === "deploy") {
-    await runWrangler(command);
-    return;
-  }
-  throw new Error(
-    "使い方: cloudflare-dev.mjs [check|preflight|bundle-check|dry-run|deploy]",
-  );
+  await runWrangler(command, contract);
 }
 
 const invokedPath = process.argv[1]
@@ -310,7 +387,7 @@ const invokedPath = process.argv[1]
   : "";
 if (invokedPath === import.meta.url) {
   main().catch((error) => {
-    console.error(`Cloudflare development設定エラー: ${error.message}`);
+    console.error(`Cloudflare設定エラー: ${error.message}`);
     process.exitCode = 1;
   });
 }

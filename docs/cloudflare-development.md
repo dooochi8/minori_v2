@@ -42,7 +42,7 @@ Cloudflare API TokenはCI・CLIのdeploy資格情報であり、Workerへ渡すS
 
 Wranglerのnamed environmentでは`vars`、Secrets、D1、R2等が自動継承されない。このため`development`内に現在必要なbindingを明示する。後続でSecretを導入するときも同じenvironment内へ明示する。
 
-ローカル開発はD1/R2とも`remote: false`とし、Cloudflare上の開発データを暗黙に読み書きしない。remote resourceを使う確認は別の明示手順として実施する。本番用resourceはこのconfigへ追加せず、別IssueでWorker、D1、R2、Secretsを別名・別IDで定義する。
+ローカル開発はD1/R2とも`remote: false`とし、Cloudflare上の開発データを暗黙に読み書きしない。remote resourceを使う確認は別の明示手順として実施する。本番用resourceはこのconfigへ追加しない。本番のWorker、D1、R2、Secretsは別の設定ファイル`apps/api/wrangler.production.jsonc`に別名で定義し、手順は[リリースとロールバック](release.md)の「本番環境」にある（HIRANO-731）。
 
 ## Preview方針
 
@@ -113,7 +113,7 @@ pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrang
 4. deploy手順5で置換する作業ツリーのconfigで、developmentの`AUTH_EMAIL_DELIVERY`も`resend`へ置換する。この行もコミットしない。
 5. deploy後、固定URLで自分のResend登録アドレスを使って登録し、確認メールが届いてリンクから確認できることを見る。
 
-同じ設定で園への招待メールも送られる（HIRANO-670）。招待リンクは`AUTH_TRUSTED_ORIGIN`から作るので、`resend`のままdeploy手順5の固定URLへの置換を忘れると、メールのリンクが`http://localhost:5173`を指してしまうので、`scripts/cloudflare-dev.mjs`のdeploy前検査が`AUTH_TRUSTED_ORIGIN`がhttpsでないことを理由に止める。
+同じ設定で園への招待メールも送られる（HIRANO-670）。招待リンクは`AUTH_TRUSTED_ORIGIN`から作るので、`resend`のままdeploy手順5の固定URLへの置換を忘れると、メールのリンクが`http://localhost:5173`を指してしまうので、`scripts/cloudflare-dev.mjs`のdeploy前検査が、`AUTH_TRUSTED_ORIGIN`が開発の固定URL（`https://minori-v2-dev.<account-subdomain>.workers.dev`、パスなし）でないことを理由に止める。deploy前検査は、config の D1 `database_id` が Cloudflare 上の`minori-v2-dev`のIDと一致することも`wrangler d1 list --json`で確かめる。
 
 独自ドメインを検証しない間は、Resendに登録したアドレス宛てにしか届かない。T-AUTH-01の20回試験（HIRANO-626）で別のアドレスが要るため、ドメインをResendで検証して`AUTH_EMAIL_FROM`をそのドメインのアドレスへ変える（HIRANO-625）。
 

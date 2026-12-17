@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   assertResolvedCloudflareIds,
   configPath as defaultConfigPath,
+  deploymentContracts,
   developmentContract,
   repositoryRoot,
 } from "./cloudflare-dev.mjs";
@@ -83,6 +84,10 @@ export function resolveTarget(config, options) {
   }
   if (typeof database.database_name !== "string" || typeof database.database_id !== "string") {
     throw new OperatorError(`環境 ${options.environment} の D1 に database_name と database_id がない`);
+  }
+  const contract = Object.hasOwn(deploymentContracts, options.environment) ? deploymentContracts[options.environment] : undefined;
+  if (contract !== undefined && database.database_name !== contract.databaseName) {
+    throw new OperatorError(`環境 ${options.environment} の D1 は ${contract.databaseName} のはずが ${database.database_name} になっている`);
   }
   const target = {
     mode: options.remote ? "remote" : "local",
