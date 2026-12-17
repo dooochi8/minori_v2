@@ -169,7 +169,7 @@ html[data-theme="dark"] {
   --color-on-accent: #2C211D;
   --color-ok: #7CB87C;
   --color-warn: #F5C26B;
-  --color-app-mail: var(--color-accent-ink);
+  --color-app-mail: #F5C9A8;
   --color-app-seisaku: #F5D98A;
   --color-app-nurie: #A9D39A;
   --color-app-illust: #A8C8E6;
@@ -225,7 +225,7 @@ html[data-theme="dark"] {
     --color-on-accent: #2C211D;
     --color-ok: #7CB87C;
     --color-warn: #F5C26B;
-    --color-app-mail: var(--color-accent-ink);
+    --color-app-mail: #F5C9A8;
     --color-app-seisaku: #F5D98A;
     --color-app-nurie: #A9D39A;
     --color-app-illust: #A8C8E6;
