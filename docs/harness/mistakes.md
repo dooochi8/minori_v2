@@ -282,6 +282,7 @@
 | 2026-12-17 | HIRANO-722 | requirements-checksum-missed | 要件の04と09を変えたのに SHA256SUMS.txt を作り直さなかった（thermos のバグ担当と Opus のレビュー）。`pnpm verify` の要件チェックサム試験で失敗する | 一回限り |
 | 2026-12-17 | HIRANO-722 | mixed-error-table | 履歴一覧のエラーコードを Run 詳細・取消の RUN_ERROR_MESSAGES に足し、履歴 router が Run 用のコードも型で受け付けた（thermos の保守性担当）。HISTORY_ERROR_MESSAGES に分けた | 記録 |
 | 2026-12-17 | HIRANO-740 | accent-text-surface-unchecked | 主色を文字に使う箇所（招待カードのリンク）があるのに、試験は主色の文字が 4.5:1 に届かない面（surface-soft・accent-weak）を見ておらず、使い方の側の制約もなかった（thermos 両担当と Opus のレビュー）。リンクを文字用の --app-link に変えた | 記録 |
+| 2026-12-17 | HIRANO-741 | route-unrouted-in-flight | drive で生成の受付（POST）を page.route で保留し、202 を受けた直後に page.unroute していた。遅い CI でだけ、画面が 202 を受け取れず「実行状況を確認しています」のまま60秒止まった（CI の失敗時の記録で URL に runId が入らないことを確認）。保留の解除と route の取り外しを分け（support/held-acceptance.mjs の release と dispose）、取り外しは画面が結果を出した後にした。compose-motion の既存の同じ書き方も直した | 記録 |
 
 ## 集計できていない範囲
 

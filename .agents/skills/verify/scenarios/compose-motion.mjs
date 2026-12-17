@@ -1,3 +1,4 @@
+import { holdAcceptance } from "./support/held-acceptance.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
@@ -97,15 +98,8 @@ export default async function composeMotion({ page, run, step, login, signedInHo
   await step("mail › ボタン「確認へ進む」→ 伏せ字のヒントが軽く下りてくる", { screen: "mail" });
 
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
-  let releaseAcceptance = () => undefined;
-  const acceptanceHeld = new Promise((resolve) => { releaseAcceptance = resolve; });
-  await page.route("**/ai-runs", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    await acceptanceHeld;
-    return route.continue();
-  });
+  const acceptance = await holdAcceptance(page);
   const result = page.locator(".compose-layout__result");
-  const accepted = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/ai-runs") && response.request().method() === "POST");
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click();
   await page.locator(".compose-layout__result[data-busy]").waitFor({ timeout: 5_000 });
   const progress = result.locator(".generation-progress");
@@ -116,14 +110,14 @@ export default async function composeMotion({ page, run, step, login, signedInHo
   expect(firstSeconds === "0秒" || firstSeconds === "1秒", `経過秒は0秒から数えるはず: ${firstSeconds}`);
   await elapsed.getByText(firstSeconds === "0秒" ? "1秒" : "2秒", { exact: true }).waitFor({ timeout: 3_000 });
   await step("mail › ボタン「返信文面を生成」→ 結果を待つ間、「下書きを作っています」に光が流れ、経過秒が進む", { screen: "mail" });
-  releaseAcceptance();
+  const accepted = await acceptance.release();
   expect(sweep.name === "motion-shimmer" && sweep.duration === shimmer, `生成を待つ間、「下書きを作っています」の上を --motion-shimmer の motion-shimmer の光が流れるはず: ${JSON.stringify(sweep)}`);
   expect(await elapsed.getAttribute("aria-hidden") === "true", "毎秒変わる経過秒は読み上げの通知に流さない");
-  expect((await accepted).status() === 202, "生成の受付は202のはず");
-  await page.unroute("**/ai-runs");
+  expect(accepted.status() === 202, "生成の受付は202のはず");
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 60_000 });
+  await acceptance.dispose();
   expect(await result.getAttribute("data-busy") === null && await progress.count() === 0, "結果が出たら生成中の表示を消すはず");
   const timings = await staggerTimings(editor, STAGGERED);
   const staggered = timings.length >= 4 && timings.every((timing) => timing.name === "motion-fade" && timing.duration === base && Math.abs(seconds(timing.delay) - Math.min(timing.index, 7) * seconds(stagger)) < 0.001);
