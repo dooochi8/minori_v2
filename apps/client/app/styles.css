@@ -3,6 +3,7 @@
   background: var(--app-bg);
   font-family: var(--font-body);
   font-synthesis: none;
+  -webkit-tap-highlight-color: var(--tap-highlight);
 }
 
 * { box-sizing: border-box; }
@@ -22,6 +23,24 @@ body {
 button,
 input,
 select { font: inherit; }
+
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary { touch-action: manipulation; }
+
+button,
+.primary-link,
+.app-nav a { -webkit-tap-highlight-color: transparent; }
+
+time { font-variant-numeric: tabular-nums; }
+
+p,
+li,
+dd { text-wrap: pretty; }
 
 h1, h2, h3 {
   color: var(--app-heading);
