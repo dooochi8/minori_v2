@@ -48,8 +48,3 @@ test("押せる部品はダブルタップの拡大待ちをなくし、タッ�
   const prose = base.find((rule) => ["p", "li", "dd"].every((selector) => rule.selectors.includes(selector)));
   assert.match(prose?.body ?? "", /text-wrap:\s*pretty/u);
 });
-
-test("ホームの App の数は日本語で数える", () => {
-  assert.match(home, /\{AI_APPS\.length\}つのApp<\/span>/u);
-  assert.doesNotMatch(home, /\d*\s*Apps<\/span>/u);
-});
