@@ -1,3 +1,5 @@
+import { expectPress, nextFrames, waitForTransform } from "./support/press.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "seisaku", "runs"];
 
@@ -5,17 +7,15 @@ const GARDEN = "検証かえで園";
 const LIFTED = "matrix(1, 0, 0, 1, 0, -2)";
 const CARD_PRESSED = "matrix(0.97, 0, 0, 0.97, 0, 0)";
 const ROW_PRESSED = "matrix(0.985, 0, 0, 0.985, 0, 0)";
+const SURFACE_TRANSITION = "transform 0.1s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.1s cubic-bezier(0.23, 1, 0.32, 1)";
 
-async function transformReaches(page, surface, expected) {
-  const handle = await surface.elementHandle();
-  return page
-    .waitForFunction(([element, value]) => getComputedStyle(element).transform === value, [handle, expected], { timeout: 2000 })
-    .then(() => true, () => false)
-    .finally(() => handle.dispose());
-}
-
-function nextFrames(page) {
-  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+async function transitionOf(surface) {
+  return surface.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const durations = style.transitionDuration.split(", ");
+    const easings = style.transitionTimingFunction.split(/,\s*(?![^()]*\))/u);
+    return style.transitionProperty.split(", ").map((property, index) => `${property} ${durations[index % durations.length]} ${easings[index % easings.length]}`).join(", ");
+  });
 }
 
 async function shadowChanges(page, surface, before) {
@@ -30,10 +30,15 @@ async function shadowOf(surface) {
   return surface.evaluate((element) => getComputedStyle(element).boxShadow);
 }
 
-async function checkSurface({ page, expect, step }, { surface, target, name, screen, pressed, reduced }) {
+async function checkSurface(tools, { surface, target, name, screen, pressed, reduced }) {
+  const { page, expect, step } = tools;
   await page.mouse.move(0, 0);
   await target.scrollIntoViewIfNeeded();
-  expect(await transformReaches(page, surface, "none"), `${name}: 触れていないときは動かないはず`);
+  if (!reduced) {
+    const transition = await transitionOf(surface);
+    expect(transition === SURFACE_TRANSITION, `${name}: 浮き上がりと縮みの動きは --motion-fast の --ease-out のはず: ${transition}`);
+  }
+  expect(await waitForTransform(page, surface, "none"), `${name}: 触れていないときは動かないはず`);
   const resting = await shadowOf(surface);
   const box = await target.boundingBox();
   expect(box !== null, `${name}: 位置が取れない`);
@@ -41,22 +46,14 @@ async function checkSurface({ page, expect, step }, { surface, target, name, scr
   expect(await target.evaluate((element) => element.matches(":hover")), `${name}: マウスが乗っていない`);
   await nextFrames(page);
   const hoverTransform = reduced ? "none" : LIFTED;
-  expect(await transformReaches(page, surface, hoverTransform), `${name}: マウスを乗せたときの transform が ${hoverTransform} にならない`);
+  expect(await waitForTransform(page, surface, hoverTransform), `${name}: マウスを乗せたときの transform が ${hoverTransform} にならない`);
   if (!reduced) {
     expect(await shadowChanges(page, surface, resting), `${name}: マウスを乗せても影が変わらない`);
     await step(`${screen} › ${name}にマウスを乗せる → 2px 浮いて影が深くなる`, { screen, fullPage: false });
   }
-  const url = page.url();
-  await page.mouse.down();
-  expect(await target.evaluate((element) => element.matches(":active")), `${name}: 押している状態（:active）にならない`);
-  await nextFrames(page);
   const pressTransform = reduced ? "none" : pressed;
-  expect(await transformReaches(page, surface, pressTransform), `${name}: 押している間の transform が ${pressTransform} にならない`);
-  await step(reduced ? `reduced-motion の ${screen} › ${name}を押している間 → 浮かず縮まない` : `${screen} › ${name}を押している間 → 少し縮む`, { screen, fullPage: false });
-  await page.mouse.move(0, 0);
-  await page.mouse.up();
-  expect(await transformReaches(page, surface, "none"), `${name}: 離したあと元に戻らない`);
-  expect(page.url() === url, `${name}: 外で離したのに移動した`);
+  const label = reduced ? `reduced-motion の ${screen} › ${name}を押している間 → 浮かず縮まない` : `${screen} › ${name}を押している間 → 少し縮む`;
+  await expectPress(tools, target, `${screen} › ${name}`, { expected: pressTransform, active: true, surface }, { label, screen });
 }
 
 async function generateSeisaku(page) {
@@ -88,12 +85,11 @@ export default async function cardPress({ page, run, step, login, signedInHome, 
 
   const favorite = card.locator(".home-favorite button").first();
   await page.mouse.move(0, 0);
-  expect(await transformReaches(page, card, "none"), "home › カードから離れたら元に戻るはず");
+  expect(await waitForTransform(page, card, "none"), "home › カードから離れたら元に戻るはず");
   const restingCard = await shadowOf(card);
   await favorite.hover();
   expect(await favorite.evaluate((element) => element.matches(":hover")), "home › お気に入りのボタンにマウスが乗っていない");
   await nextFrames(page);
-  await page.waitForTimeout(150);
   expect(await card.evaluate((element) => getComputedStyle(element).transform) === "none" && await shadowOf(card) === restingCard, "home › カードのお気に入りのボタンに乗せてもカードは浮かないはず");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
