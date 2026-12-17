@@ -7,6 +7,7 @@ import {
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
+import { fetchManagementMembers } from "../invitations/model.js";
 
 export type UsageFetchResult =
   | Readonly<{ kind: "ready"; usage: OrganizationUsage }>
@@ -37,6 +38,28 @@ export async function fetchOrganizationUsage(
   return { kind: "ready", usage: value };
 }
 
+export type UsageLoadResult =
+  | Exclude<UsageFetchResult, { kind: "ready" }>
+  | Readonly<{ kind: "ready"; usage: OrganizationUsage; memberNames: ReadonlyMap<string, string> | null }>;
+
+export async function loadUsageWithMemberNames(
+  organizationId: string,
+  userId: string,
+  signal: AbortSignal,
+  request: typeof fetch = fetch,
+): Promise<UsageLoadResult> {
+  const [usage, members] = await Promise.all([
+    fetchOrganizationUsage(organizationId, userId, signal, request),
+    fetchManagementMembers(request, userId, organizationId, signal),
+  ]);
+  if (usage.kind !== "ready") return usage;
+  return {
+    kind: "ready",
+    usage: usage.usage,
+    memberNames: members.kind === "ready" ? new Map(members.members.map((member) => [member.userId, member.name])) : null,
+  };
+}
+
 const MICROS_PER_YEN = 1_000_000;
 
 export function formatUsageYen(micros: number | null): string {
@@ -48,13 +71,16 @@ export function formatUsageYen(micros: number | null): string {
 
 const OTHER_STAFF_LABEL = "ほかの職員";
 
+export const hasOtherStaff = (balances: readonly UsageBalance[], viewerUserId: string) =>
+  balances.some((balance) => balance.user_id !== null && balance.user_id !== viewerUserId);
+
 export function usageScopeLabeler(
   balances: readonly UsageBalance[],
   viewerUserId: string,
   memberNames: ReadonlyMap<string, string>,
 ): (balanceUserId: string | null) => string {
   const others = [...new Set(balances.flatMap((balance) =>
-    balance.user_id === null || balance.user_id === viewerUserId ? [] : [balance.user_id]))];
+    balance.user_id === null || balance.user_id === viewerUserId ? [] : [balance.user_id]))].sort();
   const nameCounts = new Map<string, number>();
   for (const id of others) {
     const name = memberNames.get(id);

@@ -260,6 +260,7 @@ async function readList<T>(
     const response = await request(path, {
       method: "GET",
       credentials: "same-origin",
+      cache: "no-store",
       ...(signal ? { signal } : {}),
     });
     if (response.status === 401) return { kind: "unauthorized" };

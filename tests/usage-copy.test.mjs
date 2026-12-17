@@ -7,7 +7,7 @@ import { isOrganizationUsage, USAGE_PROVIDER_COST_UNIT } from "../packages/contr
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { UsageRecord, UsageUnavailable } = await import("../apps/client/dist/types/app/usage/record.js");
-const { formatUsageYen } = await import("../apps/client/dist/types/app/usage/model.js");
+const { formatUsageYen, loadUsageWithMemberNames } = await import("../apps/client/dist/types/app/usage/model.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -139,4 +139,70 @@ test("同じ名前の職員が2人いるときは番号を添えて見分け、�
   const usage = usageOf([creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf("user-staff-4"), creditOf("user-staff-5")]);
   const html = render(usage, new Map([["user-staff-2", "鈴木"], ["user-staff-4", "鈴木"], ["user-staff-5", "田中"]]));
   assert.deepEqual(scopesOf(html), ["鈴木（1）", "ほかの職員 1", "鈴木（2）", "田中"]);
+});
+
+test("職員の名前を取れなかったときは、ほかの職員の行があれば番号で出している理由と再読み込みを伝える", () => {
+  const missing = "職員の名前を取得できなかったため、ほかの職員は番号で表示しています。";
+  assert.ok(textOf(render(usageOf([creditOf(USER), creditOf("user-staff-2")]), null)).includes(missing));
+  assert.ok(!textOf(render(usageOf([creditOf(USER), creditOf(null)]), null)).includes(missing), "自分と園共通だけなら出さない");
+  assert.ok(!textOf(render(usageOf([creditOf("user-staff-2")]), new Map())).includes(missing), "一覧を取れて名前がないだけなら出さない");
+});
+
+test("番号は利用の並びでなく利用者ごとに決まり、行の順が変わっても同じ人は同じ番号になる", () => {
+  const before = scopesOf(render(usageOf([creditOf("user-staff-3"), creditOf("user-staff-2", "nurie")])));
+  const after = scopesOf(render(usageOf([creditOf("user-staff-2"), creditOf("user-staff-3", "nurie")])));
+  assert.deepEqual(before, ["ほかの職員 2", "ほかの職員 1"]);
+  assert.deepEqual(after, ["ほかの職員 1", "ほかの職員 2"]);
+});
+
+const ORG = "org-1";
+const membersBody = { userId: USER, organizationId: ORG, members: [
+  { membershipId: "membership-2", userId: "user-staff-2", name: "山田 花子", email: "staff2@example.test", role: "member", status: "active" },
+] };
+const loaderRequest = (membersResponse, usageResponse = () => new Response(JSON.stringify(usageOf([creditOf("user-staff-2")])), { status: 200 })) =>
+  async (input) => String(input).endsWith(`/organizations/${ORG}/management/members`) ? membersResponse() : usageResponse();
+
+test("利用状況と職員の一覧を同じ園・同じ利用者で読み、名前の対応を渡す", async () => {
+  const paths = [];
+  const request = async (input, init) => {
+    paths.push([String(input), init.cache]);
+    return loaderRequest(() => new Response(JSON.stringify(membersBody), { status: 200 }))(input);
+  };
+  const result = await loadUsageWithMemberNames(ORG, USER, new AbortController().signal, request);
+  assert.equal(result.kind, "ready");
+  assert.deepEqual([...result.memberNames], [["user-staff-2", "山田 花子"]]);
+  assert.deepEqual(paths.sort(), [
+    [`/api/v1/organizations/${ORG}/management/members`, "no-store"],
+    [`/api/v1/organizations/${ORG}/usage`, "no-store"],
+  ]);
+});
+
+test("職員の一覧だけが失敗・拒否・別人の応答なら、利用状況は出して名前なし（null）にし、ログアウト扱いにしない", async () => {
+  for (const members of [
+    () => new Response("", { status: 503 }),
+    () => new Response("", { status: 401 }),
+    () => new Response("", { status: 403 }),
+    () => new Response(JSON.stringify({ ...membersBody, userId: "user-other" }), { status: 200 }),
+  ]) {
+    const result = await loadUsageWithMemberNames(ORG, USER, new AbortController().signal, loaderRequest(members));
+    assert.equal(result.kind, "ready");
+    assert.equal(result.memberNames, null);
+  }
+});
+
+test("利用状況が読めないときは職員の一覧に関係なく利用状況の結果を返す", async () => {
+  const ok = () => new Response(JSON.stringify(membersBody), { status: 200 });
+  for (const [status, kind] of [[401, "unauthorized"], [403, "forbidden"], [500, "unavailable"]]) {
+    const result = await loadUsageWithMemberNames(ORG, USER, new AbortController().signal, loaderRequest(ok, () => new Response("", { status })));
+    assert.deepEqual(result, { kind });
+  }
+});
+
+test("読み込みを中止したら、職員の一覧だけの中止でも結果を返さず中止として失敗する", async () => {
+  const controller = new AbortController();
+  const aborting = loaderRequest(() => {
+    controller.abort();
+    throw new DOMException("aborted", "AbortError");
+  });
+  await assert.rejects(loadUsageWithMemberNames(ORG, USER, controller.signal, aborting), { name: "AbortError" });
 });

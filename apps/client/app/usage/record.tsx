@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
 
-import { formatUsageYen, usageScopeLabeler } from "./model";
+import { formatUsageYen, hasOtherStaff, usageScopeLabeler } from "./model";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 const featureName = (featureId: string) => CORE6_FEATURES.find((feature) => feature.id === featureId)?.name ?? "AI App";
@@ -31,10 +31,11 @@ const balanceKey = (balance: UsageBalance) => JSON.stringify([balance.user_id, b
 export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
   usage: OrganizationUsage;
   userId: string;
-  memberNames: ReadonlyMap<string, string>;
+  memberNames: ReadonlyMap<string, string> | null;
   onRefresh: () => void;
 }) {
-  const scopeOf = usageScopeLabeler(usage.balances, userId, memberNames);
+  const scopeOf = usageScopeLabeler(usage.balances, userId, memberNames ?? new Map());
+  const namesMissing = memberNames === null && hasOtherStaff(usage.balances, userId);
   const credits = usage.balances.filter((balance) => balance.unit !== USAGE_PROVIDER_COST_UNIT);
   const costs = usage.balances.filter((balance) => balance.unit === USAGE_PROVIDER_COST_UNIT);
   const timestamp = new Intl.DateTimeFormat("ja-JP", {
@@ -58,6 +59,7 @@ export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
           <section aria-labelledby="usage-credit-title">
             <h2 id="usage-credit-title">利用者クレジット</h2>
             <p className="usage-note">残りは、利用枠から使用済みと処理中の分を引いた量です。</p>
+            {namesMissing ? <p className="usage-note">職員の名前を取得できなかったため、ほかの職員は番号で表示しています。「最新の記録を取得」でもう一度読み込めます。</p> : null}
             {credits.length === 0 ? <p>クレジットの記録はありません。</p> : (
               <ul className="usage-grid">{credits.map((balance) => <BalanceCard key={balanceKey(balance)} balance={balance} scope={scopeOf(balance.user_id)} />)}</ul>
             )}
