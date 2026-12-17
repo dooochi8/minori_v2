@@ -7,6 +7,10 @@ export type ArtifactReuseEvent = (typeof ARTIFACT_REUSE_EVENTS)[number];
 
 export const ARTIFACT_REUSE_EVENTS_SQL = ARTIFACT_REUSE_EVENTS.map((event) => `'${event}'`).join(", ");
 
+export const ARTIFACT_USAGE_EVENTS = ["generated", ...ARTIFACT_REUSE_EVENTS] as const;
+
+export const ARTIFACT_USAGE_EVENTS_SQL = ARTIFACT_USAGE_EVENTS.map((event) => `'${event}'`).join(", ");
+
 const ARTIFACT_COPY_EVENT = "copy" satisfies ArtifactReuseEvent;
 
 export function isArtifactCopyEvent(value: unknown): value is typeof ARTIFACT_COPY_EVENT {

@@ -1,3 +1,4 @@
+import { changedRows } from "./sql.js";
 import { liveRunResult } from "./visibility.js";
 
 export const HISTORY_TITLE_PURGE_LIMIT = 500;
@@ -24,13 +25,6 @@ export interface HistoryTitlePurgeReport {
   readonly rounds: number;
 }
 
-function changes(result: D1Result | undefined): number {
-  const changed = result?.meta.changes;
-  if (result?.success !== true || typeof changed !== "number" || !Number.isSafeInteger(changed) || changed < 0) {
-    throw new Error("history title purge result is invalid");
-  }
-  return changed;
-}
 
 export async function purgeExpiredHistoryTitles(
   database: D1Database,
@@ -49,8 +43,8 @@ export async function purgeExpiredHistoryTitles(
       database.prepare(DELETE_TITLE_ONLY_PREFERENCES).bind(now, limits.rows),
       database.prepare(CLEAR_EXPIRED_TITLES).bind(now, limits.rows),
     ]);
-    const deleted = changes(deletedResult);
-    const clearedOnly = changes(clearedResult);
+    const deleted = changedRows(deletedResult, "history title purge");
+    const clearedOnly = changedRows(clearedResult, "history title purge");
     cleared += deleted + clearedOnly;
     if (deleted < limits.rows && clearedOnly < limits.rows) break;
   }

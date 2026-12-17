@@ -34,7 +34,7 @@
 | dispatch_outbox | run、dispatch key UNIQUE、状態、attempt count、lease | P0・実行方式選定 |
 | idempotency_records | 園×本人×operation×key UNIQUE、payload hash、result ID | P0 |
 | quota_reservations | run、期間、unit、上限予約量、pending／settled／released／reconcile | P0 |
-| usage_ledger | 不変の利用・原価・予約関連イベント。正本は下記 | P0 |
+| usage_ledger | 不変の利用・原価・予約関連イベント。正本は下記。06のUsage の730日では消さない（CR-025） | P0 |
 | quota_balances | 台帳／予約から更新する同時実行制御Projection、再構築可能 | P0 |
 | files | 園、所有者、R2 key、用途、bytes、MIME、hash、状態、expiry | P0 |
 | artifacts | AI生成物の型・内容／file、原Run、園、所有者。テキスト結果の本文はai_run_resultsを正本として参照し、複製しない（D-2-1 仮決定A、2026-10-09）。フォーム型のRunだけが持ち、unlimitedの回答は作らない（D-9-2） | P1 |
@@ -47,8 +47,8 @@
 | feedback_submissions | ratingと任意の提供snapshotを分離、同意ID。snapshotは提供から90日で消し、同意の撤回で即時に消す（CR-021） | P1 |
 | export_jobs | 所有範囲、承認状態、job status、file、expiry | P1 |
 | deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する。いまはアカウント削除（scope account、起因 user_request）だけを実装し、取消期限＝purge期限（依頼から30日）。deletion_jobs は user に外部キーを持たず、消した後も削除の記録として残る（CR-022、migration 0033） | P1 |
-| audit_logs | 操作者、操作種別、対象ID、時刻、結果。本文なし | P0 |
-| artifact_usage_events | 週次KPIの記録。園、成果物ID、種類（generated／copy／save／share）、App、時刻だけで、本文・ファイル名・利用者IDを持たない。園×成果物×種類で最初の1件だけ残す。集計はorganization_statesのis_test（運営者が監査つきのCLIで付けるテスト園の印）を除く。保持は06のUsage（本文なし730日）に従う（期限での削除は監査ログと同じく未実装）（CR-024） | P1 |
+| audit_logs | 操作者、操作種別、対象ID、時刻、結果。本文なし。730日を過ぎた行は毎時の定時処理で消す（CR-025） | P0 |
+| artifact_usage_events | 週次KPIの記録。園、成果物ID、種類（generated／copy／save／share）、App、時刻だけで、本文・ファイル名・利用者IDを持たない。園×成果物×種類で保持期間内の最初の1件だけ残す。集計はorganization_statesのis_test（運営者が監査つきのCLIで付けるテスト園の印）を除く。保持は06のUsage（本文なし730日）に従い、730日を過ぎた行は監査ログと同じく毎時の定時処理で消す。週次KPIの計測開始（since）は残っている最古の generated の時刻なので、730日より前の週は計測の途中扱いになる（CR-024、CR-025） | P1 |
 | push_devices／notifications | 本人・端末・通知許可、完了Run、配信状態、event UNIQUE | P1画像通知 |
 | plans／entitlements／subscriptions | 園プラン、人数、機能別枠。初期は無料枠・決済未接続 | P1 |
 | manual_documents／versions／chunks／citations | 園、文書ACL、版、有効状態、本文／検索参照 | P3 |
