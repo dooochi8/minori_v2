@@ -16,7 +16,7 @@ function parseOrigin(value: string): URL | undefined {
   return isBareOrigin ? url : undefined;
 }
 
-export function resolveDevServer(value: string | undefined): string | undefined {
+function resolveDevServer(value: string | undefined): string | undefined {
   if (value === undefined || value === "") return undefined;
   const url = parseOrigin(value);
   if (url === undefined || url.protocol !== "http:" || !LOOPBACK_HOSTS.has(url.hostname)) {
@@ -25,7 +25,7 @@ export function resolveDevServer(value: string | undefined): string | undefined 
   return url.origin;
 }
 
-export function resolveTestflightServer(value: string | undefined): string | undefined {
+function resolveTestflightServer(value: string | undefined): string | undefined {
   if (value === undefined || value === "") return undefined;
   const url = parseOrigin(value);
   if (url === undefined || url.protocol !== "https:" || url.port !== "" || !DEVELOPMENT_WORKER_HOST.test(url.hostname)) {
@@ -45,7 +45,7 @@ export function createConfig(sources: ServerSources): CapacitorConfig {
     appId: "jp.minori.app",
     appName: "minori",
     webDir: "../client/build/client",
-    ...(url ? { server: { url } } : {}),
+    ...(url !== undefined ? { server: { url } } : {}),
   };
 }
 

@@ -11,10 +11,14 @@ App Store Connect と Xcode の操作は、Apple Developer Program に加入し�
 そこで内部配布の build だけは、Capacitor の `server.url` に開発環境の固定 URL（`https://minori-v2-dev.<account-subdomain>.workers.dev`）を入れ、開発環境の Web をそのまま読む。画面と API が同じオリジンになるので、Web と同じ Cookie のログインが使える。
 
 - `pnpm ios:sync:testflight` は `MINORI_IOS_TESTFLIGHT_SERVER_URL` が無いと build の前に止まる。値は `https://minori-v2-dev.<1つのラベル>.workers.dev` のオリジンだけを受け付け、http、ポート、パス、クエリ、利用者情報、ほかのホストは `cap sync` の前に失敗する（`apps/ios/capacitor.config.ts`）。
-- App target の build phase「Reject dev server in Release」（`apps/ios/scripts/check-release-server.py`、macOS の `/usr/bin/python3` で動く）は、Release の build で `capacitor.config.json` の `server` が `{"url": <開発環境の固定 URL>}` 以外のとき（ほかの項目が足された場合を含む）と、`capacitor.config.json` が無いときに失敗させる。ローカルの開発サーバー（`pnpm ios:sync:dev`）のままの Release build もここで止まる。
+- 開発環境を読む build は、Release を写した専用の build 構成 `TestFlightInternal` で作る。設定は Release と同じで、`tests/ios-project-settings.test.mjs` が一致を調べる。
+- App target の build phase「Check server for configuration」（`apps/ios/scripts/check-build-server.py`、macOS の `/usr/bin/python3` で動く）は、構成ごとに `capacitor.config.json` を調べる。
+  - `Release`: `server` があれば失敗する。職員へ配る build や App Store 向けの build は、開発環境もローカルの開発サーバーも読めない。
+  - `TestFlightInternal`: `server` が `{"url": <開発環境の固定 URL>}` ちょうどでなければ失敗する（ほかの項目が足された場合や、画面を中に持つ形を含む）。
+  - どちらも `capacitor.config.json` が無ければ失敗する。`Debug` は止めない。
 - 試験は `tests/ios-dev-server.test.mjs`。
 
-この build は開発環境の画面を読むので、通信できないと開かない。Capacitor は `server.url` のページにも native の bridge を渡すので、開発環境で XSS や誤った deploy があると bridge に届く。今入っている plugin は Capacitor の core だけだが、plugin を足すときはこの内部 build から何が呼べるようになるかを同じ PR で確かめる。ADR-050 のとおり `server.url` は本番の方式にしない。職員へ配る build（[TestFlight の外部配布](testflight-external.md)）は、本番環境（HIRANO-731）と正式な通信方式ができてから、`pnpm ios:sync` の形で作る。開発環境を読む build を外部テスターへ回さないため、upload では **TestFlight Internal Only** を選ぶ（下の「Build の種別」）。
+この build は開発環境の画面を読むので、通信できないと開かない。Capacitor は `server.url` のページにも native の bridge を渡すので、開発環境で XSS や誤った deploy があると bridge に届く。今入っている plugin は Capacitor の core だけだが、plugin を足すときはこの内部 build から何が呼べるようになるかを同じ PR で確かめる。ADR-050 のとおり `server.url` は本番の方式にしない。職員へ配る build（[TestFlight の外部配布](testflight-external.md)）は、本番環境（HIRANO-731）と正式な通信方式ができてから、`pnpm ios:sync` の形で作る。開発環境を読む build を外部テスターへ回さないため、upload では **TestFlight Internal Only** も選ぶ（下の「Build の種別」）。
 
 ## 初回だけの準備
 
@@ -44,28 +48,44 @@ Mac のリポジトリのルートで行う。前提（Node 24、pnpm、Xcode、
 
    `pnpm build` は fresh worktree で `@minori/contracts` などの成果物を作るために要る（[iOS実機・Simulator検証](ios-device-validation.md)）。この build では同梱の Web は使われない。
 
-4. Xcode で `apps/ios/ios/App/App.xcworkspace` を開き、App target > General の Build に、この upload の build 番号（下の「Build 番号」）を入れる。run destination を **Any iOS Device (arm64)** にして Product > Archive を選ぶ。Archive は Release で作られ、build phase の出力に `note: Release build loads the development worker.` が出る。
-5. 終わると Organizer が開く。Archive を選んで **Distribute App** を押し、**TestFlight Internal Only** を選んで upload する。
-6. App Store Connect の TestFlight タブで build が「処理中」から使える状態になるのを待つ（数分から数十分）。`ITSAppUsesNonExemptEncryption` = `false` を `Info.plist` に入れてあるので、輸出コンプライアンスの質問は出ない見込み。出たら止め、HIRANO-641 に記録する。
-7. build を内部グループへ追加する。グループで自動配信を有効にしていれば、処理済みの build は自動で入る。
-8. upload した build の HEAD に `ios-<版>-<build番号>` の注釈付きタグを打って push する（[リリースと戻し方](release.md)）。メッセージに内部配布であることと記録先を書く。例 `git tag -a ios-1.0-2 -m "TestFlight 内部配布（開発環境、記録: HIRANO-641）" HEAD`。
-9. 作業ツリーを戻す。`pnpm ios:sync` で `server` を消し、Team と build 番号の差分は `git checkout -- apps/ios/ios/App/App.xcodeproj/project.pbxproj` で戻す。
+4. Xcode で `apps/ios/ios/App/App.xcworkspace` を開き、App target > Signing & Capabilities で Team が選ばれていることを確かめる（初回だけの準備の1）。`cap sync` の `pod install` が `project.pbxproj` を書き換えたら（Team 以外の差分）、止めて HIRANO-641 に記録する。
+5. `TestFlightInternal` 構成で Archive を作る。build 番号（下の「Build 番号」）はコマンドで渡し、project ファイルは変えない。
+
+   ```bash
+   BUILD_NUMBER=<この upload の build 番号>
+   xcodebuild archive \
+     -workspace apps/ios/ios/App/App.xcworkspace \
+     -scheme App \
+     -configuration TestFlightInternal \
+     -destination 'generic/platform=iOS' \
+     -archivePath "$HOME/Library/Developer/Xcode/Archives/minori-internal-$BUILD_NUMBER.xcarchive" \
+     -allowProvisioningUpdates \
+     CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+   ```
+
+   Team ID はコマンドに書かない（Xcode で選んだ Team が使われる）。出力を Linear やチャットへ貼るときは「秘密を入れない」の節に従う。
+   Xcode の画面で作るときは、Product > Scheme > Edit Scheme の Archive で Build Configuration を `TestFlightInternal` にし、App target の Build に番号を入れてから Product > Archive を選ぶ。Build の番号は作業ツリーだけの変更で、手順10で戻す。スキームの変更は各自の Xcode の設定でコミットされないが、職員向けの Archive の前に Release へ戻す（戻し忘れても `Release` 以外の構成では外部へ回せない種別で上げる手順になる）。
+6. Xcode の Window > Organizer に Archive が出る（出なければ `.xcarchive` をダブルクリックする）。Archive を選んで **Distribute App** を押し、**TestFlight Internal Only** を選んで upload する。
+7. App Store Connect の TestFlight タブで build が「処理中」から使える状態になるのを待つ（数分から数十分）。`ITSAppUsesNonExemptEncryption` = `false` を `Info.plist` に入れてあるので、輸出コンプライアンスの質問は出ない見込み。出たら止め、HIRANO-641 に記録する。
+8. build を内部グループへ追加する。グループで自動配信を有効にしていれば、処理済みの build は自動で入る。
+9. upload した build の HEAD に `ios-<版>-<build番号>` の注釈付きタグを打って push する（[リリースと戻し方](release.md)）。この build の画面は開発環境に deploy 済みの Web なので、メッセージに内部配布であることと、そのときの開発環境の Web の版（`web-*` タグか Cloudflare の version-id）と記録先を書く。例 `git tag -a ios-1.0-2 -m "TestFlight 内部配布（TestFlightInternal、Web: <version-id>、記録: HIRANO-641）" HEAD`。
+10. 作業ツリーを戻す。`pnpm ios:sync` で `server` を消し、Team と build 番号の差分は `git checkout -- apps/ios/ios/App/App.xcodeproj/project.pbxproj` で戻す。
 
 ### Build の種別
 
 | 種別 | 使う場面 | 外部テスター |
 | --- | --- | --- |
-| TestFlight Internal Only | 開発環境を読む内部 build（この文書） | 追加できない。App Store にも出せない |
-| App Store Connect | 職員へ配る build（[TestFlight の外部配布](testflight-external.md)） | 追加できる |
+| TestFlight Internal Only | `TestFlightInternal` 構成の内部 build（この文書） | 追加できない。App Store にも出せない |
+| App Store Connect | `Release` 構成で職員へ配る build（[TestFlight の外部配布](testflight-external.md)） | 追加できる |
 
-内部専用で上げた build は、後から外部グループへ回せない。開発環境を読む build はもともと外部へ回してはいけないので、回せない種別を選んで誤配布を防ぐ。
+内部専用で上げた build は、後から外部グループへ回せない。開発環境を読めるのは `TestFlightInternal` 構成だけで、さらに回せない種別で上げて二重に誤配布を防ぐ。
 
 ### Build 番号
 
 同じ版（`MARKETING_VERSION`、今は `1.0`）の中で、upload する build 番号は内部・外部を通して重ならないようにする。重なると App Store Connect が受け付けない。
 
 - 番号は、App Store Connect の TestFlight タブにある最大の build 番号に1を足した値にする。最初は `1`。
-- 手順4で App target の Build（`CURRENT_PROJECT_VERSION`）に作業ツリーだけで入れ、コミットしない。リポジトリの `CURRENT_PROJECT_VERSION` は `1` のままで、upload した build 番号の正本は App Store Connect と `ios-*` タグ（タグ名とタグが指すコミット）にする。同じ build を作り直すときは、タグのコミットを checkout して同じ番号を入れる。
+- 手順5でコマンドに渡し（画面で作るときは App target の Build に作業ツリーだけで入れ）、コミットしない。リポジトリの `CURRENT_PROJECT_VERSION` は `1` のままで、upload した build 番号の正本は App Store Connect と `ios-*` タグ（タグ名とタグが指すコミット）にする。同じ build を作り直すときは、タグのコミットを checkout して同じ番号を入れる。
 - Organizer の Distribute App で「Manage Version and Build Number」の選択が出たら外す。Xcode に番号を変えさせると、タグの番号と upload した番号がずれる。
 
 ## インストールと更新を確かめる

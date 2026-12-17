@@ -52,7 +52,7 @@ Better Auth が Session に記録する IP アドレスと User-Agent は、Appl
 Xcode の Organizer で Archive を配るとき、**Distribute App → App Store Connect** を選んで upload する。**TestFlight Internal Only** は選ばない。内部専用で upload した build は外部テスターのグループに追加できず、外部配布には上げ直しになる。
 
 - build 番号は upload のたびに上げる。同じ版（`MARKETING_VERSION`）の中で番号が重なると App Store Connect が受け付けない。内部配布の build と番号を共有するので、付け方は [TestFlight の内部配布](testflight-internal.md) の「Build 番号」に合わせ、`ios-<版>-<build番号>` のタグを [リリースと戻し方](release.md) の手順で打つ。
-- 外部へ配る build は画面を中に持つ形にする。Archive の前に `pnpm ios:sync` をやり直し、`grep -c '"server"' apps/ios/ios/App/App/capacitor.config.json` が `0` を出すことを確かめる。開発環境を読む内部 build（`pnpm ios:sync:testflight`）も Release の build phase を通るので、この確認と、Archive の出力に `note: Release build loads the development worker.` が出ていないことの確認を省かない（[TestFlight の内部配布](testflight-internal.md)）。仕組みで止めるには、内部用の build 構成を分ける必要がある。
+- 外部へ配る build は `Release` 構成で Archive する（Xcode の既定）。`Release` の build は `capacitor.config.json` に `server` があると失敗するので、開発環境を読む内部 build（`TestFlightInternal` 構成、[TestFlight の内部配布](testflight-internal.md)）と取り違えない。Archive の前に `pnpm ios:sync` をやり直す。
 - upload の後、App Store Connect の TestFlight タブで build が「処理済み」になり、輸出コンプライアンスの質問が出ないことを確かめる。
 
 ## 外部テスターの扱い

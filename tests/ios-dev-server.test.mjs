@@ -139,8 +139,8 @@ const BUILD_GUARD = fileURLToPath(new URL("apps/ios/scripts/check-build-server.p
 const BUNDLED = { appId: "jp.minori.app", appName: "minori", webDir: "../client/build/client" };
 const ACCEPTED_WORKER_ORIGINS = [
   WORKER_ORIGIN,
-  "https://minori-v2-dev.e.workers.dev",
-  "https://minori-v2-dev.my-example.workers.dev",
+  workerOrigin("minori-v2-dev", "e"),
+  workerOrigin("minori-v2-dev", "my-account-1"),
 ];
 
 async function runBuildGuard(configuration, nativeConfig) {
