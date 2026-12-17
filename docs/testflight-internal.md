@@ -64,7 +64,7 @@ Mac のリポジトリのルートで行う。前提（Node 24、pnpm、Xcode、
    ```
 
    Team ID はコマンドに書かない（Xcode で選んだ Team が使われる）。出力を Linear やチャットへ貼るときは「秘密を入れない」の節に従う。
-   Xcode の画面で作るときは、Product > Scheme > Edit Scheme の Archive で Build Configuration を `TestFlightInternal` にし、App target の Build に番号を入れてから Product > Archive を選ぶ。Build の番号は作業ツリーだけの変更で、手順10で戻す。スキームの変更は各自の Xcode の設定でコミットされないが、職員向けの Archive の前に Release へ戻す（戻し忘れても `Release` 以外の構成では外部へ回せない種別で上げる手順になる）。
+   Xcode の画面で作るときは、Product > Scheme > Edit Scheme の Archive で Build Configuration を `TestFlightInternal` にし、App target の Build に番号を入れてから Product > Archive を選ぶ。Build の番号は作業ツリーだけの変更で、手順10で戻す。スキームの変更は各自の Xcode の設定でコミットされないが、職員向けの Archive の前に Release へ戻す。戻し忘れると、`pnpm ios:sync` の後の Archive は build phase で失敗する。
 6. Xcode の Window > Organizer に Archive が出る（出なければ `.xcarchive` をダブルクリックする）。Archive を選んで **Distribute App** を押し、**TestFlight Internal Only** を選んで upload する。
 7. App Store Connect の TestFlight タブで build が「処理中」から使える状態になるのを待つ（数分から数十分）。`ITSAppUsesNonExemptEncryption` = `false` を `Info.plist` に入れてあるので、輸出コンプライアンスの質問は出ない見込み。出たら止め、HIRANO-641 に記録する。
 8. build を内部グループへ追加する。グループで自動配信を有効にしていれば、処理済みの build は自動で入る。
