@@ -35,6 +35,9 @@ export function validate(spec, files = []) {
     if (spec[key] === undefined || spec[key] === "" || (Array.isArray(spec[key]) && spec[key].length === 0)) problems.push(`${key}: 必須の項目がない。`);
   }
   if (spec.issue !== undefined && !/^HIRANO-\d+$/u.test(spec.issue)) problems.push("issue: HIRANO-123 の形で書く。");
+  for (const key of ["title", "reservation", "remaining"]) {
+    if (spec[key] !== undefined && (typeof spec[key] !== "string" || /\n/u.test(spec[key]))) problems.push(`${key}: 改行を含まない文字列で書く。`);
+  }
   if (spec.pr !== undefined && (spec.pr.strategy !== "stacked" || !spec.pr.base)) problems.push("pr: 積み重ねるときだけ {\"strategy\":\"stacked\",\"base\":\"<下のブランチ>\"} を書く。1イシュー1PR なら書かない。");
   if (spec.completion !== undefined && spec.completion !== "partial") problems.push("completion: PR の外に完了条件が残るときだけ partial を書く。");
   if (spec.completion === "partial" && !spec.remaining) problems.push("remaining: partial のときは、PR の外に残る完了条件を書く。");
@@ -55,10 +58,11 @@ export function validate(spec, files = []) {
 }
 
 function cautions(spec) {
-  const partners = partnersOf(spec).map((partner) => `${partner.issue} が別のセッションで同時に進んでいる（変更予定パス：${partner.paths.map((path) => `\`${path}\``).join("、")}）。着手前の \`parallel-check\` の相手に含める。`);
+  const partners = partnersOf(spec).map((partner) => `${partner.issue} が別のセッションで同時に進んでいる（変更予定パス：${partner.paths.map((path) => `\`${path}\``).join("、")}）。着手前の \`parallel-check\` の相手に含める。予定外のパスに触る必要が出たら、触る前に止まり、Linear の「変更予定パス」を更新して照合し直す。重なるなら親セッションに知らせて待つ。`);
   return [
     ...(spec.serial === true ? ["直列にするパスに触るので、このイシューは単独で進める。"] : []),
     ...partners,
+    ...(partners.length === 0 ? [] : ["並列の試行の記録に使うので、親セッションへ send_message で、PR の URL と、作業を始めた時刻・PR を作った時刻・CI が成功した時刻・マージした時刻（JST）を知らせる。"]),
     ...(spec.pr === undefined ? [] : [`PR は積み重ねる。base は \`${spec.pr.base}\`。下の PR がマージされたら \`node scripts/stack-sync.mjs\` で追従する。`]),
     ...(spec.completion === "partial" ? [`PR の外に完了条件が残る（${spec.remaining}）。PR タイトルに ID を入れず、本文に \`Part of ${spec.issue}\` と書く。`] : []),
     ...(spec.undraft ? [] : ["Draft を外さない。マージも自動マージの予約もしない。レビューの指摘を直したら Draft のまま親セッションへ知らせて止まる。"]),

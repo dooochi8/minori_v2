@@ -25,11 +25,13 @@ test("スキルの例は検査を通り、依頼の共通手順の数行の形�
   assert.match(cautionsOf(out), /- 画面の変更はない。/u);
 });
 
-test("依頼の共通手順の書式と、出力の4行の見出しが一致する", async () => {
+test("依頼の共通手順の書式と、出力の形が一致する", async () => {
   const procedure = await readFile(new URL("../docs/harness/request-procedure.md", import.meta.url), "utf8");
-  const format = procedure.match(/```text\n([\s\S]*?)```/u)[1].split("\n").slice(0, 4).map((line) => line.split(/[ <]/u)[0]);
-  const output = render(example).split("\n").slice(0, 4).map((line) => line.split(" ")[0]);
-  assert.deepEqual(output, format);
+  const format = procedure.match(/```text\n([\s\S]*?)```/u)[1];
+  const escaped = format.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  const pattern = escaped.replace("HIRANO-N", "HIRANO-\\d+").replace("タイトル", ".+").replaceAll(/<[^>]+>/gu, ".+").replace("…", "[^\\n]+(?:\\n- [^\\n]+)*");
+  assert.match(render(example), new RegExp(`^${pattern}$`, "u"));
+  assert.match(render({ ...example, parallelWith: undefined, notes: undefined }), new RegExp(`^${pattern}$`, "u"));
 });
 
 test("手順そのものは出さず、共通手順の文書に任せる", () => {
@@ -44,6 +46,20 @@ test("この件だけの注意がなければ、なしと書く", () => {
   assert.equal(parallelWith.issue, "HIRANO-516");
   assert.equal(notes.length, 1);
   assert.equal(cautionsOf(render(plain)), "- なし\n");
+});
+
+test("1行に収まらない値は、4行の形を壊すので拒む", () => {
+  const problems = validate({ ...example, title: "題\n2行目", reservation: 5, completion: "partial", remaining: ["配列"] }, files);
+  for (const key of ["title", "reservation", "remaining"]) assert.ok(problems.some((problem) => problem.startsWith(`${key}: 改行を含まない文字列`)), key);
+});
+
+test("並列の相手がいれば、予定外のパスの前で止まることと、親セッションへ時刻を知らせることを書く", () => {
+  const text = cautionsOf(render(example));
+  assert.match(text, /予定外のパスに触る必要が出たら、触る前に止まり/u);
+  assert.match(text, /CI が成功した時刻・マージした時刻（JST）を知らせる/u);
+  const { parallelWith, ...alone } = example;
+  assert.equal(parallelWith.issue, "HIRANO-516");
+  assert.doesNotMatch(cautionsOf(render(alone)), /時刻/u);
 });
 
 test("欠けた必須項目を、項目名つきで全部指摘する", () => {

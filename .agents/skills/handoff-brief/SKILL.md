@@ -1,6 +1,6 @@
 ---
 name: handoff-brief
-description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す最初の依頼文を、必要な条件を漏らさずに作る。create_session や send_message で作業を渡す前、並列運用でイシューを割り当てる前に使う。
+description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す最初の依頼文を、依頼の共通手順の数行の形で検査して作る。create_session や send_message で作業を渡す前、並列運用でイシューを割り当てる前に使う。
 ---
 
 # 別セッションへの依頼文を作る
@@ -28,6 +28,6 @@ description: 別のクラウドセッションへ minori_v2 の実装イシュ�
 | `ownerDecisions` | 転送する所有者の判断。「所有者本人の回答」として出力される |
 | `notes` | そのほかイシュー固有の注意（任意） |
 
-`serial`・`parallelWith`・`pr`・`completion`・`undraft: false`・`ownerDecisions`・`notes` は「この件だけの注意」の行になる。何もなければ `- なし`。マージの条件は [GitHub手順の「マージ」](../../../docs/github.md#マージ) で決まっていて、依頼ごとには変えられない（`merge` や `autoMerge` を書くと `✖`）。
+`serial`・`parallelWith`・`pr`・`completion`・`undraft: false`・`ownerDecisions`・`notes` は「この件だけの注意」の行になる。`parallelWith` があると、予定外のパスの前で止まることと、親セッションへ時刻を知らせることも入る。`undraft: true` は何も出さない。何もなければ `- なし`。`title`・`reservation`・`remaining` は改行を含めない。マージの条件は [GitHub手順の「マージ」](../../../docs/github.md#マージ) で決まっていて、依頼ごとには変えられない（`merge` や `autoMerge` を書くと `✖`）。
 
 出力の形は `tests/handoff-brief.test.mjs` が固定している。依頼の数行の形を変えるときは、先に [依頼の共通手順](../../../docs/harness/request-procedure.md) を変え、スクリプトと試験を合わせる。並列の運用は [並列の運用](../../../docs/harness/parallel-sessions.md)。
