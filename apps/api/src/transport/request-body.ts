@@ -2,6 +2,8 @@ export type RequestBody =
   | { readonly kind: "absent" }
   | { readonly kind: "json"; readonly value: unknown };
 
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true });
+
 export async function readBoundedBody(request: Request, maxBytes: number): Promise<RequestBody> {
   const declaredLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
@@ -36,7 +38,7 @@ export async function readBoundedBody(request: Request, maxBytes: number): Promi
     offset += chunk.byteLength;
   }
   try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const text = STRICT_UTF8.decode(bytes);
     return { kind: "json", value: JSON.parse(text) as unknown };
   } catch {
     throw new Error("AUTH_BODY_INVALID");

@@ -6,7 +6,6 @@ import { readBoundedBody, readBoundedJson } from "../dist/transport/request-body
 function invalidUtf8Request() {
   return new Request("http://minori.test/body", {
     method: "POST",
-    headers: { "content-length": "0" },
     body: new Uint8Array([0x80]),
   });
 }
