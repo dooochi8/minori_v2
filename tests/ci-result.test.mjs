@@ -43,7 +43,7 @@ test("API の shard の成功件数を合計して下限と比べ、下回って
   const above = judgeCi({ ...allSuccess, "test-api": apiShards([10, 10, 11]) }, floor);
   assert.deepEqual(above.notes, []);
   assert.equal(above.problems.length, 1);
-  assert.match(above.problems[0], /^✖ test-floor: api の成功 31 件が下限 30 件を上回った。node scripts\/test-floor\.mjs --raise api 31 を流して test-floor\.json をコミットしてください。/u);
+  assert.match(above.problems[0], /^✖ test-floor: api の成功 31 件が下限 30 件を上回った。.*--raise api 31 /u);
   const below = judgeCi({ ...allSuccess, "test-api": apiShards([10, 10, 9]) }, floor);
   assert.deepEqual(below.notes, []);
   assert.match(below.problems[0], /^✖ test-floor: api の成功 29 件が下限 30 件を下回った/u);

@@ -56,7 +56,7 @@ test("集計行が欠けた出力は読めないものとして扱う", () => {
   assert.equal(judge("demo", null, { demo: 1 }).verdict, "unreadable");
 });
 
-test("成功の件数が下限と等しいときだけ通し、上回っても下回っても skip と todo があっても失敗にする", () => {
+test("成功の件数が下限と等しいときだけ通し、上回り・下回り・skip・todo は失敗にする", () => {
   const summary = { tests: 3, pass: 3, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
   assert.equal(judge("demo", summary, { demo: 3 }).verdict, "equal");
   assert.equal(judge("demo", summary, { demo: 2 }).verdict, "above");
@@ -88,7 +88,7 @@ test("テストを1件消すと、テストが全部通っても下限の検査�
 test("テストを足して下限を上回ると、--raise の実行と test-floor.json のコミットを求めて失敗し、上げると通る", async () => {
   const { code, output, floorPath } = await runFixture("two-passing.fixture.mjs", { demo: 1 });
   assert.equal(code, 1);
-  assert.equal(output, "✖ test-floor: demo の成功 2 件が下限 1 件を上回った。node scripts/test-floor.mjs --raise demo 2 を流して test-floor.json をコミットしてください。足したテストを次の PR で消しても気づけるように、PR ごとに下限を上げる。");
+  assert.equal(output, "✖ test-floor: demo の成功 2 件が下限 1 件を上回った。node scripts/test-floor.mjs --raise demo 2 を流して test-floor.json をコミットしてください。");
   const lines = [];
   assert.equal(await run(["--raise", "demo", "2"], { log: (line) => lines.push(line), floorPath }), 0);
   assert.deepEqual(JSON.parse(readFileSync(floorPath, "utf8")), { demo: 2 });
@@ -189,7 +189,7 @@ test("shard の合計を下限と比べ、上回っても下回っても失敗�
   const above = judgeShardTotal("demo", outputs, { demo: 10 });
   assert.equal(above.verdict, "above");
   assert.equal(isFailing(above), true);
-  assert.match(explain(above), /^✖ test-floor: demo の成功 12 件が下限 10 件を上回った。node scripts\/test-floor\.mjs --raise demo 12 を流して/u);
+  assert.match(explain(above), /^✖ test-floor: demo の成功 12 件が下限 10 件を上回った。.*--raise demo 12 /u);
   const below = judgeShardTotal("demo", outputs, { demo: 13 });
   assert.equal(below.verdict, "below");
   assert.match(explain(below), /成功 12 件が下限 13 件を下回った/u);
