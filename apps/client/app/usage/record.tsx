@@ -1,18 +1,18 @@
 import { Link } from "react-router";
 import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
 
-import { formatUsageYen } from "./model";
+import { formatUsageYen, usageScopeLabeler } from "./model";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 const featureName = (featureId: string) => CORE6_FEATURES.find((feature) => feature.id === featureId)?.name ?? "AI App";
 
-function BalanceCard({ balance, userId }: { balance: UsageBalance; userId: string }) {
+function BalanceCard({ balance, scope }: { balance: UsageBalance; scope: string }) {
   const cost = balance.unit === USAGE_PROVIDER_COST_UNIT;
   const format = (value: number) => cost ? formatUsageYen(value) : value.toLocaleString("ja-JP");
   return (
     <li className="usage-card">
       <h3>{featureName(balance.feature_id)}</h3>
-      <p className="usage-scope">{balance.user_id === null ? "園共通" : balance.user_id === userId ? "あなた" : `ユーザーID: ${balance.user_id}`}</p>
+      <p className="usage-scope">{scope}</p>
       <dl className="usage-amounts">
         <div><dt>{cost ? "上限" : "利用枠"}</dt><dd>{format(balance.limit_amount)}</dd></div>
         <div><dt>{cost ? "使用済み（見込み）" : "使用済み"}</dt><dd>{format(balance.consumed_amount)}</dd></div>
@@ -28,11 +28,13 @@ function BalanceCard({ balance, userId }: { balance: UsageBalance; userId: strin
 
 const balanceKey = (balance: UsageBalance) => JSON.stringify([balance.user_id, balance.feature_id, balance.unit]);
 
-export function UsageRecord({ usage, userId, onRefresh }: {
+export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
   usage: OrganizationUsage;
   userId: string;
+  memberNames: ReadonlyMap<string, string>;
   onRefresh: () => void;
 }) {
+  const scopeOf = usageScopeLabeler(usage.balances, userId, memberNames);
   const credits = usage.balances.filter((balance) => balance.unit !== USAGE_PROVIDER_COST_UNIT);
   const costs = usage.balances.filter((balance) => balance.unit === USAGE_PROVIDER_COST_UNIT);
   const timestamp = new Intl.DateTimeFormat("ja-JP", {
@@ -57,7 +59,7 @@ export function UsageRecord({ usage, userId, onRefresh }: {
             <h2 id="usage-credit-title">利用者クレジット</h2>
             <p className="usage-note">残りは、利用枠から使用済みと処理中の分を引いた量です。</p>
             {credits.length === 0 ? <p>クレジットの記録はありません。</p> : (
-              <ul className="usage-grid">{credits.map((balance) => <BalanceCard key={balanceKey(balance)} balance={balance} userId={userId} />)}</ul>
+              <ul className="usage-grid">{credits.map((balance) => <BalanceCard key={balanceKey(balance)} balance={balance} scope={scopeOf(balance.user_id)} />)}</ul>
             )}
           </section>
           <section className="usage-costs" aria-labelledby="usage-cost-title">
@@ -67,7 +69,7 @@ export function UsageRecord({ usage, userId, onRefresh }: {
               <div><dt>原価の合計（見込み）</dt><dd>{formatUsageYen(usage.estimated_cost_jpy_micros)}</dd></div>
               <div><dt>処理中の分</dt><dd>{formatUsageYen(usage.unsettled_reservation_jpy_micros)}</dd></div>
             </dl>
-            <ul className="usage-grid">{costs.map((balance) => <BalanceCard key={balanceKey(balance)} balance={balance} userId={userId} />)}</ul>
+            <ul className="usage-grid">{costs.map((balance) => <BalanceCard key={balanceKey(balance)} balance={balance} scope={scopeOf(balance.user_id)} />)}</ul>
           </section>
           <p className="usage-note">まだ使われていない AI App は表示されません。</p>
         </>

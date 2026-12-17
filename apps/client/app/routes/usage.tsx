@@ -1,5 +1,6 @@
 import "../usage/styles.css";
 
+import type { OrganizationUsage } from "@minori/contracts";
 import { useState } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
@@ -8,6 +9,7 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
+import { fetchManagementMembers, type ManagementMembersFetchResult } from "../invitations/model";
 import { fetchOrganizationUsage, type UsageFetchResult } from "../usage/model";
 import { UsageRecord, UsageUnavailable } from "../usage/record";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
@@ -20,19 +22,30 @@ export function meta() {
   ];
 }
 
+type UsagePanelState =
+  | Readonly<{ kind: "loading" }>
+  | Exclude<UsageFetchResult, { kind: "ready" }>
+  | Readonly<{ kind: "ready"; usage: OrganizationUsage; memberNames: ReadonlyMap<string, string> }>;
+
+const memberNamesOf = (members: ManagementMembersFetchResult): ReadonlyMap<string, string> =>
+  new Map(members.kind === "ready" ? members.members.map((member) => [member.userId, member.name]) : []);
+
 function UsagePanel({ organizationId, userId, onUnauthorized }: {
   organizationId: string;
   userId: string;
   onUnauthorized: () => void;
 }) {
-  const [state, setState] = useState<UsageFetchResult | { kind: "loading" }>({ kind: "loading" });
+  const [state, setState] = useState<UsagePanelState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const unauthorized = useLatest(onUnauthorized);
   useKeyedSubscription(JSON.stringify([organizationId, userId, attempt]), (signal) => {
-    void fetchOrganizationUsage(organizationId, userId, signal).then((result) => {
+    void Promise.all([
+      fetchOrganizationUsage(organizationId, userId, signal),
+      fetchManagementMembers(fetch, userId, organizationId, signal),
+    ]).then(([result, members]) => {
       if (signal.aborted) return;
       if (result.kind === "unauthorized" || result.kind === "identity_mismatch") unauthorized.current();
-      setState(result);
+      setState(result.kind === "ready" ? { ...result, memberNames: memberNamesOf(members) } : result);
     }).catch(() => {
       if (!signal.aborted) setState({ kind: "unavailable" });
     });
@@ -44,7 +57,7 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
   };
   if (state.kind === "loading") return <p role="status" className="usage-message">利用状況を読み込んでいます…</p>;
   if (state.kind !== "ready") return <UsageUnavailable forbidden={state.kind === "forbidden"} onRetry={refresh} />;
-  return <UsageRecord usage={state.usage} userId={userId} onRefresh={refresh} />;
+  return <UsageRecord usage={state.usage} userId={userId} memberNames={state.memberNames} onRefresh={refresh} />;
 }
 
 export default function Usage() {

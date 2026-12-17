@@ -34,8 +34,8 @@ const usageOf = (balances) => {
   return usage;
 };
 
-const render = (usage) => renderToStaticMarkup(
-  createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, onRefresh: () => undefined })),
+const render = (usage, memberNames = new Map()) => renderToStaticMarkup(
+  createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, memberNames, onRefresh: () => undefined })),
 );
 const textOf = (html) => html.replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ");
 
@@ -114,4 +114,29 @@ test("原価の欄は合計・処理中・上限を円で並べ、小数の円�
   assert.match(text, /上限 50 円/u);
   assert.match(text, /残り 約 50 円/u);
   assert.doesNotMatch(text, /\d\.\d+ ?円/u);
+});
+
+const creditOf = (userId, featureId = "mail") => (
+  { user_id: userId, feature_id: featureId, unit: "generation_credit", limit_amount: 100, held_amount: 0, consumed_amount: 1, remaining_amount: 99 }
+);
+const scopesOf = (html) => [...html.matchAll(/<p class="usage-scope">([^<]+)<\/p>/gu)].map(([, scope]) => scope);
+
+test("ほかの職員の行は内部の利用者IDを出さず、園の管理と同じ名前で見分ける", () => {
+  const usage = usageOf([creditOf(USER), creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf(null)]);
+  const html = render(usage, new Map([["user-staff-2", "山田 花子"], ["user-staff-3", "佐藤 次郎"]]));
+  assert.deepEqual(scopesOf(html), ["あなた", "山田 花子", "佐藤 次郎", "園共通"]);
+  assert.doesNotMatch(textOf(html), /user-staff|ユーザーID/u);
+});
+
+test("名前を取れない職員は「ほかの職員 N」で、同じ人は同じ番号になる", () => {
+  const usage = usageOf([creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf("user-staff-2", "nurie")]);
+  const html = render(usage);
+  assert.deepEqual(scopesOf(html), ["ほかの職員 1", "ほかの職員 2", "ほかの職員 1"]);
+  assert.doesNotMatch(textOf(html), /user-staff|ユーザーID/u);
+});
+
+test("同じ名前の職員が2人いるときは番号を添えて見分け、名前の分かる人と分からない人が混ざっても番号は別に数える", () => {
+  const usage = usageOf([creditOf("user-staff-2"), creditOf("user-staff-3"), creditOf("user-staff-4"), creditOf("user-staff-5")]);
+  const html = render(usage, new Map([["user-staff-2", "鈴木"], ["user-staff-4", "鈴木"], ["user-staff-5", "田中"]]));
+  assert.deepEqual(scopesOf(html), ["鈴木（1）", "ほかの職員 1", "鈴木（2）", "田中"]);
 });
