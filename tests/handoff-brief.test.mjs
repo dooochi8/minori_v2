@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { render, run, validate } from "../scripts/handoff-brief.mjs";
+import { BASE_INSTRUCTION, baseInstructionOf, render, run, validate } from "../scripts/handoff-brief.mjs";
 
 const example = JSON.parse(await readFile(new URL("../.agents/skills/handoff-brief/example.json", import.meta.url), "utf8"));
 const files = ["scripts/stack-sync.mjs", "scripts/verify-app.mjs", "docs/github.md", "package.json", ".agents/skills/verify/SKILL.md"];
@@ -20,7 +20,8 @@ function cautionsOf(text) {
 test("スキルの例は検査を通り、依頼の共通手順の数行の形で出す", () => {
   const { code, out, err } = runWith(example);
   assert.equal(code, 0, err.join("\n"));
-  assert.match(out, /^\/poteto-mode HIRANO-512 積み重ねた PR の追従を自動にする\nLinear: https:\/\/linear\.app\/dooochi\/issue\/HIRANO-512\n予約番号: なし\nこの件だけの注意:\n- /u);
+  assert.ok(out.startsWith(`${BASE_INSTRUCTION}\n\nHIRANO-512 積み重ねた PR の追従を自動にする\n`), out);
+  assert.match(out, /\nHIRANO-512 積み重ねた PR の追従を自動にする\nLinear: https:\/\/linear\.app\/dooochi\/issue\/HIRANO-512\n予約番号: なし\nこの件だけの注意:\n- /u);
   assert.match(cautionsOf(out), /HIRANO-516 が別のセッションで同時に進んでいる（変更予定パス：`scripts\/verify-app\.mjs`/u);
   assert.match(cautionsOf(out), /- 画面の変更はない。/u);
 });
@@ -28,10 +29,28 @@ test("スキルの例は検査を通り、依頼の共通手順の数行の形�
 test("依頼の共通手順の書式と、出力の形が一致する", async () => {
   const procedure = await readFile(new URL("../docs/harness/request-procedure.md", import.meta.url), "utf8");
   const format = procedure.match(/```text\n([\s\S]*?)```/u)[1];
-  const escaped = format.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
-  const pattern = escaped.replace("HIRANO-N", "HIRANO-\\d+").replace("タイトル", ".+").replaceAll(/<[^>]+>/gu, ".+").replace("…", "[^\\n]+(?:\\n- [^\\n]+)*");
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  const pattern = escape(format).replace("<基本指示>", escape(BASE_INSTRUCTION)).replace("HIRANO-N", "HIRANO-\\d+").replace("タイトル", ".+").replaceAll(/<[^>]+>/gu, ".+").replace("…", "[^\\n]+(?:\\n- [^\\n]+)*");
   assert.match(render(example), new RegExp(`^${pattern}$`, "u"));
   assert.match(render({ ...example, parallelWith: undefined, notes: undefined }), new RegExp(`^${pattern}$`, "u"));
+});
+
+test("基本指示は依頼の共通手順の原文で、依頼文の冒頭に1回だけ入る", async () => {
+  const procedure = await readFile(new URL("../docs/harness/request-procedure.md", import.meta.url), "utf8");
+  assert.equal(BASE_INSTRUCTION, baseInstructionOf(procedure));
+  const lines = BASE_INSTRUCTION.split("\n");
+  assert.match(lines[0], /^\/poteto-mode \S/u);
+  assert.ok(lines.slice(1).every((line) => line.startsWith("- ")), BASE_INSTRUCTION);
+  assert.match(BASE_INSTRUCTION, /新しいルールや仕様を足すPRは自動でマージせず、私の確認を待つ/u);
+  for (const spec of [example, { ...example, undraft: false, parallelWith: undefined, notes: undefined }]) {
+    const text = render(spec);
+    assert.ok(text.startsWith(`${BASE_INSTRUCTION}\n\n`), text);
+    assert.equal(text.match(/\/poteto-mode/gu).length, 1, text);
+  }
+});
+
+test("依頼の共通手順に基本指示のブロックがなければ、黙って空にせず止める", () => {
+  assert.throws(() => baseInstructionOf("# 依頼の共通手順\n\n```text\nHIRANO-N タイトル\n```\n"), /base-instruction/u);
 });
 
 test("手順そのものは出さず、共通手順の文書に任せる", () => {

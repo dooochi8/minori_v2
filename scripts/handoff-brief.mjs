@@ -13,6 +13,16 @@ const REQUIRED = Object.freeze(["issue", "title", "reservation", "paths", "undra
 
 const LINEAR_ISSUE_URL = "https://linear.app/dooochi/issue/";
 
+const REQUEST_PROCEDURE = new URL("../docs/harness/request-procedure.md", import.meta.url);
+
+export function baseInstructionOf(procedure) {
+  const block = procedure.match(/^```text base-instruction\n([\s\S]*?)\n```$/mu);
+  if (block === null) throw new Error("docs/harness/request-procedure.md に ```text base-instruction のブロックがない。");
+  return block[1];
+}
+
+export const BASE_INSTRUCTION = baseInstructionOf(readFileSync(REQUEST_PROCEDURE, "utf8"));
+
 function partnersOf(spec) {
   return spec.parallelWith === undefined ? [] : [spec.parallelWith].flat();
 }
@@ -74,7 +84,9 @@ function cautions(spec) {
 export function render(spec) {
   const notes = cautions(spec);
   return [
-    `/poteto-mode ${spec.issue} ${spec.title}`,
+    BASE_INSTRUCTION,
+    "",
+    `${spec.issue} ${spec.title}`,
     `Linear: ${LINEAR_ISSUE_URL}${spec.issue}`,
     `予約番号: ${spec.reservation}`,
     "この件だけの注意:",

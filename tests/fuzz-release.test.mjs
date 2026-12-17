@@ -256,7 +256,7 @@ test("スキルの依頼文の雛形は、イシュー固有の項目を足さ�
     assert.deepEqual(validateBrief(spec, []), [], name);
     const brief = renderBrief(spec);
     assert.match(brief, /fuzz-release/u, name);
-    assert.match(brief, /^\/poteto-mode HIRANO-1 例\n/u, name);
+    assert.match(brief, /^\/poteto-mode \S[^\n]*\n(?:- [^\n]+\n)+\nHIRANO-1 例\n/u, name);
     assert.match(brief, /Draft を外さない。マージも自動マージの予約もしない。/u, name);
   }
 });
