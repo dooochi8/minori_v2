@@ -23,6 +23,25 @@ button,
 input,
 select { font: inherit; }
 
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+time,
+.management-count,
+.shared-artifacts-detail__date { font-variant-numeric: tabular-nums; }
+
+p,
+li,
+dd { text-wrap: pretty; }
+
 h1, h2, h3 {
   color: var(--app-heading);
   font-family: var(--font-heading);

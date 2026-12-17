@@ -36,3 +36,20 @@ test("ホームの告知に、意味の伝わらない漢字の飾りの印を�
   assert.doesNotMatch(note, /<(\w+)[^>]*aria-hidden="true"[^>]*>\s*\p{Script=Han}{1,2}\s*<\/\1>/u);
   assert.doesNotMatch(styles, /\.home-hero__note > /u);
 });
+
+test("押せる部品はダブルタップの拡大待ちをなくし、タップの色をアクセントの薄い色にする", async () => {
+  const { cssRules } = await import("./helpers/css-rules.mjs");
+  const base = cssRules(styles).filter((rule) => rule.conditions.length === 0);
+  const touch = base.find((rule) => /touch-action:\s*manipulation/u.test(rule.body));
+  assert.deepEqual([...(touch?.selectors ?? [])].sort(), ["a", "button", "input", "label", "select", "summary", "textarea"]);
+  assert.match(touch.body, /-webkit-tap-highlight-color:\s*color-mix\(in srgb, var\(--color-accent\) \d+%, transparent\)/u);
+  const numerals = base.find((rule) => rule.selectors.includes("time"));
+  assert.match(numerals?.body ?? "", /font-variant-numeric:\s*tabular-nums/u);
+  const prose = base.find((rule) => ["p", "li", "dd"].every((selector) => rule.selectors.includes(selector)));
+  assert.match(prose?.body ?? "", /text-wrap:\s*pretty/u);
+});
+
+test("ホームの App の数は日本語で数える", () => {
+  assert.match(home, /\{AI_APPS\.length\}つのApp<\/span>/u);
+  assert.doesNotMatch(home, /\d*\s*Apps<\/span>/u);
+});

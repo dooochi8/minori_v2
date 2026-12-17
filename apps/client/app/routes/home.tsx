@@ -109,7 +109,7 @@ export default function Home() {
           <div>
             <h2 id="apps-title" tabIndex={-1}>使いたいサポートを選ぶ</h2>
           </div>
-          <span className="section-count">{AI_APPS.length} Apps</span>
+          <span className="section-count">{AI_APPS.length}つのApp</span>
         </div>
         <HomeFavoritesStatus state={favorites.state} />
         <div className="ai-app-grid">
