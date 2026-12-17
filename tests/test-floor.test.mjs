@@ -56,13 +56,15 @@ test("集計行が欠けた出力は読めないものとして扱う", () => {
   assert.equal(judge("demo", null, { demo: 1 }).verdict, "unreadable");
 });
 
-test("成功の件数を下限と比べ、skip と todo があれば下限を満たしても失敗にする", () => {
+test("成功の件数が下限と等しいときだけ通し、上回っても下回っても skip と todo があっても失敗にする", () => {
   const summary = { tests: 3, pass: 3, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
   assert.equal(judge("demo", summary, { demo: 3 }).verdict, "equal");
   assert.equal(judge("demo", summary, { demo: 2 }).verdict, "above");
   assert.equal(judge("demo", summary, { demo: 4 }).verdict, "below");
   assert.equal(judge("demo", { ...summary, todo: 1 }, { demo: 3 }).verdict, "weakened");
   assert.equal(judge("other", summary, { demo: 3 }).verdict, "no-floor");
+  assert.equal(isFailing(judge("demo", summary, { demo: 3 })), false);
+  for (const limit of [2, 4]) assert.equal(isFailing(judge("demo", summary, { demo: limit })), true, `下限 ${limit}`);
 });
 
 test("--raise は下限を上げるだけで、同じ値や低い値には変えない", () => {
@@ -81,6 +83,18 @@ test("テストを1件消すと、テストが全部通っても下限の検査�
   const after = await runFixture("one-removed.fixture.mjs", { demo: 2 });
   assert.equal(after.code, 1);
   assert.match(after.output, /成功 1 件が下限 2 件を下回った/u);
+});
+
+test("テストを足して下限を上回ると、--raise の実行と test-floor.json のコミットを求めて失敗し、上げると通る", async () => {
+  const { code, output, floorPath } = await runFixture("two-passing.fixture.mjs", { demo: 1 });
+  assert.equal(code, 1);
+  assert.equal(output, "✖ test-floor: demo の成功 2 件が下限 1 件を上回った。node scripts/test-floor.mjs --raise demo 2 を流して test-floor.json をコミットしてください。足したテストを次の PR で消しても気づけるように、PR ごとに下限を上げる。");
+  const lines = [];
+  assert.equal(await run(["--raise", "demo", "2"], { log: (line) => lines.push(line), floorPath }), 0);
+  assert.deepEqual(JSON.parse(readFileSync(floorPath, "utf8")), { demo: 2 });
+  const raised = await run(["demo", "--", process.execPath, "--test", path.join(fixtures, "two-passing.fixture.mjs")], { log: (line) => lines.push(line), floorPath, echo: discard() });
+  assert.equal(raised, 0, lines.join("\n"));
+  assert.match(lines.at(-1), /^test-floor: demo の成功 2 件（下限 2 件）。$/u);
 });
 
 test("skip したテストは、残りの成功が下限を満たしても失敗にする", async () => {
@@ -112,7 +126,8 @@ test("集計行の文字がパイプの読み取りの境目をまたいでも�
 
 test("失敗の判定だけに ✖ を付け、シグナルで終わった子は 128 + シグナル番号を返す", () => {
   assert.match(explain({ verdict: "below", suite: "demo", limit: 2, summary: { pass: 1 } }), /^✖ test-floor: /u);
-  assert.match(explain({ verdict: "above", suite: "demo", limit: 1, summary: { pass: 2 } }), /^test-floor: /u);
+  assert.match(explain({ verdict: "above", suite: "demo", limit: 1, summary: { pass: 2 } }), /^✖ test-floor: /u);
+  assert.match(explain({ verdict: "equal", suite: "demo", limit: 2, summary: { pass: 2 } }), /^test-floor: /u);
   assert.equal(exitCodeOf(3, null), 3);
   assert.equal(exitCodeOf(null, "SIGTERM"), 143);
   assert.equal(exitCodeOf(null, "SIGINT"), 130);
@@ -166,13 +181,15 @@ test("--shard は書き先がないとき、shard や suite の指定が正し�
   assert.equal(await run(["Demo=x", "--shard", "1/3", "--", process.execPath, "--version"], { log: (line) => lines.push(line), floorPath: floorFile({ "Demo=x": 1 }), echo: discard(), outputPath: outputFile() }), 2);
 });
 
-test("shard の合計を下限と比べ、超えても失敗にしない", () => {
+test("shard の合計を下限と比べ、上回っても下回っても失敗にする", () => {
   const outputs = { demo_shard_1: shardRecord("1/3", 3), demo_shard_2: shardRecord("2/3", 4), demo_shard_3: shardRecord("3/3", 5), other_shard_1: shardRecord("1/1", 99) };
-  assert.equal(judgeShardTotal("demo", outputs, { demo: 12 }).verdict, "equal");
+  const equal = judgeShardTotal("demo", outputs, { demo: 12 });
+  assert.equal(equal.verdict, "equal");
+  assert.equal(isFailing(equal), false);
   const above = judgeShardTotal("demo", outputs, { demo: 10 });
   assert.equal(above.verdict, "above");
-  assert.equal(isFailing(above), false);
-  assert.match(explain(above), /demo の成功 12 件（下限 10 件）/u);
+  assert.equal(isFailing(above), true);
+  assert.match(explain(above), /^✖ test-floor: demo の成功 12 件が下限 10 件を上回った。node scripts\/test-floor\.mjs --raise demo 12 を流して/u);
   const below = judgeShardTotal("demo", outputs, { demo: 13 });
   assert.equal(below.verdict, "below");
   assert.match(explain(below), /成功 12 件が下限 13 件を下回った/u);

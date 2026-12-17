@@ -16,14 +16,14 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
 | 単体テスト | 導入済み | `pnpm test` | root 1214、API 795、DB 16 件がすべて成功（2026-12-14 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
-| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 1214、API 750、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686）。手順は下の「テスト件数の下限」 |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限と比べ、下回るか、上回るか、skip・todo が1件でもあれば失敗する（上回ったときは PR ごとに下限を上げるラチェット）。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686。上回りの失敗は 2026-12-17 の本人判断）。手順は下の「テスト件数の下限」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
 ### テスト件数の下限
 
-- 上げる：テストを足して成功件数が下限を超えると、検査が `node scripts/test-floor.mjs --raise <suite> <件数>` を示す。テストを足した PR で実行し、`test-floor.json` の差分を載せて人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。超えただけでは失敗にしない（並行する PR が同じファイルで衝突し続けるのを避けるため）。そのため、上げ忘れた分は、次に上げるまでテストを消しても検査を通る。
+- 上げる：テストを足して成功件数が下限を上回ると、検査は失敗し、`node scripts/test-floor.mjs --raise <suite> <件数>` を流して `test-floor.json` をコミットするよう示す。テストを足した PR の中で実行し、`test-floor.json` の差分を載せて人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。PR ごとに下限を実際の件数へそろえるので、足したテストを後の PR で消すと、その PR の検査が「下回った」で落ちる。並行する PR が同じ suite の下限を上げると `test-floor.json` の同じ行が競合するので、`main` を取り込み、取り込んだ後の件数で `--raise` をやり直す。CI の API は shard の合計を CI result ジョブが比べるので、上回りもそこで失敗になる。
 - 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、`test-floor.json` の値を手で下げる。PR 本文に、減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。
 - 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
 
