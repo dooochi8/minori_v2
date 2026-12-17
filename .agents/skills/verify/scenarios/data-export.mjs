@@ -46,12 +46,13 @@ export default async function dataExport({ page, context, step, login, signedInH
   await open(page, context, login, signedInHome, member, "/runs", "AI結果", expect);
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });
   await history.waitFor();
+  const savedMark = history.locator(".download-mark[data-saved]");
+  const markShown = savedMark.waitFor({ state: "attached", timeout: 10_000 }).then(() => true, () => false);
   const markdown = await download(page, history, "Markdown（読みやすい文書）");
   expect(/^minori-history-\d{8}T\d{6}Z\.md$/u.test(markdown.name), `本人の履歴のファイル名: ${markdown.name}`);
   expect(markdown.text.startsWith("# minori 書き出し：本人の履歴"), "Markdown の見出しで始まる");
   await history.getByText(`${markdown.name} のダウンロードを始めました。`, { exact: true }).waitFor();
-  const savedMark = history.locator(".download-mark[data-saved]");
-  expect(await savedMark.count() === 1, "書き出して保存できたら、ボタンの矢印がチェックに変わる");
+  expect(await markShown, "書き出して保存できたら、ボタンの矢印がチェックに変わる");
   await settleMotion(page);
   await step("runs › ボタン「書き出す」（member が自分の履歴を Markdown で保存）→ 矢印がチェックに変わる", { screen: "runs" });
   await savedMark.waitFor({ state: "detached", timeout: 4_000 });

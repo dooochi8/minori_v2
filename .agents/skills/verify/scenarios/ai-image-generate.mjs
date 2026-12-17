@@ -64,6 +64,8 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     await showImage();
     await step(`${app.screen} › ボタン「${app.generate}」→ 保存した画像を表示`, { screen: app.screen });
 
+    const savedMark = image.locator(".download-mark[data-saved]");
+    const markShown = savedMark.waitFor({ state: "attached", timeout: 10_000 }).then(() => true, () => false);
     const downloading = page.waitForEvent("download");
     await image.getByRole("button", { name: "PNGをダウンロード", exact: true }).click();
     const download = await downloading;
@@ -73,8 +75,7 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     await handle.close();
     expect(download.suggestedFilename() === "minori-image.png" && head.toString("hex") === PNG_SIGNATURE, `PNGをダウンロードできるはず: ${download.suggestedFilename()}`);
     await image.getByText("ダウンロードを開始しました。", { exact: true }).waitFor();
-    const savedMark = image.locator(".download-mark[data-saved]");
-    expect(await savedMark.count() === 1, `${app.screen}: 保存できたらボタンの矢印がチェックに変わるはず`);
+    expect(await markShown, `${app.screen}: 保存できたらボタンの矢印がチェックに変わるはず`);
     await settleMotion(page);
     await step(`${app.screen} › ボタン「PNGをダウンロード」→ PNGを保存し、矢印がチェックに変わる`, { screen: app.screen });
     await savedMark.waitFor({ state: "detached", timeout: 4_000 });

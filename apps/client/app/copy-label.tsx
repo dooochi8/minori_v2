@@ -7,7 +7,7 @@ export function CopyLabel({ copied, children }: { readonly copied: boolean; read
     <span className="copy-label" data-copied={copied || undefined}>
       <span className="copy-label__idle">{children}</span>
       <span className="copy-label__done" aria-hidden="true">
-        <CheckMark className="copy-label__mark" strokeClassName="copy-label__stroke" />
+        <CheckMark className="copy-label__mark" drawn={copied} />
         コピーしました
       </span>
     </span>

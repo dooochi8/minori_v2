@@ -48,7 +48,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
 }) {
   const [format, setFormat] = useState<ExportFormat>("markdown");
   const [step, setStep] = useState<Step>({ kind: "idle" });
-  const [savedCount, setSavedCount] = useState(0);
+  const [saveSequence, setSaveSequence] = useState(0);
   const objectUrls = useObjectUrls();
   const titleId = `export-${scope}-title`;
 
@@ -59,7 +59,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
       if (result.kind === "ready") {
         save(result.file, objectUrls);
         setStep({ kind: "done", filename: result.file.filename });
-        setSavedCount((count) => count + 1);
+        setSaveSequence((sequence) => sequence + 1);
         return;
       }
       if (result.kind === "signed_out") {
@@ -86,8 +86,8 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
           </label>
         ))}
       </fieldset>
-      <button className="secondary-button export-panel__start" type="button" disabled={step.kind === "exporting"} onClick={start}>
-        <DownloadMark savedCount={savedCount} />
+      <button className="secondary-button download-mark-button" type="button" disabled={step.kind === "exporting"} onClick={start}>
+        <DownloadMark saveSequence={saveSequence} lastSaveSucceeded={step.kind === "done"} />
         {step.kind === "exporting" ? "書き出しています…" : "書き出す"}
       </button>
       <p className="export-panel__message" role="status">{step.kind === "done" ? `${step.filename} のダウンロードを始めました。` : ""}</p>

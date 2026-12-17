@@ -51,10 +51,3 @@
   justify-self: start;
   width: auto;
 }
-
-.export-panel__start {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}

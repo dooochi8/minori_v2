@@ -134,8 +134,8 @@ export default async function composeMotion({ page, run, step, login, signedInHo
   const shown = await copySubject.evaluate((button) => [...button.querySelectorAll(".copy-label__idle, .copy-label__done")].map((layer) => ({ text: layer.textContent, opacity: getComputedStyle(layer).opacity })));
   expect(JSON.stringify(shown.map((layer) => layer.opacity)) === JSON.stringify(["0", "1"]) && shown[1].text === "コピーしました", `コピー後に見える文字は「コピーしました」のはず: ${JSON.stringify(shown)}`);
   expect(Math.abs((await copySubject.boundingBox()).width - widthBefore) < 0.5, "コピーの前後でボタンの幅は変わらないはず");
-  const stroke = await animationOf(copySubject.locator(".copy-label__stroke").first());
-  const secondStroke = await animationOf(copySubject.locator(".copy-label__stroke--long"));
+  const stroke = await animationOf(copySubject.locator(".check-mark__stroke").first());
+  const secondStroke = await animationOf(copySubject.locator(".check-mark__stroke--long"));
   const drawn = seconds(stroke.duration) + seconds(secondStroke.duration);
   expect(stroke.name === "motion-draw" && secondStroke.name === "motion-draw" && Math.abs(drawn - seconds(base)) < 0.001 && secondStroke.delay === stroke.duration, `チェックは2画を続けて --motion-base で描くはず: ${JSON.stringify({ stroke, secondStroke })}`);
   expect(await copySubject.count() === 1, "コピー後もボタンの読み上げ名は「件名をコピー」のままのはず");

@@ -1,28 +1,28 @@
+.download-mark-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
 .download-mark {
   display: inline-grid;
   width: 1.125em;
   height: 1.125em;
   flex: none;
-  vertical-align: -0.2em;
 }
 
 .download-mark > svg {
   grid-area: 1 / 1;
   width: 100%;
   height: 100%;
-}
-
-.download-mark__arrow {
   transition: opacity var(--motion-fast) var(--ease-out);
 }
 
 .download-mark__check {
   opacity: 0;
-  fill: none;
-  stroke: var(--color-ok-ink);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  color: var(--app-success-ink);
+  stroke-width: 1.2;
 }
 
 .download-mark[data-saved] .download-mark__arrow {
@@ -31,28 +31,4 @@
 
 .download-mark[data-saved] .download-mark__check {
   opacity: 1;
-}
-
-.download-mark__stroke {
-  transform-box: fill-box;
-  transform-origin: left center;
-}
-
-.download-mark[data-saved] .download-mark__stroke {
-  animation: motion-draw calc(var(--motion-base) / 3) var(--ease-out) backwards;
-}
-
-.download-mark[data-saved] .download-mark__stroke--long {
-  animation-duration: calc(var(--motion-base) * 2 / 3);
-  animation-delay: calc(var(--motion-base) / 3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .download-mark__arrow {
-    transition: none;
-  }
-
-  .download-mark[data-saved] .download-mark__stroke {
-    animation-name: motion-fade;
-  }
 }
