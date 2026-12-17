@@ -86,9 +86,20 @@ test("一覧の行は同じ App の実行を入力の見出しで見分けられ
   ]);
   assert.match(rows[0].text, /製作レシピ 落ち葉、画用紙、のり \/ 3〜4歳 \/ 秋 完了 12\/13 14:13/u);
   assert.match(rows[1].text, /製作レシピ 紙コップ、毛糸 \/ 5歳 \/ 冬 完了/u);
-  assert.match(rows[2].text, /^▤ 製作レシピ 完了 12\/13 14:13/u);
+  assert.match(rows[2].text, /^製作レシピ 完了 12\/13 14:13/u);
   assert.match(rows[3].text, /秋の製作 落ち葉、画用紙、のり \/ 3〜4歳 \/ 秋 ピン留め ?製作レシピ・完了/u);
   assert.notEqual(rows[0].text, rows[1].text);
+});
+
+test("一覧の行は App の線のアイコンを出し、知らない App は書類のアイコンにする", () => {
+  const html = render(createElement(HistoryList, {
+    items: [historyItem(), historyItem({ runId: "run-2", featureId: "mail" }), historyItem({ runId: "run-3", featureId: "favorite" })],
+    nextCursor: null,
+    loadingMore: false,
+    onLoadMore: () => undefined,
+  }));
+  assert.deepEqual([...html.matchAll(/data-icon="([^"]*)"/gu)].map(([, icon]) => icon), ["seisaku", "mail", "document"]);
+  assert.doesNotMatch(html, /[✉✂◌◇✦▤☆★◎]/u);
 });
 
 test("履歴の応答は見出しをnullか上限内の文字列だけ受け付ける", () => {

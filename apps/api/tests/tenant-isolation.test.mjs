@@ -78,6 +78,8 @@ const exemptRoutes = new Map([
   ["POST /api/v1/ops/organization-applications/:applicationId/reject", "運営者だけが理由つきで却下する。運営者以外には 404（organization-applications.test.mjs で試す）"],
   ["POST /api/v1/ops/organizations/:organizationId/features/:featureId/suspend", "運営者だけが園の AI App を理由つきで止める。園の owner・admin・一般には 404（ops-feature-suspensions.test.mjs で試す）"],
   ["POST /api/v1/ops/organizations/:organizationId/features/:featureId/resume", "運営者だけが止めた AI App を理由つきで戻す。園の owner・admin・一般には 404（ops-feature-suspensions.test.mjs で試す）"],
+  ["POST /api/v1/ops/organizations/:organizationId/features/:featureId/quota-grants", "運営者だけが園の AI App に一時追加枠を理由つきで付ける。園の owner・admin・一般には 404（ops-quota-grants.test.mjs で試す）"],
+  ["POST /api/v1/ops/organizations/:organizationId/quota-grants/:grantId/revoke", "運営者だけが一時追加枠を理由つきで取り消す。園の owner・admin・一般には 404（ops-quota-grants.test.mjs で試す）"],
 ]);
 
 const orgHeader = (organizationId) => ({ "x-minori-organization-id": organizationId });

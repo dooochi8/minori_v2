@@ -12,6 +12,7 @@ import { Link, useLocation } from "react-router";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
 import { PhraseText } from "../phrase-text";
+import { LineIcon } from "../line-icon";
 import { FavoriteControls, HomeFavoritesStatus, favoriteControlId, type FavoriteControl } from "../home-favorites/components";
 import { useHomeFavorites } from "../home-favorites/hooks";
 import { orderHomeApps, type MoveDirection } from "../home-favorites/model";
@@ -115,7 +116,7 @@ export default function Home() {
           {aiStatus.apps.map(({ app, readiness }) => (
             <article className={`ai-app-card ai-app-card--${app.id}`} data-ai-app={app.id} key={app.id}>
               <div className="ai-app-card__topline">
-                <span className="ai-app-card__mark" aria-hidden="true">{app.mark}</span>
+                <span className="ai-app-card__mark"><LineIcon name={app.id} /></span>
                 <span className="ai-app-card__status" data-readiness={readiness}>{HOME_APP_READINESS_LABEL[readiness]}</span>
               </div>
               <h3>{app.name}</h3>

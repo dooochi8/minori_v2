@@ -67,7 +67,7 @@ test("日だまりの仕様の色・角丸・影を tokens.css に持ち、root 
   ]) assert.equal(tokenValue(light, token), value, token);
   assert.equal(tokenValue(light, "--radius-card"), "1.75rem");
   assert.equal(tokenValue(light, "--radius-pill"), "999px");
-  assert.equal(tokenValue(light, "--shadow-card"), "0 1.125rem 2.5rem rgb(184 85 31 / 9%)");
+  assert.equal(tokenValue(light, "--shadow-card"), "0 1px 2px rgb(59 42 32 / 6%), 0 0.375rem 1rem rgb(59 42 32 / 6%)");
   assert.deepEqual(root.match(/import "\.\/(?:fonts|tokens|styles|motion)\.css";/gu), [
     'import "./fonts.css";', 'import "./tokens.css";', 'import "./styles.css";', 'import "./motion.css";',
   ]);

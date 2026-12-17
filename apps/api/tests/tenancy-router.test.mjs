@@ -22,6 +22,7 @@ const MIGRATIONS = [
   "0026_platform-operators.sql",
   "0029_organization-applications.sql",
   "0030_organization-feature-suspensions.sql",
+  "0036_organization-quota-grants.sql",
 ];
 
 async function applyMigrations(database) {

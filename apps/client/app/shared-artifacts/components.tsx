@@ -5,6 +5,7 @@ import type { ActiveTextShare } from "@minori/contracts";
 import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import type { TextResultView } from "@minori/contracts";
+import { LineIcon, featureIconName } from "../line-icon";
 
 import {
   formatSharedAt,
@@ -76,7 +77,7 @@ export function SharedArtifactList({
         {items.map((share) => (
           <li className="ai-results-history__item" key={share.id}>
             <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
-              <span className="ai-results-history__icon" aria-hidden="true">✦</span>
+              <span className="ai-results-history__icon"><LineIcon name={featureIconName(share.feature_id)} /></span>
               <span className="ai-results-history__body">
                 <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
                 <span>{featureLabel(share.feature_id)}</span>

@@ -1,4 +1,4 @@
-.legal-document h2 { margin: 2rem 0 0.6rem; font-size: 1.1rem; line-height: 1.5; }
+.legal-document h2 { margin: 2rem 0 0.6rem; font-size: var(--font-size-minor-title); line-height: 1.5; }
 .legal-document__lead > p,
 .legal-document section > p,
 .legal-document li,

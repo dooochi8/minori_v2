@@ -30,7 +30,7 @@
 }
 
 .geki-compose-section__heading h3 {
-  font-size: 1rem;
+  font-size: var(--font-size-small-title);
 }
 
 .geki-compose-editor :is(input, textarea, select) {
@@ -104,7 +104,7 @@
 .geki-compose-row h4 {
   margin: 0;
   color: var(--color-ink);
-  font-size: 0.95rem;
+  font-size: var(--font-size-small-title);
 }
 
 .geki-compose-row > .geki-compose-remove {

@@ -4,17 +4,17 @@
   border: 1px solid var(--app-line);
   border-radius: var(--radius-card);
   background: var(--app-surface);
-  box-shadow: var(--app-shadow);
+  box-shadow: var(--app-card-shadow);
 }
 
 .ai-results-feedback h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--font-size-minor-title);
 }
 
 .ai-results-feedback h3 {
   margin: 1.1rem 0 0.4rem;
-  font-size: 0.95rem;
+  font-size: var(--font-size-small-title);
 }
 
 .ai-results-feedback p {

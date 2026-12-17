@@ -79,7 +79,7 @@ dialog::backdrop { background: var(--color-scrim); }
   text-align: center;
 }
 .state-panel :is(h2, p) { margin: 0; }
-.state-panel h2 { font-size: 1.25rem; }
+.state-panel h2 { font-size: var(--font-size-card-title); }
 .state-panel p { color: var(--color-ink-muted); line-height: 1.7; }
 .state-panel[data-tone="error"] { background: var(--color-err-bg); }
 .state-panel[data-tone="error"] :is(h2, p) { color: var(--color-err-ink); }

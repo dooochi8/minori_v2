@@ -16,6 +16,7 @@ import type {
 import { formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
 import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
+import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
@@ -112,7 +113,7 @@ export function HistoryItemCard({
         className="ai-results-history__link"
         to={aiRunDetailPath(item.runId, item.organizationId)}
       >
-        <span className="ai-results-history__icon" aria-hidden="true">▤</span>
+        <span className="ai-results-history__icon"><LineIcon name={featureIconName(item.featureId)} /></span>
         <span className="ai-results-history__body">
           <strong>{item.title ?? featureLabel(item.featureId)}</strong>
           {item.summary === null ? null : <span className="ai-results-history__summary">{item.summary}</span>}

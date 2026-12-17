@@ -53,6 +53,13 @@
   --font-latin: "Outfit", "Arial", "Helvetica Neue", sans-serif;
   --font-weight-heading: 900;
   --tracking-heading: 0.01em;
+  --font-size-display: clamp(2.6rem, 5.2vw, 4rem);
+  --font-size-display-compact: clamp(2rem, 10.5vw, 3.4rem);
+  --font-size-page-title: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
+  --font-size-section-title: clamp(1.25rem, 1.05rem + 0.8vw, 1.5rem);
+  --font-size-card-title: 1.2rem;
+  --font-size-minor-title: 1.0625rem;
+  --font-size-small-title: 0.95rem;
 
   --radius-card: 1.75rem;
   --radius-control: 1.125rem;
@@ -61,10 +68,10 @@
   --radius-round: 50%;
   --radius-blob: 61% 39% 46% 54%;
 
-  --shadow-card: 0 1.125rem 2.5rem rgb(184 85 31 / 9%);
-  --shadow-raised: 0 1.5rem 3.75rem rgb(59 42 32 / 16%);
-  --shadow-button: 0 0.8rem 1.8rem rgb(184 85 31 / 18%);
-  --shadow-nav: 0 0.875rem 1.875rem rgb(59 42 32 / 25%);
+  --shadow-card: 0 1px 2px rgb(59 42 32 / 6%), 0 0.375rem 1rem rgb(59 42 32 / 6%);
+  --shadow-raised: 0 2px 6px rgb(59 42 32 / 8%), 0 1rem 2.5rem rgb(59 42 32 / 12%);
+  --shadow-button: 0 1px 2px rgb(59 42 32 / 14%);
+  --shadow-nav: 0 2px 6px rgb(59 42 32 / 14%), 0 0.75rem 1.75rem rgb(59 42 32 / 18%);
   --ring-accent: 0 0 0 0.22rem color-mix(in srgb, var(--color-accent) 24%, transparent);
   --ring-warn: 0 0 0 0.22rem color-mix(in srgb, var(--color-warn) 20%, transparent);
   --ring-focus: 0 0 0 0.1rem var(--color-focus);
@@ -80,7 +87,6 @@
   --app-inline-target-min: 1.5rem;
   --compose-card-padding: clamp(1.1rem, 3vw, var(--space-card));
   --compose-card-radius: var(--radius-card);
-  --compose-heading-size: 1.3rem;
 
   --primary-main: var(--color-accent);
   --primary-light: var(--color-accent-hover);
@@ -192,9 +198,10 @@ html[data-theme="dark"] {
   --color-disabled-surface: #4A3F39;
   --color-disabled-ink: #D5CAC2;
   --color-disabled-line: #A89890;
-  --shadow-card: 0 1.125rem 2.5rem rgb(0 0 0 / 18%);
-  --shadow-raised: 0 1.5rem 3.75rem rgb(0 0 0 / 24%);
-  --shadow-nav: 0 0.875rem 1.875rem rgb(0 0 0 / 40%);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 24%), 0 0.375rem 1rem rgb(0 0 0 / 18%);
+  --shadow-raised: 0 2px 6px rgb(0 0 0 / 28%), 0 1rem 2.5rem rgb(0 0 0 / 30%);
+  --shadow-button: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-nav: 0 2px 6px rgb(0 0 0 / 30%), 0 0.75rem 1.75rem rgb(0 0 0 / 40%);
   --app-heading: var(--color-accent-ink);
   color-scheme: dark;
 }
@@ -247,9 +254,10 @@ html[data-theme="dark"] {
     --color-disabled-surface: #4A3F39;
     --color-disabled-ink: #D5CAC2;
     --color-disabled-line: #A89890;
-    --shadow-card: 0 1.125rem 2.5rem rgb(0 0 0 / 18%);
-    --shadow-raised: 0 1.5rem 3.75rem rgb(0 0 0 / 24%);
-    --shadow-nav: 0 0.875rem 1.875rem rgb(0 0 0 / 40%);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 24%), 0 0.375rem 1rem rgb(0 0 0 / 18%);
+    --shadow-raised: 0 2px 6px rgb(0 0 0 / 28%), 0 1rem 2.5rem rgb(0 0 0 / 30%);
+    --shadow-button: 0 1px 2px rgb(0 0 0 / 30%);
+    --shadow-nav: 0 2px 6px rgb(0 0 0 / 30%), 0 0.75rem 1.75rem rgb(0 0 0 / 40%);
     --app-heading: var(--color-accent-ink);
     color-scheme: dark;
   }
