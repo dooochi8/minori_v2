@@ -128,15 +128,17 @@ test("ナビのリンクで移った現在地だけ、元の項目からの差�
   assert.deepEqual(slidingLinks(withoutOrigin), []);
 });
 
-test("上部の園の札は、伝えることがある未接続・所属なし・失敗のときだけ出し、園を選べているときは出さない", () => {
+test("上部の園の札は、伝えることがある未接続・所属なし・失敗のときだけ出し、読み込み中と園を選べているときは出さない", () => {
   const frame = (gardenState) => {
     userSequence += 1;
     const user = { id: `nav-user-${userSequence}`, name: "保育 花子", email: "hanako@example.test" };
     return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(AppFrame, { active: "home", user, gardenState }, createElement("p", null, "本文"))));
   };
-  const ready = frame(OWNER_GARDENS);
-  assert.doesNotMatch(ready, /garden-status/u);
-  assert.doesNotMatch(ready, /現在選択している園を表示しています/u);
+  for (const gardenState of [OWNER_GARDENS, { kind: "loading" }]) {
+    const html = frame(gardenState);
+    assert.doesNotMatch(html, /garden-status/u, gardenState.kind);
+    assert.doesNotMatch(html, /現在選択している園を表示しています|園情報は未接続です/u, gardenState.kind);
+  }
   const cases = [
     [{ kind: "unconnected" }, "園情報は未接続です"],
     [{ kind: "empty" }, "所属する園がありません"],

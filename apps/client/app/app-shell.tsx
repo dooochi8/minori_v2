@@ -15,7 +15,7 @@ import {
 } from "./app-navigation";
 import { DeletionPendingGate } from "./account-deletion/components";
 import { ConsentGate } from "./consent/components";
-import { shellGardenStatus, type GardenState } from "./garden-model";
+import { shellGardenNotice, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
 import {
   getSharedOfflineDraftLifecycle,
@@ -212,7 +212,7 @@ export function AppFrame({
   gardenState,
   onUserAction,
 }: AppFrameProps) {
-  const gardenStatus = shellGardenStatus(gardenState);
+  const gardenNotice = shellGardenNotice(gardenState);
   const items = navItems(showsManagementNavigation(user.id, gardenState));
   const origin = readNavOrigin(useLocation().state);
   const navigationType = useNavigationType();
@@ -222,12 +222,12 @@ export function AppFrame({
       <a className="skip-link" href="#main-content">本文へ移動</a>
       <aside className="app-masthead">
         <SessionActivityLink className="app-brand touch-target" to="/" aria-label="minori ホーム" onUserAction={onUserAction}>minori</SessionActivityLink>
-        {gardenStatus === "ready" ? null : (
-          <div className={`garden-status garden-status--${gardenStatus}`}>
+        {gardenNotice === null ? null : (
+          <div className={`garden-status garden-status--${gardenNotice}`}>
             <span className="garden-status__mark" aria-hidden="true" />
             <div>
-              <strong>{GARDEN_STATUS_COPY[gardenStatus].label}</strong>
-              <span>{GARDEN_STATUS_COPY[gardenStatus].description}</span>
+              <strong>{GARDEN_STATUS_COPY[gardenNotice].label}</strong>
+              <span>{GARDEN_STATUS_COPY[gardenNotice].description}</span>
             </div>
           </div>
         )}

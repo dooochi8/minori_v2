@@ -273,10 +273,10 @@ export async function restoreSession(
   }
 }
 
-export type GardenStatus = "unconnected" | "empty" | "failed" | "ready";
+export type GardenStatus = "unconnected" | "empty" | "failed";
 
 export const GARDEN_STATUS_COPY: Record<
-  Exclude<GardenStatus, "ready">,
+  GardenStatus,
   { label: string; description: string }
 > = {
   unconnected: {
