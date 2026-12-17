@@ -1,3 +1,5 @@
+import { settleMotion } from "./support/motion.mjs";
+
 export const feature = "garden-admin";
 export const screens = ["runs", "members"];
 
@@ -48,7 +50,18 @@ export default async function dataExport({ page, context, step, login, signedInH
   expect(/^minori-history-\d{8}T\d{6}Z\.md$/u.test(markdown.name), `本人の履歴のファイル名: ${markdown.name}`);
   expect(markdown.text.startsWith("# minori 書き出し：本人の履歴"), "Markdown の見出しで始まる");
   await history.getByText(`${markdown.name} のダウンロードを始めました。`, { exact: true }).waitFor();
-  await step("runs › ボタン「書き出す」（member が自分の履歴を Markdown で保存）", { screen: "runs" });
+  const savedMark = history.locator(".download-mark[data-saved]");
+  expect(await savedMark.count() === 1, "書き出して保存できたら、ボタンの矢印がチェックに変わる");
+  await settleMotion(page);
+  await step("runs › ボタン「書き出す」（member が自分の履歴を Markdown で保存）→ 矢印がチェックに変わる", { screen: "runs" });
+  await savedMark.waitFor({ state: "detached", timeout: 4_000 });
+  await page.route("**/api/v1/exports", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "検証用" }) })
+    : route.continue());
+  await history.getByRole("button", { name: "書き出す", exact: true }).click();
+  await history.getByText("書き出せませんでした。時間をおいてもう一度お試しください。", { exact: true }).waitFor();
+  expect(await history.locator(".download-mark[data-saved]").count() === 0, "書き出せなかったときは矢印のまま");
+  await page.unroute("**/api/v1/exports");
 
   await open(page, context, login, signedInHome, owner, "/members", "園の管理", expect);
   const management = page.getByRole("region", { name: "園の管理データを書き出す" });

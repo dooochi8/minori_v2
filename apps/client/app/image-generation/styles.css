@@ -19,3 +19,4 @@
 .image-availability-notice button:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) { .image-availability-notice button { transition: none; } .image-availability-notice button:active:not(:disabled):not([aria-disabled="true"]) { transform: none; } }
 @media (hover: hover) and (pointer: fine) { .image-availability-notice button:hover:not([aria-disabled="true"]) { border-color: var(--app-control-line); background: var(--app-surface-soft); } }
+.image-generation-result__download { display: inline-flex; align-items: center; gap: 0.5rem; }

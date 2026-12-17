@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { AiRunImageResult } from "../ai-results/model";
+import { DownloadMark } from "../download-mark.js";
 import { getSameOriginFile } from "../platform/api-client.js";
 import { useAbortScope } from "../platform/use-abort-scope.js";
 import { useObjectUrls } from "../platform/use-object-urls.js";
@@ -19,6 +20,7 @@ function SavedImageView({ result, label }: SavedImageProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [download, setDownload] = useState<"idle" | "downloading" | "done" | "failed">("idle");
+  const [savedCount, setSavedCount] = useState(0);
   const downloadGateRef = useRef(false);
   const downloads = useAbortScope();
   const objectUrls = useObjectUrls();
@@ -48,6 +50,7 @@ function SavedImageView({ result, label }: SavedImageProps) {
       link.download = "minori-image.png";
       link.click();
       setDownload("done");
+      setSavedCount((count) => count + 1);
     } catch {
       if (!controller.signal.aborted) setDownload("failed");
     } finally { downloadGateRef.current = false; }
@@ -62,7 +65,8 @@ function SavedImageView({ result, label }: SavedImageProps) {
         </div>
       ) : <img key={`${result.fileId}-${attempt}`} src={imageFileUrl(result.fileId)} width={result.width} height={result.height} alt={label} onError={() => setImageFailed(true)} />}
       <div className="image-generation-result__actions">
-        <button type="button" onClick={() => void downloadImage()} disabled={download === "downloading"}>
+        <button className="image-generation-result__download" type="button" onClick={() => void downloadImage()} disabled={download === "downloading"}>
+          <DownloadMark savedCount={savedCount} />
           {download === "downloading" ? "ダウンロード中…" : "PNGをダウンロード"}
         </button>
         <span>PNG · 1024 × 1024 px</span>

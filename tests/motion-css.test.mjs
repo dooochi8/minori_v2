@@ -22,6 +22,7 @@ const ANIMATED_SURFACES = [
   ["compose-screen.css", ".compose-layout__result .text-result__section"],
   ["compose-screen.css", ".compose-privacy-hints"],
   ["copy-label.css", ".copy-label[data-copied] .copy-label__stroke"],
+  ["download-mark.css", ".download-mark[data-saved] .download-mark__stroke"],
   ["compose-dialog.css", ".compose-dialog[data-closing]::backdrop"],
 ];
 
