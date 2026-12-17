@@ -8,10 +8,10 @@
   --color-line: #F1DCC6;
   --color-control-line: #947560;
   --color-focus: #3B2A20;
-  --color-accent: #B8551F;
-  --color-accent-hover: #A34A19;
-  --color-accent-active: #9C4515;
-  --color-accent-ink: #9C4515;
+  --color-accent: #A65C3A;
+  --color-accent-hover: #915033;
+  --color-accent-active: #894C30;
+  --color-accent-ink: #894C30;
   --color-accent-weak: #FFE3CC;
   --color-accent-glow: #FFC79A;
   --color-busy-glow: var(--color-accent-glow);

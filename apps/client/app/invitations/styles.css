@@ -374,6 +374,6 @@
 }
 
 .invitation-card .text-link {
-  color: var(--app-accent-strong);
+  color: var(--app-link);
   font-weight: 700;
 }

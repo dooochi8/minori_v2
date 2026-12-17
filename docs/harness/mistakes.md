@@ -281,6 +281,7 @@
 | 2026-12-17 | HIRANO-722 | vacuous-test | 履歴 router の「他園の行が混ざる」の試験が、必須項目を欠いた行を渡したため形の検査で 503 になり、園の照合を消しても通った（thermos の保守性担当と Opus のレビュー）。正しい形の行の園だけを替え、照合を消すと失敗し戻すと通ることを確認した。修正前に失敗・修正後に通過を確認 | 文章のみ: 何を守る試験かは試験ごとの判断が要り、静的に判定できない。変異で落ちることを PR で確かめる |
 | 2026-12-17 | HIRANO-722 | requirements-checksum-missed | 要件の04と09を変えたのに SHA256SUMS.txt を作り直さなかった（thermos のバグ担当と Opus のレビュー）。`pnpm verify` の要件チェックサム試験で失敗する | 一回限り |
 | 2026-12-17 | HIRANO-722 | mixed-error-table | 履歴一覧のエラーコードを Run 詳細・取消の RUN_ERROR_MESSAGES に足し、履歴 router が Run 用のコードも型で受け付けた（thermos の保守性担当）。HISTORY_ERROR_MESSAGES に分けた | 記録 |
+| 2026-12-17 | HIRANO-740 | accent-text-surface-unchecked | 主色を文字に使う箇所（招待カードのリンク）があるのに、試験は主色の文字が 4.5:1 に届かない面（surface-soft・accent-weak）を見ておらず、使い方の側の制約もなかった（thermos 両担当と Opus のレビュー）。リンクを文字用の --app-link に変えた | 記録 |
 
 ## 集計できていない範囲
 
