@@ -34,7 +34,8 @@ test("新画面は共通tokenへ接続し、旧色直書きとMincho指定を持
   for (const source of [invitation, results]) {
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}|rgb\(/iu);
     assert.doesNotMatch(source, /Hiragino Mincho|Yu Mincho|serif/u);
-    assert.match(source, /var\(--font-primary\)/u);
+    assert.match(source, /var\(--font-(?:primary|heading|size-[a-z-]+)\)/u);
+    assert.doesNotMatch(source, /h[12][^{}]*\{[^}]*font-family:\s*var\(--font-(?:primary|body)\)/u);
     assert.match(styles, /:focus-visible/u);
     assert.match(source, /@media \(hover: hover\) and \(pointer: fine\)/u);
     assert.match(source, /@media \(max-width:/u);

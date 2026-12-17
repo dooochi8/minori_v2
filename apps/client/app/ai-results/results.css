@@ -13,10 +13,9 @@
 .ai-results-detail__heading h1 {
   max-width: none;
   margin: 0;
-  color: var(--app-ink);
-  font-family: var(--font-primary);
-  font-size: clamp(2.25rem, 5vw, 4.5rem);
-  line-height: 1.13;
+  color: var(--app-heading);
+  font-size: var(--font-size-page-title);
+  line-height: 1.2;
 }
 
 .ai-results-heading > p:last-child {
@@ -71,8 +70,7 @@
 
 .ai-results-section__header h2 {
   margin: 0;
-  font-family: var(--font-primary);
-  font-size: clamp(1.45rem, 2.6vw, 2.15rem);
+  font-size: var(--font-size-section-title);
 }
 
 .ai-results-section__header span {
@@ -220,8 +218,7 @@
 
 .ai-results-message h2 {
   margin: 0;
-  font-family: var(--font-primary);
-  font-size: 1.25rem;
+  font-size: var(--font-size-card-title);
 }
 
 .ai-results-message__body {
@@ -320,8 +317,7 @@
 
 .ai-results-content__heading h2 {
   margin: 0;
-  font-family: var(--font-primary);
-  font-size: 1.35rem;
+  font-size: var(--font-size-card-title);
 }
 
 .ai-results-content .text-result {

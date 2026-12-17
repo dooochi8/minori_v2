@@ -4,9 +4,8 @@
 
 .compose-heading h1 {
   max-width: none;
-  font-size: clamp(1.6rem, 1.15rem + 2vw, 2.6rem);
+  font-size: var(--font-size-page-title);
   line-height: 1.2;
-  letter-spacing: -0.03em;
 }
 
 .compose-heading__lede {

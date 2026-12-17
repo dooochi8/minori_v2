@@ -10,10 +10,8 @@
 
 .management-heading h1 {
   margin: 0;
-  color: var(--app-ink);
-  font-family: var(--font-primary);
-  font-size: clamp(2rem, 4vw, 3.7rem);
-  letter-spacing: -0.04em;
+  color: var(--app-heading);
+  font-size: var(--font-size-page-title);
 }
 
 .management-heading p:last-child {
@@ -55,7 +53,7 @@
   min-height: 2.75rem;
   padding: 0.65rem 0.95rem;
   border: 1px solid var(--app-accent-strong);
-  border-radius: 0.7rem;
+  border-radius: var(--radius-pill);
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
   font: inherit;
@@ -104,9 +102,8 @@
 .management-card__heading h2,
 .management-list__heading h2 {
   margin: 0;
-  color: var(--app-ink);
-  font-family: var(--font-primary);
-  font-size: 1.3rem;
+  color: var(--app-heading);
+  font-size: var(--font-size-card-title);
 }
 
 .management-card__heading p,
@@ -129,9 +126,8 @@
 
 .management-invite-form h2 {
   margin: 0;
-  color: var(--app-ink);
-  font-family: var(--font-primary);
-  font-size: 1.3rem;
+  color: var(--app-heading);
+  font-size: var(--font-size-card-title);
 }
 
 .management-field {
@@ -373,9 +369,8 @@
   max-width: none;
   overflow-wrap: anywhere;
   color: var(--app-heading);
-  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  font-size: var(--font-size-page-title);
   line-height: 1.25;
-  letter-spacing: -0.03em;
 }
 
 .invitation-card p,
