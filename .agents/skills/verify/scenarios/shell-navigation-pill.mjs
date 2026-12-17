@@ -4,6 +4,7 @@ export const screens = ["home", "runs", "settings", "mail"];
 const GARDEN = "検証ひだまりナビ園";
 const GAP_PX = 12;
 const TOUCH_PX = 44;
+const ICON_STROKE_PX = 1.5;
 const SCRIM = "rgba(59, 42, 32, 0.4)";
 const DARK_SCRIM = "rgba(0, 0, 0, 0.55)";
 
@@ -36,7 +37,7 @@ async function pillOf(link) {
 async function linkBoxes(navigation) {
   return navigation.getByRole("link").evaluateAll((links) => links.map((link) => {
     const box = link.getBoundingClientRect();
-    return { name: link.textContent, width: box.width, height: box.height };
+    return { name: link.textContent, width: box.width, height: box.height, left: box.left, right: box.right };
   }));
 }
 
@@ -44,6 +45,32 @@ function touchProblems(boxes) {
   return boxes
     .filter(({ width, height }) => width < TOUCH_PX || height < TOUCH_PX)
     .map(({ name, width, height }) => `${name} ${Math.round(width)}×${Math.round(height)}px`);
+}
+
+function gapProblems(boxes) {
+  return boxes.slice(1)
+    .map((box, index) => ({ name: box.name, gap: box.left - boxes[index].right }))
+    .filter(({ gap }) => Math.abs(gap) > 0.5)
+    .map(({ name, gap }) => `${name} の手前に ${gap.toFixed(1)}px の隙間`);
+}
+
+async function strokeProblems(navigation) {
+  const strokes = await navigation.locator("svg").evaluateAll((icons) => icons.map((icon) => {
+    const box = icon.getBoundingClientRect();
+    return Number.parseFloat(getComputedStyle(icon).strokeWidth) * box.width / icon.viewBox.baseVal.width;
+  }));
+  return strokes.filter((stroke) => Math.abs(stroke - ICON_STROKE_PX) > 0.05).map((stroke) => `${stroke.toFixed(2)}px`);
+}
+
+async function focusRingOverflow(link) {
+  return link.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const bar = element.parentElement.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    if (!element.matches(":focus-visible") || style.outlineStyle === "none") return Number.POSITIVE_INFINITY;
+    const ring = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+    return Math.max(bar.left - (box.left - ring), box.right + ring - bar.right, bar.top - (box.top - ring), box.bottom + ring - bar.bottom);
+  });
 }
 
 export default async function shellNavigationPill({ page, step, login, signedInHome, seed, expect, expectNoProblems }) {
@@ -63,6 +90,25 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expect(bar.left >= GAP_PX && bar.right >= GAP_PX && bar.bottom >= GAP_PX, `320px のタブバーが画面の端から浮いていない: ${JSON.stringify(bar)}`);
   expect(Number.parseFloat(bar.radius) >= 999, `タブバーが全丸でない: ${bar.radius}`);
   expectNoProblems("320px のタブバーで 44px に届かない項目", touchProblems(await linkBoxes(mobile)));
+  expectNoProblems("320px のタブバーの項目どうしの隙間", gapProblems(await linkBoxes(mobile)));
+  expectNoProblems("320px のタブバーで表示上 1.5px でないアイコンの線", await strokeProblems(mobile));
+  const topbar = await page.locator(".app-topbar").evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const brand = element.querySelector(".app-brand--mobile").getBoundingClientRect();
+    const settings = element.querySelector(".topbar-settings").getBoundingClientRect();
+    const style = getComputedStyle(element);
+    return {
+      height: box.height,
+      band: settings.height + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom),
+      brandMiddle: brand.top + brand.height / 2,
+      settingsMiddle: settings.top + settings.height / 2,
+      brandInset: brand.left,
+      settingsInset: window.innerWidth - settings.right,
+    };
+  });
+  expect(Math.abs(topbar.height - topbar.band) <= 0.5, `上部バーの高さが設定ボタンと上下の余白から決まっていない: ${JSON.stringify(topbar)}`);
+  expect(Math.abs(topbar.brandMiddle - topbar.settingsMiddle) <= 1, `上部バーのロゴと設定ボタンの中心線がずれる: ${JSON.stringify(topbar)}`);
+  expect(Math.abs(topbar.brandInset - topbar.settingsInset) <= 0.5, `上部バーのロゴと設定ボタンの端からの距離が左右で違う: ${JSON.stringify(topbar)}`);
   const home = await pillOf(mobileLink("ホーム"));
   const runsBefore = await pillOf(mobileLink("AI結果"));
   expect(home.current === "page" && home.background !== "rgba(0, 0, 0, 0)", `ホームの項目にピルがない: ${JSON.stringify(home)}`);
@@ -90,6 +136,11 @@ export default async function shellNavigationPill({ page, step, login, signedInH
     return { visible: element.matches(":focus-visible"), style: style.outlineStyle, width: style.outlineWidth, color: style.outlineColor };
   });
   expect(focus.visible && focus.style === "solid" && Number.parseFloat(focus.width) >= 2, `タブバーのフォーカスが見えない: ${JSON.stringify(focus)}`);
+  for (const name of ["ホーム", "設定"]) {
+    await mobileLink(name).focus();
+    const overflow = await focusRingOverflow(mobileLink(name));
+    expect(overflow <= 0.5, `タブバー端の「${name}」のフォーカスの輪郭がバーの外へ ${overflow.toFixed(1)}px 出る`);
+  }
   await step("home › キーボードで「設定」にフォーカス → 明るい輪郭が出る", { screen: "home", fullPage: false });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -110,19 +161,35 @@ export default async function shellNavigationPill({ page, step, login, signedInH
     const garden = document.querySelector(".app-masthead .garden-status").getBoundingClientRect();
     return {
       center: box.left + box.width / 2,
-      middle: window.innerWidth / 2,
+      pageCenter: window.innerWidth / 2,
       left: box.left,
       right: box.right,
       bottom: box.bottom,
       brandRight: brand.right,
       userLeft: user.left,
       gardenTop: garden.top,
+      middle: box.top + box.height / 2,
+      brandMiddle: brand.top + brand.height / 2,
+      userMiddle: user.top + user.height / 2,
+      brandInset: brand.left,
+      userInset: window.innerWidth - user.right,
     };
   });
-  expect(Math.abs(layout.center - layout.middle) <= 1, `PC のナビが上中央にない: ${JSON.stringify(layout)}`);
+  expect(Math.abs(layout.center - layout.pageCenter) <= 1, `PC のナビが上中央にない: ${JSON.stringify(layout)}`);
   expect(layout.brandRight <= layout.left && layout.userLeft >= layout.right, `PC のナビとロゴ・利用者の表示が重なる: ${JSON.stringify(layout)}`);
   expect(layout.gardenTop >= layout.bottom, `PC の園の表示はナビの下の段に出るはず: ${JSON.stringify(layout)}`);
   expectNoProblems("1280px のナビで 44px に届かない項目", touchProblems(await linkBoxes(main)));
+  expect(Math.abs(layout.brandMiddle - layout.middle) <= 1 && Math.abs(layout.userMiddle - layout.middle) <= 1, `PC のロゴ・ナビ・利用者の表示の中心線がずれる: ${JSON.stringify(layout)}`);
+  expect(Math.abs(layout.brandInset - layout.userInset) <= 0.5, `PC のロゴと利用者の表示の端からの距離が左右で違う: ${JSON.stringify(layout)}`);
+  expectNoProblems("1280px のナビの項目どうしの隙間", gapProblems(await linkBoxes(main)));
+  expectNoProblems("1280px のナビで表示上 1.5px でないアイコンの線", await strokeProblems(main));
+  await page.keyboard.press("Tab");
+  for (const name of ["ホーム", "設定"]) {
+    await mainLink(name).focus();
+    const overflow = await focusRingOverflow(mainLink(name));
+    expect(overflow <= 0.5, `PC のナビ端の「${name}」のフォーカスの輪郭がナビの外へ ${overflow.toFixed(1)}px 出る`);
+  }
+  await step("settings › 1280px：キーボードで「設定」にフォーカス → 輪郭が全丸ナビの内側に収まる", { screen: "settings", fullPage: false });
   await mainLink("ホーム").click();
   await page.waitForURL((url) => url.pathname === "/");
   const wide = await pillOf(await currentLink(main, "ホーム"));
