@@ -299,6 +299,21 @@ const RULES = Object.freeze([
     },
   },
   {
+    name: "quota-grant-revoked",
+    tables: ["organization_quota_grants"],
+    collect(before, restored, window) {
+      return rows(before, "SELECT id, revoked_by_user_id, revoked_at_ms, revocation_reason FROM organization_quota_grants WHERE revoked_at_ms > ? ORDER BY revoked_at_ms, id", window.sinceMs)
+        .filter((grant) => has(restored, "SELECT 1 FROM organization_quota_grants WHERE id = ? AND revoked_at_ms IS NULL", grant.id))
+        .map((grant) => ({
+          subject: grant.id,
+          at: grant.revoked_at_ms,
+          statements: [
+            sql`UPDATE organization_quota_grants SET revoked_by_user_id = ${grant.revoked_by_user_id}, revoked_at_ms = ${grant.revoked_at_ms}, revocation_reason = ${grant.revocation_reason} WHERE id = ${grant.id} AND revoked_at_ms IS NULL AND expires_at_ms > ${grant.revoked_at_ms}`,
+          ],
+        }));
+    },
+  },
+  {
     name: "two-factor-enabled",
     tables: ["user", "two_factor"],
     collect(before, restored, window) {

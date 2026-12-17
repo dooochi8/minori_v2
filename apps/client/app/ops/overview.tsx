@@ -4,7 +4,7 @@ import type {
   OpsLifecycleStatus,
   OpsMembershipStatus,
   OpsOrganization,
-  OpsOrganizationFeatureSuspensions,
+  OpsOrganizationChange,
   OpsOverview,
   OpsUser,
 } from "@minori/contracts";
@@ -14,7 +14,8 @@ import { ROLE_LABELS } from "../role-labels";
 import { formatUsageYen } from "../usage/model";
 import { formatJstDateTime } from "../jst-time";
 import { FeatureSuspensionControls } from "./feature-suspensions";
-import { formatOpsPeriod } from "./model";
+import { QuotaGrantControls } from "./quota-grants";
+import { formatOpsPeriod, formatQuotaGrantLastDay } from "./model";
 
 const LIFECYCLE_LABELS: Readonly<Record<OpsLifecycleStatus, string>> = {
   active: "有効",
@@ -38,7 +39,7 @@ const OUTCOME_LABELS: Readonly<Record<OpsErrorGroup["outcome_kind"], string>> = 
 function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
   organizations: readonly OpsOrganization[];
   truncated: boolean;
-  onOrganizationChanged: (organization: OpsOrganizationFeatureSuspensions) => void;
+  onOrganizationChanged: (change: OpsOrganizationChange) => void;
 }) {
   return (
     <section className="ops-section" aria-labelledby="ops-organizations-title">
@@ -48,7 +49,7 @@ function OrganizationsSection({ organizations, truncated, onOrganizationChanged 
         <div className="ops-table-scroll">
           <table className="ops-table">
             <thead>
-              <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th><th scope="col">AI App の停止</th></tr>
+              <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th><th scope="col">AI App の停止</th><th scope="col">一時追加枠</th></tr>
             </thead>
             <tbody>
               {organizations.map((organization) => (
@@ -59,6 +60,7 @@ function OrganizationsSection({ organizations, truncated, onOrganizationChanged 
                   <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
                   <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
                   <td><FeatureSuspensionControls organization={organization} onChanged={onOrganizationChanged} /></td>
+                  <td><QuotaGrantControls organization={organization} onChanged={onOrganizationChanged} /></td>
                 </tr>
               ))}
             </tbody>
@@ -140,7 +142,11 @@ function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErro
 function auditTarget(log: OpsAuditLog): string {
   if (log.target_type === null || log.target_id === null) return "なし";
   const target = `${log.target_type}：${log.target_id}`;
-  return log.feature_id === null ? target : `${target} / ${featureLabel(log.feature_id)}`;
+  if (log.feature_id === null) return target;
+  const feature = `${target} / ${featureLabel(log.feature_id)}`;
+  if (log.quota_grant === null) return feature;
+  const grant = log.quota_grant;
+  return `${feature} / 一時追加枠 ${grant.user_credits.toLocaleString("ja-JP")}回・${formatQuotaGrantLastDay(grant.expires_at)}（枠 ${grant.id}）`;
 }
 
 function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[]; organizationNames: ReadonlyMap<string, string> }) {
@@ -151,7 +157,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
       <div className="ops-table-scroll">
         <table className="ops-table">
           <thead>
-            <tr><th scope="col">日時（日本時間）</th><th scope="col">範囲</th><th scope="col">操作者</th><th scope="col">操作</th><th scope="col">対象</th><th scope="col">結果</th></tr>
+            <tr><th scope="col">日時（日本時間）</th><th scope="col">範囲</th><th scope="col">操作者</th><th scope="col">操作</th><th scope="col">対象</th><th scope="col">理由</th><th scope="col">結果</th></tr>
           </thead>
           <tbody>
             {logs.map((log) => (
@@ -161,6 +167,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
                 <td><span className="ops-id">{log.actor_user_id ?? "システム"}</span></td>
                 <td><code>{log.action}</code></td>
                 <td><span className="ops-id">{auditTarget(log)}</span></td>
+                <td className="ops-reason-cell">{log.reason ?? "なし"}</td>
                 <td>{log.result ?? "なし"}</td>
               </tr>
             ))}
@@ -174,7 +181,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
 export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: {
   overview: OpsOverview;
   onRefresh: () => void;
-  onOrganizationChanged: (organization: OpsOrganizationFeatureSuspensions) => void;
+  onOrganizationChanged: (change: OpsOrganizationChange) => void;
 }) {
   const organizationNames = new Map(overview.organizations.map((organization) => [organization.id, organization.name]));
   return (
@@ -190,7 +197,7 @@ export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: 
       ) : null}
       <ErrorsSection errors={overview.errors} truncated={overview.errors_truncated} period={overview.period} />
       <AuditSection logs={overview.audit_logs} organizationNames={organizationNames} />
-      <p className="ops-note">この画面で変えられるのは、園の新設申請の承認・却下と、園ごとの AI App の停止・再開だけです。利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。止めても、受付済みの実行は最後まで進みます。</p>
+      <p className="ops-note">この画面で変えられるのは、園の新設申請の承認・却下、園ごとの AI App の停止・再開、期限つきの一時追加枠だけです。通常の利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。止めても、受付済みの実行は最後まで進みます。一時追加枠は期限の日が終わると自動で元の枠に戻り、内部の原価の上限も同じ割合で広がります。</p>
     </>
   );
 }

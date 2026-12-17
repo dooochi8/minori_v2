@@ -42,6 +42,7 @@ const MIGRATIONS = [
   "0030_organization-feature-suspensions.sql",
   "0032_feedback-submissions.sql",
   "0034_external-ai-consent.sql",
+  "0036_organization-quota-grants.sql",
 ];
 
 async function applyMigrations(database) {

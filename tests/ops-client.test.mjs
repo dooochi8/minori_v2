@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isOpsOverview, OPS_RESPONSE_MAX_BYTES } from "../packages/contracts/dist/index.js";
-import { changeFeatureSuspension, fetchOpsOverview } from "../apps/client/dist/types/app/ops/model.js";
+import { isOpsOverview, jstDateAfterDays, OPS_RESPONSE_MAX_BYTES, validateOpsQuotaGrantInput } from "../packages/contracts/dist/index.js";
+import {
+  changeFeatureSuspension,
+  createQuotaGrant,
+  fetchOpsOverview,
+  formatQuotaGrantLastDay,
+  revokeQuotaGrant,
+} from "../apps/client/dist/types/app/ops/model.js";
 
 const OVERVIEW = {
   operator_user_id: "operator-a",
   as_of: "2026-12-15T03:00:00.000Z",
   period: "2026-12",
-  organizations: [{ id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: null, feature_suspensions: [{ feature_id: "mail", reason: "障害のため停止", suspended_at: "2026-12-15T02:30:00.000Z" }] }],
+  organizations: [{ id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: null, feature_suspensions: [{ feature_id: "mail", reason: "障害のため停止", suspended_at: "2026-12-15T02:30:00.000Z" }], quota_grants: [] }],
   organizations_truncated: false,
   users: [{ id: "owner-a", email: "owner@example.test", email_verified: true, account_status: "active", memberships: [{ organization_id: "garden-a", role: "owner", status: "active" }] }],
   users_truncated: false,
@@ -16,8 +22,8 @@ const OVERVIEW = {
   errors_truncated: false,
   skipped_rows: 0,
   audit_logs: [
-    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
-    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", feature_id: null, result: "success", created_at: "2026-12-15T02:00:00.000Z" },
+    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null, quota_grant: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
+    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", feature_id: null, reason: null, quota_grant: null, result: "success", created_at: "2026-12-15T02:00:00.000Z" },
   ],
 };
 
@@ -56,14 +62,27 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
   ]) {
     assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [{ ...organization, feature_suspensions }] }), false, JSON.stringify(feature_suspensions));
   }
-  const featureAudit = { ...OVERVIEW.audit_logs[0], action: "ops.organization_feature.suspend", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail" };
+  const featureAudit = { ...OVERVIEW.audit_logs[0], action: "ops.organization_feature.suspend", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: "障害のため停止" };
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [featureAudit] }), true);
+  const quotaGrant = { id: "grant-1", user_credits: 20, expires_at: "2026-12-24T15:00:00.000Z" };
+  const grantAudit = { ...featureAudit, action: "ops.organization_quota_grant.create", quota_grant: quotaGrant };
+  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [grantAudit] }), true);
   for (const audit of [
     { ...featureAudit, feature_id: null },
+    { ...featureAudit, reason: null },
+    { ...featureAudit, reason: " 障害" },
+    { ...OVERVIEW.audit_logs[0], reason: "閲覧" },
+    { ...OVERVIEW.audit_logs[1], reason: "変更" },
     { ...featureAudit, feature_id: "chat" },
     { ...featureAudit, target_type: "organization" },
     { ...OVERVIEW.audit_logs[0], feature_id: "mail" },
     { ...OVERVIEW.audit_logs[1], feature_id: "mail" },
+    { ...grantAudit, quota_grant: null },
+    { ...grantAudit, quota_grant: { ...quotaGrant, user_credits: 0 } },
+    { ...grantAudit, quota_grant: { ...quotaGrant, expires_at: "2026-12-24" } },
+    { ...grantAudit, quota_grant: { ...quotaGrant, extra: true } },
+    { ...featureAudit, quota_grant: quotaGrant },
+    { ...OVERVIEW.audit_logs[1], quota_grant: quotaGrant },
   ]) assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [audit] }), false, JSON.stringify(audit));
 });
 
@@ -109,4 +128,65 @@ test("運営画面は 404 を画面の 404 にし、ほかの失敗・別人の�
 
   const tooLarge = respond(() => new Response(" ".repeat(OPS_RESPONSE_MAX_BYTES + 1)));
   assert.deepEqual(await fetchOpsOverview("operator-a", new AbortController().signal, tooLarge.request), { kind: "unavailable" });
+});
+
+const GRANT = {
+  id: "grant-1", feature_id: "mail", user_credits: 20, reason: "行事の準備",
+  granted_at: "2026-12-15T03:00:00.000Z", expires_at: "2026-12-20T15:00:00.000Z",
+};
+
+test("運営画面の園は有効な一時追加枠を決まった形で持ち、形の違う枠は受け取らない", () => {
+  const [organization] = OVERVIEW.organizations;
+  assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [{ ...organization, quota_grants: [GRANT] }] }), true);
+  for (const quota_grants of [
+    [{ ...GRANT, user_credits: 0 }],
+    [{ ...GRANT, user_credits: 1001 }],
+    [{ ...GRANT, feature_id: "chat" }],
+    [{ ...GRANT, reason: "" }],
+    [{ ...GRANT, expires_at: GRANT.granted_at }],
+    [GRANT, GRANT],
+    Array.from({ length: 21 }, (_, index) => ({ ...GRANT, id: `grant-${index}` })),
+  ]) {
+    assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [{ ...organization, quota_grants }] }), false, JSON.stringify(quota_grants).slice(0, 80));
+  }
+  const { quota_grants: _omitted, ...withoutGrants } = organization;
+  assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [withoutGrants] }), false);
+});
+
+test("一時追加枠の入力は回数・期限の日・理由を確かめ、期限は日本時間のその日の終わりにする", () => {
+  const now = Date.parse("2026-12-15T03:00:00.000Z");
+  assert.deepEqual(validateOpsQuotaGrantInput({ user_credits: 5, expires_on: "2026-12-20", reason: " 行事 " }, now), {
+    ok: true, value: { userCredits: 5, expiresAtMs: Date.parse("2026-12-20T15:00:00.000Z"), reason: "行事" },
+  });
+  assert.equal(validateOpsQuotaGrantInput({ user_credits: 5, expires_on: "2026-12-16", reason: "行事" }, now).ok, true, "明日は付けられる");
+  assert.equal(validateOpsQuotaGrantInput({ user_credits: 5, expires_on: "2026-12-15", reason: "行事" }, now).ok, false, "今日は付けられない");
+  assert.equal(validateOpsQuotaGrantInput({ user_credits: 5, expires_on: "2027-03-17", reason: "行事" }, now).ok, true, "92日後まで");
+  assert.equal(validateOpsQuotaGrantInput({ user_credits: 5, expires_on: "2027-03-18", reason: "行事" }, now).ok, false);
+  assert.equal(validateOpsQuotaGrantInput({ user_credits: "5", expires_on: "2026-12-20", reason: "行事" }, now).ok, false);
+  assert.equal(jstDateAfterDays(Date.parse("2026-12-15T15:00:00.000Z"), 0), "2026-12-16", "日本時間の日付で数える");
+  assert.equal(jstDateAfterDays(Date.parse("2026-12-15T14:59:59.999Z"), 1), "2026-12-16");
+  assert.equal(formatQuotaGrantLastDay("2026-12-20T15:00:00.000Z"), "12月20日まで", "期限は最後の日の翌日0時なので、その前の日を出す");
+});
+
+test("一時追加枠の付与と取消は本文で送り、決まった形の応答と既知の拒否だけを受け取る", async () => {
+  const changed = { organization_id: "garden-a", quota_grants: [GRANT] };
+  const ok = respond(() => Response.json(changed, { status: 201 }));
+  assert.deepEqual(await createQuotaGrant("garden-a", "mail", { userCredits: 20, expiresOn: "2026-12-20", reason: "行事の準備" }, ok.request), { kind: "changed", organization: changed });
+  assert.equal(ok.calls[0].path, "/api/v1/ops/organizations/garden-a/features/mail/quota-grants");
+  assert.equal(ok.calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(ok.calls[0].init.body), { user_credits: 20, expires_on: "2026-12-20", reason: "行事の準備" });
+
+  const revoked = respond(() => Response.json({ organization_id: "garden-a", quota_grants: [] }));
+  assert.deepEqual(await revokeQuotaGrant("garden-a", "grant/1", "取りやめ", revoked.request), { kind: "changed", organization: { organization_id: "garden-a", quota_grants: [] } });
+  assert.equal(revoked.calls[0].path, "/api/v1/ops/organizations/garden-a/quota-grants/grant%2F1/revoke");
+  assert.deepEqual(JSON.parse(revoked.calls[0].init.body), { reason: "取りやめ" });
+
+  const otherGarden = respond(() => Response.json({ ...changed, organization_id: "garden-b" }, { status: 201 }));
+  assert.deepEqual(await createQuotaGrant("garden-a", "mail", { userCredits: 20, expiresOn: "2026-12-20", reason: "行事" }, otherGarden.request), { kind: "unavailable" });
+  for (const [code, status] of [["INVALID_QUOTA_GRANT", 400], ["QUOTA_GRANT_LIMIT_REACHED", 409], ["QUOTA_GRANT_NOT_FOUND", 404], ["QUOTA_GRANT_INACTIVE", 409]]) {
+    const refused = respond(() => Response.json({ code, message: "説明" }, { status }));
+    assert.deepEqual(await revokeQuotaGrant("garden-a", "grant-1", "取りやめ", refused.request), { kind: "refused", message: "説明" }, code);
+  }
+  const hidden = respond(() => Response.json({ code: "NOT_FOUND", message: "ページが見つかりません。" }, { status: 404 }));
+  assert.deepEqual(await revokeQuotaGrant("garden-a", "grant-1", "取りやめ", hidden.request), { kind: "unavailable" });
 });
