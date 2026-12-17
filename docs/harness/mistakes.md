@@ -263,6 +263,14 @@
 | 2026-12-17 | HIRANO-641 | guard-misses-equivalent-forms | Release の守りが capacitor.config.json を行単位の grep で調べ、url を最後に置いた allowNavigation つきの server や plugins 側の url で通った（Opus のレビュー）。JSON として読んで server 全体を完全一致で比べ、悪例を試験に足した | ルール化 HIRANO-641 |
 | 2026-12-17 | HIRANO-641 | absent-config-passes | 同期していない clone では capacitor.config.json が無く、Release の守りが素通りした（Opus のレビュー）。無ければ失敗させ、試験を足した | 記録 |
 | 2026-12-17 | HIRANO-641 | weakened-release-guard | Release の守りを緩めて開発環境を読む build を通し、外部配布での取り違えを手順書の目視に任せた（thermos の2本と Opus のレビュー）。専用の TestFlightInternal 構成に分け、Release は server を拒否したままにした | 記録 |
+| 2026-12-17 | #439 | duplicated-ast-helpers | 一時追加枠が有効かの SQL 述語を5か所、原価の割合計算を3か所、運営操作の流れ（確認・書込・監査・拒否理由）を停止・再開と一時追加枠で別々に書いていた（thermos の保守性担当）。述語と計算を quota-grants/store.ts に、運営操作を runOperatorChange に一本化した | ルール化待ち HIRANO-729 |
+| 2026-12-17 | #439 | invariant-counted-differently | 照合がその月に重なった一時追加枠の合計を上限に足し、受付の判定（その時点で有効な枠）より緩く本当の上限超えを見逃しえた（thermos と Opus のレビュー）。同時に有効だった合計の最大値に直し、試験を足した | 文章のみ: どの不変条件を別の経路で数え直すべきかは業務の判断が要り、静的に見つけられない。新しい経路はアプリの条件を写した試験で確かめる |
+| 2026-12-17 | #439 | thin-change-record | 一時追加枠の付与・取消の監査に枠の ID・回数・期限がなく、同じ App の2件のどちらを取り消したか監査だけで追えなかった（thermos と Opus のレビュー）。監査に列を足し、CHECK で必須にした | 記録 |
+| 2026-12-17 | #439 | untested-branch | 月をまたぐ枠、期限の最後の瞬間、運営者以外の取消、書き込みの直前に運営者でなくなった場合を試験していなかった（Opus のレビュー）。試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-17 | #439 | irreversible-without-confirm | 一時追加枠の「取り消す」が確認なしで即座に取り消し、付ける理由の欄を取消の理由に使っていた（thermos と Opus のレビュー）。確認の段階と取消専用の理由欄を足した | 記録 |
+| 2026-12-17 | #439 | frozen-now-in-form | 期限の日付の範囲と事前検証を画面を開いた時刻で計算し、日付をまたぐとサーバーの判定と食い違った（thermos と Opus のレビュー）。操作した時刻で計算するようにした | 記録 |
+| 2026-12-17 | #439 | inactive-target-accepted | 停止中・削除手続き中の園にも一時追加枠を付けられた（Opus のレビュー）。有効な園だけに付け、409 を返す試験を足した | 記録 |
+| 2026-12-17 | #439 | refusal-status-drift | 確認の後に運営者から外れると、運営者以外と同じ 404 ではなく 503 を返した（thermos のバグ担当）。共通の運営操作で運営者でなくなったことを判定し 404 にした | 記録 |
 
 ## 集計できていない範囲
 

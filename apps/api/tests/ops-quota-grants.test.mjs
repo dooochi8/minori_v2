@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
@@ -10,30 +9,23 @@ import { readUsageReconciliation } from "../dist/domain/usage/reconciliation.js"
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
 import { createAiAcceptanceRouter } from "../dist/transport/ai-runs/acceptance-router.js";
 import { createOpsRouter } from "../dist/transport/ops/router.js";
+import { createQuotaGrant, revokeQuotaGrant } from "../dist/domain/ops/quota-grants.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { applyAllMigrations } from "./helpers/migrations.mjs";
 
 const ORIGIN = "http://minori.test";
 const NOW = Date.UTC(2026, 11, 15, 3, 0, 0);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const MIGRATION_DIRECTORY = new URL("../../../packages/db/drizzle/", import.meta.url);
 const REASON = "行事の準備で利用が増えるため";
 const LAST_DAY = "2026-12-20";
 const LAST_DAY_END = Date.UTC(2026, 11, 20, 15, 0, 0);
-
-async function applyMigrations(database) {
-  for (const name of (await readdir(MIGRATION_DIRECTORY)).filter((value) => value.endsWith(".sql")).sort()) {
-    const migration = await readFile(new URL(name, MIGRATION_DIRECTORY), "utf8");
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim()) await database.prepare(statement).run();
-    }
-  }
-}
 
 const USERS = [
   ["operator-a", null, null],
   ["user-a", "garden-a", "owner"],
   ["user-a2", "garden-a", "member"],
+  ["user-a3", "garden-a", "member"],
   ["user-b", "garden-b", "owner"],
 ];
 
@@ -92,7 +84,7 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  await applyMigrations(database);
+  await applyAllMigrations(database);
   await seed(database);
   const bindings = { DB: database };
   let clock = NOW;
@@ -154,9 +146,14 @@ async function createFixture(t) {
       }
       return accepted;
     },
+    async advanceSessions(epochMs) {
+      clock = epochMs;
+      await database.prepare("UPDATE session SET created_at = ?1, updated_at = ?1, expires_at = ?2").bind(epochMs - HOUR, epochMs + 60 * DAY).run();
+    },
     async operatorAudits() {
       return (await database.prepare(
-        "SELECT action, target_type, target_id, feature_id, reason FROM operator_audit_logs WHERE action LIKE 'ops.organization_quota_grant.%' ORDER BY created_at_ms, rowid",
+        `SELECT action, target_type, target_id, feature_id, reason, quota_grant_id, quota_user_credits, quota_expires_at_ms
+           FROM operator_audit_logs WHERE action LIKE 'ops.organization_quota_grant.%' ORDER BY created_at_ms, rowid`,
       ).all()).results;
     },
   };
@@ -198,8 +195,6 @@ test("一時追加枠を付けると職員ごとの月の枠がその App だけ
   assert.equal(reconciliation.ok, true);
   assert.equal(reconciliation.report.findings.some((finding) => finding.code === "BALANCE_OVER_LIMIT"), false, "追加分の範囲の利用は照合で上限超えにしない");
 
-  fixture.clock = LAST_DAY_END - 1;
-  assert.equal(await fixture.acceptedCount({ userId: "user-b", organizationId: "garden-b", featureId: "youroku" }), 2);
   fixture.clock = LAST_DAY_END;
   const afterExpiry = await fixture.overview();
   assert.deepEqual(afterExpiry.organizations.find((organization) => organization.id === "garden-a").quota_grants, [], "期限の日が終わると一覧から消える");
@@ -210,8 +205,10 @@ test("期限の前の日に付けた枠は、期限の日が終わった瞬間�
   const fixture = await createFixture(t);
   await grantId(await fixture.grant({ body: { user_credits: 5, expires_on: "2026-12-16", reason: REASON } }));
   assert.equal(await fixture.acceptedCount(), 6);
+  fixture.clock = Date.UTC(2026, 11, 16, 15, 0, 0) - 1;
+  assert.equal(await fixture.acceptedCount({ userId: "user-a2" }), 6, "期限の日の最後の瞬間までは追加分を含む");
   fixture.clock = Date.UTC(2026, 11, 16, 15, 0, 0);
-  assert.equal(await fixture.acceptedCount({ userId: "user-a2" }), 2, "期限後は元の2回");
+  assert.equal(await fixture.acceptedCount({ userId: "user-a3" }), 2, "期限後は元の2回");
   assert.equal(await fixture.acceptedCount(), 0, "期限前に使った分は残り、元の枠を超えた職員は新しく使えない");
 });
 
@@ -229,13 +226,20 @@ test("取り消すとその時点から元の枠に戻り、付けたときと�
   assert.equal((await fixture.revoke("grant-missing")).status, 404);
   assert.equal((await fixture.revoke(id, { organizationId: "garden-b" })).status, 404, "ほかの園の ID では取り消せない");
 
+  const grantDetails = { quota_grant_id: id, quota_user_credits: 2, quota_expires_at_ms: LAST_DAY_END };
   assert.deepEqual(await fixture.operatorAudits(), [
-    { action: "ops.organization_quota_grant.create", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: REASON },
-    { action: "ops.organization_quota_grant.revoke", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: "予定が取りやめになった" },
-  ]);
+    { action: "ops.organization_quota_grant.create", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: REASON, ...grantDetails },
+    { action: "ops.organization_quota_grant.revoke", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: "予定が取りやめになった", ...grantDetails },
+  ], "どの枠を、何回・いつまで付け、取り消したかが監査だけで分かる");
   const overview = await fixture.overview();
-  const reasons = overview.audit_logs.filter((log) => log.action.startsWith("ops.organization_quota_grant.")).map((log) => log.reason);
-  assert.deepEqual(reasons.sort(), [REASON, "予定が取りやめになった"].sort(), "運営画面の監査ログに理由を出す");
+  const audits = overview.audit_logs.filter((log) => log.action.startsWith("ops.organization_quota_grant."))
+    .map(({ reason, quota_grant }) => ({ reason, quota_grant }))
+    .sort((left, right) => left.reason.localeCompare(right.reason));
+  const shownGrant = { id, user_credits: 2, expires_at: new Date(LAST_DAY_END).toISOString() };
+  assert.deepEqual(audits, [
+    { reason: "予定が取りやめになった", quota_grant: shownGrant },
+    { reason: REASON, quota_grant: shownGrant },
+  ].sort((left, right) => left.reason.localeCompare(right.reason)), "運営画面の監査ログに理由と枠を出す");
 });
 
 test("同時に受付が来ても、追加分を含めた上限を超えて予約しない", async (t) => {
@@ -245,9 +249,9 @@ test("同時に受付が来ても、追加分を含めた上限を超えて予�
   assert.equal(responses.filter((response) => response.status === 202).length, 5);
   assert.ok(responses.every((response) => response.status === 202 || response.status === 429));
   const balance = await fixture.database.prepare(
-    "SELECT held_amount + consumed_amount AS used, limit_amount FROM quota_balances WHERE user_id = 'user-a' AND unit = 'generation_credit'",
+    "SELECT held_amount + consumed_amount AS used FROM quota_balances WHERE user_id = 'user-a' AND unit = 'generation_credit'",
   ).first();
-  assert.deepEqual(balance, { used: 5, limit_amount: 2 }, "保存する上限は元の値のまま、使った量は追加分を含む上限まで");
+  assert.equal(balance.used, 5, "使った量は追加分を含む上限まで");
 });
 
 test("運営者以外は付けられず、形の違う入力は 400 で何も残さない", async (t) => {
@@ -277,6 +281,48 @@ test("運営者以外は付けられず、形の違う入力は 400 で何も残
   assert.equal((await fixture.grant({ organizationId: "garden-missing" })).status, 404);
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_quota_grants").first()).count, 1);
   assert.equal((await fixture.operatorAudits()).length, 1);
+
+  const [{ id }] = (await fixture.overview()).organizations.find((organization) => organization.id === "garden-a").quota_grants;
+  fixture.opsSession = { sessionId: "session-user-a", userId: "user-a" };
+  assert.equal((await fixture.revoke(id)).status, 404, "運営者以外は取り消せない");
+  fixture.opsSession = { sessionId: "session-operator-a", userId: "operator-a" };
+  assert.equal((await fixture.overview()).organizations.find((organization) => organization.id === "garden-a").quota_grants.length, 1);
+  assert.equal((await fixture.operatorAudits()).length, 1);
+});
+
+test("書き込みの直前に運営者でなくなっていたら、枠も監査も残さず運営者以外と同じ扱いにする", async (t) => {
+  const fixture = await createFixture(t);
+  const id = await grantId(await fixture.grant());
+  const write = { operatorUserId: "user-a", organizationId: "garden-a", reason: REASON, nowEpochMs: NOW };
+  assert.deepEqual(
+    await createQuotaGrant(fixture.database, {
+      ...write, grantId: "grant-by-member", featureId: "mail", userCredits: 1, expiresAtMs: LAST_DAY_END,
+    }),
+    { kind: "not_operator" },
+  );
+  assert.deepEqual(await revokeQuotaGrant(fixture.database, { ...write, grantId: id }), { kind: "not_operator" });
+  const grants = await fixture.database.prepare("SELECT id, revoked_at_ms FROM organization_quota_grants").all();
+  assert.deepEqual(grants.results, [{ id, revoked_at_ms: null }]);
+  assert.equal((await fixture.operatorAudits()).length, 1);
+});
+
+test("停止中の園には一時追加枠を付けない", async (t) => {
+  const fixture = await createFixture(t);
+  await fixture.database.prepare("UPDATE organization_states SET status = 'suspended' WHERE organization_id = 'garden-b'").run();
+  const refused = await fixture.grant({ organizationId: "garden-b" });
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).code, "ORGANIZATION_INACTIVE");
+  assert.equal((await fixture.operatorAudits()).length, 0);
+});
+
+test("月をまたぐ枠は、各月に同じ量を足す", async (t) => {
+  const fixture = await createFixture(t);
+  await grantId(await fixture.grant({ body: { user_credits: 2, expires_on: "2027-01-10", reason: REASON } }));
+  assert.equal(await fixture.acceptedCount(), 4, "12月は元の2回に2回を足す");
+  await fixture.advanceSessions(Date.UTC(2027, 0, 5, 3, 0, 0));
+  assert.equal(await fixture.acceptedCount(), 4, "1月も同じ量を足す");
+  await fixture.advanceSessions(Date.UTC(2027, 0, 10, 15, 0, 0));
+  assert.equal(await fixture.acceptedCount({ userId: "user-a2" }), 2, "期限の日が終わると元の枠");
 });
 
 test("1つの園で有効な一時追加枠は20件までにする", async (t) => {

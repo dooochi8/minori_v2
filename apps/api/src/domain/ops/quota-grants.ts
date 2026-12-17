@@ -1,86 +1,88 @@
-import { isCore6FeatureId, OPS_QUOTA_GRANTS_MAX_ITEMS, type OpsOrganizationQuotaGrants } from "@minori/contracts";
+import { OPS_QUOTA_GRANTS_MAX_ITEMS, type OpsOrganizationQuotaGrants } from "@minori/contracts";
 
 import {
-  grantCreateGuardStatement,
+  countActiveGrants,
+  grantCreateGuardBindings,
+  grantCreateGuardSql,
   grantInsertStatement,
-  grantRevokeGuardStatement,
+  grantRevokeGuardBindings,
+  grantRevokeGuardSql,
   grantRevokeStatement,
   readActiveGrants,
-  readGrantFeature,
+  readGrantState,
   type QuotaGrantCreate,
   type QuotaGrantRevoke,
 } from "../quota-grants/store.js";
-import { OPERATOR_AUDIT_ACTIONS, operatorAuditStatement } from "./operator-audit.js";
+import { organizationExists, runOperatorChange } from "./operator-change.js";
+import { OPERATOR_AUDIT_ACTIONS, operatorAuditStatement, quotaGrantRevokeAuditStatement } from "./operator-audit.js";
 
-export type QuotaGrantCreateResult =
-  | Readonly<{ kind: "changed"; organization: OpsOrganizationQuotaGrants }>
+type CreateRefusal =
   | Readonly<{ kind: "organization_not_found" }>
+  | Readonly<{ kind: "organization_inactive" }>
   | Readonly<{ kind: "too_many_grants" }>;
 
-export type QuotaGrantRevokeResult =
-  | Readonly<{ kind: "changed"; organization: OpsOrganizationQuotaGrants }>
-  | Readonly<{ kind: "grant_not_found" }>
-  | Readonly<{ kind: "grant_inactive" }>;
+type RevokeRefusal = Readonly<{ kind: "grant_not_found" }> | Readonly<{ kind: "grant_inactive" }>;
 
-async function exists(database: D1Database, sql: string, value: string): Promise<boolean> {
-  return await database.prepare(sql).bind(value).first() !== null;
+type Changed = Readonly<{ kind: "changed"; organization: OpsOrganizationQuotaGrants }>;
+type NotOperator = Readonly<{ kind: "not_operator" }>;
+
+export type QuotaGrantCreateResult = Changed | NotOperator | CreateRefusal;
+export type QuotaGrantRevokeResult = Changed | NotOperator | RevokeRefusal;
+
+async function organizationGrants(database: D1Database, organizationId: string, nowEpochMs: number): Promise<Changed> {
+  return {
+    kind: "changed",
+    organization: { organization_id: organizationId, quota_grants: await readActiveGrants(database, organizationId, nowEpochMs) },
+  };
 }
 
-async function isOperator(database: D1Database, userId: string): Promise<boolean> {
-  return exists(database, "SELECT 1 FROM platform_operators WHERE user_id = ?1", userId);
-}
-
-async function organizationGrants(database: D1Database, organizationId: string, nowEpochMs: number): Promise<OpsOrganizationQuotaGrants> {
-  return { organization_id: organizationId, quota_grants: await readActiveGrants(database, organizationId, nowEpochMs) };
+async function explainCreateRefusal(database: D1Database, write: QuotaGrantCreate): Promise<CreateRefusal | null> {
+  if (!await organizationExists(database, write.organizationId)) return { kind: "organization_not_found" };
+  if (await countActiveGrants(database, write.organizationId, write.nowEpochMs) >= OPS_QUOTA_GRANTS_MAX_ITEMS) {
+    return { kind: "too_many_grants" };
+  }
+  const state = await database.prepare("SELECT 1 FROM organization_states WHERE organization_id = ?1 AND status = 'active'")
+    .bind(write.organizationId).first();
+  return state === null ? { kind: "organization_inactive" } : null;
 }
 
 export async function createQuotaGrant(database: D1Database, write: QuotaGrantCreate): Promise<QuotaGrantCreateResult> {
-  const guardId = crypto.randomUUID();
-  try {
-    await database.batch([
-      grantCreateGuardStatement(database, guardId, write),
-      database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?1").bind(guardId),
+  const outcome = await runOperatorChange<CreateRefusal>(database, {
+    operatorUserId: write.operatorUserId,
+    guard: { conditionSql: grantCreateGuardSql(), bindings: grantCreateGuardBindings(write) },
+    writes: [
       grantInsertStatement(database, write),
       operatorAuditStatement(database, {
         operatorUserId: write.operatorUserId,
         action: OPERATOR_AUDIT_ACTIONS.quotaGrantCreate,
-        target: { type: "organization_feature", id: write.organizationId, featureId: write.featureId, reason: write.reason },
+        target: {
+          type: "organization_feature",
+          id: write.organizationId,
+          featureId: write.featureId,
+          reason: write.reason,
+          quotaGrant: { id: write.grantId, userCredits: write.userCredits, expiresAtMs: write.expiresAtMs },
+        },
         nowEpochMs: write.nowEpochMs,
       }),
-    ]);
-  } catch (error) {
-    if (!await isOperator(database, write.operatorUserId)) throw error;
-    if (!await exists(database, "SELECT 1 FROM organization WHERE id = ?1", write.organizationId)) return { kind: "organization_not_found" };
-    const active = await readActiveGrants(database, write.organizationId, write.nowEpochMs).catch(() => null);
-    if (active !== null && active.length >= OPS_QUOTA_GRANTS_MAX_ITEMS) return { kind: "too_many_grants" };
-    throw error;
-  }
-  return { kind: "changed", organization: await organizationGrants(database, write.organizationId, write.nowEpochMs) };
+    ],
+    explainRefusal: () => explainCreateRefusal(database, write),
+  });
+  return outcome.kind === "applied" ? organizationGrants(database, write.organizationId, write.nowEpochMs) : outcome;
 }
 
 export async function revokeQuotaGrant(database: D1Database, write: QuotaGrantRevoke): Promise<QuotaGrantRevokeResult> {
-  const grant = await readGrantFeature(database, write.organizationId, write.grantId);
-  if (grant === null || !isCore6FeatureId(grant.featureId)) return { kind: "grant_not_found" };
-  if (grant.revoked || grant.expiresAtMs <= write.nowEpochMs) return { kind: "grant_inactive" };
-  const guardId = crypto.randomUUID();
-  try {
-    await database.batch([
-      grantRevokeGuardStatement(database, guardId, write),
-      database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?1").bind(guardId),
+  const outcome = await runOperatorChange<RevokeRefusal>(database, {
+    operatorUserId: write.operatorUserId,
+    guard: { conditionSql: grantRevokeGuardSql(), bindings: grantRevokeGuardBindings(write) },
+    writes: [
+      quotaGrantRevokeAuditStatement(database, write),
       grantRevokeStatement(database, write),
-      operatorAuditStatement(database, {
-        operatorUserId: write.operatorUserId,
-        action: OPERATOR_AUDIT_ACTIONS.quotaGrantRevoke,
-        target: { type: "organization_feature", id: write.organizationId, featureId: grant.featureId, reason: write.reason },
-        nowEpochMs: write.nowEpochMs,
-      }),
-    ]);
-  } catch (error) {
-    if (!await isOperator(database, write.operatorUserId)) throw error;
-    const latest = await readGrantFeature(database, write.organizationId, write.grantId);
-    if (latest === null) return { kind: "grant_not_found" };
-    if (latest.revoked || latest.expiresAtMs <= write.nowEpochMs) return { kind: "grant_inactive" };
-    throw error;
-  }
-  return { kind: "changed", organization: await organizationGrants(database, write.organizationId, write.nowEpochMs) };
+    ],
+    explainRefusal: async () => {
+      const state = await readGrantState(database, write.organizationId, write.grantId, write.nowEpochMs);
+      if (state === "missing") return { kind: "grant_not_found" };
+      return state === "inactive" ? { kind: "grant_inactive" } : null;
+    },
+  });
+  return outcome.kind === "applied" ? organizationGrants(database, write.organizationId, write.nowEpochMs) : outcome;
 }

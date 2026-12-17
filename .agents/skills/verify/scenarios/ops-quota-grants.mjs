@@ -51,14 +51,15 @@ export default async function opsQuotaGrants({ page, context, run, step, login, 
   await row.getByLabel("一時追加枠の AI App").selectOption({ label: "メール返信" });
   await row.getByLabel("職員1人あたり月に足す回数（1〜1000）").fill("20");
   await row.getByLabel("最後の日（この日の終わりまで）").fill(jstDate(7));
-  await row.getByLabel("理由（付ける・取り消すとき必須。監査ログに残ります）").fill(REASON);
+  await row.getByLabel("付ける理由（監査ログに残ります）").fill(REASON);
   await row.getByRole("button", { name: "一時追加枠を付ける" }).click();
   await row.getByRole("status").filter({ hasText: "メール返信に一時追加枠を付けました。" }).waitFor();
   await row.getByText("職員1人あたり月に20回追加").waitFor();
   await page.getByRole("button", { name: "最新の情報を取得", exact: true }).click();
   await page.getByRole("region", { name: "監査ログ" }).getByRole("row")
-    .filter({ hasText: "ops.organization_quota_grant.create" }).filter({ hasText: owner.garden.organizationId }).filter({ hasText: REASON }).waitFor();
-  await step("ops › メール返信に月20回の一時追加枠を付けると、園の行に出て、監査ログに理由つきで残る", { screen: "ops" });
+    .filter({ hasText: "ops.organization_quota_grant.create" }).filter({ hasText: owner.garden.organizationId }).filter({ hasText: REASON })
+    .filter({ hasText: "一時追加枠 20回" }).waitFor();
+  await step("ops › メール返信に月20回の一時追加枠を付けると、園の行に出て、監査ログに理由・回数・期限つきで残る", { screen: "ops" });
 
   await context.clearCookies();
   expect(await login(owner) === 200, "owner の再ログインに失敗した");
@@ -74,11 +75,16 @@ export default async function opsQuotaGrants({ page, context, run, step, login, 
   await signedInHome();
   await page.goto("/ops");
   const again = page.getByRole("region", { name: "園" }).getByRole("row").filter({ hasText: owner.garden.organizationId });
-  await again.getByLabel("理由（付ける・取り消すとき必須。監査ログに残ります）").fill("行事が終わったため");
-  await again.getByRole("button", { name: "取り消す" }).click();
+  await again.getByRole("button", { name: /^メール返信の一時追加枠（.+まで）を取り消す$/u }).click();
+  const confirmation = again.getByRole("group", { name: "一時追加枠の取り消しの確認" });
+  await confirmation.getByRole("button", { name: "取り消しを確定する", exact: true }).click();
+  await confirmation.getByRole("alert").filter({ hasText: "理由を入力してください" }).waitFor();
+  await step("ops › 「取り消す」は確認を挟み、取り消す理由が空なら入力を求める", { screen: "ops" });
+  await confirmation.getByLabel("取り消す理由（監査ログに残ります）").fill("行事が終わったため");
+  await confirmation.getByRole("button", { name: "取り消しを確定する", exact: true }).click();
   await again.getByRole("status").filter({ hasText: "メール返信の一時追加枠を取り消しました。" }).waitFor();
   await again.getByText("一時追加枠はありません。").waitFor();
-  await step("ops › 「取り消す」で一時追加枠を外す", { screen: "ops" });
+  await step("ops › 取り消しを確定すると一時追加枠が外れる", { screen: "ops" });
 
   await context.clearCookies();
   expect(await login(owner) === 200, "owner の再々ログインに失敗した");

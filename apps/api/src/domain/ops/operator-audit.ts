@@ -11,9 +11,15 @@ export const OPERATOR_AUDIT_ACTIONS = {
 
 export type OperatorAuditAction = (typeof OPERATOR_AUDIT_ACTIONS)[keyof typeof OPERATOR_AUDIT_ACTIONS];
 
+export interface OperatorAuditQuotaGrant {
+  readonly id: string;
+  readonly userCredits: number;
+  readonly expiresAtMs: number;
+}
+
 export type OperatorAuditTarget =
   | Readonly<{ type: "organization_application"; id: string }>
-  | Readonly<{ type: "organization_feature"; id: string; featureId: string; reason: string }>;
+  | Readonly<{ type: "organization_feature"; id: string; featureId: string; reason: string; quotaGrant?: OperatorAuditQuotaGrant }>;
 
 export interface OperatorAuditEntry {
   readonly operatorUserId: string;
@@ -22,20 +28,31 @@ export interface OperatorAuditEntry {
   readonly nowEpochMs: number;
 }
 
-function featureDetails(target: OperatorAuditTarget | null): readonly [string | null, string | null] {
-  return target?.type === "organization_feature" ? [target.featureId, target.reason] : [null, null];
-}
+const AUDIT_COLUMNS = `(id, operator_user_id, action, target_type, target_id, feature_id, reason,
+  quota_grant_id, quota_user_credits, quota_expires_at_ms, created_at_ms)`;
 
 export function operatorAuditStatement(database: D1Database, entry: OperatorAuditEntry): D1PreparedStatement {
-  const [featureId, reason] = featureDetails(entry.target);
-  return database.prepare(
-    `INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(
+  const feature = entry.target?.type === "organization_feature" ? entry.target : null;
+  return database.prepare(`INSERT INTO operator_audit_logs ${AUDIT_COLUMNS} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
     crypto.randomUUID(), entry.operatorUserId, entry.action,
     entry.target?.type ?? null, entry.target?.id ?? null,
-    featureId, reason,
+    feature?.featureId ?? null, feature?.reason ?? null,
+    feature?.quotaGrant?.id ?? null, feature?.quotaGrant?.userCredits ?? null, feature?.quotaGrant?.expiresAtMs ?? null,
     entry.nowEpochMs,
+  );
+}
+
+export function quotaGrantRevokeAuditStatement(
+  database: D1Database,
+  revoke: Readonly<{ operatorUserId: string; organizationId: string; grantId: string; reason: string; nowEpochMs: number }>,
+): D1PreparedStatement {
+  return database.prepare(
+    `INSERT INTO operator_audit_logs ${AUDIT_COLUMNS}
+     SELECT ?1, ?2, ?3, 'organization_feature', organization_id, feature_id, ?4, id, user_credits, expires_at_ms, ?5
+       FROM organization_quota_grants WHERE id = ?6 AND organization_id = ?7`,
+  ).bind(
+    crypto.randomUUID(), revoke.operatorUserId, OPERATOR_AUDIT_ACTIONS.quotaGrantRevoke, revoke.reason, revoke.nowEpochMs,
+    revoke.grantId, revoke.organizationId,
   );
 }
 

@@ -10,7 +10,8 @@ import {
   createJstMonthlyPeriod,
 } from "../dist/domain/usage/index.js";
 import { UsageRepositoryError } from "../dist/domain/usage/repository.js";
-import { applyUsageSchema } from "./helpers/usage-schema.mjs";
+import { readUsageReconciliation } from "../dist/domain/usage/reconciliation.js";
+import { applyAllMigrations } from "./helpers/migrations.mjs";
 
 async function createFixture(t) {
   const miniflare = new Miniflare({
@@ -37,7 +38,7 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  await applyUsageSchema(database);
+  await applyAllMigrations(database);
   return { database, repository: createD1UsageRepository(database) };
 }
 
@@ -609,4 +610,66 @@ test("保存状態の providerCost は null か正しい見積もりだけを読
       name,
     );
   }
+});
+
+async function grantQuota(database, { id, credits, grantedAt, expiresAt }) {
+  await database.batch([
+    database.prepare("INSERT OR IGNORE INTO organization (id, name, slug, created_at) VALUES (?1, '合成園', ?1, 0)")
+      .bind(scope.organizationId),
+    database.prepare(
+      `INSERT INTO organization_quota_grants
+         (id, organization_id, feature_id, user_credits, reason, granted_by_user_id, granted_at_ms, expires_at_ms)
+       VALUES (?1, ?2, ?3, ?4, '試験の追加枠', 'operator-synthetic', ?5, ?6)`,
+    ).bind(id, scope.organizationId, scope.featureId, credits, Date.parse(grantedAt), Date.parse(expiresAt)),
+  ]);
+}
+
+const grantScope = { ...scope, period: createJstMonthlyPeriod(2026, 9) };
+
+test("the provider-cost extra of a quota grant is rounded down the same way when reserving and when explaining a refusal", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await grantQuota(database, {
+    id: "grant-synthetic-1", credits: 1, grantedAt: "2026-09-30T00:00:00.000Z", expiresAt: "2026-10-01T00:00:00.000Z",
+  });
+  const limits = { userCreditLimit: 3, providerCostJpyMicrosLimit: 200 };
+  const reserve = (suffix, providerCost) => repository.reserve({
+    reservation: reservation({
+      reservationId: `reservation-grant-${suffix}`,
+      sourceEventKey: `source-grant-${suffix}`,
+      runId: `run-grant-${suffix}`,
+      reservedUserCredits: 1,
+      reservedProviderCostJpyMicros: providerCost,
+    }),
+    ...limits,
+  });
+
+  await reserve("a", 200);
+  await reserve("b", 66);
+  await assert.rejects(
+    reserve("c", 1),
+    (error) => error instanceof UsageRepositoryError && error.code === "QUOTA_EXCEEDED",
+    "200 + floor(1 * 200 / 3) = 266 を超える予約は通さない",
+  );
+
+  const result = await readUsageReconciliation(database, grantScope);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.report.findings.filter((finding) => finding.code === "BALANCE_OVER_LIMIT"), []);
+});
+
+test("reconciliation allows only the largest grant total that was active at one time", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await grantQuota(database, {
+    id: "grant-early", credits: 10, grantedAt: "2026-09-01T00:00:00.000Z", expiresAt: "2026-09-10T00:00:00.000Z",
+  });
+  await grantQuota(database, {
+    id: "grant-late", credits: 10, grantedAt: "2026-09-20T00:00:00.000Z", expiresAt: "2026-10-01T00:00:00.000Z",
+  });
+  await repository.reserve({ reservation: reservation({ reservedUserCredits: 1 }), userCreditLimit: 3, providerCostJpyMicrosLimit: 1_000 });
+  await database.prepare("UPDATE quota_balances SET consumed_amount = 22 WHERE unit = 'generation_credit'").run();
+
+  const result = await readUsageReconciliation(database, grantScope);
+  assert.equal(result.ok, true);
+  const overLimit = result.report.findings.find((finding) => finding.code === "BALANCE_OVER_LIMIT" && finding.unit === "generation_credit");
+  assert.equal(overLimit?.expected, "13", "同時に有効だった枠は最大 10 回なので、上限は 3 + 10");
+  assert.equal(overLimit?.actual, "23");
 });

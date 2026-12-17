@@ -84,6 +84,9 @@ interface AuditRow {
   readonly target_id: string | null;
   readonly feature_id: string | null;
   readonly reason: string | null;
+  readonly quota_grant_id: string | null;
+  readonly quota_user_credits: number | null;
+  readonly quota_expires_at_ms: number | null;
   readonly result: string | null;
   readonly created_at_ms: number;
 }
@@ -250,7 +253,8 @@ async function readErrorGroups(database: D1Database, period: JstMonthlyPeriod): 
 
 async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>> {
   const result = await database.prepare(
-    `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, feature_id, reason, result, created_at_ms
+    `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, feature_id, reason,
+            quota_grant_id, quota_user_credits, quota_expires_at_ms, result, created_at_ms
        FROM (
          SELECT * FROM (
            SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS id,
@@ -262,6 +266,9 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_id,
                   NULL AS feature_id,
                   NULL AS reason,
+                  NULL AS quota_grant_id,
+                  NULL AS quota_user_credits,
+                  NULL AS quota_expires_at_ms,
                   substr(CASE WHEN json_valid(result) THEN json_extract(result, '$.status') ELSE result END,
                          1, ${IDENTIFIER_MAX_LENGTH + 1}) AS result,
                   created_at_ms
@@ -279,6 +286,9 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   substr(feature_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   reason,
+                  substr(quota_grant_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
+                  quota_user_credits,
+                  quota_expires_at_ms,
                   NULL,
                   created_at_ms
              FROM operator_audit_logs
@@ -299,6 +309,11 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
     target_id: row.target_id,
     feature_id: row.feature_id,
     reason: row.reason,
+    quota_grant: row.quota_grant_id === null ? null : {
+      id: row.quota_grant_id,
+      user_credits: row.quota_user_credits,
+      expires_at: validTimestamp(row.quota_expires_at_ms) ? new Date(row.quota_expires_at_ms).toISOString() : null,
+    },
     result: row.result,
     created_at: validTimestamp(row.created_at_ms) ? new Date(row.created_at_ms).toISOString() : null,
   }));

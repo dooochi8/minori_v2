@@ -13,7 +13,7 @@ import {
   type ManagementVerifiedSession,
 } from "../tenancy/management-read-service.js";
 import { currentJstMonthlyPeriod } from "./index.js";
-import { proportionalProviderCost } from "../quota-grants/store.js";
+import { grantedProviderCost, readGrantedCreditsByFeature } from "../quota-grants/store.js";
 import { systemClock } from "../../platform/clock.js";
 
 type ReadUsageResult =
@@ -39,41 +39,42 @@ export async function readOrganizationUsage(
   const denied = await checkManagementReadAccess(database, session, organizationId, nowEpochMs);
   if (denied !== null) return { ok: false, reason: denied };
   const period = currentJstMonthlyPeriod(nowEpochMs);
-  const result = await database.prepare(
-    `SELECT CASE WHEN user_id IS NULL THEN NULL ELSE substr(user_id, 1, 129) END AS user_id,
-            substr(feature_id, 1, 129) AS feature_id,
-            substr(unit, 1, 129) AS unit,
-            limit_amount, held_amount, consumed_amount
-       FROM quota_balances
-      WHERE organization_id = ? AND period_key = ?
-      ORDER BY feature_id, user_scope_key, unit
-      LIMIT ${USAGE_BALANCE_MAX_ITEMS + 1}`,
-  ).bind(organizationId, period.key).all<BalanceRow>();
-  if (!result.success || result.results.length > USAGE_BALANCE_MAX_ITEMS) {
+  const [result, grantedCredits] = await Promise.all([
+    database.prepare(
+      `SELECT CASE WHEN user_id IS NULL THEN NULL ELSE substr(user_id, 1, 129) END AS user_id,
+              substr(feature_id, 1, 129) AS feature_id,
+              substr(unit, 1, 129) AS unit,
+              limit_amount, held_amount, consumed_amount
+         FROM quota_balances
+        WHERE organization_id = ? AND period_key = ?
+        ORDER BY feature_id, user_scope_key, unit
+        LIMIT ${USAGE_BALANCE_MAX_ITEMS + 1}`,
+    ).bind(organizationId, period.key).all<BalanceRow>(),
+    readGrantedCreditsByFeature(database, organizationId, nowEpochMs),
+  ]);
+  if (!result.success || result.results.length > USAGE_BALANCE_MAX_ITEMS || grantedCredits === null) {
     return { ok: false, reason: "state_invalid" };
   }
-  const grants = await database.prepare(
-    `SELECT feature_id, SUM(user_credits) AS credits FROM organization_quota_grants
-      WHERE organization_id = ?1 AND granted_at_ms <= ?2 AND expires_at_ms > ?2
-        AND (revoked_at_ms IS NULL OR revoked_at_ms > ?2)
-      GROUP BY feature_id`,
-  ).bind(organizationId, nowEpochMs).all<{ feature_id: string; credits: number }>();
-  if (!grants.success) return { ok: false, reason: "state_invalid" };
-  const grantedCredits = new Map(grants.results.map((row) => [row.feature_id, row.credits]));
-  const scopeKey = (row: BalanceRow) => `${row.user_id ?? ""}\u0000${row.feature_id}`;
+  const scopeKey = (row: BalanceRow) => JSON.stringify([row.user_id, row.feature_id]);
   const userCreditLimits = new Map(result.results
     .filter((row) => row.unit !== USAGE_PROVIDER_COST_UNIT)
     .map((row) => [scopeKey(row), row.limit_amount]));
-  const effectiveLimit = (row: BalanceRow): number => {
-    const credits = grantedCredits.get(row.feature_id) ?? 0;
-    if (row.unit !== USAGE_PROVIDER_COST_UNIT) return row.limit_amount + credits;
-    return row.limit_amount + proportionalProviderCost(credits, userCreditLimits.get(scopeKey(row)) ?? 0, row.limit_amount);
+  const effectiveLimit = (row: BalanceRow): number | null => {
+    const userLimit = row.unit === USAGE_PROVIDER_COST_UNIT ? userCreditLimits.get(scopeKey(row)) ?? 0 : 0;
+    if (!Number.isSafeInteger(row.limit_amount) || !Number.isSafeInteger(userLimit)) return null;
+    const credits = grantedCredits.get(row.feature_id) ?? 0n;
+    const granted = row.unit === USAGE_PROVIDER_COST_UNIT
+      ? grantedProviderCost(credits, BigInt(userLimit), BigInt(row.limit_amount))
+      : credits;
+    const limit = Number(BigInt(row.limit_amount) + granted);
+    return Number.isSafeInteger(limit) ? limit : null;
   };
   const balances: UsageBalance[] = [];
   let cost: number | null = null;
   let held: number | null = null;
   for (const row of result.results) {
     const limit = effectiveLimit(row);
+    if (limit === null) return { ok: false, reason: "state_invalid" };
     const balance: UsageBalance = {
       user_id: row.user_id,
       feature_id: row.feature_id,

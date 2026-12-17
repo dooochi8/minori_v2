@@ -6,6 +6,7 @@ import {
   type JstMonthlyPeriod,
   type ProcessedSourceEvent,
 } from "./index.js";
+import { grantedProviderCost, grantWindowsSql, maxConcurrentGrantedCredits, type GrantWindow } from "../quota-grants/store.js";
 
 export const USAGE_RECONCILIATION_DEFAULT_MAX_RECORDS = 100 as const;
 export const USAGE_RECONCILIATION_MAX_RECORDS = 1_000 as const;
@@ -367,12 +368,14 @@ async function readSnapshot(
       )
       .bind(...ledgerReservationScope.params, ...ledgerScope.params, limit),
     database
-      .prepare(
-        `SELECT CAST(COALESCE(SUM(user_credits), 0) AS TEXT) AS credits FROM organization_quota_grants
-          WHERE organization_id = ?1 AND feature_id = ?2 AND granted_at_ms < ?4 AND expires_at_ms > ?3
-            AND (revoked_at_ms IS NULL OR revoked_at_ms > ?3)`,
-      )
-      .bind(scope.organizationId, scope.featureId, Date.parse(scope.period.startsAtUtc), Date.parse(scope.period.endsAtUtc)),
+      .prepare(`${grantWindowsSql("?1", "?2", "?3", "?4")} LIMIT ?5`)
+      .bind(
+        scope.organizationId,
+        scope.featureId,
+        Date.parse(scope.period.startsAtUtc),
+        Date.parse(scope.period.endsAtUtc),
+        limit,
+      ),
   ];
 
   let results: readonly D1Result<unknown>[];
@@ -381,14 +384,9 @@ async function readSnapshot(
   } catch (error) {
     throw new DatabaseUnavailableError(error);
   }
-  if (results.length !== 5) throw new DatabaseUnavailableError();
-  const grantResult = results[4];
-  const grantRow = grantResult?.success === true && Array.isArray(grantResult.results) ? grantResult.results[0] : undefined;
-  if (!isRecord(grantRow)) throw new DatabaseUnavailableError();
-  const grantedCredits = nonNegativeInteger(grantRow, "credits");
-
-  const sourceNames = ["balances", "reservations", "receipts", "ledgerEntries"] as const;
-  const bounded = results.slice(0, 4).map((result, index) => {
+  const sourceNames = ["balances", "reservations", "receipts", "ledgerEntries", "quotaGrants"] as const;
+  if (results.length !== sourceNames.length) throw new DatabaseUnavailableError();
+  const bounded = results.map((result, index) => {
     if (result.success !== true || !Array.isArray(result.results)) {
       throw new DatabaseUnavailableError();
     }
@@ -399,11 +397,11 @@ async function readSnapshot(
     return boundedRows(rows, maxRecords, source);
   });
 
-  const balances = bounded[0];
-  const reservations = bounded[1];
-  const receipts = bounded[2];
-  const ledgerEntries = bounded[3];
-  if (balances === undefined || reservations === undefined || receipts === undefined || ledgerEntries === undefined) {
+  const [balances, reservations, receipts, ledgerEntries, quotaGrants] = bounded;
+  if (
+    balances === undefined || reservations === undefined || receipts === undefined ||
+    ledgerEntries === undefined || quotaGrants === undefined
+  ) {
     throw new DatabaseUnavailableError();
   }
 
@@ -412,7 +410,7 @@ async function readSnapshot(
     reservations: reservations.rows.map(parseReservationRow),
     receipts: receipts.rows.map(parseReceiptRow),
     ledgerEntries: ledgerEntries.rows.map(parseLedgerRow),
-    grantedCredits,
+    grantedCredits: maxConcurrentGrantedCredits(quotaGrants.rows.map(parseGrantWindow)),
     limitedSources: bounded.filter((item) => item.limited).map((item) => item.source),
   };
 }
@@ -420,7 +418,7 @@ async function readSnapshot(
 function grantedAllowance(balance: BalanceRow, snapshot: Snapshot): bigint {
   if (balance.unit !== PROVIDER_COST_JPY_MICROS_UNIT) return snapshot.grantedCredits;
   const userLimit = snapshot.balances.find((row) => row.unit !== PROVIDER_COST_JPY_MICROS_UNIT)?.limit ?? 0n;
-  return userLimit > 0n ? (snapshot.grantedCredits * balance.limit) / userLimit : 0n;
+  return grantedProviderCost(snapshot.grantedCredits, userLimit, balance.limit);
 }
 
 function buildReport(
@@ -956,6 +954,14 @@ function boundedRows(
     rows: rows.length > maxRecords ? rows.slice(0, maxRecords) : rows,
     limited: rows.length > maxRecords,
     source,
+  };
+}
+
+function parseGrantWindow(row: Record<string, unknown>): GrantWindow {
+  return {
+    startsAtMs: nonNegativeInteger(row, "starts_at_ms"),
+    endsAtMs: nonNegativeInteger(row, "ends_at_ms"),
+    credits: nonNegativeInteger(row, "user_credits"),
   };
 }
 

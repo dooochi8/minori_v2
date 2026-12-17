@@ -26,15 +26,13 @@ function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
       if (!signal.aborted) setState({ kind: "unavailable" });
     });
   });
-  const organizationChanged = (changed: OpsOrganizationChange) => {
+  const organizationChanged = ({ organization_id: organizationId, ...patch }: OpsOrganizationChange) => {
     setState((current) => current.kind !== "ready" ? current : {
       kind: "ready",
       overview: {
         ...current.overview,
-        organizations: current.overview.organizations.map((organization) => organization.id === changed.organization_id
-          ? { ...organization, ...("feature_suspensions" in changed
-            ? { feature_suspensions: changed.feature_suspensions }
-            : { quota_grants: changed.quota_grants }) }
+        organizations: current.overview.organizations.map((organization) => organization.id === organizationId
+          ? { ...organization, ...patch }
           : organization),
       },
     });

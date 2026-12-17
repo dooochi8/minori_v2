@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "137de077-cba2-44c7-a73b-7c0e85dce2de",
+  "id": "0319f734-d5dd-4197-9175-67b5181dd55d",
   "prevId": "e6285d93-d7bc-47f6-9b0d-9e0b368cf0b4",
   "tables": {
     "ai_attempts": {
@@ -3152,6 +3152,27 @@
           "notNull": false,
           "autoincrement": false
         },
+        "quota_grant_id": {
+          "name": "quota_grant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "quota_user_credits": {
+          "name": "quota_user_credits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "quota_expires_at_ms": {
+          "name": "quota_expires_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at_ms": {
           "name": "created_at_ms",
           "type": "integer",
@@ -3179,7 +3200,7 @@
         },
         "operator_audit_logs_action_target": {
           "name": "operator_audit_logs_action_target",
-          "value": "(\"operator_audit_logs\".\"action\" IN ('ops.overview.view', 'ops.organization_application.list') AND \"operator_audit_logs\".\"target_type\" IS NULL AND \"operator_audit_logs\".\"target_id\" IS NULL AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND \"operator_audit_logs\".\"target_type\" = 'organization_application' AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume', 'ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND \"operator_audit_logs\".\"target_type\" = 'organization_feature' AND \"operator_audit_logs\".\"target_id\" IS NOT NULL AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND \"operator_audit_logs\".\"feature_id\" IS NOT NULL AND \"operator_audit_logs\".\"reason\" IS NOT NULL AND \"operator_audit_logs\".\"feature_id\" IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND length(trim(\"operator_audit_logs\".\"reason\")) > 0)"
+          "value": "(\"operator_audit_logs\".\"action\" IN ('ops.overview.view', 'ops.organization_application.list') AND \"operator_audit_logs\".\"target_type\" IS NULL AND \"operator_audit_logs\".\"target_id\" IS NULL AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL AND \"operator_audit_logs\".\"quota_grant_id\" IS NULL AND \"operator_audit_logs\".\"quota_user_credits\" IS NULL AND \"operator_audit_logs\".\"quota_expires_at_ms\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND \"operator_audit_logs\".\"target_type\" = 'organization_application' AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL AND \"operator_audit_logs\".\"quota_grant_id\" IS NULL AND \"operator_audit_logs\".\"quota_user_credits\" IS NULL AND \"operator_audit_logs\".\"quota_expires_at_ms\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume', 'ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND \"operator_audit_logs\".\"target_type\" = 'organization_feature' AND \"operator_audit_logs\".\"target_id\" IS NOT NULL AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND \"operator_audit_logs\".\"feature_id\" IS NOT NULL AND \"operator_audit_logs\".\"feature_id\" IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND \"operator_audit_logs\".\"reason\" IS NOT NULL AND length(trim(\"operator_audit_logs\".\"reason\")) > 0 AND \"operator_audit_logs\".\"reason\" = trim(\"operator_audit_logs\".\"reason\") AND length(\"operator_audit_logs\".\"reason\") <= 500 AND ((\"operator_audit_logs\".\"action\" IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND \"operator_audit_logs\".\"quota_grant_id\" IS NULL AND \"operator_audit_logs\".\"quota_user_credits\" IS NULL AND \"operator_audit_logs\".\"quota_expires_at_ms\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND \"operator_audit_logs\".\"quota_grant_id\" IS NOT NULL AND length(trim(\"operator_audit_logs\".\"quota_grant_id\")) > 0 AND \"operator_audit_logs\".\"quota_user_credits\" IS NOT NULL AND typeof(\"operator_audit_logs\".\"quota_user_credits\") = 'integer' AND \"operator_audit_logs\".\"quota_user_credits\" BETWEEN 1 AND 1000 AND \"operator_audit_logs\".\"quota_expires_at_ms\" IS NOT NULL AND typeof(\"operator_audit_logs\".\"quota_expires_at_ms\") = 'integer' AND \"operator_audit_logs\".\"quota_expires_at_ms\" > 0)))"
         },
         "operator_audit_logs_created_at_ms": {
           "name": "operator_audit_logs_created_at_ms",

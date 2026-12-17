@@ -324,7 +324,7 @@ test("運営者以外・送信元のない要求は 404 で、運営画面があ
   assert.equal((await fixture.accept()).status, 202);
 });
 
-test("運営者から外れた後の変更は、確認の直後に外れても書き込まない", async (t) => {
+test("運営者から外れた後の変更は、確認の直後に外れても書き込まず、運営者以外と同じ 404 にする", async (t) => {
   const fixture = await createFixture(t);
   const database = fixture.database;
   fixture.bindingDatabase = {
@@ -335,7 +335,7 @@ test("運営者から外れた後の変更は、確認の直後に外れても�
     },
   };
   const response = await fixture.change("suspend");
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 404);
   assert.equal(await fixture.suspensionCount(), 0);
   assert.deepEqual(await fixture.operatorAudits(), []);
 });

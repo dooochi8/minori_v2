@@ -20,7 +20,7 @@ function BalanceCard({ balance, userId }: { balance: UsageBalance; userId: strin
         <div><dt>残り</dt><dd>{format(balance.remaining_amount)}</dd></div>
       </dl>
       {balance.consumed_amount + balance.held_amount > balance.limit_amount ? (
-        <p className="usage-note">使用済みと処理中の合計が上限を超えています。超えた分も記録に残っています。</p>
+        <p className="usage-note">使用済みと処理中の合計が今の上限を超えています。期限の切れた一時追加枠で使った分を含め、超えた分も記録に残っています。</p>
       ) : null}
     </li>
   );

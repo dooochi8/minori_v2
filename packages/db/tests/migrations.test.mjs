@@ -1001,11 +1001,12 @@ test("operator audit rows survive the quota grant migration and grants reject ma
     { id: "suspend", action: "ops.organization_feature.suspend", feature_id: "mail", reason: "点検" },
   ]);
 
+  const audit = "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, quota_grant_id, quota_user_credits, quota_expires_at_ms, created_at_ms)";
   const grant = (id, columns, values) => `INSERT INTO organization_quota_grants (id, organization_id, feature_id, user_credits, reason, granted_by_user_id, granted_at_ms, expires_at_ms${columns}) VALUES ('${id}', 'org-1', ${values});`;
   executeSql(scenario, [
     grant("grant-1", "", "'mail', 10, '行事', 'operator-1', 10, 20"),
     grant("grant-2", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'nurie', 1000, '行事', 'operator-1', 10, 20, 'operator-1', 15, '取りやめ'"),
-    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('grant', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 3), ('revoke', 'operator-1', 'ops.organization_quota_grant.revoke', 'organization_feature', 'org-1', 'nurie', '取りやめ', 4);",
+    `${audit} VALUES ('grant', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 'grant-1', 10, 20, 3), ('revoke', 'operator-1', 'ops.organization_quota_grant.revoke', 'organization_feature', 'org-1', 'nurie', '取りやめ', 'grant-2', 1000, 20, 4);`,
   ].join(" "));
   const invalidStatements = [
     grant("bad-feature", "", "'chat', 1, '行事', 'operator-1', 10, 20"),
@@ -1021,6 +1022,13 @@ test("operator audit rows survive the quota grant migration and grants reject ma
     grant("bad-before", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'mail', 1, '行事', 'operator-1', 10, 20, 'operator-1', 9, '取りやめ'"),
     grant("bad-revocation-reason", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'mail', 1, '行事', 'operator-1', 10, 20, 'operator-1', 15, ' '"),
     "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, created_at_ms) VALUES ('no-reason', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', 5);",
+    `${audit} VALUES ('no-grant', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', NULL, 10, 20, 5);`,
+    `${audit} VALUES ('bad-credits', 'operator-1', 'ops.organization_quota_grant.revoke', 'organization_feature', 'org-1', 'mail', '行事', 'grant-1', 0, 20, 5);`,
+    `${audit} VALUES ('no-expiry', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 'grant-1', 10, NULL, 5);`,
+    `${audit} VALUES ('suspend-grant', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '点検', 'grant-1', 10, 20, 5);`,
+    `${audit} VALUES ('view-grant', 'operator-1', 'ops.overview.view', NULL, NULL, NULL, NULL, 'grant-1', NULL, NULL, 5);`,
+    `${audit} VALUES ('padded-reason', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', ' 点検', NULL, NULL, NULL, 5);`,
+    `${audit} VALUES ('long-reason', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '${"あ".repeat(501)}', NULL, NULL, NULL, 5);`,
   ];
   for (const statement of invalidStatements) {
     const rejected = executeSql(scenario, statement, { allowFailure: true });

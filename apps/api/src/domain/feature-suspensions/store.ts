@@ -6,6 +6,8 @@ import {
   type OpsFeatureSuspensionChange,
 } from "@minori/contracts";
 
+import { parseJsonArray } from "../json-array.js";
+
 export interface FeatureSuspensionWrite {
   readonly operatorUserId: string;
   readonly organizationId: string;
@@ -38,13 +40,11 @@ export function featureAvailableGuardStatement(
   ).bind(guardId, organizationId, featureId);
 }
 
-export function suspensionChangeGuardStatement(database: D1Database, guardId: string, write: FeatureSuspensionWrite): D1PreparedStatement {
-  return database.prepare(
-    `INSERT INTO tenant_transaction_guards (id, assertion)
-     SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM platform_operators WHERE user_id = ?4)
-       AND EXISTS (SELECT 1 FROM organization WHERE id = ?2)
-       AND ${suspensionExists("?2", "?3")} = ?5 THEN 1 ELSE 0 END`,
-  ).bind(guardId, write.organizationId, write.featureId, write.operatorUserId, write.change === "resume" ? 1 : 0);
+export function suspensionChangeGuard(write: FeatureSuspensionWrite): Readonly<{ conditionSql: string; bindings: readonly (string | number)[] }> {
+  return {
+    conditionSql: `EXISTS (SELECT 1 FROM organization WHERE id = ?2) AND ${suspensionExists("?2", "?3")} = ?4`,
+    bindings: [write.organizationId, write.featureId, write.change === "resume" ? 1 : 0],
+  };
 }
 
 export function suspensionWriteStatement(database: D1Database, write: FeatureSuspensionWrite): D1PreparedStatement {
@@ -56,16 +56,6 @@ export function suspensionWriteStatement(database: D1Database, write: FeatureSus
     `INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms)
      VALUES (?1, ?2, ?3, ?4, ?5)`,
   ).bind(write.organizationId, write.featureId, write.reason, write.operatorUserId, write.nowEpochMs);
-}
-
-function parseJsonArray(json: string): readonly unknown[] | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    return null;
-  }
-  return Array.isArray(value) ? value : null;
 }
 
 function decodeFeatureSuspension(row: unknown): OpsFeatureSuspension | null {

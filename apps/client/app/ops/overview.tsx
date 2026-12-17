@@ -15,7 +15,7 @@ import { formatUsageYen } from "../usage/model";
 import { formatJstDateTime } from "../jst-time";
 import { FeatureSuspensionControls } from "./feature-suspensions";
 import { QuotaGrantControls } from "./quota-grants";
-import { formatOpsPeriod } from "./model";
+import { formatOpsPeriod, formatQuotaGrantLastDay } from "./model";
 
 const LIFECYCLE_LABELS: Readonly<Record<OpsLifecycleStatus, string>> = {
   active: "有効",
@@ -36,10 +36,9 @@ const OUTCOME_LABELS: Readonly<Record<OpsErrorGroup["outcome_kind"], string>> = 
   empty: "空の出力",
 };
 
-function OrganizationsSection({ organizations, truncated, asOf, onOrganizationChanged }: {
+function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
   organizations: readonly OpsOrganization[];
   truncated: boolean;
-  asOf: string;
   onOrganizationChanged: (change: OpsOrganizationChange) => void;
 }) {
   return (
@@ -61,7 +60,7 @@ function OrganizationsSection({ organizations, truncated, asOf, onOrganizationCh
                   <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
                   <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
                   <td><FeatureSuspensionControls organization={organization} onChanged={onOrganizationChanged} /></td>
-                  <td><QuotaGrantControls organization={organization} asOf={asOf} onChanged={onOrganizationChanged} /></td>
+                  <td><QuotaGrantControls organization={organization} onChanged={onOrganizationChanged} /></td>
                 </tr>
               ))}
             </tbody>
@@ -143,7 +142,11 @@ function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErro
 function auditTarget(log: OpsAuditLog): string {
   if (log.target_type === null || log.target_id === null) return "なし";
   const target = `${log.target_type}：${log.target_id}`;
-  return log.feature_id === null ? target : `${target} / ${featureLabel(log.feature_id)}`;
+  if (log.feature_id === null) return target;
+  const feature = `${target} / ${featureLabel(log.feature_id)}`;
+  if (log.quota_grant === null) return feature;
+  const grant = log.quota_grant;
+  return `${feature} / 一時追加枠 ${grant.user_credits.toLocaleString("ja-JP")}回・${formatQuotaGrantLastDay(grant.expires_at)}（枠 ${grant.id}）`;
 }
 
 function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[]; organizationNames: ReadonlyMap<string, string> }) {
@@ -164,7 +167,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
                 <td><span className="ops-id">{log.actor_user_id ?? "システム"}</span></td>
                 <td><code>{log.action}</code></td>
                 <td><span className="ops-id">{auditTarget(log)}</span></td>
-                <td>{log.reason ?? "なし"}</td>
+                <td className="ops-reason-cell">{log.reason ?? "なし"}</td>
                 <td>{log.result ?? "なし"}</td>
               </tr>
             ))}
@@ -187,7 +190,7 @@ export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: 
         <p className="ops-note">{formatJstDateTime(overview.as_of)} 時点（日本時間）</p>
         <button type="button" className="secondary-button" onClick={onRefresh}>最新の情報を取得</button>
       </div>
-      <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} asOf={overview.as_of} onOrganizationChanged={onOrganizationChanged} />
+      <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} onOrganizationChanged={onOrganizationChanged} />
       <UsersSection users={overview.users} truncated={overview.users_truncated} organizationNames={organizationNames} />
       {overview.skipped_rows > 0 ? (
         <p className="ops-note" role="status">形が想定と違う記録が{overview.skipped_rows.toLocaleString("ja-JP")}件あり、表示していません。</p>

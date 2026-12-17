@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isOpsOverview, OPS_RESPONSE_MAX_BYTES, validateOpsQuotaGrantInput } from "../packages/contracts/dist/index.js";
+import { isOpsOverview, jstDateAfterDays, OPS_RESPONSE_MAX_BYTES, validateOpsQuotaGrantInput } from "../packages/contracts/dist/index.js";
 import {
   changeFeatureSuspension,
   createQuotaGrant,
   fetchOpsOverview,
-  jstDateAfterDays,
+  formatQuotaGrantLastDay,
   revokeQuotaGrant,
 } from "../apps/client/dist/types/app/ops/model.js";
 
@@ -22,8 +22,8 @@ const OVERVIEW = {
   errors_truncated: false,
   skipped_rows: 0,
   audit_logs: [
-    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
-    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", feature_id: null, reason: null, result: "success", created_at: "2026-12-15T02:00:00.000Z" },
+    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null, quota_grant: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
+    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", feature_id: null, reason: null, quota_grant: null, result: "success", created_at: "2026-12-15T02:00:00.000Z" },
   ],
 };
 
@@ -64,7 +64,9 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
   }
   const featureAudit = { ...OVERVIEW.audit_logs[0], action: "ops.organization_feature.suspend", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: "障害のため停止" };
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [featureAudit] }), true);
-  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...featureAudit, action: "ops.organization_quota_grant.create" }] }), true);
+  const quotaGrant = { id: "grant-1", user_credits: 20, expires_at: "2026-12-24T15:00:00.000Z" };
+  const grantAudit = { ...featureAudit, action: "ops.organization_quota_grant.create", quota_grant: quotaGrant };
+  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [grantAudit] }), true);
   for (const audit of [
     { ...featureAudit, feature_id: null },
     { ...featureAudit, reason: null },
@@ -75,6 +77,12 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
     { ...featureAudit, target_type: "organization" },
     { ...OVERVIEW.audit_logs[0], feature_id: "mail" },
     { ...OVERVIEW.audit_logs[1], feature_id: "mail" },
+    { ...grantAudit, quota_grant: null },
+    { ...grantAudit, quota_grant: { ...quotaGrant, user_credits: 0 } },
+    { ...grantAudit, quota_grant: { ...quotaGrant, expires_at: "2026-12-24" } },
+    { ...grantAudit, quota_grant: { ...quotaGrant, extra: true } },
+    { ...featureAudit, quota_grant: quotaGrant },
+    { ...OVERVIEW.audit_logs[1], quota_grant: quotaGrant },
   ]) assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [audit] }), false, JSON.stringify(audit));
 });
 
@@ -157,6 +165,7 @@ test("一時追加枠の入力は回数・期限の日・理由を確かめ、�
   assert.equal(validateOpsQuotaGrantInput({ user_credits: "5", expires_on: "2026-12-20", reason: "行事" }, now).ok, false);
   assert.equal(jstDateAfterDays(Date.parse("2026-12-15T15:00:00.000Z"), 0), "2026-12-16", "日本時間の日付で数える");
   assert.equal(jstDateAfterDays(Date.parse("2026-12-15T14:59:59.999Z"), 1), "2026-12-16");
+  assert.equal(formatQuotaGrantLastDay("2026-12-20T15:00:00.000Z"), "12月20日まで", "期限は最後の日の翌日0時なので、その前の日を出す");
 });
 
 test("一時追加枠の付与と取消は本文で送り、決まった形の応答と既知の拒否だけを受け取る", async () => {

@@ -6,7 +6,7 @@ import { Miniflare } from "miniflare";
 import { createJstMonthlyPeriod, calculateProviderCost } from "../dist/domain/usage/index.js";
 import { createD1UsageRepository } from "../dist/domain/usage/repository.js";
 import { readUsageReconciliation } from "../dist/domain/usage/reconciliation.js";
-import { applyUsageSchema } from "./helpers/usage-schema.mjs";
+import { applyAllMigrations } from "./helpers/migrations.mjs";
 
 const PERIOD = createJstMonthlyPeriod(2026, 9);
 const BASE_SCOPE = {
@@ -40,7 +40,7 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  await applyUsageSchema(database);
+  await applyAllMigrations(database);
   return { database, repository: createD1UsageRepository(database) };
 }
 

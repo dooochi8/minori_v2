@@ -156,15 +156,15 @@ test("運営者は園・ユーザーと所属・当月の原価・エラー分�
   assert.deepEqual(overview.audit_logs, [
     {
       id: "audit-role", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed",
-      target_type: "membership", target_id: "membership-admin-a", feature_id: null, reason: null, result: "success", created_at: new Date(NOW - HOUR).toISOString(),
+      target_type: "membership", target_id: "membership-admin-a", feature_id: null, reason: null, quota_grant: null, result: "success", created_at: new Date(NOW - HOUR).toISOString(),
     },
     {
       id: "audit-revoke", scope: "organization", organization_id: "garden-a", actor_user_id: "admin-a", action: "shared_artifact.revoked",
-      target_type: "shared_artifact", target_id: "share-a", feature_id: null, reason: null, result: "success", created_at: new Date(NOW - 2 * HOUR).toISOString(),
+      target_type: "shared_artifact", target_id: "share-a", feature_id: null, reason: null, quota_grant: null, result: "success", created_at: new Date(NOW - 2 * HOUR).toISOString(),
     },
     {
       id: "audit-export", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "export.created",
-      target_type: "export_job", target_id: "export-a", feature_id: null, reason: null, result: "success", created_at: new Date(NOW - 3 * HOUR).toISOString(),
+      target_type: "export_job", target_id: "export-a", feature_id: null, reason: null, quota_grant: null, result: "success", created_at: new Date(NOW - 3 * HOUR).toISOString(),
     },
   ]);
   assert.ok(!JSON.stringify(overview).includes(SHARE_REVOKE_REASON));
@@ -174,7 +174,7 @@ test("運営者は園・ユーザーと所属・当月の原価・エラー分�
   assert.equal(await fixture.operatorAuditCount(), 2);
   assert.deepEqual({ ...second.audit_logs[0], id: ":id" }, {
     id: ":id", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view",
-    target_type: null, target_id: null, feature_id: null, reason: null, result: null, created_at: new Date(NOW).toISOString(),
+    target_type: null, target_id: null, feature_id: null, reason: null, quota_grant: null, result: null, created_at: new Date(NOW).toISOString(),
   });
 });
 

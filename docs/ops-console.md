@@ -62,11 +62,11 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 ## 一時追加枠（HIRANO-636）
 
 - 決定（2026-12-17 本人）：足す先は、その園の各職員の月の利用者クレジット上限。AI App ごとに付ける。内部の原価上限も同じ割合で広げる（足す原価＝回数×原価上限÷利用者クレジット上限、切り捨て）。期限が月をまたぐときは、各月に同じ量を足す。
-- 区域「園」の各行で AI App、職員1人あたり月に足す回数（1〜1000）、最後の日（明日から92日以内）、理由（1〜500文字）を入れて「一時追加枠を付ける」を押す。期限は最後の日の終わり（日本時間の翌日0時）。有効な枠は同じ欄に App・回数・最後の日・理由と「取り消す」で出る。取消にも理由が要る。1つの園で有効な枠は20件まで（超えると 409 `QUOTA_GRANT_LIMIT_REACHED`）。
-- API：`POST /api/v1/ops/organizations/{organizationId}/features/{featureId}/quota-grants`（本文 `user_credits`・`expires_on`・`reason`、201）、`POST /api/v1/ops/organizations/{organizationId}/quota-grants/{grantId}/revoke`（本文 `reason`）。形の違う入力は 400 `INVALID_QUOTA_GRANT`、見つからない枠は 404、取消済み・期限後は 409 `QUOTA_GRANT_INACTIVE`。運営者以外は 404。
-- 受付の枠の判定：`quota_balances.limit_amount` は設定値のまま保ち、予約の batch の中で「予約時刻に有効な枠の合計」を上限に足して判定する。期限・取消の後は足さないので、自動で元の枠に戻る（期限前に使った分は残る）。同時の受付も同じ batch の判定で上限を超えない。
-- 利用状況（`GET /organizations/{id}/usage`）の `limit_amount`・`remaining_amount` は、今有効な枠を足した値。照合（reconciliation）は、その月に一度でも有効だった枠の合計を上限に足して上限超えを判定する。
-- 状態は D1 の `organization_quota_grants`（migration 0036）。取消は行を消さず、取り消した運営者・時刻・理由を残す。回数・期間・理由・取消の組は DB の CHECK で受ける。付与・取消は `operator_audit_logs` に `ops.organization_quota_grant.create`／`revoke`、対象 `organization_feature`（園 ID）、`feature_id`、理由つきで残る。
+- 区域「園」の各行で AI App、職員1人あたり月に足す回数（1〜1000）、最後の日（明日から92日以内）、理由（1〜500文字）を入れて「一時追加枠を付ける」を押す。期限は最後の日の終わり（日本時間の翌日0時）。有効な枠は同じ欄に App・回数・最後の日・理由と「取り消す」で出る。「取り消す」は確認を挟み、取り消す理由をその場で入れる（付ける理由の欄とは別）。1つの園で有効な枠は20件まで（超えると 409 `QUOTA_GRANT_LIMIT_REACHED`）。停止中・削除手続き中の園（`organization_states.status` が active 以外）には付けない（409 `ORGANIZATION_INACTIVE`）。
+- API：`POST /api/v1/ops/organizations/{organizationId}/features/{featureId}/quota-grants`（本文 `user_credits`・`expires_on`・`reason`、201）、`POST /api/v1/ops/organizations/{organizationId}/quota-grants/{grantId}/revoke`（本文 `reason`）。形の違う入力は 400 `INVALID_QUOTA_GRANT`、見つからない枠は 404、取消済み・期限後は 409 `QUOTA_GRANT_INACTIVE`。運営者以外は 404（確認の後、書き込みの直前に運営者表から外れた場合も 404 で、何も書かない）。
+- 受付の枠の判定：`quota_balances.limit_amount` は設定値のまま保ち、予約の batch の中で「予約時刻（受付時刻）に有効な枠の合計」を上限に足して判定する。受付時刻の直後、batch の実行までに取消・期限が来た1件は、受付時刻の枠で判定する。期限・取消の後は足さないので、自動で元の枠に戻る（期限前に使った分は残る）。同時の受付も同じ batch の判定で上限を超えない。
+- 利用状況（`GET /organizations/{id}/usage`）の `limit_amount`・`remaining_amount` は、今有効な枠を足した値。期限・取消の後は、追加分で使った量が「今の上限を超えている」と表示される（画面の文言で、期限の切れた一時追加枠で使った分を含むと示す）。照合（reconciliation）は、その月の中で同時に有効だった枠の合計の最大値を上限に足して上限超えを判定する（受付の判定より緩くならない）。
+- 状態は D1 の `organization_quota_grants`（migration 0036）。取消は行を消さず、取り消した運営者・時刻・理由を残す。回数・期間・理由・取消の組は DB の CHECK で受ける。付与・取消は `operator_audit_logs` に `ops.organization_quota_grant.create`／`revoke`、対象 `organization_feature`（園 ID）、`feature_id`、理由、枠の ID（`quota_grant_id`）・回数・期限つきで残る。園を消して枠の行が消えても、何回・いつまで付けたかは監査に残る。運営画面の監査ログは対象の欄にこれらを出す。
 
 ## API 契約
 

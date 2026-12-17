@@ -3,34 +3,32 @@ import type { OpsOrganizationFeatureSuspensions } from "@minori/contracts";
 import {
   isFeatureSuspended,
   readFeatureSuspensions,
-  suspensionChangeGuardStatement,
+  suspensionChangeGuard,
   suspensionWriteStatement,
   type FeatureSuspensionWrite,
 } from "../feature-suspensions/store.js";
+import { organizationExists, runOperatorChange } from "./operator-change.js";
 import { OPERATOR_AUDIT_ACTIONS, operatorAuditStatement } from "./operator-audit.js";
 
 export type FeatureSuspensionChangeResult =
   | Readonly<{ kind: "changed"; organization: OpsOrganizationFeatureSuspensions }>
+  | Readonly<{ kind: "not_operator" }>
   | Readonly<{ kind: "organization_not_found" }>
   | Readonly<{ kind: "unchanged" }>;
 
-async function exists(database: D1Database, sql: string, value: string): Promise<boolean> {
-  return await database.prepare(sql).bind(value).first() !== null;
-}
+type Refusal = Readonly<{ kind: "organization_not_found" }> | Readonly<{ kind: "unchanged" }>;
 
-async function explainRefusal(database: D1Database, write: FeatureSuspensionWrite): Promise<FeatureSuspensionChangeResult | null> {
-  if (!await exists(database, "SELECT 1 FROM platform_operators WHERE user_id = ?1", write.operatorUserId)) return null;
-  if (!await exists(database, "SELECT 1 FROM organization WHERE id = ?1", write.organizationId)) return { kind: "organization_not_found" };
+async function explainRefusal(database: D1Database, write: FeatureSuspensionWrite): Promise<Refusal | null> {
+  if (!await organizationExists(database, write.organizationId)) return { kind: "organization_not_found" };
   const alreadyApplied = await isFeatureSuspended(database, write.organizationId, write.featureId) === (write.change === "suspend");
   return alreadyApplied ? { kind: "unchanged" } : null;
 }
 
 export async function changeFeatureSuspension(database: D1Database, write: FeatureSuspensionWrite): Promise<FeatureSuspensionChangeResult> {
-  const guardId = crypto.randomUUID();
-  try {
-    await database.batch([
-      suspensionChangeGuardStatement(database, guardId, write),
-      database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?1").bind(guardId),
+  const outcome = await runOperatorChange<Refusal>(database, {
+    operatorUserId: write.operatorUserId,
+    guard: suspensionChangeGuard(write),
+    writes: [
       suspensionWriteStatement(database, write),
       operatorAuditStatement(database, {
         operatorUserId: write.operatorUserId,
@@ -38,12 +36,10 @@ export async function changeFeatureSuspension(database: D1Database, write: Featu
         target: { type: "organization_feature", id: write.organizationId, featureId: write.featureId, reason: write.reason },
         nowEpochMs: write.nowEpochMs,
       }),
-    ]);
-  } catch (error) {
-    const refusal = await explainRefusal(database, write);
-    if (refusal === null) throw error;
-    return refusal;
-  }
+    ],
+    explainRefusal: () => explainRefusal(database, write),
+  });
+  if (outcome.kind !== "applied") return outcome;
   return {
     kind: "changed",
     organization: {
