@@ -3,7 +3,7 @@
 ## 目的と範囲
 
 CapacitorアプリをiPhone・iPad Simulatorへbuild、install、launchし、実機実行に必要な接続・署名条件を安全に確認する。
-この手順はApp Store Connectへのupload、TestFlight配布、本番deploy、Apple Developer Programへの有料加入を行わない。
+この手順はApp Store Connectへのupload、TestFlight配布、本番deploy、Apple Developer Programへの有料加入を行わない。TestFlightへのuploadは [TestFlight の内部配布](testflight-internal.md) にある。
 
 対象projectは `apps/ios/ios/App/App.xcworkspace`、schemeは `App`、bundle identifierは `jp.minori.app` である。
 Capacitor 8はiOS 15以上とXcode 26.0以上を要件としており、このprojectのdeployment targetもiOS 15.0である。
@@ -150,7 +150,7 @@ iOS shellは既定で `apps/client/build/client` を同梱し、`capacitor://loc
 `pnpm ios:sync:dev` は `MINORI_IOS_DEV_SERVER_URL` が無いとビルド前に止まる。値は `http://localhost`、`http://127.0.0.1`、`http://[::1]` のオリジンだけを受け付ける。
 パス、クエリ、利用者情報、ほかのホスト、https を渡すと `cap sync` の前に失敗する。
 `http://localhost` などのループバックはATSの例外なしで読み込めた。Info.plistにATSの例外（`NSAllowsArbitraryLoads` など）を加えない。
-App targetのbuild phase「Reject dev server in Release」は、Release構成のbuildで `capacitor.config.json` に `server` が残っていると失敗させる。Debugのbuildは止めない。
+App targetのbuild phase「Reject dev server in Release」は、Release構成のbuildで `capacitor.config.json` の `server` が開発環境の固定URL以外（このループバックを含む）を指すと失敗させる。Debugのbuildは止めない。開発環境の固定URLを読むTestFlight用のbuildは [TestFlight の内部配布](testflight-internal.md) にある。
 
 ### 2026-12-07 JSTの確認結果
 

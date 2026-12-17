@@ -187,6 +187,7 @@
 			);
 			inputPaths = (
 				"$(SRCROOT)/App/capacitor.config.json",
+				"$(SRCROOT)/../../scripts/check-release-server.sh",
 			);
 			name = "Reject dev server in Release";
 			outputFileListPaths = (
@@ -195,7 +196,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"$CONFIGURATION\" = \"Release\" ] && grep -q '\"server\"' \"$SRCROOT/App/capacitor.config.json\"; then\n  echo \"error: capacitor.config.json contains server. Run pnpm ios:sync before a Release build.\" >&2\n  exit 1\nfi\n";
+			shellScript = "/bin/sh \"$SRCROOT/../../scripts/check-release-server.sh\" \"$CONFIGURATION\" \"$SRCROOT/App/capacitor.config.json\"\n";
 		};
 		6634F4EFEBD30273BCE97C65 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;

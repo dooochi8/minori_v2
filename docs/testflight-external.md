@@ -51,14 +51,14 @@ Better Auth が Session に記録する IP アドレスと User-Agent は、Appl
 
 Xcode の Organizer で Archive を配るとき、**Distribute App → App Store Connect** を選んで upload する。**TestFlight Internal Only** は選ばない。内部専用で upload した build は外部テスターのグループに追加できず、外部配布には上げ直しになる。
 
-- `CURRENT_PROJECT_VERSION`（build 番号）は upload のたびに上げる。同じ版（`MARKETING_VERSION`）の中で番号が重なると App Store Connect が受け付けない。build 番号の変更はコミットし、`ios-<版>-<build番号>` のタグを [リリースと戻し方](release.md) の手順で打つ。
-- Release 構成の build は `capacitor.config.json` に `server` が残っていると失敗する（[iOS実機・Simulator検証](ios-device-validation.md)）。upload の前に `pnpm ios:sync` をやり直す。
+- build 番号は upload のたびに上げる。同じ版（`MARKETING_VERSION`）の中で番号が重なると App Store Connect が受け付けない。内部配布の build と番号を共有するので、付け方は [TestFlight の内部配布](testflight-internal.md) の「Build 番号」に合わせ、`ios-<版>-<build番号>` のタグを [リリースと戻し方](release.md) の手順で打つ。
+- 外部へ配る build は画面を中に持つ形にする。upload の前に `pnpm ios:sync` をやり直し、`server` を消す。開発環境を読む内部 build（`pnpm ios:sync:testflight`）は Release でも通るので、Archive の出力に `note: Release build loads the development worker.` が出たら upload しない（[TestFlight の内部配布](testflight-internal.md)）。
 - upload の後、App Store Connect の TestFlight タブで build が「処理済み」になり、輸出コンプライアンスの質問が出ないことを確かめる。
 
 ## 外部テスターの扱い
 
 - 園の職員は App Store Connect のユーザー（内部テスター）にしない。内部テスターにするには App Store Connect の役割を与える必要があり、外部審査を避けるために職員へ権限を与えることは要件で禁じている（07）。
-- 外部テスターのグループは、内部テスターのグループが1つ以上ないと作れない（App Store Connect ヘルプ「外部テスターを招待する」）。本人だけの内部グループ（HIRANO-641）を先に作っておく。
+- 外部テスターのグループは、内部テスターのグループが1つ以上ないと作れない（App Store Connect ヘルプ「外部テスターを招待する」）。本人だけの内部グループ（HIRANO-641、[TestFlight の内部配布](testflight-internal.md)）を先に作っておく。
 - 外部テスターのグループを園ごとに作り、職員のメールアドレスで招待する。公開リンクは招待制のベータと合わないので使わない。
 - 最初の build は TestFlight App Review を通る必要がある。以後の build は、App Store Connect の判断で審査なしになることも、再び審査になることもある。
 - 配信する国は日本だけ（2026-12-16 本人決定）。App Store の配信国の設定は G4 の申請準備で扱う。

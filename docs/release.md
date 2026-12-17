@@ -63,6 +63,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 
 ### iOS（TestFlight）
 
+- 本人への内部配布（Archive から upload、インストールと更新の確認）は [TestFlight の内部配布](testflight-internal.md) にある。
 - 外部テスター（園の職員）への配布の準備と審査に出す情報は [TestFlight の外部配布](testflight-external.md) にある。
 - 配布済みの build は取り消さず、直した build を上げ直す。TestFlight で問題の build の配布を止める操作は、所有者が App Store Connect で行う。
 - 確認状況: 未確認（TestFlight は未実施）。

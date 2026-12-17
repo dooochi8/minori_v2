@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const repositoryRoot = new URL("../", import.meta.url);
@@ -18,7 +21,7 @@ test("iOS shell bundles the local web build when no dev server is named", async 
   const { createConfig } = await loadConfigModule();
 
   for (const value of [undefined, ""]) {
-    const config = createConfig(value);
+    const config = createConfig({ devServerUrl: value, testflightServerUrl: value });
     assert.equal(config.server, undefined);
     assert.equal(config.webDir, "../client/build/client");
   }
@@ -27,9 +30,9 @@ test("iOS shell bundles the local web build when no dev server is named", async 
 test("iOS shell loads the named loopback origin as its dev server", async () => {
   const { createConfig } = await loadConfigModule();
 
-  assert.deepEqual(createConfig("http://localhost:15173").server, { url: "http://localhost:15173" });
-  assert.deepEqual(createConfig("http://127.0.0.1:5173/").server, { url: "http://127.0.0.1:5173" });
-  assert.deepEqual(createConfig("http://[::1]:5173").server, { url: "http://[::1]:5173" });
+  assert.deepEqual(createConfig({ devServerUrl: "http://localhost:15173" }).server, { url: "http://localhost:15173" });
+  assert.deepEqual(createConfig({ devServerUrl: "http://127.0.0.1:5173/" }).server, { url: "http://127.0.0.1:5173" });
+  assert.deepEqual(createConfig({ devServerUrl: "http://[::1]:5173" }).server, { url: "http://[::1]:5173" });
 });
 
 test("iOS dev server rejects anything but a loopback http origin", async () => {
@@ -49,14 +52,16 @@ test("iOS dev server rejects anything but a loopback http origin", async () => {
     "file:///tmp/index.html",
     "localhost:5173",
   ]) {
-    assert.throws(() => createConfig(rejected), /MINORI_IOS_DEV_SERVER_URL/u, rejected);
+    assert.throws(() => createConfig({ devServerUrl: rejected }), /MINORI_IOS_DEV_SERVER_URL/u, rejected);
   }
 });
 
 test("the default sync clears an exported dev server before cap sync", async () => {
   const scripts = await loadIosScripts();
 
-  assert.match(scripts.sync, /MINORI_IOS_DEV_SERVER_URL= cap sync ios$/u);
+  assert.match(scripts.sync, /MINORI_IOS_DEV_SERVER_URL= MINORI_IOS_TESTFLIGHT_SERVER_URL= cap sync ios$/u);
+  assert.match(scripts["sync:dev"], /MINORI_IOS_TESTFLIGHT_SERVER_URL= cap sync ios$/u);
+  assert.match(scripts["sync:testflight"], /MINORI_IOS_DEV_SERVER_URL= cap sync ios$/u);
 });
 
 test("the dev sync stops before building when no dev server is named", async () => {
@@ -69,4 +74,112 @@ test("the dev sync stops before building when no dev server is named", async () 
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /MINORI_IOS_DEV_SERVER_URL/u);
   assert.doesNotMatch(result.stdout, /build:web/u);
+});
+
+test("the TestFlight sync stops before building when no worker origin is named", async () => {
+  const scripts = await loadIosScripts();
+  const result = spawnSync("sh", ["-c", scripts["sync:testflight"]], {
+    env: { PATH: process.env.PATH },
+    encoding: "utf8",
+  });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /MINORI_IOS_TESTFLIGHT_SERVER_URL/u);
+  assert.doesNotMatch(result.stdout, /build:web/u);
+});
+
+const WORKER_ORIGIN = "https://minori-v2-dev.example-account.workers.dev";
+
+test("iOS TestFlight build loads the development worker origin", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  assert.deepEqual(createConfig({ testflightServerUrl: WORKER_ORIGIN }).server, { url: WORKER_ORIGIN });
+  assert.deepEqual(createConfig({ testflightServerUrl: `${WORKER_ORIGIN}/` }).server, { url: WORKER_ORIGIN });
+});
+
+test("iOS TestFlight server rejects anything but the development worker origin", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  for (const rejected of [
+    "http://minori-v2-dev.example-account.workers.dev",
+    "https://minori-v2-dev.example-account.workers.dev:8443",
+    "https://minori-v2-dev.example-account.workers.dev/app",
+    "https://minori-v2-dev.example-account.workers.dev/?next=/",
+    "https://user:secret@minori-v2-dev.example-account.workers.dev",
+    "https://minori-v2-api.example-account.workers.dev",
+    "https://minori-v2-dev.workers.dev",
+    "https://minori-v2-dev.a.b.workers.dev",
+    "https://minori-v2-dev.example-account.workers.dev.evil.example",
+    "https://evil-minori-v2-dev.example-account.workers.dev",
+    "https://minori.example.com",
+    "http://localhost:5173",
+    "capacitor://localhost",
+  ]) {
+    assert.throws(() => createConfig({ testflightServerUrl: rejected }), /MINORI_IOS_TESTFLIGHT_SERVER_URL/u, rejected);
+  }
+});
+
+test("iOS shell refuses a dev server and a TestFlight server at once", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  assert.throws(
+    () => createConfig({ devServerUrl: "http://localhost:5173", testflightServerUrl: WORKER_ORIGIN }),
+    /only one of/u,
+  );
+});
+
+const RELEASE_GUARD = fileURLToPath(new URL("apps/ios/scripts/check-release-server.sh", repositoryRoot));
+
+async function runReleaseGuard(configuration, nativeConfig) {
+  const directory = await mkdtemp(join(tmpdir(), "minori-ios-release-"));
+  const path = join(directory, "capacitor.config.json");
+  await writeFile(path, `${JSON.stringify(nativeConfig, null, "\t")}\n`);
+  try {
+    return spawnSync("/bin/sh", [RELEASE_GUARD, configuration, path], { encoding: "utf8" });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+const BUNDLED = { appId: "jp.minori.app", appName: "minori", webDir: "../client/build/client" };
+
+test("Release guard accepts the bundled web and the development worker", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  assert.equal((await runReleaseGuard("Release", createConfig({}))).status, 0);
+  const worker = await runReleaseGuard("Release", createConfig({ testflightServerUrl: WORKER_ORIGIN }));
+  assert.equal(worker.status, 0);
+  assert.match(worker.stderr, /TestFlight Internal Only/u);
+});
+
+test("Release guard rejects a loopback dev server and any other server", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  for (const nativeConfig of [
+    createConfig({ devServerUrl: "http://localhost:15173" }),
+    { ...BUNDLED, server: { url: "https://minori.example.com" } },
+    { ...BUNDLED, server: { url: WORKER_ORIGIN, cleartext: true } },
+    { ...BUNDLED, server: { url: `${WORKER_ORIGIN}.evil.example` } },
+    { ...BUNDLED, server: { hostname: "minori.example.com" } },
+    { ...BUNDLED, server: { url: WORKER_ORIGIN }, plugins: { Other: { url: "https://minori.example.com" } } },
+  ]) {
+    const result = await runReleaseGuard("Release", nativeConfig);
+    assert.equal(result.status, 1, JSON.stringify(nativeConfig));
+    assert.match(result.stderr, /error: capacitor.config.json/u);
+  }
+});
+
+test("Release guard leaves Debug builds with a dev server alone", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  assert.equal((await runReleaseGuard("Debug", createConfig({ devServerUrl: "http://localhost:15173" }))).status, 0);
+});
+
+test("the App target runs the Release guard script on every build", async () => {
+  const project = await readFile(new URL("apps/ios/ios/App/App.xcodeproj/project.pbxproj", repositoryRoot), "utf8");
+
+  assert.match(
+    project,
+    /shellScript = "\/bin\/sh \\"\$SRCROOT\/\.\.\/\.\.\/scripts\/check-release-server\.sh\\" \\"\$CONFIGURATION\\" \\"\$SRCROOT\/App\/capacitor\.config\.json\\"\\n";/u,
+  );
 });
