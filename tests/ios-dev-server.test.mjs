@@ -88,7 +88,28 @@ test("the TestFlight sync stops before building when no worker origin is named",
   assert.doesNotMatch(result.stdout, /build:web/u);
 });
 
-const WORKER_ORIGIN = "https://minori-v2-dev.example-account.workers.dev";
+const WORKER_ORIGIN = "https://minori-v2-dev.example.workers.dev";
+
+function workerOrigin(...labels) {
+  return `https://${labels.join(".")}.workers.dev`;
+}
+
+const REJECTED_WORKER_ORIGINS = [
+  "http://minori-v2-dev.example.workers.dev",
+  "https://minori-v2-dev.example.workers.dev:8443",
+  "https://minori-v2-dev.example.workers.dev/app",
+  "https://minori-v2-dev.example.workers.dev/?next=/",
+  "https://user:secret@minori-v2-dev.example.workers.dev",
+  "https://minori-v2-api.example.workers.dev",
+  "https://evil-minori-v2-dev.example.workers.dev",
+  "https://minori-v2-dev.example.workers.dev.evil.example",
+  workerOrigin("minori-v2-dev"),
+  workerOrigin("minori-v2-dev", "a", "example"),
+  workerOrigin("minori-v2-dev", "-example"),
+  "https://minori.example.com",
+  "http://localhost:5173",
+  "capacitor://localhost",
+];
 
 test("iOS TestFlight build loads the development worker origin", async () => {
   const { createConfig } = await loadConfigModule();
@@ -100,21 +121,7 @@ test("iOS TestFlight build loads the development worker origin", async () => {
 test("iOS TestFlight server rejects anything but the development worker origin", async () => {
   const { createConfig } = await loadConfigModule();
 
-  for (const rejected of [
-    "http://minori-v2-dev.example-account.workers.dev",
-    "https://minori-v2-dev.example-account.workers.dev:8443",
-    "https://minori-v2-dev.example-account.workers.dev/app",
-    "https://minori-v2-dev.example-account.workers.dev/?next=/",
-    "https://user:secret@minori-v2-dev.example-account.workers.dev",
-    "https://minori-v2-api.example-account.workers.dev",
-    "https://minori-v2-dev.workers.dev",
-    "https://minori-v2-dev.a.b.workers.dev",
-    "https://minori-v2-dev.example-account.workers.dev.evil.example",
-    "https://evil-minori-v2-dev.example-account.workers.dev",
-    "https://minori.example.com",
-    "http://localhost:5173",
-    "capacitor://localhost",
-  ]) {
+  for (const rejected of REJECTED_WORKER_ORIGINS) {
     assert.throws(() => createConfig({ testflightServerUrl: rejected }), /MINORI_IOS_TESTFLIGHT_SERVER_URL/u, rejected);
   }
 });
@@ -128,14 +135,14 @@ test("iOS shell refuses a dev server and a TestFlight server at once", async () 
   );
 });
 
-const RELEASE_GUARD = fileURLToPath(new URL("apps/ios/scripts/check-release-server.sh", repositoryRoot));
+const RELEASE_GUARD = fileURLToPath(new URL("apps/ios/scripts/check-release-server.py", repositoryRoot));
 
 async function runReleaseGuard(configuration, nativeConfig) {
   const directory = await mkdtemp(join(tmpdir(), "minori-ios-release-"));
   const path = join(directory, "capacitor.config.json");
-  await writeFile(path, `${JSON.stringify(nativeConfig, null, "\t")}\n`);
+  if (nativeConfig !== undefined) await writeFile(path, `${JSON.stringify(nativeConfig, null, "\t")}\n`);
   try {
-    return spawnSync("/bin/sh", [RELEASE_GUARD, configuration, path], { encoding: "utf8" });
+    return spawnSync("python3", ["-I", RELEASE_GUARD, configuration, path], { encoding: "utf8" });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -152,34 +159,50 @@ test("Release guard accepts the bundled web and the development worker", async (
   assert.match(worker.stderr, /TestFlight Internal Only/u);
 });
 
-test("Release guard rejects a loopback dev server and any other server", async () => {
+test("Release guard rejects every server the TestFlight config rejects", async () => {
+  for (const url of REJECTED_WORKER_ORIGINS) {
+    const result = await runReleaseGuard("Release", { ...BUNDLED, server: { url } });
+    assert.equal(result.status, 1, url);
+  }
+});
+
+test("Release guard rejects a loopback dev server and a worker server with extra settings", async () => {
   const { createConfig } = await loadConfigModule();
 
   for (const nativeConfig of [
     createConfig({ devServerUrl: "http://localhost:15173" }),
-    { ...BUNDLED, server: { url: "https://minori.example.com" } },
     { ...BUNDLED, server: { url: WORKER_ORIGIN, cleartext: true } },
-    { ...BUNDLED, server: { url: `${WORKER_ORIGIN}.evil.example` } },
-    { ...BUNDLED, server: { hostname: "minori.example.com" } },
-    { ...BUNDLED, server: { url: WORKER_ORIGIN }, plugins: { Other: { url: "https://minori.example.com" } } },
+    { ...BUNDLED, server: { allowNavigation: ["*"], url: WORKER_ORIGIN } },
+    { ...BUNDLED, server: { hostname: "minori.example.com", iosScheme: "https" }, plugins: { Other: { url: WORKER_ORIGIN } } },
+    { ...BUNDLED, server: WORKER_ORIGIN },
+    [BUNDLED],
   ]) {
     const result = await runReleaseGuard("Release", nativeConfig);
     assert.equal(result.status, 1, JSON.stringify(nativeConfig));
-    assert.match(result.stderr, /error: capacitor.config.json/u);
+    assert.match(result.stderr, /^error: /mu);
   }
 });
 
-test("Release guard leaves Debug builds with a dev server alone", async () => {
+test("Release guard fails when the native config was never synced", async () => {
+  const result = await runReleaseGuard("Release", undefined);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /is missing\. Run pnpm ios:sync/u);
+});
+
+test("Release guard leaves Debug builds alone", async () => {
   const { createConfig } = await loadConfigModule();
 
   assert.equal((await runReleaseGuard("Debug", createConfig({ devServerUrl: "http://localhost:15173" }))).status, 0);
+  assert.equal((await runReleaseGuard("Debug", undefined)).status, 0);
 });
 
 test("the App target runs the Release guard script on every build", async () => {
   const project = await readFile(new URL("apps/ios/ios/App/App.xcodeproj/project.pbxproj", repositoryRoot), "utf8");
 
-  assert.match(
-    project,
-    /shellScript = "\/bin\/sh \\"\$SRCROOT\/\.\.\/\.\.\/scripts\/check-release-server\.sh\\" \\"\$CONFIGURATION\\" \\"\$SRCROOT\/App\/capacitor\.config\.json\\"\\n";/u,
+  assert.ok(
+    project.includes(
+      'shellScript = "/usr/bin/python3 -I \\"$SRCROOT/../../scripts/check-release-server.py\\" \\"$CONFIGURATION\\" \\"$SRCROOT/App/capacitor.config.json\\"\\n";',
+    ),
   );
 });

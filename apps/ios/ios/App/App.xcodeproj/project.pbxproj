@@ -187,7 +187,7 @@
 			);
 			inputPaths = (
 				"$(SRCROOT)/App/capacitor.config.json",
-				"$(SRCROOT)/../../scripts/check-release-server.sh",
+				"$(SRCROOT)/../../scripts/check-release-server.py",
 			);
 			name = "Reject dev server in Release";
 			outputFileListPaths = (
@@ -196,7 +196,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/bin/sh \"$SRCROOT/../../scripts/check-release-server.sh\" \"$CONFIGURATION\" \"$SRCROOT/App/capacitor.config.json\"\n";
+			shellScript = "/usr/bin/python3 -I \"$SRCROOT/../../scripts/check-release-server.py\" \"$CONFIGURATION\" \"$SRCROOT/App/capacitor.config.json\"\n";
 		};
 		6634F4EFEBD30273BCE97C65 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;

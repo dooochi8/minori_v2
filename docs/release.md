@@ -12,7 +12,7 @@
 |---|---|---|---|
 | Gate 合格 | 07 の G1〜G4 の完了条件を満たし、判定を記録した | `gate-G1` 〜 `gate-G4`（注釈付きタグ。main の判定時点のコミット） | 所有者が判定を記録した後 |
 | Web の deploy | 下の「Web の deploy」の手順で Cloudflare へ deploy した | `web-YYYYMMDD-N`（注釈付きタグ。deploy した作業ツリーの HEAD＝置換前の main のコミット。日付は JST、同じ日の N 回目は 1 から） | deploy した人が、Cloudflare開発環境の deploy 手順10（固定URLの受入表）を確かめた後 |
-| iOS の提出 | TestFlight へ build を upload した | `ios-<MARKETING_VERSION>-<build番号>`（注釈付きタグ。build した作業ツリーの HEAD＝main のコミット。例 `ios-1.0-12`） | 提出した人が、App Store Connect で build が処理済みになったのを確かめた後 |
+| iOS の提出 | TestFlight へ build を upload した | `ios-<MARKETING_VERSION>-<build番号>`（注釈付きタグ。build した作業ツリーの HEAD＝main のコミット。build 番号は upload した値で、リポジトリの `CURRENT_PROJECT_VERSION` とは違う。[TestFlight の内部配布](testflight-internal.md) の「Build 番号」。例 `ios-1.0-12`） | 提出した人が、App Store Connect で build が処理済みになったのを確かめた後 |
 
 - 打ち方: `git tag -a gate-G1 -m "G1 合格（判定の記録: HIRANO-N）" <main のコミット>`。Web は `git tag -a web-20261212-1 -m "Web deploy（Cloudflare の version-id: <id>、記録: HIRANO-N）" HEAD`、iOS は `git tag -a ios-1.0-12 -m "TestFlight 提出（記録: HIRANO-N）" HEAD` のように、戻すときに要る対応（Web は version-id）をタグのメッセージに残す。どのタグも打った後に `git push origin <タグ名>` で push する。注釈付きタグにするのは、打った人と日時（tagger date）と判定の記録先をタグ自体に残すため。軽量タグは使わない。
 - タグは main のコミットにだけ打つ。ブランチや PR の途中には打たない。
