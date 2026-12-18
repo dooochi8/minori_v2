@@ -3,12 +3,14 @@ import test from "node:test";
 
 import {
   CURRENT_CONSENT_VERSIONS as consents,
+  GEKI_FIXTURES,
   ILLUST_FIXTURES,
   IMAGE_GENERATION_POLICY,
   MAIL_REPLY_FIXTURES,
   NURIE_FIXTURES,
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
+  gekiInputToWire,
   illustInputToWire,
   mailInputToWire,
   nurieInputToWire,
@@ -16,8 +18,8 @@ import {
   yourokuInputToWire,
 } from "@minori/contracts";
 
-import worker, { createApp } from "../dist/index.js";
-import { readAiWorkerRuntime } from "../dist/transport/ai-runs/worker-runtime.js";
+import worker, { createApp, createWorker } from "../dist/index.js";
+import { parseAiWorkerConfig, readAiWorkerRuntime, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
 import { syntheticGeminiImageFetch } from "../dist/domain/ai/synthetic-gemini-image.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
@@ -32,6 +34,7 @@ const TEXT_FEATURES = {
   mail: { input: mailInputToWire(MAIL_REPLY_FIXTURES[0].input), draft: MAIL_REPLY_FIXTURES[0].draft },
   seisaku: { input: seisakuInputToWire(SEISAKU_FIXTURES[0].input), draft: SEISAKU_FIXTURES[0].draft },
   youroku: { input: yourokuInputToWire(YOUROKU_FIXTURES[0].input), draft: YOUROKU_FIXTURES[0].draft },
+  geki: { input: gekiInputToWire(GEKI_FIXTURES[0].input), draft: GEKI_FIXTURES[0].draft },
 };
 
 function featureConfig(overrides = {}) {
@@ -76,8 +79,8 @@ const IMAGE_CONFIG = JSON.stringify({ nurie: imageConfig(), illust: imageConfig(
 const IMAGE_PUBLISHED = "nurie,illust";
 const FEATURE_INPUTS = { ...TEXT_FEATURES, ...IMAGE_FEATURES };
 
-const ALL_CONFIG = JSON.stringify({ mail: featureConfig(), seisaku: featureConfig(), youroku: featureConfig() });
-const ALL_PUBLISHED = "mail,seisaku,youroku";
+const ALL_CONFIG = JSON.stringify({ mail: featureConfig(), seisaku: featureConfig(), youroku: featureConfig(), geki: featureConfig() });
+const ALL_PUBLISHED = "mail,seisaku,youroku,geki";
 
 async function createWorkerFixture(t, aiVars) {
   const { database, bucket } = await createMigratedLocalStorage(t, "ai-worker-runtime");
@@ -155,10 +158,10 @@ async function createWorkerFixture(t, aiVars) {
   return { database, env, executionContext, call, settle, addOwner, available, counts, acceptWithoutDispatch, scheduled, runState };
 }
 
-test("deployするWorker：envで受付設定と公開機能を与えると、テキスト3機能を受け付け、受付後にWorkerの中で合成Providerを実行して結果を返す", async (t) => {
+test("deployするWorker：envで受付設定と公開機能を与えると、テキスト4機能を受け付け、受付後にWorkerの中で合成Providerを実行して結果を返す", async (t) => {
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: ALL_PUBLISHED, AI_FEATURE_CONFIG: ALL_CONFIG });
   const cookie = await fixture.addOwner("worker-ai-owner@example.test");
-  assert.deepEqual(await fixture.available(cookie), ["mail", "seisaku", "youroku"]);
+  assert.deepEqual(await fixture.available(cookie), ["geki", "mail", "seisaku", "youroku"]);
 
   for (const [featureId, { input, draft }] of Object.entries(TEXT_FEATURES)) {
     const accepted = await fixture.call(runsPath, { cookie, key: `worker-ai-${featureId}-0001`, body: { feature_id: featureId, input, file_ids: [] } });
@@ -285,10 +288,11 @@ const closedCases = {
   "設定だけで公開機能がない": { AI_FEATURE_CONFIG: ALL_CONFIG },
   "設定がJSONでない": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: "{mail:" },
   "公開した機能の設定がない": { AI_PUBLISHED_FEATURES: "mail,seisaku", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig() }) },
-  "公開機能に対象外の機能がある": { AI_PUBLISHED_FEATURES: "mail,geki", AI_FEATURE_CONFIG: ALL_CONFIG },
+  "公開機能に対象外の機能がある": { AI_PUBLISHED_FEATURES: "mail,quiz", AI_FEATURE_CONFIG: ALL_CONFIG },
+  "公開機能に設定のない機能がある": { AI_PUBLISHED_FEATURES: "mail,nurie", AI_FEATURE_CONFIG: ALL_CONFIG },
   "公開機能が空の": { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: ALL_CONFIG },
   "公開機能が重複している": { AI_PUBLISHED_FEATURES: "mail,mail", AI_FEATURE_CONFIG: ALL_CONFIG },
-  "設定に対象外の機能がある": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig(), geki: featureConfig() }) },
+  "設定に対象外の機能がある": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig(), quiz: featureConfig() }) },
   "未知のProviderを指定した": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "unknown-provider" }) }) },
   "テキスト機能に画像クレジットを指定した": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ userCreditUnit: IMAGE_CREDIT_UNIT }) }) },
   "テキスト機能に画像専用のProviderを指定した": { GEMINI_API_KEY: GEMINI_KEY, AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "gemini" }) }) },
@@ -453,3 +457,60 @@ for (const [name, aiVars] of Object.entries(imageClosedCases)) {
     assert.deepEqual(await fixture.counts(), { runs: 0, reservations: 0 });
   });
 }
+
+test("合成モードのenv（drive の --synthetic）：Workerが受け付ける全機能を合成Providerで公開し、開発環境以外では閉じる", () => {
+  const vars = syntheticAiWorkerVars();
+  const development = readAiWorkerRuntime({ APP_ENV: "development", FILES: {}, ...vars });
+  assert.notEqual(development, undefined);
+  assert.deepEqual(development.featureManifest.filter(({ runnable }) => runnable).map(({ featureId }) => featureId).sort(), ["geki", "illust", "mail", "nurie", "seisaku", "youroku"]);
+  assert.deepEqual(new Set(Object.values(JSON.parse(vars.AI_FEATURE_CONFIG)).map(({ providerId }) => providerId)), new Set(["synthetic"]));
+  assert.equal(readAiWorkerRuntime({ APP_ENV: "production", FILES: {}, ...vars }), undefined);
+  assert.equal(readAiWorkerRuntime({ APP_ENV: "development", ...vars }), undefined);
+});
+
+test("Worker用アプリのキーは解析した設定から作り、空白や項目の順だけが違うenvは同じキー、設定値が違えば別のキーになる", () => {
+  const base = { APP_ENV: "development", FILES: {} };
+  const key = (aiVars) => {
+    const config = parseAiWorkerConfig({ ...base, ...aiVars });
+    assert.equal(config.kind, "configured");
+    return config.key;
+  };
+  const config = featureConfig();
+  const reordered = Object.fromEntries(Object.entries(config).reverse());
+  const original = key({ AI_PUBLISHED_FEATURES: "mail,seisaku", AI_FEATURE_CONFIG: JSON.stringify({ mail: config, seisaku: config }) });
+  assert.equal(key({ AI_PUBLISHED_FEATURES: " mail , seisaku ", AI_FEATURE_CONFIG: JSON.stringify({ seisaku: reordered, mail: config }, null, 2) }), original);
+  assert.notEqual(key({ AI_PUBLISHED_FEATURES: "mail,seisaku", AI_FEATURE_CONFIG: JSON.stringify({ mail: config, seisaku: featureConfig({ reservedUserCredits: 3 }) }) }), original);
+  assert.notEqual(key({ AI_PUBLISHED_FEATURES: "seisaku,mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: config, seisaku: config }) }), original);
+});
+
+test("Worker：AIのenvがなければ未設定、あって解析できなければ不正、と区別する", () => {
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "development", FILES: {} }), { kind: "unconfigured" });
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "development", FILES: {}, AI_FEATURE_CONFIG: ALL_CONFIG }), { kind: "invalid" });
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "development", FILES: {}, AI_PUBLISHED_FEATURES: "mail" }), { kind: "invalid" });
+});
+
+test("合成モードのenvそのままで、Workerが6機能すべてを受け付けて合成Providerで完了し、予約どおりクレジットを消費する", async (t) => {
+  const fixture = await createWorkerFixture(t, syntheticAiWorkerVars());
+  const cookie = await fixture.addOwner("worker-ai-synthetic@example.test");
+  assert.deepEqual(await fixture.available(cookie), ["geki", "illust", "mail", "nurie", "seisaku", "youroku"]);
+  for (const [featureId, { input }] of Object.entries(FEATURE_INPUTS)) {
+    const accepted = await fixture.call(runsPath, { cookie, key: `worker-ai-synthetic-${featureId}-01`, body: { feature_id: featureId, input, file_ids: [] } });
+    assert.equal(accepted.status, 202, `${featureId}: ${await accepted.clone().text()}`);
+    const { run_id: runId } = await accepted.json();
+    await fixture.settle();
+    assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 1, consumed: 1 }, featureId);
+  }
+});
+
+test("Worker（fetch）：不正なAI設定の警告は同じ設定で1回だけ出し、要求ごとには繰り返さない", async (t) => {
+  const warnings = [];
+  t.mock.method(console, "warn", (line) => warnings.push(line));
+  const handler = createWorker({ plain: { auth: {} } }, () => "plain");
+  const env = { APP_ENV: "development", AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: "{" };
+  const context = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} };
+  for (let index = 0; index < 3; index += 1) {
+    const response = await handler.fetch(new Request(`${origin}/api/health`), env, context);
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(warnings, [JSON.stringify({ event: "ai_worker_config_invalid" })]);
+});

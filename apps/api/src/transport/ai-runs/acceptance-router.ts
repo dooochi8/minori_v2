@@ -304,15 +304,24 @@ function configIsValid(config: unknown): config is AiAcceptanceFeatureConfig {
   );
 }
 
-const FEATURE_CONFIG_KEYS: readonly string[] = [
-  "providerId",
-  "modelId",
-  "userCreditUnit",
-  "reservedUserCredits",
-  "reservedProviderCostJpyMicros",
-  "userCreditLimit",
-  "providerCostJpyMicrosLimit",
-];
+export type AiAcceptanceFeatureSettings = Omit<AiAcceptanceFeatureConfig, "validateInput">;
+
+const FEATURE_SETTING_KEY_SET: Readonly<Record<keyof AiAcceptanceFeatureSettings, true>> = {
+  providerId: true,
+  modelId: true,
+  userCreditUnit: true,
+  reservedUserCredits: true,
+  reservedProviderCostJpyMicros: true,
+  userCreditLimit: true,
+  providerCostJpyMicrosLimit: true,
+};
+
+function isFeatureSettingKey(key: string): key is keyof AiAcceptanceFeatureSettings {
+  return Object.hasOwn(FEATURE_SETTING_KEY_SET, key);
+}
+
+export const AI_ACCEPTANCE_FEATURE_SETTING_KEYS: readonly (keyof AiAcceptanceFeatureSettings)[] =
+  Object.keys(FEATURE_SETTING_KEY_SET).filter(isFeatureSettingKey);
 
 export function parseAiAcceptanceFeatureConfig(
   value: unknown,
@@ -320,7 +329,10 @@ export function parseAiAcceptanceFeatureConfig(
 ): AiAcceptanceFeatureConfig | null {
   if (!isRecord(value)) return null;
   const keys = Object.keys(value);
-  if (keys.length !== FEATURE_CONFIG_KEYS.length || !FEATURE_CONFIG_KEYS.every((key) => keys.includes(key))) return null;
+  if (
+    keys.length !== AI_ACCEPTANCE_FEATURE_SETTING_KEYS.length ||
+    !AI_ACCEPTANCE_FEATURE_SETTING_KEYS.every((key) => keys.includes(key))
+  ) return null;
   const config = { ...value, validateInput };
   return configIsValid(config) ? config : null;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,7 +12,6 @@ import {
   DEFAULT_PORTS,
   OUTBOX_KINDS,
   ROLES,
-  SYNTHETIC_FEATURES,
   accountQuery,
   normalizeEmail,
   doctorChecks,
@@ -41,7 +40,9 @@ import {
   localEntrySource,
   verifySteps,
   aiEnvVars,
+  syntheticAiVars,
 } from "../scripts/verify-app.mjs";
+import { readAiWorkerRuntime } from "../apps/api/dist/transport/ai-runs/worker-runtime.js";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 import { HOME_RESTART, consoleProblem, createRandom, distinctProblems, failureDisplayTexts, fingerprint, linkTargets, parseWalkOptions, pickLink, randomWalk, renderWalk, screenMatcher, uiProblem } from "../.agents/skills/verify/scenarios/support/random-walk.mjs";
 
@@ -474,18 +475,42 @@ test("通常の入口は本番の入口をそのまま使い、D1 の窓口だ�
   assert.doesNotMatch(source, /createApp|verify_app_outbox|process\.env/u);
 });
 
-test("合成モードの入口は構文が正しく、外部へ送らず、受信箱と合成Providerと D1 の窓口だけを差し込む", async () => {
+test("合成モードの入口は構文が正しく、外部へ送らず、deploy と同じ Worker に受信箱と D1 の窓口だけを差し込む", async () => {
   const source = localEntrySource({ synthetic: true, root: "/repo" });
   await assertEntrySyntax(source);
-  assert.match(source, /from "\/repo\/apps\/api\/src\/index\.ts"/u);
-  assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
+  assert.match(source, /import \{ createWorker \} from "\/repo\/apps\/api\/src\/index\.ts"/u);
+  assert.match(source, /export default withVerifyAppD1\(createWorker\(/u);
   assert.match(source, /sendVerificationEmail/u);
   assert.match(source, /deliverInvitation/u);
   assert.match(source, /verify_app_outbox/u);
-  assert.match(source, /verify-app-synthetic/u);
+  assert.doesNotMatch(source, /createApp|Provider|provider|dispatch|FIXTURES|publishFeatures|aiAcceptance/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
-  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
+});
+
+test("合成モードのAI設定は apps/api をビルドしてから作り、--ai-env と同じ vars へ入れる", async () => {
+  const built = [];
+  const aiVars = await syntheticAiVars(repositoryRoot, { build: (root) => built.push(root) });
+  assert.deepEqual(built, [repositoryRoot]);
+  assert.deepEqual(Object.keys(aiVars).sort(), ["AI_FEATURE_CONFIG", "AI_PUBLISHED_FEATURES"]);
+  const local = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", entry: "/repo/state/local-entry.mjs", synthetic: true, aiVars, root: "/repo" });
+  const { AI_PUBLISHED_FEATURES, AI_FEATURE_CONFIG } = local.env.development.vars;
+  assert.deepEqual({ AI_PUBLISHED_FEATURES, AI_FEATURE_CONFIG }, aiVars);
+  assert.notEqual(readAiWorkerRuntime({ ...local.env.development.vars, FILES: {} }), undefined);
+});
+
+test("合成モードのAI設定は apps/api の dist がない・古いと作り方を示して止まる", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "verify-app-no-dist-"));
+  const skipBuild = { build: () => {} };
+  try {
+    await assert.rejects(syntheticAiVars(root, skipBuild), /pnpm typegen && pnpm exec tsc -b/u);
+    const stale = path.join(root, "apps/api/dist/transport/ai-runs/worker-runtime.js");
+    await mkdir(path.dirname(stale), { recursive: true });
+    await writeFile(stale, "export function readAiWorkerRuntime() {}\n");
+    await assert.rejects(syntheticAiVars(root, skipBuild), /dist が古い.*pnpm typegen && pnpm exec tsc -b/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("seed の確認は宛先をエスケープして利用者の件数を数える", () => {

@@ -112,7 +112,6 @@ export type {
   ReconcileRunInput,
 } from "./persistence.js";
 export {
-  createDeterministicSyntheticProvider,
   runLocalAiDispatchWorker,
 } from "./dispatch-worker.js";
 export type {
@@ -121,5 +120,5 @@ export type {
   LocalDispatchOutcome,
   LocalDispatchRecord,
   LocalAiDispatchWorkerReport,
-  LocalSyntheticProviderContext,
+  DispatchProviderContext,
 } from "./dispatch-worker.js";
