@@ -47,3 +47,11 @@ export function singleFileChecker(sourceFile) {
   };
   return ts.createProgram({ rootNames: [fileName], options: { allowJs: true, noLib: true, noResolve: true, types: [] }, host }).getTypeChecker();
 }
+
+const TRANSPARENT_WRAPPERS = [ts.isParenthesizedExpression, ts.isAsExpression, ts.isNonNullExpression, ts.isSatisfiesExpression, ts.isTypeAssertionExpression];
+
+export function withoutTransparentWrappers(expression) {
+  let current = expression;
+  while (current && TRANSPARENT_WRAPPERS.some((guard) => guard(current))) current = current.expression;
+  return current;
+}

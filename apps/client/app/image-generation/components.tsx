@@ -27,9 +27,9 @@ function SavedImageView({ result, label }: SavedImageProps) {
 
   async function downloadImage() {
     if (downloadGateRef.current) return;
-    downloadGateRef.current = true;
     const controller = downloads.renew();
     setDownload("downloading");
+    downloadGateRef.current = true;
     try {
       const response = await getSameOriginFile(imageFileUrl(result.fileId, true), controller.signal);
       if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/png" || !response.body) throw new Error("IMAGE_DOWNLOAD_UNAVAILABLE");

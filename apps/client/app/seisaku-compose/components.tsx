@@ -235,13 +235,10 @@ export function SeisakuComposeForm({
     const pending = handoffRef.current;
     if (recoveryLock.current || generation.unknownRecovery !== "confirm" || pending.kind !== "pending" || pending.activity !== "unknown" || isNavigationLocked()) return;
     recoveryLock.current = true;
-    const confirming = publishHandoff({ type: "confirm", attempt: pending.attempt });
-    if (confirming.kind !== "pending" || confirming.activity !== "confirming") {
-      recoveryLock.current = false;
-      return;
-    }
-    setSubmissionError(null);
     try {
+      const confirming = publishHandoff({ type: "confirm", attempt: pending.attempt });
+      if (confirming.kind !== "pending" || confirming.activity !== "confirming") return;
+      setSubmissionError(null);
       finishSubmission(pending.attempt, await generation.confirmUnknown());
     } finally {
       recoveryLock.current = false;
@@ -251,14 +248,17 @@ export function SeisakuComposeForm({
   function discardUnknown() {
     if (recoveryLock.current || generation.unknownRecovery !== "discard" || isNavigationLocked()) return;
     recoveryLock.current = true;
-    if (generation.discardUnknown()) {
-      publishHandoff({ type: "reset" });
-      setDiscardRecoveryOpen(false);
-      setSubmissionError(null);
-    } else {
-      setSubmissionError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+    try {
+      if (generation.discardUnknown()) {
+        publishHandoff({ type: "reset" });
+        setDiscardRecoveryOpen(false);
+        setSubmissionError(null);
+      } else {
+        setSubmissionError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+      }
+    } finally {
+      recoveryLock.current = false;
     }
-    recoveryLock.current = false;
   }
 
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
