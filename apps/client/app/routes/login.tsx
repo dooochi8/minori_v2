@@ -22,6 +22,7 @@ import {
   type OfflineDraftLifecycleTicket,
 } from "../offline-lifecycle";
 import { PhraseText } from "../phrase-text";
+import { SupportNote } from "../support/support-note";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
@@ -399,6 +400,7 @@ export default function Login() {
         <a className="brand touch-target" href="/">minori</a>
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
+        <SupportNote />
       </section>
 
       <section className="registration-panel" aria-labelledby="login-title">
