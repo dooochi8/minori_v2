@@ -1,7 +1,7 @@
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "screens";
-export const screens = ["login", "register", "verify-email", "legal", "home", "settings", "mail"];
+export const screens = ["login", "register", "verify-email", "legal", "support", "home", "settings", "mail"];
 
 export const DEVICES = Object.freeze([
   { name: "iPhone 17 Pro 縦", width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
@@ -13,6 +13,7 @@ const SIGNED_OUT_SCREENS = Object.freeze([
   { screen: "register", path: "/register" },
   { screen: "verify-email", path: "/verify-email" },
   { screen: "legal", path: "/legal/terms" },
+  { screen: "support", path: "/support" },
 ]);
 
 const SIGNED_IN_SCREENS = Object.freeze([

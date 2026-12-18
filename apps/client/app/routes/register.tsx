@@ -11,6 +11,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { restoreSession, type SessionState } from "../app-shell-model";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
+import { SupportNote } from "../support/support-note";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
@@ -338,6 +339,7 @@ export default function Register() {
             </div>
           </>
         ) : null}
+        <SupportNote />
       </section>
 
       <section className="registration-panel" aria-labelledby={REGISTER_PANEL_TITLE_ID}>
