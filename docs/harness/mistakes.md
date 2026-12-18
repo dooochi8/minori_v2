@@ -297,6 +297,11 @@
 | 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
 | 2026-12-18 | HIRANO-770 | vacuous-test | mailto の試験が件名と本文を URL.searchParams で読み、+ を空白に戻すため、空白を + にする符号化でも通った（Opus のレビュー役）。手で ? と & を分けて decodeURIComponent で読み、ASCII だけで + を含まないことも確かめた。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-18 | HIRANO-770 | literal-path-for-feature-map | リンク先の /support を定数 SUPPORT_PATH にしたため、文字列だけを拾う feature-map の生成からリンク先が抜けた（thermos のコード品質担当）。既存の画面と同じく文字列で書いた | 記録 |
+| 2026-12-18 | HIRANO-776 | docs-claims-unverified-behavior | App Store の掲載情報の下書きで、招待の宛先の根拠を使っていない Better Auth の invitation 表にし、Claude の Provider がない根拠に claude を含む定数を挙げた（Opus のレビュー）。実際に使う表と WORKER_PROVIDERS に直した | ルール化待ち HIRANO-724 |
+| 2026-12-18 | HIRANO-776 | untested-branch | 画面写真の撮影の入口で、シナリオの失敗・枚数の超過・証跡の特定の分岐に試験がなかった（Opus と thermos のレビュー）。行を組み立てる部分を関数に分けて試験した | ルール化待ち HIRANO-717 |
+| 2026-12-18 | HIRANO-776 | guard-misses-equivalent-forms | 画面写真のメールアドレスの検査が body の innerText だけを見て入力欄の値を見逃し、日本語が続くとドメインを取り違えた（thermos と Opus のレビュー）。入力欄の値を足し、ASCII だけで拾うようにした | ルール化待ち HIRANO-737 |
+| 2026-12-18 | HIRANO-776 | scenario-outside-suite | 画面写真のシナリオを scenarios の外に置き、CI の drive で一度も回らなかった（thermos のコード品質担当）。scenarios に移して suite でも回す | 記録 |
+| 2026-12-18 | HIRANO-776 | lenient-cli-args | 撮影の入口が知らない引数と位置引数を黙って無視し、打ち間違いでも両方の端末を撮り始めた（thermos と Opus のレビュー）。node:util の parseArgs を strict で使う | 記録 |
 
 ## 集計できていない範囲
 

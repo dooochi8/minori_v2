@@ -11,15 +11,15 @@ App Store への申請（G4）で App Store Connect に入れる掲載情報の�
 
 ### 申告する項目（案）
 
-Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・Hono・Better Auth・aws4fetch・Capacitor だけ）。
+Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・isbot・Hono・Better Auth・aws4fetch・Capacitor だけ）。
 
 | Apple の種類 | 集めるもの | コードの根拠 | 目的 | 結び付く | 追跡 |
 |---|---|---|---|---|---|
 | Contact Info › Name | 登録時の名前（画面ではお名前） | `packages/db/src/auth-schema.generated.ts` の `user.name`、`apps/client/app/register-panel.ts` | App Functionality | はい | いいえ |
-| Contact Info › Email Address | ログイン用のメールアドレス、招待の宛先、園の申し込みの連絡先メール。確認・招待メールの送信に Resend を使う | `auth-schema.generated.ts` の `user.email`・`invitation.email`、`packages/db/src/schema.ts` の `organization_applications.contact_email`、`apps/api/src/resend-email.ts` | App Functionality | はい | いいえ |
+| Contact Info › Email Address | ログイン用のメールアドレス、招待の宛先、園の申し込みの連絡先メール。確認・招待メールの送信に Resend を使う | `auth-schema.generated.ts` の `user.email`、`packages/db/src/schema.ts` の `tenant_invitations.recipient_email`・`email_verification_challenges.email`・`organization_applications.contact_email`、`apps/api/src/resend-email.ts` | App Functionality | はい | いいえ |
 | Identifiers › User ID | アカウントの ID（園・成果物・利用量の記録が指す） | `auth-schema.generated.ts` の `user.id`、`schema.ts` の `ai_runs.user_id` など | App Functionality | はい | いいえ |
-| User Content › Photos or Videos | 「画像を準備する」で上げる PNG（30日保存） | `apps/api/src/domain/files/index.ts` の `USER_UPLOAD_RETENTION_MS`、`schema.ts` の `private_files`、`apps/client/app/file-upload/purpose.ts` | App Functionality | はい | いいえ |
-| User Content › Other User Content | AI への入力、作った文章と画像（ぬりえ・イラスト）、編集した下書きと版、園内の共有、履歴の題名、評価の本文の提供（同意したときだけ）、園の申し込みの園名・都道府県・役職 | `schema.ts` の `ai_run_inputs.input_json`・`drafts`・`artifact_versions`・`artifacts`・`shared_artifacts`・`ai_run_history_preferences.title`・`feedback_submissions.snapshot_content`・`organization_applications` | App Functionality | はい | いいえ |
+| User Content › Photos or Videos | 「画像を準備する」で上げる PNG（30日保存） | `apps/api/src/domain/files/index.ts` の `USER_UPLOAD_RETENTION_MS`、`schema.ts` の `private_files`、`apps/client/app/file-upload/purpose.ts`。カメラで撮って上げることもあるので `Info.plist` に `NSCameraUsageDescription` がある | App Functionality | はい | いいえ |
+| User Content › Other User Content | AI への入力、作った文章と画像（ぬりえ・イラスト）、編集した下書きと版、園内の共有、履歴の題名、評価の本文の提供（同意したときだけ）、園の申し込みの園名・都道府県・役職 | `schema.ts` の `ai_run_inputs.input_json`・`ai_run_results`・`drafts`・`artifact_versions`・`artifacts`・`ai_generated_image_staging`（生成した画像は R2 に置く）・`shared_artifacts`・`ai_run_history_preferences.title`・`feedback_submissions.snapshot_content`・`organization_applications` | App Functionality | はい | いいえ |
 | Usage Data › Product Interaction | 成果物の生成・コピー・保存・共有の記録（本文なし）、評価（良い・悪い）、ホームのお気に入り、機能ごとの利用量 | `schema.ts` の `artifact_usage_events`・`feedback_submissions.rating`・`user_preferences`・`usage_ledger`、週次の数値は `apps/api/src/domain/kpi/` | App Functionality、Analytics | はい | いいえ |
 
 上の6つは `apps/ios/ios/App/App/PrivacyInfo.xcprivacy` の `NSPrivacyCollectedDataTypes` と同じ（種類・結び付き・追跡・目的が一致）。下の「本人の判断が要る点」で申告を足すと決めたら、manifest と `tests/ios-release-readiness.test.mjs` も同じ PR で直す。
@@ -40,8 +40,8 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 ### 本人の判断が要る点
 
 1. **受信したメールの本文（Emails or Text Messages）**：メール返信は、保護者から届いたメールの本文を「受信したメール」に貼り付けて AI へ送り、`ai_run_inputs.input_json` に保持期間（既定365日）のあいだ残す（`packages/contracts/src/mail-reply.ts` の `originalEmail`）。Apple の Emails or Text Messages は「件名・差出人・宛先・本文を含む」と定義している。今は Other User Content に含めているが、**Emails or Text Messages を足すほうが安全**と考える（足しても追跡ではないので、ラベルに「追跡に使うデータ」は出ない）。足すなら manifest も同じ PR で直す。
-2. **IP アドレスと User-Agent**：Better Auth は Session に `ip_address` と `user_agent` を保存する（`auth-schema.generated.ts` の `session`）。IP は既定で `x-forwarded-for` から取る（Better Auth 1.7.5 の `getIP`）。本番の Worker でこのヘッダーが来て値が入っているかは未確認で、本番の D1 で `SELECT COUNT(*), COUNT(ip_address), COUNT(user_agent) FROM session;` を読めば分かる。別に、登録の回数制限は `cf-connecting-ip` のハッシュを15分の枠で持つ（`apps/api/src/auth-rate-limit.ts`、`auth_rate_limit_counters`）。Apple に IP の種類はなく、[TestFlight の外部配布](testflight-external.md) は「位置の推定にも使わないので申告しない」と決めている。**この判断を続けるなら申告は不要**。値が入っていて扱いを明確にしたいなら、Better Auth の `advanced.ipAddress.disableIpTracking` で止める案がある（Better Auth 自身の回数制限が IP を使えなくなるので、別イシューで影響を調べる）。
-3. **Worker のログ**：`apps/api/wrangler.production.jsonc` は `observability` を有効（全件、クエリ文字列は伏せる）にしていて、Cloudflare が要求の URL・状態・`console` の出力を一定期間残す。アプリの `console` には園の ID・ジョブの ID・失敗の種類だけを書き、本文や利用者の ID は書かない（`apps/api/src/index.ts`、`apps/api/src/transport/retention/scheduled.ts`）。障害対応のための記録なので、**Diagnostics › Other Diagnostic Data（App Functionality、結び付く）として申告する案**と、利用者に結び付けて使わないので申告しない案がある。迷うなら申告するほうが安全。
+2. **IP アドレスと User-Agent**：Better Auth は Session に `ip_address` と `user_agent` を保存する（`auth-schema.generated.ts` の `session`）。User-Agent はヘッダーがあれば必ず入る。IP は既定で `x-forwarded-for` から取る（Better Auth 1.7.5 の `getIP`）ので、本番の Worker でこのヘッダーが来て値が入っているかは未確認。本番の D1 で `SELECT COUNT(*), COUNT(ip_address), COUNT(user_agent) FROM session;` を読めば分かる。別に、登録の回数制限はメールアドレスと `cf-connecting-ip` のハッシュを15分の枠で3つ分持つ（`apps/api/src/auth-rate-limit.ts`、`auth_rate_limit_counters`）。Apple に IP の種類はなく、[TestFlight の外部配布](testflight-external.md) は「位置の推定にも使わないので申告しない」と決めている。**この判断を続けるなら申告は不要**。値が入っていて扱いを明確にしたいなら、Better Auth の `advanced.ipAddress.disableIpTracking` で止める案がある（Better Auth 自身の回数制限が IP を使えなくなるので、別イシューで影響を調べる）。
+3. **Worker のログ**：`apps/api/wrangler.production.jsonc` は `observability` を有効（全件、クエリ文字列は伏せる）にしていて、Cloudflare が要求の URL・状態・`console` の出力を一定期間残す。アプリの `console` には園の ID・ジョブの ID・失敗の種類とエラーの文面を書く（`apps/api/src/index.ts`、`apps/api/src/resend-email.ts`、`apps/api/src/transport/retention/scheduled.ts`、`apps/api/src/domain/retention/conversation-retention.ts` の `describeFailure` は `Error` の名前と文面をそのまま書く）。捕まえていない例外の内容も Cloudflare が残す。障害対応のための記録で、エラーの文面に何が入るかをコードで絞っていないので、**Diagnostics › Other Diagnostic Data（App Functionality、結び付く）として申告するのを勧める**。申告しない案は、利用者に結び付けて使わないことを理由にする。
 
 ### プライバシーポリシーとの照合
 
@@ -49,9 +49,9 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 
 | ポリシーの箇所 | 書いてあること | コードの実際 |
 |---|---|---|
-| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-18 時点で動く Provider は開発環境の `synthetic` と `gemini`（画像だけ）。Claude の adapter はない（`apps/api/src/domain/ai/worker-providers.ts`、`provider-adapter.ts` の `PRODUCT_PROVIDER_FAMILIES`）。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
-| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文（`FEEDBACK_SNAPSHOT_RETENTION_DAYS`）、Session の IP アドレスと User-Agent（値が入っている場合）が書かれていない |
-| 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の期間が表にない |
+| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-18 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic` と `gemini`（画像だけ）で、どちらも開発環境だけ。本番で動く Provider は1つもなく、Claude につなぐ Provider もない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
+| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は値が入っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
+| 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
 | 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。ただし Session には IP が入りうるので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
 
 食い違いのない点：名前・メールアドレス・園の申し込みの項目、共有の範囲、保持期間の既定365日（`packages/contracts/src/retention.ts`）、Resend でのメール送信、端末の未送信の入力。
@@ -78,7 +78,7 @@ App Store Connect の年齢区分は2025年の新しい質問票（4+・9+・13+
 
 ## 掲載文（案）
 
-本人が案を選んで直す。キーワードは UTF-8 で100バイトまで（日本語は1文字3バイト）、各語は3文字以上（Apple の「each greater than two characters」）。App 名と会社名は検索の対象なのでキーワードに重ねない。下の表の長さは `tests/app-store-listing.test.mjs` が数え直し、上限を超えると `pnpm verify` が落ちる。表を直したら長さの列も直す。
+本人が案を選んで直す。キーワードは UTF-8 で100バイトまで（日本語は1文字3バイト）、各語は3文字以上（Apple の「each greater than two characters」）。App 名と会社名（App Store Connect に登録した開発者名）は検索の対象なのでキーワードに重ねない。下の表の長さは `tests/app-store-listing.test.mjs` が数え直し、上限・各語の長さ・App 名との重なりを確かめる（会社名は本人が決めるので試験では見ない）。上限を超えると `pnpm verify` が落ちる。表を直したら長さの列も直す。
 
 | 項目 | 案 | 長さ |
 |---|---|---|
@@ -145,15 +145,17 @@ pnpm store:screenshots --device ipad-13   # 1端末だけ
 
 1. drive の run を合成モード（`launch --synthetic`）で起動する。開発用の D1・R2・秘密情報は使わない。
 2. 見本の利用者（見本 はな、`hana@example.com`）と園（ひだまり保育園）を作る。
-3. `scripts/app-store-screenshots.scenario.mjs` を端末ごとに回し、ホーム・メール返信の下書き・ぬりえ・劇の台本・履歴・園の共有を、画面に見えている範囲（スクロールなし）で撮る。各写真の前に、例示用でない（`example.com` などでない）メールアドレスが画面にないことを確かめ、あれば失敗する。入力と結果は合成 Provider の固定の文面で、実在の子ども・保護者・園は写らない。
-4. PNG を `.artifacts/app-store-screenshots/<run>/<端末>/NN-<画面>.png` に写し、App Store の受け付ける画素数と透過なしを確かめて、同じ場所の `README.md` に表を書く。1枚でも合わなければ終了コード 1。最後に cleanup する。
+3. drive のシナリオ `app-store-screenshots`（`.agents/skills/verify/scenarios/app-store-screenshots.mjs`）を端末ごとに `--device` で回し、ホーム・メール返信の下書き・ぬりえ・劇の台本・履歴・園の共有を、画面に見えている範囲で撮る。各写真の前に、例示用でない（`example.com` などでない）メールアドレスが画面の文字と入力欄の中にないことを確かめ、あれば失敗する。入力と結果は合成 Provider の固定の文面で、実在の子ども・保護者・園は写らない。最後に作った共有を解除する。
+4. PNG を `.artifacts/app-store-screenshots/<run>/<端末>/NN-<画面>.png` に写し、App Store の受け付ける画素数と透過なしを確かめて、同じ場所の `README.md` に表を書く。シナリオが失敗した端末も NG の行として表に残し、残りの端末は撮り続ける。1行でも NG なら終了コード 1。`--keep` を付けなければ最後に cleanup する。
+
+シナリオは `scenarios/` にあるので、CI の drive（suite）でも既定の画面の大きさで同じ経路を毎回通す。画面の文言が変わって撮れなくなれば CI で分かる。
 
 | 端末（`--device`） | エミュレーション | 画素 | App Store の枠 |
 |---|---|---|---|
 | `iphone-6.9` | 440×956、倍率3 | 1320×2868 | iPhone の Dynamic Island の大きい画面（6.9インチ）。小さい iPhone の枠はこれを縮めて使われる |
 | `ipad-13` | 1032×1376、倍率2 | 2064×2752 | iPad 13インチ。アプリは iPad にも対応している（`TARGETED_DEVICE_FAMILY = "1,2"`）ので必須 |
 
-大きさの要件は App Store Connect ヘルプ「Screenshot specifications」（1〜10枚、JPEG か PNG、透過なし）。画素と透過の判定は `scripts/app-store-screenshot-rules.mjs` で、`tests/app-store-screenshots.test.mjs` が確かめる。drive の `run` に `--device iphone-6.9|ipad-13` を渡すと、ほかのシナリオも同じ端末で撮れる。
+大きさの要件は App Store Connect ヘルプ「Screenshot specifications」（1〜10枚、JPEG か PNG、透過なし）。端末のエミュレーションは `scripts/drive-devices.mjs`、画素と透過の判定は `scripts/app-store-screenshot-rules.mjs` で、`tests/app-store-screenshots.test.mjs` がエミュレーションの画素が受け付ける大きさに入ることと判定を確かめる。drive の `run` に `--device iphone-6.9|ipad-13` を渡すと、ほかのシナリオも同じ端末で撮れる。
 
 ### 撮った結果（2026-12-18 JST、クラウド環境）
 
@@ -168,7 +170,7 @@ pnpm store:screenshots --device ipad-13   # 1端末だけ
 
 ### 掲載に使う前に
 
-- **ぬりえの画像は白紙になる。** 合成 Provider の画像は無地なので、掲載にはそのままでは使えない。開発環境の画像生成を通す `pnpm store:screenshots --ai-env`（`launch --ai-env` と同じで、`AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG` と画像生成の鍵が要る）で撮り直すか、ぬりえの写真を外す。`--ai-env` での撮影はクラウド環境に鍵がないため試していない。
+- **ぬりえの画像は白紙になる。** 合成 Provider の画像は無地なので、掲載にはそのままでは使えない。開発環境の画像生成を通す `pnpm store:screenshots --ai-env` で撮り直すか、ぬりえの写真を外す。`--ai-env` は `launch --ai-env` と同じで、`AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG` と画像生成の鍵が要る。`gemini` は画像しか作らないので、`AI_FEATURE_CONFIG` で mail と geki を `synthetic` に当てる（[Cloudflare の開発環境](cloudflare-development.md) の「AI生成の受付と実行」）。`--ai-env` での撮影はクラウド環境に鍵がないため試していない。
 - **状態バーがない。** ブラウザで撮るので、時計・電池の状態バーと安全領域の余白がない。Apple は状態バーを必須にしていない。実機と同じ見た目が要るなら、本人の Mac の Simulator（iPhone 17 Pro Max、iPad Pro 13インチ）で `xcrun simctl io booted screenshot <ファイル>` で撮る。この2機種の画面の画素は上の表と同じ枠に入るが、透過の有無は Simulator では確かめていない。
 - **ホームに「生成の準備中のAppがあります」が出る。** 「minori AI」が準備中のため。申請する build の状態のまま撮る。
 - 枠や文字入れの加工はしない（HIRANO-776 の対象外）。
