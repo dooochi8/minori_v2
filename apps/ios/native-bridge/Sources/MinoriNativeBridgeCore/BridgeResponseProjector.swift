@@ -66,17 +66,22 @@ public enum BridgeResponseProjector {
       guard let token = sessionToken, isSessionToken(token), let user = authenticatedUser(value) else {
         throw BridgeFailure.responseRejected
       }
-      return BridgeProjection(status: status, body: try serialize(["status": "authenticated", "user": user]), effect: .store(token))
+      return BridgeProjection(status: status, body: try serialize(authenticated(user)), effect: .store(token))
     case .sessionRead:
       if isSignedOut(value) {
         return BridgeProjection(status: status, body: try serialize(["status": "signed_out"]), effect: .clear)
       }
       guard let user = authenticatedUser(value) else { throw BridgeFailure.responseRejected }
-      return BridgeProjection(status: status, body: try serialize(["status": "authenticated", "user": user]), effect: .keep)
+      return BridgeProjection(status: status, body: try serialize(authenticated(user)), effect: .keep)
     case .sessionEnd:
       guard isSignedOut(value) else { throw BridgeFailure.responseRejected }
       return BridgeProjection(status: status, body: try serialize(["status": "signed_out"]), effect: .clear)
     }
+  }
+
+  private static func authenticated(_ user: [String: String]) -> [String: Any] {
+    let body: [String: Any] = ["status": "authenticated", "user": user]
+    return body
   }
 
   static func isJSON(_ contentType: String?) -> Bool {

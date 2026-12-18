@@ -12,6 +12,7 @@ public enum BridgeFailure: String, Error, Sendable, Equatable {
   case responseTooLarge = "RESPONSE_TOO_LARGE"
   case responseRejected = "RESPONSE_REJECTED"
   case credentialStoreFailed = "CREDENTIAL_STORE_FAILED"
+  case credentialUnavailable = "CREDENTIAL_UNAVAILABLE"
   case timedOut = "TIMED_OUT"
   case cancelled = "CANCELLED"
   case network = "NETWORK"

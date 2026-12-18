@@ -29,7 +29,7 @@ const ORGANIZATION: readonly NativeBridgeRequestHeader[] = ["x-minori-organizati
 const ORGANIZATION_MUTATION: readonly NativeBridgeRequestHeader[] = ["x-minori-organization-id", "idempotency-key"];
 const AUTH_BODY_BYTES = 4_096;
 const JSON_RESPONSE_BYTES = 256 * 1_024;
-const AI_REQUEST_BYTES = 128 * 1_024;
+export const AI_RUN_REQUEST_MAX_BYTES = 128 * 1_024;
 
 function operation(
   id: string,
@@ -64,7 +64,7 @@ export const NATIVE_BRIDGE_OPERATIONS: readonly NativeBridgeOperation[] = [
   operation("consents.record", "POST", "/api/v1/consents", { successStatus: 201 }),
   operation("aiRuns.create", "POST", "/api/v1/organizations/:organizationId/ai-runs", {
     successStatus: 202,
-    maxRequestBytes: AI_REQUEST_BYTES,
+    maxRequestBytes: AI_RUN_REQUEST_MAX_BYTES,
   }),
   operation("aiRuns.get", "GET", "/api/v1/ai-runs/:runId", { query: { include: ["detail"] } }),
   operation("drafts.create", "POST", "/api/v1/artifacts/:artifactId/drafts", {

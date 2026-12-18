@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
-import { CURRENT_CONSENT_VERSIONS as consents, NATIVE_CLIENT_HEADER, NATIVE_CLIENT_ID, NATIVE_SESSION_TOKEN_HEADER } from "@minori/contracts";
-import { readFile } from "node:fs/promises";
+import {
+  CURRENT_CONSENT_VERSIONS as consents,
+  NATIVE_BRIDGE_ERROR_STATUSES,
+  NATIVE_BRIDGE_OPERATIONS,
+  NATIVE_CLIENT_HEADER,
+  NATIVE_CLIENT_ID,
+  NATIVE_SESSION_TOKEN_HEADER,
+} from "@minori/contracts";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
+import { applyAllMigrations } from "./helpers/migrations.mjs";
 
 const origin = "https://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -30,20 +37,7 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  for (const name of [
-    "0003_better-auth-organization.sql",
-    "0004_email-verification-challenges.sql",
-    "0005_quick_wallflower.sql",
-    "0008_auth-email-rate-limits.sql",
-    "0022_consent-records.sql",
-    "0025_two-factor.sql",
-    "0033_account-deletion.sql",
-  ]) {
-    const migration = await readFile(new URL(`../../../packages/db/drizzle/${name}`, import.meta.url), "utf8");
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim()) await database.prepare(statement).run();
-    }
-  }
+  await applyAllMigrations(database);
   const deliveries = [];
   const app = createApp({ sendVerificationEmail: async (delivery) => deliveries.push(delivery) });
   const bindings = { APP_ENV: "production", AUTH_EMAIL_DELIVERY: "unavailable", AUTH_SECRET: secret, DB: database, FILES: {} };
@@ -98,6 +92,8 @@ test("native sign-in returns the session token only in set-auth-token, never as 
   assert.deepEqual(Object.keys(body).sort(), ["status", "user"]);
   assert.deepEqual(Object.keys(body.user).sort(), ["email", "id", "name"]);
   assertNoToken(text, token, "sign-in");
+  const stored = await fixture.database.prepare("SELECT token FROM session").all();
+  assert.deepEqual(stored.results.map((row) => row.token), [decodeURIComponent(token).split(".")[0]]);
 });
 
 test("web sign-in keeps the cookie session and never exposes set-auth-token", async (t) => {
@@ -196,4 +192,50 @@ test("a two-factor account is told to sign in on the web instead of receiving a 
   assert.equal(JSON.parse(text).code, "NATIVE_TWO_FACTOR_UNAVAILABLE");
   assert.equal(token, null);
   assert.equal(response.headers.get("set-cookie"), null);
+});
+
+const CREDENTIAL_KEYS = new Set([
+  "token", "sessiontoken", "session_token", "accesstoken", "access_token",
+  "refreshtoken", "refresh_token", "set-auth-token", "set-cookie", "cookie", "authorization",
+]);
+
+function credentialKey(value) {
+  if (Array.isArray(value)) return value.map(credentialKey).find(Boolean);
+  if (value === null || typeof value !== "object") return undefined;
+  for (const [key, nested] of Object.entries(value)) {
+    if (CREDENTIAL_KEYS.has(key.toLowerCase())) return key;
+    const found = credentialKey(nested);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function operationPath(operation) {
+  return `/${operation.path.map((part) => (typeof part === "string" ? part : "missing-769")).join("/")}`;
+}
+
+test("every bridged operation answers the native client with a status, content type and keys the iOS projection accepts", async (t) => {
+  const fixture = await createFixture(t);
+  await createVerifiedUser(fixture, "sweep769@example.test");
+  const { token } = await nativeSignIn(fixture, "sweep769@example.test");
+  const sessionOps = new Set(["session-issue", "session-end"]);
+  for (const operation of NATIVE_BRIDGE_OPERATIONS.filter((candidate) => !sessionOps.has(candidate.response))) {
+    const extraHeaders = {};
+    if (operation.headers.includes("x-minori-organization-id")) extraHeaders["x-minori-organization-id"] = "missing-769";
+    if (operation.headers.includes("idempotency-key")) extraHeaders["idempotency-key"] = crypto.randomUUID();
+    const query = Object.entries(operation.query).map(([name, values]) => `${name}=${values[0]}`).join("&");
+    const path = `${operationPath(operation)}${query ? `?${query}` : ""}`;
+    const response = await fixture.send(
+      nativeRequest(path, { token, method: operation.method, extraHeaders, ...(operation.body === "json" ? { body: {} } : {}) }),
+    );
+    const text = await response.text();
+    const label = `${operation.id} ${operation.method} ${path}`;
+    assert.ok(
+      response.status === operation.successStatus || NATIVE_BRIDGE_ERROR_STATUSES.includes(response.status),
+      `${label} が ${response.status} を返した（iOS は ${operation.successStatus} と決まったエラーしか通さない）: ${text}`,
+    );
+    assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/u, label);
+    assert.equal(credentialKey(JSON.parse(text)), undefined, `${label} の本文に資格情報の名前のキーがある`);
+    assertNoToken(text, token, label);
+  }
 });

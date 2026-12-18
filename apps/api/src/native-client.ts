@@ -34,3 +34,13 @@ export function isNativeClientRequest(request: Request): boolean {
 export function isTrustedRequestSource(request: Request, developmentOrigin?: string): boolean {
   return isNativeClientRequest(request) || hasSameOrigin(request, developmentOrigin);
 }
+
+export function issuedBearerSession(signedToken: string | null): string | null {
+  if (signedToken === null) return null;
+  try {
+    const session = decodeURIComponent(signedToken).split(".", 1)[0] ?? "";
+    return session.length > 0 ? session : null;
+  } catch {
+    return null;
+  }
+}

@@ -44,7 +44,9 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 - DTO：JS へ返すのは status と、JSON を読み直して作り直した本文だけ。ヘッダーは返さない。ログイン・Session 確認・ログアウトは `status` と `user` の `id`・`name`・`email` だけに投影する。そのほかの操作は API の公開契約（`@minori/contracts`）をそのまま DTO とし、Native は (1) 表の成功 status と決まったエラー status（本文は `code`・`message`・`request_id` だけに投影）以外、(2) `application/json` 以外、(3) Keychain の Token か発行された Token（署名あり・なし、URL エンコードあり・なし）を含む本文、(4) `token`・`set-cookie`・`authorization` などの資格情報のキーを含む本文を拒む。業務の応答をフィールド単位で Swift に写す投影はしていない（契約が Swift と TS の二重管理になるため）。
 - サーバー：`x-minori-client: ios-native-bridge` を付けた要求だけを Native の要求とする。Native の要求は `cookie`・`origin`・`sec-fetch-site`・`sec-fetch-mode` を持てず、Native でない要求は `authorization` を持てない（どちらも 400）。Better Auth の Bearer plugin は `requireSignature: true` で入れ、署名のない Token は効かない。ログインの応答は Native にだけ `set-auth-token` で Token を返し、Cookie を返さない。Web の応答には `set-auth-token` を出さない。Native の要求は同一オリジン検査の代わりにこの印で CSRF の対象外とする（Cookie を持たないため）。登録・メール確認・全端末ログアウトなどの認証経路は Native から呼べない（403）。2段階認証を設定したアカウントは Native では 403 `NATIVE_TWO_FACTOR_UNAVAILABLE` を返し、Web でのログインを案内する。
 - 印 `x-minori-client` は認証ではない。ブラウザ以外の任意のクライアントは印を付けられるが、Token を持たなければ何もできず、Token を持つ者は Cookie でも同じことができる。印は Bearer を受ける経路を Native に限り、Web の Cookie 経路に Bearer を混ぜないためにある。
-- Keychain の Token が読めないときは消して未ログインとして扱う。保存に失敗したら消して失敗を返す。ログアウトはサーバーの結果によらず端末の Token を消す。Session 確認が `signed_out` か 401 を返したときも消す。
+- Keychain の Token の中身が壊れていたら消して未ログインとして扱う。ロック中などで一時的に読めないときは消さず、Token の要る操作を `CREDENTIAL_UNAVAILABLE` で止める（ログインは Token を送らないので進める）。保存に失敗したら消して失敗を返す。ログアウトはサーバーの結果によらず、その要求に使った Token を端末から消す。Session 確認が `signed_out` か 401 を返したときも、その要求に使った Token だけを消す。要求の途中で別のログインが保存した新しい Token は消さない（Keychain の読み書きは1つの lock で直列にする）。
+- サーバーはログインで返す `set-auth-token` が作った Session と同じかを照合し、違えばその Session を消して 503 を返す。
+- URLSession は端末の proxy 設定（MDM・PAC を含む）に従う。Safari と同じ経路で届き、TLS の検証は既定のままにする。
 
 ### 参照するライブラリ版（暫定）
 
@@ -76,6 +78,9 @@ HIRANO-769（2026-12-18）で次の3つは消えた。
 - 2段階認証を設定したアカウントは iOS でログインできない。
 - Native plugin の Security 境界（操作表、DTO、ログ）を自前で保守する責任が残る。
 - XSS から、表にある 13 操作を Bridge 経由で呼べる。
+- ログイン中に別のアカウントでログインし直すと、古い Session はサーバーに残る（端末の Token は上書きされる）。絶対30日・未使用14日で失効するまでの間、全端末ログアウトでしか消えない。
+- Debug の `http://localhost:<port>` を URLSession が ATS の例外なしで送れるかは Simulator で確かめていない（WKWebView の読み込みでは通った）。通らなければ `http://127.0.0.1:<port>` を使う。
+- 本番の Workers Logs（observability 有効）に `authorization` ヘッダーが残るかを確かめていない。開発の Worker で記録を見て、残るなら伏せる設定を足す。
 
 ### 本採用までに残るもの
 

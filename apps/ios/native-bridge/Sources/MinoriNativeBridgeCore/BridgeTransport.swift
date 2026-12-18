@@ -61,7 +61,6 @@ final class BridgeExchange: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.timeoutIntervalForRequest = timeout
     configuration.timeoutIntervalForResource = timeout
-    configuration.connectionProxyDictionary = [:]
     if let protocolClasses { configuration.protocolClasses = protocolClasses }
     return configuration
   }

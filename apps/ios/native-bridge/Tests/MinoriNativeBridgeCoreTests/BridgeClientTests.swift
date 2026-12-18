@@ -55,6 +55,23 @@ final class RecordingTransport: BridgeTransporting, @unchecked Sendable {
   }
 }
 
+final class SignInDuringFlightTransport: BridgeTransporting, @unchecked Sendable {
+  private let store: MemoryTokenStore
+  private let arriving: String
+  private let reply: Result<BridgeHTTPReply, BridgeFailure>
+
+  init(store: MemoryTokenStore, arriving: String, reply: Result<BridgeHTTPReply, BridgeFailure>) {
+    self.store = store
+    self.arriving = arriving
+    self.reply = reply
+  }
+
+  func send(_ request: URLRequest, maxResponseBytes: Int, timeout: TimeInterval) async -> Result<BridgeHTTPReply, BridgeFailure> {
+    try? store.store(arriving)
+    return reply
+  }
+}
+
 final class BridgeClientTests: XCTestCase {
   private let issued = "issuedtoken0123456789.c2lnbmF0dXJlLXZhbHVl"
   private let builder = BridgeRequestBuilder(destination: try! BridgeDestination.parse("https://api.example.com", allowLoopbackHTTP: false))
@@ -102,6 +119,38 @@ final class BridgeClientTests: XCTestCase {
     ).perform(call("auth.signIn", body: "{}"))
     XCTAssertEqual(result, .failure(.credentialStoreFailed))
     XCTAssertNil(store.current)
+  }
+
+  func testALateSignedOutReplyKeepsATokenStoredWhileItWasInFlight() async {
+    let anonymous = MemoryTokenStore()
+    _ = await BridgeClient(
+      builder: builder, store: anonymous,
+      transport: SignInDuringFlightTransport(store: anonymous, arriving: issued, reply: json(200, "{\"status\":\"signed_out\"}"))
+    ).perform(call("auth.getSession"))
+    XCTAssertEqual(anonymous.current, issued)
+
+    let previous = "previous.token-value-0123456789"
+    let signingOut = MemoryTokenStore(previous)
+    _ = await BridgeClient(
+      builder: builder, store: signingOut,
+      transport: SignInDuringFlightTransport(store: signingOut, arriving: issued, reply: json(200, "{\"status\":\"signed_out\"}"))
+    ).perform(call("auth.signOut", body: "{}"))
+    XCTAssertEqual(signingOut.current, issued)
+  }
+
+  func testAnUnreadableKeychainBlocksTokenCallsWithoutLoggingOut() async {
+    let store = MemoryTokenStore(issued)
+    store.failLoad = true
+    let transport = RecordingTransport(json(200, "{\"status\":\"signed_out\"}"))
+    let result = await BridgeClient(builder: builder, store: store, transport: transport).perform(call("auth.getSession"))
+    XCTAssertEqual(result, .failure(.credentialUnavailable))
+    XCTAssertTrue(transport.requests.isEmpty)
+    XCTAssertEqual(store.deletes, 0)
+
+    let signIn = RecordingTransport(json(200, "{\"status\":\"authenticated\",\"user\":{\"id\":\"u\",\"name\":\"n\",\"email\":\"e\"}}", token: issued))
+    let signedIn = await BridgeClient(builder: builder, store: store, transport: signIn).perform(call("auth.signIn", body: "{}"))
+    XCTAssertEqual(try? signedIn.get().status, 200)
+    XCTAssertNil(signIn.requests.first?.value(forHTTPHeaderField: "Authorization"))
   }
 
   func testRejectedCallsNeverReachTheNetwork() async {

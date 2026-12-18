@@ -162,7 +162,17 @@ export function createApiFetch(environment: ApiFetchEnvironment): ApiFetch {
   };
 }
 
-async function loadNativeHttp(): Promise<NativeHttpPlugin> {
+let nativeHttp: Promise<NativeHttpPlugin> | undefined;
+
+function loadNativeHttp(): Promise<NativeHttpPlugin> {
+  nativeHttp ??= registerNativeHttp().catch((error: unknown) => {
+    nativeHttp = undefined;
+    throw error;
+  });
+  return nativeHttp;
+}
+
+async function registerNativeHttp(): Promise<NativeHttpPlugin> {
   const { Capacitor, registerPlugin } = await import("@capacitor/core");
   if (!Capacitor.isPluginAvailable(NATIVE_BRIDGE_PLUGIN)) throw new NativeBridgeError("plugin_unavailable");
   const plugin = registerPlugin<NativeHttpPlugin>(NATIVE_BRIDGE_PLUGIN);

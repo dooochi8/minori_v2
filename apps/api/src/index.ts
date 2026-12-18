@@ -8,6 +8,7 @@ import {
   publicFeatures,
   type EmailVerificationResponse,
   type FeatureManifest,
+  AI_RUN_REQUEST_MAX_BYTES,
   NATIVE_SESSION_TOKEN_HEADER,
   type PublicApiError,
   type RegistrationAcceptedResponse,
@@ -97,7 +98,8 @@ import {
   isResendConfigured,
   isResendInvitationConfigured,
 } from "./resend-email.js";
-import { clientChannel, isNativeClientRequest, isTrustedRequestSource } from "./native-client.js";
+import { clientChannel, isNativeClientRequest, isTrustedRequestSource, issuedBearerSession } from "./native-client.js";
+import { deleteSessionByToken } from "./two-factor-state.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 import { systemClock } from "./platform/clock.js";
 
@@ -116,7 +118,6 @@ export interface AppServiceOptions {
 }
 
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
-const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
 
 function aiRunGatewayError(
   code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",
@@ -518,7 +519,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     }
     if (isNativeClientRequest(context.req.raw)) {
       const sessionToken = upstream.headers.get(NATIVE_SESSION_TOKEN_HEADER);
-      if (sessionToken === null || sessionToken.length === 0) {
+      if (sessionToken === null || issuedBearerSession(sessionToken) !== signedIn.token) {
+        await deleteSessionByToken(context.env.DB, signedIn.userId, signedIn.token);
         return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503, NO_STORE_HEADERS);
       }
       return new Response(JSON.stringify(signedIn.response), {
@@ -728,7 +730,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createAiAcceptanceRouter({
     ...(acceptance === undefined ? {} : { serverConfig: acceptance }),
     ...serviceBoundary,
-    readJson: (request) => readBoundedJson(request, MAX_AI_REQUEST_BODY_BYTES),
+    readJson: (request) => readBoundedJson(request, AI_RUN_REQUEST_MAX_BYTES),
     ...(services.aiDispatch === undefined ? {} : { onAccepted: dispatchAccepted(services.aiDispatch) }),
   }));
 

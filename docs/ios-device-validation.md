@@ -198,7 +198,8 @@ HIRANO-658 以降、ログアウト後の `GET /api/auth/get-session` は401で�
 5. Simulatorで起動し、ログイン → ホームの園の表示 → メール文案の生成（テキストAIの1回の実行と結果の取得） → ログアウト の順に操作する。
 6. 確かめること。
    - Safariの Web Inspector で、JSから見える応答に `set-auth-token`・`set-cookie`・`token` が無いこと（`localStorage`・`document.cookie` も空）。
-   - `log stream --predicate 'subsystem == "<bundle id>"'` の行が操作名・状態コード・所要時間だけで、トークンや本文を含まないこと。
+   - `log stream --predicate 'subsystem == "<bundle id>" AND category == "native-bridge"'` の行が操作名・結果・状態コードだけで、トークンや本文を含まないこと。
+   - 下書きの読み込み・保存など表にない呼び出しで画面が壊れないこと（表にない呼び出しは Native を呼ぶ前に止まる）。
    - ログアウト後に再起動するとログイン前の画面になり、API側の `session` の行が消えていること。
    - 強制終了して再起動すると、ログインせずにホームを表示すること（Keychainからの復元）。
 7. Release構成のbuildが `MINORI_API_ORIGIN` 未設定と `http://` で止まり、`https://<host>` で通ること（build phase「Check server for configuration」）。

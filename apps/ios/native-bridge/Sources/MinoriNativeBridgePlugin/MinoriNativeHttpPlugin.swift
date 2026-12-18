@@ -42,19 +42,21 @@ public final class MinoriNativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
       reject(call, .operationNotAllowed)
       return
     }
+    guard tasks.reserve(requestID) else {
+      reject(call, .operationNotAllowed)
+      return
+    }
     let bridgeCall = BridgeCall(
       operationID: operationID, params: params, query: query, headers: headers, body: call.getString("body"))
     let task = Task { [tasks] () -> Void in
       let result = await client.perform(bridgeCall)
-      tasks.remove(requestID)
+      tasks.finish(requestID)
       switch result {
       case .success(let value): call.resolve(["status": value.status, "body": value.body])
       case .failure(let failure): Self.rejectCall(call, failure)
       }
     }
-    if !tasks.insert(requestID, task) {
-      task.cancel()
-    }
+    tasks.attach(requestID, task)
   }
 
   @objc func cancel(_ call: CAPPluginCall) {
@@ -81,28 +83,65 @@ public final class MinoriNativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
   }
 }
 
+/// The id is reserved before the task starts, so a task that finishes (or is
+/// cancelled from JS) before `attach` never leaves a stale entry behind.
 final class BridgeTaskRegistry: @unchecked Sendable {
-  private let lock = NSLock()
-  private var tasks: [String: Task<Void, Never>] = [:]
-
-  func insert(_ id: String, _ task: Task<Void, Never>) -> Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    guard tasks[id] == nil else { return false }
-    tasks[id] = task
-    return true
+  private enum Slot {
+    case reserved
+    case cancelRequested
+    case running(Task<Void, Never>)
   }
 
-  func remove(_ id: String) {
-    lock.lock()
-    defer { lock.unlock() }
-    tasks[id] = nil
+  private let lock = NSLock()
+  private var slots: [String: Slot] = [:]
+
+  func reserve(_ id: String) -> Bool {
+    locked {
+      guard slots[id] == nil else { return false }
+      slots[id] = .reserved
+      return true
+    }
+  }
+
+  func attach(_ id: String, _ task: Task<Void, Never>) {
+    let cancelNow: Bool = locked {
+      switch slots[id] {
+      case .reserved:
+        slots[id] = .running(task)
+        return false
+      case .cancelRequested:
+        slots[id] = nil
+        return true
+      case .running, .none:
+        return false
+      }
+    }
+    if cancelNow { task.cancel() }
+  }
+
+  func finish(_ id: String) {
+    locked { slots[id] = nil }
   }
 
   func cancel(_ id: String) {
+    let running: Task<Void, Never>? = locked {
+      switch slots[id] {
+      case .reserved:
+        slots[id] = .cancelRequested
+        return nil
+      case .running(let task):
+        slots[id] = nil
+        return task
+      case .cancelRequested, .none:
+        return nil
+      }
+    }
+    running?.cancel()
+  }
+
+  private func locked<T>(_ body: () -> T) -> T {
     lock.lock()
-    let task = tasks.removeValue(forKey: id)
-    lock.unlock()
-    task?.cancel()
+    defer { lock.unlock() }
+    return body()
   }
 }
