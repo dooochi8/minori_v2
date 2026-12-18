@@ -1,6 +1,7 @@
 import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
 
 import { readBoundedJson } from "./bounded-json.js";
+import { apiFetch } from "./platform/api-fetch.js";
 
 export const GARDENS_PATH = "/api/v1/organizations";
 
@@ -146,7 +147,7 @@ export type GardenRequest = (
 ) => Promise<Response>;
 
 export async function fetchGardens(
-  request: GardenRequest = fetch,
+  request: GardenRequest = apiFetch,
   signal?: AbortSignal,
   expectedUserId?: string,
 ): Promise<GardenFetchResult> {

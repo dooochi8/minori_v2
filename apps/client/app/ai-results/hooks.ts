@@ -28,6 +28,7 @@ import {
   type AiRunHistoryEntryChange,
   type AiRunHistoryEntryUpdateResult,
 } from "./history-entry";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type AiRunHistoryState =
   | Readonly<{ kind: "loading" }>
@@ -74,7 +75,7 @@ export function useAiRunHistory(options: HistoryOptions) {
   const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
   const onUnauthorized = useLatest(options.onUnauthorized);
-  const request = options.request ?? fetch;
+  const request = options.request ?? apiFetch;
   const loadingMoreRef = useRef(false);
 
   const load = useCallback((controller: AbortController) => {
@@ -218,7 +219,7 @@ export function useAiRunDetail(options: DetailOptions) {
   const load = useCallback((controller: AbortController) => {
     const signal = controller.signal;
     void (async () => {
-      const result = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
+      const result = await fetchAiRun(apiFetch, options.runId, options.organizationId, options.userId, signal);
       if (signal.aborted) return;
       if (result.kind !== "ready") {
         if (result.kind === "unauthorized") {
@@ -239,7 +240,7 @@ export function useAiRunDetail(options: DetailOptions) {
         publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: true, refreshing: false });
       };
       const reSync = async (observationContinues: boolean): Promise<AiRunCursorResetResult> => {
-        const synced = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
+        const synced = await fetchAiRun(apiFetch, options.runId, options.organizationId, options.userId, signal);
         if (signal.aborted) return false;
         if (synced.kind !== "ready") {
           publish(key, { kind: "error", reason: detailError(synced) });

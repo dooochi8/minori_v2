@@ -1,12 +1,13 @@
 import { decodeTextDraft, TEXT_HTTP_MAX_BYTES, type TextFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export { TextAcceptanceRejectedError, TextClientError } from "../organization-http.js";
 export type TextFeatureAvailability = "available" | "unpublished" | "suspended";
 export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
-export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
+export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = apiFetch) {
   const { authorize, exchange, http, notify } = createOrganizationHttp(scope, request);
   function document(value: unknown, expectedArtifact?: string): TextDocument {
     if (typeof value !== "object" || value === null) throw new TextClientError("invalid");

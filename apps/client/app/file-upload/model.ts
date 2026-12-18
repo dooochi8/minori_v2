@@ -3,6 +3,7 @@ import { MAX_PNG_BYTES } from "@minori/contracts";
 import { isApiIdentifier } from "../api-identifier.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { fetchGardens } from "../garden-model.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type UploadPhase = "checking" | "initializing" | "uploading" | "verifying";
 export type UploadFailure = "invalid" | "unauthorized" | "forbidden" | "unavailable" | "expired" | "rejected" | "failed" | "aborted" | "busy";
@@ -69,7 +70,7 @@ export function createPngUpload(options: {
   readonly now?: () => number;
 }) {
   const { file, userId, organizationId } = options;
-  const request = options.request ?? fetch;
+  const request = options.request ?? apiFetch;
   const now = options.now ?? Date.now;
   const initializeKey = crypto.randomUUID();
   const completeKey = crypto.randomUUID();

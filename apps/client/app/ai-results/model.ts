@@ -2,6 +2,7 @@ import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunIn
 
 import { readBoundedJson } from "../bounded-json.js";
 import { waitFor } from "../platform/scheduler.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export const AI_RUN_HISTORY_LIMIT = 20;
 export const AI_RUN_RESPONSE_MAX_BYTES = 512 * 1024;
@@ -523,7 +524,7 @@ export function parseAiRunDetail(value: unknown): AiRunDetail | null {
 }
 
 export async function fetchAiRunHistory(
-  request: AiRunRequest = fetch,
+  request: AiRunRequest = apiFetch,
   organizationId: string,
   userId: string,
   query: { readonly filter?: AiRunHistoryFilter; readonly cursor?: string | null } = {},
@@ -565,7 +566,7 @@ export async function fetchAiRunHistory(
 }
 
 export async function fetchAiRun(
-  request: AiRunRequest = fetch,
+  request: AiRunRequest = apiFetch,
   runId: string,
   organizationId: string,
   userId: string,
@@ -681,7 +682,7 @@ async function consumeSse(
 export async function observeAiRunEvents(
   options: ObserveAiRunEventsOptions,
 ): Promise<AiRunObservationResult> {
-  const request = options.request ?? fetch;
+  const request = options.request ?? apiFetch;
   const initialCursor = options.initialCursor ?? 0;
   if (!isIdentifier(options.runId) || !Number.isSafeInteger(initialCursor) || initialCursor < 0) {
     return { kind: "invalid", lastSequence: initialCursor };

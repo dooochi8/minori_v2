@@ -1,6 +1,7 @@
 import { HOME_APP_PREFERENCES_PATH, isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type FavoriteAppIds = readonly Core6FeatureId[];
 
@@ -52,11 +53,11 @@ async function send(request: PreferencesRequest, init: RequestInit, signal?: Abo
   }
 }
 
-export function fetchHomeFavorites(signal: AbortSignal, request: PreferencesRequest = fetch): Promise<HomeFavoritesResult> {
+export function fetchHomeFavorites(signal: AbortSignal, request: PreferencesRequest = apiFetch): Promise<HomeFavoritesResult> {
   return send(request, { method: "GET" }, signal);
 }
 
-export function saveHomeFavorites(favorites: FavoriteAppIds, idempotencyKey: string, signal: AbortSignal, request: PreferencesRequest = fetch): Promise<HomeFavoritesResult> {
+export function saveHomeFavorites(favorites: FavoriteAppIds, idempotencyKey: string, signal: AbortSignal, request: PreferencesRequest = apiFetch): Promise<HomeFavoritesResult> {
   return send(request, {
     method: "PUT",
     headers: { "idempotency-key": idempotencyKey, "content-type": "application/json" },

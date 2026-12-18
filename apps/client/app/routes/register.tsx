@@ -21,6 +21,7 @@ import {
   type RegisterAccount,
   type RegisterPanel,
 } from "../register-panel";
+import { apiFetch } from "../platform/api-fetch.js";
 
 const REGISTRATION_RESPONSE_LIMITS = {
   maxBytes: 4 * 1024,
@@ -241,7 +242,7 @@ function ignoreAbortedRestore(): void {}
 function useRegisterPanel(): RegisterPanel {
   const [session, setSession] = useState<SessionState>({ kind: "restoring" });
   useKeyedSubscription("register-session", (signal) => {
-    restoreSession(fetch, signal).then((next) => {
+    restoreSession(apiFetch, signal).then((next) => {
       if (!signal.aborted) setSession(next);
     }, ignoreAbortedRestore);
   });

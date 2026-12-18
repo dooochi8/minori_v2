@@ -12,6 +12,7 @@ import {
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type TwoFactorRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -108,13 +109,13 @@ export function setupKeyFrom(totpUri: string): string | null {
   }
 }
 
-export async function fetchTwoFactorStatus(signal?: AbortSignal, request: TwoFactorRequest = fetch): Promise<TwoFactorStatusResult> {
+export async function fetchTwoFactorStatus(signal?: AbortSignal, request: TwoFactorRequest = apiFetch): Promise<TwoFactorStatusResult> {
   const sent = await send(request, "/api/auth/two-factor/status", undefined, signal);
   if (!sent.ok) return { kind: sent.failure };
   return isTwoFactorStatusResponse(sent.body) ? { kind: "ready", enabled: sent.body.enabled } : { kind: "unavailable" };
 }
 
-export async function startTwoFactorEnrollment(password: string, request: TwoFactorRequest = fetch): Promise<TwoFactorEnrollmentResult> {
+export async function startTwoFactorEnrollment(password: string, request: TwoFactorRequest = apiFetch): Promise<TwoFactorEnrollmentResult> {
   const sent = await send(request, "/api/auth/two-factor/enable", { password });
   if (!sent.ok) return { kind: sent.failure };
   if (!isTwoFactorEnrollmentResponse(sent.body)) return { kind: "unavailable" };
@@ -123,7 +124,7 @@ export async function startTwoFactorEnrollment(password: string, request: TwoFac
   return { kind: "enrollment", totpUri: sent.body.totpUri, setupKey, recoveryCodes: sent.body.recoveryCodes };
 }
 
-export async function confirmTwoFactorEnrollment(code: string, request: TwoFactorRequest = fetch): Promise<TwoFactorConfirmResult> {
+export async function confirmTwoFactorEnrollment(code: string, request: TwoFactorRequest = apiFetch): Promise<TwoFactorConfirmResult> {
   const input = validateTotpCodeInput({ code });
   if (input === null) return { kind: "invalid_code" };
   const sent = await send(request, "/api/auth/two-factor/confirm", input);
@@ -131,7 +132,7 @@ export async function confirmTwoFactorEnrollment(code: string, request: TwoFacto
   return isTwoFactorStatusResponse(sent.body) && sent.body.enabled ? { kind: "enabled" } : { kind: "unavailable" };
 }
 
-export async function disableTwoFactor(password: string, request: TwoFactorRequest = fetch): Promise<TwoFactorDisableResult> {
+export async function disableTwoFactor(password: string, request: TwoFactorRequest = apiFetch): Promise<TwoFactorDisableResult> {
   const sent = await send(request, "/api/auth/two-factor/disable", { password });
   if (!sent.ok) return { kind: sent.failure };
   return isTwoFactorDisabledResponse(sent.body) ? { kind: "disabled" } : { kind: "unavailable" };
@@ -142,7 +143,7 @@ const SIGN_IN_CODE: Readonly<Record<SignInCodeKind, { path: string; validate: (i
   recovery: { path: "/api/auth/two-factor/verify-recovery-code", validate: validateRecoveryCodeInput },
 };
 
-export async function verifySignInCode(kind: SignInCodeKind, code: string, request: TwoFactorRequest = fetch): Promise<SignInCodeResult> {
+export async function verifySignInCode(kind: SignInCodeKind, code: string, request: TwoFactorRequest = apiFetch): Promise<SignInCodeResult> {
   const { path, validate } = SIGN_IN_CODE[kind];
   const input = validate({ code });
   if (input === null) return { kind: "invalid_code" };

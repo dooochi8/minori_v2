@@ -9,6 +9,7 @@ import {
 } from "@minori/contracts";
 import { readBoundedJson } from "../bounded-json.js";
 import { jsonMutationInit, readRejectionCode } from "../api-mutation.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type DeletionRequestFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -37,7 +38,7 @@ function rejectionCode(response: Response): Promise<string | null> {
 
 export async function requestAccountDeletion(
   userId: string,
-  request: DeletionRequestFetch = fetch,
+  request: DeletionRequestFetch = apiFetch,
 ): Promise<AccountDeletionResult> {
   const response = await request("/api/v1/deletion-requests", jsonMutationInit({ scope: "account", resource_id: userId }));
   if (response.status === 401) return { kind: "signed_out" };
@@ -53,7 +54,7 @@ export async function requestAccountDeletion(
 
 export async function fetchPendingDeletion(
   signal: AbortSignal,
-  request: DeletionRequestFetch = fetch,
+  request: DeletionRequestFetch = apiFetch,
 ): Promise<PendingDeletionResult> {
   const response = await request("/api/v1/deletion-requests", {
     method: "GET",
@@ -69,7 +70,7 @@ export async function fetchPendingDeletion(
 
 export async function cancelAccountDeletion(
   requestId: string,
-  request: DeletionRequestFetch = fetch,
+  request: DeletionRequestFetch = apiFetch,
 ): Promise<CancelDeletionResult> {
   const response = await request(`/api/v1/deletion-requests/${encodeURIComponent(requestId)}/cancel`, jsonMutationInit({}));
   if (response.status === 401) return "signed_out";

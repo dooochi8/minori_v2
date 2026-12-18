@@ -1,4 +1,5 @@
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export const MEMBERS_PATH = "/api/v1/organizations";
 export const MANAGEMENT_LIST_MAX_ITEMS = 128;
@@ -314,7 +315,7 @@ export async function fetchManagementMembers({ request, userId, organizationId, 
 }
 
 export async function fetchManagement(
-  request: ManagementRequest = fetch,
+  request: ManagementRequest = apiFetch,
   expectedUserId: string,
   organizationId: string,
   signal?: AbortSignal,

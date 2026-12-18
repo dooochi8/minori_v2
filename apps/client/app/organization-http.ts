@@ -3,6 +3,7 @@ import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CO
 import { restoreSession } from "./app-shell-model.js";
 import { readBoundedJson } from "./bounded-json.js";
 import { fetchGardens, type GardenSummary } from "./garden-model.js";
+import { apiFetch } from "./platform/api-fetch.js";
 
 export type OrganizationRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export interface OrganizationScope { readonly organizationId: string; readonly userId: string }
@@ -37,7 +38,7 @@ export function parseOrganizationShare(value: unknown, organizationId: string): 
   return share?.organization_id === organizationId ? share : null;
 }
 
-export function createOrganizationHttp(scope: OrganizationScope, request: OrganizationRequest = fetch) {
+export function createOrganizationHttp(scope: OrganizationScope, request: OrganizationRequest = apiFetch) {
   function organizationHeaders(body: unknown): Record<string, string> {
     return { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   }

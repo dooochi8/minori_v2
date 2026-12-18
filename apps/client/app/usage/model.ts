@@ -8,6 +8,7 @@ import {
 
 import { readBoundedJson } from "../bounded-json.js";
 import { fetchManagementMembers } from "../invitations/model.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type UsageFetchResult =
   | Readonly<{ kind: "ready"; usage: OrganizationUsage }>
@@ -23,7 +24,7 @@ export async function fetchOrganizationUsage(
   organizationId: string,
   userId: string,
   signal: AbortSignal,
-  request: typeof fetch = fetch,
+  request: typeof fetch = apiFetch,
 ): Promise<UsageFetchResult> {
   if (!isUsageIdentifier(organizationId) || !isUsageIdentifier(userId)) return { kind: "invalid" };
   const response = await request(`/api/v1/organizations/${encodeURIComponent(organizationId)}/usage`, {
@@ -46,7 +47,7 @@ export async function loadUsageWithMemberNames(
   organizationId: string,
   userId: string,
   signal: AbortSignal,
-  request: typeof fetch = fetch,
+  request: typeof fetch = apiFetch,
 ): Promise<UsageLoadResult> {
   const [usage, members] = await Promise.all([
     fetchOrganizationUsage(organizationId, userId, signal, request),

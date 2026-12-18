@@ -25,6 +25,7 @@ import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
+import { apiFetch } from "../platform/api-fetch.js";
 
 type AuthenticatedLanding = "show_session" | "go_home";
 
@@ -171,7 +172,7 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation, landing);
       if (ticket === null || signal.aborted) return;
-      const restored = await restoreSession(fetch, signal);
+      const restored = await restoreSession(apiFetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
       switch (restored.kind) {
         case "signed_out":
@@ -258,7 +259,7 @@ export default function Login() {
   }
 
   async function completeSignIn(operation: number, ticket: OfflineDraftLifecycleTicket): Promise<void> {
-    const restored = await restoreSession(fetch);
+    const restored = await restoreSession(apiFetch);
     if (!isCurrentOperation(operation)) return;
     if (restored.kind === "consent_required") {
       setPassword("");

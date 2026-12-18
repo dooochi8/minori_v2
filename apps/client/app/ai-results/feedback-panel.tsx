@@ -14,6 +14,7 @@ import {
 } from "./feedback";
 import type { AiRunRequest } from "./model";
 import "./feedback.css";
+import { apiFetch } from "../platform/api-fetch.js";
 
 type Outcome = Readonly<{ step?: FeedbackStep; failure?: FeedbackFailure }>;
 
@@ -52,7 +53,7 @@ export function RunFeedback({
   runId,
   featureId,
   textContent,
-  request = fetch,
+  request = apiFetch,
 }: {
   readonly runId: string;
   readonly featureId: string;

@@ -60,6 +60,9 @@ importers:
 
   apps/client:
     dependencies:
+      '@capacitor/core':
+        specifier: 8.5.2
+        version: 8.5.2
       '@minori/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
