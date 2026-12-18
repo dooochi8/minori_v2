@@ -8,6 +8,8 @@ import type { YourokuInputWire } from "./youroku.js";
 
 export const RUN_INPUT_SUMMARY_MAX_LENGTH = 80;
 
+export const AI_RUN_REQUEST_MAX_BYTES = 128 * 1_024;
+
 export type RunInputRecord = Readonly<Record<string, unknown>>;
 
 export type RunInputView =

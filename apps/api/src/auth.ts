@@ -2,7 +2,7 @@ import { TWO_FACTOR_LIMITS } from "@minori/contracts";
 import { createDatabase } from "@minori/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { organization, twoFactor } from "better-auth/plugins";
+import { bearer, organization, twoFactor } from "better-auth/plugins";
 
 import {
   activateEmailVerificationChallenge,
@@ -146,6 +146,7 @@ export function createAuthRuntime(
         }
       : {}),
     plugins: [
+      bearer({ requireSignature: true }),
       organization({
         allowUserToCreateOrganization: async () => false,
         requireEmailVerificationOnInvitation: true,

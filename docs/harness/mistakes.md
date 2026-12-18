@@ -312,6 +312,11 @@
 | 2026-12-18 | HIRANO-774 | coverage-counts-excluded | Test ID の網羅を、対象外の行だけでも満たせた（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | unrefreshed-evidence-after-merge | main を取り込んだ後に、先に入った PR #464 で済になった行を未のまま残した（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | vacuous-test | 確認表の検査の試験に、どの入力でも通る主張が1つあった。変異（対象外の網羅の除外、コードフェンスの読み飛ばし、`..` の拒否を消す）で修正前に失敗・修正後に通過を確認（thermos のレビュー） | ルール化待ち HIRANO-767 |
+| 2026-12-18 | HIRANO-769 | heterogeneous-literal | Swift の辞書リテラルに String と [String: String] を混ぜ、型注釈なしで Any の引数へ渡していた（Opus のレビュー。クラウドに Swift がなくコンパイルで気づけない）。[String: Any] を明示した | 記録 |
+| 2026-12-18 | HIRANO-769 | keychain-token-overwritten-clear | Session 確認の signed_out とログアウトで、Keychain の「今の」Token を無条件に消し、要求の途中で別のログインが保存した Token まで消えた。一時的な読み取り失敗でも消していた（Opus と thermos のバグ担当）。要求に使った Token のときだけ1つの lock の中で消し、読めないときは消さない形にして XCTest を足した | 記録 |
+| 2026-12-18 | HIRANO-769 | registry-insert-after-start | plugin が Task を作ってから要求 ID を登録し、すぐ終わる要求の登録が残った（Opus のレビュー）。先に予約してから Task を始める形にした | 記録 |
+| 2026-12-18 | HIRANO-769 | response-cap-below-web | iOS の応答上限（256KiB）を Web の上限（512KiB）より小さくし、大きい AI 結果と下書きが iOS だけで失敗しえた（thermos のバグ担当）。Web と同じ定数にそろえた | 記録 |
+| 2026-12-18 | HIRANO-769 | overlapping-pattern-alternatives | raw-fetch に足した選択肢が従来の6つを含み、使われない選択肢が残った（thermos の保守性担当が例で確かめた）。2つに縮め、例の判定が変わらないことを確認した | 記録 |
 
 ## 集計できていない範囲
 

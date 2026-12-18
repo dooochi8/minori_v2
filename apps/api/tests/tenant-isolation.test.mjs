@@ -42,6 +42,7 @@ const wildcardRouteCounts = new Map([
 ]);
 
 const exemptRoutes = new Map([
+  ["ALL /api/*", "送信元の判定（Bearer は iOS の印つきの要求だけ。園に結び付かない入口の拒否で、個々のルートは表で試す）"],
   ["ALL /api/v1/*", "同意の確認と文書 API の前処理（個々のルートは表で試す。数は wildcardRouteCounts で固定）"],
   ["ALL /api/auth/*", "Better Auth の残りの入口。いまは使えない応答だけを返す"],
   ["ALL /api/auth/organization/*", "Better Auth の園 API の入口は閉じている（主試験で 404 と園B の値が出ないことを確かめる）"],

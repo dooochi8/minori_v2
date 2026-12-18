@@ -23,6 +23,7 @@ import {
 import { scheduleAfter } from "./platform/scheduler.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { webStorage } from "./platform/web-storage.js";
+import { apiFetch } from "./platform/api-fetch.js";
 
 export function useSession() {
   const [state, setState] = useState<SessionState>({ kind: "restoring" });
@@ -85,7 +86,7 @@ export function useSession() {
       const captured = await lifecycleRef.current.captureTicket();
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
       if (presentCleanup(captured) || !ticketSucceeded(captured)) return;
-      const nextState = await restoreSession(fetch, controller.signal);
+      const nextState = await restoreSession(apiFetch, controller.signal);
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
       if (nextState.kind === "authenticated") {
         const activation = await lifecycleRef.current.activate(
@@ -154,7 +155,7 @@ export function useSession() {
       }
       return "failed";
     }
-    const result = await tracker.record(fetch, trackerGeneration);
+    const result = await tracker.record(apiFetch, trackerGeneration);
     if (shouldApplySessionActivityResult(
       result,
       activityGuardRef.current.isCurrent(attempt),

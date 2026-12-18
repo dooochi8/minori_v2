@@ -3,6 +3,7 @@ import { useState } from "react";
 import { fetchFeatureAvailability, type FeatureAvailability } from "./feature-availability.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { useLatest } from "./platform/use-latest.js";
+import { apiFetch } from "./platform/api-fetch.js";
 
 export function useFeatureAvailability(options: {
   readonly enabled: boolean;
@@ -16,7 +17,7 @@ export function useFeatureAvailability(options: {
 
   useKeyedSubscription(JSON.stringify([scope, attempt]), (signal) => {
     if (scope === null) return;
-    void fetchFeatureAvailability(fetch, signal).then((result) => {
+    void fetchFeatureAvailability(apiFetch, signal).then((result) => {
       if (signal.aborted) return;
       if (result.kind === "unauthorized") onUnauthorized.current();
       setRecord({ scope, attempt, state: result.kind === "unauthorized" ? { kind: "failed" } : result });

@@ -13,6 +13,7 @@ import {
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type OpsRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -29,7 +30,7 @@ const OVERVIEW_LIMITS = {
 export async function fetchOpsOverview(
   operatorUserId: string,
   signal: AbortSignal,
-  request: OpsRequest = fetch,
+  request: OpsRequest = apiFetch,
 ): Promise<OpsOverviewResult> {
   const response = await request("/api/v1/ops/overview", {
     method: "GET", credentials: "same-origin", cache: "no-store", signal,
@@ -102,7 +103,7 @@ export function changeFeatureSuspension(
   featureId: Core6FeatureId,
   change: OpsFeatureSuspensionChange,
   reason: string,
-  request: OpsRequest = fetch,
+  request: OpsRequest = apiFetch,
 ): Promise<FeatureSuspensionChangeResult> {
   return postOpsChange(organizationId, `features/${featureId}/${change}`, { reason }, isOpsOrganizationFeatureSuspensions, request);
 }
@@ -111,7 +112,7 @@ export function createQuotaGrant(
   organizationId: string,
   featureId: Core6FeatureId,
   grant: Readonly<{ userCredits: number; expiresOn: string; reason: string }>,
-  request: OpsRequest = fetch,
+  request: OpsRequest = apiFetch,
 ): Promise<QuotaGrantChangeResult> {
   return postOpsChange(organizationId, `features/${featureId}/quota-grants`,
     { user_credits: grant.userCredits, expires_on: grant.expiresOn, reason: grant.reason }, isOpsOrganizationQuotaGrants, request);
@@ -121,7 +122,7 @@ export function revokeQuotaGrant(
   organizationId: string,
   grantId: string,
   reason: string,
-  request: OpsRequest = fetch,
+  request: OpsRequest = apiFetch,
 ): Promise<QuotaGrantChangeResult> {
   return postOpsChange(organizationId, `quota-grants/${encodeURIComponent(grantId)}/revoke`, { reason },
     isOpsOrganizationQuotaGrants, request);

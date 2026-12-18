@@ -175,9 +175,46 @@ HIRANO-658 以降、ログアウト後の `GET /api/auth/get-session` は401で�
 
 ### 残る確認
 
-- 本番構成（`capacitor://localhost` から別オリジンのAPI）でのCookieの扱い。SameSiteとSecureの条件を決める必要がある。
-- Native Bridgeでトークンを渡す方式と、短命トークン方式の比較。
+- 本番構成（`capacitor://localhost` から別オリジンのAPI）の認証は、Cookieではなく次の「Native HTTP Bridgeでログインする」で確かめる（HIRANO-769）。
 - 実機での認証の確認。
+
+## Native HTTP Bridgeでログインする（HIRANO-769）
+
+同梱のWeb（`capacitor://localhost`）から、操作表（`packages/contracts/src/native-bridge.ts`）にあるAPIだけを、プラグイン `MinoriNativeHttp`（`apps/ios/native-bridge`）が URLSession で送る。Session tokenはKeychainにだけ置き、JSには返らない。設計と残存リスクは ADR-050 の「アプリへの組み込み」。`server.url` は使わないので、`pnpm ios:sync:dev` ではなく `pnpm ios:sync` を使う。
+
+### 手順（Mac）
+
+1. APIを起動し、利用者を作る。`pnpm drive start --synthetic` のあと `node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 --role owner`。APIのオリジン（例 `http://127.0.0.1:18787`）を控える。
+2. `pnpm ios:sync` のあと `cd apps/ios/ios/App && pod install` を実行し、変わった `Podfile.lock` をコミットする（`MinoriNativeBridge` が加わる）。
+3. 判定の単体試験：`cd apps/ios/native-bridge && xcrun swift test`。
+4. Debug構成でSimulator向けにbuildする。APIのオリジンはbuild設定で渡す（Info.plistの `MinoriApiOrigin` が `$(MINORI_API_ORIGIN)` を読む）。Debugだけ `http://127.0.0.1`・`http://localhost` を受け付ける。
+
+   ```bash
+   xcodebuild -workspace apps/ios/ios/App/App.xcworkspace -scheme App -configuration Debug \
+     -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+     MINORI_API_ORIGIN=http://127.0.0.1:18787 build
+   ```
+
+5. Simulatorで起動し、ログイン → ホームの園の表示 → メール文案の生成（テキストAIの1回の実行と結果の取得） → ログアウト の順に操作する。
+6. 確かめること。
+   - Safariの Web Inspector で、JSから見える応答に `set-auth-token`・`set-cookie`・`token` が無いこと（`localStorage`・`document.cookie` も空）。
+   - `log stream --predicate 'subsystem == "<bundle id>" AND category == "native-bridge"'` の行が操作名・結果・状態コードだけで、トークンや本文を含まないこと。
+   - 下書きの読み込み・保存など表にない呼び出しで画面が壊れないこと（表にない呼び出しは Native を呼ぶ前に止まる）。
+   - ログアウト後に再起動するとログイン前の画面になり、API側の `session` の行が消えていること。
+   - 強制終了して再起動すると、ログインせずにホームを表示すること（Keychainからの復元）。
+7. Release構成のbuildが `MINORI_API_ORIGIN` 未設定と `http://` で止まり、`https://<host>` で通ること（build phase「Check server for configuration」）。
+
+本番構成の確認はRelease構成で `MINORI_API_ORIGIN=https://<APIのホスト>` を渡す。ATSの例外は加えない。
+
+### 確認結果
+
+| 確認 | 結果 |
+| --- | --- |
+| Webの画面の通信を操作表とBearerだけで通す（drive `ios-native-bridge`、合成モード） | 2026-12-18 JST 成功。ログイン → ホーム → メール文案の生成と下書きの保存 → ログアウトで、Nativeの経路で通した操作は11種、表にない呼び出しは0件、応答の検査の違反は0件。ログアウト後の古いTokenは `signed_out` |
+| `xcrun swift test` | 未実施（クラウド環境にSwiftが無い） |
+| Simulatorでログイン → 園 → テキストAI → ログアウト | 未実施 |
+| JS・ログにトークンが出ない | 未実施（Linuxの試験 `tests/native-bridge-transport.test.mjs`・`apps/api/tests/native-bridge-auth.test.mjs` では確認済み） |
+| Releaseのbuildが http のオリジンで止まる | 未実施（`tests/ios-dev-server.test.mjs` でbuild phaseのscriptを確認済み） |
 
 ## 公式資料
 

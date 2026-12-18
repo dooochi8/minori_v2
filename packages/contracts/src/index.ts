@@ -22,6 +22,7 @@ export * from "./two-factor.js";
 export * from "./labels.js";
 export * from "./home-preferences.js";
 export * from "./run-history.js";
+export * from "./native-bridge.js";
 export { isRecord } from "./record.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";

@@ -222,7 +222,7 @@
     },
     {
       "id": "raw-fetch",
-      "pattern": "((?<![\\w$.#])(?<!\\bfunction\\s+)fetch\\s*(\\?\\.\\s*)?\\(|(?<![\\w$.#])fetch\\s*\\.\\s*(call|apply|bind)\\b|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b|\\{[^}]*\\bfetch\\b[^}]*\\}\\s*=\\s*(window|globalThis|self)\\b|(?<![\\w$.#])(const|let|var)\\s+[\\w$]+\\s*(:[^=]*)?=[\\s(]*(0\\s*,\\s*)?fetch[\\s)]*[;,]?\\s*$|\\(\\s*(0\\s*,\\s*)?fetch\\s*\\)\\s*(\\?\\.\\s*)?\\(|\\bReflect\\s*\\.\\s*(apply|get)\\s*\\([^)]*(?<![\\w$.#])fetch\\b)",
+      "pattern": "(?<![\\w$.#'\"`-])(?<!typeof\\s)fetch(?![\\w$'\"`-])|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b",
       "include": [
         "apps/client/app/**/*.ts",
         "apps/client/app/**/*.tsx"
@@ -230,7 +230,7 @@
       "allow": [
         "apps/client/app/platform/**"
       ],
-      "message": "client で fetch を直接呼ばない。各機能の通信は、その機能の model に request を注入できる形（request: XxxRequest = fetch、options.request ?? fetch）で置き、試験で request を差し替える（例: createOrganizationHttp、two-factor/model.ts）。認証の sign-up/email・send-verification-email・verify-email・sign-in/email・sign-out・revoke-all は apps/client/app/platform/api-client.ts の postAuth(endpoint, body)、保存ファイルの取得は getSameOriginFile(path, signal) を使う。fetch を別名の変数へ入れて呼ぶ書き方（const send = fetch;）も止める。照合は1行ごとなので、行をまたぐ書き方と文字列・コメントの中は区別しない。",
+      "message": "client で fetch を直接使わない。iOS アプリ（capacitor://localhost）では API を Native HTTP Bridge へ回すため、通信は apps/client/app/platform/api-fetch.ts の apiFetch を通す。各機能の通信は、その機能の model に request を注入できる形（request: XxxRequest = apiFetch、options.request ?? apiFetch）で置き、試験で request を差し替える（例: createOrganizationHttp、two-factor/model.ts）。既定値や引数に global の fetch を渡す書き方（request = fetch、restoreSession(fetch)）も止める。認証の sign-up/email・send-verification-email・verify-email・sign-in/email・sign-out・revoke-all は apps/client/app/platform/api-client.ts の postAuth(endpoint, body)、保存ファイルの取得は getSameOriginFile(path, signal) を使う。fetch を別名の変数へ入れて呼ぶ書き方（const send = fetch;）も止める。照合は1行ごとなので、行をまたぐ書き方と文字列・コメントの中は区別しない。",
       "examples": {
         "bad": [
           "const response = await fetch(\"/api/auth/sign-out\", init);",
@@ -244,18 +244,23 @@
           "const comma = await (0, fetch)(url);",
           "const reflected = Reflect.apply(fetch, undefined, [url]);",
           "const wrapped = (fetch);",
-          "const commaAlias = (0, fetch);"
+          "const commaAlias = (0, fetch);",
+          "export function fetchGardens(request: GardenRequest = fetch, signal?: AbortSignal) {",
+          "const restored = await restoreSession(fetch, signal);",
+          "const request = options.request ?? fetch;",
+          "const result = await fetchAiRun(fetch, runId);"
         ],
         "good": [
           "const response = await postAuth(\"sign-out\", {});",
-          "export function fetchGardens(request: GardenRequest = fetch, signal?: AbortSignal) {",
-          "const restored = await restoreSession(fetch, signal);",
           "const response = await request(`/api/v1${path}`, init);",
           "await refetch();",
-          "const result = await fetchAiRun(fetch, runId);",
-          "const request = options.request ?? fetch;",
           "const cached = this.#fetch(url);",
-          "const nested = state.self.fetch(url);"
+          "const nested = state.self.fetch(url);",
+          "export function fetchGardens(request: GardenRequest = apiFetch, signal?: AbortSignal) {",
+          "const restored = await restoreSession(apiFetch, signal);",
+          "const request = options.request ?? apiFetch;",
+          "type Request = typeof fetch;",
+          "/** Re-fetch current GET state. */"
         ]
       }
     },

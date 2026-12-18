@@ -8,6 +8,8 @@ import {
   publicFeatures,
   type EmailVerificationResponse,
   type FeatureManifest,
+  AI_RUN_REQUEST_MAX_BYTES,
+  NATIVE_SESSION_TOKEN_HEADER,
   type PublicApiError,
   type RegistrationAcceptedResponse,
   type TwoFactorRequiredResponse,
@@ -39,6 +41,7 @@ import { recordRegistrationConsents, userHasCurrentTermsPrivacyConsent } from ".
 import {
   createAccountSessionResolver,
   createVerifiedSessionResolver,
+  deleteSessionByToken,
   deleteUserSessions,
   readAccountAccess,
   readAccountAccessByEmail,
@@ -96,6 +99,7 @@ import {
   isResendConfigured,
   isResendInvitationConfigured,
 } from "./resend-email.js";
+import { clientChannel, isNativeClientRequest, isTrustedRequestSource, issuedBearerSession } from "./native-client.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 import { systemClock } from "./platform/clock.js";
 
@@ -112,9 +116,6 @@ export interface AppServiceOptions {
     "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "createUploadDependencies"
   >;
 }
-
-// Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
-const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
 
 function aiRunGatewayError(
   code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",
@@ -231,6 +232,14 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       503,
       NO_STORE_HEADERS,
     );
+  });
+
+  app.use("/api/*", async (context, next) => {
+    const channel = clientChannel(context.req.raw);
+    if (channel.kind === "rejected") {
+      return context.json(errorBody(channel.code, "この送信元からは利用できません。"), 400, NO_STORE_HEADERS);
+    }
+    await next();
   });
 
   app.get("/api/health", (context) => context.json(createHealthResponse()));
@@ -445,7 +454,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       context.env.APP_ENV === "development"
         ? context.env.AUTH_TRUSTED_ORIGIN
         : undefined;
-    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+    if (!isTrustedRequestSource(context.req.raw, developmentOrigin)) {
       return context.json(
         errorBody("UNTRUSTED_ORIGIN", "この送信元からはログインできません。"),
         403,
@@ -479,6 +488,13 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
     }
     if (parsed.kind === "two_factor_required") {
+      if (isNativeClientRequest(context.req.raw)) {
+        return context.json(
+          errorBody("NATIVE_TWO_FACTOR_UNAVAILABLE", "2段階認証を設定したアカウントは、今はWebからログインしてください。"),
+          403,
+          NO_STORE_HEADERS,
+        );
+      }
       if ((await readAccountAccessByEmail(context.env.DB, validated.email)) === "unavailable") {
         return context.json(
           errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
@@ -498,6 +514,17 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
         403,
       );
+    }
+    if (isNativeClientRequest(context.req.raw)) {
+      const sessionToken = upstream.headers.get(NATIVE_SESSION_TOKEN_HEADER);
+      if (sessionToken === null || issuedBearerSession(sessionToken) !== signedIn.token) {
+        await deleteSessionByToken(context.env.DB, signedIn.userId, signedIn.token);
+        return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503, NO_STORE_HEADERS);
+      }
+      return new Response(JSON.stringify(signedIn.response), {
+        status: 200,
+        headers: { "content-type": "application/json", ...NO_STORE_HEADERS, [NATIVE_SESSION_TOKEN_HEADER]: sessionToken },
+      });
     }
     return new Response(JSON.stringify(signedIn.response), {
       status: 200,
@@ -538,7 +565,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       context.env.APP_ENV === "development"
         ? context.env.AUTH_TRUSTED_ORIGIN
         : undefined;
-    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+    if (!isTrustedRequestSource(context.req.raw, developmentOrigin)) {
       return context.json(errorBody("UNTRUSTED_ORIGIN", "この送信元は利用できません。"), 403);
     }
     try {
@@ -618,7 +645,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       context.env.APP_ENV === "development"
         ? context.env.AUTH_TRUSTED_ORIGIN
         : undefined;
-    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+    if (!isTrustedRequestSource(context.req.raw, developmentOrigin)) {
       return context.json(
         errorBody("UNTRUSTED_ORIGIN", "この送信元からはログアウトできません。"),
         403,
@@ -636,6 +663,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     if (!upstream.ok) {
       return context.json(errorBody("SIGN_OUT_FAILED", "ログアウトできませんでした。"), 503);
     }
+    if (isNativeClientRequest(context.req.raw)) return context.json(SIGNED_OUT_RESPONSE, 200, NO_STORE_HEADERS);
     return new Response(JSON.stringify(SIGNED_OUT_RESPONSE), {
       status: 200,
       headers: copySetCookie(upstream, new Headers({ "content-type": "application/json" })),
@@ -647,7 +675,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   const serviceBoundary = {
     getVerifiedSession,
     isTrustedOrigin: (request: Request, bindings: CloudflareBindings) =>
-      hasSameOrigin(
+      isTrustedRequestSource(
         request,
         bindings.APP_ENV === "development" ? bindings.AUTH_TRUSTED_ORIGIN : undefined,
       ),
@@ -700,7 +728,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createAiAcceptanceRouter({
     ...(acceptance === undefined ? {} : { serverConfig: acceptance }),
     ...serviceBoundary,
-    readJson: (request) => readBoundedJson(request, MAX_AI_REQUEST_BODY_BYTES),
+    readJson: (request) => readBoundedJson(request, AI_RUN_REQUEST_MAX_BYTES),
     ...(services.aiDispatch === undefined ? {} : { onAccepted: dispatchAccepted(services.aiDispatch) }),
   }));
 

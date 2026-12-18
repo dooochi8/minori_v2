@@ -12,6 +12,7 @@ import { useCommittedValue } from "./platform/use-committed-value.js";
 import { useIsMounted } from "./platform/use-is-mounted.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { useLatest } from "./platform/use-latest.js";
+import { apiFetch } from "./platform/api-fetch.js";
 
 export interface UseGardensOptions {
   readonly enabled?: boolean;
@@ -72,7 +73,7 @@ export function useGardens(options: UseGardensOptions = {}) {
     const keepCurrent = presentation === "keep_current" && stateRef.current.state.kind === "ready";
     if (!keepCurrent) publish({ kind: "loading" });
 
-    void fetchGardens(fetch, controller.signal, identity)
+    void fetchGardens(apiFetch, controller.signal, identity)
       .then((result) => {
         if (!guard.isCurrent(attempt) || controller.signal.aborted ||
           scopeRef.current.enabled === false || scopeRef.current.identityKey !== identity ||

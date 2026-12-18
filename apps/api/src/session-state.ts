@@ -122,6 +122,10 @@ export async function deleteUserSessions(database: D1Database, userId: string): 
   await database.prepare("DELETE FROM session WHERE user_id = ?").bind(userId).run();
 }
 
+export async function deleteSessionByToken(database: D1Database, userId: string, token: string): Promise<void> {
+  await database.prepare("DELETE FROM session WHERE token = ? AND user_id = ?").bind(token, userId).run();
+}
+
 export async function deleteSession(
   database: D1Database,
   sessionId: string,

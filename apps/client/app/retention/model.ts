@@ -13,6 +13,7 @@ import {
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type RetentionRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -65,28 +66,28 @@ function cancelInit(idempotencyKey: string): RequestInit {
   return { method: "DELETE", headers: { "idempotency-key": idempotencyKey } };
 }
 
-export async function fetchRetentionPolicy(organizationId: string, signal: AbortSignal, request: RetentionRequest = fetch): Promise<RetentionPolicyResult> {
+export async function fetchRetentionPolicy(organizationId: string, signal: AbortSignal, request: RetentionRequest = apiFetch): Promise<RetentionPolicyResult> {
   const result = await send(request, policyPath(organizationId), { method: "GET", signal });
   if (!result.ok) return { kind: failureFor(result.status, result.code) };
   const policy = decodeRetentionPolicy(result.body);
   return policy === null || policy.organization_id !== organizationId ? { kind: "unavailable" } : { kind: "ready", policy };
 }
 
-export async function previewRetentionChange(organizationId: string, days: ConversationRetentionDays, request: RetentionRequest = fetch): Promise<RetentionPreviewResult> {
+export async function previewRetentionChange(organizationId: string, days: ConversationRetentionDays, request: RetentionRequest = apiFetch): Promise<RetentionPreviewResult> {
   const result = await send(request, policyPath(organizationId, "/preview"), changeInit("POST", crypto.randomUUID(), days));
   if (!result.ok) return { kind: failureFor(result.status, result.code) };
   const preview = decodeRetentionPreview(result.body);
   return preview === null ? { kind: "unavailable" } : { kind: "ready", preview };
 }
 
-export async function scheduleRetentionChange(organizationId: string, days: ConversationRetentionDays, idempotencyKey: string, request: RetentionRequest = fetch): Promise<RetentionChangeResult> {
+export async function scheduleRetentionChange(organizationId: string, days: ConversationRetentionDays, idempotencyKey: string, request: RetentionRequest = apiFetch): Promise<RetentionChangeResult> {
   const result = await send(request, policyPath(organizationId), changeInit("PATCH", idempotencyKey, days));
   if (!result.ok) return { kind: failureFor(result.status, result.code) };
   const change = decodeRetentionChange(result.body);
   return change === null ? { kind: "unavailable" } : { kind: "scheduled", change };
 }
 
-export async function cancelRetentionChange(organizationId: string, idempotencyKey: string, request: RetentionRequest = fetch): Promise<RetentionCancelResult> {
+export async function cancelRetentionChange(organizationId: string, idempotencyKey: string, request: RetentionRequest = apiFetch): Promise<RetentionCancelResult> {
   const result = await send(request, policyPath(organizationId, "/pending"), cancelInit(idempotencyKey));
   if (!result.ok) return { kind: failureFor(result.status, result.code) };
   const cancellation = decodeRetentionCancellation(result.body);

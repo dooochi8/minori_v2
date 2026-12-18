@@ -1,6 +1,6 @@
 # ADR-050：iOS認証・リンク復帰
 
-状態：**暫定採用（Keychain＋Native HTTP Bridge）・実機未検証**。3方式の同一条件による実機比較は未了で、本採用ではない。関連：Q62、Q63、Q57、Q60、Q79、Q80。
+状態：**暫定採用（Keychain＋Native HTTP Bridge）・アプリへ組み込み済み（HIRANO-769）・Simulator／実機未検証**。3方式の同一条件による実機比較は未了で、本採用ではない。関連：Q62、Q63、Q57、Q60、Q79、Q80。
 
 ## 比較する方式
 
@@ -34,6 +34,20 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 - XSS は解消しない。Native 側の method／path 制限、サーバー側の本人・園・Role・対象の認可、重要操作の再認証を併せて置く。
 - Session 失効の正本はサーバーとする。端末の Keychain 削除だけを失効と呼ばない。
 
+### アプリへの組み込み（HIRANO-769、2026-12-18）
+
+上の形をアプリに入れた。Swift はクラウドで build できないため、Simulator と実機での実行、XCTest の実行は Mac で確かめる（手順と結果は [ios-device-validation.md](../../../ios-device-validation.md) の「Native HTTP Bridge でログインする」）。
+
+- 操作表：JS から呼べる API は `packages/contracts/src/native-bridge.ts` の 13 操作だけ（ログイン、Session 確認、ログアウト、Session の利用記録、園一覧、公開機能、ホームのアプリ設定、同意の一覧と記録、AI 実行の受付と結果取得、下書きの作成と版一覧）。method、path の型（ID は `^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$`）、query の値、追加してよいヘッダー（`idempotency-key`、`x-minori-organization-id`）、body の有無と上限、成功の status を持つ。Swift の表は `scripts/native-bridge-swift.mjs` が同じ表から作り、試験が食い違いを止める。各操作が API に実在することも試験で確かめる。
+- client：`apps/client/app/platform/api-fetch.ts` の `apiFetch` が、ページが `capacitor:` のときだけ Bridge へ回し、Web では今の `fetch` をそのまま呼ぶ。表にない呼び出し、`authorization`・`cookie` などのヘッダー、表にない query、body の型違いは Native を呼ぶ前に止める。client で global の `fetch` を値として使う書き方は harness の `raw-fetch` が止める。
+- Native（`apps/ios/native-bridge/`、CocoaPods の local pod）：plugin が JS に出す method は `request` と `cancel` だけ。接続先は Info.plist の `MinoriApiOrigin`（build 設定 `MINORI_API_ORIGIN`）だけで決まり、JS からは変えられない。Release は `https://<host>`（443、パスなし）だけを受け、Debug だけ `http://127.0.0.1:<port>`・`http://localhost:<port>` を許す。Release の build は `MINORI_API_ORIGIN` が https の origin でないと build phase で止まる。URLSession は要求ごとの ephemeral（Cookie・cache・資格情報の保存なし）、redirect は全拒否、応答は受信中に上限で切り、絶対の期限で止める。
+- DTO：JS へ返すのは status と、JSON を読み直して作り直した本文だけ。ヘッダーは返さない。ログイン・Session 確認・ログアウトは `status` と `user` の `id`・`name`・`email` だけに投影する。そのほかの操作は API の公開契約（`@minori/contracts`）をそのまま DTO とし、Native は (1) 表の成功 status と決まったエラー status（本文は `code`・`message`・`request_id` だけに投影）以外、(2) `application/json` 以外、(3) Keychain の Token か発行された Token（署名あり・なし、URL エンコードあり・なし）を含む本文、(4) `token`・`set-cookie`・`authorization` などの資格情報のキーを含む本文を拒む。業務の応答をフィールド単位で Swift に写す投影はしていない（契約が Swift と TS の二重管理になるため）。
+- サーバー：`x-minori-client: ios-native-bridge` を付けた要求だけを Native の要求とする。Native の要求は `cookie`・`origin`・`sec-fetch-site`・`sec-fetch-mode` を持てず、Native でない要求は `authorization` を持てない（どちらも 400）。Better Auth の Bearer plugin は `requireSignature: true` で入れ、署名のない Token は効かない。ログインの応答は Native にだけ `set-auth-token` で Token を返し、Cookie を返さない。Web の応答には `set-auth-token` を出さない。Native の要求は同一オリジン検査の代わりにこの印で CSRF の対象外とする（Cookie を持たないため）。登録・メール確認・全端末ログアウトなどの認証経路は Native から呼べない（403）。2段階認証を設定したアカウントは Native では 403 `NATIVE_TWO_FACTOR_UNAVAILABLE` を返し、Web でのログインを案内する。
+- 印 `x-minori-client` は認証ではない。ブラウザ以外の任意のクライアントは印を付けられるが、Token を持たなければ何もできず、Token を持つ者は Cookie でも同じことができる。印は Bearer を受ける経路を Native に限り、Web の Cookie 経路に Bearer を混ぜないためにある。
+- Keychain の Token の中身が壊れていたら消して未ログインとして扱う。ロック中などで一時的に読めないときは消さず、Token の要る操作を `CREDENTIAL_UNAVAILABLE` で止める（ログインは Token を送らないので進める）。保存に失敗したら消して失敗を返す。ログアウトはサーバーの結果によらず、その要求に使った Token を端末から消す。Session 確認が `signed_out` か 401 を返したときも、その要求に使った Token だけを消す。要求の途中で別のログインが保存した新しい Token は消さない（Keychain の読み書きは1つの lock で直列にする）。
+- サーバーはログインで返す `set-auth-token` が作った Session と同じかを照合し、違えばその Session を消して 503 を返す。
+- URLSession は端末の proxy 設定（MDM・PAC を含む）に従う。Safari と同じ経路で届き、TLS の検証は既定のままにする。
+
 ### 参照するライブラリ版（暫定）
 
 | 部品 | 版 | 備考 |
@@ -46,16 +60,27 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 
 ### 残存リスク
 
-- 実機・実 Keychain・実アプリへの統合は未実施。証跡はローカル harness と合成試験（`poc/ios-auth/native-bridge/`）だけである。
-- URLSession の実通信は HTTP の loopback だけで確かめた。TLS、固定 host、DNS は未検証。
-- endpoint ごとの DTO 投影は未実装。body を返す API は、DTO を作るまで JS へ返せない。
-- method／path の allowlist は実 API の契約待ちで、PoC は method の拒否だけを試した。
-- Web Inspector、OSLog、Capacitor のログ、crash 経路での Token 漏えいを検査していない。
+HIRANO-769（2026-12-18）で次の3つは消えた。
+
+- endpoint ごとの DTO 投影が無い：上の「アプリへの組み込み」の DTO で置き換えた。認証の3操作はフィールド単位、ほかは公開契約＋拒否条件である。
+- method／path の allowlist が実 API の契約待ち：13 操作の表を作り、API に実在することを試験で確かめる。
+- Better Auth の Token 発行の契約が未確定：発行はログインの `set-auth-token`（Bearer plugin、署名必須）、更新はしない（`disableSessionRefresh`。絶対30日と未使用14日はサーバーが判定）、失効はログアウトと全端末ログアウトとサーバーの判定（退園・役割変更・削除）で、端末の Keychain 削除は失効と呼ばない。
+
+残るもの。
+
+- 実機・実 Keychain・Simulator での実行は未確認。証跡は Linux の試験（サーバー、client、操作表）、Mac で回す XCTest（未実行）と、drive シナリオ `ios-native-bridge` である。このシナリオは Web の画面の通信を横取りし、操作表で照合して Native の印と Bearer だけで API へ送り直す（Swift の plugin と同じ規則で応答を検査する）。ログイン → ホーム → メール文案の生成と下書きの保存 → ログアウトが、表にない呼び出し0件で通る。WKWebView・URLSession・Keychain そのものは通らない。
+- URLSession の実通信は、PoC の HTTP loopback だけで確かめた。TLS、固定 host、DNS、ATS は未検証。
+- 業務の応答は Swift でフィールド単位に投影していない。公開契約に資格情報が混ざると、上の拒否条件に当たらない形（別名のキー、Token 以外の秘密）では JS に届く。
+- Web Inspector、OSLog、Capacitor のログ、crash 経路の漏えいを端末で検査していない。Native のログは操作 ID と決まった結果語だけを出す設計で、Capacitor の debug ログは DTO を出しうるが Token は Bridge を通らない。
 - Keychain の端末再起動、ロック中、backup からの復元、再インストールを確かめていない。
-- streaming（T-STREAM-01）は未実装。chunk の Bridge event 化、順序、取消、background 時の限界、切断後の最終結果取得（ADR-052）が未解決。
-- Better Auth の Token 発行 endpoint、更新タイミング、失効応答、再認証の契約が未確定。
-- Native plugin の Security 境界（allowlist、DTO 投影、ログ）を自前で保守する責任が残る。
-- XSS から許可済み操作を Bridge 経由で呼べる。
+- streaming（T-STREAM-01）は Bridge 化していない。`/api/v1/ai-runs/{runId}/events` は表に無く、テキストの生成は結果の取得（ポーリング）で動く前提である。chunk の Bridge event 化、順序、取消、background 時の限界、切断後の最終結果取得（ADR-052）が未解決。
+- 表にない画面（登録、メール確認、2段階認証、招待、管理、画像、ファイル、共有など）は iOS で fail-closed になり、使えない。広げるときは操作を表に足す。
+- 2段階認証を設定したアカウントは iOS でログインできない。
+- Native plugin の Security 境界（操作表、DTO、ログ）を自前で保守する責任が残る。
+- XSS から、表にある 13 操作を Bridge 経由で呼べる。
+- ログインの要求を途中で取り消すと、サーバーが作った Session は端末に Token が残らないままサーバーに残る。同じくログイン中に別のアカウントでログインし直すと、古い Session はサーバーに残る（端末の Token は上書きされる）。絶対30日・未使用14日で失効するまでの間、全端末ログアウトでしか消えない。
+- Debug の `http://localhost:<port>` を URLSession が ATS の例外なしで送れるかは Simulator で確かめていない（WKWebView の読み込みでは通った）。通らなければ `http://127.0.0.1:<port>` を使う。
+- 本番の Workers Logs（observability 有効）に `authorization` ヘッダーが残るかを確かめていない。開発の Worker で記録を見て、残るなら伏せる設定を足す。
 
 ### 本採用までに残るもの
 

@@ -69,10 +69,6 @@ export async function readTwoFactorEnabled(database: D1Database, userId: string)
   return row?.two_factor_enabled === 1;
 }
 
-export async function deleteSessionByToken(database: D1Database, userId: string, token: string): Promise<void> {
-  await database.prepare("DELETE FROM session WHERE token = ? AND user_id = ?").bind(token, userId).run();
-}
-
 export type RotatedSessionResult = "kept" | "lost";
 
 export async function adoptRotatedSession(
