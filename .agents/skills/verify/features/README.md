@@ -80,6 +80,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `auth-invitation-session-check` | auth | なし | `get-session` を 503・403 `CONSENT_REQUIRED` にして招待リンクを開くと見出し「ログイン状態を確認できません」・同意画面で、未ログイン向けの招待案内は 0 件。未ログインでは見出し「園への招待があります」とリンク「ログイン」 |
 | `session-entry-actions` | auth | なし | 未ログインの `/invitation/<ID>`（Token なし）と `/` を幅 390・320・1280px で開き、リンク「ログイン」と「アカウントを作成」が同じ高さで、同じ行に並ぶときは上端も揃う |
 | `auth-signed-out-quiet` | auth | なし（シナリオが確認済みの利用者を作る） | 未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開くたびに `get-session` が 200 `signed_out` で、コンソールエラーと 400 以上の応答が通して 0 件、ログイン後は `authenticated`、ログアウト後のホームも 0 件 |
+| `ios-native-bridge` | auth | `--synthetic`、確認済み・園あり | iOS の Native HTTP Bridge と同じ通信の形で画面を通す。画面の `/api` を横取りし、操作表（`packages/contracts/src/native-bridge.ts`）で照合して Native の印と Bearer だけで API へ送り直す。ログイン200で Session の Cookie 0件、メール文案の生成と下書きの保存、ログアウト後の古い Token は `signed_out`。応答はすべて表の status・JSON・上限内で、資格情報のキーと Token を含まない。表にない呼び出し（iOS では送られない）と通した操作を note に出す。WKWebView・URLSession・Keychain そのものは通らない |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
 | `garden-owner-transfer` | garden-admin | `--synthetic`（シナリオが owner と園を作る） | 最後の owner の降格・退会は画面で理由つきで止まりAPIも403、招待した職員を owner に昇格（確認ダイアログの中止と確定）、自分を admin に降格して一覧と所属する園を読み込み直す、admin には owner の選択肢を出さない、移譲先が最後の owner として止まる |
