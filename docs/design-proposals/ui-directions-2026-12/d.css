@@ -1,0 +1,122 @@
+:root {
+  --bg: #FFF3E6;
+  --surface: #FFFFFF;
+  --soft-bg: #FBE7D4;
+  --ink: #3B2A20;
+  --muted: #74604F;
+  --line: #F1DCC6;
+  --line-strong: #E6C7A8;
+  --accent: #B8551F;
+  --on-accent: #FFFFFF;
+  --accent-ink: #9C4515;
+  --accent-weak: #FFE3CC;
+  --ok-bg: #E2EFD9; --ok-ink: #335A24;
+  --warn-bg: #FFF0C2; --warn-ink: #6E4E05;
+  --err-bg: #FFDCD2; --err-ink: #93311A;
+  --font-head: "Zen Kaku Gothic New", sans-serif;
+  --font-body: "Noto Sans JP", sans-serif;
+  --font-num: "Outfit", sans-serif;
+  --font-brand: "Outfit", sans-serif;
+  --head-weight: 900;
+  --head-tracking: 0.01em;
+  --radius-card: 28px;
+  --radius-btn: 999px;
+  --radius-chip: 999px;
+  --radius-input: 18px;
+  --radius-icon: 18px;
+  --card-border: 0;
+  --shadow-card: 0 18px 40px rgb(184 85 31 / 9%);
+  --pad-card: 22px;
+  --gap: 14px;
+  --hero-size: 2.1rem;
+  --hero-size-lg: 3.2rem;
+  --input-border: 1.5px solid #EED3B8;
+  --input-bg: #FFFAF4;
+  --reading-bg: #FFF8F0;
+  --topbar-line: 0;
+  --entry-bg: linear-gradient(160deg, #FFD9B3 0%, #FFEFD6 55%, #FFF3E6 100%);
+  --nav-bg: #3B2A20;
+  --nav-active-bg: #FFE3CC;
+  --nav-active-ink: #3B2A20;
+  --prep-bg: #E2EFD9;
+  --c-mail: #9C4515; --c-mail-bg: #FFE3CC;
+  --c-seisaku: #7A5A05; --c-seisaku-bg: #FFF0C2;
+  --c-nurie: #335A24; --c-nurie-bg: #E2EFD9;
+  --c-illust: #2B5577; --c-illust-bg: #DDEBF5;
+  --c-youroku: #8A3552; --c-youroku-bg: #FBE0E8;
+  --c-geki: #5B4A8A; --c-geki-bg: #ECE5F8;
+  --c-ai: #74604F; --c-ai-bg: #F5EBE1;
+}
+
+body { background: radial-gradient(120% 60% at 100% 0%, #FFE2C6 0%, transparent 60%), var(--bg); background-attachment: fixed; }
+.hero__title { line-height: 1.2; }
+.hero .eyebrow { font-family: var(--font-num); font-weight: 500; color: var(--accent-ink); }
+.app { background: var(--app-bg); box-shadow: none; }
+.app__icon { background: rgb(255 255 255 / 75%); }
+.app > .chip { background: rgb(255 255 255 / 75%); color: var(--app-ink); }
+.app__action .btn--primary { background: var(--ink); }
+.app:first-child {
+  background: linear-gradient(150deg, #FFC79A 0%, #FFE3CC 70%);
+  grid-template-areas: "icon chip" "body body" "action action";
+}
+.app:first-child .app__name { font-size: 1.6rem; }
+.app:first-child .app__icon { width: 64px; height: 64px; border-radius: 22px; }
+.app:first-child .app__icon .i { width: 30px; height: 30px; }
+.app:first-child .app__action .btn--primary { background: var(--accent); }
+.prep { border: 0; }
+.recent .runs { background: var(--surface); border-radius: var(--radius-card); padding: 4px 20px; box-shadow: var(--shadow-card); }
+.run__icon { border-radius: 14px; }
+.filter { border: 0; background: var(--surface); }
+.filter.is-on { background: var(--ink); color: #FFFFFF; }
+.segmented { border-radius: 999px; }
+.segmented button { border-radius: 999px; }
+.topbar { background: transparent; }
+.garden-switch { border: 0; box-shadow: 0 6px 18px rgb(184 85 31 / 10%); }
+.avatar { background: #FFC79A; }
+
+.nav {
+  inset: auto 16px 16px 16px; border-radius: 999px; border: 0; padding: 6px;
+  box-shadow: 0 14px 30px rgb(59 42 32 / 25%);
+}
+.nav__item { color: #F1DCC6; border-radius: 999px; }
+.shell { padding-bottom: 110px; }
+
+.entry__visual { min-height: 260px; }
+.blob--1 { width: 220px; height: 220px; right: -40px; top: -60px; background: radial-gradient(circle, #FFB27A 0%, rgb(255 178 122 / 0%) 70%); }
+.blob--2 { width: 120px; height: 120px; left: 24px; top: 28px; background: #FFF0C2; }
+.blob--3 { width: 80px; height: 80px; left: 120px; top: 92px; background: #E2EFD9; }
+.entry__quote { font-size: 1.5rem; }
+
+@media (max-width: 899px) {
+  .apps { grid-template-columns: 1fr 1fr; }
+  .app:first-child { grid-column: 1 / -1; }
+  .app:not(:first-child) { padding: 16px; grid-template-areas: "icon icon" "body body" "action action"; }
+  .app:not(:first-child) > .chip, .app:not(:first-child) .app__desc { display: none; }
+  .app:not(:first-child) .app__name { font-size: 1rem; }
+  .app:not(:first-child) .app__action .btn { min-height: 38px; font-size: 0.8rem; padding: 0 8px; }
+}
+
+@media (min-width: 900px) {
+  .shell { display: block; }
+  .topbar { padding: 20px 48px; }
+  .topbar .wordmark { display: block; font-size: 1.6rem; }
+  .nav {
+    position: fixed; inset: 20px auto auto 50%; translate: -50% 0; height: auto; z-index: 7;
+    flex-direction: row; gap: 4px; padding: 6px; border: 0;
+  }
+  .nav__brand, .nav__apps { display: none; }
+  .nav__item { padding: 6px 16px; min-height: 40px; font-size: 0.88rem; }
+  .nav__item .i { display: none; }
+  .main { max-width: 1200px; padding: 28px 48px 64px; }
+  .home-grid { grid-template-columns: 1fr 340px; gap: 28px; }
+  .apps { grid-template-columns: repeat(3, 1fr); }
+  .app:first-child { grid-column: span 2; grid-row: span 2; align-content: end; }
+  .app:first-child .app__name { font-size: 2.2rem; }
+  .app:first-child .app__desc { font-size: 1rem; }
+  .app:first-child .app__action .btn { width: auto; justify-self: start; }
+  .entry__visual { align-items: center; padding: 72px; }
+  .blob--1 { width: 520px; height: 520px; right: -120px; top: -140px; }
+  .blob--2 { width: 220px; height: 220px; left: 80px; top: 80px; }
+  .blob--3 { width: 140px; height: 140px; left: 260px; top: 220px; }
+  .entry__quote { font-size: 2.1rem; }
+}
