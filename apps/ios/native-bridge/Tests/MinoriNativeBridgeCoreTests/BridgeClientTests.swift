@@ -72,6 +72,21 @@ final class SignInDuringFlightTransport: BridgeTransporting, @unchecked Sendable
   }
 }
 
+final class LockDuringFlightTransport: BridgeTransporting, @unchecked Sendable {
+  private let store: MemoryTokenStore
+  private let reply: Result<BridgeHTTPReply, BridgeFailure>
+
+  init(store: MemoryTokenStore, reply: Result<BridgeHTTPReply, BridgeFailure>) {
+    self.store = store
+    self.reply = reply
+  }
+
+  func send(_ request: URLRequest, maxResponseBytes: Int, timeout: TimeInterval) async -> Result<BridgeHTTPReply, BridgeFailure> {
+    store.failLoad = true
+    return reply
+  }
+}
+
 final class BridgeClientTests: XCTestCase {
   private let issued = "issuedtoken0123456789.c2lnbmF0dXJlLXZhbHVl"
   private let builder = BridgeRequestBuilder(destination: try! BridgeDestination.parse("https://api.example.com", allowLoopbackHTTP: false))
@@ -151,6 +166,16 @@ final class BridgeClientTests: XCTestCase {
     let signedIn = await BridgeClient(builder: builder, store: store, transport: signIn).perform(call("auth.signIn", body: "{}"))
     XCTAssertEqual(try? signedIn.get().status, 200)
     XCTAssertNil(signIn.requests.first?.value(forHTTPHeaderField: "Authorization"))
+  }
+
+  func testASignedOutReplyKeepsTheTokenWhenTheKeychainLockedMeanwhile() async {
+    let store = MemoryTokenStore(issued)
+    _ = await BridgeClient(
+      builder: builder, store: store,
+      transport: LockDuringFlightTransport(store: store, reply: json(200, "{\"status\":\"signed_out\"}"))
+    ).perform(call("auth.getSession"))
+    XCTAssertEqual(store.deletes, 0)
+    XCTAssertEqual(store.current, issued)
   }
 
   func testRejectedCallsNeverReachTheNetwork() async {

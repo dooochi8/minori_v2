@@ -25,6 +25,7 @@ import {
   upstreamErrorCode,
 } from "./auth-http.js";
 import {
+  deleteSessionByToken,
   deleteUserSessions,
   readAccountAccess,
   resolveSession,
@@ -34,7 +35,6 @@ import {
   adoptRotatedSession,
   challengedUserId,
   claimTotpCode,
-  deleteSessionByToken,
   isTotpCodeUsed,
   readTwoFactorEnabled,
 } from "./two-factor-state.js";

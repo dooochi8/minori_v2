@@ -41,6 +41,7 @@ import { recordRegistrationConsents, userHasCurrentTermsPrivacyConsent } from ".
 import {
   createAccountSessionResolver,
   createVerifiedSessionResolver,
+  deleteSessionByToken,
   deleteUserSessions,
   readAccountAccess,
   readAccountAccessByEmail,
@@ -99,7 +100,6 @@ import {
   isResendInvitationConfigured,
 } from "./resend-email.js";
 import { clientChannel, isNativeClientRequest, isTrustedRequestSource, issuedBearerSession } from "./native-client.js";
-import { deleteSessionByToken } from "./two-factor-state.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 import { systemClock } from "./platform/clock.js";
 
@@ -116,8 +116,6 @@ export interface AppServiceOptions {
     "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "createUploadDependencies"
   >;
 }
-
-// Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
 
 function aiRunGatewayError(
   code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",

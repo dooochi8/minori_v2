@@ -1,4 +1,4 @@
-import { matchNativeBridgeOperation, NATIVE_BRIDGE_PLUGIN, type NativeBridgeMatch } from "@minori/contracts";
+import { isRecord, matchNativeBridgeOperation, NATIVE_BRIDGE_PLUGIN, type NativeBridgeMatch } from "@minori/contracts";
 
 export type ApiFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -37,8 +37,10 @@ export class NativeBridgeError extends TypeError {
   }
 }
 
+type PageLocation = Pick<Location, "protocol" | "host">;
+
 export interface ApiFetchEnvironment {
-  readonly location: Pick<Location, "protocol" | "host"> | undefined;
+  readonly location: PageLocation | undefined;
   readonly webFetch: ApiFetch;
   readonly loadNativeHttp: () => Promise<NativeHttpPlugin>;
   readonly createRequestId: () => string;
@@ -47,7 +49,7 @@ export interface ApiFetchEnvironment {
 const NATIVE_PAGE_PROTOCOL = "capacitor:";
 const IGNORED_HEADERS = new Set(["accept"]);
 
-export function usesNativeBridge(location: ApiFetchEnvironment["location"]): boolean {
+function isNativePage(location: PageLocation | undefined): location is PageLocation {
   return location?.protocol === NATIVE_PAGE_PROTOCOL;
 }
 
@@ -55,7 +57,7 @@ function abortError(): DOMException {
   return new DOMException("The operation was aborted.", "AbortError");
 }
 
-function requestPath(input: RequestInfo | URL, page: Pick<Location, "protocol" | "host">): URL {
+function requestPath(input: RequestInfo | URL, page: PageLocation): URL {
   if (typeof input !== "string" && !(input instanceof URL)) throw new NativeBridgeError("unsupported_input");
   const url = new URL(input, `${page.protocol}//${page.host}`);
   if (url.protocol !== page.protocol || url.host !== page.host || url.username !== "" || url.password !== "" || url.hash !== "") {
@@ -94,8 +96,8 @@ function bridgeBody(match: NativeBridgeMatch, init: RequestInit | undefined): st
 }
 
 function bridgeResponse(value: unknown): Response {
-  if (typeof value !== "object" || value === null) throw new NativeBridgeError("response_invalid");
-  const { status, body } = value as Partial<NativeHttpResponse>;
+  if (!isRecord(value)) throw new NativeBridgeError("response_invalid");
+  const { status, body } = value;
   if (typeof status !== "number" || !Number.isInteger(status) || status < 200 || status > 599 || typeof body !== "string") {
     throw new NativeBridgeError("response_invalid");
   }
@@ -104,7 +106,7 @@ function bridgeResponse(value: unknown): Response {
 
 async function sendThroughBridge(
   environment: ApiFetchEnvironment,
-  page: Pick<Location, "protocol" | "host">,
+  page: PageLocation,
   input: RequestInfo | URL,
   init: RequestInit | undefined,
 ): Promise<Response> {
@@ -157,7 +159,7 @@ async function sendThroughBridge(
 export function createApiFetch(environment: ApiFetchEnvironment): ApiFetch {
   return (input, init) => {
     const location = environment.location;
-    if (location === undefined || !usesNativeBridge(location)) return environment.webFetch(input, init);
+    if (!isNativePage(location)) return environment.webFetch(input, init);
     return sendThroughBridge(environment, location, input, init);
   };
 }

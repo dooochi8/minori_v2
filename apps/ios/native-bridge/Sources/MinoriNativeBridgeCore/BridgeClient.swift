@@ -29,11 +29,10 @@ public final class BridgeClient: @unchecked Sendable {
   }
 
   private func run(_ call: BridgeCall) async -> Result<BridgeResult, BridgeFailure> {
-    let operation: BridgeOperation
+    guard let operation = BridgeOperation.named(call.operationID) else { return .failure(.operationNotAllowed) }
     let request: URLRequest
     let token: String?
     do {
-      operation = try builder.operation(for: call)
       token = try readToken(for: operation)
       request = try builder.build(call, operation: operation, token: token)
     } catch let failure as BridgeFailure {
@@ -42,19 +41,18 @@ public final class BridgeClient: @unchecked Sendable {
       return .failure(.operationNotAllowed)
     }
     let reply = await transport.send(request, maxResponseBytes: operation.maxResponseBytes, timeout: builder.timeout)
-    if operation.response == .sessionEnd { clearToken(ifStillHolding: token) }
-    let projection: BridgeProjection
+    let outcome: Result<BridgeProjection, BridgeFailure>
     switch reply {
     case .failure(let failure):
-      return .failure(failure)
+      outcome = .failure(failure)
     case .success(let value):
       do {
-        projection = try BridgeResponseProjector.project(value, operation: operation, knownToken: token)
+        outcome = .success(try BridgeResponseProjector.project(value, operation: operation, knownToken: token))
       } catch {
-        return .failure(.responseRejected)
+        outcome = .failure(.responseRejected)
       }
     }
-    switch projection.effect {
+    switch effect(of: outcome, for: operation) {
     case .keep:
       break
     case .clear:
@@ -62,7 +60,15 @@ public final class BridgeClient: @unchecked Sendable {
     case .store(let issued):
       guard storeToken(issued) else { return .failure(.credentialStoreFailed) }
     }
-    return .success(BridgeResult(status: projection.status, body: projection.body))
+    return outcome.map { BridgeResult(status: $0.status, body: $0.body) }
+  }
+
+  /// Sign-out ends the device session whatever the server answered.
+  private func effect(of outcome: Result<BridgeProjection, BridgeFailure>, for operation: BridgeOperation) -> BridgeSessionEffect {
+    switch outcome {
+    case .success(let projection): return projection.effect
+    case .failure: return operation.response == .sessionEnd ? .clear : .keep
+    }
   }
 
   /// Sign-in sends no token, so a Keychain that is briefly unreadable (locked,
@@ -86,11 +92,16 @@ public final class BridgeClient: @unchecked Sendable {
   /// by a sign-in that finished meanwhile is kept.
   private func clearToken(ifStillHolding used: String?) {
     locked {
-      guard let current = try? store.load() else {
+      let current: String?
+      do {
+        current = try store.load()
+      } catch KeychainTokenStoreError.unexpectedData {
         try? store.delete()
         return
+      } catch {
+        return
       }
-      if current == used { try? store.delete() }
+      if let current, current == used { try? store.delete() }
     }
   }
 

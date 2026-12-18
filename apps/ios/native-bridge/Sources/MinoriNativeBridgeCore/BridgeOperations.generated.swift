@@ -6,6 +6,9 @@ public enum BridgeContract {
   public static let sessionTokenHeader = "set-auth-token"
   public static let pluginName = "MinoriNativeHttp"
   public static let errorStatuses: Set<Int> = [400, 401, 403, 404, 409, 410, 412, 413, 415, 422, 429, 503]
+  public static let credentialKeys: Set<String> = ["token", "sessiontoken", "session_token", "accesstoken", "access_token", "refreshtoken", "refresh_token", "set-auth-token", "set-cookie", "cookie", "authorization"]
+  public static let identifierMaxLength = 256
+  public static let identifierPunctuation: Set<Unicode.Scalar> = [".", "_", ":", "-"]
 }
 
 extension BridgeOperation {
@@ -140,7 +143,7 @@ extension BridgeOperation {
       successStatus: 200,
       response: .json,
       maxRequestBytes: 0,
-      maxResponseBytes: 262144
+      maxResponseBytes: 524288
     ),
     BridgeOperation(
       id: "drafts.create",
@@ -152,7 +155,7 @@ extension BridgeOperation {
       successStatus: 201,
       response: .json,
       maxRequestBytes: 524288,
-      maxResponseBytes: 262144
+      maxResponseBytes: 524288
     ),
     BridgeOperation(
       id: "drafts.versions",

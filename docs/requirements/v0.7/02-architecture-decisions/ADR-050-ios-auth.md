@@ -68,7 +68,7 @@ HIRANO-769（2026-12-18）で次の3つは消えた。
 
 残るもの。
 
-- 実機・実 Keychain・Simulator での実行は未確認。証跡は Linux の試験（サーバー、client、操作表）と、Mac で回す XCTest（未実行）だけである。
+- 実機・実 Keychain・Simulator での実行は未確認。証跡は Linux の試験（サーバー、client、操作表）、Mac で回す XCTest（未実行）と、drive シナリオ `ios-native-bridge` である。このシナリオは Web の画面の通信を横取りし、操作表で照合して Native の印と Bearer だけで API へ送り直す（Swift の plugin と同じ規則で応答を検査する）。ログイン → ホーム → メール文案の生成と下書きの保存 → ログアウトが、表にない呼び出し0件で通る。WKWebView・URLSession・Keychain そのものは通らない。
 - URLSession の実通信は、PoC の HTTP loopback だけで確かめた。TLS、固定 host、DNS、ATS は未検証。
 - 業務の応答は Swift でフィールド単位に投影していない。公開契約に資格情報が混ざると、上の拒否条件に当たらない形（別名のキー、Token 以外の秘密）では JS に届く。
 - Web Inspector、OSLog、Capacitor のログ、crash 経路の漏えいを端末で検査していない。Native のログは操作 ID と決まった結果語だけを出す設計で、Capacitor の debug ログは DTO を出しうるが Token は Bridge を通らない。
@@ -78,7 +78,7 @@ HIRANO-769（2026-12-18）で次の3つは消えた。
 - 2段階認証を設定したアカウントは iOS でログインできない。
 - Native plugin の Security 境界（操作表、DTO、ログ）を自前で保守する責任が残る。
 - XSS から、表にある 13 操作を Bridge 経由で呼べる。
-- ログイン中に別のアカウントでログインし直すと、古い Session はサーバーに残る（端末の Token は上書きされる）。絶対30日・未使用14日で失効するまでの間、全端末ログアウトでしか消えない。
+- ログインの要求を途中で取り消すと、サーバーが作った Session は端末に Token が残らないままサーバーに残る。同じくログイン中に別のアカウントでログインし直すと、古い Session はサーバーに残る（端末の Token は上書きされる）。絶対30日・未使用14日で失効するまでの間、全端末ログアウトでしか消えない。
 - Debug の `http://localhost:<port>` を URLSession が ATS の例外なしで送れるかは Simulator で確かめていない（WKWebView の読み込みでは通った）。通らなければ `http://127.0.0.1:<port>` を使う。
 - 本番の Workers Logs（observability 有効）に `authorization` ヘッダーが残るかを確かめていない。開発の Worker で記録を見て、残るなら伏せる設定を足す。
 

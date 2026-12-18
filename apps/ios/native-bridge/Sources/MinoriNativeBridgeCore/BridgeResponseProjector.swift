@@ -29,11 +29,6 @@ public struct BridgeProjection: Sendable, Equatable {
 /// Turns a server reply into the only thing JS may see: the status and a JSON body
 /// rebuilt from parsed values. Headers are never forwarded.
 public enum BridgeResponseProjector {
-  static let credentialKeys: Set<String> = [
-    "token", "sessiontoken", "session_token", "accesstoken", "access_token",
-    "refreshtoken", "refresh_token", "set-auth-token", "set-cookie", "cookie", "authorization",
-  ]
-
   public static func project(_ reply: BridgeHTTPReply, operation: BridgeOperation, knownToken: String?) throws -> BridgeProjection {
     guard isJSON(reply.contentType), reply.body.count <= operation.maxResponseBytes else {
       throw BridgeFailure.responseRejected
@@ -117,7 +112,7 @@ public enum BridgeResponseProjector {
 
   static func containsCredentialKey(_ value: Any) -> Bool {
     if let object = value as? [String: Any] {
-      return object.contains { key, nested in credentialKeys.contains(key.lowercased()) || containsCredentialKey(nested) }
+      return object.contains { key, nested in BridgeContract.credentialKeys.contains(key.lowercased()) || containsCredentialKey(nested) }
     }
     if let array = value as? [Any] {
       return array.contains { containsCredentialKey($0) }

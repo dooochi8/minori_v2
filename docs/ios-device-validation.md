@@ -210,6 +210,7 @@ HIRANO-658 以降、ログアウト後の `GET /api/auth/get-session` は401で�
 
 | 確認 | 結果 |
 | --- | --- |
+| Webの画面の通信を操作表とBearerだけで通す（drive `ios-native-bridge`、合成モード） | 2026-12-18 JST 成功。ログイン → ホーム → メール文案の生成と下書きの保存 → ログアウトで、Nativeの経路で通した操作は11種、表にない呼び出しは0件、応答の検査の違反は0件。ログアウト後の古いTokenは `signed_out` |
 | `xcrun swift test` | 未実施（クラウド環境にSwiftが無い） |
 | Simulatorでログイン → 園 → テキストAI → ログアウト | 未実施 |
 | JS・ログにトークンが出ない | 未実施（Linuxの試験 `tests/native-bridge-transport.test.mjs`・`apps/api/tests/native-bridge-auth.test.mjs` では確認済み） |

@@ -30,7 +30,7 @@ public final class MinoriNativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
 
   @objc func request(_ call: CAPPluginCall) {
     guard let client else {
-      reject(call, .destinationUnavailable)
+      Self.rejectCall(call, .destinationUnavailable)
       return
     }
     guard let requestID = call.getString("requestId"), BridgeIdentifier.isValid(requestID),
@@ -39,11 +39,11 @@ public final class MinoriNativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
       let query = Self.strings(call.getObject("query")),
       let headers = Self.strings(call.getObject("headers"))
     else {
-      reject(call, .operationNotAllowed)
+      Self.rejectCall(call, .operationNotAllowed)
       return
     }
     guard tasks.reserve(requestID) else {
-      reject(call, .operationNotAllowed)
+      Self.rejectCall(call, .operationNotAllowed)
       return
     }
     let bridgeCall = BridgeCall(
@@ -62,10 +62,6 @@ public final class MinoriNativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
   @objc func cancel(_ call: CAPPluginCall) {
     if let requestID = call.getString("requestId") { tasks.cancel(requestID) }
     call.resolve()
-  }
-
-  private func reject(_ call: CAPPluginCall, _ failure: BridgeFailure) {
-    Self.rejectCall(call, failure)
   }
 
   private static func rejectCall(_ call: CAPPluginCall, _ failure: BridgeFailure) {

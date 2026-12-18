@@ -41,7 +41,8 @@ final class BridgeRequestBuilderTests: XCTestCase {
   private let builder = BridgeRequestBuilder(destination: try! BridgeDestination.parse("https://api.example.com", allowLoopbackHTTP: false))
 
   private func build(_ call: BridgeCall, token: String? = "token-value.signature-value") throws -> URLRequest {
-    try builder.build(call, operation: builder.operation(for: call), token: token)
+    guard let operation = BridgeOperation.named(call.operationID) else { throw BridgeFailure.operationNotAllowed }
+    return try builder.build(call, operation: operation, token: token)
   }
 
   func testRejectsUnknownOperationsHeadersQueriesAndBodies() {

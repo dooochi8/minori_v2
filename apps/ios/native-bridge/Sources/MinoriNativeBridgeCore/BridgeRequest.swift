@@ -43,11 +43,6 @@ public struct BridgeRequestBuilder: Sendable {
     self.timeout = timeout
   }
 
-  public func operation(for call: BridgeCall) throws -> BridgeOperation {
-    guard let operation = BridgeOperation.named(call.operationID) else { throw BridgeFailure.operationNotAllowed }
-    return operation
-  }
-
   public func build(_ call: BridgeCall, operation: BridgeOperation, token: String?) throws -> URLRequest {
     guard Set(call.params.keys) == Set(operation.parameterNames) else { throw BridgeFailure.parameterRejected }
     for (key, value) in call.query {

@@ -36,24 +36,21 @@ function swiftQuery(query) {
   return `[${entries.map(([key, values]) => `${literal(key)}: [${values.map(literal).join(", ")}]`).join(", ")}]`;
 }
 
+function mapped(table, value, kind) {
+  return Object.hasOwn(table, value) ? table[value] : fail(`未知の ${kind}: ${value}`);
+}
+
 function swiftOperation(operation) {
-  const response = RESPONSE_KINDS[operation.response];
-  if (response === undefined) throw new Error(`未知の response: ${operation.response}`);
-  const headers = operation.headers.map((header) => {
-    const name = HEADERS[header];
-    if (name === undefined) throw new Error(`未知の header: ${header}`);
-    return name;
-  });
   return [
     "    BridgeOperation(",
     `      id: ${literal(operation.id)},`,
     `      method: .${operation.method.toLowerCase()},`,
     `      path: ${swiftPath(operation.path)},`,
     `      query: ${swiftQuery(operation.query)},`,
-    `      headers: [${headers.join(", ")}],`,
-    `      body: ${BODIES[operation.body] ?? fail(`未知の body: ${operation.body}`)},`,
+    `      headers: [${operation.headers.map((header) => mapped(HEADERS, header, "header")).join(", ")}],`,
+    `      body: ${mapped(BODIES, operation.body, "body")},`,
     `      successStatus: ${operation.successStatus},`,
-    `      response: ${response},`,
+    `      response: ${mapped(RESPONSE_KINDS, operation.response, "response")},`,
     `      maxRequestBytes: ${operation.maxRequestBytes},`,
     `      maxResponseBytes: ${operation.maxResponseBytes}`,
     "    ),",
@@ -70,6 +67,9 @@ export function renderSwift(contracts) {
     `  public static let sessionTokenHeader = ${literal(contracts.NATIVE_SESSION_TOKEN_HEADER)}`,
     `  public static let pluginName = ${literal(contracts.NATIVE_BRIDGE_PLUGIN)}`,
     `  public static let errorStatuses: Set<Int> = [${contracts.NATIVE_BRIDGE_ERROR_STATUSES.join(", ")}]`,
+    `  public static let credentialKeys: Set<String> = [${contracts.NATIVE_BRIDGE_CREDENTIAL_KEYS.map(literal).join(", ")}]`,
+    `  public static let identifierMaxLength = ${contracts.NATIVE_BRIDGE_IDENTIFIER_MAX_LENGTH}`,
+    `  public static let identifierPunctuation: Set<Unicode.Scalar> = [${[...contracts.NATIVE_BRIDGE_IDENTIFIER_PUNCTUATION].map(literal).join(", ")}]`,
     "}",
     "",
     "extension BridgeOperation {",

@@ -1,7 +1,5 @@
 import type { RegistrationInput, SignInInput } from "@minori/contracts";
-import { apiFetch } from "./api-fetch.js";
-
-type ApiRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+import { apiFetch, type ApiFetch } from "./api-fetch.js";
 
 interface AuthRequestBodies {
   readonly "sign-up/email": RegistrationInput;
@@ -14,7 +12,7 @@ interface AuthRequestBodies {
 
 export type AuthEndpoint = keyof AuthRequestBodies;
 
-export function postAuth<E extends AuthEndpoint>(endpoint: E, body: AuthRequestBodies[E], request: ApiRequest = apiFetch): Promise<Response> {
+export function postAuth<E extends AuthEndpoint>(endpoint: E, body: AuthRequestBodies[E], request: ApiFetch = apiFetch): Promise<Response> {
   return request(`/api/auth/${endpoint}`, {
     method: "POST",
     credentials: "same-origin",
@@ -23,6 +21,6 @@ export function postAuth<E extends AuthEndpoint>(endpoint: E, body: AuthRequestB
   });
 }
 
-export function getSameOriginFile(path: `/${string}`, signal: AbortSignal, request: ApiRequest = apiFetch): Promise<Response> {
+export function getSameOriginFile(path: `/${string}`, signal: AbortSignal, request: ApiFetch = apiFetch): Promise<Response> {
   return request(path, { credentials: "same-origin", signal });
 }

@@ -5,7 +5,7 @@ import test from "node:test";
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 
 const contracts = await import("../packages/contracts/dist/index.js");
-const { createApiFetch, NativeBridgeError, usesNativeBridge } = await import("../apps/client/dist/types/app/platform/api-fetch.js");
+const { createApiFetch, NativeBridgeError } = await import("../apps/client/dist/types/app/platform/api-fetch.js");
 const { createApp } = await import("../apps/api/dist/index.js");
 
 const { NATIVE_BRIDGE_OPERATIONS, matchNativeBridgeOperation } = contracts;
@@ -104,9 +104,7 @@ test("the web build keeps calling fetch with the same arguments", async () => {
     assert.equal(await apiFetch("/api/unknown", init), response);
     assert.deepEqual(seen, [["/api/unknown", init]]);
     assert.equal(seen[0][1], init);
-    assert.equal(usesNativeBridge(location), false);
   }
-  assert.equal(usesNativeBridge({ protocol: "capacitor:", host: "localhost" }), true);
 });
 
 test("the iOS page sends listed operations to the plugin and rebuilds only status and JSON body", async () => {

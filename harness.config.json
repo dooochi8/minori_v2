@@ -222,7 +222,7 @@
     },
     {
       "id": "raw-fetch",
-      "pattern": "(?<![\\w$.#'\"`-])(?<!typeof\\s)fetch(?![\\w$'\"`-])|((?<![\\w$.#])(?<!\\bfunction\\s+)fetch\\s*(\\?\\.\\s*)?\\(|(?<![\\w$.#])fetch\\s*\\.\\s*(call|apply|bind)\\b|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b|\\{[^}]*\\bfetch\\b[^}]*\\}\\s*=\\s*(window|globalThis|self)\\b|(?<![\\w$.#])(const|let|var)\\s+[\\w$]+\\s*(:[^=]*)?=[\\s(]*(0\\s*,\\s*)?fetch[\\s)]*[;,]?\\s*$|\\(\\s*(0\\s*,\\s*)?fetch\\s*\\)\\s*(\\?\\.\\s*)?\\(|\\bReflect\\s*\\.\\s*(apply|get)\\s*\\([^)]*(?<![\\w$.#])fetch\\b)",
+      "pattern": "(?<![\\w$.#'\"`-])(?<!typeof\\s)fetch(?![\\w$'\"`-])|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b",
       "include": [
         "apps/client/app/**/*.ts",
         "apps/client/app/**/*.tsx"

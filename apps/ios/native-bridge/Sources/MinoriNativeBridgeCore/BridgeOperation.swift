@@ -55,11 +55,12 @@ public struct BridgeOperation: Sendable {
 }
 
 public enum BridgeIdentifier {
-  /// Mirrors NATIVE_BRIDGE_IDENTIFIER_PATTERN: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$
   public static func isValid(_ value: String) -> Bool {
     let scalars = Array(value.unicodeScalars)
-    guard let first = scalars.first, scalars.count <= 256, isAlphanumeric(first) else { return false }
-    return scalars.dropFirst().allSatisfy { isAlphanumeric($0) || $0 == "." || $0 == "_" || $0 == ":" || $0 == "-" }
+    guard let first = scalars.first, scalars.count <= BridgeContract.identifierMaxLength, isAlphanumeric(first) else {
+      return false
+    }
+    return scalars.dropFirst().allSatisfy { isAlphanumeric($0) || BridgeContract.identifierPunctuation.contains($0) }
   }
 
   private static func isAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {

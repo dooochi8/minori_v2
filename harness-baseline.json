@@ -207,8 +207,7 @@
       "/**": 1
     },
     "apps/api/src/index.ts": {
-      "/** Server-only dependencies. The default app does not enable unsigned uploads. */": 1,
-      "// Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.": 1
+      "/** Server-only dependencies. The default app does not enable unsigned uploads. */": 1
     },
     "apps/api/src/transport/ai-runs/acceptance-router.ts": {
       "/** Feature-specific server-owned schema gate. Must return the literal true. */": 1,

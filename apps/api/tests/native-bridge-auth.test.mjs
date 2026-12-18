@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   CURRENT_CONSENT_VERSIONS as consents,
+  NATIVE_BRIDGE_CREDENTIAL_KEYS,
   NATIVE_BRIDGE_ERROR_STATUSES,
   NATIVE_BRIDGE_OPERATIONS,
   NATIVE_CLIENT_HEADER,
@@ -194,10 +195,7 @@ test("a two-factor account is told to sign in on the web instead of receiving a 
   assert.equal(response.headers.get("set-cookie"), null);
 });
 
-const CREDENTIAL_KEYS = new Set([
-  "token", "sessiontoken", "session_token", "accesstoken", "access_token",
-  "refreshtoken", "refresh_token", "set-auth-token", "set-cookie", "cookie", "authorization",
-]);
+const CREDENTIAL_KEYS = new Set(NATIVE_BRIDGE_CREDENTIAL_KEYS);
 
 function credentialKey(value) {
   if (Array.isArray(value)) return value.map(credentialKey).find(Boolean);

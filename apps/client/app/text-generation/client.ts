@@ -1,4 +1,4 @@
-import { decodeTextDraft, TEXT_HTTP_MAX_BYTES, type TextFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
+import { decodeTextDraft, DRAFT_VERSIONS_MAX_BYTES, type TextFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 import { apiFetch } from "../platform/api-fetch.js";
@@ -46,7 +46,7 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
       return document(await http(`/drafts/${pathSegment(draft.id)}`, { method: "PUT", body: { expected_revision: draft.revision, text, create_version: createVersion }, idempotencyKey: key, signal }), draft.artifact_id);
     },
     async versions(draftId: string, signal?: AbortSignal): Promise<readonly TextVersion[]> {
-      const value = await http(`/drafts/${pathSegment(draftId)}/versions`, { method: "GET", signal, maxBytes: TEXT_HTTP_MAX_BYTES * 20 });
+      const value = await http(`/drafts/${pathSegment(draftId)}/versions`, { method: "GET", signal, maxBytes: DRAFT_VERSIONS_MAX_BYTES });
       if (typeof value !== "object" || value === null || !("items" in value) || !Array.isArray(value.items) || value.items.length > 20 || !value.items.every((item: unknown) => typeof item === "object" && item !== null && "version" in item && Number.isSafeInteger(item.version) && "text" in item && typeof item.text === "string" && decodeTextDraft(scope.featureId, item.text) !== null && "saved_at" in item && typeof item.saved_at === "string")) throw new TextClientError("invalid");
       return value.items as TextVersion[];
     },
