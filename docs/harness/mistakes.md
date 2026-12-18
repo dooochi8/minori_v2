@@ -306,6 +306,12 @@
 | 2026-12-18 | HIRANO-776 | guard-misses-equivalent-forms | 画面写真のメールアドレスの検査が body の innerText だけを見て入力欄の値を見逃し、日本語が続くとドメインを取り違えた（thermos と Opus のレビュー）。入力欄の値を足し、ASCII だけで拾うようにした | ルール化待ち HIRANO-737 |
 | 2026-12-18 | HIRANO-776 | scenario-outside-suite | 画面写真のシナリオを scenarios の外に置き、CI の drive で一度も回らなかった（thermos のコード品質担当）。scenarios に移して suite でも回す | 記録 |
 | 2026-12-18 | HIRANO-776 | lenient-cli-args | 撮影の入口が知らない引数と位置引数を黙って無視し、打ち間違いでも両方の端末を撮り始めた（thermos と Opus のレビュー）。node:util の parseArgs を strict で使う | 記録 |
+| 2026-12-18 | HIRANO-774 | checker-skips-unparsed-lines | 確認表の検査が、ID が全角ハイフンや小文字の行、列の足りない行、2つ目以降の表の見出し、節の外の手順を黙って読み飛ばした（Opus と thermos のレビュー） | 文章のみ: 表の書式は文書ごとに違い、共通の検査にできない。新しい表の検査は、読めない行を失敗にする試験を置く |
+| 2026-12-18 | HIRANO-774 | docs-claims-unverified-behavior | 確認表に、読まずに書いた手順と状態があった（毎時のバックアップ、bootstrap-owner の --remote 抜け、本番 migration 0036 の抜け）（Opus のレビュー） | ルール化待ち HIRANO-724 |
+| 2026-12-18 | HIRANO-774 | unconfined-repo-path | 証跡のパスに `..` やディレクトリを書いても、存在すれば済として通った（thermos のレビュー） | 記録 |
+| 2026-12-18 | HIRANO-774 | coverage-counts-excluded | Test ID の網羅を、対象外の行だけでも満たせた（Opus のレビュー） | 記録 |
+| 2026-12-18 | HIRANO-774 | unrefreshed-evidence-after-merge | main を取り込んだ後に、先に入った PR #464 で済になった行を未のまま残した（Opus のレビュー） | 記録 |
+| 2026-12-18 | HIRANO-774 | vacuous-test | 確認表の検査の試験に、どの入力でも通る主張が1つあった。変異（対象外の網羅の除外、コードフェンスの読み飛ばし、`..` の拒否を消す）で修正前に失敗・修正後に通過を確認（thermos のレビュー） | ルール化待ち HIRANO-767 |
 
 ## 集計できていない範囲
 
