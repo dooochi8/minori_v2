@@ -70,7 +70,7 @@ function bridgeHeaders(match: NativeBridgeMatch, init: RequestInit | undefined):
   for (const [name, value] of new Headers(init?.headers)) {
     if (IGNORED_HEADERS.has(name)) continue;
     if (name === "content-type") {
-      if (match.operation.body !== "json" || value.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
+      if (match.operation.body === "none" || value.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
         throw new NativeBridgeError("header_not_allowed");
       }
       continue;
@@ -83,10 +83,12 @@ function bridgeHeaders(match: NativeBridgeMatch, init: RequestInit | undefined):
 
 function bridgeBody(match: NativeBridgeMatch, init: RequestInit | undefined): string | undefined {
   const body = init?.body;
+  const absent = body === undefined || body === null;
   if (match.operation.body === "none") {
-    if (body !== undefined && body !== null) throw new NativeBridgeError("body_not_allowed");
+    if (!absent) throw new NativeBridgeError("body_not_allowed");
     return undefined;
   }
+  if (absent && match.operation.body === "optional-json") return undefined;
   if (typeof body !== "string") throw new NativeBridgeError("body_not_allowed");
   return body;
 }

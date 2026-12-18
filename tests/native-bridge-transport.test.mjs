@@ -53,7 +53,7 @@ test("every bridge operation is a real API route with the same method", async ()
     ids.add(operation.id);
     const path = `/${operation.path.map((part) => (typeof part === "string" ? part : ":")).join("/")}`;
     assert.ok(routes.has(`${operation.method} ${path}`), `${operation.id}: ${operation.method} ${path} が API に無い`);
-    assert.equal(operation.body === "json", operation.method === "POST", operation.id);
+    assert.equal(operation.body !== "none", operation.method === "POST", operation.id);
     assert.ok(operation.maxResponseBytes > 0 && (operation.body === "none" ? operation.maxRequestBytes === 0 : operation.maxRequestBytes > 0), operation.id);
     for (const header of operation.headers) assert.match(header, /^(idempotency-key|x-minori-organization-id)$/u, operation.id);
     if (operation.path[1] === "auth") assert.deepEqual(operation.headers, [], `${operation.id} は認証の操作なので追加ヘッダーを通さない`);
@@ -135,6 +135,15 @@ test("the iOS page sends listed operations to the plugin and rebuilds only statu
   assert.equal(text.includes(TOKEN), false);
 });
 
+test("an optional JSON body may be left out, but a required one may not", async () => {
+  const optional = fakePlugin({ status: 201, body: "{}" });
+  const response = await nativeFetch(optional.plugin, optional.calls).apiFetch("/api/v1/artifacts/a-1/drafts", { method: "POST", headers: { "X-Minori-Organization-Id": "org-1", "Idempotency-Key": "k" } });
+  assert.equal(response.status, 201);
+  assert.equal(Object.hasOwn(optional.calls.request[0], "body"), false);
+  const required = fakePlugin();
+  await rejectsWith(nativeFetch(required.plugin, required.calls).apiFetch("/api/v1/consents", { method: "POST" }), "body_not_allowed");
+});
+
 test("the iOS page fails closed before reaching native code", async () => {
   const cases = [
     [["/api/v1/files/f-1/content"], "operation_not_allowed"],
@@ -193,4 +202,23 @@ test("abort stops the call before native code and cancels an in-flight native re
   await assert.rejects(request, (error) => error instanceof DOMException && error.name === "AbortError");
   assert.deepEqual(pending.calls.cancel, [{ requestId: "request-1" }]);
   release({ status: 200, body: "{}" });
+});
+
+test("the iOS app wires the generated table, the plugin and the API origin setting", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { renderSwift, generatedSwiftPath } = await import("../scripts/native-bridge-swift.mjs");
+  const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+  assert.equal(await readFile(generatedSwiftPath, "utf8"), renderSwift(contracts), "node scripts/native-bridge-swift.mjs で作り直す");
+
+  const plugin = await read("apps/ios/native-bridge/Sources/MinoriNativeBridgePlugin/MinoriNativeHttpPlugin.swift");
+  const methods = [...plugin.matchAll(/CAPPluginMethod\(name: "([^"]+)"/gu)].map((found) => found[1]);
+  assert.deepEqual(methods, ["request", "cancel"], "JS へ出す method は request と cancel だけ（Keychain の get を出さない）");
+  assert.doesNotMatch(plugin, /\.load\(\)|kSec|resolve\(\[[^\]]*token/iu);
+  assert.match(plugin, /#if DEBUG\s+let allowLoopbackHTTP = true\s+#else\s+let allowLoopbackHTTP = false/u);
+
+  assert.match(await read("apps/ios/ios/App/Podfile"), /pod 'MinoriNativeBridge', :path => '\.\.\/\.\.\/native-bridge'/u);
+  assert.match(await read("apps/ios/ios/App/App/SceneDelegate.swift"), /rootViewController = MinoriBridgeViewController\(\)/u);
+  assert.match(await read("apps/ios/ios/App/App/Info.plist"), /<key>MinoriApiOrigin<\/key>\s*<string>\$\(MINORI_API_ORIGIN\)<\/string>/u);
+  const podspec = await read("apps/ios/native-bridge/MinoriNativeBridge.podspec");
+  assert.match(podspec, /s\.ios\.deployment_target = '15\.0'/u);
 });

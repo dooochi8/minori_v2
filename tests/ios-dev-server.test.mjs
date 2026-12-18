@@ -143,12 +143,17 @@ const ACCEPTED_WORKER_ORIGINS = [
   workerOrigin("minori-v2-dev", "my-account-1"),
 ];
 
-async function runBuildGuard(configuration, nativeConfig) {
+const RELEASE_API_ORIGIN = "https://api.example.com";
+
+async function runBuildGuard(configuration, nativeConfig, { apiOrigin = RELEASE_API_ORIGIN } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "minori-ios-build-"));
   const path = join(directory, "capacitor.config.json");
   if (nativeConfig !== undefined) await writeFile(path, `${JSON.stringify(nativeConfig, null, "\t")}\n`);
+  const env = { ...process.env };
+  delete env.MINORI_API_ORIGIN;
+  if (apiOrigin !== null) env.MINORI_API_ORIGIN = apiOrigin;
   try {
-    return spawnSync("python3", ["-I", BUILD_GUARD, configuration, path], { encoding: "utf8" });
+    return spawnSync("python3", ["-I", BUILD_GUARD, configuration, path], { encoding: "utf8", env });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -166,6 +171,23 @@ test("Release builds only the bundled web", async () => {
     const result = await runBuildGuard("Release", nativeConfig);
     assert.equal(result.status, 1, JSON.stringify(nativeConfig));
     assert.match(result.stderr, /contains server\. Run pnpm ios:sync before a Release build/u);
+  }
+});
+
+test("Release needs the https API origin the Native HTTP Bridge calls", async () => {
+  const { createConfig } = await loadConfigModule();
+
+  for (const apiOrigin of ["https://api.example.com", "https://api.example.com/", "https://minori-v2.example.workers.dev"]) {
+    assert.equal((await runBuildGuard("Release", createConfig({}), { apiOrigin })).status, 0, apiOrigin);
+  }
+  for (const apiOrigin of [null, "", "http://api.example.com", "https://api.example.com:8443", "https://API.example.com", "https://api.example.com/v1", "https://api.example.com?x=1", "https://user@api.example.com", "http://127.0.0.1:18787"]) {
+    const result = await runBuildGuard("Release", createConfig({}), { apiOrigin });
+    assert.equal(result.status, 1, String(apiOrigin));
+    assert.match(result.stderr, /MINORI_API_ORIGIN must be the https:\/\/<host> origin/u);
+  }
+  for (const configuration of ["Debug", "TestFlightInternal"]) {
+    const nativeConfig = configuration === "Debug" ? createConfig({}) : createConfig({ testflightServerUrl: WORKER_ORIGIN });
+    assert.equal((await runBuildGuard(configuration, nativeConfig, { apiOrigin: null })).status, 0, configuration);
   }
 });
 

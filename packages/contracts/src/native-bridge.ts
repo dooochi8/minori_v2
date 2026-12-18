@@ -6,7 +6,7 @@ export const NATIVE_SESSION_TOKEN_HEADER = "set-auth-token";
 export const NATIVE_BRIDGE_PLUGIN = "MinoriNativeHttp";
 
 export const NATIVE_BRIDGE_IDENTIFIER_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$";
-export const NATIVE_BRIDGE_ERROR_STATUSES = [400, 401, 403, 404, 409, 412, 413, 415, 422, 429, 503] as const;
+export const NATIVE_BRIDGE_ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 412, 413, 415, 422, 429, 503] as const;
 
 export type NativeBridgeResponseKind = "session-issue" | "session-read" | "session-end" | "json";
 export type NativeBridgeRequestHeader = "idempotency-key" | "x-minori-organization-id";
@@ -18,8 +18,8 @@ export interface NativeBridgeOperation {
   readonly path: readonly NativeBridgePathPart[];
   readonly query: Readonly<Record<string, readonly string[]>>;
   readonly headers: readonly NativeBridgeRequestHeader[];
-  readonly body: "none" | "json";
-  readonly successStatus: 200 | 202;
+  readonly body: "none" | "json" | "optional-json";
+  readonly successStatus: 200 | 201 | 202;
   readonly response: NativeBridgeResponseKind;
   readonly maxRequestBytes: number;
   readonly maxResponseBytes: number;
@@ -61,13 +61,17 @@ export const NATIVE_BRIDGE_OPERATIONS: readonly NativeBridgeOperation[] = [
   operation("features.list", "GET", "/api/v1/features"),
   operation("homeApps.get", "GET", "/api/v1/user-preferences/home-apps"),
   operation("consents.list", "GET", "/api/v1/consents"),
-  operation("consents.record", "POST", "/api/v1/consents"),
+  operation("consents.record", "POST", "/api/v1/consents", { successStatus: 201 }),
   operation("aiRuns.create", "POST", "/api/v1/organizations/:organizationId/ai-runs", {
     successStatus: 202,
     maxRequestBytes: AI_REQUEST_BYTES,
   }),
   operation("aiRuns.get", "GET", "/api/v1/ai-runs/:runId", { query: { include: ["detail"] } }),
-  operation("drafts.create", "POST", "/api/v1/artifacts/:artifactId/drafts", { maxRequestBytes: TEXT_HTTP_MAX_BYTES }),
+  operation("drafts.create", "POST", "/api/v1/artifacts/:artifactId/drafts", {
+    body: "optional-json",
+    successStatus: 201,
+    maxRequestBytes: TEXT_HTTP_MAX_BYTES,
+  }),
   operation("drafts.versions", "GET", "/api/v1/drafts/:draftId/versions", { maxResponseBytes: TEXT_HTTP_MAX_BYTES * 20 }),
 ];
 
