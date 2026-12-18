@@ -28,6 +28,7 @@
     "check:production-routes": "node scripts/check-production-routes.mjs",
     "drive": "node scripts/verify-app.mjs",
     "drive:ci": "node scripts/verify-app.mjs suite",
+    "store:screenshots": "node scripts/app-store-screenshots.mjs",
     "feature-map": "node scripts/feature-map.mjs",
     "fuzz:api": "pnpm typegen && tsc -b && node scripts/fuzz-api.mjs",
     "test": "pnpm test:root && pnpm test:api && pnpm test:db",
