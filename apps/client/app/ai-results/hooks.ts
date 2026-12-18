@@ -117,8 +117,8 @@ export function useAiRunHistory(options: HistoryOptions) {
       controller === null ||
       loadingMoreRef.current
     ) return;
-    loadingMoreRef.current = true;
     publish(key, { ...current, loadingMore: true });
+    loadingMoreRef.current = true;
     void fetchAiRunHistory(
       request,
       options.organizationId,

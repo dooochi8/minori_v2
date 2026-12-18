@@ -118,9 +118,10 @@ export function YourokuComposeForm({
 
   async function confirmUnknown() {
     if (recoveryBusy.current || accessDenied || generation.unknownRecovery !== "confirm" || !persistent.idle()) return;
-    recoveryBusy.current = true; setRecovering(true);
-    const attempt = persistent.pendingAttempt;
+    recoveryBusy.current = true;
     try {
+      setRecovering(true);
+      const attempt = persistent.pendingAttempt;
       const submitted = await generation.confirmUnknown();
       if (attempt !== null) persistent.settle(attempt, submitted);
     } finally { recoveryBusy.current = false; setRecovering(false); }
