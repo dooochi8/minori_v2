@@ -165,6 +165,8 @@ I='{"providerId":"synthetic","modelId":"gemini-3.1-flash-image","userCreditUnit"
 AI_PUBLISHED_FEATURES=nurie,illust AI_FEATURE_CONFIG="{\"nurie\":$I,\"illust\":$I}" pnpm drive launch --ai-env
 ```
 
+`pnpm drive launch --synthetic` も同じ env で起動する。設定は `apps/api/src/transport/ai-runs/worker-runtime.ts` の `syntheticAiWorkerVars()` が Worker の機能表（`WORKER_FEATURES`）の全機能について合成 Provider で作り、入口が差し込むのは確認メールと招待の受信箱だけ（HIRANO-672）。機能を `WORKER_FEATURES` に足せば（テキストの機能は合成の出力も型で求められる）合成モードにも入る。launch が apps/api を `tsc -b` でビルドしてから dist の設定を読むので、src と dist はずれない（新しく clone した直後は先に `pnpm typegen` が要る）。
+
 公開する機能と、機能ごとのクレジット・原価上限は、公開前に本人が決める。
 
 ### remote D1 migration（許可後のみ）
