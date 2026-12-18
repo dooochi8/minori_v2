@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
+import { parseDevice } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 import { LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
@@ -323,7 +324,7 @@ async function startProcesses(run, paths) {
   await waitForUrl(`${run.webOrigin}/`, { alive: () => isAlive(web.pid) });
 }
 
-async function launch(options) {
+export async function launch(options) {
   const runId = options["run-id"] ?? newRunId();
   const ports = { api: Number(options["api-port"] ?? DEFAULT_PORTS.api), web: Number(options["web-port"] ?? DEFAULT_PORTS.web) };
   for (const [name, port] of Object.entries(ports)) {
@@ -492,7 +493,7 @@ async function createAccount(run, options) {
   return { email, password, name, verified, garden };
 }
 
-async function seedUser(options) {
+export async function seedUser(options) {
   const run = await readRun(options["run-id"]);
   const record = await createAccount(run, { ...options, externalAi: options["without-external-ai"] !== true });
   run.seeded.push(record);
@@ -542,7 +543,7 @@ export function renderSummary(result) {
     "",
     `- 結果: ${result.status === "passed" ? "成功" : "失敗"}`,
     `- run: \`${result.runId}\` / コミット \`${result.git.head}\`${result.git.dirty ? "（未コミットの変更あり）" : ""}`,
-    `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
+    `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}${result.device ? `（端末 ${result.device}）` : ""}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
     ...(result.axe ? [`- ${axeTotalLine(result)}`] : []),
@@ -575,13 +576,15 @@ export function seedSessionStorage(entries) {
   }
 }
 
-async function runScenario(name, options) {
+export async function runScenario(name, options) {
   const began = Date.now();
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
   const scenarioFile = await resolveScenario(name);
   const scenario = await import(pathToFileURL(scenarioFile).href);
-  const viewport = parseViewport(options.viewport);
+  const device = parseDevice(options.device);
+  if (device !== null && options.viewport !== undefined) throw new Error("--device と --viewport は同時に指定しない。--device が画面の大きさを決める。");
+  const viewport = device === null ? parseViewport(options.viewport) : { ...device.viewport };
   const record = recordingRequested(options.record);
   const scenarioName = path.basename(scenarioFile, ".mjs");
   const directory = path.join(run.evidenceDirectory, `${newRunId()}-${scenarioName}`);
@@ -591,7 +594,8 @@ async function runScenario(name, options) {
   const browser = await chromium.launch();
   const recorder = createRecorder({ record, directory, viewport });
   const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
-  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...recorder.contextOptions });
+  const deviceOptions = device === null ? {} : { deviceScaleFactor: device.deviceScaleFactor, isMobile: device.isMobile, hasTouch: device.hasTouch };
+  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...deviceOptions, ...recorder.contextOptions });
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
@@ -600,6 +604,7 @@ async function runScenario(name, options) {
     runId: run.runId,
     git: gitState(),
     viewport,
+    device: device?.name ?? null,
     startedAt: new Date().toISOString(),
     steps: [],
     retakeOf: options.retakeOf ?? null,
@@ -1019,7 +1024,7 @@ async function killGroup(pid) {
   return "SIGTERM";
 }
 
-async function cleanup(options) {
+export async function cleanup(options) {
   const run = await readRun(options["run-id"]);
   const stopped = {};
   for (const [name, pid] of Object.entries(run.processes)) stopped[name] = await killGroup(pid);
@@ -1047,7 +1052,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member] [--without-external-ai]
-  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record] [--axe]
+  run        <scenario> [--run-id ID] [--viewport 320x640 | --device iphone-6.9|ipad-13] [--as EMAIL] [--record] [--axe]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
   suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M] [--axe]
   cleanup    [--run-id ID]
@@ -1058,6 +1063,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、--ai-env と同じ env（${AI_ENV_NAMES.join("・")}）に合成Providerの設定を入れて、Worker が受け付けるAI機能をすべて合成Providerで実行できるようにする。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
+--device は scripts/drive-devices.mjs の端末（App Store の画面写真の枠）の画面の大きさ・画素の倍率・タッチで撮る。--viewport とは同時に使わない。
 --axe は各 step で axe-core の a11y 検査を走らせ、違反を <step>.axe.json に保存して summary.md に件数を出す。違反があっても失敗にしない。既定はオフで、CI の drive では走らせない。axe は run の証跡（撮り直しを除く）から規則と画面ごとの違反の一覧を Markdown で出す。
 suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。durations は run（または CI の artifact を展開した evidence。カンマで複数）の成功したシナリオの所要時間で表を置き換えた JSON を出す（scripts/drive-durations.json へリダイレクトして更新する）。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。

@@ -301,6 +301,11 @@
 | 2026-12-18 | HIRANO-672 | conflated-state-kinds | readAiWorkerRuntime が AI の env の「未設定」と「不正」を undefined 1つに潰し、呼び出し側が env を見直して区別を作り直していた（thermos 保守性 M3） | ルール化待ち HIRANO-728 |
 | 2026-12-18 | HIRANO-672 | implicit-numeric-coupling | 合成 Provider の原価見積もり（domain の 1）と予約原価（transport の 100）が別の層に数字で置かれ、見積もりを上げると合成モードが黙って閉じる（thermos 保守性 M2）。予約と上限を見積もりから作る形にして domain へ寄せた | 記録 |
 | 2026-12-18 | HIRANO-672 | untested-branch | 合成モードの env そのもので受付から完了まで通す試験がなく、別の値の設定でしか通していなかった（Opus M2） | ルール化待ち HIRANO-717 |
+| 2026-12-18 | HIRANO-776 | docs-claims-unverified-behavior | App Store の掲載情報の下書きで、招待の宛先の根拠を使っていない Better Auth の invitation 表にし、Claude の Provider がない根拠に claude を含む定数を挙げた（Opus のレビュー）。実際に使う表と WORKER_PROVIDERS に直した | ルール化待ち HIRANO-724 |
+| 2026-12-18 | HIRANO-776 | untested-branch | 画面写真の撮影の入口で、シナリオの失敗・枚数の超過・証跡の特定の分岐に試験がなかった（Opus と thermos のレビュー）。行を組み立てる部分を関数に分けて試験した | ルール化待ち HIRANO-717 |
+| 2026-12-18 | HIRANO-776 | guard-misses-equivalent-forms | 画面写真のメールアドレスの検査が body の innerText だけを見て入力欄の値を見逃し、日本語が続くとドメインを取り違えた（thermos と Opus のレビュー）。入力欄の値を足し、ASCII だけで拾うようにした | ルール化待ち HIRANO-737 |
+| 2026-12-18 | HIRANO-776 | scenario-outside-suite | 画面写真のシナリオを scenarios の外に置き、CI の drive で一度も回らなかった（thermos のコード品質担当）。scenarios に移して suite でも回す | 記録 |
+| 2026-12-18 | HIRANO-776 | lenient-cli-args | 撮影の入口が知らない引数と位置引数を黙って無視し、打ち間違いでも両方の端末を撮り始めた（thermos と Opus のレビュー）。node:util の parseArgs を strict で使う | 記録 |
 | 2026-12-18 | HIRANO-769 | heterogeneous-literal | Swift の辞書リテラルに String と [String: String] を混ぜ、型注釈なしで Any の引数へ渡していた（Opus のレビュー。クラウドに Swift がなくコンパイルで気づけない）。[String: Any] を明示した | 記録 |
 | 2026-12-18 | HIRANO-769 | keychain-token-overwritten-clear | Session 確認の signed_out とログアウトで、Keychain の「今の」Token を無条件に消し、要求の途中で別のログインが保存した Token まで消えた。一時的な読み取り失敗でも消していた（Opus と thermos のバグ担当）。要求に使った Token のときだけ1つの lock の中で消し、読めないときは消さない形にして XCTest を足した | 記録 |
 | 2026-12-18 | HIRANO-769 | registry-insert-after-start | plugin が Task を作ってから要求 ID を登録し、すぐ終わる要求の登録が残った（Opus のレビュー）。先に予約してから Task を始める形にした | 記録 |
