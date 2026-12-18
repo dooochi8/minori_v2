@@ -172,6 +172,7 @@ pnpm store:screenshots --device ipad-13   # 1端末だけ
 
 - **ぬりえの画像は白紙になる。** 合成 Provider の画像は無地なので、掲載にはそのままでは使えない。開発環境の画像生成を通す `pnpm store:screenshots --ai-env` で撮り直すか、ぬりえの写真を外す。`--ai-env` は `launch --ai-env` と同じで、`AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG` と画像生成の鍵が要る。`gemini` は画像しか作らないので、`AI_FEATURE_CONFIG` で mail と geki を `synthetic` に当てる（[Cloudflare の開発環境](cloudflare-development.md) の「AI生成の受付と実行」）。`--ai-env` での撮影はクラウド環境に鍵がないため試していない。
 - **状態バーがない。** ブラウザで撮るので、時計・電池の状態バーと安全領域の余白がない。Apple は状態バーを必須にしていない。実機と同じ見た目が要るなら、本人の Mac の Simulator（iPhone 17 Pro Max、iPad Pro 13インチ）で `xcrun simctl io booted screenshot <ファイル>` で撮る。この2機種の画面の画素は上の表と同じ枠に入るが、透過の有無は Simulator では確かめていない。
+- **AI結果の日付の欄が `mm/dd/yyyy` と出る。** Chromium の日付入力の表示で、iPhone・iPad の WebView では見た目が違う。気になるならこの写真だけ Simulator で撮る。
 - **ホームに「生成の準備中のAppがあります」が出る。** 「minori AI」が準備中のため。申請する build の状態のまま撮る。
 - 枠や文字入れの加工はしない（HIRANO-776 の対象外）。
 
