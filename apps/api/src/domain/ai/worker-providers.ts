@@ -77,6 +77,8 @@ export function isWorkerFeatureId(value: string): value is WorkerFeatureId {
   return Object.hasOwn(WORKER_FEATURES, value);
 }
 
+export const WORKER_FEATURE_IDS: readonly WorkerFeatureId[] = Object.keys(WORKER_FEATURES).filter(isWorkerFeatureId);
+
 export function workerFeatureAcceptsCharge(featureId: WorkerFeatureId, charge: WorkerFeatureCharge): boolean {
   const feature: WorkerFeature = WORKER_FEATURES[featureId];
   if (feature.capability === "text") return charge.userCreditUnit !== IMAGE_CHARGE.userCreditUnit;
@@ -85,17 +87,6 @@ export function workerFeatureAcceptsCharge(featureId: WorkerFeatureId, charge: W
     charge.userCreditUnit === feature.charge.userCreditUnit &&
     charge.reservedUserCredits === feature.charge.reservedUserCredits
   );
-}
-
-const SYNTHETIC_TEXT_CHARGE: WorkerFeatureCharge = {
-  modelId: "synthetic-text",
-  userCreditUnit: "generation_credit",
-  reservedUserCredits: 1,
-};
-
-export function syntheticWorkerFeatureCharge(featureId: WorkerFeatureId): WorkerFeatureCharge {
-  const feature: WorkerFeature = WORKER_FEATURES[featureId];
-  return feature.capability === "text" ? SYNTHETIC_TEXT_CHARGE : feature.charge;
 }
 
 export interface WorkerProviderTarget {
@@ -180,9 +171,38 @@ const SYNTHETIC_TEXT: WorkerProvider = {
   quote: syntheticQuote,
 };
 
-const SYNTHETIC_IMAGE = geminiImageProvider("synthetic", syntheticGeminiImageFetch, syntheticQuote);
+const SYNTHETIC_GEMINI_API_KEY = "synthetic";
+const SYNTHETIC_IMAGE = geminiImageProvider(SYNTHETIC_GEMINI_API_KEY, syntheticGeminiImageFetch, syntheticQuote);
 
 export const SYNTHETIC_PROVIDER_ID = "synthetic";
+
+const SYNTHETIC_TEXT_CHARGE: WorkerFeatureCharge = {
+  modelId: "synthetic-text",
+  userCreditUnit: "generation_credit",
+  reservedUserCredits: 1,
+};
+
+const SYNTHETIC_LIMIT_MULTIPLIER = 1_000;
+
+export interface SyntheticWorkerFeatureSettings extends WorkerFeatureCharge {
+  readonly providerId: typeof SYNTHETIC_PROVIDER_ID;
+  readonly reservedProviderCostJpyMicros: number;
+  readonly userCreditLimit: number;
+  readonly providerCostJpyMicrosLimit: number;
+}
+
+export function syntheticWorkerFeatureSettings(featureId: WorkerFeatureId): SyntheticWorkerFeatureSettings {
+  const feature: WorkerFeature = WORKER_FEATURES[featureId];
+  const charge = feature.capability === "text" ? SYNTHETIC_TEXT_CHARGE : feature.charge;
+  const { jpyCostMicros } = syntheticQuote({ featureId, providerId: SYNTHETIC_PROVIDER_ID, modelId: charge.modelId });
+  return {
+    providerId: SYNTHETIC_PROVIDER_ID,
+    ...charge,
+    reservedProviderCostJpyMicros: jpyCostMicros,
+    userCreditLimit: charge.reservedUserCredits * SYNTHETIC_LIMIT_MULTIPLIER,
+    providerCostJpyMicrosLimit: jpyCostMicros * SYNTHETIC_LIMIT_MULTIPLIER,
+  };
+}
 
 const WORKER_PROVIDERS: ReadonlyMap<string, WorkerProviderDefinition> = new Map([
   [SYNTHETIC_PROVIDER_ID, {

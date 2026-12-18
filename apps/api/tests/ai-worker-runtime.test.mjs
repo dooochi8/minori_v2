@@ -19,7 +19,7 @@ import {
 } from "@minori/contracts";
 
 import worker, { createApp, createWorker } from "../dist/index.js";
-import { readAiWorkerRuntime, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
+import { parseAiWorkerConfig, readAiWorkerRuntime, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
 import { syntheticGeminiImageFetch } from "../dist/domain/ai/synthetic-gemini-image.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
@@ -470,7 +470,11 @@ test("合成モードのenv（drive の --synthetic）：Workerが受け付け�
 
 test("Worker用アプリのキーは解析した設定から作り、空白や項目の順だけが違うenvは同じキー、設定値が違えば別のキーになる", () => {
   const base = { APP_ENV: "development", FILES: {} };
-  const key = (aiVars) => readAiWorkerRuntime({ ...base, ...aiVars }).key;
+  const key = (aiVars) => {
+    const config = parseAiWorkerConfig({ ...base, ...aiVars });
+    assert.equal(config.kind, "configured");
+    return config.key;
+  };
   const config = featureConfig();
   const reordered = Object.fromEntries(Object.entries(config).reverse());
   const original = key({ AI_PUBLISHED_FEATURES: "mail,seisaku", AI_FEATURE_CONFIG: JSON.stringify({ mail: config, seisaku: config }) });
@@ -479,7 +483,26 @@ test("Worker用アプリのキーは解析した設定から作り、空白や�
   assert.notEqual(key({ AI_PUBLISHED_FEATURES: "seisaku,mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: config, seisaku: config }) }), original);
 });
 
-test("Worker：不正なAI設定の警告は同じ設定で1回だけ出し、要求ごとには繰り返さない", async (t) => {
+test("Worker：AIのenvがなければ未設定、あって解析できなければ不正、と区別する", () => {
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "development", FILES: {} }), { kind: "unconfigured" });
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "development", FILES: {}, AI_FEATURE_CONFIG: ALL_CONFIG }), { kind: "invalid" });
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "development", FILES: {}, AI_PUBLISHED_FEATURES: "mail" }), { kind: "invalid" });
+});
+
+test("合成モードのenvそのままで、Workerが6機能すべてを受け付けて合成Providerで完了し、予約どおりクレジットを消費する", async (t) => {
+  const fixture = await createWorkerFixture(t, syntheticAiWorkerVars());
+  const cookie = await fixture.addOwner("worker-ai-synthetic@example.test");
+  assert.deepEqual(await fixture.available(cookie), ["geki", "illust", "mail", "nurie", "seisaku", "youroku"]);
+  for (const [featureId, { input }] of Object.entries(FEATURE_INPUTS)) {
+    const accepted = await fixture.call(runsPath, { cookie, key: `worker-ai-synthetic-${featureId}-01`, body: { feature_id: featureId, input, file_ids: [] } });
+    assert.equal(accepted.status, 202, `${featureId}: ${await accepted.clone().text()}`);
+    const { run_id: runId } = await accepted.json();
+    await fixture.settle();
+    assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 1, consumed: 1 }, featureId);
+  }
+});
+
+test("Worker（fetch）：不正なAI設定の警告は同じ設定で1回だけ出し、要求ごとには繰り返さない", async (t) => {
   const warnings = [];
   t.mock.method(console, "warn", (line) => warnings.push(line));
   const handler = createWorker({ plain: { auth: {} } }, () => "plain");

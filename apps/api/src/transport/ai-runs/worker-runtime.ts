@@ -9,9 +9,9 @@ import {
 import {
   createWorkerProviderResolver,
   isWorkerFeatureId,
-  SYNTHETIC_PROVIDER_ID,
-  syntheticWorkerFeatureCharge,
+  syntheticWorkerFeatureSettings,
   workerFeatureAcceptsCharge,
+  WORKER_FEATURE_IDS,
   WORKER_FEATURES,
   type WorkerFeatureId,
   type WorkerProviderEnvironment,
@@ -27,8 +27,20 @@ import {
 
 type WorkerFeatureConfigs = Partial<Record<WorkerFeatureId, AiAcceptanceFeatureConfig>>;
 
+export const AI_WORKER_ENV_NAMES = ["AI_PUBLISHED_FEATURES", "AI_FEATURE_CONFIG"] as const;
+
+export type AiWorkerConfig =
+  | { readonly kind: "unconfigured" }
+  | { readonly kind: "invalid" }
+  | {
+      readonly kind: "configured";
+      readonly key: string;
+      readonly published: readonly WorkerFeatureId[];
+      readonly accepted: WorkerFeatureConfigs;
+      readonly configs: WorkerFeatureConfigs;
+    };
+
 export interface AiWorkerRuntime {
-  readonly key: string;
   readonly featureManifest: readonly FeatureManifest[];
   readonly acceptance: AiAcceptanceServerConfig;
   readonly dispatch: (bindings: CloudflareBindings, maxBatches: WorkerAiDispatchBatches) => Promise<WorkerAiDispatchSummary>;
@@ -67,9 +79,7 @@ function parseFeatureConfigs(value: string | undefined, providers: WorkerProvide
   return configs;
 }
 
-const WORKER_FEATURE_IDS = Object.keys(WORKER_FEATURES).filter(isWorkerFeatureId);
-
-function runtimeKey(published: readonly WorkerFeatureId[], configs: WorkerFeatureConfigs): string {
+function configKey(published: readonly WorkerFeatureId[], configs: WorkerFeatureConfigs): string {
   const settings = WORKER_FEATURE_IDS.flatMap((featureId) => {
     const config = configs[featureId];
     return config === undefined ? [] : [[featureId, AI_ACCEPTANCE_FEATURE_SETTING_KEYS.map((key) => config[key])]];
@@ -112,34 +122,35 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
   };
 }
 
-export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRuntime | undefined {
+export function parseAiWorkerConfig(bindings: CloudflareBindings): AiWorkerConfig {
+  if (AI_WORKER_ENV_NAMES.every((name) => bindings[name] === undefined)) return { kind: "unconfigured" };
   const published = parsePublishedFeatures(bindings.AI_PUBLISHED_FEATURES);
   const configs = parseFeatureConfigs(bindings.AI_FEATURE_CONFIG, createWorkerProviderResolver(providerEnvironment(bindings)));
-  if (published === null || configs === null) return undefined;
-  const acceptedFeatures: WorkerFeatureConfigs = {};
+  if (published === null || configs === null) return { kind: "invalid" };
+  const accepted: WorkerFeatureConfigs = {};
   for (const featureId of published) {
     const config = configs[featureId];
-    if (config === undefined) return undefined;
-    acceptedFeatures[featureId] = config;
+    if (config === undefined) return { kind: "invalid" };
+    accepted[featureId] = config;
   }
+  return { kind: "configured", key: configKey(published, configs), published, accepted, configs };
+}
+
+export function buildAiWorkerRuntime({ published, accepted, configs }: Extract<AiWorkerConfig, { kind: "configured" }>): AiWorkerRuntime {
   return {
-    key: runtimeKey(published, configs),
     featureManifest: publishFeatures(published),
-    acceptance: { features: acceptedFeatures },
+    acceptance: { features: accepted },
     dispatch: createDispatch(configs),
   };
 }
 
-const SYNTHETIC_FEATURE_LIMITS = {
-  reservedProviderCostJpyMicros: 100,
-  userCreditLimit: 1_000,
-  providerCostJpyMicrosLimit: 100_000,
-} as const;
+export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRuntime | undefined {
+  const config = parseAiWorkerConfig(bindings);
+  return config.kind === "configured" ? buildAiWorkerRuntime(config) : undefined;
+}
 
-export function syntheticAiWorkerVars(): Readonly<Record<"AI_PUBLISHED_FEATURES" | "AI_FEATURE_CONFIG", string>> {
+export function syntheticAiWorkerVars(): Readonly<Record<(typeof AI_WORKER_ENV_NAMES)[number], string>> {
   const settings: Partial<Record<WorkerFeatureId, AiAcceptanceFeatureSettings>> = {};
-  for (const featureId of WORKER_FEATURE_IDS) {
-    settings[featureId] = { providerId: SYNTHETIC_PROVIDER_ID, ...syntheticWorkerFeatureCharge(featureId), ...SYNTHETIC_FEATURE_LIMITS };
-  }
+  for (const featureId of WORKER_FEATURE_IDS) settings[featureId] = syntheticWorkerFeatureSettings(featureId);
   return { AI_PUBLISHED_FEATURES: WORKER_FEATURE_IDS.join(","), AI_FEATURE_CONFIG: JSON.stringify(settings) };
 }

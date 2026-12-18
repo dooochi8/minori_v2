@@ -306,15 +306,22 @@ function configIsValid(config: unknown): config is AiAcceptanceFeatureConfig {
 
 export type AiAcceptanceFeatureSettings = Omit<AiAcceptanceFeatureConfig, "validateInput">;
 
-export const AI_ACCEPTANCE_FEATURE_SETTING_KEYS: readonly (keyof AiAcceptanceFeatureSettings)[] = [
-  "providerId",
-  "modelId",
-  "userCreditUnit",
-  "reservedUserCredits",
-  "reservedProviderCostJpyMicros",
-  "userCreditLimit",
-  "providerCostJpyMicrosLimit",
-];
+const FEATURE_SETTING_KEY_SET: Readonly<Record<keyof AiAcceptanceFeatureSettings, true>> = {
+  providerId: true,
+  modelId: true,
+  userCreditUnit: true,
+  reservedUserCredits: true,
+  reservedProviderCostJpyMicros: true,
+  userCreditLimit: true,
+  providerCostJpyMicrosLimit: true,
+};
+
+function isFeatureSettingKey(key: string): key is keyof AiAcceptanceFeatureSettings {
+  return Object.hasOwn(FEATURE_SETTING_KEY_SET, key);
+}
+
+export const AI_ACCEPTANCE_FEATURE_SETTING_KEYS: readonly (keyof AiAcceptanceFeatureSettings)[] =
+  Object.keys(FEATURE_SETTING_KEY_SET).filter(isFeatureSettingKey);
 
 export function parseAiAcceptanceFeatureConfig(
   value: unknown,

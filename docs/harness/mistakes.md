@@ -293,6 +293,10 @@
 | 2026-12-17 | HIRANO-764 | network-completion-wait | HIRANO-761 で drive シナリオ staff-navigation の園一覧の完了待ちを waitForEvent("requestfinished") にしたが、CI では画面が本文を読み終えて使った取得でも Chromium が requestfailed（net::ERR_ABORTED）を出して requestfinished が来ず（調査用 #461 の CI の記録。前後に AbortController.abort() の呼び出しはなく、仕組みは未特定。761 の「本文の途中での中断」という見立てもこれで改めた）、#458・#460・#461 の Drive (1/2) が30秒の時間切れで落ちた。待ちをナビの aria-busy="false"（初回の取得と取り直しで loading の間だけ true）に替え、drive-response-body の検査で waitForEvent("requestfinished") を止めた（直す前のシナリオで検査が失敗、直した後に通過を確認） | ルール化 HIRANO-764 |
 | 2026-12-17 | HIRANO-762 | animation-finished-reject | drive シナリオ shell-navigation-pill が共通の settleMotion を使わず、document.getAnimations() の finished を catch なしで Promise.all に渡す独自の settle を持っていたため、途中で取り消されたアニメーションの AbortError で撮り直しが落ちた（CI）。共通の settleMotion に寄せ、settleMotion は取り消しの後に始まった動きも数え直して待つようにした。シナリオで finished を直接待つのを tests/drive-scenario-guards.test.mjs で止めた（直す前のシナリオで検査が失敗、直した後に通過を確認。実 Chromium でも直す前の settle が同じ AbortError で失敗、settleMotion が通過） | ルール化 HIRANO-762 |
 | 2026-12-17 | HIRANO-762 | cross-process-sqlite-write | drive の seed が別プロセスの wrangler d1 execute --local で、起動中の API と同じローカル D1 の SQLite を書いていたため、書き込みが重なると待たずに SQLITE_BUSY で落ちた（CI）。seed を run ごとのトークンで守った API の D1 窓口経由にし、drive の D1 を書くプロセスを API の1つにした。drive のコードに d1 execute が戻るのを tests/drive-scenario-guards.test.mjs で止めた（直す前の verify-app.mjs で検査が失敗、直した後に通過を確認） | ルール化 HIRANO-762 |
+| 2026-12-18 | HIRANO-672 | build-output-skew | 合成モードの AI 設定を apps/api の dist から作る一方、Worker は wrangler が src から組むため、dist が古いと設定全体が不正になり AI が黙って閉じる（thermos 2本と Opus の共通 Medium）。launch で apps/api を tsc -b してから読み、関数がなければ止める形に直した | 記録 |
+| 2026-12-18 | HIRANO-672 | conflated-state-kinds | readAiWorkerRuntime が AI の env の「未設定」と「不正」を undefined 1つに潰し、呼び出し側が env を見直して区別を作り直していた（thermos 保守性 M3） | ルール化待ち HIRANO-728 |
+| 2026-12-18 | HIRANO-672 | implicit-numeric-coupling | 合成 Provider の原価見積もり（domain の 1）と予約原価（transport の 100）が別の層に数字で置かれ、見積もりを上げると合成モードが黙って閉じる（thermos 保守性 M2）。予約と上限を見積もりから作る形にして domain へ寄せた | 記録 |
+| 2026-12-18 | HIRANO-672 | untested-branch | 合成モードの env そのもので受付から完了まで通す試験がなく、別の値の設定でしか通していなかった（Opus M2） | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲
 

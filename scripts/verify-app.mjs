@@ -129,11 +129,20 @@ export default withVerifyAppD1(createWorker({ outbox }, () => "outbox"));
 }
 
 export const SYNTHETIC_AI_MODULE = "apps/api/dist/transport/ai-runs/worker-runtime.js";
+const SYNTHETIC_AI_REBUILD = "pnpm typegen && pnpm exec tsc -b";
 
-export async function syntheticAiVars(root = repositoryRoot) {
+function buildApiDist(root) {
+  const tsc = createRequire(path.join(root, "package.json")).resolve("typescript/bin/tsc");
+  const built = spawnSync(process.execPath, [tsc, "-b", path.join(root, "apps/api")], { cwd: root, encoding: "utf8" });
+  if (built.status !== 0) throw new Error(`合成モードの AI 設定を作る apps/api のビルドが失敗した（exit ${built.status}）。\`${SYNTHETIC_AI_REBUILD}\` を実行する。\n${built.stdout}${built.stderr}`);
+}
+
+export async function syntheticAiVars(root = repositoryRoot, { build = buildApiDist } = {}) {
+  build(root);
   const file = path.join(root, SYNTHETIC_AI_MODULE);
-  if (!await exists(file)) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。先に \`pnpm typegen && pnpm exec tsc -b\` を実行する。`);
+  if (!await exists(file)) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   const { syntheticAiWorkerVars } = await import(pathToFileURL(file).href);
+  if (typeof syntheticAiWorkerVars !== "function") throw new Error(`${SYNTHETIC_AI_MODULE} に syntheticAiWorkerVars がない（dist が古い）。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   return syntheticAiWorkerVars();
 }
 
