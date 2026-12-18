@@ -43,8 +43,10 @@ node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 
 ## Drive
 
 ```bash
-node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>] [--record] [--axe]
+node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640 | --device iphone-6.9|ipad-13] [--as <email>] [--record] [--axe]
 ```
+
+`--device` は `scripts/drive-devices.mjs` の端末（App Store の画面写真の枠）の画面の大きさ・画素の倍率・タッチで撮る。`--viewport` とは同時に使わない。App Store の画面写真をまとめて撮る入口は `pnpm store:screenshots`（[App Store の掲載情報の下書き](../../../../docs/app-store-listing.md)）。
 
 `--record` は Playwright の trace（`trace.zip`）と、開いたページごとの動画（`video.webm`、2枚目から `video-2.webm`）を証跡に足す。trace は https://trace.playwright.dev に落とすか `npx playwright show-trace <証跡>/trace.zip` で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
 
