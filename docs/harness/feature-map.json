@@ -69,6 +69,7 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/support/support-note.tsx",
         "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
@@ -111,7 +112,8 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/support/support-note.tsx"
       ],
       "ui": {
         "headings": [
@@ -163,6 +165,7 @@
       ],
       "ui": {
         "headings": [
+          "サポート",
           "プロフィール",
           "ログアウト",
           "園の利用状況",
@@ -1142,6 +1145,38 @@
       }
     },
     {
+      "id": "support",
+      "path": "/support",
+      "availability": "always",
+      "module": "apps/client/app/routes/support.tsx",
+      "title": "サポート | minori",
+      "description": "minoriへのお問い合わせ先と、返答の目安、アカウントの削除の案内",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/support.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "アカウントの削除",
+          "お問い合わせ先",
+          "サポート",
+          "メールに書いてほしいこと",
+          "規約とポリシー"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/",
+          "/settings"
+        ]
+      }
+    },
+    {
       "id": "not-found",
       "path": "/*",
       "availability": "always",
@@ -1864,6 +1899,7 @@
         "shared",
         "shared-artifact",
         "shared-form",
+        "support",
         "usage",
         "verify-email",
         "youroku"
@@ -1949,6 +1985,20 @@
           "共有snapshot",
           "再読込前の未保存の編集"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/support/support-note.tsx",
+      "usedBy": [
+        "login",
+        "register"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     },
@@ -2197,6 +2247,14 @@
       "screens": [
         "shared",
         "shared-artifact"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/support.md",
+      "feature": "support",
+      "title": "サポート（問い合わせ先）",
+      "screens": [
+        "support"
       ]
     }
   ],

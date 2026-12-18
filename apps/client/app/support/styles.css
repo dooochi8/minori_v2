@@ -1,0 +1,5 @@
+.support-page__address { font-size: 1.05rem; font-weight: 700; }
+.support-page .support-page__compose { width: fit-content; max-width: 100%; margin: 0.75rem 0 0.5rem; }
+.support-page__caution { padding: 0.75rem 1rem; border-left: 3px solid var(--app-accent-strong); background: var(--app-surface-soft); }
+.support-page ul.support-page__documents { gap: 0; }
+.support-page__documents a { min-height: var(--app-touch-target-min); display: inline-flex; align-items: center; }

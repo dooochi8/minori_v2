@@ -32,6 +32,7 @@
 | `shared-artifact` | `/shared/:shareId` | 共有された成果物 \| minori | — | [shared-artifacts](../../.agents/skills/verify/features/shared-artifacts.md) |
 | `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `legal` | `/legal/:document` | 利用規約とプライバシーポリシー \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
+| `support` | `/support` | サポート \| minori | — | [support](../../.agents/skills/verify/features/support.md) |
 | `not-found` | `/*` | ページが見つかりません \| minori | — | [home-shell](../../.agents/skills/verify/features/home-shell.md) |
 | `shared-form` | `/ai/shared-form`（開発ビルドのみ） | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 
@@ -77,7 +78,7 @@
 - 説明: minoriへ安全にログインします
 - モジュール: `apps/client/app/routes/login.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/two-factor/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/support/support-note.tsx`、`apps/client/app/two-factor/components.tsx`
 - 見出し: `ことばを育てる場所へ、 おかえりなさい。`、`さん`、`ログイン`、`ログイン状態を確認しています…`、`端末の下書きを確認できません`
 - ボタン: `この端末からログアウト`、`すべての端末からログアウト`、`もう一度確認する`
 - ラベル: `パスワード`、`メールアドレス`、`現在のパスワード`
@@ -90,7 +91,7 @@
 - 説明: minoriのメールアドレスとパスワードによるアカウント登録
 - モジュール: `apps/client/app/routes/register.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
+- 共通部品: `apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/support/support-note.tsx`
 - 見出し: `アカウントを作成`、`さん`、`ログインしています`、`ログイン状態を確認しています…`、`毎日のことばを、 安心して育てる。`
 - ボタン: `確認メールを再送`
 - ラベル: `お名前`、`パスワード`、`メールアドレス`、`利用規約とプライバシーポリシー`
@@ -104,7 +105,7 @@
 - モジュール: `apps/client/app/routes/settings.tsx`
 - 専用部品: `apps/client/app/retention/components.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/two-factor/components.tsx`
-- 見出し: `プロフィール`、`ログアウト`、`園の利用状況`、`会話の保持期間`、`設定`、`表示テーマ`
+- 見出し: `サポート`、`プロフィール`、`ログアウト`、`園の利用状況`、`会話の保持期間`、`設定`、`表示テーマ`
 - ボタン: `もう一度取得する`、`やめる`
 - ラベル: `新しい保持期間`、`表示テーマを選択`
 - aria-label: —
@@ -344,6 +345,19 @@
 - aria-label: —
 - リンク先: `/`
 
+### `support` — サポート | minori
+
+- パス: `/support`
+- 説明: minoriへのお問い合わせ先と、返答の目安、アカウントの削除の案内
+- モジュール: `apps/client/app/routes/support.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/phrase-text.tsx`
+- 見出し: `アカウントの削除`、`お問い合わせ先`、`サポート`、`メールに書いてほしいこと`、`規約とポリシー`
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: `/`、`/settings`
+
 ### `not-found` — ページが見つかりません | minori
 
 - パス: `/*`
@@ -573,7 +587,7 @@
 
 ### `apps/client/app/phrase-text.tsx`
 
-- 使う画面: `garden-application`、`geki`、`home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`ops`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`verify-email`、`youroku`
+- 使う画面: `garden-application`、`geki`、`home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`ops`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`support`、`usage`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -605,6 +619,15 @@
 - ボタン: `この版に戻す`、`この編集で上書き`、`コピー`、`をコピー`、`園内に共有`、`管理者に共有`、`共有を解除`、`破棄`、`版を保存`、`保存内容を再読込`
 - ラベル: —
 - aria-label: `下書きの編集と保存`、`共有snapshot`、`再読込前の未保存の編集`
+- リンク先: —
+
+### `apps/client/app/support/support-note.tsx`
+
+- 使う画面: `login`、`register`
+- 見出し: —
+- ボタン: —
+- ラベル: —
+- aria-label: —
 - リンク先: —
 
 ### `apps/client/app/text-generation/copy.ts`

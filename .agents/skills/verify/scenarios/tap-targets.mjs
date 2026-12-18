@@ -1,5 +1,5 @@
 export const feature = "screens";
-export const screens = ["login", "register", "legal", "home", "settings", "youroku"];
+export const screens = ["login", "register", "legal", "support", "home", "settings", "youroku"];
 
 const WIDTHS = Object.freeze([320, 390, 1280]);
 const TOUCH_FLOOR = 44;
@@ -22,6 +22,7 @@ const SIGNED_OUT = Object.freeze([
       { name: "プライバシーポリシー", locator: link(page, "プライバシーポリシー"), floor: TOUCH_FLOOR },
       { name: "同意のチェック", locator: page.getByRole("checkbox"), floor: TOUCH_FLOOR },
       { name: "本文内リンク「ログイン」", locator: link(page, "ログイン"), floor: INLINE_FLOOR },
+      { name: "リンク「サポート」", locator: link(page, "サポート"), floor: TOUCH_FLOOR },
     ],
   },
   {
@@ -31,6 +32,19 @@ const SIGNED_OUT = Object.freeze([
     targets: (page) => [
       { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
       { name: "本文内リンク「新規登録」", locator: link(page, "新規登録"), floor: INLINE_FLOOR },
+      { name: "リンク「サポート」", locator: link(page, "サポート"), floor: TOUCH_FLOOR },
+    ],
+  },
+  {
+    screen: "support",
+    path: "/support",
+    ready: (page) => link(page, "メールで問い合わせる"),
+    targets: (page) => [
+      { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
+      { name: "リンク「メールで問い合わせる」", locator: link(page, "メールで問い合わせる"), floor: TOUCH_FLOOR },
+      { name: "本文内リンク「設定」", locator: link(page, "設定"), floor: INLINE_FLOOR },
+      { name: "利用規約", locator: link(page, "利用規約"), floor: TOUCH_FLOOR },
+      { name: "プライバシーポリシー", locator: link(page, "プライバシーポリシー"), floor: TOUCH_FLOOR },
     ],
   },
   {

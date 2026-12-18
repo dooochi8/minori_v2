@@ -84,6 +84,16 @@ provider 名は、提出する build が本番で実際に使うものだけを�
 - サインインが必要: はい。ユーザー名は審査用アカウントのメールアドレス、パスワードは App Store Connect にだけ入れる。
 - 連絡先（名前・電話・メール）: 本人の連絡先を App Store Connect にだけ入れる。
 
+**URL とフィードバックの宛先**
+
+| 項目 | 入れるもの |
+|---|---|
+| フィードバックのメール（Feedback Email、TestFlight のテスト情報） | サポートのページ（`/support`）に出ている問い合わせ先と同じアドレス。この文書にはアドレスを写さない（正本は `apps/client/app/support/contact.ts`） |
+| プライバシーポリシーの URL（入力欄があるとき） | `https://minori-v2.<account-subdomain>.workers.dev/legal/privacy` |
+| サポート URL（App Store の版の情報、G4 の申請で必須） | `https://minori-v2.<account-subdomain>.workers.dev/support`。ログインなしで開け、問い合わせ先のメールアドレスを出す（サポート URL は実際の連絡先につながること、App Store Connect ヘルプ「Platform version information」） |
+
+本番の固定 URL は [リリース](release.md) の表のとおり。独自ドメイン（HIRANO-625）に移ったら、この2つの URL も変える。審査を出す前に、ログアウトした状態のブラウザでサポート URL を開き、問い合わせ先が出ることを確かめる。
+
 ## 審査用のデモ環境を作る
 
 すべて本番環境（HIRANO-731）で本人が行う。実在の園・職員・園児の情報は使わない。
@@ -112,6 +122,8 @@ provider 名は、提出する build が本番で実際に使うものだけを�
 
 - [TestFlight の概要（App Store Connect ヘルプ）](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/)
 - [外部テスターを招待する](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/)
+- [テスト情報を入力する（Feedback Email）](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-test-information/)
+- [Platform version information（Support URL）](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information)
 - [Privacy manifest files](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)
 - [Complying with Encryption Export Regulations](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations)
 - [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
