@@ -24,7 +24,7 @@ export default async function opsOverview({ page, context, step, login, signedIn
   await step("ops › 園の owner でも「ページが見つかりません」、API も404", { screen: "ops" });
 
   const operator = await seed({ verified: true, name: "検証 運営" });
-  grantOperator(operator);
+  await grantOperator(operator);
   await context.clearCookies();
   expect(await login(operator) === 200, "運営者のログインに失敗した");
   await signedInHome();

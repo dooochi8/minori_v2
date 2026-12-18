@@ -7,7 +7,7 @@ const ORIGINAL_EMAIL = "園庭開放は中止です。振替日は未定です�
 
 export default async function gardenSwitchLeave({ page, step, login, signedInHome, seed, joinGarden, expect }) {
   const user = await seed({ verified: true, garden: OWNED, role: "owner" });
-  const joined = joinGarden(user, { garden: JOINED, role: "member" });
+  const joined = await joinGarden(user, { garden: JOINED, role: "member" });
   expect(await login(user) === 200, "2つの園に所属する利用者のログインに失敗した");
   await signedInHome();
 

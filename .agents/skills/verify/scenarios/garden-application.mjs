@@ -31,7 +31,7 @@ export default async function gardenApplication({ page, context, step, login, si
   await step("garden-application › 申請すると「審査中」になり、2件目は申請できない", { screen: "garden-application" });
 
   const operator = await seed({ verified: true, name: "検証 運営" });
-  grantOperator(operator);
+  await grantOperator(operator);
   await context.clearCookies();
   expect(await login(operator) === 200, "運営者のログインに失敗した");
   await signedInHome();

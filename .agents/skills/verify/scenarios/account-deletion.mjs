@@ -20,7 +20,7 @@ async function apiStatus(page, path) {
 export default async function accountDeletion({ page, context, step, login, signedInHome, seed, addMember, expect }) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const member = await seed({ verified: true, name: "検証 退会者" });
-  addMember(member, owner.garden, "member");
+  await addMember(member, owner.garden, "member");
 
   expect(await login(owner) === 200, "園長のログインに失敗した");
   await signedInHome();

@@ -114,7 +114,7 @@ async function failureDisplays(page) {
 async function signInAs({ page, seed, addMember, login, signedInHome, expect }, role) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: `検証 ${WALK_ROLE_NAMES.owner}` });
   const user = role === "owner" ? owner : await seed({ verified: true, name: `検証 ${WALK_ROLE_NAMES[role]}` });
-  if (user !== owner) addMember(user, owner.garden, role);
+  if (user !== owner) await addMember(user, owner.garden, role);
   expect(await login(user) === 200, `${role} のログインに失敗した`);
   await signedInHome();
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();

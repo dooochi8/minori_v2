@@ -21,7 +21,7 @@ export default async function opsQuotaGrants({ page, context, run, step, login, 
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const operator = await seed({ verified: true, name: "検証 運営" });
-  grantOperator(operator);
+  await grantOperator(operator);
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
   await signedInHome();
