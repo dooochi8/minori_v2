@@ -295,6 +295,15 @@
 | 2026-12-17 | HIRANO-762 | cross-process-sqlite-write | drive の seed が別プロセスの wrangler d1 execute --local で、起動中の API と同じローカル D1 の SQLite を書いていたため、書き込みが重なると待たずに SQLITE_BUSY で落ちた（CI）。seed を run ごとのトークンで守った API の D1 窓口経由にし、drive の D1 を書くプロセスを API の1つにした。drive のコードに d1 execute が戻るのを tests/drive-scenario-guards.test.mjs で止めた（直す前の verify-app.mjs で検査が失敗、直した後に通過を確認） | ルール化 HIRANO-762 |
 | 2026-12-17 | HIRANO-708 | guard-misses-equivalent-forms | useRef の目印の検査が、書き込みより後ろのどこかに戻す finally があれば通し、間の早期 return・例外・分岐の経路と、条件付きで戻す finally、関係のない Promise の .finally、同じ名前の別の変数、許容した目印への新しい書き込みを見逃した（thermos の2本と Opus のレビュー）。変えた直後の try/finally を求め、名前でなく宣言で照合し、許容を件数にした | ルール化待ち HIRANO-737 |
 | 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
+| 2026-12-17 | HIRANO-766 | copy-change-missed-references | 自動マージの例外を依頼の共通手順だけに足し、マージの正本 docs/github.md と github-workflow スキル、handoff-brief の description・skills.md・parallel-sessions.md の説明を古いまま残した（Opus のレビュー） | ルール化待ち HIRANO-747 |
+| 2026-12-17 | HIRANO-766 | exception-after-instruction | 工程8で「Draft を外して自動マージを予約する」を先に書き、ルールを足す PR の例外を後ろに置いたうえ、範囲を「文書を変える PR」にして lint・harness のルール追加を漏らした（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | import-time-file-read | handoff-brief がモジュールの読み込み時に手順書を読んだため、ブロックが崩れると import した fuzz-release の試験まで落ち、CLI も ✖ と終了コードを返せなかった。初回の render で読み、run で ✖ にした（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | lf-only-parse | 手順書から基本指示を取り出す正規表現が LF だけを前提にし、CRLF で取り出すと「ブロックがない」で落ちた。改行をそろえてから読み、CRLF の試験を足した（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | vacuous-test | 原文との一致の試験が同じファイルを同じ関数で2回読んで比べるだけで、原文の書き換えを1行しか検出しなかった。所有者の原文の全文を期待値にした。修正前に失敗・修正後に通過を確認（「120点」を「110点」に変えると、修正前の試験は18件すべて通り、修正後は2件が落ちる）（Opus のレビュー） | ルール化待ち HIRANO-767 |
+| 2026-12-17 | HIRANO-766 | unnamed-block-select | 書式のブロックを「最初の ```text」という位置で選び、ブロックの順番に頼っていた。request-format の名前で選ぶようにした（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | unstated-check-method | 「送る前に、冒頭に入っているかを確かめる」とだけ書き、handoff-brief を通らない途中の連絡で確かめる方法を書かなかった（Opus のレビュー） | 記録 |
+| 2026-12-17 | HIRANO-766 | planned-paths-drift | Linear の変更予定パスに、実際に変えた tests/fuzz-release.test.mjs や docs/github.md などがなかった（Opus のレビュー） | 一回限り |
+| 2026-12-17 | HIRANO-766 | untested-branch | 基本指示を読めないときの ✖ の分岐に試験がなく、render 全体を try で包んだため別の例外まで同じ ✖ に変えていた。読み込みだけを包み、読めない場合の試験を足した（thermo-nuclear の自己レビュー） | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲
 

@@ -13,6 +13,21 @@ const REQUIRED = Object.freeze(["issue", "title", "reservation", "paths", "undra
 
 const LINEAR_ISSUE_URL = "https://linear.app/dooochi/issue/";
 
+const REQUEST_PROCEDURE = new URL("../docs/harness/request-procedure.md", import.meta.url);
+
+export function baseInstructionOf(procedure) {
+  const block = procedure.replaceAll("\r\n", "\n").match(/^```text base-instruction\n([\s\S]*?)\n```$/mu);
+  if (block === null) throw new Error("docs/harness/request-procedure.md に ```text base-instruction のブロックがない。");
+  return block[1];
+}
+
+let baseInstructionCache;
+
+export function baseInstruction() {
+  baseInstructionCache ??= baseInstructionOf(readFileSync(REQUEST_PROCEDURE, "utf8"));
+  return baseInstructionCache;
+}
+
 function partnersOf(spec) {
   return spec.parallelWith === undefined ? [] : [spec.parallelWith].flat();
 }
@@ -71,10 +86,12 @@ function cautions(spec) {
   ];
 }
 
-export function render(spec) {
+export function render(spec, instruction = baseInstruction()) {
   const notes = cautions(spec);
   return [
-    `/poteto-mode ${spec.issue} ${spec.title}`,
+    instruction,
+    "",
+    `${spec.issue} ${spec.title}`,
     `Linear: ${LINEAR_ISSUE_URL}${spec.issue}`,
     `予約番号: ${spec.reservation}`,
     "この件だけの注意:",
@@ -87,7 +104,7 @@ function trackedFiles() {
   return execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
 }
 
-export function run(argv, { log = console.log, error = console.error, files = trackedFiles(), readSpec = (file) => JSON.parse(readFileSync(file, "utf8")) } = {}) {
+export function run(argv, { log = console.log, error = console.error, files = trackedFiles(), readSpec = (file) => JSON.parse(readFileSync(file, "utf8")), readInstruction = baseInstruction } = {}) {
   if (argv.length !== 1) {
     error("使い方: node scripts/handoff-brief.mjs <依頼の項目を書いた JSON>");
     return 2;
@@ -98,7 +115,14 @@ export function run(argv, { log = console.log, error = console.error, files = tr
     for (const problem of problems) error(`✖ ${problem}`);
     return 1;
   }
-  log(render(spec));
+  let instruction;
+  try {
+    instruction = readInstruction();
+  } catch (failure) {
+    error(`✖ 基本指示を読めない: ${failure.message}`);
+    return 1;
+  }
+  log(render(spec, instruction));
   return 0;
 }
 

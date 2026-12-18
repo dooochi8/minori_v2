@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { render, run, validate } from "../scripts/handoff-brief.mjs";
+import { baseInstruction, baseInstructionOf, render, run, validate } from "../scripts/handoff-brief.mjs";
+
+const OWNER_BASE_INSTRUCTION = `/poteto-mode このアプリに全てを賭けています。100点ではなく120点の仕事で、実証的に改善してください。
+- 改善の効果は、数字・テスト結果・画面で示す（推測で「良くなった」と言わない）
+- 検証は 検証Skill・e2eテスト・Fuzzing で行い、効く機能は形式検証も使う
+- CIが最後の関門。CIが緑で、自己レビューの指摘がすべて片付いたPRだけ自動でマージしてよい
+- たまに落ちるテストは再実行でごまかさず、原因を直すPRを先に出す
+- 画面が変わるPRには操作動画を付ける
+- 新しいルールや仕様を足すPRは自動でマージせず、私の確認を待つ
+- 外部のライブラリやスキルは中身を読んでから、バージョンを固定して入れる`;
 
 const example = JSON.parse(await readFile(new URL("../.agents/skills/handoff-brief/example.json", import.meta.url), "utf8"));
 const files = ["scripts/stack-sync.mjs", "scripts/verify-app.mjs", "docs/github.md", "package.json", ".agents/skills/verify/SKILL.md"];
@@ -20,18 +29,47 @@ function cautionsOf(text) {
 test("スキルの例は検査を通り、依頼の共通手順の数行の形で出す", () => {
   const { code, out, err } = runWith(example);
   assert.equal(code, 0, err.join("\n"));
-  assert.match(out, /^\/poteto-mode HIRANO-512 積み重ねた PR の追従を自動にする\nLinear: https:\/\/linear\.app\/dooochi\/issue\/HIRANO-512\n予約番号: なし\nこの件だけの注意:\n- /u);
+  assert.ok(out.startsWith(`${baseInstruction()}\n\nHIRANO-512 積み重ねた PR の追従を自動にする\n`), out);
+  assert.match(out, /\nHIRANO-512 積み重ねた PR の追従を自動にする\nLinear: https:\/\/linear\.app\/dooochi\/issue\/HIRANO-512\n予約番号: なし\nこの件だけの注意:\n- /u);
   assert.match(cautionsOf(out), /HIRANO-516 が別のセッションで同時に進んでいる（変更予定パス：`scripts\/verify-app\.mjs`/u);
   assert.match(cautionsOf(out), /- 画面の変更はない。/u);
 });
 
 test("依頼の共通手順の書式と、出力の形が一致する", async () => {
   const procedure = await readFile(new URL("../docs/harness/request-procedure.md", import.meta.url), "utf8");
-  const format = procedure.match(/```text\n([\s\S]*?)```/u)[1];
-  const escaped = format.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
-  const pattern = escaped.replace("HIRANO-N", "HIRANO-\\d+").replace("タイトル", ".+").replaceAll(/<[^>]+>/gu, ".+").replace("…", "[^\\n]+(?:\\n- [^\\n]+)*");
+  const format = procedure.match(/```text request-format\n([\s\S]*?)```/u)[1];
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  const pattern = escape(format).replace("<基本指示>", escape(baseInstruction())).replace("HIRANO-N", "HIRANO-\\d+").replace("タイトル", ".+").replaceAll(/<[^>]+>/gu, ".+").replace("…", "[^\\n]+(?:\\n- [^\\n]+)*");
   assert.match(render(example), new RegExp(`^${pattern}$`, "u"));
   assert.match(render({ ...example, parallelWith: undefined, notes: undefined }), new RegExp(`^${pattern}$`, "u"));
+});
+
+test("基本指示は所有者の原文のままで、依頼文の冒頭に1回だけ入る", () => {
+  assert.equal(baseInstruction(), OWNER_BASE_INSTRUCTION);
+  for (const spec of [example, { ...example, undraft: false, parallelWith: undefined, notes: undefined }]) {
+    const text = render(spec);
+    assert.ok(text.startsWith(`${OWNER_BASE_INSTRUCTION}\n\n${spec.issue} ${spec.title}\n`), text);
+    assert.equal(text.match(/\/poteto-mode/gu).length, 1, text);
+  }
+});
+
+test("依頼の共通手順が CRLF でも、基本指示を同じ文で取り出す", async () => {
+  const procedure = await readFile(new URL("../docs/harness/request-procedure.md", import.meta.url), "utf8");
+  assert.equal(baseInstructionOf(procedure.replaceAll("\n", "\r\n")), OWNER_BASE_INSTRUCTION);
+});
+
+test("依頼の共通手順に基本指示のブロックがなければ、黙って空にせず止める", () => {
+  assert.throws(() => baseInstructionOf("# 依頼の共通手順\n\n```text request-format\nHIRANO-N タイトル\n```\n"), /base-instruction/u);
+});
+
+test("基本指示を読めなければ、依頼文を出さずに ✖ と終了コード 1 で止まる", () => {
+  const out = [];
+  const err = [];
+  const readInstruction = () => baseInstructionOf("# 依頼の共通手順\n");
+  const code = run(["spec.json"], { log: (line) => out.push(line), error: (line) => err.push(line), files, readSpec: () => example, readInstruction });
+  assert.equal(code, 1);
+  assert.deepEqual(out, []);
+  assert.match(err.join("\n"), /^✖ 基本指示を読めない: .*base-instruction/u);
 });
 
 test("手順そのものは出さず、共通手順の文書に任せる", () => {
