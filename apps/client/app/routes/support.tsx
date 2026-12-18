@@ -1,13 +1,7 @@
 import { CONSENT_DOCUMENTS } from "@minori/contracts";
 
 import { PhraseText } from "../phrase-text";
-import {
-  CONTACT_ADDRESS,
-  SUPPORT_MAIL_ITEMS,
-  SUPPORT_PRIVACY_NOTE,
-  SUPPORT_REPLY_GUIDE,
-  supportMailtoHref,
-} from "../support/contact";
+import { CONTACT_ADDRESS, CONTACT_MAILTO, SUPPORT_COMPOSE_MAILTO, SUPPORT_MAIL_ITEMS, SUPPORT_PRIVACY_NOTE } from "../support/contact";
 import "../legal/styles.css";
 import "../support/styles.css";
 
@@ -28,9 +22,11 @@ export default function Support() {
 
         <section aria-labelledby="support-contact-title">
           <h2 id="support-contact-title">お問い合わせ先</h2>
-          <p className="support-page__address"><a href={`mailto:${CONTACT_ADDRESS}`}>{CONTACT_ADDRESS}</a></p>
-          <a className="primary-link support-page__compose" href={supportMailtoHref()}>メールで問い合わせる</a>
-          <p>{SUPPORT_REPLY_GUIDE}</p>
+          <p className="support-page__address"><a href={CONTACT_MAILTO}>{CONTACT_ADDRESS}</a></p>
+          <div className="session-entry__actions">
+            <a className="primary-link" href={SUPPORT_COMPOSE_MAILTO}>メールで問い合わせる</a>
+          </div>
+          <p>通常は2営業日以内（土日祝日を除く）を目安にお返事します。即時の対応はお約束できません。</p>
         </section>
 
         <section aria-labelledby="support-mail-title">
@@ -40,7 +36,7 @@ export default function Support() {
               <li key={item.label}><strong>{item.label}</strong>（{item.hint}）</li>
             ))}
           </ul>
-          <p className="support-page__caution">{SUPPORT_PRIVACY_NOTE}画面の写真を添えるときも、個人が分かる部分が写らないようにしてください。</p>
+          <p className="support-page__caution">{SUPPORT_PRIVACY_NOTE}</p>
         </section>
 
         <section aria-labelledby="support-deletion-title">
@@ -50,11 +46,16 @@ export default function Support() {
 
         <section aria-labelledby="support-documents-title">
           <h2 id="support-documents-title">規約とポリシー</h2>
-          <ul className="support-page__documents">
-            <li><a href={CONSENT_DOCUMENTS.terms.path}>{CONSENT_DOCUMENTS.terms.title}</a></li>
-            <li><a href={CONSENT_DOCUMENTS.privacy.path}>{CONSENT_DOCUMENTS.privacy.title}</a></li>
-          </ul>
+          <p className="support-page__links">
+            <a href={CONSENT_DOCUMENTS.terms.path}>{CONSENT_DOCUMENTS.terms.title}</a>
+            <a href={CONSENT_DOCUMENTS.privacy.path}>{CONSENT_DOCUMENTS.privacy.title}</a>
+          </p>
         </section>
+
+        <div className="session-entry__actions">
+          <a className="secondary-link" href="/login">ログイン画面へ</a>
+          <a className="secondary-link" href="/">ホームへ</a>
+        </div>
       </article>
     </main>
   );

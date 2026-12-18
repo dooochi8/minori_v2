@@ -183,6 +183,7 @@
         ],
         "ariaLabels": [],
         "links": [
+          "/support",
           "/usage"
         ]
       }
@@ -1172,6 +1173,7 @@
         "ariaLabels": [],
         "links": [
           "/",
+          "/login",
           "/settings"
         ]
       }
@@ -1999,7 +2001,9 @@
         "buttons": [],
         "labels": [],
         "ariaLabels": [],
-        "links": []
+        "links": [
+          "/support"
+        ]
       }
     },
     {

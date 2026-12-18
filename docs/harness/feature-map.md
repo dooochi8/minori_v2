@@ -109,7 +109,7 @@
 - ボタン: `もう一度取得する`、`やめる`
 - ラベル: `新しい保持期間`、`表示テーマを選択`
 - aria-label: —
-- リンク先: `/usage`
+- リンク先: `/support`、`/usage`
 
 ### `usage` — 利用状況 | minori
 
@@ -356,7 +356,7 @@
 - ボタン: —
 - ラベル: —
 - aria-label: —
-- リンク先: `/`、`/settings`
+- リンク先: `/`、`/login`、`/settings`
 
 ### `not-found` — ページが見つかりません | minori
 
@@ -628,7 +628,7 @@
 - ボタン: —
 - ラベル: —
 - aria-label: —
-- リンク先: —
+- リンク先: `/support`
 
 ### `apps/client/app/text-generation/copy.ts`
 

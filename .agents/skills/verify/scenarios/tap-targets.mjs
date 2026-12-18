@@ -41,10 +41,13 @@ const SIGNED_OUT = Object.freeze([
     ready: (page) => link(page, "メールで問い合わせる"),
     targets: (page) => [
       { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
+      { name: "問い合わせ先のアドレス", locator: page.getByRole("link", { name: /@/u }), floor: TOUCH_FLOOR },
       { name: "リンク「メールで問い合わせる」", locator: link(page, "メールで問い合わせる"), floor: TOUCH_FLOOR },
       { name: "本文内リンク「設定」", locator: link(page, "設定"), floor: INLINE_FLOOR },
       { name: "利用規約", locator: link(page, "利用規約"), floor: TOUCH_FLOOR },
       { name: "プライバシーポリシー", locator: link(page, "プライバシーポリシー"), floor: TOUCH_FLOOR },
+      { name: "リンク「ログイン画面へ」", locator: link(page, "ログイン画面へ"), floor: TOUCH_FLOOR },
+      { name: "リンク「ホームへ」", locator: link(page, "ホームへ"), floor: TOUCH_FLOOR },
     ],
   },
   {
@@ -86,6 +89,7 @@ const SIGNED_IN = Object.freeze([
       { name: "利用規約", locator: link(page, "利用規約"), floor: TOUCH_FLOOR },
       { name: "プライバシーポリシー", locator: link(page, "プライバシーポリシー"), floor: TOUCH_FLOOR },
       { name: "表示テーマ「ライト」", locator: page.getByRole("radio", { name: /^ライト/u }), floor: TOUCH_FLOOR },
+      { name: "リンク「サポートを開く」", locator: link(page, "サポートを開く"), floor: TOUCH_FLOOR },
     ],
   },
   {

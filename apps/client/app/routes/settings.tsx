@@ -10,7 +10,6 @@ import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
 import { canManageAnyGarden, selectedOwnedGarden } from "../garden-model";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
-import { SUPPORT_PATH } from "../support/contact";
 
 export function meta() {
   return [
@@ -109,8 +108,8 @@ export default function Settings() {
         <section className="settings-card" aria-labelledby="support-settings-title">
           <div>
             <h2 id="support-settings-title">サポート</h2>
-            <p>使い方のご相談や不具合のお知らせは、メールで受け付けています。問い合わせ先と返答の目安を確認できます。</p>
-            <Link className="secondary-button settings-card__link" to={SUPPORT_PATH}>サポートを開く</Link>
+            <p>問い合わせ先のメールアドレスと返答の目安、メールに書いてほしいことを確認できます。</p>
+            <Link className="secondary-button settings-card__link" to="/support">サポートを開く</Link>
           </div>
         </section>
 

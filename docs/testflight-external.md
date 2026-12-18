@@ -2,7 +2,7 @@
 
 園の職員を外部テスターとして TestFlight で配り、園ベータ（G3）を始めるための準備と、TestFlight App Review（外部テスターの審査）に出す情報をまとめる（HIRANO-732）。要件は [07 リリースと移行](requirements/v0.7/07-release-migration.md) の「Apple配布の違い」と G3。Xcode での build と署名は [iOS実機・Simulator検証](ios-device-validation.md)、提出のタグは [リリースと戻し方](release.md) の `ios-*` を使う。
 
-本番 App Store 審査への提出と、App Store の掲載情報（スクリーンショット・年齢区分・App のプライバシーの申告など）はこの文書の範囲外で、申請前（G4）に別イシューで扱う。
+本番 App Store 審査への提出と、App Store の掲載情報（スクリーンショット・年齢区分・App のプライバシーの申告など）はこの文書の範囲外で、申請前（G4）に別イシューで扱う。ただし、外部審査と共通に使うサポート URL とプライバシーポリシー URL の値だけは、下の「URL とフィードバックの宛先」に置く。
 
 ## アプリに入れたもの
 
