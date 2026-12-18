@@ -4,7 +4,7 @@ import { readConversationRetention } from "../retention/conversation-retention.j
 import {
   runLocalAiDispatchWorker,
   type LocalDispatchOutcome,
-  type LocalSyntheticProviderContext,
+  type DispatchProviderContext,
 } from "./dispatch-worker.js";
 import type { ProviderAdapter } from "./provider.js";
 import { systemClock } from "../../platform/clock.js";
@@ -20,9 +20,9 @@ export interface WorkerAiDispatchOptions {
   readonly database: D1Database;
   readonly bucket?: R2Bucket;
   readonly maxBatches: WorkerAiDispatchBatches;
-  readonly provider: (context: LocalSyntheticProviderContext) => ProviderAdapter;
-  readonly providerCost: (context: LocalSyntheticProviderContext) => ProviderCostQuote;
-  readonly runnable: (context: LocalSyntheticProviderContext) => boolean;
+  readonly provider: (context: DispatchProviderContext) => ProviderAdapter;
+  readonly providerCost: (context: DispatchProviderContext) => ProviderCostQuote;
+  readonly runnable: (context: DispatchProviderContext) => boolean;
 }
 
 export interface WorkerAiDispatchSummary {
@@ -33,7 +33,7 @@ export interface WorkerAiDispatchSummary {
 const OUTCOMES: readonly LocalDispatchOutcome[] = ["completed", "failed", "unknown", "released", "contended", "skipped", "error"];
 const PROGRESS_OUTCOMES: readonly LocalDispatchOutcome[] = ["completed", "failed", "unknown"];
 
-async function reservedUserCredits(database: D1Database, context: LocalSyntheticProviderContext): Promise<number> {
+async function reservedUserCredits(database: D1Database, context: DispatchProviderContext): Promise<number> {
   const reservation = await createD1UsageRepository(database).getReservationForRun(context.runId, context.organizationId);
   if (reservation === null) throw new Error("AI_RESERVATION_NOT_FOUND");
   return reservation.reservedUserCredits;

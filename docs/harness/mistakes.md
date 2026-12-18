@@ -297,6 +297,10 @@
 | 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
 | 2026-12-18 | HIRANO-770 | vacuous-test | mailto の試験が件名と本文を URL.searchParams で読み、+ を空白に戻すため、空白を + にする符号化でも通った（Opus のレビュー役）。手で ? と & を分けて decodeURIComponent で読み、ASCII だけで + を含まないことも確かめた。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-18 | HIRANO-770 | literal-path-for-feature-map | リンク先の /support を定数 SUPPORT_PATH にしたため、文字列だけを拾う feature-map の生成からリンク先が抜けた（thermos のコード品質担当）。既存の画面と同じく文字列で書いた | 記録 |
+| 2026-12-18 | HIRANO-672 | build-output-skew | 合成モードの AI 設定を apps/api の dist から作る一方、Worker は wrangler が src から組むため、dist が古いと設定全体が不正になり AI が黙って閉じる（thermos 2本と Opus の共通 Medium）。launch で apps/api を tsc -b してから読み、関数がなければ止める形に直した | 記録 |
+| 2026-12-18 | HIRANO-672 | conflated-state-kinds | readAiWorkerRuntime が AI の env の「未設定」と「不正」を undefined 1つに潰し、呼び出し側が env を見直して区別を作り直していた（thermos 保守性 M3） | ルール化待ち HIRANO-728 |
+| 2026-12-18 | HIRANO-672 | implicit-numeric-coupling | 合成 Provider の原価見積もり（domain の 1）と予約原価（transport の 100）が別の層に数字で置かれ、見積もりを上げると合成モードが黙って閉じる（thermos 保守性 M2）。予約と上限を見積もりから作る形にして domain へ寄せた | 記録 |
+| 2026-12-18 | HIRANO-672 | untested-branch | 合成モードの env そのもので受付から完了まで通す試験がなく、別の値の設定でしか通していなかった（Opus M2） | ルール化待ち HIRANO-717 |
 | 2026-12-18 | HIRANO-769 | heterogeneous-literal | Swift の辞書リテラルに String と [String: String] を混ぜ、型注釈なしで Any の引数へ渡していた（Opus のレビュー。クラウドに Swift がなくコンパイルで気づけない）。[String: Any] を明示した | 記録 |
 | 2026-12-18 | HIRANO-769 | keychain-token-overwritten-clear | Session 確認の signed_out とログアウトで、Keychain の「今の」Token を無条件に消し、要求の途中で別のログインが保存した Token まで消えた。一時的な読み取り失敗でも消していた（Opus と thermos のバグ担当）。要求に使った Token のときだけ1つの lock の中で消し、読めないときは消さない形にして XCTest を足した | 記録 |
 | 2026-12-18 | HIRANO-769 | registry-insert-after-start | plugin が Task を作ってから要求 ID を登録し、すぐ終わる要求の登録が残った（Opus のレビュー）。先に予約してから Task を始める形にした | 記録 |

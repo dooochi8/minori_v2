@@ -24,7 +24,6 @@ import {
   REPAIRABLE_FAILURE_REASONS,
   type ProviderAdapter,
   type ProviderCapability,
-  type ProviderRequest,
   type ProviderResult,
 } from "./provider.js";
 import { readCurrentAiDispatchPrincipalState } from "./authorization.js";
@@ -44,14 +43,14 @@ export type LocalDispatchOutcome =
   | "skipped"
   | "error";
 
-export interface LocalSyntheticProviderContext {
+export interface DispatchProviderContext {
   readonly runId: string;
   readonly organizationId: string;
   readonly featureId: string;
   readonly attempt: DurableAttempt;
 }
 
-export interface LocalDispatchContext extends LocalSyntheticProviderContext {
+export interface LocalDispatchContext extends DispatchProviderContext {
   readonly now: string;
   readonly inputJson: string;
 }
@@ -67,21 +66,19 @@ export interface LocalAiDispatchWorkerOptions {
   readonly maxCandidates: number;
   readonly leaseDurationMs: number;
   readonly maxOutputTokens: number;
-  readonly consumedUserCredits: number | ((context: LocalSyntheticProviderContext) => number | Promise<number>);
+  readonly consumedUserCredits: number | ((context: DispatchProviderContext) => number | Promise<number>);
   /** A server-selected result retention expiry; never inferred by the worker. */
   readonly resultRetentionExpiresAt: (
     context: LocalDispatchContext,
   ) => string | Promise<string>;
-  /** Optional versioned synthetic Usage quote. Missing or invalid means unknown. */
   readonly providerCost?:
     | ProviderCostQuote
     | ((context: LocalDispatchContext) => ProviderCostQuote);
-  /** Optional local adapter factory. The default is deterministic and offline. */
-  readonly provider?:
+  readonly provider:
     | ProviderAdapter
-    | ((context: LocalSyntheticProviderContext) => ProviderAdapter);
+    | ((context: DispatchProviderContext) => ProviderAdapter);
   readonly requiredCapabilities?: ReadonlySet<ProviderCapability>;
-  readonly runnable?: (context: LocalSyntheticProviderContext) => boolean;
+  readonly runnable?: (context: DispatchProviderContext) => boolean;
 }
 
 export interface LocalDispatchRecord {
@@ -95,30 +92,6 @@ export interface LocalAiDispatchWorkerReport {
   readonly candidates: number;
   readonly records: readonly LocalDispatchRecord[];
   readonly counts: Readonly<Record<LocalDispatchOutcome, number>>;
-}
-
-/**
- * A deterministic, offline-only ProviderAdapter for local worker verification.
- * It does not call a network, inspect secrets, or claim production quality.
- */
-export function createDeterministicSyntheticProvider(
-  context: LocalSyntheticProviderContext,
-): ProviderAdapter {
-  const providerId = context.attempt.providerId;
-  const modelId = context.attempt.modelId;
-  return {
-    id: providerId,
-    modelId,
-    capabilities: new Set<ProviderCapability>(["text"]),
-    async execute(request: ProviderRequest): Promise<ProviderResult> {
-      return {
-        kind: "succeeded",
-        delivery: "complete",
-        output: `local-synthetic:${request.runId}:${request.attemptNumber}:${request.input.length}`,
-        providerRequestId: `local:${request.runId}:${request.attemptNumber}`,
-      };
-    },
-  };
 }
 
 export async function runLocalAiDispatchWorker(
@@ -740,7 +713,7 @@ async function releaseCancelledBeforeProvider(
 
 function isRunnable(
   runnable: NonNullable<LocalAiDispatchWorkerOptions["runnable"]>,
-  context: LocalSyntheticProviderContext,
+  context: DispatchProviderContext,
 ): boolean {
   try {
     return runnable(context) === true;
@@ -932,14 +905,10 @@ function currentPrincipalRequest(run: AiRun, now: string) {
 
 function resolveProvider(
   provider: LocalAiDispatchWorkerOptions["provider"],
-  context: LocalSyntheticProviderContext,
+  context: DispatchProviderContext,
 ): ProviderAdapter | null {
   try {
-    return provider === undefined
-      ? createDeterministicSyntheticProvider(context)
-      : typeof provider === "function"
-        ? provider(context)
-        : provider;
+    return typeof provider === "function" ? provider(context) : provider;
   } catch {
     return null;
   }
@@ -1115,13 +1084,13 @@ function validateOptions(options: LocalAiDispatchWorkerOptions): void {
   }
 }
 
-function dispatchContext(run: AiRun, attempt: DurableAttempt): LocalSyntheticProviderContext {
+function dispatchContext(run: AiRun, attempt: DurableAttempt): DispatchProviderContext {
   return { runId: run.id, organizationId: run.organizationId, featureId: run.featureId, attempt };
 }
 
 async function resolveConsumedUserCredits(
   consumed: LocalAiDispatchWorkerOptions["consumedUserCredits"],
-  context: LocalSyntheticProviderContext,
+  context: DispatchProviderContext,
 ): Promise<number> {
   const credits = typeof consumed === "function" ? await consumed(context) : consumed;
   if (!Number.isSafeInteger(credits) || credits < 0) throw new Error("consumedUserCredits must be a non-negative safe integer");
