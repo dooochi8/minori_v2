@@ -164,6 +164,8 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 
 ### 本番の受入
 
+この表の各行は、[外部ベータ前の確認表](beta-readiness.md)の BR-72〜BR-76 と BR-32 に本人の手順として写してある。結果はそちらの行と HIRANO-731 に書く。
+
 | 確認 | 期待値 |
 |---|---|
 | `/`・SPA のルート | 200 `text/html` |
