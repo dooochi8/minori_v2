@@ -27,7 +27,7 @@ screens: ops
 
 Preconditions:
 
-- `launch` 済み。シナリオが owner と運営者を `seed` し、運営者は `grantOperator(利用者)` で運営者表に入れる。
+- `launch` 済み。シナリオが owner と運営者を `seed` し、運営者は `await grantOperator(利用者)` で運営者表に入れる。
 
 - **到達と拒否。** `node scripts/verify-app.mjs run ops-overview`。未ログインと owner では「ページが見つかりません」と API の404、運営者では4つの表、「最新の情報を取得」で前回の閲覧の `ops.overview.view` が監査ログに1行増えることを残す。
 - **AI App の停止・再開。** `node scripts/verify-app.mjs run ops-feature-suspensions`。理由なしは入力を求め、「メール返信」を止めると園の行と監査ログに残り、owner のホームでは「一時停止中」、`/ai/mail` の生成ボタン「返信文面を生成（一時停止中）」は押せない。「使えるように戻す」でホームのリンクが戻る。

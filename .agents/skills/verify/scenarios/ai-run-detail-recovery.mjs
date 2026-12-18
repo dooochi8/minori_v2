@@ -39,7 +39,7 @@ export default async function aiRunDetailRecovery({ page, step, login, signedInH
   await expectNoInternalTerms();
   await step("所属していない園を指定 → 表示できないと一覧へのリンク", { screen: "run" });
 
-  joinGarden(user, { garden: "検証わかば園", role: "member" });
+  await joinGarden(user, { garden: "検証わかば園", role: "member" });
   detailRequests = 0;
   await page.goto(MISSING_RUN);
   await page.getByRole("alert").getByRole("heading", { name: "どの園のAI結果か分かりません", exact: true }).waitFor();

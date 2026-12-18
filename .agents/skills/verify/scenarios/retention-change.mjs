@@ -27,7 +27,7 @@ export default async function retentionChange({ page, context, run, step, login,
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const member = await seed({ verified: true, name: "検証 保育士" });
-  addMember(member, owner.garden, "member");
+  await addMember(member, owner.garden, "member");
 
   await signIn(page, context, login, signedInHome, owner, expect);
   const card = page.getByRole("region", { name: "会話の保持期間" });
