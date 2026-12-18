@@ -297,6 +297,10 @@
 | 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
 | 2026-12-18 | HIRANO-770 | vacuous-test | mailto の試験が件名と本文を URL.searchParams で読み、+ を空白に戻すため、空白を + にする符号化でも通った（Opus のレビュー役）。手で ? と & を分けて decodeURIComponent で読み、ASCII だけで + を含まないことも確かめた。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-18 | HIRANO-770 | literal-path-for-feature-map | リンク先の /support を定数 SUPPORT_PATH にしたため、文字列だけを拾う feature-map の生成からリンク先が抜けた（thermos のコード品質担当）。既存の画面と同じく文字列で書いた | 記録 |
+| 2026-12-18 | HIRANO-672 | build-output-skew | 合成モードの AI 設定を apps/api の dist から作る一方、Worker は wrangler が src から組むため、dist が古いと設定全体が不正になり AI が黙って閉じる（thermos 2本と Opus の共通 Medium）。launch で apps/api を tsc -b してから読み、関数がなければ止める形に直した | 記録 |
+| 2026-12-18 | HIRANO-672 | conflated-state-kinds | readAiWorkerRuntime が AI の env の「未設定」と「不正」を undefined 1つに潰し、呼び出し側が env を見直して区別を作り直していた（thermos 保守性 M3） | ルール化待ち HIRANO-728 |
+| 2026-12-18 | HIRANO-672 | implicit-numeric-coupling | 合成 Provider の原価見積もり（domain の 1）と予約原価（transport の 100）が別の層に数字で置かれ、見積もりを上げると合成モードが黙って閉じる（thermos 保守性 M2）。予約と上限を見積もりから作る形にして domain へ寄せた | 記録 |
+| 2026-12-18 | HIRANO-672 | untested-branch | 合成モードの env そのもので受付から完了まで通す試験がなく、別の値の設定でしか通していなかった（Opus M2） | ルール化待ち HIRANO-717 |
 | 2026-12-18 | HIRANO-774 | checker-skips-unparsed-lines | 確認表の検査が、ID が全角ハイフンや小文字の行、列の足りない行、2つ目以降の表の見出し、節の外の手順を黙って読み飛ばした（Opus と thermos のレビュー） | 文章のみ: 表の書式は文書ごとに違い、共通の検査にできない。新しい表の検査は、読めない行を失敗にする試験を置く |
 | 2026-12-18 | HIRANO-774 | docs-claims-unverified-behavior | 確認表に、読まずに書いた手順と状態があった（毎時のバックアップ、bootstrap-owner の --remote 抜け、本番 migration 0036 の抜け）（Opus のレビュー） | ルール化待ち HIRANO-724 |
 | 2026-12-18 | HIRANO-774 | unconfined-repo-path | 証跡のパスに `..` やディレクトリを書いても、存在すれば済として通った（thermos のレビュー） | 記録 |

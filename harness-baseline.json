@@ -39,14 +39,8 @@
       "/**": 2
     },
     "apps/api/src/domain/ai/dispatch-worker.ts": {
-      "* A deterministic, offline-only ProviderAdapter for local worker verification.": 1,
-      "* It does not call a network, inspect secrets, or claim production quality.": 1,
-      "*/": 1,
-      "/**": 1,
       "/** A server-selected result retention expiry; never inferred by the worker. */": 1,
       "/** Explicit UTC clock; tests and local harnesses must provide this seam. */": 1,
-      "/** Optional local adapter factory. The default is deterministic and offline. */": 1,
-      "/** Optional versioned synthetic Usage quote. Missing or invalid means unknown. */": 1,
       "/** Required only for explicitly configured image features. */": 1,
       "/** The local D1 binding. No Queue, remote binding, or HTTP route is added. */": 1,
       "// Provider completion is not enough to publish. Re-read the Run, input": 1,

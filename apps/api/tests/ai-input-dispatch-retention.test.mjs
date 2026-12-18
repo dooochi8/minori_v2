@@ -13,6 +13,7 @@ import {
 } from "../dist/domain/ai/index.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { fixedTextProvider } from "./helpers/fixed-text-provider.mjs";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const T1 = "2026-09-28T00:10:01.000Z";
@@ -157,6 +158,7 @@ function providerCost(providerId = "provider-pending", modelId = "model-pending"
 function workerOptions(database, overrides = {}) {
   return {
     database,
+    provider: fixedTextProvider,
     now: () => NOW,
     maxCandidates: 10,
     leaseDurationMs: 60_000,
