@@ -10,7 +10,7 @@ const allowedStates = new Set(["確認済み", "partial", "未実施", "未取�
 const allowedEnvironmentClasses = new Set([
   "document", "local", "synthetic", "mock", "simulator", "real_environment", "real_device",
 ]);
-const source08 = "docs/requirements/v0.7/08-phase0-test-plan.md";
+export const source08 = "docs/requirements/v0.7/08-phase0-test-plan.md";
 const source11 = "docs/requirements/v0.7/11-requirements-traceability.md";
 
 function tableRows(markdown) {
@@ -26,7 +26,7 @@ function phase0Requirements(markdown) {
     .map((row) => ({ requirementId: row[0], testId: row[5] }));
 }
 
-function phase0AcceptanceTests(markdown) {
+export function phase0AcceptanceTests(markdown) {
   return [...new Set(tableRows(markdown)
     .filter((row) => row[0].startsWith("T-"))
     .map((row) => row[0].replace(/追加$/, "")))];
