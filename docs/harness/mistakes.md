@@ -295,6 +295,7 @@
 | 2026-12-17 | HIRANO-762 | cross-process-sqlite-write | drive の seed が別プロセスの wrangler d1 execute --local で、起動中の API と同じローカル D1 の SQLite を書いていたため、書き込みが重なると待たずに SQLITE_BUSY で落ちた（CI）。seed を run ごとのトークンで守った API の D1 窓口経由にし、drive の D1 を書くプロセスを API の1つにした。drive のコードに d1 execute が戻るのを tests/drive-scenario-guards.test.mjs で止めた（直す前の verify-app.mjs で検査が失敗、直した後に通過を確認） | ルール化 HIRANO-762 |
 | 2026-12-17 | HIRANO-708 | guard-misses-equivalent-forms | useRef の目印の検査が、書き込みより後ろのどこかに戻す finally があれば通し、間の早期 return・例外・分岐の経路と、条件付きで戻す finally、関係のない Promise の .finally、同じ名前の別の変数、許容した目印への新しい書き込みを見逃した（thermos の2本と Opus のレビュー）。変えた直後の try/finally を求め、名前でなく宣言で照合し、許容を件数にした | ルール化待ち HIRANO-737 |
 | 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
+| 2026-12-17 | #463 | floor-not-raised | 3回目として、試験を足した PR が test-floor.json を上げず、main の時点で root 48 件・api 9 件が下限より多いまま守られていなかった（本人判断で HIRANO-630 の行の文章のみをやめ、検査が下限の超過も失敗にして `--raise` を示す形にした） | ルール化 #463 |
 
 ## 集計できていない範囲
 

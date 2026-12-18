@@ -43,6 +43,6 @@ description: ファジング（pnpm fuzz:api、FUZZ_RUNS の増量、UI ラン�
 起票したイシューごとに1イシュー1PR。別のセッションへ渡すときは [handoff-fix.json](handoff-fix.json)（実行そのものを渡すときは [handoff-run.json](handoff-run.json)）を写し、`issue`・`title`・`paths` を足して `node scripts/handoff-brief.mjs` で依頼文を作る。足りなければ `✖` で止まる。
 
 1. 最小化した入力から再現テストを書き、修正前に失敗する出力を残す（[tdd](../tdd/SKILL.md)）。
-2. 直す。`apps/api/tests/api-fuzz-known.json` に行があれば消す。
+2. 直す。`apps/api/tests/api-fuzz-known.json` に行があれば消す。再現テストを足すと `pnpm test:<suite>` が下限の上回りで落ちるので、示された `node scripts/test-floor.mjs --raise <suite> <件数>` を流し、`test-floor.json` を同じコミットに含める。
 3. コミットし、`git fetch origin main` のあと `node scripts/fuzz-release.mjs weaken` を回す。終了コード 1 は、既存のテストを弱めている候補がある（テストの行の削除・変更。ファイルをまたいだ移動も含む。`numRuns` の削減、既知の失敗の追加、`test-floor.json` の引き下げ・削除、テストのファイルの削除・テストの外への移動、機能マップ・ハーネス・`package.json` の変更）。skip・only・todo は `pnpm verify` のハーネスが止める。候補ごとに弱めていない理由を PR に書き、マージせずに人の判断を待つ。
 4. 再生コマンドが失敗しなくなったことと `pnpm verify` を確かめ、Draft の PR にする。本文は [検証成果物](../../../docs/github.md#検証成果物) の形。Draft を外すこととマージは人が決める。

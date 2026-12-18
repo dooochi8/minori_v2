@@ -37,12 +37,13 @@ test("結果のないジョブと空の needs は失敗にする", () => {
   assert.equal(judgeResult({}).length, 1);
 });
 
-test("API の shard の成功件数を合計して下限と比べ、超えても失敗にしない", () => {
+test("API の shard の成功件数を合計して下限と比べ、下回っても上回っても CI result を失敗にする", () => {
   const floor = { api: 30 };
   assert.deepEqual(judgeCi({ ...allSuccess, "test-api": apiShards([10, 10, 10]) }, floor), { problems: [], notes: ["test-floor: api の成功 30 件（下限 30 件）。"] });
   const above = judgeCi({ ...allSuccess, "test-api": apiShards([10, 10, 11]) }, floor);
-  assert.deepEqual(above.problems, []);
-  assert.match(above.notes[0], /--raise api 31/u);
+  assert.deepEqual(above.notes, []);
+  assert.equal(above.problems.length, 1);
+  assert.match(above.problems[0], /^✖ test-floor: api の成功 31 件が下限 30 件を上回った。.*--raise api 31 /u);
   const below = judgeCi({ ...allSuccess, "test-api": apiShards([10, 10, 9]) }, floor);
   assert.deepEqual(below.notes, []);
   assert.match(below.problems[0], /^✖ test-floor: api の成功 29 件が下限 30 件を下回った/u);
