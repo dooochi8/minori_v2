@@ -58,7 +58,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const member = await seed({ verified: true, name: "検証 保育士" });
-  addMember(member, owner.garden, "member");
+  await addMember(member, owner.garden, "member");
 
   await switchUser(page, context, login, signedInHome, owner, expect);
   await share(page, await generateMail(page, expect), "管理者に共有", expect);

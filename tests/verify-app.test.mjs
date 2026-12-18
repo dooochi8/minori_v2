@@ -22,7 +22,6 @@ import {
   newRunId,
   outboxQuery,
   parseArgs,
-  parseD1Json,
   parseExitCode,
   parseViewport,
   redactTokens,
@@ -39,7 +38,7 @@ import {
   membershipStatements,
   seedStatements,
   summarizeVerifyLog,
-  syntheticEntrySource,
+  localEntrySource,
   verifySteps,
   aiEnvVars,
 } from "../scripts/verify-app.mjs";
@@ -76,8 +75,13 @@ test("証跡は run ごとの evidence に置き、state とは分ける", () =>
 
 test("API設定はローカル専用で、run の Web origin だけを信頼し、メールを配送しない", async () => {
   const original = await loadDevelopmentConfig();
-  const config = localApiConfig(original, { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", root: "/repo" });
+  const config = localApiConfig(original, { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", entry: "/repo/.artifacts/verify-app/r1/state/local-entry.mjs", root: "/repo" });
   const development = config.env.development;
+  assert.equal(config.main, "/repo/.artifacts/verify-app/r1/state/local-entry.mjs");
+  assert.deepEqual(development.secrets.required, ["AUTH_SECRET", "VERIFY_APP_D1_TOKEN"]);
+  assert.deepEqual(original.env.development.secrets.required, ["AUTH_SECRET"]);
+  assert.equal("VERIFY_APP_D1_TOKEN" in development.vars, false);
+  assert.throws(() => localApiConfig(original, { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", root: "/repo" }), /entry/u);
   assert.equal(development.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:15174");
   assert.equal(development.vars.AUTH_EMAIL_DELIVERY, "unavailable");
   assert.equal(development.vars.ORGANIZATION_APPLICATIONS, "open");
@@ -434,35 +438,47 @@ test("launch は run.json を書いてから設定と秘密値を作り、その
   const runWritten = launch.indexOf("await writeRun(run);");
   const guard = launch.indexOf("try {");
   assert.ok(runWritten > 0 && guard > runWritten, "run.json を書く前に try が始まっている、または run.json を書いていない");
-  for (const setup of ["loadDevelopmentConfig(", ".dev.vars.development", "startProcesses("]) {
+  for (const setup of ["loadDevelopmentConfig(", "LOCAL_DEV_VARS_FILE", "startProcesses("]) {
     assert.ok(launch.indexOf(setup) > guard, `${setup} が cleanup の対象外`);
   }
   assert.match(launch.slice(guard), /catch \(error\) \{\s*await cleanup\(\{ "run-id": runId \}\);\s*throw error;/u);
 });
 
-test("合成モードのAPI設定は生成した入口を使い、本番の入口とremoteには触れない", async () => {
+test("合成モードのAPI設定はメールを run の受信箱へ書き、remoteには触れない", async () => {
   const original = await loadDevelopmentConfig();
-  const plain = localApiConfig(original, { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", root: "/repo" });
-  const synthetic = localApiConfig(original, { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", syntheticEntry: "/repo/.artifacts/verify-app/r1/state/synthetic-entry.mjs", root: "/repo" });
-  assert.equal(plain.main, "/repo/apps/api/src/index.ts");
-  assert.equal(synthetic.main, "/repo/.artifacts/verify-app/r1/state/synthetic-entry.mjs");
+  const synthetic = localApiConfig(original, { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", entry: "/repo/.artifacts/verify-app/r1/state/local-entry.mjs", synthetic: true, root: "/repo" });
+  assert.equal(synthetic.main, "/repo/.artifacts/verify-app/r1/state/local-entry.mjs");
   assert.equal(synthetic.env.development.vars.AUTH_EMAIL_DELIVERY, "test-only");
   assert.equal(synthetic.env.development.d1_databases.every((database) => database.remote === false), true);
   assert.equal(synthetic.env.development.r2_buckets.every((bucket) => bucket.remote === false), true);
 });
 
-test("合成モードの入口は構文が正しく、外部へ送らず、受信箱と合成Providerだけを差し込む", async () => {
-  const source = syntheticEntrySource({ root: "/repo" });
+async function assertEntrySyntax(source) {
   const directory = await mkdtemp(path.join(tmpdir(), "verify-app-entry-"));
   try {
-    const file = path.join(directory, "synthetic-entry.mjs");
+    const file = path.join(directory, "local-entry.mjs");
     await writeFile(file, source);
     const checked = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
     assert.equal(checked.status, 0, checked.stderr);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+test("通常の入口は本番の入口をそのまま使い、D1 の窓口だけを先に受ける", async () => {
+  const source = localEntrySource({ synthetic: false, root: "/repo" });
+  await assertEntrySyntax(source);
+  assert.match(source, /import worker from "\/repo\/apps\/api\/src\/index\.ts"/u);
+  assert.match(source, /import \{ withVerifyAppD1 \} from "\/repo\/scripts\/verify-app-d1\.mjs"/u);
+  assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
+  assert.doesNotMatch(source, /createApp|verify_app_outbox|process\.env/u);
+});
+
+test("合成モードの入口は構文が正しく、外部へ送らず、受信箱と合成Providerと D1 の窓口だけを差し込む", async () => {
+  const source = localEntrySource({ synthetic: true, root: "/repo" });
+  await assertEntrySyntax(source);
   assert.match(source, /from "\/repo\/apps\/api\/src\/index\.ts"/u);
+  assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
   assert.match(source, /sendVerificationEmail/u);
   assert.match(source, /deliverInvitation/u);
   assert.match(source, /verify_app_outbox/u);
@@ -499,8 +515,6 @@ test("受信箱の読み取りは種類を限定し、宛先をエスケープ�
   assert.match(query, /recipient = 'o''neil@example\.invalid'/u);
   assert.match(query, /LIMIT 1;$/u);
   assert.throws(() => outboxQuery("sms", "a@example.invalid"), /verification \/ invitation/u);
-  assert.deepEqual(parseD1Json(JSON.stringify([{ results: [{ url: "/verify-email?token=a" }], success: true }])), [{ url: "/verify-email?token=a" }]);
-  assert.deepEqual(parseD1Json(JSON.stringify([{ results: [], success: true }])), []);
 });
 
 test("wrangler は pnpm を通さずに動かし、標準出力に wrangler の出力だけを出す", () => {
@@ -884,11 +898,10 @@ test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し
   const config = JSON.stringify({ mail: { providerId: "synthetic" } });
   const aiVars = aiEnvVars({ AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: config, OTHER: "x" });
   assert.deepEqual(aiVars, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: config });
-  const local = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", aiVars, root: "/repo" });
-  assert.equal(local.main, "/repo/apps/api/src/index.ts");
+  const local = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", entry: "/repo/state/local-entry.mjs", aiVars, root: "/repo" });
   assert.equal(local.env.development.vars.AI_PUBLISHED_FEATURES, "mail");
   assert.equal(local.env.development.vars.AI_FEATURE_CONFIG, config);
-  const closed = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", root: "/repo" });
+  const closed = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", entry: "/repo/state/local-entry.mjs", root: "/repo" });
   assert.equal("AI_PUBLISHED_FEATURES" in closed.env.development.vars, false);
   for (const environment of [{ AI_PUBLISHED_FEATURES: "mail" }, { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: config }]) {
     assert.throws(() => aiEnvVars(environment), /--ai-env/u);

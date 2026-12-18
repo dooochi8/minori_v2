@@ -59,15 +59,15 @@ export default async function aiRunFeedback({ page, run, step, login, signedInHo
   await panel.getByRole("heading", { name: "改善のために本文を提供しますか（任意）", exact: true }).waitFor();
   const snapshot = panel.getByRole("region", { name: "提供する本文" });
   await snapshot.getByText("件名", { exact: true }).waitFor();
-  const beforeProvide = feedbackRows(author);
+  const beforeProvide = await feedbackRows(author);
   expect(beforeProvide.every((row) => row.has_snapshot === 0), `提供を選ぶ前は写しが無いはず: ${JSON.stringify(beforeProvide)}`);
   await step("run › 「よくなかった」で評価だけを送り、提供する本文を見せて同意を求める", { screen: "run", fullPage: true });
 
   await panel.getByRole("button", { name: "この本文を提供する", exact: true }).click();
   await panel.getByRole("status").filter({ hasText: "本文を提供しました。" }).waitFor();
-  const provided = feedbackRows(author).find((row) => row.run_id === providedRunId);
+  const provided = (await feedbackRows(author)).find((row) => row.run_id === providedRunId);
   expect(provided?.rating === -1 && provided.has_consent === 1 && provided.has_snapshot === 1, `同意した結果の写しが残るはず: ${JSON.stringify(provided)}`);
-  const helpful = feedbackRows(author).find((row) => row.run_id === helpfulRunId);
+  const helpful = (await feedbackRows(author)).find((row) => row.run_id === helpfulRunId);
   expect(helpful?.rating === 1 && helpful.has_snapshot === 0, `高評価の結果に写しは無いはず: ${JSON.stringify(helpful)}`);
   await step("run › 「この本文を提供する」で同意を記録し、その結果の写しだけが残る", { screen: "run" });
 
@@ -79,7 +79,7 @@ export default async function aiRunFeedback({ page, run, step, login, signedInHo
 
   await panel.getByRole("button", { name: "提供を取り消す", exact: true }).click();
   await panel.getByRole("status").filter({ hasText: "提供を取り消しました。" }).waitFor();
-  const withdrawn = feedbackRows(author).find((row) => row.run_id === providedRunId);
+  const withdrawn = (await feedbackRows(author)).find((row) => row.run_id === providedRunId);
   expect(withdrawn?.rating === -1 && withdrawn.has_snapshot === 0, `撤回で写しが消え、評価は残るはず: ${JSON.stringify(withdrawn)}`);
   await step("run › 「提供を取り消す」で同意を撤回し、写しを削除する（評価は残る）", { screen: "run" });
 }

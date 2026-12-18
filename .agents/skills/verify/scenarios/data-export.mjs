@@ -40,8 +40,8 @@ export default async function dataExport({ page, context, step, login, signedInH
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const admin = await seed({ verified: true, name: "検証 副園長" });
   const member = await seed({ verified: true, name: "検証 保育士" });
-  addMember(admin, owner.garden, "admin");
-  addMember(member, owner.garden, "member");
+  await addMember(admin, owner.garden, "admin");
+  await addMember(member, owner.garden, "member");
 
   await open(page, context, login, signedInHome, member, "/runs", "AI結果", expect);
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });
