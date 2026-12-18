@@ -1,4 +1,5 @@
 import {
+  GEKI_FIXTURES,
   IMAGE_GENERATION_POLICY,
   IMAGE_GENERATION_PROVISIONAL_FX,
   IMAGE_GENERATION_USD_PRICING,
@@ -6,6 +7,7 @@ import {
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
   imageGenerationMaxUsageLines,
+  parseGekiInput,
   parseIllustInput,
   parseMailInput,
   parseNurieInput,
@@ -52,6 +54,11 @@ export const WORKER_FEATURES = {
     validateInput: (input) => parseYourokuInput(input).kind === "accepted",
     syntheticOutput: YOUROKU_FIXTURES[0].draft,
   },
+  geki: {
+    capability: "text",
+    validateInput: (input) => parseGekiInput(input).kind === "accepted",
+    syntheticOutput: GEKI_FIXTURES[0].draft,
+  },
   nurie: {
     capability: "image",
     validateInput: (input) => parseNurieInput(input).kind === "accepted",
@@ -78,6 +85,17 @@ export function workerFeatureAcceptsCharge(featureId: WorkerFeatureId, charge: W
     charge.userCreditUnit === feature.charge.userCreditUnit &&
     charge.reservedUserCredits === feature.charge.reservedUserCredits
   );
+}
+
+const SYNTHETIC_TEXT_CHARGE: WorkerFeatureCharge = {
+  modelId: "synthetic-text",
+  userCreditUnit: "generation_credit",
+  reservedUserCredits: 1,
+};
+
+export function syntheticWorkerFeatureCharge(featureId: WorkerFeatureId): WorkerFeatureCharge {
+  const feature: WorkerFeature = WORKER_FEATURES[featureId];
+  return feature.capability === "text" ? SYNTHETIC_TEXT_CHARGE : feature.charge;
 }
 
 export interface WorkerProviderTarget {
@@ -164,8 +182,10 @@ const SYNTHETIC_TEXT: WorkerProvider = {
 
 const SYNTHETIC_IMAGE = geminiImageProvider("synthetic", syntheticGeminiImageFetch, syntheticQuote);
 
+export const SYNTHETIC_PROVIDER_ID = "synthetic";
+
 const WORKER_PROVIDERS: ReadonlyMap<string, WorkerProviderDefinition> = new Map([
-  ["synthetic", {
+  [SYNTHETIC_PROVIDER_ID, {
     appEnvironments: ["development"],
     configure: ({ imageStorage }) => (imageStorage ? { text: SYNTHETIC_TEXT, image: SYNTHETIC_IMAGE } : { text: SYNTHETIC_TEXT }),
   }],

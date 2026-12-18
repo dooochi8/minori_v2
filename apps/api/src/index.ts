@@ -88,7 +88,7 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-import { aiWorkerRuntimeKey, readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
+import { readAiWorkerRuntime, type AiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
 import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
 import {
   createResendInvitationEmailSender,
@@ -809,55 +809,99 @@ export const app = createApp();
 
 const sendToResend: typeof fetch = (input, init) => fetch(input, init);
 
-const resendOptions: AuthRuntimeOptions = {
+export interface WorkerMailDelivery {
+  readonly auth: AuthRuntimeOptions;
+  readonly invitations?: AppServiceOptions["invitations"];
+}
+
+const resendVerification: AuthRuntimeOptions = {
   sendVerificationEmail: createResendVerificationEmailSender(sendToResend),
   verificationEmailChannel: "email",
 };
 
-const resendInvitationServices: AppServiceOptions = {
-  invitations: { deliverInvitation: createResendInvitationEmailSender(sendToResend) },
+const resendInvitations: AppServiceOptions["invitations"] = {
+  deliverInvitation: createResendInvitationEmailSender(sendToResend),
 };
 
-function readConfiguredAiWorkerRuntime(env: CloudflareBindings) {
-  const ai = readAiWorkerRuntime(env);
-  if (ai === undefined && (env.AI_PUBLISHED_FEATURES !== undefined || env.AI_FEATURE_CONFIG !== undefined)) {
-    console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
-  }
-  return ai;
+const RESEND_MAIL = {
+  none: { auth: {} },
+  verification: { auth: resendVerification },
+  invitations: { auth: {}, invitations: resendInvitations },
+  both: { auth: resendVerification, invitations: resendInvitations },
+} as const satisfies Record<string, WorkerMailDelivery>;
+
+function resendMailKind(env: CloudflareBindings): keyof typeof RESEND_MAIL {
+  const verification = isResendConfigured(env);
+  const invitations = isResendInvitationConfigured(env);
+  if (verification) return invitations ? "both" : "verification";
+  return invitations ? "invitations" : "none";
 }
 
-const workerApps = new Map<string, ReturnType<typeof createApp>>();
+type WorkerAi =
+  | { readonly kind: "unconfigured" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "configured"; readonly runtime: AiWorkerRuntime };
 
-function workerApp(env: CloudflareBindings) {
-  const resend = isResendConfigured(env);
-  const resendInvitations = isResendInvitationConfigured(env);
-  const key = JSON.stringify([resend, resendInvitations, aiWorkerRuntimeKey(env)]);
-  const cached = workerApps.get(key);
-  if (cached !== undefined) return cached;
-  const ai = readConfiguredAiWorkerRuntime(env);
-  const aiServices: AppServiceOptions = ai === undefined
-    ? {}
-    : {
-        featureManifest: ai.featureManifest,
-        aiAcceptance: ai.acceptance,
-        aiDispatch: (bindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
-      };
-  const created = createApp(
-    resend ? resendOptions : {},
-    resendInvitations ? { ...resendInvitationServices, ...aiServices } : aiServices,
-  );
-  workerApps.set(key, created);
-  return created;
+function readWorkerAi(env: CloudflareBindings): WorkerAi {
+  const runtime = readAiWorkerRuntime(env);
+  if (runtime !== undefined) return { kind: "configured", runtime };
+  return env.AI_PUBLISHED_FEATURES === undefined && env.AI_FEATURE_CONFIG === undefined
+    ? { kind: "unconfigured" }
+    : { kind: "invalid" };
 }
 
-export default {
-  fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
-  scheduled(controller, env, context) {
-    context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
-    const ai = readConfiguredAiWorkerRuntime(env);
-    if (ai !== undefined) context.waitUntil(logDispatch(ai.dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
-  },
-} satisfies ExportedHandler<CloudflareBindings>;
+function workerAiKey(ai: WorkerAi): string {
+  return ai.kind === "configured" ? `configured:${ai.runtime.key}` : ai.kind;
+}
+
+function warnInvalidWorkerAi(ai: WorkerAi): void {
+  if (ai.kind === "invalid") console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
+}
+
+function workerAiServices(ai: WorkerAi): AppServiceOptions {
+  if (ai.kind !== "configured") return {};
+  const { runtime } = ai;
+  return {
+    featureManifest: runtime.featureManifest,
+    aiAcceptance: runtime.acceptance,
+    aiDispatch: (bindings) => runtime.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
+  };
+}
+
+export function createWorker<MailKind extends string>(
+  mailDeliveries: Readonly<Record<MailKind, WorkerMailDelivery>>,
+  mailKind: (env: CloudflareBindings) => MailKind,
+): ExportedHandler<CloudflareBindings> {
+  const apps = new Map<string, ReturnType<typeof createApp>>();
+  const workerApp = (env: CloudflareBindings) => {
+    const kind = mailKind(env);
+    const ai = readWorkerAi(env);
+    const key = JSON.stringify([kind, workerAiKey(ai)]);
+    const cached = apps.get(key);
+    if (cached !== undefined) return cached;
+    warnInvalidWorkerAi(ai);
+    const mail = mailDeliveries[kind];
+    const created = createApp(mail.auth, {
+      ...(mail.invitations === undefined ? {} : { invitations: mail.invitations }),
+      ...workerAiServices(ai),
+    });
+    apps.set(key, created);
+    return created;
+  };
+  return {
+    fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
+    scheduled(controller, env, context) {
+      context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
+      const ai = readWorkerAi(env);
+      warnInvalidWorkerAi(ai);
+      if (ai.kind === "configured") {
+        context.waitUntil(logDispatch(ai.runtime.dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
+      }
+    },
+  };
+}
+
+export default createWorker(RESEND_MAIL, resendMailKind);
 
 export { createAuthRuntime } from "./auth.js";
 export type {

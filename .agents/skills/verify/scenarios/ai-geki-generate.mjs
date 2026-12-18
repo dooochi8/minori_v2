@@ -6,7 +6,7 @@ const EDITED_TITLE = "みんなで ぬこう、おおきなかぶ";
 const SECTION_LABELS = "題名/あらすじ/配役一覧/台本/演出・準備のメモ";
 
 export default async function aiGekiGenerate({ page, run, step, login, signedInHome, account, options, expect }) {
-  expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
+  expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");

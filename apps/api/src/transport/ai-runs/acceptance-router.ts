@@ -304,7 +304,9 @@ function configIsValid(config: unknown): config is AiAcceptanceFeatureConfig {
   );
 }
 
-const FEATURE_CONFIG_KEYS: readonly string[] = [
+export type AiAcceptanceFeatureSettings = Omit<AiAcceptanceFeatureConfig, "validateInput">;
+
+export const AI_ACCEPTANCE_FEATURE_SETTING_KEYS: readonly (keyof AiAcceptanceFeatureSettings)[] = [
   "providerId",
   "modelId",
   "userCreditUnit",
@@ -320,7 +322,10 @@ export function parseAiAcceptanceFeatureConfig(
 ): AiAcceptanceFeatureConfig | null {
   if (!isRecord(value)) return null;
   const keys = Object.keys(value);
-  if (keys.length !== FEATURE_CONFIG_KEYS.length || !FEATURE_CONFIG_KEYS.every((key) => keys.includes(key))) return null;
+  if (
+    keys.length !== AI_ACCEPTANCE_FEATURE_SETTING_KEYS.length ||
+    !AI_ACCEPTANCE_FEATURE_SETTING_KEYS.every((key) => keys.includes(key))
+  ) return null;
   const config = { ...value, validateInput };
   return configIsValid(config) ? config : null;
 }

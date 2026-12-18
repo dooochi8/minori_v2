@@ -1,15 +1,16 @@
 import { isRecord, publishFeatures, type FeatureManifest } from "@minori/contracts";
 
-import type { LocalSyntheticProviderContext } from "../../domain/ai/dispatch-worker.js";
+import type { DispatchProviderContext } from "../../domain/ai/dispatch-worker.js";
 import {
   runWorkerAiDispatch,
   type WorkerAiDispatchBatches,
   type WorkerAiDispatchSummary,
 } from "../../domain/ai/worker-dispatch.js";
-import { isUsableGeminiApiKey } from "../../domain/ai/gemini-image-adapter.js";
 import {
   createWorkerProviderResolver,
   isWorkerFeatureId,
+  SYNTHETIC_PROVIDER_ID,
+  syntheticWorkerFeatureCharge,
   workerFeatureAcceptsCharge,
   WORKER_FEATURES,
   type WorkerFeatureId,
@@ -17,14 +18,17 @@ import {
   type WorkerProviderResolver,
 } from "../../domain/ai/worker-providers.js";
 import {
+  AI_ACCEPTANCE_FEATURE_SETTING_KEYS,
   parseAiAcceptanceFeatureConfig,
   type AiAcceptanceFeatureConfig,
+  type AiAcceptanceFeatureSettings,
   type AiAcceptanceServerConfig,
 } from "./acceptance-router.js";
 
 type WorkerFeatureConfigs = Partial<Record<WorkerFeatureId, AiAcceptanceFeatureConfig>>;
 
 export interface AiWorkerRuntime {
+  readonly key: string;
   readonly featureManifest: readonly FeatureManifest[];
   readonly acceptance: AiAcceptanceServerConfig;
   readonly dispatch: (bindings: CloudflareBindings, maxBatches: WorkerAiDispatchBatches) => Promise<WorkerAiDispatchSummary>;
@@ -63,6 +67,16 @@ function parseFeatureConfigs(value: string | undefined, providers: WorkerProvide
   return configs;
 }
 
+const WORKER_FEATURE_IDS = Object.keys(WORKER_FEATURES).filter(isWorkerFeatureId);
+
+function runtimeKey(published: readonly WorkerFeatureId[], configs: WorkerFeatureConfigs): string {
+  const settings = WORKER_FEATURE_IDS.flatMap((featureId) => {
+    const config = configs[featureId];
+    return config === undefined ? [] : [[featureId, AI_ACCEPTANCE_FEATURE_SETTING_KEYS.map((key) => config[key])]];
+  });
+  return JSON.stringify([published, settings]);
+}
+
 function providerEnvironment(bindings: CloudflareBindings): WorkerProviderEnvironment {
   return { appEnvironment: bindings.APP_ENV, geminiApiKey: bindings.GEMINI_API_KEY, imageStorage: isRecord(bindings.FILES) };
 }
@@ -70,13 +84,13 @@ function providerEnvironment(bindings: CloudflareBindings): WorkerProviderEnviro
 function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRuntime["dispatch"] {
   return (bindings, maxBatches) => {
     const providers = createWorkerProviderResolver(providerEnvironment(bindings));
-    const resolve = (context: LocalSyntheticProviderContext) => {
+    const resolve = (context: DispatchProviderContext) => {
       if (!isWorkerFeatureId(context.featureId) || dispatchableFeatures[context.featureId] === undefined) return undefined;
       const provider = providers(context.attempt.providerId, context.featureId);
       if (provider === undefined) return undefined;
       return { provider, target: { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId } };
     };
-    const required = (context: LocalSyntheticProviderContext) => {
+    const required = (context: DispatchProviderContext) => {
       const resolved = resolve(context);
       if (resolved === undefined) throw new Error("AI_RUN_NOT_RUNNABLE");
       return resolved;
@@ -98,17 +112,6 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
   };
 }
 
-export function aiWorkerRuntimeKey(bindings: CloudflareBindings): string {
-  const { appEnvironment, geminiApiKey, imageStorage } = providerEnvironment(bindings);
-  return JSON.stringify([
-    appEnvironment,
-    bindings.AI_PUBLISHED_FEATURES ?? null,
-    bindings.AI_FEATURE_CONFIG ?? null,
-    isUsableGeminiApiKey(geminiApiKey),
-    imageStorage,
-  ]);
-}
-
 export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRuntime | undefined {
   const published = parsePublishedFeatures(bindings.AI_PUBLISHED_FEATURES);
   const configs = parseFeatureConfigs(bindings.AI_FEATURE_CONFIG, createWorkerProviderResolver(providerEnvironment(bindings)));
@@ -120,8 +123,23 @@ export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRunti
     acceptedFeatures[featureId] = config;
   }
   return {
+    key: runtimeKey(published, configs),
     featureManifest: publishFeatures(published),
     acceptance: { features: acceptedFeatures },
     dispatch: createDispatch(configs),
   };
+}
+
+const SYNTHETIC_FEATURE_LIMITS = {
+  reservedProviderCostJpyMicros: 100,
+  userCreditLimit: 1_000,
+  providerCostJpyMicrosLimit: 100_000,
+} as const;
+
+export function syntheticAiWorkerVars(): Readonly<Record<"AI_PUBLISHED_FEATURES" | "AI_FEATURE_CONFIG", string>> {
+  const settings: Partial<Record<WorkerFeatureId, AiAcceptanceFeatureSettings>> = {};
+  for (const featureId of WORKER_FEATURE_IDS) {
+    settings[featureId] = { providerId: SYNTHETIC_PROVIDER_ID, ...syntheticWorkerFeatureCharge(featureId), ...SYNTHETIC_FEATURE_LIMITS };
+  }
+  return { AI_PUBLISHED_FEATURES: WORKER_FEATURE_IDS.join(","), AI_FEATURE_CONFIG: JSON.stringify(settings) };
 }
