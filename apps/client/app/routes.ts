@@ -28,5 +28,6 @@ export default [
   route("shared/:shareId", "routes/shared-artifact.tsx"),
   route("verify-email", "routes/verify-email.tsx"),
   route("legal/:document", "routes/legal.tsx"),
+  route("support", "routes/support.tsx"),
   route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

@@ -1,5 +1,5 @@
 export const feature = "auth";
-export const screens = ["login", "register", "verify-email", "legal", "home", "mail", "settings"];
+export const screens = ["login", "register", "verify-email", "legal", "support", "home", "mail", "settings"];
 
 const SESSION_PATH = "/api/auth/get-session";
 
@@ -8,6 +8,7 @@ const SIGNED_OUT_SCREENS = Object.freeze([
   { screen: "register", path: "/register", checksSession: true },
   { screen: "verify-email", path: "/verify-email", checksSession: false },
   { screen: "legal", path: "/legal/terms", checksSession: false },
+  { screen: "support", path: "/support", checksSession: false },
   { screen: "home", path: "/", checksSession: true },
   { screen: "mail", path: "/ai/mail", checksSession: true },
   { screen: "settings", path: "/settings", checksSession: true },
