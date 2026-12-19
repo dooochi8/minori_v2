@@ -7,6 +7,7 @@ import {
   resetSharedSessionActivityTracker,
   SESSION_ERROR_MESSAGE,
   restoreSession,
+  sharedSessionMemory,
   shouldApplySessionActivityResult,
   type SessionActivityResult,
   type SessionState,
@@ -25,7 +26,11 @@ import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { webStorage } from "./platform/web-storage.js";
 
 export function useSession() {
-  const [state, setState] = useState<SessionState>({ kind: "restoring" });
+  const [state, setShownState] = useState<SessionState>(() => sharedSessionMemory.recall() ?? { kind: "restoring" });
+  const setState = useCallback((next: SessionState) => {
+    sharedSessionMemory.remember(next);
+    setShownState(next);
+  }, []);
   const attemptGuardRef = useRef(createSessionAttemptGuard());
   const activityGuardRef = useRef(createSessionAttemptGuard());
   const activityTrackerRef = useRef<ReturnType<typeof getSharedSessionActivityTracker> | null>(null);
@@ -47,7 +52,7 @@ export function useSession() {
     }
     setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
     return true;
-  }, []);
+  }, [setState]);
 
   const applySignedOut = useCallback(async (
     message: string,
@@ -72,7 +77,7 @@ export function useSession() {
     resetSharedSessionActivityTracker();
     setState({ kind: "signed_out", message });
     return true;
-  }, [presentCleanup]);
+  }, [presentCleanup, setState]);
 
   const restore = useCallback(() => {
     const attempt = attemptGuardRef.current.begin();
@@ -119,12 +124,12 @@ export function useSession() {
         });
       }
     });
-  }, [applySignedOut, presentCleanup]);
+  }, [applySignedOut, presentCleanup, setState]);
 
   const refresh = useCallback(() => {
     setState({ kind: "restoring" });
     restore();
-  }, [restore]);
+  }, [restore, setState]);
 
   const markSignedOut = useCallback((
     message: string,

@@ -206,6 +206,22 @@ export function getSharedSessionActivityTracker(
   return sharedSessionActivityTracker;
 }
 
+export type AuthenticatedSessionState = Extract<SessionState, { kind: "authenticated" }>;
+
+export function createSessionMemory() {
+  let last: AuthenticatedSessionState | null = null;
+  return {
+    recall(): AuthenticatedSessionState | null {
+      return last;
+    },
+    remember(state: SessionState): void {
+      last = state.kind === "authenticated" ? state : null;
+    },
+  };
+}
+
+export const sharedSessionMemory = createSessionMemory();
+
 export function resetSharedSessionActivityTracker(): void {
   sharedSessionActivityTracker?.reset();
   sharedSessionActivityTracker = null;
