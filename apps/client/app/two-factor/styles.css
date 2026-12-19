@@ -30,8 +30,10 @@
 }
 
 .two-factor-key {
-  border-left: 3px solid var(--app-warm);
-  padding: 0.5rem 0 0.5rem 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-small);
+  background: var(--color-surface-soft);
   font-size: 1.05rem;
 }
 
@@ -45,9 +47,9 @@
 }
 
 .two-factor-recovery li {
-  border: 1px solid var(--app-line);
-  border-radius: 0.5rem;
   padding: 0.5rem;
+  border-radius: var(--radius-small);
+  background: var(--color-surface-soft);
   text-align: center;
 }
 
@@ -55,6 +57,29 @@
   max-width: 12rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.12em;
+}
+
+.two-factor-code[data-rejected] {
+  border-color: var(--color-err-line);
+  animation: two-factor-shake-even var(--motion-slow) var(--ease-out);
+}
+
+.two-factor-code[data-rejected="odd"] {
+  animation-name: two-factor-shake-odd;
+}
+
+@keyframes two-factor-shake-even {
+  20% { transform: translateX(-0.375rem); }
+  40% { transform: translateX(0.375rem); }
+  60% { transform: translateX(-0.25rem); }
+  80% { transform: translateX(0.125rem); }
+}
+
+@keyframes two-factor-shake-odd {
+  20% { transform: translateX(-0.375rem); }
+  40% { transform: translateX(0.375rem); }
+  60% { transform: translateX(-0.25rem); }
+  80% { transform: translateX(0.125rem); }
 }
 
 .two-factor-actions,
@@ -80,10 +105,17 @@
   padding: 0 1rem;
   font-weight: 750;
   text-decoration: none;
-  border-radius: 0.9rem;
+  border-radius: var(--radius-pill);
 }
 
 .two-factor-actions button,
 .two-factor-actions .secondary-button {
   margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .two-factor-code[data-rejected],
+  .two-factor-code[data-rejected="odd"] {
+    animation: none;
+  }
 }

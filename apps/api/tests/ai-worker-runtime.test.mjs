@@ -95,14 +95,15 @@ async function createWorkerFixture(t, aiVars) {
   const pending = [];
   const executionContext = { waitUntil: (promise) => pending.push(promise), passThroughOnException: () => {}, props: {} };
 
-  function request(path, { body, cookie, key } = {}) {
+  function request(path, { body, rawBody, cookie, key } = {}) {
     const headers = new Headers({ origin });
-    if (body !== undefined) headers.set("content-type", "application/json");
+    const wireBody = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
+    if (wireBody !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     if (key) headers.set("idempotency-key", key);
     return new Request(`${origin}${path}`, {
-      method: body === undefined ? "GET" : "POST", headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      method: wireBody === undefined ? "GET" : "POST", headers,
+      ...(wireBody === undefined ? {} : { body: wireBody }),
     });
   }
   const call = (path, init, callEnv = env) => worker.fetch(request(path, init), callEnv, executionContext);
@@ -244,6 +245,25 @@ test("deployするWorker：再生成の受付後もWorkerの中で実行する",
   assert.equal(parent, parentRunId);
   await fixture.settle();
   assert.deepEqual(await fixture.runState(childRunId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
+});
+
+test("deployするWorker：再生成に読めない本文を送ると400 INVALID_REQUESTで断り、同じkeyの正しい本文は202", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-regen-invalid@example.test");
+  const accepted = await fixture.call(runsPath, { cookie, key: "worker-ai-regen-invalid-0001", body: { feature_id: "mail", input: TEXT_FEATURES.mail.input, file_ids: [] } });
+  assert.equal(accepted.status, 202);
+  const { run_id: parentRunId } = await accepted.json();
+  await fixture.settle();
+  const before = await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first("count");
+  const path = `/api/v1/ai-runs/${parentRunId}/regenerations`;
+  for (const rawBody of ["{", new Uint8Array([0x7b, 0x80, 0x7d]), JSON.stringify({ input_override: { body: "x".repeat(130 * 1024) } })]) {
+    const rejected = await fixture.call(path, { cookie, key: "worker-ai-regen-invalid-0002", rawBody });
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), { code: "INVALID_REQUEST", message: "入力内容を確認してください。" });
+  }
+  assert.equal(await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first("count"), before);
+  const regenerated = await fixture.call(path, { cookie, key: "worker-ai-regen-invalid-0002", body: {} });
+  assert.equal(regenerated.status, 202, await regenerated.clone().text());
 });
 
 test("deployするWorker：外部AI送信の許可を取り消すと、再生成も403で受け付けない", async (t) => {
