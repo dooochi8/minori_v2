@@ -13,7 +13,7 @@ const [routes, home, seisakuRoute, components, model, manifest] = await Promise.
 
 test("製作レシピの独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/seisaku", "routes\/seisaku\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(seisakuRoute, /AppFrame/u);
   assert.match(seisakuRoute, /GardenSelector/u);

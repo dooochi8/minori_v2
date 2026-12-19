@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SETTLE_ROUNDS, settleMotion } from "../.agents/skills/verify/scenarios/support/motion.mjs";
+import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion } from "../.agents/skills/verify/scenarios/support/motion.mjs";
 
-function animation({ endTime = 200, playState = "running", finished }) {
-  return { playState, effect: { getComputedTiming: () => ({ endTime }) }, finished };
+function animation({ endTime = 200, playState = "running", finished, transitionProperty, target, pseudoElement = null }) {
+  return { playState, transitionProperty, effect: { target, pseudoElement, getComputedTiming: () => ({ endTime }) }, finished };
 }
 
 function abortError() {
@@ -76,6 +76,27 @@ test("落ち着きの待ちは、終わりのない繰り返しと止まって�
 
 test("落ち着きの待ちは、有限のアニメーションが動き続けるなら決まった回数で失敗する", async () => {
   let started = 0;
-  await assert.rejects(settleWith(() => { started += 1; return [animation({ finished: Promise.resolve() })]; }), /動き続けている/u);
+  await assert.rejects(
+    settleWith(() => {
+      started += 1;
+      const moving = (tagName) => animation({
+        finished: Promise.resolve(),
+        transitionProperty: "color",
+        target: { tagName, id: "", className: { baseVal: "a b" } },
+        pseudoElement: "::before",
+      });
+      return [moving("SPAN"), moving("SPAN"), ...["P", "DIV", "LI", "DT", "DD", "H2"].map(moving)];
+    }),
+    (error) => {
+      assert.match(error.message, /動き続けている/u);
+      const rounds = error.message.split("\n").slice(1);
+      assert.equal(rounds.length, SETTLE_ROUNDS, "落ちたときに各回の動いていたアニメーションを出していない");
+      assert.match(rounds[0], /^1 回目 8 本: /u);
+      assert.ok(rounds[0].includes("color @ span.a.b::before 200ms ×2"), `同じ種類をまとめて対象を出していない: ${rounds[0]}`);
+      assert.equal(rounds[0].split(" / ").length, SHOWN_KINDS + 1);
+      assert.ok(rounds[0].endsWith(" / 他 1 種"), `出しきれない種類の数を出していない: ${rounds[0]}`);
+      return true;
+    },
+  );
   assert.equal(started, SETTLE_ROUNDS);
 });

@@ -13,7 +13,7 @@ const { act, createElement } = await import("../apps/client/node_modules/react/i
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
 const { MemoryRouter } = clientRequire("react-router");
-const { AiResultMessage, HistoryList, RunStatusChip, runStatusTone, statusLabel } = await import("../apps/client/dist/types/app/ai-results/components.js");
+const { AiResultMessage, HistoryList, RunStatusChip, runStatusTone } = await import("../apps/client/dist/types/app/ai-results/components.js");
 const { FilteredHistory } = await import("../apps/client/dist/types/app/ai-results/history-filters.js");
 const { SharedArtifactDetail } = await import("../apps/client/dist/types/app/shared-artifacts/components.js");
 
@@ -36,8 +36,8 @@ function filters(overrides = {}) {
 
 test("状態のチップは文言を変えず、処理中だけを動く印（busy）にし、精算待ちと完了・失敗・キャンセルを色で分ける", () => {
   const cases = [
-    [{ status: "queued", settlementStatus: "not_started" }, "busy", statusLabel("queued")],
-    [{ status: "running", settlementStatus: "not_started" }, "busy", statusLabel("running")],
+    [{ status: "queued", settlementStatus: "not_started" }, "busy", "受付済み"],
+    [{ status: "running", settlementStatus: "not_started" }, "busy", "準備中"],
     [{ status: "streaming", settlementStatus: "not_started" }, "busy", "生成中"],
     [{ status: "succeeded", settlementStatus: "settled" }, "ok", "完了"],
     [{ status: "succeeded", settlementStatus: "not_started" }, "warn", "精算待ち"],

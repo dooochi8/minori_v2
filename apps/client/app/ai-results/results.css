@@ -83,7 +83,7 @@
 }
 
 .ai-results-history--swapped {
-  animation: motion-fade var(--motion-swap) var(--ease-out) backwards;
+  animation: motion-fade var(--motion-toggle) var(--ease-out) backwards;
 }
 
 .ai-results-history__item {
@@ -414,8 +414,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ai-results-history { animation-name: motion-fade; }
-  .ai-results-history__item,
-  .ai-results-more { transition-duration: 0.01ms; }
   .ai-results-history__item:has(> .ai-results-history__link:hover),
   .ai-results-history__item:has(> .ai-results-history__link:active:not(:disabled):not([aria-disabled="true"])) { transform: none; }
 }

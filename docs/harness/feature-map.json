@@ -20,11 +20,13 @@
         ".agents/skills/verify/features/home-shell.md"
       ],
       "components": [
-        "apps/client/app/home-favorites/components.tsx"
+        "apps/client/app/home-favorites/components.tsx",
+        "apps/client/app/home-recent-runs/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -36,17 +38,20 @@
         "headings": [
           "おかえりなさい。",
           "画像の準備",
+          "最近のAI結果",
           "使いたいサポートを選ぶ"
         ],
         "buttons": [
           "お気に入り",
-          "一時停止中",
-          "準備中"
+          "もう一度取得する"
         ],
         "labels": [],
-        "ariaLabels": [],
+        "ariaLabels": [
+          "AI結果をすべて見る"
+        ],
         "links": [
-          "/image-prep"
+          "/image-prep",
+          "/runs"
         ]
       }
     },
@@ -65,6 +70,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -111,6 +117,8 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/support/support-note.tsx"
@@ -156,6 +164,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/line-icon.tsx",
@@ -207,6 +216,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
@@ -248,6 +258,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
@@ -295,17 +306,9 @@
         "apps/client/app/ops/quota-grants.tsx"
       ],
       "sharedComponents": [
-        "apps/client/app/ai-results/components.tsx",
-        "apps/client/app/ai-results/feedback-panel.tsx",
-        "apps/client/app/arriving-rows.tsx",
-        "apps/client/app/back-link.tsx",
-        "apps/client/app/check-mark.tsx",
-        "apps/client/app/download-mark.tsx",
-        "apps/client/app/image-generation/components.tsx",
-        "apps/client/app/line-icon.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/route-fallback.tsx",
-        "apps/client/app/text-result/components.tsx"
+        "apps/client/app/route-fallback.tsx"
       ],
       "ui": {
         "headings": [
@@ -362,6 +365,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/line-icon.tsx",
@@ -395,6 +399,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -444,6 +449,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -534,6 +540,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -607,6 +614,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -672,6 +680,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -735,6 +744,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -809,6 +819,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -889,6 +900,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
@@ -933,6 +945,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
@@ -990,6 +1003,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
@@ -1031,6 +1045,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
@@ -1074,6 +1089,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
@@ -1110,6 +1126,8 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -1138,6 +1156,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -1165,6 +1184,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -1198,6 +1218,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/brand-mark.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/route-fallback.tsx"
       ],
@@ -1381,7 +1402,6 @@
       "usedBy": [
         "illust",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1406,7 +1426,6 @@
       "usedBy": [
         "illust",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1478,7 +1497,6 @@
       "usedBy": [
         "illust",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1500,7 +1518,6 @@
         "image-prep",
         "mail",
         "nurie",
-        "ops",
         "run",
         "runs",
         "seisaku",
@@ -1519,6 +1536,46 @@
       }
     },
     {
+      "module": "apps/client/app/brand-mark.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "legal",
+        "login",
+        "mail",
+        "members",
+        "not-found",
+        "nurie",
+        "ops",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "support",
+        "usage",
+        "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [
+          "minori"
+        ],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
       "module": "apps/client/app/check-mark.tsx",
       "usedBy": [
         "geki",
@@ -1526,13 +1583,14 @@
         "mail",
         "members",
         "nurie",
-        "ops",
+        "register",
         "run",
         "runs",
         "seisaku",
         "shared",
         "shared-artifact",
         "shared-form",
+        "verify-email",
         "youroku"
       ],
       "ui": {
@@ -1670,7 +1728,6 @@
         "illust",
         "members",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1795,7 +1852,6 @@
       "usedBy": [
         "illust",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1853,7 +1909,6 @@
         "mail",
         "members",
         "nurie",
-        "ops",
         "run",
         "runs",
         "seisaku",
@@ -2084,7 +2139,6 @@
         "illust",
         "mail",
         "nurie",
-        "ops",
         "run",
         "runs",
         "seisaku",

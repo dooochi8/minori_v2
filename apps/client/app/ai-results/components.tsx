@@ -5,45 +5,18 @@ import type { ReactNode } from "react";
 import { SavedImageResult } from "../image-generation/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 
-import { AI_APPS } from "../app-shell-model";
-
 import type {
   AiRunDetail,
   AiRunHistoryItem,
   AiRunRecord,
-  AiRunStatus,
 } from "./model";
-import { aiRunPhase, formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun, type AiRunPhase } from "./model";
+import { aiRunPhase, formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
 import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
 import { ArrivingItem, ArrivingList } from "../arriving-rows";
-
-export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
-  AI_APPS.map((app) => [app.id, app.name]),
-);
-
-const STATUS_LABELS: Record<AiRunStatus, string> = {
-  queued: "受付済み",
-  running: "準備中",
-  streaming: "生成中",
-  succeeded: "完了",
-  failed: "失敗",
-  cancelled: "キャンセル",
-};
-
-export function statusLabel(status: AiRunStatus): string {
-  return STATUS_LABELS[status];
-}
-
-export function featureLabel(featureId: string): string {
-  return FEATURE_LABELS[featureId] ?? "AI App";
-}
-
-function settlementLabel(settlementStatus: AiRunRecord["settlementStatus"]): string | null {
-  return settlementStatus === "reconciliation_pending" ? "精算確認待ち" : null;
-}
+import { featureLabel, runStateChip, type RunStateTone } from "./labels";
 
 interface AiResultMessageLinkAction {
   readonly label: string;
@@ -124,29 +97,16 @@ export function AiResultMessage({
   );
 }
 
-export type RunStatusTone = "ok" | "warn" | "error" | "muted" | "busy";
-
-const PHASE_TONES: Readonly<Record<AiRunPhase, RunStatusTone>> = {
-  active: "busy",
-  pending: "warn",
-  completed: "ok",
-  failed: "error",
-  cancelled: "muted",
-};
+export type RunStatusTone = RunStateTone | "busy";
 
 type RunStatusSubject = Pick<AiRunRecord, "status" | "settlementStatus">;
 
 export function runStatusTone(run: RunStatusSubject): RunStatusTone {
-  return PHASE_TONES[aiRunPhase(run)];
-}
-
-function runStatusCopy(run: RunStatusSubject): string {
-  if (aiRunPhase(run) !== "pending") return statusLabel(run.status);
-  return settlementLabel(run.settlementStatus) ?? "精算待ち";
+  return aiRunPhase(run) === "active" ? "busy" : runStateChip(run).tone;
 }
 
 export function RunStatusChip({ run }: { readonly run: RunStatusSubject }) {
-  return <span className="chip ai-results-status" data-tone={runStatusTone(run)}>{runStatusCopy(run)}</span>;
+  return <span className="chip ai-results-status" data-tone={runStatusTone(run)}>{runStateChip(run).label}</span>;
 }
 
 export function HistoryItemCard({

@@ -88,9 +88,9 @@ test("ホームの画像準備の導線は、見出しと用途の説明を持�
 });
 
 test("ホームのAI Appカードはカタログのhrefだけを描き、準備中はdisabled buttonのままにする", () => {
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
-  assert.match(home, /<button type="button" disabled aria-disabled="true">準備中<\/button>/u);
+  assert.match(home, /<button type="button" disabled aria-disabled="true">\{action\.label\}<\/button>/u);
   assert.doesNotMatch(home, /app\.id ===/u);
   assert.doesNotMatch(home, /\/ai\/unlimited/u);
   assert.match(routes, /route\("image-prep", "routes\/image-prep\.tsx"\)/u);
@@ -158,7 +158,7 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
 
   for (const theme of [light, dark, systemDark]) {
     for (const foreground of ["--app-ink", "--app-heading", "--app-muted", "--app-label", "--app-link"]) {
-      for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight"]) {
+      for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight", "--color-accent-weak"]) {
         assert.ok(contrastRatio(cssColor(theme, foreground), cssColor(theme, background)) >= 4.5, `${foreground} on ${background}`);
       }
     }
@@ -175,18 +175,17 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
     }
     assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-surface")) >= 3);
     assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-bg")) >= 3);
-    for (const background of ["--app-bg", "--app-surface", "--app-surface-soft"]) {
+    for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--color-accent-weak"]) {
       assert.ok(contrastRatio(cssColor(theme, "--app-focus"), cssColor(theme, background)) >= 3);
     }
   }
 
-  assert.match(styles, /\.app-shell \.brand,\s*\.session-entry \.brand\s*\{[^}]*color:\s*var\(--app-heading\)/u);
   assert.match(styles, /\.app-shell \.eyebrow,[^}]*\.session-entry \.step-label\s*\{[^}]*color:\s*var\(--app-label\)/u);
   assert.match(styles, /\.session-entry \.primary-link\s*\{[^}]*color:\s*var\(--app-on-accent\)/u);
 });
 
 test("テーマ選択と副導線に操作部の境界色を使い、危険操作はhoverとactiveもcoral系を保つ", () => {
-  assert.match(styles, /\.theme-option span\s*\{[^}]*border:\s*1px solid var\(--app-control-line\)/u);
+  assert.match(styles, /\.theme-options\s*\{[^}]*border:\s*1px solid var\(--color-control-line\)/u);
   assert.match(styles, /\.session-entry \.secondary-link\s*\{[^}]*border:\s*1px solid var\(--app-focus\)/u);
   assert.match(styles, /\.danger-button\s*\{[^}]*color:\s*var\(--app-danger-ink\);\s*background:\s*var\(--app-danger\)/u);
   assert.match(styles, /\.danger-button:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-hover\)/u);

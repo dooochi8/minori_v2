@@ -107,7 +107,7 @@ export default async function runsListMotion({ page, run, step, login, signedInH
 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Animation.enable");
-  const [base, swap] = await Promise.all([tokenMs(page, "--motion-base"), tokenMs(page, "--motion-swap")]);
+  const [base, swap] = await Promise.all([tokenMs(page, "--motion-base"), tokenMs(page, "--motion-toggle")]);
   const history = page.getByRole("list", { name: "AI実行履歴" });
   const rows = history.getByRole("listitem");
 

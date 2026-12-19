@@ -395,18 +395,6 @@
       "/** 信頼されたfeature設定。永続化する下書き自身には含めない。 */": 1
     }
   },
-  "raw-css-radius": {
-    "apps/client/app/consent/styles.css": 2,
-    "apps/client/app/exports/styles.css": 1,
-    "apps/client/app/garden-applications/styles.css": 3,
-    "apps/client/app/garden.css": 6,
-    "apps/client/app/home-favorites/styles.css": 1,
-    "apps/client/app/invitations/styles.css": 4,
-    "apps/client/app/launch-intro/launch-intro.css": 4,
-    "apps/client/app/ops/styles.css": 3,
-    "apps/client/app/two-factor/styles.css": 2,
-    "apps/client/app/usage/styles.css": 3
-  },
   "vacuous-status-assertion": {
     "apps/api/tests/invitation-property.test.mjs": 2,
     "apps/api/tests/registration.test.mjs": 1,

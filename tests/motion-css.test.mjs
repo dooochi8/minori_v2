@@ -25,6 +25,8 @@ const ANIMATED_SURFACES = [
   ["compose-screen.css", ".compose-privacy-hints"],
   ["check-mark.css", ".check-mark[data-drawn] .check-mark__stroke"],
   ["usage/styles.css", ".usage-ring__value"],
+  ["invitations/styles.css", ".management-row[data-arrived]"],
+  ["invitations/styles.css", ".management-row[data-arrived]::after"],
   ["compose-dialog.css", ".compose-dialog[data-closing]::backdrop"],
 ];
 
@@ -104,7 +106,7 @@ test("操作の動きの時間のトークンは上限 300ms を超えず、待�
   const root = motionSheet.rules.find(({ selectors, conditions }) => selectors.includes(":root") && conditions.length === 0);
   assert.ok(root, "motion.css に :root がない");
   const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && property !== "--motion-shimmer");
-  assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-close", "--motion-fast", "--motion-slow", "--motion-stagger", "--motion-swap"]);
+  assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-close", "--motion-fast", "--motion-slow", "--motion-stagger", "--motion-toggle"]);
   assert.equal(new Map(declarations(root.body)).get("--motion-shimmer"), "1.4s");
   for (const [property, value] of tokens) {
     const milliseconds = Number(/^(\d+)ms$/u.exec(value)?.[1]);
@@ -114,9 +116,28 @@ test("操作の動きの時間のトークンは上限 300ms を超えず、待�
 });
 
 test("motion（JS）の動きに渡す時間とイージングは、motion.css のトークンと同じ値", async () => {
-  const { EASE_OUT, MOTION_BASE_SECONDS, MOTION_CLOSE_SECONDS } = await import("../apps/client/dist/types/app/motion-tokens.js");
+  const { EASE_OUT, MOTION_BASE_SECONDS, MOTION_CLOSE_SECONDS, MOTION_SLOW_SECONDS } = await import("../apps/client/dist/types/app/motion-tokens.js");
   const root = new Map(declarations(motionSheet.rules.find((rule) => rule.selectors.includes(":root")).body));
   assert.equal(`${MOTION_BASE_SECONDS * 1000}ms`, root.get("--motion-base"));
   assert.equal(`${MOTION_CLOSE_SECONDS * 1000}ms`, root.get("--motion-close"));
+  assert.equal(`${MOTION_SLOW_SECONDS * 1000}ms`, root.get("--motion-slow"));
   assert.equal(`cubic-bezier(${EASE_OUT.join(", ")})`, root.get("--ease-out"));
+});
+
+test("2段階認証の入力欄の揺れは、トークンの時間で動き、reduce では後の規則で止まる", () => {
+  const { rules } = sheets.find(({ file }) => file === "two-factor/styles.css");
+  const frames = new Map(rules.filter(isKeyframe).map((rule) => [rule.conditions.find((condition) => condition.startsWith(KEYFRAMES)).slice(KEYFRAMES.length), declarations(rule.body).map(([property]) => property)]));
+  assert.deepEqual([...new Set(frames.keys())].sort(), ["two-factor-shake-even", "two-factor-shake-odd"]);
+  for (const properties of frames.values()) assert.ok(properties.length > 0 && properties.every((property) => property === "transform"));
+  const shaking = rules.filter((rule) => !isKeyframe(rule) && rule.conditions.length === 0 && frames.has(animationName(rule)));
+  assert.deepEqual(shaking.flatMap((rule) => rule.selectors).sort(), [".two-factor-code[data-rejected=\"odd\"]", ".two-factor-code[data-rejected]"]);
+  for (const rule of shaking) {
+    for (const [property, value] of declarations(rule.body).filter(([name]) => name.startsWith("animation"))) {
+      assert.doesNotMatch(value.replace(/var\([^)]*\)/gu, ""), /\d(?:ms|s)\b|cubic-bezier|\b(?:ease|linear)\b/u, `${property}: ${value}`);
+    }
+    for (const selector of rule.selectors) {
+      const override = rules.find((candidate) => candidate.selectors.includes(selector) && candidate.conditions.includes(REDUCE) && stops(candidate));
+      assert.ok(override && override.order > rule.order, `${selector} に reduce の停止がない`);
+    }
+  }
 });

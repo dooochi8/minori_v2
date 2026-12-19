@@ -1,4 +1,5 @@
 import { PhraseText } from "./phrase-text";
+import { BrandLink } from "./brand-mark";
 
 export const RENDER_ERROR_TITLE = "問題が発生しました | minori";
 
@@ -7,7 +8,7 @@ export function RenderErrorScreen() {
     <main className="session-entry" aria-labelledby="render-error-title">
       <title>{RENDER_ERROR_TITLE}</title>
       <section className="session-entry__card">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         <h1 id="render-error-title"><PhraseText phrases={["問題が", "発生しました"]} /></h1>
         <p>画面を表示できませんでした。再読み込みしても直らないときは、ホームから開き直してください。</p>
         <div className="session-entry__actions">
