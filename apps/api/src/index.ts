@@ -46,6 +46,7 @@ import {
   SessionUnavailableError,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
+import { createClientErrorsRouter, type ClientErrorsRouterOptions } from "./transport/client-errors/router.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { ACCOUNT_DELETION_PENDING_MESSAGE, createAccountDeletionRouter } from "./transport/account-deletion/router.js";
 import { createQualityImprovementConsentHooks } from "./transport/feedback/consent-hooks.js";
@@ -107,6 +108,7 @@ export interface AppServiceOptions {
   readonly aiDispatch?: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>;
   readonly featureManifest?: readonly FeatureManifest[];
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
+  readonly clientErrors?: Pick<ClientErrorsRouterOptions, "now">;
   readonly files?: Pick<
     FilesRouterOptions,
     "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "createUploadDependencies"
@@ -668,6 +670,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     isTrustedOrigin: serviceBoundary.isTrustedOrigin,
     endUserSessions: (request, bindings) => clearSessionCookie(createAuthRuntime(bindings, options), request),
   }));
+  app.route("/api/v1", createClientErrorsRouter({ ...services.clientErrors, ...serviceBoundary }));
   app.use("/api/v1/*", createConsentGate(getVerifiedSession));
   app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
   app.route("/api/v1", createTextDocumentsRouter({

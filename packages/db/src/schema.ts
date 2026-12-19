@@ -1459,3 +1459,18 @@ export const artifactUsageEvents = sqliteTable("artifact_usage_events", {
   check("artifact_usage_events_identifiers", sql`length(trim(${table.organizationId})) > 0 AND length(${table.artifactId}) BETWEEN 1 AND 256 AND length(trim(${table.featureId})) > 0`),
   check("artifact_usage_events_occurred_at_ms", sql`typeof(${table.occurredAtMs}) = 'integer' AND ${table.occurredAtMs} >= 0`),
 ]);
+
+export const clientErrorCounts = sqliteTable("client_error_counts", {
+  dayStartMs: integer("day_start_ms").notNull(),
+  source: text("source").notNull(),
+  kind: text("kind").notNull(),
+  screen: text("screen").notNull(),
+  count: integer("count").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.dayStartMs, table.source, table.kind, table.screen] }),
+  check("client_error_counts_day_start_ms", sql`typeof(${table.dayStartMs}) = 'integer' AND ${table.dayStartMs} >= 0`),
+  check("client_error_counts_source", sql`${table.source} IN ('render', 'window_error', 'unhandled_rejection')`),
+  check("client_error_counts_kind", sql`${table.kind} IN ('Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError', 'AbortError', 'QuotaExceededError', 'NotAllowedError', 'SecurityError', 'InvalidStateError', 'NetworkError', 'module_load', 'route_response', 'non_error', 'other')`),
+  check("client_error_counts_screen", sql`${table.screen} IN ('home', 'login', 'register', 'settings', 'usage', 'members', 'ops', 'garden-application', 'invitation', 'mail', 'seisaku', 'nurie', 'illust', 'youroku', 'geki', 'shared-form', 'image-prep', 'runs', 'run', 'shared', 'shared-artifact', 'verify-email', 'legal', 'support', 'not-found')`),
+  check("client_error_counts_count", sql`typeof(${table.count}) = 'integer' AND ${table.count} >= 1`),
+]);

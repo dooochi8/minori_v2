@@ -260,6 +260,13 @@
       "when": 1797478955411,
       "tag": "0036_organization-quota-grants",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797676056741,
+      "tag": "0037_client-error-counts",
+      "breakpoints": true
     }
   ]
 }

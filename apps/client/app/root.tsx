@@ -1,16 +1,21 @@
 import type { ReactNode } from "react";
 import {
+  isRouteErrorResponse,
   Links,
   Meta,
   Outlet,
   Scripts,
   ScrollRestoration,
+  useLocation,
+  useRouteError,
 } from "react-router";
 
 import { useThemePreference } from "./app-shell-hooks";
 import { THEME_DATASET_SCRIPT } from "./app-shell-model";
+import { classifyClientError, clientErrorScreen, listenForClientErrors, reportClientError } from "./client-errors/model";
 import { LaunchIntroBoundary } from "./launch-intro/launch-intro-boundary";
 import { StoredDatasetScript } from "./platform/stored-dataset-script";
+import { useKeyedSubscription } from "./platform/use-keyed-subscription";
 import { RenderErrorScreen } from "./render-error";
 import "./fonts.css";
 import "./tokens.css";
@@ -40,6 +45,7 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  useKeyedSubscription("client-error-listeners", (signal) => listenForClientErrors(window, reportClientError, signal));
   return (
     <LaunchIntroBoundary>
       <Outlet />
@@ -48,5 +54,14 @@ export default function App() {
 }
 
 export function ErrorBoundary() {
+  const error = useRouteError();
+  const { pathname } = useLocation();
+  useKeyedSubscription("client-render-error", () => {
+    reportClientError({
+      source: "render",
+      kind: isRouteErrorResponse(error) ? "route_response" : classifyClientError(error),
+      screen: clientErrorScreen(pathname),
+    });
+  });
   return <RenderErrorScreen />;
 }

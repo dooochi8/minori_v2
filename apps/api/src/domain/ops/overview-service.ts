@@ -21,6 +21,7 @@ import {
   type OpsUser,
 } from "@minori/contracts";
 
+import { readClientErrorGroups } from "../client-errors/store.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
 import { FEATURE_SUSPENSIONS_JSON_COLUMN, parseFeatureSuspensionsJson } from "../feature-suspensions/store.js";
@@ -322,10 +323,11 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
 
 export async function buildOpsOverview(database: D1Database, operatorUserId: string, nowEpochMs: number): Promise<OpsOverview> {
   const period = currentJstMonthlyPeriod(nowEpochMs);
-  const [organizations, users, errors, auditLogs] = await Promise.all([
+  const [organizations, users, errors, clientErrors, auditLogs] = await Promise.all([
     readOrganizations(database, period.key, nowEpochMs),
     readUsers(database),
     readErrorGroups(database, period),
+    readClientErrorGroups(database, period),
     readAuditLogs(database),
   ]);
   const overview: OpsOverview = {
@@ -338,8 +340,10 @@ export async function buildOpsOverview(database: D1Database, operatorUserId: str
     users_truncated: users.truncated,
     errors: errors.items,
     errors_truncated: errors.truncated,
+    client_errors: clientErrors.items,
+    client_errors_truncated: clientErrors.truncated,
     audit_logs: auditLogs.items,
-    skipped_rows: organizations.skipped + users.skipped + errors.skipped + auditLogs.skipped,
+    skipped_rows: organizations.skipped + users.skipped + errors.skipped + clientErrors.skipped + auditLogs.skipped,
   };
   if (!isOpsOverview(overview)) throw new Error("overview shape invalid");
   if (new TextEncoder().encode(JSON.stringify(overview)).byteLength > OPS_RESPONSE_MAX_BYTES) {

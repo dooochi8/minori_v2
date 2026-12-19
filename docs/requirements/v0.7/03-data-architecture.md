@@ -49,6 +49,7 @@
 | deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する。いまはアカウント削除（scope account、起因 user_request）だけを実装し、取消期限＝purge期限（依頼から30日）。deletion_jobs は user に外部キーを持たず、消した後も削除の記録として残る（CR-022、migration 0033） | P1 |
 | audit_logs | 操作者、操作種別、対象ID、時刻、結果。本文なし。730日を過ぎた行は毎時の定時処理で消す（CR-025） | P0 |
 | artifact_usage_events | 週次KPIの記録。園、成果物ID、種類（generated／copy／save／share）、App、時刻だけで、本文・ファイル名・利用者IDを持たない。園×成果物×種類で保持期間内の最初の1件だけ残す。集計はorganization_statesのis_test（運営者が監査つきのCLIで付けるテスト園の印）を除く。保持は06のUsage（本文なし730日）に従い、730日を過ぎた行は監査ログと同じく毎時の定時処理で消す。週次KPIの計測開始（since）は残っている最古の generated の時刻なので、730日より前の週は計測の途中扱いになる（CR-024、CR-025） | P1 |
+| client_error_counts | 画面の予期しないエラーの件数（REQ-OPS-02、HIRANO-786）。日本時間の日、起きた所（render／window_error／unhandled_rejection）、種類（例外の名前か分類の決まった語）、画面（URL ではなく決まった画面名）、件数だけで、文面・スタック・URL・入力・利用者ID・園IDを持たない。どの列も CHECK で決まった語だけを受ける。送れるのはメール確認済みのログイン中の画面だけ。保持は06のUsage（本文なし730日）に従い、730日より前に終わった日の行は毎時の定時処理で消す | P1 |
 | push_devices／notifications | 本人・端末・通知許可、完了Run、配信状態、event UNIQUE | P1画像通知 |
 | plans／entitlements／subscriptions | 園プラン、人数、機能別枠。初期は無料枠・決済未接続 | P1 |
 | manual_documents／versions／chunks／citations | 園、文書ACL、版、有効状態、本文／検索参照 | P3 |

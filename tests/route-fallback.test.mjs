@@ -134,8 +134,19 @@ test("ルーターを通すと、一致しないURLは catch-all の画面にな
   assert.match((await mountAt("/ai/unlimited")).text, /minori AIは準備中です/u);
 });
 
-test("ルーターを通すと、描画中の例外は root のエラー境界の画面になり、例外の内容を出さない", async () => {
+test("ルーターを通すと、描画中の例外は root のエラー境界の画面になり、例外の内容を出さない", async (t) => {
+  const reports = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    reports.push({ url, method: init.method, body: init.body });
+    return new Response(null, { status: 204 });
+  });
   const { text, title } = await mountAt("/ai/mail");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(reports, [{
+    url: "/api/v1/client-errors",
+    method: "POST",
+    body: JSON.stringify({ source: "render", kind: "Error", screen: "mail" }),
+  }], "例外の文面・URL・利用者の情報を送らず、種類と画面だけを1回送る");
   assert.match(text, /問題が発生しました/u);
   assert.equal(title, "問題が発生しました | minori");
   assert.match(text, /再読み込み/u);
