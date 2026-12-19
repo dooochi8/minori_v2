@@ -18,6 +18,7 @@ import "./tokens.css";
 import "./styles.css";
 import "./parts.css";
 import "./motion.css";
+import "./screen-transition.css";
 
 export function Layout({ children }: { children: ReactNode }) {
   const { theme } = useThemePreference();

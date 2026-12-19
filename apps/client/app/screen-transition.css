@@ -1,0 +1,59 @@
+:root {
+  --screen-shift: 1.25rem;
+}
+
+:root[data-screen-transition="back"] {
+  --screen-shift: -1.25rem;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root) {
+  animation: motion-screen-leave var(--motion-base) var(--ease-out) both;
+}
+
+::view-transition-new(root) {
+  animation: motion-screen-enter var(--motion-base) var(--ease-out) both;
+}
+
+::view-transition-group(compose-hero) {
+  animation-duration: var(--motion-slow);
+  animation-timing-function: var(--ease-out);
+}
+
+:root:active-view-transition .app-masthead {
+  view-transition-name: app-masthead;
+}
+
+:root:active-view-transition .app-topbar {
+  view-transition-name: app-topbar;
+}
+
+:root:active-view-transition .bottom-navigation {
+  view-transition-name: bottom-navigation;
+}
+
+:root:active-view-transition .app-main {
+  animation: none;
+}
+
+:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="mail"] .ai-app-card--mail,
+:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="seisaku"] .ai-app-card--seisaku,
+:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="nurie"] .ai-app-card--nurie,
+:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="illust"] .ai-app-card--illust,
+:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="unlimited"] .ai-app-card--unlimited,
+:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="youroku"] .ai-app-card--youroku,
+:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="geki"] .ai-app-card--geki,
+:root:active-view-transition[data-screen-transition="open-app"] .compose-heading {
+  view-transition-name: compose-hero;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-group(compose-hero) {
+    animation: none;
+  }
+}

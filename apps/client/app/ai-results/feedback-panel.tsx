@@ -14,6 +14,7 @@ import {
 } from "./feedback";
 import type { AiRunRequest } from "./model";
 import "./feedback.css";
+import { PassingStatus } from "../passing-status";
 
 type Outcome = Readonly<{ step?: FeedbackStep; failure?: FeedbackFailure }>;
 
@@ -46,6 +47,10 @@ function statusOf(step: FeedbackStep): string {
     case "withdrawn":
       return "提供を取り消しました。提供した本文の写しは削除しました。";
   }
+}
+
+function statusPasses(step: FeedbackStep): boolean {
+  return step.kind === "rated" || (step.kind === "provided" && step.justNow);
 }
 
 export function RunFeedback({
@@ -145,7 +150,7 @@ export function RunFeedback({
           ))}
         </div>
       )}
-      <p className="ai-results-feedback__status" role="status">{statusOf(step)}</p>
+      <p className="ai-results-feedback__status" role="status"><PassingStatus occurrence={step} passing={statusPasses(step)}>{statusOf(step)}</PassingStatus></p>
       {lookupFailed ? (
         <p className="ai-results-feedback__note">前に本文を提供したかどうかを確認できませんでした。時間をおいて開き直してください。</p>
       ) : null}

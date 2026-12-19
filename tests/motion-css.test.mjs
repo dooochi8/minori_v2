@@ -28,6 +28,9 @@ const ANIMATED_SURFACES = [
   ["invitations/styles.css", ".management-row[data-arrived]"],
   ["invitations/styles.css", ".management-row[data-arrived]::after"],
   ["compose-dialog.css", ".compose-dialog[data-closing]::backdrop"],
+  ["screen-transition.css", "::view-transition-old(root)"],
+  ["screen-transition.css", "::view-transition-new(root)"],
+  ["passing-status.css", ".passing-status"],
 ];
 
 const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();
@@ -47,7 +50,7 @@ function motionKeyframes() {
 
 function animationName(rule) {
   const values = new Map(declarations(rule.body));
-  return values.get("animation-name") ?? values.get("animation")?.split(/\s+/u)[0];
+  return (values.get("animation-name") ?? values.get("animation"))?.split(/[\s,]+/u)[0];
 }
 
 function stops(rule) {

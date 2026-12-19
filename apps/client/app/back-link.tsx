@@ -1,5 +1,5 @@
-import { Link } from "react-router";
 import "./back-link.css";
+import { SCREEN_BACK, ScreenLink } from "./screen-transition";
 
 type FixedBackLinkDestination = "ホーム" | "設定" | "AI結果の一覧" | "園の共有";
 
@@ -19,5 +19,5 @@ function backLinkPath(target: BackLinkTarget): string {
 }
 
 export function BackLink(target: BackLinkTarget) {
-  return <Link className="back-link" to={backLinkPath(target)}>← {target.destination}へ戻る</Link>;
+  return <ScreenLink className="back-link" to={backLinkPath(target)} transition={SCREEN_BACK}>← {target.destination}へ戻る</ScreenLink>;
 }

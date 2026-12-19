@@ -18,6 +18,7 @@ import { TextRequestRejectionRegion } from "../text-generation/request-rejection
 import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
+import { PassingStatus } from "../passing-status.js";
 
 
 type CopyState =
@@ -375,7 +376,7 @@ export function YourokuComposeForm({
             </div>
           ))}
 
-          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
+          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite"><PassingStatus occurrence={copyState} passing={copyState.kind === "success"}>{copyStateMessage(copyState)}</PassingStatus></p> : null}
         </section>}
 
         <section className="compose-submit-card" aria-labelledby="youroku-generate-title">

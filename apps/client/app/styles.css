@@ -698,7 +698,7 @@ button:active:not(:disabled),
   .ai-app-card:has(> .ai-app-card__action:hover),
   .ai-app-card:has(> .ai-app-card__action:active:not(:disabled):not([aria-disabled="true"])) { transform: none; }
   .theme-options::before { transition: none; }
-  .session-spinner { animation-duration: 1.6s; }
+  .session-spinner { animation: motion-breathe var(--motion-shimmer) var(--ease-in-out) infinite; }
 }
 
 .revoke-form {

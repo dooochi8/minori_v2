@@ -48,6 +48,14 @@
   to { opacity: 0; transform: translateX(100%); }
 }
 
+@keyframes motion-screen-enter {
+  from { opacity: 0; transform: translateX(var(--screen-shift)); }
+}
+
+@keyframes motion-screen-leave {
+  to { opacity: 0; transform: translateX(calc(var(--screen-shift) * -1)); }
+}
+
 @keyframes motion-breathe {
   50% { opacity: 0.55; }
 }
