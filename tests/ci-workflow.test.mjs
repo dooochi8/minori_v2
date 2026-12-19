@@ -18,10 +18,10 @@ test("CI は PR の毎回の push と main への push で始まる", () => {
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の証跡の保存と CI result の always だけ", () => {
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive・ブラウザ表の証跡の保存と CI result の always だけ", () => {
   const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
   const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()", "always()"]);
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()", "always()", "always()"]);
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -51,7 +51,7 @@ test("CI uses read-only permissions and does not expose or upload secrets", () =
   assert.doesNotMatch(workflow, /^\s+[a-z-]+: write\s*$/mu);
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./u);
   const uploads = jobBlocks(workflow).filter(({ body }) => /upload-artifact/u.test(body));
-  assert.deepEqual(uploads.map(({ name }) => name), ["drive"], "artifact を上げるのは drive の証跡だけ");
+  assert.deepEqual(uploads.map(({ name }) => name), ["drive", "browser-matrix"], "artifact を上げるのは drive とブラウザ表の証跡だけ");
 });
 
 function stepBlock(job, name) {
@@ -88,6 +88,31 @@ test("drive は時間切れでも証跡の evidence だけを短い保存期間�
   });
 });
 
+test("browser-matrix は版を固定した Playwright で WebKit と Chromium を入れ、リリースマトリクスの全行を回して証跡を残す", () => {
+  const matrix = jobBlocks(workflow).find((job) => job.name === "browser-matrix").body;
+  const jobTimeout = Number(/^ {4}timeout-minutes: (\d+)\n/mu.exec(matrix)[1]);
+  const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
+  const pinned = (body) => /npm install --global playwright@(\d+\.\d+\.\d+)\n/u.exec(body)?.[1];
+  assert.ok(pinned(matrix), "Playwright の版を固定する");
+  assert.equal(pinned(matrix), pinned(drive), "drive と同じ版の Playwright を使う");
+  const install = matrix.indexOf("playwright install --with-deps webkit chromium\n");
+  assert.ok(install >= 0, "WebKit と Chromium を依存つきで入れる");
+  assert.match(matrix, /NODE_PATH=\$\(npm root -g\)/u);
+  const run = stepBlock(matrix, "Release matrix");
+  const upload = stepBlock(matrix, "Upload browser matrix evidence");
+  assert.equal(run.fields.run, "pnpm drive matrix", "--rows で絞らず全行を回す");
+  assert.ok(install < run.index && run.index < upload.index);
+  assert.ok(Number(run.fields["timeout-minutes"]) < jobTimeout, "時間切れでも upload の時間を残す");
+  assert.equal(upload.fields.if, "always()");
+  assert.deepEqual(upload.fields.with, {
+    name: "browser-matrix-evidence",
+    path: `${runsDirectory}/*/evidence/`,
+    "include-hidden-files": "true",
+    "if-no-files-found": "warn",
+    "retention-days": "14",
+  });
+});
+
 test("CI pins every third-party action to an immutable commit", () => {
   const actionReferences = [...workflow.matchAll(/^\s+uses:\s+([^\s#]+)/gmu)].map(
     ([, reference]) => reference,
@@ -102,7 +127,7 @@ test("CI pins every third-party action to an immutable commit", () => {
 test("CI は全部のジョブを待ちなしで並列に動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
   const names = jobs.map(({ name }) => name);
-  assert.deepEqual(names, ["check", "test-api", "drive", "test-db", "result"]);
+  assert.deepEqual(names, ["check", "test-api", "drive", "browser-matrix", "test-db", "result"]);
   const job = (name) => jobs.find((candidate) => candidate.name === name).body;
   const judged = names.filter((name) => name !== "result");
   for (const name of judged) {
