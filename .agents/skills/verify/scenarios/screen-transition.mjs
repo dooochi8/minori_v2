@@ -126,6 +126,7 @@ export default async function screenTransition({ page, step, login, signedInHome
   await step(`mail › リンク「← ホームへ戻る」→ 本文が逆向き（左から）に ${BASE_MS}ms で入る`, { screen: "home", fullPage: false });
 
   await openHome(page);
+  await page.locator(CARD_LINK).evaluate((link) => link.scrollIntoView({ block: "center" }));
   const card = await page.locator(CARD_LINK).boundingBox();
   await page.evaluate(() => {
     window.__clicks = [];

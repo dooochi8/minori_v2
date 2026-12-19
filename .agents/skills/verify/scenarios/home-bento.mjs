@@ -29,7 +29,7 @@ async function nextFrames(page) {
 
 async function startTracking(page, selector) {
   await page.evaluate(({ selector, limitMs, quietMs, restFrames }) => {
-    const track = { frames: [], done: false };
+    const track = { frames: [], done: false, armedAt: null };
     window.homeBentoTrack = track;
     let start = null;
     let firstMove = null;
@@ -44,8 +44,8 @@ async function startTracking(page, selector) {
       if (moved && firstMove === null) firstMove = now;
       rest = moved ? 0 : rest + 1;
       const settledAfterMove = firstMove !== null && rest >= restFrames;
-      const quietWithoutMove = firstMove === null && now - start >= quietMs;
-      if (settledAfterMove || quietWithoutMove || now - start >= limitMs) track.done = true;
+      const quietWithoutMove = firstMove === null && track.armedAt !== null && now - track.armedAt >= quietMs;
+      if (settledAfterMove || quietWithoutMove || now - (track.armedAt ?? start) >= limitMs) track.done = true;
       else requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
@@ -61,6 +61,7 @@ async function trackCell(page, appId, act) {
   await settled(page);
   await startTracking(page, `.ai-app-grid__cell:has(> .ai-app-card--${appId})`);
   await act();
+  await page.evaluate(() => { window.homeBentoTrack.armedAt = performance.now(); });
   return finishTracking(page);
 }
 
