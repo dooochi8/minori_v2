@@ -297,6 +297,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/download-mark.tsx",
@@ -604,6 +605,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -668,6 +670,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -928,6 +931,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -984,6 +988,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1024,6 +1029,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1066,6 +1072,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1387,9 +1394,7 @@
         ],
         "buttons": [],
         "labels": [],
-        "ariaLabels": [
-          "AI実行履歴"
-        ],
+        "ariaLabels": [],
         "links": [
           "/",
           "/runs"
@@ -1466,6 +1471,25 @@
           "/register",
           "/settings"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/arriving-rows.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {
@@ -1949,8 +1973,7 @@
         ],
         "labels": [],
         "ariaLabels": [
-          "コピー",
-          "園の共有一覧"
+          "コピー"
         ],
         "links": [
           "/shared"
