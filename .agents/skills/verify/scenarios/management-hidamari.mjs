@@ -137,21 +137,6 @@ export default async function managementHidamari({ page, context, step, login, s
   await themes.scrollIntoViewIfNeeded();
   await step("settings › 表示テーマ「ダーク」→ つまみが滑る", { screen: "settings" });
 
-  const diagHistogram = {};
-  for (let iteration = 0; iteration < 50; iteration += 1) {
-    for (const [reducedMotion, label, theme] of [["no-preference", "ダーク", "dark"], ["reduce", "システム", "system"]]) {
-      await page.emulateMedia({ reducedMotion });
-      await themes.getByText(label, { exact: true }).click();
-      await page.locator(`html[data-theme=${theme}]`).waitFor({ state: "attached" });
-      const outcome = await settleMotion(page).then(() => "ok", (error) => error.message);
-      if (outcome !== "ok") console.log(`DIAG-788 ${iteration} ${theme}\n${outcome}`);
-      diagHistogram[`${theme}:${outcome === "ok" ? "ok" : "fail"}`] = (diagHistogram[`${theme}:${outcome === "ok" ? "ok" : "fail"}`] ?? 0) + 1;
-    }
-  }
-  console.log(`DIAG-788 histogram ${JSON.stringify(diagHistogram)}`);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await themes.getByText("ダーク", { exact: true }).click();
-  await settleMotion(page).catch(() => undefined);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await themes.getByText("システム", { exact: true }).click();
   await page.locator("html[data-theme=system]").waitFor({ state: "attached" });
