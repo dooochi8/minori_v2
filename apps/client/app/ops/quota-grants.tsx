@@ -16,7 +16,7 @@ import {
 } from "@minori/contracts";
 import { useState } from "react";
 
-import { featureLabel } from "../ai-results/components";
+import { featureLabel } from "../ai-results/labels";
 import { createQuotaGrant, formatQuotaGrantLastDay, revokeQuotaGrant, type QuotaGrantChangeResult } from "./model";
 
 const CHANGE_UNAVAILABLE: QuotaGrantChangeResult = { kind: "unavailable" };
