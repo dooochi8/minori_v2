@@ -12,3 +12,50 @@ export function settleMotion(page) {
     throw new Error(`${rounds} 回待っても有限のアニメーションが動き続けている`);
   }, SETTLE_ROUNDS);
 }
+
+export function seconds(value) {
+  return value.endsWith("ms") ? Number.parseFloat(value) / 1000 : Number.parseFloat(value);
+}
+
+export const MOVING_PROPERTY = /^(?:transform|translate|scale|rotate)$/u;
+
+export function recordMotion(page, selector, attribute) {
+  return page.evaluate(([watched, marker]) => {
+    const seen = [];
+    const read = (element, pseudo) => {
+      const style = getComputedStyle(element, pseudo);
+      return { name: style.animationName, duration: style.animationDuration };
+    };
+    const describe = (element) => ({
+      text: element.textContent ?? "",
+      mark: element.getAttribute(marker),
+      own: read(element, null),
+      after: read(element, "::after"),
+      running: document.getAnimations()
+        .filter((animation) => animation instanceof CSSAnimation && animation.playState === "running" && animation.effect?.target === element)
+        .map((animation) => ({ name: animation.animationName, pseudo: animation.effect.pseudoElement ?? null })),
+    });
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const nodes = record.type === "attributes"
+          ? [record.target]
+          : [...record.addedNodes].flatMap((node) => node instanceof Element ? [node, ...node.querySelectorAll(watched)] : []);
+        for (const node of nodes) {
+          if (node instanceof Element && node.matches(watched) && node.hasAttribute(marker)) seen.push(describe(node));
+        }
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: [marker] });
+    window.__motionSeen = seen;
+  }, [selector, attribute]);
+}
+
+export function motionSeen(page) {
+  return page.evaluate(() => window.__motionSeen ?? []);
+}
+
+export function keyframeProperties(page, name) {
+  return page.evaluate((wanted) => [...document.styleSheets]
+    .flatMap((sheet) => [...sheet.cssRules])
+    .filter((rule) => rule instanceof CSSKeyframesRule && rule.name === wanted)
+    .flatMap((rule) => [...rule.cssRules].flatMap((frame) => [...frame.style])), name);
+}

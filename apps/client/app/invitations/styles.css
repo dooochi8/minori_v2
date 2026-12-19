@@ -15,7 +15,7 @@
 .management-heading p:last-child {
   max-width: 42rem;
   margin: 0;
-  color: var(--app-muted);
+  color: var(--color-ink-muted);
   line-height: 1.7;
 }
 
@@ -23,22 +23,20 @@
 .management-card,
 .management-invite-form,
 .management-list {
-  border: 1px solid var(--app-line);
-  border-radius: 1.2rem;
-  background: var(--app-surface);
-  box-shadow: var(--app-card-shadow);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .management-status {
-  padding: 1.2rem;
-  color: var(--app-muted);
+  padding: var(--space-card);
+  color: var(--color-ink-muted);
   line-height: 1.7;
 }
 
 .management-status--error {
-  border-color: var(--app-error-border);
-  color: var(--app-error-ink);
-  background: var(--app-error-surface);
+  color: var(--color-err-ink);
+  background: var(--color-err-bg);
 }
 
 .management-status p {
@@ -50,12 +48,13 @@
 .management-invite-form button {
   min-height: 2.75rem;
   padding: 0.65rem 0.95rem;
-  border: 1px solid var(--app-accent-strong);
+  border: 1px solid var(--color-accent);
   border-radius: var(--radius-pill);
-  color: var(--app-on-accent);
-  background: var(--app-accent-strong);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  box-shadow: var(--shadow-button);
   font: inherit;
-  font-size: 0.76rem;
+  font-size: 0.9375rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -63,7 +62,7 @@
 .management-status button:active:not(:disabled):not([aria-disabled="true"]),
 .management-card button:active:not(:disabled):not([aria-disabled="true"]),
 .management-invite-form button:active:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--primary-dark);
+  background: var(--color-accent-active);
   transform: scale(0.97);
 }
 
@@ -78,7 +77,7 @@
 .management-invite-form,
 .management-list {
   min-width: 0;
-  padding: clamp(1rem, 2.5vw, 1.45rem);
+  padding: clamp(1rem, 2.5vw, var(--space-card));
 }
 
 .management-card__heading,
@@ -106,13 +105,13 @@
 .management-card__heading p,
 .management-list__heading p {
   margin: 0.25rem 0 0;
-  color: var(--app-muted);
+  color: var(--color-ink-muted);
   font-size: 0.8125rem;
 }
 
 .management-count {
   flex: 0 0 auto;
-  color: var(--app-muted);
+  color: var(--color-ink-muted);
   font-family: var(--font-number);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
@@ -131,7 +130,7 @@
 .management-field {
   display: grid;
   gap: 0.35rem;
-  color: var(--app-label);
+  color: var(--color-ink-muted);
   font-size: 0.8125rem;
   font-weight: 700;
 }
@@ -141,10 +140,10 @@
 .management-row select {
   min-height: 2.75rem;
   padding: 0.65rem 0.75rem;
-  border: 1px solid var(--app-control-line);
+  border: 1px solid var(--color-control-line);
   border-radius: var(--radius-control);
-  color: var(--app-ink);
-  background: var(--app-surface);
+  color: var(--color-ink);
+  background: var(--color-surface);
   font: inherit;
   font-size: 1rem;
 }
@@ -155,26 +154,26 @@
 .management-card button:focus-visible,
 .management-invite-form button:focus-visible,
 .management-status button:focus-visible {
-  outline: 0.2rem solid var(--app-focus);
+  outline: 0.2rem solid var(--color-focus);
   outline-offset: 0.16rem;
 }
 
 .management-form-note {
   margin: 0;
-  color: var(--app-muted);
+  color: var(--color-ink-muted);
   font-size: 0.8125rem;
   line-height: 1.55;
 }
 
 .management-form-message {
   margin: 0;
-  color: var(--app-status-success);
+  color: var(--color-ok-ink);
   font-size: 0.8125rem;
   line-height: 1.55;
 }
 
 .management-form-message--error {
-  color: var(--app-status-error);
+  color: var(--color-err-ink);
 }
 
 .management-list {
@@ -183,21 +182,41 @@
 
 .management-list__items {
   display: grid;
-  gap: 0.55rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .management-row {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.8rem;
+  gap: 0.5rem 0.8rem;
   align-items: center;
-  padding: 0.85rem;
-  border: 1px solid var(--app-line);
-  border-radius: 0.9rem;
-  background: var(--app-bg);
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.management-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.management-row[data-arrived] {
+  animation: motion-rise var(--motion-base) var(--ease-out) backwards;
+}
+
+.management-row[data-arrived]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -0.25rem -0.5rem;
+  border-radius: var(--radius-small);
+  background: var(--color-accent-weak);
+  opacity: 0;
+  pointer-events: none;
+  animation: motion-glow var(--motion-slow) var(--ease-out);
 }
 
 .management-row__identity {
@@ -216,13 +235,13 @@
 }
 
 .management-row__identity strong {
-  color: var(--app-ink);
-  font-size: 0.84rem;
+  color: var(--color-ink);
+  font-size: 0.9375rem;
 }
 
 .management-row__identity span {
   margin-top: 0.2rem;
-  color: var(--app-muted);
+  color: var(--color-ink-muted);
   font-size: 0.8125rem;
 }
 
@@ -235,18 +254,19 @@
 
 .management-row__actions button {
   min-height: 2.75rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid var(--app-control-line);
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--color-control-line);
   border-radius: var(--radius-pill);
-  color: var(--app-ink);
-  background: var(--app-surface);
+  color: var(--color-ink);
+  background: var(--color-surface);
   font-size: 0.8125rem;
+  font-weight: 700;
 }
 
 .management-row__actions button[data-danger="true"] {
-  color: var(--app-danger-ink);
-  border-color: var(--app-danger);
-  background: var(--app-danger);
+  color: var(--color-err-ink);
+  border-color: var(--color-danger);
+  background: var(--color-surface);
 }
 
 .management-invitation-row {
@@ -256,27 +276,28 @@
 .management-badge {
   display: inline-flex;
   align-items: center;
-  min-height: 1.6rem;
-  padding: 0.25rem 0.55rem;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.75rem;
   border-radius: var(--radius-pill);
-  color: var(--app-status-pending);
-  background: var(--app-highlight);
+  color: var(--color-warn-ink);
+  background: var(--color-warn-bg);
   font-size: 0.8125rem;
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
+  justify-self: start;
 }
 
 .management-badge--failed {
-  color: var(--app-danger-ink);
-  background: var(--app-danger);
+  color: var(--color-err-ink);
+  background: var(--color-err-bg);
 }
 
 .management-list__empty {
   margin: 0;
   padding: 1rem;
-  border: 1px dashed var(--app-line);
-  border-radius: 0.8rem;
-  color: var(--app-muted);
+  border-radius: var(--radius-small);
+  color: var(--color-ink-muted);
+  background: var(--color-surface-soft);
   font-size: 0.8125rem;
   line-height: 1.6;
 }
@@ -284,28 +305,28 @@
 @media (hover: hover) and (pointer: fine) {
   .management-status button:hover:not(:disabled),
   .management-invite-form button:hover:not(:disabled) {
-    background: var(--primary-light);
+    background: var(--color-accent-hover);
   }
 
   .management-row__actions button:hover:not(:disabled) {
-    border-color: var(--app-accent);
-    background: var(--app-surface-soft);
+    border-color: var(--color-accent);
+    background: var(--color-surface-soft);
   }
 
   .management-row__actions button[data-danger="true"]:hover:not(:disabled) {
-    border-color: var(--app-danger-hover);
-    background: var(--app-danger-hover);
+    border-color: var(--color-danger-hover);
+    background: var(--color-err-bg);
   }
 }
 
 .management-row__actions button:active:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--app-surface-soft);
+  background: var(--color-surface-soft);
   transform: scale(0.97);
 }
 
 .management-row__actions button[data-danger="true"]:active:not(:disabled):not([aria-disabled="true"]) {
-  border-color: var(--app-danger-active);
-  background: var(--app-danger-active);
+  border-color: var(--color-danger-active);
+  background: var(--color-err-bg);
 }
 
 @media (max-width: 52rem) {
@@ -341,13 +362,17 @@
   .management-row__actions button:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
+
+  .management-row[data-arrived] {
+    animation: none;
+  }
 }
 .invitation-card {
   width: min(100%, 38rem);
   padding: clamp(1.2rem, 3vw, 2rem);
-  border: 1px solid var(--app-line);
   border-radius: var(--radius-card);
-  background: var(--app-surface);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .invitation-card__heading {
@@ -369,11 +394,11 @@
 
 .invitation-card p,
 .invitation-card li {
-  color: var(--app-muted);
+  color: var(--color-ink-muted);
   line-height: 1.7;
 }
 
 .invitation-card .text-link {
-  color: var(--app-link);
+  color: var(--color-accent-ink);
   font-weight: 700;
 }

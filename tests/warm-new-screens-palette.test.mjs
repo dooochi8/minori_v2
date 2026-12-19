@@ -25,6 +25,11 @@ test("招待管理・AI結果の状態tokenはlight/dark/systemで4.5:1を保つ
       ["--app-status-success", "--app-surface"],
       ["--app-status-error", "--app-surface"],
       ["--app-error-ink", "--app-error-surface"],
+      ["--color-err-ink", "--color-surface"],
+      ["--color-warn-ink", "--color-warn-bg"],
+      ["--color-err-ink", "--color-err-bg"],
+      ["--color-on-accent", "--color-accent"],
+      ["--color-ink-muted", "--color-surface-soft"],
     ]) {
       const ratio = contrastRatio(tokenValue(theme, foreground), tokenValue(theme, background));
       assert.ok(ratio >= 4.5, `${foreground} on ${background}: ${ratio.toFixed(2)}:1`);
@@ -41,9 +46,9 @@ test("新画面は共通tokenへ接続し、旧色直書きとMincho指定を持
     assert.match(source, /@media \(max-width:/u);
     assert.match(source, /@media \(prefers-reduced-motion: reduce\)/u);
   }
-  assert.match(invitation, /var\(--app-danger\)/u);
-  assert.match(invitation, /var\(--app-danger-ink\)/u);
-  assert.match(invitation, /var\(--app-card-shadow\)/u);
+  assert.match(invitation, /var\(--color-danger\)/u);
+  assert.match(invitation, /var\(--color-err-ink\)/u);
+  assert.match(invitation, /var\(--shadow-card\)/u);
   assert.match(results, /var\(--app-status-pending\)/u);
   assert.match(results, /var\(--app-status-success\)/u);
   assert.match(results, /var\(--app-status-error\)/u);

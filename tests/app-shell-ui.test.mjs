@@ -185,7 +185,7 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
 });
 
 test("テーマ選択と副導線に操作部の境界色を使い、危険操作はhoverとactiveもcoral系を保つ", () => {
-  assert.match(styles, /\.theme-option span\s*\{[^}]*border:\s*1px solid var\(--app-control-line\)/u);
+  assert.match(styles, /\.theme-options\s*\{[^}]*border:\s*1px solid var\(--color-control-line\)/u);
   assert.match(styles, /\.session-entry \.secondary-link\s*\{[^}]*border:\s*1px solid var\(--app-focus\)/u);
   assert.match(styles, /\.danger-button\s*\{[^}]*color:\s*var\(--app-danger-ink\);\s*background:\s*var\(--app-danger\)/u);
   assert.match(styles, /\.danger-button:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-hover\)/u);

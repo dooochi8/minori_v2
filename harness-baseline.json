@@ -400,14 +400,9 @@
     "apps/client/app/ai-results/history-entry.css": 1,
     "apps/client/app/ai-results/history-filters.css": 2,
     "apps/client/app/ai-results/results.css": 7,
-    "apps/client/app/exports/styles.css": 1,
-    "apps/client/app/garden-applications/styles.css": 3,
     "apps/client/app/garden.css": 6,
     "apps/client/app/home-favorites/styles.css": 1,
-    "apps/client/app/invitations/styles.css": 3,
-    "apps/client/app/ops/styles.css": 3,
-    "apps/client/app/shared-artifacts/styles.css": 2,
-    "apps/client/app/usage/styles.css": 3
+    "apps/client/app/shared-artifacts/styles.css": 2
   },
   "raw-css-shadow": {
     "apps/client/app/ai-results/feature-carousel.css": 1
