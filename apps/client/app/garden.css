@@ -2,18 +2,16 @@
   min-width: 0;
   overflow-wrap: anywhere;
   margin-top: 1.5rem;
-  padding: 1rem;
-  border: 1px solid var(--app-line);
-  border-radius: 1.35rem;
+  padding: var(--space-card);
+  border-radius: var(--radius-card);
   background: var(--app-surface);
-  box-shadow: var(--app-card-shadow);
+  box-shadow: var(--shadow-card);
 }
 
 .garden-panel--compact {
   margin-top: 1rem;
-  padding: 0.55rem 0.85rem;
-  border-radius: 1rem;
-  box-shadow: none;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-pill);
 }
 
 .garden-panel__line {
@@ -52,20 +50,20 @@
   margin-top: 0.75rem;
   padding: 0.95rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: start;
   gap: 0.7rem;
-  border: 1px solid var(--app-line);
-  border-radius: 0.95rem;
-  color: var(--app-muted);
-  background: var(--app-surface-soft);
+  border-radius: var(--radius-control);
+  color: var(--color-warn-ink);
+  background: var(--color-warn-bg);
 }
 
 .garden-panel__status p { margin: 0; font-size: 0.8125rem; line-height: 1.6; }
+.garden-panel__status .text-link { color: inherit; font-weight: 700; text-underline-offset: 0.2em; }
 
 .garden-panel__status--error {
   display: grid;
   gap: 0.75rem;
-  border-color: var(--status-error);
   color: var(--app-error-ink);
   background: var(--app-error-bg);
 }
@@ -84,7 +82,7 @@
   height: 0.55rem;
   flex: 0 0 auto;
   margin-top: 0.4rem;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--app-warm);
 }
 
@@ -105,7 +103,7 @@
   min-height: 2.9rem;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--app-control-line);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-small);
   color: var(--app-ink);
   background: var(--app-surface);
 }
@@ -118,8 +116,7 @@
   justify-content: space-between;
   gap: 0.35rem 0.75rem;
   flex-wrap: wrap;
-  border: 1px solid var(--app-line);
-  border-radius: 0.95rem;
+  border-radius: var(--radius-control);
   background: var(--app-surface-soft);
 }
 
@@ -135,4 +132,8 @@
 
 @media (max-width: 32rem) {
   .garden-panel__selected { align-items: start; }
+}
+
+@media (forced-colors: active) {
+  .garden-panel { border: 1px solid CanvasText; }
 }

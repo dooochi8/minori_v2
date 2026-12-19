@@ -3,7 +3,7 @@ import { motion, MotionConfig, useMotionValueEvent, useScroll, type MotionValue 
 
 import { LineIcon } from "../line-icon";
 import { EASE_OUT, MOTION_BASE_SECONDS } from "../motion-tokens";
-import { featureLabel } from "./components";
+import { featureLabel } from "./labels";
 import { AI_RUN_FEATURE_IDS, type AiRunFeatureId } from "./model";
 import "./feature-carousel.css";
 

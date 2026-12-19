@@ -5,44 +5,17 @@ import type { ReactNode } from "react";
 import { SavedImageResult } from "../image-generation/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 
-import { AI_APPS } from "../app-shell-model";
-
 import type {
   AiRunDetail,
   AiRunHistoryItem,
   AiRunRecord,
-  AiRunStatus,
 } from "./model";
 import { formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
 import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
-
-export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
-  AI_APPS.map((app) => [app.id, app.name]),
-);
-
-const STATUS_LABELS: Record<AiRunStatus, string> = {
-  queued: "受付済み",
-  running: "準備中",
-  streaming: "生成中",
-  succeeded: "完了",
-  failed: "失敗",
-  cancelled: "キャンセル",
-};
-
-export function statusLabel(status: AiRunStatus): string {
-  return STATUS_LABELS[status];
-}
-
-export function featureLabel(featureId: string): string {
-  return FEATURE_LABELS[featureId] ?? "AI App";
-}
-
-function settlementLabel(settlementStatus: AiRunRecord["settlementStatus"]): string | null {
-  return settlementStatus === "reconciliation_pending" ? "精算確認待ち" : null;
-}
+import { featureLabel, runStateLabel } from "./labels";
 
 interface AiResultMessageLinkAction {
   readonly label: string;
@@ -101,11 +74,7 @@ export function HistoryItemCard({
   readonly item: AiRunHistoryItem;
   readonly actions?: ReactNode;
 }) {
-  const stateCopy = settlementLabel(item.settlementStatus) ?? (
-    item.status === "succeeded" && item.settlementStatus !== "settled"
-      ? "精算待ち"
-      : statusLabel(item.status)
-  );
+  const stateCopy = runStateLabel(item);
   const detail = item.title === null ? stateCopy : `${featureLabel(item.featureId)}・${stateCopy}`;
   return (
     <li className={item.pinned ? "ai-results-history__item ai-results-history__item--pinned" : "ai-results-history__item"}>
@@ -308,11 +277,7 @@ export function RunDetailView({
   readonly refresh: AiRunRefreshAction;
   readonly context: ReactNode;
 }) {
-  const detailStatus = settlementLabel(run.settlementStatus) ?? (
-    run.status === "succeeded" && run.settlementStatus !== "settled"
-      ? "精算待ち"
-      : statusLabel(run.status)
-  );
+  const detailStatus = runStateLabel(run);
   const followUp = runFollowUp(run);
   const feedback = feedbackTarget(run);
   return (

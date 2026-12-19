@@ -13,7 +13,7 @@ const [routes, home, nurieRoute, components, manifest, contract] = await Promise
 
 test("ぬりえの独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/nurie", "routes\/nurie\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(nurieRoute, /AppFrame/u);
   assert.match(nurieRoute, /GardenSelector/u);

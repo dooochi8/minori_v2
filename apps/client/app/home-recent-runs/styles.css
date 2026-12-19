@@ -1,0 +1,21 @@
+.home-recent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.home-recent__heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
+.home-recent__all { min-height: var(--app-touch-target-min); display: inline-flex; align-items: center; color: var(--app-link); font-size: 0.875rem; font-weight: 700; text-underline-offset: 0.2em; }
+.home-recent__list { margin: 0; padding: 0; display: grid; list-style: none; }
+.home-recent__list > li + li { border-top: 1px solid var(--color-line); }
+.home-recent__link { min-height: var(--app-touch-target-min); padding: 0.75rem 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; color: var(--color-ink); text-decoration: none; }
+.home-recent__icon { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: var(--radius-small); color: var(--ai-app-accent); background: color-mix(in srgb, var(--ai-app-accent) 14%, var(--color-surface)); }
+.home-recent__body { min-width: 0; display: grid; gap: 0.125rem; overflow-wrap: anywhere; }
+.home-recent__body strong { font-size: 0.9375rem; line-height: 1.5; }
+.home-recent__meta { display: flex; flex-wrap: wrap; gap: 0 0.75rem; color: var(--color-ink-muted); font-size: 0.8125rem; }
+.home-recent__meta time { font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+.home-recent__placeholder { padding: 0.75rem 0; }
+.home-recent__placeholder .skeleton { display: block; height: 2.5rem; }
+.home-recent__message { margin: 0; padding: 0.5rem 0; display: grid; justify-items: start; gap: 0.5rem; color: var(--color-ink-muted); font-size: 0.875rem; line-height: 1.6; }
+.home-recent__message p { margin: 0; }
+.home-recent__message[role="alert"] p { color: var(--color-err-ink); font-weight: 700; }
+.home-recent__message button { margin-top: 0; min-height: var(--app-button-secondary-min-height); }
+
+@media (hover: hover) and (pointer: fine) {
+  .home-recent__link:hover strong { text-decoration: underline; text-underline-offset: 0.2em; }
+}
