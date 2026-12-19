@@ -1,16 +1,35 @@
 export const SETTLE_ROUNDS = 10;
+export const SHOWN_KINDS = 6;
 
 export function settleMotion(page) {
-  return page.evaluate(async (rounds) => {
+  return page.evaluate(async ({ rounds, shownKinds }) => {
     const running = () => document.getAnimations()
       .filter((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    const label = (animation) => {
+      const target = animation.effect?.target;
+      const name = animation.transitionProperty ?? animation.animationName ?? animation.id ?? "";
+      const tag = target?.tagName?.toLowerCase() ?? "?";
+      const id = target?.id ? `#${target.id}` : "";
+      const classes = String(target?.className?.baseVal ?? target?.className ?? "").split(/\s+/u).filter(Boolean).map((item) => `.${item}`).join("");
+      const pseudo = animation.effect?.pseudoElement ?? "";
+      return `${animation.constructor.name} ${name} @ ${tag}${id}${classes}${pseudo} ${animation.effect?.getComputedTiming().endTime}ms`;
+    };
+    const trail = [];
     for (let round = 0; round < rounds; round += 1) {
       const animations = running();
       if (animations.length === 0) return;
+      const kinds = new Map();
+      for (const animation of animations) {
+        const key = label(animation);
+        kinds.set(key, (kinds.get(key) ?? 0) + 1);
+      }
+      const shown = [...kinds].slice(0, shownKinds).map(([key, count]) => `${key} ×${count}`);
+      const hidden = kinds.size > shown.length ? ` / 他 ${kinds.size - shown.length} 種` : "";
+      trail.push(`${round + 1} 回目 ${animations.length} 本: ${shown.join(" / ")}${hidden}`);
       await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
     }
-    throw new Error(`${rounds} 回待っても有限のアニメーションが動き続けている`);
-  }, SETTLE_ROUNDS);
+    throw new Error(`${rounds} 回待っても有限のアニメーションが動き続けている\n${trail.join("\n")}`);
+  }, { rounds: SETTLE_ROUNDS, shownKinds: SHOWN_KINDS });
 }
 
 export function seconds(value) {
