@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { motion, MotionConfig } from "motion/react";
 import type { ActiveTextShare } from "@minori/contracts";
 
-import { AiResultMessage, ARRIVING_ROW, CHOOSE_AI_APP_ACTION, featureLabel, useArrivals } from "../ai-results/components";
+import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
+import { ARRIVING_ROW, useArrivals } from "../arriving-rows";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import type { TextResultView } from "@minori/contracts";
 import { LineIcon, featureIconName } from "../line-icon";
@@ -49,9 +50,9 @@ function sharedArtifactLink(share: ActiveTextShare): string {
 function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
   return (
     <span className="shared-artifacts-meta">
-      <span className={`chip shared-artifacts-badge shared-artifacts-badge--${share.visibility}`} data-tone={share.visibility === "administrators" ? "warn" : undefined}>{sharedArtifactVisibilityLabel(share.visibility)}</span>
+      <span className="chip" data-tone={share.visibility === "administrators" ? "warn" : undefined}>{sharedArtifactVisibilityLabel(share.visibility)}</span>
       <span className={share.author_display.kind === "active" ? undefined : "shared-artifacts-author--away"}>{sharedArtifactAuthorLabel(share.author_display)}</span>
-      {share.viewer_is_author ? <span className="chip shared-artifacts-badge" data-tone="muted">自分の共有</span> : null}
+      {share.viewer_is_author ? <span className="chip" data-tone="muted">自分の共有</span> : null}
     </span>
   );
 }
@@ -203,10 +204,8 @@ export function SharedArtifactDetail({
   revoking,
   revokeError,
   onRevoke,
-  context,
 }: {
   readonly share: ActiveTextShare;
-  readonly context: ReactNode;
   readonly revoking: boolean;
   readonly revokeError: SharedArtifactRevokeError | null;
   readonly onRevoke: () => void;
@@ -222,7 +221,6 @@ export function SharedArtifactDetail({
           共有日時 <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
         </p>
       </SharedArtifactHeading>
-      {context}
       <section className="ai-results-content" aria-labelledby="shared-artifact-content-title">
         <div className="ai-results-content__heading">
           <h2 id="shared-artifact-content-title">共有された内容</h2>

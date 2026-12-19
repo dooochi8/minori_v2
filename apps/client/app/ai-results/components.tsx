@@ -1,6 +1,6 @@
 import { isTextFeatureId, runInputView, type RunInputView, type TextFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { motion, MotionConfig } from "motion/react";
 
 import { SavedImageResult } from "../image-generation/components";
@@ -19,7 +19,7 @@ import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
-import { EASE_OUT, MOTION_BASE_SECONDS } from "../motion-tokens";
+import { ARRIVING_ROW, useArrivals } from "../arriving-rows";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
   AI_APPS.map((app) => [app.id, app.name]),
@@ -185,16 +185,6 @@ export function HistoryItemCard({
   );
 }
 
-export const ARRIVING_ROW = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: MOTION_BASE_SECONDS, ease: EASE_OUT },
-} as const;
-
-export function useArrivals(keys: readonly string[]): (key: string) => boolean {
-  const [present] = useState(() => new Set(keys));
-  return (key) => !present.has(key);
-}
 
 export function HistoryList({
   items,

@@ -28,10 +28,18 @@ type StateFilter = (typeof STATE_FILTERS)[number]["value"];
 interface HistoryFilterValues {
   readonly server: AiRunHistoryFilter;
   readonly state: StateFilter;
-  readonly changed: boolean;
+  readonly refetched: boolean;
 }
 
-const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all", changed: false };
+const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all", refetched: false };
+
+function sameServerFilter(left: AiRunHistoryFilter, right: AiRunHistoryFilter): boolean {
+  return left.feature === right.feature && left.from === right.from && left.to === right.to && left.archived === right.archived;
+}
+
+function withServer(current: HistoryFilterValues, server: AiRunHistoryFilter, state: StateFilter): HistoryFilterValues {
+  return { server, state, refetched: current.refetched || !sameServerFilter(current.server, server) };
+}
 
 function matchesState(item: AiRunHistoryItem, filter: StateFilter): boolean {
   if (filter === "all") return true;
@@ -52,7 +60,7 @@ export interface HistoryFilters {
   readonly server: AiRunHistoryFilter;
   readonly state: StateFilter;
   readonly active: boolean;
-  readonly changed: boolean;
+  readonly refetched: boolean;
   readonly setFeature: (feature: AiRunFeatureId | null) => void;
   readonly setFrom: (value: string) => void;
   readonly setTo: (value: string) => void;
@@ -64,21 +72,21 @@ export interface HistoryFilters {
 export function useHistoryFilters(): HistoryFilters {
   const [values, setValues] = useState<HistoryFilterValues>(NO_FILTERS);
   const setServer = (change: Partial<AiRunHistoryFilter>) =>
-    setValues((current) => ({ ...current, server: { ...current.server, ...change }, changed: true }));
+    setValues((current) => withServer(current, { ...current.server, ...change }, current.state));
   return {
     server: values.server,
     state: values.state,
     active: hasAiRunHistoryFilter(values.server) || values.server.archived || values.state !== "all",
-    changed: values.changed,
+    refetched: values.refetched,
     setFeature: (feature) => setServer({ feature }),
     setFrom: (value) => setServer({ from: dateFromInput(value) }),
     setTo: (value) => setServer({ to: dateFromInput(value) }),
     setArchived: (value) => setServer({ archived: value === "archived" }),
     setState: (value) => {
       const option = STATE_FILTERS.find((item) => item.value === value);
-      if (option) setValues((current) => ({ ...current, state: option.value, changed: true }));
+      if (option) setValues((current) => ({ ...current, state: option.value }));
     },
-    clear: () => setValues({ ...NO_FILTERS, changed: true }),
+    clear: () => setValues((current) => withServer(current, NO_FILTERS.server, NO_FILTERS.state)),
   };
 }
 
@@ -226,8 +234,7 @@ export function FilteredHistory({
         </AiResultMessage>
       ) : (
         <HistoryList
-          key={filters.state}
-          swapped={filters.changed}
+          swapped={filters.refetched}
           items={filtered}
           nextCursor={null}
           loadingMore={loadingMore}

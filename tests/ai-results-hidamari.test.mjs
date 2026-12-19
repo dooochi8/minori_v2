@@ -13,7 +13,8 @@ const { act, createElement } = await import("../apps/client/node_modules/react/i
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
 const { MemoryRouter } = clientRequire("react-router");
-const { AiResultMessage, HistoryList, RunStatusChip, runStatusTone, statusLabel, useArrivals } = await import("../apps/client/dist/types/app/ai-results/components.js");
+const { AiResultMessage, HistoryList, RunStatusChip, runStatusTone, statusLabel } = await import("../apps/client/dist/types/app/ai-results/components.js");
+const { useArrivals } = await import("../apps/client/dist/types/app/arriving-rows.js");
 const { FilteredHistory } = await import("../apps/client/dist/types/app/ai-results/history-filters.js");
 const { SharedArtifactDetail } = await import("../apps/client/dist/types/app/shared-artifacts/components.js");
 
@@ -31,7 +32,7 @@ function item(runId, overrides = {}) {
 
 function filters(overrides = {}) {
   const noop = () => undefined;
-  return { server: NO_FILTER, state: "all", active: false, changed: false, setFeature: noop, setFrom: noop, setTo: noop, setArchived: noop, setState: noop, clear: noop, ...overrides };
+  return { server: NO_FILTER, state: "all", active: false, refetched: false, setFeature: noop, setFrom: noop, setTo: noop, setArchived: noop, setState: noop, clear: noop, ...overrides };
 }
 
 test("状態のチップは文言を変えず、処理中だけを動く印（busy）にし、精算待ちと完了・失敗・キャンセルを色で分ける", () => {
@@ -74,11 +75,11 @@ test("状態の表示は空・失敗・完了に飾りのアイコンを付け�
   assert.doesNotMatch(neutral, /data-icon=|skeleton/u);
 });
 
-test("絞り込みを一度も変えていない一覧は下から現れ、変えた後の一覧は透明度だけで入れ替わる", () => {
+test("サーバー側の絞り込みを変える前の一覧は入りの印（motion-rise）だけを持ち、変えた後の一覧には入れ替わりの印が付く", () => {
   const page = { organizationId: "garden-a", userId: "user-a", items: [item("run-1")], nextCursor: null };
   const props = { page, loadingMore: false, onLoadMore: () => undefined, onChangeEntry: async () => ({ kind: "invalid" }) };
   assert.match(render(createElement(FilteredHistory, { ...props, filters: filters() })), /<ul class="ai-results-history" aria-label="AI実行履歴">/u);
-  assert.match(render(createElement(FilteredHistory, { ...props, filters: filters({ changed: true, state: "completed", active: true }) })), /<ul class="ai-results-history ai-results-history--swapped" aria-label="AI実行履歴">/u);
+  assert.match(render(createElement(FilteredHistory, { ...props, filters: filters({ refetched: true, server: { ...NO_FILTER, feature: "mail" }, active: true }) })), /<ul class="ai-results-history ai-results-history--swapped" aria-label="AI実行履歴">/u);
 });
 
 test("一覧を描いた後に増えた行だけを「現れる行」にし、最初の行と並べ替えた行は対象にしない", async () => {
@@ -107,17 +108,41 @@ test("最初に描いた履歴の行は動きの初期値を持たず、静的�
   assert.doesNotMatch(html, /style=/u);
 });
 
-test("共有の詳細は対象の園の札を見出しの後に出す", () => {
+test("共有の公開範囲と自分の共有は共通のチップで出し、文言は変えない", () => {
   const share = {
     id: "share-1", organization_id: "garden-a", feature_id: "mail", visibility: "organization", status: "active",
     content: JSON.stringify({ subject: "園庭開放の中止について", body: "本日は中止です。" }), file_ids: [], author_display: { kind: "active", name: "山田" }, viewer_is_author: true,
     created_at: "2026-12-01T03:00:00.000Z", retention_expires_at: "2027-12-01T03:00:00.000Z",
   };
-  const html = render(createElement(SharedArtifactDetail, { share, revoking: false, revokeError: null, onRevoke: () => undefined, context: createElement("section", { "aria-label": "対象の園" }, "撮影ひだまり園") }));
-  const heading = html.indexOf("<h1>");
-  const context = html.indexOf('aria-label="対象の園"');
-  const content = html.indexOf("共有された内容");
-  assert.ok(heading >= 0 && heading < context && context < content, html);
-  assert.match(html, /<span class="chip shared-artifacts-badge shared-artifacts-badge--organization">園全員<\/span>/u);
-  assert.match(html, /<span class="chip shared-artifacts-badge" data-tone="muted">自分の共有<\/span>/u);
+  const html = render(createElement(SharedArtifactDetail, { share, revoking: false, revokeError: null, onRevoke: () => undefined }));
+  assert.match(html, /<span class="chip">園全員<\/span><span>山田<\/span><span class="chip" data-tone="muted">自分の共有<\/span>/u);
+  const administrators = render(createElement(SharedArtifactDetail, { share: { ...share, visibility: "administrators", viewer_is_author: false }, revoking: false, revokeError: null, onRevoke: () => undefined }));
+  assert.match(administrators, /<span class="chip" data-tone="warn">[^<]+<\/span><span>山田<\/span><\/span>/u);
+});
+
+test("絞り込みの入れ替わりの印は、サーバーへ送る条件が実際に変わったときだけ立ち、処理状態だけの切り替えや何もない解除では立たない", async () => {
+  const { useHistoryFilters } = await import("../apps/client/dist/types/app/ai-results/history-filters.js");
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  let current = null;
+  const report = (next) => { current = next; };
+  function Probe({ publish }) {
+    publish(useHistoryFilters());
+    return null;
+  }
+  await act(async () => { root.render(createElement(Probe, { publish: report })); });
+  await act(async () => { current.clear(); });
+  assert.equal(current.refetched, false, "何も絞り込んでいない解除");
+  await act(async () => { current.setFrom(""); });
+  assert.equal(current.refetched, false, "空の開始日を空のまま");
+  await act(async () => { current.setState("completed"); });
+  assert.equal(current.refetched, false, "処理状態は読み込み済みの中で絞るだけ");
+  await act(async () => { current.setFeature("mail"); });
+  assert.equal(current.refetched, true);
+  await act(async () => { current.clear(); });
+  assert.equal(current.refetched, true, "一度変えた後は戻しても入れ替わりで出す");
+  assert.equal(current.state, "all");
+  await act(async () => { root.unmount(); });
+  container.remove();
 });

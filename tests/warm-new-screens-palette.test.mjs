@@ -44,11 +44,10 @@ test("新画面は共通tokenへ接続し、旧色直書きとMincho指定を持
   assert.match(invitation, /var\(--app-danger\)/u);
   assert.match(invitation, /var\(--app-danger-ink\)/u);
   assert.match(invitation, /var\(--app-card-shadow\)/u);
-  assert.match(results, /var\(--app-status-pending\)/u);
-  assert.match(results, /var\(--app-status-success\)/u);
-  assert.match(results, /var\(--app-status-error\)/u);
-  assert.match(results, /var\(--app-error-border\)/u);
-  assert.match(results, /var\(--app-list-shadow\)/u);
+  assert.match(results, /var\(--color-ok-ink\)/u);
+  assert.match(results, /var\(--color-err-ink\)/u);
+  assert.match(results, /var\(--color-accent-weak\)/u);
+  assert.match(results, /var\(--shadow-card\)/u);
 });
 
 test("新画面の操作部は44px以上で、招待入力は16pxかつ状態別スタイルを持つ", () => {

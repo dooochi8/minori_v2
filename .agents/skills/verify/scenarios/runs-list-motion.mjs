@@ -56,6 +56,23 @@ function runningInList(list) {
     .map((animation) => animation instanceof CSSAnimation ? animation.animationName : "script"));
 }
 
+function watchList(list) {
+  return list.evaluate((element) => {
+    element.dataset.driveWatched = "true";
+    const started = [];
+    element.addEventListener("animationstart", (event) => { started.push(event.animationName); });
+    window.__driveListStarts = started;
+  });
+}
+
+function listAfterWatch(list) {
+  return list.evaluate((element) => ({
+    same: element.dataset.driveWatched === "true",
+    started: [...(window.__driveListStarts ?? [])],
+    scripted: element.getAnimations({ subtree: true }).filter((animation) => !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition)).length,
+  }));
+}
+
 function tokenMs(page, token) {
   return page.evaluate((name) => Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue(name), 10), token);
 }
@@ -117,11 +134,12 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   });
   await settleMotion(page);
 
+  await watchList(history);
   await arrived.getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
   await rows.first().getByText("ピン留め", { exact: true }).waitFor();
-  const afterPin = await runningInList(history);
-  expect(afterPin.length === 0, `ピン留めで先頭へ移った行は、現れる動きをやり直さないはず: ${afterPin.join(",")}`);
+  const afterPin = await listAfterWatch(history);
+  expect(afterPin.same && afterPin.started.length === 0 && afterPin.scripted === 0, `ピン留めで先頭へ移しても、一覧は作り直さず、一覧と行は動きをやり直さないはず: ${JSON.stringify(afterPin)}`);
   await step("runs › 増えた行をピン留め → 先頭へ移り、動きはやり直さない", { screen: "runs" });
 
   await page.getByRole("radio", { name: "メール返信", exact: true }).check();
@@ -129,11 +147,14 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   const swapped = await cssAnimation(history);
   expect(await history.getAttribute("class") === "ai-results-history ai-results-history--swapped", "絞り込みの後の一覧は入れ替わりの印を持つはず");
   expect(swapped.name === "motion-fade" && swapped.duration === `${swap / 1000}s` && swap === 150, `絞り込み後の一覧は 150ms の motion-fade で入れ替わるはず: ${JSON.stringify({ swapped, swap })}`);
+  await step("runs › AI App「メール返信」→ 一覧は透明度だけで入れ替わる", { screen: "runs" });
+  await settleMotion(page);
+  await watchList(history);
   await page.getByLabel("処理状態").selectOption("completed");
-  await rows.first().waitFor();
-  const stateSwap = await cssAnimation(history);
-  expect(stateSwap.name === "motion-fade", `処理状態の切り替えでも一覧は透明度だけで入れ替わるはず: ${JSON.stringify(stateSwap)}`);
-  await step("runs › AI App「メール返信」と処理状態「完了」→ 一覧は透明度だけで入れ替わる", { screen: "runs" });
+  await page.getByRole("status").filter({ hasText: "処理状態は読み込み済み" }).waitFor();
+  const afterState = await listAfterWatch(history);
+  expect(afterState.same && afterState.started.length === 0, `読み込み済みの中で絞る処理状態の切り替えは、一覧を作り直さず動かさないはず（行の入力中の状態を保つ）: ${JSON.stringify(afterState)}`);
+  await step("runs › 処理状態「完了」→ 同じ一覧のまま絞り込む", { screen: "runs" });
   await page.unroute(HISTORY);
 
   await page.route(HISTORY, async (route) => {
@@ -163,7 +184,7 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   await page.getByRole("button", { name: "さらに読み込む", exact: true }).click();
   await rows.nth(PAGE_SIZE).waitFor();
   const reduced = await scriptedAnimations(rows.nth(PAGE_SIZE));
-  expect(reduced.every(({ properties }) => !properties.includes("transform")), `reduced-motion の増えた行は位置を動かさないはず: ${JSON.stringify(reduced)}`);
+  expect(reduced.some(({ properties }) => properties.includes("opacity")) && reduced.every(({ properties }) => !properties.includes("transform")), `reduced-motion の増えた行は透明度だけで現れ、位置を動かさないはず: ${JSON.stringify(reduced)}`);
   await step("reduced-motion の runs › さらに読み込む → 増えた行は位置を動かさない", { screen: "runs" });
   await page.unroute(HISTORY);
   await cdp.detach();
