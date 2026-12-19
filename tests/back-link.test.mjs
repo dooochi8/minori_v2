@@ -60,7 +60,7 @@ const SCREEN_BACK_CLASS_IN_TSX = /className=(?:"[^"]*|\{[^}]*)\b([\w-]+(?:-|__)b
 const NOT_BACK_LINKS = Object.freeze([
   { file: "render-error.tsx", match: "ホームへ戻る" },
   { file: "route-fallback.tsx", match: "ホームへ戻る" },
-  { file: "mail-compose/components.tsx", match: "{order}つ目の結果の編集へ戻る" },
+  { file: "mail-compose/components.tsx", match: "{position}つ目の結果の編集へ戻る" },
   { file: "mail-compose/components.tsx", match: "生成前の手動編集へ戻る" },
 ]);
 

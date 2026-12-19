@@ -6,7 +6,7 @@ import {
   attachMailSource, createMailManualEdit, editMailManualField,
   mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, mailArtifactChoices, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
-import { mailGenerationNotice, mailNoticeAction } from "../apps/client/dist/types/app/mail-compose/copy.js";
+import { mailGenerationNotice, mailKeptEditsLead, mailNoticeAction } from "../apps/client/dist/types/app/mail-compose/copy.js";
 import { textRequestRejectionNotice } from "../apps/client/dist/types/app/text-generation/copy.js";
 import { textSubmissionKeptInput } from "../apps/client/dist/types/app/text-generation/submission.js";
 import { classifyTextSubmissionFailure } from "../apps/client/dist/types/app/text-generation/hooks.js";
@@ -63,13 +63,26 @@ test("生成後の編集値は共通Editorへ任せ、メール側にはRunとar
   assert.deepEqual(first.original, original);
 });
 
-test("戻る先の結果は開いた順の番号で示し、いま開いている結果を除き、番号は切り替えても変わらない", () => {
+test("戻る先の結果は開いた順の番号で示し、いま開いている結果を除き、番号は切り替えや追加で変わらない", () => {
   const artifacts = ["mail-one", "mail-two", "mail-three"].reduce((list, id) => rememberMailArtifact(list, observe(run(id))), []);
-  assert.deepEqual(mailArtifactChoices(artifacts, "mail-three"), { currentOrder: 3, others: [{ runId: "mail-one", order: 1 }, { runId: "mail-two", order: 2 }] });
-  assert.deepEqual(mailArtifactChoices(artifacts, "mail-one"), { currentOrder: 1, others: [{ runId: "mail-two", order: 2 }, { runId: "mail-three", order: 3 }] });
-  assert.deepEqual(mailArtifactChoices(artifacts, null), { currentOrder: null, others: [{ runId: "mail-one", order: 1 }, { runId: "mail-two", order: 2 }, { runId: "mail-three", order: 3 }] });
-  assert.deepEqual(mailArtifactChoices(artifacts, "mail-waiting"), { currentOrder: null, others: mailArtifactChoices(artifacts, null).others });
-  assert.deepEqual(mailArtifactChoices([], "mail-one"), { currentOrder: null, others: [] });
+  const targets = (...ids) => ids.map((runId) => ({ runId, position: ["mail-one", "mail-two", "mail-three", "mail-four"].indexOf(runId) + 1 }));
+  assert.deepEqual(mailArtifactChoices(artifacts, "mail-three"), { currentPosition: 3, returnTargets: targets("mail-one", "mail-two") });
+  assert.deepEqual(mailArtifactChoices(artifacts, "mail-one"), { currentPosition: 1, returnTargets: targets("mail-two", "mail-three") });
+  assert.deepEqual(mailArtifactChoices(artifacts, null), { currentPosition: null, returnTargets: targets("mail-one", "mail-two", "mail-three") });
+  assert.deepEqual(mailArtifactChoices(artifacts, "mail-failed"), { currentPosition: null, returnTargets: targets("mail-one", "mail-two", "mail-three") });
+  assert.deepEqual(mailArtifactChoices([], "mail-one"), { currentPosition: null, returnTargets: [] });
+  assert.equal(rememberMailArtifact(artifacts, observe(run("mail-two"))), artifacts);
+  const grown = rememberMailArtifact(artifacts, observe(run("mail-four")));
+  assert.deepEqual(mailArtifactChoices(grown, "mail-four"), { currentPosition: 4, returnTargets: targets("mail-one", "mail-two", "mail-three") });
+});
+
+test("保持している編集の説明は、出すリンクに合わせて戻り先といま開いている結果の番号を示し、内部の結果IDを含めない", () => {
+  const two = { currentPosition: 2, returnTargets: [{ runId: "8d3f0c2e-run", position: 1 }] };
+  assert.equal(mailKeptEditsLead(two, false), "以前の結果の下書きへ戻れます。編集を保持している結果に、この画面で開いた順で番号を付けています。いまは2つ目の結果を開いています。");
+  assert.equal(mailKeptEditsLead(two, true), "以前の結果の下書きと生成前の手動編集へ戻れます。編集を保持している結果に、この画面で開いた順で番号を付けています。いまは2つ目の結果を開いています。");
+  assert.equal(mailKeptEditsLead({ ...two, currentPosition: null }, true), "以前の結果の下書きと生成前の手動編集へ戻れます。編集を保持している結果に、この画面で開いた順で番号を付けています。");
+  assert.equal(mailKeptEditsLead({ currentPosition: 1, returnTargets: [] }, true), "生成前の手動編集へ戻れます。");
+  assert.equal(mailKeptEditsLead(two, true).includes("8d3f0c2e-run"), false);
 });
 
 test("未認可・読込中・旧Runの遅延結果を新しい編集対象として登録しない", () => {

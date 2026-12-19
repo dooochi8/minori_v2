@@ -73,5 +73,11 @@ export default async function aiMailRegenerate({ page, run, step, login, signedI
   await regenerate("新しい生成結果を使う");
   expect(![firstRunId, inheritedRunId].includes(currentRunId()), "新しい生成結果は3つ目の run になるはず");
   expect(await subjectField.inputValue() === ORIGINAL_SUBJECT, `新しい生成結果の下書きは生成した件名のはず: ${await subjectField.inputValue()}`);
-  await step("mail › ボタン「返信文面を再生成」→「新しい生成結果を使う」→ 生成した件名の下書き", { screen: "mail" });
+  const thirdRunId = currentRunId();
+  const finalText = await kept.innerText();
+  expect(finalText.includes("いまは3つ目の結果を開いています。"), `3つ目の結果を開いていると示すはず: ${finalText}`);
+  expect([firstRunId, inheritedRunId, thirdRunId].every((id) => !finalText.includes(id)), `戻る表示に内部の結果IDを出さないはず: ${finalText}`);
+  const returnTargets = await kept.getByRole("link").evaluateAll((links) => links.map((link) => [link.textContent, new URL(link.href).searchParams.get("runId")]));
+  expect(JSON.stringify(returnTargets) === JSON.stringify([["1つ目の結果の編集へ戻る", firstRunId], ["2つ目の結果の編集へ戻る", inheritedRunId]]), `2つの戻る先が番号で見分けられ、それぞれの run を開くはず: ${JSON.stringify(returnTargets)}`);
+  await step("mail › ボタン「返信文面を再生成」→「新しい生成結果を使う」→ 生成した件名の下書き（戻る先2つを番号で見分ける）", { screen: "mail" });
 }

@@ -92,21 +92,21 @@ export function rememberMailArtifact(artifacts: readonly MailArtifact[], observa
   return [...artifacts, { runId: observation.runId, artifactId: observation.reference }];
 }
 
-export interface MailArtifactChoice {
+export interface MailReturnTarget {
   readonly runId: string;
-  readonly order: number;
+  readonly position: number;
 }
 
 export interface MailArtifactChoices {
-  readonly currentOrder: number | null;
-  readonly others: readonly MailArtifactChoice[];
+  readonly currentPosition: number | null;
+  readonly returnTargets: readonly MailReturnTarget[];
 }
 
 export function mailArtifactChoices(artifacts: readonly MailArtifact[], currentRunId: string | null): MailArtifactChoices {
-  const numbered = artifacts.map(({ runId }, index) => ({ runId, order: index + 1 }));
+  const numbered = artifacts.map(({ runId }, index) => ({ runId, position: index + 1 }));
   return {
-    currentOrder: numbered.find((entry) => entry.runId === currentRunId)?.order ?? null,
-    others: numbered.filter((entry) => entry.runId !== currentRunId),
+    currentPosition: numbered.find((entry) => entry.runId === currentRunId)?.position ?? null,
+    returnTargets: numbered.filter((entry) => entry.runId !== currentRunId),
   };
 }
 

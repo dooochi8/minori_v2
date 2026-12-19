@@ -1,5 +1,5 @@
 import type { TextUnknownRecovery } from "../text-generation/hooks";
-import type { MailRunObservation } from "./generation-model";
+import type { MailArtifactChoices, MailRunObservation } from "./generation-model";
 
 export interface MailGenerationNotice {
   readonly title: string;
@@ -71,4 +71,12 @@ export function mailNoticeAction(observation: MailRunObservation, unknownRecover
     case "error":
       return null;
   }
+}
+
+export function mailKeptEditsLead(choices: MailArtifactChoices, manualReturn: boolean): string {
+  const hasResults = choices.returnTargets.length > 0;
+  const destinations = hasResults && manualReturn ? "以前の結果の下書きと生成前の手動編集" : hasResults ? "以前の結果の下書き" : "生成前の手動編集";
+  if (!hasResults) return `${destinations}へ戻れます。`;
+  const current = choices.currentPosition === null ? "" : `いまは${choices.currentPosition}つ目の結果を開いています。`;
+  return `${destinations}へ戻れます。編集を保持している結果に、この画面で開いた順で番号を付けています。${current}`;
 }

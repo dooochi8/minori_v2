@@ -10,7 +10,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMa
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { mailGenerationNotice } from "./copy";
+import { mailGenerationNotice, mailKeptEditsLead } from "./copy";
 import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailArtifactChoices, rememberMailArtifact, type MailArtifact } from "./generation-model";
@@ -290,8 +290,8 @@ export function MailComposeForm({
     ((generation.runId === null && generation.state.kind === "idle") || terminalRun) &&
     (observation.kind !== "completed" || mailEditorCanSwitch(readyEditor, editorTarget, editorNeedsSave));
   const artifactChoices = mailArtifactChoices(visibleArtifacts, generation.runId);
-  const otherArtifacts = artifactChoices.others;
   const manualHasContent = subject.length > 0 || body.length > 0;
+  const manualReturn = !manualActive && manualHasContent;
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
@@ -580,7 +580,7 @@ export function MailComposeForm({
           }} />
         </fieldset> : null}
 
-        {!generation.busy && editorCanSwitch && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。{otherArtifacts.length > 0 ? `結果には、この画面で開いた順に番号を付けています。${artifactChoices.currentOrder === null ? "" : `いまは${artifactChoices.currentOrder}つ目の結果を開いています。`}` : null}</p>{otherArtifacts.map(({ runId, order }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>{order}つ目の結果の編集へ戻る</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
+        {!generation.busy && editorCanSwitch && (artifactChoices.returnTargets.length > 0 || manualReturn) ? <nav className="compose-source" aria-label="この画面で保持している編集"><p>{mailKeptEditsLead(artifactChoices, manualReturn)}</p>{artifactChoices.returnTargets.map(({ runId, position }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>{position}つ目の結果の編集へ戻る</Link></p>)}{manualReturn ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
 
         {hasSource && manualActive ? (
           <MailSourcePanel
