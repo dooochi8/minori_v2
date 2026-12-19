@@ -80,6 +80,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `theme-signed-out` | auth | 確認済み | OS ダーク・テーマ system でログイン前の4画面とログイン後のホームが同じ暗い配色、設定の「ライト」「ダーク」がその場と OS と逆のログイン前画面に効く |
 | `auth-invitation-session-check` | auth | なし | `get-session` を 503・403 `CONSENT_REQUIRED` にして招待リンクを開くと見出し「ログイン状態を確認できません」・同意画面で、未ログイン向けの招待案内は 0 件。未ログインでは見出し「園への招待があります」とリンク「ログイン」 |
 | `session-entry-actions` | auth | なし | 未ログインの `/invitation/<ID>`（Token なし）と `/` を幅 390・320・1280px で開き、リンク「ログイン」と「アカウントを作成」が同じ高さで、同じ行に並ぶときは上端も揃う |
+| `entry-brand-panel` | auth | なし（起動演出も確かめる） | ライト・ダークと幅 320・1280px の `/login`・`/register` で、リンク「minori」がマークの画像（`/brand/minori-mark.webp`）で読み込まれ、説明側の面に背景色があり `::before` の飾りがなく、面の文字のコントラストが 4.5 以上。未ログインのホーム・`/verify-email`・招待・`/legal/terms`・404 も同じマーク。起動演出の背景色とマークが、Escape で閉じたあとのホームと同じ |
 | `auth-signed-out-quiet` | auth | なし（シナリオが確認済みの利用者を作る） | 未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開くたびに `get-session` が 200 `signed_out` で、コンソールエラーと 400 以上の応答が通して 0 件、ログイン後は `authenticated`、ログアウト後のホームも 0 件 |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
