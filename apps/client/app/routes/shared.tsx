@@ -62,7 +62,7 @@ export default function Shared() {
               <span>最大20件ずつ表示</span>
             </div>
             {list.state.kind === "loading" ? (
-              <AiResultMessage title="共有を読み込んでいます…" />
+              <AiResultMessage title="共有を読み込んでいます…" tone="loading" />
             ) : list.state.kind === "error" ? (
               <AiResultMessage title={sharedArtifactErrorCopy(list.state.reason, "list").title} tone="error">
                 <span>{sharedArtifactErrorCopy(list.state.reason, "list").hint}</span>

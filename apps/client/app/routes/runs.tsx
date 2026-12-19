@@ -1,5 +1,7 @@
 import "../ai-results/results.css";
 
+import { useState } from "react";
+
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -74,6 +76,13 @@ export default function Runs() {
   );
 }
 
+function useRefiltered(filterKey: string): boolean {
+  const [firstKey] = useState(filterKey);
+  const [refiltered, setRefiltered] = useState(false);
+  if (!refiltered && filterKey !== firstKey) setRefiltered(true);
+  return refiltered;
+}
+
 function RunsHistory({
   organizationId,
   userId,
@@ -84,6 +93,7 @@ function RunsHistory({
   readonly onUnauthorized: () => void;
 }) {
   const filters = useHistoryFilters();
+  const refiltered = useRefiltered(JSON.stringify(filters.server));
   const periodValid = isAiRunHistoryPeriodValid(filters.server);
   const history = useAiRunHistory({
     enabled: periodValid,
@@ -110,14 +120,14 @@ function RunsHistory({
           2000年1月1日以降の実在する日付を選び、開始日は終了日と同じ日か、それより前にしてください。
         </AiResultMessage>
       ) : history.state.kind === "loading" ? (
-        <AiResultMessage title="履歴を読み込んでいます…" />
+        <AiResultMessage title="履歴を読み込んでいます…" tone="loading" />
       ) : history.state.kind === "error" ? (
         <AiResultMessage title={historyErrorTitle(history.state.reason)} tone="error">
           <span>{history.state.reason === "unauthorized" ? "再度ログインすると確認できます。" : "接続を確認して、もう一度お試しください。"}</span>
           <button className="secondary-button" type="button" onClick={history.refresh}>もう一度取得する</button>
         </AiResultMessage>
       ) : history.state.page.organizationId !== organizationId || history.state.page.userId !== userId ? (
-        <AiResultMessage title="選択した園の履歴を読み込んでいます…" />
+        <AiResultMessage title="選択した園の履歴を読み込んでいます…" tone="loading" />
       ) : (
         <FilteredHistory
           page={history.state.page}
@@ -125,6 +135,7 @@ function RunsHistory({
           loadingMore={history.state.loadingMore}
           onLoadMore={history.loadMore}
           onChangeEntry={history.updateEntry}
+          swapped={refiltered}
         />
       )}
     </section>

@@ -10,12 +10,13 @@ import type {
   AiRunHistoryItem,
   AiRunRecord,
 } from "./model";
-import { formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
+import { aiRunPhase, formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
 import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
-import { featureLabel, runStateLabel } from "./labels";
+import { ArrivingItem, ArrivingList } from "../arriving-rows";
+import { featureLabel, runStateChip, type RunStateTone } from "./labels";
 
 interface AiResultMessageLinkAction {
   readonly label: string;
@@ -42,6 +43,32 @@ function RefreshRunButton({ action }: { readonly action: AiRunRefreshAction }) {
   );
 }
 
+export type AiResultMessageTone = "neutral" | "empty" | "loading" | "error" | "success";
+
+const MESSAGE_ICONS: Readonly<Record<AiResultMessageTone, "inbox" | "alert" | "check" | null>> = {
+  neutral: null,
+  loading: null,
+  empty: "inbox",
+  error: "alert",
+  success: "check",
+};
+
+const LOADING_ROWS = ["first", "second", "third"] as const;
+
+function LoadingRows() {
+  return (
+    <span className="ai-results-message__skeleton" aria-hidden="true">
+      {LOADING_ROWS.map((row) => (
+        <span className="ai-results-message__skeleton-row" key={row}>
+          <span className="skeleton ai-results-message__skeleton-icon" />
+          <span className="skeleton ai-results-message__skeleton-line" />
+          <span className="skeleton ai-results-message__skeleton-line ai-results-message__skeleton-line--short" />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function AiResultMessage({
   title,
   children,
@@ -51,20 +78,35 @@ export function AiResultMessage({
 }: {
   readonly title: string;
   readonly children?: ReactNode;
-  readonly tone?: "neutral" | "error" | "success";
+  readonly tone?: AiResultMessageTone;
   readonly action?: AiResultMessageLinkAction;
   readonly refresh?: AiRunRefreshAction | undefined;
 }) {
+  const icon = MESSAGE_ICONS[tone];
   return (
-    <section className={`ai-results-message ai-results-message--${tone}`}>
+    <section className="state-panel ai-results-message" data-tone={tone}>
+      {icon === null ? null : <span className="ai-results-message__icon" aria-hidden="true"><LineIcon name={icon} /></span>}
       <div role={tone === "error" ? "alert" : "status"}>
         <h2>{title}</h2>
         {children ? <div className="ai-results-message__body">{children}</div> : null}
       </div>
+      {tone === "loading" ? <LoadingRows /> : null}
       {action ? <Link className="primary-link ai-results-message__action" to={action.to}>{action.label}</Link> : null}
       {refresh ? <RefreshRunButton action={refresh} /> : null}
     </section>
   );
+}
+
+export type RunStatusTone = RunStateTone | "busy";
+
+type RunStatusSubject = Pick<AiRunRecord, "status" | "settlementStatus">;
+
+export function runStatusTone(run: RunStatusSubject): RunStatusTone {
+  return aiRunPhase(run) === "active" ? "busy" : runStateChip(run).tone;
+}
+
+export function RunStatusChip({ run }: { readonly run: RunStatusSubject }) {
+  return <span className="chip ai-results-status" data-tone={runStatusTone(run)}>{runStateChip(run).label}</span>;
 }
 
 export function HistoryItemCard({
@@ -74,21 +116,23 @@ export function HistoryItemCard({
   readonly item: AiRunHistoryItem;
   readonly actions?: ReactNode;
 }) {
-  const stateCopy = runStateLabel(item);
-  const detail = item.title === null ? stateCopy : `${featureLabel(item.featureId)}・${stateCopy}`;
   return (
-    <li className={item.pinned ? "ai-results-history__item ai-results-history__item--pinned" : "ai-results-history__item"}>
+    <ArrivingItem
+      itemKey={item.runId}
+      className={item.pinned ? "ai-results-history__item ai-results-history__item--pinned" : "ai-results-history__item"}
+    >
       <Link
         className="ai-results-history__link"
         to={aiRunDetailPath(item.runId, item.organizationId)}
       >
-        <span className="ai-results-history__icon"><LineIcon name={featureIconName(item.featureId)} /></span>
+        <span className="ai-results-history__icon" data-ai-app={item.featureId}><LineIcon name={featureIconName(item.featureId)} /></span>
         <span className="ai-results-history__body">
           <strong>{item.title ?? featureLabel(item.featureId)}</strong>
           {item.summary === null ? null : <span className="ai-results-history__summary">{item.summary}</span>}
-          <span>
-            {item.pinned ? <span className="ai-results-history__badge">ピン留め</span> : null}
-            {detail}
+          <span className="ai-results-history__state">
+            {item.pinned ? <span className="chip ai-results-history__badge">ピン留め</span> : null}
+            {item.title === null ? null : <>{featureLabel(item.featureId)}<span className="sr-only">・</span></>}
+            <RunStatusChip run={item} />
           </span>
         </span>
         <span className="ai-results-history__meta">
@@ -97,7 +141,7 @@ export function HistoryItemCard({
         </span>
       </Link>
       {actions}
-    </li>
+    </ArrivingItem>
   );
 }
 
@@ -107,21 +151,29 @@ export function HistoryList({
   loadingMore,
   onLoadMore,
   renderActions,
+  loadedKeys,
+  swapped = false,
 }: {
   readonly items: readonly AiRunHistoryItem[];
   readonly nextCursor: string | null;
   readonly loadingMore: boolean;
   readonly onLoadMore: () => void;
   readonly renderActions?: (item: AiRunHistoryItem) => ReactNode;
+  readonly loadedKeys?: readonly string[];
+  readonly swapped?: boolean;
 }) {
   if (items.length === 0) {
-    return <AiResultMessage title="まだAI結果がありません" action={CHOOSE_AI_APP_ACTION}>AI Appを実行すると、ここに本人の履歴だけが表示されます。</AiResultMessage>;
+    return <AiResultMessage title="まだAI結果がありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>AI Appを実行すると、ここに本人の履歴だけが表示されます。</AiResultMessage>;
   }
   return (
     <>
-      <ul className="ai-results-history" aria-label="AI実行履歴">
+      <ArrivingList
+        loadedKeys={loadedKeys ?? items.map((item) => item.runId)}
+        className={swapped ? "ai-results-history ai-results-history--swapped" : "ai-results-history"}
+        label="AI実行履歴"
+      >
         {items.map((item) => <HistoryItemCard item={item} key={item.runId} actions={renderActions?.(item)} />)}
-      </ul>
+      </ArrivingList>
       {nextCursor !== null ? (
         <button
           className="ai-results-more"
@@ -277,15 +329,13 @@ export function RunDetailView({
   readonly refresh: AiRunRefreshAction;
   readonly context: ReactNode;
 }) {
-  const detailStatus = runStateLabel(run);
   const followUp = runFollowUp(run);
   const feedback = feedbackTarget(run);
   return (
     <>
       <RunDetailHeading title={featureLabel(run.featureId)}>
         <p className="ai-results-detail__status">
-          <span className={`ai-results-status-dot ai-results-status-dot--${run.status}`} aria-hidden="true" />
-          {detailStatus}
+          <RunStatusChip run={run} />
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}
         </p>
         <p className="ai-results-detail__updated">

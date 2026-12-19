@@ -1,6 +1,6 @@
 import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
 
-export type LineIconName = Core6FeatureId | "all" | "favorite" | "document";
+export type LineIconName = Core6FeatureId | "all" | "favorite" | "document" | "inbox" | "alert" | "check";
 
 const LINE_ICON_PATHS: Readonly<Record<LineIconName, string>> = {
   mail: "M4 5.5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM3.5 7l8.5 6 8.5-6",
@@ -13,6 +13,9 @@ const LINE_ICON_PATHS: Readonly<Record<LineIconName, string>> = {
   all: "M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z",
   favorite: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z",
   document: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 3v5h5",
+  inbox: "M3 13h5l1.5 2.5h5L16 13h5M5.5 5h13L21 13v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5Z",
+  alert: "M12 3.5l9.5 16.5h-19ZM12 10v4.5M12 17.5h.01",
+  check: "M4.5 12.5l5 5 10-11",
 };
 
 export function featureIconName(featureId: string): Core6FeatureId | "document" {

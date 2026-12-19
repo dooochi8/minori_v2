@@ -6,6 +6,7 @@ import { changeNotice } from "./history-entry";
 import { HistoryEntryActions, type ChangeHistoryEntry } from "./history-entry-actions";
 import {
   AI_RUN_HISTORY_EARLIEST_DATE,
+  aiRunPhase,
   hasAiRunHistoryFilter,
   NO_AI_RUN_HISTORY_FILTER,
   type AiRunFeatureId,
@@ -34,14 +35,7 @@ interface HistoryFilterValues {
 const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all" };
 
 function matchesState(item: AiRunHistoryItem, filter: StateFilter): boolean {
-  if (filter === "all") return true;
-  const pending = item.settlementStatus === "reconciliation_pending" ||
-    (item.status === "succeeded" && item.settlementStatus !== "settled");
-  if (filter === "pending") return pending;
-  if (pending) return false;
-  if (filter === "completed") return item.status === "succeeded" && item.settlementStatus === "settled";
-  if (filter === "active") return ["queued", "running", "streaming"].includes(item.status);
-  return item.status === filter;
+  return filter === "all" || aiRunPhase(item) === filter;
 }
 
 function dateFromInput(value: string): string | null {
@@ -161,12 +155,14 @@ export function FilteredHistory({
   loadingMore,
   onLoadMore,
   onChangeEntry,
+  swapped = false,
 }: {
   readonly page: AiRunHistoryPage;
   readonly filters: HistoryFilters;
   readonly loadingMore: boolean;
   readonly onLoadMore: () => void;
   readonly onChangeEntry: ChangeHistoryEntry;
+  readonly swapped?: boolean;
 }) {
   const [notice, setNotice] = useState("");
   const filtered = page.items.filter((item) => matchesState(item, filters.state));
@@ -182,7 +178,7 @@ export function FilteredHistory({
     return (
       <>
         {noticeRegion}
-        <AiResultMessage title="アーカイブした結果はありません">
+        <AiResultMessage title="アーカイブした結果はありません" tone="empty">
           <span>通常の履歴で「アーカイブ」を押すと、ここへ移ります。</span>
           <button className="secondary-button" type="button" onClick={() => filters.setArchived("active")}>通常の履歴を表示</button>
         </AiResultMessage>
@@ -194,7 +190,7 @@ export function FilteredHistory({
     return (
       <>
         {noticeRegion}
-        <AiResultMessage title="条件に合うAI結果がありません">
+        <AiResultMessage title="条件に合うAI結果がありません" tone="empty">
           <span>AI App や期間を変えるか、絞り込みを解除してください。</span>
           <button className="secondary-button" type="button" onClick={filters.clear}>絞り込みを解除</button>
         </AiResultMessage>
@@ -214,16 +210,18 @@ export function FilteredHistory({
           続きの履歴は、下のボタンから確認できます。
         </AiResultMessage>
       ) : exhausted ? (
-        <AiResultMessage title="表示中のAI結果はありません" action={CHOOSE_AI_APP_ACTION}>
+        <AiResultMessage title="表示中のAI結果はありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>
           AI Appを実行すると、ここに本人の履歴だけが表示されます。アーカイブした結果は、下のボタンから確認できます。
         </AiResultMessage>
       ) : filtered.length === 0 && page.items.length > 0 ? (
-        <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません">
+        <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません" tone="empty">
           処理状態の絞り込みを変更してください。
           {page.nextCursor !== null ? "続きの履歴は、下のボタンから確認できます。" : null}
         </AiResultMessage>
       ) : (
         <HistoryList
+          swapped={swapped}
+          loadedKeys={page.items.map((item) => item.runId)}
           items={filtered}
           nextCursor={null}
           loadingMore={loadingMore}

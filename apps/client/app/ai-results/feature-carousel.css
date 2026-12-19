@@ -88,7 +88,7 @@
   align-items: center;
   justify-content: center;
   gap: calc(0.4rem * (1 - var(--collapse)));
-  border-radius: calc(1rem + 0.375rem * var(--collapse));
+  border-radius: var(--radius-control);
   color: var(--app-ink);
   cursor: pointer;
   scroll-snap-align: start;
@@ -99,9 +99,9 @@
   content: "";
   position: absolute;
   inset: 0;
-  border: 1px solid var(--app-line);
   border-radius: inherit;
-  background: var(--app-surface);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
   opacity: calc(1 - var(--collapse));
 }
 
@@ -120,7 +120,7 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   color: var(--app-on-accent);
   background: var(--ai-app-accent);
   font-size: 1.15rem;
@@ -130,8 +130,8 @@
 .feature-carousel__selected {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
-  box-shadow: 0 0 0 0.15rem var(--app-bg), 0 0 0 0.3rem var(--app-heading);
+  border-radius: var(--radius-round);
+  box-shadow: var(--ring-selected);
 }
 
 .feature-carousel__glyph { position: relative; }

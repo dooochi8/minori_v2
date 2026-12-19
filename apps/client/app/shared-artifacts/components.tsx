@@ -4,6 +4,7 @@ import type { ActiveTextShare } from "@minori/contracts";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION } from "../ai-results/components";
 import { featureLabel } from "../ai-results/labels";
+import { ArrivingItem, ArrivingList } from "../arriving-rows";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import type { TextResultView } from "@minori/contracts";
 import { LineIcon, featureIconName } from "../line-icon";
@@ -46,13 +47,37 @@ function sharedArtifactLink(share: ActiveTextShare): string {
   return `/shared/${encodeURIComponent(share.id)}?organizationId=${encodeURIComponent(share.organization_id)}`;
 }
 
+const VISIBILITY_TONES: Readonly<Record<ActiveTextShare["visibility"], "warn" | undefined>> = {
+  organization: undefined,
+  administrators: "warn",
+};
+
 function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
   return (
     <span className="shared-artifacts-meta">
-      <span className={`shared-artifacts-badge shared-artifacts-badge--${share.visibility}`}>{sharedArtifactVisibilityLabel(share.visibility)}</span>
+      <span className="chip" data-tone={VISIBILITY_TONES[share.visibility]}>{sharedArtifactVisibilityLabel(share.visibility)}</span>
       <span className={share.author_display.kind === "active" ? undefined : "shared-artifacts-author--away"}>{sharedArtifactAuthorLabel(share.author_display)}</span>
-      {share.viewer_is_author ? <span className="shared-artifacts-badge">自分の共有</span> : null}
+      {share.viewer_is_author ? <span className="chip" data-tone="muted">自分の共有</span> : null}
     </span>
+  );
+}
+
+function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
+  return (
+    <ArrivingItem itemKey={share.id} className="ai-results-history__item">
+      <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
+        <span className="ai-results-history__icon" data-ai-app={share.feature_id}><LineIcon name={featureIconName(share.feature_id)} /></span>
+        <span className="ai-results-history__body">
+          <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
+          <span>{featureLabel(share.feature_id)}</span>
+          <SharedArtifactMeta share={share} />
+        </span>
+        <span className="ai-results-history__meta">
+          <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
+          <span aria-hidden="true">→</span>
+        </span>
+      </Link>
+    </ArrivingItem>
   );
 }
 
@@ -70,28 +95,13 @@ export function SharedArtifactList({
   readonly onLoadMore: () => void;
 }) {
   if (items.length === 0) {
-    return <AiResultMessage title="まだ共有はありません" action={CHOOSE_AI_APP_ACTION}>メール返信・製作レシピ・指導要録の下書きエディタで「園内に共有」「管理者に共有」を押すと、ここに表示されます。</AiResultMessage>;
+    return <AiResultMessage title="まだ共有はありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>メール返信・製作レシピ・指導要録の下書きエディタで「園内に共有」「管理者に共有」を押すと、ここに表示されます。</AiResultMessage>;
   }
   return (
     <>
-      <ul className="ai-results-history" aria-label="園の共有一覧">
-        {items.map((share) => (
-          <li className="ai-results-history__item" key={share.id}>
-            <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
-              <span className="ai-results-history__icon"><LineIcon name={featureIconName(share.feature_id)} /></span>
-              <span className="ai-results-history__body">
-                <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
-                <span>{featureLabel(share.feature_id)}</span>
-                <SharedArtifactMeta share={share} />
-              </span>
-              <span className="ai-results-history__meta">
-                <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
-                <span aria-hidden="true">→</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <ArrivingList loadedKeys={items.map((share) => share.id)} className="ai-results-history" label="園の共有一覧">
+        {items.map((share) => <SharedArtifactRow share={share} key={share.id} />)}
+      </ArrivingList>
       {loadMoreError !== null ? (
         <p className="shared-artifacts-inline-error" role="alert">続きを読み込めませんでした。{sharedArtifactErrorCopy(loadMoreError, "list").hint}</p>
       ) : null}

@@ -1,6 +1,6 @@
 .ai-history-entry {
   min-width: 0;
-  padding: 0 1.1rem 0.9rem;
+  padding: 0 1.25rem 1rem;
 }
 
 .ai-history-entry__buttons {
@@ -13,8 +13,8 @@
   width: auto;
   min-height: 2.75rem;
   margin: 0;
-  padding: 0.45rem 0.85rem;
-  border-radius: 0.7rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-pill);
   font-size: 0.875rem;
 }
 
@@ -59,6 +59,6 @@
 .ai-history-entry__notice:empty { margin: 0; }
 
 @media (max-width: 32rem) {
-  .ai-history-entry { padding: 0 0.85rem 0.85rem; }
+  .ai-history-entry { padding: 0 0.9rem 0.9rem; }
   .ai-history-entry__buttons button { flex: 1 1 auto; }
 }
