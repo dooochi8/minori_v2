@@ -150,3 +150,17 @@ export async function verifySignInCode(kind: SignInCodeKind, code: string, reque
   if (!sent.ok) return { kind: sent.failure === "signed_out" ? "challenge_expired" : sent.failure };
   return isAuthenticatedSessionResponse(sent.body) ? { kind: "authenticated", session: sent.body } : { kind: "unavailable" };
 }
+
+export type CodeShake = "odd" | "even";
+export type CodeError = Readonly<{ message: string; shake: CodeShake | null }>;
+
+export const REJECTED_CODE_FAILURES: ReadonlySet<TwoFactorFailure> = new Set(["code_rejected", "recovery_rejected", "invalid_code"]);
+
+export const SIGN_IN_NETWORK_ERROR: CodeError = { message: "通信できませんでした。接続を確認してください。", shake: null };
+
+export function codeError(failure: TwoFactorFailure, attempt: number): CodeError {
+  return {
+    message: TWO_FACTOR_FAILURE_MESSAGES[failure],
+    shake: REJECTED_CODE_FAILURES.has(failure) ? attempt % 2 === 0 ? "even" : "odd" : null,
+  };
+}

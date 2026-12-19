@@ -1,14 +1,15 @@
 .garden-application { width: min(100%, 40rem); margin: 0 auto; padding: 1.5rem 0 3rem; }
 .garden-application h1 { margin: 0 0 0.5rem; color: var(--app-heading); }
 .garden-application h2 { margin: 2rem 0 0.75rem; font-size: var(--font-size-card-title); }
-.garden-application__lede, .garden-application__note, .garden-application__meta { color: var(--app-muted); font-size: 0.875rem; line-height: 1.7; overflow-wrap: anywhere; }
+.garden-application__lede, .garden-application__note, .garden-application__meta { color: var(--color-ink-muted); font-size: 0.875rem; line-height: 1.7; overflow-wrap: anywhere; }
 .garden-application__form { display: grid; gap: 0.5rem; margin-top: 1.5rem; }
 .garden-application__form label { margin-top: 0.75rem; font-weight: 700; }
 .garden-application__form button { margin-top: 1rem; }
 .garden-application__history ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
-.garden-application__item { padding: 1rem 1.25rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-surface); line-height: 1.7; overflow-wrap: anywhere; }
+.garden-application__item { padding: 1rem var(--space-card); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-card); line-height: 1.7; overflow-wrap: anywhere; }
 .garden-application__item p { margin: 0.25rem 0; }
-.garden-application__status { display: inline-block; margin-left: 0.75rem; padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid var(--app-line); font-size: 0.8125rem; white-space: nowrap; }
-.garden-application__status--approved { border-color: var(--app-accent); }
-.garden-application__form select { width: 100%; min-height: 3.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: 0.8rem; color: var(--app-ink); background: var(--app-surface); font-size: 1rem; }
+.garden-application__status { display: inline-block; margin-left: 0.75rem; padding: 0.125rem 0.75rem; border-radius: var(--radius-pill); color: var(--color-warn-ink); background: var(--color-warn-bg); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
+.garden-application__status--approved { color: var(--color-ok-ink); background: var(--color-ok-bg); }
+.garden-application__status--rejected { color: var(--color-err-ink); background: var(--color-err-bg); }
+.garden-application__form select { width: 100%; min-height: 3.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--color-control-line); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-input-bg); font-size: 1rem; }
 .garden-application__reason { white-space: pre-wrap; }
