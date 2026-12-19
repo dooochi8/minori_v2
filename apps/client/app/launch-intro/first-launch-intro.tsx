@@ -2,7 +2,7 @@ import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { LaunchIntroOverlay, type LeaveTiming } from "./launch-intro-overlay";
-import { LaunchMark } from "./launch-mark";
+import { BrandMark } from "../brand-mark";
 import { SKIP_LEAVE } from "./returning-launch-intro";
 import {
   dragOffset,
@@ -113,7 +113,7 @@ export function FirstLaunchIntro({ onFinish }: { onFinish: () => void }) {
         <div className="launch-intro__mark" style={markStyle(phase)}>
           <span className="launch-intro__glow" aria-hidden="true" />
           <button className="launch-intro__start" type="button" aria-label="はじめる" onClick={start}>
-            <LaunchMark />
+            <BrandMark className="launch-mark" />
           </button>
         </div>
       </div>

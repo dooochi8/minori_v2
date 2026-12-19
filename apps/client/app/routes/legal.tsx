@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 
 import { LEGAL_DOCUMENT_BODIES, type LegalBlock, type LegalInline, type LegalSection } from "../legal/documents";
 import { PhraseText } from "../phrase-text";
+import { BrandLink } from "../brand-mark";
 import "../consent/styles.css";
 import "../legal/styles.css";
 
@@ -89,7 +90,7 @@ export default function Legal() {
   return (
     <main className="session-entry" aria-labelledby="legal-title">
       <article className="session-entry__card legal-document">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         {isConsentDocumentKind(kind) ? (
           <DocumentBody kind={kind} />
         ) : (

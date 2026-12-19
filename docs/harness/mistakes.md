@@ -316,6 +316,8 @@
 | 2026-12-19 | HIRANO-773 | status-only-error-mapping | ログインの送信が状態コードを見ずに code だけで更新の要否を決め、Session の確認（403 のときだけ）と食い違っていた（Opus のレビュー）。contracts の isAppUpdateRequired を両方から使う | ルール化待ち HIRANO-748 |
 | 2026-12-19 | HIRANO-773 | unshared-message-constant | 更新の案内の文を contracts の定数と画面に別々に書き、文がずれていた（Opus のレビュー）。画面は APP_UPDATE_REQUIRED_MESSAGE を使う | 記録 |
 | 2026-12-19 | HIRANO-773 | unreachable-union-member | 登録画面の RegisterPanel に、先に分岐して届かない update_required を足し、switch がその値で undefined を返す形になっていた（Opus のレビュー）。分岐を registerPanelFor の前に移し、型から外した | 記録 |
+| 2026-12-19 | HIRANO-763 | untested-branch | 再生成の読めない本文の試験が不正な JSON・不正な UTF-8・上限超過だけで、本文なし・空の本文と、本番の readJson の配線を通す経路を試していなかった（Opus と thermos のレビュー）。表に2件足し、deploy する Worker で同じ拒否を確かめる試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-19 | HIRANO-763 | promise-catch-misses-sync-throw | 再生成の本文読み取りを `.catch(() => null)` で受けたため、注入した readJson が同期的に投げると外側の catch で 503 になった（thermos のバグ担当）。初回受付と同じ try で受ける関数に寄せ、同期的に投げる readJson で 400 になる試験を足した | 一回限り |
 
 ## 集計できていない範囲
 

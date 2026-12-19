@@ -23,6 +23,8 @@ import {
   type RegisterAccount,
   type RegisterPanel,
 } from "../register-panel";
+import { BrandLink } from "../brand-mark";
+import { CheckMark } from "../check-mark";
 
 const REGISTRATION_RESPONSE_LIMITS = {
   maxBytes: 4 * 1024,
@@ -320,9 +322,7 @@ export default function Register() {
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand touch-target" href="/">
-          minori
-        </a>
+        <BrandLink size="large" />
         <p className="eyebrow">はじめの一歩</p>
         <h1 id="page-title">
           <PhraseText phrases={["毎日の", "ことばを、"]} />
@@ -335,7 +335,7 @@ export default function Register() {
               園への参加やAI機能は利用できません。
             </p>
             <div className="security-note">
-              <span aria-hidden="true">✓</span>
+              <CheckMark className="security-note__check" drawn={false} />
               <p>
                 パスワードは{REGISTRATION_LIMITS.passwordMinLength}文字以上。登録直後にログイン状態にはなりません。
               </p>

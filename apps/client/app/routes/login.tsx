@@ -28,6 +28,7 @@ import { SupportNote } from "../support/support-note";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
+import { BrandLink } from "../brand-mark";
 
 type AuthenticatedLanding = "show_session" | "go_home";
 
@@ -414,7 +415,7 @@ export default function Login() {
   return (
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand touch-target" href="/">minori</a>
+        <BrandLink size="large" />
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
         <SupportNote />
