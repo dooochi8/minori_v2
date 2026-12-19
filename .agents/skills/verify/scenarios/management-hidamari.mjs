@@ -145,7 +145,7 @@ export default async function managementHidamari({ page, context, step, login, s
   expect(reducedTransitions === 0, `reduce では表示テーマを替えても遷移を1本も作らないはず（継承する色が祖先から1段ずつ遷移し直すと、待ちが DOM の深さぶん続く）: ${reducedTransitions} 本`);
   await settleMotion(page);
   const reducedThumb = await thumbOf(themes);
-  expect(reducedSliding.sliding.every((transition) => transition.duration < 1) && reducedThumb.translate === before.translate, `reduce ではつまみを滑らせず位置だけ替えるはず: ${JSON.stringify({ reducedSliding, reducedThumb })}`);
+  expect(reducedSliding.sliding.length === 0 && reducedThumb.translate === before.translate, `reduce ではつまみを滑らせず位置だけ替えるはず: ${JSON.stringify({ reducedSliding, reducedThumb })}`);
   await step("settings › reduce で表示テーマ「システム」→ つまみは滑らずに移る", { screen: "settings" });
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
