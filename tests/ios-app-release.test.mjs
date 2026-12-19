@@ -6,7 +6,6 @@ import fc from "fast-check";
 import {
   compareIosAppRelease,
   decideIosRelease,
-  formatIosAppRelease,
   parseIosAppRelease,
   parseIosReleasePolicy,
 } from "../packages/contracts/dist/ios-app-release.js";
@@ -16,6 +15,10 @@ const release = fc.record({
   version: fc.tuple(component, component, component),
   build: fc.integer({ min: 1, max: 999_999 }),
 });
+
+function formatRelease(value) {
+  return `${value.version.join(".")} (${value.build})`;
+}
 
 function headersOf(value) {
   return { version: value.version.join("."), build: String(value.build) };
@@ -39,7 +42,7 @@ test("版の比較は version の3つの数と build の辞書順に一致し、
 
 test("下限の書式は読み戻すと同じ版になる", () => {
   fc.assert(fc.property(release, (value) => {
-    const policy = parseIosReleasePolicy(formatIosAppRelease(value));
+    const policy = parseIosReleasePolicy(formatRelease(value));
     assert.equal(policy.kind, "minimum");
     assert.equal(compareIosAppRelease(policy.minimum, value), 0);
   }), { numRuns: 300 });
@@ -71,7 +74,6 @@ test("version は1〜3個の数で、書かない位は0として比べる", () 
   assert.deepEqual(parseIosAppRelease("1", "3"), { version: [1, 0, 0], build: 3 });
   assert.deepEqual(parseIosAppRelease("1.0", "3"), { version: [1, 0, 0], build: 3 });
   assert.equal(compareIosAppRelease(parseIosAppRelease("1", "3"), parseIosAppRelease("1.0.0", "3")), 0);
-  assert.equal(formatIosAppRelease(parseIosAppRelease("1.2", "30")), "1.2.0 (30)");
 });
 
 test("下限の環境変数は未設定・空を unset、形の違う値を invalid にする", () => {

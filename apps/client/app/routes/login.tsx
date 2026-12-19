@@ -1,5 +1,5 @@
 import {
-  APP_UPDATE_REQUIRED_CODE,
+  isAppUpdateRequired,
   isAuthenticatedSessionResponse,
   isPublicApiError,
   isTwoFactorRequiredResponse,
@@ -248,7 +248,8 @@ export default function Login() {
         setAuthState({ kind: "two_factor", ticket });
         return;
       }
-      if (isPublicApiError(body) && body.code === APP_UPDATE_REQUIRED_CODE) {
+      if (isAppUpdateRequired(response.status, body)) {
+        setPassword("");
         setAuthState({ kind: "update_required" });
         return;
       }
@@ -282,6 +283,7 @@ export default function Login() {
       return;
     }
     if (restored.kind === "update_required") {
+      setPassword("");
       setAuthState({ kind: "update_required" });
       return;
     }

@@ -1,5 +1,6 @@
 import {
   APP_RELEASE_POLICY_INVALID_CODE,
+  APP_RELEASE_POLICY_INVALID_MESSAGE,
   APP_UPDATE_REQUIRED_CODE,
   APP_UPDATE_REQUIRED_MESSAGE,
   APP_UPDATE_REQUIRED_STATUS,
@@ -17,7 +18,7 @@ export function createIosReleaseGate() {
     const policy = parseIosReleasePolicy(context.env.IOS_MIN_APP_RELEASE);
     if (policy.kind === "invalid") {
       return context.json(
-        errorBody(APP_RELEASE_POLICY_INVALID_CODE, "サービスの設定を確認しています。時間をおいて再度お試しください。"),
+        errorBody(APP_RELEASE_POLICY_INVALID_CODE, APP_RELEASE_POLICY_INVALID_MESSAGE),
         503,
         NO_STORE_HEADERS,
       );

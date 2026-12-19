@@ -186,7 +186,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 
 職員の iPhone に残った古い build（アプリに同梱した画面）が、API の契約を変えた後に分かりにくい壊れ方をしないよう、API は版の下限より古い iOS アプリからの呼び出しを決まったエラーで止め、画面は「新しい版があります」を出してほかの操作を止める（HIRANO-773）。
 
-状態（2026-12-19 JST）: API の下限と画面は main にある。版を付けて送る側は、iOS アプリの API 呼び出しを担う Native HTTP Bridge（HIRANO-769、PR #465）に入れる予定で、まだ無い。それまでは iOS アプリも版を送らないので、下限を設定しても iOS は止まらない（Web と同じ扱い）。
+状態（2026-12-19 JST）: API の下限と画面は HIRANO-773 で入れた。版を付けて送る側は、iOS アプリの API 呼び出しを担う Native HTTP Bridge（HIRANO-769、PR #465）に入れる予定で、まだ無い。それまでは iOS アプリも版を送らないので、下限を設定しても iOS は止まらない（Web と同じ扱い）。
 
 ### 仕組み
 
@@ -194,7 +194,8 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 - 下限は Worker の環境変数 `IOS_MIN_APP_RELEASE` に、TestFlight の表示と同じ `version (build)` の形で書く（例 `1.2 (30)`）。未設定なら止めない。version は `.` で区切った1〜3個の数で、書かない位は 0 として扱う（`1.2` と `1.2.0` は同じ）。version を数として比べ、同じなら build を比べる。
 - 下限より古い版、片方の見出しだけ・形の違う見出しは、`/api/health` を除くすべての `/api/*` で `403` と `{"code":"APP_UPDATE_REQUIRED"}` を返す。ログイン済みでも止まる。見出しのない呼び出し（Web）は下限に関係なく通す。
 - `IOS_MIN_APP_RELEASE` の形が違うときは、Web を含む `/api/*`（`/api/health` を除く）を `503`（`APP_RELEASE_POLICY_INVALID`）で止める。黙って下限を外したり、iOS だけを止めたりしないため。`node scripts/cloudflare-dev.mjs check`（`preflight`・`deploy` も同じ検査を通る）は、この形の違う値を deploy の前に拒む。
-- 画面は、Session の確認（ホーム・各画面・ログイン・登録・招待）とログインの送信で `APP_UPDATE_REQUIRED` を受けたら、ほかの導線を出さずに「新しい版があります。TestFlight で minori を更新してください」を出す。
+- 画面は、Session の確認（ホーム・各画面・ログイン・登録・招待）とログインの送信で `403` の `APP_UPDATE_REQUIRED` を受けたら、ほかの導線を出さずに見出し「新しい版があります」と「この版のままでは使えません。TestFlight で minori を更新してください。」（`APP_UPDATE_REQUIRED_MESSAGE`）を出す。
+- 制約: アプリを開いたまま下限が上がると、同じ画面の中の操作（AI の生成、2段階認証のコード送信など）は、各機能のふつうの失敗表示になる。更新の案内に替わるのは、次に Session を確かめたとき（別の画面へ移る、開き直す）。すべての API 応答を1か所で見て案内に替える処理は、画面の通信の入口が1つにまとまる Native HTTP Bridge（PR #465）の後に、版を付けて送る処理と一緒に入れる。
 
 ### 契約を壊す変更を出す順番
 

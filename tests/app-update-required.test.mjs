@@ -4,10 +4,9 @@ import test from "node:test";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
-const { APP_UPDATE_REQUIRED_CODE, APP_UPDATE_REQUIRED_MESSAGE } = await import("../packages/contracts/dist/index.js");
+const { APP_UPDATE_REQUIRED_CODE, APP_UPDATE_REQUIRED_MESSAGE, isAppUpdateRequired } = await import("../packages/contracts/dist/index.js");
 const { restoreSession } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const { SessionEntry } = await import("../apps/client/dist/types/app/app-shell.js");
-const { registerPanelFor, showsRegistrationIntro } = await import("../apps/client/dist/types/app/register-panel.js");
 const { invitationSessionEntry } = await import("../apps/client/dist/types/app/invitations/signed-out.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
@@ -35,17 +34,24 @@ test("APP_UPDATE_REQUIRED を 403 以外で受けても update_required にし�
 test("更新が要るときの画面は TestFlight での更新を案内し、ほかの操作への導線を出さない", () => {
   const html = renderToStaticMarkup(SessionEntry({ state: { kind: "update_required" }, refresh: () => undefined }));
   assert.match(html, /新しい版が/u);
-  assert.match(html, /role="alert">この版のままでは使えません。TestFlight で minori を更新してください。</u);
+  assert.ok(html.includes(`role="alert">${APP_UPDATE_REQUIRED_MESSAGE}</p>`), html);
   assert.match(html, /アプリを開き直してください/u);
   for (const forbidden of [/<a /u, /<form/u, /<button/u, /<nav/u]) {
     assert.doesNotMatch(html, forbidden, `操作できる要素 ${forbidden} が出た`);
   }
 });
 
-test("登録画面は更新が要るとき登録の案内も入力も出さない", () => {
-  const panel = registerPanelFor({ kind: "update_required" });
-  assert.deepEqual(panel, { kind: "update_required" });
-  assert.equal(showsRegistrationIntro(panel), false);
+test("更新が要るかは 403 と APP_UPDATE_REQUIRED の組だけで決め、ログインの送信と Session の確認で同じ判定を使う", () => {
+  const body = JSON.parse(updateRequiredBody);
+  assert.equal(isAppUpdateRequired(403, body), true);
+  for (const [status, candidate] of [
+    [401, body], [503, body], [200, body],
+    [403, { code: "CONSENT_REQUIRED", message: "x" }],
+    [403, { code: APP_UPDATE_REQUIRED_CODE }],
+    [403, null], [403, "APP_UPDATE_REQUIRED"],
+  ]) {
+    assert.equal(isAppUpdateRequired(status, candidate), false, `${status} ${JSON.stringify(candidate)}`);
+  }
 });
 
 test("招待画面は更新が要るとき未ログイン向けの案内でなく更新の案内を出す", () => {

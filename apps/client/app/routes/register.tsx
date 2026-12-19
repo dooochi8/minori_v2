@@ -240,14 +240,14 @@ function RegistrationForm() {
 
 function ignoreAbortedRestore(): void {}
 
-function useRegisterPanel(): RegisterPanel {
+function useRegisterSession(): SessionState {
   const [session, setSession] = useState<SessionState>({ kind: "restoring" });
   useKeyedSubscription("register-session", (signal) => {
     restoreSession(fetch, signal).then((next) => {
       if (!signal.aborted) setSession(next);
     }, ignoreAbortedRestore);
   });
-  return registerPanelFor(session);
+  return session;
 }
 
 function SessionNotice({ children }: { children: ReactNode }) {
@@ -314,8 +314,9 @@ function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
 }
 
 export default function Register() {
-  const panel = useRegisterPanel();
-  if (panel.kind === "update_required") return <UpdateRequiredGate />;
+  const session = useRegisterSession();
+  if (session.kind === "update_required") return <UpdateRequiredGate />;
+  const panel = registerPanelFor(session);
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">

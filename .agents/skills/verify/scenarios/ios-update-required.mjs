@@ -38,6 +38,17 @@ export default async function iosUpdateRequired({ page, step, seed, login, signe
 
   const user = await seed({ verified: true, name: "版 検証" });
   await page.setExtraHTTPHeaders(DRIVE_IOS_RELEASES.current);
+  expect(await openWithSession(page, "/login") === 200, "下限と同じ版の get-session が 200 でない");
+  await page.getByLabel("メールアドレス", { exact: true }).fill(user.email);
+  await page.getByLabel("パスワード", { exact: true }).fill(user.password);
+  await page.setExtraHTTPHeaders(DRIVE_IOS_RELEASES.stale);
+  const rejected = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/sign-in/email");
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  expect((await rejected).status() === 403, "フォームを開いた後に古い版になったログインの送信が 403 でない");
+  await expectGate(page, expect, "ログインの送信で古い版と分かったとき");
+  await step("下限と同じ版でフォームを開き、送信の前に古い版（1.2 (29)）へ替えてログインする → 送信が 403、パスワードの入力を消して更新の案内に替わる", { screen: "login", fullPage: false });
+
+  await page.setExtraHTTPHeaders(DRIVE_IOS_RELEASES.current);
   expect(await login(user) === 200, "下限と同じ版でログインできない");
   await signedInHome();
   await step("下限と同じ版（1.2 (30)）でログインする → ホームへ移る", { screen: "home", fullPage: false });

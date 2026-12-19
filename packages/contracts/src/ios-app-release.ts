@@ -2,11 +2,11 @@ export const IOS_APP_VERSION_HEADER = "x-minori-ios-version";
 export const IOS_APP_BUILD_HEADER = "x-minori-ios-build";
 export const APP_UPDATE_REQUIRED_CODE = "APP_UPDATE_REQUIRED";
 export const APP_UPDATE_REQUIRED_STATUS = 403;
-export const APP_UPDATE_REQUIRED_MESSAGE = "新しい版があります。TestFlight で更新してください。";
+export const APP_UPDATE_REQUIRED_MESSAGE = "この版のままでは使えません。TestFlight で minori を更新してください。";
 export const APP_RELEASE_POLICY_INVALID_CODE = "APP_RELEASE_POLICY_INVALID";
+export const APP_RELEASE_POLICY_INVALID_MESSAGE = "サービスの設定を確認しています。時間をおいて再度お試しください。";
 
 const MAX_VERSION_PARTS = 3;
-const MAX_COMPONENT = 999_999;
 const COMPONENT = /^(?:0|[1-9][0-9]{0,5})$/u;
 const BUILD = /^[1-9][0-9]{0,5}$/u;
 const MINIMUM = /^([0-9.]+) \(([0-9]+)\)$/u;
@@ -36,19 +36,13 @@ function parseVersion(value: string): IosAppRelease["version"] | undefined {
 }
 
 function parseBuild(value: string): number | undefined {
-  if (!BUILD.test(value)) return undefined;
-  const build = Number(value);
-  return build <= MAX_COMPONENT ? build : undefined;
+  return BUILD.test(value) ? Number(value) : undefined;
 }
 
 export function parseIosAppRelease(version: string, build: string): IosAppRelease | undefined {
   const parsedVersion = parseVersion(version);
   const parsedBuild = parseBuild(build);
   return parsedVersion === undefined || parsedBuild === undefined ? undefined : { version: parsedVersion, build: parsedBuild };
-}
-
-export function formatIosAppRelease(release: IosAppRelease): string {
-  return `${release.version.join(".")} (${release.build})`;
 }
 
 export function compareIosAppRelease(left: IosAppRelease, right: IosAppRelease): -1 | 0 | 1 {
