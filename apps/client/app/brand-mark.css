@@ -14,12 +14,12 @@
 
 .brand--large .brand__mark { height: 3rem; }
 
-@media (max-width: 30rem) {
+@media (max-width: 480px) {
   .brand--large { margin-bottom: 1rem; }
   .brand--large .brand__mark { height: 2.5rem; }
 }
 
-@media (min-width: 50.0625rem) {
+@media (min-width: 801px) {
   .brand--large { margin-bottom: auto; padding-bottom: 2.5rem; }
   .brand--large .brand__mark { height: 4.5rem; }
 }

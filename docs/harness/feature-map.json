@@ -1544,7 +1544,9 @@
         "headings": [],
         "buttons": [],
         "labels": [],
-        "ariaLabels": [],
+        "ariaLabels": [
+          "minori"
+        ],
         "links": [
           "/"
         ]

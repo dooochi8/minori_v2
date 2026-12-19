@@ -447,7 +447,7 @@
 - 見出し: —
 - ボタン: —
 - ラベル: —
-- aria-label: —
+- aria-label: `minori`
 - リンク先: `/`
 
 ### `apps/client/app/check-mark.tsx`

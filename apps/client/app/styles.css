@@ -679,13 +679,10 @@ button:active:not(:disabled),
     grid-template-columns: 1fr;
     gap: 1.25rem;
   }
-
 }
 
 @media (max-width: 480px) {
   .registration-shell { --registration-shell-space: 1.1rem; }
 
-
   .registration-intro { padding: 1.25rem 1rem; }
-
 }

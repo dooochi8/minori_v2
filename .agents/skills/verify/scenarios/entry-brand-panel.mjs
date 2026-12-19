@@ -1,5 +1,5 @@
 export const feature = "auth";
-export const screens = ["login", "register", "verify-email", "legal", "invitation", "home"];
+export const screens = ["login", "register", "verify-email", "legal", "invitation", "home", "not-found"];
 export const initialSessionStorage = Object.freeze({});
 
 const BRAND_MARK_SRC = "/brand/minori-mark.webp";
@@ -17,7 +17,7 @@ const CARD_SCREENS = Object.freeze([
   { screen: "verify-email", path: "/verify-email", heading: "メールアドレスを確認" },
   { screen: "invitation", path: "/invitation/verify-only-invalid", heading: "園への招待があります" },
   { screen: "legal", path: "/legal/terms", heading: "利用規約" },
-  { screen: "home", path: "/no-such-page", heading: "ページが見つかりません" },
+  { screen: "not-found", path: "/no-such-page", heading: "ページが見つかりません" },
 ]);
 
 const VIEWPORTS = Object.freeze([{ width: 320, height: 640 }, { width: 1280, height: 800 }]);
@@ -25,7 +25,7 @@ const VIEWPORTS = Object.freeze([{ width: 320, height: 640 }, { width: 1280, hei
 function brandState(page) {
   return page.getByRole("link", { name: "minori", exact: true }).first().evaluate((link) => {
     const image = link.querySelector("img");
-    return { src: image?.getAttribute("src") ?? null, loaded: image !== null && image.complete && image.naturalWidth > 0, text: link.textContent.trim() };
+    return { src: image?.getAttribute("src") ?? null, loaded: image !== null && image.complete && image.naturalWidth > 0, text: link.textContent.trim(), alt: image?.getAttribute("alt") ?? null, label: link.getAttribute("aria-label") };
   });
 }
 
@@ -66,6 +66,7 @@ export default async function entryBrandPanel({ page, step, expect }) {
         await openScreen(page, target);
         const brand = await brandState(page);
         expect(brand.src === BRAND_MARK_SRC && brand.loaded && brand.text === "", `${target.path} のロゴがマークの画像でない: ${JSON.stringify(brand)}`);
+        expect(brand.label === "minori" && brand.alt === "", `${target.path} のロゴが「minori」のリンクだけとして読まれない（画像として二重に読まれる）: ${JSON.stringify(brand)}`);
         const panel = await panelState(page);
         expect(panel.background !== "rgba(0, 0, 0, 0)", `${target.path} の左の面に色がない`);
         expect(panel.decoration === "none", `${target.path} に飾りの塊（::before）が残っている: ${panel.decoration}`);
