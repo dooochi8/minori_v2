@@ -16,7 +16,7 @@ const ANIMATED_SURFACES = [
   ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
   ["ai-results/results.css", ".ai-results-history--swapped"],
-  ["ai-results/results.css", ".ai-results-status[data-tone=\"busy\"]::before"],
+  ["parts.css", ".chip[data-tone=\"busy\"]::before"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],
   ["generation-progress.css", ".generation-progress__label::after"],
   ["compose-screen.css", ".compose-layout__result > :not(.text-draft-editor-frame)"],

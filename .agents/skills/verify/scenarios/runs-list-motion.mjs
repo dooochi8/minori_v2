@@ -155,6 +155,10 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   const afterState = await listAfterWatch(history);
   expect(afterState.same && afterState.started.length === 0, `読み込み済みの中で絞る処理状態の切り替えは、一覧を作り直さず動かさないはず（行の入力中の状態を保つ）: ${JSON.stringify(afterState)}`);
   await step("runs › 処理状態「完了」→ 同じ一覧のまま絞り込む", { screen: "runs" });
+  await page.getByLabel("処理状態").selectOption("all");
+  await page.getByRole("status").filter({ hasText: "ピン留めした結果を先頭にして" }).filter({ hasNotText: "処理状態は読み込み済み" }).waitFor();
+  const widened = await listAfterWatch(history);
+  expect(widened.same && widened.started.length === 0 && widened.scripted === 0, `処理状態を「すべて」に広げて読み込み済みの行が再び見えても、現れる動きはしないはず: ${JSON.stringify(widened)}`);
   await page.unroute(HISTORY);
 
   await page.route(HISTORY, async (route) => {

@@ -38,6 +38,8 @@ dialog::backdrop { background: var(--color-scrim); }
 .chip[data-tone="warn"] { color: var(--color-warn-ink); background: var(--color-warn-bg); }
 .chip[data-tone="error"] { color: var(--color-err-ink); background: var(--color-err-bg); }
 .chip[data-tone="muted"] { color: var(--color-ink-muted); background: var(--color-surface-soft); }
+.chip[data-tone="busy"] { position: relative; isolation: isolate; background: transparent; }
+.chip[data-tone="busy"]::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--color-accent-weak); animation: motion-breathe var(--motion-shimmer) var(--ease-in-out) infinite; }
 
 .segmented {
   max-width: 100%;
@@ -83,6 +85,8 @@ dialog::backdrop { background: var(--color-scrim); }
 .state-panel p { color: var(--color-ink-muted); line-height: 1.7; }
 .state-panel[data-tone="error"] { background: var(--color-err-bg); }
 .state-panel[data-tone="error"] :is(h2, p) { color: var(--color-err-ink); }
+.state-panel[data-tone="success"] { background: var(--color-ok-bg); }
+.state-panel[data-tone="success"] :is(h2, p) { color: var(--color-ok-ink); }
 
 .skeleton {
   position: relative;

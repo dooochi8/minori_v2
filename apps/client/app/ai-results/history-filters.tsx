@@ -5,6 +5,7 @@ import { changeNotice } from "./history-entry";
 import { HistoryEntryActions, type ChangeHistoryEntry } from "./history-entry-actions";
 import {
   AI_RUN_HISTORY_EARLIEST_DATE,
+  aiRunPhase,
   hasAiRunHistoryFilter,
   NO_AI_RUN_HISTORY_FILTER,
   type AiRunFeatureId,
@@ -28,28 +29,12 @@ type StateFilter = (typeof STATE_FILTERS)[number]["value"];
 interface HistoryFilterValues {
   readonly server: AiRunHistoryFilter;
   readonly state: StateFilter;
-  readonly refetched: boolean;
 }
 
-const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all", refetched: false };
-
-function sameServerFilter(left: AiRunHistoryFilter, right: AiRunHistoryFilter): boolean {
-  return left.feature === right.feature && left.from === right.from && left.to === right.to && left.archived === right.archived;
-}
-
-function withServer(current: HistoryFilterValues, server: AiRunHistoryFilter, state: StateFilter): HistoryFilterValues {
-  return { server, state, refetched: current.refetched || !sameServerFilter(current.server, server) };
-}
+const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all" };
 
 function matchesState(item: AiRunHistoryItem, filter: StateFilter): boolean {
-  if (filter === "all") return true;
-  const pending = item.settlementStatus === "reconciliation_pending" ||
-    (item.status === "succeeded" && item.settlementStatus !== "settled");
-  if (filter === "pending") return pending;
-  if (pending) return false;
-  if (filter === "completed") return item.status === "succeeded" && item.settlementStatus === "settled";
-  if (filter === "active") return ["queued", "running", "streaming"].includes(item.status);
-  return item.status === filter;
+  return filter === "all" || aiRunPhase(item) === filter;
 }
 
 function dateFromInput(value: string): string | null {
@@ -60,7 +45,6 @@ export interface HistoryFilters {
   readonly server: AiRunHistoryFilter;
   readonly state: StateFilter;
   readonly active: boolean;
-  readonly refetched: boolean;
   readonly setFeature: (feature: AiRunFeatureId | null) => void;
   readonly setFrom: (value: string) => void;
   readonly setTo: (value: string) => void;
@@ -72,12 +56,11 @@ export interface HistoryFilters {
 export function useHistoryFilters(): HistoryFilters {
   const [values, setValues] = useState<HistoryFilterValues>(NO_FILTERS);
   const setServer = (change: Partial<AiRunHistoryFilter>) =>
-    setValues((current) => withServer(current, { ...current.server, ...change }, current.state));
+    setValues((current) => ({ ...current, server: { ...current.server, ...change } }));
   return {
     server: values.server,
     state: values.state,
     active: hasAiRunHistoryFilter(values.server) || values.server.archived || values.state !== "all",
-    refetched: values.refetched,
     setFeature: (feature) => setServer({ feature }),
     setFrom: (value) => setServer({ from: dateFromInput(value) }),
     setTo: (value) => setServer({ to: dateFromInput(value) }),
@@ -86,7 +69,7 @@ export function useHistoryFilters(): HistoryFilters {
       const option = STATE_FILTERS.find((item) => item.value === value);
       if (option) setValues((current) => ({ ...current, state: option.value }));
     },
-    clear: () => setValues((current) => withServer(current, NO_FILTERS.server, NO_FILTERS.state)),
+    clear: () => setValues(NO_FILTERS),
   };
 }
 
@@ -171,12 +154,14 @@ export function FilteredHistory({
   loadingMore,
   onLoadMore,
   onChangeEntry,
+  swapped = false,
 }: {
   readonly page: AiRunHistoryPage;
   readonly filters: HistoryFilters;
   readonly loadingMore: boolean;
   readonly onLoadMore: () => void;
   readonly onChangeEntry: ChangeHistoryEntry;
+  readonly swapped?: boolean;
 }) {
   const [notice, setNotice] = useState("");
   const filtered = page.items.filter((item) => matchesState(item, filters.state));
@@ -234,7 +219,8 @@ export function FilteredHistory({
         </AiResultMessage>
       ) : (
         <HistoryList
-          swapped={filters.refetched}
+          swapped={swapped}
+          loadedKeys={page.items.map((item) => item.runId)}
           items={filtered}
           nextCursor={null}
           loadingMore={loadingMore}

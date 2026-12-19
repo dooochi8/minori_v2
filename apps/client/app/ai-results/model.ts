@@ -116,6 +116,15 @@ export function isTerminalAiRunStatus(status: AiRunStatus): status is AiRunTermi
   return status === "succeeded" || status === "failed" || status === "cancelled";
 }
 
+export type AiRunPhase = "active" | "pending" | "completed" | "failed" | "cancelled";
+
+export function aiRunPhase(run: { readonly status: AiRunStatus; readonly settlementStatus: AiRunSettlementStatus }): AiRunPhase {
+  if (run.settlementStatus === "reconciliation_pending") return "pending";
+  if (run.status === "succeeded") return run.settlementStatus === "settled" ? "completed" : "pending";
+  if (run.status === "failed" || run.status === "cancelled") return run.status;
+  return "active";
+}
+
 export const AI_RUN_SETTLEMENT_STATUSES = [
   "not_started",
   "settled",

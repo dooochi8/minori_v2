@@ -64,7 +64,7 @@ test("園の共有が0件のとき、同じリンクを1つ出し、共有でき
 
 test("リンクは読み上げ領域（status）の外に置く", () => {
   const html = render(createElement(HistoryList, emptyList));
-  assert.match(html, /<section class="state-panel ai-results-message ai-results-message--empty" data-tone="empty"><span class="ai-results-message__icon" aria-hidden="true"><svg\b[^>]*><path\b[^>]*><\/path><\/svg><\/span><div role="status"><h2>まだAI結果がありません<\/h2><div class="ai-results-message__body">[^<]*<\/div><\/div><a\b[^>]*>ホームでAI Appを選ぶ<\/a><\/section>/u);
+  assert.match(html, /<section class="state-panel ai-results-message" data-tone="empty"><span class="ai-results-message__icon" aria-hidden="true"><svg\b[^>]*><path\b[^>]*><\/path><\/svg><\/span><div role="status"><h2>まだAI結果がありません<\/h2><div class="ai-results-message__body">[^<]*<\/div><\/div><a\b[^>]*>ホームでAI Appを選ぶ<\/a><\/section>/u);
 });
 
 test("1件以上あるときは、空の状態のリンクを出さない", () => {

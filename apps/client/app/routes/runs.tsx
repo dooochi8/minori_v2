@@ -1,5 +1,7 @@
 import "../ai-results/results.css";
 
+import { useState } from "react";
+
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -83,6 +85,13 @@ export default function Runs() {
   );
 }
 
+function useRefiltered(filterKey: string): boolean {
+  const [firstKey] = useState(filterKey);
+  const [refiltered, setRefiltered] = useState(false);
+  if (!refiltered && filterKey !== firstKey) setRefiltered(true);
+  return refiltered;
+}
+
 function RunsHistory({
   organizationId,
   userId,
@@ -93,6 +102,7 @@ function RunsHistory({
   readonly onUnauthorized: () => void;
 }) {
   const filters = useHistoryFilters();
+  const refiltered = useRefiltered(JSON.stringify(filters.server));
   const periodValid = isAiRunHistoryPeriodValid(filters.server);
   const history = useAiRunHistory({
     enabled: periodValid,
@@ -134,6 +144,7 @@ function RunsHistory({
           loadingMore={history.state.loadingMore}
           onLoadMore={history.loadMore}
           onChangeEntry={history.updateEntry}
+          swapped={refiltered}
         />
       )}
     </section>
