@@ -76,6 +76,15 @@ test("落ち着きの待ちは、終わりのない繰り返しと止まって�
 
 test("落ち着きの待ちは、有限のアニメーションが動き続けるなら決まった回数で失敗する", async () => {
   let started = 0;
-  await assert.rejects(settleWith(() => { started += 1; return [animation({ finished: Promise.resolve() })]; }), /動き続けている/u);
+  await assert.rejects(
+    settleWith(() => { started += 1; return [animation({ finished: Promise.resolve() })]; }),
+    (error) => {
+      assert.match(error.message, /動き続けている/u);
+      const rounds = error.message.split("\n").slice(1);
+      assert.equal(rounds.length, SETTLE_ROUNDS, "落ちたときに各回の動いていたアニメーションを出していない");
+      assert.match(rounds[0], /^1 回目 1 本: .+ 200ms ×1$/u);
+      return true;
+    },
+  );
   assert.equal(started, SETTLE_ROUNDS);
 });
