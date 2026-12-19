@@ -185,11 +185,6 @@ export function createSessionActivityTracker(
 let sharedSessionActivityTracker: SessionActivityTracker | null = null;
 let sharedSessionActivityKey: string | null = null;
 
-/**
- * Routes mount independently in the SPA. Share only the in-memory throttle
- * (never a token or session payload) so a navigation does not become a burst
- * of activity writes.
- */
 export function getSharedSessionActivityTracker(
   sessionKey: string,
   schedule: ScheduleAfter,
@@ -217,12 +212,16 @@ export function createSessionMemory() {
     remember(state: SessionState): void {
       last = state.kind === "authenticated" ? state : null;
     },
+    forget(): void {
+      last = null;
+    },
   };
 }
 
 export const sharedSessionMemory = createSessionMemory();
 
-export function resetSharedSessionActivityTracker(): void {
+export function resetSharedSession(): void {
+  sharedSessionMemory.forget();
   sharedSessionActivityTracker?.reset();
   sharedSessionActivityTracker = null;
   sharedSessionActivityKey = null;

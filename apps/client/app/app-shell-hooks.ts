@@ -4,7 +4,7 @@ import {
   createSessionAttemptGuard,
   createThemeStore,
   getSharedSessionActivityTracker,
-  resetSharedSessionActivityTracker,
+  resetSharedSession,
   SESSION_ERROR_MESSAGE,
   restoreSession,
   sharedSessionMemory,
@@ -25,18 +25,26 @@ import { scheduleAfter } from "./platform/scheduler.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { webStorage } from "./platform/web-storage.js";
 
+function sessionAtMount() {
+  const recalled = sharedSessionMemory.recall();
+  if (recalled === null) return { state: { kind: "restoring" } satisfies SessionState, userId: null, activityTracker: null };
+  const userId = recalled.session.user.id;
+  return { state: recalled, userId, activityTracker: getSharedSessionActivityTracker(userId, scheduleAfter) };
+}
+
 export function useSession() {
-  const [state, setShownState] = useState<SessionState>(() => sharedSessionMemory.recall() ?? { kind: "restoring" });
+  const [atMount] = useState(sessionAtMount);
+  const [state, setShownState] = useState<SessionState>(atMount.state);
   const setState = useCallback((next: SessionState) => {
     sharedSessionMemory.remember(next);
     setShownState(next);
   }, []);
   const attemptGuardRef = useRef(createSessionAttemptGuard());
   const activityGuardRef = useRef(createSessionAttemptGuard());
-  const activityTrackerRef = useRef<ReturnType<typeof getSharedSessionActivityTracker> | null>(null);
+  const activityTrackerRef = useRef<ReturnType<typeof getSharedSessionActivityTracker> | null>(atMount.activityTracker);
   const controllerRef = useRef<AbortController | null>(null);
   const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
-  const currentUserIdRef = useRef<string | null>(null);
+  const currentUserIdRef = useRef<string | null>(atMount.userId);
 
   const presentCleanup = useCallback((
     result: { readonly ok: boolean; readonly code?: string },
@@ -46,7 +54,7 @@ export function useSession() {
     if (presentation === "sign_in") {
       currentUserIdRef.current = null;
       activityTrackerRef.current = null;
-      resetSharedSessionActivityTracker();
+      resetSharedSession();
       setState({ kind: "signed_out" });
       return true;
     }
@@ -74,7 +82,7 @@ export function useSession() {
     if (presentCleanup(cleanup) || !cleanupSucceeded(cleanup)) return false;
     currentUserIdRef.current = null;
     activityTrackerRef.current = null;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     setState({ kind: "signed_out", message });
     return true;
   }, [presentCleanup, setState]);
@@ -139,7 +147,7 @@ export function useSession() {
     activityGuardRef.current.invalidate();
     controllerRef.current?.abort();
     activityTrackerRef.current = null;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     return applySignedOut(message, attempt, ticket);
   }, [applySignedOut]);
 
