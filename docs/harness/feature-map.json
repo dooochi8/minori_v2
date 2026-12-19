@@ -25,6 +25,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -65,6 +66,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -111,6 +113,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/support/support-note.tsx"
@@ -156,6 +159,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/line-icon.tsx",
@@ -206,6 +210,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -248,6 +253,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
@@ -361,6 +367,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/line-icon.tsx",
@@ -394,6 +401,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -442,6 +450,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -532,6 +541,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -604,6 +614,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -668,6 +679,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -731,6 +743,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -805,6 +818,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -885,6 +899,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -928,6 +943,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -984,6 +1000,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1024,6 +1041,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1066,6 +1084,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1466,6 +1485,39 @@
           "/register",
           "/settings"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/app-update/update-required-gate.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "新しい版があります"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

@@ -182,6 +182,44 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 
 まだない。実施したら日時（JST）・HEAD のコミット・version-id の有無・各受入の結果を書き、ID や Secret の値は書かない。
 
+## iOS の版の下限
+
+職員の iPhone に残った古い build（アプリに同梱した画面）が、API の契約を変えた後に分かりにくい壊れ方をしないよう、API は版の下限より古い iOS アプリからの呼び出しを決まったエラーで止め、画面は「新しい版があります」を出してほかの操作を止める（HIRANO-773）。
+
+状態（2026-12-19 JST）: API の下限と画面は main にある。版を付けて送る側は、iOS アプリの API 呼び出しを担う Native HTTP Bridge（HIRANO-769、PR #465）に入れる予定で、まだ無い。それまでは iOS アプリも版を送らないので、下限を設定しても iOS は止まらない（Web と同じ扱い）。
+
+### 仕組み
+
+- iOS アプリは API への呼び出しに `x-minori-ios-version`（`CFBundleShortVersionString`、例 `1.2`）と `x-minori-ios-build`（`CFBundleVersion`、TestFlight へ upload した build 番号、例 `30`）を付ける。Web は付けない。名前と比べ方の正本は `packages/contracts/src/ios-app-release.ts`。
+- 下限は Worker の環境変数 `IOS_MIN_APP_RELEASE` に、TestFlight の表示と同じ `version (build)` の形で書く（例 `1.2 (30)`）。未設定なら止めない。version は `.` で区切った1〜3個の数で、書かない位は 0 として扱う（`1.2` と `1.2.0` は同じ）。version を数として比べ、同じなら build を比べる。
+- 下限より古い版、片方の見出しだけ・形の違う見出しは、`/api/health` を除くすべての `/api/*` で `403` と `{"code":"APP_UPDATE_REQUIRED"}` を返す。ログイン済みでも止まる。見出しのない呼び出し（Web）は下限に関係なく通す。
+- `IOS_MIN_APP_RELEASE` の形が違うときは、Web を含む `/api/*`（`/api/health` を除く）を `503`（`APP_RELEASE_POLICY_INVALID`）で止める。黙って下限を外したり、iOS だけを止めたりしないため。`node scripts/cloudflare-dev.mjs check`（`preflight`・`deploy` も同じ検査を通る）は、この形の違う値を deploy の前に拒む。
+- 画面は、Session の確認（ホーム・各画面・ログイン・登録・招待）とログインの送信で `APP_UPDATE_REQUIRED` を受けたら、ほかの導線を出さずに「新しい版があります。TestFlight で minori を更新してください」を出す。
+
+### 契約を壊す変更を出す順番
+
+API の変更は、まず古い画面がそのまま動く形（項目の追加だけ、古い入力も受ける）で出す。古い build を動かし続けられないときだけ、次の順で進める。順番を逆にすると、新しい build が届く前に職員全員が使えなくなる。
+
+1. 新しい契約で動く iOS の build を TestFlight へ上げ、`ios-<version>-<build>` のタグを打つ（上の「リリースの定義」）。外部テスターへの配布（審査を含む）が終わり、職員が更新できる状態になるまで待つ。
+2. `apps/api/wrangler.production.jsonc`（開発は `wrangler.dev.jsonc`）の `vars` に `IOS_MIN_APP_RELEASE` を足すか上げて、1 の build の `version (build)` にする PR を出す。値は App Store Connect の表示の build 番号で、リポジトリの `CURRENT_PROJECT_VERSION` ではない。
+3. 2 と契約を壊す API の変更を main に入れ、Worker を deploy する。下限が入っていない Worker に契約を壊す変更だけを先に出さない（同じ deploy にまとめるか、下限を先に出す）。
+4. 本番の固定URLで、下限より古い版が止まり、下限の版と Web が通ることを確かめる。
+
+   ```bash
+   origin='https://minori-v2.<account-subdomain>.workers.dev'
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'x-minori-ios-version: 1.2' -H 'x-minori-ios-build: 29' "$origin/api/auth/get-session"   # 403
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'x-minori-ios-version: 1.2' -H 'x-minori-ios-build: 30' "$origin/api/auth/get-session"   # 200
+   curl -s -o /dev/null -w '%{http_code}\n' "$origin/api/auth/get-session"                                                              # 200
+   ```
+
+5. 上げた下限と、止まった版を Linear のイシューに記録する。
+
+下限を下げる・外す（項目ごと消す）のも同じく PR と deploy で行う。Worker を rollback すると、その version の下限に戻る。
+
+### 最新でない版へのお知らせ（今は入れない）
+
+下限以上だが最新でない版に、止めずに「新しい版があります」とだけ知らせる形も考えた。API が最新の版を返し、画面が見比べて帯を出す形になる。外部ベータの間は TestFlight アプリ自体が新しい build を通知し、職員は数人なので、今は入れない。古い build が実際に残って困ったときに、Worker の環境変数（最新の版）と画面の帯を足す。
+
 ## ファジングの起点
 
 [HIRANO-543](https://linear.app/dooochi/issue/HIRANO-543) のファジングの起点は、上の方法で求めた最新の `gate-*` タグとする。[factory.md](harness/factory.md) のファジングの流れも、この起点を指す。`gate-*` がまだないあいだは起点がないものとして扱い、main の先頭で回した結果は「起点なし」と記録する。

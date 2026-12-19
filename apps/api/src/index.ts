@@ -46,6 +46,7 @@ import {
   SessionUnavailableError,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
+import { createIosReleaseGate } from "./transport/ios-release-gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { ACCOUNT_DELETION_PENDING_MESSAGE, createAccountDeletionRouter } from "./transport/account-deletion/router.js";
 import { createQualityImprovementConsentHooks } from "./transport/feedback/consent-hooks.js";
@@ -234,6 +235,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   });
 
   app.get("/api/health", (context) => context.json(createHealthResponse()));
+  app.use("/api/*", createIosReleaseGate());
 
   app.post("/api/auth/sign-up/email", async (context) => {
     const developmentOrigin =

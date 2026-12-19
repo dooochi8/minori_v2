@@ -9,6 +9,7 @@ import {
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { restoreSession, type SessionState } from "../app-shell-model";
+import { UpdateRequiredGate } from "../app-update/update-required-gate";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
 import { SupportNote } from "../support/support-note";
@@ -314,6 +315,7 @@ function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
 
 export default function Register() {
   const panel = useRegisterPanel();
+  if (panel.kind === "update_required") return <UpdateRequiredGate />;
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">
