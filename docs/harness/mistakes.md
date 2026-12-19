@@ -312,6 +312,10 @@
 | 2026-12-18 | HIRANO-774 | coverage-counts-excluded | Test ID の網羅を、対象外の行だけでも満たせた（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | unrefreshed-evidence-after-merge | main を取り込んだ後に、先に入った PR #464 で済になった行を未のまま残した（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | vacuous-test | 確認表の検査の試験に、どの入力でも通る主張が1つあった。変異（対象外の網羅の除外、コードフェンスの読み飛ばし、`..` の拒否を消す）で修正前に失敗・修正後に通過を確認（thermos のレビュー） | ルール化待ち HIRANO-767 |
+| 2026-12-19 | HIRANO-773 | untested-branch | ログインの送信で APP_UPDATE_REQUIRED を受ける分岐に試験がなかった（Opus のレビュー）。drive の ios-update-required でフォームを開いた後に古い版で送る手順を足した | ルール化待ち HIRANO-717 |
+| 2026-12-19 | HIRANO-773 | status-only-error-mapping | ログインの送信が状態コードを見ずに code だけで更新の要否を決め、Session の確認（403 のときだけ）と食い違っていた（Opus のレビュー）。contracts の isAppUpdateRequired を両方から使う | ルール化待ち HIRANO-748 |
+| 2026-12-19 | HIRANO-773 | unshared-message-constant | 更新の案内の文を contracts の定数と画面に別々に書き、文がずれていた（Opus のレビュー）。画面は APP_UPDATE_REQUIRED_MESSAGE を使う | 記録 |
+| 2026-12-19 | HIRANO-773 | unreachable-union-member | 登録画面の RegisterPanel に、先に分岐して届かない update_required を足し、switch がその値で undefined を返す形になっていた（Opus のレビュー）。分岐を registerPanelFor の前に移し、型から外した | 記録 |
 | 2026-12-19 | HIRANO-763 | untested-branch | 再生成の読めない本文の試験が不正な JSON・不正な UTF-8・上限超過だけで、本文なし・空の本文と、本番の readJson の配線を通す経路を試していなかった（Opus と thermos のレビュー）。表に2件足し、deploy する Worker で同じ拒否を確かめる試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-19 | HIRANO-763 | promise-catch-misses-sync-throw | 再生成の本文読み取りを `.catch(() => null)` で受けたため、注入した readJson が同期的に投げると外側の catch で 503 になった（thermos のバグ担当）。初回受付と同じ try で受ける関数に寄せ、同期的に投げる readJson で 400 になる試験を足した | 一回限り |
 | 2026-12-19 | HIRANO-711 | motion-replays-on-reorder | ホームのカードの並べ替えの動きを並びの変化だけで起こし、お気に入りの読み込み完了でも本人の操作なしにカードが滑った（thermos のバグ担当と Opus のレビュー）。お気に入りが ready になるまで layout を外し、再読み込みで1フレームも動かないことを drive で確かめた | ルール化待ち HIRANO-787 |

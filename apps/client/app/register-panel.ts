@@ -11,7 +11,7 @@ export type RegisterPanel =
   | { kind: "consent_pending" }
   | { kind: "deletion_pending" };
 
-export function registerPanelFor(state: SessionState): RegisterPanel {
+export function registerPanelFor(state: Exclude<SessionState, { kind: "update_required" }>): RegisterPanel {
   switch (state.kind) {
     case "restoring":
       return { kind: "checking" };

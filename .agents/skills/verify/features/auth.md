@@ -23,6 +23,7 @@ screens: login, register, verify-email, legal
 - `auth-theme` ログイン前の画面にも保存したテーマ（なければ system）を当て、ログインの前後で配色を変えない。
 - `auth-invitation-session-check` 招待画面は、ログイン状態を確認できない・同意待ちのとき未ログイン向けの案内を出さず、確認失敗の表示か同意画面を出す。未ログインのときだけログイン・登録へ案内する。
 - `session-entry-actions` 未ログインの招待画面とホームで、リンク「ログイン」と「アカウントを作成」を同じ高さで並べる。
+- `ios-update-required` API に iOS の版の下限（`IOS_MIN_APP_RELEASE`）があるとき、下限より古い版の見出し（`x-minori-ios-version`・`x-minori-ios-build`）で開いた `/login`・`/register`・`/` は、get-session 403（`APP_UPDATE_REQUIRED`）を受けて見出し「新しい版があります」と TestFlight での更新の案内だけを出し、ナビ・リンク・ボタン・入力を出さない。ログイン済みでも同じ。版なし（Web）と下限以上の版は止めない。
 - `entry-brand-panel` ログイン前の入口（`/login`・`/register`・未ログインのホーム・`/verify-email`・招待・規約・404）のロゴは「minori」の文字でなくマークの画像（リンク名は minori のまま）。`/login`・`/register` の説明側は日だまりの面で、面の文字はライト・ダークとも 4.5:1 以上。起動演出と、演出が消えたあとのホームは同じマークと同じ背景色。
 - `auth-signed-out-quiet` 未ログインで画面を開いても、ログイン状態の確認（`GET /api/auth/get-session`）は 200 `signed_out` を返し、コンソールエラーと 400 以上の応答を出さない。
 
@@ -52,6 +53,7 @@ Preconditions:
 - **招待画面のログイン状態。** `node scripts/verify-app.mjs run auth-invitation-session-check`。利用者は要らない。`get-session` を 503 にして `/invitation/<ID>#token=…` を開くと見出し「ログイン状態を確認できません」、403 `CONSENT_REQUIRED` では見出し「利用規約とプライバシーポリシーへの同意」で、どちらも見出し「園への招待があります」は 0 件で、URL に Token は残らない。応答を戻すと 200 `signed_out` で見出し「園への招待があります」とリンク「ログイン」が出て、URL に Token は残らない。
 - **ログイン前の入口ボタンの高さ。** `node scripts/verify-app.mjs run session-entry-actions`。利用者は要らない。未ログインで `/invitation/<ID>`（Token なし、「招待リンクを確認できません」）と `/` を幅 390・320・1280px で開き、リンク「ログイン」と「アカウントを作成」の高さが同じで、同じ行に並ぶときは上端も揃う。
 - **未ログインの静かさ。** `node scripts/verify-app.mjs run auth-signed-out-quiet`。利用者は自分で seed する。未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開き、各画面の `get-session`（`/verify-email` と `/legal/terms` は呼ばない）が 200 `{"status":"signed_out"}`、ログイン後は 200 `authenticated`。ログアウト後のホームまで通して、コンソールエラーと 400 以上の応答が 0 件。
+- **古い版の iOS アプリ。** `node scripts/verify-app.mjs run ios-update-required`。利用者は自分で seed する。drive の API は下限 `1.2 (30)` で起動する（`scenarios/support/ios-release.mjs`）。版なしの `/login` は get-session 200 でフォームが出る。`page.setExtraHTTPHeaders` で `1.2 (29)` の見出しを付けると `/login`・`/register` が get-session 403 で見出し「新しい版があります」、`role=alert` に「この版のままでは使えません。TestFlight で minori を更新してください。」、`main` のリンク・ボタン・入力とナビが 0 件。`1.2 (30)` で開いたフォームの送信の前に `1.2 (29)` へ替えると、`POST /api/auth/sign-in/email` が 403 で同じ案内に替わる。`1.2 (30)` でログインすると `/` へ移り、ログインしたまま `1.2 (29)` で `/` を開くと同じ案内、`1.2 (30)` に戻すとホームに戻る。iOS アプリの WKWebView と Native HTTP Bridge は通らない（見出しは Playwright が付ける）。
 - **不正なメール。** シナリオは未作成。`/register` で `getByLabel("メールアドレス")` に `invalid-email` を入れて送信すると、`role=alert` が「メールアドレスの形式を確認してください。」になり、`role=status` は0件。
 
 ## Gotchas

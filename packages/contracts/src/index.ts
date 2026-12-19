@@ -22,9 +22,11 @@ export * from "./two-factor.js";
 export * from "./labels.js";
 export * from "./home-preferences.js";
 export * from "./run-history.js";
+export * from "./ios-app-release.js";
 export { isRecord } from "./record.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
+import { APP_UPDATE_REQUIRED_CODE, APP_UPDATE_REQUIRED_STATUS } from "./ios-app-release.js";
 
 export const HEALTH_CONTRACT_VERSION = 1 as const;
 
@@ -226,6 +228,10 @@ export function isPublicApiError(value: unknown): value is PublicApiError {
     typeof candidate.message === "string" &&
     (candidate.request_id === undefined || typeof candidate.request_id === "string")
   );
+}
+
+export function isAppUpdateRequired(status: number, body: unknown): boolean {
+  return status === APP_UPDATE_REQUIRED_STATUS && isPublicApiError(body) && body.code === APP_UPDATE_REQUIRED_CODE;
 }
 
 export function validateSignInInput(input: unknown): SignInInput | null {

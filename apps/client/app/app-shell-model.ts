@@ -2,6 +2,7 @@ import {
   ACCOUNT_DELETION_PENDING_CODE,
   CONSENT_REQUIRED_CODE,
   CORE6_FEATURES,
+  isAppUpdateRequired,
   isAuthenticatedSessionResponse,
   isPublicApiError,
   isSignedOutResponse,
@@ -19,6 +20,7 @@ export type SessionState =
   | { kind: "error"; message: string }
   | { kind: "consent_required" }
   | { kind: "deletion_pending" }
+  | { kind: "update_required" }
   | { kind: "authenticated"; session: AuthenticatedSessionResponse };
 
 export type SessionRequest = (
@@ -257,6 +259,7 @@ export async function restoreSession(
       const body = await readBoundedJson(response, SESSION_RESPONSE_LIMITS);
       if (isPublicApiError(body) && body.code === CONSENT_REQUIRED_CODE) return { kind: "consent_required" };
       if (isPublicApiError(body) && body.code === ACCOUNT_DELETION_PENDING_CODE) return { kind: "deletion_pending" };
+      if (isAppUpdateRequired(response.status, body)) return { kind: "update_required" };
       return { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
     if (!response.ok) {
