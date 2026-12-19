@@ -32,7 +32,8 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -170,6 +171,7 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
@@ -221,7 +223,8 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -266,6 +269,7 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -460,7 +464,9 @@
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -551,7 +557,9 @@
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -628,7 +636,9 @@
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -694,7 +704,9 @@
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -755,7 +767,9 @@
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -831,6 +845,7 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -905,7 +920,8 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -954,7 +970,9 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1010,7 +1028,9 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1053,7 +1073,9 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -1096,7 +1118,9 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -1249,7 +1273,9 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/copy-label.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/passing-status.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -1957,6 +1983,29 @@
       }
     },
     {
+      "module": "apps/client/app/passing-status.tsx",
+      "usedBy": [
+        "illust",
+        "mail",
+        "members",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
         "garden-application",
@@ -2007,6 +2056,33 @@
         "links": [
           "/"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/screen-transition.tsx",
+      "usedBy": [
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "mail",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

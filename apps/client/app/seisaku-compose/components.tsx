@@ -21,6 +21,7 @@ import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
+import { PassingStatus } from "../passing-status";
 
 
 type CopyState =
@@ -483,7 +484,7 @@ export function SeisakuComposeForm({
 
           {draftError !== null ? <p className="form-message form-message--error" role="alert">{TEXT_FIELD_LABELS.seisaku[draftError]}は4096文字以内で入力してください。編集内容は保持しています。</p> : null}
           <p className="compose-privacy">生成前の編集は、生成した下書きへ引き継ぎます。まだ自動保存されていません。</p>
-          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
+          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite"><PassingStatus occurrence={copyState} passing={copyState.kind === "success"}>{copyStateMessage(copyState)}</PassingStatus></p> : null}
         </section>
         ) : null}
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CopyLabel } from "../copy-label.js";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
+import { PassingStatus } from "../passing-status";
 import {
   textToCopy,
   type DraftVisibility,
@@ -68,7 +69,7 @@ export function VersionSharePanel({
         <button type="button" className="secondary-button" disabled={disabled} onClick={copy}><CopyLabel copied={copiedCurrent}>コピー</CopyLabel></button>
         <button type="button" className="secondary-button" disabled={disabled || !canRegenerate} onClick={onRegenerate}>再生成</button>
       </div>
-      {copyResult !== null ? <p role="status">{copyResult.kind === "copied" ? "コピーしました" : "コピーできませんでした。下書きの文を選んでコピーしてください。"}</p> : null}
+      {copyResult !== null ? <p role="status"><PassingStatus occurrence={copyResult} passing={copyResult.kind === "copied"}>{copyResult.kind === "copied" ? "コピーしました" : "コピーできませんでした。下書きの文を選んでコピーしてください。"}</PassingStatus></p> : null}
       <p>保存した版 {document.versions.length}/20</p>
       {document.versions.length > 0 ? (
         <ul className="shared-form-versions">

@@ -5,6 +5,7 @@ import { DownloadMark } from "../download-mark";
 import { useObjectUrls, type ObjectUrlRegistry } from "../platform/use-object-urls";
 import { requestExport, type ExportFailure, type ExportedFile } from "./model";
 import "./styles.css";
+import { PassingStatus } from "../passing-status";
 
 type Step =
   | Readonly<{ kind: "idle" }>
@@ -90,7 +91,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
         <DownloadMark saveSequence={saveSequence} lastSaveSucceeded={step.kind === "done"} />
         {step.kind === "exporting" ? "書き出しています…" : "書き出す"}
       </button>
-      <p className="export-panel__message" role="status">{step.kind === "done" ? `${step.filename} のダウンロードを始めました。` : ""}</p>
+      <p className="export-panel__message" role="status">{step.kind === "done" ? <PassingStatus occurrence={step} passing>{`${step.filename} のダウンロードを始めました。`}</PassingStatus> : ""}</p>
       <div role="alert">{step.kind === "failed" ? <p className="form-message form-message--error">{step.message}</p> : null}</div>
     </section>
   );

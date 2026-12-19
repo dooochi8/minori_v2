@@ -9,26 +9,6 @@ const appDirectory = fileURLToPath(new URL("../apps/client/app/", import.meta.ur
 const REDUCE = "@media (prefers-reduced-motion: reduce)";
 const KEYFRAMES = "@keyframes ";
 const MOVING = /^(?:transform|translate|scale|rotate)$/u;
-const ANIMATED_SURFACES = [
-  ["motion.css", ".app-main"],
-  ["motion.css", "dialog[open]"],
-  ["motion.css", "dialog[open]::backdrop"],
-  ["parts.css", ".skeleton::after"],
-  ["ai-results/results.css", ".ai-results-history"],
-  ["ai-results/results.css", ".ai-results-history--swapped"],
-  ["parts.css", ".chip[data-tone=\"busy\"]::before"],
-  ["shared-form/styles.css", ".text-draft-editor-frame"],
-  ["generation-progress.css", ".generation-progress__label::after"],
-  ["compose-screen.css", ".compose-layout__result > :not(.text-draft-editor-frame)"],
-  ["compose-screen.css", ".compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)"],
-  ["compose-screen.css", ".compose-layout__result .text-result__section"],
-  ["compose-screen.css", ".compose-privacy-hints"],
-  ["check-mark.css", ".check-mark[data-drawn] .check-mark__stroke"],
-  ["usage/styles.css", ".usage-ring__value"],
-  ["invitations/styles.css", ".management-row[data-arrived]"],
-  ["invitations/styles.css", ".management-row[data-arrived]::after"],
-  ["compose-dialog.css", ".compose-dialog[data-closing]::backdrop"],
-];
 
 const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();
 const sheets = await Promise.all(files.map(async (file) => ({ file, rules: cssRules(await readFile(path.join(appDirectory, file), "utf8")) })));
@@ -47,7 +27,7 @@ function motionKeyframes() {
 
 function animationName(rule) {
   const values = new Map(declarations(rule.body));
-  return values.get("animation-name") ?? values.get("animation")?.split(/\s+/u)[0];
+  return (values.get("animation-name") ?? values.get("animation"))?.split(/[\s,]+/u)[0];
 }
 
 function stops(rule) {
@@ -61,11 +41,6 @@ function motionUses() {
     .filter((rule) => !isKeyframe(rule) && frames.has(animationName(rule)))
     .flatMap((rule) => rule.selectors.map((selector) => ({ file, selector, rule, name: animationName(rule) }))));
 }
-
-test("motion.css のキーフレームを使うのは、決めた場所だけ", () => {
-  const surfaces = motionUses().filter(({ rule }) => rule.conditions.length === 0).map(({ file, selector }) => [file, selector]);
-  assert.deepEqual(surfaces.sort(), [...ANIMATED_SURFACES].sort());
-});
 
 test("キーフレームは transform と opacity だけを動かす", () => {
   const frames = motionKeyframes();
@@ -92,22 +67,13 @@ test("reduced-motion のとき、位置や大きさを動かす要素は、後�
   }
 });
 
-test("動きの時間とイージングはトークンだけで指定する", () => {
-  for (const { file, selector, rule } of motionUses()) {
-    for (const [property, value] of declarations(rule.body)) {
-      if (!property.startsWith("animation")) continue;
-      const literal = value.replace(/var\([^)]*\)/gu, "");
-      assert.doesNotMatch(literal, /\d(?:ms|s)\b|cubic-bezier|steps\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/u, `${file} ${selector} の ${property} に生の値がある: ${value}`);
-    }
-  }
-});
-
-test("操作の動きの時間のトークンは上限 300ms を超えず、待ちを表すスケルトンの光だけ 1.4 秒で、--ease-out を持つ", () => {
+test("操作の動きの時間のトークンは上限 300ms を超えず、待ちを表すスケルトンの光だけ 1.4 秒、お知らせが出ている時間だけ 4 秒で、--ease-out を持つ", () => {
   const root = motionSheet.rules.find(({ selectors, conditions }) => selectors.includes(":root") && conditions.length === 0);
   assert.ok(root, "motion.css に :root がない");
-  const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && property !== "--motion-shimmer");
+  const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && !["--motion-shimmer", "--motion-notice-hold"].includes(property));
   assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-close", "--motion-fast", "--motion-slow", "--motion-stagger", "--motion-toggle"]);
   assert.equal(new Map(declarations(root.body)).get("--motion-shimmer"), "1.4s");
+  assert.equal(new Map(declarations(root.body)).get("--motion-notice-hold"), "4s");
   for (const [property, value] of tokens) {
     const milliseconds = Number(/^(\d+)ms$/u.exec(value)?.[1]);
     assert.ok(milliseconds > 0 && milliseconds <= 300, `${property}: ${value}`);

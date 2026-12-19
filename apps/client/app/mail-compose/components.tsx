@@ -30,6 +30,7 @@ import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+import { PassingStatus } from "../passing-status";
 
 const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
 const MAIL_DRAFT_FIELDS: readonly ("subject" | "body")[] = ["subject", "body"];
@@ -637,7 +638,7 @@ export function MailComposeForm({
         </div>
 
         {[...subject].length > 4096 || [...body].length > 4096 ? <p role="alert">件名と本文はそれぞれ4096文字以内にしてください。内容は切り詰めていません。</p> : null}
-        {copyState?.scope === copyScope ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState.value)}</p> : null}
+        {copyState?.scope === copyScope ? <p className="compose-copy-status" role="status" aria-live="polite"><PassingStatus occurrence={copyState.value} passing={copyState.value.kind === "success"}>{copyStateMessage(copyState.value)}</PassingStatus></p> : null}
       </fieldset> : null}
     </form>
   );

@@ -9,7 +9,8 @@ import { GardenSelector } from "../garden-selector";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { motion } from "motion/react";
 import { useRef } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
+import { ScreenLink } from "../screen-transition";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { usePrefersReducedMotion } from "../platform/use-prefers-reduced-motion";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
@@ -143,7 +144,7 @@ export default function Home() {
                     <h3>{app.name}</h3>
                     <p>{app.description}</p>
                     {action.kind === "open" ? (
-                      <Link className="ai-app-card__action" to={action.href}>入力画面を開く</Link>
+                      <ScreenLink className="ai-app-card__action" to={action.href} transition="open-app">入力画面を開く</ScreenLink>
                     ) : (
                       <button type="button" disabled aria-disabled="true">{action.label}</button>
                     )}
@@ -165,7 +166,7 @@ export default function Home() {
           <section className="card home-prep" aria-labelledby="image-prep-title">
             <h2 id="image-prep-title">画像の準備</h2>
             <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
-            <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
+            <ScreenLink className="file-upload-home-link" to="/image-prep" transition="forward">画像を準備する</ScreenLink>
           </section>
         </div>
       </div>

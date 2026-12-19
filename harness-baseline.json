@@ -288,14 +288,11 @@
       "/** Re-fetch current GET state before resetting a stale cursor. */": 1
     },
     "apps/client/app/app-shell-model.ts": {
-      "* (never a token or session payload) so a navigation does not become a burst": 1,
       "* Explicit user actions may refresh a session, but polling and restore must": 1,
-      "* Routes mount independently in the SPA. Share only the in-memory throttle": 1,
       "* never do so. Keeping this as a small stateful boundary makes that contract": 1,
-      "* of activity writes.": 1,
       "* testable without coupling it to a React component.": 1,
-      "*/": 2,
-      "/**": 2
+      "*/": 1,
+      "/**": 1
     },
     "apps/client/app/file-upload/model.ts": {
       "/** One in-memory selection/operation. Retrying never silently creates a new file. */": 1

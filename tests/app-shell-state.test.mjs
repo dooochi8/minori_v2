@@ -15,7 +15,7 @@ import {
   getSharedSessionActivityTracker,
   normalizeTheme,
   readThemePreference,
-  resetSharedSessionActivityTracker,
+  resetSharedSession,
   restoreSession,
   shouldApplySessionActivityResult,
   writeThemePreference,
@@ -240,7 +240,7 @@ test("レスポンス本文のstallもactivity timeoutで中断し、次の操�
 });
 
 test("同一emailのrestore世代を跨ぐ旧401は新しいrecord購読者へ共有しない", async () => {
-  resetSharedSessionActivityTracker();
+  resetSharedSession();
   let releaseOld;
   const oldPending = new Promise((resolve) => {
     releaseOld = resolve;
@@ -277,7 +277,7 @@ test("同一emailのrestore世代を跨ぐ旧401は新しいrecord購読者へ�
     ),
     false,
   );
-  resetSharedSessionActivityTracker();
+  resetSharedSession();
 });
 
 test("restore世代を進めても既存activityの間隔抑制を維持する", async () => {

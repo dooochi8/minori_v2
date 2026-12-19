@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { ScreenLink } from "../screen-transition";
 import type { ActiveTextShare } from "@minori/contracts";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION } from "../ai-results/components";
@@ -20,6 +20,7 @@ import {
   type SharedArtifactRevokeError,
 } from "./model";
 import { BackLink } from "../back-link";
+import { PassingStatus } from "../passing-status";
 
 type SharedArtifactSubject = "list" | "detail";
 
@@ -65,7 +66,7 @@ function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
 function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
   return (
     <ArrivingItem itemKey={share.id} className="ai-results-history__item">
-      <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
+      <ScreenLink className="ai-results-history__link" to={sharedArtifactLink(share)} transition="forward">
         <span className="ai-results-history__icon" data-ai-app={share.feature_id}><LineIcon name={featureIconName(share.feature_id)} /></span>
         <span className="ai-results-history__body">
           <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
@@ -76,7 +77,7 @@ function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
           <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
           <span aria-hidden="true">→</span>
         </span>
-      </Link>
+      </ScreenLink>
     </ArrivingItem>
   );
 }
@@ -137,7 +138,7 @@ function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: 
         <button type="button" onClick={() => { void copy("すべての項目"); }}>すべてコピー</button>
       </div>
       <p className="shared-artifacts-copy__status" role="status">
-        {status.kind === "copied" ? `${status.label}をコピーしました。` : status.kind === "failed" ? "コピーできませんでした。本文を選択してコピーしてください。" : ""}
+        {status.kind === "copied" ? <PassingStatus occurrence={status} passing>{`${status.label}をコピーしました。`}</PassingStatus> : status.kind === "failed" ? "コピーできませんでした。本文を選択してコピーしてください。" : ""}
       </p>
     </div>
   );
