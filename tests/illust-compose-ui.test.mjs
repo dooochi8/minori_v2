@@ -31,7 +31,7 @@ test("イラスト入力は内容と画風を受け、共通clientの利用可�
   assert.match(components, /確認して続ける/u);
   assert.match(components, /生成は始まりません/u);
   assert.match(components, /useImageGeneration/u);
-  assert.match(components, /RunStateSummary/u);
+  assert.match(components, /ImageGenerationResultPanel/u);
   assert.match(components, /generation\.action !== null/u);
   assert.doesNotMatch(components, /fetch\(/u);
   assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);

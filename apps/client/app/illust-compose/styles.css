@@ -1,9 +1,0 @@
-.illust-compose-result > h2 {
-  margin: 0;
-  font-size: var(--font-size-card-title);
-  line-height: 1.5;
-}
-
-.illust-compose-result > .compose-copy {
-  justify-self: start;
-}

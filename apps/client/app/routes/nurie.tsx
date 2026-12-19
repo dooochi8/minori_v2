@@ -1,5 +1,4 @@
 import "../compose-screen.css";
-import "../nurie-compose/styles.css";
 import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
