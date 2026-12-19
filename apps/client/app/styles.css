@@ -682,7 +682,7 @@ button:active:not(:disabled),
 
 @media (prefers-reduced-motion: reduce) {
   .app-shell *,
-  .session-entry * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  .session-entry * { scroll-behavior: auto !important; transition-duration: 0s !important; }
   :where(:is(button, .primary-link):active:not(:disabled):not([aria-disabled="true"])),
   .app-nav a:active,
   .session-entry a:active:not([aria-disabled="true"]) { transform: none; }
@@ -701,7 +701,7 @@ button:active:not(:disabled),
 .revoke-form > p { margin: 0 0 0.5rem; color: var(--app-muted); font-size: 0.82rem; line-height: 1.6; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
 }
 
 @media (max-width: 800px) {

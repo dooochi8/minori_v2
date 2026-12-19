@@ -138,7 +138,7 @@ export default async function managementHidamari({ page, context, step, login, s
   await step("settings › 表示テーマ「ダーク」→ つまみが滑る", { screen: "settings" });
 
   const diagHistogram = {};
-  for (let iteration = 0; iteration < 25; iteration += 1) {
+  for (let iteration = 0; iteration < 50; iteration += 1) {
     for (const [reducedMotion, label, theme] of [["no-preference", "ダーク", "dark"], ["reduce", "システム", "system"]]) {
       await page.emulateMedia({ reducedMotion });
       await themes.getByText(label, { exact: true }).click();
@@ -156,6 +156,8 @@ export default async function managementHidamari({ page, context, step, login, s
   await themes.getByText("システム", { exact: true }).click();
   await page.locator("html[data-theme=system]").waitFor({ state: "attached" });
   const reducedSliding = await thumbOf(themes);
+  const reducedTransitions = await page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition).length);
+  expect(reducedTransitions === 0, `reduce では表示テーマを替えても遷移を1本も作らないはず（継承する色が祖先から1段ずつ遷移し直すと、待ちが DOM の深さぶん続く）: ${reducedTransitions} 本`);
   await settleMotion(page);
   const reducedThumb = await thumbOf(themes);
   expect(reducedSliding.sliding.every((transition) => transition.duration < 1) && reducedThumb.translate === before.translate, `reduce ではつまみを滑らせず位置だけ替えるはず: ${JSON.stringify({ reducedSliding, reducedThumb })}`);
