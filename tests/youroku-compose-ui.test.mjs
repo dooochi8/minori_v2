@@ -14,7 +14,7 @@ const [routes, home, yourokuRoute, components, model, manifest, contract] = awai
 
 test("指導要録の独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/youroku", "routes\/youroku\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(yourokuRoute, /AppFrame/u);
   assert.match(yourokuRoute, /GardenSelector/u);

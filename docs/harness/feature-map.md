@@ -64,12 +64,12 @@
 - パス: `/`
 - 説明: minoriのAI Appホーム
 - モジュール: `apps/client/app/routes/home.tsx`
-- 専用部品: `apps/client/app/home-favorites/components.tsx`、`apps/client/app/home-recent-runs.tsx`
+- 専用部品: `apps/client/app/home-favorites/components.tsx`、`apps/client/app/home-recent-runs/components.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-applications/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `おかえりなさい。`、`画像の準備`、`最近のAI結果`、`使いたいサポートを選ぶ`
-- ボタン: `お気に入り`、`もう一度取得する`、`一時停止中`、`準備中`
+- ボタン: `お気に入り`、`もう一度取得する`
 - ラベル: —
-- aria-label: `AI結果をすべて見る`、`最近のAI結果`
+- aria-label: `AI結果をすべて見る`
 - リンク先: `/image-prep`、`/runs`
 
 ### `login` — ログイン | minori

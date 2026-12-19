@@ -545,10 +545,10 @@ input:disabled {
 .home-side h2 { margin: 0; overflow-wrap: anywhere; font-size: var(--font-size-card-title); }
 .card.home-prep { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.75rem; background: var(--color-ok-bg); box-shadow: none; }
 .home-prep .file-upload-home-lead { color: var(--color-ink); font-size: 0.875rem; }
-.home-prep .file-upload-home-link { margin-top: 0; border-color: transparent; }
+.home-prep .file-upload-home-link { margin-top: 0; }
 .ai-app-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem; }
 .ai-app-grid__cell { min-width: 0; display: grid; }
-.ai-app-grid__cell--lead { grid-column: 1 / -1; }
+.ai-app-grid__cell:first-child { grid-column: 1 / -1; }
 .ai-app-card { min-width: 0; min-height: 15rem; padding: var(--space-card); display: flex; flex-direction: column; border-radius: var(--radius-card); background: color-mix(in srgb, var(--ai-app-accent) 12%, var(--color-surface)); box-shadow: var(--shadow-card); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
   .ai-app-card:has(> .ai-app-card__action:hover) { transform: translateY(-2px); box-shadow: var(--shadow-raised); }
@@ -562,15 +562,19 @@ input:disabled {
 [data-ai-app="illust"] { --ai-app-accent: var(--color-app-illust); }
 [data-ai-app="youroku"] { --ai-app-accent: var(--color-app-youroku); }
 [data-ai-app="geki"] { --ai-app-accent: var(--color-app-geki); }
-.ai-app-grid__cell--lead .ai-app-card { min-height: 17rem; justify-content: flex-end; background: linear-gradient(150deg, color-mix(in srgb, var(--color-accent) 24%, var(--color-accent-weak)), var(--color-accent-weak)); }
-.ai-app-grid__cell--lead .ai-app-card__topline { margin-bottom: auto; }
-.ai-app-grid__cell--lead .ai-app-card h3 { margin-top: 1.5rem; font-size: var(--font-size-page-title); }
-.ai-app-grid__cell--lead .ai-app-card p { color: var(--color-ink); font-size: 1rem; }
-.ai-app-grid__cell--lead .ai-app-card__mark { width: 4rem; height: 4rem; }
-.ai-app-grid__cell--lead .ai-app-card__action { margin-top: 0; background: var(--color-accent); }
-.ai-app-card[data-available="false"] { background: var(--color-disabled-surface); box-shadow: none; }
+.ai-app-grid__cell:first-child .ai-app-card { min-height: 17rem; justify-content: flex-end; background: linear-gradient(150deg, color-mix(in srgb, var(--color-accent) 24%, var(--color-accent-weak)), var(--color-accent-weak)); }
+.ai-app-grid__cell:first-child .ai-app-card__topline { margin-bottom: auto; }
+.ai-app-grid__cell:first-child .ai-app-card h3 { margin-top: 1.5rem; font-size: var(--font-size-page-title); }
+.ai-app-grid__cell:first-child .ai-app-card p { color: var(--color-ink); font-size: 1rem; }
+.ai-app-grid__cell:first-child .ai-app-card__mark { width: 4rem; height: 4rem; }
+.ai-app-grid__cell:first-child .ai-app-card__action { margin-top: 0; background: var(--color-accent); }
+.ai-app-card[data-available="false"] { background: var(--color-disabled-surface); box-shadow: none; outline: 1px dashed var(--color-disabled-line); outline-offset: -1px; }
 .ai-app-card[data-available="false"] .ai-app-card__mark { color: var(--color-disabled-ink); }
 .ai-app-card__mark { width: 2.9rem; height: 2.9rem; display: grid; place-items: center; border-radius: var(--radius-control); color: var(--ai-app-accent); background: var(--color-surface); font-size: 1.25rem; }
+@media (forced-colors: active) {
+  .ai-app-card,
+  .home-side .card { border: 1px solid CanvasText; }
+}
 .ai-app-card__status { max-width: 100%; padding: 0.28rem 0.625rem; overflow-wrap: anywhere; border-radius: var(--radius-pill); color: var(--color-ink-muted); background: var(--color-surface); font-size: 0.8125rem; font-weight: 800; }
 .ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-size: var(--font-size-minor-title); }
 .ai-app-card p { margin: 0 0 1rem; color: var(--color-ink-muted); font-size: 0.875rem; line-height: 1.65; }
@@ -678,9 +682,9 @@ button:active:not(:disabled),
   .home-apps .section-count { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .ai-app-grid { grid-template-columns: 1fr; }
   .ai-app-card { min-height: 13.5rem; padding: 0.875rem 1rem; }
-  .ai-app-grid__cell--lead .ai-app-card { min-height: 13.5rem; }
-  .ai-app-grid__cell--lead .ai-app-card h3 { margin-top: 0.75rem; font-size: var(--font-size-section-title); }
-  .ai-app-grid__cell--lead .ai-app-card__mark { width: 3rem; height: 3rem; }
+  .ai-app-grid__cell:first-child .ai-app-card { min-height: 13.5rem; }
+  .ai-app-grid__cell:first-child .ai-app-card h3 { margin-top: 0.75rem; font-size: var(--font-size-section-title); }
+  .ai-app-grid__cell:first-child .ai-app-card__mark { width: 3rem; height: 3rem; }
   .ai-app-card__mark { width: 2.5rem; height: 2.5rem; }
   .ai-app-card h3 { margin-top: 0.5rem; }
   .theme-options { grid-template-columns: 1fr; }

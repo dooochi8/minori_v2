@@ -8,6 +8,7 @@ import { AiResultMessage } from "../ai-results/components";
 import { FeatureCarousel } from "../ai-results/feature-carousel";
 import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
+import { historyErrorTitle } from "../ai-results/labels";
 import { isAiRunHistoryPeriodValid } from "../ai-results/model";
 import { ExportPanel } from "../exports/export-panel";
 
@@ -16,16 +17,6 @@ export function meta() {
     { title: "AI結果 | minori" },
     { name: "description", content: "本人が実行したAI Appの結果履歴" },
   ];
-}
-
-function historyErrorTitle(reason: string): string {
-  switch (reason) {
-    case "forbidden": return "この園のAI結果を表示できません";
-    case "unauthorized": return "ログインの有効期限が切れています";
-    case "unavailable": return "AI結果に接続できません";
-    case "identity_mismatch": return "現在の園・アカウントとこの結果が一致しません";
-    default: return "AI結果を取得できません";
-  }
 }
 
 export default function Runs() {

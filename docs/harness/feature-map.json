@@ -21,7 +21,7 @@
       ],
       "components": [
         "apps/client/app/home-favorites/components.tsx",
-        "apps/client/app/home-recent-runs.tsx"
+        "apps/client/app/home-recent-runs/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -42,14 +42,11 @@
         ],
         "buttons": [
           "お気に入り",
-          "もう一度取得する",
-          "一時停止中",
-          "準備中"
+          "もう一度取得する"
         ],
         "labels": [],
         "ariaLabels": [
-          "AI結果をすべて見る",
-          "最近のAI結果"
+          "AI結果をすべて見る"
         ],
         "links": [
           "/image-prep",

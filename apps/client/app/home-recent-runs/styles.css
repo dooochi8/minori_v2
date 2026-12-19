@@ -1,6 +1,5 @@
 .home-recent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .home-recent__heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
-.home-recent__heading h2 { margin: 0; overflow-wrap: anywhere; font-size: var(--font-size-card-title); }
 .home-recent__all { min-height: var(--app-touch-target-min); display: inline-flex; align-items: center; color: var(--app-link); font-size: 0.875rem; font-weight: 700; text-underline-offset: 0.2em; }
 .home-recent__list { margin: 0; padding: 0; display: grid; list-style: none; }
 .home-recent__list > li + li { border-top: 1px solid var(--color-line); }
