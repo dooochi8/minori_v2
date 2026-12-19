@@ -32,6 +32,7 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 | API tests (1〜3/3) | API の試験を3分割で回す |
 | DB tests | DB の試験 |
 | Drive scenarios (1〜2/2) | 合成モードの全シナリオを、所要時間が均等になる2組に分けて Chromium で回す |
+| Browser matrix (WebKit and Android Chrome) | リリースマトリクスの3行（iPhone・iPad の WebKit、Pixel の Chromium）で `platform-main-flow` を回し、証跡を artifact `browser-matrix-evidence`（14日）に残す（[release-matrix.md](release-matrix.md)） |
 | CI result | ほかの全ジョブの成功を求める。マージの判定に使う唯一のチェック（`scripts/ci-result.mjs`） |
 
 - 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。ほかのジョブが1つでも成功以外（失敗・取り消し・skip など）なら `CI result` は失敗する。

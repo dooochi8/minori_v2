@@ -9,12 +9,13 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
-import { parseDevice } from "./drive-devices.mjs";
+import { parseViewport, resolveScreen } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
+import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, matrixContextOptions, parseMatrixRows, renderMatrixReport } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 import { LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
 
-export { repositoryRoot };
+export { parseViewport, repositoryRoot };
 
 export const runsDirectory = ".artifacts/verify-app";
 export const scenariosDirectory = ".agents/skills/verify/scenarios";
@@ -44,13 +45,6 @@ export function parseArgs(argv) {
 export function newRunId(now = new Date(), random = randomBytes(3).toString("hex")) {
   const stamp = now.toISOString().replace(/[-:]/gu, "").replace(/\.\d+Z$/u, "Z");
   return `${stamp}-${random}`;
-}
-
-export function parseViewport(value) {
-  if (value === undefined || value === true) return { width: 1280, height: 800 };
-  const match = /^(\d{3,4})x(\d{3,4})$/u.exec(String(value));
-  if (!match) throw new Error(`--viewport は 幅x高さ（例 320x640）で指定する: ${value}`);
-  return { width: Number(match[1]), height: Number(match[2]) };
 }
 
 export function runPaths(runId, root = repositoryRoot) {
@@ -543,7 +537,8 @@ export function renderSummary(result) {
     "",
     `- 結果: ${result.status === "passed" ? "成功" : "失敗"}`,
     `- run: \`${result.runId}\` / コミット \`${result.git.head}\`${result.git.dirty ? "（未コミットの変更あり）" : ""}`,
-    `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}${result.device ? `（端末 ${result.device}）` : ""}`,
+    `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}${result.device ? `（端末 ${result.device}）` : ""}${result.matrix ? `（リリースマトリクスの行 ${result.matrix}）` : ""}`,
+    `- ブラウザ: ${result.browser.name} ${result.browser.version}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
     ...(result.axe ? [`- ${axeTotalLine(result)}`] : []),
@@ -576,35 +571,47 @@ export function seedSessionStorage(entries) {
   }
 }
 
+async function openPage(browser, { contextOptions, recorder, initialSessionStorage }) {
+  const context = await browser.newContext(contextOptions);
+  await recorder.start(context);
+  await context.addInitScript(seedSessionStorage, initialSessionStorage);
+  return { context, page: await context.newPage() };
+}
+
 export async function runScenario(name, options) {
   const began = Date.now();
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
   const scenarioFile = await resolveScenario(name);
   const scenario = await import(pathToFileURL(scenarioFile).href);
-  const device = parseDevice(options.device);
-  if (device !== null && options.viewport !== undefined) throw new Error("--device と --viewport は同時に指定しない。--device が画面の大きさを決める。");
-  const viewport = device === null ? parseViewport(options.viewport) : { ...device.viewport };
+  const screen = resolveScreen(options, () => loadPlaywright().devices);
+  const { viewport } = screen.contextOptions;
+  const playwright = loadPlaywright();
   const record = recordingRequested(options.record);
   const scenarioName = path.basename(scenarioFile, ".mjs");
   const directory = path.join(run.evidenceDirectory, `${newRunId()}-${scenarioName}`);
   await mkdir(directory, { recursive: true });
 
-  const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
   const recorder = createRecorder({ record, directory, viewport });
   const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
-  const deviceOptions = device === null ? {} : { deviceScaleFactor: device.deviceScaleFactor, isMobile: device.isMobile, hasTouch: device.hasTouch };
-  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...deviceOptions, ...recorder.contextOptions });
-  await recorder.start(context);
-  await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
-  const page = await context.newPage();
+  const browser = await playwright[screen.browserName].launch();
+  const opened = await openPage(browser, {
+    contextOptions: { baseURL: run.webOrigin, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...screen.contextOptions, ...recorder.contextOptions },
+    recorder,
+    initialSessionStorage: scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE,
+  }).catch(async (error) => {
+    await browser.close();
+    throw error;
+  });
+  const { context, page } = opened;
   const result = {
     scenario: scenarioName,
     runId: run.runId,
     git: gitState(),
     viewport,
-    device: device?.name ?? null,
+    device: screen.device,
+    matrix: screen.matrix,
+    browser: { name: screen.browserName, version: browser.version() },
     startedAt: new Date().toISOString(),
     steps: [],
     retakeOf: options.retakeOf ?? null,
@@ -699,7 +706,7 @@ export async function runScenario(name, options) {
   console.log(`${result.retakeOf ? "撮り直し " : ""}${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
   if (result.status !== "passed") console.error(result.error);
   if (result.status !== "passed" && !result.retakeOf) process.exitCode = 1;
-  return { status: result.status, directory, durationMs: result.durationMs };
+  return { status: result.status, directory, durationMs: result.durationMs, viewport, browser: result.browser };
 }
 
 export async function listScenarioNames(root = repositoryRoot) {
@@ -708,8 +715,17 @@ export async function listScenarioNames(root = repositoryRoot) {
 
 export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひまわり園", role: "owner" });
 
-async function suite(options) {
+async function withSyntheticRun(options, body) {
   const runId = options["run-id"] ?? newRunId();
+  await launch({ ...options, "run-id": runId, synthetic: true });
+  try {
+    return await body(runId);
+  } finally {
+    await cleanup({ "run-id": runId });
+  }
+}
+
+async function suite(options) {
   const shard = parseShard(options.shard);
   axeRequested(options.axe);
   const all = await listScenarioNames();
@@ -718,9 +734,8 @@ async function suite(options) {
   if (names.length === 0) throw new Error(`shard ${options.shard} に割り当てたシナリオがない（全 ${all.length} 本）`);
   if (shard !== null) console.log(`shard ${shard.index}/${shard.total}: 全 ${all.length} 本のうち ${names.length} 本`);
   const startedAt = Date.now();
-  await launch({ ...options, "run-id": runId, synthetic: true });
-  const results = [];
-  try {
+  await withSyntheticRun(options, async (runId) => {
+    const results = [];
     await seedUser({ "run-id": runId, ...SUITE_OWNER });
     for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId, axe: options.axe }) });
     const failed = results.filter((result) => result.status !== "passed");
@@ -730,9 +745,37 @@ async function suite(options) {
       startedAt,
       retake: async ({ name, directory }) => (await runScenario(name, { "run-id": runId, record: true, retakeOf: path.basename(directory) })).status,
     });
-  } finally {
-    await cleanup({ "run-id": runId });
+  });
+}
+
+async function runMatrixRow(runId, row) {
+  try {
+    return { row, name: row.id, ...await runScenario(RELEASE_MATRIX_SCENARIO, { "run-id": runId, matrix: row.id }) };
+  } catch (error) {
+    console.error(`失敗: ${row.id}（シナリオを始める前に止まった）\n${error.stack ?? error}`);
+    return { row, name: row.id, status: "failed", directory: null, durationMs: null, error: error.message };
   }
+}
+
+async function matrix(options) {
+  for (const option of ["axe", "shard", "record"]) if (options[option] !== undefined) throw new Error(`matrix は --${option} を受けない（失敗した行は自動で trace と動画つきで撮り直す）`);
+  const rows = parseMatrixRows(options.rows);
+  const { devices } = loadPlaywright();
+  for (const row of rows) matrixContextOptions(row, devices);
+  const startedAt = Date.now();
+  const { runId, results } = await withSyntheticRun(options, async (runId) => {
+    const rowResults = [];
+    for (const row of rows) rowResults.push(await runMatrixRow(runId, row));
+    await retakeFailures(rowResults.filter((result) => result.directory !== null), {
+      startedAt,
+      retake: async ({ row, directory }) => (await runScenario(RELEASE_MATRIX_SCENARIO, { "run-id": runId, matrix: row.id, record: true, retakeOf: path.basename(directory) })).status,
+    });
+    return { runId, results: rowResults };
+  });
+  const markdown = renderMatrixReport({ runId, head: gitState().head, results });
+  await writeFile(path.join(runPaths(runId).evidenceDirectory, MATRIX_REPORT_FILE), markdown);
+  console.log(markdown);
+  if (results.some((result) => result.status !== "passed")) process.exitCode = 1;
 }
 
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
@@ -1052,9 +1095,10 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member] [--without-external-ai]
-  run        <scenario> [--run-id ID] [--viewport 320x640 | --device iphone-6.9|ipad-13] [--as EMAIL] [--record] [--axe]
+  run        <scenario> [--run-id ID] [--viewport 320x640 | --device iphone-6.9|ipad-13 | --matrix ID] [--as EMAIL] [--record] [--axe]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
   suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M] [--axe]
+  matrix     [--run-id ID] [--api-port 18787] [--web-port 15173] [--rows ID[,ID]]
   cleanup    [--run-id ID]
   durations  [--run-id ID | --evidence DIR[,DIR]]
   axe        [--run-id ID | --evidence DIR[,DIR]]
@@ -1064,6 +1108,8 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
 --device は scripts/drive-devices.mjs の端末（App Store の画面写真の枠）の画面の大きさ・画素の倍率・タッチで撮る。--viewport とは同時に使わない。
+--matrix は scripts/release-matrix.mjs の行（${RELEASE_MATRIX.map((row) => row.id).join("・")}）のブラウザ（Chromium か WebKit）と Playwright の端末の模擬（UA・画面・倍率・タッチ）で回す。
+matrix は合成モードで起動し、リリースマトリクスの各行で ${RELEASE_MATRIX_SCENARIO} を回して表を evidence/${MATRIX_REPORT_FILE} と標準出力に出し、必ず cleanup する。1行でも失敗したら終了コード 1。失敗した行は ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない）。--rows で行を絞る（同じ行は重ねない）。WebKit の行は \`playwright install --with-deps webkit\` 済みのブラウザが要る（docs/release-matrix.md）。
 --axe は各 step で axe-core の a11y 検査を走らせ、違反を <step>.axe.json に保存して summary.md に件数を出す。違反があっても失敗にしない。既定はオフで、CI の drive では走らせない。axe は run の証跡（撮り直しを除く）から規則と画面ごとの違反の一覧を Markdown で出す。
 suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。durations は run（または CI の artifact を展開した evidence。カンマで複数）の成功したシナリオの所要時間で表を置き換えた JSON を出す（scripts/drive-durations.json へリダイレクトして更新する）。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
@@ -1080,6 +1126,7 @@ async function main(argv) {
   }
   if (command === "report") return report(options);
   if (command === "suite") return suite(options);
+  if (command === "matrix") return matrix(options);
   if (command === "cleanup") return cleanup(options);
   if (command === "durations") return durations(options);
   if (command === "axe") return printAxeInventory(options);
