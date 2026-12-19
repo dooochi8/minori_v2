@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
+import { ImageGenerationPlaceholder } from "../image-generation/components";
 import { useImageGeneration } from "../image-generation/hooks";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
@@ -170,6 +171,7 @@ export function NurieComposeForm({
         </form>
         <div className="compose-layout__result nurie-compose-result" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
           {generation.generating ? <GenerationProgress label="画像を作っています" /> : null}
+          {generation.generating ? <ImageGenerationPlaceholder /> : null}
           {generation.state.kind === "submitting" ? <AiResultMessage title="ぬりえの生成を受け付けています">送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
           {generation.state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
           {generation.state.kind === "ready" ? <>

@@ -12,6 +12,10 @@ interface SavedImageProps {
   readonly label?: string;
 }
 
+export function ImageGenerationPlaceholder() {
+  return <div className="image-generation-frame image-generation-placeholder skeleton" aria-hidden="true" />;
+}
+
 export function SavedImageResult({ result, label = "生成した画像" }: SavedImageProps) {
   return <SavedImageView key={result.fileId} result={result} label={label} />;
 }
@@ -19,6 +23,8 @@ export function SavedImageResult({ result, label = "生成した画像" }: Saved
 function SavedImageView({ result, label }: SavedImageProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [loadedAttempt, setLoadedAttempt] = useState<number | null>(null);
+  const loaded = loadedAttempt === attempt;
   const [download, setDownload] = useState<"idle" | "downloading" | "done" | "failed">("idle");
   const [saveSequence, setSaveSequence] = useState(0);
   const downloadGateRef = useRef(false);
@@ -63,7 +69,12 @@ function SavedImageView({ result, label }: SavedImageProps) {
           <p>保存画像を読み込めませんでした。接続や表示期限を確認してください。</p>
           <button type="button" onClick={() => { setImageFailed(false); setAttempt((value) => value + 1); }}>画像を再読込</button>
         </div>
-      ) : <img key={`${result.fileId}-${attempt}`} src={imageFileUrl(result.fileId)} width={result.width} height={result.height} alt={label} onError={() => setImageFailed(true)} />}
+      ) : (
+        <div className={loaded ? "image-generation-frame" : "image-generation-frame skeleton"}>
+          <img key={`${result.fileId}-${attempt}`} src={imageFileUrl(result.fileId)} width={result.width} height={result.height} alt={label}
+            onLoad={() => setLoadedAttempt(attempt)} onError={() => setImageFailed(true)} />
+        </div>
+      )}
       <div className="image-generation-result__actions">
         <button className="download-mark-button" type="button" onClick={() => void downloadImage()} disabled={download === "downloading"}>
           <DownloadMark saveSequence={saveSequence} lastSaveSucceeded={download === "done"} />

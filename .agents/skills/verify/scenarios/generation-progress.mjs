@@ -60,14 +60,30 @@ export default async function generationProgress({ page, run, step, login, signe
       const sweep = getComputedStyle(element, "::after");
       return { content: sweep.content, animation: sweep.animationName };
     });
+    const placeholder = target.label === IMAGE_LABEL ? await page.locator(".compose-layout__result[data-busy] > .generation-progress + .image-generation-placeholder").evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const sweep = getComputedStyle(element, "::after");
+      return { width: box.width, height: box.height, hidden: element.getAttribute("aria-hidden"), content: sweep.content, animation: sweep.animationName };
+    }) : null;
     await progress.locator(".generation-progress__elapsed").getByText("1秒", { exact: true }).waitFor({ timeout: 3_000 });
     const reduced = target.reducedMotion === "reduce";
-    await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 結果の欄の先頭に「${target.label}」と経過秒${reduced ? "（光なし）" : ""}`, { screen: target.screen });
+    await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 結果の欄の先頭に「${target.label}」と経過秒${target.label === IMAGE_LABEL ? "と正方形の仮の枠" : ""}${reduced ? "（光なし）" : ""}`, { screen: target.screen });
     expect((await acceptance.release()).status() === 202, `${target.screen}: 生成の受付は202のはず`);
     if (reduced) expect(light.content === "none", `${target.screen}: 視差効果を減らす設定では光を出さず、文字と秒だけにするはず: ${JSON.stringify(light)}`);
     else expect(light.animation === "motion-shimmer", `${target.screen}: 生成中の文字の上を光が流れるはず: ${JSON.stringify(light)}`);
     const finished = await progress.waitFor({ state: "detached", timeout: 60_000 }).then(() => true, () => false);
     expect(finished, `${target.screen}: 生成が終わったら進み具合は消えるはず: ${JSON.stringify(finished ? null : await generationState(page, requests))}`);
+    if (placeholder !== null) {
+      expect(placeholder.width > 0 && placeholder.width === placeholder.height && placeholder.hidden === "true", `${target.screen}: 生成中は進み具合の下に、読み上げない正方形の仮の枠を出すはず: ${JSON.stringify(placeholder)}`);
+      if (reduced) expect(placeholder.content === "none", `${target.screen}: 視差効果を減らす設定では仮の枠を動かさないはず: ${JSON.stringify(placeholder)}`);
+      else expect(placeholder.animation === "motion-shimmer", `${target.screen}: 仮の枠の上を光が流れるはず: ${JSON.stringify(placeholder)}`);
+      const frame = page.getByRole("region", { name: /の生成結果$/u }).locator(".image-generation-frame");
+      await frame.locator("img").evaluate(async (image) => { if (!image.complete) await new Promise((resolve) => image.addEventListener("load", resolve, { once: true })); });
+      await page.locator(".image-generation-frame.skeleton").waitFor({ state: "detached", timeout: 5_000 });
+      const settled = await frame.evaluate((element) => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, placeholders: document.querySelectorAll(".image-generation-placeholder").length }));
+      expect(settled.placeholders === 0 && settled.width === placeholder.width && settled.height === placeholder.height, `${target.screen}: 完成した画像は仮の枠と同じ大きさで入れ替わるはず: ${JSON.stringify({ placeholder, settled })}`);
+      await step(`${target.screen} › 完成 → 仮の枠と同じ ${Math.round(settled.width)}px 四方で画像に入れ替わる`, { screen: target.screen });
+    }
     await acceptance.dispose();
   }
 }
