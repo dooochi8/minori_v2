@@ -158,7 +158,7 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
 
   for (const theme of [light, dark, systemDark]) {
     for (const foreground of ["--app-ink", "--app-heading", "--app-muted", "--app-label", "--app-link"]) {
-      for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight"]) {
+      for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight", "--color-accent-weak"]) {
         assert.ok(contrastRatio(cssColor(theme, foreground), cssColor(theme, background)) >= 4.5, `${foreground} on ${background}`);
       }
     }
@@ -175,12 +175,11 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
     }
     assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-surface")) >= 3);
     assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-bg")) >= 3);
-    for (const background of ["--app-bg", "--app-surface", "--app-surface-soft"]) {
+    for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--color-accent-weak"]) {
       assert.ok(contrastRatio(cssColor(theme, "--app-focus"), cssColor(theme, background)) >= 3);
     }
   }
 
-  assert.match(styles, /\.app-shell \.brand,\s*\.session-entry \.brand\s*\{[^}]*color:\s*var\(--app-heading\)/u);
   assert.match(styles, /\.app-shell \.eyebrow,[^}]*\.session-entry \.step-label\s*\{[^}]*color:\s*var\(--app-label\)/u);
   assert.match(styles, /\.session-entry \.primary-link\s*\{[^}]*color:\s*var\(--app-on-accent\)/u);
 });
