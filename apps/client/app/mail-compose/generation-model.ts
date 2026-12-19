@@ -97,17 +97,17 @@ export interface MailReturnTarget {
   readonly position: number;
 }
 
-export interface MailArtifactChoices {
-  readonly currentPosition: number | null;
-  readonly returnTargets: readonly MailReturnTarget[];
-}
+export type MailKeptEditTargets =
+  | Readonly<{ kind: "results"; currentPosition: number | null; results: readonly MailReturnTarget[] }>
+  | Readonly<{ kind: "results_and_manual"; currentPosition: number | null; results: readonly MailReturnTarget[] }>
+  | Readonly<{ kind: "manual" }>;
 
-export function mailArtifactChoices(artifacts: readonly MailArtifact[], currentRunId: string | null): MailArtifactChoices {
+export function mailKeptEditTargets(artifacts: readonly MailArtifact[], currentRunId: string | null, manualReturn: boolean): MailKeptEditTargets | null {
   const numbered = artifacts.map(({ runId }, index) => ({ runId, position: index + 1 }));
-  return {
-    currentPosition: numbered.find((entry) => entry.runId === currentRunId)?.position ?? null,
-    returnTargets: numbered.filter((entry) => entry.runId !== currentRunId),
-  };
+  const results = numbered.filter((entry) => entry.runId !== currentRunId);
+  if (results.length === 0) return manualReturn ? { kind: "manual" } : null;
+  const currentPosition = numbered.find((entry) => entry.runId === currentRunId)?.position ?? null;
+  return { kind: manualReturn ? "results_and_manual" : "results", currentPosition, results };
 }
 
 export function mailSourceLocation(search: string, runId: string, organizationId: string): string {

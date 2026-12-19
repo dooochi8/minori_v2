@@ -56,7 +56,7 @@ export default async function aiMailRegenerate({ page, run, step, login, signedI
   const kept = page.getByRole("navigation", { name: "この画面で保持している編集" });
   const keptText = await kept.innerText();
   expect(!keptText.includes(firstRunId) && !keptText.includes(inheritedRunId), `戻る表示に内部の結果IDを出さないはず: ${keptText}`);
-  expect(keptText.includes("いまは2つ目の結果を開いています。"), `いま開いている結果の番号を示すはず: ${keptText}`);
+  expect(keptText.includes("いまは2つ目の結果です。"), `いま開いている結果の番号を示すはず: ${keptText}`);
   const firstLink = kept.getByRole("link", { name: "1つ目の結果の編集へ戻る", exact: true });
   expect(new URL(await firstLink.getAttribute("href"), page.url()).searchParams.get("runId") === firstRunId, "「1つ目の結果」は最初の run を開くはず");
   await firstLink.click();
@@ -65,7 +65,7 @@ export default async function aiMailRegenerate({ page, run, step, login, signedI
   await waitSaved();
   expect(await subjectField.inputValue() === EDITED_SUBJECT, `最初の run の下書きは保存した編集のはず: ${await subjectField.inputValue()}`);
   const returnedText = await kept.innerText();
-  expect(returnedText.includes("いまは1つ目の結果を開いています。") && !returnedText.includes(inheritedRunId), `戻った後も番号で示し、IDを出さないはず: ${returnedText}`);
+  expect(returnedText.includes("いまは1つ目の結果です。") && !returnedText.includes(inheritedRunId), `戻った後も番号で示し、IDを出さないはず: ${returnedText}`);
   const secondLink = kept.getByRole("link", { name: "2つ目の結果の編集へ戻る", exact: true });
   expect(new URL(await secondLink.getAttribute("href"), page.url()).searchParams.get("runId") === inheritedRunId, "「2つ目の結果」は引き継いだ run を開くはず");
   await step("mail › リンク「1つ目の結果の編集へ戻る」→ 最初の run の保存済み下書き（戻る表示は番号だけでIDを出さない）", { screen: "mail" });
@@ -75,7 +75,7 @@ export default async function aiMailRegenerate({ page, run, step, login, signedI
   expect(await subjectField.inputValue() === ORIGINAL_SUBJECT, `新しい生成結果の下書きは生成した件名のはず: ${await subjectField.inputValue()}`);
   const thirdRunId = currentRunId();
   const finalText = await kept.innerText();
-  expect(finalText.includes("いまは3つ目の結果を開いています。"), `3つ目の結果を開いていると示すはず: ${finalText}`);
+  expect(finalText.includes("いまは3つ目の結果です。"), `3つ目の結果を開いていると示すはず: ${finalText}`);
   expect([firstRunId, inheritedRunId, thirdRunId].every((id) => !finalText.includes(id)), `戻る表示に内部の結果IDを出さないはず: ${finalText}`);
   const returnTargets = await kept.getByRole("link").evaluateAll((links) => links.map((link) => [link.textContent, new URL(link.href).searchParams.get("runId")]));
   expect(JSON.stringify(returnTargets) === JSON.stringify([["1つ目の結果の編集へ戻る", firstRunId], ["2つ目の結果の編集へ戻る", inheritedRunId]]), `2つの戻る先が番号で見分けられ、それぞれの run を開くはず: ${JSON.stringify(returnTargets)}`);

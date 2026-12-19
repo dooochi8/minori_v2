@@ -1,5 +1,5 @@
 import type { TextUnknownRecovery } from "../text-generation/hooks";
-import type { MailArtifactChoices, MailRunObservation } from "./generation-model";
+import type { MailKeptEditTargets, MailRunObservation } from "./generation-model";
 
 export interface MailGenerationNotice {
   readonly title: string;
@@ -73,10 +73,15 @@ export function mailNoticeAction(observation: MailRunObservation, unknownRecover
   }
 }
 
-export function mailKeptEditsLead(choices: MailArtifactChoices, manualReturn: boolean): string {
-  const hasResults = choices.returnTargets.length > 0;
-  const destinations = hasResults && manualReturn ? "以前の結果の下書きと生成前の手動編集" : hasResults ? "以前の結果の下書き" : "生成前の手動編集";
-  if (!hasResults) return `${destinations}へ戻れます。`;
-  const current = choices.currentPosition === null ? "" : `いまは${choices.currentPosition}つ目の結果を開いています。`;
-  return `${destinations}へ戻れます。編集を保持している結果に、この画面で開いた順で番号を付けています。${current}`;
+export function mailKeptEditsLead(targets: MailKeptEditTargets): string {
+  switch (targets.kind) {
+    case "manual":
+      return "生成前の手動編集へ戻れます。";
+    case "results":
+    case "results_and_manual": {
+      const destinations = targets.kind === "results" ? "ほかの結果の下書き" : "ほかの結果の下書きと生成前の手動編集";
+      const current = targets.currentPosition === null ? "" : `いまは${targets.currentPosition}つ目の結果です。`;
+      return `${destinations}へ戻れます。結果の番号は、この画面で開いた順です。${current}`;
+    }
+  }
 }
