@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { SCREEN_FORWARD, ScreenLink } from "../screen-transition";
+import { ScreenLink } from "../screen-transition";
 import type { ActiveTextShare } from "@minori/contracts";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION } from "../ai-results/components";
@@ -66,7 +66,7 @@ function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
 function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
   return (
     <ArrivingItem itemKey={share.id} className="ai-results-history__item">
-      <ScreenLink className="ai-results-history__link" to={sharedArtifactLink(share)} transition={SCREEN_FORWARD}>
+      <ScreenLink className="ai-results-history__link" to={sharedArtifactLink(share)} transition="forward">
         <span className="ai-results-history__icon" data-ai-app={share.feature_id}><LineIcon name={featureIconName(share.feature_id)} /></span>
         <span className="ai-results-history__body">
           <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>

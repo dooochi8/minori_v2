@@ -1,6 +1,6 @@
 import { isTextFeatureId, runInputView, type RunInputView, type TextFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
-import { SCREEN_FORWARD, ScreenLink } from "../screen-transition";
+import { ScreenLink } from "../screen-transition";
 import type { ReactNode } from "react";
 
 import { SavedImageResult } from "../image-generation/components";
@@ -124,7 +124,7 @@ export function HistoryItemCard({
     >
       <ScreenLink
         className="ai-results-history__link"
-        transition={SCREEN_FORWARD}
+        transition="forward"
         to={aiRunDetailPath(item.runId, item.organizationId)}
       >
         <span className="ai-results-history__icon" data-ai-app={item.featureId}><LineIcon name={featureIconName(item.featureId)} /></span>

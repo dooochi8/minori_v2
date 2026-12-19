@@ -21,7 +21,7 @@ import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
-import { PassingStatus } from "../passing-status.js";
+import { PassingStatus } from "../passing-status";
 
 
 type CopyState =

@@ -18,7 +18,7 @@ import { TextRequestRejectionRegion } from "../text-generation/request-rejection
 import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
-import { PassingStatus } from "../passing-status.js";
+import { PassingStatus } from "../passing-status";
 
 
 type CopyState =

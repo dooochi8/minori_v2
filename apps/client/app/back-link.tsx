@@ -1,5 +1,5 @@
 import "./back-link.css";
-import { SCREEN_BACK, ScreenLink } from "./screen-transition";
+import { ScreenLink } from "./screen-transition";
 
 type FixedBackLinkDestination = "ホーム" | "設定" | "AI結果の一覧" | "園の共有";
 
@@ -19,5 +19,5 @@ function backLinkPath(target: BackLinkTarget): string {
 }
 
 export function BackLink(target: BackLinkTarget) {
-  return <ScreenLink className="back-link" to={backLinkPath(target)} transition={SCREEN_BACK}>← {target.destination}へ戻る</ScreenLink>;
+  return <ScreenLink className="back-link" to={backLinkPath(target)} transition="back">← {target.destination}へ戻る</ScreenLink>;
 }

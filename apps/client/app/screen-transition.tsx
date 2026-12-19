@@ -1,33 +1,28 @@
-import type { Core6FeatureId } from "@minori/contracts";
-import type { MouseEvent } from "react";
-import { Link, type LinkProps } from "react-router";
+import type { MouseEvent, ReactNode } from "react";
+import { NavLink, type NavLinkProps } from "react-router";
 
-import { usePrefersReducedMotion } from "./platform/use-prefers-reduced-motion";
+type ScreenTransition = "forward" | "back" | "open-app";
 
-export type ScreenTransition =
-  | { readonly kind: "forward" }
-  | { readonly kind: "back" }
-  | { readonly kind: "open-app"; readonly app: Core6FeatureId };
-
-export function markScreenTransition(transition: ScreenTransition): void {
-  const { dataset } = document.documentElement;
-  dataset.screenTransition = transition.kind;
-  if (transition.kind === "open-app") dataset.screenSource = transition.app;
-  else delete dataset.screenSource;
-}
-
-export type ScreenLinkProps = Omit<LinkProps, "viewTransition"> & {
+type ScreenLinkProps = Omit<NavLinkProps, "viewTransition" | "className" | "style" | "children" | "end"> & {
+  readonly className?: string;
+  readonly children: ReactNode;
   readonly transition: ScreenTransition;
 };
 
-export function ScreenLink({ transition, onClick, ...props }: ScreenLinkProps) {
-  const reducedMotion = usePrefersReducedMotion();
-  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
-    onClick?.(event);
-    if (!event.defaultPrevented) markScreenTransition(transition);
-  }
-  return <Link {...props} viewTransition={!reducedMotion} onClick={handleClick} />;
+const OPENING_CLASS = "screen-link--opening";
+
+function opensInPlace(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
-export const SCREEN_FORWARD: ScreenTransition = { kind: "forward" };
-export const SCREEN_BACK: ScreenTransition = { kind: "back" };
+export function ScreenLink({ transition, className, onClick, ...props }: ScreenLinkProps) {
+  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    onClick?.(event);
+    if (opensInPlace(event)) document.documentElement.dataset.screenTransition = transition;
+  }
+  function classFor({ isTransitioning }: { readonly isTransitioning: boolean }): string | undefined {
+    if (transition !== "open-app" || !isTransitioning) return className;
+    return className ? `${className} ${OPENING_CLASS}` : OPENING_CLASS;
+  }
+  return <NavLink {...props} end viewTransition className={classFor} onClick={handleClick} />;
+}

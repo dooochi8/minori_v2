@@ -1,11 +1,10 @@
-import { readFile } from "node:fs/promises";
+import { motionMilliseconds } from "./support/motion.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home"];
 
 const GARDEN = "検証ベントー園";
-const MOTION_CSS = new URL("../../../../apps/client/app/motion.css", import.meta.url);
-const SLIDE_MS = Number.parseFloat((await readFile(MOTION_CSS, "utf8")).match(/--motion-slow:\s*([\d.]+)ms/u)[1]);
+const SLIDE_MS = motionMilliseconds("--motion-slow");
 const SETTLE_SLACK_MS = 150;
 const WATCH_LIMIT_MS = 1500;
 const QUIET_MS = 300;

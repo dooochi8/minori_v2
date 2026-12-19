@@ -1,9 +1,8 @@
 .passing-status {
-  --passing-status-hold: 4s;
   display: inline-block;
   animation:
     motion-drop var(--motion-base) var(--ease-out) backwards,
-    motion-fade-out var(--motion-close) var(--ease-out) var(--passing-status-hold) forwards;
+    motion-fade-out var(--motion-close) var(--ease-out) var(--motion-notice-hold) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

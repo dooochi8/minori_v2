@@ -1,7 +1,7 @@
 import "./styles.css";
 
 import { Link } from "react-router";
-import { SCREEN_FORWARD, ScreenLink } from "../screen-transition";
+import { ScreenLink } from "../screen-transition";
 
 import type { AiRunHistoryState, AiRunPageError } from "../ai-results/hooks";
 import { useAiRunHistory } from "../ai-results/hooks";
@@ -82,7 +82,7 @@ function RecentRun({ item }: { readonly item: AiRunHistoryItem }) {
   const state = runStateChip(item);
   return (
     <li>
-      <ScreenLink className="home-recent__link" to={aiRunDetailPath(item.runId, item.organizationId)} transition={SCREEN_FORWARD}>
+      <ScreenLink className="home-recent__link" to={aiRunDetailPath(item.runId, item.organizationId)} transition="forward">
         <span className="home-recent__icon" data-ai-app={item.featureId}><LineIcon name={featureIconName(item.featureId)} /></span>
         <span className="home-recent__body">
           <strong>{item.title ?? featureLabel(item.featureId)}</strong>

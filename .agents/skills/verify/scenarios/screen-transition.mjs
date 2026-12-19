@@ -1,40 +1,40 @@
-import { readFile } from "node:fs/promises";
-
-import { settleMotion } from "./support/motion.mjs";
+import { motionMilliseconds, motionToken, settleMotion } from "./support/motion.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home", "mail", "runs"];
 
 const GARDEN = "検証ひなた園";
-const MOTION_CSS = await readFile(new URL("../../../../apps/client/app/motion.css", import.meta.url), "utf8");
-const token = (name) => `${Number.parseFloat(MOTION_CSS.match(new RegExp(`${name}:\\s*([\\d.]+)ms`, "u"))[1]) / 1000}s`;
-const BASE = token("--motion-base");
-const SLOW = token("--motion-slow");
-const CLOSE = token("--motion-close");
-const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+const BASE_MS = motionMilliseconds("--motion-base");
+const SLOW_MS = motionMilliseconds("--motion-slow");
+const CLOSE_MS = motionMilliseconds("--motion-close");
+const NOTICE_HOLD_MS = motionMilliseconds("--motion-notice-hold");
+const EASE_OUT = motionToken("--ease-out");
 const CARD_LINK = ".ai-app-card--mail .ai-app-card__action";
 const MAIL_FIELD = "受信したメール";
 const TYPED = "あした";
 const WATCH_LIMIT_MS = 2_000;
 const QUIET_MS = 300;
 const INPUT_DELAY_SLACK_MS = 50;
-const NOTICE_HOLD_MS = 4_000;
 const NOTICE_SLACK_MS = 1_500;
+const NOTICE = ".export-panel__message .passing-status";
 
 function watchTransitions(page) {
   return page.evaluate(({ limitMs, quietMs }) => {
-    const seen = { animations: {}, shift: null, kind: null, source: null, done: false, clickDuringTransition: null };
+    const seen = { animations: {}, direction: null, kind: null, done: false, mainAfter: null };
     window.__screenTransition = seen;
     const start = performance.now();
     let last = null;
     const sample = (now) => {
       const running = document.getAnimations().filter((animation) => String(animation.effect?.pseudoElement ?? "").startsWith("::view-transition"));
+      if (running.length === 0 && last !== null) {
+        const main = document.querySelector(".app-main");
+        if (main) seen.mainAfter = Math.min(seen.mainAfter ?? 1, Number(getComputedStyle(main).opacity));
+      }
       if (running.length > 0) {
         last = now;
-        if (seen.shift === null) {
-          seen.shift = getComputedStyle(document.documentElement).getPropertyValue("--screen-shift").trim();
+        if (seen.direction === null) {
+          seen.direction = getComputedStyle(document.documentElement).getPropertyValue("--screen-direction").trim();
           seen.kind = document.documentElement.dataset.screenTransition ?? null;
-          seen.source = document.documentElement.dataset.screenSource ?? null;
         }
         for (const animation of running) {
           const timing = animation.effect.getComputedTiming();
@@ -103,37 +103,48 @@ export default async function screenTransition({ page, step, login, signedInHome
   const heroNew = pseudo(opening, "::view-transition-new(compose-hero)");
   const rootOld = pseudo(opening, "::view-transition-old(root)");
   const rootNew = pseudo(opening, "::view-transition-new(root)");
-  expect(opening.kind === "open-app" && opening.source === "mail", `カードから開いた印が違う: ${opening.kind} / ${opening.source}`);
+  expect(opening.kind === "open-app", `カードから開いた印が違う: ${opening.kind}`);
   expect(hero.length === 1 && heroOld.length > 0 && heroNew.length > 0, `押したカードと見出しが同じ名前でつながらない: ${JSON.stringify(opening.animations)}`);
-  expect(hero[0].duration === Number.parseFloat(SLOW) * 1000 && hero[0].easing === EASE_OUT, `カードから見出しへのつなぎは ${SLOW} の ease-out のはず: ${JSON.stringify(hero[0])}`);
+  expect(hero[0].duration === SLOW_MS && hero[0].easing === EASE_OUT, `カードから見出しへのつなぎは ${SLOW_MS}ms の ease-out のはず: ${JSON.stringify(hero[0])}`);
   expect(rootOld.some(({ key }) => key.endsWith("motion-screen-leave")) && rootNew.some(({ key }) => key.endsWith("motion-screen-enter")), `本文の入れ替えの動きがない: ${JSON.stringify(opening.animations)}`);
-  expect([...rootOld, ...rootNew].every(({ duration, easing }) => duration === Number.parseFloat(BASE) * 1000 && easing === EASE_OUT), `本文の入れ替えは ${BASE} の ease-out のはず: ${JSON.stringify([...rootOld, ...rootNew])}`);
-  expect(opening.shift === "1.25rem", `進むときは右から入るはず: ${opening.shift}`);
-  const fixedBars = ["app-masthead", "app-topbar", "bottom-navigation"].filter((name) => pseudo(opening, `::view-transition-group(${name})`).length > 0);
-  expect(fixedBars.length > 0, `上下の帯が本文と一緒に滑る: ${JSON.stringify(Object.keys(opening.animations))}`);
-  await step(`home › メール返信のカード「入力画面を開く」→ カードが見出しへつながる（${SLOW}）、本文は ${BASE} で右から入る`, { screen: "mail", fullPage: false });
+  expect([...rootOld, ...rootNew].every(({ duration, easing }) => duration === BASE_MS && easing === EASE_OUT), `本文の入れ替えは ${BASE_MS}ms の ease-out のはず: ${JSON.stringify([...rootOld, ...rootNew])}`);
+  expect(opening.direction === "1", `進むときは右から入るはず: ${opening.direction}`);
+  const barPieces = ["app-masthead", "app-topbar", "bottom-navigation"].flatMap((name) => ["group", "old", "new"].flatMap((part) => pseudo(opening, `::view-transition-${part}(${name})`)));
+  expect(barPieces.length > 0, `上下の帯が本文と一緒に滑る: ${JSON.stringify(Object.keys(opening.animations))}`);
+  expect(barPieces.every(({ duration, easing }) => duration === BASE_MS && easing === EASE_OUT), `帯の入れ替えは ${BASE_MS}ms の ease-out のはず: ${JSON.stringify(barPieces)}`);
+  expect(opening.mainAfter === 1, `遷移の後に本文がもう一度薄く出た（遷移の後 ${QUIET_MS}ms の最小の透明度 ${opening.mainAfter}）`);
+  await step(`home › メール返信のカード「入力画面を開く」→ カードが見出しへつながる（${SLOW_MS}ms）、本文は ${BASE_MS}ms で右から入り、遷移の後 ${QUIET_MS}ms は透明度 1 のまま`, { screen: "mail", fullPage: false });
 
   await watchTransitions(page);
   await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");
   await page.locator(CARD_LINK).waitFor();
   const back = await transitionSeen(page);
-  expect(back.kind === "back" && back.shift === "-1.25rem", `戻るときは逆向きのはず: ${back.kind} / ${back.shift}`);
+  expect(back.kind === "back" && back.direction === "-1", `戻るときは逆向きのはず: ${back.kind} / ${back.direction}`);
   expect(pseudo(back, "::view-transition-new(root)").some(({ key }) => key.endsWith("motion-screen-enter")), `戻るときの本文の入れ替えがない: ${JSON.stringify(back.animations)}`);
   expect(pseudo(back, "::view-transition-group(compose-hero)").length === 0, "戻るときに見出しとカードをつなげている");
-  await step(`mail › リンク「← ホームへ戻る」→ 本文が逆向き（左から）に ${BASE} で入る`, { screen: "home", fullPage: false });
+  await step(`mail › リンク「← ホームへ戻る」→ 本文が逆向き（左から）に ${BASE_MS}ms で入る`, { screen: "home", fullPage: false });
 
   await openHome(page);
+  const card = await page.locator(CARD_LINK).boundingBox();
+  await page.evaluate(() => {
+    window.__clicks = [];
+    document.addEventListener("click", (event) => {
+      const during = document.getAnimations().some((animation) => String(animation.effect?.pseudoElement ?? "").startsWith("::view-transition"));
+      window.__clicks.push({ during, onRoot: event.target === document.documentElement, path: location.pathname });
+    }, { capture: true });
+  });
   await watchTransitions(page);
-  await page.locator(CARD_LINK).click();
-  const backLink = page.getByRole("link", { name: "← ホームへ戻る", exact: true });
-  await backLink.click();
-  const clickedDuring = await page.evaluate(() => Object.keys(window.__screenTransition.animations).length > 0 && !window.__screenTransition.done);
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.locator(CARD_LINK).waitFor();
+  await page.mouse.click(card.x + card.width / 2, card.y + card.height / 2);
+  await page.waitForFunction(() => Object.keys(window.__screenTransition.animations).length > 0, null, { timeout: 1_000 });
+  await page.mouse.click(card.x + card.width / 2, card.y + card.height / 2);
   await transitionSeen(page);
-  expect(clickedDuring, "遷移の途中で押せたかを確かめられなかった（遷移が速すぎた）");
-  await step("home › カードを開いてすぐ「← ホームへ戻る」を押す → 遷移の途中でも押した操作が届いてホームへ戻る", { screen: "home", fullPage: false });
+  const clicks = await page.evaluate(() => window.__clicks);
+  const second = clicks[1];
+  expect(clicks.length === 2 && second.during, `2回目のタップを遷移の途中で押せなかった: ${JSON.stringify(clicks)}`);
+  expect(second.onRoot, `遷移の途中の2回目のタップが新しい画面の部品に届いた: ${JSON.stringify(clicks)}`);
+  expect(new URL(page.url()).pathname === "/ai/mail", `2回目のタップで画面が移った: ${page.url()}`);
+  await step("home › カードを素早く2回押す → 2回目は遷移の途中で受け止められ、まだ見えていない作成画面の部品には届かない", { screen: "mail", fullPage: false });
 
   const animated = await typeRightAfterOpening(page);
   expect(animated.value === TYPED, `遷移の途中で打った文字が欠けた: ${animated.value}`);
@@ -165,8 +176,7 @@ export default async function screenTransition({ page, step, login, signedInHome
       return { name: style.animationName, duration: style.animationDuration, delay: style.animationDelay, text: element.textContent };
     });
     expect(look.text === `${file.suggestedFilename()} のダウンロードを始めました。`, `お知らせの文言が違う: ${look.text}`);
-    expect(look.name === "motion-drop, motion-fade-out" && look.duration === `${BASE}, ${CLOSE}` && look.delay === `0s, ${NOTICE_HOLD_MS / 1000}s`, `お知らせは上から入り ${NOTICE_HOLD_MS / 1000} 秒後に消えるはず: ${JSON.stringify(look)}`);
-    const NOTICE = ".export-panel__message .passing-status";
+    expect(look.name === "motion-drop, motion-fade-out" && look.duration === `${BASE_MS / 1000}s, ${CLOSE_MS / 1000}s` && look.delay === `0s, ${NOTICE_HOLD_MS / 1000}s`, `お知らせは上から入り ${NOTICE_HOLD_MS / 1000} 秒後に消えるはず: ${JSON.stringify(look)}`);
     await page.waitForFunction((selector) => Number(getComputedStyle(document.querySelector(selector)).opacity) === 1, NOTICE, { timeout: 1_000 });
     const startedAt = Date.now();
     await page.waitForFunction((selector) => Number(getComputedStyle(document.querySelector(selector)).opacity) === 0, NOTICE, { timeout: NOTICE_HOLD_MS + NOTICE_SLACK_MS });

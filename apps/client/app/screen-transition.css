@@ -1,13 +1,17 @@
 :root {
-  --screen-shift: 1.25rem;
+  --screen-direction: 1;
+  --screen-shift: calc(1.25rem * var(--screen-direction));
 }
 
 :root[data-screen-transition="back"] {
-  --screen-shift: -1.25rem;
+  --screen-direction: -1;
 }
 
-::view-transition {
-  pointer-events: none;
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--ease-out);
 }
 
 ::view-transition-old(root) {
@@ -18,7 +22,9 @@
   animation: motion-screen-enter var(--motion-base) var(--ease-out) both;
 }
 
-::view-transition-group(compose-hero) {
+::view-transition-group(compose-hero),
+::view-transition-old(compose-hero),
+::view-transition-new(compose-hero) {
   animation-duration: var(--motion-slow);
   animation-timing-function: var(--ease-out);
 }
@@ -36,16 +42,10 @@
 }
 
 :root:active-view-transition .app-main {
-  animation: none;
+  animation-duration: 0s;
 }
 
-:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="mail"] .ai-app-card--mail,
-:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="seisaku"] .ai-app-card--seisaku,
-:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="nurie"] .ai-app-card--nurie,
-:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="illust"] .ai-app-card--illust,
-:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="unlimited"] .ai-app-card--unlimited,
-:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="youroku"] .ai-app-card--youroku,
-:root:active-view-transition[data-screen-transition="open-app"][data-screen-source="geki"] .ai-app-card--geki,
+:root:active-view-transition[data-screen-transition="open-app"] .ai-app-card:has(.screen-link--opening),
 :root:active-view-transition[data-screen-transition="open-app"] .compose-heading {
   view-transition-name: compose-hero;
 }
@@ -53,7 +53,9 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root),
   ::view-transition-new(root),
-  ::view-transition-group(compose-hero) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation: none;
   }
 }

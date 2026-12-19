@@ -8,38 +8,49 @@ import { cssRules, declarations } from "./helpers/css-rules.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const appDirectory = path.join(root, "apps/client/app/");
 const inventory = await readFile(path.join(root, "docs/motion.md"), "utf8");
+const COLUMNS = ["画面", "操作・きっかけ", "実装", "時間", "イージング", "reduce のとき"];
 const MOTION_DECLARATIONS = new Set(["animation", "animation-name", "animation-timing-function", "transition", "transition-property", "transition-timing-function"]);
-const DURATION = /var\((--motion-[\w-]+|--launch-intro-[\w-]+)\)|(?<![\w.-])\d+(?:\.\d+)?m?s\b/gu;
-const EASING = /var\((--ease-[\w-]+)\)|cubic-bezier\([^)]*\)|\b(?:linear|ease-in-out|ease-out|ease-in)\b/gu;
-const RAW_DURATION_ALLOWED = new Set(["launch-intro/launch-intro.css", "styles.css .session-spinner"]);
+const CSS_DURATION = /var\((--motion-[\w-]+|--launch-intro-[\w-]+)\)|(?<![\w.-])\d+(?:\.\d+)?m?s\b/gu;
+const CSS_EASING = /var\((--ease-[\w-]+)\)|cubic-bezier\([^)]*\)|\b(?:linear|ease-in-out|ease-out|ease-in)\b/gu;
+const DOC_DURATION = /(--motion-[\w-]+|--launch-intro-[\w-]+)|(?<![\w.-])\d+(?:\.\d+)?m?s\b/gu;
+const DOC_EASING = /(--ease-[\w-]+)|cubic-bezier\([^)]*\)|\b(?:linear|ease-in-out|ease-out|ease-in)\b/gu;
+const JS_DURATION = /^MOTION_\w+_SECONDS$/u;
+const JS_EASING = /^EASE_\w+$/u;
+const RAW_VALUES_ALLOWED = new Set(["launch-intro/launch-intro.css", "styles.css .session-spinner"]);
 
-function inventoryRows() {
-  return inventory.split("\n")
-    .filter((line) => line.startsWith("| ") && !line.startsWith("| 画面 |"))
-    .map((line) => line.slice(1, -1).split(" | ").map((cell) => cell.trim()))
-    .map(([screen, trigger, implementation, duration, easing, reduce]) => {
-      const code = [...implementation.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
-      return { screen, trigger, file: code[0], target: code[1], duration, easing, reduce, line: `${code[0]} ${code[1]}` };
-    });
+function found(value, pattern) {
+  return [...new Set([...value.matchAll(pattern)].map((match) => match[1] ?? match[0]))].sort();
 }
 
-function matches(value, pattern) {
-  return [...new Set([...value.matchAll(pattern)].map((match) => match[1] ?? match[0]))];
+function inventoryRows() {
+  const lines = inventory.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith(`| ${COLUMNS[0]} |`));
+  return lines.map((line) => {
+    const cells = line.slice(1, -1).split(" | ").map((cell) => cell.trim());
+    assert.equal(cells.length, COLUMNS.length, `列の数が ${COLUMNS.length} でない行: ${line}`);
+    const [screen, trigger, implementation, duration, easing, reduce] = cells;
+    const [file, ...selectors] = [...implementation.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
+    const kind = file?.endsWith(".css") ? "css" : "js";
+    return { screen, trigger, file, selectors, kind, duration, easing, reduce, key: [file, selectors.join(", ")].filter(Boolean).join(" ") };
+  });
+}
+
+async function sheets() {
+  const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();
+  return Promise.all(files.map(async (file) => ({ file, rules: cssRules(await readFile(path.join(appDirectory, file), "utf8")) })));
+}
+
+function motionDeclarations(rule) {
+  return declarations(rule.body).filter(([property]) => property.startsWith("animation") || property.startsWith("transition"));
 }
 
 async function animatedRules() {
-  const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();
-  const rules = [];
-  for (const file of files) {
-    for (const rule of cssRules(await readFile(path.join(appDirectory, file), "utf8"))) {
-      if (rule.conditions.length > 0) continue;
-      const motion = declarations(rule.body).filter(([property]) => property.startsWith("animation") || property.startsWith("transition"));
-      if (!motion.some(([property, value]) => MOTION_DECLARATIONS.has(property) && !/^none\b/u.test(value))) continue;
-      const values = motion.map(([, value]) => value).join(" ; ");
-      rules.push({ file, selector: rule.selectors[0], key: `${file} ${rule.selectors[0]}`, durations: matches(values, DURATION), easings: matches(values, EASING) });
-    }
-  }
-  return rules;
+  return (await sheets()).flatMap(({ file, rules }) => rules
+    .filter((rule) => rule.conditions.length === 0)
+    .filter((rule) => motionDeclarations(rule).some(([property, value]) => MOTION_DECLARATIONS.has(property) && !/^none\b/u.test(value)))
+    .map((rule) => {
+      const values = motionDeclarations(rule).map(([, value]) => value).join(" ; ");
+      return { file, key: `${file} ${rule.selectors.join(", ")}`, durations: found(values, CSS_DURATION), easings: found(values, CSS_EASING) };
+    }));
 }
 
 async function motionTokenUsers() {
@@ -48,66 +59,66 @@ async function motionTokenUsers() {
   for (const file of files) {
     const source = await readFile(path.join(appDirectory, file), "utf8");
     const imported = /import \{([^}]*)\} from "(?:\.\.?\/)+motion-tokens(?:\.js)?";/u.exec(source);
-    if (imported) users.set(file, imported[1].split(",").map((name) => name.trim()).filter(Boolean));
+    const usesMotion = /from "motion\/react"/u.test(source);
+    if (imported || usesMotion) users.set(file, (imported?.[1] ?? "").split(",").map((name) => name.trim()).filter(Boolean).sort());
   }
   return users;
 }
 
 const rows = inventoryRows();
-const cssRows = rows.filter((row) => row.target !== "motion");
-const jsRows = rows.filter((row) => row.target === "motion");
+const cssRows = rows.filter((row) => row.kind === "css");
+const jsRows = rows.filter((row) => row.kind === "js");
 
-test("動きの一覧の各行は、画面・操作・実装・時間・イージング・reduce のときを埋めている", () => {
+test("動きの一覧の各行は6列で、画面・操作・実装・時間・イージング・reduce のときを埋めている", () => {
   assert.ok(rows.length > 0);
   for (const row of rows) {
     for (const [name, value] of Object.entries({ 画面: row.screen, 操作: row.trigger, 時間: row.duration, イージング: row.easing, reduce: row.reduce })) {
-      assert.ok(value && value.length > 0, `${row.line}: 「${name}」が空`);
+      assert.ok(value && value.length > 0, `${row.key}: 「${name}」が空`);
     }
-    assert.ok(row.file && row.target, `${row.screen} ${row.trigger}: 実装の列に \`ファイル\` \`セレクタ\` がない`);
+    assert.ok(row.file, `${row.screen} ${row.trigger}: 実装の列にファイルがない`);
+    if (row.kind === "css") assert.ok(row.selectors.length > 0, `${row.key}: CSS の行にセレクタがない`);
+    else assert.equal(row.selectors.length, 0, `${row.key}: JS の行はファイルだけを書く`);
   }
-  assert.equal(new Set(rows.map((row) => row.line)).size, rows.length, "同じ実装の行が2つある");
+  assert.equal(new Set(rows.map((row) => row.key)).size, rows.length, "同じ実装の行が2つある");
 });
 
-test("CSS の動きはすべて一覧にあり、一覧の CSS の行はすべて実装にある", async () => {
+test("CSS の動きはすべて一覧にあり、一覧の CSS の行はすべて実装にある（セレクタは規則のすべてを並べる）", async () => {
   const actual = (await animatedRules()).map((rule) => rule.key).sort();
-  const documented = cssRows.map((row) => row.line).sort();
+  const documented = cssRows.map((row) => row.key).sort();
   assert.deepEqual(actual.filter((key) => !documented.includes(key)), [], "一覧にない CSS の動き");
   assert.deepEqual(documented.filter((key) => !actual.includes(key)), [], "実装にない一覧の行");
 });
 
-test("一覧の時間とイージングは、CSS に書いた値と食い違わない", async () => {
+test("一覧の時間とイージングは、CSS に書いた値と過不足なく一致する", async () => {
   for (const rule of await animatedRules()) {
-    const row = cssRows.find((candidate) => candidate.line === rule.key);
-    for (const duration of rule.durations) assert.ok(row.duration.includes(duration), `${rule.key}: 時間の列に ${duration} がない（一覧: ${row.duration}）`);
-    for (const easing of rule.easings) assert.ok(row.easing.includes(easing), `${rule.key}: イージングの列に ${easing} がない（一覧: ${row.easing}）`);
+    const row = cssRows.find((candidate) => candidate.key === rule.key);
+    assert.deepEqual(found(row.duration, DOC_DURATION), rule.durations, `${rule.key}: 時間の列（${row.duration}）が CSS と違う`);
+    assert.deepEqual(found(row.easing, DOC_EASING), rule.easings, `${rule.key}: イージングの列（${row.easing}）が CSS と違う`);
   }
 });
 
-test("トークンでない時間を使うのは、起動演出とセッション確認の輪だけ", async () => {
-  const raw = (await animatedRules()).filter((rule) => rule.durations.some((duration) => !duration.startsWith("--")));
+test("トークンでない時間とイージングを使うのは、起動演出とセッション確認の輪だけ（reduce などの条件付きの規則も含む）", async () => {
+  const raw = (await sheets()).flatMap(({ file, rules }) => rules
+    .filter((rule) => !rule.conditions.some((condition) => condition.startsWith("@keyframes ")))
+    .flatMap((rule) => rule.selectors.map((selector) => {
+      const values = motionDeclarations(rule).map(([, value]) => value).join(" ; ");
+      const literal = [...found(values, CSS_DURATION), ...found(values, CSS_EASING)].filter((value) => !value.startsWith("--") && !/^0m?s$/u.test(value));
+      return { file, key: `${file} ${selector}`, literal };
+    })))
+    .filter(({ literal }) => literal.length > 0);
   assert.ok(raw.length > 0);
-  for (const rule of raw) assert.ok(RAW_DURATION_ALLOWED.has(rule.file) || RAW_DURATION_ALLOWED.has(rule.key), `${rule.key} がトークンでない時間 ${rule.durations.join(", ")} を使う`);
-});
-
-test("motion（JS）の動きはすべて一覧にあり、一覧の時間とイージングを import している", async () => {
-  const users = await motionTokenUsers();
-  assert.deepEqual([...users.keys()].sort(), jsRows.map((row) => row.file).sort());
-  for (const row of jsRows) {
-    const names = users.get(row.file);
-    const duration = row.duration.replaceAll("`", "");
-    const easing = row.easing.replaceAll("`", "");
-    assert.ok(names.includes(duration), `${row.file}: ${duration} を import していない（${names.join(", ")}）`);
-    assert.ok(names.includes(easing), `${row.file}: ${easing} を import していない（${names.join(", ")}）`);
+  for (const { file, key, literal } of raw) {
+    assert.ok(RAW_VALUES_ALLOWED.has(file) || RAW_VALUES_ALLOWED.has(key), `${key} がトークンでない値 ${literal.join(", ")} を使う`);
   }
 });
 
-test("ホームのどの App のカードからでも、作成画面の見出しへつながる名前が付く", async () => {
-  const { AI_APPS } = await import("../apps/client/dist/types/app/app-shell-model.js");
-  const css = await readFile(path.join(appDirectory, "screen-transition.css"), "utf8");
-  const named = cssRules(css).find((rule) => declarations(rule.body).some(([property, value]) => property === "view-transition-name" && value === "compose-hero"));
-  assert.ok(named, "compose-hero の名前を付ける規則がない");
-  const sources = named.selectors.map((selector) => /\[data-screen-source="([\w-]+)"\] \.ai-app-card--([\w-]+)$/u.exec(selector)).filter(Boolean);
-  for (const [, source, card] of sources) assert.equal(source, card);
-  assert.deepEqual(sources.map(([, source]) => source).sort(), AI_APPS.map((app) => app.id).sort());
-  assert.ok(named.selectors.some((selector) => selector.endsWith(" .compose-heading")), "作成画面の見出しに名前が付かない");
+test("motion（JS）で動かすファイルはすべて一覧にあり、一覧の時間とイージングだけを import している", async () => {
+  const users = await motionTokenUsers();
+  assert.deepEqual([...users.keys()].sort(), [...new Set(jsRows.map((row) => row.file))].sort());
+  for (const [file, imported] of users) {
+    const documented = jsRows.filter((row) => row.file === file);
+    const durations = documented.flatMap((row) => row.duration.replaceAll("`", "").split(/[、\s]+/u)).filter((name) => JS_DURATION.test(name));
+    const easings = documented.flatMap((row) => row.easing.replaceAll("`", "").split(/[、\s]+/u)).filter((name) => JS_EASING.test(name));
+    assert.deepEqual([...new Set([...durations, ...easings])].sort(), imported.filter((name) => JS_DURATION.test(name) || JS_EASING.test(name)), `${file}: 一覧の時間・イージングと import が違う`);
+  }
 });

@@ -7,19 +7,15 @@ import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
-const window = installMinDom();
+installMinDom();
 const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const reactRouterPackage = new URL("../apps/client/node_modules/react-router/package.json", import.meta.url);
 const reactRouterEntry = JSON.parse(await readFile(reactRouterPackage, "utf8")).exports["."].node["module-sync"];
 const { MemoryRouter, Route, Routes } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { PassingStatus } = await import("../apps/client/dist/types/app/passing-status.js");
-const { SCREEN_BACK, SCREEN_FORWARD, ScreenLink } = await import("../apps/client/dist/types/app/screen-transition.js");
+const { ScreenLink } = await import("../apps/client/dist/types/app/screen-transition.js");
 const { BackLink } = await import("../apps/client/dist/types/app/back-link.js");
-
-function reducedMotion(matches) {
-  window.matchMedia = (query) => ({ media: query, matches: query === "(prefers-reduced-motion: reduce)" && matches, addEventListener() {}, removeEventListener() {} });
-}
 
 async function mount(element) {
   const container = document.createElement("div");
@@ -28,9 +24,9 @@ async function mount(element) {
   return { container, root, render: (next) => act(async () => root.render(next)) };
 }
 
-function click(link) {
+function click(link, modifiers = {}) {
   const event = new MinEvent("click", { bubbles: true });
-  event.button = 0;
+  Object.assign(event, { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }, modifiers);
   link.dispatchEvent(event);
   return event;
 }
@@ -47,52 +43,48 @@ function routed(element, path = "/") {
       createElement(Route, { path: "*", element })));
 }
 
-test("App のカードから開くと、向きと押した App を記録してから画面を移る", async () => {
-  reducedMotion(false);
+test("App のカードから開くと、カードから開いた印を付けてから画面を移る", async () => {
   delete document.documentElement.dataset.screenTransition;
-  delete document.documentElement.dataset.screenSource;
-  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/ai/mail", transition: { kind: "open-app", app: "mail" } }, "入力画面を開く")));
+  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/ai/mail", transition: "open-app" }, "入力画面を開く")));
   await act(async () => { click(linkNamed(container, "入力画面を開く")); });
   assert.equal(document.documentElement.dataset.screenTransition, "open-app");
-  assert.equal(document.documentElement.dataset.screenSource, "mail");
   await act(async () => root.unmount());
 });
 
-test("進む・戻るのリンクは向きだけを記録し、前に押した App の印を残さない", async () => {
-  reducedMotion(false);
-  document.documentElement.dataset.screenSource = "geki";
-  const { container, root } = await mount(routed(createElement("div", null,
-    createElement(ScreenLink, { to: "/runs/run-1", transition: SCREEN_FORWARD }, "結果を開く"),
-    createElement(BackLink, { destination: "ホーム" }))));
+test("進む・戻るのリンクは、それぞれの向きを記録する", async () => {
+  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/runs/run-1", transition: "forward" }, "結果を開く")));
   await act(async () => { click(linkNamed(container, "結果を開く")); });
   assert.equal(document.documentElement.dataset.screenTransition, "forward");
-  assert.equal(document.documentElement.dataset.screenSource, undefined);
   await act(async () => root.unmount());
 
   const back = await mount(routed(createElement(BackLink, { destination: "ホーム" }), "/ai/mail"));
   await act(async () => { click(linkNamed(back.container, "← ホームへ戻る")); });
-  assert.equal(document.documentElement.dataset.screenTransition, SCREEN_BACK.kind);
+  assert.equal(document.documentElement.dataset.screenTransition, "back");
   await act(async () => back.root.unmount());
 });
 
-test("呼び出し元が既定の動作を止めたクリックでは、遷移の向きを書き換えない", async () => {
-  reducedMotion(false);
-  document.documentElement.dataset.screenTransition = "back";
-  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/usage", transition: SCREEN_FORWARD, onClick: (event) => event.preventDefault() }, "利用状況")));
-  await act(async () => { click(linkNamed(container, "利用状況")); });
-  assert.equal(document.documentElement.dataset.screenTransition, "back");
-  await act(async () => root.unmount());
-});
-
-test("reduce の有無で、リンクの文言・行き先・見た目の class は変わらない", async () => {
-  for (const reduce of [false, true]) {
-    reducedMotion(reduce);
-    const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/settings", className: "secondary-button", transition: SCREEN_FORWARD }, "設定")));
-    const link = linkNamed(container, "設定");
-    assert.equal(link.getAttribute("href"), "/settings");
-    assert.equal(link.getAttribute("class"), "secondary-button");
+test("呼び出し元が既定の動作を止めたクリックと、新しいタブで開く修飾キー付きのクリックでは、遷移の向きを書き換えない", async () => {
+  for (const [name, onClick, modifiers] of [
+    ["preventDefault", (event) => event.preventDefault(), {}],
+    ["meta", undefined, { metaKey: true }],
+    ["ctrl", undefined, { ctrlKey: true }],
+    ["shift", undefined, { shiftKey: true }],
+    ["中ボタン", undefined, { button: 1 }],
+  ]) {
+    document.documentElement.dataset.screenTransition = "back";
+    const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/usage", transition: "forward", ...(onClick ? { onClick } : {}) }, "利用状況")));
+    await act(async () => { click(linkNamed(container, "利用状況"), modifiers); });
+    assert.equal(document.documentElement.dataset.screenTransition, "back", `${name} のクリックで向きを書き換えた`);
     await act(async () => root.unmount());
   }
+});
+
+test("遷移していないときのリンクは、渡した class と行き先だけを持つ", async () => {
+  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/ai/mail", className: "ai-app-card__action", transition: "open-app" }, "入力画面を開く")));
+  const link = linkNamed(container, "入力画面を開く");
+  assert.equal(link.getAttribute("href"), "/ai/mail");
+  assert.equal(link.getAttribute("class"), "ai-app-card__action");
+  await act(async () => root.unmount());
 });
 
 test("成功のお知らせは、出るたびに入りと消える動きを最初からやり直す", async () => {

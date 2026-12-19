@@ -34,23 +34,21 @@ function ratedAs(step: FeedbackStep): FeedbackRating | null {
   return step.kind === "unrated" ? null : FEEDBACK_RATINGS.unhelpful;
 }
 
-function statusOf(step: FeedbackStep): string {
+type FeedbackStatus = { readonly text: string; readonly passing: boolean };
+
+function statusOf(step: FeedbackStep): FeedbackStatus {
   switch (step.kind) {
     case "unrated":
-      return "";
+      return { text: "", passing: false };
     case "rated":
-      return "評価を送りました。ありがとうございます。";
+      return { text: "評価を送りました。ありがとうございます。", passing: true };
     case "provided":
       return step.justNow
-        ? "評価と本文を提供しました。ご協力ありがとうございます。"
-        : "この結果の本文の提供に同意しています。";
+        ? { text: "評価と本文を提供しました。ご協力ありがとうございます。", passing: true }
+        : { text: "この結果の本文の提供に同意しています。", passing: false };
     case "withdrawn":
-      return "提供を取り消しました。提供した本文の写しは削除しました。";
+      return { text: "提供を取り消しました。提供した本文の写しは削除しました。", passing: false };
   }
-}
-
-function statusPasses(step: FeedbackStep): boolean {
-  return step.kind === "rated" || (step.kind === "provided" && step.justNow);
 }
 
 export function RunFeedback({
@@ -74,6 +72,7 @@ export function RunFeedback({
   const provideRef = useRef<HTMLButtonElement>(null);
   const withdrawRef = useRef<HTMLButtonElement>(null);
   const current = ratedAs(step);
+  const status = statusOf(step);
   const offersSnapshot = textContent !== null && step.kind === "rated" && step.rating === FEEDBACK_RATINGS.unhelpful;
 
   useKeyedSubscription(`run-feedback:${runId}`, (signal) => {
@@ -150,7 +149,7 @@ export function RunFeedback({
           ))}
         </div>
       )}
-      <p className="ai-results-feedback__status" role="status"><PassingStatus occurrence={step} passing={statusPasses(step)}>{statusOf(step)}</PassingStatus></p>
+      <p className="ai-results-feedback__status" role="status"><PassingStatus occurrence={step} passing={status.passing}>{status.text}</PassingStatus></p>
       {lookupFailed ? (
         <p className="ai-results-feedback__note">前に本文を提供したかどうかを確認できませんでした。時間をおいて開き直してください。</p>
       ) : null}
