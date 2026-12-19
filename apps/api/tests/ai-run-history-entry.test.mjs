@@ -31,6 +31,7 @@ const MIGRATIONS = [
   "0032_feedback-submissions.sql",
   "0033_account-deletion.sql",
   "0035_artifact-usage-events.sql",
+  "0037_client-error-counts.sql",
 ];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };
@@ -489,5 +490,5 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   });
   logs.length = 0;
   await assert.rejects(runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z")), /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs"]);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts"]);
 });

@@ -17,6 +17,7 @@ export * from "./retention.js";
 export * from "./export.js";
 export * from "./jst-date.js";
 export * from "./ops.js";
+export * from "./client-errors.js";
 export * from "./wire.js";
 export * from "./two-factor.js";
 export * from "./labels.js";

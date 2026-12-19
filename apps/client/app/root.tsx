@@ -5,11 +5,13 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useRouteError,
 } from "react-router";
 
 import { useThemePreference } from "./app-shell-hooks";
 import { BRAND_MARK } from "./brand-mark";
 import { THEME_DATASET_SCRIPT } from "./app-shell-model";
+import { useClientErrorReports, useRenderErrorReport } from "./client-errors/hooks";
 import { LaunchIntroBoundary } from "./launch-intro/launch-intro-boundary";
 import { StoredDatasetScript } from "./platform/stored-dataset-script";
 import { RenderErrorScreen } from "./render-error";
@@ -21,6 +23,7 @@ import "./motion.css";
 
 export function Layout({ children }: { children: ReactNode }) {
   const { theme } = useThemePreference();
+  useClientErrorReports();
   return (
     <html lang="ja" data-theme={theme} suppressHydrationWarning>
       <head>
@@ -50,5 +53,6 @@ export default function App() {
 }
 
 export function ErrorBoundary() {
+  useRenderErrorReport(useRouteError());
   return <RenderErrorScreen />;
 }

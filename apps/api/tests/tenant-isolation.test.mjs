@@ -46,6 +46,7 @@ const exemptRoutes = new Map([
   ["ALL /api/auth/*", "Better Auth の残りの入口。いまは使えない応答だけを返す"],
   ["ALL /api/auth/organization/*", "Better Auth の園 API の入口は閉じている（主試験で 404 と園B の値が出ないことを確かめる）"],
   ["GET /api/health", "園に結び付かない死活確認"],
+  ["POST /api/v1/client-errors", "園にも利用者にも結び付かない、画面のエラーの日ごとの件数（HIRANO-786）"],
   ["POST /api/auth/sign-up/email", "園に属する前の本人の登録"],
   ["POST /api/auth/send-verification-email", "本人のメール確認"],
   ["POST /api/auth/verify-email", "本人のメール確認"],

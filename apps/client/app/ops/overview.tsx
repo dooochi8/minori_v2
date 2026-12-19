@@ -1,5 +1,8 @@
 import type {
+  ClientErrorScreen,
+  ClientErrorSource,
   OpsAuditLog,
+  OpsClientErrorGroup,
   OpsErrorGroup,
   OpsLifecycleStatus,
   OpsMembershipStatus,
@@ -34,6 +37,41 @@ const OUTCOME_LABELS: Readonly<Record<OpsErrorGroup["outcome_kind"], string>> = 
   failed: "失敗",
   refused: "拒否",
   empty: "空の出力",
+};
+
+const CLIENT_ERROR_SOURCE_LABELS: Readonly<Record<ClientErrorSource, string>> = {
+  render: "画面の表示",
+  window_error: "画面の処理",
+  unhandled_rejection: "裏で動く処理",
+};
+
+const CLIENT_ERROR_SCREEN_LABELS: Readonly<Record<ClientErrorScreen, string>> = {
+  home: "ホーム",
+  login: "ログイン",
+  register: "新規登録",
+  settings: "設定",
+  usage: "利用状況",
+  members: "メンバー",
+  ops: "運営",
+  "garden-application": "園の新設申請",
+  invitation: "招待",
+  mail: featureLabel("mail"),
+  seisaku: featureLabel("seisaku"),
+  nurie: featureLabel("nurie"),
+  illust: featureLabel("illust"),
+  youroku: featureLabel("youroku"),
+  geki: featureLabel("geki"),
+  "shared-form": "共通フォーム",
+  "image-prep": "画像の準備",
+  runs: "実行の履歴",
+  run: "実行の詳細",
+  shared: "共有",
+  "shared-artifact": "共有された成果物",
+  "verify-email": "メール確認",
+  legal: "規約・ポリシー",
+  support: "サポート",
+  "not-found": "見つからないページ",
+  unknown: "不明",
 };
 
 function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
@@ -139,6 +177,39 @@ function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErro
   );
 }
 
+function ClientErrorsSection({ groups, truncated, period }: {
+  groups: readonly OpsClientErrorGroup[];
+  truncated: boolean;
+  period: string;
+}) {
+  return (
+    <section className="ops-section" aria-labelledby="ops-client-errors-title">
+      <h2 id="ops-client-errors-title">画面の予期しないエラー（{formatOpsPeriod(period)}）</h2>
+      <p className="ops-note">メール確認済みのログイン中の利用者の画面で起きた予期しないエラーの件数です。エラーの文面・入力内容・利用者は記録していません。画面を開くたびに、同じ種類は1回、合わせて5種類まで数えます。</p>
+      {truncated ? <p className="ops-note" role="status">種類が多いため、件数の多い順に{groups.length}種類だけ表示しています。</p> : null}
+      {groups.length === 0 ? <p>今月はまだ記録がありません。</p> : (
+        <div className="ops-table-scroll">
+          <table className="ops-table">
+            <thead>
+              <tr><th scope="col">画面</th><th scope="col">起きた所</th><th scope="col">種類</th><th scope="col">件数</th></tr>
+            </thead>
+            <tbody>
+              {groups.map((group) => (
+                <tr key={JSON.stringify([group.screen, group.source, group.kind])}>
+                  <th scope="row">{CLIENT_ERROR_SCREEN_LABELS[group.screen]}<span className="ops-id">{group.screen}</span></th>
+                  <td>{CLIENT_ERROR_SOURCE_LABELS[group.source]}</td>
+                  <td><code>{group.kind}</code></td>
+                  <td className="ops-number">{group.count.toLocaleString("ja-JP")}件</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function auditTarget(log: OpsAuditLog): string {
   if (log.target_type === null || log.target_id === null) return "なし";
   const target = `${log.target_type}：${log.target_id}`;
@@ -196,6 +267,7 @@ export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: 
         <p className="ops-note" role="status">形が想定と違う記録が{overview.skipped_rows.toLocaleString("ja-JP")}件あり、表示していません。</p>
       ) : null}
       <ErrorsSection errors={overview.errors} truncated={overview.errors_truncated} period={overview.period} />
+      <ClientErrorsSection groups={overview.client_errors} truncated={overview.client_errors_truncated} period={overview.period} />
       <AuditSection logs={overview.audit_logs} organizationNames={organizationNames} />
       <p className="ops-note">この画面で変えられるのは、園の新設申請の承認・却下、園ごとの AI App の停止・再開、期限つきの一時追加枠だけです。通常の利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。止めても、受付済みの実行は最後まで進みます。一時追加枠は期限の日が終わると自動で元の枠に戻り、内部の原価の上限も同じ割合で広がります。</p>
     </>
