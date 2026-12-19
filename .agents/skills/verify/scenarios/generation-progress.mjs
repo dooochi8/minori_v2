@@ -61,9 +61,9 @@ export default async function generationProgress({ page, run, step, login, signe
       return { content: sweep.content, animation: sweep.animationName };
     });
     const placeholder = target.label === IMAGE_LABEL ? await page.locator(".compose-layout__result[data-busy] > .generation-progress + .image-generation-placeholder").evaluate((element) => {
-      const box = element.getBoundingClientRect();
+      const box = getComputedStyle(element);
       const sweep = getComputedStyle(element, "::after");
-      return { width: box.width, height: box.height, hidden: element.getAttribute("aria-hidden"), content: sweep.content, animation: sweep.animationName };
+      return { width: parseFloat(box.width), height: parseFloat(box.height), hidden: element.getAttribute("aria-hidden"), content: sweep.content, animation: sweep.animationName };
     }) : null;
     await progress.locator(".generation-progress__elapsed").getByText("1秒", { exact: true }).waitFor({ timeout: 3_000 });
     const reduced = target.reducedMotion === "reduce";
@@ -80,7 +80,7 @@ export default async function generationProgress({ page, run, step, login, signe
       const frame = page.getByRole("region", { name: /の生成結果$/u }).locator(".image-generation-frame");
       await frame.locator("img").evaluate(async (image) => { if (!image.complete) await new Promise((resolve) => image.addEventListener("load", resolve, { once: true })); });
       await page.locator(".image-generation-frame.skeleton").waitFor({ state: "detached", timeout: 5_000 });
-      const settled = await frame.evaluate((element) => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, placeholders: document.querySelectorAll(".image-generation-placeholder").length }));
+      const settled = await frame.evaluate((element) => ({ width: parseFloat(getComputedStyle(element).width), height: parseFloat(getComputedStyle(element).height), placeholders: document.querySelectorAll(".image-generation-placeholder").length }));
       expect(settled.placeholders === 0 && settled.width === placeholder.width && settled.height === placeholder.height, `${target.screen}: 完成した画像は仮の枠と同じ大きさで入れ替わるはず: ${JSON.stringify({ placeholder, settled })}`);
       await step(`${target.screen} › 完成 → 仮の枠と同じ ${Math.round(settled.width)}px 四方で画像に入れ替わる`, { screen: target.screen });
     }
