@@ -13,6 +13,11 @@ function jobBlocks(source) {
 const workflowUrl = new URL("../.github/workflows/ci.yml", import.meta.url);
 const workflow = await readFile(workflowUrl, "utf8");
 
+test("Playwright の版はワークフローの env の1か所で固定し、ほかの場所に版を書かない", () => {
+  assert.match(workflow, /^env:\n {2}PLAYWRIGHT_VERSION: \d+\.\d+\.\d+\n/mu);
+  assert.doesNotMatch(workflow, /playwright@\d/u);
+});
+
 test("CI は PR の毎回の push と main への push で始まる", () => {
   const triggers = /^on:\n((?: {2}.*\n)+)/mu.exec(workflow)[1];
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
@@ -88,13 +93,10 @@ test("drive は時間切れでも証跡の evidence だけを短い保存期間�
   });
 });
 
-test("browser-matrix は版を固定した Playwright で WebKit と Chromium を入れ、リリースマトリクスの全行を回して証跡を残す", () => {
+test("browser-matrix は drive と同じ版の Playwright で WebKit と Chromium を入れ、リリースマトリクスの全行を回して証跡を残す", () => {
   const matrix = jobBlocks(workflow).find((job) => job.name === "browser-matrix").body;
   const jobTimeout = Number(/^ {4}timeout-minutes: (\d+)\n/mu.exec(matrix)[1]);
-  const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  const pinned = (body) => /npm install --global playwright@(\d+\.\d+\.\d+)\n/u.exec(body)?.[1];
-  assert.ok(pinned(matrix), "Playwright の版を固定する");
-  assert.equal(pinned(matrix), pinned(drive), "drive と同じ版の Playwright を使う");
+  assert.match(matrix, /npm install --global "playwright@\$\{PLAYWRIGHT_VERSION\}"\n/u, "drive と同じ PLAYWRIGHT_VERSION の版で入れる");
   const install = matrix.indexOf("playwright install --with-deps webkit chromium\n");
   assert.ok(install >= 0, "WebKit と Chromium を依存つきで入れる");
   assert.match(matrix, /NODE_PATH=\$\(npm root -g\)/u);
@@ -217,7 +219,7 @@ test("Drive scenarios は合成モードのシナリオを shard に分けて版
   const scenarios = stepBlock(drive, "Drive scenarios");
   assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}` }, "総数は matrix から数え、直書きしない");
   assert.equal(scenarios.fields.run, 'pnpm drive:ci --shard "$DRIVE_SHARD"');
-  assert.match(drive, /npm install --global playwright@\d+\.\d+\.\d+\n/u, "Playwright は版を固定する");
+  assert.match(drive, /npm install --global "playwright@\$\{PLAYWRIGHT_VERSION\}"\n/u, "Playwright はワークフローの PLAYWRIGHT_VERSION の版で入れる");
   assert.match(drive, /playwright install --with-deps chromium\n/u);
   assert.match(drive, /NODE_PATH=\$\(npm root -g\)/u);
   assert.match(drive, /run: pnpm typegen && pnpm exec tsc -b\n/u);

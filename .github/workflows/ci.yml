@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -103,7 +106,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Playwright and Chromium
         run: |
-          npm install --global playwright@1.63.0
+          npm install --global "playwright@${PLAYWRIGHT_VERSION}"
           playwright install --with-deps chromium
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
       - name: Build workspace packages
@@ -141,7 +144,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Playwright, WebKit, and Chromium
         run: |
-          npm install --global playwright@1.63.0
+          npm install --global "playwright@${PLAYWRIGHT_VERSION}"
           playwright install --with-deps webkit chromium
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
       - name: Build workspace packages

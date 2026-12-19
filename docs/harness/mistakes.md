@@ -312,6 +312,10 @@
 | 2026-12-18 | HIRANO-774 | coverage-counts-excluded | Test ID の網羅を、対象外の行だけでも満たせた（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | unrefreshed-evidence-after-merge | main を取り込んだ後に、先に入った PR #464 で済になった行を未のまま残した（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | vacuous-test | 確認表の検査の試験に、どの入力でも通る主張が1つあった。変異（対象外の網羅の除外、コードフェンスの読み飛ばし、`..` の拒否を消す）で修正前に失敗・修正後に通過を確認（thermos のレビュー） | ルール化待ち HIRANO-767 |
+| 2026-12-19 | HIRANO-772 | row-failure-aborts-report | drive matrix が1行のブラウザ起動の失敗（WebKit 未導入など）で残りの行と表の書き出しを止め、表の「失敗の行」は起こらない状態のための表示になっていた（thermos 両担当と Opus のレビュー）。行ごとに失敗を記録して表を必ず書き、WebKit のない環境で2行が失敗の行、Android の行が成功で残ることを実行で確認 | 記録 |
+| 2026-12-19 | HIRANO-772 | hang-without-timeout | platform-main-flow で画像の読み込みを page.evaluate の中の load だけで待ち、error では解決せず時間切れもなかった（thermos のバグ担当のレビュー）。waitForFunction に時間切れを付けて待つ形にした | 文章のみ: evaluate の中の Promise が必ず解決するかは中身の非同期処理しだいで、静的に判定しにくい |
+| 2026-12-19 | HIRANO-772 | unsynchronized-navigation | ログアウトの応答200を受けた直後に page.goto し、画面のログアウト後の後片付け（端末の下書きの消去と「ログアウトしました。」）を待っていなかった（thermos のバグ担当と Opus のレビュー） | 文章のみ: 操作の後にどの画面の状態を待てば完了かは画面ごとに違い、静的に判定できない |
+| 2026-12-19 | HIRANO-772 | docs-claims-unverified-behavior | リリースマトリクスの表で、確かめていない WebKit の行に日付が入り、Chromium の行は手元の版と CI の確かめ方が混ざっていた（Opus のレビュー）。CI の値に直し、自動の行の結果が「成功」か「失敗（HIRANO-N）」であることを試験で確かめる | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 
