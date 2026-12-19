@@ -119,14 +119,14 @@ function RunsHistory({
           2000年1月1日以降の実在する日付を選び、開始日は終了日と同じ日か、それより前にしてください。
         </AiResultMessage>
       ) : history.state.kind === "loading" ? (
-        <AiResultMessage title="履歴を読み込んでいます…" />
+        <AiResultMessage title="履歴を読み込んでいます…" tone="loading" />
       ) : history.state.kind === "error" ? (
         <AiResultMessage title={historyErrorTitle(history.state.reason)} tone="error">
           <span>{history.state.reason === "unauthorized" ? "再度ログインすると確認できます。" : "接続を確認して、もう一度お試しください。"}</span>
           <button className="secondary-button" type="button" onClick={history.refresh}>もう一度取得する</button>
         </AiResultMessage>
       ) : history.state.page.organizationId !== organizationId || history.state.page.userId !== userId ? (
-        <AiResultMessage title="選択した園の履歴を読み込んでいます…" />
+        <AiResultMessage title="選択した園の履歴を読み込んでいます…" tone="loading" />
       ) : (
         <FilteredHistory
           page={history.state.page}

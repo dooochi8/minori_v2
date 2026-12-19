@@ -106,7 +106,7 @@ export default function Run() {
             現在所属している園の結果だけを表示できます。
           </AiResultMessage>
         ) : detail.state.kind === "loading" ? (
-          <AiResultMessage title="AI結果を読み込んでいます…" />
+          <AiResultMessage title="AI結果を読み込んでいます…" tone="loading" />
         ) : detail.state.kind === "error" ? (
           <DetailErrorMessage reason={detail.state.reason} onRetry={detail.refresh} />
         ) : (

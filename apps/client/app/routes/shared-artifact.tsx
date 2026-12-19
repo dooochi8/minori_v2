@@ -62,7 +62,7 @@ export default function SharedArtifact() {
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
-        {targetGarden !== undefined && detail.state.kind === "ready" ? gardenContext : (
+        {targetGarden !== undefined && detail.state.kind === "ready" ? null : (
           <>
             <SharedArtifactHeading title="共有された成果物" />
             {gardenContext}
@@ -84,7 +84,7 @@ export default function SharedArtifact() {
             <span>現在所属している園の共有だけを表示できます。</span>
           </AiResultMessage>
         ) : detail.state.kind === "loading" ? (
-          <AiResultMessage title="共有を読み込んでいます…" />
+          <AiResultMessage title="共有を読み込んでいます…" tone="loading" />
         ) : detail.state.kind === "revoked" ? (
           <AiResultMessage title="共有を解除しました" tone="success">
             <span>園の職員はこの共有を見られなくなりました。</span>
@@ -94,6 +94,7 @@ export default function SharedArtifact() {
         ) : (
           <SharedArtifactDetail
             share={detail.state.share}
+            context={gardenContext}
             revoking={detail.state.revoking}
             revokeError={detail.state.revokeError}
             onRevoke={detail.revoke}

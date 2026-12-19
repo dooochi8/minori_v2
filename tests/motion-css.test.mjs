@@ -15,6 +15,8 @@ const ANIMATED_SURFACES = [
   ["motion.css", "dialog[open]::backdrop"],
   ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
+  ["ai-results/results.css", ".ai-results-history--swapped"],
+  ["ai-results/results.css", ".ai-results-status[data-tone=\"busy\"]::before"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],
   ["generation-progress.css", ".generation-progress__label::after"],
   ["compose-screen.css", ".compose-layout__result > :not(.text-draft-editor-frame)"],
@@ -102,7 +104,7 @@ test("操作の動きの時間のトークンは上限 300ms を超えず、待�
   const root = motionSheet.rules.find(({ selectors, conditions }) => selectors.includes(":root") && conditions.length === 0);
   assert.ok(root, "motion.css に :root がない");
   const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && property !== "--motion-shimmer");
-  assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-close", "--motion-fast", "--motion-slow", "--motion-stagger"]);
+  assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-close", "--motion-fast", "--motion-slow", "--motion-stagger", "--motion-swap"]);
   assert.equal(new Map(declarations(root.body)).get("--motion-shimmer"), "1.4s");
   for (const [property, value] of tokens) {
     const milliseconds = Number(/^(\d+)ms$/u.exec(value)?.[1]);

@@ -1,6 +1,7 @@
 import { isTextFeatureId, runInputView, type RunInputView, type TextFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { motion, MotionConfig } from "motion/react";
 
 import { SavedImageResult } from "../image-generation/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
@@ -18,6 +19,7 @@ import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
+import { EASE_OUT, MOTION_BASE_SECONDS } from "../motion-tokens";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
   AI_APPS.map((app) => [app.id, app.name]),
@@ -69,6 +71,30 @@ function RefreshRunButton({ action }: { readonly action: AiRunRefreshAction }) {
   );
 }
 
+export type AiResultMessageTone = "neutral" | "empty" | "loading" | "error" | "success";
+
+const MESSAGE_ICONS: Readonly<Partial<Record<AiResultMessageTone, "inbox" | "alert" | "check">>> = {
+  empty: "inbox",
+  error: "alert",
+  success: "check",
+};
+
+const LOADING_ROWS = ["first", "second", "third"] as const;
+
+function LoadingRows() {
+  return (
+    <span className="ai-results-message__skeleton" aria-hidden="true">
+      {LOADING_ROWS.map((row) => (
+        <span className="ai-results-message__skeleton-row" key={row}>
+          <span className="skeleton ai-results-message__skeleton-icon" />
+          <span className="skeleton ai-results-message__skeleton-line" />
+          <span className="skeleton ai-results-message__skeleton-line ai-results-message__skeleton-line--short" />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function AiResultMessage({
   title,
   children,
@@ -78,48 +104,75 @@ export function AiResultMessage({
 }: {
   readonly title: string;
   readonly children?: ReactNode;
-  readonly tone?: "neutral" | "error" | "success";
+  readonly tone?: AiResultMessageTone;
   readonly action?: AiResultMessageLinkAction;
   readonly refresh?: AiRunRefreshAction | undefined;
 }) {
+  const icon = MESSAGE_ICONS[tone];
   return (
-    <section className={`ai-results-message ai-results-message--${tone}`}>
+    <section className={`state-panel ai-results-message ai-results-message--${tone}`} data-tone={tone}>
+      {icon === undefined ? null : <span className="ai-results-message__icon" aria-hidden="true"><LineIcon name={icon} /></span>}
       <div role={tone === "error" ? "alert" : "status"}>
         <h2>{title}</h2>
         {children ? <div className="ai-results-message__body">{children}</div> : null}
       </div>
+      {tone === "loading" ? <LoadingRows /> : null}
       {action ? <Link className="primary-link ai-results-message__action" to={action.to}>{action.label}</Link> : null}
       {refresh ? <RefreshRunButton action={refresh} /> : null}
     </section>
   );
 }
 
+export type RunStatusTone = "ok" | "warn" | "error" | "muted" | "busy";
+
+export function runStatusTone(run: Pick<AiRunRecord, "status" | "settlementStatus">): RunStatusTone {
+  if (run.settlementStatus === "reconciliation_pending") return "warn";
+  if (run.status === "succeeded") return run.settlementStatus === "settled" ? "ok" : "warn";
+  if (run.status === "failed") return "error";
+  if (run.status === "cancelled") return "muted";
+  return "busy";
+}
+
+function runStatusCopy(run: Pick<AiRunRecord, "status" | "settlementStatus">): string {
+  return settlementLabel(run.settlementStatus) ?? (
+    run.status === "succeeded" && run.settlementStatus !== "settled"
+      ? "精算待ち"
+      : statusLabel(run.status)
+  );
+}
+
+export function RunStatusChip({ run }: { readonly run: Pick<AiRunRecord, "status" | "settlementStatus"> }) {
+  const tone = runStatusTone(run);
+  return <span className="chip ai-results-status" data-tone={tone}>{runStatusCopy(run)}</span>;
+}
+
 export function HistoryItemCard({
   item,
   actions,
+  arriving = false,
 }: {
   readonly item: AiRunHistoryItem;
   readonly actions?: ReactNode;
+  readonly arriving?: boolean;
 }) {
-  const stateCopy = settlementLabel(item.settlementStatus) ?? (
-    item.status === "succeeded" && item.settlementStatus !== "settled"
-      ? "精算待ち"
-      : statusLabel(item.status)
-  );
-  const detail = item.title === null ? stateCopy : `${featureLabel(item.featureId)}・${stateCopy}`;
+  const Item = arriving ? motion.li : "li";
   return (
-    <li className={item.pinned ? "ai-results-history__item ai-results-history__item--pinned" : "ai-results-history__item"}>
+    <Item
+      className={item.pinned ? "ai-results-history__item ai-results-history__item--pinned" : "ai-results-history__item"}
+      {...(arriving ? ARRIVING_ROW : {})}
+    >
       <Link
         className="ai-results-history__link"
         to={aiRunDetailPath(item.runId, item.organizationId)}
       >
-        <span className="ai-results-history__icon"><LineIcon name={featureIconName(item.featureId)} /></span>
+        <span className="ai-results-history__icon" data-ai-app={item.featureId}><LineIcon name={featureIconName(item.featureId)} /></span>
         <span className="ai-results-history__body">
           <strong>{item.title ?? featureLabel(item.featureId)}</strong>
           {item.summary === null ? null : <span className="ai-results-history__summary">{item.summary}</span>}
-          <span>
-            {item.pinned ? <span className="ai-results-history__badge">ピン留め</span> : null}
-            {detail}
+          <span className="ai-results-history__state">
+            {item.pinned ? <span className="chip ai-results-history__badge">ピン留め</span> : null}
+            {item.title === null ? null : <>{featureLabel(item.featureId)}<span className="sr-only">・</span></>}
+            <RunStatusChip run={item} />
           </span>
         </span>
         <span className="ai-results-history__meta">
@@ -128,8 +181,19 @@ export function HistoryItemCard({
         </span>
       </Link>
       {actions}
-    </li>
+    </Item>
   );
+}
+
+export const ARRIVING_ROW = {
+  initial: { opacity: 0, y: 12 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: MOTION_BASE_SECONDS, ease: EASE_OUT },
+} as const;
+
+export function useArrivals(keys: readonly string[]): (key: string) => boolean {
+  const [present] = useState(() => new Set(keys));
+  return (key) => !present.has(key);
 }
 
 export function HistoryList({
@@ -138,21 +202,26 @@ export function HistoryList({
   loadingMore,
   onLoadMore,
   renderActions,
+  swapped = false,
 }: {
   readonly items: readonly AiRunHistoryItem[];
   readonly nextCursor: string | null;
   readonly loadingMore: boolean;
   readonly onLoadMore: () => void;
   readonly renderActions?: (item: AiRunHistoryItem) => ReactNode;
+  readonly swapped?: boolean;
 }) {
+  const arriving = useArrivals(items.map((item) => item.runId));
   if (items.length === 0) {
-    return <AiResultMessage title="まだAI結果がありません" action={CHOOSE_AI_APP_ACTION}>AI Appを実行すると、ここに本人の履歴だけが表示されます。</AiResultMessage>;
+    return <AiResultMessage title="まだAI結果がありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>AI Appを実行すると、ここに本人の履歴だけが表示されます。</AiResultMessage>;
   }
   return (
     <>
-      <ul className="ai-results-history" aria-label="AI実行履歴">
-        {items.map((item) => <HistoryItemCard item={item} key={item.runId} actions={renderActions?.(item)} />)}
-      </ul>
+      <MotionConfig reducedMotion="user">
+        <ul className={swapped ? "ai-results-history ai-results-history--swapped" : "ai-results-history"} aria-label="AI実行履歴">
+          {items.map((item) => <HistoryItemCard item={item} key={item.runId} actions={renderActions?.(item)} arriving={arriving(item.runId)} />)}
+        </ul>
+      </MotionConfig>
       {nextCursor !== null ? (
         <button
           className="ai-results-more"
@@ -308,19 +377,13 @@ export function RunDetailView({
   readonly refresh: AiRunRefreshAction;
   readonly context: ReactNode;
 }) {
-  const detailStatus = settlementLabel(run.settlementStatus) ?? (
-    run.status === "succeeded" && run.settlementStatus !== "settled"
-      ? "精算待ち"
-      : statusLabel(run.status)
-  );
   const followUp = runFollowUp(run);
   const feedback = feedbackTarget(run);
   return (
     <>
       <RunDetailHeading title={featureLabel(run.featureId)}>
         <p className="ai-results-detail__status">
-          <span className={`ai-results-status-dot ai-results-status-dot--${run.status}`} aria-hidden="true" />
-          {detailStatus}
+          <RunStatusChip run={run} />
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}
         </p>
         <p className="ai-results-detail__updated">

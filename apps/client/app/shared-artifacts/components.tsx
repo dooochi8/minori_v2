@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { motion, MotionConfig } from "motion/react";
 import type { ActiveTextShare } from "@minori/contracts";
 
-import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
+import { AiResultMessage, ARRIVING_ROW, CHOOSE_AI_APP_ACTION, featureLabel, useArrivals } from "../ai-results/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import type { TextResultView } from "@minori/contracts";
 import { LineIcon, featureIconName } from "../line-icon";
@@ -48,10 +49,30 @@ function sharedArtifactLink(share: ActiveTextShare): string {
 function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
   return (
     <span className="shared-artifacts-meta">
-      <span className={`shared-artifacts-badge shared-artifacts-badge--${share.visibility}`}>{sharedArtifactVisibilityLabel(share.visibility)}</span>
+      <span className={`chip shared-artifacts-badge shared-artifacts-badge--${share.visibility}`} data-tone={share.visibility === "administrators" ? "warn" : undefined}>{sharedArtifactVisibilityLabel(share.visibility)}</span>
       <span className={share.author_display.kind === "active" ? undefined : "shared-artifacts-author--away"}>{sharedArtifactAuthorLabel(share.author_display)}</span>
-      {share.viewer_is_author ? <span className="shared-artifacts-badge">自分の共有</span> : null}
+      {share.viewer_is_author ? <span className="chip shared-artifacts-badge" data-tone="muted">自分の共有</span> : null}
     </span>
+  );
+}
+
+function SharedArtifactRow({ share, arriving }: { readonly share: ActiveTextShare; readonly arriving: boolean }) {
+  const Item = arriving ? motion.li : "li";
+  return (
+    <Item className="ai-results-history__item" {...(arriving ? ARRIVING_ROW : {})}>
+      <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
+        <span className="ai-results-history__icon" data-ai-app={share.feature_id}><LineIcon name={featureIconName(share.feature_id)} /></span>
+        <span className="ai-results-history__body">
+          <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
+          <span>{featureLabel(share.feature_id)}</span>
+          <SharedArtifactMeta share={share} />
+        </span>
+        <span className="ai-results-history__meta">
+          <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
+          <span aria-hidden="true">→</span>
+        </span>
+      </Link>
+    </Item>
   );
 }
 
@@ -68,29 +89,17 @@ export function SharedArtifactList({
   readonly loadMoreError: SharedArtifactError | null;
   readonly onLoadMore: () => void;
 }) {
+  const arriving = useArrivals(items.map((share) => share.id));
   if (items.length === 0) {
-    return <AiResultMessage title="まだ共有はありません" action={CHOOSE_AI_APP_ACTION}>メール返信・製作レシピ・指導要録の下書きエディタで「園内に共有」「管理者に共有」を押すと、ここに表示されます。</AiResultMessage>;
+    return <AiResultMessage title="まだ共有はありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>メール返信・製作レシピ・指導要録の下書きエディタで「園内に共有」「管理者に共有」を押すと、ここに表示されます。</AiResultMessage>;
   }
   return (
     <>
-      <ul className="ai-results-history" aria-label="園の共有一覧">
-        {items.map((share) => (
-          <li className="ai-results-history__item" key={share.id}>
-            <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
-              <span className="ai-results-history__icon"><LineIcon name={featureIconName(share.feature_id)} /></span>
-              <span className="ai-results-history__body">
-                <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
-                <span>{featureLabel(share.feature_id)}</span>
-                <SharedArtifactMeta share={share} />
-              </span>
-              <span className="ai-results-history__meta">
-                <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
-                <span aria-hidden="true">→</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <MotionConfig reducedMotion="user">
+        <ul className="ai-results-history" aria-label="園の共有一覧">
+          {items.map((share) => <SharedArtifactRow share={share} key={share.id} arriving={arriving(share.id)} />)}
+        </ul>
+      </MotionConfig>
       {loadMoreError !== null ? (
         <p className="shared-artifacts-inline-error" role="alert">続きを読み込めませんでした。{sharedArtifactErrorCopy(loadMoreError, "list").hint}</p>
       ) : null}
@@ -194,8 +203,10 @@ export function SharedArtifactDetail({
   revoking,
   revokeError,
   onRevoke,
+  context,
 }: {
   readonly share: ActiveTextShare;
+  readonly context: ReactNode;
   readonly revoking: boolean;
   readonly revokeError: SharedArtifactRevokeError | null;
   readonly onRevoke: () => void;
@@ -211,6 +222,7 @@ export function SharedArtifactDetail({
           共有日時 <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
         </p>
       </SharedArtifactHeading>
+      {context}
       <section className="ai-results-content" aria-labelledby="shared-artifact-content-title">
         <div className="ai-results-content__heading">
           <h2 id="shared-artifact-content-title">共有された内容</h2>

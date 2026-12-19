@@ -28,9 +28,10 @@ type StateFilter = (typeof STATE_FILTERS)[number]["value"];
 interface HistoryFilterValues {
   readonly server: AiRunHistoryFilter;
   readonly state: StateFilter;
+  readonly changed: boolean;
 }
 
-const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all" };
+const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all", changed: false };
 
 function matchesState(item: AiRunHistoryItem, filter: StateFilter): boolean {
   if (filter === "all") return true;
@@ -51,6 +52,7 @@ export interface HistoryFilters {
   readonly server: AiRunHistoryFilter;
   readonly state: StateFilter;
   readonly active: boolean;
+  readonly changed: boolean;
   readonly setFeature: (feature: AiRunFeatureId | null) => void;
   readonly setFrom: (value: string) => void;
   readonly setTo: (value: string) => void;
@@ -62,20 +64,21 @@ export interface HistoryFilters {
 export function useHistoryFilters(): HistoryFilters {
   const [values, setValues] = useState<HistoryFilterValues>(NO_FILTERS);
   const setServer = (change: Partial<AiRunHistoryFilter>) =>
-    setValues((current) => ({ ...current, server: { ...current.server, ...change } }));
+    setValues((current) => ({ ...current, server: { ...current.server, ...change }, changed: true }));
   return {
     server: values.server,
     state: values.state,
     active: hasAiRunHistoryFilter(values.server) || values.server.archived || values.state !== "all",
+    changed: values.changed,
     setFeature: (feature) => setServer({ feature }),
     setFrom: (value) => setServer({ from: dateFromInput(value) }),
     setTo: (value) => setServer({ to: dateFromInput(value) }),
     setArchived: (value) => setServer({ archived: value === "archived" }),
     setState: (value) => {
       const option = STATE_FILTERS.find((item) => item.value === value);
-      if (option) setValues((current) => ({ ...current, state: option.value }));
+      if (option) setValues((current) => ({ ...current, state: option.value, changed: true }));
     },
-    clear: () => setValues(NO_FILTERS),
+    clear: () => setValues({ ...NO_FILTERS, changed: true }),
   };
 }
 
@@ -181,7 +184,7 @@ export function FilteredHistory({
     return (
       <>
         {noticeRegion}
-        <AiResultMessage title="アーカイブした結果はありません">
+        <AiResultMessage title="アーカイブした結果はありません" tone="empty">
           <span>通常の履歴で「アーカイブ」を押すと、ここへ移ります。</span>
           <button className="secondary-button" type="button" onClick={() => filters.setArchived("active")}>通常の履歴を表示</button>
         </AiResultMessage>
@@ -193,7 +196,7 @@ export function FilteredHistory({
     return (
       <>
         {noticeRegion}
-        <AiResultMessage title="条件に合うAI結果がありません">
+        <AiResultMessage title="条件に合うAI結果がありません" tone="empty">
           <span>AI App や期間を変えるか、絞り込みを解除してください。</span>
           <button className="secondary-button" type="button" onClick={filters.clear}>絞り込みを解除</button>
         </AiResultMessage>
@@ -213,16 +216,18 @@ export function FilteredHistory({
           続きの履歴は、下のボタンから確認できます。
         </AiResultMessage>
       ) : exhausted ? (
-        <AiResultMessage title="表示中のAI結果はありません" action={CHOOSE_AI_APP_ACTION}>
+        <AiResultMessage title="表示中のAI結果はありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>
           AI Appを実行すると、ここに本人の履歴だけが表示されます。アーカイブした結果は、下のボタンから確認できます。
         </AiResultMessage>
       ) : filtered.length === 0 && page.items.length > 0 ? (
-        <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません">
+        <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません" tone="empty">
           処理状態の絞り込みを変更してください。
           {page.nextCursor !== null ? "続きの履歴は、下のボタンから確認できます。" : null}
         </AiResultMessage>
       ) : (
         <HistoryList
+          key={filters.state}
+          swapped={filters.changed}
           items={filtered}
           nextCursor={null}
           loadingMore={loadingMore}

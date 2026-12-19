@@ -242,7 +242,7 @@ test("履歴の行は付けたタイトルとピン留めの印を出し、操�
   }));
   assert.match(html, /<strong>運動会のお知らせ<\/strong>/u);
   assert.match(html, /ai-results-history__item--pinned/u);
-  assert.match(html, /<span class="ai-results-history__badge">ピン留め<\/span>メール返信・完了/u);
+  assert.match(html, /<span class="chip ai-results-history__badge">ピン留め<\/span>メール返信<span class="sr-only">・<\/span><span class="chip ai-results-status" data-tone="ok">完了<\/span>/u);
   assert.match(html, /aria-label="運動会のお知らせのピン留めを外す"/u);
   assert.doesNotMatch(html, /aria-pressed/u, "ラベルを切り替えるので押下状態は重ねない");
   assert.match(html, /aria-label="メール返信をピン留め"/u);
