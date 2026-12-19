@@ -92,6 +92,24 @@ export function rememberMailArtifact(artifacts: readonly MailArtifact[], observa
   return [...artifacts, { runId: observation.runId, artifactId: observation.reference }];
 }
 
+export interface MailArtifactChoice {
+  readonly runId: string;
+  readonly order: number;
+}
+
+export interface MailArtifactChoices {
+  readonly currentOrder: number | null;
+  readonly others: readonly MailArtifactChoice[];
+}
+
+export function mailArtifactChoices(artifacts: readonly MailArtifact[], currentRunId: string | null): MailArtifactChoices {
+  const numbered = artifacts.map(({ runId }, index) => ({ runId, order: index + 1 }));
+  return {
+    currentOrder: numbered.find((entry) => entry.runId === currentRunId)?.order ?? null,
+    others: numbered.filter((entry) => entry.runId !== currentRunId),
+  };
+}
+
 export function mailSourceLocation(search: string, runId: string, organizationId: string): string {
   const next = new URLSearchParams(search);
   next.delete("sourceRunId");

@@ -4,7 +4,7 @@ import test from "node:test";
 import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
   attachMailSource, createMailManualEdit, editMailManualField,
-  mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
+  mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, mailArtifactChoices, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
 import { mailGenerationNotice, mailNoticeAction } from "../apps/client/dist/types/app/mail-compose/copy.js";
 import { textRequestRejectionNotice } from "../apps/client/dist/types/app/text-generation/copy.js";
@@ -61,6 +61,15 @@ test("生成後の編集値は共通Editorへ任せ、メール側にはRunとar
   assert.equal(Object.hasOwn(artifacts[0], "text"), false);
   assert.equal(Object.hasOwn(artifacts[0], "draft"), false);
   assert.deepEqual(first.original, original);
+});
+
+test("戻る先の結果は開いた順の番号で示し、いま開いている結果を除き、番号は切り替えても変わらない", () => {
+  const artifacts = ["mail-one", "mail-two", "mail-three"].reduce((list, id) => rememberMailArtifact(list, observe(run(id))), []);
+  assert.deepEqual(mailArtifactChoices(artifacts, "mail-three"), { currentOrder: 3, others: [{ runId: "mail-one", order: 1 }, { runId: "mail-two", order: 2 }] });
+  assert.deepEqual(mailArtifactChoices(artifacts, "mail-one"), { currentOrder: 1, others: [{ runId: "mail-two", order: 2 }, { runId: "mail-three", order: 3 }] });
+  assert.deepEqual(mailArtifactChoices(artifacts, null), { currentOrder: null, others: [{ runId: "mail-one", order: 1 }, { runId: "mail-two", order: 2 }, { runId: "mail-three", order: 3 }] });
+  assert.deepEqual(mailArtifactChoices(artifacts, "mail-waiting"), { currentOrder: null, others: mailArtifactChoices(artifacts, null).others });
+  assert.deepEqual(mailArtifactChoices([], "mail-one"), { currentOrder: null, others: [] });
 });
 
 test("未認可・読込中・旧Runの遅延結果を新しい編集対象として登録しない", () => {

@@ -113,7 +113,7 @@ try {
   assert.deepEqual(JSON.parse(actualDraft.text), inherited); note("explicit-regeneration-seed-preserves-blank-whitespace-newlines", { runId: result.regeneratedRunId, draftId: result.regeneratedDraftId, value: inherited });
   await page.evaluate(() => navigator.clipboard.writeText("対象変更ではコピーしない"));
   const old = await holdDraft(result.regeneratedDraftId); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await old.reached();
-  assert.equal(await page.getByRole("link", { name: `以前の結果の編集へ戻る（${prior.runId}）`, exact: true }).count(), 0);
+  assert.equal(await page.getByRole("navigation", { name: "この画面で保持している編集" }).locator(`a[href*="runId=${encodeURIComponent(prior.runId)}"]`).count(), 0);
   await page.goto(prior.runUrl);
   await page.waitForFunction((id) => new URL(location.href).searchParams.get("runId") === id, prior.runId); old.release(); await values(inherited); await old.close();
   const returnedDraft = await readActual(`/api/v1/drafts/${prior.draftId}`);

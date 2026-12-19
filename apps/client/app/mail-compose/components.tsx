@@ -13,7 +13,7 @@ import { TextClientError } from "../text-generation/client";
 import { mailGenerationNotice } from "./copy";
 import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
-import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
+import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailArtifactChoices, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
@@ -289,7 +289,8 @@ export function MailComposeForm({
     observation.kind !== "acceptance_unknown" && observation.kind !== "settlement_unknown" && (!hasSource || sourceScopeReady) &&
     ((generation.runId === null && generation.state.kind === "idle") || terminalRun) &&
     (observation.kind !== "completed" || mailEditorCanSwitch(readyEditor, editorTarget, editorNeedsSave));
-  const otherArtifacts = visibleArtifacts.filter((entry) => entry.runId !== generation.runId);
+  const artifactChoices = mailArtifactChoices(visibleArtifacts, generation.runId);
+  const otherArtifacts = artifactChoices.others;
   const manualHasContent = subject.length > 0 || body.length > 0;
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
@@ -579,7 +580,7 @@ export function MailComposeForm({
           }} />
         </fieldset> : null}
 
-        {!generation.busy && editorCanSwitch && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
+        {!generation.busy && editorCanSwitch && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。{otherArtifacts.length > 0 ? `結果には、この画面で開いた順に番号を付けています。${artifactChoices.currentOrder === null ? "" : `いまは${artifactChoices.currentOrder}つ目の結果を開いています。`}` : null}</p>{otherArtifacts.map(({ runId, order }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>{order}つ目の結果の編集へ戻る</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
 
         {hasSource && manualActive ? (
           <MailSourcePanel
