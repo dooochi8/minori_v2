@@ -16,6 +16,7 @@ import {
   withdrawConsentRecord,
 } from "./model";
 import { PhraseText } from "../phrase-text";
+import { BrandLink } from "../brand-mark";
 import "./styles.css";
 
 const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
@@ -98,7 +99,7 @@ export function ConsentGate({
   return (
     <main className="session-entry" aria-labelledby="consent-title">
       <section className="session-entry__card consent-gate">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         <h1 id="consent-title"><PhraseText phrases={["利用規約と", "プライバシー", "ポリシーへの", "同意"]} /></h1>
         <p>続けて使うには、次の文書の最新版に同意してください。同意するまで、AIの実行などの操作はできません。</p>
         <form onSubmit={submit} noValidate>
