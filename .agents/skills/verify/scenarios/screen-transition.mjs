@@ -166,8 +166,10 @@ export default async function screenTransition({ page, step, login, signedInHome
     });
     expect(look.text === `${file.suggestedFilename()} のダウンロードを始めました。`, `お知らせの文言が違う: ${look.text}`);
     expect(look.name === "motion-drop, motion-fade-out" && look.duration === `${BASE}, ${CLOSE}` && look.delay === `0s, ${NOTICE_HOLD_MS / 1000}s`, `お知らせは上から入り ${NOTICE_HOLD_MS / 1000} 秒後に消えるはず: ${JSON.stringify(look)}`);
+    const NOTICE = ".export-panel__message .passing-status";
+    await page.waitForFunction((selector) => Number(getComputedStyle(document.querySelector(selector)).opacity) === 1, NOTICE, { timeout: 1_000 });
     const startedAt = Date.now();
-    await page.waitForFunction((selector) => Number(getComputedStyle(document.querySelector(selector)).opacity) === 0, ".export-panel__message .passing-status", { timeout: NOTICE_HOLD_MS + NOTICE_SLACK_MS });
+    await page.waitForFunction((selector) => Number(getComputedStyle(document.querySelector(selector)).opacity) === 0, NOTICE, { timeout: NOTICE_HOLD_MS + NOTICE_SLACK_MS });
     const goneAfter = Date.now() - startedAt;
     expect(goneAfter >= NOTICE_HOLD_MS - NOTICE_SLACK_MS, `お知らせが ${goneAfter}ms で早く消えた`);
     await step(`runs › ボタン「書き出す」${round} 回目 → 「ダウンロードを始めました」が上から入り、約 ${(goneAfter / 1000).toFixed(1)} 秒で消える（文言は読み上げ用に残る）`, { screen: "runs", fullPage: false });
