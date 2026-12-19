@@ -207,7 +207,7 @@ export function IllustComposeForm({
           {generation.state.kind === "submitting" ? <AiResultMessage title="イラストの生成を受け付けています">送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
           {generation.state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
           {generation.state.kind === "ready" ? <>
-            {generation.state.run.status === "succeeded" && generation.state.run.result?.kind === "image" ? <h2>保存したイラスト</h2> : null}
+            {generation.state.run.status === "succeeded" && generation.state.run.result?.kind === "image" ? <h2 className="image-generation-heading">保存したイラスト</h2> : null}
             <RunStateSummary run={generation.state.run} />
             <button className="compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && generation.state.observing}>状態を再確認</button>
           </> : null}

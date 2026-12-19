@@ -209,7 +209,7 @@
 - モジュール: `apps/client/app/routes/nurie.tsx`
 - 専用部品: `apps/client/app/nurie-compose/components.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/arriving-rows.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/image-generation/availability-notice.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/image-generation/copy.ts`、`apps/client/app/line-icon.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
-- 見出し: `ぬりえの生成`、`ぬりえの題材を入力`、`確認してから、ぬりえを1枚生成します`、`個人情報の確認`、`入力内容を確認しました`
+- 見出し: `ぬりえの生成`、`ぬりえの題材を入力`、`確認してから、ぬりえを1枚生成します`、`個人情報の確認`、`入力内容を確認しました`、`保存したぬりえ`
 - ボタン: `確認して続ける`、`確認へ進む`、`状態を再確認`、`入力に戻る`
 - ラベル: `テーマ 必須 描くものの名前だけを書きます。`、`対象年齢 必須 線の太さと細かさはこの年齢に合わせます。`
 - aria-label: —

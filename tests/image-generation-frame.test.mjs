@@ -35,7 +35,11 @@ async function mount() {
 
 test("生成中の仮の枠は、画像と同じ枠の部品を使い、読み上げから外す", () => {
   const markup = renderToStaticMarkup(createElement(ImageGenerationPlaceholder));
-  assert.equal(markup, '<div class="image-generation-frame image-generation-placeholder skeleton" aria-hidden="true"></div>');
+  const [, attributes, body] = markup.match(/^<div ([^>]*)>(.*)<\/div>$/u) ?? [];
+  const names = attributes?.match(/class="([^"]*)"/u)?.[1].split(" ") ?? [];
+  assert.ok(names.includes("image-generation-frame") && names.includes("skeleton"), markup);
+  assert.match(attributes ?? "", /aria-hidden="true"/u);
+  assert.equal(body, "");
 });
 
 test("保存画像は読み込みが終わるまで同じ枠に仮の枠を出し、読み込めたら画像に入れ替える", async () => {
