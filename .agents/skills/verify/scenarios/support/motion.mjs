@@ -4,12 +4,25 @@ export function settleMotion(page) {
   return page.evaluate(async (rounds) => {
     const running = () => document.getAnimations()
       .filter((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    const describe = (animation) => {
+      const target = animation.effect?.target;
+      const name = animation.transitionProperty ?? animation.animationName ?? animation.id ?? "";
+      const where = target ? `${target.tagName?.toLowerCase() ?? "?"}${target.id ? `#${target.id}` : ""}${String(target.className?.baseVal ?? target.className ?? "").split(/\s+/u).filter(Boolean).map((item) => `.${item}`).join("")}${animation.effect?.pseudoElement ?? ""}` : "?";
+      return `${animation.constructor?.name ?? "Animation"} ${name} @ ${where} ${animation.effect?.getComputedTiming().endTime}ms`;
+    };
+    const trail = [];
     for (let round = 0; round < rounds; round += 1) {
       const animations = running();
       if (animations.length === 0) return;
+      const kinds = new Map();
+      for (const animation of animations) {
+        const key = describe(animation);
+        kinds.set(key, (kinds.get(key) ?? 0) + 1);
+      }
+      trail.push(`${round + 1} 回目 ${animations.length} 本: ${[...kinds].slice(0, 6).map(([key, count]) => `${key} ×${count}`).join(" / ")}`);
       await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
     }
-    throw new Error(`${rounds} 回待っても有限のアニメーションが動き続けている`);
+    throw new Error(`${rounds} 回待っても有限のアニメーションが動き続けている\n${trail.join("\n")}`);
   }, SETTLE_ROUNDS);
 }
 
