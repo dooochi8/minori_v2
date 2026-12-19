@@ -8,7 +8,7 @@ export function BrandMark({ className }: { readonly className: string }) {
 
 export function BrandLink({ size }: { readonly size: "large" | "compact" }) {
   return (
-    <a className={`brand brand--${size} touch-target`} href="/" aria-label="minori">
+    <a className={size === "large" ? "brand brand--large touch-target" : "brand touch-target"} href="/" aria-label="minori">
       <BrandMark className="brand__mark" />
     </a>
   );

@@ -681,8 +681,15 @@ button:active:not(:disabled),
   }
 }
 
+@media (min-width: 801px) {
+  .registration-intro > .brand { margin-bottom: auto; padding-bottom: 2.5rem; }
+  .registration-intro .brand__mark { height: 4.5rem; }
+}
+
 @media (max-width: 480px) {
   .registration-shell { --registration-shell-space: 1.1rem; }
 
   .registration-intro { padding: 1.25rem 1rem; }
+  .registration-intro > .brand { margin-bottom: 1rem; }
+  .registration-intro .brand__mark { height: 2.5rem; }
 }

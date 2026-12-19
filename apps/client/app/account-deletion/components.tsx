@@ -12,8 +12,8 @@ import {
   formatDeletionDeadline,
   requestAccountDeletion,
 } from "./model";
-import "./styles.css";
 import { BrandLink } from "../brand-mark";
+import "./styles.css";
 
 type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 

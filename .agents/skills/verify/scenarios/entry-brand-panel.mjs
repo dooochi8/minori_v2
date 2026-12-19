@@ -1,3 +1,5 @@
+import { contrastRatio } from "./support/contrast.mjs";
+
 export const feature = "auth";
 export const screens = ["login", "register", "verify-email", "legal", "invitation", "home", "not-found"];
 export const initialSessionStorage = Object.freeze({});
@@ -29,26 +31,16 @@ function brandState(page) {
   });
 }
 
-function panelState(page) {
-  return page.locator(".registration-intro").evaluate((panel) => {
-    const channel = (value) => {
-      const scaled = value / 255;
-      return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
-    };
-    const luminance = (color) => {
-      const [red, green, blue] = color.match(/[\d.]+/gu).map(Number);
-      return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-    };
-    const contrast = (foreground, background) => {
-      const [light, dark] = [luminance(foreground), luminance(background)].sort((first, second) => second - first);
-      return (light + 0.05) / (dark + 0.05);
-    };
-    const background = getComputedStyle(panel).backgroundColor;
-    const texts = [...panel.querySelectorAll("h1, p, a")]
-      .filter((element) => element.textContent.trim().length > 0)
-      .map((element) => ({ text: element.textContent.trim().slice(0, 12), ratio: Math.round(contrast(getComputedStyle(element).color, background) * 100) / 100 }));
-    return { background, decoration: getComputedStyle(panel, "::before").content, lowest: texts.sort((first, second) => first.ratio - second.ratio)[0] };
-  });
+async function panelState(page) {
+  const panel = await page.locator(".registration-intro").evaluate((element) => ({
+    background: getComputedStyle(element).backgroundColor,
+    decoration: getComputedStyle(element, "::before").content,
+    texts: [...element.querySelectorAll("h1, p, a")]
+      .filter((child) => child.textContent.trim().length > 0)
+      .map((child) => ({ text: child.textContent.trim().slice(0, 12), color: getComputedStyle(child).color })),
+  }));
+  const ratios = panel.texts.map(({ text, color }) => ({ text, ratio: Math.round(contrastRatio(color, panel.background) * 100) / 100 }));
+  return { background: panel.background, decoration: panel.decoration, lowest: ratios.sort((first, second) => first.ratio - second.ratio)[0] ?? null };
 }
 
 async function openScreen(page, target) {
@@ -70,6 +62,7 @@ export default async function entryBrandPanel({ page, step, expect }) {
         const panel = await panelState(page);
         expect(panel.background !== "rgba(0, 0, 0, 0)", `${target.path} の左の面に色がない`);
         expect(panel.decoration === "none", `${target.path} に飾りの塊（::before）が残っている: ${panel.decoration}`);
+        expect(panel.lowest !== null, `${target.path} の面に文字がない`);
         expect(panel.lowest.ratio >= MIN_TEXT_CONTRAST, `${target.path} の面の文字のコントラストが ${MIN_TEXT_CONTRAST} 未満: ${JSON.stringify(panel.lowest)}`);
         await step(`${colorScheme} 幅${viewport.width}px で ${target.path} → マークのロゴと日だまりの面、面の文字の最小コントラスト ${panel.lowest.ratio}`, { screen: target.screen, fullPage: false });
       }

@@ -175,7 +175,7 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
     }
     assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-surface")) >= 3);
     assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-bg")) >= 3);
-    for (const background of ["--app-bg", "--app-surface", "--app-surface-soft"]) {
+    for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--color-accent-weak"]) {
       assert.ok(contrastRatio(cssColor(theme, "--app-focus"), cssColor(theme, background)) >= 3);
     }
   }

@@ -4,9 +4,9 @@ import { useParams } from "react-router";
 
 import { LEGAL_DOCUMENT_BODIES, type LegalBlock, type LegalInline, type LegalSection } from "../legal/documents";
 import { PhraseText } from "../phrase-text";
+import { BrandLink } from "../brand-mark";
 import "../consent/styles.css";
 import "../legal/styles.css";
-import { BrandLink } from "../brand-mark";
 
 const TITLE_PHRASES: Record<ConsentDocumentKind, readonly string[]> = {
   terms: ["利用規約"],

@@ -2,9 +2,9 @@ import { CONSENT_DOCUMENTS } from "@minori/contracts";
 
 import { PhraseText } from "../phrase-text";
 import { CONTACT_ADDRESS, CONTACT_MAILTO, SUPPORT_COMPOSE_MAILTO, SUPPORT_MAIL_ITEMS, SUPPORT_PRIVACY_NOTE } from "../support/contact";
+import { BrandLink } from "../brand-mark";
 import "../legal/styles.css";
 import "../support/styles.css";
-import { BrandLink } from "../brand-mark";
 
 export function meta() {
   return [

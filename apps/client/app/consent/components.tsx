@@ -16,8 +16,8 @@ import {
   withdrawConsentRecord,
 } from "./model";
 import { PhraseText } from "../phrase-text";
-import "./styles.css";
 import { BrandLink } from "../brand-mark";
+import "./styles.css";
 
 const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
 

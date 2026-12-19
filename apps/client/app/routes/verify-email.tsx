@@ -78,7 +78,7 @@ export default function VerifyEmail() {
           </p>
         ) : state.kind === "verified" ? (
           <div className="verification-result" role="status">
-            <span aria-hidden="true"><CheckMark className="verification-result__check" drawn /></span>
+            <span><CheckMark className="verification-result__check" drawn /></span>
             <h2>確認が完了しました</h2>
             <p>メールアドレスを確認しました。ログインしてminoriを始められます。</p>
             <a className="primary-link" href={state.continueTo === "/" ? "/login" : state.continueTo}>
