@@ -26,7 +26,8 @@ function thumbOf(fieldset) {
     const sliding = document.getAnimations()
       .filter((animation) => animation instanceof CSSTransition && animation.effect?.target === element && animation.effect.pseudoElement === "::before")
       .map((animation) => ({ property: animation.transitionProperty, duration: animation.effect.getComputedTiming().duration }));
-    return { translate: style.translate, duration: style.transitionDuration, sliding };
+    const transitions = document.getAnimations().filter((animation) => animation instanceof CSSTransition).length;
+    return { translate: style.translate, duration: style.transitionDuration, sliding, transitions };
   });
 }
 
@@ -141,11 +142,10 @@ export default async function managementHidamari({ page, context, step, login, s
   await themes.getByText("システム", { exact: true }).click();
   await page.locator("html[data-theme=system]").waitFor({ state: "attached" });
   const reducedSliding = await thumbOf(themes);
-  const reducedTransitions = await page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition).length);
-  expect(reducedTransitions === 0, `reduce では表示テーマを替えても遷移を1本も作らないはず（継承する色が祖先から1段ずつ遷移し直すと、待ちが DOM の深さぶん続く）: ${reducedTransitions} 本`);
+  expect(reducedSliding.transitions === 0, `reduce では表示テーマを替えても遷移を1本も作らないはず（継承する色が祖先から1段ずつ遷移し直すと、待ちが DOM の深さぶん続く）: ${reducedSliding.transitions} 本`);
   await settleMotion(page);
   const reducedThumb = await thumbOf(themes);
-  expect(reducedSliding.sliding.length === 0 && reducedThumb.translate === before.translate, `reduce ではつまみを滑らせず位置だけ替えるはず: ${JSON.stringify({ reducedSliding, reducedThumb })}`);
+  expect(reducedThumb.translate === before.translate, `reduce ではつまみの位置だけ替えるはず: ${JSON.stringify({ reducedSliding, reducedThumb })}`);
   await step("settings › reduce で表示テーマ「システム」→ つまみは滑らずに移る", { screen: "settings" });
   await page.emulateMedia({ reducedMotion: "no-preference" });
 

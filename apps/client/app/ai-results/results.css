@@ -376,8 +376,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ai-results-history { animation-name: motion-fade; }
-  .ai-results-history__item,
-  .ai-results-more { transition-duration: 0s; }
   .ai-results-history__item:has(> .ai-results-history__link:hover),
   .ai-results-history__item:has(> .ai-results-history__link:active:not(:disabled):not([aria-disabled="true"])) { transform: none; }
 }
