@@ -6,6 +6,7 @@ import { LEGAL_DOCUMENT_BODIES, type LegalBlock, type LegalInline, type LegalSec
 import { PhraseText } from "../phrase-text";
 import "../consent/styles.css";
 import "../legal/styles.css";
+import { BrandLink } from "../brand-mark";
 
 const TITLE_PHRASES: Record<ConsentDocumentKind, readonly string[]> = {
   terms: ["利用規約"],
@@ -89,7 +90,7 @@ export default function Legal() {
   return (
     <main className="session-entry" aria-labelledby="legal-title">
       <article className="session-entry__card legal-document">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         {isConsentDocumentKind(kind) ? (
           <DocumentBody kind={kind} />
         ) : (

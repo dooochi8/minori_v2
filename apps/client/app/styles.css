@@ -67,34 +67,22 @@ h1, h2, h3 {
   align-items: center;
 }
 
-.registration-intro { position: relative; }
-.registration-intro h1 { max-width: 10ic; font-size: var(--font-size-display); line-height: 1.11; }
-
-.registration-intro::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: min(43vw, 28rem);
-  aspect-ratio: 1;
-  left: -22%;
-  top: -21%;
-  border-radius: var(--radius-blob);
-  background: var(--gradient-entry);
-  transform: rotate(15deg);
+.registration-intro {
+  min-width: 0;
+  align-self: stretch;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-card);
+  background: var(--color-accent-weak);
 }
 
-.brand {
-  display: inline-block;
-  margin-bottom: clamp(3rem, 10vh, 7rem);
-  color: var(--app-heading);
-  font-family: var(--font-english);
-  font-size: 1.35rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-decoration: none;
-}
-
-.brand--compact { margin-bottom: 3rem; }
+.registration-intro h1 { max-width: 10ic; font-size: var(--font-size-page-title); line-height: 1.2; }
+.registration-intro .lede,
+.registration-intro .security-note,
+.registration-intro .eyebrow { color: var(--app-ink); }
+.registration-intro .lede { margin: 1rem 0 1.25rem; }
+.registration-intro > :last-child { margin-bottom: 0; }
 
 .touch-target { position: relative; }
 
@@ -146,16 +134,15 @@ h1 > span:not(.phrase-text) {
   font-size: 0.82rem;
 }
 
-.security-note span {
+.security-note__check {
   flex: 0 0 auto;
   width: 1.65rem;
   height: 1.65rem;
-  display: grid;
-  place-items: center;
+  padding: 0.35rem;
   border-radius: var(--radius-round);
   color: var(--app-on-accent);
   background: var(--status-success);
-  font-weight: 800;
+  stroke-width: 2;
 }
 
 .security-note p { margin: 0; line-height: 1.65; }
@@ -346,8 +333,9 @@ input:disabled {
   border-radius: var(--radius-round);
   color: var(--app-on-accent);
   background: var(--status-success);
-  font-size: 1.5rem;
 }
+
+.verification-result__check { width: 1.75rem; height: 1.75rem; stroke-width: 2; }
 
 .verification-result h2 { margin: 0; }
 
@@ -409,9 +397,6 @@ input:disabled {
 }
 
 .skip-link:focus-visible { transform: translateY(env(safe-area-inset-top)); }
-
-.app-shell .brand,
-.session-entry .brand { color: var(--app-heading); }
 
 .app-shell .eyebrow,
 .app-shell .step-label,
@@ -692,22 +677,15 @@ button:active:not(:disabled),
 @media (max-width: 800px) {
   .registration-shell {
     grid-template-columns: 1fr;
-    gap: 2.5rem;
+    gap: 1.25rem;
   }
 
-  .brand { margin-bottom: 4rem; }
-
-  .registration-intro::before {
-    width: 76vw;
-    left: -32%;
-  }
 }
 
 @media (max-width: 480px) {
   .registration-shell { --registration-shell-space: 1.1rem; }
 
-  .registration-intro { padding: 1rem 0.35rem 0; }
 
-  .registration-intro h1 { font-size: var(--font-size-display-compact); }
+  .registration-intro { padding: 1.25rem 1rem; }
 
 }

@@ -1,11 +1,12 @@
 import { signedOutOnly, type SignedOutOnlyControls, type SignedOutSession } from "../app-shell";
 import { PhraseText } from "../phrase-text";
+import { BrandLink } from "../brand-mark";
 
 function SignedOutInvitation({ session, hasToken }: { session: SignedOutSession; hasToken: boolean }) {
   return (
     <main className="session-entry" aria-labelledby="invitation-title">
       <section className="session-entry__card">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         <h1 id="invitation-title"><PhraseText phrases={["園への", "招待が", "あります"]} /></h1>
         {session.message ? <p className="form-message form-message--accepted" role="status">{session.message}</p> : null}
         {hasToken ? (

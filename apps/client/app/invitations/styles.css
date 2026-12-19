@@ -346,7 +346,7 @@
   width: min(100%, 38rem);
   padding: clamp(1.2rem, 3vw, 2rem);
   border: 1px solid var(--app-line);
-  border-radius: 1.35rem;
+  border-radius: var(--radius-card);
   background: var(--app-surface);
 }
 

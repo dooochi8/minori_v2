@@ -4,6 +4,7 @@ import { PhraseText } from "../phrase-text";
 import { CONTACT_ADDRESS, CONTACT_MAILTO, SUPPORT_COMPOSE_MAILTO, SUPPORT_MAIL_ITEMS, SUPPORT_PRIVACY_NOTE } from "../support/contact";
 import "../legal/styles.css";
 import "../support/styles.css";
+import { BrandLink } from "../brand-mark";
 
 export function meta() {
   return [
@@ -16,7 +17,7 @@ export default function Support() {
   return (
     <main className="session-entry" aria-labelledby="support-title">
       <article className="session-entry__card legal-document support-page">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         <h1 id="support-title">サポート</h1>
         <p>使い方のご相談や不具合のお知らせは、メールで受け付けています。ログインできないときも、こちらへご連絡ください。</p>
 

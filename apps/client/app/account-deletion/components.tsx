@@ -13,6 +13,7 @@ import {
   requestAccountDeletion,
 } from "./model";
 import "./styles.css";
+import { BrandLink } from "../brand-mark";
 
 type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 
@@ -182,7 +183,7 @@ export function DeletionPendingGate({
   return (
     <main className="session-entry" aria-labelledby="deletion-pending-title">
       <section className="session-entry__card">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         <h1 id="deletion-pending-title"><PhraseText phrases={["アカウントの", "削除の", "手続き中です"]} /></h1>
         {state.kind === "loading" ? <p role="status">削除の予定を確認しています…</p> : null}
         {state.kind === "unavailable" ? (

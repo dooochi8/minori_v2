@@ -7,6 +7,8 @@ import { useSearchParams } from "react-router";
 import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
+import { BrandLink } from "../brand-mark";
+import { CheckMark } from "../check-mark";
 
 const VERIFICATION_RESPONSE_LIMITS = {
   maxBytes: 32 * 1024,
@@ -65,9 +67,7 @@ export default function VerifyEmail() {
   return (
     <main className="verification-shell">
       <section className="verification-card" aria-labelledby="verify-title">
-        <a className="brand brand--compact touch-target" href="/">
-          minori
-        </a>
+        <BrandLink size="compact" />
         <h1 id="verify-title" className="verification-title">
           <PhraseText phrases={["メールアドレスを", "確認"]} />
         </h1>
@@ -78,7 +78,7 @@ export default function VerifyEmail() {
           </p>
         ) : state.kind === "verified" ? (
           <div className="verification-result" role="status">
-            <span aria-hidden="true">✓</span>
+            <span aria-hidden="true"><CheckMark className="verification-result__check" drawn /></span>
             <h2>確認が完了しました</h2>
             <p>メールアドレスを確認しました。ログインしてminoriを始められます。</p>
             <a className="primary-link" href={state.continueTo === "/" ? "/login" : state.continueTo}>
