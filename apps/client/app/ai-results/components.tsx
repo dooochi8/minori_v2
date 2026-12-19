@@ -191,29 +191,35 @@ export function HistoryList({
 export function RunStateSummary({
   run,
   refresh,
+  imageHeading,
 }: {
   readonly run: AiRunRecord;
   readonly refresh?: AiRunRefreshAction | undefined;
+  readonly imageHeading?: string;
 }) {
   const pending = run.settlementStatus === "reconciliation_pending";
   if (run.status === "succeeded" && run.result !== null) {
     const result = run.result;
-    return <>
-      {pending ? (
-        <AiResultMessage title="精算確認待ち" refresh={refresh}>
-          {result.kind === "image" ? "保存済みの画像を表示しています。" : "確定した結果本文を表示しています。"}利用状況の精算を確認中です。
-        </AiResultMessage>
-      ) : null}
-      {result.kind === "image" ? (
+    const settlementNotice = pending ? (
+      <AiResultMessage title="精算確認待ち" refresh={refresh}>
+        {result.kind === "image" ? "保存済みの画像を表示しています。" : "確定した結果本文を表示しています。"}利用状況の精算を確認中です。
+      </AiResultMessage>
+    ) : null;
+    if (result.kind === "image") {
+      return <>
+        {imageHeading === undefined ? null : <h2 className="image-generation-heading">{imageHeading}</h2>}
         <SavedImageResult key={result.fileId} result={result} label={`${featureLabel(run.featureId)}の生成結果`} />
-      ) : (
-        <section className="ai-results-content" aria-labelledby="ai-result-content-title">
-          <div className="ai-results-content__heading">
-            <h2 id="ai-result-content-title">結果本文</h2>
-          </div>
-          <TextResultBody featureId={run.featureId} content={result.content} />
-        </section>
-      )}
+        {settlementNotice}
+      </>;
+    }
+    return <>
+      {settlementNotice}
+      <section className="ai-results-content" aria-labelledby="ai-result-content-title">
+        <div className="ai-results-content__heading">
+          <h2 id="ai-result-content-title">結果本文</h2>
+        </div>
+        <TextResultBody featureId={run.featureId} content={result.content} />
+      </section>
     </>;
   }
   if (run.outcome?.kind === "refused") {

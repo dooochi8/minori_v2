@@ -1,11 +1,8 @@
 import { useState } from "react";
 
-import { Link } from "react-router";
-
-import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
-import { ImageGenerationPlaceholder } from "../image-generation/components";
 import { useImageGeneration } from "../image-generation/hooks";
+import { ImageGenerationResultPanel } from "../image-generation/result-panel";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
@@ -14,7 +11,6 @@ import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
 import { GardenSelector } from "../garden-selector";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
-import { GenerationProgress } from "../generation-progress";
 import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
 
@@ -169,24 +165,7 @@ export function NurieComposeForm({
             </button>
           </section>
         </form>
-        <div className="compose-layout__result nurie-compose-result" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
-          {generation.generating ? <GenerationProgress label="画像を作っています" /> : null}
-          {generation.generating ? <ImageGenerationPlaceholder /> : null}
-          {generation.state.kind === "submitting" ? <AiResultMessage title="ぬりえの生成を受け付けています">送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
-          {generation.state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
-          {generation.state.kind === "ready" ? <>
-            {generation.state.run.status === "succeeded" && generation.state.run.result?.kind === "image" ? <h2 className="image-generation-heading">保存したぬりえ</h2> : null}
-            <RunStateSummary run={generation.state.run} />
-            <button className="compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && generation.state.observing}>状態を再確認</button>
-          </> : null}
-          {generation.state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">同じ入力を再送せず、状態やAI結果の履歴を確認してください。
-            {generation.state.runId !== null ? <button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
-            <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link>
-          </AiResultMessage> : null}
-          {generation.state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{generation.state.message}
-            {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
-          </AiResultMessage> : null}
-        </div>
+        <ImageGenerationResultPanel featureId="nurie" generation={generation} />
       </div>
       <ComposeLeaveDialog {...imageLeaveDialogCopy.nurie} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>

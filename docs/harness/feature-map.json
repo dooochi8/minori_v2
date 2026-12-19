@@ -626,6 +626,7 @@
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
+        "apps/client/app/image-generation/result-panel.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -637,13 +638,11 @@
           "ぬりえの題材を入力",
           "確認してから、ぬりえを1枚生成します",
           "個人情報の確認",
-          "入力内容を確認しました",
-          "保存したぬりえ"
+          "入力内容を確認しました"
         ],
         "buttons": [
           "確認して続ける",
           "確認へ進む",
-          "状態を再確認",
           "入力に戻る"
         ],
         "labels": [
@@ -652,8 +651,7 @@
         ],
         "ariaLabels": [],
         "links": [
-          "/",
-          "/runs"
+          "/"
         ]
       }
     },
@@ -693,6 +691,7 @@
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
+        "apps/client/app/image-generation/result-panel.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -704,13 +703,11 @@
           "イラストの題材を入力",
           "確認してから、イラストを1枚生成します",
           "個人情報の確認",
-          "入力内容を確認しました",
-          "保存したイラスト"
+          "入力内容を確認しました"
         ],
         "buttons": [
           "確認して続ける",
           "確認へ進む",
-          "状態を再確認",
           "入力に戻る"
         ],
         "labels": [
@@ -719,8 +716,7 @@
         ],
         "ariaLabels": [],
         "links": [
-          "/",
-          "/runs"
+          "/"
         ]
       }
     },
@@ -1895,6 +1891,24 @@
         "labels": [],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/image-generation/result-panel.tsx",
+      "usedBy": [
+        "illust",
+        "nurie"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "状態を再確認"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/runs"
+        ]
       }
     },
     {

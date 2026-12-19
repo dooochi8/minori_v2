@@ -1,0 +1,37 @@
+import { Link } from "react-router";
+
+import { AiResultMessage, RunStateSummary } from "../ai-results/components";
+import { GenerationProgress } from "../generation-progress";
+import { ImageGenerationPlaceholder } from "./components";
+import { imageResultCopy } from "./copy";
+import type { useImageGeneration } from "./hooks";
+import type { ImageFeatureId } from "./model";
+
+export function ImageGenerationResultPanel({ featureId, generation }: {
+  readonly featureId: ImageFeatureId;
+  readonly generation: Pick<ReturnType<typeof useImageGeneration>, "state" | "busy" | "generating" | "runId" | "refresh">;
+}) {
+  const copy = imageResultCopy[featureId];
+  const { state } = generation;
+  return (
+    <div className="compose-layout__result image-generation-panel" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
+      {generation.generating ? <>
+        <GenerationProgress label="画像を作っています" />
+        <ImageGenerationPlaceholder />
+      </> : null}
+      {state.kind === "submitting" ? <AiResultMessage title={copy.submittingTitle}>送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
+      {state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
+      {state.kind === "ready" ? <>
+        <RunStateSummary run={state.run} imageHeading={copy.savedHeading} />
+        <button className="compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && state.observing}>状態を再確認</button>
+      </> : null}
+      {state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">同じ入力を再送せず、状態やAI結果の履歴を確認してください。
+        {state.runId !== null ? <button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
+        <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link>
+      </AiResultMessage> : null}
+      {state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{state.message}
+        {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
+      </AiResultMessage> : null}
+    </div>
+  );
+}

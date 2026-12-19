@@ -1,6 +1,8 @@
 .image-generation-result { min-width: 0; margin-top: 1rem; }
-.image-generation-heading { margin: 0; font-size: var(--font-size-card-title); line-height: 1.5; }
-.generation-progress:has(+ .image-generation-placeholder) { min-height: calc(var(--font-size-card-title) * 1.5); }
+.image-generation-panel { --image-generation-head-line: 1.5; --image-generation-head-block: calc(var(--font-size-card-title) * var(--image-generation-head-line)); }
+.image-generation-panel > .generation-progress { min-height: var(--image-generation-head-block); }
+.image-generation-panel > .compose-copy { justify-self: start; }
+.image-generation-heading { margin: 0; font-size: var(--font-size-card-title); line-height: var(--image-generation-head-line); }
 .image-generation-frame { position: relative; display: block; width: 100%; max-width: 38rem; aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: var(--radius-control); background: var(--color-surface); box-shadow: var(--shadow-card); transition: background-color var(--motion-base) var(--ease-out); }
 .image-generation-frame.skeleton { border-radius: var(--radius-control); background: var(--color-surface-soft); }
 .image-generation-frame img { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity var(--motion-base) var(--ease-out); }
@@ -13,7 +15,7 @@
 .image-generation-result__unavailable { padding: 1rem; border-radius: var(--radius-control); background: var(--color-surface-soft); }
 @media (hover: hover) and (pointer: fine) { .image-generation-result button:hover:not(:disabled) { border-color: var(--color-accent); color: var(--color-ink); background: var(--color-surface); } }
 @media (max-width: 32rem) { .image-generation-result__actions { align-items: stretch; flex-direction: column; } }
-@media (prefers-reduced-motion: reduce) { .image-generation-frame.skeleton::after { content: none; } .image-generation-frame, .image-generation-frame img { transition: none; } .image-generation-result button { transition: none; } .image-generation-result button:active:not(:disabled):not([aria-disabled="true"]) { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .image-generation-frame, .image-generation-frame img { transition: none; } .image-generation-result button { transition: none; } .image-generation-result button:active:not(:disabled):not([aria-disabled="true"]) { transform: none; } }
 .image-availability-notice { min-width: 0; margin: 0; padding: 0.55rem 0.85rem; border-radius: var(--radius-control); background: var(--color-surface-soft); }
 .image-availability-notice, .image-availability-notice p { color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
 .image-availability-notice p { margin: 0; }

@@ -12,8 +12,8 @@ const SCREENS = [
   { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
   { screen: "seisaku", path: "/ai/seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
   { screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
-  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: IMAGE_LABEL, reducedMotion: "no-preference" },
-  { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, reducedMotion: "reduce" },
+  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: IMAGE_LABEL, image: true, reducedMotion: "no-preference" },
+  { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, image: true, reducedMotion: "reduce" },
 ];
 
 function trackRequests(page) {
@@ -36,13 +36,47 @@ async function generationState(page, requests) {
   return { ...pageState, requests: requests() };
 }
 
-async function restingBox(page, locator) {
+async function restingBox(page, locator, expect) {
   await settleMotion(page);
-  return locator.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const sweep = getComputedStyle(element, "::after");
-    return { top: box.top - (element.closest(".compose-layout__result")?.getBoundingClientRect().top ?? Number.NaN), width: box.width, height: box.height, hidden: element.getAttribute("aria-hidden"), content: sweep.content, animation: sweep.animationName, placeholders: document.querySelectorAll(".image-generation-placeholder").length };
+  const box = await locator.evaluate((element) => {
+    const column = element.closest(".compose-layout__result");
+    if (column === null) return null;
+    const own = element.getBoundingClientRect();
+    return { top: own.top - column.getBoundingClientRect().top, width: own.width, height: own.height };
   });
+  expect(box !== null, "結果の欄（.compose-layout__result）の中にあるはず");
+  return box;
+}
+
+const near = (left, right) => Math.abs(left - right) <= 0.5;
+
+async function readPlaceholder(page, target, expect) {
+  const placeholder = page.locator(".compose-layout__result[data-busy] > .generation-progress + .image-generation-placeholder");
+  const box = await restingBox(page, placeholder, expect);
+  const look = await placeholder.evaluate((element) => {
+    const sweep = getComputedStyle(element, "::after");
+    return { hidden: element.getAttribute("aria-hidden"), content: sweep.content, animation: sweep.animationName };
+  });
+  expect(box.width > 0 && near(box.width, box.height) && look.hidden === "true", `${target.screen}: 生成中は進み具合の下に、読み上げない正方形の仮の枠を出すはず: ${JSON.stringify({ box, look })}`);
+  if (target.reducedMotion === "reduce") expect(look.content === "none", `${target.screen}: 視差効果を減らす設定では仮の枠を動かさないはず: ${JSON.stringify(look)}`);
+  else expect(look.animation === "motion-shimmer", `${target.screen}: 仮の枠の上を光が流れるはず: ${JSON.stringify(look)}`);
+  return box;
+}
+
+async function verifyPlaceholderSwap({ page, target, placeholder, step, expect }) {
+  const frame = page.getByRole("region", { name: /の生成結果$/u }).locator(".image-generation-frame");
+  const loaded = await frame.locator("img").evaluate(async (image) => {
+    if (!image.complete) await new Promise((resolve) => { image.addEventListener("load", resolve, { once: true }); image.addEventListener("error", resolve, { once: true }); });
+    return image.naturalWidth > 0;
+  });
+  expect(loaded, `${target.screen}: 完成した画像を読み込めるはず`);
+  const swapped = await page.locator(".image-generation-frame.skeleton").waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
+  expect(swapped, `${target.screen}: 画像を読み込めたら仮の枠の光を外すはず`);
+  expect(await page.locator(".image-generation-placeholder").count() === 0, `${target.screen}: 完成したら生成中の仮の枠は消えるはず`);
+  const settled = await restingBox(page, frame, expect);
+  expect(near(settled.width, placeholder.width) && near(settled.height, placeholder.height) && near(settled.top, placeholder.top),
+    `${target.screen}: 完成した画像は仮の枠と同じ位置・同じ大きさで入れ替わるはず: ${JSON.stringify({ placeholder, settled })}`);
+  await step(`${target.screen} › 完成 → 仮の枠と同じ位置・同じ ${Math.round(settled.width)}px 四方で画像に入れ替わる`, { screen: target.screen });
 }
 
 export default async function generationProgress({ page, run, step, login, signedInHome, seed, expect }) {
@@ -70,33 +104,16 @@ export default async function generationProgress({ page, run, step, login, signe
       const sweep = getComputedStyle(element, "::after");
       return { content: sweep.content, animation: sweep.animationName };
     });
-    const placeholder = target.label === IMAGE_LABEL ? await restingBox(page, page.locator(".compose-layout__result[data-busy] > .generation-progress + .image-generation-placeholder")) : null;
+    const placeholder = target.image ? await readPlaceholder(page, target, expect) : null;
     await progress.locator(".generation-progress__elapsed").getByText("1秒", { exact: true }).waitFor({ timeout: 3_000 });
     const reduced = target.reducedMotion === "reduce";
-    await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 結果の欄の先頭に「${target.label}」と経過秒${target.label === IMAGE_LABEL ? "と正方形の仮の枠" : ""}${reduced ? "（光なし）" : ""}`, { screen: target.screen });
+    await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 結果の欄の先頭に「${target.label}」と経過秒${target.image ? "と正方形の仮の枠" : ""}${reduced ? "（光なし）" : ""}`, { screen: target.screen });
     expect((await acceptance.release()).status() === 202, `${target.screen}: 生成の受付は202のはず`);
     if (reduced) expect(light.content === "none", `${target.screen}: 視差効果を減らす設定では光を出さず、文字と秒だけにするはず: ${JSON.stringify(light)}`);
     else expect(light.animation === "motion-shimmer", `${target.screen}: 生成中の文字の上を光が流れるはず: ${JSON.stringify(light)}`);
     const finished = await progress.waitFor({ state: "detached", timeout: 60_000 }).then(() => true, () => false);
     expect(finished, `${target.screen}: 生成が終わったら進み具合は消えるはず: ${JSON.stringify(finished ? null : await generationState(page, requests))}`);
-    if (placeholder !== null) {
-      expect(placeholder.width > 0 && Math.abs(placeholder.width - placeholder.height) <= 0.5 && placeholder.hidden === "true", `${target.screen}: 生成中は進み具合の下に、読み上げない正方形の仮の枠を出すはず: ${JSON.stringify(placeholder)}`);
-      if (reduced) expect(placeholder.content === "none", `${target.screen}: 視差効果を減らす設定では仮の枠を動かさないはず: ${JSON.stringify(placeholder)}`);
-      else expect(placeholder.animation === "motion-shimmer", `${target.screen}: 仮の枠の上を光が流れるはず: ${JSON.stringify(placeholder)}`);
-      const frame = page.getByRole("region", { name: /の生成結果$/u }).locator(".image-generation-frame");
-      const loaded = await frame.locator("img").evaluate(async (image) => {
-        if (!image.complete) await new Promise((resolve) => { image.addEventListener("load", resolve, { once: true }); image.addEventListener("error", resolve, { once: true }); });
-        return image.naturalWidth > 0;
-      });
-      expect(loaded, `${target.screen}: 完成した画像を読み込めるはず`);
-      const swapped = await page.locator(".image-generation-frame.skeleton").waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
-      expect(swapped, `${target.screen}: 画像を読み込めたら仮の枠の光を外すはず`);
-      const settled = await restingBox(page, frame);
-      const near = (left, right) => Math.abs(left - right) <= 0.5;
-      expect(settled.placeholders === 0 && near(settled.width, placeholder.width) && near(settled.height, placeholder.height) && near(settled.top, placeholder.top),
-        `${target.screen}: 完成した画像は仮の枠と同じ位置・同じ大きさで入れ替わるはず: ${JSON.stringify({ placeholder, settled })}`);
-      await step(`${target.screen} › 完成 → 仮の枠と同じ位置・同じ ${Math.round(settled.width)}px 四方で画像に入れ替わる`, { screen: target.screen });
-    }
+    if (placeholder !== null) await verifyPlaceholderSwap({ page, target, placeholder, step, expect });
     await acceptance.dispose();
   }
 }
