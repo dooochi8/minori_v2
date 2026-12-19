@@ -1,7 +1,7 @@
 import { AI_RUN_HISTORY_TITLE_MAX_LENGTH } from "@minori/contracts";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { featureLabel } from "./components";
+import { featureLabel } from "./labels";
 import {
   failureMessage,
   type AiRunHistoryEntryChange,

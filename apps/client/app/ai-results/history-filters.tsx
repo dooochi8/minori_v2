@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel, HistoryList } from "./components";
+import { AiResultMessage, CHOOSE_AI_APP_ACTION, HistoryList } from "./components";
+import { featureLabel } from "./labels";
 import { changeNotice } from "./history-entry";
 import { HistoryEntryActions, type ChangeHistoryEntry } from "./history-entry-actions";
 import {

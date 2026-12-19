@@ -64,13 +64,13 @@
 - パス: `/`
 - 説明: minoriのAI Appホーム
 - モジュール: `apps/client/app/routes/home.tsx`
-- 専用部品: `apps/client/app/home-favorites/components.tsx`
+- 専用部品: `apps/client/app/home-favorites/components.tsx`、`apps/client/app/home-recent-runs/components.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-applications/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`
-- 見出し: `おかえりなさい。`、`画像の準備`、`使いたいサポートを選ぶ`
-- ボタン: `お気に入り`、`一時停止中`、`準備中`
+- 見出し: `おかえりなさい。`、`画像の準備`、`最近のAI結果`、`使いたいサポートを選ぶ`
+- ボタン: `お気に入り`、`もう一度取得する`
 - ラベル: —
-- aria-label: —
-- リンク先: `/image-prep`
+- aria-label: `AI結果をすべて見る`
+- リンク先: `/image-prep`、`/runs`
 
 ### `login` — ログイン | minori
 
@@ -143,7 +143,7 @@
 - 説明: —
 - モジュール: `apps/client/app/routes/ops.tsx`
 - 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/feature-suspensions.tsx`、`apps/client/app/ops/overview.tsx`、`apps/client/app/ops/quota-grants.tsx`
-- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/brand-mark.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`
 - 見出し: `エラー分類（ ）`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`園の新設申請`、`監査ログ`
 - ボタン: `もう一度取得する`、`やめる`、`一時追加枠を付ける`、`却下する`、`最新の情報を取得`、`取り消しを確定する`、`取り消す`、`承認して園を作る`、`承認を確定する`
 - ラベル: `AI App`、`一時追加枠の AI App`、`却下するときの理由（申請者に表示します）`、`最後の日（この日の終わりまで）`、`取り消す理由（監査ログに残ります）`、`職員1人あたり月に足す回数（1〜 ）`、`付ける理由（監査ログに残ります）`、`理由（監査ログに残ります）`
@@ -407,7 +407,7 @@
 
 ### `apps/client/app/ai-results/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: `結果本文`、`入力内容`
 - ボタン: —
 - ラベル: —
@@ -416,7 +416,7 @@
 
 ### `apps/client/app/ai-results/feedback-panel.tsx`
 
-- 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: `この結果の評価`、`改善のために本文を提供しますか（任意）`
 - ボタン: —
 - ラベル: —
@@ -434,7 +434,7 @@
 
 ### `apps/client/app/back-link.tsx`
 
-- 使う画面: `geki`、`illust`、`image-prep`、`mail`、`nurie`、`ops`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
+- 使う画面: `geki`、`illust`、`image-prep`、`mail`、`nurie`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -452,7 +452,7 @@
 
 ### `apps/client/app/check-mark.tsx`
 
-- 使う画面: `geki`、`illust`、`mail`、`members`、`nurie`、`ops`、`register`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`verify-email`、`youroku`
+- 使う画面: `geki`、`illust`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -506,7 +506,7 @@
 
 ### `apps/client/app/download-mark.tsx`
 
-- 使う画面: `illust`、`members`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`members`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -560,7 +560,7 @@
 
 ### `apps/client/app/image-generation/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: —
 - ボタン: `画像を再読込`
 - ラベル: —
@@ -578,7 +578,7 @@
 
 ### `apps/client/app/line-icon.tsx`
 
-- 使う画面: `garden-application`、`geki`、`home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`ops`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `garden-application`、`geki`、`home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -668,7 +668,7 @@
 
 ### `apps/client/app/text-result/components.tsx`
 
-- 使う画面: `geki`、`illust`、`mail`、`nurie`、`ops`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`youroku`
+- 使う画面: `geki`、`illust`、`mail`、`nurie`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —

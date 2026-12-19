@@ -20,7 +20,8 @@
         ".agents/skills/verify/features/home-shell.md"
       ],
       "components": [
-        "apps/client/app/home-favorites/components.tsx"
+        "apps/client/app/home-favorites/components.tsx",
+        "apps/client/app/home-recent-runs/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -37,17 +38,20 @@
         "headings": [
           "おかえりなさい。",
           "画像の準備",
+          "最近のAI結果",
           "使いたいサポートを選ぶ"
         ],
         "buttons": [
           "お気に入り",
-          "一時停止中",
-          "準備中"
+          "もう一度取得する"
         ],
         "labels": [],
-        "ariaLabels": [],
+        "ariaLabels": [
+          "AI結果をすべて見る"
+        ],
         "links": [
-          "/image-prep"
+          "/image-prep",
+          "/runs"
         ]
       }
     },
@@ -302,17 +306,9 @@
         "apps/client/app/ops/quota-grants.tsx"
       ],
       "sharedComponents": [
-        "apps/client/app/ai-results/components.tsx",
-        "apps/client/app/ai-results/feedback-panel.tsx",
-        "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
-        "apps/client/app/check-mark.tsx",
-        "apps/client/app/download-mark.tsx",
-        "apps/client/app/image-generation/components.tsx",
-        "apps/client/app/line-icon.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/route-fallback.tsx",
-        "apps/client/app/text-result/components.tsx"
+        "apps/client/app/route-fallback.tsx"
       ],
       "ui": {
         "headings": [
@@ -1400,7 +1396,6 @@
       "usedBy": [
         "illust",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1427,7 +1422,6 @@
       "usedBy": [
         "illust",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1502,7 +1496,6 @@
         "image-prep",
         "mail",
         "nurie",
-        "ops",
         "run",
         "runs",
         "seisaku",
@@ -1568,7 +1561,6 @@
         "mail",
         "members",
         "nurie",
-        "ops",
         "register",
         "run",
         "runs",
@@ -1714,7 +1706,6 @@
         "illust",
         "members",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1839,7 +1830,6 @@
       "usedBy": [
         "illust",
         "nurie",
-        "ops",
         "run",
         "runs",
         "shared",
@@ -1897,7 +1887,6 @@
         "mail",
         "members",
         "nurie",
-        "ops",
         "run",
         "runs",
         "seisaku",
@@ -2129,7 +2118,6 @@
         "illust",
         "mail",
         "nurie",
-        "ops",
         "run",
         "runs",
         "seisaku",

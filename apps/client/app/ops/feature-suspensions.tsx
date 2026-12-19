@@ -10,7 +10,7 @@ import {
 } from "@minori/contracts";
 import { useState } from "react";
 
-import { featureLabel } from "../ai-results/components";
+import { featureLabel } from "../ai-results/labels";
 import { formatJstDateTime } from "../jst-time";
 import { changeFeatureSuspension, type FeatureSuspensionChangeResult } from "./model";
 

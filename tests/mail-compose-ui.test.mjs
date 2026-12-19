@@ -14,7 +14,7 @@ const [routes, home, mailRoute, components, model, styles, aiComponents] = await
 
 test("メール返信の独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/mail", "routes\/mail\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(mailRoute, /AppFrame/u);
   assert.match(mailRoute, /GardenSelector/u);

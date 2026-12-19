@@ -12,13 +12,17 @@ export function favoriteControlId(id: Core6FeatureId, control: FavoriteControl):
 
 const MOVE_LABEL: Readonly<Record<MoveDirection, string>> = { earlier: "前へ", later: "後ろへ" };
 
+type FavoritesStatusLine = Readonly<{ message: string; tone: "warn" | "error" | undefined }>;
+
+function favoritesStatusLine(state: HomeFavoritesState): FavoritesStatusLine {
+  if (state.kind === "failed") return { message: "お気に入りを読み込めませんでした。いつもの並びで表示しています。", tone: "warn" };
+  if (state.kind === "ready" && state.saveFailed) return { message: "お気に入りを保存できませんでした。もう一度お試しください。", tone: "error" };
+  return { message: "", tone: undefined };
+}
+
 export function HomeFavoritesStatus({ state }: { readonly state: HomeFavoritesState }) {
-  const message = state.kind === "failed"
-    ? "お気に入りを読み込めませんでした。いつもの並びで表示しています。"
-    : state.kind === "ready" && state.saveFailed
-      ? "お気に入りを保存できませんでした。もう一度お試しください。"
-      : "";
-  return <p className="home-favorites__status" role="status">{message}</p>;
+  const { message, tone } = favoritesStatusLine(state);
+  return <p className="home-favorites__status" role="status" data-tone={tone}>{message}</p>;
 }
 
 export function FavoriteControls(props: {

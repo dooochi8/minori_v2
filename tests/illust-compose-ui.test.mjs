@@ -12,7 +12,7 @@ const [routes, home, illustRoute, components, manifest] = await Promise.all([
 
 test("イラストの独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/illust", "routes\/illust\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(illustRoute, /AppFrame/u);
   assert.match(illustRoute, /GardenSelector/u);

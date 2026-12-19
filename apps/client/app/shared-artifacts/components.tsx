@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { ActiveTextShare } from "@minori/contracts";
 
-import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
+import { AiResultMessage, CHOOSE_AI_APP_ACTION } from "../ai-results/components";
+import { featureLabel } from "../ai-results/labels";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import type { TextResultView } from "@minori/contracts";
 import { LineIcon, featureIconName } from "../line-icon";

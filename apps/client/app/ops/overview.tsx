@@ -9,7 +9,7 @@ import type {
   OpsUser,
 } from "@minori/contracts";
 
-import { featureLabel } from "../ai-results/components";
+import { featureLabel } from "../ai-results/labels";
 import { ROLE_LABELS } from "../role-labels";
 import { formatUsageYen } from "../usage/model";
 import { formatJstDateTime } from "../jst-time";
