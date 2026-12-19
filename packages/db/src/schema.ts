@@ -1470,7 +1470,7 @@ export const clientErrorCounts = sqliteTable("client_error_counts", {
   primaryKey({ columns: [table.dayStartMs, table.source, table.kind, table.screen] }),
   check("client_error_counts_day_start_ms", sql`typeof(${table.dayStartMs}) = 'integer' AND ${table.dayStartMs} >= 0`),
   check("client_error_counts_source", sql`${table.source} IN ('render', 'window_error', 'unhandled_rejection')`),
-  check("client_error_counts_kind", sql`${table.kind} IN ('Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError', 'AbortError', 'QuotaExceededError', 'NotAllowedError', 'SecurityError', 'InvalidStateError', 'NetworkError', 'module_load', 'route_response', 'non_error', 'other')`),
-  check("client_error_counts_screen", sql`${table.screen} IN ('home', 'login', 'register', 'settings', 'usage', 'members', 'ops', 'garden-application', 'invitation', 'mail', 'seisaku', 'nurie', 'illust', 'youroku', 'geki', 'shared-form', 'image-prep', 'runs', 'run', 'shared', 'shared-artifact', 'verify-email', 'legal', 'support', 'not-found')`),
+  check("client_error_counts_kind", sql`length(${table.kind}) BETWEEN 1 AND 32 AND ${table.kind} NOT GLOB '*[^A-Za-z_]*'`),
+  check("client_error_counts_screen", sql`length(${table.screen}) BETWEEN 1 AND 32 AND ${table.screen} NOT GLOB '*[^a-z-]*'`),
   check("client_error_counts_count", sql`typeof(${table.count}) = 'integer' AND ${table.count} >= 1`),
 ]);

@@ -1,57 +1,22 @@
 import {
   CLIENT_ERROR_REPORT_PATH,
   isClientErrorName,
+  isClientErrorScreen,
   type ClientErrorKind,
   type ClientErrorReport,
   type ClientErrorScreen,
 } from "@minori/contracts";
 
-export const CLIENT_ERROR_REPORTS_PER_PAGE = 5;
+export const CLIENT_ERROR_REPORTS_PER_VISIT = 5;
 
+const ROUTE_ID_PREFIX = "routes/";
 const MODULE_LOAD_FAILURE = /dynamically imported module|importing a module script failed/iu;
+const BENIGN_WINDOW_MESSAGES = /^ResizeObserver loop/u;
 
-const TOP_LEVEL_SCREENS: Readonly<Record<string, ClientErrorScreen>> = {
-  login: "login",
-  register: "register",
-  settings: "settings",
-  usage: "usage",
-  members: "members",
-  ops: "ops",
-  "garden-application": "garden-application",
-  "image-prep": "image-prep",
-  runs: "runs",
-  shared: "shared",
-  "verify-email": "verify-email",
-  support: "support",
-};
-
-const AI_SCREENS: Readonly<Record<string, ClientErrorScreen>> = {
-  mail: "mail",
-  seisaku: "seisaku",
-  nurie: "nurie",
-  illust: "illust",
-  youroku: "youroku",
-  geki: "geki",
-  "shared-form": "shared-form",
-};
-
-const DETAIL_SCREENS: Readonly<Record<string, ClientErrorScreen>> = {
-  invitation: "invitation",
-  runs: "run",
-  shared: "shared-artifact",
-  legal: "legal",
-};
-
-function lookup(table: Readonly<Record<string, ClientErrorScreen>>, key: string): ClientErrorScreen {
-  return Object.hasOwn(table, key) ? table[key] ?? "not-found" : "not-found";
-}
-
-export function clientErrorScreen(pathname: string): ClientErrorScreen {
-  const [first, second, ...rest] = pathname.split("/").filter((segment) => segment.length > 0);
-  if (first === undefined) return "home";
-  if (rest.length > 0) return "not-found";
-  if (second === undefined) return lookup(TOP_LEVEL_SCREENS, first);
-  return lookup(first === "ai" ? AI_SCREENS : DETAIL_SCREENS, first === "ai" ? second : first);
+export function clientErrorScreen(routeId: string | undefined): ClientErrorScreen {
+  if (routeId === undefined || !routeId.startsWith(ROUTE_ID_PREFIX)) return "unknown";
+  const screen = routeId.slice(ROUTE_ID_PREFIX.length);
+  return isClientErrorScreen(screen) ? screen : "unknown";
 }
 
 export function classifyClientError(value: unknown): ClientErrorKind {
@@ -60,7 +25,9 @@ export function classifyClientError(value: unknown): ClientErrorKind {
   return isClientErrorName(value.name) ? value.name : "other";
 }
 
-export type SendClientErrorReport = (report: ClientErrorReport) => Promise<unknown>;
+export function classifyRouteError(value: unknown, isRouteResponse: boolean): ClientErrorKind {
+  return isRouteResponse ? "route_response" : classifyClientError(value);
+}
 
 export type ClientErrorRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -75,26 +42,40 @@ export function sendClientErrorReport(report: ClientErrorReport, request: Client
   });
 }
 
-export type ClientErrorReporter = (report: ClientErrorReport) => boolean;
+export type SendClientErrorReport = (report: ClientErrorReport) => Promise<unknown>;
 
-export function createClientErrorReporter(send: SendClientErrorReport, limit: number = CLIENT_ERROR_REPORTS_PER_PAGE): ClientErrorReporter {
+export interface ClientErrorReporter {
+  readonly report: (report: ClientErrorReport) => boolean;
+  readonly startVisit: () => void;
+}
+
+export function createClientErrorReporter(send: SendClientErrorReport, limit: number = CLIENT_ERROR_REPORTS_PER_VISIT): ClientErrorReporter {
   const sent = new Set<string>();
-  return (report) => {
-    const key = JSON.stringify([report.source, report.kind, report.screen]);
-    if (sent.has(key) || sent.size >= limit) return false;
-    sent.add(key);
-    Promise.resolve().then(() => send(report)).catch(() => undefined);
-    return true;
+  return {
+    report: (report) => {
+      const key = JSON.stringify([report.source, report.kind, report.screen]);
+      if (sent.has(key) || sent.size >= limit) return false;
+      sent.add(key);
+      Promise.resolve().then(() => send(report)).catch(() => undefined);
+      return true;
+    },
+    startVisit: () => sent.clear(),
   };
 }
 
-export function listenForClientErrors(target: Window, report: ClientErrorReporter, signal: AbortSignal): void {
+export function listenForClientErrors(
+  target: Window,
+  reporter: ClientErrorReporter,
+  currentScreen: () => ClientErrorScreen,
+  signal: AbortSignal,
+): void {
   target.addEventListener("error", (event) => {
-    report({ source: "window_error", kind: classifyClientError(event.error), screen: clientErrorScreen(target.location.pathname) });
+    if (event.error === null && BENIGN_WINDOW_MESSAGES.test(event.message)) return;
+    reporter.report({ source: "window_error", kind: classifyClientError(event.error), screen: currentScreen() });
   }, { signal });
   target.addEventListener("unhandledrejection", (event) => {
-    report({ source: "unhandled_rejection", kind: classifyClientError(event.reason), screen: clientErrorScreen(target.location.pathname) });
+    reporter.report({ source: "unhandled_rejection", kind: classifyClientError(event.reason), screen: currentScreen() });
   }, { signal });
 }
 
-export const reportClientError: ClientErrorReporter = createClientErrorReporter((report) => sendClientErrorReport(report));
+export const clientErrorReporter: ClientErrorReporter = createClientErrorReporter((report) => sendClientErrorReport(report));

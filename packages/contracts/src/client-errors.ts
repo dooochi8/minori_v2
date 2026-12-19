@@ -1,4 +1,4 @@
-import { hasExactKeys, isRecord } from "./record.js";
+import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 
 export const CLIENT_ERROR_SOURCES = ["render", "window_error", "unhandled_rejection"] as const;
 export type ClientErrorSource = (typeof CLIENT_ERROR_SOURCES)[number];
@@ -52,6 +52,7 @@ export const CLIENT_ERROR_SCREENS = [
   "legal",
   "support",
   "not-found",
+  "unknown",
 ] as const;
 export type ClientErrorScreen = (typeof CLIENT_ERROR_SCREENS)[number];
 
@@ -69,12 +70,12 @@ export interface OpsClientErrorGroup extends ClientErrorReport {
   readonly count: number;
 }
 
-function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
-  return values.some((candidate) => candidate === value);
-}
-
 export function isClientErrorName(value: unknown): value is ClientErrorName {
   return isOneOf(CLIENT_ERROR_NAMES, value);
+}
+
+export function isClientErrorScreen(value: unknown): value is ClientErrorScreen {
+  return isOneOf(CLIENT_ERROR_SCREENS, value);
 }
 
 export function isClientErrorKind(value: unknown): value is ClientErrorKind {
@@ -83,7 +84,7 @@ export function isClientErrorKind(value: unknown): value is ClientErrorKind {
 
 export function isClientErrorReport(value: unknown): value is ClientErrorReport {
   return isRecord(value) && hasExactKeys(value, ["source", "kind", "screen"]) &&
-    isOneOf(CLIENT_ERROR_SOURCES, value.source) && isClientErrorKind(value.kind) && isOneOf(CLIENT_ERROR_SCREENS, value.screen);
+    isOneOf(CLIENT_ERROR_SOURCES, value.source) && isClientErrorKind(value.kind) && isClientErrorScreen(value.screen);
 }
 
 export function isOpsClientErrorGroup(value: unknown): value is OpsClientErrorGroup {

@@ -15,8 +15,9 @@ import {
 } from "../packages/contracts/dist/index.js";
 
 import {
-  CLIENT_ERROR_REPORTS_PER_PAGE,
+  CLIENT_ERROR_REPORTS_PER_VISIT,
   classifyClientError,
+  classifyRouteError,
   clientErrorScreen,
   createClientErrorReporter,
   listenForClientErrors,
@@ -50,27 +51,19 @@ function routeCalls(sourceText) {
   return calls;
 }
 
-test("routes.ts のどの画面のURLも、その画面のファイル名の語彙に分類される", async () => {
-  const entries = routeCalls(await readFile(ROUTES_FILE, "utf8")).filter(([path]) => path !== "*");
+test("画面名の語彙は routes.ts の画面のファイル名と「不明」で、ルート ID からそのまま取る", async () => {
+  const entries = routeCalls(await readFile(ROUTES_FILE, "utf8"));
   assert.ok(entries.length >= 20);
   assert.ok(entries.some(([path, file]) => path === "" && file === "home"));
-  for (const [path, file] of entries) {
-    const concrete = `/${path.replace(/:[A-Za-z]+/gu, "r_1-2")}`;
-    assert.equal(clientErrorScreen(concrete), file, concrete);
-    assert.equal(clientErrorScreen(`${concrete}/`), file, `${concrete}/`);
-  }
-  const listed = new Set([...entries.map(([, file]) => file), "not-found"]);
-  assert.deepEqual([...CLIENT_ERROR_SCREENS].sort(), [...listed].sort(), "契約の語彙と routes.ts の画面が一致する");
+  const files = new Set(entries.map(([, file]) => file));
+  assert.deepEqual([...CLIENT_ERROR_SCREENS].sort(), [...files, "unknown"].sort(), "契約の語彙と routes.ts の画面が一致する");
+  for (const file of files) assert.equal(clientErrorScreen(`routes/${file}`), file);
 });
 
-test("一致しないURLとURLの中の値は画面名に入れず not-found にする", () => {
-  for (const pathname of ["/mail", "/ai", "/ai/unknown", "/runs/x/y", "/invitation", "/legal", "/run", "/shared-artifact",
-    "/__proto__", "/constructor", "/ai/__proto__", "/toString/x", `/runs/${PERSONAL}/extra`, "/not-found"]) {
-    assert.equal(clientErrorScreen(pathname), "not-found", pathname);
+test("ルート ID がない・形の違うときは画面名に入れず unknown にする", () => {
+  for (const routeId of [undefined, "", "root", "0-1", "routes/", "routes/unknown-screen", "routes/runs/abc", `routes/${PERSONAL}`, "routes/__proto__", "routes/constructor", "mail"]) {
+    assert.equal(clientErrorScreen(routeId), "unknown", String(routeId));
   }
-  assert.equal(clientErrorScreen("/"), "home");
-  assert.equal(clientErrorScreen(""), "home");
-  assert.equal(clientErrorScreen(`/runs/${encodeURIComponent(PERSONAL)}`), "run");
 });
 
 test("例外は名前だけで分類し、文面は使わない（読み込みの失敗だけは文面で見分けて module_load にする）", () => {
@@ -89,6 +82,8 @@ test("例外は名前だけで分類し、文面は使わない（読み込み�
   for (const value of [PERSONAL, null, undefined, 0, { name: "TypeError", message: PERSONAL }, [new Error("x")]]) {
     assert.equal(classifyClientError(value), "non_error");
   }
+  assert.equal(classifyRouteError({ status: 404, data: PERSONAL }, true), "route_response");
+  assert.equal(classifyRouteError(new RangeError(PERSONAL), false), "RangeError");
 });
 
 test("どんな例外・URLでも、送る報告は契約の語彙だけでできていて、文面を含まない（性質試験）", async () => {
@@ -98,12 +93,11 @@ test("どんな例外・URLでも、送る報告は契約の語彙だけでで�
     fc.tuple(fc.string(), fc.string()).map(([message, name]) => Object.assign(new Error(message), { name })),
     fc.anything(),
   );
-  const pathname = fc.array(fc.oneof(fc.constantFrom("ai", "runs", "shared", "legal", "invitation", "mail", ...CLIENT_ERROR_SCREENS), fc.string()), { maxLength: 4 })
-    .map((segments) => `/${segments.join("/")}`);
-  await fc.assert(fc.asyncProperty(fc.constantFrom(...CLIENT_ERROR_SOURCES), error, pathname, async (source, value, path) => {
+  const routeId = fc.oneof(fc.constant(undefined), fc.string(), fc.string().map((text) => `routes/${text}`), fc.constantFrom(...CLIENT_ERROR_SCREENS).map((screen) => `routes/${screen}`));
+  await fc.assert(fc.asyncProperty(fc.constantFrom(...CLIENT_ERROR_SOURCES), error, routeId, async (source, value, id) => {
     const { sent, send } = recorder();
-    const report = createClientErrorReporter(send);
-    assert.equal(report({ source, kind: classifyClientError(value), screen: clientErrorScreen(path) }), true);
+    const reporter = createClientErrorReporter(send);
+    assert.equal(reporter.report({ source, kind: classifyClientError(value), screen: clientErrorScreen(id) }), true);
     await flush();
     assert.equal(sent.length, 1);
     const body = JSON.parse(sent[0]);
@@ -120,16 +114,22 @@ test("最長の報告も API の上限に収まる", () => {
   assert.deepEqual(CLIENT_ERROR_KINDS.slice(0, CLIENT_ERROR_NAMES.length), [...CLIENT_ERROR_NAMES]);
 });
 
-test("同じ画面を開いている間は、同じ組み合わせを1回だけ・合わせて5種類まで送る", async () => {
+test("画面を開くたびに、同じ組み合わせは1回・合わせて5種類まで送り、次に画面を開くと数え直す", async () => {
   const { sent, send } = recorder();
-  const report = createClientErrorReporter(send);
+  const reporter = createClientErrorReporter(send);
+  const report = reporter.report;
   const base = { source: "window_error", kind: "TypeError", screen: "home" };
   assert.equal(report(base), true);
   assert.equal(report({ ...base }), false, "同じ組み合わせは送らない（例外が繰り返しても1件）");
   for (const kind of ["Error", "RangeError", "SyntaxError", "URIError"]) assert.equal(report({ ...base, kind }), true);
-  assert.equal(report({ ...base, kind: "EvalError" }), false, `${CLIENT_ERROR_REPORTS_PER_PAGE}種類を超えたら送らない`);
+  assert.equal(report({ ...base, kind: "EvalError" }), false, `${CLIENT_ERROR_REPORTS_PER_VISIT}種類を超えたら送らない`);
   await flush();
-  assert.equal(sent.length, CLIENT_ERROR_REPORTS_PER_PAGE);
+  assert.equal(sent.length, CLIENT_ERROR_REPORTS_PER_VISIT);
+  reporter.startVisit();
+  assert.equal(report(base), true, "次に画面を開いたら同じ組み合わせも送る");
+  assert.equal(report(base), false);
+  await flush();
+  assert.equal(sent.length, CLIENT_ERROR_REPORTS_PER_VISIT + 1);
 });
 
 test("送信の失敗（同期の例外・拒否）は飲み込み、新しい未処理の失敗を作らない", async () => {
@@ -139,8 +139,8 @@ test("送信の失敗（同期の例外・拒否）は飲み込み、新しい�
   try {
     const throwing = createClientErrorReporter(() => { throw new Error("offline"); });
     const rejecting = createClientErrorReporter(() => Promise.reject(new TypeError("Failed to fetch")));
-    assert.equal(throwing({ source: "render", kind: "Error", screen: "home" }), true);
-    assert.equal(rejecting({ source: "render", kind: "Error", screen: "home" }), true);
+    assert.equal(throwing.report({ source: "render", kind: "Error", screen: "home" }), true);
+    assert.equal(rejecting.report({ source: "render", kind: "Error", screen: "home" }), true);
     await new Promise((resolve) => setImmediate(resolve));
   } finally {
     process.off("unhandledRejection", onRejection);
@@ -148,15 +148,17 @@ test("送信の失敗（同期の例外・拒否）は飲み込み、新しい�
   assert.deepEqual(rejections, []);
 });
 
-test("window の error と unhandledrejection を、文面を除いて報告し、signal で外れる", async () => {
-  const target = Object.assign(new EventTarget(), { location: { pathname: "/ai/nurie" } });
+test("window の error と unhandledrejection を、文面を除いて報告し、ResizeObserver の無害な警告は数えず、signal で外れる", async () => {
+  const target = new EventTarget();
+  let screen = "nurie";
   const { sent, send } = recorder();
   const controller = new AbortController();
-  listenForClientErrors(target, createClientErrorReporter(send), controller.signal);
+  listenForClientErrors(target, createClientErrorReporter(send), () => screen, controller.signal);
 
   target.dispatchEvent(Object.assign(new Event("error"), { error: new TypeError(PERSONAL), message: PERSONAL, filename: "https://minori.test/a.js" }));
-  target.location.pathname = `/runs/${PERSONAL}`;
+  screen = "run";
   target.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new DOMException(PERSONAL, "AbortError") }));
+  target.dispatchEvent(Object.assign(new Event("error"), { error: null, message: "ResizeObserver loop completed with undelivered notifications." }));
   target.dispatchEvent(Object.assign(new Event("error"), { error: null, message: "Script error." }));
   await flush();
   assert.deepEqual(sent.map((body) => JSON.parse(body)), [

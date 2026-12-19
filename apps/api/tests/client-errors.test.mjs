@@ -167,28 +167,25 @@ test("記録の表が使えないときは 503 を返し、内部の文面を返
   assert.deepEqual(await response.json(), { code: "CLIENT_ERRORS_UNAVAILABLE", message: "エラーの記録を現在利用できません。" });
 });
 
-test("表の CHECK は契約の語彙と同じ組み合わせだけを受け付ける（全組み合わせを総当たり）", async (t) => {
+test("表の CHECK は契約の語をすべて受け、URL・文面・数字の入る値を拒む", async (t) => {
   const { database } = await createMigratedLocalStorage(t, "client-errors-check");
-  const statements = [];
-  for (const source of CLIENT_ERROR_SOURCES) {
-    for (const kind of CLIENT_ERROR_KINDS) {
-      for (const screen of CLIENT_ERROR_SCREENS) {
-        statements.push(database.prepare("INSERT INTO client_error_counts (day_start_ms, source, kind, screen, count) VALUES (0, ?, ?, ?, 1)").bind(source, kind, screen));
-      }
-    }
-  }
-  await database.batch(statements);
-  const total = (await database.prepare("SELECT COUNT(*) AS count FROM client_error_counts").first()).count;
-  assert.equal(total, CLIENT_ERROR_SOURCES.length * CLIENT_ERROR_KINDS.length * CLIENT_ERROR_SCREENS.length);
+  const insert = (row) => database.prepare("INSERT INTO client_error_counts (day_start_ms, source, kind, screen, count) VALUES (?, ?, ?, ?, ?)")
+    .bind(row.day_start_ms, row.source, row.kind, row.screen, row.count);
+  const base = { day_start_ms: 0, source: "render", kind: "Error", screen: "home", count: 1 };
+  const accepted = [
+    ...CLIENT_ERROR_SOURCES.map((source) => ({ ...base, source, day_start_ms: 1 })),
+    ...CLIENT_ERROR_KINDS.map((kind) => ({ ...base, kind, day_start_ms: 2 })),
+    ...CLIENT_ERROR_SCREENS.map((screen) => ({ ...base, screen, day_start_ms: 3 })),
+  ];
+  await database.batch(accepted.map(insert));
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM client_error_counts").first()).count, accepted.length);
 
-  for (const [column, value] of [["source", "console"], ["kind", "TypeError: x"], ["screen", "runs/abc"], ["count", 0], ["day_start_ms", -1]]) {
-    const row = { day_start_ms: 1, source: "render", kind: "Error", screen: "home", count: 1, [column]: value };
-    await assert.rejects(
-      database.prepare("INSERT INTO client_error_counts (day_start_ms, source, kind, screen, count) VALUES (?, ?, ?, ?, ?)")
-        .bind(row.day_start_ms, row.source, row.kind, row.screen, row.count).run(),
-      /CHECK constraint failed/u,
-      column,
-    );
+  for (const [column, value] of [
+    ["source", "console"], ["kind", "TypeError: x"], ["kind", "Type Error"], ["kind", "x".repeat(33)], ["kind", ""],
+    ["screen", "runs/abc"], ["screen", "/ai/mail"], ["screen", "run-1"], ["screen", "Home"], ["screen", PERSONAL_TEXT[1]], ["screen", ""],
+    ["count", 0], ["day_start_ms", -1],
+  ]) {
+    await assert.rejects(insert({ ...base, day_start_ms: 9, [column]: value }).run(), /CHECK constraint failed/u, `${column}=${value}`);
   }
 
   const migration = await readFile(new URL("../../../packages/db/drizzle/0037_client-error-counts.sql", import.meta.url), "utf8");
@@ -226,6 +223,11 @@ test("730日より前に終わった日の件数は毎時の定時処理で消�
   const cutoff = NOW - 730 * DAY_MS;
   const ended = jstDayStartEpochMs(cutoff) - DAY_MS;
   const straddling = jstDayStartEpochMs(cutoff);
+  const dayEndingAtCutoff = Date.parse("2024-12-19T15:00:00.000Z") - DAY_MS;
+  const boundaryNow = dayEndingAtCutoff + DAY_MS + 730 * DAY_MS;
+  await database.prepare("INSERT INTO client_error_counts VALUES (?, 'window_error', 'Error', 'home', 1)").bind(dayEndingAtCutoff).run();
+  assert.deepEqual(await purgeExpiredClientErrorCounts(database, boundaryNow - 1), { clientErrorCounts: 0 }, "日の終わりが期限の1ms後なら残す");
+  assert.deepEqual(await purgeExpiredClientErrorCounts(database, boundaryNow), { clientErrorCounts: 1 }, "日の終わりがちょうど期限なら消す");
   await database.batch([
     database.prepare("INSERT INTO client_error_counts VALUES (?, 'render', 'Error', 'home', 1)").bind(ended),
     database.prepare("INSERT INTO client_error_counts VALUES (?, 'render', 'Error', 'home', 1)").bind(straddling),
@@ -237,6 +239,7 @@ test("730日より前に終わった日の件数は毎時の定時処理で消�
   const left = (await database.prepare("SELECT day_start_ms FROM client_error_counts ORDER BY day_start_ms").all()).results;
   assert.deepEqual(left.map((row) => row.day_start_ms), [straddling, jstDayStartEpochMs(NOW)]);
   await assert.rejects(purgeExpiredClientErrorCounts(database, NOW, 0), RangeError);
+  await assert.rejects(purgeExpiredClientErrorCounts(database, Number.NaN), RangeError);
 
   await database.prepare("INSERT INTO client_error_counts VALUES (?, 'render', 'Error', 'home', 1)").bind(ended).run();
   t.mock.method(console, "info", () => undefined);

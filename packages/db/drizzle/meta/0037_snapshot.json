@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "45ea0079-a300-4e45-8ce3-0543bea74186",
+  "id": "84380957-e8ef-4f33-84e3-68122c3f53dc",
   "prevId": "0319f734-d5dd-4197-9175-67b5181dd55d",
   "tables": {
     "ai_attempts": {
@@ -1612,11 +1612,11 @@
         },
         "client_error_counts_kind": {
           "name": "client_error_counts_kind",
-          "value": "\"client_error_counts\".\"kind\" IN ('Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError', 'AbortError', 'QuotaExceededError', 'NotAllowedError', 'SecurityError', 'InvalidStateError', 'NetworkError', 'module_load', 'route_response', 'non_error', 'other')"
+          "value": "length(\"client_error_counts\".\"kind\") BETWEEN 1 AND 32 AND \"client_error_counts\".\"kind\" NOT GLOB '*[^A-Za-z_]*'"
         },
         "client_error_counts_screen": {
           "name": "client_error_counts_screen",
-          "value": "\"client_error_counts\".\"screen\" IN ('home', 'login', 'register', 'settings', 'usage', 'members', 'ops', 'garden-application', 'invitation', 'mail', 'seisaku', 'nurie', 'illust', 'youroku', 'geki', 'shared-form', 'image-prep', 'runs', 'run', 'shared', 'shared-artifact', 'verify-email', 'legal', 'support', 'not-found')"
+          "value": "length(\"client_error_counts\".\"screen\") BETWEEN 1 AND 32 AND \"client_error_counts\".\"screen\" NOT GLOB '*[^a-z-]*'"
         },
         "client_error_counts_count": {
           "name": "client_error_counts_count",

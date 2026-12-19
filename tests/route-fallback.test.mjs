@@ -47,7 +47,7 @@ async function mountAt(pathname) {
       ErrorBoundary,
       children: [
         { index: true, Component: () => createElement("h1", null, "ホーム") },
-        { path: "ai/mail", Component: Thrower },
+        { id: "routes/mail", path: "ai/mail", Component: Thrower },
         {
           Component: SignedInLayout,
           children: [{ path: "members", Component: () => createElement("h1", null, "園の管理") }],

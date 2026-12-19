@@ -3,7 +3,7 @@ import type { Core6FeatureId } from "./features.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import { jstDateAfterDays, jstDayEndEpochMs } from "./jst-date.js";
 import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { hasExactKeys, isRecord } from "./record.js";
+import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const OPS_ORGANIZATIONS_MAX_ITEMS = 200;
@@ -172,10 +172,6 @@ export interface OpsOverview {
   readonly client_errors_truncated: boolean;
   readonly audit_logs: readonly OpsAuditLog[];
   readonly skipped_rows: number;
-}
-
-function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
-  return values.some((candidate) => candidate === value);
 }
 
 function isCount(value: unknown): value is number {

@@ -71,6 +71,7 @@ const CLIENT_ERROR_SCREEN_LABELS: Readonly<Record<ClientErrorScreen, string>> = 
   legal: "規約・ポリシー",
   support: "サポート",
   "not-found": "見つからないページ",
+  unknown: "不明",
 };
 
 function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
@@ -184,7 +185,7 @@ function ClientErrorsSection({ groups, truncated, period }: {
   return (
     <section className="ops-section" aria-labelledby="ops-client-errors-title">
       <h2 id="ops-client-errors-title">画面の予期しないエラー（{formatOpsPeriod(period)}）</h2>
-      <p className="ops-note">ログイン中の利用者の画面で起きた予期しないエラーの件数です。エラーの文面・入力内容・利用者は記録していません。同じ画面を開いている間は、同じ種類を1回だけ数えます。</p>
+      <p className="ops-note">メール確認済みのログイン中の利用者の画面で起きた予期しないエラーの件数です。エラーの文面・入力内容・利用者は記録していません。画面を開くたびに、同じ種類は1回、合わせて5種類まで数えます。</p>
       {truncated ? <p className="ops-note" role="status">種類が多いため、件数の多い順に{groups.length}種類だけ表示しています。</p> : null}
       {groups.length === 0 ? <p>今月はまだ記録がありません。</p> : (
         <div className="ops-table-scroll">

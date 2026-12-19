@@ -33,7 +33,7 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 | Audio Data | 録音しない。同意の種類に `recording` はあるが、録音の機能はない | `schema.ts` の `consent_records_purpose`、`Info.plist` にマイクの説明文がない |
 | Device ID | 広告 ID も端末固有の ID も取らない。ATT も使わない | `PrivacyInfo.xcprivacy` の `NSPrivacyTracking` が false |
 | Search History・Browsing History | 履歴の絞り込みの条件は要求のたびにクエリで送るだけで、保存しない（Worker のログもクエリ文字列を伏せる）。アプリの外の閲覧は見ない | `apps/client/app/ai-results/model.ts`、`apps/api/wrangler.production.jsonc` の `redact_query_string` |
-| Crash Data・Performance Data | 端末からクラッシュや性能の記録を送らない（解析 SDK がない） | 依存の一覧 |
+| Crash Data・Performance Data | 解析 SDK はない。性能の記録は送らない。画面の予期しない例外は、種類と画面名の日ごとの件数だけを自社の API へ送る（文面・URL・利用者は送らず、利用者に結び付けない。HIRANO-786）。申告するかは下の4で決める | 依存の一覧、`packages/contracts/src/client-errors.ts`、`schema.ts` の `client_error_counts` |
 | Customer Support | 問い合わせはアプリの外のメールで受ける。アプリの中で問い合わせ本文を集めない | `apps/client/app/support/contact.ts` |
 | 2段階認証の秘密鍵・使用済みコード | 本人確認のための仕組みで、Apple の種類に当たらない（パスワードと同じ扱い） | `auth-schema.generated.ts` の `two_factor`、`schema.ts` の `two_factor_used_codes` |
 
@@ -42,6 +42,7 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 1. **受信したメールの本文（Emails or Text Messages）**：メール返信は、保護者から届いたメールの本文を「受信したメール」に貼り付けて AI へ送り、`ai_run_inputs.input_json` に保持期間（既定365日）のあいだ残す（`packages/contracts/src/mail-reply.ts` の `originalEmail`）。Apple の Emails or Text Messages は「件名・差出人・宛先・本文を含む」と定義している。今は Other User Content に含めているが、**Emails or Text Messages を足すほうが安全**と考える（足しても追跡ではないので、ラベルに「追跡に使うデータ」は出ない）。足すなら manifest も同じ PR で直す。
 2. **IP アドレスと User-Agent**：Better Auth は Session に `ip_address` と `user_agent` を保存する（`auth-schema.generated.ts` の `session`）。User-Agent はヘッダーがあれば必ず入る。IP は既定で `x-forwarded-for` から取る（Better Auth 1.7.5 の `getIP`）ので、本番の Worker でこのヘッダーが来て値が入っているかは未確認。本番の D1 で `SELECT COUNT(*), COUNT(ip_address), COUNT(user_agent) FROM session;` を読めば分かる。別に、登録の回数制限はメールアドレスと `cf-connecting-ip` のハッシュを15分の枠で3つ分持つ（`apps/api/src/auth-rate-limit.ts`、`auth_rate_limit_counters`）。Apple に IP の種類はなく、[TestFlight の外部配布](testflight-external.md) は「位置の推定にも使わないので申告しない」と決めている。**この判断を続けるなら申告は不要**。値が入っていて扱いを明確にしたいなら、Better Auth の `advanced.ipAddress.disableIpTracking` で止める案がある（Better Auth 自身の回数制限が IP を使えなくなるので、別イシューで影響を調べる）。
 3. **Worker のログ**：`apps/api/wrangler.production.jsonc` は `observability` を有効（全件、クエリ文字列は伏せる）にしていて、Cloudflare が要求の URL・状態・`console` の出力を一定期間残す。アプリの `console` には園の ID・ジョブの ID・失敗の種類とエラーの文面を書く（`apps/api/src/index.ts`、`apps/api/src/resend-email.ts`、`apps/api/src/transport/retention/scheduled.ts`、`apps/api/src/domain/retention/conversation-retention.ts` の `describeFailure` は `Error` の名前と文面をそのまま書く）。捕まえていない例外の内容も Cloudflare が残す。障害対応のための記録で、エラーの文面に何が入るかをコードで絞っていないので、**Diagnostics › Other Diagnostic Data（App Functionality、結び付く）として申告するのを勧める**。申告しない案は、利用者に結び付けて使わないことを理由にする。
+4. **画面の予期しない例外の件数（HIRANO-786）**：ログイン中の画面で起きた例外の種類（`TypeError` など）と画面名を、日ごとの件数として API へ送る（`client_error_counts`）。文面・URL・利用者・園は送らず、利用者に結び付けない。Apple の Crash Data は「クラッシュのログ」を指すので、件数だけなら当たらないとも読めるが、**3 の判断と合わせて Diagnostics（Crash Data または Other Diagnostic Data、結び付けない・App Functionality）に足すのを勧める**。決まるまで申告は変えない。
 
 ### プライバシーポリシーとの照合
 

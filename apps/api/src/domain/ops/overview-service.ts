@@ -1,11 +1,13 @@
 import {
   isOpsAuditLog,
+  isOpsClientErrorGroup,
   isOpsErrorGroup,
   isOpsMembership,
   isOpsOrganization,
   isOpsOverview,
   isOpsUser,
   OPS_AUDIT_LOGS_MAX_ITEMS,
+  OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS,
   OPS_EMAIL_MAX_LENGTH,
   OPS_ERROR_GROUPS_MAX_ITEMS,
   OPS_MEMBERSHIPS_MAX_ITEMS,
@@ -15,13 +17,13 @@ import {
   OPS_USERS_MAX_ITEMS,
   USAGE_PROVIDER_COST_UNIT,
   type OpsAuditLog,
+  type OpsClientErrorGroup,
   type OpsErrorGroup,
   type OpsOrganization,
   type OpsOverview,
   type OpsUser,
 } from "@minori/contracts";
 
-import { readClientErrorGroups } from "../client-errors/store.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
 import { FEATURE_SUSPENSIONS_JSON_COLUMN, parseFeatureSuspensionsJson } from "../feature-suspensions/store.js";
@@ -72,6 +74,13 @@ interface ErrorGroupRow {
   readonly feature_id: string;
   readonly outcome_kind: string;
   readonly outcome_code: string | null;
+  readonly count: number;
+}
+
+interface ClientErrorGroupRow {
+  readonly source: string;
+  readonly kind: string;
+  readonly screen: string;
   readonly count: number;
 }
 
@@ -250,6 +259,25 @@ async function readErrorGroups(database: D1Database, period: JstMonthlyPeriod): 
     count: row.count,
   }));
   return { ...keepValid(candidates, isOpsErrorGroup), truncated: result.results.length > OPS_ERROR_GROUPS_MAX_ITEMS };
+}
+
+async function readClientErrorGroups(database: D1Database, period: JstMonthlyPeriod): Promise<Section<OpsClientErrorGroup>> {
+  const result = await database.prepare(
+    `SELECT source, kind, screen, SUM(count) AS count
+       FROM client_error_counts
+      WHERE day_start_ms >= ?1 AND day_start_ms < ?2
+      GROUP BY source, kind, screen
+      ORDER BY count DESC, source, kind, screen
+      LIMIT ${OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS + 1}`,
+  ).bind(Date.parse(period.startsAtUtc), Date.parse(period.endsAtUtc)).all<ClientErrorGroupRow>();
+  if (!result.success) throw new Error("client error groups unavailable");
+  const candidates = result.results.slice(0, OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS).map((row) => ({
+    source: row.source,
+    kind: row.kind,
+    screen: row.screen,
+    count: row.count,
+  }));
+  return { ...keepValid(candidates, isOpsClientErrorGroup), truncated: result.results.length > OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS };
 }
 
 async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>> {
