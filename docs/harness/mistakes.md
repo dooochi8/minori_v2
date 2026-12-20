@@ -233,7 +233,7 @@
 | 2026-12-16 | HIRANO-630 | audit-result-overloaded | テスト園の印の監査で result 列に test・production を入れ、成功・失敗の列の意味を変えた（thermos の保守性担当のレビュー）。result は success にし、印を付ける・外すを action で分けた | 記録 |
 | 2026-12-16 | HIRANO-630 | unrelated-version-bump | テスト園の印で organization_states.version を進め、園の状態を読む画面や処理の楽観ロックを無関係に失敗させうる形だった（Opus のレビュー）。印は is_test だけを条件つきで書き、version は進めない | 記録 |
 | 2026-12-16 | #432 | intake-only-permission | 外部AI送信の許可を受付のときだけ確かめ、受付済みの Run は許可を取り消した後も Provider へ送っていた（thermos のバグ担当と Opus のレビュー）。dispatch の直前に確かめ直し、無ければ送らずに予約を戻す試験を足した | 記録 |
-| 2026-12-16 | #432 | status-only-error-mapping | 受付の 403 EXTERNAL_AI_CONSENT_REQUIRED を本文の code を見ずに園の権限の拒否として扱い、入力を消していた（thermos のバグ担当のレビュー）。拒否の表を status・code・message の組で引くようにした | ルール化待ち HIRANO-748 |
+| 2026-12-16 | #432 | status-only-error-mapping | 受付の 403 EXTERNAL_AI_CONSENT_REQUIRED を本文の code を見ずに園の権限の拒否として扱い、入力を消していた（thermos のバグ担当のレビュー）。拒否の表を status・code・message の組で引くようにした | ルール化 HIRANO-748 |
 | 2026-12-16 | #432 | gate-hides-saved-result | 許可がないと作成画面を丸ごと隠したため、保存済みの結果も開けなくなった（Opus のレビュー）。runId があるときは許可の説明と一緒に結果の画面を出す | 記録 |
 | 2026-12-16 | #432 | closed-enum-list-parse | 同意の一覧を、知らない目的の記録が1件あると全体を壊れた応答として捨てる読み方にしていた（Opus のレビュー）。知らない目的は読み飛ばす parseConsentListResponse にした | 記録 |
 | 2026-12-16 | #432 | docs-claims-unverified-behavior | 許可の画面に「この画面の結果をつくるためだけに使います」と書いたが、許可はすべての作成画面に共通だった（Opus のレビュー）。共通である旨の文に直した | ルール化待ち HIRANO-724 |
@@ -322,6 +322,9 @@
 | 2026-12-19 | HIRANO-711 | indistinct-disabled-state | 押せないAppのカードの面が開けるカードとほぼ同じ色で、見分けが色だけだった（Opus のレビュー）。破線の輪郭を足し、drive で輪郭の有無を確かめた | 記録 |
 | 2026-12-19 | HIRANO-596 | copy-assumes-context | メール返信の「保持している編集」の説明が、手動編集のリンクを出さないときも「生成前の手動編集へ戻れます」と言い、後から作った結果へ戻るときも「以前の結果」と言っていた（Opus と thermos のレビュー）。戻る先の種類を型の3値にし、説明文をその値から作る | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。戻る先の種類を型で表し、種類ごとの文言を試験で固定した |
 | 2026-12-19 | HIRANO-596 | vacuous-test | 戻る先の番号の試験が、期待値を実装と同じ indexOf + 1 で計算しており、番号の付け方を誤っても通っていた（thermos のレビュー）。期待値をリテラルにし、実装を index に変えると落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2026-12-20 | HIRANO-748 | guard-misses-equivalent-forms | status だけの拒否の検査が、その status と関係のない前の code の判定・読んだだけの code・名前が code のプロパティで通し、分割代入の改名・let の別名・Number()・否定の比較の反対側・some による表の引き方を見逃し、論理和でつないだ status の分岐を誤って拒んだ（Opus のレビュー）。前の code はその status に結び付いたものだけを数え、比較・添字・引数に使った code だけを読んだとみなし、悪例を試験に足した | ルール化待ち HIRANO-737 |
+| 2026-12-20 | HIRANO-748 | duplicated-ast-helpers | status だけの拒否の検査で、型の包みを親へたどる処理を scripts/typescript-ast.mjs と別に2つ書いた（Opus のレビュー）。outermostTransparentWrapper と lineOf を共有側に置き、withoutTransparentWrappers に追加の包みを渡せるようにして使った | ルール化待ち HIRANO-729 |
+| 2026-12-20 | HIRANO-748 | guard-misses-equivalent-forms | status だけの拒否の検査が、code の比較を status より前に書いた組と、中身のない case から流れ込む case を誤って拒み、ログやナビゲーションに渡しただけの code・state を判断とみなし、`!(…)` の否定と括弧で包んだ比較の二重の指摘を扱えていなかった（thermos のバグ担当）。code を分ける名前の関数に渡したときだけ数え、`&&` の左の code と流れ込む case を見て、括弧の内側だけを判断にした | ルール化待ち HIRANO-737 |
 
 ## 集計できていない範囲
 
