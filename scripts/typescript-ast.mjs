@@ -50,8 +50,20 @@ export function singleFileChecker(sourceFile) {
 
 const TRANSPARENT_WRAPPERS = [ts.isParenthesizedExpression, ts.isAsExpression, ts.isNonNullExpression, ts.isSatisfiesExpression, ts.isTypeAssertionExpression];
 
-export function withoutTransparentWrappers(expression) {
+export function outermostTransparentWrapper(expression, extraWrappers = []) {
+  const wrappers = [...TRANSPARENT_WRAPPERS, ...extraWrappers];
   let current = expression;
-  while (current && TRANSPARENT_WRAPPERS.some((guard) => guard(current))) current = current.expression;
+  while (current.parent && wrappers.some((guard) => guard(current.parent))) current = current.parent;
   return current;
+}
+
+export function withoutTransparentWrappers(expression, extraWrappers = []) {
+  const wrappers = [...TRANSPARENT_WRAPPERS, ...extraWrappers];
+  let current = expression;
+  while (current && wrappers.some((guard) => guard(current))) current = current.expression;
+  return current;
+}
+
+export function lineOf(source, node) {
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
