@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { assertStillOnLoad } from "./support/motion.mjs";
+import { TRACK_LIMIT_MS, assertStillOnLoad, trackMotion } from "./support/motion.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home"];
@@ -9,9 +9,6 @@ const GARDEN = "検証ベントー園";
 const MOTION_CSS = new URL("../../../../apps/client/app/motion.css", import.meta.url);
 const SLIDE_MS = Number.parseFloat((await readFile(MOTION_CSS, "utf8")).match(/--motion-slow:\s*([\d.]+)ms/u)[1]);
 const SETTLE_SLACK_MS = 150;
-const WATCH_LIMIT_MS = 1500;
-const QUIET_MS = 300;
-const REST_FRAMES = 3;
 const MIN_SLIDE_FRAMES = 3;
 const LEAD = ".ai-app-grid__cell:first-child .ai-app-card h3";
 const AI_RUNS = "**/api/v1/organizations/*/ai-runs*";
@@ -30,41 +27,9 @@ async function nextFrames(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
-async function startTracking(page, selector) {
-  await page.evaluate(({ selector, limitMs, quietMs, restFrames }) => {
-    const track = { frames: [], done: false };
-    window.homeBentoTrack = track;
-    let start = null;
-    let firstMove = null;
-    let rest = 0;
-    const sample = (now) => {
-      if (start === null) start = now;
-      const moved = [...document.querySelectorAll(selector)].some((cell) => {
-        const transform = getComputedStyle(cell).transform;
-        return transform !== "none" && transform !== "matrix(1, 0, 0, 1, 0, 0)";
-      });
-      track.frames.push({ t: Math.round(now - start), moved });
-      if (moved && firstMove === null) firstMove = now;
-      rest = moved ? 0 : rest + 1;
-      const settledAfterMove = firstMove !== null && rest >= restFrames;
-      const quietWithoutMove = firstMove === null && now - start >= quietMs;
-      if (settledAfterMove || quietWithoutMove || now - start >= limitMs) track.done = true;
-      else requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  }, { selector, limitMs: WATCH_LIMIT_MS, quietMs: QUIET_MS, restFrames: REST_FRAMES });
-}
-
-async function finishTracking(page) {
-  await page.waitForFunction(() => window.homeBentoTrack.done);
-  return page.evaluate(() => window.homeBentoTrack.frames);
-}
-
 async function trackCell(page, appId, act) {
   await settled(page);
-  await startTracking(page, `.ai-app-grid__cell:has(> .ai-app-card--${appId})`);
-  await act();
-  return finishTracking(page);
+  return trackMotion(page, `.ai-app-grid__cell:has(> .ai-app-card--${appId})`, act);
 }
 
 function slideProblems(frames, { slides }) {
@@ -74,7 +39,7 @@ function slideProblems(frames, { slides }) {
   if (moving.length < MIN_SLIDE_FRAMES) problems.push(`カードが新しい位置へ滑らない（動いたフレーム ${moving.length}）`);
   const last = moving.at(-1);
   if (last && last.t - moving[0].t > SLIDE_MS + SETTLE_SLACK_MS) problems.push(`滑る動きが ${SLIDE_MS}ms で終わらない: ${moving[0].t}ms〜${last.t}ms`);
-  if (frames.at(-1)?.moved) problems.push(`${WATCH_LIMIT_MS}ms たっても止まらない`);
+  if (frames.at(-1)?.moved) problems.push(`${TRACK_LIMIT_MS}ms たっても止まらない`);
   return problems;
 }
 

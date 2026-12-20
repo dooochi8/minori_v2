@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
 import { repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
+import { repositoryFiles } from "./helpers/repository-files.mjs";
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
 
@@ -34,16 +35,6 @@ const rules = [
   },
 ];
 
-async function filesUnder(directory) {
-  const entries = await readdir(path.join(repositoryRoot, directory), { withFileTypes: true });
-  const nested = await Promise.all(entries.map((entry) => {
-    const relative = `${directory}/${entry.name}`;
-    if (entry.isDirectory()) return filesUnder(relative);
-    return entry.name.endsWith(".mjs") ? [relative] : [];
-  }));
-  return nested.flat();
-}
-
 function violations(rule, file, source) {
   return source.split("\n").flatMap((line, index) => (rule.pattern.test(line) ? [`${file}:${index + 1}: ${line.trim()}`] : []));
 }
@@ -55,7 +46,7 @@ for (const rule of rules) {
   });
 
   test(`drive の検査 ${rule.id}：${rule.message}`, async () => {
-    const files = [...await filesUnder(scenariosDirectory), ...await filesUnder("scripts")].filter(rule.files);
+    const files = [...await repositoryFiles(scenariosDirectory, ".mjs"), ...await repositoryFiles("scripts", ".mjs")].filter(rule.files);
     assert.ok(files.length > 0, "検査の対象が0件");
     const found = (await Promise.all(files.map(async (file) => violations(rule, file, await readFile(path.join(repositoryRoot, file), "utf8"))))).flat();
     assert.deepEqual(found, []);

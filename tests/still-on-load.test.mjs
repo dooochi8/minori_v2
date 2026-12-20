@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
 import { repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
+import { repositoryFiles } from "./helpers/repository-files.mjs";
 import { stillOnLoadProblems, stillOnLoadSites } from "./helpers/still-on-load-sites.mjs";
 
 const CLIENT = "apps/client/app";
@@ -18,11 +19,15 @@ const EXEMPT = [
     selector: ".compose-layout__result .text-result__section",
     reason: "生成した結果の項目は決まった順で、並べ替えがない。入りは新しい結果を出したときの演出",
   },
+  {
+    file: `${CLIENT}/compose-screen.css`,
+    selector: ".compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)",
+    reason: "下書きの欄は AI App ごとに決まった順（TEXT_FIELDS）で、並べ替えがない。入りは新しい結果を出したときの演出",
+  },
 ];
 
 async function filesUnder(directory, extension) {
-  const entries = await readdir(path.join(repositoryRoot, directory), { recursive: true });
-  const files = entries.filter((file) => file.endsWith(extension)).map((file) => `${directory}/${file}`).sort();
+  const files = await repositoryFiles(directory, extension);
   return Promise.all(files.map(async (file) => ({ file, text: await readFile(path.join(repositoryRoot, file), "utf8") })));
 }
 
@@ -40,7 +45,8 @@ function replaced(entries, file, from, to) {
 }
 
 const css = (text) => [{ file: "app/styles.css", text }];
-const tsx = (text) => [{ file: "app/list.tsx", text }];
+const MOTION_IMPORT = 'import { motion } from "motion/react";\n';
+const tsx = (text) => [{ file: "app/list.tsx", text: `${MOTION_IMPORT}${text}` }];
 const scenario = (text) => [{ file: "scenarios/list.mjs", text }];
 const check = ({ sources, stylesheets = css(""), scenarios = scenario(""), exempt = [] }) => stillOnLoadProblems({ sources, stylesheets, scenarios, exempt });
 
@@ -48,11 +54,11 @@ test("除外には理由がある", () => {
   for (const entry of EXEMPT) assert.ok(entry.reason.length > 0, `${entry.file} ${entry.selector}`);
 });
 
-test("今の main の並べ替えの動きと key 付きの行の動きは、すべて drive で再読み込みの確認を受けている", () => {
+test("今のコードの並べ替えの動きと key 付きの行の動きは、すべて drive で再読み込みの確認を受けている", () => {
   assert.deepEqual(stillOnLoadProblems(repository), []);
   const { sites } = stillOnLoadSites(repository);
   const names = new Set(sites.map(({ marker }) => marker.name));
-  for (const name of ["home-apps", "arriving-row", "invitation-row"]) assert.ok(names.has(name), `${name} を見つけられない: ${[...names].join(",")}`);
+  for (const name of ["home-apps", "feature-carousel-selected", "nav-pill", "arriving-row", "invitation-row"]) assert.ok(names.has(name), `${name} を見つけられない: ${[...names].join(",")}`);
 });
 
 test("ホームのカードの layout を条件なしにすると落ちる（HIRANO-711 の再現）", () => {
@@ -80,17 +86,35 @@ test("招待の行の印を外すと落ちる（key 付きの行の CSS animatio
 test("layout を条件なしで付け、印もない部品は落ちる", () => {
   const problems = check({ sources: tsx('export function Grid({ apps }) { return apps.map((app) => <motion.div key={app.id} layout>{app.name}</motion.div>); }') });
   assert.equal(problems.length, 2);
-  assert.match(problems[0], /app\/list\.tsx:1 <motion\.div>: layout を条件なしで付けている/u);
+  assert.match(problems[0], /app\/list\.tsx:2 <motion\.div>: layout を条件なしで付けている/u);
   assert.match(problems[1], /motion の layout があるのに data-still-on-load="<名前>" の印/u);
-  for (const value of ['layout="position"', "layout={true}", 'layout={"size"}']) {
-    const fixed = check({ sources: tsx(`export function Grid() { return <motion.div layout${value.slice(6)} data-still-on-load="grid" />; }`), scenarios: scenario('await assertStillOnLoad(page, "grid", {});') });
-    assert.equal(fixed.length, 1, value);
+  const fixedForms = [
+    'layout="position"',
+    "layout={true}",
+    'layout={"size"}',
+    "layout={LAYOUT}",
+    'layout={ready ? "position" : "size"}',
+    "{...{ layout: true }}",
+    "{...FIXED}",
+  ];
+  const reassigned = check({
+    sources: tsx('let layout = "position";\nexport function Grid({ ready }) { layout = ready ? "position" : false; return <motion.div layout={layout} data-still-on-load="grid" />; }'),
+    scenarios: scenario('await assertStillOnLoad(page, "grid", {});'),
+  });
+  assert.deepEqual(reassigned, [], "let は書き換えられるので固定の値として読まない");
+  for (const form of fixedForms) {
+    const fixed = check({
+      sources: tsx(`import { motion } from "motion/react";\nconst LAYOUT = "position";\nconst FIXED = { layout: "position" };\nexport function Grid({ ready }) { return <motion.div ${form} data-still-on-load="grid" />; }`),
+      scenarios: scenario('await assertStillOnLoad(page, "grid", {});'),
+    });
+    assert.equal(fixed.length, 1, form);
+    assert.match(fixed[0], /layout を条件なしで付けている/u, form);
   }
 });
 
 test("印があっても、再読み込みを確かめるシナリオがなければ落ちる", () => {
   const sources = tsx('export function Grid({ ready }) { return <motion.div layout={ready ? "position" : false} data-still-on-load="grid" />; }');
-  assert.deepEqual(check({ sources }), ['app/list.tsx:1 <motion.div>: data-still-on-load="grid" を再読み込みで確かめる drive シナリオがない。support/motion.mjs の assertStillOnLoad(page, "grid", { load, loaded }) を呼ぶ（HIRANO-787）']);
+  assert.deepEqual(check({ sources }), ['app/list.tsx:2 <motion.div>: data-still-on-load="grid" を再読み込みで確かめる drive シナリオがない。support/motion.mjs の assertStillOnLoad(page, "grid", { load, loaded }) を呼ぶ（HIRANO-787）']);
   assert.deepEqual(check({ sources, scenarios: scenario('await assertStillOnLoad(page, "grid", { load: () => page.reload(), loaded: () => ready() });') }), []);
 });
 
@@ -110,7 +134,7 @@ test("key 付きの行に CSS の入りを付けると落ちる（#408 の再現
   const stylesheets = css(".history-row { animation: motion-rise 200ms ease-out backwards; }");
   const problems = check({ sources: tsx('export function History({ items }) { return <ul>{items.map((item) => <li key={item.id} className="history-row">{item.title}</li>)}</ul>; }'), stylesheets });
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /app\/list\.tsx:1 <li>: key 付きの行の CSS animation（app\/styles\.css \.history-row）/u);
+  assert.match(problems[0], /app\/list\.tsx:2 <li>: key 付きの行の CSS animation（app\/styles\.css \.history-row）/u);
   assert.deepEqual(check({ sources: tsx('export function History({ items }) { return <ul className="history">{items.map((item) => <li key={item.id}>{item.title}</li>)}</ul>; }'), stylesheets: css(".history { animation: motion-rise 200ms; }") }), []);
 });
 
@@ -130,9 +154,9 @@ test("key 付きの行の motion の入りは、展開した props でも見つ�
     "function Item({ children }) { return <motion.li {...ENTER}>{children}</motion.li>; }",
     "export function List({ items }) { return <ul>{items.map((item) => <Item key={item.id}>{item.title}</Item>)}</ul>; }",
   ].join("\n"));
-  assert.match(check({ sources })[0], /app\/list\.tsx:2 <motion\.li>: key 付きの行の motion の initial・animate/u);
+  assert.match(check({ sources })[0], /app\/list\.tsx:3 <motion\.li>: key 付きの行の motion の initial・animate/u);
   const unknown = tsx("function Item({ motionProps }) { return <motion.li {...motionProps} />; }\nexport function List({ items }) { return items.map((item) => <Item key={item.id} />); }");
-  assert.match(check({ sources: unknown })[0], /key 付きの行の motion の 展開した props/u);
+  assert.match(check({ sources: unknown })[0], /<motion\.li>: motion に中身を読めない展開した props（layout や入りを隠せる）/u);
   const still = tsx("export function List({ items }) { return items.map((item) => <motion.li key={item.id} initial={false} />); }");
   assert.deepEqual(check({ sources: still }), []);
 });
@@ -163,4 +187,101 @@ test("除外した CSS の規則は対象にせず、当たらない除外は落
   assert.deepEqual(check({ sources, stylesheets, exempt: [{ file: "app/styles.css", selector: ".ring", reason: "x" }, { file: "app/styles.css", selector: ".gone", reason: "x" }] }), [
     "除外の app/styles.css .gone は動きのある CSS の規則に当たらない。除外から外す",
   ]);
+});
+
+const motionSites = (text) => stillOnLoadSites({ sources: [{ file: "app/list.tsx", text }], stylesheets: [] }).sites.map(({ element, findings }) => `${element.name}:${findings.map(({ kind }) => kind).join("+")}`);
+
+test("motion の別名・m・motion.create・motion() で作った部品の layout も見つける", () => {
+  const cases = [
+    ['import { motion as M } from "motion/react";\nexport const A = () => <M.div layout={x ? "position" : false} />;', ["M.div:projection"]],
+    ['import { m } from "motion/react";\nexport const A = () => <m.div layoutId="pill" />;', ["m.div:projection"]],
+    ['import * as Motion from "motion/react";\nexport const A = () => <Motion.motion.div layout={x && "position"} />;', ["Motion.motion.div:projection"]],
+    ['import { motion } from "motion/react";\nconst Card = motion.create("div");\nexport const A = () => <Card layoutId="card" />;', ["Card:projection"]],
+    ['import { motion } from "framer-motion";\nconst Card = motion(Base);\nexport const A = () => <Card layout={x ? "position" : false} />;', ["Card:projection"]],
+    ['import { motion } from "motion/react";\nconst P = { layoutId: "pill" };\nexport const A = ({ q }) => <><motion.div {...P} /><motion.div {...{ layout: q && "position" }} /><motion.div {...q} /></>;', ["motion.div:projection", "motion.div:projection", "motion.div:unread-spread"]],
+    ['import { motion } from "motion/react";\nexport const A = () => <><motion.div layout={false} /><motion.div /><other.div layout /></>;', []],
+    ['const motion = { div: "div" };\nexport const A = () => <motion.div layout />;', []],
+  ];
+  for (const [text, expected] of cases) assert.deepEqual(motionSites(text), expected, text);
+});
+
+test("key 付きの行は map・flatMap・Array.from・別の関数・変数・push・配列・spread の key のどれで作っても見つけ、作り直しの key は除く", () => {
+  const row = 'className="row"';
+  const keyed = [
+    `export const L = ({ items }) => <ul>{items.map((item) => <li key={item.id} ${row} />)}</ul>;`,
+    `export const L = ({ items }) => <ul>{items.flatMap((item) => [<li key={item.id} ${row} />])}</ul>;`,
+    `export const L = ({ items }) => <ul>{Array.from(items, (item) => <li key={item.id} ${row} />)}</ul>;`,
+    `function renderRow(item) { return <li key={item.id} ${row} />; }\nexport const L = ({ items }) => <ul>{items.map(renderRow)}</ul>;`,
+    `export const L = ({ items }) => <ul>{items.map((item) => { const element = <li key={item.id} ${row} />; return element; })}</ul>;`,
+    `export function L({ items }) { const out = []; for (const item of items) out.push(<li key={item.id} ${row} />); return <ul>{out}</ul>; }`,
+    `export const L = () => <ul>{[<li key="a" ${row} />, <li key="b" ${row} />]}</ul>;`,
+    `export const L = ({ items }) => <ul>{items.map((item) => <li {...{ key: item.id }} ${row} />)}</ul>;`,
+    `export const L = ({ items }) => <ul>{items.map((item) => item.hidden ? null : (<li key={item.id} ${row} />))}</ul>;`,
+  ];
+  const stylesheets = css(".row { animation: motion-rise 200ms; }");
+  for (const text of keyed) assert.ok(check({ sources: [{ file: "app/list.tsx", text }], stylesheets }).length > 0, text);
+  const remount = [
+    `export function Page({ id }) { return <li key={id} ${row} />; }`,
+    `export const Page = ({ id }) => <div><li key={id} ${row} /></div>;`,
+    `export function Page({ id, ready }) { if (ready) return <li key={id} ${row} />; return null; }`,
+    `export const Page = ({ id, ready }) => <div>{ready ? <li key={id} ${row} /> : null}</div>;`,
+    `export const Page = ({ id }) => <Frame icon={<li key={id} ${row} />} />;`,
+    `export const Page = ({ id, ready }) => ready && <li key={id} ${row} />;`,
+  ];
+  for (const text of remount) assert.deepEqual(check({ sources: [{ file: "app/list.tsx", text }], stylesheets }), [], text);
+});
+
+test("key 付きの行の motion は whileInView・variants の入りも見つける", () => {
+  for (const prop of ["whileInView={{ opacity: 1 }}", "variants={ROW}", 'animate="show"', "initial={{ opacity: 0 }}"]) {
+    const [problem] = check({ sources: tsx(`export const L = ({ items }) => items.map((item) => <motion.li key={item.id} ${prop} />);`) });
+    assert.match(problem ?? "", /key 付きの行の motion の/u, prop);
+  }
+});
+
+test("CSS の :is()・:where()・子の結合子・属性・タグ・インラインの style を読み分ける", () => {
+  const list = (attributes, tag = "li") => tsx(`export const L = ({ items }) => <ul className="list">{items.map((item) => <${tag} key={item.id} ${attributes} />)}</ul>;`);
+  const flagged = [
+    [":is(.row) { animation: motion-rise 200ms; }", list('className="row"')],
+    [":where(.list) :is(.row, .other) { animation: motion-rise 200ms; }", list('className="row"')],
+    [".list > [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
+    [".list > * { animation: motion-rise 200ms; }", list("")],
+    ["li.row { animation: motion-rise 200ms; }", list('className="row"')],
+    [".row { animation: motion-rise 200ms; }", list("className={`row ${item.tone}`}")],
+    [".row { animation: motion-rise 200ms; }", tsx('const ROW = "row";\nexport const L = ({ items }) => items.map((item) => <li key={item.id} className={ROW} />);')],
+    ["", list("style={{ animation: \"motion-rise 200ms\" }}")],
+    ["", list("style={{ animationName: \"motion-rise\" }}")],
+  ];
+  for (const [text, sources] of flagged) assert.equal(check({ sources, stylesheets: css(text) }).length, 1, `${text} ${sources[0].text}`);
+  const quiet = [
+    [".other > * { animation: motion-rise 200ms; }", list("")],
+    [":is(.row) { animation: motion-rise 200ms; }", list('className="other"')],
+    [".row > .mark { animation: motion-rise 200ms; }", tsx('export const L = ({ items }) => items.map((item) => <li key={item.id} className="row"><div><span className="mark" /></div></li>);')],
+    ["div.row { animation: motion-rise 200ms; }", list('className="row"')],
+    [".list > [data-arrived] { animation: motion-rise 200ms; }", list('className="row"')],
+    [".row { animation: none; }", list('className="row"')],
+    [".row:hover { animation: motion-lift 150ms; }", list('className="row"')],
+    [".row:focus-visible { animation: motion-lift 150ms; }", list('className="row"')],
+    ["@keyframes motion-rise { from { opacity: 0; } .row { animation: x 1s; } }", list('className="row"')],
+    ["", list("style={{ color: \"red\" }}")],
+  ];
+  for (const [text, sources] of quiet) assert.deepEqual(check({ sources, stylesheets: css(text) }), [], `${text} ${sources[0].text}`);
+});
+
+test("部品の外にある祖先は呼び出し側にあるとみなすのは、対象を名前で絞った規則だけ", () => {
+  const sources = [
+    { file: "app/row.tsx", text: 'export function Row() { return <li className="row" />; }' },
+    { file: "app/list.tsx", text: "export const L = ({ items }) => items.map((item) => <Row key={item.id} />);" },
+  ];
+  assert.equal(check({ sources, stylesheets: css(".screen .row { animation: motion-rise 200ms; }") }).length, 1);
+  assert.deepEqual(check({ sources, stylesheets: css(".screen > * { animation: motion-rise 200ms; }") }), []);
+});
+
+test("CSS のネストは読めないので落とす", () => {
+  const problems = check({ sources: tsx("export const A = () => null;"), stylesheets: css(".row { &[data-arrived] { animation: motion-rise 200ms; } }") });
+  assert.deepEqual(problems, ["app/styles.css .row { &[data-arrived] }: CSS のネストは検査が読めない。平らな規則に書く"]);
+});
+
+test("シナリオの名前はテンプレート文字列そのままでも読む", () => {
+  const sources = tsx('export const A = () => <motion.span layoutId="pill" data-still-on-load="pill" />;');
+  assert.deepEqual(check({ sources, scenarios: scenario("await assertStillOnLoad(page, `pill`, {});") }), []);
 });
