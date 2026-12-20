@@ -1,4 +1,4 @@
-import { settleMotion } from "./support/motion.mjs";
+import { assertStillOnLoad, settleMotion } from "./support/motion.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home", "runs", "settings", "mail"];
@@ -235,6 +235,13 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expect(runs.current === "page" && runs.from === "-2", `ホームから AI結果 へ2つ右に滑るはず: ${JSON.stringify(runs)}`);
   expectNoProblems("タブバー「AI結果」でピルがホームから滑る動き", pillMotionProblems(slide, { expected: "slide", from: -2 }));
   await step("runs › タブバー「AI結果」→ ホームから 200ms で滑ったピルが止まる", { screen: "runs", fullPage: false });
+
+  const reloaded = await assertStillOnLoad(page, "nav-pill", {
+    load: () => page.reload(),
+    loaded: () => mobile.and(page.locator('[aria-busy="false"]')).waitFor(),
+  });
+  expect((await pillOf(await currentLink(mobile, "AI結果"))).from === null, "再読み込みの後はピルが滑らないはず");
+  await step(`runs › 再読み込み → 園の読み込み完了まで、ピルは1フレームも動かない（${reloaded.frames} フレーム）`, { screen: "runs", fullPage: false });
 
   const back = await trackPill(page, { navigation: MOBILE_NAV, to: "/", move: async () => {
     await page.goBack();

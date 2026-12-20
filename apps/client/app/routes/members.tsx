@@ -245,7 +245,7 @@ function InvitationRow({
   }
   const expires = new Date(invitation.expiresAt).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" });
   return (
-    <li className="management-row management-invitation-row" data-arrived={arrived ? "" : undefined} onAnimationEnd={(event) => { if (arrived && event.animationName === "motion-glow") onArrived(); }}>
+    <li className="management-row management-invitation-row" data-still-on-load="invitation-row" data-arrived={arrived ? "" : undefined} onAnimationEnd={(event) => { if (arrived && event.animationName === "motion-glow") onArrived(); }}>
       <div className="management-row__identity">
         <strong>{invitation.email}</strong>
         <span>{ROLE_LABELS[invitation.role]} · {INVITATION_STATUS_LABELS[invitation.status]} · {expires}まで</span>

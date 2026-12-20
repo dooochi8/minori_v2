@@ -1,4 +1,4 @@
-import { settleMotion } from "./support/motion.mjs";
+import { assertStillOnLoad, settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-results";
 export const screens = ["mail", "runs"];
@@ -157,6 +157,12 @@ export default async function runsFeatureCarousel({ page, run, step, login, sign
   await signedInHome();
   await generateReply(page);
   await step("mail › ボタン「返信文面を生成」→ 履歴の元になる実行を1件作る", { screen: "mail" });
+
+  const opened = await assertStillOnLoad(page, "feature-carousel-selected", {
+    load: () => page.goto("/runs"),
+    loaded: () => page.getByRole("list", { name: "AI実行履歴" }).getByRole("link").first().waitFor(),
+  });
+  await step(`runs を開く → 履歴の読み込み完了まで、選んだ丸の印は1フレームも動かない（${opened.frames} フレーム）`, { screen: "runs", fullPage: false });
 
   const cdp = await page.context().newCDPSession(page);
   for (const device of DEVICES) await checkDevice(page, cdp, device, { step, expect, expectNoProblems });

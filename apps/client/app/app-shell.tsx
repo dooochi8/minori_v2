@@ -181,6 +181,7 @@ function NavPill({ from }: { readonly from: number }) {
     <motion.span
       className="nav-pill"
       aria-hidden="true"
+      data-still-on-load="nav-pill"
       data-nav-pill-from={from === 0 ? undefined : from}
       initial={navPillStart(from, reduceMotion)}
       animate={NAV_PILL_REST}

@@ -127,6 +127,7 @@ export default function Home() {
                 <motion.div
                   className="ai-app-grid__cell"
                   key={app.id}
+                  data-still-on-load="home-apps"
                   layout={slideOnReorder ? "position" : false}
                   layoutDependency={appOrder}
                   transition={{ duration: MOTION_SLOW_SECONDS, ease: EASE_OUT }}
