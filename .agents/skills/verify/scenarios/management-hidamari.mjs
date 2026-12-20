@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { MOVING_PROPERTY, keyframeProperties, motionSeen, recordMotion, seconds, settleMotion } from "./support/motion.mjs";
+import { MOVING_PROPERTY, assertStillOnLoad, keyframeProperties, motionSeen, recordMotion, seconds, settleMotion } from "./support/motion.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "mail", "usage", "garden-application", "settings", "ops"];
@@ -81,6 +81,12 @@ export default async function managementHidamari({ page, context, step, login, s
   await atWidths(page, step, "メンバーと招待の一覧", "members", () => page.getByRole("heading", { name: "招待履歴", exact: true }).waitFor());
   await measure("メンバー", page.getByRole("region", { name: "メンバー", exact: true }));
   await measure("招待履歴", history);
+
+  const reloaded = await assertStillOnLoad(page, "invitation-row", {
+    load: () => page.reload(),
+    loaded: () => history.getByRole("listitem").filter({ hasText: invitee }).waitFor(),
+  });
+  await step(`members › 再読み込み → 招待履歴の読み込み完了まで、招待した行は1フレームも動かず光らない（${reloaded.frames} フレーム）`, { screen: "members" });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();

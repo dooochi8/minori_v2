@@ -1,4 +1,4 @@
-import { settleMotion } from "./support/motion.mjs";
+import { assertStillOnLoad, settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-results";
 export const screens = ["mail", "runs"];
@@ -112,8 +112,11 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   const rows = history.getByRole("listitem");
 
   await smallPages(page);
-  await page.goto("/runs");
-  await rows.nth(PAGE_SIZE - 1).waitFor();
+  const opened = await assertStillOnLoad(page, "arriving-row", {
+    load: () => page.goto("/runs"),
+    loaded: () => rows.nth(PAGE_SIZE - 1).waitFor(),
+  });
+  await step(`runs を開く → 履歴の読み込み完了まで、行は1つも個別に動かない（${opened.frames} フレーム、行 ${opened.seen}）`, { screen: "runs" });
   expect(await rows.count() === PAGE_SIZE, `1ページ目は ${PAGE_SIZE} 行のはず: ${await rows.count()}`);
   const first = await cssAnimation(history);
   expect(first.name === "motion-rise" && first.duration === `${base / 1000}s`, `最初の一覧は --motion-base の motion-rise で入るはず: ${JSON.stringify(first)}`);

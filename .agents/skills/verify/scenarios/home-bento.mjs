@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 
+import { assertStillOnLoad } from "./support/motion.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home"];
 
@@ -135,16 +137,12 @@ export default async function homeBento({ page, step, login, logout, signedInHom
   expect(swap.length === 0, `home › 前へ移動: ${swap.join(" / ")}`);
   await step("home › 「劇脚本メーカーを前へ移動」→ 劇脚本メーカーが大きいカード", { screen: "home", fullPage: false });
 
-  await page.reload();
-  await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
-  await startTracking(page, ".ai-app-grid__cell");
-  const reloaded = await finishTracking(page);
-  await page.getByRole("button", { name: "指導要録を前へ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor();
-  await startTracking(page, ".ai-app-grid__cell");
-  const afterLoad = await finishTracking(page);
+  const reloaded = await assertStillOnLoad(page, "home-apps", {
+    load: () => page.reload(),
+    loaded: () => page.getByRole("button", { name: "指導要録を前へ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor(),
+  });
   expect(await leadName(page) === "劇脚本メーカー", `再読み込み後もお気に入りの1位が大きいカード: ${await leadName(page)}`);
-  const still = slideProblems([...reloaded, ...afterLoad], { slides: false });
-  expect(still.length === 0, `home › お気に入りの読み込み完了では滑らせない: ${still.join(" / ")}`);
+  await step(`home › 再読み込み → お気に入りの読み込み完了まで、カードは1フレームも滑らない（${reloaded.frames} フレーム）`, { screen: "home", fullPage: false });
 
   await setReducedMotion(page, "reduce");
   const reduced = await trackCell(page, "youroku", async () => {
