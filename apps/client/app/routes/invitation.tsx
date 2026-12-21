@@ -33,14 +33,14 @@ function InvitationCard({
   invitationId,
   token,
   userId,
-  onUnauthorized,
+  onSessionRecheck,
 }: {
   invitationId: string;
   token: string;
   userId: string;
-  onUnauthorized: () => void;
+  onSessionRecheck: () => void;
 }) {
-  const acceptance = useInvitationAcceptance(invitationId, token, userId, onUnauthorized);
+  const acceptance = useInvitationAcceptance(invitationId, token, userId, onSessionRecheck);
   const state = acceptance.state;
   return (
     <section className="invitation-card" aria-labelledby="invitation-title">
@@ -149,7 +149,7 @@ export default function Invitation() {
           invitationId={invitationId}
           token={token}
           userId={user.id}
-          onUnauthorized={() => {
+          onSessionRecheck={() => {
             if (
               revision.current === fragment?.revision &&
               !window.location.hash &&

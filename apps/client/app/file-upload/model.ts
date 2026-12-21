@@ -1,7 +1,7 @@
-import { CONSENT_REQUIRED_CODE, MAX_PNG_BYTES } from "@minori/contracts";
+import { MAX_PNG_BYTES } from "@minori/contracts";
 
 import { isApiIdentifier } from "../api-identifier.js";
-import { readRejectionCode } from "../api-mutation.js";
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { fetchGardens } from "../garden-model.js";
 
@@ -51,7 +51,7 @@ function parseGrant(value: unknown, userId: string, organizationId: string, now:
 async function responseFailure(response: Response): Promise<UploadFailure | null> {
   if (response.status === 401) return "unauthorized";
   if (response.status === 403) {
-    return (await readRejectionCode(response, UPLOAD_RESPONSE_LIMITS)) === CONSENT_REQUIRED_CODE ? "consent_required" : "forbidden";
+    return isConsentRequiredCode(await readRejectionCode(response, UPLOAD_RESPONSE_LIMITS)) ? "consent_required" : "forbidden";
   }
   if (response.status === 503) return "unavailable";
   if (response.status === 409) {

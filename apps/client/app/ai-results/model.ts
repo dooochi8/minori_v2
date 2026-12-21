@@ -1,6 +1,6 @@
-import { CONSENT_REQUIRED_CODE, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
+import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
 
-import { readRejectionCode } from "../api-mutation.js";
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { waitFor } from "../platform/scheduler.js";
 
@@ -332,7 +332,7 @@ async function responseResult(response: Response): Promise<Exclude<
 > | null> {
   if (response.status === 401) return { kind: "unauthorized" };
   if (response.status === 403) {
-    return (await readRejectionCode(response, aiRunResponseLimits)) === CONSENT_REQUIRED_CODE ? { kind: "consent_required" } : { kind: "forbidden" };
+    return isConsentRequiredCode(await readRejectionCode(response, aiRunResponseLimits)) ? { kind: "consent_required" } : { kind: "forbidden" };
   }
   if (response.status === 404) return { kind: "not_found" };
   if (response.status === 503) return { kind: "unavailable" };
@@ -728,7 +728,7 @@ export async function observeAiRunEvents(
     }
     if (response.status === 401) return { kind: "unauthorized", lastSequence: cursor };
     if (response.status === 403) {
-      const kind = (await readRejectionCode(response, aiRunResponseLimits)) === CONSENT_REQUIRED_CODE ? "consent_required" : "forbidden";
+      const kind = isConsentRequiredCode(await readRejectionCode(response, aiRunResponseLimits)) ? "consent_required" : "forbidden";
       return { kind, lastSequence: cursor };
     }
     if (response.status === 404) return { kind: "not_found", lastSequence: cursor };

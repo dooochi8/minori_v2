@@ -1,4 +1,4 @@
-import { TERMS_CONSENT_RELOAD_STEP } from "../consent/required-copy.js";
+import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_CAUSE } from "../consent/required-copy.js";
 import type { TextRequestRejection } from "./hooks";
 
 export const TEXT_RETRY_STORAGE_BLOCKED = "受付情報を消去できないため、再試行を停止しています。";
@@ -8,7 +8,7 @@ const requestRejectionGuides = {
   conflict: { cause: "同じ依頼の受付状態と食い違ったため、", next: "生成ボタンからもう一度生成してください。" },
   not_found: { cause: "園が見つからないため、", next: "園を確認して、生成ボタンからもう一度生成してください。" },
   unavailable: { cause: "ログイン状態と園を確認できなかったため、", next: "接続を確認して、生成ボタンからもう一度生成してください。" },
-  consent_required: { cause: "利用規約とプライバシーポリシーの更新への同意が必要なため、", next: `${TERMS_CONSENT_RELOAD_STEP}生成ボタンからもう一度生成してください。` },
+  consent_required: { cause: TERMS_CONSENT_REQUIRED_CAUSE, next: `${TERMS_CONSENT_RELOAD_STEP}生成ボタンからもう一度生成してください。` },
 } as const satisfies Record<TextRequestRejection["reason"], Readonly<{ cause: string; next: string }>>;
 
 interface TextRequestRejectionCopy {

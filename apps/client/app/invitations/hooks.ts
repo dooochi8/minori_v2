@@ -64,7 +64,7 @@ export interface UseManagementOptions {
   readonly identityKey: string;
   readonly userId: string;
   readonly organizationId: string;
-  readonly onUnauthorized?: () => void;
+  readonly onSessionRecheck?: () => void;
   readonly request?: ManagementRequest;
 }
 
@@ -73,7 +73,7 @@ export function useManagement(options: UseManagementOptions) {
   const request = options.request ?? fetch;
   const [state, setState] = useState<ManagementState>({ kind: "unconnected" });
   const [pendingKeys, setPendingKeys] = useState<readonly string[]>([]);
-  const onUnauthorized = useLatest(options.onUnauthorized);
+  const onSessionRecheck = useLatest(options.onSessionRecheck);
   const guardRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const operationEpochRef = useRef(0);
@@ -106,7 +106,7 @@ export function useManagement(options: UseManagementOptions) {
     ).then((result) => {
       if (guardRef.current !== attempt || controller.signal.aborted) return;
       if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "identity_mismatch") {
-        onUnauthorized.current?.();
+        onSessionRecheck.current?.();
       }
       publish(toState(result));
     }).catch((error: unknown) => {
@@ -118,7 +118,7 @@ export function useManagement(options: UseManagementOptions) {
         publish({ kind: "failed", message: MANAGEMENT_UNAVAILABLE_MESSAGE });
       }
     });
-  }, [enabled, options.organizationId, onUnauthorized, options.userId, publish, request]);
+  }, [enabled, options.organizationId, onSessionRecheck, options.userId, publish, request]);
   const refresh = useCallback(() => { load("show_loading"); }, [load]);
 
   useKeyedSubscription(JSON.stringify([enabled, options.identityKey, options.userId, options.organizationId]), (signal) => {
@@ -163,7 +163,7 @@ export function useManagement(options: UseManagementOptions) {
           break;
         case "unauthorized":
         case "consent_required":
-          onUnauthorized.current?.();
+          onSessionRecheck.current?.();
           break;
       }
       return result;
@@ -179,7 +179,7 @@ export function useManagement(options: UseManagementOptions) {
     });
     pendingRef.current.set(key, promise);
     return promise;
-  }, [onUnauthorized, load]);
+  }, [onSessionRecheck, load]);
 
   const create = useCallback((email: string, role: InvitationRole) => {
     const normalized = email.trim().toLowerCase();
@@ -233,7 +233,7 @@ export function useInvitationAcceptance(
   invitationId: string,
   token: string,
   identityKey: string,
-  onUnauthorized?: () => void,
+  onSessionRecheck?: () => void,
   request: InvitationRequest = fetch,
 ) {
   const [state, setState] = useState<InvitationAcceptanceState>({ kind: "idle" });
@@ -269,10 +269,10 @@ export function useInvitationAcceptance(
         setState({ kind: "accepted", replayed: result.replayed === true });
       } else if (result.kind === "unauthorized") {
         setState({ kind: "unauthorized" });
-        onUnauthorized?.();
+        onSessionRecheck?.();
       } else if (result.kind === "consent_required") {
         setState({ kind: "consent_required", message: TERMS_CONSENT_REQUIRED_MESSAGE });
-        onUnauthorized?.();
+        onSessionRecheck?.();
       } else if (result.kind === "conflict") {
         setState(acceptanceViewForConflict(result.state));
       } else if (result.kind === "forbidden") {
@@ -284,7 +284,7 @@ export function useInvitationAcceptance(
       if (attemptRef.current === attempt) inFlightRef.current = null;
     });
     return promise;
-  }, [invitationId, onUnauthorized, request, token]);
+  }, [invitationId, onSessionRecheck, request, token]);
 
   return { state, accept };
 }

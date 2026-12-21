@@ -39,7 +39,7 @@ export default function SharedArtifact() {
     shareId,
     organizationId: requestedOrganizationId,
     userId,
-    onUnauthorized: session.refresh,
+    onSessionRecheck: session.refresh,
   });
 
   if (session.state.kind !== "authenticated") {

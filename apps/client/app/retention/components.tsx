@@ -42,10 +42,10 @@ function previewSummary(current: ConversationRetentionDays, days: ConversationRe
   return `保持期限が短くなるデータは${preview.affected_count}件です。そのうち${preview.immediate_count}件は、発効した時点で削除の対象になります。`;
 }
 
-export function RetentionSettingsCard({ organizationId, gardenName, onUnauthorized }: {
+export function RetentionSettingsCard({ organizationId, gardenName, onSessionRecheck }: {
   organizationId: string;
   gardenName: string;
-  onUnauthorized: () => void;
+  onSessionRecheck: () => void;
 }) {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -56,7 +56,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
     fetchRetentionPolicy(organizationId, signal).then((result) => {
       if (signal.aborted) return;
       if (result.kind === "signed_out" || result.kind === "consent_required") {
-        onUnauthorized();
+        onSessionRecheck();
         return;
       }
       setLoad(result.kind === "ready" ? { kind: "ready", policy: result.policy, cancelKey: crypto.randomUUID() } : { kind: "unavailable" });
@@ -73,9 +73,13 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
   }
 
   function fail(failure: RetentionFailure, retry: (message: string) => Step = (message) => ({ kind: "failed", message })) {
-    if (failure === "consent_required") setStep({ kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE });
-    if (failure === "signed_out" || failure === "consent_required") {
-      onUnauthorized();
+    if (failure === "consent_required") {
+      setStep({ kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE });
+      onSessionRecheck();
+      return;
+    }
+    if (failure === "signed_out") {
+      onSessionRecheck();
       return;
     }
     if (failure === "conflict" || failure === "pending") {

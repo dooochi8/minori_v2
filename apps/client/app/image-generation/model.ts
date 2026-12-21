@@ -1,5 +1,6 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "@minori/contracts";
 
+import { isConsentRequiredCode } from "../api-mutation.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
@@ -116,7 +117,7 @@ export async function submitImageRun(options: {
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
     const rejectionCode = response.status === 403 ? await readRejectionCode(response) : null;
-    if (rejectionCode === CONSENT_REQUIRED_CODE) return { kind: "consent_required" };
+    if (isConsentRequiredCode(rejectionCode)) return { kind: "consent_required" };
     const message = response.status === 429 ? "利用上限に達しました。時間をおいてお試しください。"
       : rejectionCode === AI_FEATURE_SUSPENDED_CODE ? AI_FEATURE_SUSPENDED_MESSAGE
       : rejectionCode === EXTERNAL_AI_CONSENT_REQUIRED_CODE ? `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}画面を開き直して許可してから、もう一度お試しください。`

@@ -1,6 +1,5 @@
-import { CONSENT_REQUIRED_CODE } from "@minori/contracts";
 
-import { readRejectionCode } from "../api-mutation.js";
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 
 export const MEMBERS_PATH = "/api/v1/organizations";
@@ -273,7 +272,7 @@ async function readList<T extends ManagementIdentity>(
     });
     if (response.status === 401) return { kind: "unauthorized" };
     if (response.status === 403) {
-      return (await readRejectionCode(response, MANAGEMENT_RESPONSE_LIMITS)) === CONSENT_REQUIRED_CODE ? { kind: "consent_required" } : { kind: "forbidden" };
+      return isConsentRequiredCode(await readRejectionCode(response, MANAGEMENT_RESPONSE_LIMITS)) ? { kind: "consent_required" } : { kind: "forbidden" };
     }
     if (response.status === 503) return { kind: "unavailable" };
     if (!response.ok) return { kind: "failed" };
@@ -375,7 +374,7 @@ async function postMutation(
     if (response.ok) return { kind: "ok", ...(payload.replayed === true ? { replayed: true } : {}) };
     if (response.status === 401) return { kind: "unauthorized" };
     if (response.status === 403) {
-      if (payload.code === CONSENT_REQUIRED_CODE) return { kind: "consent_required" };
+      if (isConsentRequiredCode(payload.code)) return { kind: "consent_required" };
       return payload.state === "invalid_or_wrong_account"
         ? { kind: "conflict", state: "invalid_or_wrong_account" }
         : { kind: "forbidden" };

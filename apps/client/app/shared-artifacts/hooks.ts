@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import type { ActiveTextShare } from "@minori/contracts";
 
-import { rechecksSession } from "../organization-http.js";
 import { isAbortError } from "../platform/abort.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useKeyedState } from "../platform/use-keyed-state.js";
@@ -12,6 +11,7 @@ import {
   fetchSharedArtifact,
   fetchSharedArtifactPage,
   revokeSharedArtifact,
+  rechecksSession,
   type SharedArtifactError,
   type SharedArtifactPage,
   type SharedArtifactRevokeError,
@@ -32,7 +32,7 @@ interface ListOptions {
   readonly enabled: boolean;
   readonly organizationId: string;
   readonly userId: string;
-  readonly onUnauthorized?: () => void;
+  readonly onSessionRecheck?: () => void;
 }
 
 interface DetailOptions extends ListOptions {
@@ -43,7 +43,7 @@ export function useSharedArtifactList(options: ListOptions) {
   const key = JSON.stringify([options.enabled, options.organizationId, options.userId]);
   const { state, publish, read } = useKeyedState<SharedArtifactListState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
-  const onUnauthorized = useLatest(options.onUnauthorized);
+  const onSessionRecheck = useLatest(options.onSessionRecheck);
 
   const load = useCallback((controller: AbortController) => {
     void fetchSharedArtifactPage(fetch, { organizationId: options.organizationId, userId: options.userId }, null, controller.signal)
@@ -53,14 +53,14 @@ export function useSharedArtifactList(options: ListOptions) {
           publish(key, { kind: "ready", page: result.value, loadingMore: false, loadMoreError: null });
           return;
         }
-        if (rechecksSession(result.reason)) onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onSessionRecheck.current?.();
         publish(key, { kind: "error", reason: result.reason });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
         publish(key, { kind: "error", reason: "invalid" });
       });
-  }, [key, options.organizationId, options.userId, onUnauthorized, publish]);
+  }, [key, options.organizationId, options.userId, onSessionRecheck, publish]);
 
   useKeyedSubscription(key, () => {
     if (read(key) !== null) publish(key, { kind: "loading" });
@@ -91,14 +91,14 @@ export function useSharedArtifactList(options: ListOptions) {
           });
           return;
         }
-        if (rechecksSession(result.reason)) onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onSessionRecheck.current?.();
         publish(key, { ...current, loadingMore: false, loadMoreError: result.reason });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
         publish(key, { ...current, loadingMore: false, loadMoreError: "invalid" });
       });
-  }, [key, options.enabled, options.organizationId, options.userId, onUnauthorized, requests, publish, read]);
+  }, [key, options.enabled, options.organizationId, options.userId, onSessionRecheck, requests, publish, read]);
 
   return { state, refresh, loadMore };
 }
@@ -107,7 +107,7 @@ export function useSharedArtifactDetail(options: DetailOptions) {
   const key = JSON.stringify([options.enabled, options.shareId, options.organizationId, options.userId]);
   const { state, publish, read } = useKeyedState<SharedArtifactDetailState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
-  const onUnauthorized = useLatest(options.onUnauthorized);
+  const onSessionRecheck = useLatest(options.onSessionRecheck);
 
   const load = useCallback((controller: AbortController) => {
     void fetchSharedArtifact(fetch, { organizationId: options.organizationId, userId: options.userId }, options.shareId, controller.signal)
@@ -117,14 +117,14 @@ export function useSharedArtifactDetail(options: DetailOptions) {
           publish(key, { kind: "ready", share: result.value, revoking: false, revokeError: null });
           return;
         }
-        if (rechecksSession(result.reason)) onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onSessionRecheck.current?.();
         publish(key, { kind: "error", reason: result.reason });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
         publish(key, { kind: "error", reason: "invalid" });
       });
-  }, [key, options.organizationId, options.userId, options.shareId, onUnauthorized, publish]);
+  }, [key, options.organizationId, options.userId, options.shareId, onSessionRecheck, publish]);
 
   useKeyedSubscription(key, () => {
     if (read(key) !== null) publish(key, { kind: "loading" });
@@ -149,14 +149,14 @@ export function useSharedArtifactDetail(options: DetailOptions) {
           publish(key, { kind: "revoked" });
           return;
         }
-        if (rechecksSession(result.reason)) onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onSessionRecheck.current?.();
         publish(key, { ...current, revoking: false, revokeError: result.reason });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
         publish(key, { ...current, revoking: false, revokeError: "unknown" });
       });
-  }, [key, options.enabled, options.organizationId, options.userId, onUnauthorized, requests, publish, read]);
+  }, [key, options.enabled, options.organizationId, options.userId, onSessionRecheck, requests, publish, read]);
 
   return { state, refresh, revoke };
 }

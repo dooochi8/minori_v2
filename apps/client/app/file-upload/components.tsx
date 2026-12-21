@@ -24,12 +24,12 @@ const failures: Record<UploadFailure, string> = {
   busy: "現在の処理が終わるまでお待ちください。",
 };
 
-export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefreshGardens, onUnauthorized }: {
+export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefreshGardens, onSessionRecheck }: {
   readonly userId: string;
   readonly gardenState: Extract<GardenState, { kind: "ready" }>;
   readonly onSelectGarden: (id: string) => void;
   readonly onRefreshGardens: () => void;
-  readonly onUnauthorized: () => void;
+  readonly onSessionRecheck: () => void;
 }) {
   const [selection, setSelection] = useState<{ name: string; size: number; upload: ReturnType<typeof createPngUpload> } | null>(null);
   const [state, setState] = useState<"idle" | "ready" | UploadPhase>("idle");
@@ -62,7 +62,7 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
       setState("idle");
       setFailure(result.kind);
       if (result.kind === "unauthorized" || result.kind === "forbidden") setSelection(null);
-      if (result.kind === "unauthorized" || result.kind === "consent_required") onUnauthorized();
+      if (result.kind === "unauthorized" || result.kind === "consent_required") onSessionRecheck();
     }
   }
 

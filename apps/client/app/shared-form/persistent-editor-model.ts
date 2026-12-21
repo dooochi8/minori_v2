@@ -56,6 +56,17 @@ export function textEditorCopy(featureId: TextFeatureId, text: string, field?: s
   return whole;
 }
 
+const DISCARDS_DRAFT = {
+  unauthorized: true,
+  consent_required: false,
+  forbidden: true,
+  conflict: false,
+  not_found: true,
+  unknown: false,
+  invalid: false,
+  unavailable: false,
+} as const satisfies Record<TextClientError["code"], boolean>;
+
 export function editorDiscardsDraft(code: TextClientError["code"]): boolean {
-  return code === "unauthorized" || code === "forbidden" || code === "not_found";
+  return DISCARDS_DRAFT[code];
 }

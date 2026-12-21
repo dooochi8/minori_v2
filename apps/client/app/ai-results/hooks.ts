@@ -28,7 +28,7 @@ import {
   type AiRunHistoryEntryChange,
   type AiRunHistoryEntryUpdateResult,
 } from "./history-entry";
-import { notifySession, SIGNED_OUT, SIGNED_OUT_OR_MISMATCHED, type SessionCallbacks } from "./session-notice.js";
+import { notifySession, type SessionCallbacks } from "./session-notice.js";
 
 export type AiRunHistoryState =
   | Readonly<{ kind: "loading" }>
@@ -88,7 +88,7 @@ export function useAiRunHistory(options: HistoryOptions) {
           publish(key, { kind: "ready", page: result.page, loadingMore: false });
           return;
         }
-        notifySession(session.current, result.kind, SIGNED_OUT_OR_MISMATCHED);
+        notifySession(session.current, result.kind, "history");
         publish(key, { kind: "error", reason: historyError(result) });
       })
       .catch((error: unknown) => {
@@ -143,7 +143,7 @@ export function useAiRunHistory(options: HistoryOptions) {
             },
           });
         } else {
-          notifySession(session.current, result.kind, SIGNED_OUT_OR_MISMATCHED);
+          notifySession(session.current, result.kind, "history");
           publish(key, { kind: "error", reason: historyError(result) });
         }
       })
@@ -222,7 +222,7 @@ export function useAiRunDetail(options: DetailOptions) {
       const result = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
       if (signal.aborted) return;
       if (result.kind !== "ready") {
-        notifySession(session.current, result.kind, SIGNED_OUT);
+        notifySession(session.current, result.kind, "detail");
         publish(key, { kind: "error", reason: detailError(result) });
         return;
       }
@@ -264,12 +264,12 @@ export function useAiRunDetail(options: DetailOptions) {
       if (signal.aborted) return;
       if (observed.kind === "terminal") {
         const synced = await reSync(false);
-        if (synced !== true && synced !== false) notifySession(session.current, synced, SIGNED_OUT);
+        if (typeof synced === "string") notifySession(session.current, synced, "detail");
         return;
       }
       const failure = observationFailure(observed);
       if (failure !== null) {
-        notifySession(session.current, failure, SIGNED_OUT);
+        notifySession(session.current, failure, "detail");
         publish(key, { kind: "error", reason: failure });
         return;
       }

@@ -20,14 +20,14 @@ export function meta() {
   ];
 }
 
-function UsagePanel({ organizationId, userId, onUnauthorized }: {
+function UsagePanel({ organizationId, userId, onSessionRecheck }: {
   organizationId: string;
   userId: string;
-  onUnauthorized: () => void;
+  onSessionRecheck: () => void;
 }) {
   const [state, setState] = useState<UsageLoadResult | { kind: "loading" }>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const unauthorized = useLatest(onUnauthorized);
+  const unauthorized = useLatest(onSessionRecheck);
   useKeyedSubscription(JSON.stringify([organizationId, userId, attempt]), (signal) => {
     void loadUsageWithMemberNames(organizationId, userId, signal).then((result) => {
       if (signal.aborted) return;
@@ -76,7 +76,7 @@ export default function Usage() {
           <p className="usage-message">この園の利用状況は{MANAGER_ROLES_LABEL}のみ確認できます。別の園を選ぶか、{MANAGER_ROLES_LABEL}にご確認ください。</p>
         ) : (
           <UsagePanel key={JSON.stringify([userId, selected.id, selected.role])}
-            organizationId={selected.id} userId={userId} onUnauthorized={session.refresh} />
+            organizationId={selected.id} userId={userId} onSessionRecheck={session.refresh} />
         ) : null}
       </div>
     </AppFrame>

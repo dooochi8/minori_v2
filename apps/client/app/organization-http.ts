@@ -1,6 +1,6 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
 
-import { readRejectionCode } from "./api-mutation.js";
+import { isConsentRequiredCode, readRejectionCode } from "./api-mutation.js";
 import { restoreSession } from "./app-shell-model.js";
 import { readBoundedJson } from "./bounded-json.js";
 import { fetchGardens, type GardenSummary } from "./garden-model.js";
@@ -19,9 +19,6 @@ export interface OrganizationHttpOptions {
 export class TextClientError extends Error {
   constructor(readonly code: "unauthorized" | "consent_required" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
 }
-export function rechecksSession(code: TextClientError["code"]): boolean {
-  return code === "unauthorized" || code === "consent_required";
-}
 export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required";
 export class TextAcceptanceRejectedError extends Error {
   constructor(readonly reason: TextAcceptanceRejection) { super(reason); }
@@ -38,7 +35,7 @@ const limits = { maxBytes: TEXT_HTTP_MAX_BYTES, tooLargeError: "TEXT_RESPONSE_TO
 
 function unmatchedAcceptanceRejection(status: number, rejection: unknown): TextClientError["code"] {
   if (status !== 403) return "unknown";
-  return isPublicApiError(rejection) && rejection.code === CONSENT_REQUIRED_CODE ? "consent_required" : "forbidden";
+  return isPublicApiError(rejection) && isConsentRequiredCode(rejection.code) ? "consent_required" : "forbidden";
 }
 
 export function parseOrganizationShare(value: unknown, organizationId: string): TextShare | null {
@@ -88,7 +85,7 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
       catch (reason) { throw new TextClientError(reason instanceof TextClientError ? reason.code : "unavailable", true); }
       throw new TextAcceptanceRejectedError(expectedRejection.reason);
     }
-    if (response.status === 403) throw new TextClientError((await readRejectionCode(response, limits)) === CONSENT_REQUIRED_CODE ? "consent_required" : "forbidden");
+    if (response.status === 403) throw new TextClientError(isConsentRequiredCode(await readRejectionCode(response, limits)) ? "consent_required" : "forbidden");
     if (!response.ok) throw new TextClientError(response.status === 401 ? "unauthorized" : response.status === 404 || response.status === 410 ? "not_found" : response.status === 409 ? "conflict" : method === "GET" ? "unavailable" : response.status >= 500 ? "unknown" : "invalid");
     if (expectedStatus !== undefined && response.status !== expectedStatus) throw new TextClientError(method === "GET" ? "invalid" : "unknown");
     let result: unknown;

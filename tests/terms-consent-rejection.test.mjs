@@ -27,7 +27,8 @@ const { imageDetailFailure } = await import("../apps/client/dist/types/app/image
 const { gekiRunView } = await import("../apps/client/dist/types/app/geki-compose/model.js");
 const { seisakuAccessDenied, seisakuRunView } = await import("../apps/client/dist/types/app/seisaku-compose/generation-model.js");
 const { presentYourokuRun, yourokuAccessDenied } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
-const { notifySession, SIGNED_OUT, SIGNED_OUT_OR_MISMATCHED } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
+const { rechecksSession } = await import("../apps/client/dist/types/app/shared-artifacts/model.js");
+const { notifySession } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
 const { renderSignedInRoute } = await import("./helpers/garden-route.mjs");
 const { default: Usage } = await import("../apps/client/dist/types/app/routes/usage.js");
 
@@ -141,21 +142,27 @@ test("文章 API の前後の本人確認で Session が同意を求めたら、
 });
 
 test("AI 結果の画面は、同意が必要なら同意の確認だけを、ログイン切れ（一覧では本人の不一致も）ならログインの確認だけを呼ぶ", () => {
-  const called = (reason, signedOut) => {
+  const called = (reason, scope) => {
     const calls = [];
-    notifySession({ onUnauthorized: () => calls.push("unauthorized"), onConsentRequired: () => calls.push("consent") }, reason, signedOut);
+    notifySession({ onUnauthorized: () => calls.push("unauthorized"), onConsentRequired: () => calls.push("consent") }, reason, scope);
     return calls;
   };
-  assert.deepEqual(called("consent_required", SIGNED_OUT), ["consent"]);
-  assert.deepEqual(called("consent_required", SIGNED_OUT_OR_MISMATCHED), ["consent"]);
-  assert.deepEqual(called("unauthorized", SIGNED_OUT), ["unauthorized"]);
-  assert.deepEqual(called("identity_mismatch", SIGNED_OUT_OR_MISMATCHED), ["unauthorized"]);
-  assert.deepEqual(called("identity_mismatch", SIGNED_OUT), [], "詳細の本人不一致はログインの確認に戻さない");
-  for (const reason of ["forbidden", "not_found", "unavailable", "invalid"]) assert.deepEqual(called(reason, SIGNED_OUT_OR_MISMATCHED), []);
-  assert.doesNotThrow(() => notifySession({}, "consent_required", SIGNED_OUT), "同意の確認を渡さない画面（作成画面）では何も呼ばない");
+  assert.deepEqual(called("consent_required", "detail"), ["consent"]);
+  assert.deepEqual(called("consent_required", "history"), ["consent"]);
+  assert.deepEqual(called("unauthorized", "detail"), ["unauthorized"]);
+  assert.deepEqual(called("identity_mismatch", "history"), ["unauthorized"]);
+  assert.deepEqual(called("identity_mismatch", "detail"), [], "詳細の本人不一致はログインの確認に戻さない");
+  for (const reason of ["forbidden", "not_found", "unavailable", "invalid"]) assert.deepEqual(called(reason, "history"), []);
+  assert.doesNotThrow(() => notifySession({}, "consent_required", "detail"), "同意の確認を渡さない画面（作成画面）では何も呼ばない");
 });
 
-const RELOAD_GUIDE = /利用規約とプライバシーポリシーへの同意が必要です。画面を再読み込みして同意してから/u;
+const RELOAD_GUIDE = /利用規約とプライバシーポリシーへの同意が必要です。入力内容をコピーしてから画面を再読み込みして同意し、/u;
+
+test("共有した文書の画面は、ログイン切れと同意待ちだけ Session を確かめ直し、ほかの失敗では確かめ直さない", () => {
+  assert.equal(rechecksSession("consent_required"), true);
+  assert.equal(rechecksSession("unauthorized"), true);
+  for (const reason of ["forbidden", "not_found", "unavailable", "invalid", "conflict", "unknown"]) assert.equal(rechecksSession(reason), false, reason);
+});
 
 test("文章の生成画面は、同意が必要なとき入力を破棄せず、再読み込みして同意するよう案内する", () => {
   assert.equal(textRunAccessDenied("consent_required"), false, "入力と編集内容を破棄する扱い（権限の拒否）に入れない");

@@ -13,6 +13,7 @@ import {
   type RetentionPreview,
 } from "@minori/contracts";
 
+import { isConsentRequiredCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 
 export type RetentionRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -49,7 +50,7 @@ function failureFor(status: number, code: RetentionRejectionCode | null): Retent
   if (code === "RETENTION_CHANGE_APPLYING") return "applying";
   if (code === "RETENTION_CHANGE_PENDING") return "pending";
   if (status === 401) return "signed_out";
-  if (status === 403) return code === CONSENT_REQUIRED_CODE ? "consent_required" : "forbidden";
+  if (status === 403) return isConsentRequiredCode(code) ? "consent_required" : "forbidden";
   if (status === 409) return "conflict";
   return "unavailable";
 }
