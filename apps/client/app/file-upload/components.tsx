@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { useAbortScope } from "../platform/use-abort-scope.js";
 import { createPngUpload, pngSelectionError, type UploadFailure, type UploadPhase } from "./model";
 
@@ -13,6 +14,7 @@ const phases: Record<UploadPhase, string> = {
 const failures: Record<UploadFailure, string> = {
   invalid: "画像または応答を確認できません。選び直してください。",
   unauthorized: "ログイン状態が変わりました。本人確認後に選び直してください。",
+  consent_required: TERMS_CONSENT_REQUIRED_MESSAGE,
   forbidden: "この園で画像を利用する権限を確認できません。園と所属を確認してください。",
   unavailable: "画像アップロードは接続準備中、または一時的に利用できません。完了していません。",
   expired: "送信期限が切れました。画像を選び直し、新しいアップロードを開始してください。",
@@ -59,8 +61,8 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
     } else {
       setState("idle");
       setFailure(result.kind);
-      if (result.kind === "unauthorized" || result.kind === "forbidden") setSelection(null);
-      if (result.kind === "unauthorized") onUnauthorized();
+      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "forbidden") setSelection(null);
+      if (result.kind === "unauthorized" || result.kind === "consent_required") onUnauthorized();
     }
   }
 

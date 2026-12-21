@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import type { ActiveTextShare } from "@minori/contracts";
 
+import { rechecksSession } from "../organization-http.js";
 import { isAbortError } from "../platform/abort.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useKeyedState } from "../platform/use-keyed-state.js";
@@ -52,7 +53,7 @@ export function useSharedArtifactList(options: ListOptions) {
           publish(key, { kind: "ready", page: result.value, loadingMore: false, loadMoreError: null });
           return;
         }
-        if (result.reason === "unauthorized") onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onUnauthorized.current?.();
         publish(key, { kind: "error", reason: result.reason });
       })
       .catch((error: unknown) => {
@@ -90,7 +91,7 @@ export function useSharedArtifactList(options: ListOptions) {
           });
           return;
         }
-        if (result.reason === "unauthorized") onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onUnauthorized.current?.();
         publish(key, { ...current, loadingMore: false, loadMoreError: result.reason });
       })
       .catch((error: unknown) => {
@@ -116,7 +117,7 @@ export function useSharedArtifactDetail(options: DetailOptions) {
           publish(key, { kind: "ready", share: result.value, revoking: false, revokeError: null });
           return;
         }
-        if (result.reason === "unauthorized") onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onUnauthorized.current?.();
         publish(key, { kind: "error", reason: result.reason });
       })
       .catch((error: unknown) => {
@@ -148,7 +149,7 @@ export function useSharedArtifactDetail(options: DetailOptions) {
           publish(key, { kind: "revoked" });
           return;
         }
-        if (result.reason === "unauthorized") onUnauthorized.current?.();
+        if (rechecksSession(result.reason)) onUnauthorized.current?.();
         publish(key, { ...current, revoking: false, revokeError: result.reason });
       })
       .catch((error: unknown) => {

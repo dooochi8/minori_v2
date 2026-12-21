@@ -1,0 +1,201 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+
+import { findAll, installMinDom } from "./helpers/min-dom.mjs";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
+installMinDom();
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const { CONSENT_REQUIRED_CODE } = await import("../packages/contracts/dist/index.js");
+const { fetchOrganizationUsage } = await import("../apps/client/dist/types/app/usage/model.js");
+const { fetchAiRun, fetchAiRunHistory, observeAiRunEvents } = await import("../apps/client/dist/types/app/ai-results/model.js");
+const { createPngUpload } = await import("../apps/client/dist/types/app/file-upload/model.js");
+const { createInvitation, fetchManagement, fetchManagementMembers } = await import("../apps/client/dist/types/app/invitations/model.js");
+const { acceptInvitation } = await import("../apps/client/dist/types/app/invitations/accept.js");
+const { fetchRetentionPolicy } = await import("../apps/client/dist/types/app/retention/model.js");
+const { submitImageRun } = await import("../apps/client/dist/types/app/image-generation/model.js");
+const { createOrganizationHttp, TextClientError } = await import("../apps/client/dist/types/app/organization-http.js");
+const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
+const { textRequestRejectionNotice } = await import("../apps/client/dist/types/app/text-generation/copy.js");
+const { mailGenerationNotice } = await import("../apps/client/dist/types/app/mail-compose/copy.js");
+const { observeMailRun } = await import("../apps/client/dist/types/app/mail-compose/generation-model.js");
+const { gekiRunView } = await import("../apps/client/dist/types/app/geki-compose/model.js");
+const { seisakuAccessDenied, seisakuRunView } = await import("../apps/client/dist/types/app/seisaku-compose/generation-model.js");
+const { presentYourokuRun } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
+const { notifySession, SIGNED_OUT, SIGNED_OUT_OR_MISMATCHED } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
+const { renderSignedInRoute } = await import("./helpers/garden-route.mjs");
+const { default: Usage } = await import("../apps/client/dist/types/app/routes/usage.js");
+
+const USER = "user-1";
+const GARDEN = "garden-1";
+const signal = () => new AbortController().signal;
+const consentRequired = () => Response.json({ code: CONSENT_REQUIRED_CODE, message: "利用規約とプライバシーポリシーへの同意が必要です。" }, { status: 403 });
+const deniedWith = (code) => () => Response.json({ code, message: "権限がありません。" }, { status: 403 });
+
+function png() {
+  const bytes = new Uint8Array(57);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  bytes.set([0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0], 8);
+  return new File([bytes], "sample.png", { type: "image/png" });
+}
+const gardens = { userId: USER, organizations: [{ id: GARDEN, name: "ひまわり園", slug: "himawari", role: "owner", suspendedFeatureIds: [] }] };
+const authenticated = () => Response.json({ status: "authenticated", user: { id: USER, name: "みのり先生", email: "minori@example.com" } });
+
+function organizationRequest(answer) {
+  return async (path) => {
+    if (path === "/api/auth/get-session") return authenticated();
+    if (path === "/api/v1/organizations") return Response.json(gardens);
+    return answer(path);
+  };
+}
+
+const SITES = {
+  "利用状況": {
+    read: async (answer) => (await fetchOrganizationUsage(GARDEN, USER, signal(), answer)).kind,
+    consent: "consent_required", denied: "forbidden", code: "USAGE_FORBIDDEN",
+  },
+  "AI 結果の一覧": {
+    read: async (answer) => (await fetchAiRunHistory(answer, GARDEN, USER, {}, signal())).kind,
+    consent: "consent_required", denied: "forbidden", code: "HISTORY_ACCESS_DENIED",
+  },
+  "AI 結果の詳細": {
+    read: async (answer) => (await fetchAiRun(answer, "run-1", GARDEN, USER, signal())).kind,
+    consent: "consent_required", denied: "forbidden", code: "RUN_ACCESS_DENIED",
+  },
+  "AI 結果の経過": {
+    read: async (answer) => (await observeAiRunEvents({ request: answer, runId: "run-1", signal: signal() })).kind,
+    consent: "consent_required", denied: "forbidden", code: "RUN_ACCESS_DENIED",
+  },
+  "画像のアップロード": {
+    read: async (answer) => {
+      const upload = createPngUpload({ file: png(), userId: USER, organizationId: GARDEN, request: organizationRequest(answer) });
+      return (await upload.run(signal())).kind;
+    },
+    consent: "consent_required", denied: "forbidden", code: "FILE_FEATURE_FORBIDDEN",
+  },
+  "管理情報の読み取り": {
+    read: async (answer) => (await fetchManagement(answer, USER, GARDEN, signal())).kind,
+    consent: "consent_required", denied: "forbidden", code: "MANAGEMENT_FORBIDDEN",
+  },
+  "職員名の読み取り": {
+    read: async (answer) => (await fetchManagementMembers({ request: answer, userId: USER, organizationId: GARDEN, signal: signal() })).kind,
+    consent: "consent_required", denied: "forbidden", code: "MANAGEMENT_FORBIDDEN",
+  },
+  "招待の作成": {
+    read: async (answer) => (await createInvitation(answer, GARDEN, "new@example.com", "member", "operation-1")).kind,
+    consent: "consent_required", denied: "forbidden", code: "MANAGEMENT_FORBIDDEN",
+  },
+  "招待の受け入れ": {
+    read: async (answer) => (await acceptInvitation(answer, "invitation-1", "token-1", "operation-1")).kind,
+    consent: "consent_required", denied: "forbidden", code: "INVITATION_FORBIDDEN",
+  },
+  "保持期間": {
+    read: async (answer) => (await fetchRetentionPolicy(GARDEN, signal(), answer)).kind,
+    consent: "consent_required", denied: "forbidden", code: "RETENTION_OWNER_REQUIRED",
+  },
+  "画像生成の受付": {
+    read: async (answer) => (await submitImageRun({ request: answer, featureId: "nurie", organizationId: GARDEN, input: { Theme: "ライオン" }, idempotencyKey: "key-1" })).kind,
+    consent: "consent_required", denied: "rejected", code: "ORGANIZATION_FORBIDDEN",
+  },
+  "文章 API": {
+    read: async (answer) => {
+      try {
+        await createOrganizationHttp({ organizationId: GARDEN, userId: USER }, organizationRequest(answer)).http("/drafts/draft-1", { method: "GET" });
+        return "ok";
+      } catch (error) {
+        return error instanceof TextClientError ? error.code : String(error);
+      }
+    },
+    consent: "consent_required", denied: "forbidden", code: "DRAFT_ACCESS_DENIED",
+  },
+};
+
+for (const [name, site] of Object.entries(SITES)) {
+  test(`${name}: 403 CONSENT_REQUIRED を権限の拒否と分け、同意が必要として返す`, async () => {
+    assert.equal(await site.read(consentRequired), site.consent);
+  });
+
+  test(`${name}: CONSENT_REQUIRED でない 403 は今までどおり権限の拒否として返す`, async () => {
+    assert.equal(await site.read(deniedWith(site.code)), site.denied);
+    assert.equal(await site.read(() => new Response("forbidden", { status: 403 })), site.denied, "本文を読めない 403 も権限の拒否に寄せる");
+  });
+}
+
+test("文章 API の受付が 403 CONSENT_REQUIRED を返したら、権限の拒否ではなく同意が必要として返す", async () => {
+  const http = createOrganizationHttp({ organizationId: GARDEN, userId: USER }, organizationRequest(consentRequired));
+  await assert.rejects(http.http("/organizations/garden-1/ai-runs", { method: "POST", body: {}, idempotencyKey: "key-1", expectedStatus: 202 }),
+    (error) => error instanceof TextClientError && error.code === "consent_required");
+});
+
+test("文章 API の前後の本人確認で Session が同意を求めたら、接続できないではなく同意が必要として返す", async () => {
+  const http = createOrganizationHttp({ organizationId: GARDEN, userId: USER }, async (path) => {
+    if (path === "/api/auth/get-session") return consentRequired();
+    throw new Error(`本人確認の後に ${path} を読んではいけない`);
+  });
+  await assert.rejects(http.authorize(signal()), (error) => error instanceof TextClientError && error.code === "consent_required");
+});
+
+test("AI 結果の画面は、同意が必要なら同意の確認だけを、ログイン切れ（一覧では本人の不一致も）ならログインの確認だけを呼ぶ", () => {
+  const called = (reason, signedOut) => {
+    const calls = [];
+    notifySession({ onUnauthorized: () => calls.push("unauthorized"), onConsentRequired: () => calls.push("consent") }, reason, signedOut);
+    return calls;
+  };
+  assert.deepEqual(called("consent_required", SIGNED_OUT), ["consent"]);
+  assert.deepEqual(called("consent_required", SIGNED_OUT_OR_MISMATCHED), ["consent"]);
+  assert.deepEqual(called("unauthorized", SIGNED_OUT), ["unauthorized"]);
+  assert.deepEqual(called("identity_mismatch", SIGNED_OUT_OR_MISMATCHED), ["unauthorized"]);
+  assert.deepEqual(called("identity_mismatch", SIGNED_OUT), [], "詳細の本人不一致はログインの確認に戻さない");
+  for (const reason of ["forbidden", "not_found", "unavailable", "invalid"]) assert.deepEqual(called(reason, SIGNED_OUT_OR_MISMATCHED), []);
+  assert.doesNotThrow(() => notifySession({}, "consent_required", SIGNED_OUT), "同意の確認を渡さない画面（作成画面）では何も呼ばない");
+});
+
+const RELOAD_GUIDE = /利用規約とプライバシーポリシーへの同意が必要です。画面を再読み込みして同意してから/u;
+
+test("文章の生成画面は、同意が必要なとき入力を破棄せず、再読み込みして同意するよう案内する", () => {
+  assert.equal(textRunAccessDenied("consent_required"), false, "入力と編集内容を破棄する扱い（権限の拒否）に入れない");
+  const error = { kind: "error", reason: "consent_required" };
+  assert.equal(seisakuAccessDenied(error), false);
+
+  const kept = classifyTextSubmissionFailure({ reason: "consent_required", mutationMayHaveCommitted: false, delivery: "first", target: "new_run", handling: "keep_input" });
+  assert.deepEqual(kept, { kind: "request_rejected", reason: "consent_required" });
+  const notice = textRequestRejectionNotice({ ...kept, retry: "explicit" });
+  assert.match(notice.message, /利用規約とプライバシーポリシーの更新への同意が必要なため、生成していません。入力はそのまま残っています。/u);
+
+  const mail = mailGenerationNotice(observeMailRun(error, "run-1"));
+  for (const message of [mail.message, gekiRunView(error).message, seisakuRunView(error).message, presentYourokuRun(error).message]) {
+    assert.match(message, RELOAD_GUIDE);
+    assert.doesNotMatch(message, /権限|破棄しました/u);
+  }
+});
+
+function headings(container) {
+  return findAll(container, (node) => node.tagName === "H1" || node.tagName === "H2").map((node) => node.textContent);
+}
+
+test("利用中に規約の版が上がったら、利用状況は「権限がありません」ではなく同意の画面に切り替わる", async () => {
+  let consented = true;
+  const usagePath = `/api/v1/organizations/${GARDEN}/usage`;
+  const screen = await renderSignedInRoute(Usage, "/settings/usage", gardens,
+    (container) => headings(container).some((heading) => heading.includes("同意")),
+    {
+      respond: (url) => {
+        if (url.includes("/api/auth/get-session") && !consented) return consentRequired();
+        if (url.includes(usagePath)) {
+          consented = false;
+          return consentRequired();
+        }
+        return undefined;
+      },
+    });
+  try {
+    assert.ok(screen.ready, `同意の画面が出ない: ${headings(screen.container).join(" / ")}`);
+    assert.ok(headings(screen.container).some((heading) => heading.replace(/\s/gu, "") === "利用規約とプライバシーポリシーへの同意"));
+    assert.doesNotMatch(screen.container.textContent, /権限がありません/u);
+  } finally {
+    screen.unmount();
+  }
+});

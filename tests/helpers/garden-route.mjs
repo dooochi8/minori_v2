@@ -30,11 +30,13 @@ function grantedConsents(user) {
   return async () => json({ consents: [externalAiConsentRecord(user.id)] });
 }
 
-function signedInFetch(organizations, consents) {
+function signedInFetch(organizations, consents, respond) {
   const user = { id: organizations.userId, name: "みのり先生", email: "minori@example.com" };
   const answerConsents = consents ?? grantedConsents(user);
   return async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const answered = await respond?.(url, init);
+    if (answered !== undefined) return answered;
     if (url.includes("/api/auth/get-session")) return json({ status: "authenticated", user });
     if (url.includes("/api/v1/organizations")) return json(organizations);
     if (url.includes("/api/v1/consents")) return answerConsents(url, init);
@@ -64,9 +66,9 @@ export async function waitUntil(condition) {
   return condition();
 }
 
-export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents } = {}) {
+export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents, respond } = {}) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = signedInFetch(organizations, consents);
+  globalThis.fetch = signedInFetch(organizations, consents, respond);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);

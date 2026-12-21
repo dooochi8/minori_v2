@@ -23,7 +23,7 @@ function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
 }
 
 function errorView(reason: AiRunPageError): HomeRecentRunsView {
-  if (reason === "unauthorized" || reason === "identity_mismatch") return { kind: "loading" };
+  if (reason === "unauthorized" || reason === "consent_required" || reason === "identity_mismatch") return { kind: "loading" };
   return { kind: "error", title: historyErrorTitle(reason), retry: canRetryHistory(reason) };
 }
 
@@ -43,7 +43,7 @@ export function HomeRecentRuns({
   readonly userId: string;
   readonly onUnauthorized: () => void;
 }) {
-  const history = useAiRunHistory({ enabled: true, organizationId, userId, filter: NO_AI_RUN_HISTORY_FILTER, onUnauthorized });
+  const history = useAiRunHistory({ enabled: true, organizationId, userId, filter: NO_AI_RUN_HISTORY_FILTER, onUnauthorized, onConsentRequired: onUnauthorized });
   return <HomeRecentRunsPanel view={homeRecentRunsView(history.state)} onRetry={history.refresh} />;
 }
 

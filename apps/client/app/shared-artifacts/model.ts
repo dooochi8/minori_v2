@@ -15,7 +15,7 @@ export const SHARED_ARTIFACT_PAGE_SIZE = 20;
 const SHARED_ARTIFACT_CURSOR = /^[A-Za-z0-9_-]{1,512}$/u;
 const SHARED_ARTIFACT_TITLE_LENGTH = 40;
 
-export type SharedArtifactError = "unauthorized" | "forbidden" | "not_found" | "unavailable" | "invalid";
+export type SharedArtifactError = "unauthorized" | "consent_required" | "forbidden" | "not_found" | "unavailable" | "invalid";
 export type SharedArtifactRevokeError = SharedArtifactError | "conflict" | "unknown";
 
 export type SharedArtifactResult<T> =
@@ -35,6 +35,7 @@ function readError(reason: unknown): SharedArtifactError {
   if (!(reason instanceof TextClientError)) return "invalid";
   switch (reason.code) {
     case "unauthorized":
+    case "consent_required":
     case "forbidden":
     case "not_found":
     case "unavailable":

@@ -5,34 +5,22 @@ import test from "node:test";
 import { explainStatusOnlyErrorMapping, statusOnlyErrorMappings } from "../scripts/status-only-error-mapping.mjs";
 
 const repositoryRoot = new URL("../", import.meta.url);
-const CONSENT_GATE = "/api/v1 の同意の門（apps/api/src/transport/consent/gate.ts）の 403 CONSENT_REQUIRED も権限の拒否に寄る（HIRANO-790 で直す）";
 const REVIEWED_STATUS_ONLY = {
   "apps/client/app/ai-results/history-entry.ts": { "status-branch:409": { count: 1, reason: "題名の変更の 409 は HISTORY_TITLE_UNAVAILABLE だけ" } },
-  "apps/client/app/ai-results/model.ts": {
-    "status-branch:403": { count: 2, reason: `履歴の 403 は HISTORY_ACCESS_DENIED・RUN_ACCESS_DENIED・UNTRUSTED_ORIGIN。${CONSENT_GATE}` },
-    "status-branch:409": { count: 1, reason: "events の 409 は CURSOR_OUT_OF_RANGE と CURSOR_TOO_OLD で、どちらも読み直しにする" },
-  },
-  "apps/client/app/file-upload/model.ts": { "status-branch:403": { count: 1, reason: `ファイルの 403 は FILE_ACCESS_DENIED・FILE_FEATURE_FORBIDDEN・UNTRUSTED_ORIGIN。${CONSENT_GATE}` } },
+  "apps/client/app/ai-results/model.ts": { "status-branch:409": { count: 1, reason: "events の 409 は CURSOR_OUT_OF_RANGE と CURSOR_TOO_OLD で、どちらも読み直しにする" } },
   "apps/client/app/image-generation/model.ts": {
     "status-branch:409": { count: 1, reason: "受付の 409 は IDEMPOTENCY_CONFLICT だけ" },
     "status-branch:429": { count: 1, reason: "受付の 429 は QUOTA_EXCEEDED だけ" },
   },
   "apps/client/app/invitations/accept.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },
-  "apps/client/app/invitations/model.ts": {
-    "status-branch:403": { count: 1, reason: `管理情報の読み取りの 403 は MANAGEMENT_FORBIDDEN・UNTRUSTED_ORIGIN。${CONSENT_GATE}` },
-    "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" },
-  },
+  "apps/client/app/invitations/model.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },
   "apps/client/app/organization-http.ts": {
     "status-only-lookup:null": { count: 1, reason: "受付の拒否の表に status があるかだけを見て本文を読む入口。扱いは次の find で status・code・message の組で決める" },
-    "status-branch:403": { count: 2, reason: `受付の拒否の本文を読めないときと表のどの行とも合わないとき、受付以外の文章 API の拒否の受け皿。${CONSENT_GATE}` },
+    "status-branch:403": { count: 1, reason: "受付の拒否の本文を読めないときは code が分からないので、権限の拒否として受ける" },
     "status-branch:409": { count: 1, reason: "文章 API の 409（REVISION_CONFLICT・AUTHORIZATION_CHANGED・IDEMPOTENCY_PAYLOAD_CONFLICT・IDEMPOTENCY_RESULT_EXPIRED・RESTORE_RECEIPT_EXPIRED）と、文章の受付の 409 IDEMPOTENCY_CONFLICT の受け皿。どれも保存先の状態が送った時と変わった扱いで、画面は読み直しを案内する" },
   },
-  "apps/client/app/retention/model.ts": {
-    "status-branch:403": { count: 1, reason: `保持期間の 403 は RETENTION_OWNER_REQUIRED・UNTRUSTED_ORIGIN。${CONSENT_GATE}` },
-    "status-branch:409": { count: 1, reason: "前の文で RETENTION_CHANGE_APPLYING・RETENTION_CHANGE_PENDING を分け、残りの RETENTION_CHANGED・RETENTION_UNCHANGED・IDEMPOTENCY_PAYLOAD_CONFLICT・IDEMPOTENCY_RESULT_EXPIRED を読み直しにする" },
-  },
+  "apps/client/app/retention/model.ts": { "status-branch:409": { count: 1, reason: "前の文で RETENTION_CHANGE_APPLYING・RETENTION_CHANGE_PENDING を分け、残りの RETENTION_CHANGED・RETENTION_UNCHANGED・IDEMPOTENCY_PAYLOAD_CONFLICT・IDEMPOTENCY_RESULT_EXPIRED を読み直しにする" } },
   "apps/client/app/shared-form/components.tsx": { "status-branch:409": { count: 1, reason: "API ではなく端末内の版の照合（shared-form/version-share.ts の shareFormDocument）の結果" } },
-  "apps/client/app/usage/model.ts": { "status-branch:403": { count: 1, reason: `利用状況の 403 は USAGE_FORBIDDEN・UNTRUSTED_ORIGIN。${CONSENT_GATE}` } },
 };
 
 function clientSourceFiles() {

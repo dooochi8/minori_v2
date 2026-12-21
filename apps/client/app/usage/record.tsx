@@ -4,6 +4,7 @@ import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type 
 import { formatUsageYen, labelUsageScopes, remainingGauge, type ScopedUsageBalance } from "./model";
 import { RemainingRing } from "./remaining-ring";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
+import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
 
 const featureName = (featureId: string) => CORE6_FEATURES.find((feature) => feature.id === featureId)?.name ?? "AI App";
 
@@ -86,11 +87,20 @@ export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
   );
 }
 
-export function UsageUnavailable({ forbidden, onRetry }: { forbidden: boolean; onRetry: () => void }) {
+export type UsageUnavailableReason = "forbidden" | "consent_required" | "unavailable";
+
+const UNAVAILABLE_COPY: Readonly<Record<UsageUnavailableReason, { readonly title: string; readonly hint: string }>> = {
+  forbidden: { title: "この園の利用状況を表示する権限がありません", hint: `${MANAGER_ROLES_LABEL}の権限が必要です。園の選択と所属状態を確認してください。` },
+  consent_required: TERMS_CONSENT_REQUIRED_COPY,
+  unavailable: { title: "利用状況を取得できません", hint: "時間をおいて、もう一度取得してください。" },
+};
+
+export function UsageUnavailable({ reason, onRetry }: { reason: UsageUnavailableReason; onRetry: () => void }) {
+  const copy = UNAVAILABLE_COPY[reason];
   return (
     <section className="usage-message" aria-labelledby="usage-error-title">
-      <h2 id="usage-error-title" role="alert">{forbidden ? "この園の利用状況を表示する権限がありません" : "利用状況を取得できません"}</h2>
-      <p>{forbidden ? `${MANAGER_ROLES_LABEL}の権限が必要です。園の選択と所属状態を確認してください。` : "時間をおいて、もう一度取得してください。"}</p>
+      <h2 id="usage-error-title" role="alert">{copy.title}</h2>
+      <p>{copy.hint}</p>
       <button type="button" className="secondary-button" onClick={onRetry}>もう一度取得する</button>
     </section>
   );

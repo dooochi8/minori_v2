@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { useKeyedLayoutSubscription, useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 
@@ -54,6 +55,7 @@ function toState(result: ManagementFetchResult): ManagementState {
   if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
     return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
   }
+  if (result.kind === "consent_required") return { kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE };
   return { kind: "failed", message: result.message };
 }
 
@@ -103,7 +105,7 @@ export function useManagement(options: UseManagementOptions) {
       controller.signal,
     ).then((result) => {
       if (guardRef.current !== attempt || controller.signal.aborted) return;
-      if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
+      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "identity_mismatch") {
         onUnauthorized.current?.();
       }
       publish(toState(result));
@@ -160,6 +162,7 @@ export function useManagement(options: UseManagementOptions) {
           if (result.state === "already_invited") load("keep_current");
           break;
         case "unauthorized":
+        case "consent_required":
           onUnauthorized.current?.();
           break;
       }
@@ -224,7 +227,7 @@ export type InvitationAcceptanceState =
   | Readonly<{ kind: "submitting" }>
   | Readonly<{ kind: "accepted"; replayed: boolean }>
   | Readonly<{ kind: "unauthorized" }>
-  | Readonly<{ kind: "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
+  | Readonly<{ kind: "consent_required" | "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
 
 export function useInvitationAcceptance(
   invitationId: string,
@@ -266,6 +269,9 @@ export function useInvitationAcceptance(
         setState({ kind: "accepted", replayed: result.replayed === true });
       } else if (result.kind === "unauthorized") {
         setState({ kind: "unauthorized" });
+        onUnauthorized?.();
+      } else if (result.kind === "consent_required") {
+        setState({ kind: "consent_required", message: TERMS_CONSENT_REQUIRED_MESSAGE });
         onUnauthorized?.();
       } else if (result.kind === "conflict") {
         setState(acceptanceViewForConflict(result.state));

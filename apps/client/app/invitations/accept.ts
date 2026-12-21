@@ -1,4 +1,4 @@
-import { isRecord } from "@minori/contracts";
+import { CONSENT_REQUIRED_CODE, isRecord } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
 
@@ -26,6 +26,7 @@ export type InvitationConflictState =
 export type InvitationMutationResult =
   | Readonly<{ kind: "ok"; replayed?: boolean }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "conflict"; state: InvitationConflictState }>
   | Readonly<{ kind: "rate_limited" }>
@@ -83,6 +84,7 @@ export async function acceptInvitation(
     if (response.status === 503) return { kind: "unavailable" };
     const payload = await readPayload(response);
     if (response.status === 403) {
+      if (payload?.code === CONSENT_REQUIRED_CODE) return { kind: "consent_required" };
       return payload?.state === "invalid_or_wrong_account"
         ? { kind: "conflict", state: "invalid_or_wrong_account" }
         : { kind: "forbidden" };

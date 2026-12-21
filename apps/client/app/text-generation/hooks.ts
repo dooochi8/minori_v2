@@ -35,7 +35,7 @@ export type TextQuotaRejection = {
   readonly reason: "quota_exceeded";
   readonly retry: TextRejectionRetry;
 };
-const TEXT_REQUEST_REJECTION_REASONS = ["conflict", "not_found", "invalid", "unavailable"] as const satisfies readonly TextClientError["code"][];
+const TEXT_REQUEST_REJECTION_REASONS = ["conflict", "not_found", "invalid", "unavailable", "consent_required"] as const satisfies readonly TextClientError["code"][];
 type TextRequestRejectionReason = typeof TEXT_REQUEST_REJECTION_REASONS[number];
 function isTextRequestRejectionReason(reason: TextClientError["code"]): reason is TextRequestRejectionReason {
   return TEXT_REQUEST_REJECTION_REASONS.some((candidate) => candidate === reason);

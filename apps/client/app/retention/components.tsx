@@ -24,7 +24,7 @@ type Step =
   | Readonly<{ kind: "cancelling" }>
   | Readonly<{ kind: "failed"; message: string }>;
 
-const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">, string>> = {
+const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out" | "consent_required">, string>> = {
   forbidden: `保持期間を変更できるのは${ROLE_LABELS.owner}だけです。`,
   conflict: "保持期間の設定が更新されていたため、表示を更新しました。内容を確認してから、もう一度お試しください。",
   pending: "すでに予約中の変更があります。取り消してから、もう一度お試しください。",
@@ -54,7 +54,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
   useKeyedSubscription(JSON.stringify(["retention", organizationId, attempt]), (signal) => {
     fetchRetentionPolicy(organizationId, signal).then((result) => {
       if (signal.aborted) return;
-      if (result.kind === "signed_out") {
+      if (result.kind === "signed_out" || result.kind === "consent_required") {
         onUnauthorized();
         return;
       }
@@ -72,7 +72,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
   }
 
   function fail(failure: RetentionFailure, retry: (message: string) => Step = (message) => ({ kind: "failed", message })) {
-    if (failure === "signed_out") {
+    if (failure === "signed_out" || failure === "consent_required") {
       onUnauthorized();
       return;
     }

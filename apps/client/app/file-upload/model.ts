@@ -1,11 +1,12 @@
-import { MAX_PNG_BYTES } from "@minori/contracts";
+import { CONSENT_REQUIRED_CODE, MAX_PNG_BYTES } from "@minori/contracts";
 
 import { isApiIdentifier } from "../api-identifier.js";
+import { readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { fetchGardens } from "../garden-model.js";
 
 export type UploadPhase = "checking" | "initializing" | "uploading" | "verifying";
-export type UploadFailure = "invalid" | "unauthorized" | "forbidden" | "unavailable" | "expired" | "rejected" | "failed" | "aborted" | "busy";
+export type UploadFailure = "invalid" | "unauthorized" | "consent_required" | "forbidden" | "unavailable" | "expired" | "rejected" | "failed" | "aborted" | "busy";
 export type UploadResult = { readonly kind: "ready"; readonly fileId: string } | { readonly kind: UploadFailure };
 interface Grant { fileId: string; url: string; expiresAt: number }
 export const UPLOAD_RESPONSE_MAX_BYTES = 8192;
@@ -49,7 +50,9 @@ function parseGrant(value: unknown, userId: string, organizationId: string, now:
 
 async function responseFailure(response: Response): Promise<UploadFailure | null> {
   if (response.status === 401) return "unauthorized";
-  if (response.status === 403) return "forbidden";
+  if (response.status === 403) {
+    return (await readRejectionCode(response, UPLOAD_RESPONSE_LIMITS)) === CONSENT_REQUIRED_CODE ? "consent_required" : "forbidden";
+  }
   if (response.status === 503) return "unavailable";
   if (response.status === 409) {
     const code = responseField(await readBoundedJson(response, UPLOAD_RESPONSE_LIMITS), "code");

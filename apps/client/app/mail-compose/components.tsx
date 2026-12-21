@@ -10,6 +10,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMa
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { mailGenerationNotice, mailKeptEditsLead } from "./copy";
 import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
@@ -85,6 +86,8 @@ function sourceErrorMessage(reason: AiRunPageError): string {
   switch (reason) {
     case "unauthorized":
       return "ログインの有効期限が切れたため、元の結果を確認できません。";
+    case "consent_required":
+      return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
     case "forbidden":
     case "identity_mismatch":
       return "現在の本人・園の範囲では元の結果を確認できません。";

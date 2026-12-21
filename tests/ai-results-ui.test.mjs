@@ -50,19 +50,16 @@ test("feature名は既存AI App定義を再利用し、精算未完了を失敗�
 test("履歴の主体不一致は認証再確認へ戻し、詳細の園不一致は本文を拒否して止める", () => {
   const detail = hooks.slice(hooks.indexOf("export function useAiRunDetail("));
   assert.match(model, /kind: "identity_mismatch"/u);
-  assert.match(hooks.slice(0, hooks.indexOf("export function useAiRunDetail(")), /result\.kind === "identity_mismatch"/u);
-  assert.doesNotMatch(detail, /(?:result\.kind|synced|failure) === "unauthorized" \|\| [^\n]*identity_mismatch/u);
+  assert.match(hooks.slice(0, hooks.indexOf("export function useAiRunDetail(")), /notifySession\(session\.current, result\.kind, SIGNED_OUT_OR_MISMATCHED\)/u);
+  assert.doesNotMatch(detail, /SIGNED_OUT_OR_MISMATCHED/u);
 });
 
 test("409再同期の認証更新は一層だけで行う", () => {
   const reSyncStart = hooks.indexOf("const reSync = async");
   const reSyncEnd = hooks.indexOf("const observed = await", reSyncStart);
   assert.ok(reSyncStart >= 0 && reSyncEnd > reSyncStart);
-  assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized/u);
-  assert.match(
-    hooks,
-    /const synced = await reSync\(false\);[\s\S]*?synced === "unauthorized"[\s\S]*?onUnauthorized/u,
-  );
+  assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized|notifySession/u);
+  assert.match(hooks, /const synced = await reSync\(false\);\s*if \(synced !== true && synced !== false\) notifySession\(session\.current, synced, SIGNED_OUT\);/u);
 });
 
 test("履歴の絞込は機能と期間をサーバーへ渡し、処理状態だけを読込済みの範囲で絞る", () => {

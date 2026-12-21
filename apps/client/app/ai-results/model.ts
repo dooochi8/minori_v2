@@ -1,5 +1,6 @@
-import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
+import { CONSENT_REQUIRED_CODE, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
 
+import { readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { waitFor } from "../platform/scheduler.js";
 
@@ -213,6 +214,7 @@ export type AiRunRequest = (
 export type AiRunHistoryFetchResult =
   | Readonly<{ kind: "ready"; page: AiRunHistoryPage }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "unavailable" }>
@@ -223,6 +225,7 @@ export type AiRunHistoryFetchResult =
 export type AiRunDetailFetchResult =
   | Readonly<{ kind: "ready"; run: AiRunRecord; detail: AiRunDetail }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "unavailable" }>
@@ -251,6 +254,7 @@ export type AiRunObservationResult =
   | Readonly<{ kind: "exhausted"; lastSequence: number }>
   | Readonly<{ kind: "aborted"; lastSequence: number }>
   | Readonly<{ kind: "unauthorized"; lastSequence: number }>
+  | Readonly<{ kind: "consent_required"; lastSequence: number }>
   | Readonly<{ kind: "forbidden"; lastSequence: number }>
   | Readonly<{ kind: "not_found"; lastSequence: number }>
   | Readonly<{ kind: "unavailable"; lastSequence: number }>
@@ -261,6 +265,7 @@ export type AiRunCursorResetResult =
   | true
   | false
   | "unauthorized"
+  | "consent_required"
   | "forbidden"
   | "not_found"
   | "unavailable"
@@ -321,12 +326,14 @@ function isSettlementStatus(value: unknown): value is AiRunSettlementStatus {
   );
 }
 
-function responseResult(response: Response): Exclude<
+async function responseResult(response: Response): Promise<Exclude<
   AiRunHistoryFetchResult,
   { readonly kind: "ready" }
-> | null {
+> | null> {
   if (response.status === 401) return { kind: "unauthorized" };
-  if (response.status === 403) return { kind: "forbidden" };
+  if (response.status === 403) {
+    return (await readRejectionCode(response, aiRunResponseLimits)) === CONSENT_REQUIRED_CODE ? { kind: "consent_required" } : { kind: "forbidden" };
+  }
   if (response.status === 404) return { kind: "not_found" };
   if (response.status === 503) return { kind: "unavailable" };
   return response.ok ? null : { kind: "invalid" };
@@ -557,7 +564,7 @@ export async function fetchAiRunHistory(
       credentials: "same-origin",
       ...(signal ? { signal } : {}),
     });
-    const status = responseResult(response);
+    const status = await responseResult(response);
     if (status !== null) return status;
     const page = parseAiRunHistoryResponse(
       await readBoundedJson(response, aiRunResponseLimits),
@@ -589,7 +596,7 @@ export async function fetchAiRun(
       credentials: "same-origin",
       ...(signal ? { signal } : {}),
     });
-    const status = responseResult(response);
+    const status = await responseResult(response);
     if (status !== null) return status;
     const body = await readBoundedJson(response, aiRunResponseLimits);
     const run = parseAiRunResponse(body, runId, organizationId, userId);
@@ -720,7 +727,10 @@ export async function observeAiRunEvents(
       return { kind: "unavailable", lastSequence: cursor };
     }
     if (response.status === 401) return { kind: "unauthorized", lastSequence: cursor };
-    if (response.status === 403) return { kind: "forbidden", lastSequence: cursor };
+    if (response.status === 403) {
+      const kind = (await readRejectionCode(response, aiRunResponseLimits)) === CONSENT_REQUIRED_CODE ? "consent_required" : "forbidden";
+      return { kind, lastSequence: cursor };
+    }
     if (response.status === 404) return { kind: "not_found", lastSequence: cursor };
     if (response.status === 409) {
       let reset: AiRunCursorResetResult | undefined;
@@ -731,6 +741,7 @@ export async function observeAiRunEvents(
       }
       if (
         reset === "unauthorized" ||
+        reset === "consent_required" ||
         reset === "forbidden" ||
         reset === "not_found" ||
         reset === "unavailable" ||

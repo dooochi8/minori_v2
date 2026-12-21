@@ -255,13 +255,13 @@ test("quota応答後の本人・園・通信・abort変化は確定拒否へ復�
   }
 });
 
-test("同意待ちのSessionは入力を消す unauthorized ではなく unavailable として止める", async () => {
+test("同意待ちのSessionは入力を消す unauthorized ではなく consent_required として止める", async () => {
   const paths = [];
   const client = createTextClient(scope, async (path) => {
     paths.push(path);
     return Response.json({ code: "CONSENT_REQUIRED", message: "利用規約とプライバシーポリシーへの同意が必要です。" }, { status: 403 });
   });
-  await assert.rejects(client.createDraft("result-1", "create-draft-key-0002"), (error) => error instanceof TextClientError && error.code === "unavailable");
+  await assert.rejects(client.createDraft("result-1", "create-draft-key-0002"), (error) => error instanceof TextClientError && error.code === "consent_required");
   assert.deepEqual(paths, ["/api/auth/get-session"]);
 });
 

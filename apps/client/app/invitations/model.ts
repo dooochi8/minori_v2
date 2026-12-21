@@ -1,3 +1,6 @@
+import { CONSENT_REQUIRED_CODE } from "@minori/contracts";
+
+import { readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 
 export const MEMBERS_PATH = "/api/v1/organizations";
@@ -49,6 +52,7 @@ export type ManagementFetchResult =
       invitations: readonly ManagementInvitation[];
     }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "unavailable" }>
   | Readonly<{ kind: "identity_mismatch" }>
@@ -74,6 +78,7 @@ function managementConflictState(value: unknown): ManagementConflictState {
 export type MutationResult =
   | Readonly<{ kind: "ok"; replayed?: boolean }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "conflict"; state?: ManagementConflictState }>
   | Readonly<{ kind: "rate_limited" }>
@@ -248,7 +253,7 @@ async function readErrorBody(response: Response): Promise<Record<string, unknown
 
 type ManagementListResult<T> =
   | Readonly<{ kind: "ok"; value: T }>
-  | Readonly<{ kind: "unauthorized" | "forbidden" | "unavailable" | "failed" | "identity_mismatch" }>;
+  | Readonly<{ kind: "unauthorized" | "consent_required" | "forbidden" | "unavailable" | "failed" | "identity_mismatch" }>;
 
 type ManagementIdentity = Readonly<{ userId: string; organizationId: string }>;
 
@@ -267,7 +272,9 @@ async function readList<T extends ManagementIdentity>(
       ...(signal ? { signal } : {}),
     });
     if (response.status === 401) return { kind: "unauthorized" };
-    if (response.status === 403) return { kind: "forbidden" };
+    if (response.status === 403) {
+      return (await readRejectionCode(response, MANAGEMENT_RESPONSE_LIMITS)) === CONSENT_REQUIRED_CODE ? { kind: "consent_required" } : { kind: "forbidden" };
+    }
     if (response.status === 503) return { kind: "unavailable" };
     if (!response.ok) return { kind: "failed" };
     const parsed = parse(await readBoundedJson(response, MANAGEMENT_RESPONSE_LIMITS));
@@ -300,7 +307,7 @@ const readInvitations = (request: ManagementRequest, expected: ManagementIdentit
 
 export type ManagementMembersFetchResult =
   | Readonly<{ kind: "ready"; members: readonly ManagementMember[] }>
-  | Readonly<{ kind: "unauthorized" | "forbidden" | "unavailable" | "failed" | "identity_mismatch" }>;
+  | Readonly<{ kind: "unauthorized" | "consent_required" | "forbidden" | "unavailable" | "failed" | "identity_mismatch" }>;
 
 export async function fetchManagementMembers({ request, userId, organizationId, signal }: Readonly<{
   request: ManagementRequest;
@@ -326,6 +333,7 @@ export async function fetchManagement(
     readInvitations(request, expected, signal),
   ]);
   if (members.kind === "unauthorized" || invitations.kind === "unauthorized") return { kind: "unauthorized" };
+  if (members.kind === "consent_required" || invitations.kind === "consent_required") return { kind: "consent_required" };
   if (members.kind === "forbidden" || invitations.kind === "forbidden") return { kind: "forbidden" };
   if (members.kind === "unavailable" || invitations.kind === "unavailable") return { kind: "unavailable" };
   if (members.kind === "failed" || invitations.kind === "failed") return { kind: "failed", message: MANAGEMENT_FETCH_ERROR_MESSAGE };
@@ -367,6 +375,7 @@ async function postMutation(
     if (response.ok) return { kind: "ok", ...(payload.replayed === true ? { replayed: true } : {}) };
     if (response.status === 401) return { kind: "unauthorized" };
     if (response.status === 403) {
+      if (payload.code === CONSENT_REQUIRED_CODE) return { kind: "consent_required" };
       return payload.state === "invalid_or_wrong_account"
         ? { kind: "conflict", state: "invalid_or_wrong_account" }
         : { kind: "forbidden" };
