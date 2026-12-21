@@ -10,10 +10,11 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMa
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { mailGenerationNotice, mailKeptEditsLead } from "./copy";
 import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
-import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailKeptEditTargets, rememberMailArtifact, type MailArtifact, type MailKeptEditTargets } from "./generation-model";
+import { attachMailSource, createMailManualEdit, mailAccessLost, mailCopyRevokes, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailKeptEditTargets, rememberMailArtifact, type MailArtifact, type MailKeptEditTargets } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
@@ -85,6 +86,8 @@ function sourceErrorMessage(reason: AiRunPageError): string {
   switch (reason) {
     case "unauthorized":
       return "ログインの有効期限が切れたため、元の結果を確認できません。";
+    case "consent_required":
+      return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
     case "forbidden":
     case "identity_mismatch":
       return "現在の本人・園の範囲では元の結果を確認できません。";
@@ -121,7 +124,7 @@ function MailSourcePanel({
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
 
-  const revokedReason = detail.state.kind === "error" && ["unauthorized", "forbidden", "identity_mismatch"].includes(detail.state.reason) ? detail.state.reason : "";
+  const revokedReason = detail.state.kind === "error" && mailAccessLost(detail.state.reason) ? detail.state.reason : "";
   useKeyedSubscription(revokedReason, () => {
     if (revokedReason !== "") onUnauthorized?.();
   });
@@ -277,7 +280,7 @@ export function MailComposeForm({
   const editorCanSwitch = editorTarget === null || mailEditorCanSwitch(editorState, editorTarget, editorNeedsSave);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const manualActive = (attemptOwnsSelection && attempt?.source === null && observation.kind !== "completed") || observation.kind === "manual" || (generation.runId === null && observation.kind === "error" &&
-    !["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason));
+    !mailAccessLost(observation.reason));
   const { subject, body } = manualEdit.draft;
   const visibleArtifacts = rememberMailArtifact(artifacts, observation);
   if (visibleArtifacts !== artifacts) setArtifacts(visibleArtifacts);
@@ -416,7 +419,7 @@ export function MailComposeForm({
       setCopyState({ scope: expectedScope, value: { field, kind: outcome.kind } });
     } catch (error) {
       if (!current()) return;
-      if (error instanceof TextClientError && (error.code === "unauthorized" || error.code === "forbidden")) revoke();
+      if (error instanceof TextClientError && mailCopyRevokes(error.code)) revoke();
       else setCopyState({ scope: expectedScope, value: { field, kind: "failed" } });
     }
   }

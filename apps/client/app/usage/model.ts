@@ -6,12 +6,13 @@ import {
   type UsageBalance,
 } from "@minori/contracts";
 
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { fetchManagementMembers } from "../invitations/model.js";
 
 export type UsageFetchResult =
   | Readonly<{ kind: "ready"; usage: OrganizationUsage }>
-  | Readonly<{ kind: "unauthorized" | "forbidden" | "unavailable" | "invalid" | "identity_mismatch" }>;
+  | Readonly<{ kind: "unauthorized" | "consent_required" | "forbidden" | "unavailable" | "invalid" | "identity_mismatch" }>;
 
 const USAGE_RESPONSE_LIMITS = {
   maxBytes: USAGE_RESPONSE_MAX_BYTES,
@@ -30,7 +31,9 @@ export async function fetchOrganizationUsage(
     method: "GET", credentials: "same-origin", cache: "no-store", signal,
   });
   if (response.status === 401) return { kind: "unauthorized" };
-  if (response.status === 403) return { kind: "forbidden" };
+  if (response.status === 403) {
+    return isConsentRequiredCode(await readRejectionCode(response, USAGE_RESPONSE_LIMITS)) ? { kind: "consent_required" } : { kind: "forbidden" };
+  }
   if (!response.ok) return { kind: "unavailable" };
   const value = await readBoundedJson(response, USAGE_RESPONSE_LIMITS);
   if (!isOrganizationUsage(value)) return { kind: "invalid" };

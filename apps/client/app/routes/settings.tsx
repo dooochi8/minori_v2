@@ -61,7 +61,7 @@ export default function Settings() {
           </section>
         ) : null}
         {ownedGarden ? (
-          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onUnauthorized={session.refresh} />
+          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onSessionRecheck={session.refresh} />
         ) : null}
         <section className="settings-card" aria-labelledby="profile-title">
           <div>

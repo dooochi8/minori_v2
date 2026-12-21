@@ -278,7 +278,7 @@ export default function Members() {
     identityKey: `${user?.id ?? ""}:${selectedGarden?.id ?? ""}`,
     userId: user?.id ?? "",
     organizationId: selectedGarden?.id ?? "",
-    onUnauthorized: session.refresh,
+    onSessionRecheck: session.refresh,
   });
   const gardenKey = selectedGarden?.id ?? "";
   const arrival = useKeyedState<string | null>(gardenKey, null);

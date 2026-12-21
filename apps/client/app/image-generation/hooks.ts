@@ -2,11 +2,12 @@ import type { Core6FeatureId } from "@minori/contracts";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
 import { useLatest } from "../platform/use-latest.js";
-import { imageAvailability, imageGenerationAction, imageRunGenerating, isTerminalImageRun, submitImageRun,
-  type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
+import { imageAvailability, imageDetailFailure, imageGenerationAction, imageRunGenerating, isTerminalImageRun, submitImageRun,
+  type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission } from "./model";
 
 interface SubmissionGate {
   readonly scope: string;
@@ -16,6 +17,14 @@ interface SubmissionGate {
 function gateIsOpen(gate: SubmissionGate | null, scope: string, state: ImageGenerationState): boolean {
   if (gate === null || gate.scope !== scope) return true;
   return state.kind === "ready" && isTerminalImageRun(state.run) && state.run.runId !== gate.settledRunId;
+}
+
+function submissionFailureMessage(result: Extract<ImageSubmission, { kind: "unauthorized" | "consent_required" | "rejected" }>): string {
+  switch (result.kind) {
+    case "rejected": return result.message;
+    case "consent_required": return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
+    case "unauthorized": return "ログインの有効期限が切れました。ログインし直してください。";
+  }
 }
 
 export function useImageGeneration(options: {
@@ -62,7 +71,7 @@ export function useImageGeneration(options: {
       detail.state.run.featureId === options.featureId) {
       state = { kind: "ready", run: detail.state.run, observing: detail.state.observing };
     } else if (detail.state.kind === "ready" && detail.state.run.runId !== runId) state = { kind: "loading", runId };
-    else state = { kind: "unknown", runId };
+    else state = detail.state.kind === "error" ? imageDetailFailure(detail.state.reason, runId) : { kind: "unknown", runId };
   }
   const action = imageGenerationAction(state, runId);
   const stateRef = useLatest(state);
@@ -88,7 +97,7 @@ export function useImageGeneration(options: {
     else {
       gateRef.current = null;
       if (result.kind === "unauthorized") onUnauthorized.current?.();
-      setSubmission({ scope, state: { kind: "failed", message: result.kind === "rejected" ? result.message : "ログインの有効期限が切れました。ログインし直してください。" } });
+      setSubmission({ scope, state: { kind: "failed", message: submissionFailureMessage(result) } });
     }
   }
 

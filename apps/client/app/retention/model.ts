@@ -1,4 +1,5 @@
 import {
+  CONSENT_REQUIRED_CODE,
   decodeRetentionCancellation,
   decodeRetentionChange,
   decodeRetentionPolicy,
@@ -12,11 +13,12 @@ import {
   type RetentionPreview,
 } from "@minori/contracts";
 
+import { isConsentRequiredCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 
 export type RetentionRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export type RetentionFailure = "signed_out" | "forbidden" | "conflict" | "pending" | "applying" | "unavailable";
+export type RetentionFailure = "signed_out" | "consent_required" | "forbidden" | "conflict" | "pending" | "applying" | "unavailable";
 
 export type RetentionPolicyResult = Readonly<{ kind: "ready"; policy: RetentionPolicy }> | Readonly<{ kind: RetentionFailure }>;
 export type RetentionPreviewResult = Readonly<{ kind: "ready"; preview: RetentionPreview }> | Readonly<{ kind: RetentionFailure }>;
@@ -37,20 +39,27 @@ function policyPath(organizationId: string, suffix = ""): string {
   return `/api/v1/organizations/${encodeURIComponent(organizationId)}/retention-policy${suffix}`;
 }
 
-function failureFor(status: number, code: RetentionErrorCode | null): RetentionFailure {
+type RetentionRejectionCode = RetentionErrorCode | typeof CONSENT_REQUIRED_CODE;
+
+function rejectionCodeOf(body: unknown): RetentionRejectionCode | null {
+  if (!isPublicApiError(body)) return null;
+  return body.code === CONSENT_REQUIRED_CODE || isRetentionErrorCode(body.code) ? body.code : null;
+}
+
+function failureFor(status: number, code: RetentionRejectionCode | null): RetentionFailure {
   if (code === "RETENTION_CHANGE_APPLYING") return "applying";
   if (code === "RETENTION_CHANGE_PENDING") return "pending";
   if (status === 401) return "signed_out";
-  if (status === 403) return "forbidden";
+  if (status === 403) return isConsentRequiredCode(code) ? "consent_required" : "forbidden";
   if (status === 409) return "conflict";
   return "unavailable";
 }
 
-async function send(request: RetentionRequest, path: string, init: RequestInit): Promise<Readonly<{ ok: true; body: unknown }> | Readonly<{ ok: false; status: number; code: RetentionErrorCode | null }>> {
+async function send(request: RetentionRequest, path: string, init: RequestInit): Promise<Readonly<{ ok: true; body: unknown }> | Readonly<{ ok: false; status: number; code: RetentionRejectionCode | null }>> {
   const response = await request(path, { credentials: "same-origin", cache: "no-store", ...init });
   const body = await readBoundedJson(response, LIMITS).catch(() => null);
   if (response.ok) return { ok: true, body };
-  return { ok: false, status: response.status, code: isPublicApiError(body) && isRetentionErrorCode(body.code) ? body.code : null };
+  return { ok: false, status: response.status, code: rejectionCodeOf(body) };
 }
 
 function changeInit(method: "POST" | "PATCH", idempotencyKey: string, days: ConversationRetentionDays): RequestInit {

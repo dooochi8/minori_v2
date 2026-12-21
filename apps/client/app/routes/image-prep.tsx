@@ -32,7 +32,7 @@ export default function ImagePrep() {
       {gardens.state.kind === "ready" ? <ImageUploadPanel
         key={JSON.stringify([userId, gardens.state.selectedGardenId])}
         userId={userId} gardenState={gardens.state} onSelectGarden={plainGarden.chooseGarden}
-        onRefreshGardens={gardens.refresh} onUnauthorized={session.refresh} /> :
+        onRefreshGardens={gardens.refresh} onSessionRecheck={session.refresh} /> :
         <GardenSelector state={gardens.state} onSelect={plainGarden.chooseGarden} onRetry={gardens.refresh} />}
     </div>
   </AppFrame>;

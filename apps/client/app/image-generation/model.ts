@@ -1,10 +1,13 @@
 import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "@minori/contracts";
 
+import { isConsentRequiredCode } from "../api-mutation.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
+import type { AiRunPageError } from "../ai-results/hooks.js";
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
@@ -18,6 +21,10 @@ export type ImageGenerationState =
   | Readonly<{ kind: "failed"; message: string }>;
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
+
+export function imageDetailFailure(reason: AiRunPageError, runId: string): ImageGenerationState {
+  return reason === "consent_required" ? { kind: "failed", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } : { kind: "unknown", runId };
+}
 
 export function imageFileUrl(fileId: string, download = false): `/api/v1/files/${string}` {
   if (!isApiIdentifier(fileId)) throw new Error("INVALID_IMAGE_FILE_ID");
@@ -74,6 +81,7 @@ export type ImageSubmission =
   | Readonly<{ kind: "accepted"; runId: string }>
   | Readonly<{ kind: "unknown" }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "rejected"; message: string }>;
 
 export async function submitImageRun(options: {
@@ -109,6 +117,7 @@ export async function submitImageRun(options: {
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
     const rejectionCode = response.status === 403 ? await readRejectionCode(response) : null;
+    if (isConsentRequiredCode(rejectionCode)) return { kind: "consent_required" };
     const message = response.status === 429 ? "利用上限に達しました。時間をおいてお試しください。"
       : rejectionCode === AI_FEATURE_SUSPENDED_CODE ? AI_FEATURE_SUSPENDED_MESSAGE
       : rejectionCode === EXTERNAL_AI_CONSENT_REQUIRED_CODE ? `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}画面を開き直して許可してから、もう一度お試しください。`

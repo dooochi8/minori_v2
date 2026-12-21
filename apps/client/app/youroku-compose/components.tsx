@@ -9,7 +9,7 @@ import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
-import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
+import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft, yourokuOversizedField } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
@@ -75,7 +75,7 @@ export function YourokuComposeForm({
   });
   const result = useMemo(() => presentYourokuRun(generation.state), [generation.state]);
   const persistent = useYourokuPersistentDraft(generation.client, generation.runId, generation.state, result, editor.edits);
-  const accessDenied = accessLost || (generation.state.kind === "error" && ["unauthorized", "forbidden", "not_found", "invalid"].includes(generation.state.reason));
+  const accessDenied = accessLost || yourokuAccessDenied(generation.state);
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;

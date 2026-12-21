@@ -29,7 +29,7 @@ export default function Shared() {
     enabled: session.state.kind === "authenticated" && gardens.state.kind === "ready",
     organizationId: selectedGardenId,
     userId,
-    onUnauthorized: session.refresh,
+    onSessionRecheck: session.refresh,
   });
 
   if (session.state.kind !== "authenticated") {

@@ -33,14 +33,14 @@ function InvitationCard({
   invitationId,
   token,
   userId,
-  onUnauthorized,
+  onSessionRecheck,
 }: {
   invitationId: string;
   token: string;
   userId: string;
-  onUnauthorized: () => void;
+  onSessionRecheck: () => void;
 }) {
-  const acceptance = useInvitationAcceptance(invitationId, token, userId, onUnauthorized);
+  const acceptance = useInvitationAcceptance(invitationId, token, userId, onSessionRecheck);
   const state = acceptance.state;
   return (
     <section className="invitation-card" aria-labelledby="invitation-title">
@@ -63,7 +63,7 @@ function InvitationCard({
       ) : null}
       {state.kind === "submitting" ? <p role="status" aria-live="polite">招待を確認しています…</p> : null}
       {state.kind === "unauthorized" ? <p className="form-message form-message--error" role="alert">ログインの有効期限が切れました。ログインし直してください。</p> : null}
-      {state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "invalid_or_wrong_account" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="form-message form-message--error" role="alert">{state.message}</p> : null}
+      {state.kind === "consent_required" || state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "invalid_or_wrong_account" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="form-message form-message--error" role="alert">{state.message}</p> : null}
       {state.kind !== "accepted" && state.kind !== "idle" && state.kind !== "submitting" ? <button type="button" onClick={() => void acceptance.accept()}>もう一度確認する</button> : null}
     </section>
   );
@@ -149,7 +149,7 @@ export default function Invitation() {
           invitationId={invitationId}
           token={token}
           userId={user.id}
-          onUnauthorized={() => {
+          onSessionRecheck={() => {
             if (
               revision.current === fragment?.revision &&
               !window.location.hash &&

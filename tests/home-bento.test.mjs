@@ -57,6 +57,7 @@ test("最近のAI結果の失敗は一覧と同じ題名を出し、もう一度
   assert.deepEqual(view("identity_unavailable"), { kind: "error", title: "AI結果を取得できません", retry: false });
   assert.deepEqual(view("unauthorized"), { kind: "loading" }, "ログイン切れはログイン画面へ移るので失敗を出さない");
   assert.deepEqual(view("identity_mismatch"), { kind: "loading" }, "園の切り替え中は読み込み中のまま");
+  assert.deepEqual(view("consent_required"), { kind: "error", title: "利用規約とプライバシーポリシーへの同意が必要です", retry: true }, "同意の画面へ移らなかったときに読み込み中のまま止まらない");
 });
 
 test("結果の札は一覧・詳細と同じ文言で、完了・進行中・失敗・取り消しを色で分ける", () => {
