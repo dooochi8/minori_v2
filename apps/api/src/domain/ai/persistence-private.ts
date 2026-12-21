@@ -378,8 +378,14 @@ export function assertLeaseInput(input: DispatchLeaseInput): void {
   assertUtcTimestamp(input.now, "now");
 }
 
+const PROVIDER_REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+
+export function isIdentifier(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 256;
+}
+
 export function assertIdentifier(value: unknown, field: string): asserts value is string {
-  if (typeof value !== "string" || value.trim().length === 0 || value.length > 256) {
+  if (!isIdentifier(value)) {
     throw new DurableAiRepositoryError("INVALID_INPUT", `${field} is invalid`);
   }
 }
@@ -438,7 +444,7 @@ export function validateFinalizeDispatchInput(input: FinalizeDispatchInput): voi
   }
   if (
     input.providerRequestId !== undefined &&
-    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(input.providerRequestId)
+    !isProviderRequestId(input.providerRequestId)
   ) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "providerRequestId is invalid");
   }
@@ -580,7 +586,7 @@ export function validateUnknownUsageEvent(event: DispatchUnknownUsageEvent): voi
   assertIdentifier(event.featureId, "usageEvent.featureId");
   assertIdentifier(event.attemptId, "usageEvent.attemptId");
   if (event.providerRequestId !== null) {
-    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(event.providerRequestId)) {
+    if (!isProviderRequestId(event.providerRequestId)) {
       throw new DurableAiRepositoryError(
         "INVALID_INPUT",
         "usageEvent.providerRequestId is invalid",
@@ -766,13 +772,7 @@ interface FinalizeDispatchStatementInput {
   readonly requireInputRetention: boolean;
 }
 
-export function finalizeDispatchStatements(
-  database: D1Database,
-  input: FinalizeDispatchStatementInput,
-): D1PreparedStatement[] {
-  const guardId = crypto.randomUUID();
-  const principalStatePredicate = input.enforcePrincipalState
-    ? `
+const ACTIVE_PRINCIPAL_PREDICATE = `
               AND EXISTS (
                 SELECT 1
                   FROM user_account_states AS user_state
@@ -797,19 +797,27 @@ export function finalizeDispatchStatements(
                    AND (SELECT COUNT(*)
                           FROM membership_states AS duplicate_state
                          WHERE duplicate_state.member_id = member_state.id) = 1
-              )`
-    : "";
-  const inputRetentionPredicate = input.requireInputRetention
-    ? `
+              )`;
+
+function inputRetentionPredicateAt(now: string): string {
+  return `
               AND EXISTS (
                 SELECT 1
                   FROM ai_run_inputs AS input_state
                  WHERE input_state.run_id = r.id
                    AND input_state.organization_id = r.organization_id
                    AND input_state.user_id = r.user_id
-                   AND ${liveConversationRow("input_state", "?5")}
-              )`
-    : "";
+                   AND ${liveConversationRow("input_state", now)}
+              )`;
+}
+
+export function finalizeDispatchStatements(
+  database: D1Database,
+  input: FinalizeDispatchStatementInput,
+): D1PreparedStatement[] {
+  const guardId = crypto.randomUUID();
+  const principalStatePredicate = input.enforcePrincipalState ? ACTIVE_PRINCIPAL_PREDICATE : "";
+  const inputRetentionPredicate = input.requireInputRetention ? inputRetentionPredicateAt("?5") : "";
   const resultRetentionPredicate = input.result !== undefined
     ? " AND ?8 > ?5"
     : "";
@@ -930,6 +938,99 @@ export function finalizeDispatchStatements(
       .bind(guardId),
   );
   return statements;
+}
+
+export interface EscalateDispatchStatementInput {
+  readonly dispatchKey: string;
+  readonly claimToken: string;
+  readonly now: string;
+  readonly run: AiRun;
+  readonly attemptId: string;
+  readonly providerRequestId: string | null;
+  readonly fallbackAttemptId: string;
+  readonly fallbackDispatchId: string;
+  readonly fallbackDispatchKey: string;
+  readonly fallbackProviderId: string;
+  readonly fallbackModelId: string;
+}
+
+export function primaryDispatchKey(runId: string): string {
+  return `${runId}:attempt:1`;
+}
+
+export function fallbackDispatchKey(runId: string): string {
+  return `${runId}:attempt:2`;
+}
+
+export function escalationSourceEventKey(runId: string, attemptId: string): string {
+  return `reservation:${runId}:escalate:${attemptId}`;
+}
+
+export function isProviderRequestId(value: string): boolean {
+  return PROVIDER_REQUEST_ID_PATTERN.test(value);
+}
+
+export function escalateDispatchStatements(
+  database: D1Database,
+  input: EscalateDispatchStatementInput,
+): D1PreparedStatement[] {
+  const guardId = crypto.randomUUID();
+  return [
+    database
+      .prepare(
+        `INSERT INTO ai_dispatch_transaction_guards (id, assertion)
+     SELECT ?1, CASE WHEN EXISTS (
+       SELECT 1
+         FROM ai_dispatch_outbox o
+         INNER JOIN ai_attempts a ON a.id = o.attempt_id
+         INNER JOIN ai_runs r ON r.id = o.run_id
+        WHERE o.dispatch_key = ?2
+          AND o.attempt_id = ?3
+          AND o.status = 'leased'
+          AND o.lease_token = ?4
+          AND o.lease_expires_at > ?5
+          AND a.status = 'running'
+          AND a.attempt_number = 1
+          AND a.run_id = o.run_id
+          AND r.id = o.run_id
+          AND r.organization_id = ?6
+          AND r.user_id = ?7
+          AND r.status IN ('running', 'streaming')
+          AND r.settlement_status = 'not_started'
+          AND NOT EXISTS (SELECT 1 FROM ai_attempts AS later WHERE later.run_id = r.id AND later.attempt_number >= 2)${ACTIVE_PRINCIPAL_PREDICATE}${inputRetentionPredicateAt("?5")}
+     ) THEN 1 ELSE 0 END`,
+      )
+      .bind(
+        guardId,
+        input.dispatchKey,
+        input.attemptId,
+        input.claimToken,
+        input.now,
+        input.run.organizationId,
+        input.run.userId,
+      ),
+    database
+      .prepare(
+        "UPDATE ai_dispatch_outbox SET status = 'completed', lease_token = NULL, lease_expires_at = NULL, last_error_code = NULL, updated_at = ?1 WHERE dispatch_key = ?2 AND status = 'leased' AND lease_token = ?3",
+      )
+      .bind(input.now, input.dispatchKey, input.claimToken),
+    database
+      .prepare(
+        "UPDATE ai_attempts SET status = 'failed', provider_request_id = COALESCE(?1, provider_request_id), updated_at = ?2 WHERE id = ?3 AND status = 'running'",
+      )
+      .bind(input.providerRequestId, input.now, input.attemptId),
+    database
+      .prepare(
+        "INSERT INTO ai_attempts (id, run_id, attempt_number, provider_id, model_id, status, provider_request_id, created_at, updated_at) VALUES (?1, ?2, 2, ?3, ?4, 'queued', NULL, ?5, ?5)",
+      )
+      .bind(input.fallbackAttemptId, input.run.id, input.fallbackProviderId, input.fallbackModelId, input.now),
+    database
+      .prepare(
+        "INSERT INTO ai_dispatch_outbox (id, run_id, attempt_id, dispatch_key, status, attempt_count, lease_token, lease_expires_at, last_error_code, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'pending', 0, NULL, NULL, NULL, ?5, ?5)",
+      )
+      .bind(input.fallbackDispatchId, input.run.id, input.fallbackAttemptId, input.fallbackDispatchKey, input.now),
+    database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(guardId),
+  ];
 }
 
 export function reconcileRunStatements(

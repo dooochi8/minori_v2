@@ -5,6 +5,7 @@ import {
   createUsageReservation,
   isProviderCostQuote,
   type CreateUsageReservationInput,
+  type EscalateUsageEvent,
   type ProcessedSourceEvent,
   type UsageEvent,
   type UsageLedgerEntry,
@@ -395,6 +396,9 @@ export class D1UsageRepository {
       ...transition.ledgerEntries.flatMap((entry) =>
         ledgerStatements(this.#database, reservationId, entry, event.occurredAt),
       ),
+      ...(event.type === "escalate"
+        ? escalationLimitStatements(this.#database, current, userBalanceId, providerBalanceId, event.occurredAt)
+        : []),
       ...additionalStatements,
       this.#database
         .prepare("DELETE FROM usage_transaction_guards WHERE id = ?1")
@@ -550,6 +554,34 @@ export class D1UsageRepository {
     throw originalError;
   }
 
+  async #escalationExceedsLimit(reservationId: string, event: EscalateUsageEvent): Promise<boolean> {
+    const reservation = await this.getReservation(reservationId);
+    if (reservation === null || reservation.status !== "pending") return false;
+    const [userBalance, providerBalance] = await Promise.all([
+      this.getBalance({ ...reservation, periodKey: reservation.period.key, unit: reservation.userCreditUnit }),
+      this.getBalance({ ...reservation, periodKey: reservation.period.key, unit: PROVIDER_COST_JPY_MICROS_UNIT }),
+    ]);
+    if (userBalance === null || providerBalance === null) return false;
+    const grantedCredits = await readGrantedCredits(
+      this.#database,
+      reservation.organizationId,
+      reservation.featureId,
+      Date.parse(event.occurredAt),
+    );
+    const grantedCost = grantedProviderCost(
+      grantedCredits,
+      BigInt(userBalance.limitAmount),
+      BigInt(providerBalance.limitAmount),
+    );
+    const after =
+      BigInt(providerBalance.heldAmount) -
+      BigInt(reservation.heldProviderCostJpyMicros) +
+      BigInt(event.fallbackProviderCostJpyMicros) +
+      BigInt(providerBalance.consumedAmount) +
+      BigInt(event.providerCost.jpyCostMicros);
+    return after > BigInt(providerBalance.limitAmount) + grantedCost;
+  }
+
   async #diagnoseEventFailure(
     reservationId: string,
     event: UsageEvent,
@@ -585,6 +617,9 @@ export class D1UsageRepository {
         "CONCURRENT_MODIFICATION",
         "reservation changed while applying the event",
       );
+    }
+    if (event.type === "escalate" && await this.#escalationExceedsLimit(reservationId, event)) {
+      throw new UsageRepositoryError("QUOTA_EXCEEDED", "fallback reservation exceeds its limit");
     }
     throw originalError;
   }
@@ -642,7 +677,7 @@ function reservationUpdate(
 ): D1PreparedStatement {
   return database
     .prepare(
-      "UPDATE quota_reservations SET held_user_credits = ?1, held_provider_cost_jpy_micros = ?2, consumed_user_credits = ?3, status = ?4, provider_usage_state = ?5, intended_disposition = ?6, pending_reconciliation_attempt_id = ?7, pending_provider_request_id = ?8, state_json = ?9, version = ?10, updated_at = ?11 WHERE id = ?12 AND version = ?13",
+      "UPDATE quota_reservations SET held_user_credits = ?1, held_provider_cost_jpy_micros = ?2, consumed_user_credits = ?3, status = ?4, provider_usage_state = ?5, intended_disposition = ?6, pending_reconciliation_attempt_id = ?7, pending_provider_request_id = ?8, state_json = ?9, version = ?10, updated_at = ?11, reserved_provider_cost_jpy_micros = ?14 WHERE id = ?12 AND version = ?13",
     )
     .bind(
       reservation.heldUserCredits,
@@ -658,7 +693,41 @@ function reservationUpdate(
       updatedAt,
       reservation.reservationId,
       expectedVersion,
+      reservation.reservedProviderCostJpyMicros,
     );
+}
+
+function escalationLimitStatements(
+  database: D1Database,
+  reservation: UsageReservation,
+  userBalanceId: string,
+  providerBalanceId: string,
+  occurredAt: string,
+): D1PreparedStatement[] {
+  const guardId = crypto.randomUUID();
+  return [
+    database
+      .prepare(
+        `INSERT INTO usage_transaction_guards (id, assertion)
+  WITH granted AS (SELECT (${grantedCreditsSql("?3", "?4", "?5")}) AS credits)
+  SELECT ?1, CASE WHEN EXISTS (
+      SELECT 1 FROM quota_balances AS provider_balance, quota_balances AS user_balance
+       WHERE provider_balance.id = ?2 AND user_balance.id = ?6
+         AND provider_balance.held_amount + provider_balance.consumed_amount <= provider_balance.limit_amount
+           + ${grantedProviderCostSql("granted.credits", "user_balance.limit_amount", "provider_balance.limit_amount")}
+    ) THEN 1 ELSE 0 END
+  FROM granted`,
+      )
+      .bind(
+        guardId,
+        providerBalanceId,
+        reservation.organizationId,
+        reservation.featureId,
+        Date.parse(occurredAt),
+        userBalanceId,
+      ),
+    database.prepare("DELETE FROM usage_transaction_guards WHERE id = ?1").bind(guardId),
+  ];
 }
 
 function ledgerStatements(
