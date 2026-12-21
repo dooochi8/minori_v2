@@ -1,0 +1,178 @@
+import { register } from "node:module";
+import { parentPort } from "node:worker_threads";
+
+import { MinEvent, findAll, installMinDom } from "./min-dom.mjs";
+import { requestUrl } from "./request-url.mjs";
+
+register(new URL("./resolve-js-extension.mjs", import.meta.url));
+register(new URL("./ignore-css.mjs", import.meta.url));
+function installRouterDom() {
+  const window = installMinDom();
+  window.history = { replaceState() {} };
+  document.oninput = null;
+  return window;
+}
+
+const window = installRouterDom();
+
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+const SETTLE_ATTEMPTS = 2_000;
+const LINK_ATTRIBUTES = ["href", "src", "srcset", "srcdoc", "action", "formaction", "xlink:href"];
+const HTML_WRITERS = ["innerHTML", "outerHTML", "insertAdjacentHTML"];
+const COMPOSE_SCREENS = {
+  mail: { path: "/ai/mail", privacyTitle: "mail-privacy-title" },
+  youroku: { path: "/ai/youroku", privacyTitle: "youroku-privacy-title" },
+  illust: { path: "/ai/illust", privacyTitle: "illust-privacy-title" },
+};
+
+const pendingFetches = new Map();
+let nextFetchId = 0;
+let currentScreenId = null;
+
+globalThis.fetch = async (input, init) => {
+  const request = new Request(new URL(requestUrl(input), "http://screen.invalid"), input instanceof Request ? input : init);
+  const url = new URL(request.url);
+  const id = nextFetchId++;
+  const body = request.method === "GET" || request.method === "HEAD" ? null : await request.arrayBuffer();
+  const answered = new Promise((resolve, reject) => pendingFetches.set(id, { resolve, reject }));
+  parentPort.postMessage({ type: "fetch", id, screenId: currentScreenId, path: `${url.pathname}${url.search}`, method: request.method, headers: [...request.headers], body }, body === null ? [] : [body]);
+  const answer = await answered;
+  return new Response(NULL_BODY_STATUSES.has(answer.status) ? null : answer.body, { status: answer.status, headers: answer.headers });
+};
+
+const { act, renderRoute, waitUntil } = await import("./garden-route.mjs");
+const { default: SharedArtifact } = await import("../../apps/client/dist/types/app/routes/shared-artifact.js");
+const { default: VerifyEmail } = await import("../../apps/client/dist/types/app/routes/verify-email.js");
+const { default: Mail } = await import("../../apps/client/dist/types/app/routes/mail.js");
+const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
+const { default: Illust } = await import("../../apps/client/dist/types/app/routes/illust.js");
+const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust };
+
+const htmlWritersOnPrototype = HTML_WRITERS.filter((name) => name in window.Element.prototype);
+if (htmlWritersOnPrototype.length > 0) throw new Error(`min-dom の Element に ${htmlWritersOnPrototype.join("・")} がある。HTML の差し込みを数える前提が崩れた`);
+
+async function render(Screen, url, isReady, options = {}) {
+  const view = await renderRoute(Screen, url, isReady, { attempts: SETTLE_ATTEMPTS, ...options });
+  if (!view.ready) {
+    const text = view.container.textContent.slice(0, 300);
+    view.unmount();
+    throw new Error(`${url} が表示されない: ${text}`);
+  }
+  return view;
+}
+
+const settled = (condition) => waitUntil(condition, { attempts: SETTLE_ATTEMPTS });
+
+async function dispatch(element, type) {
+  await act(async () => { element.dispatchEvent(new MinEvent(type, { bubbles: true })); });
+}
+
+async function fill(element, value) {
+  await act(async () => {
+    element.value = value;
+    element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  });
+}
+
+function byId(container, id) {
+  return findAll(container, (node) => node.getAttribute("id") === id)[0];
+}
+
+function buttonNamed(container, name) {
+  return findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name)[0];
+}
+
+function contentArea(container) {
+  return findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === "shared-artifact-content-title")[0];
+}
+
+function ownText(element) {
+  return element.childNodes.filter((node) => node.nodeType === 3).map((node) => node.textContent).join("");
+}
+
+function htmlWrites(container) {
+  return findAll(container, (node) => HTML_WRITERS.some((name) => Object.hasOwn(node, name))).length;
+}
+
+const screens = {
+  async "shared-view"({ shareId, organizationId, fields }) {
+    const view = await render(SharedArtifact, `/shared/${shareId}?organizationId=${organizationId}`, (container) => {
+      const area = contentArea(container);
+      return area !== undefined && findAll(area, (node) => node.tagName === "DD").length > 0;
+    }, { path: "/shared/:shareId" });
+    try {
+      const area = contentArea(view.container);
+      const values = findAll(area, (node) => node.tagName === "DD");
+      return {
+        shownAsText: fields.every((value) => values.some((node) => node.textContent === value)),
+        injectedHtml: htmlWrites(view.container),
+        elementsFromContent: values.flatMap((value) => findAll(value, () => true)).map((node) => node.tagName),
+        linksInContent: findAll(area, () => true)
+          .flatMap((node) => LINK_ATTRIBUTES.map((name) => node.getAttribute(name)).filter((value) => value !== null)),
+      };
+    } finally {
+      view.unmount();
+    }
+  },
+
+  async "verify-email"({ token, returnTo }) {
+    const query = new URLSearchParams({ token, returnTo });
+    const confirm = "メールアドレスを確認する";
+    const view = await render(VerifyEmail, `/verify-email?${query}`, (container) => buttonNamed(container, confirm) !== undefined);
+    try {
+      await dispatch(buttonNamed(view.container, confirm), "click");
+      const loginLink = () => findAll(view.container, (node) => node.tagName === "A" && node.textContent === "ログインへ進む");
+      const shown = await settled(() => loginLink().length === 1);
+      return { linkHref: shown ? loginLink()[0].getAttribute("href") : null };
+    } finally {
+      view.unmount();
+    }
+  },
+
+  async "compose-privacy"({ screen, fields, sensitive }) {
+    const { path, privacyTitle } = COMPOSE_SCREENS[screen];
+    const view = await render(COMPOSE_ROUTES[screen], path, (container) => buttonNamed(container, "確認へ進む") !== undefined);
+    try {
+      for (const [id, value] of Object.entries(fields)) {
+        const field = byId(view.container, id);
+        if (field === undefined) throw new Error(`${screen} の画面に #${id} がない`);
+        await fill(field, value);
+      }
+      await dispatch(buttonNamed(view.container, "確認へ進む"), "click");
+      const privacySection = () => findAll(view.container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === privacyTitle)[0];
+      const privacyStep = await settled(() => privacySection() !== undefined && byId(view.container, privacyTitle) !== undefined);
+      if (!privacyStep) return { privacyStep, hints: null, rawShown: null };
+      const section = privacySection();
+      const sectionText = section.textContent;
+      const hintArea = findAll(section, (node) => node.getAttribute("class") === "compose-privacy-hints")[0];
+      return {
+        privacyStep,
+        hints: hintArea === undefined ? [] : findAll(hintArea, (node) => node.tagName === "LI").map(ownText),
+        rawShown: sensitive.filter((value) => sectionText.includes(value)).length,
+      };
+    } finally {
+      view.unmount();
+    }
+  },
+};
+
+parentPort.on("message", async (message) => {
+  if (message.type === "fetch-result") {
+    const pending = pendingFetches.get(message.id);
+    pendingFetches.delete(message.id);
+    if (message.error !== undefined) pending.reject(new TypeError(message.error));
+    else pending.resolve(message);
+    return;
+  }
+  currentScreenId = message.id;
+  let result;
+  try {
+    result = { observed: await screens[message.screen](message.payload) };
+  } catch (error) {
+    result = { error: error.stack ?? String(error) };
+  }
+  const drained = await waitUntil(() => pendingFetches.size === 0, { attempts: SETTLE_ATTEMPTS });
+  if (!drained) result = { error: `画面を閉じた後も ${pendingFetches.size} 件の要求が返っていない` };
+  currentScreenId = null;
+  parentPort.postMessage({ type: "screen-result", id: message.id, ...result });
+});

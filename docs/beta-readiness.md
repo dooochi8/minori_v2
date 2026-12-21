@@ -46,7 +46,8 @@
 | BR-27 | 空の本番 D1 にその時点の全 migration（0000〜0035 の36件）を当て、履歴と trigger（19件）をローカルの SQL と照合した。0036 以降は BR-71 で当てる | REQ-DATA-01 / T-DB-01（remote D1） | 済 | HIRANO-731 のコメント（2026-12-17 11:44 JST、本人の Mac で実施） | 本人 |
 | BR-28 | 直前版からの更新後に認証・園参加・AI 受付が通る（remote D1） | REQ-DATA-01 / T-DB-01 | 未 | HIRANO-779（開発）、HIRANO-731（本番） | inner |
 | BR-29 | 登録時の規約・プライバシーの同意（目的・版・時刻）の保存と撤回の追記（local） | REQ-PRIV-01 / T-CONSENT-01 | 済 | [PR #277](https://github.com/dooochi8/minori_v2/pull/277)、`apps/api/tests/consent.test.mjs`（実行記録 R-11） | 自動 |
-| BR-30 | 危険入力・raw HTML・危険 URL・SSRF・PII 警告の Fixture と期待結果の表、不一致0件 | REQ-SAFE-01 / T-SAFE-02 | 未 | HIRANO-782（Fixture の一覧が無く、T-SAFE-02 を名前に持つ試験は0本） | inner |
+| BR-30 | 危険入力・raw HTML・危険 URL・SSRF・添付・PII 警告の Fixture と期待結果の表を、API と画面で照合して不一致0件（local の Worker・D1・R2、合成 Provider） | REQ-SAFE-01 / T-SAFE-02（local） | 済 | `docs/verification/t-safe-02-fixtures.md`、`tests/t-safe-02.test.mjs`（実行記録 R-20）。要録・イラストで個人情報の注意が出ない現状は、表の PII-03・04 が今の挙動として固定し、HIRANO-794 で直す | 自動 |
+| BR-79 | T-SAFE-02 の Fixture を開発環境の固定 URL で照合する | REQ-SAFE-01 / T-SAFE-02（remote） | 未 | HIRANO-779 | inner |
 | BR-31 | 通常ログ・エラー応答・SSE・監査ログに本文・ファイル名・Token が出ない（local の走査） | REQ-OPS-02 / T-LOG-01 | 済 | [PR #311](https://github.com/dooochi8/minori_v2/pull/311)、`apps/api/tests/no-body-observation.test.mjs`（実行記録 R-10） | 自動 |
 | BR-32 | 本番の受入の間の `wrangler tail` に本文・確認リンクの Token・Secret が出ない | REQ-OPS-02 / T-LOG-01（remote） | 未 | HIRANO-731（本番の受入）、HIRANO-779（開発） | 本人 |
 | BR-33 | 固定の仮 URL の Web（開発環境）に deploy し、固定URLの受入範囲を確かめた | REQ-RELEASE-01 / T-RELEASE-01 | 済 | [PR #327](https://github.com/dooochi8/minori_v2/pull/327)、`docs/cloudflare-development.md`「2026-12-09 実環境deploy結果」 | 本人 |
@@ -291,6 +292,7 @@
 | R-17 | T-DIFY-01 | `tests/dify-removed.test.mjs`（`apps` と `packages` の Git 管理下のソース・設定から、前後が英字でない `dify` を探す。`identify` の部分一致は拾わない） | 2件中2件成功、該当0件（main `df48c27`、11:02 JST） |
 | R-18 | T-RETRY-01 | `tests/ai-run-domain.test.mjs` | 33件中33件成功（main `df48c27`、11:02 JST） |
 | R-19 | 07 の問い合わせ | `tests/support-page.test.mjs` | 9件中9件成功（main `df48c27`、11:02 JST、`tsc -b` の後） |
+| R-20 | T-SAFE-02 | `tests/t-safe-02.test.mjs`（`docs/verification/t-safe-02-fixtures.md` の表を全行照合） | 1件中1件成功、照合50件・不一致0件（2026-12-21 JST、[PR #485](https://github.com/dooochi8/minori_v2/pull/485) のブランチ、`tsc -b` の後）。実装を11通りに壊すと、どれも1件以上の不一致で落ちることも確かめた（PR 本文） |
 
 ## Phase 0 証跡表との関係
 
