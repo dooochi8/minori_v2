@@ -55,3 +55,7 @@ export function textEditorCopy(featureId: TextFeatureId, text: string, field?: s
   if (whole === null) throw new TextClientError("invalid");
   return whole;
 }
+
+export function editorDiscardsDraft(code: TextClientError["code"]): boolean {
+  return code === "unauthorized" || code === "forbidden" || code === "not_found";
+}

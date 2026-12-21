@@ -5,6 +5,8 @@ import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
+import type { AiRunPageError } from "../ai-results/hooks.js";
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
@@ -18,6 +20,10 @@ export type ImageGenerationState =
   | Readonly<{ kind: "failed"; message: string }>;
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
+
+export function imageDetailFailure(reason: AiRunPageError, runId: string): ImageGenerationState {
+  return reason === "consent_required" ? { kind: "failed", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } : { kind: "unknown", runId };
+}
 
 export function imageFileUrl(fileId: string, download = false): `/api/v1/files/${string}` {
   if (!isApiIdentifier(fileId)) throw new Error("INVALID_IMAGE_FILE_ID");

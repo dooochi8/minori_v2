@@ -7,4 +7,6 @@ export const TERMS_CONSENT_REQUIRED_COPY = {
 
 export const TERMS_CONSENT_REQUIRED_MESSAGE = `${TITLE}。${TERMS_CONSENT_REQUIRED_COPY.hint}`;
 
-export const TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE = `${TITLE}。画面を再読み込みして同意してから、もう一度お試しください。`;
+export const TERMS_CONSENT_RELOAD_STEP = "画面を再読み込みして同意してから、";
+
+export const TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE = `${TITLE}。${TERMS_CONSENT_RELOAD_STEP}もう一度お試しください。`;

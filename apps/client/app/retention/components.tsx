@@ -2,6 +2,7 @@ import type { ConversationRetentionDays, RetentionPolicy, RetentionPreview } fro
 import { useState } from "react";
 
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { ROLE_LABELS } from "../role-labels";
 import {
   cancelRetentionChange,
@@ -72,6 +73,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
   }
 
   function fail(failure: RetentionFailure, retry: (message: string) => Step = (message) => ({ kind: "failed", message })) {
+    if (failure === "consent_required") setStep({ kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE });
     if (failure === "signed_out" || failure === "consent_required") {
       onUnauthorized();
       return;

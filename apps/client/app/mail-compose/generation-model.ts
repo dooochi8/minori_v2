@@ -14,6 +14,16 @@ export type MailRunObservation =
   | Readonly<{ kind: "settlement_unknown"; runId: string }>
   | Readonly<{ kind: "error"; reason: string }>;
 
+const MAIL_ACCESS_LOST_REASONS: readonly string[] = ["unauthorized", "forbidden", "identity_mismatch"];
+
+export function mailAccessLost(reason: string): boolean {
+  return MAIL_ACCESS_LOST_REASONS.includes(reason);
+}
+
+export function mailCopyRevokes(code: string): boolean {
+  return code === "unauthorized" || code === "forbidden";
+}
+
 export function observeMailRun(state: TextRunState<"mail">, runId: string | null): MailRunObservation {
   if (state.kind === "observation_failed") return { kind: "observation_failed", runId: state.target.runId };
   if (state.kind === "error") return state;

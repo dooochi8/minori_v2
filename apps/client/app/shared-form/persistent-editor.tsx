@@ -8,7 +8,7 @@ import { TextResultBody } from "../text-result/components.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { CopyLabel } from "../copy-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
-import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+import { createTextEditorTarget, editorDiscardsDraft, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
 export function useTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string | null): TextEditorTarget<F> | null {
@@ -95,7 +95,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const unsaved = latest.current;
     if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) setUnsavedBeforeReload({ target: owner.target, text: unsaved.text });
     callbacks.current.onChange?.({ kind: "unavailable", target: owner.target });
-    if (code === "unauthorized" || code === "forbidden" || code === "not_found") {
+    if (editorDiscardsDraft(code)) {
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
     }
   }

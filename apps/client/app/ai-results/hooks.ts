@@ -163,7 +163,7 @@ export function useAiRunHistory(options: HistoryOptions) {
     change: AiRunHistoryEntryChange,
   ): Promise<AiRunHistoryEntryUpdateResult> => {
     const result = await updateAiRunHistoryEntry(request, item, change);
-    notifySession(session.current, result.kind, SIGNED_OUT);
+    if (result.kind === "unauthorized") session.current.onUnauthorized?.();
     if (latestKey.current !== key) return result;
     const current = read(key);
     if (current?.kind !== "ready") return result;

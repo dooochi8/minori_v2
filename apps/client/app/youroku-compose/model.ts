@@ -38,6 +38,12 @@ export type YourokuResultView =
   | { readonly kind: "completed"; readonly source: YourokuSource; readonly settlementPending: boolean }
   | { readonly kind: "running" | "observation_failed" | "acceptance_unknown" | "empty" | "refused" | "failed" | "cancelled" | "error"; readonly message: string };
 
+const YOUROKU_ACCESS_DENIED_REASONS: readonly string[] = ["unauthorized", "forbidden", "not_found", "invalid"];
+
+export function yourokuAccessDenied(state: TextRunState): boolean {
+  return state.kind === "error" && YOUROKU_ACCESS_DENIED_REASONS.includes(state.reason);
+}
+
 export function presentYourokuRun(state: TextRunState): YourokuResultView {
   if (state.kind !== "ready") {
     if (state.kind === "idle") return { kind: "idle" };

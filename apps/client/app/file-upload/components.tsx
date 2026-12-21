@@ -61,7 +61,7 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
     } else {
       setState("idle");
       setFailure(result.kind);
-      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "forbidden") setSelection(null);
+      if (result.kind === "unauthorized" || result.kind === "forbidden") setSelection(null);
       if (result.kind === "unauthorized" || result.kind === "consent_required") onUnauthorized();
     }
   }

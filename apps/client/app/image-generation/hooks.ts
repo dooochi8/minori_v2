@@ -6,7 +6,7 @@ import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
 import { useLatest } from "../platform/use-latest.js";
-import { imageAvailability, imageGenerationAction, imageRunGenerating, isTerminalImageRun, submitImageRun,
+import { imageAvailability, imageDetailFailure, imageGenerationAction, imageRunGenerating, isTerminalImageRun, submitImageRun,
   type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission } from "./model";
 
 interface SubmissionGate {
@@ -71,7 +71,7 @@ export function useImageGeneration(options: {
       detail.state.run.featureId === options.featureId) {
       state = { kind: "ready", run: detail.state.run, observing: detail.state.observing };
     } else if (detail.state.kind === "ready" && detail.state.run.runId !== runId) state = { kind: "loading", runId };
-    else state = { kind: "unknown", runId };
+    else state = detail.state.kind === "error" ? imageDetailFailure(detail.state.reason, runId) : { kind: "unknown", runId };
   }
   const action = imageGenerationAction(state, runId);
   const stateRef = useLatest(state);

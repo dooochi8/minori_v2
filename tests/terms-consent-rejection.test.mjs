@@ -21,10 +21,12 @@ const { createOrganizationHttp, TextClientError } = await import("../apps/client
 const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textRequestRejectionNotice } = await import("../apps/client/dist/types/app/text-generation/copy.js");
 const { mailGenerationNotice } = await import("../apps/client/dist/types/app/mail-compose/copy.js");
-const { observeMailRun } = await import("../apps/client/dist/types/app/mail-compose/generation-model.js");
+const { mailAccessLost, mailCopyRevokes, observeMailRun } = await import("../apps/client/dist/types/app/mail-compose/generation-model.js");
+const { editorDiscardsDraft } = await import("../apps/client/dist/types/app/shared-form/persistent-editor-model.js");
+const { imageDetailFailure } = await import("../apps/client/dist/types/app/image-generation/model.js");
 const { gekiRunView } = await import("../apps/client/dist/types/app/geki-compose/model.js");
 const { seisakuAccessDenied, seisakuRunView } = await import("../apps/client/dist/types/app/seisaku-compose/generation-model.js");
-const { presentYourokuRun } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
+const { presentYourokuRun, yourokuAccessDenied } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
 const { notifySession, SIGNED_OUT, SIGNED_OUT_OR_MISMATCHED } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
 const { renderSignedInRoute } = await import("./helpers/garden-route.mjs");
 const { default: Usage } = await import("../apps/client/dist/types/app/routes/usage.js");
@@ -159,6 +161,15 @@ test("文章の生成画面は、同意が必要なとき入力を破棄せず�
   assert.equal(textRunAccessDenied("consent_required"), false, "入力と編集内容を破棄する扱い（権限の拒否）に入れない");
   const error = { kind: "error", reason: "consent_required" };
   assert.equal(seisakuAccessDenied(error), false);
+  assert.equal(yourokuAccessDenied(error), false);
+  assert.equal(mailAccessLost("consent_required"), false, "メールの元の結果が同意待ちでも、入力を破棄して再ログインへ戻さない");
+  assert.equal(mailCopyRevokes("consent_required"), false);
+  assert.equal(editorDiscardsDraft("consent_required"), false, "下書きの編集内容を消さない");
+  for (const [denied, expected] of [[mailAccessLost("forbidden"), true], [mailCopyRevokes("unauthorized"), true], [editorDiscardsDraft("forbidden"), true], [yourokuAccessDenied({ kind: "error", reason: "forbidden" }), true]]) {
+    assert.equal(denied, expected, "権限の拒否とログイン切れは今までどおり破棄する");
+  }
+  assert.match(imageDetailFailure("consent_required", "run-1").message, RELOAD_GUIDE, "画像の結果が同意待ちで読めないときも案内する");
+  assert.deepEqual(imageDetailFailure("forbidden", "run-1"), { kind: "unknown", runId: "run-1" });
 
   const kept = classifyTextSubmissionFailure({ reason: "consent_required", mutationMayHaveCommitted: false, delivery: "first", target: "new_run", handling: "keep_input" });
   assert.deepEqual(kept, { kind: "request_rejected", reason: "consent_required" });
