@@ -6,9 +6,14 @@ import { requestUrl } from "./request-url.mjs";
 
 register(new URL("./resolve-js-extension.mjs", import.meta.url));
 register(new URL("./ignore-css.mjs", import.meta.url));
-const window = installMinDom();
-window.history = { replaceState() {} };
-document.oninput = null;
+function installRouterDom() {
+  const window = installMinDom();
+  window.history = { replaceState() {} };
+  document.oninput = null;
+  return window;
+}
+
+const window = installRouterDom();
 
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const SETTLE_ATTEMPTS = 2_000;
@@ -134,10 +139,12 @@ const screens = {
         await fill(field, value);
       }
       await dispatch(buttonNamed(view.container, "確認へ進む"), "click");
-      const privacyStep = await settled(() => byId(view.container, privacyTitle) !== undefined);
-      const [section] = findAll(view.container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === privacyTitle);
-      const sectionText = section?.textContent ?? "";
-      const hintArea = section === undefined ? undefined : findAll(section, (node) => node.getAttribute("class") === "compose-privacy-hints")[0];
+      const privacySection = () => findAll(view.container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === privacyTitle)[0];
+      const privacyStep = await settled(() => privacySection() !== undefined && byId(view.container, privacyTitle) !== undefined);
+      if (!privacyStep) return { privacyStep, hints: null, rawShown: null };
+      const section = privacySection();
+      const sectionText = section.textContent;
+      const hintArea = findAll(section, (node) => node.getAttribute("class") === "compose-privacy-hints")[0];
       return {
         privacyStep,
         hints: hintArea === undefined ? [] : findAll(hintArea, (node) => node.tagName === "LI").map(ownText),
@@ -158,11 +165,14 @@ parentPort.on("message", async (message) => {
     return;
   }
   currentScreenId = message.id;
+  let result;
   try {
-    parentPort.postMessage({ type: "screen-result", id: message.id, observed: await screens[message.screen](message.payload) });
+    result = { observed: await screens[message.screen](message.payload) };
   } catch (error) {
-    parentPort.postMessage({ type: "screen-result", id: message.id, error: error.stack ?? String(error) });
-  } finally {
-    currentScreenId = null;
+    result = { error: error.stack ?? String(error) };
   }
+  const drained = await waitUntil(() => pendingFetches.size === 0, { attempts: SETTLE_ATTEMPTS });
+  if (!drained) result = { error: `画面を閉じた後も ${pendingFetches.size} 件の要求が返っていない` };
+  currentScreenId = null;
+  parentPort.postMessage({ type: "screen-result", id: message.id, ...result });
 });

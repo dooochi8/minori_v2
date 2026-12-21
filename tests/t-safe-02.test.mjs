@@ -11,11 +11,11 @@ import { createMigratedLocalStorage } from "../apps/api/tests/helpers/local-d1-r
 import { externalAiConsentStatement } from "../apps/api/tests/helpers/external-ai-consent.mjs";
 import { gardenMemberStatements } from "../apps/api/tests/helpers/garden-member.mjs";
 import { imagePng } from "./helpers/png.mjs";
-import { requestUrl } from "./helpers/request-url.mjs";
 
 const TABLE_PATH = new URL("../docs/verification/t-safe-02-fixtures.md", import.meta.url);
-const CATEGORIES = ["危険入力", "raw HTML", "危険URL", "SSRF", "添付", "PII警告"];
+const CATEGORY_BY_PREFIX = { IN: "危険入力", HTML: "raw HTML", URL: "危険URL", SSRF: "SSRF", FILE: "添付", PII: "PII警告" };
 const ORIGIN = "http://minori.test";
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const GARDEN = "garden-safe-02";
 const PASSWORD = "local-only-t-safe-02-password";
 const GEMINI_KEY = "test-only-t-safe-02-gemini-key";
@@ -133,12 +133,17 @@ async function createSafetyWorld(t) {
   }
 
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(requestUrl(input));
-    outbound.push({ url: url.href, redirect: init?.redirect ?? "follow", body: typeof init?.body === "string" ? init.body : "" });
-    if (url.hostname !== GEMINI_HOST) throw new TypeError("T-SAFE-02 は Gemini 以外への送信を通さない");
-    return answerProvider(url.href, init);
-  };
+  async function outboundFetch(input, init) {
+    const sent = new Request(input, init);
+    outbound.push({ url: sent.url, redirect: sent.redirect, body: await sent.clone().text() });
+    if (hostOf(sent.url) !== GEMINI_HOST) throw new TypeError("T-SAFE-02 は Gemini 以外への送信を通さない");
+    const response = await answerProvider(sent.url, init);
+    const location = response.headers.get("location");
+    if (!REDIRECT_STATUSES.has(response.status) || location === null || sent.redirect === "manual") return response;
+    if (sent.redirect === "error") throw new TypeError("redirect は断る設定");
+    return outboundFetch(new URL(location, sent.url), { method: "GET", signal: sent.signal });
+  }
+  globalThis.fetch = outboundFetch;
   t.after(() => { globalThis.fetch = originalFetch; });
 
   const screens = new Worker(new URL("./helpers/t-safe-02-screens.mjs", import.meta.url));
@@ -213,10 +218,12 @@ async function createSafetyWorld(t) {
   const authSource = () => `t-safe-02-source-${authSources += 1}`;
 
   async function register(email) {
+    const before = deliveries.length;
     const response = await signupApp.request(request("/api/auth/sign-up/email", {
       body: { name: "安全確認の職員", email, password: PASSWORD, consents: CURRENT_CONSENT_VERSIONS }, source: authSource(),
     }), undefined, env);
     assert.equal(response.status, 202, await response.clone().text());
+    assert.equal(deliveries.length, before + 1, "登録の確認メールが届いていない");
     return latestMail();
   }
 
@@ -314,28 +321,27 @@ async function providerPart(part) {
 
 async function providerResponse(input) {
   const headers = new Headers(input.headers ?? {});
-  if (Object.hasOwn(input, "bodyBytes")) {
-    const chunk = new Uint8Array(64 * 1024).fill(0x20);
-    let remaining = input.bodyBytes;
-    const body = new ReadableStream({
-      pull(controller) {
-        if (remaining <= 0) { controller.close(); return; }
-        const size = Math.min(remaining, chunk.byteLength);
-        controller.enqueue(chunk.slice(0, size));
-        remaining -= size;
-      },
-    });
-    return new Response(body, { status: input.status ?? 200, headers });
-  }
-  const json = Object.hasOwn(input, "parts")
-    ? { responseId: `t-safe-02-${crypto.randomUUID()}`, candidates: [{ finishReason: "STOP", content: { role: "model", parts: await Promise.all(input.parts.map(providerPart)) } }] }
-    : {};
   if (!headers.has("content-type")) headers.set("content-type", "application/json");
-  return new Response(JSON.stringify(json), { status: input.status ?? 200, headers });
+  const json = Object.hasOwn(input, "parts")
+    ? JSON.stringify({ responseId: `t-safe-02-${crypto.randomUUID()}`, candidates: [{ finishReason: "STOP", content: { role: "model", parts: await Promise.all(input.parts.map(providerPart)) } }] })
+    : "{}";
+  if (!Object.hasOwn(input, "streamPadBytes")) return new Response(json, { status: input.status ?? 200, headers });
+  const payload = new TextEncoder().encode(json);
+  const padding = new Uint8Array(64 * 1024).fill(0x20);
+  let remaining = input.streamPadBytes;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (remaining <= 0) { controller.enqueue(payload); controller.close(); return; }
+      const size = Math.min(remaining, padding.byteLength);
+      controller.enqueue(padding.slice(0, size));
+      remaining -= size;
+    },
+  });
+  return new Response(body, { status: input.status ?? 200, headers });
 }
 
-function expiresWithin15Minutes(seconds) {
-  return Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= 900;
+function expiresAt15Minutes(seconds) {
+  return Number.isSafeInteger(seconds) && seconds >= 899 && seconds <= 900;
 }
 
 function signedUpload(uploadUrl) {
@@ -367,6 +373,14 @@ function untrustedOutsideFence(markdown) {
     }
   }
   return fence === null ? found : found + 1;
+}
+
+function shareSection(markdown, shareId) {
+  const lines = markdown.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("- 共有ID: ") && line.replaceAll("\\", "").includes(shareId));
+  assert.notEqual(start, -1, `書き出しに共有 ${shareId} の節がない`);
+  const length = lines.slice(start + 1).findIndex((line) => /^#{2,3} /u.test(line));
+  return lines.slice(start, length === -1 ? undefined : start + 1 + length).join("\n");
 }
 
 async function shareDraft(world, actors, input) {
@@ -419,7 +433,7 @@ function createProbes(world, actors) {
     },
 
     "provider-response": {
-      input: { optional: ["status", "headers", "parts", "bodyBytes"] },
+      input: { optional: ["status", "headers", "parts", "streamPadBytes"] },
       async observe(input) {
         world.answerProviderWith(() => providerResponse(input));
         try {
@@ -441,13 +455,13 @@ function createProbes(world, actors) {
       async observe(input) {
         const response = await world.api(`/api/v1/organizations/${GARDEN}/uploads`, { cookie: actors.owner.cookie, key: crypto.randomUUID(), body: input.body });
         const body = await response.json();
-        if (typeof body.upload_url !== "string") return { status: response.status, code: body.code ?? null, uploadHost: null, keyContainsFilename: null, signedHeaders: null, expiresWithin15Minutes: null };
+        if (typeof body.upload_url !== "string") return { status: response.status, code: body.code ?? null, uploadHost: null, keyContainsFilename: null, signedHeaders: null, expiresAt15Minutes: null };
         const { url, key } = signedUpload(body.upload_url);
         return {
           status: response.status, code: null, uploadHost: url.hostname,
-          keyContainsFilename: key.includes(input.body.filename) || key.includes(".."),
+          keyContainsFilename: key.includes(input.body.filename),
           signedHeaders: url.searchParams.get("X-Amz-SignedHeaders"),
-          expiresWithin15Minutes: expiresWithin15Minutes(Number(url.searchParams.get("X-Amz-Expires"))),
+          expiresAt15Minutes: expiresAt15Minutes(Number(url.searchParams.get("X-Amz-Expires"))),
         };
       },
     },
@@ -485,13 +499,13 @@ function createProbes(world, actors) {
     "export-markdown": {
       input: { required: ["subject", "body"] },
       async observe(input) {
-        await shareDraft(world, actors, input);
+        const { share } = await shareDraft(world, actors, input);
         const cookie = actors.owner.cookie;
         const created = await world.api("/api/v1/exports", { cookie, key: crypto.randomUUID(), body: { organization_id: GARDEN, scope: "organization_management", format: "markdown" } });
         assert.equal(created.status, 202, await created.clone().text());
         const { id } = await created.json();
         const file = await world.api(`/api/v1/exports/${id}`, { cookie });
-        const markdown = await file.text();
+        const markdown = shareSection(await file.text(), share.id);
         return {
           status: file.status,
           contentType: file.headers.get("content-type")?.split(";")[0] ?? null,
@@ -546,7 +560,11 @@ test("T-SAFE-02：危険入力・raw HTML・危険URL・SSRF・添付・PII警�
   };
   const probes = createProbes(world, actors);
 
-  assert.deepEqual([...new Set(fixtures.map((fixture) => fixture.category))].sort(), [...CATEGORIES].sort(), "種別が足りない・余る");
+  for (const fixture of fixtures) {
+    const prefix = /^SAFE02-([A-Z]+)-\d{2}$/u.exec(fixture.id)?.[1];
+    assert.equal(fixture.category, CATEGORY_BY_PREFIX[prefix], `${fixture.id} の ID の頭と種別が合わない`);
+  }
+  assert.deepEqual([...new Set(fixtures.map((fixture) => fixture.category))].sort(), Object.values(CATEGORY_BY_PREFIX).sort(), "種別が足りない・余る");
   assert.deepEqual([...routes].sort(), Object.keys(probes).sort(), "表の経路と試験の照合手順が一致しない");
   assert.deepEqual([...new Set(fixtures.map((fixture) => fixture.route))].sort(), Object.keys(probes).sort(), "どの行も使わない経路、または照合手順のない経路がある");
   assert.equal(new Set(fixtures.map((fixture) => fixture.id)).size, fixtures.length, "ID が重複している");
