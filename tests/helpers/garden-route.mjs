@@ -3,6 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 
 import { EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION } from "../../packages/contracts/dist/index.js";
 import { MinEvent, findAll } from "./min-dom.mjs";
+import { requestUrl } from "./request-url.mjs";
 
 const reactRouterPackage = new URL("../../apps/client/node_modules/react-router/package.json", import.meta.url);
 const reactRouterEntry = JSON.parse(await readFile(reactRouterPackage, "utf8")).exports["."].node["module-sync"];
@@ -34,7 +35,7 @@ function signedInFetch(organizations, consents) {
   const user = { id: organizations.userId, name: "みのり先生", email: "minori@example.com" };
   const answerConsents = consents ?? grantedConsents(user);
   return async (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = requestUrl(input);
     if (url.includes("/api/auth/get-session")) return json({ status: "authenticated", user });
     if (url.includes("/api/v1/organizations")) return json(organizations);
     if (url.includes("/api/v1/consents")) return answerConsents(url, init);
@@ -56,29 +57,41 @@ function shownGardenId(container) {
   return matches.length === 1 ? matches[0].getAttribute("value") : null;
 }
 
-export async function waitUntil(condition) {
-  for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
+export async function waitUntil(condition, { attempts = SETTLE_ATTEMPTS } = {}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (condition()) return true;
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
   }
   return condition();
 }
 
-export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents } = {}) {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = signedInFetch(organizations, consents);
+export { act };
+
+export async function renderRoute(Screen, url, isReady, { path = "*", attempts } = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const router = createMemoryRouter([{ path: "*", Component: Screen }], { initialEntries: [url] });
+  const router = createMemoryRouter([{ path, Component: Screen }], { initialEntries: [url] });
   const unmount = () => {
     act(() => { root.unmount(); });
     container.remove();
     router.dispose();
-    globalThis.fetch = originalFetch;
   };
   await act(async () => { root.render(createElement(RouterProvider, { router })); });
-  return { container, router, unmount, ready: await waitUntil(() => isReady(container)) };
+  return { container, router, unmount, ready: await waitUntil(() => isReady(container), { attempts }) };
+}
+
+export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents } = {}) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = signedInFetch(organizations, consents);
+  const view = await renderRoute(Screen, url, isReady);
+  return {
+    ...view,
+    unmount: () => {
+      view.unmount();
+      globalThis.fetch = originalFetch;
+    },
+  };
 }
 
 export async function renderGardenRoute(Screen, url, organizations) {
