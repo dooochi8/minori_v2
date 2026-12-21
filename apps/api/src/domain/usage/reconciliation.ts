@@ -2,6 +2,7 @@ import { isRecord } from "@minori/contracts";
 
 import {
   createJstMonthlyPeriod,
+  escalationReceiptKeys,
   JST_TIME_ZONE,
   type JstMonthlyPeriod,
   type ProcessedSourceEvent,
@@ -842,8 +843,17 @@ function checkReservationLedger(
   const userEntries = entries.filter((entry) => entry.kind === "user_credit");
   const providerEntries = entries.filter((entry) => entry.kind === "provider_cost");
   const userTotal = userEntries.reduce((total, entry) => total + (entry.quantity ?? 0n), 0n);
+  const escalationReceipts = escalationReceiptKeys(reservation.processedSourceEvents);
+  const escalationEntries = providerEntries.filter((entry) => escalationReceipts.has(entry.sourceEventReceiptKey));
+  if (escalationReceipts.size > 1 || escalationEntries.length !== escalationReceipts.size) {
+    findings.push({
+      code: "LEDGER_RESERVATION_MISMATCH",
+      reservationId: reservation.id,
+      message: "escalated reservation must record exactly one failed Attempt cost",
+    });
+  }
   if (reservation.status === "pending") {
-    if (entries.length > 0) findings.push({
+    if (userEntries.length > 0 || providerEntries.length !== escalationEntries.length) findings.push({
       code: "LEDGER_RESERVATION_MISMATCH",
       reservationId: reservation.id,
       message: "pending reservation has immutable ledger entries before terminal disposition",
@@ -851,7 +861,7 @@ function checkReservationLedger(
     return;
   }
   if (reservation.status === "settled") {
-    if (userEntries.length !== 1 || userTotal !== reservation.consumedUserCredits || providerEntries.length === 0) {
+    if (userEntries.length !== 1 || userTotal !== reservation.consumedUserCredits || providerEntries.length - escalationEntries.length !== 1) {
       findings.push({
         code: "LEDGER_RESERVATION_MISMATCH",
         reservationId: reservation.id,
@@ -863,7 +873,7 @@ function checkReservationLedger(
     return;
   }
   if (reservation.status === "released") {
-    if (userEntries.length > 0 || userTotal !== 0n || providerEntries.length === 0) {
+    if (userEntries.length > 0 || userTotal !== 0n || providerEntries.length - escalationEntries.length !== 1) {
       findings.push({
         code: "LEDGER_RESERVATION_MISMATCH",
         reservationId: reservation.id,
@@ -874,7 +884,7 @@ function checkReservationLedger(
     }
     return;
   }
-  if (providerEntries.length > 0) {
+  if (providerEntries.length !== escalationEntries.length) {
     findings.push({
       code: "LEDGER_RESERVATION_MISMATCH",
       reservationId: reservation.id,
