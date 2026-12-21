@@ -18,10 +18,10 @@ const rules = [
   },
   {
     id: "unawaited-drive-seed",
-    pattern: /(?<![\w.]|await |return )\b(?:joinGarden|addMember|grantOperator|feedbackRows)\(/u,
+    pattern: /(?<![\w.]|await |return )\b(?:joinGarden|addMember|grantOperator|expireTermsConsent|feedbackRows)\(/u,
     files: (file) => file.startsWith(`${scenariosDirectory}/`),
-    message: "joinGarden・addMember・grantOperator・feedbackRows は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）",
-    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);"],
+    message: "joinGarden・addMember・grantOperator・expireTermsConsent・feedbackRows は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）",
+    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);", "expireTermsConsent(owner);"],
     good: ["  await addMember(staff, owner.garden, \"member\");", "const rows = (await feedbackRows(author)).find((row) => row.ok);", "async function signIn({ addMember, grantOperator }) {"],
   },
   {
