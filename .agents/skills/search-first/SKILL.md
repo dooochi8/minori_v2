@@ -1,6 +1,6 @@
 ---
 name: search-first
-description: 新しい依存・外部連携・共通ユーティリティの導入前と、補助関数・SQL の述語・試験の土台を書く前に、既存実装と候補を比較して採用方針を決める。
+description: 新しい依存・外部連携・共通ユーティリティの導入前に、また補助関数・SQL の述語・試験の土台を書く前に、既存実装と候補を比較して採用方針を決める。
 license: MIT
 metadata:
   origin: ECC
