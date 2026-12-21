@@ -10,10 +10,16 @@ import { executeTextFeature } from "./text-executor.js";
 import { executeNurie } from "./nurie-run.js";
 import { executeIllust } from "./illust-run.js";
 import { storeGeneratedImage } from "./image-artifact.js";
+import { mayStartFallbackAttempt, type FallbackEligibleResult } from "./escalation.js";
 import { outcomeFromProviderResult } from "./outcome.js";
 import {
   createDurableAiRepository,
+  escalationSourceEventKey,
+  fallbackDispatchKey,
+  isIdentifier,
   type DispatchCandidate,
+  type DispatchState,
+  type DispatchFallbackTarget,
   type DurableAttempt,
   type DispatchClaim,
 } from "./persistence.js";
@@ -34,14 +40,18 @@ const MAX_LEASE_DURATION_MS = 15 * 60 * 1_000;
 const MAX_OUTPUT_TOKENS = 16_384;
 const PROVIDER_REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
-export type LocalDispatchOutcome =
-  | "completed"
-  | "failed"
-  | "unknown"
-  | "released"
-  | "contended"
-  | "skipped"
-  | "error";
+export const LOCAL_DISPATCH_OUTCOMES = [
+  "completed",
+  "escalated",
+  "failed",
+  "unknown",
+  "released",
+  "contended",
+  "skipped",
+  "error",
+] as const;
+
+export type LocalDispatchOutcome = (typeof LOCAL_DISPATCH_OUTCOMES)[number];
 
 export interface DispatchProviderContext {
   readonly runId: string;
@@ -79,6 +89,7 @@ export interface LocalAiDispatchWorkerOptions {
     | ((context: DispatchProviderContext) => ProviderAdapter);
   readonly requiredCapabilities?: ReadonlySet<ProviderCapability>;
   readonly runnable?: (context: DispatchProviderContext) => boolean;
+  readonly fallback?: (context: DispatchProviderContext) => DispatchFallbackTarget | null;
 }
 
 export interface LocalDispatchRecord {
@@ -86,6 +97,7 @@ export interface LocalDispatchRecord {
   readonly runId: string;
   readonly outcome: LocalDispatchOutcome;
   readonly reason?: string;
+  readonly fallbackDispatchKey?: string;
 }
 
 export interface LocalAiDispatchWorkerReport {
@@ -106,20 +118,43 @@ export async function runLocalAiDispatchWorker(
   });
   const records: LocalDispatchRecord[] = [];
   for (const candidate of candidates) {
+    const record = await processCandidateSafely(repository, candidate, options);
+    records.push(record);
+    if (record.fallbackDispatchKey === undefined || options.signal?.aborted === true) continue;
+    let fallback: DispatchCandidate | null;
     try {
-      records.push(await processCandidate(repository, candidate, options));
+      fallback = await repository.getPendingDispatchCandidate(record.fallbackDispatchKey);
     } catch (error) {
       records.push({
-        dispatchKey: candidate.dispatch.dispatchKey,
-        runId: candidate.run.id,
+        dispatchKey: record.fallbackDispatchKey,
+        runId: record.runId,
         outcome: "error",
-        reason: safeReason(error),
+        reason: `fallback_read_failed:${safeReason(error)}`,
       });
+      continue;
     }
+    if (fallback !== null) records.push(await processCandidateSafely(repository, fallback, options));
   }
-  const counts = createCounts();
+  const counts = createDispatchCounts();
   for (const record of records) counts[record.outcome] += 1;
   return { candidates: candidates.length, records, counts };
+}
+
+async function processCandidateSafely(
+  repository: ReturnType<typeof createDurableAiRepository>,
+  candidate: DispatchCandidate,
+  options: LocalAiDispatchWorkerOptions,
+): Promise<LocalDispatchRecord> {
+  try {
+    return await processCandidate(repository, candidate, options);
+  } catch (error) {
+    return {
+      dispatchKey: candidate.dispatch.dispatchKey,
+      runId: candidate.run.id,
+      outcome: "error",
+      reason: safeReason(error),
+    };
+  }
 }
 
 async function processCandidate(
@@ -561,13 +596,28 @@ async function processCandidate(
     ...dispatchContext(afterProviderRun, claim.attempt),
     inputJson: durableInput.inputJson,
   });
+  let failureOutcome = outcomeFromProviderResult(normalized);
+  let escalationNote: string | null = null;
+  if (mayStartFallbackAttempt(normalized, claim.attempt.attemptNumber)) {
+    const fallback = resolveFallback(options.fallback, dispatchContext(afterProviderRun, claim.attempt));
+    const escalation: EscalationAttempt = fallback === null
+      ? { kind: "skipped", reason: "fallback_not_configured" }
+      : usage.status !== "known"
+        ? { kind: "skipped", reason: "attempt_cost_unknown" }
+        : await escalateToFallback(repository, claim, afterProviderRun, options, normalized, usage.cost, fallback, finalizationNow);
+    if (escalation.kind === "escalated") {
+      return { ...base, outcome: "escalated", reason: normalized.reason, fallbackDispatchKey: escalation.dispatchKey };
+    }
+    if (escalation.kind === "unknown") failureOutcome = { kind: "failed", code: "fallback_authorization_unknown" };
+    escalationNote = escalation.kind === "unknown" ? "fallback_state_unknown" : escalation.reason;
+  }
   let failed: boolean;
   try {
     failed = await repository.finalizeDispatch({
       dispatchKey: claim.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: finalizationNow,
-      outcome: outcomeFromProviderResult(normalized),
+      outcome: failureOutcome,
       requireInputRetention: true,
       ...(providerRequestId === null ? {} : { providerRequestId }),
       usageEvent: releaseUsageEvent(
@@ -588,8 +638,82 @@ async function processCandidate(
       "failed_finalize_state_unknown",
     );
   }
-  if (failed === true) return { ...base, outcome: "failed", reason: failureReason(normalized) };
+  if (failed === true) {
+    const reason = failureReason(normalized);
+    return { ...base, outcome: "failed", reason: escalationNote === null ? reason : `${reason}:${escalationNote}` };
+  }
   return recoverLostLease(repository, claim, options, "failed_finalize_not_committed");
+}
+
+type EscalationAttempt =
+  | { readonly kind: "escalated"; readonly dispatchKey: string }
+  | { readonly kind: "skipped"; readonly reason: string }
+  | { readonly kind: "unknown" };
+
+async function escalateToFallback(
+  repository: ReturnType<typeof createDurableAiRepository>,
+  claim: DispatchClaim,
+  run: AiRun,
+  options: LocalAiDispatchWorkerOptions,
+  result: FallbackEligibleResult,
+  attemptCost: ProviderCostQuote,
+  fallback: DispatchFallbackTarget,
+  now: string,
+): Promise<EscalationAttempt> {
+  const providerRequestId = normalizeProviderRequestId(result.providerRequestId);
+  try {
+    const escalation = await repository.escalateDispatch({
+      dispatchKey: claim.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now,
+      fallback: { providerId: fallback.providerId, modelId: fallback.modelId },
+      usageEvent: {
+        type: "escalate",
+        organizationId: run.organizationId,
+        userId: run.userId,
+        featureId: run.featureId,
+        runId: run.id,
+        attemptId: claim.attempt.id,
+        providerRequestId,
+        sourceEventKey: escalationSourceEventKey(run.id, claim.attempt.id),
+        occurredAt: now,
+        providerCost: attemptCost,
+        fallbackProviderCostJpyMicros: fallback.reservedProviderCostJpyMicros,
+      },
+    });
+    if (escalation.kind === "escalated") return escalation;
+    return { kind: "skipped", reason: escalation.kind === "not_authorized" ? "fallback_quota_exceeded" : "fallback_state_changed" };
+  } catch (error) {
+    let stored: DispatchState | null;
+    try {
+      stored = await repository.getDispatch(fallbackDispatchKey(run.id));
+    } catch {
+      return { kind: "unknown" };
+    }
+    return stored === null
+      ? { kind: "skipped", reason: `fallback_failed:${safeReason(error)}` }
+      : { kind: "escalated", dispatchKey: stored.dispatchKey };
+  }
+}
+
+function resolveFallback(
+  fallback: LocalAiDispatchWorkerOptions["fallback"],
+  context: DispatchProviderContext,
+): DispatchFallbackTarget | null {
+  if (fallback === undefined) return null;
+  try {
+    const target = fallback(context);
+    return target !== null &&
+      isIdentifier(target.providerId) &&
+      isIdentifier(target.modelId) &&
+      (target.providerId !== context.attempt.providerId || target.modelId !== context.attempt.modelId) &&
+      Number.isSafeInteger(target.reservedProviderCostJpyMicros) &&
+      target.reservedProviderCostJpyMicros > 0
+      ? target
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 async function finalizeResult(
@@ -1115,14 +1239,6 @@ function safeReason(error: unknown): string {
   return "worker_error";
 }
 
-function createCounts(): Record<LocalDispatchOutcome, number> {
-  return {
-    completed: 0,
-    failed: 0,
-    unknown: 0,
-    released: 0,
-    contended: 0,
-    skipped: 0,
-    error: 0,
-  };
+export function createDispatchCounts(): Record<LocalDispatchOutcome, number> {
+  return { completed: 0, escalated: 0, failed: 0, unknown: 0, released: 0, contended: 0, skipped: 0, error: 0 };
 }

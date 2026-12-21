@@ -417,3 +417,115 @@ test("tampered calculated totals are rejected before ledger emission", () => {
     (error) => error instanceof UsageDomainError && error.code === "INVALID_INPUT",
   );
 });
+
+function escalateEvent(overrides = {}) {
+  return {
+    ...scope,
+    type: "escalate",
+    sourceEventKey: "source-escalate-1",
+    attemptId: "attempt-synthetic-1",
+    providerRequestId: "provider-request-synthetic-1",
+    occurredAt: "2026-09-30T14:59:59.999Z",
+    providerCost: cost(),
+    fallbackProviderCostJpyMicros: 300,
+    ...overrides,
+  };
+}
+
+test("escalation records the failed Attempt cost, keeps user credits held, and holds the fallback reservation", () => {
+  const escalated = applyUsageEvent(reservation(), escalateEvent());
+
+  assert.equal(escalated.duplicate, false);
+  assert.equal(escalated.reservation.status, "pending");
+  assert.equal(escalated.reservation.heldUserCredits, 2);
+  assert.equal(escalated.reservation.consumedUserCredits, 0);
+  assert.equal(escalated.reservation.reservedProviderCostJpyMicros, 300);
+  assert.equal(escalated.reservation.heldProviderCostJpyMicros, 300);
+  assert.equal(escalated.reservation.providerUsageState, "reserved");
+  assert.deepEqual(
+    escalated.ledgerEntries.map((entry) => [entry.kind, entry.attemptId, entry.jpyCostMicros]),
+    [["provider_cost", "attempt-synthetic-1", 17]],
+  );
+
+  const settled = applyUsageEvent(
+    escalated.reservation,
+    settleEvent({ attemptId: "attempt-synthetic-2", providerRequestId: "provider-request-synthetic-2" }),
+  );
+  assert.equal(settled.reservation.status, "settled");
+  assert.equal(settled.reservation.heldProviderCostJpyMicros, 0);
+  assert.deepEqual(
+    settled.ledgerEntries.map((entry) => [entry.kind, entry.attemptId]),
+    [["user_credit", "attempt-synthetic-2"], ["provider_cost", "attempt-synthetic-2"]],
+  );
+});
+
+test("an unknown fallback Attempt keeps the fallback reservation held for reconciliation", () => {
+  const escalated = applyUsageEvent(reservation(), escalateEvent()).reservation;
+  const unknown = applyUsageEvent(escalated, {
+    ...scope,
+    type: "release",
+    sourceEventKey: "source-release-2",
+    attemptId: "attempt-synthetic-2",
+    providerRequestId: null,
+    occurredAt: "2026-09-30T15:00:00.000Z",
+    reason: "failed",
+    providerUsage: { status: "unknown" },
+  });
+
+  assert.equal(unknown.reservation.status, "reconcile");
+  assert.equal(unknown.reservation.heldProviderCostJpyMicros, 300);
+  assert.equal(unknown.reservation.pendingReconciliationAttemptId, "attempt-synthetic-2");
+});
+
+test("escalation happens at most once, only while pending, and replays as a no-op", () => {
+  const escalated = applyUsageEvent(reservation(), escalateEvent()).reservation;
+
+  assert.equal(applyUsageEvent(escalated, escalateEvent()).duplicate, true);
+  assert.throws(
+    () => applyUsageEvent(escalated, escalateEvent({ sourceEventKey: "source-escalate-2", attemptId: "attempt-synthetic-2" })),
+    (error) => error instanceof UsageDomainError && error.code === "INVALID_TRANSITION",
+  );
+  const settled = applyUsageEvent(reservation(), settleEvent()).reservation;
+  assert.throws(
+    () => applyUsageEvent(settled, escalateEvent()),
+    (error) => error instanceof UsageDomainError && error.code === "INVALID_TRANSITION",
+  );
+});
+
+test("escalation rejects a missing Attempt, a tampered cost, and a non-positive fallback hold", () => {
+  for (const overrides of [
+    { attemptId: null },
+    { providerCost: { ...cost(), jpyCostMicros: 1 } },
+    { fallbackProviderCostJpyMicros: 0 },
+    { fallbackProviderCostJpyMicros: 1.5 },
+  ]) {
+    assert.throws(
+      () => applyUsageEvent(reservation(), escalateEvent(overrides)),
+      (error) => error instanceof UsageDomainError && error.code === "INVALID_INPUT",
+      JSON.stringify(overrides),
+    );
+  }
+});
+
+test("an escalated Attempt can no longer settle or release the reservation", () => {
+  const escalated = applyUsageEvent(reservation(), escalateEvent()).reservation;
+
+  for (const event of [
+    settleEvent({ sourceEventKey: "source-settle-escalated" }),
+    {
+      ...scope,
+      type: "release",
+      sourceEventKey: "source-release-escalated",
+      attemptId: "attempt-synthetic-1",
+      providerRequestId: null,
+      occurredAt: "2026-09-30T15:00:00.000Z",
+      reason: "failed",
+      providerUsage: { status: "known", cost: cost() },
+    },
+  ]) {
+    assert.throws(
+      () => applyUsageEvent(escalated, event),
+      (error) => error instanceof UsageDomainError && error.code === "INVALID_TRANSITION",
+    );
+  }
+});

@@ -322,6 +322,10 @@
 | 2026-12-19 | HIRANO-711 | indistinct-disabled-state | 押せないAppのカードの面が開けるカードとほぼ同じ色で、見分けが色だけだった（Opus のレビュー）。破線の輪郭を足し、drive で輪郭の有無を確かめた | 記録 |
 | 2026-12-19 | HIRANO-596 | copy-assumes-context | メール返信の「保持している編集」の説明が、手動編集のリンクを出さないときも「生成前の手動編集へ戻れます」と言い、後から作った結果へ戻るときも「以前の結果」と言っていた（Opus と thermos のレビュー）。戻る先の種類を型の3値にし、説明文をその値から作る | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。戻る先の種類を型で表し、種類ごとの文言を試験で固定した |
 | 2026-12-19 | HIRANO-596 | vacuous-test | 戻る先の番号の試験が、期待値を実装と同じ indexOf + 1 で計算しており、番号の付け方を誤っても通っていた（thermos のレビュー）。期待値をリテラルにし、実装を index に変えると落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2026-12-21 | HIRANO-785 | conflated-state-kinds | Attempt 2 への昇格で起きた例外を、入力検証の誤りや保存されなかった batch まで一律に「結果不明」として Run を失敗させ、Attempt 1 の本当の理由を消していた（thermos と Opus のレビュー）。Attempt 2 が保存されたかを読み戻し、読めないときだけ不明にした | ルール化待ち HIRANO-728 |
+| 2026-12-21 | HIRANO-785 | untested-branch | 昇格の batch の失敗、Attempt 2 待ちの取り消し、Attempt 2 の受付不明の分岐に試験がなかった（thermos と Opus のレビュー） | ルール化待ち HIRANO-717 |
+| 2026-12-21 | HIRANO-785 | unordered-single-row | 同じ Run に dispatch が2行になったのに、受付の読み戻しが run_id で ORDER BY なしの1行を読み、Attempt 2 の行を返し得た（thermos と Opus のレビュー）。dispatch_key で引くようにした | 記録 |
+| 2026-12-21 | HIRANO-785 | relaxed-invariant-check | 照合で昇格の原価 entry を認めたとき、settled と released の判定を「Provider 原価 entry が1件以上」のまま残し、Attempt 2 の entry が欠けても通っていた（thermos と Opus のレビュー）。終端の entry がちょうど1件であることを見るようにした | 記録 |
 
 ## 集計できていない範囲
 
