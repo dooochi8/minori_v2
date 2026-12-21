@@ -330,7 +330,8 @@ test("Attempt 2 の行き先が無い、または Attempt 1 の原価が不明�
   assert.equal(report.counts.escalated, 0, JSON.stringify(report));
   assert.equal(sameModel.counts.escalated, 0, JSON.stringify(sameModel));
   assert.equal(calls.length, 3);
-  assert.match(report.records.find((record) => record.runId === noFallback).reason, /fallback_not_configured$/u);
+  assert.equal(report.records.find((record) => record.runId === noFallback).reason, "temporary_failure");
+  assert.equal(report.records.find((record) => record.runId === unknownCost).reason, "temporary_failure:attempt_cost_unknown");
   assert.equal((await attempts(database, sameTarget)).length, 1);
   assert.equal((await attempts(database, noFallback)).length, 1);
   assert.equal((await attempts(database, unknownCost)).length, 1);

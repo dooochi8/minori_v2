@@ -600,16 +600,16 @@ async function processCandidate(
   let escalationNote: string | null = null;
   if (mayStartFallbackAttempt(normalized, claim.attempt.attemptNumber)) {
     const fallback = resolveFallback(options.fallback, dispatchContext(afterProviderRun, claim.attempt));
-    const escalation: EscalationAttempt = fallback === null
-      ? { kind: "skipped", reason: "fallback_not_configured" }
+    const escalation: EscalationAttempt | null = fallback === null
+      ? null
       : usage.status !== "known"
         ? { kind: "skipped", reason: "attempt_cost_unknown" }
         : await escalateToFallback(repository, claim, afterProviderRun, options, normalized, usage.cost, fallback, finalizationNow);
-    if (escalation.kind === "escalated") {
+    if (escalation?.kind === "escalated") {
       return { ...base, outcome: "escalated", reason: normalized.reason, fallbackDispatchKey: escalation.dispatchKey };
     }
-    if (escalation.kind === "unknown") failureOutcome = { kind: "failed", code: "fallback_authorization_unknown" };
-    escalationNote = escalation.kind === "unknown" ? "fallback_state_unknown" : escalation.reason;
+    if (escalation?.kind === "unknown") failureOutcome = { kind: "failed", code: "fallback_authorization_unknown" };
+    if (escalation !== null) escalationNote = escalation.kind === "unknown" ? "fallback_state_unknown" : escalation.reason;
   }
   let failed: boolean;
   try {
