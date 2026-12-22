@@ -7,6 +7,7 @@ import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuI
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
@@ -269,22 +270,13 @@ export function YourokuComposeForm({
         </section>
 
         {check.phase === "privacy" ? (
-          <section className="compose-card" aria-labelledby="youroku-privacy-title">
-            <div className="compose-card__heading">
-              <div>
-                <h2 id="youroku-privacy-title">個人情報の確認</h2>
-              </div>
-            </div>
-            <p className="compose-privacy">入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。</p>
-            <div className="compose-check-actions">
-              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
-                確認して続ける
-              </button>
-              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
-                入力に戻る
-              </button>
-            </div>
-          </section>
+          <ComposePrivacyCheck
+            screen="youroku"
+            notice={{ text: "入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。", whenHintsFound: "keep" }}
+            inputs={[grade, episode, priorRecord]}
+            onConfirm={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}
+            onBack={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}
+          />
         ) : null}
 
         {check.phase === "confirmed" && !generation.available && !generation.busy ? (

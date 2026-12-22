@@ -27,8 +27,7 @@ test("イラスト入力は内容と画風を受け、共通clientの利用可�
   }
   assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="illust"/u);
   assert.match(components, /生成は始まりません/u);
   assert.match(components, /useImageGeneration/u);
   assert.match(components, /ImageGenerationResultPanel/u);

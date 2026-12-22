@@ -40,8 +40,7 @@ test("指導要録の入力は3項目を受け、公開状態と確認を経て�
   assert.match(components, /generation\.submit\(input, options\)/u);
   assert.match(components, /generation\.regenerate\(input, options\)/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="youroku"/u);
   assert.match(components, /この機能はまだ公開されていません/u);
   assert.match(components, /現在は生成を開始できません/u);
   assert.match(components, /人の確認前は下書きです/u);

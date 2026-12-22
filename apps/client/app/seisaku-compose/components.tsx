@@ -11,6 +11,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { createSeisakuCopyController } from "./model";
@@ -375,22 +376,13 @@ export function SeisakuComposeForm({
         </section>
 
         {check.phase === "privacy" ? (
-          <section className="compose-card" aria-labelledby="seisaku-privacy-title">
-            <div className="compose-card__heading">
-              <div>
-                <h2 id="seisaku-privacy-title">個人情報の確認</h2>
-              </div>
-            </div>
-            <p className="compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
-            <div className="compose-check-actions">
-              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
-                確認して続ける
-              </button>
-              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
-                入力に戻る
-              </button>
-            </div>
-          </section>
+          <ComposePrivacyCheck
+            screen="seisaku"
+            notice={{ text: "入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。", whenHintsFound: "keep" }}
+            inputs={[sourceMaterials, targetAge, season]}
+            onConfirm={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}
+            onBack={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}
+          />
         ) : null}
 
         {check.phase === "confirmed" ? (

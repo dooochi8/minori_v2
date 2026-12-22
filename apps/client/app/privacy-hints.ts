@@ -142,7 +142,8 @@ export function findPrivacyHints(inputs: readonly string[]): readonly PrivacyHin
 }
 
 export const PRIVACY_CHECK_DOES_NOT_GENERATE = "ここで確認するだけでは生成を開始しません。";
-export const PRIVACY_HINTS_LEAD = `入力に個人情報らしい文字があります。生成に必要なものだけ残してから続けてください。${PRIVACY_CHECK_DOES_NOT_GENERATE}`;
+export const PRIVACY_HINTS_FOUND = "入力に個人情報らしい文字があります。生成に必要なものだけ残してから続けてください。";
+export const PRIVACY_HINTS_LEAD = `${PRIVACY_HINTS_FOUND}${PRIVACY_CHECK_DOES_NOT_GENERATE}`;
 
 export interface PrivacyHintLine {
   readonly heading: string;

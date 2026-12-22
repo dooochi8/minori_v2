@@ -11,6 +11,7 @@ import { GardenSelector } from "../garden-selector";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
 
@@ -147,22 +148,15 @@ export function IllustComposeForm({
           </section>
 
           {check.phase === "privacy" ? (
-            <section className="compose-card" aria-labelledby="illust-privacy-title">
-              <div className="compose-card__heading">
-                <div>
-                  <h2 ref={privacyTitleRef} tabIndex={-1} id="illust-privacy-title">個人情報の確認</h2>
-                </div>
-              </div>
-              <p className="compose-privacy">児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。</p>
-              <div className="compose-check-actions">
-                <button className="compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
-                  確認して続ける
-                </button>
-                <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
-                  入力に戻る
-                </button>
-              </div>
-            </section>
+            <ComposePrivacyCheck
+              screen="illust"
+              notice={{ text: "児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。", whenHintsFound: "keep" }}
+              inputs={[check.input.content, check.input.style]}
+              disabled={generation.busy}
+              titleRef={privacyTitleRef}
+              onConfirm={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}
+              onBack={backToInput}
+            />
           ) : null}
 
           {check.phase === "ready" ? (

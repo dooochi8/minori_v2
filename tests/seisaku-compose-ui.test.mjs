@@ -33,8 +33,7 @@ test("製作入力は素材・年齢・季節を受け、公開状態と確認�
   assert.match(components, /useTextGeneration\(\{ featureId: "seisaku"/u);
   assert.match(seisakuRoute, /useTextRunGardenChoice\(gardens, params, location\)/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="seisaku"/u);
   assert.match(components, /この機能はまだ公開されていません/u);
   assert.match(components, /生成は始まりません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);

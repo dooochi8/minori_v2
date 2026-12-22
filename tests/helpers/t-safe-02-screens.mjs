@@ -19,11 +19,6 @@ const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const SETTLE_ATTEMPTS = 2_000;
 const LINK_ATTRIBUTES = ["href", "src", "srcset", "srcdoc", "action", "formaction", "xlink:href"];
 const HTML_WRITERS = ["innerHTML", "outerHTML", "insertAdjacentHTML"];
-const COMPOSE_SCREENS = {
-  mail: { path: "/ai/mail", privacyTitle: "mail-privacy-title" },
-  youroku: { path: "/ai/youroku", privacyTitle: "youroku-privacy-title" },
-  illust: { path: "/ai/illust", privacyTitle: "illust-privacy-title" },
-};
 
 const pendingFetches = new Map();
 let nextFetchId = 0;
@@ -46,7 +41,10 @@ const { default: VerifyEmail } = await import("../../apps/client/dist/types/app/
 const { default: Mail } = await import("../../apps/client/dist/types/app/routes/mail.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { default: Illust } = await import("../../apps/client/dist/types/app/routes/illust.js");
-const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust };
+const { default: Nurie } = await import("../../apps/client/dist/types/app/routes/nurie.js");
+const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
+const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
+const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust, nurie: Nurie, geki: Geki, seisaku: Seisaku };
 
 const htmlWritersOnPrototype = HTML_WRITERS.filter((name) => name in window.Element.prototype);
 if (htmlWritersOnPrototype.length > 0) throw new Error(`min-dom の Element に ${htmlWritersOnPrototype.join("・")} がある。HTML の差し込みを数える前提が崩れた`);
@@ -76,6 +74,15 @@ async function fill(element, value) {
 
 function byId(container, id) {
   return findAll(container, (node) => node.getAttribute("id") === id)[0];
+}
+
+function describedBy(section, button) {
+  const ids = button?.getAttribute("aria-describedby") ?? null;
+  if (ids === null) return null;
+  return ids.trim().split(/\s+/u).map((id) => {
+    const target = byId(section, id);
+    return target === undefined ? `missing:${id}` : (target.getAttribute("class") ?? id);
+  }).join(" ");
 }
 
 function buttonNamed(container, name) {
@@ -130,7 +137,8 @@ const screens = {
   },
 
   async "compose-privacy"({ screen, fields, sensitive }) {
-    const { path, privacyTitle } = COMPOSE_SCREENS[screen];
+    const path = `/ai/${screen}`;
+    const privacyTitle = `${screen}-privacy-title`;
     const view = await render(COMPOSE_ROUTES[screen], path, (container) => buttonNamed(container, "確認へ進む") !== undefined);
     try {
       for (const [id, value] of Object.entries(fields)) {
@@ -141,7 +149,7 @@ const screens = {
       await dispatch(buttonNamed(view.container, "確認へ進む"), "click");
       const privacySection = () => findAll(view.container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === privacyTitle)[0];
       const privacyStep = await settled(() => privacySection() !== undefined && byId(view.container, privacyTitle) !== undefined);
-      if (!privacyStep) return { privacyStep, hints: null, rawShown: null };
+      if (!privacyStep) return { privacyStep, hints: null, rawShown: null, describedBy: null };
       const section = privacySection();
       const sectionText = section.textContent;
       const hintArea = findAll(section, (node) => node.getAttribute("class") === "compose-privacy-hints")[0];
@@ -149,6 +157,7 @@ const screens = {
         privacyStep,
         hints: hintArea === undefined ? [] : findAll(hintArea, (node) => node.tagName === "LI").map(ownText),
         rawShown: sensitive.filter((value) => sectionText.includes(value)).length,
+        describedBy: describedBy(section, buttonNamed(section, "確認して続ける")),
       };
     } finally {
       view.unmount();
