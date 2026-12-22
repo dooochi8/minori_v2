@@ -44,8 +44,7 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
   assert.match(components, /返信文面を生成（準備中）/u);
   assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="mail"/u);
   assert.match(components, /この機能はまだ公開されていません/u);
   assert.match(components, /生成は始まりません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);
@@ -56,7 +55,7 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
 test("画面は入力→確認→生成→結果の編集の順に並び、手動の編集欄は明示操作か内容があるときだけ出す", () => {
   const positions = [
     'id="mail-input-title"',
-    'id="mail-privacy-title"',
+    '<ComposePrivacyCheck',
     'id="mail-unpublished-title"',
     'id="mail-generate-title"',
     "<MailGeneratedSource",

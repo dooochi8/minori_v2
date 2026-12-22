@@ -19,14 +19,6 @@ const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const SETTLE_ATTEMPTS = 2_000;
 const LINK_ATTRIBUTES = ["href", "src", "srcset", "srcdoc", "action", "formaction", "xlink:href"];
 const HTML_WRITERS = ["innerHTML", "outerHTML", "insertAdjacentHTML"];
-const COMPOSE_SCREENS = {
-  mail: { path: "/ai/mail", privacyTitle: "mail-privacy-title" },
-  youroku: { path: "/ai/youroku", privacyTitle: "youroku-privacy-title" },
-  illust: { path: "/ai/illust", privacyTitle: "illust-privacy-title" },
-  nurie: { path: "/ai/nurie", privacyTitle: "nurie-privacy-title" },
-  geki: { path: "/ai/geki", privacyTitle: "geki-privacy-title" },
-  seisaku: { path: "/ai/seisaku", privacyTitle: "seisaku-privacy-title" },
-};
 
 const pendingFetches = new Map();
 let nextFetchId = 0;
@@ -84,6 +76,12 @@ function byId(container, id) {
   return findAll(container, (node) => node.getAttribute("id") === id)[0];
 }
 
+function describedBy(section, button) {
+  const ids = button?.getAttribute("aria-describedby") ?? null;
+  if (ids === null) return null;
+  return ids.split(" ").map((id) => (byId(section, id) === undefined ? `missing:${id}` : (byId(section, id).getAttribute("class") ?? id))).join(" ");
+}
+
 function buttonNamed(container, name) {
   return findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name)[0];
 }
@@ -136,7 +134,8 @@ const screens = {
   },
 
   async "compose-privacy"({ screen, fields, sensitive }) {
-    const { path, privacyTitle } = COMPOSE_SCREENS[screen];
+    const path = `/ai/${screen}`;
+    const privacyTitle = `${screen}-privacy-title`;
     const view = await render(COMPOSE_ROUTES[screen], path, (container) => buttonNamed(container, "確認へ進む") !== undefined);
     try {
       for (const [id, value] of Object.entries(fields)) {
@@ -147,7 +146,7 @@ const screens = {
       await dispatch(buttonNamed(view.container, "確認へ進む"), "click");
       const privacySection = () => findAll(view.container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === privacyTitle)[0];
       const privacyStep = await settled(() => privacySection() !== undefined && byId(view.container, privacyTitle) !== undefined);
-      if (!privacyStep) return { privacyStep, hints: null, rawShown: null };
+      if (!privacyStep) return { privacyStep, hints: null, rawShown: null, describedBy: null };
       const section = privacySection();
       const sectionText = section.textContent;
       const hintArea = findAll(section, (node) => node.getAttribute("class") === "compose-privacy-hints")[0];
@@ -155,6 +154,7 @@ const screens = {
         privacyStep,
         hints: hintArea === undefined ? [] : findAll(hintArea, (node) => node.tagName === "LI").map(ownText),
         rawShown: sensitive.filter((value) => sectionText.includes(value)).length,
+        describedBy: describedBy(section, buttonNamed(section, "確認して続ける")),
       };
     } finally {
       view.unmount();

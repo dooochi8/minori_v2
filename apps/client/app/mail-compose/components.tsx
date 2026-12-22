@@ -23,8 +23,8 @@ import { MailGeneratedSource } from "./generated-source";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { PRIVACY_CHECK_DOES_NOT_GENERATE, PRIVACY_HINTS_LEAD } from "../privacy-hints";
-import { ComposePrivacyHints, composePrivacyHints } from "../compose-privacy-hints";
+import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
@@ -32,7 +32,6 @@ import { CopyLabel } from "../copy-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
 
-const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
 const MAIL_DRAFT_FIELDS: readonly ("subject" | "body")[] = ["subject", "body"];
 
 export const MAIL_TONE_OPTIONS = [
@@ -411,7 +410,6 @@ export function MailComposeForm({
   if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
 
   const copiedField = copyState?.scope === copyScope && copyState.value.kind === "success" ? copyState.value.field : null;
-  const privacyHints = composePrivacyHints(MAIL_PRIVACY_HINTS_ID, check.phase === "privacy" ? [originalEmail, replyPoints] : []);
 
   const form = (
     <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
@@ -499,24 +497,13 @@ export function MailComposeForm({
       </section>
 
       {check.phase === "privacy" ? (
-        <section className="compose-card" aria-labelledby="mail-privacy-title">
-          <div className="compose-card__heading">
-            <div>
-              <h2 id="mail-privacy-title">個人情報の確認</h2>
-            </div>
-          </div>
-          {privacyHints.hints.length === 0 ? (
-            <p className="compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。{PRIVACY_CHECK_DOES_NOT_GENERATE}</p>
-          ) : <ComposePrivacyHints view={privacyHints} lead={PRIVACY_HINTS_LEAD} />}
-          <div className="compose-check-actions">
-            <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.describedBy} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
-              確認して続ける
-            </button>
-            <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
-              入力に戻る
-            </button>
-          </div>
-        </section>
+        <ComposePrivacyCheck
+          screen="mail"
+          notice={{ text: `入力に個人情報が含まれるときは、実行前に確認します。${PRIVACY_CHECK_DOES_NOT_GENERATE}`, whenHintsFound: "replace" }}
+          inputs={[originalEmail, replyPoints]}
+          onConfirm={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}
+          onBack={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}
+        />
       ) : null}
 
       {check.phase === "confirmed" ? (
