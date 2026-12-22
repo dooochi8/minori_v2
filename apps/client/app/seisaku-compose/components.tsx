@@ -21,6 +21,8 @@ import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
+import { ComposePrivacyHints, composePrivacyHints } from "../compose-privacy-hints";
+import { PRIVACY_HINTS_FOUND } from "../privacy-hints";
 
 
 type CopyState =
@@ -297,6 +299,7 @@ export function SeisakuComposeForm({
     );
   }
 
+  const privacyHints = composePrivacyHints("seisaku-privacy-hints", check.phase === "privacy" ? [sourceMaterials, targetAge, season] : []);
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
@@ -382,8 +385,9 @@ export function SeisakuComposeForm({
               </div>
             </div>
             <p className="compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
+            <ComposePrivacyHints view={privacyHints} lead={PRIVACY_HINTS_FOUND} />
             <div className="compose-check-actions">
-              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
+              <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.describedBy} onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>

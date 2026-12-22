@@ -453,6 +453,7 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-hints.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
@@ -544,6 +545,7 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-hints.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
@@ -618,6 +620,7 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-hints.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
@@ -683,6 +686,7 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-hints.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
@@ -745,6 +749,7 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-hints.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
@@ -820,6 +825,7 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-hints.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
@@ -1633,6 +1639,24 @@
         "buttons": [
           "編集を続ける"
         ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/compose-privacy-hints.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": []

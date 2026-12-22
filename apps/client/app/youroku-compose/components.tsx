@@ -18,6 +18,8 @@ import { TextRequestRejectionRegion } from "../text-generation/request-rejection
 import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
+import { ComposePrivacyHints, composePrivacyHints } from "../compose-privacy-hints";
+import { PRIVACY_HINTS_FOUND } from "../privacy-hints";
 
 
 type CopyState =
@@ -192,6 +194,7 @@ export function YourokuComposeForm({
     </>;
   }
 
+  const privacyHints = composePrivacyHints("youroku-privacy-hints", check.phase === "privacy" ? [grade, episode, priorRecord] : []);
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
@@ -276,8 +279,9 @@ export function YourokuComposeForm({
               </div>
             </div>
             <p className="compose-privacy">入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。</p>
+            <ComposePrivacyHints view={privacyHints} lead={PRIVACY_HINTS_FOUND} />
             <div className="compose-check-actions">
-              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
+              <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.describedBy} onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>

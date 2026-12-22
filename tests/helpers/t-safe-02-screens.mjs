@@ -23,6 +23,9 @@ const COMPOSE_SCREENS = {
   mail: { path: "/ai/mail", privacyTitle: "mail-privacy-title" },
   youroku: { path: "/ai/youroku", privacyTitle: "youroku-privacy-title" },
   illust: { path: "/ai/illust", privacyTitle: "illust-privacy-title" },
+  nurie: { path: "/ai/nurie", privacyTitle: "nurie-privacy-title" },
+  geki: { path: "/ai/geki", privacyTitle: "geki-privacy-title" },
+  seisaku: { path: "/ai/seisaku", privacyTitle: "seisaku-privacy-title" },
 };
 
 const pendingFetches = new Map();
@@ -46,7 +49,10 @@ const { default: VerifyEmail } = await import("../../apps/client/dist/types/app/
 const { default: Mail } = await import("../../apps/client/dist/types/app/routes/mail.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { default: Illust } = await import("../../apps/client/dist/types/app/routes/illust.js");
-const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust };
+const { default: Nurie } = await import("../../apps/client/dist/types/app/routes/nurie.js");
+const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
+const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
+const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust, nurie: Nurie, geki: Geki, seisaku: Seisaku };
 
 const htmlWritersOnPrototype = HTML_WRITERS.filter((name) => name in window.Element.prototype);
 if (htmlWritersOnPrototype.length > 0) throw new Error(`min-dom の Element に ${htmlWritersOnPrototype.join("・")} がある。HTML の差し込みを数える前提が崩れた`);

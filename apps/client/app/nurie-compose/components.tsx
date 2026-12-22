@@ -13,6 +13,8 @@ import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
+import { ComposePrivacyHints, composePrivacyHints } from "../compose-privacy-hints";
+import { PRIVACY_HINTS_FOUND } from "../privacy-hints";
 
 export function NurieComposeForm({
   gardenState,
@@ -57,6 +59,7 @@ export function NurieComposeForm({
     else void generation.submit(input);
   }
 
+  const privacyHints = composePrivacyHints("nurie-privacy-hints", check.phase === "privacy" ? [theme, targetAge] : []);
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
@@ -130,8 +133,9 @@ export function NurieComposeForm({
                 </div>
               </div>
               <p className="compose-privacy">テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。確認して続けるだけでは送信しません。生成ボタンを押すと入力を送信します。</p>
+              <ComposePrivacyHints view={privacyHints} lead={PRIVACY_HINTS_FOUND} />
               <div className="compose-check-actions">
-                <button className="compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "confirm" }))}>
+                <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.describedBy} disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "confirm" }))}>
                   確認して続ける
                 </button>
                 <button className="compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "back" }))}>

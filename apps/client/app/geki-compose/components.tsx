@@ -16,6 +16,8 @@ import { gekiHasUnsavedWork, gekiRunView } from "./model";
 import { gekiLeaveDialogCopy, useGekiNavigationGuard } from "./navigation-guard";
 import { checkGekiInput, createGekiCheckState, createGekiInputDraft, reduceGekiCheck, type GekiCheckAction, type GekiCheckState, type GekiInputDraft } from "./phases";
 import { GekiRecoveryDialog } from "./recovery-dialog";
+import { ComposePrivacyHints, composePrivacyHints } from "../compose-privacy-hints";
+import { PRIVACY_HINTS_FOUND } from "../privacy-hints";
 
 function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
   readonly input: GekiInputDraft;
@@ -216,6 +218,7 @@ export function GekiComposeForm({
 
   const failedView = view.kind === "error" || view.kind === "failed";
 
+  const privacyHints = composePrivacyHints("geki-privacy-hints", check.phase === "privacy" ? Object.values(input) : []);
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
@@ -226,8 +229,9 @@ export function GekiComposeForm({
           <section className="compose-card" aria-labelledby="geki-privacy-title">
             <h2 id="geki-privacy-title">個人情報の確認</h2>
             <p className="compose-privacy">入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。</p>
+            <ComposePrivacyHints view={privacyHints} lead={PRIVACY_HINTS_FOUND} />
             <div className="compose-check-actions">
-              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}>
+              <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.describedBy} onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>

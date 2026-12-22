@@ -13,6 +13,8 @@ import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
+import { ComposePrivacyHints, composePrivacyHints } from "../compose-privacy-hints";
+import { PRIVACY_HINTS_FOUND } from "../privacy-hints";
 
 export function IllustComposeForm({
   gardenState,
@@ -75,6 +77,7 @@ export function IllustComposeForm({
     else void generation.submit(input);
   }
 
+  const privacyHints = composePrivacyHints("illust-privacy-hints", check.phase === "privacy" ? [content, style] : []);
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
@@ -154,8 +157,9 @@ export function IllustComposeForm({
                 </div>
               </div>
               <p className="compose-privacy">児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。</p>
+              <ComposePrivacyHints view={privacyHints} lead={PRIVACY_HINTS_FOUND} />
               <div className="compose-check-actions">
-                <button className="compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
+                <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.describedBy} disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
                   確認して続ける
                 </button>
                 <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
