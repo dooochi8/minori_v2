@@ -79,7 +79,10 @@ function byId(container, id) {
 function describedBy(section, button) {
   const ids = button?.getAttribute("aria-describedby") ?? null;
   if (ids === null) return null;
-  return ids.split(" ").map((id) => (byId(section, id) === undefined ? `missing:${id}` : (byId(section, id).getAttribute("class") ?? id))).join(" ");
+  return ids.trim().split(/\s+/u).map((id) => {
+    const target = byId(section, id);
+    return target === undefined ? `missing:${id}` : (target.getAttribute("class") ?? id);
+  }).join(" ");
 }
 
 function buttonNamed(container, name) {
