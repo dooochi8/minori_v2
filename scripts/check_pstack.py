@@ -34,11 +34,19 @@ RUNTIME_LINKS = {
     "../../verify/SKILL.md",
     "../../../../docs/workflows.md#長い作業の再開",
 }
-HEADING = re.compile(r"^#{1,6}[ \t]+(.+?)[ \t#]*$", re.M)
+HEADING = re.compile(r"^#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.M)
+NOT_HEADINGS = re.compile(r"^(`{3,}|~{3,}).*?^\1[^\n]*$|<!--.*?-->", re.M | re.S)
 
 
 def heading_anchor(text):
     return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+
+
+def heading_anchors(document, root):
+    if document.is_symlink() or not document.is_file() or root not in document.resolve().parents:
+        return set()
+    text = NOT_HEADINGS.sub("", document.read_text())
+    return {heading_anchor(match[1]) for match in HEADING.finditer(text)}
 
 
 def required_adapter_links(document, targets, root):
@@ -46,21 +54,14 @@ def required_adapter_links(document, targets, root):
     if document.is_symlink() or not document.is_file() or root not in document.resolve().parents:
         return [f"missing or unsafe adapter: {document.relative_to(root)}"]
     actual = {match[1] for match in LINK.finditer(document.read_text())}
+    actual_paths = {link.split("#", 1)[0] for link in actual}
     problems = []
     for target in sorted(targets):
         path, _, fragment = target.partition("#")
-        if not (target in actual if fragment else path in {link.split("#", 1)[0] for link in actual}):
+        if (target not in actual) if fragment else (path not in actual_paths):
             problems.append(f"missing adapter link: {document.relative_to(root)} -> {target}")
-            continue
-        if not fragment:
-            continue
-        destination = (document.parent / path).resolve()
-        if root not in destination.parents or destination.is_symlink() or not destination.is_file():
-            headings = set()
-        else:
-            headings = {heading_anchor(match[1]) for match in HEADING.finditer(destination.read_text())}
-        if heading_anchor(fragment) not in headings:
-            problems.append(f"missing adapter heading: {destination.relative_to(root) if root in destination.parents else path} -> {fragment}")
+        elif fragment and heading_anchor(fragment) not in heading_anchors(document.parent / path, root):
+            problems.append(f"missing adapter heading: {document.relative_to(root)} -> {target}")
     return problems
 
 

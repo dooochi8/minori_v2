@@ -2,6 +2,7 @@
 import hashlib
 import copy
 import json
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -204,13 +205,31 @@ class PstackIntegrityTests(unittest.TestCase):
                 self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root),
                                  [f"missing adapter link: .agents/skills/poteto-mode/references/runtime.md -> {resume}"])
         runtime.write_text(complete)
+        heading = f"missing adapter heading: .agents/skills/poteto-mode/references/runtime.md -> {resume}"
         workflows = self.root / "docs/workflows.md"
-        workflows.write_text("# 見出し\n\n## 再開\n")
-        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root),
-                         [f"missing adapter heading: docs/workflows.md -> 長い作業の再開"])
+        outside = Path(tempfile.mkdtemp(prefix="minori outside ", dir=self.root.parent))
+        self.addCleanup(shutil.rmtree, outside)
+        (outside / "workflows.md").write_text("## 長い作業の再開\n")
+        inside = self.root / "docs/other.md"
+        inside.write_text("## 長い作業の再開\n")
+        cases = {
+            "renamed": "# 見出し\n\n## 再開\n",
+            "fenced": "# 見出し\n\n```sh\n# 長い作業の再開\n```\n\n~~~\n## 長い作業の再開\n~~~\n",
+            "comment": "# 見出し\n\n<!--\n## 長い作業の再開\n-->\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(case=name):
+                workflows.write_text(text)
+                self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [heading])
+        workflows.write_text("# 見出し\n\n## 長い作業の再開 ##\n")
+        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [])
+        for name, source in (("inside", inside), ("outside", outside / "workflows.md")):
+            with self.subTest(symlink=name):
+                workflows.unlink()
+                workflows.symlink_to(source)
+                self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [heading])
         workflows.unlink()
-        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root),
-                         [f"missing adapter heading: docs/workflows.md -> 長い作業の再開"])
+        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [heading])
 
 
 if __name__ == "__main__":
