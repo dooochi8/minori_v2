@@ -458,6 +458,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -548,6 +549,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -621,6 +623,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -684,6 +687,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -745,6 +749,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -819,6 +824,7 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1825,6 +1831,24 @@
         "ariaLabels": [
           "所属する園"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/generation-done-mark.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     },
