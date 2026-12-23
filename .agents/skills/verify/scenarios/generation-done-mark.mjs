@@ -11,7 +11,7 @@ const MAIL_FILL = async (page) => {
 
 const SCREENS = [
   { screen: "mail", path: "/ai/mail", inputHeading: "返信の材料を入力", button: "返信文面を生成", heading: "#mail-generated-title", fill: MAIL_FILL, reducedMotion: "no-preference" },
-  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", heading: "#geki-result-title", reducedMotion: "no-preference", reload: (page) => page.locator("#geki-result-title ~ details > summary").getByText("AIが生成したままの台本", { exact: true }) },
+  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", heading: "#geki-result-title", reducedMotion: "no-preference", regenerate: "劇脚本を再生成", reload: (page) => page.locator("#geki-result-title ~ details > summary").getByText("AIが生成したままの台本", { exact: true }) },
   { screen: "seisaku", path: "/ai/seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", heading: "#seisaku-result-title", reducedMotion: "reduce" },
   { screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", heading: "#youroku-source-title", reducedMotion: "no-preference" },
   { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", heading: ".image-generation-heading", reducedMotion: "no-preference", reload: (page) => page.locator(".image-generation-frame img") },
@@ -90,6 +90,25 @@ async function verifySuccess({ page, target, step, expect }) {
   expect(await page.locator(".generation-done-mark").count() === 1, `${target.screen}: チェックは結果の見出しの1つだけのはず`);
   await page.locator(target.heading).first().scrollIntoViewIfNeeded();
   await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 見出し「${mark.headingText}」の右に小さなチェック${reduced ? "（動きなし）" : "（線を描く）"}`, { screen: target.screen });
+
+  if (target.regenerate) {
+    const before = new URL(page.url()).searchParams.get("runId");
+    await page.getByRole("button", { name: target.regenerate, exact: true }).click();
+    const cleared = await page.locator(".generation-done-mark").waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
+    expect(cleared, `${target.screen}: 再生成を押したら前の結果のチェックを消すはず`);
+    await page.waitForURL((url) => { const id = url.searchParams.get("runId"); return id !== null && id !== before; }, { timeout: 30_000 });
+    await waitForGenerationEnd(page, target, expect);
+    const again = await page.locator(`${target.heading} .generation-done-mark`).first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    expect(again, `${target.screen}: 再生成した新しい結果が成功したら、またチェックを出すはず`);
+    await step(`${target.screen} › ボタン「${target.regenerate}」→ 前のチェックが消え、新しい結果の見出しにまたチェック`, { screen: target.screen });
+    await page.goBack();
+    await page.getByRole("button", { name: "破棄して移動", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("runId") === before, { timeout: 10_000 });
+    await target.reload(page).waitFor({ timeout: 10_000 });
+    await settleMotion(page);
+    expect(await page.locator(".generation-done-mark").count() === 0, `${target.screen}: ブラウザの戻るで前の結果へ戻ったらチェックを出さないはず`);
+    await step(`${target.screen} › ブラウザの戻る →「破棄して移動」→ 前の結果は見出しだけで、チェックは出さない`, { screen: target.screen });
+  }
 
   if (target.reload) {
     await page.reload();

@@ -43,6 +43,7 @@ export function useImageGeneration(options: {
     setTrackedScope(scope);
     setSubmission({ scope, state: { kind: "idle" } });
   }
+  const [accepted, setAccepted] = useState<{ readonly scope: string; readonly runId: string } | null>(null);
   const gateRef = useRef<SubmissionGate | null>(null);
   const submissions = useKeyedAbortScope(scope);
   const detail = useAiRunDetail({ enabled: Boolean(runId && matchesRunGarden && options.organizationId && options.userId),
@@ -69,7 +70,8 @@ export function useImageGeneration(options: {
   const stateRef = useLatest(state);
   const generating = imageRunGenerating(state);
   const busy = generating || state.kind === "loading";
-  const justCompleted = useGenerationDone(imageGenerationSignal(state));
+  const acceptedRunId = accepted !== null && accepted.scope === scope && accepted.runId === runId && matchesRunGarden ? runId : null;
+  const justCompleted = useGenerationDone(imageGenerationSignal(state), acceptedRunId);
 
   async function send(input: ImageGenerationInput, regenerate: boolean) {
     const current = stateRef.current;
@@ -84,6 +86,7 @@ export function useImageGeneration(options: {
       input, idempotencyKey: crypto.randomUUID(), signal: controller.signal, ...(parentRunId ? { parentRunId } : {}) });
     if (controller.signal.aborted) return;
     if (result.kind === "accepted") {
+      setAccepted({ scope, runId: result.runId });
       setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", result.runId); next.set("organizationId", options.organizationId); return next; }, { replace: true });
       setSubmission({ scope, state: { kind: "loading", runId: result.runId } });
     } else if (result.kind === "unknown") setSubmission({ scope, state: { kind: "unknown", runId: null } });

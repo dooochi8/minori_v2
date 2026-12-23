@@ -32,8 +32,8 @@ const waiting = { kind: "waiting" };
 const ended = { kind: "ended" };
 const succeeded = (runId) => ({ kind: "succeeded", runId });
 
-function Heading({ signal }) {
-  const shown = useGenerationDone(signal);
+function Heading({ signal, accepted }) {
+  const shown = useGenerationDone(signal, accepted);
   return createElement("h2", { id: "result-title" }, "生成結果", createElement(GenerationDoneMark, { shown }));
 }
 
@@ -43,8 +43,8 @@ function mountHeading() {
   const root = createRoot(container);
   const mark = () => findAll(container, (node) => (node.getAttribute("class") ?? "").split(" ").includes("generation-done-mark"))[0] ?? null;
   return {
-    async show(signal) { await act(async () => { root.render(createElement(Heading, { signal })); }); },
-    async walk(...signals) { for (const signal of signals) await this.show(signal); },
+    async show(signal, accepted = null) { await act(async () => { root.render(createElement(Heading, { signal, accepted })); }); },
+    async walk(...steps) { for (const [signal, accepted] of steps) await this.show(signal, accepted); },
     checked: () => mark() !== null,
     mark,
     headingText: () => findAll(container, (node) => node.tagName === "H2")[0].textContent,
@@ -53,55 +53,90 @@ function mountHeading() {
   };
 }
 
-test("この画面で生成を見届けて成功したときだけ、見出しの横に読み上げないチェックを描いて出す", async () => {
+async function generateHere(view, runId) {
+  await view.walk([generating, null], [waiting, runId], [generating, runId], [succeeded(runId), runId]);
+}
+
+test("この画面で受け付けた実行が成功したときだけ、見出しの横に読み上げないチェックを描いて出す", async () => {
   const view = mountHeading();
-  await view.walk(ended, generating);
+  await view.walk([ended, null], [generating, null], [waiting, "run-a"], [generating, "run-a"]);
   assert.equal(view.checked(), false, "生成中は出さない");
-  await view.walk(waiting, generating, succeeded("run-a"));
+  await view.show(succeeded("run-a"), "run-a");
   assert.equal(view.checked(), true);
   assert.equal(view.mark().getAttribute("aria-hidden"), "true");
   assert.equal(view.mark().getAttribute("data-drawn"), "true", "出るときに線を描く印を付ける");
   assert.equal(view.headingText(), "生成結果", "見出しの文字（読み上げの名前）は変えない");
-  await view.walk(waiting, succeeded("run-a"));
-  assert.equal(view.checked(), true, "同じ結果の状態を再確認しても消さない");
+  await view.show(waiting, "run-a");
+  assert.equal(view.checked(), false, "結果を確かめ直している間は出さない");
+  await view.show(succeeded("run-a"), "run-a");
+  assert.equal(view.checked(), true, "同じ結果の状態を再確認し終えたら、また出す");
   await view.unmount();
 });
 
 test("保存済みの成功した結果を開いただけ、または再読み込みした後では出さない", async () => {
   const view = mountHeading();
-  await view.walk(ended, waiting, succeeded("run-a"));
+  await view.walk([ended, null], [waiting, null], [succeeded("run-a"), null]);
   assert.equal(view.checked(), false);
-  await view.walk(generating, succeeded("run-a"));
+  await generateHere(view, "run-b");
   assert.equal(view.checked(), true);
   const reloaded = await view.remount();
-  await reloaded.walk(waiting, succeeded("run-a"));
+  await reloaded.walk([waiting, null], [succeeded("run-b"), null]);
   assert.equal(reloaded.checked(), false, "ページを開き直したら、終わった瞬間ではないので出さない");
   await reloaded.unmount();
 });
 
-test("失敗・キャンセル・受付の拒否で終わったら出さず、その後に別の成功した結果を開いても出さない", async () => {
+test("失敗・キャンセル・受付の拒否で終わったら出さず、同じ実行や前の結果が後から成功に見えても出さない", async () => {
   for (const end of [runGenerationSignal(run("run-f", "failed")), runGenerationSignal(run("run-c", "cancelled")), ended]) {
     const view = mountHeading();
-    await view.walk(generating, waiting, end);
+    await view.walk([generating, null], [waiting, "run-x"], [end, "run-x"]);
     assert.equal(view.checked(), false, JSON.stringify(end));
-    await view.walk(waiting, succeeded("run-old"));
+    await view.walk([waiting, "run-x"], [succeeded("run-x"), "run-x"]);
+    assert.equal(view.checked(), false, `終わった実行には出し直さない: ${JSON.stringify(end)}`);
+    await view.walk([waiting, null], [succeeded("run-old"), null]);
     assert.equal(view.checked(), false, `終わった後に開いた成功結果には出さない: ${JSON.stringify(end)}`);
     await view.unmount();
   }
 });
 
-test("再生成では前のチェックを消し、新しい結果が成功したら出し直す。別の結果へ移ったら消す", async () => {
+test("再生成では前のチェックを消し、新しく受け付けた結果が成功したら出し直す", async () => {
   const view = mountHeading();
-  await view.walk(generating, succeeded("run-a"));
+  await generateHere(view, "run-a");
   assert.equal(view.checked(), true);
-  await view.show(generating);
+  await view.show(generating, "run-a");
   assert.equal(view.checked(), false, "再生成中は前の結果のチェックを残さない");
-  await view.walk(waiting, succeeded("run-b"));
+  await view.walk([waiting, "run-b"], [succeeded("run-b"), "run-b"]);
   assert.equal(view.checked(), true);
-  await view.walk(waiting, succeeded("run-a"));
-  assert.equal(view.checked(), false, "生成していない別の結果へ移ったら出さない");
-  await view.show(succeeded("run-b"));
-  assert.equal(view.checked(), false, "一度消えたら、戻っても出さない");
+  await view.unmount();
+});
+
+test("生成中に受付不明や取得の失敗で止まり、生成していない結果へ戻っても出さない", async () => {
+  const discarded = mountHeading();
+  await generateHere(discarded, "run-a");
+  await discarded.walk([generating, "run-a"], [waiting, "run-a"], [waiting, "run-a"], [succeeded("run-a"), "run-a"]);
+  assert.equal(discarded.checked(), false, "再生成が受付不明のまま解除され、元の結果を読み直しても出さない");
+  await discarded.unmount();
+
+  const opened = mountHeading();
+  await opened.walk([waiting, null], [succeeded("run-a"), null], [generating, null], [waiting, null], [waiting, null], [succeeded("run-a"), null]);
+  assert.equal(opened.checked(), false, "開いた結果から再生成し、受付不明を解除して元の結果に戻っても出さない");
+  await opened.unmount();
+
+  const moved = mountHeading();
+  await moved.walk([generating, null], [waiting, "run-b"], [generating, "run-b"], [waiting, "run-b"]);
+  await moved.walk([waiting, null], [succeeded("run-a"), null]);
+  assert.equal(moved.checked(), false, "取得が失敗している間に前の結果へ移っても出さない");
+  await moved.walk([waiting, "run-b"], [succeeded("run-b"), "run-b"]);
+  assert.equal(moved.checked(), false, "一度離れた結果に戻っても出さない");
+  await moved.unmount();
+});
+
+test("成功の後に別の結果へ移ったら消し、戻っても出さない", async () => {
+  const view = mountHeading();
+  await generateHere(view, "run-a");
+  await view.walk([waiting, null], [succeeded("run-z"), null]);
+  assert.equal(view.checked(), false);
+  await view.walk([waiting, "run-a"], [succeeded("run-a"), "run-a"]);
+  assert.equal(view.checked(), false);
   await view.unmount();
 });
 

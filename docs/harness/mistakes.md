@@ -328,6 +328,7 @@
 | 2026-12-21 | HIRANO-785 | relaxed-invariant-check | 照合で昇格の原価 entry を認めたとき、settled と released の判定を「Provider 原価 entry が1件以上」のまま残し、Attempt 2 の entry が欠けても通っていた（thermos と Opus のレビュー）。終端の entry がちょうど1件であることを見るようにした | 記録 |
 | 2026-12-22 | HIRANO-794 | vacuous-test | T-SAFE-02 の作成画面の照合が注意の文言だけを見ており、「確認して続ける」の aria-describedby を外しても、要録の前年度記録・イラストの画風・製作の季節を判定から外しても通った（Opus のレビュー役）。describedBy を照合値に足し、Fixture でその欄に個人情報を入れた。再レビューで、mail の文言の差し替え・案内の冒頭文・disabled も守られていないと分かり、共通部品の描画試験を足した。変異で直す前の照合が不一致7件・3件になることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-22 | HIRANO-794 | shallow-component | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
+| 2026-12-23 | HIRANO-745 | unscoped-transition-state | 「生成中を見た」という状態がどの実行のものかを持たず、受付不明の解除や前の結果への移動で、見届けていない成功結果にも完了のチェックを出す経路があった（Opus のレビュー） | 記録 |
 
 ## 集計できていない範囲
 

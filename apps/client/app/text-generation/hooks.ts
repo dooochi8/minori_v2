@@ -315,7 +315,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     settle(selection);
     return true;
   }
-  const justCompleted = useGenerationDone(textGenerationSignal(state));
+  const justCompleted = useGenerationDone(textGenerationSignal(state), selection.confirmed ? selection.runId : null);
   const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
   return { client, state, runId, available: availability.session === session && availability.value === "available",
     suspended: availability.session === session && availability.value === "suspended",
