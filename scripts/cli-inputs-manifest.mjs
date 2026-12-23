@@ -1,6 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
-import { walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { isMemberOf, moduleBindings, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 export const manifestFile = "scripts/cli-inputs.json";
 export const readerModule = "scripts/cli-input.mjs";
@@ -10,6 +10,8 @@ const ENTRY_KINDS = Object.freeze(["inputs", "none", "exempt"]);
 const ENTRY_KEYS = new Set([...ENTRY_KINDS, "flags"]);
 const INPUT_KEYS = new Set(["argument", "note", "label", "argv", "fixture", "prepare"]);
 const FLAG = /^--[a-z][a-z0-9-]*$/u;
+const UTIL_MODULES = new Set(["util", "node:util"]);
+const LOOKUPS = new Set(["includes", "indexOf", "has", "get"]);
 
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const isTable = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -19,37 +21,76 @@ const isFileMap = (value) => isTable(value) && Object.keys(value).length > 0 && 
 const sourceOf = (fileName, sourceText) => ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 const propertyName = (property) => (property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : null);
 
-function objectLiteralOf(node, constants) {
+
+function constantsOf(source) {
+  const constants = new Map();
+  walk(source, (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) constants.set(node.name.text, node.initializer);
+  });
+  return constants;
+}
+
+function objectLiteralOf(node, constants, seen = new Set()) {
   const value = withoutTransparentWrappers(node);
   if (value === undefined) return null;
   if (ts.isObjectLiteralExpression(value)) return value;
-  if (ts.isIdentifier(value)) return constants.get(value.text) ?? null;
-  if (ts.isCallExpression(value) && value.arguments.length === 1 && value.expression.getText() === "Object.freeze") return objectLiteralOf(value.arguments[0], constants);
+  if (ts.isIdentifier(value) && constants.has(value.text) && !seen.has(value.text)) return objectLiteralOf(constants.get(value.text), constants, new Set([...seen, value.text]));
+  if (ts.isCallExpression(value) && value.arguments.length === 1 && value.expression.getText() === "Object.freeze") return objectLiteralOf(value.arguments[0], constants, seen);
   return null;
+}
+
+function tableProperties(node, constants, seen = new Set()) {
+  const table = objectLiteralOf(node, constants, seen);
+  return (table?.properties ?? []).flatMap((property) => (ts.isSpreadAssignment(property) ? tableProperties(property.expression, constants, seen) : [property]));
+}
+
+function isParseArgsCall(node, parseArgs) {
+  if (!ts.isCallExpression(node)) return false;
+  const callee = withoutTransparentWrappers(node.expression);
+  return (ts.isIdentifier(callee) && parseArgs.named.has(callee.text)) || isMemberOf(callee, parseArgs.namespaces, "parseArgs");
 }
 
 export function stringOptions(fileName, sourceText) {
   const source = sourceOf(fileName, sourceText);
-  const constants = new Map();
-  walk(source, (node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      const literal = objectLiteralOf(node.initializer, new Map());
-      if (literal !== null) constants.set(node.name.text, literal);
-    }
-  });
+  const constants = constantsOf(source);
+  const parseArgs = moduleBindings(source, UTIL_MODULES, new Set(["parseArgs"]));
   const options = new Set();
   walk(source, (node) => {
-    if (!ts.isCallExpression(node) || node.expression.getText() !== "parseArgs") return;
-    const config = objectLiteralOf(node.arguments[0], constants);
-    const optionsProperty = config?.properties.find((property) => ts.isPropertyAssignment(property) && propertyName(property) === "options");
-    const table = optionsProperty === undefined ? null : objectLiteralOf(optionsProperty.initializer, constants);
-    for (const option of table?.properties ?? []) {
-      const settings = ts.isPropertyAssignment(option) ? objectLiteralOf(option.initializer, constants) : null;
-      const type = settings?.properties.find((property) => ts.isPropertyAssignment(property) && propertyName(property) === "type");
+    if (!isParseArgsCall(node, parseArgs)) return;
+    const optionsProperty = tableProperties(node.arguments[0], constants).find((property) => ts.isPropertyAssignment(property) && propertyName(property) === "options");
+    for (const option of optionsProperty === undefined ? [] : tableProperties(optionsProperty.initializer, constants)) {
+      const settings = ts.isPropertyAssignment(option) ? tableProperties(option.initializer, constants) : [];
+      const type = settings.find((property) => ts.isPropertyAssignment(property) && propertyName(property) === "type");
       if (type !== undefined && ts.isStringLiteral(type.initializer) && type.initializer.text === "string") options.add(`--${propertyName(option)}`);
     }
   });
   return options;
+}
+
+function flagStrings(node) {
+  const flags = [];
+  walk(node, (child) => {
+    if ((ts.isStringLiteral(child) || ts.isNoSubstitutionTemplateLiteral(child)) && FLAG.test(child.text)) flags.push(child.text);
+  });
+  return flags;
+}
+
+export function parsedFlags(fileName, sourceText) {
+  const source = sourceOf(fileName, sourceText);
+  const constants = constantsOf(source);
+  const flags = new Set();
+  const isFlag = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && FLAG.test(node.text);
+  walk(source, (node) => {
+    if (ts.isBinaryExpression(node) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(node.operatorToken.kind)) {
+      for (const side of [node.left, node.right]) if (isFlag(withoutTransparentWrappers(side))) flags.add(withoutTransparentWrappers(side).text);
+    }
+    if (ts.isCaseClause(node) && isFlag(withoutTransparentWrappers(node.expression))) flags.add(withoutTransparentWrappers(node.expression).text);
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || !LOOKUPS.has(node.expression.name.text)) return;
+    const receiver = withoutTransparentWrappers(node.expression.expression);
+    const table = withoutTransparentWrappers(ts.isIdentifier(receiver) ? constants.get(receiver.text) : receiver);
+    if (table !== undefined && (ts.isArrayLiteralExpression(table) || ts.isNewExpression(table))) for (const flag of flagStrings(table)) flags.add(flag);
+  });
+  return flags;
 }
 
 export function flagLiterals(fileName, sourceText) {
@@ -122,6 +163,11 @@ function coverageProblems(file, entry, program) {
   for (const option of stringOptions(file, source)) {
     if (!arguments_.has(option) && !Object.hasOwn(flags, option)) {
       problems.push(`${file}: parseArgs の文字列の引数 ${option} が ${manifestFile} にない。パスや証跡なら inputs に試験を書き、そうでないなら flags に理由を書く`);
+    }
+  }
+  for (const option of parsedFlags(file, source)) {
+    if (!arguments_.has(option) && !Object.hasOwn(flags, option)) {
+      problems.push(`${file}: 引数の解析が比べている ${option} が ${manifestFile} にない。パスや証跡なら inputs に試験を書き、そうでないなら flags に理由（真偽の引数ならそう書く）を書く`);
     }
   }
   const known = new Set(reachable(file, program.importsOf).flatMap((reached) => {

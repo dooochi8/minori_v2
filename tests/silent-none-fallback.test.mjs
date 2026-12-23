@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 
-import { flagLiterals, manifestFile, manifestProblems, reaches, readerModule, stringOptions } from "../scripts/cli-inputs-manifest.mjs";
+import { flagLiterals, manifestFile, manifestProblems, parsedFlags, reaches, readerModule, stringOptions } from "../scripts/cli-inputs-manifest.mjs";
 import { USAGE_EXIT, check, explainSilentFallback, isCli, isEmptyValue, isPythonCli, localImports, repositoryRoot, run, silentFallbacks, summary } from "../scripts/silent-none-fallback.mjs";
 
 const fallbacksOf = (source) => silentFallbacks("scripts/example.mjs", source).map(({ line, fallback }) => [line, fallback]);
@@ -40,7 +40,24 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
     ['function text(file) {\n  if (!existsSync(file)) return null;\n  return readFileSync(file, "utf8");\n}', [[2, "null"]]],
     ['const rows = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];', [[1, "[]"]]],
     ['try {\n  readFileSync(file);\n} catch {\n  process.exitCode = 0;\n}', [[3, "何も返さず続ける"]]],
+    ['const text = readFileSync(file, "utf8");\ntry {\n  return JSON.parse(text);\n} catch {\n  return [];\n}', [[4, "[]"]]],
+    ['const pending = readFile(file);\ntry {\n  await pending;\n} catch {\n  return [];\n}', [[4, "[]"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  if (error.code !== "ENOENT") return [];\n  throw error;\n}', [[3, "[]"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  if (error.code === "ENOENT" || error.code === "EACCES") return [];\n  throw error;\n}', [[3, "[]"]]],
+    ['function rows(file) {\n  if (existsSync(file)) return readFileSync(file);\n  return [];\n}', [[2, "[]"]]],
+    ['for (const file of files) {\n  if (!existsSync(file)) continue;\n  use(readFileSync(file));\n}', [[2, "continue"]]],
+    ['const rows = existsSync(file) && readFileSync(file);', [[1, "existsSync(file) && …（ないとき false）"]]],
+    ['const has = existsSync;\nfunction rows(file) {\n  if (!has(file)) return [];\n}', [[3, "[]"]]],
+    ['function rows() {\n  const NONE = [];\n  return readFile(file).catch(() => NONE);\n}', [[3, "NONE"]]],
+    ['function rows() {\n  try {\n    return readFileSync(file);\n  } finally {\n    return [];\n  }\n}', [[4, "[]"]]],
+    ['try {\n  return fs["readFileSync"](file);\n} catch {\n  return [];\n}', [[3, "[]"]]],
+    ['try {\n  return readFileSync.call(null, file);\n} catch {\n  return [];\n}', [[3, "[]"]]],
+    ['const handlers = { empty: () => [] };\nconst rows = await readFile(file).catch(handlers.empty);', [[2, "[]"]]],
+    ['let db;\ntry {\n  db = readFileSync(file);\n} catch (error) {\n  console.warn(error.message);\n  db = null;\n}', [[4, "db = null"]]],
   ];
+  for (const value of ["({ rows: [] })", "Promise.resolve([])", "Array.from([])", "new Array(0)", "String()", "null ?? []", "strict && []", "(log(), [])"]) {
+    assert.deepEqual(fallbacksOf(`const rows = await readFile(file).catch(() => ${value});`), [[1, value]], value);
+  }
   for (const [source, expected] of bad) assert.deepEqual(fallbacksOf(source), expected, source);
 });
 
@@ -60,6 +77,15 @@ test("読み取りを包まない catch、投げ直す catch、失敗の終了�
     'const value = await fetchThing().catch(() => null);',
     'const rows = existsSync(file) ? readFileSync(file, "utf8") : fallbackText();',
     'const present = (file) => existsSync(file);',
+    'new Promise((resolve, reject) => {\n  try {\n    resolve(readFileSync(file));\n  } catch (error) {\n    reject(error);\n  }\n});',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  fail(error);\n}',
+    'for (const file of files) {\n  try {\n    readFileSync(file);\n  } catch (error) {\n    problems.push(`${file}: ${error.message}`);\n  }\n}\nif (problems.length > 0) process.exitCode = 1;',
+    'let failure;\ntry {\n  readFileSync(file);\n} catch (error) {\n  failure = error;\n}\nif (failure) throw failure;',
+    'let db;\ntry {\n  db = open(file);\n} catch (error) {\n  db = null;\n  throw error;\n}',
+    'const stats = statSync(file, { throwIfNoEntry: false });\nif (!stats) return [];',
+    'function load() {\n  const text = readFileSync(file);\n  return text;\n}\nfunction parse(text) {\n  try {\n    return JSON.parse(text);\n  } catch {\n    return null;\n  }\n}',
+    'const rows = [];\nrows.push(first);\nconst all = await readFile(file).catch(() => rows);',
+    'if (existsSync(a) && ready) start();',
   ];
   for (const source of good) assert.deepEqual(fallbacksOf(source), [], source);
 });
@@ -80,7 +106,7 @@ test("見つけた箇所の説明は、場所・置き換えた値・共通の�
   assert.match(text, /^scripts\/a\.mjs:1 読み取りの失敗を \[\] に置き換えている/u);
   assert.ok(text.includes(readerModule));
   const [exists] = silentFallbacks("scripts/b.mjs", "if (!existsSync(f)) return [];");
-  assert.match(explainSilentFallback(exists), /^scripts\/b\.mjs:1 existsSync の結果だけで \[\] を返している/u);
+  assert.match(explainSilentFallback(exists), /^scripts\/b\.mjs:1 existsSync の結果だけで \[\] にしている/u);
 });
 
 test("CLI は argv を読むファイルで、shebang・別名の argv・args のない parseArgs も CLI とみなす", () => {
@@ -92,6 +118,9 @@ test("CLI は argv を読むファイルで、shebang・別名の argv・args �
     'import { parseArgs } from "node:util";\nconst { values } = parseArgs({ options: { out: { type: "string" } } });',
     'import { parseArgs as parse } from "util";\nparse();',
     "#!/usr/bin/env node\nawait main();",
+    "main(globalThis.process.argv.slice(2));",
+    'import proc from "node:process";\nmain(proc.argv);',
+    'import * as util from "node:util";\nutil.parseArgs({ options: {} });',
   ];
   for (const source of clis) assert.equal(isCli(source), true, source);
   for (const source of ["export const argv = [];", 'import { parseArgs } from "node:util";\nexport const parse = (args) => parseArgs({ args, options: {} });', "export function parseArgs(argv) { return argv; }"]) {
@@ -99,7 +128,10 @@ test("CLI は argv を読むファイルで、shebang・別名の argv・args �
   }
   assert.equal(isPythonCli("import argparse\nparser = argparse.ArgumentParser()"), true);
   assert.equal(isPythonCli("import sys\nprint(sys.argv[1])"), true);
+  assert.equal(isPythonCli("import os, argparse\nparser = argparse.ArgumentParser()"), true);
+  assert.equal(isPythonCli("from argparse import ArgumentParser"), true);
   assert.equal(isPythonCli("def helper():\n    return 1\n"), false);
+  assert.equal(isPythonCli("# argparse は使わない\nprint(1)"), false);
 });
 
 test("相対 import をたどって共通の読み取りに届くかを見る", () => {
@@ -114,12 +146,35 @@ test("相対 import をたどって共通の読み取りに届くかを見る", 
   assert.equal(reaches("scripts/c.mjs", readerModule, importsOf), false);
 });
 
-test("parseArgs の文字列の引数を、定数の options も含めて取り出し、真偽の引数は数えない", () => {
-  const inline = 'parseArgs({ options: { snapshot: { type: "string" }, "r2-orphans": { type: "string" }, keep: { type: "boolean" } } });';
+test("node:util の parseArgs の文字列の引数を、定数・別名・展開した options も含めて取り出し、真偽の引数と自前の parseArgs は数えない", () => {
+  const util = 'import { parseArgs } from "node:util";\n';
+  const inline = util + 'parseArgs({ options: { snapshot: { type: "string" }, "r2-orphans": { type: "string" }, keep: { type: "boolean" } } });';
   assert.deepEqual([...stringOptions("a.mjs", inline)], ["--snapshot", "--r2-orphans"]);
-  const hoisted = 'const OPTIONS = Object.freeze({ device: { type: "string" }, help: { type: "boolean" } });\nparseArgs({ args: argv, options: OPTIONS, strict: true });';
+  const hoisted = util + 'const OPTIONS = Object.freeze({ device: { type: "string" }, help: { type: "boolean" } });\nparseArgs({ args: argv, options: OPTIONS, strict: true });';
   assert.deepEqual([...stringOptions("a.mjs", hoisted)], ["--device"]);
+  const aliased = 'import { parseArgs as parse } from "util";\nconst SHARED = { config: { type: "string" } };\nparse({ options: { ...SHARED, out: { type: "string" } } });';
+  assert.deepEqual([...stringOptions("a.mjs", aliased)], ["--config", "--out"]);
+  assert.deepEqual([...stringOptions("a.mjs", 'import * as util from "node:util";\nutil.parseArgs({ options: { at: { type: "string" } } });')], ["--at"]);
+  assert.deepEqual([...stringOptions("a.mjs", 'import util from "node:util";\nconst config = { options: { since: { type: "string" } } };\nutil.parseArgs(config);')], ["--since"]);
+  assert.deepEqual([...stringOptions("a.mjs", 'function parseArgs(options) { return options; }\nparseArgs({ options: { out: { type: "string" } } });')], []);
   assert.deepEqual([...flagLiterals("a.mjs", 'if (token === "--criteria") x = options["run-id"];\nconst word = "criteria";')], ["--criteria", "--run-id"]);
+});
+
+test("手書きの引数の解析が比べる --名前 を、=== と !==・case・includes／has／get／indexOf の表から取り出し、子プロセスに渡す引数は数えない", () => {
+  const source = [
+    'const OPTION_NAMES = ["--since", "--until"];',
+    'const COMMANDS = new Map([["weekly", new Map([["--week", "week"]])]]);',
+    'if (argv[i] === "--a") first = argv[++i];',
+    'if (mode !== "--prune") fail();',
+    'switch (name) { case "--branch": break; }',
+    'if (OPTION_NAMES.includes(name)) take(name);',
+    'if (["--base", "--head"].indexOf(name) >= 0) take(name);',
+    'COMMANDS.get(command);',
+    'spawnSync("git", ["ls-tree", "--name-only", head]);',
+    'const args = ["deploy", "--config", file];',
+    'const usage = "使い方: --env <名前>";',
+  ].join("\n");
+  assert.deepEqual([...parsedFlags("a.mjs", source)].toSorted(), ["--a", "--base", "--branch", "--head", "--prune", "--since", "--until", "--week"]);
 });
 
 const input = (overrides = {}) => ({
@@ -130,7 +185,7 @@ const input = (overrides = {}) => ({
   ...overrides,
 });
 const programOf = (sources, imports = () => [readerModule]) => ({ clis: Object.keys(sources), sourceOf: (file) => sources[file], importsOf: imports });
-const PARSE_ARGS_CLI = 'parseArgs({ options: { spec: { type: "string" }, at: { type: "string" } } });';
+const PARSE_ARGS_CLI = 'import { parseArgs } from "node:util";\nparseArgs({ options: { spec: { type: "string" }, at: { type: "string" } } });';
 
 test("台帳は、パスを取る CLI に試験を、取らない CLI に理由を求め、台帳にない CLI と古い行を落とす", () => {
   const program = programOf({ "scripts/a.mjs": "", "scripts/b.mjs": "", "scripts/c.mjs": "", "scripts/d.py": "" });
@@ -152,6 +207,13 @@ test("parseArgs の文字列の引数は、どれも inputs の試験か flags �
   assert.ok(stale.some((problem) => problem.includes("flags の --gone は CLI のソースにない")), stale.join("\n"));
   const both = manifestProblems({ "scripts/a.mjs": { inputs: [input()], flags: { "--at": "時刻", "--spec": "x" } } }, program);
   assert.ok(both.some((problem) => problem.includes("--spec は inputs と flags の両方にある")), both.join("\n"));
+});
+
+test("手書きの引数の解析が比べる --名前 も、inputs の試験か flags の理由がなければ落とす", () => {
+  const program = programOf({ "scripts/a.mjs": 'for (const name of argv) {\n  if (name === "--snapshot") snapshot = next();\n  else if (name === "--push") push = true;\n}' });
+  const missing = manifestProblems({ "scripts/a.mjs": { none: "パスを取らない" } }, program);
+  assert.deepEqual(missing.map((problem) => problem.split(" が ")[0]).toSorted(), ["scripts/a.mjs: 引数の解析が比べている --push", "scripts/a.mjs: 引数の解析が比べている --snapshot"]);
+  assert.deepEqual(manifestProblems({ "scripts/a.mjs": { none: "パスを取らない", flags: { "--push": "真偽の引数", "--snapshot": "名前" } } }, program), []);
 });
 
 test("台帳の行の形が崩れていれば、試験が空振りしないように落とす", () => {

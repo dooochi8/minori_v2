@@ -142,7 +142,7 @@ function buildApiDist(root) {
 export async function syntheticAiVars(root = repositoryRoot, { build = buildApiDist } = {}) {
   build(root);
   const file = path.join(root, SYNTHETIC_AI_MODULE);
-  if (await optionalInput("合成モードの AI 設定", file, { kind: "file" }) === null) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
+  if (await optionalInput("合成モードの AI 設定", file, { kind: "file-stats" }) === null) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   const { syntheticAiWorkerVars } = await import(pathToFileURL(file).href);
   if (typeof syntheticAiWorkerVars !== "function") throw new Error(`${SYNTHETIC_AI_MODULE} に syntheticAiWorkerVars がない（dist が古い）。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   return syntheticAiWorkerVars();
@@ -327,7 +327,7 @@ export async function launch(options) {
     }
   }
   const paths = runPaths(runId);
-  if (await optionalInput(`--run-id ${runId}`, paths.runFile, { kind: "entry" }) !== null) throw new Error(`run ${runId} は既にある`);
+  if (await optionalInput(`--run-id ${runId}`, paths.runFile, { kind: "link-stats" }) !== null) throw new Error(`run ${runId} は既にある`);
   await Promise.all([paths.stateDirectory, paths.logsDirectory, paths.evidenceDirectory].map((directory) => mkdir(directory, { recursive: true })));
 
   const webOrigin = `http://localhost:${ports.web}`;
@@ -506,11 +506,11 @@ export function loadPlaywright(requireFrom = createRequire(import.meta.url)) {
 
 async function resolveScenario(name) {
   if (name.endsWith(".mjs")) {
-    await requireInput("シナリオ", path.resolve(name), { kind: "file" });
+    await requireInput("シナリオ", path.resolve(name), { kind: "file-stats" });
     return path.resolve(name);
   }
   const file = path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`);
-  if (await optionalInput("シナリオ", file, { kind: "file" }) === null) throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
+  if (await optionalInput("シナリオ", file, { kind: "file-stats" }) === null) throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
   return file;
 }
 
@@ -925,7 +925,11 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
 }
 
 async function evidenceDirectories(options) {
-  if (options.evidence !== undefined) return String(options.evidence).split(",").map((directory) => ({ directory: path.resolve(directory), label: "--evidence" }));
+  if (options.evidence !== undefined) {
+    const directories = String(options.evidence).split(",");
+    if (directories.some((directory) => directory.trim() === "")) throw new Error(`--evidence に空の要素がある: "${options.evidence}"。証跡のディレクトリをカンマで区切って渡す`);
+    return directories.map((directory) => ({ directory: path.resolve(directory), label: "--evidence" }));
+  }
   const run = await readRun(options["run-id"]);
   return [{ directory: run.evidenceDirectory, label: `run ${run.runId} の証跡` }];
 }

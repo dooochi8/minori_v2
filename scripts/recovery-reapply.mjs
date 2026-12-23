@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { requireInputSync } from "./cli-input.mjs";
+import { requireInput } from "./cli-input.mjs";
 import { insertSql, sql } from "./sql-literal.mjs";
 
 export const LOWER_BOUND_SLACK_MS = 10 * 60_000;
@@ -417,8 +417,8 @@ const snapshotFromSql = (source) => checkedDatabase(new DatabaseSync(":memory:",
 const snapshotFromFile = (_stats, file) => checkedDatabase(new DatabaseSync(file, { readOnly: true }), (database) => database.prepare("SELECT count(*) FROM sqlite_schema").get());
 
 export function openSnapshot(file, label) {
-  if (file.endsWith(".sql")) return requireInputSync(label, file, { kind: "text", maxBytes: Number.POSITIVE_INFINITY, parse: snapshotFromSql });
-  return requireInputSync(label, file, { kind: "file", parse: snapshotFromFile });
+  if (file.endsWith(".sql")) return requireInput(label, file, { kind: "text", maxBytes: Number.POSITIVE_INFINITY, parse: snapshotFromSql });
+  return requireInput(label, file, { kind: "file-stats", parse: snapshotFromFile });
 }
 
 const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/u;

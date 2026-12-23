@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { CliInputError, optionalInputSync } from "./cli-input.mjs";
+import { CliInputError, optionalInput } from "./cli-input.mjs";
 
 const BASE_REF = "origin/main";
 const MIN_LENGTH = 4;
@@ -74,7 +74,7 @@ function gitIn(cwd) {
 }
 
 function readText(cwd, file) {
-  const bytes = optionalInputSync(file, path.join(cwd, file), { kind: "bytes" });
+  const bytes = optionalInput(file, path.join(cwd, file), { kind: "bytes", maxBytes: Number.POSITIVE_INFINITY });
   return bytes === null || bytes.includes(0) ? null : bytes.toString("utf8");
 }
 

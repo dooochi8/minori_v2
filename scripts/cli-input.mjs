@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 
-export const INPUT_KINDS = Object.freeze(["bytes", "text", "json", "file", "directory", "path", "entry"]);
+export const INPUT_KINDS = Object.freeze(["bytes", "text", "json", "file-stats", "directory", "path-stats", "link-stats"]);
 export const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 export const MISSING_PREFIX = "入力がない: ";
 export const UNREADABLE_PREFIX = "入力を読めない: ";
@@ -40,10 +40,10 @@ function failed(file, error) {
 }
 
 function kindProblem(kind, stats) {
-  if (kind === "entry" || kind === "path") return null;
+  if (kind === "link-stats" || kind === "path-stats") return null;
   if (kind === "directory") return stats.isDirectory() ? null : "ディレクトリではない";
   if (stats.isDirectory()) return "ファイルではなくディレクトリ";
-  if (kind === "file" && !stats.isFile()) return "通常のファイルではない";
+  if (kind === "file-stats" && !stats.isFile()) return "通常のファイルではない";
   return null;
 }
 
@@ -110,12 +110,12 @@ function readContent(file, kind, parse, maxBytes) {
   }
 }
 
-export function readInputSync(file, options) {
+export function readInput(file, options) {
   const { kind, parse, maxBytes } = optionsOf(options);
   if (kind === "bytes" || kind === "text" || kind === "json") return readContent(file, kind, parse, maxBytes);
   let stats;
   try {
-    stats = kind === "entry" ? lstatSync(file) : statSync(file);
+    stats = kind === "link-stats" ? lstatSync(file) : statSync(file);
   } catch (error) {
     return failed(file, error);
   }
@@ -129,26 +129,14 @@ export function readInputSync(file, options) {
   }
 }
 
-export async function readInput(file, options) {
-  return readInputSync(file, options);
-}
-
-export function requireInputSync(label, file, options) {
-  const outcome = readInputSync(file, options);
+export function requireInput(label, file, options) {
+  const outcome = readInput(file, options);
   if (outcome.status === "found") return outcome.value;
   throw new CliInputError(label, outcome);
 }
 
-export async function requireInput(label, file, options) {
-  return requireInputSync(label, file, options);
-}
-
-export function optionalInputSync(label, file, options) {
-  const outcome = readInputSync(file, options);
+export function optionalInput(label, file, options) {
+  const outcome = readInput(file, options);
   if (outcome.status === "unreadable") throw new CliInputError(label, outcome);
   return outcome.status === "found" ? outcome.value : null;
-}
-
-export async function optionalInput(label, file, options) {
-  return optionalInputSync(label, file, options);
 }

@@ -5,11 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import test, { describe } from "node:test";
 
-import { MISSING_PREFIX, UNREADABLE_PREFIX, readInputSync } from "../scripts/cli-input.mjs";
+import { MISSING_PREFIX, UNREADABLE_PREFIX, readInput } from "../scripts/cli-input.mjs";
 import { PLACEHOLDERS, labelOf, manifestFile } from "../scripts/cli-inputs-manifest.mjs";
 import { repositoryRoot } from "../scripts/silent-none-fallback.mjs";
 
-const manifest = readInputSync(path.join(repositoryRoot, manifestFile), { kind: "json" });
+const manifest = readInput(path.join(repositoryRoot, manifestFile), { kind: "json" });
 assert.equal(manifest.status, "found", `${manifestFile} を読めない`);
 const CASE_TIMEOUT_MS = 120_000;
 

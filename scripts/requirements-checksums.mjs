@@ -17,7 +17,7 @@ async function versionDirectories(root) {
   const label = "要件文書の置き場";
   const entries = await requireInput(label, path.join(root, requirementsRoot), { kind: "directory" });
   const versions = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    const checksums = await optionalInput(label, path.join(root, requirementsRoot, entry.name, checksumFileName), { kind: "entry" });
+    const checksums = await optionalInput(`${requirementsRoot}/${entry.name} の一覧`, path.join(root, requirementsRoot, entry.name, checksumFileName), { kind: "link-stats" });
     return checksums === null ? [] : [`${requirementsRoot}/${entry.name}`];
   }));
   const directories = versions.flat().sort();
@@ -38,7 +38,7 @@ export async function computeChecksums(root, directory) {
   const irregular = [];
   for (const file of listedFiles(root, directory)) {
     const absolute = path.resolve(root, directory, file);
-    const entry = await optionalInput(`${directory} の要件文書`, absolute, { kind: "entry" });
+    const entry = await optionalInput(`${directory} の要件文書`, absolute, { kind: "link-stats" });
     if (entry === null) continue;
     if (!entry.isFile()) {
       irregular.push(file);

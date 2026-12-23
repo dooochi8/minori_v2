@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { optionalInputSync } from "./cli-input.mjs";
+import { optionalInput } from "./cli-input.mjs";
 
 export const OUTPUT_DIRECTORY = ".artifacts/agent-text-inventory";
 export const CLAIMS = "docs/harness/agent-claims.json";
@@ -16,7 +16,7 @@ const PATH_TOKEN = /(?:\]\(|`|\s|^|["'(])((?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.-]+)*\
 function trackedRegularFiles(root) {
   const output = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return [...new Set(output.split("\0").filter(Boolean))].filter((file) => {
-    const entry = optionalInputSync("git が列挙したファイル", path.join(root, file), { kind: "entry" });
+    const entry = optionalInput("git が列挙したファイル", path.join(root, file), { kind: "link-stats" });
     return entry?.isFile() === true;
   });
 }

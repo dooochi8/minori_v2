@@ -940,3 +940,12 @@ test("--verify-log が pnpm verify の出力に見えなければ読めない入
   assert.equal(parseVerifyLog("ELIFECYCLE Command failed.\n", { scripts: VERIFY_SCRIPTS, exitCode: 1 }).testRuns.length, 0);
   assert.equal(parseVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: null }).testRuns.length > 0, true);
 });
+
+test("--evidence のカンマ区切りに空の要素があれば、残りの証跡だけで成功にせず使い方の誤りで止まる", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-evidence-"));
+  for (const evidence of [`${directory},`, `,${directory}`, `${directory},,${directory}`]) {
+    const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "axe", "--evidence", evidence], { encoding: "utf8" });
+    assert.equal(result.status, 1, evidence);
+    assert.match(result.stderr, /--evidence に空の要素がある/u, evidence);
+  }
+});

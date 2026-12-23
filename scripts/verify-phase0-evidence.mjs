@@ -39,7 +39,7 @@ function duplicates(values) {
 
 async function referenceExists(repositoryRoot, reference) {
   if (reference.startsWith("https://")) return true;
-  return await optionalInput("証跡の参照", path.join(repositoryRoot, reference), { kind: "path" }) !== null;
+  return await optionalInput("証跡の参照", path.join(repositoryRoot, reference), { kind: "path-stats" }) !== null;
 }
 
 async function commitIsInBaseline(repositoryRoot, commit, baseline) {

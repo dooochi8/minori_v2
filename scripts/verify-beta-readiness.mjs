@@ -169,7 +169,7 @@ export async function validateReadiness(markdown, { requiredTestIds, knownTestId
 
 export function repositoryFileChecker(repositoryRoot) {
   return async (reference) => {
-    const target = await optionalInput("確認表の参照", path.join(repositoryRoot, reference), { kind: "path" });
+    const target = await optionalInput("確認表の参照", path.join(repositoryRoot, reference), { kind: "path-stats" });
     return target?.isFile() === true;
   };
 }
