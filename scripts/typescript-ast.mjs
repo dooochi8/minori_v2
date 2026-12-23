@@ -55,3 +55,18 @@ export function withoutTransparentWrappers(expression) {
   while (current && TRANSPARENT_WRAPPERS.some((guard) => guard(current))) current = current.expression;
   return current;
 }
+
+export function outermostTransparentWrapper(expression, extraWrappers = []) {
+  const wrappers = [...TRANSPARENT_WRAPPERS, ...extraWrappers];
+  let current = expression;
+  while (current.parent && wrappers.some((guard) => guard(current.parent))) current = current.parent;
+  return current;
+}
+
+export function isAssignmentOperator(kind) {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
+
+export function resolveAlias(symbol, checker) {
+  return symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+}

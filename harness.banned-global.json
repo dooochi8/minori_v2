@@ -1,0 +1,377 @@
+{
+  "rules": {
+    "raw-effect": {
+      "include": [
+        "apps/client/**"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "生の useEffect / useLayoutEffect / useInsertionEffect は使わない。別名の import、React.useEffect、変数への代入も同じ扱い。派生値はレンダー中に計算し、操作の結果はイベントハンドラで処理する。外部システムとの同期が本当に必要なら、apps/client/app/platform/ に名前付きフック（例: useInterval）を作り、そのフックをテストしてから使う。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "useEffect",
+            "useLayoutEffect",
+            "useInsertionEffect"
+          ],
+          "owners": [
+            "React"
+          ],
+          "use": "reference"
+        }
+      ]
+    },
+    "raw-timer": {
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**",
+        "apps/api/src/platform/**"
+      ],
+      "message": "タイマーでタイミングを合わせない。順序の問題はデータフローと状態遷移を直して解消する。時間そのものが仕様（自動保存、ポーリング、リース期限等）なら apps/client/app/platform/ または apps/api/src/platform/ の抽象を使い、その抽象をテストする。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "setTimeout",
+            "setInterval"
+          ],
+          "owners": [
+            "global",
+            "WindowOrWorkerGlobalScope",
+            "module:timers/promises",
+            "module:node:timers/promises"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "requestAnimationFrame"
+          ],
+          "owners": [
+            "global",
+            "AnimationFrameProvider"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "requestIdleCallback"
+          ],
+          "owners": [
+            "global",
+            "Window"
+          ],
+          "use": "reference"
+        }
+      ]
+    },
+    "raw-random": {
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**",
+        "apps/api/src/platform/**"
+      ],
+      "message": "Math.random() を直接使わない。識別子は crypto.randomUUID()、秘密の値は crypto.getRandomValues() を使う。試験で値を決めたい乱数が仕様なら、apps/client/app/platform/ または apps/api/src/platform/ に名前付きの乱数源を作り、呼び出し側へ注入してテストする。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "random"
+          ],
+          "owners": [
+            "Math"
+          ],
+          "use": "reference"
+        }
+      ]
+    },
+    "raw-process-env": {
+      "include": [
+        "apps/api/src/**/*.ts",
+        "apps/api/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/api/src/platform/**"
+      ],
+      "message": "API と packages で process.env を直接読まない。node:process の env と cloudflare:workers の env の import も同じ扱い。Workers の設定は env バインディング（CloudflareBindings、Hono の c.env）で受け取り、入口で解析して型の付いた値を渡す。packages は client にも同梱されうるので、設定は引数で受け取る。実行環境の差を吸収する読み取りが本当に必要なら apps/api/src/platform/ に名前付きの関数を作り、テストする。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "env"
+          ],
+          "owners": [
+            "Process",
+            "CloudflareWorkersModule"
+          ],
+          "use": "reference",
+          "unresolvedGlobal": "process"
+        },
+        {
+          "kind": "module-specifier",
+          "specifiers": [
+            "node:process",
+            "process"
+          ]
+        }
+      ]
+    },
+    "raw-clock": {
+      "include": [
+        "apps/api/src/**/*.ts",
+        "apps/api/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/api/src/platform/**"
+      ],
+      "message": "API で今の時刻を Date.now()、引数なしの new Date()、new を付けない Date() で直接読まない。別名の変数・globalThis 経由・Reflect.construct・call/apply/bind も同じ扱い。apps/api/src/platform/clock.ts の systemClock（epochMs / isoString）を使う。注入口（options.now、request.nowEpochMs など）がある処理はその既定値だけを systemClock にし、試験はその注入口で時刻を固定する。注入口のない処理は試験で t.mock.timers（apis: [\"Date\"]）を使う。日時の文字列や数値の解析（new Date(value)、Date.parse）は対象外。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "now"
+          ],
+          "owners": [
+            "DateConstructor"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "zero-argument-date"
+        }
+      ]
+    },
+    "raw-inner-html": {
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "HTML の文字列を DOM に直接入れない。表示する内容は JSX の子要素として渡し、React にエスケープさせる。描画前に走らせるスクリプトのように文字列が仕様なら、apps/client/app/platform/ の名前付きコンポーネント（例: StoredDatasetScript）で中身を固定し、テストする。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "innerHTML"
+          ],
+          "owners": [
+            "Element",
+            "ShadowRoot"
+          ],
+          "use": "write"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "outerHTML"
+          ],
+          "owners": [
+            "Element"
+          ],
+          "use": "write"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "srcdoc"
+          ],
+          "owners": [
+            "HTMLIFrameElement"
+          ],
+          "use": "write"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "insertAdjacentHTML"
+          ],
+          "owners": [
+            "Element"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "setHTMLUnsafe"
+          ],
+          "owners": [
+            "Element",
+            "ShadowRoot"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "parseHTMLUnsafe"
+          ],
+          "owners": [
+            "Document"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "createContextualFragment"
+          ],
+          "owners": [
+            "Range"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "write",
+            "writeln"
+          ],
+          "owners": [
+            "Document"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "dangerouslySetInnerHTML"
+          ],
+          "owners": [
+            "DOMAttributes"
+          ],
+          "use": "write",
+          "propertyKey": true
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "srcDoc"
+          ],
+          "owners": [
+            "IframeHTMLAttributes"
+          ],
+          "use": "write",
+          "propertyKey": true
+        },
+        {
+          "kind": "attribute",
+          "names": [
+            "srcdoc"
+          ]
+        }
+      ]
+    },
+    "raw-web-storage": {
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "localStorage・sessionStorage を直接触らない。apps/client/app/platform/web-storage.ts の webStorage(\"local\" | \"session\") で取り出し、保存の失敗（SecurityError、容量超過）を呼び出し側で扱う。取り出す関数は注入できる形（例: createThemeStore(() => webStorage(\"local\"))）にして、試験で差し替える。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "localStorage"
+          ],
+          "owners": [
+            "global",
+            "WindowLocalStorage"
+          ],
+          "use": "reference"
+        },
+        {
+          "kind": "symbol",
+          "names": [
+            "sessionStorage"
+          ],
+          "owners": [
+            "global",
+            "WindowSessionStorage"
+          ],
+          "use": "reference"
+        }
+      ]
+    },
+    "raw-fetch": {
+      "include": [
+        "apps/client/app/**/*.ts",
+        "apps/client/app/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "client で fetch を直接呼ばない。各機能の通信は、その機能の model に request を注入できる形（request: XxxRequest = fetch、options.request ?? fetch）で置き、試験で request を差し替える（例: createOrganizationHttp、two-factor/model.ts）。認証の sign-up/email・send-verification-email・verify-email・sign-in/email・sign-out・revoke-all は apps/client/app/platform/api-client.ts の postAuth(endpoint, body)、保存ファイルの取得は getSameOriginFile(path, signal) を使う。fetch を別名の変数・分割代入・globalThis 経由で取り出して呼ぶ書き方（const send = fetch; send(url)）、call・apply・bind・Reflect.apply も止める。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "fetch"
+          ],
+          "owners": [
+            "global",
+            "WindowOrWorkerGlobalScope"
+          ],
+          "use": "inject"
+        }
+      ]
+    },
+    "raw-use-blocker": {
+      "include": [
+        "apps/client/app/**/*.ts",
+        "apps/client/app/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/mail-compose/navigation-guard.tsx"
+      ],
+      "message": "画面で react-router の useBlocker・unstable_usePrompt を直接使って離脱ガードを作らない（別名の import と名前空間経由を含む）。入力のある作成画面は apps/client/app/compose-leave-guard.tsx の useComposeLeaveGuard と ComposeLeaveDialog を使う（園の切り替えの確認、beforeunload、ダイアログの文言がそろう）。画面ごとの止める条件は、まず discardsInput・isLocked・canLeave に関数で渡す（例：youroku-compose/navigation-guard.ts）。それで表せないときだけ useComposeLeaveGuard の引数を足し、新しい useBlocker は書かない。メール作成の mail-compose/navigation-guard.tsx は例外として許可している。園の切り替え中に通す遷移を結果を消す遷移だけに限る点と、処理中は園の選択そのものを無視する点が useComposeLeaveGuard と違うため。",
+      "targets": [
+        {
+          "kind": "symbol",
+          "names": [
+            "useBlocker",
+            "usePrompt"
+          ],
+          "owners": [
+            "module:react-router"
+          ],
+          "use": "reference"
+        }
+      ]
+    }
+  }
+}

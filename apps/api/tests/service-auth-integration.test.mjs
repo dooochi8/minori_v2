@@ -138,7 +138,9 @@ test("署名PUT接続は実Cookieから独立署名検査の合成PUT・確定�
   assert.equal(content.status, 200);
   assert.equal(content.headers.get("cache-control"), "no-store");
   assert.deepEqual(Buffer.from(await content.arrayBuffer()), uploadPng);
-  assert.notEqual((await fixture.call(signedUploadPath, options)).status, 201);
+  const replayed = await fixture.call(signedUploadPath, options);
+  assert.equal(replayed.status, 409);
+  assert.equal((await replayed.json()).code, "FILE_NOT_READY");
   await fixture.database.prepare("UPDATE membership_states SET status='suspended',version=version+1 WHERE user_id=?").bind(alice.userId).run();
   assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 403);
 });
