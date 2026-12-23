@@ -2,7 +2,6 @@
 import hashlib
 import copy
 import json
-import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -171,66 +170,82 @@ class PstackIntegrityTests(unittest.TestCase):
                 entry.write_text(header + body)
                 self.assertTrue(any("missing adapter link" in p for p in self.check_fixture()))
 
-    def write_runtime_targets(self, runtime):
+    RESUME = "../../../../docs/workflows.md#長い作業の再開"
+    SOURCE = ".agents/skills/poteto-mode/references/runtime.md"
+
+    def runtime_fixture(self):
+        runtime = self.root / self.SOURCE
         for target in RUNTIME_LINKS:
             path, _, fragment = target.partition("#")
             destination = (runtime.parent / path).resolve()
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(f"# 見出し\n\n## {fragment}\n" if fragment else "fixture\n")
-
-    def test_runtime_policy_links_are_required(self):
-        runtime = self.root / ".agents/skills/poteto-mode/references/runtime.md"
-        self.write_runtime_targets(runtime)
         complete = "\n".join(f"[policy]({target})" for target in sorted(RUNTIME_LINKS))
         runtime.write_text(complete)
-        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [])
+        return runtime, complete
+
+    def runtime_problems(self, runtime):
+        return required_adapter_links(runtime, RUNTIME_LINKS, self.root)
+
+    def test_runtime_policy_links_are_required(self):
+        runtime, complete = self.runtime_fixture()
+        self.assertIn(self.RESUME, RUNTIME_LINKS)
+        self.assertEqual(self.runtime_problems(runtime), [])
         for target in RUNTIME_LINKS:
             with self.subTest(target=target):
                 runtime.write_text(complete.replace(f"[policy]({target})", ""))
-                self.assertEqual(len(required_adapter_links(runtime, RUNTIME_LINKS, self.root)), 1)
+                self.assertEqual(self.runtime_problems(runtime),
+                                 [f"missing adapter link: {self.SOURCE} -> {target}"])
         runtime.write_text("本文のみ")
-        self.assertEqual(len(required_adapter_links(runtime, RUNTIME_LINKS, self.root)), 4)
+        self.assertEqual(len(self.runtime_problems(runtime)), 4)
 
-    def test_runtime_resume_link_must_reach_its_heading(self):
-        runtime = self.root / ".agents/skills/poteto-mode/references/runtime.md"
-        self.write_runtime_targets(runtime)
-        resume = "../../../../docs/workflows.md#長い作業の再開"
-        self.assertIn(resume, RUNTIME_LINKS)
-        complete = "\n".join(f"[policy]({target})" for target in sorted(RUNTIME_LINKS))
-        runtime.write_text(complete)
-        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [])
+    def test_runtime_resume_link_must_name_the_heading(self):
+        runtime, complete = self.runtime_fixture()
         for wrong in ("../../../../docs/workflows.md", "../../../../docs/workflows.md#再開"):
             with self.subTest(link=wrong):
-                runtime.write_text(complete.replace(f"({resume})", f"({wrong})"))
-                self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root),
-                                 [f"missing adapter link: .agents/skills/poteto-mode/references/runtime.md -> {resume}"])
-        runtime.write_text(complete)
-        heading = f"missing adapter heading: .agents/skills/poteto-mode/references/runtime.md -> {resume}"
+                runtime.write_text(complete.replace(f"({self.RESUME})", f"({wrong})"))
+                self.assertEqual(self.runtime_problems(runtime),
+                                 [f"missing adapter link: {self.SOURCE} -> {self.RESUME}"])
+
+    def test_runtime_resume_heading_must_be_a_real_heading(self):
+        runtime, _ = self.runtime_fixture()
         workflows = self.root / "docs/workflows.md"
-        outside = Path(tempfile.mkdtemp(prefix="minori outside ", dir=self.root.parent))
-        self.addCleanup(shutil.rmtree, outside)
-        (outside / "workflows.md").write_text("## 長い作業の再開\n")
-        inside = self.root / "docs/other.md"
-        inside.write_text("## 長い作業の再開\n")
+        missing = [f"missing adapter heading: {self.SOURCE} -> {self.RESUME}"]
         cases = {
             "renamed": "# 見出し\n\n## 再開\n",
-            "fenced": "# 見出し\n\n```sh\n# 長い作業の再開\n```\n\n~~~\n## 長い作業の再開\n~~~\n",
-            "comment": "# 見出し\n\n<!--\n## 長い作業の再開\n-->\n",
+            "fenced": "```sh\n# 長い作業の再開\n```\n\n~~~\n## 長い作業の再開\n~~~\n",
+            "unclosed fence": "# 見出し\n\n```\n## 長い作業の再開\n",
+            "info is not a closing fence": "```\nx\n```py\n## 長い作業の再開\n",
+            "comment": "<!--\n## 長い作業の再開\n-->\n",
+            "unclosed comment": "<!--\n## 長い作業の再開\n",
         }
         for name, text in cases.items():
             with self.subTest(case=name):
                 workflows.write_text(text)
-                self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [heading])
-        workflows.write_text("# 見出し\n\n## 長い作業の再開 ##\n")
-        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [])
-        for name, source in (("inside", inside), ("outside", outside / "workflows.md")):
-            with self.subTest(symlink=name):
-                workflows.unlink()
-                workflows.symlink_to(source)
-                self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [heading])
-        workflows.unlink()
-        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [heading])
+                self.assertEqual(self.runtime_problems(runtime), missing)
+        for text in ("## 長い作業の再開 ##\n", "```\nx\n```\n\n## 長い作業の再開\n"):
+            with self.subTest(accepted=text):
+                workflows.write_text(text)
+                self.assertEqual(self.runtime_problems(runtime), [])
 
+    def test_runtime_resume_target_must_be_a_contained_file(self):
+        runtime, _ = self.runtime_fixture()
+        docs = self.root / "docs"
+        workflows = docs / "workflows.md"
+        unsafe = [f"missing or unsafe adapter target: {self.SOURCE} -> {self.RESUME}"]
+        (docs / "other.md").write_text("## 長い作業の再開\n")
+        workflows.unlink()
+        workflows.symlink_to("other.md")
+        self.assertEqual(self.runtime_problems(runtime), unsafe)
+        workflows.unlink()
+        self.assertEqual(self.runtime_problems(runtime), unsafe)
+        outside = tempfile.TemporaryDirectory(prefix="minori outside ")
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / "workflows.md").write_text("## 長い作業の再開\n")
+        moved = self.root / "docs-moved"
+        docs.rename(moved)
+        docs.symlink_to(outside.name)
+        self.assertEqual(self.runtime_problems(runtime), unsafe)
 
 if __name__ == "__main__":
     unittest.main()

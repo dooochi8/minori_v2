@@ -89,7 +89,7 @@ node .agents/skills/poteto-mode/scripts/check-playbooks.mjs
 pnpm verify
 ```
 
-同期は不足リンクだけを作り、衝突を上書きしない。Pythonの完全性検査は原文・ライセンスの改変、参照切れ、範囲外のmanifest、Claudeリンクの欠落・不正を検出する。固定元のmanifestを別のハッシュ付きアンカーとして保持し、原文と移植先manifestの同時変更、未登録ファイル、実行権限の変更も拒否する。入口の原文/runtime参照と、runtimeのAGENTS/GitHub/verify参照、[長い作業の再開](workflows.md#長い作業の再開)への参照は必須。再開への参照は、リンク先にその見出しがあることまで確かめる。
+同期は不足リンクだけを作り、衝突を上書きしない。Pythonの完全性検査は原文・ライセンスの改変、参照切れ、範囲外のmanifest、Claudeリンクの欠落・不正を検出する。固定元のmanifestを別のハッシュ付きアンカーとして保持し、原文と移植先manifestの同時変更、未登録ファイル、実行権限の変更も拒否する。入口からの原文・runtimeへの参照と、runtimeからのAGENTS・GitHub・verify・[長い作業の再開](workflows.md#長い作業の再開)への参照は必須。再開への参照は、リンク先がチェックアウト内の通常ファイルで、その見出しがコードブロックやコメントの外にあることまで確かめる。
 
 これはファイルと参照構造の検査であり、指示の意味や実際の挙動を保証するものではない。アンカーや検査コード自体の更新にも差分レビューが必要。固定原文の補助スクリプト（poteto-mode・statechart）を `.eslintignore` でアプリlintから分離し、原文ハッシュで検査する。アプリのlintと既存必須検査は維持する。依存物・認証情報をskillsへコピーしない。
 

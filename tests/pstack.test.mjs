@@ -25,5 +25,5 @@ test("pstack integrity gate detects isolated drift and unsafe projections", () =
     cwd: root, encoding: "utf8", timeout: 30_000,
   });
   assert.equal(result.status, 0, result.error?.message ?? result.stdout + result.stderr);
-  assert.match(result.stderr, /Ran 16 tests/u);
+  assert.match(result.stderr, /Ran 18 tests/u);
 });

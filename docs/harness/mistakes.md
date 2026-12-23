@@ -328,6 +328,8 @@
 | 2026-12-21 | HIRANO-785 | relaxed-invariant-check | 照合で昇格の原価 entry を認めたとき、settled と released の判定を「Provider 原価 entry が1件以上」のまま残し、Attempt 2 の entry が欠けても通っていた（thermos と Opus のレビュー）。終端の entry がちょうど1件であることを見るようにした | 記録 |
 | 2026-12-22 | HIRANO-794 | vacuous-test | T-SAFE-02 の作成画面の照合が注意の文言だけを見ており、「確認して続ける」の aria-describedby を外しても、要録の前年度記録・イラストの画風・製作の季節を判定から外しても通った（Opus のレビュー役）。describedBy を照合値に足し、Fixture でその欄に個人情報を入れた。再レビューで、mail の文言の差し替え・案内の冒頭文・disabled も守られていないと分かり、共通部品の描画試験を足した。変異で直す前の照合が不一致7件・3件になることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-22 | HIRANO-794 | shallow-component | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
+| 2026-12-23 | HIRANO-689 | markdown-heading-scan | runtime.md の再開リンクの見出し検査で、行頭の `#` を正規表現で拾うだけにしたため、コードブロック・HTML コメント・閉じていないフェンスの中の `#` 行も見出しと数え、見出しを消しても検査が通った（Opus のレビュー役と thermos）。フェンスとコメントを除いてから探すようにし、試験を足した。変異で除去を外すと試験が失敗することを見た | 記録 |
+| 2026-12-23 | HIRANO-689 | upstream-misattribution | runtime.md で、Linear へ再開メモを残すという読み替えを「原文の pause-safely は…」と原文の振る舞いとして書き、原文の成果物の保存・読み戻しの手順も落としていた（Opus のレビュー役）。読み替えの規則として書き直し、手順2〜5の扱いを足した | 一回限り |
 
 ## 集計できていない範囲
 

@@ -35,33 +35,42 @@ RUNTIME_LINKS = {
     "../../../../docs/workflows.md#長い作業の再開",
 }
 HEADING = re.compile(r"^#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.M)
-NOT_HEADINGS = re.compile(r"^(`{3,}|~{3,}).*?^\1[^\n]*$|<!--.*?-->", re.M | re.S)
+FENCE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n.*?(?:^\1[ \t]*$|\Z)", re.M | re.S)
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+
+
+def contained_file(path, root):
+    return not path.is_symlink() and path.is_file() and root in path.resolve().parents
 
 
 def heading_anchor(text):
     return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
 
 
-def heading_anchors(document, root):
-    if document.is_symlink() or not document.is_file() or root not in document.resolve().parents:
-        return set()
-    text = NOT_HEADINGS.sub("", document.read_text())
+def heading_anchors(document):
+    text = COMMENT.sub("", FENCE.sub("", document.read_text()))
     return {heading_anchor(match[1]) for match in HEADING.finditer(text)}
 
 
 def required_adapter_links(document, targets, root):
     """Check routing structure, not the semantic correctness of instructions."""
-    if document.is_symlink() or not document.is_file() or root not in document.resolve().parents:
+    if not contained_file(document, root):
         return [f"missing or unsafe adapter: {document.relative_to(root)}"]
     actual = {match[1] for match in LINK.finditer(document.read_text())}
     actual_paths = {link.split("#", 1)[0] for link in actual}
     problems = []
     for target in sorted(targets):
         path, _, fragment = target.partition("#")
-        if (target not in actual) if fragment else (path not in actual_paths):
-            problems.append(f"missing adapter link: {document.relative_to(root)} -> {target}")
-        elif fragment and heading_anchor(fragment) not in heading_anchors(document.parent / path, root):
-            problems.append(f"missing adapter heading: {document.relative_to(root)} -> {target}")
+        linked = target in actual if fragment else path in actual_paths
+        source = document.relative_to(root)
+        if not linked:
+            problems.append(f"missing adapter link: {source} -> {target}")
+        elif not fragment:
+            continue
+        elif not contained_file(document.parent / path, root):
+            problems.append(f"missing or unsafe adapter target: {source} -> {target}")
+        elif fragment not in heading_anchors(document.parent / path):
+            problems.append(f"missing adapter heading: {source} -> {target}")
     return problems
 
 
