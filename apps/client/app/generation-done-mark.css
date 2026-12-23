@@ -1,0 +1,15 @@
+.generation-done-mark {
+  display: inline-block;
+  width: 0.875em;
+  height: 0.875em;
+  margin-inline-start: 0.4em;
+  vertical-align: -0.0625em;
+  color: var(--app-success-ink);
+  stroke-width: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .generation-done-mark.check-mark[data-drawn] .check-mark__stroke {
+    animation: none;
+  }
+}

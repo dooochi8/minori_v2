@@ -5,7 +5,8 @@ import { useAiRunDetail } from "../ai-results/hooks";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
 import { useLatest } from "../platform/use-latest.js";
-import { imageAvailability, imageGenerationAction, imageRunGenerating, isTerminalImageRun, submitImageRun,
+import { useGenerationDone } from "../generation-done-hooks.js";
+import { imageAvailability, imageGenerationAction, imageGenerationSignal, imageRunGenerating, isTerminalImageRun, submitImageRun,
   type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
 
 interface SubmissionGate {
@@ -68,6 +69,7 @@ export function useImageGeneration(options: {
   const stateRef = useLatest(state);
   const generating = imageRunGenerating(state);
   const busy = generating || state.kind === "loading";
+  const justCompleted = useGenerationDone(imageGenerationSignal(state));
 
   async function send(input: ImageGenerationInput, regenerate: boolean) {
     const current = stateRef.current;
@@ -92,7 +94,7 @@ export function useImageGeneration(options: {
     }
   }
 
-  return { runId, availability, state, busy, generating, action,
+  return { runId, availability, state, busy, generating, justCompleted, action,
     submit: (input: ImageGenerationInput) => send(input, false),
     regenerate: (input: ImageGenerationInput) => send(input, true),
     refresh: () => { if (runId && !(submitted.kind === "unknown" && submitted.runId === null)) { setSubmission({ scope, state: { kind: "idle" } }); detail.refresh(); } },

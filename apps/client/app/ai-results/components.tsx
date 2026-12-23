@@ -16,6 +16,7 @@ import { BackLink } from "../back-link";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
 import { ArrivingItem, ArrivingList } from "../arriving-rows";
+import { GenerationDoneMark } from "../generation-done-mark";
 import { featureLabel, runStateChip, type RunStateTone } from "./labels";
 
 interface AiResultMessageLinkAction {
@@ -192,10 +193,12 @@ export function RunStateSummary({
   run,
   refresh,
   imageHeading,
+  justCompleted = false,
 }: {
   readonly run: AiRunRecord;
   readonly refresh?: AiRunRefreshAction | undefined;
   readonly imageHeading?: string;
+  readonly justCompleted?: boolean;
 }) {
   const pending = run.settlementStatus === "reconciliation_pending";
   if (run.status === "succeeded" && run.result !== null) {
@@ -207,7 +210,7 @@ export function RunStateSummary({
     ) : null;
     if (result.kind === "image") {
       return <>
-        {imageHeading === undefined ? null : <h2 className="image-generation-heading">{imageHeading}</h2>}
+        {imageHeading === undefined ? null : <h2 className="image-generation-heading">{imageHeading}<GenerationDoneMark shown={justCompleted} /></h2>}
         <SavedImageResult key={result.fileId} result={result} label={`${featureLabel(run.featureId)}の生成結果`} />
         {settlementNotice}
       </>;

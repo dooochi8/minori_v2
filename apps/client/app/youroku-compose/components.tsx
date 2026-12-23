@@ -10,6 +10,7 @@ import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
+import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
@@ -320,7 +321,7 @@ export function YourokuComposeForm({
           {persistent.source !== null ? (
             <section className="compose-source" aria-labelledby="youroku-source-title" data-run-id={persistent.source.runId}>
               <div className="compose-source__heading">
-                <h2 id="youroku-source-title">元AI出力</h2>
+                <h2 id="youroku-source-title">元AI出力<GenerationDoneMark shown={result.kind === "completed" && generation.justCompleted} /></h2>
                 <span>下書き・未確認</span>
               </div>
               <p className="compose-source__note">入力にない成長や診断がないか確認してください。再生成時は、現在の3欄を引き継ぐか選べます。</p>
