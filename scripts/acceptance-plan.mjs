@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { requireInput } from "./cli-input.mjs";
 import { clientAppDirectory, moduleCandidates, outputJson, recipesDirectory, relativeImports, repositoryRoot } from "./feature-map.mjs";
 import { SUITE_OWNER, scenariosDirectory } from "./verify-app.mjs";
 
@@ -266,7 +266,6 @@ export function renderPlan({ head, mergeBase, base, plan, criteria }) {
   if (plan.kind === "suite" || plan.kind === "scenarios") lines.push("", ...scenarioCommands(head, plan));
   lines.push("", "## 受け入れ条件", "");
   if (criteria === null) lines.push("`--criteria <ファイル>` にイシュー本文を渡すと、ここに条件ごとの判定表を出す。");
-  else if (criteria.length === 0) lines.push("渡した本文に「完了条件」「受け入れ条件」の見出しの下の箇条書きがない。手順書の「受け入れ条件」の既定に従う。");
   else {
     lines.push("| # | 条件 | 根拠 | 判定 |", "|---|---|---|---|");
     criteria.forEach((criterion, index) => lines.push(`| ${index + 1} | ${cell(criterion)} |  | 未判定 |`));
@@ -321,13 +320,20 @@ function failureText(error) {
   return String(error.stderr ?? error.message).trim();
 }
 
+export function requiredCriteria(markdown) {
+  const criteria = parseCriteria(markdown);
+  if (criteria.length === 0) throw new Error("「完了条件」「受け入れ条件」の見出しの下に箇条書きがない。イシュー本文をそのまま渡す");
+  return criteria;
+}
+
 export async function run(argv, {
   root = repositoryRoot,
   git = gitAt(root),
   log = console.log,
-  readText = (file) => readFile(path.resolve(root, file), "utf8"),
+  readCriteria = (file) => requireInput("--criteria", path.resolve(root, file), { kind: "text", parse: requiredCriteria }),
 } = {}) {
   const options = parseArgs(argv);
+  const criteria = options.criteria === null ? null : await readCriteria(options.criteria);
   let head;
   let mergeBase;
   try {
@@ -345,7 +351,6 @@ export async function run(argv, {
     .map((file) => scenarioMeta(scenarioName(file), blobs.get(file)));
   const sources = new Map(files.map((file) => [file, blobs.get(file)]));
   const plan = planAcceptance({ changes, screens, scenarios, sources });
-  const criteria = options.criteria === null ? null : parseCriteria(await readText(options.criteria));
   if (options.json) log(JSON.stringify({ head, mergeBase, base: options.base, ...plan, criteria }, null, 2));
   else log(renderPlan({ head, mergeBase, base: options.base, plan, criteria }).trimEnd());
   return 0;

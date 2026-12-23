@@ -1,7 +1,9 @@
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+
+import { describeInput, readInput, requireInputSync } from "./cli-input.mjs";
 
 import {
   assertResolvedCloudflareIds,
@@ -68,11 +70,15 @@ export function parseOperatorFlags(argv, valueOptions) {
 
 export function readWranglerConfig(filePath) {
   const { experimental_readRawConfig: readRawConfig } = requireFromApi("wrangler");
-  try {
-    return readRawConfig({ config: path.resolve(filePath) }).rawConfig;
-  } catch (error) {
-    throw new OperatorError(`設定を読めない（${filePath}）: ${error.message}`);
-  }
+  return requireInputSync("--config", path.resolve(filePath), { kind: "file", parse: (_stats, file) => readRawConfig({ config: file }).rawConfig });
+}
+
+export async function assertLocalState(target, options) {
+  if (target.mode !== "local") return;
+  const state = await readInput(target.persistRoot, { kind: "directory" });
+  if (state.status === "found") return;
+  const label = options.persistTo === null ? "ローカル D1 の保存先（--persist-to の既定）" : "--persist-to";
+  throw new OperatorError(`${describeInput(label, state)}${migrationHint(target, options)}`);
 }
 
 export function resolveTarget(config, options) {
@@ -141,9 +147,12 @@ export function proxyConfig(target) {
 
 export async function assertServiceBuilt(modules) {
   for (const { source, built } of modules) {
-    const builtStat = await stat(built).catch(() => null);
-    if (builtStat === null) throw new OperatorError("apps/api のビルド結果がない。先に `pnpm exec tsc -b` を実行する。");
-    if ((await stat(source)).mtimeMs > builtStat.mtimeMs) {
+    const builtFile = await readInput(built, { kind: "file" });
+    if (builtFile.status === "missing") throw new OperatorError("apps/api のビルド結果がない。先に `pnpm exec tsc -b` を実行する。");
+    if (builtFile.status === "unreadable") throw new OperatorError(describeInput("apps/api のビルド結果", builtFile));
+    const sourceFile = await readInput(source, { kind: "file" });
+    if (sourceFile.status !== "found") throw new OperatorError(describeInput("apps/api のソース", sourceFile));
+    if (sourceFile.value.mtimeMs > builtFile.value.mtimeMs) {
       throw new OperatorError(`apps/api のビルド結果が古い（${path.relative(repositoryRoot, source)}）。先に \`pnpm exec tsc -b\` を実行する。`);
     }
   }

@@ -2,12 +2,14 @@
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { CliInputError } from "./cli-input.mjs";
 import { repositoryRoot } from "./cloudflare-dev.mjs";
 import {
   OPERATOR_TARGET_OPTIONS,
   OperatorError,
   UsageError,
   assertRemoteConfirmed,
+  assertLocalState,
   assertServiceBuilt,
   describeTarget,
   migrationHint,
@@ -120,10 +122,11 @@ export async function main(argv = process.argv.slice(2), io = { stdout: process.
   try {
     target = resolveTarget(readWranglerConfig(options.config), options);
     io.stdout.write(`${describeTarget(target)}\n`);
+    await assertLocalState(target, options);
     if (options.command === "mark-test") assertRemoteConfirmed(target, options);
     await assertServiceBuilt(Object.values(services));
   } catch (error) {
-    if (!(error instanceof OperatorError)) throw error;
+    if (!(error instanceof OperatorError || error instanceof CliInputError)) throw error;
     io.stderr.write(`${error.message}\n`);
     return 1;
   }

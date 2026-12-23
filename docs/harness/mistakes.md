@@ -161,7 +161,7 @@
 | 2026-12-15 | HIRANO-556 | unanchored-pattern | テスト名を拾う正規表現の前に境界がなく、`/x/.test("T-…")` のような正規表現の呼び出しまでテスト名として数えた（thermos のバグ担当と Opus のレビュー）。直前の `.`・識別子文字を除き、`t.test` だけを許して、悪例を試験に足した | 文章のみ: 何を境界とみなすかは対象の文法ごとに違い、静的な検査にできない。新しい正規表現の検査は、誤検知と見逃しの両方の悪例を試験に置く |
 | 2026-12-15 | HIRANO-556 | unvalidated-config-shape | req-trace が要件の index と baseline の形を確かめず、priority の表記ゆれで黙って対象外にし、baseline の欠けで TypeError になった（thermos の2本）。読み込みの直後に parseRequirements・parseBaseline で形を確かめて止めるようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
 | 2026-12-15 | HIRANO-556 | rule-message-misdirects | baseline の T-ID が対象から外れたときも「テストから参照されるようになった」と表示した（thermos の2本と Opus のレビュー）。参照された場合と対象外になった場合で文言を分けた | 文章のみ: 文言が原因を正しく言い当てているかは判断が要り、機械で確かめられない。分岐ごとの文言を試験で固定する |
-| 2026-12-15 | HIRANO-556 | silent-none-fallback | index にない T-ID（打ち間違い）をテスト名に書いても黙って無視し、シナリオの testIds を読めない書き方でも黙って0件にした（thermos のバグ担当と保守性担当）。どちらも失敗として報告するようにした | 文章のみ: 「読めなかった」を「ない」と区別すべき箇所はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
+| 2026-12-15 | HIRANO-556 | silent-none-fallback | index にない T-ID（打ち間違い）をテスト名に書いても黙って無視し、シナリオの testIds を読めない書き方でも黙って0件にした（thermos のバグ担当と保守性担当）。どちらも失敗として報告するようにした | ルール化 HIRANO-736 |
 | 2026-12-15 | #412 | vacuous-test | fuzzOptions に numRuns を渡し忘れると NaN になり、fast-check が試行0回のまま合格した（Opus のレビュー）。numRuns が1以上の整数でなければ fuzzOptions が例外で止める形にし、省いた呼び出しの試験で修正前に失敗・修正後に通過を確認 | ルール化 #412 |
 | 2026-12-15 | #412 | vacuous-test | 招待の同時実行のプロパティが、すべての操作が衝突で断られても合格した（thermos の保守性担当と Opus のレビュー）。少なくとも1件は通ることを検査し、交互実行の仕組みには読んでから書く競合を見つける単体試験を足した。batch に元の文を渡さない変異で修正前に失敗・修正後に通過を確認 | 文章のみ: 何も起きない回を合格にしないかは不変条件ごとの判断が要り、静的に判定できない。新しいプロパティは変異で落ちることを PR で確かめる |
 | 2026-12-15 | #412 | docs-claims-unverified-behavior | property-testing.md に、招待のプロパティテストには build:test-workers も要ると書いたが、試験は Miniflare にインラインの worker を渡していて要らなかった（thermos 2本と Opus のレビュー）。一文を消し、ルートから回せる形のコマンドを実行して確かめた | ルール化待ち HIRANO-724 |
@@ -192,7 +192,7 @@
 | 2026-12-16 | #421 | evidence-leaks-input-values | axe の結果の selector と failureSummary に、属性値（短い入力値や href）がそのまま入っていた（Opus と thermos のバグ担当のレビュー）。selector の属性値を伏せ、check の ID とコントラストの数値だけを残す | 記録 |
 | 2026-12-16 | #421 | aggregate-keeps-first-value | 規則ごとの集計で、step によって違う impact を最初に見た値に固定し、重いほうを落とした（Opus と thermos の保守性担当のレビュー） | 記録 |
 | 2026-12-16 | #421 | unescaped-markdown-cell | axe の説明文の `<html>` などのタグを Markdown の表へそのまま出した（Opus のレビュー） | 記録 |
-| 2026-12-16 | #421 | silent-none-fallback | `drive axe --evidence` に誤ったパスを渡しても「axe の結果がない」で成功した（thermos のバグ担当のレビュー）。result.json が1件もなければ durations と同じく失敗にした | 文章のみ: 「読めなかった」と「ない」の区別はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
+| 2026-12-16 | #421 | silent-none-fallback | `drive axe --evidence` に誤ったパスを渡しても「axe の結果がない」で成功した（thermos のバグ担当のレビュー）。result.json が1件もなければ durations と同じく失敗にした | ルール化 HIRANO-736 |
 | 2026-12-16 | #421 | untested-branch | 一覧から撮り直しを除く分岐を、試験のない CLI 側に書いた（thermos の保守性担当のレビュー）。描画の関数へ移して試験した | ルール化待ち HIRANO-717 |
 | 2026-12-16 | #421 | duplicated-ast-helpers | 規則の集計（step ごとと規則×画面ごと）を同じ形で2つ書いた（thermos の保守性担当のレビュー）。aggregateRules に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
 | 2026-12-16 | HIRANO-620 | stale-intent-flag | 劇脚本の保存できない編集の印を真偽値で持ち、本文と結び付けなかったため、版を戻している間の編集で印が残ったまま古い本文を自動保存した（thermos の2本と Opus のレビュー）。印を「どの本文の上で保存できなくなったか」に替え、保存できない間は自動保存しない試験を足した | 文章のみ: useState の印で、何に結び付けるべきかは画面ごとの判断が要る（HIRANO-708 のルールは useRef の真偽値だけを見る） |

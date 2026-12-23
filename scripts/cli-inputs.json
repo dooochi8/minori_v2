@@ -1,0 +1,169 @@
+{
+  "scripts/acceptance-plan.mjs": {
+    "inputs": [
+      {
+        "argument": "--criteria",
+        "missing": ["--criteria", "{missing}"],
+        "unreadable": ["--criteria", "{unreadable}"],
+        "fixture": { "name": "issue.md", "file": "# イシュー\n\n見出しの下に条件の箇条書きがない本文\n" }
+      }
+    ]
+  },
+  "scripts/agent-text-inventory.mjs": { "none": "--out は書き出し先のディレクトリで、なければ作る。読む入力は Git が列挙するファイルと固定の docs/harness/agent-claims.json だけ" },
+  "scripts/app-store-screenshots.mjs": { "none": "引数は端末名・run の ID・ポートだけで、パスを取らない" },
+  "scripts/bootstrap-owner.mjs": {
+    "inputs": [
+      {
+        "argument": "--config",
+        "missing": ["--name", "検証園", "--email", "owner@example.invalid", "--operation-id", "cli-input-check-01", "--config", "{missing}"],
+        "unreadable": ["--name", "検証園", "--email", "owner@example.invalid", "--operation-id", "cli-input-check-01", "--config", "{unreadable}"],
+        "fixture": { "name": "wrangler.jsonc", "file": "{ \"name\": \n" }
+      },
+      {
+        "argument": "--persist-to",
+        "missing": ["--name", "検証園", "--email", "owner@example.invalid", "--operation-id", "cli-input-check-01", "--persist-to", "{missing}"],
+        "unreadable": ["--name", "検証園", "--email", "owner@example.invalid", "--operation-id", "cli-input-check-01", "--persist-to", "{unreadable}"],
+        "fixture": { "name": "state", "file": "ディレクトリではないファイル\n" }
+      }
+    ]
+  },
+  "scripts/build-fonts.mjs": { "none": "引数を取らない" },
+  "scripts/check-history.mjs": { "none": "引数を取らない" },
+  "scripts/check-production-routes.mjs": { "none": "引数を取らない" },
+  "scripts/ci-result.mjs": { "none": "引数を取らず、入力は環境変数 CI_NEEDS の JSON" },
+  "scripts/cloudflare-dev.mjs": { "none": "引数はコマンド名と環境名だけで、設定ファイルのパスは環境ごとに固定" },
+  "scripts/copy-orphans.mjs": { "none": "引数を取らない" },
+  "scripts/core6-eval/cli.mjs": {
+    "inputs": [
+      {
+        "argument": "dataset.json",
+        "missing": ["inspect", "{missing}", "--out", "{tmp}/out"],
+        "unreadable": ["inspect", "{unreadable}", "--out", "{tmp}/out"],
+        "fixture": { "name": "dataset.json", "file": "{\"cases\": [\n" }
+      }
+    ]
+  },
+  "scripts/drive-response-body.mjs": { "none": "引数を取らない" },
+  "scripts/feature-map.mjs": { "none": "引数は --write だけで、パスを取らない" },
+  "scripts/fuzz-api.mjs": { "none": "--path は fast-check の反例のパス（数字の並び）で、ファイルのパスではない" },
+  "scripts/fuzz-release.mjs": { "none": "引数は --base の Git の参照だけで、パスを取らない" },
+  "scripts/handoff-brief.mjs": {
+    "inputs": [
+      {
+        "argument": "依頼の JSON",
+        "missing": ["{missing}"],
+        "unreadable": ["{unreadable}"],
+        "fixture": { "name": "spec.json", "file": "{\"issue\": \"HIRANO-1\",\n" }
+      }
+    ]
+  },
+  "scripts/harness-check.mjs": { "exempt": "dev-base の正本を4つのリポジトリへそのまま配る単体のファイルで、minori_v2 の scripts/cli-input.mjs を import できない。--config の欠落と壊れた JSON は今も終了コード 1 になる。--baseline を明示して欠けていても既定の空の baseline として続ける件は dev-base 側の別イシューで扱う" },
+  "scripts/harness-metrics.mjs": { "none": "引数は期間・リポジトリ名・ブランチ・出力形式だけで、パスを取らない" },
+  "scripts/install-git-hooks.mjs": { "none": "引数を取らない" },
+  "scripts/mistakes-check.mjs": {
+    "inputs": [
+      {
+        "argument": "指摘の台帳",
+        "missing": ["{missing}"],
+        "unreadable": ["{unreadable}"],
+        "fixture": { "name": "mistakes.md", "file": "# 指摘の台帳\n\n台帳の見出しも表もない本文\n" }
+      },
+      {
+        "argument": "harness の設定",
+        "missing": ["docs/harness/mistakes.md", "{missing}"],
+        "unreadable": ["docs/harness/mistakes.md", "{unreadable}"],
+        "fixture": { "name": "harness.config.json", "file": "{\"mistakeKeyAliases\": \n" }
+      }
+    ]
+  },
+  "scripts/ops-kpi.mjs": {
+    "inputs": [
+      {
+        "argument": "--config",
+        "missing": ["weekly", "--config", "{missing}"],
+        "unreadable": ["weekly", "--config", "{unreadable}"],
+        "fixture": { "name": "wrangler.jsonc", "file": "{ \"name\": \n" }
+      },
+      {
+        "argument": "--persist-to",
+        "missing": ["weekly", "--persist-to", "{missing}"],
+        "unreadable": ["weekly", "--persist-to", "{unreadable}"],
+        "fixture": { "name": "state", "file": "ディレクトリではないファイル\n" }
+      }
+    ]
+  },
+  "scripts/parallel-check.mjs": { "none": "--a と --b は glob で、まだないファイルの計画にも使うため一致が0件でも正しい" },
+  "scripts/pre-push.mjs": { "none": "引数は --refs-from-stdin だけで、入力は Git が標準入力に渡す参照の一覧" },
+  "scripts/recovery-drill.mjs": {
+    "inputs": [
+      {
+        "argument": "--snapshot",
+        "missing": ["check", "--snapshot", "{missing}"],
+        "unreadable": ["check", "--snapshot", "{unreadable}"],
+        "fixture": { "name": "snapshot.sqlite", "file": "SQLite のデータベースではない\n" }
+      }
+    ]
+  },
+  "scripts/recovery-reapply.mjs": {
+    "inputs": [
+      {
+        "argument": "--snapshot",
+        "missing": ["keys", "--snapshot", "{missing}"],
+        "unreadable": ["keys", "--snapshot", "{unreadable}"],
+        "fixture": { "name": "snapshot.sql", "file": "CREATE TABL broken;\n" }
+      },
+      {
+        "argument": "--before",
+        "missing": ["plan", "--before", "{missing}", "--restored", "{missing}", "--restore-point", "2026-12-01T00:00:00+09:00", "--incident", "2026-12-01T01:00:00+09:00", "--out", "{tmp}/reapply.sql"],
+        "unreadable": ["plan", "--before", "{unreadable}", "--restored", "{unreadable}", "--restore-point", "2026-12-01T00:00:00+09:00", "--incident", "2026-12-01T01:00:00+09:00", "--out", "{tmp}/reapply.sql"],
+        "fixture": { "name": "before.sqlite", "file": "SQLite のデータベースではない\n" }
+      }
+    ]
+  },
+  "scripts/req-trace.mjs": { "none": "引数は --prune だけで、パスを取らない" },
+  "scripts/requirements-checksums.mjs": {
+    "inputs": [
+      {
+        "argument": "リポジトリの root",
+        "missing": ["--check", "{missing}"],
+        "unreadable": ["--check", "{unreadable}"],
+        "fixture": { "name": "root", "directory": { "docs/requirements/v0.1/README.md": "SHA256SUMS.txt のない版\n" } }
+      },
+      {
+        "argument": "版のディレクトリ",
+        "missing": ["--write", "{missing}"],
+        "unreadable": ["--write", "{unreadable}"],
+        "fixture": { "name": "v0.1", "file": "ディレクトリではないファイル\n" }
+      }
+    ]
+  },
+  "scripts/silent-none-fallback.mjs": { "none": "引数を取らず、読むのは scripts/ のソースと固定の scripts/cli-inputs.json だけ" },
+  "scripts/source-assertions.mjs": { "none": "引数は --write だけで、パスを取らない" },
+  "scripts/stack-sync.mjs": { "none": "引数はブランチ名と Git の参照だけで、パスを取らない" },
+  "scripts/test-floor.mjs": { "none": "引数は suite 名・件数・実行するテストのコマンドで、読むのは固定の test-floor.json だけ" },
+  "scripts/verify-app.mjs": {
+    "inputs": [
+      {
+        "argument": "--evidence（axe）",
+        "missing": ["axe", "--evidence", "{missing}"],
+        "unreadable": ["axe", "--evidence", "{unreadable}"],
+        "fixture": { "name": "evidence", "directory": { "ai-mail-generate/result.json": "{\"scenario\": \n" } }
+      },
+      {
+        "argument": "--evidence（durations、複数のうち1つ）",
+        "missing": ["durations", "--evidence", "{tmp}/fixture-ok,{missing}"],
+        "unreadable": ["durations", "--evidence", "{tmp}/fixture-ok,{unreadable}"],
+        "fixture": { "name": "evidence", "directory": { "summary.md": "シナリオのディレクトリがない証跡\n" } },
+        "prepare": { "fixture-ok/ai-mail-generate/result.json": "{\"scenario\":\"ai-mail-generate\",\"status\":\"passed\",\"durationMs\":1000,\"steps\":[]}\n" }
+      },
+      {
+        "argument": "--verify-log",
+        "missing": ["report", "--verify-log", "{missing}"],
+        "unreadable": ["report", "--verify-log", "{unreadable}"],
+        "fixture": { "name": "verify.log", "file": "pnpm verify の出力ではないログ\n" }
+      }
+    ]
+  },
+  "scripts/verify-beta-readiness.mjs": { "none": "引数を取らず、読むのは固定の docs/beta-readiness.md と、そこから参照するファイルだけ" },
+  "scripts/verify-phase0-evidence.mjs": { "none": "引数を取らず、読むのは固定の Phase 0 の証跡表と、そこから参照するファイルだけ" }
+}

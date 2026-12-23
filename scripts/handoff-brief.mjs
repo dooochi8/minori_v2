@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { CliInputError, requireInputSync } from "./cli-input.mjs";
 import { globToRegExp } from "./harness-check.mjs";
 import { SERIAL_PATHS, checkParallel } from "./parallel-check.mjs";
 
@@ -87,12 +87,19 @@ function trackedFiles() {
   return execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
 }
 
-export function run(argv, { log = console.log, error = console.error, files = trackedFiles(), readSpec = (file) => JSON.parse(readFileSync(file, "utf8")) } = {}) {
+export function run(argv, { log = console.log, error = console.error, files = trackedFiles(), readSpec = (file) => requireInputSync("依頼の JSON", file, { kind: "json" }) } = {}) {
   if (argv.length !== 1) {
     error("使い方: node scripts/handoff-brief.mjs <依頼の項目を書いた JSON>");
     return 2;
   }
-  const spec = readSpec(argv[0]);
+  let spec;
+  try {
+    spec = readSpec(argv[0]);
+  } catch (failure) {
+    if (!(failure instanceof CliInputError)) throw failure;
+    error(`✖ ${failure.message}`);
+    return 1;
+  }
   const problems = validate(spec, files);
   if (problems.length > 0) {
     for (const problem of problems) error(`✖ ${problem}`);

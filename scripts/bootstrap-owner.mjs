@@ -7,6 +7,7 @@ import {
   OperatorError,
   UsageError,
   assertRemoteConfirmed,
+  assertLocalState,
   assertServiceBuilt,
   describeTarget,
   migrationHint,
@@ -15,6 +16,7 @@ import {
   resolveTarget,
   withOperatorDatabase,
 } from "./d1-operator.mjs";
+import { CliInputError } from "./cli-input.mjs";
 import { repositoryRoot } from "./cloudflare-dev.mjs";
 
 const apiDirectory = path.join(repositoryRoot, "apps/api");
@@ -97,10 +99,11 @@ export async function main(argv = process.argv.slice(2), io = { stdout: process.
   try {
     target = resolveTarget(readWranglerConfig(options.config), options);
     io.stdout.write(`${describeTarget(target)}\n`);
+    await assertLocalState(target, options);
     assertRemoteConfirmed(target, options);
     await assertServiceBuilt(serviceModules);
   } catch (error) {
-    if (!(error instanceof OperatorError)) throw error;
+    if (!(error instanceof OperatorError || error instanceof CliInputError)) throw error;
     io.stderr.write(`${error.message}\n`);
     return 1;
   }

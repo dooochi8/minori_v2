@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseJsonText } from "./cli-input.mjs";
 
 const DEFAULT_FLOOR_PATH = fileURLToPath(new URL("../test-floor.json", import.meta.url));
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
@@ -67,12 +68,9 @@ function shardOutputPrefix(suite) {
 }
 
 function parseShardRecord(suite, name, value) {
-  let record;
-  try {
-    record = JSON.parse(value);
-  } catch {
-    return null;
-  }
+  const json = parseJsonText(value);
+  if (json.status === "unreadable") return null;
+  const record = json.value;
   const shard = parseShard(record?.shard);
   const summary = record?.summary;
   if (shard === null || `${shardOutputPrefix(suite)}${shard.index}` !== name) return null;

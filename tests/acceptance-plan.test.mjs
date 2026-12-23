@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseArgs, parseBlobs, parseCriteria, parseNameStatus, planAcceptance, renderPlan, run, scenarioMeta } from "../scripts/acceptance-plan.mjs";
+import { parseArgs, parseBlobs, parseCriteria, parseNameStatus, planAcceptance, renderPlan, requiredCriteria, run, scenarioMeta } from "../scripts/acceptance-plan.mjs";
 
 const screens = [
   { id: "home", module: "apps/client/app/routes/home.tsx" },
@@ -182,7 +182,8 @@ test("判定表と、対象コミットで回すコマンドを出す", () => {
     "cleanup --run-id <launch が出した runId>",
     "| 1 | A \\| B |  | 未判定 |",
   ]) assert.ok(text.includes(line), line);
-  assert.match(render(plan("apps/client/app/routes/login.tsx"), []), /箇条書きがない/u);
+  assert.throws(() => requiredCriteria("# イシュー\n\n本文だけ\n"), /「完了条件」「受け入れ条件」の見出しの下に箇条書きがない/u);
+  assert.deepEqual(requiredCriteria("## 受け入れ条件\n- 1行目\n"), ["1行目"]);
 });
 
 test("git の -z 出力を読み、改名は新しいパス、削除は deleted、空白や日本語のパスもそのまま", () => {
@@ -242,7 +243,7 @@ test("対象コミットの中身から計画を作り、受け入れ条件と�
   const code = await run(["--json", "--head", "head111", "--criteria", "issue.md"], {
     git: fakeGit(),
     log: (line) => out.push(line),
-    readText: async () => "## 完了条件\n- メールを生成できる\n",
+    readCriteria: async () => requiredCriteria("## 完了条件\n- メールを生成できる\n"),
   });
   assert.equal(code, 0);
   const result = JSON.parse(out.join("\n"));
