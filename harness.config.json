@@ -273,7 +273,7 @@
     },
     {
       "id": "request-body-presence",
-      "pattern": "\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*[!=]==?\\s*(?:null|undefined)\\b|\\b(?:null|undefined)\\b\\s*[!=]==?\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?|!\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?(?![\\w$.(\\[])|\\bBoolean\\s*\\(\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*\\)|\\b(?:if|while)\\s*\\(\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*\\)|\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*(?:\\?(?![.?])|\\?\\?(?!=)|&&|\\|\\|)|\\{[^}]*\\bbody\\b[^}]*\\}\\s*=[^;]*;.*(?:\\bbody\\s*[!=]==?\\s*(?:null|undefined)\\b|!\\s*body\\b(?![\\w$.(\\[])|\\bif\\s*\\(\\s*body\\s*\\))",
+      "pattern": "\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*[!=]==?\\s*(?:null|undefined)\\b|\\b(?:null|undefined)\\b\\s*[!=]==?\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?|!\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?(?![\\w$.(\\[])|\\bBoolean\\s*\\(\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*\\)|\\b(?:if|while)\\s*\\(\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*\\)|\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*(?:\\?(?![.?])|\\?\\?(?!=)|&&|\\|\\|)|\\{[^}]*\\bbody\\b[^}]*\\}\\s*=[^;]*;.*(?:\\bbody\\s*[!=]==?\\s*(?:null|undefined)\\b|!\\s*body\\b(?![\\w$.(\\[])|\\bif\\s*\\(\\s*body\\s*\\))|\\b(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*;.*(?:\\b\\1\\s*[!=]==?\\s*(?:null|undefined)\\b|\\b(?:null|undefined)\\s*[!=]==?\\s*\\1\\b|!\\s*\\1\\b(?![\\w$.(\\[])|\\bif\\s*\\(\\s*\\1\\s*\\))",
       "include": [
         "apps/api/src/transport/**",
         "apps/api/src/index.ts"
@@ -287,13 +287,15 @@
           "const input = context.req.raw.body === null ? undefined : await body(context);",
           "if (request.body !== null) return false;",
           "if (null == request.body) return null;",
-          "if (!request.body) throw new Error(\"AUTH_BODY_INVALID\");"
+          "if (!request.body) throw new Error(\"AUTH_BODY_INVALID\");",
+          "const stream = request.body; if (stream === null) return null;"
         ],
         "good": [
           "const received = await options.readBody(context.req.raw);",
           "if (received.kind === \"absent\") return null;",
           "return (await readBoundedBody(request, 0)).kind === \"absent\";",
-          "if (response.body.locked) return;"
+          "if (response.body.locked) return;",
+          "const stream = request.body; await pipe(stream);"
         ]
       }
     },
@@ -323,7 +325,7 @@
     },
     {
       "id": "test-weakening",
-      "pattern": "\\b(?:test|it|describe|suite|context|t)\\s*(?:\\??\\.\\s*|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60])(?:skip|only|todo)\\b|\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*=\\s*(?:test|it|describe|suite|context|t)\\b|\\bReflect\\s*\\.\\s*get\\s*\\(\\s*(?:test|it|describe|suite|context|t)\\s*,\\s*[\"'\\x60](?:skip|only|todo)\\b|\\b(?:test|it|describe|suite)\\s*\\(\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|\\x60(?:[^\\x60\\\\]|\\\\.)*\\x60)\\s*,\\s*\\{[^}]*\\b(?:skip|only|todo)\\b\\s*[:,}]|\\bimport\\s*\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*from\\s*[\"']node:test[\"']",
+      "pattern": "\\b(?:test|it|describe|suite|context|t)\\s*(?:\\??\\.\\s*|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60])(?:skip|only|todo)\\b|\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*=\\s*(?:test|it|describe|suite|context|t)\\b|\\bReflect\\s*\\.\\s*get\\s*\\(\\s*(?:test|it|describe|suite|context|t)\\s*,\\s*[\"'\\x60](?:skip|only|todo)\\b|\\b(?:test|it|describe|suite)\\s*\\(\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|\\x60(?:[^\\x60\\\\]|\\\\.)*\\x60|[\\w$.]+)\\s*,\\s*\\{[^}]*\\b(?:skip|only|todo)\\b\\s*[:,}]|\\bimport\\s*\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*from\\s*[\"']node:test[\"']",
       "include": [
         "tests/**/*.test.mjs",
         "apps/*/tests/**/*.test.mjs",
@@ -340,7 +342,8 @@
           "t.skip(\"環境がない\");",
           "test(`${name} を保存する`, { skip: true }, () => {});",
           "test(\"再送する\", { timeout, skip }, () => {});",
-          "import { test, skip } from \"node:test\";"
+          "import { test, skip } from \"node:test\";",
+          "test(name, { skip: true }, () => {});"
         ],
         "good": [
           "test(\"保存する\", async () => {});",

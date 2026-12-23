@@ -126,11 +126,15 @@ export function presenceForms(object, member) {
     "?.": `if (${object}?.${member} === null) return;`,
     括弧: `if ((${access}) === null) return;`,
     分割代入: `const { ${member} } = ${object}; if (${member} === null) return;`,
+    別名代入: `const value = ${access}; if (value === null) return;`,
+    別名代入の否定: `const value = ${access}; if (!value) return;`,
   };
 }
 
 export const SKIP_OPTION_FORMS = Object.freeze({
   "{ skip: true }": `test("保存する", { skip: true }, () => {});`,
+  "名前が変数の { skip: true }": `test(name, { skip: true }, () => {});`,
+  "名前が式の { only: true }": `it(labels.save, { only: true }, () => {});`,
   "{ todo }": `test("保存する", { todo }, () => {});`,
   "{ only: true } を後ろに": `test("保存する", { timeout: 1000, only: true }, () => {});`,
   "名前つき import": `import { test, skip } from "node:test";`,

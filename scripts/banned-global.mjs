@@ -1,47 +1,96 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { globToRegExp } from "./harness-check.mjs";
-import { returnedExpressions, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { isAssignmentOperator, outermostTransparentWrapper, resolveAlias, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 export const RULES_FILE = "harness.banned-global.json";
 export const PROJECTS = Object.freeze(["packages/contracts", "packages/features", "packages/db", "apps/client", "apps/api"]);
-const USES = new Set(["reference", "invoke", "write"]);
-const ASSIGNMENT_OPERATORS = new Set([
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.PlusEqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken,
-]);
-const PROPERTY_KEY_CALLS = Object.freeze({
-  Reflect: { get: "reference", set: "write", defineProperty: "write", getOwnPropertyDescriptor: "reference" },
-  Object: { defineProperty: "write", getOwnPropertyDescriptor: "reference" },
+const TARGET_KEYS = Object.freeze({
+  symbol: ["kind", "names", "owners", "use", "unresolvedGlobal", "propertyKey"],
+  attribute: ["kind", "names"],
+  "module-specifier": ["kind", "specifiers"],
+  "zero-argument-date": ["kind"],
 });
-const PROPERTY_BAG_CALLS = Object.freeze({ Object: { assign: "write", defineProperties: "write" } });
-const MAX_FOLLOW_DEPTH = 8;
+const RULE_KEYS = Object.freeze(["include", "allow", "message", "targets"]);
+const USES = Object.freeze(["reference", "write", "inject"]);
+const KEYED_CALLS = Object.freeze({
+  Reflect: { get: "read", set: "write", defineProperty: "write", getOwnPropertyDescriptor: "write" },
+  Object: { defineProperty: "write", getOwnPropertyDescriptor: "write" },
+});
+const BAG_CALLS = Object.freeze({ Object: ["assign", "defineProperties"] });
+const ATTRIBUTE_SETTERS = Object.freeze({ setAttribute: 0, setAttributeNS: 1 });
+const FUNCTION_FORWARDERS = Object.freeze(["call", "apply", "bind"]);
+const MAX_ALIAS_DEPTH = 8;
 
-export function loadRules(root) {
-  return JSON.parse(readFileSync(path.join(root, RULES_FILE), "utf8")).rules;
+export function loadConfig(root) {
+  return JSON.parse(readFileSync(path.join(root, RULES_FILE), "utf8"));
 }
 
-export function ruleProblems(rules) {
+const isStringList = (value) => Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string");
+
+function symbolTargetProblems(id, target) {
   const problems = [];
-  for (const [id, rule] of Object.entries(rules)) {
+  if (!isStringList(target.names)) problems.push(`[${id}] symbol target needs names`);
+  if (!isStringList(target.owners)) problems.push(`[${id}] symbol target needs owners`);
+  if (!USES.includes(target.use)) problems.push(`[${id}] use must be ${USES.join(", ")}`);
+  if (target.unresolvedGlobal !== undefined && typeof target.unresolvedGlobal !== "string") problems.push(`[${id}] unresolvedGlobal must be a string`);
+  if (target.propertyKey !== undefined && target.propertyKey !== true) problems.push(`[${id}] propertyKey must be true or absent`);
+  return problems;
+}
+
+function targetProblems(id, target) {
+  const allowed = TARGET_KEYS[target.kind];
+  if (!allowed) return [`[${id}] target kind must be one of ${Object.keys(TARGET_KEYS).join(", ")}`];
+  const problems = Object.keys(target).filter((key) => !allowed.includes(key)).map((key) => `[${id}] ${target.kind} target does not take ${key}`);
+  if (target.kind === "symbol") problems.push(...symbolTargetProblems(id, target));
+  if (target.kind === "attribute" && !isStringList(target.names)) problems.push(`[${id}] attribute target needs names`);
+  if (target.kind === "module-specifier" && !isStringList(target.specifiers)) problems.push(`[${id}] module-specifier target needs specifiers`);
+  return problems;
+}
+
+export function configProblems(config) {
+  const problems = Object.keys(config).filter((key) => key !== "rules").map((key) => `unknown top-level key ${key}`);
+  for (const [id, rule] of Object.entries(config.rules ?? {})) {
+    for (const key of Object.keys(rule)) if (!RULE_KEYS.includes(key)) problems.push(`[${id}] unknown key ${key}`);
     if (typeof rule.message !== "string") problems.push(`[${id}] message must be a string`);
-    for (const key of ["include", "allow"]) {
-      if (rule[key] !== undefined && !(Array.isArray(rule[key]) && rule[key].every((glob) => typeof glob === "string"))) problems.push(`[${id}] ${key} must be a list of globs`);
-    }
+    for (const key of ["include", "allow"]) if (rule[key] !== undefined && !isStringList(rule[key])) problems.push(`[${id}] ${key} must be a list of globs`);
     if (!Array.isArray(rule.targets) || rule.targets.length === 0) problems.push(`[${id}] targets must be a non-empty list`);
-    for (const target of rule.targets ?? []) {
-      if (target.zeroArgumentDate === true || typeof target.moduleSpecifier === "string") continue;
-      if (typeof target.name !== "string" || !Array.isArray(target.owners) || target.owners.length === 0) problems.push(`[${id}] each target needs name and owners`);
-      if (!USES.has(target.use)) problems.push(`[${id}] ${target.name}: use must be reference, invoke or write`);
-    }
+    for (const target of Array.isArray(rule.targets) ? rule.targets : []) problems.push(...targetProblems(id, target));
   }
   return problems;
+}
+
+function append(map, key, value) {
+  map.set(key, [...(map.get(key) ?? []), value]);
+}
+
+export function compile(config) {
+  const compiled = { symbols: new Map(), propertyKeys: new Map(), attributes: new Map(), specifiers: new Map(), unresolved: [], dates: [] };
+  for (const [id, rule] of Object.entries(config.rules)) {
+    for (const target of rule.targets) {
+      if (target.kind === "symbol") {
+        for (const name of target.names) {
+          const entry = { id, name, use: target.use, owners: new Set(target.owners) };
+          append(compiled.symbols, name, entry);
+          if (target.propertyKey) append(compiled.propertyKeys, name, entry);
+          if (target.unresolvedGlobal) compiled.unresolved.push({ id, name, object: target.unresolvedGlobal });
+        }
+      }
+      if (target.kind === "attribute") for (const name of target.names) append(compiled.attributes, name.toLowerCase(), { id, name });
+      if (target.kind === "module-specifier") for (const specifier of target.specifiers) append(compiled.specifiers, specifier, { id, name: specifier });
+      if (target.kind === "zero-argument-date") compiled.dates.push({ id, name: "Date()" });
+    }
+  }
+  return compiled;
+}
+
+export function configuredOwners(config) {
+  const compiled = compile(config);
+  return [...compiled.symbols.values()].flat().flatMap((entry) => [...entry.owners].map((owner) => `${entry.id} ${entry.name} ${owner}`));
 }
 
 function packageOf(fileName) {
@@ -66,13 +115,9 @@ export function ownerOf(declaration) {
     if (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) return node.name?.text ?? null;
     if (ts.isModuleDeclaration(node)) {
       if (ts.isStringLiteral(node.name)) return `module:${node.name.text}`;
-      if (node.name.text === "global") return "global";
-      return node.name.text;
+      return node.name.text === "global" ? "global" : node.name.text;
     }
-    if (ts.isTypeLiteralNode(node)) {
-      const alias = node.parent;
-      return ts.isTypeAliasDeclaration(alias) ? alias.name.text : null;
-    }
+    if (ts.isTypeLiteralNode(node)) return (ts.isTypeAliasDeclaration(node.parent) || ts.isVariableDeclaration(node.parent)) && ts.isIdentifier(node.parent.name) ? node.parent.name.text : null;
     if (ts.isSourceFile(node)) {
       if (!ts.isExternalModule(node) || (!node.isDeclarationFile && isAmbient(declaration))) return "global";
       return `module:${packageOf(node.fileName) ?? node.fileName}`;
@@ -83,25 +128,35 @@ export function ownerOf(declaration) {
 
 function declarationName(declaration) {
   const name = ts.getNameOfDeclaration(declaration);
-  if (!name) return null;
-  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isPrivateIdentifier(name)) return name.text;
+  return name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) ? name.text : null;
+}
+
+function aliasedValue(declaration) {
+  if (!ts.isVariableDeclaration(declaration) || !declaration.initializer || !(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return null;
+  const value = withoutTransparentWrappers(declaration.initializer);
+  if (ts.isIdentifier(value)) return value;
+  if (ts.isPropertyAccessExpression(value)) return value.name;
   return null;
 }
 
-function targetMatcher(rule) {
-  const targets = rule.targets.filter((target) => target.name !== undefined && target.owners !== undefined);
-  return (symbol, checker) => {
-    if (!symbol) return null;
-    const resolved = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-    for (const declaration of resolved.declarations ?? []) {
-      if (!isAmbient(declaration)) continue;
-      const name = declarationName(declaration);
+function isImportBinding(node) {
+  return ts.isImportSpecifier(node.parent) || ts.isImportClause(node.parent) || ts.isNamespaceImport(node.parent);
+}
+
+function symbolMatches(symbol, compiled, checker, source, followValues, depth = 0) {
+  const resolved = resolveAlias(symbol, checker);
+  if (!resolved || depth > MAX_ALIAS_DEPTH) return [];
+  const matches = [];
+  for (const declaration of resolved.declarations ?? []) {
+    if (isAmbient(declaration)) {
       const owner = ownerOf(declaration);
-      const target = targets.find((candidate) => candidate.name === name && candidate.owners.includes(owner));
-      if (target) return target;
+      for (const entry of compiled.symbols.get(declarationName(declaration)) ?? []) if (entry.owners.has(owner)) matches.push({ entry, owner });
+      continue;
     }
-    return null;
-  };
+    const value = followValues && declaration.getSourceFile() !== source ? aliasedValue(declaration) : null;
+    if (value) matches.push(...symbolMatches(checker.getSymbolAtLocation(value), compiled, checker, source, followValues, depth + 1));
+  }
+  return matches;
 }
 
 function stringKeys(node, checker) {
@@ -113,20 +168,21 @@ function stringKeys(node, checker) {
   return parts.every((part) => part.isStringLiteral()) ? parts.map((part) => part.value) : [];
 }
 
+function propertyKeys(name, checker) {
+  if (!name) return [];
+  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) return [name.text];
+  return ts.isComputedPropertyName(name) ? stringKeys(name.expression, checker) : [];
+}
+
 function propertiesOf(type, keys, checker) {
+  if (!type) return [];
   const apparent = checker.getApparentType(checker.getNonNullableType(type));
   return keys.map((key) => checker.getPropertyOfType(apparent, key)).filter(Boolean);
 }
 
-function calleeParts(call) {
-  const callee = withoutTransparentWrappers(call.expression);
-  if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(withoutTransparentWrappers(callee.expression))) return null;
-  return { owner: withoutTransparentWrappers(callee.expression).text, method: callee.name.text };
-}
-
 function isGlobalNamed(expression, name, checker) {
   const target = withoutTransparentWrappers(expression);
-  if (!ts.isIdentifier(target) || target.text !== name) return false;
+  if (!target || !ts.isIdentifier(target) || target.text !== name) return false;
   const symbol = checker.getSymbolAtLocation(target);
   if (!symbol) return false;
   const declarations = symbol.declarations ?? [];
@@ -134,29 +190,212 @@ function isGlobalNamed(expression, name, checker) {
   return declarations.some((declaration) => isAmbient(declaration) && ownerOf(declaration) === "global");
 }
 
+function globalCall(call, checker) {
+  const callee = withoutTransparentWrappers(call.expression);
+  if (!ts.isPropertyAccessExpression(callee)) return null;
+  const owner = withoutTransparentWrappers(callee.expression);
+  if (!ts.isIdentifier(owner) || !isGlobalNamed(owner, owner.text, checker)) return null;
+  return { owner: owner.text, method: callee.name.text };
+}
+
 function insideTypeNode(node) {
   for (let current = node.parent; current; current = current.parent) {
-    if (ts.isTypeNode(current) || (ts.isExpressionWithTypeArguments(current) && ts.isHeritageClause(current.parent) && current.parent.token === ts.SyntaxKind.ImplementsKeyword)) return true;
+    if (ts.isTypeNode(current)) return true;
+    if (ts.isExpressionWithTypeArguments(current) && ts.isHeritageClause(current.parent) && current.parent.token === ts.SyntaxKind.ImplementsKeyword) return true;
     if (ts.isStatement(current) || ts.isSourceFile(current)) return false;
   }
   return false;
 }
 
-function skipParentheses(node) {
-  let current = node;
-  while (ts.isParenthesizedExpression(current.parent) || ts.isNonNullExpression(current.parent) || ts.isAsExpression(current.parent) || ts.isSatisfiesExpression(current.parent)) current = current.parent;
-  return current;
-}
-
 function isAssignmentTarget(node) {
-  const current = skipParentheses(node);
+  const current = outermostTransparentWrapper(node);
   const parent = current.parent;
-  if (ts.isBinaryExpression(parent)) return parent.left === current && ASSIGNMENT_OPERATORS.has(parent.operatorToken.kind);
+  if (ts.isBinaryExpression(parent)) return parent.left === current && isAssignmentOperator(parent.operatorToken.kind);
+  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) return parent.operator === ts.SyntaxKind.PlusPlusToken || parent.operator === ts.SyntaxKind.MinusMinusToken;
   if (ts.isPropertyAssignment(parent) && parent.initializer === current) return isAssignmentTarget(parent.parent);
   if (ts.isShorthandPropertyAssignment(parent)) return isAssignmentTarget(parent.parent);
   if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent) || ts.isSpreadAssignment(parent)) return isAssignmentTarget(parent);
   if (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) return parent.initializer === current;
   return false;
+}
+
+function isPassedAsArgument(expression) {
+  const call = expression.parent;
+  if (!(ts.isCallExpression(call) || ts.isNewExpression(call)) || !call.arguments?.includes(expression)) return false;
+  const callee = withoutTransparentWrappers(call.expression);
+  if (!ts.isPropertyAccessExpression(callee)) return true;
+  if (FUNCTION_FORWARDERS.includes(callee.name.text)) return false;
+  const owner = withoutTransparentWrappers(callee.expression);
+  return !(ts.isIdentifier(owner) && ["Reflect", "Object", "Promise"].includes(owner.text));
+}
+
+export function isInjectionPosition(node) {
+  const reference = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
+  const outer = outermostTransparentWrapper(reference);
+  const parent = outer.parent;
+  if (ts.isParameter(parent)) return parent.initializer === outer;
+  if (ts.isBindingElement(parent)) return parent.initializer === outer && ts.isParameter(ts.walkUpBindingElementsAndPatterns(parent));
+  if (ts.isBinaryExpression(parent)) return parent.right === outer && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind);
+  if (ts.isConditionalExpression(parent)) return parent.condition !== outer;
+  if (ts.isTypeOfExpression(parent)) return true;
+  if ((ts.isPropertyAssignment(parent) && parent.initializer === outer) || (ts.isShorthandPropertyAssignment(parent) && parent.name === outer)) {
+    return isPassedAsArgument(outermostTransparentWrapper(parent.parent));
+  }
+  return isPassedAsArgument(outer);
+}
+
+function identifierSite(node, checker) {
+  if (insideTypeNode(node)) return null;
+  const parent = node.parent;
+  if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) return { node, symbol: checker.getShorthandAssignmentValueSymbol(parent), writes: isAssignmentTarget(parent.parent) };
+  if (ts.isBindingElement(parent) && (parent.propertyName === node || parent.name === node)) return null;
+  if (ts.isJsxAttribute(parent) || ((ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)) return null;
+  const writes = ts.isPropertyAccessExpression(parent) && parent.name === node ? isAssignmentTarget(parent) : isAssignmentTarget(node);
+  return { node, symbol: checker.getSymbolAtLocation(node), writes };
+}
+
+function typedPropertySites(node, type, keys, writes, checker) {
+  return propertiesOf(type, keys, checker).map((symbol) => ({ node, symbol, writes }));
+}
+
+function destructuringSourceType(pattern, checker) {
+  const current = outermostTransparentWrapper(pattern);
+  const parent = current.parent;
+  if (ts.isBinaryExpression(parent) && parent.left === current) return checker.getTypeAtLocation(parent.right);
+  if (ts.isForOfStatement(parent)) return checker.getIndexTypeOfType(checker.getTypeAtLocation(parent.expression), ts.IndexKind.Number);
+  return undefined;
+}
+
+function objectLiteralSites(node, names, checker) {
+  const named = node.properties.filter((property) => property.name && propertyKeys(property.name, checker).some((key) => names.has(key)));
+  if (named.length === 0) return [];
+  const destructured = isAssignmentTarget(node);
+  const type = destructured ? destructuringSourceType(node, checker) : checker.getContextualType(node, ts.ContextFlags.IgnoreNodeInferences);
+  return named.flatMap((property) => typedPropertySites(property, type, propertyKeys(property.name, checker), !destructured, checker));
+}
+
+function keyedCallSites(node, checker) {
+  const call = globalCall(node, checker);
+  if (!call || node.arguments.length < 2) return [];
+  const access = KEYED_CALLS[call.owner]?.[call.method];
+  if (access) return typedPropertySites(node, checker.getTypeAtLocation(node.arguments[0]), stringKeys(node.arguments[1], checker), access === "write", checker);
+  if (!BAG_CALLS[call.owner]?.includes(call.method)) return [];
+  const targetType = checker.getTypeAtLocation(node.arguments[0]);
+  return node.arguments.slice(1).flatMap((argument) => {
+    const value = withoutTransparentWrappers(argument);
+    const keys = ts.isObjectLiteralExpression(value)
+      ? value.properties.flatMap((property) => propertyKeys(property.name, checker))
+      : checker.getPropertiesOfType(checker.getTypeAtLocation(value)).map((property) => property.name);
+    return typedPropertySites(node, targetType, keys, true, checker);
+  });
+}
+
+function symbolSite(node, names, checker) {
+  if (ts.isIdentifier(node)) {
+    const site = identifierSite(node, checker);
+    return site ? [site] : [];
+  }
+  if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && names.has(node.name.text)) {
+    return typedPropertySites(node, checker.getContextualType(node.parent, ts.ContextFlags.IgnoreNodeInferences), [node.name.text], true, checker);
+  }
+  if (ts.isJsxSpreadAttribute(node)) {
+    const props = checker.getTypeAtLocation(node.expression);
+    const keys = checker.getPropertiesOfType(checker.getApparentType(props)).filter((property) => names.has(property.name) && !(property.flags & ts.SymbolFlags.Optional)).map((property) => property.name);
+    return typedPropertySites(node, checker.getContextualType(node.parent, ts.ContextFlags.IgnoreNodeInferences), keys, true, checker);
+  }
+  if (ts.isElementAccessExpression(node)) return typedPropertySites(node, checker.getTypeAtLocation(node.expression), stringKeys(node.argumentExpression, checker), isAssignmentTarget(node), checker);
+  if (ts.isObjectBindingPattern(node)) {
+    const type = checker.getTypeAtLocation(node);
+    return node.elements.flatMap((element) => typedPropertySites(element, type, propertyKeys(element.propertyName ?? element.name, checker), false, checker));
+  }
+  if (ts.isObjectLiteralExpression(node)) return objectLiteralSites(node, names, checker);
+  if (ts.isCallExpression(node)) return keyedCallSites(node, checker);
+  return [];
+}
+
+function propertyKeySites(node, compiled, checker) {
+  if (!(ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node) || ts.isMethodDeclaration(node)) || !ts.isObjectLiteralExpression(node.parent)) return [];
+  return propertyKeys(node.name, checker).flatMap((key) => (compiled.propertyKeys.get(key) ?? []).map((entry) => ({ node, entry, owner: "property-key" })));
+}
+
+function attributeSites(node, compiled) {
+  if (!ts.isCallExpression(node)) return [];
+  const callee = withoutTransparentWrappers(node.expression);
+  const index = ts.isPropertyAccessExpression(callee) ? ATTRIBUTE_SETTERS[callee.name.text] : undefined;
+  const argument = index === undefined ? undefined : node.arguments[index] && withoutTransparentWrappers(node.arguments[index]);
+  if (!argument || !ts.isStringLiteralLike(argument)) return [];
+  return (compiled.attributes.get(argument.text.toLowerCase()) ?? []).map((entry) => ({ node, entry }));
+}
+
+function moduleSpecifierSites(node, compiled) {
+  let specifier;
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) specifier = node.moduleSpecifier;
+  else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) specifier = node.arguments[0];
+  if (!specifier || !ts.isStringLiteralLike(specifier)) return [];
+  return (compiled.specifiers.get(specifier.text) ?? []).map((entry) => ({ node, entry }));
+}
+
+function isUnresolvedGlobal(expression, name, checker) {
+  const value = withoutTransparentWrappers(expression);
+  const fromGlobal = (object) => isGlobalNamed(object, "globalThis", checker) || isGlobalNamed(object, "self", checker);
+  if (ts.isPropertyAccessExpression(value)) return value.name.text === name && fromGlobal(value.expression);
+  if (ts.isElementAccessExpression(value)) return stringKeys(value.argumentExpression, checker).includes(name) && fromGlobal(value.expression);
+  if (ts.isCallExpression(value)) {
+    const call = globalCall(value, checker);
+    return call?.owner === "Reflect" && call.method === "get" && fromGlobal(value.arguments[0]) && stringKeys(value.arguments[1], checker).includes(name);
+  }
+  return ts.isIdentifier(value) && value.text === name && checker.getSymbolAtLocation(value) === undefined;
+}
+
+function readsUnresolvedGlobal(node, entry, checker) {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text === entry.name && isUnresolvedGlobal(node.expression, entry.object, checker);
+  if (ts.isElementAccessExpression(node)) return stringKeys(node.argumentExpression, checker).includes(entry.name) && isUnresolvedGlobal(node.expression, entry.object, checker);
+  if (!ts.isVariableDeclaration(node) || !ts.isObjectBindingPattern(node.name) || !node.initializer || !isUnresolvedGlobal(node.initializer, entry.object, checker)) return false;
+  return node.name.elements.some((element) => propertyKeys(element.propertyName ?? element.name, checker).includes(entry.name));
+}
+
+function unresolvedGlobalSites(node, compiled, checker) {
+  return compiled.unresolved.filter((entry) => readsUnresolvedGlobal(node, entry, checker)).map((entry) => ({ node, entry }));
+}
+
+function isDateSignature(declaration, construct) {
+  if (!declaration || !isAmbient(declaration) || !ts.isInterfaceDeclaration(declaration.parent) || declaration.parent.name.text !== "DateConstructor") return false;
+  return declaration.kind === (construct ? ts.SyntaxKind.ConstructSignature : ts.SyntaxKind.CallSignature);
+}
+
+function hasDateSignature(type, construct) {
+  return (construct ? type.getConstructSignatures() : type.getCallSignatures()).some((signature) => isDateSignature(signature.declaration, construct));
+}
+
+function minimumLength(node, checker) {
+  const value = withoutTransparentWrappers(node);
+  if (ts.isArrayLiteralExpression(value)) return value.elements.filter((element) => !ts.isSpreadElement(element)).length;
+  const type = checker.getTypeAtLocation(value);
+  return checker.isTupleType(type) ? type.target.minLength : 0;
+}
+
+function mayBeEmptyArguments(argumentsList, checker) {
+  return (argumentsList ?? []).every((argument) => ts.isSpreadElement(argument) && minimumLength(argument.expression, checker) === 0);
+}
+
+function zeroArgumentDateSite(node, checker) {
+  if (ts.isNewExpression(node) || (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword)) {
+    return mayBeEmptyArguments(node.arguments, checker) && isDateSignature(checker.getResolvedSignature(node)?.declaration, true);
+  }
+  if (!ts.isCallExpression(node)) return false;
+  if (isDateSignature(checker.getResolvedSignature(node)?.declaration, false)) return true;
+  const call = globalCall(node, checker);
+  if (call?.owner === "Reflect") {
+    const type = node.arguments[0] && checker.getTypeAtLocation(node.arguments[0]);
+    if (call.method === "apply") return Boolean(type) && hasDateSignature(type, false);
+    return call.method === "construct" && Boolean(type) && hasDateSignature(type, true) && (!node.arguments[1] || minimumLength(node.arguments[1], checker) === 0);
+  }
+  const callee = withoutTransparentWrappers(node.expression);
+  return ts.isPropertyAccessExpression(callee) && FUNCTION_FORWARDERS.includes(callee.name.text) && hasDateSignature(checker.getTypeAtLocation(callee.expression), false);
+}
+
+function zeroArgumentDateSites(node, compiled, checker) {
+  return compiled.dates.length > 0 && zeroArgumentDateSite(node, checker) ? compiled.dates.map((entry) => ({ node, entry })) : [];
 }
 
 function lineAt(source, node) {
@@ -165,326 +404,37 @@ function lineAt(source, node) {
   return { line: line + 1, text: source.text.slice(starts[line], starts[line + 1] ?? source.text.length).trim() };
 }
 
-function propertyKeyText(name) {
-  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) return name.text;
-  return null;
+function isReported(site, entry) {
+  if (entry.use === "write") return site.writes;
+  if (entry.use === "inject") return !isInjectionPosition(site.node);
+  return true;
 }
 
-function referenceSites(source, checker, names) {
-  const sites = [];
-  const named = (key) => key === null || names.has(key);
-  const add = (node, symbol, writes) => sites.push({ node, symbol, writes });
-  walk(source, (node) => {
-    if (ts.isIdentifier(node) && !insideTypeNode(node)) {
-      const parent = node.parent;
-      if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) {
-        add(node, checker.getShorthandAssignmentValueSymbol(parent), false);
-        if (ts.isObjectLiteralExpression(parent.parent)) {
-          const contextual = names.has(node.text) ? checker.getContextualType(parent.parent, ts.ContextFlags.IgnoreNodeInferences) : undefined;
-          if (contextual) for (const symbol of propertiesOf(contextual, [node.text], checker)) add(node, symbol, !isAssignmentTarget(parent.parent));
-        }
-        return;
-      }
-      if (ts.isBindingElement(parent) && (parent.propertyName === node || (parent.name === node && !parent.propertyName))) return;
-      if ((ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent)) && parent.name === node) return;
-      const symbol = checker.getSymbolAtLocation(node);
-      const writes = ts.isPropertyAccessExpression(parent) && parent.name === node ? isAssignmentTarget(parent) : ts.isJsxAttribute(parent) || isAssignmentTarget(node);
-      add(node, symbol, writes);
-      return;
-    }
-    if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) {
-      if (!names.has(node.name.text)) return;
-      const props = checker.getContextualType(node.parent, ts.ContextFlags.IgnoreNodeInferences);
-      if (props) for (const symbol of propertiesOf(props, [node.name.text], checker)) add(node, symbol, true);
-      return;
-    }
-    if (ts.isElementAccessExpression(node)) {
-      const keys = stringKeys(node.argumentExpression, checker);
-      for (const symbol of propertiesOf(checker.getTypeAtLocation(node.expression), keys, checker)) add(node, symbol, isAssignmentTarget(node));
-      return;
-    }
-    if (ts.isObjectBindingPattern(node)) {
-      const type = checker.getTypeAtLocation(node);
-      for (const element of node.elements) {
-        for (const symbol of propertiesOf(type, bindingKey(element, checker), checker)) add(element, symbol, false);
-      }
-      return;
-    }
-    if (ts.isObjectLiteralExpression(node)) {
-      if (!node.properties.some((property) => property.name && named(propertyKeyText(property.name)))) return;
-      const destructured = isAssignmentTarget(node);
-      const sourceType = destructured ? destructuringSource(node, checker) : checker.getContextualType(node, ts.ContextFlags.IgnoreNodeInferences);
-      if (!sourceType) return;
-      for (const property of node.properties) {
-        const shorthand = destructured && ts.isShorthandPropertyAssignment(property);
-        if (!shorthand && !ts.isPropertyAssignment(property) && !ts.isMethodDeclaration(property)) continue;
-        const key = propertyKeyText(property.name);
-        if (!named(key)) continue;
-        const keys = key !== null ? [key] : ts.isComputedPropertyName(property.name) ? stringKeys(property.name.expression, checker) : [];
-        for (const symbol of propertiesOf(sourceType, keys, checker)) add(property, symbol, !destructured);
-      }
-      return;
-    }
-    if (ts.isCallExpression(node)) {
-      const parts = calleeParts(node);
-      if (!parts || !isGlobalNamed(withoutTransparentWrappers(node.expression).expression, parts.owner, checker)) return;
-      const keyed = PROPERTY_KEY_CALLS[parts.owner]?.[parts.method];
-      if (keyed && node.arguments.length >= 2) {
-        for (const symbol of propertiesOf(checker.getTypeAtLocation(node.arguments[0]), stringKeys(node.arguments[1], checker), checker)) add(node, symbol, keyed === "write");
-      }
-      const bag = PROPERTY_BAG_CALLS[parts.owner]?.[parts.method];
-      if (bag && node.arguments.length >= 2) {
-        const targetType = checker.getTypeAtLocation(node.arguments[0]);
-        for (const argument of node.arguments.slice(1)) {
-          const literal = withoutTransparentWrappers(argument);
-          const keys = ts.isObjectLiteralExpression(literal)
-            ? literal.properties.map((property) => (property.name ? propertyKeyText(property.name) : null)).filter((key) => key !== null)
-            : checker.getPropertiesOfType(checker.getTypeAtLocation(literal)).map((property) => property.name);
-          for (const symbol of propertiesOf(targetType, keys, checker)) add(node, symbol, true);
-        }
-      }
-    }
-  });
-  return sites;
-}
-
-function destructuringSource(pattern, checker) {
-  let current = skipParentheses(pattern);
-  const parent = current.parent;
-  if (ts.isBinaryExpression(parent) && parent.left === current) return checker.getTypeAtLocation(parent.right);
-  if (ts.isForOfStatement(parent)) return checker.getIndexTypeOfType(checker.getTypeAtLocation(parent.expression), ts.IndexKind.Number) ?? null;
-  return null;
-}
-
-function invocationSites(source) {
-  const sites = [];
-  walk(source, (node) => {
-    if (ts.isCallExpression(node)) {
-      const callee = withoutTransparentWrappers(node.expression);
-      if (ts.isPropertyAccessExpression(callee) && ["call", "apply"].includes(callee.name.text)) sites.push({ node, value: callee.expression });
-      else sites.push({ node, value: node.expression });
-      const parts = calleeParts(node);
-      if (parts?.owner === "Reflect" && parts.method === "apply" && node.arguments[0]) sites.push({ node, value: node.arguments[0] });
-    }
-    if (ts.isTaggedTemplateExpression(node)) sites.push({ node, value: node.tag });
-  });
-  return sites;
-}
-
-function valueReachesTarget(expression, matches, checker, depth = 0) {
-  if (!expression || depth > MAX_FOLLOW_DEPTH) return false;
-  const value = withoutTransparentWrappers(expression);
-  const next = (candidate) => valueReachesTarget(candidate, matches, checker, depth + 1);
-  if (ts.isBinaryExpression(value)) {
-    const operator = value.operatorToken.kind;
-    if (operator === ts.SyntaxKind.CommaToken || operator === ts.SyntaxKind.AmpersandAmpersandToken || ASSIGNMENT_OPERATORS.has(operator)) return next(value.right);
-    if (operator === ts.SyntaxKind.QuestionQuestionToken || operator === ts.SyntaxKind.BarBarToken) return next(value.left);
-    return false;
-  }
-  if (ts.isConditionalExpression(value)) return next(value.whenTrue) || next(value.whenFalse);
-  if (ts.isElementAccessExpression(value)) {
-    return propertiesOf(checker.getTypeAtLocation(value.expression), stringKeys(value.argumentExpression, checker), checker).some((symbol) => matches(symbol, checker))
-      || followSymbol(checker.getSymbolAtLocation(value.argumentExpression), next, matches, checker);
-  }
-  if (ts.isCallExpression(value)) {
-    const callee = withoutTransparentWrappers(value.expression);
-    if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind") return next(callee.expression);
-    const parts = calleeParts(value);
-    if (parts?.owner === "Reflect" && parts.method === "get" && value.arguments.length >= 2) {
-      return propertiesOf(checker.getTypeAtLocation(value.arguments[0]), stringKeys(value.arguments[1], checker), checker).some((symbol) => matches(symbol, checker));
-    }
-    const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(callee) ? callee.name : callee);
-    const resolved = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-    for (const declaration of resolved?.declarations ?? []) {
-      const fn = ts.isVariableDeclaration(declaration) ? withoutTransparentWrappers(declaration.initializer) : declaration;
-      if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn)) && returnedExpressions(fn).some(next)) return true;
-    }
-    return false;
-  }
-  if (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value)) {
-    const name = ts.isPropertyAccessExpression(value) ? value.name : value;
-    const symbol = ts.isShorthandPropertyAssignment(value.parent) ? checker.getShorthandAssignmentValueSymbol(value.parent) : checker.getSymbolAtLocation(name);
-    if (matches(symbol, checker)) return true;
-    return followSymbol(symbol, next, matches, checker);
-  }
-  return false;
-}
-
-const assignmentIndex = new WeakMap();
-
-function assignmentsIn(source, checker) {
-  if (assignmentIndex.has(source)) return assignmentIndex.get(source);
-  const index = new Map();
-  const record = (target, value) => {
-    const symbol = checker.getSymbolAtLocation(target);
-    if (symbol) index.set(symbol, [...(index.get(symbol) ?? []), value]);
-  };
-  const recordPattern = (pattern, sourceExpression) => {
-    for (const property of pattern.properties) {
-      const key = property.name ? propertyKeyText(property.name) : null;
-      if (key === null) continue;
-      const target = ts.isShorthandPropertyAssignment(property) ? property.name : ts.isPropertyAssignment(property) ? withoutTransparentWrappers(property.initializer) : null;
-      if (target && ts.isIdentifier(target)) record(target, { from: sourceExpression, key });
-    }
-  };
-  walk(source, (node) => {
-    if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return;
-    const left = withoutTransparentWrappers(node.left);
-    if (ts.isIdentifier(left)) record(left, { value: node.right });
-    if (ts.isObjectLiteralExpression(left)) recordPattern(left, node.right);
-  });
-  assignmentIndex.set(source, index);
-  return index;
-}
-
-function followSymbol(symbol, next, matches, checker) {
-  if (!symbol) return false;
-  const resolved = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-  for (const declaration of resolved.declarations ?? []) {
-    for (const assignment of assignmentsIn(declaration.getSourceFile(), checker).get(resolved) ?? []) {
-      if (assignment.value && next(assignment.value)) return true;
-      if (assignment.from && propertiesOf(checker.getTypeAtLocation(assignment.from), [assignment.key], checker).some((property) => matches(property, checker))) return true;
-    }
-    if (ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) && declaration.initializer && next(declaration.initializer)) return true;
-    if ((ts.isPropertyAssignment(declaration) || ts.isPropertyDeclaration(declaration)) && declaration.initializer && next(declaration.initializer)) return true;
-    if (ts.isShorthandPropertyAssignment(declaration) && next(declaration.name)) return true;
-    if (ts.isBindingElement(declaration) && bindingReachesTarget(declaration, next, matches, checker)) return true;
-  }
-  return false;
-}
-
-function bindingKey(element, checker) {
-  if (element.propertyName) {
-    const key = propertyKeyText(element.propertyName);
-    if (key !== null) return [key];
-    return ts.isComputedPropertyName(element.propertyName) ? stringKeys(element.propertyName.expression, checker) : [];
-  }
-  return ts.isIdentifier(element.name) ? [element.name.text] : [];
-}
-
-function bindingReachesTarget(element, next, matches, checker) {
-  if (!ts.isObjectBindingPattern(element.parent)) return false;
-  const keys = bindingKey(element, checker);
-  if (propertiesOf(checker.getTypeAtLocation(element.parent), keys, checker).some((symbol) => matches(symbol, checker))) return true;
-  const container = element.parent.parent;
-  if (!ts.isVariableDeclaration(container) || !container.initializer) return false;
-  const source = withoutTransparentWrappers(container.initializer);
-  if (!ts.isObjectLiteralExpression(source)) return false;
-  const property = source.properties.find((candidate) => candidate.name && keys.includes(propertyKeyText(candidate.name)));
-  if (property && ts.isPropertyAssignment(property)) return next(property.initializer);
-  if (property && ts.isShorthandPropertyAssignment(property)) return next(property.name);
-  return false;
-}
-
-function isDateConstructorSignature(declaration, wantsConstruct) {
-  if (!declaration || !isAmbient(declaration)) return false;
-  const kind = wantsConstruct ? ts.SyntaxKind.ConstructSignature : ts.SyntaxKind.CallSignature;
-  return declaration.kind === kind && ownerOf(declaration) === "DateConstructor" && ts.isInterfaceDeclaration(declaration.parent);
-}
-
-function dateType(type) {
-  return (wantsConstruct) => (wantsConstruct ? type.getConstructSignatures() : type.getCallSignatures()).some((signature) => isDateConstructorSignature(signature.declaration, wantsConstruct));
-}
-
-function emptyArguments(node) {
-  if (!node) return true;
-  const value = withoutTransparentWrappers(node);
-  return ts.isArrayLiteralExpression(value) ? value.elements.length === 0 : !ts.isArrayLiteralExpression(value);
-}
-
-function zeroArgumentDateSites(source, checker) {
-  const sites = [];
-  walk(source, (node) => {
-    if (ts.isNewExpression(node) && (node.arguments?.length ?? 0) === 0) {
-      if (isDateConstructorSignature(checker.getResolvedSignature(node)?.declaration, true)) sites.push(node);
-      return;
-    }
-    if (!ts.isCallExpression(node)) return;
-    if (isDateConstructorSignature(checker.getResolvedSignature(node)?.declaration, false)) {
-      sites.push(node);
-      return;
-    }
-    const callee = withoutTransparentWrappers(node.expression);
-    if (ts.isPropertyAccessExpression(callee) && ["call", "apply", "bind"].includes(callee.name.text) && dateType(checker.getTypeAtLocation(callee.expression))(false)) {
-      sites.push(node);
-      return;
-    }
-    const parts = calleeParts(node);
-    if (parts?.owner !== "Reflect" || !isGlobalNamed(callee.expression, "Reflect", checker) || !node.arguments[0]) return;
-    const isDate = dateType(checker.getTypeAtLocation(node.arguments[0]));
-    if (parts.method === "construct" && isDate(true) && emptyArguments(node.arguments[1])) sites.push(node);
-    if (parts.method === "apply" && isDate(false)) sites.push(node);
-  });
-  return sites;
-}
-
-function isUnresolvedGlobal(expression, name, checker) {
-  const value = withoutTransparentWrappers(expression);
-  if (ts.isPropertyAccessExpression(value) && value.name.text === name) return isGlobalNamed(value.expression, "globalThis", checker) || isGlobalNamed(value.expression, "self", checker);
-  return ts.isIdentifier(value) && value.text === name && checker.getSymbolAtLocation(value) === undefined;
-}
-
-function unresolvedGlobalSites(source, target, checker) {
-  const sites = [];
-  const object = target.unresolvedGlobal;
-  walk(source, (node) => {
-    if (ts.isPropertyAccessExpression(node) && node.name.text === target.name && isUnresolvedGlobal(node.expression, object, checker)) sites.push(node);
-    if (ts.isElementAccessExpression(node) && stringKeys(node.argumentExpression, checker).includes(target.name) && isUnresolvedGlobal(node.expression, object, checker)) sites.push(node);
-    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && isUnresolvedGlobal(node.initializer, object, checker)) {
-      if (node.name.elements.some((element) => bindingKey(element, checker).includes(target.name))) sites.push(node);
-    }
-  });
-  return sites;
-}
-
-function moduleSpecifierSites(source, specifiers) {
-  const sites = [];
-  walk(source, (node) => {
-    const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
-      : ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require")) ? node.arguments[0]
-      : undefined;
-    if (specifier && ts.isStringLiteralLike(specifier) && specifiers.includes(specifier.text)) sites.push(node);
-  });
-  return sites;
-}
-
-export function findingsInSource(source, rule, checker) {
-  const matches = targetMatcher(rule);
+export function findingsInSource(source, compiled, checker, applies = () => true) {
   const found = new Map();
-  const report = (node, target) => {
-    const at = lineAt(source, node);
-    const key = `${at.line}:${node.getStart(source)}:${target}`;
-    if (!found.has(key)) found.set(key, { ...at, target });
+  const report = (node, entry, owner = null) => {
+    if (!applies(entry.id)) return;
+    const key = `${entry.id}:${node.getStart(source)}:${entry.name}`;
+    if (!found.has(key)) found.set(key, { rule: entry.id, ...lineAt(source, node), target: entry.name, owner });
   };
-  const byUse = (use) => rule.targets.some((target) => target.use === use);
-  if (byUse("reference") || byUse("write")) {
-    for (const { node, symbol, writes } of referenceSites(source, checker, new Set(rule.targets.map((target) => target.name).filter(Boolean)))) {
-      const target = matches(symbol, checker);
-      if (!target || target.use === "invoke") continue;
-      if (target.use === "write" && !writes) continue;
-      report(node, target.name);
+  const names = new Set(compiled.symbols.keys());
+  walk(source, (node) => {
+    for (const site of symbolSite(node, names, checker)) {
+      for (const { entry, owner } of symbolMatches(site.symbol, compiled, checker, source, !isImportBinding(site.node))) if (isReported(site, entry)) report(site.node, entry, owner);
     }
-  }
-  if (byUse("invoke")) {
-    const invokeOnly = { ...rule, targets: rule.targets.filter((target) => target.use === "invoke") };
-    const invokes = targetMatcher(invokeOnly);
-    for (const { node, value } of invocationSites(source)) {
-      if (valueReachesTarget(value, invokes, checker)) report(node, invokeOnly.targets.map((target) => target.name).join("・"));
-    }
-  }
-  for (const target of rule.targets.filter((candidate) => typeof candidate.unresolvedGlobal === "string")) {
-    for (const node of unresolvedGlobalSites(source, target, checker)) report(node, `${target.unresolvedGlobal}.${target.name}`);
-  }
-  const specifiers = rule.targets.filter((target) => typeof target.moduleSpecifier === "string").map((target) => target.moduleSpecifier);
-  if (specifiers.length > 0) for (const node of moduleSpecifierSites(source, specifiers)) report(node, "import");
-  if (rule.targets.some((target) => target.zeroArgumentDate === true)) {
-    for (const node of zeroArgumentDateSites(source, checker)) report(node, "Date()");
-  }
+    const others = [propertyKeySites(node, compiled, checker), attributeSites(node, compiled), moduleSpecifierSites(node, compiled), unresolvedGlobalSites(node, compiled, checker), zeroArgumentDateSites(node, compiled, checker)];
+    for (const { node: at, entry, owner } of others.flat()) report(at, entry, owner);
+  });
   return [...found.values()].toSorted((left, right) => left.line - right.line);
 }
 
+const globCache = new Map();
+
 function matchesAny(file, globs = []) {
-  return globs.some((glob) => globToRegExp(glob).test(file));
+  return globs.some((glob) => {
+    if (!globCache.has(glob)) globCache.set(glob, globToRegExp(glob));
+    return globCache.get(glob).test(file);
+  });
 }
 
 export function ruleAppliesTo(rule, file, scope) {
@@ -498,15 +448,15 @@ function compilerHost(options, virtualFiles) {
   const host = ts.createCompilerHost(options, true);
   const readFile = host.readFile.bind(host);
   const fileExists = host.fileExists.bind(host);
+  const directoryExists = host.directoryExists?.bind(host);
   const getSourceFile = host.getSourceFile.bind(host);
   host.readFile = (name) => virtualFiles.get(name) ?? readFile(name);
   host.fileExists = (name) => virtualFiles.has(name) || fileExists(name);
+  host.directoryExists = (name) => [...virtualFiles.keys()].some((file) => file.startsWith(`${name}${path.sep}`)) || (directoryExists ? directoryExists(name) : true);
   host.getSourceFile = (name, languageVersion, onError, shouldCreate) => {
     const text = virtualFiles.get(name);
     return text === undefined ? getSourceFile(name, languageVersion, onError, shouldCreate) : ts.createSourceFile(name, text, languageVersion, true);
   };
-  const directoryExists = host.directoryExists?.bind(host);
-  host.directoryExists = (name) => [...virtualFiles.keys()].some((file) => file.startsWith(`${name}${path.sep}`)) || (directoryExists ? directoryExists(name) : true);
   host.useSourceOfProjectReferenceRedirect = () => true;
   return host;
 }
@@ -518,12 +468,12 @@ export function createProjectProgram(root, project, virtualFiles = new Map()) {
   const parsed = ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(configPath), undefined, configPath);
   const directory = `${path.join(root, project)}${path.sep}`;
   const extra = [...virtualFiles.keys()].filter((name) => name.startsWith(directory));
-  const options = { ...parsed.options, noEmit: true, composite: false, declaration: false, declarationMap: false, sourceMap: false, incremental: false };
-  delete options.tsBuildInfoFile;
+  const { tsBuildInfoFile: _buildInfo, ...options } = { ...parsed.options, noEmit: true, composite: false, declaration: false, declarationMap: false, sourceMap: false, incremental: false };
   return ts.createProgram({ rootNames: [...parsed.fileNames, ...extra], options, projectReferences: parsed.projectReferences, host: compilerHost(options, virtualFiles) });
 }
 
-export function check({ root, rules = loadRules(root), scope, projects = PROJECTS, virtualFiles = new Map(), files }) {
+export function check({ root, config = loadConfig(root), scope, projects = PROJECTS, virtualFiles = new Map(), files }) {
+  const compiled = compile(config);
   const findings = [];
   const covered = new Set();
   for (const project of projects) {
@@ -535,48 +485,48 @@ export function check({ root, rules = loadRules(root), scope, projects = PROJECT
       const file = path.relative(root, source.fileName).split(path.sep).join("/");
       if (covered.has(file) || (files && !files.has(file))) continue;
       covered.add(file);
-      for (const [id, rule] of Object.entries(rules)) {
-        if (!ruleAppliesTo(rule, file, scope)) continue;
-        for (const finding of findingsInSource(source, rule, checker)) findings.push({ rule: id, file, ...finding });
-      }
+      const applicable = new Set(Object.entries(config.rules).filter(([, rule]) => ruleAppliesTo(rule, file, scope)).map(([id]) => id));
+      if (applicable.size === 0) continue;
+      for (const finding of findingsInSource(source, compiled, checker, (id) => applicable.has(id))) findings.push({ file, ...finding });
     }
   }
   return { findings, covered };
 }
 
-export function uncoveredFiles(candidates, rules, scope, covered) {
-  return candidates.filter((file) => Object.values(rules).some((rule) => ruleAppliesTo(rule, file, scope)) && !covered.has(file));
+export function uncoveredFiles(candidates, config, scope, covered) {
+  return candidates.filter((file) => Object.values(config.rules).some((rule) => ruleAppliesTo(rule, file, scope)) && !covered.has(file));
 }
 
 export function harnessScope(root) {
-  const config = JSON.parse(readFileSync(path.join(root, "harness.config.json"), "utf8"));
-  return { include: config.include, exclude: config.exclude };
+  const { include, exclude } = JSON.parse(readFileSync(path.join(root, "harness.config.json"), "utf8"));
+  return { include, exclude };
+}
+
+export function repositoryFiles(root) {
+  return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
 }
 
 export function run({ root = process.cwd(), log = console.log, candidates } = {}) {
-  const rules = loadRules(root);
-  const problems = ruleProblems(rules);
+  const config = loadConfig(root);
+  const problems = configProblems(config);
   if (problems.length > 0) {
     for (const problem of problems) log(`✖ ${problem}`);
     return 1;
   }
   const scope = harnessScope(root);
-  const { findings, covered } = check({ root, rules, scope });
-  const missing = uncoveredFiles(candidates ?? [], rules, scope, covered);
+  const { findings, covered } = check({ root, config, scope });
+  const missing = uncoveredFiles(candidates ?? repositoryFiles(root), config, scope, covered);
   for (const file of missing) log(`✖ ${file} はどの tsconfig にも入っておらず、型で参照先を確かめられない。tsconfig の include に入れる。`);
-  const byRule = Map.groupBy(findings, (finding) => finding.rule);
-  for (const [id, hits] of byRule) {
+  for (const [id, hits] of Map.groupBy(findings, (finding) => finding.rule)) {
     log(`\n✖ [${id}] ${hits.length} found`);
     for (const hit of hits) log(`    ${hit.file}:${hit.line}  ${hit.text}  (${hit.target})`);
-    log(`  → ${rules[id].message}`);
+    log(`  → ${config.rules[id].message}`);
   }
   if (findings.length > 0 || missing.length > 0) return 1;
-  log(`banned-global: ${Object.keys(rules).length} rules passed in ${covered.size} files.`);
+  log(`banned-global: ${Object.keys(config.rules).length} rules passed in ${covered.size} files.`);
   return 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { execFileSync } = await import("node:child_process");
-  const candidates = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).split("\0").filter(Boolean);
-  process.exitCode = run({ candidates });
+  process.exitCode = run();
 }

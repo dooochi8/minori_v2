@@ -22,6 +22,7 @@
     "typecheck": "pnpm typegen && tsc -b --pretty false",
     "check:boundaries": "node scripts/check-workspace-boundaries.mjs",
     "check:harness": "node scripts/harness-check.mjs",
+    "check:banned-global": "node scripts/banned-global.mjs",
     "check:copy-orphans": "node scripts/copy-orphans.mjs",
     "check:history": "node scripts/check-history.mjs",
     "check:pre-push": "node scripts/pre-push.mjs",

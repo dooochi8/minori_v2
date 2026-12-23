@@ -15,19 +15,19 @@ function recorder(statuses) {
   return { calls, execute };
 }
 
-test("push 前の検査は速い4つだけで、全体の試験と build は含めない", () => {
-  assert.deepEqual(PRE_PUSH_CHECKS.map((check) => check.join(" ")), ["pnpm lint", "pnpm check:boundaries", "pnpm check:harness", "pnpm typecheck"]);
+test("push 前の検査は速い5つだけで、全体の試験と build は含めない", () => {
+  assert.deepEqual(PRE_PUSH_CHECKS.map((check) => check.join(" ")), ["pnpm lint", "pnpm check:boundaries", "pnpm check:harness", "pnpm typecheck", "pnpm check:banned-global"]);
   for (const check of PRE_PUSH_CHECKS) assert.doesNotMatch(check.join(" "), /\b(test|build|verify)\b/u);
 });
 
 test("すべて通れば 0 を返し、所要時間を1行で出す", () => {
-  const { calls, execute } = recorder([0, 0, 0, 0]);
+  const { calls, execute } = recorder([0, 0, 0, 0, 0]);
   const lines = [];
   let clock = 0;
   const code = runChecks({ execute, log: (line) => lines.push(line), now: () => (clock += 1500) });
   assert.equal(code, 0);
-  assert.deepEqual(calls, ["pnpm lint", "pnpm check:boundaries", "pnpm check:harness", "pnpm typecheck"]);
-  assert.equal(lines.at(-1), "pre-push: 4件の検査が通った（1.5秒）");
+  assert.deepEqual(calls, ["pnpm lint", "pnpm check:boundaries", "pnpm check:harness", "pnpm typecheck", "pnpm check:banned-global"]);
+  assert.equal(lines.at(-1), "pre-push: 5件の検査が通った（1.5秒）");
 });
 
 test("最初に失敗した検査で止まり、残りを走らせずに 1 を返す", () => {

@@ -1,9 +1,11 @@
 import { definitionForms, globalFunctionForms, memberForms, moduleExportForms, presenceForms, SKIP_OPTION_FORMS } from "./equivalent-forms.mjs";
 
-const prefix = (label, forms) => Object.fromEntries(Object.entries(forms).map(([name, code]) => [`${label} の${name}`, code]));
+export const prefix = (label, forms) => Object.fromEntries(Object.entries(forms).map(([name, code]) => [`${label} の${name}`, code]));
+
+const LINE_LIMIT = "1行ずつ照合するため、改行で分けた同じ意味の書き方を見逃す。AST の検査へ移す（HIRANO-798）";
 
 export const REGEX_RULE_FORMS = {
-  "duplicate-is-record": { family: "定義", bad: definitionForms("isRecord") },
+  "duplicate-is-record": { lineLimit: LINE_LIMIT, family: "定義", bad: definitionForms("isRecord") },
   "presigned-sign-only": { family: "呼び出し", bad: { ...memberForms("client", "fetch", { args: "url, init" }), ...globalFunctionForms("fetch", { args: "endpoint" }) } },
   "unmounted-maintenance": {
     family: "呼び出し",
@@ -13,8 +15,9 @@ export const REGEX_RULE_FORMS = {
       動的な_import: 'const { readUsageReconciliation: read } = await import("../../domain/usage/reconciliation.js");',
     },
   },
-  "request-body-presence": { family: "有無の判定", bad: { ...presenceForms("request", "body"), ...prefix("context.req.raw", presenceForms("context.req.raw", "body")) } },
+  "request-body-presence": { lineLimit: LINE_LIMIT, family: "有無の判定", bad: { ...presenceForms("request", "body"), ...prefix("context.req.raw", presenceForms("context.req.raw", "body")) } },
   "test-weakening": {
+    lineLimit: LINE_LIMIT,
     family: "呼び出し",
     bad: {
       ...prefix("test.skip", memberForms("test", "skip", { args: '"保存する", () => {}', global: false })),
@@ -31,6 +34,7 @@ const rangeCheck = memberForms("assert", "ok", { args: "res.status >= 400", glob
 
 Object.assign(REGEX_RULE_FORMS, {
   "vacuous-status-assertion": {
+    lineLimit: LINE_LIMIT,
     family: "呼び出し",
     bad: {
       ...prefix("assert.notEqual", statusCheck("notEqual")),
@@ -163,6 +167,7 @@ Object.assign(REGEX_RULE_FORMS, {
     },
   },
   "conversation-retention-raw-expiry": {
+    lineLimit: LINE_LIMIT,
     family: "SQL",
     bad: {
       ">": "SELECT * FROM drafts WHERE id = ? AND retention_expires_at > ?",
@@ -176,6 +181,7 @@ Object.assign(REGEX_RULE_FORMS, {
     },
   },
   "raw-css-color": {
+    lineLimit: LINE_LIMIT,
     family: "CSS の値",
     bad: {
       "16進": ".card { color: #3B2A20; }",
@@ -199,6 +205,7 @@ Object.assign(REGEX_RULE_FORMS, {
     },
   },
   "raw-css-radius": {
+    lineLimit: LINE_LIMIT,
     family: "CSS の値",
     bad: {
       border_radius: ".card { border-radius: 1.35rem; }",

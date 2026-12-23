@@ -359,12 +359,24 @@ test("docs/verification.md のルール数は harness.config.json のルール�
   assert.deepEqual(stated, [repository.rules.length, repository.rules.length]);
 });
 
+const LINE_SPLITS = Object.freeze({
+  文で改行: (code) => code.split(/;\s+/u),
+  引数で改行: (code) => (code.includes("(") ? [code.slice(0, code.indexOf("(") + 1), code.slice(code.indexOf("(") + 1)] : [code]),
+});
+
+function multiLineMisses(rule, bad) {
+  const caught = (line) => line.trim() !== "" && selfTest({ rules: [{ ...rule, examples: { bad: [line], good: rule.examples.good } }] }).length === 0;
+  return Object.entries(bad).flatMap(([label, code]) =>
+    Object.entries(LINE_SPLITS).filter(([, split]) => split(code).length > 1 && !split(code).some(caught)).map(([how]) => `${label}（${how}）`),
+  );
+}
+
 const BASIC_EQUIVALENTS = Object.freeze(["別名代入", "分割代入", "?.", '["x"]', "(0,x)", "括弧", "Reflect.apply", ".call", ".bind"]);
 
 test("pattern を持つ全ルールは言い換えの抜け道一式で失敗する（guard-misses-equivalent-forms）", () => {
   assert.deepEqual(Object.keys(REGEX_RULE_FORMS).toSorted(), repository.rules.map((rule) => rule.id).toSorted(), "harness.config.json のルールを足したら tests/helpers/regex-rule-forms.mjs に抜け道一式を足す");
   for (const rule of repository.rules) {
-    const { family, bad = {}, reason } = REGEX_RULE_FORMS[rule.id];
+    const { family, bad = {}, reason, lineLimit } = REGEX_RULE_FORMS[rule.id];
     assert.ok(FAMILIES.includes(family), `${rule.id}: 系統 ${family} が FAMILIES にない`);
     if (family === "不適用") {
       assert.ok(typeof reason === "string" && reason.length >= 20, `${rule.id}: 不適用の理由を書く`);
@@ -378,7 +390,17 @@ test("pattern を持つ全ルールは言い換えの抜け道一式で失敗す
     }
     const probe = { rules: [{ ...rule, examples: { bad: Object.values(bad), good: rule.examples.good } }] };
     assert.deepEqual(selfTest(probe), [], `${rule.id} が言い換えを見逃した`);
+    const misses = multiLineMisses(rule, bad);
+    if (misses.length > 0) assert.match(lineLimit ?? "", /HIRANO-\d+/u, `${rule.id} は改行した書き方を見逃す。lineLimit に移し先のイシューを書く: ${misses.join(", ")}`);
+    else assert.equal(lineLimit, undefined, `${rule.id} は改行した書き方も止めるので lineLimit を消す`);
   }
+});
+
+test("改行で抜けられる正規表現ルールは docs/verification.md に書いてある", () => {
+  const verification = readFileSync(new URL("../docs/verification.md", import.meta.url), "utf8");
+  const limited = Object.entries(REGEX_RULE_FORMS).filter(([, forms]) => forms.lineLimit).map(([id]) => id);
+  assert.ok(limited.length > 0);
+  assert.deepEqual(limited.filter((id) => !verification.includes(`\`${id}\``)), []);
 });
 
 test("型で参照先を解決する banned-global の規則は harness.config.json に置かない", () => {
