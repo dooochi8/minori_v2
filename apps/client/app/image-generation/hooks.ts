@@ -9,6 +9,11 @@ import { useGenerationDone } from "../generation-done-hooks.js";
 import { imageAvailability, imageGenerationAction, imageGenerationSignal, imageRunGenerating, isTerminalImageRun, submitImageRun,
   type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
 
+interface AcceptedImageRun {
+  readonly scope: string;
+  readonly runId: string;
+}
+
 interface SubmissionGate {
   readonly scope: string;
   readonly settledRunId: string | null;
@@ -17,6 +22,10 @@ interface SubmissionGate {
 function gateIsOpen(gate: SubmissionGate | null, scope: string, state: ImageGenerationState): boolean {
   if (gate === null || gate.scope !== scope) return true;
   return state.kind === "ready" && isTerminalImageRun(state.run) && state.run.runId !== gate.settledRunId;
+}
+
+function acceptedHere(accepted: AcceptedImageRun | null, scope: string, runId: string | null, matchesRunGarden: boolean): string | null {
+  return accepted !== null && accepted.scope === scope && accepted.runId === runId && matchesRunGarden ? runId : null;
 }
 
 export function useImageGeneration(options: {
@@ -43,7 +52,7 @@ export function useImageGeneration(options: {
     setTrackedScope(scope);
     setSubmission({ scope, state: { kind: "idle" } });
   }
-  const [accepted, setAccepted] = useState<{ readonly scope: string; readonly runId: string } | null>(null);
+  const [accepted, setAccepted] = useState<AcceptedImageRun | null>(null);
   const gateRef = useRef<SubmissionGate | null>(null);
   const submissions = useKeyedAbortScope(scope);
   const detail = useAiRunDetail({ enabled: Boolean(runId && matchesRunGarden && options.organizationId && options.userId),
@@ -70,8 +79,7 @@ export function useImageGeneration(options: {
   const stateRef = useLatest(state);
   const generating = imageRunGenerating(state);
   const busy = generating || state.kind === "loading";
-  const acceptedRunId = accepted !== null && accepted.scope === scope && accepted.runId === runId && matchesRunGarden ? runId : null;
-  const justCompleted = useGenerationDone(imageGenerationSignal(state), acceptedRunId);
+  const runSucceededHere = useGenerationDone(imageGenerationSignal(state), acceptedHere(accepted, scope, runId, matchesRunGarden));
 
   async function send(input: ImageGenerationInput, regenerate: boolean) {
     const current = stateRef.current;
@@ -97,7 +105,7 @@ export function useImageGeneration(options: {
     }
   }
 
-  return { runId, availability, state, busy, generating, justCompleted, action,
+  return { runId, availability, state, busy, generating, runSucceededHere, action,
     submit: (input: ImageGenerationInput) => send(input, false),
     regenerate: (input: ImageGenerationInput) => send(input, true),
     refresh: () => { if (runId && !(submitted.kind === "unknown" && submitted.runId === null)) { setSubmission({ scope, state: { kind: "idle" } }); detail.refresh(); } },

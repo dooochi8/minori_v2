@@ -11,10 +11,10 @@ const MAIL_FILL = async (page) => {
 
 const SCREENS = [
   { screen: "mail", path: "/ai/mail", inputHeading: "返信の材料を入力", button: "返信文面を生成", heading: "#mail-generated-title", fill: MAIL_FILL, reducedMotion: "no-preference" },
-  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", heading: "#geki-result-title", reducedMotion: "no-preference", regenerate: "劇脚本を再生成", reload: (page) => page.locator("#geki-result-title ~ details > summary").getByText("AIが生成したままの台本", { exact: true }) },
+  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", heading: "#geki-result-title", reducedMotion: "no-preference", regenerate: "劇脚本を再生成", savedResult: (page) => page.locator("#geki-result-title ~ details > summary").getByText("AIが生成したままの台本", { exact: true }) },
   { screen: "seisaku", path: "/ai/seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", heading: "#seisaku-result-title", reducedMotion: "reduce" },
   { screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", heading: "#youroku-source-title", reducedMotion: "no-preference" },
-  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", heading: ".image-generation-heading", reducedMotion: "no-preference", reload: (page) => page.locator(".image-generation-frame img") },
+  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", heading: ".image-generation-heading", reducedMotion: "no-preference", savedResult: (page) => page.locator(".image-generation-frame img") },
   { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", heading: ".image-generation-heading", reducedMotion: "reduce" },
 ];
 
@@ -49,7 +49,9 @@ async function readMark(page, target) {
   return page.locator(target.heading).first().evaluate((heading) => {
     const mark = heading.querySelector(".generation-done-mark");
     if (mark === null) return null;
-    const text = [...heading.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== "");
+    const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT, { acceptNode: (node) => node.textContent.trim() !== "" && !mark.contains(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    let text = null;
+    while (walker.nextNode()) text = walker.currentNode;
     const range = document.createRange();
     range.selectNodeContents(text);
     const rects = [...range.getClientRects()];
@@ -92,6 +94,7 @@ async function verifySuccess({ page, target, step, expect }) {
   await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 見出し「${mark.headingText}」の右に小さなチェック${reduced ? "（動きなし）" : "（線を描く）"}`, { screen: target.screen });
 
   if (target.regenerate) {
+    expect(target.savedResult !== undefined, `${target.screen}: 再生成を確かめる画面には、保存済みの結果が出たと分かる savedResult が要る`);
     const before = new URL(page.url()).searchParams.get("runId");
     await page.getByRole("button", { name: target.regenerate, exact: true }).click();
     const cleared = await page.locator(".generation-done-mark").waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
@@ -104,15 +107,15 @@ async function verifySuccess({ page, target, step, expect }) {
     await page.goBack();
     await page.getByRole("button", { name: "破棄して移動", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("runId") === before, { timeout: 10_000 });
-    await target.reload(page).waitFor({ timeout: 10_000 });
+    await target.savedResult(page).waitFor({ timeout: 10_000 });
     await settleMotion(page);
     expect(await page.locator(".generation-done-mark").count() === 0, `${target.screen}: ブラウザの戻るで前の結果へ戻ったらチェックを出さないはず`);
     await step(`${target.screen} › ブラウザの戻る →「破棄して移動」→ 前の結果は見出しだけで、チェックは出さない`, { screen: target.screen });
   }
 
-  if (target.reload) {
+  if (target.savedResult) {
     await page.reload();
-    await target.reload(page).waitFor({ timeout: 10_000 });
+    await target.savedResult(page).waitFor({ timeout: 10_000 });
     await settleMotion(page);
     expect(await page.locator(".generation-done-mark").count() === 0, `${target.screen}: 開き直した保存済みの結果にはチェックを出さないはず`);
     await step(`${target.screen} › 再読み込み → 保存済みの結果は見出しだけで、チェックは出さない`, { screen: target.screen });

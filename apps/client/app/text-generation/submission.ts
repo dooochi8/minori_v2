@@ -1,4 +1,4 @@
-import { ENDED, GENERATING, runGenerationSignal, WAITING, type GenerationSignal } from "../generation-done.js";
+import { runGenerationSignal, type GenerationSignal } from "../generation-done.js";
 import type { TextInputKeepingRejection, TextRunState, TextSubmissionNotice, TextSubmissionResult } from "./hooks.js";
 
 type TextSubmissionOutcome = TextSubmissionNotice | TextSubmissionResult;
@@ -25,18 +25,18 @@ export function textRunGenerating(state: TextRunState): boolean {
 }
 
 export function textGenerationSignal(state: TextRunState): GenerationSignal {
-  if (textRunGenerating(state)) return GENERATING;
   switch (state.kind) {
+    case "submitting":
+      return "generating";
     case "ready":
-      return state.submission === undefined ? runGenerationSignal(state.run) : ENDED;
+      if (textRunGenerating(state)) return "generating";
+      return state.submission === undefined ? runGenerationSignal(state.run) : "ended";
     case "loading":
     case "observation_failed":
     case "acceptance_unknown":
-      return WAITING;
-    case "submitting":
-      return GENERATING;
+      return "waiting";
     case "idle":
     case "error":
-      return ENDED;
+      return "ended";
   }
 }

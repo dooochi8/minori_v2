@@ -7,9 +7,3 @@
   color: var(--app-success-ink);
   stroke-width: 1.6;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .generation-done-mark.check-mark[data-drawn] .check-mark__stroke {
-    animation: none;
-  }
-}

@@ -400,7 +400,7 @@ export function SeisakuComposeForm({
           {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${view.kind === "error" || view.kind === "failed" ? " compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
-              <h2 id="seisaku-result-title">生成結果<GenerationDoneMark shown={view.kind === "draft" && generation.justCompleted} /></h2>
+              <h2 id="seisaku-result-title">生成結果<GenerationDoneMark shown={view.kind === "draft" && generation.runSucceededHere} /></h2>
               <p role={view.kind === "error" || view.kind === "failed" ? "alert" : "status"}>{view.message}</p>
               {generation.state.kind === "acceptance_unknown" ? <>
                 {generation.unknownRecovery === "confirm" ? <button className="compose-secondary" type="button" disabled={handoff.kind !== "pending" || handoff.activity !== "unknown" || editorOperating} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}

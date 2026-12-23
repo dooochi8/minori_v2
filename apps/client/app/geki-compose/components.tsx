@@ -248,7 +248,7 @@ export function GekiComposeForm({
           {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${failedView ? " compose-source--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
-              <h2 id="geki-result-title">生成結果<GenerationDoneMark shown={view.kind === "draft" && generation.justCompleted} /></h2>
+              <h2 id="geki-result-title">生成結果<GenerationDoneMark shown={view.kind === "draft" && generation.runSucceededHere} /></h2>
               <p role={failedView ? "alert" : "status"}>{view.message}</p>
               {generation.state.kind === "acceptance_unknown" ? <>
                 {generation.unknownRecovery === "confirm" ? <button className="compose-copy" type="button" disabled={launching} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}

@@ -315,12 +315,12 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     settle(selection);
     return true;
   }
-  const justCompleted = useGenerationDone(textGenerationSignal(state), selection.confirmed ? selection.runId : null);
+  const runSucceededHere = useGenerationDone(textGenerationSignal(state), selection.confirmed ? selection.runId : null);
   const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
   return { client, state, runId, available: availability.session === session && availability.value === "available",
     suspended: availability.session === session && availability.value === "suspended",
     generating: textRunGenerating(state),
-    justCompleted,
+    runSucceededHere,
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || textRunGenerating(state),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, false, sendOptions),
     regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation,

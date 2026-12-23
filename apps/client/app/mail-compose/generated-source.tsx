@@ -2,14 +2,14 @@ import type { MailReplyDraft } from "@minori/contracts";
 
 import { GenerationDoneMark } from "../generation-done-mark.js";
 
-export function MailGeneratedSource({ original, settlementPending, justCompleted }: {
+export function MailGeneratedSource({ original, settlementPending, runSucceededHere }: {
   readonly original: MailReplyDraft;
   readonly settlementPending: boolean;
-  readonly justCompleted: boolean;
+  readonly runSucceededHere: boolean;
 }) {
   return (
     <section className="compose-source" aria-labelledby="mail-generated-title">
-      <h2 id="mail-generated-title">生成した返信文面<GenerationDoneMark shown={justCompleted} /></h2>
+      <h2 id="mail-generated-title">生成した返信文面<GenerationDoneMark shown={runSucceededHere} /></h2>
       <p>AIの元出力です。下の編集欄を変更しても、この元出力は変わりません。</p>
       {settlementPending ? <p role="status">文面は取得できています。利用量の確認は続いています。</p> : null}
       <details>

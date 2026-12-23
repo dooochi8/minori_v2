@@ -5,7 +5,7 @@ import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
-import { ENDED, GENERATING, runGenerationSignal, WAITING, type GenerationSignal } from "../generation-done.js";
+import { runGenerationSignal, type GenerationSignal } from "../generation-done.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
@@ -30,21 +30,21 @@ export function isTerminalImageRun(run: AiRunRecord): boolean {
 }
 
 export function imageRunGenerating(state: ImageGenerationState): boolean {
-  return state.kind === "submitting" || (state.kind === "ready" && !isTerminalImageRun(state.run));
+  return imageGenerationSignal(state) === "generating";
 }
 
 export function imageGenerationSignal(state: ImageGenerationState): GenerationSignal {
   switch (state.kind) {
     case "submitting":
-      return GENERATING;
+      return "generating";
     case "ready":
       return runGenerationSignal(state.run);
     case "loading":
     case "unknown":
-      return WAITING;
+      return "waiting";
     case "idle":
     case "failed":
-      return ENDED;
+      return "ended";
   }
 }
 
