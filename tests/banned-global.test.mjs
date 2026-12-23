@@ -40,12 +40,23 @@ const CASES = {
       変数からの分割代入: "const scope = { fetch }; const { fetch: send } = scope; send(url);",
       分割代入の既定値: "const { send = fetch } = {} as { send?: typeof fetch }; send(url);",
       呼ばない別名: "export const hooks = { request: fetch };",
+      lib_の_callback: "await Promise.all([url].map(fetch));",
+      型引数の関数: "const id = <T,>(value: T) => value; id(fetch)(url);",
+      Proxy: "new Proxy(fetch, {})(url);",
+      "Array.of": "Array.of(fetch)[0]?.(url);",
+      宣言だけの関数: "declare function wrap(request: typeof fetch): typeof fetch; wrap(fetch)(url);",
+      "null ?? fetch": "const send = null ?? fetch; send(url);",
+      "undefined || fetch": "const send = undefined || fetch; send(url);",
+      両方の枝が_fetch: "(url ? fetch : fetch)(url);",
+      片方が_undefined: 'const send = typeof fetch === "function" ? fetch : undefined; send?.(url);',
+      "bind の別名": "const send = fetch.bind(globalThis); send(url);",
       bind: "export const bound = fetch.bind(window);",
     },
     good: {
       postAuth: 'declare function postAuth(endpoint: string, body: object): Promise<Response>; await postAuth("sign-out", {});',
       注入の既定値: "export function fetchGardens(request: typeof fetch = fetch) { return request(url); }",
-      引数に渡す: "declare function restoreSession(request: typeof fetch): void; restoreSession(fetch);",
+      引数に渡す: "function restoreSession(request: typeof fetch) { return request; } restoreSession(fetch);",
+      bind_の注入: "export function load(request: typeof fetch = fetch.bind(globalThis)) { return request(url); }",
       注入の後回し: "const request = options.request ?? fetch; request(url);",
       独自の名前: "declare function refetch(): Promise<void>; await refetch();",
       同名の局所関数: "function fetch(input: string) { return input; } fetch(url);",
@@ -55,7 +66,7 @@ const CASES = {
       文字列: 'export const label = "fetch(url) は使わない";',
       条件式の注入: "const request = options.request ? options.request : fetch; request(url);",
       分割代入の引数の既定値: "export function load({ request = fetch }: { request?: typeof fetch }) { return request(url); }",
-      引数の中の注入: "declare function load(options: { request: typeof fetch }): void; load({ request: fetch });",
+      引数の中の注入: "function load(options: { request: typeof fetch }) { return options.request; } load({ request: fetch });",
       typeof: 'export const supported = typeof fetch === "function";',
     },
   },
@@ -212,6 +223,7 @@ const CASES = {
       読むだけの分割代入: "const { innerHTML } = el; export const length = innerHTML.length;",
       textContent: "el.textContent = markup;",
       別の属性: 'frame.setAttribute("title", markup);',
+      取り除く分割代入: 'import type { ComponentProps } from "react"; export function Frame({ srcDoc, ...rest }: ComponentProps<"iframe">) { return <iframe title="x" {...rest} />; }',
       残りの属性の展開: 'import type { ComponentProps } from "react"; export function Anchor(props: ComponentProps<"a">) { return <a {...props} />; }',
       別物のwrite: 'declare const writer: WritableStreamDefaultWriter<string>; await writer.write("x");',
     },
@@ -262,27 +274,35 @@ function findingsFor(at, probes, ruleSet) {
   return Map.groupBy(findings, (finding) => finding.file);
 }
 
-const matchedOwners = new Set();
+const caseResults = new Map();
 
-for (const [id, { at, preamble, bad, good }] of Object.entries(CASES)) {
-  for (const place of [at]) {
-    test(`${id} は型で参照先を解決し、言い換えた書き方でも失敗し、別物と注入は通す`, () => {
-      const bads = probeFiles(id, "bad", bad, place, preamble);
-      const goods = probeFiles(id, "good", good, place, preamble);
-      const found = findingsFor(place, [...bads, ...goods], only(id));
-      for (const hit of bads.flatMap((probe) => found.get(probe.file) ?? [])) if (hit.owner) matchedOwners.add(`${hit.rule} ${hit.target} ${hit.owner}`);
-      const missed = bads.filter((probe) => !found.has(probe.file)).map((probe) => `${probe.name}: ${probe.code}`);
-      const flagged = goods.filter((probe) => found.has(probe.file)).map((probe) => `${probe.name}: ${found.get(probe.file).map((hit) => hit.text).join(" / ")}`);
-      assert.deepEqual(missed, [], `${id} が見逃した書き方`);
-      assert.deepEqual(flagged, [], `${id} が止めた正しい書き方`);
-    });
+function runCase(id) {
+  if (!caseResults.has(id)) {
+    const { at, preamble, bad, good } = CASES[id];
+    const bads = probeFiles(id, "bad", bad, at, preamble);
+    const goods = probeFiles(id, "good", good, at, preamble);
+    caseResults.set(id, { bads, goods, found: findingsFor(at, [...bads, ...goods], only(id)) });
   }
+  return caseResults.get(id);
+}
+
+function typedEnvFindings() {
+  const probes = probeFiles("raw-process-env", "typed", TYPED_ENV_CASES, CLIENT);
+  return { probes, found: findingsFor(CLIENT, probes, only("raw-process-env", { ...config.rules["raw-process-env"], include: ["apps/client/app/**"] })) };
+}
+
+for (const id of Object.keys(CASES)) {
+  test(`${id} は型で参照先を解決し、言い換えた書き方でも失敗し、別物と注入は通す`, () => {
+    const { bads, goods, found } = runCase(id);
+    const missed = bads.filter((probe) => !found.has(probe.file)).map((probe) => `${probe.name}: ${probe.code}`);
+    const flagged = goods.filter((probe) => found.has(probe.file)).map((probe) => `${probe.name}: ${found.get(probe.file).map((hit) => hit.text).join(" / ")}`);
+    assert.deepEqual(missed, [], `${id} が見逃した書き方`);
+    assert.deepEqual(flagged, [], `${id} が止めた正しい書き方`);
+  });
 }
 
 test("raw-process-env は node の型がある環境でも、別名・分割代入した process の env を止める", () => {
-  const probes = probeFiles("raw-process-env", "typed", TYPED_ENV_CASES, CLIENT);
-  const found = findingsFor(CLIENT, probes, only("raw-process-env", { ...config.rules["raw-process-env"], include: ["apps/client/app/**"] }));
-  for (const hit of [...found.values()].flat()) if (hit.owner) matchedOwners.add(`${hit.rule} ${hit.target} ${hit.owner}`);
+  const { probes, found } = typedEnvFindings();
   assert.deepEqual(probes.filter((probe) => !found.has(probe.file)).map((probe) => probe.name), []);
 });
 
@@ -293,7 +313,12 @@ test("raw-process-env は packages の src でも止める", () => {
 });
 
 test("設定した所有者はどれも悪例のどれかで当たる（当たらない所有者を書き足さない）", () => {
-  const unmatched = configuredOwners(config).filter((owner) => !matchedOwners.has(owner) && !owner.endsWith(" property-key"));
+  const badHits = Object.keys(CASES).flatMap((id) => {
+    const { bads, found } = runCase(id);
+    return bads.flatMap((probe) => found.get(probe.file) ?? []);
+  });
+  const matched = new Set([...badHits, ...[...typedEnvFindings().found.values()].flat()].filter((hit) => hit.owner).map((hit) => `${hit.rule} ${hit.target} ${hit.owner}`));
+  const unmatched = configuredOwners(config).filter((owner) => !matched.has(owner));
   assert.deepEqual(unmatched, []);
 });
 
@@ -302,12 +327,16 @@ const PLATFORM_ALIASES = {
   "raw-timer": { exported: "export const later = setTimeout;", use: "later(() => {}, 10);" },
   "raw-web-storage": { exported: "export const store = window.localStorage;", use: 'store.getItem("key");' },
   "raw-random": { exported: "export const roll = Math.random;", use: "roll();" },
+  "raw-fetch の let": { rule: "raw-fetch", exported: "export let sendLater = fetch;", use: 'sendLater("/api");' },
+  "raw-fetch のオブジェクト": { rule: "raw-fetch", exported: "export const api = { fetch };", use: 'api.fetch("/api");' },
+  "raw-fetch のオブジェクトの値": { rule: "raw-fetch", exported: "export const api = { send: fetch };", use: 'api.send("/api");' },
 };
 
-for (const [id, { exported, use }] of Object.entries(PLATFORM_ALIASES)) {
-  test(`${id} は allow のファイルで通し、別のファイルから platform の生の値を別名で使うと止める`, () => {
+for (const [label, { rule: ruleId = label, exported, use }] of Object.entries(PLATFORM_ALIASES)) {
+  const id = ruleId;
+  test(`${label} は allow のファイルで通し、別のファイルから platform の生の値を別名で使うと止める`, () => {
     const platform = { file: "apps/client/app/platform/banned-global-probe/raw.ts", text: `${exported}\n` };
-    const name = exported.match(/const (\w+)/u)[1];
+    const name = exported.match(/(?:const|let) (\w+)/u)[1];
     const user = { file: `${CLIENT.directory}/uses-platform-alias.ts`, text: `import { ${name} } from "./../platform/banned-global-probe/raw";\n${use}\nexport {};\n` };
     const rule = { ...config.rules[id], include: ["apps/client/app/**"], allow: ["apps/client/app/platform/**"] };
     const virtualFiles = new Map([platform, user].map((probe) => [path.join(root, probe.file), probe.text]));

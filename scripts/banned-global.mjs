@@ -131,15 +131,21 @@ function declarationName(declaration) {
   return name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) ? name.text : null;
 }
 
-function aliasedValue(declaration) {
-  if (!ts.isVariableDeclaration(declaration) || !declaration.initializer || !(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return null;
-  const value = withoutTransparentWrappers(declaration.initializer);
-  if (ts.isIdentifier(value)) return value;
-  if (ts.isPropertyAccessExpression(value)) return value.name;
-  return null;
+function valueSymbol(expression, checker) {
+  const value = withoutTransparentWrappers(expression);
+  if (ts.isIdentifier(value)) return checker.getSymbolAtLocation(value);
+  if (ts.isPropertyAccessExpression(value)) return checker.getSymbolAtLocation(value.name);
+  return undefined;
+}
+
+function aliasedValue(declaration, checker) {
+  if (ts.isShorthandPropertyAssignment(declaration)) return checker.getShorthandAssignmentValueSymbol(declaration);
+  if ((ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) && declaration.initializer) return valueSymbol(declaration.initializer, checker);
+  return undefined;
 }
 
 function isImportBinding(node) {
+  if (ts.isExportSpecifier(node.parent)) return Boolean(node.parent.parent.parent.moduleSpecifier);
   return ts.isImportSpecifier(node.parent) || ts.isImportClause(node.parent) || ts.isNamespaceImport(node.parent);
 }
 
@@ -153,8 +159,8 @@ function symbolMatches(symbol, compiled, checker, source, followValues, depth = 
       for (const entry of compiled.symbols.get(declarationName(declaration)) ?? []) if (entry.owners.has(owner)) matches.push({ entry, owner });
       continue;
     }
-    const value = followValues && declaration.getSourceFile() !== source ? aliasedValue(declaration) : null;
-    if (value) matches.push(...symbolMatches(checker.getSymbolAtLocation(value), compiled, checker, source, followValues, depth + 1));
+    const value = followValues && declaration.getSourceFile() !== source ? aliasedValue(declaration, checker) : undefined;
+    if (value) matches.push(...symbolMatches(value, compiled, checker, source, followValues, depth + 1));
   }
   return matches;
 }
@@ -219,29 +225,54 @@ function isAssignmentTarget(node) {
   return false;
 }
 
-function isPassedAsArgument(expression) {
+function isPassedToOwnFunction(expression, checker) {
   const call = expression.parent;
   if (!(ts.isCallExpression(call) || ts.isNewExpression(call)) || !call.arguments?.includes(expression)) return false;
-  const callee = withoutTransparentWrappers(call.expression);
-  if (!ts.isPropertyAccessExpression(callee)) return true;
-  if (FUNCTION_FORWARDERS.includes(callee.name.text)) return false;
-  const owner = withoutTransparentWrappers(callee.expression);
-  return !(ts.isIdentifier(owner) && ["Reflect", "Object", "Promise"].includes(owner.text));
+  const signature = checker.getResolvedSignature(call);
+  const declaration = signature?.declaration;
+  if (!declaration || isAmbient(declaration)) return false;
+  const index = call.arguments.indexOf(expression);
+  const parameter = declaration.parameters[Math.min(index, declaration.parameters.length - 1)];
+  if (!parameter || parameter.dotDotDotToken) return false;
+  return !(checker.getTypeAtLocation(parameter).flags & ts.TypeFlags.TypeParameter);
 }
 
-export function isInjectionPosition(node) {
+function isConstantValue(expression) {
+  const value = withoutTransparentWrappers(expression);
+  if (ts.isLiteralExpression(value) || ts.isNoSubstitutionTemplateLiteral(value) || ts.isVoidExpression(value)) return true;
+  if ([ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(value.kind)) return true;
+  return ts.isIdentifier(value) && value.text === "undefined";
+}
+
+function isFallbackFor(other, outer) {
+  return !isConstantValue(other) && withoutTransparentWrappers(other).getText() !== withoutTransparentWrappers(outer).getText();
+}
+
+function boundReference(reference) {
+  const access = reference.parent;
+  const isBind = ts.isPropertyAccessExpression(access) && access.expression === reference && access.name.text === "bind";
+  return isBind && ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : reference;
+}
+
+export function isInjectionPosition(node, checker) {
   const reference = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
-  const outer = outermostTransparentWrapper(reference);
+  const outer = outermostTransparentWrapper(boundReference(outermostTransparentWrapper(reference)));
   const parent = outer.parent;
   if (ts.isParameter(parent)) return parent.initializer === outer;
   if (ts.isBindingElement(parent)) return parent.initializer === outer && ts.isParameter(ts.walkUpBindingElementsAndPatterns(parent));
-  if (ts.isBinaryExpression(parent)) return parent.right === outer && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind);
-  if (ts.isConditionalExpression(parent)) return parent.condition !== outer;
+  if (ts.isBinaryExpression(parent)) {
+    const fallback = [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind);
+    return fallback && parent.right === outer && isFallbackFor(parent.left, outer);
+  }
+  if (ts.isConditionalExpression(parent)) {
+    if (parent.condition === outer) return false;
+    return isFallbackFor(parent.whenTrue === outer ? parent.whenFalse : parent.whenTrue, outer);
+  }
   if (ts.isTypeOfExpression(parent)) return true;
   if ((ts.isPropertyAssignment(parent) && parent.initializer === outer) || (ts.isShorthandPropertyAssignment(parent) && parent.name === outer)) {
-    return isPassedAsArgument(outermostTransparentWrapper(parent.parent));
+    return isPassedToOwnFunction(outermostTransparentWrapper(parent.parent), checker);
   }
-  return isPassedAsArgument(outer);
+  return isPassedToOwnFunction(outer, checker);
 }
 
 function identifierSite(node, checker) {
@@ -249,6 +280,7 @@ function identifierSite(node, checker) {
   const parent = node.parent;
   if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) return { node, symbol: checker.getShorthandAssignmentValueSymbol(parent), writes: isAssignmentTarget(parent.parent) };
   if (ts.isBindingElement(parent) && (parent.propertyName === node || parent.name === node)) return null;
+  if (ts.isExportSpecifier(parent) && parent.propertyName && parent.name === node) return null;
   if (ts.isJsxAttribute(parent) || ((ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)) return null;
   const writes = ts.isPropertyAccessExpression(parent) && parent.name === node ? isAssignmentTarget(parent) : isAssignmentTarget(node);
   return { node, symbol: checker.getSymbolAtLocation(node), writes };
@@ -404,9 +436,9 @@ function lineAt(source, node) {
   return { line: line + 1, text: source.text.slice(starts[line], starts[line + 1] ?? source.text.length).trim() };
 }
 
-function isReported(site, entry) {
+function isReported(site, entry, checker) {
   if (entry.use === "write") return site.writes;
-  if (entry.use === "inject") return !isInjectionPosition(site.node);
+  if (entry.use === "inject") return !isInjectionPosition(site.node, checker);
   return true;
 }
 
@@ -420,7 +452,7 @@ export function findingsInSource(source, compiled, checker, applies = () => true
   const names = new Set(compiled.symbols.keys());
   walk(source, (node) => {
     for (const site of symbolSite(node, names, checker)) {
-      for (const { entry, owner } of symbolMatches(site.symbol, compiled, checker, source, !isImportBinding(site.node))) if (isReported(site, entry)) report(site.node, entry, owner);
+      for (const { entry, owner } of symbolMatches(site.symbol, compiled, checker, source, !isImportBinding(site.node))) if (isReported(site, entry, checker)) report(site.node, entry, owner);
     }
     const others = [propertyKeySites(node, compiled, checker), attributeSites(node, compiled), moduleSpecifierSites(node, compiled), unresolvedGlobalSites(node, compiled, checker), zeroArgumentDateSites(node, compiled, checker)];
     for (const { node: at, entry, owner } of others.flat()) report(at, entry, owner);

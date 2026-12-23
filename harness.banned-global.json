@@ -266,7 +266,7 @@
           "owners": [
             "DOMAttributes"
           ],
-          "use": "reference",
+          "use": "write",
           "propertyKey": true
         },
         {
@@ -277,7 +277,7 @@
           "owners": [
             "IframeHTMLAttributes"
           ],
-          "use": "reference",
+          "use": "write",
           "propertyKey": true
         },
         {
