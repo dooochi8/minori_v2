@@ -170,8 +170,16 @@ class PstackIntegrityTests(unittest.TestCase):
                 entry.write_text(header + body)
                 self.assertTrue(any("missing adapter link" in p for p in self.check_fixture()))
 
+    def write_runtime_targets(self, runtime):
+        for target in RUNTIME_LINKS:
+            path, _, fragment = target.partition("#")
+            destination = (runtime.parent / path).resolve()
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(f"# 見出し\n\n## {fragment}\n" if fragment else "fixture\n")
+
     def test_runtime_policy_links_are_required(self):
         runtime = self.root / ".agents/skills/poteto-mode/references/runtime.md"
+        self.write_runtime_targets(runtime)
         complete = "\n".join(f"[policy]({target})" for target in sorted(RUNTIME_LINKS))
         runtime.write_text(complete)
         self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [])
@@ -181,6 +189,28 @@ class PstackIntegrityTests(unittest.TestCase):
                 self.assertEqual(len(required_adapter_links(runtime, RUNTIME_LINKS, self.root)), 1)
         runtime.write_text("本文のみ")
         self.assertEqual(len(required_adapter_links(runtime, RUNTIME_LINKS, self.root)), 4)
+
+    def test_runtime_resume_link_must_reach_its_heading(self):
+        runtime = self.root / ".agents/skills/poteto-mode/references/runtime.md"
+        self.write_runtime_targets(runtime)
+        resume = "../../../../docs/workflows.md#長い作業の再開"
+        self.assertIn(resume, RUNTIME_LINKS)
+        complete = "\n".join(f"[policy]({target})" for target in sorted(RUNTIME_LINKS))
+        runtime.write_text(complete)
+        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root), [])
+        for wrong in ("../../../../docs/workflows.md", "../../../../docs/workflows.md#再開"):
+            with self.subTest(link=wrong):
+                runtime.write_text(complete.replace(f"({resume})", f"({wrong})"))
+                self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root),
+                                 [f"missing adapter link: .agents/skills/poteto-mode/references/runtime.md -> {resume}"])
+        runtime.write_text(complete)
+        workflows = self.root / "docs/workflows.md"
+        workflows.write_text("# 見出し\n\n## 再開\n")
+        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root),
+                         [f"missing adapter heading: docs/workflows.md -> 長い作業の再開"])
+        workflows.unlink()
+        self.assertEqual(required_adapter_links(runtime, RUNTIME_LINKS, self.root),
+                         [f"missing adapter heading: docs/workflows.md -> 長い作業の再開"])
 
 
 if __name__ == "__main__":

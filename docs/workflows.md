@@ -128,4 +128,6 @@ Issue / branch / 作業ディレクトリ:
 次の一手・必要な入力:
 ```
 
+pstackの pause-safely・session-pickup でも、この記録を中断と再開の正本にする。`resume.mjs` のチェックポイントとの関係は [pstackの実行対応](../.agents/skills/poteto-mode/references/runtime.md) に書いた。
+
 再開時は記録と現在のGit状態・対象ファイルを照合する。作業中の出力や未検証の結果を完了と読み替えない。秘密情報や会話全体を保存せず、自動的な記憶の書換え、学習用送信、定時の強制圧縮は導入しない。
