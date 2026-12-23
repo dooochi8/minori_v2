@@ -18,6 +18,7 @@ import {
   readWranglerConfig,
   resolveTarget,
 } from "../scripts/d1-operator.mjs";
+import { CliInputError } from "../scripts/cli-input.mjs";
 import { configPath as defaultConfigPath, repositoryRoot } from "../scripts/cloudflare-dev.mjs";
 import { wranglerCommand } from "../scripts/verify-app.mjs";
 
@@ -136,7 +137,7 @@ test("設定ファイルはコメントや末尾カンマのある JSONC も読�
 }`);
   const target = resolveTarget(readWranglerConfig(file), parseArgs(required));
   assert.equal(target.databaseId, "local-id");
-  assert.throws(() => readWranglerConfig(path.join(directory, "missing.jsonc")), OperatorError);
+  assert.throws(() => readWranglerConfig(path.join(directory, "missing.jsonc")), (error) => error instanceof CliInputError && error.outcome.status === "missing");
 });
 
 test("ビルド結果がない・ソースより古いときは止める", async (t) => {

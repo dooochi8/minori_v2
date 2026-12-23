@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { requireInput } from "./cli-input.mjs";
 import { insertSql, sql } from "./sql-literal.mjs";
 
 export const LOWER_BOUND_SLACK_MS = 10 * 60_000;
@@ -402,13 +403,22 @@ export function renderReview(plan) {
   ].map((line) => `${line}\n`).join("");
 }
 
-export function openSnapshot(path) {
-  if (path.endsWith(".sql")) {
-    const database = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
-    database.exec(readFileSync(path, "utf8"));
+function checkedDatabase(database, check) {
+  try {
+    check(database);
     return database;
+  } catch (error) {
+    database.close();
+    throw error;
   }
-  return new DatabaseSync(path, { readOnly: true });
+}
+
+const snapshotFromSql = (source) => checkedDatabase(new DatabaseSync(":memory:", { enableForeignKeyConstraints: false }), (database) => database.exec(source));
+const snapshotFromFile = (_stats, file) => checkedDatabase(new DatabaseSync(file, { readOnly: true }), (database) => database.prepare("SELECT count(*) FROM sqlite_schema").get());
+
+export function openSnapshot(file, label) {
+  if (file.endsWith(".sql")) return requireInput(label, file, { kind: "text", maxBytes: Number.POSITIVE_INFINITY, parse: snapshotFromSql });
+  return requireInput(label, file, { kind: "file-stats", parse: snapshotFromFile });
 }
 
 const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/u;
@@ -433,7 +443,7 @@ function runPlan(values) {
     restorePointMs: parseZonedTime("restore-point", values["restore-point"]),
     incidentMs: parseZonedTime("incident", values.incident),
   };
-  const plan = planReapply(openSnapshot(values.before), openSnapshot(values.restored), window);
+  const plan = planReapply(openSnapshot(values.before, "--before"), openSnapshot(values.restored, "--restored"), window);
   const includeAfterIncident = values["include-after-incident"] === true;
   writeFileSync(values.out, renderSql(includeAfterIncident ? [...plan.actions, ...plan.afterIncident] : plan.actions));
   if (values.review !== undefined) writeFileSync(values.review, renderReview(plan));
@@ -443,7 +453,7 @@ function runPlan(values) {
 
 function runKeys(values) {
   requireOptions(values, ["snapshot"]);
-  process.stdout.write(lines(retainedObjectKeys(openSnapshot(values.snapshot))));
+  process.stdout.write(lines(retainedObjectKeys(openSnapshot(values.snapshot, "--snapshot"))));
 }
 
 const COMMANDS = Object.freeze({ plan: runPlan, keys: runKeys });

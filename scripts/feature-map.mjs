@@ -1,6 +1,7 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { optionalInput } from "./cli-input.mjs";
 
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const clientAppDirectory = "apps/client/app";
@@ -526,8 +527,7 @@ async function main(argv) {
   }
   const stale = [];
   for (const [file, content] of outputs) {
-    const current = await readFile(path.join(repositoryRoot, file), "utf8").catch(() => null);
-    if (current !== content) stale.push(file);
+    if (await optionalInput("機能マップ", path.join(repositoryRoot, file), { kind: "text" }) !== content) stale.push(file);
   }
   if (stale.length > 0) {
     console.error(`機能マップが古い: ${stale.join(", ")}。\`node scripts/feature-map.mjs --write\` で再生成する。`);

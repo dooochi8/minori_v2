@@ -1,0 +1,503 @@
+{
+  "scripts/acceptance-plan.mjs": {
+    "inputs": [
+      {
+        "argument": "--criteria",
+        "label": "--criteria",
+        "argv": [
+          "--criteria",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "issue.md",
+          "file": "# イシュー\n\n見出しの下に条件の箇条書きがない本文\n"
+        }
+      }
+    ],
+    "flags": {
+      "--base": "比べる基点の git の参照",
+      "--head": "比べる先の git の参照",
+      "--json": "出力を JSON にする真偽の引数"
+    }
+  },
+  "scripts/agent-text-inventory.mjs": {
+    "none": "--out は書き出し先のディレクトリで、なければ作る。読む入力は Git が列挙するファイルと固定の docs/harness/agent-claims.json だけ"
+  },
+  "scripts/app-store-screenshots.mjs": {
+    "none": "パスを取らない",
+    "flags": {
+      "--device": "端末名（scripts/drive-devices.mjs の名前）",
+      "--run-id": "run の名前",
+      "--api-port": "ポート番号",
+      "--web-port": "ポート番号"
+    }
+  },
+  "scripts/bootstrap-owner.mjs": {
+    "inputs": [
+      {
+        "argument": "--config",
+        "label": "--config",
+        "argv": [
+          "--name",
+          "検証園",
+          "--email",
+          "owner@example.invalid",
+          "--operation-id",
+          "cli-input-check-01",
+          "--config",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "wrangler.jsonc",
+          "file": "{ \"name\": \n"
+        }
+      },
+      {
+        "argument": "--persist-to",
+        "label": "--persist-to",
+        "argv": [
+          "--name",
+          "検証園",
+          "--email",
+          "owner@example.invalid",
+          "--operation-id",
+          "cli-input-check-01",
+          "--persist-to",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "state",
+          "file": "ディレクトリではないファイル\n"
+        }
+      }
+    ]
+  },
+  "scripts/build-fonts.mjs": {
+    "none": "引数を取らない"
+  },
+  "scripts/check-history.mjs": {
+    "none": "引数を取らない"
+  },
+  "scripts/check-production-routes.mjs": {
+    "none": "引数を取らない"
+  },
+  "scripts/check-workspace-boundaries.mjs": {
+    "none": "引数を取らない"
+  },
+  "scripts/check_pstack.py": {
+    "exempt": "Python の CLI で scripts/cli-input.mjs を使えない。pstack の取り込みの検査で、--root の欠落は Python の例外で終了コード 1 になる"
+  },
+  "scripts/ci-result.mjs": {
+    "none": "引数を取らず、入力は環境変数 CI_NEEDS の JSON"
+  },
+  "scripts/cloudflare-dev.mjs": {
+    "none": "引数はコマンド名と環境名だけで、設定ファイルのパスは環境ごとに固定",
+    "flags": {
+      "--env": "wrangler の環境名"
+    }
+  },
+  "scripts/copy-orphans.mjs": {
+    "none": "引数を取らない"
+  },
+  "scripts/core6-eval/cli.mjs": {
+    "inputs": [
+      {
+        "argument": "dataset.json",
+        "label": "dataset.json",
+        "argv": [
+          "inspect",
+          "{input}",
+          "--out",
+          "{tmp}/out"
+        ],
+        "fixture": {
+          "name": "dataset.json",
+          "file": "{\"cases\": [\n"
+        }
+      },
+      {
+        "argument": "review.json",
+        "label": "review.json",
+        "argv": [
+          "score",
+          "tests/fixtures/core6-eval/synthetic.json",
+          "{input}",
+          "--out",
+          "{tmp}/out"
+        ],
+        "fixture": {
+          "name": "review.json",
+          "file": "{\"cases\": [\n"
+        }
+      }
+    ],
+    "flags": {
+      "--out": "書き出し先の新しいディレクトリ（既にあれば失敗する）"
+    }
+  },
+  "scripts/drive-response-body.mjs": {
+    "none": "引数を取らない"
+  },
+  "scripts/feature-map.mjs": {
+    "none": "引数は --write だけで、パスを取らない"
+  },
+  "scripts/fuzz-api.mjs": {
+    "none": "パスを取らない",
+    "flags": {
+      "--runs": "回数",
+      "--seed": "乱数の種",
+      "--path": "fast-check の反例のパス（数字の並び）で、ファイルのパスではない",
+      "--target": "対象の名前",
+      "--only": "対象の名前"
+    }
+  },
+  "scripts/fuzz-release.mjs": {
+    "none": "パスを取らない",
+    "flags": {
+      "--base": "Git の参照"
+    }
+  },
+  "scripts/handoff-brief.mjs": {
+    "inputs": [
+      {
+        "argument": "依頼の JSON",
+        "label": "依頼の JSON",
+        "argv": [
+          "{input}"
+        ],
+        "fixture": {
+          "name": "spec.json",
+          "file": "{\"issue\": \"HIRANO-1\",\n"
+        }
+      }
+    ]
+  },
+  "scripts/harness-check.mjs": {
+    "exempt": "dev-base の正本を4つのリポジトリへそのまま配る単体のファイルで、minori_v2 の scripts/cli-input.mjs を import できない。--config の欠落と壊れた JSON は今も終了コード 1 になる。--baseline を明示して欠けていても既定の空の baseline として続ける件は dev-base 側で HIRANO-797 として扱う"
+  },
+  "scripts/harness-metrics.mjs": {
+    "none": "引数は期間・リポジトリ名・ブランチ・出力形式だけで、パスを取らない",
+    "flags": {
+      "--base": "基点のブランチ名",
+      "--format": "出力形式（md か json）",
+      "--repo": "GitHub の owner/name（パスではない）",
+      "--since": "期間の始め（YYYY-MM-DD）",
+      "--until": "期間の終わり（YYYY-MM-DD）"
+    }
+  },
+  "scripts/import_pstack.py": {
+    "exempt": "Python の CLI で scripts/cli-input.mjs を使えない。上流の pstack を取り込む手作業の道具で、verify からは呼ばない"
+  },
+  "scripts/install-git-hooks.mjs": {
+    "none": "引数を取らない"
+  },
+  "scripts/mistakes-check.mjs": {
+    "inputs": [
+      {
+        "argument": "指摘の台帳",
+        "label": "指摘の台帳",
+        "argv": [
+          "{input}"
+        ],
+        "fixture": {
+          "name": "mistakes.md",
+          "file": "# 指摘の台帳\n\n台帳の見出しも表もない本文\n"
+        }
+      },
+      {
+        "argument": "harness の設定",
+        "label": "harness の設定",
+        "argv": [
+          "docs/harness/mistakes.md",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "harness.config.json",
+          "file": "{\"mistakeKeyAliases\": \n"
+        }
+      }
+    ]
+  },
+  "scripts/ops-kpi.mjs": {
+    "inputs": [
+      {
+        "argument": "--config",
+        "label": "--config",
+        "argv": [
+          "weekly",
+          "--config",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "wrangler.jsonc",
+          "file": "{ \"name\": \n"
+        }
+      },
+      {
+        "argument": "--persist-to",
+        "label": "--persist-to",
+        "argv": [
+          "weekly",
+          "--persist-to",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "state",
+          "file": "ディレクトリではないファイル\n"
+        }
+      }
+    ],
+    "flags": {
+      "--help": "使い方を出す真偽の引数",
+      "--organization-id": "園の ID",
+      "--test": "試験の印を付ける真偽の値",
+      "--week": "集計する週（YYYY-Www）"
+    }
+  },
+  "scripts/parallel-check.mjs": {
+    "none": "--a と --b は glob で、まだないファイルの計画にも使うため一致が0件でも正しい",
+    "flags": {
+      "--a": "一方の作業が触るファイルの glob",
+      "--b": "もう一方の作業が触るファイルの glob"
+    }
+  },
+  "scripts/pre-push.mjs": {
+    "none": "引数は --refs-from-stdin だけで、入力は Git が標準入力に渡す参照の一覧"
+  },
+  "scripts/recovery-drill.mjs": {
+    "inputs": [
+      {
+        "argument": "--snapshot",
+        "label": "--snapshot",
+        "argv": [
+          "check",
+          "--snapshot",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "snapshot.sqlite",
+          "file": "SQLite のデータベースではない\n"
+        }
+      }
+    ],
+    "flags": {
+      "--at": "照合の時刻（ISO 8601）で、パスではない"
+    }
+  },
+  "scripts/recovery-reapply.mjs": {
+    "inputs": [
+      {
+        "argument": "--snapshot",
+        "label": "--snapshot",
+        "argv": [
+          "keys",
+          "--snapshot",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "snapshot.sql",
+          "file": "CREATE TABL broken;\n"
+        },
+        "note": "keys、.sql の写し"
+      },
+      {
+        "argument": "--before",
+        "label": "--before",
+        "argv": [
+          "plan",
+          "--before",
+          "{input}",
+          "--restored",
+          "{tmp}/ok.sqlite",
+          "--restore-point",
+          "2026-12-01T00:00:00+09:00",
+          "--incident",
+          "2026-12-01T01:00:00+09:00",
+          "--out",
+          "{tmp}/reapply.sql"
+        ],
+        "fixture": {
+          "name": "before.sqlite",
+          "file": "SQLite のデータベースではない\n"
+        },
+        "prepare": {
+          "ok.sqlite": ""
+        }
+      },
+      {
+        "argument": "--restored",
+        "label": "--restored",
+        "argv": [
+          "plan",
+          "--before",
+          "{tmp}/ok.sqlite",
+          "--restored",
+          "{input}",
+          "--restore-point",
+          "2026-12-01T00:00:00+09:00",
+          "--incident",
+          "2026-12-01T01:00:00+09:00",
+          "--out",
+          "{tmp}/reapply.sql"
+        ],
+        "fixture": {
+          "name": "restored.sqlite",
+          "file": "SQLite のデータベースではない\n"
+        },
+        "prepare": {
+          "ok.sqlite": ""
+        }
+      }
+    ],
+    "flags": {
+      "--restore-point": "復元点の時刻（ISO 8601）で、パスではない",
+      "--incident": "事故の時刻（ISO 8601）で、パスではない",
+      "--out": "書き出し先の SQL ファイル",
+      "--review": "書き出し先のレビュー用の表",
+      "--r2-orphans": "書き出し先の R2 のキーの一覧"
+    }
+  },
+  "scripts/req-trace.mjs": {
+    "none": "引数は --prune だけで、パスを取らない",
+    "flags": {
+      "--prune": "台帳を縮める動作の切り替え（真偽の引数）"
+    }
+  },
+  "scripts/requirements-checksums.mjs": {
+    "inputs": [
+      {
+        "argument": "リポジトリの root",
+        "label": {
+          "missing": "リポジトリの root",
+          "unreadable": "要件文書の置き場"
+        },
+        "argv": [
+          "--check",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "root",
+          "directory": {
+            "docs/requirements/v0.1/README.md": "SHA256SUMS.txt のない版\n"
+          }
+        }
+      },
+      {
+        "argument": "版のディレクトリ",
+        "label": "版のディレクトリ",
+        "argv": [
+          "--write",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "v0.1",
+          "file": "ディレクトリではないファイル\n"
+        }
+      }
+    ],
+    "flags": {
+      "--check": "照合する動作の切り替え（真偽の引数）",
+      "--write": "書き直す動作の切り替え。版のディレクトリは inputs の試験で扱う"
+    }
+  },
+  "scripts/silent-none-fallback.mjs": {
+    "none": "引数を取らず、読むのは scripts/ のソースと固定の scripts/cli-inputs.json だけ"
+  },
+  "scripts/source-assertions.mjs": {
+    "none": "引数は --write だけで、パスを取らない"
+  },
+  "scripts/stack-sync.mjs": {
+    "none": "引数はブランチ名と Git の参照だけで、パスを取らない",
+    "flags": {
+      "--base": "積み上げの土台のブランチ名",
+      "--branch": "同期するブランチ名",
+      "--merged": "マージ済みのブランチ名",
+      "--no-fetch": "fetch を省く真偽の引数",
+      "--push": "push するかの真偽の引数",
+      "--remote": "リモート名"
+    }
+  },
+  "scripts/test-floor.mjs": {
+    "none": "引数は suite 名・件数・実行するテストのコマンドで、読むのは固定の test-floor.json だけ",
+    "flags": {
+      "--raise": "件数を書き換える動作の切り替え（suite 名と件数を取る）",
+      "--shard": "試験の分割の指定（i/n）"
+    }
+  },
+  "scripts/verify-app.mjs": {
+    "inputs": [
+      {
+        "argument": "--evidence",
+        "note": "axe",
+        "label": "--evidence",
+        "argv": [
+          "axe",
+          "--evidence",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "evidence",
+          "directory": {
+            "ai-mail-generate/result.json": "{\"scenario\": \n"
+          }
+        }
+      },
+      {
+        "argument": "--evidence",
+        "note": "durations、複数のうち1つ",
+        "label": "--evidence",
+        "argv": [
+          "durations",
+          "--evidence",
+          "{tmp}/fixture-ok,{input}"
+        ],
+        "fixture": {
+          "name": "evidence",
+          "directory": {
+            "summary.md": "シナリオのディレクトリがない証跡\n"
+          }
+        },
+        "prepare": {
+          "fixture-ok/ai-mail-generate/result.json": "{\"scenario\":\"ai-mail-generate\",\"status\":\"passed\",\"durationMs\":1000,\"steps\":[]}\n"
+        }
+      },
+      {
+        "argument": "--verify-log",
+        "label": "--verify-log",
+        "argv": [
+          "report",
+          "--verify-log",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "verify.log",
+          "file": "pnpm verify の出力ではないログ\n"
+        }
+      },
+      {
+        "argument": "<scenario>",
+        "note": "run、.mjs のパス",
+        "label": "シナリオ",
+        "argv": [
+          "run",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "broken.mjs",
+          "directory": {
+            "index.mjs": ""
+          }
+        }
+      }
+    ],
+    "flags": {
+      "--run-id": "run の名前で、パスではない。run.json の欠落と壊れた JSON は requireInput で「入力がない」「入力を読めない」になる（tests/verify-app.test.mjs）"
+    }
+  },
+  "scripts/verify-beta-readiness.mjs": {
+    "none": "引数を取らず、読むのは固定の docs/beta-readiness.md と、そこから参照するファイルだけ"
+  },
+  "scripts/verify-phase0-evidence.mjs": {
+    "none": "引数を取らず、読むのは固定の Phase 0 の証跡表と、そこから参照するファイルだけ"
+  }
+}

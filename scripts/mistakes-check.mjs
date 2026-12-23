@@ -1,6 +1,6 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { requireInput } from "./cli-input.mjs";
 
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const ledgerFile = "docs/harness/mistakes.md";
@@ -165,7 +165,12 @@ export function parseAliases(config) {
 }
 
 export async function readAliases(file = path.join(repositoryRoot, configFile)) {
-  return parseAliases(JSON.parse(await readFile(file, "utf8")));
+  return requireInput("harness の設定", file, { kind: "json", parse: parseAliases });
+}
+
+export function requireLedgerHeading(markdown) {
+  if (!markdown.split("\n").some((line) => line.trim() === ledgerHeading)) throw new Error(`見出し「${ledgerHeading}」がない`);
+  return markdown;
 }
 
 export function repeatedKeys(entries) {
@@ -176,7 +181,7 @@ export function repeatedKeys(entries) {
 
 async function main() {
   const file = process.argv[2] ?? path.join(repositoryRoot, ledgerFile);
-  const markdown = await readFile(file, "utf8");
+  const markdown = await requireInput("指摘の台帳", file, { kind: "text", parse: requireLedgerHeading });
   const { entries, problems } = checkLedger(markdown, await readAliases(process.argv[3]));
   if (problems.length > 0) {
     console.error(`${path.relative(repositoryRoot, file)} に問題がある:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);

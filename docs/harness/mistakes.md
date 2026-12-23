@@ -192,7 +192,7 @@
 | 2026-12-16 | #421 | evidence-leaks-input-values | axe の結果の selector と failureSummary に、属性値（短い入力値や href）がそのまま入っていた（Opus と thermos のバグ担当のレビュー）。selector の属性値を伏せ、check の ID とコントラストの数値だけを残す | 記録 |
 | 2026-12-16 | #421 | aggregate-keeps-first-value | 規則ごとの集計で、step によって違う impact を最初に見た値に固定し、重いほうを落とした（Opus と thermos の保守性担当のレビュー） | 記録 |
 | 2026-12-16 | #421 | unescaped-markdown-cell | axe の説明文の `<html>` などのタグを Markdown の表へそのまま出した（Opus のレビュー） | 記録 |
-| 2026-12-16 | #421 | silent-none-fallback | `drive axe --evidence` に誤ったパスを渡しても「axe の結果がない」で成功した（thermos のバグ担当のレビュー）。result.json が1件もなければ durations と同じく失敗にした | 文章のみ: 「読めなかった」と「ない」の区別はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
+| 2026-12-16 | #421 | silent-none-fallback | `drive axe --evidence` に誤ったパスを渡しても「axe の結果がない」で成功した（thermos のバグ担当のレビュー）。result.json が1件もなければ durations と同じく失敗にした | ルール化 HIRANO-736 |
 | 2026-12-16 | #421 | untested-branch | 一覧から撮り直しを除く分岐を、試験のない CLI 側に書いた（thermos の保守性担当のレビュー）。描画の関数へ移して試験した | ルール化待ち HIRANO-717 |
 | 2026-12-16 | #421 | duplicated-ast-helpers | 規則の集計（step ごとと規則×画面ごと）を同じ形で2つ書いた（thermos の保守性担当のレビュー）。aggregateRules に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
 | 2026-12-16 | HIRANO-620 | stale-intent-flag | 劇脚本の保存できない編集の印を真偽値で持ち、本文と結び付けなかったため、版を戻している間の編集で印が残ったまま古い本文を自動保存した（thermos の2本と Opus のレビュー）。印を「どの本文の上で保存できなくなったか」に替え、保存できない間は自動保存しない試験を足した | 文章のみ: useState の印で、何に結び付けるべきかは画面ごとの判断が要る（HIRANO-708 のルールは useRef の真偽値だけを見る） |
@@ -329,6 +329,12 @@
 | 2026-12-22 | HIRANO-794 | vacuous-test | T-SAFE-02 の作成画面の照合が注意の文言だけを見ており、「確認して続ける」の aria-describedby を外しても、要録の前年度記録・イラストの画風・製作の季節を判定から外しても通った（Opus のレビュー役）。describedBy を照合値に足し、Fixture でその欄に個人情報を入れた。再レビューで、mail の文言の差し替え・案内の冒頭文・disabled も守られていないと分かり、共通部品の描画試験を足した。変異で直す前の照合が不一致7件・3件になることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-22 | HIRANO-794 | shallow-component | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
 | 2026-12-23 | HIRANO-745 | unscoped-transition-state | 「生成中を見た」という状態がどの実行のものかを持たず、受付不明の解除や前の結果への移動で、見届けていない成功結果にも完了のチェックを出す経路があった（Opus のレビュー） | 記録 |
+| 2026-12-23 | HIRANO-736 | guard-misses-equivalent-forms | 読み取りの失敗を空の値にする検査の初版が、existsSync で分ける書き方、読み取り関数の別名と分割代入、変数に置いた Promise の .catch、空の値の定数、名前付きの handler、共通の読み取り関数を包む catch、0 と三項演算子を見逃した（thermos のバグ担当と Opus のレビュー）。悪例を足し、検査の各判定を外す変異16件がすべて試験で落ちることを見た。2回目の Opus のレビューでも、読み取りの結果を入れた変数、`!==` や EACCES を混ぜた ENOENT の条件、existsSync の後の return と continue、finally、`fs["名前"]`・`.call`、手書きの引数の解析を見逃していた。悪例を足し、変異26件がすべて落ちることを見た | ルール化待ち HIRANO-737 |
+| 2026-12-23 | HIRANO-736 | untested-branch | 入力の台帳が CLI 単位で、core6 の review.json・recovery-reapply の --restored・verify-app の run の scenario に試験がないまま通っていた（Opus のレビュー）。台帳を引数単位にし、parseArgs の文字列の引数は inputs か flags のどちらかに書かないと落ちるようにした | ルール化待ち HIRANO-717 |
+| 2026-12-23 | HIRANO-736 | overstated-rule-state | 台帳の HIRANO-556 の行（要件の T-ID の打ち間違いを黙って無視）を「ルール化 HIRANO-736」にしたが、新しい検査は CLI の入力ファイルの読み取りしか見ず、その誤りは捕まえない（thermos のバグ担当と Opus のレビュー）。元の「文章のみ」に戻し、ルールが捕まえる #421 の行だけを書き換えた | 文章のみ: 検査がどの誤りを捕まえるかは誤りの中身との照合が要り、機械で判定できない。行を書き換える前に、その行の誤りを悪例にして検査が落ちるか確かめる |
+| 2026-12-23 | HIRANO-736 | silent-none-fallback | verify-app の合成モードの AI 設定とシナリオの解決が、共通の読み取りの結果を found かどうかの真偽で使い、読めないファイルを「ない」と同じに扱った（thermos の保守性担当のレビュー）。optionalInput（ないは null、読めないは失敗）に替えた | 文章のみ: 結果を found かどうかで分ける書き方は、ないと読めないを同じに扱ってよいかが呼び出し元の意味で決まり、静的に見分けられない。ないことだけを許す箇所は optionalInput を使う |
+| 2026-12-23 | HIRANO-736 | forwarded-args-ignored | `pnpm check:harness --prune` の引数が、つないだ最後の新しい検査に渡って黙って無視され、harness-check の --prune・--self-test が pnpm 経由で効かなくなった（thermos のバグ担当のレビュー）。新しい検査は引数を受けると終了コード 2 で止め、直接の実行方法を示す（試験で固定） | 一回限り |
+| 2026-12-23 | HIRANO-736 | input-cap-breaks-large-snapshot | 共通の読み取りの既定の上限 64 MiB が、recovery-reapply・recovery-drill の大きな .sql の写しにもかかり、本番の写しを読めなくした（thermos のバグ担当のレビューで 70 MB を再現）。.sql は上限なしで読み、64 MiB を超える写しの試験を足した | 一回限り |
 
 ## 集計できていない範囲
 

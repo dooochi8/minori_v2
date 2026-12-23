@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { optionalInput } from "./cli-input.mjs";
 import path from "node:path";
 
 export const VERIFY_APP_D1_PATH = "/api/__verify-app/d1";
@@ -55,9 +55,9 @@ export function localDevVars({ authSecret, d1Token }) {
 
 async function readD1Token(run) {
   const file = path.join(run.stateDirectory, LOCAL_DEV_VARS_FILE);
-  const source = await readFile(file, "utf8").catch(() => "");
+  const source = await optionalInput(`run ${run.runId} の D1 の窓口`, file, { kind: "text" });
   const prefix = `${VERIFY_APP_D1_TOKEN_VAR}=`;
-  const token = source.split("\n").find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? "";
+  const token = source?.split("\n").find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? "";
   if (token === "") throw new Error(`run ${run.runId} の ${file} に D1 のトークンがない（cleanup 済みか、D1 の窓口を持たない古い run）。launch し直す。`);
   return token;
 }

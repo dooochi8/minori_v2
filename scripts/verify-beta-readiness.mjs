@@ -1,6 +1,7 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { optionalInput } from "./cli-input.mjs";
 import { phase0AcceptanceTests, source08 } from "./verify-phase0-evidence.mjs";
 
 export const readinessPath = "docs/beta-readiness.md";
@@ -168,11 +169,8 @@ export async function validateReadiness(markdown, { requiredTestIds, knownTestId
 
 export function repositoryFileChecker(repositoryRoot) {
   return async (reference) => {
-    try {
-      return (await stat(path.join(repositoryRoot, reference))).isFile();
-    } catch {
-      return false;
-    }
+    const target = await optionalInput("確認表の参照", path.join(repositoryRoot, reference), { kind: "path-stats" });
+    return target?.isFile() === true;
   };
 }
 

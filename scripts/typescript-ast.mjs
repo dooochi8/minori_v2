@@ -55,3 +55,26 @@ export function withoutTransparentWrappers(expression) {
   while (current && TRANSPARENT_WRAPPERS.some((guard) => guard(current))) current = current.expression;
   return current;
 }
+
+export function moduleBindings(source, modules, wanted) {
+  const named = new Map();
+  const namespaces = new Set();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !modules.has(statement.moduleSpecifier.text)) continue;
+    const clause = statement.importClause;
+    if (clause?.name) namespaces.add(clause.name.text);
+    const bindings = clause?.namedBindings;
+    if (bindings !== undefined && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
+    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      const original = (element.propertyName ?? element.name).text;
+      if (wanted.has(original)) named.set(element.name.text, original);
+    }
+  }
+  return { named, namespaces };
+}
+
+export function isMemberOf(node, namespaces, member) {
+  const target = withoutTransparentWrappers(node);
+  return target !== undefined && ts.isPropertyAccessExpression(target) && ts.isIdentifier(target.expression) && namespaces.has(target.expression.text) && target.name.text === member;
+}

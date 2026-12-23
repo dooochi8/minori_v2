@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import { CliInputError, optionalInput } from "./cli-input.mjs";
 
 const BASE_REF = "origin/main";
 const MIN_LENGTH = 4;
@@ -74,10 +74,8 @@ function gitIn(cwd) {
 }
 
 function readText(cwd, file) {
-  const absolute = path.join(cwd, file);
-  if (!existsSync(absolute)) return null;
-  const content = readFileSync(absolute, "utf8");
-  return content.includes("\u0000") ? null : content;
+  const bytes = optionalInput(file, path.join(cwd, file), { kind: "bytes", maxBytes: Number.POSITIVE_INFINITY });
+  return bytes === null || bytes.includes(0) ? null : bytes.toString("utf8");
 }
 
 function collect(cwd) {
@@ -102,6 +100,10 @@ export function run({ cwd = process.cwd(), log = console.log } = {}) {
   try {
     collected = collect(cwd);
   } catch (error) {
+    if (error instanceof CliInputError) {
+      log(`copy-orphans: ${error.message}`);
+      return 1;
+    }
     if (!(error instanceof GitFailure)) throw error;
     log(`copy-orphans: ${error.message} ${BASE_REF} が無いときは git fetch origin main を実行してから再実行する。`);
     return 1;

@@ -178,7 +178,7 @@ export function checkDrill(database) {
 const COMMANDS = Object.freeze({
   check(values) {
     if (values.snapshot === undefined) throw new Error("--snapshot is required");
-    const results = checkDrill(openSnapshot(values.snapshot));
+    const results = checkDrill(openSnapshot(values.snapshot, "--snapshot"));
     for (const result of results) console.log(`${result.ok ? "ok" : "NG"}\t${result.label}\t期待 ${result.expected}\t実際 ${result.actual}`);
     if (results.some((result) => !result.ok)) process.exitCode = 1;
   },

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, readdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { CliInputError, optionalInput, requireInput, unreadableInput } from "./cli-input.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 export const requirementsRoot = "docs/requirements";
@@ -13,16 +14,21 @@ const writeCommand = "node scripts/requirements-checksums.mjs --write";
 const CHECKSUM_LINE = /^([0-9a-f]{64}) {2}(.+)$/u;
 
 async function versionDirectories(root) {
-  const entries = await readdir(path.join(root, requirementsRoot), { withFileTypes: true });
+  const label = "要件文書の置き場";
+  const entries = await requireInput(label, path.join(root, requirementsRoot), { kind: "directory" });
   const versions = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    const checksums = await lstat(path.join(root, requirementsRoot, entry.name, checksumFileName)).catch(() => null);
+    const checksums = await optionalInput(`${requirementsRoot}/${entry.name} の一覧`, path.join(root, requirementsRoot, entry.name, checksumFileName), { kind: "link-stats" });
     return checksums === null ? [] : [`${requirementsRoot}/${entry.name}`];
   }));
-  return versions.flat().sort();
+  const directories = versions.flat().sort();
+  if (directories.length === 0) {
+    throw unreadableInput(label, path.join(root, requirementsRoot), `${checksumFileName} のある版がない`);
+  }
+  return directories;
 }
 
 function listedFiles(root, directory) {
-  const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."], { cwd: path.join(root, directory), encoding: "utf8" });
+  const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."], { cwd: path.resolve(root, directory), encoding: "utf8" });
   if (listed.status !== 0) throw new Error(`${directory} のファイルを git ls-files で集められなかった: ${listed.stderr.trim()}`);
   return [...new Set(listed.stdout.split("\0").filter((file) => file !== "" && file !== checksumFileName))].sort();
 }
@@ -31,10 +37,10 @@ export async function computeChecksums(root, directory) {
   const sums = [];
   const irregular = [];
   for (const file of listedFiles(root, directory)) {
-    const absolute = path.join(root, directory, file);
-    const stat = await lstat(absolute).catch(() => null);
-    if (stat === null) continue;
-    if (!stat.isFile()) {
+    const absolute = path.resolve(root, directory, file);
+    const entry = await optionalInput(`${directory} の要件文書`, absolute, { kind: "link-stats" });
+    if (entry === null) continue;
+    if (!entry.isFile()) {
       irregular.push(file);
       continue;
     }
@@ -78,16 +84,17 @@ export async function checkRequirementsChecksums(root = repositoryRoot) {
   for (const directory of directories) {
     const actual = await computeChecksums(root, directory);
     files += actual.sums.length;
-    const text = await readFile(path.join(root, directory, checksumFileName), "utf8");
+    const text = await requireInput(`${directory} の一覧`, path.join(root, directory, checksumFileName), { kind: "text" });
     problems.push(...compareChecksums(directory, text, actual));
   }
   return { versions: directories, files, problems };
 }
 
 export async function writeRequirementsChecksums(directory, root = repositoryRoot) {
+  await requireInput("版のディレクトリ", path.resolve(root, directory), { kind: "directory" });
   const { sums, irregular } = await computeChecksums(root, directory);
   if (irregular.length > 0) return { written: false, problems: irregularProblems(directory, irregular) };
-  await writeFile(path.join(root, directory, checksumFileName), renderChecksums(sums));
+  await writeFile(path.resolve(root, directory, checksumFileName), renderChecksums(sums));
   return { written: true, files: sums.length };
 }
 
@@ -106,6 +113,7 @@ async function main([mode = "--check", ...rest]) {
     return 0;
   }
   if (mode === "--check") {
+    if (rest[0] !== undefined) await requireInput("リポジトリの root", path.resolve(rest[0]), { kind: "directory" });
     const { versions, files, problems } = await checkRequirementsChecksums(rest[0]);
     for (const problem of problems) console.error(`✖ ${problem}`);
     if (problems.length > 0) {
@@ -120,5 +128,11 @@ async function main([mode = "--check", ...rest]) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  process.exitCode = await main(process.argv.slice(2));
+  try {
+    process.exitCode = await main(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof CliInputError)) throw error;
+    console.error(`✖ ${error.message}`);
+    process.exitCode = 1;
+  }
 }

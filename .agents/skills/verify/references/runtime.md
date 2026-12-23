@@ -114,7 +114,7 @@ pnpm drive:ci --shard 1/2    # 2組に分けた1組目だけ
 ```
 
 - 合成モードで起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` 相当の owner を seed して、`scenarios/` の全シナリオを名前順に回す。最後に必ず cleanup する。
-- `--shard N/M` は、`scripts/drive-durations.json` の所要時間（秒）で全シナリオを M 組に分け、N 組目だけを回す。重いシナリオから順に、見積もりがいちばん軽い組へ入れる。表にないシナリオは表の中央値で見積もる。組の偏りが目立ったら、CI の artifact `drive-evidence-1`・`drive-evidence-2` を展開し、`node scripts/verify-app.mjs durations --evidence <1の展開先>,<2の展開先> > scripts/drive-durations.json` で表を更新する（成功した判定の実行の秒で置き換える。所要時間はブラウザの起動から終了まで）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
+- `--shard N/M` は、`scripts/drive-durations.json` の所要時間（秒）で全シナリオを M 組に分け、N 組目だけを回す。重いシナリオから順に、見積もりがいちばん軽い組へ入れる。表にないシナリオは表の中央値で見積もる。組の偏りが目立ったら、CI の artifact `drive-evidence-1`・`drive-evidence-2` を展開し、`node scripts/verify-app.mjs durations --evidence <1の展開先>,<2の展開先> > scripts/drive-durations.json` で表を更新する（成功した判定の実行の秒で置き換える。所要時間はブラウザの起動から終了まで）。`--evidence` のディレクトリは1つずつ確かめ、どれか1つでもない・読めない・シナリオの `result.json` が1件もないときは表を出さずに終了コード 1 で止まる（片方の artifact だけで表を上書きしないため。HIRANO-736）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
 - 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。撮り直しの目安（判定した実行の所要時間 × 1.25）を足すと suite の開始から12分を超えるときは、そのシナリオの撮り直しを省く。CI の step の上限13分から cleanup の1分を残した枠で、`tests/ci-workflow.test.mjs` が上限との差を確かめる。
 - CI の「Drive scenarios (N/2)」ジョブは `--shard N/2` でこれを並列に実行し、成否にかかわらず証跡を artifact `drive-evidence-N` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
