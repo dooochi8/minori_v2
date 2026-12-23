@@ -1,0 +1,138 @@
+const GLOBAL_OBJECTS = Object.freeze(["globalThis", "self", "window"]);
+
+function invoke(expression, args, consume) {
+  return consume ? consume(expression) : `${expression}(${args})`;
+}
+
+export function globalFunctionForms(name, { args = "value", consume, globals = GLOBAL_OBJECTS, callable = true } = {}) {
+  const [global] = globals;
+  const forms = {
+    直接: `${invoke(name, args, consume)};`,
+    別名代入: `const alias = ${name}; ${invoke("alias", args, consume)};`,
+    括弧の別名: `const alias = (${name}); ${invoke("alias", args, consume)};`,
+    分割代入: `const { ${name} } = ${global}; ${invoke(name, args, consume)};`,
+    別名の分割代入: `const { ${name}: alias } = ${global}; ${invoke("alias", args, consume)};`,
+    "?.": `${invoke(`${name}?.`, args, consume)};`,
+    "大域の?.": `${invoke(`${global}?.${name}`, args, consume)};`,
+    '["x"]': `${invoke(`${global}["${name}"]`, args, consume)};`,
+    '?.["x"]': `${invoke(`${global}?.["${name}"]`, args, consume)};`,
+    "(0,x)": `${invoke(`(0, ${name})`, args, consume)};`,
+    括弧: `${invoke(`(${name})`, args, consume)};`,
+    "Reflect.get": `${invoke(`Reflect.get(${global}, "${name}")`, args, consume)};`,
+  };
+  for (const object of globals) forms[`${object}.`] = `${invoke(`${object}.${name}`, args, consume)};`;
+  if (callable) {
+    forms["Reflect.apply"] = `Reflect.apply(${name}, undefined, [${args}]);`;
+    forms[".call"] = `${name}.call(undefined, ${args});`;
+    forms[".apply"] = `${name}.apply(undefined, [${args}]);`;
+    forms[".bind"] = `${name}.bind(undefined)(${args});`;
+  }
+  return forms;
+}
+
+export function memberForms(object, member, { args = "value", consume, callable = true, global = true } = {}) {
+  const forms = {
+    直接: `${invoke(`${object}.${member}`, args, consume)};`,
+    別名代入: `const alias = ${object}.${member}; ${invoke("alias", args, consume)};`,
+    括弧の別名: `const alias = (${object}.${member}); ${invoke("alias", args, consume)};`,
+    分割代入: `const { ${member} } = ${object}; ${invoke(member, args, consume)};`,
+    別名の分割代入: `const { ${member}: alias } = ${object}; ${invoke("alias", args, consume)};`,
+    "?.": `${invoke(`${object}?.${member}`, args, consume)};`,
+    '["x"]': `${invoke(`${object}["${member}"]`, args, consume)};`,
+    '?.["x"]': `${invoke(`${object}?.["${member}"]`, args, consume)};`,
+    "(0,x)": `${invoke(`(0, ${object}.${member})`, args, consume)};`,
+    括弧: `${invoke(`(${object}.${member})`, args, consume)};`,
+    "Reflect.get": `${invoke(`Reflect.get(${object}, "${member}")`, args, consume)};`,
+  };
+  if (global) forms["globalThis."] = `${invoke(`globalThis.${object}.${member}`, args, consume)};`;
+  if (callable) {
+    forms["Reflect.apply"] = `Reflect.apply(${object}.${member}, ${object}, [${args}]);`;
+    forms[".call"] = `${object}.${member}.call(${object}, ${args});`;
+    forms[".apply"] = `${object}.${member}.apply(${object}, [${args}]);`;
+    forms[".bind"] = `${object}.${member}.bind(${object})(${args});`;
+  }
+  return forms;
+}
+
+export function moduleExportForms(module, name, { args = "", defaultExport = false } = {}) {
+  const forms = {
+    "名前の import": `import { ${name} } from "${module}"; ${name}(${args});`,
+    "別名の import": `import { ${name} as alias } from "${module}"; alias(${args});`,
+    名前空間: `import * as Module from "${module}"; Module.${name}(${args});`,
+    '名前空間の["x"]': `import * as Module from "${module}"; Module["${name}"](${args});`,
+    名前空間の分割代入: `import * as Module from "${module}"; const { ${name}: alias } = Module; alias(${args});`,
+    別名代入: `import { ${name} } from "${module}"; const alias = ${name}; alias(${args});`,
+    "(0,x)": `import { ${name} } from "${module}"; (0, ${name})(${args});`,
+    ".call": `import { ${name} } from "${module}"; ${name}.call(undefined${args ? `, ${args}` : ""});`,
+    "Reflect.apply": `import { ${name} } from "${module}"; Reflect.apply(${name}, undefined, [${args}]);`,
+    再export: `export { ${name} as alias } from "${module}";`,
+  };
+  if (defaultExport) forms.default = `import Module from "${module}"; Module.${name}(${args});`;
+  return forms;
+}
+
+export function memberWriteForms(object, member, value = "markup") {
+  return {
+    代入: `${object}.${member} = ${value};`,
+    '["x"]': `${object}["${member}"] = ${value};`,
+    定数のキー: `const key = "${member}"; ${object}[key] = ${value};`,
+    括弧: `(${object}.${member}) = ${value};`,
+    "||=": `${object}.${member} ||= ${value};`,
+    "??=": `${object}.${member} ??= ${value};`,
+    "+=": `${object}.${member} += ${value};`,
+    分割代入の書き込み: `({ html: ${object}.${member} } = { html: ${value} });`,
+    "Object.assign": `Object.assign(${object}, { ${member}: ${value} });`,
+    "Reflect.set": `Reflect.set(${object}, "${member}", ${value});`,
+    "Object.defineProperty": `Object.defineProperty(${object}, "${member}", { value: ${value} });`,
+  };
+}
+
+export function definitionForms(name) {
+  return {
+    function: `function ${name}(value) { return value; }`,
+    "function*": `function* ${name}() {}`,
+    const: `const ${name} = (value) => value;`,
+    let: `let ${name} = guard;`,
+    var: `var ${name} = guard;`,
+    カンマ区切り: `let ready = true, ${name} = guard;`,
+    "import as": `import { isPlainObject as ${name} } from "./guards.js";`,
+    "export as": `export { isPlainObject as ${name} };`,
+    別名の分割代入: `const { isPlainObject: ${name} } = guards;`,
+    配列の分割代入: `const [${name}] = guards;`,
+    メソッド: `  ${name}(value) {`,
+    static: `  static ${name}(value) {`,
+    クラスのフィールド: `  ${name} = (value) => value !== null;`,
+    "オブジェクトのプロパティ": `const guards = { ${name}: (value) => value !== null };`,
+    "オブジェクトのメソッド": `const guards = { ${name}(value) { return value !== null; } };`,
+    大域への代入: `globalThis.${name} = guard;`,
+  };
+}
+
+export function presenceForms(object, member) {
+  const access = `${object}.${member}`;
+  return {
+    "=== null": `const absent = ${access} === null;`,
+    "== null": `const absent = ${access} == null;`,
+    "!== null": `if (${access} !== null) return;`,
+    逆向き: `if (null === ${access}) return;`,
+    "=== undefined": `const absent = ${access} === undefined;`,
+    否定: `if (!${access}) return;`,
+    二重否定: `const present = !!${access};`,
+    Boolean: `const present = Boolean(${access});`,
+    真偽値: `if (${access}) return;`,
+    三項: `const input = ${access} ? await read() : undefined;`,
+    "??": `const stream = ${access} ?? empty;`,
+    '["x"]': `if (${object}["${member}"] === null) return;`,
+    "?.": `if (${object}?.${member} === null) return;`,
+    括弧: `if ((${access}) === null) return;`,
+    分割代入: `const { ${member} } = ${object}; if (${member} === null) return;`,
+  };
+}
+
+export const SKIP_OPTION_FORMS = Object.freeze({
+  "{ skip: true }": `test("保存する", { skip: true }, () => {});`,
+  "{ todo }": `test("保存する", { todo }, () => {});`,
+  "{ only: true } を後ろに": `test("保存する", { timeout: 1000, only: true }, () => {});`,
+  "名前つき import": `import { test, skip } from "node:test";`,
+  "名前つき import の別名": `import { only as focus } from "node:test";`,
+});

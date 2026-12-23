@@ -21,8 +21,8 @@ description: 人間によるエージェントの修正、繰り返すレビュ�
 3. **最も強い仕組みを選ぶ。** 上から順に検討し、使える最初のものを選ぶ。選ばなかった上位の仕組みは、使えない理由を一言残す。
    1. 表現できない形にする: 型、API設計、ディレクトリ構造で、誤った書き方をコンパイルできなくする。
    2. コンパイラ・型チェックの設定を強める。
-   3. AST ベースの lint ルール（既存 lint のルールを有効化する、またはカスタムルールを書く）。
-   4. `harness-check` のルール: 1行の正規表現で検出でき、許可する場所を `allow` で表せる場合。
+   3. AST ベースの lint ルール（既存 lint のルールを有効化する、またはカスタムルールを書く）。大域の関数・値・型のメンバー・パッケージの export を禁止するなら、型で参照先を解決する [harness.banned-global.json](../../../harness.banned-global.json) に targets（name・持ち主の owners・use の reference / invoke / write）を足し、`tests/banned-global.test.mjs` に `tests/helpers/equivalent-forms.mjs` の抜け道一式を使った悪例・良例を足す。正規表現より先にこちらを選ぶ。
+   4. `harness-check` のルール: 1行の正規表現で検出でき、許可する場所を `allow` で表せる場合。足したら `tests/helpers/regex-rule-forms.mjs` に系統と抜け道一式（別名代入・分割代入・`?.`・`["x"]`・`(0, x)`・括弧・`Reflect.apply`・`.call`・`.bind` など）を足す。足すまで `tests/harness-check.test.mjs` が落ちる。
    5. 正規の補助関数を用意し、危険な API を 3 か 4 で禁止する。
    6. 実行時の検査、または振る舞いのテスト。
    7. 文章（AGENTS.md・スキル）: 判断が必要で機械化できない場合だけ。失敗例を添えて短く書く。

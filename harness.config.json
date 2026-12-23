@@ -20,248 +20,8 @@
   ],
   "rules": [
     {
-      "id": "raw-effect",
-      "pattern": "\\buse(Layout)?Effect\\s*\\(",
-      "allow": [
-        "apps/client/app/platform/**"
-      ],
-      "message": "生の useEffect / useLayoutEffect は使わない。派生値はレンダー中に計算し、操作の結果はイベントハンドラで処理する。外部システムとの同期が本当に必要なら、apps/client/app/platform/ に名前付きフック（例: useInterval）を作り、そのフックをテストしてから使う。",
-      "include": [
-        "apps/client/**"
-      ],
-      "examples": {
-        "bad": [
-          "useEffect(() => { setTotal(sum(items)); }, [items]);",
-          "useLayoutEffect(() => measure(ref), []);"
-        ],
-        "good": [
-          "const total = sum(items);",
-          "useInterval(tick, restSeconds * 1000);"
-        ]
-      }
-    },
-    {
-      "id": "raw-timer",
-      "pattern": "\\b(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback)\\s*\\(",
-      "include": [
-        "apps/*/app/**/*.ts",
-        "apps/*/app/**/*.tsx",
-        "apps/*/src/**/*.ts",
-        "apps/*/src/**/*.tsx",
-        "packages/*/src/**/*.ts",
-        "packages/*/src/**/*.tsx"
-      ],
-      "allow": [
-        "apps/client/app/platform/**",
-        "apps/api/src/platform/**"
-      ],
-      "message": "タイマーでタイミングを合わせない。順序の問題はデータフローと状態遷移を直して解消する。時間そのものが仕様（自動保存、ポーリング、リース期限等）なら apps/client/app/platform/ または apps/api/src/platform/ の抽象を使い、その抽象をテストする。",
-      "examples": {
-        "bad": [
-          "setTimeout(() => setOpen(true), 100);",
-          "requestAnimationFrame(update);"
-        ],
-        "good": [
-          "clearTimeout(handle);",
-          "scheduler.after(restDuration, notify);"
-        ]
-      }
-    },
-    {
-      "id": "raw-random",
-      "pattern": "(\\bMath\\s*(\\.|\\[\\s*[\"'`])random\\b|\\{[^}]*\\brandom\\b[^}]*\\}\\s*=\\s*Math\\b)",
-      "include": [
-        "apps/*/app/**/*.ts",
-        "apps/*/app/**/*.tsx",
-        "apps/*/src/**/*.ts",
-        "apps/*/src/**/*.tsx",
-        "packages/*/src/**/*.ts",
-        "packages/*/src/**/*.tsx"
-      ],
-      "allow": [
-        "apps/client/app/platform/**",
-        "apps/api/src/platform/**"
-      ],
-      "message": "Math.random() を直接使わない。識別子は crypto.randomUUID()、秘密の値は crypto.getRandomValues() を使う。試験で値を決めたい乱数が仕様なら、apps/client/app/platform/ または apps/api/src/platform/ に名前付きの乱数源を作り、呼び出し側へ注入してテストする。",
-      "examples": {
-        "bad": [
-          "const id = Math.random().toString(36);",
-          "const delay = base * Math.random ();",
-          "const pick = Math[\"random\"]();",
-          "const { random } = Math;"
-        ],
-        "good": [
-          "const id = crypto.randomUUID();",
-          "crypto.getRandomValues(new Uint32Array(1));",
-          "const max = Math.max(a, b);",
-          "const { max, min } = Math;"
-        ]
-      }
-    },
-    {
-      "id": "raw-process-env",
-      "pattern": "(\\bprocess\\s*(\\.|\\[\\s*[\"'`])env\\b|\\{[^}]*\\benv\\b[^}]*\\}\\s*=\\s*process\\b|[\"'`]node:process[\"'`])",
-      "include": [
-        "apps/api/src/**/*.ts",
-        "apps/api/src/**/*.tsx",
-        "packages/*/src/**/*.ts",
-        "packages/*/src/**/*.tsx"
-      ],
-      "allow": [
-        "apps/api/src/platform/**"
-      ],
-      "message": "API と packages で process.env を直接読まない。Workers の設定は env バインディング（CloudflareBindings、Hono の c.env）で受け取り、入口で解析して型の付いた値を渡す。packages は client にも同梱されうるので、設定は引数で受け取る。実行環境の差を吸収する読み取りが本当に必要なら apps/api/src/platform/ に名前付きの関数を作り、テストする。",
-      "examples": {
-        "bad": [
-          "const origin = process.env.APP_ORIGIN;",
-          "if (process.env[\"NODE_ENV\"] === \"test\") {",
-          "const { env } = process;",
-          "import { env } from \"node:process\";",
-          "const { env } = await import(`node:process`);"
-        ],
-        "good": [
-          "const origin = context.env.AUTH_TRUSTED_ORIGIN;",
-          "export function createAuth(bindings: CloudflareBindings) {",
-          "const { argv } = process;"
-        ]
-      }
-    },
-    {
-      "id": "raw-clock",
-      "pattern": "(\\bDate\\s*(\\??\\.\\s*|\\[\\s*[\"'`])now\\b|\\bnew\\s+(globalThis\\s*\\.\\s*)?Date\\b\\s*(\\(\\s*\\)|(?![\\s(]))|(?<!\\bnew\\s+)(?<![\\w$.])Date\\s*\\(|\\{[^}]*\\bnow\\b[^}]*\\}\\s*(:[^=]*)?=\\s*(globalThis\\s*\\.\\s*)?Date\\b)",
-      "include": [
-        "apps/api/src/**/*.ts",
-        "apps/api/src/**/*.tsx"
-      ],
-      "allow": [
-        "apps/api/src/platform/**"
-      ],
-      "message": "API で今の時刻を Date.now()、引数なしの new Date()、new を付けない Date() で直接読まない。apps/api/src/platform/clock.ts の systemClock（epochMs / isoString）を使う。注入口（options.now、request.nowEpochMs など）がある処理はその既定値だけを systemClock にし、試験はその注入口で時刻を固定する。注入口のない処理は試験で t.mock.timers（apis: [\"Date\"]）を使う。日時の文字列や数値の解析（new Date(value)、Date.parse）は対象外。照合は1行ごとなので、行をまたいで書いてすり抜けない。",
-      "examples": {
-        "bad": [
-          "const now = Date.now();",
-          "const createdAt = new Date().toISOString();",
-          "const read = Date[\"now\"];",
-          "const { now } = Date;",
-          "const at = new Date;",
-          "const stamp = String(Date());",
-          "const maybe = Date?.now();",
-          "const global = new globalThis.Date();",
-          "const { now }: DateConstructor = Date;"
-        ],
-        "good": [
-          "const now = options.now?.() ?? systemClock.epochMs();",
-          "const createdAt = systemClock.isoString();",
-          "const expiresAt = new Date(expiresAtMs).toISOString();",
-          "const parsed = new  Date(value);",
-          "const ms = Date.parse(value);",
-          "const updated = DateTime.now();"
-        ]
-      }
-    },
-    {
-      "id": "raw-inner-html",
-      "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*(\\+|\\|\\||&&|\\?\\?)?=(?!=)|[\"'](inner|outer)HTML[\"']|\\binsertAdjacentHTML\\s*\\(|\\bsetHTMLUnsafe\\s*\\(|\\bcreateContextualFragment\\s*\\(|\\bdocument\\.write(ln)?\\s*\\(|\\bsrc[dD]oc\\b)",
-      "include": [
-        "apps/*/app/**/*.ts",
-        "apps/*/app/**/*.tsx",
-        "apps/*/src/**/*.ts",
-        "apps/*/src/**/*.tsx",
-        "packages/*/src/**/*.ts",
-        "packages/*/src/**/*.tsx"
-      ],
-      "allow": [
-        "apps/client/app/platform/**"
-      ],
-      "message": "HTML の文字列を DOM に直接入れない。表示する内容は JSX の子要素として渡し、React にエスケープさせる。描画前に走らせるスクリプトのように文字列が仕様なら、apps/client/app/platform/ の名前付きコンポーネント（例: StoredDatasetScript）で中身を固定し、テストする。",
-      "examples": {
-        "bad": [
-          "<div dangerouslySetInnerHTML={{ __html: html }} />",
-          "banner.innerHTML = html;",
-          "list.insertAdjacentHTML(\"beforeend\", item);",
-          "el[\"innerHTML\"] = html;",
-          "document.write(html);",
-          "<iframe srcDoc={html} />",
-          "range.createContextualFragment(html);",
-          "banner.innerHTML ||= markup;",
-          "banner.outerHTML ??= markup;"
-        ],
-        "good": [
-          "<div>{text}</div>",
-          "const same = banner.innerHTML === html;",
-          "<StoredDatasetScript {...THEME_DATASET_SCRIPT} />"
-        ]
-      }
-    },
-    {
-      "id": "raw-web-storage",
-      "pattern": "\\b(localStorage|sessionStorage)\\b",
-      "include": [
-        "apps/*/app/**/*.ts",
-        "apps/*/app/**/*.tsx",
-        "apps/*/src/**/*.ts",
-        "apps/*/src/**/*.tsx",
-        "packages/*/src/**/*.ts",
-        "packages/*/src/**/*.tsx"
-      ],
-      "allow": [
-        "apps/client/app/platform/**"
-      ],
-      "message": "localStorage・sessionStorage を直接触らない。apps/client/app/platform/web-storage.ts の webStorage(\"local\" | \"session\") で取り出し、保存の失敗（SecurityError、容量超過）を呼び出し側で扱う。取り出す関数は注入できる形（例: createThemeStore(() => webStorage(\"local\"))）にして、試験で差し替える。このルールは文字列とコメントにも当たる。画面の文言や説明では「端末の保存領域」と書く。",
-      "examples": {
-        "bad": [
-          "window.localStorage.setItem(key, value);",
-          "sessionStorage.getItem(receiptKey);"
-        ],
-        "good": [
-          "webStorage(\"session\").getItem(receiptKey);",
-          "type Store = Pick<Storage, \"getItem\" | \"setItem\">;",
-          "const notice = \"端末の保存領域に残します\";"
-        ]
-      }
-    },
-    {
-      "id": "raw-fetch",
-      "pattern": "((?<![\\w$.#])(?<!\\bfunction\\s+)fetch\\s*(\\?\\.\\s*)?\\(|(?<![\\w$.#])fetch\\s*\\.\\s*(call|apply|bind)\\b|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b|\\{[^}]*\\bfetch\\b[^}]*\\}\\s*=\\s*(window|globalThis|self)\\b|(?<![\\w$.#])(const|let|var)\\s+[\\w$]+\\s*(:[^=]*)?=[\\s(]*(0\\s*,\\s*)?fetch[\\s)]*[;,]?\\s*$|\\(\\s*(0\\s*,\\s*)?fetch\\s*\\)\\s*(\\?\\.\\s*)?\\(|\\bReflect\\s*\\.\\s*(apply|get)\\s*\\([^)]*(?<![\\w$.#])fetch\\b)",
-      "include": [
-        "apps/client/app/**/*.ts",
-        "apps/client/app/**/*.tsx"
-      ],
-      "allow": [
-        "apps/client/app/platform/**"
-      ],
-      "message": "client で fetch を直接呼ばない。各機能の通信は、その機能の model に request を注入できる形（request: XxxRequest = fetch、options.request ?? fetch）で置き、試験で request を差し替える（例: createOrganizationHttp、two-factor/model.ts）。認証の sign-up/email・send-verification-email・verify-email・sign-in/email・sign-out・revoke-all は apps/client/app/platform/api-client.ts の postAuth(endpoint, body)、保存ファイルの取得は getSameOriginFile(path, signal) を使う。fetch を別名の変数へ入れて呼ぶ書き方（const send = fetch;）も止める。照合は1行ごとなので、行をまたぐ書き方と文字列・コメントの中は区別しない。",
-      "examples": {
-        "bad": [
-          "const response = await fetch(\"/api/auth/sign-out\", init);",
-          "const response = await window.fetch(url);",
-          "const file = await globalThis[\"fetch\"](url);",
-          "const maybe = fetch?.(url);",
-          "const bound = fetch.bind(window);",
-          "const { fetch } = globalThis;",
-          "const send = fetch;",
-          "const indexed = globalThis?.[\"fetch\"](url);",
-          "const comma = await (0, fetch)(url);",
-          "const reflected = Reflect.apply(fetch, undefined, [url]);",
-          "const wrapped = (fetch);",
-          "const commaAlias = (0, fetch);"
-        ],
-        "good": [
-          "const response = await postAuth(\"sign-out\", {});",
-          "export function fetchGardens(request: GardenRequest = fetch, signal?: AbortSignal) {",
-          "const restored = await restoreSession(fetch, signal);",
-          "const response = await request(`/api/v1${path}`, init);",
-          "await refetch();",
-          "const result = await fetchAiRun(fetch, runId);",
-          "const request = options.request ?? fetch;",
-          "const cached = this.#fetch(url);",
-          "const nested = state.self.fetch(url);"
-        ]
-      }
-    },
-    {
       "id": "duplicate-is-record",
-      "pattern": "\\b(?:function(?:\\s*\\*\\s*|\\s+)|(?:const|let|var)\\s+)isRecord\\b|,\\s*isRecord\\s*(?::[^=,]*)?=(?![=>])|\\bas\\s+isRecord\\b|^\\s*(?:(?:static|async|public|private|protected|export)\\s+)*isRecord\\s*(?:<[^>]*>)?\\([^)]*\\)\\s*(?::[^{;]*)?\\{|(?:^|[{,])\\s*isRecord\\s*:\\s*(?:async\\s+)?(?:function\\b|\\(|[\\w$]+\\s*=>)",
+      "pattern": "\\b(?:function(?:\\s*\\*\\s*|\\s+)|(?:const|let|var)\\s+)isRecord\\b|,\\s*isRecord\\s*(?::[^=,]*)?=(?![=>])|\\bas\\s+isRecord\\b|^\\s*(?:(?:static|async|public|private|protected|readonly|declare|override|export)\\s+)*isRecord\\s*(?:<[^>]*>)?\\([^)]*\\)\\s*(?::[^{;]*)?\\{|[{,]\\s*(?:async\\s+)?isRecord\\s*(?:<[^>]*>)?\\([^)]*\\)\\s*(?::[^{;]*)?\\{|(?:^|[{,])\\s*isRecord\\s*:\\s*(?:async\\s+)?(?:function\\b|\\(|[\\w$]+\\s*=>)|^\\s*(?:(?:static|readonly|public|private|protected|declare|override)\\s+)*isRecord\\s*(?::[^=]*)?=(?![=>])|\\{[^{}]*:\\s*isRecord\\b[^{}]*\\}\\s*=(?![=>])|\\[[^\\[\\]]*(?<![\\w$.])isRecord\\b[^\\[\\]]*\\]\\s*=(?![=>])|\\.\\s*isRecord\\s*=(?![=>])",
       "scope": "repository",
       "include": [
         "**/*.ts",
@@ -309,38 +69,8 @@
       }
     },
     {
-      "id": "raw-use-blocker",
-      "pattern": "(?<![\\w$])(?:unstable_)?use(?:Blocker|Prompt)\\b",
-      "include": [
-        "apps/client/app/**/*.ts",
-        "apps/client/app/**/*.tsx"
-      ],
-      "allow": [
-        "apps/client/app/compose-leave-guard.tsx",
-        "apps/client/app/mail-compose/navigation-guard.tsx"
-      ],
-      "message": "画面で react-router の useBlocker・unstable_usePrompt を直接使って離脱ガードを作らない。入力のある作成画面は apps/client/app/compose-leave-guard.tsx の useComposeLeaveGuard と ComposeLeaveDialog を使う（園の切り替えの確認、beforeunload、ダイアログの文言がそろう）。画面ごとの止める条件は、まず discardsInput・isLocked・canLeave に関数で渡す（例：youroku-compose/navigation-guard.ts）。それで表せないときだけ useComposeLeaveGuard の引数を足し、新しい useBlocker は書かない。メール作成の mail-compose/navigation-guard.tsx は例外として許可している。園の切り替え中に通す遷移を結果を消す遷移だけに限る点と、処理中は園の選択そのものを無視する点が useComposeLeaveGuard と違うため。照合は1行ごとで、文字列・コメントの中は区別しない。",
-      "examples": {
-        "bad": [
-          "import { useBlocker } from \"react-router\";",
-          "import { useBlocker, type BlockerFunction } from \"react-router\";",
-          "const blocker = useBlocker(shouldBlock);",
-          "import { unstable_useBlocker as useLeaveBlocker } from \"react-router\";",
-          "const blocker = Router.useBlocker(shouldBlock);",
-          "import { unstable_usePrompt } from \"react-router\";"
-        ],
-        "good": [
-          "const guard = useComposeLeaveGuard({ hasInput, selectedGardenId, onSelectGarden, discardsInput });",
-          "const navigation = useMailNavigationGuard({ hasUnsavedWork, selectedGardenId, onSelectGarden });",
-          "import { useNavigate, type BlockerFunction } from \"react-router\";",
-          "const blocker = useBlockerState();",
-          "const prompt = usePromptCopy(kind);"
-        ]
-      }
-    },
-    {
       "id": "explicit-any",
-      "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
+      "pattern": "(:\\s*any\\b|\\b(?:as|satisfies|extends)\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=\\[]\\s*any\\b(?!\\s*[:=(]))",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -367,7 +97,7 @@
     },
     {
       "id": "type-escape",
-      "pattern": "(@ts-ignore|@ts-expect-error|@ts-nocheck|\\bas\\s+unknown\\s+as\\b)",
+      "pattern": "(@ts-ignore|@ts-expect-error|@ts-nocheck|\\bas\\s+(?:unknown|never)\\s*\\)?\\s*as\\b|>\\s*<\\s*(?:unknown|never)\\s*>)",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -389,7 +119,7 @@
     },
     {
       "id": "lint-suppression",
-      "pattern": "(eslint-disable|oxlint-disable|biome-ignore)",
+      "pattern": "(eslint-disable|oxlint-disable|biome-ignore|deno-lint-ignore|/\\*\\s*(?:eslint|oxlint)\\s+[@\\w/-]+\\s*:\\s*(?:\\[\\s*)?(?:0|[\"'\\x60]?off\\b))",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -411,7 +141,7 @@
     },
     {
       "id": "excuse-comment",
-      "pattern": "(//|/\\*|^\\s*\\*).*(TODO|FIXME|HACK|XXX|[Ww]orkaround|暫定|とりあえず|後で直|あとで直|一時的|回避)",
+      "pattern": "(//|/\\*|^\\s*\\*).*(TODO|FIXME|HACK|XXX|work\\s*-?\\s*around|暫定|とりあえず|(?:後|あと)で(?:直|消|戻|見直|対応|外)|一時的|回避|仮対応|応急|その場しのぎ|ひとまず|いったん|一旦|取り急ぎ)",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -431,11 +161,12 @@
           "// 税率は請求日の法令に従う。再発行でも変えない。",
           "const todoList = loadTodos();"
         ]
-      }
+      },
+      "flags": "i"
     },
     {
       "id": "jsx-attribute-escape",
-      "pattern": "\\b(?!pattern=)[A-Za-z][\\w-]*=(?:\"[^\"]*(?<!\\\\)\\\\[nrtu][^\"]*\"|'[^']*(?<!\\\\)\\\\[nrtu][^']*')",
+      "pattern": "\\b(?!pattern=)[A-Za-z][\\w-]*=(?:\"[^\"]*(?<!\\\\)\\\\[nrtuxbfv0][^\"]*\"|'[^']*(?<!\\\\)\\\\[nrtuxbfv0][^']*')",
       "include": [
         "apps/client/**/*.tsx"
       ],
@@ -455,7 +186,7 @@
     },
     {
       "id": "heading-phrase-text",
-      "pattern": "<h1(?:\\s[^>]*)?>[^<{]*[\\u3040-\\u30ff\\u3400-\\u9fff]{5}",
+      "pattern": "<h1(?:\\s[^>]*)?>\\s*(?:[^<{]*|\\{\\s*[\"'\\x60][^\"'\\x60]*)[\\u3040-\\u30ff\\u3400-\\u9fff]{5}",
       "include": [
         "apps/client/**/*.tsx"
       ],
@@ -474,7 +205,7 @@
     },
     {
       "id": "code-comment",
-      "pattern": "^(?!\\s*(///\\s*<reference|//\\s*@vitest-environment|/\\*\\*?\\s*@jsxImportSource))\\s*(//|/\\*|\\*(\\s|/|$))|\\s//\\s|[\\s(,=]/\\*",
+      "pattern": "^(?!\\s*(///\\s*<reference|//\\s*@vitest-environment|/\\*\\*?\\s*@jsxImportSource))\\s*(//|/\\*|\\*(\\s|/|$))|\\s//\\s|[\\s(,={;]/\\*",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -542,7 +273,7 @@
     },
     {
       "id": "request-body-presence",
-      "pattern": "\\.body\\s*[!=]==?\\s*null\\b|\\bnull\\s*[!=]==?\\s*[\\w.]*\\.body\\b|![\\w.]*\\.body\\b(?![\\w.(])",
+      "pattern": "\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*[!=]==?\\s*(?:null|undefined)\\b|\\b(?:null|undefined)\\b\\s*[!=]==?\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?|!\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?(?![\\w$.(\\[])|\\bBoolean\\s*\\(\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*\\)|\\b(?:if|while)\\s*\\(\\s*\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*\\)|\\(?\\s*[\\w$]+(?:\\s*\\??\\.\\s*[\\w$]+)*\\s*(?:\\??\\.\\s*body\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60]body[\"'\\x60]\\s*\\])\\s*\\)?\\s*(?:\\?(?![.?])|\\?\\?(?!=)|&&|\\|\\|)|\\{[^}]*\\bbody\\b[^}]*\\}\\s*=[^;]*;.*(?:\\bbody\\s*[!=]==?\\s*(?:null|undefined)\\b|!\\s*body\\b(?![\\w$.(\\[])|\\bif\\s*\\(\\s*body\\s*\\))",
       "include": [
         "apps/api/src/transport/**",
         "apps/api/src/index.ts"
@@ -568,7 +299,7 @@
     },
     {
       "id": "conversation-retention-raw-expiry",
-      "pattern": "\\b(?:ai_run_inputs|ai_run_results|drafts|shared_artifacts)\\b.*\\bretention_expires_at\\s*>=?",
+      "pattern": "\\b(?:ai_run_inputs|ai_run_results|drafts|shared_artifacts)\\b.*(?:[\\w$]+\\.)?retention_expires_at\\b\\s*\\)?\\s*>=?|\\b(?:ai_run_inputs|ai_run_results|drafts|shared_artifacts)\\b.*[?\\w)]\\s*<=?\\s*(?:\\w+\\s*\\(\\s*)?(?:[\\w$]+\\.)?retention_expires_at\\b\\s*\\)?|\\b(?:ai_run_inputs|ai_run_results|drafts|shared_artifacts)\\b.*\\bNOT\\s*\\(\\s*(?:[\\w$]+\\.)?retention_expires_at\\b\\s*\\)?\\s*<=?",
       "allow": [
         "apps/api/src/domain/retention/**"
       ],
@@ -587,11 +318,12 @@
           "SELECT organization_id FROM artifacts WHERE id = ? AND retention_expires_at > ?",
           "DELETE FROM drafts WHERE retention_expires_at <= ?"
         ]
-      }
+      },
+      "flags": "i"
     },
     {
       "id": "test-weakening",
-      "pattern": "\\b(?:test|it|describe|suite|context|t)\\.(?:skip|only|todo)\\b|\\b(?:test|it|describe|suite)\\s*\\(\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`)\\s*,\\s*\\{[^}]*\\b(?:skip|only|todo)\\b\\s*[:,}]|\\bimport\\s*\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*from\\s*[\"']node:test[\"']",
+      "pattern": "\\b(?:test|it|describe|suite|context|t)\\s*(?:\\??\\.\\s*|(?:\\?\\.\\s*)?\\[\\s*[\"'\\x60])(?:skip|only|todo)\\b|\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*=\\s*(?:test|it|describe|suite|context|t)\\b|\\bReflect\\s*\\.\\s*get\\s*\\(\\s*(?:test|it|describe|suite|context|t)\\s*,\\s*[\"'\\x60](?:skip|only|todo)\\b|\\b(?:test|it|describe|suite)\\s*\\(\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|\\x60(?:[^\\x60\\\\]|\\\\.)*\\x60)\\s*,\\s*\\{[^}]*\\b(?:skip|only|todo)\\b\\s*[:,}]|\\bimport\\s*\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*from\\s*[\"']node:test[\"']",
       "include": [
         "tests/**/*.test.mjs",
         "apps/*/tests/**/*.test.mjs",
@@ -624,7 +356,7 @@
     },
     {
       "id": "vacuous-status-assertion",
-      "pattern": "\\bassert(?:\\.(?:ok|equal|strictEqual|deepEqual|deepStrictEqual))?\\([^;]*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)\\s*(?:!==?|[<>]=?)\\s*[1-5]\\d{2}\\b|\\bassert(?:\\.(?:ok|equal|strictEqual|deepEqual|deepStrictEqual))?\\([^;]*\\b[1-5]\\d{2}\\s*(?:!==?|[<>]=?)\\s*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)|\\bassert\\.(?:notEqual|notStrictEqual|notDeepEqual|notDeepStrictEqual)\\(\\s*[^,;]*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)\\s*,\\s*[1-5]\\d{2}\\b|\\bassert\\.(?:notEqual|notStrictEqual|notDeepEqual|notDeepStrictEqual)\\(\\s*[1-5]\\d{2}\\s*,\\s*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)",
+      "pattern": "(?:\\bassert\\b|(?<![\\w$])(?:ok|equal|strictEqual|deepEqual|deepStrictEqual)\\b).*?(?:(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)\\s*(?:!==?|[<>]=?)\\s*[1-5]\\d{2}\\b|\\b[1-5]\\d{2}\\b\\s*(?:!==?|[<>]=?)\\s*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?))|(?<![\\w$])not(?:Deep)?(?:Strict)?Equal\\b.*?(?:(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)[^;]*?\\b[1-5]\\d{2}\\b|\\b[1-5]\\d{2}\\b[^;]*?(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?))",
       "include": [
         "tests/**/*.test.mjs",
         "apps/*/tests/**/*.test.mjs",
@@ -708,7 +440,7 @@
     },
     {
       "id": "raw-css-color",
-      "pattern": "(?<=:[^;{}]*)(?:#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(|(?<![\\w\"'-])(?:white|black|gray|grey|silver|red|maroon|orange|yellow|olive|lime|green|teal|aqua|cyan|blue|navy|purple|fuchsia|magenta|pink|brown|beige|ivory|tan|gold|coral|salmon|whitesmoke)(?![\\w\"'-]))",
+      "pattern": "(?<=:[^;{}]*)(?:#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(|(?<![\\w\"'-])(?:aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgray|darkgreen|darkgrey|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategray|darkslategrey|darkturquoise|darkviolet|deeppink|deepskyblue|dimgray|dimgrey|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gray|green|greenyellow|grey|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgray|lightgreen|lightgrey|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategray|lightslategrey|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategray|slategrey|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen)(?![\\w\"'-]))",
       "include": [
         "apps/client/app/**/*.css"
       ],
@@ -739,7 +471,7 @@
     },
     {
       "id": "raw-css-radius",
-      "pattern": "\\bborder(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius\\s*:(?!\\s*(?:var\\(--[\\w-]+\\)\\s*(?:!important\\s*)?(?:[;}]|$)|0(?:px)?\\s*(?:!important\\s*)?(?:[;}]|$)|inherit\\b|unset\\b))",
+      "pattern": "\\bborder(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius\\s*:(?!\\s*(?:var\\(--[\\w-]+\\)\\s*(?:!important\\s*)?(?:[;}]|$)|0(?:px)?\\s*(?:!important\\s*)?(?:[;}]|$)|inherit\\b|unset\\b))|\\binset\\([^)]*\\bround\\b",
       "include": [
         "apps/client/app/**/*.css"
       ],
@@ -759,7 +491,8 @@
           ".flat { border-radius: 0px !important; }",
           ".flat { border-radius: unset; }"
         ]
-      }
+      },
+      "flags": "i"
     },
     {
       "id": "raw-css-shadow",
@@ -783,11 +516,12 @@
           ".flat { box-shadow: none; }",
           ".card { box-shadow: var(--ring-focus), var(--shadow-card); }"
         ]
-      }
+      },
+      "flags": "i"
     },
     {
       "id": "css-token-definition",
-      "pattern": "(?:^|[{;])\\s*--(?:color|radius|shadow|ring|space|font|gradient|tracking)-[\\w-]+\\s*:",
+      "pattern": "(?:^|[{;])\\s*--(?:color|radius|shadow|ring|space|font|gradient|tracking)-[\\w-]+\\s*:|@property\\s+--(?:color|radius|shadow|ring|space|font|gradient|tracking)-",
       "include": [
         "apps/client/app/**/*.css"
       ],
