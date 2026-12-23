@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CliInputError, readInput } from "./cli-input.mjs";
+import { optionalInput } from "./cli-input.mjs";
 import { phase0AcceptanceTests, source08 } from "./verify-phase0-evidence.mjs";
 
 export const readinessPath = "docs/beta-readiness.md";
@@ -169,9 +169,8 @@ export async function validateReadiness(markdown, { requiredTestIds, knownTestId
 
 export function repositoryFileChecker(repositoryRoot) {
   return async (reference) => {
-    const target = await readInput(path.join(repositoryRoot, reference), { kind: "path" });
-    if (target.status === "unreadable") throw new CliInputError("確認表の参照", target);
-    return target.status === "found" && target.value.isFile();
+    const target = await optionalInput("確認表の参照", path.join(repositoryRoot, reference), { kind: "path" });
+    return target?.isFile() === true;
   };
 }
 

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { UNSHALLOW_GUIDANCE } from "./check-history.mjs";
-import { CliInputError, readInput } from "./cli-input.mjs";
+import { optionalInput } from "./cli-input.mjs";
 
 const execFileAsync = promisify(execFile);
 const allowedStates = new Set(["確認済み", "partial", "未実施", "未取得"]);
@@ -39,9 +39,7 @@ function duplicates(values) {
 
 async function referenceExists(repositoryRoot, reference) {
   if (reference.startsWith("https://")) return true;
-  const target = await readInput(path.join(repositoryRoot, reference), { kind: "path" });
-  if (target.status === "unreadable") throw new CliInputError("証跡の参照", target);
-  return target.status === "found";
+  return await optionalInput("証跡の参照", path.join(repositoryRoot, reference), { kind: "path" }) !== null;
 }
 
 async function commitIsInBaseline(repositoryRoot, commit, baseline) {

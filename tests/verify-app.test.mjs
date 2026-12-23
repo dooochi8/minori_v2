@@ -37,6 +37,7 @@ import {
   membershipStatements,
   seedStatements,
   summarizeVerifyLog,
+  parseVerifyLog,
   localEntrySource,
   verifySteps,
   aiEnvVars,
@@ -931,4 +932,11 @@ test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し
   for (const environment of [{ AI_PUBLISHED_FEATURES: "mail" }, { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: config }]) {
     assert.throws(() => aiEnvVars(environment), /--ai-env/u);
   }
+});
+
+test("--verify-log が pnpm verify の出力に見えなければ読めない入力にし、最初の手順で落ちたログは終了コードを渡せば受ける", () => {
+  assert.throws(() => parseVerifyLog("関係のないログ\n", { scripts: VERIFY_SCRIPTS, exitCode: null }), /pnpm verify の出力に見えない/u);
+  assert.throws(() => parseVerifyLog("関係のないログ\n", { scripts: VERIFY_SCRIPTS, exitCode: 0 }), /--verify-exit に終了コードを渡す/u);
+  assert.equal(parseVerifyLog("ELIFECYCLE Command failed.\n", { scripts: VERIFY_SCRIPTS, exitCode: 1 }).testRuns.length, 0);
+  assert.equal(parseVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: null }).testRuns.length > 0, true);
 });

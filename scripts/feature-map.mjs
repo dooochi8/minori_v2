@@ -1,7 +1,7 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CliInputError, readInput } from "./cli-input.mjs";
+import { optionalInput } from "./cli-input.mjs";
 
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const clientAppDirectory = "apps/client/app";
@@ -113,16 +113,13 @@ function skipControl(source, index) {
   return close < 0 ? null : close + name.length + 2;
 }
 
-function parsePhraseLiteral(literal) {
-  const rejected = new Error(`PhraseText の phrases は二重引用符の文字列だけの配列で書く: ${literal[0]}`);
-  let phrases;
+function parsePhraseLiteral(elements) {
   try {
-    phrases = JSON.parse(`[${literal[1].replace(/,\s*$/u, "")}]`);
-  } catch (error) {
-    throw new Error(rejected.message, { cause: error });
+    const phrases = JSON.parse(`[${elements.replace(/,\s*$/u, "")}]`);
+    return phrases.every((phrase) => typeof phrase === "string") ? phrases : null;
+  } catch {
+    return null;
   }
-  if (!phrases.every((phrase) => typeof phrase === "string")) throw rejected;
-  return phrases;
 }
 
 function phraseTextElement(source, index) {
@@ -131,7 +128,9 @@ function phraseTextElement(source, index) {
   if (end < 0) return null;
   const literal = /\bphrases=\{\[(.*)\]\}/su.exec(source.slice(index, end));
   if (!literal) return { text: "", end };
-  return { text: parsePhraseLiteral(literal).join(""), end };
+  const phrases = parsePhraseLiteral(literal[1]);
+  if (phrases === null) throw new Error(`PhraseText の phrases は二重引用符の文字列だけの配列で書く: ${literal[0]}`);
+  return { text: phrases.join(""), end };
 }
 
 function elementText(source, tag, start) {
@@ -528,9 +527,7 @@ async function main(argv) {
   }
   const stale = [];
   for (const [file, content] of outputs) {
-    const current = await readInput(path.join(repositoryRoot, file), { kind: "text" });
-    if (current.status === "unreadable") throw new CliInputError("機能マップ", current);
-    if (current.status === "missing" || current.value !== content) stale.push(file);
+    if (await optionalInput("機能マップ", path.join(repositoryRoot, file), { kind: "text" }) !== content) stale.push(file);
   }
   if (stale.length > 0) {
     console.error(`機能マップが古い: ${stale.join(", ")}。\`node scripts/feature-map.mjs --write\` で再生成する。`);

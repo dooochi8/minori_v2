@@ -70,7 +70,8 @@ export function parseOperatorFlags(argv, valueOptions) {
 
 export function readWranglerConfig(filePath) {
   const { experimental_readRawConfig: readRawConfig } = requireFromApi("wrangler");
-  return requireInputSync("--config", path.resolve(filePath), { kind: "file", parse: (_stats, file) => readRawConfig({ config: file }).rawConfig });
+  const label = filePath === defaultConfigPath ? "wrangler の設定（--config の既定）" : "--config";
+  return requireInputSync(label, path.resolve(filePath), { kind: "file", parse: (_stats, file) => readRawConfig({ config: file }).rawConfig });
 }
 
 export async function assertLocalState(target, options) {

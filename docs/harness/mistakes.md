@@ -161,7 +161,7 @@
 | 2026-12-15 | HIRANO-556 | unanchored-pattern | テスト名を拾う正規表現の前に境界がなく、`/x/.test("T-…")` のような正規表現の呼び出しまでテスト名として数えた（thermos のバグ担当と Opus のレビュー）。直前の `.`・識別子文字を除き、`t.test` だけを許して、悪例を試験に足した | 文章のみ: 何を境界とみなすかは対象の文法ごとに違い、静的な検査にできない。新しい正規表現の検査は、誤検知と見逃しの両方の悪例を試験に置く |
 | 2026-12-15 | HIRANO-556 | unvalidated-config-shape | req-trace が要件の index と baseline の形を確かめず、priority の表記ゆれで黙って対象外にし、baseline の欠けで TypeError になった（thermos の2本）。読み込みの直後に parseRequirements・parseBaseline で形を確かめて止めるようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
 | 2026-12-15 | HIRANO-556 | rule-message-misdirects | baseline の T-ID が対象から外れたときも「テストから参照されるようになった」と表示した（thermos の2本と Opus のレビュー）。参照された場合と対象外になった場合で文言を分けた | 文章のみ: 文言が原因を正しく言い当てているかは判断が要り、機械で確かめられない。分岐ごとの文言を試験で固定する |
-| 2026-12-15 | HIRANO-556 | silent-none-fallback | index にない T-ID（打ち間違い）をテスト名に書いても黙って無視し、シナリオの testIds を読めない書き方でも黙って0件にした（thermos のバグ担当と保守性担当）。どちらも失敗として報告するようにした | ルール化 HIRANO-736 |
+| 2026-12-15 | HIRANO-556 | silent-none-fallback | index にない T-ID（打ち間違い）をテスト名に書いても黙って無視し、シナリオの testIds を読めない書き方でも黙って0件にした（thermos のバグ担当と保守性担当）。どちらも失敗として報告するようにした | 文章のみ: 「読めなかった」を「ない」と区別すべき箇所はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
 | 2026-12-15 | #412 | vacuous-test | fuzzOptions に numRuns を渡し忘れると NaN になり、fast-check が試行0回のまま合格した（Opus のレビュー）。numRuns が1以上の整数でなければ fuzzOptions が例外で止める形にし、省いた呼び出しの試験で修正前に失敗・修正後に通過を確認 | ルール化 #412 |
 | 2026-12-15 | #412 | vacuous-test | 招待の同時実行のプロパティが、すべての操作が衝突で断られても合格した（thermos の保守性担当と Opus のレビュー）。少なくとも1件は通ることを検査し、交互実行の仕組みには読んでから書く競合を見つける単体試験を足した。batch に元の文を渡さない変異で修正前に失敗・修正後に通過を確認 | 文章のみ: 何も起きない回を合格にしないかは不変条件ごとの判断が要り、静的に判定できない。新しいプロパティは変異で落ちることを PR で確かめる |
 | 2026-12-15 | #412 | docs-claims-unverified-behavior | property-testing.md に、招待のプロパティテストには build:test-workers も要ると書いたが、試験は Miniflare にインラインの worker を渡していて要らなかった（thermos 2本と Opus のレビュー）。一文を消し、ルートから回せる形のコマンドを実行して確かめた | ルール化待ち HIRANO-724 |
@@ -328,6 +328,12 @@
 | 2026-12-21 | HIRANO-785 | relaxed-invariant-check | 照合で昇格の原価 entry を認めたとき、settled と released の判定を「Provider 原価 entry が1件以上」のまま残し、Attempt 2 の entry が欠けても通っていた（thermos と Opus のレビュー）。終端の entry がちょうど1件であることを見るようにした | 記録 |
 | 2026-12-22 | HIRANO-794 | vacuous-test | T-SAFE-02 の作成画面の照合が注意の文言だけを見ており、「確認して続ける」の aria-describedby を外しても、要録の前年度記録・イラストの画風・製作の季節を判定から外しても通った（Opus のレビュー役）。describedBy を照合値に足し、Fixture でその欄に個人情報を入れた。再レビューで、mail の文言の差し替え・案内の冒頭文・disabled も守られていないと分かり、共通部品の描画試験を足した。変異で直す前の照合が不一致7件・3件になることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-22 | HIRANO-794 | shallow-component | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
+| 2026-12-23 | HIRANO-736 | guard-misses-equivalent-forms | 読み取りの失敗を空の値にする検査の初版が、existsSync で分ける書き方、読み取り関数の別名と分割代入、変数に置いた Promise の .catch、空の値の定数、名前付きの handler、共通の読み取り関数を包む catch、0 と三項演算子を見逃した（thermos のバグ担当と Opus のレビュー）。悪例を足し、検査の各判定を外す変異16件がすべて試験で落ちることを見た | ルール化待ち HIRANO-737 |
+| 2026-12-23 | HIRANO-736 | untested-branch | 入力の台帳が CLI 単位で、core6 の review.json・recovery-reapply の --restored・verify-app の run の scenario に試験がないまま通っていた（Opus のレビュー）。台帳を引数単位にし、parseArgs の文字列の引数は inputs か flags のどちらかに書かないと落ちるようにした | ルール化待ち HIRANO-717 |
+| 2026-12-23 | HIRANO-736 | overstated-rule-state | 台帳の HIRANO-556 の行（要件の T-ID の打ち間違いを黙って無視）を「ルール化 HIRANO-736」にしたが、新しい検査は CLI の入力ファイルの読み取りしか見ず、その誤りは捕まえない（thermos のバグ担当と Opus のレビュー）。元の「文章のみ」に戻し、ルールが捕まえる #421 の行だけを書き換えた | 文章のみ: 検査がどの誤りを捕まえるかは誤りの中身との照合が要り、機械で判定できない。行を書き換える前に、その行の誤りを悪例にして検査が落ちるか確かめる |
+| 2026-12-23 | HIRANO-736 | silent-none-fallback | verify-app の合成モードの AI 設定とシナリオの解決が、共通の読み取りの結果を found かどうかの真偽で使い、読めないファイルを「ない」と同じに扱った（thermos の保守性担当のレビュー）。optionalInput（ないは null、読めないは失敗）に替えた | 文章のみ: 結果を found かどうかで分ける書き方は、ないと読めないを同じに扱ってよいかが呼び出し元の意味で決まり、静的に見分けられない。ないことだけを許す箇所は optionalInput を使う |
+| 2026-12-23 | HIRANO-736 | forwarded-args-ignored | `pnpm check:harness --prune` の引数が、つないだ最後の新しい検査に渡って黙って無視され、harness-check の --prune・--self-test が pnpm 経由で効かなくなった（thermos のバグ担当のレビュー）。新しい検査は引数を受けると終了コード 2 で止め、直接の実行方法を示す | ルール化 HIRANO-736 |
+| 2026-12-23 | HIRANO-736 | input-cap-breaks-large-snapshot | 共通の読み取りの既定の上限 64 MiB が、recovery-reapply・recovery-drill の大きな .sql の写しにもかかり、本番の写しを読めなくした（thermos のバグ担当のレビューで 70 MB を再現）。.sql は上限なしで読み、64 MiB を超える写しの試験を足した | 一回限り |
 
 ## 集計できていない範囲
 

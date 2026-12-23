@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { CliInputError, readInput } from "./cli-input.mjs";
+import { optionalInput } from "./cli-input.mjs";
 import { APP_STORE_ACCEPTED_PIXELS, APP_STORE_MAX_SCREENSHOTS, checkAppStoreScreenshot } from "./app-store-screenshot-rules.mjs";
 import { cleanup, launch, newRunId, repositoryRoot, runScenario, seedUser } from "./verify-app.mjs";
 
@@ -79,9 +79,7 @@ export function renderManifest({ runId, rows }) {
 }
 
 async function scenarioResult(directory) {
-  const result = await readInput(path.join(directory, "result.json"), { kind: "json" });
-  if (result.status === "unreadable") throw new CliInputError("シナリオの証跡", result);
-  return result.status === "found" ? result.value : null;
+  return optionalInput("シナリオの証跡", path.join(directory, "result.json"), { kind: "json" });
 }
 
 async function captureDevice(runId, device) {

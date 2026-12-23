@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CliInputError, readInput, requireInput } from "./cli-input.mjs";
+import { CliInputError, optionalInput, requireInput, unreadableInput } from "./cli-input.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 export const requirementsRoot = "docs/requirements";
@@ -17,13 +17,12 @@ async function versionDirectories(root) {
   const label = "要件文書の置き場";
   const entries = await requireInput(label, path.join(root, requirementsRoot), { kind: "directory" });
   const versions = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    const checksums = await readInput(path.join(root, requirementsRoot, entry.name, checksumFileName), { kind: "entry" });
-    if (checksums.status === "unreadable") throw new CliInputError(label, checksums);
-    return checksums.status === "found" ? [`${requirementsRoot}/${entry.name}`] : [];
+    const checksums = await optionalInput(label, path.join(root, requirementsRoot, entry.name, checksumFileName), { kind: "entry" });
+    return checksums === null ? [] : [`${requirementsRoot}/${entry.name}`];
   }));
   const directories = versions.flat().sort();
   if (directories.length === 0) {
-    throw new CliInputError(label, { status: "unreadable", path: path.join(root, requirementsRoot), reason: `${checksumFileName} のある版がない` });
+    throw unreadableInput(label, path.join(root, requirementsRoot), `${checksumFileName} のある版がない`);
   }
   return directories;
 }
@@ -39,10 +38,9 @@ export async function computeChecksums(root, directory) {
   const irregular = [];
   for (const file of listedFiles(root, directory)) {
     const absolute = path.resolve(root, directory, file);
-    const entry = await readInput(absolute, { kind: "entry" });
-    if (entry.status === "missing") continue;
-    if (entry.status === "unreadable") throw new CliInputError(`${directory} の要件文書`, entry);
-    if (!entry.value.isFile()) {
+    const entry = await optionalInput(`${directory} の要件文書`, absolute, { kind: "entry" });
+    if (entry === null) continue;
+    if (!entry.isFile()) {
       irregular.push(file);
       continue;
     }

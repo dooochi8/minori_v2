@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CliInputError, readInput } from "./cli-input.mjs";
+import { optionalInput } from "./cli-input.mjs";
 import { parseRoutes, repositoryRoot, routesFile } from "./feature-map.mjs";
 
 export const assetsDirectory = "apps/client/build/client/assets";
@@ -40,9 +40,8 @@ export function productionRouteProblems(routes, routeIds) {
 }
 
 async function manifestFiles(directory) {
-  const assets = await readInput(directory, { kind: "directory" });
-  if (assets.status === "unreadable") throw new CliInputError("本番ビルドの assets", assets);
-  return assets.status === "found" ? assets.value.map((entry) => entry.name).filter((name) => /^manifest-[\w-]+\.js$/u.test(name)) : [];
+  const assets = await optionalInput("本番ビルドの assets", directory, { kind: "directory" });
+  return (assets ?? []).map((entry) => entry.name).filter((name) => /^manifest-[\w-]+\.js$/u.test(name));
 }
 
 export async function checkProductionRoutes(root = repositoryRoot) {

@@ -182,7 +182,8 @@ test("判定表と、対象コミットで回すコマンドを出す", () => {
     "cleanup --run-id <launch が出した runId>",
     "| 1 | A \\| B |  | 未判定 |",
   ]) assert.ok(text.includes(line), line);
-  assert.throws(() => requiredCriteria("# イシュー\n\n本文だけ\n"), /「完了条件」「受け入れ条件」の見出しの下に箇条書きがない/u);
+  assert.throws(() => requiredCriteria("# イシュー\n\n本文だけ\n"), /見出しの下に数える箇条書きがない/u);
+  assert.throws(() => requiredCriteria("## 受け入れ条件\n\n### 対象外\n\n- 画面は変えない\n"), /「対象外」の見出しの下と折りたたみの中は数えない/u);
   assert.deepEqual(requiredCriteria("## 受け入れ条件\n- 1行目\n"), ["1行目"]);
 });
 

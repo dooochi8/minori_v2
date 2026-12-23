@@ -4,13 +4,14 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { DEFAULT_MAX_BYTES } from "../scripts/cli-input.mjs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
-import { REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { REAPPLY_RULES, RESTORED_AS_IS, openSnapshot, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -382,4 +383,17 @@ test("the drill cleanup leaves every table empty", async () => {
   database.exec((await run(process.execPath, [DRILL, "cleanup"])).stdout);
   const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((entry) => entry.name);
   assert.deepEqual(tables.filter((table) => database.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count !== 0), []);
+});
+
+test("SQL の写しは読み取りの既定の上限（64 MiB）を超えても読み、壊れた SQL は読めない入力にする", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "reapply-large-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const large = path.join(directory, "large.sql");
+  await writeFile(large, `-- ${"x".repeat(DEFAULT_MAX_BYTES)}\nCREATE TABLE kept (id INTEGER);\n`);
+  const database = openSnapshot(large, "--snapshot");
+  t.after(() => database.close());
+  assert.deepEqual(database.prepare("SELECT name FROM sqlite_schema").all().map(({ name }) => name), ["kept"]);
+  const broken = path.join(directory, "broken.sql");
+  await writeFile(broken, "CREATE TABL broken;\n");
+  assert.throws(() => openSnapshot(broken, "--snapshot"), /^CliInputError: 入力を読めない: .*broken\.sql（--snapshot）: near "TABL": syntax error$/u);
 });

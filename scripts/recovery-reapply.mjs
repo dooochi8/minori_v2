@@ -403,20 +403,21 @@ export function renderReview(plan) {
   ].map((line) => `${line}\n`).join("");
 }
 
-function snapshotFromSql(source) {
-  const database = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
-  database.exec(source);
-  return database;
+function checkedDatabase(database, check) {
+  try {
+    check(database);
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
 }
 
-function snapshotFromFile(_stats, file) {
-  const database = new DatabaseSync(file, { readOnly: true });
-  database.prepare("SELECT count(*) FROM sqlite_schema").get();
-  return database;
-}
+const snapshotFromSql = (source) => checkedDatabase(new DatabaseSync(":memory:", { enableForeignKeyConstraints: false }), (database) => database.exec(source));
+const snapshotFromFile = (_stats, file) => checkedDatabase(new DatabaseSync(file, { readOnly: true }), (database) => database.prepare("SELECT count(*) FROM sqlite_schema").get());
 
 export function openSnapshot(file, label) {
-  if (file.endsWith(".sql")) return requireInputSync(label, file, { kind: "text", parse: snapshotFromSql });
+  if (file.endsWith(".sql")) return requireInputSync(label, file, { kind: "text", maxBytes: Number.POSITIVE_INFINITY, parse: snapshotFromSql });
   return requireInputSync(label, file, { kind: "file", parse: snapshotFromFile });
 }
 

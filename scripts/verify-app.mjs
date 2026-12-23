@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { CliInputError, readInput, requireInput } from "./cli-input.mjs";
+import { optionalInput, readInput, requireInput, unreadableInput } from "./cli-input.mjs";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
@@ -142,7 +142,7 @@ function buildApiDist(root) {
 export async function syntheticAiVars(root = repositoryRoot, { build = buildApiDist } = {}) {
   build(root);
   const file = path.join(root, SYNTHETIC_AI_MODULE);
-  if ((await readInput(file, { kind: "file" })).status !== "found") throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
+  if (await optionalInput("合成モードの AI 設定", file, { kind: "file" }) === null) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   const { syntheticAiWorkerVars } = await import(pathToFileURL(file).href);
   if (typeof syntheticAiWorkerVars !== "function") throw new Error(`${SYNTHETIC_AI_MODULE} に syntheticAiWorkerVars がない（dist が古い）。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   return syntheticAiWorkerVars();
@@ -231,10 +231,12 @@ async function writeRun(run) {
 }
 
 async function latestRunId() {
-  const runs = await readInput(path.join(repositoryRoot, runsDirectory), { kind: "directory" });
-  if (runs.status === "missing") return null;
-  if (runs.status === "unreadable") throw new CliInputError("run の置き場", runs);
-  return runs.value.map((entry) => entry.name).filter((name) => !name.startsWith(".")).at(-1) ?? null;
+  return (await runNames()).at(-1) ?? null;
+}
+
+async function runNames() {
+  const runs = await optionalInput("run の置き場", path.join(repositoryRoot, runsDirectory), { kind: "directory" });
+  return (runs ?? []).map((entry) => entry.name).filter((name) => !name.startsWith(".")).toSorted();
 }
 
 function spawnLogged(command, args, { logFile, env, detached, cwd = repositoryRoot }) {
@@ -325,7 +327,7 @@ export async function launch(options) {
     }
   }
   const paths = runPaths(runId);
-  if ((await readInput(paths.runFile, { kind: "entry" })).status !== "missing") throw new Error(`run ${runId} は既にある`);
+  if (await optionalInput(`--run-id ${runId}`, paths.runFile, { kind: "entry" }) !== null) throw new Error(`run ${runId} は既にある`);
   await Promise.all([paths.stateDirectory, paths.logsDirectory, paths.evidenceDirectory].map((directory) => mkdir(directory, { recursive: true })));
 
   const webOrigin = `http://localhost:${ports.web}`;
@@ -503,11 +505,13 @@ export function loadPlaywright(requireFrom = createRequire(import.meta.url)) {
 }
 
 async function resolveScenario(name) {
-  const candidates = [path.resolve(name), path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)];
-  for (const candidate of candidates) {
-    if (candidate.endsWith(".mjs") && (await readInput(candidate, { kind: "file" })).status === "found") return candidate;
+  if (name.endsWith(".mjs")) {
+    await requireInput("シナリオ", path.resolve(name), { kind: "file" });
+    return path.resolve(name);
   }
-  throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
+  const file = path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`);
+  if (await optionalInput("シナリオ", file, { kind: "file" }) === null) throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
+  return file;
 }
 
 export function evidenceUrl(href) {
@@ -570,9 +574,9 @@ export function seedSessionStorage(entries) {
 
 export async function runScenario(name, options) {
   const began = Date.now();
+  const scenarioFile = await resolveScenario(name);
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
-  const scenarioFile = await resolveScenario(name);
   const scenario = await import(pathToFileURL(scenarioFile).href);
   const device = parseDevice(options.device);
   if (device !== null && options.viewport !== undefined) throw new Error("--device と --viewport は同時に指定しない。--device が画面の大きさを決める。");
@@ -921,15 +925,16 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
 }
 
 async function evidenceDirectories(options) {
-  return options.evidence === undefined ? [(await readRun(options["run-id"])).evidenceDirectory] : String(options.evidence).split(",");
+  if (options.evidence !== undefined) return String(options.evidence).split(",").map((directory) => ({ directory: path.resolve(directory), label: "--evidence" }));
+  const run = await readRun(options["run-id"]);
+  return [{ directory: run.evidenceDirectory, label: `run ${run.runId} の証跡` }];
 }
 
 async function readResultsFrom(options) {
   const results = [];
-  for (const directory of await evidenceDirectories(options)) {
-    const absolute = path.resolve(directory);
-    const entries = await readEvidenceResults(absolute, "--evidence");
-    if (entries.length === 0) throw new CliInputError("--evidence", { status: "unreadable", path: absolute, reason: "シナリオの result.json が1件もない" });
+  for (const { directory, label } of await evidenceDirectories(options)) {
+    const entries = await readEvidenceResults(directory, label);
+    if (entries.length === 0) throw unreadableInput(label, directory, "シナリオの result.json が1件もない");
     results.push(...entries.map(({ result }) => result));
   }
   return results;
@@ -950,11 +955,10 @@ async function readScenarioResults(run) {
 async function readEvidenceResults(evidenceDirectory, label) {
   const entries = [];
   for (const entry of await requireInput(label, evidenceDirectory, { kind: "directory" })) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
     const directory = path.join(evidenceDirectory, entry.name);
-    const result = await readInput(path.join(directory, "result.json"), { kind: "json" });
-    if (result.status === "unreadable") throw new CliInputError(label, result);
-    if (result.status === "found") entries.push({ directory, result: result.value });
+    const result = await optionalInput(label, path.join(directory, "result.json"), { kind: "json" });
+    if (result !== null) entries.push({ directory, result });
   }
   return entries;
 }
@@ -985,8 +989,9 @@ export async function collectChangedTests(base, { root = repositoryRoot } = {}) 
 
 export function parseVerifyLog(text, options) {
   const summary = summarizeVerifyLog(text, options);
-  if (summary.testRuns.length === 0 && summary.steps.every(({ status }) => status === "未実行")) {
-    throw new Error("pnpm verify の出力に見えない（手順の開始行もテストの件数もない）");
+  const failedEarly = options.exitCode !== null && options.exitCode !== 0;
+  if (!failedEarly && summary.testRuns.length === 0 && summary.steps.every(({ status }) => status === "未実行")) {
+    throw new Error("pnpm verify の出力に見えない（手順の開始行もテストの件数もない）。最初の手順で失敗したログなら --verify-exit に終了コードを渡す");
   }
   return summary;
 }
@@ -1040,17 +1045,16 @@ export async function cleanup(options) {
 }
 
 async function listRuns() {
-  const runs = await readInput(path.join(repositoryRoot, runsDirectory), { kind: "directory" });
-  if (runs.status === "unreadable") throw new CliInputError("run の置き場", runs);
-  if (runs.status === "missing" || runs.value.length === 0) {
+  const ids = await runNames();
+  if (ids.length === 0) {
     console.log("run はない");
     return;
   }
-  for (const { name: id } of runs.value) {
+  for (const id of ids) {
     const run = await readInput(runPaths(id).runFile, { kind: "json" });
-    if (run.status === "missing") console.log(`${id}\trun.json がない`);
-    else if (run.status === "unreadable") console.log(`${id}\trun.json を読めない: ${run.reason}`);
-    else console.log(`${id}\t${run.value.cleanedAt ? "cleanup済み" : "起動中"}\t${run.value.webOrigin}\t${run.value.git.head.slice(0, 12)}`);
+    if (run.status === "found") console.log(`${id}\t${run.value.cleanedAt ? "cleanup済み" : "起動中"}\t${run.value.webOrigin}\t${run.value.git.head.slice(0, 12)}`);
+    else console.log(`${id}\t${run.status === "missing" ? "run.json がない" : `run.json を読めない: ${run.reason}`}`);
+    if (run.status === "unreadable") process.exitCode = 1;
   }
 }
 

@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test, { describe } from "node:test";
 
-import { readInputSync } from "../scripts/cli-input.mjs";
-import { PLACEHOLDERS, manifestFile, repositoryRoot } from "../scripts/silent-none-fallback.mjs";
+import { MISSING_PREFIX, UNREADABLE_PREFIX, readInputSync } from "../scripts/cli-input.mjs";
+import { PLACEHOLDERS, labelOf, manifestFile } from "../scripts/cli-inputs-manifest.mjs";
+import { repositoryRoot } from "../scripts/silent-none-fallback.mjs";
 
 const manifest = readInputSync(path.join(repositoryRoot, manifestFile), { kind: "json" });
 assert.equal(manifest.status, "found", `${manifestFile} を読めない`);
@@ -29,13 +30,10 @@ async function materialize(input, tmp) {
   } else {
     await writeTree(unreadable, input.fixture.directory);
   }
-  return { missing: path.join(tmp, "存在しない入力", input.fixture.name), unreadable, tmp };
+  return { missing: path.join(tmp, "存在しない入力", input.fixture.name), unreadable };
 }
 
-const substitute = (argv, paths) => argv.map((argument) => argument
-  .replaceAll(PLACEHOLDERS.missing, paths.missing)
-  .replaceAll(PLACEHOLDERS.unreadable, paths.unreadable)
-  .replaceAll(PLACEHOLDERS.tmp, paths.tmp));
+const substitute = (argv, input, tmp) => argv.map((argument) => argument.replaceAll(PLACEHOLDERS.input, input).replaceAll(PLACEHOLDERS.tmp, tmp));
 
 function runCli(cli, argv) {
   return new Promise((resolve, reject) => {
@@ -50,9 +48,11 @@ function runCli(cli, argv) {
   });
 }
 
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+const markerOf = (prefix, file, label, suffix) => new RegExp(`${escaped(prefix)}${escaped(file)}(?:/[^\n（]*)?（${escaped(label)}）${suffix}`, "u");
 const EXPECTED = Object.freeze({
-  missing: { title: "存在しないパスなら「入力がない」で失敗する", marker: (paths) => `入力がない: ${paths.missing}` },
-  unreadable: { title: "読めない形の入力なら「入力を読めない」で失敗する", marker: (paths) => `入力を読めない: ${paths.unreadable}` },
+  missing: { title: "存在しないパスなら「入力がない」で失敗する", marker: (file, label) => markerOf(MISSING_PREFIX, file, label, "") },
+  unreadable: { title: "読めない形の入力なら「入力を読めない」で失敗する", marker: (file, label) => markerOf(UNREADABLE_PREFIX, file, label, ": ") },
 });
 
 const cases = Object.entries(manifest.value).flatMap(([cli, entry]) => (entry.inputs ?? []).flatMap((input) =>
@@ -64,16 +64,18 @@ test(`${manifestFile} の入力の試験が少なくとも1件ある`, () => {
 
 describe("パスや証跡を取る CLI は読めない入力で失敗する", { concurrency: os.availableParallelism() }, () => {
   for (const { cli, input, kind } of cases) {
-    test(`${cli} ${input.argument}: ${EXPECTED[kind].title}`, { timeout: CASE_TIMEOUT_MS + 10_000 }, async (t) => {
+    test(`${cli} ${input.argument}${input.note ? `（${input.note}）` : ""}: ${EXPECTED[kind].title}`, { timeout: CASE_TIMEOUT_MS + 10_000 }, async (t) => {
       const tmp = await mkdtemp(path.join(os.tmpdir(), "cli-input-failure-"));
       t.after(() => rm(tmp, { recursive: true, force: true }));
       const paths = await materialize(input, tmp);
-      const argv = substitute(input[kind], paths);
+      const file = paths[kind];
+      const argv = substitute(input.argv, file, tmp);
+      const marker = EXPECTED[kind].marker(file, labelOf(input, kind));
       const { status, signal, output } = await runCli(cli, argv);
       const command = `node ${cli} ${argv.join(" ")}`;
       assert.equal(signal, null, `${command} が ${CASE_TIMEOUT_MS / 1000} 秒で終わらなかった`);
       assert.notEqual(status, 0, `${command} が成功した:\n${output}`);
-      assert.ok(output.includes(EXPECTED[kind].marker(paths)), `${command} は終了コード ${status} だが、共通の読み取り（scripts/cli-input.mjs）の「${EXPECTED[kind].marker(paths)}」を出していない。別の理由で落ちた可能性がある:\n${output}`);
+      assert.match(output, marker, `${command} は終了コード ${status} だが、共通の読み取り（scripts/cli-input.mjs）の「${marker.source}」を出していない。別の理由で落ちた可能性がある:\n${output}`);
     });
   }
 });

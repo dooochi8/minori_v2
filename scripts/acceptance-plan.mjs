@@ -322,7 +322,7 @@ function failureText(error) {
 
 export function requiredCriteria(markdown) {
   const criteria = parseCriteria(markdown);
-  if (criteria.length === 0) throw new Error("「完了条件」「受け入れ条件」の見出しの下に箇条書きがない。イシュー本文をそのまま渡す");
+  if (criteria.length === 0) throw new Error("「完了条件」「受け入れ条件」の見出しの下に数える箇条書きがない（「対象外」の見出しの下と折りたたみの中は数えない）。イシュー本文をそのまま渡すか、条件のないイシューなら --criteria を外す");
   return criteria;
 }
 
