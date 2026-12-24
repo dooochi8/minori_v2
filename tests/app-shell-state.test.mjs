@@ -97,6 +97,40 @@ test("Session確認は401と503の応答本文を読まずに閉じる", async (
   }
 });
 
+test("Session確認はメンテナンスの印つきの503だけをメンテナンス中とし、本文は読まずに閉じる", async () => {
+  const cases = [
+    [{ "minori-maintenance": "closed" }, "maintenance"],
+    [{ "minori-maintenance": "open" }, "error"],
+    [{}, "error"],
+  ];
+  for (const [headers, expected] of cases) {
+    const body = { pulls: 0, cancels: 0 };
+    const state = await restoreSession(async () => new Response(new ReadableStream({
+      pull(controller) {
+        body.pulls += 1;
+        controller.enqueue(new TextEncoder().encode("{}"));
+        controller.close();
+      },
+      cancel() {
+        body.cancels += 1;
+      },
+    }, { highWaterMark: 0 }), { status: 503, headers }));
+    assert.equal(state.kind, expected, JSON.stringify(headers));
+    assert.deepEqual(body, { pulls: 0, cancels: 1 });
+  }
+  const notUnavailable = await restoreSession(async () => new Response("{}", { status: 500, headers: { "minori-maintenance": "closed" } }));
+  assert.equal(notUnavailable.kind, "error");
+});
+
+test("園のAPIの前の確認は、メンテナンス・確認失敗・同意待ちを使えない扱い、ほかの未ログインの状態と別人を unauthorized にする", async () => {
+  const { sessionRejection } = await import("../apps/client/dist/types/app/organization-http.js");
+  const authenticated = { kind: "authenticated", session: { status: "authenticated", user: { id: "user-1", name: "n", email: "e@example.com" } } };
+  assert.equal(sessionRejection(authenticated, "user-1"), null);
+  assert.equal(sessionRejection(authenticated, "user-2"), "unauthorized");
+  for (const kind of ["maintenance", "error", "consent_required"]) assert.equal(sessionRejection({ kind, message: "" }, "user-1"), "unavailable", kind);
+  for (const kind of ["restoring", "signed_out", "cleanup_failed", "deletion_pending"]) assert.equal(sessionRejection({ kind, message: "" }, "user-1"), "unauthorized", kind);
+});
+
 test("不正な200応答を認証済みとして扱わない", async () => {
   assert.deepEqual(
     await restoreSession(async () => new Response(JSON.stringify({ status: "authenticated" }), { status: 200 })),

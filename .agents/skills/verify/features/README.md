@@ -80,6 +80,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `heading-phrase-breaks` | 大きな見出しのある画面 | 確認済み・園あり | 大きな見出し（login・register・verify-email・legal・home・AI App の入力画面・image-prep・shared-form）が、幅 1280・768・320px で `PhraseText` の文節の区切りだけで折れる。iOS と同じ条件にするため `word-break: auto-phrase` を外して測る。legal は見出しが文書名と同じことも確かめる |
 | `theme-signed-out` | auth | 確認済み | OS ダーク・テーマ system でログイン前の4画面とログイン後のホームが同じ暗い配色、設定の「ライト」「ダーク」がその場と OS と逆のログイン前画面に効く |
 | `auth-invitation-session-check` | auth | なし | `get-session` を 503・403 `CONSENT_REQUIRED` にして招待リンクを開くと見出し「ログイン状態を確認できません」・同意画面で、未ログイン向けの招待案内は 0 件。未ログインでは見出し「園への招待があります」とリンク「ログイン」 |
+| `maintenance-screen` | auth | 確認済み | `page.route` で `/api/health` 以外の API を `docs/recovery.md`「止める・戻す」と同じ 503（`minori-maintenance: closed`）にすると、320・1280px のホームの再読み込みと `/login`・`/register` でメンテナンスの画面、止めたままの「もう一度確認する」は画面のまま、戻して押すとログインしたままホームへ戻る |
 | `session-entry-actions` | auth | なし | 未ログインの `/invitation/<ID>`（Token なし）と `/` を幅 390・320・1280px で開き、リンク「ログイン」と「アカウントを作成」が同じ高さで、同じ行に並ぶときは上端も揃う |
 | `entry-brand-panel` | auth | なし（起動演出も確かめる） | ライト・ダークと幅 320・1280px の `/login`・`/register` で、リンク「minori」がマークの画像（`/brand/minori-mark.webp`）で読み込まれ、説明側の面に背景色があり `::before` の飾りがなく、面の文字のコントラストが 4.5 以上、読み上げはリンク名 minori だけ（画像の alt は空）。未ログインのホーム・`/verify-email`・招待・`/legal/terms`・404 も同じマーク。起動演出の背景色とマークが、Escape で閉じたあとのホームと同じ |
 | `auth-signed-out-quiet` | auth | なし（シナリオが確認済みの利用者を作る） | 未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開くたびに `get-session` が 200 `signed_out` で、コンソールエラーと 400 以上の応答が通して 0 件、ログイン後は `authenticated`、ログアウト後のホームも 0 件 |
