@@ -136,6 +136,10 @@ export function parseSignInUpstream(value: unknown): SignInUpstream {
   return signedIn ? { kind: "signed_in", signedIn } : { kind: "invalid" };
 }
 
+export function isAuthUpstreamOutage(upstream: Response): boolean {
+  return upstream.status >= 500;
+}
+
 export async function upstreamErrorCode(upstream: Response): Promise<string | null> {
   try {
     const body: unknown = await upstream.json();
