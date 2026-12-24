@@ -330,7 +330,7 @@
 | 2026-12-22 | HIRANO-794 | shallow-component | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
 | 2026-12-23 | HIRANO-745 | unscoped-transition-state | 「生成中を見た」という状態がどの実行のものかを持たず、受付不明の解除や前の結果への移動で、見届けていない成功結果にも完了のチェックを出す経路があった（Opus のレビュー） | 記録 |
 | 2026-12-24 | HIRANO-784 | non-exhaustive-union-branch | SessionState に maintenance を足したのに、園の API の前の確認が「error か consent_required なら使えない、authenticated でなければ unauthorized」の述語の並びで受けていたため、メンテナンスがログイン切れになり作成画面の入力を捨てる経路ができた（thermos 2本と Opus のレビュー）。全状態を列挙する switch（sessionRejection）にして試験を足した | 記録 |
-| 2026-12-24 | HIRANO-784 | unstopped-inflight-work | 止める手順を足したとき、止める前の版で走り続ける定時処理（最長15分）と受付後の AI 送信（最長90秒）を考えず、毎時0分の注意を消していた（thermos と Opus のレビュー）。止める時刻の制限と2分の待ちを手順に入れた | 記録 |
+| 2026-12-24 | HIRANO-784 | unstopped-inflight-work | 止める手順を足したとき、止める前の版で走り続ける定時処理（最長15分）と受付後の AI 送信（最長90秒）を考えず、毎時0分の注意を消していた（thermos と Opus のレビュー）。止める時刻の制限（毎時55分〜15分を避ける）と、waitUntil の30秒の上限を根拠にした2分の待ちを手順に入れた | 記録 |
 
 ## 集計できていない範囲
 

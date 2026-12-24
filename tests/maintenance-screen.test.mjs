@@ -136,3 +136,43 @@ test("登録の画面も、止めているあいだはフォームの代わり�
     }
   });
 });
+
+test("ログインが通った直後の確認で止まっていたらメンテナンスの画面を出し、戻ったあと「もう一度確認する」でホームへ進む", async () => {
+  resetSharedOfflineDraftLifecycle();
+  const user = { id: "user-1", name: "みのり先生", email: "minori@example.com" };
+  const state = { sessionClosed: false, signedIn: false };
+  const fetchImpl = async (input) => {
+    const path = pathOf(input);
+    if (path === "/api/auth/sign-in/email") {
+      state.signedIn = true;
+      state.sessionClosed = true;
+      return json({ status: "authenticated", user });
+    }
+    if (path === "/api/auth/get-session") {
+      if (state.sessionClosed) return maintenanceResponse();
+      return state.signedIn ? json({ status: "authenticated", user }) : json({}, 401);
+    }
+    return json({}, 404);
+  };
+  await withFetch(fetchImpl, async () => {
+    const view = await renderRoute(Login, "/login", (container) => findAll(container, (node) => node.tagName === "FORM").length === 1, { path: "/login" });
+    try {
+      assert.ok(view.ready, "ログインフォームが出ない");
+      for (const [id, value] of [["email", user.email], ["password", "correct horse battery"]]) {
+        const [field] = findAll(view.container, (node) => node.tagName === "INPUT" && node.getAttribute("id") === id);
+        await act(async () => {
+          field.value = value;
+          field.dispatchEvent(new MinEvent("input", { bubbles: true }));
+        });
+      }
+      const [form] = findAll(view.container, (node) => node.tagName === "FORM");
+      await act(async () => { form.dispatchEvent(new MinEvent("submit", { bubbles: true })); });
+      assert.ok(await waitUntil(() => showsMaintenance(view.container)), `ログイン後の確認でメンテナンスの画面が出ない: ${view.container.textContent.slice(0, 200)}`);
+      state.sessionClosed = false;
+      await click(button(view.container, "もう一度確認する"));
+      assert.ok(await waitUntil(() => !showsMaintenance(view.container) && findAll(view.container, (node) => node.tagName === "INPUT" && node.getAttribute("id") === "password").length === 0), `戻ったあとに先へ進まない: ${view.container.textContent.slice(0, 200)}`);
+    } finally {
+      view.unmount();
+    }
+  });
+});

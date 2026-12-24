@@ -283,6 +283,7 @@ export default function Login() {
       return;
     }
     if (restored.kind === "maintenance") {
+      setPassword("");
       setAuthState({ kind: "maintenance", landing: "go_home" });
       return;
     }
