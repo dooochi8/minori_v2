@@ -91,7 +91,7 @@
 - 説明: minoriのメールアドレスとパスワードによるアカウント登録
 - モジュール: `apps/client/app/routes/register.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/support/support-note.tsx`
+- 共通部品: `apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/support/support-note.tsx`
 - 見出し: `アカウントを作成`、`さん`、`ログインしています`、`ログイン状態を確認しています…`、`毎日のことばを、 安心して育てる。`
 - ボタン: `確認メールを再送`
 - ラベル: `お名前`、`パスワード`、`メールアドレス`、`利用規約とプライバシーポリシー`
@@ -623,7 +623,7 @@
 
 ### `apps/client/app/maintenance/maintenance-screen.tsx`
 
-- 使う画面: `garden-application`、`geki`、`home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `garden-application`、`geki`、`home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `ただいまメンテナンス中です`
 - ボタン: `もう一度確認する`
 - ラベル: —

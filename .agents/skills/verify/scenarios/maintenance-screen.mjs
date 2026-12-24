@@ -1,5 +1,5 @@
 export const feature = "auth";
-export const screens = ["home", "login"];
+export const screens = ["home", "login", "register"];
 
 const MAINTENANCE_HEADING = "ただいまメンテナンス中です";
 const API = "**/api/**";
@@ -61,5 +61,9 @@ export default async function maintenanceScreen({ page, step, login, signedInHom
   await page.goto("/login");
   await showsMaintenance(page);
   await step("止めた状態で /login を開く → メンテナンスの画面", { screen: "login", fullPage: false });
+  await page.goto("/register");
+  await showsMaintenance(page);
+  expect(await page.getByLabel("メールアドレス").count() === 0, "止めているのに登録フォームが出ている");
+  await step("止めた状態で /register を開く → 登録フォームの代わりにメンテナンスの画面", { screen: "register", fullPage: false });
   await page.unroute(API);
 }

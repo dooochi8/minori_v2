@@ -122,6 +122,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/support/support-note.tsx"
       ],
@@ -2012,6 +2013,7 @@
         "mail",
         "members",
         "nurie",
+        "register",
         "run",
         "runs",
         "seisaku",

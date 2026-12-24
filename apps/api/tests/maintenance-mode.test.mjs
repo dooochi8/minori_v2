@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { CURRENT_CONSENT_VERSIONS as consents, MAINTENANCE_CODE, MAINTENANCE_RETRY_AFTER_SECONDS, publishFeatures } from "@minori/contracts";
 
 import worker, { createApp } from "../dist/index.js";
-import { parseMaintenanceMode } from "../dist/maintenance.js";
+import { MAINTENANCE_OPEN_PATHS, parseMaintenanceMode } from "../dist/maintenance.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
@@ -14,7 +14,6 @@ const origin = "http://minori.test";
 const sessionCookieName = "better-auth.session_token";
 const gardenId = "garden-maintenance";
 const allMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
-const openPaths = new Set(["/api/health"]);
 const mailAcceptance = {
   providerId: "synthetic-provider", modelId: "synthetic-model", userCreditUnit: "generation_credit",
   reservedUserCredits: 1, reservedProviderCostJpyMicros: 1,
@@ -79,7 +78,7 @@ function probesFor(routes) {
   const probes = new Map();
   for (const route of routes) {
     const path = concretePath(route.path);
-    if (openPaths.has(path)) continue;
+    if (MAINTENANCE_OPEN_PATHS.has(path)) continue;
     for (const method of route.method === "ALL" ? allMethods : [route.method]) {
       probes.set(`${method} ${path}`, { method, path });
     }

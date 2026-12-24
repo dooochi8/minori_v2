@@ -13,6 +13,7 @@ const { act } = await import("../apps/client/node_modules/react/index.js");
 const { MAINTENANCE_CODE, MAINTENANCE_HEADER, MAINTENANCE_HEADER_CLOSED, MAINTENANCE_MESSAGE } = await import("../packages/contracts/dist/index.js");
 const { default: Home } = await import("../apps/client/dist/types/app/routes/home.js");
 const { default: Login } = await import("../apps/client/dist/types/app/routes/login.js");
+const { default: Register } = await import("../apps/client/dist/types/app/routes/register.js");
 const { resetSharedOfflineDraftLifecycle } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
 const { renderRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 
@@ -112,6 +113,24 @@ test("ログインの画面は、開いたときも送ったときも止めて�
       assert.ok(await waitUntil(() => showsMaintenance(view.container)), `送ったときにメンテナンスの画面が出ない: ${view.container.textContent.slice(0, 200)}`);
       assert.deepEqual(state.calls.slice(submitted), ["/api/auth/sign-in/email"]);
       assert.equal(view.router.state.location.pathname, "/login");
+    } finally {
+      view.unmount();
+    }
+  });
+});
+
+test("登録の画面も、止めているあいだはフォームの代わりにメンテナンスの画面を出し、戻ったあと「もう一度確認する」でフォームを出す", async () => {
+  resetSharedOfflineDraftLifecycle();
+  const { state, fetchImpl } = server({ signedIn: false });
+  await withFetch(fetchImpl, async () => {
+    const view = await renderRoute(Register, "/register", showsMaintenance, { path: "/register" });
+    try {
+      assert.ok(view.ready, `メンテナンスの画面が出ない: ${view.container.textContent.slice(0, 200)}`);
+      assert.equal(findAll(view.container, (node) => node.tagName === "FORM").length, 0);
+      state.closed = false;
+      await click(button(view.container, "もう一度確認する"));
+      assert.ok(await waitUntil(() => findAll(view.container, (node) => node.tagName === "FORM").length === 1), `戻ったあとに登録フォームが出ない: ${view.container.textContent.slice(0, 200)}`);
+      assert.equal(showsMaintenance(view.container), false);
     } finally {
       view.unmount();
     }

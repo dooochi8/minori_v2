@@ -282,6 +282,10 @@ export default function Login() {
       setAuthState({ kind: "deletion_pending", landing: "go_home" });
       return;
     }
+    if (restored.kind === "maintenance") {
+      setAuthState({ kind: "maintenance", landing: "go_home" });
+      return;
+    }
     if (restored.kind !== "authenticated") {
       setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       return;

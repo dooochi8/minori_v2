@@ -122,6 +122,15 @@ test("Session確認はメンテナンスの印つきの503だけをメンテナ�
   assert.equal(notUnavailable.kind, "error");
 });
 
+test("園のAPIの前の確認は、メンテナンス・確認失敗・同意待ちを使えない扱い、ほかの未ログインの状態と別人を unauthorized にする", async () => {
+  const { sessionRejection } = await import("../apps/client/dist/types/app/organization-http.js");
+  const authenticated = { kind: "authenticated", session: { status: "authenticated", user: { id: "user-1", name: "n", email: "e@example.com" } } };
+  assert.equal(sessionRejection(authenticated, "user-1"), null);
+  assert.equal(sessionRejection(authenticated, "user-2"), "unauthorized");
+  for (const kind of ["maintenance", "error", "consent_required"]) assert.equal(sessionRejection({ kind, message: "" }, "user-1"), "unavailable", kind);
+  for (const kind of ["restoring", "signed_out", "cleanup_failed", "deletion_pending"]) assert.equal(sessionRejection({ kind, message: "" }, "user-1"), "unauthorized", kind);
+});
+
 test("不正な200応答を認証済みとして扱わない", async () => {
   assert.deepEqual(
     await restoreSession(async () => new Response(JSON.stringify({ status: "authenticated" }), { status: 200 })),
