@@ -97,6 +97,31 @@ test("Session確認は401と503の応答本文を読まずに閉じる", async (
   }
 });
 
+test("Session確認はメンテナンスの印つきの503だけをメンテナンス中とし、本文は読まずに閉じる", async () => {
+  const cases = [
+    [{ "minori-maintenance": "closed" }, "maintenance"],
+    [{ "minori-maintenance": "open" }, "error"],
+    [{}, "error"],
+  ];
+  for (const [headers, expected] of cases) {
+    const body = { pulls: 0, cancels: 0 };
+    const state = await restoreSession(async () => new Response(new ReadableStream({
+      pull(controller) {
+        body.pulls += 1;
+        controller.enqueue(new TextEncoder().encode("{}"));
+        controller.close();
+      },
+      cancel() {
+        body.cancels += 1;
+      },
+    }, { highWaterMark: 0 }), { status: 503, headers }));
+    assert.equal(state.kind, expected, JSON.stringify(headers));
+    assert.deepEqual(body, { pulls: 0, cancels: 1 });
+  }
+  const notUnavailable = await restoreSession(async () => new Response("{}", { status: 500, headers: { "minori-maintenance": "closed" } }));
+  assert.equal(notUnavailable.kind, "error");
+});
+
 test("不正な200応答を認証済みとして扱わない", async () => {
   assert.deepEqual(
     await restoreSession(async () => new Response(JSON.stringify({ status: "authenticated" }), { status: 200 })),

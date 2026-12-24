@@ -13,6 +13,7 @@ export * from "./consent.js";
 export * from "./ai-result-notice.js";
 export * from "./feedback.js";
 export * from "./account-deletion.js";
+export * from "./maintenance.js";
 export * from "./retention.js";
 export * from "./export.js";
 export * from "./jst-date.js";

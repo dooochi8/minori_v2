@@ -25,6 +25,7 @@ export function registerPanelFor(state: SessionState): RegisterPanel {
     case "deletion_pending":
       return { kind: "deletion_pending" };
     case "signed_out":
+    case "maintenance":
     case "error":
     case "cleanup_failed":
       return { kind: "form" };

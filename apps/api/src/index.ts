@@ -98,6 +98,7 @@ import {
 } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 import { systemClock } from "./platform/clock.js";
+import { maintenanceGate, parseMaintenanceMode } from "./maintenance.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -232,6 +233,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       NO_STORE_HEADERS,
     );
   });
+
+  app.use("/api/*", maintenanceGate());
 
   app.get("/api/health", (context) => context.json(createHealthResponse()));
 
@@ -874,6 +877,10 @@ export function createWorker<MailKind extends string>(
   return {
     fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
     scheduled(controller, env, context) {
+      if (parseMaintenanceMode(env.MAINTENANCE_MODE) === "closed") {
+        console.log(JSON.stringify({ event: "scheduled_skipped_for_maintenance", scheduled_time: controller.scheduledTime }));
+        return;
+      }
       context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
       const ai = parseAiWorkerConfig(env);
       warnInvalidWorkerAi(ai);
