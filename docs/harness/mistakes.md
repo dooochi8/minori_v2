@@ -329,6 +329,8 @@
 | 2026-12-22 | HIRANO-794 | vacuous-test | T-SAFE-02 の作成画面の照合が注意の文言だけを見ており、「確認して続ける」の aria-describedby を外しても、要録の前年度記録・イラストの画風・製作の季節を判定から外しても通った（Opus のレビュー役）。describedBy を照合値に足し、Fixture でその欄に個人情報を入れた。再レビューで、mail の文言の差し替え・案内の冒頭文・disabled も守られていないと分かり、共通部品の描画試験を足した。変異で直す前の照合が不一致7件・3件になることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-22 | HIRANO-794 | shallow-component | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
 | 2026-12-23 | HIRANO-745 | unscoped-transition-state | 「生成中を見た」という状態がどの実行のものかを持たず、受付不明の解除や前の結果への移動で、見届けていない成功結果にも完了のチェックを出す経路があった（Opus のレビュー） | 記録 |
+| 2026-12-24 | HIRANO-800 | docs-claims-unverified-behavior | 文書に「sign-in の 503 では Session を変えない」と書いたが、上流が成功で本文が読めない経路では Better Auth が作った Session が残りうる（Opus のレビュー）。5xx の場合に限った書き方に直した | ルール化待ち HIRANO-724 |
+| 2026-12-24 | HIRANO-800 | uneven-message-constants | 同じ差分で sign-in の 503 の文言は定数、revoke-all の 503 の文言はその場の文字列と持ち方が揃っていなかった（Opus のレビュー）。両方を定数にした | 一回限り |
 | 2026-12-24 | HIRANO-784 | non-exhaustive-union-branch | SessionState に maintenance を足したのに、園の API の前の確認が「error か consent_required なら使えない、authenticated でなければ unauthorized」の述語の並びで受けていたため、メンテナンスがログイン切れになり作成画面の入力を捨てる経路ができた（thermos 2本と Opus のレビュー）。全状態を列挙する switch（sessionRejection）にして試験を足した | 記録 |
 | 2026-12-24 | HIRANO-784 | unstopped-inflight-work | 止める手順を足したとき、止める前の版で走り続ける定時処理（最長15分）と受付後の AI 送信（最長90秒）を考えず、毎時0分の注意を消していた（thermos と Opus のレビュー）。止める時刻の制限（毎時55分〜15分を避ける）と、waitUntil の30秒の上限を根拠にした2分の待ちを手順に入れた | 記録 |
 

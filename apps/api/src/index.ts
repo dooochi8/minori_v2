@@ -59,6 +59,7 @@ import {
   copySetCookie,
   errorBody,
   hasSameOrigin,
+  isAuthUpstreamOutage,
   MAX_AUTH_BODY_BYTES,
   readBoundedJson,
   NO_STORE_HEADERS,
@@ -116,6 +117,8 @@ export interface AppServiceOptions {
 
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
 const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
+const SIGN_IN_UNAVAILABLE_MESSAGE = "いまはログインできません。しばらくしてからもう一度お試しください。";
+const REAUTHENTICATION_UNAVAILABLE_MESSAGE = "いまはパスワードを確認できません。しばらくしてからもう一度お試しください。";
 
 function aiRunGatewayError(
   code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",
@@ -468,6 +471,9 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     const upstream = await auth.handler(
       authRequestFrom(context.req.raw, "/api/auth/sign-in/email", validated),
     );
+    if (isAuthUpstreamOutage(upstream)) {
+      return context.json(errorBody("SIGN_IN_UNAVAILABLE", SIGN_IN_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
+    }
     if (!upstream.ok) {
       return context.json(
         errorBody(
@@ -479,7 +485,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     }
     const parsed = parseSignInUpstream(await upstream.json());
     if (parsed.kind === "invalid") {
-      return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
+      return context.json(errorBody("SIGN_IN_UNAVAILABLE", SIGN_IN_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
     }
     if (parsed.kind === "two_factor_required") {
       if ((await readAccountAccessByEmail(context.env.DB, validated.email)) === "unavailable") {
@@ -606,6 +612,9 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     const verified = await auth.handler(
       authRequestFrom(context.req.raw, "/api/auth/verify-password", { password: reauthentication.password }),
     );
+    if (isAuthUpstreamOutage(verified)) {
+      return context.json(errorBody("REAUTHENTICATION_UNAVAILABLE", REAUTHENTICATION_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
+    }
     if (!verified.ok) {
       return context.json(errorBody("REAUTHENTICATION_FAILED", "パスワードを確認してください。"), 403);
     }
