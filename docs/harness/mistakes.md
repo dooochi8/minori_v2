@@ -2,6 +2,8 @@
 
 レビュー（thermos の自己レビュー、Opus のサブエージェント、PR に付く Thermos、人間）で受けた指摘と、エージェントが繰り返したミスを1件1行で記録する。同じ分類キーが2回目になった時点で `mistake-to-rule`（[スキル](../../.agents/skills/mistake-to-rule/SKILL.md)）を起動し、型・lint・`harness.config.json` のルール・試験へ変える。2回目の判定を人の記憶に頼らないための台帳で、形式と2回目の扱いは `scripts/mistakes-check.mjs` が検査する（`tests/mistakes-check.test.mjs` 経由で `pnpm verify` に含まれる）。
 
+2回以上出たのにまだ機械で止められないミスは、機械化までの間（`/correct` で 2026-12-14〜21 の分を選んだ）、そのミスが起きる作業で読むスキルの「minori_v2 で繰り返したミス」の節に、根拠の PR 番号つきで置く（`tdd`・`verify`・`mistake-to-rule`・`technical-writing`・`search-first`・`typescript-best-practices`・`github-workflow`・`fix-ci`）。機械化したら、その行を消す。
+
 ## 書き方
 
 - 指摘を直したら、同じ PR で「台帳」の表の末尾に1行足す。表の外に書いた行は検査が失敗させる。日付の古い順に並べる。日付は JST。
