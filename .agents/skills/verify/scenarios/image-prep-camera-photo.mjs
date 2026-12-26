@@ -135,4 +135,29 @@ export default async function imagePrepCameraPhoto({ page, step, login, signedIn
   await page.locator(".file-upload-selection").getByText(/^PNG・946×2048px$/u).waitFor({ timeout: 30_000 });
   await page.getByText("PNGに変換しました。", { exact: false }).waitFor();
   await step("image-prep › 色の情報（sRGB chunk）入りの 1170×2532 の PNG（iPhone のスクリーンショットの形）を選ぶ → サーバーの形の PNG 946×2048px に作り直す", { screen: "image-prep" });
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+  try {
+    const status = page.getByRole("status").filter({ hasText: "画像を確認しています…" });
+    await chooseFile(page, { name: "image.jpg", mimeType: "image/jpeg", buffer: photo });
+    await status.waitFor();
+    const clickedAt = Date.now();
+    await page.getByRole("button", { name: "処理を中止して選択を解除", exact: true }).click();
+    await page.getByText("画像はまだ選択されていません。", { exact: true }).waitFor();
+    const clearMs = Date.now() - clickedAt;
+    expect(await status.count() === 0 && await page.locator(".file-upload-selection").count() === 0, "中止したのに変換中の表示か選択が残っている");
+    await step(`image-prep（CPU 20倍遅く）› 写真の変換中に「処理を中止して選択を解除」→ ${clearMs}ms で選択なしに戻り、変換中の表示が消える`, { screen: "image-prep" });
+
+    await chooseFile(page, { name: "image.jpg", mimeType: "image/jpeg", buffer: photo });
+    await status.waitFor();
+    await chooseFile(page, { name: "IMG_0003.PNG", mimeType: "image/png", buffer: screenshot });
+    await page.locator(".file-upload-selection").getByText(/^PNG・946×2048px$/u).waitFor({ timeout: 60_000 });
+    await page.getByText("IMG_0003.PNG", { exact: true }).waitFor();
+    expect(await page.getByText("PNG・1536×2048px", { exact: true }).count() === 0, "選び直す前の写真の結果が表示に残っている");
+    await step("image-prep（CPU 20倍遅く）› 写真の変換中に別の PNG を選び直す → 後に選んだ画像（946×2048px）だけを表示し、前の写真の結果は出ない", { screen: "image-prep" });
+  } finally {
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await cdp.detach();
+  }
 }

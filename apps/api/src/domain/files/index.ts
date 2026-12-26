@@ -1,4 +1,4 @@
-import { MAX_PNG_BYTES } from "@minori/contracts";
+import { MAX_PNG_BYTES, MAX_PNG_DECODED_BYTES, crc32 } from "@minori/contracts";
 
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import {
@@ -488,24 +488,6 @@ function readUint32(bytes: Uint8Array, offset: number): number {
   );
 }
 
-const crcTable = (() => {
-  const table = new Uint32Array(256);
-  for (let index = 0; index < 256; index += 1) {
-    let value = index;
-    for (let bit = 0; bit < 8; bit += 1) {
-      value = (value & 1) === 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-    }
-    table[index] = value >>> 0;
-  }
-  return table;
-})();
-
-function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
 async function readStreamBounded(
   stream: ReadableStream,
   maximumBytes: number,
@@ -602,7 +584,7 @@ export async function validatePng(bytes: Uint8Array): Promise<void> {
   if (!sawEnd || offset !== bytes.byteLength) throw new FileStorageError("file_rejected");
   const rowBytes = width * 4 + 1;
   const decodedSize = rowBytes * height;
-  if (!Number.isSafeInteger(decodedSize) || decodedSize <= 0 || decodedSize > MAX_PNG_BYTES * 8) {
+  if (!Number.isSafeInteger(decodedSize) || decodedSize <= 0 || decodedSize > MAX_PNG_DECODED_BYTES) {
     throw new FileStorageError("file_rejected");
   }
   const compressed = new Uint8Array(compressedSize);

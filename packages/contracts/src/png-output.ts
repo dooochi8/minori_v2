@@ -55,7 +55,7 @@ function uint32(bytes: Uint8Array, offset: number): number {
     + byteAt(bytes, offset + 2) * 0x100 + byteAt(bytes, offset + 3);
 }
 
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;

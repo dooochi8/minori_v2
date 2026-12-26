@@ -12,23 +12,24 @@ UX判定: Clear（設計上）。画像選択→本人・園確認→初期化�
 | Before | After | Why |
 | --- | --- | --- |
 | minori AIは準備中だけ | 画像準備へ進める。生成は準備中のまま | 作業できる範囲を分離する |
-| ファイル選択の入口なし | PNG・5 MiBまで、選択だけでは送信しない | 外部送信を本人の明示操作に限定する |
+| ファイル選択の入口なし | 写真（JPEG）かPNG、選択だけでは送信しない（HIRANO-765 で写真を追加） | 外部送信を本人の明示操作に限定する |
 | 失敗後の経路なし | 同じ操作の再試行と選び直しを区別 | 重複ファイル・再PUTを抑える |
 
-確認中／準備中／送信中／サーバー検証中／完了をlive regionで通知する。割合は計測していないため進捗率を作らない。固定文言のエラーのみ表示し、SDK例外・署名URLを画面・ログ・URLへ複製しない。拡縮アニメーションは追加せず、既存の暖色token、44px操作域、16px入力、キーボードfocus、狭幅折返しとreduced-motionを維持する。
+画像の確認中（端末での変換を含む）／確認中／準備中／送信中／サーバー検証中／完了をlive regionで通知する。割合は計測していないため進捗率を作らない。固定文言のエラーのみ表示し、SDK例外・署名URLを画面・ログ・URLへ複製しない。拡縮アニメーションは追加せず、既存の暖色token、44px操作域、16px入力、キーボードfocus、狭幅折返しとreduced-motionを維持する。
 
-サーバーが受けるPNGは現契約の一部形式（8-bit RGBA・非インターレース・IHDR/IDAT/IENDだけ・展開後40 MiBまで）のみ。クライアントの先頭header検査は補助であり、chunk/CRC/展開内容/hashの検証をcompleteから移さない。ファイル名の拡張子は送信metadataだけ`.png`へ正規化する。
+サーバーが受けるPNGは現契約の一部形式（8-bit RGBA・非インターレース・IHDR/IDAT/IENDだけ・展開後40 MiBまで）のみ。クライアントの先頭header検査は補助であり、chunk/CRC/展開内容/hashの検証をcompleteから移さない。ファイル名の拡張子は選択時に `.png` へ付け替え、その名前をそのまま送信metadataにする。
 
 ### 写真（JPEG）を端末でPNGに作り直す（HIRANO-765、2026-12-26 本人決定）
 
 iPhoneのカメラ写真（JPEG）とスクリーンショット（色の情報などのchunk入りPNG）はサーバーの形でないため、2026-12-26に本人の判断で「JPEG/HEIC変換・Canvas再エンコードは追加しない」をやめ、端末で作り直してから送る。サーバーの検査は変えない。
 
-- 選べるのは `image/jpeg`（`.jpg`・`.jpeg`）と `image/png`（`.png`）だけ。iOSは写真ライブラリのHEICをJPEGに変換して渡す。元の画像は30 MiBまで。
-- すでにサーバーの形で5 MiB以内のPNGは作り直さずに送る（透過の精度を落とさない）。それ以外は `createImageBitmap(file, { imageOrientation: "from-image" })` で写真の向きを直して読み、Canvasで縮め、`getImageData` の画素から自前でIHDR・IDAT・IENDだけのPNGを書く（`apps/client/app/file-upload/png-encoder.ts`）。Canvasの `toBlob` はブラウザがchunkを足すので使わない。画像ライブラリは入れない。
-- 大きさは長辺2048pxから始め、5 MiBを超えたら1600・1280・1024・800・640pxの順に縮める。640pxは無圧縮でも5 MiBに収まるため、読めた写真は必ず送れる大きさになる。圧縮は `CompressionStream("deflate")`、ないiOS 16.3以前は無圧縮のzlibで書く。
+- 選べるのは中身がJPEGかPNGの画像だけ。先頭のバイトで判定し、MIMEは `image/jpeg`・`image/png`・空のどれか（食い違えば断る）。拡張子は問わない。iOSは写真ライブラリのHEICをJPEGに変換して渡す。元の画像は30 MiBまで。
+- サーバーの形（構造・CRC・展開後の長さ・行のフィルタ番号まで）を満たす5 MiB以内のPNGは作り直さずに送る（透過の精度を落とさない）。それ以外は `<img>` に読み込んで `decode()` し、Canvasに描いて縮め、`getImageData` の画素から自前でIHDR・IDAT・IENDだけのPNGを書く（`apps/client/app/file-upload/png-encoder.ts`）。`<img>` を描く経路は Safari 13.1 以降と Chromium の両方で写真の向き（EXIF Orientation）を反映するので、`createImageBitmap` の `imageOrientation` には頼らない。Canvasの `toBlob` はブラウザがchunkを足すので使わない。画像ライブラリは入れない。
+- 大きさは長辺2048pxから始め、5 MiBを超えたら1600・1280・1024・800・640pxの順に縮める。640pxは無圧縮でも5 MiBに収まるため、読めた写真は必ず送れる大きさになる。圧縮は `CompressionStream("deflate")` と5種類の行フィルタの使い分け、ないiOS 16.3以前はフィルタなしの無圧縮zlibで、5 MiBに収まらない段は計算で飛ばす。
+- 書き出しは32行ごとに処理を譲るので、変換中も「処理を中止して選択を解除」と選び直しが効く。中止は次の区切りで止まり、読み込んだ画像を閉じる。Canvasへの描画と `getImageData` は1回ずつ同期で、CPUを20倍遅くした drive では中止の反映まで2〜4秒（通常の速さでは0.1〜0.2秒程度の見込み）。中止の判定は `signal.throwIfAborted`（Safari 15.4以降）でなく `platform/abort.ts` の `abortIfRequested` を使う。
 - 画素だけを書き出すので、撮影日時・機種・位置情報などのEXIFは送らない。画面にも「撮影した日時や場所などの写真の情報は送りません」と出す。
-- 読めない画像・`createImageBitmap` のない端末・HEICのまま届いた画像は、理由を表示して送らない（黙って失敗しない）。
-- 試験：`tests/image-prep-convert.test.mjs`（書き出したPNGが画素を保ちサーバーの `validatePng` を通る性質試験、段階的な縮小、断る理由）と drive の `image-prep-camera-photo`（実Chromiumで向き・EXIF・送信本文）。iPhone実機（WebKit）での向きと所要時間は実機確認に残る。
+- 読めない画像・HEICのまま届いた画像・中身と種類が食い違う画像は、理由を表示して送らない（黙って失敗しない）。
+- 試験：`tests/image-prep-convert.test.mjs`（書き出したPNGが画素を保ちサーバーの `validatePng` を通る性質試験、段階的な縮小、そのまま送るか作り直すかの判定、断る理由、処理を譲る間隔と中止）と drive の `image-prep-camera-photo`（実Chromiumで向き・EXIF・送信本文、変換中の中止と選び直し）。iPhone実機（WebKit）での向きと所要時間は実機確認に残る。
 
 ## 境界と再送
 

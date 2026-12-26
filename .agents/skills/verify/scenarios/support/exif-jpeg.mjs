@@ -7,6 +7,8 @@ function ifd(entries, start) {
   let extraOffset = start + table.length;
   table.writeUInt16BE(sorted.length, 0);
   sorted.forEach((entry, index) => {
+    if (!Buffer.isBuffer(entry.value) && typeof entry.value !== "number") throw new Error(`EXIF の項目 ${entry.tag} の値が数でも列でもない`);
+    if (Buffer.isBuffer(entry.value) && TYPE_SIZES[entry.type] * entry.count !== entry.value.length) throw new Error(`EXIF の項目 ${entry.tag} の長さが型と合わない`);
     const at = 2 + index * 12;
     const value = Buffer.isBuffer(entry.value) ? entry.value : Buffer.alloc(0);
     table.writeUInt16BE(entry.tag, at);
@@ -22,8 +24,6 @@ function ifd(entries, start) {
       extra.push(value);
       extraOffset += value.length;
     }
-    if (!Buffer.isBuffer(entry.value) && typeof entry.value !== "number") throw new Error(`EXIF の項目 ${entry.tag} の値が数でも列でもない`);
-    if (Buffer.isBuffer(entry.value) && TYPE_SIZES[entry.type] * entry.count !== value.length) throw new Error(`EXIF の項目 ${entry.tag} の長さが型と合わない`);
   });
   return Buffer.concat([table, ...extra]);
 }
