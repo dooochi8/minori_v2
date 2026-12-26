@@ -188,11 +188,17 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | 確認 | 期待値 / 判定の範囲 |
 |---|---|
 | Web・ログイン画面 | 表示可能。画面表示はログイン成功ではない |
-| `/api/health` | 200 JSON。DB/メールの受入成功を意味しない |
+| `/api/health` | 200 JSON で `status` が `ok`。D1 と R2 への到達だけを見る（HIRANO-803）。メールの受入成功は意味しない |
 | 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
 | 未ログインの`/api/auth/get-session` | 200 `{"status":"signed_out"}`、認証済み情報を返さない（HIRANO-658。2026-12-09の記録は変更前の401） |
 | 登録→メール確認→ログイン | Resendを有効化したdeployで、自分宛て1通の到達と確認をHIRANO-387に記録する。20回試験はHIRANO-626（T-AUTH-01） |
 | 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
+
+## 死活確認と定期処理のログ（HIRANO-803）
+
+`/api/health` は D1 に `SELECT 1`、R2 に存在しないキー `health/probe` の `head` を送り、届いたかだけを返す。R2 へ物は書かない。両方届けば 200、どちらかが届かなければ 503 で、本文は `{"service":"api","status":"ok"|"unavailable","version":2,"checks":{"database":"ok"|"unreachable","files":"ok"|"unreachable"}}`。届かなかった先ごとにログへ `{"event":"health_check_failed","dependency":"database"|"files","error":"…"}` を1行出す。メンテナンス中も止めない。
+
+毎時の定期処理は、実行ごとに `{"event":"scheduled_run","outcome":"succeeded"|"failed","cron":…,"scheduled_time":…,"duration_ms":…,"tasks":[…],"failed_tasks":[…]}` を必ず1行出す。成功は `console.info`、失敗は `console.error` で、失敗した処理の名前（`retention.scheduled`・`account_deletion.purge`・`ai_dispatch` など）が `failed_tasks` に入る。失敗した実行は waitUntil を失敗で終えるので、Cloudflare の Cron Events でも失敗として数えられる。各処理の件数や失敗の詳しい理由は、従来どおり処理の名前を `event` にした行に出る。メンテナンス中は処理を起動せず `scheduled_skipped_for_maintenance` だけを出す。どの条件で誰に知らせるかは HIRANO-771 で決める。
 
 ## 2026-12-09 実環境deploy結果
 

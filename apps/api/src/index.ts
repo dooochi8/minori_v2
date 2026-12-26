@@ -3,7 +3,6 @@ import {
   CONSENT_REQUIRED_CODE,
   CORE6_MANIFEST,
   TEXT_HTTP_MAX_BYTES,
-  createHealthResponse,
   featureAccess,
   publicFeatures,
   type EmailVerificationResponse,
@@ -67,7 +66,9 @@ import {
   SIGNED_OUT_RESPONSE,
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
+import { checkHealth } from "./transport/health/check.js";
 import { runScheduledRetention } from "./transport/retention/scheduled.js";
+import { runScheduledTasks, type ScheduledTaskGroup, type ScheduledTaskOutcome } from "./transport/scheduled-run.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -209,12 +210,16 @@ function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<Wo
   };
 }
 
-async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<void> {
+const AI_DISPATCH_TASK = "ai_dispatch";
+
+async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<ScheduledTaskOutcome> {
   try {
     const summary = await dispatch;
-    if (summary.candidates > 0) console.info(JSON.stringify({ event: "ai_dispatch", ...summary }));
+    if (summary.candidates > 0) console.info(JSON.stringify({ event: AI_DISPATCH_TASK, ...summary }));
+    return { task: AI_DISPATCH_TASK, ok: true };
   } catch (error) {
     console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
+    return { task: AI_DISPATCH_TASK, ok: false, error };
   }
 }
 
@@ -239,7 +244,10 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
   app.use("/api/*", maintenanceGate());
 
-  app.get("/api/health", (context) => context.json(createHealthResponse()));
+  app.get("/api/health", async (context) => {
+    const health = await checkHealth(context.env);
+    return context.json(health, health.status === "ok" ? 200 : 503, NO_STORE_HEADERS);
+  });
 
   app.post("/api/auth/sign-up/email", async (context) => {
     const developmentOrigin =
@@ -890,12 +898,13 @@ export function createWorker<MailKind extends string>(
         console.log(JSON.stringify({ event: "scheduled_skipped_for_maintenance", scheduled_time: controller.scheduledTime }));
         return;
       }
-      context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
       const ai = parseAiWorkerConfig(env);
       warnInvalidWorkerAi(ai);
-      if (ai.kind === "configured") {
-        context.waitUntil(logDispatch(buildAiWorkerRuntime(ai).dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
-      }
+      const retention: ScheduledTaskGroup = () => runScheduledRetention(env, controller.scheduledTime);
+      const groups: readonly ScheduledTaskGroup[] = ai.kind === "configured"
+        ? [retention, async () => [await logDispatch(buildAiWorkerRuntime(ai).dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled))]]
+        : [retention];
+      context.waitUntil(runScheduledTasks(controller, groups));
     },
   };
 }

@@ -169,7 +169,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 | 確認 | 期待値 |
 |---|---|
 | `/`・SPA のルート | 200 `text/html` |
-| `/api/health` | 200 JSON |
+| `/api/health` | 200 JSON。`status` が `ok`、`checks` の `database`・`files` が `ok` |
 | 存在しない `/api/*`・AASA | 404。SPA へ fallback しない |
 | `/ai/shared-form` | HTTP は SPA の fallback で 200 だが、画面は「ページが見つからない」表示になる（本番ビルドにルートが無い） |
 | 登録→確認メール→ログイン | Resend に登録したアドレスで1通届き、リンクの URL が本番の固定URL |
