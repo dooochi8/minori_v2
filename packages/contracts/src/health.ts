@@ -6,7 +6,9 @@ export const HEALTH_DEPENDENCIES = ["database", "files"] as const;
 
 export type HealthDependency = (typeof HEALTH_DEPENDENCIES)[number];
 
-export type HealthCheckState = "ok" | "unreachable";
+export const HEALTH_CHECK_STATES = ["ok", "unreachable"] as const;
+
+export type HealthCheckState = (typeof HEALTH_CHECK_STATES)[number];
 
 export type HealthChecks = Readonly<Record<HealthDependency, HealthCheckState>>;
 
@@ -18,8 +20,6 @@ export interface HealthResponse {
   readonly version: typeof HEALTH_CONTRACT_VERSION;
   readonly checks: HealthChecks;
 }
-
-export type ServiceStatus = HealthResponse;
 
 const HEALTH_RESPONSE_KEYS = ["service", "status", "version", "checks"] as const;
 
@@ -37,7 +37,7 @@ export function createHealthResponse(checks: HealthChecks): HealthResponse {
 }
 
 function isHealthCheckState(value: unknown): value is HealthCheckState {
-  return value === "ok" || value === "unreachable";
+  return HEALTH_CHECK_STATES.some((state) => state === value);
 }
 
 function isHealthChecks(value: unknown): value is HealthChecks {

@@ -333,6 +333,14 @@
 | 2026-12-24 | HIRANO-800 | uneven-message-constants | 同じ差分で sign-in の 503 の文言は定数、revoke-all の 503 の文言はその場の文字列と持ち方が揃っていなかった（Opus のレビュー）。両方を定数にした | 一回限り |
 | 2026-12-24 | HIRANO-784 | non-exhaustive-union-branch | SessionState に maintenance を足したのに、園の API の前の確認が「error か consent_required なら使えない、authenticated でなければ unauthorized」の述語の並びで受けていたため、メンテナンスがログイン切れになり作成画面の入力を捨てる経路ができた（thermos 2本と Opus のレビュー）。全状態を列挙する switch（sessionRejection）にして試験を足した | 記録 |
 | 2026-12-24 | HIRANO-784 | unstopped-inflight-work | 止める手順を足したとき、止める前の版で走り続ける定時処理（最長15分）と受付後の AI 送信（最長90秒）を考えず、毎時0分の注意を消していた（thermos と Opus のレビュー）。止める時刻の制限（毎時55分〜15分を避ける）と、waitUntil の30秒の上限を根拠にした2分の待ちを手順に入れた | 記録 |
+| 2026-12-26 | HIRANO-803 | hang-without-timeout | /api/health の D1・R2 への到達確認に時間の上限がなく、応答しないまま止まると 503 も返さず Worker の上限まで待つ（thermos 2本と Opus のレビュー）。platform の scheduleAfter で3秒の上限を付け、止まったままの D1 で unreachable になる試験を足した | 文章のみ: 外部 I/O の await に上限が要るかは呼び出しの目的で決まり、静的に一律には決められない。死活確認のような応答時間が目的の経路は試験で上限を示す |
+| 2026-12-26 | HIRANO-803 | untested-branch | 定期処理で AI の実行が失敗したとき run を失敗にする分岐に試験がなかった（thermos と Opus のレビュー）。D1 の候補取得だけを失敗させ、failed_tasks・reject・ログに本文を出さないことを見る試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-26 | HIRANO-803 | docs-claims-unverified-behavior | 文書に「Cloudflare の Cron Events でも失敗として数えられる」と書いたが、試験が示すのは waitUntil の reject だけだった（thermos 2本と Opus のレビュー）。実環境で未確認と書き直し、確かめる先を HIRANO-771 にした | ルール化待ち HIRANO-724 |
+| 2026-12-26 | HIRANO-803 | leaked-error-detail | 定期処理の失敗で元の例外をそのまま waitUntil に渡したため、本文を出さない方針の AI の実行の失敗まで例外の文面ごと Cloudflare のログに出る経路ができた（thermos のレビュー）。失敗した処理の名前だけを持つ ScheduledRunFailedError で reject するようにした | 記録 |
+| 2026-12-26 | HIRANO-803 | unthrottled-public-probe | 認証のない /api/health が要求ごとに D1 と R2 の課金対象の操作を起こし、障害中はログも要求ごとに出た（thermos と Opus のレビュー）。同じ isolate では結果を10秒使い回し、連打しても1回しか問い合わせない試験を足した | 記録 |
+| 2026-12-26 | HIRANO-803 | generic-helper-in-domain | 汎用の例外の整形を retention ドメインの describeFailure から health と定期処理が借りていた（thermos のレビュー）。platform/failure.ts に移し、retention は自分の code を見てからそこへ渡すようにした | 記録 |
+| 2026-12-26 | HIRANO-803 | uneven-message-constants | 定期処理で AI の実行だけが別の記録経路を通り、失敗の event 名・重大度が他の処理と揃っていなかった（thermos のレビュー）。全処理を runLoggedScheduledTask に揃えた | 文章のみ: 同じ種類の出力の持ち方が揃っているかは意味で決まり、静的に照合できない。共通の関数を通すことで揃える |
+| 2026-12-26 | HIRANO-803 | incomplete-event-coverage | 「実行ごとに必ず1行」としたのに、メンテナンス中に止めた実行では scheduled_run が出ず、来ないことを条件に通知すると誤報になる（thermos のレビュー）。outcome skipped の行を出すようにした | 記録 |
 
 ## 集計できていない範囲
 

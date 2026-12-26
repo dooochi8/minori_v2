@@ -66,9 +66,9 @@ import {
   SIGNED_OUT_RESPONSE,
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
-import { checkHealth } from "./transport/health/check.js";
-import { runScheduledRetention } from "./transport/retention/scheduled.js";
-import { runScheduledTasks, type ScheduledTaskGroup, type ScheduledTaskOutcome } from "./transport/scheduled-run.js";
+import { createHealthChecker, HEALTH_REUSE_MS } from "./transport/health/check.js";
+import { startScheduledRun } from "./transport/scheduled-worker.js";
+import { errorName } from "./platform/failure.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -90,7 +90,7 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-import { buildAiWorkerRuntime, parseAiWorkerConfig, type AiWorkerConfig } from "./transport/ai-runs/worker-runtime.js";
+import { buildAiWorkerRuntime, parseAiWorkerConfig, warnInvalidAiWorkerConfig, type AiWorkerConfig } from "./transport/ai-runs/worker-runtime.js";
 import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
 import {
   createResendInvitationEmailSender,
@@ -100,7 +100,7 @@ import {
 } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 import { systemClock } from "./platform/clock.js";
-import { maintenanceGate, parseMaintenanceMode } from "./maintenance.js";
+import { maintenanceGate } from "./maintenance.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -210,16 +210,12 @@ function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<Wo
   };
 }
 
-const AI_DISPATCH_TASK = "ai_dispatch";
-
-async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<ScheduledTaskOutcome> {
+async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<void> {
   try {
     const summary = await dispatch;
-    if (summary.candidates > 0) console.info(JSON.stringify({ event: AI_DISPATCH_TASK, ...summary }));
-    return { task: AI_DISPATCH_TASK, ok: true };
+    if (summary.candidates > 0) console.info(JSON.stringify({ event: "ai_dispatch", ...summary }));
   } catch (error) {
-    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
-    return { task: AI_DISPATCH_TASK, ok: false, error };
+    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: errorName(error) }));
   }
 }
 
@@ -244,9 +240,12 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
   app.use("/api/*", maintenanceGate());
 
+  const checkHealth = createHealthChecker();
   app.get("/api/health", async (context) => {
     const health = await checkHealth(context.env);
-    return context.json(health, health.status === "ok" ? 200 : 503, NO_STORE_HEADERS);
+    return health.status === "ok"
+      ? context.json(health, 200, NO_STORE_HEADERS)
+      : context.json(health, 503, { ...NO_STORE_HEADERS, "retry-after": String(HEALTH_REUSE_MS / 1_000) });
   });
 
   app.post("/api/auth/sign-up/email", async (context) => {
@@ -857,10 +856,6 @@ function resendMailKind(env: CloudflareBindings): keyof typeof RESEND_MAIL {
   return invitations ? "invitations" : "none";
 }
 
-function warnInvalidWorkerAi(config: AiWorkerConfig): void {
-  if (config.kind === "invalid") console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
-}
-
 function workerAiServices(config: AiWorkerConfig): AppServiceOptions {
   if (config.kind !== "configured") return {};
   const runtime = buildAiWorkerRuntime(config);
@@ -882,7 +877,7 @@ export function createWorker<MailKind extends string>(
     const key = JSON.stringify([kind, ai.kind === "configured" ? ai.key : ai.kind]);
     const cached = apps.get(key);
     if (cached !== undefined) return cached;
-    warnInvalidWorkerAi(ai);
+    warnInvalidAiWorkerConfig(ai);
     const mail = mailDeliveries[kind];
     const created = createApp(mail.auth, {
       ...(mail.invitations === undefined ? {} : { invitations: mail.invitations }),
@@ -893,19 +888,7 @@ export function createWorker<MailKind extends string>(
   };
   return {
     fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
-    scheduled(controller, env, context) {
-      if (parseMaintenanceMode(env.MAINTENANCE_MODE) === "closed") {
-        console.log(JSON.stringify({ event: "scheduled_skipped_for_maintenance", scheduled_time: controller.scheduledTime }));
-        return;
-      }
-      const ai = parseAiWorkerConfig(env);
-      warnInvalidWorkerAi(ai);
-      const retention: ScheduledTaskGroup = () => runScheduledRetention(env, controller.scheduledTime);
-      const groups: readonly ScheduledTaskGroup[] = ai.kind === "configured"
-        ? [retention, async () => [await logDispatch(buildAiWorkerRuntime(ai).dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled))]]
-        : [retention];
-      context.waitUntil(runScheduledTasks(controller, groups));
-    },
+    scheduled: (controller, env, context) => startScheduledRun(controller, env, context),
   };
 }
 

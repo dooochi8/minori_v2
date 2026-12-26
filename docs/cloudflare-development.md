@@ -147,7 +147,7 @@ pnpm --filter @minori/api exec wrangler secret put GEMINI_API_KEY --config wrang
 
 受付（202）のあと、同じWorkerが`waitUntil`で実行（dispatch）する。1回の受付で処理するのは最大10件（1回分）で、毎時のcronは最大50件まで処理する。実行を始める前に止まったRun（`waitUntil`が打ち切られた等）は、次の毎時cronが実行する。Providerを呼んでいる途中で止まったRunは、リースの期限後に結果不明（unknown）になり、再実行しない。`waitUntil`が応答の後に動ける時間には上限があるため、実Providerをつなぐとき（HIRANO-610）は受付後の1回分の件数を見直す。
 
-成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を`AI_FEATURE_CONFIG`から外すか、Providerを許されないものに変えると、受付済みのRunはProviderを呼ばずに失敗になり、予約を返す。`AI_PUBLISHED_FEATURES`から外すだけなら新しい受付が止まるだけで、受付済みのRunは最後まで実行する。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。実行の件数は`ai_dispatch`、失敗は`ai_dispatch_failed`としてログに出す（本文は出さない）。
+成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を`AI_FEATURE_CONFIG`から外すか、Providerを許されないものに変えると、受付済みのRunはProviderを呼ばずに失敗になり、予約を返す。`AI_PUBLISHED_FEATURES`から外すだけなら新しい受付が止まるだけで、受付済みのRunは最後まで実行する。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。受付直後の実行は件数を`ai_dispatch`、失敗を`ai_dispatch_failed`としてログに出す（本文は出さない）。毎時の実行は下の「死活確認と定期処理のログ」の形で出す。
 
 2つは秘密情報ではないので、Wranglerの`vars`に文字列で書く。`secrets.required`を宣言しているため、Wranglerは`.dev.vars`から宣言外の名前を読まない。`AI_FEATURE_CONFIG`をJSONのオブジェクトのまま書くと文字列にならず、受付は閉じたままになる。deployでは手順5で置換する作業ツリーのconfigのdevelopment `vars`へ足し、コミットしない。設定があるのに不正なとき、Workerは`ai_worker_config_invalid`を警告ログに出す。
 
@@ -188,7 +188,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | 確認 | 期待値 / 判定の範囲 |
 |---|---|
 | Web・ログイン画面 | 表示可能。画面表示はログイン成功ではない |
-| `/api/health` | 200 JSON で `status` が `ok`。D1 と R2 への到達だけを見る（HIRANO-803）。メールの受入成功は意味しない |
+| `/api/health` | 200 JSON で `status` が `ok`。D1 と R2 への到達だけを見る（下の「死活確認と定期処理のログ」）。メールの受入成功は意味しない |
 | 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
 | 未ログインの`/api/auth/get-session` | 200 `{"status":"signed_out"}`、認証済み情報を返さない（HIRANO-658。2026-12-09の記録は変更前の401） |
 | 登録→メール確認→ログイン | Resendを有効化したdeployで、自分宛て1通の到達と確認をHIRANO-387に記録する。20回試験はHIRANO-626（T-AUTH-01） |
@@ -196,9 +196,17 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 
 ## 死活確認と定期処理のログ（HIRANO-803）
 
-`/api/health` は D1 に `SELECT 1`、R2 に存在しないキー `health/probe` の `head` を送り、届いたかだけを返す。R2 へ物は書かない。両方届けば 200、どちらかが届かなければ 503 で、本文は `{"service":"api","status":"ok"|"unavailable","version":2,"checks":{"database":"ok"|"unreachable","files":"ok"|"unreachable"}}`。届かなかった先ごとにログへ `{"event":"health_check_failed","dependency":"database"|"files","error":"…"}` を1行出す。メンテナンス中も止めない。
+`/api/health` は D1 に `SELECT 1`、R2 に存在しないキー `health/probe` の `head` を送り、3秒以内に応答があったかだけを返す。R2 へ物は書かない。両方届けば 200、どちらかが届かないか3秒以内に応答しなければ 503（`retry-after: 10`）で、本文は `{"service":"api","status":"ok"|"unavailable","version":2,"checks":{"database":"ok"|"unreachable","files":"ok"|"unreachable"}}`。届かなかった先ごとにログへ `{"event":"health_check_failed","dependency":"database"|"files","error":"…"}` を1行出す。同じ isolate では結果を10秒使い回すので、連打されても D1・R2 への問い合わせとログの行は isolate ごとに10秒に1回までになる。メンテナンス中も止めない。
 
-毎時の定期処理は、実行ごとに `{"event":"scheduled_run","outcome":"succeeded"|"failed","cron":…,"scheduled_time":…,"duration_ms":…,"tasks":[…],"failed_tasks":[…]}` を必ず1行出す。成功は `console.info`、失敗は `console.error` で、失敗した処理の名前（`retention.scheduled`・`account_deletion.purge`・`ai_dispatch` など）が `failed_tasks` に入る。失敗した実行は waitUntil を失敗で終えるので、Cloudflare の Cron Events でも失敗として数えられる。各処理の件数や失敗の詳しい理由は、従来どおり処理の名前を `event` にした行に出る。メンテナンス中は処理を起動せず `scheduled_skipped_for_maintenance` だけを出す。どの条件で誰に知らせるかは HIRANO-771 で決める。
+毎時の定期処理は、実行ごとに `{"event":"scheduled_run","outcome":…,"cron":…,"scheduled_time":…,"duration_ms":…,"tasks":[…],"failed_tasks":[…]}` を必ず1行出す。
+
+| `outcome` | 出し方 | 意味 |
+|---|---|---|
+| `succeeded` | `console.info` | `tasks` の処理がすべて成功した |
+| `failed` | `console.error` | `failed_tasks` に失敗した処理の名前（`retention.scheduled`・`account_deletion.purge`・`ai_dispatch` など）が入る。予期しない失敗は `retention.unexpected`・`ai_dispatch.unexpected` |
+| `skipped` | `console.info` | メンテナンス中（`"reason":"maintenance"`）。処理を1つも起動しない |
+
+各処理の件数や失敗の理由は、処理の名前を `event` にした行に出る（成功は `console.info`、失敗は `console.error` で `error` に理由）。`ai_dispatch` の失敗の理由は例外の名前だけで、本文は出さない。失敗した実行は waitUntil に渡した promise を `ScheduledRunFailedError`（失敗した処理の名前だけを持つ）で reject する。Cloudflare の Cron Events でこれが失敗として表示されるか、失敗した実行が再試行されるかは実環境でまだ確かめていない（HIRANO-771 で通知の条件を決めるときに確かめる）。どの処理も同じ時刻で再実行してよい作り（保持期限の処理は件数を区切って進み、AI の実行は lease で二重実行を防ぐ）。どの条件で誰に知らせるかは HIRANO-771 で決める。
 
 ## 2026-12-09 実環境deploy結果
 

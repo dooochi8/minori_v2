@@ -1,50 +1,91 @@
-import { describeFailure } from "../domain/retention/conversation-retention.js";
 import { systemClock } from "../platform/clock.js";
+import { describeError } from "../platform/failure.js";
 
-export type ScheduledTaskOutcome =
-  | { readonly task: string; readonly ok: true }
-  | { readonly task: string; readonly ok: false; readonly error: unknown };
+export const SCHEDULED_TASKS = [
+  "retention.scheduled",
+  "retention.history_titles",
+  "retention.feedback_snapshots",
+  "account_deletion.purge",
+  "retention.usage_audit_logs",
+  "ai_dispatch",
+] as const;
 
-export type ScheduledTaskGroup = () => Promise<readonly ScheduledTaskOutcome[]>;
+export type ScheduledTaskName = (typeof SCHEDULED_TASKS)[number];
 
-export const SCHEDULED_RUN_EVENT = "scheduled_run";
+export type ScheduledGroupName = "retention" | "ai_dispatch";
 
-const UNEXPECTED_TASK = "scheduled.unexpected";
+export interface ScheduledTaskOutcome {
+  readonly task: ScheduledTaskName | `${ScheduledGroupName}.unexpected`;
+  readonly ok: boolean;
+}
 
-export async function runLoggedScheduledTask(task: string, run: () => Promise<object>): Promise<ScheduledTaskOutcome> {
+export interface ScheduledTaskGroup {
+  readonly name: ScheduledGroupName;
+  readonly run: () => Promise<readonly ScheduledTaskOutcome[]>;
+}
+
+export interface ScheduledTrigger {
+  readonly scheduledTime: number;
+  readonly cron: string;
+}
+
+export class ScheduledRunFailedError extends Error {
+  constructor(readonly failedTasks: readonly string[]) {
+    super(`SCHEDULED_RUN_FAILED: ${failedTasks.join(",")}`);
+    this.name = "ScheduledRunFailedError";
+  }
+}
+
+export async function runLoggedScheduledTask(
+  task: ScheduledTaskName,
+  run: () => Promise<object>,
+  describe: (error: unknown) => string = describeError,
+): Promise<ScheduledTaskOutcome> {
   try {
     console.info(JSON.stringify({ event: task, ...(await run()) }));
     return { task, ok: true };
   } catch (error) {
-    console.error(JSON.stringify({ event: task, error: describeFailure(error) }));
-    return { task, ok: false, error };
+    console.error(JSON.stringify({ event: task, error: describe(error) }));
+    return { task, ok: false };
   }
 }
 
+async function runGroup(group: ScheduledTaskGroup): Promise<readonly ScheduledTaskOutcome[]> {
+  try {
+    return await group.run();
+  } catch (error) {
+    const task: ScheduledTaskOutcome["task"] = `${group.name}.unexpected`;
+    console.error(JSON.stringify({ event: task, error: describeError(error) }));
+    return [{ task, ok: false }];
+  }
+}
+
+function scheduledRunLine(trigger: ScheduledTrigger, fields: object): string {
+  return JSON.stringify({ event: "scheduled_run", cron: trigger.cron, scheduled_time: trigger.scheduledTime, ...fields });
+}
+
+export function logScheduledRunSkipped(trigger: ScheduledTrigger, reason: "maintenance"): void {
+  console.info(scheduledRunLine(trigger, { outcome: "skipped", reason, duration_ms: 0, tasks: [], failed_tasks: [] }));
+}
+
 export async function runScheduledTasks(
-  trigger: { readonly scheduledTime: number; readonly cron: string },
+  trigger: ScheduledTrigger,
   groups: readonly ScheduledTaskGroup[],
   clock: { epochMs(): number } = systemClock,
 ): Promise<void> {
   const startedAt = clock.epochMs();
-  const settled = await Promise.allSettled(groups.map(async (group) => group()));
-  const outcomes = settled.flatMap((result): readonly ScheduledTaskOutcome[] =>
-    result.status === "fulfilled" ? result.value : [{ task: UNEXPECTED_TASK, ok: false, error: result.reason }]);
-  const failures = outcomes.flatMap((outcome) => (outcome.ok ? [] : [outcome]));
-  const line = JSON.stringify({
-    event: SCHEDULED_RUN_EVENT,
-    outcome: failures.length === 0 ? "succeeded" : "failed",
-    cron: trigger.cron,
-    scheduled_time: trigger.scheduledTime,
+  const outcomes = (await Promise.all(groups.map(runGroup))).flat();
+  const failedTasks = outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.task);
+  const line = scheduledRunLine(trigger, {
+    outcome: failedTasks.length === 0 ? "succeeded" : "failed",
     duration_ms: clock.epochMs() - startedAt,
     tasks: outcomes.map((outcome) => outcome.task),
-    failed_tasks: failures.map((failure) => failure.task),
+    failed_tasks: failedTasks,
   });
-  const [firstFailure] = failures;
-  if (firstFailure === undefined) {
+  if (failedTasks.length === 0) {
     console.info(line);
     return;
   }
   console.error(line);
-  throw firstFailure.error;
+  throw new ScheduledRunFailedError(failedTasks);
 }

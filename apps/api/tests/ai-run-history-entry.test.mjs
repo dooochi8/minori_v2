@@ -492,6 +492,6 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   assert.deepEqual(outcomes.map(({ task, ok }) => [task, ok]), [
     ["retention.scheduled", false], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true],
   ]);
-  assert.match(String(outcomes[0].error), /policy store down/u);
+  assert.match(logs.find((entry) => entry.event === "retention.scheduled").error, /policy store down/u);
   assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs"]);
 });
