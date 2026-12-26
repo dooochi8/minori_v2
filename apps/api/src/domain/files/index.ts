@@ -537,7 +537,7 @@ async function readStreamBounded(
   return output;
 }
 
-async function validatePng(bytes: Uint8Array): Promise<void> {
+export async function validatePng(bytes: Uint8Array): Promise<void> {
   if (bytes.byteLength < 57) throw new FileStorageError("file_rejected");
   for (let index = 0; index < PNG_SIGNATURE.length; index += 1) {
     if (bytes[index] !== PNG_SIGNATURE[index]) throw new FileStorageError("file_rejected");

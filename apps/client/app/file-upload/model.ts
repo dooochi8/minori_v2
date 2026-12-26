@@ -20,13 +20,10 @@ function responseField(value: unknown, key: string): unknown {
 }
 
 
-export function pngSelectionError(file: File): string | null {
-  if (file.size < 1 || file.size > MAX_PNG_BYTES) return "空の画像や5 MiBを超える画像は選べません。";
-  if (file.type !== "image/png" || !/\.png$/iu.test(file.name)) return "PNG形式の画像を選んでください。JPEG・HEICにはまだ対応していません。";
-  if (file.name.length > 256 || /[/\\]/u.test(file.name) || file.name.trim() !== file.name || [...file.name].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) {
-    return "画像のファイル名を短くし、前後の空白を除いてください。";
-  }
-  return null;
+export function isUploadablePngFile(file: File): boolean {
+  return file.size >= 1 && file.size <= MAX_PNG_BYTES && file.type === "image/png" && /\.png$/iu.test(file.name) &&
+    file.name.length <= 256 && !/[/\\]/u.test(file.name) && file.name.trim() === file.name &&
+    ![...file.name].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
 }
 
 function parseGrant(value: unknown, userId: string, organizationId: string, now: number): Grant | null {
@@ -92,7 +89,7 @@ export function createPngUpload(options: {
       running = true;
       try {
         signal.throwIfAborted();
-        if (!isApiIdentifier(userId) || !isApiIdentifier(organizationId) || pngSelectionError(file)) return { kind: "invalid" };
+        if (!isApiIdentifier(userId) || !isApiIdentifier(organizationId) || !isUploadablePngFile(file)) return { kind: "invalid" };
         const header = new Uint8Array(await file.slice(0, 33).arrayBuffer());
         signal.throwIfAborted();
         if (!passesPngHeaderHintBeforeServerVerification(header)) return { kind: "rejected" };

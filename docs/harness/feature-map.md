@@ -263,7 +263,7 @@
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `1枚の画像を準備する`、`画像を準備する`
 - ボタン: —
-- ラベル: `PNG画像を選ぶ`
+- ラベル: `写真・画像を選ぶ`
 - aria-label: —
 - リンク先: `/`
 

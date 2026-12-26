@@ -16,7 +16,7 @@ Core 6 の各Appは、材料を入力し、個人情報の確認を経て実行�
 - `compose-youroku` `/ai/youroku`「指導要録を整える」。未公開の表示「この機能はまだ公開されていません」。
 - `compose-geki` `/ai/geki`「劇の台本をつくる」。題名・あらすじ・配役一覧・場面ごとの台本・演出・準備のメモを項目ごとに編集・コピーする。配役の合計人数と出番を検査して注意を出す。下書きの保存・共有とホームのカードはまだない（HIRANO-620）。
 - `compose-shared-form` `/ai/shared-form`「フォームの共通画面」。編集と版、共有。開発ビルド（`react-router dev`、`pnpm drive`）だけで登録し、本番ビルドでは「ページが見つかりません」になる。
-- `compose-image-prep` `/image-prep`「画像を準備する」。1枚の画像の準備。
+- `compose-image-prep` `/image-prep`「画像を準備する」。1枚の画像の準備。カメラで撮った写真（JPEG）とPNGを選べ、サーバーの形でない画像は端末で長辺2048pxまでの最小PNG（IHDR・IDAT・IEND）に作り直す。写真の向きを直し、撮影情報（EXIF・位置情報）は送らない。
 - `compose-privacy` 全Appで見出し「個人情報の確認」とボタン「確認へ進む」「確認して続ける」。
 - `compose-leave-guard` 入力中に離れると確認を出す（「編集を続ける」）。
 - `compose-external-ai` 全Appで免責「AIの結果は下書きです。…緊急時の対応の代わりにはなりません。」を出す。外部AI送信の許可（`external_ai`）がない利用者には、入力欄の代わりに区画「外部のAI事業者へ送る許可」（送り先は「外部のAI事業者（Google・Anthropic）」）とボタン「許可してAIを使う」を出す。許可は `/settings` のカード「外部のAI事業者へ送る許可」で取り消せ、ログアウトしない。許可がない受付はAPIが403（`EXTERNAL_AI_CONSENT_REQUIRED`）。seed-user と drive の `registerVerified` は既定で許可を記録する（`seed({ externalAi: false })` で外す）。
