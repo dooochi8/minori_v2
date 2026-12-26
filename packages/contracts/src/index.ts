@@ -23,38 +23,10 @@ export * from "./two-factor.js";
 export * from "./labels.js";
 export * from "./home-preferences.js";
 export * from "./run-history.js";
+export * from "./health.js";
 export { isRecord } from "./record.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
-
-export const HEALTH_CONTRACT_VERSION = 1 as const;
-
-export interface HealthResponse {
-  service: "api";
-  status: "ok";
-  version: typeof HEALTH_CONTRACT_VERSION;
-}
-
-export type ServiceStatus = HealthResponse;
-
-export function createHealthResponse(): HealthResponse {
-  return {
-    service: "api",
-    status: "ok",
-    version: HEALTH_CONTRACT_VERSION,
-  };
-}
-
-export function isHealthResponse(value: unknown): value is HealthResponse {
-  if (typeof value !== "object" || value === null) return false;
-
-  const candidate = value as Partial<HealthResponse>;
-  return (
-    candidate.service === "api" &&
-    candidate.status === "ok" &&
-    candidate.version === HEALTH_CONTRACT_VERSION
-  );
-}
 
 export const MAX_PNG_BYTES = 5 * 1024 * 1024;
 

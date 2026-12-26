@@ -522,8 +522,9 @@ test("合成モードのenvそのままで、Workerが6機能すべてを受け�
 test("Worker（fetch）：不正なAI設定の警告は同じ設定で1回だけ出し、要求ごとには繰り返さない", async (t) => {
   const warnings = [];
   t.mock.method(console, "warn", (line) => warnings.push(line));
+  const { database, bucket } = await createMigratedLocalStorage(t, "ai-worker-config-warning");
   const handler = createWorker({ plain: { auth: {} } }, () => "plain");
-  const env = { APP_ENV: "development", AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: "{" };
+  const env = { APP_ENV: "development", DB: database, FILES: bucket, AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: "{" };
   const context = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} };
   for (let index = 0; index < 3; index += 1) {
     const response = await handler.fetch(new Request(`${origin}/api/health`), env, context);
