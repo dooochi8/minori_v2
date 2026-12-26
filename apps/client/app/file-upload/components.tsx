@@ -2,7 +2,10 @@ import { useState } from "react";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { useAbortScope } from "../platform/use-abort-scope.js";
-import { createPngUpload, pngSelectionError, type UploadFailure, type UploadPhase } from "./model";
+import { createPngUpload, type UploadFailure, type UploadPhase } from "./model";
+import { browserImageDecoder } from "./browser-image-decoder";
+import { availablePngCompression } from "./png-encoder";
+import { MAX_SOURCE_IMAGE_BYTES, PNG_LONG_EDGE_STEPS, prepareImageForUpload, type PreparedImage, type PrepareFailure } from "./prepare-image";
 
 const phases: Record<UploadPhase, string> = {
   checking: "現在の本人と園を確認しています…",
@@ -10,17 +13,54 @@ const phases: Record<UploadPhase, string> = {
   uploading: "画像を送信しています…",
   verifying: "送信した画像を確認しています…",
 };
+const preparationFailures: Record<PrepareFailure, string> = {
+  empty: "空の画像は選べません。別の画像を選んでください。",
+  source_too_large: `${MAX_SOURCE_IMAGE_BYTES / 1024 / 1024} MiBを超える画像は選べません。別の画像を選んでください。`,
+  unsupported_type: "写真（JPEG）かPNGの画像を選んでください。",
+  invalid_name: "画像のファイル名を短くし、前後の空白を除いてください。",
+  unreadable: "この画像を読み込めませんでした。別の写真かPNGの画像を選んでください。",
+};
 const failures: Record<UploadFailure, string> = {
   invalid: "画像または応答を確認できません。選び直してください。",
   unauthorized: "ログイン状態が変わりました。本人確認後に選び直してください。",
   forbidden: "この園で画像を利用する権限を確認できません。園と所属を確認してください。",
   unavailable: "画像アップロードは接続準備中、または一時的に利用できません。完了していません。",
   expired: "送信期限が切れました。画像を選び直し、新しいアップロードを開始してください。",
-  rejected: "この画像形式は現在利用できません。一部のPNG（8-bit RGBA・非インターレース）のみ対応しています。",
+  rejected: "送った画像を確認できませんでした。別の写真かPNGの画像を選び直してください。",
   failed: "完了を確認できませんでした。「同じ送信を再試行」で続きを確認できます。",
   aborted: "この画面での送信処理を中止しました。",
   busy: "現在の処理が終わるまでお待ちください。",
 };
+const PREPARING_STATUS = "画像を確認しています…";
+const DONE_STATUS = "アップロードが完了しました。AIにはまだ添付されていません。";
+
+type UploadProgress = { readonly kind: "waiting" } | { readonly kind: "sending"; readonly phase: UploadPhase } | { readonly kind: "done" } | { readonly kind: "failed"; readonly failure: UploadFailure };
+type PanelState =
+  | { readonly kind: "empty"; readonly message: string | null }
+  | { readonly kind: "preparing" }
+  | { readonly kind: "selected"; readonly sourceName: string; readonly image: PreparedImage; readonly upload: ReturnType<typeof createPngUpload>; readonly progress: UploadProgress };
+
+const EMPTY: PanelState = { kind: "empty", message: null };
+
+function retryable(progress: UploadProgress): boolean {
+  return progress.kind === "failed" && (progress.failure === "failed" || progress.failure === "unavailable");
+}
+
+function canSubmit(progress: UploadProgress): boolean {
+  return progress.kind === "waiting" || retryable(progress);
+}
+
+function statusText(state: PanelState): string {
+  if (state.kind === "preparing") return PREPARING_STATUS;
+  if (state.kind !== "selected") return "";
+  if (state.progress.kind === "sending") return phases[state.progress.phase];
+  return state.progress.kind === "done" ? DONE_STATUS : "";
+}
+
+function alertText(state: PanelState): string | null {
+  if (state.kind === "empty") return state.message;
+  return state.kind === "selected" && state.progress.kind === "failed" ? failures[state.progress.failure] : null;
+}
 
 export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefreshGardens, onUnauthorized }: {
   readonly userId: string;
@@ -29,38 +69,48 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
   readonly onRefreshGardens: () => void;
   readonly onUnauthorized: () => void;
 }) {
-  const [selection, setSelection] = useState<{ name: string; size: number; upload: ReturnType<typeof createPngUpload> } | null>(null);
-  const [state, setState] = useState<"idle" | "ready" | UploadPhase>("idle");
-  const [failure, setFailure] = useState<UploadFailure | null>(null);
-  const [selectionError, setSelectionError] = useState("");
+  const [state, setState] = useState<PanelState>(EMPTY);
   const uploads = useAbortScope();
-  const busy = state !== "idle" && state !== "ready";
-  const retryAllowed = failure === "failed" || failure === "unavailable";
+  const preparations = useAbortScope();
+  const working = state.kind === "preparing" || (state.kind === "selected" && state.progress.kind === "sending");
+  const alert = alertText(state);
 
   function clear() {
     uploads.abort();
-    setSelection(null);
-    setState("idle");
-    setFailure(null);
-    setSelectionError("");
+    preparations.abort();
+    setState(EMPTY);
+  }
+
+  async function choose(file: File) {
+    clear();
+    const controller = preparations.renew();
+    setState({ kind: "preparing" });
+    const result = await prepareImageForUpload(file, { decoder: browserImageDecoder, compression: availablePngCompression(), signal: controller.signal })
+      .catch(() => null);
+    if (preparations.current() !== controller || result === null) return;
+    preparations.release(controller);
+    setState(result.kind === "ready"
+      ? { kind: "selected", sourceName: file.name, image: result, upload: createPngUpload({ file: result.file, userId, organizationId: gardenState.selectedGardenId }), progress: { kind: "waiting" } }
+      : { kind: "empty", message: preparationFailures[result.kind] });
   }
 
   async function submit() {
-    if (!selection || uploads.current() || state === "ready" || (failure !== null && !retryAllowed)) return;
+    if (state.kind !== "selected" || uploads.current() || !canSubmit(state.progress)) return;
+    const selected = state;
     const controller = uploads.renew();
     const current = () => uploads.current() === controller && !controller.signal.aborted;
-    setFailure(null);
-    setState("checking");
-    const result = await selection.upload.run(controller.signal, (phase) => { if (current()) setState(phase); });
+    const progress = (next: UploadProgress) => setState({ ...selected, progress: next });
+    progress({ kind: "sending", phase: "checking" });
+    const result = await selected.upload.run(controller.signal, (phase) => { if (current()) progress({ kind: "sending", phase }); });
     if (!current()) return;
     uploads.release(controller);
     if (result.kind === "ready") {
-      setState("ready");
-    } else {
-      setState("idle");
-      setFailure(result.kind);
-      if (result.kind === "unauthorized" || result.kind === "forbidden") setSelection(null);
+      progress({ kind: "done" });
+    } else if (result.kind === "unauthorized" || result.kind === "forbidden") {
+      setState({ kind: "empty", message: failures[result.kind] });
       if (result.kind === "unauthorized") onUnauthorized();
+    } else {
+      progress({ kind: "failed", failure: result.kind });
     }
   }
 
@@ -70,34 +120,32 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
       onRetry={() => { clear(); onRefreshGardens(); }} />
     <section className="file-upload-card" aria-labelledby="image-selection-title">
       <h2 id="image-selection-title">1枚の画像を準備する</h2>
-      <p id="image-upload-help">PNG・5 MiBまで。選ぶだけでは送信しません。現在は一部のPNG形式のみ対応しています。</p>
-      <label className="file-upload-label" htmlFor="image-upload-input">PNG画像を選ぶ</label>
-      <input id="image-upload-input" type="file" accept="image/png,.png" aria-describedby="image-upload-help image-upload-privacy"
+      <p id="image-upload-help">カメラで撮った写真（JPEG）かPNG。写真はこの端末でPNGに変換し、長辺{PNG_LONG_EDGE_STEPS[0]}pxまでに縮めてから送ります。選ぶだけでは送信しません。</p>
+      <label className="file-upload-label" htmlFor="image-upload-input">写真・画像を選ぶ</label>
+      <input id="image-upload-input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" aria-describedby="image-upload-help image-upload-privacy"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
           if (!file) return;
-          clear();
-          const error = pngSelectionError(file);
-          if (error) { setSelectionError(error); return; }
-          setSelection({ name: file.name, size: file.size, upload: createPngUpload({ file, userId, organizationId: gardenState.selectedGardenId }) });
+          void choose(file);
         }} />
       <p id="image-upload-privacy" className="file-upload-note">園児の氏名・顔など、送信してよいか不明な画像は選ばないでください。画像をAIへ送る機能はまだありません。</p>
-      {selection ? <dl className="file-upload-selection">
-        <div><dt>選択した画像</dt><dd>{selection.name}</dd></div>
-        <div><dt>サイズ</dt><dd>{(selection.size / 1024).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} KiB</dd></div>
-      </dl> : <p className="file-upload-note">画像はまだ選択されていません。</p>}
-      {selectionError ? <p className="form-message form-message--error" role="alert">{selectionError}</p> : null}
-      {failure ? <p className="form-message form-message--error" role="alert">{failures[failure]}</p> : null}
-      <div role="status" aria-live="polite" className="file-upload-status">
-        {busy ? phases[state as UploadPhase] : state === "ready" ? "アップロードが完了しました。AIにはまだ添付されていません。" : ""}
-      </div>
+      {state.kind === "selected" ? <>
+        <dl className="file-upload-selection">
+          <div><dt>選択した画像</dt><dd>{state.sourceName}</dd></div>
+          <div><dt>送る画像</dt><dd>PNG・{state.image.width}×{state.image.height}px</dd></div>
+          <div><dt>サイズ</dt><dd>{(state.image.file.size / 1024).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} KiB</dd></div>
+        </dl>
+        {state.image.converted ? <p className="file-upload-note">PNGに変換しました。撮影した日時や場所などの写真の情報は送りません。</p> : null}
+      </> : state.kind === "empty" ? <p className="file-upload-note">画像はまだ選択されていません。</p> : null}
+      {alert ? <p className="form-message form-message--error" role="alert">{alert}</p> : null}
+      <div role="status" aria-live="polite" className="file-upload-status">{statusText(state)}</div>
       <div className="file-upload-actions">
-        <button type="button" onClick={() => { void submit(); }} disabled={!selection || busy || state === "ready" || (failure !== null && !retryAllowed)}>
-          {retryAllowed ? "同じ送信を再試行" : "この園へアップロード"}
+        <button type="button" onClick={() => { void submit(); }} disabled={state.kind !== "selected" || !canSubmit(state.progress)}>
+          {state.kind === "selected" && retryable(state.progress) ? "同じ送信を再試行" : "この園へアップロード"}
         </button>
-        <button type="button" className="secondary-button" onClick={clear} disabled={!selection && !busy}>
-          {busy ? "処理を中止して選択を解除" : "選択を解除"}
+        <button type="button" className="secondary-button" onClick={clear} disabled={state.kind === "empty"}>
+          {working ? "処理を中止して選択を解除" : "選択を解除"}
         </button>
       </div>
       <p className="file-upload-note">園やアカウントを切り替えたり、ページを移動・再読み込みしたりすると、選んだ画像は選び直しになります。選択の解除や送信の中止をしても、途中まで送った分を含め、送信済みの画像は消えません。</p>

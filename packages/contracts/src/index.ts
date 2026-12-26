@@ -1,7 +1,7 @@
 export * from "./features.js";
 export * from "./feature-manifest.js";
 export * from "./image-generation.js";
-export { encodeWhitePngBase64 } from "./png-output.js";
+export { crc32, encodeWhitePngBase64 } from "./png-output.js";
 export * from "./mail-reply.js";
 export * from "./seisaku.js";
 export * from "./nurie.js";
@@ -57,6 +57,7 @@ export function isHealthResponse(value: unknown): value is HealthResponse {
 }
 
 export const MAX_PNG_BYTES = 5 * 1024 * 1024;
+export const MAX_PNG_DECODED_BYTES = MAX_PNG_BYTES * 8;
 
 export const REGISTRATION_LIMITS = {
   nameMaxLength: 80,
