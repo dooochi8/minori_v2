@@ -22,6 +22,7 @@ export interface ScheduledTaskOutcome {
 export interface ScheduledTaskGroup {
   readonly name: ScheduledGroupName;
   readonly run: () => Promise<readonly ScheduledTaskOutcome[]>;
+  readonly describe: (error: unknown) => string;
 }
 
 export interface ScheduledTrigger {
@@ -30,7 +31,7 @@ export interface ScheduledTrigger {
 }
 
 export class ScheduledRunFailedError extends Error {
-  constructor(readonly failedTasks: readonly string[]) {
+  constructor(readonly failedTasks: readonly ScheduledTaskOutcome["task"][]) {
     super(`SCHEDULED_RUN_FAILED: ${failedTasks.join(",")}`);
     this.name = "ScheduledRunFailedError";
   }
@@ -55,7 +56,7 @@ async function runGroup(group: ScheduledTaskGroup): Promise<readonly ScheduledTa
     return await group.run();
   } catch (error) {
     const task: ScheduledTaskOutcome["task"] = `${group.name}.unexpected`;
-    console.error(JSON.stringify({ event: task, error: describeError(error) }));
+    console.error(JSON.stringify({ event: task, error: group.describe(error) }));
     return [{ task, ok: false }];
   }
 }

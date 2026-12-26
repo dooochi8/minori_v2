@@ -57,14 +57,13 @@ export function createHealthChecker({
   deadlineMs = HEALTH_PROBE_DEADLINE_MS,
   reuseMs = HEALTH_REUSE_MS,
 }: HealthCheckerOptions = {}): (bindings: HealthBindings) => Promise<HealthResponse> {
-  const recent = new WeakMap<HealthBindings, { readonly until: number; readonly response: Promise<HealthResponse> }>();
-  return (bindings) => {
-    const now = clock.epochMs();
+  const recent = new WeakMap<HealthBindings, { readonly until: number; readonly response: HealthResponse }>();
+  return async (bindings) => {
     const reusable = recent.get(bindings);
-    if (reusable !== undefined && now < reusable.until) return reusable.response;
-    const response = Promise.all([probe("database", bindings, deadlineMs), probe("files", bindings, deadlineMs)])
-      .then(([database, files]) => createHealthResponse({ database, files }));
-    recent.set(bindings, { until: now + reuseMs, response });
+    if (reusable !== undefined && clock.epochMs() < reusable.until) return reusable.response;
+    const [database, files] = await Promise.all([probe("database", bindings, deadlineMs), probe("files", bindings, deadlineMs)]);
+    const response = createHealthResponse({ database, files });
+    recent.set(bindings, { until: clock.epochMs() + reuseMs, response });
     return response;
   };
 }

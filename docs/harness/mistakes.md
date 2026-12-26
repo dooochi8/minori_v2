@@ -341,6 +341,7 @@
 | 2026-12-26 | HIRANO-803 | generic-helper-in-domain | 汎用の例外の整形を retention ドメインの describeFailure から health と定期処理が借りていた（thermos のレビュー）。platform/failure.ts に移し、retention は自分の code を見てからそこへ渡すようにした | 記録 |
 | 2026-12-26 | HIRANO-803 | uneven-message-constants | 定期処理で AI の実行だけが別の記録経路を通り、失敗の event 名・重大度が他の処理と揃っていなかった（thermos のレビュー）。全処理を runLoggedScheduledTask に揃えた | 文章のみ: 同じ種類の出力の持ち方が揃っているかは意味で決まり、静的に照合できない。共通の関数を通すことで揃える |
 | 2026-12-26 | HIRANO-803 | incomplete-event-coverage | 「実行ごとに必ず1行」としたのに、メンテナンス中に止めた実行では scheduled_run が出ず、来ないことを条件に通知すると誤報になる（thermos のレビュー）。outcome skipped の行を出すようにした | 記録 |
+| 2026-12-26 | HIRANO-803 | inflight-request-shared | /api/health の使い回しで、確かめている最中の Promise を別の要求と共有していたため、最初の要求が取り消されると I/O とタイマーが止まり、続く要求が時間の上限なしで待ちうる（修正の再レビュー、Opus）。確かめ終えた値だけを使い回すようにし、試験を続けて呼ぶ形に変えた | 記録 |
 
 ## 集計できていない範囲
 

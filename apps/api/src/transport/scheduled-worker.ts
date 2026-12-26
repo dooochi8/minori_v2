@@ -1,6 +1,6 @@
 import { WORKER_AI_DISPATCH_BATCHES } from "../domain/ai/worker-dispatch.js";
 import { parseMaintenanceMode } from "../maintenance.js";
-import { errorName } from "../platform/failure.js";
+import { describeError, errorName } from "../platform/failure.js";
 import { buildAiWorkerRuntime, parseAiWorkerConfig, warnInvalidAiWorkerConfig } from "./ai-runs/worker-runtime.js";
 import { runScheduledRetention } from "./retention/scheduled.js";
 import {
@@ -12,7 +12,7 @@ import {
 } from "./scheduled-run.js";
 
 function scheduledGroups(env: CloudflareBindings, scheduledTime: number): readonly ScheduledTaskGroup[] {
-  const retention: ScheduledTaskGroup = { name: "retention", run: () => runScheduledRetention(env, scheduledTime) };
+  const retention: ScheduledTaskGroup = { name: "retention", run: () => runScheduledRetention(env, scheduledTime), describe: describeError };
   const ai = parseAiWorkerConfig(env);
   warnInvalidAiWorkerConfig(ai);
   if (ai.kind !== "configured") return [retention];
@@ -23,6 +23,7 @@ function scheduledGroups(env: CloudflareBindings, scheduledTime: number): readon
       () => buildAiWorkerRuntime(ai).dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled),
       errorName,
     )],
+    describe: errorName,
   };
   return [retention, dispatch];
 }

@@ -196,7 +196,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 
 ## 死活確認と定期処理のログ（HIRANO-803）
 
-`/api/health` は D1 に `SELECT 1`、R2 に存在しないキー `health/probe` の `head` を送り、3秒以内に応答があったかだけを返す。R2 へ物は書かない。両方届けば 200、どちらかが届かないか3秒以内に応答しなければ 503（`retry-after: 10`）で、本文は `{"service":"api","status":"ok"|"unavailable","version":2,"checks":{"database":"ok"|"unreachable","files":"ok"|"unreachable"}}`。届かなかった先ごとにログへ `{"event":"health_check_failed","dependency":"database"|"files","error":"…"}` を1行出す。同じ isolate では結果を10秒使い回すので、連打されても D1・R2 への問い合わせとログの行は isolate ごとに10秒に1回までになる。メンテナンス中も止めない。
+`/api/health` は D1 に `SELECT 1`、R2 に存在しないキー `health/probe` の `head` を送り、3秒以内に応答があったかだけを返す。R2 へ物は書かない。両方届けば 200、どちらかが届かないか3秒以内に応答しなければ 503（`retry-after: 10`）で、本文は `{"service":"api","status":"ok"|"unavailable","version":2,"checks":{"database":"ok"|"unreachable","files":"ok"|"unreachable"}}`。届かなかった先ごとにログへ `{"event":"health_check_failed","dependency":"database"|"files","error":"…"}` を1行出す。確かめ終えた結果は同じ env（binding の組）ごとに10秒使い回すので、続けて呼ばれても D1・R2 への問い合わせとログの行は10秒に1回までになる（確かめている最中の同時の要求はそれぞれ問い合わせる）。届かなかった結果も使い回すので、復旧の反映は最大10秒遅れる。Workers が同じ isolate の要求に同じ env を渡すかは実環境で確かめていない（違えば使い回しが効かず、毎回確かめるだけで結果は変わらない）。メンテナンス中も止めない。
 
 毎時の定期処理は、実行ごとに `{"event":"scheduled_run","outcome":…,"cron":…,"scheduled_time":…,"duration_ms":…,"tasks":[…],"failed_tasks":[…]}` を必ず1行出す。
 
@@ -206,7 +206,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | `failed` | `console.error` | `failed_tasks` に失敗した処理の名前（`retention.scheduled`・`account_deletion.purge`・`ai_dispatch` など）が入る。予期しない失敗は `retention.unexpected`・`ai_dispatch.unexpected` |
 | `skipped` | `console.info` | メンテナンス中（`"reason":"maintenance"`）。処理を1つも起動しない |
 
-各処理の件数や失敗の理由は、処理の名前を `event` にした行に出る（成功は `console.info`、失敗は `console.error` で `error` に理由）。`ai_dispatch` の失敗の理由は例外の名前だけで、本文は出さない。失敗した実行は waitUntil に渡した promise を `ScheduledRunFailedError`（失敗した処理の名前だけを持つ）で reject する。Cloudflare の Cron Events でこれが失敗として表示されるか、失敗した実行が再試行されるかは実環境でまだ確かめていない（HIRANO-771 で通知の条件を決めるときに確かめる）。どの処理も同じ時刻で再実行してよい作り（保持期限の処理は件数を区切って進み、AI の実行は lease で二重実行を防ぐ）。どの条件で誰に知らせるかは HIRANO-771 で決める。
+各処理の件数や失敗の理由は、処理の名前を `event` にした行に出る（成功は `console.info`、失敗は `console.error` で `error` に理由）。毎時の `ai_dispatch` の行は候補が0件でも出し（受付直後の実行は従来どおり候補があるときだけ）、失敗は `ai_dispatch_failed` ではなく `ai_dispatch` の `console.error` で、理由は例外の名前だけにして本文は出さない（`ai_dispatch.unexpected` も同じ）。失敗した実行は waitUntil に渡した promise を `ScheduledRunFailedError`（失敗した処理の名前だけを持つ）で reject する。Cloudflare の Cron Events でこれが失敗として表示されるか、失敗した実行が再試行されるかは実環境でまだ確かめていない（HIRANO-771 で通知の条件を決めるときに確かめる）。どの処理も同じ時刻で再実行してよい作り（保持期限の処理は件数を区切って進み、AI の実行は lease で二重実行を防ぐ）。どの条件で誰に知らせるかは HIRANO-771 で決める。
 
 ## 2026-12-09 実環境deploy結果
 

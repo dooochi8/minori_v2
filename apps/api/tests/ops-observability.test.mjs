@@ -109,7 +109,7 @@ test("死活確認：D1 が応答しないまま止まっても、時間の上�
   assert.match(logs[0].entry.error, /HealthProbeDeadlineError/u);
 });
 
-test("死活確認：同じ Worker では結果を10秒使い回し、連打しても D1・R2 へは1回しか問い合わせない", async (t) => {
+test("死活確認：同じ Worker では確かめ終えた結果を10秒使い回し、続けて呼んでも D1・R2 へは1回しか問い合わせない", async (t) => {
   const { database, bucket } = await createMigratedLocalStorage(t, "health-reuse");
   captureLogs(t);
   const calls = { database: 0, files: 0 };
@@ -119,7 +119,8 @@ test("死活確認：同じ Worker では結果を10秒使い回し、連打し�
   };
   let now = 1_000_000;
   const check = createHealthChecker({ clock: { epochMs: () => now } });
-  await Promise.all(Array.from({ length: 20 }, () => check(bindings)));
+  await check(bindings);
+  for (let index = 0; index < 20; index += 1) await check(bindings);
   now += 9_999;
   await check(bindings);
   assert.deepEqual(calls, { database: 1, files: 1 });
@@ -225,18 +226,18 @@ test("定期処理：AI の実行だけが失敗しても run を失敗にし、
   assert.ok(!JSON.stringify(logs).includes("secret detail"));
 });
 
-test("定期処理の集計：処理のまとまりが予期せず投げても、まとまりの名前で数え、所要時間は時計から測る", async (t) => {
+test("定期処理の集計：処理のまとまりが予期せず投げても、まとまりの名前で数え、理由はまとまりの書き方で出し、所要時間は時計から測る", async (t) => {
   const logs = captureLogs(t);
   const times = [1_000, 1_250];
   const clock = { epochMs: () => times.shift() };
   const settled = await Promise.allSettled([runScheduledTasks({ scheduledTime: 7, cron: HOURLY }, [
-    { name: "retention", run: async () => [{ task: "retention.scheduled", ok: true }] },
-    { name: "ai_dispatch", run: () => { throw new Error("runtime build failed"); } },
+    { name: "retention", run: async () => [{ task: "retention.scheduled", ok: true }], describe: () => "unused" },
+    { name: "ai_dispatch", run: () => { throw new TypeError("runtime build failed"); }, describe: (error) => error.name },
   ], clock)]);
   assert.equal(settled[0].status, "rejected");
   assert.deepEqual(settled[0].reason.failedTasks, ["ai_dispatch.unexpected"]);
   assert.deepEqual(logs, [
-    { level: "error", entry: { event: "ai_dispatch.unexpected", error: "Error: runtime build failed" } },
+    { level: "error", entry: { event: "ai_dispatch.unexpected", error: "TypeError" } },
     {
       level: "error",
       entry: { event: "scheduled_run", cron: HOURLY, scheduled_time: 7, outcome: "failed", duration_ms: 250, tasks: ["retention.scheduled", "ai_dispatch.unexpected"], failed_tasks: ["ai_dispatch.unexpected"] },

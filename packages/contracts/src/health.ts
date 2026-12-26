@@ -6,7 +6,7 @@ export const HEALTH_DEPENDENCIES = ["database", "files"] as const;
 
 export type HealthDependency = (typeof HEALTH_DEPENDENCIES)[number];
 
-export const HEALTH_CHECK_STATES = ["ok", "unreachable"] as const;
+const HEALTH_CHECK_STATES = ["ok", "unreachable"] as const;
 
 export type HealthCheckState = (typeof HEALTH_CHECK_STATES)[number];
 
