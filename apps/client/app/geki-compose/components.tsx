@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type GekiInputField } from "@minori/contracts";
+import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type GekiInputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
+import { textUnavailableCopy } from "../text-generation/copy";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -254,7 +255,7 @@ export function GekiComposeForm({
         {check.phase === "confirmed" ? (
           <section className="compose-card" role="status" aria-labelledby="geki-confirmed-title">
             <h2 ref={confirmedTitleRef} tabIndex={-1} id="geki-confirmed-title">入力を確認しました</h2>
-            <p className="compose-privacy">{generation.available ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <p className="compose-privacy">{generation.availability === "available" ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : textUnavailableCopy(generation.availability).blocked}</p>
             <button className="compose-copy" type="button" disabled={busy} onClick={backToInput}>
               入力に戻る
             </button>
