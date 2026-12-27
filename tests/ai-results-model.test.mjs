@@ -179,10 +179,7 @@ function fakeConnectivity({ offline = () => false } = {}) {
   return {
     delays,
     isOffline: offline,
-    waitForRetry: async (delayMs, signal) => {
-      delays.push(delayMs);
-      return !signal?.aborted;
-    },
+    waitForRetry: async (delayMs) => { delays.push(delayMs); },
   };
 }
 
@@ -438,7 +435,7 @@ test("再接続の待ちや本文の読み取りを中断すると aborted で�
   const observed = await observeAiRunEvents({
     runId: "run-1",
     signal: controller.signal,
-    connectivity: { isOffline: () => false, waitForRetry: async () => { controller.abort(); return false; } },
+    connectivity: { isOffline: () => false, waitForRetry: async () => { controller.abort(); } },
     request: async () => sseResponse(ACCEPTED),
   });
   assert.deepEqual(observed, { kind: "aborted", lastSequence: 1 });
@@ -466,14 +463,6 @@ test("再接続の待ちや本文の読み取りを中断すると aborted で�
   });
   assert.equal(duringRead.kind, "aborted");
   assert.equal(calls, 1);
-
-  const stray = await observeAiRunEvents({
-    runId: "run-1",
-    maxIdleReconnects: 1,
-    connectivity: { isOffline: () => false, waitForRetry: async () => false },
-    request: async () => sseResponse(""),
-  });
-  assert.deepEqual(stray, { kind: "exhausted", lastSequence: 0 });
 
   for (const maxIdleReconnects of [-1, 1.5, AI_RUN_SSE_MAX_IDLE_RECONNECTS + 1]) {
     let calls = 0;

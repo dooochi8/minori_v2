@@ -105,35 +105,42 @@ test("browserConnectivityは navigator.onLine が false のときだけオフラ
   assert.equal(browserConnectivity.isOffline(), false);
 });
 
-test("waitForRetryは時間経過か online のどちらか早いほうで true、中断で false を返し、後から来た合図を無視する", async (t) => {
+test("waitForRetryは時間経過・online・中断のうち最初の合図で1度だけ終わり、listenerとタイマーを残さない", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const target = withBrowserNetwork(t, false);
-
   const listenerSignals = [];
   const addEventListener = target.addEventListener.bind(target);
   target.addEventListener = (type, listener, options) => {
     listenerSignals.push(options.signal);
     addEventListener(type, listener, options);
   };
-  const byOnline = browserConnectivity.waitForRetry(2000);
-  target.dispatchEvent(new Event("online"));
-  assert.equal(await byOnline, true);
-  assert.equal(listenerSignals.length, 1);
-  assert.equal(listenerSignals[0].aborted, true);
-
-  const byDelay = browserConnectivity.waitForRetry(2000);
-  t.mock.timers.tick(2000);
-  assert.equal(await byDelay, true);
-  assert.ok(listenerSignals.every((signal) => signal.aborted));
+  const track = (promise) => {
+    const tracked = { settled: false };
+    void promise.then(() => { tracked.settled = true; });
+    return tracked;
+  };
+  const flush = () => new Promise((resolve) => { setImmediate(resolve); });
 
   const controller = new AbortController();
-  const aborted = browserConnectivity.waitForRetry(2000, controller.signal);
-  controller.abort();
-  target.dispatchEvent(new Event("online"));
-  t.mock.timers.tick(2000);
-  assert.equal(await aborted, false);
+  const triggers = {
+    online: () => target.dispatchEvent(new Event("online")),
+    delay: () => t.mock.timers.tick(1),
+    abort: () => controller.abort(),
+  };
+  for (const [name, trigger] of Object.entries(triggers)) {
+    const waiting = track(browserConnectivity.waitForRetry(2000, controller.signal));
+    t.mock.timers.tick(1999);
+    await flush();
+    assert.equal(waiting.settled, false, name);
+    trigger();
+    await flush();
+    assert.equal(waiting.settled, true, name);
+    assert.equal(listenerSignals.at(-1).aborted, true, name);
+  }
+  assert.equal(listenerSignals.length, 3);
 
-  assert.equal(await browserConnectivity.waitForRetry(2000, AbortSignal.abort()), false);
+  await browserConnectivity.waitForRetry(2000, AbortSignal.abort());
+  assert.equal(listenerSignals.length, 3);
 });
 
 test("useLatestはcommit後のコールバックから最新値を読む", async () => {

@@ -90,7 +90,7 @@ function stubFetch(routes) {
   return { calls, restore: () => { globalThis.fetch = original; } };
 }
 
-const instantRetry = { isOffline: () => false, waitForRetry: async (_delayMs, signal) => !signal?.aborted };
+const instantRetry = { isOffline: () => false, waitForRetry: async () => undefined };
 
 async function mountDetail(extra = {}) {
   const container = document.createElement("div");
@@ -238,8 +238,8 @@ test("画面を閉じたら、観測中の再接続と GET をそれ以上送ら
   const waiting = {
     isOffline: () => false,
     waitForRetry: (_delayMs, signal) => new Promise((resolve) => {
-      releaseWait = () => resolve(true);
-      signal?.addEventListener("abort", () => resolve(false), { once: true });
+      releaseWait = resolve;
+      signal?.addEventListener("abort", resolve, { once: true });
     }),
   };
   const server = stubFetch({ run: () => runBody("running"), events: () => sse([]) });

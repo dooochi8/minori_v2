@@ -2,26 +2,26 @@ import { scheduleAfter } from "./scheduler.js";
 
 export interface Connectivity {
   readonly isOffline: () => boolean;
-  readonly waitForRetry: (delayMs: number, signal?: AbortSignal) => Promise<boolean>;
+  readonly waitForRetry: (delayMs: number, signal?: AbortSignal) => Promise<void>;
 }
 
 function isBrowserOffline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-function waitForRetryOrOnline(delayMs: number, signal?: AbortSignal): Promise<boolean> {
-  if (signal?.aborted) return Promise.resolve(false);
+function waitForRetryOrOnline(delayMs: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     const listening = new AbortController();
-    const settle = (resumed: boolean) => {
+    const settle = () => {
       listening.abort();
       cancel();
-      resolve(resumed);
+      resolve();
     };
-    const cancel = scheduleAfter(delayMs, () => settle(true));
-    signal?.addEventListener("abort", () => settle(false), { once: true, signal: listening.signal });
+    const cancel = scheduleAfter(delayMs, settle);
+    signal?.addEventListener("abort", settle, { once: true, signal: listening.signal });
     if (typeof window !== "undefined") {
-      window.addEventListener("online", () => settle(true), { once: true, signal: listening.signal });
+      window.addEventListener("online", settle, { once: true, signal: listening.signal });
     }
   });
 }
