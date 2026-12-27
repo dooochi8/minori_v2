@@ -29,8 +29,11 @@ test("PRテンプレートは検証成果物の4項目を Purpose・Changes の�
   assert.match(evidence, /Mermaid/u);
   assert.match(evidence, /docs\/github\.md の「検証成果物」/u);
   assert.match(template, /動画はGitに入れない/u);
-  const changes = section(template, "Changes", 2);
-  assert.match(changes, /^- 指摘の台帳（`docs\/harness\/mistakes\.md`）: .*分類キー.*「なし」$/mu);
+});
+
+test("PRテンプレートの Changes は、指摘の台帳に足した分類キーか「なし」を書く行を持つ", async () => {
+  const changes = section(await read(".github/PULL_REQUEST_TEMPLATE.md"), "Changes", 2);
+  assert.match(changes, /^- 指摘の台帳（`docs\/harness\/mistakes\.md`）: .*分類キー.*「なし」.*書き直す$/mu);
 });
 
 test("GitHub手順の検証成果物はテンプレートと同じ4項目と動画の扱いを定める", async () => {
