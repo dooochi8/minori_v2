@@ -18,19 +18,19 @@ function run(overrides = {}) {
 
 test("入力の確認：必須項目と人数の範囲を項目ごとに案内し、確認後だけ生成可能になる", () => {
   const cases = [
-    [{ grade: "" }, "学年を選んでください。"],
-    [{ theme: "  " }, "物語のテーマを1〜4096文字で入力してください。"],
-    [{ theme: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "物語のテーマを1〜4096文字で入力してください。"],
-    [{ childrenCount: "" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "0" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "41" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "3.5" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ scriptLength: "30分" }, "台本の長さを選んでください。"],
-    [{ notes: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "補足は4096文字以内で入力してください。"],
+    [{ grade: "" }, "grade", "学年を選んでください。"],
+    [{ theme: "  " }, "theme", "物語のテーマを1〜4096文字で入力してください。"],
+    [{ theme: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "theme", "物語のテーマを1〜4096文字で入力してください。"],
+    [{ childrenCount: "" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ childrenCount: "0" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ childrenCount: "41" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ childrenCount: "3.5" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ scriptLength: "30分" }, "script_length", "台本の長さを選んでください。"],
+    [{ notes: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "notes", "補足は4096文字以内で入力してください。"],
   ];
-  for (const [change, message] of cases) {
+  for (const [change, field, message] of cases) {
     const state = phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "continue", draft: { ...ready, ...change } });
-    assert.deepEqual(state, { phase: "input", error: message }, message);
+    assert.deepEqual(state, { phase: "input", error: { field, message } }, message);
   }
   let state = phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });

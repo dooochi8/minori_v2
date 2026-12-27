@@ -68,6 +68,17 @@ test("Session401では本文のHTTPを呼ばない", async () => {
   assert.deepEqual(paths, ["/api/auth/get-session"]);
 });
 
+test("メンテナンス中のSessionは使えない扱いにして、ログイン切れ（unauthorized）にしない。本文のHTTPも呼ばない", async () => {
+  const paths = [];
+  const client = createTextClient(scope, async (path) => {
+    paths.push(path);
+    return new Response(JSON.stringify({ code: "MAINTENANCE", message: "ただいまメンテナンス中です。" }), { status: 503, headers: { "minori-maintenance": "closed" } });
+  });
+  await assert.rejects(client.draft("draft-1"), (error) => error instanceof TextClientError && error.code === "unavailable");
+  await assert.rejects(client.save({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 3, text }, text, true, "save-draft-maintenance"), (error) => error instanceof TextClientError && error.code === "unavailable");
+  assert.deepEqual(paths, ["/api/auth/get-session", "/api/auth/get-session"]);
+});
+
 test("revision409を競合として返し、勝手に再送しない", async () => {
   const f = fixture();
   const paths = [];
@@ -255,13 +266,13 @@ test("quota応答後の本人・園・通信・abort変化は確定拒否へ復�
   }
 });
 
-test("同意待ちのSessionは入力を消す unauthorized ではなく unavailable として止める", async () => {
+test("同意待ちのSessionは入力を消す unauthorized ではなく consent_required として止める", async () => {
   const paths = [];
   const client = createTextClient(scope, async (path) => {
     paths.push(path);
     return Response.json({ code: "CONSENT_REQUIRED", message: "利用規約とプライバシーポリシーへの同意が必要です。" }, { status: 403 });
   });
-  await assert.rejects(client.createDraft("result-1", "create-draft-key-0002"), (error) => error instanceof TextClientError && error.code === "unavailable");
+  await assert.rejects(client.createDraft("result-1", "create-draft-key-0002"), (error) => error instanceof TextClientError && error.code === "consent_required");
   assert.deepEqual(paths, ["/api/auth/get-session"]);
 });
 

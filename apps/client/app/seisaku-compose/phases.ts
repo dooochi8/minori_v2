@@ -1,6 +1,6 @@
 import { parseSeisakuInput, type SeisakuInputField } from "@minori/contracts";
 
-export type SeisakuCheckPhase = "input" | "privacy" | "confirmed";
+import { editedComposeCheck, type ComposeCheckState } from "../compose-check.js";
 
 export interface SeisakuCheckDraft {
   readonly sourceMaterials: string;
@@ -8,10 +8,7 @@ export interface SeisakuCheckDraft {
   readonly season: string;
 }
 
-export interface SeisakuCheckState {
-  readonly phase: SeisakuCheckPhase;
-  readonly error: string | null;
-}
+export type SeisakuCheckState = ComposeCheckState<SeisakuInputField>;
 
 export type SeisakuCheckAction =
   | { readonly type: "edit" }
@@ -37,7 +34,7 @@ function fieldMessage(field: SeisakuInputField): string {
 }
 
 export function reduceSeisakuCheck(state: SeisakuCheckState, action: SeisakuCheckAction): SeisakuCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };
@@ -49,7 +46,7 @@ export function reduceSeisakuCheck(state: SeisakuCheckState, action: SeisakuChec
       target_age: action.draft.targetAge,
       season: action.draft.season,
     });
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field) };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;

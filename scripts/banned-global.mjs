@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { globToRegExp } from "./harness-check.mjs";
-import { isAssignmentOperator, outermostTransparentWrapper, resolveAlias, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { isAssignmentOperator, lineOf, outermostTransparentWrapper, resolveAlias, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 export const RULES_FILE = "harness.banned-global.json";
 export const PROJECTS = Object.freeze(["packages/contracts", "packages/features", "packages/db", "apps/client", "apps/api"]);
@@ -431,9 +431,9 @@ function zeroArgumentDateSites(node, compiled, checker) {
 }
 
 function lineAt(source, node) {
-  const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+  const line = lineOf(source, node);
   const starts = source.getLineStarts();
-  return { line: line + 1, text: source.text.slice(starts[line], starts[line + 1] ?? source.text.length).trim() };
+  return { line, text: source.text.slice(starts[line - 1], starts[line] ?? source.text.length).trim() };
 }
 
 function isReported(site, entry, checker) {

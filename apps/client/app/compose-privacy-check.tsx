@@ -19,7 +19,7 @@ export function ComposePrivacyCheck({ screen, notice, inputs, disabled = false, 
   readonly notice: ComposePrivacyNotice;
   readonly inputs: readonly string[];
   readonly disabled?: boolean;
-  readonly titleRef?: Ref<HTMLHeadingElement>;
+  readonly titleRef: Ref<HTMLHeadingElement>;
   readonly onConfirm: () => void;
   readonly onBack: () => void;
 }) {
@@ -31,7 +31,7 @@ export function ComposePrivacyCheck({ screen, notice, inputs, disabled = false, 
     <section className="compose-card" aria-labelledby={titleId}>
       <div className="compose-card__heading">
         <div>
-          <h2 ref={titleRef} tabIndex={titleRef === undefined ? undefined : -1} id={titleId}>個人情報の確認</h2>
+          <h2 ref={titleRef} tabIndex={-1} id={titleId}>個人情報の確認</h2>
         </div>
       </div>
       {found && notice.whenHintsFound === "replace" ? null : <p className="compose-privacy">{notice.text}</p>}

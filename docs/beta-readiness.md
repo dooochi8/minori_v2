@@ -79,7 +79,7 @@
 | BR-56 | メール確認と招待のリンクから iOS アプリに戻れる（Universal Links） | 07「Webの仮URL」の Associated Domains | 未 | HIRANO-775 | inner |
 | BR-57 | API と合わなくなった古い版の iOS アプリに更新を促す | 07「ベータ・復旧・サポート」の対応端末での主要操作 | 未 | HIRANO-773 | inner |
 | BR-58 | 本番の R2 バックアップを [復旧手順](recovery.md) で1回写し、バックアップ用バケットに8日の期限が付いている | 07「ベータ・復旧・サポート」の RPO24h | 未 | HIRANO-731 | 本人 |
-| BR-59 | 復旧で D1 を戻すあいだ、書き込みを止めて利用者に知らせる（今は止める仕組みがない） | 07「ベータ・復旧・サポート」の RTO48h | 未 | HIRANO-784（`docs/recovery.md`「戻しているあいだ」） | inner |
+| BR-59 | 復旧で D1 を戻すあいだ、書き込みを止めて利用者に知らせる（止める仕組みと試験は `apps/api/tests/maintenance-mode.test.mjs`。開発環境の演習で止める・戻すをまだ通していない） | 07「ベータ・復旧・サポート」の RTO48h | 未 | HIRANO-784（`docs/recovery.md`「止める・戻す」） | 本人 |
 | BR-39 | 画像（nurie・illust）の生成が終わったら Push で知らせる | 07 G2 の画像完了通知、REQ-NOTIFY-01 / T-PUSH-01 | 未 | HIRANO-640 | inner |
 
 ## 3. TestFlight 外部配布の提出の前提（HIRANO-732）
@@ -190,6 +190,13 @@
 3. 同じ文書の「R2 のバックアップ」どおり、キー一覧を出して `minori-v2-prod-files` から `minori-v2-prod-files-backup` へ写す。
 4. `W r2 bucket lifecycle list minori-v2-prod-files-backup` で expire-8d があることを見る。
 5. 写した件数を HIRANO-731 に書き（キーや本文は書かない）、`$D` を消す。
+
+### BR-59
+
+1. HIRANO-784 の PR がマージされたら、本人の Mac で開発環境へ deploy する（[Cloudflare開発環境](cloudflare-development.md)の deploy 手順）。
+2. [復旧手順](recovery.md)の「演習の手順」の順で、「アプリを止める」と「アプリを戻す」を含めて1回通す。
+3. 止めているあいだに、同じ文書の「止める・戻す」の確かめ方の2行が `200` と `503`・`minori-maintenance: closed` になること、ブラウザで固定 URL を開くとメンテナンスの画面が出ることを見る。戻したあとは2行目が 503 にならないことを見る。
+4. 止めた時刻・戻した時刻と各時点を、同じ文書の「演習の記録」と HIRANO-784 に書く。
 
 ### BR-63
 

@@ -20,18 +20,18 @@ export function meta() {
   ];
 }
 
-function UsagePanel({ organizationId, userId, onUnauthorized }: {
+function UsagePanel({ organizationId, userId, onSessionRecheck }: {
   organizationId: string;
   userId: string;
-  onUnauthorized: () => void;
+  onSessionRecheck: () => void;
 }) {
   const [state, setState] = useState<UsageLoadResult | { kind: "loading" }>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const unauthorized = useLatest(onUnauthorized);
+  const unauthorized = useLatest(onSessionRecheck);
   useKeyedSubscription(JSON.stringify([organizationId, userId, attempt]), (signal) => {
     void loadUsageWithMemberNames(organizationId, userId, signal).then((result) => {
       if (signal.aborted) return;
-      if (result.kind === "unauthorized" || result.kind === "identity_mismatch") unauthorized.current();
+      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "identity_mismatch") unauthorized.current();
       setState(result);
     }).catch(() => {
       if (!signal.aborted) setState({ kind: "unavailable" });
@@ -43,7 +43,10 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
     setAttempt((value) => value + 1);
   };
   if (state.kind === "loading") return <p role="status" className="usage-message">利用状況を読み込んでいます…</p>;
-  if (state.kind !== "ready") return <UsageUnavailable forbidden={state.kind === "forbidden"} onRetry={refresh} />;
+  if (state.kind !== "ready") {
+    const reason = state.kind === "forbidden" || state.kind === "consent_required" ? state.kind : "unavailable";
+    return <UsageUnavailable reason={reason} onRetry={refresh} />;
+  }
   return <UsageRecord usage={state.usage} userId={userId} memberNames={state.memberNames} onRefresh={refresh} />;
 }
 
@@ -73,7 +76,7 @@ export default function Usage() {
           <p className="usage-message">この園の利用状況は{MANAGER_ROLES_LABEL}のみ確認できます。別の園を選ぶか、{MANAGER_ROLES_LABEL}にご確認ください。</p>
         ) : (
           <UsagePanel key={JSON.stringify([userId, selected.id, selected.role])}
-            organizationId={selected.id} userId={userId} onUnauthorized={session.refresh} />
+            organizationId={selected.id} userId={userId} onSessionRecheck={session.refresh} />
         ) : null}
       </div>
     </AppFrame>

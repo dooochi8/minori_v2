@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+
+import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
+installMinDom();
+document.oninput = null;
+const { act } = await import("../apps/client/node_modules/react/index.js");
+const { renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const ROUTES = {
+  geki: (await import("../apps/client/dist/types/app/routes/geki.js")).default,
+  seisaku: (await import("../apps/client/dist/types/app/routes/seisaku.js")).default,
+  youroku: (await import("../apps/client/dist/types/app/routes/youroku.js")).default,
+  nurie: (await import("../apps/client/dist/types/app/routes/nurie.js")).default,
+  mail: (await import("../apps/client/dist/types/app/routes/mail.js")).default,
+  illust: (await import("../apps/client/dist/types/app/routes/illust.js")).default,
+};
+
+const REDUCERS = {
+  geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
+  seisaku: (await import("../apps/client/dist/types/app/seisaku-compose/phases.js")).reduceSeisakuCheck,
+  youroku: (await import("../apps/client/dist/types/app/youroku-compose/phases.js")).reduceYourokuCheck,
+  nurie: (await import("../apps/client/dist/types/app/nurie-compose/phases.js")).reduceNurieCheck,
+  mail: (await import("../apps/client/dist/types/app/mail-compose/phases.js")).reduceMailCheck,
+  illust: (await import("../apps/client/dist/types/app/illust-compose/phases.js")).reduceIllustCheck,
+};
+
+for (const [screen, reduce] of Object.entries(REDUCERS)) {
+  test(`${screen}：誤りのない入力の段で編集しても同じ状態を返し、フォーカスの判定を起こさない`, () => {
+    const quiet = { phase: "input", error: null };
+    assert.equal(reduce(quiet, { type: "edit" }), quiet);
+    const failed = { phase: "input", error: { field: "request", message: "入力内容を確認してください。" } };
+    const edited = reduce(failed, { type: "edit" });
+    assert.notEqual(edited, failed);
+    assert.deepEqual(edited, quiet);
+  });
+}
+
+const ORGANIZATIONS = { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "garden-1", role: "owner", suspendedFeatureIds: [] }] };
+
+const SCREENS = {
+  geki: {
+    fields: { "geki-grade": "年長（5歳児）", "geki-children-count": "12", "geki-script-length": "5分程度", "geki-theme": "森のどうぶつのおまつり" },
+    firstField: "geki-grade", emptied: "geki-theme", confirmed: "geki-confirmed-title",
+  },
+  seisaku: {
+    fields: { "seisaku-source-materials": "落ち葉、画用紙", "seisaku-target-age": "3〜4歳", "seisaku-season": "秋" },
+    firstField: "seisaku-source-materials", emptied: "seisaku-season", confirmed: "seisaku-confirmed-title",
+  },
+  youroku: {
+    fields: { "youroku-grade": "年中", "youroku-episode": "積み木で長い道を作った。", "youroku-prior-record": "去年は一人で積んでいた。" },
+    firstField: "youroku-grade", emptied: "youroku-episode", confirmed: "youroku-unpublished-title",
+  },
+  nurie: {
+    fields: { "nurie-theme": "ぞう", "nurie-target-age": "3〜4歳" },
+    firstField: "nurie-theme", emptied: "nurie-target-age", confirmed: "nurie-confirmed-title", confirmedHasBack: false,
+  },
+  mail: {
+    fields: { "mail-original-email": "来週の遠足の持ち物を教えてください。", "mail-reply-points": "水筒とお弁当" },
+    firstField: "mail-original-email", emptied: "mail-reply-points", confirmed: "mail-unpublished-title",
+  },
+  illust: {
+    fields: { "illust-content": "園庭の大きな木", "illust-style": "やわらかい水彩" },
+    firstField: "illust-content", emptied: "illust-style", confirmed: "illust-confirmed-title",
+  },
+};
+
+function byId(container, id) {
+  return findAll(container, (node) => node.getAttribute("id") === id)[0];
+}
+
+function buttonsNamed(container, name) {
+  return findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name);
+}
+
+async function click(element) {
+  await act(async () => { element.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+}
+
+async function fill(element, value) {
+  await act(async () => {
+    element.value = value;
+    element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  });
+}
+
+function focusedId() {
+  return document.activeElement?.getAttribute?.("id") ?? document.activeElement?.tagName ?? null;
+}
+
+async function openScreen(screen) {
+  document.body.focus();
+  const view = await renderSignedInRoute(ROUTES[screen], `/ai/${screen}`, ORGANIZATIONS, (container) => buttonsNamed(container, "確認へ進む").length === 1);
+  assert.equal(view.ready, true, `${screen}: ${view.container.textContent.slice(0, 300)}`);
+  return view;
+}
+
+for (const [screen, spec] of Object.entries(SCREENS)) {
+  test(`${screen}：確認へ進むと「個人情報の確認」の見出しへ、確認すると確認済みの見出しへ、戻ると最初の入力欄へフォーカスが移る`, async () => {
+    const view = await openScreen(screen);
+    try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
+      await click(buttonsNamed(view.container, "確認へ進む")[0]);
+      assert.equal(await waitUntil(() => byId(view.container, `${screen}-privacy-title`) !== undefined), true);
+      assert.equal(focusedId(), `${screen}-privacy-title`);
+      assert.equal(byId(view.container, `${screen}-privacy-title`).getAttribute("tabindex"), "-1");
+
+      await click(buttonsNamed(view.container, "入力に戻る")[0]);
+      assert.equal(focusedId(), spec.firstField, "個人情報の確認から戻ると最初の入力欄");
+
+      await click(buttonsNamed(view.container, "確認へ進む")[0]);
+      await click(buttonsNamed(view.container, "確認して続ける")[0]);
+      assert.equal(await waitUntil(() => byId(view.container, spec.confirmed) !== undefined), true, `${screen}: 確認済みの段が出ない`);
+      assert.equal(focusedId(), spec.confirmed);
+      assert.equal(byId(view.container, spec.confirmed).getAttribute("tabindex"), "-1");
+
+      if (spec.confirmedHasBack === false) {
+        assert.equal(buttonsNamed(view.container, "入力に戻る").length, 0);
+        return;
+      }
+      await click(buttonsNamed(view.container, "入力に戻る")[0]);
+      assert.equal(focusedId(), spec.firstField, "確認済みから戻ると最初の入力欄");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen}：入力が足りないまま確認へ進むと、足りない欄へフォーカスが移る`, async () => {
+    const view = await openScreen(screen);
+    try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), id === spec.emptied ? "" : value);
+      await click(buttonsNamed(view.container, "確認へ進む")[0]);
+      assert.equal(byId(view.container, `${screen}-privacy-title`), undefined);
+      assert.equal(focusedId(), spec.emptied);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen}：開いた直後と入力の途中ではフォーカスを動かさない`, async () => {
+    const view = await openScreen(screen);
+    try {
+      assert.equal(focusedId(), "BODY", "開いた直後に入力欄へフォーカスを奪わない");
+      for (const [id, value] of Object.entries(spec.fields)) {
+        const field = byId(view.container, id);
+        field.focus();
+        await fill(field, value);
+        assert.equal(focusedId(), id);
+      }
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen}：足りない欄で止まったあと別の欄へ移って入力しても、足りない欄へ引き戻さない`, async () => {
+    const view = await openScreen(screen);
+    try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), id === spec.emptied ? "" : value);
+      await click(buttonsNamed(view.container, "確認へ進む")[0]);
+      assert.equal(focusedId(), spec.emptied);
+      const other = Object.keys(spec.fields).find((id) => id !== spec.emptied && byId(view.container, id).tagName !== "SELECT");
+      const field = byId(view.container, other);
+      field.focus();
+      await fill(field, `${spec.fields[other]}。`);
+      assert.equal(focusedId(), other);
+    } finally {
+      view.unmount();
+    }
+  });
+}
