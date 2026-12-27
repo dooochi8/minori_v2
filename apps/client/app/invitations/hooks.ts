@@ -248,6 +248,8 @@ export function useInvitationAcceptance(
     setTrackedLinkKey(linkKey);
     setState({ kind: "idle" });
   }
+  const sessionRecheck = useLatest(onSessionRecheck);
+  const membershipConfirmed = useLatest(onMembershipConfirmed);
   const operationIdRef = useRef(createOperationId());
   const inFlightRef = useRef<Promise<InvitationMutationResult> | null>(null);
   const attemptRef = useRef(0);
@@ -272,16 +274,16 @@ export function useInvitationAcceptance(
       if (attemptRef.current !== attempt) return;
       if (result.kind === "ok") {
         setState({ kind: "accepted", replayed: result.replayed === true });
-        onMembershipConfirmed?.();
+        membershipConfirmed.current?.();
       } else if (result.kind === "unauthorized") {
         setState({ kind: "unauthorized" });
-        onSessionRecheck?.();
+        sessionRecheck.current?.();
       } else if (result.kind === "consent_required") {
         setState({ kind: "consent_required", message: TERMS_CONSENT_REQUIRED_MESSAGE });
-        onSessionRecheck?.();
+        sessionRecheck.current?.();
       } else if (result.kind === "conflict") {
         setState(acceptanceViewForConflict(result.state));
-        if (result.state === "already_member") onMembershipConfirmed?.();
+        if (result.state === "already_member") membershipConfirmed.current?.();
       } else if (result.kind === "forbidden") {
         setState({ kind: "forbidden", message: "この招待を受け取る権限がありません。" });
       } else {
@@ -291,7 +293,7 @@ export function useInvitationAcceptance(
       if (attemptRef.current === attempt) inFlightRef.current = null;
     });
     return promise;
-  }, [invitationId, onMembershipConfirmed, onSessionRecheck, request, token]);
+  }, [invitationId, membershipConfirmed, request, sessionRecheck, token]);
 
   return { state, accept };
 }

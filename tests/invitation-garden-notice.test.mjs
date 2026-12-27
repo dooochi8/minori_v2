@@ -16,6 +16,7 @@ const USER = { id: "invitee-1", name: "招待された職員", email: "invitee@e
 const GARDEN = { id: "garden-1", name: "ひまわり園", slug: "himawari", role: "member", suspendedFeatureIds: [] };
 const INVITATION_PATH = "/invitation/invitation-1";
 const EMPTY_LABEL = GARDEN_NOTICE_COPY.empty.label;
+const ANY_NOTICE_LABELS = Object.values(GARDEN_NOTICE_COPY).map((copy) => copy.label);
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -59,7 +60,7 @@ function button(container, label) {
 }
 
 async function acceptThroughScreen(acceptAnswer, settled) {
-  const original = globalThis.fetch;
+  const original = { fetch: globalThis.fetch, location: window.location, history: window.history };
   const { state, fetchImpl } = server(acceptAnswer);
   globalThis.fetch = fetchImpl;
   openInvitationLink();
@@ -74,7 +75,9 @@ async function acceptThroughScreen(acceptAnswer, settled) {
     return { text: view.container.textContent, reached, state };
   } finally {
     view.unmount();
-    globalThis.fetch = original;
+    globalThis.fetch = original.fetch;
+    window.location = original.location;
+    window.history = original.history;
   }
 }
 
@@ -84,7 +87,7 @@ test("招待を受け入れた直後は園の一覧を読み直し、「所属�
     (text, state) => text.includes("招待を受け入れました") && state.gardenReads === 2,
   );
   assert.equal(result.reached, true, `受け入れ後に園の一覧を読み直さない: ${result.text.slice(0, 400)}`);
-  assert.equal(result.text.includes(EMPTY_LABEL), false, result.text.slice(0, 400));
+  assert.deepEqual(ANY_NOTICE_LABELS.filter((label) => result.text.includes(label)), [], result.text.slice(0, 400));
 });
 
 test("すでに参加済みと返った招待でも園の一覧を読み直し、所属がないと言わない", async () => {
@@ -93,7 +96,7 @@ test("すでに参加済みと返った招待でも園の一覧を読み直し�
     (text, state) => text.includes("この園にはすでに参加しています。") && state.gardenReads === 2,
   );
   assert.equal(result.reached, true, `参加済みの案内で園の一覧を読み直さない: ${result.text.slice(0, 400)}`);
-  assert.equal(result.text.includes(EMPTY_LABEL), false, result.text.slice(0, 400));
+  assert.deepEqual(ANY_NOTICE_LABELS.filter((label) => result.text.includes(label)), [], result.text.slice(0, 400));
 });
 
 test("期限切れの招待では所属が変わらないので、園の一覧を読み直さない", async () => {
