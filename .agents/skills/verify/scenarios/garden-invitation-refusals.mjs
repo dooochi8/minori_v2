@@ -70,10 +70,13 @@ export default async function gardenInvitationRefusals({ page, run, step, login,
   const beforeOtherTab = await gardenStatusAfterLoad(page);
   expect(beforeOtherTab?.includes("所属する園がありません") === true, `受け入れ前は所属がない札が出るはず: ${beforeOtherTab}`);
   const otherTab = await page.context().newPage();
-  const first = await acceptInvitation(otherTab, inviteeLink);
-  expect(first >= 200 && first < 300, `招待先本人の受け入れは2xxのはず: ${first}`);
-  await otherTab.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
-  await otherTab.close();
+  try {
+    const first = await acceptInvitation(otherTab, inviteeLink);
+    expect(first >= 200 && first < 300, `招待先本人の受け入れは2xxのはず: ${first}`);
+    await otherTab.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
+  } finally {
+    await otherTab.close();
+  }
   const again = await pressAccept(page);
   expect(again === 409, `受け入れ済みの招待の受け入れ直しは 409 のはず: ${again}`);
   await page.getByRole("alert").filter({ hasText: ALREADY_MEMBER }).waitFor();
