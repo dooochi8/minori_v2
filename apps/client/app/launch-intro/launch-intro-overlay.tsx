@@ -8,6 +8,9 @@ export const FINISH_GRACE_MS = 1000;
 
 export type LeaveTiming = { readonly delayMs: number; readonly durationMs: number };
 
+export const OPEN_LEAVE: LeaveTiming = { delayMs: 0, durationMs: 250 };
+export const SKIP_LEAVE: LeaveTiming = { delayMs: 0, durationMs: 200 };
+
 type LeaveStyle = CSSProperties & { "--launch-intro-leave-ms": string; "--launch-intro-leave-delay-ms": string };
 
 function leaveStyle(leave: LeaveTiming): LeaveStyle {

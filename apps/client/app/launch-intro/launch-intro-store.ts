@@ -1,41 +1,41 @@
-export const LAUNCH_INTRO_SEEN_KEY = "minori:launch-intro-seen";
+import type { SignedInMemory } from "../signed-in-marker.js";
+
 export const LAUNCH_INTRO_SESSION_KEY = "minori:launch-intro-session";
 export const LAUNCH_INTRO_PATHNAME = "/";
 
-export type ShownLaunchIntro = "first" | "returning";
+export type ShownLaunchIntro = "orchard" | "returning";
 export type LaunchIntroKind = "none" | ShownLaunchIntro;
 
-type IntroStorage = Pick<Storage, "getItem" | "setItem">;
-type IntroStorageAccessor = () => IntroStorage;
+type SessionStorageAccessor = () => Pick<Storage, "getItem" | "setItem">;
 
 export type LaunchIntroEnvironment = {
-  readonly local: IntroStorageAccessor;
-  readonly session: IntroStorageAccessor;
+  readonly signedIn: () => SignedInMemory;
+  readonly session: SessionStorageAccessor;
   readonly pathname: () => string;
 };
 
 export type LaunchIntroFacts = {
   readonly pathname: string;
-  readonly seen: boolean;
+  readonly signedIn: SignedInMemory;
   readonly sessionStarted: boolean;
 };
 
-export function decideLaunchIntro({ pathname, seen, sessionStarted }: LaunchIntroFacts): LaunchIntroKind {
+export function decideLaunchIntro({ pathname, signedIn, sessionStarted }: LaunchIntroFacts): LaunchIntroKind {
   if (sessionStarted || pathname !== LAUNCH_INTRO_PATHNAME) return "none";
-  return seen ? "returning" : "first";
+  return signedIn === "signed_out" ? "orchard" : "returning";
 }
 
-function readFlag(getStorage: IntroStorageAccessor, key: string, fallback: boolean): boolean {
+function hasSessionStarted(session: SessionStorageAccessor): boolean {
   try {
-    return getStorage().getItem(key) !== null;
+    return session().getItem(LAUNCH_INTRO_SESSION_KEY) !== null;
   } catch {
-    return fallback;
+    return false;
   }
 }
 
-function writeFlag(getStorage: IntroStorageAccessor, key: string): void {
+function markSessionStarted(session: SessionStorageAccessor): void {
   try {
-    getStorage().setItem(key, "1");
+    session().setItem(LAUNCH_INTRO_SESSION_KEY, "1");
   } catch {
     return;
   }
@@ -53,10 +53,10 @@ export function createLaunchIntroStore(environment: LaunchIntroEnvironment): Lau
   const decide = (): LaunchIntroKind => {
     const kind = decideLaunchIntro({
       pathname: environment.pathname(),
-      seen: readFlag(environment.local, LAUNCH_INTRO_SEEN_KEY, true),
-      sessionStarted: readFlag(environment.session, LAUNCH_INTRO_SESSION_KEY, false),
+      signedIn: environment.signedIn(),
+      sessionStarted: hasSessionStarted(environment.session),
     });
-    writeFlag(environment.session, LAUNCH_INTRO_SESSION_KEY);
+    markSessionStarted(environment.session);
     return kind;
   };
   return {
@@ -66,7 +66,6 @@ export function createLaunchIntroStore(environment: LaunchIntroEnvironment): Lau
     },
     finish: () => {
       if (current === null || current === "none") return;
-      if (current === "first") writeFlag(environment.local, LAUNCH_INTRO_SEEN_KEY);
       current = "none";
       for (const listener of listeners) listener();
     },

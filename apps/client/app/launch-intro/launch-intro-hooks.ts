@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from "react";
 
 import { webStorage } from "../platform/web-storage.js";
+import { signedInMarker } from "../signed-in-marker.js";
 import { createLaunchIntroStore, type LaunchIntroKind } from "./launch-intro-store";
 
 const sharedLaunchIntroStore = createLaunchIntroStore({
-  local: () => webStorage("local"),
+  signedIn: () => signedInMarker.read(),
   session: () => webStorage("session"),
   pathname: () => window.location.pathname,
 });

@@ -1,10 +1,9 @@
 import { useState, type PointerEvent } from "react";
 
-import { LaunchIntroOverlay, type LeaveTiming } from "./launch-intro-overlay";
+import { LaunchIntroOverlay, OPEN_LEAVE, SKIP_LEAVE, type LeaveTiming } from "./launch-intro-overlay";
 import { BrandMark } from "../brand-mark";
 
-export const OPENING_LEAVE: LeaveTiming = { delayMs: 810, durationMs: 250 };
-export const SKIP_LEAVE: LeaveTiming = { delayMs: 0, durationMs: 200 };
+const OPENING_LEAVE: LeaveTiming = { ...OPEN_LEAVE, delayMs: 810 };
 
 type ReturningPhase = "opening" | "fading";
 

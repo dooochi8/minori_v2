@@ -7,7 +7,6 @@ export const initialSessionStorage = Object.freeze({});
 const BRAND_MARK_SRC = "/brand/minori-mark.webp";
 const MIN_TEXT_CONTRAST = 4.5;
 const SESSION_KEY = "minori:launch-intro-session";
-const SEEN_KEY = "minori:launch-intro-seen";
 
 const PANEL_SCREENS = Object.freeze([
   { screen: "login", path: "/login", heading: "ことばを育てる場所へ、 おかえりなさい。" },
@@ -81,17 +80,16 @@ export default async function entryBrandPanel({ page, step, expect }) {
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
     await page.goto("/");
-    await page.evaluate(([sessionKey, seenKey]) => {
-      window.sessionStorage.removeItem(sessionKey);
-      window.localStorage.removeItem(seenKey);
-    }, [SESSION_KEY, SEEN_KEY]);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.evaluate((sessionKey) => window.sessionStorage.removeItem(sessionKey), SESSION_KEY);
     await page.reload();
     const dialog = page.getByRole("dialog", { name: "minori をはじめる" });
     await dialog.waitFor();
     const intro = await page.locator(".launch-intro").evaluate((overlay) => ({ background: getComputedStyle(overlay).backgroundColor, mark: overlay.querySelector(".launch-mark")?.getAttribute("src") ?? null }));
-    await step(`${colorScheme} 起動演出 → マークの画像 ${intro.mark}・背景 ${intro.background}`, { screen: "home", fullPage: false });
+    await step(`${colorScheme} 起動演出（動きを減らす設定）→ マークの画像 ${intro.mark}・背景 ${intro.background}`, { screen: "home", fullPage: false });
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
+    await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
     await page.getByRole("heading", { level: 1, name: "毎日のことばを、安心して育てる。" }).waitFor();
     const home = await page.locator("main").evaluate((main) => getComputedStyle(main).backgroundColor);
     const brand = await brandState(page);
