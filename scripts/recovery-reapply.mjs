@@ -26,6 +26,7 @@ export const RESTORED_AS_IS = Object.freeze({
   artifact_versions: "下書きの版は足す向きの操作",
   artifacts: "保持期限切れは読み取り時に隠れる",
   auth_rate_limit_counters: "回数制限は時間で戻る",
+  client_error_counts: "画面のエラーの件数は足す向き。T より後の分は戻さない（RPO の範囲で失う）",
   content_idempotency_records: "冪等キーは期限で消える",
   content_transaction_guards: "一時的な検査用の行",
   deletion_tombstones: "退会の消去は毎時の定時処理が期限からまた消して作り直す。AI の入力の消去は定時処理につながっていない",
