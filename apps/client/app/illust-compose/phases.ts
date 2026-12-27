@@ -1,16 +1,13 @@
 import { ILLUST_TEXT_MAX_LENGTH, parseIllustInput, type IllustInput, type IllustInputField } from "@minori/contracts";
 
-export type IllustCheckPhase = "input" | "privacy" | "ready";
+import { editedComposeCheck, type ComposeCheckState } from "../compose-check.js";
 
 export interface IllustCheckDraft {
   readonly content: string;
   readonly style: string;
 }
 
-export type IllustCheckState =
-  | { readonly phase: "input"; readonly error: { readonly field: IllustInputField; readonly message: string } | null }
-  | { readonly phase: "privacy"; readonly input: IllustInput; readonly error: null }
-  | { readonly phase: "ready"; readonly input: IllustInput; readonly error: null };
+export type IllustCheckState = ComposeCheckState<IllustInputField, { readonly input: IllustInput }>;
 
 export type IllustCheckAction =
   | { readonly type: "edit" }
@@ -36,7 +33,7 @@ function fieldMessage(field: IllustInputField, draft: IllustCheckDraft): string 
 }
 
 export function reduceIllustCheck(state: IllustCheckState, action: IllustCheckAction): IllustCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };
@@ -51,5 +48,5 @@ export function reduceIllustCheck(state: IllustCheckState, action: IllustCheckAc
     return { phase: "privacy", input: parsed.value, error: null };
   }
   if (state.phase !== "privacy") return state;
-  return { phase: "ready", input: state.input, error: null };
+  return { phase: "confirmed", input: state.input, error: null };
 }

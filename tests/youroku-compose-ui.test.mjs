@@ -43,8 +43,8 @@ test("指導要録の入力は3項目を受け、公開状態と確認を経て�
   assert.match(components, /generation\.regenerate\(input, options\)/u);
   assert.match(components, /確認へ進む/u);
   assert.match(components, /<ComposePrivacyCheck\s+screen="youroku"/u);
-  assert.match(components, /textUnavailableCopy\(generation\.availability\)\.heading/u);
-  assert.match(components, /textUnavailableCopy\(generation\.availability\)\.lead/u);
+  assert.match(components, /\{unavailableCopy\.heading\}/u);
+  assert.match(components, /\{unavailableCopy\.lead\}/u);
   assert.equal(textUnavailableCopy("unpublished").heading, "この機能はまだ公開されていません");
   assert.equal(textUnavailableCopy("unpublished").lead, "現在は生成を開始できません。");
   assert.match(components, /人の確認前は下書きです/u);

@@ -6,7 +6,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { useUnmount } from "../platform/use-unmount.js";
-import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contracts";
+import { decodeTextDraft, mailInputToWire, parseMailInput, type MailInputField } from "@minori/contracts";
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
@@ -26,12 +26,21 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import type { ComposeScreenField } from "../compose-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+
+const MAIL_FIELD_IDS: Readonly<Record<ComposeScreenField<MailInputField>, string>> = {
+  original_email: "mail-original-email",
+  reply_points: "mail-reply-points",
+  tone: "mail-tone",
+  language: "mail-language",
+};
 
 const MAIL_DRAFT_FIELDS: readonly ("subject" | "body")[] = ["subject", "body"];
 
@@ -224,6 +233,11 @@ export function MailComposeForm({
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = useSearchParams();
   const [check, setCheck] = useState(createMailCheckState);
+  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+    fieldIds: MAIL_FIELD_IDS,
+    firstField: "original_email",
+    back: () => setCheck((current) => reduceMailCheck(current, { type: "back" })),
+  });
   const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
   const copyAbortRef = useRef<AbortController | null>(null);
   const revoke = useCallback(() => {
@@ -424,11 +438,11 @@ export function MailComposeForm({
           <span className="compose-badge">下書き</span>
         </div>
 
-        <label className="compose-field" htmlFor="mail-original-email">
+        <label className="compose-field" htmlFor={MAIL_FIELD_IDS.original_email}>
           <span>受信したメール <small>必須</small></span>
           <em>相手から届いたメール本文を貼り付けます。</em>
           <textarea
-            id="mail-original-email"
+            id={MAIL_FIELD_IDS.original_email}
             value={originalEmail}
             onChange={(event) => {
               setOriginalEmail(event.currentTarget.value);
@@ -440,11 +454,11 @@ export function MailComposeForm({
           />
         </label>
 
-        <label className="compose-field" htmlFor="mail-reply-points">
+        <label className="compose-field" htmlFor={MAIL_FIELD_IDS.reply_points}>
           <span>返信で伝える要点 <small>必須</small></span>
           <em>「日程OK」「資料は明日送る」など、伝えたい内容を入力します。</em>
           <textarea
-            id="mail-reply-points"
+            id={MAIL_FIELD_IDS.reply_points}
             value={replyPoints}
             onChange={(event) => {
               setReplyPoints(event.currentTarget.value);
@@ -457,20 +471,20 @@ export function MailComposeForm({
         </label>
 
         <div className="compose-options">
-          <label className="compose-field" htmlFor="mail-tone">
+          <label className="compose-field" htmlFor={MAIL_FIELD_IDS.tone}>
             <span>文体・トーン</span>
             <em>相手との関係や状況に合わせます。</em>
-            <select id="mail-tone" value={tone} onChange={(event) => {
+            <select id={MAIL_FIELD_IDS.tone} value={tone} onChange={(event) => {
               setTone(event.currentTarget.value);
               setCheck((current) => reduceMailCheck(current, { type: "edit" }));
             }}>
               {MAIL_TONE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label className="compose-field" htmlFor="mail-language">
+          <label className="compose-field" htmlFor={MAIL_FIELD_IDS.language}>
             <span>言語</span>
             <em>作成したい言語を選択します。</em>
-            <select id="mail-language" value={language} onChange={(event) => {
+            <select id={MAIL_FIELD_IDS.language} value={language} onChange={(event) => {
               setLanguage(event.currentTarget.value);
               setCheck((current) => reduceMailCheck(current, { type: "edit" }));
             }}>
@@ -482,7 +496,7 @@ export function MailComposeForm({
         <p className="compose-privacy" id="mail-privacy-note">
           生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
-        {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+        {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
         {check.phase === "input" ? (
           <div className="compose-check-actions">
             <button
@@ -505,7 +519,8 @@ export function MailComposeForm({
           notice={{ text: `入力に個人情報が含まれるときは、実行前に確認します。${PRIVACY_CHECK_DOES_NOT_GENERATE}`, whenHintsFound: "replace" }}
           inputs={[originalEmail, replyPoints]}
           onConfirm={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}
-          onBack={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}
+          titleRef={privacyTitleRef}
+          onBack={backToInput}
         />
       ) : null}
 
@@ -513,12 +528,12 @@ export function MailComposeForm({
         <section className="compose-card" role="status" aria-labelledby="mail-unpublished-title">
           <div className="compose-card__heading">
             <div>
-              <h2 id="mail-unpublished-title">{generation.availability === "available" ? "入力内容を確認しました" : textUnavailableCopy(generation.availability).heading}</h2>
+              <h2 ref={confirmedTitleRef} tabIndex={-1} id="mail-unpublished-title">{generation.availability === "available" ? "入力内容を確認しました" : textUnavailableCopy(generation.availability).heading}</h2>
             </div>
           </div>
           <p className="compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
           <div className="compose-check-actions">
-            <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
+            <button className="compose-copy" type="button" onClick={backToInput}>
               入力に戻る
             </button>
           </div>

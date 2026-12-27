@@ -18,26 +18,26 @@ test("空の材料では個人情報の確認へ進まず、項目ごとの案�
     draft: { ...ready, sourceMaterials: "  " },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, "素材を入力してください。");
+  assert.deepEqual(state.error, { field: "source_materials", message: "素材を入力してください。" });
 
   state = phases.reduceSeisakuCheck(state, {
     type: "continue",
     draft: { ...ready, targetAge: "" },
   });
-  assert.equal(state.error, "対象年齢を入力してください。");
+  assert.deepEqual(state.error, { field: "target_age", message: "対象年齢を入力してください。" });
 
   state = phases.reduceSeisakuCheck(state, {
     type: "continue",
     draft: { ...ready, season: " " },
   });
-  assert.equal(state.error, "季節を入力してください。");
+  assert.deepEqual(state.error, { field: "season", message: "季節を入力してください。" });
 
   state = phases.reduceSeisakuCheck(state, {
     type: "continue",
     draft: { ...ready, sourceMaterials: "あ".repeat(SEISAKU_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, "素材を入力してください。");
+  assert.deepEqual(state.error, { field: "source_materials", message: "素材を入力してください。" });
 });
 
 test("個人情報の確認後だけ生成可能な確認済み状態へ進む", () => {
@@ -70,6 +70,6 @@ test("材料の編集と戻りは入力へ戻り、入力中の案内は戻り�
   state = phases.reduceSeisakuCheck(state, { type: "continue", draft: ready });
   state = phases.reduceSeisakuCheck(state, { type: "back" });
   assert.equal(state.phase, "input");
-  state = phases.reduceSeisakuCheck({ phase: "input", error: "素材を入力してください。" }, { type: "back" });
-  assert.equal(state.error, "素材を入力してください。");
+  state = phases.reduceSeisakuCheck({ phase: "input", error: { field: "source_materials", message: "素材を入力してください。" } }, { type: "back" });
+  assert.deepEqual(state.error, { field: "source_materials", message: "素材を入力してください。" });
 });

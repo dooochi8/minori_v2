@@ -66,10 +66,10 @@ test("確認前は送信対象を持たず、個人情報の確認後に同じ�
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceIllustCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "ready", input: { ...ready, content: "👍".repeat(ILLUST_TEXT_MAX_LENGTH) }, error: null });
+  assert.deepEqual(state, { phase: "confirmed", input: { ...ready, content: "👍".repeat(ILLUST_TEXT_MAX_LENGTH) }, error: null });
 
   state = phases.reduceIllustCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "ready");
+  assert.equal(state.phase, "confirmed");
 });
 
 test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
@@ -107,6 +107,6 @@ test("個人情報の確認対象は正規化済みの入力を固定し、元�
   draft.content = "後から書き換えた内容";
   assert.deepEqual(state, { phase: "privacy", input: ready, error: null });
   const confirmed = phases.reduceIllustCheck(state, { type: "confirm" });
-  assert.deepEqual(confirmed, { phase: "ready", input: ready, error: null });
+  assert.deepEqual(confirmed, { phase: "confirmed", input: ready, error: null });
   assert.deepEqual(phases.reduceIllustCheck(confirmed, { type: "edit" }), { phase: "input", error: null });
 });
