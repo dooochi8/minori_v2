@@ -361,6 +361,11 @@
 | 2026-12-27 | HIRANO-792 | untested-branch | 時計が戻って前の時間帯の時刻で届いた送信を断る分岐と Retry-After に試験がなかった（thermos と Opus のレビュー）。断ること・件数と回数の行が変わらないこと・Retry-After が3600を超えないことを試験した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-792 | docs-claims-unverified-behavior | 利用者ごとの HMAC の行を足したのに、app-store-listing・06・tenant-isolation の説明が「利用者に結び付かない」のままだった（thermos と Opus のレビュー） | ルール化待ち HIRANO-724 |
 | 2026-12-27 | HIRANO-792 | bundled-scheduled-task | 2つの表の消去を1つの定時処理の名前にまとめ、片方の失敗がもう片方を止め、ログでどちらか分からなかった（thermos と Opus のレビュー）。retention.client_error_report_limits に分けた | 記録 |
+| 2026-12-27 | HIRANO-780 | measurement-window-leak | SSE 切断の測定で、切断が効いたかと cursor 再利用の判定に、再取得ボタンを押した後の接続とページの失敗が混ざっていた（Opus レビュー） | 一回限り |
+| 2026-12-27 | HIRANO-780 | underspecified-verdict-rules | SSE 切断の測定が、一部のパターンや1回だけ回したときも合格と書いていた（Opus レビュー） | 文章のみ: 判定に要る母数は測定ごとに違い、型や lint で一般に書けない |
+| 2026-12-27 | HIRANO-780 | teardown-before-handle | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
+| 2026-12-27 | HIRANO-780 | secret-literal | 検証の文書に開発環境の固定 URL（アカウントのサブドメインを含む workers.dev）を書き、既存の public-repo-hygiene の試験が止めた | ルール化 #396 |
+| 2026-12-27 | HIRANO-780 | fault-injector-drops-data | SSE 切断の中継が、frame を書いた直後に接続を閉じていたため、Chromium が届いた frame をページに渡さないことがあり、クライアントの cursor の誤りに見えていた（HIRANO-804 の測り直し）。閉じる前に 50ms 置き、間隔を見る試験を足した | 一回限り |
 | 2026-12-27 | HIRANO-793 | vacuous-test | 作成画面が同意の画面に切り替わらないことの試験で、get-session がいつもログイン済みを返し、Session を確かめ直しても通る形だった（Opus のレビュー役）。機能一覧の後は get-session も同意待ちを返す形に直した。フックに確かめ直しを足した変異で画像2件・メール1件が落ち、外すと通る（修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-793 | untested-branch | 製作・劇・要録の作成画面の同意待ちの文言と、AI 結果の整理で Session を確かめ直す分岐に試験がなかった（thermos のバグ担当と Opus のレビュー役）。文言の表と通知の表の試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-793 | conflated-state-kinds | ホームで、機能一覧の同意待ちを「AI Appの状態を確認できません」という取得の失敗に寄せていた（Opus のレビュー役）。同意が必要という案内に分けた | ルール化待ち HIRANO-728 |
