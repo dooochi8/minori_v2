@@ -147,11 +147,11 @@ test("止めていないときは同じ試しの要求（書き込みを含む�
   }
 });
 
-test("止めているあいだも死活確認は 200 を返す", async (t) => {
+test("止めているあいだも死活確認は止めずに D1・R2 へ届くことを確かめて 200 を返す", async (t) => {
   const { call } = await createFixture(t);
   const response = await call("/api/health", { mode: "on" });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).status, "ok");
+  assert.deepEqual((await response.json()).checks, { database: "ok", files: "ok" });
 });
 
 test("止めているあいだは正しいパスワードでもログインできずセッションが増えない。戻すと同じ入力でログインできる", async (t) => {
@@ -171,16 +171,18 @@ test("止めているあいだは正しいパスワードでもログインで�
 test("止めているあいだは定時処理を1つも起動せず、戻すと起動する", async (t) => {
   const { database } = await createMigratedLocalStorage(t, "maintenance-scheduled");
   const logs = [];
-  t.mock.method(console, "log", (line) => logs.push(line));
+  t.mock.method(console, "info", (line) => logs.push(line));
   const run = (mode) => {
     const started = [];
-    worker.scheduled({ scheduledTime: Date.UTC(2026, 11, 24, 3) }, { DB: database, APP_ENV: "development", ...(mode === undefined ? {} : { MAINTENANCE_MODE: mode }) }, {
+    worker.scheduled({ scheduledTime: Date.UTC(2026, 11, 24, 3), cron: "0 * * * *" }, { DB: database, APP_ENV: "development", ...(mode === undefined ? {} : { MAINTENANCE_MODE: mode }) }, {
       waitUntil: (promise) => started.push(promise),
     });
     return started;
   };
   assert.equal(run("on").length, 0);
-  assert.ok(logs.some((line) => JSON.parse(line).event === "scheduled_skipped_for_maintenance"));
+  assert.deepEqual(logs.map((line) => JSON.parse(line)), [{
+    event: "scheduled_run", cron: "0 * * * *", scheduled_time: Date.UTC(2026, 11, 24, 3), outcome: "skipped", reason: "maintenance", duration_ms: 0, tasks: [], failed_tasks: [],
+  }]);
   const reopened = run(undefined);
   assert.ok(reopened.length >= 1);
   await Promise.allSettled(reopened);
