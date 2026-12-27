@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ILLUST_TEXT_MAX_LENGTH } from "@minori/contracts";
+import { ILLUST_TEXT_MAX_LENGTH, type IllustInputField } from "@minori/contracts";
 
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
@@ -8,12 +8,17 @@ import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/
 import { imageGenerationSituation } from "../image-generation/model";
 
 import { GardenSelector } from "../garden-selector";
-import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import { illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
+
+const ILLUST_FIELD_IDS: Readonly<Record<Exclude<IllustInputField, "request">, string>> = {
+  content: "illust-content",
+  style: "illust-style",
+};
 
 export function IllustComposeForm({
   gardenState,
@@ -31,8 +36,6 @@ export function IllustComposeForm({
   const [content, setContent] = useState("");
   const [style, setStyle] = useState("");
   const [check, setCheck] = useState(createIllustCheckState);
-  const contentRef = useRef<HTMLTextAreaElement>(null);
-  const styleRef = useRef<HTMLTextAreaElement>(null);
   const privacyTitleRef = useRef<HTMLHeadingElement>(null);
   const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
   const generation = useImageGeneration({
@@ -46,11 +49,11 @@ export function IllustComposeForm({
   const needsRunCheck = !generation.busy && generation.action === null && generation.state.kind !== "idle";
   const generationGuide = imageGenerationGuide("illust", imageGenerationSituation({ busy: generation.busy, runCheck: needsRunCheck, availability: generation.availability, canRegenerate }));
 
-  useFocusOnChange(check, () => {
-    if (check.error !== null) return check.error.field === "style" ? styleRef.current : contentRef.current;
-    if (check.phase === "privacy") return privacyTitleRef.current;
-    if (check.phase === "ready") return confirmedTitleRef.current;
-    return null;
+  const checkFocus = useComposeCheckFocus(check, {
+    fieldIds: ILLUST_FIELD_IDS,
+    firstField: "content",
+    privacyTitle: privacyTitleRef,
+    confirmed: () => confirmedTitleRef.current,
   });
   const navigation = useComposeLeaveGuard({
     hasInput: content.length > 0 || style.length > 0,
@@ -66,7 +69,7 @@ export function IllustComposeForm({
 
   function backToInput() {
     setCheck((current) => reduceIllustCheck(current, { type: "back" }));
-    contentRef.current?.focus();
+    checkFocus.focusInput();
   }
 
   function generate() {
@@ -94,7 +97,6 @@ export function IllustComposeForm({
               <span>内容 <small>必須</small></span>
               <em>描く場面だけを書きます。</em>
               <textarea
-                ref={contentRef}
                 id="illust-content"
                 aria-invalid={check.error?.field === "content"}
                 aria-describedby={check.error?.field === "content" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}
@@ -112,7 +114,6 @@ export function IllustComposeForm({
               <span>画風 <small>必須</small></span>
               <em>色や線の雰囲気だけを書きます。</em>
               <textarea
-                ref={styleRef}
                 id="illust-style"
                 aria-invalid={check.error?.field === "style"}
                 aria-describedby={check.error?.field === "style" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}

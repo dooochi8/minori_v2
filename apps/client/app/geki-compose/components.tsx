@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type GekiInputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
@@ -18,6 +19,15 @@ import { gekiHasUnsavedWork, gekiRunView } from "./model";
 import { gekiLeaveDialogCopy, useGekiNavigationGuard } from "./navigation-guard";
 import { checkGekiInput, createGekiCheckState, createGekiInputDraft, reduceGekiCheck, type GekiCheckAction, type GekiCheckState, type GekiInputDraft } from "./phases";
 import { GekiRecoveryDialog } from "./recovery-dialog";
+
+const GEKI_FIELD_IDS: Readonly<Record<Exclude<GekiInputField, "request">, string>> = {
+  grade: "geki-grade",
+  children_count: "geki-children-count",
+  script_length: "geki-script-length",
+  theme: "geki-theme",
+  cast_request: "geki-cast-request",
+  notes: "geki-notes",
+};
 
 function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
   readonly input: GekiInputDraft;
@@ -70,7 +80,7 @@ function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
       </label>
 
       <p className="compose-privacy">生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。</p>
-      {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+      {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
       {check.phase === "input" ? (
         <div className="compose-check-actions">
           <button className="compose-secondary form-primary-button" type="button" onClick={() => onCheck({ type: "continue", draft: input })}>
@@ -103,7 +113,20 @@ export function GekiComposeForm({
   const [editorState, setEditorState] = useState<TextEditorState<"geki"> | null>(null);
   const [unsavedEditorTarget, setUnsavedEditorTarget] = useState<TextEditorTarget<"geki"> | null>(null);
   const acceptedRunId = useRef<string | null>(null);
+  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
+  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
   const isMounted = useIsMounted();
+  const checkFocus = useComposeCheckFocus(check, {
+    fieldIds: GEKI_FIELD_IDS,
+    firstField: "grade",
+    privacyTitle: privacyTitleRef,
+    confirmed: () => confirmedTitleRef.current,
+  });
+
+  function backToInput() {
+    setCheck((current) => reduceGekiCheck(current, { type: "back" }));
+    checkFocus.focusInput();
+  }
 
   function resetAll() {
     acceptedRunId.current = null;
@@ -172,7 +195,7 @@ export function GekiComposeForm({
     if (!canGenerate) return;
     const checked = checkGekiInput(input);
     if (checked.kind === "rejected") {
-      setCheck({ phase: "input", error: checked.message });
+      setCheck({ phase: "input", error: checked.error });
       return;
     }
     setSubmissionError(null);
@@ -230,15 +253,16 @@ export function GekiComposeForm({
             notice={{ text: "入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。", whenHintsFound: "keep" }}
             inputs={[input.grade, input.theme, input.childrenCount, input.scriptLength, input.castRequest, input.notes]}
             onConfirm={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}
-            onBack={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}
+            titleRef={privacyTitleRef}
+            onBack={backToInput}
           />
         ) : null}
 
         {check.phase === "confirmed" ? (
           <section className="compose-card" role="status" aria-labelledby="geki-confirmed-title">
-            <h2 id="geki-confirmed-title">入力を確認しました</h2>
+            <h2 ref={confirmedTitleRef} tabIndex={-1} id="geki-confirmed-title">入力を確認しました</h2>
             <p className="compose-privacy">{generation.available ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
-            <button className="compose-copy" type="button" disabled={busy} onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>
+            <button className="compose-copy" type="button" disabled={busy} onClick={backToInput}>
               入力に戻る
             </button>
           </section>

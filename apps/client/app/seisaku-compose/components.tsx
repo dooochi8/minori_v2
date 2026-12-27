@@ -6,12 +6,13 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
 
-import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuInputField, type SeisakuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
@@ -23,6 +24,12 @@ import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
+
+const SEISAKU_FIELD_IDS: Readonly<Record<Exclude<SeisakuInputField, "request">, string>> = {
+  source_materials: "seisaku-source-materials",
+  target_age: "seisaku-target-age",
+  season: "seisaku-season",
+};
 
 
 type CopyState =
@@ -117,6 +124,14 @@ export function SeisakuComposeForm({
   }
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
+  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
+  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
+  const checkFocus = useComposeCheckFocus(check, {
+    fieldIds: SEISAKU_FIELD_IDS,
+    firstField: "source_materials",
+    privacyTitle: privacyTitleRef,
+    confirmed: () => confirmedTitleRef.current,
+  });
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
   function isNavigationLocked() {
     const current = currentEditor.current;
@@ -270,6 +285,11 @@ export function SeisakuComposeForm({
     setCheck((current) => reduceSeisakuCheck(current, { type: "edit" }));
   }
 
+  function backToInput() {
+    setCheck((current) => reduceSeisakuCheck(current, { type: "back" }));
+    checkFocus.focusInput();
+  }
+
   async function copyField(field: SeisakuOutputField) {
     setCopyState(null);
     const copyController = copyControllerRef.current ?? (copyControllerRef.current = createSeisakuCopyController());
@@ -359,7 +379,7 @@ export function SeisakuComposeForm({
           <p className="compose-privacy" id="seisaku-privacy-note">
             生成ボタンを押すと入力内容を送信します。生成後の下書きは自動保存します。生成前の編集と未保存の変更は、画面移動・園切替の前に確認してください。個人情報は必要最小限にしてください。
           </p>
-          {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+          {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
           {check.phase === "input" ? (
             <div className="compose-check-actions">
               <button
@@ -382,15 +402,16 @@ export function SeisakuComposeForm({
             notice={{ text: "入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。", whenHintsFound: "keep" }}
             inputs={[sourceMaterials, targetAge, season]}
             onConfirm={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}
-            onBack={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}
+            titleRef={privacyTitleRef}
+            onBack={backToInput}
           />
         ) : null}
 
         {check.phase === "confirmed" ? (
           <section className="compose-card" role="status" aria-labelledby="seisaku-confirmed-title">
-            <h2 id="seisaku-confirmed-title">入力を確認しました</h2>
+            <h2 ref={confirmedTitleRef} tabIndex={-1} id="seisaku-confirmed-title">入力を確認しました</h2>
             <p className="compose-privacy">{generation.available ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
-            <button className="compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
+            <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
               入力に戻る
             </button>
           </section>

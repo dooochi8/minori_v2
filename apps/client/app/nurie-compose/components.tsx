@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
@@ -6,14 +6,20 @@ import { ImageGenerationResultPanel } from "../image-generation/result-panel";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
-import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
+import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH, type NurieInputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
+
+const NURIE_FIELD_IDS: Readonly<Record<Exclude<NurieInputField, "request">, string>> = {
+  theme: "nurie-theme",
+  target_age: "nurie-target-age",
+};
 
 export function NurieComposeForm({
   gardenState,
@@ -31,6 +37,14 @@ export function NurieComposeForm({
   const [theme, setTheme] = useState("");
   const [targetAge, setTargetAge] = useState("");
   const [check, setCheck] = useState(createNurieCheckState);
+  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
+  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
+  const checkFocus = useComposeCheckFocus(check, {
+    fieldIds: NURIE_FIELD_IDS,
+    firstField: "theme",
+    privacyTitle: privacyTitleRef,
+    confirmed: () => confirmedTitleRef.current,
+  });
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
     suspendedFeatureIds: selectedGardenSuspensions(gardenState),
     ...(onUnauthorized ? { onUnauthorized } : {}) });
@@ -49,6 +63,11 @@ export function NurieComposeForm({
   function editInput(apply: () => void) {
     apply();
     setCheck((current) => reduceNurieCheck(current, { type: "edit" }));
+  }
+
+  function backToInput() {
+    setCheck((current) => reduceNurieCheck(current, { type: "back" }));
+    checkFocus.focusInput();
   }
 
   function generate() {
@@ -105,7 +124,7 @@ export function NurieComposeForm({
             <p className="compose-privacy" id="nurie-privacy-note">
               入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。
             </p>
-            {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+            {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
             {check.phase === "input" ? (
               <div className="compose-check-actions">
                 <button
@@ -130,13 +149,14 @@ export function NurieComposeForm({
               inputs={[theme, targetAge]}
               disabled={generation.busy}
               onConfirm={() => setCheck((current) => reduceNurieCheck(current, { type: "confirm" }))}
-              onBack={() => setCheck((current) => reduceNurieCheck(current, { type: "back" }))}
+              titleRef={privacyTitleRef}
+              onBack={backToInput}
             />
           ) : null}
 
           {check.phase === "ready" ? (
             <section className="compose-card" role="status" aria-labelledby="nurie-confirmed-title">
-              <h2 id="nurie-confirmed-title">入力内容を確認しました</h2>
+              <h2 ref={confirmedTitleRef} tabIndex={-1} id="nurie-confirmed-title">入力内容を確認しました</h2>
               <p className="compose-privacy">{generation.availability === "available" ? "下の生成ボタンで入力を送信し、ぬりえを作成します。" : "利用できる状態になるまで、生成は始まりません。"}</p>
             </section>
           ) : null}

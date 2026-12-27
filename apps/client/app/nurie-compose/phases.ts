@@ -1,5 +1,7 @@
 import { parseNurieInput, type NurieInputField } from "@minori/contracts";
 
+import type { ComposeCheckError } from "../compose-check-focus";
+
 export type NurieCheckPhase = "input" | "privacy" | "ready";
 
 export interface NurieCheckDraft {
@@ -9,7 +11,7 @@ export interface NurieCheckDraft {
 
 export interface NurieCheckState {
   readonly phase: NurieCheckPhase;
-  readonly error: string | null;
+  readonly error: ComposeCheckError<NurieInputField> | null;
 }
 
 export type NurieCheckAction =
@@ -45,7 +47,7 @@ export function reduceNurieCheck(state: NurieCheckState, action: NurieCheckActio
       theme: action.draft.theme,
       target_age: action.draft.targetAge,
     });
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field) };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;

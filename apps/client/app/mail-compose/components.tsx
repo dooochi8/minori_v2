@@ -6,7 +6,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { useUnmount } from "../platform/use-unmount.js";
-import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMailInput, type MailInputField } from "@minori/contracts";
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
@@ -25,12 +25,20 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+
+const MAIL_FIELD_IDS: Readonly<Record<Exclude<MailInputField, "request">, string>> = {
+  original_email: "mail-original-email",
+  reply_points: "mail-reply-points",
+  tone: "mail-tone",
+  language: "mail-language",
+};
 
 const MAIL_DRAFT_FIELDS: readonly ("subject" | "body")[] = ["subject", "body"];
 
@@ -221,6 +229,18 @@ export function MailComposeForm({
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = useSearchParams();
   const [check, setCheck] = useState(createMailCheckState);
+  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
+  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
+  const checkFocus = useComposeCheckFocus(check, {
+    fieldIds: MAIL_FIELD_IDS,
+    firstField: "original_email",
+    privacyTitle: privacyTitleRef,
+    confirmed: () => confirmedTitleRef.current,
+  });
+  function backToInput() {
+    setCheck((current) => reduceMailCheck(current, { type: "back" }));
+    checkFocus.focusInput();
+  }
   const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
   const copyAbortRef = useRef<AbortController | null>(null);
   const revoke = useCallback(() => {
@@ -479,7 +499,7 @@ export function MailComposeForm({
         <p className="compose-privacy" id="mail-privacy-note">
           生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
-        {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+        {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
         {check.phase === "input" ? (
           <div className="compose-check-actions">
             <button
@@ -502,7 +522,8 @@ export function MailComposeForm({
           notice={{ text: `入力に個人情報が含まれるときは、実行前に確認します。${PRIVACY_CHECK_DOES_NOT_GENERATE}`, whenHintsFound: "replace" }}
           inputs={[originalEmail, replyPoints]}
           onConfirm={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}
-          onBack={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}
+          titleRef={privacyTitleRef}
+          onBack={backToInput}
         />
       ) : null}
 
@@ -510,12 +531,12 @@ export function MailComposeForm({
         <section className="compose-card" role="status" aria-labelledby="mail-unpublished-title">
           <div className="compose-card__heading">
             <div>
-              <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
+              <h2 ref={confirmedTitleRef} tabIndex={-1} id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
             </div>
           </div>
           <p className="compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
           <div className="compose-check-actions">
-            <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
+            <button className="compose-copy" type="button" onClick={backToInput}>
               入力に戻る
             </button>
           </div>

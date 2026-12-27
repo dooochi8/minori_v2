@@ -1,5 +1,7 @@
 import { parseGekiHeadcount, parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
 
+import type { ComposeCheckError } from "../compose-check-focus";
+
 export type GekiCheckPhase = "input" | "privacy" | "confirmed";
 
 export interface GekiInputDraft {
@@ -13,7 +15,7 @@ export interface GekiInputDraft {
 
 export interface GekiCheckState {
   readonly phase: GekiCheckPhase;
-  readonly error: string | null;
+  readonly error: ComposeCheckError<GekiInputField> | null;
 }
 
 export type GekiCheckAction =
@@ -24,7 +26,7 @@ export type GekiCheckAction =
 
 export type GekiInputCheck =
   | { readonly kind: "accepted"; readonly value: GekiInput }
-  | { readonly kind: "rejected"; readonly message: string };
+  | { readonly kind: "rejected"; readonly error: ComposeCheckError<GekiInputField> };
 
 export function createGekiInputDraft(): GekiInputDraft {
   return { grade: "", theme: "", childrenCount: "", scriptLength: "", castRequest: "", notes: "" };
@@ -62,7 +64,7 @@ export function checkGekiInput(draft: GekiInputDraft): GekiInputCheck {
     cast_request: draft.castRequest,
     notes: draft.notes,
   });
-  return parsed.kind === "accepted" ? parsed : { kind: "rejected", message: fieldMessage(parsed.field) };
+  return parsed.kind === "accepted" ? parsed : { kind: "rejected", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
 }
 
 export function reduceGekiCheck(state: GekiCheckState, action: GekiCheckAction): GekiCheckState {
@@ -71,7 +73,7 @@ export function reduceGekiCheck(state: GekiCheckState, action: GekiCheckAction):
   if (action.type === "continue") {
     if (state.phase !== "input") return state;
     const checked = checkGekiInput(action.draft);
-    return checked.kind === "rejected" ? { phase: "input", error: checked.message } : { phase: "privacy", error: null };
+    return checked.kind === "rejected" ? { phase: "input", error: checked.error } : { phase: "privacy", error: null };
   }
   return state.phase === "privacy" ? { phase: "confirmed", error: null } : state;
 }

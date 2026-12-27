@@ -1,5 +1,7 @@
 import { parseMailInput, type MailInputField } from "@minori/contracts";
 
+import type { ComposeCheckError } from "../compose-check-focus";
+
 export type MailCheckPhase = "input" | "privacy" | "confirmed";
 
 export interface MailCheckDraft {
@@ -11,7 +13,7 @@ export interface MailCheckDraft {
 
 export interface MailCheckState {
   readonly phase: MailCheckPhase;
-  readonly error: string | null;
+  readonly error: ComposeCheckError<MailInputField> | null;
 }
 
 export type MailCheckAction =
@@ -62,7 +64,7 @@ export function reduceMailCheck(state: MailCheckState, action: MailCheckAction):
   if (action.type === "continue") {
     if (state.phase !== "input") return state;
     const parsed = parseMailInput(mailWire(action.draft));
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field) };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;
