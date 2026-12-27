@@ -345,6 +345,10 @@
 | 2026-12-26 | HIRANO-803 | uneven-message-constants | 定期処理で AI の実行だけが別の記録経路を通り、失敗の event 名・重大度が他の処理と揃っていなかった（thermos のレビュー）。全処理を runLoggedScheduledTask に揃えた | 文章のみ: 同じ種類の出力の持ち方が揃っているかは意味で決まり、静的に照合できない。共通の関数を通すことで揃える |
 | 2026-12-26 | HIRANO-803 | incomplete-event-coverage | 「実行ごとに必ず1行」としたのに、メンテナンス中に止めた実行では scheduled_run が出ず、来ないことを条件に通知すると誤報になる（thermos のレビュー）。outcome skipped の行を出すようにした | 記録 |
 | 2026-12-26 | HIRANO-803 | inflight-request-shared | /api/health の使い回しで、確かめている最中の Promise を別の要求と共有していたため、最初の要求が取り消されると I/O とタイマーが止まり、続く要求が時間の上限なしで待ちうる（修正の再レビュー、Opus）。確かめ終えた値だけを使い回すようにし、試験を続けて呼ぶ形に変えた | 記録 |
+| 2026-12-27 | HIRANO-780 | measurement-window-leak | SSE 切断の測定で、切断が効いたかと cursor 再利用の判定に、再取得ボタンを押した後の接続とページの失敗が混ざっていた（Opus レビュー） | 一回限り |
+| 2026-12-27 | HIRANO-780 | underspecified-verdict-rules | SSE 切断の測定が、一部のパターンや1回だけ回したときも合格と書いていた（Opus レビュー） | 文章のみ: 判定に要る母数は測定ごとに違い、型や lint で一般に書けない |
+| 2026-12-27 | HIRANO-780 | teardown-before-handle | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
+| 2026-12-27 | HIRANO-780 | secret-literal | 検証の文書に開発環境の固定 URL（アカウントのサブドメインを含む workers.dev）を書き、既存の public-repo-hygiene の試験が止めた | ルール化 #396 |
 
 ## 集計できていない範囲
 

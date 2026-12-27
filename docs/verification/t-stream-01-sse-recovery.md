@@ -65,7 +65,7 @@ node scripts/sse-recovery.mjs --help
 
 ## 固定 URL で測っていない理由
 
-開発環境の固定 URL（`https://minori-v2-dev.dooochi.workers.dev`）はこのクラウド環境の中継に拒まれる（HTTP 403）。届いたとしても、固定 URL の Worker には保留の仕組みがない。合成 Provider がすぐに終わるので「実行中の切断」を作れず、測るには保留を入れた deploy が要る。ここで取った値を固定 URL の値として扱わない（08「Phase 0判定対象」）。固定 URL での確認は HIRANO-804 の修正の後に、HIRANO-780 で行う。
+開発環境の固定 URL（workers.dev）はこのクラウド環境の中継に拒まれる（HTTP 403）。届いたとしても、固定 URL の Worker には保留の仕組みがない。合成 Provider がすぐに終わるので「実行中の切断」を作れず、測るには保留を入れた deploy が要る。ここで取った値を固定 URL の値として扱わない（08「Phase 0判定対象」）。固定 URL での確認は HIRANO-804 の修正の後に、HIRANO-780 で行う。
 
 ## 残っていること
 
