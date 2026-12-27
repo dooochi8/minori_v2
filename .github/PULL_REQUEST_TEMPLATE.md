@@ -8,6 +8,7 @@
 
 ## Changes
 
+- 指摘の台帳（`docs/harness/mistakes.md`）: レビュー指摘を直したら、足した行の分類キーを書く。直した指摘がなければ「なし」
 
 ## Out of scope
 
