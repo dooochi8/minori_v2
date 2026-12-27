@@ -675,11 +675,12 @@ export async function runScenario(name, options) {
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
+    const expireTermsConsent = (user) => executeLocalD1(run, [`UPDATE consent_records SET withdrawn_at_ms = ${Date.now()} WHERE purpose = 'terms_privacy' AND withdrawn_at_ms IS NULL AND user_id = (SELECT id FROM user WHERE email = ${sqlString(user.email)});`]);
     const grantOperator = (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]);
     const feedbackRows = async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0];
     await playScenario(page, {
       capture,
-      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, feedbackRows, note, options, ...checks }),
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, expireTermsConsent, feedbackRows, note, options, ...checks }),
     });
   } catch (error) {
     result.status = "failed";
