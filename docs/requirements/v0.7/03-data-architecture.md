@@ -22,7 +22,7 @@
 | tenant_invitation_deliveries | 招待、送信版、要求ID UNIQUE、queued／sent／failed／unknown、Provider ID | P0 |
 | user_preferences | ユーザー設定、最終選択園。認可を代替しない。ホームのAppのお気に入りと並び（home_favorite_app_ids、JSON配列、REQ-UX-02、CR-017）。ユーザー削除で連鎖して消える | P0 |
 | organization_settings | データ種別別保持、機能設定、変更日・発効日 | P1 |
-| organization_ai_credentials | 園×事業者（anthropic／google）で有効1件（UNIQUE）。暗号文、IV、暗号化の鍵の版、状態（使える／要確認）、登録者、登録日時、最後に確かめた日時、最後の失敗の分類。Gemini は有料のキーだと確かめた日時。平文・末尾の文字・ハッシュは持たない。差し替え・削除で行を物理削除する（REQ-AI-05、CR-027、[ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md)） | P1 |
+| organization_ai_credentials | 園×事業者（anthropic／google）で有効1件（UNIQUE）。暗号文、IV、暗号化の鍵の版、状態（使える／要確認）と状態の版、登録者（nullable。登録者のアカウントを消しても行は残す）、登録日時、最後に確かめた日時、最後の失敗の分類。Gemini は有料のキーだと確かめた日時。平文・末尾の文字・ハッシュは持たない。差し替え・削除で行を物理削除する（REQ-AI-05、CR-027、[ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md)） | P1 |
 | conversations | 園、owner user、feature、title、保持期限、削除状態 | P0 |
 | turns | 会話、user message、client operation、Idempotency hash、作成日時 | P0 |
 | messages | 会話、turn、role、content parts、completion state、run | P0 |
