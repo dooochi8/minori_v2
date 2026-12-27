@@ -100,16 +100,16 @@ export default withVerifyAppD1(worker);
 `;
 }
 
-export function localEntrySource({ synthetic, root = repositoryRoot }) {
-  return synthetic ? syntheticEntrySource(root) : plainEntrySource(root);
+export function localEntrySource({ synthetic, dispatchHold = false, root = repositoryRoot }) {
+  if (dispatchHold && !synthetic) throw new Error("--dispatch-hold は --synthetic と一緒に使う（実 Provider の実行は止めない）");
+  return synthetic ? syntheticEntrySource(root, { dispatchHold }) : plainEntrySource(root);
 }
 
-function syntheticEntrySource(root) {
+function syntheticEntrySource(root, { dispatchHold }) {
   const module = (relative) => entryModule(root, relative);
   return `import { createWorker } from ${module("apps/api/src/index.ts")};
 import { withVerifyAppD1 } from ${module("scripts/verify-app-d1.mjs")};
-import { withDispatchHold } from ${module("scripts/dispatch-hold.mjs")};
-import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
+${dispatchHold ? `import { withDispatchHold } from ${module("scripts/dispatch-hold.mjs")};\n` : ""}import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 
 async function deliver(database, kind, recipient, url) {
   await database.prepare("CREATE TABLE IF NOT EXISTS verify_app_outbox (kind TEXT NOT NULL, recipient TEXT NOT NULL, url TEXT NOT NULL, created_at_ms INTEGER NOT NULL)").run();
@@ -126,7 +126,7 @@ const outbox = {
   invitations: { deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)) },
 };
 
-export default withVerifyAppD1(withDispatchHold(createWorker({ outbox }, () => "outbox")));
+export default withVerifyAppD1(${dispatchHold ? `withDispatchHold(createWorker({ outbox }, () => "outbox"))` : `createWorker({ outbox }, () => "outbox")`});
 `;
 }
 
@@ -341,11 +341,14 @@ export async function launch(options) {
   const apiOrigin = `http://127.0.0.1:${ports.api}`;
   const apiConfig = path.join(paths.stateDirectory, "wrangler.dev.jsonc");
   const synthetic = options.synthetic === true;
+  const dispatchHold = options["dispatch-hold"] === true;
   const aiEnv = options["ai-env"] === true;
   if (synthetic && aiEnv) throw new Error("--synthetic と --ai-env は同時に使えない（合成モードは合成 Provider の AI 設定を env に入れる）");
+  if (dispatchHold && !synthetic) throw new Error("--dispatch-hold は --synthetic と一緒に使う（実 Provider の実行は止めない）");
   const run = {
     runId,
     synthetic,
+    dispatchHold,
     aiEnv,
     aiAvailable: synthetic || aiEnv,
     startedAt: new Date().toISOString(),
@@ -367,7 +370,7 @@ export async function launch(options) {
     const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
     await mkdir(assetsDirectory);
     const entry = path.join(paths.stateDirectory, "local-entry.mjs");
-    await writeFile(entry, localEntrySource({ synthetic }));
+    await writeFile(entry, localEntrySource({ synthetic, dispatchHold }));
     await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, aiVars: synthetic ? await syntheticAiVars() : aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
     await writeFile(path.join(paths.stateDirectory, LOCAL_DEV_VARS_FILE), localDevVars({ authSecret: randomBytes(32).toString("hex"), d1Token: randomBytes(32).toString("hex") }), { mode: 0o600 });
     await startProcesses(run, paths);
@@ -577,6 +580,20 @@ export function seedSessionStorage(entries) {
   }
 }
 
+export async function submitLogin(page, account) {
+  await page.goto("/login");
+  await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
+  await page.getByLabel("パスワード", { exact: true }).fill(account.password);
+  const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  return (await response).status();
+}
+
+export async function waitForSignedInHome(page) {
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.locator("#home-title").waitFor();
+}
+
 export async function runScenario(name, options) {
   const began = Date.now();
   const run = await readRun(options["run-id"]);
@@ -630,18 +647,8 @@ export async function runScenario(name, options) {
     const axe = await axeChecker.check(page, index);
     result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml`, ...(axe ? { axe } : {}) });
   };
-  const login = async (account) => {
-    await page.goto("/login");
-    await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
-    await page.getByLabel("パスワード", { exact: true }).fill(account.password);
-    const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
-    await page.getByRole("button", { name: "ログイン", exact: true }).click();
-    return (await response).status();
-  };
-  const signedInHome = async () => {
-    await page.waitForURL((url) => url.pathname === "/");
-    await page.locator("#home-title").waitFor();
-  };
+  const login = (account) => submitLogin(page, account);
+  const signedInHome = () => waitForSignedInHome(page);
   const logout = async () => {
     await page.goto("/login");
     await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
@@ -1050,7 +1057,7 @@ async function listRuns() {
 
 const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
-  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
+  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic [--dispatch-hold] | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member] [--without-external-ai]
   run        <scenario> [--run-id ID] [--viewport 320x640 | --device iphone-6.9|ipad-13] [--as EMAIL] [--record] [--axe]
@@ -1062,6 +1069,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、--ai-env と同じ env（${AI_ENV_NAMES.join("・")}）に合成Providerの設定を入れて、Worker が受け付けるAI機能をすべて合成Providerで実行できるようにする。
+--dispatch-hold は合成モードの Worker に、AI の結果の保存を手前で止める窓口（scripts/dispatch-hold.mjs）を足す。T-STREAM-01 の測定（scripts/sse-recovery.mjs）が実行中の Run を作るのに使う。止めていなければ挙動は変わらない。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
 --device は scripts/drive-devices.mjs の端末（App Store の画面写真の枠）の画面の大きさ・画素の倍率・タッチで撮る。--viewport とは同時に使わない。

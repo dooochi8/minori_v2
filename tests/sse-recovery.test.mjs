@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import http from "node:http";
+import path from "node:path";
 import test from "node:test";
 
-import { DISPATCH_HOLD_MAX_MS, DISPATCH_HOLD_PATH, DISPATCH_SETTLEMENT_SQL_PREFIX, createDispatchHold, isDispatchSettlementSql, withDispatchHold } from "../scripts/dispatch-hold.mjs";
-import { createFramePlan, eventsRequest, frameSequence, frameType, splitSseFrames, startFaultProxy } from "../scripts/sse-fault-proxy.mjs";
-import { BROWSER_RETRY_WINDOW_MS, CONTROL_PATTERN, OFFLINE_FAILURE, OFFLINE_MS, PATTERNS, PASS_RATE, cursorsReused, expectedSubject, faultApplied, formatJst, renderReport, summarize } from "../scripts/sse-recovery.mjs";
+import { DISPATCH_HOLD_MAX_MS, DISPATCH_HOLD_PATH, DISPATCH_SETTLEMENT_SQL_PREFIX, SETTLEMENT_RUN_ID_PLACEHOLDER, createDispatchHold, isDispatchSettlementSql, withDispatchHold } from "../scripts/dispatch-hold.mjs";
+import { createFramePlayer, eventsRequest, frameSequence, frameType, playFrames, splitSseFrames, startFaultProxy } from "../scripts/sse-fault-proxy.mjs";
+import { ABORTED_FAILURE, ALL_PATTERNS, CONTROL_PATTERN, OFFLINE_FAILURE, OFFLINE_MS, PATTERNS, PASS_RATE, boundedInteger, cursorsReused, eventsCursor, expectedSubject, faultApplied, formatJst, renderReport, selectedPatterns, summarize } from "../scripts/sse-recovery.mjs";
 import { VERIFY_APP_D1_TOKEN_VAR } from "../scripts/verify-app-d1.mjs";
+import { repositoryRoot } from "../scripts/verify-app.mjs";
 
 const FRAME = (sequence, type, status) => `id: ${sequence}\nevent: ${type}\ndata: {"runId":"r","sequence":${sequence},"type":"${type}","status":"${status}"}\n\n`;
 const ACCEPTED = FRAME(1, "accepted", "queued");
 const COMPLETED = FRAME(2, "completed", "succeeded");
+const byId = Object.fromEntries(ALL_PATTERNS.map((pattern) => [pattern.id, pattern]));
 
 test("SSE の本文を frame に分け、id から sequence を、event から種類を読む", () => {
   const { frames, rest } = splitSseFrames(`${ACCEPTED}${COMPLETED}id: 3\nevent: x`);
@@ -21,30 +25,30 @@ test("SSE の本文を frame に分け、id から sequence を、event から�
   assert.equal(frameType("id: 1\n\n"), null);
 });
 
-function playPlan(fault, frames) {
-  const plan = createFramePlan(fault);
-  if (plan.resetsBeforeFrames) return { written: [], reset: true, applied: true };
-  const written = [];
-  for (const frame of frames) {
-    const step = plan.next(frame);
-    if (step.write !== "") written.push(step.write);
-    if (step.reset) return { written, reset: true, applied: true };
-  }
-  return { written, ...plan.end() };
+const MID_TERMINAL = playFrames({ kind: "reset-mid-terminal" }, [ACCEPTED, COMPLETED]).writes[1];
+
+for (const [name, fault, frames, expected] of [
+  ["切らない", { kind: "pass" }, [ACCEPTED, COMPLETED], { writes: [ACCEPTED, COMPLETED], delivered: [1, 2], cut: false, applied: true }],
+  ["1件届けて切る", { kind: "reset-after-frames", frames: 1 }, [ACCEPTED, COMPLETED], { writes: [ACCEPTED], delivered: [1], cut: true, applied: true }],
+  ["ヘッダーの後で切る", { kind: "reset-after-frames", frames: 0 }, [COMPLETED], { writes: [], delivered: [], cut: true, applied: true }],
+  ["届く frame が足りなければ切れなかったことにする", { kind: "reset-after-frames", frames: 2 }, [ACCEPTED], { writes: [ACCEPTED], delivered: [1], cut: true, applied: false }],
+  ["終端の frame を半分で切る", { kind: "reset-mid-terminal" }, [ACCEPTED, COMPLETED], { writes: [ACCEPTED, MID_TERMINAL], delivered: [1], cut: true, applied: true }],
+  ["終端が来なければ切れなかったことにする", { kind: "reset-mid-terminal" }, [ACCEPTED], { writes: [ACCEPTED], delivered: [1], cut: true, applied: false }],
+]) {
+  test(`切断の計画：${name}`, () => {
+    assert.deepEqual(playFrames(fault, frames), expected);
+  });
 }
 
-test("切断の計画は、frame の数で切るか、終端の frame を途中で切る。計画どおりに切れなければ applied を false にする", () => {
-  assert.deepEqual(playPlan({ kind: "pass" }, [ACCEPTED, COMPLETED]), { written: [ACCEPTED, COMPLETED], reset: false, applied: true });
-  assert.deepEqual(playPlan({ kind: "reset-after-frames", frames: 1 }, [ACCEPTED, COMPLETED]), { written: [ACCEPTED], reset: true, applied: true });
-  assert.deepEqual(playPlan({ kind: "reset-after-frames", frames: 0 }, [COMPLETED]), { written: [], reset: true, applied: true });
-  assert.deepEqual(playPlan({ kind: "reset-after-frames", frames: 2 }, [ACCEPTED]), { written: [ACCEPTED], reset: true, applied: false });
-  const mid = playPlan({ kind: "reset-mid-terminal" }, [ACCEPTED, COMPLETED]);
-  assert.equal(mid.reset, true);
-  assert.equal(mid.applied, true);
-  assert.equal(mid.written[0], ACCEPTED);
-  assert.ok(COMPLETED.startsWith(mid.written[1]) && mid.written[1].length < COMPLETED.length && !mid.written[1].endsWith("\n\n"));
-  assert.deepEqual(playPlan({ kind: "reset-mid-terminal" }, [ACCEPTED]), { written: [ACCEPTED], reset: true, applied: false });
-  assert.throws(() => createFramePlan({ kind: "reset-before-response" }).next(ACCEPTED), /本文を作れない/u);
+test("終端の frame の半分は、frame の区切りを含まない先頭の一部にする", () => {
+  assert.ok(COMPLETED.startsWith(MID_TERMINAL));
+  assert.ok(MID_TERMINAL.length > 0 && MID_TERMINAL.length < COMPLETED.length);
+  assert.equal(MID_TERMINAL.includes("\n\n"), false);
+});
+
+test("応答の前に切る計画は本文を作らず、知らない種類は拒む", () => {
+  assert.throws(() => createFramePlayer({ kind: "reset-before-response" }), /本文を作らない/u);
+  assert.throws(() => playFrames({ kind: "drop" }, [ACCEPTED]), /知らない切断の種類: drop/u);
 });
 
 test("events の URL だけを切断の対象にし、runId と cursor を読む", () => {
@@ -93,7 +97,8 @@ test("中継は events 以外をそのまま通し、events は計画どおり�
     const faults = [{ kind: "reset-before-response" }, { kind: "reset-after-frames", frames: 1 }, { kind: "reset-mid-terminal" }, { kind: "pass" }];
     let afterCalls = 0;
     faults[3] = { kind: "pass", after: () => { afterCalls += 1; } };
-    const proxy = await startFaultProxy({ decide: (connection) => faults[connection.index] });
+    const proxy = await startFaultProxy();
+    proxy.setDecider((connection) => faults[connection.index]);
     try {
       const other = await getThroughProxy(proxy.origin, `${upstream}/other`);
       assert.deepEqual([other.status, other.text, other.reset, other.connection], [200, "plain", false, "close"]);
@@ -278,38 +283,66 @@ async function decisions(pattern, count = 4) {
   return { faults, calls: trial.calls };
 }
 
-test("各パターンは決めた接続で決めた切断を返し、実行を終わらせるきっかけを1回だけ呼ぶ", async () => {
-  const byId = Object.fromEntries([...PATTERNS, CONTROL_PATTERN].map((pattern) => [pattern.id, pattern]));
-  assert.deepEqual(await decisions(byId["right-after-send"]), { faults: ["reset-before-response", "pass", "pass", "pass"], calls: ["releaseLater"] });
-  assert.deepEqual(await decisions(byId["first-event"]), { faults: ["reset-after-frames:1", "pass", "pass", "pass"], calls: ["releaseLater"] });
-  assert.deepEqual(await decisions(byId["mid-run"]), { faults: ["pass", "reset-after-frames:0", "pass", "pass"], calls: ["releaseLater"] });
-  assert.deepEqual(await decisions(byId["before-completed"]), { faults: ["pass", "reset-after-frames:0", "pass", "pass"], calls: ["completeRun"] });
-  assert.deepEqual(await decisions(byId["completed-lost"]), { faults: ["pass", "reset-mid-terminal", "pass", "pass"], calls: ["completeRun"] });
-  assert.deepEqual(await decisions(byId["offline-over-30s"]), { faults: ["pass", "pass", "pass", "pass"], calls: ["goOffline"] });
-  assert.deepEqual(await decisions(byId["cursor-reuse"]), { faults: ["reset-after-frames:1", "reset-before-response", "pass", "pass"], calls: ["releaseLater"] });
-  assert.deepEqual(await decisions(byId.control), { faults: ["pass", "pass", "pass", "pass"], calls: ["releaseLater"] });
+for (const [id, faults, calls] of [
+  ["right-after-send", ["reset-before-response", "pass", "pass", "pass"], ["releaseLater"]],
+  ["first-event", ["reset-after-frames:1", "pass", "pass", "pass"], ["releaseLater"]],
+  ["mid-run", ["pass", "reset-after-frames:0", "pass", "pass"], ["releaseLater"]],
+  ["before-completed", ["pass", "reset-after-frames:0", "pass", "pass"], ["completeRun"]],
+  ["completed-lost", ["pass", "reset-mid-terminal", "pass", "pass"], ["completeRun"]],
+  ["offline-over-30s", ["pass", "pass", "pass", "pass"], ["goOffline"]],
+  ["cursor-reuse", ["reset-after-frames:1", "reset-before-response", "pass", "pass"], ["releaseLater"]],
+  ["control", ["pass", "pass", "pass", "pass"], ["releaseLater"]],
+]) {
+  test(`${byId[id].label}は決めた接続で決めた切断を返し、実行を終わらせるきっかけを1回だけ呼ぶ`, async () => {
+    assert.deepEqual(await decisions(byId[id]), { faults, calls });
+  });
+}
+
+const RESET = "net::ERR_CONNECTION_RESET";
+const cutAt = (cursor, overrides = {}) => ({ cursor, fault: "reset-before-response", applied: true, ...overrides });
+const passAt = (cursor) => ({ cursor, fault: "pass", applied: true });
+const failureAt = (cursor, error = RESET) => ({ cursor, error });
+
+for (const [name, pattern, connections, context, expected] of [
+  ["切った接続と同じ cursor の失敗をページが受ければ効いた", "right-after-send", [cutAt(0), passAt(0)], { pageFailures: [failureAt(0)] }, true],
+  ["ページが失敗を受けなければ（ブラウザが送り直した）効いていない", "right-after-send", [cutAt(0), passAt(0)], { pageFailures: [] }, false],
+  ["失敗の cursor が切った接続と違えば効いていない", "right-after-send", [cutAt(0), passAt(0)], { pageFailures: [failureAt(1)] }, false],
+  ["ページを閉じるときの中止は失敗に数えない", "right-after-send", [cutAt(0), passAt(0)], { pageFailures: [failureAt(0, ABORTED_FAILURE)] }, false],
+  ["2回切ったら同じ cursor の失敗が2回いる", "cursor-reuse", [cutAt(0, { fault: "reset-after-frames" }), cutAt(1), passAt(1)], { pageFailures: [failureAt(0), failureAt(1)] }, true],
+  ["2回切って失敗が1回なら効いていない", "cursor-reuse", [cutAt(0, { fault: "reset-after-frames" }), cutAt(1), passAt(1)], { pageFailures: [failureAt(0)] }, false],
+  ["保留が上限で外れたら効いていない", "right-after-send", [cutAt(0)], { pageFailures: [failureAt(0)], holdExpired: true }, false],
+  ["中継で計画どおり切れなければ効いていない", "first-event", [cutAt(0, { fault: "reset-after-frames", applied: false })], { pageFailures: [failureAt(0)] }, false],
+  ["切った接続がなければ効いていない", "first-event", [passAt(0)], { pageFailures: [failureAt(0)] }, false],
+  ["接続がなければ効いていない", "first-event", [], { pageFailures: [failureAt(0)] }, false],
+  ["オフラインが続き、オフラインの失敗を受ければ効いた", "offline-over-30s", [passAt(0)], { offlineMs: OFFLINE_MS, pageFailures: [failureAt(1, OFFLINE_FAILURE)] }, true],
+  ["オフラインの失敗がなければ効いていない", "offline-over-30s", [passAt(0)], { offlineMs: OFFLINE_MS, pageFailures: [failureAt(1)] }, false],
+  ["オフラインが短ければ効いていない", "offline-over-30s", [passAt(0)], { offlineMs: OFFLINE_MS - 1, pageFailures: [failureAt(1, OFFLINE_FAILURE)] }, false],
+  ["オフラインにならなければ効いていない", "offline-over-30s", [], {}, false],
+  ["対照は切らず失敗もなければ成り立つ", "control", [passAt(0)], { pageFailures: [] }, true],
+  ["対照で中止だけなら成り立つ", "control", [passAt(0)], { pageFailures: [failureAt(0, ABORTED_FAILURE)] }, true],
+  ["対照で失敗があれば成り立たない", "control", [passAt(0)], { pageFailures: [failureAt(0)] }, false],
+  ["対照で切断が入れば成り立たない", "control", [cutAt(0)], { pageFailures: [] }, false],
+  ["対照で接続がなければ成り立たない", "control", [], { pageFailures: [] }, false],
+]) {
+  test(`切断が効いたか：${name}`, () => {
+    assert.equal(faultApplied(byId[pattern], connections, context), expected);
+  });
+}
+
+test("ページの通信の失敗は events の URL からだけ cursor を読む", () => {
+  assert.equal(eventsCursor("http://localhost:15173/api/v1/ai-runs/r/events?cursor=2"), 2);
+  assert.equal(eventsCursor("http://localhost:15173/api/v1/ai-runs/r/events"), 0);
+  assert.equal(eventsCursor("http://localhost:15173/api/v1/ai-runs/r/events?cursor=x"), null);
+  assert.equal(eventsCursor("http://localhost:15173/api/v1/ai-runs/r"), null);
 });
 
-test("切断が効いたかは、中継の切断・ページの失敗・ブラウザの送り直し・オフラインの失敗・保留の期限切れで見る", () => {
-  const [sending] = PATTERNS;
-  const offline = PATTERNS.find((pattern) => pattern.offline);
-  const reset = { fault: "reset-before-response", applied: true, at: 0, finishedAt: 10 };
-  const later = { fault: "pass", applied: true, at: 10 + BROWSER_RETRY_WINDOW_MS };
-  const failed = { pageFailures: ["net::ERR_CONNECTION_RESET"] };
-  assert.equal(faultApplied(sending, [reset, later], failed), true);
-  assert.equal(faultApplied(sending, [reset, later], { pageFailures: [] }), false);
-  assert.equal(faultApplied(sending, [reset, { ...later, at: 11 }], failed), false);
-  assert.equal(faultApplied(sending, [reset, later], { ...failed, holdExpired: true }), false);
-  assert.equal(faultApplied(sending, [{ fault: "reset-after-frames", applied: false }], failed), false);
-  assert.equal(faultApplied(sending, [{ fault: "pass", applied: true }], failed), false);
-  assert.equal(faultApplied(sending, [], failed), false);
-  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], { offlineMs: OFFLINE_MS, pageFailures: [OFFLINE_FAILURE] }), true);
-  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], { offlineMs: OFFLINE_MS, pageFailures: [] }), false);
-  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], { offlineMs: OFFLINE_MS - 1, pageFailures: [OFFLINE_FAILURE] }), false);
-  assert.equal(faultApplied(offline, [], {}), false);
-  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "pass", applied: true }], { pageFailures: [] }), true);
-  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "pass", applied: true }], failed), false);
-  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "reset-before-response", applied: true }], { pageFailures: [] }), false);
+test("--patterns は知っている id だけを順に選び、--trials などは範囲の外を拒む", () => {
+  assert.deepEqual(selectedPatterns(undefined).map((pattern) => pattern.id), ALL_PATTERNS.map((pattern) => pattern.id));
+  assert.deepEqual(selectedPatterns("control, mid-run").map((pattern) => pattern.id), ["control", "mid-run"]);
+  assert.throws(() => selectedPatterns("mid-run,nope"), /--patterns の nope はない/u);
+  assert.equal(boundedInteger("trials", undefined, 10, 100, 1), 10);
+  assert.equal(boundedInteger("trials", "3", 10, 100, 1), 3);
+  for (const value of ["0", "101", "1.5", "x"]) assert.throws(() => boundedInteger("trials", value, 10, 100, 1), /--trials は 1〜100 の整数にする/u);
 });
 
 test("結果本文の件名は JSON の subject だけを読み、読めなければ null にする", () => {
@@ -331,7 +364,7 @@ test("cursor の再利用は、各接続の cursor が直前までに届いた�
 });
 
 function trial(pattern, overrides = {}) {
-  return { pattern: pattern.id, label: pattern.label, control: pattern.control === true, faultApplied: true, recovered: true, manualRecovered: false, attempts: 1, newRuns: 1, uiState: "結果本文", ...overrides };
+  return { kind: "measured", pattern: pattern.id, label: pattern.label, control: pattern.check === "control", faultApplied: true, recovered: true, manualRecovered: false, attempts: 1, newRuns: 1, uiState: "結果本文", ...overrides };
 }
 
 test("集計は対照を除いた7パターンで率を出し、対照の失敗・切断の不発・再実行・余分な Run・cursor の不一致と未到達が1件でもあれば不合格にする", () => {
@@ -345,17 +378,19 @@ test("集計は対照を除いた7パターンで率を出し、対照の失敗�
   assert.deepEqual([brokenControl.recovered, brokenControl.controlHeld, brokenControl.passed], [70, false, false]);
   const notApplied = summarize(all.map((entry, index) => index === 0 ? { ...entry, faultApplied: false } : entry));
   assert.deepEqual([notApplied.recovered, notApplied.rows[0].invalid, notApplied.rows[0].failures, notApplied.passed], [69, 1, { 切断が効かなかった: 1 }, false]);
-  const errored = summarize(all.map((entry, index) => index === 0 ? { pattern: entry.pattern, label: entry.label, control: false, error: "boom", faultApplied: false, recovered: false, manualRecovered: false, uiState: "試行のエラー" } : entry));
-  assert.deepEqual([errored.rows[0].invalid, errored.rows[0].reExecuted, errored.rows[0].extraRuns, errored.rows[0].failures, errored.passed], [1, 0, 0, { 試行のエラー: 1 }, false]);
+  const errored = summarize(all.map((entry, index) => index === 0 ? { kind: "error", pattern: entry.pattern, label: entry.label, control: false, error: "boom", uiState: "試行のエラー", durationMs: 5 } : entry));
+  assert.deepEqual([errored.rows[0].errors, errored.rows[0].invalid, errored.rows[0].reExecuted, errored.rows[0].extraRuns, errored.rows[0].failures, errored.passed], [1, 0, 0, 0, { 試行のエラー: 1 }, false]);
   assert.equal(summarize(all.map((entry, index) => index === 0 ? { ...entry, cursors: { ok: true, reached: false } } : entry)).passed, false);
 
   const threeMisses = all.map((entry, index) => index < 3 ? { ...entry, recovered: false, manualRecovered: true, uiState: "接続できない" } : entry);
-  const sixtySeven = summarize(threeMisses);
+  const sixtySeven = summarize([...threeMisses, ...control]);
   assert.equal(sixtySeven.recovered, 67);
   assert.equal(sixtySeven.withManual, 70);
   assert.equal(sixtySeven.rate >= PASS_RATE, true);
   assert.equal(sixtySeven.passed, true);
-  const four = summarize(all.map((entry, index) => index < 4 ? { ...entry, recovered: false } : entry));
+  const four = summarize([...all.map((entry, index) => index < 4 ? { ...entry, recovered: false } : entry), ...control]);
+  const noControl = summarize(all);
+  assert.deepEqual([noControl.recovered, noControl.controlHeld, noControl.passed], [70, false, false]);
   assert.equal(four.passed, false);
 
   assert.equal(summarize(all.map((entry, index) => index === 0 ? { ...entry, attempts: 2 } : entry)).passed, false);
@@ -369,8 +404,45 @@ test("報告は JST の日時・HEAD・測定先・端末と、パターンご�
   const summary = summarize([trial(PATTERNS[0]), trial(PATTERNS[1], { recovered: false, manualRecovered: true, uiState: "接続できない" })]);
   const report = renderReport({ meta: { startedAtJst: "a", finishedAtJst: "b", head: "abc", dirty: false, target: "ローカル", device: "Chromium", trials: 1, releaseDelayMs: 300 }, summary });
   assert.match(report, /HEAD：`abc`\n/u);
-  assert.match(report, /\| 送信直後 \| 1 \| 1（100\.0%） \| 0 \| 0 \| 0 \| 0 \| 0（0） \| — \|/u);
-  assert.match(report, /\| 初期 delta \| 1 \| 0（0\.0%） \| 1 \| 0 \| 0 \| 0 \| 0（0） \| 接続できない ×1 \|/u);
+  assert.match(report, /\| 送信直後 \| 1 \| 1（100\.0%） \| 0 \| 0 \| 0 \| 0 \| 0 \| 0（0） \| — \|/u);
+  assert.match(report, /\| 初期 delta \| 1 \| 0（0\.0%） \| 1 \| 0 \| 0 \| 0 \| 0 \| 0（0） \| 接続できない ×1 \|/u);
+  assert.match(report, /対照（切断なし）を回していないので/u);
   assert.match(report, /自動で復元 1 回（50\.0%）、再取得ボタンを含めると 2 回（100\.0%）/u);
   assert.match(report, /満たさない/u);
+});
+
+test("保留が見分ける結果の保存の SQL と Run の位置は、apps/api の保存の SQL と bind の順に一致する", async () => {
+  const source = await readFile(path.join(repositoryRoot, "apps/api/src/domain/ai/persistence-private.ts"), "utf8");
+  const start = source.indexOf(`"${DISPATCH_SETTLEMENT_SQL_PREFIX}`);
+  assert.notEqual(start, -1, "persistence-private.ts に結果の保存の SQL が見つからない（保留が止められない）");
+  assert.equal(source.indexOf(`"${DISPATCH_SETTLEMENT_SQL_PREFIX}`, start + 1), -1);
+  const statement = source.slice(start, source.indexOf("\n", start));
+  assert.match(statement, new RegExp(`WHERE id = \\${SETTLEMENT_RUN_ID_PLACEHOLDER} `, "u"));
+  const bindStart = source.indexOf(".bind(", start) + ".bind(".length;
+  const binds = source.slice(bindStart, source.indexOf(")", bindStart)).split(",").map((value) => value.trim()).filter(Boolean);
+  assert.equal(binds.length, 7);
+  assert.equal(binds[Number(SETTLEMENT_RUN_ID_PLACEHOLDER.slice(1)) - 1], "input.run.id");
+});
+
+test("定時処理（scheduled）にも同じ包んだ env を渡し、保留を効かせる", async () => {
+  const clock = manualWait();
+  const hold = createDispatchHold({ wait: clock.wait });
+  const env = { DB: fakeDatabase() };
+  let settled = false;
+  const worker = withDispatchHold({
+    fetch: () => new Response("app"),
+    async scheduled(controller, scheduledEnv) {
+      await scheduledEnv.DB.batch([scheduledEnv.DB.prepare(`${DISPATCH_SETTLEMENT_SQL_PREFIX} END`).bind("completed", "settled", null, null, "now", "r1", 0)]);
+      settled = true;
+    },
+  }, hold);
+  hold.hold();
+  const running = worker.scheduled({}, env, {});
+  await flush();
+  assert.equal(settled, false);
+  assert.deepEqual(hold.state().waiting, { r1: 1 });
+  hold.release();
+  clock.tick();
+  await running;
+  assert.equal(settled, true);
 });
