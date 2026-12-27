@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+const { textUnavailableCopy } = await import("../apps/client/dist/types/app/text-generation/copy.js");
+
 const [routes, home, yourokuRoute, components, model, manifest, contract] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
@@ -41,8 +43,10 @@ test("指導要録の入力は3項目を受け、公開状態と確認を経て�
   assert.match(components, /generation\.regenerate\(input, options\)/u);
   assert.match(components, /確認へ進む/u);
   assert.match(components, /<ComposePrivacyCheck\s+screen="youroku"/u);
-  assert.match(components, /この機能はまだ公開されていません/u);
-  assert.match(components, /現在は生成を開始できません/u);
+  assert.match(components, /\{unavailableCopy\.heading\}/u);
+  assert.match(components, /\{unavailableCopy\.lead\}/u);
+  assert.equal(textUnavailableCopy("unpublished").heading, "この機能はまだ公開されていません");
+  assert.equal(textUnavailableCopy("unpublished").lead, "現在は生成を開始できません。");
   assert.match(components, /人の確認前は下書きです/u);
   assert.match(components, /完成や提出済みにはしません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);

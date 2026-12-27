@@ -39,7 +39,7 @@ export default function Home() {
     onUnauthorized: session.refresh,
   };
   const gardens = useGardens(identity);
-  const features = useFeatureAvailability(identity);
+  const features = useFeatureAvailability({ ...identity, onConsentRequired: session.refresh });
   const focusAfterRetry = useRef(false);
   const location = useLocation();
   const plainGarden = usePlainGardenChoice(gardens, location);

@@ -3,7 +3,7 @@ import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-r
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 
 export { TextAcceptanceRejectedError, TextClientError } from "../organization-http.js";
-export type TextFeatureAvailability = "available" | "unpublished" | "suspended";
+export type TextFeatureAvailability = "available" | "unpublished" | "suspended" | "consent_required";
 export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
 export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
@@ -17,7 +17,12 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
   return {
     scope, authorize,
     async available(signal?: AbortSignal): Promise<TextFeatureAvailability> {
-      const { body, garden } = await exchange("/features", { method: "GET", signal });
+      const answer = await exchange("/features", { method: "GET", signal }).catch((error: unknown) => {
+        if (error instanceof TextClientError && error.code === "consent_required") return null;
+        throw error;
+      });
+      if (answer === null) return "consent_required";
+      const { body, garden } = answer;
       if (!Array.isArray(body)) throw new TextClientError("invalid");
       if (garden.suspendedFeatureIds.includes(scope.featureId)) return "suspended";
       return body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true) ? "available" : "unpublished";

@@ -37,6 +37,7 @@
   "compose-motion": 12,
   "data-export": 12,
   "disabled-buttons": 8,
+  "export-consent-required": 4,
   "form-button-size": 8,
   "garden-application": 10,
   "garden-invitation-accept": 8,
