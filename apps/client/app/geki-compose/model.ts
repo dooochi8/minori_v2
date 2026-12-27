@@ -1,4 +1,5 @@
 import { parseGekiOutput, type GekiDraft } from "@minori/contracts";
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { textRunAccessDenied, type TextRunState } from "../text-generation/hooks.js";
 import type { GekiInputDraft } from "./phases.js";
 
@@ -11,6 +12,7 @@ export function gekiRunView(state: TextRunState<"geki">): GekiRunView {
   if (state.kind === "observation_failed") return { kind: "observation_failed", message: "受付済みの実行状況を取得できませんでした。編集内容はこの画面で保持しています。実行状況を再確認してください。" };
   if (state.kind === "acceptance_unknown") return { kind: "unknown", message: "受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。" };
   if (state.kind === "error") {
+    if (state.reason === "consent_required") return { kind: "error", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE };
     return textRunAccessDenied(state.reason)
       ? { kind: "access_denied", message: "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。" }
       : { kind: "error", message: "実行結果を取得できませんでした。時間をおいてページを再読み込みしてください。" };

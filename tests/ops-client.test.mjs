@@ -20,6 +20,8 @@ const OVERVIEW = {
   users_truncated: false,
   errors: [{ feature_id: "mail", outcome_kind: "failed", outcome_code: "temporary_failure", count: 2 }],
   errors_truncated: false,
+  client_errors: [{ source: "render", kind: "TypeError", screen: "mail", count: 3 }],
+  client_errors_truncated: false,
   skipped_rows: 0,
   audit_logs: [
     { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null, quota_grant: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
@@ -42,6 +44,9 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
   assert.equal(isOpsOverview({ ...OVERVIEW, users: [{ ...OVERVIEW.users[0], name: "名前" }] }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, errors: [{ ...OVERVIEW.errors[0], message: "入力本文" }] }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, errors: [{ ...OVERVIEW.errors[0], count: 0 }] }), false);
+  assert.equal(isOpsOverview({ ...OVERVIEW, client_errors: [{ ...OVERVIEW.client_errors[0], message: "入力本文" }] }), false);
+  assert.equal(isOpsOverview({ ...OVERVIEW, client_errors: [{ ...OVERVIEW.client_errors[0], screen: "/runs/run-1" }] }), false);
+  assert.equal(isOpsOverview({ ...OVERVIEW, client_errors_truncated: undefined }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[0], target_id: "x" }] }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[1], organization_id: null }] }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[1], target_id: "メモ 本文" }] }), false);

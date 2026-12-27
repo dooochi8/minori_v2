@@ -30,6 +30,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | 園 | 新しい順。園名と ID、状態、有効なメンバー数、当月（JST）の推定原価と処理中の分、止めている AI App と理由・日時、有効な一時追加枠 |
 | ユーザーと所属 | 登録の新しい順。メールアドレスと ID、アカウントの状態、メール確認、所属（園・役割・状態）。名前は出さない |
 | エラー分類 | 当月の AI 実行のうち、失敗・拒否・空の出力の件数を AI App と分類コードごとに |
+| 画面の予期しないエラー | 当月（JST）の、職員の画面で起きた予期しない例外の件数を、画面・起きた所・種類ごとに件数の多い順（200種類まで） |
 | 監査ログ | 園の監査（`audit_logs`）と運営の閲覧（`operator_audit_logs`）を新しい順に100件。`result` が JSON の行（書き出し・保持期間・共有の解除）は `status` だけを出し、解除の理由などほかの欄は出さない。運営の AI App の停止・再開と一時追加枠の行は、運営者が入れた理由を「理由」の欄に出す（2026-12-17 本人決定） |
 
 - 入力・結果・下書き・共有物の本文、ファイル名、Token は返さない。T-LOG-01（`apps/api/tests/no-body-observation.test.mjs`）が運営画面の応答も走査する。
@@ -37,6 +38,18 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 形が想定と違う行（空の園名、識別子の形でない ID など）はその行だけ外し、`skipped_rows` の件数を画面に出す。1行の異常で画面全体を止めない。
 - 情報を返すたびに、返す直前に `operator_audit_logs` へ `ops.overview.view` を1行残す。記録できなければ情報を返さない（503）。運営者でなくなった・読み込みに失敗した要求は記録しない。
 - サポート閲覧（HIRANO-637）はまだない。本番の Prompt・モデル・安全設定は画面から編集しない。
+
+## 画面の予期しないエラー（HIRANO-786）
+
+外部ベータで職員の iPhone の画面が落ちても運営が気付けるよう、画面で起きた予期しない例外を件数だけ記録する。
+
+- 記録するのは3か所。root のエラー境界に来た描画の例外（`render`）、`window` の `error`（`window_error`）、処理されなかった Promise の失敗（`unhandled_rejection`）。listener は root の `Layout` で付けるので、エラー画面を出している間も数える。Chrome の無害な警告「ResizeObserver loop …」（例外を持たない error）は数えない。
+- 送るのは `{ source, kind, screen }` の3つだけ（`POST /api/v1/client-errors`、本文256バイトまで、204）。種類（`kind`）は例外の名前（`TypeError`・`AbortError` など決まった14種）か、分類の語（読み込みの失敗 `module_load`、ルートの応答 `route_response`、例外でない値 `non_error`、それ以外 `other`）。画面（`screen`）は URL ではなく React Router のルート ID（`routes/mail` → `mail`）で、URL の中の ID は入らない。ルートが分からないときは `unknown`。語彙は `packages/contracts/src/client-errors.ts` が持ち、API はこの語だけを受ける。文面・スタック・URL・入力・利用者・園は送らず、保存もしない。例外の文面は、読み込みの失敗を見分けるために画面の中で読むだけで送らない。
+- 送れるのは、信頼する送信元から、メール確認済みのログイン中の利用者だけ（ほかは 403・401 で数えない）。園に入っていない利用者（新設の申請者など）や運営者も含む。規約への同意の確認より前で受けるので、同意の画面で落ちても数える。利用者に結び付かない件数なので同意の前でも送ってよいと判断した（本人の確認待ち）。ログイン前の画面（ログイン・新規登録）のエラーは数えない。
+- 画面を開くたびに（ルートの移動ごとに）、同じ組み合わせは1回、合わせて5種類までしか送らない。例外が繰り返しても件数が膨らまない代わりに、件数は「起きた回数」ではなく「起きた画面の表示の数」に近い。送信の失敗は画面に出さず、新しい未処理の失敗も作らない。
+- サーバー側に回数の上限はない。メール確認済みの利用者なら、API を直接呼んで件数を水増しできる（利用者を持たないので誰が送ったかは分からない）。件数は目安として読み、急に増えたら同じ時期の API の障害やリリースと照らし合わせる。
+- 保存は D1 の `client_error_counts`（日本時間の日×起きた所×種類×画面の件数。migration 0037）。DB の CHECK は、起きた所を3語に、種類と画面を形（種類は英字と `_`、画面は英小文字と `-` の32文字まで）に絞り、URL・数字・空白の入る値を拒む。画面を足しても表を作り直さなくてよいよう、語の列挙は API の境界だけに置く。730日より前に終わった日の行は毎時の定時処理で消す。
+- App Store のプライバシー申告は変えていない。扱いは HIRANO-776 のエラーログの判断に合わせる（[掲載情報の下書き](app-store-listing.md) の「本人の判断が要る点」）。
 
 ## 園の新設申請（HIRANO-638）
 
@@ -70,4 +83,4 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 
 ## API 契約
 
-`GET /ops/overview`、`/ops/organization-applications` の3操作、AI App の停止・再開の2操作、一時追加枠の付与・取消の2操作は 04-api-contract.yaml に入れない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置く。運営の書込み API を契約に入れないことは 2026-12-17 に本人が決めた（HIRANO-636）。閲覧の2操作を契約へ入れるかは未決定。
+画面のエラーの記録（`POST /client-errors`）、`GET /ops/overview`、`/ops/organization-applications` の3操作、AI App の停止・再開の2操作、一時追加枠の付与・取消の2操作は 04-api-contract.yaml に入れない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置く。運営の書込み API を契約に入れないことは 2026-12-17 に本人が決めた（HIRANO-636）。閲覧の2操作を契約へ入れるかは未決定。

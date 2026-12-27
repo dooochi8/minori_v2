@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { useAbortScope } from "../platform/use-abort-scope.js";
 import { createPngUpload, type UploadFailure, type UploadPhase } from "./model";
 import { browserImageDecoder } from "./browser-image-decoder";
@@ -23,6 +24,7 @@ const preparationFailures: Record<PrepareFailure, string> = {
 const failures: Record<UploadFailure, string> = {
   invalid: "画像または応答を確認できません。選び直してください。",
   unauthorized: "ログイン状態が変わりました。本人確認後に選び直してください。",
+  consent_required: TERMS_CONSENT_REQUIRED_MESSAGE,
   forbidden: "この園で画像を利用する権限を確認できません。園と所属を確認してください。",
   unavailable: "画像アップロードは接続準備中、または一時的に利用できません。完了していません。",
   expired: "送信期限が切れました。画像を選び直し、新しいアップロードを開始してください。",
@@ -62,12 +64,12 @@ function alertText(state: PanelState): string | null {
   return state.kind === "selected" && state.progress.kind === "failed" ? failures[state.progress.failure] : null;
 }
 
-export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefreshGardens, onUnauthorized }: {
+export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefreshGardens, onSessionRecheck }: {
   readonly userId: string;
   readonly gardenState: Extract<GardenState, { kind: "ready" }>;
   readonly onSelectGarden: (id: string) => void;
   readonly onRefreshGardens: () => void;
-  readonly onUnauthorized: () => void;
+  readonly onSessionRecheck: () => void;
 }) {
   const [state, setState] = useState<PanelState>(EMPTY);
   const uploads = useAbortScope();
@@ -108,9 +110,10 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
       progress({ kind: "done" });
     } else if (result.kind === "unauthorized" || result.kind === "forbidden") {
       setState({ kind: "empty", message: failures[result.kind] });
-      if (result.kind === "unauthorized") onUnauthorized();
+      if (result.kind === "unauthorized") onSessionRecheck();
     } else {
       progress({ kind: "failed", failure: result.kind });
+      if (result.kind === "consent_required") onSessionRecheck();
     }
   }
 
