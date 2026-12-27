@@ -53,7 +53,7 @@ test("応答の前に切る計画は本文を作らず、知らない種類は�
 
 test("events の URL だけを切断の対象にし、runId と cursor を読む", () => {
   assert.deepEqual(eventsRequest(new URL("http://localhost/api/v1/ai-runs/run%201/events?cursor=3")), { runId: "run 1", cursor: 3 });
-  assert.deepEqual(eventsRequest(new URL("http://localhost/api/v1/ai-runs/r/events")), { runId: "r", cursor: null });
+  assert.deepEqual(eventsRequest(new URL("http://localhost/api/v1/ai-runs/r/events")), { runId: "r", cursor: 0 });
   assert.equal(eventsRequest(new URL("http://localhost/api/v1/ai-runs/r")), null);
   assert.equal(eventsRequest(new URL("http://localhost/api/v1/ai-runs/r/events/x")), null);
 });
@@ -111,6 +111,7 @@ test("中継は events 以外をそのまま通し、events は計画どおり�
       assert.ok(mid.text.startsWith(ACCEPTED) && mid.text.length < ACCEPTED.length + COMPLETED.length);
       const passed = await getThroughProxy(proxy.origin, `${upstream}/api/v1/ai-runs/r/events?cursor=1`);
       assert.deepEqual([passed.status, passed.text, passed.reset], [200, `${ACCEPTED}${COMPLETED}`, false]);
+      await finished(proxy, "r");
       assert.deepEqual(proxy.connections("r").map(({ index, cursor, fault, applied, delivered }) => ({ index, cursor, fault, applied, delivered })), [
         { index: 0, cursor: 0, fault: "reset-before-response", applied: true, delivered: [] },
         { index: 1, cursor: 0, fault: "reset-after-frames", applied: true, delivered: [1] },
@@ -119,6 +120,39 @@ test("中継は events 以外をそのまま通し、events は計画どおり�
       ]);
       assert.equal(afterCalls, 1);
       assert.deepEqual(proxy.connections("other-run"), []);
+    } finally {
+      await proxy.close();
+    }
+  });
+});
+
+async function finished(proxy, runId) {
+  while (proxy.connections(runId).some((connection) => connection.finishedAt === undefined)) await new Promise((resolve) => { setImmediate(resolve); });
+}
+
+test("中継は frame が足りず切れなかった接続と、SSE でない応答を、切断が効かなかったものとして残す", async () => {
+  await withUpstream((request, response) => {
+    if (request.url.startsWith("/api/v1/ai-runs/short/events")) {
+      response.writeHead(200, { "content-type": "text/event-stream; charset=UTF-8" });
+      response.end(ACCEPTED);
+      return;
+    }
+    response.writeHead(409, { "content-type": "application/json" });
+    response.end("{\"error\":\"conflict\"}");
+  }, async (upstream) => {
+    const proxy = await startFaultProxy();
+    proxy.setDecider(() => ({ kind: "reset-after-frames", frames: 2 }));
+    try {
+      const short = await getThroughProxy(proxy.origin, `${upstream}/api/v1/ai-runs/short/events?cursor=0`);
+      assert.deepEqual([short.status, short.text, short.reset], [200, ACCEPTED, true]);
+      const conflict = await getThroughProxy(proxy.origin, `${upstream}/api/v1/ai-runs/busy/events?cursor=0`);
+      assert.deepEqual([conflict.status, conflict.text, conflict.reset], [409, "{\"error\":\"conflict\"}", false]);
+      const pick = ({ fault, applied, status, delivered }) => ({ fault, applied, status, delivered });
+      await finished(proxy, "short");
+      await finished(proxy, "busy");
+      assert.deepEqual(proxy.connections("short").map(pick), [{ fault: "reset-after-frames", applied: false, status: 200, delivered: [1] }]);
+      assert.deepEqual(proxy.connections("busy").map(pick), [{ fault: "reset-after-frames", applied: false, status: 409, delivered: [] }]);
+      assert.equal(faultApplied(byId["first-event"], proxy.connections("short"), { pageFailures: [{ cursor: 0, error: "net::ERR_INCOMPLETE_CHUNKED_ENCODING" }] }), false);
     } finally {
       await proxy.close();
     }
@@ -372,15 +406,16 @@ test("集計は対照を除いた7パターンで率を出し、対照の失敗�
   assert.equal(new Set(PATTERNS.map((pattern) => pattern.id)).size, 7);
   const all = PATTERNS.flatMap((pattern) => Array.from({ length: 10 }, () => trial(pattern)));
   const control = Array.from({ length: 10 }, () => trial(CONTROL_PATTERN));
+  const withControl = (entries) => summarize([...entries, ...control]);
   const passing = summarize([...all, ...control]);
   assert.deepEqual([passing.total, passing.recovered, passing.controlHeld, passing.passed], [70, 70, true, true]);
   const brokenControl = summarize([...all, ...control.map((entry, index) => index === 0 ? { ...entry, recovered: false, uiState: "x" } : entry)]);
   assert.deepEqual([brokenControl.recovered, brokenControl.controlHeld, brokenControl.passed], [70, false, false]);
-  const notApplied = summarize(all.map((entry, index) => index === 0 ? { ...entry, faultApplied: false } : entry));
+  const notApplied = withControl(all.map((entry, index) => index === 0 ? { ...entry, faultApplied: false } : entry));
   assert.deepEqual([notApplied.recovered, notApplied.rows[0].invalid, notApplied.rows[0].failures, notApplied.passed], [69, 1, { 切断が効かなかった: 1 }, false]);
-  const errored = summarize(all.map((entry, index) => index === 0 ? { kind: "error", pattern: entry.pattern, label: entry.label, control: false, error: "boom", uiState: "試行のエラー", durationMs: 5 } : entry));
+  const errored = withControl(all.map((entry, index) => index === 0 ? { kind: "error", pattern: entry.pattern, label: entry.label, control: false, error: "boom", uiState: "試行のエラー", durationMs: 5 } : entry));
   assert.deepEqual([errored.rows[0].errors, errored.rows[0].invalid, errored.rows[0].reExecuted, errored.rows[0].extraRuns, errored.rows[0].failures, errored.passed], [1, 0, 0, 0, { 試行のエラー: 1 }, false]);
-  assert.equal(summarize(all.map((entry, index) => index === 0 ? { ...entry, cursors: { ok: true, reached: false } } : entry)).passed, false);
+  assert.equal(withControl(all.map((entry, index) => index === 0 ? { ...entry, cursors: { ok: true, reached: false } } : entry)).passed, false);
 
   const threeMisses = all.map((entry, index) => index < 3 ? { ...entry, recovered: false, manualRecovered: true, uiState: "接続できない" } : entry);
   const sixtySeven = summarize([...threeMisses, ...control]);
@@ -390,12 +425,16 @@ test("集計は対照を除いた7パターンで率を出し、対照の失敗�
   assert.equal(sixtySeven.passed, true);
   const four = summarize([...all.map((entry, index) => index < 4 ? { ...entry, recovered: false } : entry), ...control]);
   const noControl = summarize(all);
-  assert.deepEqual([noControl.recovered, noControl.controlHeld, noControl.passed], [70, false, false]);
+  assert.deepEqual([noControl.recovered, noControl.controlHeld, noControl.complete, noControl.passed], [70, false, false, false]);
+  const partial = summarize([...all.filter((entry) => entry.pattern !== "mid-run"), ...control]);
+  assert.deepEqual([partial.rate, partial.complete, partial.passed], [1, false, false]);
+  const fewer = summarize([...all.filter((entry, index) => index !== 0), ...control]);
+  assert.deepEqual([fewer.complete, fewer.passed], [false, false]);
   assert.equal(four.passed, false);
 
-  assert.equal(summarize(all.map((entry, index) => index === 0 ? { ...entry, attempts: 2 } : entry)).passed, false);
-  assert.equal(summarize(all.map((entry, index) => index === 0 ? { ...entry, newRuns: 2 } : entry)).passed, false);
-  assert.equal(summarize(all.map((entry, index) => index === 0 ? { ...entry, cursors: { ok: false, reached: true } } : entry)).passed, false);
+  assert.equal(withControl(all.map((entry, index) => index === 0 ? { ...entry, attempts: 2 } : entry)).passed, false);
+  assert.equal(withControl(all.map((entry, index) => index === 0 ? { ...entry, newRuns: 2 } : entry)).passed, false);
+  assert.equal(withControl(all.map((entry, index) => index === 0 ? { ...entry, cursors: { ok: false, reached: true } } : entry)).passed, false);
   assert.equal(summarize([]).passed, false);
 });
 
@@ -408,7 +447,31 @@ test("報告は JST の日時・HEAD・測定先・端末と、パターンご�
   assert.match(report, /\| 初期 delta \| 1 \| 0（0\.0%） \| 1 \| 0 \| 0 \| 0 \| 0 \| 0（0） \| 接続できない ×1 \|/u);
   assert.match(report, /対照（切断なし）を回していないので/u);
   assert.match(report, /自動で復元 1 回（50\.0%）、再取得ボタンを含めると 2 回（100\.0%）/u);
-  assert.match(report, /満たさない/u);
+  assert.match(report, /部分測定なので判定しない/u);
+  const invalidRow = renderReport({ meta: { startedAtJst: "a", finishedAtJst: "b", head: "abc", dirty: false, target: "ローカル", device: "Chromium", trials: 2, releaseDelayMs: 300 }, summary: summarize([trial(PATTERNS[0]), trial(PATTERNS[0], { faultApplied: false })]) });
+  assert.match(invalidRow, /\| 送信直後 \| 2 \| 1（100\.0%） \| 0 \| 1 \|/u);
+});
+
+function topLevelArguments(source, from) {
+  const values = [];
+  let depth = 0;
+  let current = "";
+  for (const character of source.slice(from)) {
+    if (character === ")" && depth === 0) break;
+    if (character === "(") depth += 1;
+    if (character === ")") depth -= 1;
+    if (character === "," && depth === 0) {
+      values.push(current.trim());
+      current = "";
+    } else {
+      current += character;
+    }
+  }
+  return [...values, current.trim()].filter(Boolean);
+}
+
+test("bind の引数は括弧の中のカンマで分けない", () => {
+  assert.deepEqual(topLevelArguments("a, f(b, c), d) rest", 0), ["a", "f(b, c)", "d"]);
 });
 
 test("保留が見分ける結果の保存の SQL と Run の位置は、apps/api の保存の SQL と bind の順に一致する", async () => {
@@ -419,7 +482,7 @@ test("保留が見分ける結果の保存の SQL と Run の位置は、apps/ap
   const statement = source.slice(start, source.indexOf("\n", start));
   assert.match(statement, new RegExp(`WHERE id = \\${SETTLEMENT_RUN_ID_PLACEHOLDER} `, "u"));
   const bindStart = source.indexOf(".bind(", start) + ".bind(".length;
-  const binds = source.slice(bindStart, source.indexOf(")", bindStart)).split(",").map((value) => value.trim()).filter(Boolean);
+  const binds = topLevelArguments(source, bindStart);
   assert.equal(binds.length, 7);
   assert.equal(binds[Number(SETTLEMENT_RUN_ID_PLACEHOLDER.slice(1)) - 1], "input.run.id");
 });

@@ -112,14 +112,15 @@ export const CONTROL_PATTERN = Object.freeze({
 export const ALL_PATTERNS = Object.freeze([...PATTERNS, CONTROL_PATTERN]);
 
 export const DEFINITIONS = Object.freeze({
-  recovered: "「自動で復元」は、利用者が何も押さずに、同じ画面が同じ Run の確定した結果本文を表示し、終端後の認可済み GET が `outcome.kind = completed` と結果本文を返したもの。",
+  recovered: "「自動で復元」は、利用者が何も押さずに、同じ画面（URL が開いた Run の詳細のまま）が同じ Run の確定した結果本文を表示し、終端後の認可済み GET が `outcome.kind = completed` と結果本文を返したもの。",
+  rate: "行ごとの割合の分母は、切断が効かなかった回と試行のエラーを除いた回数。全体の割合の分母は対照を除く全回数（効かなかった回も復元できなかったものとして数える）。",
   manual: "「再取得ボタン1回で復元」は自動で復元できず、画面の再取得ボタンを1回押して表示できたもので、自動の数には入れない。",
-  counts: "再実行は Attempt が1件でない Run の数、余分な Run は1回の試行で Run が1件より多く（または少なく）できた数。cursor の列は再接続後の cursor 再利用だけで数え、括弧内は2回目の再接続まで進まず確かめられなかった回数。",
+  counts: "再実行は Attempt が1件でない Run の数、余分な Run は1回の試行で Run が1件より多く（または少なく）できた数。cursor の列は再接続後の cursor 再利用だけで数え、括弧内は2回目の再接続まで進まず確かめられなかった回数。切断が効いたかと cursor は、再取得ボタンを押す前の接続と失敗だけで見る。中継の判断や接続で例外が起きた回は試行のエラーにする。",
   invalid: `「切断が効かなかった」は、計画した切断が中継で起きなかった回、ページが切った接続と同じ cursor の通信の失敗を受けなかった回（ブラウザが自分で送り直すと失敗が見えないのでここに入る）、保留が上限の ${DISPATCH_HOLD_MAX_MS / 1000} 秒で外れた回（30秒超の切断ではオフラインが ${OFFLINE_MS / 1000} 秒続かなかった回かページが ${OFFLINE_FAILURE} を受けなかった回、対照では切断や失敗が入った回）で、自動の数にも再取得の数にも入れない。ページを閉じるときの ${ABORTED_FAILURE} は数えない。`,
   transport: "中継はすべての応答を `Connection: close` にして接続を使い回させないので、ブラウザが使い回した接続の失敗として自分で送り直すことはない。応答の前の切断は RST、応答の途中の切断は chunked の終端を送らずに接続を閉じる（RST だと届いた frame もブラウザが捨てるため）。",
 });
 
-const PASS_CRITERIA = `自動で ${PASS_RATE * 100}% 以上、対照は1行以上あって全回復元、切断が効かなかった回・試行のエラー・再実行・余分な Run・cursor の不一致と未到達が0件`;
+const PASS_CRITERIA = `7パターンと対照をそれぞれ ${DEFAULT_TRIALS} 回以上回し、自動で ${PASS_RATE * 100}% 以上、対照は1行以上あって全回復元、切断が効かなかった回・試行のエラー・再実行・余分な Run・cursor の不一致と未到達が0件`;
 
 const faulted = (connections) => connections.filter((connection) => connection.fault !== null && connection.fault !== "pass");
 
@@ -194,6 +195,10 @@ function addTrial(row, trial) {
   if (trial.cursors?.reached === false) row.cursorNotReached += 1;
 }
 
+export function coversAllPatterns(rows, trials = DEFAULT_TRIALS) {
+  return [...PATTERNS, CONTROL_PATTERN].every((pattern) => rows.some((row) => row.pattern === pattern.id && row.trials >= trials));
+}
+
 const isClean = (row) => row.invalid === 0 && row.errors === 0 && row.reExecuted === 0 && row.extraRuns === 0 && row.cursorMismatch === 0 && row.cursorNotReached === 0;
 
 export function summarize(trials) {
@@ -211,7 +216,8 @@ export function summarize(trials) {
   const withManual = counted.reduce((sum, row) => sum + row.recovered + row.manualRecovered, 0);
   const controlHeld = controls.length > 0 && controls.every((row) => row.recovered === row.trials);
   const rate = total === 0 ? 0 : recovered / total;
-  return { rows, total, recovered, withManual, controlHeld, rate, passed: total > 0 && rate >= PASS_RATE && controlHeld && rows.every(isClean) };
+  const complete = coversAllPatterns(rows);
+  return { rows, total, recovered, withManual, controlHeld, rate, complete, passed: complete && rate >= PASS_RATE && controlHeld && rows.every(isClean) };
 }
 
 function percent(numerator, denominator) {
@@ -227,9 +233,16 @@ function controlNote(summary) {
   return summary.controlHeld ? "" : "対照（切断なし）が復元できない回があり、測定の条件そのものが成り立っていない。";
 }
 
+function verdict(summary) {
+  if (!summary.complete) return "部分測定なので判定しない";
+  return summary.passed ? "満たす" : "満たさない";
+}
+
+const validTrials = (row) => row.trials - row.invalid - row.errors;
+
 function renderRow(row) {
   const failures = Object.entries(row.failures).map(([state, count]) => `${state} ×${count}`).join("、") || "—";
-  return `| ${row.label} | ${row.trials} | ${row.recovered}（${percent(row.recovered, row.trials)}） | ${row.manualRecovered} | ${row.invalid} | ${row.errors} | ${row.reExecuted} | ${row.extraRuns} | ${row.cursorMismatch}（${row.cursorNotReached}） | ${failures} |`;
+  return `| ${row.label} | ${row.trials} | ${row.recovered}（${percent(row.recovered, validTrials(row))}） | ${row.manualRecovered} | ${row.invalid} | ${row.errors} | ${row.reExecuted} | ${row.extraRuns} | ${row.cursorMismatch}（${row.cursorNotReached}） | ${failures} |`;
 }
 
 export function renderReport({ meta, summary }) {
@@ -243,11 +256,11 @@ export function renderReport({ meta, summary }) {
     `- 1パターンの回数：${meta.trials}`,
     `- 実行が終わるまで：切断や接続のきっかけから ${meta.releaseDelayMs}ms 後に、止めていた結果の保存を進める（完了直前・完了イベント受信失敗はその接続の前に終わらせる。30秒超の切断はオフラインの1秒後）`,
     "",
-    "| パターン | 回数 | 自動で復元 | 再取得ボタン1回で復元 | 切断が効かなかった | 試行のエラー | 再実行 | 余分な Run | cursor の不一致（未到達） | 復元できなかったときの画面 |",
+    "| パターン | 回数 | 自動で復元 | 再取得ボタン1回で復元 | 切断が効かなかった | 試行のエラー | 再実行 | 余分な Run | cursor の不一致（未到達） | 自動で復元できなかった理由・画面 |",
     "|---|---|---|---|---|---|---|---|---|---|",
     ...summary.rows.map(renderRow),
     "",
-    `全体（対照を除く ${summary.total} 回）：自動で復元 ${summary.recovered} 回（${percent(summary.recovered, summary.total)}）、再取得ボタンを含めると ${summary.withManual} 回（${percent(summary.withManual, summary.total)}）。${controlNote(summary)}合格の基準（${PASS_CRITERIA}）：${summary.passed ? "満たす" : "満たさない"}。`,
+    `全体（対照を除く ${summary.total} 回）：自動で復元 ${summary.recovered} 回（${percent(summary.recovered, summary.total)}）、再取得ボタンを含めると ${summary.withManual} 回（${percent(summary.withManual, summary.total)}）。${controlNote(summary)}合格の基準（${PASS_CRITERIA}）：${verdict(summary)}。`,
     "",
     Object.values(DEFINITIONS).join(""),
   ];
@@ -306,9 +319,9 @@ const RESULT_STATE = "結果本文";
 const UNSETTLED_STATE = "期限内に確定しない";
 
 const UI_STATES = Object.freeze([
-  { state: RESULT_STATE, locator: (page) => page.getByRole("heading", { name: "結果本文", level: 2 }) },
-  { state: "接続できない（もう一度取得する）", locator: (page) => page.getByRole("button", { name: "もう一度取得する", exact: true }) },
-  { state: "自動の確認を終えた（最新の状態を取得する）", locator: (page) => page.getByRole("button", { name: "最新の状態を取得する", exact: true }) },
+  { state: RESULT_STATE, retry: false, locator: (page) => page.getByRole("heading", { name: "結果本文", level: 2 }) },
+  { state: "接続できない（もう一度取得する）", retry: true, locator: (page) => page.getByRole("button", { name: "もう一度取得する", exact: true }) },
+  { state: "自動の確認を終えた（最新の状態を取得する）", retry: true, locator: (page) => page.getByRole("button", { name: "最新の状態を取得する", exact: true }) },
 ]);
 
 async function settledUiState(page, timeoutMs) {
@@ -319,7 +332,7 @@ async function settledUiState(page, timeoutMs) {
     }
     await page.waitForTimeout(100);
   }
-  return { state: UNSETTLED_STATE, locator: null };
+  return { state: UNSETTLED_STATE, retry: false, locator: null };
 }
 
 function parseJson(text) {
@@ -339,7 +352,8 @@ export function expectedSubject(content) {
 
 const TEXT_READ_TIMEOUT_MS = 1_000;
 
-async function showsResult(page, outcome) {
+async function showsResult(page, outcome, runPath) {
+  if (new URL(page.url()).pathname !== runPath) return false;
   const subject = expectedSubject(outcome.body?.result?.content);
   if (subject === null) return false;
   const section = page.locator("section[aria-labelledby=ai-result-content-title]");
@@ -419,46 +433,62 @@ async function startHeldRun(run, page, organizationId, control) {
   const runId = accepted.body.run_id;
   control.accepted(runId);
   await setDispatchHold(run, { action: "hold", runId });
-  await waitUntil(async () => (await readDispatchHold(run)).waiting[runId] === 1, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: `Run ${runId} の dispatch が結果の保存の手前で止まらない（保留が効いていない）` });
+  await waitUntil(async () => ((await readDispatchHold(run)).waiting[runId] ?? 0) >= 1, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: `Run ${runId} の dispatch が結果の保存の手前で止まらない（保留が効いていない）` });
   if (await control.isTerminal()) throw new Error(`Run ${runId} が保留中に終わった（保留が効いていない）`);
   return runId;
 }
 
-async function observeRecovery(page, outcome, first) {
+export const MISMATCHED_STATE = "結果本文が Run の結果と合わない";
+
+async function observeRecovery(page, outcome, first, runPath) {
   const completed = outcome.status === 200 && outcome.body?.outcome?.kind === "completed" && typeof outcome.body?.result?.content === "string";
-  const recovered = first.state === RESULT_STATE && completed && await showsResult(page, outcome);
-  if (recovered || first.locator === null) return { completed, recovered, manualRecovered: false };
+  const shows = () => completed && showsResult(page, outcome, runPath);
+  if (first.state === RESULT_STATE) {
+    const recovered = await shows();
+    return { completed, recovered, manualRecovered: false, uiState: recovered ? RESULT_STATE : MISMATCHED_STATE };
+  }
+  if (!first.retry) return { completed, recovered: false, manualRecovered: false, uiState: first.state };
   await first.locator(page).click();
   const second = await settledUiState(page, MANUAL_DEADLINE_MS);
-  return { completed, recovered, manualRecovered: second.state === RESULT_STATE && completed && await showsResult(page, outcome) };
+  return { completed, recovered: false, manualRecovered: second.state === RESULT_STATE && await shows(), uiState: first.state };
 }
 
 function connectionRecord(connection, startedAt) {
-  const { index, cursor, fault, applied, status, delivered, at, finishedAt, error } = connection;
-  return { index, cursor, fault, applied, status, delivered, atMs: at - startedAt, ...(finishedAt === undefined ? {} : { finishedAtMs: finishedAt - startedAt }), ...(error === undefined ? {} : { error }) };
+  const { index, cursor, fault, applied, status, delivered, at, finishedAt, error, aborted } = connection;
+  return { index, cursor, fault, applied, status, delivered, atMs: at - startedAt, ...(finishedAt === undefined ? {} : { finishedAtMs: finishedAt - startedAt }), ...(error === undefined ? {} : { error }), ...(aborted ? { aborted } : {}) };
+}
+
+function throwOnProxyErrors(connections) {
+  const failed = connections.find((connection) => connection.error !== undefined);
+  if (failed !== undefined) throw new Error(`中継の ${failed.index} 番目の接続（cursor=${failed.cursor}）で例外: ${failed.error}`);
 }
 
 async function runTrial({ run, context, proxy, pattern, account, number, evidenceDirectory, releaseDelayMs }) {
   const page = await context.newPage();
-  const pageFailures = watchEventFailures(page);
   const control = createTrialControl({ run, context, releaseDelayMs });
-  const countRuns = () => oneValue(run, sql`SELECT COUNT(*) AS value FROM ai_runs WHERE user_id = ${account.userId};`);
-  const runsBefore = await countRuns();
-  const { expired: expiredBefore } = await setDispatchHold(run, { action: "hold" });
-  proxy.setDecider((connection) => connection.runId === control.runId() ? pattern.decide(connection, control) : PASS);
-  const startedAt = Date.now();
   try {
+    const pageFailures = watchEventFailures(page);
+    const countRuns = () => oneValue(run, sql`SELECT COUNT(*) AS value FROM ai_runs WHERE user_id = ${account.userId};`);
+    const runsBefore = await countRuns();
+    const { expired: expiredBefore } = await setDispatchHold(run, { action: "hold" });
+    proxy.setDecider((connection) => connection.runId === control.runId() ? pattern.decide(connection, control) : PASS);
+    const startedAt = Date.now();
     const runId = await startHeldRun(run, page, account.organizationId, control);
-    await page.goto(`/runs/${encodeURIComponent(runId)}?organizationId=${encodeURIComponent(account.organizationId)}`);
+    const runPath = `/runs/${encodeURIComponent(runId)}`;
+    await page.goto(`${runPath}?organizationId=${encodeURIComponent(account.organizationId)}`);
     await page.getByRole("heading", { level: 1 }).waitFor();
     if (pattern.check === "offline") await waitUntil(() => control.offline() !== null, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: "最初の SSE の応答が届かないのでオフラインにできない" });
     const offlineMs = control.offline() === null ? null : await control.offline();
     const first = await settledUiState(page, RECOVERY_DEADLINE_MS);
     await control.settle();
+    const connections = [...proxy.connections(runId)];
+    const failuresBeforeRetry = [...pageFailures];
+    throwOnProxyErrors(connections);
     const outcome = await readOutcome(page, runId);
-    const observed = await observeRecovery(page, outcome, first);
+    const observed = await observeRecovery(page, outcome, first, runPath);
     if (!observed.recovered) await page.screenshot({ path: path.join(evidenceDirectory, `${pattern.id}-${String(number).padStart(2, "0")}.png`), fullPage: true });
-    const connections = proxy.connections(runId);
+    const allConnections = proxy.connections(runId);
+    throwOnProxyErrors(allConnections);
     const holdExpired = (await readDispatchHold(run)).expired !== expiredBefore;
     return {
       kind: "measured",
@@ -469,17 +499,18 @@ async function runTrial({ run, context, proxy, pattern, account, number, evidenc
       runId,
       startedAt: new Date(startedAt).toISOString(),
       durationMs: Date.now() - startedAt,
-      faultApplied: faultApplied(pattern, connections, { offlineMs, pageFailures, holdExpired }),
+      faultApplied: faultApplied(pattern, connections, { offlineMs, pageFailures: failuresBeforeRetry, holdExpired }),
       holdExpired,
       recovered: observed.recovered,
       manualRecovered: observed.manualRecovered,
-      uiState: first.state,
+      uiState: observed.uiState,
       outcome: outcome.body?.outcome ?? null,
       outcomeCompleted: observed.completed,
       attempts: await oneValue(run, sql`SELECT COUNT(*) AS value FROM ai_attempts WHERE run_id = ${runId};`),
       newRuns: await countRuns() - runsBefore,
       pageFailures,
-      connections: connections.map((connection) => connectionRecord(connection, startedAt)),
+      connections: allConnections.map((connection) => connectionRecord(connection, startedAt)),
+      connectionsBeforeRetry: connections.length,
       ...(pattern.check === "cursors" ? { cursors: cursorsReused(connections) } : {}),
       ...(offlineMs === null ? {} : { offlineMs }),
     };
@@ -514,15 +545,16 @@ export function boundedInteger(name, value, fallback, max, min = 0) {
   return parsed;
 }
 
-async function prepareRun(options) {
+async function prepareRun(options, resources) {
   const ownRun = options["run-id"] === undefined;
   const runId = options["run-id"] ?? `${newRunId()}-sse`;
+  Object.assign(resources, { runId, ownRun });
   if (ownRun) {
     await launch({ "run-id": runId, synthetic: true, "dispatch-hold": true, ...(options["api-port"] ? { "api-port": options["api-port"] } : {}), ...(options["web-port"] ? { "web-port": options["web-port"] } : {}) });
   }
   const run = await readRun(runId);
   if (!run.synthetic || !run.dispatchHold) throw new Error("`launch --synthetic --dispatch-hold` の run だけで測る（実 Provider を呼ばず、実行を途中で止められる run）。");
-  return { run, ownRun };
+  return run;
 }
 
 async function prepareAccount(run, context) {
@@ -570,7 +602,9 @@ function createTeardown(resources) {
   });
   const run = async () => {
     await Promise.allSettled([resources.run === null ? null : releaseHold(), resources.browser?.close(), resources.proxy?.close()]);
-    if (resources.ownRun && resources.run !== null) await cleanup({ "run-id": resources.run.runId });
+    if (resources.ownRun && resources.runId !== null) {
+      await cleanup({ "run-id": resources.runId }).catch((error) => { console.error(`run ${resources.runId} を cleanup できなかった（${error.message}）。\`node scripts/verify-app.mjs cleanup --run-id ${resources.runId}\` で止める`); });
+    }
   };
   return () => { done ??= run(); return done; };
 }
@@ -579,11 +613,11 @@ export async function measure(options) {
   const patterns = selectedPatterns(options.patterns);
   const trials = boundedInteger("trials", options.trials, DEFAULT_TRIALS, 100, 1);
   const releaseDelayMs = boundedInteger("release-delay-ms", options["release-delay-ms"], RELEASE_DELAY_MS, 60_000);
-  const resources = { run: null, ownRun: false, proxy: null, browser: null };
+  const resources = { runId: null, run: null, ownRun: false, proxy: null, browser: null };
   const teardown = createTeardown(resources);
   const stopListening = onStopSignals(teardown);
   try {
-    Object.assign(resources, await prepareRun(options));
+    resources.run = await prepareRun(options, resources);
     const { run } = resources;
     const evidenceDirectory = path.join(run.evidenceDirectory, `${newRunId()}-sse-recovery`);
     await mkdir(evidenceDirectory, { recursive: true });

@@ -344,7 +344,6 @@ export async function launch(options) {
   const dispatchHold = options["dispatch-hold"] === true;
   const aiEnv = options["ai-env"] === true;
   if (synthetic && aiEnv) throw new Error("--synthetic と --ai-env は同時に使えない（合成モードは合成 Provider の AI 設定を env に入れる）");
-  if (dispatchHold && !synthetic) throw new Error("--dispatch-hold は --synthetic と一緒に使う（実 Provider の実行は止めない）");
   const run = {
     runId,
     synthetic,

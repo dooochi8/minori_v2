@@ -102,9 +102,7 @@ export function withDispatchHold(worker, hold = createDispatchHold()) {
       if (new URL(request.url).pathname === DISPATCH_HOLD_PATH) return control(request, env, hold);
       return worker.fetch(request, holdingEnv(env), context);
     },
-    scheduled(controller, env, context) {
-      return worker.scheduled(controller, holdingEnv(env), context);
-    },
+    ...(typeof worker.scheduled === "function" ? { scheduled: (controller, env, context) => worker.scheduled(controller, holdingEnv(env), context) } : {}),
   };
 }
 

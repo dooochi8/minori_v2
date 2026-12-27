@@ -34,7 +34,7 @@ export function eventsRequest(url) {
   const match = RUN_EVENTS_PATH.exec(url.pathname);
   if (match === null) return null;
   const cursor = url.searchParams.get("cursor");
-  return { runId: decodeURIComponent(match[1]), cursor: cursor === null ? null : Number(cursor) };
+  return { runId: decodeURIComponent(match[1]), cursor: cursor === null ? 0 : Number(cursor) };
 }
 
 const deliver = (frame) => ({ write: frame, delivered: true, cut: false });
@@ -122,7 +122,8 @@ function cutBody(socket) {
 }
 
 function write(response, chunk) {
-  return new Promise((resolve) => { response.write(chunk, resolve); });
+  if (response.destroyed) return Promise.resolve(false);
+  return new Promise((resolve) => { response.write(chunk, (error) => resolve(error == null)); });
 }
 
 async function faultEvents(request, response, url, fault) {
@@ -148,10 +149,10 @@ async function faultEvents(request, response, url, fault) {
     return { status, delivered: [], applied: false };
   }
   const player = createFramePlayer(fault);
-  const cut = (applied) => {
+  const cut = (applied, extra = {}) => {
     answer.destroy();
     cutBody(response.socket);
-    return { status, delivered: [...player.delivered], applied };
+    return { status, delivered: [...player.delivered], applied, ...extra };
   };
   if (player.cutsBeforeFrames) return cut(true);
   let buffer = "";
@@ -160,8 +161,9 @@ async function faultEvents(request, response, url, fault) {
     const { frames, rest } = splitSseFrames(buffer + chunk);
     buffer = rest;
     for (const frame of frames) {
+      const before = player.delivered.length;
       const step = player.push(frame);
-      await write(response, step.write);
+      if (!await write(response, step.write)) return cut(false, { aborted: true, delivered: player.delivered.slice(0, before) });
       if (step.cut) return cut(true);
     }
   }
