@@ -182,6 +182,24 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 | 後続8つの着手順 | お便り→保護者電話対応→ヒヤリハット報告→保育あそび提案→発達特性サポート→絵本ソムリエ→モンテ流言葉変換→園マニュアルAI | [01](01-product-requirements.md) の REQ-LATER-01 |
 | 対応端末 | 最初はWeb（スマホのブラウザを含む）とiOS。Androidアプリは後回し | [01](01-product-requirements.md) の REQ-PLAT-01 |
 
+## CR-027（2026-12-27）園ごとの API キー
+
+D-27-1 と D-27-2 は本人決定。D-27-3 以降はおすすめで、本人の確認待ち。
+
+| ID | 状態 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-27-1 | 本人決定 | 園が自分で Claude と Gemini を契約し、そのキーを登録する。請求は各園 | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-2 | 本人決定 | 設定画面に登録欄を置く。キーは暗号化して DB に置き、暗号化の鍵は Worker の Secret にする | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
+| D-27-3 | おすすめ | 登録・差し替え・削除は owner だけ。パスワードを入れ直す。admin は状態だけ、member は使えるかどうかだけを見る | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-4 | おすすめ | 片方だけの登録でもよい。Claude で文章の4機能、Gemini で画像の2機能が使える | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-5 | おすすめ | 未登録なら、入力の前に知らせて受付を断る。Run も枠の予約も作らない | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
+| D-27-6 | おすすめ | 事業者がキーを拒否したら、そのキーでの新しい受付を止めて owner に知らせる。支払い・上限・混雑では止めない | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
+| D-27-7 | おすすめ | 全園共通のキーは残さない。別の園や運営者のキーへ切り替えない | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-8 | おすすめ | 差し替えは新しいキーを確認できてから切り替える。削除は即時で、取消の期間を置かない | [06](06-security-privacy.md) |
+| D-27-9 | おすすめ | 園ごとの月の線（D-7-2）は既定を1,000円と3,000円のままにし、owner が自分の園の額を変えられる。停止の線をなくすことはできない | [03](03-data-architecture.md) |
+| D-27-10 | おすすめ | 台帳の金額は、園の契約に請求される見込み額として扱う。サービス全体の緊急上限（月15,000円、※提案値）は、園の契約での利用には当てない | [03](03-data-architecture.md) |
+| D-27-11 | おすすめ | 送り先の事業者は変わらないので、外部AI送信の許可は取り直さない。規約・ポリシーは契約者が園に変わる点を直す | [06](06-security-privacy.md) |
+
 ## 優先順位
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。
