@@ -75,7 +75,7 @@ function heldReload(state, answer) {
 }
 
 function acceptedMessage(container) {
-  return findAll(container, (node) => node.tagName === "P" && node.getAttribute("role") === "status")[0]?.textContent ?? null;
+  return findAll(container, (node) => node.getAttribute("class")?.includes("form-message--accepted") === true)[0]?.textContent ?? null;
 }
 
 async function acceptThroughScreen(acceptAnswer, settled, { answerGardens = joinedGardens, isReady = showsAcceptButton } = {}) {
