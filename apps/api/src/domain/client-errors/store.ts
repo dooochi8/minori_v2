@@ -87,7 +87,6 @@ export async function purgeExpiredClientErrorReportLimits(
   nowEpochMs: number,
   limit: number = CLIENT_ERROR_PURGE_LIMIT,
 ): Promise<{ readonly clientErrorReportLimits: number }> {
-  if (!Number.isSafeInteger(nowEpochMs) || nowEpochMs < 0) throw new RangeError("purge time must be a non-negative integer");
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("client error purge limit must be a positive integer");
   const result = await database.prepare(
     `DELETE FROM client_error_report_limits WHERE rowid IN (
