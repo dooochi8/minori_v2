@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { sendInvitation } from "./support/invitations.mjs";
+
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation"];
 
@@ -46,11 +48,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, sign
   }, { organizationId: owner.garden.organizationId });
   expect(lastOwnerDemotion.status === 403 && lastOwnerDemotion.code === "MEMBERSHIP_FORBIDDEN", `最後の owner の降格はAPIでも MEMBERSHIP_FORBIDDEN のはず: ${JSON.stringify(lastOwnerDemotion)}`);
 
-  await page.getByLabel("招待先メールアドレス", { exact: true }).fill(successor.email);
-  await page.getByRole("combobox", { name: "付与する役割", exact: true }).selectOption("member");
-  const created = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "招待を送信", exact: true }).click();
-  expect((await created).status() === 201, "招待APIは201を返すはず");
+  expect(await sendInvitation(page, successor.email) === 201, "招待APIは201を返すはず");
   await logout();
 
   await registerVerified(successor);
