@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import fc from "fast-check";
-import { Miniflare } from "miniflare";
 
+import { fuzzOptions } from "../../../tests/helpers/fuzz-runs.mjs";
+import { startBundledWorker } from "./helpers/bundled-worker.mjs";
 import { applyAllMigrations } from "./helpers/migrations.mjs";
 import { assertAuthenticated } from "./helpers/session-assertions.mjs";
 
@@ -13,36 +13,19 @@ const origin = "http://minori.test";
 const password = "safe-test-password-817";
 const wrongPassword = "wrong-test-password-817";
 const SESSION_CHECKS = 130;
-const SIGN_IN_ATTEMPTS = 3;
-
-const textBinding = (value) => ({ type: "text", value });
+const ATTEMPTS_PER_WINDOW = 3;
 
 async function productionWorker(t) {
-  const bundle = await readFile(new URL("../dist/test-worker/index.js", import.meta.url), "utf8");
-  const miniflare = new Miniflare({
-    workers: [{
-      config: {
-        name: "auth-upstream-rate-limit-test",
-        type: "worker",
-        compatibilityDate: "2026-09-21",
-        compatibilityFlags: ["nodejs_compat"],
-        manifest: {
-          mainModule: "index.js",
-          modulesRoot: process.cwd(),
-          modules: { "index.js": { type: "esm", contents: bundle } },
-        },
-        env: {
-          DB: { type: "d1", name: "auth-upstream-rate-limit-test" },
-          APP_ENV: textBinding("production"),
-          NODE_ENV: textBinding("production"),
-          AUTH_EMAIL_DELIVERY: textBinding("unavailable"),
-          AUTH_SECRET: textBinding("test-only-auth-secret-with-at-least-32-characters"),
-        },
-      },
-    }],
+  const { miniflare, database } = await startBundledWorker(t, {
+    name: "auth-upstream-rate-limit-test",
+    bundle: "test-worker/index.js",
+    vars: {
+      APP_ENV: "production",
+      NODE_ENV: "production",
+      AUTH_EMAIL_DELIVERY: "unavailable",
+      AUTH_SECRET: "test-only-auth-secret-with-at-least-32-characters",
+    },
   });
-  t.after(() => miniflare.dispose());
-  const database = await miniflare.getD1Database("DB");
   await applyAllMigrations(database);
 
   const post = (path, body, headers) => miniflare.dispatchFetch(`${origin}${path}`, {
@@ -81,15 +64,15 @@ async function rejectedCode(response) {
 }
 
 async function useUpSignInAttempts(worker, email, headersFor) {
-  for (let attempt = 0; attempt < SIGN_IN_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < ATTEMPTS_PER_WINDOW; attempt += 1) {
     assert.equal(await rejectedCode(await worker.signIn(email, wrongPassword, headersFor(attempt))), "SIGN_IN_REJECTED");
   }
 }
 
-async function statusCounts(responses) {
+async function statusCounts(count, request) {
   const counts = {};
-  for (const respond of responses) {
-    const response = await respond();
+  for (let index = 0; index < count; index += 1) {
+    const response = await request();
     await response.arrayBuffer();
     counts[response.status] = (counts[response.status] ?? 0) + 1;
   }
@@ -100,11 +83,11 @@ test("同じ IP から Session 確認と保護 API を130回ずつ続けて呼�
   const worker = await productionWorker(t);
   const ip = "203.0.113.10";
   await worker.createVerifiedUser("steady@example.test", ip);
-  const cookie = await signedInCookie(worker, "steady@example.test", ip);
-  const repeat = (path) => Array.from({ length: SESSION_CHECKS }, () => () => worker.get(path, { cookie, "cf-connecting-ip": ip }));
+  const headers = { cookie: await signedInCookie(worker, "steady@example.test", ip), "cf-connecting-ip": ip };
 
-  assert.deepEqual(await statusCounts(repeat("/api/auth/get-session")), { 200: SESSION_CHECKS });
-  assert.deepEqual(await statusCounts(repeat("/api/v1/organizations")), { 200: SESSION_CHECKS });
+  for (const path of ["/api/auth/get-session", "/api/v1/organizations"]) {
+    assert.deepEqual(await statusCounts(SESSION_CHECKS, () => worker.get(path, headers)), { 200: SESSION_CHECKS }, path);
+  }
 });
 
 test("1人がログインの試行を使い切っても、別の IP の利用者はログインできる", async (t) => {
@@ -126,12 +109,13 @@ test("同じ IP から3回間違えると、10秒以内の4回目は正しいパ
   const fourth = await worker.signIn("guessed@example.test", password, { "cf-connecting-ip": "203.0.113.30" });
   assert.equal(await rejectedCode(fourth), "SIGN_IN_REJECTED");
   assert.equal(fourth.headers.get("set-cookie"), null);
+  await assertAuthenticated(await worker.signIn("guessed@example.test", password, { "cf-connecting-ip": "203.0.113.31" }));
 });
 
 test("2段階認証のコードも、同じ IP からの4回目は照合せずに止める", async (t) => {
   const worker = await productionWorker(t);
   const headers = { "cf-connecting-ip": "203.0.113.40" };
-  for (let attempt = 0; attempt < SIGN_IN_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < ATTEMPTS_PER_WINDOW; attempt += 1) {
     assert.equal(await rejectedCode(await worker.verifyTotp(headers)), "TWO_FACTOR_CHALLENGE_EXPIRED");
   }
   const limited = await worker.verifyTotp(headers);
@@ -151,15 +135,32 @@ test("利用者が送る転送ヘッダーを毎回変えても、ログイン�
   await worker.createVerifiedUser("spoofed@example.test", "203.0.113.50");
   let run = 0;
   await fc.assert(
-    fc.asyncProperty(fc.array(spoofedHeaders, { minLength: SIGN_IN_ATTEMPTS + 1, maxLength: SIGN_IN_ATTEMPTS + 1 }), async (spoofed) => {
+    fc.asyncProperty(fc.array(spoofedHeaders, { minLength: ATTEMPTS_PER_WINDOW + 1, maxLength: ATTEMPTS_PER_WINDOW + 1 }), async (spoofed) => {
       run += 1;
-      const headersFor = (attempt) => ({ ...spoofed[attempt], "cf-connecting-ip": `198.51.100.${run}` });
+      const headersFor = (attempt) => ({ ...spoofed[attempt], "cf-connecting-ip": `10.${(run >> 16) & 255}.${(run >> 8) & 255}.${run & 255}` });
       await useUpSignInAttempts(worker, "spoofed@example.test", headersFor);
-      const last = await worker.signIn("spoofed@example.test", password, headersFor(SIGN_IN_ATTEMPTS));
+      const last = await worker.signIn("spoofed@example.test", password, headersFor(ATTEMPTS_PER_WINDOW));
       assert.equal(await rejectedCode(last), "SIGN_IN_REJECTED");
     }),
-    { numRuns: 20, endOnFailure: true, examples: [[["1", "2", "3", "4"].map((last) => ({ "x-forwarded-for": `192.0.2.${last}` }))]] },
+    fuzzOptions({
+      numRuns: 20,
+      endOnFailure: true,
+      examples: [[["1", "2", "3", "4"].map((last) => ({ "x-forwarded-for": `192.0.2.${last}` }))]],
+    }),
   );
+  await assertAuthenticated(await worker.signIn("spoofed@example.test", password, { "cf-connecting-ip": "203.0.113.51" }));
+});
+
+test("CF-Connecting-IP がない要求は、転送ヘッダーを毎回変えても1つの枠で数える", async (t) => {
+  const worker = await productionWorker(t);
+  await worker.createVerifiedUser("no-source@example.test", "203.0.113.55");
+  const headersFor = (attempt) => ({ "x-forwarded-for": `192.0.2.${attempt + 1}` });
+
+  await useUpSignInAttempts(worker, "no-source@example.test", headersFor);
+
+  const last = await worker.signIn("no-source@example.test", password, headersFor(ATTEMPTS_PER_WINDOW));
+  assert.equal(await rejectedCode(last), "SIGN_IN_REJECTED");
+  await assertAuthenticated(await worker.signIn("no-source@example.test", password, { "cf-connecting-ip": "203.0.113.55" }));
 });
 
 test("IPv6 は同じ /64 の中でアドレスを変えても、ログインの制限をすり抜けられない", async (t) => {
