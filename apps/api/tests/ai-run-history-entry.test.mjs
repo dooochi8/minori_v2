@@ -492,8 +492,8 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   logs.length = 0;
   const outcomes = await runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z"));
   assert.deepEqual(outcomes.map(({ task, ok }) => [task, ok]), [
-    ["retention.scheduled", false], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true],
+    ["retention.scheduled", false], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true], ["retention.client_error_report_limits", true],
   ]);
   assert.match(logs.find((entry) => entry.event === "retention.scheduled").error, /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts"]);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits"]);
 });

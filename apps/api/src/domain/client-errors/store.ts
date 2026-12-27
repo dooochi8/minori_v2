@@ -36,15 +36,21 @@ function reporterHash(secret: string, userId: string): Promise<string> {
 }
 
 function reportWindowStartMs(nowEpochMs: number): number {
+  if (!Number.isSafeInteger(nowEpochMs) || nowEpochMs < 0) throw new RangeError("client error report time must be a non-negative integer");
   return Math.floor(nowEpochMs / CLIENT_ERROR_REPORT_LIMIT.windowMs) * CLIENT_ERROR_REPORT_LIMIT.windowMs;
 }
 
-function readLimitRow(result: D1Result<unknown> | undefined): { readonly windowStartMs: number; readonly requestCount: number } {
+function readLimitWindowStartMs(result: D1Result<unknown> | undefined): number {
   const row: unknown = result?.results?.[0];
-  if (!isRecord(row) || !Number.isSafeInteger(row.window_start_ms) || !Number.isSafeInteger(row.request_count)) {
+  if (!isRecord(row) || typeof row.window_start_ms !== "number" || !Number.isSafeInteger(row.window_start_ms)) {
     throw new Error("CLIENT_ERROR_REPORT_LIMIT_RESULT_INVALID");
   }
-  return { windowStartMs: Number(row.window_start_ms), requestCount: Number(row.request_count) };
+  return row.window_start_ms;
+}
+
+function retryAfterSeconds(storedWindowStartMs: number, nowEpochMs: number): number {
+  const untilWindowEndMs = Math.min(storedWindowStartMs + CLIENT_ERROR_REPORT_LIMIT.windowMs - nowEpochMs, CLIENT_ERROR_REPORT_LIMIT.windowMs);
+  return Math.max(1, Math.ceil(untilWindowEndMs / 1000));
 }
 
 export async function recordClientErrorWithinLimit(database: D1Database, input: ClientErrorRecordInput): Promise<ClientErrorRecordResult> {
@@ -70,12 +76,10 @@ export async function recordClientErrorWithinLimit(database: D1Database, input: 
            SELECT 1 FROM client_error_report_limits WHERE reporter_hash = ?5 AND window_start_ms = ?6 AND request_count <= ?7)
          ON CONFLICT (day_start_ms, source, kind, screen) DO UPDATE SET count = count + 1`,
     ).bind(dayStartMs, input.report.source, input.report.kind, input.report.screen, hash, windowStartMs, limit),
-    database.prepare("SELECT window_start_ms, request_count FROM client_error_report_limits WHERE reporter_hash = ?1").bind(hash),
+    database.prepare("SELECT window_start_ms FROM client_error_report_limits WHERE reporter_hash = ?1").bind(hash),
   ]);
-  const counter = readLimitRow(results[2]);
-  if (counter.windowStartMs === windowStartMs && counter.requestCount <= limit) return { recorded: true };
-  const retryAfterMs = counter.windowStartMs + CLIENT_ERROR_REPORT_LIMIT.windowMs - input.nowEpochMs;
-  return { recorded: false, retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) };
+  if (changedRows(results[1], "client error record") === 1) return { recorded: true };
+  return { recorded: false, retryAfterSeconds: retryAfterSeconds(readLimitWindowStartMs(results[2]), input.nowEpochMs) };
 }
 
 export async function purgeExpiredClientErrorReportLimits(
@@ -87,7 +91,8 @@ export async function purgeExpiredClientErrorReportLimits(
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("client error purge limit must be a positive integer");
   const result = await database.prepare(
     `DELETE FROM client_error_report_limits WHERE rowid IN (
-       SELECT rowid FROM client_error_report_limits WHERE window_start_ms < ?1 LIMIT ?2)`,
+       SELECT rowid FROM client_error_report_limits INDEXED BY client_error_report_limits_window_start_idx
+         WHERE window_start_ms < ?1 LIMIT ?2)`,
   ).bind(reportWindowStartMs(nowEpochMs), limit).run();
   return { clientErrorReportLimits: changedRows(result, "client error report limit purge") };
 }

@@ -16,7 +16,7 @@ export interface ClientErrorsRouterOptions {
 
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 
-function refuse(context: Context<AppEnvironment>, status: 400 | 401 | 403 | 429 | 503, code: string, message: string, headers: Record<string, string> = {}): Response {
+function refuse(context: Context<AppEnvironment>, status: 400 | 401 | 403 | 429 | 503, code: string, message: string, headers: { readonly "retry-after"?: string } = {}): Response {
   return context.json({ code, message }, status, { ...NO_STORE, ...headers });
 }
 

@@ -16,6 +16,7 @@ import {
   jstDayStartEpochMs,
   purgeExpiredClientErrorCounts,
   purgeExpiredClientErrorReportLimits,
+  recordClientErrorWithinLimit,
 } from "../dist/domain/client-errors/store.js";
 import { buildOpsOverview } from "../dist/domain/ops/overview-service.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
@@ -253,7 +254,7 @@ test("730日より前に終わった日の件数は毎時の定時処理で消�
 });
 
 const { limit: REPORT_LIMIT, windowMs: REPORT_WINDOW_MS } = CLIENT_ERROR_REPORT_LIMIT;
-const WINDOW_START = Math.floor(NOW / REPORT_WINDOW_MS) * REPORT_WINDOW_MS;
+const WINDOW_START = Date.parse("2026-12-19T03:00:00.000Z");
 
 function movableClock(start) {
   let current = start;
@@ -298,6 +299,28 @@ test("同じ利用者から1時間に上限を超えて送られた分は 429 �
   clock.set(WINDOW_START + REPORT_WINDOW_MS);
   assert.equal((await report(fixture, cookie, body)).status, 204, "次の時間帯はまた記録する");
   assert.equal(await totalCount(fixture.database), REPORT_LIMIT + 1);
+  assert.deepEqual((await limitRows(fixture.database)).map(({ window_start_ms, request_count }) => ({ window_start_ms, request_count })),
+    [{ window_start_ms: WINDOW_START + REPORT_WINDOW_MS, request_count: 1 }], "次の時間帯は1から数え直す");
+});
+
+test("上限は1時間に30回で、毎時0分（日本時間でも0分）で区切る", () => {
+  assert.deepEqual(CLIENT_ERROR_REPORT_LIMIT, { limit: 30, windowMs: 60 * 60 * 1000 });
+});
+
+test("時計が戻って前の時間帯の時刻で届いた送信は、回数が少なくても断り、Retry-After は1時間を超えない", async (t) => {
+  const clock = movableClock(WINDOW_START + REPORT_WINDOW_MS);
+  const fixture = await createFixture(t, clock.now);
+  const cookie = await signedIn(fixture, "skew792@example.test");
+  const body = { source: "render", kind: "Error", screen: "home" };
+  assert.equal((await report(fixture, cookie, body)).status, 204);
+  const before = await limitRows(fixture.database);
+
+  clock.set(WINDOW_START + REPORT_WINDOW_MS - 5);
+  const refused = await report(fixture, cookie, body);
+  assert.equal(refused.status, 429);
+  assert.equal(refused.headers.get("retry-after"), String(REPORT_WINDOW_MS / 1000));
+  assert.equal(await totalCount(fixture.database), 1, "戻った時刻の送信は件数に入れない");
+  assert.deepEqual(await limitRows(fixture.database), before, "先の時間帯の回数を書き換えない");
 });
 
 test("上限は利用者ごとに数え、ほかの利用者の送信は止めない", async (t) => {
@@ -342,8 +365,19 @@ test("形の誤った送信は上限を使わず、回数の表にも利用者�
   const user = await fixture.database.prepare("SELECT id, email FROM user WHERE email = 'shape792@example.test'").first();
   const stored = JSON.stringify(rows);
   assert.ok(!stored.includes(user.id) && !stored.includes(user.email), "利用者 ID とメールを残さない");
-  const migration = await readFile(new URL("../../../packages/db/drizzle/0038_client-error-report-limits.sql", import.meta.url), "utf8");
-  assert.ok(!/user_id|organization_id|email/iu.test(migration), "利用者・園の列を作らない");
+  const columns = (await fixture.database.prepare("SELECT name FROM pragma_table_info('client_error_report_limits') ORDER BY cid").all()).results;
+  assert.deepEqual(columns.map((column) => column.name), ["reporter_hash", "window_start_ms", "request_count"], "利用者・園の列を持たない");
+});
+
+test("鍵が短いときや時刻が不正なときは記録せずに失敗する", async (t) => {
+  const { database } = await createMigratedLocalStorage(t, "client-error-limits-key");
+  const input = { report: { source: "render", kind: "Error", screen: "home" }, userId: "user-792", secret, nowEpochMs: WINDOW_START };
+  await assert.rejects(recordClientErrorWithinLimit(database, { ...input, secret: "x".repeat(31) }), /CLIENT_ERROR_REPORTER_KEY_UNAVAILABLE/u);
+  await assert.rejects(recordClientErrorWithinLimit(database, { ...input, userId: "" }), /CLIENT_ERROR_REPORTER_KEY_UNAVAILABLE/u);
+  await assert.rejects(recordClientErrorWithinLimit(database, { ...input, nowEpochMs: Number.NaN }), RangeError);
+  assert.deepEqual(await counts(database), []);
+  assert.deepEqual(await limitRows(database), []);
+  assert.deepEqual(await recordClientErrorWithinLimit(database, input), { recorded: true });
 });
 
 test("回数の表が使えないときは 503 を返し、件数も記録しない", async (t) => {
@@ -379,8 +413,9 @@ test("終わった時間帯の回数は毎時の定時処理で消し、今の�
   t.mock.method(console, "info", (line) => logs.push(JSON.parse(line)));
   await runScheduledRetention({ DB: database, FILES: {} }, WINDOW_START + 1);
   assert.deepEqual((await limitRows(database)).map((row) => row.reporter_hash), [hash("c")]);
-  const logged = logs.find((entry) => entry.event === "retention.client_error_counts");
-  assert.equal(logged.clientErrorReportLimits, 1);
+  assert.deepEqual(logs.find((entry) => entry.event === "retention.client_error_report_limits"), {
+    event: "retention.client_error_report_limits", clientErrorReportLimits: 1,
+  });
 });
 
 test("回数の表の CHECK は 64桁の16進数の鍵と正の回数だけを受ける", async (t) => {

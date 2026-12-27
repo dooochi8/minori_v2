@@ -22,9 +22,7 @@ export async function runScheduledRetention(bindings: Pick<CloudflareBindings, "
     await runLoggedScheduledTask("retention.feedback_snapshots", () => purgeExpiredFeedbackSnapshots(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("account_deletion.purge", () => purgeAccountDeletions(bindings, scheduledTime)),
     await runLoggedScheduledTask("retention.usage_audit_logs", () => purgeExpiredUsageAndAuditLogs(bindings.DB, scheduledTime)),
-    await runLoggedScheduledTask("retention.client_error_counts", async () => ({
-      ...await purgeExpiredClientErrorCounts(bindings.DB, scheduledTime),
-      ...await purgeExpiredClientErrorReportLimits(bindings.DB, scheduledTime),
-    })),
+    await runLoggedScheduledTask("retention.client_error_counts", () => purgeExpiredClientErrorCounts(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.client_error_report_limits", () => purgeExpiredClientErrorReportLimits(bindings.DB, scheduledTime)),
   ];
 }
