@@ -362,6 +362,7 @@
 | 2026-12-27 | HIRANO-780 | underspecified-verdict-rules | SSE 切断の測定が、一部のパターンや1回だけ回したときも合格と書いていた（Opus レビュー） | 文章のみ: 判定に要る母数は測定ごとに違い、型や lint で一般に書けない |
 | 2026-12-27 | HIRANO-780 | teardown-before-handle | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
 | 2026-12-27 | HIRANO-780 | secret-literal | 検証の文書に開発環境の固定 URL（アカウントのサブドメインを含む workers.dev）を書き、既存の public-repo-hygiene の試験が止めた | ルール化 #396 |
+| 2026-12-27 | HIRANO-780 | fault-injector-drops-data | SSE 切断の中継が、frame を書いた直後に接続を閉じていたため、Chromium が届いた frame をページに渡さないことがあり、クライアントの cursor の誤りに見えていた（HIRANO-804 の測り直し）。閉じる前に 50ms 置き、間隔を見る試験を足した | 一回限り |
 
 ## 集計できていない範囲
 
