@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { acceptInvitation, invitationHistoryRow, openMembers, sendInvitation } from "./support/invitations.mjs";
+import { acceptInvitation, gardenStatusAfterLoad, invitationHistoryRow, openInvitation, openMembers, pressAccept, sendInvitation } from "./support/invitations.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "invitation", "home"];
@@ -66,13 +66,23 @@ export default async function gardenInvitationRefusals({ page, run, step, login,
   await logout();
 
   await signIn(invitee);
-  const first = await acceptInvitation(page, inviteeLink);
-  expect(first >= 200 && first < 300, `招待先本人の受け入れは2xxのはず: ${first}`);
-  await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
-  const again = await acceptInvitation(page, inviteeLink);
+  await openInvitation(page, inviteeLink);
+  const beforeOtherTab = await gardenStatusAfterLoad(page);
+  expect(beforeOtherTab?.includes("所属する園がありません") === true, `受け入れ前は所属がない札が出るはず: ${beforeOtherTab}`);
+  const otherTab = await page.context().newPage();
+  try {
+    const first = await acceptInvitation(otherTab, inviteeLink);
+    expect(first >= 200 && first < 300, `招待先本人の受け入れは2xxのはず: ${first}`);
+    await otherTab.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
+  } finally {
+    await otherTab.close();
+  }
+  const again = await pressAccept(page);
   expect(again === 409, `受け入れ済みの招待の受け入れ直しは 409 のはず: ${again}`);
   await page.getByRole("alert").filter({ hasText: ALREADY_MEMBER }).waitFor();
-  await step("受け入れた後に同じ招待リンクをもう一度受け入れる → 409、案内「この園にはすでに参加しています。」", { screen: "invitation" });
+  const notice = await gardenStatusAfterLoad(page);
+  expect(notice === null, `参加済みの案内で園の札が残った: ${notice}`);
+  await step("別のタブで受け入れた招待を、受け入れ前に開いていた画面で受け入れ直す → 409、案内「この園にはすでに参加しています。」、所属がない札が消える", { screen: "invitation" });
   await logout();
 
   await signIn(admin);

@@ -34,13 +34,15 @@ function InvitationCard({
   token,
   userId,
   onSessionRecheck,
+  onMembershipConfirmed,
 }: {
   invitationId: string;
   token: string;
   userId: string;
   onSessionRecheck: () => void;
+  onMembershipConfirmed: () => void;
 }) {
-  const acceptance = useInvitationAcceptance(invitationId, token, userId, onSessionRecheck);
+  const acceptance = useInvitationAcceptance(invitationId, token, userId, { onSessionRecheck, onMembershipConfirmed });
   const state = acceptance.state;
   return (
     <section className="invitation-card" aria-labelledby="invitation-title">
@@ -149,6 +151,7 @@ export default function Invitation() {
           invitationId={invitationId}
           token={token}
           userId={user.id}
+          onMembershipConfirmed={gardens.revalidate}
           onSessionRecheck={() => {
             if (
               revision.current === fragment?.revision &&
