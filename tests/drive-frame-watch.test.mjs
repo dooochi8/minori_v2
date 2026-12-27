@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -13,17 +16,21 @@ function fakeBrowser() {
   let queue = [];
   const moves = [];
   const disposed = [];
-  const resizeListeners = [];
+  let resizeListeners = [];
   const initScripts = [];
   const moving = () => moves.some(({ from, until }) => now >= from && now < until);
-  const context = vm.createContext({
-    document: { querySelectorAll: () => [{}] },
-    getComputedStyle: () => ({ transform: moving() ? "matrix(1, 0, 0, 1, 0, 12)" : "none" }),
-    requestAnimationFrame: (callback) => { queue.push(callback); },
-    performance: { now: () => now },
-    addEventListener: (type, listener) => { if (type === "resize") resizeListeners.push(listener); },
-  });
-  context.window = vm.runInContext("this", context);
+  const newDocument = () => {
+    const created = vm.createContext({
+      document: { querySelectorAll: () => [{}] },
+      getComputedStyle: () => ({ transform: moving() ? "matrix(1, 0, 0, 1, 0, 12)" : "none" }),
+      requestAnimationFrame: (callback) => { queue.push(callback); },
+      performance: { now: () => now },
+      addEventListener: (type, listener) => { if (type === "resize") resizeListeners.push(listener); },
+    });
+    created.window = vm.runInContext("this", created);
+    return created;
+  };
+  let context = newDocument();
   const inPage = (pageFunction, value) => {
     context.pageArgument = value;
     return vm.runInContext(`(${pageFunction})(pageArgument)`, context);
@@ -36,9 +43,13 @@ function fakeBrowser() {
   };
   const handles = new WeakSet();
   const handleFor = (value) => {
+    const owner = context;
     const handle = {
       value,
-      evaluate: async (pageFunction) => inPage(pageFunction, value),
+      evaluate: async (pageFunction) => {
+        if (owner !== context) throw new Error("Execution context was destroyed");
+        return inPage(pageFunction, value);
+      },
       dispose: async () => { disposed.push(handle); },
     };
     handles.add(handle);
@@ -62,6 +73,12 @@ function fakeBrowser() {
     now: () => now,
     initScripts: () => initScripts.length,
     resize: () => { for (const listener of resizeListeners) listener(); },
+    reload: () => {
+      queue = [];
+      resizeListeners = [];
+      context = newDocument();
+      for (const script of initScripts) inPage(script);
+    },
     pendingFrames: () => queue.length,
     disposedCount: () => disposed.length,
     advance: (ms) => { for (let spent = 0; spent < ms; spent += FRAME_MS) step(); },
@@ -164,8 +181,48 @@ test("幅の resize の直後は、motion が並べ替えの動きを止める�
   await watchFramesAround(browser.page, OPTIONS, async () => {
     actedAt = browser.now();
   });
+  assert.ok(actedAt - resizedAt > MOTION_RESIZE_BLOCK_MS + 2 * FRAME_MS, `${actedAt - resizedAt}ms`);
+  assert.ok(actedAt - resizedAt <= MOTION_RESIZE_BLOCK_MS + 3 * FRAME_MS, `${actedAt - resizedAt}ms`);
+});
+
+test("再読み込みの後も、新しい文書で resize を記録して待つ", async () => {
+  const browser = await recordingBrowser();
+  browser.reload();
+  browser.resize();
+  const resizedAt = browser.now();
+  let actedAt = null;
+  await watchFramesAround(browser.page, OPTIONS, async () => {
+    actedAt = browser.now();
+  });
   assert.ok(actedAt - resizedAt > MOTION_RESIZE_BLOCK_MS, `${actedAt - resizedAt}ms`);
-  assert.ok(actedAt - resizedAt <= MOTION_RESIZE_BLOCK_MS + FRAME_MS, `${actedAt - resizedAt}ms`);
+});
+
+test("見張りの間に resize があったら、動かなかったと決めずに理由を添えて止まる", async () => {
+  const browser = await recordingBrowser();
+  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => {
+    browser.advance(50);
+    browser.resize();
+  }), /見張りの間に幅の resize があった/u);
+  assert.equal(browser.disposedCount(), 1);
+});
+
+test("操作の中で文書が替わって反映の印を付けられなくても、操作の例外を返す", async () => {
+  const browser = await recordingBrowser();
+  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => {
+    browser.reload();
+    throw new Error("移動して押せなかった");
+  }), /移動して押せなかった/u);
+});
+
+test("待つ時間は、入っている motion が resize の後に並べ替えを止める時間と同じ", async () => {
+  const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
+  const motionRequire = createRequire(clientRequire.resolve("motion"));
+  const motionDomEntry = motionRequire.resolve("motion-dom");
+  const motionDomRoot = motionDomEntry.slice(0, motionDomEntry.lastIndexOf(`${path.sep}dist${path.sep}`));
+  const source = await readFile(path.join(motionDomRoot, "dist/es/projection/node/create-projection-node.mjs"), "utf8");
+  const blocks = [...source.matchAll(/delay\(resizeUnblockUpdate, (\d+)\)/gu)].map((match) => Number(match[1]));
+  assert.deepEqual(blocks, [MOTION_RESIZE_BLOCK_MS], "motion-dom の resize で並べ替えを止める作りが変わった。support/frame-watch.mjs の待ちを見直す");
+  assert.match(source, /this\.root\.updateBlockedByResize = true;/u);
 });
 
 test("resize がなければ、待たずに操作する", async () => {

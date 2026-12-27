@@ -1,4 +1,5 @@
 export const MOTION_RESIZE_BLOCK_MS = 250;
+const MOTION_UNBLOCK_FRAMES_MS = 2 * (1000 / 60);
 
 function recordResizes() {
   window.driveLastResizeAt ??= Number.NEGATIVE_INFINITY;
@@ -13,12 +14,12 @@ export async function recordResizesForFrameWatch(page) {
 async function waitPastResizeBlock(page) {
   const recording = await page.evaluate(() => typeof window.driveLastResizeAt === "number");
   if (!recording) throw new Error("見張りの前に recordResizesForFrameWatch(page) を呼ぶ。motion は幅の resize の後しばらく並べ替えの動きを止める");
-  await page.waitForFunction((blockMs) => performance.now() - window.driveLastResizeAt > blockMs, MOTION_RESIZE_BLOCK_MS);
+  await page.waitForFunction((blockMs) => performance.now() - window.driveLastResizeAt > blockMs, MOTION_RESIZE_BLOCK_MS + MOTION_UNBLOCK_FRAMES_MS);
 }
 
 async function startFrameWatch(page, { selector, limitMs, quietMs, restFrames }) {
   return page.evaluateHandle(({ selector, limitMs, quietMs, restFrames }) => {
-    const watch = { frames: [], done: false, armedAt: null };
+    const watch = { frames: [], done: false, armedAt: null, startedAt: performance.now() };
     let start = null;
     let firstMove = null;
     let rest = 0;
@@ -43,19 +44,30 @@ async function startFrameWatch(page, { selector, limitMs, quietMs, restFrames })
   }, { selector, limitMs, quietMs, restFrames });
 }
 
+async function runAndArm(watch, act) {
+  let failure = null;
+  try {
+    await act();
+  } catch (error) {
+    failure = { error };
+  }
+  await watch.evaluate((state) => { state.armedAt = performance.now(); }).catch((error) => {
+    if (failure === null) throw error;
+  });
+  if (failure !== null) throw failure.error;
+}
+
 export async function watchFramesAround(page, options, act) {
   await waitPastResizeBlock(page);
   const watch = await startFrameWatch(page, options);
   try {
-    try {
-      await act();
-    } finally {
-      await watch.evaluate((state) => { state.armedAt = performance.now(); });
-    }
+    await runAndArm(watch, act);
     await page.waitForFunction((state) => state.done, watch);
-    return await watch.evaluate((state) => state.frames);
+    const { frames, resizedDuringWatch } = await watch.evaluate((state) => ({ frames: state.frames, resizedDuringWatch: window.driveLastResizeAt >= state.startedAt }));
+    if (resizedDuringWatch) throw new Error("見張りの間に幅の resize があった。motion が並べ替えの動きを止めるので、操作の中で画面の大きさを変えない（全画面の step も撮らない）");
+    return frames;
   } finally {
-    await watch.dispose();
+    await watch.dispose().catch(() => undefined);
   }
 }
 
