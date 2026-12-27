@@ -11,6 +11,7 @@ const SCREENS = [
     field: /^配役の希望/u,
     value: "たろうくんをうさぎ役にしたい",
     kinds: ["名前"],
+    shown: ["名前らしい文字があります（●●●くん）"],
     raw: ["たろう"],
   },
   {
@@ -20,6 +21,7 @@ const SCREENS = [
     field: /^素材/u,
     value: "〒100-0001 東京都千代田区千代田1-1 の公園で拾った落ち葉",
     kinds: ["郵便番号", "住所"],
+    shown: ["郵便番号らしい文字があります（〒●●●-●●●●）", "住所らしい文字があります（●●●●●●●●●●●-●）"],
     raw: ["100-0001", "千代田区千代田1-1"],
   },
   {
@@ -29,6 +31,7 @@ const SCREENS = [
     field: /^今年のエピソード/u,
     value: "山田花子ちゃんは090-1234-5678のお家の子で、友だちに優しく声をかけていた。",
     kinds: ["名前", "電話番号"],
+    shown: ["名前らしい文字があります（●●●●ちゃん）", "電話番号らしい文字があります（●●●-●●●●-●●●●）"],
     raw: ["山田花子", "090-1234-5678", "1234"],
   },
   {
@@ -36,8 +39,9 @@ const SCREENS = [
     path: "/ai/nurie",
     inputHeading: "ぬりえの題材を入力",
     field: /^テーマ/u,
-    value: "さくらちゃんの好きなぞう",
+    value: "さくらちゃんの好きなぞうさんとライオンくん",
     kinds: ["名前"],
+    shown: ["名前らしい文字があります（●●●ちゃん）"],
     raw: ["さくら"],
   },
   {
@@ -47,6 +51,7 @@ const SCREENS = [
     field: /^内容/u,
     value: "hanako.yamada@example.jp に送る園庭の大きな木",
     kinds: ["メールアドレス"],
+    shown: ["メールアドレスらしい文字があります（●●●●●●.●●●●●●@●●●●●●●.●●）"],
     raw: ["hanako", "yamada", "example"],
   },
 ];
@@ -81,9 +86,8 @@ export default async function aiComposePrivacyHints({ page, step, login, signedI
     await page.getByRole("heading", { name: "個人情報の確認", exact: true }).waitFor();
     const hints = page.locator(hintsId);
     await hints.waitFor();
-    const items = await hints.getByRole("listitem").allTextContents();
-    const headings = items.map((item) => item.replace(/（.*$/u, ""));
-    expect(JSON.stringify(headings) === JSON.stringify(target.kinds.map((kind) => `${kind}らしい文字があります`)), `${target.screen}: 案内は ${target.kinds.join("・")} のはず: ${JSON.stringify(items)}`);
+    const visible = await hints.getByRole("listitem").evaluateAll((items) => items.map((item) => [...item.childNodes].filter((node) => !node.classList?.contains("sr-only")).map((node) => node.textContent).join("")));
+    expect(JSON.stringify(visible) === JSON.stringify(target.shown), `${target.screen}: 案内は ${JSON.stringify(target.shown)} のはず: ${JSON.stringify(visible)}`);
     const shown = await hints.textContent();
     for (const raw of target.raw) expect(!shown.includes(raw), `${target.screen}: 見つかった部分は伏せて示すはず（${raw} が見えている）: ${shown}`);
     const confirm = privacyCard.getByRole("button", { name: "確認して続ける", exact: true });
