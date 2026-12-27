@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import vm from "node:vm";
 
-import { watchFramesAround, watchFramesIdle } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
+import { MOTION_RESIZE_BLOCK_MS, recordResizesForFrameWatch, watchFramesAround, watchFramesIdle } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
 
 const FRAME_MS = 16;
 const MAX_FRAMES = 1000;
@@ -10,15 +11,22 @@ const OPTIONS = { selector: ".cell", limitMs: 1500, quietMs: 300, restFrames: 3 
 function fakeBrowser() {
   let now = 0;
   let queue = [];
-  let movingFrom = Number.POSITIVE_INFINITY;
-  let movingUntil = Number.NEGATIVE_INFINITY;
-  const element = {};
-  const globals = {
-    window: {},
-    document: { querySelectorAll: () => [element] },
-    getComputedStyle: () => ({ transform: now >= movingFrom && now < movingUntil ? "matrix(1, 0, 0, 1, 0, 12)" : "none" }),
+  const moves = [];
+  const disposed = [];
+  const resizeListeners = [];
+  const initScripts = [];
+  const moving = () => moves.some(({ from, until }) => now >= from && now < until);
+  const context = vm.createContext({
+    document: { querySelectorAll: () => [{}] },
+    getComputedStyle: () => ({ transform: moving() ? "matrix(1, 0, 0, 1, 0, 12)" : "none" }),
     requestAnimationFrame: (callback) => { queue.push(callback); },
     performance: { now: () => now },
+    addEventListener: (type, listener) => { if (type === "resize") resizeListeners.push(listener); },
+  });
+  context.window = vm.runInContext("this", context);
+  const inPage = (pageFunction, value) => {
+    context.pageArgument = value;
+    return vm.runInContext(`(${pageFunction})(pageArgument)`, context);
   };
   const step = () => {
     now += FRAME_MS;
@@ -26,24 +34,25 @@ function fakeBrowser() {
     queue = [];
     for (const callback of callbacks) callback(now);
   };
-  const withGlobals = (run) => {
-    const saved = Object.fromEntries(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-    for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-    try {
-      return run();
-    } finally {
-      for (const [name, descriptor] of Object.entries(saved)) {
-        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-        else delete globalThis[name];
-      }
-    }
+  const handles = new WeakSet();
+  const handleFor = (value) => {
+    const handle = {
+      value,
+      evaluate: async (pageFunction) => inPage(pageFunction, value),
+      dispose: async () => { disposed.push(handle); },
+    };
+    handles.add(handle);
+    return handle;
   };
   const page = {
-    evaluate: async (pageFunction, argument) => withGlobals(() => pageFunction(argument)),
-    waitForFunction: async (predicate) => {
+    addInitScript: async (script) => { initScripts.push(script); },
+    evaluate: async (pageFunction, argument) => inPage(pageFunction, argument),
+    evaluateHandle: async (pageFunction, argument) => handleFor(inPage(pageFunction, argument)),
+    waitForFunction: async (predicate, argument) => {
+      const value = handles.has(argument) ? argument.value : argument;
       for (let frame = 0; frame < MAX_FRAMES; frame += 1) {
-        if (withGlobals(predicate)) return;
-        withGlobals(step);
+        if (inPage(predicate, value)) return;
+        step();
       }
       throw new Error(`${MAX_FRAMES} フレームたっても見張りが終わらない`);
     },
@@ -51,51 +60,64 @@ function fakeBrowser() {
   return {
     page,
     now: () => now,
-    advance: (ms) => withGlobals(() => { for (let spent = 0; spent < ms; spent += FRAME_MS) step(); }),
-    moveFor: (delayMs, durationMs) => { movingFrom = now + delayMs; movingUntil = movingFrom + durationMs; },
+    initScripts: () => initScripts.length,
+    resize: () => { for (const listener of resizeListeners) listener(); },
+    pendingFrames: () => queue.length,
+    disposedCount: () => disposed.length,
+    advance: (ms) => { for (let spent = 0; spent < ms; spent += FRAME_MS) step(); },
+    moveFor: (delayMs, durationMs) => { moves.push({ from: now + delayMs, until: now + delayMs + durationMs }); },
   };
 }
 
-test("操作の反映に見張りの静けさの幅より長くかかっても、反映の後の動きを数える", async () => {
+const movedCount = (frames) => frames.filter((frame) => frame.moved).length;
+
+async function recordingBrowser() {
   const browser = fakeBrowser();
+  await recordResizesForFrameWatch(browser.page);
+  return browser;
+}
+
+test("操作の反映に見張りの静けさの幅より長くかかっても、反映の後の動きを数える", async () => {
+  const browser = await recordingBrowser();
   const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
     browser.advance(400);
     browser.moveFor(50, 200);
   });
-  assert.ok(frames.filter((frame) => frame.moved).length >= 3, JSON.stringify(frames.at(-1)));
+  assert.ok(movedCount(frames) >= 3, `動いたフレーム ${movedCount(frames)}`);
   assert.equal(frames.at(-1).moved, false);
 });
 
 test("操作の反映に見張りの上限より長くかかっても、上限は反映の後から数える", async () => {
-  const browser = fakeBrowser();
+  const browser = await recordingBrowser();
   const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
     browser.advance(1600);
     browser.moveFor(50, 200);
   });
-  assert.ok(frames.filter((frame) => frame.moved).length >= 3, JSON.stringify(frames.at(-1)));
+  assert.ok(movedCount(frames) >= 3, `動いたフレーム ${movedCount(frames)}`);
 });
 
 test("反映の後に動かなければ、反映から静けさの幅がたったところで動かなかったとして終わる", async () => {
-  const browser = fakeBrowser();
+  const browser = await recordingBrowser();
   let armedAt = null;
   const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
     browser.advance(400);
     armedAt = browser.now();
   });
-  assert.equal(frames.filter((frame) => frame.moved).length, 0);
+  assert.equal(movedCount(frames), 0);
   assert.ok(browser.now() - armedAt >= OPTIONS.quietMs);
   assert.ok(browser.now() - armedAt < OPTIONS.quietMs + 2 * FRAME_MS, `${browser.now() - armedAt}ms`);
 });
 
-test("操作のない見張りは、始めてから静けさの幅で終わる", async () => {
-  const browser = fakeBrowser();
+test("操作を待たない見張りは、静けさの幅だけ見て動かなかったとして終わる", async () => {
+  const browser = await recordingBrowser();
   const frames = await watchFramesIdle(browser.page, OPTIONS);
-  assert.equal(frames.filter((frame) => frame.moved).length, 0);
+  assert.equal(movedCount(frames), 0);
+  assert.ok(browser.now() >= OPTIONS.quietMs);
   assert.ok(browser.now() < OPTIONS.quietMs + 2 * FRAME_MS, `${browser.now()}ms`);
 });
 
 test("止まらない動きは、反映から上限がたったところで終わり、最後のフレームが動いたままになる", async () => {
-  const browser = fakeBrowser();
+  const browser = await recordingBrowser();
   let armedAt = null;
   const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
     browser.advance(400);
@@ -105,4 +127,59 @@ test("止まらない動きは、反映から上限がたったところで終�
   assert.equal(frames.at(-1).moved, true);
   assert.ok(browser.now() - armedAt >= OPTIONS.limitMs);
   assert.ok(browser.now() - armedAt < OPTIONS.limitMs + 2 * FRAME_MS, `${browser.now() - armedAt}ms`);
+});
+
+test("操作の反映を待つ間に動いて止まった動きも数え、反映の直後に終わる", async () => {
+  const browser = await recordingBrowser();
+  let armedAt = null;
+  const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
+    browser.moveFor(32, 200);
+    browser.advance(500);
+    armedAt = browser.now();
+  });
+  assert.ok(movedCount(frames) >= 3, `動いたフレーム ${movedCount(frames)}`);
+  assert.equal(frames.at(-1).moved, false);
+  assert.ok(browser.now() - armedAt <= FRAME_MS, `${browser.now() - armedAt}ms`);
+});
+
+test("操作が投げたら、その例外を返し、見張りは反映の扱いで上限までに止まる", async () => {
+  const browser = await recordingBrowser();
+  browser.moveFor(0, Number.POSITIVE_INFINITY);
+  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => {
+    browser.advance(100);
+    throw new Error("押せなかった");
+  }), /押せなかった/u);
+  assert.equal(browser.disposedCount(), 1);
+  browser.advance(OPTIONS.limitMs + 2 * FRAME_MS);
+  assert.equal(browser.pendingFrames(), 0);
+});
+
+test("幅の resize の直後は、motion が並べ替えの動きを止める間を待ってから操作する", async () => {
+  const browser = await recordingBrowser();
+  assert.equal(browser.initScripts(), 1);
+  browser.advance(100);
+  browser.resize();
+  const resizedAt = browser.now();
+  let actedAt = null;
+  await watchFramesAround(browser.page, OPTIONS, async () => {
+    actedAt = browser.now();
+  });
+  assert.ok(actedAt - resizedAt > MOTION_RESIZE_BLOCK_MS, `${actedAt - resizedAt}ms`);
+  assert.ok(actedAt - resizedAt <= MOTION_RESIZE_BLOCK_MS + FRAME_MS, `${actedAt - resizedAt}ms`);
+});
+
+test("resize がなければ、待たずに操作する", async () => {
+  const browser = await recordingBrowser();
+  let actedAt = null;
+  await watchFramesAround(browser.page, OPTIONS, async () => {
+    actedAt = browser.now();
+  });
+  assert.equal(actedAt, 0);
+});
+
+test("resize を記録していない見張りは、操作の前に理由を添えて止まる", async () => {
+  const browser = fakeBrowser();
+  let acted = false;
+  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => { acted = true; }), /recordResizesForFrameWatch/u);
+  assert.equal(acted, false);
 });

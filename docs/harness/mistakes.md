@@ -342,7 +342,8 @@
 | 2026-12-26 | HIRANO-803 | uneven-message-constants | 定期処理で AI の実行だけが別の記録経路を通り、失敗の event 名・重大度が他の処理と揃っていなかった（thermos のレビュー）。全処理を runLoggedScheduledTask に揃えた | 文章のみ: 同じ種類の出力の持ち方が揃っているかは意味で決まり、静的に照合できない。共通の関数を通すことで揃える |
 | 2026-12-26 | HIRANO-803 | incomplete-event-coverage | 「実行ごとに必ず1行」としたのに、メンテナンス中に止めた実行では scheduled_run が出ず、来ないことを条件に通知すると誤報になる（thermos のレビュー）。outcome skipped の行を出すようにした | 記録 |
 | 2026-12-26 | HIRANO-803 | inflight-request-shared | /api/health の使い回しで、確かめている最中の Promise を別の要求と共有していたため、最初の要求が取り消されると I/O とタイマーが止まり、続く要求が時間の上限なしで待ちうる（修正の再レビュー、Opus）。確かめ終えた値だけを使い回すようにし、試験を続けて呼ぶ形に変えた | 記録 |
-| 2026-12-27 | HIRANO-789 | quiet-window-before-action | drive の home-bento が「動かなかった」と決める 300ms と上限の 1500ms を見張りの開始から数え、クリックの反映が遅い CI ではカードが動く前に見張りが終わった（CI で1回）。見張りを support/frame-watch.mjs にまとめ、どちらも操作の反映の後から数える。クリックの前に 400ms 待たせる変異で、元の形は同じ失敗、直した形は成功を drive で確認し、時計を進める単体試験を足した | 記録 |
+| 2026-12-27 | HIRANO-789 | quiet-window-before-action | drive の home-bento が「動かなかった」と決める 300ms と上限の 1500ms を見張りの開始から数え、クリックの反映が遅い CI ではカードが動く前に見張りが終わった。クリックの前に 400ms 待たせる変異で、元の形は同じ失敗（3/3）、直した形は成功。見張りを support/frame-watch.mjs にまとめ、どちらも操作の反映の後から数える | 記録 |
+| 2026-12-27 | HIRANO-789 | resize-blocks-layout-motion | 直した後も「動いたフレーム 0」が約50回に2回出た。drive の全画面スクショが resize を起こし、motion はその後 250ms（または次の更新まで）並べ替えの動きを止めて並びだけ変える（motion に印を入れて確認）。全画面スクショ直後の操作80回で、待たない形は7回動かず、resize から 250ms を待つ形は0回。frame-watch が resize の記録を必須にし、操作の前に待つ | 記録 |
 
 ## 集計できていない範囲
 
