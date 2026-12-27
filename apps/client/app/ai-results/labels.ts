@@ -1,4 +1,5 @@
 import { AI_APPS } from "../app-shell-model";
+import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
 
 import type { AiRunPageError } from "./hooks";
 import type { AiRunRecord, AiRunStatus } from "./model";
@@ -41,6 +42,7 @@ export function historyErrorTitle(reason: AiRunPageError): string {
   switch (reason) {
     case "forbidden": return "この園のAI結果を表示できません";
     case "unauthorized": return "ログインの有効期限が切れています";
+    case "consent_required": return TERMS_CONSENT_REQUIRED_COPY.title;
     case "unavailable": return "AI結果に接続できません";
     case "identity_mismatch": return "現在の園・アカウントとこの結果が一致しません";
     case "identity_unavailable":

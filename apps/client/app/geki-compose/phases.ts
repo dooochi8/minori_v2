@@ -1,6 +1,6 @@
 import { parseGekiHeadcount, parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
 
-export type GekiCheckPhase = "input" | "privacy" | "confirmed";
+import { editedComposeCheck, type ComposeCheckError, type ComposeCheckState } from "../compose-check.js";
 
 export interface GekiInputDraft {
   readonly grade: string;
@@ -11,10 +11,7 @@ export interface GekiInputDraft {
   readonly notes: string;
 }
 
-export interface GekiCheckState {
-  readonly phase: GekiCheckPhase;
-  readonly error: string | null;
-}
+export type GekiCheckState = ComposeCheckState<GekiInputField>;
 
 export type GekiCheckAction =
   | { readonly type: "edit" }
@@ -24,7 +21,7 @@ export type GekiCheckAction =
 
 export type GekiInputCheck =
   | { readonly kind: "accepted"; readonly value: GekiInput }
-  | { readonly kind: "rejected"; readonly message: string };
+  | { readonly kind: "rejected"; readonly error: ComposeCheckError<GekiInputField> };
 
 export function createGekiInputDraft(): GekiInputDraft {
   return { grade: "", theme: "", childrenCount: "", scriptLength: "", castRequest: "", notes: "" };
@@ -62,16 +59,16 @@ export function checkGekiInput(draft: GekiInputDraft): GekiInputCheck {
     cast_request: draft.castRequest,
     notes: draft.notes,
   });
-  return parsed.kind === "accepted" ? parsed : { kind: "rejected", message: fieldMessage(parsed.field) };
+  return parsed.kind === "accepted" ? parsed : { kind: "rejected", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
 }
 
 export function reduceGekiCheck(state: GekiCheckState, action: GekiCheckAction): GekiCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") return state.phase === "input" ? state : { phase: "input", error: null };
   if (action.type === "continue") {
     if (state.phase !== "input") return state;
     const checked = checkGekiInput(action.draft);
-    return checked.kind === "rejected" ? { phase: "input", error: checked.message } : { phase: "privacy", error: null };
+    return checked.kind === "rejected" ? { phase: "input", error: checked.error } : { phase: "privacy", error: null };
   }
   return state.phase === "privacy" ? { phase: "confirmed", error: null } : state;
 }

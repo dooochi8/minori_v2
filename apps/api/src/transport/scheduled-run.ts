@@ -7,6 +7,7 @@ export const SCHEDULED_TASKS = [
   "retention.feedback_snapshots",
   "account_deletion.purge",
   "retention.usage_audit_logs",
+  "retention.client_error_counts",
   "ai_dispatch",
 ] as const;
 
