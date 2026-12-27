@@ -8,6 +8,7 @@
 
 ## Changes
 
+- 指摘の台帳（`docs/harness/mistakes.md`）: この説明を、足した行の分類キー（例 `raw-timer`。複数はカンマ区切り）か、直した指摘がなければ「なし」に置き換える。レビューで指摘を直したら書き直す
 
 ## Out of scope
 

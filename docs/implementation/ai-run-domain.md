@@ -62,7 +62,7 @@ HIRANO-566 で、履歴一覧（04の `listRuns`）は任意の `feature`（`mai
 
 既存 `GET /api/v1/ai-runs/:runId` の結果projectionには、クライアントがserver responseの `organizationId`・`userId`・`featureId` を期待値と照合できるよう主体識別子を含める。状態と確定本文は既存read repository／SSE契約を使い、本文は `succeeded && settled` の確定GETだけを正本とする。本文保持期限切れは `result: null` の明示状態として表示し、row欠損やscope不一致を期限切れへ読み替えない。
 
-`apps/client/app/routes/runs.tsx` と `routes/run.tsx` は、現在所属園のbounded履歴を主導線にして詳細へ遷移する。詳細URLの園IDは取得済みmembershipと照合し、Session変更・園変更・遅い旧応答はAbortControllerとattempt guardで適用しない。SSEはallowlistされた状態イベントのみを観測し、409 cursorはbounded retryとGET再同期で処理する。イベントから本文を推測せず、入力・本文・TokenをStorageやログへ保存しない。queued／running／streaming／精算待ち／succeeded／failed／cancelled／期限切れ／401／403／404／503を画面上で明示し、実行開始、Provider、Queue、課金はこのread sliceから発火しない。
+`apps/client/app/routes/runs.tsx` と `routes/run.tsx` は、現在所属園のbounded履歴を主導線にして詳細へ遷移する。詳細URLの園IDは取得済みmembershipと照合し、Session変更・園変更・遅い旧応答はAbortControllerとattempt guardで適用しない。SSEはallowlistされた状態イベントのみを観測し、通信の失敗・途中の切断・502〜504では、最後に受け取ったcursorから再接続する。新しいイベントのない再接続が90回（待ちは250・500・1000・2000ms、約3分）続くと観測を終え、終端の後と観測の終わりには認可済みGETで最終結果を確かめる。オフラインの間の失敗は数えない。409 cursorはGET再同期のあと先頭から読み直し、3回続けば観測を終える。イベントから本文を推測せず、入力・本文・TokenをStorageやログへ保存しない。queued／running／streaming／精算待ち／succeeded／failed／cancelled／期限切れ／401／403／404／503を画面上で明示し、実行開始、Provider、Queue、課金はこのread sliceから発火しない。
 
 履歴readと結果画面は親Appへ接続済みで、実Cookie結合とローカル画面の確認範囲は `docs/verification/wave9-local-ui.md` に記録する。実Provider・実Queue・remote D1、結果本文のpurge job、実環境でのSSE再接続率、生成入力画面と実Providerを伴う公開環境への配置は未実施であり、local D1と合成fixtureの検証範囲を超える。
 
