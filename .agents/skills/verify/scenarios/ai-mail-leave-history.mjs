@@ -4,12 +4,12 @@ export const screens = ["mail", "home"];
 const ORIGINAL_EMAIL = "来週の遠足は雨天の場合、園内活動に変わりますか。";
 const LEAVE_DIALOG = "入力内容を破棄しますか？";
 
-function focusedName(page) {
-  return page.evaluate(() => {
-    const element = document.activeElement;
-    if (element === null || element === document.body) return null;
-    return element.getAttribute("aria-label") ?? element.textContent?.trim() ?? element.tagName;
-  });
+function isFocused(locator) {
+  return locator.evaluate((element) => element === document.activeElement);
+}
+
+function focusLeftBody(page) {
+  return page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body);
 }
 
 export default async function aiMailLeaveHistory({ page, step, login, signedInHome, seed, expect }) {
@@ -33,14 +33,14 @@ export default async function aiMailLeaveHistory({ page, step, login, signedInHo
   await originalEmail.fill(ORIGINAL_EMAIL);
   await page.goBack();
   await leave.waitFor();
-  expect(await focusedName(page) === "編集を続ける", `確認ダイアログの最初のフォーカスは「編集を続ける」のはず: ${await focusedName(page)}`);
+  expect(await isFocused(leave.getByRole("button", { name: "編集を続ける", exact: true })), "確認ダイアログの最初のフォーカスは「編集を続ける」のはず");
   await step("home からカードで mail を開いて入力し、ブラウザの戻る → 確認ダイアログ、フォーカスは「編集を続ける」", { screen: "mail" });
 
   await page.keyboard.press("Escape");
   await leave.waitFor({ state: "hidden" });
   expect(onMail(), `Escape で閉じたら mail に残るはず: ${page.url()}`);
   expect(await originalEmail.inputValue() === ORIGINAL_EMAIL, "Escape で閉じたら入力は残るはず");
-  expect(await focusedName(page) !== null, "Escape で閉じた後のフォーカスが body に落ちた");
+  expect(await focusLeftBody(page), "Escape で閉じた後のフォーカスが body に落ちた");
   await step("Escape → ダイアログを閉じて mail に残り、入力もそのまま", { screen: "mail" });
 
   await page.goBack();
@@ -55,7 +55,7 @@ export default async function aiMailLeaveHistory({ page, step, login, signedInHo
   expect(await originalEmail.inputValue() === "", "破棄して戻った後に進むと、入力は空のはず");
   await step("ブラウザの進む → mail の入力は空（破棄した入力は戻らない）", { screen: "mail" });
 
-  await page.getByRole("link", { name: "← ホームへ戻る" }).click();
+  await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
   await page.locator("#home-title").waitFor();
   await page.goBack();
   await heading.waitFor();
@@ -72,11 +72,14 @@ export default async function aiMailLeaveHistory({ page, step, login, signedInHo
   await page.waitForURL((url) => url.hash === "#memo");
   await page.goBack();
   await page.waitForURL((url) => url.hash === "" && url.pathname === "/ai/mail");
-  await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
-  await heading.waitFor();
-  expect(await leave.count() === 0, "hash だけの移動で確認ダイアログが出た");
   expect(await originalEmail.inputValue() === ORIGINAL_EMAIL, "hash だけの移動で入力が消えた");
-  await step("hash だけを変えて戻る → 確認ダイアログは出ず、入力もそのまま", { screen: "mail" });
+  await page.getByRole("navigation").getByRole("link", { name: "ホーム", exact: true }).first().click();
+  await leave.waitFor();
+  expect(await leave.count() === 1, "hash だけの移動のあとにナビ「ホーム」で確認ダイアログが1つだけ出るはず");
+  await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
+  await leave.waitFor({ state: "hidden" });
+  expect(onMail(), `「編集を続ける」で mail に残るはず: ${page.url()}`);
+  await step("hash だけを変えて戻る → 入力はそのまま。続くナビ「ホーム」で確認ダイアログが1つだけ出る（hash の移動ではダイアログが開いていなかった）", { screen: "mail" });
 
   expect(unexpectedDialogs.length === 0, `ブラウザ標準の確認が出た（SPA の移動なのに beforeunload が出た）: ${unexpectedDialogs.join(" / ")}`);
 }

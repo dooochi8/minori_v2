@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
+import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
 
@@ -18,10 +18,10 @@ const rules = [
   },
   {
     id: "unawaited-drive-seed",
-    pattern: /(?<![\w.]|await |return )\b(?:joinGarden|addMember|grantOperator|feedbackRows|expireSessions|expireInvitations)\(/u,
+    pattern: new RegExp(`(?<![\\w.]|await |return )\\b(?:${SCENARIO_D1_HELPER_NAMES.join("|")})\\(`, "u"),
     files: (file) => file.startsWith(`${scenariosDirectory}/`),
-    message: "joinGarden・addMember・grantOperator・feedbackRows・expireSessions・expireInvitations は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）",
-    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);", "  expireInvitations(late.email);"],
+    message: `${SCENARIO_D1_HELPER_NAMES.join("・")} は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）`,
+    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);", "  expireInvitations(late, owner.garden);"],
     good: ["  await addMember(staff, owner.garden, \"member\");", "const rows = (await feedbackRows(author)).find((row) => row.ok);", "async function signIn({ addMember, grantOperator }) {", "  await expireSessions(user);"],
   },
   {
