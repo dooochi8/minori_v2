@@ -25,3 +25,9 @@ export async function acceptInvitation(page, link) {
   await accept.click();
   return (await accepted).status();
 }
+
+export async function gardenStatusAfterLoad(page) {
+  await page.locator('nav[aria-busy="false"]').first().waitFor({ state: "attached" });
+  const notices = page.locator(".garden-status");
+  return (await notices.count()) === 0 ? null : await notices.first().innerText();
+}

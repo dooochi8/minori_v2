@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { acceptInvitation, invitationHistoryRow, openMembers, sendInvitation } from "./support/invitations.mjs";
+import { acceptInvitation, gardenStatusAfterLoad, invitationHistoryRow, openMembers, sendInvitation } from "./support/invitations.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "invitation", "home"];
@@ -72,7 +72,9 @@ export default async function gardenInvitationRefusals({ page, run, step, login,
   const again = await acceptInvitation(page, inviteeLink);
   expect(again === 409, `受け入れ済みの招待の受け入れ直しは 409 のはず: ${again}`);
   await page.getByRole("alert").filter({ hasText: ALREADY_MEMBER }).waitFor();
-  await step("受け入れた後に同じ招待リンクをもう一度受け入れる → 409、案内「この園にはすでに参加しています。」", { screen: "invitation" });
+  const notice = await gardenStatusAfterLoad(page);
+  expect(notice === null, `参加済みの案内で園の札が出た: ${notice}`);
+  await step("受け入れた後に同じ招待リンクをもう一度受け入れる → 409、案内「この園にはすでに参加しています。」、園の札なし", { screen: "invitation" });
   await logout();
 
   await signIn(admin);
