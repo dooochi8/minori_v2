@@ -1,5 +1,5 @@
 import type { TextUnknownRecovery } from "../text-generation/hooks";
-import type { MailRunObservation } from "./generation-model";
+import type { MailKeptEditTargets, MailRunObservation } from "./generation-model";
 
 export interface MailGenerationNotice {
   readonly title: string;
@@ -70,5 +70,18 @@ export function mailNoticeAction(observation: MailRunObservation, unknownRecover
     case "settlement_unknown":
     case "error":
       return null;
+  }
+}
+
+export function mailKeptEditsLead(targets: MailKeptEditTargets): string {
+  switch (targets.kind) {
+    case "manual":
+      return "生成前の手動編集へ戻れます。";
+    case "results":
+    case "results_and_manual": {
+      const destinations = targets.kind === "results" ? "ほかの結果の下書き" : "ほかの結果の下書きと生成前の手動編集";
+      const current = targets.currentPosition === null ? "" : `いまは${targets.currentPosition}つ目の結果です。`;
+      return `${destinations}へ戻れます。結果の番号は、この画面で開いた順です。${current}`;
+    }
   }
 }

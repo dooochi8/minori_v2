@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [runs, run, model, hooks, components, css, filters] = await Promise.all([
+const [runs, run, model, hooks, components, labels, css, filters] = await Promise.all([
   readFile(new URL("../apps/client/app/routes/runs.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/run.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/model.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/hooks.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/labels.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/results.css", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/history-filters.tsx", import.meta.url), "utf8"),
 ]);
@@ -32,7 +33,7 @@ test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存し�
 
 test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・reduced-motionを持つ", () => {
   for (const value of ["ログインの有効期限", "AI結果を取得", "精算待ち", "表示期限"]) {
-    assert.match(`${runs}\n${run}\n${components}`, new RegExp(value, "u"));
+    assert.match(`${runs}\n${run}\n${components}\n${labels}`, new RegExp(value, "u"));
   }
   assert.match(css, /@media \(max-width: 32rem\)/u);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/u);
@@ -41,9 +42,9 @@ test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・re
 });
 
 test("feature名は既存AI App定義を再利用し、精算未完了を失敗へ隠さない", () => {
-  assert.match(components, /AI_APPS/u);
-  assert.match(components, /reconciliation_pending/u);
-  assert.match(components, /精算確認待ち/u);
+  assert.match(labels, /AI_APPS/u);
+  assert.match(labels, /reconciliation_pending/u);
+  assert.match(labels, /精算確認待ち/u);
 });
 
 test("履歴の主体不一致は認証再確認へ戻し、詳細の園不一致は本文を拒否して止める", () => {

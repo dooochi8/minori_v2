@@ -92,6 +92,24 @@ export function rememberMailArtifact(artifacts: readonly MailArtifact[], observa
   return [...artifacts, { runId: observation.runId, artifactId: observation.reference }];
 }
 
+export interface MailReturnTarget {
+  readonly runId: string;
+  readonly position: number;
+}
+
+export type MailKeptEditTargets =
+  | Readonly<{ kind: "results"; currentPosition: number | null; results: readonly MailReturnTarget[] }>
+  | Readonly<{ kind: "results_and_manual"; currentPosition: number | null; results: readonly MailReturnTarget[] }>
+  | Readonly<{ kind: "manual" }>;
+
+export function mailKeptEditTargets(artifacts: readonly MailArtifact[], currentRunId: string | null, manualReturn: boolean): MailKeptEditTargets | null {
+  const numbered = artifacts.map(({ runId }, index) => ({ runId, position: index + 1 }));
+  const results = numbered.filter((entry) => entry.runId !== currentRunId);
+  if (results.length === 0) return manualReturn ? { kind: "manual" } : null;
+  const currentPosition = numbered.find((entry) => entry.runId === currentRunId)?.position ?? null;
+  return { kind: manualReturn ? "results_and_manual" : "results", currentPosition, results };
+}
+
 export function mailSourceLocation(search: string, runId: string, organizationId: string): string {
   const next = new URLSearchParams(search);
   next.delete("sourceRunId");

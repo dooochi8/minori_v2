@@ -14,7 +14,7 @@ const [routes, home, yourokuRoute, components, model, manifest, contract] = awai
 
 test("指導要録の独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/youroku", "routes\/youroku\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(yourokuRoute, /AppFrame/u);
   assert.match(yourokuRoute, /GardenSelector/u);
@@ -40,8 +40,7 @@ test("指導要録の入力は3項目を受け、公開状態と確認を経て�
   assert.match(components, /generation\.submit\(input, options\)/u);
   assert.match(components, /generation\.regenerate\(input, options\)/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="youroku"/u);
   assert.match(components, /この機能はまだ公開されていません/u);
   assert.match(components, /現在は生成を開始できません/u);
   assert.match(components, /人の確認前は下書きです/u);

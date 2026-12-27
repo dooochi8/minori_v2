@@ -13,7 +13,7 @@ const [routes, home, nurieRoute, components, manifest, contract] = await Promise
 
 test("ぬりえの独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/nurie", "routes\/nurie\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(nurieRoute, /AppFrame/u);
   assert.match(nurieRoute, /GardenSelector/u);
@@ -33,12 +33,11 @@ test("ぬりえ入力はテーマと3つの年齢を受け、サーバーavailab
   assert.match(components, /NURIE_AGES\.map/u);
   assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="nurie"/u);
   assert.match(components, /生成は始まりません/u);
   assert.match(components, /useImageGeneration/u);
   assert.match(components, /generation\.availability === "available"/u);
-  assert.match(components, /RunStateSummary/u);
+  assert.match(components, /ImageGenerationResultPanel/u);
   assert.match(components, /generation\.regenerate\(input\)/u);
   assert.doesNotMatch(components, /fetch\(/u);
   assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);

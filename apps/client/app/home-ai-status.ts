@@ -22,6 +22,22 @@ export const HOME_APP_READINESS_LABEL: Readonly<Record<HomeAppReadiness, string>
 
 export type HomeAiNotice = Readonly<{ kind: "garden_required" | "status_failed" | "generation_pending"; title: string; body: string }>;
 
+export const HOME_AI_NOTICE_TONE: Readonly<Record<HomeAiNotice["kind"], "warn" | "error">> = {
+  garden_required: "warn",
+  generation_pending: "warn",
+  status_failed: "error",
+};
+
+export type HomeAppAction =
+  | Readonly<{ kind: "open"; href: string }>
+  | Readonly<{ kind: "closed"; label: "準備中" | "一時停止中" }>;
+
+export function homeAppAction(app: HomeApp, readiness: HomeAppReadiness): HomeAppAction {
+  if (app.href === null) return { kind: "closed", label: "準備中" };
+  if (readiness === "suspended") return { kind: "closed", label: "一時停止中" };
+  return { kind: "open", href: app.href };
+}
+
 export interface HomeAppStatus<A extends HomeApp = HomeApp> {
   readonly app: A;
   readonly readiness: HomeAppReadiness;

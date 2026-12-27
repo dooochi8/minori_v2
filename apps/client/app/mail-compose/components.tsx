@@ -10,10 +10,10 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMa
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { mailGenerationNotice } from "./copy";
+import { mailGenerationNotice, mailKeptEditsLead } from "./copy";
 import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
-import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
+import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailKeptEditTargets, rememberMailArtifact, type MailArtifact, type MailKeptEditTargets } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
@@ -23,7 +23,8 @@ import { MailGeneratedSource } from "./generated-source";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { findPrivacyHints, privacyHintLine, PRIVACY_CHECK_DOES_NOT_GENERATE, PRIVACY_HINTS_LEAD, type PrivacyHint } from "../privacy-hints";
+import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
@@ -31,22 +32,7 @@ import { CopyLabel } from "../copy-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
 
-const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
 const MAIL_DRAFT_FIELDS: readonly ("subject" | "body")[] = ["subject", "body"];
-
-function MailPrivacyHints({ hints }: { readonly hints: readonly PrivacyHint[] }) {
-  return (
-    <div className="compose-privacy-hints" id={MAIL_PRIVACY_HINTS_ID}>
-      <p>{PRIVACY_HINTS_LEAD}</p>
-      <ul>
-        {hints.map((hint) => {
-          const line = privacyHintLine(hint);
-          return <li key={hint.kind}>{line.heading}<span aria-hidden="true">{line.masked}</span><span className="sr-only">{line.spoken}</span></li>;
-        })}
-      </ul>
-    </div>
-  );
-}
 
 export const MAIL_TONE_OPTIONS = [
   { value: "", label: "選択してください（任意）" },
@@ -289,8 +275,8 @@ export function MailComposeForm({
     observation.kind !== "acceptance_unknown" && observation.kind !== "settlement_unknown" && (!hasSource || sourceScopeReady) &&
     ((generation.runId === null && generation.state.kind === "idle") || terminalRun) &&
     (observation.kind !== "completed" || mailEditorCanSwitch(readyEditor, editorTarget, editorNeedsSave));
-  const otherArtifacts = visibleArtifacts.filter((entry) => entry.runId !== generation.runId);
   const manualHasContent = subject.length > 0 || body.length > 0;
+  const keptEditTargets = mailKeptEditTargets(visibleArtifacts, generation.runId, !manualActive && manualHasContent);
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
@@ -424,7 +410,6 @@ export function MailComposeForm({
   if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
 
   const copiedField = copyState?.scope === copyScope && copyState.value.kind === "success" ? copyState.value.field : null;
-  const privacyHints = check.phase === "privacy" ? findPrivacyHints([originalEmail, replyPoints]) : [];
 
   const form = (
     <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
@@ -512,24 +497,13 @@ export function MailComposeForm({
       </section>
 
       {check.phase === "privacy" ? (
-        <section className="compose-card" aria-labelledby="mail-privacy-title">
-          <div className="compose-card__heading">
-            <div>
-              <h2 id="mail-privacy-title">個人情報の確認</h2>
-            </div>
-          </div>
-          {privacyHints.length === 0 ? (
-            <p className="compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。{PRIVACY_CHECK_DOES_NOT_GENERATE}</p>
-          ) : <MailPrivacyHints hints={privacyHints} />}
-          <div className="compose-check-actions">
-            <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.length > 0 ? MAIL_PRIVACY_HINTS_ID : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
-              確認して続ける
-            </button>
-            <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
-              入力に戻る
-            </button>
-          </div>
-        </section>
+        <ComposePrivacyCheck
+          screen="mail"
+          notice={{ text: `入力に個人情報が含まれるときは、実行前に確認します。${PRIVACY_CHECK_DOES_NOT_GENERATE}`, whenHintsFound: "replace" }}
+          inputs={[originalEmail, replyPoints]}
+          onConfirm={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}
+          onBack={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}
+        />
       ) : null}
 
       {check.phase === "confirmed" ? (
@@ -560,7 +534,7 @@ export function MailComposeForm({
 
       <div className="compose-layout__result" data-busy={generation.busy || undefined}>
         {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
-        {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} />
+        {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} runSucceededHere={generation.runSucceededHere} />
           : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
             unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
             onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />}
@@ -579,7 +553,7 @@ export function MailComposeForm({
           }} />
         </fieldset> : null}
 
-        {!generation.busy && editorCanSwitch && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
+        {!generation.busy && editorCanSwitch && keptEditTargets !== null ? <MailKeptEditsNav targets={keptEditTargets} search={searchParams.toString()} /> : null}
 
         {hasSource && manualActive ? (
           <MailSourcePanel
@@ -649,6 +623,16 @@ export function MailComposeForm({
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
       <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
+  );
+}
+
+function MailKeptEditsNav({ targets, search }: { readonly targets: MailKeptEditTargets; readonly search: string }) {
+  return (
+    <nav className="compose-source" aria-label="この画面で保持している編集">
+      <p>{mailKeptEditsLead(targets)}</p>
+      {targets.kind === "manual" ? null : targets.results.map(({ runId, position }) => <p key={runId}><Link to={mailRunLocation(search, runId)}>{position}つ目の結果の編集へ戻る</Link></p>)}
+      {targets.kind === "results" ? null : <p><Link to={mailRunLocation(search, null)}>生成前の手動編集へ戻る</Link></p>}
+    </nav>
   );
 }
 

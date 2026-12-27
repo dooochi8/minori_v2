@@ -88,9 +88,9 @@ test("ホームの画像準備の導線は、見出しと用途の説明を持�
 });
 
 test("ホームのAI Appカードはカタログのhrefだけを描き、準備中はdisabled buttonのままにする", () => {
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
-  assert.match(home, /<button type="button" disabled aria-disabled="true">準備中<\/button>/u);
+  assert.match(home, /<button type="button" disabled aria-disabled="true">\{action\.label\}<\/button>/u);
   assert.doesNotMatch(home, /app\.id ===/u);
   assert.doesNotMatch(home, /\/ai\/unlimited/u);
   assert.match(routes, /route\("image-prep", "routes\/image-prep\.tsx"\)/u);

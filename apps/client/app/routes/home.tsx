@@ -1,21 +1,25 @@
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
-import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
+import { HOME_AI_NOTICE_TONE, HOME_APP_READINESS_LABEL, homeAiStatus, homeAppAction } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenApplicationEntry } from "../garden-applications/components";
 import { GardenSelector } from "../garden-selector";
 import { usePlainGardenChoice } from "../plain-garden-choice";
+import { motion } from "motion/react";
 import { useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
+import { usePrefersReducedMotion } from "../platform/use-prefers-reduced-motion";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
 import { PhraseText } from "../phrase-text";
 import { LineIcon } from "../line-icon";
 import { FavoriteControls, HomeFavoritesStatus, favoriteControlId, type FavoriteControl } from "../home-favorites/components";
 import { useHomeFavorites } from "../home-favorites/hooks";
 import { orderHomeApps, type MoveDirection } from "../home-favorites/model";
+import { HomeRecentRuns } from "../home-recent-runs/components";
+import { EASE_OUT, MOTION_SLOW_SECONDS } from "../motion-tokens";
 import type { Core6FeatureId } from "@minori/contracts";
 import "../file-upload/styles.css";
 import "../home-favorites/styles.css";
@@ -42,6 +46,9 @@ export default function Home() {
   const favorites = useHomeFavorites(identity);
   const aiStatus = homeAiStatus(orderHomeApps(AI_APPS, favorites.favorites), features.state, gardens.state);
   const focusAfterReorder = useRef<{ id: Core6FeatureId; control: FavoriteControl } | null>(null);
+  const reduceMotion = usePrefersReducedMotion();
+  const slideOnReorder = !reduceMotion && favorites.state.kind === "ready";
+  const appOrder = aiStatus.apps.map(({ app }) => app.id).join(",");
   const favoritesSaving = favorites.state.kind === "ready" && favorites.state.saving;
   useFocusOnChange(`${favorites.favorites.join(",")}|${String(favoritesSaving)}`, () => {
     const target = focusAfterReorder.current;
@@ -86,7 +93,7 @@ export default function Home() {
         </div>
         <div className="home-hero__status" role="status">
           {aiStatus.notice === null ? null : (
-            <div className="home-hero__note">
+            <div className="home-hero__note" data-tone={HOME_AI_NOTICE_TONE[aiStatus.notice.kind]}>
               <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
               <p>{aiStatus.notice.body}</p>
               {aiStatus.notice.kind === "status_failed" ? (
@@ -104,44 +111,64 @@ export default function Home() {
         emptyAction={<GardenApplicationEntry identityKey={session.state.session.user.id} />}
       />
 
-      <section className="app-section home-apps" aria-labelledby="apps-title">
-        <div className="section-heading">
-          <div>
-            <h2 id="apps-title" tabIndex={-1}>使いたいサポートを選ぶ</h2>
+      <div className="home-bento">
+        <section className="app-section home-apps" aria-labelledby="apps-title">
+          <div className="section-heading">
+            <div>
+              <h2 id="apps-title" tabIndex={-1}>使いたいサポートを選ぶ</h2>
+            </div>
+            <span className="section-count">{AI_APPS.length}種類のApp</span>
           </div>
-          <span className="section-count">{AI_APPS.length}種類のApp</span>
-        </div>
-        <HomeFavoritesStatus state={favorites.state} />
-        <div className="ai-app-grid">
-          {aiStatus.apps.map(({ app, readiness }) => (
-            <article className={`ai-app-card ai-app-card--${app.id}`} data-ai-app={app.id} key={app.id}>
-              <div className="ai-app-card__topline">
-                <span className="ai-app-card__mark"><LineIcon name={app.id} /></span>
-                <span className="ai-app-card__status" data-readiness={readiness}>{HOME_APP_READINESS_LABEL[readiness]}</span>
-              </div>
-              <h3>{app.name}</h3>
-              <p>{app.description}</p>
-              {app.href === null ? (
-                <button type="button" disabled aria-disabled="true">準備中</button>
-              ) : readiness === "suspended" ? (
-                <button type="button" disabled aria-disabled="true">一時停止中</button>
-              ) : (
-                <Link className="ai-app-card__action" to={app.href}>入力画面を開く</Link>
-              )}
-              <FavoriteControls app={app} favorites={favorites.favorites} state={favorites.state} onToggle={toggleFavorite} onMove={moveFavorite} />
-            </article>
-          ))}
-        </div>
-      </section>
-      <section className="app-section" aria-labelledby="image-prep-title">
-        <div className="section-heading">
-          <div>
+          <HomeFavoritesStatus state={favorites.state} />
+          <div className="ai-app-grid">
+            {aiStatus.apps.map(({ app, readiness }) => {
+              const action = homeAppAction(app, readiness);
+              return (
+                <motion.div
+                  className="ai-app-grid__cell"
+                  key={app.id}
+                  layout={slideOnReorder ? "position" : false}
+                  layoutDependency={appOrder}
+                  transition={{ duration: MOTION_SLOW_SECONDS, ease: EASE_OUT }}
+                >
+                  <article
+                    className={`ai-app-card ai-app-card--${app.id}`}
+                    data-ai-app={app.id}
+                    data-available={action.kind === "open"}
+                  >
+                    <div className="ai-app-card__topline">
+                      <span className="ai-app-card__mark"><LineIcon name={app.id} /></span>
+                      <span className="ai-app-card__status" data-readiness={readiness}>{HOME_APP_READINESS_LABEL[readiness]}</span>
+                    </div>
+                    <h3>{app.name}</h3>
+                    <p>{app.description}</p>
+                    {action.kind === "open" ? (
+                      <Link className="ai-app-card__action" to={action.href}>入力画面を開く</Link>
+                    ) : (
+                      <button type="button" disabled aria-disabled="true">{action.label}</button>
+                    )}
+                    <FavoriteControls app={app} favorites={favorites.favorites} state={favorites.state} onToggle={toggleFavorite} onMove={moveFavorite} />
+                  </article>
+                </motion.div>
+              );
+            })}
+          </div>
+        </section>
+        <div className="home-side">
+          {gardens.state.kind === "ready" ? (
+            <HomeRecentRuns
+              organizationId={gardens.state.selectedGardenId}
+              userId={session.state.session.user.id}
+              onUnauthorized={session.refresh}
+            />
+          ) : null}
+          <section className="card home-prep" aria-labelledby="image-prep-title">
             <h2 id="image-prep-title">画像の準備</h2>
-          </div>
+            <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
+            <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
+          </section>
         </div>
-        <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
-        <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
-      </section>
+      </div>
     </AppFrame>
   );
 }

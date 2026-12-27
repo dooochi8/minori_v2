@@ -3,8 +3,10 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInp
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
+import { GenerationDoneMark } from "../generation-done-mark.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
@@ -223,18 +225,13 @@ export function GekiComposeForm({
         <GekiInputCard input={input} check={check} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
 
         {check.phase === "privacy" ? (
-          <section className="compose-card" aria-labelledby="geki-privacy-title">
-            <h2 id="geki-privacy-title">個人情報の確認</h2>
-            <p className="compose-privacy">入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。</p>
-            <div className="compose-check-actions">
-              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}>
-                確認して続ける
-              </button>
-              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>
-                入力に戻る
-              </button>
-            </div>
-          </section>
+          <ComposePrivacyCheck
+            screen="geki"
+            notice={{ text: "入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。", whenHintsFound: "keep" }}
+            inputs={[input.grade, input.theme, input.childrenCount, input.scriptLength, input.castRequest, input.notes]}
+            onConfirm={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}
+            onBack={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}
+          />
         ) : null}
 
         {check.phase === "confirmed" ? (
@@ -251,7 +248,7 @@ export function GekiComposeForm({
           {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${failedView ? " compose-source--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
-              <h2 id="geki-result-title">生成結果</h2>
+              <h2 id="geki-result-title">生成結果<GenerationDoneMark shown={view.kind === "draft" && generation.runSucceededHere} /></h2>
               <p role={failedView ? "alert" : "status"}>{view.message}</p>
               {generation.state.kind === "acceptance_unknown" ? <>
                 {generation.unknownRecovery === "confirm" ? <button className="compose-copy" type="button" disabled={launching} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}

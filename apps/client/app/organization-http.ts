@@ -1,6 +1,6 @@
 import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
 
-import { restoreSession } from "./app-shell-model.js";
+import { restoreSession, type SessionState } from "./app-shell-model.js";
 import { readBoundedJson } from "./bounded-json.js";
 import { fetchGardens, type GardenSummary } from "./garden-model.js";
 
@@ -37,6 +37,22 @@ export function parseOrganizationShare(value: unknown, organizationId: string): 
   return share?.organization_id === organizationId ? share : null;
 }
 
+export function sessionRejection(session: SessionState, userId: string): "unavailable" | "unauthorized" | null {
+  switch (session.kind) {
+    case "authenticated":
+      return session.session.user.id === userId ? null : "unauthorized";
+    case "error":
+    case "consent_required":
+    case "maintenance":
+      return "unavailable";
+    case "restoring":
+    case "signed_out":
+    case "cleanup_failed":
+    case "deletion_pending":
+      return "unauthorized";
+  }
+}
+
 export function createOrganizationHttp(scope: OrganizationScope, request: OrganizationRequest = fetch) {
   function organizationHeaders(body: unknown): Record<string, string> {
     return { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
@@ -50,9 +66,8 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
   }
   async function authorize(signal?: AbortSignal): Promise<GardenSummary> {
     if (!isOrganizationIdentifier(scope.userId) || !isOrganizationIdentifier(scope.organizationId)) throw new TextClientError("unauthorized");
-    const session = await restoreSession(request, signal);
-    if (session.kind === "error" || session.kind === "consent_required") throw new TextClientError("unavailable");
-    if (session.kind !== "authenticated" || session.session.user.id !== scope.userId) throw new TextClientError("unauthorized");
+    const rejection = sessionRejection(await restoreSession(request, signal), scope.userId);
+    if (rejection !== null) throw new TextClientError(rejection);
     const gardens = await fetchGardens(request, signal, scope.userId);
     if (gardens.kind === "failed" || gardens.kind === "unconnected" || gardens.kind === "identity_unavailable") throw new TextClientError("unavailable");
     const garden = gardens.kind === "ready" ? gardens.gardens.find((candidate) => candidate.id === scope.organizationId) : undefined;

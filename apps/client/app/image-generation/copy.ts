@@ -26,6 +26,16 @@ const availabilityNotices = {
   },
 } as const satisfies Record<ImageFeatureId, Record<ImageAvailabilityNoticeKind, ImageAvailabilityNoticeCopy>>;
 
+export interface ImageResultCopy {
+  readonly submittingTitle: string;
+  readonly savedHeading: string;
+}
+
+export const imageResultCopy = {
+  nurie: { submittingTitle: "ぬりえの生成を受け付けています", savedHeading: "保存したぬりえ" },
+  illust: { submittingTitle: "イラストの生成を受け付けています", savedHeading: "保存したイラスト" },
+} as const satisfies Record<ImageFeatureId, ImageResultCopy>;
+
 const imageLeaveConsequence = { navigationLead: "この編集画面から移動すると", afterDiscard: "自動保存はされません。" } as const;
 
 export const imageLeaveDialogCopy = {

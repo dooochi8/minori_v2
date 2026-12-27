@@ -251,6 +251,9 @@ export function installMinDom() {
     getComputedStyle() {
       return { getPropertyValue() { return ""; } };
     },
+    matchMedia(query) {
+      return { media: query, matches: false, addEventListener() {}, removeEventListener() {} };
+    },
     HTMLElement: Element,
     HTMLIFrameElement: class HTMLIFrameElement extends Element {},
     Element,

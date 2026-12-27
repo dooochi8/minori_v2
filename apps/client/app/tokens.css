@@ -73,6 +73,7 @@
   --tap-highlight: color-mix(in srgb, var(--color-accent) 14%, transparent);
   --ring-warn: 0 0 0 0.22rem color-mix(in srgb, var(--color-warn) 20%, transparent);
   --ring-focus: 0 0 0 0.1rem var(--color-focus);
+  --ring-selected: 0 0 0 0.15rem var(--color-bg), 0 0 0 0.3rem var(--color-ink);
 
   --space-card: 1.375rem;
 

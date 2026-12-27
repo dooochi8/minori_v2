@@ -11,8 +11,10 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
+import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createSeisakuCopyController } from "./model";
 import { textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
@@ -375,22 +377,13 @@ export function SeisakuComposeForm({
         </section>
 
         {check.phase === "privacy" ? (
-          <section className="compose-card" aria-labelledby="seisaku-privacy-title">
-            <div className="compose-card__heading">
-              <div>
-                <h2 id="seisaku-privacy-title">個人情報の確認</h2>
-              </div>
-            </div>
-            <p className="compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
-            <div className="compose-check-actions">
-              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
-                確認して続ける
-              </button>
-              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
-                入力に戻る
-              </button>
-            </div>
-          </section>
+          <ComposePrivacyCheck
+            screen="seisaku"
+            notice={{ text: "入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。", whenHintsFound: "keep" }}
+            inputs={[sourceMaterials, targetAge, season]}
+            onConfirm={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}
+            onBack={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}
+          />
         ) : null}
 
         {check.phase === "confirmed" ? (
@@ -407,7 +400,7 @@ export function SeisakuComposeForm({
           {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${view.kind === "error" || view.kind === "failed" ? " compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
-              <h2 id="seisaku-result-title">生成結果</h2>
+              <h2 id="seisaku-result-title">生成結果<GenerationDoneMark shown={view.kind === "draft" && generation.runSucceededHere} /></h2>
               <p role={view.kind === "error" || view.kind === "failed" ? "alert" : "status"}>{view.message}</p>
               {generation.state.kind === "acceptance_unknown" ? <>
                 {generation.unknownRecovery === "confirm" ? <button className="compose-secondary" type="button" disabled={handoff.kind !== "pending" || handoff.activity !== "unknown" || editorOperating} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}
