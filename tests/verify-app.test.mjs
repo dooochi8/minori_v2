@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
   AUTH_RATE_LIMIT_RESET,
+  CLIENT_ERROR_REPORT_LIMIT_RESET,
   DEFAULT_PORTS,
   OUTBOX_KINDS,
   ROLES,
@@ -532,14 +533,16 @@ test("seed のメールは API と同じく前後の空白を除いて小文字�
   assert.throws(() => normalizeEmail("  "), /--email/u);
 });
 
-test("シナリオ前の初期化は、マイグレーションが作る登録の回数表を空にする", async () => {
-  const [, table] = /^DELETE FROM (\w+);$/u.exec(AUTH_RATE_LIMIT_RESET) ?? [];
+test("シナリオ前の初期化は、マイグレーションが作る登録の回数表と画面のエラーの送信回数表を空にする", async () => {
   const directory = path.join(repositoryRoot, "packages/db/drizzle");
   const migrations = await Promise.all((await readdir(directory)).filter((file) => file.endsWith(".sql")).sort().map((file) => readFile(path.join(directory, file), "utf8")));
   const schema = migrations.join("\n");
-  assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
-  assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
-  assert.equal(table, "auth_rate_limit_counters");
+  const tables = [AUTH_RATE_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET].map((statement) => (/^DELETE FROM (\w+);$/u.exec(statement) ?? [])[1]);
+  for (const table of tables) {
+    assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+    assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
+  }
+  assert.deepEqual(tables, ["auth_rate_limit_counters", "client_error_report_limits"]);
 });
 
 test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {

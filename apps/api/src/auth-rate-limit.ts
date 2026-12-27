@@ -1,4 +1,5 @@
 import { systemClock } from "./platform/clock.js";
+import { hmacSha256Hex } from "./platform/hmac.js";
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1_000;
 export const AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS = 128;
@@ -13,8 +14,6 @@ export const AUTH_SOURCE_RATE_LIMIT = {
   limit: 20,
   windowMs: RATE_LIMIT_WINDOW_MS,
 } as const;
-
-const encoder = new TextEncoder();
 
 export type AuthRateLimitDimension = "email" | "source";
 
@@ -32,31 +31,13 @@ export interface AuthRateLimitResult {
   sourceAllowed: boolean;
 }
 
-function toHex(bytes: ArrayBuffer): string {
-  return Array.from(new Uint8Array(bytes), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
-
 async function hashRateLimitKey(
   secret: string,
   dimension: AuthRateLimitDimension,
   value: string,
 ): Promise<string> {
   if (secret.length < 32) throw new Error("AUTH_RUNTIME_UNAVAILABLE");
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    encoder.encode(`minori-v2/auth-rate-limit/${dimension}\u0000${value}`),
-  );
-  return toHex(signature);
+  return hmacSha256Hex(secret, `minori-v2/auth-rate-limit/${dimension}\u0000${value}`);
 }
 
 function windowStartMs(nowMs: number, windowMs: number): number {
