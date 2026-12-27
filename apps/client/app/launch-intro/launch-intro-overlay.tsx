@@ -1,4 +1,4 @@
-import type { AnimationEvent, CSSProperties, KeyboardEvent, PointerEvent, ReactNode, Ref } from "react";
+import type { AnimationEvent, CSSProperties, KeyboardEvent, ReactNode, Ref } from "react";
 
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import type { ShownLaunchIntro } from "./launch-intro-store";
@@ -7,6 +7,11 @@ import "./launch-intro.css";
 export const FINISH_GRACE_MS = 1000;
 
 export type LeaveTiming = { readonly delayMs: number; readonly durationMs: number };
+
+export const END_LEAVE: LeaveTiming = { delayMs: 0, durationMs: 250 };
+export const SKIP_LEAVE: LeaveTiming = { delayMs: 0, durationMs: 200 };
+
+export type LaunchIntroPhase = "playing" | "opening" | "leaving" | "fading";
 
 type LeaveStyle = CSSProperties & { "--launch-intro-leave-ms": string; "--launch-intro-leave-delay-ms": string };
 
@@ -21,16 +26,14 @@ export function LaunchIntroOverlay({
   leave,
   onSkip,
   onFinish,
-  onPointerDown,
   children,
 }: {
   ref?: Ref<HTMLDivElement>;
   kind: ShownLaunchIntro;
-  phase: string;
+  phase: LaunchIntroPhase;
   leave: LeaveTiming | null;
   onSkip: () => void;
   onFinish: () => void;
-  onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
   children: ReactNode;
 }) {
   useScheduledTask(leave, leave === null ? 0 : leave.delayMs + leave.durationMs + FINISH_GRACE_MS, onFinish);
@@ -55,11 +58,11 @@ export function LaunchIntroOverlay({
       data-phase={phase}
       data-leaving={leave === null ? undefined : ""}
       style={leave === null ? undefined : leaveStyle(leave)}
-      onPointerDown={onPointerDown}
+      onClick={onSkip}
       onKeyDown={onKeyDown}
       onAnimationEnd={onAnimationEnd}
     >
-      <button className="launch-intro__skip" type="button" onClick={onSkip}>
+      <button className="launch-intro__skip" type="button">
         スキップ
       </button>
       {children}
