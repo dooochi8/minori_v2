@@ -26,7 +26,7 @@ function json(body, status = 200) {
 }
 
 function server(acceptAnswer, answerGardens) {
-  const state = { member: false, gardenReads: 0 };
+  const state = { member: false, gardenReads: 0, releaseReload: null };
   const fetchImpl = async (input, init) => {
     const url = requestUrl(input);
     if (url.includes("/api/auth/get-session")) return json({ status: "authenticated", user: USER });
@@ -70,6 +70,10 @@ function joinedGardens(state) {
   return json({ userId: USER.id, organizations: state.member ? [GARDEN] : [] });
 }
 
+function heldReload(state, answer) {
+  return new Promise((resolve) => { state.releaseReload = () => resolve(answer()); });
+}
+
 function acceptedMessage(container) {
   return findAll(container, (node) => node.tagName === "P" && node.getAttribute("role") === "status")[0]?.textContent ?? null;
 }
@@ -85,8 +89,16 @@ async function acceptThroughScreen(acceptAnswer, settled, { answerGardens = join
     await act(async () => {
       button(view.container, "招待を受け入れる").dispatchEvent(new MinEvent("click", { bubbles: true }));
     });
-    const reached = await waitUntil(() => settled(view.container.textContent, state, view.container));
-    return { text: view.container.textContent, message: acceptedMessage(view.container), reached, state };
+    const messages = [];
+    const reached = await waitUntil(() => {
+      const message = acceptedMessage(view.container);
+      if (message !== null && message !== messages.at(-1)) {
+        messages.push(message);
+        state.releaseReload?.();
+      }
+      return settled(view.container.textContent, state, view.container);
+    });
+    return { text: view.container.textContent, messages, reached, state };
   } finally {
     view.unmount();
     globalThis.fetch = original.fetch;
@@ -102,41 +114,34 @@ test("招待を受け入れた直後は園の一覧を読み直し、「所属�
   );
   assert.equal(result.reached, true, `受け入れ後に園の一覧を読み直さない: ${result.text.slice(0, 400)}`);
   assert.deepEqual(ANY_NOTICE_LABELS.filter((label) => result.text.includes(label)), [], result.text.slice(0, 400));
-  assert.equal(result.message, "「ひまわり園」に参加しました。");
+  assert.equal(result.messages.at(-1), "「ひまわり園」に参加しました。");
 });
 
-test("ほかの園に先に所属していても、選んでいる園ではなく招待元の園の名前を出す", async () => {
+test("ほかの園に先に所属していると、読み直しの間は受け入れ完了だけを伝え、選んでいる園ではなく招待元の園の名前を出す", async () => {
   const result = await acceptThroughScreen(
     (state) => { state.member = true; return json(ACCEPTED); },
     (text, state, container) => state.gardenReads === 2 && acceptedMessage(container)?.includes("に参加しました") === true,
     {
-      answerGardens: (state) => json({ userId: USER.id, organizations: state.member ? [OTHER_GARDEN, GARDEN] : [OTHER_GARDEN] }),
+      answerGardens: (state) => state.member
+        ? heldReload(state, () => json({ userId: USER.id, organizations: [OTHER_GARDEN, GARDEN] }))
+        : json({ userId: USER.id, organizations: [OTHER_GARDEN] }),
       isReady: (container) => button(container, "招待を受け入れる") !== null,
     },
   );
   assert.equal(result.reached, true, result.text.slice(0, 400));
-  assert.equal(result.message, "「ひまわり園」に参加しました。");
+  assert.deepEqual(result.messages, ["招待を受け入れました。", "「ひまわり園」に参加しました。"]);
 });
 
 test("園の一覧を読み直している間だけ「更新しています」と出し、失敗したら名前なしで受け入れ完了を伝える", async () => {
-  let failReload = null;
-  const messages = [];
   const result = await acceptThroughScreen(
     (state) => { state.member = true; return json(ACCEPTED); },
-    (text, _state, container) => {
-      const message = acceptedMessage(container);
-      if (message !== null && messages.at(-1) !== message) messages.push(message);
-      if (message !== null && failReload !== null) failReload();
-      return text.includes(GARDEN_NOTICE_COPY.failed.label);
-    },
+    (text) => text.includes(GARDEN_NOTICE_COPY.failed.label),
     {
-      answerGardens: (state) => state.gardenReads === 1
-        ? joinedGardens(state)
-        : new Promise((resolve) => { failReload = () => resolve(json({}, 500)); }),
+      answerGardens: (state) => state.member ? heldReload(state, () => json({}, 500)) : joinedGardens(state),
     },
   );
   assert.equal(result.reached, true, result.text.slice(0, 400));
-  assert.deepEqual([...messages.slice(0, 1), result.message], ["招待を受け入れました。園の所属を更新しています。", "招待を受け入れました。"]);
+  assert.deepEqual(result.messages, ["招待を受け入れました。園の所属を更新しています。", "招待を受け入れました。"]);
 });
 
 test("受け入れ完了の文は、招待元の園が一覧で見つかったときだけ園の名前を出す", () => {
