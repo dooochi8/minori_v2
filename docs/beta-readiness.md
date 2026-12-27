@@ -300,7 +300,7 @@
 | R-18 | T-RETRY-01 | `tests/ai-run-domain.test.mjs` | 33件中33件成功（main `df48c27`、11:02 JST） |
 | R-19 | 07 の問い合わせ | `tests/support-page.test.mjs` | 9件中9件成功（main `df48c27`、11:02 JST、`tsc -b` の後） |
 | R-20 | T-SAFE-02 | `tests/t-safe-02.test.mjs`（`docs/verification/t-safe-02-fixtures.md` の表を全行照合） | 1件中1件成功、照合50件・不一致0件（2026-12-21 JST、[PR #485](https://github.com/dooochi8/minori_v2/pull/485) のブランチ、`tsc -b` の後）。実装を11通りに壊すと、どれも1件以上の不一致で落ちることも確かめた（PR 本文） |
-| R-21 | T-STREAM-01（Web の7パターン） | `node scripts/sse-recovery.mjs`（`docs/verification/t-stream-01-sse-recovery.md`。ローカルの合成モード、固定 URL ではない） | 7パターン×10回で自動の復元0回（0.0%）、再取得ボタン1回で70回、対照10回中10回、切断が効かなかった回・再実行・余分な Run は0件（2026-12-27 JST、HEAD `680859a`）。95%に届かないので未のまま |
+| R-21 | T-STREAM-01（Web の7パターン） | `node scripts/sse-recovery.mjs`（`docs/verification/t-stream-01-sse-recovery.md`。ローカルの合成モード、固定 URL ではない） | 7パターン×10回で自動の復元0回（0.0%）、再取得ボタン1回で70回、対照10回中10回、切断が効かなかった回・再実行・余分な Run は0件（2026-12-27 JST、HEAD `df2dbda`）。95%に届かないので未のまま |
 
 ## Phase 0 証跡表との関係
 
