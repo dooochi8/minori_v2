@@ -28,7 +28,7 @@ import {
   type AiRunHistoryEntryChange,
   type AiRunHistoryEntryUpdateResult,
 } from "./history-entry";
-import { notifySession, type SessionCallbacks } from "./session-notice.js";
+import { notifyEntryUpdateSession, notifySession, type SessionCallbacks } from "./session-notice.js";
 
 export type AiRunHistoryState =
   | Readonly<{ kind: "loading" }>
@@ -163,8 +163,7 @@ export function useAiRunHistory(options: HistoryOptions) {
     change: AiRunHistoryEntryChange,
   ): Promise<AiRunHistoryEntryUpdateResult> => {
     const result = await updateAiRunHistoryEntry(request, item, change);
-    if (result.kind === "unauthorized") session.current.onUnauthorized?.();
-    else if (result.kind === "consent_required") session.current.onConsentRequired?.();
+    notifyEntryUpdateSession(session.current, result.kind);
     if (latestKey.current !== key) return result;
     const current = read(key);
     if (current?.kind !== "ready") return result;

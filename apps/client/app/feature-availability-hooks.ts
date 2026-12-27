@@ -8,7 +8,7 @@ export function useFeatureAvailability(options: {
   readonly enabled: boolean;
   readonly identityKey: string;
   readonly onUnauthorized: () => void;
-  readonly onConsentRequired?: (() => void) | undefined;
+  readonly onConsentRequired: (() => void) | null;
 }) {
   const [attempt, setAttempt] = useState(0);
   const scope = options.enabled ? options.identityKey : null;

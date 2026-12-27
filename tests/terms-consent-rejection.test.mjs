@@ -28,9 +28,9 @@ const { gekiRunView } = await import("../apps/client/dist/types/app/geki-compose
 const { seisakuAccessDenied, seisakuRunView } = await import("../apps/client/dist/types/app/seisaku-compose/generation-model.js");
 const { presentYourokuRun, yourokuAccessDenied } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
 const { rechecksSession } = await import("../apps/client/dist/types/app/shared-artifacts/model.js");
-const { notifySession } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
+const { notifyEntryUpdateSession, notifySession } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
 const { updateAiRunHistoryEntry } = await import("../apps/client/dist/types/app/ai-results/history-entry.js");
-const { requestExport } = await import("../apps/client/dist/types/app/exports/model.js");
+const { exportRechecksSession, requestExport } = await import("../apps/client/dist/types/app/exports/model.js");
 const { fetchFeatureAvailability } = await import("../apps/client/dist/types/app/feature-availability.js");
 const { homeAiStatus } = await import("../apps/client/dist/types/app/home-ai-status.js");
 const { imageAvailability, imageGenerationSituation } = await import("../apps/client/dist/types/app/image-generation/model.js");
@@ -43,6 +43,7 @@ const { default: Usage } = await import("../apps/client/dist/types/app/routes/us
 const { default: Home } = await import("../apps/client/dist/types/app/routes/home.js");
 const { default: Mail } = await import("../apps/client/dist/types/app/routes/mail.js");
 const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nurie.js");
+const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
 
 const USER = "user-1";
 const GARDEN = "garden-1";
@@ -263,6 +264,7 @@ test("機能一覧が同意待ちなら、ホームは生成できると出さ�
   const garden = { kind: "ready", gardens: [{ id: GARDEN, name: "ひまわり園", role: "owner", suspendedFeatureIds: [] }], selectedGardenId: GARDEN };
   const home = homeAiStatus([{ id: "nurie", name: "ぬりえ", href: "/ai/nurie" }], { kind: "consent_required" }, garden);
   assert.notEqual(home.apps[0].readiness, "generatable");
+  assert.equal(home.notice.title, "利用規約とプライバシーポリシーへの同意が必要です", "Session の確かめ直しが終わるまでも、状態を確認できないではなく同意が必要と出す");
   const availability = imageAvailability({ kind: "consent_required" }, false, "nurie");
   assert.equal(availability, "consent_required");
   const situation = imageGenerationSituation({ busy: false, runCheck: false, availability, canRegenerate: false });
@@ -330,23 +332,50 @@ test("書き出しの欄は、同意待ちなら失敗と出さずに Session �
 for (const [name, Screen, url, label] of [
   ["メール返信", Mail, "/ai/mail", "返信文面を生成（同意が必要）"],
   ["ぬりえ", Nurie, "/ai/nurie", "ぬりえを生成（同意が必要）"],
+  ["イラスト", Illust, "/ai/illust", "イラストを生成（同意が必要）"],
 ]) {
-  test(`${name}の作成画面は、機能一覧が同意待ちでも同意の画面に切り替えず、準備中と出さずに同意が必要と案内する`, async () => {
-    let sessionChecks = 0;
+  test(`${name}の作成画面は、機能一覧が同意待ちでも Session を確かめ直さず、入力を残したまま準備中と出さずに同意が必要と案内する`, async () => {
+    let featuresAnswered = false;
+    let sessionChecksAfterFeatures = 0;
     const screen = await renderSignedInRoute(Screen, url, gardens, (container) => button(container, label) !== null, {
       respond: (requested) => {
-        if (requested.includes("/api/auth/get-session")) sessionChecks += 1;
-        if (requested.includes("/api/v1/features")) return consentRequired();
+        if (requested.includes("/api/auth/get-session") && featuresAnswered) {
+          sessionChecksAfterFeatures += 1;
+          return consentRequired();
+        }
+        if (requested.includes("/api/v1/features")) {
+          featuresAnswered = true;
+          return consentRequired();
+        }
         return undefined;
       },
     });
     try {
       assert.ok(screen.ready, `同意が必要の案内が出ない: ${findAll(screen.container, (node) => node.tagName === "BUTTON").map((node) => node.textContent).join(" / ")}`);
-      assert.equal(consentGateShown(screen.container), false, "作成画面は入力を消す同意の画面に切り替えない");
+      await waitUntil(() => false, { attempts: 10 });
+      assert.equal(sessionChecksAfterFeatures, 0, "作成画面は Session を確かめ直さない（確かめ直すと同意の画面に切り替わり入力が消える）");
+      assert.equal(consentGateShown(screen.container), false);
+      assert.ok(findAll(screen.container, (node) => node.tagName === "TEXTAREA" || node.tagName === "INPUT").length > 0, "入力欄が残る");
       assert.doesNotMatch(screen.container.textContent, /準備中|まだ公開されていません/u);
-      assert.ok(sessionChecks >= 1);
     } finally {
       screen.unmount();
     }
   });
 }
+
+test("書き出しは、ログイン切れと同意待ちだけ Session を確かめ直し、ほかの失敗では確かめ直さない", () => {
+  assert.equal(exportRechecksSession("consent_required"), true);
+  assert.equal(exportRechecksSession("signed_out"), true);
+  for (const kind of ["forbidden", "too_large", "quota_exceeded", "authorization_changed", "expired", "unavailable"]) assert.equal(exportRechecksSession(kind), false, kind);
+});
+
+test("AI 結果の整理は、同意が必要なら同意の確認だけを、ログイン切れならログインの確認だけを呼ぶ", () => {
+  const called = (kind) => {
+    const calls = [];
+    notifyEntryUpdateSession({ onUnauthorized: () => calls.push("unauthorized"), onConsentRequired: () => calls.push("consent") }, kind);
+    return calls;
+  };
+  assert.deepEqual(called("consent_required"), ["consent"]);
+  assert.deepEqual(called("unauthorized"), ["unauthorized"]);
+  for (const kind of ["ready", "invalid_title", "title_unavailable", "not_found", "unavailable", "invalid"]) assert.deepEqual(called(kind), [], kind);
+});

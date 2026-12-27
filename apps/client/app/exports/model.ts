@@ -7,6 +7,12 @@ export type ExportRequest = (input: RequestInfo | URL, init?: RequestInit) => Pr
 
 export type ExportFailure = "signed_out" | "consent_required" | "forbidden" | "too_large" | "quota_exceeded" | "authorization_changed" | "expired" | "unavailable";
 
+export type ExportSessionRecheck = Extract<ExportFailure, "signed_out" | "consent_required">;
+
+export function exportRechecksSession(kind: ExportFailure): kind is ExportSessionRecheck {
+  return kind === "signed_out" || kind === "consent_required";
+}
+
 export interface ExportedFile {
   readonly blob: Blob;
   readonly filename: string;

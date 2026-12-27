@@ -53,6 +53,7 @@ export function useImageGeneration(options: {
     enabled: Boolean(options.organizationId && options.userId),
     identityKey: options.userId,
     onUnauthorized: () => onUnauthorized.current?.(),
+    onConsentRequired: null,
   });
   const availability = options.suspendedFeatureIds.has(options.featureId) ? "suspended" : imageAvailability(features.state, features.retrying, options.featureId);
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
