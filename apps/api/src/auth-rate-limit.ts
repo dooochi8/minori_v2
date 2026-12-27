@@ -1,6 +1,7 @@
 import { systemClock } from "./platform/clock.js";
 import { hmacSha256Hex } from "./platform/hmac.js";
 
+export const TRUSTED_SOURCE_HEADER = "cf-connecting-ip";
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1_000;
 export const AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS = 128;
 const RETAINED_RATE_LIMIT_WINDOWS = 3;
@@ -219,6 +220,6 @@ export async function consumeAuthEmailRateLimit({
  * intentionally ignored because they are client-controlled at the app edge.
  */
 export function trustedAuthRequestSource(request: Request): string {
-  const value = request.headers.get("cf-connecting-ip")?.trim();
+  const value = request.headers.get(TRUSTED_SOURCE_HEADER)?.trim();
   return value && value.length <= 255 ? value : "unknown";
 }

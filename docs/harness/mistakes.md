@@ -383,6 +383,11 @@
 | 2026-12-27 | HIRANO-804 | infinite-animation-finished | drive の motion-entrance が、本文の中のすべての動きに finish() を呼び、ホームの履歴の読み込みが長いと、終わらない skeleton の光まで対象にして InvalidStateError で落ちた（CI で1回）。履歴の応答を8秒遅らせて同じ失敗を再現し、終わりのある動きだけを対象にして通ることを確かめた | 一回限り |
 | 2026-12-27 | HIRANO-816 | tight-deadline-on-real-storage | /api/health の「D1 が止まる」試験が、上限を 50ms に縮めたまま本物の R2 にも問い合わせ、遅い CI で R2 まで unreachable になった（main の CI で1回）。CPU を取り合う条件では R2 の応答が 107〜230ms かかり 24回中24回失敗。時計を手で進め、止まる側も答える側も試験の中で作る形にし、同じ負荷で 24回中0回。本物の D1・R2 に届くかどうかの結果を見る試験は setTimeout を止めて上限が来ないようにし、上限を縮める引数 deadlineMs は消した | 記録 |
 | 2026-12-27 | HIRANO-816 | await-before-assert | 直した試験が、本番の上限を延ばすと失敗せず応答を待ち続けた（thermos のレビュー）。応答を待つ前にログを確かめる形にし、上限 3.001秒と上限なしの変異で、試験名つきで失敗することを確かめた | 記録 |
+| 2026-12-27 | HIRANO-817 | docs-claims-unverified-behavior | 流量制限の説明で、枠を IP ごとに分けたことの代償（同じ IP の共有、多数の IP からの総当たり）と登録・再送などの上限を書かず、確かめ方の「30回とも 401 なら効いていない」を言い切っていた（thermos 2本と Opus のレビュー）。入口ごとの表と限界を書き、「可能性が高い」に直した | ルール化待ち HIRANO-724 |
+| 2026-12-27 | HIRANO-817 | vacuous-test | 総当たりと転送ヘッダーの試験に、正しいパスワードで入れる対照がなく、全員が1つの枠を共有する形に壊しても通った（thermos の保守性担当）。別の IP からのログインを最後に確かめる形にし、全員で共有する変異で、修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2026-12-27 | HIRANO-817 | untested-branch | 送信元 IP のヘッダーがない要求の扱いを文書に書いたのに試験がなかった（thermos の保守性担当）。転送ヘッダーを毎回変えても1つの枠で止まる試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-817 | property-options-bypassed | 新しいプロパティが fuzzOptions を使わず、FUZZ_RUNS と FUZZ_SEED が効かなかった（thermos の保守性担当）。使う形にし、500回に増やしても送信元 IP が有効な値のままになるようにした | 記録 |
+| 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う | ルール化待ち HIRANO-729 |
 
 ## 集計できていない範囲
 
