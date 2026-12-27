@@ -366,6 +366,11 @@
 | 2026-12-27 | HIRANO-780 | teardown-before-handle | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
 | 2026-12-27 | HIRANO-780 | secret-literal | 検証の文書に開発環境の固定 URL（アカウントのサブドメインを含む workers.dev）を書き、既存の public-repo-hygiene の試験が止めた | ルール化 #396 |
 | 2026-12-27 | HIRANO-780 | fault-injector-drops-data | SSE 切断の中継が、frame を書いた直後に接続を閉じていたため、Chromium が届いた frame をページに渡さないことがあり、クライアントの cursor の誤りに見えていた（HIRANO-804 の測り直し）。閉じる前に 50ms 置き、間隔を見る試験を足した | 一回限り |
+| 2026-12-27 | HIRANO-793 | vacuous-test | 作成画面が同意の画面に切り替わらないことの試験で、get-session がいつもログイン済みを返し、Session を確かめ直しても通る形だった（Opus のレビュー役）。機能一覧の後は get-session も同意待ちを返す形に直した。フックに確かめ直しを足した変異で画像2件・メール1件が落ち、外すと通る（修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
+| 2026-12-27 | HIRANO-793 | untested-branch | 製作・劇・要録の作成画面の同意待ちの文言と、AI 結果の整理で Session を確かめ直す分岐に試験がなかった（thermos のバグ担当と Opus のレビュー役）。文言の表と通知の表の試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-793 | conflated-state-kinds | ホームで、機能一覧の同意待ちを「AI Appの状態を確認できません」という取得の失敗に寄せていた（Opus のレビュー役）。同意が必要という案内に分けた | ルール化待ち HIRANO-728 |
+| 2026-12-27 | HIRANO-793 | mode-flag-scatter | 文章の利用可否を3つの真偽値に分けて返し、作成画面4つの7か所で三項の連鎖を1段ずつ深くした（thermos の保守性担当）。1つの和型で返し、文言は satisfies Record の表から引くようにした | 文章のみ: どの状態を1つの値にまとめるかは設計の判断が要り機械化できない。状態が増えたときの文言の漏れは表の型が止める |
+| 2026-12-27 | HIRANO-793 | unconstrained-option-type | useFeatureAvailability の onConsentRequired を省略でき、新しい呼び出し元が同意待ちを黙って無視しても型が止めなかった（Opus のレビュー役）。必須にし、作成画面は null を明示するようにした | 文章のみ: 省略してよい引数かは API ごとの判断で、lint では見分けられない |
 
 ## 集計できていない範囲
 

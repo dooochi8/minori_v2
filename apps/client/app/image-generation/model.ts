@@ -12,7 +12,7 @@ import { runGenerationSignal, type GenerationSignal } from "../generation-done.j
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | "suspended" | "error";
+export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | "suspended" | "consent_required" | "error";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
@@ -72,10 +72,11 @@ export function imageAvailability(features: FeatureAvailability, retrying: boole
   if (features.kind === "loading") return "loading";
   if (retrying) return "retrying";
   if (features.kind === "failed") return "error";
+  if (features.kind === "consent_required") return "consent_required";
   return features.available.has(featureId) ? "available" : "unavailable";
 }
 
-export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "suspended" | "error" | "regenerate" | "submit";
+export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "suspended" | "consent_required" | "error" | "regenerate" | "submit";
 
 export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
   if (state.busy) return "busy";
@@ -86,6 +87,7 @@ export function imageGenerationSituation(state: Readonly<{ busy: boolean; runChe
       return "checking";
     case "unavailable":
     case "suspended":
+    case "consent_required":
     case "error":
       return state.availability;
     case "available":
