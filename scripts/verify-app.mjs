@@ -168,6 +168,18 @@ export function accountQuery(email) {
 
 export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
 
+export const SESSION_EXPIRY_SHIFT_MS = (60 * 60 * 24 * 30 + 60) * 1_000;
+export const INVITATION_EXPIRY_MARGIN_MS = 60 * 1_000;
+
+export function sessionExpiryStatement(email) {
+  return `UPDATE session SET created_at = created_at - ${SESSION_EXPIRY_SHIFT_MS}, updated_at = updated_at - ${SESSION_EXPIRY_SHIFT_MS} WHERE user_id IN (SELECT id FROM user WHERE email = ${sqlString(normalizeEmail(email))});`;
+}
+
+export function invitationExpiryStatement(recipientEmail) {
+  const lifetimeAndMargin = `((expires_at_ms - created_at_ms) + ${INVITATION_EXPIRY_MARGIN_MS})`;
+  return `UPDATE tenant_invitations SET created_at_ms = created_at_ms - ${lifetimeAndMargin}, updated_at_ms = updated_at_ms - ${lifetimeAndMargin}, expires_at_ms = created_at_ms - ${INVITATION_EXPIRY_MARGIN_MS} WHERE recipient_email = ${sqlString(normalizeEmail(recipientEmail))} AND status = 'pending';`;
+}
+
 function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
 }
@@ -676,10 +688,12 @@ export async function runScenario(name, options) {
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
     const grantOperator = (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]);
+    const expireSessions = (user) => executeLocalD1(run, [sessionExpiryStatement(user.email)]);
+    const expireInvitations = (recipientEmail) => executeLocalD1(run, [invitationExpiryStatement(recipientEmail)]);
     const feedbackRows = async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0];
     await playScenario(page, {
       capture,
-      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, feedbackRows, note, options, ...checks }),
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, expireSessions, expireInvitations, feedbackRows, note, options, ...checks }),
     });
   } catch (error) {
     result.status = "failed";
