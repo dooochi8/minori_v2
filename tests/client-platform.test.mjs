@@ -10,6 +10,7 @@ const { act, createElement } = await import("../apps/client/node_modules/react/i
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const platform = "../apps/client/dist/types/app/platform";
 const { scheduleAfter, waitFor } = await import(`${platform}/scheduler.js`);
+const { browserConnectivity } = await import(`${platform}/network.js`);
 const { useLatest } = await import(`${platform}/use-latest.js`);
 const { useBeforeUnloadPrompt } = await import(`${platform}/use-before-unload-prompt.js`);
 const { useModalDialog } = await import(`${platform}/use-modal-dialog.js`);
@@ -79,6 +80,51 @@ test("waitForは時間経過でtrue、中断でfalseを返し、中断済みな�
   assert.equal(await aborted, false);
 
   assert.equal(await waitFor(200, AbortSignal.abort()), false);
+});
+
+function withBrowserNetwork(t, onLine) {
+  const target = new EventTarget();
+  const originalWindow = globalThis.window;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  globalThis.window = target;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine } });
+  t.after(() => {
+    globalThis.window = originalWindow;
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  });
+  return target;
+}
+
+test("browserConnectivityは navigator.onLine が false のときだけオフラインとみなす", (t) => {
+  withBrowserNetwork(t, false);
+  assert.equal(browserConnectivity.isOffline(), true);
+  globalThis.navigator.onLine = true;
+  assert.equal(browserConnectivity.isOffline(), false);
+  delete globalThis.navigator.onLine;
+  assert.equal(browserConnectivity.isOffline(), false);
+});
+
+test("waitForRetryは時間経過か online のどちらか早いほうで true、中断で false を返し、後から来た合図を無視する", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const target = withBrowserNetwork(t, false);
+
+  const byOnline = browserConnectivity.waitForRetry(2000);
+  target.dispatchEvent(new Event("online"));
+  assert.equal(await byOnline, true);
+
+  const byDelay = browserConnectivity.waitForRetry(2000);
+  t.mock.timers.tick(2000);
+  assert.equal(await byDelay, true);
+
+  const controller = new AbortController();
+  const aborted = browserConnectivity.waitForRetry(2000, controller.signal);
+  controller.abort();
+  target.dispatchEvent(new Event("online"));
+  t.mock.timers.tick(2000);
+  assert.equal(await aborted, false);
+
+  assert.equal(await browserConnectivity.waitForRetry(2000, AbortSignal.abort()), false);
 });
 
 test("useLatestはcommit後のコールバックから最新値を読む", async () => {

@@ -9,6 +9,7 @@ installMinDom();
 const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { useAiRunDetail } = await import("../apps/client/dist/types/app/ai-results/hooks.js");
+const { AI_RUN_SSE_MAX_IDLE_RECONNECTS } = await import("../apps/client/dist/types/app/ai-results/model.js");
 
 const RUN_ID = "run-1";
 const ORGANIZATION_ID = "garden-a";
@@ -29,24 +30,58 @@ function runBody(status, settlementStatus = "not_started", updatedAt = "2026-12-
   }), { status: 200, headers: { "content-type": "application/json" } });
 }
 
-function sse(events) {
-  const body = events.map(({ sequence, type, status }) => [
+function succeededBody() {
+  return new Response(JSON.stringify({
+    run_id: RUN_ID,
+    organization_id: ORGANIZATION_ID,
+    user_id: USER_ID,
+    feature_id: "mail",
+    status: "succeeded",
+    settlement_status: "settled",
+    result: { reference: "artifact-1", content: "雨天時は園内で過ごします。" },
+    outcome: null,
+    updated_at: "2026-12-13T05:14:00.000Z",
+    input: { reply_points: "雨天時は園内で過ごす。" },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+}
+
+function sseText(events) {
+  return events.map(({ sequence, type, status }) => [
     `id: ${sequence}`,
     `event: ${type}`,
     `data: ${JSON.stringify({ runId: RUN_ID, sequence, type, status })}`,
     "",
     "",
   ].join("\n")).join("");
-  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+}
+
+function sse(events) {
+  return new Response(sseText(events), { status: 200, headers: { "content-type": "text/event-stream" } });
+}
+
+function cutAfter(text) {
+  const bytes = new TextEncoder().encode(text);
+  let delivered = false;
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (delivered) {
+        controller.error(new TypeError("network error"));
+        return;
+      }
+      delivered = true;
+      controller.enqueue(bytes);
+    },
+  }), { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
 function stubFetch(routes) {
   const original = globalThis.fetch;
-  const calls = { run: 0, events: 0 };
+  const calls = { run: 0, events: 0, cursors: [] };
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "http://minori.invalid");
     if (url.pathname.endsWith("/events")) {
       calls.events += 1;
+      calls.cursors.push(Number(url.searchParams.get("cursor")));
       return routes.events(calls.events);
     }
     calls.run += 1;
@@ -55,14 +90,16 @@ function stubFetch(routes) {
   return { calls, restore: () => { globalThis.fetch = original; } };
 }
 
-async function mountDetail() {
+const instantRetry = { isOffline: () => false, waitForRetry: async (_delayMs, signal) => !signal?.aborted };
+
+async function mountDetail(extra = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   let detail = null;
   const report = (next) => { detail = next; };
   function Probe({ report: publish }) {
-    publish(useAiRunDetail({ enabled: true, runId: RUN_ID, organizationId: ORGANIZATION_ID, userId: USER_ID }));
+    publish(useAiRunDetail({ enabled: true, runId: RUN_ID, organizationId: ORGANIZATION_ID, userId: USER_ID, connectivity: instantRetry, ...extra }));
     return null;
   }
   await act(async () => { root.render(createElement(Probe, { report })); });
@@ -97,16 +134,119 @@ test("応答の本人が今の本人と違えば、結果を出さず identity_m
   }
 });
 
-test("SSE の再接続が尽きたら、非終端の実行を observing: false で示す", async () => {
+test("SSE の再接続が尽きたら、確認の GET を1回してから非終端の実行を observing: false で示す", async () => {
   const server = stubFetch({ run: () => runBody("running"), events: () => sse([]) });
   const view = await mountDetail();
   try {
-    const observing = await waitUntil(view, (state) => state.kind === "ready");
-    assert.equal(observing.observing, true);
     const ended = await waitUntil(view, (state) => state.kind === "ready" && !state.observing);
     assert.equal(ended.run.status, "running");
     assert.equal(ended.refreshing, false);
-    assert.equal(server.calls.events, 4);
+    assert.equal(server.calls.events, AI_RUN_SSE_MAX_IDLE_RECONNECTS + 1);
+    assert.equal(server.calls.run, 2);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("再接続が尽きた時点で実行が終わっていれば、確認の GET で結果を自動で出す", async () => {
+  const server = stubFetch({
+    run: (call) => call === 1 ? runBody("running") : succeededBody(),
+    events: () => sse([]),
+  });
+  const view = await mountDetail();
+  try {
+    await waitUntil(view, (state) => state.kind === "ready");
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && !state.observing);
+    assert.equal(ended.run.status, "succeeded");
+    assert.equal(ended.run.result.content, "雨天時は園内で過ごします。");
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("SSE が本文の途中で切れても、最後の cursor で再接続して結果を自動で出す", async () => {
+  const server = stubFetch({
+    run: (call) => call === 1 ? runBody("running") : succeededBody(),
+    events: (call) => call === 1
+      ? cutAfter(sseText([{ sequence: 1, type: "status", status: "running" }]))
+      : sse([{ sequence: 2, type: "completed", status: "succeeded" }]),
+  });
+  const view = await mountDetail();
+  try {
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && state.run.status === "succeeded");
+    assert.equal(ended.observing, false);
+    assert.equal(ended.run.result.content, "雨天時は園内で過ごします。");
+    assert.deepEqual(server.calls.cursors, [0, 1]);
+    assert.equal(server.calls.run, 2);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("オフラインの間は確認を諦めず、戻ったら同じ cursor で再接続して結果を出す", async () => {
+  let offline = false;
+  const server = stubFetch({
+    run: (call) => call === 1 ? runBody("running") : succeededBody(),
+    events: (call) => {
+      if (call === 1) {
+        offline = true;
+        return sse([{ sequence: 1, type: "status", status: "running" }]);
+      }
+      if (call < 150) throw new TypeError("net::ERR_INTERNET_DISCONNECTED");
+      offline = false;
+      return sse([{ sequence: 2, type: "completed", status: "succeeded" }]);
+    },
+  });
+  const view = await mountDetail({ connectivity: { isOffline: () => offline, waitForRetry: instantRetry.waitForRetry } });
+  try {
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && state.run.status === "succeeded");
+    assert.equal(ended.observing, false);
+    assert.equal(server.calls.events, 150);
+    assert.ok(server.calls.cursors.slice(1).every((cursor) => cursor === 1));
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("切断の後の再接続が 401 なら、すぐ止めて未認証として知らせる", async () => {
+  let unauthorized = 0;
+  const server = stubFetch({
+    run: () => runBody("running"),
+    events: (call) => call === 1
+      ? cutAfter(sseText([{ sequence: 1, type: "status", status: "running" }]))
+      : new Response("", { status: 401 }),
+  });
+  const view = await mountDetail({ onUnauthorized: () => { unauthorized += 1; } });
+  try {
+    const state = await waitUntil(view, (current) => current.kind === "error");
+    assert.deepEqual(state, { kind: "error", reason: "unauthorized" });
+    assert.equal(unauthorized, 1);
+    assert.equal(server.calls.events, 2);
+    assert.equal(server.calls.run, 1);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("終端の後の確認の GET が通信の失敗なら取り直し、結果を出す", async () => {
+  const server = stubFetch({
+    run: (call) => {
+      if (call === 1) return runBody("running");
+      if (call === 2) throw new TypeError("Failed to fetch");
+      return succeededBody();
+    },
+    events: () => sse([{ sequence: 1, type: "completed", status: "succeeded" }]),
+  });
+  const view = await mountDetail();
+  try {
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && state.run.status === "succeeded");
+    assert.equal(ended.observing, false);
+    assert.equal(server.calls.run, 3);
   } finally {
     await view.unmount();
     server.restore();
