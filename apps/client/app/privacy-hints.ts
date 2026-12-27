@@ -37,10 +37,10 @@ const ADDRESS_CHOME_BANCHI = new RegExp(`(?:\\p{Script=Han}{1,12}?[都道府県�
 const ADDRESS_HYPHENATED = new RegExp(`\\p{Script=Han}{1,12}?[都道府県市区町村郡]${PLACE_STEM}\\d+(?:-\\d+){1,2}${NOT_QUANTITY_AFTER}`, "gu");
 const HONORIFIC_NAME = /(?:(?<han>\p{Script=Han}{1,6})|(?<katakana>[ァ-ヶー]{1,8})|(?<hiragana>[ぁ-ゖ]{1,8}?))[ \t]?(?:ちゃん|くん|君|さん|さま|様)(?!(?![宅宛])\p{Script=Han})/gu;
 const HONORIFIC = /[ \t]?(?:ちゃん|くん|君|さん|さま|様)$/u;
-const AFTER_HONORIFIC_OR_KANJI = /(?:ちゃん|くん|君|さん|さま|様|\p{Script=Han})$/u;
+const AFTER_HONORIFIC = /(?:ちゃん|くん|君|さん|さま|様)$/u;
 const PARTICLE = /^[はがをにへとのもやよねっかでだ]$/u;
 const LEADING_PARTICLE = /^[はがをにへとのもやよねかでだ]/u;
-const POLITE_PREFIX = /^[おご]/u;
+const POLITE_PREFIX = /^お/u;
 const PARTICLES_INSIDE_A_PHRASE = /[のな]/gu;
 const KANJI_YOUNG_PREFIX = /^子(?=.)/u;
 
@@ -57,8 +57,9 @@ const COMMON_HIRAGANA_TAILS = [
   "おかあ", "おとう", "みな", "みんな", "おにい", "おねえ", "おじい", "おばあ", "たく", "おこ", "おきゃく", "おくさ",
   "いもうと", "おとうと", "ごちそう", "おまわり", "おつかれ", "ごくろう", "おせわ", "おひさま", "ほいくえん", "おともだち",
 ];
-const COMMON_KANA_WORDS = new Set([
-  "かあ", "とう", "にい", "ねえ", "じい", "ばあ", "あか", "かみ", "おう", "ひさま", "ま", "ぱ", "まま", "ぱぱ", "さんた",
+const COMMON_KATAKANA_BASES = new Set(["マ", "パ", "ママ", "パパ", "サンタ"]);
+const COMMON_HIRAGANA_WORDS = new Set(["かあ", "とう", "にい", "ねえ", "じい", "ばあ", "あか", "かみ", "おう", "ひさま"]);
+const ANIMAL_AND_ROLE_WORDS = new Set([
   "ぞう", "らいおん", "きりん", "ぱんだ", "ごりら", "こあら", "かんがるー", "かば", "わに", "しまうま", "ちーたー",
   "くま", "しろくま", "こぐま", "しか", "こじか", "うさぎ", "しろうさぎ", "こうさぎ", "さる", "こざる", "たぬき", "こだぬき",
   "きつね", "りす", "ねずみ", "もぐら", "はりねずみ", "おおかみ", "いぬ", "こいぬ", "ねこ", "こねこ", "くろねこ", "わん",
@@ -92,10 +93,14 @@ function toHiragana(katakana: string): string {
   return katakana.replace(/[ァ-ヶ]/gu, (char) => String.fromCharCode(char.charCodeAt(0) - KATAKANA_TO_HIRAGANA_OFFSET));
 }
 
-function kanaWordCandidates(reading: string, followsWordEnd: boolean): readonly string[] {
+function animalOrRoleCandidates(reading: string, followsHonorific: boolean): readonly string[] {
   const afterInnerParticles = [...reading.matchAll(PARTICLES_INSIDE_A_PHRASE)].map((particle) => reading.slice(particle.index + 1));
-  const phrases = [reading, ...afterInnerParticles, ...(followsWordEnd ? [reading.replace(LEADING_PARTICLE, "")] : [])];
+  const phrases = [reading, ...afterInnerParticles, ...(followsHonorific ? [reading.replace(LEADING_PARTICLE, "")] : [])];
   return phrases.flatMap((phrase) => [phrase, phrase.replace(POLITE_PREFIX, "")]);
+}
+
+function isAnimalOrRole(reading: string, followsHonorific: boolean): boolean {
+  return animalOrRoleCandidates(reading, followsHonorific).some((word) => ANIMAL_AND_ROLE_WORDS.has(word));
 }
 
 function isCommonKanjiBase(base: string, honorific: string): boolean {
@@ -104,19 +109,20 @@ function isCommonKanjiBase(base: string, honorific: string): boolean {
   return honorific === "様" && COMPOUND_WORDS_ENDING_IN_SAMA.has(base);
 }
 
-function isCommonHiraganaPhrase(base: string, honorific: string, next: string, followsWordEnd: boolean): boolean {
+function isCommonHiraganaPhrase(base: string, honorific: string, next: string, followsHonorific: boolean): boolean {
   if (base.length < 2) return true;
   if (COMMON_HIRAGANA_TAILS.some((tail) => base.endsWith(tail))) return true;
-  if (HIRAGANA_ONLY_WHOLE_WORDS.has(base.replace(/^お/u, ""))) return true;
-  if (kanaWordCandidates(base, followsWordEnd).some((word) => COMMON_KANA_WORDS.has(word))) return true;
+  const word = followsHonorific ? base.replace(LEADING_PARTICLE, "") : base;
+  if (COMMON_HIRAGANA_WORDS.has(word) || COMMON_HIRAGANA_WORDS.has(word.replace(POLITE_PREFIX, ""))) return true;
+  if (HIRAGANA_ONLY_WHOLE_WORDS.has(base.replace(POLITE_PREFIX, "")) || isAnimalOrRole(base, followsHonorific)) return true;
   if (honorific === "ちゃん" && next === "と" && PARTICLE.test(base.slice(-1))) return true;
   return /^[ぁ-ゖ]$/u.test(next) && !PARTICLE.test(next);
 }
 
-function isCommonNoun(script: NameScript, base: string, honorific: string, next: string, followsWordEnd: boolean): boolean {
+function isCommonNoun(script: NameScript, base: string, honorific: string, next: string, followsHonorific: boolean): boolean {
   if (script === "han") return isCommonKanjiBase(base, honorific);
-  if (script === "katakana") return COMMON_KANA_WORDS.has(toHiragana(base));
-  return isCommonHiraganaPhrase(base, honorific, next, followsWordEnd);
+  if (script === "katakana") return COMMON_KATAKANA_BASES.has(base) || ANIMAL_AND_ROLE_WORDS.has(toHiragana(base));
+  return isCommonHiraganaPhrase(base, honorific, next, followsHonorific);
 }
 
 function nameScript(groups: Readonly<Record<string, string | undefined>>): NameScript {
@@ -127,11 +133,11 @@ function nameScript(groups: Readonly<Record<string, string | undefined>>): NameS
 function honorificName(match: RegExpExecArray, text: string): string | null {
   const candidate = match[0];
   const next = text.charAt(match.index + candidate.length);
-  const followsWordEnd = AFTER_HONORIFIC_OR_KANJI.test(text.slice(0, match.index));
+  const followsHonorific = AFTER_HONORIFIC.test(text.slice(0, match.index));
   const honorificWithSpace = HONORIFIC.exec(candidate)?.[0] ?? "";
   const base = candidate.slice(0, candidate.length - honorificWithSpace.length);
   const script = nameScript(match.groups ?? {});
-  if (isCommonNoun(script, base, honorificWithSpace.trim(), next, followsWordEnd)) return null;
+  if (isCommonNoun(script, base, honorificWithSpace.trim(), next, followsHonorific)) return null;
   return `${base}${honorificWithSpace}`;
 }
 
