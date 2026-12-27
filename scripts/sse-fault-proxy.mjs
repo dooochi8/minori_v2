@@ -2,6 +2,7 @@ import http from "node:http";
 import net from "node:net";
 
 export const RUN_EVENTS_PATH = /^\/api\/v1\/ai-runs\/([^/]+)\/events$/u;
+export const TERMINAL_EVENT_TYPES = Object.freeze(["completed", "failed", "cancelled"]);
 
 export function splitSseFrames(body) {
   const frames = [];
@@ -20,6 +21,11 @@ export function frameSequence(frame) {
   return line === undefined ? null : Number(line.slice(4));
 }
 
+export function frameType(frame) {
+  const line = frame.split("\n").find((candidate) => candidate.startsWith("event: "));
+  return line === undefined ? null : line.slice(7);
+}
+
 export function eventsRequest(url) {
   const match = RUN_EVENTS_PATH.exec(url.pathname);
   if (match === null) return null;
@@ -27,26 +33,30 @@ export function eventsRequest(url) {
   return { runId: decodeURIComponent(match[1]), cursor: cursor === null ? null : Number(cursor) };
 }
 
-export const FAULTS = Object.freeze(["pass", "reset-before-response", "reset-after-frames", "reset-mid-frame"]);
+export const FAULTS = Object.freeze(["pass", "reset-before-response", "reset-after-frames", "reset-mid-terminal"]);
 
-export function plannedBody(frames, fault) {
-  if (fault.kind === "pass") return { chunks: frames, reset: false };
-  if (fault.kind === "reset-after-frames") return { chunks: frames.slice(0, fault.frames), reset: true };
-  if (fault.kind === "reset-mid-frame") {
-    const last = frames.at(-1);
-    if (last === undefined) throw new Error("途中で切る frame がない（応答に frame が1つもない）");
-    return { chunks: [...frames.slice(0, -1), last.slice(0, Math.max(1, Math.floor(last.length / 2)))], reset: true };
-  }
-  throw new Error(`本文を作れない切断の種類: ${fault.kind}`);
-}
-
-function readAll(stream) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    stream.on("data", (chunk) => chunks.push(chunk));
-    stream.on("end", () => resolve(Buffer.concat(chunks)));
-    stream.on("error", reject);
-  });
+export function createFramePlan(fault) {
+  let delivered = 0;
+  return {
+    resetsBeforeFrames: fault.kind === "reset-after-frames" && fault.frames === 0,
+    next(frame) {
+      if (fault.kind === "pass") return { write: frame, reset: false };
+      if (fault.kind === "reset-after-frames") {
+        delivered += 1;
+        return { write: frame, reset: delivered >= fault.frames };
+      }
+      if (fault.kind === "reset-mid-terminal") {
+        if (!TERMINAL_EVENT_TYPES.includes(frameType(frame))) return { write: frame, reset: false };
+        return { write: frame.slice(0, Math.max(1, Math.floor(frame.length / 2))), reset: true };
+      }
+      throw new Error(`本文を作れない切断の種類: ${fault.kind}`);
+    },
+    end() {
+      if (fault.kind === "reset-after-frames") return { reset: true, applied: false };
+      if (fault.kind === "reset-mid-terminal") return { reset: true, applied: false };
+      return { reset: false, applied: true };
+    },
+  };
 }
 
 function upstreamRequest(request, url) {
@@ -55,21 +65,35 @@ function upstreamRequest(request, url) {
   return http.request({ host: url.hostname, port: url.port, method: request.method, path: `${url.pathname}${url.search}`, headers });
 }
 
+function closingHeaders(headers) {
+  const copy = { ...headers, connection: "close" };
+  delete copy["keep-alive"];
+  return copy;
+}
+
 function pipeThrough(request, response, url) {
   const upstream = upstreamRequest(request, url);
   upstream.on("response", (answer) => {
-    response.writeHead(answer.statusCode ?? 502, answer.headers);
+    response.writeHead(answer.statusCode ?? 502, closingHeaders(answer.headers));
     answer.pipe(response);
   });
   upstream.on("error", () => response.destroy());
   request.pipe(upstream);
 }
 
+function resetSocket(socket) {
+  if (socket !== null && socket !== undefined && !socket.destroyed) socket.resetAndDestroy();
+}
+
+function cutBody(socket) {
+  if (socket !== null && socket !== undefined && !socket.destroyed) socket.destroy();
+}
+
 async function faultEvents(request, response, url, fault) {
   if (fault.kind === "reset-before-response") {
     request.resume();
-    request.socket.destroy();
-    return { status: null, delivered: [] };
+    resetSocket(request.socket);
+    return { status: null, delivered: [], applied: true };
   }
   const upstream = upstreamRequest(request, url);
   request.pipe(upstream);
@@ -77,24 +101,49 @@ async function faultEvents(request, response, url, fault) {
     upstream.on("response", resolve);
     upstream.on("error", reject);
   });
-  const body = (await readAll(answer)).toString("utf8");
-  const { frames } = splitSseFrames(body);
-  const isStream = (answer.headers["content-type"] ?? "").includes("text/event-stream");
-  const plan = isStream ? plannedBody(frames, fault) : { chunks: [body], reset: false };
-  const headers = { ...answer.headers };
+  const headers = closingHeaders(answer.headers);
   delete headers["content-length"];
   response.writeHead(answer.statusCode ?? 502, headers);
-  for (const chunk of plan.chunks) response.write(chunk);
-  if (plan.reset) {
-    await new Promise((resolve) => { response.write("", resolve); });
-    response.socket?.destroy();
-  } else {
-    response.end();
+  const isStream = (answer.headers["content-type"] ?? "").includes("text/event-stream");
+  if (!isStream) {
+    answer.pipe(response);
+    await new Promise((resolve) => { answer.on("end", resolve); });
+    return { status: answer.statusCode ?? null, delivered: [], applied: false };
   }
-  return {
-    status: answer.statusCode ?? null,
-    delivered: plan.chunks.filter((chunk) => chunk.endsWith("\n\n")).map(frameSequence),
-  };
+  const plan = createFramePlan(fault);
+  if (plan.resetsBeforeFrames) {
+    response.flushHeaders();
+    await new Promise((resolve) => { response.write("", resolve); });
+    answer.destroy();
+    cutBody(response.socket);
+    return { status: answer.statusCode ?? null, delivered: [], applied: true };
+  }
+  const delivered = [];
+  let buffer = "";
+  answer.setEncoding("utf8");
+  const written = (chunk) => new Promise((resolve) => { response.write(chunk, resolve); });
+  for await (const chunk of answer) {
+    buffer += chunk;
+    const { frames, rest } = splitSseFrames(buffer);
+    buffer = rest;
+    for (const frame of frames) {
+      const step = plan.next(frame);
+      if (step.write !== "") await written(step.write);
+      if (step.write === frame) delivered.push(frameSequence(frame));
+      if (step.reset) {
+        answer.destroy();
+        cutBody(response.socket);
+        return { status: answer.statusCode ?? null, delivered, applied: true };
+      }
+    }
+  }
+  const ending = plan.end();
+  if (ending.reset) {
+    cutBody(response.socket);
+  } else {
+    response.end(buffer);
+  }
+  return { status: answer.statusCode ?? null, delivered, applied: ending.applied };
 }
 
 export async function startFaultProxy({ decide }) {
@@ -105,18 +154,20 @@ export async function startFaultProxy({ decide }) {
     const target = eventsRequest(url);
     if (target === null) return pipeThrough(request, response, url);
     const index = connections.filter((entry) => entry.runId === target.runId).length;
-    const entry = { ...target, index, at: Date.now(), fault: null, status: null, delivered: [] };
+    const entry = { ...target, index, at: Date.now(), fault: null, status: null, delivered: [], applied: null };
     connections.push(entry);
     void (async () => {
       const fault = await decide(entry);
       entry.fault = fault.kind;
-      const outcome = await faultEvents(request, response, url, fault);
-      Object.assign(entry, outcome);
+      Object.assign(entry, await faultEvents(request, response, url, fault));
+      entry.finishedAt = Date.now();
+      fault.after?.();
     })().catch((error) => {
       entry.error = error.message;
       response.destroy();
     });
   });
+  server.keepAliveTimeout = 0;
   server.on("connection", (socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));

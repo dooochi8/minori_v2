@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { controlDispatchHold } from "./dispatch-hold.mjs";
+import { DISPATCH_HOLD_MAX_MS, controlDispatchHold } from "./dispatch-hold.mjs";
 import { startFaultProxy } from "./sse-fault-proxy.mjs";
 import { AUTH_RATE_LIMIT_RESET, cleanup, createAccount, launch, loadPlaywright, newRunId, parseArgs, readRun, repositoryRoot } from "./verify-app.mjs";
 import { executeLocalD1 } from "./verify-app-d1.mjs";
@@ -18,24 +18,29 @@ export const PASS_RATE = 0.95;
 
 const PASS = Object.freeze({ kind: "pass" });
 
+function releasingAfter(trial, fault) {
+  trial.releaseLater();
+  return fault;
+}
+
 export const PATTERNS = Object.freeze([
   {
     id: "right-after-send",
     label: "送信直後",
     description: "実行中に開いた最初の SSE の接続を、応答の前に切る",
-    decide: (connection, trial) => connection.index === 0 ? (trial.releaseLater(), { kind: "reset-before-response" }) : PASS,
+    decide: (connection, trial) => connection.index === 0 ? releasingAfter(trial, { kind: "reset-before-response" }) : PASS,
   },
   {
     id: "first-event",
     label: "初期 delta",
     description: "最初の SSE で最初のイベント（accepted）だけ届けて切る",
-    decide: (connection, trial) => connection.index === 0 ? (trial.releaseLater(), { kind: "reset-after-frames", frames: 1 }) : PASS,
+    decide: (connection, trial) => connection.index === 0 ? releasingAfter(trial, { kind: "reset-after-frames", frames: 1 }) : PASS,
   },
   {
     id: "mid-run",
     label: "途中",
     description: "実行中の再接続（cursor=1）で、応答のヘッダーの後・イベントの前に切る",
-    decide: (connection, trial) => connection.index === 1 ? (trial.releaseLater(), { kind: "reset-after-frames", frames: 0 }) : PASS,
+    decide: (connection, trial) => connection.index === 1 ? releasingAfter(trial, { kind: "reset-after-frames", frames: 0 }) : PASS,
   },
   {
     id: "before-completed",
@@ -54,17 +59,14 @@ export const PATTERNS = Object.freeze([
     decide: async (connection, trial) => {
       if (connection.index !== 1) return PASS;
       await trial.completeRun();
-      return { kind: "reset-mid-frame" };
+      return { kind: "reset-mid-terminal" };
     },
   },
   {
     id: "offline-over-30s",
     label: "30秒超の切断",
-    description: `最初の SSE の後に端末をオフラインにし（${OFFLINE_MS / 1000}秒）、その間に実行を終わらせてから戻す`,
-    decide: (connection, trial) => {
-      if (connection.index === 0) trial.goOffline();
-      return PASS;
-    },
+    description: `最初の SSE の応答を届け終えてから端末をオフラインにし（${OFFLINE_MS / 1000}秒）、その間に実行を終わらせてから戻す`,
+    decide: (connection, trial) => connection.index === 0 ? { kind: "pass", after: () => trial.goOffline() } : PASS,
     offline: true,
   },
   {
@@ -73,10 +75,7 @@ export const PATTERNS = Object.freeze([
     description: "1件届けて切り、cursor=1 の再接続も応答の前に切る。次の再接続も cursor=1 を使うか確かめる",
     decide: (connection, trial) => {
       if (connection.index === 0) return { kind: "reset-after-frames", frames: 1 };
-      if (connection.index === 1) {
-        trial.releaseLater();
-        return { kind: "reset-before-response" };
-      }
+      if (connection.index === 1) return releasingAfter(trial, { kind: "reset-before-response" });
       return PASS;
     },
     checkCursors: true,
@@ -86,12 +85,17 @@ export const PATTERNS = Object.freeze([
 export const CONTROL_PATTERN = Object.freeze({
   id: "control",
   label: "切断なし（対照）",
-  description: "切らずに同じ手順を回す。結果の数には入れない",
-  decide: (connection, trial) => {
-    if (connection.index === 0) trial.releaseLater();
-    return PASS;
-  },
+  description: "切らずに同じ手順を回す。結果の数には入れないが、1回でも復元できなければ測定全体を無効にする",
+  decide: (connection, trial) => connection.index === 0 ? releasingAfter(trial, PASS) : PASS,
+  control: true,
 });
+
+export function faultApplied(pattern, connections, offlineMs) {
+  if (pattern.control) return connections.every((connection) => connection.fault === "pass");
+  if (pattern.offline) return offlineMs !== null && offlineMs >= OFFLINE_MS;
+  const faulted = connections.filter((connection) => connection.fault !== null && connection.fault !== "pass");
+  return faulted.length > 0 && faulted.every((connection) => connection.applied === true);
+}
 
 export const CURSOR_REUSE_CONNECTIONS = 3;
 
@@ -110,9 +114,10 @@ export function cursorsReused(connections) {
 export function summarize(trials) {
   const byPattern = new Map();
   for (const trial of trials) {
-    const row = byPattern.get(trial.pattern) ?? { pattern: trial.pattern, label: trial.label, trials: 0, recovered: 0, manualRecovered: 0, reExecuted: 0, extraRuns: 0, cursorMismatch: 0, cursorNotReached: 0, failures: {} };
+    const row = byPattern.get(trial.pattern) ?? { pattern: trial.pattern, label: trial.label, control: trial.control === true, trials: 0, recovered: 0, manualRecovered: 0, invalid: 0, reExecuted: 0, extraRuns: 0, cursorMismatch: 0, cursorNotReached: 0, failures: {} };
     row.trials += 1;
-    if (trial.recovered) row.recovered += 1;
+    if (!trial.faultApplied) row.invalid += 1;
+    if (trial.recovered && trial.faultApplied) row.recovered += 1;
     else if (trial.manualRecovered) row.manualRecovered += 1;
     if (trial.attempts !== 1) row.reExecuted += 1;
     if (trial.newRuns !== 1) row.extraRuns += 1;
@@ -122,17 +127,21 @@ export function summarize(trials) {
     byPattern.set(trial.pattern, row);
   }
   const rows = [...byPattern.values()];
-  const counted = rows.filter((row) => row.pattern !== CONTROL_PATTERN.id);
+  const counted = rows.filter((row) => !row.control);
+  const controls = rows.filter((row) => row.control);
   const total = counted.reduce((sum, row) => sum + row.trials, 0);
   const recovered = counted.reduce((sum, row) => sum + row.recovered, 0);
   const withManual = counted.reduce((sum, row) => sum + row.recovered + row.manualRecovered, 0);
+  const controlHeld = controls.every((row) => row.recovered === row.trials);
+  const clean = rows.every((row) => row.invalid === 0 && row.reExecuted === 0 && row.extraRuns === 0 && row.cursorMismatch === 0 && row.cursorNotReached === 0);
   return {
     rows,
     total,
     recovered,
     withManual,
+    controlHeld,
     rate: total === 0 ? 0 : recovered / total,
-    passed: total > 0 && recovered / total >= PASS_RATE && counted.every((row) => row.reExecuted === 0 && row.extraRuns === 0 && row.cursorMismatch === 0),
+    passed: total > 0 && recovered / total >= PASS_RATE && controlHeld && clean,
   };
 }
 
@@ -155,13 +164,13 @@ export function renderReport({ meta, summary }) {
     `- 1パターンの回数：${meta.trials}`,
     `- 実行が終わるまで：切断や接続のきっかけから ${meta.releaseDelayMs}ms 後に、止めていた結果の保存を進める（完了直前・完了イベント受信失敗はその接続の前に終わらせる。30秒超の切断はオフラインの1秒後）`,
     "",
-    "| パターン | 回数 | 自動で復元 | 再取得ボタン1回で復元 | 再実行 | 余分な Run | cursor の不一致（未到達） | 復元できなかったときの画面 |",
-    "|---|---|---|---|---|---|---|---|",
-    ...summary.rows.map((row) => `| ${row.label} | ${row.trials} | ${row.recovered}（${percent(row.recovered, row.trials)}） | ${row.manualRecovered} | ${row.reExecuted} | ${row.extraRuns} | ${row.cursorMismatch}（${row.cursorNotReached}） | ${Object.entries(row.failures).map(([state, count]) => `${state} ×${count}`).join("、") || "—"} |`),
+    "| パターン | 回数 | 自動で復元 | 再取得ボタン1回で復元 | 切断が効かなかった | 再実行 | 余分な Run | cursor の不一致（未到達） | 復元できなかったときの画面 |",
+    "|---|---|---|---|---|---|---|---|---|",
+    ...summary.rows.map((row) => `| ${row.label} | ${row.trials} | ${row.recovered}（${percent(row.recovered, row.trials)}） | ${row.manualRecovered} | ${row.invalid} | ${row.reExecuted} | ${row.extraRuns} | ${row.cursorMismatch}（${row.cursorNotReached}） | ${Object.entries(row.failures).map(([state, count]) => `${state} ×${count}`).join("、") || "—"} |`),
     "",
-    `全体（対照を除く ${summary.total} 回）：自動で復元 ${summary.recovered} 回（${percent(summary.recovered, summary.total)}）、再取得ボタンを含めると ${summary.withManual} 回（${percent(summary.withManual, summary.total)}）。合格の基準（自動で ${PASS_RATE * 100}% 以上、再実行・余分な Run・cursor の不一致が0件）：${summary.passed ? "満たす" : "満たさない"}。`,
+    `全体（対照を除く ${summary.total} 回）：自動で復元 ${summary.recovered} 回（${percent(summary.recovered, summary.total)}）、再取得ボタンを含めると ${summary.withManual} 回（${percent(summary.withManual, summary.total)}）。${summary.controlHeld ? "" : "対照（切断なし）が復元できない回があり、測定の条件そのものが成り立っていない。"}合格の基準（自動で ${PASS_RATE * 100}% 以上、対照は全回復元、切断が効かなかった回・再実行・余分な Run・cursor の不一致と未到達が0件）：${summary.passed ? "満たす" : "満たさない"}。`,
     "",
-    "「自動で復元」は、利用者が何も押さずに、同じ画面が同じ Run の確定した結果本文を表示し、終端後の認可済み GET が `outcome.kind = completed` と結果本文を返したもの。「再取得ボタン1回で復元」は自動で復元できず、画面の再取得ボタンを1回押して表示できたもので、自動の数には入れない。再実行は Attempt が1件でない Run の数、余分な Run は1回の試行で Run が1件より多く（または少なく）できた数。cursor の列は再接続後の cursor 再利用だけで数え、括弧内は2回目の再接続まで進まず確かめられなかった回数。",
+    "「自動で復元」は、利用者が何も押さずに、同じ画面が同じ Run の確定した結果本文を表示し、終端後の認可済み GET が `outcome.kind = completed` と結果本文を返したもの。「再取得ボタン1回で復元」は自動で復元できず、画面の再取得ボタンを1回押して表示できたもので、自動の数には入れない。再実行は Attempt が1件でない Run の数、余分な Run は1回の試行で Run が1件より多く（または少なく）できた数。cursor の列は再接続後の cursor 再利用だけで数え、括弧内は2回目の再接続まで進まず確かめられなかった回数。「切断が効かなかった」は、計画した切断が中継で起きなかった回（30秒超の切断ではオフラインが30秒に届かなかった回、対照では切断が入った回）で、自動の数に入れない。中継はすべての応答を `Connection: close` にして接続を使い回させないので、ブラウザが使い回した接続の失敗として自分で送り直すことはない。応答の前の切断は RST、応答の途中の切断は chunked の終端を送らずに接続を閉じる（RST だと届いた frame もブラウザが捨てるため）。",
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -229,34 +238,48 @@ async function settledUiState(page, timeoutMs) {
   return { state: "期限内に確定しない", locator: null };
 }
 
-function expectedSubject(outcome) {
-  const content = outcome.body?.result?.content;
+export function expectedSubject(content) {
   if (typeof content !== "string") return null;
-  return JSON.parse(content).subject ?? null;
+  try {
+    const subject = JSON.parse(content)?.subject;
+    return typeof subject === "string" && subject !== "" ? subject : null;
+  } catch {
+    return null;
+  }
 }
 
+const TEXT_READ_TIMEOUT_MS = 1_000;
+
 async function showsResult(page, outcome) {
-  const subject = expectedSubject(outcome);
+  const subject = expectedSubject(outcome.body?.result?.content);
   if (subject === null) return false;
-  return (await page.getByRole("region", { name: "結果本文" }).textContent().catch(() => "") ?? "").includes(subject)
-    || (await page.locator("section[aria-labelledby=ai-result-content-title]").textContent().catch(() => "") ?? "").includes(subject);
+  const section = page.locator("section[aria-labelledby=ai-result-content-title]");
+  if (!await section.isVisible()) return false;
+  return (await section.textContent({ timeout: TEXT_READ_TIMEOUT_MS }) ?? "").includes(subject);
 }
+
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 async function runTrial({ run, context, proxy, pattern, organizationId, userId, number, evidenceDirectory, releaseDelayMs }) {
   const page = await context.newPage();
+  const pageFailures = [];
+  page.on("requestfailed", (request) => {
+    if (/\/api\/v1\/ai-runs\/[^/]+\/events/u.test(new URL(request.url()).pathname)) pageFailures.push(request.failure()?.errorText ?? "unknown");
+  });
   const runsBefore = await oneValue(run, `SELECT COUNT(*) AS value FROM ai_runs WHERE user_id = ${sqlString(userId)};`);
   await controlDispatchHold(run, "hold");
   let released = false;
   let offline = null;
   const release = async () => {
     if (released) return;
-    released = true;
     await controlDispatchHold(run, "release");
+    released = true;
   };
   let runId = null;
   const isTerminal = async () => ["succeeded", "failed", "cancelled"].includes(await oneValue(run, `SELECT status AS value FROM ai_runs WHERE id = ${sqlString(runId)};`));
+  const pending = [];
   const trial = {
-    releaseLater: () => { setTimeout(() => { void release(); }, releaseDelayMs); },
+    releaseLater: () => { pending.push(sleep(releaseDelayMs).then(release)); },
     completeRun: async () => {
       await release();
       await waitUntil(isTerminal, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: `Run ${runId} が保留を外しても終わらない` });
@@ -264,12 +287,14 @@ async function runTrial({ run, context, proxy, pattern, organizationId, userId, 
     goOffline: () => {
       offline ??= (async () => {
         await context.setOffline(true);
-        await new Promise((resolve) => { setTimeout(resolve, 1_000); });
+        const wentOffline = Date.now();
+        await sleep(1_000);
         await trial.completeRun();
-        await new Promise((resolve) => { setTimeout(resolve, OFFLINE_MS - 1_000); });
+        await sleep(Math.max(0, OFFLINE_MS - (Date.now() - wentOffline)));
         await context.setOffline(false);
-        return Date.now();
+        return Date.now() - wentOffline;
       })();
+      offline.catch(() => undefined);
     },
   };
   proxy.setDecider((connection) => connection.runId === runId ? pattern.decide(connection, trial) : PASS);
@@ -279,13 +304,15 @@ async function runTrial({ run, context, proxy, pattern, organizationId, userId, 
     const accepted = await acceptRun(page, organizationId);
     if (accepted.status !== 202) throw new Error(`実行の受付が ${accepted.status} を返した: ${JSON.stringify(accepted.body)}`);
     runId = accepted.body.run_id;
-    await waitUntil(async () => (await controlDispatchHold(run)).waiting === 1, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: `Run ${runId} の dispatch が結果の保存の手前で止まらない（保留が効いていない）` });
+    await controlDispatchHold(run, "hold", runId);
+    await waitUntil(async () => (await controlDispatchHold(run)).waiting[runId] === 1, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: `Run ${runId} の dispatch が結果の保存の手前で止まらない（保留が効いていない）` });
     if (await isTerminal()) throw new Error(`Run ${runId} が保留中に終わった（保留が効いていない）`);
     await page.goto(`/runs/${encodeURIComponent(runId)}?organizationId=${encodeURIComponent(organizationId)}`);
     await page.getByRole("heading", { level: 1 }).waitFor();
-    if (pattern.offline) await waitUntil(() => offline !== null, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: "最初の SSE の接続が来ないのでオフラインにできない" });
-    const offlineEndedAt = offline === null ? null : await offline;
+    if (pattern.offline) await waitUntil(() => offline !== null, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: "最初の SSE の応答が届かないのでオフラインにできない" });
+    const offlineMs = offline === null ? null : await offline;
     const first = await settledUiState(page, RECOVERY_DEADLINE_MS);
+    await Promise.all(pending);
     await release();
     await waitUntil(isTerminal, { timeoutMs: HOLD_REACHED_TIMEOUT_MS, message: `Run ${runId} が終わらない` });
     const outcome = await readOutcome(page, runId);
@@ -302,10 +329,12 @@ async function runTrial({ run, context, proxy, pattern, organizationId, userId, 
     return {
       pattern: pattern.id,
       label: pattern.label,
+      control: pattern.control === true,
       number,
       runId,
       startedAt: new Date(startedAt).toISOString(),
       durationMs: Date.now() - startedAt,
+      faultApplied: faultApplied(pattern, connections, offlineMs),
       recovered,
       manualRecovered,
       uiState: first.state,
@@ -313,11 +342,13 @@ async function runTrial({ run, context, proxy, pattern, organizationId, userId, 
       outcomeCompleted,
       attempts: await oneValue(run, `SELECT COUNT(*) AS value FROM ai_attempts WHERE run_id = ${sqlString(runId)};`),
       newRuns: await oneValue(run, `SELECT COUNT(*) AS value FROM ai_runs WHERE user_id = ${sqlString(userId)};`) - runsBefore,
-      connections: connections.map(({ index, cursor, fault, status, delivered, error }) => ({ index, cursor, fault, status, delivered, ...(error ? { error } : {}) })),
+      pageFailures,
+      connections: connections.map(({ index, cursor, fault, applied, status, delivered, at, finishedAt, error }) => ({ index, cursor, fault, applied, status, delivered, atMs: at - startedAt, ...(finishedAt ? { finishedAtMs: finishedAt - startedAt } : {}), ...(error ? { error } : {}) })),
       ...(pattern.checkCursors ? { cursors: cursorsReused(connections) } : {}),
-      ...(offlineEndedAt === null ? {} : { offlineMs: OFFLINE_MS }),
+      ...(offlineMs === null ? {} : { offlineMs }),
     };
   } finally {
+    await Promise.allSettled(pending);
     await release().catch(() => undefined);
     await context.setOffline(false);
     await page.close();
@@ -400,6 +431,7 @@ export async function measure(options) {
     if (!summary.passed) process.exitCode = 1;
     return { summary, evidenceDirectory };
   } finally {
+    await controlDispatchHold(run, "release").catch((error) => { console.error(`保留を外せなかった（${error.message}）。\`node scripts/sse-recovery.mjs\` の run を cleanup するか、保留は ${DISPATCH_HOLD_MAX_MS / 1000} 秒で自然に外れる`); });
     await browser.close();
     await proxy.close();
     if (ownRun) await cleanup({ "run-id": runId });
@@ -410,7 +442,7 @@ const HELP = `使い方: node scripts/sse-recovery.mjs [--run-id ID] [--trials $
 
 T-STREAM-01 の Web で自動で回せる7パターン（送信直後・初期 delta・途中・完了直前・完了イベント受信失敗・30秒超の切断・再接続後の cursor 再利用）と対照（切断なし）を、それぞれ --trials 回くり返す。
 --run-id を省くと合成モードで launch し、終わったら cleanup する。--run-id は \`launch --synthetic\` の run だけを受ける（実 Provider を呼ばない）。
-ブラウザは中継（proxy）を通して開き、中継が /api/v1/ai-runs/<id>/events の接続を本物の TCP の切断で切る。実行は合成の Worker の dispatch を結果の保存の手前で止め（scripts/dispatch-hold.mjs）、実行中に画面を開く。--release-delay-ms は切断などのきっかけから結果の保存を進めるまでの時間で、実 Provider の待ち時間に近づけるときに延ばす。
+ブラウザは中継（proxy）を通して開き、中継が /api/v1/ai-runs/<id>/events の接続を TCP の接続ごと切る（応答の前は RST、途中は chunked の終端なしで閉じる）。中継はすべての応答を Connection: close にし、ブラウザ自身の送り直しを起こさない。実行は合成の Worker の dispatch を結果の保存の手前で止め（scripts/dispatch-hold.mjs）、実行中に画面を開く。--release-delay-ms は切断などのきっかけから結果の保存を進めるまでの時間で、実 Provider の待ち時間に近づけるときに延ばす。
 自動で ${PASS_RATE * 100}% 以上復元し、再実行・余分な Run・cursor の不一致が0件なら終了コード 0、そうでなければ 1。証跡（results.json・report.md・復元できなかった画面）は run の evidence に残す。`;
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

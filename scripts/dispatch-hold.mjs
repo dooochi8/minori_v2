@@ -8,34 +8,47 @@ export function isDispatchSettlementSql(sql) {
 }
 
 export const DISPATCH_HOLD_POLL_MS = 25;
+export const DISPATCH_HOLD_MAX_MS = 90_000;
+export const HOLD_ALL = "all";
 
-export function createDispatchHold({ wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) } = {}) {
-  let holding = false;
-  let waiting = 0;
+export function createDispatchHold({ wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }), now = Date.now } = {}) {
+  let target = null;
+  let expiresAt = 0;
+  const waiting = new Map();
   let released = 0;
+  let expired = 0;
+  const holds = (runId) => target !== null && (target === HOLD_ALL || target === runId) && now() < expiresAt;
   return {
-    state: () => ({ holding, waiting, released }),
-    hold() { holding = true; },
-    release() { holding = false; },
-    async pass() {
-      if (!holding) return;
-      waiting += 1;
+    state: () => ({ holding: target, waiting: Object.fromEntries(waiting), released, expired }),
+    hold(runId = HOLD_ALL) {
+      target = runId;
+      expiresAt = now() + DISPATCH_HOLD_MAX_MS;
+    },
+    release() { target = null; },
+    async pass(runId) {
+      if (!holds(runId)) return;
+      waiting.set(runId, (waiting.get(runId) ?? 0) + 1);
       try {
-        while (holding) await wait(DISPATCH_HOLD_POLL_MS);
+        while (holds(runId)) await wait(DISPATCH_HOLD_POLL_MS);
+        if (target !== null && now() >= expiresAt) expired += 1;
       } finally {
-        waiting -= 1;
+        const left = (waiting.get(runId) ?? 1) - 1;
+        if (left === 0) waiting.delete(runId);
+        else waiting.set(runId, left);
         released += 1;
       }
     },
   };
 }
 
+export const SETTLEMENT_RUN_ID_INDEX = 5;
+
 function holdingDatabase(database, hold) {
-  const settlements = new WeakSet();
-  const mark = (statement) => {
+  const settlements = new WeakMap();
+  const mark = (statement, runId) => {
     const bind = statement.bind.bind(statement);
-    settlements.add(statement);
-    statement.bind = (...values) => mark(bind(...values));
+    settlements.set(statement, runId);
+    statement.bind = (...values) => mark(bind(...values), values[SETTLEMENT_RUN_ID_INDEX] ?? null);
     return statement;
   };
   return new Proxy(database, {
@@ -43,12 +56,13 @@ function holdingDatabase(database, hold) {
       if (property === "prepare") {
         return (sql) => {
           const statement = target.prepare(sql);
-          return isDispatchSettlementSql(sql) ? mark(statement) : statement;
+          return isDispatchSettlementSql(sql) ? mark(statement, null) : statement;
         };
       }
       if (property === "batch") {
         return async (statements) => {
-          if (statements.some((statement) => settlements.has(statement))) await hold.pass();
+          const settlement = statements.find((statement) => settlements.has(statement));
+          if (settlement !== undefined) await hold.pass(settlements.get(settlement));
           return target.batch(statements);
         };
       }
@@ -63,28 +77,33 @@ async function control(request, env, hold) {
   if (request.method === "GET") return Response.json(hold.state());
   if (request.method !== "POST") return Response.json({ error: "GET か POST だけを受ける" }, { status: 405 });
   const body = await request.json().catch(() => null);
-  if (body?.action === "hold") hold.hold();
+  if (body?.action === "hold" && (body.runId === undefined || (typeof body.runId === "string" && body.runId !== ""))) hold.hold(body.runId);
   else if (body?.action === "release") hold.release();
-  else return Response.json({ error: "action は hold か release にする" }, { status: 400 });
+  else return Response.json({ error: "action は hold（runId は省略か空でない文字列）か release にする" }, { status: 400 });
   return Response.json(hold.state());
 }
 
 export function withDispatchHold(worker, hold = createDispatchHold()) {
+  const wrapped = new WeakMap();
+  const holdingEnv = (env) => {
+    if (!wrapped.has(env)) wrapped.set(env, { ...env, DB: holdingDatabase(env.DB, hold) });
+    return wrapped.get(env);
+  };
   return {
     ...worker,
     fetch(request, env, context) {
       if (new URL(request.url).pathname === DISPATCH_HOLD_PATH) return control(request, env, hold);
-      return worker.fetch(request, { ...env, DB: holdingDatabase(env.DB, hold) }, context);
+      return worker.fetch(request, holdingEnv(env), context);
     },
   };
 }
 
-export async function controlDispatchHold(run, action) {
+export async function controlDispatchHold(run, action, runId) {
   const token = await readD1Token(run);
   const response = await fetch(`${run.apiOrigin}${DISPATCH_HOLD_PATH}`, {
     method: action === undefined ? "GET" : "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", connection: "close" },
-    ...(action === undefined ? {} : { body: JSON.stringify({ action }) }),
+    ...(action === undefined ? {} : { body: JSON.stringify(runId === undefined ? { action } : { action, runId }) }),
   });
   if (!response.ok) throw new Error(`dispatch の保留の窓口が HTTP ${response.status} を返した（合成モードで launch した run か確かめる）: ${await response.text()}`);
   return response.json();
