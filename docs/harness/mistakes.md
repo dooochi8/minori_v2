@@ -375,6 +375,9 @@
 | 2026-12-27 | HIRANO-805 | vacuous-test | drive の参加済みの判定が、同じ画面での1回目の受け入れの読み直しで先に札が消えるため、already_member の読み直しを消しても通る形だった（Opus の再レビュー）。別のタブで受け入れてから古い画面で受け入れ直す形にし、already_member の1行だけを消すと落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-805 | captured-callback | 受け入れの応答を待つ間に画面が描き直されると、押した時点の古い通知の関数を呼ぶ形だった（Opus のレビュー）。同じファイルのほかの hook と同じ useLatest で、呼ぶ時点の関数を参照する | 記録 |
 | 2026-12-27 | HIRANO-805 | cleanup-skipped | 試験が差し替えた window の location と history を戻さず、drive の別のタブは途中で失敗すると閉じなかった（Opus のレビュー）。どちらも finally で戻す | 記録 |
+| 2026-12-27 | HIRANO-595 | dismiss-before-release | 起動演出を指が触れた瞬間に閉じたため、200ms より長いタップでは離した指の click が下の「ログイン」に届いた（Opus と thermos のレビュー）。click で閉じる形にし、350ms 触れて離す drive の手順が修正前に失敗・修正後に通過を確認 | 記録 |
+| 2026-12-27 | HIRANO-595 | untested-branch | 重なった瞬間に真ん中の実が光る描画、描く準備の例外、マークの画像が読めないときの分岐に試験がなかった（thermos と Opus のレビュー）。3つとも試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-595 | docs-claims-unverified-behavior | verify の説明が、強制終了の5.9秒と動きを減らす設定の200msを、退場の時間やマークを見せる時間と区別せずに書いていた（Opus のレビュー） | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 
