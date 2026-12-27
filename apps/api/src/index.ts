@@ -3,7 +3,6 @@ import {
   CONSENT_REQUIRED_CODE,
   CORE6_MANIFEST,
   TEXT_HTTP_MAX_BYTES,
-  createHealthResponse,
   featureAccess,
   publicFeatures,
   type EmailVerificationResponse,
@@ -46,6 +45,7 @@ import {
   SessionUnavailableError,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
+import { createClientErrorsRouter, type ClientErrorsRouterOptions } from "./transport/client-errors/router.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { ACCOUNT_DELETION_PENDING_MESSAGE, createAccountDeletionRouter } from "./transport/account-deletion/router.js";
 import { createQualityImprovementConsentHooks } from "./transport/feedback/consent-hooks.js";
@@ -59,6 +59,7 @@ import {
   copySetCookie,
   errorBody,
   hasSameOrigin,
+  isAuthUpstreamOutage,
   MAX_AUTH_BODY_BYTES,
   readBoundedJson,
   NO_STORE_HEADERS,
@@ -66,7 +67,9 @@ import {
   SIGNED_OUT_RESPONSE,
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
-import { runScheduledRetention } from "./transport/retention/scheduled.js";
+import { createHealthChecker, HEALTH_REUSE_MS } from "./transport/health/check.js";
+import { startScheduledRun } from "./transport/scheduled-worker.js";
+import { errorName } from "./platform/failure.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -88,7 +91,7 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-import { aiWorkerRuntimeKey, readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
+import { buildAiWorkerRuntime, parseAiWorkerConfig, warnInvalidAiWorkerConfig, type AiWorkerConfig } from "./transport/ai-runs/worker-runtime.js";
 import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
 import {
   createResendInvitationEmailSender,
@@ -98,6 +101,7 @@ import {
 } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 import { systemClock } from "./platform/clock.js";
+import { maintenanceGate } from "./maintenance.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -107,6 +111,7 @@ export interface AppServiceOptions {
   readonly aiDispatch?: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>;
   readonly featureManifest?: readonly FeatureManifest[];
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
+  readonly clientErrors?: Pick<ClientErrorsRouterOptions, "now">;
   readonly files?: Pick<
     FilesRouterOptions,
     "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "createUploadDependencies"
@@ -115,6 +120,8 @@ export interface AppServiceOptions {
 
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
 const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
+const SIGN_IN_UNAVAILABLE_MESSAGE = "いまはログインできません。しばらくしてからもう一度お試しください。";
+const REAUTHENTICATION_UNAVAILABLE_MESSAGE = "いまはパスワードを確認できません。しばらくしてからもう一度お試しください。";
 
 function aiRunGatewayError(
   code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",
@@ -210,7 +217,7 @@ async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<
     const summary = await dispatch;
     if (summary.candidates > 0) console.info(JSON.stringify({ event: "ai_dispatch", ...summary }));
   } catch (error) {
-    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
+    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: errorName(error) }));
   }
 }
 
@@ -233,7 +240,15 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     );
   });
 
-  app.get("/api/health", (context) => context.json(createHealthResponse()));
+  app.use("/api/*", maintenanceGate());
+
+  const checkHealth = createHealthChecker();
+  app.get("/api/health", async (context) => {
+    const health = await checkHealth(context.env);
+    return health.status === "ok"
+      ? context.json(health, 200, NO_STORE_HEADERS)
+      : context.json(health, 503, { ...NO_STORE_HEADERS, "retry-after": String(HEALTH_REUSE_MS / 1_000) });
+  });
 
   app.post("/api/auth/sign-up/email", async (context) => {
     const developmentOrigin =
@@ -465,6 +480,9 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     const upstream = await auth.handler(
       authRequestFrom(context.req.raw, "/api/auth/sign-in/email", validated),
     );
+    if (isAuthUpstreamOutage(upstream)) {
+      return context.json(errorBody("SIGN_IN_UNAVAILABLE", SIGN_IN_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
+    }
     if (!upstream.ok) {
       return context.json(
         errorBody(
@@ -476,7 +494,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     }
     const parsed = parseSignInUpstream(await upstream.json());
     if (parsed.kind === "invalid") {
-      return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
+      return context.json(errorBody("SIGN_IN_UNAVAILABLE", SIGN_IN_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
     }
     if (parsed.kind === "two_factor_required") {
       if ((await readAccountAccessByEmail(context.env.DB, validated.email)) === "unavailable") {
@@ -603,6 +621,9 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     const verified = await auth.handler(
       authRequestFrom(context.req.raw, "/api/auth/verify-password", { password: reauthentication.password }),
     );
+    if (isAuthUpstreamOutage(verified)) {
+      return context.json(errorBody("REAUTHENTICATION_UNAVAILABLE", REAUTHENTICATION_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
+    }
     if (!verified.ok) {
       return context.json(errorBody("REAUTHENTICATION_FAILED", "パスワードを確認してください。"), 403);
     }
@@ -668,6 +689,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     isTrustedOrigin: serviceBoundary.isTrustedOrigin,
     endUserSessions: (request, bindings) => clearSessionCookie(createAuthRuntime(bindings, options), request),
   }));
+  app.route("/api/v1", createClientErrorsRouter({ ...services.clientErrors, ...serviceBoundary }));
   app.use("/api/v1/*", createConsentGate(getVerifiedSession));
   app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
   app.route("/api/v1", createTextDocumentsRouter({
@@ -809,55 +831,71 @@ export const app = createApp();
 
 const sendToResend: typeof fetch = (input, init) => fetch(input, init);
 
-const resendOptions: AuthRuntimeOptions = {
+export interface WorkerMailDelivery {
+  readonly auth: AuthRuntimeOptions;
+  readonly invitations?: AppServiceOptions["invitations"];
+}
+
+const resendVerification: AuthRuntimeOptions = {
   sendVerificationEmail: createResendVerificationEmailSender(sendToResend),
   verificationEmailChannel: "email",
 };
 
-const resendInvitationServices: AppServiceOptions = {
-  invitations: { deliverInvitation: createResendInvitationEmailSender(sendToResend) },
+const resendInvitations: AppServiceOptions["invitations"] = {
+  deliverInvitation: createResendInvitationEmailSender(sendToResend),
 };
 
-function readConfiguredAiWorkerRuntime(env: CloudflareBindings) {
-  const ai = readAiWorkerRuntime(env);
-  if (ai === undefined && (env.AI_PUBLISHED_FEATURES !== undefined || env.AI_FEATURE_CONFIG !== undefined)) {
-    console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
-  }
-  return ai;
+const RESEND_MAIL = {
+  none: { auth: {} },
+  verification: { auth: resendVerification },
+  invitations: { auth: {}, invitations: resendInvitations },
+  both: { auth: resendVerification, invitations: resendInvitations },
+} as const satisfies Record<string, WorkerMailDelivery>;
+
+function resendMailKind(env: CloudflareBindings): keyof typeof RESEND_MAIL {
+  const verification = isResendConfigured(env);
+  const invitations = isResendInvitationConfigured(env);
+  if (verification) return invitations ? "both" : "verification";
+  return invitations ? "invitations" : "none";
 }
 
-const workerApps = new Map<string, ReturnType<typeof createApp>>();
-
-function workerApp(env: CloudflareBindings) {
-  const resend = isResendConfigured(env);
-  const resendInvitations = isResendInvitationConfigured(env);
-  const key = JSON.stringify([resend, resendInvitations, aiWorkerRuntimeKey(env)]);
-  const cached = workerApps.get(key);
-  if (cached !== undefined) return cached;
-  const ai = readConfiguredAiWorkerRuntime(env);
-  const aiServices: AppServiceOptions = ai === undefined
-    ? {}
-    : {
-        featureManifest: ai.featureManifest,
-        aiAcceptance: ai.acceptance,
-        aiDispatch: (bindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
-      };
-  const created = createApp(
-    resend ? resendOptions : {},
-    resendInvitations ? { ...resendInvitationServices, ...aiServices } : aiServices,
-  );
-  workerApps.set(key, created);
-  return created;
+function workerAiServices(config: AiWorkerConfig): AppServiceOptions {
+  if (config.kind !== "configured") return {};
+  const runtime = buildAiWorkerRuntime(config);
+  return {
+    featureManifest: runtime.featureManifest,
+    aiAcceptance: runtime.acceptance,
+    aiDispatch: (bindings) => runtime.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
+  };
 }
 
-export default {
-  fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
-  scheduled(controller, env, context) {
-    context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
-    const ai = readConfiguredAiWorkerRuntime(env);
-    if (ai !== undefined) context.waitUntil(logDispatch(ai.dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
-  },
-} satisfies ExportedHandler<CloudflareBindings>;
+export function createWorker<MailKind extends string>(
+  mailDeliveries: Readonly<Record<MailKind, WorkerMailDelivery>>,
+  mailKind: (env: CloudflareBindings) => MailKind,
+): ExportedHandler<CloudflareBindings> {
+  const apps = new Map<string, ReturnType<typeof createApp>>();
+  const workerApp = (env: CloudflareBindings) => {
+    const kind = mailKind(env);
+    const ai = parseAiWorkerConfig(env);
+    const key = JSON.stringify([kind, ai.kind === "configured" ? ai.key : ai.kind]);
+    const cached = apps.get(key);
+    if (cached !== undefined) return cached;
+    warnInvalidAiWorkerConfig(ai);
+    const mail = mailDeliveries[kind];
+    const created = createApp(mail.auth, {
+      ...(mail.invitations === undefined ? {} : { invitations: mail.invitations }),
+      ...workerAiServices(ai),
+    });
+    apps.set(key, created);
+    return created;
+  };
+  return {
+    fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
+    scheduled: (controller, env, context) => startScheduledRun(controller, env, context),
+  };
+}
+
+export default createWorker(RESEND_MAIL, resendMailKind);
 
 export { createAuthRuntime } from "./auth.js";
 export type {

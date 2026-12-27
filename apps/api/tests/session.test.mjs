@@ -216,6 +216,85 @@ test("a session check that fails is reported as 503, not as a signed-out visitor
   await assertAuthenticated(recovered, "the session survives the outage");
 });
 
+async function sessionCount(fixture) {
+  return (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count;
+}
+
+async function postAuth(fixture, path, body, cookie) {
+  return fixture.app.request(request(path, { body, cookie }), undefined, fixture.bindings);
+}
+
+async function assertUnavailable(response, code, label) {
+  assert.equal(response.status, 503, label);
+  assert.equal((await response.json()).code, code, label);
+  assert.equal(response.headers.get("cache-control"), "no-store", label);
+  assert.equal(response.headers.get("set-cookie"), null, label);
+}
+
+test("sign-in reports an auth store outage as 503 and keeps wrong passwords as 401", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "signin800@example.test";
+  await createVerifiedUser(fixture, email);
+
+  for (const table of ["account", "user"]) {
+    await fixture.database.prepare(`ALTER TABLE ${table} RENAME TO ${table}_unreachable`).run();
+    for (const candidate of [password, "wrong-test-password-800"]) {
+      await assertUnavailable(
+        await postAuth(fixture, "/api/auth/sign-in/email", { email, password: candidate }),
+        "SIGN_IN_UNAVAILABLE",
+        `${table} outage`,
+      );
+    }
+    await fixture.database.prepare(`ALTER TABLE ${table}_unreachable RENAME TO ${table}`).run();
+  }
+  assert.equal(await sessionCount(fixture), 0);
+
+  for (const body of [
+    { email, password: "wrong-test-password-800" },
+    { email: "unknown800@example.test", password },
+  ]) {
+    const rejected = await postAuth(fixture, "/api/auth/sign-in/email", body);
+    assert.equal(rejected.status, 401, body.email);
+    assert.equal((await rejected.json()).code, "SIGN_IN_REJECTED", body.email);
+    assert.equal(rejected.headers.get("set-cookie"), null, body.email);
+  }
+  assert.equal(await sessionCount(fixture), 0);
+
+  const recovered = await postAuth(fixture, "/api/auth/sign-in/email", { email, password });
+  assert.equal(recovered.status, 200);
+  assert.equal(await sessionCount(fixture), 1);
+});
+
+test("revoke-all reports a password check outage as 503 and keeps wrong passwords as 403", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "revoke800@example.test";
+  await createVerifiedUser(fixture, email);
+  const firstCookie = await signIn(fixture, email);
+  const secondCookie = await signIn(fixture, email);
+
+  await fixture.database.prepare("ALTER TABLE account RENAME TO account_unreachable").run();
+  for (const candidate of [password, "wrong-test-password-800"]) {
+    await assertUnavailable(
+      await postAuth(fixture, "/api/auth/revoke-all", { password: candidate }, firstCookie),
+      "REAUTHENTICATION_UNAVAILABLE",
+      "account outage",
+    );
+  }
+  await fixture.database.prepare("ALTER TABLE account_unreachable RENAME TO account").run();
+  assert.equal(await sessionCount(fixture), 2);
+
+  const rejected = await postAuth(fixture, "/api/auth/revoke-all", { password: "wrong-test-password-800" }, firstCookie);
+  assert.equal(rejected.status, 403);
+  assert.equal((await rejected.json()).code, "REAUTHENTICATION_FAILED");
+  assert.equal(await sessionCount(fixture), 2);
+
+  const revoked = await postAuth(fixture, "/api/auth/revoke-all", { password }, secondCookie);
+  assert.equal(revoked.status, 200);
+  assert.equal(await sessionCount(fixture), 0);
+});
+
 test("session mutations reject a mismatched origin without changing sessions", async (t) => {
   const fixture = await createFixture();
   t.after(() => fixture.miniflare.dispose());

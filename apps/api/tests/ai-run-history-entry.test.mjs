@@ -31,6 +31,8 @@ const MIGRATIONS = [
   "0032_feedback-submissions.sql",
   "0033_account-deletion.sql",
   "0035_artifact-usage-events.sql",
+  "0037_client-error-counts.sql",
+  "0038_client-error-report-limits.sql",
 ];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };
@@ -462,7 +464,7 @@ test("定期処理は短縮予約だけで期限が来たタイトルも消し�
   assert.deepEqual(await preferenceRows(database), []);
 });
 
-test("毎時の定期処理は保持期間の適用に失敗してもタイトルを消し、失敗はあとで投げる", async (t) => {
+test("毎時の定期処理は保持期間の適用に失敗してもタイトルを消し、失敗をその処理の結果として返す", async (t) => {
   const { database, entries } = await seed(t, [{ id: "run-a", updatedAt: "2026-10-02T03:00:00.000Z", resultExpiresAt: "2026-12-20T00:00:00.000Z" }]);
   await change(entries, "run-a", { title: "消える" });
   const logs = [];
@@ -488,6 +490,10 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
     },
   });
   logs.length = 0;
-  await assert.rejects(runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z")), /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs"]);
+  const outcomes = await runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z"));
+  assert.deepEqual(outcomes.map(({ task, ok }) => [task, ok]), [
+    ["retention.scheduled", false], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true], ["retention.client_error_report_limits", true],
+  ]);
+  assert.match(logs.find((entry) => entry.event === "retention.scheduled").error, /policy store down/u);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits"]);
 });

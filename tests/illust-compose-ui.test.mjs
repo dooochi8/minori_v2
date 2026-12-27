@@ -12,7 +12,7 @@ const [routes, home, illustRoute, components, manifest] = await Promise.all([
 
 test("イラストの独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/illust", "routes\/illust\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(illustRoute, /AppFrame/u);
   assert.match(illustRoute, /GardenSelector/u);
@@ -27,11 +27,10 @@ test("イラスト入力は内容と画風を受け、共通clientの利用可�
   }
   assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="illust"/u);
   assert.match(components, /生成は始まりません/u);
   assert.match(components, /useImageGeneration/u);
-  assert.match(components, /RunStateSummary/u);
+  assert.match(components, /ImageGenerationResultPanel/u);
   assert.match(components, /generation\.action !== null/u);
   assert.doesNotMatch(components, /fetch\(/u);
   assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);

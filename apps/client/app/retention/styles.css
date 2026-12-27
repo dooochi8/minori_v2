@@ -8,13 +8,15 @@
 
 .retention-pending,
 .retention-preview {
-  border-left: 3px solid var(--app-warm);
-  padding: 0.5rem 0 0.5rem 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-small);
+  background: var(--color-surface-soft);
 }
 
 .retention-pending {
   display: grid;
   gap: 0.75rem;
+  background: var(--color-warn-bg);
 }
 
 .retention-field {

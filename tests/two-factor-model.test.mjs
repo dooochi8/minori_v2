@@ -7,6 +7,10 @@ import {
   validateTotpCodeInput,
 } from "../packages/contracts/dist/index.js";
 import {
+  REJECTED_CODE_FAILURES,
+  SIGN_IN_NETWORK_ERROR,
+  TWO_FACTOR_FAILURE_MESSAGES,
+  codeError,
   confirmTwoFactorEnrollment,
   disableTwoFactor,
   fetchTwoFactorStatus,
@@ -115,4 +119,17 @@ test("ログインのコード確認は種類ごとの経路へ送り、期限�
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(403, "ACCOUNT_UNAVAILABLE")), { kind: "account_unavailable" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(409, "ALREADY_SIGNED_IN")), { kind: "already_signed_in" });
   assert.deepEqual(await verifySignInCode("totp", "123456", recorder(() => Response.json({ status: "two_factor_required" })).request), { kind: "unavailable" });
+});
+
+test("コードの誤りだけを入力欄の揺れの対象にし、試行ごとに揺れの印を交互に替え、ほかの失敗は文言だけ出す", () => {
+  const rejected = ["code_rejected", "recovery_rejected", "invalid_code"];
+  assert.deepEqual([...REJECTED_CODE_FAILURES].sort(), [...rejected].sort());
+  for (const failure of rejected) {
+    assert.deepEqual(codeError(failure, 1), { message: TWO_FACTOR_FAILURE_MESSAGES[failure], shake: "odd" });
+    assert.deepEqual(codeError(failure, 2), { message: TWO_FACTOR_FAILURE_MESSAGES[failure], shake: "even" });
+  }
+  for (const failure of Object.keys(TWO_FACTOR_FAILURE_MESSAGES).filter((kind) => !rejected.includes(kind))) {
+    assert.deepEqual(codeError(failure, 1), { message: TWO_FACTOR_FAILURE_MESSAGES[failure], shake: null });
+  }
+  assert.equal(SIGN_IN_NETWORK_ERROR.shake, null);
 });

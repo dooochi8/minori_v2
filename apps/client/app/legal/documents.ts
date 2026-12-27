@@ -1,5 +1,7 @@
 import { MANAGER_ROLES_LABEL, ROLE_LABELS, SHARE_VISIBILITY_LABELS, type ConsentDocumentKind } from "@minori/contracts";
 
+import { CONTACT_ADDRESS } from "../support/contact";
+
 export type LegalInline =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "mail"; readonly label: string; readonly address: string }
@@ -25,7 +27,6 @@ export interface LegalDocumentBody {
 const OPERATOR = "平野紀仁";
 const OWNER = ROLE_LABELS.owner;
 const ADMIN = ROLE_LABELS.admin;
-const CONTACT_ADDRESS = "fslno2328@gmail.com";
 const EFFECTIVE_DATE = "【外部ベータの開始日に記入】";
 
 type InlineSource = string | LegalInline;

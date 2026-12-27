@@ -2,6 +2,7 @@ import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
 import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
+import type { TextClientError } from "../organization-http.js";
 import type { TextRunState, TextSubmissionRejection, TextSubmissionResult } from "../text-generation/hooks";
 
 export type MailRunObservation =
@@ -13,6 +14,27 @@ export type MailRunObservation =
   | Readonly<{ kind: "acceptance_unknown"; runId: string | null }>
   | Readonly<{ kind: "settlement_unknown"; runId: string }>
   | Readonly<{ kind: "error"; reason: string }>;
+
+const MAIL_ACCESS_LOST_REASONS: readonly string[] = ["unauthorized", "forbidden", "identity_mismatch"];
+
+export function mailAccessLost(reason: string): boolean {
+  return MAIL_ACCESS_LOST_REASONS.includes(reason);
+}
+
+const COPY_REVOKES = {
+  unauthorized: true,
+  consent_required: false,
+  forbidden: true,
+  conflict: false,
+  not_found: false,
+  unknown: false,
+  invalid: false,
+  unavailable: false,
+} as const satisfies Record<TextClientError["code"], boolean>;
+
+export function mailCopyRevokes(code: TextClientError["code"]): boolean {
+  return COPY_REVOKES[code];
+}
 
 export function observeMailRun(state: TextRunState<"mail">, runId: string | null): MailRunObservation {
   if (state.kind === "observation_failed") return { kind: "observation_failed", runId: state.target.runId };
@@ -90,6 +112,24 @@ export interface MailArtifact {
 export function rememberMailArtifact(artifacts: readonly MailArtifact[], observation: MailRunObservation): readonly MailArtifact[] {
   if (observation.kind !== "completed" || artifacts.some((entry) => entry.runId === observation.runId)) return artifacts;
   return [...artifacts, { runId: observation.runId, artifactId: observation.reference }];
+}
+
+export interface MailReturnTarget {
+  readonly runId: string;
+  readonly position: number;
+}
+
+export type MailKeptEditTargets =
+  | Readonly<{ kind: "results"; currentPosition: number | null; results: readonly MailReturnTarget[] }>
+  | Readonly<{ kind: "results_and_manual"; currentPosition: number | null; results: readonly MailReturnTarget[] }>
+  | Readonly<{ kind: "manual" }>;
+
+export function mailKeptEditTargets(artifacts: readonly MailArtifact[], currentRunId: string | null, manualReturn: boolean): MailKeptEditTargets | null {
+  const numbered = artifacts.map(({ runId }, index) => ({ runId, position: index + 1 }));
+  const results = numbered.filter((entry) => entry.runId !== currentRunId);
+  if (results.length === 0) return manualReturn ? { kind: "manual" } : null;
+  const currentPosition = numbered.find((entry) => entry.runId === currentRunId)?.position ?? null;
+  return { kind: manualReturn ? "results_and_manual" : "results", currentPosition, results };
 }
 
 export function mailSourceLocation(search: string, runId: string, organizationId: string): string {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,10 +9,10 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
   AUTH_RATE_LIMIT_RESET,
+  CLIENT_ERROR_REPORT_LIMIT_RESET,
   DEFAULT_PORTS,
   OUTBOX_KINDS,
   ROLES,
-  SYNTHETIC_FEATURES,
   accountQuery,
   normalizeEmail,
   doctorChecks,
@@ -41,7 +41,9 @@ import {
   localEntrySource,
   verifySteps,
   aiEnvVars,
+  syntheticAiVars,
 } from "../scripts/verify-app.mjs";
+import { readAiWorkerRuntime } from "../apps/api/dist/transport/ai-runs/worker-runtime.js";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 import { HOME_RESTART, consoleProblem, createRandom, distinctProblems, failureDisplayTexts, fingerprint, linkTargets, parseWalkOptions, pickLink, randomWalk, renderWalk, screenMatcher, uiProblem } from "../.agents/skills/verify/scenarios/support/random-walk.mjs";
 
@@ -474,18 +476,51 @@ test("通常の入口は本番の入口をそのまま使い、D1 の窓口だ�
   assert.doesNotMatch(source, /createApp|verify_app_outbox|process\.env/u);
 });
 
-test("合成モードの入口は構文が正しく、外部へ送らず、受信箱と合成Providerと D1 の窓口だけを差し込む", async () => {
+test("合成モードの入口は構文が正しく、外部へ送らず、deploy と同じ Worker に受信箱と D1 の窓口だけを差し込む", async () => {
   const source = localEntrySource({ synthetic: true, root: "/repo" });
   await assertEntrySyntax(source);
-  assert.match(source, /from "\/repo\/apps\/api\/src\/index\.ts"/u);
-  assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
+  assert.match(source, /import \{ createWorker \} from "\/repo\/apps\/api\/src\/index\.ts"/u);
+  assert.match(source, /export default withVerifyAppD1\(createWorker\(/u);
   assert.match(source, /sendVerificationEmail/u);
   assert.match(source, /deliverInvitation/u);
   assert.match(source, /verify_app_outbox/u);
-  assert.match(source, /verify-app-synthetic/u);
+  assert.doesNotMatch(source, /createApp|Provider|provider|dispatch|Dispatch|FIXTURES|publishFeatures|aiAcceptance/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
-  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
+});
+
+test("--dispatch-hold を付けた合成モードの入口だけが、同じ Worker を結果の保存の保留で包む", async () => {
+  const source = localEntrySource({ synthetic: true, dispatchHold: true, root: "/repo" });
+  await assertEntrySyntax(source);
+  assert.match(source, /import \{ withDispatchHold \} from "\/repo\/scripts\/dispatch-hold\.mjs";\n/u);
+  assert.match(source, /export default withVerifyAppD1\(withDispatchHold\(createWorker\(\{ outbox \}, \(\) => "outbox"\)\)\);\n$/u);
+  assert.doesNotMatch(source, /createApp|Provider|provider|FIXTURES|publishFeatures|aiAcceptance|process\.env/u);
+  assert.throws(() => localEntrySource({ synthetic: false, dispatchHold: true, root: "/repo" }), /--dispatch-hold は --synthetic と一緒に使う/u);
+});
+
+test("合成モードのAI設定は apps/api をビルドしてから作り、--ai-env と同じ vars へ入れる", async () => {
+  const built = [];
+  const aiVars = await syntheticAiVars(repositoryRoot, { build: (root) => built.push(root) });
+  assert.deepEqual(built, [repositoryRoot]);
+  assert.deepEqual(Object.keys(aiVars).sort(), ["AI_FEATURE_CONFIG", "AI_PUBLISHED_FEATURES"]);
+  const local = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", entry: "/repo/state/local-entry.mjs", synthetic: true, aiVars, root: "/repo" });
+  const { AI_PUBLISHED_FEATURES, AI_FEATURE_CONFIG } = local.env.development.vars;
+  assert.deepEqual({ AI_PUBLISHED_FEATURES, AI_FEATURE_CONFIG }, aiVars);
+  assert.notEqual(readAiWorkerRuntime({ ...local.env.development.vars, FILES: {} }), undefined);
+});
+
+test("合成モードのAI設定は apps/api の dist がない・古いと作り方を示して止まる", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "verify-app-no-dist-"));
+  const skipBuild = { build: () => {} };
+  try {
+    await assert.rejects(syntheticAiVars(root, skipBuild), /pnpm typegen && pnpm exec tsc -b/u);
+    const stale = path.join(root, "apps/api/dist/transport/ai-runs/worker-runtime.js");
+    await mkdir(path.dirname(stale), { recursive: true });
+    await writeFile(stale, "export function readAiWorkerRuntime() {}\n");
+    await assert.rejects(syntheticAiVars(root, skipBuild), /dist が古い.*pnpm typegen && pnpm exec tsc -b/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("seed の確認は宛先をエスケープして利用者の件数を数える", () => {
@@ -498,14 +533,16 @@ test("seed のメールは API と同じく前後の空白を除いて小文字�
   assert.throws(() => normalizeEmail("  "), /--email/u);
 });
 
-test("シナリオ前の初期化は、マイグレーションが作る登録の回数表を空にする", async () => {
-  const [, table] = /^DELETE FROM (\w+);$/u.exec(AUTH_RATE_LIMIT_RESET) ?? [];
+test("シナリオ前の初期化は、マイグレーションが作る登録の回数表と画面のエラーの送信回数表を空にする", async () => {
   const directory = path.join(repositoryRoot, "packages/db/drizzle");
   const migrations = await Promise.all((await readdir(directory)).filter((file) => file.endsWith(".sql")).sort().map((file) => readFile(path.join(directory, file), "utf8")));
   const schema = migrations.join("\n");
-  assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
-  assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
-  assert.equal(table, "auth_rate_limit_counters");
+  const tables = [AUTH_RATE_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET].map((statement) => (/^DELETE FROM (\w+);$/u.exec(statement) ?? [])[1]);
+  for (const table of tables) {
+    assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+    assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
+  }
+  assert.deepEqual(tables, ["auth_rate_limit_counters", "client_error_report_limits"]);
 });
 
 test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {
@@ -533,7 +570,7 @@ test("証跡のURLは確認Tokenを残さない", () => {
 });
 
 test("合成モードが必要なシナリオは、通常の run では理由を示して止まる", async () => {
-  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate", "ai-geki-generate"]) {
+  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "garden-invitation-refusals", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate", "ai-geki-generate"]) {
     const scenario = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)).href);
     await assert.rejects(
       scenario.default({ run: { synthetic: false, seeded: [] }, expect: (condition, message) => { if (!condition) throw new Error(message); } }),

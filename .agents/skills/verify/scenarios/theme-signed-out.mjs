@@ -1,5 +1,5 @@
 export const feature = "auth";
-export const screens = ["login", "register", "verify-email", "legal", "home", "settings"];
+export const screens = ["login", "register", "verify-email", "legal", "support", "home", "settings"];
 
 const DARK_BACKGROUND = "#251F1C";
 const LIGHT_BACKGROUND = "#FFF3E6";
@@ -9,6 +9,7 @@ const SIGNED_OUT_SCREENS = Object.freeze([
   { screen: "register", path: "/register" },
   { screen: "verify-email", path: "/verify-email" },
   { screen: "legal", path: "/legal/terms" },
+  { screen: "support", path: "/support" },
 ]);
 
 async function appliedTheme(page) {

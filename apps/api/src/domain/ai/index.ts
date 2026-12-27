@@ -93,6 +93,7 @@ export type {
   DispatchClaim,
   DispatchClaimInput,
   DispatchCandidate,
+  DispatchFallbackTarget,
   DispatchCandidateQuery,
   DispatchLeaseInput,
   DispatchUnknownInput,
@@ -106,13 +107,14 @@ export type {
   DurableRunAcceptanceInput,
   DurableRunInput,
   DurableRunInputReadScope,
+  EscalateDispatchInput,
+  EscalateDispatchResult,
   ExpiredDispatchInput,
   AiRunResultInput,
   FinalizeDispatchInput,
   ReconcileRunInput,
 } from "./persistence.js";
 export {
-  createDeterministicSyntheticProvider,
   runLocalAiDispatchWorker,
 } from "./dispatch-worker.js";
 export type {
@@ -121,5 +123,5 @@ export type {
   LocalDispatchOutcome,
   LocalDispatchRecord,
   LocalAiDispatchWorkerReport,
-  LocalSyntheticProviderContext,
+  DispatchProviderContext,
 } from "./dispatch-worker.js";

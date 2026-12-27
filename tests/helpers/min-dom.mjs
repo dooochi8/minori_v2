@@ -216,6 +216,10 @@ class DocumentNode extends NodeBase {
     return this.head.childNodes.find((node) => node.nodeName === "TITLE")?.textContent ?? "";
   }
 
+  getElementById(id) {
+    return findAll(this.documentElement, (node) => node.getAttribute("id") === id)[0] ?? null;
+  }
+
   querySelector(selector) {
     const headChild = /^head > ([a-z]+)$/u.exec(selector);
     if (!headChild) throw new Error(`min-dom は ${selector} を扱えない`);
@@ -250,6 +254,9 @@ export function installMinDom() {
     removeEventListener() {},
     getComputedStyle() {
       return { getPropertyValue() { return ""; } };
+    },
+    matchMedia(query) {
+      return { media: query, matches: false, addEventListener() {}, removeEventListener() {} };
     },
     HTMLElement: Element,
     HTMLIFrameElement: class HTMLIFrameElement extends Element {},

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+const { textUnavailableCopy } = await import("../apps/client/dist/types/app/text-generation/copy.js");
+
 const [routes, home, seisakuRoute, components, model, manifest] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
@@ -13,7 +15,7 @@ const [routes, home, seisakuRoute, components, model, manifest] = await Promise.
 
 test("製作レシピの独立routeとホーム導線を持つ", () => {
   assert.match(routes, /route\("ai\/seisaku", "routes\/seisaku\.tsx"\)/u);
-  assert.match(home, /to=\{app\.href\}/u);
+  assert.match(home, /to=\{action\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(seisakuRoute, /AppFrame/u);
   assert.match(seisakuRoute, /GardenSelector/u);
@@ -33,10 +35,9 @@ test("製作入力は素材・年齢・季節を受け、公開状態と確認�
   assert.match(components, /useTextGeneration\(\{ featureId: "seisaku"/u);
   assert.match(seisakuRoute, /useTextRunGardenChoice\(gardens, params, location\)/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
-  assert.match(components, /この機能はまだ公開されていません/u);
-  assert.match(components, /生成は始まりません/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="seisaku"/u);
+  assert.match(components, /textUnavailableCopy\(generation\.availability\)\.blocked/u);
+  assert.equal(textUnavailableCopy("unpublished").blocked, "この機能はまだ公開されていません。生成は始まりません。");
   assert.doesNotMatch(components, /VersionSharePanel/u);
   assert.doesNotMatch(components, /fetch\(/u);
   assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);

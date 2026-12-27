@@ -164,10 +164,12 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 
 ### 本番の受入
 
+この表の各行は、[外部ベータ前の確認表](beta-readiness.md)の BR-72〜BR-76 と BR-32 に本人の手順として写してある。結果はそちらの行と HIRANO-731 に書く。
+
 | 確認 | 期待値 |
 |---|---|
 | `/`・SPA のルート | 200 `text/html` |
-| `/api/health` | 200 JSON |
+| `/api/health` | 200 JSON。`status` が `ok`、`checks` の `database`・`files` が `ok` |
 | 存在しない `/api/*`・AASA | 404。SPA へ fallback しない |
 | `/ai/shared-form` | HTTP は SPA の fallback で 200 だが、画面は「ページが見つからない」表示になる（本番ビルドにルートが無い） |
 | 登録→確認メール→ログイン | Resend に登録したアドレスで1通届き、リンクの URL が本番の固定URL |

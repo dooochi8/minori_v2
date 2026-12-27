@@ -61,7 +61,7 @@ export default function Settings() {
           </section>
         ) : null}
         {ownedGarden ? (
-          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onUnauthorized={session.refresh} />
+          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onSessionRecheck={session.refresh} />
         ) : null}
         <section className="settings-card" aria-labelledby="profile-title">
           <div>
@@ -104,6 +104,14 @@ export default function Settings() {
         <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} />
 
         <ExternalAiConsentSettingsCard userId={session.state.session.user.id} onUnauthorized={session.refresh} />
+
+        <section className="settings-card" aria-labelledby="support-settings-title">
+          <div>
+            <h2 id="support-settings-title">サポート</h2>
+            <p>問い合わせ先のメールアドレスと返答の目安、メールに書いてほしいことを確認できます。</p>
+            <Link className="secondary-button settings-card__link" to="/support">サポートを開く</Link>
+          </div>
+        </section>
 
         <section className="settings-card settings-card--danger" aria-labelledby="session-settings-title">
           <div>

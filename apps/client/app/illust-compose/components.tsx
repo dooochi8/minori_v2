@@ -1,20 +1,25 @@
-import { useRef, useState } from "react";
-import { Link } from "react-router";
-import { ILLUST_TEXT_MAX_LENGTH } from "@minori/contracts";
+import { useState } from "react";
+import { ILLUST_TEXT_MAX_LENGTH, type IllustInputField } from "@minori/contracts";
 
-import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
+import { ImageGenerationResultPanel } from "../image-generation/result-panel";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
 import { GardenSelector } from "../garden-selector";
-import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
-import { GenerationProgress } from "../generation-progress.js";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
+import type { ComposeScreenField } from "../compose-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import { illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
+
+const ILLUST_FIELD_IDS: Readonly<Record<ComposeScreenField<IllustInputField>, string>> = {
+  content: "illust-content",
+  style: "illust-style",
+};
 
 export function IllustComposeForm({
   gardenState,
@@ -32,26 +37,21 @@ export function IllustComposeForm({
   const [content, setContent] = useState("");
   const [style, setStyle] = useState("");
   const [check, setCheck] = useState(createIllustCheckState);
-  const contentRef = useRef<HTMLTextAreaElement>(null);
-  const styleRef = useRef<HTMLTextAreaElement>(null);
-  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
-  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
   const generation = useImageGeneration({
     featureId: "illust", organizationId: gardenState.selectedGardenId, userId,
     suspendedFeatureIds: selectedGardenSuspensions(gardenState),
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
   const canRegenerate = generation.action === "regenerate";
-  const canGenerate = generation.availability === "available" && check.phase === "ready" &&
+  const canGenerate = generation.availability === "available" && check.phase === "confirmed" &&
     !generation.busy && generation.action !== null;
   const needsRunCheck = !generation.busy && generation.action === null && generation.state.kind !== "idle";
   const generationGuide = imageGenerationGuide("illust", imageGenerationSituation({ busy: generation.busy, runCheck: needsRunCheck, availability: generation.availability, canRegenerate }));
 
-  useFocusOnChange(check, () => {
-    if (check.error !== null) return check.error.field === "style" ? styleRef.current : contentRef.current;
-    if (check.phase === "privacy") return privacyTitleRef.current;
-    if (check.phase === "ready") return confirmedTitleRef.current;
-    return null;
+  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+    fieldIds: ILLUST_FIELD_IDS,
+    firstField: "content",
+    back: () => setCheck((current) => reduceIllustCheck(current, { type: "back" })),
   });
   const navigation = useComposeLeaveGuard({
     hasInput: content.length > 0 || style.length > 0,
@@ -65,13 +65,8 @@ export function IllustComposeForm({
     setCheck((current) => reduceIllustCheck(current, { type: "edit" }));
   }
 
-  function backToInput() {
-    setCheck((current) => reduceIllustCheck(current, { type: "back" }));
-    contentRef.current?.focus();
-  }
-
   function generate() {
-    if (!canGenerate || check.phase !== "ready") return;
+    if (!canGenerate || check.phase !== "confirmed") return;
     const input = { content: check.input.content, style: check.input.style };
     if (canRegenerate) void generation.regenerate(input);
     else void generation.submit(input);
@@ -91,12 +86,11 @@ export function IllustComposeForm({
               <span className="compose-badge">下書き</span>
             </div>
 
-            <label className="compose-field" htmlFor="illust-content">
+            <label className="compose-field" htmlFor={ILLUST_FIELD_IDS.content}>
               <span>内容 <small>必須</small></span>
               <em>描く場面だけを書きます。</em>
               <textarea
-                ref={contentRef}
-                id="illust-content"
+                id={ILLUST_FIELD_IDS.content}
                 aria-invalid={check.error?.field === "content"}
                 aria-describedby={check.error?.field === "content" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}
                 value={content}
@@ -109,12 +103,11 @@ export function IllustComposeForm({
               />
             </label>
 
-            <label className="compose-field" htmlFor="illust-style">
+            <label className="compose-field" htmlFor={ILLUST_FIELD_IDS.style}>
               <span>画風 <small>必須</small></span>
               <em>色や線の雰囲気だけを書きます。</em>
               <textarea
-                ref={styleRef}
-                id="illust-style"
+                id={ILLUST_FIELD_IDS.style}
                 aria-invalid={check.error?.field === "style"}
                 aria-describedby={check.error?.field === "style" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}
                 value={style}
@@ -149,25 +142,18 @@ export function IllustComposeForm({
           </section>
 
           {check.phase === "privacy" ? (
-            <section className="compose-card" aria-labelledby="illust-privacy-title">
-              <div className="compose-card__heading">
-                <div>
-                  <h2 ref={privacyTitleRef} tabIndex={-1} id="illust-privacy-title">個人情報の確認</h2>
-                </div>
-              </div>
-              <p className="compose-privacy">児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。</p>
-              <div className="compose-check-actions">
-                <button className="compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
-                  確認して続ける
-                </button>
-                <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
-                  入力に戻る
-                </button>
-              </div>
-            </section>
+            <ComposePrivacyCheck
+              screen="illust"
+              notice={{ text: "児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。", whenHintsFound: "keep" }}
+              inputs={[check.input.content, check.input.style]}
+              disabled={generation.busy}
+              titleRef={privacyTitleRef}
+              onConfirm={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}
+              onBack={backToInput}
+            />
           ) : null}
 
-          {check.phase === "ready" ? (
+          {check.phase === "confirmed" ? (
             <section className="compose-card" role="status" aria-labelledby="illust-confirmed-title">
               <div className="compose-card__heading">
                 <div>
@@ -200,23 +186,7 @@ export function IllustComposeForm({
             </button>
           </section>
         </form>
-        <div className="compose-layout__result illust-compose-result" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
-          {generation.generating ? <GenerationProgress label="画像を作っています" /> : null}
-          {generation.state.kind === "submitting" ? <AiResultMessage title="イラストの生成を受け付けています">送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
-          {generation.state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
-          {generation.state.kind === "ready" ? <>
-            {generation.state.run.status === "succeeded" && generation.state.run.result?.kind === "image" ? <h2>保存したイラスト</h2> : null}
-            <RunStateSummary run={generation.state.run} />
-            <button className="compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && generation.state.observing}>状態を再確認</button>
-          </> : null}
-          {generation.state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">同じ入力を再送せず、状態やAI結果の履歴を確認してください。
-            {generation.state.runId !== null ? <button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
-            <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link>
-          </AiResultMessage> : null}
-          {generation.state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{generation.state.message}
-            {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
-          </AiResultMessage> : null}
-        </div>
+        <ImageGenerationResultPanel featureId="illust" generation={generation} />
       </div>
       <ComposeLeaveDialog {...imageLeaveDialogCopy.illust} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>

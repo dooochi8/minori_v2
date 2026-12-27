@@ -1,5 +1,6 @@
 import type { Core6FeatureId } from "@minori/contracts";
 
+import { TERMS_CONSENT_REQUIRED_COPY } from "./consent/required-copy.js";
 import type { FeatureAvailability } from "./feature-availability.js";
 import { selectedGardenSuspensions, type GardenState } from "./garden-model.js";
 
@@ -20,7 +21,24 @@ export const HOME_APP_READINESS_LABEL: Readonly<Record<HomeAppReadiness, string>
   coming_soon: "準備中",
 };
 
-export type HomeAiNotice = Readonly<{ kind: "garden_required" | "status_failed" | "generation_pending"; title: string; body: string }>;
+export type HomeAiNotice = Readonly<{ kind: "garden_required" | "status_failed" | "generation_pending" | "consent_required"; title: string; body: string }>;
+
+export const HOME_AI_NOTICE_TONE: Readonly<Record<HomeAiNotice["kind"], "warn" | "error">> = {
+  garden_required: "warn",
+  generation_pending: "warn",
+  status_failed: "error",
+  consent_required: "warn",
+};
+
+export type HomeAppAction =
+  | Readonly<{ kind: "open"; href: string }>
+  | Readonly<{ kind: "closed"; label: "準備中" | "一時停止中" }>;
+
+export function homeAppAction(app: HomeApp, readiness: HomeAppReadiness): HomeAppAction {
+  if (app.href === null) return { kind: "closed", label: "準備中" };
+  if (readiness === "suspended") return { kind: "closed", label: "一時停止中" };
+  return { kind: "open", href: app.href };
+}
 
 export interface HomeAppStatus<A extends HomeApp = HomeApp> {
   readonly app: A;
@@ -34,13 +52,14 @@ export interface HomeAiStatus<A extends HomeApp = HomeApp> {
 
 type HomeAiSituation =
   | Readonly<{ kind: "garden_required" }>
-  | Readonly<{ kind: "status_failed" | "checking"; suspended: ReadonlySet<Core6FeatureId> }>
+  | Readonly<{ kind: "status_failed" | "consent_required" | "checking"; suspended: ReadonlySet<Core6FeatureId> }>
   | Readonly<{ kind: "ready"; available: ReadonlySet<Core6FeatureId>; suspended: ReadonlySet<Core6FeatureId> }>;
 
 function situationOf(features: FeatureAvailability, garden: GardenState): HomeAiSituation {
   if (garden.kind === "empty" || garden.kind === "unconnected" || garden.kind === "failed") return { kind: "garden_required" };
   const suspended = selectedGardenSuspensions(garden);
   if (features.kind === "failed") return { kind: "status_failed", suspended };
+  if (features.kind === "consent_required") return { kind: "consent_required", suspended };
   if (features.kind === "loading" || garden.kind === "loading") return { kind: "checking", suspended };
   return { kind: "ready", available: features.available, suspended };
 }
@@ -51,6 +70,7 @@ function readinessOf(app: HomeApp, situation: HomeAiSituation): HomeAppReadiness
   if (situation.suspended.has(app.id)) return "suspended";
   switch (situation.kind) {
     case "status_failed":
+    case "consent_required":
     case "checking": return "input_open";
     case "ready": return situation.available.has(app.id) ? "generatable" : "input_only";
   }
@@ -83,6 +103,7 @@ function noticeOf(situation: HomeAiSituation, statuses: readonly HomeAppStatus[]
   switch (situation.kind) {
     case "garden_required": return { kind: "garden_required", title: "AI Appを実行できません", body: "所属する園を確認できるまで、どのAppも入力・生成を始められません。" };
     case "status_failed": return { kind: "status_failed", title: "AI Appの状態を確認できません", body: "生成できるかどうかを取得できませんでした。入力画面のあるAppは開けます。" };
+    case "consent_required": return { kind: "consent_required", title: TERMS_CONSENT_REQUIRED_COPY.title, body: TERMS_CONSENT_REQUIRED_COPY.hint };
     case "checking": return null;
     case "ready": return pendingNotice(statuses);
   }

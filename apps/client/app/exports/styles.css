@@ -2,11 +2,10 @@
   display: grid;
   gap: 0.85rem;
   margin-top: 1.5rem;
-  padding: 1.2rem;
-  border: 1px solid var(--app-line);
-  border-radius: 1.2rem;
-  background: var(--app-surface);
-  box-shadow: var(--app-card-shadow);
+  padding: var(--space-card);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .export-panel h2 {
@@ -17,7 +16,7 @@
 .export-panel__description,
 .export-panel__message {
   margin: 0;
-  color: var(--app-muted);
+  color: var(--color-ink-muted);
   line-height: 1.7;
 }
 
@@ -33,7 +32,7 @@
 .export-panel__formats legend {
   margin-bottom: 0.25rem;
   padding: 0;
-  color: var(--app-ink);
+  color: var(--color-ink);
   font-weight: 700;
 }
 

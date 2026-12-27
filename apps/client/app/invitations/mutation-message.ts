@@ -1,3 +1,4 @@
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { MEMBER_FORBIDDEN_MESSAGE } from "./member-controls";
 import type { MutationResult } from "./model";
 
@@ -10,6 +11,7 @@ type FailedMutation = Exclude<MutationResult, { kind: "ok" }>;
 function failureMessage(result: FailedMutation): MutationMessage {
   switch (result.kind) {
     case "unauthorized": return { kind: "error", text: "ログインの有効期限が切れました。ログインし直してください。" };
+    case "consent_required": return { kind: "error", text: TERMS_CONSENT_REQUIRED_MESSAGE };
     case "forbidden": return { kind: "error", text: "この操作を行う権限がありません。" };
     case "conflict":
       if (result.state === "already_member") return { kind: "error", text: "このメールアドレスはすでに所属しています。" };

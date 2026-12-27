@@ -1,14 +1,18 @@
 import { REGISTRATION_LIMITS, TWO_FACTOR_INPUT_LENGTHS } from "@minori/contracts";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
+  SIGN_IN_NETWORK_ERROR,
   TWO_FACTOR_FAILURE_MESSAGES,
+  codeError,
   confirmTwoFactorEnrollment,
   disableTwoFactor,
   fetchTwoFactorStatus,
   startTwoFactorEnrollment,
   verifySignInCode,
+  type CodeError,
+  type CodeShake,
   type SignInCodeKind,
   type TwoFactorFailure,
 } from "./model";
@@ -24,7 +28,7 @@ type Step =
       totpUri: string;
       setupKey: string;
       recoveryCodes: readonly string[];
-      error: string | null;
+      error: CodeError | null;
     }>;
 
 const IDLE: Step = { kind: "idle", notice: null, error: null };
@@ -53,13 +57,15 @@ function PasswordField({ id, value, disabled, onChange }: {
   );
 }
 
-function CodeField({ id, kind, value, disabled, onChange }: {
+function CodeField({ id, kind, value, disabled, shake, onChange }: {
   id: string;
   kind: SignInCodeKind;
   value: string;
   disabled: boolean;
+  shake: CodeShake | null | undefined;
   onChange: (value: string) => void;
 }) {
+  const rejectedMark = shake ?? undefined;
   return kind === "totp" ? (
     <>
       <label htmlFor={id}>認証アプリの6桁のコード</label>
@@ -69,6 +75,7 @@ function CodeField({ id, kind, value, disabled, onChange }: {
         type="text"
         inputMode="numeric"
         autoComplete="one-time-code"
+        data-rejected={rejectedMark}
         maxLength={TWO_FACTOR_INPUT_LENGTHS.totpCode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -86,6 +93,7 @@ function CodeField({ id, kind, value, disabled, onChange }: {
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
+        data-rejected={rejectedMark}
         maxLength={TWO_FACTOR_INPUT_LENGTHS.recoveryCode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -102,6 +110,7 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
   const [step, setStep] = useState<Step>(IDLE);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const codeAttempts = useRef(0);
 
   useKeyedSubscription(JSON.stringify(["two-factor-status", attempt]), (signal) => {
     fetchTwoFactorStatus(signal).then((result) => {
@@ -165,10 +174,11 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
       } else if (result.kind === "signed_out" || result.kind === "setup_required") {
         failIdle(result.kind);
       } else {
-        setStep({ ...enrolling, error: TWO_FACTOR_FAILURE_MESSAGES[result.kind] });
+        codeAttempts.current += 1;
+        setStep({ ...enrolling, error: codeError(result.kind, codeAttempts.current) });
       }
     } catch {
-      setStep({ ...enrolling, error: TWO_FACTOR_FAILURE_MESSAGES.unavailable });
+      setStep({ ...enrolling, error: codeError("unavailable", codeAttempts.current) });
     }
   }
 
@@ -216,8 +226,8 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
               </li>
               <li>
                 <form className="two-factor-form" onSubmit={confirm} noValidate>
-                  <CodeField id="two-factor-confirm-code" kind="totp" value={code} disabled={busy} onChange={setCode} />
-                  {step.error !== null ? <p className="form-message form-message--error" role="alert">{step.error}</p> : null}
+                  <CodeField id="two-factor-confirm-code" kind="totp" value={code} disabled={busy} shake={step.error?.shake} onChange={setCode} />
+                  {step.error !== null ? <p className="form-message form-message--error" role="alert">{step.error.message}</p> : null}
                   <div className="two-factor-actions">
                     <button type="submit" disabled={busy}>{step.kind === "confirming" ? "確認しています…" : "コードを確認して有効にする"}</button>
                     <button className="secondary-button" type="button" disabled={busy} onClick={() => reload(null)}>やめる</button>
@@ -259,7 +269,8 @@ export function TwoFactorSignInStep({ onVerified, onRestart }: {
   const [kind, setKind] = useState<SignInCodeKind>("totp");
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<CodeError | null>(null);
+  const codeAttempts = useRef(0);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -275,9 +286,10 @@ export function TwoFactorSignInStep({ onVerified, onRestart }: {
         onRestart(TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
         return;
       }
-      setError(TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
+      codeAttempts.current += 1;
+      setError(codeError(result.kind, codeAttempts.current));
     } catch {
-      setError("通信できませんでした。接続を確認してください。");
+      setError(SIGN_IN_NETWORK_ERROR);
     } finally {
       setSubmitting(false);
     }
@@ -296,8 +308,8 @@ export function TwoFactorSignInStep({ onVerified, onRestart }: {
         <p>{kind === "totp" ? "認証アプリに表示されている6桁のコードを入力してください。" : "保管している回復コードを1つ入力してください。使った回復コードは無効になります。"}</p>
       </div>
       <form onSubmit={submit} noValidate>
-        <CodeField id="two-factor-sign-in-code" kind={kind} value={code} disabled={submitting} onChange={setCode} />
-        {error !== null ? <p className="form-message form-message--error" role="alert">{error}</p> : null}
+        <CodeField id="two-factor-sign-in-code" kind={kind} value={code} disabled={submitting} shake={error?.shake} onChange={setCode} />
+        {error !== null ? <p className="form-message form-message--error" role="alert">{error.message}</p> : null}
         <button type="submit" disabled={submitting}>{submitting ? "確認しています…" : "確認してログイン"}</button>
       </form>
       <div className="two-factor-alternatives">

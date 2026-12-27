@@ -9,8 +9,10 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
+import { parseDevice } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
+import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
 import { LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
 
 export { repositoryRoot };
@@ -85,8 +87,6 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synt
   return local;
 }
 
-export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelIdPrefix: "synthetic-" });
-export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
 export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 
 function entryModule(root, relative) {
@@ -101,35 +101,16 @@ export default withVerifyAppD1(worker);
 `;
 }
 
-export function localEntrySource({ synthetic, root = repositoryRoot }) {
-  return synthetic ? syntheticEntrySource(root) : plainEntrySource(root);
+export function localEntrySource({ synthetic, dispatchHold = false, root = repositoryRoot }) {
+  if (dispatchHold && !synthetic) throw new Error("--dispatch-hold は --synthetic と一緒に使う（実 Provider の実行は止めない）");
+  return synthetic ? syntheticEntrySource(root, { dispatchHold }) : plainEntrySource(root);
 }
 
-function syntheticEntrySource(root) {
+function syntheticEntrySource(root, { dispatchHold }) {
   const module = (relative) => entryModule(root, relative);
-  return `import { createApp } from ${module("apps/api/src/index.ts")};
+  return `import { createWorker } from ${module("apps/api/src/index.ts")};
 import { withVerifyAppD1 } from ${module("scripts/verify-app-d1.mjs")};
-import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
-import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
-import { createGeminiImageAdapter } from ${module("apps/api/src/domain/ai/gemini-image-adapter.ts")};
-import { syntheticGeminiImageFetch } from ${module("apps/api/src/domain/ai/synthetic-gemini-image.ts")};
-import { GEKI_FIXTURES, IMAGE_GENERATION_POLICY, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseGekiInput, parseIllustInput, parseMailInput, parseNurieInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
-
-const PROVIDER_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.providerId)};
-const MODEL_ID_PREFIX = ${JSON.stringify(SYNTHETIC_PROVIDER.modelIdPrefix)};
-const FEATURES = {
-  mail: { output: MAIL_REPLY_FIXTURES[0].draft, validateInput: (input) => parseMailInput(input).kind === "accepted" },
-  seisaku: { output: SEISAKU_FIXTURES[0].draft, validateInput: (input) => parseSeisakuInput(input).kind === "accepted" },
-  youroku: { output: YOUROKU_FIXTURES[0].draft, validateInput: (input) => parseYourokuInput(input).kind === "accepted" },
-  geki: { output: GEKI_FIXTURES[0].draft, validateInput: (input) => parseGekiInput(input).kind === "accepted" },
-};
-const IMAGE_FEATURES = {
-  nurie: { validateInput: (input) => parseNurieInput(input).kind === "accepted" },
-  illust: { validateInput: (input) => parseIllustInput(input).kind === "accepted" },
-};
-const featureOf = (modelId) => FEATURES[modelId.slice(MODEL_ID_PREFIX.length)];
-const DISPATCH_BATCH = 10;
-const DISPATCH_SUFFIXES = ["/ai-runs", "/regenerations"];
+${dispatchHold ? `import { withDispatchHold } from ${module("scripts/dispatch-hold.mjs")};\n` : ""}import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 
 async function deliver(database, kind, recipient, url) {
   await database.prepare("CREATE TABLE IF NOT EXISTS verify_app_outbox (kind TEXT NOT NULL, recipient TEXT NOT NULL, url TEXT NOT NULL, created_at_ms INTEGER NOT NULL)").run();
@@ -141,67 +122,31 @@ function relativeUrl(value) {
   return url.pathname + url.search;
 }
 
-const provider = ({ featureId, attempt }) => Object.hasOwn(IMAGE_FEATURES, featureId)
-  ? createGeminiImageAdapter({ providerId: PROVIDER_ID, apiKey: "synthetic", modelId: attempt.modelId, fetch: syntheticGeminiImageFetch, timeoutMs: 60000 })
-  : ({
-  id: PROVIDER_ID,
-  modelId: attempt.modelId,
-  capabilities: new Set(["text"]),
-  async execute(request) {
-    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(featureOf(attempt.modelId).output), providerRequestId: \`verify-app:\${request.runId}:\${request.attemptNumber}\` };
-  },
-});
+const outbox = {
+  auth: { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
+  invitations: { deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)) },
+};
 
-const providerCost = ({ attempt }) => ({
-  providerId: PROVIDER_ID, modelId: attempt.modelId, currency: "JPY", pricingVersion: "synthetic-not-real-cost", fxVersion: "synthetic-1",
-  fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1,
-  usageLines: [{ unitType: "synthetic", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }],
-  nativeCostMicros: 1, jpyCostMicros: 1,
-});
-
-async function dispatch(database, bucket) {
-  let report;
-  do {
-    report = await runLocalAiDispatchWorker({
-      database, bucket, provider, providerCost, now: () => new Date().toISOString(), maxCandidates: DISPATCH_BATCH, leaseDurationMs: 120000,
-      maxOutputTokens: 1024, consumedUserCredits: 1, resultRetentionExpiresAt: () => new Date(Date.now() + 86400000).toISOString(),
-    });
-  } while (report.candidates === DISPATCH_BATCH);
+export default withVerifyAppD1(${dispatchHold ? `withDispatchHold(createWorker({ outbox }, () => "outbox"))` : `createWorker({ outbox }, () => "outbox")`});
+`;
 }
 
-const aiAcceptance = {
-  features: Object.fromEntries(Object.entries(FEATURES).map(([featureId, feature]) => [featureId, {
-    providerId: PROVIDER_ID, modelId: MODEL_ID_PREFIX + featureId, userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100,
-    userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: feature.validateInput,
-  }]).concat(Object.entries(IMAGE_FEATURES).map(([featureId, feature]) => [featureId, {
-    providerId: PROVIDER_ID, modelId: IMAGE_GENERATION_POLICY.modelId, userCreditUnit: IMAGE_GENERATION_POLICY.userCreditUnit,
-    reservedUserCredits: IMAGE_GENERATION_POLICY.successImageCredits, reservedProviderCostJpyMicros: 100,
-    userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: feature.validateInput,
-  }]))),
-};
+export const SYNTHETIC_AI_MODULE = "apps/api/dist/transport/ai-runs/worker-runtime.js";
+const SYNTHETIC_AI_REBUILD = "pnpm typegen && pnpm exec tsc -b";
 
-const worker = {
-  async fetch(request, env, context) {
-    const app = createApp(
-      { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
-      {
-        featureManifest: publishFeatures([...Object.keys(FEATURES), ...Object.keys(IMAGE_FEATURES)]),
-        aiAcceptance,
-        invitations: {
-          deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)),
-        },
-      },
-    );
-    const response = await app.fetch(request, env, context);
-    if (request.method === "POST" && response.status === 202 && DISPATCH_SUFFIXES.some((suffix) => new URL(request.url).pathname.endsWith(suffix))) {
-      context.waitUntil(dispatch(env.DB, env.FILES));
-    }
-    return response;
-  },
-};
+function buildApiDist(root) {
+  const tsc = createRequire(path.join(root, "package.json")).resolve("typescript/bin/tsc");
+  const built = spawnSync(process.execPath, [tsc, "-b", path.join(root, "apps/api")], { cwd: root, encoding: "utf8" });
+  if (built.status !== 0) throw new Error(`合成モードの AI 設定を作る apps/api のビルドが失敗した（exit ${built.status}）。\`${SYNTHETIC_AI_REBUILD}\` を実行する。\n${built.stdout}${built.stderr}`);
+}
 
-export default withVerifyAppD1(worker);
-`;
+export async function syntheticAiVars(root = repositoryRoot, { build = buildApiDist } = {}) {
+  build(root);
+  const file = path.join(root, SYNTHETIC_AI_MODULE);
+  if (!await exists(file)) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
+  const { syntheticAiWorkerVars } = await import(pathToFileURL(file).href);
+  if (typeof syntheticAiWorkerVars !== "function") throw new Error(`${SYNTHETIC_AI_MODULE} に syntheticAiWorkerVars がない（dist が古い）。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
+  return syntheticAiWorkerVars();
 }
 
 export const AI_ENV_NAMES = Object.freeze(["AI_PUBLISHED_FEATURES", "AI_FEATURE_CONFIG"]);
@@ -224,6 +169,7 @@ export function accountQuery(email) {
 }
 
 export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
+export const CLIENT_ERROR_REPORT_LIMIT_RESET = "DELETE FROM client_error_report_limits;";
 
 function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
@@ -284,7 +230,7 @@ function gitState() {
   return { head, dirty: status.length > 0 };
 }
 
-async function readRun(runId) {
+export async function readRun(runId) {
   const id = runId ?? await latestRunId();
   if (!id) throw new Error("記録された run がない。先に `node scripts/verify-app.mjs launch` を実行する。");
   const { runFile } = runPaths(id);
@@ -381,7 +327,7 @@ async function startProcesses(run, paths) {
   await waitForUrl(`${run.webOrigin}/`, { alive: () => isAlive(web.pid) });
 }
 
-async function launch(options) {
+export async function launch(options) {
   const runId = options["run-id"] ?? newRunId();
   const ports = { api: Number(options["api-port"] ?? DEFAULT_PORTS.api), web: Number(options["web-port"] ?? DEFAULT_PORTS.web) };
   for (const [name, port] of Object.entries(ports)) {
@@ -397,11 +343,13 @@ async function launch(options) {
   const apiOrigin = `http://127.0.0.1:${ports.api}`;
   const apiConfig = path.join(paths.stateDirectory, "wrangler.dev.jsonc");
   const synthetic = options.synthetic === true;
+  const dispatchHold = options["dispatch-hold"] === true;
   const aiEnv = options["ai-env"] === true;
-  if (synthetic && aiEnv) throw new Error("--synthetic と --ai-env は同時に使えない（合成モードは独自の入口でAIを設定する）");
+  if (synthetic && aiEnv) throw new Error("--synthetic と --ai-env は同時に使えない（合成モードは合成 Provider の AI 設定を env に入れる）");
   const run = {
     runId,
     synthetic,
+    dispatchHold,
     aiEnv,
     aiAvailable: synthetic || aiEnv,
     startedAt: new Date().toISOString(),
@@ -423,8 +371,8 @@ async function launch(options) {
     const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
     await mkdir(assetsDirectory);
     const entry = path.join(paths.stateDirectory, "local-entry.mjs");
-    await writeFile(entry, localEntrySource({ synthetic }));
-    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, aiVars: aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
+    await writeFile(entry, localEntrySource({ synthetic, dispatchHold }));
+    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, aiVars: synthetic ? await syntheticAiVars() : aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
     await writeFile(path.join(paths.stateDirectory, LOCAL_DEV_VARS_FILE), localDevVars({ authSecret: randomBytes(32).toString("hex"), d1Token: randomBytes(32).toString("hex") }), { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
@@ -526,7 +474,7 @@ export function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
 
-async function createAccount(run, options) {
+export async function createAccount(run, options) {
   const email = normalizeEmail(options.email ?? `verify-${randomUUID()}@example.invalid`);
   if (options.email !== undefined && await countAccounts(run, [accountQuery(email)]) !== 0) {
     throw new Error(`${email} は既に登録されている。seed は新しい利用者だけを作る。`);
@@ -550,7 +498,7 @@ async function createAccount(run, options) {
   return { email, password, name, verified, garden };
 }
 
-async function seedUser(options) {
+export async function seedUser(options) {
   const run = await readRun(options["run-id"]);
   const record = await createAccount(run, { ...options, externalAi: options["without-external-ai"] !== true });
   run.seeded.push(record);
@@ -600,7 +548,7 @@ export function renderSummary(result) {
     "",
     `- 結果: ${result.status === "passed" ? "成功" : "失敗"}`,
     `- run: \`${result.runId}\` / コミット \`${result.git.head}\`${result.git.dirty ? "（未コミットの変更あり）" : ""}`,
-    `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
+    `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}${result.device ? `（端末 ${result.device}）` : ""}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
     ...(result.axe ? [`- ${axeTotalLine(result)}`] : []),
@@ -633,13 +581,50 @@ export function seedSessionStorage(entries) {
   }
 }
 
-async function runScenario(name, options) {
+export async function submitLogin(page, account) {
+  await page.goto("/login");
+  await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
+  await page.getByLabel("パスワード", { exact: true }).fill(account.password);
+  const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  return (await response).status();
+}
+
+export async function waitForSignedInHome(page) {
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.locator("#home-title").waitFor();
+}
+
+async function apiSessionLimits() {
+  return import(pathToFileURL(path.join(repositoryRoot, "apps/api/dist/auth.js")).href);
+}
+
+export function scenarioD1Helpers(run) {
+  return {
+    joinGarden: (member, gardenOptions) => addGarden(run, member.email, gardenOptions),
+    addMember: (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role }),
+    expireTermsConsent: (user) => executeLocalD1(run, [`UPDATE consent_records SET withdrawn_at_ms = ${Date.now()} WHERE purpose = 'terms_privacy' AND withdrawn_at_ms IS NULL AND user_id = (SELECT id FROM user WHERE email = ${sqlString(user.email)});`]),
+    grantOperator: (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]),
+    expireSessions: async (user) => {
+      const { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } = await apiSessionLimits();
+      return executeLocalD1(run, [sessionExpiryStatement({ email: normalizeEmail(user.email), absoluteSeconds: SESSION_ABSOLUTE_SECONDS, idleSeconds: SESSION_IDLE_SECONDS })]);
+    },
+    expireInvitations: (recipient, garden) => executeLocalD1(run, [invitationExpiryStatement({ email: normalizeEmail(recipient.email), organizationId: garden.organizationId })]),
+    feedbackRows: async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0],
+  };
+}
+
+export const SCENARIO_D1_HELPER_NAMES = Object.freeze(Object.keys(scenarioD1Helpers(null)));
+
+export async function runScenario(name, options) {
   const began = Date.now();
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
   const scenarioFile = await resolveScenario(name);
   const scenario = await import(pathToFileURL(scenarioFile).href);
-  const viewport = parseViewport(options.viewport);
+  const device = parseDevice(options.device);
+  if (device !== null && options.viewport !== undefined) throw new Error("--device と --viewport は同時に指定しない。--device が画面の大きさを決める。");
+  const viewport = device === null ? parseViewport(options.viewport) : { ...device.viewport };
   const record = recordingRequested(options.record);
   const scenarioName = path.basename(scenarioFile, ".mjs");
   const directory = path.join(run.evidenceDirectory, `${newRunId()}-${scenarioName}`);
@@ -649,7 +634,8 @@ async function runScenario(name, options) {
   const browser = await chromium.launch();
   const recorder = createRecorder({ record, directory, viewport });
   const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
-  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...recorder.contextOptions });
+  const deviceOptions = device === null ? {} : { deviceScaleFactor: device.deviceScaleFactor, isMobile: device.isMobile, hasTouch: device.hasTouch };
+  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...deviceOptions, ...recorder.contextOptions });
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
@@ -658,6 +644,7 @@ async function runScenario(name, options) {
     runId: run.runId,
     git: gitState(),
     viewport,
+    device: device?.name ?? null,
     startedAt: new Date().toISOString(),
     steps: [],
     retakeOf: options.retakeOf ?? null,
@@ -682,18 +669,8 @@ async function runScenario(name, options) {
     const axe = await axeChecker.check(page, index);
     result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml`, ...(axe ? { axe } : {}) });
   };
-  const login = async (account) => {
-    await page.goto("/login");
-    await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
-    await page.getByLabel("パスワード", { exact: true }).fill(account.password);
-    const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
-    await page.getByRole("button", { name: "ログイン", exact: true }).click();
-    return (await response).status();
-  };
-  const signedInHome = async () => {
-    await page.waitForURL((url) => url.pathname === "/");
-    await page.locator("#home-title").waitFor();
-  };
+  const login = (account) => submitLogin(page, account);
+  const signedInHome = () => waitForSignedInHome(page);
   const logout = async () => {
     await page.goto("/login");
     await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
@@ -723,16 +700,13 @@ async function runScenario(name, options) {
   };
 
   try {
-    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET]);
+    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
-    const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
-    const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
-    const grantOperator = (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]);
-    const feedbackRows = async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0];
+    const d1Helpers = scenarioD1Helpers(run);
     await playScenario(page, {
       capture,
-      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, feedbackRows, note, options, ...checks }),
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, ...d1Helpers, note, options, ...checks }),
     });
   } catch (error) {
     result.status = "failed";
@@ -1077,7 +1051,7 @@ async function killGroup(pid) {
   return "SIGTERM";
 }
 
-async function cleanup(options) {
+export async function cleanup(options) {
   const run = await readRun(options["run-id"]);
   const stopped = {};
   for (const [name, pid] of Object.entries(run.processes)) stopped[name] = await killGroup(pid);
@@ -1102,10 +1076,10 @@ async function listRuns() {
 
 const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
-  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
+  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic [--dispatch-hold] | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member] [--without-external-ai]
-  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record] [--axe]
+  run        <scenario> [--run-id ID] [--viewport 320x640 | --device iphone-6.9|ipad-13] [--as EMAIL] [--record] [--axe]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
   suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M] [--axe]
   cleanup    [--run-id ID]
@@ -1113,9 +1087,11 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   axe        [--run-id ID | --evidence DIR[,DIR]]
   list
 
---synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
+--synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、--ai-env と同じ env（${AI_ENV_NAMES.join("・")}）に合成Providerの設定を入れて、Worker が受け付けるAI機能をすべて合成Providerで実行できるようにする。
+--dispatch-hold は合成モードの Worker に、AI の結果の保存を手前で止める窓口（scripts/dispatch-hold.mjs）を足す。T-STREAM-01 の測定（scripts/sse-recovery.mjs）が実行中の Run を作るのに使う。止めていなければ挙動は変わらない。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
+--device は scripts/drive-devices.mjs の端末（App Store の画面写真の枠）の画面の大きさ・画素の倍率・タッチで撮る。--viewport とは同時に使わない。
 --axe は各 step で axe-core の a11y 検査を走らせ、違反を <step>.axe.json に保存して summary.md に件数を出す。違反があっても失敗にしない。既定はオフで、CI の drive では走らせない。axe は run の証跡（撮り直しを除く）から規則と画面ごとの違反の一覧を Markdown で出す。
 suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。durations は run（または CI の artifact を展開した evidence。カンマで複数）の成功したシナリオの所要時間で表を置き換えた JSON を出す（scripts/drive-durations.json へリダイレクトして更新する）。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。

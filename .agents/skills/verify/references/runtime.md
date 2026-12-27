@@ -43,8 +43,10 @@ node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 
 ## Drive
 
 ```bash
-node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>] [--record] [--axe]
+node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640 | --device iphone-6.9|ipad-13] [--as <email>] [--record] [--axe]
 ```
+
+`--device` は `scripts/drive-devices.mjs` の端末（App Store の画面写真の枠）の画面の大きさ・画素の倍率・タッチで撮る。`--viewport` とは同時に使わない。App Store の画面写真をまとめて撮る入口は `pnpm store:screenshots`（[App Store の掲載情報の下書き](../../../../docs/app-store-listing.md)）。
 
 `--record` は Playwright の trace（`trace.zip`）と、開いたページごとの動画（`video.webm`、2枚目から `video-2.webm`）を証跡に足す。trace は https://trace.playwright.dev に落とすか `npx playwright show-trace <証跡>/trace.zip` で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
 
@@ -64,6 +66,8 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `expectNoProblems(見出し, 問題の配列)` | 判定として数えるが、問題があってもその場では止めない。シナリオの最後に（途中で止まったときはその失敗と一緒に）、`見出し: 問題` の形でまとめて失敗にする。幅や端末ごとに測った結果を全部出したいときに使う |
 | `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す。どれも Promise を返すので `await` する |
 | `grantOperator(利用者)` | その利用者を運営者表（`platform_operators`）に入れる。`/ops` の検証に使う。`await` する |
+| `expireSessions(利用者)` | その利用者の Session（D1 の `session`）の作成と最終利用を、API の絶対期限と無操作期限の長いほうと1分だけ前へずらし、API の判定で期限切れにする。期限は `apps/api/dist/auth.js` から読む。`expires_at` は動かさない。`await` する |
+| `expireInvitations(利用者, 園)` | その園のその利用者宛ての受け入れ待ちの招待の送信・更新・期限の時刻を「有効期間と1分」だけ前へずらし、期限切れにする。`await` する |
 | `feedbackRows(利用者)` | その利用者の評価（`feedback_submissions`）を run_id 順に返す Promise。`await` する。本文は返さず、`rating`・同意の有無（`has_consent`）・写しの有無（`has_snapshot`）だけ |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |

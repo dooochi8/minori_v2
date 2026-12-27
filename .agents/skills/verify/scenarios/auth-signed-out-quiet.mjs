@@ -1,13 +1,15 @@
-export const feature = "auth";
-export const screens = ["login", "register", "verify-email", "legal", "home", "mail", "settings"];
+import { SESSION_PATH, readSession } from "./support/session.mjs";
 
-const SESSION_PATH = "/api/auth/get-session";
+export const feature = "auth";
+export const screens = ["login", "register", "verify-email", "legal", "support", "home", "mail", "settings"];
+
 
 const SIGNED_OUT_SCREENS = Object.freeze([
   { screen: "login", path: "/login", checksSession: true },
   { screen: "register", path: "/register", checksSession: true },
   { screen: "verify-email", path: "/verify-email", checksSession: false },
   { screen: "legal", path: "/legal/terms", checksSession: false },
+  { screen: "support", path: "/support", checksSession: false },
   { screen: "home", path: "/", checksSession: true },
   { screen: "mail", path: "/ai/mail", checksSession: true },
   { screen: "settings", path: "/settings", checksSession: true },
@@ -25,15 +27,9 @@ async function openAndReadSession(page, path, checksSession) {
   await page.goto(path);
   const response = await session;
   await page.waitForLoadState("networkidle");
-  return response === null ? null : { pageHttpStatus: response.status(), refetched: await fetchSession(page) };
+  return response === null ? null : { pageHttpStatus: response.status(), refetched: await readSession(page) };
 }
 
-async function fetchSession(page) {
-  return page.evaluate(async (sessionPath) => {
-    const response = await fetch(sessionPath, { credentials: "same-origin", cache: "no-store" });
-    return { httpStatus: response.status, status: (await response.json()).status ?? null };
-  }, SESSION_PATH);
-}
 
 export default async function authSignedOutQuiet({ page, step, login, signedInHome, logout, seed, expect }) {
   const noise = recordNoise(page);
@@ -54,7 +50,7 @@ export default async function authSignedOutQuiet({ page, step, login, signedInHo
   const user = await seed({ verified: true, name: "静かな 検証" });
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
-  const signedIn = await fetchSession(page);
+  const signedIn = await readSession(page);
   expect(signedIn.httpStatus === 200 && signedIn.status === "authenticated", `ログイン後の get-session が 200 authenticated でない: ${JSON.stringify(signedIn)}`);
   await step("ログインする → home へ自動で移り、get-session は authenticated", { screen: "home", fullPage: false });
 

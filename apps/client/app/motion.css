@@ -3,6 +3,7 @@
   --motion-base: 200ms;
   --motion-slow: 250ms;
   --motion-close: 150ms;
+  --motion-toggle: 150ms;
   --motion-stagger: 60ms;
   --motion-shimmer: 1.4s;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -19,6 +20,10 @@
 
 @keyframes motion-fade {
   from { opacity: 0; }
+}
+
+@keyframes motion-glow {
+  from { opacity: 1; }
 }
 
 @keyframes motion-fade-out {
