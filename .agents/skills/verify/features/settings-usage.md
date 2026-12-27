@@ -35,6 +35,7 @@ Preconditions:
 - **記録がない月。** `node scripts/verify-app.mjs run usage-empty`。シナリオが新しい園の owner を作り、設定から利用状況へ進んで空の状態と「AI App を選ぶ」からホームへの移動を残す。
 - **記録がある月。** `node scripts/verify-app.mjs run usage-recorded`（`launch --synthetic` のrun）。`seed-user --verified --garden <園名> --role owner` の owner で mail を1回生成してから利用状況を開く。suite では suite の owner を使う（登録の送信元上限 15分20件に当たらないよう、新しい利用者を作らない）。AI App の名前はホームと同じ「メール返信」、内部の単位名は出ず、原価は円の整数（1円未満は「1 円未満」、端数は「約」）。各カードに残りの輪と「残り N%」があり、弧は下地と違う色で強制カラーでも見分けられ、reduced-motion で読み込み直すと輪が動かず、ダークでは弧の色が替わる。ライトとダークの画面を残す。
 - **ほかの職員の名前。** `node scripts/verify-app.mjs run usage-staff-names`（`launch --synthetic` のrun）。シナリオが新しい園の owner と member を作り、member が mail を1回生成してから owner が利用状況を開く。member の行は名前「検証 利用職員」で出て、内部の利用者IDと「ユーザーID」は出ない。
+- **規約の版が上がった後。** `node scripts/verify-app.mjs run usage-consent-required`。シナリオが園の owner を作って利用状況を開き、`expireTermsConsent(owner)` で規約・ポリシーの同意を取り下げた状態（Session は残す）にしてから「最新の記録を取得」を押す。API は 403 `CONSENT_REQUIRED` で、画面は「この園の利用状況を表示する権限がありません」ではなく同意の画面になる。同意すると同じ利用状況を読み直す。
 - **アカウントの削除と取消。** `node scripts/verify-app.mjs run account-deletion`。シナリオが同じ園の owner と member を作る。ただ一人の owner は削除を断られ、member は「削除を依頼してログアウト」でセッションが消え `/api/v1/features` が401、ログインし直すと取消画面（通常の API は401のまま）、「削除を取り消す」でホームへ戻る。30日後の完全削除は実時間で待てないので API の試験（`apps/api/tests/account-deletion.test.mjs`）で確かめる。
 - **テーマ。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
 

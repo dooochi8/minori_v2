@@ -12,7 +12,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。入口は deploy と同じ Worker に受信箱を差し込んだもので、AI は `--ai-env` と同じ env に合成Providerの設定を入れて受け付ける。実行できるのは Worker の機能表（`WORKER_FEATURES`）の全機能で、画像は合成の Gemini 応答（白い PNG）を R2 に保存する。renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
+- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。規約の版が上がった後の画面は `await expireTermsConsent(利用者)` で、その利用者の規約・ポリシーの同意を取り下げた状態（Session は残す）にして確かめる。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
 
 ## 操作の約束
 
@@ -72,6 +72,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `usage-empty` | settings-usage | 確認済み（シナリオが記録のない園の owner を作る） | 設定から利用状況へ進み、APIは200で記録なし、「この園では今月まだ AI App が使われていません」と説明を出し、クレジットの見出しや金額の欄を出さない、「AI App を選ぶ」でホームへ進む |
 | `usage-recorded` | settings-usage | `--synthetic`・確認済み・園の owner | mail で1回生成してから利用状況を開き、APIで mail の原価が精算され合計が1円未満であることを確かめ、クレジットと原価の両方にホームと同じ「メール返信」を出す、`generation_credit` などの内部名と「単位:」を出さない、合成Providerの原価は「1 円未満」で小数の円を出さない、各カードに残りの輪と「残り N%」を出し、輪の図は aria-hidden、強制カラーでも弧と下地を見分けられ、reduced-motion で読み込み直すと輪が動かない、ライトとダークの画面を残す |
 | `usage-staff-names` | settings-usage | `--synthetic`（シナリオが園の owner と member を作る） | member が mail で1回生成してから owner が利用状況を開き、member の行に名前「検証 利用職員」を出し、内部の利用者IDと「ユーザーID」を出さない |
+| `usage-consent-required` | settings-usage | なし（シナリオが園の owner を作る） | 利用状況を開いたあと、規約・ポリシーの同意を版の更新と同じ状態（有効な同意なし、Session は残る）にして「最新の記録を取得」を押すと、API は 403 `CONSENT_REQUIRED`、画面は「権限がありません」ではなく同意の画面になり、同意すると同じ利用状況を200で読み直す |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
 | `safe-area` | ログイン前の4画面・home・settings・mail | 確認済み・園あり | CDP `Emulation.setSafeAreaInsetsOverride` で iPhone 17 Pro の縦（402×874、上 62px・下 34px）と横（874×402、左右 62px・下 21px）をかけ、リンク・ボタン・入力・見出し・本文・画像が上と左右のセーフエリアに、固定表示（下部ナビ）が下のセーフエリアに入らない。「本文へ移動」はフォーカス前は画面の外、フォーカス後は上のセーフエリアの下に出る。mail で入力したままナビ「ホーム」を押した確認ダイアログも四方のセーフエリアの内側に出る。境界は 0.5px まで許す |
@@ -105,6 +106,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `ai-compose-return` | ai-compose | 確認済み | 5つの入力画面でナビ「ホーム」が選択中、「← AI結果へ戻る」はなく、「← ホームへ戻る」でホームに戻る |
 | `ai-compose-first-field` | ai-compose | 確認済み・園あり | 5つの入力画面の見出しの下に、閉じた折りたたみの注意書きが1つ、幅 320×640 で園カードの高さを除くと最初の入力欄の上端がモバイルナビより上、mail の注意書きの要点を押すと詳細が開く |
 | `disabled-buttons` | ai-compose | 確認済み・園あり（`--synthetic` でも可） | ライトとダークで、`mail` の生成ボタン（生成なしの run では確認後の「返信文面を生成（準備中）」、`--synthetic` では確認前の「返信文面を生成」）と画像を選ぶ前の `image-prep` の「この園へアップロード」「選択を解除」、唯一の owner の `members` の「退会」、`home` の「準備中」（あれば）が、不透明な灰色の面と破線の輪郭で、押せる主ボタンと違う色、文字と面が4.5:1以上。ライトでは、押せる部品ボタン `mail` の「確認へ進む」は押している間 `scale(0.97)` になり、無効な `mail` の生成ボタンと `members` の「退会」は押しても縮まない |
+| `image-prep-camera-photo` | ai-compose | 確認済み・園あり（アップロードの受け口と R2 はシナリオが合成する） | スマホ幅で `image-prep` の選択が JPEG と PNG を受ける。4032×3024・向き「右に90度」・位置情報入りの JPEG を選ぶと PNG 1536×2048px に変わり、送った PNG はシナリオが手元で呼ぶサーバーの検査関数（`validatePng`）を通り、chunk は IHDR・IDAT・IEND だけ、EXIF・機種名・緯度がなく、四隅の色で向きが正しい。HEIC と壊れた JPEG は理由を表示してアップロードできない。sRGB chunk 入りの 1170×2532 の PNG は 946×2048px に作り直す。CPU を20倍遅くして、変換中の「処理を中止して選択を解除」で選択なしに戻ること、変換中に選び直すと後の画像だけが出ることも確かめる |
 | `form-button-size` | ai-compose | 確認済み・園あり | 幅 1280・320px で、5つの入力画面の「確認へ進む」と生成ボタン、`mail` の「確認して続ける」、`shared-form` の「確認へ進む」「確認して続ける」が高さ48px以上（幅1280では208px以上、幅320では横幅いっぱい。値は `:root` の変数から読む）、副ボタン（`mail`「入力に戻る」「件名と本文を自分で書く」、`shared-form`「新しく作成」）は高さ44px以上の文字幅で主ボタンの最小幅まで広がらない |
 | `staff-navigation` | home-shell | なし（シナリオが同じ園の owner・admin・member を作る） | member のナビに「園の管理」がなく、設定に「利用状況を確認する」と「会話の保持期間」がない、admin はナビ「園の管理」と利用状況があり保持期間はない、owner は3つともある |
 | `garden-switch-leave` | home-shell | なし（シナリオが2つの園に所属する利用者を作る） | 「利用する園を選択」で園を切り替え、画面を移っても選んだ園のまま、member の園では管理画面を見せない、入力中の園の切替とナビ移動で確認ダイアログ、「編集を続ける」で入力と園はそのまま、破棄すると切り替わる・移動する |

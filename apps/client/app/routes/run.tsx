@@ -7,6 +7,7 @@ import { useGardens } from "../garden-hooks";
 import { AiResultMessage, RunDetailHeading, RunDetailView } from "../ai-results/components";
 import { resolveRunDetailGarden } from "../ai-results/detail-garden";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
+import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
 import { useParams, useSearchParams } from "react-router";
 import { ROLE_LABELS } from "../role-labels";
 
@@ -19,6 +20,7 @@ export function meta() {
 
 const DETAIL_ERROR_COPY = {
   unauthorized: { title: "ログインの有効期限が切れています", hint: "もう一度ログインすると確認できます。", retry: false },
+  consent_required: { ...TERMS_CONSENT_REQUIRED_COPY, retry: false },
   forbidden: { title: "このAI結果を見る権限がありません", hint: "自分が実行したAI結果だけを表示できます。", retry: false },
   not_found: { title: "AI結果が見つかりません", hint: "一覧から選び直してください。", retry: false },
   unavailable: { title: "AI結果に接続できません", hint: "接続を確認して、もう一度お試しください。", retry: true },
@@ -58,6 +60,7 @@ export default function Run() {
     organizationId: targetGarden?.id ?? "",
     userId,
     onUnauthorized: session.refresh,
+    onConsentRequired: session.refresh,
   });
 
   if (session.state.kind !== "authenticated") {

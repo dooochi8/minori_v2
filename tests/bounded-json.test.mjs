@@ -162,6 +162,7 @@ async function clientSources() {
 const NON_JSON_STREAM_READERS = new Map([
   ["ai-results/model.ts", "AI 実行の SSE を区切りごとに読む"],
   ["app-shell-model.ts", "Session 記録の応答本文を読み捨て、時間切れで取り消す"],
+  ["file-upload/png-shape.ts", "選んだ PNG の IDAT を展開し、宣言の長さを超えたら読むのをやめる"],
   ["image-generation/components.tsx", "PNG の保存用に本文をバイトのまま読む"],
 ]);
 
