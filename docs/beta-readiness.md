@@ -41,7 +41,7 @@
 | BR-22 | 台帳と実行・精算の整合、同じ園の並行予約・残枠境界で二重消費0件（local D1） | REQ-COST-01 / T-COST-01、REQ-COST-03 / T-COST-02 | 済 | `apps/api/tests/usage-repository.test.mjs`、`apps/api/tests/usage-reconciliation.test.mjs`（実行記録 R-13） | 自動 |
 | BR-23 | 二重タップ・通信再送で二重 Run・二重消費0件（local D1） | REQ-API-01 / T-IDEM-01 | 済 | `apps/api/tests/ai-acceptance-router.test.mjs`、`apps/api/tests/files-idempotency.test.mjs`（実行記録 R-12・R-14） | 自動 |
 | BR-24 | 開発環境（remote）で1系列ずつ：T-TENANT-01、T-ROLE-01 の同時操作、T-MEMBER-01（SSE 購読中の失効を含む）、T-ORG-01、T-FILE-01 の95%、T-COST-02、T-IDEM-01、T-DISPATCH-01 の4つのクラッシュ点、T-DIFY-01 の通信0件、T-CONSENT-01、T-AUTH-03 | REQ-ORG-02 / T-TENANT-01、REQ-ORG-03 / T-ROLE-01、REQ-ORG-05 / T-MEMBER-01、REQ-ORG-01 / T-ORG-01、REQ-FILE-01 / T-FILE-01、REQ-COST-03 / T-COST-02、REQ-API-01 / T-IDEM-01、REQ-API-03 / T-DISPATCH-01、REQ-AI-01 / T-DIFY-01、REQ-PRIV-01 / T-CONSENT-01、REQ-AUTH-04 / T-AUTH-03 | 未 | HIRANO-779 | inner |
-| BR-25 | SSE の切断9パターンを各10回、全体で95%以上の最終結果を取り戻す（iOS のバックグラウンド・強制終了は実機） | REQ-API-02 / T-STREAM-01 | 未 | HIRANO-780 | inner |
+| BR-25 | SSE の切断9パターンを各10回、全体で95%以上の最終結果を取り戻す（iOS のバックグラウンド・強制終了は実機） | REQ-API-02 / T-STREAM-01 | 未 | HIRANO-780、HIRANO-804。Web で自動で回せる7パターンは `pnpm sse:recovery` で測り、自動で戻ったのは70回中0回（`docs/verification/t-stream-01-sse-recovery.md`、実行記録 R-21）。クライアントの再接続を HIRANO-804 で直す | inner |
 | BR-26 | 空 DB への全 migration、更新、途中失敗からの再適用、UNIQUE・CHECK・FK・trigger（local D1） | REQ-DATA-01 / T-DB-01 | 済 | `packages/db/tests/migrations.test.mjs`（実行記録 R-16） | 自動 |
 | BR-27 | 空の本番 D1 にその時点の全 migration（0000〜0035 の36件）を当て、履歴と trigger（19件）をローカルの SQL と照合した。0036 以降は BR-71 で当てる | REQ-DATA-01 / T-DB-01（remote D1） | 済 | HIRANO-731 のコメント（2026-12-17 11:44 JST、本人の Mac で実施） | 本人 |
 | BR-28 | 直前版からの更新後に認証・園参加・AI 受付が通る（remote D1） | REQ-DATA-01 / T-DB-01 | 未 | HIRANO-779（開発）、HIRANO-731（本番） | inner |
@@ -300,6 +300,7 @@
 | R-18 | T-RETRY-01 | `tests/ai-run-domain.test.mjs` | 33件中33件成功（main `df48c27`、11:02 JST） |
 | R-19 | 07 の問い合わせ | `tests/support-page.test.mjs` | 9件中9件成功（main `df48c27`、11:02 JST、`tsc -b` の後） |
 | R-20 | T-SAFE-02 | `tests/t-safe-02.test.mjs`（`docs/verification/t-safe-02-fixtures.md` の表を全行照合） | 1件中1件成功、照合50件・不一致0件（2026-12-21 JST、[PR #485](https://github.com/dooochi8/minori_v2/pull/485) のブランチ、`tsc -b` の後）。実装を11通りに壊すと、どれも1件以上の不一致で落ちることも確かめた（PR 本文） |
+| R-21 | T-STREAM-01（Web の7パターン） | `node scripts/sse-recovery.mjs`（`docs/verification/t-stream-01-sse-recovery.md`。ローカルの合成モード、固定 URL ではない） | 7パターン×10回で自動の復元0回（0.0%）、再取得ボタン1回で70回、対照10回中10回、切断が効かなかった回・再実行・余分な Run は0件（2026-12-27 JST、HEAD `df2dbda`）。95%に届かないので未のまま |
 
 ## Phase 0 証跡表との関係
 

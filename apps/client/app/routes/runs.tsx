@@ -68,7 +68,7 @@ export default function Runs() {
               scope="own_history"
               title="自分の履歴を書き出す"
               description="この園であなたが実行したAIの結果、下書き、自分が共有した内容をファイルに保存します。保持期限が切れたものは含まれません。"
-              onUnauthorized={session.refresh}
+              onSessionRecheck={session.refresh}
             />
           </>
         ) : null}
