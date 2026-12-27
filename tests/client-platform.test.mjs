@@ -10,6 +10,7 @@ const { act, createElement } = await import("../apps/client/node_modules/react/i
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const platform = "../apps/client/dist/types/app/platform";
 const { scheduleAfter, waitFor } = await import(`${platform}/scheduler.js`);
+const { browserConnectivity } = await import(`${platform}/network.js`);
 const { runFrames } = await import(`${platform}/frame-loop.js`);
 const { useLatest } = await import(`${platform}/use-latest.js`);
 const { useBeforeUnloadPrompt } = await import(`${platform}/use-before-unload-prompt.js`);
@@ -142,6 +143,67 @@ test("runFramesは指定がなければブラウザのrequestAnimationFrameを�
   assert.equal(frames.pending.size, 1);
   cancel();
   assert.equal(frames.pending.size, 0);
+});
+
+function withBrowserNetwork(t, onLine) {
+  const target = new EventTarget();
+  const originalWindow = globalThis.window;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  globalThis.window = target;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine } });
+  t.after(() => {
+    globalThis.window = originalWindow;
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  });
+  return target;
+}
+
+test("browserConnectivityは navigator.onLine が false のときだけオフラインとみなす", (t) => {
+  withBrowserNetwork(t, false);
+  assert.equal(browserConnectivity.isOffline(), true);
+  globalThis.navigator.onLine = true;
+  assert.equal(browserConnectivity.isOffline(), false);
+  delete globalThis.navigator.onLine;
+  assert.equal(browserConnectivity.isOffline(), false);
+});
+
+test("waitForRetryは時間経過・online・中断のうち最初の合図で1度だけ終わり、listenerとタイマーを残さない", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const target = withBrowserNetwork(t, false);
+  const listenerSignals = [];
+  const addEventListener = target.addEventListener.bind(target);
+  target.addEventListener = (type, listener, options) => {
+    listenerSignals.push(options.signal);
+    addEventListener(type, listener, options);
+  };
+  const track = (promise) => {
+    const tracked = { settled: false };
+    void promise.then(() => { tracked.settled = true; });
+    return tracked;
+  };
+  const flush = () => new Promise((resolve) => { setImmediate(resolve); });
+
+  const controller = new AbortController();
+  const triggers = {
+    online: () => target.dispatchEvent(new Event("online")),
+    delay: () => t.mock.timers.tick(1),
+    abort: () => controller.abort(),
+  };
+  for (const [name, trigger] of Object.entries(triggers)) {
+    const waiting = track(browserConnectivity.waitForRetry(2000, controller.signal));
+    t.mock.timers.tick(1999);
+    await flush();
+    assert.equal(waiting.settled, false, name);
+    trigger();
+    await flush();
+    assert.equal(waiting.settled, true, name);
+    assert.equal(listenerSignals.at(-1).aborted, true, name);
+  }
+  assert.equal(listenerSignals.length, 3);
+
+  await browserConnectivity.waitForRetry(2000, AbortSignal.abort());
+  assert.equal(listenerSignals.length, 3);
 });
 
 test("useLatestはcommit後のコールバックから最新値を読む", async () => {
