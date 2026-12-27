@@ -10,7 +10,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMa
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import { TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { mailGenerationNotice, mailKeptEditsLead } from "./copy";
 import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
@@ -513,7 +513,7 @@ export function MailComposeForm({
         <section className="compose-card" role="status" aria-labelledby="mail-unpublished-title">
           <div className="compose-card__heading">
             <div>
-              <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
+              <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : generation.consentRequired ? TERMS_CONSENT_REQUIRED_COPY.title : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
             </div>
           </div>
           <p className="compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
@@ -528,10 +528,10 @@ export function MailComposeForm({
       <section className="compose-submit-card" aria-labelledby="mail-generate-title">
         <div>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note" className="compose-submit-card__note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
+          <p id="mail-generation-note" className="compose-submit-card__note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.consentRequired ? `${TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE}${manualHint}` : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
         <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
-          {generation.suspended ? "返信文面を生成（一時停止中）" : !generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
+          {generation.consentRequired ? "返信文面を生成（同意が必要）" : generation.suspended ? "返信文面を生成（一時停止中）" : !generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>
 

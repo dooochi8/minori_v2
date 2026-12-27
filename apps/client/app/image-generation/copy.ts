@@ -1,6 +1,7 @@
 import { AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
 
 import type { ComposeLeaveDialogCopy } from "../compose-leave";
+import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { ImageAvailability, ImageFeatureId, ImageGenerationSituation } from "./model";
 
 export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading">;
@@ -10,17 +11,20 @@ export type ImageAvailabilityNoticeCopy =
   | Readonly<{ layout: "retry"; title: string; retryButton: string; retryPending: boolean }>;
 
 const RETRY_AVAILABILITY_BUTTON = "利用状態を再確認";
+const CONSENT_REQUIRED_NOTICE = { layout: "message", title: `${TERMS_CONSENT_REQUIRED_COPY.title}。`, message: `${TERMS_CONSENT_RELOAD_STEP}もう一度お試しください。` } as const;
 
 const availabilityNotices = {
   nurie: {
     unavailable: { layout: "message", title: "ぬりえはまだ生成できません。", message: "入力と確認までは進められます。" },
     suspended: { layout: "message", title: AI_FEATURE_SUSPENDED_MESSAGE, message: "入力と確認までは進められます。" },
+    consent_required: CONSENT_REQUIRED_NOTICE,
     error: { layout: "retry", title: "生成できるか確認できません。", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: false },
     retrying: { layout: "retry", title: "生成できるか確認しています…", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: true },
   },
   illust: {
     unavailable: { layout: "message", title: "イラストはまだ生成できません。", message: "入力と確認までは進められます。" },
     suspended: { layout: "message", title: AI_FEATURE_SUSPENDED_MESSAGE, message: "入力と確認までは進められます。" },
+    consent_required: CONSENT_REQUIRED_NOTICE,
     error: { layout: "retry", title: "生成できるか確認できません。", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: false },
     retrying: { layout: "retry", title: "生成できるか確認しています…", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: true },
   },
@@ -50,6 +54,7 @@ export function imageAvailabilityNotice(featureId: ImageFeatureId, availability:
       return null;
     case "unavailable":
     case "suspended":
+    case "consent_required":
     case "error":
     case "retrying":
       return availabilityNotices[featureId][availability];
@@ -75,6 +80,7 @@ const generationGuides = {
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "ぬりえを生成（準備中）" },
     suspended: { note: SUSPENDED_NOTE, button: "ぬりえを生成（一時停止中）" },
+    consent_required: { note: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE, button: "ぬりえを生成（同意が必要）" },
     error: { note: ERROR_NOTE, button: "ぬりえを生成（準備中）" },
     regenerate: { note: "同じテーマや変更した内容で、別の画像を生成できます。再生成は新しい実行として記録されます。", button: "別のぬりえを生成" },
     submit: { note: "入力と個人情報の確認後に実行できます。生成した画像の内容を必ず確認してください。", button: "ぬりえを生成" },
@@ -85,6 +91,7 @@ const generationGuides = {
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "イラストを生成（準備中）" },
     suspended: { note: SUSPENDED_NOTE, button: "イラストを生成（一時停止中）" },
+    consent_required: { note: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE, button: "イラストを生成（同意が必要）" },
     error: { note: ERROR_NOTE, button: "イラストを生成（準備中）" },
     regenerate: { note: "再生成は別の実行として記録され、成功時に画像枠を1枚分使います。元の保存画像は実行履歴から確認できます。", button: "別のイラストを生成" },
     submit: { note: "入力と個人情報の確認後に実行できます。成功時に画像枠を1枚分使います。生成した画像は利用前に確認してください。", button: "イラストを生成" },

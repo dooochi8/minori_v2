@@ -12,7 +12,7 @@ type Step =
   | Readonly<{ kind: "done"; filename: string }>
   | Readonly<{ kind: "failed"; message: string }>;
 
-const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, "signed_out">, string>> = {
+const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, SessionRecheck>, string>> = {
   forbidden: "この園のデータを書き出す権限がありません。",
   too_large: `書き出す量が上限（${EXPORT_LIMIT_LABEL}）を超えているため、作れませんでした。`,
   quota_exceeded: `書き出しは1時間に${EXPORT_MAX_LIVE_JOBS}回までです。時間をおいてもう一度お試しください。`,
@@ -20,6 +20,12 @@ const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, "signed_out">, st
   expired: "書き出しの期限が切れたか、見つかりませんでした。もう一度お試しください。",
   unavailable: "書き出せませんでした。時間をおいてもう一度お試しください。",
 };
+
+type SessionRecheck = "signed_out" | "consent_required";
+
+function rechecksSession(kind: ExportFailure): kind is SessionRecheck {
+  return kind === "signed_out" || kind === "consent_required";
+}
 
 const FORMAT_ORDER: readonly ExportFormat[] = ["markdown", "json"];
 
@@ -39,12 +45,12 @@ function save(file: ExportedFile, objectUrls: ObjectUrlRegistry): void {
   link.remove();
 }
 
-export function ExportPanel({ organizationId, scope, title, description, onUnauthorized }: {
+export function ExportPanel({ organizationId, scope, title, description, onSessionRecheck }: {
   readonly organizationId: string;
   readonly scope: ExportScope;
   readonly title: string;
   readonly description: string;
-  readonly onUnauthorized: () => void;
+  readonly onSessionRecheck: () => void;
 }) {
   const [format, setFormat] = useState<ExportFormat>("markdown");
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -62,9 +68,9 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
         setSaveSequence((sequence) => sequence + 1);
         return;
       }
-      if (result.kind === "signed_out") {
+      if (rechecksSession(result.kind)) {
         setStep({ kind: "idle" });
-        onUnauthorized();
+        onSessionRecheck();
         return;
       }
       setStep({ kind: "failed", message: FAILURE_MESSAGES[result.kind] });

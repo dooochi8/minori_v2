@@ -101,6 +101,7 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
 }
+type TextAvailabilityState = TextFeatureAvailability | "consent_required";
 type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
 export function useTextGeneration<F extends TextFeatureId>(options: TextGenerationOptions<F>) {
   const [params, setParams] = useSearchParams();
@@ -129,7 +130,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const initialRecord = { selection, value: { kind: "idle" } as TextRunState<F> };
   const [record, setRecord] = useState(initialRecord);
   const latest = useRef(record);
-  const [availability, setAvailability] = useState<Readonly<{ session: typeof session; value: TextFeatureAvailability }>>({ session, value: "unpublished" });
+  const [availability, setAvailability] = useState<Readonly<{ session: typeof session; value: TextAvailabilityState }>>({ session, value: "unpublished" });
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useLatest(options.onUnauthorized);
   const runError = useLatest(options.onRunError);
@@ -179,7 +180,9 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     void client.available(signal).then((value) => {
       if (activeSession.current === session && !signal.aborted) setAvailability({ session, value });
     }).catch((error: unknown) => {
-      if (error instanceof TextClientError && error.code === "unauthorized" && activeSession.current === session && !signal.aborted) unauthorized.current?.();
+      if (!(error instanceof TextClientError) || activeSession.current !== session || signal.aborted) return;
+      if (error.code === "unauthorized") unauthorized.current?.();
+      else if (error.code === "consent_required") setAvailability({ session, value: "consent_required" });
     });
     signal.addEventListener("abort", () => { session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); }, { once: true });
   });
@@ -319,6 +322,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
   return { client, state, runId, available: availability.session === session && availability.value === "available",
     suspended: availability.session === session && availability.value === "suspended",
+    consentRequired: availability.session === session && availability.value === "consent_required",
     generating: textRunGenerating(state),
     runSucceededHere,
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || textRunGenerating(state),

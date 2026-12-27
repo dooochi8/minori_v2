@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
-import { findAll, installMinDom } from "./helpers/min-dom.mjs";
+import { findAll, installMinDom, MinEvent } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
@@ -29,8 +29,20 @@ const { seisakuAccessDenied, seisakuRunView } = await import("../apps/client/dis
 const { presentYourokuRun, yourokuAccessDenied } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
 const { rechecksSession } = await import("../apps/client/dist/types/app/shared-artifacts/model.js");
 const { notifySession } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
-const { renderSignedInRoute } = await import("./helpers/garden-route.mjs");
+const { updateAiRunHistoryEntry } = await import("../apps/client/dist/types/app/ai-results/history-entry.js");
+const { requestExport } = await import("../apps/client/dist/types/app/exports/model.js");
+const { fetchFeatureAvailability } = await import("../apps/client/dist/types/app/feature-availability.js");
+const { homeAiStatus } = await import("../apps/client/dist/types/app/home-ai-status.js");
+const { imageAvailability, imageGenerationSituation } = await import("../apps/client/dist/types/app/image-generation/model.js");
+const { imageAvailabilityNotice, imageGenerationGuide } = await import("../apps/client/dist/types/app/image-generation/copy.js");
+const { createTextClient } = await import("../apps/client/dist/types/app/text-generation/client.js");
+const { act, renderRoute, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { createElement } = await import("../apps/client/node_modules/react/index.js");
+const { ExportPanel } = await import("../apps/client/dist/types/app/exports/export-panel.js");
 const { default: Usage } = await import("../apps/client/dist/types/app/routes/usage.js");
+const { default: Home } = await import("../apps/client/dist/types/app/routes/home.js");
+const { default: Mail } = await import("../apps/client/dist/types/app/routes/mail.js");
+const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nurie.js");
 
 const USER = "user-1";
 const GARDEN = "garden-1";
@@ -113,6 +125,24 @@ const SITES = {
       }
     },
     consent: "consent_required", denied: "forbidden", code: "DRAFT_ACCESS_DENIED",
+  },
+  "AI 結果の整理（ピン留め・保管・題名）": {
+    read: async (answer) => (await updateAiRunHistoryEntry(answer, { runId: "run-1", organizationId: GARDEN, userId: USER }, { pinned: true })).kind,
+    consent: "consent_required", denied: "invalid", code: "RUN_ACCESS_DENIED",
+  },
+  "機能一覧": {
+    read: async (answer) => (await fetchFeatureAvailability(answer, signal())).kind,
+    consent: "consent_required", denied: "failed", code: "ORGANIZATION_FORBIDDEN",
+  },
+  "文章の利用可否": {
+    read: async (answer) => {
+      try {
+        return await createTextClient({ featureId: "mail", organizationId: GARDEN, userId: USER }, organizationRequest(answer)).available(signal());
+      } catch (error) {
+        return error instanceof TextClientError ? error.code : String(error);
+      }
+    },
+    consent: "consent_required", denied: "forbidden", code: "ORGANIZATION_FORBIDDEN",
   },
 };
 
@@ -217,3 +247,106 @@ test("利用中に規約の版が上がったら、利用状況は「権限が�
     screen.unmount();
   }
 });
+
+test("書き出し: 403 CONSENT_REQUIRED は同意が必要、ほかの 403 は今までどおり権限の拒否か書き出せないとして返す", async () => {
+  const exportWith = async (answer) => (await requestExport(GARDEN, "own_history", "json", "key-1", answer)).kind;
+  assert.equal(await exportWith(consentRequired), "consent_required");
+  assert.equal(await exportWith(deniedWith("EXPORT_FORBIDDEN")), "forbidden");
+  assert.equal(await exportWith(() => new Response("forbidden", { status: 403 })), "unavailable", "本文を読めない 403 は今までどおり書き出せないに寄せる");
+  const deliveredConsent = async (path, init) => init?.method === "POST"
+    ? Response.json({ id: "export-1", status: "completed", expires_at: "2026-12-27T00:00:00.000Z" }, { status: 202 })
+    : consentRequired();
+  assert.equal(await exportWith(deliveredConsent), "consent_required", "受け取りの段階で同意が要ると分かったときも同意が必要として返す");
+});
+
+test("機能一覧が同意待ちなら、ホームは生成できると出さず、画像の作成画面は入力を残したまま再読み込みと同意を案内する", () => {
+  const garden = { kind: "ready", gardens: [{ id: GARDEN, name: "ひまわり園", role: "owner", suspendedFeatureIds: [] }], selectedGardenId: GARDEN };
+  const home = homeAiStatus([{ id: "nurie", name: "ぬりえ", href: "/ai/nurie" }], { kind: "consent_required" }, garden);
+  assert.notEqual(home.apps[0].readiness, "generatable");
+  const availability = imageAvailability({ kind: "consent_required" }, false, "nurie");
+  assert.equal(availability, "consent_required");
+  const situation = imageGenerationSituation({ busy: false, runCheck: false, availability, canRegenerate: false });
+  assert.equal(situation, "consent_required");
+  for (const feature of ["nurie", "illust"]) {
+    const notice = imageAvailabilityNotice(feature, availability);
+    assert.match(`${notice.title}${notice.message}`, RELOAD_GUIDE);
+    assert.match(imageGenerationGuide(feature, situation).note, RELOAD_GUIDE);
+    assert.doesNotMatch(imageGenerationGuide(feature, situation).button, /準備中/u);
+  }
+  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie"), "error", "ほかの失敗は今までどおり再確認を促す");
+});
+
+function consentGateShown(container) {
+  return headings(container).some((heading) => heading.replace(/\s/gu, "") === "利用規約とプライバシーポリシーへの同意");
+}
+
+function button(container, label) {
+  return findAll(container, (node) => node.tagName === "BUTTON" && node.textContent.includes(label))[0] ?? null;
+}
+
+test("ホームで機能一覧が同意待ちなら、Session を確かめ直して同意の画面に切り替わる", async () => {
+  let consented = true;
+  const screen = await renderSignedInRoute(Home, "/", gardens, consentGateShown, {
+    respond: (url) => {
+      if (url.includes("/api/auth/get-session") && !consented) return consentRequired();
+      if (url.includes("/api/v1/features")) {
+        consented = false;
+        return consentRequired();
+      }
+      return undefined;
+    },
+  });
+  try {
+    assert.ok(screen.ready, `同意の画面が出ない: ${headings(screen.container).join(" / ")}`);
+    assert.doesNotMatch(screen.container.textContent, /権限がありません/u);
+  } finally {
+    screen.unmount();
+  }
+});
+
+test("書き出しの欄は、同意待ちなら失敗と出さずに Session を確かめ直し、権限の拒否では今までどおり失敗を出す", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const [answer, rechecks, message] of [[consentRequired, 1, null], [deniedWith("EXPORT_FORBIDDEN"), 0, /書き出す権限がありません/u]]) {
+      globalThis.fetch = async () => answer();
+      let rechecked = 0;
+      const Panel = () => createElement(ExportPanel, { organizationId: GARDEN, scope: "own_history", title: "自分の履歴を書き出す", description: "説明", onSessionRecheck: () => { rechecked += 1; } });
+      const view = await renderRoute(Panel, "/runs", (container) => button(container, "書き出す") !== null);
+      try {
+        await act(async () => { button(view.container, "書き出す").dispatchEvent(new MinEvent("click", { bubbles: true })); });
+        await waitUntil(() => rechecked > 0 || /権限/u.test(view.container.textContent));
+        assert.equal(rechecked, rechecks);
+        if (message === null) assert.doesNotMatch(view.container.textContent, /書き出せませんでした|権限がありません/u);
+        else assert.match(view.container.textContent, message);
+      } finally {
+        view.unmount();
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+for (const [name, Screen, url, label] of [
+  ["メール返信", Mail, "/ai/mail", "返信文面を生成（同意が必要）"],
+  ["ぬりえ", Nurie, "/ai/nurie", "ぬりえを生成（同意が必要）"],
+]) {
+  test(`${name}の作成画面は、機能一覧が同意待ちでも同意の画面に切り替えず、準備中と出さずに同意が必要と案内する`, async () => {
+    let sessionChecks = 0;
+    const screen = await renderSignedInRoute(Screen, url, gardens, (container) => button(container, label) !== null, {
+      respond: (requested) => {
+        if (requested.includes("/api/auth/get-session")) sessionChecks += 1;
+        if (requested.includes("/api/v1/features")) return consentRequired();
+        return undefined;
+      },
+    });
+    try {
+      assert.ok(screen.ready, `同意が必要の案内が出ない: ${findAll(screen.container, (node) => node.tagName === "BUTTON").map((node) => node.textContent).join(" / ")}`);
+      assert.equal(consentGateShown(screen.container), false, "作成画面は入力を消す同意の画面に切り替えない");
+      assert.doesNotMatch(screen.container.textContent, /準備中|まだ公開されていません/u);
+      assert.ok(sessionChecks >= 1);
+    } finally {
+      screen.unmount();
+    }
+  });
+}

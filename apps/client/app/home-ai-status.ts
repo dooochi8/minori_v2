@@ -56,7 +56,7 @@ type HomeAiSituation =
 function situationOf(features: FeatureAvailability, garden: GardenState): HomeAiSituation {
   if (garden.kind === "empty" || garden.kind === "unconnected" || garden.kind === "failed") return { kind: "garden_required" };
   const suspended = selectedGardenSuspensions(garden);
-  if (features.kind === "failed") return { kind: "status_failed", suspended };
+  if (features.kind === "failed" || features.kind === "consent_required") return { kind: "status_failed", suspended };
   if (features.kind === "loading" || garden.kind === "loading") return { kind: "checking", suspended };
   return { kind: "ready", available: features.available, suspended };
 }
