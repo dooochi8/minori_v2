@@ -19,6 +19,26 @@ const ROUTES = {
   illust: (await import("../apps/client/dist/types/app/routes/illust.js")).default,
 };
 
+const REDUCERS = {
+  geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
+  seisaku: (await import("../apps/client/dist/types/app/seisaku-compose/phases.js")).reduceSeisakuCheck,
+  youroku: (await import("../apps/client/dist/types/app/youroku-compose/phases.js")).reduceYourokuCheck,
+  nurie: (await import("../apps/client/dist/types/app/nurie-compose/phases.js")).reduceNurieCheck,
+  mail: (await import("../apps/client/dist/types/app/mail-compose/phases.js")).reduceMailCheck,
+  illust: (await import("../apps/client/dist/types/app/illust-compose/phases.js")).reduceIllustCheck,
+};
+
+for (const [screen, reduce] of Object.entries(REDUCERS)) {
+  test(`${screen}：誤りのない入力の段で編集しても同じ状態を返し、フォーカスの判定を起こさない`, () => {
+    const quiet = { phase: "input", error: null };
+    assert.equal(reduce(quiet, { type: "edit" }), quiet);
+    const failed = { phase: "input", error: { field: "request", message: "入力内容を確認してください。" } };
+    const edited = reduce(failed, { type: "edit" });
+    assert.notEqual(edited, failed);
+    assert.deepEqual(edited, quiet);
+  });
+}
+
 const ORGANIZATIONS = { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "garden-1", role: "owner", suspendedFeatureIds: [] }] };
 
 const SCREENS = {

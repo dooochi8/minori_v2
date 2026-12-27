@@ -283,7 +283,6 @@ export function SeisakuComposeForm({
     setCheck((current) => reduceSeisakuCheck(current, { type: "edit" }));
   }
 
-
   async function copyField(field: SeisakuOutputField) {
     setCopyState(null);
     const copyController = copyControllerRef.current ?? (copyControllerRef.current = createSeisakuCopyController());

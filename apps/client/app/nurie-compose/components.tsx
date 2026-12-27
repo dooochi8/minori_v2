@@ -63,7 +63,6 @@ export function NurieComposeForm({
     setCheck((current) => reduceNurieCheck(current, { type: "edit" }));
   }
 
-
   function generate() {
     if (!canGenerate) return;
     const input = { theme, target_age: targetAge };

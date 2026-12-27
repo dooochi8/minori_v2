@@ -77,7 +77,9 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     await pressButton(privacyCard, "確認して続ける");
     await privacyCard.waitFor({ state: "detached" });
     const onConfirmed = await focused(page);
-    check(target.confirmed.includes(onConfirmed.id), `${target.screen}: 確認して続けると次の段の見出し（${target.confirmed.map((id) => `#${id}`).join(" か ")}）にフォーカスが移るはず（今は ${JSON.stringify(onConfirmed)}）`);
+    const expectedConfirmed = target.confirmed.length === 1 ? target.confirmed[0]
+      : await page.locator("#youroku-unpublished-title").count() === 1 ? "youroku-unpublished-title" : "youroku-generate-title";
+    check(onConfirmed.id === expectedConfirmed, `${target.screen}: 確認して続けると次の段の見出し #${expectedConfirmed}にフォーカスが移るはず（今は ${JSON.stringify(onConfirmed)}）`);
     await step(`${target.screen} › 「確認して続ける」→ フォーカスは「${onConfirmed.text}」（#${onConfirmed.id || onConfirmed.tag}）`, { screen: target.screen });
   }
   expect(wrong.length === 0, `フォーカスの移り先が違う:\n${wrong.join("\n")}`);
