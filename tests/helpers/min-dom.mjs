@@ -216,6 +216,10 @@ class DocumentNode extends NodeBase {
     return this.head.childNodes.find((node) => node.nodeName === "TITLE")?.textContent ?? "";
   }
 
+  getElementById(id) {
+    return findAll(this.documentElement, (node) => node.getAttribute("id") === id)[0] ?? null;
+  }
+
   querySelector(selector) {
     const headChild = /^head > ([a-z]+)$/u.exec(selector);
     if (!headChild) throw new Error(`min-dom は ${selector} を扱えない`);
