@@ -108,6 +108,7 @@ function syntheticEntrySource(root) {
   const module = (relative) => entryModule(root, relative);
   return `import { createWorker } from ${module("apps/api/src/index.ts")};
 import { withVerifyAppD1 } from ${module("scripts/verify-app-d1.mjs")};
+import { withDispatchHold } from ${module("scripts/dispatch-hold.mjs")};
 import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 
 async function deliver(database, kind, recipient, url) {
@@ -125,7 +126,7 @@ const outbox = {
   invitations: { deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)) },
 };
 
-export default withVerifyAppD1(createWorker({ outbox }, () => "outbox"));
+export default withVerifyAppD1(withDispatchHold(createWorker({ outbox }, () => "outbox")));
 `;
 }
 
@@ -227,7 +228,7 @@ function gitState() {
   return { head, dirty: status.length > 0 };
 }
 
-async function readRun(runId) {
+export async function readRun(runId) {
   const id = runId ?? await latestRunId();
   if (!id) throw new Error("記録された run がない。先に `node scripts/verify-app.mjs launch` を実行する。");
   const { runFile } = runPaths(id);
@@ -469,7 +470,7 @@ export function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
 
-async function createAccount(run, options) {
+export async function createAccount(run, options) {
   const email = normalizeEmail(options.email ?? `verify-${randomUUID()}@example.invalid`);
   if (options.email !== undefined && await countAccounts(run, [accountQuery(email)]) !== 0) {
     throw new Error(`${email} は既に登録されている。seed は新しい利用者だけを作る。`);

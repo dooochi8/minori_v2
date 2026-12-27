@@ -479,11 +479,13 @@ test("合成モードの入口は構文が正しく、外部へ送らず、deplo
   const source = localEntrySource({ synthetic: true, root: "/repo" });
   await assertEntrySyntax(source);
   assert.match(source, /import \{ createWorker \} from "\/repo\/apps\/api\/src\/index\.ts"/u);
-  assert.match(source, /export default withVerifyAppD1\(createWorker\(/u);
+  assert.match(source, /export default withVerifyAppD1\(withDispatchHold\(createWorker\(/u);
+  assert.match(source, /import \{ withDispatchHold \} from "\/repo\/scripts\/dispatch-hold\.mjs"/u);
   assert.match(source, /sendVerificationEmail/u);
   assert.match(source, /deliverInvitation/u);
   assert.match(source, /verify_app_outbox/u);
-  assert.doesNotMatch(source, /createApp|Provider|provider|dispatch|FIXTURES|publishFeatures|aiAcceptance/u);
+  const withoutHold = source.replaceAll("withDispatchHold", "").replace("scripts/dispatch-hold.mjs", "");
+  assert.doesNotMatch(withoutHold, /createApp|Provider|provider|dispatch|FIXTURES|publishFeatures|aiAcceptance/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
 });
