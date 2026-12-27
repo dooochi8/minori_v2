@@ -32,6 +32,7 @@ const MIGRATIONS = [
   "0033_account-deletion.sql",
   "0035_artifact-usage-events.sql",
   "0037_client-error-counts.sql",
+  "0038_client-error-report-limits.sql",
 ];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };

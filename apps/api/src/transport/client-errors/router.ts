@@ -1,7 +1,7 @@
 import { CLIENT_ERROR_REPORT_MAX_BYTES, isClientErrorReport } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
-import { recordClientError } from "../../domain/client-errors/store.js";
+import { recordClientErrorWithinLimit } from "../../domain/client-errors/store.js";
 import { systemClock } from "../../platform/clock.js";
 import type { VerifiedSessionResolver } from "../../session-state.js";
 import { readBoundedJson } from "../request-body.js";
@@ -16,8 +16,8 @@ export interface ClientErrorsRouterOptions {
 
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 
-function refuse(context: Context<AppEnvironment>, status: 400 | 401 | 403 | 503, code: string, message: string): Response {
-  return context.json({ code, message }, status, NO_STORE);
+function refuse(context: Context<AppEnvironment>, status: 400 | 401 | 403 | 429 | 503, code: string, message: string, headers: Record<string, string> = {}): Response {
+  return context.json({ code, message }, status, { ...NO_STORE, ...headers });
 }
 
 function readReport(request: Request): Promise<unknown> {
@@ -41,7 +41,17 @@ export function createClientErrorsRouter(options: ClientErrorsRouterOptions) {
       if (!isClientErrorReport(report)) {
         return refuse(context, 400, "INVALID_CLIENT_ERROR_REPORT", "記録の形式を確認してください。");
       }
-      await recordClientError(context.env.DB, report, now());
+      const result = await recordClientErrorWithinLimit(context.env.DB, {
+        report,
+        userId: session.userId,
+        secret: context.env.AUTH_SECRET,
+        nowEpochMs: now(),
+      });
+      if (!result.recorded) {
+        return refuse(context, 429, "CLIENT_ERRORS_RATE_LIMITED", "しばらく待ってから送ってください。", {
+          "retry-after": String(result.retryAfterSeconds),
+        });
+      }
       return context.body(null, 204, NO_STORE);
     } catch {
       return refuse(context, 503, "CLIENT_ERRORS_UNAVAILABLE", "エラーの記録を現在利用できません。");

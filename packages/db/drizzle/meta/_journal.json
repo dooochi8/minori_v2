@@ -267,6 +267,13 @@
       "when": 1797676949024,
       "tag": "0037_client-error-counts",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798345262605,
+      "tag": "0038_client-error-report-limits",
+      "breakpoints": true
     }
   ]
 }
