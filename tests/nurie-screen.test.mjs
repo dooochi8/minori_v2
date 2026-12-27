@@ -54,10 +54,10 @@ test("個人情報の確認は明示操作でのみ生成準備へ進む", () =>
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceNurieCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "ready", error: null });
+  assert.deepEqual(state, { phase: "confirmed", error: null });
 
   state = phases.reduceNurieCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "ready");
+  assert.equal(state.phase, "confirmed");
 });
 
 test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {

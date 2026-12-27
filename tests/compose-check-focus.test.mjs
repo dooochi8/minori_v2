@@ -31,7 +31,7 @@ const SCREENS = {
     firstField: "seisaku-source-materials", emptied: "seisaku-season", confirmed: "seisaku-confirmed-title",
   },
   youroku: {
-    fields: { "youroku-grade": "年中", "youroku-episode": "積み木で長い道を作った。" },
+    fields: { "youroku-grade": "年中", "youroku-episode": "積み木で長い道を作った。", "youroku-prior-record": "去年は一人で積んでいた。" },
     firstField: "youroku-grade", emptied: "youroku-episode", confirmed: "youroku-unpublished-title",
   },
   nurie: {
@@ -120,17 +120,32 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
     }
   });
 
-  test(`${screen}：入力の途中ではフォーカスを動かさない`, async () => {
+  test(`${screen}：開いた直後と入力の途中ではフォーカスを動かさない`, async () => {
     const view = await openScreen(screen);
     try {
-      const before = focusedId();
+      assert.equal(focusedId(), "BODY", "開いた直後に入力欄へフォーカスを奪わない");
       for (const [id, value] of Object.entries(spec.fields)) {
         const field = byId(view.container, id);
         field.focus();
         await fill(field, value);
         assert.equal(focusedId(), id);
       }
-      assert.notEqual(before, spec.firstField, "開いた直後に入力欄へフォーカスを奪わない");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen}：足りない欄で止まったあと別の欄へ移って入力しても、足りない欄へ引き戻さない`, async () => {
+    const view = await openScreen(screen);
+    try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), id === spec.emptied ? "" : value);
+      await click(buttonsNamed(view.container, "確認へ進む")[0]);
+      assert.equal(focusedId(), spec.emptied);
+      const other = Object.keys(spec.fields).find((id) => id !== spec.emptied && byId(view.container, id).tagName !== "SELECT");
+      const field = byId(view.container, other);
+      field.focus();
+      await fill(field, `${spec.fields[other]}。`);
+      assert.equal(focusedId(), other);
     } finally {
       view.unmount();
     }

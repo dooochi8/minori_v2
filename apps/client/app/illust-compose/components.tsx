@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { ILLUST_TEXT_MAX_LENGTH, type IllustInputField } from "@minori/contracts";
 
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
@@ -11,11 +11,12 @@ import { GardenSelector } from "../garden-selector";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
 
-const ILLUST_FIELD_IDS: Readonly<Record<Exclude<IllustInputField, "request">, string>> = {
+const ILLUST_FIELD_IDS: Readonly<Record<ComposeScreenField<IllustInputField>, string>> = {
   content: "illust-content",
   style: "illust-style",
 };
@@ -36,24 +37,21 @@ export function IllustComposeForm({
   const [content, setContent] = useState("");
   const [style, setStyle] = useState("");
   const [check, setCheck] = useState(createIllustCheckState);
-  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
-  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
   const generation = useImageGeneration({
     featureId: "illust", organizationId: gardenState.selectedGardenId, userId,
     suspendedFeatureIds: selectedGardenSuspensions(gardenState),
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
   const canRegenerate = generation.action === "regenerate";
-  const canGenerate = generation.availability === "available" && check.phase === "ready" &&
+  const canGenerate = generation.availability === "available" && check.phase === "confirmed" &&
     !generation.busy && generation.action !== null;
   const needsRunCheck = !generation.busy && generation.action === null && generation.state.kind !== "idle";
   const generationGuide = imageGenerationGuide("illust", imageGenerationSituation({ busy: generation.busy, runCheck: needsRunCheck, availability: generation.availability, canRegenerate }));
 
-  const checkFocus = useComposeCheckFocus(check, {
+  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: ILLUST_FIELD_IDS,
     firstField: "content",
-    privacyTitle: privacyTitleRef,
-    confirmed: () => confirmedTitleRef.current,
+    back: () => setCheck((current) => reduceIllustCheck(current, { type: "back" })),
   });
   const navigation = useComposeLeaveGuard({
     hasInput: content.length > 0 || style.length > 0,
@@ -67,13 +65,8 @@ export function IllustComposeForm({
     setCheck((current) => reduceIllustCheck(current, { type: "edit" }));
   }
 
-  function backToInput() {
-    setCheck((current) => reduceIllustCheck(current, { type: "back" }));
-    checkFocus.focusInput();
-  }
-
   function generate() {
-    if (!canGenerate || check.phase !== "ready") return;
+    if (!canGenerate || check.phase !== "confirmed") return;
     const input = { content: check.input.content, style: check.input.style };
     if (canRegenerate) void generation.regenerate(input);
     else void generation.submit(input);
@@ -93,11 +86,11 @@ export function IllustComposeForm({
               <span className="compose-badge">下書き</span>
             </div>
 
-            <label className="compose-field" htmlFor="illust-content">
+            <label className="compose-field" htmlFor={ILLUST_FIELD_IDS.content}>
               <span>内容 <small>必須</small></span>
               <em>描く場面だけを書きます。</em>
               <textarea
-                id="illust-content"
+                id={ILLUST_FIELD_IDS.content}
                 aria-invalid={check.error?.field === "content"}
                 aria-describedby={check.error?.field === "content" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}
                 value={content}
@@ -110,11 +103,11 @@ export function IllustComposeForm({
               />
             </label>
 
-            <label className="compose-field" htmlFor="illust-style">
+            <label className="compose-field" htmlFor={ILLUST_FIELD_IDS.style}>
               <span>画風 <small>必須</small></span>
               <em>色や線の雰囲気だけを書きます。</em>
               <textarea
-                id="illust-style"
+                id={ILLUST_FIELD_IDS.style}
                 aria-invalid={check.error?.field === "style"}
                 aria-describedby={check.error?.field === "style" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}
                 value={style}
@@ -160,7 +153,7 @@ export function IllustComposeForm({
             />
           ) : null}
 
-          {check.phase === "ready" ? (
+          {check.phase === "confirmed" ? (
             <section className="compose-card" role="status" aria-labelledby="illust-confirmed-title">
               <div className="compose-card__heading">
                 <div>

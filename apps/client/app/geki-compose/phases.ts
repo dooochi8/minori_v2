@@ -1,8 +1,6 @@
 import { parseGekiHeadcount, parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
 
-import type { ComposeCheckError } from "../compose-check-focus";
-
-export type GekiCheckPhase = "input" | "privacy" | "confirmed";
+import { editedComposeCheck, type ComposeCheckError, type ComposeCheckState } from "../compose-check.js";
 
 export interface GekiInputDraft {
   readonly grade: string;
@@ -13,10 +11,7 @@ export interface GekiInputDraft {
   readonly notes: string;
 }
 
-export interface GekiCheckState {
-  readonly phase: GekiCheckPhase;
-  readonly error: ComposeCheckError<GekiInputField> | null;
-}
+export type GekiCheckState = ComposeCheckState<GekiInputField>;
 
 export type GekiCheckAction =
   | { readonly type: "edit" }
@@ -68,7 +63,7 @@ export function checkGekiInput(draft: GekiInputDraft): GekiInputCheck {
 }
 
 export function reduceGekiCheck(state: GekiCheckState, action: GekiCheckAction): GekiCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") return state.phase === "input" ? state : { phase: "input", error: null };
   if (action.type === "continue") {
     if (state.phase !== "input") return state;

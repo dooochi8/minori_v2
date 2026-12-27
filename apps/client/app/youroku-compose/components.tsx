@@ -8,6 +8,7 @@ import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
@@ -22,7 +23,7 @@ import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 
-const YOUROKU_FIELD_IDS: Readonly<Record<Exclude<YourokuInputField, "request">, string>> = {
+const YOUROKU_FIELD_IDS: Readonly<Record<ComposeScreenField<YourokuInputField>, string>> = {
   grade: "youroku-grade",
   episode: "youroku-episode",
   prior_record: "youroku-prior-record",
@@ -70,14 +71,10 @@ export function YourokuComposeForm({
   const [discardAcknowledged, setDiscardAcknowledged] = useState(false);
   const [discardFailed, setDiscardFailed] = useState(false);
   const [check, setCheck] = useState(createYourokuCheckState);
-  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
-  const unpublishedTitleRef = useRef<HTMLHeadingElement>(null);
-  const generateTitleRef = useRef<HTMLHeadingElement>(null);
-  const checkFocus = useComposeCheckFocus(check, {
+  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: YOUROKU_FIELD_IDS,
     firstField: "grade",
-    privacyTitle: privacyTitleRef,
-    confirmed: () => unpublishedTitleRef.current ?? generateTitleRef.current,
+    back: () => setCheck((current) => reduceYourokuCheck(current, { type: "back" })),
   });
   const copyControllerRef = useRef<ReturnType<typeof createYourokuCopyController> | null>(null);
   const generation = useTextGeneration({
@@ -96,6 +93,7 @@ export function YourokuComposeForm({
   const accessDenied = accessLost || (generation.state.kind === "error" && ["unauthorized", "forbidden", "not_found", "invalid"].includes(generation.state.reason));
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
+  const unpublishedShown = check.phase === "confirmed" && !generation.available && !generation.busy;
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const materials = useGeneratedMaterials({ grade, episode, priorRecord });
   const navigationLocked = !persistent.navigationReady || recovering;
@@ -182,11 +180,6 @@ export function YourokuComposeForm({
     setCheck((current) => reduceYourokuCheck(current, { type: "edit" }));
   }
 
-  function backToInput() {
-    setCheck((current) => reduceYourokuCheck(current, { type: "back" }));
-    checkFocus.focusInput();
-  }
-
   async function copyField(field: YourokuOutputField) {
     if (accessDenied) return;
     setCopyState(null);
@@ -227,11 +220,11 @@ export function YourokuComposeForm({
             <span className="compose-badge">下書き</span>
           </div>
 
-          <label className="compose-field" htmlFor="youroku-grade">
+          <label className="compose-field" htmlFor={YOUROKU_FIELD_IDS.grade}>
             <span>学年 <small>必須</small></span>
             <em>年少以前、年少、年中、年長から選びます。</em>
             <select
-              id="youroku-grade"
+              id={YOUROKU_FIELD_IDS.grade}
               value={grade}
               disabled={generation.busy}
               onChange={(event) => editInput(() => setGrade(event.currentTarget.value))}
@@ -244,11 +237,11 @@ export function YourokuComposeForm({
             </select>
           </label>
 
-          <label className="compose-field" htmlFor="youroku-episode">
+          <label className="compose-field" htmlFor={YOUROKU_FIELD_IDS.episode}>
             <span>今年のエピソード <small>必須</small></span>
             <em>見た事実だけを書きます。足りないときは、あとで不足として残します。</em>
             <textarea
-              id="youroku-episode"
+              id={YOUROKU_FIELD_IDS.episode}
               value={episode}
               disabled={generation.busy}
               onChange={(event) => editInput(() => setEpisode(event.currentTarget.value))}
@@ -258,11 +251,11 @@ export function YourokuComposeForm({
             />
           </label>
 
-          <label className="compose-field" htmlFor="youroku-prior-record">
+          <label className="compose-field" htmlFor={YOUROKU_FIELD_IDS.prior_record}>
             <span>前年度記録 <small>任意</small></span>
             <em>空欄のときは、昨年との違いを作りません。</em>
             <textarea
-              id="youroku-prior-record"
+              id={YOUROKU_FIELD_IDS.prior_record}
               value={priorRecord}
               disabled={generation.busy}
               onChange={(event) => editInput(() => setPriorRecord(event.currentTarget.value))}
@@ -302,11 +295,11 @@ export function YourokuComposeForm({
           />
         ) : null}
 
-        {check.phase === "confirmed" && !generation.available && !generation.busy ? (
+        {unpublishedShown ? (
           <section className="compose-card" role="status" aria-labelledby="youroku-unpublished-title">
             <div className="compose-card__heading">
               <div>
-                <h2 ref={unpublishedTitleRef} tabIndex={-1} id="youroku-unpublished-title">{generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
+                <h2 ref={confirmedTitleRef} tabIndex={-1} id="youroku-unpublished-title">{generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
               </div>
             </div>
             <p className="compose-privacy">現在は生成を開始できません。入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
@@ -395,10 +388,10 @@ export function YourokuComposeForm({
 
         <section className="compose-submit-card" aria-labelledby="youroku-generate-title">
           <div>
-            <h2 ref={generateTitleRef} tabIndex={-1} id="youroku-generate-title">指導要録の生成</h2>
+            <h2 ref={unpublishedShown ? undefined : confirmedTitleRef} tabIndex={-1} id="youroku-generate-title">指導要録の生成</h2>
             <p id="youroku-generation-note" className="compose-submit-card__note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
             <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
-            {check.phase !== "input" ? <button className="compose-copy" type="button" onClick={backToInput}>入力に戻る</button> : null}
+            {check.phase !== "input" ? <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>入力に戻る</button> : null}
           </div>
           <button className="compose-generate form-primary-button" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
             {generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}

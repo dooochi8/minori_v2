@@ -12,6 +12,7 @@ import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import type { GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
@@ -25,7 +26,7 @@ import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccess
 import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
-const SEISAKU_FIELD_IDS: Readonly<Record<Exclude<SeisakuInputField, "request">, string>> = {
+const SEISAKU_FIELD_IDS: Readonly<Record<ComposeScreenField<SeisakuInputField>, string>> = {
   source_materials: "seisaku-source-materials",
   target_age: "seisaku-target-age",
   season: "seisaku-season",
@@ -124,13 +125,10 @@ export function SeisakuComposeForm({
   }
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
-  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
-  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
-  const checkFocus = useComposeCheckFocus(check, {
+  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: SEISAKU_FIELD_IDS,
     firstField: "source_materials",
-    privacyTitle: privacyTitleRef,
-    confirmed: () => confirmedTitleRef.current,
+    back: () => setCheck((current) => reduceSeisakuCheck(current, { type: "back" })),
   });
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
   function isNavigationLocked() {
@@ -285,10 +283,6 @@ export function SeisakuComposeForm({
     setCheck((current) => reduceSeisakuCheck(current, { type: "edit" }));
   }
 
-  function backToInput() {
-    setCheck((current) => reduceSeisakuCheck(current, { type: "back" }));
-    checkFocus.focusInput();
-  }
 
   async function copyField(field: SeisakuOutputField) {
     setCopyState(null);
@@ -331,11 +325,11 @@ export function SeisakuComposeForm({
             <span className="compose-badge">下書き</span>
           </div>
 
-          <label className="compose-field" htmlFor="seisaku-source-materials">
+          <label className="compose-field" htmlFor={SEISAKU_FIELD_IDS.source_materials}>
             <span>素材 <small>必須</small></span>
             <em>園にある材料だけを書きます。</em>
             <textarea
-              id="seisaku-source-materials"
+              id={SEISAKU_FIELD_IDS.source_materials}
               disabled={generation.busy}
               value={sourceMaterials}
               onChange={(event) => editInput(() => setSourceMaterials(event.currentTarget.value))}
@@ -346,11 +340,11 @@ export function SeisakuComposeForm({
           </label>
 
           <div className="compose-options">
-            <label className="compose-field" htmlFor="seisaku-target-age">
+            <label className="compose-field" htmlFor={SEISAKU_FIELD_IDS.target_age}>
               <span>対象年齢 <small>必須</small></span>
               <em>レシピはこの年齢の前提を守ります。</em>
               <input
-                id="seisaku-target-age"
+                id={SEISAKU_FIELD_IDS.target_age}
                 type="text"
                 disabled={generation.busy}
                 value={targetAge}
@@ -360,11 +354,11 @@ export function SeisakuComposeForm({
                 spellCheck="false"
               />
             </label>
-            <label className="compose-field" htmlFor="seisaku-season">
+            <label className="compose-field" htmlFor={SEISAKU_FIELD_IDS.season}>
               <span>季節 <small>必須</small></span>
               <em>実施する季節を書きます。</em>
               <input
-                id="seisaku-season"
+                id={SEISAKU_FIELD_IDS.season}
                 type="text"
                 disabled={generation.busy}
                 value={season}

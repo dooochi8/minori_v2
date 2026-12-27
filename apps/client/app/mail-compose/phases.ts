@@ -1,8 +1,6 @@
 import { parseMailInput, type MailInputField } from "@minori/contracts";
 
-import type { ComposeCheckError } from "../compose-check-focus";
-
-export type MailCheckPhase = "input" | "privacy" | "confirmed";
+import { editedComposeCheck, type ComposeCheckState } from "../compose-check.js";
 
 export interface MailCheckDraft {
   readonly originalEmail: string;
@@ -11,10 +9,7 @@ export interface MailCheckDraft {
   readonly language: string;
 }
 
-export interface MailCheckState {
-  readonly phase: MailCheckPhase;
-  readonly error: ComposeCheckError<MailInputField> | null;
-}
+export type MailCheckState = ComposeCheckState<MailInputField>;
 
 export type MailCheckAction =
   | { readonly type: "edit" }
@@ -56,7 +51,7 @@ export function mailWire(draft: MailCheckDraft): {
 }
 
 export function reduceMailCheck(state: MailCheckState, action: MailCheckAction): MailCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };

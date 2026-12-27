@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
@@ -12,11 +12,12 @@ import { GardenSelector } from "../garden-selector";
 import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
 
-const NURIE_FIELD_IDS: Readonly<Record<Exclude<NurieInputField, "request">, string>> = {
+const NURIE_FIELD_IDS: Readonly<Record<ComposeScreenField<NurieInputField>, string>> = {
   theme: "nurie-theme",
   target_age: "nurie-target-age",
 };
@@ -37,13 +38,10 @@ export function NurieComposeForm({
   const [theme, setTheme] = useState("");
   const [targetAge, setTargetAge] = useState("");
   const [check, setCheck] = useState(createNurieCheckState);
-  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
-  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
-  const checkFocus = useComposeCheckFocus(check, {
+  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: NURIE_FIELD_IDS,
     firstField: "theme",
-    privacyTitle: privacyTitleRef,
-    confirmed: () => confirmedTitleRef.current,
+    back: () => setCheck((current) => reduceNurieCheck(current, { type: "back" })),
   });
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
     suspendedFeatureIds: selectedGardenSuspensions(gardenState),
@@ -51,7 +49,7 @@ export function NurieComposeForm({
   const canRegenerate = generation.action === "regenerate";
   const needsRefresh = generation.state.kind === "failed" && generation.runId !== null;
   const generationGuide = imageGenerationGuide("nurie", imageGenerationSituation({ busy: generation.busy, runCheck: needsRefresh, availability: generation.availability, canRegenerate }));
-  const canGenerate = generation.availability === "available" && check.phase === "ready" &&
+  const canGenerate = generation.availability === "available" && check.phase === "confirmed" &&
     !generation.busy && generation.action !== null;
   const navigation = useComposeLeaveGuard({
     hasInput: theme.length > 0 || targetAge.length > 0,
@@ -65,10 +63,6 @@ export function NurieComposeForm({
     setCheck((current) => reduceNurieCheck(current, { type: "edit" }));
   }
 
-  function backToInput() {
-    setCheck((current) => reduceNurieCheck(current, { type: "back" }));
-    checkFocus.focusInput();
-  }
 
   function generate() {
     if (!canGenerate) return;
@@ -91,11 +85,11 @@ export function NurieComposeForm({
               <span className="compose-badge">下書き</span>
             </div>
 
-            <label className="compose-field" htmlFor="nurie-theme">
+            <label className="compose-field" htmlFor={NURIE_FIELD_IDS.theme}>
               <span>テーマ <small>必須</small></span>
               <em>描くものの名前だけを書きます。</em>
               <textarea
-                id="nurie-theme"
+                id={NURIE_FIELD_IDS.theme}
                 value={theme}
                 onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
                 placeholder="例：ぞう"
@@ -106,11 +100,11 @@ export function NurieComposeForm({
               />
             </label>
 
-            <label className="compose-field" htmlFor="nurie-target-age">
+            <label className="compose-field" htmlFor={NURIE_FIELD_IDS.target_age}>
               <span>対象年齢 <small>必須</small></span>
               <em>線の太さと細かさはこの年齢に合わせます。</em>
               <select
-                id="nurie-target-age"
+                id={NURIE_FIELD_IDS.target_age}
                 value={targetAge}
                 onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
                 disabled={generation.busy}
@@ -154,7 +148,7 @@ export function NurieComposeForm({
             />
           ) : null}
 
-          {check.phase === "ready" ? (
+          {check.phase === "confirmed" ? (
             <section className="compose-card" role="status" aria-labelledby="nurie-confirmed-title">
               <h2 ref={confirmedTitleRef} tabIndex={-1} id="nurie-confirmed-title">入力内容を確認しました</h2>
               <p className="compose-privacy">{generation.availability === "available" ? "下の生成ボタンで入力を送信し、ぬりえを作成します。" : "利用できる状態になるまで、生成は始まりません。"}</p>

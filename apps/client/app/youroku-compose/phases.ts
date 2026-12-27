@@ -1,8 +1,6 @@
 import { YOUROKU_TEXT_MAX_LENGTH, parseYourokuInput, type YourokuInputField } from "@minori/contracts";
 
-import type { ComposeCheckError } from "../compose-check-focus";
-
-export type YourokuCheckPhase = "input" | "privacy" | "confirmed";
+import { editedComposeCheck, type ComposeCheckState } from "../compose-check.js";
 
 export interface YourokuCheckDraft {
   readonly grade: string;
@@ -10,10 +8,7 @@ export interface YourokuCheckDraft {
   readonly priorRecord: string;
 }
 
-export interface YourokuCheckState {
-  readonly phase: YourokuCheckPhase;
-  readonly error: ComposeCheckError<YourokuInputField> | null;
-}
+export type YourokuCheckState = ComposeCheckState<YourokuInputField>;
 
 export type YourokuCheckAction =
   | { readonly type: "edit" }
@@ -41,7 +36,7 @@ function fieldMessage(field: YourokuInputField, draft: YourokuCheckDraft): strin
 }
 
 export function reduceYourokuCheck(state: YourokuCheckState, action: YourokuCheckAction): YourokuCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };

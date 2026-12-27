@@ -12,12 +12,12 @@ const FILLS = {
 };
 
 const SCREENS = [
-  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", firstField: "geki-grade", emptied: { label: /^物語のテーマ/u, id: "geki-theme" } },
-  { screen: "seisaku", path: "/ai/seisaku", inputHeading: "製作の材料を入力", firstField: "seisaku-source-materials", emptied: { label: /^季節/u, id: "seisaku-season" } },
-  { screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", firstField: "youroku-grade", emptied: { label: /^今年のエピソード/u, id: "youroku-episode" } },
-  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", firstField: "nurie-theme", emptied: { label: /^テーマ/u, id: "nurie-theme" } },
-  { screen: "mail", path: "/ai/mail", inputHeading: "返信の材料を入力", firstField: "mail-original-email", emptied: { label: /^返信で伝える要点/u, id: "mail-reply-points" } },
-  { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", firstField: "illust-content", emptied: { label: /^画風/u, id: "illust-style" } },
+  { screen: "geki", confirmed: ["geki-confirmed-title"], path: "/ai/geki", inputHeading: "劇の条件を入力", firstField: "geki-grade", emptied: { label: /^物語のテーマ/u, id: "geki-theme" } },
+  { screen: "seisaku", confirmed: ["seisaku-confirmed-title"], path: "/ai/seisaku", inputHeading: "製作の材料を入力", firstField: "seisaku-source-materials", emptied: { label: /^季節/u, id: "seisaku-season" } },
+  { screen: "youroku", confirmed: ["youroku-generate-title", "youroku-unpublished-title"], path: "/ai/youroku", inputHeading: "指導要録の材料を入力", firstField: "youroku-grade", emptied: { label: /^今年のエピソード/u, id: "youroku-episode" } },
+  { screen: "nurie", confirmed: ["nurie-confirmed-title"], path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", firstField: "nurie-theme", emptied: { label: /^テーマ/u, id: "nurie-theme" } },
+  { screen: "mail", confirmed: ["mail-unpublished-title"], path: "/ai/mail", inputHeading: "返信の材料を入力", firstField: "mail-original-email", emptied: { label: /^返信で伝える要点/u, id: "mail-reply-points" } },
+  { screen: "illust", confirmed: ["illust-confirmed-title"], path: "/ai/illust", inputHeading: "イラストの題材を入力", firstField: "illust-content", emptied: { label: /^画風/u, id: "illust-style" } },
 ];
 
 function focused(page) {
@@ -77,7 +77,7 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     await pressButton(privacyCard, "確認して続ける");
     await privacyCard.waitFor({ state: "detached" });
     const onConfirmed = await focused(page);
-    check(onConfirmed.tag === "H2", `${target.screen}: 確認して続けると次の段の見出しにフォーカスが移るはず（今は ${JSON.stringify(onConfirmed)}）`);
+    check(target.confirmed.includes(onConfirmed.id), `${target.screen}: 確認して続けると次の段の見出し（${target.confirmed.map((id) => `#${id}`).join(" か ")}）にフォーカスが移るはず（今は ${JSON.stringify(onConfirmed)}）`);
     await step(`${target.screen} › 「確認して続ける」→ フォーカスは「${onConfirmed.text}」（#${onConfirmed.id || onConfirmed.tag}）`, { screen: target.screen });
   }
   expect(wrong.length === 0, `フォーカスの移り先が違う:\n${wrong.join("\n")}`);

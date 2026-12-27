@@ -1,42 +1,45 @@
-import type { RefObject } from "react";
+import { useRef, type RefObject } from "react";
 
+import type { ComposeCheckState, ComposeScreenField } from "./compose-check";
 import { useFocusOnChange } from "./platform/use-focus-on-change.js";
 
-export type ComposeCheckPhase = "input" | "privacy" | "confirmed" | "ready";
-
-export interface ComposeCheckError<Field extends string> {
-  readonly field: Field;
-  readonly message: string;
+export interface ComposeCheckFocus {
+  readonly privacyTitleRef: RefObject<HTMLHeadingElement | null>;
+  readonly confirmedTitleRef: RefObject<HTMLHeadingElement | null>;
+  readonly backToInput: () => void;
 }
 
-export interface ComposeCheckFocusState<Field extends string> {
-  readonly phase: ComposeCheckPhase;
-  readonly error: ComposeCheckError<Field> | null;
-}
-
-type ScreenField<Field extends string> = Exclude<Field, "request">;
-
-export interface ComposeCheckFocusTargets<Field extends string> {
-  readonly fieldIds: Readonly<Record<ScreenField<Field>, string>>;
-  readonly firstField: ScreenField<Field>;
-  readonly privacyTitle: Readonly<RefObject<HTMLHeadingElement | null>>;
-  readonly confirmed: () => HTMLElement | null | undefined;
-}
-
-function isScreenField<Field extends string>(fieldIds: Readonly<Record<ScreenField<Field>, string>>, field: Field): field is ScreenField<Field> {
+function isScreenField<Field extends string>(fieldIds: Readonly<Record<ComposeScreenField<Field>, string>>, field: Field): field is ComposeScreenField<Field> {
   return Object.hasOwn(fieldIds, field);
 }
 
 export function useComposeCheckFocus<Field extends string>(
-  check: ComposeCheckFocusState<Field>,
-  targets: ComposeCheckFocusTargets<Field>,
-): { readonly focusInput: () => void } {
-  const fieldElement = (field: ScreenField<Field>) => document.getElementById(targets.fieldIds[field]);
+  check: ComposeCheckState<Field>,
+  { fieldIds, firstField, back }: {
+    readonly fieldIds: Readonly<Record<ComposeScreenField<Field>, string>>;
+    readonly firstField: ComposeScreenField<Field>;
+    readonly back: () => void;
+  },
+): ComposeCheckFocus {
+  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
+  const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
+  const fieldElement = (field: ComposeScreenField<Field>) => document.getElementById(fieldIds[field]);
   useFocusOnChange(check, () => {
-    if (check.error !== null) return fieldElement(isScreenField(targets.fieldIds, check.error.field) ? check.error.field : targets.firstField);
-    if (check.phase === "privacy") return targets.privacyTitle.current;
-    if (check.phase === "input") return null;
-    return targets.confirmed();
+    switch (check.phase) {
+      case "input":
+        return check.error === null ? null : fieldElement(isScreenField(fieldIds, check.error.field) ? check.error.field : firstField);
+      case "privacy":
+        return privacyTitleRef.current;
+      case "confirmed":
+        return confirmedTitleRef.current;
+    }
   });
-  return { focusInput: () => fieldElement(targets.firstField)?.focus() };
+  return {
+    privacyTitleRef,
+    confirmedTitleRef,
+    backToInput: () => {
+      back();
+      fieldElement(firstField)?.focus();
+    },
+  };
 }
