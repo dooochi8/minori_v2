@@ -388,7 +388,7 @@
 | 2026-12-27 | HIRANO-817 | untested-branch | 送信元 IP のヘッダーがない要求の扱いを文書に書いたのに試験がなかった（thermos の保守性担当）。転送ヘッダーを毎回変えても1つの枠で止まる試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-817 | property-options-bypassed | 新しいプロパティが fuzzOptions を使わず、FUZZ_RUNS と FUZZ_SEED が効かなかった（thermos の保守性担当）。使う形にし、500回に増やしても送信元 IP が有効な値のままになるようにした | 記録 |
 | 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う | ルール化待ち HIRANO-729 |
-| 2026-12-17 | #463 | floor-not-raised | 3回目として、試験を足した PR が test-floor.json を上げず、main の時点で root 48 件・api 9 件が下限より多いまま守られていなかった（本人判断で HIRANO-630 の行の文章のみをやめ、検査が下限の超過も失敗にして `--raise` を示す形にした） | ルール化 #463 |
+| 2026-12-28 | #463 | floor-not-raised | 3回目として、試験を足した PR が test-floor.json の下限を上げず、2026-12-17 の main で root 48 件・api 9 件が下限より多いまま守られていなかった（本人判断で HIRANO-630 の行の文章のみをやめ、下限のファイルを廃止して、main で最後に通った CI の件数を CI result が自動で下限にする形にした） | ルール化 #463 |
 
 ## 集計できていない範囲
 

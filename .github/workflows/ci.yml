@@ -17,6 +17,8 @@ jobs:
     name: Lint, typecheck, root tests, and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      root_shard_1: ${{ steps.root.outputs.root_shard_1 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -45,6 +47,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm typecheck
       - name: Root tests
+        id: root
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test:root
       - name: Build
@@ -127,6 +130,8 @@ jobs:
     name: DB tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      db_shard_1: ${{ steps.db.outputs.db_shard_1 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -140,6 +145,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: DB tests
+        id: db
         run: pnpm test:db
 
   result:
@@ -148,6 +154,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -158,4 +168,14 @@ jobs:
       - name: Require every job to succeed
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
+          CI_EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-result.mjs
+      - name: Upload test counts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-counts
+          path: .artifacts/test-counts/test-counts.json
+          if-no-files-found: error
+          retention-days: 90

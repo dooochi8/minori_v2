@@ -17,19 +17,20 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功し、成功件数が [test-floor.json](../test-floor.json) の値と一致する（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
-| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限と比べ、下回るか、上回るか、skip・todo が1件でもあれば失敗する（上回ったときは PR ごとに下限を上げるラチェット）。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686。上回りの失敗は 2026-12-17 の本人判断）。手順は下の「テスト件数の下限」 |
+| 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が main で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`）、CI result（`scripts/ci-result.mjs`） | 各 suite の skip・todo と読めない出力を失敗にし、CI では件数を job output に書く。CI result ジョブが root・API・DB の件数を、`main` で最後に通った CI が artifact `test-counts` に残した件数と比べ、下回れば失敗する。下限のファイルは持たない（HIRANO-550、HIRANO-686。2026-12-28 の本人判断で自動の下限に変えた）。手順は下の「テスト件数の下限」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
 ### テスト件数の下限
 
-- 一致で通る：成功件数が `test-floor.json` の値と等しいときだけ通る。下回っても上回っても失敗にする（2026-12-17 の本人判断で、上回っても失敗にしない HIRANO-686 の方式から変えた）。
-- 上げる：テストを足して成功件数が下限を上回ると、検査は失敗し、`node scripts/test-floor.mjs --raise <suite> <件数>` を流して `test-floor.json` をコミットするよう示す。テストを足した PR の中で実行し、`test-floor.json` の差分を載せて人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。PR ごとに下限を実際の件数へそろえるので、足したテストを後の PR で消すと、その PR の検査が「下回った」で落ちる。CI の API は shard の合計を CI result ジョブが比べるので、上回りもそこで失敗になる。
-- 全 suite を見る：`pnpm test` は root・api・db の順に回し、先の suite が落ちると後ろは回らない。下限を上げるときは `pnpm test:root`・`pnpm test:api`・`pnpm test:db` を一つずつ回し、上回った suite をまとめて `--raise` する。
-- 並行する PR：`test-floor.json` の同じ行や隣の行を別の PR が変えると競合する。競合を解くときは `main` 側の値を採ってから、取り込んだ後の件数で `--raise` をやり直す（多めの値を手で書くと「下回った」で落ち、`--raise` では戻せない）。2本の PR が同じ suite を同じ値へ上げると、git は競合なしにマージし、後からマージした方の後の `main` の CI が「上回った」で落ちる。`main` が上回りで落ちたら、`main` から `--raise` だけの PR を出してすぐ戻す。
-- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、`test-floor.json` の値を手で下げる。PR 本文に、減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。
+- 下限の出どころ：`main` への push で CI が通ると、CI result ジョブが root・API・DB の成功件数を artifact `test-counts`（`test-counts.json`、保存 90 日）に残す。PR の CI では、CI result ジョブが `main` で最後に通った CI の `test-counts` を読み、各 suite の件数がそれを下回ると失敗する。同じか多ければ通り、その PR がマージされて `main` の CI が通ると、その件数が次の下限になる。下限を手で上げる作業はない。
+- どこで比べるか：`pnpm verify` などローカルの `pnpm test:<suite>` は、skip・todo と読めない出力だけを失敗にし、件数を表示する。比べるのは CI result（`main` の必須チェック）だけ。CI の各ジョブは `node scripts/test-floor.mjs` が件数を job output（`root_shard_1`・`api_shard_1〜3`・`db_shard_1`）に書き、API は3つの shard の合計を比べる。件数がそろわないときも失敗にする。
+- `main` への push：比べずに記録だけする。ほかのジョブと CI result の判定が通ったときだけ記録するので、落ちた実行の件数は下限にならない。
+- 記録がないとき：`main` で最後に通った CI に `test-counts` がなければ（この方式を入れる前の `main`）、比べずに通し、そのことを CI result のログに出す。記録が保存期間を過ぎて消えていたら失敗にする。`main` の CI を再実行して記録を作り直す。
+- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、PR のコミットメッセージに `Test-Count-Decrease: <suite> <減らす件数> <理由>`（例 `Test-Count-Decrease: root 2 同じ入力の試験をまとめた`）を書く。CI result は宣言した件数の範囲だけ減るのを通す。宣言のある PR は自動でマージせず、本文に減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。形の崩れた宣言と root・api・db 以外の suite は失敗にする。
+- 直後の PR：宣言して減らした PR のマージ直後、`main` の CI が通るまでは古い件数が下限なので、ほかの PR が「下回った」で落ちることがある。`main` の CI が通った後にその PR の CI を再実行する。
 - 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
 
 ### 画面のテスト
@@ -44,7 +45,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 - 増やさない：上限を上げて通さない。許可リストの差分は PR のレビューで確かめる。
 - 下げる：既存のテストを描画や drive に書き換えて件数が減ったら、`node scripts/source-assertions.mjs --write` で上限を今の件数まで下げる。`--write` は下げるだけで、上げることも、ファイルを足すこともしない。上限を超えたファイルがあるときは書き込まずに失敗する。
-- 下げ忘れ：件数が減っただけでは失敗にしない（テスト件数の下限と同じく、並行する PR の衝突を避けるため）。そのため、下げ忘れた分は、次に下げるまで同じファイルで増やしても検査を通る。
+- 下げ忘れ：件数が減っただけでは失敗にしない（並行する PR の衝突を避けるため）。そのため、下げ忘れた分は、次に下げるまで同じファイルで増やしても検査を通る。
 - 検査は構文木で値の流れをたどる近似で、すべての書き方を捕まえるわけではない。別名を付けた `readFile` や `createReadStream`、条件分岐の中の `assert.fail()`、ほかのファイルを経由した再 export などは数えない。数える書き方と数えない書き方は `tests/source-assertions.test.mjs` が固定する。逆に、ソースを入れた変数へ後から描画結果を代入し直したときなど、ソースでない値を数えることもある。そのときは変数を分ける。
 
 ### 画面文言の取り残し

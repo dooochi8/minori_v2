@@ -51,7 +51,33 @@ test("CI uses read-only permissions and does not expose or upload secrets", () =
   assert.doesNotMatch(workflow, /^\s+[a-z-]+: write\s*$/mu);
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./u);
   const uploads = jobBlocks(workflow).filter(({ body }) => /upload-artifact/u.test(body));
-  assert.deepEqual(uploads.map(({ name }) => name), ["drive"], "artifact を上げるのは drive の証跡だけ");
+  assert.deepEqual(uploads.map(({ name }) => name), ["drive", "result"], "artifact を上げるのは drive の証跡と CI result の件数の記録だけ");
+});
+
+test("root と DB は件数を job output で CI result へ渡し、CI result は読み取りの権限だけで main の記録と比べてから件数を上げる", () => {
+  const jobs = jobBlocks(workflow);
+  const job = (name) => jobs.find((candidate) => candidate.name === name).body;
+  for (const [name, suite, step, command] of [["check", "root", "Root tests", "pnpm test:root"], ["test-db", "db", "DB tests", "pnpm test:db"]]) {
+    const outputs = /^ {4}outputs:\n((?: {6}.*\n)+)/mu.exec(job(name));
+    assert.ok(outputs, `${name} は件数を outputs で渡す`);
+    assert.equal(outputs[1], `      ${suite}_shard_1: \${{ steps.${suite}.outputs.${suite}_shard_1 }}\n`, name);
+    const { fields } = stepBlock(job(name), step);
+    assert.equal(fields.id, suite, step);
+    assert.equal(fields.run, command, step);
+  }
+  const result = job("result");
+  assert.match(result, /^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}pull-requests: read\n {4}steps:\n/mu, "CI result は main の実行と PR のコミットを読むだけ");
+  const judge = stepBlock(result, "Require every job to succeed");
+  assert.deepEqual(judge.fields.env, {
+    CI_NEEDS: "${{ toJSON(needs) }}",
+    CI_EVENT: "${{ github.event_name }}",
+    PR_NUMBER: "${{ github.event.pull_request.number }}",
+    GH_TOKEN: "${{ github.token }}",
+  });
+  const upload = stepBlock(result, "Upload test counts");
+  assert.ok(judge.index < upload.index, "判定が通ったあとにだけ記録を上げる");
+  assert.equal(upload.fields.if, undefined, "判定が落ちたら上げない（既定の success() のまま）");
+  assert.deepEqual(upload.fields.with, { name: "test-counts", path: ".artifacts/test-counts/test-counts.json", "if-no-files-found": "error", "retention-days": "90" });
 });
 
 function stepBlock(job, name) {
