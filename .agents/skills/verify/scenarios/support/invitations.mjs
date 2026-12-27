@@ -17,13 +17,20 @@ export async function sendInvitation(page, email, role = "member") {
   return (await created).status();
 }
 
-export async function acceptInvitation(page, link) {
+export async function openInvitation(page, link) {
   await page.goto(link);
-  const accept = page.getByRole("button", { name: "招待を受け入れる", exact: true });
-  await accept.waitFor();
+  await page.getByRole("button", { name: "招待を受け入れる", exact: true }).waitFor();
+}
+
+export async function pressAccept(page) {
   const accepted = page.waitForResponse((response) => ACCEPT_PATH.test(new URL(response.url()).pathname));
-  await accept.click();
+  await page.getByRole("button", { name: "招待を受け入れる", exact: true }).click();
   return (await accepted).status();
+}
+
+export async function acceptInvitation(page, link) {
+  await openInvitation(page, link);
+  return pressAccept(page);
 }
 
 export async function gardenStatusAfterLoad(page) {
