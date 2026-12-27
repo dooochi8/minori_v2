@@ -9,7 +9,7 @@ installMinDom();
 const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { useAiRunDetail } = await import("../apps/client/dist/types/app/ai-results/hooks.js");
-const { AI_RUN_SSE_MAX_IDLE_RECONNECTS } = await import("../apps/client/dist/types/app/ai-results/model.js");
+const { AI_RUN_FETCH_MAX_RETRIES, AI_RUN_SSE_MAX_IDLE_RECONNECTS } = await import("../apps/client/dist/types/app/ai-results/model.js");
 
 const RUN_ID = "run-1";
 const ORGANIZATION_ID = "garden-a";
@@ -210,6 +210,50 @@ test("オフラインの間は確認を諦めず、戻ったら同じ cursor で
     await view.unmount();
     server.restore();
   }
+});
+
+test("再接続が尽きた後の確認の GET が通信の失敗でも、表示中の実行を残して observing: false にする", async () => {
+  const server = stubFetch({
+    run: (call) => {
+      if (call === 1) return runBody("running");
+      throw new TypeError("Failed to fetch");
+    },
+    events: () => new Response("", { status: 503 }),
+  });
+  const view = await mountDetail();
+  try {
+    const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.observing));
+    assert.equal(ended.kind, "ready");
+    assert.equal(ended.run.status, "running");
+    assert.equal(server.calls.events, AI_RUN_SSE_MAX_IDLE_RECONNECTS + 1);
+    assert.equal(server.calls.run, 1 + AI_RUN_FETCH_MAX_RETRIES + 1);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("画面を閉じたら、観測中の再接続と GET をそれ以上送らない", async () => {
+  let releaseWait = () => undefined;
+  const waiting = {
+    isOffline: () => false,
+    waitForRetry: (_delayMs, signal) => new Promise((resolve) => {
+      releaseWait = () => resolve(true);
+      signal?.addEventListener("abort", () => resolve(false), { once: true });
+    }),
+  };
+  const server = stubFetch({ run: () => runBody("running"), events: () => sse([]) });
+  const view = await mountDetail({ connectivity: waiting });
+  try {
+    await waitUntil(view, (state) => state.kind === "ready" && server.calls.events === 1);
+  } finally {
+    await view.unmount();
+  }
+  releaseWait();
+  await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal(server.calls.events, 1);
+  assert.equal(server.calls.run, 1);
+  server.restore();
 });
 
 test("切断の後の再接続が 401 なら、すぐ止めて未認証として知らせる", async () => {

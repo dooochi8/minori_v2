@@ -2,6 +2,7 @@ import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunIn
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
+import { isAbortError } from "../platform/abort.js";
 import { browserConnectivity, type Connectivity } from "../platform/network.js";
 
 export const AI_RUN_HISTORY_LIMIT = 20;
@@ -16,7 +17,14 @@ const aiRunResponseLimits = {
 export const AI_RUN_RESULT_MAX_CODE_UNITS = 256 * 1024;
 export const AI_RUN_RESULT_MAX_BYTES = 256 * 1024;
 export const AI_RUN_SSE_MAX_IDLE_RECONNECTS = 90;
-export const AI_RUN_SSE_BACKOFF_MS = [250, 500, 1000, 2000] as const;
+export const AI_RUN_SSE_MAX_CURSOR_RESETS = 2;
+export const AI_RUN_RETRY_BACKOFF_MS = [250, 500, 1000, 2000] as const;
+const AI_RUN_RETRY_MAX_BACKOFF_MS = 2000;
+const AI_RUN_TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
+export function aiRunRetryDelayMs(step: number): number {
+  return AI_RUN_RETRY_BACKOFF_MS[Math.min(step, AI_RUN_RETRY_BACKOFF_MS.length - 1)] ?? AI_RUN_RETRY_MAX_BACKOFF_MS;
+}
 
 function formatJstDateTime(value: string, date: Pick<Intl.DateTimeFormatOptions, "year" | "month">): string {
   const instant = new Date(value);
@@ -336,7 +344,7 @@ async function responseResult(response: Response): Promise<Exclude<
     return isConsentRequiredCode(await readRejectionCode(response, aiRunResponseLimits)) ? { kind: "consent_required" } : { kind: "forbidden" };
   }
   if (response.status === 404) return { kind: "not_found" };
-  if (response.status === 503) return { kind: "unavailable" };
+  if (AI_RUN_TRANSIENT_STATUSES.has(response.status)) return { kind: "unavailable" };
   return response.ok ? null : { kind: "invalid" };
 }
 
@@ -599,7 +607,7 @@ export async function fetchAiRun(
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    if (isAbortError(error)) throw error;
     return { kind: "unavailable" };
   }
   try {
@@ -612,8 +620,8 @@ export async function fetchAiRun(
     const detail = parseAiRunDetail(body);
     return detail === null ? { kind: "invalid" } : { kind: "ready", run, detail };
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
-    return { kind: "invalid" };
+    if (isAbortError(error)) throw error;
+    return error instanceof TypeError ? { kind: "unavailable" } : { kind: "invalid" };
   }
 }
 
@@ -633,12 +641,14 @@ export async function fetchAiRunRetryingUnavailable(
 ): Promise<AiRunDetailFetchResult> {
   const connectivity = options.connectivity ?? browserConnectivity;
   let retries = 0;
+  let step = 0;
   while (true) {
     const result = await fetchAiRun(request, runId, organizationId, userId, options.signal);
     if (result.kind !== "unavailable" || retries >= AI_RUN_FETCH_MAX_RETRIES) return result;
     if (!connectivity.isOffline()) retries += 1;
-    const delayMs = AI_RUN_SSE_BACKOFF_MS[Math.min(retries, AI_RUN_SSE_BACKOFF_MS.length - 1)] ?? 2000;
-    if (!(await connectivity.waitForRetry(delayMs, options.signal))) return result;
+    await connectivity.waitForRetry(aiRunRetryDelayMs(step), options.signal);
+    step += 1;
+    if (options.signal?.aborted) return result;
   }
 }
 
@@ -674,16 +684,14 @@ function parseSseBlock(block: string, expectedRunId: string): AiRunEvent | null 
 const AI_RUN_SSE_FRAME_MAX_CODE_UNITS = 16 * 1024;
 const AI_RUN_SSE_PARTIAL_MAX_CODE_UNITS = 16 * 1024;
 
-type SseConsumption =
-  | Readonly<{ kind: "terminal" | "complete" | "interrupted" | "invalid"; lastSequence: number }>;
+type SseConsumption = Readonly<{ kind: "terminal" | "complete" | "interrupted" | "invalid"; lastSequence: number }>;
 
 async function readChunk(
   reader: ReadableStreamDefaultReader<Uint8Array>,
 ): Promise<ReadableStreamReadResult<Uint8Array> | null> {
   try {
     return await reader.read();
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
+  } catch {
     return null;
   }
 }
@@ -711,6 +719,7 @@ async function consumeSse(
   try {
     while (true) {
       const chunk = await readChunk(reader);
+      if (signal?.aborted) return { kind: "complete", lastSequence };
       if (chunk === null) return { kind: "interrupted", lastSequence };
       if (chunk.done) break;
       buffer += decoder.decode(chunk.value, { stream: true });
@@ -742,8 +751,7 @@ async function consumeSse(
     return (buffer + tail).trim().length === 0
       ? { kind: "complete", lastSequence }
       : { kind: "interrupted", lastSequence };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
+  } catch {
     return { kind: "invalid", lastSequence };
   } finally {
     reader.releaseLock();
@@ -752,7 +760,8 @@ async function consumeSse(
 
 type AiRunConnection =
   | Readonly<{ kind: "settled"; result: AiRunObservationResult }>
-  | Readonly<{ kind: "reconnect"; cursor: number; transient: boolean }>;
+  | Readonly<{ kind: "reconnect"; cursor: number; transient: boolean }>
+  | Readonly<{ kind: "cursor_reset" }>;
 
 function isCursorResetFailure(
   reset: AiRunCursorResetResult | undefined,
@@ -778,8 +787,8 @@ async function connectAiRunEvents(
         ...(options.signal ? { signal: options.signal } : {}),
       },
     );
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return settled("aborted");
+  } catch {
+    if (options.signal?.aborted) return settled("aborted");
     return { kind: "reconnect", cursor, transient: true };
   }
   if (response.status === 401) return settled("unauthorized");
@@ -796,9 +805,9 @@ async function connectAiRunEvents(
     }
     if (isCursorResetFailure(reset)) return settled(reset);
     if (reset === false) return settled("unavailable");
-    return { kind: "reconnect", cursor: 0, transient: false };
+    return { kind: "cursor_reset" };
   }
-  if (response.status >= 500) return { kind: "reconnect", cursor, transient: true };
+  if (AI_RUN_TRANSIENT_STATUSES.has(response.status)) return { kind: "reconnect", cursor, transient: true };
   if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) {
     return settled("invalid");
   }
@@ -827,23 +836,27 @@ export async function observeAiRunEvents(
   }
   let cursor = initialCursor;
   let idleReconnects = 0;
+  let cursorResets = 0;
   let backoffStep = 0;
   while (!options.signal?.aborted) {
     const connection = await connectAiRunEvents(options, request, cursor);
     if (connection.kind === "settled") return connection.result;
-    if (connection.cursor > cursor) {
+    if (connection.kind === "cursor_reset") {
+      cursorResets += 1;
+      idleReconnects += 1;
+      cursor = 0;
+      if (cursorResets > AI_RUN_SSE_MAX_CURSOR_RESETS) return { kind: "exhausted", lastSequence: cursor };
+    } else if (connection.cursor > cursor) {
       idleReconnects = 0;
+      cursorResets = 0;
       backoffStep = 0;
+      cursor = connection.cursor;
     } else if (!(connection.transient && connectivity.isOffline())) {
       idleReconnects += 1;
     }
-    cursor = connection.cursor;
     if (idleReconnects > maxIdleReconnects) return { kind: "exhausted", lastSequence: cursor };
-    const delayMs = AI_RUN_SSE_BACKOFF_MS[Math.min(backoffStep, AI_RUN_SSE_BACKOFF_MS.length - 1)] ?? 2000;
+    await connectivity.waitForRetry(aiRunRetryDelayMs(backoffStep), options.signal);
     backoffStep += 1;
-    if (!(await connectivity.waitForRetry(delayMs, options.signal))) {
-      return { kind: "aborted", lastSequence: cursor };
-    }
   }
   return { kind: "aborted", lastSequence: cursor };
 }

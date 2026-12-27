@@ -4,7 +4,8 @@ import test from "node:test";
 import {
   AI_RUN_FETCH_MAX_RETRIES,
   AI_RUN_HISTORY_LIMIT,
-  AI_RUN_SSE_BACKOFF_MS,
+  AI_RUN_RETRY_BACKOFF_MS,
+  AI_RUN_SSE_MAX_CURSOR_RESETS,
   AI_RUN_SSE_MAX_IDLE_RECONNECTS,
   fetchAiRun,
   fetchAiRunRetryingUnavailable,
@@ -291,8 +292,10 @@ test("SSE の通信が失敗しても同じ cursor で再接続し、本文の�
     { name: "本文の途中で切断", first: async () => cutAfter(ACCEPTED), resumeCursor: 1 },
     { name: "終端の frame の途中で終了", first: async () => sseResponse(ACCEPTED + COMPLETED.slice(0, 20)), resumeCursor: 1 },
     { name: "UTF-8 の途中で終了", first: async () => sseResponse(new Uint8Array([...new TextEncoder().encode(ACCEPTED), 0xe3, 0x81])), resumeCursor: 1 },
+    { name: "502", first: async () => new Response("", { status: 502 }), resumeCursor: 0 },
     { name: "503", first: async () => new Response("", { status: 503 }), resumeCursor: 0 },
-    { name: "500", first: async () => new Response("", { status: 500 }), resumeCursor: 0 },
+    { name: "504", first: async () => new Response("", { status: 504 }), resumeCursor: 0 },
+    { name: "中断の合図なしの AbortError", first: async () => { throw new DOMException("aborted by agent", "AbortError"); }, resumeCursor: 0 },
   ];
   for (const { name, first, resumeCursor } of cases) {
     const cursors = [];
@@ -314,7 +317,7 @@ test("SSE の通信が失敗しても同じ cursor で再接続し、本文の�
 });
 
 test("SSE の再接続は 250・500・1000・2000ms と待ち、新しいイベントが届くと待ちと上限の数を戻す", async () => {
-  assert.deepEqual(AI_RUN_SSE_BACKOFF_MS, [250, 500, 1000, 2000]);
+  assert.deepEqual(AI_RUN_RETRY_BACKOFF_MS, [250, 500, 1000, 2000]);
   const connectivity = fakeConnectivity();
   let call = 0;
   const observed = await observeAiRunEvents({
@@ -397,6 +400,7 @@ test("切断の後の再接続でも 401・403・404 と不正な応答はすぐ
     [new Response(JSON.stringify({ error: { code: "RUN_ACCESS_DENIED" } }), { status: 403, headers: { "content-type": "application/json" } }), "forbidden"],
     [new Response("", { status: 404 }), "not_found"],
     [new Response("", { status: 400 }), "invalid"],
+    [new Response("", { status: 500 }), "invalid"],
     [new Response("{}", { status: 200, headers: { "content-type": "application/json" } }), "invalid"],
     [sseResponse(sseFrame("run-other", 2, "completed", "succeeded")), "invalid"],
   ];
@@ -415,7 +419,21 @@ test("切断の後の再接続でも 401・403・404 と不正な応答はすぐ
   }
 });
 
-test("再接続の待ちを中断すると aborted で止まり、範囲外の上限は受け付けない", async () => {
+test("409 で cursor を戻しても新しいイベントが届かないまま続けば、上限で exhausted にして GET を繰り返さない", async () => {
+  let resets = 0;
+  let calls = 0;
+  const observed = await observeAiRunEvents({
+    runId: "run-1",
+    connectivity: fakeConnectivity(),
+    request: async () => { calls += 1; return new Response("", { status: 409 }); },
+    onCursorReset: async () => { resets += 1; return true; },
+  });
+  assert.deepEqual(observed, { kind: "exhausted", lastSequence: 0 });
+  assert.equal(resets, AI_RUN_SSE_MAX_CURSOR_RESETS + 1);
+  assert.equal(calls, AI_RUN_SSE_MAX_CURSOR_RESETS + 1);
+});
+
+test("再接続の待ちや本文の読み取りを中断すると aborted で止まり、範囲外の上限は受け付けない", async () => {
   const controller = new AbortController();
   const observed = await observeAiRunEvents({
     runId: "run-1",
@@ -424,6 +442,38 @@ test("再接続の待ちを中断すると aborted で止まり、範囲外の�
     request: async () => sseResponse(ACCEPTED),
   });
   assert.deepEqual(observed, { kind: "aborted", lastSequence: 1 });
+
+  const reading = new AbortController();
+  let calls = 0;
+  const duringRead = await observeAiRunEvents({
+    runId: "run-1",
+    signal: reading.signal,
+    connectivity: fakeConnectivity(),
+    request: async (_input, init) => {
+      calls += 1;
+      let delivered = false;
+      return new Response(new ReadableStream({
+        pull(controller) {
+          if (delivered) {
+            reading.abort();
+            init.signal.throwIfAborted();
+          }
+          delivered = true;
+          controller.enqueue(new TextEncoder().encode(ACCEPTED));
+        },
+      }), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  assert.equal(duringRead.kind, "aborted");
+  assert.equal(calls, 1);
+
+  const stray = await observeAiRunEvents({
+    runId: "run-1",
+    maxIdleReconnects: 1,
+    connectivity: { isOffline: () => false, waitForRetry: async () => false },
+    request: async () => sseResponse(""),
+  });
+  assert.deepEqual(stray, { kind: "exhausted", lastSequence: 0 });
 
   for (const maxIdleReconnects of [-1, 1.5, AI_RUN_SSE_MAX_IDLE_RECONNECTS + 1]) {
     let calls = 0;
@@ -438,7 +488,7 @@ test("再接続の待ちを中断すると aborted で止まり、範囲外の�
   }
 });
 
-test("詳細の GET は通信の失敗を unavailable にし、確認の GET は unavailable だけを上限まで取り直す", async () => {
+test("詳細の GET は通信の失敗・502〜504・本文の途中の切断を unavailable にし、確認の GET はそれだけを上限まで取り直す", async () => {
   const runResponse = () => new Response(JSON.stringify({
     run_id: "run-1",
     organization_id: "garden-a",
@@ -458,11 +508,25 @@ test("詳細の GET は通信の失敗を unavailable にし、確認の GET は
   const connectivity = fakeConnectivity();
   const recovered = await fetchAiRunRetryingUnavailable(async () => {
     calls += 1;
-    if (calls <= 2) throw new TypeError("Failed to fetch");
+    if (calls === 1) throw new TypeError("Failed to fetch");
+    if (calls === 2) return new Response("", { status: 502 });
+    if (calls === 3) return cutAfter("{\"run_id\":");
     return runResponse();
   }, "run-1", "garden-a", "user-a", { connectivity });
   assert.equal(recovered.kind, "ready");
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
+  assert.deepEqual(connectivity.delays, [250, 500, 1000]);
+
+  let offline = true;
+  calls = 0;
+  const backOnline = await fetchAiRunRetryingUnavailable(async () => {
+    calls += 1;
+    if (calls === 8) offline = false;
+    if (calls <= 8) throw new TypeError("net::ERR_INTERNET_DISCONNECTED");
+    return runResponse();
+  }, "run-1", "garden-a", "user-a", { connectivity: fakeConnectivity({ offline: () => offline }) });
+  assert.equal(backOnline.kind, "ready");
+  assert.equal(calls, 9);
 
   calls = 0;
   const gaveUp = await fetchAiRunRetryingUnavailable(async () => { calls += 1; throw new TypeError("Failed to fetch"); }, "run-1", "garden-a", "user-a", { connectivity: fakeConnectivity() });
@@ -472,6 +536,11 @@ test("詳細の GET は通信の失敗を unavailable にし、確認の GET は
   calls = 0;
   const denied = await fetchAiRunRetryingUnavailable(async () => { calls += 1; return new Response("", { status: 401 }); }, "run-1", "garden-a", "user-a", { connectivity: fakeConnectivity() });
   assert.deepEqual(denied, { kind: "unauthorized" });
+  assert.equal(calls, 1);
+
+  calls = 0;
+  const broken = await fetchAiRunRetryingUnavailable(async () => { calls += 1; return new Response("", { status: 500 }); }, "run-1", "garden-a", "user-a", { connectivity: fakeConnectivity() });
+  assert.deepEqual(broken, { kind: "invalid" });
   assert.equal(calls, 1);
 });
 

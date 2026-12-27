@@ -59,7 +59,7 @@ test("409再同期の認証更新は一層だけで行う", () => {
   const reSyncEnd = hooks.indexOf("const observed = await", reSyncStart);
   assert.ok(reSyncStart >= 0 && reSyncEnd > reSyncStart);
   assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized|notifySession/u);
-  assert.match(hooks, /const synced = await reSync\(false\);\s*if \(typeof synced === "string"\) notifySession\(session\.current, synced, "detail"\);/u);
+  assert.match(hooks, /const synced = await reSync\(false, observed\.kind !== "terminal"\);\s*if \(typeof synced === "string"\) notifySession\(session\.current, synced, "detail"\);/u);
 });
 
 test("履歴の絞込は機能と期間をサーバーへ渡し、処理状態だけを読込済みの範囲で絞る", () => {

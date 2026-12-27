@@ -109,13 +109,22 @@ test("waitForRetryは時間経過か online のどちらか早いほうで true�
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const target = withBrowserNetwork(t, false);
 
+  const listenerSignals = [];
+  const addEventListener = target.addEventListener.bind(target);
+  target.addEventListener = (type, listener, options) => {
+    listenerSignals.push(options.signal);
+    addEventListener(type, listener, options);
+  };
   const byOnline = browserConnectivity.waitForRetry(2000);
   target.dispatchEvent(new Event("online"));
   assert.equal(await byOnline, true);
+  assert.equal(listenerSignals.length, 1);
+  assert.equal(listenerSignals[0].aborted, true);
 
   const byDelay = browserConnectivity.waitForRetry(2000);
   t.mock.timers.tick(2000);
   assert.equal(await byDelay, true);
+  assert.ok(listenerSignals.every((signal) => signal.aborted));
 
   const controller = new AbortController();
   const aborted = browserConnectivity.waitForRetry(2000, controller.signal);

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from "react";
 
 import { isAbortError } from "../platform/abort.js";
-import type { Connectivity } from "../platform/network.js";
+import { browserConnectivity, type Connectivity } from "../platform/network.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useKeyedState } from "../platform/use-keyed-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
@@ -218,7 +218,7 @@ export function useAiRunDetail(options: DetailOptions) {
   const { state, publish, read } = useKeyedState<AiRunDetailState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
   const session = useLatest<SessionCallbacks>({ onUnauthorized: options.onUnauthorized, onConsentRequired: options.onConsentRequired });
-  const connectivity = options.connectivity;
+  const connectivity = options.connectivity ?? browserConnectivity;
 
   const load = useCallback((controller: AbortController) => {
     const signal = controller.signal;
@@ -241,14 +241,16 @@ export function useAiRunDetail(options: DetailOptions) {
         latestRun = { ...latestRun, status: event.status };
         publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: true, refreshing: false });
       };
-      const reSync = async (observationContinues: boolean): Promise<AiRunCursorResetResult> => {
-        const synced = await fetchAiRunRetryingUnavailable(fetch, options.runId, options.organizationId, options.userId, {
-          signal,
-          ...(connectivity ? { connectivity } : {}),
-        });
+      const reSync = async (observationContinues: boolean, keepShownOnFailure = false): Promise<AiRunCursorResetResult> => {
+        const synced = await fetchAiRunRetryingUnavailable(fetch, options.runId, options.organizationId, options.userId, { signal, connectivity });
         if (signal.aborted) return false;
         if (synced.kind !== "ready") {
-          publish(key, { kind: "error", reason: detailError(synced) });
+          const reason = detailError(synced);
+          if (keepShownOnFailure && (reason === "unavailable" || reason === "invalid")) {
+            publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
+            return reason;
+          }
+          publish(key, { kind: "error", reason });
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
@@ -265,13 +267,13 @@ export function useAiRunDetail(options: DetailOptions) {
       const observed = await observeAiRunEvents({
         runId: options.runId,
         signal,
-        ...(connectivity ? { connectivity } : {}),
+        connectivity,
         onEvent: updateFromEvent,
         onCursorReset: () => reSync(true),
       });
       if (signal.aborted) return;
-      if (observed.kind === "terminal" || observed.kind === "exhausted") {
-        const synced = await reSync(false);
+      if (observed.kind === "terminal" || observed.kind === "exhausted" || observed.kind === "aborted") {
+        const synced = await reSync(false, observed.kind !== "terminal");
         if (typeof synced === "string") notifySession(session.current, synced, "detail");
         return;
       }
@@ -280,8 +282,8 @@ export function useAiRunDetail(options: DetailOptions) {
         notifySession(session.current, failure, "detail");
         publish(key, { kind: "error", reason: failure });
       }
-    })().catch((error: unknown) => {
-      if (signal.aborted || isAbortError(error)) return;
+    })().catch(() => {
+      if (signal.aborted) return;
       publish(key, { kind: "error", reason: "invalid" });
     });
   }, [key, options.runId, options.organizationId, options.userId, connectivity, session, publish]);
