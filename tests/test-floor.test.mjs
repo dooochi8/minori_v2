@@ -57,7 +57,7 @@ test("集計行が欠けた出力は読めないものとして扱う", () => {
 test("1回の実行は skip・todo と読めない出力だけを失敗にし、件数の比較は CI result に任せる", () => {
   assert.equal(judgeRun("demo", summaryOf(3)).verdict, "counted");
   assert.equal(isFailing(judgeRun("demo", summaryOf(3))), false);
-  assert.match(explain(judgeRun("demo", summaryOf(3))), /^test-floor: demo の成功 3 件。下限との比較は CI の CI result が、main で最後に通った CI の件数と行う。$/u);
+  assert.match(explain(judgeRun("demo", summaryOf(3))), /^test-floor: demo の成功 3 件。下限との比較は CI の CI result が、取り込み元の main で最後に通った CI の件数と行う。$/u);
   assert.equal(judgeRun("demo", summaryOf(3, { todo: 1 })).verdict, "weakened");
   assert.equal(judgeRun("demo", summaryOf(3, { skipped: 1 }), { spec: "2/3", index: 2, total: 3 }).verdict, "weakened");
   assert.equal(judgeRun("demo", summaryOf(3), { spec: "2/3", index: 2, total: 3 }).verdict, "recorded");
@@ -69,18 +69,23 @@ test("main で最後に通った CI の件数を下回ると失敗し、同じ�
   const below = compareWithBaseline("root", summaryOf(9), baseline);
   assert.equal(below.verdict, "below");
   assert.ok(isFailing(below));
-  assert.match(explain(below), /^✖ test-floor: root の成功 9 件が、main で最後に通った CI（run 42）の 10 件を下回った。テストを消して通さない。.*Test-Count-Decrease: root <減らす件数> <理由>/u);
+  assert.match(explain(below), /^✖ test-floor: root の成功 9 件が、下限にする CI（run 42）の 10 件を下回った。テストを消して通さない。.*Test-Count-Decrease: root <減らす件数> <理由>/u);
   assert.equal(isFailing(compareWithBaseline("root", summaryOf(15), baseline)), false);
 });
 
-test("Test-Count-Decrease で宣言した件数の範囲だけ減らせ、それを超えると失敗する", () => {
-  const decreased = compareWithBaseline("root", summaryOf(8), baseline, 2);
+test("Test-Count-Decrease で宣言した範囲の減少は、人間のラベルがあるときだけ通り、範囲を超えると失敗する", () => {
+  const decreased = compareWithBaseline("root", summaryOf(8), baseline, 2, true);
   assert.equal(decreased.verdict, "decreased");
   assert.equal(isFailing(decreased), false);
-  assert.match(explain(decreased), /宣言した 2 件の範囲で減った。人間の承認が要る/u);
-  const tooMany = compareWithBaseline("root", summaryOf(7), baseline, 2);
+  assert.match(explain(decreased), /宣言した 2 件の範囲で、ラベル test-count-decrease の承認つきで減った/u);
+  const unapproved = compareWithBaseline("root", summaryOf(8), baseline, 2);
+  assert.equal(unapproved.verdict, "decrease-unapproved");
+  assert.ok(isFailing(unapproved));
+  assert.match(explain(unapproved), /^✖ test-floor: .*PR にラベル test-count-decrease がない。/u);
+  const tooMany = compareWithBaseline("root", summaryOf(7), baseline, 2, true);
   assert.equal(tooMany.verdict, "below");
   assert.match(explain(tooMany), /10 件から宣言した 2 件を引いた 8 件を下回った/u);
+  assert.equal(compareWithBaseline("root", summaryOf(10), baseline, 2).verdict, "kept", "宣言しても減らさなければラベルは要らない");
 });
 
 test("コミットの Test-Count-Decrease の行を suite ごとに足し、形の崩れた行を拾う", () => {
@@ -163,7 +168,7 @@ test("--shard は shard の件数を GITHUB_OUTPUT に suite_shard_番号 の名
   const outputPath = outputFile();
   const { code, output } = await runFixture("two-passing.fixture.mjs", { shard: "2/3", outputPath });
   assert.equal(code, 0, output);
-  assert.match(output, /demo の shard 2\/3 で成功 2 件。CI result が合計を main で最後に通った CI の件数と比べる/u);
+  assert.match(output, /demo の shard 2\/3 で成功 2 件。CI result が合計を取り込み元の main で最後に通った CI の件数と比べる/u);
   const [[name, value]] = writtenRecords(outputPath);
   assert.equal(name, "demo_shard_2");
   assert.deepEqual(JSON.parse(value), { shard: "2/3", summary: summaryOf(2) });

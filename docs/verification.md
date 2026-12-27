@@ -17,20 +17,22 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が main で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
-| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`）、CI result（`scripts/ci-result.mjs`） | 各 suite の skip・todo と読めない出力を失敗にし、CI では件数を job output に書く。CI result ジョブが root・API・DB の件数を、`main` で最後に通った CI が artifact `test-counts` に残した件数と比べ、下回れば失敗する。下限のファイルは持たない（HIRANO-550、HIRANO-686。2026-12-28 の本人判断で自動の下限に変えた）。手順は下の「テスト件数の下限」 |
+| 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が、取り込み元の `main` で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`）、CI result（`scripts/ci-result.mjs`） | 各 suite の skip・todo と読めない出力を失敗にし、CI では件数を job output に書く。CI result ジョブが root・API・DB の件数を、取り込み元の `main` で最後に通った CI が artifact `test-counts` に残した件数と比べ、下回れば失敗する（PR と `main` への push の両方）。下限のファイルは持たない（HIRANO-550、HIRANO-686。2026-12-28 の本人判断で自動の下限に変えた）。手順は下の「テスト件数の下限」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
 ### テスト件数の下限
 
-- 下限の出どころ：`main` への push で CI が通ると、CI result ジョブが root・API・DB の成功件数を artifact `test-counts`（`test-counts.json`、保存 90 日）に残す。PR の CI では、CI result ジョブが `main` で最後に通った CI の `test-counts` を読み、各 suite の件数がそれを下回ると失敗する。同じか多ければ通り、その PR がマージされて `main` の CI が通ると、その件数が次の下限になる。下限を手で上げる作業はない。
+- 下限の出どころ：`main` への push で CI が通ると、CI result ジョブが root・API・DB の成功件数を artifact `test-counts`（`test-counts.json`、保存 90 日）に残す。CI result は、試すコミットの第1親（PR ならマージコミットの `main` 側の親、`main` への push ならマージ前の `main`）から祖先を 20 コミットまでたどり、最も近い、push で通った CI の `test-counts` を下限にする。各 suite の件数がそれを下回ると失敗し、同じか多ければ通る。テストを足した PR がマージされて `main` の CI が通ると、その件数が次の下限になる。下限を手で上げる作業はない。
 - どこで比べるか：`pnpm verify` などローカルの `pnpm test:<suite>` は、skip・todo と読めない出力だけを失敗にし、件数を表示する。比べるのは CI result（`main` の必須チェック）だけ。CI の各ジョブは `node scripts/test-floor.mjs` が件数を job output（`root_shard_1`・`api_shard_1〜3`・`db_shard_1`）に書き、API は3つの shard の合計を比べる。件数がそろわないときも失敗にする。
-- `main` への push：比べずに記録だけする。ほかのジョブと CI result の判定が通ったときだけ記録するので、落ちた実行の件数は下限にならない。
-- 記録がないとき：`main` で最後に通った CI に `test-counts` がなければ（この方式を入れる前の `main`）、比べずに通し、そのことを CI result のログに出す。記録が保存期間を過ぎて消えていたら失敗にする。`main` の CI を再実行して記録を作り直す。
-- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、PR のコミットメッセージに `Test-Count-Decrease: <suite> <減らす件数> <理由>`（例 `Test-Count-Decrease: root 2 同じ入力の試験をまとめた`）を書く。CI result は宣言した件数の範囲だけ減るのを通す。宣言のある PR は自動でマージせず、本文に減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。形の崩れた宣言と root・api・db 以外の suite は失敗にする。
-- 直後の PR：宣言して減らした PR のマージ直後、`main` の CI が通るまでは古い件数が下限なので、ほかの PR が「下回った」で落ちることがある。`main` の CI が通った後にその PR の CI を再実行する。
+- `main` への push：PR と同じくマージ前の `main` の記録と比べ、通ったときだけ記録を上げる。落ちた実行の件数は下限にならない。マージの組み合わせで件数が減ったときは、ここで落ちる。
+- 記録がないとき：たどった範囲の通った CI のどれにも `test-counts` がなければ（この方式を入れる前の `main`）、比べずに通し、そのことを CI result のログに出す。最も近い通った CI に記録がなく、それより前の CI にはあるときは、記録が途切れたとして失敗にする。記録が保存期間を過ぎて消えていたときは、比べずに通してログに出す（再実行は30日を過ぎるとできないので、止めない）。
+- 新しい suite：記録にない suite は比べずに記録し、次から下限になる。記録にだけある suite は無視する。
+- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、PR のコミットメッセージに `Test-Count-Decrease: <suite> <減らす件数> <理由>`（例 `Test-Count-Decrease: root 2 同じ入力の試験をまとめた`）を書く。宣言だけでは CI result は落ちる。人間が減らしてよいと判断したら、PR にラベル `test-count-decrease` を付け、CI result のジョブを再実行する。ラベルは人間だけが付け、エージェントは付けない。CI result は、ラベルのある PR で宣言した件数の範囲の減少だけを通す。`main` への push では、マージした PR にラベルがあるときだけ、その PR の宣言を使う。PR 本文には、減った件数、消したテストの名前、理由を書く。テストが落ちる、遅い、環境がないことは理由にしない。形の崩れた宣言と root・api・db 以外の suite は失敗にする。
+- 積み重ねた PR：下の PR を squash でマージした後も、上の PR のコミット一覧には下の PR の元のコミットが残り、その宣言も数える。上の PR は `main` を取り込み直してから宣言を見直す。
+- 読めないとき：GitHub の API を読めなかったときは CI result を失敗にする。一時的な失敗なら CI result のジョブを再実行する。
 - 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
 
 ### 画面のテスト

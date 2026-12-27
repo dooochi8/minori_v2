@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { COUNTS_ARTIFACT, COUNTS_FILE } from "../scripts/ci-result.mjs";
 import { RETAKE_BUDGET_MS } from "../scripts/drive-recording.mjs";
 import { runsDirectory } from "../scripts/verify-app.mjs";
 
@@ -18,10 +19,10 @@ test("CI は PR の毎回の push と main への push で始まる", () => {
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の証跡の保存と CI result の always だけ", () => {
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の証跡の保存と CI result の always と、件数の記録を main の push に限る条件だけ", () => {
   const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
   const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()", "always()"]);
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()", "always()", "${{ success() && github.event_name == 'push' }}"]);
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -76,8 +77,8 @@ test("root と DB は件数を job output で CI result へ渡し、CI result �
   });
   const upload = stepBlock(result, "Upload test counts");
   assert.ok(judge.index < upload.index, "判定が通ったあとにだけ記録を上げる");
-  assert.equal(upload.fields.if, undefined, "判定が落ちたら上げない（既定の success() のまま）");
-  assert.deepEqual(upload.fields.with, { name: "test-counts", path: ".artifacts/test-counts/test-counts.json", "if-no-files-found": "error", "retention-days": "90" });
+  assert.equal(upload.fields.if, "${{ success() && github.event_name == 'push' }}", "判定が通った main への push だけ記録を上げる");
+  assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "90" });
 });
 
 function stepBlock(job, name) {

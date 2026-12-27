@@ -11,6 +11,7 @@ const SUITE_NAME = /^[a-z][a-z0-9-]*$/u;
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"];
 const WHOLE_SUITE = { spec: "1/1", index: 1, total: 1 };
 export const DECREASE_TRAILER = "Test-Count-Decrease";
+export const DECREASE_LABEL = "test-count-decrease";
 const DECREASE_LINE = new RegExp(`^${DECREASE_TRAILER}:(.*)$`, "u");
 const DECREASE_VALUE = /^\s*([a-z][a-z0-9-]*) ([1-9]\d*) (\S.*)$/u;
 
@@ -29,14 +30,15 @@ export function parseSummary(output) {
 const VERDICTS = {
   unreadable: { failing: true, reason: ({ suite }) => `${suite} のテスト件数を出力から読めなかった。node --test の集計行（tests・pass・fail・cancelled・skipped・todo）が出ているか確かめる。` },
   weakened: { failing: true, reason: ({ suite, summary }) => `${suite} で skip ${summary.skipped} 件・todo ${summary.todo} 件が実行されなかった。テストを外して通さない。` },
-  counted: { failing: false, reason: ({ suite, summary }) => `${suite} の成功 ${summary.pass} 件。下限との比較は CI の CI result が、main で最後に通った CI の件数と行う。` },
-  recorded: { failing: false, reason: ({ suite, summary, shard }) => `${suite} の shard ${shard.spec} で成功 ${summary.pass} 件。CI result が合計を main で最後に通った CI の件数と比べる。` },
+  counted: { failing: false, reason: ({ suite, summary }) => `${suite} の成功 ${summary.pass} 件。下限との比較は CI の CI result が、取り込み元の main で最後に通った CI の件数と行う。` },
+  recorded: { failing: false, reason: ({ suite, summary, shard }) => `${suite} の shard ${shard.spec} で成功 ${summary.pass} 件。CI result が合計を取り込み元の main で最後に通った CI の件数と比べる。` },
   "shard-unreadable": { failing: true, reason: ({ suite, names }) => `${suite} の件数を job output（${names.join(", ")}）から読めなかった。値が {"shard":"番号/総数","summary":{...}} の JSON で、名前の番号と shard が合っているか確かめる。` },
   "shards-incomplete": { failing: true, reason: ({ suite, specs }) => `${suite} の件数がそろわない（${specs.join(", ") || "なし"}）。各ジョブが GITHUB_OUTPUT に書いたか、ci.yml の outputs が全 shard を並べているか確かめる。一部の shard だけを再実行すると、前の実行の件数が残らないことがあるので、そのときはワークフロー全体を再実行する。` },
   total: { failing: false, reason: ({ suite, summary }) => `${suite} の成功は合計 ${summary.pass} 件。` },
-  below: { failing: true, reason: ({ suite, summary, limit, allowance, runId }) => `${suite} の成功 ${summary.pass} 件が、main で最後に通った CI（run ${runId}）の ${limit} 件${allowance > 0 ? `から宣言した ${allowance} 件を引いた ${limit - allowance} 件` : ""}を下回った。テストを消して通さない。減らす正当な理由があるなら、docs/verification.md の手順でコミットに ${DECREASE_TRAILER}: ${suite} <減らす件数> <理由> を書き、人間の承認を受ける。` },
-  decreased: { failing: false, reason: ({ suite, summary, limit, allowance, runId }) => `${suite} の成功 ${summary.pass} 件（main で最後に通った CI（run ${runId}）は ${limit} 件）。${DECREASE_TRAILER} で宣言した ${allowance} 件の範囲で減った。人間の承認が要る。` },
-  kept: { failing: false, reason: ({ suite, summary, limit, runId }) => `${suite} の成功 ${summary.pass} 件（main で最後に通った CI（run ${runId}）は ${limit} 件）。` },
+  below: { failing: true, reason: ({ suite, summary, limit, allowance, runId }) => `${suite} の成功 ${summary.pass} 件が、下限にする CI（run ${runId}）の ${limit} 件${allowance > 0 ? `から宣言した ${allowance} 件を引いた ${limit - allowance} 件` : ""}を下回った。テストを消して通さない。減らす正当な理由があるなら、docs/verification.md の手順でコミットに ${DECREASE_TRAILER}: ${suite} <減らす件数> <理由> を書き、人間の承認（ラベル ${DECREASE_LABEL}）を受ける。` },
+  decreased: { failing: false, reason: ({ suite, summary, limit, allowance, runId }) => `${suite} の成功 ${summary.pass} 件（下限にする CI（run ${runId}）は ${limit} 件）。${DECREASE_TRAILER} で宣言した ${allowance} 件の範囲で、ラベル ${DECREASE_LABEL} の承認つきで減った。` },
+  "decrease-unapproved": { failing: true, reason: ({ suite, summary, limit, allowance, runId }) => `${suite} の成功 ${summary.pass} 件は、下限にする CI（run ${runId}）の ${limit} 件から ${DECREASE_TRAILER} で宣言した ${allowance} 件の範囲だが、PR にラベル ${DECREASE_LABEL} がない。減らしてよいかは人間が判断し、承認したらラベルを付けて CI result を再実行する。` },
+  kept: { failing: false, reason: ({ suite, summary, limit, runId }) => `${suite} の成功 ${summary.pass} 件（下限にする CI（run ${runId}）は ${limit} 件）。` },
 };
 
 function inspect(suite, summary) {
@@ -88,12 +90,12 @@ export function totalOf(suite, outputs) {
   return inspect(suite, summary) ?? { verdict: "total", suite, summary };
 }
 
-export function compareWithBaseline(suite, summary, baseline, allowance = 0) {
+export function compareWithBaseline(suite, summary, baseline, allowance = 0, approved = false) {
   const limit = baseline.counts[suite];
   const context = { suite, summary, limit, allowance, runId: baseline.runId };
   if (summary.pass >= limit) return { verdict: "kept", ...context };
-  if (summary.pass >= limit - allowance) return { verdict: "decreased", ...context };
-  return { verdict: "below", ...context };
+  if (summary.pass < limit - allowance) return { verdict: "below", ...context };
+  return { verdict: approved ? "decreased" : "decrease-unapproved", ...context };
 }
 
 export function parseDecreases(messages) {
