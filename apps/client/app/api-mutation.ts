@@ -1,4 +1,4 @@
-import { isPublicApiError } from "@minori/contracts";
+import { CONSENT_REQUIRED_CODE, isPublicApiError } from "@minori/contracts";
 
 import { readBoundedJson } from "./bounded-json.js";
 
@@ -18,4 +18,8 @@ export async function readRejectionCode(
 ): Promise<string | null> {
   const body: unknown = await readBoundedJson(response, limits).catch(() => null);
   return isPublicApiError(body) ? body.code : null;
+}
+
+export function isConsentRequiredCode(code: unknown): boolean {
+  return code === CONSENT_REQUIRED_CODE;
 }

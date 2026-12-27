@@ -5,6 +5,7 @@ import type { ActiveTextShare } from "@minori/contracts";
 import { AiResultMessage, CHOOSE_AI_APP_ACTION } from "../ai-results/components";
 import { featureLabel } from "../ai-results/labels";
 import { ArrivingItem, ArrivingList } from "../arriving-rows";
+import { TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import type { TextResultView } from "@minori/contracts";
 import { LineIcon, featureIconName } from "../line-icon";
@@ -29,9 +30,10 @@ const EXPIRED_COPY = { title: "ログインの有効期限が切れています"
 const LIST_DENIED_COPY = { title: "この園の共有を表示する権限がありません", hint: "現在所属している園の共有だけを表示できます。" };
 
 const ERROR_COPY: { readonly [Subject in SharedArtifactSubject]: { readonly [Reason in SharedArtifactError]: { readonly title: string; readonly hint: string } } } = {
-  list: { unauthorized: EXPIRED_COPY, forbidden: LIST_DENIED_COPY, not_found: LIST_DENIED_COPY, unavailable: UNREACHABLE_COPY, invalid: UNREADABLE_COPY },
+  list: { unauthorized: EXPIRED_COPY, consent_required: TERMS_CONSENT_REQUIRED_COPY, forbidden: LIST_DENIED_COPY, not_found: LIST_DENIED_COPY, unavailable: UNREACHABLE_COPY, invalid: UNREADABLE_COPY },
   detail: {
     unauthorized: EXPIRED_COPY,
+    consent_required: TERMS_CONSENT_REQUIRED_COPY,
     forbidden: { title: "この共有を表示する権限がありません", hint: "解除されたか、公開範囲の外の共有です。一覧から選び直してください。" },
     not_found: { title: "共有が見つからないか、表示する権限がありません", hint: "解除されたか、公開範囲の外の共有です。一覧から選び直してください。" },
     unavailable: UNREACHABLE_COPY,
@@ -146,6 +148,7 @@ function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: 
 function revokeErrorMessage(reason: SharedArtifactRevokeError): string {
   switch (reason) {
     case "unauthorized": return "ログインの有効期限が切れています。再度ログインしてください。";
+    case "consent_required": return TERMS_CONSENT_REQUIRED_MESSAGE;
     case "forbidden":
     case "not_found": return "この共有は解除できません。すでに解除されたか、解除の権限がありません。";
     case "conflict":

@@ -1,11 +1,13 @@
 import { MAX_PNG_BYTES } from "@minori/contracts";
 
 import { isApiIdentifier } from "../api-identifier.js";
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { fetchGardens } from "../garden-model.js";
+import { abortIfRequested } from "../platform/abort.js";
 
 export type UploadPhase = "checking" | "initializing" | "uploading" | "verifying";
-export type UploadFailure = "invalid" | "unauthorized" | "forbidden" | "unavailable" | "expired" | "rejected" | "failed" | "aborted" | "busy";
+export type UploadFailure = "invalid" | "unauthorized" | "consent_required" | "forbidden" | "unavailable" | "expired" | "rejected" | "failed" | "aborted" | "busy";
 export type UploadResult = { readonly kind: "ready"; readonly fileId: string } | { readonly kind: UploadFailure };
 interface Grant { fileId: string; url: string; expiresAt: number }
 export const UPLOAD_RESPONSE_MAX_BYTES = 8192;
@@ -20,13 +22,13 @@ function responseField(value: unknown, key: string): unknown {
 }
 
 
-export function pngSelectionError(file: File): string | null {
-  if (file.size < 1 || file.size > MAX_PNG_BYTES) return "空の画像や5 MiBを超える画像は選べません。";
-  if (file.type !== "image/png" || !/\.png$/iu.test(file.name)) return "PNG形式の画像を選んでください。JPEG・HEICにはまだ対応していません。";
-  if (file.name.length > 256 || /[/\\]/u.test(file.name) || file.name.trim() !== file.name || [...file.name].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) {
-    return "画像のファイル名を短くし、前後の空白を除いてください。";
-  }
-  return null;
+export function isValidUploadName(name: string): boolean {
+  return name.length <= 256 && !/[/\\]/u.test(name) && name.trim() === name &&
+    ![...name].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
+}
+
+export function isUploadablePngFile(file: File): boolean {
+  return file.size >= 1 && file.size <= MAX_PNG_BYTES && file.type === "image/png" && file.name.endsWith(".png") && isValidUploadName(file.name);
 }
 
 function parseGrant(value: unknown, userId: string, organizationId: string, now: number): Grant | null {
@@ -49,7 +51,9 @@ function parseGrant(value: unknown, userId: string, organizationId: string, now:
 
 async function responseFailure(response: Response): Promise<UploadFailure | null> {
   if (response.status === 401) return "unauthorized";
-  if (response.status === 403) return "forbidden";
+  if (response.status === 403) {
+    return isConsentRequiredCode(await readRejectionCode(response, UPLOAD_RESPONSE_LIMITS)) ? "consent_required" : "forbidden";
+  }
   if (response.status === 503) return "unavailable";
   if (response.status === 409) {
     const code = responseField(await readBoundedJson(response, UPLOAD_RESPONSE_LIMITS), "code");
@@ -78,9 +82,9 @@ export function createPngUpload(options: {
   let running = false;
 
   async function checkIdentity(signal: AbortSignal): Promise<UploadFailure | null> {
-    signal.throwIfAborted();
+    abortIfRequested(signal);
     const result = await fetchGardens(request, signal, userId);
-    signal.throwIfAborted();
+    abortIfRequested(signal);
     if (result.kind === "unauthorized" || result.kind === "identity_mismatch") return "unauthorized";
     if (result.kind !== "ready") return "unavailable";
     return result.gardens.some((garden) => garden.id === organizationId) ? null : "forbidden";
@@ -91,10 +95,10 @@ export function createPngUpload(options: {
       if (running) return { kind: "busy" };
       running = true;
       try {
-        signal.throwIfAborted();
-        if (!isApiIdentifier(userId) || !isApiIdentifier(organizationId) || pngSelectionError(file)) return { kind: "invalid" };
+        abortIfRequested(signal);
+        if (!isApiIdentifier(userId) || !isApiIdentifier(organizationId) || !isUploadablePngFile(file)) return { kind: "invalid" };
         const header = new Uint8Array(await file.slice(0, 33).arrayBuffer());
-        signal.throwIfAborted();
+        abortIfRequested(signal);
         if (!passesPngHeaderHintBeforeServerVerification(header)) return { kind: "rejected" };
         onPhase?.("checking");
         const identity = await checkIdentity(signal);
@@ -104,14 +108,14 @@ export function createPngUpload(options: {
           const response = await request(`/api/v1/organizations/${encodeURIComponent(organizationId)}/uploads`, {
             method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
             headers: { "content-type": "application/json", "Idempotency-Key": initializeKey },
-            body: JSON.stringify({ feature_id: "unlimited", filename: `${file.name.slice(0, -4)}.png`, mime_type: "image/png", size_bytes: file.size }),
+            body: JSON.stringify({ feature_id: "unlimited", filename: file.name, mime_type: "image/png", size_bytes: file.size }),
           });
-          signal.throwIfAborted();
+          abortIfRequested(signal);
           const failure = await responseFailure(response);
-          signal.throwIfAborted();
+          abortIfRequested(signal);
           if (failure) return { kind: failure };
           grant = parseGrant(await readBoundedJson(response, UPLOAD_RESPONSE_LIMITS), userId, organizationId, now());
-          signal.throwIfAborted();
+          abortIfRequested(signal);
           if (!grant) return { kind: "invalid" };
         }
         if (!putCompleted) {
@@ -123,7 +127,7 @@ export function createPngUpload(options: {
             method: "PUT", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
             cache: "no-store", signal, headers: { "content-type": "image/png" }, body: file,
           });
-          signal.throwIfAborted();
+          abortIfRequested(signal);
           if (!response.ok) return { kind: grant.expiresAt <= now() ? "expired" : "failed" };
           putCompleted = true;
         }
@@ -134,12 +138,12 @@ export function createPngUpload(options: {
           method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
           headers: { "Idempotency-Key": completeKey },
         });
-        signal.throwIfAborted();
+        abortIfRequested(signal);
         const failure = await responseFailure(response);
-        signal.throwIfAborted();
+        abortIfRequested(signal);
         if (failure) return { kind: failure };
         const value = await readBoundedJson(response, UPLOAD_RESPONSE_LIMITS);
-        signal.throwIfAborted();
+        abortIfRequested(signal);
         if (responseField(value, "file_id") !== grant.fileId || responseField(value, "status") !== "ready") return { kind: "invalid" };
         return { kind: "ready", fileId: grant.fileId };
       } catch {
