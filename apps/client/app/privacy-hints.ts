@@ -35,7 +35,7 @@ const POSTAL_MARKED = /(?:〒|郵便番号[: \t]*)[ \t]*\d{3}-?\d{4}(?![\d-])/gu
 const POSTAL_BARE = new RegExp(`(?<![\\d〒-])${NOT_AFTER_NUMBER_LABEL}\\d{3}-\\d{4}${NOT_QUANTITY_AFTER}`, "gu");
 const ADDRESS_CHOME_BANCHI = new RegExp(`(?:\\p{Script=Han}{1,12}?[都道府県市区町村郡])?${PLACE_STEM}(?:\\d+|[一二三四五六七八九十]+)[ \\t]*(?:丁目|番地|番(?=[ \\t]*\\d+[ \\t]*号))(?:[ \\t]*\\d+[ \\t]*(?:番地|番|号|-))*(?:[ \\t]*\\d+)?`, "gu");
 const ADDRESS_HYPHENATED = new RegExp(`\\p{Script=Han}{1,12}?[都道府県市区町村郡]${PLACE_STEM}\\d+(?:-\\d+){1,2}${NOT_QUANTITY_AFTER}`, "gu");
-const HONORIFIC_NAME = /(?:\p{Script=Han}{1,6}|[ァ-ヶー]{1,8}|[ぁ-ゖ]{1,8})[ \t]?(?:ちゃん|くん|君|さん|さま|様)(?!(?![宅宛])\p{Script=Han})/gu;
+const HONORIFIC_NAME = /(?:\p{Script=Han}{1,6}|[ァ-ヶー]{1,8}|[ぁ-ゖ]{1,8}?)[ \t]?(?:ちゃん|くん|君|さん|さま|様)(?!(?![宅宛])\p{Script=Han})/gu;
 const HONORIFIC = /[ \t]?(?:ちゃん|くん|君|さん|さま|様)$/u;
 const HONORIFIC_INSIDE = /ちゃん|くん|さん|さま/u;
 const PARTICLE = /^[はがをにへとのもやよねっかでだ]$/u;
@@ -53,7 +53,27 @@ const COMMON_HIRAGANA_TAILS = [
   "おかあ", "おとう", "みな", "みんな", "おにい", "おねえ", "おじい", "おばあ", "たく", "おこ", "おきゃく", "おくさ",
   "いもうと", "おとうと", "ごちそう", "おまわり", "おつかれ", "ごくろう", "おせわ", "おひさま", "ほいくえん", "おともだち",
 ];
-const COMMON_HIRAGANA_WORDS = new Set(["かあ", "とう", "にい", "ねえ", "じい", "ばあ", "あか", "くま", "うさぎ", "さる", "かみ", "おう", "ひさま"]);
+const COMMON_HIRAGANA_WORDS = new Set(["かあ", "とう", "にい", "ねえ", "じい", "ばあ", "あか", "かみ", "おう", "ひさま"]);
+const ANIMAL_AND_ROLE_READINGS = new Set([
+  "ぞう", "らいおん", "きりん", "ぱんだ", "ごりら", "こあら", "かんがるー", "かば", "わに", "しまうま", "ちーたー", "とら",
+  "くま", "こぐま", "しか", "こじか", "うさぎ", "さる", "こざる", "たぬき", "こだぬき", "きつね", "りす", "ねずみ", "もぐら",
+  "はりねずみ", "おおかみ", "いぬ", "ねこ", "わん", "わんわん", "にゃん", "にゃんこ", "ぶた", "ひつじ", "やぎ", "ろば", "らくだ",
+  "にわとり", "ひよこ", "あひる", "ぺんぎん", "ふくろう", "からす", "はと", "すずめ", "うぐいす", "かも", "こがも",
+  "いるか", "くじら", "あざらし", "らっこ", "さめ", "たこ", "いか", "かに", "えび", "さかな", "きんぎょ", "めだか",
+  "かめ", "かえる", "おたまじゃくし", "へび", "とかげ", "かたつむり", "ちょう", "ちょうちょ", "はち", "とんぼ",
+  "せみ", "かぶとむし", "くわがた", "てんとうむし", "ばった", "こおろぎ", "ほたる", "だんごむし", "くも", "となかい",
+  "おに", "ひめ", "おうじ", "じょおう", "まじょ", "まほうつかい", "ようせい", "にんじゃ", "かいぞく", "おばけ", "ゆうれい",
+  "かっぱ", "てんぐ", "こびと", "きょうりゅう", "かいじゅう", "ろぼっと", "ゆきだるま", "おつき", "おほし", "たいよう", "にじ",
+]);
+const ANIMAL_READINGS_ALSO_IN_NAMES = new Set(["うま", "うし", "あり"]);
+const ANIMAL_AND_ROLE_KANJI = new Set([
+  "象", "猿", "兎", "狸", "狐", "猫", "犬", "豚", "羊", "鹿", "虎", "獅子", "蛙", "鬼", "魔女", "忍者", "海賊", "妖精",
+  "恐竜", "怪獣", "太陽", "虹",
+]);
+const KATAKANA_TO_HIRAGANA_OFFSET = 0x60;
+const HONORIFIC_PREFIX = /^[おご]/u;
+const WORD_BOUNDARY_BEFORE_ANIMAL = /^[はがをにへとのもやよねかでだな]$/u;
+const ANIMAL_AND_ROLE_PREFIX = /^(?:[おご]|こ(?=.))/u;
 
 function isPhoneNumber(candidate: string): boolean {
   const digits = candidate.replace(/\D/gu, "");
@@ -67,7 +87,27 @@ function longestPhonePrefix(match: RegExpExecArray): string | null {
   return prefix ?? null;
 }
 
+function toHiragana(base: string): string {
+  return base.replace(/[ァ-ヶ]/gu, (char) => String.fromCharCode(char.charCodeAt(0) - KATAKANA_TO_HIRAGANA_OFFSET));
+}
+
+function wordsAfterParticles(base: string, reading: string): readonly string[] {
+  if (!/^[ぁ-ゖ]+$/u.test(base)) return [reading];
+  const afterParticles = [...reading].flatMap((char, index) => (WORD_BOUNDARY_BEFORE_ANIMAL.test(char) ? [reading.slice(index + 1)] : []));
+  return [reading, ...afterParticles.filter((word) => word.length > 0)];
+}
+
+function isAnimalOrRole(base: string): boolean {
+  if (ANIMAL_AND_ROLE_KANJI.has(base)) return true;
+  const reading = toHiragana(base);
+  if (ANIMAL_READINGS_ALSO_IN_NAMES.has(reading.replace(HONORIFIC_PREFIX, ""))) return true;
+  return wordsAfterParticles(base, reading)
+    .flatMap((word) => [word, word.replace(ANIMAL_AND_ROLE_PREFIX, "")])
+    .some((word) => ANIMAL_AND_ROLE_READINGS.has(word));
+}
+
 function isCommonNounBase(base: string, honorific: string): boolean {
+  if (isAnimalOrRole(base)) return true;
   if (COMMON_KANJI_BASES.has(base) || COMMON_KATAKANA_BASES.has(base) || NAME_UNLIKELY_LAST_KANJI.test(base)) return true;
   return honorific === "様" && COMPOUND_WORDS_ENDING_IN_SAMA.has(base);
 }
