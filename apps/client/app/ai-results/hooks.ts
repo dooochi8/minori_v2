@@ -204,7 +204,6 @@ function observationFailure(result: AiRunObservationResult): AiRunPageError | nu
     case "consent_required":
     case "forbidden":
     case "not_found":
-    case "unavailable":
     case "identity_mismatch":
     case "invalid":
       return result.kind;
@@ -241,16 +240,15 @@ export function useAiRunDetail(options: DetailOptions) {
         latestRun = { ...latestRun, status: event.status };
         publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: true, refreshing: false });
       };
-      const reSync = async (observationContinues: boolean, keepShownOnFailure = false): Promise<AiRunCursorResetResult> => {
+      const stopObserving = () => {
+        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
+      };
+      const reSync = async (reason: "cursor_reset" | "terminal" | "gave_up"): Promise<AiRunCursorResetResult> => {
         const synced = await fetchAiRunRetryingUnavailable(fetch, options.runId, options.organizationId, options.userId, { signal, connectivity });
         if (signal.aborted) return false;
         if (synced.kind !== "ready") {
-          const reason = detailError(synced);
-          if (keepShownOnFailure && (reason === "unavailable" || reason === "invalid")) {
-            publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
-            return reason;
-          }
-          publish(key, { kind: "error", reason });
+          if (synced.kind === "unavailable" && reason !== "terminal") stopObserving();
+          else publish(key, { kind: "error", reason: detailError(synced) });
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
@@ -259,7 +257,7 @@ export function useAiRunDetail(options: DetailOptions) {
           kind: "ready",
           run: latestRun,
           detail: latestDetail,
-          observing: observationContinues && !isTerminalAiRunStatus(latestRun.status),
+          observing: reason === "cursor_reset" && !isTerminalAiRunStatus(latestRun.status),
           refreshing: false,
         });
         return true;
@@ -269,12 +267,16 @@ export function useAiRunDetail(options: DetailOptions) {
         signal,
         connectivity,
         onEvent: updateFromEvent,
-        onCursorReset: () => reSync(true),
+        onCursorReset: () => reSync("cursor_reset"),
       });
       if (signal.aborted) return;
       if (observed.kind === "terminal" || observed.kind === "exhausted" || observed.kind === "aborted") {
-        const synced = await reSync(false, observed.kind !== "terminal");
+        const synced = await reSync(observed.kind === "terminal" ? "terminal" : "gave_up");
         if (typeof synced === "string") notifySession(session.current, synced, "detail");
+        return;
+      }
+      if (observed.kind === "unavailable") {
+        stopObserving();
         return;
       }
       const failure = observationFailure(observed);

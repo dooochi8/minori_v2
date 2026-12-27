@@ -430,6 +430,23 @@ test("409 で cursor を戻しても新しいイベントが届かないまま�
   assert.equal(calls, AI_RUN_SSE_MAX_CURSOR_RESETS + 1);
 });
 
+test("409 の間に新しいイベントが届けば数え直し、合計が上限を超えても終端まで続ける", async () => {
+  let resets = 0;
+  let calls = 0;
+  const observed = await observeAiRunEvents({
+    runId: "run-1",
+    connectivity: fakeConnectivity(),
+    request: async () => {
+      calls += 1;
+      if (calls > 8) return sseResponse(COMPLETED);
+      return calls % 2 === 1 ? new Response("", { status: 409 }) : sseResponse(ACCEPTED);
+    },
+    onCursorReset: async () => { resets += 1; return true; },
+  });
+  assert.deepEqual(observed, { kind: "terminal", lastSequence: 2 });
+  assert.equal(resets, 4);
+});
+
 test("再接続の待ちや本文の読み取りを中断すると aborted で止まり、範囲外の上限は受け付けない", async () => {
   const controller = new AbortController();
   const observed = await observeAiRunEvents({

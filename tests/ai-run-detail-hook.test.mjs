@@ -216,6 +216,7 @@ test("再接続が尽きた後の確認の GET が通信の失敗でも、表示
   const server = stubFetch({
     run: (call) => {
       if (call === 1) return runBody("running");
+      if (call === 2) throw new DOMException("aborted by agent", "AbortError");
       throw new TypeError("Failed to fetch");
     },
     events: () => new Response("", { status: 503 }),
@@ -227,6 +228,60 @@ test("再接続が尽きた後の確認の GET が通信の失敗でも、表示
     assert.equal(ended.run.status, "running");
     assert.equal(server.calls.events, AI_RUN_SSE_MAX_IDLE_RECONNECTS + 1);
     assert.equal(server.calls.run, 1 + AI_RUN_FETCH_MAX_RETRIES + 1);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("409 の後の確認の GET が通信の失敗でも、表示中の実行を残して observing: false にする", async () => {
+  const server = stubFetch({
+    run: (call) => {
+      if (call === 1) return runBody("running");
+      throw new TypeError("Failed to fetch");
+    },
+    events: () => new Response("", { status: 409 }),
+  });
+  const view = await mountDetail();
+  try {
+    const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.observing));
+    assert.equal(ended.kind, "ready");
+    assert.equal(ended.run.status, "running");
+    assert.equal(server.calls.events, 1);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("409 や観測の終わりの後の確認の GET が 401 なら、エラーにしてログインの確認を1回だけ呼ぶ", async () => {
+  const endings = [
+    ["409", () => new Response("", { status: 409 })],
+    ["終端", () => sse([{ sequence: 1, type: "completed", status: "succeeded" }])],
+    ["上限", () => sse([])],
+  ];
+  for (const [name, events] of endings) {
+    let unauthorized = 0;
+    const server = stubFetch({ run: (call) => call === 1 ? runBody("running") : new Response("", { status: 401 }), events });
+    const view = await mountDetail({ onUnauthorized: () => { unauthorized += 1; } });
+    try {
+      const state = await waitUntil(view, (current) => current.kind === "error");
+      assert.deepEqual(state, { kind: "error", reason: "unauthorized" }, name);
+      assert.equal(unauthorized, 1, name);
+      assert.equal(server.calls.run, 2, name);
+    } finally {
+      await view.unmount();
+      server.restore();
+    }
+  }
+});
+
+test("観測の終わりの確認の GET が恒久的な失敗なら、エラーにして隠さない", async () => {
+  const server = stubFetch({ run: (call) => call === 1 ? runBody("running") : new Response("", { status: 500 }), events: () => sse([]) });
+  const view = await mountDetail();
+  try {
+    const state = await waitUntil(view, (current) => current.kind === "error");
+    assert.deepEqual(state, { kind: "error", reason: "invalid" });
   } finally {
     await view.unmount();
     server.restore();

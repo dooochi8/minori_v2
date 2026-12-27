@@ -48,6 +48,7 @@ async function observe({ log, steps, after, maxIdleReconnects }) {
   const cursors = [];
   const resumePoints = [];
   const delivered = [];
+  let lastDelivery = 0;
   let offline = false;
   const observed = await observeAiRunEvents({
     runId: RUN_ID,
@@ -62,10 +63,13 @@ async function observe({ log, steps, after, maxIdleReconnects }) {
       const published = log.slice(0, Math.max(step.published ?? log.length, cursor));
       return answer(step, published.slice(cursor));
     },
-    onEvent: (event) => delivered.push(event.sequence),
+    onEvent: (event) => {
+      delivered.push(event.sequence);
+      lastDelivery = cursors.length;
+    },
   });
   assert.deepEqual(cursors, resumePoints, "最後に受け取ったイベントの続きから再接続する");
-  return { observed, delivered, requests: cursors.length };
+  return { observed, delivered, requests: cursors.length, idleRequests: cursors.length - lastDelivery };
 }
 
 const chunkSize = fc.integer({ min: 1, max: 200 });
@@ -94,17 +98,17 @@ test("どんな順の切断・拒否・途中終了のあとでも、通信が�
   ), fuzzOptions({ numRuns: 300 }));
 });
 
-test("オンラインのまま終わらない実行は、どんな切断が続いても新しいイベントのない再接続の上限で必ず止まる", async () => {
+test("オンラインのまま終わらない実行は、どんな切断が続いても新しいイベントのない再接続の上限ちょうどで止まる", async () => {
   await fc.assert(fc.asyncProperty(
     fc.integer({ min: 0, max: 6 }),
     fc.integer({ min: 0, max: 5 }),
     fc.array(transientStep.map((step) => ({ ...step, offline: false })), { maxLength: 60 }),
     async (statusEvents, maxIdleReconnects, steps) => {
       const log = eventLog(statusEvents, TERMINALS[0]).slice(0, -1);
-      const { observed, delivered, requests } = await observe({ log, steps, after: HEALTHY, maxIdleReconnects });
+      const { observed, delivered, idleRequests } = await observe({ log, steps, after: HEALTHY, maxIdleReconnects });
       assert.deepEqual(observed, { kind: "exhausted", lastSequence: delivered.length });
       assert.deepEqual(delivered, log.slice(0, delivered.length).map((event) => event.sequence));
-      assert.ok(requests <= (delivered.length + 1) * (maxIdleReconnects + 1), `${requests} 回`);
+      assert.equal(idleRequests, maxIdleReconnects + 1);
     },
   ), fuzzOptions({ numRuns: 300 }));
 });

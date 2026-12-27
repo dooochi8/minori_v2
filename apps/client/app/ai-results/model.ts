@@ -2,7 +2,6 @@ import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunIn
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
-import { isAbortError } from "../platform/abort.js";
 import { browserConnectivity, type Connectivity } from "../platform/network.js";
 
 export const AI_RUN_HISTORY_LIMIT = 20;
@@ -607,7 +606,7 @@ export async function fetchAiRun(
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    if (signal?.aborted) throw error;
     return { kind: "unavailable" };
   }
   try {
@@ -620,7 +619,7 @@ export async function fetchAiRun(
     const detail = parseAiRunDetail(body);
     return detail === null ? { kind: "invalid" } : { kind: "ready", run, detail };
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    if (signal?.aborted) throw error;
     return error instanceof TypeError ? { kind: "unavailable" } : { kind: "invalid" };
   }
 }
