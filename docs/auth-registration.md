@@ -72,13 +72,42 @@ Session Cookieの最大期間は初回認証から30日で、Better Authのrolli
 
 Sessionの確認そのものに失敗したとき（Better Authのhandlerが成功以外を返す。D1の障害など）は、未ログインと区別して503 `SESSION_UNAVAILABLE`を返し、Cookieは消さない。get-session、activity、revoke-all、二要素の各入口、`/api/auth/organization/*`、`/api/v1`の保護APIは同じ503になる。同意API（`/api/v1/consents`配下）だけは自前の503 `CONSENT_UNAVAILABLE`を返す（HIRANO-674）。
 
-ログインと全端末ログアウトでも、Better Authのhandlerが5xxを返したとき（D1の障害など）は認証情報の誤りと区別して503を返し、Cookieは発行も消去もしない。sign-inは503 `SIGN_IN_UNAVAILABLE`（Sessionを作らない）、revoke-allのパスワード再照合は503 `REAUTHENTICATION_UNAVAILABLE`（Sessionを消さない）を返す。sign-inの上流が成功でも応答本文を読めないときは、同じ503 `SIGN_IN_UNAVAILABLE`にする。パスワードの誤りは従来どおりsign-inが401 `SIGN_IN_REJECTED`（未確認は403）、revoke-allが403 `REAUTHENTICATION_FAILED`のままである。流量制限（429）の扱いはHIRANO-678で確かめる（HIRANO-800）。
+ログインと全端末ログアウトでも、Better Authのhandlerが5xxを返したとき（D1の障害など）は認証情報の誤りと区別して503を返し、Cookieは発行も消去もしない。sign-inは503 `SIGN_IN_UNAVAILABLE`（Sessionを作らない）、revoke-allのパスワード再照合は503 `REAUTHENTICATION_UNAVAILABLE`（Sessionを消さない）を返す。sign-inの上流が成功でも応答本文を読めないときは、同じ503 `SIGN_IN_UNAVAILABLE`にする。パスワードの誤りは従来どおりsign-inが401 `SIGN_IN_REJECTED`（未確認は403）、revoke-allが403 `REAUTHENTICATION_FAILED`のままである。Better Authの流量制限（429）はsign-inでは401 `SIGN_IN_REJECTED`になる（HIRANO-800、下の「Better Authの流量制限」）。
 
 `POST /api/auth/revoke-all`は、Sessionの作成時刻に基づく任意のfreshness時間を認可根拠にせず、現在のcredential passwordをその場で再照合した場合だけ同一userの全Sessionを削除する。単端末ログアウトと全端末失効はCookieも期限切れにする。Cookie cacheは有効化せず、DB削除後の旧Cookie再利用を拒否する。
 
 アカウント停止・削除状態はメール確認と別の正本である。sign-in、get-session、activity、revoke-allと保護APIは`user_account_states`を毎回確認し、状態行の欠損・`suspended`・`deleted`をfail-closedに拒否する。新規userだけはDB triggerが同じINSERT transaction内で`active`を初期化する。ログイン時の自己修復や既存userの暗黙active化は行わず、inactive検出時は同一userのSessionを全削除する。
 
 将来アカウントを`suspended`または`deleted`へ遷移させるwriterを追加する際は、状態遷移と対象userの全Session削除を同じtransactionで原子的に実行することを統合Gateとする。現時点ではその公開writerを実装しない。
+
+### Better Authの流量制限
+
+Better Auth 1.7.5は、自分の`handler`に来た要求の回数を数える流量制限を持つ。上の「送信回数制限」（D1）とは別の仕組みで、Workerのisolateごとのメモリで数える（HIRANO-817）。
+
+- **効く条件**：Workerの実行時の`process.env.NODE_ENV`が`production`のときだけ効く。`wrangler.dev.jsonc`と`wrangler.production.jsonc`はどちらも`NODE_ENV`を設定していない。`wrangler deploy --dry-run`で作ったdevelopmentのbundleをworkerdで動かすと`NODE_ENV`は未設定で、制限は効かなかった（2026-12-27 JST）。deployした環境では未確認で、下の手順で確かめる。
+- **Session確認は対象外**：保護APIは要求のたびに内部で`/get-session`を呼ぶ。Session tokenは推測で当てられないので、`customRules`で制限から外す。
+- **枠は送信元IPごと**：`CF-Connecting-IP`だけを使い、`X-Forwarded-For`などは読まない。ログイン（`/sign-in/*`）と2段階認証（`/two-factor/*`）は、同じIPと入口ごとに3回までで、最後に通した要求から10秒あくと数え直す。IPv6は/64で1つに数える。値がないときは1つの枠を共有する。
+- **IPは保存しない**：制限のためにBetter Authへ渡した送信元IPがSessionの行に残らないよう、`session.ip_address`は常に空（NULL）にする。
+
+直す前（main `a1d22b2`）と直した後のbundleをworkerdで動かした結果（5つのIPから順に`get-session`を130回）。
+
+| `NODE_ENV` | 直す前 | 直した後 |
+|---|---|---|
+| 未設定（今の設定） | 200が130回 | 200が130回 |
+| `production` | 200が100回、503が30回 | 200が130回 |
+
+deployした環境で制限が効いているかは、Cookieなしで2段階認証の確認を30回続けて呼ぶと分かる。データは書き込まない。
+
+```sh
+URL="https://minori-v2-dev.<account-subdomain>.workers.dev"
+for i in $(seq 1 30); do
+  curl -s -X POST -H "origin: $URL" -H "content-type: application/json" -d '{"code":"123456"}' \
+    -w ' %{http_code}\n' "$URL/api/auth/two-factor/verify-totp"
+done | sort | uniq -c
+```
+
+- `401 TWO_FACTOR_CHALLENGE_EXPIRED`が30回：制限は効いていない。
+- `503 TWO_FACTOR_UNAVAILABLE`が混じる：制限が効いている。HIRANO-817より前のWorkerでは、`503 SESSION_UNAVAILABLE`が混じることもある。
 
 ### ローカル受入記録
 
