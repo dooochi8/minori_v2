@@ -11,6 +11,7 @@ const { createRoot } = await import("../apps/client/node_modules/react-dom/clien
 const platform = "../apps/client/dist/types/app/platform";
 const { scheduleAfter, waitFor } = await import(`${platform}/scheduler.js`);
 const { browserConnectivity } = await import(`${platform}/network.js`);
+const { runFrames } = await import(`${platform}/frame-loop.js`);
 const { useLatest } = await import(`${platform}/use-latest.js`);
 const { useBeforeUnloadPrompt } = await import(`${platform}/use-before-unload-prompt.js`);
 const { useModalDialog } = await import(`${platform}/use-modal-dialog.js`);
@@ -80,6 +81,68 @@ test("waitForは時間経過でtrue、中断でfalseを返し、中断済みな�
   assert.equal(await aborted, false);
 
   assert.equal(await waitFor(200, AbortSignal.abort()), false);
+});
+
+function manualFrames() {
+  const pending = new Map();
+  let handles = 0;
+  return {
+    pending,
+    clock: {
+      request: (onFrame) => {
+        handles += 1;
+        pending.set(handles, onFrame);
+        return handles;
+      },
+      cancel: (handle) => { pending.delete(handle); },
+    },
+    advanceTo(now) {
+      const frames = [...pending.values()];
+      pending.clear();
+      for (const onFrame of frames) onFrame(now);
+    },
+  };
+}
+
+test("runFramesは最初のコマを0として経過時間を渡し、stopで次のコマを頼まない", () => {
+  const frames = manualFrames();
+  const elapsed = [];
+  runFrames((ms) => {
+    elapsed.push(ms);
+    return ms < 32 ? "continue" : "stop";
+  }, frames.clock);
+  for (const now of [1000, 1016, 1032, 1048]) frames.advanceTo(now);
+  assert.deepEqual(elapsed, [0, 16, 32]);
+  assert.equal(frames.pending.size, 0);
+});
+
+test("runFramesは取り消すと次のコマを呼ばず、コマの途中の取り消しでも続けない", () => {
+  const between = manualFrames();
+  let calls = 0;
+  const cancel = runFrames(() => { calls += 1; return "continue"; }, between.clock);
+  between.advanceTo(0);
+  cancel();
+  between.advanceTo(16);
+  assert.equal(calls, 1);
+
+  const during = manualFrames();
+  const cancelDuring = runFrames(() => { cancelDuring(); return "continue"; }, during.clock);
+  during.advanceTo(0);
+  assert.equal(during.pending.size, 0);
+});
+
+test("runFramesは指定がなければブラウザのrequestAnimationFrameを使う", (t) => {
+  const frames = manualFrames();
+  window.requestAnimationFrame = frames.clock.request;
+  window.cancelAnimationFrame = frames.clock.cancel;
+  t.after(() => {
+    delete window.requestAnimationFrame;
+    delete window.cancelAnimationFrame;
+  });
+  const cancel = runFrames(() => "continue");
+  assert.equal(frames.pending.size, 1);
+  cancel();
+  assert.equal(frames.pending.size, 0);
 });
 
 function withBrowserNetwork(t, onLine) {
