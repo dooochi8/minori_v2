@@ -362,6 +362,33 @@
 | 2026-12-27 | HIRANO-792 | untested-branch | 時計が戻って前の時間帯の時刻で届いた送信を断る分岐と Retry-After に試験がなかった（thermos と Opus のレビュー）。断ること・件数と回数の行が変わらないこと・Retry-After が3600を超えないことを試験した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-792 | docs-claims-unverified-behavior | 利用者ごとの HMAC の行を足したのに、app-store-listing・06・tenant-isolation の説明が「利用者に結び付かない」のままだった（thermos と Opus のレビュー） | ルール化待ち HIRANO-724 |
 | 2026-12-27 | HIRANO-792 | bundled-scheduled-task | 2つの表の消去を1つの定時処理の名前にまとめ、片方の失敗がもう片方を止め、ログでどちらか分からなかった（thermos と Opus のレビュー）。retention.client_error_report_limits に分けた | 記録 |
+| 2026-12-27 | HIRANO-780 | measurement-window-leak | SSE 切断の測定で、切断が効いたかと cursor 再利用の判定に、再取得ボタンを押した後の接続とページの失敗が混ざっていた（Opus レビュー） | 一回限り |
+| 2026-12-27 | HIRANO-780 | underspecified-verdict-rules | SSE 切断の測定が、一部のパターンや1回だけ回したときも合格と書いていた（Opus レビュー） | 文章のみ: 判定に要る母数は測定ごとに違い、型や lint で一般に書けない |
+| 2026-12-27 | HIRANO-780 | teardown-before-handle | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
+| 2026-12-27 | HIRANO-780 | secret-literal | 検証の文書に開発環境の固定 URL（アカウントのサブドメインを含む workers.dev）を書き、既存の public-repo-hygiene の試験が止めた | ルール化 #396 |
+| 2026-12-27 | HIRANO-780 | fault-injector-drops-data | SSE 切断の中継が、frame を書いた直後に接続を閉じていたため、Chromium が届いた frame をページに渡さないことがあり、クライアントの cursor の誤りに見えていた（HIRANO-804 の測り直し）。閉じる前に 50ms 置き、間隔を見る試験を足した | 一回限り |
+| 2026-12-27 | HIRANO-793 | vacuous-test | 作成画面が同意の画面に切り替わらないことの試験で、get-session がいつもログイン済みを返し、Session を確かめ直しても通る形だった（Opus のレビュー役）。機能一覧の後は get-session も同意待ちを返す形に直した。フックに確かめ直しを足した変異で画像2件・メール1件が落ち、外すと通る（修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
+| 2026-12-27 | HIRANO-793 | untested-branch | 製作・劇・要録の作成画面の同意待ちの文言と、AI 結果の整理で Session を確かめ直す分岐に試験がなかった（thermos のバグ担当と Opus のレビュー役）。文言の表と通知の表の試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-793 | conflated-state-kinds | ホームで、機能一覧の同意待ちを「AI Appの状態を確認できません」という取得の失敗に寄せていた（Opus のレビュー役）。同意が必要という案内に分けた | ルール化待ち HIRANO-728 |
+| 2026-12-27 | HIRANO-793 | mode-flag-scatter | 文章の利用可否を3つの真偽値に分けて返し、作成画面4つの7か所で三項の連鎖を1段ずつ深くした（thermos の保守性担当）。1つの和型で返し、文言は satisfies Record の表から引くようにした | 文章のみ: どの状態を1つの値にまとめるかは設計の判断が要り機械化できない。状態が増えたときの文言の漏れは表の型が止める |
+| 2026-12-27 | HIRANO-793 | unconstrained-option-type | useFeatureAvailability の onConsentRequired を省略でき、新しい呼び出し元が同意待ちを黙って無視しても型が止めなかった（Opus のレビュー役）。必須にし、作成画面は null を明示するようにした | 文章のみ: 省略してよい引数かは API ごとの判断で、lint では見分けられない |
+| 2026-12-27 | HIRANO-805 | vacuous-test | 招待の試験が「所属する園がありません」の札だけを見ていて、園の一覧の読み直しに失敗して別の札が出ても通った（Opus のレビュー）。3種類の札がどれも出ないことを見る形にし、読み直しを 500 にする変異で、元の判定は3件とも通り、直した判定は2件落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2026-12-27 | HIRANO-805 | vacuous-test | drive の参加済みの判定が、同じ画面での1回目の受け入れの読み直しで先に札が消えるため、already_member の読み直しを消しても通る形だった（Opus の再レビュー）。別のタブで受け入れてから古い画面で受け入れ直す形にし、already_member の1行だけを消すと落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2026-12-27 | HIRANO-805 | captured-callback | 受け入れの応答を待つ間に画面が描き直されると、押した時点の古い通知の関数を呼ぶ形だった（Opus のレビュー）。同じファイルのほかの hook と同じ useLatest で、呼ぶ時点の関数を参照する | 記録 |
+| 2026-12-27 | HIRANO-805 | cleanup-skipped | 試験が差し替えた window の location と history を戻さず、drive の別のタブは途中で失敗すると閉じなかった（Opus のレビュー）。どちらも finally で戻す | 記録 |
+| 2026-12-27 | HIRANO-595 | dismiss-before-release | 起動演出を指が触れた瞬間に閉じたため、200ms より長いタップでは離した指の click が下の「ログイン」に届いた（Opus と thermos のレビュー）。click で閉じる形にし、350ms 触れて離す drive の手順が修正前に失敗・修正後に通過を確認 | 記録 |
+| 2026-12-27 | HIRANO-595 | untested-branch | 重なった瞬間に真ん中の実が光る描画、描く準備の例外、マークの画像が読めないときの分岐に試験がなかった（thermos と Opus のレビュー）。3つとも試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-595 | docs-claims-unverified-behavior | verify の説明が、強制終了の5.9秒と動きを減らす設定の200msを、退場の時間やマークを見せる時間と区別せずに書いていた（Opus のレビュー） | ルール化待ち HIRANO-724 |
+| 2026-12-27 | HIRANO-804 | dead-end-state | AI 結果の観測が、画面の中断ではない AbortError で終わると何も表示を変えず、「状態を確認中」のまま再取得のボタンも出なかった（thermos と Opus のレビュー）。中断は画面の signal だけで判断して通信の失敗として再接続し、観測が終わる経路はすべて確認の GET を通す形にした。試験を足した | 文章のみ: どの終わり方に次の操作が要るかは画面ごとの判断が要り、静的に見つけられない。終わり方ごとの表示を hook の試験で確かめる |
+| 2026-12-27 | HIRANO-804 | retry-offered-for-permanent-rejection | 再接続の上限を延ばしたとき、直らない 500 と、cursor を戻しても続く 409 まで約3分くり返す形にした（Opus のレビュー）。再接続は通信の失敗と 502・503・504 に絞り、409 は続けて3回で止め、それぞれ試験を足した | 文章のみ: どの応答が待てば直るかは API の意味で決まり、静的に判定できない。待てば直る status を1つの集合に置いて SSE と GET で使う |
+| 2026-12-27 | HIRANO-804 | infinite-animation-finished | drive の motion-entrance が、本文の中のすべての動きに finish() を呼び、ホームの履歴の読み込みが長いと、終わらない skeleton の光まで対象にして InvalidStateError で落ちた（CI で1回）。履歴の応答を8秒遅らせて同じ失敗を再現し、終わりのある動きだけを対象にして通ることを確かめた | 一回限り |
+| 2026-12-27 | HIRANO-816 | tight-deadline-on-real-storage | /api/health の「D1 が止まる」試験が、上限を 50ms に縮めたまま本物の R2 にも問い合わせ、遅い CI で R2 まで unreachable になった（main の CI で1回）。CPU を取り合う条件では R2 の応答が 107〜230ms かかり 24回中24回失敗。時計を手で進め、止まる側も答える側も試験の中で作る形にし、同じ負荷で 24回中0回。本物の D1・R2 に届くかどうかの結果を見る試験は setTimeout を止めて上限が来ないようにし、上限を縮める引数 deadlineMs は消した | 記録 |
+| 2026-12-27 | HIRANO-816 | await-before-assert | 直した試験が、本番の上限を延ばすと失敗せず応答を待ち続けた（thermos のレビュー）。応答を待つ前にログを確かめる形にし、上限 3.001秒と上限なしの変異で、試験名つきで失敗することを確かめた | 記録 |
+| 2026-12-27 | HIRANO-817 | docs-claims-unverified-behavior | 流量制限の説明で、枠を IP ごとに分けたことの代償（同じ IP の共有、多数の IP からの総当たり）と登録・再送などの上限を書かず、確かめ方の「30回とも 401 なら効いていない」を言い切っていた（thermos 2本と Opus のレビュー）。入口ごとの表と限界を書き、「可能性が高い」に直した | ルール化待ち HIRANO-724 |
+| 2026-12-27 | HIRANO-817 | vacuous-test | 総当たりと転送ヘッダーの試験に、正しいパスワードで入れる対照がなく、全員が1つの枠を共有する形に壊しても通った（thermos の保守性担当）。別の IP からのログインを最後に確かめる形にし、全員で共有する変異で、修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2026-12-27 | HIRANO-817 | untested-branch | 送信元 IP のヘッダーがない要求の扱いを文書に書いたのに試験がなかった（thermos の保守性担当）。転送ヘッダーを毎回変えても1つの枠で止まる試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-817 | property-options-bypassed | 新しいプロパティが fuzzOptions を使わず、FUZZ_RUNS と FUZZ_SEED が効かなかった（thermos の保守性担当）。使う形にし、500回に増やしても送信元 IP が有効な値のままになるようにした | 記録 |
+| 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う | ルール化待ち HIRANO-729 |
 
 ## 集計できていない範囲
 

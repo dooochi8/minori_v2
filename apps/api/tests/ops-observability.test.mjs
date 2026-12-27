@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { HEALTH_CONTRACT_VERSION, createHealthResponse, isHealthResponse } from "@minori/contracts";
 
@@ -7,6 +8,7 @@ import worker from "../dist/index.js";
 import { createHealthChecker } from "../dist/transport/health/check.js";
 import { runScheduledTasks } from "../dist/transport/scheduled-run.js";
 import { failingQueries, withOverrides } from "./helpers/failing-bindings.mjs";
+import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
@@ -43,6 +45,23 @@ async function health(env) {
   return { status: response.status, headers: response.headers, body: await response.json() };
 }
 
+function assertUnavailable({ status, headers, body }, broken) {
+  assert.equal(status, 503);
+  assert.equal(headers.get("cache-control"), "no-store");
+  assert.equal(headers.get("retry-after"), "10");
+  assert.deepEqual(body, {
+    service: "api",
+    status: "unavailable",
+    version: HEALTH_CONTRACT_VERSION,
+    checks: { database: broken.includes("database") ? "unreachable" : "ok", files: broken.includes("files") ? "unreachable" : "ok" },
+  });
+  assert.equal(isHealthResponse(body), true);
+}
+
+function assertFailureLogs(logs, broken) {
+  assert.deepEqual(logs.map(({ level, entry }) => [level, entry.event, entry.dependency]), broken.map((dependency) => ["error", "health_check_failed", dependency]));
+}
+
 async function bucketKeys(bucket) {
   return (await bucket.list()).objects.map((object) => object.key);
 }
@@ -51,7 +70,7 @@ test("/api/health：D1 と R2 の両方に届くときは 200 で、両方 ok �
   const { database, bucket } = await createMigratedLocalStorage(t, "health-ok");
   const logs = captureLogs(t);
   const before = await bucketKeys(bucket);
-  const observed = await health({ DB: database, FILES: bucket });
+  const observed = await withSetTimeoutHeld(t, () => health({ DB: database, FILES: bucket }));
   assert.equal(observed.status, 200);
   assert.equal(observed.headers.get("cache-control"), "no-store");
   assert.deepEqual(observed.body, { service: "api", status: "ok", version: HEALTH_CONTRACT_VERSION, checks: { database: "ok", files: "ok" } });
@@ -70,21 +89,12 @@ for (const { name, broken } of UNREACHABLE_CASES) {
   test(`/api/health：${name}ときは 503 で、届かない先を unreachable と返し、失敗のログを先ごとに1行出す`, async (t) => {
     const { database, bucket } = await createMigratedLocalStorage(t, "health-unreachable");
     const logs = captureLogs(t);
-    const observed = await health({
+    const observed = await withSetTimeoutHeld(t, () => health({
       DB: broken.includes("database") ? unreachableDatabase(database) : database,
       FILES: broken.includes("files") ? unreachableBucket(bucket) : bucket,
-    });
-    assert.equal(observed.status, 503);
-    assert.equal(observed.headers.get("cache-control"), "no-store");
-    assert.equal(observed.headers.get("retry-after"), "10");
-    assert.deepEqual(observed.body, {
-      service: "api",
-      status: "unavailable",
-      version: HEALTH_CONTRACT_VERSION,
-      checks: { database: broken.includes("database") ? "unreachable" : "ok", files: broken.includes("files") ? "unreachable" : "ok" },
-    });
-    assert.equal(isHealthResponse(observed.body), true);
-    assert.deepEqual(logs.map(({ level, entry }) => [level, entry.event, entry.dependency]), broken.map((dependency) => ["error", "health_check_failed", dependency]));
+    }));
+    assertUnavailable(observed, broken);
+    assertFailureLogs(logs, broken);
     assert.ok(logs.every(({ entry }) => typeof entry.error === "string" && entry.error.length > 0));
   });
 }
@@ -96,18 +106,33 @@ test("/api/health：D1・R2 の binding がない Worker でも例外で 500 に
   assert.deepEqual(observed.body.checks, { database: "unreachable", files: "unreachable" });
 });
 
-test("死活確認：D1 が応答しないまま止まっても、時間の上限で unreachable にして返す", async (t) => {
-  const { database, bucket } = await createMigratedLocalStorage(t, "health-hang");
-  const logs = captureLogs(t);
-  const hanging = withOverrides(database, { prepare: () => () => ({ first: () => new Promise(() => {}) }) });
-  const check = createHealthChecker({ deadlineMs: 50 });
-  const startedAt = Date.now();
-  const response = await check({ DB: hanging, FILES: bucket });
-  assert.ok(Date.now() - startedAt < 2_000);
-  assert.deepEqual(response.checks, { database: "unreachable", files: "ok" });
-  assert.deepEqual(logs.map(({ entry }) => [entry.event, entry.dependency]), [["health_check_failed", "database"]]);
-  assert.match(logs[0].entry.error, /HealthProbeDeadlineError/u);
-});
+const HANGING_CASES = [
+  { name: "D1 が", hanging: ["database"] },
+  { name: "R2 が", hanging: ["files"] },
+  { name: "D1 と R2 の両方が", hanging: ["database", "files"] },
+];
+
+for (const { name, hanging } of HANGING_CASES) {
+  test(`/api/health：${name}応答しないまま止まったときは、3秒たつまで待ち、3秒ちょうどで 503 と届かない先を返す`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const logs = captureLogs(t);
+    const asked = { database: Promise.withResolvers(), files: Promise.withResolvers() };
+    const answer = (dependency) => () => {
+      asked[dependency].resolve();
+      return hanging.includes(dependency) ? new Promise(() => {}) : Promise.resolve(null);
+    };
+    const pending = health({ DB: { prepare: () => ({ first: answer("database") }) }, FILES: { head: answer("files") } });
+    await Promise.all([asked.database.promise, asked.files.promise]);
+    t.mock.timers.tick(2_999);
+    await nextTurn();
+    assert.deepEqual(logs, [], "2.999秒ではまだ届かないと決めない");
+    t.mock.timers.tick(1);
+    await nextTurn();
+    assertFailureLogs(logs, hanging);
+    assert.ok(logs.every(({ entry }) => /HealthProbeDeadlineError/u.test(entry.error)));
+    assertUnavailable(await pending, hanging);
+  });
+}
 
 test("死活確認：同じ Worker では確かめ終えた結果を10秒使い回し、続けて呼んでも D1・R2 へは1回しか問い合わせない", async (t) => {
   const { database, bucket } = await createMigratedLocalStorage(t, "health-reuse");

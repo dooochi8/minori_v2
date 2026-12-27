@@ -31,7 +31,7 @@
 | Other User Content | AI への入力、作った文書・画像、評価と本文の提供 | アプリの機能 |
 | Product Interaction | 成果物の再利用などの利用記録（本文なし、HIRANO-630） | アプリの機能、分析 |
 
-Better Auth が Session に記録する IP アドレスと User-Agent は、Apple の種別に当たるものがなく、位置の推定にも使わないので申告していない。G4 で「App のプライバシー」を申告するときも同じ判断にする。園の申し込みの都道府県は園の所在地で、端末の位置ではない。
+Better Auth が Session に記録する User-Agent（IP アドレスは HIRANO-817 から記録しない）は、Apple の種別に当たるものがなく、位置の推定にも使わないので申告していない。G4 で「App のプライバシー」を申告するときも同じ判断にする。園の申し込みの都道府県は園の所在地で、端末の位置ではない。
 
 録音や位置情報を足すときは、manifest と `Info.plist` の説明文と試験を同じ PR で直す。App Store Connect の「App のプライバシー」の申告（G4）もこの表と食い違わないようにする。
 

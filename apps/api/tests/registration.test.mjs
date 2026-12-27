@@ -16,6 +16,7 @@ import {
   consumeAuthEmailRateLimit,
   trustedAuthRequestSource,
 } from "../dist/auth-rate-limit.js";
+import { startBundledWorker } from "./helpers/bundled-worker.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -1329,36 +1330,11 @@ test("registration body limit stops streaming input before buffering the full bo
 });
 
 test("Wrangler bundle runs registration inside workerd with local D1", async (t) => {
-  const bundle = await readFile(
-    new URL("../dist/test-worker/index.js", import.meta.url),
-    "utf8",
-  );
-  const textBinding = (value) => ({ type: "text", value });
-  const miniflare = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: "registration-worker-test",
-          type: "worker",
-          compatibilityDate: "2026-09-21",
-          compatibilityFlags: ["nodejs_compat"],
-          manifest: {
-            mainModule: "index.js",
-            modulesRoot: process.cwd(),
-            modules: { "index.js": { type: "esm", contents: bundle } },
-          },
-          env: {
-            DB: { type: "d1", name: "registration-worker-test" },
-            APP_ENV: textBinding("test"),
-            AUTH_EMAIL_DELIVERY: textBinding("unavailable"),
-            AUTH_SECRET: textBinding(secret),
-          },
-        },
-      },
-    ],
+  const { miniflare, database } = await startBundledWorker(t, {
+    name: "registration-worker-test",
+    bundle: "test-worker/index.js",
+    vars: { APP_ENV: "test", AUTH_EMAIL_DELIVERY: "unavailable", AUTH_SECRET: secret },
   });
-  t.after(() => miniflare.dispose());
-  const database = await miniflare.getD1Database("DB");
   await applyAuthMigrations(database);
 
   const response = await miniflare.dispatchFetch(
@@ -1393,36 +1369,11 @@ test("Wrangler bundle runs registration inside workerd with local D1", async (t)
 });
 
 test("test-delivery Wrangler bundle verifies exactly once inside workerd with local D1", async (t) => {
-  const bundle = await readFile(
-    new URL("../dist/email-test-worker/test-entry.js", import.meta.url),
-    "utf8",
-  );
-  const textBinding = (value) => ({ type: "text", value });
-  const miniflare = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: "email-verification-worker-test",
-          type: "worker",
-          compatibilityDate: "2026-09-21",
-          compatibilityFlags: ["nodejs_compat"],
-          manifest: {
-            mainModule: "index.js",
-            modulesRoot: process.cwd(),
-            modules: { "index.js": { type: "esm", contents: bundle } },
-          },
-          env: {
-            DB: { type: "d1", name: "email-verification-worker-test" },
-            APP_ENV: textBinding("test"),
-            AUTH_EMAIL_DELIVERY: textBinding("test-only"),
-            AUTH_SECRET: textBinding(secret),
-          },
-        },
-      },
-    ],
+  const { miniflare, database } = await startBundledWorker(t, {
+    name: "email-verification-worker-test",
+    bundle: "email-test-worker/test-entry.js",
+    vars: { APP_ENV: "test", AUTH_EMAIL_DELIVERY: "test-only", AUTH_SECRET: secret },
   });
-  t.after(() => miniflare.dispose());
-  const database = await miniflare.getD1Database("DB");
   await applyAuthMigrations(database);
   await database
     .prepare(

@@ -6,9 +6,10 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
 
-import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuInputField, type SeisakuOutputField } from "@minori/contracts";
+import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuInputField, type SeisakuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
+import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
@@ -403,7 +404,7 @@ export function SeisakuComposeForm({
         {check.phase === "confirmed" ? (
           <section className="compose-card" role="status" aria-labelledby="seisaku-confirmed-title">
             <h2 ref={confirmedTitleRef} tabIndex={-1} id="seisaku-confirmed-title">入力を確認しました</h2>
-            <p className="compose-privacy">{generation.available ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <p className="compose-privacy">{generation.availability === "available" ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : textUnavailableCopy(generation.availability).blocked}</p>
             <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
               入力に戻る
             </button>

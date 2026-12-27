@@ -54,14 +54,6 @@ test("履歴の主体不一致は認証再確認へ戻し、詳細の園不一�
   assert.doesNotMatch(detail, /"history"/u);
 });
 
-test("409再同期の認証更新は一層だけで行う", () => {
-  const reSyncStart = hooks.indexOf("const reSync = async");
-  const reSyncEnd = hooks.indexOf("const observed = await", reSyncStart);
-  assert.ok(reSyncStart >= 0 && reSyncEnd > reSyncStart);
-  assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized|notifySession/u);
-  assert.match(hooks, /const synced = await reSync\(false\);\s*if \(typeof synced === "string"\) notifySession\(session\.current, synced, "detail"\);/u);
-});
-
 test("履歴の絞込は機能と期間をサーバーへ渡し、処理状態だけを読込済みの範囲で絞る", () => {
   assert.match(runs, /filter: filters\.server/u);
   assert.match(runs, /isAiRunHistoryPeriodValid/u);

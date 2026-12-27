@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { organization, twoFactor } from "better-auth/plugins";
 
+import { TRUSTED_SOURCE_HEADER } from "./auth-rate-limit.js";
 import {
   activateEmailVerificationChallenge,
   createBrowserVerificationUrl,
@@ -29,6 +30,7 @@ export type AuthRuntimeOptions =
   | { sendVerificationEmail: VerificationEmailSender; verificationEmailChannel?: VerificationEmailChannel };
 
 const TWO_FACTOR_ISSUER = "minori";
+const SESSION_CHECK_PATH = "/get-session";
 
 export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 14;
 export const SESSION_ABSOLUTE_SECONDS = 60 * 60 * 24 * 30;
@@ -77,6 +79,8 @@ export function createAuthRuntime(
       typeof bindings.AUTH_TRUSTED_ORIGIN === "string"
         ? [bindings.AUTH_TRUSTED_ORIGIN]
         : [],
+    advanced: { ipAddress: { ipAddressHeaders: [TRUSTED_SOURCE_HEADER] } },
+    rateLimit: { customRules: { [SESSION_CHECK_PATH]: false } },
     emailAndPassword: {
       enabled: true,
       autoSignIn: false,
@@ -132,9 +136,10 @@ export function createAuthRuntime(
           }
         : {}),
     },
-    ...(afterUserCreated
-      ? {
-          databaseHooks: {
+    databaseHooks: {
+      session: { create: { before: async () => ({ data: { ipAddress: null } }) } },
+      ...(afterUserCreated
+        ? {
             user: {
               create: {
                 after: async (user: { id: string; createdAt: Date }) => {
@@ -142,9 +147,9 @@ export function createAuthRuntime(
                 },
               },
             },
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
     plugins: [
       organization({
         allowUserToCreateOrganization: async () => false,
