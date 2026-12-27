@@ -2,10 +2,13 @@ import type { ProviderCostQuote } from "../usage/index.js";
 import { createD1UsageRepository } from "../usage/repository.js";
 import { readConversationRetention } from "../retention/conversation-retention.js";
 import {
+  createDispatchCounts,
+  LOCAL_DISPATCH_OUTCOMES,
   runLocalAiDispatchWorker,
   type LocalDispatchOutcome,
   type DispatchProviderContext,
 } from "./dispatch-worker.js";
+import type { DispatchFallbackTarget } from "./persistence.js";
 import type { ProviderAdapter } from "./provider.js";
 import { systemClock } from "../../platform/clock.js";
 
@@ -23,6 +26,7 @@ export interface WorkerAiDispatchOptions {
   readonly provider: (context: DispatchProviderContext) => ProviderAdapter;
   readonly providerCost: (context: DispatchProviderContext) => ProviderCostQuote;
   readonly runnable: (context: DispatchProviderContext) => boolean;
+  readonly fallback?: (context: DispatchProviderContext) => DispatchFallbackTarget | null;
 }
 
 export interface WorkerAiDispatchSummary {
@@ -30,8 +34,7 @@ export interface WorkerAiDispatchSummary {
   readonly counts: Readonly<Record<LocalDispatchOutcome, number>>;
 }
 
-const OUTCOMES: readonly LocalDispatchOutcome[] = ["completed", "failed", "unknown", "released", "contended", "skipped", "error"];
-const PROGRESS_OUTCOMES: readonly LocalDispatchOutcome[] = ["completed", "failed", "unknown"];
+const PROGRESS_OUTCOMES: readonly LocalDispatchOutcome[] = ["completed", "escalated", "failed", "unknown"];
 
 async function reservedUserCredits(database: D1Database, context: DispatchProviderContext): Promise<number> {
   const reservation = await createD1UsageRepository(database).getReservationForRun(context.runId, context.organizationId);
@@ -40,9 +43,7 @@ async function reservedUserCredits(database: D1Database, context: DispatchProvid
 }
 
 export async function runWorkerAiDispatch(options: WorkerAiDispatchOptions): Promise<WorkerAiDispatchSummary> {
-  const counts: Record<LocalDispatchOutcome, number> = {
-    completed: 0, failed: 0, unknown: 0, released: 0, contended: 0, skipped: 0, error: 0,
-  };
+  const counts = createDispatchCounts();
   let candidates = 0;
   for (let batch = 0; batch < options.maxBatches; batch += 1) {
     const report = await runLocalAiDispatchWorker({
@@ -55,12 +56,13 @@ export async function runWorkerAiDispatch(options: WorkerAiDispatchOptions): Pro
       provider: options.provider,
       providerCost: options.providerCost,
       runnable: options.runnable,
+      ...(options.fallback === undefined ? {} : { fallback: options.fallback }),
       consumedUserCredits: (context) => reservedUserCredits(options.database, context),
       resultRetentionExpiresAt: async (context) =>
         (await readConversationRetention(options.database, context.organizationId, Date.parse(context.now))).expiresAt,
     });
     candidates += report.candidates;
-    for (const outcome of OUTCOMES) counts[outcome] += report.counts[outcome];
+    for (const outcome of LOCAL_DISPATCH_OUTCOMES) counts[outcome] += report.counts[outcome];
     const progressed = PROGRESS_OUTCOMES.some((outcome) => report.counts[outcome] > 0);
     if (report.candidates < BATCH_SIZE || !progressed) break;
   }
