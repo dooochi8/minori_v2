@@ -168,6 +168,7 @@ export function accountQuery(email) {
 }
 
 export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
+export const CLIENT_ERROR_REPORT_LIMIT_RESET = "DELETE FROM client_error_report_limits;";
 
 function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
@@ -692,7 +693,7 @@ export async function runScenario(name, options) {
   };
 
   try {
-    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET]);
+    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const d1Helpers = scenarioD1Helpers(run);
