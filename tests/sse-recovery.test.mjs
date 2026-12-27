@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { DISPATCH_HOLD_MAX_MS, DISPATCH_HOLD_PATH, DISPATCH_SETTLEMENT_SQL_PREFIX, createDispatchHold, isDispatchSettlementSql, withDispatchHold } from "../scripts/dispatch-hold.mjs";
 import { createFramePlan, eventsRequest, frameSequence, frameType, splitSseFrames, startFaultProxy } from "../scripts/sse-fault-proxy.mjs";
-import { CONTROL_PATTERN, OFFLINE_MS, PATTERNS, PASS_RATE, cursorsReused, expectedSubject, faultApplied, formatJst, renderReport, summarize } from "../scripts/sse-recovery.mjs";
+import { BROWSER_RETRY_WINDOW_MS, CONTROL_PATTERN, OFFLINE_FAILURE, OFFLINE_MS, PATTERNS, PASS_RATE, cursorsReused, expectedSubject, faultApplied, formatJst, renderReport, summarize } from "../scripts/sse-recovery.mjs";
 import { VERIFY_APP_D1_TOKEN_VAR } from "../scripts/verify-app-d1.mjs";
 
 const FRAME = (sequence, type, status) => `id: ${sequence}\nevent: ${type}\ndata: {"runId":"r","sequence":${sequence},"type":"${type}","status":"${status}"}\n\n`;
@@ -290,18 +290,26 @@ test("各パターンは決めた接続で決めた切断を返し、実行を�
   assert.deepEqual(await decisions(byId.control), { faults: ["pass", "pass", "pass", "pass"], calls: ["releaseLater"] });
 });
 
-test("切断が効いたかは、計画した切断がすべて中継で起きたか（オフラインは30秒以上か、対照は切断なしか）で見る", () => {
+test("切断が効いたかは、中継の切断・ページの失敗・ブラウザの送り直し・オフラインの失敗・保留の期限切れで見る", () => {
   const [sending] = PATTERNS;
   const offline = PATTERNS.find((pattern) => pattern.offline);
-  assert.equal(faultApplied(sending, [{ fault: "reset-before-response", applied: true }, { fault: "pass", applied: true }], null), true);
-  assert.equal(faultApplied(sending, [{ fault: "reset-after-frames", applied: false }], null), false);
-  assert.equal(faultApplied(sending, [{ fault: "pass", applied: true }], null), false);
-  assert.equal(faultApplied(sending, [], null), false);
-  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], OFFLINE_MS), true);
-  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], OFFLINE_MS - 1), false);
-  assert.equal(faultApplied(offline, [], null), false);
-  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "pass", applied: true }], null), true);
-  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "reset-before-response", applied: true }], null), false);
+  const reset = { fault: "reset-before-response", applied: true, at: 0, finishedAt: 10 };
+  const later = { fault: "pass", applied: true, at: 10 + BROWSER_RETRY_WINDOW_MS };
+  const failed = { pageFailures: ["net::ERR_CONNECTION_RESET"] };
+  assert.equal(faultApplied(sending, [reset, later], failed), true);
+  assert.equal(faultApplied(sending, [reset, later], { pageFailures: [] }), false);
+  assert.equal(faultApplied(sending, [reset, { ...later, at: 11 }], failed), false);
+  assert.equal(faultApplied(sending, [reset, later], { ...failed, holdExpired: true }), false);
+  assert.equal(faultApplied(sending, [{ fault: "reset-after-frames", applied: false }], failed), false);
+  assert.equal(faultApplied(sending, [{ fault: "pass", applied: true }], failed), false);
+  assert.equal(faultApplied(sending, [], failed), false);
+  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], { offlineMs: OFFLINE_MS, pageFailures: [OFFLINE_FAILURE] }), true);
+  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], { offlineMs: OFFLINE_MS, pageFailures: [] }), false);
+  assert.equal(faultApplied(offline, [{ fault: "pass", applied: true }], { offlineMs: OFFLINE_MS - 1, pageFailures: [OFFLINE_FAILURE] }), false);
+  assert.equal(faultApplied(offline, [], {}), false);
+  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "pass", applied: true }], { pageFailures: [] }), true);
+  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "pass", applied: true }], failed), false);
+  assert.equal(faultApplied(CONTROL_PATTERN, [{ fault: "reset-before-response", applied: true }], { pageFailures: [] }), false);
 });
 
 test("結果本文の件名は JSON の subject だけを読み、読めなければ null にする", () => {
@@ -336,7 +344,9 @@ test("集計は対照を除いた7パターンで率を出し、対照の失敗�
   const brokenControl = summarize([...all, ...control.map((entry, index) => index === 0 ? { ...entry, recovered: false, uiState: "x" } : entry)]);
   assert.deepEqual([brokenControl.recovered, brokenControl.controlHeld, brokenControl.passed], [70, false, false]);
   const notApplied = summarize(all.map((entry, index) => index === 0 ? { ...entry, faultApplied: false } : entry));
-  assert.deepEqual([notApplied.recovered, notApplied.rows[0].invalid, notApplied.passed], [69, 1, false]);
+  assert.deepEqual([notApplied.recovered, notApplied.rows[0].invalid, notApplied.rows[0].failures, notApplied.passed], [69, 1, { 切断が効かなかった: 1 }, false]);
+  const errored = summarize(all.map((entry, index) => index === 0 ? { pattern: entry.pattern, label: entry.label, control: false, error: "boom", faultApplied: false, recovered: false, manualRecovered: false, uiState: "試行のエラー" } : entry));
+  assert.deepEqual([errored.rows[0].invalid, errored.rows[0].reExecuted, errored.rows[0].extraRuns, errored.rows[0].failures, errored.passed], [1, 0, 0, { 試行のエラー: 1 }, false]);
   assert.equal(summarize(all.map((entry, index) => index === 0 ? { ...entry, cursors: { ok: true, reached: false } } : entry)).passed, false);
 
   const threeMisses = all.map((entry, index) => index < 3 ? { ...entry, recovered: false, manualRecovered: true, uiState: "接続できない" } : entry);

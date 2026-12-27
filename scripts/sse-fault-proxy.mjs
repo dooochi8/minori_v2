@@ -167,7 +167,6 @@ export async function startFaultProxy({ decide }) {
       response.destroy();
     });
   });
-  server.keepAliveTimeout = 0;
   server.on("connection", (socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));

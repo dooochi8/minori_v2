@@ -90,11 +90,25 @@ export const CONTROL_PATTERN = Object.freeze({
   control: true,
 });
 
-export function faultApplied(pattern, connections, offlineMs) {
-  if (pattern.control) return connections.every((connection) => connection.fault === "pass");
-  if (pattern.offline) return offlineMs !== null && offlineMs >= OFFLINE_MS;
+export const OFFLINE_FAILURE = "net::ERR_INTERNET_DISCONNECTED";
+export const BROWSER_RETRY_WINDOW_MS = 150;
+
+function retriedByBrowser(connections) {
+  return connections.some((connection, index) => {
+    const next = connections[index + 1];
+    return connection.fault === "reset-before-response" && next !== undefined && next.at - (connection.finishedAt ?? connection.at) < BROWSER_RETRY_WINDOW_MS;
+  });
+}
+
+export function faultApplied(pattern, connections, { offlineMs = null, pageFailures = [], holdExpired = false } = {}) {
+  if (holdExpired) return false;
+  if (pattern.control) return connections.every((connection) => connection.fault === "pass") && pageFailures.length === 0;
+  if (pattern.offline) return offlineMs !== null && offlineMs >= OFFLINE_MS && pageFailures.includes(OFFLINE_FAILURE);
   const faulted = connections.filter((connection) => connection.fault !== null && connection.fault !== "pass");
-  return faulted.length > 0 && faulted.every((connection) => connection.applied === true);
+  return faulted.length > 0
+    && faulted.every((connection) => connection.applied === true)
+    && pageFailures.length >= faulted.length
+    && !retriedByBrowser(connections);
 }
 
 export const CURSOR_REUSE_CONNECTIONS = 3;
@@ -116,14 +130,15 @@ export function summarize(trials) {
   for (const trial of trials) {
     const row = byPattern.get(trial.pattern) ?? { pattern: trial.pattern, label: trial.label, control: trial.control === true, trials: 0, recovered: 0, manualRecovered: 0, invalid: 0, reExecuted: 0, extraRuns: 0, cursorMismatch: 0, cursorNotReached: 0, failures: {} };
     row.trials += 1;
+    const failure = trial.error !== undefined ? "試行のエラー" : !trial.faultApplied ? "切断が効かなかった" : trial.recovered ? null : trial.uiState;
     if (!trial.faultApplied) row.invalid += 1;
     if (trial.recovered && trial.faultApplied) row.recovered += 1;
-    else if (trial.manualRecovered) row.manualRecovered += 1;
-    if (trial.attempts !== 1) row.reExecuted += 1;
-    if (trial.newRuns !== 1) row.extraRuns += 1;
+    else if (trial.manualRecovered && trial.faultApplied) row.manualRecovered += 1;
+    if (trial.error === undefined && trial.attempts !== 1) row.reExecuted += 1;
+    if (trial.error === undefined && trial.newRuns !== 1) row.extraRuns += 1;
     if (trial.cursors?.ok === false) row.cursorMismatch += 1;
     if (trial.cursors?.reached === false) row.cursorNotReached += 1;
-    if (!trial.recovered) row.failures[trial.uiState] = (row.failures[trial.uiState] ?? 0) + 1;
+    if (failure !== null) row.failures[failure] = (row.failures[failure] ?? 0) + 1;
     byPattern.set(trial.pattern, row);
   }
   const rows = [...byPattern.values()];
@@ -170,7 +185,7 @@ export function renderReport({ meta, summary }) {
     "",
     `全体（対照を除く ${summary.total} 回）：自動で復元 ${summary.recovered} 回（${percent(summary.recovered, summary.total)}）、再取得ボタンを含めると ${summary.withManual} 回（${percent(summary.withManual, summary.total)}）。${summary.controlHeld ? "" : "対照（切断なし）が復元できない回があり、測定の条件そのものが成り立っていない。"}合格の基準（自動で ${PASS_RATE * 100}% 以上、対照は全回復元、切断が効かなかった回・再実行・余分な Run・cursor の不一致と未到達が0件）：${summary.passed ? "満たす" : "満たさない"}。`,
     "",
-    "「自動で復元」は、利用者が何も押さずに、同じ画面が同じ Run の確定した結果本文を表示し、終端後の認可済み GET が `outcome.kind = completed` と結果本文を返したもの。「再取得ボタン1回で復元」は自動で復元できず、画面の再取得ボタンを1回押して表示できたもので、自動の数には入れない。再実行は Attempt が1件でない Run の数、余分な Run は1回の試行で Run が1件より多く（または少なく）できた数。cursor の列は再接続後の cursor 再利用だけで数え、括弧内は2回目の再接続まで進まず確かめられなかった回数。「切断が効かなかった」は、計画した切断が中継で起きなかった回（30秒超の切断ではオフラインが30秒に届かなかった回、対照では切断が入った回）で、自動の数に入れない。中継はすべての応答を `Connection: close` にして接続を使い回させないので、ブラウザが使い回した接続の失敗として自分で送り直すことはない。応答の前の切断は RST、応答の途中の切断は chunked の終端を送らずに接続を閉じる（RST だと届いた frame もブラウザが捨てるため）。",
+    "「自動で復元」は、利用者が何も押さずに、同じ画面が同じ Run の確定した結果本文を表示し、終端後の認可済み GET が `outcome.kind = completed` と結果本文を返したもの。「再取得ボタン1回で復元」は自動で復元できず、画面の再取得ボタンを1回押して表示できたもので、自動の数には入れない。再実行は Attempt が1件でない Run の数、余分な Run は1回の試行で Run が1件より多く（または少なく）できた数。cursor の列は再接続後の cursor 再利用だけで数え、括弧内は2回目の再接続まで進まず確かめられなかった回数。「切断が効かなかった」は、計画した切断が中継で起きなかった回、ページが切断の数だけ通信の失敗を受けなかった回、ブラウザが自分で送り直した回、保留が上限の時間で外れた回（30秒超の切断ではオフラインが続かずページがオフラインの失敗を受けなかった回、対照では切断や失敗が入った回）で、自動の数にも再取得の数にも入れない。中継はすべての応答を `Connection: close` にして接続を使い回させないので、ブラウザが使い回した接続の失敗として自分で送り直すことはない。応答の前の切断は RST、応答の途中の切断は chunked の終端を送らずに接続を閉じる（RST だと届いた frame もブラウザが捨てるため）。",
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -267,7 +282,7 @@ async function runTrial({ run, context, proxy, pattern, organizationId, userId, 
     if (/\/api\/v1\/ai-runs\/[^/]+\/events/u.test(new URL(request.url()).pathname)) pageFailures.push(request.failure()?.errorText ?? "unknown");
   });
   const runsBefore = await oneValue(run, `SELECT COUNT(*) AS value FROM ai_runs WHERE user_id = ${sqlString(userId)};`);
-  await controlDispatchHold(run, "hold");
+  const { expired: expiredBefore } = await controlDispatchHold(run, "hold");
   let released = false;
   let offline = null;
   const release = async () => {
@@ -326,6 +341,7 @@ async function runTrial({ run, context, proxy, pattern, organizationId, userId, 
     }
     if (!recovered) await page.screenshot({ path: path.join(evidenceDirectory, `${pattern.id}-${String(number).padStart(2, "0")}.png`), fullPage: true });
     const connections = proxy.connections(runId);
+    const holdExpired = (await controlDispatchHold(run)).expired !== expiredBefore;
     return {
       pattern: pattern.id,
       label: pattern.label,
@@ -334,7 +350,8 @@ async function runTrial({ run, context, proxy, pattern, organizationId, userId, 
       runId,
       startedAt: new Date(startedAt).toISOString(),
       durationMs: Date.now() - startedAt,
-      faultApplied: faultApplied(pattern, connections, offlineMs),
+      faultApplied: faultApplied(pattern, connections, { offlineMs, pageFailures, holdExpired }),
+      holdExpired,
       recovered,
       manualRecovered,
       uiState: first.state,
@@ -407,7 +424,8 @@ export async function measure(options) {
     await loginPage.close();
     for (const pattern of patterns) {
       for (let number = 1; number <= trials; number += 1) {
-        const result = await runTrial({ run, context, proxy, pattern, organizationId: user.garden.organizationId, userId: account.id, number, evidenceDirectory, releaseDelayMs });
+        const result = await runTrial({ run, context, proxy, pattern, organizationId: user.garden.organizationId, userId: account.id, number, evidenceDirectory, releaseDelayMs })
+          .catch((error) => ({ pattern: pattern.id, label: pattern.label, control: pattern.control === true, number, error: error.stack ?? String(error), faultApplied: false, recovered: false, manualRecovered: false, uiState: "試行のエラー", durationMs: null }));
         results.push(result);
         console.log(`${pattern.label} ${number}/${trials}: ${result.recovered ? "自動で復元" : result.manualRecovered ? "再取得で復元" : "復元できない"}（${result.uiState}、${result.durationMs}ms）`);
       }
@@ -443,7 +461,7 @@ const HELP = `使い方: node scripts/sse-recovery.mjs [--run-id ID] [--trials $
 T-STREAM-01 の Web で自動で回せる7パターン（送信直後・初期 delta・途中・完了直前・完了イベント受信失敗・30秒超の切断・再接続後の cursor 再利用）と対照（切断なし）を、それぞれ --trials 回くり返す。
 --run-id を省くと合成モードで launch し、終わったら cleanup する。--run-id は \`launch --synthetic\` の run だけを受ける（実 Provider を呼ばない）。
 ブラウザは中継（proxy）を通して開き、中継が /api/v1/ai-runs/<id>/events の接続を TCP の接続ごと切る（応答の前は RST、途中は chunked の終端なしで閉じる）。中継はすべての応答を Connection: close にし、ブラウザ自身の送り直しを起こさない。実行は合成の Worker の dispatch を結果の保存の手前で止め（scripts/dispatch-hold.mjs）、実行中に画面を開く。--release-delay-ms は切断などのきっかけから結果の保存を進めるまでの時間で、実 Provider の待ち時間に近づけるときに延ばす。
-自動で ${PASS_RATE * 100}% 以上復元し、再実行・余分な Run・cursor の不一致が0件なら終了コード 0、そうでなければ 1。証跡（results.json・report.md・復元できなかった画面）は run の evidence に残す。`;
+自動で ${PASS_RATE * 100}% 以上復元し、対照（切断なし）が全回復元し、切断が効かなかった回・試行のエラー・再実行・余分な Run・cursor の不一致と未到達が0件なら終了コード 0、そうでなければ 1。切断が効いたかは、中継で計画どおり切れたこと、ページが切断の数だけ通信の失敗を受けたこと、ブラウザが自分で送り直していないこと（30秒超の切断はオフラインが ${OFFLINE_MS / 1000} 秒続き、ページが ${OFFLINE_FAILURE} を受けたこと）、保留が上限の時間で外れていないことで見る。証跡（results.json・report.md・復元できなかった画面）は run の evidence に残す。`;
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   const { options } = parseArgs(process.argv.slice(2));
