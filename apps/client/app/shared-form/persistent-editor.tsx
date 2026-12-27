@@ -5,9 +5,10 @@ import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.j
 import { useLatest } from "../platform/use-latest.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import { TextResultBody } from "../text-result/components.js";
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { CopyLabel } from "../copy-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
-import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+import { createTextEditorTarget, editorDiscardsDraft, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
 export function useTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string | null): TextEditorTarget<F> | null {
@@ -37,7 +38,7 @@ function TextFieldsBody({ featureId, text, disabled, copyButton, copyFields, onF
     <textarea id={`${fieldIdPrefix}-${field}`} {...(singleLineFields.includes(field) ? { rows: 1, className: "text-draft-editor__single-line" } : {})} value={fields[field]} disabled={disabled} onChange={(event) => onField(field, event.target.value)} />
   </div>)}</>;
 }
-const messages = { conflict: "別の端末で下書きが更新されました。内容を確認してから再読込してください。", unauthorized: "ログインを確認してください。", forbidden: "この園の下書きを表示できません。", not_found: "下書きが見つからないか保存期限が過ぎています。", invalid: "下書きの内容を確認してください。", unknown: "保存結果を確認できません。再読込して確認してください。", unavailable: "下書きを取得できませんでした。" };
+const messages = { conflict: "別の端末で下書きが更新されました。内容を確認してから再読込してください。", unauthorized: "ログインを確認してください。", consent_required: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE, forbidden: "この園の下書きを表示できません。", not_found: "下書きが見つからないか保存期限が過ぎています。", invalid: "下書きの内容を確認してください。", unknown: "保存結果を確認できません。再読込して確認してください。", unavailable: "下書きを取得できませんでした。" };
 type TextDraftBody<F extends TextFeatureId> = ComponentType<TextDraftBodyProps<F>>;
 type PersistentTextEditorProps<F extends TextFeatureId> = {
   readonly target: TextEditorTarget<F>; readonly initialDraft?: TextEditorSeed<NoInfer<F>>; readonly onChange?: (state: TextEditorState<NoInfer<F>>) => void;
@@ -94,7 +95,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const unsaved = latest.current;
     if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) setUnsavedBeforeReload({ target: owner.target, text: unsaved.text });
     callbacks.current.onChange?.({ kind: "unavailable", target: owner.target });
-    if (code === "unauthorized" || code === "forbidden" || code === "not_found") {
+    if (editorDiscardsDraft(code)) {
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
     }
   }

@@ -585,6 +585,7 @@ export function scenarioD1Helpers(run) {
   return {
     joinGarden: (member, gardenOptions) => addGarden(run, member.email, gardenOptions),
     addMember: (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role }),
+    expireTermsConsent: (user) => executeLocalD1(run, [`UPDATE consent_records SET withdrawn_at_ms = ${Date.now()} WHERE purpose = 'terms_privacy' AND withdrawn_at_ms IS NULL AND user_id = (SELECT id FROM user WHERE email = ${sqlString(user.email)});`]),
     grantOperator: (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]),
     expireSessions: async (user) => {
       const { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } = await apiSessionLimits();

@@ -39,7 +39,7 @@ export default function SharedArtifact() {
     shareId,
     organizationId: requestedOrganizationId,
     userId,
-    onUnauthorized: session.refresh,
+    onSessionRecheck: session.refresh,
   });
 
   if (session.state.kind !== "authenticated") {
@@ -106,7 +106,7 @@ export default function SharedArtifact() {
 
 function SharedArtifactDetailError({ reason, onRetry }: { readonly reason: SharedArtifactError; readonly onRetry: () => void }) {
   const copy = sharedArtifactErrorCopy(reason, "detail");
-  const retryable = reason !== "not_found" && reason !== "forbidden";
+  const retryable = reason !== "not_found" && reason !== "forbidden" && reason !== "consent_required";
   return (
     <AiResultMessage title={copy.title} tone="error">
       <span>{copy.hint}</span>

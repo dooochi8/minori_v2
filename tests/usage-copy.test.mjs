@@ -73,7 +73,7 @@ test("記録の有無にかかわらず、内部の仕組みの言葉や区別�
   for (const usage of [usageOf([]), recorded]) {
     assert.doesNotMatch(textOf(render(usage)), INTERNAL_WORDING);
   }
-  const unavailable = textOf(renderToStaticMarkup(createElement(UsageUnavailable, { forbidden: false, onRetry: () => undefined })));
+  const unavailable = textOf(renderToStaticMarkup(createElement(UsageUnavailable, { reason: "unavailable", onRetry: () => undefined })));
   assert.match(unavailable, /利用状況を取得できません/u);
   assert.match(unavailable, /時間をおいて、もう一度取得してください。/u);
   assert.doesNotMatch(unavailable, INTERNAL_WORDING);
