@@ -36,7 +36,8 @@ async function acceptFrom(page, link) {
   return (await accepted).status();
 }
 
-export default async function gardenInvitationEdge({ page, step, login, signedInHome, logout, seed, addMember, outbox, expireInvitations, expect }) {
+export default async function gardenInvitationEdge({ page, run, step, login, signedInHome, logout, seed, addMember, outbox, expireInvitations, expect }) {
+  expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: "検証つばき園", role: "owner", name: "検証 園長" });
   const admin = await seed({ verified: true, name: "検証 管理者" });
   await addMember(admin, owner.garden, "admin");
@@ -101,12 +102,15 @@ export default async function gardenInvitationEdge({ page, step, login, signedIn
 
   await signIn(admin);
   await openMembers(page);
-  const ownerRow = page.getByRole("listitem").filter({ hasText: owner.name }).filter({ hasText: OWNER_ONLY });
-  await ownerRow.first().waitFor();
+  const membersRegion = page.getByRole("region", { name: "メンバー" });
+  const ownerRow = membersRegion.getByRole("listitem").filter({ hasText: owner.email });
+  await ownerRow.filter({ hasText: OWNER_ONLY }).waitFor();
+  expect(await membersRegion.getByRole("combobox", { name: `${owner.name}さんの役割`, exact: true }).isDisabled(), "admin は owner の役割を変えられないはず");
+  expect(await ownerRow.getByRole("button", { name: "退会", exact: true }).isDisabled(), "admin は owner を退会させられないはず");
   const fresh = `invitee-${randomUUID()}@example.invalid`;
   expect(await sendInvitation(page, fresh) === 201, "admin の招待は201のはず");
   await historyRow(page, fresh).getByText("配送済み", { exact: true }).waitFor();
-  await step("admin › members を開く → 招待を送信でき、owner の行は「owner だけが行えます」で変更できない", { screen: "members" });
+  await step("admin › members を開く → 招待を送信でき、owner の行は役割と「退会」が押せず、理由「園長（管理者）だけが行えます」", { screen: "members" });
 
   expect(await sendInvitation(page, invitee.email) === 409, "参加済みのメールアドレスへの招待は409のはず");
   await page.getByRole("alert").filter({ hasText: ALREADY_MEMBER_ON_CREATE }).waitFor();

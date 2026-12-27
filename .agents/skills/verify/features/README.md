@@ -12,7 +12,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。入口は deploy と同じ Worker に受信箱を差し込んだもので、AI は `--ai-env` と同じ env に合成Providerの設定を入れて受け付ける。実行できるのは Worker の機能表（`WORKER_FEATURES`）の全機能で、画像は合成の Gemini 応答（白い PNG）を R2 に保存する。renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
+- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。期限切れは `await expireSessions(利用者)` と `await expireInvitations(宛先)` で時刻をずらして作る。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
 
 ## 操作の約束
 
@@ -84,7 +84,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `session-entry-actions` | auth | なし | 未ログインの `/invitation/<ID>`（Token なし）と `/` を幅 390・320・1280px で開き、リンク「ログイン」と「アカウントを作成」が同じ高さで、同じ行に並ぶときは上端も揃う |
 | `entry-brand-panel` | auth | なし（起動演出も確かめる） | ライト・ダークと幅 320・1280px の `/login`・`/register` で、リンク「minori」がマークの画像（`/brand/minori-mark.webp`）で読み込まれ、説明側の面に背景色があり `::before` の飾りがなく、面の文字のコントラストが 4.5 以上、読み上げはリンク名 minori だけ（画像の alt は空）。未ログインのホーム・`/verify-email`・招待・`/legal/terms`・404 も同じマーク。起動演出の背景色とマークが、Escape で閉じたあとのホームと同じ |
 | `auth-signed-out-quiet` | auth | なし（シナリオが確認済みの利用者を作る） | 未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開くたびに `get-session` が 200 `signed_out` で、コンソールエラーと 400 以上の応答が通して 0 件、ログイン後は `authenticated`、ログアウト後のホームも 0 件 |
-| `auth-session-lifecycle` | auth | なし（シナリオが園の owner を作る） | `/settings` の再読み込みと同じブラウザの新しいタブでログインしたまま（`get-session` は `authenticated`）。Session の作成と最終利用を30日より前にずらすと `get-session` は 401 `SESSION_EXPIRED` で Session Cookie を消し、`/settings`・`/`・`/ai/mail`・`/members` はログインの案内だけで園の名前を出さない。ログアウトの前の Session Cookie を戻しても、でたらめな値の Cookie でも `signed_out` |
+| `auth-session-lifecycle` | auth | なし（シナリオが園の owner を作る） | `/settings` の再読み込みと同じブラウザの新しいタブでログインしたまま（`get-session` は `authenticated`）。Session の作成と最終利用を30日より前にずらして再読み込みすると、画面が受ける `get-session` は 401 で Session Cookie を消し、`/settings`・`/`・`/ai/mail`・`/members` はログインの案内だけで園の名前を出さない。ログアウトの前の Session Cookie を戻しても、でたらめな値の Cookie でも `signed_out` |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
 | `garden-invitation-edge` | garden-admin | `--synthetic`（シナリオが owner・admin・招待先を作る） | 招待の期限を過ぎた状態にすると招待履歴が「期限切れ」で、招待先本人が受け入れると 409「この招待の期限が切れています。」。別のメールの利用者が受け入れると 403「招待先と異なるアカウントです」。どちらもホームに招待元の園が出ない。受け入れた後に同じリンクで受け入れ直すと 409「この園にはすでに参加しています。」。admin は招待を送れて、owner の行は変更できず、参加済みのメールアドレスへの招待は 409「このメールアドレスはすでに所属しています。」 |

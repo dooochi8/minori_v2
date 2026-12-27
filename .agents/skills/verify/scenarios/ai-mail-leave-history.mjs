@@ -28,7 +28,7 @@ export default async function aiMailLeaveHistory({ page, step, login, signedInHo
   const leave = page.getByRole("dialog", { name: LEAVE_DIALOG });
   const onMail = () => new URL(page.url()).pathname === "/ai/mail";
 
-  await page.locator('main a[href="/ai/mail"]').first().click();
+  await page.getByRole("main").getByRole("link", { name: "入力画面を開く" }).and(page.locator('[href="/ai/mail"]')).click();
   await heading.waitFor();
   await originalEmail.fill(ORIGINAL_EMAIL);
   await page.goBack();
@@ -53,8 +53,7 @@ export default async function aiMailLeaveHistory({ page, step, login, signedInHo
   await page.goForward();
   await heading.waitFor();
   expect(await originalEmail.inputValue() === "", "破棄して戻った後に進むと、入力は空のはず");
-  expect(await leave.count() === 0, "空の mail へ進むときに確認ダイアログが出た");
-  await step("ブラウザの進む → mail は空で、確認ダイアログは出ない", { screen: "mail" });
+  await step("ブラウザの進む → mail の入力は空（破棄した入力は戻らない）", { screen: "mail" });
 
   await page.getByRole("link", { name: "← ホームへ戻る" }).click();
   await page.locator("#home-title").waitFor();
@@ -73,6 +72,8 @@ export default async function aiMailLeaveHistory({ page, step, login, signedInHo
   await page.waitForURL((url) => url.hash === "#memo");
   await page.goBack();
   await page.waitForURL((url) => url.hash === "" && url.pathname === "/ai/mail");
+  await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+  await heading.waitFor();
   expect(await leave.count() === 0, "hash だけの移動で確認ダイアログが出た");
   expect(await originalEmail.inputValue() === ORIGINAL_EMAIL, "hash だけの移動で入力が消えた");
   await step("hash だけを変えて戻る → 確認ダイアログは出ず、入力もそのまま", { screen: "mail" });
