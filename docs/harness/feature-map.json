@@ -31,6 +31,7 @@
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -73,6 +74,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/support/support-note.tsx",
@@ -120,6 +122,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/support/support-note.tsx"
       ],
@@ -168,6 +171,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
@@ -220,6 +224,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -265,6 +270,7 @@
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -369,6 +375,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -402,6 +409,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -453,12 +461,15 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -475,7 +486,6 @@
           "元のAI結果を確認しています…",
           "元のAI結果を表示できません",
           "元の結果は現在の園では表示しません",
-          "個人情報の確認",
           "生成した返信文面",
           "編集できる確定メール結果ではありません",
           "編集内容を引き継ぎますか？",
@@ -486,7 +496,6 @@
         ],
         "buttons": [
           "園情報を再確認する",
-          "確認して続ける",
           "確認へ進む",
           "件名と本文を自分で書く",
           "件名をコピー",
@@ -544,12 +553,15 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -561,7 +573,6 @@
       "ui": {
         "headings": [
           "レシピを編集",
-          "個人情報の確認",
           "受付不明を解除しますか？",
           "生成結果",
           "製作の材料を入力",
@@ -572,7 +583,6 @@
           "をコピー",
           "解除する",
           "解除せず戻る",
-          "確認して続ける",
           "確認へ進む",
           "実行状況を再確認",
           "受付状況を確認",
@@ -618,16 +628,19 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -637,13 +650,10 @@
           "ぬりえの生成",
           "ぬりえの題材を入力",
           "確認してから、ぬりえを1枚生成します",
-          "個人情報の確認",
           "入力内容を確認しました"
         ],
         "buttons": [
-          "確認して続ける",
-          "確認へ進む",
-          "入力に戻る"
+          "確認へ進む"
         ],
         "labels": [
           "テーマ 必須 描くものの名前だけを書きます。",
@@ -683,16 +693,19 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -702,11 +715,9 @@
           "イラストの生成",
           "イラストの題材を入力",
           "確認してから、イラストを1枚生成します",
-          "個人情報の確認",
           "入力内容を確認しました"
         ],
         "buttons": [
-          "確認して続ける",
           "確認へ進む",
           "入力に戻る"
         ],
@@ -745,12 +756,15 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -762,14 +776,12 @@
       "ui": {
         "headings": [
           "元AI出力",
-          "個人情報の確認",
           "指導要録の材料を入力",
           "指導要録の生成",
           "文案と校正を編集"
         ],
         "buttons": [
           "をコピー",
-          "確認して続ける",
           "確認へ進む",
           "実行結果を再確認",
           "受付情報を解除",
@@ -820,12 +832,15 @@
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
@@ -838,7 +853,6 @@
         "headings": [
           "劇の条件を入力",
           "劇脚本の生成",
-          "個人情報の確認",
           "受付不明を解除しますか？",
           "生成結果",
           "入力を確認しました"
@@ -850,7 +864,6 @@
           "セリフを足す",
           "解除する",
           "解除せず戻る",
-          "確認して続ける",
           "確認へ進む",
           "実行状況を再確認",
           "受付状況を確認",
@@ -901,6 +914,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -911,7 +925,7 @@
         ],
         "buttons": [],
         "labels": [
-          "PNG画像を選ぶ"
+          "写真・画像を選ぶ"
         ],
         "ariaLabels": [],
         "links": [
@@ -950,6 +964,7 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1006,6 +1021,7 @@
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1049,6 +1065,7 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
@@ -1092,6 +1109,7 @@
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
@@ -1639,6 +1657,29 @@
       }
     },
     {
+      "module": "apps/client/app/compose-privacy-check.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "個人情報の確認"
+        ],
+        "buttons": [
+          "確認して続ける",
+          "入力に戻る"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/consent/components.tsx",
       "usedBy": [
         "garden-application",
@@ -1813,6 +1854,24 @@
       }
     },
     {
+      "module": "apps/client/app/generation-done-mark.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/generation-progress.tsx",
       "usedBy": [
         "geki",
@@ -1939,6 +1998,44 @@
         "labels": [],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/maintenance/maintenance-screen.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "ただいまメンテナンス中です"
+        ],
+        "buttons": [
+          "もう一度確認する"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/",
+          "/support"
+        ]
       }
     },
     {

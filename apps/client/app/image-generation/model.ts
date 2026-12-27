@@ -8,6 +8,7 @@ import { isApiIdentifier } from "../api-identifier.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
 import type { AiRunPageError } from "../ai-results/hooks.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import { runGenerationSignal, type GenerationSignal } from "../generation-done.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
@@ -36,7 +37,22 @@ export function isTerminalImageRun(run: AiRunRecord): boolean {
 }
 
 export function imageRunGenerating(state: ImageGenerationState): boolean {
-  return state.kind === "submitting" || (state.kind === "ready" && !isTerminalImageRun(state.run));
+  return imageGenerationSignal(state) === "generating";
+}
+
+export function imageGenerationSignal(state: ImageGenerationState): GenerationSignal {
+  switch (state.kind) {
+    case "submitting":
+      return "generating";
+    case "ready":
+      return runGenerationSignal(state.run);
+    case "loading":
+    case "unknown":
+      return "waiting";
+    case "idle":
+    case "failed":
+      return "ended";
+  }
 }
 
 export function canRegenerateImageRun(run: AiRunRecord): boolean {

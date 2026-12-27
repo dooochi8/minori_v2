@@ -68,6 +68,17 @@ test("Session401では本文のHTTPを呼ばない", async () => {
   assert.deepEqual(paths, ["/api/auth/get-session"]);
 });
 
+test("メンテナンス中のSessionは使えない扱いにして、ログイン切れ（unauthorized）にしない。本文のHTTPも呼ばない", async () => {
+  const paths = [];
+  const client = createTextClient(scope, async (path) => {
+    paths.push(path);
+    return new Response(JSON.stringify({ code: "MAINTENANCE", message: "ただいまメンテナンス中です。" }), { status: 503, headers: { "minori-maintenance": "closed" } });
+  });
+  await assert.rejects(client.draft("draft-1"), (error) => error instanceof TextClientError && error.code === "unavailable");
+  await assert.rejects(client.save({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 3, text }, text, true, "save-draft-maintenance"), (error) => error instanceof TextClientError && error.code === "unavailable");
+  assert.deepEqual(paths, ["/api/auth/get-session", "/api/auth/get-session"]);
+});
+
 test("revision409を競合として返し、勝手に再送しない", async () => {
   const f = fixture();
   const paths = [];

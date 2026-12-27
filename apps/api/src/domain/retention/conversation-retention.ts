@@ -17,6 +17,7 @@ import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai
 import { authorizationGuardStatement, isAuthorizationGuardFailure } from "../ai/persistence-private.js";
 import { identifier, joinSql, prepareSql, sql, type SqlFragment, type SqlValue } from "./sql.js";
 import { retentionExpiryFromCreatedAt } from "./visibility.js";
+import { describeError } from "../../platform/failure.js";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -217,8 +218,7 @@ function rotate<T>(items: readonly T[], offset: number): T[] {
 
 export function describeFailure(error: unknown): string {
   if (error instanceof ConversationRetentionError) return error.code;
-  if (error instanceof Error) return `${error.name}: ${error.message}`;
-  return "unknown";
+  return describeError(error);
 }
 
 export async function applyDueConversationRetentionChanges(

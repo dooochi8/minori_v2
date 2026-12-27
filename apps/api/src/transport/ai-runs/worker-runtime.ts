@@ -144,6 +144,10 @@ export function buildAiWorkerRuntime({ published, accepted, configs }: Extract<A
   };
 }
 
+export function warnInvalidAiWorkerConfig(config: AiWorkerConfig): void {
+  if (config.kind === "invalid") console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
+}
+
 export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRuntime | undefined {
   const config = parseAiWorkerConfig(bindings);
   return config.kind === "configured" ? buildAiWorkerRuntime(config) : undefined;
