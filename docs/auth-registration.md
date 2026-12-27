@@ -84,7 +84,7 @@ Sessionの確認そのものに失敗したとき（Better Authのhandlerが成�
 
 Better Auth 1.7.5は、自分の`handler`に来た要求の回数を数える流量制限を持つ。上の「送信回数制限」（D1）とは別の仕組みで、Workerのisolateごとのメモリで数える（HIRANO-817）。
 
-- **効く条件**：Workerの実行時の`process.env.NODE_ENV`が`production`のときだけ効く。`wrangler.dev.jsonc`と`wrangler.production.jsonc`はどちらも`NODE_ENV`を設定していない。`wrangler deploy --dry-run`で作ったdevelopmentのbundleをworkerdで動かすと`NODE_ENV`は未設定で、制限は効かなかった（2026-12-27 JST）。deployした環境では未確認で、下の手順で確かめる。
+- **効く条件**：Workerの実行時の`process.env.NODE_ENV`が`production`のときだけ効く。`wrangler.dev.jsonc`と`wrangler.production.jsonc`はどちらも`NODE_ENV`を設定していない。`wrangler deploy --dry-run`で作ったdevelopmentのbundleをworkerdで動かすと`NODE_ENV`は未設定で、制限は効かなかった（2026-12-27 JST）。deployした環境では未確認で、下の手順で確かめる。deployした環境で有効にするかは、HIRANO-818で決める。
 - **Session確認は対象外**：保護APIは要求のたびに内部で`/get-session`を呼ぶ。Session tokenは推測で当てられないので、`customRules`で制限から外す。
 - **枠は送信元IPと入口ごと**：Cloudflareが付ける`CF-Connecting-IP`だけを使い、`X-Forwarded-For`などは読まない。IPv6は/64で1つに数える。値がないときは1つの枠を共有する。`CF-Connecting-IP`を利用者が偽れないことはCloudflareの動きに頼っていて、ローカルの試験では示せない。
 - **IPは保存しない**：制限のためにBetter Authへ渡した送信元IPがSessionの行に残らないよう、`session.ip_address`は常に空（NULL）にする。
