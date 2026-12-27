@@ -1,6 +1,6 @@
-import type { Circle, Fruit } from "./fruits";
+import type { Fruit } from "./fruits";
+import type { Circle, Point, Viewport } from "./geometry";
 import { easeInOutCubic, easeInOutSine, progressBetween } from "./math";
-import type { Viewport } from "./scenery";
 import type { OrchardDot } from "./trees";
 
 export const ORCHARD_DURATION_MS = 4400;
@@ -18,8 +18,6 @@ const SETTLE_START = 0.85;
 const SETTLE_SWELL = 0.05;
 const STEADY_SHARE = 0.4;
 
-export type Point = { readonly x: number; readonly y: number };
-
 export type SceneMoment = {
   readonly zoom: number;
   readonly nightAlpha: number;
@@ -29,7 +27,7 @@ export type SceneMoment = {
   readonly markAlpha: number;
 };
 
-export function cameraZoomAt(time: number): number {
+function cameraZoomAt(time: number): number {
   return 1 + (CAMERA_ZOOM_END - 1) * easeInOutSine(progressBetween(time, 0, NIGHT_CLEARING.end));
 }
 
@@ -95,11 +93,11 @@ export function flightAt(flight: Flight, time: number, viewport: Viewport): Flig
   };
 }
 
-export function fruitCircleAt(flight: Flight, moment: FlightMoment): Circle {
-  return { ...moment.position, radius: (flight.targetWidth * moment.scale) / 2 };
+export function fruitCircleAt(flight: Flight, time: number, viewport: Viewport): Circle {
+  const { position, scale } = flightAt(flight, time, viewport);
+  return { ...position, radius: (flight.targetWidth * scale) / 2 };
 }
 
-export function overlapProgress(first: Circle, second: Circle, firstHome: Circle, secondHome: Circle): number {
-  const depth = (one: Circle, other: Circle) => one.radius + other.radius - Math.hypot(other.x - one.x, other.y - one.y);
-  return progressBetween(depth(first, second), 0, depth(firstHome, secondHome));
+export function homeCircle({ target, targetWidth }: Flight): Circle {
+  return { ...target, radius: targetWidth / 2 };
 }

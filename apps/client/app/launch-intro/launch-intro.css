@@ -1,14 +1,14 @@
 .launch-intro-host { display: contents; }
 
-:root:has(.launch-intro) { overflow: hidden; }
-:root:has(.launch-intro:not([data-phase="playing"])) { scrollbar-gutter: stable; }
+:root:has(.launch-intro[data-phase="playing"]) { overflow: hidden; }
+:root:has(.launch-intro[data-kind="brief"]) { overflow: hidden; scrollbar-gutter: stable; }
 
 .launch-intro {
   position: fixed;
   z-index: 1000;
   inset: 0;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   justify-items: center;
   padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   overflow: hidden;
@@ -53,8 +53,7 @@
   height: 100%;
 }
 
-.launch-intro[data-kind="orchard"] .launch-intro__skip,
-.launch-intro[data-kind="orchard"] .launch-intro__skip:is(:hover, :active) {
+.launch-intro[data-kind="orchard"] .launch-intro__skip {
   position: relative;
   z-index: 1;
   color: var(--color-ink);
@@ -90,8 +89,8 @@
   pointer-events: none;
 }
 
-.launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__bloom { animation: launch-intro-bloom 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards; }
-.launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__mark { animation: launch-intro-settle 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.launch-intro[data-kind="brief"][data-phase="opening"] .launch-intro__bloom { animation: launch-intro-bloom 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards; }
+.launch-intro[data-kind="brief"][data-phase="opening"] .launch-intro__mark { animation: launch-intro-settle 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .launch-intro[data-leaving] { animation: launch-intro-leave var(--launch-intro-leave-ms) ease-out var(--launch-intro-leave-delay-ms) forwards; }
 
 .launch-intro[data-phase="fading"] { pointer-events: none; }
@@ -113,7 +112,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__mark { animation: none !important; }
+  .launch-intro[data-kind="brief"][data-phase="opening"] .launch-intro__mark { animation: none !important; }
   .launch-intro__bloom { display: none; }
   .launch-intro[data-leaving] { --launch-intro-leave-ms: 200ms !important; }
   .launch-intro[data-phase="opening"] { --launch-intro-leave-delay-ms: 400ms !important; }

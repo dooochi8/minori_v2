@@ -1,7 +1,10 @@
 const RADII = Object.freeze({ arc: [2], ellipse: [2, 3], createRadialGradient: [2, 5] });
+const LEAST_ARGUMENTS = Object.freeze({ arc: 5, ellipse: 7, createLinearGradient: 4, createRadialGradient: 6, drawImage: 5, fillRect: 4, clearRect: 4, moveTo: 2, lineTo: 2, quadraticCurveTo: 4, setTransform: 6 });
 const DRAWN_IMAGE_SIZE = Object.freeze({ 5: [3, 4], 9: [7, 8] });
 
 function assertDrawable(name, args) {
+  if (args.some((value) => value === undefined || value === null)) throw new Error(`${name} に値のない引数`);
+  if (args.length < (LEAST_ARGUMENTS[name] ?? 0)) throw new Error(`${name} の引数が足りない: ${args.length}`);
   const numbers = args.filter((value) => typeof value === "number");
   if (!numbers.every(Number.isFinite)) throw new Error(`${name} に有限でない値: ${JSON.stringify(args)}`);
   for (const index of RADII[name] ?? []) {

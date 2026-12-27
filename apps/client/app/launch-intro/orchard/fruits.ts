@@ -1,4 +1,5 @@
 import { createSurface, traceCircle } from "./canvas";
+import { lensBetween, type Circle } from "./geometry";
 import { rgba, type Rgb } from "./palette";
 import type { TreeRow } from "./trees";
 
@@ -69,8 +70,6 @@ export const FRUITS_BACK_TO_FRONT: readonly Fruit[] = [
   },
 ];
 
-export type Circle = { readonly x: number; readonly y: number; readonly radius: number };
-
 export type FruitSprite = { readonly image: CanvasImageSource; readonly width: number; readonly height: number };
 
 export function drawFruitSprite(fruit: Fruit, fit: number, pixelRatio: number): FruitSprite | null {
@@ -97,28 +96,6 @@ export function drawFruitSprite(fruit: Fruit, fit: number, pixelRatio: number): 
   return { image: canvas, width, height };
 }
 
-type Lens = { readonly centerX: number; readonly centerY: number; readonly halfLength: number; readonly halfWidth: number };
-
-export function lensBetween(first: Circle, second: Circle): Lens | null {
-  const distance = Math.hypot(second.x - first.x, second.y - first.y);
-  if (distance >= first.radius + second.radius) return null;
-  if (distance <= Math.abs(first.radius - second.radius) || distance === 0) {
-    const inner = first.radius < second.radius ? first : second;
-    return { centerX: inner.x, centerY: inner.y, halfLength: inner.radius, halfWidth: inner.radius };
-  }
-  const towardX = (second.x - first.x) / distance;
-  const towardY = (second.y - first.y) / distance;
-  const halfWidth = (first.radius + second.radius - distance) / 2;
-  const alongFirst = first.radius - halfWidth;
-  const chordDistance = (distance ** 2 + first.radius ** 2 - second.radius ** 2) / (2 * distance);
-  return {
-    centerX: first.x + towardX * alongFirst,
-    centerY: first.y + towardY * alongFirst,
-    halfLength: Math.sqrt(Math.max(0, first.radius ** 2 - chordDistance ** 2)),
-    halfWidth,
-  };
-}
-
 export function drawLens(context: CanvasRenderingContext2D, first: Circle, second: Circle, alpha: number): void {
   const lens = lensBetween(first, second);
   if (alpha <= 0 || lens === null) return;
@@ -131,11 +108,11 @@ export function drawLens(context: CanvasRenderingContext2D, first: Circle, secon
     traceCircle(context, circle.x, circle.y, circle.radius);
     context.clip();
   }
-  const body = context.createLinearGradient(lens.centerX - lightX, lens.centerY - lightY, lens.centerX + lightX, lens.centerY + lightY);
+  const body = context.createLinearGradient(lens.center.x - lightX, lens.center.y - lightY, lens.center.x + lightX, lens.center.y + lightY);
   body.addColorStop(0, LENS_FROM);
   body.addColorStop(1, LENS_TO);
   context.fillStyle = body;
-  context.fillRect(lens.centerX - size, lens.centerY - size, size * 2, size * 2);
+  context.fillRect(lens.center.x - size, lens.center.y - size, size * 2, size * 2);
   for (const rim of LENS_RIMS) {
     context.lineWidth = Math.max(0.5, rim.width * lens.halfLength);
     context.strokeStyle = rim.color;

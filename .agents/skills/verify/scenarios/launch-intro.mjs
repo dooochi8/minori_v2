@@ -7,8 +7,8 @@ const SIGNED_IN_KEY = "minori:signed-in";
 const ORCHARD_MS = 4400;
 const ORCHARD_EARLY_MS = 100;
 const ORCHARD_LATE_MS = 3000;
-const RETURNING_MIN_MS = 700;
-const RETURNING_MAX_MS = 2500;
+const BRIEF_MIN_MS = 700;
+const BRIEF_MAX_MS = 2500;
 const SKIP_MAX_MS = 900;
 const NIGHT_LUMA_MAX = 60;
 
@@ -77,6 +77,14 @@ async function whilePressed(page, locator) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   return { rest, pressed: await read() };
+}
+
+async function holdTouch(page, { x, y }, holdMs) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await page.waitForTimeout(holdMs);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
 }
 
 export default async function launchIntro({ page, step, expect, seed, login, signedInHome, logout }) {
@@ -153,6 +161,20 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await step("home › 画面のどこかをタップ → 閉じる", { screen: "home", fullPage: false });
 
   await openOrchard();
+  await skipButton.focus();
+  await page.keyboard.press("Enter");
+  await expectQuickClose("「スキップ」の Enter ");
+  await step("home › 「スキップ」にフォーカスして Enter → 閉じる", { screen: "home", fullPage: false });
+
+  await openOrchard();
+  const behind = await page.locator(".launch-intro-host").getByRole("link", { name: "ログイン", exact: true, includeHidden: true }).boundingBox();
+  await holdTouch(page, { x: behind.x + behind.width / 2, y: behind.y + behind.height / 2 }, 350);
+  await expectQuickClose("長めのタップ");
+  await page.waitForTimeout(300);
+  expect(new URL(page.url()).pathname === "/", `演出を飛ばしたタップが下の「ログイン」まで届いた: ${page.url()}`);
+  await step("home › 「ログイン」がある位置を350ms 触れて離す → 演出だけが閉じ、ログインへ移らない", { screen: "home", fullPage: false });
+
+  await openOrchard();
   await page.setViewportSize({ width: size.height, height: size.width });
   await page.waitForTimeout(600);
   const rotated = await canvasState(page);
@@ -169,7 +191,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   expect(reduced.canvases === 0 && reduced.bloomDisplay === "none", `視差効果を減らす設定でマーク以外が出た: ${JSON.stringify(reduced)}`);
   expect(reduced.animationName === "launch-intro-leave" && reduced.animationDuration === "0.2s", `視差効果を減らす設定が 200ms の切り替えでない: ${JSON.stringify(reduced)}`);
   await step("home › 視差効果を減らす設定 → 動かないマークだけを出して 200ms で切り替える", { screen: "home", fullPage: false });
-  await dialog.waitFor({ state: "detached", timeout: RETURNING_MAX_MS });
+  await dialog.waitFor({ state: "detached", timeout: BRIEF_MAX_MS });
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
   await page.evaluate((key) => window.sessionStorage.removeItem(key), SESSION_KEY);
@@ -184,13 +206,13 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await newLaunch(page);
   await dialog.waitFor();
   const openedAt = Date.now();
-  const returning = await overlayState(page);
-  expect(returning.kind === "returning" && returning.canvases === 0, `ログイン中の起動で短い演出にならない: ${JSON.stringify(returning)}`);
-  expect(returning.activeLabel === "body", `操作なしで閉じる短い演出がフォーカスを奪っている: ${returning.activeLabel}`);
-  await dialog.waitFor({ state: "detached", timeout: RETURNING_MAX_MS });
-  const returningMs = Date.now() - openedAt;
-  expect(returningMs >= RETURNING_MIN_MS, `ログイン中の演出が短すぎる: ${returningMs}ms`);
-  await step(`home › ログイン中の起動は約1秒の短い演出（${returningMs}ms で閉じる）`, { screen: "home", fullPage: false });
+  const brief = await overlayState(page);
+  expect(brief.kind === "brief" && brief.canvases === 0, `ログイン中の起動で短い演出にならない: ${JSON.stringify(brief)}`);
+  expect(brief.activeLabel === "body", `操作なしで閉じる短い演出がフォーカスを奪っている: ${brief.activeLabel}`);
+  await dialog.waitFor({ state: "detached", timeout: BRIEF_MAX_MS });
+  const briefMs = Date.now() - openedAt;
+  expect(briefMs >= BRIEF_MIN_MS, `ログイン中の演出が短すぎる: ${briefMs}ms`);
+  await step(`home › ログイン中の起動は約1秒の短い演出（${briefMs}ms で閉じる）`, { screen: "home", fullPage: false });
 
   await newLaunch(page);
   await skipButton.click();

@@ -1,4 +1,5 @@
 import { fillCircle, fillEllipse } from "./canvas";
+import type { Circle } from "./geometry";
 import { clamp01, type SeededRandom } from "./math";
 import { leafColor, mixColors, NIGHT, rgba, type Rgb } from "./palette";
 
@@ -34,14 +35,14 @@ export type Tree = {
   readonly haze: number;
   readonly branches: readonly Limb[];
   readonly twigs: readonly Limb[];
-  readonly clusters: readonly Cluster[];
+  readonly clusters: readonly Circle[];
   readonly leaves: readonly Leaf[];
   readonly dots: readonly OrchardDot[];
 };
 
-type Cluster = { readonly x: number; readonly y: number; readonly radius: number };
-
 type Crown = { readonly x: number; readonly y: number; readonly radiusX: number; readonly radiusY: number };
+
+type CountRange = { readonly least: number; readonly extra: number };
 
 type RowSpec = {
   readonly row: TreeRow;
@@ -50,6 +51,10 @@ type RowSpec = {
   readonly haze: number;
   readonly leafLength: number;
   readonly leavesPerCluster: number;
+  readonly limbs: CountRange;
+  readonly clusters: CountRange;
+  readonly edgeClusters: number;
+  readonly dots: CountRange;
   readonly positions: (random: SeededRandom, density: number) => readonly number[];
 };
 
@@ -71,26 +76,37 @@ function framingEdges(_random: SeededRandom, density: number): readonly number[]
   return density < 0.8 ? [0.03, 0.17, 0.83, 0.97] : [0.03, 0.97];
 }
 
+const NONE: CountRange = { least: 0, extra: 0 };
+const LEAFY = { limbs: { least: 3, extra: 2 }, clusters: { least: 10, extra: 4 }, edgeClusters: 5, dots: { least: 5, extra: 3 } } as const;
+const SILHOUETTE = { limbs: NONE, clusters: { least: 3, extra: 2 }, edgeClusters: 0, dots: NONE } as const;
+
 const ROWS_BACK_TO_FRONT: readonly RowSpec[] = [
-  { row: "horizon", baseY: 0.585, size: 0.2, haze: 0.7, leafLength: 0.3, leavesPerCluster: 7, positions: spread(-0.03, 1.03, 0.042, 0.02) },
-  { row: "back", baseY: 0.607, size: 0.3, haze: 0.6, leafLength: 0.16, leavesPerCluster: 20, positions: spread(0, 1, 0.075, 0.03) },
-  { row: "far", baseY: 0.64, size: 0.42, haze: 0.48, leafLength: 0.13, leavesPerCluster: 30, positions: spread(-0.04, 1.04, 0.1, 0.04) },
-  { row: "mid", baseY: 0.76, size: 0.72, haze: 0.22, leafLength: 0.095, leavesPerCluster: 55, positions: spread(0.02, 0.98, 0.19, 0.06) },
-  { row: "near", baseY: 1, size: 1.3, haze: 0.03, leafLength: 0.075, leavesPerCluster: 85, positions: framingEdges },
+  { row: "horizon", baseY: 0.585, size: 0.2, haze: 0.7, leafLength: 0.3, leavesPerCluster: 7, ...SILHOUETTE, positions: spread(-0.03, 1.03, 0.042, 0.02) },
+  { row: "back", baseY: 0.607, size: 0.3, haze: 0.6, leafLength: 0.16, leavesPerCluster: 20, ...LEAFY, positions: spread(0, 1, 0.075, 0.03) },
+  { row: "far", baseY: 0.64, size: 0.42, haze: 0.48, leafLength: 0.13, leavesPerCluster: 30, ...LEAFY, positions: spread(-0.04, 1.04, 0.1, 0.04) },
+  { row: "mid", baseY: 0.76, size: 0.72, haze: 0.22, leafLength: 0.095, leavesPerCluster: 55, ...LEAFY, positions: spread(0.02, 0.98, 0.19, 0.06) },
+  { row: "near", baseY: 1, size: 1.3, haze: 0.03, leafLength: 0.075, leavesPerCluster: 85, ...LEAFY, dots: { least: 7, extra: 0 }, positions: framingEdges },
 ];
 
-function growLimbs(x: number, baseY: number, radius: number, trunkHeight: number, lean: number, crown: Crown, isHorizon: boolean, random: SeededRandom) {
+function pickCount({ least, extra }: CountRange, random: SeededRandom): number {
+  return extra === 0 ? least : least + Math.floor(random() * extra);
+}
+
+type Trunk = { readonly x: number; readonly baseY: number; readonly height: number; readonly lean: number };
+
+function growLimbs(trunk: Trunk, crown: Crown, radius: number, count: CountRange, random: SeededRandom) {
+  const { x, baseY, lean } = trunk;
   const forkX = x + lean * 0.5;
-  const forkY = baseY - trunkHeight;
+  const forkY = baseY - trunk.height;
   const trunkWidth = radius * 0.15;
   const branches: Limb[] = [{
     startX: x, startY: baseY,
-    bendX: x - lean * 0.2, bendY: baseY - trunkHeight * 0.5,
+    bendX: x - lean * 0.2, bendY: baseY - trunk.height * 0.5,
     endX: forkX, endY: forkY,
     startWidth: trunkWidth * 1.25, endWidth: trunkWidth * 0.85,
   }];
   const twigs: Limb[] = [];
-  const limbCount = isHorizon ? 0 : 3 + Math.floor(random() * 2);
+  const limbCount = pickCount(count, random);
   for (let index = 0; index < limbCount; index += 1) {
     const angle = -1.05 + (2.1 * (index + 0.5)) / limbCount + (random() - 0.5) * 0.35;
     const reach = 0.7 + 0.25 * random();
@@ -118,9 +134,9 @@ function growLimbs(x: number, baseY: number, radius: number, trunkHeight: number
   return { branches, twigs };
 }
 
-function growClusters(crown: Crown, radius: number, isHorizon: boolean, random: SeededRandom): readonly Cluster[] {
-  const clusters: Cluster[] = [];
-  const innerCount = isHorizon ? 3 + Math.floor(random() * 2) : 10 + Math.floor(random() * 4);
+function growClusters(crown: Crown, radius: number, spec: RowSpec, random: SeededRandom): readonly Circle[] {
+  const clusters: Circle[] = [];
+  const innerCount = pickCount(spec.clusters, random);
   for (let index = 0; index < innerCount; index += 1) {
     const angle = random() * Math.PI * 2;
     const distance = Math.sqrt(random()) * 0.62;
@@ -130,8 +146,7 @@ function growClusters(crown: Crown, radius: number, isHorizon: boolean, random: 
       radius: radius * (0.3 + 0.16 * random()),
     });
   }
-  const outerCount = isHorizon ? 0 : 5;
-  for (let index = 0; index < outerCount; index += 1) {
+  for (let index = 0; index < spec.edgeClusters; index += 1) {
     const angle = -Math.PI * (0.05 + 0.9 * (index / 4)) + (random() - 0.5) * 0.3;
     clusters.push({
       x: crown.x + Math.cos(angle) * crown.radiusX * 0.72,
@@ -142,7 +157,7 @@ function growClusters(crown: Crown, radius: number, isHorizon: boolean, random: 
   return clusters;
 }
 
-function growLeaves(clusters: readonly Cluster[], crown: Crown, radius: number, spec: RowSpec, random: SeededRandom): readonly Leaf[] {
+function growLeaves(clusters: readonly Circle[], crown: Crown, radius: number, spec: RowSpec, random: SeededRandom): readonly Leaf[] {
   const leaves: Leaf[] = [];
   for (const cluster of clusters) {
     for (let index = 0; index < spec.leavesPerCluster; index += 1) {
@@ -166,14 +181,9 @@ function growLeaves(clusters: readonly Cluster[], crown: Crown, radius: number, 
   return leaves.sort((first, second) => first.brightness - second.brightness);
 }
 
-function dotCountFor(row: TreeRow, random: SeededRandom): number {
-  if (row === "horizon") return 0;
-  return row === "near" ? 7 : 5 + Math.floor(random() * 3);
-}
-
-function growDots(crown: Crown, radius: number, row: TreeRow, random: SeededRandom): readonly OrchardDot[] {
+function growDots(crown: Crown, radius: number, range: CountRange, random: SeededRandom): readonly OrchardDot[] {
   const dots: OrchardDot[] = [];
-  const count = dotCountFor(row, random);
+  const count = pickCount(range, random);
   for (let index = 0; index < count; index += 1) {
     const angle = Math.PI * (-0.15 + 1.3 * random());
     const distance = 0.45 + 0.4 * random();
@@ -188,16 +198,15 @@ function growDots(crown: Crown, radius: number, row: TreeRow, random: SeededRand
 }
 
 function growTree(x: number, baseY: number, radius: number, spec: RowSpec, random: SeededRandom): Tree {
-  const isHorizon = spec.row === "horizon";
   const radiusX = radius * (1 + 0.15 * random());
   const radiusY = radius * (0.74 + 0.1 * random());
   const lean = (random() - 0.5) * radius * 0.25;
   const trunkHeight = radius * (0.62 + 0.15 * random());
   const crown: Crown = { x: x + lean, y: baseY - trunkHeight - radiusY * 0.62, radiusX, radiusY };
-  const { branches, twigs } = growLimbs(x, baseY, radius, trunkHeight, lean, crown, isHorizon, random);
-  const clusters = growClusters(crown, radius, isHorizon, random);
+  const { branches, twigs } = growLimbs({ x, baseY, height: trunkHeight, lean }, crown, radius, spec.limbs, random);
+  const clusters = growClusters(crown, radius, spec, random);
   const leaves = growLeaves(clusters, crown, radius, spec, random);
-  const dots = growDots(crown, radius, spec.row, random);
+  const dots = growDots(crown, radius, spec.dots, random);
   return { x, baseY, radius, row: spec.row, haze: spec.haze, branches, twigs, clusters, leaves, dots };
 }
 

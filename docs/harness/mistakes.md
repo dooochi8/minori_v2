@@ -361,6 +361,9 @@
 | 2026-12-27 | HIRANO-792 | untested-branch | 時計が戻って前の時間帯の時刻で届いた送信を断る分岐と Retry-After に試験がなかった（thermos と Opus のレビュー）。断ること・件数と回数の行が変わらないこと・Retry-After が3600を超えないことを試験した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-792 | docs-claims-unverified-behavior | 利用者ごとの HMAC の行を足したのに、app-store-listing・06・tenant-isolation の説明が「利用者に結び付かない」のままだった（thermos と Opus のレビュー） | ルール化待ち HIRANO-724 |
 | 2026-12-27 | HIRANO-792 | bundled-scheduled-task | 2つの表の消去を1つの定時処理の名前にまとめ、片方の失敗がもう片方を止め、ログでどちらか分からなかった（thermos と Opus のレビュー）。retention.client_error_report_limits に分けた | 記録 |
+| 2026-12-27 | HIRANO-595 | dismiss-before-release | 起動演出を指が触れた瞬間に閉じたため、200ms より長いタップでは離した指の click が下の「ログイン」に届いた（Opus と thermos のレビュー）。click で閉じる形にし、350ms 触れて離す drive の手順が修正前に失敗・修正後に通過を確認 | 記録 |
+| 2026-12-27 | HIRANO-595 | untested-branch | 重なった瞬間に真ん中の実が光る描画、描く準備の例外、マークの画像が読めないときの分岐に試験がなかった（thermos と Opus のレビュー）。3つとも試験を足した | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-595 | docs-claims-unverified-behavior | verify の説明が、強制終了の5.9秒と動きを減らす設定の200msを、退場の時間やマークを見せる時間と区別せずに書いていた（Opus のレビュー） | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 

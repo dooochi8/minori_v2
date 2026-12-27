@@ -1,8 +1,9 @@
 import { createSurface } from "./canvas";
-import { drawFruitSprite, FRUITS_BACK_TO_FRONT, MARK_SIZE, type Fruit, type FruitSprite } from "./fruits";
+import { drawFruitSprite, FRUITS_BACK_TO_FRONT, MARK_SIZE, type Fruit, type FruitName, type FruitSprite } from "./fruits";
+import type { Viewport } from "./geometry";
 import { createSeededRandom } from "./math";
 import { GLOW_CORE, GLOW_ON_NIGHT, GLOW_ON_PAPER, rgba, type Rgb } from "./palette";
-import { paintNightOrchard, type Viewport } from "./scenery";
+import { paintNightOrchard } from "./scenery";
 import type { Flight } from "./timeline";
 import { growOrchard, type OrchardDot, type Tree } from "./trees";
 
@@ -14,16 +15,25 @@ const GLOW_SPRITE_PIXELS = 256;
 
 export type MarkBox = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
-export type FlightPlan = { readonly markBox: MarkBox; readonly flights: readonly Flight[]; readonly dots: readonly OrchardDot[] };
+type OrchardPlan = {
+  readonly fit: number;
+  readonly markBox: MarkBox;
+  readonly flights: readonly Flight[];
+  readonly lensPair: readonly [lowerLeft: Flight, lowerRight: Flight];
+  readonly pickedDots: ReadonlySet<OrchardDot>;
+  readonly restingDots: readonly OrchardDot[];
+};
 
-export type OrchardLayout = FlightPlan & {
+export type OrchardLayout = OrchardPlan & {
   readonly viewport: Viewport;
   readonly pixelRatio: number;
   readonly night: CanvasImageSource;
-  readonly sprites: ReadonlyMap<Flight, FruitSprite>;
+  readonly fruits: readonly FlyingFruit[];
   readonly glowOnNight: CanvasImageSource;
   readonly glowOnPaper: CanvasImageSource;
 };
+
+export type FlyingFruit = { readonly flight: Flight; readonly sprite: FruitSprite };
 
 export function orchardPixelRatio({ width, height }: Viewport, devicePixelRatio: number): number {
   return Math.min(devicePixelRatio, MAX_PIXEL_RATIO, Math.sqrt(MAX_CANVAS_PIXELS / (width * height)));
@@ -46,7 +56,7 @@ function homeDotFor({ launch }: Fruit, trees: readonly Tree[], taken: ReadonlySe
   return candidates.sort((first, second) => first.score - second.score)[0]?.dot ?? null;
 }
 
-export function planFlights(viewport: Viewport, trees: readonly Tree[]): FlightPlan {
+function planFlights(viewport: Viewport, trees: readonly Tree[]): OrchardPlan | null {
   const fit = markFit(viewport);
   const markBox: MarkBox = {
     x: (viewport.width - MARK_SIZE.width * fit) / 2,
@@ -54,20 +64,30 @@ export function planFlights(viewport: Viewport, trees: readonly Tree[]): FlightP
     width: MARK_SIZE.width * fit,
     height: MARK_SIZE.height * fit,
   };
-  const taken = new Set<OrchardDot>();
-  const flights: Flight[] = [];
+  const pickedDots = new Set<OrchardDot>();
+  const flights = new Map<FruitName, Flight>();
   for (const fruit of FRUITS_BACK_TO_FRONT) {
-    const home = homeDotFor(fruit, trees, taken, viewport);
-    if (home === null) continue;
-    taken.add(home);
-    flights.push({
+    const home = homeDotFor(fruit, trees, pickedDots, viewport);
+    if (home === null) return null;
+    pickedDots.add(home);
+    flights.set(fruit.name, {
       fruit,
       home,
       target: { x: markBox.x + fruit.centerX * fit, y: markBox.y + fruit.centerY * fit },
       targetWidth: fruit.radiusX * 2 * fit,
     });
   }
-  return { markBox, flights, dots: trees.flatMap((tree) => tree.dots).filter((dot) => !taken.has(dot)) };
+  const lowerLeft = flights.get("lowerLeft");
+  const lowerRight = flights.get("lowerRight");
+  if (lowerLeft === undefined || lowerRight === undefined) return null;
+  const restingDots = trees.flatMap((tree) => tree.dots).filter((dot) => !pickedDots.has(dot));
+  return { fit, markBox, flights: [...flights.values()], lensPair: [lowerLeft, lowerRight], pickedDots, restingDots };
+}
+
+export function planOrchard(viewport: Viewport) {
+  const random = createSeededRandom(ORCHARD_SEED);
+  const trees = growOrchard(viewport.width, viewport.height, random);
+  return { random, trees, plan: planFlights(viewport, trees) };
 }
 
 function drawGlowSprite(color: Rgb): CanvasImageSource | null {
@@ -83,25 +103,24 @@ function drawGlowSprite(color: Rgb): CanvasImageSource | null {
   return surface.canvas;
 }
 
-function drawFruitSprites(flights: readonly Flight[], fit: number, pixelRatio: number): ReadonlyMap<Flight, FruitSprite> | null {
-  const sprites = new Map<Flight, FruitSprite>();
+function drawFlyingFruits({ flights, fit }: OrchardPlan, pixelRatio: number): readonly FlyingFruit[] | null {
+  const fruits: FlyingFruit[] = [];
   for (const flight of flights) {
     const sprite = drawFruitSprite(flight.fruit, fit, pixelRatio);
     if (sprite === null) return null;
-    sprites.set(flight, sprite);
+    fruits.push({ flight, sprite });
   }
-  return sprites;
+  return fruits;
 }
 
 export function layOutOrchard(viewport: Viewport, devicePixelRatio: number): OrchardLayout | null {
+  const { random, trees, plan } = planOrchard(viewport);
+  if (plan === null) return null;
   const pixelRatio = orchardPixelRatio(viewport, devicePixelRatio);
-  const random = createSeededRandom(ORCHARD_SEED);
-  const trees = growOrchard(viewport.width, viewport.height, random);
-  const plan = planFlights(viewport, trees);
-  const sprites = drawFruitSprites(plan.flights, markFit(viewport), pixelRatio);
-  const night = paintNightOrchard(viewport, pixelRatio, trees, new Set(plan.flights.map((flight) => flight.home)), random);
+  const fruits = drawFlyingFruits(plan, pixelRatio);
+  const night = paintNightOrchard(viewport, pixelRatio, trees, plan.pickedDots, random);
   const glowOnNight = drawGlowSprite(GLOW_ON_NIGHT);
   const glowOnPaper = drawGlowSprite(GLOW_ON_PAPER);
-  if (sprites === null || night === null || glowOnNight === null || glowOnPaper === null) return null;
-  return { ...plan, viewport, pixelRatio, night, sprites, glowOnNight, glowOnPaper };
+  if (fruits === null || night === null || glowOnNight === null || glowOnPaper === null) return null;
+  return { ...plan, viewport, pixelRatio, night, fruits, glowOnNight, glowOnPaper };
 }

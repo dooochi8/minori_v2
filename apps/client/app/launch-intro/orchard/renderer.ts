@@ -1,7 +1,8 @@
-import { drawLens, type Circle } from "./fruits";
+import { drawLens } from "./fruits";
+import { overlapProgress } from "./geometry";
 import type { OrchardLayout } from "./layout";
 import { GLOW_ON_NIGHT, GLOW_ON_PAPER, rgba, type OrchardTone } from "./palette";
-import { dotTwinkleAt, flightAt, fruitCircleAt, overlapProgress, sceneAt, throughCamera, type SceneMoment } from "./timeline";
+import { dotTwinkleAt, flightAt, fruitCircleAt, homeCircle, sceneAt, throughCamera, type SceneMoment } from "./timeline";
 
 const FAINTEST_GLOW = 0.002;
 
@@ -23,12 +24,12 @@ function drawGlow(context: CanvasRenderingContext2D, brush: Pick<GlowBrush, "ima
 
 function drawNight(context: CanvasRenderingContext2D, layout: OrchardLayout, scene: SceneMoment, time: number): void {
   if (scene.clearing >= 1) return;
-  const { viewport, dots, night, glowOnNight } = layout;
+  const { viewport, restingDots, night, glowOnNight } = layout;
   const corner = throughCamera({ x: 0, y: 0 }, scene.zoom, viewport);
   context.globalAlpha = scene.nightAlpha;
   context.drawImage(night, corner.x, corner.y, viewport.width * scene.zoom, viewport.height * scene.zoom);
   const lit = scene.nightAlpha ** 2 * scene.dotsLit * 0.6;
-  for (const dot of dots) {
+  for (const dot of restingDots) {
     const { x, y } = throughCamera(dot, scene.zoom, viewport);
     drawGlow(context, { image: glowOnNight, blend: "lighter" }, x, y, dot.radius * scene.zoom * 4, lit * dotTwinkleAt(dot, time));
   }
@@ -68,11 +69,8 @@ function glowBrushFor(layout: OrchardLayout, scene: SceneMoment, tone: OrchardTo
     : { image: layout.glowOnPaper, blend: "source-over", flight: 0.75, bloom: 0.3 };
 }
 
-type LensHalf = { readonly now: Circle; readonly atHome: Circle };
-
 function drawFruits(context: CanvasRenderingContext2D, layout: OrchardLayout, scene: SceneMoment, time: number, brush: GlowBrush): void {
-  const lensHalves: { lowerLeft?: LensHalf; lowerRight?: LensHalf } = {};
-  for (const [flight, sprite] of layout.sprites) {
+  for (const { flight, sprite } of layout.fruits) {
     const moment = flightAt(flight, time, layout.viewport);
     const { x, y } = moment.position;
     const width = sprite.width * moment.scale;
@@ -81,19 +79,19 @@ function drawFruits(context: CanvasRenderingContext2D, layout: OrchardLayout, sc
     context.globalAlpha = scene.nightAlpha;
     context.drawImage(sprite.image, x - width / 2, y - height / 2, width, height);
     context.globalAlpha = 1;
-    const { name } = flight.fruit;
-    if (name === "lowerLeft" || name === "lowerRight") {
-      lensHalves[name] = { now: fruitCircleAt(flight, moment), atHome: { ...flight.target, radius: flight.targetWidth / 2 } };
-    }
   }
-  const { lowerLeft, lowerRight } = lensHalves;
-  if (lowerLeft === undefined || lowerRight === undefined) return;
-  drawLens(context, lowerLeft.now, lowerRight.now, scene.nightAlpha);
-  const overlap = overlapProgress(lowerLeft.now, lowerRight.now, lowerLeft.atHome, lowerRight.atHome);
+}
+
+function drawMiddleFruit(context: CanvasRenderingContext2D, { lensPair, viewport }: OrchardLayout, scene: SceneMoment, time: number, brush: GlowBrush): void {
+  const [lowerLeft, lowerRight] = lensPair;
+  const left = fruitCircleAt(lowerLeft, time, viewport);
+  const right = fruitCircleAt(lowerRight, time, viewport);
+  drawLens(context, left, right, scene.nightAlpha);
+  const overlap = overlapProgress(left, right, homeCircle(lowerLeft), homeCircle(lowerRight));
   const bloom = Math.sin(Math.PI * overlap) * (1 - scene.clearing * 0.5);
-  const bloomX = (lowerLeft.now.x + lowerLeft.now.radius + lowerRight.now.x - lowerRight.now.radius) / 2;
-  const bloomY = (lowerLeft.now.y + lowerRight.now.y) / 2;
-  drawGlow(context, brush, bloomX, bloomY, Math.min(lowerLeft.now.radius, lowerRight.now.radius) * 0.9, bloom * brush.bloom);
+  const x = (left.x + left.radius + right.x - right.radius) / 2;
+  const y = (left.y + right.y) / 2;
+  drawGlow(context, brush, x, y, Math.min(left.radius, right.radius) * 0.9, bloom * brush.bloom);
 }
 
 export function renderOrchard(context: CanvasRenderingContext2D, layout: OrchardLayout, mark: CanvasImageSource | null, tone: OrchardTone, time: number): void {
@@ -103,7 +101,11 @@ export function renderOrchard(context: CanvasRenderingContext2D, layout: Orchard
   context.clearRect(0, 0, viewport.width, viewport.height);
   drawNight(context, layout, scene, time);
   drawHalo(context, layout, scene.halo, tone);
-  if (mark === null || scene.markAlpha < 1) drawFruits(context, layout, scene, time, glowBrushFor(layout, scene, tone));
+  if (mark === null || scene.markAlpha < 1) {
+    const brush = glowBrushFor(layout, scene, tone);
+    drawFruits(context, layout, scene, time, brush);
+    drawMiddleFruit(context, layout, scene, time, brush);
+  }
   if (mark === null || scene.markAlpha <= 0) return;
   context.globalAlpha = scene.markAlpha;
   context.drawImage(mark, markBox.x, markBox.y, markBox.width, markBox.height);

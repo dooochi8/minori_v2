@@ -1,9 +1,8 @@
 import { createSurface, fillCircle } from "./canvas";
+import type { Viewport } from "./geometry";
 import type { SeededRandom } from "./math";
 import { leafColor, mixColors, NIGHT, rgba } from "./palette";
 import { paintTree, type OrchardDot, type Tree } from "./trees";
-
-export type Viewport = { readonly width: number; readonly height: number };
 
 const HORIZON_Y = 0.58;
 const STAR_COUNT = 150;

@@ -15,12 +15,11 @@ const window = installMinDom();
 const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const intro = "../apps/client/dist/types/app/launch-intro";
-const { FRUITS_BACK_TO_FRONT, lensBetween } = await import(`${intro}/orchard/fruits.js`);
-const { layOutOrchard, orchardPixelRatio, planFlights } = await import(`${intro}/orchard/layout.js`);
-const { createSeededRandom } = await import(`${intro}/orchard/math.js`);
+const { FRUITS_BACK_TO_FRONT } = await import(`${intro}/orchard/fruits.js`);
+const { lensBetween } = await import(`${intro}/orchard/geometry.js`);
+const { layOutOrchard, orchardPixelRatio, planOrchard } = await import(`${intro}/orchard/layout.js`);
 const { renderOrchard } = await import(`${intro}/orchard/renderer.js`);
 const { flightAt, fruitCircleAt, MARK_FADE_START, ORCHARD_DURATION_MS, sceneAt } = await import(`${intro}/orchard/timeline.js`);
-const { growOrchard } = await import(`${intro}/orchard/trees.js`);
 const { ORCHARD_MARK_SRC } = await import(`${intro}/orchard/player.js`);
 const { OrchardLaunchIntro, ORCHARD_STALL_GRACE_MS } = await import(`${intro}/orchard-launch-intro.js`);
 
@@ -39,7 +38,7 @@ document.createElement = (tag) => {
 };
 
 function planFor(viewport) {
-  return planFlights(viewport, growOrchard(viewport.width, viewport.height, createSeededRandom(11)));
+  return planOrchard(viewport).plan;
 }
 
 function distanceToTarget(flight, time, viewport) {
@@ -54,11 +53,8 @@ function arrivalTime(flight, viewport) {
   return 0;
 }
 
-function lowerCircles({ flights }, time, viewport) {
-  return ["lowerLeft", "lowerRight"].map((name) => {
-    const flight = flights.find(({ fruit }) => fruit.name === name);
-    return fruitCircleAt(flight, flightAt(flight, time, viewport));
-  });
+function lowerCircles({ lensPair }, time, viewport) {
+  return lensPair.map((flight) => fruitCircleAt(flight, time, viewport));
 }
 
 test("5つの実は 右下 → 左下 → 右 → 左 → 上 の順に着き、4.4秒で終わる", () => {
@@ -83,10 +79,10 @@ test("真ん中の実は、右下に左下が重なってはじめて見え、�
 test("重なりの形は、離れていれば無し、片方が中に入れば小さい方の円になる", () => {
   const unit = { x: 0, y: 0, radius: 10 };
   assert.equal(lensBetween(unit, { x: 20, y: 0, radius: 10 }), null);
-  assert.deepEqual(lensBetween(unit, { x: 2, y: 0, radius: 3 }), { centerX: 2, centerY: 0, halfLength: 3, halfWidth: 3 });
-  assert.deepEqual(lensBetween(unit, unit), { centerX: 0, centerY: 0, halfLength: 10, halfWidth: 10 });
+  assert.deepEqual(lensBetween(unit, { x: 2, y: 0, radius: 3 }), { center: { x: 2, y: 0 }, halfLength: 3, halfWidth: 3 });
+  assert.deepEqual(lensBetween(unit, unit), { center: { x: 0, y: 0 }, halfLength: 10, halfWidth: 10 });
   const lens = lensBetween(unit, { x: 12, y: 0, radius: 10 });
-  assert.deepEqual([lens.centerX, lens.centerY, lens.halfLength, lens.halfWidth], [6, 0, 8, 4]);
+  assert.deepEqual(lens, { center: { x: 6, y: 0 }, halfLength: 8, halfWidth: 4 });
 });
 
 test("夜の景色は浮かび上がってから中心より外へ消え、終わりには残らない", () => {
@@ -120,15 +116,38 @@ test("どの画面の大きさ・時刻でも、canvas が受け付けない値�
     const context = document.createElement("canvas").getContext("2d");
     for (const time of [0, ...times, 1]) renderOrchard(context, layout, { width: 640, height: 569 }, tone, time);
     assert.ok(layout.night.width * layout.night.height <= MAX_CANVAS_PIXELS * 1.01);
-    assert.ok(orchardPixelRatio(viewport, devicePixelRatio) <= Math.min(2, devicePixelRatio));
   }), fuzzOptions({ numRuns: 12 }));
 });
 
-function drawnAfterFade(mark, time) {
+test("画素の倍率は2倍までで、広い画面では画素数の上限まで下げる", () => {
+  assert.equal(orchardPixelRatio(PHONE, 3), 2);
+  assert.equal(orchardPixelRatio(PHONE, 1), 1);
+  assert.equal(orchardPixelRatio({ width: 2000, height: 2000 }, 2), 1);
+});
+
+function drawAt(time, mark = null) {
   const layout = layOutOrchard(PHONE, 1);
   const context = document.createElement("canvas").getContext("2d");
   renderOrchard(context, layout, mark, "light", time);
-  const sprites = new Set([...layout.sprites.values()].map(({ image }) => image));
+  return { layout, context };
+}
+
+function middleFruitDrawn(time) {
+  const { layout, context } = drawAt(time);
+  const lastClip = context.calls.findLastIndex(({ name }) => name === "clip");
+  const glow = context.calls.slice(lastClip + 1).find(({ name, args }) => name === "drawImage" && args[0] === layout.glowOnNight);
+  return { clips: context.calls.filter(({ name }) => name === "clip").length, glow: lastClip < 0 ? 0 : (glow?.globalAlpha ?? 0) };
+}
+
+test("左下と右下が重なるまで真ん中の実は描かず、重なっていく途中で真ん中の実が描かれて光る", () => {
+  assert.deepEqual(middleFruitDrawn(0.3), { clips: 0, glow: 0 });
+  const overlapping = Array.from({ length: 20 }, (_, index) => middleFruitDrawn(0.42 + index / 100));
+  assert.ok(overlapping.some(({ clips, glow }) => clips === 2 && glow > 0.3), JSON.stringify(overlapping));
+});
+
+function drawnAfterFade(mark, time) {
+  const { layout, context } = drawAt(time, mark);
+  const sprites = new Set(layout.fruits.map(({ sprite }) => sprite.image));
   const drawn = context.calls.filter(({ name }) => name === "drawImage").map(({ args }) => args[0]);
   return { fruits: drawn.filter((image) => sprites.has(image)).length, mark: drawn.includes(mark) };
 }
@@ -222,7 +241,7 @@ test("演出は最後まで流れると 250ms で退場し、退場が終わっ�
 for (const [name, skipBy] of [
   ["スキップのボタン", (intro) => [findAll(intro.overlay(), (node) => node.tagName === "BUTTON")[0], bubbling("click", { button: 0 })]],
   ["Escape", (intro) => [intro.overlay(), bubbling("keydown", { key: "Escape" })]],
-  ["画面のタップ", (intro) => [intro.canvas(), bubbling("pointerdown", { isPrimary: true, button: 0 })]],
+  ["画面のタップ", (intro) => [intro.canvas(), bubbling("click", { button: 0 })]],
 ]) {
   test(`${name}で途中でも退場し、そのあと演出が終わっても退場をやり直さない`, async (t) => {
     const frames = installFrames(t);
@@ -236,21 +255,22 @@ for (const [name, skipBy] of [
   });
 }
 
-test("右クリックや2本目の指では飛ばさない", async (t) => {
+test("指を置いただけでは閉じ始めず、離したときの click で閉じる", async (t) => {
   installFrames(t);
   const intro = await mountIntro(t);
-  await intro.send(intro.canvas(), bubbling("pointerdown", { isPrimary: true, button: 2 }));
-  await intro.send(intro.canvas(), bubbling("pointerdown", { isPrimary: false, button: 0 }));
+  await intro.send(intro.canvas(), bubbling("pointerdown", { isPrimary: true, button: 0 }));
   assert.equal(intro.phase(), "playing");
 });
 
-test("画面を回すと、次のコマで新しい大きさに描き直す", async (t) => {
+test("画面の大きさが動いている間は描き直さず、落ち着いたコマで新しい大きさに描き直す", async (t) => {
   const frames = installFrames(t);
   const intro = await mountIntro(t);
   await frames.advanceTo(0);
   assert.deepEqual([intro.canvas().width, intro.canvas().height], [390, 844]);
   Object.assign(intro.canvas(), { clientWidth: 844, clientHeight: 390 });
   await frames.advanceTo(1000);
+  assert.deepEqual([intro.canvas().width, intro.canvas().height], [390, 844]);
+  await frames.advanceTo(1016);
   assert.deepEqual([intro.canvas().width, intro.canvas().height], [844, 390]);
   assert.equal(intro.phase(), "playing");
 });
@@ -270,6 +290,23 @@ test("canvas が使えない端末ではすぐ退場し、コマが来ない端�
   assert.equal(stalled.phase(), "playing");
   await act(async () => { t.mock.timers.tick(1); });
   assert.equal(stalled.phase(), "leaving");
+});
+
+test("描く準備で例外が出ても、アプリのエラー画面にせず退場する", async (t) => {
+  const frames = installFrames(t);
+  globalThis.getComputedStyle = () => { throw new Error("unavailable"); };
+  const intro = await mountIntro(t);
+  assert.equal(intro.phase(), "leaving");
+  assert.equal(frames.waiting(), 0);
+});
+
+test("マークの画像が読めなくても、最後まで流れて退場する", async (t) => {
+  const frames = installFrames(t);
+  globalThis.Image = class { decode() { return Promise.reject(new Error("EncodingError")); } };
+  const intro = await mountIntro(t);
+  await frames.advanceTo(0);
+  await frames.advanceTo(ORCHARD_DURATION_MS);
+  assert.equal(intro.phase(), "leaving");
 });
 
 test("演出の途中で画面が外れたら、次のコマを取り消す", async (t) => {

@@ -3,13 +3,14 @@ import type { SignedInMemory } from "../signed-in-marker.js";
 export const LAUNCH_INTRO_SESSION_KEY = "minori:launch-intro-session";
 export const LAUNCH_INTRO_PATHNAME = "/";
 
-export type ShownLaunchIntro = "orchard" | "returning";
+export type ShownLaunchIntro = "orchard" | "brief";
 export type LaunchIntroKind = "none" | ShownLaunchIntro;
 
 type SessionStorageAccessor = () => Pick<Storage, "getItem" | "setItem">;
 
 export type LaunchIntroEnvironment = {
   readonly signedIn: () => SignedInMemory;
+  readonly reducedMotion: () => boolean;
   readonly session: SessionStorageAccessor;
   readonly pathname: () => string;
 };
@@ -17,12 +18,13 @@ export type LaunchIntroEnvironment = {
 export type LaunchIntroFacts = {
   readonly pathname: string;
   readonly signedIn: SignedInMemory;
+  readonly reducedMotion: boolean;
   readonly sessionStarted: boolean;
 };
 
-export function decideLaunchIntro({ pathname, signedIn, sessionStarted }: LaunchIntroFacts): LaunchIntroKind {
+export function decideLaunchIntro({ pathname, signedIn, reducedMotion, sessionStarted }: LaunchIntroFacts): LaunchIntroKind {
   if (sessionStarted || pathname !== LAUNCH_INTRO_PATHNAME) return "none";
-  return signedIn === "signed_out" ? "orchard" : "returning";
+  return signedIn === "signed_out" && !reducedMotion ? "orchard" : "brief";
 }
 
 function hasSessionStarted(session: SessionStorageAccessor): boolean {
@@ -54,6 +56,7 @@ export function createLaunchIntroStore(environment: LaunchIntroEnvironment): Lau
     const kind = decideLaunchIntro({
       pathname: environment.pathname(),
       signedIn: environment.signedIn(),
+      reducedMotion: environment.reducedMotion(),
       sessionStarted: hasSessionStarted(environment.session),
     });
     markSessionStarted(environment.session);

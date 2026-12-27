@@ -17,9 +17,9 @@ function memoryStorage(initial = {}) {
   };
 }
 
-function device({ local = memoryStorage(), session = memoryStorage(), pathname = "/" } = {}) {
+function device({ local = memoryStorage(), session = memoryStorage(), pathname = "/", reducedMotion = () => false } = {}) {
   const marker = createSignedInMarker(() => local);
-  return { marker, store: model.createLaunchIntroStore({ signedIn: marker.read, session: () => session, pathname: () => pathname }) };
+  return { marker, store: model.createLaunchIntroStore({ signedIn: marker.read, reducedMotion, session: () => session, pathname: () => pathname }) };
 }
 
 const brokenStorage = () => { throw new Error("SecurityError"); };
@@ -33,9 +33,17 @@ test("ログインしていない端末の起動は毎回5つの実の演出を�
   assert.equal(device({ local }).store.get(), "orchard", "見終わってもログインするまでは次の起動でも出す");
 
   first.marker.remember();
-  assert.equal(device({ local }).store.get(), "returning");
+  assert.equal(device({ local }).store.get(), "brief");
   first.marker.forget();
   assert.equal(device({ local }).store.get(), "orchard");
+});
+
+test("視差効果を減らす設定ではログイン前でも5つの実を出さず、途中で設定を戻しても始めない", () => {
+  let reduced = true;
+  const launch = device({ reducedMotion: () => reduced }).store;
+  assert.equal(launch.get(), "brief");
+  reduced = false;
+  assert.equal(launch.get(), "brief");
 });
 
 test("同じ起動の中で再読み込みや / への移動をしても演出は出し直さない", () => {
@@ -80,11 +88,11 @@ test("finish は購読者に知らせ、購読解除後は知らせない", () =
 test("localStorage が読めない端末は毎回4.4秒待たせず短い演出にし、sessionStorage が使えなくても判定できる", () => {
   const unreadable = createSignedInMarker(brokenStorage);
   assert.equal(unreadable.read(), "unreadable");
-  const blockedLocal = model.createLaunchIntroStore({ signedIn: unreadable.read, session: () => memoryStorage(), pathname: () => "/" });
-  assert.equal(blockedLocal.get(), "returning");
+  const blockedLocal = model.createLaunchIntroStore({ signedIn: unreadable.read, reducedMotion: () => false, session: () => memoryStorage(), pathname: () => "/" });
+  assert.equal(blockedLocal.get(), "brief");
   blockedLocal.finish();
   assert.equal(blockedLocal.get(), "none");
-  const blockedSession = model.createLaunchIntroStore({ signedIn: () => "signed_out", session: brokenStorage, pathname: () => "/" });
+  const blockedSession = model.createLaunchIntroStore({ signedIn: () => "signed_out", reducedMotion: () => false, session: brokenStorage, pathname: () => "/" });
   assert.equal(blockedSession.get(), "orchard");
   blockedSession.finish();
   assert.equal(blockedSession.get(), "none");

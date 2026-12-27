@@ -24,7 +24,7 @@ screens: login, register, verify-email, legal
 - `auth-invitation-session-check` 招待画面は、ログイン状態を確認できない・同意待ちのとき未ログイン向けの案内を出さず、確認失敗の表示か同意画面を出す。未ログインのときだけログイン・登録へ案内する。
 - `maintenance-screen` 復旧作業で API を止めているあいだ（`docs/recovery.md`「止める・戻す」）、ホーム・`/login`・`/register` を開くとメンテナンスの画面を出し、「もう一度確認する」で戻ったかを確かめ直せる。
 - `session-entry-actions` 未ログインの招待画面とホームで、リンク「ログイン」と「アカウントを作成」を同じ高さで並べる。
-- `entry-brand-panel` ログイン前の入口（`/login`・`/register`・未ログインのホーム・`/verify-email`・招待・規約・404）のロゴは「minori」の文字でなくマークの画像（リンク名は minori のまま）。`/login`・`/register` の説明側は日だまりの面で、面の文字はライト・ダークとも 4.5:1 以上。起動演出と、演出が消えたあとのホームは同じマークと同じ背景色。
+- `entry-brand-panel` ログイン前の入口（`/login`・`/register`・未ログインのホーム・`/verify-email`・招待・規約・404）のロゴは「minori」の文字でなくマークの画像（リンク名は minori のまま）。`/login`・`/register` の説明側は日だまりの面で、面の文字はライト・ダークとも 4.5:1 以上。動きを減らす設定の起動演出と、演出が消えたあとのホームは同じマークと同じ背景色。
 - `auth-signed-out-quiet` 未ログインで画面を開いても、ログイン状態の確認（`GET /api/auth/get-session`）は 200 `signed_out` を返し、コンソールエラーと 400 以上の応答を出さない。
 
 ## How to get to it (user POV)
