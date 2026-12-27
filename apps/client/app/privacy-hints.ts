@@ -103,6 +103,11 @@ function isAnimalOrRole(reading: string, followsHonorific: boolean): boolean {
   return animalOrRoleCandidates(reading, followsHonorific).some((word) => ANIMAL_AND_ROLE_WORDS.has(word));
 }
 
+function isCommonKatakanaBase(base: string): boolean {
+  const reading = toHiragana(base);
+  return COMMON_KATAKANA_BASES.has(base) || ANIMAL_AND_ROLE_WORDS.has(reading) || ANIMAL_AND_ROLE_WORDS.has(reading.replace(POLITE_PREFIX, ""));
+}
+
 function isCommonKanjiBase(base: string, honorific: string): boolean {
   if (COMMON_KANJI_BASES.has(base) || COMMON_KANJI_BASES.has(base.replace(KANJI_YOUNG_PREFIX, ""))) return true;
   if (NAME_UNLIKELY_LAST_KANJI.test(base)) return true;
@@ -121,7 +126,7 @@ function isCommonHiraganaPhrase(base: string, honorific: string, next: string, f
 
 function isCommonNoun(script: NameScript, base: string, honorific: string, next: string, followsHonorific: boolean): boolean {
   if (script === "han") return isCommonKanjiBase(base, honorific);
-  if (script === "katakana") return COMMON_KATAKANA_BASES.has(base) || ANIMAL_AND_ROLE_WORDS.has(toHiragana(base));
+  if (script === "katakana") return isCommonKatakanaBase(base);
   return isCommonHiraganaPhrase(base, honorific, next, followsHonorific);
 }
 
