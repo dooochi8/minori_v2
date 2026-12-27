@@ -1,7 +1,7 @@
 import { AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
 
 import type { ComposeLeaveDialogCopy } from "../compose-leave";
-import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import { TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { ImageAvailability, ImageFeatureId, ImageGenerationSituation } from "./model";
 
 export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading">;
@@ -11,7 +11,7 @@ export type ImageAvailabilityNoticeCopy =
   | Readonly<{ layout: "retry"; title: string; retryButton: string; retryPending: boolean }>;
 
 const RETRY_AVAILABILITY_BUTTON = "利用状態を再確認";
-const CONSENT_REQUIRED_NOTICE = { layout: "message", title: `${TERMS_CONSENT_REQUIRED_COPY.title}。`, message: `${TERMS_CONSENT_RELOAD_STEP}もう一度お試しください。` } as const;
+const CONSENT_REQUIRED_NOTICE = { layout: "message", title: TERMS_CONSENT_REQUIRED_RELOAD_COPY.title, message: TERMS_CONSENT_REQUIRED_RELOAD_COPY.retry } as const;
 
 const availabilityNotices = {
   nurie: {

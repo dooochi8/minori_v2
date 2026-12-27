@@ -5,7 +5,7 @@ import { useUnmount } from "../platform/use-unmount.js";
 import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
-import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
+import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
@@ -281,14 +281,14 @@ export function YourokuComposeForm({
           />
         ) : null}
 
-        {check.phase === "confirmed" && !generation.available && !generation.busy ? (
+        {check.phase === "confirmed" && generation.availability !== "available" && !generation.busy ? (
           <section className="compose-card" role="status" aria-labelledby="youroku-unpublished-title">
             <div className="compose-card__heading">
               <div>
-                <h2 id="youroku-unpublished-title">{generation.consentRequired ? TERMS_CONSENT_REQUIRED_COPY.title : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
+                <h2 id="youroku-unpublished-title">{textUnavailableCopy(generation.availability).heading}</h2>
               </div>
             </div>
-            <p className="compose-privacy">{generation.consentRequired ? `${TERMS_CONSENT_RELOAD_STEP}もう一度お試しください。` : "現在は生成を開始できません。"}入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
+            <p className="compose-privacy">{textUnavailableCopy(generation.availability).lead}入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
             <div className="compose-check-actions">
               <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
                 入力に戻る

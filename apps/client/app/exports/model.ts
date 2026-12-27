@@ -7,10 +7,12 @@ export type ExportRequest = (input: RequestInfo | URL, init?: RequestInit) => Pr
 
 export type ExportFailure = "signed_out" | "consent_required" | "forbidden" | "too_large" | "quota_exceeded" | "authorization_changed" | "expired" | "unavailable";
 
-export type ExportSessionRecheck = Extract<ExportFailure, "signed_out" | "consent_required">;
+const EXPORT_SESSION_RECHECKS = ["signed_out", "consent_required"] as const satisfies readonly ExportFailure[];
+
+export type ExportSessionRecheck = typeof EXPORT_SESSION_RECHECKS[number];
 
 export function exportRechecksSession(kind: ExportFailure): kind is ExportSessionRecheck {
-  return kind === "signed_out" || kind === "consent_required";
+  return EXPORT_SESSION_RECHECKS.some((candidate) => candidate === kind);
 }
 
 export interface ExportedFile {

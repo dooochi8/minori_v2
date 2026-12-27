@@ -19,8 +19,8 @@ const { fetchRetentionPolicy } = await import("../apps/client/dist/types/app/ret
 const { submitImageRun } = await import("../apps/client/dist/types/app/image-generation/model.js");
 const { createOrganizationHttp, TextClientError } = await import("../apps/client/dist/types/app/organization-http.js");
 const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
-const { textRequestRejectionNotice } = await import("../apps/client/dist/types/app/text-generation/copy.js");
-const { mailGenerationNotice } = await import("../apps/client/dist/types/app/mail-compose/copy.js");
+const { textRequestRejectionNotice, textUnavailableCopy } = await import("../apps/client/dist/types/app/text-generation/copy.js");
+const { mailGenerationNotice, mailUnavailableButton } = await import("../apps/client/dist/types/app/mail-compose/copy.js");
 const { mailAccessLost, mailCopyRevokes, observeMailRun } = await import("../apps/client/dist/types/app/mail-compose/generation-model.js");
 const { editorDiscardsDraft } = await import("../apps/client/dist/types/app/shared-form/persistent-editor-model.js");
 const { imageDetailFailure } = await import("../apps/client/dist/types/app/image-generation/model.js");
@@ -352,7 +352,6 @@ for (const [name, Screen, url, label] of [
     });
     try {
       assert.ok(screen.ready, `同意が必要の案内が出ない: ${findAll(screen.container, (node) => node.tagName === "BUTTON").map((node) => node.textContent).join(" / ")}`);
-      await waitUntil(() => false, { attempts: 10 });
       assert.equal(sessionChecksAfterFeatures, 0, "作成画面は Session を確かめ直さない（確かめ直すと同意の画面に切り替わり入力が消える）");
       assert.equal(consentGateShown(screen.container), false);
       assert.ok(findAll(screen.container, (node) => node.tagName === "TEXTAREA" || node.tagName === "INPUT").length > 0, "入力欄が残る");
@@ -378,4 +377,19 @@ test("AI 結果の整理は、同意が必要なら同意の確認だけを、�
   assert.deepEqual(called("consent_required"), ["consent"]);
   assert.deepEqual(called("unauthorized"), ["unauthorized"]);
   for (const kind of ["ready", "invalid_title", "title_unavailable", "not_found", "unavailable", "invalid"]) assert.deepEqual(called(kind), [], kind);
+});
+
+test("文章の作成画面（メール・要録・製作・劇）は、同意待ちを準備中や一時停止中と出さず、再読み込みと同意を案内する", () => {
+  const copy = textUnavailableCopy("consent_required");
+  assert.equal(copy.heading, "利用規約とプライバシーポリシーへの同意が必要です");
+  assert.match(copy.blocked, RELOAD_GUIDE, "製作・劇の確認後の案内");
+  assert.match(copy.note, RELOAD_GUIDE, "メールの生成欄の案内");
+  assert.match(`${copy.heading}。${copy.lead}`, RELOAD_GUIDE, "要録は見出しと本文で同じ文を繰り返さない");
+  assert.equal(mailUnavailableButton("consent_required"), "返信文面を生成（同意が必要）");
+  assert.equal(mailUnavailableButton("unpublished"), "返信文面を生成（準備中）", "未公開は今までどおり");
+  for (const field of ["heading", "blocked", "lead", "note"]) {
+    assert.doesNotMatch(copy[field], /準備中|一時停止|まだ公開されていません/u, field);
+  }
+  assert.equal(textUnavailableCopy("unpublished").heading, "この機能はまだ公開されていません", "未公開は今までどおり");
+  assert.equal(textUnavailableCopy("suspended").heading, "この園では一時停止中です", "一時停止は今までどおり");
 });

@@ -11,4 +11,9 @@ export const TERMS_CONSENT_REQUIRED_CAUSE = "利用規約とプライバシー�
 
 export const TERMS_CONSENT_RELOAD_STEP = "入力内容をコピーしてから画面を再読み込みして同意し、";
 
-export const TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE = `${TITLE}。${TERMS_CONSENT_RELOAD_STEP}もう一度お試しください。`;
+export const TERMS_CONSENT_REQUIRED_RELOAD_COPY = {
+  title: `${TITLE}。`,
+  retry: `${TERMS_CONSENT_RELOAD_STEP}もう一度お試しください。`,
+} as const;
+
+export const TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE = `${TERMS_CONSENT_REQUIRED_RELOAD_COPY.title}${TERMS_CONSENT_REQUIRED_RELOAD_COPY.retry}`;

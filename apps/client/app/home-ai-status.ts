@@ -21,7 +21,7 @@ export const HOME_APP_READINESS_LABEL: Readonly<Record<HomeAppReadiness, string>
   coming_soon: "準備中",
 };
 
-export type HomeAiNotice = Readonly<{ kind: "garden_required" | "status_failed" | "consent_required" | "generation_pending"; title: string; body: string }>;
+export type HomeAiNotice = Readonly<{ kind: "garden_required" | "status_failed" | "generation_pending" | "consent_required"; title: string; body: string }>;
 
 export const HOME_AI_NOTICE_TONE: Readonly<Record<HomeAiNotice["kind"], "warn" | "error">> = {
   garden_required: "warn",
