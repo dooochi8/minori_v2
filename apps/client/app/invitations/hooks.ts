@@ -229,12 +229,17 @@ export type InvitationAcceptanceState =
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" | "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
 
+export interface InvitationAcceptanceOptions {
+  readonly onSessionRecheck?: () => void;
+  readonly onMembershipConfirmed?: () => void;
+  readonly request?: InvitationRequest;
+}
+
 export function useInvitationAcceptance(
   invitationId: string,
   token: string,
   identityKey: string,
-  onSessionRecheck?: () => void,
-  request: InvitationRequest = fetch,
+  { onSessionRecheck, onMembershipConfirmed, request = fetch }: InvitationAcceptanceOptions = {},
 ) {
   const [state, setState] = useState<InvitationAcceptanceState>({ kind: "idle" });
   const linkKey = JSON.stringify([identityKey, invitationId, token]);
@@ -267,6 +272,7 @@ export function useInvitationAcceptance(
       if (attemptRef.current !== attempt) return;
       if (result.kind === "ok") {
         setState({ kind: "accepted", replayed: result.replayed === true });
+        onMembershipConfirmed?.();
       } else if (result.kind === "unauthorized") {
         setState({ kind: "unauthorized" });
         onSessionRecheck?.();
@@ -275,6 +281,7 @@ export function useInvitationAcceptance(
         onSessionRecheck?.();
       } else if (result.kind === "conflict") {
         setState(acceptanceViewForConflict(result.state));
+        if (result.state === "already_member") onMembershipConfirmed?.();
       } else if (result.kind === "forbidden") {
         setState({ kind: "forbidden", message: "この招待を受け取る権限がありません。" });
       } else {
@@ -284,7 +291,7 @@ export function useInvitationAcceptance(
       if (attemptRef.current === attempt) inFlightRef.current = null;
     });
     return promise;
-  }, [invitationId, onSessionRecheck, request, token]);
+  }, [invitationId, onMembershipConfirmed, onSessionRecheck, request, token]);
 
   return { state, accept };
 }
