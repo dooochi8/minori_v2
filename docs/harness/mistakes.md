@@ -353,6 +353,8 @@
 | 2026-12-27 | HIRANO-796 | id-written-twice | 欄の id を移し先の表と JSX の id・htmlFor に二重に書き、片方だけ直しても型で捕まらなかった（thermos と Opus のレビュー）。JSX を表の参照に変えた | 記録 |
 | 2026-12-27 | HIRANO-796 | vacuous-test | 「開いた直後にフォーカスを奪わない」試験が描画前の値を比べ、drive の確認済みの判定が H2 かどうかだけを見ていた（thermos と Opus のレビュー）。描画直後の値と画面ごとの見出しの id を照合する形にし、入力の段でも最初の欄へ移す変異で6件落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-796 | untested-branch | 入力の段で誤りがないときの編集が同じ状態を返す分岐（editedComposeCheck）に試験がなく、毎回新しい状態を返す形に戻しても通った（修正後の再レビュー、Opus）。6画面の reducer で参照が同じことを見る試験を足し、戻すと6件落ちることを確かめた | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-789 | quiet-window-before-action | drive の home-bento が「動かなかった」と決める 300ms と上限の 1500ms を見張りの開始から数え、クリックの反映が遅い CI ではカードが動く前に見張りが終わった。クリックの前に 400ms 待たせる変異で、元の形は同じ失敗（3/3）、直した形は成功。見張りを support/frame-watch.mjs にまとめ、どちらも操作の反映の後から数える | 記録 |
+| 2026-12-27 | HIRANO-789 | resize-blocks-layout-motion | 直した後も「動いたフレーム 0」が約50回に2回出た。drive の全画面スクショが resize を起こし、motion はその後 250ms（または次の更新まで）並べ替えの動きを止めて並びだけ変える（motion に印を入れて確認）。全画面スクショ直後の操作80回で、待たない形は7回動かず、resize から 250ms を待つ形は0回。frame-watch が resize の記録を必須にし、操作の前に待つ | 記録 |
 | 2026-12-27 | HIRANO-780 | measurement-window-leak | SSE 切断の測定で、切断が効いたかと cursor 再利用の判定に、再取得ボタンを押した後の接続とページの失敗が混ざっていた（Opus レビュー） | 一回限り |
 | 2026-12-27 | HIRANO-780 | underspecified-verdict-rules | SSE 切断の測定が、一部のパターンや1回だけ回したときも合格と書いていた（Opus レビュー） | 文章のみ: 判定に要る母数は測定ごとに違い、型や lint で一般に書けない |
 | 2026-12-27 | HIRANO-780 | teardown-before-handle | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
