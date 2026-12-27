@@ -1,11 +1,13 @@
 import {
   isOpsAuditLog,
+  isOpsClientErrorGroup,
   isOpsErrorGroup,
   isOpsMembership,
   isOpsOrganization,
   isOpsOverview,
   isOpsUser,
   OPS_AUDIT_LOGS_MAX_ITEMS,
+  OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS,
   OPS_EMAIL_MAX_LENGTH,
   OPS_ERROR_GROUPS_MAX_ITEMS,
   OPS_MEMBERSHIPS_MAX_ITEMS,
@@ -15,6 +17,7 @@ import {
   OPS_USERS_MAX_ITEMS,
   USAGE_PROVIDER_COST_UNIT,
   type OpsAuditLog,
+  type OpsClientErrorGroup,
   type OpsErrorGroup,
   type OpsOrganization,
   type OpsOverview,
@@ -71,6 +74,13 @@ interface ErrorGroupRow {
   readonly feature_id: string;
   readonly outcome_kind: string;
   readonly outcome_code: string | null;
+  readonly count: number;
+}
+
+interface ClientErrorGroupRow {
+  readonly source: string;
+  readonly kind: string;
+  readonly screen: string;
   readonly count: number;
 }
 
@@ -251,6 +261,25 @@ async function readErrorGroups(database: D1Database, period: JstMonthlyPeriod): 
   return { ...keepValid(candidates, isOpsErrorGroup), truncated: result.results.length > OPS_ERROR_GROUPS_MAX_ITEMS };
 }
 
+async function readClientErrorGroups(database: D1Database, period: JstMonthlyPeriod): Promise<Section<OpsClientErrorGroup>> {
+  const result = await database.prepare(
+    `SELECT source, kind, screen, SUM(count) AS count
+       FROM client_error_counts
+      WHERE day_start_ms >= ?1 AND day_start_ms < ?2
+      GROUP BY source, kind, screen
+      ORDER BY count DESC, source, kind, screen
+      LIMIT ${OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS + 1}`,
+  ).bind(Date.parse(period.startsAtUtc), Date.parse(period.endsAtUtc)).all<ClientErrorGroupRow>();
+  if (!result.success) throw new Error("client error groups unavailable");
+  const candidates = result.results.slice(0, OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS).map((row) => ({
+    source: row.source,
+    kind: row.kind,
+    screen: row.screen,
+    count: row.count,
+  }));
+  return { ...keepValid(candidates, isOpsClientErrorGroup), truncated: result.results.length > OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS };
+}
+
 async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>> {
   const result = await database.prepare(
     `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, feature_id, reason,
@@ -322,10 +351,11 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
 
 export async function buildOpsOverview(database: D1Database, operatorUserId: string, nowEpochMs: number): Promise<OpsOverview> {
   const period = currentJstMonthlyPeriod(nowEpochMs);
-  const [organizations, users, errors, auditLogs] = await Promise.all([
+  const [organizations, users, errors, clientErrors, auditLogs] = await Promise.all([
     readOrganizations(database, period.key, nowEpochMs),
     readUsers(database),
     readErrorGroups(database, period),
+    readClientErrorGroups(database, period),
     readAuditLogs(database),
   ]);
   const overview: OpsOverview = {
@@ -338,8 +368,10 @@ export async function buildOpsOverview(database: D1Database, operatorUserId: str
     users_truncated: users.truncated,
     errors: errors.items,
     errors_truncated: errors.truncated,
+    client_errors: clientErrors.items,
+    client_errors_truncated: clientErrors.truncated,
     audit_logs: auditLogs.items,
-    skipped_rows: organizations.skipped + users.skipped + errors.skipped + auditLogs.skipped,
+    skipped_rows: organizations.skipped + users.skipped + errors.skipped + clientErrors.skipped + auditLogs.skipped,
   };
   if (!isOpsOverview(overview)) throw new Error("overview shape invalid");
   if (new TextEncoder().encode(JSON.stringify(overview)).byteLength > OPS_RESPONSE_MAX_BYTES) {
