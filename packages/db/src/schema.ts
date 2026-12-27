@@ -1474,3 +1474,14 @@ export const clientErrorCounts = sqliteTable("client_error_counts", {
   check("client_error_counts_screen", sql`length(${table.screen}) BETWEEN 1 AND 32 AND ${table.screen} NOT GLOB '*[^a-z-]*'`),
   check("client_error_counts_count", sql`typeof(${table.count}) = 'integer' AND ${table.count} >= 1`),
 ]);
+
+export const clientErrorReportLimits = sqliteTable("client_error_report_limits", {
+  reporterHash: text("reporter_hash").primaryKey(),
+  windowStartMs: integer("window_start_ms").notNull(),
+  requestCount: integer("request_count").notNull(),
+}, (table) => [
+  index("client_error_report_limits_window_start_idx").on(table.windowStartMs),
+  check("client_error_report_limits_reporter_hash", sql`length(${table.reporterHash}) = 64 AND ${table.reporterHash} NOT GLOB '*[^0-9a-f]*'`),
+  check("client_error_report_limits_window_start_ms", sql`typeof(${table.windowStartMs}) = 'integer' AND ${table.windowStartMs} >= 0`),
+  check("client_error_report_limits_request_count", sql`typeof(${table.requestCount}) = 'integer' AND ${table.requestCount} >= 1`),
+]);
