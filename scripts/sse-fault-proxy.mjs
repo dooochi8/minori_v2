@@ -117,7 +117,10 @@ function resetSocket(socket) {
   if (socket?.destroyed === false) socket.resetAndDestroy();
 }
 
-function cutBody(socket) {
+export const CUT_AFTER_DATA_MS = 50;
+
+async function cutBody(socket) {
+  await new Promise((resolve) => { setTimeout(resolve, CUT_AFTER_DATA_MS); });
   if (socket?.destroyed === false) socket.destroy();
 }
 
@@ -149,9 +152,9 @@ async function faultEvents(request, response, url, fault) {
     return { status, delivered: [], applied: false };
   }
   const player = createFramePlayer(fault);
-  const cut = (applied, extra = {}) => {
+  const cut = async (applied, extra = {}) => {
     answer.destroy();
-    cutBody(response.socket);
+    await cutBody(response.socket);
     return { status, delivered: [...player.delivered], applied, ...extra };
   };
   if (player.cutsBeforeFrames) return cut(true);

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { DISPATCH_HOLD_MAX_MS, DISPATCH_HOLD_PATH, DISPATCH_SETTLEMENT_SQL_PREFIX, SETTLEMENT_RUN_ID_PLACEHOLDER, createDispatchHold, isDispatchSettlementSql, withDispatchHold } from "../scripts/dispatch-hold.mjs";
-import { createFramePlayer, eventsRequest, frameSequence, frameType, playFrames, splitSseFrames, startFaultProxy } from "../scripts/sse-fault-proxy.mjs";
+import { CUT_AFTER_DATA_MS, createFramePlayer, eventsRequest, frameSequence, frameType, playFrames, splitSseFrames, startFaultProxy } from "../scripts/sse-fault-proxy.mjs";
 import { ABORTED_FAILURE, ALL_PATTERNS, CONTROL_PATTERN, OFFLINE_FAILURE, OFFLINE_MS, PATTERNS, PASS_RATE, boundedInteger, cursorsReused, eventsCursor, expectedSubject, faultApplied, formatJst, renderReport, selectedPatterns, summarize } from "../scripts/sse-recovery.mjs";
 import { VERIFY_APP_D1_TOKEN_VAR } from "../scripts/verify-app-d1.mjs";
 import { repositoryRoot } from "../scripts/verify-app.mjs";
@@ -120,6 +120,33 @@ test("中継は events 以外をそのまま通し、events は計画どおり�
       ]);
       assert.equal(afterCalls, 1);
       assert.deepEqual(proxy.connections("other-run"), []);
+    } finally {
+      await proxy.close();
+    }
+  });
+});
+
+test("中継は本文の途中で切るとき、最後の書き込みから決めた時間を置いてから接続を閉じる", async () => {
+  await withUpstream((request, response) => {
+    response.writeHead(200, { "content-type": "text/event-stream; charset=UTF-8" });
+    response.end(`${ACCEPTED}${COMPLETED}`);
+  }, async (upstream) => {
+    const proxy = await startFaultProxy();
+    proxy.setDecider(() => ({ kind: "reset-after-frames", frames: 1 }));
+    try {
+      const target = new URL(proxy.origin);
+      const timing = await new Promise((resolve) => {
+        const request = http.request({ host: target.hostname, port: target.port, method: "GET", path: `${upstream}/api/v1/ai-runs/r/events?cursor=0`, headers: { host: new URL(upstream).host } }, (response) => {
+          let lastData = null;
+          let text = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk) => { text += chunk; lastData = performance.now(); });
+          response.on("close", () => resolve({ text, gap: performance.now() - lastData }));
+        });
+        request.end();
+      });
+      assert.equal(timing.text, ACCEPTED);
+      assert.ok(timing.gap >= CUT_AFTER_DATA_MS - 5, `最後のデータから ${timing.gap}ms で閉じた`);
     } finally {
       await proxy.close();
     }

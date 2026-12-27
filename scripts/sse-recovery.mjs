@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DISPATCH_HOLD_MAX_MS, readDispatchHold, setDispatchHold } from "./dispatch-hold.mjs";
-import { RUN_EVENTS_PATH, startFaultProxy } from "./sse-fault-proxy.mjs";
+import { CUT_AFTER_DATA_MS, RUN_EVENTS_PATH, startFaultProxy } from "./sse-fault-proxy.mjs";
 import {
   AUTH_RATE_LIMIT_RESET,
   DEFAULT_INITIAL_SESSION_STORAGE,
@@ -117,7 +117,7 @@ export const DEFINITIONS = Object.freeze({
   manual: "「再取得ボタン1回で復元」は自動で復元できず、画面の再取得ボタンを1回押して表示できたもので、自動の数には入れない。",
   counts: "再実行は Attempt が1件でない Run の数、余分な Run は1回の試行で Run が1件より多く（または少なく）できた数。cursor の列は再接続後の cursor 再利用だけで数え、括弧内は2回目の再接続まで進まず確かめられなかった回数。切断が効いたかと cursor は、再取得ボタンを押す前の接続と失敗だけで見る。中継の判断や接続で例外が起きた回は試行のエラーにする。",
   invalid: `「切断が効かなかった」は、計画した切断が中継で起きなかった回、ページが切った接続と同じ cursor の通信の失敗を受けなかった回（ブラウザが自分で送り直すと失敗が見えないのでここに入る）、保留が上限の ${DISPATCH_HOLD_MAX_MS / 1000} 秒で外れた回（30秒超の切断ではオフラインが ${OFFLINE_MS / 1000} 秒続かなかった回かページが ${OFFLINE_FAILURE} を受けなかった回、対照では切断や失敗が入った回）で、自動の数にも再取得の数にも入れない。ページを閉じるときの ${ABORTED_FAILURE} は数えない。`,
-  transport: "中継はすべての応答を `Connection: close` にして接続を使い回させないので、ブラウザが使い回した接続の失敗として自分で送り直すことはない。応答の前の切断は RST、応答の途中の切断は chunked の終端を送らずに接続を閉じる（RST だと届いた frame もブラウザが捨てるため）。",
+  transport: `中継はすべての応答を \`Connection: close\` にして接続を使い回させないので、ブラウザが使い回した接続の失敗として自分で送り直すことはない。応答の前の切断は RST、応答の途中の切断は chunked の終端を送らずに接続を閉じる（RST だと届いた frame もブラウザが捨てるため）。閉じるのは最後の書き込みから ${CUT_AFTER_DATA_MS}ms 後にする（データの直後の FIN でも、Chromium が届いたバイトをページに渡さずに捨てることがあるため）。`,
 });
 
 const PASS_CRITERIA = `7パターンと対照をそれぞれ ${DEFAULT_TRIALS} 回以上回し、自動で ${PASS_RATE * 100}% 以上、対照は1行以上あって全回復元、切断が効かなかった回・試行のエラー・再実行・余分な Run・cursor の不一致と未到達が0件`;

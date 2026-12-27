@@ -10,7 +10,7 @@
 
 - アプリは `node scripts/verify-app.mjs launch --synthetic --dispatch-hold` で起動する。deploy と同じ Worker の入口（`createWorker`）を wrangler dev とローカル D1 で動かし、AI は合成 Provider が答える。実 Provider は呼ばない。
 - `--dispatch-hold` は Worker を `scripts/dispatch-hold.mjs` で包む。包んだ Worker は、AI の結果を保存する D1 の batch（`apps/api/src/domain/ai/persistence-private.ts` の保存の SQL）だけを止める窓口 `/api/__verify-app/dispatch-hold` を持つ。窓口は run ごとの D1 トークンがないと 403 を返す。止めないと合成 Provider がすぐに終わって「実行中の切断」を作れないため、この仕組みを入れた。保留は90秒で自然に外れ、外れた回は測定から除く。保存の SQL と bind の順が変わると `tests/sse-recovery.test.mjs` が落ちる。
-- ブラウザ（Playwright の Chromium）は `scripts/sse-fault-proxy.mjs` の中継を通して開く。中継は `/api/v1/ai-runs/<id>/events` の接続を TCP の接続ごと切る。応答の前の切断は RST、本文の途中の切断は chunked の終端を送らずに閉じる（RST だと、届いていた frame もブラウザが捨てる）。中継はすべての応答を `Connection: close` にする。接続を使い回すと、Chromium は切れた GET を自分で送り直し、ページは切断に気づかないため（初回の測定で「送信直後」が10回とも戻ったように見えた原因）。
+- ブラウザ（Playwright の Chromium）は `scripts/sse-fault-proxy.mjs` の中継を通して開く。中継は `/api/v1/ai-runs/<id>/events` の接続を TCP の接続ごと切る。応答の前の切断は RST、本文の途中の切断は chunked の終端を送らずに閉じる（RST だと、届いていた frame もブラウザが捨てる）。閉じるのは最後の書き込みから50ms後にする。データの直後に閉じると、Chromium は FIN でも届いたバイトをページの fetch に渡さないことがあった（1 frame を書いてすぐ閉じると20回中4回しか見えず、50ms 遅らせると20回とも見えた。HIRANO-804 の測り直しで見つかった）。中継はすべての応答を `Connection: close` にする。接続を使い回すと、Chromium は切れた GET を自分で送り直し、ページは切断に気づかないため（初回の測定で「送信直後」が10回とも戻ったように見えた原因）。
 - 1回の試行は、保留をかける、メール返信の Run を受け付ける、dispatch が保存の手前で止まったのを確かめる、`/runs/<runId>` を開く、の順に進める。パターンごとに決めた接続を切り、そのあと保留を外して Run を終わらせる。終わった後に、画面が確定した状態と、認可済みの `GET /api/v1/ai-runs/<runId>` が返す `outcome` を照合する。
 - 「切断が効いたか」は、中継が計画どおりに切ったか、ページが切った接続と同じ cursor の通信の失敗を受けたかで決める。ブラウザが自分で送り直すと失敗が見えないので、その回は「切断が効かなかった」になり、自動の数にも再取得の数にも入れない。判定には再取得ボタンを押す前の接続と失敗だけを使う。
 
