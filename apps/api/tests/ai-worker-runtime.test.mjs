@@ -23,6 +23,7 @@ import { parseAiWorkerConfig, readAiWorkerRuntime, syntheticAiWorkerVars } from 
 import { syntheticGeminiImageFetch } from "../dist/domain/ai/synthetic-gemini-image.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
+import { withDeadlinesHeld } from "./helpers/held-deadlines.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
@@ -527,7 +528,7 @@ test("Worker（fetch）：不正なAI設定の警告は同じ設定で1回だけ
   const env = { APP_ENV: "development", DB: database, FILES: bucket, AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: "{" };
   const context = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} };
   for (let index = 0; index < 3; index += 1) {
-    const response = await handler.fetch(new Request(`${origin}/api/health`), env, context);
+    const response = await withDeadlinesHeld(t, () => handler.fetch(new Request(`${origin}/api/health`), env, context));
     assert.equal(response.status, 200);
   }
   assert.deepEqual(warnings, [JSON.stringify({ event: "ai_worker_config_invalid" })]);
