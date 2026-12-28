@@ -45,6 +45,7 @@ export async function executeIllust(input: {
       attemptNumber: input.attemptNumber ?? 1,
       input: renderIllustPrompt(parsed.value),
       maxOutputTokens: ILLUST_MAX_OUTPUT_TOKENS,
+      outputSchema: null,
     }, input.signal);
   } catch {
     return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };

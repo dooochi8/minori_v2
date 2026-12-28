@@ -12,6 +12,7 @@ export interface MailGenerationNotice {
 const unavailableButtons = {
   unpublished: "返信文面を生成（準備中）",
   suspended: "返信文面を生成（一時停止中）",
+  ai_key_unavailable: "返信文面を生成（AIの設定が必要）",
   consent_required: "返信文面を生成（同意が必要）",
 } as const satisfies Record<TextUnavailability, string>;
 

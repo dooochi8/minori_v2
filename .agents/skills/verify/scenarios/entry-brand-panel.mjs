@@ -1,4 +1,5 @@
 import { contrastRatio } from "./support/contrast.mjs";
+import { openAsNewLaunch } from "./support/launch-intro.mjs";
 
 export const feature = "auth";
 export const screens = ["login", "register", "verify-email", "legal", "invitation", "home", "not-found"];
@@ -6,7 +7,6 @@ export const initialSessionStorage = Object.freeze({});
 
 const BRAND_MARK_SRC = "/brand/minori-mark.webp";
 const MIN_TEXT_CONTRAST = 4.5;
-const SESSION_KEY = "minori:launch-intro-session";
 
 const PANEL_SCREENS = Object.freeze([
   { screen: "login", path: "/login", heading: "ことばを育てる場所へ、 おかえりなさい。" },
@@ -78,11 +78,8 @@ export default async function entryBrandPanel({ page, step, expect }) {
   }
 
   for (const colorScheme of ["light", "dark"]) {
-    await page.emulateMedia({ colorScheme });
-    await page.goto("/");
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await page.evaluate((sessionKey) => window.sessionStorage.removeItem(sessionKey), SESSION_KEY);
-    await page.reload();
+    await openAsNewLaunch(page, "/");
     const dialog = page.getByRole("dialog", { name: "minori をはじめる" });
     await dialog.waitFor();
     const intro = await page.locator(".launch-intro").evaluate((overlay) => ({ background: getComputedStyle(overlay).backgroundColor, mark: overlay.querySelector(".launch-mark")?.getAttribute("src") ?? null }));

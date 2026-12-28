@@ -17,6 +17,7 @@ export const RESTORED_AS_IS = Object.freeze({
   ai_dispatch_transaction_guards: "一時的な検査用の行",
   ai_generated_image_staging: "T より後の画像は戻さない。R2 は r2-orphans で消す",
   ai_idempotency_records: "T より後の実行は戻さない（RPO の範囲で失う）",
+  ai_key_attempt_limits: "回数制限は時間で戻る",
   ai_run_events: "T より後の実行は戻さない（RPO の範囲で失う）",
   ai_run_history_preferences: "期限切れの題名は毎時の定時処理がまた消す。ピン留めは足す向きの操作",
   ai_run_inputs: "保持期限切れは読み取り時に隠れる",
@@ -251,6 +252,24 @@ const RULES = Object.freeze([
     },
   },
   {
+    name: "ai-key-changed",
+    tables: ["organization_ai_credentials", "audit_logs"],
+    collect(before, restored, window) {
+      return rows(restored, "SELECT id, organization_id, provider, status FROM organization_ai_credentials ORDER BY id")
+        .filter((credential) => !has(before, "SELECT 1 FROM organization_ai_credentials WHERE id = ? AND status = ?", credential.id, credential.status))
+        .map((credential) => ({
+          subject: credential.id,
+          at: window.restorePointMs,
+          statements: [
+            sql`DELETE FROM organization_ai_credentials WHERE id = ${credential.id}`,
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action GLOB 'ai_key.*' AND organization_id = ? AND json_extract(result, '$.provider') = ? AND created_at_ms > ? ORDER BY created_at_ms, id",
+              credential.organization_id, credential.provider, window.sinceMs),
+          ],
+        }));
+    },
+  },
+  {
     name: "invitation-revoked",
     tables: ["tenant_invitations"],
     collect(before, restored, window) {
@@ -357,8 +376,16 @@ export function retainedObjectKeys(database) {
     ORDER BY object_key`).map((entry) => entry.object_key);
 }
 
+function requireSameTables(before, restored) {
+  const tableNames = (database) => rows(database, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name").map((table) => table.name);
+  const present = new Set(tableNames(restored));
+  const missing = tableNames(before).filter((name) => !present.has(name));
+  if (missing.length > 0) throw new Error(`戻した D1 に無い表がある: ${missing.join(", ")}。戻した D1 に未適用の migration を当ててから export し直す`);
+}
+
 export function planReapply(before, restored, window) {
   const checked = validateWindow(window);
+  requireSameTables(before, restored);
   const context = { removedOwners: new Map() };
   const items = RULES.flatMap((rule) => rule.collect(before, restored, checked, context).map((item) => Object.freeze({ rule: rule.name, manual: false, ...item })));
   const restoredKeys = objectKeys(restored);

@@ -26,6 +26,12 @@ const unavailableCopy = {
     lead: "現在は生成を開始できません。",
     note: AI_FEATURE_SUSPENDED_MESSAGE,
   },
+  ai_key_unavailable: {
+    heading: "園のAIの設定が必要です",
+    blocked: "園のAIの設定が済むまで、生成は始まりません。",
+    lead: "現在は生成を開始できません。",
+    note: "園のAIの設定が済むまで、生成は始まりません。",
+  },
   consent_required: {
     heading: TERMS_CONSENT_REQUIRED_COPY.title,
     blocked: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE,

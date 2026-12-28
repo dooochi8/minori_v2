@@ -22,8 +22,9 @@ import { MailRunNotice } from "./generation-notice";
 import { MailGeneratedSource } from "./generated-source";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
+import { GardenAiKeyBlock } from "../ai-keys/garden-block";
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -199,6 +200,7 @@ export function MailComposeForm({
   gardenState,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly sourceRunId: string;
   readonly sourceOrganizationId: string;
@@ -208,6 +210,7 @@ export function MailComposeForm({
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [originalEmail, setOriginalEmail] = useState("");
   const [replyPoints, setReplyPoints] = useState("");
@@ -252,7 +255,7 @@ export function MailComposeForm({
     setCheck(createMailCheckState()); setCopyState(null);
     onUnauthorized?.();
   }, [onUnauthorized, setGenerationAttempt]);
-  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke, requestRejection: "keep_input",
+  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onAiKeyUnavailable: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
     onRunError: (reason) => { if (reason === "forbidden") revoke(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
   useFocusOnChange(observation.kind, () => {
@@ -637,6 +640,7 @@ export function MailComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenAiKeyBlock gardenState={gardenState} featureId="mail" onRecheck={onRecheckGardens} />
       {form}
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
       <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
