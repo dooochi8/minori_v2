@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { withNewTab } from "../.agents/skills/verify/scenarios/support/tabs.mjs";
+import { withNewTab, withOpenedTab } from "../.agents/skills/verify/scenarios/support/tabs.mjs";
 import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
@@ -36,11 +36,11 @@ const rules = [
   },
   {
     id: "unclosed-extra-tab",
-    pattern: /\bnew(?:Page|Context)\b/u,
+    pattern: /\bnewPage\b|\bwaitForEvent\(\s*["'`](?:page|popup)["'`]/u,
     files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== TABS_SUPPORT,
-    message: "シナリオで別のタブを直接開かない。途中で失敗するとタブが閉じずに残る。support/tabs.mjs の withNewTab で開く（HIRANO-823）",
-    bad: ["  const otherTab = await page.context().newPage();", "const tab = await context.newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "const other = await browser.newContext();"],
-    good: ["  await withNewTab(page.context(), async (otherTab) => {", "import { withNewTab } from \"./support/tabs.mjs\";", "await renewPageTitle(page);"],
+    message: "シナリオで別のタブを直接開いたり待ったりしない。途中で失敗すると、そのタブを閉じる行まで届かない。support/tabs.mjs の withNewTab（自分で開く）か withOpenedTab（リンクなどで開く）を使う（HIRANO-823）",
+    bad: ["  const otherTab = await page.context().newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "    const opened = context.waitForEvent(\"page\");", "const popup = page.waitForEvent('popup');"],
+    good: ["  await withNewTab(page.context(), async (otherTab) => {", "    await withOpenedTab(context, () => link.click(), async (legalPage) => {", "const download = page.waitForEvent(\"download\");", "await renewPageTitle(page);"],
   },
 ];
 
@@ -72,11 +72,26 @@ for (const rule of rules) {
   });
 }
 
-test("withNewTab は使い終わりでも途中の失敗でもタブを閉じ、結果と失敗をそのまま渡す", async () => {
+function fakeTab({ closeFails = false } = {}) {
   const closed = [];
-  const context = { newPage: async () => ({ close: async () => { closed.push("close"); } }) };
-  assert.equal(await withNewTab(context, async () => "結果"), "結果");
-  assert.deepEqual(closed, ["close"]);
-  await assert.rejects(withNewTab(context, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
-  assert.deepEqual(closed, ["close", "close"]);
-});
+  return { closed, close: async () => { closed.push("close"); if (closeFails) throw new Error("閉じるときの失敗"); } };
+}
+
+const openers = [
+  { name: "withNewTab", run: (tab, work) => withNewTab({ newPage: async () => tab }, work) },
+  { name: "withOpenedTab", run: (tab, work) => withOpenedTab({ waitForEvent: async (event) => (event === "page" ? tab : null) }, async () => undefined, work) },
+];
+
+for (const { name, run } of openers) {
+  test(`${name} は使い終わりでも途中の失敗でもタブを1回閉じ、結果と最初の失敗を渡す`, async () => {
+    const done = fakeTab();
+    assert.equal(await run(done, async (tab) => (tab === done ? "結果" : "別のタブ")), "結果");
+    assert.deepEqual(done.closed, ["close"]);
+
+    const failed = fakeTab({ closeFails: true });
+    await assert.rejects(run(failed, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
+    assert.deepEqual(failed.closed, ["close"]);
+
+    await assert.rejects(run(fakeTab({ closeFails: true }), async () => "結果"), /閉じるときの失敗/u);
+  });
+}
