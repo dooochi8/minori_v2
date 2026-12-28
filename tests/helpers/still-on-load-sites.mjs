@@ -41,13 +41,19 @@ function openingOf(node) {
   return null;
 }
 
+function chosenValues(expression) {
+  if (ts.isConditionalExpression(expression)) return [expression.whenTrue, expression.whenFalse].map((value) => withoutTransparentWrappers(value));
+  if (ts.isBinaryExpression(expression) && SHORT_CIRCUIT_OPERATORS.has(expression.operatorToken.kind)) return [expression.left, expression.right].map((value) => withoutTransparentWrappers(value));
+  return [expression];
+}
+
 function motionMember(owner, name) {
   if (owner?.kind === "package") {
     if (MOTION_FACTORIES.has(name)) return { kind: "factory" };
     return name === "Reorder" ? { kind: "reorder" } : null;
   }
   if (owner?.kind === "reorder" && REORDER_TAGS.has(name)) return { kind: "component", tag: REORDER_TAGS.get(name), slidesByDefault: name === "Item" };
-  if (owner?.kind === "factory") return name === "create" ? owner : { kind: "component", tag: name.replace(/^Motion(?=[A-Z])/u, "").toLowerCase() };
+  if (owner?.kind === "factory") return name === "create" ? owner : { kind: "component", tag: name.replace(/^Motion(?=[A-Z])/u, "").toLowerCase() || null };
   return null;
 }
 
@@ -61,6 +67,9 @@ function importedMotion(declaration) {
 function motionValue(expression, checker, seen = new Set()) {
   const target = withoutTransparentWrappers(expression);
   if (ts.isPropertyAccessExpression(target)) return motionMember(motionValue(target.expression, checker, seen), target.name.text);
+  if (ts.isElementAccessExpression(target)) return motionMember(motionValue(target.expression, checker, seen), stringLiteral(target.argumentExpression) ?? "");
+  const choices = chosenValues(target);
+  if (choices.length > 1) return choices.map((choice) => motionValue(choice, checker, seen)).find((value) => value !== null) ?? null;
   if (ts.isCallExpression(target)) {
     if (motionValue(target.expression, checker, seen)?.kind !== "factory") return null;
     return { kind: "component", tag: stringLiteral(target.arguments[0] ?? null) };
@@ -186,6 +195,22 @@ function componentNameOf(node) {
   return name !== undefined && ts.isIdentifier(name) && COMPONENT_NAME.test(name.text) ? name.text : null;
 }
 
+function wrappedComponent(expression) {
+  let value = withoutTransparentWrappers(expression);
+  while (ts.isCallExpression(value) && value.arguments.length > 0 && COMPONENT_WRAPPERS.has(calleeName(value.expression))) value = withoutTransparentWrappers(value.arguments[0]);
+  return ts.isIdentifier(value) && COMPONENT_NAME.test(value.text) ? value : null;
+}
+
+function componentAliases({ source, checker }) {
+  const aliases = [];
+  walk(source, (node) => {
+    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !COMPONENT_NAME.test(node.name.text) || node.initializer === undefined) return;
+    const wrapped = wrappedComponent(node.initializer);
+    if (wrapped !== null) aliases.push({ alias: node.name.text, component: componentUsed(wrapped, checker) });
+  });
+  return aliases;
+}
+
 function passesThrough(node) {
   return PASS_THROUGH_KINDS.has(node.kind) || (ts.isBinaryExpression(node) && SHORT_CIRCUIT_OPERATORS.has(node.operatorToken.kind));
 }
@@ -199,9 +224,12 @@ function listItem({ props, opening }) {
   return props.has("key") && !renderedOnce(ts.isJsxOpeningElement(opening) ? opening.parent : opening);
 }
 
-function elementsOf({ file, text }) {
+function parsed({ file, text }) {
   const source = parseSource(file, text);
-  const checker = singleFileChecker(source);
+  return { file, source, checker: singleFileChecker(source) };
+}
+
+function elementsOf({ file, source, checker }) {
   const elements = [];
   walk(source, (node) => {
     const opening = openingOf(node);
@@ -223,12 +251,15 @@ function inKeyedList(element, usages, seen = new Set()) {
   if (listItem(element) || element.ancestors.some(listItem)) return true;
   if (element.component === null || seen.has(element.component)) return false;
   seen.add(element.component);
-  return (usages.get(element.component) ?? []).some((usage) => inKeyedList(usage, usages, seen));
+  return usages.of(element.component).some((usage) => inKeyedList(usage, usages, seen));
 }
 
-function inlineAnimation(element) {
-  const style = resolve(element.props.get("style") ?? null, element.checker);
-  return style !== null && ts.isObjectLiteralExpression(style) && style.properties.some((member) => STYLE_ANIMATION_KEYS.has(memberName(member)));
+function animatesInline(expression, checker) {
+  const style = resolve(expression, checker);
+  if (style === null) return false;
+  const choices = chosenValues(style);
+  if (choices.length > 1) return choices.some((choice) => animatesInline(choice, checker));
+  return ts.isObjectLiteralExpression(style) && style.properties.some((member) => STYLE_ANIMATION_KEYS.has(memberName(member)));
 }
 
 function judge(element, usages, selectors) {
@@ -241,7 +272,7 @@ function judge(element, usages, selectors) {
   }
   const entrance = element.kind === "motion" ? ENTRANCE_PROPS.filter((name) => element.props.has(name) && !(name === "initial" && isOff(name))) : [];
   const css = selectors.filter((selector) => matchesSelector(element, selector)).map(({ id }) => id);
-  if (inlineAnimation(element)) css.push("style の animation");
+  if (animatesInline(element.props.get("style") ?? null, element.checker)) css.push("style の animation");
   if ((entrance.length > 0 || css.length > 0) && inKeyedList(element, usages)) {
     if (entrance.length > 0) findings.push({ kind: "entrance", props: entrance });
     if (css.length > 0) findings.push({ kind: "css", ids: css });
@@ -263,12 +294,22 @@ function markedComponents(elements) {
   return markers;
 }
 
+function componentUsages(elements, aliases) {
+  const namesOf = (component) => {
+    const names = new Set([component]);
+    for (const name of names) for (const { alias } of aliases.filter((entry) => entry.component === name)) names.add(alias);
+    return names;
+  };
+  return { of: (component) => {
+    const names = namesOf(component);
+    return elements.filter((element) => element.kind === "component" && names.has(element.uses));
+  } };
+}
+
 export function stillOnLoadSites({ sources, stylesheets, exempt = [] }) {
-  const elements = sources.flatMap(elementsOf);
-  const usages = new Map();
-  for (const element of elements) {
-    if (element.kind === "component") usages.set(element.uses, [...(usages.get(element.uses) ?? []), element]);
-  }
+  const files = sources.map(parsed);
+  const elements = files.flatMap(elementsOf);
+  const usages = componentUsages(elements, files.flatMap(componentAliases));
   const { selectors: animated, nested } = animatedSelectors(stylesheets);
   const exempted = new Set(exempt.map(({ file, selector }) => `${file} ${selector}`));
   const selectors = animated.filter(({ id }) => !exempted.has(id));

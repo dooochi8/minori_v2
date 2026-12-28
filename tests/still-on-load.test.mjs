@@ -215,6 +215,9 @@ test("motion の別名・m・motion.create・motion() で作った部品の layo
     ['import { MotionDiv } from "motion/react-client";\nexport const A = () => <MotionDiv layoutId="pill" />;', ["MotionDiv:projection"]],
     ['import { motion } from "motion/react";\nconst Card = motion.div;\nconst { li: Item } = motion;\nexport const A = () => <><Card layoutId="a" /><Item layoutId="b" /></>;', ["Card:projection", "Item:projection"]],
     ['import { Reorder } from "motion/react";\nexport const A = () => <Reorder.Group><Reorder.Item /><Reorder.Item layout={false} /></Reorder.Group>;', ["Reorder.Item:projection"]],
+    ['import { motion } from "motion/react";\nexport const A = ({ still }) => { const Tag = still ? "li" : motion.li; return <Tag layoutId="x" />; };', ["Tag:projection"]],
+    ['import { motion } from "motion/react";\nexport const A = ({ Base }) => { const Tag = Base ?? motion.li; return <Tag layoutId="x" />; };', ["Tag:projection"]],
+    ['import { motion } from "motion/react";\nexport const A = ({ as }) => { const Tag = motion[as]; return <Tag layoutId="x" />; };', ["Tag:projection"]],
     ['import { Reorder } from "motion/react";\nexport const A = () => <Reorder.Board layout />;', []],
     ['import { motion } from "motion/react";\nconst Card = Other;\nconst Other = Card;\nexport const A = () => <Card layout />;', []],
     ['import { motion } from "motion/react";\nexport const A = ({ items }) => items.map((item) => <motion.li key={item} initial={{ opacity: 0 }} />);', ["motion.li:entrance"]],
@@ -291,6 +294,14 @@ test("CSS の :is()・:where()・子の結合子・属性・タグ・インラ�
     ['.row[data-tone="a.b"] { animation: motion-rise 200ms; }', list('className="row" data-tone="a"')],
     [".row + .row { animation: motion-rise 200ms; }", list('className="row"')],
     [".list >\n  .row { animation: motion-rise 200ms; }", list('className="row"')],
+    ["@scope (.list) { > .row { animation: motion-rise 200ms; } }", list('className="row"')],
+    [".row:is(li, div) { animation: motion-rise 200ms; }", list('className="row"')],
+    ["li:is(.list > .row) { animation: motion-rise 200ms; }", list('className="row"')],
+    [".list > li:not(.gone):where(.row) { animation: motion-rise 200ms; }", list('className="row"')],
+    [".row:not(:is(.gone, [hidden])) { animation: motion-rise 200ms; }", list('className="row"')],
+    ['[title="a b"]:is(.row) { animation: motion-rise 200ms; }', list('className="row" title="a b"')],
+    ["", list("style={item.fresh ? { animation: \"motion-rise 200ms\" } : undefined}")],
+    ["", list("style={item.fresh && { animation: \"motion-rise 200ms\" }}")],
     [".row + [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
     [".row ~ [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
     [".list [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
@@ -307,6 +318,11 @@ test("CSS の :is()・:where()・子の結合子・属性・タグ・インラ�
     [".row >\n .mark { animation: motion-rise 200ms; }", tsx('export const L = ({ items }) => items.map((item) => <li key={item.id} className="row"><div><span className="mark" /></div></li>);')],
     [".row { animation: motion-breathe 1s infinite; } @media print { .row { animation-name: motion-shimmer; } }", list('className="row"')],
     [":is(.row:hover, .row:active) { animation: motion-lift 150ms; }", list('className="row"')],
+    ["div.row { animation: motion-rise 200ms; }", list('className="row"', "motion.li")],
+    [".row:is(div, span) { animation: motion-rise 200ms; }", list('className="row"')],
+    ["div:is(.row) { animation: motion-rise 200ms; }", list('className="row"')],
+    ["li:is(.other > .row) { animation: motion-rise 200ms; }", list('className="row"')],
+    ["", list("style={item.fresh ? { color: \"red\" } : undefined}")],
     ["div.row { animation: motion-rise 200ms; }", list('className="row"')],
     [".list > [data-arrived] { animation: motion-rise 200ms; }", list('className="row"')],
     [".list > .list > [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
@@ -341,6 +357,12 @@ test("行の部品は memo・forwardRef で包んでも、別名で import し�
     { file: "app/list.tsx", text: 'import { Row as Line } from "./row";\nexport const L = ({ items }) => items.map((item) => <Line key={item.id} />);' },
   ];
   assert.equal(check({ sources: renamed, stylesheets }).length, 1);
+  for (const line of ["memo(Inner)", "React.memo(forwardRef(Inner))", "Inner"]) {
+    const separate = [{ file: "app/row.tsx", text: `function Inner() { return <li className="row" />; }\nexport const Row = ${line};` }, { file: "app/list.tsx", text: list }];
+    assert.equal(check({ sources: separate, stylesheets }).length, 1, line);
+  }
+  const looped = [{ file: "app/row.tsx", text: `const Row = Inner;\nconst Inner = Row;\nexport const Other = () => <li className="row" />;\n${list}` }];
+  assert.deepEqual(check({ sources: looped, stylesheets }), []);
   const namespaced = [renamed[0], { file: "app/list.tsx", text: 'import * as rows from "./row";\nexport const L = ({ items }) => items.map((item) => <rows.Row key={item.id} />);' }];
   assert.equal(check({ sources: namespaced, stylesheets }).length, 1);
   const cyclic = [{ file: "app/tree.tsx", text: 'export function Tree() { return <div className="row"><Branch /></div>; }\nfunction Branch() { return <Tree />; }' }];

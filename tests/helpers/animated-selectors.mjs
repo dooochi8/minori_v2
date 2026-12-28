@@ -6,6 +6,23 @@ const NEGATION = /:not\((?:[^()]|\([^()]*\))*\)/gu;
 const SELECTOR_ALTERNATIVES = /:(?:is|where)\(/u;
 const COMBINATOR = /^[>+~]$/u;
 
+function compoundStart(prefix) {
+  let depth = 0;
+  for (let index = prefix.length - 1; index >= 0; index -= 1) {
+    const character = prefix[index];
+    if (character === ")" || character === "]") depth += 1;
+    else if (character === "(" || character === "[") {
+      if (depth === 0) return index + 1;
+      depth -= 1;
+    } else if (depth === 0 && /[\s>+~,]/u.test(character)) return index + 1;
+  }
+  return 0;
+}
+
+function withCompound(choice, compound) {
+  return /^[a-zA-Z]/u.test(compound) ? `${choice}|${compound}` : `${choice}${compound}`;
+}
+
 function expandAlternatives(selector) {
   const match = SELECTOR_ALTERNATIVES.exec(selector);
   if (match === null) return [selector];
@@ -18,14 +35,16 @@ function expandAlternatives(selector) {
     end += 1;
   }
   const inner = selector.slice(start, end - 1);
-  return splitTopLevel(inner, /,/u).flatMap((choice) => expandAlternatives(`${selector.slice(0, match.index)}${choice}${selector.slice(end)}`));
+  const prefix = selector.slice(0, match.index);
+  const from = compoundStart(prefix);
+  return splitTopLevel(inner, /,/u).flatMap((choice) => expandAlternatives(`${prefix.slice(0, from)}${withCompound(choice, prefix.slice(from))}${selector.slice(end)}`));
 }
 
 function compoundOf(text) {
   const plain = text.replace(/::?[\w-]+\((?:[^()]|\([^()]*\))*\)/gu, "");
   const attributes = [...plain.matchAll(/\[\s*([\w-]+)/gu)].map((match) => match[1]);
   const named = plain.replace(/\[[^\]]*\]/gu, "");
-  const tag = named.match(/^[a-zA-Z][\w-]*/u)?.[0] ?? null;
+  const tag = named.match(/(?:^|\|)([a-zA-Z][\w-]*)/u)?.[1] ?? null;
   const classes = [...named.matchAll(/\.(-?[_a-zA-Z][\w-]*)/gu)].map((match) => match[1]);
   return { tag, classes, attributes, named: tag !== null || classes.length > 0 };
 }
@@ -33,8 +52,10 @@ function compoundOf(text) {
 function selectorChain(selector) {
   const chain = [];
   for (const part of splitTopLevel(selector.replace(/\s*([>+~])(?!=)\s*/gu, " $1 "), /\s/u)) {
-    if (COMBINATOR.test(part)) chain.at(-1).combinator = part;
-    else chain.push({ compound: compoundOf(part), combinator: " " });
+    if (COMBINATOR.test(part)) {
+      if (chain.length === 0) chain.push({ compound: compoundOf("") });
+      chain.at(-1).combinator = part;
+    } else chain.push({ compound: compoundOf(part), combinator: " " });
   }
   return chain;
 }
