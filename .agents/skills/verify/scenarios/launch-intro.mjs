@@ -1,8 +1,9 @@
+import { openAsNewLaunch } from "./support/launch-intro.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "login"];
 export const initialSessionStorage = Object.freeze({});
 
-const SESSION_KEY = "minori:launch-intro-session";
 const SIGNED_IN_KEY = "minori:signed-in";
 const ORCHARD_MS = 4400;
 const ORCHARD_EARLY_MS = 100;
@@ -11,11 +12,6 @@ const BRIEF_MIN_MS = 700;
 const BRIEF_MAX_MS = 2500;
 const SKIP_MAX_MS = 900;
 const NIGHT_LUMA_MAX = 60;
-
-async function newLaunch(page) {
-  await page.evaluate((sessionKey) => window.sessionStorage.removeItem(sessionKey), SESSION_KEY);
-  await page.goto("/");
-}
 
 function recordIntro() {
   const record = { framesBeforeIntro: [], phases: [] };
@@ -91,7 +87,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   const dialog = page.getByRole("dialog", { name: "minori をはじめる" });
   const skipButton = dialog.getByRole("button", { name: "スキップ" });
   const openOrchard = async () => {
-    await newLaunch(page);
+    await openAsNewLaunch(page, "/");
     await dialog.waitFor();
     const state = await overlayState(page);
     expect(state.kind === "orchard" && state.phase === "playing", `ログイン前の起動で5つの実の演出が出ない: ${JSON.stringify(state)}`);
@@ -185,7 +181,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await dialog.waitFor({ state: "detached", timeout: SKIP_MAX_MS });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await newLaunch(page);
+  await openAsNewLaunch(page, "/");
   await dialog.waitFor();
   const reduced = await overlayState(page);
   expect(reduced.canvases === 0 && reduced.bloomDisplay === "none", `視差効果を減らす設定でマーク以外が出た: ${JSON.stringify(reduced)}`);
@@ -194,8 +190,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await dialog.waitFor({ state: "detached", timeout: BRIEF_MAX_MS });
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
-  await page.evaluate((key) => window.sessionStorage.removeItem(key), SESSION_KEY);
-  await page.goto("/login");
+  await openAsNewLaunch(page, "/login");
   await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
   expect(await dialog.count() === 0, "ホーム以外の URL で起動しても演出が出た");
   await step("login › ホーム以外の URL で起動 → 演出は出ない", { screen: "login" });
@@ -203,7 +198,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   const user = await seed({ verified: true, name: "検証 起動演出" });
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
-  await newLaunch(page);
+  await openAsNewLaunch(page, "/");
   await dialog.waitFor();
   const openedAt = Date.now();
   const brief = await overlayState(page);
@@ -214,7 +209,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   expect(briefMs >= BRIEF_MIN_MS, `ログイン中の演出が短すぎる: ${briefMs}ms`);
   await step(`home › ログイン中の起動は約1秒の短い演出（${briefMs}ms で閉じる）`, { screen: "home", fullPage: false });
 
-  await newLaunch(page);
+  await openAsNewLaunch(page, "/");
   await skipButton.click();
   await expectQuickClose("短い演出の「スキップ」");
 
