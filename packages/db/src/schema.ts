@@ -1539,7 +1539,7 @@ export const organizationCostLines = sqliteTable("organization_cost_lines", {
   version: integer("version").notNull(),
   updatedAtMs: integer("updated_at_ms").notNull(),
 }, (table) => [
-  check("organization_cost_lines_amounts", sql`typeof(${table.warningJpy}) = 'integer' AND typeof(${table.stopJpy}) = 'integer' AND ${table.warningJpy} >= 1 AND ${table.warningJpy} <= ${table.stopJpy} AND ${table.stopJpy} <= 100000`),
+  check("organization_cost_lines_amounts", sql`typeof(${table.warningJpy}) = 'integer' AND typeof(${table.stopJpy}) = 'integer' AND ${table.warningJpy} >= 1 AND ${table.warningJpy} <= ${table.stopJpy} AND ${table.stopJpy} <= 10000`),
   check("organization_cost_lines_version", sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1`),
   check("organization_cost_lines_updated_at_ms", sql`typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= 0`),
 ]);

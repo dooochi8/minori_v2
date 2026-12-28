@@ -1,11 +1,11 @@
-import { CORE6_FEATURES, COST_LINE_MAX_JPY, COST_LINE_MIN_JPY, isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
+import { CORE6_FEATURES, isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { ROLE_LABELS } from "../role-labels";
 import { changeCostLines, costLinesFailureNeedsReload, enteredCostLines, faultyCostLinesField, monthlyCostJpyMicros, yenToMicros, type CostLinesField } from "./cost-lines";
-import { COST_LINES_ESTIMATE, COST_LINES_FAILURE_MESSAGES, COST_LINES_ID, COST_REACHED_NOTES, STOP_LINE_BELOW_ONE_IMAGE_NOTE, type CostLinesFailure } from "./cost-lines-copy";
+import { COST_LINE_RANGE_LABEL, COST_LINES_ESTIMATE, COST_LINES_FAILURE_MESSAGES, COST_LINES_ID, COST_REACHED_NOTES, STOP_LINE_BELOW_ONE_IMAGE_NOTE, type CostLinesFailure } from "./cost-lines-copy";
 import { formatUsageYen } from "./model";
 
 type Step =
@@ -57,7 +57,7 @@ function CostLinesForm({ step, imageJpy, onEdit, onSubmit, onCancel }: {
         <input id="cost-lines-warning" {...amount} {...checked("warning")} value={step.warning} onChange={(event) => onEdit({ warning: event.currentTarget.value })} />
         <label htmlFor="cost-lines-stop">止める額（円）</label>
         <input id="cost-lines-stop" {...amount} {...checked("stop")} value={step.stop} onChange={(event) => onEdit({ stop: event.currentTarget.value })} />
-        <p id="cost-lines-range" className="usage-note">{COST_LINE_MIN_JPY}円から{COST_LINE_MAX_JPY.toLocaleString("ja-JP")}円まで。止める額をなくすことはできません。{imageJpy === null ? null : `画像1枚は約${imageJpy.toLocaleString("ja-JP")}円で数え、止める額がこれより低いと画像は作れません。`}</p>
+        <p id="cost-lines-range" className="usage-note">{COST_LINE_RANGE_LABEL}。止める額をなくすことはできません。{imageJpy === null ? null : `画像1枚は約${imageJpy.toLocaleString("ja-JP")}円で数え、止める額がこれより低いと画像は作れません。`}</p>
         {step.failure === null ? null : <p id="cost-lines-failure" className="form-message form-message--error" role="alert">{step.failure.message}</p>}
         <div className="cost-lines-form__actions">
           <button type="submit">{step.sending ? "変更しています…" : "この額に変える"}</button>

@@ -89,7 +89,7 @@ const currentAiKey = fc.oneof({ weight: 4, arbitrary: fc.constant(CURRENT_AI_KEY
 const wellFormedHeaders = fc.constant({ origin: "same", cookie: "session", contentType: "json", idempotencyKey: null, contentLength: null });
 const AI_KEY_CLOCK_STEP_MS = 60_000;
 const AI_KEY_CLOCK_WINDOW_MS = 3_600_000;
-const costLineJpy = fc.oneof({ weight: 6, arbitrary: fc.integer({ min: 1, max: 100_000 }) }, { weight: 1, arbitrary: fc.oneof(fc.integer(), fc.double(), fuzzText, fc.constant(null)) });
+const costLineJpy = fc.oneof({ weight: 6, arbitrary: fc.integer({ min: 1, max: 10_000 }) }, { weight: 1, arbitrary: fc.oneof(fc.integer(), fc.double(), fuzzText, fc.constant(null)) });
 const WELL_FORMED_BODIES = new Map([
   ["PUT /api/v1/organizations/:organizationId/cost-lines", fc.record({
     warning_jpy: costLineJpy,

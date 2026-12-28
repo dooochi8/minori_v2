@@ -119,7 +119,7 @@ CR-026：理由は、HIRANO-722 で API ファザーが、AI実行履歴の一�
 
 CR-027：理由は、AI の API キーを園ごとに持つ方式にすると本人が決めたこと（2026-12-27）。それまでの v0.7 にキーの持ち主の記述はなく、実装は全園共通の Worker Secret（`GEMINI_API_KEY`）1つで、Claude は未接続だった。判断（2026-12-27、本人）は、園が自分で Claude と Gemini を契約してキーを登録し、請求は各園にする、設定画面に登録欄を置く、キーは暗号化して DB に置き、暗号化の鍵は Worker の Secret にする（D-27-1、D-27-2）、園ごとの月の線は既定の額のまま owner が変えられるようにする（D-27-9）。残りの論点は、付けたおすすめのとおりに本人が承認した（2026-12-28、D-27-3〜D-27-8、D-27-10〜D-27-13）。対応は、01に REQ-AI-05、02に ADR-054、03に organization_ai_credentials と園の契約での金額の扱い、05に使うキーと昇格先の制限、06にキーの扱い・保存期間・復旧、07に園の事前準備、10に S15〜S21 を足したこと。04の契約・migration・`requirements-index.json` と11の表への登録は、実装の PR（HIRANO-810）で行う。費用は、AI の料金の支払い手が運営者から園に変わる。プライバシーは、入力の扱いが園と事業者の契約で決まるようになり、新しく園のキーを預かる。Phase 0 の26件の判定条件は変えない。画面と文面の変更は後続のイシュー（HIRANO-811、HIRANO-815）。v0.6は変更しない。
 
-CR-027 の続き（2026-12-28、HIRANO-814）：D-27-9 と D-27-13 の線を実装したのに合わせ、03に線の数え方・止める対象・額の範囲と organization_cost_lines を、04に `PUT /organizations/{organizationId}/cost-lines` と Usage の cost_lines を足した。Usage の expensive_operations_paused は実装が無く、cost_lines の reached で分かるので外した。
+CR-027 の続き（2026-12-28、HIRANO-814）：D-27-9 と D-27-13 の線を実装したのに合わせ、03に線の数え方・止める対象・額の範囲と organization_cost_lines を、04に `PUT /organizations/{organizationId}/cost-lines` と Usage の cost_lines を足した。停止の額の上限は、本人が10,000円に決めた（D-27-14）。Usage の expensive_operations_paused は実装が無く、cost_lines の reached で分かるので外した。
 
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 

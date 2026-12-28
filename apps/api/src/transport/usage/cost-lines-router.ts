@@ -1,4 +1,4 @@
-import { decodeCostLinesChange, isApiIdentifier, type ChangedCostLines, type CostLinesErrorCode } from "@minori/contracts";
+import { COST_LINE_MAX_JPY, COST_LINE_MIN_JPY, decodeCostLinesChange, isApiIdentifier, type ChangedCostLines, type CostLinesErrorCode } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import { readOrganizationAccess } from "../../domain/tenancy/organization-actor.js";
@@ -19,7 +19,7 @@ export interface CostLinesRouterOptions {
 
 const REFUSALS: Readonly<Record<CostLinesErrorCode, Readonly<{ status: 400 | 401 | 403 | 404 | 409 | 503; message: string }>>> = {
   INVALID_REQUEST: { status: 400, message: "入力内容を確認してください。" },
-  COST_LINES_NOT_ALLOWED: { status: 400, message: "額は1円から10万円までの整数で、知らせる額を止める額以下にしてください。" },
+  COST_LINES_NOT_ALLOWED: { status: 400, message: `額は${COST_LINE_MIN_JPY}円から${COST_LINE_MAX_JPY.toLocaleString("ja-JP")}円までの整数で、知らせる額を止める額以下にしてください。` },
   VERIFIED_SESSION_REQUIRED: { status: 401, message: "メール確認済みのログインが必要です。" },
   UNTRUSTED_ORIGIN: { status: 403, message: "この送信元からは操作できません。" },
   COST_LINES_OWNER_REQUIRED: { status: 403, message: "額を変更できるのは園のownerだけです。" },

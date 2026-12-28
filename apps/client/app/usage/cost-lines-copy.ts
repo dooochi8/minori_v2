@@ -1,10 +1,13 @@
-import type { CostLineReached, CostLinesErrorCode } from "@minori/contracts";
+import { COST_LINE_MAX_JPY, COST_LINE_MIN_JPY, type CostLineReached, type CostLinesErrorCode } from "@minori/contracts";
 
 import { ROLE_LABELS } from "../role-labels.js";
 
 export const COST_LINES_ID = "cost-lines";
 export const COST_LINES_PATH = `/usage#${COST_LINES_ID}`;
 export const COST_LINES_LINK = "今月の利用額を確かめる";
+
+export const COST_LINE_MAX_LABEL = `${COST_LINE_MAX_JPY.toLocaleString("ja-JP")}円`;
+export const COST_LINE_RANGE_LABEL = `${COST_LINE_MIN_JPY}円から${COST_LINE_MAX_LABEL}まで`;
 
 export const COST_LINES_ESTIMATE = "金額は、使った量からこのアプリが計算した見積もりです。AI事業者の請求書の金額とは違うことがあります。";
 
@@ -15,7 +18,7 @@ interface CostNote {
 
 export const COST_REACHED_NOTES = {
   warning: { title: "知らせる額に達しました。", body: "止める額に達すると、ぬりえとイラストを止めます。" },
-  stop: { title: "画像を止めています。", body: "止める額に達したか、次の1枚で超えます。文章のAppは使えます。画像は、来月1日（日本時間）か、止める額を上げたときに、また作れます。" },
+  stop: { title: "画像を止めています。", body: `止める額に達したか、次の1枚で超えます。文章のAppは使えます。画像は、来月1日（日本時間）か、止める額（${COST_LINE_MAX_LABEL}まで）を上げたときに、また作れます。` },
 } as const satisfies Record<CostLineReached, CostNote>;
 
 export const STOP_LINE_BELOW_ONE_IMAGE_NOTE: CostNote = {
@@ -28,7 +31,7 @@ const TRY_LATER = "いまは額を変更できませんでした。しばらく�
 
 export const COST_LINES_FAILURE_MESSAGES = {
   INVALID_REQUEST: "入力内容を確認してください。",
-  COST_LINES_NOT_ALLOWED: "額は1円から100,000円までの整数で、知らせる額を止める額以下にしてください。",
+  COST_LINES_NOT_ALLOWED: `額は${COST_LINE_RANGE_LABEL}の整数で、知らせる額を止める額以下にしてください。`,
   UNTRUSTED_ORIGIN: TRY_LATER,
   VERIFIED_SESSION_REQUIRED: "ログインの有効期限が切れました。ログインし直してください。",
   COST_LINES_OWNER_REQUIRED: `額を変更できるのは${ROLE_LABELS.owner}だけです。`,

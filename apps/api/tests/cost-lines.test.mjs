@@ -202,9 +202,13 @@ for (const [label, statement] of Object.entries(ownershipLosses(organizationId))
   });
 }
 
-test("T-COST-01 止める額の上限は、API と DB で同じ", async (t) => {
+test("T-COST-01 止める額の上限は1万円で、API と DB で同じ", async (t) => {
+  assert.equal(COST_LINE_MAX_JPY, 10_000);
   const garden = await createCostGardens(t);
-  await garden.addOwner("cost-limit@example.test");
+  const cookie = await garden.addOwner("cost-limit@example.test");
+  const refused = await garden.change(cookie, { warning_jpy: 1, stop_jpy: 10_001, expected_version: 0 });
+  assert.equal((await refused.json()).message, "額は1円から10,000円までの整数で、知らせる額を止める額以下にしてください。");
+  assert.equal((await garden.change(cookie, { warning_jpy: 1, stop_jpy: 10_000, expected_version: 0 })).status, 200);
   await garden.setLines(1, COST_LINE_MAX_JPY);
   await assert.rejects(garden.setLines(1, COST_LINE_MAX_JPY + 1), /organization_cost_lines_amounts/u);
 });
@@ -250,7 +254,7 @@ test("T-COST-01 止める額をなくす・範囲を外れる・知らせる額�
     assert.equal(response.status, 400, JSON.stringify(body));
     return (await response.json()).code;
   };
-  for (const [warning, stop] of [[0, 3_000], [-1, 3_000], [1_000, 100_001], [3_001, 3_000], [1.5, 3_000], [1, 2.5]]) {
+  for (const [warning, stop] of [[0, 3_000], [-1, 3_000], [1_000, 10_001], [3_001, 3_000], [1.5, 3_000], [1, 2.5]]) {
     assert.equal(await code({ warning_jpy: warning, stop_jpy: stop, expected_version: 0 }), "COST_LINES_NOT_ALLOWED", `${warning}/${stop}`);
   }
   for (const body of [null, [], {}, { warning_jpy: 1, stop_jpy: null, expected_version: 0 }, { warning_jpy: "1", stop_jpy: 2, expected_version: 0 }, { warning_jpy: 1, stop_jpy: 2 },

@@ -6,7 +6,7 @@ export type CostStoppedFeatureId = (typeof COST_STOPPED_FEATURE_IDS)[number];
 
 export const JPY_MICROS_PER_YEN = 1_000_000;
 export const COST_LINE_MIN_JPY = 1;
-export const COST_LINE_MAX_JPY = 100_000;
+export const COST_LINE_MAX_JPY = 10_000;
 
 export interface CostLines {
   readonly warning_jpy: number;

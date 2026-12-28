@@ -1096,11 +1096,11 @@ test("Cost line rows hold one pair per garden, keep the warning at or below the 
     `INSERT INTO organization_cost_lines (organization_id, warning_jpy, stop_jpy, version, updated_at_ms) VALUES (${[organizationId, warningJpy, stopJpy, version, updatedAtMs].join(", ")});`;
   executeSql(scenario, [
     "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1), ('org-3', 'Three', 'three', 1);",
-    insert("'org-1'", 1, 1), insert("'org-2'", 100_000, 100_000, 7, 0),
+    insert("'org-1'", 1, 1), insert("'org-2'", 10_000, 10_000, 7, 0),
   ].join(" "));
   const rejected = [
     insert("'org-1'", 1, 2), insert("'missing'", 1, 2),
-    ...[[0, 1], [-1, 1], [2, 1], [1, 100_001], [1, 1.5], [0.5, 1], [1, "NULL"], ["NULL", 1], [1, "'many'"], [1, 1, 0], [1, 1, 1.5], [1, 1, 1, -1]].map((values) => insert("'org-3'", ...values)),
+    ...[[0, 1], [-1, 1], [2, 1], [1, 10_001], [1, 1.5], [0.5, 1], [1, "NULL"], ["NULL", 1], [1, "'many'"], [1, 1, 0], [1, 1, 1.5], [1, 1, 1, -1]].map((values) => insert("'org-3'", ...values)),
   ];
   for (const statement of rejected) {
     const result = executeSql(scenario, statement, { allowFailure: true });
@@ -1108,5 +1108,5 @@ test("Cost line rows hold one pair per garden, keep the warning at or below the 
     assert.match(`${result.stdout}\n${result.stderr}`, /constraint failed/iu, statement);
   }
   executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
-  assert.deepEqual(query(scenario, "SELECT organization_id, stop_jpy FROM organization_cost_lines;")[0].results, [{ organization_id: "org-2", stop_jpy: 100_000 }]);
+  assert.deepEqual(query(scenario, "SELECT organization_id, stop_jpy FROM organization_cost_lines;")[0].results, [{ organization_id: "org-2", stop_jpy: 10_000 }]);
 });

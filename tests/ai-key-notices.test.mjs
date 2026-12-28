@@ -68,7 +68,7 @@ for (const feature of ["nurie", "illust"]) {
     const costNotice = "今月は画像を作れません。";
     const open = (role) => renderSignedInRoute(routeModules[feature].default, `/ai/${feature}`, organizations(role, [], [], { reached: role === "member" ? null : "stop", stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage: false }),
       (container) => container.textContent.includes(costNotice), { respond: features });
-    for (const [role, links, advice] of [["owner", 1, /止める額を上げるとすぐに作れます。/u], ["admin", 0, /急ぐときは園長（管理者）に相談してください。/u], ["member", 0, /急ぐときは園長（管理者）に相談してください。/u]]) {
+    for (const [role, links, advice] of [["owner", 1, /止める額（10,000円まで）を上げるとすぐに作れます。/u], ["admin", 0, /急ぐときは園長（管理者）に相談してください。/u], ["member", 0, /急ぐときは園長（管理者）に相談してください。/u]]) {
       const view = await open(role);
       try {
         assert.ok(view.ready, `${role}: ${view.container.textContent.slice(0, 500)}`);

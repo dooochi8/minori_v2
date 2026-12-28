@@ -153,7 +153,7 @@ test("使えない額は送らずに欄を残し、やめると元の額に戻�
   try {
     await view.press("額を変える");
     assert.match(view.text(), /画像1枚は約48円で数え、止める額がこれより低いと画像は作れません。/u);
-    for (const [warning, stop, faulty] of [["1000", "999", "stop"], ["0", "3000", "warning"], ["1000", "100001", "stop"], ["", "3000", "warning"], ["1000.5", "3000", "warning"], ["-1", "3000", "warning"], ["1000", "", "stop"]]) {
+    for (const [warning, stop, faulty] of [["1000", "999", "stop"], ["0", "3000", "warning"], ["1000", "10001", "stop"], ["", "3000", "warning"], ["1000.5", "3000", "warning"], ["-1", "3000", "warning"], ["1000", "", "stop"]]) {
       await view.enter("cost-lines-warning", warning);
       await view.enter("cost-lines-stop", stop);
       await view.submit();
@@ -284,6 +284,6 @@ test("額の変更の応答は、読めた変更・ログイン切れ・同意�
 
 test("額の入力は、全角・桁区切り・前後の空白を読み、整数の円だけを受け付ける", () => {
   assert.deepEqual(enteredCostLines(" １，０００ ", "3,000"), { warning_jpy: 1_000, stop_jpy: 3_000 });
-  assert.deepEqual(enteredCostLines("1", "100000"), { warning_jpy: 1, stop_jpy: 100_000 });
-  for (const text of ["1e3", "0x10", "千", "1 000", "1000円", "+1", "9999999"]) assert.equal(enteredCostLines(text, "100000"), null, text);
+  assert.deepEqual(enteredCostLines("1", "10000"), { warning_jpy: 1, stop_jpy: 10_000 });
+  for (const text of ["1e3", "0x10", "千", "1 000", "1000円", "+1", "9999999"]) assert.equal(enteredCostLines(text, "10000"), null, text);
 });

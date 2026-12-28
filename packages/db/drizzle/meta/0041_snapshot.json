@@ -3854,7 +3854,7 @@
       "checkConstraints": {
         "organization_cost_lines_amounts": {
           "name": "organization_cost_lines_amounts",
-          "value": "typeof(\"organization_cost_lines\".\"warning_jpy\") = 'integer' AND typeof(\"organization_cost_lines\".\"stop_jpy\") = 'integer' AND \"organization_cost_lines\".\"warning_jpy\" >= 1 AND \"organization_cost_lines\".\"warning_jpy\" <= \"organization_cost_lines\".\"stop_jpy\" AND \"organization_cost_lines\".\"stop_jpy\" <= 100000"
+          "value": "typeof(\"organization_cost_lines\".\"warning_jpy\") = 'integer' AND typeof(\"organization_cost_lines\".\"stop_jpy\") = 'integer' AND \"organization_cost_lines\".\"warning_jpy\" >= 1 AND \"organization_cost_lines\".\"warning_jpy\" <= \"organization_cost_lines\".\"stop_jpy\" AND \"organization_cost_lines\".\"stop_jpy\" <= 10000"
         },
         "organization_cost_lines_version": {
           "name": "organization_cost_lines_version",

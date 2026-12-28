@@ -2497,7 +2497,7 @@ paths:
     put:
       operationId: putCostLines
       summary: 園の月の警告・停止の額の変更
-      description: ownerのみ。額は円の整数で1〜100000、warning_jpyはstop_jpy以下。外れると400 COST_LINES_NOT_ALLOWEDで、停止の額はなくせない。expected_versionはgetOrganizationUsageのcost_lines.versionで、今の版と違えば409 COST_LINES_CHANGED。owner以外は403 COST_LINES_OWNER_REQUIRED、所属していない園と止まっている園は404。前後の額を監査に残す（D-27-9、D-27-13）。
+      description: ownerのみ。額は円の整数で1〜10000、warning_jpyはstop_jpy以下。外れると400 COST_LINES_NOT_ALLOWEDで、停止の額はなくせない。expected_versionはgetOrganizationUsageのcost_lines.versionで、今の版と違えば409 COST_LINES_CHANGED。owner以外は403 COST_LINES_OWNER_REQUIRED、所属していない園と止まっている園は404。前後の額を監査に残す（D-27-9、D-27-13）。
       responses:
         '200':
           description: 成功
@@ -3354,7 +3354,7 @@ components:
     CostLineJpy:
       type: integer
       minimum: 1
-      maximum: 100000
+      maximum: 10000
     CostLines:
       type: object
       description: 園の月の警告・停止の額。versionは一度も変えていない園では0。reachedは今月の見積もり額の合計（処理中と照合待ちの予約を含む）で達した線。次の画像1枚が停止の額に収まらないときもstop。image_reservation_jpyは画像1枚の予約額（円へ切り上げ）で、stop_jpyがこれより低い園では月が替わっても画像を作れない。画像の受付が無い環境ではnull。

@@ -72,7 +72,7 @@ export default async function costLines({ page, context, run, step, login, signe
   await card.getByRole("button", { name: "額を変える", exact: true }).click();
   await card.getByLabel("止める額（円）").fill("0");
   await card.getByRole("button", { name: "この額に変える", exact: true }).click();
-  await card.getByText("額は1円から100,000円までの整数で、知らせる額を止める額以下にしてください。", { exact: true }).waitFor();
+  await card.getByText("額は1円から10,000円までの整数で、知らせる額を止める額以下にしてください。", { exact: true }).waitFor();
   await step("usage › 止める額を0円にはできない", { screen: "usage" });
   await card.getByLabel("知らせる額（円）").fill("4000");
   await card.getByLabel("止める額（円）").fill("5000");
