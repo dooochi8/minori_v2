@@ -1,5 +1,6 @@
 import { isRecord } from "@minori/contracts";
 
+import { mayStartFallbackAttempt } from "./escalation.js";
 import type { RunEvent, RunEventType } from "./events.js";
 import {
   missingCapabilities,
@@ -192,6 +193,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
           attemptNumber,
           input: input.input,
           maxOutputTokens: input.limits.maxOutputTokens,
+          outputSchema: null,
         }),
       );
     } catch {
@@ -300,7 +302,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
     }
 
     const mayFallback =
-      attemptNumber === 1 &&
+      mayStartFallbackAttempt(result, attemptNumber) &&
       input.limits.maxAttempts === 2 &&
       input.fallback !== undefined;
     if (!mayFallback) {

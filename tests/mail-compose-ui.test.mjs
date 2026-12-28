@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+const { textUnavailableCopy } = await import("../apps/client/dist/types/app/text-generation/copy.js");
+const { mailUnavailableButton } = await import("../apps/client/dist/types/app/mail-compose/copy.js");
+
 const [routes, home, mailRoute, components, model, styles, aiComponents] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
@@ -41,12 +44,13 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
   ]) {
     assert.match(components, new RegExp(value, "u"));
   }
-  assert.match(components, /返信文面を生成（準備中）/u);
+  assert.match(components, /mailUnavailableButton\(generation\.availability\)/u);
+  assert.equal(mailUnavailableButton("unpublished"), "返信文面を生成（準備中）");
   assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
-  assert.match(components, /この機能はまだ公開されていません/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="mail"/u);
+  assert.match(components, /textUnavailableCopy\(generation\.availability\)\.heading/u);
+  assert.equal(textUnavailableCopy("unpublished").heading, "この機能はまだ公開されていません");
   assert.match(components, /生成は始まりません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);
   assert.doesNotMatch(components, /fetch\(/u);
@@ -56,7 +60,7 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
 test("画面は入力→確認→生成→結果の編集の順に並び、手動の編集欄は明示操作か内容があるときだけ出す", () => {
   const positions = [
     'id="mail-input-title"',
-    'id="mail-privacy-title"',
+    '<ComposePrivacyCheck',
     'id="mail-unpublished-title"',
     'id="mail-generate-title"',
     "<MailGeneratedSource",
@@ -72,7 +76,8 @@ test("画面は入力→確認→生成→結果の編集の順に並び、手�
   assert.match(components, /aria-expanded=\{manualEditor\.visible\}/u);
   assert.match(components, /disabled=\{generation\.busy \|\| manualEditor\.toggle === "locked"\}/u);
   assert.match(components, /件名と本文を自分で書く/u);
-  assert.match(components, /この環境ではまだ生成できません（準備中）/u);
+  assert.match(components, /textUnavailableCopy\(generation\.availability\)\.note/u);
+  assert.equal(textUnavailableCopy("unpublished").note, "この環境ではまだ生成できません（準備中）。");
 });
 
 test("手動の編集欄は、手動の状態で開いたときか内容があるときだけ出し、内容がある間は閉じられない", async () => {

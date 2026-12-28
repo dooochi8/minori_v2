@@ -44,11 +44,11 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 
 書式は上流のrole行に合わせる。例は `feature, refactoring: inherit-parent`、`interrogate reviewers: inherit-parent, inherit-parent`、`default effort: session`。後者は同一モデルの独立レビューであり、モデルの多様性はない。実モデルを指定する場合は、そのセッションで検証した識別子を使う。
 
-本移植にはSessionStart hook・plugin manifest・Codex slash stub・Claude専用agent・Pi拡張を含めない。hook行は適用されない。hookからだけ読まれる `references/orca-seats.md`（Orca連携の席）も適用しない。標準入口はAGENTS.mdから選ぶ。setupの実行を理由に、グローバル設定・hook・MCP・承認・モデルへのアクセスを変更しない。既存の `.codex/config.toml` はプロジェクト起動の既定値で、現在のチャットの選択を変更するものではない。
+本移植にはSessionStart hook・plugin manifest・Codex slash stub・Claude専用agent・Pi拡張を含めない。hook行は適用されない。hookからだけ読まれる `references/orca-seats.md`（Orca連携の席）も適用しない。標準入口はAGENTS.mdから選ぶ。setupの実行を理由に、グローバル設定・hook・MCP・承認・モデルへのアクセスを変更しない。
 
 ## 既存運用との接続
 
-適用元は [リポジトリ規約](../../../../AGENTS.md)、[GitHub運用](../../github-workflow/SKILL.md)、[完了検証](../../verify/SKILL.md)、[Codex設定と再開](../../../../docs/codex.md)。各資料は必要な工程で読み、この対応表だけで上書きしない。
+適用元は [リポジトリ規約](../../../../AGENTS.md)、[GitHub運用](../../github-workflow/SKILL.md)、[完了検証](../../verify/SKILL.md)、[長い作業の再開](../../../../docs/workflows.md#長い作業の再開)。各資料は必要な工程で読み、この対応表だけで上書きしない。
 
 - 実装イシューの目的・優先順位・進捗・完了条件は Linear。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。手順は [Linear](../../../../docs/linear.md)。読み書きは Linear MCP または Linear 公式の手順。旧 `scripts/linear` は退役したままで、復活させない。共有 GitHub Project #3 は実装進捗の正本にしない。新規の実装 GitHub Issue は作らない。既存の GitHub Issue は移さず、消さず、追跡先の変更を理由に close しない。PR・CI・レビュー（Thermos を含む）・マージは [GitHub運用](../../github-workflow/SKILL.md) の native gh で必ず `--repo dooochi8/minori_v2` を指定し、本文は `--body-file`。PR本文に Linear イシュー ID（例 `HIRANO-123`）を書く。既存 GitHub Issue に触れるときは受入完了まで `Refs #N`。Linear はタイトルにイシュー ID がある PR のマージで自動的に Done になるため、PR の外に完了条件が残るときはタイトルに ID を入れず、本文に `Part of HIRANO-123` と書く。既存 GitHub Issue はマージで close しない。読取→書込→再取得を守り、結果不明時は現在値を確認して盲目的に再試行しない。読み取りだけでは起票しない。Issueの自動削除は禁止。project scope/token追加・Actions・有料アプリは要求しない。
 - whyの `references/sources/linear.md`、`references/source-playbook.md` 等の上流 Linear MCP 例は、実装イシューの調査に使う。GitHub Issue へ読み替えない。旧HIRANO番号の2026-10-28時点の GitHub URL は [移行対応表](../../../../docs/github-issue-map.json)。vendor原文はpinを保ち、旧CLIは使わない。
@@ -58,7 +58,7 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 - 完了ゲートは既存の `verify`。pstackの実行面に合った検証と併用し、失敗・未実施・対象外を区別する。`create-verification-skill` は正本 `.agents/skills/verify/` のプロジェクト固有参照へ追加する。入口・既存の必須検査を消さず、Claude側の相対リンクを別のコピーで置き換えない。合格した不変の検査を繰り返さない。アプリE2Eを実装後にまとめる既存の方針は維持し、必要なローカル検査やCIまで省略したことにしない。
 - UIの実装と仕上げにはEmilスキル群。`prototype` 等の明示呼び出し条件は、移植を理由に解除しない。pstackの試作工程で必要なら利用可能な通常の実装方法で比較する。
 - スキルの作成・改訂はプラットフォームのskill-creator等を使う。`.agents/skills` 正本を編集し、`bash scripts/sync-skills.sh` でリンクを作り、両入口を検査する。`reflect` の提案も同じ入口でレビューし、個人メモリの変更はユーザーの明示依頼がある場合だけ行う。無関係な他プロジェクトは書き換えない。
-- `recall` / `reflect` / session pickupは現在の会話、対象Issue・ブランチ、利用が許可された対象チャットを使う。CodexでClaudeの全履歴を探索しない。取得できない履歴は作業要約で代替し、その限界を記録する。
+- `recall` / `reflect` は現在の会話、対象Issue・ブランチ、利用が許可された対象チャットを使う。CodexでClaudeの全履歴を探索しない。取得できない履歴は作業要約で代替し、その限界を記録する。
 
 ## 長い実行と補助スクリプト
 
@@ -66,6 +66,15 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 
 Claude Codeのクラウドセッションでは、GitHubのGraphQLと `gh pr` / `gh issue` が拒否される。PRの状態・チェック・レビューは原文の [cloud-session-pr-reads](cloud-session-pr-reads.md) のREST読取を使い、PR作成・更新は `gh api` のRESTで行う。
 
-継続監視や後日の再開を依頼された場合は、その環境のautomation等を使う。原文の `/loop` を、終了後も続く実行機能と扱わない。既存のIssue・実装メモに再開可能な状態を記録する。
+継続監視や後日の再開を依頼された場合は、その環境のautomation等を使う。原文の `/loop` を、終了後も続く実行機能と扱わない。
+
+中断と再開の記録は [長い作業の再開](../../../../docs/workflows.md#長い作業の再開) の項目に沿って、対象の Linear イシューへ書く。相談・調査・診断などでイシューがない時は、このために起票しない。同じ項目と頼まれた成果物を、会話の返答に全文で残す。原文の pause-safely と session-pickup は次のように読み替える。
+
+- pause-safely の手順3の `wip:` コミットは、クラウドのコンテナではコンテナと一緒に消える。手順2のとおり、push 済みの作業ブランチ（PR）がある時だけそこへ push する。自動マージを予約していれば、push の前に取り消す。ブランチがない時と、push 前のフックに拒否された時（フックは回避しない）は、差分がコンテナの外に残らないことを再開メモに書く。
+- 再開メモ（手順4）の保存先は、`resume.mjs` のチェックポイントではなく、この項目を埋めた Linear イシューのコメントにする。
+- 頼まれた成果物（質問・受入チェックリスト・手順など、手順5）は、中断後も残る既存のもの（push 済みのファイル、PR）ならリンクで足りる。ない時だけ、同じ Linear イシューの本文かコメントに、文言・順序を保って全文を置く。書いたら同じイシューを読み戻し、再開メモと成果物がそこから揃うことを確かめるまで、再開できる状態と言わない。
+- session-pickup の最初の読み取り（手順1）は、対象の Linear イシューの記録と、push 済みのブランチ・現在のGit状態にする。記録がない時は、現在の会話、利用が許可された対象チャット、ブランチから再構成する。記録が読めない・欠けている時は、原文のとおり黙って代替せず、何が欠けたかを診断してから同じ代替へ進む。どちらも、取得できなかった範囲を作業要約に書く。
+
+[Resume storage](resume-storage.md) の `resume.mjs` はGitの共通ディレクトリに保存するため、回収されるクラウドのコンテナや取り直したクローンでは残らない。同じチェックアウトが中断後も残る時だけ補助として併用する。`kind: missing` は、Linear に記録がないことを意味しない。
 
 補助スクリプトは使用前に対象と依存を確認する。Node.jsで動く検査と、bun・gh・gt等が必要なPR監視（watch-pr / ship-pr）を分ける。依存をインストールしていない状態を「利用可能」としない。通常の開発のために全依存を一括導入しない。認証、外部書込、顧客連絡、マージ、デプロイの許可はユーザーの依頼と上位指示に従う。

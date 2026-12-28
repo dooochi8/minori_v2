@@ -19,7 +19,7 @@ export function installHooks({ env = process.env, git = gitCommand, log = consol
     return "kept-custom";
   }
   if (git(["config", "--local", "core.hooksPath", HOOKS_PATH]).status !== 0) throw new Error("core.hooksPath を設定できなかった。");
-  log(`git hooks: core.hooksPath を ${HOOKS_PATH} にした。push 前に lint・境界・ハーネス・型を検査する。`);
+  log(`git hooks: core.hooksPath を ${HOOKS_PATH} にした。push 前の検査（scripts/pre-push.mjs）が走る。`);
   return "installed";
 }
 

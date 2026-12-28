@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
   AUTH_RATE_LIMIT_RESET,
+  CLIENT_ERROR_REPORT_LIMIT_RESET,
   DEFAULT_PORTS,
   OUTBOX_KINDS,
   ROLES,
@@ -37,6 +38,8 @@ import {
   membershipStatements,
   seedStatements,
   summarizeVerifyLog,
+  parseVerifyLog,
+  assertKnownOptions,
   localEntrySource,
   verifySteps,
   aiEnvVars,
@@ -81,6 +84,8 @@ test("API設定はローカル専用で、run の Web origin だけを信頼し�
   assert.equal(config.main, "/repo/.artifacts/verify-app/r1/state/local-entry.mjs");
   assert.deepEqual(development.secrets.required, ["AUTH_SECRET", "VERIFY_APP_D1_TOKEN"]);
   assert.deepEqual(original.env.development.secrets.required, ["AUTH_SECRET"]);
+  const synthetic = localApiConfig(original, { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", entry: "/repo/entry.mjs", synthetic: true, root: "/repo" });
+  assert.deepEqual(synthetic.env.development.secrets.required, ["AUTH_SECRET", "VERIFY_APP_D1_TOKEN", "AI_KEY_ENCRYPTION_KEY_V1"], "園の API キーの登録は、外部へ出ない合成モードでだけ開く");
   assert.equal("VERIFY_APP_D1_TOKEN" in development.vars, false);
   assert.throws(() => localApiConfig(original, { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", root: "/repo" }), /entry/u);
   assert.equal(development.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:15174");
@@ -479,13 +484,24 @@ test("合成モードの入口は構文が正しく、外部へ送らず、deplo
   const source = localEntrySource({ synthetic: true, root: "/repo" });
   await assertEntrySyntax(source);
   assert.match(source, /import \{ createWorker \} from "\/repo\/apps\/api\/src\/index\.ts"/u);
-  assert.match(source, /export default withVerifyAppD1\(createWorker\(/u);
+  assert.match(source, /const worker = createWorker\(\{ outbox \}, \(\) => "outbox", createLocalAiKeyServices\(\)\);\n/u);
+  assert.match(source, /import \{ createLocalAiKeyServices \} from "\/repo\/scripts\/verify-app-ai-keys\.mjs"/u);
+  assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
   assert.match(source, /sendVerificationEmail/u);
   assert.match(source, /deliverInvitation/u);
   assert.match(source, /verify_app_outbox/u);
-  assert.doesNotMatch(source, /createApp|Provider|provider|dispatch|FIXTURES|publishFeatures|aiAcceptance/u);
+  assert.doesNotMatch(source, /createApp|Provider|provider|dispatch|Dispatch|FIXTURES|publishFeatures|aiAcceptance/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
+});
+
+test("--dispatch-hold を付けた合成モードの入口だけが、同じ Worker を結果の保存の保留で包む", async () => {
+  const source = localEntrySource({ synthetic: true, dispatchHold: true, root: "/repo" });
+  await assertEntrySyntax(source);
+  assert.match(source, /import \{ withDispatchHold \} from "\/repo\/scripts\/dispatch-hold\.mjs";\n/u);
+  assert.match(source, /export default withVerifyAppD1\(withDispatchHold\(worker\)\);\n$/u);
+  assert.doesNotMatch(source, /createApp|Provider|provider|FIXTURES|publishFeatures|aiAcceptance|process\.env/u);
+  assert.throws(() => localEntrySource({ synthetic: false, dispatchHold: true, root: "/repo" }), /--dispatch-hold は --synthetic と一緒に使う/u);
 });
 
 test("合成モードのAI設定は apps/api をビルドしてから作り、--ai-env と同じ vars へ入れる", async () => {
@@ -523,14 +539,16 @@ test("seed のメールは API と同じく前後の空白を除いて小文字�
   assert.throws(() => normalizeEmail("  "), /--email/u);
 });
 
-test("シナリオ前の初期化は、マイグレーションが作る登録の回数表を空にする", async () => {
-  const [, table] = /^DELETE FROM (\w+);$/u.exec(AUTH_RATE_LIMIT_RESET) ?? [];
+test("シナリオ前の初期化は、マイグレーションが作る登録の回数表と画面のエラーの送信回数表を空にする", async () => {
   const directory = path.join(repositoryRoot, "packages/db/drizzle");
   const migrations = await Promise.all((await readdir(directory)).filter((file) => file.endsWith(".sql")).sort().map((file) => readFile(path.join(directory, file), "utf8")));
   const schema = migrations.join("\n");
-  assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
-  assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
-  assert.equal(table, "auth_rate_limit_counters");
+  const tables = [AUTH_RATE_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET].map((statement) => (/^DELETE FROM (\w+);$/u.exec(statement) ?? [])[1]);
+  for (const table of tables) {
+    assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+    assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
+  }
+  assert.deepEqual(tables, ["auth_rate_limit_counters", "client_error_report_limits"]);
 });
 
 test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {
@@ -558,7 +576,7 @@ test("証跡のURLは確認Tokenを残さない", () => {
 });
 
 test("合成モードが必要なシナリオは、通常の run では理由を示して止まる", async () => {
-  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate", "ai-geki-generate"]) {
+  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "garden-invitation-refusals", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate", "ai-geki-generate"]) {
     const scenario = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)).href);
     await assert.rejects(
       scenario.default({ run: { synthetic: false, seeded: [] }, expect: (condition, message) => { if (!condition) throw new Error(message); } }),
@@ -930,5 +948,70 @@ test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し
   assert.equal("AI_PUBLISHED_FEATURES" in closed.env.development.vars, false);
   for (const environment of [{ AI_PUBLISHED_FEATURES: "mail" }, { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: config }]) {
     assert.throws(() => aiEnvVars(environment), /--ai-env/u);
+  }
+});
+
+test("--verify-log が pnpm verify の出力に見えなければ読めない入力にし、最初の手順で落ちたログは終了コードを渡せば受ける", () => {
+  assert.throws(() => parseVerifyLog("関係のないログ\n", { scripts: VERIFY_SCRIPTS, exitCode: null }), /pnpm verify の出力に見えない/u);
+  assert.throws(() => parseVerifyLog("関係のないログ\n", { scripts: VERIFY_SCRIPTS, exitCode: 0 }), /--verify-exit に終了コードを渡す/u);
+  assert.equal(parseVerifyLog("ELIFECYCLE Command failed.\n", { scripts: VERIFY_SCRIPTS, exitCode: 1 }).testRuns.length, 0);
+  assert.equal(parseVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: null }).testRuns.length > 0, true);
+});
+
+test("--evidence の result.json が JSON として読めても結果の形でなければ、黙って除かず止まる", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-result-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const name of ["good", "bad"]) await mkdir(path.join(directory, name));
+  await writeFile(path.join(directory, "good/result.json"), '{"scenario":"good","status":"passed","durationMs":1,"steps":[]}');
+  for (const content of ["null", "{}", "[]", '{"scenario":"bad","status":"passed"}', '{"scenario":"bad","status":"passed","steps":[]}']) {
+    await writeFile(path.join(directory, "bad/result.json"), content);
+    for (const command of ["axe", "durations"]) {
+      const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), command, "--evidence", directory], { encoding: "utf8" });
+      assert.equal(result.status, 1, `${command} ${content}`);
+      assert.match(result.stderr, /入力を読めない: .*bad\/result\.json（--evidence）: シナリオの結果の形ではない/u, `${command} ${content}`);
+    }
+  }
+});
+
+test("run の記録が JSON として読めても形が違えば止まり、UTF-8 でないバイトを含む verify のログは読む", async (t) => {
+  const runId = `shape-${process.pid}`;
+  const directory = path.join(repositoryRoot, ".artifacts/verify-app", runId);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(directory, { recursive: true });
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), ...args], { encoding: "utf8" });
+  for (const content of ["null", "{}", '{"runId":"x"}', '{"runId":"x","git":{}}']) {
+    await writeFile(path.join(directory, "run.json"), content);
+    const result = cli("report", "--run-id", runId);
+    assert.equal(result.status, 1, content);
+    assert.match(result.stderr, /入力を読めない: .*run\.json（--run-id shape-\d+）: run の記録の形ではない/u, content);
+  }
+  const log = path.join(directory, "verify.log");
+  await writeFile(log, Buffer.concat([Buffer.from([0xff, 0x0a]), Buffer.from(PASSING_LOG)]));
+  assert.match(cli("report", "--run-id", runId, "--verify-log", log).stderr, /run の記録の形ではない/u);
+});
+
+test("--help はどのコマンドでも使い方だけを出し、知らない引数は CLI の入口で止まる", () => {
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), ...args], { encoding: "utf8" });
+  const help = cli("launch", "--help");
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /^使い方: /u);
+  const unknown = cli("axe", "--evidnce", "x");
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /知らない引数: --evidnce/u);
+});
+
+test("知らない引数は、シナリオに渡す run を除いて止める", () => {
+  assert.throws(() => assertKnownOptions("axe", { evidnce: "dir" }), /知らない引数: --evidnce/u);
+  assertKnownOptions("run", { seed: "42" });
+  assertKnownOptions("report", { "verify-log": "log", "run-id": "x" });
+});
+
+test("--evidence のカンマ区切りに空の要素があれば、残りの証跡だけで成功にせず使い方の誤りで止まる", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-evidence-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const evidence of [`${directory},`, `,${directory}`, `${directory},,${directory}`]) {
+    const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "axe", "--evidence", evidence], { encoding: "utf8" });
+    assert.equal(result.status, 1, evidence);
+    assert.match(result.stderr, /--evidence に空の要素がある/u, evidence);
   }
 });

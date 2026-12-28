@@ -6,6 +6,7 @@ import {
   type OfflineDraftStoreErrorCode,
 } from "@minori/features/offline";
 import { gardenSelection } from "./garden-selection.js";
+import { signedInMarker } from "./signed-in-marker.js";
 
 type OfflineDraftLifecycleStore = Pick<
   IndexedDbOfflineDraftStore,
@@ -118,6 +119,11 @@ function requireUserId(userId: string): string {
     );
   }
   return userId;
+}
+
+function forgetSignedInUser(userId: string | null): void {
+  gardenSelection.clear(userId);
+  signedInMarker.forget();
 }
 
 function browserIndexedDb(): IDBFactory | null {
@@ -234,7 +240,10 @@ export function createOfflineDraftLifecycle(
       try {
         await getStore().switchActiveUser(userId, ticketResult.ticket);
         activeUserId = userId;
-        if (operationId === mutationSequence) gardenSelection.activate(userId);
+        if (operationId === mutationSequence) {
+          gardenSelection.activate(userId);
+          signedInMarker.remember();
+        }
         return { ok: true, userId } as const;
       } catch (error) {
         await syncCachedActiveUserId();
@@ -258,7 +267,7 @@ export function createOfflineDraftLifecycle(
       return { ok: false, code: "stale_ticket", sameUser: true };
     }
     activeUserId = null;
-    if (operationId === mutationSequence) gardenSelection.clear(userId);
+    if (operationId === mutationSequence) forgetSignedInUser(userId);
     return { ok: true, userId };
   }
 
@@ -286,7 +295,7 @@ export function createOfflineDraftLifecycle(
           userId !== null && ticketResult.ticket.userId === userId
             ? null
             : ticketResult.ticket.userId;
-        if (operationId === mutationSequence) gardenSelection.clear(userId);
+        if (operationId === mutationSequence) forgetSignedInUser(userId);
         return { ok: true, userId } as const;
       } catch (error) {
         if (errorCode(error) === "stale_ticket" && typeof userId === "string") {

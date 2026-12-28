@@ -23,4 +23,8 @@
   .check-mark[data-drawn] .check-mark__stroke {
     animation-name: motion-fade;
   }
+
+  .check-mark.check-mark--still-when-reduced[data-drawn] .check-mark__stroke {
+    animation: none;
+  }
 }

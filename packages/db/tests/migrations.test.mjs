@@ -13,7 +13,9 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import test, { after as afterAll } from "node:test";
+
+import { getPlatformProxy, unstable_splitSqlQuery } from "wrangler";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const trackedMigrations = path.join(packageRoot, "drizzle");
@@ -25,6 +27,9 @@ const drizzleKit = path.join(
   "drizzle-kit",
 );
 const authCli = path.join(packageRoot, "node_modules", ".bin", "auth");
+const migratedStates = new Map();
+const migratedStatesRoot = mkdtempSync(path.join(tmpdir(), "minori-d1-migrated-"));
+afterAll(() => rmSync(migratedStatesRoot, { recursive: true, force: true }));
 
 const migrationNames = [
   "0000_audit-logs-base.sql",
@@ -64,6 +69,11 @@ const migrationNames = [
   "0034_external-ai-consent.sql",
   "0035_artifact-usage-events.sql",
   "0036_organization-quota-grants.sql",
+  "0037_client-error-counts.sql",
+  "0038_client-error-report-limits.sql",
+  "0039_organization-ai-credentials.sql",
+  "0040_ai-key-permission-check.sql",
+  "0041_organization-cost-lines.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -87,8 +97,7 @@ function run(command, args, options = {}) {
   return result;
 }
 
-function createScenario(t, names = migrationNames) {
-  const root = mkdtempSync(path.join(tmpdir(), "minori-d1-"));
+function prepareScenario(root, names) {
   const migrations = path.join(root, "migrations");
   const state = path.join(root, "state");
   mkdirSync(migrations);
@@ -120,33 +129,56 @@ function createScenario(t, names = migrationNames) {
     )}\n`,
   );
 
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  return { config, migrations, root, state };
+  return { config, migrations, root, state, platform: null };
 }
 
-function runWrangler(scenario, args, options = {}) {
+async function applyMigrations(scenario, options) {
+  await closeDatabase(scenario);
   return run(
     wrangler,
-    ["--config", scenario.config, ...args, "--local", "--persist-to", scenario.state],
+    ["--config", scenario.config, "d1", "migrations", "apply", "DB", "--local", "--persist-to", scenario.state],
     { ...options, cwd: scenario.root },
   );
 }
 
-function applyMigrations(scenario, options) {
-  return runWrangler(scenario, ["d1", "migrations", "apply", "DB"], options);
+async function migratedState(count) {
+  const ready = migratedStates.get(count);
+  if (ready) return ready;
+  const base = Math.max(0, ...[...migratedStates.keys()].filter((candidate) => candidate < count));
+  const scenario = prepareScenario(mkdtempSync(path.join(migratedStatesRoot, `${count}-`)), migrationNames.slice(0, count));
+  if (base > 0) cpSync(migratedStates.get(base), scenario.state, { recursive: true });
+  await applyMigrations(scenario);
+  migratedStates.set(count, scenario.state);
+  return scenario.state;
 }
 
-function executeSql(scenario, sql, options = {}) {
-  return runWrangler(
-    scenario,
-    ["d1", "execute", "DB", "--command", sql, "--json"],
-    options,
-  );
+async function createMigratedScenario(t, count = migrationNames.length) {
+  const scenario = prepareScenario(mkdtempSync(path.join(tmpdir(), "minori-d1-")), migrationNames.slice(0, count));
+  t.after(async () => {
+    await closeDatabase(scenario);
+    rmSync(scenario.root, { recursive: true, force: true });
+  });
+  cpSync(await migratedState(count), scenario.state, { recursive: true });
+  return scenario;
 }
 
-function query(scenario, sql) {
-  const result = executeSql(scenario, sql);
-  return JSON.parse(result.stdout);
+async function executeSql(scenario, sql) {
+  scenario.platform ??= await getPlatformProxy({
+    configPath: scenario.config,
+    persist: { path: path.join(scenario.state, "v3") },
+    remoteBindings: false,
+  });
+  const database = scenario.platform.env.DB;
+  return database.batch(unstable_splitSqlQuery(sql).map((statement) => database.prepare(statement)));
+}
+
+async function closeDatabase(scenario) {
+  await scenario.platform?.dispose();
+  scenario.platform = null;
+}
+
+async function assertRejected(scenario, sql, reason) {
+  await assert.rejects(executeSql(scenario, sql), reason, sql);
 }
 
 test("Better Auth schema matches the official generator output", (t) => {
@@ -196,11 +228,10 @@ test("Drizzle schema and tracked snapshots have no drift", (t) => {
   assert.deepEqual(after, before);
 });
 
-test("all migrations apply to an empty database and reapply is a no-op", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
+test("all migrations apply to an empty database and reapply is a no-op", async (t) => {
+  const scenario = await createMigratedScenario(t);
 
-  const firstRead = query(
+  const firstRead = await executeSql(
     scenario,
     "SELECT name FROM d1_migrations ORDER BY id; SELECT COUNT(*) AS audit_count FROM audit_logs;",
   );
@@ -210,7 +241,7 @@ test("all migrations apply to an empty database and reapply is a no-op", (t) => 
   );
   assert.equal(firstRead[1].results[0].audit_count, 0);
 
-  const physicalSchema = query(
+  const physicalSchema = await executeSql(
     scenario,
     "PRAGMA table_info(audit_logs); SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'audit_logs'; PRAGMA index_info(audit_logs_organization_created_at_idx);",
   );
@@ -246,16 +277,15 @@ test("all migrations apply to an empty database and reapply is a no-op", (t) => 
     ["organization_id", "created_at_ms"],
   );
 
-  const reapplied = applyMigrations(scenario);
+  const reapplied = await applyMigrations(scenario);
   assert.match(`${reapplied.stdout}\n${reapplied.stderr}`, /No migrations to apply/u);
-  const history = query(scenario, "SELECT COUNT(*) AS count FROM d1_migrations;");
+  const history = await executeSql(scenario, "SELECT COUNT(*) AS count FROM d1_migrations;");
   assert.equal(history[0].results[0].count, migrationNames.length);
 });
 
-test("text draft and share lookups by result reference use an index", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
-  const plan = query(
+test("text draft and share lookups by result reference use an index", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  const plan = await executeSql(
     scenario,
     "EXPLAIN QUERY PLAN SELECT rr.content FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id WHERE rr.result_reference = 'artifact-1' AND rr.user_id = 'user-1' AND r.user_id = rr.user_id;",
   );
@@ -270,10 +300,9 @@ for (const [label, existingMigrationNames] of [
   ["base audit-log migration", migrationNames.slice(0, 1)],
   ["pre-auth audit-log migrations", migrationNames.slice(0, 3)],
 ]) {
-  test(`a database at the ${label} upgrades without losing data`, (t) => {
-    const scenario = createScenario(t, existingMigrationNames);
-    applyMigrations(scenario);
-    executeSql(
+  test(`a database at the ${label} upgrades without losing data`, async (t) => {
+    const scenario = await createMigratedScenario(t, existingMigrationNames.length);
+    await executeSql(
       scenario,
       "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('legacy', 'org-1', 'created', 1);",
     );
@@ -284,9 +313,9 @@ for (const [label, existingMigrationNames] of [
         path.join(scenario.migrations, name),
       );
     }
-    applyMigrations(scenario);
+    await applyMigrations(scenario);
 
-    const upgraded = query(
+    const upgraded = await executeSql(
       scenario,
       "SELECT id, organization_id, target_type, target_id FROM audit_logs WHERE id = 'legacy'; SELECT COUNT(*) AS count FROM d1_migrations;",
     );
@@ -302,11 +331,10 @@ for (const [label, existingMigrationNames] of [
   });
 }
 
-test("Better Auth and Organization foreign keys are enforced", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
+test("Better Auth and Organization foreign keys are enforced", async (t) => {
+  const scenario = await createMigratedScenario(t);
 
-  const foreignKeys = query(
+  const foreignKeys = await executeSql(
     scenario,
     "PRAGMA foreign_key_list(account); PRAGMA foreign_key_list(session); PRAGMA foreign_key_list(member); PRAGMA foreign_key_list(invitation);",
   );
@@ -358,17 +386,15 @@ test("Better Auth and Organization foreign keys are enforced", (t) => {
     "INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-1', 'missing-org', 'missing-user', 'member', 1);",
     "INSERT INTO invitation (id, organization_id, email, status, expires_at, created_at, inviter_id) VALUES ('invite-1', 'missing-org', 'member@example.com', 'pending', 2, 1, 'missing-user');",
   ]) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /FOREIGN KEY constraint failed/u);
+    await assertRejected(scenario, statement, /FOREIGN KEY constraint failed/u);
   }
 
-  executeSql(
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'Member', 'member@example.com', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'Kindergarten', 'kindergarten', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-1', 'org-1', 'user-1', 'owner', 1); INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id, active_organization_id) VALUES ('session-1', 2, 'token-1', 1, 1, 'user-1', 'org-1');",
   );
-  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
-  const cascaded = query(
+  await executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  const cascaded = await executeSql(
     scenario,
     "SELECT COUNT(*) AS count FROM member; SELECT COUNT(*) AS count FROM session;",
   );
@@ -376,10 +402,9 @@ test("Better Auth and Organization foreign keys are enforced", (t) => {
   assert.equal(cascaded[1].results[0].count, 0);
 });
 
-test("a database at the Better Auth migration upgrades without losing users", (t) => {
-  const scenario = createScenario(t, migrationNames.slice(0, 4));
-  applyMigrations(scenario);
-  executeSql(
+test("a database at the Better Auth migration upgrades without losing users", async (t) => {
+  const scenario = await createMigratedScenario(t, 4);
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('upgrade-user', 'Upgrade', 'upgrade@example.test', 0, 1, 1);",
   );
@@ -387,9 +412,9 @@ test("a database at the Better Auth migration upgrades without losing users", (t
     path.join(trackedMigrations, migrationNames[4]),
     path.join(scenario.migrations, migrationNames[4]),
   );
-  applyMigrations(scenario);
+  await applyMigrations(scenario);
 
-  const upgraded = query(
+  const upgraded = await executeSql(
     scenario,
     "SELECT id, email, email_verified FROM user WHERE id = 'upgrade-user'; SELECT COUNT(*) AS count FROM email_verification_challenges;",
   );
@@ -403,10 +428,9 @@ test("a database at the Better Auth migration upgrades without losing users", (t
   assert.equal(upgraded[1].results[0].count, 0);
 });
 
-test("Better Auth unique identifiers reject duplicates", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
-  executeSql(
+test("Better Auth unique identifiers reject duplicates", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'member@example.com', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'kindergarten', 1); INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-1', 2, 'token-1', 1, 1, 'user-1');",
   );
@@ -416,25 +440,22 @@ test("Better Auth unique identifiers reject duplicates", (t) => {
     "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-2', 'Two', 'kindergarten', 1);",
     "INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-2', 2, 'token-1', 1, 1, 'user-1');",
   ]) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /UNIQUE constraint failed/u);
+    await assertRejected(scenario, statement, /UNIQUE constraint failed/u);
   }
 });
 
-test("email verification trigger confirms only the bound current user atomically", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
-  executeSql(
+test("email verification trigger confirms only the bound current user atomically", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('verify-user', 'Verify', 'verify@example.test', 0, 1, 1); INSERT INTO email_verification_challenges (user_id, email, purpose, active_generation, active_token_hash, active_expires_at_ms) VALUES ('verify-user', 'verify@example.test', 'registration_email', 'generation-1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 9999999999999);",
   );
 
-  executeSql(
+  await executeSql(
     scenario,
     "UPDATE email_verification_challenges SET consumed_at_ms = 2, consumption_id = 'consume-1' WHERE user_id = 'verify-user' AND consumed_at_ms IS NULL;",
   );
-  const confirmed = query(
+  const confirmed = await executeSql(
     scenario,
     "SELECT email_verified, updated_at FROM user WHERE id = 'verify-user'; SELECT consumed_at_ms, consumption_id FROM email_verification_challenges WHERE user_id = 'verify-user';",
   );
@@ -443,18 +464,16 @@ test("email verification trigger confirms only the bound current user atomically
     { consumed_at_ms: 2, consumption_id: "consume-1" },
   ]);
 
-  executeSql(
+  await executeSql(
     scenario,
     "UPDATE user SET email_verified = 0, updated_at = 3 WHERE id = 'verify-user'; UPDATE email_verification_challenges SET consumed_at_ms = NULL, consumption_id = NULL, email = 'mismatch@example.test' WHERE user_id = 'verify-user';",
   );
-  const mismatch = executeSql(
+  await assertRejected(
     scenario,
     "UPDATE email_verification_challenges SET consumed_at_ms = 4, consumption_id = 'consume-2' WHERE user_id = 'verify-user' AND consumed_at_ms IS NULL;",
-    { allowFailure: true },
+    /EMAIL_VERIFICATION_USER_MISMATCH/u,
   );
-  assert.notEqual(mismatch.status, 0);
-  assert.match(`${mismatch.stdout}\n${mismatch.stderr}`, /EMAIL_VERIFICATION_USER_MISMATCH/u);
-  const rolledBack = query(
+  const rolledBack = await executeSql(
     scenario,
     "SELECT email_verified FROM user WHERE id = 'verify-user'; SELECT consumed_at_ms, consumption_id FROM email_verification_challenges WHERE user_id = 'verify-user';",
   );
@@ -464,10 +483,9 @@ test("email verification trigger confirms only the bound current user atomically
   ]);
 });
 
-test("new users get an active lifecycle row without backfilling existing users", (t) => {
-  const scenario = createScenario(t, migrationNames.slice(0, 5));
-  applyMigrations(scenario);
-  executeSql(
+test("new users get an active lifecycle row without backfilling existing users", async (t) => {
+  const scenario = await createMigratedScenario(t, 5);
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('legacy-user', 'Legacy', 'legacy@example.test', 0, 10, 10);",
   );
@@ -475,19 +493,19 @@ test("new users get an active lifecycle row without backfilling existing users",
     path.join(trackedMigrations, migrationNames[5]),
     path.join(scenario.migrations, migrationNames[5]),
   );
-  applyMigrations(scenario);
+  await applyMigrations(scenario);
 
-  const legacy = query(
+  const legacy = await executeSql(
     scenario,
     "SELECT COUNT(*) AS count FROM user_account_states WHERE user_id = 'legacy-user';",
   );
   assert.equal(legacy[0].results[0].count, 0);
 
-  executeSql(
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('new-user', 'New', 'new@example.test', 0, 20, 20);",
   );
-  const initialized = query(
+  const initialized = await executeSql(
     scenario,
     "SELECT user_id, status, version, created_at_ms, updated_at_ms FROM user_account_states WHERE user_id = 'new-user';",
   );
@@ -501,29 +519,26 @@ test("new users get an active lifecycle row without backfilling existing users",
     },
   ]);
 
-  const rejected = executeSql(
+  await assertRejected(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('invalid-user', 'Invalid', 'invalid@example.test', 0, -1, -1);",
-    { allowFailure: true },
+    /CHECK constraint failed/u,
   );
-  assert.notEqual(rejected.status, 0);
-  assert.match(`${rejected.stdout}\n${rejected.stderr}`, /CHECK constraint failed/u);
-  const rolledBack = query(
+  const rolledBack = await executeSql(
     scenario,
     "SELECT COUNT(*) AS count FROM user WHERE id = 'invalid-user';",
   );
   assert.equal(rolledBack[0].results[0].count, 0);
 });
 
-test("membership lifecycle rows must match immutable Better Auth member identity", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
-  executeSql(
+test("membership lifecycle rows must match immutable Better Auth member identity", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('member-user', 'Member', 'member-state@example.test', 1, 1, 1); INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('other-user', 'Other', 'other-state@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('state-org', 'State Org', 'state-org', 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('other-org', 'Other Org', 'other-org', 1); INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-org', 'active', 1, 1, 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('state-member', 'state-org', 'member-user', 'member', 1);",
   );
 
-  const missingIsNotSynthesized = query(
+  const missingIsNotSynthesized = await executeSql(
     scenario,
     "SELECT COUNT(*) AS count FROM membership_states WHERE member_id = 'state-member';",
   );
@@ -534,19 +549,14 @@ test("membership lifecycle rows must match immutable Better Auth member identity
     "UPDATE member SET organization_id = 'other-org' WHERE id = 'state-member';",
     "UPDATE member SET user_id = 'other-user' WHERE id = 'state-member';",
   ]) {
-    const rejectedIdentity = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejectedIdentity.status, 0, statement);
-    assert.match(
-      `${rejectedIdentity.stdout}\n${rejectedIdentity.stderr}`,
-      /MEMBER_IDENTITY_IMMUTABLE/u,
-    );
+    await assertRejected(scenario, statement, /MEMBER_IDENTITY_IMMUTABLE/u);
   }
 
-  executeSql(
+  await executeSql(
     scenario,
     "UPDATE member SET id = id, organization_id = organization_id, user_id = user_id WHERE id = 'state-member'; UPDATE member SET role = 'admin' WHERE id = 'state-member';",
   );
-  const roleChanged = query(
+  const roleChanged = await executeSql(
     scenario,
     "SELECT id, organization_id, user_id, role FROM member WHERE id = 'state-member';",
   );
@@ -559,59 +569,43 @@ test("membership lifecycle rows must match immutable Better Auth member identity
     },
   ]);
 
-  const mismatch = executeSql(
+  await assertRejected(
     scenario,
     "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-member', 'state-org', 'other-user', 'active', 1, 1, 1);",
-    { allowFailure: true },
+    /MEMBERSHIP_STATE_MEMBER_MISMATCH/u,
   );
-  assert.notEqual(mismatch.status, 0);
-  assert.match(`${mismatch.stdout}\n${mismatch.stderr}`, /MEMBERSHIP_STATE_MEMBER_MISMATCH/u);
 
-  executeSql(
+  await executeSql(
     scenario,
     "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-member', 'state-org', 'member-user', 'active', 1, 1, 1);",
   );
-  const changedIdentityWithState = executeSql(
-    scenario,
-    "UPDATE member SET user_id = 'other-user' WHERE id = 'state-member';",
-    { allowFailure: true },
-  );
-  assert.notEqual(changedIdentityWithState.status, 0);
-  assert.match(
-    `${changedIdentityWithState.stdout}\n${changedIdentityWithState.stderr}`,
-    /MEMBER_IDENTITY_IMMUTABLE/u,
-  );
+  await assertRejected(scenario, "UPDATE member SET user_id = 'other-user' WHERE id = 'state-member';", /MEMBER_IDENTITY_IMMUTABLE/u);
 
-  const leftRow = executeSql(
+  await assertRejected(
     scenario,
     "UPDATE membership_states SET status = 'left', version = 2, updated_at_ms = 2 WHERE member_id = 'state-member';",
-    { allowFailure: true },
+    /CHECK constraint failed/u,
   );
-  assert.notEqual(leftRow.status, 0);
-  assert.match(`${leftRow.stdout}\n${leftRow.stderr}`, /CHECK constraint failed/u);
 });
 
-test("membership history keeps a unique operation and survives current membership deletion", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
-  executeSql(
+test("membership history keeps a unique operation and survives current membership deletion", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('history-user', 'History', 'history@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('history-org', 'History Org', 'history-org', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('history-member', 'history-org', 'history-user', 'member', 1); INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('history-member', 'history-org', 'history-user', 'active', 1, 1, 1); INSERT INTO membership_events (id, operation_id, payload_hash, organization_id, subject_user_id, actor_user_id, member_id_snapshot, event_type, previous_status, next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms) VALUES ('event-1', 'operation-1', 'hash-1', 'history-org', 'history-user', NULL, 'history-member', 'joined', NULL, 'active', NULL, 'member', 1, 1);",
   );
 
-  const duplicateOperation = executeSql(
+  await assertRejected(
     scenario,
     "INSERT INTO membership_events (id, operation_id, payload_hash, organization_id, subject_user_id, actor_user_id, member_id_snapshot, event_type, previous_status, next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms) VALUES ('event-2', 'operation-1', 'different-hash', 'history-org', 'history-user', NULL, 'history-member', 'role_changed', 'active', 'active', 'member', 'admin', 2, 2);",
-    { allowFailure: true },
+    /UNIQUE constraint failed/u,
   );
-  assert.notEqual(duplicateOperation.status, 0);
-  assert.match(`${duplicateOperation.stdout}\n${duplicateOperation.stderr}`, /UNIQUE constraint failed/u);
 
-  executeSql(
+  await executeSql(
     scenario,
     "DELETE FROM member WHERE id = 'history-member'; DELETE FROM user WHERE id = 'history-user'; DELETE FROM organization WHERE id = 'history-org';",
   );
-  const retained = query(
+  const retained = await executeSql(
     scenario,
     "SELECT operation_id, payload_hash, organization_id, subject_user_id, member_id_snapshot FROM membership_events; SELECT COUNT(*) AS count FROM membership_states; SELECT COUNT(*) AS count FROM member; SELECT COUNT(*) AS count FROM user WHERE id = 'history-user'; SELECT COUNT(*) AS count FROM organization WHERE id = 'history-org';",
   );
@@ -630,10 +624,9 @@ test("membership history keeps a unique operation and survives current membershi
   assert.equal(retained[4].results[0].count, 0);
 });
 
-test("migration refuses pre-existing duplicate organization memberships", (t) => {
-  const scenario = createScenario(t, migrationNames.slice(0, 5));
-  applyMigrations(scenario);
-  executeSql(
+test("migration refuses pre-existing duplicate organization memberships", async (t) => {
+  const scenario = await createMigratedScenario(t, 5);
+  await executeSql(
     scenario,
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('duplicate-user', 'Duplicate', 'duplicate@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('duplicate-org', 'Duplicate Org', 'duplicate-org', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('duplicate-member-1', 'duplicate-org', 'duplicate-user', 'member', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('duplicate-member-2', 'duplicate-org', 'duplicate-user', 'admin', 2);",
   );
@@ -642,10 +635,10 @@ test("migration refuses pre-existing duplicate organization memberships", (t) =>
     path.join(scenario.migrations, migrationNames[5]),
   );
 
-  const rejected = applyMigrations(scenario, { allowFailure: true });
+  const rejected = await applyMigrations(scenario, { allowFailure: true });
   assert.notEqual(rejected.status, 0);
   assert.match(`${rejected.stdout}\n${rejected.stderr}`, /CHECK constraint failed/u);
-  const after = query(
+  const after = await executeSql(
     scenario,
     "SELECT COUNT(*) AS migration_count FROM d1_migrations; SELECT COUNT(*) AS state_table_count FROM sqlite_schema WHERE type = 'table' AND name = 'membership_states';",
   );
@@ -653,9 +646,8 @@ test("migration refuses pre-existing duplicate organization memberships", (t) =>
   assert.equal(after[1].results[0].state_table_count, 0);
 });
 
-test("a failed migration rolls back and can be corrected before retry", (t) => {
-  const scenario = createScenario(t, [migrationNames[0]]);
-  applyMigrations(scenario);
+test("a failed migration rolls back and can be corrected before retry", async (t) => {
+  const scenario = await createMigratedScenario(t, 1);
 
   const failureName = "0001_failure-probe.sql";
   const failurePath = path.join(scenario.migrations, failureName);
@@ -663,11 +655,11 @@ test("a failed migration rolls back and can be corrected before retry", (t) => {
     failurePath,
     "CREATE TABLE recovery_probe (value integer NOT NULL CHECK (value > 0));\nINSERT INTO recovery_probe (value) VALUES (-1);\n",
   );
-  const failed = applyMigrations(scenario, { allowFailure: true });
+  const failed = await applyMigrations(scenario, { allowFailure: true });
   assert.notEqual(failed.status, 0);
   assert.match(`${failed.stdout}\n${failed.stderr}`, /CHECK constraint failed/u);
 
-  const afterFailure = query(
+  const afterFailure = await executeSql(
     scenario,
     "SELECT COUNT(*) AS history_count FROM d1_migrations; SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type = 'table' AND name = 'recovery_probe';",
   );
@@ -678,8 +670,8 @@ test("a failed migration rolls back and can be corrected before retry", (t) => {
     failurePath,
     "CREATE TABLE recovery_probe (value integer NOT NULL CHECK (value > 0));\nINSERT INTO recovery_probe (value) VALUES (1);\n",
   );
-  applyMigrations(scenario);
-  const recovered = query(
+  await applyMigrations(scenario);
+  const recovered = await executeSql(
     scenario,
     "SELECT value FROM recovery_probe; SELECT name FROM d1_migrations ORDER BY id;",
   );
@@ -687,10 +679,9 @@ test("a failed migration rolls back and can be corrected before retry", (t) => {
   assert.equal(recovered[1].results.at(-1).name, failureName);
 });
 
-test("SQLite rejects invalid audit log values including one-sided targets", (t) => {
-  const scenario = createScenario(t);
-  applyMigrations(scenario);
-  executeSql(
+test("SQLite rejects invalid audit log values including one-sided targets", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  await executeSql(
     scenario,
     "INSERT INTO audit_logs (id, organization_id, action, target_type, target_id, created_at_ms) VALUES ('valid-target', 'org-1', 'read', 'conversation', 'conv-1', 1); INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('valid-null', 'org-1', 'read', 2);",
   );
@@ -708,20 +699,17 @@ test("SQLite rejects invalid audit log values including one-sided targets", (t) 
   ];
 
   for (const statement of invalidStatements) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+    await assertRejected(scenario, statement, /constraint failed/u);
   }
 
-  const rows = query(scenario, "SELECT COUNT(*) AS count FROM audit_logs;");
+  const rows = await executeSql(scenario, "SELECT COUNT(*) AS count FROM audit_logs;");
   assert.equal(rows[0].results[0].count, 2);
 });
 
-test("operator audit rows survive the feature suspension migration and both tables reject malformed suspensions", (t) => {
+test("operator audit rows survive the feature suspension migration and both tables reject malformed suspensions", async (t) => {
   const beforeSuspensions = migrationNames.indexOf("0030_organization-feature-suspensions.sql");
-  const scenario = createScenario(t, migrationNames.slice(0, beforeSuspensions));
-  applyMigrations(scenario);
-  executeSql(
+  const scenario = await createMigratedScenario(t, beforeSuspensions);
+  await executeSql(
     scenario,
     "INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('view', 'operator-1', 'ops.overview.view', 1), ('list', 'operator-1', 'ops.organization_application.list', 2); INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, created_at_ms) VALUES ('approve', 'operator-1', 'ops.organization_application.approve', 'organization_application', 'application-1', 3);",
   );
@@ -729,16 +717,16 @@ test("operator audit rows survive the feature suspension migration and both tabl
     path.join(trackedMigrations, migrationNames[beforeSuspensions]),
     path.join(scenario.migrations, migrationNames[beforeSuspensions]),
   );
-  applyMigrations(scenario);
+  await applyMigrations(scenario);
 
-  const upgraded = query(scenario, "SELECT id, action, target_type, target_id, feature_id, reason FROM operator_audit_logs ORDER BY created_at_ms;");
+  const upgraded = await executeSql(scenario, "SELECT id, action, target_type, target_id, feature_id, reason FROM operator_audit_logs ORDER BY created_at_ms;");
   assert.deepEqual(upgraded[0].results, [
     { id: "view", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null },
     { id: "list", action: "ops.organization_application.list", target_type: null, target_id: null, feature_id: null, reason: null },
     { id: "approve", action: "ops.organization_application.approve", target_type: "organization_application", target_id: "application-1", feature_id: null, reason: null },
   ]);
 
-  executeSql(
+  await executeSql(
     scenario,
     "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1); INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms) VALUES ('org-1', 'mail', '点検', 'operator-1', 4); INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('suspend', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '点検', 4);",
   );
@@ -753,64 +741,56 @@ test("operator audit rows survive the feature suspension migration and both tabl
     "INSERT INTO operator_audit_logs (id, operator_user_id, action, feature_id, created_at_ms) VALUES ('view-feature', 'operator-1', 'ops.overview.view', 'mail', 5);",
   ];
   for (const statement of invalidStatements) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+    await assertRejected(scenario, statement, /constraint failed/u);
   }
-  const counts = query(scenario, "SELECT COUNT(*) AS count FROM organization_feature_suspensions; SELECT COUNT(*) AS count FROM operator_audit_logs;");
+  const counts = await executeSql(scenario, "SELECT COUNT(*) AS count FROM organization_feature_suspensions; SELECT COUNT(*) AS count FROM operator_audit_logs;");
   assert.equal(counts[0].results[0].count, 1);
   assert.equal(counts[1].results[0].count, 4);
 });
 
-test("drafts, saved versions and shares survive the geki migration and geki becomes a draft feature", (t) => {
+test("drafts, saved versions and shares survive the geki migration and geki becomes a draft feature", async (t) => {
   const beforeGeki = migrationNames.indexOf("0031_geki-drafts.sql");
-  const scenario = createScenario(t, migrationNames.slice(0, beforeGeki));
-  applyMigrations(scenario);
+  const scenario = await createMigratedScenario(t, beforeGeki);
   const created = "2026-12-16T00:00:00.000Z";
   const expires = "2027-12-16T00:00:00.000Z";
   const run = (id, featureId) => `INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES ('${id}', 'org-1', 'user-1', '${featureId}', NULL, 'generate', 'key-${id}', 'fingerprint-${id}', 'succeeded', 'not_started', 'result-${id}', '${created}', '${created}', 1);`;
   const draft = (id, runId, featureId) => `INSERT INTO drafts (id, run_id, organization_id, user_id, artifact_id, feature_id, revision, last_version, text, retention_expires_at, created_at, updated_at) VALUES ('${id}', '${runId}', 'org-1', 'user-1', 'result-${runId}', '${featureId}', 2, 1, '{}', '${expires}', '${created}', '${created}');`;
   const share = (id, featureId) => `INSERT INTO shared_artifacts (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at) VALUES ('${id}', 'org-1', NULL, 'member-1', '${featureId}', 'organization', 'active', '{}', '${created}', '${expires}');`;
-  executeSql(scenario, [
+  await executeSql(scenario, [
     run("run-mail", "mail"),
     draft("draft-mail", "run-mail", "mail"),
     "INSERT INTO artifact_versions (draft_id, version, text, saved_by, saved_at) VALUES ('draft-mail', 1, '{}', 'user-1', '2026-12-16T00:00:00.000Z');",
     share("share-mail", "mail"),
   ].join(" "));
-  const rejectedBefore = executeSql(scenario, `${run("run-geki-old", "geki")} ${draft("draft-geki-old", "run-geki-old", "geki")}`, { allowFailure: true });
-  assert.notEqual(rejectedBefore.status, 0);
-  assert.match(`${rejectedBefore.stdout}\n${rejectedBefore.stderr}`, /constraint failed/u);
+  await assertRejected(scenario, `${run("run-geki-old", "geki")} ${draft("draft-geki-old", "run-geki-old", "geki")}`, /constraint failed/u);
 
   copyFileSync(path.join(trackedMigrations, migrationNames[beforeGeki]), path.join(scenario.migrations, migrationNames[beforeGeki]));
-  applyMigrations(scenario);
+  await applyMigrations(scenario);
 
-  const kept = query(scenario, "SELECT id, feature_id, revision, last_version FROM drafts; SELECT draft_id, version FROM artifact_versions; SELECT id, feature_id, status FROM shared_artifacts;");
+  const kept = await executeSql(scenario, "SELECT id, feature_id, revision, last_version FROM drafts; SELECT draft_id, version FROM artifact_versions; SELECT id, feature_id, status FROM shared_artifacts;");
   assert.deepEqual(kept[0].results, [{ id: "draft-mail", feature_id: "mail", revision: 2, last_version: 1 }]);
   assert.deepEqual(kept[1].results, [{ draft_id: "draft-mail", version: 1 }]);
   assert.deepEqual(kept[2].results, [{ id: "share-mail", feature_id: "mail", status: "active" }]);
 
-  executeSql(scenario, `${run("run-geki", "geki")} ${draft("draft-geki", "run-geki", "geki")} ${share("share-geki", "geki")}`);
+  await executeSql(scenario, `${run("run-geki", "geki")} ${draft("draft-geki", "run-geki", "geki")} ${share("share-geki", "geki")}`);
   for (const statement of [
     `${run("run-nurie", "nurie")} ${draft("draft-nurie", "run-nurie", "nurie")}`,
     share("share-nurie", "nurie"),
   ]) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+    await assertRejected(scenario, statement, /constraint failed/u);
   }
-  executeSql(scenario, "DELETE FROM drafts WHERE id = 'draft-mail';");
-  const cascaded = query(scenario, "SELECT COUNT(*) AS count FROM artifact_versions; SELECT COUNT(*) AS count FROM drafts; SELECT COUNT(*) AS count FROM shared_artifacts;");
+  await executeSql(scenario, "DELETE FROM drafts WHERE id = 'draft-mail';");
+  const cascaded = await executeSql(scenario, "SELECT COUNT(*) AS count FROM artifact_versions; SELECT COUNT(*) AS count FROM drafts; SELECT COUNT(*) AS count FROM shared_artifacts;");
   assert.equal(cascaded[0].results[0].count, 0);
   assert.equal(cascaded[1].results[0].count, 1);
   assert.equal(cascaded[2].results[0].count, 2);
 });
 
-test("feedback submissions keep the rating apart from the provided snapshot and drop with the user", (t) => {
-  const scenario = createScenario(t, migrationNames);
-  applyMigrations(scenario);
+test("feedback submissions keep the rating apart from the provided snapshot and drop with the user", async (t) => {
+  const scenario = await createMigratedScenario(t);
   const insert = (id, runId, rating, consentId, snapshot, expiresAtMs = snapshot === null ? null : 10) =>
     `INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, snapshot_expires_at_ms, created_at_ms, updated_at_ms) VALUES ('${id}', 'user-1', 'org-1', '${runId}', ${rating}, ${consentId === null ? "NULL" : `'${consentId}'`}, ${snapshot === null ? "NULL" : `'${snapshot}'`}, ${expiresAtMs ?? "NULL"}, 1, 2);`;
-  executeSql(scenario, [
+  await executeSql(scenario, [
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
     "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms) VALUES ('consent-1', 'user-1', 'quality_improvement', 'run-low', '2026-12-16', 1, NULL);",
     insert("rating-only", "run-high", 1, null, null),
@@ -831,64 +811,56 @@ test("feedback submissions keep the rating apart from the provided snapshot and 
     insert("expiry-before-update", "run-k", -1, "consent-1", "{}", 2),
     "INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, created_at_ms, updated_at_ms) VALUES ('backwards', 'user-1', 'org-1', 'run-h', 1, 2, 1);",
   ]) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+    await assertRejected(scenario, statement, /constraint failed/u);
   }
-  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 3);
-  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
-  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 0);
+  assert.equal((await executeSql(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;"))[0].results[0].count, 3);
+  await executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.equal((await executeSql(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;"))[0].results[0].count, 0);
 });
 
-test("consent records and provided feedback survive the external AI consent migration, which stays append-only", (t) => {
+test("consent records and provided feedback survive the external AI consent migration, which stays append-only", async (t) => {
   const beforeExternalAi = migrationNames.indexOf("0034_external-ai-consent.sql");
-  const scenario = createScenario(t, migrationNames.slice(0, beforeExternalAi));
-  applyMigrations(scenario);
+  const scenario = await createMigratedScenario(t, beforeExternalAi);
   const consent = (id, purpose, scope) =>
     `INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms) VALUES ('${id}', 'user-1', '${purpose}', '${scope}', 'v1', 1, NULL);`;
-  executeSql(scenario, [
+  await executeSql(scenario, [
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
     consent("terms-1", "terms_privacy", "terms"),
     consent("quality-1", "quality_improvement", "run-low"),
     "INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, snapshot_expires_at_ms, created_at_ms, updated_at_ms) VALUES ('provided', 'user-1', 'org-1', 'run-low', -1, 'quality-1', '{}', 10, 1, 2);",
   ].join(" "));
-  const rejectedBefore = executeSql(scenario, consent("external-old", "external_ai", "ai_providers"), { allowFailure: true });
-  assert.notEqual(rejectedBefore.status, 0);
-  assert.match(`${rejectedBefore.stdout}\n${rejectedBefore.stderr}`, /constraint failed/u);
+  await assertRejected(scenario, consent("external-old", "external_ai", "ai_providers"), /constraint failed/u);
 
   copyFileSync(path.join(trackedMigrations, migrationNames[beforeExternalAi]), path.join(scenario.migrations, migrationNames[beforeExternalAi]));
-  applyMigrations(scenario);
+  await applyMigrations(scenario);
 
-  const kept = query(scenario, "SELECT id, purpose FROM consent_records ORDER BY id; SELECT id, consent_id, snapshot_content FROM feedback_submissions;");
+  const kept = await executeSql(scenario, "SELECT id, purpose FROM consent_records ORDER BY id; SELECT id, consent_id, snapshot_content FROM feedback_submissions;");
   assert.deepEqual(kept[0].results, [{ id: "quality-1", purpose: "quality_improvement" }, { id: "terms-1", purpose: "terms_privacy" }]);
   assert.deepEqual(kept[1].results, [{ id: "provided", consent_id: "quality-1", snapshot_content: "{}" }]);
 
-  executeSql(scenario, consent("external-1", "external_ai", "ai_providers"));
+  await executeSql(scenario, consent("external-1", "external_ai", "ai_providers"));
   for (const statement of [
     consent("unknown-purpose", "marketing", "ai_providers"),
     "UPDATE consent_records SET purpose = 'terms_privacy' WHERE id = 'external-1';",
     "DELETE FROM consent_records WHERE id = 'external-1';",
   ]) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed|CONSENT_RECORD_APPEND_ONLY/u);
+    await assertRejected(scenario, statement, /constraint failed|CONSENT_RECORD_APPEND_ONLY/u);
   }
-  executeSql(scenario, "UPDATE consent_records SET withdrawn_at_ms = 5 WHERE id = 'external-1';");
-  assert.deepEqual(query(scenario, "SELECT withdrawn_at_ms FROM consent_records WHERE id = 'external-1';")[0].results, [{ withdrawn_at_ms: 5 }]);
-  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
-  const dropped = query(scenario, "SELECT COUNT(*) AS count FROM consent_records; SELECT COUNT(*) AS count FROM feedback_submissions;");
+  await executeSql(scenario, "UPDATE consent_records SET withdrawn_at_ms = 5 WHERE id = 'external-1';");
+  assert.deepEqual((await executeSql(scenario, "SELECT withdrawn_at_ms FROM consent_records WHERE id = 'external-1';"))[0].results, [{ withdrawn_at_ms: 5 }]);
+  await executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  const dropped = await executeSql(scenario, "SELECT COUNT(*) AS count FROM consent_records; SELECT COUNT(*) AS count FROM feedback_submissions;");
   assert.equal(dropped[0].results[0].count, 0);
   assert.equal(dropped[1].results[0].count, 0);
 });
 
-test("deletion jobs allow one pending account deletion per user and outlive the purged user with a tombstone", (t) => {
-  const scenario = createScenario(t, migrationNames);
-  applyMigrations(scenario);
+test("deletion jobs allow one pending account deletion per user and outlive the purged user with a tombstone", async (t) => {
+  const scenario = await createMigratedScenario(t);
   const tombstone = ({ id = "account:user-2:user_request", organization = "NULL", user = "user-2", type = "account", resource = "user-2", cause = "user_request", deadline = "'2026-12-16T00:00:00.000Z'", job = "'purged-1'" } = {}) =>
     `INSERT INTO deletion_tombstones (id, organization_id, user_id, resource_type, resource_id, cause, requested_at, cancellation_deadline, purge_due_at, d1_completed_at, job_id) VALUES ('${id}', ${organization}, '${user}', '${type}', '${resource}', '${cause}', '2026-11-16T00:00:00.000Z', ${deadline}, '2026-12-16T00:00:00.000Z', '2026-12-16T01:00:00.000Z', ${job});`;
   const job = (id, userId, key, status, cancelled = "NULL", purged = "NULL", scope = "account") =>
     `INSERT INTO deletion_jobs (id, scope, user_id, idempotency_key, status, requested_at_ms, purge_at_ms, cancelled_at_ms, purged_at_ms) VALUES ('${id}', '${scope}', '${userId}', '${key}', '${status}', 100, 200, ${cancelled}, ${purged});`;
-  executeSql(scenario, [
+  await executeSql(scenario, [
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
     job("pending-1", "user-1", "deletion-key-000001", "pending"),
     job("cancelled-1", "user-1", "deletion-key-000002", "cancelled", 150),
@@ -919,21 +891,17 @@ test("deletion jobs allow one pending account deletion per user and outlive the 
     tombstone({ id: "input-with-job", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-3", cause: "retention_expired", deadline: "NULL" }),
     tombstone({ id: "input-with-deadline", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-4", cause: "retention_expired", job: "NULL" }),
   ]) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+    await assertRejected(scenario, statement, /constraint failed/u);
   }
-  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
-  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM deletion_jobs;")[0].results[0].count, 3);
-  const removeJob = executeSql(scenario, "DELETE FROM deletion_jobs WHERE id = 'purged-1';", { allowFailure: true });
-  assert.notEqual(removeJob.status, 0, "tombstone の元の依頼は消せない");
+  await executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.equal((await executeSql(scenario, "SELECT COUNT(*) AS count FROM deletion_jobs;"))[0].results[0].count, 3);
+  await assertRejected(scenario, "DELETE FROM deletion_jobs WHERE id = 'purged-1';", /FOREIGN KEY constraint failed/u);
 });
 
-test("organization states survive the test-garden flag migration and usage events keep one row per artifact and kind", (t) => {
+test("organization states survive the test-garden flag migration and usage events keep one row per artifact and kind", async (t) => {
   const beforeFlag = migrationNames.indexOf("0035_artifact-usage-events.sql");
-  const scenario = createScenario(t, migrationNames.slice(0, beforeFlag));
-  applyMigrations(scenario);
-  executeSql(scenario, [
+  const scenario = await createMigratedScenario(t, beforeFlag);
+  await executeSql(scenario, [
     "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1);",
     "INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('org-1', 'active', 3, 1, 2), ('org-2', 'suspended', 1, 1, 1);",
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
@@ -942,9 +910,9 @@ test("organization states survive the test-garden flag migration and usage event
   ].join(" "));
 
   copyFileSync(path.join(trackedMigrations, migrationNames[beforeFlag]), path.join(scenario.migrations, migrationNames[beforeFlag]));
-  applyMigrations(scenario);
+  await applyMigrations(scenario);
 
-  const kept = query(scenario, "SELECT organization_id, status, is_test, version FROM organization_states ORDER BY organization_id; SELECT COUNT(*) AS count FROM membership_states;");
+  const kept = await executeSql(scenario, "SELECT organization_id, status, is_test, version FROM organization_states ORDER BY organization_id; SELECT COUNT(*) AS count FROM membership_states;");
   assert.deepEqual(kept[0].results, [
     { organization_id: "org-1", status: "active", is_test: 0, version: 3 },
     { organization_id: "org-2", status: "suspended", is_test: 0, version: 1 },
@@ -952,7 +920,7 @@ test("organization states survive the test-garden flag migration and usage event
   assert.equal(kept[1].results[0].count, 1);
 
   const event = (artifactId, kind, occurredAtMs = 10) => `INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', '${artifactId}', '${kind}', 'mail', ${occurredAtMs});`;
-  executeSql(scenario, [
+  await executeSql(scenario, [
     "UPDATE organization_states SET is_test = 1 WHERE organization_id = 'org-2';",
     event("result-1", "generated"),
     event("result-1", "copy"),
@@ -968,11 +936,9 @@ test("organization states survive the test-garden flag migration and usage event
     event("result-3", "generated", -1),
     "INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', 'result-4', 'generated', ' ', 10);",
   ]) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+    await assertRejected(scenario, statement, /constraint failed/u);
   }
-  const events = query(scenario, "SELECT event, occurred_at_ms FROM artifact_usage_events ORDER BY event; SELECT organization_id, is_test FROM organization_states ORDER BY organization_id;");
+  const events = await executeSql(scenario, "SELECT event, occurred_at_ms FROM artifact_usage_events ORDER BY event; SELECT organization_id, is_test FROM organization_states ORDER BY organization_id;");
   assert.deepEqual(events[0].results, [
     { event: "copy", occurred_at_ms: 10 },
     { event: "generated", occurred_at_ms: 10 },
@@ -982,20 +948,22 @@ test("organization states survive the test-garden flag migration and usage event
   assert.deepEqual(events[1].results, [{ organization_id: "org-1", is_test: 0 }, { organization_id: "org-2", is_test: 1 }]);
 });
 
-test("operator audit rows survive the quota grant migration and grants reject malformed amounts, periods and revocations", (t) => {
+test("operator audit rows survive the quota grant migration and grants reject malformed amounts, periods and revocations", async (t) => {
   const beforeGrants = migrationNames.indexOf("0036_organization-quota-grants.sql");
-  const scenario = createScenario(t, migrationNames.slice(0, beforeGrants));
-  applyMigrations(scenario);
-  executeSql(
+  const scenario = await createMigratedScenario(t, beforeGrants);
+  await executeSql(
     scenario,
     "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1); INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('view', 'operator-1', 'ops.overview.view', 1); INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('suspend', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '点検', 2);",
   );
-  const rejectedBefore = executeSql(scenario, "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('grant-early', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 3);", { allowFailure: true });
-  assert.notEqual(rejectedBefore.status, 0);
+  await assertRejected(
+    scenario,
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('grant-early', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 3);",
+    /constraint failed/u,
+  );
   copyFileSync(path.join(trackedMigrations, migrationNames[beforeGrants]), path.join(scenario.migrations, migrationNames[beforeGrants]));
-  applyMigrations(scenario);
+  await applyMigrations(scenario);
 
-  const upgraded = query(scenario, "SELECT id, action, feature_id, reason FROM operator_audit_logs ORDER BY created_at_ms;");
+  const upgraded = await executeSql(scenario, "SELECT id, action, feature_id, reason FROM operator_audit_logs ORDER BY created_at_ms;");
   assert.deepEqual(upgraded[0].results, [
     { id: "view", action: "ops.overview.view", feature_id: null, reason: null },
     { id: "suspend", action: "ops.organization_feature.suspend", feature_id: "mail", reason: "点検" },
@@ -1003,7 +971,7 @@ test("operator audit rows survive the quota grant migration and grants reject ma
 
   const audit = "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, quota_grant_id, quota_user_credits, quota_expires_at_ms, created_at_ms)";
   const grant = (id, columns, values) => `INSERT INTO organization_quota_grants (id, organization_id, feature_id, user_credits, reason, granted_by_user_id, granted_at_ms, expires_at_ms${columns}) VALUES ('${id}', 'org-1', ${values});`;
-  executeSql(scenario, [
+  await executeSql(scenario, [
     grant("grant-1", "", "'mail', 10, '行事', 'operator-1', 10, 20"),
     grant("grant-2", ", revoked_by_user_id, revoked_at_ms, revocation_reason", "'nurie', 1000, '行事', 'operator-1', 10, 20, 'operator-1', 15, '取りやめ'"),
     `${audit} VALUES ('grant', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 'grant-1', 10, 20, 3), ('revoke', 'operator-1', 'ops.organization_quota_grant.revoke', 'organization_feature', 'org-1', 'nurie', '取りやめ', 'grant-2', 1000, 20, 4);`,
@@ -1031,13 +999,69 @@ test("operator audit rows survive the quota grant migration and grants reject ma
     `${audit} VALUES ('long-reason', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '${"あ".repeat(501)}', NULL, NULL, NULL, 5);`,
   ];
   for (const statement of invalidStatements) {
-    const rejected = executeSql(scenario, statement, { allowFailure: true });
-    assert.notEqual(rejected.status, 0, statement);
-    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+    await assertRejected(scenario, statement, /constraint failed/u);
   }
-  const counts = query(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants; SELECT COUNT(*) AS count FROM operator_audit_logs;");
+  const counts = await executeSql(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants; SELECT COUNT(*) AS count FROM operator_audit_logs;");
   assert.equal(counts[0].results[0].count, 2);
   assert.equal(counts[1].results[0].count, 4);
-  executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
-  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants;")[0].results[0].count, 0, "園を消すと枠も消える");
+  await executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
+  assert.equal((await executeSql(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants;"))[0].results[0].count, 0, "園を消すと枠も消える");
+});
+
+test("AI key rows hold one key per garden and provider, reject malformed ciphertext, states and times, and outlive the owner who registered them", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  const columns = ["id", "organization_id", "provider", "ciphertext", "iv", "key_version", "status", "state_version", "registered_by_user_id", "registered_at_ms", "confirmed_at_ms", "paid_key_confirmed_at_ms", "last_failure_kind", "last_failure_at_ms"];
+  const valid = { id: "'key-1'", organization_id: "'org-1'", provider: "'anthropic'", ciphertext: "'Y2lwaGVydGV4dGNpcGhlcnRleHQ='", iv: "'aXZpdml2aXZpdml2'", key_version: "1", status: "'usable'", state_version: "1", registered_by_user_id: "'user-1'", registered_at_ms: "10", confirmed_at_ms: "10", paid_key_confirmed_at_ms: "NULL", last_failure_kind: "NULL", last_failure_at_ms: "NULL" };
+  const insert = (overrides) => `INSERT INTO organization_ai_credentials (${columns.join(", ")}) VALUES (${columns.map((column) => ({ ...valid, ...overrides })[column]).join(", ")});`;
+  const google = { provider: "'google'", paid_key_confirmed_at_ms: "10" };
+  await executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1);",
+    insert({}),
+    insert({ ...google, id: "'key-2'", status: "'needs_check'", last_failure_kind: "'key_rejected'", last_failure_at_ms: "11" }),
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', '" + "a".repeat(64) + "', 0, 0);",
+  ].join(" "));
+
+  const rejected = [
+    insert({ id: "'same-slot'" }),
+    ...[
+      { organization_id: "'missing'" }, { id: "' '" }, { provider: "'openai'" }, { ciphertext: "'short'" }, { ciphertext: "'plain text key with spaces here'" },
+      { iv: "'dG9vc2hvcnQ='" }, { iv: "'aXZpdml2aXZpdml='" }, { key_version: "0" }, { key_version: "1.5" }, { status: "'unregistered'" }, { state_version: "0" },
+      { confirmed_at_ms: "9" }, { paid_key_confirmed_at_ms: "10" }, { ...google, paid_key_confirmed_at_ms: "NULL" },
+      { last_failure_kind: "'key_rejected'" }, { last_failure_at_ms: "11" }, { last_failure_kind: "'key_rejected'", last_failure_at_ms: "-1" }, { registered_at_ms: "-1" }, { ...google, paid_key_confirmed_at_ms: "-1" }, { last_failure_kind: "'other'", last_failure_at_ms: "11" },
+    ].map((overrides) => insert({ id: "'bad'", organization_id: "'org-2'", ...overrides })),
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', '" + "b".repeat(64) + "', -1, 1);",
+    "INSERT INTO ai_key_attempt_limits VALUES ('other', '" + "a".repeat(64) + "', 0, 1);",
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', 'user-1', 0, 1);",
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', '" + "b".repeat(64) + "', 0, -1);",
+  ];
+  for (const statement of rejected) {
+    await assertRejected(scenario, statement, /constraint failed/u);
+  }
+
+  await executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.deepEqual((await executeSql(scenario, "SELECT id, registered_by_user_id FROM organization_ai_credentials ORDER BY id;"))[0].results, [
+    { id: "key-1", registered_by_user_id: null }, { id: "key-2", registered_by_user_id: null },
+  ]);
+  await executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
+  assert.equal((await executeSql(scenario, "SELECT COUNT(*) AS count FROM organization_ai_credentials;"))[0].results[0].count, 0);
+});
+
+test("Cost line rows hold one pair per garden, keep the warning at or below the stop line, never drop the stop line, and leave with the garden", async (t) => {
+  const scenario = await createMigratedScenario(t);
+  const insert = (organizationId, warningJpy, stopJpy, version = 1, updatedAtMs = 1) =>
+    `INSERT INTO organization_cost_lines (organization_id, warning_jpy, stop_jpy, version, updated_at_ms) VALUES (${[organizationId, warningJpy, stopJpy, version, updatedAtMs].join(", ")});`;
+  await executeSql(scenario, [
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1), ('org-3', 'Three', 'three', 1);",
+    insert("'org-1'", 1, 1), insert("'org-2'", 10_000, 10_000, 7, 0),
+  ].join(" "));
+  const rejected = [
+    insert("'org-1'", 1, 2), insert("'missing'", 1, 2),
+    ...[[0, 1], [-1, 1], [2, 1], [1, 10_001], [1, 1.5], [0.5, 1], [1, "NULL"], ["NULL", 1], [1, "'many'"], [1, 1, 0], [1, 1, 1.5], [1, 1, 1, -1]].map((values) => insert("'org-3'", ...values)),
+  ];
+  for (const statement of rejected) {
+    await assertRejected(scenario, statement, /constraint failed/u);
+  }
+  await executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
+  assert.deepEqual((await executeSql(scenario, "SELECT organization_id, stop_jpy FROM organization_cost_lines;"))[0].results, [{ organization_id: "org-2", stop_jpy: 10_000 }]);
 });

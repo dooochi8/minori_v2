@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { requireInput } from "./cli-input.mjs";
 import { insertSql, sql } from "./sql-literal.mjs";
+
+export const DEFAULT_STOP_JPY = 3_000;
 
 export const LOWER_BOUND_SLACK_MS = 10 * 60_000;
 const DEFAULT_CONVERSATION_RETENTION_DAYS = 365;
@@ -17,6 +20,7 @@ export const RESTORED_AS_IS = Object.freeze({
   ai_dispatch_transaction_guards: "一時的な検査用の行",
   ai_generated_image_staging: "T より後の画像は戻さない。R2 は r2-orphans で消す",
   ai_idempotency_records: "T より後の実行は戻さない（RPO の範囲で失う）",
+  ai_key_attempt_limits: "回数制限は時間で戻る",
   ai_run_events: "T より後の実行は戻さない（RPO の範囲で失う）",
   ai_run_history_preferences: "期限切れの題名は毎時の定時処理がまた消す。ピン留めは足す向きの操作",
   ai_run_inputs: "保持期限切れは読み取り時に隠れる",
@@ -26,6 +30,8 @@ export const RESTORED_AS_IS = Object.freeze({
   artifact_versions: "下書きの版は足す向きの操作",
   artifacts: "保持期限切れは読み取り時に隠れる",
   auth_rate_limit_counters: "回数制限は時間で戻る",
+  client_error_counts: "画面のエラーの件数は足す向き。T より後の分は戻さない（RPO の範囲で失う）",
+  client_error_report_limits: "送信回数の上限は時間で戻る",
   content_idempotency_records: "冪等キーは期限で消える",
   content_transaction_guards: "一時的な検査用の行",
   deletion_tombstones: "退会の消去は毎時の定時処理が期限からまた消して作り直す。AI の入力の消去は定時処理につながっていない",
@@ -249,6 +255,24 @@ const RULES = Object.freeze([
     },
   },
   {
+    name: "ai-key-changed",
+    tables: ["organization_ai_credentials", "audit_logs"],
+    collect(before, restored, window) {
+      return rows(restored, "SELECT id, organization_id, provider, status FROM organization_ai_credentials ORDER BY id")
+        .filter((credential) => !has(before, "SELECT 1 FROM organization_ai_credentials WHERE id = ? AND status = ?", credential.id, credential.status))
+        .map((credential) => ({
+          subject: credential.id,
+          at: window.restorePointMs,
+          statements: [
+            sql`DELETE FROM organization_ai_credentials WHERE id = ${credential.id}`,
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action GLOB 'ai_key.*' AND organization_id = ? AND json_extract(result, '$.provider') = ? AND created_at_ms > ? ORDER BY created_at_ms, id",
+              credential.organization_id, credential.provider, window.sinceMs),
+          ],
+        }));
+    },
+  },
+  {
     name: "invitation-revoked",
     tables: ["tenant_invitations"],
     collect(before, restored, window) {
@@ -295,6 +319,27 @@ const RULES = Object.freeze([
           subject: `${suspension.organization_id}/${suspension.feature_id}`,
           at: suspension.suspended_at_ms,
           statements: [insertSql("organization_feature_suspensions", suspension)],
+        }));
+    },
+  },
+  {
+    name: "cost-stop-lowered",
+    tables: ["organization_cost_lines", "audit_logs"],
+    collect(before, restored, window) {
+      return rows(before, "SELECT * FROM organization_cost_lines WHERE updated_at_ms > ? ORDER BY updated_at_ms, organization_id", window.sinceMs)
+        .filter((lines) => has(restored, "SELECT 1 FROM organization WHERE id = ?", lines.organization_id))
+        .map((lines) => ({ lines, current: row(restored, "SELECT stop_jpy, version FROM organization_cost_lines WHERE organization_id = ?", lines.organization_id) }))
+        .filter(({ lines, current }) => lines.stop_jpy < (current?.stop_jpy ?? DEFAULT_STOP_JPY))
+        .map(({ lines, current }) => ({
+          subject: lines.organization_id,
+          at: lines.updated_at_ms,
+          statements: [
+            sql`DELETE FROM organization_cost_lines WHERE organization_id = ${lines.organization_id}`,
+            insertSql("organization_cost_lines", { ...lines, version: Math.max(lines.version, (current?.version ?? 0) + 1) }),
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action = 'cost_lines.changed' AND organization_id = ? AND created_at_ms > ? AND created_at_ms <= ? ORDER BY created_at_ms, id",
+              lines.organization_id, window.sinceMs, lines.updated_at_ms),
+          ],
         }));
     },
   },
@@ -355,8 +400,16 @@ export function retainedObjectKeys(database) {
     ORDER BY object_key`).map((entry) => entry.object_key);
 }
 
+function requireSameTables(before, restored) {
+  const tableNames = (database) => rows(database, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name").map((table) => table.name);
+  const present = new Set(tableNames(restored));
+  const missing = tableNames(before).filter((name) => !present.has(name));
+  if (missing.length > 0) throw new Error(`戻した D1 に無い表がある: ${missing.join(", ")}。戻した D1 に未適用の migration を当ててから export し直す`);
+}
+
 export function planReapply(before, restored, window) {
   const checked = validateWindow(window);
+  requireSameTables(before, restored);
   const context = { removedOwners: new Map() };
   const items = RULES.flatMap((rule) => rule.collect(before, restored, checked, context).map((item) => Object.freeze({ rule: rule.name, manual: false, ...item })));
   const restoredKeys = objectKeys(restored);
@@ -402,13 +455,28 @@ export function renderReview(plan) {
   ].map((line) => `${line}\n`).join("");
 }
 
-export function openSnapshot(path) {
-  if (path.endsWith(".sql")) {
-    const database = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
-    database.exec(readFileSync(path, "utf8"));
+function checkedDatabase(database, check) {
+  try {
+    check(database);
     return database;
+  } catch (error) {
+    database.close();
+    throw error;
   }
-  return new DatabaseSync(path, { readOnly: true });
+}
+
+const snapshotFromSql = (source) => checkedDatabase(new DatabaseSync(":memory:", { enableForeignKeyConstraints: false }), (database) => {
+  try {
+    database.exec(source);
+  } catch (error) {
+    throw new Error(`SQL として読めない（SQLite: ${error.errstr}）`);
+  }
+});
+const snapshotFromFile = (_stats, file) => checkedDatabase(new DatabaseSync(file, { readOnly: true }), (database) => database.prepare("SELECT count(*) FROM sqlite_schema").get());
+
+export function openSnapshot(file, label) {
+  if (file.endsWith(".sql")) return requireInput(label, file, { kind: "text", maxBytes: Number.POSITIVE_INFINITY, parse: snapshotFromSql });
+  return requireInput(label, file, { kind: "file-stats", parse: snapshotFromFile });
 }
 
 const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/u;
@@ -433,7 +501,7 @@ function runPlan(values) {
     restorePointMs: parseZonedTime("restore-point", values["restore-point"]),
     incidentMs: parseZonedTime("incident", values.incident),
   };
-  const plan = planReapply(openSnapshot(values.before), openSnapshot(values.restored), window);
+  const plan = planReapply(openSnapshot(values.before, "--before"), openSnapshot(values.restored, "--restored"), window);
   const includeAfterIncident = values["include-after-incident"] === true;
   writeFileSync(values.out, renderSql(includeAfterIncident ? [...plan.actions, ...plan.afterIncident] : plan.actions));
   if (values.review !== undefined) writeFileSync(values.review, renderReview(plan));
@@ -443,7 +511,7 @@ function runPlan(values) {
 
 function runKeys(values) {
   requireOptions(values, ["snapshot"]);
-  process.stdout.write(lines(retainedObjectKeys(openSnapshot(values.snapshot))));
+  process.stdout.write(lines(retainedObjectKeys(openSnapshot(values.snapshot, "--snapshot"))));
 }
 
 const COMMANDS = Object.freeze({ plan: runPlan, keys: runKeys });
