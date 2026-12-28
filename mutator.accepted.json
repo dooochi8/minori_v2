@@ -1,0 +1,18 @@
+{
+  "1gghtx3ytyw": {
+    "reason": "本人が対象ならロールは操作者と同じだと先に確かめるので、admin 本人が owner として扱われる入力はない",
+    "where": "apps/api/src/domain/tenancy/policy.ts:323:7 actor.userId !== target.userId -> true"
+  },
+  "1lmc6wx032c": {
+    "reason": "validateContext が所属の園と選んだ園の一致を先に確かめるので、対象の園をどちらと比べても結果は同じ",
+    "where": "apps/api/src/domain/tenancy/policy.ts:195:5 target.organizationId !== context.organization.organization… -> (target.organizationId !== context.organization.organizatio…"
+  },
+  "efrups8x2n": {
+    "reason": "validateContext が所属の園と選んだ園の一致を先に確かめるので、対象の園をどちらと比べても結果は同じ",
+    "where": "apps/api/src/domain/tenancy/policy.ts:195:5 target.organizationId !== context.organization.organization… -> false"
+  },
+  "nkj066xe7w": {
+    "reason": "validateContext が所属の園と選んだ園の一致を先に確かめるので、対象の園をどちらと比べても結果は同じ",
+    "where": "apps/api/src/domain/tenancy/policy.ts:196:5 target.organizationId !== context.membership.organizationId -> false"
+  }
+}
