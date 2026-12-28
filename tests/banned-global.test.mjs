@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
-import { check, configProblems, configuredTargets, harnessScope, loadConfig, run } from "../scripts/banned-global.mjs";
+import { check, configProblems, configuredTargets, describeFindings, harnessScope, loadConfig, run } from "../scripts/banned-global.mjs";
 import { repositoryFiles } from "../scripts/repository-files.mjs";
 import { attributeForms, globalFunctionForms, memberForms, memberWriteForms, moduleExportForms, reflectGetForms } from "./helpers/equivalent-forms.mjs";
 
@@ -67,6 +70,13 @@ const CASES = {
       ...reflectGetForms("globalThis", "fetch", "(url)"),
       "false || fetch": "const send = false || fetch; send(url);",
       "void 0 ?? fetch": "const send = void 0 ?? fetch; send(url);",
+      '"" || fetch': 'const send = "" || fetch; send(url);',
+      any_の関数に渡す: 'JSON.parse("0")(url, fetch);',
+      "bind を取り出す": "export const binder = fetch.bind;",
+      "bind そのものを渡す": "function keep(value: unknown) { return value; } keep(fetch.bind);",
+      残余引数の2つ目: "const last = (...items: (typeof fetch | string)[]) => items.at(-1); last(url, fetch);",
+      残りを受ける代入の分割代入: "let send: typeof fetch; let rest: object; ({ fetch: send, ...rest } = globalThis); send(url); export { rest };",
+      配列型の代入の分割代入: "declare const scopes: (typeof globalThis)[]; let send: typeof fetch; [{ fetch: send }] = scopes; send(url);",
       条件に置く: "export const target = fetch ? url : options;",
       残余引数: "const first = (...items: (typeof fetch)[]) => items[0]; first(fetch)?.(url);",
       部品の子: "function View({ children }: { children: typeof fetch }) { void children(url); return null; } export const Page = () => <View>{fetch}</View>;",
@@ -77,6 +87,8 @@ const CASES = {
     },
     good: {
       postAuth: 'declare function postAuth(endpoint: string, body: object): Promise<Response>; await postAuth("sign-out", {});',
+      Set_を回す代入の分割代入: "let size: number; for ({ size } of new Set([new Map()])) size.toFixed();",
+      Set_の中の組の代入の分割代入: "let size: number; for ([{ size }] of new Set([[new Map()]])) size.toFixed();",
       注入の既定値: "export function fetchGardens(request: typeof fetch = fetch) { return request(url); }",
       引数に渡す: "function restoreSession(request: typeof fetch) { return request; } restoreSession(fetch);",
       bind_の注入: "export function load(request: typeof fetch = fetch.bind(globalThis)) { return request(url); }",
@@ -153,6 +165,7 @@ const CASES = {
       別物のnow: "declare const DateTime: { now(): number }; DateTime.now();",
       型だけ: "type Clock = DateConstructor['now']; export const clock: Clock | undefined = undefined;",
       単調時計: "performance.now();",
+      "別の物の Reflect.construct": "Reflect.construct(Map, []);",
       "DateConstructor の引数": "function parse(Clock: DateConstructor) { return new Clock(value); } parse(Date);",
       引数を取る型で受ける: "const Parse: new (input: string) => Date = Date; new Parse(value);",
       "値を取る別の_Reflect.apply": "Reflect.apply(Math.max, undefined, [1, 2]);",
@@ -280,6 +293,7 @@ const CASES = {
       "Reflect.get で読む": 'export const html = Reflect.get(el, "innerHTML");',
       読むだけ: "export const same = el.innerHTML === markup;",
       読むだけの代入の分割代入: "let html: string; ({ innerHTML: html } = el); export const length = html.length;",
+      名前空間つきの属性: 'export const View = () => <use xlink:href="#icon" />;',
       "srcdoc を外す": 'frame.removeAttribute("srcdoc"); frame.getAttribute("srcdoc");',
       "srcdoc を後ろの引数で渡す": 'frame.setAttribute("title", "srcdoc");',
       '["x"] で読む': 'export const html = el["innerHTML"];',
@@ -298,6 +312,7 @@ const CASES = {
       "process.env": "export const origin = process.env.APP_ORIGIN;",
       '["env"]': 'export const mode = process["env"];',
       分割代入: "const { env } = process; export { env };",
+      別名の分割代入: "const { env: settings } = process; export { settings };",
       "globalThis.process.env": "export const origin = globalThis.process.env;",
       "node:process": 'import { env } from "node:process"; export { env };',
       "process の import": 'import process from "process"; export const all = process;',
@@ -313,6 +328,9 @@ const CASES = {
     },
     good: {
       バインディング: "declare const context: { env: { AUTH_TRUSTED_ORIGIN: string } }; export const origin = context.env.AUTH_TRUSTED_ORIGIN;",
+      関数が返す別の物: "declare function host(): { process: { env: string } }; export const origin = host().process.env;",
+      引数の_self: "export function read(self: { process: { env: string } }) { return self.process.env; }",
+      "別の物の Reflect.get": 'declare const host: { process: { env: string } }; export const origin = Reflect.get(host, "process").env;',
       引数: "export function createAuth(bindings: { APP_ORIGIN: string }) { return bindings.APP_ORIGIN; }",
       "cloudflare:workers の別の export": 'import { WorkerEntrypoint } from "cloudflare:workers"; export const entry = WorkerEntrypoint;',
     },
@@ -418,22 +436,56 @@ test("allow のファイルでは生の値を通し、別のファイルから p
 
 test("規則の設定の形が違えば失敗する", () => {
   assert.deepEqual(configProblems(config), []);
+  assert.deepEqual(configProblems({}), ["rules must have at least one rule"]);
   const problems = configProblems({
     extra: true,
     rules: {
       broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "call", unresolvedGlobal: 1, propertyKey: true }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }, { kind: "written-key" }] },
       empty: { message: "x", targets: [] },
+      text: { message: "x", targets: "fetch" },
     },
   });
-  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets"]) {
+  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets", "[empty] include", "[empty] allow", "[text] targets"]) {
     assert.ok(problems.some((problem) => problem.includes(expected)), `${expected} が報告されない: ${problems.join(" / ")}`);
   }
+});
+
+test("設定の形が違えば、CLI は理由を出して走査の前に失敗する", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "banned-global-"));
+  try {
+    writeFileSync(path.join(directory, "harness.banned-global.json"), JSON.stringify({ rules: {} }));
+    const { status, stdout } = spawnSync(process.execPath, [path.join(root, "scripts/banned-global.mjs")], { cwd: directory, encoding: "utf8" });
+    assert.deepEqual({ status, stdout }, { status: 1, stdout: "✖ rules must have at least one rule\n" });
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+});
+
+test("tsconfig を読めないプロジェクトは、飛ばさずに失敗する", () => {
+  assert.throws(() => check({ root, config, scope, projects: ["docs"] }), /tsconfig\.json/u);
+});
+
+test("同じ名前を見る2つのルールは、それぞれ報告する", () => {
+  const probe = { file: `${CLIENT.directory}/two-rules.ts`, text: 'fetch("/api");\nexport {};\n' };
+  const rule = config.rules["raw-fetch"];
+  const found = findingsFor(CLIENT, [probe], { rules: { first: rule, second: rule } });
+  assert.deepEqual(describeFindings(found.get(probe.file), { rules: { first: rule, second: rule } }), ["first", "second"].flatMap((id) => [
+    `\n✖ [${id}] 1 found`,
+    `    ${probe.file}:1  fetch("/api");  (fetch)`,
+    `  → ${rule.message}`,
+  ]));
+});
+
+test("違反も漏れもなければ、ルールとファイルの数を出して成功する", () => {
+  const output = [];
+  assert.equal(run({ root, log: (line) => output.push(line), projects: ["packages/db"], listFiles: () => [] }), 0);
+  assert.match(output.join("\n"), /^banned-global: 9 rules passed in \d+ files\.$/u);
 });
 
 test("このリポジトリは banned-global の全ルールを通り、対象なのに tsconfig に入っていないファイルだけを失敗にする", () => {
   const orphan = "apps/client/app/orphan.tsx";
   const output = [];
-  const code = run({ root, log: (line) => output.push(line), candidates: [...repositoryFiles(root, ["."]), orphan] });
+  const code = run({ root, log: (line) => output.push(line), listFiles: () => [...repositoryFiles(root, ["."]), orphan] });
   assert.deepEqual(output, [`✖ ${orphan} はどの tsconfig にも入っておらず、型で参照先を確かめられない。tsconfig の include に入れる。`]);
   assert.equal(code, 1);
 });

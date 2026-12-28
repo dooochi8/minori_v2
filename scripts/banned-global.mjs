@@ -52,10 +52,11 @@ function targetProblems(id, target) {
 
 export function configProblems(config) {
   const problems = Object.keys(config).filter((key) => key !== "rules").map((key) => `unknown top-level key ${key}`);
-  for (const [id, rule] of Object.entries(config.rules ?? {})) {
+  if (Object.keys(config.rules ?? {}).length === 0) return [...problems, "rules must have at least one rule"];
+  for (const [id, rule] of Object.entries(config.rules)) {
     for (const key of Object.keys(rule)) if (!RULE_KEYS.includes(key)) problems.push(`[${id}] unknown key ${key}`);
     if (typeof rule.message !== "string") problems.push(`[${id}] message must be a string`);
-    for (const key of ["include", "allow"]) if (rule[key] !== undefined && !isStringList(rule[key])) problems.push(`[${id}] ${key} must be a list of globs`);
+    for (const key of ["include", "allow"]) if (!isStringList(rule[key])) problems.push(`[${id}] ${key} must be a list of globs`);
     if (!Array.isArray(rule.targets) || rule.targets.length === 0) problems.push(`[${id}] targets must be a non-empty list`);
     for (const target of Array.isArray(rule.targets) ? rule.targets : []) problems.push(...targetProblems(id, target));
   }
@@ -94,9 +95,8 @@ export function configuredTargets(config) {
 
 function packageOf(fileName) {
   const parts = fileName.split("/");
-  const index = parts.lastIndexOf("node_modules");
-  if (index === -1 || index + 1 >= parts.length) return null;
-  return parts[index + 1].startsWith("@") ? `${parts[index + 1]}/${parts[index + 2]}` : parts[index + 1];
+  const [scopeOrName, name] = parts.slice(parts.lastIndexOf("node_modules") + 1);
+  return scopeOrName.startsWith("@") ? `${scopeOrName}/${name}` : scopeOrName;
 }
 
 function hasDeclareModifier(node) {
@@ -111,14 +111,14 @@ function isAmbient(declaration) {
 
 function ownerOf(declaration) {
   for (let node = declaration.parent; node; node = node.parent) {
-    if (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) return node.name?.text ?? null;
+    if (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) return node.name?.text;
     if (ts.isModuleDeclaration(node)) {
       return ts.isStringLiteral(node.name) ? `module:${node.name.text}` : node.name.text;
     }
-    if (ts.isTypeLiteralNode(node)) return (ts.isTypeAliasDeclaration(node.parent) || ts.isVariableDeclaration(node.parent)) && ts.isIdentifier(node.parent.name) ? node.parent.name.text : null;
+    if (ts.isTypeLiteralNode(node)) return ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name) ? node.parent.name.text : null;
     if (ts.isSourceFile(node)) {
       if (!ts.isExternalModule(node) || (!node.isDeclarationFile && isAmbient(declaration))) return "global";
-      return `module:${packageOf(node.fileName) ?? node.fileName}`;
+      return `module:${packageOf(node.fileName)}`;
     }
   }
   return null;
@@ -126,7 +126,7 @@ function ownerOf(declaration) {
 
 function declarationName(declaration) {
   const name = ts.getNameOfDeclaration(declaration);
-  return name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) ? name.text : null;
+  return name && ts.isIdentifier(name) ? name.text : null;
 }
 
 function valueSymbol(expression, checker) {
@@ -164,7 +164,6 @@ function symbolMatches(symbol, compiled, checker, source, followValues, depth = 
 }
 
 function stringKeys(node, checker) {
-  if (!node) return [];
   const expression = withoutTransparentWrappers(node);
   if (ts.isStringLiteralLike(expression)) return [expression.text];
   const type = checker.getTypeAtLocation(expression);
@@ -174,8 +173,7 @@ function stringKeys(node, checker) {
 
 function propertyKeys(name, checker) {
   if (!name) return [];
-  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) return [name.text];
-  return ts.isComputedPropertyName(name) ? stringKeys(name.expression, checker) : [];
+  return ts.isComputedPropertyName(name) ? stringKeys(name.expression, checker) : [name.text];
 }
 
 function propertiesOf(type, keys, checker) {
@@ -186,10 +184,8 @@ function propertiesOf(type, keys, checker) {
 
 function isGlobalNamed(expression, name, checker) {
   const target = withoutTransparentWrappers(expression);
-  if (!target || !ts.isIdentifier(target) || target.text !== name) return false;
-  const symbol = checker.getSymbolAtLocation(target);
-  if (!symbol) return false;
-  const declarations = symbol.declarations ?? [];
+  if (!ts.isIdentifier(target) || target.text !== name) return false;
+  const declarations = checker.getSymbolAtLocation(target)?.declarations ?? [];
   if (declarations.length === 0) return name === "globalThis";
   return declarations.some((declaration) => isAmbient(declaration) && ownerOf(declaration) === "global");
 }
@@ -223,7 +219,7 @@ function isPassedToOwnComponent(attribute, checker) {
   let root = attribute.parent.parent.tagName;
   while (ts.isPropertyAccessExpression(root)) root = root.expression;
   const component = resolveAlias(checker.getSymbolAtLocation(root), checker);
-  return (component?.declarations ?? []).some(isDefinedHere);
+  return Boolean(component?.declarations?.some(isDefinedHere));
 }
 
 function isPassedToOwnFunction(expression, checker) {
@@ -231,8 +227,7 @@ function isPassedToOwnFunction(expression, checker) {
   if (!(ts.isCallExpression(call) || ts.isNewExpression(call)) || !call.arguments?.includes(expression)) return false;
   const declaration = checker.getResolvedSignature(call)?.declaration;
   if (!isDefinedHere(declaration)) return false;
-  const index = call.arguments.indexOf(expression);
-  const parameter = declaration.parameters[Math.min(index, declaration.parameters.length - 1)];
+  const parameter = declaration.parameters[call.arguments.indexOf(expression)];
   if (!parameter || parameter.dotDotDotToken) return false;
   return !(checker.getTypeAtLocation(parameter).flags & ts.TypeFlags.TypeParameter);
 }
@@ -256,7 +251,7 @@ function outermostEnclosingObject(value) {
 
 function boundReference(reference) {
   const access = reference.parent;
-  const isBind = ts.isPropertyAccessExpression(access) && access.expression === reference && access.name.text === "bind";
+  const isBind = ts.isPropertyAccessExpression(access) && access.name.text === "bind";
   return isBind && ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : reference;
 }
 
@@ -268,7 +263,7 @@ function isInjectionPosition(node, checker) {
 function isInjected(outer, checker) {
   const parent = outer.parent;
   if (ts.isParameter(parent)) return parent.initializer === outer;
-  if (ts.isBindingElement(parent)) return parent.initializer === outer && ts.isParameter(ts.walkUpBindingElementsAndPatterns(parent));
+  if (ts.isBindingElement(parent)) return ts.isParameter(ts.walkUpBindingElementsAndPatterns(parent));
   if (ts.isBinaryExpression(parent)) {
     const fallback = [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind);
     return fallback && parent.right === outer && isFallbackFor(parent.left, outer);
@@ -442,8 +437,8 @@ function zeroArgumentDateSite(node, checker) {
   }
   if (!ts.isCallExpression(node)) return false;
   if (isDateSignature(checker.getResolvedSignature(node)?.declaration, false)) return true;
-  if (node.arguments.length > 0 && builtInCall(node, checker) === "Reflect.construct") {
-    return hasDateSignature(checker.getTypeAtLocation(node.arguments[0]), true) && (!node.arguments[1] || minimumLength(node.arguments[1], checker) === 0);
+  if (node.arguments.length > 1 && builtInCall(node, checker) === "Reflect.construct") {
+    return hasDateSignature(checker.getTypeAtLocation(node.arguments[0]), true) && minimumLength(node.arguments[1], checker) === 0;
   }
   const callee = withoutTransparentWrappers(node.expression);
   return ts.isPropertyAccessExpression(callee) && FUNCTION_FORWARDERS.includes(callee.name.text) && hasDateSignature(checker.getTypeAtLocation(callee.expression), false);
@@ -455,8 +450,7 @@ function zeroArgumentDateSites(node, compiled, checker) {
 
 function lineAt(source, node) {
   const line = lineOf(source, node);
-  const starts = source.getLineStarts();
-  return { line, text: source.text.slice(starts[line - 1], starts[line] ?? source.text.length).trim() };
+  return { line, text: source.text.split("\n")[line - 1].trim() };
 }
 
 function isReported(site, entry, checker) {
@@ -482,19 +476,17 @@ function findingsInSource(source, compiled, checker) {
 function ruleAppliesTo(rule, file, scope) {
   if (!/\.(?:ts|tsx|mts|cts)$/u.test(file)) return false;
   const matches = (glob) => globToRegExp(glob).test(file);
-  const included = scope.include.some(matches) && !(scope.exclude ?? []).some(matches);
-  return included && (!rule.include || rule.include.some(matches)) && !(rule.allow ?? []).some(matches);
+  const included = scope.include.some(matches) && !scope.exclude.some(matches);
+  return included && rule.include.some(matches) && !rule.allow.some(matches);
 }
 
 function compilerHost(options, virtualFiles) {
   const host = ts.createCompilerHost(options, true);
-  const readFile = host.readFile.bind(host);
   const fileExists = host.fileExists.bind(host);
-  const directoryExists = host.directoryExists?.bind(host);
+  const directoryExists = host.directoryExists.bind(host);
   const getSourceFile = host.getSourceFile.bind(host);
-  host.readFile = (name) => virtualFiles.get(name) ?? readFile(name);
   host.fileExists = (name) => virtualFiles.has(name) || fileExists(name);
-  host.directoryExists = (name) => [...virtualFiles.keys()].some((file) => file.startsWith(`${name}${path.sep}`)) || (directoryExists ? directoryExists(name) : true);
+  host.directoryExists = (name) => [...virtualFiles.keys()].some((file) => file.startsWith(`${name}${path.sep}`)) || directoryExists(name);
   host.getSourceFile = (name, languageVersion, onError, shouldCreate) => {
     const text = virtualFiles.get(name);
     return text === undefined ? getSourceFile(name, languageVersion, onError, shouldCreate) : ts.createSourceFile(name, text, languageVersion, true);
@@ -525,7 +517,7 @@ export function check({ root, config = loadConfig(root), scope, projects = PROJE
     for (const source of program.getSourceFiles()) {
       if (!source.fileName.startsWith(projectDirectory) || source.isDeclarationFile) continue;
       const file = path.relative(root, source.fileName).split(path.sep).join("/");
-      if (covered.has(file) || (files && !files.has(file))) continue;
+      if (files && !files.has(file)) continue;
       covered.add(file);
       const applicable = Object.entries(config.rules).filter(([, rule]) => ruleAppliesTo(rule, file, scope));
       if (applicable.length === 0) continue;
@@ -546,7 +538,15 @@ export function harnessScope(root) {
   return { include, exclude };
 }
 
-export function run({ root = process.cwd(), log = console.log, candidates = repositoryFiles(root, ["."]) } = {}) {
+export function describeFindings(findings, config) {
+  return [...Map.groupBy(findings, (finding) => finding.rule)].flatMap(([id, hits]) => [
+    `\n✖ [${id}] ${hits.length} found`,
+    ...hits.map((hit) => `    ${hit.file}:${hit.line}  ${hit.text}  (${hit.target})`),
+    `  → ${config.rules[id].message}`,
+  ]);
+}
+
+export function run({ root = process.cwd(), log = console.log, projects = PROJECTS, listFiles = () => repositoryFiles(root, ["."]) } = {}) {
   const config = loadConfig(root);
   const problems = configProblems(config);
   if (problems.length > 0) {
@@ -554,15 +554,13 @@ export function run({ root = process.cwd(), log = console.log, candidates = repo
     return 1;
   }
   const scope = harnessScope(root);
-  const { findings, covered } = check({ root, config, scope });
-  const missing = uncoveredFiles(candidates, config, scope, covered);
-  for (const file of missing) log(`✖ ${file} はどの tsconfig にも入っておらず、型で参照先を確かめられない。tsconfig の include に入れる。`);
-  for (const [id, hits] of Map.groupBy(findings, (finding) => finding.rule)) {
-    log(`\n✖ [${id}] ${hits.length} found`);
-    for (const hit of hits) log(`    ${hit.file}:${hit.line}  ${hit.text}  (${hit.target})`);
-    log(`  → ${config.rules[id].message}`);
+  const { findings, covered } = check({ root, config, scope, projects });
+  const missing = uncoveredFiles(listFiles(), config, scope, covered).map((file) => `✖ ${file} はどの tsconfig にも入っておらず、型で参照先を確かめられない。tsconfig の include に入れる。`);
+  const failures = [...missing, ...describeFindings(findings, config)];
+  if (failures.length > 0) {
+    for (const line of failures) log(line);
+    return 1;
   }
-  if (findings.length > 0 || missing.length > 0) return 1;
   log(`banned-global: ${Object.keys(config.rules).length} rules passed in ${covered.size} files.`);
   return 0;
 }
