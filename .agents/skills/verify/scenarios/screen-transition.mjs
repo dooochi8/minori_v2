@@ -15,6 +15,7 @@ const TYPED = "あした";
 const WATCH_LIMIT_MS = 2_000;
 const QUIET_MS = 300;
 const INPUT_DELAY_SLACK_MS = 50;
+const TYPING_ROUNDS = 5;
 const NOTICE_SLACK_MS = 1_500;
 const NOTICE = ".export-panel__message .passing-status";
 
@@ -147,8 +148,6 @@ export default async function screenTransition({ page, step, login, signedInHome
   expect(new URL(page.url()).pathname === "/ai/mail", `2回目のタップで画面が移った: ${page.url()}`);
   await step("home › カードを素早く2回押す → 2回目は遷移の途中で受け止められ、まだ見えていない作成画面の部品には届かない", { screen: "mail", fullPage: false });
 
-  const animated = await typeRightAfterOpening(page);
-  expect(animated.value === TYPED, `遷移の途中で打った文字が欠けた: ${animated.value}`);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openHome(page);
   await watchTransitions(page);
@@ -157,11 +156,22 @@ export default async function screenTransition({ page, step, login, signedInHome
   await page.getByLabel(MAIL_FIELD).waitFor();
   const reduced = await transitionSeen(page);
   expect(Object.keys(reduced.animations).length === 0, `reduce でも画面のつなぎが動いた: ${JSON.stringify(reduced.animations)}`);
-  const still = await typeRightAfterOpening(page);
-  expect(still.value === TYPED, `reduce で打った文字が欠けた: ${still.value}`);
-  expect(animated.elapsed <= still.elapsed + INPUT_DELAY_SLACK_MS, `遷移があると Enter から最初の文字まで ${animated.elapsed.toFixed(0)}ms、ないと ${still.elapsed.toFixed(0)}ms で、${INPUT_DELAY_SLACK_MS}ms を超えて遅れた`);
-  await step(`mail › キーボードで Enter → すぐ「${MAIL_FIELD}」に入力：遷移あり ${animated.elapsed.toFixed(0)}ms・reduce（遷移なし）${still.elapsed.toFixed(0)}ms で最初の文字が入る`, { screen: "mail", fullPage: false });
+  const animated = [];
+  const still = [];
+  for (let round = 0; round < TYPING_ROUNDS; round += 1) {
+    await page.emulateMedia({ reducedMotion: null });
+    animated.push(await typeRightAfterOpening(page));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    still.push(await typeRightAfterOpening(page));
+  }
   await page.emulateMedia({ reducedMotion: null });
+  for (const typed of [...animated, ...still]) expect(typed.value === TYPED, `画面を開いた直後に打った文字が欠けた: ${typed.value}`);
+  const fastest = (runs) => Math.min(...runs.map((typed) => typed.elapsed));
+  const withMotion = fastest(animated);
+  const withoutMotion = fastest(still);
+  const listed = (runs) => runs.map((typed) => typed.elapsed.toFixed(0)).join("・");
+  expect(withMotion <= withoutMotion + INPUT_DELAY_SLACK_MS, `遷移があると Enter から最初の文字まで最短 ${withMotion.toFixed(0)}ms（${listed(animated)}）、ないと最短 ${withoutMotion.toFixed(0)}ms（${listed(still)}）で、${INPUT_DELAY_SLACK_MS}ms を超えて遅れた`);
+  await step(`mail › キーボードで Enter → すぐ「${MAIL_FIELD}」に入力（${TYPING_ROUNDS} 回ずつ交互）：最短で遷移あり ${withMotion.toFixed(0)}ms・reduce（遷移なし）${withoutMotion.toFixed(0)}ms で最初の文字が入る`, { screen: "mail", fullPage: false });
 
   await page.goto("/runs");
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });
