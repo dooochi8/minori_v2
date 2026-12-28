@@ -1,4 +1,5 @@
-import { assertStillOnLoad, settleMotion } from "./support/motion.mjs";
+import { settleMotion } from "./support/motion.mjs";
+import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
 export const feature = "ai-results";
 export const screens = ["mail", "runs"];

@@ -59,6 +59,19 @@ export function singleFileChecker(sourceFile) {
   return ts.createProgram({ rootNames: [fileName], options: { allowJs: true, noLib: true, noResolve: true, types: [] }, host }).getTypeChecker();
 }
 
+export function declarationOf(checker, identifier) {
+  const symbol = ts.isShorthandPropertyAssignment(identifier.parent)
+    ? checker.getShorthandAssignmentValueSymbol(identifier.parent)
+    : checker.getSymbolAtLocation(identifier);
+  return symbol?.valueDeclaration ?? symbol?.declarations?.[0] ?? null;
+}
+
+export function constInitializer(checker, identifier) {
+  const declaration = declarationOf(checker, identifier);
+  if (declaration === null || !ts.isVariableDeclaration(declaration) || !declaration.initializer) return null;
+  return ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const ? withoutTransparentWrappers(declaration.initializer) : null;
+}
+
 const TRANSPARENT_WRAPPERS = [ts.isParenthesizedExpression, ts.isAsExpression, ts.isNonNullExpression, ts.isSatisfiesExpression, ts.isTypeAssertionExpression];
 
 export function outermostTransparentWrapper(expression, extraWrappers = []) {

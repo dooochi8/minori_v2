@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { MOVING_PROPERTY, assertStillOnLoad, keyframeProperties, motionSeen, recordMotion, seconds, settleMotion } from "./support/motion.mjs";
+import { MOVING_PROPERTY, keyframeProperties, motionSeen, recordMotion, seconds, settleMotion } from "./support/motion.mjs";
+import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "mail", "usage", "garden-application", "settings", "ops"];

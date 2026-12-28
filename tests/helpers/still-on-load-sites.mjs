@@ -1,22 +1,22 @@
 import ts from "typescript";
 
-import { SHORT_CIRCUIT_OPERATORS, calleeName, isFunctionLike, lineOf, walk, withoutTransparentWrappers } from "../../scripts/typescript-ast.mjs";
-import { cssRules, declarations, isKeyframe, splitTopLevel } from "./css-rules.mjs";
+import { SHORT_CIRCUIT_OPERATORS, calleeName, constInitializer, declarationOf, isFunctionLike, lineOf, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "../../scripts/typescript-ast.mjs";
+import { animatedSelectors, matchesSelector } from "./animated-selectors.mjs";
 
 export const MARKER = "data-still-on-load";
 export const GUARD = "assertStillOnLoad";
 
-const MOTION_MODULES = new Set(["motion/react", "motion/react-m", "framer-motion", "framer-motion/m"]);
+const MOTION_PACKAGE = /^(?:framer-)?motion(?:\/|$)/u;
+const ELEMENT_MODULES = new Set(["motion/react-m", "motion/react-client", "framer-motion/m", "framer-motion/client", "framer-motion/async-client"]);
 const MOTION_FACTORIES = new Set(["motion", "m"]);
+const REORDER_TAGS = new Map([["Item", "li"], ["Group", "ul"]]);
+const COMPONENT_WRAPPERS = new Set(["memo", "forwardRef"]);
 const PROJECTION_PROPS = ["layout", "layoutId"];
 const ENTRANCE_PROPS = ["initial", "animate", "whileInView", "variants"];
 const COMPONENT_NAME = /^[A-Z]/u;
+const DEFAULT_COMPONENT = "default";
 const CLASS_TOKEN = /^-?[_a-zA-Z][\w-]*$/u;
-const ANIMATION_PROPERTIES = new Set(["animation", "animation-name"]);
-const COUNT_PROPERTIES = new Set(["animation", "animation-iteration-count"]);
 const STYLE_ANIMATION_KEYS = new Set(["animation", "animationName"]);
-const USER_ONLY_PSEUDO = /:(?:hover|active|focus|focus-visible|focus-within)\b/u;
-const SELECTOR_ALTERNATIVES = /:(?:is|where)\(/u;
 const PASS_THROUGH_KINDS = new Set([
   ts.SyntaxKind.ParenthesizedExpression,
   ts.SyntaxKind.ConditionalExpression,
@@ -24,14 +24,16 @@ const PASS_THROUGH_KINDS = new Set([
   ts.SyntaxKind.SatisfiesExpression,
   ts.SyntaxKind.NonNullExpression,
   ts.SyntaxKind.JsxExpression,
+  ts.SyntaxKind.ReturnStatement,
   ts.SyntaxKind.Block,
   ts.SyntaxKind.IfStatement,
+  ts.SyntaxKind.SwitchStatement,
+  ts.SyntaxKind.CaseBlock,
+  ts.SyntaxKind.CaseClause,
+  ts.SyntaxKind.DefaultClause,
+  ts.SyntaxKind.TryStatement,
+  ts.SyntaxKind.CatchClause,
 ]);
-
-function parse(file, text) {
-  const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.JS;
-  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
-}
 
 function openingOf(node) {
   if (ts.isJsxElement(node)) return node.openingElement;
@@ -39,278 +41,182 @@ function openingOf(node) {
   return null;
 }
 
-function constInitializers(source) {
-  const values = new Map();
-  walk(source, (node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined && ts.isVariableDeclarationList(node.parent)
-      && (node.parent.flags & ts.NodeFlags.Const) !== 0) {
-      values.set(node.name.text, withoutTransparentWrappers(node.initializer));
-    }
-  });
-  return values;
+function motionMember(owner, name) {
+  if (owner?.kind === "package") {
+    if (MOTION_FACTORIES.has(name)) return { kind: "factory" };
+    return name === "Reorder" ? { kind: "reorder" } : null;
+  }
+  if (owner?.kind === "reorder" && REORDER_TAGS.has(name)) return { kind: "component", tag: REORDER_TAGS.get(name), slidesByDefault: name === "Item" };
+  if (owner?.kind === "factory") return name === "create" ? owner : { kind: "component", tag: name.replace(/^Motion(?=[A-Z])/u, "").toLowerCase() };
+  return null;
 }
 
-function motionBindings(source, constants) {
-  const factories = new Set();
-  const namespaces = new Set();
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !MOTION_MODULES.has(statement.moduleSpecifier.text)) continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (bindings !== undefined && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
-    if (bindings !== undefined && ts.isNamedImports(bindings)) {
-      for (const element of bindings.elements) {
-        if (MOTION_FACTORIES.has((element.propertyName ?? element.name).text)) factories.add(element.name.text);
-      }
-    }
-  }
-  const isFactory = (expression) => (ts.isIdentifier(expression) && factories.has(expression.text))
-    || (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) && namespaces.has(expression.expression.text)
-      && MOTION_FACTORIES.has(expression.name.text));
-  const components = new Set();
-  for (const [name, value] of constants) {
-    if (!ts.isCallExpression(value)) continue;
-    const callee = withoutTransparentWrappers(value.expression);
-    if (isFactory(callee) || (ts.isPropertyAccessExpression(callee) && callee.name.text === "create" && isFactory(callee.expression))) components.add(name);
-  }
-  return { isFactory, components };
+function importedMotion(declaration) {
+  const statement = ts.findAncestor(declaration, ts.isImportDeclaration);
+  if (statement === undefined || !MOTION_PACKAGE.test(statement.moduleSpecifier.text)) return null;
+  const whole = { kind: ELEMENT_MODULES.has(statement.moduleSpecifier.text) ? "factory" : "package" };
+  return ts.isImportSpecifier(declaration) ? motionMember(whole, (declaration.propertyName ?? declaration.name).text) : whole;
 }
 
-function tagOf(opening, file) {
+function motionValue(expression, checker, seen = new Set()) {
+  const target = withoutTransparentWrappers(expression);
+  if (ts.isPropertyAccessExpression(target)) return motionMember(motionValue(target.expression, checker, seen), target.name.text);
+  if (ts.isCallExpression(target)) {
+    if (motionValue(target.expression, checker, seen)?.kind !== "factory") return null;
+    return { kind: "component", tag: stringLiteral(target.arguments[0] ?? null) };
+  }
+  if (!ts.isIdentifier(target)) return null;
+  const declaration = declarationOf(checker, target);
+  if (declaration === null || seen.has(declaration)) return null;
+  seen.add(declaration);
+  if (ts.isBindingElement(declaration)) {
+    const owner = declaration.parent.parent;
+    if (!ts.isVariableDeclaration(owner) || owner.initializer === undefined) return null;
+    return motionMember(motionValue(owner.initializer, checker, seen), (declaration.propertyName ?? declaration.name).getText());
+  }
+  const value = constInitializer(checker, target);
+  return value === null ? importedMotion(declaration) : motionValue(value, checker, seen);
+}
+
+function componentUsed(name, checker) {
+  if (ts.isPropertyAccessExpression(name)) return name.name.text;
+  const declaration = declarationOf(checker, name);
+  return declaration !== null && ts.isImportSpecifier(declaration) ? (declaration.propertyName ?? declaration.name).text : name.text;
+}
+
+function tagOf(opening, checker) {
   const name = opening.tagName;
-  if (ts.isPropertyAccessExpression(name) && file.motion.isFactory(name.expression)) {
-    return { kind: "motion", name: name.getText(), tag: name.name.text };
-  }
   const text = name.getText();
-  if (ts.isIdentifier(name) && file.motion.components.has(text)) return { kind: "motion", name: text, tag: null };
-  if (COMPONENT_NAME.test(text) || text.includes(".")) return { kind: "component", name: text, tag: null };
+  const motion = motionValue(name, checker);
+  if (motion?.kind === "component") return { kind: "motion", name: text, tag: motion.tag, slidesByDefault: motion.slidesByDefault === true };
+  if (COMPONENT_NAME.test(text) || text.includes(".")) return { kind: "component", name: text, tag: null, uses: componentUsed(name, checker) };
   return { kind: "intrinsic", name: text, tag: text };
 }
 
-function attribute(opening, name) {
-  return opening.attributes.properties.find((property) => ts.isJsxAttribute(property) && property.name.getText() === name) ?? null;
-}
-
-function attributeExpression(found) {
-  if (found.initializer === undefined) return ts.factory.createTrue();
-  if (ts.isJsxExpression(found.initializer)) return found.initializer.expression === undefined ? null : withoutTransparentWrappers(found.initializer.expression);
-  return found.initializer;
+function attributeExpression({ initializer }) {
+  if (initializer === undefined) return ts.factory.createTrue();
+  if (!ts.isJsxExpression(initializer)) return initializer;
+  return initializer.expression === undefined ? null : withoutTransparentWrappers(initializer.expression);
 }
 
 function stringLiteral(expression) {
-  return expression !== null && (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) ? expression.text : null;
+  return expression !== null && ts.isStringLiteralLike(expression) ? expression.text : null;
 }
 
-function resolve(expression, constants, seen = new Set()) {
-  if (expression === null || !ts.isIdentifier(expression) || seen.has(expression.text) || !constants.has(expression.text)) return expression;
-  seen.add(expression.text);
-  return resolve(constants.get(expression.text), constants, seen);
+function resolve(expression, checker, seen = new Set()) {
+  if (expression === null || !ts.isIdentifier(expression)) return expression;
+  const value = constInitializer(checker, expression);
+  if (value === null || seen.has(value)) return expression;
+  seen.add(value);
+  return resolve(value, checker, seen);
 }
 
 function isFalse(expression) {
   return expression !== null && expression.kind === ts.SyntaxKind.FalseKeyword;
 }
 
-function alwaysOn(expression, constants) {
-  const value = resolve(expression, constants);
+function alwaysOn(expression, checker) {
+  const value = resolve(expression, checker);
   if (value === null) return false;
-  if (value.kind === ts.SyntaxKind.TrueKeyword || stringLiteral(value) !== null) return true;
-  if (ts.isConditionalExpression(value)) return alwaysOn(withoutTransparentWrappers(value.whenTrue), constants) && alwaysOn(withoutTransparentWrappers(value.whenFalse), constants);
-  return false;
+  if (value.kind === ts.SyntaxKind.TrueKeyword || Boolean(stringLiteral(value))) return true;
+  const on = (part) => alwaysOn(withoutTransparentWrappers(part), checker);
+  if (ts.isPrefixUnaryExpression(value) && value.operator === ts.SyntaxKind.ExclamationToken) return isFalse(resolve(withoutTransparentWrappers(value.operand), checker));
+  if (ts.isConditionalExpression(value)) return on(value.whenTrue) && on(value.whenFalse);
+  if (!ts.isBinaryExpression(value)) return false;
+  if (value.operatorToken.kind === ts.SyntaxKind.BarBarToken) return on(value.left) || on(value.right);
+  return value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && on(value.left) && on(value.right);
 }
 
-function spreadObjects(opening, file) {
-  const objects = [];
-  for (const property of opening.attributes.properties) {
-    if (!ts.isJsxSpreadAttribute(property)) continue;
-    const value = resolve(withoutTransparentWrappers(property.expression), file.constants);
-    if (!ts.isObjectLiteralExpression(value) || value.properties.some((member) => !ts.isPropertyAssignment(member) && !ts.isShorthandPropertyAssignment(member))) return null;
-    objects.push(value);
+function memberName(member) {
+  return member.name !== undefined && (ts.isIdentifier(member.name) || ts.isStringLiteralLike(member.name)) ? member.name.text : null;
+}
+
+function objectValues(expression, checker) {
+  const value = resolve(withoutTransparentWrappers(expression), checker);
+  if (!ts.isObjectLiteralExpression(value)) return null;
+  const values = [];
+  for (const member of value.properties) {
+    const name = memberName(member);
+    if (name === null || !(ts.isPropertyAssignment(member) || ts.isShorthandPropertyAssignment(member))) return null;
+    values.push([name, ts.isPropertyAssignment(member) ? withoutTransparentWrappers(member.initializer) : member.name]);
   }
-  return objects;
+  return values;
 }
 
-function props(opening, file) {
-  const spreads = spreadObjects(opening, file);
-  const found = new Map();
-  for (const object of spreads ?? []) {
-    for (const member of object.properties) {
-      const value = ts.isPropertyAssignment(member) ? withoutTransparentWrappers(member.initializer) : member.name;
-      found.set(member.name.getText().replace(/^["']|["']$/gu, ""), value);
+function propsOf(opening, checker) {
+  const props = new Map();
+  let unreadSpread = false;
+  for (const property of opening.attributes.properties) {
+    if (ts.isJsxAttribute(property)) {
+      props.set(property.name.getText(), attributeExpression(property));
+      continue;
     }
+    const values = objectValues(property.expression, checker);
+    if (values === null) unreadSpread = true;
+    for (const [name, value] of values ?? []) props.set(name, value);
   }
-  for (const property of opening.attributes.properties) {
-    if (ts.isJsxAttribute(property)) found.set(property.name.getText(), attributeExpression(property));
-  }
-  return { found, unreadSpread: spreads === null };
+  return { props, unreadSpread };
 }
 
-function classTokens(opening, file) {
-  const className = attribute(opening, "className");
-  if (className?.initializer === undefined) return new Set();
+function classTokens(className, checker) {
+  if (!className) return new Set();
   const fragments = [];
-  walk(className.initializer, (node) => {
-    const value = ts.isIdentifier(node) ? resolve(node, file.constants) : node;
-    if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) fragments.push(value.text);
+  walk(className, (node) => {
+    const value = ts.isIdentifier(node) ? resolve(node, checker) : node;
+    if (ts.isStringLiteralLike(value)) fragments.push(value.text);
     if (ts.isTemplateExpression(value)) fragments.push(value.head.text, ...value.templateSpans.map((span) => span.literal.text));
+    if (ts.isObjectLiteralElementLike(node)) fragments.push(memberName(node) ?? "");
   });
   return new Set(fragments.flatMap((fragment) => fragment.split(/\s+/u)).filter((token) => CLASS_TOKEN.test(token)));
 }
 
-function describe(opening, file) {
-  const { found, unreadSpread } = props(opening, file);
-  return { opening, ...tagOf(opening, file), props: found, unreadSpread, classes: classTokens(opening, file) };
+function describe(opening, checker) {
+  const tag = tagOf(opening, checker);
+  const { props, unreadSpread } = propsOf(opening, checker);
+  if (tag.slidesByDefault && !props.has("layout")) props.set("layout", ts.factory.createTrue());
+  return { opening, ...tag, props, unreadSpread, classes: classTokens(props.get("className"), checker) };
 }
 
 function componentNameOf(node) {
-  if (ts.isFunctionDeclaration(node) && node.name && COMPONENT_NAME.test(node.name.text)) return node.name.text;
-  if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name) && COMPONENT_NAME.test(node.parent.name.text)) {
-    return node.parent.name.text;
-  }
-  return null;
+  if (!isFunctionLike(node)) return null;
+  let value = node;
+  while (ts.isCallExpression(value.parent) && value.parent.arguments[0] === value && COMPONENT_WRAPPERS.has(calleeName(value.parent.expression))) value = value.parent;
+  if (ts.isExportAssignment(value.parent) || (ts.isFunctionDeclaration(node) && node.name === undefined)) return node.name?.text ?? DEFAULT_COMPONENT;
+  const name = ts.isFunctionDeclaration(node) ? node.name : ts.isVariableDeclaration(value.parent) ? value.parent.name : undefined;
+  return name !== undefined && ts.isIdentifier(name) && COMPONENT_NAME.test(name.text) ? name.text : null;
 }
 
-function passesThrough(parent) {
-  return PASS_THROUGH_KINDS.has(parent.kind) || (ts.isBinaryExpression(parent) && SHORT_CIRCUIT_OPERATORS.has(parent.operatorToken.kind));
+function passesThrough(node) {
+  return PASS_THROUGH_KINDS.has(node.kind) || (ts.isBinaryExpression(node) && SHORT_CIRCUIT_OPERATORS.has(node.operatorToken.kind));
 }
 
 function renderedOnce(node) {
-  let child = node;
-  for (let parent = node.parent; parent !== undefined; child = parent, parent = parent.parent) {
-    if (ts.isJsxElement(parent) || ts.isJsxFragment(parent) || ts.isJsxAttribute(parent)) return true;
-    if (ts.isReturnStatement(parent)) continue;
-    if (isFunctionLike(parent)) return componentNameOf(parent) !== null && (parent.body === child || ts.isBlock(child));
-    if (!passesThrough(parent)) return false;
-  }
-  return false;
+  const holder = ts.findAncestor(node.parent, (ancestor) => !passesThrough(ancestor));
+  return ts.isJsxElement(holder) || ts.isJsxFragment(holder) || ts.isJsxAttribute(holder) || componentNameOf(holder) !== null;
 }
 
-function listItem(element) {
-  return element.props.has("key") && !renderedOnce(element.opening.parent && ts.isJsxElement(element.opening.parent) ? element.opening.parent : element.opening);
+function listItem({ props, opening }) {
+  return props.has("key") && !renderedOnce(ts.isJsxOpeningElement(opening) ? opening.parent : opening);
 }
 
-function elementsOf(file) {
+function elementsOf({ file, text }) {
+  const source = parseSource(file, text);
+  const checker = singleFileChecker(source);
   const elements = [];
-  walk(file.source, (node) => {
+  walk(source, (node) => {
     const opening = openingOf(node);
     if (opening === null) return;
     const ancestors = [];
     let component = null;
     for (let current = node.parent; current !== undefined; current = current.parent) {
       const outer = openingOf(current);
-      if (outer !== null) ancestors.push(describe(outer, file));
+      if (outer !== null) ancestors.push(describe(outer, checker));
       if (component === null) component = componentNameOf(current);
     }
-    const self = describe(opening, file);
-    elements.push({ ...self, file: file.name, line: lineOf(file.source, opening), constants: file.constants, ancestors, component, marker: markerOf(self) });
+    const self = describe(opening, checker);
+    elements.push({ ...self, file, line: lineOf(source, opening), checker, ancestors, component, marker: markerOf(self) });
   });
   return elements;
-}
-
-function expandAlternatives(selector) {
-  const match = SELECTOR_ALTERNATIVES.exec(selector);
-  if (match === null) return [selector];
-  const start = match.index + match[0].length;
-  let depth = 1;
-  let end = start;
-  while (end < selector.length && depth > 0) {
-    if (selector[end] === "(") depth += 1;
-    if (selector[end] === ")") depth -= 1;
-    end += 1;
-  }
-  const inner = selector.slice(start, end - 1);
-  return splitTopLevel(inner, /,/u).flatMap((choice) => expandAlternatives(`${selector.slice(0, match.index)}${choice}${selector.slice(end)}`));
-}
-
-function compoundOf(text) {
-  const attributes = [...text.matchAll(/\[\s*([\w-]+)/gu)].map((match) => match[1]);
-  const plain = text
-    .replace(/::?[\w-]+\((?:[^()]|\([^()]*\))*\)/gu, "")
-    .replace(/\[[^\]]*\]/gu, "")
-    .replace(/::?[\w-]+/gu, "");
-  const tag = plain.match(/^[a-zA-Z][\w-]*/u)?.[0] ?? null;
-  const classes = [...plain.matchAll(/\.(-?[_a-zA-Z][\w-]*)/gu)].map((match) => match[1]);
-  return { tag, classes, attributes, named: tag !== null || classes.length > 0 };
-}
-
-function selectorChain(selector) {
-  const chain = [];
-  let current = "";
-  let depth = 0;
-  let combinator = null;
-  const close = () => {
-    if (current.trim() === "") return;
-    chain.push({ compound: compoundOf(current.trim()), combinator: null });
-    current = "";
-  };
-  for (const character of selector) {
-    if (character === "(" || character === "[") depth += 1;
-    if (character === ")" || character === "]") depth -= 1;
-    if (depth === 0 && /[\s>+~]/u.test(character)) {
-      close();
-      if (character !== " " || combinator === null) combinator = character.trim() === "" ? " " : character;
-      continue;
-    }
-    if (combinator !== null && chain.length > 0) chain.at(-1).combinator = combinator;
-    combinator = null;
-    current += character;
-  }
-  close();
-  return chain;
-}
-
-function stylesheetRules(stylesheets) {
-  const nested = [];
-  const rules = stylesheets.flatMap(({ file, text }) => cssRules(text).filter((rule) => !isKeyframe(rule)).flatMap((rule) => {
-    if (rule.conditions.some((condition) => !condition.startsWith("@"))) {
-      nested.push(`${file} ${rule.conditions.at(-1)} { ${rule.selectors.join(", ")} }`);
-      return [];
-    }
-    return rule.selectors.map((selector) => ({ file, selector, declared: declarations(rule.body) }));
-  }));
-  return { rules, nested };
-}
-
-function animatedSelectors(rules) {
-  const endless = new Set(rules
-    .filter(({ declared }) => declared.some(([property, value]) => COUNT_PROPERTIES.has(property) && /\binfinite\b/u.test(value)))
-    .map(({ file, selector }) => `${file} ${selector}`));
-  const animated = new Map();
-  for (const { file, selector, declared } of rules) {
-    const id = `${file} ${selector}`;
-    if (endless.has(id) || animated.has(id) || USER_ONLY_PSEUDO.test(selector)) continue;
-    if (!declared.some(([property, value]) => ANIMATION_PROPERTIES.has(property) && !/^none\b/u.test(value))) continue;
-    const alternatives = expandAlternatives(selector).map(selectorChain);
-    animated.set(id, { id, file, selector, alternatives });
-  }
-  return [...animated.values()];
-}
-
-function matchesCompound(element, { tag, classes, attributes }) {
-  if (tag !== null && element.tag !== tag) return false;
-  return classes.every((name) => element.classes.has(name)) && attributes.every((name) => element.props.has(name));
-}
-
-function ancestorsMatch(element, chain, from, ancestorMayBeInCaller) {
-  if (chain.length === 0) return true;
-  const { compound, combinator } = chain.at(-1);
-  const rest = chain.slice(0, -1);
-  if (combinator === "+" || combinator === "~") return ancestorsMatch(element, rest, from, ancestorMayBeInCaller);
-  if (combinator === ">") {
-    const parent = element.ancestors[from];
-    if (parent === undefined) return ancestorMayBeInCaller;
-    return matchesCompound(parent, compound) && ancestorsMatch(element, rest, from + 1, ancestorMayBeInCaller);
-  }
-  for (let index = from; index < element.ancestors.length; index += 1) {
-    if (matchesCompound(element.ancestors[index], compound) && ancestorsMatch(element, rest, index + 1, ancestorMayBeInCaller)) return true;
-  }
-  return ancestorMayBeInCaller;
-}
-
-function matchesChain(element, chain) {
-  const target = chain.at(-1);
-  if (target === undefined || !matchesCompound(element, target.compound)) return false;
-  const ancestorMayBeInCaller = target.compound.named && element.component !== null;
-  return ancestorsMatch(element, chain.slice(0, -1), 0, ancestorMayBeInCaller);
 }
 
 function inKeyedList(element, usages, seen = new Set()) {
@@ -321,22 +227,20 @@ function inKeyedList(element, usages, seen = new Set()) {
 }
 
 function inlineAnimation(element) {
-  const style = resolve(element.props.get("style") ?? null, element.constants);
-  return style !== null && ts.isObjectLiteralExpression(style)
-    && style.properties.some((member) => member.name !== undefined && STYLE_ANIMATION_KEYS.has(member.name.getText().replace(/^["']|["']$/gu, "")));
+  const style = resolve(element.props.get("style") ?? null, element.checker);
+  return style !== null && ts.isObjectLiteralExpression(style) && style.properties.some((member) => STYLE_ANIMATION_KEYS.has(memberName(member)));
 }
 
 function judge(element, usages, selectors) {
   const findings = [];
+  const isOff = (name) => isFalse(resolve(element.props.get(name), element.checker));
   if (element.kind === "motion") {
-    const projection = PROJECTION_PROPS.filter((name) => element.props.has(name) && !isFalse(resolve(element.props.get(name), element.constants)));
-    const layout = element.props.get("layout");
-    if (projection.length > 0) findings.push({ kind: "projection", props: projection, fixedLayout: layout !== undefined && alwaysOn(layout, element.constants) });
+    const projection = PROJECTION_PROPS.filter((name) => element.props.has(name) && !isOff(name));
+    if (projection.length > 0) findings.push({ kind: "projection", props: projection, fixedLayout: alwaysOn(element.props.get("layout") ?? null, element.checker) });
     if (element.unreadSpread) findings.push({ kind: "unread-spread" });
   }
-  const entrance = element.kind !== "motion" ? [] : ENTRANCE_PROPS.filter((name) => element.props.has(name)
-    && !(name === "initial" && isFalse(resolve(element.props.get(name), element.constants))));
-  const css = selectors.filter((selector) => selector.alternatives.some((chain) => matchesChain(element, chain))).map(({ id }) => id);
+  const entrance = element.kind === "motion" ? ENTRANCE_PROPS.filter((name) => element.props.has(name) && !(name === "initial" && isOff(name))) : [];
+  const css = selectors.filter((selector) => matchesSelector(element, selector)).map(({ id }) => id);
   if (inlineAnimation(element)) css.push("style の animation");
   if ((entrance.length > 0 || css.length > 0) && inKeyedList(element, usages)) {
     if (entrance.length > 0) findings.push({ kind: "entrance", props: entrance });
@@ -351,36 +255,39 @@ function markerOf(element) {
   return name === null || name === "" ? { kind: "dynamic" } : { kind: "named", name };
 }
 
+function markedComponents(elements) {
+  const markers = new Map();
+  for (const { marker, file, component } of elements) {
+    if (marker.kind === "named") markers.set(marker.name, new Set([...(markers.get(marker.name) ?? []), `${file} ${component ?? "部品の外"}`]));
+  }
+  return markers;
+}
+
 export function stillOnLoadSites({ sources, stylesheets, exempt = [] }) {
-  const elements = sources.flatMap(({ file, text }) => {
-    const source = parse(file, text);
-    const constants = constInitializers(source);
-    return elementsOf({ name: file, source, constants, motion: motionBindings(source, constants) });
-  });
+  const elements = sources.flatMap(elementsOf);
   const usages = new Map();
   for (const element of elements) {
-    if (element.kind === "component") usages.set(element.name, [...(usages.get(element.name) ?? []), element]);
+    if (element.kind === "component") usages.set(element.uses, [...(usages.get(element.uses) ?? []), element]);
   }
-  const { rules, nested } = stylesheetRules(stylesheets);
+  const { selectors: animated, nested } = animatedSelectors(stylesheets);
   const exempted = new Set(exempt.map(({ file, selector }) => `${file} ${selector}`));
-  const all = animatedSelectors(rules);
-  const selectors = all.filter(({ id }) => !exempted.has(id));
+  const selectors = animated.filter(({ id }) => !exempted.has(id));
   const sites = elements.flatMap((element) => {
     const findings = judge(element, usages, selectors);
     return findings.length > 0 ? [{ element, findings, marker: element.marker }] : [];
   });
-  const markers = new Set(elements.filter(({ marker }) => marker.kind === "named").map(({ marker }) => marker.name));
-  const unusedExempt = exempt.filter(({ file, selector }) => !all.some(({ id }) => id === `${file} ${selector}`));
-  return { sites, markers, unusedExempt, nested };
+  const animatedIds = new Set(animated.map(({ id }) => id));
+  const unusedExempt = [...exempted].filter((id) => !animatedIds.has(id));
+  return { sites, markers: markedComponents(elements), unusedExempt, nested };
 }
 
 export function guardedNames(scenarios) {
   const named = new Map();
   const unnamed = [];
   for (const { file, text } of scenarios) {
-    walk(parse(file, text), (node) => {
+    walk(parseSource(file, text), (node) => {
       if (!ts.isCallExpression(node) || calleeName(node.expression) !== GUARD) return;
-      const name = node.arguments[1] === undefined ? null : stringLiteral(node.arguments[1]);
+      const name = stringLiteral(node.arguments[1] ?? null);
       if (name === null) unnamed.push(file);
       else named.set(name, [...(named.get(name) ?? []), file]);
     });
@@ -411,14 +318,17 @@ export function stillOnLoadProblems({ sources, stylesheets, scenarios, exempt = 
     if (marker.kind !== "named") {
       problems.push(`${where(element)}: ${reasons} があるのに ${MARKER}="<名前>" の印（文字列そのまま）がない。印を付け、drive シナリオで ${GUARD}(page, "<名前>", …) を呼んで、再読み込み直後とデータの読み込み完了で1フレームも動かないことを確かめる（HIRANO-787）`);
     } else if (!guarded.named.has(marker.name)) {
-      problems.push(`${where(element)}: ${MARKER}="${marker.name}" を再読み込みで確かめる drive シナリオがない。support/motion.mjs の ${GUARD}(page, "${marker.name}", { load, loaded }) を呼ぶ（HIRANO-787）`);
+      problems.push(`${where(element)}: ${MARKER}="${marker.name}" を再読み込みで確かめる drive シナリオがない。support/still-on-load.mjs の ${GUARD}(page, "${marker.name}", { load, loaded }) を呼ぶ（HIRANO-787）`);
     }
   }
   for (const file of guarded.unnamed) problems.push(`${file}: ${GUARD} の2番目の引数は ${MARKER} の名前を文字列そのままで渡す`);
   for (const [name, files] of guarded.named) {
     if (!markers.has(name)) problems.push(`${files.join("、")}: ${GUARD} の "${name}" に当たる ${MARKER} の印が client にない`);
   }
+  for (const [name, components] of markers) {
+    if (components.size > 1) problems.push(`${MARKER}="${name}" を別の部品にも付けている（${[...components].join("、")}）。片方の画面が確かめられないまま通るので、部品ごとに名前を分け、それぞれを ${GUARD} で確かめる`);
+  }
   for (const rule of nested) problems.push(`${rule}: CSS のネストは検査が読めない。平らな規則に書く`);
-  for (const { file, selector } of unusedExempt) problems.push(`除外の ${file} ${selector} は動きのある CSS の規則に当たらない。除外から外す`);
+  for (const id of unusedExempt) problems.push(`除外の ${id} は動きのある CSS の規則に当たらない。除外から外す`);
   return problems;
 }

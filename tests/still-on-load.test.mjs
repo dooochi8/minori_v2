@@ -96,12 +96,22 @@ test("layout を条件なしで付け、印もない部品は落ちる", () => {
     'layout={ready ? "position" : "size"}',
     "{...{ layout: true }}",
     "{...FIXED}",
+    "layout={false} {...{ layout: true }}",
+    "layout={ready || true}",
+    'layout={"position" && LAYOUT}',
+    "layout={!false}",
   ];
   const reassigned = check({
     sources: tsx('let layout = "position";\nexport function Grid({ ready }) { layout = ready ? "position" : false; return <motion.div layout={layout} data-still-on-load="grid" />; }'),
     scenarios: scenario('await assertStillOnLoad(page, "grid", {});'),
   });
   assert.deepEqual(reassigned, [], "let は書き換えられるので固定の値として読まない");
+  const conditional = check({ sources: tsx('export const Grid = ({ ready }) => <motion.div layout={ready && "position"} data-still-on-load="grid" />;'), scenarios: scenario('await assertStillOnLoad(page, "grid", {});') });
+  assert.deepEqual(conditional, [], "条件つきの layout を条件なしと数えた");
+  const row = check({ sources: tsx('export const L = ({ items }) => items.map((item) => <motion.li key={item.id} layout initial={{ opacity: 0 }} />);') });
+  assert.match(row[0], /layout を条件なしで付けている/u);
+  const reorder = check({ sources: [{ file: "app/list.tsx", text: 'import { Reorder } from "motion/react";\nexport const L = () => <Reorder.Item />;' }] });
+  assert.match(reorder[0], /<Reorder\.Item>: layout を条件なしで付けている/u);
   for (const form of fixedForms) {
     const fixed = check({
       sources: tsx(`import { motion } from "motion/react";\nconst LAYOUT = "position";\nconst FIXED = { layout: "position" };\nexport function Grid({ ready }) { return <motion.div ${form} data-still-on-load="grid" />; }`),
@@ -114,7 +124,7 @@ test("layout を条件なしで付け、印もない部品は落ちる", () => {
 
 test("印があっても、再読み込みを確かめるシナリオがなければ落ちる", () => {
   const sources = tsx('export function Grid({ ready }) { return <motion.div layout={ready ? "position" : false} data-still-on-load="grid" />; }');
-  assert.deepEqual(check({ sources }), ['app/list.tsx:2 <motion.div>: data-still-on-load="grid" を再読み込みで確かめる drive シナリオがない。support/motion.mjs の assertStillOnLoad(page, "grid", { load, loaded }) を呼ぶ（HIRANO-787）']);
+  assert.deepEqual(check({ sources }), ['app/list.tsx:2 <motion.div>: data-still-on-load="grid" を再読み込みで確かめる drive シナリオがない。support/still-on-load.mjs の assertStillOnLoad(page, "grid", { load, loaded }) を呼ぶ（HIRANO-787）']);
   assert.deepEqual(check({ sources, scenarios: scenario('await assertStillOnLoad(page, "grid", { load: () => page.reload(), loaded: () => ready() });') }), []);
 });
 
@@ -187,6 +197,7 @@ test("除外した CSS の規則は対象にせず、当たらない除外は落
   assert.deepEqual(check({ sources, stylesheets, exempt: [{ file: "app/styles.css", selector: ".ring", reason: "x" }, { file: "app/styles.css", selector: ".gone", reason: "x" }] }), [
     "除外の app/styles.css .gone は動きのある CSS の規則に当たらない。除外から外す",
   ]);
+  assert.equal(check({ sources: tsx("export const A = () => null;"), stylesheets: css(".row:hover { animation: motion-lift 150ms; }"), exempt: [{ file: "app/styles.css", selector: ".row:hover", reason: "x" }] }).length, 1);
 });
 
 const motionSites = (text) => stillOnLoadSites({ sources: [{ file: "app/list.tsx", text }], stylesheets: [] }).sites.map(({ element, findings }) => `${element.name}:${findings.map(({ kind }) => kind).join("+")}`);
@@ -199,6 +210,18 @@ test("motion の別名・m・motion.create・motion() で作った部品の layo
     ['import { motion } from "motion/react";\nconst Card = motion.create("div");\nexport const A = () => <Card layoutId="card" />;', ["Card:projection"]],
     ['import { motion } from "framer-motion";\nconst Card = motion(Base);\nexport const A = () => <Card layout={x ? "position" : false} />;', ["Card:projection"]],
     ['import { motion } from "motion/react";\nconst P = { layoutId: "pill" };\nexport const A = ({ q }) => <><motion.div {...P} /><motion.div {...{ layout: q && "position" }} /><motion.div {...q} /></>;', ["motion.div:projection", "motion.div:projection", "motion.div:unread-spread"]],
+    ['import * as m from "motion/react-m";\nexport const A = () => <m.div layoutId="pill" />;', ["m.div:projection"]],
+    ['import * as motion from "motion/react-client";\nexport const A = () => <motion.div layoutId="pill" />;', ["motion.div:projection"]],
+    ['import { MotionDiv } from "motion/react-client";\nexport const A = () => <MotionDiv layoutId="pill" />;', ["MotionDiv:projection"]],
+    ['import { motion } from "motion/react";\nconst Card = motion.div;\nconst { li: Item } = motion;\nexport const A = () => <><Card layoutId="a" /><Item layoutId="b" /></>;', ["Card:projection", "Item:projection"]],
+    ['import { Reorder } from "motion/react";\nexport const A = () => <Reorder.Group><Reorder.Item /><Reorder.Item layout={false} /></Reorder.Group>;', ["Reorder.Item:projection"]],
+    ['import { Reorder } from "motion/react";\nexport const A = () => <Reorder.Board layout />;', []],
+    ['import { motion } from "motion/react";\nconst Card = Other;\nconst Other = Card;\nexport const A = () => <Card layout />;', []],
+    ['import { motion } from "motion/react";\nexport const A = ({ items }) => items.map((item) => <motion.li key={item} initial={{ opacity: 0 }} />);', ["motion.li:entrance"]],
+    ['import { motion } from "motion/react";\nexport const A = ({ q }) => <motion.div {...{ ...q }} />;', ["motion.div:unread-spread"]],
+    ['import { motion } from "motion/react";\nexport const A = ({ q }) => <><motion.div {...{ [q]: true }} /><motion.div {...{ onTap() {} }} /></>;', ["motion.div:unread-spread", "motion.div:unread-spread"]],
+    ['import { motion } from "motion/react";\nexport const A = () => <motion.div {...{ layout: true }} layout={false} />;', []],
+    ['import { motion } from "motion/react";\nconst a = b;\nconst b = a;\nexport const A = () => <motion.div layout={a} />;', ["motion.div:projection"]],
     ['import { motion } from "motion/react";\nexport const A = () => <><motion.div layout={false} /><motion.div /><other.div layout /></>;', []],
     ['const motion = { div: "div" };\nexport const A = () => <motion.div layout />;', []],
   ];
@@ -218,6 +241,7 @@ test("key 付きの行は map・flatMap・Array.from・別の関数・変数・p
     `export const L = ({ items }) => <ul>{items.map((item) => <li {...{ key: item.id }} ${row} />)}</ul>;`,
     `export const L = ({ items }) => <ul>{items.map((item) => item.hidden ? null : (<li key={item.id} ${row} />))}</ul>;`,
   ];
+  keyed.push(`export const Rows = items.map((item) => <li key={item.id} ${row} />);`);
   const stylesheets = css(".row { animation: motion-rise 200ms; }");
   for (const text of keyed) assert.ok(check({ sources: [{ file: "app/list.tsx", text }], stylesheets }).length > 0, text);
   const remount = [
@@ -227,6 +251,15 @@ test("key 付きの行は map・flatMap・Array.from・別の関数・変数・p
     `export const Page = ({ id, ready }) => <div>{ready ? <li key={id} ${row} /> : null}</div>;`,
     `export const Page = ({ id }) => <Frame icon={<li key={id} ${row} />} />;`,
     `export const Page = ({ id, ready }) => ready && <li key={id} ${row} />;`,
+    `export function Page({ id, kind }) { switch (kind) { case "a": return <li key={id} ${row} />; default: { return <li key={id} ${row} />; } } }`,
+    `export function Page({ id }) { try { return <li key={id} ${row} />; } catch { return <li key={id} ${row} />; } }`,
+    `export const Page = memo(({ id }) => <li key={id} ${row} />);`,
+    `export const Page = ({ id }) => (<li key={id} ${row} /> as ReactNode);`,
+    `export const Page = ({ id }) => <li key={id} ${row} /> satisfies ReactNode;`,
+    `export const Page = ({ id }) => (<li key={id} ${row} />)!;`,
+    `export default function ({ id }) { return <li key={id} ${row} />; }`,
+    `export default memo(({ id }) => <li key={id} ${row} />);`,
+    `export const Page = ({ id }) => { const head = <div><li key={id} ${row} /></div>; return head; };`,
   ];
   for (const text of remount) assert.deepEqual(check({ sources: [{ file: "app/list.tsx", text }], stylesheets }), [], text);
 });
@@ -248,7 +281,22 @@ test("CSS の :is()・:where()・子の結合子・属性・タグ・インラ�
     ["li.row { animation: motion-rise 200ms; }", list('className="row"')],
     [".row { animation: motion-rise 200ms; }", list("className={`row ${item.tone}`}")],
     [".row { animation: motion-rise 200ms; }", tsx('const ROW = "row";\nexport const L = ({ items }) => items.map((item) => <li key={item.id} className={ROW} />);')],
-    ["", list("style={{ animation: \"motion-rise 200ms\" }}")],
+    [".row { animation: motion-rise 200ms; }", list("className={cx({ row: item.fresh })}")],
+    [".row { animation: motion-rise 200ms, motion-breathe 1s infinite; }", list('className="row"')],
+    [".row { animation: motion-rise 200ms; } @media (width > 1px) { .row { animation-iteration-count: infinite; } }", list('className="row"')],
+    [".row:not(:hover) { animation: motion-rise 200ms; }", list('className="row"')],
+    [":is(.row, .row:hover) { animation: motion-rise 200ms; }", list('className="row"')],
+    [":is(:where(.row)) { animation: motion-rise 200ms; }", list('className="row"')],
+    [".row:not(.gone, [hidden]) { animation: motion-rise 200ms; }", list('className="row"')],
+    ['.row[data-tone="a.b"] { animation: motion-rise 200ms; }', list('className="row" data-tone="a"')],
+    [".row + .row { animation: motion-rise 200ms; }", list('className="row"')],
+    [".list >\n  .row { animation: motion-rise 200ms; }", list('className="row"')],
+    [".row + [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
+    [".row ~ [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
+    [".list [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
+    [".row { animation: none; animation: motion-rise 200ms; }", list('className="row"')],
+    [".row { animation-iteration-count: infinite; } .row { animation-iteration-count: 1; } @media print { .row { animation-name: motion-rise; } }", list('className="row"')],
+    ["", list("style={{ animation: \"motion-rise 200ms\", color: \"red\" }}")],
     ["", list("style={{ animationName: \"motion-rise\" }}")],
   ];
   for (const [text, sources] of flagged) assert.equal(check({ sources, stylesheets: css(text) }).length, 1, `${text} ${sources[0].text}`);
@@ -256,8 +304,14 @@ test("CSS の :is()・:where()・子の結合子・属性・タグ・インラ�
     [".other > * { animation: motion-rise 200ms; }", list("")],
     [":is(.row) { animation: motion-rise 200ms; }", list('className="other"')],
     [".row > .mark { animation: motion-rise 200ms; }", tsx('export const L = ({ items }) => items.map((item) => <li key={item.id} className="row"><div><span className="mark" /></div></li>);')],
+    [".row >\n .mark { animation: motion-rise 200ms; }", tsx('export const L = ({ items }) => items.map((item) => <li key={item.id} className="row"><div><span className="mark" /></div></li>);')],
+    [".row { animation: motion-breathe 1s infinite; } @media print { .row { animation-name: motion-shimmer; } }", list('className="row"')],
+    [":is(.row:hover, .row:active) { animation: motion-lift 150ms; }", list('className="row"')],
     ["div.row { animation: motion-rise 200ms; }", list('className="row"')],
     [".list > [data-arrived] { animation: motion-rise 200ms; }", list('className="row"')],
+    [".list > .list > [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
+    [".list .list [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
+    [".outer .list [data-arrived] { animation: motion-rise 200ms; }", list("data-arrived")],
     [".row { animation: none; }", list('className="row"')],
     [".row:hover { animation: motion-lift 150ms; }", list('className="row"')],
     [".row:focus-visible { animation: motion-lift 150ms; }", list('className="row"')],
@@ -273,7 +327,50 @@ test("部品の外にある祖先は呼び出し側にあるとみなすのは�
     { file: "app/list.tsx", text: "export const L = ({ items }) => items.map((item) => <Row key={item.id} />);" },
   ];
   assert.equal(check({ sources, stylesheets: css(".screen .row { animation: motion-rise 200ms; }") }).length, 1);
+  assert.equal(check({ sources, stylesheets: css(".screen > .row { animation: motion-rise 200ms; }") }).length, 1);
   assert.deepEqual(check({ sources, stylesheets: css(".screen > * { animation: motion-rise 200ms; }") }), []);
+});
+
+test("行の部品は memo・forwardRef で包んでも、別名で import しても、互いを呼び合っても見つける", () => {
+  const stylesheets = css(".row { animation: motion-rise 200ms; }");
+  const list = "export const L = ({ items }) => items.map((item) => <Row key={item.id} />);";
+  const wrapped = ["memo(() => <li className=\"row\" />)", "memo(function Inner() { return <li className=\"row\" />; })", "React.forwardRef((props, ref) => <li ref={ref} className=\"row\" />)", "memo(forwardRef(() => <li className=\"row\" />))"];
+  for (const row of wrapped) assert.equal(check({ sources: [{ file: "app/list.tsx", text: `const Row = ${row};\n${list}` }], stylesheets }).length, 1, row);
+  const renamed = [
+    { file: "app/row.tsx", text: 'export function Row() { return <li className="row" />; }' },
+    { file: "app/list.tsx", text: 'import { Row as Line } from "./row";\nexport const L = ({ items }) => items.map((item) => <Line key={item.id} />);' },
+  ];
+  assert.equal(check({ sources: renamed, stylesheets }).length, 1);
+  const namespaced = [renamed[0], { file: "app/list.tsx", text: 'import * as rows from "./row";\nexport const L = ({ items }) => items.map((item) => <rows.Row key={item.id} />);' }];
+  assert.equal(check({ sources: namespaced, stylesheets }).length, 1);
+  const cyclic = [{ file: "app/tree.tsx", text: 'export function Tree() { return <div className="row"><Branch /></div>; }\nfunction Branch() { return <Tree />; }' }];
+  assert.deepEqual(check({ sources: cyclic, stylesheets }), []);
+});
+
+test("同じ名前の変数が別の部品にあっても、その場所から見える値を読む（別の部品の layout={false} に隠れない）", () => {
+  const scenarios = scenario('await assertStillOnLoad(page, "grid", {});');
+  const other = 'export function Other() { const layout = false; const cls = "other"; return <motion.div layout={layout} className={cls} />; }';
+  const fixed = tsx(`export function Grid() { const layout = "position"; return <motion.div layout={layout} data-still-on-load="grid" />; }\n${other}`);
+  assert.match(check({ sources: fixed, scenarios })[0] ?? "", /layout を条件なしで付けている/u);
+  for (const props of ["layout={layout}", "{...{ layout }}"]) {
+    const received = tsx(`export function Grid({ layout }) { return <motion.div ${props} />; }\n${other}`);
+    assert.match(check({ sources: received })[0] ?? "", /motion の layout があるのに/u, props);
+  }
+  const row = tsx(`export const L = ({ items }) => items.map((item) => { const cls = "row"; return <li key={item.id} className={cls} />; });\n${other}`);
+  assert.equal(check({ sources: row, stylesheets: css(".row { animation: motion-rise 200ms; }") }).length, 1);
+});
+
+test("印の名前を別の部品に使い回すと落ち、同じ部品の中の2か所は通る", () => {
+  const scenarios = scenario('await assertStillOnLoad(page, "pill", {});');
+  const pill = '<motion.span layoutId="pill" data-still-on-load="pill" />';
+  assert.deepEqual(check({ sources: tsx(`export const A = ({ on }) => (on ? ${pill} : <b>${pill}</b>);`), scenarios }), []);
+  const [problem, ...rest] = check({ sources: tsx(`export const A = () => ${pill};\nexport const B = () => ${pill};`), scenarios });
+  assert.match(problem, /^data-still-on-load="pill" を別の部品にも付けている（app\/list\.tsx A、app\/list\.tsx B）/u);
+  assert.deepEqual(rest, []);
+});
+
+test("印の名前が空なら、印がないのと同じに扱う", () => {
+  assert.match(check({ sources: tsx('export const A = () => <motion.span layoutId="pill" data-still-on-load="" />;') })[0], /印（文字列そのまま）がない/u);
 });
 
 test("CSS のネストは読めないので落とす", () => {

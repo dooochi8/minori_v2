@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { recordResizesForFrameWatch, watchFramesAround } from "./support/frame-watch.mjs";
-import { assertStillOnLoad } from "./support/motion.mjs";
+import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home"];
