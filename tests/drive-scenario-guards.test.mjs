@@ -3,9 +3,11 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { withNewTab } from "../.agents/skills/verify/scenarios/support/tabs.mjs";
 import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
+const TABS_SUPPORT = `${scenariosDirectory}/support/tabs.mjs`;
 
 const rules = [
   {
@@ -31,6 +33,14 @@ const rules = [
     message: "drive は wrangler d1 execute を別プロセスで動かさない。起動中の API と同じローカル SQLite を書くと SQLITE_BUSY で落ちる。D1 は executeLocalD1（scripts/verify-app-d1.mjs）で API の窓口から触る（HIRANO-762）",
     bad: ["wranglerCommand([\"d1\", \"execute\", DATABASE_NAME, \"--local\"])", "spawnSync(node, [wrangler, 'd1', 'execute'])"],
     good: ["wranglerCommand([\"d1\", \"migrations\", \"apply\", DATABASE_NAME])", "await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET]);"],
+  },
+  {
+    id: "unclosed-extra-tab",
+    pattern: /\bnew(?:Page|Context)\b/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== TABS_SUPPORT,
+    message: "シナリオで別のタブを直接開かない。途中で失敗するとタブが閉じずに残る。support/tabs.mjs の withNewTab で開く（HIRANO-823）",
+    bad: ["  const otherTab = await page.context().newPage();", "const tab = await context.newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "const other = await browser.newContext();"],
+    good: ["  await withNewTab(page.context(), async (otherTab) => {", "import { withNewTab } from \"./support/tabs.mjs\";", "await renewPageTitle(page);"],
   },
 ];
 
@@ -61,3 +71,12 @@ for (const rule of rules) {
     assert.deepEqual(found, []);
   });
 }
+
+test("withNewTab は使い終わりでも途中の失敗でもタブを閉じ、結果と失敗をそのまま渡す", async () => {
+  const closed = [];
+  const context = { newPage: async () => ({ close: async () => { closed.push("close"); } }) };
+  assert.equal(await withNewTab(context, async () => "結果"), "結果");
+  assert.deepEqual(closed, ["close"]);
+  await assert.rejects(withNewTab(context, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
+  assert.deepEqual(closed, ["close", "close"]);
+});
