@@ -10,7 +10,7 @@
 
 ## 呼出元の契約
 
-操作通知はReact stateだけでなく、同じ通知内でrefへ保持する。`dirty`は保存値との差であり、操作可能性や引継ぎ不要を意味しない。
+操作通知はReact stateだけでなく、同じ通知内でrefへ保持する。未保存の印（`textEditorUnsaved`）は保存値との差であり、操作可能性や引継ぎ不要を意味しない。
 
 ```tsx
 const latest = useRef<TextEditorState<"mail"> | null>(null);

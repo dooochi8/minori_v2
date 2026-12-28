@@ -107,7 +107,7 @@ export function YourokuComposeForm({
   const navigation = useYourokuNavigationGuard({
     locked: navigationLocked,
     canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
-    hasUnsavedWork: persistent.dirty || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS),
+    hasUnsavedWork: !accessDenied && (persistent.unsaved || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS)),
     selectedGardenId: gardenState.selectedGardenId,
     allowRunChange: persistent.allowRunChange,
     onSelectGarden,
