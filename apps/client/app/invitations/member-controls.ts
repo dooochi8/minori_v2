@@ -10,7 +10,9 @@ export const SELF_EXIT_REASON =
 export const MEMBER_FORBIDDEN_MESSAGE =
   `権限または所属の状態が変わったため、この操作は許可されませんでした。最後の${ROLE_LABELS.owner}の降格・退会や、${ROLE_LABELS.owner}以外による${ROLE_LABELS.owner}の付与・変更はできません。最新の状態を読み込み直します。`;
 
-const PERSONAL_AI_KEY_REMINDER = "個人の契約のAPIキーを園に登録していれば、設定の画面で差し替えてください。";
+function personalAiKeyReminder(target: ManagementMember): string {
+  return `${target.name}さんが個人の契約のAPIキーを園に登録していれば、設定の画面で差し替えてください。`;
+}
 
 export type RoleControl =
   | Readonly<{ kind: "editable"; options: readonly ManagementRole[] }>
@@ -99,7 +101,7 @@ export function roleChangeConfirmation(
   if (subject === "self" && target.role === "owner") {
     return {
       kind: "confirm",
-      message: `自分を${ROLE_LABELS[nextRole]}に降格しますか？園の削除・保持期間の変更や${ROLE_LABELS.owner}の付与ができなくなります。${PERSONAL_AI_KEY_REMINDER}`,
+      message: `自分を${ROLE_LABELS[nextRole]}に降格しますか？園の削除・保持期間の変更や${ROLE_LABELS.owner}の付与ができなくなります。個人の契約のAPIキーを園に登録していれば、降格の前に設定の画面で差し替えてください。`,
     };
   }
   if (subject === "self" && target.role === "admin" && nextRole === "member") {
@@ -111,7 +113,7 @@ export function roleChangeConfirmation(
   if (target.role === "owner") {
     return {
       kind: "confirm",
-      message: `${target.name}さんを${ROLE_LABELS[nextRole]}に降格しますか？${PERSONAL_AI_KEY_REMINDER}`,
+      message: `${target.name}さんを${ROLE_LABELS[nextRole]}に降格しますか？${personalAiKeyReminder(target)}`,
     };
   }
   return { kind: "none" };
@@ -119,5 +121,5 @@ export function roleChangeConfirmation(
 
 export function exitConfirmation(target: ManagementMember): string {
   const question = `${target.name}さんを園から退会させますか？`;
-  return target.role === "owner" ? `${question}${PERSONAL_AI_KEY_REMINDER}` : question;
+  return target.role === "owner" ? `${question}${personalAiKeyReminder(target)}` : question;
 }

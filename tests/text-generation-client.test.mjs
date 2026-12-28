@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTextClient, TextClientError } from "../apps/client/dist/types/app/text-generation/client.js";
+import { createTextClient, TextClientError, textFeatureAvailability } from "../apps/client/dist/types/app/text-generation/client.js";
 import { decodeTextDraft, encodeTextDraft, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
 import { ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "../packages/contracts/dist/index.js";
 import { textSuspensionMessage } from "../apps/client/dist/types/app/text-generation/hooks.js";
@@ -32,18 +32,21 @@ test("全テキスト項目の上限とescapingをロスレスに保存できる
   assert.deepEqual(decodeTextDraft("mail", text), JSON.parse(text));
 });
 
-test("選んだ園で運営が止めた App とキーが使えない App は、機能一覧で使えると返っても生成できない扱いにする", async () => {
+test("公開されていても、選んだ園で運営が止めた App とキーが使えない App は生成できない扱いにし、同意待ちを先に伝える", () => {
+  const cases = [
+    ["published", null, "available"], ["published", "suspended", "suspended"], ["published", "ai_key_unavailable", "ai_key_unavailable"],
+    ["unpublished", null, "unpublished"], ["unpublished", "suspended", "suspended"], ["unpublished", "ai_key_unavailable", "unpublished"],
+    ["consent_required", null, "consent_required"], ["consent_required", "suspended", "consent_required"], ["consent_required", "ai_key_unavailable", "consent_required"],
+  ];
+  for (const [publication, stop, expected] of cases) assert.equal(textFeatureAvailability(publication, stop), expected, `${publication} と ${stop}`);
+});
+
+test("公開の確認は機能一覧だけで決め、園一覧は前後の確認にだけ使う", async () => {
   const open = fixture();
-  assert.equal(await createTextClient(scope, open.request).available(), "available");
-  const stopped = fixture({ suspendedFeatureIds: ["mail"] });
-  assert.equal(await createTextClient(scope, stopped.request).available(), "suspended");
-  const keyless = { blockedFeatureIds: ["mail"], failingProviders: [] };
-  assert.equal(await createTextClient(scope, fixture({ aiKeys: keyless }).request).available(), "ai_key_unavailable");
-  assert.equal(await createTextClient(scope, fixture({ aiKeys: keyless, suspendedFeatureIds: ["mail"] }).request).available(), "suspended", "運営の一時停止を先に伝える");
-  const unpublished = fixture();
-  const client = createTextClient(scope, (path, init) => path === "/api/v1/features" ? Response.json([{ id: "mail", name: "メール返信", available: false, ui_type: "form" }]) : unpublished.request(path, init));
-  assert.equal(await client.available(), "unpublished");
-  assert.equal(stopped.paths.filter((entry) => entry.path === "/api/v1/organizations").length, 2, "前後の確認だけで、園一覧を余分に取りに行かない");
+  assert.equal(await createTextClient(scope, open.request).publication(), "published");
+  assert.equal(open.paths.filter((entry) => entry.path === "/api/v1/organizations").length, 2);
+  const closed = createTextClient(scope, (path, init) => path === "/api/v1/features" ? Response.json([{ id: "mail", name: "メール返信", available: false, ui_type: "form" }]) : open.request(path, init));
+  assert.equal(await closed.publication(), "unpublished");
 });
 
 test("非先頭園のSessionと所属を前後確認し、actorを送らずdraftを取得する", async () => {

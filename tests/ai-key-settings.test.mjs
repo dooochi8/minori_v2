@@ -12,7 +12,7 @@ const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-r
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { aiKeyFailureField, aiKeyFailureKeepsEnteredKey, aiKeyFailureNeedsReload, deleteAiKey, fetchAiKeySettings, recheckAiKey, registerAiKey } = await import("../apps/client/dist/types/app/ai-keys/model.js");
 const { INITIAL_AI_KEY_CARD, reduceAiKeyCard } = await import("../apps/client/dist/types/app/ai-keys/card-state.js");
-const { AI_KEY_FAILURE_MESSAGES } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
+const { AI_KEY_FAILURE_MESSAGES, aiKeyFailureNote } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
 
 const ORGANIZATION = "garden-1";
 const KEYS_PATH = `/api/v1/organizations/${ORGANIZATION}/ai-keys`;
@@ -108,6 +108,8 @@ test("前の取得が返る前に登録が変わったら、その取得を捨�
   assert.deepEqual(racing.settings.providers, [registered("anthropic"), unregistered("google")]);
   const failed = reduceAiKeyCard(racing, { type: "load_failed" });
   assert.deepEqual([failed.loadFailed, failed.settings], [true, racing.settings], "取り直せなくても、見えていた登録を消さない");
+  const retried = reduceAiKeyCard(failed, { type: "key_changed", key: unregistered("anthropic") });
+  assert.deepEqual([retried.attempt, retried.loading], [failed.attempt + 1, true], "取り直せていなければ、変更の後に取り直す");
   assert.equal(reduceAiKeyCard(INITIAL_AI_KEY_CARD, { type: "key_changed", key: registered("anthropic") }), INITIAL_AI_KEY_CARD);
 });
 
@@ -145,6 +147,7 @@ async function openCard({ role = "owner", settings = settingsWith(), change = ()
   const click = async (name, label) => {
     const target = button(name === null ? container : row(name), label);
     assert.ok(target, `${label} のボタンがない: ${container.textContent.slice(0, 2000)}`);
+    target.focus();
     await act(async () => { target.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
     for (const input of findAll(container, (node) => node.tagName === "INPUT")) input.value ??= "";
   };
@@ -153,6 +156,10 @@ async function openCard({ role = "owner", settings = settingsWith(), change = ()
     findAll(row(name), (node) => node.tagName === "FORM")[0].dispatchEvent(new MinEvent("submit", { bubbles: true, cancelable: true }));
   });
   return { ...view, changes, row, click, field, submit, serve: (next) => { current = next; } };
+}
+
+function focusedId() {
+  return document.activeElement.getAttribute("id");
 }
 
 function everyAttribute(container) {
@@ -166,7 +173,7 @@ test("園長は、キーとパスワードを入れて登録でき、キーは�
     assert.ok(card.ready);
     assert.match(card.row("Claude").textContent, /未登録/u);
     await card.click("Claude", "Claudeのキーを登録する");
-    assert.equal(document.activeElement, card.field("Claude", "-value"));
+    assert.equal(focusedId(), card.field("Claude", "-value").getAttribute("id"));
     card.field("Claude", "-value").value = `  ${ENTERED_KEY}\n`;
     card.field("Claude", "-password").value = PASSWORD;
     const keyField = card.field("Claude", "-value");
@@ -195,18 +202,18 @@ test("Geminiは有料のキーだと確かめるまで送らず、足りない�
     await card.click("Gemini", "Geminiのキーを登録する");
     await card.submit("Gemini");
     assert.match(card.row("Gemini").textContent, /APIキーを貼り付けてください。/u);
-    assert.equal(document.activeElement, card.field("Gemini", "-value"));
+    assert.equal(focusedId(), card.field("Gemini", "-value").getAttribute("id"));
     card.field("Gemini", "-value").value = ENTERED_KEY;
     await card.submit("Gemini");
     assert.match(card.row("Gemini").textContent, /minoriのパスワードを入力してください。/u);
-    assert.equal(document.activeElement, card.field("Gemini", "-password"));
+    assert.equal(focusedId(), card.field("Gemini", "-password").getAttribute("id"));
     card.field("Gemini", "-password").value = PASSWORD;
     await card.submit("Gemini");
     assert.match(card.row("Gemini").textContent, /チェックを入れてください。/u);
     assert.deepEqual(card.changes, []);
     assert.equal(card.field("Gemini", "-value").value, ENTERED_KEY);
     const paid = findAll(card.row("Gemini"), (node) => node.tagName === "INPUT" && node.type === "checkbox")[0];
-    assert.equal(document.activeElement, paid);
+    assert.ok(document.activeElement === paid);
     await act(async () => {
       paid.checked = true;
       paid.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true }));
@@ -229,7 +236,7 @@ test("拒否されたキーは欄から消し、確かめられないときと�
       assert.ok(await waitUntil(() => card.row("Claude").textContent.includes(AI_KEY_FAILURE_MESSAGES[code])), code);
       assert.equal(card.field("Claude", "-value").value, kept, code);
       assert.equal(card.field("Claude", "-password").value, "", code);
-      assert.equal(document.activeElement, card.field("Claude", kept === "" ? "-value" : "-password"), `${code}: 入れ直す欄へ移る`);
+      assert.equal(focusedId(), card.field("Claude", kept === "" ? "-value" : "-password").getAttribute("id"), `${code}: 入れ直す欄へ移る`);
     } finally {
       card.unmount();
     }
@@ -439,4 +446,77 @@ test("操作の途中でログインが切れたら、欄を閉じてログイ�
   } finally {
     card.unmount();
   }
+});
+
+test("登録の欄を開いた後に別の登録が見えたら、上書きする前に知らせ、入力を残して確かめ直してもらう", async () => {
+  const other = registered("anthropic", { credential_id: "credential-other", registered_by_name: "鈴木はな" });
+  const card = await openCard({
+    settings: settingsWith({ providers: [unregistered("anthropic"), registered("google")] }),
+    change: (url) => url.endsWith("/recheck") ? errorResponse("AI_KEY_CHANGED", 409) : Response.json(other),
+  });
+  const registrations = () => card.changes.filter(({ method }) => method === "PUT").map(({ body }) => body.expected_credential_id);
+  try {
+    await card.click("Claude", "Claudeのキーを登録する");
+    card.field("Claude", "-value").value = ENTERED_KEY;
+    card.field("Claude", "-password").value = PASSWORD;
+    card.serve(settingsWith({ providers: [other, registered("google")] }));
+    await card.click("Gemini", "確かめ直す");
+    assert.ok(await waitUntil(() => card.row("Claude").textContent.includes("鈴木はな")));
+    await card.submit("Claude");
+    assert.deepEqual(registrations(), []);
+    assert.match(card.row("Claude").textContent, /このキーの登録か状態が、画面を開いた後に変わっていました。/u);
+    assert.deepEqual([card.field("Claude", "-value").value, card.field("Claude", "-password").value], [ENTERED_KEY, PASSWORD]);
+    await card.submit("Claude");
+    assert.deepEqual(registrations(), ["credential-other"]);
+  } finally {
+    card.unmount();
+  }
+});
+
+test("片方の操作が終わっても、もう片方で入力している欄からフォーカスを奪わない", async () => {
+  const answer = Promise.withResolvers();
+  const card = await openCard({ settings: settingsWith({ providers: [registered("anthropic"), unregistered("google")] }), change: () => answer.promise });
+  try {
+    await card.click("Claude", "確かめ直す");
+    await card.click("Gemini", "Geminiのキーを登録する");
+    assert.equal(focusedId(), card.field("Gemini", "-value").getAttribute("id"));
+    await act(async () => { answer.resolve(Response.json(registered("anthropic"))); });
+    assert.ok(await waitUntil(() => card.row("Claude").textContent.includes("Claudeのキーを確かめました。")));
+    assert.equal(focusedId(), card.field("Gemini", "-value").getAttribute("id"));
+  } finally {
+    card.unmount();
+  }
+});
+
+test("削除の応答を待つ間に取り直した一覧から消えていても、自分の削除を「変わっていました」と伝えない", async () => {
+  const answer = Promise.withResolvers();
+  const card = await openCard({
+    settings: settingsWith({ providers: [registered("anthropic"), registered("google")] }),
+    change: (url) => url.endsWith("/recheck") ? errorResponse("AI_KEY_CHANGED", 409) : answer.promise,
+  });
+  try {
+    await card.click("Claude", "削除する");
+    card.field("Claude", "-password").value = PASSWORD;
+    await card.submit("Claude");
+    card.serve(settingsWith({ providers: [unregistered("anthropic"), registered("google")] }));
+    await card.click("Gemini", "確かめ直す");
+    assert.ok(await waitUntil(() => card.row("Claude").textContent.includes("未登録")));
+    assert.doesNotMatch(card.row("Claude").textContent, /変わっていました/u);
+    assert.match(card.row("Claude").textContent, /削除しています…/u);
+    await act(async () => { answer.resolve(Response.json(unregistered("anthropic"))); });
+    assert.ok(await waitUntil(() => card.row("Claude").textContent.includes("Claudeのキーをminoriから消しました。")));
+  } finally {
+    card.unmount();
+  }
+});
+
+test("最後の失敗の説明は、要確認なら次にすること、使えるなら今の状態に合う文にする", () => {
+  const stays = /この知らせは、次に生成できるまで残ります。$/u;
+  for (const kind of ["key_rejected", "permission_denied", "model_unavailable", "billing_blocked"]) {
+    assert.match(aiKeyFailureNote(kind, "needs_check"), /ください。$/u, kind);
+    assert.doesNotMatch(aiKeyFailureNote(kind, "needs_check"), stays, kind);
+    assert.match(aiKeyFailureNote(kind, "usable"), stays, kind);
+  }
+  assert.match(aiKeyFailureNote("key_rejected", "usable"), /その後、使える状態に戻っています。/u);
+  assert.doesNotMatch(aiKeyFailureNote("key_rejected", "usable"), /差し替えてください/u);
 });

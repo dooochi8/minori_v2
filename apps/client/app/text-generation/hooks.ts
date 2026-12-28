@@ -7,7 +7,7 @@ import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { webStorage } from "../platform/web-storage.js";
-import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection, type TextClient, type TextFeatureAvailability, type TextScope } from "./client.js";
+import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection, type TextClient, textFeatureAvailability, type TextFeaturePublication, type TextScope } from "./client.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { textGenerationSignal, textRunGenerating } from "./submission.js";
 
@@ -131,7 +131,8 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const initialRecord = { selection, value: { kind: "idle" } as TextRunState<F> };
   const [record, setRecord] = useState(initialRecord);
   const latest = useRef(record);
-  const [availability, setAvailability] = useState<Readonly<{ session: typeof session; value: TextFeatureAvailability }>>({ session, value: "unpublished" });
+  const [publication, setPublication] = useState<Readonly<{ session: typeof session; value: TextFeaturePublication }>>({ session, value: "unpublished" });
+  const availability = textFeatureAvailability(publication.session === session ? publication.value : "unpublished", options.gardenStop);
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useLatest(options.onUnauthorized);
   const runError = useLatest(options.onRunError);
@@ -179,15 +180,12 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     session.initialized = true;
     try { session.pendingKey = webStorage("session").getItem(receiptKey); } catch { session.pendingKey = "storage-unavailable"; }
     session.sending = session.pendingKey !== null;
-    signal.addEventListener("abort", () => { session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); }, { once: true });
-  });
-
-  useKeyedLayoutSubscription(JSON.stringify([clientKey, options.gardenStop]), (signal) => {
-    void client.available(signal).then((value) => {
-      if (activeSession.current === session && !signal.aborted) setAvailability({ session, value });
+    void client.publication(signal).then((value) => {
+      if (activeSession.current === session && !signal.aborted) setPublication({ session, value });
     }).catch((error: unknown) => {
       if (error instanceof TextClientError && error.code === "unauthorized" && activeSession.current === session && !signal.aborted) unauthorized.current?.();
     });
+    signal.addEventListener("abort", () => { session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); }, { once: true });
   });
 
   useKeyedLayoutSubscription(JSON.stringify([clientKey, runId, runOrganizationId]), (signal) => {
@@ -212,6 +210,13 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     else observe(selected);
   }
 
+  useKeyedLayoutSubscription(String(options.gardenStop), () => {
+    const { selection: selected, value } = latest.current;
+    if (options.gardenStop !== null || !("submission" in value) || value.submission?.kind !== "suspended_rejected" || value.submission.cause !== "ai_key_unavailable") return;
+    const { submission: _resolved, ...rest } = value;
+    apply(selected, rest);
+  });
+
   const retryObservation = useCallback(() => {
     const owner = observation.current;
     const snapshot = latest.current;
@@ -223,7 +228,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     const isCurrent = () => current.current === selection && activeSession.current === session;
     if (!isCurrent()) return { kind: "superseded" };
     if (!session.initialized || session.sending || session.pendingKey !== null) return { kind: "rejected", reason: "busy" };
-    if (availability.session !== session || availability.value !== "available") return { kind: "rejected", reason: "feature_unavailable" };
+    if (availability !== "available") return { kind: "rejected", reason: "feature_unavailable" };
     const snapshot = latest.current;
     const originalReady = snapshot.selection === selection && snapshot.value.kind === "ready" ? snapshot.value : null;
     const run = originalReady?.run ?? null;
@@ -324,8 +329,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   }
   const runSucceededHere = useGenerationDone(textGenerationSignal(state), selection.confirmed ? selection.runId : null);
   const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
-  const currentAvailability: TextFeatureAvailability = availability.session === session ? availability.value : "unpublished";
-  return { client, state, runId, availability: currentAvailability, available: currentAvailability === "available",
+  return { client, state, runId, availability, available: availability === "available",
     generating: textRunGenerating(state),
     runSucceededHere,
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || textRunGenerating(state),

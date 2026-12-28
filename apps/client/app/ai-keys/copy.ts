@@ -33,7 +33,7 @@ export const aiKeyBlockCopy = {
 export const AI_KEY_RECHECK_BUTTON = { idle: "もう一度確かめる", checking: "確かめています…" } as const;
 export const AI_KEY_RECHECK_NOTES = {
   updated: "いま確かめましたが、まだ設定が済んでいません。",
-  kept: "いまの設定を取得できませんでした。通信を確かめて、もう一度お試しください。",
+  kept: "いまの設定を取得できませんでした。もう一度お試しください。",
 } as const satisfies Record<GardenRecheck, string>;
 export const AI_KEY_BLOCK_CLEARED = "園のAIの設定を確認できました。入力はそのまま続けられます。";
 
@@ -101,5 +101,5 @@ export const AI_KEY_FAILURE_MESSAGES = {
   REAUTHENTICATION_UNAVAILABLE: `いまはパスワードを確かめられません。${TRY_LATER}`,
   AI_KEY_REGISTRATION_CLOSED: "いまはAPIキーの登録を受け付けていません。",
   AI_KEY_UNAVAILABLE: UNAVAILABLE,
-  OUTCOME_UNKNOWN: "通信が途切れ、変更できたか分かりません。登録した日時を見て、いまの内容を確かめてください。",
+  OUTCOME_UNKNOWN: "通信が途切れ、変更できたか分かりません。いまの状態と日時を見て、変更できたか確かめてください。",
 } as const satisfies Record<AiKeyFailureReason, string>;

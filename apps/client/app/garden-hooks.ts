@@ -117,23 +117,23 @@ export function useGardens(options: UseGardensOptions = {}) {
     let consumed = false;
     const isCurrent = () => !consumed && isMounted() && scopeRef.current.enabled !== false &&
       scopeRef.current.identityKey === identity && !!identity && gardenSelection.generation() === epoch &&
-      stateRef.current === record && record.identity === identity && record.epoch === epoch &&
-      record.state.kind === "ready" && fromGardenId !== toGardenId &&
-      record.state.gardens.some((garden) => garden.id === fromGardenId) &&
-      record.state.gardens.some((garden) => garden.id === toGardenId);
+      stateRef.current.identity === identity && stateRef.current.epoch === epoch &&
+      stateRef.current.state.kind === "ready" && fromGardenId !== toGardenId &&
+      stateRef.current.state.gardens.some((garden) => garden.id === fromGardenId) &&
+      stateRef.current.state.gardens.some((garden) => garden.id === toGardenId);
     if (!isCurrent()) return null;
     return {
       fromGardenId, toGardenId, isCurrent,
       commit() {
         if (!isCurrent() || !identity) return false;
         consumed = true;
-        const next = selectGarden(record.state, toGardenId);
+        const next = selectGarden(stateRef.current.state, toGardenId);
         if (gardenSelection.write(identity, toGardenId) === "invalid") return false;
         publish(next);
         return true;
       },
     };
-  }, [record, identity, epoch, publish, isMounted, scopeRef]);
+  }, [identity, epoch, publish, isMounted, scopeRef]);
 
   const choose = useCallback((gardenId: string) => {
     if (record.state.kind === "ready") prepareChoice(record.state.selectedGardenId, gardenId)?.commit();

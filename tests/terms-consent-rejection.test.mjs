@@ -138,7 +138,7 @@ const SITES = {
   "文章の利用可否": {
     read: async (answer) => {
       try {
-        return await createTextClient({ featureId: "mail", organizationId: GARDEN, userId: USER }, organizationRequest(answer)).available(signal());
+        return await createTextClient({ featureId: "mail", organizationId: GARDEN, userId: USER }, organizationRequest(answer)).publication(signal());
       } catch (error) {
         return error instanceof TextClientError ? error.code : String(error);
       }

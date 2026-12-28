@@ -52,7 +52,7 @@ interface FormProgress {
 type Step =
   | Readonly<{ kind: "idle"; notice: string | null; error: string | null }>
   | Readonly<{ kind: "rechecking" }>
-  | (Readonly<{ kind: "registering" }> & FormProgress)
+  | (Readonly<{ kind: "registering"; replacing: string | null }> & FormProgress)
   | (Readonly<{ kind: "deleting"; credentialId: string }> & FormProgress);
 
 const PASSWORD_MISSING = "minoriのパスワードを入力してください。";
@@ -65,13 +65,18 @@ function refused(message: string, field: AiKeyField): FormProgress {
 }
 
 function shownStep(step: Step, registered: RegisteredAiKey | null): Step {
-  return step.kind === "deleting" && step.credentialId !== registered?.credential_id
+  return step.kind === "deleting" && !step.sending && step.credentialId !== registered?.credential_id
     ? { kind: "idle", notice: null, error: AI_KEY_FAILURE_MESSAGES.AI_KEY_CHANGED }
     : step;
 }
 
 function focusKey(step: Step): unknown {
   return step.kind === "registering" || step.kind === "deleting" ? step.failure ?? step.kind : step.kind;
+}
+
+function focusIsOutside(row: HTMLElement | null): boolean {
+  const { activeElement, body } = document;
+  return activeElement !== null && activeElement !== body && row?.contains(activeElement) === false;
 }
 
 function featureNames(provider: AiKeyProvider): string {
@@ -171,6 +176,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
   const registered = managed.status === "unregistered" ? null : managed;
   const [step, setStep] = useState<Step>(UNTOUCHED);
   const [paidConfirmed, setPaidConfirmed] = useState(false);
+  const rowRef = useRef<HTMLLIElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const keyRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -179,7 +185,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
   const fieldId = (field: string) => `ai-key-${provider}-${field}`;
 
   useFocusOnChange(focusKey(shown), () => {
-    if (step.kind === "rechecking" || step === UNTOUCHED || shown !== step) return null;
+    if (step.kind === "rechecking" || step === UNTOUCHED || shown !== step || focusIsOutside(rowRef.current)) return null;
     if (step.kind === "idle") return titleRef.current;
     const fields = { key: keyRef, paid: paidRef, password: passwordRef } as const satisfies Record<AiKeyField, unknown>;
     return fields[step.failure?.field ?? (step.kind === "registering" ? "key" : "password")].current;
@@ -187,7 +193,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
 
   function openRegistration() {
     setPaidConfirmed(false);
-    setStep({ kind: "registering", ...OPENED });
+    setStep({ kind: "registering", replacing: registered?.credential_id ?? null, ...OPENED });
   }
 
   function close(notice: string | null, error: string | null = null) {
@@ -223,13 +229,15 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
     }
   }
 
-  async function register() {
-    const registering = (progress: FormProgress): Step => ({ kind: "registering", ...progress });
+  async function register(replacing: string | null) {
+    const current = registered?.credential_id ?? null;
+    const registering = (progress: FormProgress): Step => ({ kind: "registering", replacing: current, ...progress });
+    if (replacing !== current) return setStep(registering(refused(AI_KEY_FAILURE_MESSAGES.AI_KEY_CHANGED, "password")));
     const apiKey = keyRef.current?.value ?? "";
     if (apiKey.trim() === "") return setStep(registering(refused("APIキーを貼り付けてください。", "key")));
     if (passwordRef.current?.value === "") return setStep(registering(refused(PASSWORD_MISSING, "password")));
     const decoded = decodeAiKeyRegistration(provider, {
-      password: passwordRef.current?.value, api_key: apiKey, expected_credential_id: registered?.credential_id ?? null,
+      password: passwordRef.current?.value, api_key: apiKey, expected_credential_id: current,
       ...(provider === "google" ? { paid_key_confirmed: paidConfirmed } : {}),
     });
     if (!decoded.ok) return setStep(registering(refused(AI_KEY_FAILURE_MESSAGES[decoded.code], aiKeyFailureField(decoded.code))));
@@ -256,7 +264,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
   }
 
   return (
-    <li className="ai-key-row">
+    <li ref={rowRef} className="ai-key-row">
       <div className="ai-key-row__heading">
         <h3 ref={titleRef} tabIndex={-1} aria-describedby={fieldId("status")}>{name}</h3>
         <span id={fieldId("status")} className="ai-key-status" data-status={managed.status}>{AI_KEY_STATUS_LABELS[managed.status]}</span>
@@ -284,7 +292,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
       ) : null}
       {shown.kind === "registering" ? (
         <KeyForm progress={shown} submitLabel="確かめて登録する" sendingLabel="AI事業者に確かめています…" danger={false}
-          onSubmit={() => void register()} onCancel={() => close(null)}>
+          onSubmit={() => void register(shown.replacing)} onCancel={() => close(null)}>
           <p>園で契約した、minori専用のキーを使ってください。利用額の上限も、AI事業者の画面で決めておくと安心です。{registered === null ? null : "新しいキーを確かめられるまでは、いまのキーを使い続けます。"}</p>
           <GuideLinks provider={provider} />
           <label htmlFor={fieldId("value")}>{name}のAPIキー</label>
@@ -343,6 +351,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
         <h2 id="ai-keys-title" ref={titleRef} tabIndex={-1}>AIのAPIキー</h2>
         <p>{gardenName}が契約したClaudeとGeminiのキーを登録します。AIの料金は、園とAI事業者の契約で園に請求されます。片方だけでも、そのキーで動くAppは使えます。</p>
         {loading && settings === null ? <p className="settings-note" role="status">キーの状態を確認しています…</p> : null}
+        {loading && settings !== null ? <p className="settings-note" role="status">最新の状態を取得しています…</p> : null}
         {loadFailed && !loading ? (
           <>
             <p className="form-message form-message--error" role="alert">{settings === null ? "キーの状態を表示できません。" : "最新の状態を取得できません。下の表示は、前に取得した内容です。"}</p>

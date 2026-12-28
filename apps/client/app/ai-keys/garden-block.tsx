@@ -1,7 +1,7 @@
 import type { Core6FeatureId } from "@minori/contracts";
 import { useRef, useState } from "react";
 
-import { selectedAiKeyBlock, type GardenRecheck, type GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedAiKeyBlock, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { AiKeyBlockClearedNotice, AiKeyBlockNotice, type AiKeyRecheck } from "./block-notice";
 
@@ -13,7 +13,7 @@ export function GardenAiKeyBlock({ gardenState, featureId, onRecheck }: {
   const [recheck, setRecheck] = useState<AiKeyRecheck>("untried");
   const clearedRef = useRef<HTMLParagraphElement>(null);
   const block = selectedAiKeyBlock(gardenState, featureId);
-  const cleared = block === null && recheck === "updated";
+  const cleared = recheck === "updated" && gardenFeatureStop(selectedGarden(gardenState), featureId) === null;
   useFocusOnChange(cleared, () => clearedRef.current);
 
   async function check() {

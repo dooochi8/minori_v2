@@ -66,6 +66,11 @@ export function useImageGeneration(options: {
     setTrackedScope(scope);
     setSubmission({ scope, state: { kind: "idle" } });
   }
+  const [trackedStop, setTrackedStop] = useState(options.gardenStop);
+  if (trackedStop !== options.gardenStop) {
+    setTrackedStop(options.gardenStop);
+    if (trackedStop === "ai_key_unavailable" && submission.state.kind === "failed") setSubmission({ scope, state: { kind: "idle" } });
+  }
   const [accepted, setAccepted] = useState<AcceptedImageRun | null>(null);
   const gateRef = useRef<SubmissionGate | null>(null);
   const submissions = useKeyedAbortScope(scope);

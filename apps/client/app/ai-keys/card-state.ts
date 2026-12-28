@@ -28,7 +28,7 @@ export function reduceAiKeyCard(state: AiKeyCardState, event: AiKeyCardEvent): A
       if (state.settings === null) return state;
       const providers = state.settings.providers.map((key) => key.provider === event.key.provider ? event.key : key);
       const changed = { ...state, settings: { ...state.settings, providers } };
-      return state.loading ? reload(changed) : changed;
+      return state.loading || state.loadFailed ? reload(changed) : changed;
     }
   }
 }

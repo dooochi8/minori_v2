@@ -79,7 +79,8 @@ test("ホームは、キーの設定が要る園長にだけ設定への入口�
 for (const [feature, field] of [["mail", "TEXTAREA"], ["nurie", "INPUT"]]) {
   test(`${feature} の案内は、入力を残したまま確かめ直せ、済んでいない・取得できない・済んだを分けて伝える`, async () => {
     let gardens = () => Response.json(organizations("member", [feature]));
-    const respond = async (url) => url.includes("/api/v1/organizations") ? gardens() : features(url);
+    let listed = features;
+    const respond = async (url) => url.includes("/api/v1/organizations") ? gardens() : listed(url);
     const view = await renderSignedInRoute(routeModules[feature].default, `/ai/${feature}`, organizations("member", [feature]), (container) => container.textContent.includes(NOTICE), { respond });
     try {
       assert.ok(view.ready);
@@ -94,6 +95,7 @@ for (const [feature, field] of [["mail", "TEXTAREA"], ["nurie", "INPUT"]]) {
       await recheck("いまの設定を取得できませんでした。");
       assert.ok(view.container.textContent.includes(NOTICE));
       gardens = () => Response.json(organizations("member", []));
+      listed = async (url) => url.includes("/api/v1/features") ? new Response("", { status: 503 }) : undefined;
       await recheck("園のAIの設定を確認できました。");
       assert.ok(!view.container.textContent.includes(NOTICE));
       assert.match(document.activeElement.textContent, /^園のAIの設定を確認できました。/u);
@@ -104,3 +106,19 @@ for (const [feature, field] of [["mail", "TEXTAREA"], ["nurie", "INPUT"]]) {
     }
   });
 }
+
+test("確かめ直した結果が運営の一時停止なら、案内を消しても、使えるようになったとは伝えない", async () => {
+  let gardens = organizations("member", ["mail"]);
+  const respond = async (url) => url.includes("/api/v1/organizations") ? Response.json(gardens) : features(url);
+  const view = await renderSignedInRoute(routeModules.mail.default, "/ai/mail", gardens, (container) => container.textContent.includes(NOTICE), { respond });
+  try {
+    gardens = organizations("member", ["mail"]);
+    gardens.organizations[0].suspendedFeatureIds = ["mail"];
+    const [button] = findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "もう一度確かめる");
+    await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
+    assert.ok(await waitUntil(() => view.container.textContent.includes("一時停止中")));
+    assert.doesNotMatch(view.container.textContent, /確認できました/u);
+  } finally {
+    view.unmount();
+  }
+});
