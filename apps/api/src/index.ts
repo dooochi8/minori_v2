@@ -45,6 +45,8 @@ import {
   SessionUnavailableError,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
+import { createAiKeysRouter, type AiKeysRouterOptions } from "./transport/ai-keys/router.js";
+import type { PasswordVerification } from "./domain/ai-keys/service.js";
 import { createClientErrorsRouter, type ClientErrorsRouterOptions } from "./transport/client-errors/router.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { ACCOUNT_DELETION_PENDING_MESSAGE, createAccountDeletionRouter } from "./transport/account-deletion/router.js";
@@ -112,6 +114,7 @@ export interface AppServiceOptions {
   readonly featureManifest?: readonly FeatureManifest[];
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
   readonly clientErrors?: Pick<ClientErrorsRouterOptions, "now">;
+  readonly aiKeys?: Pick<AiKeysRouterOptions, "fetchProvider" | "now">;
   readonly files?: Pick<
     FilesRouterOptions,
     "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "createUploadDependencies"
@@ -225,6 +228,14 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   const featureManifest = services.featureManifest ?? CORE6_MANIFEST;
   const acceptance = publishedAcceptance(services.aiAcceptance, featureManifest);
   const app = new Hono<AppEnvironment>();
+
+  async function verifyPassword(request: Request, bindings: CloudflareBindings, password: string): Promise<PasswordVerification> {
+    const upstream = await createAuthRuntime(bindings, options).handler(
+      authRequestFrom(request, "/api/auth/verify-password", { password }),
+    );
+    if (isAuthUpstreamOutage(upstream)) return "unavailable";
+    return upstream.ok ? "verified" : "wrong";
+  }
 
   app.onError((error, context) => {
     const code =
@@ -618,13 +629,11 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     if (resolution.kind !== "active") {
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
-    const verified = await auth.handler(
-      authRequestFrom(context.req.raw, "/api/auth/verify-password", { password: reauthentication.password }),
-    );
-    if (isAuthUpstreamOutage(verified)) {
+    const verification = await verifyPassword(context.req.raw, context.env, reauthentication.password);
+    if (verification === "unavailable") {
       return context.json(errorBody("REAUTHENTICATION_UNAVAILABLE", REAUTHENTICATION_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
     }
-    if (!verified.ok) {
+    if (verification === "wrong") {
       return context.json(errorBody("REAUTHENTICATION_FAILED", "パスワードを確認してください。"), 403);
     }
     await deleteUserSessions(context.env.DB, resolution.authenticated.session.userId);
@@ -697,6 +706,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
   }));
   app.route("/api/v1", createRetentionRouter(serviceBoundary));
+  app.route("/api/v1", createAiKeysRouter({ ...services.aiKeys, ...serviceBoundary, verifyPassword }));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));
   app.route("/api/v1", createUsageRouter(serviceBoundary));
