@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { parseFingerprint, parseKnownFailures } from "../apps/api/tests/helpers/fuzz-core.mjs";
+import { requireInput } from "./cli-input.mjs";
 import { globToRegExp } from "./harness-check.mjs";
 
 export const FILING_LIMIT = 10;
@@ -345,7 +345,7 @@ function weakenCommand(args, { log, error, cwd }) {
 
 const COMMANDS = Object.freeze({ triage: triageCommand, weaken: weakenCommand });
 
-export function run(argv, { log = console.log, error = console.error, readRun = (file) => JSON.parse(readFileSync(file, "utf8")), cwd = process.cwd() } = {}) {
+export function run(argv, { log = console.log, error = console.error, readRun = (file) => requireInput("反例と検索結果の JSON", file, { kind: "json" }), cwd = process.cwd() } = {}) {
   const [command, ...rest] = argv;
   if (!Object.hasOwn(COMMANDS, command)) {
     error(USAGE);

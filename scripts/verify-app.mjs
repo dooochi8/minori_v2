@@ -236,14 +236,14 @@ function parseRun(value) {
 }
 
 function parseResult(value) {
-  if (!isRecord(value) || typeof value.scenario !== "string" || typeof value.status !== "string" || !Array.isArray(value.steps)) throw new Error("シナリオの結果の形ではない（scenario・status・steps がない）");
+  if (!isRecord(value) || typeof value.scenario !== "string" || typeof value.status !== "string" || !Array.isArray(value.steps) || !Number.isInteger(value.durationMs)) throw new Error("シナリオの結果の形ではない（scenario・status・steps・durationMs がない）");
   return value;
 }
 
 const RUN_RECORD = Object.freeze({ kind: "json", parse: parseRun });
 const SCENARIO_RESULT = Object.freeze({ kind: "json", parse: parseResult });
 
-async function readRun(runId) {
+function readRun(runId) {
   const id = runId ?? latestRunId();
   if (!id) throw new Error("記録された run がない。先に `node scripts/verify-app.mjs launch` を実行する。");
   return requireInput(runId === undefined ? "最新の run" : `--run-id ${id}`, runPaths(id).runFile, RUN_RECORD);
@@ -443,7 +443,7 @@ export async function doctorChecks(run, current = gitState()) {
 }
 
 async function doctor(options) {
-  const run = await readRun(options["run-id"]);
+  const run = readRun(options["run-id"]);
   const results = await doctorChecks(run);
   for (const result of results) console.log(`${result.ok ? "OK " : "NG "} ${result.name}: ${result.detail}`);
   if (results.some((result) => !result.ok)) process.exitCode = 1;
@@ -511,7 +511,7 @@ async function createAccount(run, options) {
 }
 
 export async function seedUser(options) {
-  const run = await readRun(options["run-id"]);
+  const run = readRun(options["run-id"]);
   const record = await createAccount(run, { ...options, externalAi: options["without-external-ai"] !== true });
   run.seeded.push(record);
   await writeRun(run);
@@ -598,7 +598,7 @@ export function seedSessionStorage(entries) {
 export async function runScenario(name, options) {
   const began = Date.now();
   const scenarioFile = resolveScenario(name);
-  const run = await readRun(options["run-id"]);
+  const run = readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
   const scenario = await import(pathToFileURL(scenarioFile).href);
   const device = parseDevice(options.device);
@@ -953,7 +953,7 @@ async function evidenceDirectories(options) {
     if (directories.some((directory) => directory.trim() === "")) throw new Error(`--evidence に空の要素がある: "${options.evidence}"。証跡のディレクトリをカンマで区切って渡す`);
     return directories.map((directory) => ({ directory: path.resolve(directory), label: "--evidence" }));
   }
-  const run = await readRun(options["run-id"]);
+  const run = readRun(options["run-id"]);
   return [{ directory: run.evidenceDirectory, label: `run ${run.runId} の証跡` }];
 }
 
@@ -1034,7 +1034,7 @@ async function report(options) {
     verify = requireInput("--verify-log", logFile, { kind: "bytes", parse: (bytes) => parseVerifyLog(bytes.toString("utf8"), { scripts, exitCode }) });
     verifyLog = path.relative(repositoryRoot, logFile);
   }
-  const run = await readRun(options["run-id"]);
+  const run = readRun(options["run-id"]);
   const base = typeof options.base === "string" ? options.base : "origin/main";
   const changedTests = await collectChangedTests(base);
   process.stdout.write(renderReport({ run, scenarios: readScenarioResults(run), verify, verifyLog, changedTests, base }));
@@ -1061,7 +1061,7 @@ async function killGroup(pid) {
 }
 
 export async function cleanup(options) {
-  const run = await readRun(options["run-id"]);
+  const run = readRun(options["run-id"]);
   const stopped = {};
   for (const [name, pid] of Object.entries(run.processes)) stopped[name] = await killGroup(pid);
   await rm(run.stateDirectory, { recursive: true, force: true });
@@ -1110,6 +1110,7 @@ report は run の証跡と pnpm verify のログから PR 本文の「検証成
 async function main(argv) {
   const { command, positional, options } = parseArgs(argv);
   assertKnownOptions(command, options);
+  if (options.help !== undefined) return console.log(HELP);
   if (command === "launch") return launch(options);
   if (command === "doctor") return doctor(options);
   if (command === "seed-user") return seedUser(options);

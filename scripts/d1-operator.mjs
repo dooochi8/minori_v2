@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
+import { isRecord } from "../packages/contracts/src/record.ts";
 import { describeInput, readInput } from "./cli-input.mjs";
 import {
   assertResolvedCloudflareIds,
@@ -67,12 +68,20 @@ export function parseOperatorFlags(argv, valueOptions) {
   return options;
 }
 
+function foundInput(label, outcome) {
+  if (outcome.status !== "found") throw new OperatorError(describeInput(label, outcome));
+  return outcome.value;
+}
+
 export function readWranglerConfig(filePath) {
   const { experimental_readRawConfig: readRawConfig } = requireFromApi("wrangler");
   const label = filePath === defaultConfigPath ? "wrangler の設定（--config の既定）" : "--config";
-  const config = readInput(path.resolve(filePath), { kind: "file-stats", parse: (_stats, file) => readRawConfig({ config: file }).rawConfig });
-  if (config.status !== "found") throw new OperatorError(describeInput(label, config));
-  return config.value;
+  const parse = (_stats, file) => {
+    const { rawConfig } = readRawConfig({ config: file });
+    if (!isRecord(rawConfig)) throw new Error("wrangler の設定の形ではない");
+    return rawConfig;
+  };
+  return foundInput(label, readInput(path.resolve(filePath), { kind: "file-stats", parse }));
 }
 
 export function assertLocalState(target, options) {
@@ -151,10 +160,8 @@ export function assertServiceBuilt(modules) {
   for (const { source, built } of modules) {
     const builtFile = readInput(built, { kind: "file-stats" });
     if (builtFile.status === "missing") throw new OperatorError("apps/api のビルド結果がない。先に `pnpm exec tsc -b` を実行する。");
-    if (builtFile.status === "unreadable") throw new OperatorError(describeInput("apps/api のビルド結果", builtFile));
-    const sourceFile = readInput(source, { kind: "file-stats" });
-    if (sourceFile.status !== "found") throw new OperatorError(describeInput("apps/api のソース", sourceFile));
-    if (sourceFile.value.mtimeMs > builtFile.value.mtimeMs) {
+    const builtAt = foundInput("apps/api のビルド結果", builtFile).mtimeMs;
+    if (foundInput("apps/api のソース", readInput(source, { kind: "file-stats" })).mtimeMs > builtAt) {
       throw new OperatorError(`apps/api のビルド結果が古い（${path.relative(repositoryRoot, source)}）。先に \`pnpm exec tsc -b\` を実行する。`);
     }
   }

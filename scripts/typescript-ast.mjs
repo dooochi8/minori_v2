@@ -58,7 +58,7 @@ export function withoutTransparentWrappers(expression) {
 
 export const parseScript = (fileName, sourceText) => ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 
-export const isTextLiteral = (node) => node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
+export const isTextLiteral = (node) => node !== undefined && ts.isStringLiteralLike(node);
 
 export function memberName(node) {
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
@@ -66,7 +66,8 @@ export function memberName(node) {
 }
 
 export function constInitializer(checker, identifier) {
-  const declaration = checker.getSymbolAtLocation(identifier)?.valueDeclaration;
+  const symbol = ts.isShorthandPropertyAssignment(identifier.parent) ? checker.getShorthandAssignmentValueSymbol(identifier.parent) : checker.getSymbolAtLocation(identifier);
+  const declaration = symbol?.valueDeclaration;
   if (declaration === undefined || !ts.isVariableDeclaration(declaration) || !ts.isIdentifier(declaration.name) || !(declaration.parent.flags & ts.NodeFlags.Const)) return undefined;
   return declaration.initializer;
 }

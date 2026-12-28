@@ -413,7 +413,13 @@ function checkedDatabase(database, check) {
   }
 }
 
-const snapshotFromSql = (source) => checkedDatabase(new DatabaseSync(":memory:", { enableForeignKeyConstraints: false }), (database) => database.exec(source));
+const snapshotFromSql = (source) => checkedDatabase(new DatabaseSync(":memory:", { enableForeignKeyConstraints: false }), (database) => {
+  try {
+    database.exec(source);
+  } catch (error) {
+    throw new Error(`SQL として読めない（SQLite: ${error.errstr}）`);
+  }
+});
 const snapshotFromFile = (_stats, file) => checkedDatabase(new DatabaseSync(file, { readOnly: true }), (database) => database.prepare("SELECT count(*) FROM sqlite_schema").get());
 
 export function openSnapshot(file, label) {

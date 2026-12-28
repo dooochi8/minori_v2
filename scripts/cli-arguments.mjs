@@ -5,7 +5,7 @@ import { constInitializer, isTextLiteral, memberName, moduleBindings, parseScrip
 export const FLAG = /^--[a-z][a-z0-9-]*$/u;
 const PROCESS_MODULES = new Set(["process", "node:process"]);
 const UTIL_MODULES = new Set(["util", "node:util"]);
-const LOOKUPS = new Set(["includes", "indexOf", "has", "get"]);
+const LOOKUPS = new Set(["includes", "indexOf", "lastIndexOf", "has", "get"]);
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 const PYTHON_CLI = /\bsys\.argv\b|^\s*(?:import|from)\s[^\n]*\bargparse\b/mu;
 
@@ -49,7 +49,10 @@ function parseArgsCalls(source) {
 
 export function stringOptions(fileName, sourceText) {
   const { source, checker } = scriptOf(fileName, sourceText);
-  const valueOf = (table, name) => propertiesOf(table, checker).find((property) => nameOfProperty(property) === name)?.initializer;
+  const valueOf = (table, name) => {
+    const property = propertiesOf(table, checker).find((candidate) => nameOfProperty(candidate) === name);
+    return property !== undefined && ts.isShorthandPropertyAssignment(property) ? property.name : property?.initializer;
+  };
   const flags = new Set();
   for (const call of parseArgsCalls(source)) {
     for (const option of propertiesOf(valueOf(call.arguments[0], "options"), checker)) {
@@ -60,33 +63,34 @@ export function stringOptions(fileName, sourceText) {
   return flags;
 }
 
-function tableFlags(node, checker) {
-  const table = resolved(node, checker);
-  if (table === undefined) return [];
-  if (isTextLiteral(table)) return FLAG.test(table.text) ? [table.text] : [];
-  if (ts.isArrayLiteralExpression(table)) return table.elements.flatMap((element) => tableFlags(ts.isSpreadElement(element) ? element.expression : element, checker));
-  return ts.isNewExpression(table) ? (table.arguments ?? []).flatMap((argument) => tableFlags(argument, checker)) : [];
+function listedFlags(node, checker) {
+  const list = resolved(node, checker);
+  if (isTextLiteral(list)) return [list.text];
+  if (list === undefined || !ts.isArrayLiteralExpression(list)) return [];
+  return list.elements.flatMap((element) => listedFlags(ts.isSpreadElement(element) ? element.expression : element, checker));
 }
 
 export function comparedFlags(fileName, sourceText) {
   const { source, checker } = scriptOf(fileName, sourceText);
   const flags = new Set();
-  const addText = (node) => {
+  const textOf = (node) => {
     const value = resolved(node, checker);
-    if (isTextLiteral(value) && FLAG.test(value.text)) flags.add(value.text);
+    return isTextLiteral(value) ? value.text : "";
+  };
+  const add = (flag) => {
+    if (FLAG.test(flag)) flags.add(flag);
   };
   walk(source, (node) => {
-    if (ts.isBinaryExpression(node) && EQUALITY.has(node.operatorToken.kind)) [node.left, node.right].forEach(addText);
-    if (ts.isCaseClause(node)) addText(node.expression);
-    if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)) addText(node.name);
-    if (ts.isNewExpression(node)) for (const flag of tableFlags(node, checker)) flags.add(flag);
+    if (ts.isBinaryExpression(node) && EQUALITY.has(node.operatorToken.kind)) [node.left, node.right].map(textOf).forEach(add);
+    if (ts.isCaseClause(node)) add(textOf(node.expression));
+    if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)) add(node.name.text);
+    if (ts.isNewExpression(node)) (node.arguments ?? []).flatMap((argument) => listedFlags(argument, checker)).forEach(add);
     if (!ts.isCallExpression(node) || node.arguments.length === 0) return;
     const method = memberName(node.expression);
-    if (method === "startsWith" && isTextLiteral(node.arguments[0]) && FLAG.test(node.arguments[0].text.replace(/=$/u, ""))) flags.add(node.arguments[0].text.replace(/=$/u, ""));
+    if (method === "startsWith") add(textOf(node.arguments[0]).replace(/=$/u, ""));
     if (!LOOKUPS.has(method)) return;
-    addText(node.arguments[0]);
-    const table = resolved(node.expression.expression, checker);
-    if (!isTextLiteral(table)) for (const flag of tableFlags(table, checker)) flags.add(flag);
+    add(textOf(node.arguments[0]));
+    listedFlags(node.expression.expression, checker).forEach(add);
   });
   return flags;
 }
@@ -100,7 +104,7 @@ export function mentionedFlags(fileName, sourceText) {
   return flags;
 }
 
-export function isCli(sourceText, fileName = "cli.mjs") {
+export function isCli(fileName, sourceText) {
   if (sourceText.startsWith("#!")) return true;
   const { source, checker } = scriptOf(fileName, sourceText);
   const { named, namespaces } = moduleBindings(source, PROCESS_MODULES, new Set(["argv"]));

@@ -167,7 +167,20 @@
     }
   },
   "scripts/fuzz-release.mjs": {
-    "none": "パスを取らない",
+    "inputs": [
+      {
+        "argument": "反例と検索結果の JSON",
+        "label": "反例と検索結果の JSON",
+        "argv": [
+          "triage",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "run.json",
+          "file": "{\"origin\": \"gate-0\",\n"
+        }
+      }
+    ],
     "flags": {
       "--base": "Git の参照"
     }

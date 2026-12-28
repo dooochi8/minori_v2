@@ -395,5 +395,7 @@ test("SQL の写しは読み取りの既定の上限（64 MiB）を超えても�
   assert.deepEqual(database.prepare("SELECT name FROM sqlite_schema").all().map(({ name }) => name), ["kept"]);
   const broken = path.join(directory, "broken.sql");
   await writeFile(broken, "CREATE TABL broken;\n");
-  assert.throws(() => openSnapshot(broken, "--snapshot"), /^CliInputError: 入力を読めない: .*broken\.sql（--snapshot）: near "TABL": syntax error$/u);
+  assert.throws(() => openSnapshot(broken, "--snapshot"), /^CliInputError: 入力を読めない: .*broken\.sql（--snapshot）: SQL として読めない（SQLite: SQL logic error）$/u);
+  await writeFile(broken, "CREATE TABLE a (b TEXT);\nINSERT INTO a VALUES ('途中で切れた本文");
+  assert.throws(() => openSnapshot(broken, "--snapshot"), (error) => error.message.endsWith("（--snapshot）: SQL として読めない（SQLite: SQL logic error）"));
 });

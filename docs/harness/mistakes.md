@@ -339,6 +339,9 @@
 | 2026-12-28 | HIRANO-736 | evidence-leaks-input-values | JSON の構文エラーの文をそのまま出し、壊れた入力の中身の一部がエラー文に載った（thermos のバグ担当のレビュー）。行と列だけを出す形にし、中身が出ないことを試験で固定した | 文章のみ: どの値が秘密かは静的に見分けられない。JSON の読み取りは共通の関数に寄せ、壊れた中身5種がエラー文に出ないことを試験で固定した |
 | 2026-12-28 | HIRANO-736 | guard-misses-equivalent-forms | 失敗を空の値にする検査が、条件つきで投げるだけの catch、`.catch(console.error)`、`readInput(x).value ?? []`、代入しないままの existsSync を見逃し、逆に先に `!==` で投げる正しい書き方を落とした（thermos の2担当のレビュー）。旗の組み合わせをやめ、catch の経路をたどる判定に替えた | ルール化 HIRANO-736 |
 | 2026-12-28 | HIRANO-736 | untested-branch | 引数の台帳が `argv.includes("--x")` と import 先の共通の解析の引数を見ず、bootstrap-owner・ops-kpi・verify-app などの34個が台帳にないまま通っていた（thermos の保守性担当のレビュー）。集める場所を広げ、全部に扱いを書いた | ルール化 HIRANO-736 |
+| 2026-12-28 | HIRANO-736 | guard-misses-equivalent-forms | catch を経路でたどる判定に替えたとき、`io.stderr.write(error.message)` や `log = console.log` の注入のように出力するだけの関数を「知らせた」とみなし、前の版で見つけていた書き方を見逃した。0回で終わるループと switch の break も「投げた」と数えた（Opus の再レビュー2本）。経路の終わり方の一覧を返す形に替え、同じファイルの関数は中の経路までたどり、指摘の実例を試験に足した | ルール化 HIRANO-736 |
+| 2026-12-28 | HIRANO-736 | evidence-leaks-input-values | recovery-reapply が途中で切れた .sql を読むと、SQLite のエラー文が引用符から先の本文をそのまま出した（Opus の再レビュー）。JSON だけを直して同じ種類の出口を見ていなかった。SQLite の種類だけを出し、本文が出ないことを試験で固定した | 文章のみ: 外部のライブラリのエラー文に入力が混ざるかは静的に見分けられない。入力を読み解く parse のエラー文は種類だけにする |
+| 2026-12-28 | HIRANO-736 | untested-branch | `fuzz-release.mjs triage <JSON>` はパスを位置で受けるのに、台帳で「パスを取らない」としていた（Opus の再レビュー）。共通の読み取りに替えて試験を足し、位置で渡すパスは照合で見えないことを文書に書いた | ルール化 HIRANO-736 |
 
 ## 集計できていない範囲
 

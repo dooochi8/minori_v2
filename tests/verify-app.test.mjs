@@ -957,6 +957,33 @@ test("--evidence の result.json が JSON として読めても結果の形で�
   }
 });
 
+test("run の記録が JSON として読めても形が違えば止まり、UTF-8 でないバイトを含む verify のログは読む", async (t) => {
+  const runId = `shape-${process.pid}`;
+  const directory = path.join(repositoryRoot, ".artifacts/verify-app", runId);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(directory, { recursive: true });
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), ...args], { encoding: "utf8" });
+  for (const content of ["null", "{}", '{"runId":"x"}', '{"runId":"x","git":{}}']) {
+    await writeFile(path.join(directory, "run.json"), content);
+    const result = cli("report", "--run-id", runId);
+    assert.equal(result.status, 1, content);
+    assert.match(result.stderr, /入力を読めない: .*run\.json（--run-id shape-\d+）: run の記録の形ではない/u, content);
+  }
+  const log = path.join(directory, "verify.log");
+  await writeFile(log, Buffer.concat([Buffer.from([0xff, 0x0a]), Buffer.from(PASSING_LOG)]));
+  assert.match(cli("report", "--run-id", runId, "--verify-log", log).stderr, /run の記録の形ではない/u);
+});
+
+test("--help はどのコマンドでも使い方だけを出し、知らない引数は CLI の入口で止まる", () => {
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), ...args], { encoding: "utf8" });
+  const help = cli("launch", "--help");
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /^使い方: /u);
+  const unknown = cli("axe", "--evidnce", "x");
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /知らない引数: --evidnce/u);
+});
+
 test("知らない引数は、シナリオに渡す run を除いて止める", () => {
   assert.throws(() => assertKnownOptions("axe", { evidnce: "dir" }), /知らない引数: --evidnce/u);
   assertKnownOptions("run", { seed: "42" });
