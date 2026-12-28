@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
-import { TEST_FILE } from "./req-trace.mjs";
-import { bindingIdentifiers, isFunctionLike, lineOf, outermostTransparentWrapper, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { repositoryFiles, TEST_FILE } from "./repository-files.mjs";
+import { fingerprint, freeNames, functionTree, isWholeExpression, matchesWithin, returnedExpression, sizeOf, syntaxTree, withNegation } from "./syntax-fingerprint.mjs";
+import { bindingIdentifiers, isFunctionLike, lineOf, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 export const baselinePath = "duplicate-helpers-baseline.json";
@@ -13,13 +13,14 @@ const syncCommand = "node scripts/duplicate-helpers.mjs --sync";
 const usage = "使い方: node scripts/duplicate-helpers.mjs [--sync]";
 
 const SCOPE = ["apps", "packages", "scripts", "tests/helpers"];
-const SOURCE_FILE = /\.(?:[cm]?js|tsx?)$/u;
-const SKIPPED_FILE = /\.d\.ts$|\.generated\.ts$/u;
+const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+const SKIPPED_FILE = /\.d\.[cm]?ts$|\.generated\.ts$/u;
 const SMALLEST_HELPER = 12;
 const SMALLEST_EXPRESSION = 10;
-const SMALLEST_PARAMETERIZED_HELPER = 24;
+const REFERENCES_IGNORED_FROM = 24;
 const SHORTEST_PATTERN = 12;
 const CONTRACTS = "packages/contracts";
+const INLINE_SUFFIX = "（式）";
 
 export const REACHABLE_ZONES = Object.freeze({
   "apps/api": [CONTRACTS, "packages/db"],
@@ -31,241 +32,120 @@ export const REACHABLE_ZONES = Object.freeze({
   scripts: [],
 });
 
-const DROPPED_MODIFIERS = new Set([
-  ts.SyntaxKind.ExportKeyword,
-  ts.SyntaxKind.DefaultKeyword,
-  ts.SyntaxKind.DeclareKeyword,
-  ts.SyntaxKind.ReadonlyKeyword,
-  ts.SyntaxKind.PublicKeyword,
-  ts.SyntaxKind.PrivateKeyword,
-  ts.SyntaxKind.ProtectedKeyword,
-]);
-
-function isErased(node) {
-  return (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ||
-    ts.isTypeParameterDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || DROPPED_MODIFIERS.has(node.kind);
-}
-
-function isMemberName(node) {
-  const { parent } = node;
-  if (ts.isBindingElement(parent)) return parent.propertyName === node;
-  return parent.name === node && (
-    ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isAccessor(parent) ||
-    ts.isPropertyDeclaration(parent) || ts.isJsxAttribute(parent)
-  );
-}
-
-function isIntrinsicTag(node) {
-  const { parent } = node;
-  return (ts.isJsxOpeningLikeElement(parent) || ts.isJsxClosingElement(parent)) && parent.tagName === node && /^[a-z]/u.test(node.text);
-}
-
-function leaf(label) {
-  return { label, children: [] };
-}
-
-function literalLabel(node) {
-  return `${ts.isStringLiteralLike(node) ? "text" : ts.SyntaxKind[node.kind]}:${JSON.stringify(node.text)}`;
-}
-
-function trees(nodes) {
-  return nodes.map(syntaxTree).filter((tree) => tree !== null);
-}
-
-function childTrees(node) {
-  const children = [];
-  ts.forEachChild(node, (child) => { children.push(child); });
-  return trees(children);
-}
-
-function functionTree(fn) {
-  const flags = [ts.getModifiers(fn)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) ? "async " : "", fn.asteriskToken ? "generator " : ""].join("");
-  const statements = ts.isBlock(fn.body) ? trees([...fn.body.statements]) : [{ label: "ReturnStatement", children: trees([fn.body]) }];
-  return { label: `${flags}function`, children: [...trees([...fn.parameters]), { label: "body", children: statements }] };
-}
-
-function isBranchBlock(node) {
-  return ts.isBlock(node) && node.statements.length === 1 && (ts.isIfStatement(node.parent) || ts.isIterationStatement(node.parent, false));
-}
-
-function syntaxTree(node) {
-  if (isErased(node)) return null;
-  const bare = withoutTransparentWrappers(node, [ts.isExpressionWithTypeArguments]);
-  if (bare !== node) return syntaxTree(bare);
-  if (ts.isIdentifier(node)) {
-    if (isMemberName(node)) return leaf(`.${node.text}`);
-    return isIntrinsicTag(node) ? leaf(`<${node.text}`) : { label: "name", name: node.text, children: [] };
-  }
-  if (ts.isShorthandPropertyAssignment(node)) return { label: "PropertyAssignment", children: [leaf(`.${node.name.text}`), { label: "name", name: node.name.text, children: [] }] };
-  if (ts.isPropertyAssignment(node) && ts.isStringLiteralLike(node.name)) return { label: "PropertyAssignment", children: [leaf(`.${node.name.text}`), ...trees([node.initializer])] };
-  if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
-    return { label: "PropertyAccessExpression", children: [...trees([node.expression, ...(node.questionDotToken ? [node.questionDotToken] : [])]), leaf(`.${node.argumentExpression.text}`)] };
-  }
-  if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && !node.propertyName && !node.dotDotDotToken) {
-    return { label: "BindingElement", children: [leaf(`.${node.name.text}`), ...childTrees(node)] };
-  }
-  if (ts.isJsxText(node)) return node.text.trim() === "" ? null : leaf(`text:${JSON.stringify(node.text.trim())}`);
-  if (ts.isLiteralExpression(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isTemplateHead(node)) return leaf(literalLabel(node));
-  if (isFunctionLike(node) && node.body) {
-    const tree = functionTree(node);
-    return ts.isFunctionDeclaration(node) && node.name ? { label: "FunctionDeclaration", children: [...trees([node.name]), tree] } : tree;
-  }
-  const operator = chainOperator(node);
-  if (operator !== null) return { label: operator, children: trees(chainOperands(node, operator)) };
-  if (isBranchBlock(node)) return syntaxTree(node.statements[0]);
-  const unary = ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node) ? ts.tokenToString(node.operator) : "";
-  return { label: `${ts.tokenToString(node.kind) ?? ts.SyntaxKind[node.kind]}${unary}`, children: childTrees(node) };
-}
-
-function chainOperator(node) {
-  if (!ts.isBinaryExpression(node)) return null;
-  const operator = ts.tokenToString(node.operatorToken.kind);
-  return operator === "&&" || operator === "||" ? operator : null;
-}
-
-function chainOperands(node, operator) {
-  const bare = withoutTransparentWrappers(node);
-  return chainOperator(bare) === operator ? [...chainOperands(bare.left, operator), ...chainOperands(bare.right, operator)] : [bare];
-}
-
-const NEGATED_LABELS = new Map([["===", "!=="], ["!==", "==="], ["==", "!="], ["!=", "=="], ["&&", "||"], ["||", "&&"]]);
-
-function negated(tree) {
-  if (tree.label === "PrefixUnaryExpression!") return tree.children[0];
-  if (tree.label === "&&" || tree.label === "||") return { label: NEGATED_LABELS.get(tree.label), children: tree.children.map(negated) };
-  const operator = tree.label === "BinaryExpression" ? NEGATED_LABELS.get(tree.children[1].label) : undefined;
-  if (operator) return { label: tree.label, children: [tree.children[0], leaf(operator), tree.children[2]] };
-  return { label: "PrefixUnaryExpression!", children: [tree] };
-}
-
-function sizeOf(tree) {
-  return tree.children.reduce((size, child) => size + sizeOf(child), 1);
-}
-
-function mentionsName(tree) {
-  return tree.name !== undefined || tree.children.some(mentionsName);
-}
-
-function declaredNames(node) {
-  const names = new Set();
-  walk(node, (child) => {
-    if ((ts.isParameter(child) || ts.isVariableDeclaration(child)) && child.name) for (const identifier of bindingIdentifiers(child.name)) names.add(identifier.text);
-    if ((ts.isFunctionDeclaration(child) || ts.isFunctionExpression(child)) && child.name) names.add(child.name.text);
-  });
-  return names;
-}
-
-function fingerprint(tree, bound, { keepReferences }) {
-  const indexes = new Map();
-  const parts = [];
-  const visit = (current) => {
-    if (current.name === undefined) parts.push(current.label);
-    else if (keepReferences && !bound.has(current.name)) parts.push(`=${current.name}`);
-    else {
-      if (!indexes.has(current.name)) indexes.set(current.name, indexes.size);
-      parts.push(`${bound.has(current.name) ? "$" : "%"}${indexes.get(current.name)}`);
-    }
-    parts.push("(");
-    current.children.forEach(visit);
-    parts.push(")");
-  };
-  visit(tree);
-  return parts.join("\n");
-}
-
-const NO_PLACEHOLDERS = new Set();
-
-function matches(pattern, tree, placeholders, bindings) {
-  if (pattern.name !== undefined && placeholders.has(pattern.name)) {
-    if (!bindings.has(pattern.name)) bindings.set(pattern.name, tree);
-    const bound = bindings.get(pattern.name);
-    return bound === tree || matches(bound, tree, NO_PLACEHOLDERS, bindings);
-  }
-  return pattern.label === tree.label && pattern.name === tree.name && pattern.children.length === tree.children.length &&
-    pattern.children.every((child, index) => matches(child, tree.children[index], placeholders, bindings));
-}
-
-function matchesWithin(pattern, tree, placeholders) {
-  if (pattern.label !== "&&" && pattern.label !== "||") return matches(pattern, tree, placeholders, new Map());
-  const length = pattern.children.length;
-  return pattern.label === tree.label && tree.children.some((_, start) =>
-    matches(pattern, { label: tree.label, children: tree.children.slice(start, start + length) }, placeholders, new Map()));
-}
-
-function returnedExpression(fn) {
-  if (!ts.isBlock(fn.body)) return fn.body;
-  const [statement] = fn.body.statements;
-  return fn.body.statements.length === 1 && ts.isReturnStatement(statement) ? statement.expression ?? null : null;
-}
-
-function isExported(node) {
-  return ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-}
-
-function topLevelStatement(declaration) {
-  const statement = declaration.parent.parent;
-  return ts.isVariableStatement(statement) && ts.isSourceFile(statement.parent) ? statement : null;
-}
-
-function functionKey(fn, name) {
-  const tree = functionTree(fn);
-  const size = sizeOf(tree);
-  if (size < SMALLEST_HELPER) return null;
-  return fingerprint(tree, declaredNames(fn).add(name), { keepReferences: size < SMALLEST_PARAMETERIZED_HELPER });
-}
-
-function constantKey(expression) {
-  if (ts.isRegularExpressionLiteral(expression)) return expression.text.length < SHORTEST_PATTERN ? null : literalLabel(expression);
-  const tree = syntaxTree(expression);
-  return sizeOf(tree) < SMALLEST_HELPER || !mentionsName(tree) ? null : fingerprint(tree, declaredNames(expression), { keepReferences: true });
-}
-
-function namedDefinition(node) {
-  if (ts.isFunctionDeclaration(node) && node.name && node.body) {
-    return { name: node.name.text, value: node, exported: isExported(node) };
-  }
-  if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return null;
-  const value = withoutTransparentWrappers(node.initializer);
-  const statement = topLevelStatement(node);
-  if (statement === null && !isFunctionLike(value)) return null;
-  return { name: node.name.text, value, exported: statement !== null && isExported(statement) };
-}
-
 function parse(file, text) {
-  const kind = file.endsWith("x") ? ts.ScriptKind.TSX : /\.[cm]?js$/u.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const [failure] = source.parseDiagnostics;
   if (failure) throw new Error(`${file} の構文を読めない: ${ts.flattenDiagnosticMessageText(failure.messageText, " ")}`);
   return source;
 }
 
-function returnedHelper(definition) {
-  const { value } = definition;
-  const expression = definition.exported && isFunctionLike(value) ? returnedExpression(value) : null;
+function hasExportModifier(node) {
+  return ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+}
+
+function importedNames(statement) {
+  const { importClause, moduleSpecifier } = statement;
+  if (!importClause) return [];
+  const module = moduleSpecifier.text;
+  const internal = module.startsWith(".") || module.startsWith("@minori/");
+  const { name, namedBindings } = importClause;
+  const whole = [name, namedBindings && ts.isNamespaceImport(namedBindings) ? namedBindings.name : undefined].filter((identifier) => identifier !== undefined);
+  const named = namedBindings && ts.isNamedImports(namedBindings) ? namedBindings.elements : [];
+  return [
+    ...whole.map((identifier) => [identifier.text, { internal, name: module }]),
+    ...named.map((element) => [element.name.text, { internal, name: (element.propertyName ?? element.name).text }]),
+  ];
+}
+
+function definedNames(source) {
+  const names = new Map();
+  walk(source, (node) => {
+    if ((ts.isParameter(node) || ts.isVariableDeclaration(node)) && node.name) for (const { text } of bindingIdentifiers(node.name)) names.set(text, { internal: true, name: text });
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name) names.set(node.name.text, { internal: true, name: node.name.text });
+  });
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement)) for (const [name, reference] of importedNames(statement)) names.set(name, reference);
+    if (ts.isFunctionDeclaration(statement) && statement.name) names.set(statement.name.text, { internal: true, name: statement.name.text, value: statement.getText(source) });
+    if (ts.isVariableStatement(statement)) {
+      for (const { name, initializer } of statement.declarationList.declarations) {
+        if (ts.isIdentifier(name) && initializer) names.set(name.text, { internal: true, name: name.text, value: initializer.getText(source) });
+      }
+    }
+  }
+  return (name) => names.get(name) ?? { internal: false, name };
+}
+
+function reexportedNames(source) {
+  return new Set(source.statements.flatMap((statement) =>
+    ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)
+      ? statement.exportClause.elements.map((element) => (element.propertyName ?? element.name).text)
+      : []));
+}
+
+function signature(tree, resolve, { ownName, ignoreReferences }) {
+  const free = [...new Set(freeNames(tree))].filter((name) => name !== ownName && resolve(name).internal);
+  const labelFor = (name) => (ignoreReferences && free.includes(name) ? `%${free.indexOf(name)}` : `=${resolve(name).name}`);
+  return { key: fingerprint(tree, labelFor, ownName), references: free.map(resolve) };
+}
+
+function functionSignature(fn, name, resolve) {
+  const tree = functionTree(fn);
+  const size = sizeOf(tree);
+  return size < SMALLEST_HELPER ? null : signature(tree, resolve, { ownName: name, ignoreReferences: size >= REFERENCES_IGNORED_FROM });
+}
+
+function dependsOnLocation(expression) {
+  let found = false;
+  walk(expression, (node) => { found ||= ts.isMetaProperty(node); });
+  return found;
+}
+
+function constantSignature(expression, resolve) {
+  if (ts.isRegularExpressionLiteral(expression)) return expression.text.length < SHORTEST_PATTERN ? null : { key: expression.text, references: [] };
+  const tree = syntaxTree(expression);
+  if (sizeOf(tree) < SMALLEST_HELPER || freeNames(tree).length === 0 || dependsOnLocation(expression)) return null;
+  return signature(tree, resolve, { ignoreReferences: false });
+}
+
+function namedDefinition(node, reexported) {
+  if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+    return { name: node.name.text, value: node, exported: hasExportModifier(node) || (ts.isSourceFile(node.parent) && reexported.has(node.name.text)) };
+  }
+  if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return null;
+  const value = withoutTransparentWrappers(node.initializer);
+  const statement = node.parent.parent;
+  const topLevel = ts.isVariableStatement(statement) && ts.isSourceFile(statement.parent);
+  if (!topLevel && !isFunctionLike(value)) return null;
+  return { name: node.name.text, value, exported: topLevel && (hasExportModifier(statement) || reexported.has(node.name.text)) };
+}
+
+function returnedPattern({ value }) {
+  const expression = isFunctionLike(value) ? returnedExpression(value) : null;
   if (expression === null || !value.parameters.every((parameter) => ts.isIdentifier(parameter.name) && !parameter.initializer && !parameter.dotDotDotToken)) return null;
   const tree = syntaxTree(expression);
-  const opposite = negated(tree);
-  const patterns = opposite.label === "PrefixUnaryExpression!" ? [tree] : [tree, opposite];
-  return sizeOf(tree) < SMALLEST_EXPRESSION ? null : { patterns, placeholders: declaredNames(value) };
+  if (sizeOf(tree) < SMALLEST_EXPRESSION) return null;
+  return { trees: withNegation(tree), placeholders: new Set(value.parameters.map((parameter) => parameter.name.text)) };
 }
 
 export function helperUnits(file, text) {
   const source = parse(file, text);
-  const units = [];
+  const resolve = definedNames(source);
+  const reexported = reexportedNames(source);
+  const unit = (name, line, details) => ({ id: `${file}#${name}`, file, name, line, exported: false, signature: null, pattern: null, resolve, expressions: [], ...details });
+  const units = [unit("モジュール", 1, {})];
   const visit = (node, owner) => {
-    const definition = namedDefinition(node);
+    const definition = namedDefinition(node, reexported);
     let current = owner;
     if (definition !== null) {
       const { name, value, exported } = definition;
-      current = { id: `${file}#${name}`, file, name, exported, line: lineOf(source, node), key: isFunctionLike(value) ? functionKey(value, name) : constantKey(value), returned: returnedHelper(definition), expressions: [] };
+      const found = isFunctionLike(value) ? functionSignature(value, name, resolve) : constantSignature(value, resolve);
+      current = unit(name, lineOf(source, node), { exported, signature: found, pattern: found !== null ? returnedPattern(definition) : null });
       units.push(current);
     }
-    if (ts.isExpression(node) && isWholeExpression(node)) current.expressions.push({ node, line: lineOf(source, node) });
+    if (isWholeExpression(node)) current.expressions.push({ tree: syntaxTree(node), line: lineOf(source, node), position: node.pos });
     ts.forEachChild(node, (child) => visit(child, current));
   };
-  const wholeFile = { id: `${file}#モジュール`, file, name: "モジュール", exported: false, line: 1, key: null, returned: null, expressions: [] };
-  units.push(wholeFile);
-  visit(source, wholeFile);
+  visit(source, units[0]);
   return units;
 }
 
@@ -285,32 +165,31 @@ function worldOf(file) {
 function canImport(from, helper) {
   if (!helper.exported || from.file === helper.file || TEST_FILE.test(helper.file) || worldOf(from.file) !== worldOf(helper.file)) return false;
   const zone = zoneOf(from.file);
-  if (!isTestFile(from.file)) return !isTestFile(helper.file) && [zone, ...(REACHABLE_ZONES[zone] ?? [])].includes(zoneOf(helper.file));
+  if (!isTestFile(from.file)) return [zone, ...(REACHABLE_ZONES[zone] ?? [])].includes(zoneOf(helper.file));
   return [zone, "tests", "scripts"].includes(zoneOf(helper.file));
 }
 
-function isWholeExpression(node) {
-  if (ts.isIdentifier(node) || ts.isLiteralExpression(node) || withoutTransparentWrappers(node) !== node) return false;
-  const operator = chainOperator(node);
-  return operator === null || chainOperator(outermostTransparentWrapper(node).parent) !== operator;
+function groupKey(unit) {
+  return `${worldOf(unit.file)}:${unit.signature.key}`;
 }
 
 function inlineCopies(units) {
-  const helpers = units.filter((unit) => unit.returned !== null);
+  const helpers = units.filter((unit) => unit.pattern !== null);
   const reachable = new Map();
   const patternsFor = (unit) => {
     if (!reachable.has(unit.file)) {
-      const patterns = helpers.filter((helper) => canImport(unit, helper)).flatMap((helper) => helper.returned.patterns.map((pattern) => ({ helper, pattern })));
-      reachable.set(unit.file, Map.groupBy(patterns, ({ pattern }) => pattern.label));
+      const patterns = helpers.filter((helper) => canImport(unit, helper)).flatMap((helper) => helper.pattern.trees.map((tree) => ({ helper, tree })));
+      reachable.set(unit.file, Map.groupBy(patterns, ({ tree }) => tree.label));
     }
     return reachable.get(unit.file);
   };
-  return units.flatMap((unit) => unit.expressions.flatMap((expression) => {
-    const tree = syntaxTree(expression.node);
-    return (patternsFor(unit).get(tree.label) ?? [])
-      .filter(({ helper, pattern }) => unit.key !== helper.key && matchesWithin(pattern, tree, helper.returned.placeholders))
-      .map(({ helper }) => ({ helper, copy: { ...unit, id: `${unit.id}（式）`, line: expression.line, exported: false, inline: true } }));
-  }));
+  return units.flatMap((unit) => unit.expressions.flatMap(({ tree, line, position }) => (patternsFor(unit).get(tree.label) ?? [])
+    .filter(({ helper, tree: pattern }) => unit.signature?.key !== helper.signature.key && matchesWithin(pattern, tree, helper.pattern.placeholders))
+    .map(({ helper }) => ({
+      key: groupKey(helper),
+      position: `${unit.file}:${position}`,
+      copy: { ...unit, id: `${unit.id}${INLINE_SUFFIX}`, line, exported: false, inline: true, signature: { key: helper.signature.key, references: helper.signature.references.map(({ name }) => unit.resolve(name)) } },
+    }))));
 }
 
 function numbered(members) {
@@ -323,59 +202,105 @@ function numbered(members) {
 }
 
 export function duplicateGroups(units) {
-  const copies = Map.groupBy(inlineCopies(units), ({ helper }) => `${worldOf(helper.file)}:${helper.key}`);
-  const groups = Map.groupBy(units.filter((unit) => unit.key !== null), (unit) => `${worldOf(unit.file)}:${unit.key}`);
-  return [...groups]
-    .map(([key, members]) => {
-      const inline = new Map((copies.get(key) ?? []).map(({ copy }) => [`${copy.id}:${copy.line}`, copy]));
-      return numbered([...members, ...inline.values()]);
-    })
-    .filter((members) => members.length > 1)
-    .toSorted((left, right) => (left[0].id < right[0].id ? -1 : 1));
+  const copies = Map.groupBy(inlineCopies(units), ({ key }) => key);
+  return [...Map.groupBy(units.filter((unit) => unit.signature !== null), groupKey)]
+    .map(([key, members]) => numbered([...members, ...new Map((copies.get(key) ?? []).map(({ position, copy }) => [position, copy])).values()]))
+    .filter((members) => members.length > 1);
+}
+
+function differingReferences(left, right) {
+  return left.signature.references
+    .map((reference, index) => [reference, right.signature.references[index]])
+    .filter(([one, other]) => one.name !== other.name || (one.value !== undefined && other.value !== undefined && one.value !== other.value))
+    .map(([one, other]) => (one.name === other.name ? `${one.name} の中身` : `${one.name} と ${other.name}`));
+}
+
+function originOf(id) {
+  const [file, name] = id.replace(/~\d+$/u, "").split("#");
+  return { file, name };
+}
+
+function withoutMoved(added, vanished) {
+  const remaining = [...vanished];
+  return added.filter((member) => {
+    const to = originOf(member.id);
+    const index = remaining.map(originOf).findIndex((from) => from.file === to.file || from.name === to.name);
+    if (index === -1) return true;
+    remaining.splice(index, 1);
+    return false;
+  });
+}
+
+function recordedCounterpart(group, baseline, existing) {
+  const ids = new Set(group.map((member) => member.id));
+  const isDefinition = (id) => !originOf(id).name.endsWith(INLINE_SUFFIX);
+  const shared = (recorded) => recorded.filter((id) => ids.has(id));
+  const isThisGroup = (recorded) => shared(recorded).some(isDefinition) || (shared(recorded).length > 0 && !recorded.some((id) => isDefinition(id) && existing.has(id)));
+  return baseline.filter(isThisGroup).toSorted((left, right) => shared(right).length - shared(left).length)[0] ?? [];
+}
+
+function changesSince(recorded, group) {
+  const ids = new Set(group.map((member) => member.id));
+  const vanished = recorded.filter((id) => !ids.has(id));
+  const unrecorded = group.filter((member) => !recorded.includes(member.id));
+  return {
+    added: withoutMoved(unrecorded, vanished),
+    inNewFiles: unrecorded.filter((member) => !vanished.some((id) => originOf(id).file === member.file)),
+  };
+}
+
+function newCopies(group, baseline, existing) {
+  const { added, inNewFiles } = changesSince(recordedCounterpart(group, baseline, existing), group);
+  const rank = (candidate, member) => [
+    differingReferences(candidate, member).length > 0 ? 1 : 0,
+    added.includes(candidate) ? 1 : 0,
+    zoneOf(candidate.file) === CONTRACTS ? 0 : 1,
+    candidate.id,
+  ].join(":");
+  const replaces = (candidate, member) => canImport(member, candidate) && (!canImport(candidate, member) || rank(candidate, member) < rank(member, candidate));
+  const helperFor = (member) => group.filter((candidate) => replaces(candidate, member)).toSorted((left, right) => (rank(left, member) < rank(right, member) ? -1 : 1))[0];
+  const firstHelper = inNewFiles.find((member) => group.every((other) => other === member || replaces(member, other)));
+  const copies = added.filter((member) => member !== firstHelper).map((copy) => ({ copy, helper: helperFor(copy) }));
+  const isLeftBehind = ({ copy, helper }) => copy.inline && helper === firstHelper;
+  return {
+    leftBehind: copies.filter(isLeftBehind),
+    rewritten: copies.filter((entry) => !isLeftBehind(entry)),
+  };
 }
 
 function sharedHome(members) {
   const zones = [...new Set(members.map((member) => zoneOf(member.file)))];
   if (zones.includes("scripts")) return "scripts";
   if (isTestFile(members[0].file)) return zones.length === 1 && zones[0] !== "tests" ? `${zones[0]}/tests/helpers` : "tests/helpers";
-  if (zones.length > 1) return `${CONTRACTS}/src`;
-  return zones[0] === "apps/client" ? "apps/client/app" : `${zones[0]}/src`;
-}
-
-function helperRank(helper) {
-  return [zoneOf(helper.file) === CONTRACTS ? 0 : 1, isTestFile(helper.file) ? 1 : 0, helper.id].join(":");
+  const home = zones.find((candidate) => zones.every((zone) => zone === candidate || REACHABLE_ZONES[zone]?.includes(candidate)));
+  if (home) return home === "apps/client" ? "apps/client/app" : `${home}/src`;
+  const missing = zones.filter((zone) => zone !== CONTRACTS && !REACHABLE_ZONES[zone]?.includes(CONTRACTS));
+  return `${CONTRACTS}/src${missing.length > 0 ? `（${missing.join("、")} の package.json に @minori/contracts の依存を足す）` : ""}`;
 }
 
 function describe(member) {
-  return member.inline ? `${member.file}:${member.line} ${member.name} の中の式` : `${member.file}:${member.line} ${member.name}`;
+  return `${member.file}:${member.line} ${member.name}${member.inline ? " の中の式" : ""}`;
 }
 
-function sharedHelperFor(member, group) {
-  return group.filter((candidate) => canImport(member, candidate)).toSorted((left, right) => (helperRank(left) < helperRank(right) ? -1 : 1))[0];
+function explain({ copy, helper }, group) {
+  const original = helper ?? group.find((candidate) => candidate !== copy);
+  const place = `${original.file}:${original.line} の ${original.name}`;
+  const differing = differingReferences(original, copy);
+  if (differing.length > 0) {
+    return `${describe(copy)} は ${place} と形が同じで、参照先だけが違う（${differing.join("、")}）。違う所を引数にして1つにまとめ、${sharedHome(group)} に置いて全部の箇所から使う。そのまま ${original.name} に置き換えると結果が変わる。`;
+  }
+  if (!helper) return `${describe(copy)} は ${place} と同じ処理を別に書いている。1つにまとめて ${sharedHome(group)} に置き、export して全部の箇所から使う。${baselinePath} には足さない。`;
+  const entry = zoneOf(copy.file) !== zoneOf(original.file) && zoneOf(original.file).startsWith("packages/") ? `（${zoneOf(original.file)}/src/index.ts から出ていなければ export を足す）` : "";
+  return `${describe(copy)} は ${place} と同じ処理を別に書いている。${original.name} を import して使う${entry}。${baselinePath} には足さない。`;
 }
 
-function isFirstSharedHelper(member, group) {
-  return sharedHelperFor(member, group) === undefined && group.every((other) => other === member || canImport(other, member));
-}
-
-export function newCopies(group, baseline) {
-  const [added] = [group, ...baseline.map((ids) => group.filter((member) => !ids.includes(member.id)))].toSorted((left, right) => left.length - right.length);
-  const arrived = added.filter((member) => isFirstSharedHelper(member, group));
-  return added.filter((member) => !arrived.includes(member) && !(member.inline && arrived.includes(sharedHelperFor(member, group))));
-}
-
-function explainCopies(group, copies) {
-  const targets = new Map(copies.map((copy) => [copy, sharedHelperFor(copy, group)]));
-  const isTarget = (copy) => [...targets.values()].includes(copy) && !(targets.get(copy) && helperRank(targets.get(copy)) < helperRank(copy));
-  return copies.filter((copy) => !isTarget(copy)).map((copy) => {
-    const helper = targets.get(copy);
-    if (helper) return `${describe(copy)} は ${helper.file}:${helper.line} の ${helper.name} と同じ処理を別に書いている。${helper.name} を import して使う。${baselinePath} には足さない。`;
-    const other = group.find((candidate) => candidate !== copy);
-    return `${describe(copy)} は ${other.file}:${other.line} の ${other.name} と同じ処理を別に書いている。1つにまとめて ${sharedHome(group)} に置き、export して全部の箇所から使う。${baselinePath} には足さない。`;
-  });
-}
-
-export function parseBaseline(baseline) {
+function parseBaseline(text) {
+  let baseline;
+  try {
+    baseline = JSON.parse(text);
+  } catch (cause) {
+    throw new Error(`${baselinePath} を JSON として読めない（${cause.message}）。競合の印が残っていれば、片方の版に戻してから ${syncCommand} を実行する。`, { cause });
+  }
   const groups = baseline?.groups;
   if (!Array.isArray(groups)) throw new Error(`${baselinePath} は {"groups": [["ファイル#名前", …], …]} にする。`);
   for (const ids of groups) {
@@ -386,28 +311,33 @@ export function parseBaseline(baseline) {
   return groups;
 }
 
-export function renderBaseline(groups) {
+function renderBaseline(groups) {
   const sorted = groups.map((group) => group.map((member) => member.id).toSorted()).toSorted((left, right) => (left.join() < right.join() ? -1 : 1));
   return `${JSON.stringify({ groups: sorted }, null, 2)}\n`;
 }
 
-function sourceFiles(root) {
-  const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...SCOPE], { cwd: root, encoding: "utf8" });
-  if (listed.status !== 0) throw new Error(`対象のファイルを git ls-files で集められなかった: ${listed.stderr.trim()}`);
-  const files = [...new Set(listed.stdout.split("\0"))].filter((file) => SOURCE_FILE.test(file) && !SKIPPED_FILE.test(file) && existsSync(path.join(root, file)));
-  if (files.length === 0) throw new Error(`対象のファイルが1つもない（${SCOPE.join("、")}）。`);
-  return files.toSorted();
+function explainDrift(groups, baseline) {
+  const current = new Set(groups.flat().map((member) => member.id));
+  const recorded = new Set(baseline.flat());
+  const gone = [...recorded].filter((id) => !current.has(id));
+  const arrived = [...current].filter((id) => !recorded.has(id));
+  return `一覧が今の重複と違う（消えた: ${gone.join("、") || "なし"}。現れた: ${arrived.join("、") || "なし"}）。重複を直した、移動・改名した、共有の補助関数を新しく作ったときは、${syncCommand} で ${baselinePath} をそろえる。`;
 }
 
 export function check(root = repositoryRoot) {
-  const units = sourceFiles(root).flatMap((file) => helperUnits(file, readFileSync(path.join(root, file), "utf8")));
-  const groups = duplicateGroups(units);
+  const files = repositoryFiles(root, SCOPE).filter((file) => SOURCE_FILE.test(file) && !SKIPPED_FILE.test(file));
+  if (files.length === 0) throw new Error(`対象のファイルが1つもない（${SCOPE.join("、")}）。`);
+  const units = files.flatMap((file) => helperUnits(file, readFileSync(path.join(root, file), "utf8")));
   const recorded = readFileSync(path.join(root, baselinePath), "utf8");
-  const baseline = parseBaseline(JSON.parse(recorded));
-  const added = groups.flatMap((group) => explainCopies(group, newCopies(group, baseline)));
+  const baseline = parseBaseline(recorded);
+  const groups = duplicateGroups(units);
+  const existing = new Set(units.map((unit) => unit.id));
+  const found = groups.map((group) => ({ group, ...newCopies(group, baseline, existing) }));
+  const added = found.flatMap(({ group, rewritten }) => rewritten.map((entry) => explain(entry, group)));
+  const leftBehind = found.flatMap((entry) => entry.leftBehind.map(({ copy, helper }) => `${describe(copy)} は、新しい共有の補助関数 ${helper.name} に置き換えられる。`));
   const rendered = renderBaseline(groups);
-  const stale = added.length === 0 && rendered !== recorded ? [`一覧が今の重複と違う（重複が減った、または共有の補助関数が新しくできた）。${syncCommand} で ${baselinePath} をそろえる。`] : [];
-  return { units, groups, added, rendered, problems: [...added, ...stale] };
+  const drift = added.length === 0 && rendered !== recorded ? [explainDrift(groups, baseline)] : [];
+  return { units, groups, added, leftBehind, rendered, problems: [...added, ...drift] };
 }
 
 export function run(argv, { root = repositoryRoot, log = console.log, error = console.error } = {}) {
@@ -418,6 +348,7 @@ export function run(argv, { root = repositoryRoot, log = console.log, error = co
   }
   const result = check(root);
   log(`duplicate-helpers: 同じ処理の組 ${result.groups.length} 件、新しい重複 ${result.added.length} 件。`);
+  for (const copy of result.leftBehind) log(`・${copy}`);
   const problems = mode === "--sync" ? result.added : result.problems;
   for (const problem of problems) error(`✖ ${problem}`);
   if (problems.length > 0) return 1;

@@ -263,7 +263,7 @@
 | 2026-12-17 | HIRANO-641 | guard-misses-equivalent-forms | Release の守りが capacitor.config.json を行単位の grep で調べ、url を最後に置いた allowNavigation つきの server や plugins 側の url で通った（Opus のレビュー）。JSON として読んで server 全体を完全一致で比べ、悪例を試験に足した | ルール化 HIRANO-641 |
 | 2026-12-17 | HIRANO-641 | absent-config-passes | 同期していない clone では capacitor.config.json が無く、Release の守りが素通りした（Opus のレビュー）。無ければ失敗させ、試験を足した | 記録 |
 | 2026-12-17 | HIRANO-641 | weakened-release-guard | Release の守りを緩めて開発環境を読む build を通し、外部配布での取り違えを手順書の目視に任せた（thermos の2本と Opus のレビュー）。専用の TestFlightInternal 構成に分け、Release は server を拒否したままにした | 記録 |
-| 2026-12-17 | #439 | duplicated-ast-helpers | 一時追加枠が有効かの SQL 述語を5か所、原価の割合計算を3か所、運営操作の流れ（確認・書込・監査・拒否理由）を停止・再開と一時追加枠で別々に書いていた（thermos の保守性担当）。述語と計算を quota-grants/store.ts に、運営操作を runOperatorChange に一本化した（HIRANO-729 の検査で見つかるのは有無を調べる関数の写し。SQL の述語と操作の流れは見つからない） | ルール化 HIRANO-729 |
+| 2026-12-17 | #439 | duplicated-ast-helpers | 一時追加枠が有効かの SQL 述語を5か所、原価の割合計算を3か所、運営操作の流れ（確認・書込・監査・拒否理由）を停止・再開と一時追加枠で別々に書いていた（thermos の保守性担当）。述語と計算を quota-grants/store.ts に、運営操作を runOperatorChange に一本化した（HIRANO-729 の検査で見つかるのは有無を調べる関数の写し。SQL の述語・割合の計算・操作の流れは見つからない） | ルール化 HIRANO-729 |
 | 2026-12-17 | #439 | invariant-counted-differently | 照合がその月に重なった一時追加枠の合計を上限に足し、受付の判定（その時点で有効な枠）より緩く本当の上限超えを見逃しえた（thermos と Opus のレビュー）。同時に有効だった合計の最大値に直し、試験を足した | 文章のみ: どの不変条件を別の経路で数え直すべきかは業務の判断が要り、静的に見つけられない。新しい経路はアプリの条件を写した試験で確かめる |
 | 2026-12-17 | #439 | thin-change-record | 一時追加枠の付与・取消の監査に枠の ID・回数・期限がなく、同じ App の2件のどちらを取り消したか監査だけで追えなかった（thermos と Opus のレビュー）。監査に列を足し、CHECK で必須にした | 記録 |
 | 2026-12-17 | #439 | untested-branch | 月をまたぐ枠、期限の最後の瞬間、運営者以外の取消、書き込みの直前に運営者でなくなった場合を試験していなかった（Opus のレビュー）。試験を足した | ルール化待ち HIRANO-717 |
@@ -396,6 +396,11 @@
 | 2026-12-28 | HIRANO-797 | lenient-cli-args | harness-check の --baseline の値を忘れると、理由ではなく TypeError のスタックを出した（Opus のレビュー）。値がない・空なら理由を出して終了コード 1 にし、試験を足した | 文章のみ: harness-check は値の数が違うモードを自前で読む単体のファイルで、引数の読み方を一律に検査できない。新しい CLI は node:util の parseArgs を strict で使う |
 | 2026-12-28 | HIRANO-797 | untested-branch | 文書に書いた「--self-test は baseline を読まない」「壊れた baseline を書き換えない」と、正しい baseline を拒まないこと（空、adopted なし、件数 0）に試験がなく、変異を入れても通った（Opus の2回のレビュー）。全モードの試験と受け入れる側の試験を足し、変異で落ちることを確かめた | ルール化待ち HIRANO-717 |
 | 2026-12-28 | HIRANO-797 | allowance-kind-mismatch | 設定から "baseline": "text" を外すと、残った本文の記録と件数の比較が常に偽になり、違反を足しても合格した（Opus の2回目のレビュー）。本文の記録は合計を上限にして比べる | 一回限り |
+| 2026-12-28 | HIRANO-729 | rule-message-misdirects | 重複の検査が、参照する定数や関数だけが違う大きい関数を「同じ処理」と呼び、置き換えると判定が変わる import を勧めた（thermos 2本と Opus のレビュー）。違う参照先の名前を並べて「引数にしてまとめる」と出す文に分け、悪い例の試験を足した。案内文の分岐に試験が届いていなかったのが見逃した理由 | ルール化待ち HIRANO-717 |
+| 2026-12-28 | HIRANO-729 | guard-misses-equivalent-forms | 重複の検査が、内側の変数名の使い回し、省略可の印、まとめて export した補助関数、同じ行の2つ目の写しを見逃した（thermos のバグ担当のレビュー）。宣言ごとに番号を振る形に直し、悪い例に足した | ルール化待ち HIRANO-737 |
+| 2026-12-28 | HIRANO-729 | untested-branch | 重複の検査の案内文、import できる範囲、書き方の違いをそろえる処理に試験がなく、変異58個のうち15個が試験をすり抜けた（Opus と thermos の保守性担当のレビュー）。試験を30件から47件に増やし、変異89個がすべて落ちることを確かめた | ルール化待ち HIRANO-717 |
+| 2026-12-28 | HIRANO-729 | duplicated-ast-helpers | 重複の検査そのものが、req-trace と同じファイルの集め方を書き直した（thermos の保守性担当のレビュー）。scripts/repository-files.mjs に1つにした（関数の一部だけの写しなので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
+| 2026-12-28 | HIRANO-729 | docs-contradicts-check | 重複の検査の説明に、大きい関数では参照先の名前の違いも無視すること、移動・改名の扱い、見つからない形の一部が書かれていなかった（レビュー3本）。docs/verification.md を実装に合わせた | ルール化待ち HIRANO-727 |
 
 ## 集計できていない範囲
 

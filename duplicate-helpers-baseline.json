@@ -297,6 +297,10 @@
       "apps/api/tests/ai-input-dispatch-retention.test.mjs#state"
     ],
     [
+      "apps/api/tests/ai-dispatch-worker.test.mjs#wrapStatement",
+      "apps/api/tests/ai-input-dispatch-retention.test.mjs#wrapStatement"
+    ],
+    [
       "apps/api/tests/ai-input-dispatch-retention.test.mjs#applyMigrations",
       "apps/api/tests/ai-input-retention.test.mjs#applyMigrations",
       "apps/api/tests/files-durable-retry.test.mjs#applyMigrations",
@@ -501,10 +505,6 @@
       "packages/contracts/src/nurie.ts#nurieInputToWire"
     ],
     [
-      "apps/client/app/platform/use-keyed-subscription.ts#useKeyedLayoutSubscription",
-      "apps/client/app/platform/use-keyed-subscription.ts#useKeyedSubscription"
-    ],
-    [
       "apps/client/app/routes/geki.tsx#GekiGardenMessage",
       "apps/client/app/routes/illust.tsx#IllustGardenMessage",
       "apps/client/app/routes/nurie.tsx#NurieGardenMessage",
@@ -571,12 +571,6 @@
       "packages/contracts/src/usage.ts#isOrganizationUsage（式）"
     ],
     [
-      "packages/db/tests/migrations.test.mjs#packageRoot",
-      "scripts/build-fonts.mjs#ROOT",
-      "scripts/feature-map.mjs#repositoryRoot",
-      "scripts/mistakes-check.mjs#repositoryRoot"
-    ],
-    [
       "packages/db/tests/migrations.test.mjs#packageRoot（式）",
       "scripts/build-fonts.mjs#ROOT（式）",
       "scripts/feature-map.mjs#repositoryRoot（式）",
@@ -600,6 +594,10 @@
     [
       "scripts/copy-orphans.mjs#normalize",
       "scripts/feature-map.mjs#collapse"
+    ],
+    [
+      "scripts/core6-eval/harness.mjs#object",
+      "scripts/harness-check.mjs#isKeyed"
     ],
     [
       "scripts/feature-map.mjs#cell",
