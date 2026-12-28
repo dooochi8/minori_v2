@@ -1,4 +1,5 @@
 import type { Core6FeatureId } from "./features.js";
+import { isNonNegativeInteger, isPositiveInteger } from "./integer.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 
 export const COST_STOPPED_FEATURE_IDS = ["illust", "nurie"] as const satisfies readonly Core6FeatureId[];
@@ -59,14 +60,6 @@ function isLineAmount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= COST_LINE_MIN_JPY && value <= COST_LINE_MAX_JPY;
 }
 
-function isVersion(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-}
-
 function isReached(value: unknown): value is CostLineReached | null {
   return value === null || isOneOf(COST_LINES_REACHED, value);
 }
@@ -82,7 +75,7 @@ export type CostLinesChangeDecoding =
 export function decodeCostLinesChange(value: unknown): CostLinesChangeDecoding {
   if (
     !isRecord(value) || !hasExactKeys(value, ["warning_jpy", "stop_jpy", "expected_version"]) ||
-    typeof value.warning_jpy !== "number" || typeof value.stop_jpy !== "number" || !isVersion(value.expected_version)
+    typeof value.warning_jpy !== "number" || typeof value.stop_jpy !== "number" || !isNonNegativeInteger(value.expected_version)
   ) return { ok: false, code: "INVALID_REQUEST" };
   const lines = parseCostLines(value.warning_jpy, value.stop_jpy);
   return lines === null
@@ -93,12 +86,12 @@ export function decodeCostLinesChange(value: unknown): CostLinesChangeDecoding {
 export function decodeChangedCostLines(value: unknown): ChangedCostLines | null {
   if (!isRecord(value) || !hasExactKeys(value, ["warning_jpy", "stop_jpy", "version"])) return null;
   const lines = parseCostLines(value.warning_jpy, value.stop_jpy);
-  return lines !== null && isVersion(value.version) && value.version >= 1 ? { ...lines, version: value.version } : null;
+  return lines !== null && isPositiveInteger(value.version) ? { ...lines, version: value.version } : null;
 }
 
 export function isOrganizationCostLines(value: unknown): value is OrganizationCostLines {
   return isRecord(value) && hasExactKeys(value, ["warning_jpy", "stop_jpy", "version", "reached", "image_reservation_jpy"]) &&
-    parseCostLines(value.warning_jpy, value.stop_jpy) !== null && isVersion(value.version) && isReached(value.reached) &&
+    parseCostLines(value.warning_jpy, value.stop_jpy) !== null && isNonNegativeInteger(value.version) && isReached(value.reached) &&
     (value.image_reservation_jpy === null || isPositiveInteger(value.image_reservation_jpy));
 }
 

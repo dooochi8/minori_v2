@@ -1,5 +1,6 @@
 import {
   isCore6FeatureId,
+  isOneOf,
   isOrganizationAiKeyAttention,
   isOrganizationCostAttention,
   type Core6FeatureId,
@@ -106,7 +107,7 @@ export function gardenGenerationStop(garden: GardenSummary | undefined, featureI
 }
 
 function gardenCostStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): "cost_stopped" | "stop_line_below_one_image" | null {
-  if (!garden?.aiCost.stoppedFeatureIds.some((stopped) => stopped === featureId)) return null;
+  if (garden === undefined || !isOneOf(garden.aiCost.stoppedFeatureIds, featureId)) return null;
   return garden.aiCost.stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
 }
 

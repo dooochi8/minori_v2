@@ -15,7 +15,7 @@ import { mailGenerationNotice, mailKeptEditsLead, mailUnavailableButton } from "
 import { TEXT_RETRY_STORAGE_BLOCKED, textUnavailableCopy } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { attachMailSource, createMailManualEdit, mailAccessLost, mailCopyRevokes, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailKeptEditTargets, rememberMailArtifact, type MailArtifact, type MailKeptEditTargets } from "./generation-model";
-import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailRunNotice } from "./generation-notice";
@@ -564,7 +564,7 @@ export function MailComposeForm({
         <TextRequestRejectionRegion submission={submission} />
         {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
-        {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
+        {editorNeedsSave && readyEditor !== null && !textEditorUnsaved(editorState, editorTarget) ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
         {editorTarget !== null ? <fieldset className="text-draft-editor-frame" disabled={generation.busy}>
           <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
             if (state.target !== editorTarget) return;

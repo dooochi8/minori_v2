@@ -10,6 +10,7 @@ import { featureConfig, imageConfig, organizationId } from "./helpers/ai-worker-
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { ownershipLosses } from "./helpers/ownership-losses.mjs";
 import { providerCostStatement } from "./helpers/provider-cost.mjs";
+import { refusalOf } from "./helpers/refusal.mjs";
 
 const IMAGE_YEN = 50;
 const YEN = 1_000_000;
@@ -172,17 +173,16 @@ test("T-COST-01 額を変えられるのは、その園の園長だけ", async (
   const owner = await garden.addOwner("cost-owner@example.test");
   const outsider = await garden.addOwner("cost-outsider@example.test", OTHER_GARDEN);
   const body = { warning_jpy: 10, stop_jpy: 20, expected_version: 0 };
-  const refusal = async (response) => [response.status, (await response.json()).code];
-  assert.deepEqual(await refusal(await garden.change(undefined, body)), [401, "VERIFIED_SESSION_REQUIRED"]);
-  assert.deepEqual(await refusal(await garden.change(outsider, body)), [404, "ORGANIZATION_NOT_FOUND"]);
+  assert.deepEqual(await refusalOf(await garden.change(undefined, body)), [401, "VERIFIED_SESSION_REQUIRED"]);
+  assert.deepEqual(await refusalOf(await garden.change(outsider, body)), [404, "ORGANIZATION_NOT_FOUND"]);
   const { id: outsiderId } = await garden.database.prepare("SELECT id FROM user WHERE email = 'cost-outsider@example.test'").first();
   await garden.database.batch(gardenMemberStatements(garden.database, { organizationId, userId: outsiderId, role: "admin", now: Date.now() }));
   for (const role of ["admin", "member"]) {
     await garden.database.prepare("UPDATE member SET role = ?1 WHERE organization_id = ?2 AND user_id = ?3").bind(role, organizationId, outsiderId).run();
-    assert.deepEqual(await refusal(await garden.change(outsider, body)), [403, "COST_LINES_OWNER_REQUIRED"], role);
+    assert.deepEqual(await refusalOf(await garden.change(outsider, body)), [403, "COST_LINES_OWNER_REQUIRED"], role);
   }
   await garden.database.prepare("UPDATE organization_states SET status = 'suspended' WHERE organization_id = ?1").bind(organizationId).run();
-  assert.deepEqual(await refusal(await garden.change(owner, body)), [404, "ORGANIZATION_NOT_FOUND"]);
+  assert.deepEqual(await refusalOf(await garden.change(owner, body)), [404, "ORGANIZATION_NOT_FOUND"]);
   assert.deepEqual(await garden.stored(), []);
   assert.deepEqual(await garden.audits(), []);
 });

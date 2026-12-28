@@ -27,6 +27,7 @@ export * from "./labels.js";
 export * from "./home-preferences.js";
 export * from "./run-history.js";
 export * from "./health.js";
+export { isNonNegativeInteger, isPositiveInteger } from "./integer.js";
 export { isOneOf, isRecord } from "./record.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
