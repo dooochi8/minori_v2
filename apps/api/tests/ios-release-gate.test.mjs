@@ -6,37 +6,20 @@ import {
   CURRENT_CONSENT_VERSIONS as consents,
   IOS_APP_BUILD_HEADER,
   IOS_APP_VERSION_HEADER,
+  MAINTENANCE_CODE,
 } from "@minori/contracts";
 import test from "node:test";
 
-import { Miniflare } from "miniflare";
-
 import { createApp } from "../dist/index.js";
-import { applyAllMigrations } from "./helpers/migrations.mjs";
+import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
+import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
 const password = "safe-test-password-773";
 const MINIMUM = "1.2 (30)";
 
-async function createFixture(minimum) {
-  const miniflare = new Miniflare({
-    workers: [{
-      config: {
-        name: "ios-release-gate-test",
-        type: "worker",
-        compatibilityDate: "2026-09-22",
-        compatibilityFlags: ["nodejs_compat"],
-        manifest: {
-          mainModule: "index.js",
-          modulesRoot: process.cwd(),
-          modules: { "index.js": { type: "esm", contents: "export default { fetch() { return new Response('ok') } }" } },
-        },
-        env: { DB: { type: "d1", name: "ios-release-gate-test" } },
-      },
-    }],
-  });
-  const database = await miniflare.getD1Database("DB");
-  await applyAllMigrations(database);
+async function createFixture(t, minimum) {
+  const { database, bucket } = await createMigratedLocalStorage(t, "ios-release-gate");
   const deliveries = [];
   const app = createApp({ sendVerificationEmail: async (delivery) => deliveries.push(delivery) });
   const bindings = {
@@ -45,10 +28,10 @@ async function createFixture(minimum) {
     AUTH_SECRET: "test-only-auth-secret-with-at-least-32-characters",
     AUTH_TRUSTED_ORIGIN: "http://localhost:5173",
     DB: database,
-    FILES: {},
+    FILES: bucket,
     ...(minimum === undefined ? {} : { IOS_MIN_APP_RELEASE: minimum }),
   };
-  return { app, bindings, deliveries, miniflare };
+  return { app, bindings, deliveries };
 }
 
 function request(path, { release, body, cookie } = {}) {
@@ -80,8 +63,7 @@ async function assertSignedOut(response, situation) {
 }
 
 test("下限より古い版は止め、同じ版・新しい版・版なし（Web）は通す", async (t) => {
-  const fixture = await createFixture(MINIMUM);
-  t.after(() => fixture.miniflare.dispose());
+  const fixture = await createFixture(t, MINIMUM);
   const cases = [
     { name: "下限より古い版（build だけ古い）", release: { version: "1.2", build: "29" }, allowed: false },
     { name: "下限より古い版（version が古い）", release: { version: "1.1.9", build: "999" }, allowed: false },
@@ -99,8 +81,7 @@ test("下限より古い版は止め、同じ版・新しい版・版なし（We
 });
 
 test("版の見出しが片方だけ・形が違うときは古い版と同じく止める", async (t) => {
-  const fixture = await createFixture(MINIMUM);
-  t.after(() => fixture.miniflare.dispose());
+  const fixture = await createFixture(t, MINIMUM);
   for (const release of [
     { version: "1.2" },
     { build: "30" },
@@ -118,43 +99,48 @@ test("版の見出しが片方だけ・形が違うときは古い版と同じ�
 });
 
 test("下限が未設定なら古い版も止めない", async (t) => {
-  const fixture = await createFixture(undefined);
-  t.after(() => fixture.miniflare.dispose());
+  const fixture = await createFixture(t, undefined);
   await assertSignedOut(await send(fixture, "/api/auth/get-session", { release: { version: "0.1", build: "1" } }), "古い版");
   await assertSignedOut(await send(fixture, "/api/auth/get-session", { release: { version: "x" } }), "形の違う版");
   await assertSignedOut(await send(fixture, "/api/auth/get-session"), "版なし");
 });
 
 test("下限が空文字なら未設定と同じく止めない", async (t) => {
-  const fixture = await createFixture("");
-  t.after(() => fixture.miniflare.dispose());
+  const fixture = await createFixture(t, "");
   await assertSignedOut(await send(fixture, "/api/auth/get-session", { release: { version: "0.1", build: "1" } }), "古い版");
 });
 
 test("下限の形が違うときは版に関係なく 503 で止め、health だけは答える", async (t) => {
   for (const minimum of ["1.2", "1.2(30)", "1.2 (0)", "latest", "1.2 (30) "]) {
-    const fixture = await createFixture(minimum);
-    t.after(() => fixture.miniflare.dispose());
+    const fixture = await createFixture(t, minimum);
     for (const release of [undefined, { version: "9.9", build: "999" }]) {
       const response = await send(fixture, "/api/auth/get-session", { release });
       assert.equal(response.status, 503, `${minimum} ${JSON.stringify(release)}`);
       assert.equal((await response.json()).code, APP_RELEASE_POLICY_INVALID_CODE);
     }
-    const health = await send(fixture, "/api/health", { release: { version: "0.1", build: "1" } });
+    const health = await withSetTimeoutHeld(t, () => send(fixture, "/api/health", { release: { version: "0.1", build: "1" } }));
     assert.equal(health.status, 200, minimum);
+    assert.deepEqual((await health.json()).checks, { database: "ok", files: "ok" }, minimum);
   }
 });
 
+test("復旧作業で止めているあいだは、古い版にも更新の案内でなくメンテナンスの 503 を返す", async (t) => {
+  const fixture = await createFixture(t, MINIMUM);
+  const maintenance = { ...fixture, bindings: { ...fixture.bindings, MAINTENANCE_MODE: "on" } };
+  const response = await send(maintenance, "/api/auth/get-session", { release: { version: "1.2", build: "29" } });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, MAINTENANCE_CODE);
+});
+
 test("health は下限より古い版にも答える", async (t) => {
-  const fixture = await createFixture(MINIMUM);
-  t.after(() => fixture.miniflare.dispose());
-  const response = await send(fixture, "/api/health", { release: { version: "1.0", build: "1" } });
+  const fixture = await createFixture(t, MINIMUM);
+  const response = await withSetTimeoutHeld(t, () => send(fixture, "/api/health", { release: { version: "1.0", build: "1" } }));
   assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).checks, { database: "ok", files: "ok" });
 });
 
 test("ログイン済みでも古い版はログイン・Session・/api/v1 のすべてで止まり、更新した版では続けて使える", async (t) => {
-  const fixture = await createFixture(MINIMUM);
-  t.after(() => fixture.miniflare.dispose());
+  const fixture = await createFixture(t, MINIMUM);
   const email = "ios-release773@example.test";
   const current = { version: "1.2", build: "30" };
   const stale = { version: "1.2", build: "29" };

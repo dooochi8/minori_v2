@@ -8,6 +8,8 @@ const { APP_UPDATE_REQUIRED_CODE, APP_UPDATE_REQUIRED_MESSAGE, isAppUpdateRequir
 const { restoreSession } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const { SessionEntry } = await import("../apps/client/dist/types/app/app-shell.js");
 const { invitationSessionEntry } = await import("../apps/client/dist/types/app/invitations/signed-out.js");
+const { registerPanelFor, showsRegistrationIntro } = await import("../apps/client/dist/types/app/register-panel.js");
+const { sessionRejection } = await import("../apps/client/dist/types/app/organization-http.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
@@ -60,4 +62,14 @@ test("招待画面は更新が要るとき未ログイン向けの案内でな�
     assert.doesNotMatch(html, /id="invitation-title"/u);
     assert.match(html, /TestFlight で minori を更新してください/u);
   }
+});
+
+test("登録画面は update_required を更新の案内の panel にし、登録の説明を出さない", () => {
+  const panel = registerPanelFor({ kind: "update_required" });
+  assert.deepEqual(panel, { kind: "update_required" });
+  assert.equal(showsRegistrationIntro(panel), false);
+});
+
+test("園の通信は update_required の Session を一時的に使えない扱いにする", () => {
+  assert.equal(sessionRejection({ kind: "update_required" }, "user-1"), "unavailable");
 });
