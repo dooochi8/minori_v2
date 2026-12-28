@@ -139,7 +139,7 @@ Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`A
 
 各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
 
-`GEMINI_API_KEY`は秘密情報なので`vars`に書かず、Worker Secret として登録する（本人の操作）：
+この全園共通の Secret は、園ごとのキーに切り替えるときになくす（CR-027、HIRANO-812）。それまでの手順は次のとおり。`GEMINI_API_KEY`は秘密情報なので`vars`に書かず、Worker Secret として登録する（本人の操作）：
 
 ```bash
 pnpm --filter @minori/api exec wrangler secret put GEMINI_API_KEY --config wrangler.dev.jsonc --env development

@@ -38,6 +38,7 @@ test("見出しと件数は狭幅で折り返す", () => {
   assert.match(block(invitationStyles, "\\.invitation-card__heading"), /flex-wrap:\s*wrap/u);
   assert.match(block(invitationStyles, "\\.invitation-card__heading > div"), /min-width:\s*0/u);
   assert.match(block(invitationStyles, "\\.invitation-card h1"), /overflow-wrap:\s*anywhere/u);
+  assert.match(block(invitationStyles, "\\.invitation-card p,\\s*\\.invitation-card li"), /overflow-wrap:\s*anywhere/u);
 });
 
 test("Core6の入力画面で共通の見出し行は狭幅で折り返す", () => {
