@@ -443,6 +443,8 @@
 | 2026-12-28 | HIRANO-814 | docs-claims-unverified-behavior | 04 の受付の説明に429 `ORGANIZATION_COST_STOPPED` が無く、利用状況の文書が読み取り専用のままで、復旧の説明が利用額も戻るように読めた（Opus のレビュー） | ルール化待ち HIRANO-724 |
 | 2026-12-28 | HIRANO-814 | adjacent-suite-skipped | 受付のやり直しと利用状況の新しい欄が、画像の受付の試験1件と既存の drive 2本（usage-empty・usage-recorded）の前提を変えたのに、足したシナリオと関連の試験だけを回して PR を出し、CI で落ちた。画面のコードを変えたら、その画面を `screens` に持つ drive を全部回す | 記録 |
 | 2026-12-28 | HIRANO-814 | copy-assumes-context | 止める額の上限を下げた後、上限いっぱいの園にも「上げるとすぐに作れます」と言い切った（Opus のレビュー）。「次の1枚が収まれば」と条件を書いた | ルール化待ち HIRANO-826 |
+| 2026-12-28 | #528 | speculative-scaffolding | 最小導入の PR に、今の対象では使わない試験43ファイル分の読み替えとその検査まで入れていた。対象の2ファイルに要る分だけに減らし、判定が変わらないことを確かめた（Opus のレビュー） | 記録 |
+| 2026-12-28 | #528 | docs-claims-unverified-behavior | 道具の戻し方を「2つ消すだけ」と書いたが、残る試験が消したファイルを import して落ちた（thermos と Opus のレビュー） | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 

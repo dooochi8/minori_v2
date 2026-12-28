@@ -16,7 +16,7 @@
 | 手順 | `.agents/skills/verify/references/runtime.md` | エージェントが初見で読む起動・証跡・後片付け | — |
 | プロパティテスト | `tests/*-property.test.mjs`、`apps/api/tests/invitation-property.test.mjs` | 重要フローの不変条件をランダムな操作列で検査（[説明](property-testing.md)） | 反例を最小化して表示 |
 | 状態遷移図 | [state-charts/](state-charts/) | 利用者から見たAI実行・オフライン下書き・招待の状態 | 図の状態・辺をコードと照合 |
-| mutation testing | `tools/mutation/`、[mutation-testing.md](mutation-testing.md) | 製品コードを1か所ずつ書き換え、試験が誤りを見つけるかを測る。手動で使い、`pnpm verify` と CI には入れていない | `pnpm --dir tools/mutation check` |
+| mutation testing | `tools/mutation/`、[mutation-testing.md](mutation-testing.md) | 製品コードを1か所ずつ書き換え、試験が誤りを見つけるかを測る。手動で使い、`pnpm verify` と CI には入れていない | 手動（`pnpm --dir tools/mutation mutate`） |
 | モデル検査の提案 | [model-checking.md](model-checking.md) | TLA+ 等の費用対効果と段階（未実装） | — |
 | テスト件数の下限 | `scripts/test-floor.mjs`、`scripts/ci-result.mjs`、`.github/workflows/ci.yml` の CI result | `pnpm test:root`・`test:api`・`test:db` は skip・todo があれば失敗し、CI では件数を job output に書く。CI result が root・API・DB の件数を、取り込み元の `main` で最後に通った CI の artifact `test-counts` と比べ、下回れば失敗する。正当に減らすときはコミットに `Test-Count-Decrease` を書き、人間がラベル `test-count-decrease` を付ける（手順は [verification.md](../verification.md#テスト件数の下限)） | `tests/test-floor.test.mjs`、`tests/ci-result.test.mjs`、`tests/ci-workflow.test.mjs` |
 | エージェント向け文書の棚卸し | [agent-claims.json](agent-claims.json)、`scripts/agent-text-inventory.mjs`（`.artifacts/agent-text-inventory/` に表を書く） | AGENTS.md の文ごとの分類と検査先、文書・スキルのバイト数と静的な到達性 | `tests/agent-rules.test.mjs` |
