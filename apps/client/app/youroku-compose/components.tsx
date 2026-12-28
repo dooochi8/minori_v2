@@ -25,6 +25,7 @@ import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 import { PassingStatus } from "../passing-status";
+import { ComposeCopyStatus } from "../compose-copy-status";
 
 const YOUROKU_FIELD_IDS: Readonly<Record<ComposeScreenField<YourokuInputField>, string>> = {
   grade: "youroku-grade",
@@ -392,7 +393,7 @@ export function YourokuComposeForm({
             </div>
           ))}
 
-          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite"><PassingStatus occurrence={copyState} passing={copyState.kind === "success"}>{copyStateMessage(copyState)}</PassingStatus></p> : null}
+          <ComposeCopyStatus state={copyState} message={copyStateMessage} />
         </section>}
 
         <section className="compose-submit-card" aria-labelledby="youroku-generate-title">

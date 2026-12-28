@@ -478,6 +478,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -576,6 +577,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -797,6 +799,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -1689,6 +1692,21 @@
         "shared-artifact",
         "shared-form",
         "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/compose-copy-status.tsx",
+      "usedBy": [
+        "mail",
+        "seisaku",
         "youroku"
       ],
       "ui": {

@@ -28,6 +28,7 @@ import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccess
 import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 import { PassingStatus } from "../passing-status";
+import { ComposeCopyStatus } from "../compose-copy-status";
 
 const SEISAKU_FIELD_IDS: Readonly<Record<ComposeScreenField<SeisakuInputField>, string>> = {
   source_materials: "seisaku-source-materials",
@@ -492,7 +493,7 @@ export function SeisakuComposeForm({
 
           {draftError !== null ? <p className="form-message form-message--error" role="alert">{TEXT_FIELD_LABELS.seisaku[draftError]}は4096文字以内で入力してください。編集内容は保持しています。</p> : null}
           <p className="compose-privacy">生成前の編集は、生成した下書きへ引き継ぎます。まだ自動保存されていません。</p>
-          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite"><PassingStatus occurrence={copyState} passing={copyState.kind === "success"}>{copyStateMessage(copyState)}</PassingStatus></p> : null}
+          <ComposeCopyStatus state={copyState} message={copyStateMessage} />
         </section>
         ) : null}
 
