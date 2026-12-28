@@ -581,7 +581,7 @@ export function seedSessionStorage(entries) {
   }
 }
 
-export function randomSourceAddress() {
+function randomSourceAddress() {
   return ["10", ...Array.from({ length: 3 }, () => String(randomInt(256)))].join(".");
 }
 

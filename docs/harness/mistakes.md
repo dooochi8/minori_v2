@@ -388,6 +388,9 @@
 | 2026-12-27 | HIRANO-817 | untested-branch | 送信元 IP のヘッダーがない要求の扱いを文書に書いたのに試験がなかった（thermos の保守性担当）。転送ヘッダーを毎回変えても1つの枠で止まる試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-817 | property-options-bypassed | 新しいプロパティが fuzzOptions を使わず、FUZZ_RUNS と FUZZ_SEED が効かなかった（thermos の保守性担当）。使う形にし、500回に増やしても送信元 IP が有効な値のままになるようにした | 記録 |
 | 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う | ルール化待ち HIRANO-729 |
+| 2026-12-28 | HIRANO-818 | vacuous-test | 登録を流量制限から外したのに、同じ IP から20件登録する試験が 202 しか見ず、17件捨てられても通った（thermos の保守性担当）。利用者が20人できたことを数える形にした。修正前に失敗・修正後に通過を確認（登録の除外がないと3人、あると20人） | ルール化待ち HIRANO-767 |
+| 2026-12-28 | HIRANO-818 | docs-claims-unverified-behavior | 文書に「10秒に3回」「入口ごと」と書いたが、実際は10秒あけない限り数え続け、設定の仕上げとログインの6桁コードは同じ枠だった（レビュー3本とも）。数え方を時計を進めて確かめ、書き直した | ルール化待ち HIRANO-724 |
+| 2026-12-28 | HIRANO-818 | duplicated-ast-helpers | 送信元 IP を作る helper を足したのに、前からある試験に同じ式を残した（thermos の保守性担当）。helper に寄せた | ルール化待ち HIRANO-729 |
 
 ## 集計できていない範囲
 

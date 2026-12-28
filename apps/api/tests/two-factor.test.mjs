@@ -111,7 +111,7 @@ const BETTER_AUTH_CHALLENGE_ATTEMPTS = 5;
 const ATTEMPTS_PER_WINDOW = 3;
 const ATTEMPT_WINDOW_MS = 10_000;
 
-async function assertRateLimitedAfterWindow(send, whenAllowed) {
+async function useUpAttemptsThenWait(send, whenAllowed) {
   for (let attempt = 0; attempt < ATTEMPTS_PER_WINDOW; attempt += 1) {
     const response = await send();
     assert.deepEqual([response.status, await errorCode(response)], whenAllowed);
@@ -333,29 +333,35 @@ test("T-AUTH-04 間違いが続くと確認をやり直させ、10回で15分止
 test("同じ IP から続けて確認すると「待つ」案内で止め、10秒たてば同じ手順の続きから進める", async (t) => {
   const fixture = await createFixture(t);
   await fixture.register("wait818@example.test");
-  const source = "203.0.113.80";
   mock.timers.enable({ apis: ["Date"], now: Date.now() });
   t.after(() => mock.timers.reset());
   const { jar } = await fixture.signIn("wait818@example.test");
-  const post = (path, body, cookies = jar) => fixture.call(`/api/auth/two-factor/${path}`, { body, jar: cookies, source });
+  const postFrom = (source, cookies) => (path, body) => fixture.call(`/api/auth/two-factor/${path}`, { body, jar: cookies, source });
+  const post = postFrom("203.0.113.80", jar);
   const wrongPassword = { password: `${password}-wrong` };
 
-  await assertRateLimitedAfterWindow(() => post("enable", wrongPassword), [403, "REAUTHENTICATION_FAILED"]);
+  await useUpAttemptsThenWait(() => post("enable", wrongPassword), [403, "REAUTHENTICATION_FAILED"]);
   const enabled = await post("enable", { password });
   assert.equal(enabled.status, 200);
   const { totpUri, recoveryCodes } = await enabled.json();
   const secret = secretFrom(totpUri);
 
-  await assertRateLimitedAfterWindow(() => post("confirm", { code: wrongCode(secret, Date.now()) }), [401, "TWO_FACTOR_CODE_REJECTED"]);
+  await useUpAttemptsThenWait(() => post("confirm", { code: wrongCode(secret, Date.now()) }), [401, "TWO_FACTOR_CODE_REJECTED"]);
   assert.equal((await post("confirm", { code: totpAt(secret, Date.now()) })).status, 200);
-
-  await assertRateLimitedAfterWindow(() => post("disable", wrongPassword), [403, "REAUTHENTICATION_FAILED"]);
 
   const { jar: challenge, body } = await fixture.signIn("wait818@example.test");
   assert.deepEqual(body, { status: "two_factor_required" });
-  await assertRateLimitedAfterWindow(() => post("verify-totp", { code: wrongCode(secret, Date.now()) }, challenge), [401, "TWO_FACTOR_CODE_REJECTED"]);
-  const verified = await post("verify-recovery-code", { code: recoveryCodes[0] }, challenge);
-  await assertAuthenticated(verified);
+  const answer = postFrom("203.0.113.81", challenge);
+  await useUpAttemptsThenWait(() => answer("verify-totp", { code: wrongCode(secret, Date.now()) }), [401, "TWO_FACTOR_CODE_REJECTED"]);
+  await assertAuthenticated(await answer("verify-totp", { code: totpAt(secret, Date.now() + PERIOD_MS) }));
+
+  const { jar: recoveryChallenge } = await fixture.signIn("wait818@example.test");
+  const answerWithRecovery = postFrom("203.0.113.82", recoveryChallenge);
+  await useUpAttemptsThenWait(() => answerWithRecovery("verify-recovery-code", { code: "zzzzz-00000" }), [401, "TWO_FACTOR_RECOVERY_CODE_REJECTED"]);
+  await assertAuthenticated(await answerWithRecovery("verify-recovery-code", { code: recoveryCodes[0] }));
+
+  await useUpAttemptsThenWait(() => post("disable", wrongPassword), [403, "REAUTHENTICATION_FAILED"]);
+  assert.equal((await post("disable", { password })).status, 200);
 });
 
 test("T-AUTH-04 運営や他人が本人確認なしで解除・秘密の再取得をする経路を公開しない", async (t) => {

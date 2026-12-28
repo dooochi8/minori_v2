@@ -8,6 +8,7 @@ import { fuzzOptions } from "../../../tests/helpers/fuzz-runs.mjs";
 import { startBundledWorker } from "./helpers/bundled-worker.mjs";
 import { applyAllMigrations } from "./helpers/migrations.mjs";
 import { assertAuthenticated } from "./helpers/session-assertions.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const password = "safe-test-password-817";
@@ -143,11 +144,10 @@ const spoofedHeaders = fc.dictionary(
 test("利用者が送る転送ヘッダーを毎回変えても、ログインの制限をすり抜けられない", async (t) => {
   const worker = await deployedWorker(t);
   await worker.createVerifiedUser("spoofed@example.test", "203.0.113.50");
-  let run = 0;
   await fc.assert(
     fc.asyncProperty(fc.array(spoofedHeaders, { minLength: ATTEMPTS_PER_WINDOW + 1, maxLength: ATTEMPTS_PER_WINDOW + 1 }), async (spoofed) => {
-      run += 1;
-      const headersFor = (attempt) => ({ ...spoofed[attempt], "cf-connecting-ip": `10.${(run >> 16) & 255}.${(run >> 8) & 255}.${run & 255}` });
+      const ip = nextSourceAddress();
+      const headersFor = (attempt) => ({ ...spoofed[attempt], "cf-connecting-ip": ip });
       await useUpSignInAttempts(worker, "spoofed@example.test", headersFor);
       const last = await worker.signIn("spoofed@example.test", password, headersFor(ATTEMPTS_PER_WINDOW));
       await assertRateLimited(last, "SIGN_IN_RATE_LIMITED");
