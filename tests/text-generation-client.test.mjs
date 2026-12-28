@@ -7,13 +7,14 @@ import { textSuspensionMessage } from "../apps/client/dist/types/app/text-genera
 
 const scope = { featureId: "mail", userId: "text-user", organizationId: "garden-second" };
 const text = JSON.stringify({ subject: "編集件名", body: "未明示保存の本文\n空白も保持  " });
-function fixture({ suspendedFeatureIds = [] } = {}) {
+const NO_KEY_TROUBLE = { blockedFeatureIds: [], failingProviders: [] };
+function fixture({ suspendedFeatureIds = [], aiKeys = NO_KEY_TROUBLE } = {}) {
   let userId = scope.userId;
   const paths = [];
   const request = async (path, init) => {
     paths.push({ path, init });
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: userId, name: "合成", email: "text@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [] }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [], aiKeys: NO_KEY_TROUBLE }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds, aiKeys }] });
     if (path === "/api/v1/features") return Response.json([{ id: "mail", name: "メール返信", available: true, ui_type: "form" }]);
     return Response.json({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 1, text });
   };
@@ -31,11 +32,14 @@ test("全テキスト項目の上限とescapingをロスレスに保存できる
   assert.deepEqual(decodeTextDraft("mail", text), JSON.parse(text));
 });
 
-test("選んだ園で運営が止めた App は、機能一覧で使えると返っても生成できない扱いにする", async () => {
+test("選んだ園で運営が止めた App とキーが使えない App は、機能一覧で使えると返っても生成できない扱いにする", async () => {
   const open = fixture();
   assert.equal(await createTextClient(scope, open.request).available(), "available");
   const stopped = fixture({ suspendedFeatureIds: ["mail"] });
   assert.equal(await createTextClient(scope, stopped.request).available(), "suspended");
+  const keyless = { blockedFeatureIds: ["mail"], failingProviders: [] };
+  assert.equal(await createTextClient(scope, fixture({ aiKeys: keyless }).request).available(), "ai_key_unavailable");
+  assert.equal(await createTextClient(scope, fixture({ aiKeys: keyless, suspendedFeatureIds: ["mail"] }).request).available(), "suspended", "運営の一時停止を先に伝える");
   const unpublished = fixture();
   const client = createTextClient(scope, (path, init) => path === "/api/v1/features" ? Response.json([{ id: "mail", name: "メール返信", available: false, ui_type: "form" }]) : unpublished.request(path, init));
   assert.equal(await client.available(), "unpublished");

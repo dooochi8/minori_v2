@@ -7,11 +7,12 @@ import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuI
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
+import { AiKeyBlockNotice } from "../ai-keys/block-notice";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import type { GardenState } from "../garden-model";
+import { selectedAiKeyBlock, type GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft, yourokuOversizedField } from "./model";
@@ -213,6 +214,7 @@ export function YourokuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <AiKeyBlockNotice block={selectedAiKeyBlock(gardenState, "youroku")} />
       <form className="compose-form compose-layout" onSubmit={(event) => event.preventDefault()} noValidate>
         <section className="compose-card" aria-labelledby="youroku-input-title">
           <div className="compose-card__heading">

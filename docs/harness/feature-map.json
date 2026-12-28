@@ -25,6 +25,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -162,10 +163,12 @@
         ".agents/skills/verify/features/settings-usage.md"
       ],
       "components": [
+        "apps/client/app/ai-keys/components.tsx",
         "apps/client/app/retention/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -178,6 +181,7 @@
       ],
       "ui": {
         "headings": [
+          "AIのAPIキー",
           "サポート",
           "プロフィール",
           "ログアウト",
@@ -188,10 +192,14 @@
         ],
         "buttons": [
           "もう一度取得する",
-          "やめる"
+          "やめる",
+          "削除する"
         ],
         "labels": [
+          "minoriのパスワード",
+          "のAPIキー",
           "新しい保持期間",
+          "請求先を設定した有料のキーです。無料のキーでは、入力がGoogleの製品の改善に使われ、人が読むことがあります。",
           "表示テーマを選択"
         ],
         "ariaLabels": [],
@@ -455,6 +463,8 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/block-notice.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -547,6 +557,8 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/block-notice.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -619,6 +631,8 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/block-notice.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
@@ -684,6 +698,8 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/block-notice.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
@@ -750,6 +766,8 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/block-notice.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -826,6 +844,8 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/block-notice.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -1396,6 +1416,44 @@
       }
     },
     {
+      "module": "apps/client/app/ai-keys/block-notice.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/ai-keys/copy.ts",
+      "usedBy": [
+        "geki",
+        "home",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "settings",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/ai-result-disclaimer.tsx",
       "usedBy": [
         "geki",
@@ -1934,10 +1992,12 @@
         "headings": [],
         "buttons": [
           "イラストを生成",
+          "イラストを生成（AIの設定が必要）",
           "イラストを生成（一時停止中）",
           "イラストを生成（準備中）",
           "イラストを生成（同意が必要）",
           "ぬりえを生成",
+          "ぬりえを生成（AIの設定が必要）",
           "ぬりえを生成（一時停止中）",
           "ぬりえを生成（準備中）",
           "ぬりえを生成（同意が必要）",

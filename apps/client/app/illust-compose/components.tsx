@@ -7,8 +7,9 @@ import { ImageGenerationResultPanel } from "../image-generation/result-panel";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
+import { AiKeyBlockNotice } from "../ai-keys/block-notice";
 import { GardenSelector } from "../garden-selector";
-import { selectedGardenSuspensions, type GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedAiKeyBlock, selectedGarden, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -39,7 +40,7 @@ export function IllustComposeForm({
   const [check, setCheck] = useState(createIllustCheckState);
   const generation = useImageGeneration({
     featureId: "illust", organizationId: gardenState.selectedGardenId, userId,
-    suspendedFeatureIds: selectedGardenSuspensions(gardenState),
+    gardenStop: gardenFeatureStop(selectedGarden(gardenState), "illust"),
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
   const canRegenerate = generation.action === "regenerate";
@@ -75,6 +76,7 @@ export function IllustComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <AiKeyBlockNotice block={selectedAiKeyBlock(gardenState, "illust")} />
       <div className="compose-layout">
         <form className="compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
           <ImageAvailabilityNotice featureId="illust" availability={generation.availability} onRetry={generation.refreshAvailability} />

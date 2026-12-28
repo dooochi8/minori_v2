@@ -1,4 +1,6 @@
 import { ROLE_LABELS } from "./labels.js";
+import { isCore6FeatureId } from "./feature-manifest.js";
+import type { Core6FeatureId } from "./features.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
@@ -60,6 +62,11 @@ export interface MemberAiKeySettings {
 }
 
 export type AiKeySettings = ManagedAiKeySettings | MemberAiKeySettings;
+
+export interface OrganizationAiKeyAttention {
+  readonly blockedFeatureIds: readonly Core6FeatureId[];
+  readonly failingProviders: readonly AiKeyProvider[];
+}
 
 export type AiKeyErrorCode =
   | "INVALID_REQUEST"
@@ -208,4 +215,13 @@ export function decodeAiKeySettings(value: unknown): AiKeySettings | null {
     typeof canChange !== "boolean" || typeof registrationOpen !== "boolean" || providers === null
   ) return null;
   return { organization_id: organizationId, view: "manager", can_change: canChange, registration_open: registrationOpen, providers };
+}
+
+function isDistinctList<T extends string>(value: unknown, isEntry: (entry: unknown) => entry is T): value is readonly T[] {
+  return Array.isArray(value) && value.every(isEntry) && new Set(value).size === value.length;
+}
+
+export function isOrganizationAiKeyAttention(value: unknown): value is OrganizationAiKeyAttention {
+  return isRecord(value) && hasExactKeys(value, ["blockedFeatureIds", "failingProviders"]) &&
+    isDistinctList(value.blockedFeatureIds, isCore6FeatureId) && isDistinctList(value.failingProviders, isAiKeyProvider);
 }

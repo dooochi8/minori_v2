@@ -11,11 +11,12 @@ import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, se
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
+import { AiKeyBlockNotice } from "../ai-keys/block-notice";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import type { GardenState } from "../garden-model";
+import { selectedAiKeyBlock, type GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createSeisakuCopyController } from "./model";
@@ -316,6 +317,7 @@ export function SeisakuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <AiKeyBlockNotice block={selectedAiKeyBlock(gardenState, "seisaku")} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <section className="compose-card" aria-labelledby="seisaku-input-title">
           <div className="compose-card__heading">

@@ -46,6 +46,7 @@ import {
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createAiKeysRouter, type AiKeysRouterOptions } from "./transport/ai-keys/router.js";
+import type { FeatureKeyProviders } from "./domain/ai-keys/attention.js";
 import type { PasswordVerification } from "./domain/ai-keys/service.js";
 import { createClientErrorsRouter, type ClientErrorsRouterOptions } from "./transport/client-errors/router.js";
 import { createConsentRouter } from "./transport/consent/router.js";
@@ -85,6 +86,7 @@ import { createR2FileUploadDependencies } from "./transport/files/upload-depende
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
 import { createAiRunCancelRouter, createAiRunHistoryRouter, createAiRunRouter, type AiRunHistoryAuthorizationInput } from "./transport/ai-runs/router.js";
+import { requiredAiKeyProvider } from "./domain/ai/provider-keys.js";
 import { createDurableRunCancellation } from "./domain/ai/run-cancellation.js";
 import { createDurableAiRunHistoryRepository, createDurableAiRunReadRepository } from "./transport/ai-runs/durable-repository.js";
 import { createDurableAiRunHistoryEntryRepository } from "./transport/ai-runs/durable-history-entry.js";
@@ -207,6 +209,14 @@ function publishedAcceptance(
   }
   if (Object.keys(features).length === 0) return undefined;
   return { ...config, features };
+}
+
+function acceptedFeatureKeyProviders(acceptance: AiAcceptanceServerConfig | undefined): FeatureKeyProviders {
+  const accepted = Object.entries(acceptance?.features ?? {}).flatMap(([featureId, { providerId }]) => {
+    const keyProvider = requiredAiKeyProvider(providerId);
+    return keyProvider === null ? [] : [[featureId, keyProvider] as const];
+  });
+  return Object.fromEntries(accepted);
 }
 
 function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>) {
@@ -700,7 +710,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   }));
   app.route("/api/v1", createClientErrorsRouter({ ...services.clientErrors, ...serviceBoundary }));
   app.use("/api/v1/*", createConsentGate(getVerifiedSession));
-  app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
+  app.route("/api/v1", createTenancyRouter({ getVerifiedSession, featureKeyProviders: acceptedFeatureKeyProviders(acceptance) }));
   app.route("/api/v1", createTextDocumentsRouter({
     ...serviceBoundary,
     readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
@@ -882,6 +892,7 @@ function workerAiServices(config: AiWorkerConfig): AppServiceOptions {
 export function createWorker<MailKind extends string>(
   mailDeliveries: Readonly<Record<MailKind, WorkerMailDelivery>>,
   mailKind: (env: CloudflareBindings) => MailKind,
+  services: Pick<AppServiceOptions, "aiKeys"> = {},
 ): ExportedHandler<CloudflareBindings> {
   const apps = new Map<string, ReturnType<typeof createApp>>();
   const workerApp = (env: CloudflareBindings) => {
@@ -893,6 +904,7 @@ export function createWorker<MailKind extends string>(
     warnInvalidAiWorkerConfig(ai);
     const mail = mailDeliveries[kind];
     const created = createApp(mail.auth, {
+      ...services,
       ...(mail.invitations === undefined ? {} : { invitations: mail.invitations }),
       ...workerAiServices(ai),
     });

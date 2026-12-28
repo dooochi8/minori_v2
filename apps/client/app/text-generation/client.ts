@@ -1,9 +1,10 @@
 import { decodeTextDraft, TEXT_HTTP_MAX_BYTES, type TextFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
+import { gardenFeatureStop, type GardenFeatureStop } from "../garden-model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 
 export { TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection } from "../organization-http.js";
-export type TextFeatureAvailability = "available" | "unpublished" | "suspended" | "consent_required";
+export type TextFeatureAvailability = "available" | "unpublished" | GardenFeatureStop | "consent_required";
 export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
 export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
@@ -24,8 +25,10 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
       if (answer === null) return "consent_required";
       const { body, garden } = answer;
       if (!Array.isArray(body)) throw new TextClientError("invalid");
-      if (garden.suspendedFeatureIds.includes(scope.featureId)) return "suspended";
-      return body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true) ? "available" : "unpublished";
+      const stop = gardenFeatureStop(garden, scope.featureId);
+      if (stop === "suspended") return stop;
+      const published = body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true);
+      return published ? stop ?? "available" : "unpublished";
     },
     async submit(input: Readonly<Record<string, unknown>>, key: string, parentRunId?: string, signal?: AbortSignal): Promise<string> {
       const path = parentRunId ? `/ai-runs/${pathSegment(parentRunId)}/regenerations` : `/organizations/${pathSegment(scope.organizationId)}/ai-runs`;

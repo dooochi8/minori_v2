@@ -262,10 +262,10 @@ test("職員の園一覧と運営の概要に、止めている App と理由が
   assert.equal((await fixture.change("suspend", { featureId: "youroku" })).status, 200);
   assert.equal((await fixture.change("suspend")).status, 200);
 
-  const listed = await listUserOrganizations(fixture.database, { sessionId: "session-user-a", userId: "user-a" }, NOW);
+  const listed = await listUserOrganizations(fixture.database, { sessionId: "session-user-a", userId: "user-a" }, {}, NOW);
   assert.equal(listed.ok, true);
   assert.deepEqual(listed.organizations.map((organization) => [organization.id, organization.suspendedFeatureIds]), [["garden-a", ["mail", "youroku"]]]);
-  const other = await listUserOrganizations(fixture.database, { sessionId: "session-user-b", userId: "user-b" }, NOW);
+  const other = await listUserOrganizations(fixture.database, { sessionId: "session-user-b", userId: "user-b" }, {}, NOW);
   assert.deepEqual(other.organizations.map((organization) => organization.suspendedFeatureIds), [[]]);
 
   const overview = await fixture.overview();

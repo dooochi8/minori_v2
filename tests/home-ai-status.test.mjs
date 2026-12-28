@@ -6,7 +6,12 @@ import { fetchFeatureAvailability } from "../apps/client/dist/types/app/feature-
 import { homeAiStatus, HOME_APP_READINESS_LABEL } from "../apps/client/dist/types/app/home-ai-status.js";
 
 const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
-const garden = (...suspendedFeatureIds) => ({ kind: "ready", gardens: [{ id: "garden-1", name: "検証園", role: "owner", suspendedFeatureIds }], selectedGardenId: "garden-1" });
+const NO_KEY_TROUBLE = { blockedFeatureIds: [], failingProviders: [] };
+const gardenWith = (overrides) => ({
+  kind: "ready", selectedGardenId: "garden-1",
+  gardens: [{ id: "garden-1", name: "検証園", slug: "kensho", role: "owner", suspendedFeatureIds: [], aiKeys: NO_KEY_TROUBLE, ...overrides }],
+});
+const garden = (...suspendedFeatureIds) => gardenWith({ suspendedFeatureIds });
 const gardenOfKind = (kind) => kind === "failed" ? { kind, message: "取得できません" } : { kind };
 const ALL_RUNNABLE = ["mail", "seisaku", "nurie", "illust", "unlimited", "youroku", "geki"];
 const appsWithInput = AI_APPS.map((app) => ({ ...app, href: app.href ?? `/ai/${app.id}` }));
@@ -14,7 +19,7 @@ const readinessOf = (status) => status.apps.map(({ app, readiness }) => [app.id,
 
 test("カードの札は状態ごとに利用者向けの言葉で出す", () => {
   assert.deepEqual(HOME_APP_READINESS_LABEL, {
-    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", suspended: "一時停止中", garden_required: "園の確認が必要", coming_soon: "準備中",
+    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", suspended: "一時停止中", ai_key_unavailable: "AIの設定が必要", garden_required: "園の確認が必要", coming_soon: "準備中",
   });
 });
 
@@ -54,6 +59,41 @@ test("本番のAppの並びでも、止めたAppがあれば告知の見出し�
   assert.equal(status.notice.title, "この園で一時停止中のAppがあります");
   assert.match(status.notice.body, /^メール返信は、この園では一時的に止めています。/u);
   assert.match(status.notice.body, /準備中で、まだ開けません。$/u);
+});
+
+test("園のキーが無くて使えないAppは名前を挙げ、園長には設定への入口がある告知、ほかの人には園長へ伝える告知にする", () => {
+  const aiKeys = { blockedFeatureIds: ["mail", "geki"], failingProviders: [] };
+  const statusFor = (role) => homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role, aiKeys }));
+  assert.deepEqual(statusFor("owner").notice, {
+    kind: "ai_key_attention",
+    title: "園のAIの設定が必要なAppがあります",
+    body: "メール返信、劇脚本メーカーは、園のAPIキーが未登録か要確認のため、まだ結果を生成できません。",
+  });
+  for (const role of ["admin", "member"]) {
+    assert.deepEqual(statusFor(role).notice, {
+      kind: "generation_pending",
+      title: "園のAIの設定が必要なAppがあります",
+      body: "メール返信、劇脚本メーカーは、園のAIの設定が済んでいないため、まだ結果を生成できません。園長（管理者）に伝えてください。",
+    });
+  }
+  assert.deepEqual(readinessOf(statusFor("owner")).filter(([, readiness]) => readiness !== "generatable"), [["mail", "ai_key_unavailable"], ["geki", "ai_key_unavailable"]]);
+});
+
+test("運営の一時停止と未公開は、キーが無いことより先に伝える", () => {
+  const aiKeys = { blockedFeatureIds: ["mail", "nurie"], failingProviders: [] };
+  const status = homeAiStatus(appsWithInput, ready("mail", "seisaku", "illust", "unlimited", "youroku", "geki"), gardenWith({ suspendedFeatureIds: ["mail"], aiKeys }));
+  assert.deepEqual(readinessOf(status).filter(([, readiness]) => readiness !== "generatable"), [["mail", "suspended"], ["nurie", "input_only"]]);
+  assert.equal(status.notice.kind, "generation_pending");
+});
+
+test("使えるキーでも直近の生成をAI事業者が断っていれば、園長に設定を確かめるよう伝える", () => {
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiKeys: { blockedFeatureIds: [], failingProviders: ["anthropic", "google"] } }));
+  assert.deepEqual(status.notice, {
+    kind: "ai_key_attention",
+    title: "園のAIの設定を確かめてください",
+    body: "ClaudeとGeminiが、AI事業者側の支払いや権限の理由で直近の生成を断りました。",
+  });
+  assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
 });
 
 test("一部だけ生成できるときは、生成できないAppだけを挙げる", () => {

@@ -1,10 +1,10 @@
-import type { Core6FeatureId } from "@minori/contracts";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
+import type { GardenFeatureStop } from "../garden-model.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { imageAvailability, imageDetailFailure, imageGenerationAction, imageGenerationSignal, imageRunGenerating, isTerminalImageRun, submitImageRun,
@@ -41,7 +41,7 @@ export function useImageGeneration(options: {
   readonly featureId: ImageFeatureId;
   readonly organizationId: string;
   readonly userId: string;
-  readonly suspendedFeatureIds: ReadonlySet<Core6FeatureId>;
+  readonly gardenStop: GardenFeatureStop | null;
   readonly onUnauthorized?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
@@ -55,7 +55,7 @@ export function useImageGeneration(options: {
     onUnauthorized: () => onUnauthorized.current?.(),
     onConsentRequired: null,
   });
-  const availability = options.suspendedFeatureIds.has(options.featureId) ? "suspended" : imageAvailability(features.state, features.retrying, options.featureId);
+  const availability = imageAvailability(features.state, features.retrying, options.featureId, options.gardenStop);
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
   const [trackedScope, setTrackedScope] = useState(scope);
   if (trackedScope !== scope) {

@@ -1,7 +1,7 @@
 import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "@minori/contracts";
 
 import { isConsentRequiredCode } from "../api-mutation.js";
-import { selectGarden, type GardenState } from "../garden-model.js";
+import { selectGarden, type GardenFeatureStop, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
@@ -12,7 +12,7 @@ import { runGenerationSignal, type GenerationSignal } from "../generation-done.j
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | "suspended" | "consent_required" | "error";
+export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenFeatureStop | "consent_required" | "error";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
@@ -68,15 +68,16 @@ export function imageGenerationAction(state: ImageGenerationState, runId: string
   return null;
 }
 
-export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId): ImageAvailability {
+export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId, stop: GardenFeatureStop | null): ImageAvailability {
+  if (stop === "suspended") return stop;
   if (features.kind === "loading") return "loading";
   if (retrying) return "retrying";
   if (features.kind === "failed") return "error";
   if (features.kind === "consent_required") return "consent_required";
-  return features.available.has(featureId) ? "available" : "unavailable";
+  return features.available.has(featureId) ? stop ?? "available" : "unavailable";
 }
 
-export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "suspended" | "consent_required" | "error" | "regenerate" | "submit";
+export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | GardenFeatureStop | "consent_required" | "error" | "regenerate" | "submit";
 
 export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
   if (state.busy) return "busy";
@@ -87,6 +88,7 @@ export function imageGenerationSituation(state: Readonly<{ busy: boolean; runChe
       return "checking";
     case "unavailable":
     case "suspended":
+    case "ai_key_unavailable":
     case "consent_required":
     case "error":
       return state.availability;

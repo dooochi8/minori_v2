@@ -4,6 +4,7 @@ import {
   listUserOrganizations,
   type VerifiedTenantSession,
 } from "../../domain/tenancy/organization-service.js";
+import type { FeatureKeyProviders } from "../../domain/ai-keys/attention.js";
 import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
@@ -26,6 +27,7 @@ export interface TenancyRouterOptions {
     request: Request,
     bindings: CloudflareBindings,
   ) => boolean;
+  readonly featureKeyProviders: FeatureKeyProviders;
   readonly now?: () => number;
 }
 
@@ -70,6 +72,7 @@ export function createTenancyRouter(options: TenancyRouterOptions) {
       const listed = await listUserOrganizations(
         context.env.DB,
         verifiedSession,
+        options.featureKeyProviders,
         options.now?.() ?? systemClock.epochMs(),
       );
       if (!listed.ok) {
