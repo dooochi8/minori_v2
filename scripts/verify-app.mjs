@@ -711,6 +711,7 @@ export async function runScenario(name, options) {
       capture,
       run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, ...d1Helpers, note, options, ...checks }),
     });
+    await coverage.finish(page);
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);
@@ -718,7 +719,6 @@ export async function runScenario(name, options) {
   } finally {
     result.finishedAt = new Date().toISOString();
     try {
-      await coverage.finish(page);
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();

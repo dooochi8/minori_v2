@@ -143,9 +143,11 @@ test("CI は試験のジョブを待ちなしで並列に動かし、判定を C
   const job = (name) => jobs.find((candidate) => candidate.name === name).body;
   const judged = names.filter((name) => name !== "result");
   for (const name of judged) {
-    assert.doesNotMatch(job(name), name === "changed-branches" ? /^ {4}if:/mu : /^ {4}(?:needs|if):/mu, `${name} は条件も待ちもなく始める`);
+    assert.doesNotMatch(job(name), /^ {4}if:/mu, `${name} は条件なしで始める`);
     assert.match(job(name), /run: pnpm install --frozen-lockfile/u, name);
   }
+
+  assert.deepEqual(judged.filter((name) => /^ {4}needs:/mu.test(job(name))), ["changed-branches"], "ほかのジョブを待つのは、記録を合わせる changed-branches だけ");
 
   const result = job("result");
   assert.match(result, /name: CI result\n/u);
@@ -227,7 +229,7 @@ test("Drive scenarios は合成モードのシナリオを shard に分けて版
   const total = "${{ strategy.job-total }}";
   assert.ok(drive.startsWith(`    name: Drive scenarios (\${{ matrix.shard }}/${total})\n`), "ジョブ名に shard と、matrix から数えた総数を出す");
   const scenarios = stepBlock(drive, "Drive scenarios");
-  assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}`, NODE_V8_COVERAGE: "${{ runner.temp }}/v8-coverage" }, "総数は matrix から数え、直書きしない");
+  assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}`, NODE_V8_COVERAGE: COVERAGE_DIRECTORY }, "総数は matrix から数え、直書きしない");
   assert.equal(scenarios.fields.run, 'pnpm drive:ci --shard "$DRIVE_SHARD"');
   assert.match(drive, /npm install --global playwright@\d+\.\d+\.\d+\n/u, "Playwright は版を固定する");
   assert.match(drive, /playwright install --with-deps chromium\n/u);

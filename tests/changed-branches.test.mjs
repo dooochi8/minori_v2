@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { run as collectRun } from "../scripts/branch-coverage.mjs";
-import { MINIMUM_PERCENT, changedLines, parseChangedLines, readRecords, renderMissed, run, verdict } from "../scripts/changed-branches.mjs";
+import { CoverageFailure, readRecords } from "../scripts/branch-records.mjs";
+import { MINIMUM_PERCENT, changedLines, parseChangedLines, renderMissed, run, verdict } from "../scripts/changed-branches.mjs";
 
 const IDENTITY = ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
 const script = fileURLToPath(new URL("../scripts/changed-branches.mjs", import.meta.url));
@@ -66,6 +67,16 @@ test("悪い例: else のない if の偽の側と、?? の右の項に届いて
   assert.deepEqual(output.split("\n").slice(2), ["  scripts/greet.mjs:2 ?? の最後の項を調べるとき", "  scripts/greet.mjs:3 if の条件が偽のとき（else なし）"]);
 });
 
+test("悪い例: 前からある早期 return のあとに足した行が、一度も実行されていないことを見つける", (t) => {
+  const old = "export function greet(name) {\n  if (!name) return null;\n  return name;\n}\n";
+  const { write, measure, judge } = repository(t, { "scripts/greet.mjs": old, "tests/greet.test.mjs": greetTest('""') });
+  write("scripts/greet.mjs", old.replace("  return name;", "  undefinedHelper(name);\n  return name;"));
+  measure("tests/greet.test.mjs");
+  const { status, output } = judge();
+  assert.equal(status, 1);
+  assert.deepEqual(output.split("\n").slice(2), ["  scripts/greet.mjs:2 if の条件が偽のとき（else なし）"]);
+});
+
 test("どの試験も読み込まない新しいファイルは、コミットの前でも全部の分岐を届いていないと数える", (t) => {
   const { write, measure, judge } = repository(t, { "scripts/greet.mjs": BASE, "tests/greet.test.mjs": greetTest('"花"') });
   write("scripts/unused.mjs", "export const unused = (a) => (a ? 1 : 2);\n");
@@ -121,6 +132,7 @@ test("記録を取ったあとに変えたファイル、壊れた記録、記�
 test("差分の行番号は、中身が +++ や @@ で始まる行に惑わされない", () => {
   const diff = "diff --git a/scripts/a.mjs b/scripts/a.mjs\n--- a/scripts/a.mjs\n+++ b/scripts/a.mjs\n@@ -1 +1,2 @@\n-x\n+++ b/scripts/fake.mjs\n+@@ -1 +9 @@\n@@ -5,2 +6,0 @@\n-y\n-z\n@@ -9 +9 @@ function f() {\n-p\n+q\n";
   assert.deepEqual([...parseChangedLines(diff)].map(([file, lines]) => [file, [...lines]]), [["scripts/a.mjs", [1, 2, 9]]]);
+  assert.throws(() => parseChangedLines("+++ \"b/scripts/a\\tb.mjs\"\n@@ -0,0 +1 @@\n+1;\n"), (error) => error instanceof CoverageFailure && /差分は読めない/u.test(error.message));
 });
 
 test("変えた行は、分かれた時点の main と比べて数え、main で後から変わった行を含めない", (t) => {

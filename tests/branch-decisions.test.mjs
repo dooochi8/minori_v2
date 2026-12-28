@@ -50,3 +50,27 @@ test("JSX の属性と文字だけの行の変更は、その要素を描く行�
   assert.deepEqual(selected(text, 7), ["3 ?: の条件が真のとき"]);
   assert.deepEqual(selected(text, 2), ["1 関数 V"]);
 });
+
+test("早く抜ける if のあとの文は、抜けなかった側のものと数える", () => {
+  const text = "function f() {\n  if (a) return;\n  b();\n  if (c) { d(); throw e; } else g();\n  h();\n  if (i) j();\n  k();\n}\nif (l) {\n}\nm();\n";
+  assert.deepEqual(selected(text, 3), ["2 if の条件が偽のとき（else なし）"]);
+  assert.deepEqual(selected(text, 5), ["4 else"]);
+  assert.deepEqual(selected(text, 7), ["4 else"]);
+  assert.deepEqual(selected(text, 11), []);
+  assert.deepEqual(selected("for (const a of b) {\n  if (c) continue;\n  d();\n}\nswitch (e) {\n  case 1:\n    if (f) break;\n    g();\n}\n", 3, 8), ["2 if の条件が偽のとき（else なし）", "7 if の条件が偽のとき（else なし）"]);
+});
+
+test("どの種類の分岐でも、中身だけの変更はその行き先を、何行かにわたる見出しの2行目の変更は全部の行き先を選ぶ", () => {
+  const cases = [
+    ["a\n  || b\n  || c(\n    1\n  );", { body: 4, header: 2 }, ["3 || の最後の項を調べるとき"], ["1 || が 1 番目の項で決まるとき", "2 || が 2 番目の項で決まるとき", "3 || の最後の項を調べるとき"]],
+    ["(a\n  && b)\n  ? c(\n    1\n  )\n  : d;", { body: 4, header: 2 }, ["3 ?: の条件が真のとき"], ["3 ?: の条件が真のとき", "6 ?: の条件が偽のとき", "1 && が 1 番目の項で決まるとき", "2 && の最後の項を調べるとき"]],
+    ["a\n  ? b\n  : c(\n    1\n  );", { body: 4, header: 1 }, ["3 ?: の条件が偽のとき"], ["2 ?: の条件が真のとき", "3 ?: の条件が偽のとき"]],
+    ["switch (a) {\n  case b(\n    1\n  ):\n    c();\n}", { body: 5, header: 3 }, ["2 case b(\n    1\n  )"], ["2 case b(\n    1\n  )"]],
+    ["try {\n  a();\n} catch (\n  error\n) {\n  b();\n}", { body: 6, header: 4 }, ["3 catch"], ["3 catch"]],
+    ["for (const a\n  of b) {\n  c();\n}", { body: 3, header: 2 }, ["1 くり返しの本体"], ["1 くり返しの本体"]],
+  ];
+  for (const [text, { body, header }, inBody, inHeader] of cases) {
+    assert.deepEqual(selected(text, body), inBody, text);
+    assert.deepEqual(selected(text, header), inHeader, text);
+  }
+});

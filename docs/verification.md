@@ -19,7 +19,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
 | 単体テスト | 導入済み | `pnpm test` | root 1214、API 795、DB 16 件がすべて成功（2026-12-14 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
 | テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 1214、API 750、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686）。手順は下の「テスト件数の下限」 |
-| 変更した分岐の試験 | 導入済み | CI の Changed branches are tested ジョブ（`node scripts/changed-branches.mjs`。`pnpm verify` には含まれない） | main から分かれたあとに変えた行の分岐のうち、root・API・drive のどれかの試験が実際に通った割合が 90% 未満なら失敗する。90% 以上でも、届いていない分岐はすべて差分の行の注釈とログに出す（HIRANO-717）。範囲と限界は下の「変更した分岐の試験」 |
+| 変更した分岐の試験 | 導入済み | CI の Changed branches are tested ジョブ（`node scripts/changed-branches.mjs`。`pnpm verify` には含まれない） | main から分かれたあとに変えた行の分岐のうち、root・API・drive のどれかの試験が実際に通った割合が 90% 未満なら失敗する。90% 以上でも、届いていない分岐をログに全部出す。差分にも注釈を付ける（GitHub の上限の10件まで。HIRANO-717）。範囲と限界は下の「変更した分岐の試験」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
@@ -32,23 +32,31 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 ### 変更した分岐の試験
 
-指摘の台帳で30回記録された `untested-branch`（足した分岐に試験がない）を、機械で止める検査。
+指摘の台帳で30回を超えて記録された `untested-branch`（足した分岐に試験がない）を、機械で止める検査。
 
-- 数え方：試験を `NODE_V8_COVERAGE` 付きで回し（drive は Chromium の網羅率も取る）、`scripts/branch-coverage.mjs` が suite ごとの記録にまとめる。`scripts/changed-branches.mjs` が記録を合わせ、差分の行にある分岐だけを判定する。分岐は `if`（else がないときの偽の側を含む）、`?:`、`&&`・`||`・`??`、`case`、`catch`、くり返しの本体、関数。条件の行を変えたら行き先の全部を、中身の行だけを変えたらその行き先だけを見る。
+- 数え方：試験を `NODE_V8_COVERAGE` 付きで回し（drive は Chromium の網羅率も取る）、`scripts/branch-coverage.mjs` が suite ごとの記録にまとめる。`scripts/changed-branches.mjs` が記録を合わせ、差分の行にある分岐だけを判定する。分岐は `if`（else がないときの偽の側を含む）、`?:`、`&&`・`||`・`??`、`case`、`catch`、くり返しの本体、関数。条件の行を変えたら行き先の全部を、中身の行だけを変えたらその行き先だけを見る。`return` などで早く抜ける `if` のあとの行は、その `if` の偽の側の中身として見る。
 - 対象：`apps/api/src`、`packages/*/src`、`apps/client/app`、`scripts/**/*.mjs`。変えていないコードの網羅率は問わない。DB tests は、測ったところほかの suite が届かない分岐に1件も届かなかったので記録しない（2026-12-28）。
-- 落ちたら：一覧の分岐に試験を足すか、いらない分岐なら消す。90% を超えていても、一覧に残った分岐は1件ずつ、試験を足すか、足さない理由を PR に書く。基準（`MINIMUM_PERCENT`）を下げて通さない。
-- 手元で確かめる：試験を選んで回してよい。同じ場所に suite の名前を変えて記録を足すと合わせて数える。
+- 落ちたら：一覧の分岐に試験を足すか、いらない分岐なら消す。90% を超えていても、一覧に残った分岐は1件ずつ、試験を足すか、足さない理由を PR に書く。変えた分岐が10件未満なら、1件の漏れで基準を下回る。どうしても試験できない分岐で落ちたら、基準（`MINIMUM_PERCENT`）を下げずに、理由を PR に書いて所有者に判断を仰ぐ。
+- 手元で確かめる：試験を選んで回してよい。同じ場所に suite の名前を変えて記録を足すと合わせて数える。ソースを直したら、必ず `tsc -b` と試験からやり直す（記録は、集計したときのソースと結び付く）。
 
 ```bash
-rm -rf .artifacts/branch-coverage
+rm -rf .artifacts/branch-coverage && pnpm typegen && pnpm exec tsc -b
 NODE_V8_COVERAGE="$PWD/.artifacts/branch-coverage/raw" node --test tests/changed-branches.test.mjs
 node scripts/branch-coverage.mjs root --raw .artifacts/branch-coverage/raw --out .artifacts/branch-coverage/records
 node scripts/changed-branches.mjs --records .artifacts/branch-coverage/records
 ```
 
-- 分かること・分からないこと：見ているのは「試験が通ったか」で、「結果を確かめたか」ではない。値を確かめずに通しただけの分岐も届いたと数える。分岐を消しただけの差分、CSS、`apps/client` の設定ファイル、別ウィンドウで開いた画面、SQL の条件は見ない。
-- V8 の数え方の癖：本体に関数を書いた `for (let …;;)` のあとは、V8 が続きの行を余分に数えるため、同じ関数の後ろにある else のない `if` などの届いていない側を見逃すことがある（2026-12-28 の時点で対象の `for` 55 個のうち3個）。`for…of` では起きない。
-- c8 を入れない理由：c8 も同じ V8 の記録を読むが、V8 は通った回数が周りと同じ範囲を省くため、c8 の表では「else のない `if` の偽の側に一度も行っていない」ことが分からない。分岐を TypeScript の構文木から並べ、V8 の回数を当てる形にした。依存は増えていない。
+- 見ているのは「試験が通ったか」で、「結果を確かめたか」ではない。値を確かめずに通しただけの分岐も届いたと数える。
+- 数えないもの：
+  - 分岐：`?.`、引数と分割代入の既定値、`do…while`、くり返しが0回の側、`default` のない `switch` のどれにも当たらない側、次の `case` に合流する空の `case`（V8 に回数がない）、SQL の条件。
+  - 差分：行を消しただけの変更と、文字列の中も含めて空白だけの変更。
+  - 実行：drive の API サーバー（workerd）が動かしたコード、drive で別ウィンドウに開いた画面。API の分岐は Node で動く API tests が数える。
+- 別のファイルへ移したコードは、変えた行として数える。ファイルごと名前を変えたときは数えない。
+- 届いたと数え過ぎることがある形：
+  - 呼んだ先の例外や終わらない `await` で途中で終わった関数の、`&&`・`||`・`??` の途中の項で決まる側と、else のない `if` の偽の側。V8 は例外で終わった場所を記録しない。`if` のすぐうしろに文があれば、そこまで進んだかを見て、たいていは区別できる。
+  - くり返しの条件の `&&`・`||` のうち、本体を `break` や `return` で途中で抜けたとき。
+- 回数の読み方：V8 は、早く抜ける `if` のうしろの範囲を次の `&&` や `?:` で打ち切り、その先は外側の回数を返す。また、中に関数を書いた `for (let …;;)` のうしろでは、続きの回数を余分に数える。そのため、条件の回数はその場所の値を使わず、V8 が数え直した最後の場所（行き先の始まりか、`if`・くり返し・`switch`・`try` のすぐうしろの文）の値を使う。この読み方は、ランダムに作ったプログラムを別に解釈した答えと照合している。
+- c8 を入れない理由：c8 も同じ V8 の記録を読むが、V8 は通った回数が周りと同じ範囲を省くため、c8 の表では「else のない `if` の偽の側に一度も行っていない」ことが分からない。構文木を使う `ast-v8-to-istanbul` は `if` の偽の側を数えるが、`a && b` で `a` がいつも真だったこと、`catch`、くり返しは分岐として数えない。そこで、分岐を TypeScript の構文木から並べ、V8 の回数を当てる形にした。依存は増えていない。
 
 ### 画面のテスト
 

@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { CoverageFailure, RECORD_VERSION, digest, isMeasured, parseShard, repositoryRoot } from "./branch-coverage.mjs";
+import { isMeasured, repositoryRoot } from "./branch-coverage.mjs";
 import { changedArms, listDecisions } from "./branch-decisions.mjs";
+import { CoverageFailure, reachedIn, readRecords } from "./branch-records.mjs";
 
 export const MINIMUM_PERCENT = 90;
 const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u;
 const NEW_FILE = "+++ b/";
+const QUOTED_FILE = "+++ \"";
 
 function git(root, args) {
   try {
@@ -28,6 +30,8 @@ export function parseChangedLines(diff) {
     else if (line.startsWith(NEW_FILE)) {
       lines = new Set();
       files.set(line.slice(NEW_FILE.length).replace(/\t$/u, ""), lines);
+    } else if (line.startsWith(QUOTED_FILE)) {
+      throw new CoverageFailure(`名前に引用符・バックスラッシュ・制御文字があるファイルの差分は読めない（${line}）。`);
     } else {
       const hunk = HUNK.exec(line);
       if (hunk === null) continue;
@@ -40,48 +44,11 @@ export function parseChangedLines(diff) {
 
 export function changedLines({ root = repositoryRoot, base }) {
   const from = git(root, ["merge-base", base, "HEAD"]).trim();
-  const files = parseChangedLines(git(root, ["diff", "--no-color", "--no-ext-diff", "--diff-filter=d", "--src-prefix=a/", "--dst-prefix=b/", "-U0", "-w", "-M", from, "--"]));
+  const files = parseChangedLines(git(root, ["diff", "--no-color", "--no-ext-diff", "--diff-filter=d", "--src-prefix=a/", "--dst-prefix=b/", "-U0", "--inter-hunk-context=0", "-w", "-M", from, "--"]));
   for (const file of git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean)) {
     if (isMeasured(file)) files.set(file, new Set(Array.from({ length: readFileSync(path.join(root, file), "utf8").split("\n").length }, (_, index) => index + 1)));
   }
   return new Map([...files].filter(([file, lines]) => isMeasured(file) && lines.size > 0));
-}
-
-function readRecord(file) {
-  let record;
-  try {
-    record = JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    throw new CoverageFailure(`${file} を JSON として読めない。${error.message}`);
-  }
-  const shard = typeof record?.shard === "string" ? parseShard(record.shard) : null;
-  if (record?.version !== RECORD_VERSION || typeof record.suite !== "string" || shard === null || typeof record.files !== "object" || record.files === null) {
-    throw new CoverageFailure(`${file} は scripts/branch-coverage.mjs が書いた記録（version ${RECORD_VERSION}）ではない。`);
-  }
-  return { ...record, shard };
-}
-
-export function readRecords(directory, required = []) {
-  const names = existsSync(directory) ? readdirSync(directory).filter((name) => name.endsWith(".json")).toSorted() : [];
-  if (names.length === 0) throw new CoverageFailure(`${directory} に網羅率の記録がない。`);
-  const records = names.map((name) => readRecord(path.join(directory, name)));
-  const suites = Map.groupBy(records, ({ suite }) => suite);
-  const missing = required.filter((suite) => !suites.has(suite));
-  if (missing.length > 0) throw new CoverageFailure(`${missing.join("・")} の網羅率の記録がない。`);
-  for (const [suite, shards] of suites) {
-    const specs = shards.map(({ shard }) => `${shard.index}/${shard.total}`).toSorted();
-    const expected = Array.from({ length: shards[0].shard.total }, (_, index) => `${index + 1}/${shards[0].shard.total}`).toSorted();
-    if (specs.join() !== expected.join()) throw new CoverageFailure(`${suite} の shard の記録がそろわない（あるのは ${specs.join(", ")}）。`);
-  }
-  return records;
-}
-
-function reachedIn(records, file, text) {
-  const current = digest(text);
-  const entries = records.flatMap((record) => (record.files[file] === undefined ? [] : [{ suite: record.suite, ...record.files[file] }]));
-  const stale = entries.find((entry) => entry.digest !== current);
-  if (stale !== undefined) throw new CoverageFailure(`${file} が ${stale.suite} の記録を取ったあとに変わっている。試験を回し直して記録を取り直す。`);
-  return (index) => entries.some(({ reached }) => reached[index] === "1");
 }
 
 export function judgeChanges({ root = repositoryRoot, changes, records }) {
@@ -90,15 +57,10 @@ export function judgeChanges({ root = repositoryRoot, changes, records }) {
   for (const [file, lines] of changes) {
     const text = readFileSync(path.join(root, file), "utf8");
     const decisions = listDecisions(text, file);
-    const firstArm = [];
-    decisions.reduce((sum, { arms }) => {
-      firstArm.push(sum);
-      return sum + arms.length;
-    }, 0);
     const reached = reachedIn(records, file, text);
     for (const { decisionIndex, armIndex, arm } of changedArms(decisions, (line) => lines.has(line))) {
       total += 1;
-      if (!reached(firstArm[decisionIndex] + armIndex)) missed.push({ file, line: arm.line, label: arm.label.replace(/\s+/gu, " ") });
+      if (!reached(decisionIndex, armIndex)) missed.push({ file, line: arm.line, label: arm.label.replace(/\s+/gu, " ") });
     }
   }
   return { total, missed };

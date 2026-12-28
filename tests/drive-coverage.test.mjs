@@ -16,14 +16,14 @@ test("画面のサーバーが配った app の .ts と .tsx だけを、リポ�
   }
 });
 
-test("配られた本文を残し、対象外のコードと本文を読めなかったコードを除く", () => {
+test("配られた本文を残して対象外のコードを除き、本文を読めなかったコードは件数を残す", () => {
   const functions = [{ functionName: "", ranges: [] }];
   const entries = [
     { url: `${webOrigin}/app/a.ts`, source: "1;", functions },
     { url: `${webOrigin}/app/b.ts`, functions },
     { url: `${webOrigin}/@vite/client`, source: "2;", functions },
   ];
-  assert.deepEqual(toRawCoverage(entries, { webOrigin, root }), { result: [{ url: "file:///repo/apps/client/app/a.ts", source: "1;", functions }] });
+  assert.deepEqual(toRawCoverage(entries, { webOrigin, root }), { result: [{ url: "file:///repo/apps/client/app/a.ts", source: "1;", functions }], withoutSource: 1 });
 });
 
 function fakePage(entries) {
@@ -39,12 +39,18 @@ test("画面を移っても記録を続け、シナリオごとのファイル�
   const parent = mkdtempSync(path.join(tmpdir(), "drive-coverage-"));
   t.after(() => rmSync(parent, { recursive: true, force: true }));
   const directory = path.join(parent, "raw");
-  const { page, calls } = fakePage([{ url: `${webOrigin}/app/a.ts`, source: "1;", functions: [] }]);
-  const coverage = createDriveCoverage({ directory, name: "run-1-home", webOrigin, root });
+  const readable = { url: `${webOrigin}/app/a.ts`, source: "1;", functions: [] };
+  const { page, calls } = fakePage([readable, { url: `${webOrigin}/app/b.ts`, functions: [] }]);
+  const lines = [];
+  const coverage = createDriveCoverage({ directory, name: "run-1-home", webOrigin, root, log: (line) => lines.push(line) });
   await coverage.start(page);
   await coverage.finish(page);
   assert.deepEqual(calls, [{ resetOnNavigation: false }]);
   assert.equal(JSON.parse(readFileSync(path.join(directory, "browser-run-1-home.json"), "utf8")).result.length, 1);
+  assert.deepEqual(lines, ["drive-coverage: run-1-home で本文を読めなかった画面のコード 1 件は、届いた分岐を数えられない。"]);
+
+  await createDriveCoverage({ directory, name: "run-2-home", webOrigin, root, log: (line) => lines.push(line) }).finish(fakePage([readable]).page);
+  assert.equal(lines.length, 1);
 });
 
 test("NODE_V8_COVERAGE がないふだんの drive では、ブラウザの記録を始めない", async () => {

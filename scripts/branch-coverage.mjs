@@ -1,40 +1,28 @@
 #!/usr/bin/env node
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { SourceMap } from "node:module";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { listDecisions } from "./branch-decisions.mjs";
+import { matchDecisions } from "./branch-match.mjs";
+import { CoverageFailure, writeRecord } from "./branch-records.mjs";
+import { parseShardSpec } from "./shard-spec.mjs";
 
 export const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
-export const RECORD_VERSION = 1;
-const COMPILED_DIRECTORIES = [
-  { source: "apps/api/src/", compiled: "apps/api/dist/" },
-  { source: "packages/contracts/src/", compiled: "packages/contracts/dist/" },
-  { source: "packages/db/src/", compiled: "packages/db/dist/" },
-  { source: "packages/features/src/", compiled: "packages/features/dist/" },
-  { source: "apps/client/app/", compiled: "apps/client/dist/types/app/" },
+const MEASURED = [/^apps\/api\/src\/.+(?<!\.d)\.tsx?$/u, /^packages\/[^/]+\/src\/.+(?<!\.d)\.tsx?$/u, /^apps\/client\/app\/.+(?<!\.d)\.tsx?$/u, /^scripts\/.+\.mjs$/u];
+const COMPILED = [
+  { compiled: /^(apps\/api|packages\/[^/]+)\/dist\/(.+)\.js$/u, source: "$1/src/$2" },
+  { compiled: /^apps\/client\/dist\/types\/app\/(.+)\.js$/u, source: "apps/client/app/$1" },
 ];
-const PLAIN_DIRECTORIES = ["scripts/"];
-const TYPESCRIPT = /(?<!\.d)\.tsx?$/u;
-const PLAIN_MODULE = /\.mjs$/u;
-const INLINE_SOURCE_MAP = /\/\/# sourceMappingURL=data:application\/json;(?:charset=[\w-]+;)?base64,([A-Za-z0-9+/=]+)\s*$/u;
 const SUITE_NAME = /^[a-z][a-z0-9-]*$/u;
-const SHARD_SPEC = /^([1-9]\d*)\/([1-9]\d*)$/u;
 
-export class CoverageFailure extends Error {}
-
-export function isMeasured(file) {
-  if (PLAIN_DIRECTORIES.some((directory) => file.startsWith(directory))) return PLAIN_MODULE.test(file);
-  return TYPESCRIPT.test(file) && COMPILED_DIRECTORIES.some(({ source }) => file.startsWith(source));
-}
+export const isMeasured = (file) => MEASURED.some((pattern) => pattern.test(file));
 
 export function sourceOf(executed, exists) {
   if (isMeasured(executed)) return executed;
-  const directory = COMPILED_DIRECTORIES.find(({ compiled }) => executed.startsWith(compiled));
-  if (directory === undefined || !executed.endsWith(".js")) return null;
-  const stem = `${directory.source}${executed.slice(directory.compiled.length, -".js".length)}`;
+  const directory = COMPILED.find(({ compiled }) => compiled.test(executed));
+  if (directory === undefined) return null;
+  const stem = executed.replace(directory.compiled, directory.source);
   return [`${stem}.ts`, `${stem}.tsx`].find(exists) ?? null;
 }
 
@@ -61,48 +49,11 @@ export function countAt(functions) {
   };
 }
 
-const sameKinds = (first, second) => first.length === second.length && first.every(({ kind }, index) => kind === second[index].kind);
-
-function inlineSourceLine(text) {
-  const encoded = INLINE_SOURCE_MAP.exec(text);
-  if (encoded === null) return null;
-  const map = new SourceMap(JSON.parse(Buffer.from(encoded[1], "base64").toString("utf8")));
-  const lineStarts = [0, ...Array.from(text.matchAll(/\n/gu), ({ index }) => index + 1)];
-  return (offset) => {
-    const line = lineStarts.findLastIndex((start) => start <= offset);
-    const { originalLine } = map.findEntry(line, offset - lineStarts[line]);
-    return originalLine === undefined ? null : originalLine + 1;
-  };
-}
-
-function keyed(decisions, lineOf) {
-  const seen = new Map();
-  return decisions.map((decision) => {
-    const place = `${lineOf(decision)}:${decision.kind}`;
-    seen.set(place, (seen.get(place) ?? 0) + 1);
-    return [`${place}:${seen.get(place)}`, decision];
-  });
-}
-
-export function matchDecisions(source, executed, { sourceText, executedText }) {
-  if (sameKinds(source, executed)) return executed;
-  const sourceLine = inlineSourceLine(executedText);
-  if (sourceLine === null) return null;
-  const mapped = executed.filter(({ anchor }) => sourceLine(anchor) !== null);
-  if (sameKinds(source, mapped)) return mapped;
-  const byPlace = new Map(keyed(mapped, ({ anchor }) => sourceLine(anchor)));
-  const newlinesBefore = (offset) => sourceText.slice(0, offset).split("\n").length;
-  return keyed(source, ({ anchor }) => newlinesBefore(anchor)).map(([place]) => byPlace.get(place) ?? null);
-}
-
-export const digest = (text) => createHash("sha256").update(text).digest("hex");
-
 function reachedArms(source, matched, functions) {
   const count = countAt(functions);
-  return source.flatMap(({ arms }, index) => arms.map((_, armIndex) => {
-    const arm = matched[index]?.arms[armIndex];
-    return arm !== undefined && count(arm.at) > (arm.minus === null ? 0 : count(arm.minus));
-  }));
+  const total = (offsets) => offsets.reduce((sum, offset) => sum + count(offset), 0);
+  const isReached = ({ from, minus, after }) => total(from) > (minus === null ? 0 : count(minus)) && (after === null || count(after) > 0);
+  return source.map(({ arms }, index) => arms.map((_, armIndex) => matched[index] !== null && isReached(matched[index].arms[armIndex])));
 }
 
 function rawFiles(directory) {
@@ -142,8 +93,8 @@ function matchExecuted(source, file, executed, executedText) {
   if (!source.matches.has(executedText)) {
     const matched = executed === file && executedText === source.text
       ? source.decisions
-      : matchDecisions(source.decisions, listDecisions(executedText, "executed.js"), { sourceText: source.text, executedText });
-    if (matched === null) throw new CoverageFailure(`${executed} の分岐の並びが ${file} と合わない。ビルド結果が古い。pnpm exec tsc -b --force で作り直してから試験を回す。`);
+      : matchDecisions(source.decisions, listDecisions(executedText, "executed.js"), executedText);
+    if (matched === null) throw new CoverageFailure(`${executed} の分岐の並びが ${file} と合わない。ビルド結果が古ければ、pnpm exec tsc -b --force で作り直してから試験を回す。作り直しても出るなら、変換で順番の変わる書き方を scripts/branch-decisions.mjs が知らない。`);
     for (const [index, decision] of matched.entries()) if (decision === null) source.unmatched.add(source.decisions[index]);
     source.matches.set(executedText, matched);
   }
@@ -168,32 +119,11 @@ export function collect({ root = repositoryRoot, raw }) {
       if (file === null || !existsSync(path.join(root, executed))) continue;
       const source = readSource(file);
       const reached = reachedArms(source.decisions, matchExecuted(source, file, executed, servedText ?? textOf(executed)), functions);
-      source.reached = source.reached === null ? reached : source.reached.map((hit, index) => hit || reached[index]);
+      source.reached = source.reached === null ? reached : source.reached.map((arms, index) => arms.map((hit, armIndex) => hit || reached[index][armIndex]));
       files.set(file, source);
     }
   }
   return { files, unreadable };
-}
-
-const encodeReached = (reached) => reached.map((hit) => (hit ? "1" : "0")).join("");
-
-export function toRecord({ suite, shard }, files) {
-  return {
-    version: RECORD_VERSION,
-    suite,
-    shard,
-    files: Object.fromEntries([...files.keys()].toSorted().map((file) => {
-      const { text, reached } = files.get(file);
-      return [file, { digest: digest(text), reached: encodeReached(reached) }];
-    })),
-  };
-}
-
-export function parseShard(spec) {
-  const match = SHARD_SPEC.exec(spec);
-  if (match === null) return null;
-  const [index, total] = [Number(match[1]), Number(match[2])];
-  return index <= total ? { index, total } : null;
 }
 
 const USAGE = "使い方: node scripts/branch-coverage.mjs <suite> --raw <NODE_V8_COVERAGE のディレクトリ> --out <記録を書くディレクトリ> [--shard <番号>/<総数>]";
@@ -207,7 +137,7 @@ export function run(argv, { root = repositoryRoot, log = console.log } = {}) {
     return 2;
   }
   const { positionals: [suite, ...rest], values: { raw, out, shard } } = parsed;
-  const part = parseShard(shard);
+  const part = parseShardSpec(shard);
   if (suite === undefined || !SUITE_NAME.test(suite) || rest.length > 0 || raw === undefined || out === undefined || part === null) {
     log(USAGE);
     return 2;
@@ -221,12 +151,10 @@ export function run(argv, { root = repositoryRoot, log = console.log } = {}) {
     return 1;
   }
   const { files, unreadable } = collected;
-  const recordFile = path.join(out, `${suite}-${part.index}-of-${part.total}.json`);
-  mkdirSync(out, { recursive: true });
-  writeFileSync(recordFile, `${JSON.stringify(toRecord({ suite, shard }, files))}\n`);
+  const recordFile = writeRecord(out, { suite, shard: part }, files);
   const sources = [...files.values()];
-  const arms = sources.reduce((sum, { reached }) => sum + reached.length, 0);
-  const hits = sources.reduce((sum, { reached }) => sum + reached.filter(Boolean).length, 0);
+  const arms = sources.reduce((sum, { reached }) => sum + reached.flat().length, 0);
+  const hits = sources.reduce((sum, { reached }) => sum + reached.flat().filter(Boolean).length, 0);
   log(`branch-coverage: ${suite}（${shard}）が読み込んだ ${files.size} ファイルの分岐 ${arms} 件のうち ${hits} 件に届いた。${recordFile} に書いた。`);
   if (unreadable > 0) log(`branch-coverage: 途中で終わったプロセスの読めない記録 ${unreadable} 件は数えなかった。`);
   for (const [file, { unmatched }] of files) if (unmatched.size > 0) log(`branch-coverage: ${file} の分岐 ${unmatched.size} 件を、実行されたコードと対応づけられなかった（届いていない扱い）。`);

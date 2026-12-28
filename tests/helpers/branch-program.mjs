@@ -11,14 +11,17 @@ const { statement } = fc.letrec((tie) => ({
     fc.record({ type: fc.constant("conditional"), test: tie("expression"), whenTrue: tie("expression"), whenFalse: tie("expression") }),
     fc.record({ type: fc.constant("call"), body: tie("expression") }),
   ),
+  evaluate: fc.record({ type: fc.constant("evaluate"), expression: tie("expression") }),
   statement: fc.oneof(
     { depthSize: "small" },
-    fc.record({ type: fc.constant("evaluate"), expression: tie("expression") }),
+    tie("evaluate"),
     fc.record({ type: fc.constant("if"), test: tie("expression"), taken: tie("block"), other: fc.option(tie("block"), { nil: null }) }),
     fc.record({ type: fc.constant("loop"), times: fc.nat(2), body: tie("block") }),
+    fc.record({ type: fc.constant("countdown"), times: fc.nat(2), test: tie("expression"), body: fc.array(tie("evaluate"), { maxLength: 2 }) }),
     fc.record({ type: fc.constant("switch"), subject: tie("expression"), whenTrue: tie("block"), otherwise: tie("block") }),
     fc.record({ type: fc.constant("try"), throws: tie("expression"), handler: tie("block") }),
     fc.record({ type: fc.constant("unused"), body: tie("block") }),
+    fc.record({ type: fc.constant("guard"), test: tie("expression"), body: tie("block"), leave: fc.constantFrom("return;", "throw null;") }),
   ),
   block: fc.array(tie("statement"), { maxLength: 2 }),
 }));
@@ -29,6 +32,16 @@ export const branchProgram = fc.record({
 });
 
 const DECIDES = { "&&": (value) => !value, "||": (value) => Boolean(value), "??": (value) => value !== null };
+
+class Leave extends Error {}
+
+function runToLeave(execute, input) {
+  try {
+    execute(input);
+  } catch (error) {
+    if (!(error instanceof Leave)) throw error;
+  }
+}
 
 export function renderProgram({ body, runs }) {
   const lines = [];
@@ -131,6 +144,26 @@ export function renderProgram({ body, runs }) {
         }
       };
     }
+    if (node.type === "countdown") {
+      const hit = at(line, "loop", 1);
+      const hitTest = at(line + 1, "&&", 2);
+      write(`for (const left${line} = ${JSON.stringify(Array.from({ length: node.times }, () => 0))};`);
+      write(`left${line}.length > 0`);
+      write("&& [");
+      const evaluate = renderExpression(node.test);
+      write("][0];");
+      write(`left${line}.pop()) {`);
+      const execute = renderBlock(node.body);
+      write("}");
+      return (input) => {
+        for (let left = node.times; ; left -= 1) {
+          hitTest(left > 0 ? 1 : 0);
+          if (left === 0 || !evaluate(input)) return;
+          hit(0);
+          execute(input);
+        }
+      };
+    }
     if (node.type === "switch") {
       write("switch (");
       const evaluate = renderExpression(node.subject);
@@ -169,6 +202,23 @@ export function renderProgram({ body, runs }) {
         handle(input);
       };
     }
+    if (node.type === "guard") {
+      const hit = at(line, "if", 2);
+      write("if (");
+      const evaluate = renderExpression(node.test);
+      write(") {");
+      const taken = renderBlock(node.body);
+      write(node.leave);
+      write("}");
+      write("void 0;");
+      return (input) => {
+        const passes = Boolean(evaluate(input));
+        hit(passes ? 0 : 1);
+        if (!passes) return;
+        taken(input);
+        throw new Leave(node.leave);
+      };
+    }
     at(line, "function", 1);
     write(`function unused${line}() {`);
     renderBlock(node.body);
@@ -181,14 +231,15 @@ export function renderProgram({ body, runs }) {
   const hitThrows = at(next(), "if", 2);
   write("if (value) throw value;");
   write("}");
+  write("import { attempt } from \"../support.mjs\";");
   const hitMain = at(next(), "function", 1);
   write("function main(input) {");
   const execute = renderBlock(body);
   write("}");
   for (const input of runs) {
-    write(`main(${JSON.stringify(input)});`);
+    write(`attempt(main, ${JSON.stringify(input)});`);
     hitMain(0);
-    execute(input);
+    runToLeave(execute, input);
   }
   return { text: `${lines.join("\n")}\n`, reached };
 }
