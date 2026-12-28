@@ -29,6 +29,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-AI-02 | Must | P0→P1 | Provider抽象化 | CapabilitiesとSchemaを満たすAdapterで実行、秘密値漏えい0 | T-AI-01 | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
 | REQ-AI-03 | Must | P1 | 検索モード | OFF呼出0、ON失敗明示、実際の引用保存 | T-SEARCH-01 | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
 | REQ-AI-04 | Must | P0→P1 | 限定昇格 | 内部昇格最大1回。refusedはoutcomeで識別し再実行しない。受付不明の無条件再送0 | T-RETRY-01 | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
+| REQ-AI-05 | Must | P1 | 園ごとの API キー | 園Aの実行が園Bのキーで送られること0、キーの値の露出0、owner以外による変更0 | T-KEY-01 | [02-architecture-decisions/ADR-054-organization-ai-keys.md](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
 | REQ-COST-01 | Must | P0→P1 | 台帳と利用枠 | 予約・精算・返却・実費照合の不一致0 | T-COST-01 | [03-data-architecture.md](03-data-architecture.md) |
 | REQ-COST-02 | Must | P1 | 将来課金準備 | 決済なしでも園プラン・クレジットを設定できる | T-PLAN-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-COST-03 | Must | P0 | 同時予約 | 並行実行・月跨ぎ・重複精算で二重消費0 | T-COST-02 | [03-data-architecture.md](03-data-architecture.md) |
@@ -60,7 +61,7 @@ REQ-API-02の副Test IDはT-STREAM-02（P1、D-11-1）。上表のTest IDはPhas
 
 REQ-APP-02の以前の受入は「外部ベータは6機能、準備中Appは実行不可」。2026-10-16にその6機能から unlimited（chat）を外した5機能にした（HIRANO-477）。2026-12-07に geki（劇脚本メーカー）を加えて6機能にした（HIRANO-593）。REQ-LATER-01のPhase列「P2／P3」は従来の表記のままで、「最初のリリースの後」を表す。着手順の正本は01。
 
-REQ-AI-05（園ごとの API キー、Must、P1、T-KEY-01）は CR-027 で足した。上の表と `requirements-index.json` へは、T-KEY-01 の最初の試験と同じ PR（HIRANO-810）で載せる。試験のない Must を新しく登録すると、追跡の検査（`scripts/req-trace.mjs`）が止めるため。それまでの正本は [01](01-product-requirements.md)。
+REQ-AI-05（園ごとの API キー）は CR-027 で足した。T-KEY-01 のうち、保存・登録・削除・権限・露出は HIRANO-810 で試験した。実行が自分の園のキーだけで送られること、入力の誤りの 400 でキーの状態が変わらないこと、Gemini の保存しない指定は、受付と実行を切り替える HIRANO-812 で足す。
 
 ## 個別AI App試験
 

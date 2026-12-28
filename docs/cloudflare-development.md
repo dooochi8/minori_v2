@@ -19,7 +19,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」）、`AI_KEY_ENCRYPTION_KEY_V1`（園の API キーの暗号化。下の「園の API キーの暗号化」） |
 | 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
@@ -168,6 +168,49 @@ AI_PUBLISHED_FEATURES=nurie,illust AI_FEATURE_CONFIG="{\"nurie\":$I,\"illust\":$
 `pnpm drive launch --synthetic` も同じ env で起動する。設定は `apps/api/src/transport/ai-runs/worker-runtime.ts` の `syntheticAiWorkerVars()` が Worker の機能表（`WORKER_FEATURES`）の全機能について合成 Provider で作り、入口が差し込むのは確認メールと招待の受信箱だけ（HIRANO-672）。機能を `WORKER_FEATURES` に足せば（テキストの機能は合成の出力も型で求められる）合成モードにも入る。launch が apps/api を `tsc -b` でビルドしてから dist の設定を読むので、src と dist はずれない（新しく clone した直後は先に `pnpm typegen` が要る）。
 
 公開する機能と、機能ごとのクレジット・原価上限は、公開前に本人が決める。
+
+### 園の API キーの暗号化（HIRANO-810）
+
+園が登録した Claude・Gemini のキーは、Worker Secret `AI_KEY_ENCRYPTION_KEY_V<版>`（32バイトの乱数の base64）で暗号化して D1 の `organization_ai_credentials` に置く。設計の正本は [ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)。Secret が無い間は登録だけを断る（状態の `registration_open` が false、登録は 503 `AI_KEY_REGISTRATION_CLOSED`）。名前の形が違う・32バイトでない・2つの版に同じ値を入れた、のどれか1つでもあると、全部の版を使わずに同じ扱いで止める。
+
+ここのコマンドは開発環境のもの。本番では、どの行も `wrangler.dev.jsonc --env development` を `wrangler.production.jsonc --env production` に替える。
+
+最初の1本を入れる（本人の操作。値を画面・ファイル・シェル変数に出さず、`AUTH_SECRET` や本番の値と共用しない）。先に `pnpm --filter @minori/api exec wrangler secret list --config wrangler.dev.jsonc --env development --format json` で、同じ名前がまだ無いことを確かめる。**すでにある名前へもう一度入れない。** 前の値は読み戻せないので、その版で登録したキーがすべて復号できなくなる：
+
+```bash
+node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development
+```
+
+入れ替えるときは次の順に行う。
+
+1. 同じ `secret list` で次の版の名前がまだ無いことを確かめてから、新しい乱数をその名前で足す。V1 を使っているときは下の1行（上のコマンドの写しで V1 のまま実行しない）。古い版は消さない。足した時から、新しい登録は大きい版で書く。
+
+   ```bash
+   node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V2 --config wrangler.dev.jsonc --env development
+   ```
+
+2. 毎時の定期処理 `ai_keys.reencrypt` が、古い版の行を1回に10件まで暗号化し直す（Workers の無料プランは1起動の D1 クエリが50件まで。[06](requirements/v0.7/06-security-privacy.md)）。ログの `{"event":"ai_keys.reencrypt","reencrypted":…,"undecryptable":…,"remaining":…}` で `remaining` が 0 になるのを待つ。
+3. `remaining` が 0 になってから、D1 の Time Travel の範囲（無料プランは7日）が過ぎたら、古い版を `pnpm --filter @minori/api exec wrangler secret delete AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development` で消す。先に消すと、復旧で戻した行を復号できない。
+
+次のときは、`ai_keys.reencrypt` が失敗として `scheduled_run` の `failed_tasks` に入る。どれも運営側の障害なので、園のキーを「要確認」にはしない。
+
+- 古い版の行、または今の版で最も古い行（毎時1件だけ開いてみる）を復号できない。Secret の上書きはここで分かる。今の版の行を開けない間は、残っている古い版の行を暗号化し直さず、毎時失敗を出し続ける。
+- 登録済みの行があるのに Secret が無い。
+- Secret の名前・長さ・重複が不正（登録済みの行が無くても失敗にする）。
+
+事業者の確認で「いま確認できない」になったときは、`{"event":"ai_keys.unconfirmed","provider":…,"status":…}` を1行出す（`status` は HTTP の番号。つながらなければ null）。同じ番号が続くときは、事業者のエラーの形が変わった疑いがある。
+
+今の版の行を開けなくなったとき（Secret の上書きか、行の破損）は、待っても直らない。次の順で直す。
+
+1. 同じ名前へは入れ直さず、さらに次の版の名前で新しい乱数を足す（V2 で起きたなら V3）。その版の行はまだ無いので止まっていた処理が動き、開ける行だけが新しい版へ移る。
+2. `remaining` と `undecryptable` が同じ数のまま変わらなくなるまで待つ。毎回無作為に10件までを選ぶので、`reencrypted` が1回 0 になっただけでは終わりではない。開けない行が10件を超えると2つの数は同じにならないので、`remaining` が数時間変わらないことで見分ける。
+3. 残った行の園を、次の SQL（読み取りだけ。`3` は今の版）で調べ、園長にキーを登録し直してもらう。差し替えは古い暗号文を開かないので、そのまま通る。
+
+   ```sql
+   SELECT organization_id, provider, key_version FROM organization_ai_credentials WHERE key_version <> 3;
+   ```
+
+Secret が漏れた疑いがあるときは、入れ替えだけでは守れないので ADR-054 の「保存と暗号化」に従う。
 
 ### remote D1 migration（許可後のみ）
 

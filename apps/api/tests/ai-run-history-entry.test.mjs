@@ -33,6 +33,7 @@ const MIGRATIONS = [
   "0035_artifact-usage-events.sql",
   "0037_client-error-counts.sql",
   "0038_client-error-report-limits.sql",
+  "0039_organization-ai-credentials.sql",
 ];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };
@@ -493,7 +494,8 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   const outcomes = await runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z"));
   assert.deepEqual(outcomes.map(({ task, ok }) => [task, ok]), [
     ["retention.scheduled", false], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true], ["retention.client_error_report_limits", true],
+    ["retention.ai_key_attempts", true], ["ai_keys.reencrypt", true],
   ]);
   assert.match(logs.find((entry) => entry.event === "retention.scheduled").error, /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits"]);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"]);
 });
