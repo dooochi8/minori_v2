@@ -4,10 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { run as collectRun } from "../scripts/branch-coverage.mjs";
 import { MINIMUM_PERCENT, changedLines, parseChangedLines, readRecords, renderMissed, run, verdict } from "../scripts/changed-branches.mjs";
 
 const IDENTITY = ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
+const script = fileURLToPath(new URL("../scripts/changed-branches.mjs", import.meta.url));
 const BASE = "export function greet(name) {\n  return `こんにちは、${name}さん`;\n}\n";
 
 function repository(t, files) {
@@ -78,6 +80,7 @@ test("変えていない分岐の届いていない側、空白だけの変更�
   const { git, write, measure, judge } = repository(t, { "scripts/greet.mjs": old, "scripts/moved.mjs": "export const moved = (a) => (a ? 1 : 2);\nexport const kept = 1;\n", "tests/greet.test.mjs": greetTest('"花"'), "README.md": "a\n" });
   write("scripts/greet.mjs", old.replace("  if (name", "    if (name").replace("  void 0;\n", ""));
   write("README.md", "b\n");
+  write("notes.md", "c\n");
   git("mv", "scripts/moved.mjs", "scripts/renamed.mjs");
   measure("tests/greet.test.mjs");
   assert.deepEqual(judge(), { status: 0, output: "changed-branches: 測る対象の分岐は変わっていない。" });
@@ -109,7 +112,7 @@ test("記録を取ったあとに変えたファイル、壊れた記録、記�
   const lines = [];
   assert.equal(run(["--records", path.join(root, "records"), "--base", "missing"], { root, log: (line) => lines.push(line) }), 1);
   assert.match(lines[0], /git merge-base が失敗した。/u);
-  for (const [text, message] of [["{", /JSON として読めない/u], ["{\"version\":0,\"suite\":\"root\",\"shard\":\"1/1\",\"files\":{}}", /記録（version 1）ではない/u], ["null", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"3/1\",\"files\":{}}", /ではない/u]]) {
+  for (const [text, message] of [["{", /JSON として読めない/u], ["{\"version\":0,\"suite\":\"root\",\"shard\":\"1/1\",\"files\":{}}", /記録（version 1）ではない/u], ["null", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"1/1\"}", /ではない/u], ["{\"version\":1,\"shard\":\"1/1\",\"files\":{}}", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"1/1\",\"files\":null}", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"3/1\",\"files\":{}}", /ではない/u]]) {
     write("records/root-1-of-1.json", text);
     assert.throws(() => readRecords(path.join(root, "records")), message);
   }
@@ -152,4 +155,10 @@ test("引数の誤りは使い方を出して 2 で終わる", () => {
     assert.equal(run(argv, { log: (line) => lines.push(line) }), 2, argv.join(" "));
     assert.match(lines.at(-1), /使い方: node scripts\/changed-branches\.mjs/u);
   }
+  const { status, stdout } = spawnSync(process.execPath, [script], { encoding: "utf8" });
+  assert.deepEqual([status, stdout.startsWith("使い方: ")], [2, true]);
+});
+
+test("検査そのものの故障は、試験不足の失敗に見せずそのまま投げる", () => {
+  assert.throws(() => run(["--records", script], { log: () => undefined }), { code: "ENOTDIR" });
 });

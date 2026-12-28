@@ -26,6 +26,7 @@ test("分岐の種類ごとに、実行されうる行き先を1つずつ数え�
 test("型だけの記述・本体のない宣言・コンパイルされた enum の包みは数えない", () => {
   assert.deepEqual(describe("type A<T> = T extends string ? 1 : 2;\ninterface B { f(): void }\nfunction f(a: string): void;\ndeclare function g(): void;"), []);
   assert.deepEqual(describe("var Kind;\n(function (Kind) {\n  Kind[Kind[\"a\"] = 0] = \"a\";\n})(Kind || (Kind = {}));", "sample.js"), []);
+  assert.deepEqual(describe("run(function () {}, other || (kind = {}));", "sample.js").map(([kind]) => kind), ["function", "||"]);
 });
 
 test("条件の行が変わればすべての行き先を、中身の行だけが変わればその行き先だけを選ぶ", () => {

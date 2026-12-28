@@ -182,7 +182,10 @@ export function toRecord({ suite, shard }, files) {
     version: RECORD_VERSION,
     suite,
     shard,
-    files: Object.fromEntries([...files].toSorted(([first], [second]) => (first < second ? -1 : 1)).map(([file, { text, reached }]) => [file, { digest: digest(text), reached: encodeReached(reached) }])),
+    files: Object.fromEntries([...files.keys()].toSorted().map((file) => {
+      const { text, reached } = files.get(file);
+      return [file, { digest: digest(text), reached: encodeReached(reached) }];
+    })),
   };
 }
 

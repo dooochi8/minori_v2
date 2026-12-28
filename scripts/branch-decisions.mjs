@@ -5,6 +5,7 @@ import { withoutTransparentWrappers } from "./typescript-ast.mjs";
 const SCRIPT_KINDS = { ".js": ts.ScriptKind.JS, ".mjs": ts.ScriptKind.JS, ".ts": ts.ScriptKind.TS, ".tsx": ts.ScriptKind.TSX };
 const CHAINED_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 const ASSIGNING_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandEqualsToken, ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.QuestionQuestionEqualsToken]);
+const COMPILED_ENUM_ARGUMENT = /^(\w+) \|\| \(\1 = \{\}\)$/u;
 
 function chainedOperator(node) {
   return ts.isBinaryExpression(node) && CHAINED_OPERATORS.has(node.operatorToken.kind) ? node.operatorToken.kind : null;
@@ -24,13 +25,7 @@ function operandsOf(node) {
 }
 
 function isCompiledEnum(node) {
-  if (!ts.isCallExpression(node) || node.arguments.length !== 1) return false;
-  if (!ts.isFunctionExpression(withoutTransparentWrappers(node.expression))) return false;
-  const [argument] = node.arguments;
-  if (chainedOperator(argument) !== ts.SyntaxKind.BarBarToken || !ts.isIdentifier(argument.left)) return false;
-  const created = withoutTransparentWrappers(argument.right);
-  return ts.isBinaryExpression(created) && created.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    && ts.isIdentifier(created.left) && created.left.text === argument.left.text && ts.isObjectLiteralExpression(created.right);
+  return ts.isCallExpression(node) && node.arguments.some((argument) => COMPILED_ENUM_ARGUMENT.test(argument.getText()));
 }
 
 function hasNoRuntimeCode(node) {
@@ -40,7 +35,7 @@ function hasNoRuntimeCode(node) {
 function functionLabel(node, sourceFile) {
   if (node.name) return `関数 ${node.name.getText(sourceFile)}`;
   const holder = node.parent;
-  const named = holder && (ts.isVariableDeclaration(holder) || ts.isPropertyAssignment(holder)) ? holder.name.getText(sourceFile) : null;
+  const named = ts.isVariableDeclaration(holder) || ts.isPropertyAssignment(holder) ? holder.name.getText(sourceFile) : null;
   return named === null ? "名前のない関数" : `関数 ${named}`;
 }
 
@@ -118,7 +113,7 @@ export function listDecisions(text, fileName) {
 
   const visitFunction = (node) => {
     const arm = { ...armAt(functionLabel(node, sourceFile), node.body), line: lineOf(startOf(node)) };
-    decide("function", startOf(node.parameters.length === 0 ? node.body : node), null, [arm]);
+    decide("function", anchorOf(node.parameters[0] ?? node.body), null, [arm]);
     visitChildren(node, arm);
   };
 

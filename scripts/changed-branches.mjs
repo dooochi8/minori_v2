@@ -15,7 +15,7 @@ function git(root, args) {
   try {
     return execFileSync("git", ["-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: 1024 ** 3, stdio: ["ignore", "pipe", "pipe"] });
   } catch (error) {
-    throw new CoverageFailure(`git ${args[0]} が失敗した。${String(error.stderr ?? error.message).trim()}`);
+    throw new CoverageFailure(`git ${args[0]} が失敗した。${error.message.trim()}`);
   }
 }
 
@@ -44,7 +44,7 @@ export function changedLines({ root = repositoryRoot, base }) {
   for (const file of git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean)) {
     if (isMeasured(file)) files.set(file, new Set(Array.from({ length: readFileSync(path.join(root, file), "utf8").split("\n").length }, (_, index) => index + 1)));
   }
-  return new Map([...files].filter(([file, lines]) => isMeasured(file) && lines.size > 0).toSorted(([first], [second]) => (first < second ? -1 : 1)));
+  return new Map([...files].filter(([file, lines]) => isMeasured(file) && lines.size > 0));
 }
 
 function readRecord(file) {
