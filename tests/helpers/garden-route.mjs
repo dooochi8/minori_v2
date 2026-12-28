@@ -10,7 +10,7 @@ const reactRouterEntry = JSON.parse(await readFile(reactRouterPackage, "utf8")).
 const { act, createElement } = await import("../../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../../apps/client/node_modules/react-dom/client.js");
 const { createMemoryRouter, RouterProvider } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
-const { resetSharedSession } = await import("../../apps/client/dist/types/app/app-shell-model.js");
+const { resetSharedSession, sharedSessionMemory } = await import("../../apps/client/dist/types/app/app-shell-model.js");
 
 globalThis.indexedDB = new IDBFactory();
 
@@ -70,8 +70,9 @@ export async function waitUntil(condition, { attempts = SETTLE_ATTEMPTS } = {}) 
 
 export { act };
 
-export async function renderRoute(Screen, url, isReady, { path = "*", attempts } = {}) {
+export async function renderRoute(Screen, url, isReady, { path = "*", attempts, rememberedSession = null } = {}) {
   resetSharedSession();
+  if (rememberedSession !== null) sharedSessionMemory.remember(rememberedSession);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -85,10 +86,10 @@ export async function renderRoute(Screen, url, isReady, { path = "*", attempts }
   return { container, router, unmount, ready: await waitUntil(() => isReady(container), { attempts }) };
 }
 
-export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents, respond } = {}) {
+export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents, respond, rememberedSession } = {}) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = signedInFetch(organizations, consents, respond);
-  const view = await renderRoute(Screen, url, isReady);
+  const view = await renderRoute(Screen, url, isReady, { rememberedSession });
   return {
     ...view,
     unmount: () => {

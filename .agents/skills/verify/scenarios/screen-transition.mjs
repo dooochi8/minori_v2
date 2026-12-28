@@ -69,20 +69,31 @@ async function openHome(page) {
 
 async function typeRightAfterOpening(page) {
   await openHome(page);
-  await page.evaluate(() => {
-    const times = { enter: null, input: null };
+  await page.evaluate((label) => {
+    const times = { enter: null, ready: null };
     window.__typing = times;
-    document.addEventListener("keydown", (event) => { if (event.key === "Enter") times.enter ??= performance.now(); }, { capture: true });
-    document.addEventListener("input", () => { times.input ??= performance.now(); }, { capture: true });
-  });
+    const fieldShown = () => [...document.querySelectorAll("label")].some((node) => node.textContent.includes(label) && node.control?.isConnected);
+    const observer = new MutationObserver(() => {
+      if (times.enter === null || !fieldShown()) return;
+      times.ready = performance.now();
+      observer.disconnect();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || times.enter !== null) return;
+      times.enter = performance.now();
+      observer.observe(document.body, { childList: true, subtree: true });
+    }, { capture: true });
+  }, MAIL_FIELD);
   await page.locator(CARD_LINK).focus();
+  await watchTransitions(page);
   await page.keyboard.press("Enter");
   const field = page.getByLabel(MAIL_FIELD);
   await field.focus();
   await page.keyboard.type(TYPED);
   const value = await field.inputValue();
   const times = await page.evaluate(() => window.__typing);
-  return { value, elapsed: times.input - times.enter };
+  const seen = await transitionSeen(page);
+  return { value, elapsed: times.ready - times.enter, entered: pseudo(seen, "::view-transition-new(root)").some(({ key }) => key.endsWith("motion-screen-enter")), moving: Object.keys(seen.animations).length };
 }
 
 export default async function screenTransition({ page, step, login, signedInHome, seed, expect }) {
@@ -166,12 +177,14 @@ export default async function screenTransition({ page, step, login, signedInHome
   }
   await page.emulateMedia({ reducedMotion: null });
   for (const typed of [...animated, ...still]) expect(typed.value === TYPED, `画面を開いた直後に打った文字が欠けた: ${typed.value}`);
+  expect(animated.every((typed) => typed.entered), `遷移ありの回で本文の入れ替えが動かなかった: ${JSON.stringify(animated)}`);
+  expect(still.every((typed) => typed.moving === 0), `reduce の回で画面のつなぎが動いた: ${JSON.stringify(still)}`);
   const fastest = (runs) => Math.min(...runs.map((typed) => typed.elapsed));
   const withMotion = fastest(animated);
   const withoutMotion = fastest(still);
   const listed = (runs) => runs.map((typed) => typed.elapsed.toFixed(0)).join("・");
-  expect(withMotion <= withoutMotion + INPUT_DELAY_SLACK_MS, `遷移があると Enter から最初の文字まで最短 ${withMotion.toFixed(0)}ms（${listed(animated)}）、ないと最短 ${withoutMotion.toFixed(0)}ms（${listed(still)}）で、${INPUT_DELAY_SLACK_MS}ms を超えて遅れた`);
-  await step(`mail › キーボードで Enter → すぐ「${MAIL_FIELD}」に入力（${TYPING_ROUNDS} 回ずつ交互）：最短で遷移あり ${withMotion.toFixed(0)}ms・reduce（遷移なし）${withoutMotion.toFixed(0)}ms で最初の文字が入る`, { screen: "mail", fullPage: false });
+  expect(withMotion <= withoutMotion + INPUT_DELAY_SLACK_MS, `遷移があると Enter から入力欄が出るまで最短 ${withMotion.toFixed(0)}ms（${listed(animated)}）、ないと最短 ${withoutMotion.toFixed(0)}ms（${listed(still)}）で、${INPUT_DELAY_SLACK_MS}ms を超えて遅れた`);
+  await step(`mail › キーボードで Enter → すぐ「${MAIL_FIELD}」に入力（${TYPING_ROUNDS} 回ずつ交互）：打った文字は欠けず、入力欄が出るまで最短で遷移あり ${withMotion.toFixed(0)}ms（${listed(animated)}）・reduce ${withoutMotion.toFixed(0)}ms（${listed(still)}）`, { screen: "mail", fullPage: false });
 
   await page.goto("/runs");
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });

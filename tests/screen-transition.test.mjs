@@ -45,14 +45,14 @@ function routed(element, path = "/") {
 
 test("App のカードから開くと、カードから開いた印を付けてから画面を移る", async () => {
   delete document.documentElement.dataset.screenTransition;
-  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/ai/mail", transition: "open-app" }, "入力画面を開く")));
+  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/ai/mail", className: "ai-app-card__action", transition: "open-app" }, "入力画面を開く")));
   await act(async () => { click(linkNamed(container, "入力画面を開く")); });
   assert.equal(document.documentElement.dataset.screenTransition, "open-app");
   await act(async () => root.unmount());
 });
 
 test("進む・戻るのリンクは、それぞれの向きを記録する", async () => {
-  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/runs/run-1", transition: "forward" }, "結果を開く")));
+  const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/runs/run-1", className: "ai-results-row", transition: "forward" }, "結果を開く")));
   await act(async () => { click(linkNamed(container, "結果を開く")); });
   assert.equal(document.documentElement.dataset.screenTransition, "forward");
   await act(async () => root.unmount());
@@ -69,10 +69,11 @@ test("呼び出し元が既定の動作を止めたクリックと、新しい�
     ["meta", undefined, { metaKey: true }],
     ["ctrl", undefined, { ctrlKey: true }],
     ["shift", undefined, { shiftKey: true }],
+    ["alt", undefined, { altKey: true }],
     ["中ボタン", undefined, { button: 1 }],
   ]) {
     document.documentElement.dataset.screenTransition = "back";
-    const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/usage", transition: "forward", ...(onClick ? { onClick } : {}) }, "利用状況")));
+    const { container, root } = await mount(routed(createElement(ScreenLink, { to: "/usage", className: "secondary-button", transition: "forward", ...(onClick ? { onClick } : {}) }, "利用状況")));
     await act(async () => { click(linkNamed(container, "利用状況"), modifiers); });
     assert.equal(document.documentElement.dataset.screenTransition, "back", `${name} のクリックで向きを書き換えた`);
     await act(async () => root.unmount());

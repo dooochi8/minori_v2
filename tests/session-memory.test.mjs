@@ -99,7 +99,7 @@ test("覚えるのはログイン済みの状態だけで、ほかの状態を�
   const authenticated = AUTHENTICATED;
   memory.remember(authenticated);
   assert.equal(memory.recall(), authenticated);
-  for (const state of [{ kind: "restoring" }, { kind: "signed_out" }, { kind: "error", message: "x" }, { kind: "cleanup_failed", message: "x" }, { kind: "consent_required" }, { kind: "deletion_pending" }]) {
+  for (const state of [{ kind: "restoring" }, { kind: "signed_out" }, { kind: "error", message: "x" }, { kind: "cleanup_failed", message: "x" }, { kind: "consent_required" }, { kind: "deletion_pending" }, { kind: "maintenance" }]) {
     memory.remember(authenticated);
     memory.remember(state);
     assert.equal(memory.recall(), null, `${state.kind} の後も覚えている`);

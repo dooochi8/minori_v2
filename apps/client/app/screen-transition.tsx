@@ -4,7 +4,7 @@ import { NavLink, type NavLinkProps } from "react-router";
 type ScreenTransition = "forward" | "back" | "open-app";
 
 type ScreenLinkProps = Omit<NavLinkProps, "viewTransition" | "className" | "style" | "children" | "end"> & {
-  readonly className?: string;
+  readonly className: string;
   readonly children: ReactNode;
   readonly transition: ScreenTransition;
 };
@@ -20,9 +20,9 @@ export function ScreenLink({ transition, className, onClick, ...props }: ScreenL
     onClick?.(event);
     if (opensInPlace(event)) document.documentElement.dataset.screenTransition = transition;
   }
-  function classFor({ isTransitioning }: { readonly isTransitioning: boolean }): string | undefined {
+  function classFor({ isTransitioning }: { readonly isTransitioning: boolean }): string {
     if (transition !== "open-app" || !isTransitioning) return className;
-    return className ? `${className} ${OPENING_CLASS}` : OPENING_CLASS;
+    return `${className} ${OPENING_CLASS}`;
   }
   return <NavLink {...props} end viewTransition className={classFor} onClick={handleClick} />;
 }

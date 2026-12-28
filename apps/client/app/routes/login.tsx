@@ -177,6 +177,7 @@ export default function Login() {
       if (ticket === null || signal.aborted) return;
       const restored = await restoreSession(fetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
+      resetSharedSession();
       switch (restored.kind) {
         case "signed_out":
           await clearLocalDrafts(operation, undefined, undefined, ticket);

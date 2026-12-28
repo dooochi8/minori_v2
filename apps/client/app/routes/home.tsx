@@ -9,7 +9,7 @@ import { GardenSelector } from "../garden-selector";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { motion } from "motion/react";
 import { useRef } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ScreenLink } from "../screen-transition";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { usePrefersReducedMotion } from "../platform/use-prefers-reduced-motion";
@@ -100,7 +100,7 @@ export default function Home() {
               {aiStatus.notice.kind === "status_failed" ? (
                 <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
               ) : null}
-              {aiStatus.notice.links.map(({ label, path }) => <ScreenLink key={path} className="home-hero__note-link" to={path} transition="forward">{label}</ScreenLink>)}
+              {aiStatus.notice.links.map(({ label, path }) => <Link key={path} className="home-hero__note-link" to={path}>{label}</Link>)}
             </div>
           )}
         </div>
