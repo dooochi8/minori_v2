@@ -277,6 +277,8 @@ test("旧文言が出ないことを確かめる行は、理由と行の本文�
   assert.equal(check(cwd).status, 0);
   await write(cwd, { [consentPath]: `  ${absenceLine}\nawait step("試験用の下書きを開く");\n` });
   assert.deepEqual(check(cwd).found, [`古い文言『試験用の下書き』が ${consentPath}:2 に残っています。新しい文言に直してください`]);
+  await write(cwd, { [consentPath]: `${absenceLine}\n`, [waitPath]: `${absenceLine}\n` });
+  assert.deepEqual(check(cwd).found, [`古い文言『試験用の下書き』が ${waitPath}:1 に残っています。新しい文言に直してください`]);
 });
 
 test("残した行を、旧文言を待つ行にすり替えると失敗する", async (t) => {
