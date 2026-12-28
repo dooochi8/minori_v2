@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { COST_LINE_MAX_JPY, ORGANIZATION_COST_STOPPED_MESSAGE } from "@minori/contracts";
 
-import { commitCostLinesChange } from "../dist/domain/usage/cost-lines.js";
+import { commitCostLinesChange, costAttention, imageReservationJpy } from "../dist/domain/usage/cost-lines.js";
 import { currentJstMonthlyPeriod } from "../dist/domain/usage/index.js";
 import { OTHER_GARDEN, createGardens, runIdOf } from "./helpers/organization-key-gardens.mjs";
 import { featureConfig, imageConfig, organizationId } from "./helpers/ai-worker-fixture.mjs";
@@ -273,4 +273,14 @@ test("園の一覧は、職員には止まったAppだけを伝え、園の利�
   assert.deepEqual(await as("owner"), { reached: "stop", stoppedFeatureIds, stopLineBelowOneImage: false });
   assert.deepEqual(await as("admin"), { reached: "stop", stoppedFeatureIds, stopLineBelowOneImage: false });
   assert.deepEqual(await as("member"), { reached: null, stoppedFeatureIds, stopLineBelowOneImage: false });
+});
+
+test("画面に出す画像1枚の額は1円未満を切り上げ、その額を止める額にすれば必ず1枚作れる", () => {
+  const image = 47 * YEN;
+  assert.equal(imageReservationJpy({ nurie: image, illust: image }), 47);
+  assert.equal(imageReservationJpy({ nurie: image, illust: image + 1 }), 48);
+  assert.equal(imageReservationJpy({}), null);
+  const attentionAt = (stopJpy) => costAttention({ lines: { warning_jpy: 1, stop_jpy: stopJpy }, version: 1, totalJpyMicros: 0 }, { nurie: image + 1, illust: image + 1 });
+  assert.deepEqual(attentionAt(48), { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false });
+  assert.deepEqual(attentionAt(47), { reached: "stop", stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage: true });
 });

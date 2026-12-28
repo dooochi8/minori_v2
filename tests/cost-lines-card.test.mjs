@@ -129,6 +129,25 @@ test("園長が額を変えると、読んだ版を添えて送り、読み直�
   }
 });
 
+test("額の変更を送っている間にもう一度送信しても、変更の要求は1回だけ送る", async () => {
+  let answer;
+  const pending = new Promise((resolve) => { answer = resolve; });
+  const view = await openUsage({ answerChange: () => pending });
+  try {
+    await view.press("額を変える");
+    await view.enter("cost-lines-stop", "5000");
+    await view.submit();
+    assert.ok(await waitUntil(() => view.text().includes("変更しています…")), view.text());
+    await view.submit();
+    assert.equal(view.server.changes.length, 1);
+    await act(async () => { answer(Response.json({ warning_jpy: 1_000, stop_jpy: 5_000, version: 1 })); });
+    assert.ok(await waitUntil(() => /止める額5,000 円/u.test(view.text())), view.text());
+    assert.equal(view.server.changes.length, 1);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("使えない額は送らずに欄を残し、やめると元の額に戻る", async () => {
   const view = await openUsage();
   try {
