@@ -6,6 +6,8 @@ import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { parseIosReleasePolicy } from "../packages/contracts/src/ios-app-release.ts";
+
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
 export const repositoryRoot = path.resolve(moduleDirectory, "..");
 const apiDirectory = path.join(repositoryRoot, "apps/api");
@@ -129,6 +131,11 @@ export function validateDeploymentConfig(
   assert(
     contract.emailDeliveryModes.includes(environment.vars?.AUTH_EMAIL_DELIVERY),
     `AUTH_EMAIL_DELIVERYは${contract.emailDeliveryModes.join("か")}にしてください`,
+  );
+  const iosMinimum = environment.vars?.IOS_MIN_APP_RELEASE;
+  assert(
+    iosMinimum === undefined || (typeof iosMinimum === "string" && parseIosReleasePolicy(iosMinimum).kind === "minimum"),
+    "IOS_MIN_APP_RELEASEは「1.2 (30)」の形（version と括弧の build 番号）で書くか、下限を設けないときは項目ごと消してください",
   );
   for (const scope of [config, environment]) {
     assert(

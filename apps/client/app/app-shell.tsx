@@ -17,6 +17,7 @@ import {
   type NavItem,
 } from "./app-navigation";
 import { DeletionPendingGate } from "./account-deletion/components";
+import { UpdateRequiredGate } from "./app-update/update-required-gate";
 import { ConsentGate } from "./consent/components";
 import { MaintenanceScreen } from "./maintenance/maintenance-screen";
 import { shellGardenNotice, type GardenState } from "./garden-model";
@@ -94,6 +95,8 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       </main>
     );
   }
+
+  if (state.kind === "update_required") return <UpdateRequiredGate />;
 
   const refreshingSignOut = <SignOutButton onSignedOut={() => { refresh(); return true; }} />;
 

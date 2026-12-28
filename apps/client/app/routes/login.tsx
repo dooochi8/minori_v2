@@ -1,4 +1,5 @@
 import {
+  isAppUpdateRequired,
   isAuthenticatedSessionResponse,
   isPublicApiError,
   isTwoFactorRequiredResponse,
@@ -12,6 +13,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { isMaintenanceRejection, resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
 import { SignOutButton } from "../app-shell";
 import { DeletionPendingGate } from "../account-deletion/components";
+import { UpdateRequiredGate } from "../app-update/update-required-gate";
 import { ConsentGate } from "../consent/components";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
@@ -40,6 +42,7 @@ type AuthState =
   | { kind: "error"; message: string }
   | { kind: "consent_required"; landing: AuthenticatedLanding }
   | { kind: "deletion_pending"; landing: AuthenticatedLanding }
+  | { kind: "update_required" }
   | { kind: "maintenance"; landing: AuthenticatedLanding }
   | {
       kind: "authenticated";
@@ -190,6 +193,9 @@ export default function Login() {
         case "deletion_pending":
           setAuthState({ kind: "deletion_pending", landing });
           return;
+        case "update_required":
+          setAuthState({ kind: "update_required" });
+          return;
         case "maintenance":
           setAuthState({ kind: "maintenance", landing });
           return;
@@ -253,6 +259,11 @@ export default function Login() {
         setAuthState({ kind: "two_factor", ticket });
         return;
       }
+      if (isAppUpdateRequired(response.status, body)) {
+        setPassword("");
+        setAuthState({ kind: "update_required" });
+        return;
+      }
       if (!response.ok || !isAuthenticatedSessionResponse(body)) {
         setAuthState({
           kind: "error",
@@ -280,6 +291,11 @@ export default function Login() {
     if (restored.kind === "deletion_pending") {
       setPassword("");
       setAuthState({ kind: "deletion_pending", landing: "go_home" });
+      return;
+    }
+    if (restored.kind === "update_required") {
+      setPassword("");
+      setAuthState({ kind: "update_required" });
       return;
     }
     if (restored.kind === "maintenance") {
@@ -383,6 +399,8 @@ export default function Login() {
       setAuthState(current);
     }
   }
+
+  if (authState.kind === "update_required") return <UpdateRequiredGate />;
 
   if (authState.kind === "consent_required") {
     const { landing } = authState;

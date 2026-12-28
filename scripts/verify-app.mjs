@@ -18,6 +18,7 @@ import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRe
 import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
 import { isNonBlankText } from "./text-value.mjs";
 import { AI_KEY_ENCRYPTION_KEY_VAR, LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
+import { DRIVE_IOS_MIN_APP_RELEASE } from "../.agents/skills/verify/scenarios/support/ios-release.mjs";
 
 export { repositoryRoot };
 
@@ -92,6 +93,7 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synt
   local.env.development.vars.AUTH_EMAIL_DELIVERY = synthetic ? "test-only" : "unavailable";
   local.env.development.secrets.required = [...local.env.development.secrets.required, VERIFY_APP_D1_TOKEN_VAR, ...(synthetic ? [AI_KEY_ENCRYPTION_KEY_VAR] : [])];
   local.env.development.vars.ORGANIZATION_APPLICATIONS = "open";
+  local.env.development.vars.IOS_MIN_APP_RELEASE = DRIVE_IOS_MIN_APP_RELEASE;
   Object.assign(local.env.development.vars, aiVars);
   const database = local.env.development.d1_databases[0];
   database.database_id = "00000000-0000-4000-8000-000000000001";

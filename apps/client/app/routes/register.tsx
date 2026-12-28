@@ -9,6 +9,7 @@ import {
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { restoreSession, type SessionState } from "../app-shell-model";
+import { UpdateRequiredGate } from "../app-update/update-required-gate";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
 import { SupportNote } from "../support/support-note";
@@ -302,7 +303,7 @@ function DeletionPendingPanel() {
   );
 }
 
-function RegisterPanelBody({ panel }: { panel: Exclude<RegisterPanel, { kind: "maintenance" }> }) {
+function RegisterPanelBody({ panel }: { panel: Exclude<RegisterPanel, { kind: "maintenance" | "update_required" }> }) {
   switch (panel.kind) {
     case "checking":
       return (
@@ -325,6 +326,7 @@ function RegisterPanelBody({ panel }: { panel: Exclude<RegisterPanel, { kind: "m
 export default function Register() {
   const { panel, retry } = useRegisterPanel();
   if (panel.kind === "maintenance") return <MaintenanceScreen onRetry={retry} />;
+  if (panel.kind === "update_required") return <UpdateRequiredGate />;
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">
