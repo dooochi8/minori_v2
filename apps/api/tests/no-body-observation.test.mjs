@@ -9,6 +9,7 @@ import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { base32SecretFrom, secretFrom, totpAt, wrongCode } from "./helpers/totp.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const organizationId = "garden-log";
@@ -121,7 +122,7 @@ async function createObservedFixture(t) {
     ...syntheticR2Bindings,
   };
   async function call(path, { method, body, cookie, headers: extraHeaders = {}, rawBody } = {}) {
-    const headers = new Headers(extraHeaders);
+    const headers = new Headers({ "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
     headers.set("origin", origin);
     const hasBody = body !== undefined || rawBody !== undefined;
     if (hasBody) headers.set("content-type", "application/json");

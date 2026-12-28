@@ -13,6 +13,7 @@ import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { createR2FileUploadDependencies } from "../dist/transport/files/upload-dependencies.js";
 import { verifySyntheticPut } from "./helpers/files-synthetic-s3.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const password = "local-only-service-integration-password";
@@ -56,7 +57,7 @@ async function createFixture(t, serviceOptions = {}) {
     FILES: bucket,
   };
   async function call(path, { method, body, cookie, requestOrigin = origin, headers: extraHeaders = {}, rawBody } = {}) {
-    const headers = new Headers(extraHeaders);
+    const headers = new Headers({ "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
     if (requestOrigin !== null) headers.set("origin", requestOrigin);
     if (body !== undefined || rawBody !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);

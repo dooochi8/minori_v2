@@ -6,6 +6,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const password = "local-only-garden-integration-password";
@@ -65,7 +66,7 @@ async function createFixture(t) {
     FILES: {},
   };
   async function call(path, { body, cookie } = {}) {
-    const headers = new Headers({ origin });
+    const headers = new Headers({ origin, "cf-connecting-ip": nextSourceAddress() });
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     return app.request(new Request(`${origin}${path}`, {

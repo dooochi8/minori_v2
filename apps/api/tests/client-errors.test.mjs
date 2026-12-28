@@ -21,6 +21,7 @@ import {
 import { buildOpsOverview } from "../dist/domain/ops/overview-service.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -42,7 +43,7 @@ async function createFixture(t, now = () => NOW) {
     FILES: {},
   };
   const call = (path, { body, cookie, requestOrigin = origin, method = body === undefined ? "GET" : "POST" } = {}) => {
-    const headers = new Headers({ origin: requestOrigin });
+    const headers = new Headers({ origin: requestOrigin, "cf-connecting-ip": nextSourceAddress() });
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     return app.request(new Request(`${origin}${path}`, {

@@ -248,7 +248,7 @@
 | 2026-12-16 | HIRANO-630 | floor-not-raised | 試験を約18件足したのに test-floor.json の api・db・root の下限を上げていなかった（thermos の最終レビュー）。verify の後に --raise で上げた | 文章のみ: 下限の上げ忘れは試験を消したときの検出が遅れるだけで、足した試験は動いている。PR ごとに下限を自動で上げるか main で上げるかは CI 運用の判断が要り、この PR の範囲で決められない |
 | 2026-12-16 | HIRANO-630 | merge-marker-committed | main を取り込んだ merge で、mistakes.md の競合マーカーを消さずにコミットした（thermos と Opus の最終レビュー）。マーカーを消し、両側の行を残した | 記録 |
 | 2026-12-16 | HIRANO-630 | docs-claims-unverified-behavior | 文書が「元の書き込みが成功して記録だけ抜けることはない」と書いたが、記録の文は条件つきで、結果が読めないときは0行になる（thermos と Opus の最終レビュー）。条件を書き直した | ルール化待ち HIRANO-724 |
-| 2026-12-16 | HIRANO-656 | copy-change-missed-references | 規約・ポリシーを差し替えたのに、検証手順書 auth.md に「（仮の文書と版）」が残った（thermos の自己レビュー） | ルール化待ち HIRANO-747 |
+| 2026-12-16 | HIRANO-656 | copy-change-missed-references | 規約・ポリシーを差し替えたのに、検証手順書 auth.md に「（仮の文書と版）」が残った（thermos の自己レビュー） | ルール化 HIRANO-747 |
 | 2026-12-16 | HIRANO-656 | unfocusable-scroll-region | 横にスクロールする表の囲みがキーボードでフォーカスできず名前もなかった（Opus のレビュー）。role=region・aria-label・tabIndex を付けた | 記録 |
 | 2026-12-16 | HIRANO-656 | selector-specificity-override | 文書の前文と施行日がカード直下の p を薄くする既存の規則に負け、各条の本文と色がそろわなかった（Opus と thermos のレビュー）。前文を囲みに入れて既存の規則から外した | 記録 |
 | 2026-12-16 | HIRANO-656 | borrowed-label-constant | 役割の呼び名に共有範囲の表示名（SHARE_VISIBILITY_LABELS.administrators）を借りていた（thermos の自己レビュー）。役割の箇所は MANAGER_ROLES_LABEL にした | 一回限り |
@@ -416,6 +416,13 @@
 | 2026-12-28 | HIRANO-813 | early-key-reveal | 通信層を切り出したとき、園のキーを取り出す時点が送信の直前から要求を組み立てる時へ早まり、始める前に中断された要求でも取り出していた（Opus のレビュー）。ヘッダーを関数で渡して送信の直前に呼び、中断済みでは0回になる試験を足した | 一回限り |
 | 2026-12-28 | HIRANO-813 | docs-claims-unverified-behavior | 検証文書が、生成の期限を100秒とだけ書き、受付直後の実行が30秒で打ち切られることを書いていなかった。型の照合と原価0円の根拠も、確かめた範囲より強く書いていた（Opus のレビュー2本）。確かめた範囲と推測を分けた | ルール化待ち HIRANO-724 |
 | 2026-12-28 | #463 | floor-not-raised | 3回目として、試験を足した PR が test-floor.json の下限を上げず、2026-12-17 の main で root 48 件・api 9 件が下限より多いまま守られていなかった（本人判断で HIRANO-630 の行の文章のみをやめ、下限のファイルを廃止して、取り込み元の main で最後に通った CI の件数を CI result が自動で下限にする形にした） | ルール化 #463 |
+| 2026-12-28 | HIRANO-747 | guard-misses-equivalent-forms | 文言の取り残しの検査が、無関係な短い文字列をつないで旧文言を作れると表示中とみなし、API に同じ言葉があるときも見逃した。逆に「で確かめる」のような地の文の断片を旧文言と取り違えた（thermos 2本と Opus のレビュー）。組み立ては差分で新しく現れた文字列を含むときだけ認め、API と画面を分け、囲まれた語句だけを比べる | ルール化 HIRANO-747 |
+| 2026-12-28 | HIRANO-747 | guard-misses-equivalent-forms | 文言の取り残しの検査が、部品のファイルを移すか足すと前からある言葉まで新しいとみなして素通りし、「をピン留めしました。」のように句点で終わる待ち合わせも見逃した（thermos と Opus の2回目のレビュー）。分岐点の全ソースと比べ、囲みの中身の全体も候補にする | ルール化 HIRANO-747 |
+| 2026-12-28 | HIRANO-747 | unvalidated-config-shape | copy-orphans.kept.json が壊れていると、理由ではなく TypeError のスタックを出した（thermos の保守性担当の2回目のレビュー）。理由だけを出して失敗する | ルール化待ち HIRANO-819 |
+| 2026-12-28 | HIRANO-747 | guard-misses-equivalent-forms | 文言の取り残しの検査で、main に残った「直さなくてよい行」の項目が、後の本物の取り残しまで通した。正規表現の縦棒の後ろと、先に / がある行の正規表現も見逃した（Opus の3回目のレビュー）。分岐点にある項目は効かせず、重なる囲みも拾う | ルール化 HIRANO-747 |
+| 2026-12-28 | HIRANO-818 | vacuous-test | 登録を流量制限から外したのに、同じ IP から20件登録する試験が 202 しか見ず、17件捨てられても通った（thermos の保守性担当）。利用者が20人できたことを数える形にした。修正前に失敗・修正後に通過を確認（登録の除外がないと3人、あると20人） | ルール化待ち HIRANO-767 |
+| 2026-12-28 | HIRANO-818 | docs-claims-unverified-behavior | 文書に「10秒に3回」「入口ごと」と書いたが、実際は10秒あけない限り数え続け、設定の仕上げとログインの6桁コードは同じ枠だった（レビュー3本とも）。数え方を時計を進めて確かめ、書き直した | ルール化待ち HIRANO-724 |
+| 2026-12-28 | HIRANO-818 | duplicated-ast-helpers | 送信元 IP を作る helper を足したのに、前からある試験に同じ式を残した（thermos の保守性担当）。helper に寄せた | ルール化待ち HIRANO-729 |
 | 2026-12-28 | HIRANO-728 | conflated-state-kinds | 指導要録の画面が下書きの ready の dirty だけで未保存を見ており、保存に失敗した編集があっても離脱の確認なしで移動して編集が消えた（ルール化の調査で発見、実ブラウザで再現）。未保存の印をどの kind にも持たせ、kind で絞る前の状態からしか読めない textEditorUnsaved にした。ready などに絞った状態から求める書き方は型検査で失敗し、tests/text-editor-unsaved-types.test.mjs が悪例で確かめる。先に求めた値を後から ready と掛け合わせる書き方は型では止まらず、tests/compose-unsaved-draft-leave.test.mjs の4画面の離脱の試験で見る。下書き以外の状態の混同は HIRANO-821 で扱う | ルール化 HIRANO-728 |
 | 2026-12-28 | HIRANO-728 | untested-branch | 指導要録で権限を失った後は離脱の確認を求めない条件を足したのに、消しても試験がすべて通った（thermos のバグ担当と Opus のレビュー）。実行結果が 404 に変わる経路で移動が止まらないことを確かめ、条件を消すと落ちることを見た | ルール化待ち HIRANO-717 |
 | 2026-12-28 | HIRANO-728 | url-only-wait | drive シナリオが「破棄して移動」の後に URL が / になるのだけを待って次の画面を開き、離脱の見張りが外れる前だったため、確認が出て移動が中断した（CI の失敗で発見）。CPU を8倍遅くすると15回中15回失敗し、ホームの見出しまで待つ signedInHome では0回だった | 記録 |
