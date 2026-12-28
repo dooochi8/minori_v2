@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
+import { SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, calleeName, isFunctionLike, isTextLiteral, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
 const listenerMethods = new Set(["on", "once", "addListener", "prependListener"]);
@@ -37,7 +37,7 @@ const eventWaitHazards = new Map([["requestfinished", completionWaitHazard]]);
 const hazards = new Map([...responseHazards, ["waitForEvent", completionWaitHazard]]);
 
 function eventKind(node) {
-  return node !== undefined && ts.isStringLiteralLike(node) ? eventKinds.get(node.text) ?? null : null;
+  return isTextLiteral(node) ? eventKinds.get(node.text) ?? null : null;
 }
 
 function predicateOf(options) {
@@ -214,7 +214,7 @@ export function pageResponseHazards(text, fileName = "scenario.mjs") {
     if (!ts.isCallExpression(node)) return;
     const line = sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const event = node.arguments[0] === undefined ? undefined : unwrap(node.arguments[0]);
-    if (calleeName(node.expression) === "waitForEvent" && event !== undefined && ts.isStringLiteralLike(event) && eventWaitHazards.has(event.text)) {
+    if (calleeName(node.expression) === "waitForEvent" && isTextLiteral(event) && eventWaitHazards.has(event.text)) {
       reads.push({ line, method: "waitForEvent", subject: `${node.expression.getText(sourceFile)}("${event.text}") で取得の完了` });
       return;
     }

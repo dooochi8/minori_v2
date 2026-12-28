@@ -38,14 +38,14 @@ const mailAcceptance = {
 };
 
 const wildcardRouteCounts = new Map([
-  ["ALL /api/*", 1],
+  ["ALL /api/*", 2],
   ["ALL /api/v1/*", 2],
   ["ALL /api/auth/*", 1],
   ["ALL /api/auth/organization/*", 1],
 ]);
 
 const exemptRoutes = new Map([
-  ["ALL /api/*", "復旧作業中に全体を止める前処理（園に結び付かない。maintenance-mode.test.mjs で全ルートを試す）"],
+  ["ALL /api/*", "復旧作業中に全体を止める前処理と iOS の版の下限の前処理（どちらも園に結び付かない。maintenance-mode.test.mjs・ios-release-gate.test.mjs で試し、数は wildcardRouteCounts で固定。メンテナンスが先に返る順は ios-release-gate.test.mjs の復旧作業中の試験が守る）"],
   ["ALL /api/v1/*", "同意の確認と文書 API の前処理（個々のルートは表で試す。数は wildcardRouteCounts で固定）"],
   ["ALL /api/auth/*", "Better Auth の残りの入口。いまは使えない応答だけを返す"],
   ["ALL /api/auth/organization/*", "Better Auth の園 API の入口は閉じている（主試験で 404 と園B の値が出ないことを確かめる）"],

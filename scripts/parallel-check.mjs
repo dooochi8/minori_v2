@@ -9,6 +9,7 @@ export const SERIAL_PATHS = [
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "harness.config.json",
+  "harness.banned-global.json",
   "harness-baseline.json",
   ".oxlintrc.json",
   ".github/**",

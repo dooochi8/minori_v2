@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { changedArms, listDecisions } from "./branch-decisions.mjs";
 import { CoverageFailure, reachedIn, readRecords } from "./branch-records.mjs";
+import { CliInputError } from "./cli-input.mjs";
 import { isMeasured, repositoryRoot } from "./measured-sources.mjs";
 
 export const MINIMUM_PERCENT = 90;
@@ -98,7 +99,7 @@ export function run(argv, { root = repositoryRoot, log = console.log, annotate =
     const records = readRecords(values.records, values.require.split(",").filter(Boolean));
     judged = judgeChanges({ root, records, changes: changedLines({ root, base: values.base }) });
   } catch (error) {
-    if (!(error instanceof CoverageFailure)) throw error;
+    if (!(error instanceof CoverageFailure || error instanceof CliInputError)) throw error;
     log(`✖ changed-branches: ${error.message}`);
     return 1;
   }

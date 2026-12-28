@@ -52,6 +52,7 @@ export function sessionRejection(session: SessionState, userId: string): "unavai
       return "consent_required";
     case "error":
     case "maintenance":
+    case "update_required":
       return "unavailable";
     case "restoring":
     case "signed_out":

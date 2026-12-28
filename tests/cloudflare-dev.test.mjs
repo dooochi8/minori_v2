@@ -55,6 +55,23 @@ test("development email delivery accepts only unavailable or resend", async () =
   }
 });
 
+test("iOS の版の下限は未設定か「1.2 (30)」の形だけを開発・本番の設定に通す", async () => {
+  for (const contract of [developmentContract, productionContract]) {
+    const base = await loadDeploymentConfig(contract.configPath);
+    assert.equal(base.env[contract.environment].vars.IOS_MIN_APP_RELEASE, undefined, `${contract.environment} の既定は下限なし`);
+    for (const value of ["1.2 (30)", "1 (1)", "1.0.3 (999999)"]) {
+      const config = await loadDeploymentConfig(contract.configPath);
+      config.env[contract.environment].vars.IOS_MIN_APP_RELEASE = value;
+      assert.doesNotThrow(() => validateDeploymentConfig(config, contract), `${contract.environment} ${value}`);
+    }
+    for (const value of ["", "1.2", "1.2(30)", "1.2 (0)", "latest", 30, null]) {
+      const config = await loadDeploymentConfig(contract.configPath);
+      config.env[contract.environment].vars.IOS_MIN_APP_RELEASE = value;
+      assert.throws(() => validateDeploymentConfig(config, contract), /IOS_MIN_APP_RELEASE/u, `${contract.environment} ${JSON.stringify(value)}`);
+    }
+  }
+});
+
 test("all standard Worker configs redact verification-link query strings", async () => {
   const config = JSON.parse(
     await readFile(new URL("../apps/api/wrangler.jsonc", import.meta.url), "utf8"),

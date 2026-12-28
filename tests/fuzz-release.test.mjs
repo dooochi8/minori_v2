@@ -221,6 +221,7 @@ test("行の削除・変更、numRuns の削減、既知の失敗の追加、下
     { fingerprint: "api GET /new;5xx;-", detail: "d", issue: "HIRANO-10" },
   ]));
   await write("harness.config.json", "{}\n");
+  await write("harness.banned-global.json", "{}\n");
   commit("weaken\n\nTest-Count-Decrease: root 1 重複をまとめた\nTest-Count-Decrease: api");
   const weakenCommit = git("log", "-1", "--format=%h").trim();
   assert.deepEqual(checkWeakening({ cwd: directory, base: "main" }), [
@@ -232,6 +233,7 @@ test("行の削除・変更、numRuns の削減、既知の失敗の追加、下
     "apps/api/tests/api-fuzz-known.json: 既知の失敗を足した（api GET /new;5xx;-、d）。失敗を既知にせず直す。",
     `${weakenCommit}: Test-Count-Decrease でテスト件数の下限を下げる宣言をした（root 1 件、Test-Count-Decrease: api）。`,
     "harness.config.json: 検査の範囲を決めるファイルを変えた。",
+    "harness.banned-global.json: 検査の範囲を決めるファイルを変えた。",
   ]);
   git("rm", "-q", "tests/a.test.mjs");
   git("mv", "tests/日本 語.test.mjs", "archive.mjs");
