@@ -200,6 +200,16 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
 
 事業者の確認で「いま確認できない」になったときは、`{"event":"ai_keys.unconfirmed","provider":…,"status":…}` を1行出す（`status` は HTTP の番号。つながらなければ null）。同じ番号が続くときは、事業者のエラーの形が変わった疑いがある。
 
+今の版の行を開けなくなったとき（Secret の上書きか、行の破損）は、待っても直らない。次の順で直す。
+
+1. 同じ名前へは入れ直さず、さらに次の版の名前で新しい乱数を足す（V2 で起きたなら V3）。その版の行はまだ無いので止まっていた処理が動き、開ける行だけが新しい版へ移る。
+2. `remaining` と `undecryptable` が同じ数のまま変わらなくなるまで待つ。毎回無作為に10件までを選ぶので、`reencrypted` が1回 0 になっただけでは終わりではない。開けない行が10件を超えると2つの数は同じにならないので、`remaining` が数時間変わらないことで見分ける。
+3. 残った行の園を、次の SQL（読み取りだけ。`3` は今の版）で調べ、園長にキーを登録し直してもらう。差し替えは古い暗号文を開かないので、そのまま通る。
+
+   ```sql
+   SELECT organization_id, provider, key_version FROM organization_ai_credentials WHERE key_version <> 3;
+   ```
+
 Secret が漏れた疑いがあるときは、入れ替えだけでは守れないので ADR-054 の「保存と暗号化」に従う。
 
 ### remote D1 migration（許可後のみ）
