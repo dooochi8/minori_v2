@@ -22,11 +22,12 @@ import {
   AI_KEY_FAILURE_MESSAGES,
   AI_KEY_GUIDE_LINKS,
   AI_KEY_PROVIDER_NAMES,
-  AI_KEY_REGISTRATION_ON_WEB,
+  AI_KEY_PLACE_COPY,
   AI_KEY_SETTINGS_ID,
   AI_KEY_STATUS_LABELS,
   aiKeyFailureNote,
   type AiKeyFailureReason,
+  type AiKeySettingsPlace,
 } from "./copy";
 import {
   aiKeyFailureField,
@@ -148,7 +149,7 @@ function GuideLinks({ provider }: { readonly provider: AiKeyProvider }) {
   );
 }
 
-function RegisteredDetails({ registered }: { readonly registered: RegisteredAiKey }) {
+function RegisteredDetails({ registered, place }: { readonly registered: RegisteredAiKey; readonly place: AiKeySettingsPlace }) {
   const { last_failure: failure } = registered;
   return (
     <>
@@ -160,19 +161,19 @@ function RegisteredDetails({ registered }: { readonly registered: RegisteredAiKe
       {failure === null ? null : (
         <p className="ai-key-failure">
           <strong>{formatJstDateTime(failure.at)}の失敗</strong>
-          {aiKeyFailureNote(failure.kind, registered.status)}
+          {aiKeyFailureNote(failure.kind, registered.status, place)}
         </p>
       )}
     </>
   );
 }
 
-function AiKeyRow({ organizationId, managed, canChange, canRecheck, canRegister, accountEmail, onChanged, onReload, onSessionRecheck }: {
+function AiKeyRow({ organizationId, managed, canChange, registrationOpen, place, accountEmail, onChanged, onReload, onSessionRecheck }: {
   readonly organizationId: string;
   readonly managed: ManagedAiKey;
   readonly canChange: boolean;
-  readonly canRecheck: boolean;
-  readonly canRegister: boolean;
+  readonly registrationOpen: boolean;
+  readonly place: AiKeySettingsPlace;
   readonly accountEmail: string;
   readonly onChanged: (key: ManagedAiKey) => void;
   readonly onReload: () => void;
@@ -189,6 +190,7 @@ function AiKeyRow({ organizationId, managed, canChange, canRecheck, canRegister,
   const passwordRef = useRef<HTMLInputElement>(null);
   const paidRef = useRef<HTMLInputElement>(null);
   const shown = shownStep(step, registered);
+  const canRegister = registrationOpen && place === "web";
   const fieldId = (field: string) => `ai-key-${provider}-${field}`;
 
   useFocusOnChange(focusKey(shown), () => {
@@ -278,12 +280,12 @@ function AiKeyRow({ organizationId, managed, canChange, canRecheck, canRegister,
         <span id={fieldId("status")} className="ai-key-status" data-status={managed.status}>{AI_KEY_STATUS_LABELS[managed.status]}</span>
       </div>
       <p className="settings-note">{featureNames(provider)}で使います。</p>
-      {registered === null ? null : <RegisteredDetails registered={registered} />}
+      {registered === null ? null : <RegisteredDetails registered={registered} place={place} />}
       {shown.kind === "idle" && shown.notice !== null ? <p className="form-message form-message--accepted" role="status">{shown.notice}</p> : null}
       {shown.kind === "idle" && shown.error !== null ? <p className="form-message form-message--error" role="alert">{shown.error}</p> : null}
       {canChange && (canRegister || registered !== null) && (shown.kind === "idle" || shown.kind === "rechecking") ? (
         <div className="ai-key-actions">
-          {canRecheck && registered !== null ? (
+          {registrationOpen && registered !== null ? (
             <button className="secondary-button" type="button" disabled={shown.kind === "rechecking"} onClick={() => void recheck(registered.credential_id)}>
               {shown.kind === "rechecking" ? "確かめています…" : "確かめ直す"}
             </button>
@@ -319,7 +321,7 @@ function AiKeyRow({ organizationId, managed, canChange, canRecheck, canRegister,
       {shown.kind === "deleting" ? (
         <KeyForm progress={shown} submitLabel="キーを削除する" sendingLabel="削除しています…" danger
           onSubmit={() => void remove(shown.credentialId)} onCancel={() => close(null)}>
-          <p>すぐに消え、元に戻せません。登録し直すまで、この園では{featureNames(provider)}を生成できません。</p>
+          <p>すぐに消え、元に戻せません。登録し直すまで、この園では{featureNames(provider)}を生成できません。{registrationOpen ? AI_KEY_PLACE_COPY[place].registerAgain : null}</p>
           <PasswordField id={fieldId("password")} fieldRef={passwordRef} accountEmail={accountEmail} />
         </KeyForm>
       ) : null}
@@ -336,7 +338,8 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
   const [{ attempt, loading, loadFailed, settings }, dispatch] = useReducer(reduceAiKeyCard, INITIAL_AI_KEY_CARD);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { hash } = useLocation();
-  const insideNativeApp = isInsideNativeApp();
+  const place = isInsideNativeApp() ? "app" : "web";
+  const { purpose, registrationNote } = AI_KEY_PLACE_COPY[place];
 
   useKeyedSubscription(JSON.stringify(["ai-keys", organizationId, attempt]), (signal) => {
     fetchAiKeySettings(organizationId, signal).then((result) => {
@@ -358,7 +361,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
     <section className="settings-card ai-key-card" id={AI_KEY_SETTINGS_ID} aria-labelledby="ai-keys-title">
       <div>
         <h2 id="ai-keys-title" ref={titleRef} tabIndex={-1}>AIのAPIキー</h2>
-        <p>{gardenName}が契約したClaudeとGeminiのキー{insideNativeApp ? "の状態です" : "を登録します"}。AIの料金は、園とAI事業者の契約で園に請求されます。片方だけでも、そのキーで動くAppは使えます。</p>
+        <p>{gardenName}が契約したClaudeとGemini{purpose}AIの料金は、園とAI事業者の契約で園に請求されます。片方だけでも、そのキーで動くAppは使えます。</p>
         {loading && settings === null ? <p className="settings-note" role="status">キーの状態を確認しています…</p> : null}
         {loading && settings !== null ? <p className="settings-note" role="status">最新の状態を取得しています…</p> : null}
         {loadFailed && !loading ? (
@@ -371,7 +374,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
           <>
             {settings.can_change ? null : <p className="settings-note">キーを登録・変更できるのは{ROLE_LABELS.owner}だけです。</p>}
             {settings.can_change && !settings.registration_open ? <p className="settings-note" role="status">いまはキーの登録を受け付けていません。{settings.providers.some((managed) => managed.status !== "unregistered") ? "登録済みのキーの削除だけができます。" : null}</p> : null}
-            {settings.can_change && settings.registration_open && insideNativeApp ? <p className="settings-note">{AI_KEY_REGISTRATION_ON_WEB}</p> : null}
+            {settings.can_change && settings.registration_open && registrationNote !== null ? <p className="settings-note">{registrationNote}</p> : null}
             <ul className="ai-key-rows">
               {settings.providers.map((managed) => (
                 <AiKeyRow
@@ -379,8 +382,8 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
                   organizationId={organizationId}
                   managed={managed}
                   canChange={settings.can_change}
-                  canRecheck={settings.registration_open}
-                  canRegister={settings.registration_open && !insideNativeApp}
+                  registrationOpen={settings.registration_open}
+                  place={place}
                   accountEmail={accountEmail}
                   onChanged={(key) => dispatch({ type: "key_changed", key })}
                   onReload={() => dispatch({ type: "reload" })}
@@ -388,7 +391,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
                 />
               ))}
             </ul>
-            {settings.can_change ? <p className="settings-note">キーが登録した人の個人の契約なら、その人が園を離れる前に差し替えてください。</p> : null}
+            {settings.can_change ? <p className="settings-note">{AI_KEY_PLACE_COPY[place].personalContract}</p> : null}
           </>
         )}
       </div>

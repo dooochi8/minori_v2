@@ -14,21 +14,47 @@ export const AI_KEY_STATUS_LABELS = {
   needs_check: "要確認",
 } as const satisfies Record<ManagedAiKey["status"], string>;
 
-export const AI_KEY_REGISTRATION_ON_WEB = "このアプリでは、キーの登録と差し替えはできません。ブラウザでminoriを開き、設定の画面から行ってください。";
+export type AiKeySettingsPlace = "web" | "app";
+
+interface AiKeyPlaceCopy {
+  readonly purpose: string;
+  readonly registrationNote: string | null;
+  readonly rejectedNext: string;
+  readonly registerAgain: string | null;
+  readonly personalContract: string;
+}
+
+export const AI_KEY_PLACE_COPY = {
+  web: {
+    purpose: "のキーを登録します。",
+    registrationNote: null,
+    rejectedNext: "確かめ直すか、新しいキーに差し替えてください。",
+    registerAgain: null,
+    personalContract: "キーが登録した人の個人の契約なら、その人が園を離れる前に差し替えてください。",
+  },
+  app: {
+    purpose: "のキーの状態です。",
+    registrationNote: "このアプリでは、キーの登録と差し替えはできません。ブラウザでminoriを開き、設定の画面から行ってください。",
+    rejectedNext: "確かめ直すか、ブラウザで新しいキーに差し替えてください。",
+    registerAgain: "登録し直すには、ブラウザでminoriを開きます。",
+    personalContract: "キーが登録した人の個人の契約なら、その人が園を離れる前に、ブラウザで差し替えてください。",
+  },
+} as const satisfies Record<AiKeySettingsPlace, AiKeyPlaceCopy>;
 
 export const AI_KEY_CONFIRMED_SCOPE = "確かめたのは、キーでモデルの一覧を取れることだけです。支払いの状態と生成の権限は、生成したときに分かります。";
 
 const PERMISSION_MISSING = { cause: "このキーでは使えないモデルがあります。", next: "AI事業者の画面で、キーの権限を確かめてください。" };
 
 const FAILURE_NOTES = {
-  key_rejected: { cause: "AI事業者がこのキーを受け付けませんでした。", next: "確かめ直すか、新しいキーに差し替えてください。" },
   permission_denied: PERMISSION_MISSING,
   model_unavailable: PERMISSION_MISSING,
   billing_blocked: { cause: "支払いか利用額の上限の理由で、AI事業者が生成を断りました。", next: "AI事業者の画面で、支払い方法と上限を確かめてください。" },
-} as const satisfies Record<AiKeyFailureKind, Readonly<{ cause: string; next: string }>>;
+} as const satisfies Record<Exclude<AiKeyFailureKind, "key_rejected">, Readonly<{ cause: string; next: string }>>;
 
-export function aiKeyFailureNote(kind: AiKeyFailureKind, status: AiKeyStatus): string {
-  const { cause, next } = FAILURE_NOTES[kind];
+export function aiKeyFailureNote(kind: AiKeyFailureKind, status: AiKeyStatus, place: AiKeySettingsPlace): string {
+  const { cause, next } = kind === "key_rejected"
+    ? { cause: "AI事業者がこのキーを受け付けませんでした。", next: AI_KEY_PLACE_COPY[place].rejectedNext }
+    : FAILURE_NOTES[kind];
   if (status === "needs_check") return `${cause}${next}`;
   const current = kind === "key_rejected" ? "その後、使える状態に戻っています。" : next;
   return `${cause}${current}この知らせは、次に生成できるまで残ります。`;

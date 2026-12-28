@@ -11,7 +11,7 @@ export const MEMBER_FORBIDDEN_MESSAGE =
   `権限または所属の状態が変わったため、この操作は許可されませんでした。最後の${ROLE_LABELS.owner}の降格・退会や、${ROLE_LABELS.owner}以外による${ROLE_LABELS.owner}の付与・変更はできません。最新の状態を読み込み直します。`;
 
 function personalAiKeyReminder(target: ManagementMember): string {
-  return `${target.name}さんが個人の契約のAPIキーを園に登録していれば、設定の画面で差し替えてください。`;
+  return `${target.name}さんが個人の契約のAPIキーを園に登録していれば、ブラウザの設定の画面で差し替えてください。`;
 }
 
 export type RoleControl =
@@ -101,7 +101,7 @@ export function roleChangeConfirmation(
   if (subject === "self" && target.role === "owner") {
     return {
       kind: "confirm",
-      message: `自分を${ROLE_LABELS[nextRole]}に降格しますか？園の削除・保持期間の変更や${ROLE_LABELS.owner}の付与ができなくなります。個人の契約のAPIキーを園に登録していれば、降格の前に設定の画面で差し替えてください。`,
+      message: `自分を${ROLE_LABELS[nextRole]}に降格しますか？園の削除・保持期間の変更や${ROLE_LABELS.owner}の付与ができなくなります。個人の契約のAPIキーを園に登録していれば、降格の前にブラウザの設定の画面で差し替えてください。`,
     };
   }
   if (subject === "self" && target.role === "admin" && nextRole === "member") {

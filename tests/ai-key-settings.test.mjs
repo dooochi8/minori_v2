@@ -12,7 +12,7 @@ const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-r
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { aiKeyFailureField, aiKeyFailureKeepsEnteredKey, aiKeyFailureNeedsReload, deleteAiKey, fetchAiKeySettings, recheckAiKey, registerAiKey } = await import("../apps/client/dist/types/app/ai-keys/model.js");
 const { INITIAL_AI_KEY_CARD, reduceAiKeyCard } = await import("../apps/client/dist/types/app/ai-keys/card-state.js");
-const { AI_KEY_FAILURE_MESSAGES, AI_KEY_GUIDE_LINKS, AI_KEY_REGISTRATION_ON_WEB, aiKeyFailureNote } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
+const { AI_KEY_FAILURE_MESSAGES, AI_KEY_PLACE_COPY, aiKeyFailureNote } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
 
 const ORGANIZATION = "garden-1";
 const KEYS_PATH = `/api/v1/organizations/${ORGANIZATION}/ai-keys`;
@@ -337,43 +337,46 @@ test("登録の受付を閉じている間は、削除だけができる", async
   }
 });
 
-async function openCardInApp(options) {
+function openCardInApp(t, options) {
+  t.after(() => { delete window.Capacitor; });
   window.Capacitor = { isNativePlatform: () => true };
-  const card = await openCard(options);
-  return { ...card, unmount: () => { card.unmount(); delete window.Capacitor; } };
+  return openCard(options);
 }
 
 function buttonLabels(container) {
   return findAll(container, (node) => node.tagName === "BUTTON").map((node) => node.textContent);
 }
 
-test("iPhoneのアプリでは、登録と差し替えの操作も事業者へのリンクも出さず、ブラウザで行うと案内する", async () => {
-  const card = await openCardInApp({ settings: settingsWith({ providers: [registered("anthropic"), unregistered("google")] }) });
+test("iPhoneのアプリでは、登録と差し替えの操作も事業者へのリンクも出さず、ブラウザで行うと案内する", async (t) => {
+  const card = await openCardInApp(t, { settings: settingsWith({ providers: [registered("anthropic"), unregistered("google")] }) });
   try {
     assert.ok(card.ready);
-    assert.ok(card.container.textContent.includes(AI_KEY_REGISTRATION_ON_WEB));
+    assert.ok(card.container.textContent.includes(AI_KEY_PLACE_COPY.app.registrationNote));
+    assert.ok(card.container.textContent.includes(AI_KEY_PLACE_COPY.app.personalContract));
     assert.match(card.container.textContent, /ひまわり園が契約したClaudeとGeminiのキーの状態です。/u);
     assert.match(card.row("Claude").textContent, /使えます.*山田みのり/u);
     assert.deepEqual(buttonLabels(card.row("Claude")), ["確かめ直す", "削除する"]);
     assert.deepEqual(buttonLabels(card.row("Gemini")), []);
-    assert.deepEqual(findAll(card.row("Gemini"), (node) => node.getAttribute?.("class") === "ai-key-actions"), []);
-    const guideLinks = Object.values(AI_KEY_GUIDE_LINKS).flat().map(({ href }) => href);
-    assert.deepEqual(everyAttribute(card.container).filter((value) => guideLinks.includes(value)), []);
+    assert.equal(findAll(card.row("Gemini"), (node) => node.getAttribute?.("class") === "ai-key-actions").length, 0);
+    const keyCard = findAll(card.container, (node) => node.getAttribute?.("id") === "ai-keys")[0];
+    assert.deepEqual(findAll(keyCard, (node) => node.tagName === "A" || node.tagName === "INPUT").map((node) => node.tagName), []);
   } finally {
     card.unmount();
   }
 });
 
-test("iPhoneのアプリでも、確かめ直しと削除はでき、削除した後も登録の操作は出ない", async () => {
-  const card = await openCardInApp({
+test("iPhoneのアプリでも、確かめ直しと削除はでき、削除した後も登録の操作は出ない", async (t) => {
+  const card = await openCardInApp(t, {
     settings: settingsWith({ providers: [registered("anthropic"), registered("google")] }),
-    change: (url) => Response.json(url.endsWith("/deletion") ? unregistered("anthropic") : registered("google", { status: "needs_check" })),
+    change: (url) => Response.json(url.endsWith("/deletion") ? unregistered("anthropic") : registered("google", { status: "needs_check", last_failure: { kind: "key_rejected", at: "2026-12-28T01:00:00.000Z" } })),
   });
   try {
     await card.click("Gemini", "確かめ直す");
     assert.ok(await waitUntil(() => card.row("Gemini").textContent.includes("要確認")));
+    assert.match(card.row("Gemini").textContent, /確かめ直すか、ブラウザで新しいキーに差し替えてください。/u);
     assert.deepEqual(buttonLabels(card.row("Gemini")), ["確かめ直す", "削除する"]);
     await card.click("Claude", "削除する");
+    assert.ok(card.row("Claude").textContent.includes(AI_KEY_PLACE_COPY.app.registerAgain));
     card.field("Claude", "-password").value = PASSWORD;
     await card.submit("Claude");
     assert.ok(await waitUntil(() => card.row("Claude").textContent.includes("未登録")));
@@ -384,9 +387,9 @@ test("iPhoneのアプリでも、確かめ直しと削除はでき、削除し�
   }
 });
 
-test("アプリで登録する場所の案内は、登録を変えられる園長に、受付が開いているときだけ出す", async () => {
+test("アプリで登録する場所の案内は、登録を変えられる園長に、受付が開いているときだけ出す", async (t) => {
   for (const options of [{ settings: settingsWith({ registration_open: false }) }, { role: "admin", settings: settingsWith({ can_change: false }) }]) {
-    const card = await openCardInApp(options);
+    const card = await openCardInApp(t, options);
     try {
       assert.ok(card.ready);
       assert.doesNotMatch(card.container.textContent, /このアプリでは/u);
@@ -395,6 +398,15 @@ test("アプリで登録する場所の案内は、登録を変えられる園�
       card.unmount();
     }
   }
+  const closed = await openCardInApp(t, { settings: settingsWith({ registration_open: false, providers: [registered("anthropic"), unregistered("google")] }) });
+  try {
+    await closed.click("Claude", "削除する");
+    assert.match(closed.row("Claude").textContent, /すぐに消え、元に戻せません。/u);
+    assert.doesNotMatch(closed.row("Claude").textContent, /登録し直すには/u);
+  } finally {
+    closed.unmount();
+  }
+  delete window.Capacitor;
   const web = await openCard();
   try {
     assert.doesNotMatch(web.container.textContent, /このアプリでは/u);
@@ -584,12 +596,12 @@ test("削除の応答を待つ間に取り直した一覧から消えていて�
 test("最後の失敗の説明は、要確認なら次にすること、使えるなら今の状態に合う文にする", () => {
   const stays = /この知らせは、次に生成できるまで残ります。$/u;
   for (const kind of ["key_rejected", "permission_denied", "model_unavailable", "billing_blocked"]) {
-    assert.match(aiKeyFailureNote(kind, "needs_check"), /ください。$/u, kind);
-    assert.doesNotMatch(aiKeyFailureNote(kind, "needs_check"), stays, kind);
-    assert.match(aiKeyFailureNote(kind, "usable"), stays, kind);
+    assert.match(aiKeyFailureNote(kind, "needs_check", "web"), /ください。$/u, kind);
+    assert.doesNotMatch(aiKeyFailureNote(kind, "needs_check", "web"), stays, kind);
+    assert.match(aiKeyFailureNote(kind, "usable", "web"), stays, kind);
   }
-  assert.match(aiKeyFailureNote("key_rejected", "usable"), /その後、使える状態に戻っています。/u);
-  assert.doesNotMatch(aiKeyFailureNote("key_rejected", "usable"), /差し替えてください/u);
+  assert.match(aiKeyFailureNote("key_rejected", "usable", "web"), /その後、使える状態に戻っています。/u);
+  assert.doesNotMatch(aiKeyFailureNote("key_rejected", "usable", "web"), /差し替えてください/u);
 });
 
 test("押したボタンへフォーカスが移らないブラウザでも、開いた欄へフォーカスを移す", async () => {

@@ -189,7 +189,7 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 | ID | 状態 | 採用する内容 | 正本 |
 |---|---|---|---|
 | D-27-1 | 本人決定 | 園が自分で Claude と Gemini を契約し、そのキーを登録する。請求は各園 | [01](01-product-requirements.md) の REQ-AI-05 |
-| D-27-2 | 本人決定 | 設定画面に登録欄を置く。キーは暗号化して DB に置き、暗号化の鍵は DB とは別の Worker の Secret にする | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
+| D-27-2 | 本人決定 | 設定画面に登録欄を置く（iPhone・iPad のアプリには出さない。D-27-15）。キーは暗号化して DB に置き、暗号化の鍵は DB とは別の Worker の Secret にする | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
 | D-27-3 | 本人決定 | 登録・差し替え・削除は owner だけ。パスワードを入れ直す。admin は状態だけ、member は使えるかどうかだけを見る | [01](01-product-requirements.md) の REQ-AI-05 |
 | D-27-4 | 本人決定 | 片方だけの登録でもよい。Claude で文章の4機能、Gemini で画像の2機能が使える | [01](01-product-requirements.md) の REQ-AI-05 |
 | D-27-5 | 本人決定 | 未登録なら、入力の前に知らせて受付を断る。実行は始まらず、利用回数も減らない | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
