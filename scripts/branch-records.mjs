@@ -4,6 +4,7 @@ import { sha256Hex } from "./sha256.mjs";
 import { parseShardSpec } from "./shard-spec.mjs";
 
 const RECORD_VERSION = 1;
+const RERUN_HINT = "CI の古い実行を一部だけ再実行したときは、保存期間を過ぎた記録が消えているので、全部のジョブを再実行する。";
 
 export class CoverageFailure extends Error {}
 
@@ -39,16 +40,16 @@ function readRecord(file) {
 
 export function readRecords(directory, required = []) {
   const names = existsSync(directory) ? readdirSync(directory).filter((name) => name.endsWith(".json")).toSorted() : [];
-  if (names.length === 0) throw new CoverageFailure(`${directory} に網羅率の記録がない。`);
+  if (names.length === 0) throw new CoverageFailure(`${directory} に網羅率の記録がない。${RERUN_HINT}`);
   const records = names.map((name) => readRecord(path.join(directory, name)));
   const suites = Map.groupBy(records, ({ suite }) => suite);
   const missing = required.filter((suite) => !suites.has(suite));
-  if (missing.length > 0) throw new CoverageFailure(`${missing.join("・")} の網羅率の記録がない。`);
+  if (missing.length > 0) throw new CoverageFailure(`${missing.join("・")} の網羅率の記録がない。${RERUN_HINT}`);
   for (const [suite, shards] of suites) {
     const specs = shards.map(({ shard }) => shard.spec).toSorted();
     const { total } = shards[0].shard;
     const expected = Array.from({ length: total }, (_, index) => `${index + 1}/${total}`).toSorted();
-    if (specs.join() !== expected.join()) throw new CoverageFailure(`${suite} の shard の記録がそろわない（あるのは ${specs.join(", ")}）。`);
+    if (specs.join() !== expected.join()) throw new CoverageFailure(`${suite} の shard の記録がそろわない（あるのは ${specs.join(", ")}）。${RERUN_HINT}`);
   }
   return records;
 }

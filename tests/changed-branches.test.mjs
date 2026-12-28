@@ -103,17 +103,17 @@ test("shard と suite に分かれた記録を合わせて数える", (t) => {
   measure("tests/a.test.mjs", { suite: "api", shard: "1/2" });
   const partial = judge();
   assert.equal(partial.status, 1);
-  assert.match(partial.output, /^✖ changed-branches: api の shard の記録がそろわない（あるのは 1\/2）。$/u);
+  assert.match(partial.output, /^✖ changed-branches: api の shard の記録がそろわない（あるのは 1\/2）。CI の古い実行を一部だけ再実行したときは、保存期間を過ぎた記録が消えているので、全部のジョブを再実行する。$/u);
   measure("tests/b.test.mjs", { suite: "api", shard: "2/2" });
   assert.equal(judge("--require", "api").status, 0);
   const required = judge("--require", "root,api,drive");
   assert.equal(required.status, 1);
-  assert.match(required.output, /root・drive の網羅率の記録がない。/u);
+  assert.match(required.output, /root・drive の網羅率の記録がない。CI の古い実行を一部だけ再実行したときは、保存期間を過ぎた記録が消えているので、全部のジョブを再実行する。$/u);
 });
 
 test("記録を取ったあとに変えたファイル、壊れた記録、記録なし、ない比較元は、成功にせず止める", (t) => {
   const { root, write, measure, judge } = repository(t, { "scripts/greet.mjs": BASE, "tests/greet.test.mjs": greetTest('"花"') });
-  assert.match(judge().output, /に網羅率の記録がない。$/u);
+  assert.match(judge().output, /に網羅率の記録がない。CI の古い実行を一部だけ再実行したときは、保存期間を過ぎた記録が消えているので、全部のジョブを再実行する。$/u);
   write("scripts/greet.mjs", BASE.replace("name)", "name = \"\")"));
   measure("tests/greet.test.mjs");
   assert.equal(judge().status, 0);

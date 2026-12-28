@@ -1,8 +1,6 @@
-import path from "node:path";
 import ts from "typescript";
 import { SHORT_CIRCUIT_OPERATORS, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
-const SCRIPT_KINDS = { ".js": ts.ScriptKind.JS, ".mjs": ts.ScriptKind.JS, ".ts": ts.ScriptKind.TS, ".tsx": ts.ScriptKind.TSX };
 export const MODULE_START = 0;
 const COMPILED_ENUM_ARGUMENT = /^(\w+) \|\| \(\1 = \{\}\)$/u;
 
@@ -64,7 +62,7 @@ function countsContinuation(statement) {
 }
 
 export function listDecisions(text, fileName) {
-  const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, SCRIPT_KINDS[path.extname(fileName)]);
+  const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
   const startOf = (node) => node.getStart(sourceFile);
   const anchorOf = (node) => startOf(withoutTransparentWrappers(node));
   const lineOf = (offset) => sourceFile.getLineAndCharacterOfPosition(offset).line + 1;

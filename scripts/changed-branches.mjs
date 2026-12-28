@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { isMeasured, repositoryRoot } from "./branch-coverage.mjs";
 import { changedArms, listDecisions } from "./branch-decisions.mjs";
 import { CoverageFailure, reachedIn, readRecords } from "./branch-records.mjs";
+import { isMeasured, repositoryRoot } from "./measured-sources.mjs";
 
 export const MINIMUM_PERCENT = 90;
 const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u;

@@ -6,24 +6,8 @@ import { parseArgs } from "node:util";
 import { MODULE_START, listDecisions } from "./branch-decisions.mjs";
 import { matchDecisions } from "./branch-match.mjs";
 import { CoverageFailure, writeRecord } from "./branch-records.mjs";
+import { repositoryRoot, sourceOf } from "./measured-sources.mjs";
 import { SUITE_NAME, parseShardSpec } from "./shard-spec.mjs";
-
-export const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
-const MEASURED = [/^apps\/api\/src\/.+(?<!\.d)\.tsx?$/u, /^packages\/[^/]+\/src\/.+(?<!\.d)\.tsx?$/u, /^apps\/client\/app\/.+(?<!\.d)\.tsx?$/u, /^scripts\/.+\.mjs$/u];
-const COMPILED = [
-  { compiled: /^(apps\/api|packages\/[^/]+)\/dist\/(.+)\.js$/u, source: "$1/src/$2" },
-  { compiled: /^apps\/client\/dist\/types\/app\/(.+)\.js$/u, source: "apps/client/app/$1" },
-];
-
-export const isMeasured = (file) => MEASURED.some((pattern) => pattern.test(file));
-
-export function sourceOf(executed, exists) {
-  if (isMeasured(executed)) return executed;
-  const directory = COMPILED.find(({ compiled }) => compiled.test(executed));
-  if (directory === undefined) return null;
-  const stem = executed.replace(directory.compiled, directory.source);
-  return [`${stem}.ts`, `${stem}.tsx`].find(exists) ?? null;
-}
 
 const spanOf = ({ startOffset, endOffset }) => endOffset - startOffset;
 const contains = ({ startOffset, endOffset }, offset) => startOffset <= offset && offset < endOffset;
@@ -82,37 +66,37 @@ function repositoryPath(url, root) {
   return relative.startsWith("..") || relative.includes("node_modules/") ? null : relative;
 }
 
-function sourceReader(root) {
-  const sources = new Map();
-  return (file) => {
-    if (!sources.has(file)) {
-      const text = readFileSync(path.join(root, file), "utf8");
-      sources.set(file, { text, decisions: listDecisions(text, file), reached: null, matches: new Map(), unmatched: new Set() });
-    }
-    return sources.get(file);
-  };
+function matchExecuted(file, { text, decisions }, executed, executedText) {
+  if (executed === file && executedText === text) return decisions;
+  const matched = matchDecisions(decisions, listDecisions(executedText, "executed.js"), executedText);
+  if (matched === null) throw new CoverageFailure(`${executed} の分岐の並びが ${file} と合わない。ビルド結果が古ければ、pnpm exec tsc -b --force で作り直してから試験を回す。作り直しても出るなら、変換で順番の変わる書き方を scripts/branch-decisions.mjs が知らない。`);
+  return matched;
 }
 
-function matchExecuted(source, file, executed, executedText) {
-  if (!source.matches.has(executedText)) {
-    const matched = executed === file && executedText === source.text
-      ? source.decisions
-      : matchDecisions(source.decisions, listDecisions(executedText, "executed.js"), executedText);
-    if (matched === null) throw new CoverageFailure(`${executed} の分岐の並びが ${file} と合わない。ビルド結果が古ければ、pnpm exec tsc -b --force で作り直してから試験を回す。作り直しても出るなら、変換で順番の変わる書き方を scripts/branch-decisions.mjs が知らない。`);
-    for (const [index, decision] of matched.entries()) if (decision === null) source.unmatched.add(source.decisions[index]);
-    source.matches.set(executedText, matched);
-  }
-  return source.matches.get(executedText);
+function sourceCoverage(file, text) {
+  const decisions = listDecisions(text, file);
+  const matches = new Map();
+  let reached = decisions.map(({ arms }) => arms.map(() => false));
+  const matchOnce = (executed, executedText) => {
+    if (!matches.has(executedText)) matches.set(executedText, matchExecuted(file, { text, decisions }, executed, executedText));
+    return matches.get(executedText);
+  };
+  return {
+    add: (executed, executedText, functions) => {
+      const added = reachedArms(decisions, matchOnce(executed, executedText), functions);
+      reached = reached.map((arms, index) => arms.map((hit, armIndex) => hit || added[index][armIndex]));
+    },
+    result: () => ({ text, reached, unmatched: decisions.filter((_, index) => [...matches.values()].some((matched) => matched[index] === null)).length }),
+  };
 }
 
 export function collect({ root = repositoryRoot, raw }) {
-  const readSource = sourceReader(root);
-  const executedTexts = new Map();
-  const textOf = (executed) => {
-    if (!executedTexts.has(executed)) executedTexts.set(executed, readFileSync(path.join(root, executed), "utf8"));
-    return executedTexts.get(executed);
+  const texts = new Map();
+  const textOf = (file) => {
+    if (!texts.has(file)) texts.set(file, readFileSync(path.join(root, file), "utf8"));
+    return texts.get(file);
   };
-  const files = new Map();
+  const sources = new Map();
   let unreadable = 0;
   for (const name of rawFiles(raw)) {
     const result = parseRaw(readFileSync(path.join(raw, name), "utf8"));
@@ -121,13 +105,11 @@ export function collect({ root = repositoryRoot, raw }) {
       const executed = repositoryPath(url, root);
       const file = executed === null ? null : sourceOf(executed, (candidate) => existsSync(path.join(root, candidate)));
       if (file === null || !existsSync(path.join(root, executed))) continue;
-      const source = readSource(file);
-      const reached = reachedArms(source.decisions, matchExecuted(source, file, executed, servedText ?? textOf(executed)), functions);
-      source.reached = source.reached === null ? reached : source.reached.map((arms, index) => arms.map((hit, armIndex) => hit || reached[index][armIndex]));
-      files.set(file, source);
+      if (!sources.has(file)) sources.set(file, sourceCoverage(file, textOf(file)));
+      sources.get(file).add(executed, servedText ?? textOf(executed), functions);
     }
   }
-  return { files, unreadable };
+  return { files: new Map([...sources].map(([file, source]) => [file, source.result()])), unreadable };
 }
 
 const USAGE = "使い方: node scripts/branch-coverage.mjs <suite> --raw <NODE_V8_COVERAGE のディレクトリ> --out <記録を書くディレクトリ> [--shard <番号>/<総数>]";
@@ -161,7 +143,7 @@ export function run(argv, { root = repositoryRoot, log = console.log } = {}) {
   const hits = sources.reduce((sum, { reached }) => sum + reached.flat().filter(Boolean).length, 0);
   log(`branch-coverage: ${suite}（${shard}）が読み込んだ ${files.size} ファイルの分岐 ${arms} 件のうち ${hits} 件に届いた。${recordFile} に書いた。`);
   if (unreadable > 0) log(`branch-coverage: 途中で終わったプロセスの読めない記録 ${unreadable} 件は数えなかった。`);
-  for (const [file, { unmatched }] of files) if (unmatched.size > 0) log(`branch-coverage: ${file} の分岐 ${unmatched.size} 件を、実行されたコードと対応づけられなかった（届いていない扱い）。`);
+  for (const [file, { unmatched }] of files) if (unmatched > 0) log(`branch-coverage: ${file} の分岐 ${unmatched} 件を、実行されたコードと対応づけられなかった（届いていない扱い）。`);
   return 0;
 }
 
