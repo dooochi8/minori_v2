@@ -33,6 +33,14 @@
       "apps/api/src/domain/tenancy/organization-service.ts#validVersion"
     ],
     [
+      "apps/api/src/domain/ai/claude-text-adapter.ts#isTokenCount",
+      "apps/api/src/domain/ops/overview-service.ts#validTimestamp",
+      "apps/api/src/domain/tenancy/management-read-service.ts#validTimestamp",
+      "packages/contracts/src/ops.ts#isCount",
+      "packages/contracts/src/retention.ts#isCount",
+      "packages/contracts/src/usage.ts#amount"
+    ],
+    [
       "apps/api/src/domain/ai/dispatch-worker.ts#PROVIDER_REQUEST_ID_PATTERN",
       "apps/api/src/domain/ai/persistence-private.ts#PROVIDER_REQUEST_ID_PATTERN",
       "apps/api/src/domain/ai/provider.ts#PROVIDER_REQUEST_ID_PATTERN",
@@ -162,13 +170,6 @@
       "apps/api/src/domain/tenancy/policy.ts#isIdentifier"
     ],
     [
-      "apps/api/src/domain/ops/overview-service.ts#validTimestamp",
-      "apps/api/src/domain/tenancy/management-read-service.ts#validTimestamp",
-      "packages/contracts/src/ops.ts#isCount",
-      "packages/contracts/src/retention.ts#isCount",
-      "packages/contracts/src/usage.ts#amount"
-    ],
-    [
       "apps/api/src/domain/tenancy/input-validation.ts#hasControlCharacter",
       "apps/api/src/transport/tenancy/invitation-router.ts#hasControlCharacter"
     ],
@@ -293,6 +294,10 @@
       "apps/api/tests/image-dispatch.test.mjs#serverConfig"
     ],
     [
+      "apps/api/tests/ai-claude-runs.test.mjs#usable",
+      "apps/api/tests/ai-organization-key-runs.test.mjs#usable"
+    ],
+    [
       "apps/api/tests/ai-dispatch-worker.test.mjs#state",
       "apps/api/tests/ai-input-dispatch-retention.test.mjs#state"
     ],
@@ -382,7 +387,6 @@
     ],
     [
       "apps/api/tests/helpers/hirano472-text-preview.mjs#bindings",
-      "apps/api/tests/helpers/hirano475-image-preview.mjs#bindings",
       "apps/api/tests/helpers/wave9-preview.mjs#bindings"
     ],
     [
@@ -436,6 +440,10 @@
       "apps/client/app/consent/model.ts#formatConsentDate"
     ],
     [
+      "apps/client/app/ai-keys/model.ts#readBody",
+      "apps/client/app/garden-applications/model.ts#readBody"
+    ],
+    [
       "apps/client/app/ai-results/feature-carousel.tsx#collapseProgress（式）",
       "apps/client/app/launch-intro/orchard/math.ts#clamp01"
     ],
@@ -471,6 +479,12 @@
     [
       "apps/client/app/file-upload/png-encoder.ts#storedPngByteLength（式）",
       "apps/client/app/file-upload/png-shape.ts#decodedPngByteLength"
+    ],
+    [
+      "apps/client/app/garden-model.ts#selectedGarden",
+      "apps/client/app/garden-selector.tsx#GardenSelector（式）",
+      "apps/client/app/routes/members.tsx#Members（式）",
+      "apps/client/app/routes/usage.tsx#Usage（式）"
     ],
     [
       "apps/client/app/illust-compose/components.tsx#generate（式）",
