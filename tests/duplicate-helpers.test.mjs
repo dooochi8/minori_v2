@@ -243,14 +243,16 @@ test("一覧にある重複は通し、3つ目の写しは一覧に載せない�
 test("写しを1つ消して、別のファイルに別の名前の写しを足しても通さない", async () => {
   const copy = PLAIN_OBJECT_GUARD.replace("isPlainObject", "isEntry");
   await withRepository({ files: { [CONTRACTS]: PLAIN_OBJECT_GUARD, "apps/api/src/new.ts": copy }, groups: [[`${API}#isRow`, `${CONTRACTS}#isPlainObject`]] }, ({ run: check_ }) => {
-    assert.equal(check_(), 1);
+    assert.equal(check_("--sync"), 1);
   });
 });
 
 test("使える範囲の狭い補助関数を contracts へ移す PR では、新しく置き換えられるようになった前からの式を止めずに知らせる", async () => {
   const inline = "export function read(body: unknown) {\n  if (typeof body !== \"object\" || body === null || Array.isArray(body)) return null;\n  return body;\n}\n";
+  const users = { [API]: inline, [CLIENT]: inline.replace("return body", "return Object.keys(body)") };
   await withRepository({
-    files: { [CONTRACTS]: PLAIN_OBJECT_GUARD, [API]: inline, [CLIENT]: inline.replace("return body", "return Object.keys(body)") },
+    base: users,
+    files: { [CONTRACTS]: PLAIN_OBJECT_GUARD, ...users },
     groups: [[`${API}#read（式）`, "apps/api/src/record.ts#isPlainObject"]],
   }, ({ run: check_, output }) => {
     assert.equal(check_("--sync"), 0);
@@ -260,15 +262,17 @@ test("使える範囲の狭い補助関数を contracts へ移す PR では、�
 
 test("別の判定の写しも持つ関数があっても、一覧の組を取り違えない", async () => {
   const both = "export function read(body: Body) {\n  if (typeof body !== \"object\" || body === null || Array.isArray(body)) return null;\n  return typeof body.kind === \"string\" && KINDS.includes(body.kind) ? body : null;\n}\n";
+  const accepts = "export const accepts = (entry: Entry) => entry.open && typeof entry.kind === \"string\" && KINDS.includes(entry.kind);\n";
   await withRepository({
-    files: { [CONTRACTS]: `${PLAIN_OBJECT_GUARD}export function isOneOf(values: readonly string[], value: unknown) {\n  return typeof value === "string" && values.includes(value);\n}\n`, [API]: both, [CLIENT]: "export const accepts = (entry: Entry) => entry.open && typeof entry.kind === \"string\" && KINDS.includes(entry.kind);\n" },
+    base: { [API]: both, [CLIENT]: accepts },
+    files: { [CONTRACTS]: `${PLAIN_OBJECT_GUARD}export function isOneOf(values: readonly string[], value: unknown) {\n  return typeof value === "string" && values.includes(value);\n}\n`, [API]: both, [CLIENT]: accepts },
     groups: [[`${API}#read（式）`, `${CONTRACTS}#isPlainObject`]],
   }, ({ run: check_ }) => assert.equal(check_("--sync"), 0));
 });
 
 test("初めての共有の補助関数を作る PR は止めず、残った写しを --sync で一覧に載せ、その後の写しは止める", async () => {
   const guard = (name) => `export function ${name}(entry: Entry) {\n  return entry.open && typeof entry.kind === "string" && KINDS.includes(entry.kind);\n}\n`;
-  await withRepository({ files: { [CONTRACTS]: "export function isOneOf(values: readonly string[], value: unknown) {\n  return typeof value === \"string\" && values.includes(value);\n}\n", [API]: guard("accepts") } }, async ({ output, run: check_, readBaseline }) => {
+  await withRepository({ files: { [CONTRACTS]: "export function isOneOf(values: readonly string[], value: unknown) {\n  return typeof value === \"string\" && values.includes(value);\n}\n", [API]: guard("accepts") }, base: { [API]: guard("accepts") } }, async ({ output, run: check_, readBaseline }) => {
     assert.equal(check_(), 1);
     assert.match(output.join("\n"), /accepts の中の式 は、新しい共有の補助関数 isOneOf に置き換えられる。[^]*現れた: [^]*isOneOf/u);
     assert.equal(check_("--sync"), 0);
@@ -284,6 +288,18 @@ test("前からある共有の補助関数と同じ式を新しく書くと、�
       assert.equal(check_(...argv), 1);
       assert.match(output.at(-1), /^✖ apps\/client\/app\/feature\.ts:2 accepts の中の式 は packages\/contracts\/src\/shared\.ts:1 の isOneOf と同じ処理/u);
     }
+  });
+  await withRepository({ base: shared, files: { "packages/contracts/src/moved.ts": shared[CONTRACTS], [CLIENT]: accepts } }, ({ output, run: check_ }) => {
+    assert.equal(check_("--sync"), 1);
+    assert.match(output.at(-1), /accepts の中の式 は packages\/contracts\/src\/moved\.ts:1 の isOneOf と同じ処理/u);
+  });
+  await withRepository({ base: { [CLIENT]: accepts }, files: { ...shared, [CLIENT]: accepts.replace("return entry.open", "if (typeof entry.type === \"string\" && TYPES.includes(entry.type)) return true;\n  return entry.open") } }, ({ output, run: check_ }) => {
+    assert.equal(check_("--sync"), 1);
+    assert.equal(output.filter((line) => line.startsWith("✖")).length, 1);
+  });
+  await withRepository({ base: { [CLIENT]: accepts }, files: { ...shared, [CLIENT]: `${accepts}${accepts.replace("accepts", "allows").replace("entry.open", "!entry.open")}` } }, ({ output, run: check_ }) => {
+    assert.equal(check_("--sync"), 1);
+    assert.deepEqual(output.filter((line) => line.startsWith("✖")).map((line) => line.split(" は ")[0]), ["✖ apps/client/app/feature.ts:5 allows の中の式"]);
   });
   const hidden = { [CONTRACTS]: shared[CONTRACTS].replace("export ", "") };
   await withRepository({ base: { ...hidden, [CLIENT]: accepts }, files: { ...shared, [CLIENT]: accepts } }, ({ output, run: check_ }) => {
@@ -417,6 +433,18 @@ test("組み込みやモジュールの名前と、同じ名前の引数や変�
   assertClean({ [SCRIPT]: request, [OTHER_SCRIPT]: `import { fetch } from "./client.mjs";\n${use}` });
   assertClean({ [SCRIPT]: request, [OTHER_SCRIPT]: use.replace("read(url)", "read(url, fetch)") });
   assertClean({ [SCRIPT]: load("one"), [OTHER_SCRIPT]: `class Client { constructor(fetch) { ${load("two").replace("export ", "")} this.load = two; } }\n` });
+  const parser = (line) => `${line}\nexport function load(text) { return parse(text.trim(), { strict: true, mode: "full" }); }\n`;
+  const reader = (line) => `${line}\nfunction read(text) { const result = parse(text.trim(), { strict: true, mode: "full" }); return result.body; }\n`;
+  assertFound({ [SCRIPT]: parser("import { parse } from \"yaml\";"), [OTHER_SCRIPT]: reader("import { parse } from \"yaml\";") }, [`${SCRIPT}#load`, `${OTHER_SCRIPT}#read（式）`]);
+  for (const line of ["import parse from \"json5\";", "import { parse } from \"json5\";", "import { other as parse } from \"yaml\";"]) {
+    assertClean({ [SCRIPT]: parser("import { parse } from \"yaml\";"), [OTHER_SCRIPT]: reader(line) });
+    assertClean({ [SCRIPT]: parser("import { parse } from \"yaml\";"), [OTHER_SCRIPT]: parser(line) });
+  }
+  const size = (imports, width, height) => `${imports}\nexport function fits(row) { return row.size < ${width} && row.width < ${height} && row.kind; }\n`;
+  assertClean({
+    [SCRIPT]: size("import { LIMIT as X } from \"./x.mjs\"; import { LIMIT as Y } from \"./y.mjs\";", "X", "Y"),
+    [OTHER_SCRIPT]: size("import { LIMIT } from \"./x.mjs\";", "LIMIT", "LIMIT"),
+  });
   const field = (label) => `export function Field({ label${label === "label" ? "" : `: ${label}`}, id }) { return <label className="field" htmlFor={id}>{${label}}</label>; }\n`;
   assertFound({ "apps/client/app/a.tsx": field("label"), "apps/client/app/b.tsx": field("text") }, ["apps/client/app/a.tsx#Field", "apps/client/app/b.tsx#Field"]);
 });
@@ -505,7 +533,7 @@ test("参照先だけが違う関数は、置き換えると結果が変わる�
   assert.deepEqual(await messages({
     [CONTRACTS]: `import { TONES } from "./tones";\n${guard("isTone", "TONES")}`,
     [API]: `import { AGES } from "./ages";\n${guard("isAge", "AGES")}`,
-  }), [`✖ ${API}:2 isAge は ${CONTRACTS}:2 の isTone と形が同じで、参照先だけが違う（TONES と AGES）。違う所を引数にして1つにまとめ、packages/contracts/src に置いて全部の箇所から使う。そのまま isTone に置き換えると結果が変わる。`]);
+  }), [`✖ ${API}:2 isAge は ${CONTRACTS}:2 の isTone と形が同じで、参照先だけが違う（TONES と AGES）。違う所を引数にして1つにまとめ、packages/contracts/src に置いて全部の箇所から使う。そのまま isTone に置き換えると結果が変わることがある。`]);
   assert.match((await messages({
     [CONTRACTS]: `const VALUES = ["a", "b"];\n${guard("isTone", "VALUES")}`,
     [API]: `const VALUES = ["c", "d"];\n${guard("isAge", "VALUES")}`,
@@ -523,6 +551,14 @@ test("参照先だけが違う関数は、置き換えると結果が変わる�
     [SCRIPT]: `const limit = 3;\n${labelledBy("first")}`,
     [OTHER_SCRIPT]: `function outer(limit) {\n  ${labelledBy("second")}  return second;\n}\n`,
   })).join("\n"), /参照先だけが違う（limit の中身）/u);
+  const nested = (limit, name) => `function outer${name}(rows) {\n  const limit = ${limit};\n  ${labelledBy(name)}  return [${name}, rows];\n}\n`;
+  assert.match((await messages({ [SCRIPT]: nested(3, "first"), [OTHER_SCRIPT]: nested("load()", "second") })).join("\n"), /参照先だけが違う（limit の中身）/u);
+  const importing = (module, name) => `import { limit } from "${module}";\n${labelledBy(name)}`;
+  assert.match((await messages({ [SCRIPT]: importing("./x.mjs", "first"), [OTHER_SCRIPT]: importing("./y.mjs", "second") }))[0], /参照先だけが違う（limit の中身）/u);
+  assert.doesNotMatch((await messages({ [SCRIPT]: importing("./x.mjs", "first"), "scripts/nested/other.mjs": importing("../x.mjs", "second") }))[0], /参照先/u);
+  assert.doesNotMatch((await messages({ [SCRIPT]: labelled("first", "value.trim()"), [OTHER_SCRIPT]: `export ${labelled("second", "value.trim()")}` }))[0], /参照先/u);
+  const own = (prefix, name) => `${prefix}const limit = 3;\n${labelledBy(name)}`;
+  assert.doesNotMatch((await messages({ [SCRIPT]: own("export ", "first"), [OTHER_SCRIPT]: own("", "second") }))[0], /参照先/u);
   const walk = (name) => `export function ${name}(node, visit) {\n  visit(node);\n  for (const child of node.children) if (child.ready) ${name}(child.inner, visit);\n}\n`;
   assert.match((await messages({ [SCRIPT]: walk("visitAll"), [OTHER_SCRIPT]: walk("walkAll") })).join("\n"), /visitAll と同じ処理を別に書いている|walkAll と同じ処理を別に書いている/u);
   const [chosen] = (await messages({
@@ -530,6 +566,14 @@ test("参照先だけが違う関数は、置き換えると結果が変わる�
     [API]: `import { AGES } from "@minori/contracts";\n${guard("isYears", "AGES")}`,
   })).filter((line) => line.startsWith(`✖ ${API}`));
   assert.match(chosen, /の isAge と同じ処理/u);
+});
+
+test("前からある関数を、別の関数と同じ処理に書き換えても止める", async () => {
+  const guard = PLAIN_JS_GUARD.replace("isEntry", "isRow").replace("export ", "");
+  await withRepository({ base: { [API]: "function isRow(value) { return [value].length; }\n" }, files: { [API]: guard, [CLIENT]: guard } }, ({ run: check_, output }) => {
+    assert.equal(check_("--sync"), 1);
+    assert.equal(output.filter((line) => line.startsWith("✖")).length, 2);
+  });
 });
 
 test("まとめる置き場所は、写しのある全部の箇所から import できる所を示す", async () => {
@@ -596,6 +640,29 @@ test("一覧にある関数が残っているのに、同じ名前の写しを�
     files: { "scripts/a.mjs": `${guard}function main() {\n  ${other}  return isRow;\n}\n`, "scripts/b.mjs": guard, "scripts/new.mjs": other },
     groups: [["scripts/a.mjs#isRow", "scripts/b.mjs#isRow"]],
   }, ({ run: check_ }) => assert.equal(check_("--sync"), 1));
+});
+
+test("消えた写し1件を、2つの組の移動とは数えない", async () => {
+  const guard = (name) => PLAIN_JS_GUARD.replace("isEntry", name).replace("export ", "");
+  const area = (name) => `function ${name}(shape) {\n  return shape.width * shape.height + shape.border.left + shape.border.right;\n}\n`;
+  await withRepository({
+    files: { "scripts/a.mjs": guard("isRow"), "scripts/c.mjs": area("area"), "scripts/z.mjs": `${guard("first")}${area("second")}` },
+    groups: [["scripts/a.mjs#isRow", "scripts/c.mjs#area", "scripts/z.mjs#gone"]],
+  }, ({ run: check_, output }) => {
+    assert.equal(check_("--sync"), 1);
+    assert.equal(output.filter((line) => line.startsWith("✖")).length, 1);
+  });
+});
+
+test("新しい共有の補助関数と参照先が違う写しには、引数にする必要があることを知らせる", async () => {
+  const joined = (name, call) => `export function ${name}(rows: Row[]) {\n  const kept = rows.filter((row) => row.size > 3);\n  return kept.map((row) => ${call}(row.name)).join(",");\n}\n`;
+  await withRepository({
+    files: { [CONTRACTS]: `import { plain } from "./plain";\n${joined("joined", "plain")}`, [API]: `import { shout } from "./shout";\n${joined("a", "shout")}`, [CLIENT]: `import { shout } from "./shout";\n${joined("b", "shout")}` },
+    groups: [[`${API}#a`, `${CLIENT}#b`]],
+  }, ({ run: check_, output }) => {
+    assert.equal(check_("--sync"), 0);
+    assert.match(output.join("\n"), /a は、新しい共有の補助関数 joined に、違う参照先（plain と shout）を引数にすれば置き換えられる/u);
+  });
 });
 
 test("名前と置き場所を入れ替えた改名も、数が増えなければ --sync で通る", async () => {

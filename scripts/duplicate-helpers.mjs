@@ -49,19 +49,24 @@ function importedNames(statement) {
   const { importClause, moduleSpecifier } = statement;
   if (!importClause) return [];
   const module = moduleSpecifier.text;
-  const internal = module.startsWith(".") || module.startsWith("@minori/");
+  const relative = module.startsWith(".");
+  const internal = relative || module.startsWith("@minori/");
+  const from = relative ? path.posix.join(path.posix.dirname(statement.getSourceFile().fileName), module) : undefined;
   const { name, namedBindings } = importClause;
   const whole = [name, namedBindings && ts.isNamespaceImport(namedBindings) ? namedBindings.name : undefined].filter((identifier) => identifier !== undefined);
   const named = namedBindings && ts.isNamedImports(namedBindings) ? namedBindings.elements : [];
   return [
-    ...whole.map((identifier) => [identifier.text, { internal, name: module }]),
-    ...named.map((element) => [element.name.text, { internal, name: (element.propertyName ?? element.name).text }]),
+    ...whole.map((identifier) => [identifier.text, { internal, name: module, from }]),
+    ...named.map((element) => {
+      const name = (element.propertyName ?? element.name).text;
+      return [element.name.text, { internal, name: internal ? name : `${module}#${name}`, from }];
+    }),
   ];
 }
 
 function moduleNames(source) {
   const names = new Map();
-  const define = (name, value) => names.set(name, { internal: true, name, value });
+  const define = (name, value) => names.set(name, { internal: true, name, value: value?.replace(/^export (?:default )?/u, "") });
   for (const statement of source.statements) {
     if (ts.isImportDeclaration(statement)) for (const [name, reference] of importedNames(statement)) names.set(name, reference);
     if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) && statement.name) define(statement.name.text, statement.getText(source));
@@ -91,7 +96,10 @@ function reexportedNames(source) {
 function signature(tree, resolve, { ownName, ignoreReferences }) {
   const free = new Map([...freeIdentifiers(tree)].filter(([name]) => name !== ownName).map(([name, identifier]) => [name, resolve(identifier)]));
   const internal = [...free.keys()].filter((name) => free.get(name).internal);
-  const labelFor = (name) => (ignoreReferences && internal.includes(name) ? `%${internal.indexOf(name)}` : `${free.get(name).internal ? "@" : "="}${free.get(name).name}`);
+  const labelFor = (name) => {
+    if (!free.get(name).internal) return `=${free.get(name).name}`;
+    return `%${internal.indexOf(name)}${ignoreReferences ? "" : `:${free.get(name).name}`}`;
+  };
   return { key: fingerprint(tree, labelFor, ownName), references: internal.map((name) => free.get(name)) };
 }
 
@@ -184,7 +192,12 @@ function groupKey(unit) {
 function inlineReferences({ pattern }, tree, resolve) {
   const identifiers = freeIdentifiers(tree);
   const pairs = pattern.references.map(([name, reference]) => [reference, resolve(identifiers.get(name))]);
-  return pairs.every(([reference, used]) => !used.local && used.internal === reference.internal) ? pairs.filter(([{ internal }]) => internal).map(([, used]) => used) : null;
+  const isSameKind = ([reference, used]) => !used.local && used.internal === reference.internal && (used.internal || used.name === reference.name);
+  return pairs.every(isSameKind) ? pairs.filter(([{ internal }]) => internal).map(([, used]) => used) : null;
+}
+
+function matchingReferences(helper, pattern, { tree }, resolve) {
+  return matchesWithin(pattern, tree, helper.pattern.placeholders) ? inlineReferences(helper, tree, resolve) : null;
 }
 
 function inlineCopies(units) {
@@ -197,14 +210,14 @@ function inlineCopies(units) {
     }
     return reachable.get(unit.file);
   };
-  return units.flatMap((unit) => unit.expressions.flatMap(({ tree, line, position }) => (patternsFor(unit).get(tree.label) ?? [])
-    .filter(({ helper, tree: pattern }) => unit.signature?.key !== helper.signature.key && matchesWithin(pattern, tree, helper.pattern.placeholders))
-    .map(({ helper }) => ({ helper, references: inlineReferences(helper, tree, unit.resolve) }))
+  return units.flatMap((unit) => unit.expressions.flatMap((expression) => (patternsFor(unit).get(expression.tree.label) ?? [])
+    .filter(({ helper }) => unit.signature?.key !== helper.signature.key)
+    .map(({ helper, tree }) => ({ helper, references: matchingReferences(helper, tree, expression, unit.resolve) }))
     .filter(({ references }) => references !== null)
     .map(({ helper, references }) => ({
       key: groupKey(helper),
-      position: `${unit.file}:${position}`,
-      copy: { ...unit, id: `${unit.id}${INLINE_SUFFIX}`, line, exported: false, inline: true, signature: { key: helper.signature.key, references } },
+      position: `${unit.file}:${expression.position}`,
+      copy: { ...unit, id: `${unit.id}${INLINE_SUFFIX}`, line: expression.line, exported: false, inline: true, signature: { key: helper.signature.key, references } },
     }))));
 }
 
@@ -224,11 +237,19 @@ export function duplicateGroups(units) {
     .filter((members) => members.length > 1);
 }
 
+function areBothKnownToDiffer(left, right) {
+  return left !== undefined && right !== undefined && left !== right;
+}
+
 function differingReferences(left, right) {
   return left.signature.references
     .map((reference, index) => [reference, right.signature.references[index]])
-    .filter(([one, other]) => one.name !== other.name || one.local !== other.local || (one.value !== undefined && other.value !== undefined && one.value !== other.value))
+    .filter(([one, other]) => one.name !== other.name || one.local || other.local || areBothKnownToDiffer(one.value, other.value) || areBothKnownToDiffer(one.from, other.from))
     .map(([one, other]) => (one.name === other.name ? `${one.name} の中身` : `${one.name} と ${other.name}`));
+}
+
+function occurrenceOf(id) {
+  return Number(/~(\d+)$/u.exec(id)?.[1] ?? 1);
 }
 
 function originOf(id) {
@@ -236,20 +257,17 @@ function originOf(id) {
   return { file, name };
 }
 
-function withoutCounterpart(members, vanished, isSame) {
-  const remaining = [...vanished];
-  const added = members.filter((member) => {
-    const index = remaining.findIndex((id) => isSame(originOf(id), originOf(member.id)));
-    if (index === -1) return true;
-    remaining.splice(index, 1);
-    return false;
+function withoutCounterpart(members, recorded, vanished, isSame) {
+  return members.filter((member) => {
+    const counterpart = recorded.find((id) => vanished.has(id) && isSame(originOf(id), originOf(member.id)));
+    vanished.delete(counterpart);
+    return counterpart === undefined;
   });
-  return { added, remaining };
 }
 
-function withoutMoved(members, vanished) {
-  const { added, remaining } = withoutCounterpart(members, vanished, (from, to) => from.name === to.name);
-  return withoutCounterpart(added, remaining, (from, to) => from.file === to.file).added;
+function withoutMoved(members, recorded, vanished) {
+  const added = withoutCounterpart(members, recorded, vanished, (from, to) => from.name === to.name);
+  return withoutCounterpart(added, recorded, vanished, (from, to) => from.file === to.file);
 }
 
 function recordedCounterpart(group, baseline, existing) {
@@ -260,9 +278,9 @@ function recordedCounterpart(group, baseline, existing) {
   return baseline.filter(isThisGroup).toSorted((left, right) => shared(right).length - shared(left).length)[0] ?? [];
 }
 
-function newCopies(group, baseline, existing, wasShared) {
+function newCopies(group, baseline, { existing, vanished, countAtBase }) {
   const recorded = recordedCounterpart(group, baseline, existing);
-  const added = withoutMoved(group.filter((member) => !recorded.includes(member.id)), recorded.filter((id) => !existing.has(id)));
+  const added = withoutMoved(group.filter((member) => !recorded.includes(member.id)), recorded, vanished);
   const rank = (candidate, member) => [
     differingReferences(candidate, member).length > 0 ? 1 : 0,
     added.includes(candidate) ? 1 : 0,
@@ -273,7 +291,7 @@ function newCopies(group, baseline, existing, wasShared) {
   const helperFor = (member) => group.filter((candidate) => replaces(candidate, member)).toSorted((left, right) => (rank(left, member) < rank(right, member) ? -1 : 1))[0];
   const firstHelper = added.find((member) => group.every((other) => other === member || replaces(member, other)));
   const copies = added.filter((member) => member !== firstHelper).map((copy) => ({ copy, helper: helperFor(copy) }));
-  const isLeftBehind = ({ copy, helper }) => copy.inline && !wasShared(helper);
+  const isLeftBehind = ({ copy, helper }) => copy.inline && occurrenceOf(copy.id) <= countAtBase(copy, helper);
   const recordedCopies = firstHelper ? group.filter((member) => !member.inline && !added.includes(member)).map((copy) => ({ copy, helper: firstHelper })) : [];
   return {
     leftBehind: [...recordedCopies, ...copies.filter(isLeftBehind)],
@@ -281,20 +299,22 @@ function newCopies(group, baseline, existing, wasShared) {
   };
 }
 
-function sharedAtBase(root) {
+function baseCounter(root) {
   const git = (...argv) => {
     const result = spawnSync("git", argv, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (result.status !== 0) throw new Error(`${baseRef} と比べられなかった。git fetch origin main を実行してからやり直す: ${result.error?.message ?? result.stderr.trim()}`);
     return result.stdout;
   };
-  const keys = new Map();
-  return ({ file, signature: { key } }) => {
-    if (!keys.has(file)) {
+  const unitsAtBase = new Map();
+  return (copy, helper) => {
+    if (!unitsAtBase.has(copy.file)) {
       const base = git("merge-base", baseRef, "HEAD").trim();
-      const existed = git("ls-tree", "--name-only", base, "--", file) !== "";
-      keys.set(file, new Set(existed ? helperUnits(file, git("show", `${base}:${file}`)).filter((unit) => unit.exported && unit.pattern !== null).map((unit) => unit.signature.key) : []));
+      const existed = git("ls-tree", "--name-only", base, "--", copy.file) !== "";
+      unitsAtBase.set(copy.file, existed ? helperUnits(copy.file, git("show", `${base}:${copy.file}`)) : []);
     }
-    return keys.get(file).has(key);
+    return unitsAtBase.get(copy.file).filter((unit) => unit.name === copy.name)
+      .flatMap((unit) => unit.expressions.filter((expression) => helper.pattern.trees.some((pattern) => matchingReferences(helper, pattern, expression, unit.resolve) !== null)))
+      .length;
   };
 }
 
@@ -312,12 +332,17 @@ function describe(member) {
   return `${member.file}:${member.line} ${member.name}${member.inline ? " の中の式" : ""}`;
 }
 
+function announce({ copy, helper }) {
+  const differing = differingReferences(helper, copy);
+  return `${describe(copy)} は、新しい共有の補助関数 ${helper.name} に${differing.length > 0 ? `、違う参照先（${differing.join("、")}）を引数にすれば` : ""}置き換えられる。`;
+}
+
 function explain({ copy, helper }, group) {
   const original = helper ?? group.find((candidate) => candidate !== copy);
   const place = `${original.file}:${original.line} の ${original.name}`;
   const differing = differingReferences(original, copy);
   if (differing.length > 0) {
-    return `${describe(copy)} は ${place} と形が同じで、参照先だけが違う（${differing.join("、")}）。違う所を引数にして1つにまとめ、${sharedHome(group)} に置いて全部の箇所から使う。そのまま ${original.name} に置き換えると結果が変わる。`;
+    return `${describe(copy)} は ${place} と形が同じで、参照先だけが違う（${differing.join("、")}）。違う所を引数にして1つにまとめ、${sharedHome(group)} に置いて全部の箇所から使う。そのまま ${original.name} に置き換えると結果が変わることがある。`;
   }
   if (!helper) return `${describe(copy)} は ${place} と同じ処理を別に書いている。1つにまとめて ${sharedHome(group)} に置き、export して全部の箇所から使う。${baselinePath} には足さない。`;
   const entry = zoneOf(copy.file) !== zoneOf(original.file) && zoneOf(original.file).startsWith("packages/") ? `（${zoneOf(original.file)}/src/index.ts から出ていなければ export を足す）` : "";
@@ -362,10 +387,10 @@ export function check(root = repositoryRoot) {
   const baseline = parseBaseline(recorded);
   const groups = duplicateGroups(units);
   const existing = new Set([...units, ...groups.flat()].map((member) => member.id));
-  const wasShared = sharedAtBase(root);
-  const found = groups.map((group) => ({ group, ...newCopies(group, baseline, existing, wasShared) }));
+  const context = { existing, vanished: new Set(baseline.flat().filter((id) => !existing.has(id))), countAtBase: baseCounter(root) };
+  const found = groups.map((group) => ({ group, ...newCopies(group, baseline, context) }));
   const added = found.flatMap(({ group, rewritten }) => rewritten.map((entry) => explain(entry, group)));
-  const leftBehind = found.flatMap((entry) => entry.leftBehind.map(({ copy, helper }) => `${describe(copy)} は、新しい共有の補助関数 ${helper.name} に置き換えられる。`));
+  const leftBehind = found.flatMap((entry) => entry.leftBehind.map(announce));
   const rendered = renderBaseline(groups);
   const drift = added.length === 0 && rendered !== recorded ? [explainDrift(groups, baseline)] : [];
   return { units, groups, added, leftBehind, rendered, problems: [...added, ...drift] };
