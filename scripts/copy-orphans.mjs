@@ -28,12 +28,15 @@ const REFERENCES = [
 const API_DIRECTORY = "apps/api/";
 const VERIFY_DIRECTORY = ".agents/skills/verify/";
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
-const PHRASE_DELIMITER = /([「」『』"'`“”|/^$\\*?+.[\]{}<>()（）:：›→←,、。=;!！?？])/u;
+const ENCLOSURES = [["「", "」"], ["『", "』"], ["（", "）"], ["(", ")"]];
+const LITERAL_ENCLOSURES = [["\"", "\""], ["'", "'"], ["`", "`"], ["/", "/"]];
+const LITERAL_MARKS = new Set([...LITERAL_ENCLOSURES.flat(), "^", "$", "\\"]);
+const OPENING_MARKS = new Set(ENCLOSURES.map(([open]) => open));
+const CLOSING_MARKS = new Set(ENCLOSURES.map(([, close]) => close));
 const OPENING_QUOTES = new Set(["「", "『"]);
 const CLOSING_QUOTES = new Set(["」", "』"]);
-const OPENING_MARKS = new Set([...OPENING_QUOTES, "（", "("]);
-const CLOSING_MARKS = new Set([...CLOSING_QUOTES, "）", ")"]);
-const LITERAL_MARKS = new Set(["\"", "'", "`", "/", "^", "$", "\\"]);
+const SEPARATORS = "“”|*?+.[]{}<>:：›→←,、。=;&!！？";
+const PHRASE_DELIMITER = new RegExp(`([${RegExp.escape([...ENCLOSURES.flat(), ...LITERAL_MARKS, SEPARATORS].join(""))}])`, "u");
 const DISPLAYED_OPERATORS = new Set([
   ts.SyntaxKind.AmpersandAmpersandToken,
   ts.SyntaxKind.BarBarToken,
@@ -90,51 +93,60 @@ export function extractJapanese(source, fileName) {
   return texts.map(normalize).filter((text) => JAPANESE.test(text));
 }
 
+function isPhrase(text) {
+  return JAPANESE.test(text) && isLongEnough(text);
+}
+
 function splitPhrases(text, accepts) {
   const parts = text.split(PHRASE_DELIMITER);
   return parts
     .filter((_, index) => index % 2 === 0 && accepts(parts[index - 1], parts[index + 1]))
     .map((part) => part.trim())
-    .filter((part) => JAPANESE.test(part) && isLongEnough(part));
+    .filter(isPhrase);
 }
 
 export function copyPhrases(text) {
   return splitPhrases(text, (before, after) => !CLOSING_QUOTES.has(before) && !OPENING_QUOTES.has(after));
 }
 
+function enclosedTexts(line, [open, close]) {
+  const [left, right] = [open, close].map(RegExp.escape);
+  return [...line.matchAll(new RegExp(`${left}([^${left}${right}]*)${right}`, "gu"))].map(([, text]) => text.trim()).filter(isPhrase);
+}
+
 export function quotedPhrases(line, file) {
-  const literalMarks = file.endsWith(".md") ? new Set() : LITERAL_MARKS;
-  return splitPhrases(line, (before, after) =>
+  const isRecipe = file.endsWith(".md");
+  const literalMarks = isRecipe ? new Set() : LITERAL_MARKS;
+  const enclosures = isRecipe ? ENCLOSURES : [...ENCLOSURES, ...LITERAL_ENCLOSURES];
+  const fragments = splitPhrases(line, (before, after) =>
     (OPENING_MARKS.has(before) || literalMarks.has(before)) && (CLOSING_MARKS.has(after) || literalMarks.has(after)));
+  return [...new Set([...fragments, ...enclosures.flatMap((enclosure) => enclosedTexts(line, enclosure))])];
 }
 
 function pieces(content, file) {
   return extractJapanese(content, file).map((text) => withoutArrows(compact(text))).filter((text) => [...text].length > 1);
 }
 
-function newPieces({ file, before, after }) {
-  if (before === after) return [];
-  const existing = new Set(before === null ? [] : pieces(before, file));
-  return pieces(after, file).filter((piece) => !existing.has(piece));
+function piecesOf(sources, version) {
+  return new Set(sources.flatMap((source) => (source[version] === null ? [] : pieces(source[version], source.file))));
 }
 
-export function shownIn(sources) {
-  const current = sources.filter(({ after }) => after !== null);
-  const corpus = current.map(({ after }) => compact(after)).join("\n");
-  const added = new Set(current.flatMap(newPieces));
-  const all = new Set(current.flatMap(({ file, after }) => pieces(after, file)));
-  const isNewlyAssembled = (label) => {
-    const reachable = new Map([[0, false]]);
-    for (let end = 2; end <= label.length; end += 1) {
-      const usesAdded = [...reachable].flatMap(([start, used]) => {
-        const piece = label.slice(start, end);
-        return all.has(piece) ? [used || added.has(piece)] : [];
-      });
-      if (usesAdded.length > 0) reachable.set(end, usesAdded.includes(true));
-    }
-    return reachable.get(label.length) === true;
-  };
-  return (text) => corpus.includes(compact(text)) || isNewlyAssembled(withoutArrows(compact(text)));
+function isAssembledWithNewPiece(label, { existing, current }) {
+  const usesNewPieceUpTo = new Map([[0, false]]);
+  for (let end = 2; end <= label.length; end += 1) {
+    const routes = [...usesNewPieceUpTo].flatMap(([start, usesNewPiece]) => {
+      const piece = label.slice(start, end);
+      return current.has(piece) ? [usesNewPiece || !existing.has(piece)] : [];
+    });
+    if (routes.length > 0) usesNewPieceUpTo.set(end, routes.includes(true));
+  }
+  return usesNewPieceUpTo.get(label.length) === true;
+}
+
+function shownIn(sources) {
+  const corpus = sources.map(({ after }) => compact(after ?? "")).join("\n");
+  const known = { existing: piecesOf(sources, "before"), current: piecesOf(sources, "after") };
+  return (text) => corpus.includes(compact(text)) || isAssembledWithNewPiece(withoutArrows(compact(text)), known);
 }
 
 function longestOnly(texts) {
@@ -142,14 +154,13 @@ function longestOnly(texts) {
   return unique.filter((text) => !unique.some((other) => other !== text && compact(other).includes(compact(text))));
 }
 
-function removedFrom(previous, isShown) {
+function goneTexts(previous, isShown) {
   const isGone = (text) => !isShown(text);
-  const japanese = previous.flatMap(({ file, before }) => extractJapanese(before, file)).filter(isGone);
-  const joined = japanese.map(compact).join("\n");
+  const whole = previous.flatMap(({ file, before }) => extractJapanese(before, file)).filter(isGone);
+  const joined = whole.map(compact).join("\n");
   return {
-    displayed: previous.flatMap(({ file, before }) => extractCopy(before, file)).filter(isGone),
-    japanese: [...japanese.filter(isLongEnough), ...japanese.flatMap(copyPhrases).filter(isGone)],
-    includes: (text) => joined.includes(compact(text)) && isGone(text),
+    searchable: [...whole.filter(isLongEnough), ...whole.flatMap(copyPhrases).filter(isGone)],
+    containsGonePart: (text) => joined.includes(compact(text)) && isGone(text),
   };
 }
 
@@ -163,59 +174,52 @@ function screenSources(sources) {
 
 export function findOrphans({ sources, references }) {
   const previous = sources.filter(({ before, after }) => before !== null && before !== after);
-  const screen = removedFrom(screenSources(previous), shownIn(screenSources(sources)));
-  const api = removedFrom(previous.filter(isApi), shownIn(sources));
-  const everyRemoved = [...screen.displayed, ...screen.japanese, ...api.japanese];
+  const previousScreen = screenSources(previous);
+  const isOnScreen = shownIn(screenSources(sources));
+  const displayed = previousScreen.flatMap(({ file, before }) => extractCopy(before, file)).filter((text) => !isOnScreen(text));
+  const screen = goneTexts(previousScreen, isOnScreen);
+  const api = goneTexts(previous.filter(isApi), shownIn(sources));
+  const everyGone = [...displayed, ...screen.searchable, ...api.searchable];
   const orphans = references.flatMap(({ file, lines }) => {
     const isVerify = file.startsWith(VERIFY_DIRECTORY);
-    const searched = isVerify ? everyRemoved : screen.displayed;
+    const searched = isVerify ? everyGone : displayed;
     return lines.flatMap((line, index) => {
       const compactLine = compact(line);
       const found = searched.filter((text) => compactLine.includes(compact(text)));
-      const quoted = isVerify ? quotedPhrases(line, file).filter((text) => screen.includes(text) || api.includes(text)) : [];
+      const quoted = isVerify ? quotedPhrases(line, file).filter((text) => screen.containsGonePart(text) || api.containsGonePart(text)) : [];
       return longestOnly([...found, ...quoted]).map((text) => ({ text, file, line: index + 1 }));
     });
   });
-  return { removed: longestOnly(everyRemoved), orphans };
+  return { removed: longestOnly(everyGone), orphans };
 }
+
+class CheckFailure extends Error {}
 
 function readKeptJson(source) {
   try {
     return JSON.parse(source);
   } catch (error) {
-    throw new TypeError(`${KEPT_FILE} を JSON として読めない。${error.message}`, { cause: error });
+    throw new CheckFailure(`${KEPT_FILE} を JSON として読めない。${error.message}`, { cause: error });
   }
 }
 
 export function parseKept(source) {
   const entries = readKeptJson(source);
-  if (!Array.isArray(entries)) throw new TypeError(`${KEPT_FILE} は配列で書く。`);
+  if (!Array.isArray(entries)) throw new CheckFailure(`${KEPT_FILE} は配列で書く。`);
   for (const entry of entries) {
-    const isValid = Object.keys(entry ?? {}).toSorted().join(",") === "file,lines,reason,text"
-      && [entry.file, entry.text, entry.reason].every((value) => typeof value === "string" && value.trim() !== "")
-      && Number.isInteger(entry.lines) && entry.lines > 0;
-    if (!isValid) throw new TypeError(`${KEPT_FILE} の項目は file・text・reason（空でない文字列）と lines（1以上の行数）で書く: ${JSON.stringify(entry)}`);
+    const isValid = Object.keys(entry ?? {}).toSorted().join(",") === "file,line,reason,text"
+      && Object.values(entry).every((value) => typeof value === "string" && value.trim() !== "");
+    if (!isValid) throw new CheckFailure(`${KEPT_FILE} の項目は file・text・line・reason（どれも空でない文字列）で書く: ${JSON.stringify(entry)}`);
   }
   return entries;
 }
 
-function checkKept({ kept, references, sources }) {
-  const isShown = shownIn(screenSources(sources));
-  const linesOf = new Map(references.map(({ file, lines }) => [file, lines.map(compact)]));
-  return kept.flatMap(({ file, text, lines }) => {
-    const count = (linesOf.get(file) ?? []).filter((line) => line.includes(compact(text))).length;
-    if (count !== lines) return [`${KEPT_FILE} の『${text}』は ${file} に ${lines} 行と書いてあるが、${count} 行ある。増えた行を直すか、項目を今の行数に合わせる（0行なら消す）。`];
-    if (isShown(text)) return [`${KEPT_FILE} の『${text}』は今の画面にある文言で、旧文言ではない。項目を消す。`];
-    return [];
-  });
-}
-
-class GitFailure extends Error {}
-
 function gitIn(cwd) {
   return (...args) => {
     const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    if (result.error || result.status !== 0) throw new GitFailure(`git ${args.join(" ")} が失敗した。${(result.stderr ?? "").trim()}`);
+    if (result.error || result.status !== 0) {
+      throw new CheckFailure(`git ${args.join(" ")} が失敗した。${(result.stderr ?? "").trim()} ${BASE_REF} が無いときは git fetch origin main を実行してから再実行する。`);
+    };
     return result.stdout;
   };
 }
@@ -255,23 +259,26 @@ export function run({ cwd = process.cwd(), log = console.log } = {}) {
   try {
     collected = collect(cwd);
   } catch (error) {
-    if (!(error instanceof GitFailure)) throw error;
-    log(`copy-orphans: ${error.message} ${BASE_REF} が無いときは git fetch origin main を実行してから再実行する。`);
+    if (!(error instanceof CheckFailure)) throw error;
+    log(`copy-orphans: ${error.message}`);
     return 1;
   }
   const { sources, references, kept } = collected;
   const { removed, orphans } = findOrphans({ sources, references });
-  const isKept = (orphan) => kept.some(({ file, text }) => file === orphan.file && compact(text) === compact(orphan.text));
+  const trimmedLines = new Map(references.map(({ file, lines }) => [file, lines.map((line) => line.trim())]));
+  const isKept = (orphan) => kept.some(({ file, text, line }) =>
+    file === orphan.file && line === trimmedLines.get(file)[orphan.line - 1] && compact(text) === compact(orphan.text));
+  const staleKept = kept.filter(({ file, line }) => !trimmedLines.get(file)?.includes(line));
   const problems = [
     ...orphans.filter((orphan) => !isKept(orphan)).map(({ text, file, line }) => `古い文言『${text}』が ${file}:${line} に残っています。新しい文言に直してください`),
-    ...checkKept({ kept, references, sources }),
+    ...staleKept.map(({ file, text, line }) => `${KEPT_FILE} の『${text}』の行が ${file} にない。項目を消すか、line を今の行に合わせる: ${line}`),
   ];
   if (problems.length === 0) {
     log(`copy-orphans: main から消えた画面文言${removed.length}件のうち、検証手順・docs・tests に残るものはない。`);
     return 0;
   }
   for (const problem of problems) log(problem);
-  if (orphans.length > 0) log(`旧文言が画面に出ないことを確かめる行なら、${KEPT_FILE} に file・text・lines・reason を書いて残す。`);
+  if (orphans.length > 0) log(`旧文言が画面に出ないことを確かめる行と、API が同じ文言を返して表示し続ける行は、${KEPT_FILE} に file・text・line（行の本文）・reason を書いて残せる。`);
   return 1;
 }
 
