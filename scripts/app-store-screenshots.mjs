@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { optionalInput } from "./cli-input.mjs";
 import { APP_STORE_ACCEPTED_PIXELS, APP_STORE_MAX_SCREENSHOTS, checkAppStoreScreenshot } from "./app-store-screenshot-rules.mjs";
 import { cleanup, launch, newRunId, repositoryRoot, runScenario, seedUser } from "./verify-app.mjs";
 
@@ -82,7 +83,7 @@ async function captureDevice(runId, device) {
   return screenshotRows({
     device,
     status,
-    result: await readFile(path.join(directory, "result.json"), "utf8").then(JSON.parse, () => null),
+    result: optionalInput("シナリオの証跡", path.join(directory, "result.json"), { kind: "json" }),
     summary: path.relative(repositoryRoot, path.join(directory, "summary.md")),
     readScreenshot: (name) => readFile(path.join(directory, name)),
   });

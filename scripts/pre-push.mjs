@@ -10,6 +10,7 @@ export const PRE_PUSH_CHECKS = Object.freeze([
   Object.freeze(["pnpm", "check:harness"]),
   Object.freeze(["node", "scripts/mistakes-check.mjs"]),
   Object.freeze(["pnpm", "typecheck"]),
+  Object.freeze(["pnpm", "check:banned-global"]),
 ]);
 
 function executeInherited(command, args) {

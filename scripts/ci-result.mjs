@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { SUITE_NAME } from "./shard-spec.mjs";
+import { optionalInput } from "./cli-input.mjs";
 import { DECREASE_LABEL, DECREASE_TRAILER, compareWithBaseline, explain, isFailing, parseDecreases, totalOf } from "./test-floor.mjs";
 
 export { DECREASE_LABEL };
@@ -146,16 +147,14 @@ function ghApi(endpoint) {
   return JSON.parse(result.stdout);
 }
 
+export const downloadedCounts = (directory) => optionalInput(COUNTS_ARTIFACT, path.join(directory, COUNTS_FILE));
+
 function ghDownload(repository) {
   return (runId) => {
     const directory = mkdtempSync(path.join(tmpdir(), "test-counts-"));
     const result = spawnSync("gh", ["run", "download", String(runId), "--repo", repository, "--name", COUNTS_ARTIFACT, "--dir", directory], { encoding: "utf8" });
     if (result.status !== 0) return null;
-    try {
-      return readFileSync(path.join(directory, COUNTS_FILE), "utf8");
-    } catch {
-      return null;
-    }
+    return downloadedCounts(directory);
   };
 }
 
