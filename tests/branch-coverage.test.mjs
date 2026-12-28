@@ -197,6 +197,24 @@ test("リポジトリの外と node_modules の記録は数えず、対応づけ
   assert.match(lines[2], /apps\/client\/app\/a\.ts の分岐 1 件を、実行されたコードと対応づけられなかった/u);
 });
 
+test("同じファイルが違う中身で2回配信されても、それぞれの中身で対応づけて合わせる", (t) => {
+  const file = "apps/client/app/a.ts";
+  const source = "export const a = (x) => x || 1;\nexport const b = (y) => y || 2;\n";
+  const place = workspace(t, { [file]: source });
+  const { code, map } = transpiled(source, "a.ts");
+  const url = pathToFileURL(path.join(place.root, file)).href;
+  const bodies = [served(code.replace("y || 2", "y"), map), served(code, map, { before: "const before = 0;\n" })];
+  write(place.root, "raw/browser.json", JSON.stringify({ result: bodies.map((body) => {
+    const start = body.indexOf("(y) =>");
+    const called = { functionName: "b", ranges: [{ startOffset: start, endOffset: body.indexOf(";", start), count: 1 }] };
+    return { url, source: body, functions: [{ functionName: "", ranges: [{ startOffset: 0, endOffset: body.length, count: 1 }] }, ...(body.includes("y || 2") ? [called] : [])] };
+  }) }));
+  const collected = collect(place);
+  const reached = outcomes(collected, file);
+  assert.deepEqual([reached["2:||:0"], reached["2:||:1"]], [false, true]);
+  assert.equal(collected.files.get(file).unmatched, 1);
+});
+
 test("else のない if の偽の側は、条件が例外で終わっただけでは届いたと数えない", (t) => {
   const guard = "export async function guard(load) {\n  if (!(await load())) return \"denied\";\n  return \"ok\";\n}\nexport function mark(check) {\n  if (check === null) void 2;\n  else if (check()) void 0;\n  void 1;\n}\n";
   const calls = (...values) => `import { guard, mark } from "./guard.mjs";\nconst fail = () => { throw new Error("x"); };\nawait guard(async () => fail()).catch(() => null);\nawait guard(async () => false);\ntry { mark(fail); } catch { void 0; }\n${values.map((value) => `await guard(async () => ${value});\nmark(() => ${value});\n`).join("")}`;
