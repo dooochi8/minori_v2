@@ -1,6 +1,9 @@
 import { isRecord, publishFeatures, type FeatureManifest } from "@minori/contracts";
 
-import type { DispatchProviderContext } from "../../domain/ai/dispatch-worker.js";
+import { resolveAiKeyring, type AiKeyringResolution } from "../../domain/ai-keys/encryption.js";
+import { createProviderKeyConfirmation } from "../../domain/ai-keys/provider-confirmation.js";
+import { openOrganizationAiKey, dispatchWithKeyUse, type OrganizationAiKeyDependencies } from "../../domain/ai-keys/run-key.js";
+import type { DispatchBlock, DispatchProviderContext } from "../../domain/ai/dispatch-worker.js";
 import {
   runWorkerAiDispatch,
   type WorkerAiDispatchBatches,
@@ -24,6 +27,7 @@ import {
   type AiAcceptanceFeatureSettings,
   type AiAcceptanceServerConfig,
 } from "./acceptance-router.js";
+import { systemClock } from "../../platform/clock.js";
 
 type WorkerFeatureConfigs = Partial<Record<WorkerFeatureId, AiAcceptanceFeatureConfig>>;
 
@@ -72,8 +76,8 @@ function parseFeatureConfigs(value: string | undefined, providers: WorkerProvide
     if (config === null || !workerFeatureAcceptsCharge(featureId, config)) return null;
     const provider = providers(config.providerId, featureId);
     if (provider === undefined) return null;
-    const quote = provider.quote({ featureId, providerId: config.providerId, modelId: config.modelId });
-    if (quote.jpyCostMicros > config.reservedProviderCostJpyMicros) return null;
+    const pricing = provider.pricing({ featureId, providerId: config.providerId, modelId: config.modelId });
+    if (pricing === null || pricing.maxCost.jpyCostMicros > config.reservedProviderCostJpyMicros) return null;
     configs[featureId] = config;
   }
   return configs;
@@ -88,7 +92,20 @@ function configKey(published: readonly WorkerFeatureId[], configs: WorkerFeature
 }
 
 function providerEnvironment(bindings: CloudflareBindings): WorkerProviderEnvironment {
-  return { appEnvironment: bindings.APP_ENV, geminiApiKey: bindings.GEMINI_API_KEY, imageStorage: isRecord(bindings.FILES) };
+  return { appEnvironment: bindings.APP_ENV, imageStorage: isRecord(bindings.FILES) };
+}
+
+const KEY_NOT_USABLE: DispatchBlock = { kind: "blocked", code: "forbidden", reason: "organization_ai_key_not_usable" };
+const KEY_UNDECRYPTABLE: DispatchBlock = { kind: "blocked", code: "provider_permanent_failure", reason: "organization_ai_key_undecryptable" };
+
+function organizationKeyDependencies(bindings: CloudflareBindings): OrganizationAiKeyDependencies {
+  let keyring: Promise<AiKeyringResolution> | undefined;
+  return {
+    database: bindings.DB,
+    resolveKeyring: () => (keyring ??= resolveAiKeyring(bindings)),
+    confirmProviderApiKey: createProviderKeyConfirmation((url, init) => fetch(url, init)),
+    now: systemClock.epochMs,
+  };
 }
 
 function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRuntime["dispatch"] {
@@ -98,25 +115,34 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
       if (!isWorkerFeatureId(context.featureId) || dispatchableFeatures[context.featureId] === undefined) return undefined;
       const provider = providers(context.attempt.providerId, context.featureId);
       if (provider === undefined) return undefined;
-      return { provider, target: { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId } };
+      const target = { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId };
+      const pricing = provider.pricing(target);
+      return pricing === null ? undefined : { provider, target, pricing };
     };
     const required = (context: DispatchProviderContext) => {
       const resolved = resolve(context);
       if (resolved === undefined) throw new Error("AI_RUN_NOT_RUNNABLE");
       return resolved;
     };
+    const keys = organizationKeyDependencies(bindings);
     return runWorkerAiDispatch({
       database: bindings.DB,
       bucket: bindings.FILES,
       maxBatches,
       runnable: (context) => resolve(context) !== undefined,
-      provider: (context) => {
+      provider: async (context) => {
         const { provider, target } = required(context);
-        return provider.createAdapter(target);
+        if (provider.keyProvider === null) return provider.createAdapter(target);
+        const opened = await openOrganizationAiKey(keys, { organizationId: context.organizationId, provider: provider.keyProvider });
+        switch (opened.kind) {
+          case "ready": return dispatchWithKeyUse(keys, opened.key, provider.createAdapter(target, opened.key.apiKey));
+          case "not_usable": return KEY_NOT_USABLE;
+          case "undecryptable": return KEY_UNDECRYPTABLE;
+        }
       },
-      providerCost: (context) => {
-        const { provider, target } = required(context);
-        return provider.quote(target);
+      providerCost: (context, usage) => {
+        const { pricing } = required(context);
+        return usage === undefined || pricing.meteredCost === undefined ? pricing.maxCost : pricing.meteredCost(usage);
       },
     });
   };

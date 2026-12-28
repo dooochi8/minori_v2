@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+
+import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
+const window = installMinDom();
+window.history = { replaceState() {} };
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const routeModules = {
+  mail: await import("../apps/client/dist/types/app/routes/mail.js"),
+  seisaku: await import("../apps/client/dist/types/app/routes/seisaku.js"),
+  youroku: await import("../apps/client/dist/types/app/routes/youroku.js"),
+  geki: await import("../apps/client/dist/types/app/routes/geki.js"),
+  nurie: await import("../apps/client/dist/types/app/routes/nurie.js"),
+  illust: await import("../apps/client/dist/types/app/routes/illust.js"),
+};
+const { default: Home } = await import("../apps/client/dist/types/app/routes/home.js");
+
+const ALL = Object.keys(routeModules);
+const NOTICE = "園のAIの設定が必要です。";
+const SETTINGS = "/settings#ai-keys";
+
+function organizations(role, blockedFeatureIds, failingProviders = []) {
+  return { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "himawari", role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds, failingProviders } }] };
+}
+const features = async (url) => url.includes("/api/v1/features") ? Response.json(ALL.map((id) => ({ id, name: id, available: true, ui_type: "form" }))) : undefined;
+const gardenShown = (container) => container.textContent.includes("ひまわり園");
+const settingsLinks = (container) => findAll(container, (node) => node.tagName === "A" && node.getAttribute("href") === SETTINGS);
+const inputs = (container) => findAll(container, (node) => node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.tagName === "SELECT");
+
+for (const feature of ALL) {
+  test(`${feature} の作成画面は、園のキーが使えなければ入力を始める前に伝え、入力欄は残す`, async () => {
+    const Screen = routeModules[feature].default;
+    const open = async (role, blocked, isReady) => renderSignedInRoute(Screen, `/ai/${feature}`, organizations(role, blocked), isReady, { respond: features });
+    const owner = await open("owner", [feature], (container) => container.textContent.includes(NOTICE));
+    try {
+      assert.ok(owner.ready, owner.container.textContent.slice(0, 500));
+      assert.equal(owner.container.textContent.split(NOTICE).length, 2, "同じ案内を2つ出さない");
+      assert.equal(settingsLinks(owner.container).length, 1);
+      assert.ok(inputs(owner.container).length > 1);
+    } finally {
+      owner.unmount();
+    }
+    const member = await open("member", [feature], (container) => container.textContent.includes(NOTICE));
+    try {
+      assert.ok(member.ready);
+      assert.match(member.container.textContent, /園長（管理者）に「設定の画面で、AIのAPIキーを確かめてほしい」と伝えてください。/u);
+      assert.deepEqual(settingsLinks(member.container), []);
+    } finally {
+      member.unmount();
+    }
+    const other = await open("owner", ALL.filter((id) => id !== feature), gardenShown);
+    try {
+      assert.ok(other.ready);
+      assert.doesNotMatch(other.container.textContent, /園のAIの設定が必要です。/u);
+    } finally {
+      other.unmount();
+    }
+  });
+}
+
+test("ホームは、キーの設定が要る園長にだけ設定への入口を出す", async () => {
+  const open = (role, blocked, failing) => renderSignedInRoute(Home, "/", organizations(role, blocked, failing), (container) => /園のAIの設定/u.test(container.textContent), { respond: features });
+  for (const [role, blocked, failing, links] of [["owner", ["mail"], [], 1], ["owner", [], ["anthropic"], 1], ["member", ["mail"], [], 0]]) {
+    const home = await open(role, blocked, failing);
+    try {
+      assert.ok(home.ready, `${role}: ${home.container.textContent.slice(0, 500)}`);
+      assert.equal(settingsLinks(home.container).length, links, role);
+    } finally {
+      home.unmount();
+    }
+  }
+});
+
+for (const [feature, field] of [["mail", "TEXTAREA"], ["nurie", "INPUT"]]) {
+  test(`${feature} の案内は、入力を残したまま確かめ直せ、済んでいない・取得できない・済んだを分けて伝える`, async () => {
+    let gardens = () => Response.json(organizations("member", [feature]));
+    let listed = features;
+    const respond = async (url) => url.includes("/api/v1/organizations") ? gardens() : listed(url);
+    const view = await renderSignedInRoute(routeModules[feature].default, `/ai/${feature}`, organizations("member", [feature]), (container) => container.textContent.includes(NOTICE), { respond });
+    try {
+      assert.ok(view.ready);
+      const [entered] = findAll(view.container, (node) => node.tagName === field);
+      const recheck = async (expected) => {
+        const [button] = findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "もう一度確かめる");
+        await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
+        assert.ok(await waitUntil(() => view.container.textContent.includes(expected)), `${expected}: ${view.container.textContent.slice(0, 600)}`);
+      };
+      await recheck("いま確かめましたが、まだ設定が済んでいません。");
+      gardens = () => new Response("", { status: 503 });
+      await recheck("いまの設定を取得できませんでした。");
+      assert.ok(view.container.textContent.includes(NOTICE));
+      gardens = () => Response.json(organizations("member", []));
+      listed = async (url) => url.includes("/api/v1/features") ? new Response("", { status: 503 }) : undefined;
+      await recheck("園のAIの設定を確認できました。");
+      assert.ok(!view.container.textContent.includes(NOTICE));
+      assert.match(document.activeElement.textContent, /^園のAIの設定を確認できました。/u);
+      assert.equal(findAll(view.container, (node) => node.tagName === field)[0], entered, "入力欄を作り直さない");
+      assert.ok(await waitUntil(() => !view.container.textContent.includes("AIの設定が必要")), "生成のボタンも使える表示に戻す");
+    } finally {
+      view.unmount();
+    }
+  });
+}
+
+test("確かめ直した結果が運営の一時停止なら、案内を消しても、使えるようになったとは伝えない", async () => {
+  let gardens = organizations("member", ["mail"]);
+  const respond = async (url) => url.includes("/api/v1/organizations") ? Response.json(gardens) : features(url);
+  const view = await renderSignedInRoute(routeModules.mail.default, "/ai/mail", gardens, (container) => container.textContent.includes(NOTICE), { respond });
+  try {
+    gardens = organizations("member", ["mail"]);
+    gardens.organizations[0].suspendedFeatureIds = ["mail"];
+    const [button] = findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "もう一度確かめる");
+    await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
+    assert.ok(await waitUntil(() => view.container.textContent.includes("一時停止中")));
+    assert.doesNotMatch(view.container.textContent, /確認できました/u);
+  } finally {
+    view.unmount();
+  }
+});

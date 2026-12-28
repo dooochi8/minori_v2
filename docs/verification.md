@@ -17,16 +17,22 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root 1214、API 795、DB 16 件がすべて成功（2026-12-14 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
-| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 1214、API 750、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686）。手順は下の「テスト件数の下限」 |
+| 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が、取り込み元の `main` で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`）、CI result（`scripts/ci-result.mjs`） | 各 suite の skip・todo と読めない出力を失敗にし、CI では件数を job output に書く。CI result ジョブが root・API・DB の件数を、取り込み元の `main` で最後に通った CI が artifact `test-counts` に残した件数と比べ、下回れば失敗する（PR と `main` への push の両方）。下限のファイルは持たない（HIRANO-550、HIRANO-686。2026-12-28 の本人判断で自動の下限に変えた）。手順は下の「テスト件数の下限」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | 一覧（[development.md](development.md#push-前の検査)）の検査が全部通らないと push できない（HIRANO-513、HIRANO-823） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
 ### テスト件数の下限
 
-- 上げる：テストを足して成功件数が下限を超えると、検査が `node scripts/test-floor.mjs --raise <suite> <件数>` を示す。テストを足した PR で実行し、`test-floor.json` の差分を載せて人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。超えただけでは失敗にしない（並行する PR が同じファイルで衝突し続けるのを避けるため）。そのため、上げ忘れた分は、次に上げるまでテストを消しても検査を通る。
-- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、`test-floor.json` の値を手で下げる。PR 本文に、減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。
+- 下限の出どころ：`main` への push で CI が通ると、CI result ジョブが root・API・DB の成功件数を artifact `test-counts`（`test-counts.json`、保存 90 日）に残す。CI result は、試すコミットの第1親（PR ならマージコミットの `main` 側の親、`main` への push ならマージ前の `main`）から祖先を 20 コミットまでたどり、最も近い、push で通った CI の `test-counts` を下限にする。各 suite の件数がそれを下回ると失敗し、同じか多ければ通る。テストを足した PR がマージされて `main` の CI が通ると、その件数が次の下限になる。下限を手で上げる作業はない。
+- どこで比べるか：`pnpm verify` などローカルの `pnpm test:<suite>` は、skip・todo と読めない出力だけを失敗にし、件数を表示する。比べるのは CI result（`main` の必須チェック）だけ。CI の各ジョブは `node scripts/test-floor.mjs` が件数を job output（`root_shard_1`・`api_shard_1〜3`・`db_shard_1`）に書き、API は3つの shard の合計を比べる。件数がそろわないときも失敗にする。
+- `main` への push：PR と同じくマージ前の `main` の記録と比べ、通ったときだけ記録を上げる。落ちた実行の件数は下限にならない。マージの組み合わせで件数が減ったときは、ここで落ちる。
+- 記録がないとき：たどった範囲の通った CI のどれにも `test-counts` がなければ（この方式を入れる前の `main`）、比べずに通し、そのことを CI result のログに出す。最も近い通った CI に記録がなく、それより前の CI にはあるときは、記録が途切れたとして失敗にする。記録が保存期間を過ぎて消えていたときは、比べずに通してログに出す（再実行は30日を過ぎるとできないので、止めない）。
+- 新しい suite：記録にない suite は比べずに記録し、次から下限になる。記録にだけある suite は無視する。
+- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、PR のコミットメッセージに `Test-Count-Decrease: <suite> <減らす件数> <理由>`（例 `Test-Count-Decrease: root 2 同じ入力の試験をまとめた`）を書く。宣言だけでは CI result は落ちる。人間が減らしてよいと判断したら、PR にラベル `test-count-decrease` を付け、CI result のジョブを再実行する。ラベルは人間だけが付け、エージェントは付けない。CI result は、ラベルのある PR で宣言した件数の範囲の減少だけを通す。`main` への push では、マージした PR にラベルがあるときだけ、その PR の宣言を使う。PR 本文には、減った件数、消したテストの名前、理由を書く。テストが落ちる、遅い、環境がないことは理由にしない。形の崩れた宣言と root・api・db 以外の suite は失敗にする。
+- 積み重ねた PR：下の PR を squash でマージした後も、上の PR のコミット一覧には下の PR の元のコミットが残り、その宣言も数える。上の PR は `main` を取り込み直してから宣言を見直す。
+- 読めないとき：GitHub の API を読めなかったときは CI result を失敗にする。一時的な失敗なら CI result のジョブを再実行する。
 - 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
 
 ### 画面のテスト
@@ -41,7 +47,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 - 増やさない：上限を上げて通さない。許可リストの差分は PR のレビューで確かめる。
 - 下げる：既存のテストを描画や drive に書き換えて件数が減ったら、`node scripts/source-assertions.mjs --write` で上限を今の件数まで下げる。`--write` は下げるだけで、上げることも、ファイルを足すこともしない。上限を超えたファイルがあるときは書き込まずに失敗する。
-- 下げ忘れ：件数が減っただけでは失敗にしない（テスト件数の下限と同じく、並行する PR の衝突を避けるため）。そのため、下げ忘れた分は、次に下げるまで同じファイルで増やしても検査を通る。
+- 下げ忘れ：件数が減っただけでは失敗にしない（並行する PR の衝突を避けるため）。そのため、下げ忘れた分は、次に下げるまで同じファイルで増やしても検査を通る。
 - 検査は構文木で値の流れをたどる近似で、すべての書き方を捕まえるわけではない。別名を付けた `readFile` や `createReadStream`、条件分岐の中の `assert.fail()`、ほかのファイルを経由した再 export などは数えない。数える書き方と数えない書き方は `tests/source-assertions.test.mjs` が固定する。逆に、ソースを入れた変数へ後から描画結果を代入し直したときなど、ソースでない値を数えることもある。そのときは変数を分ける。
 
 ### 画面文言の取り残し
@@ -61,7 +67,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | ランタイム検証スキル | 導入済み | `.agents/skills/verify/`（手順は `references/runtime.md`） | 起動・doctor・前提データ・操作・証跡・cleanup の手順を書き、`pnpm drive` で最後まで実行している |
 | 機能マップ | 導入済み | [harness/feature-map.md](harness/feature-map.md)、`.agents/skills/verify/features/` | `node scripts/feature-map.mjs --check` で「機能マップは最新（画面 17、レシピ 6）」。全画面がいずれかのレシピに属することを `tests/feature-map.test.mjs` が検査する |
 | 検証用CLI | 導入済み | `scripts/verify-app.mjs`（`pnpm drive`、`pnpm drive:ci`） | `node scripts/verify-app.mjs suite` で「シナリオ 13 本: 成功 13 / 失敗 0」（2026-11-22、狭い画面と200%の文字を足したあと）。CI の Drive scenarios ジョブでも成功（PR #256 の時点は 9/9） |
-| 合成モード | 導入済み | `launch --synthetic` | deploy と同じ Worker の入口（`apps/api/src/index.ts` の `createWorker`）に、確認メールと招待をローカルの受信箱へ書く配送だけを差し込む。AI は `--ai-env` と同じ env（`AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`）に、Worker の機能表（`WORKER_FEATURES`）の全機能を合成 Provider で受け付ける設定（`syntheticAiWorkerVars()`）を入れる。文章は固定の合成文面、画像は合成の Gemini 応答。受付後の実行も deploy と同じで、受付1回につき最大10件、ローカルでは毎時の cron が動かず、同じ冪等キーの再送では実行しない。外部への送信と実費はない（HIRANO-516、HIRANO-518、HIRANO-672） |
+| 合成モード | 導入済み | `launch --synthetic` | deploy と同じ Worker の入口（`apps/api/src/index.ts` の `createWorker`）に、確認メールと招待をローカルの受信箱へ書く配送と、園の API キーを確かめる AI 事業者の代わりに決まった答えを返す `scripts/verify-app-ai-keys.mjs` だけを差し込む（キーの判定・暗号化・保存は本物。HIRANO-811）。AI は `--ai-env` と同じ env（`AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`）に、Worker の機能表（`WORKER_FEATURES`）の全機能を合成 Provider で受け付ける設定（`syntheticAiWorkerVars()`）を入れる。文章は固定の合成文面、画像は合成の Gemini 応答。受付後の実行も deploy と同じで、受付1回につき最大10件、ローカルでは毎時の cron が動かず、同じ冪等キーの再送では実行しない。外部への送信と実費はない（HIRANO-516、HIRANO-518、HIRANO-672） |
 | CI の drive 証跡 | 導入済み | `.github/workflows/ci.yml` の Upload drive evidence、`scripts/drive-recording.mjs`（`run --record`） | 成否と時間切れにかかわらず `<run>/evidence/` を shard ごとの artifact `drive-evidence-1`・`drive-evidence-2`（14日）に残す。drive の step は13分で切り、upload の時間を残す。判定のあと、失敗したシナリオを shard ごとに3本まで trace と動画つきで撮り直す（判定に使わない。撮り直しの目安＝判定した実行の所要時間 × 1.25 を足すと suite の開始から12分を超えるなら省く）。2026-12-15 に6シナリオで測ると、撮らない 273 秒、trace だけ 294 秒、動画だけ 285 秒、両方 304 秒（約11%増）。全シナリオで撮ると証跡は 95MB から約500MB（trace 平均6MB）になり、分割前の1つの CI の drive ジョブ（直近30回で 8〜13.5 分、上限15分）に収まらなかったため、成功したシナリオは撮らない。撮り直しは後から走るので、たまに落ちる失敗は再現しないことがある。trace と動画は入力値・Cookie・確認 Token を伏せずに含む。公開リポの artifact は GitHub にログインした人なら落とせるが、中身は CI の中だけで作って捨てる合成モードの利用者と Token なので、外で使える値はない（HIRANO-704） |
 | a11y の機械検査（axe-core） | 導入済み（既定オフ） | `scripts/drive-axe.mjs`（`pnpm drive run <シナリオ> --axe`・`pnpm drive suite --axe`・`pnpm drive axe`、試験は `tests/drive-axe.test.mjs`） | `--axe` を付けると各 step で axe-core 4.14.1 をメインフレームだけに走らせ、違反を `NN.axe.json` に、件数を `summary.md` に出す。違反も検査そのものの失敗（遷移中など）も、シナリオの失敗にしない。証跡には規則・影響・selector（type・role・name 以外の属性値は伏せる）・check の ID・コントラストの数値だけを残し、要素の HTML と説明文は残さない。`--axe` 付きの所要時間は `durations` の表に取り込まない。CI の drive（`pnpm drive:ci`）では走らせない（本人決定 2026-12-14）。2026-12-16 にクラウド環境で全60本を回すと、`suite` は 784 秒、`suite --axe` は 847 秒（+63 秒、約8%）、証跡の増分は 56KB。違反は step ごとの規則の延べ数で serious 16・moderate 2、規則と画面の組で9件（一覧は HIRANO-557 のコメント）。表示の途中（motion-entrance の10%時点など）を撮った step はコントラストを低く測る。失敗にする段は別イシュー（HIRANO-557） |
 | PRの検証成果物 | 導入済み | `.github/PULL_REQUEST_TEMPLATE.md`、[github.md](github.md#検証成果物) | `pnpm drive report` が、操作表、`pnpm verify` の検査ごとの結果とテスト件数、追加・変更したテストを出す（HIRANO-517、HIRANO-525、HIRANO-527） |

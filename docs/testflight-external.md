@@ -41,7 +41,7 @@ Better Auth が Session に記録する User-Agent（IP アドレスは HIRANO-8
 
 - アプリ内でアカウント削除を依頼できる（Guideline 5.1.1(v)、HIRANO-730。2026-12-17 時点で Done）。
 - 外部 AI へ送ることの説明と同意、AI の免責表示（Guideline 5.1.2(i)、HIRANO-733）。
-- 本番で実際の AI provider が文章と画像を生成する（HIRANO-610）。2026-12-17 時点の `apps/api/src/domain/ai/worker-providers.ts` では、provider（`synthetic` と `gemini`）はどちらも `development` だけで有効で、本番では生成できない。固定の文が返る状態や生成が失敗する状態で出すと、Guideline 2.1（完成度）で却下されうる。
+- 本番で実際の AI provider が文章と画像を生成する（HIRANO-610）。2026-12-28 時点の `apps/api/src/domain/ai/worker-providers.ts` では、provider（`synthetic`・`gemini`・`claude`）はどれも `development` だけで有効で、本番では生成できない。固定の文が返る状態や生成が失敗する状態で出すと、Guideline 2.1（完成度）で却下されうる。
 - 利用規約とプライバシーポリシーが「仮の文書」でない（HIRANO-656）。
 - 本番環境が開発環境と分かれている（HIRANO-731）。外部テスターに開発環境を使わせない。
 - 職員に確認メールと招待メールが届く（HIRANO-625）。

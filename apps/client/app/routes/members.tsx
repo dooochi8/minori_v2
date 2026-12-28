@@ -20,6 +20,7 @@ import {
   lockReasons,
   memberControls,
   roleChangeConfirmation,
+  exitConfirmation,
   viewerRole,
   type MemberControls,
 } from "../invitations/member-controls";
@@ -190,7 +191,7 @@ function MemberRow({
 
   async function exit() {
     if (controls.exit.kind !== "available") return;
-    if (!window.confirm(`${member.name}さんを園から退会させますか？`)) return;
+    if (!window.confirm(exitConfirmation(member))) return;
     const result = await onExit(member.membershipId);
     setMessage(memberMutationMessage(result));
   }
