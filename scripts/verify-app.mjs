@@ -632,7 +632,8 @@ export async function runScenario(name, options) {
   await mkdir(directory, { recursive: true });
 
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const coverage = createDriveCoverage({ directory: process.env.NODE_V8_COVERAGE, name: path.basename(directory), webOrigin: run.webOrigin, root: repositoryRoot });
+  const browser = await chromium.launch(coverage.launchOptions);
   const recorder = createRecorder({ record, directory, viewport });
   const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
   const deviceOptions = device === null ? {} : { deviceScaleFactor: device.deviceScaleFactor, isMobile: device.isMobile, hasTouch: device.hasTouch };
@@ -640,7 +641,6 @@ export async function runScenario(name, options) {
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
-  const coverage = createDriveCoverage({ directory: process.env.NODE_V8_COVERAGE, name: path.basename(directory), webOrigin: run.webOrigin, root: repositoryRoot });
   await coverage.start(page);
   const result = {
     scenario: scenarioName,
@@ -711,7 +711,7 @@ export async function runScenario(name, options) {
       capture,
       run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, ...d1Helpers, note, options, ...checks }),
     });
-    await coverage.finish(page);
+    await coverage.finish();
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);
