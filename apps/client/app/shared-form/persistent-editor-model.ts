@@ -13,11 +13,26 @@ export interface TextEditorSeed<F extends TextFeatureId = TextFeatureId> {
   readonly value: Readonly<TextDraftByFeature[F]>;
 }
 export type TextEditorOperation = "autosave" | "save" | "restore" | "share" | "copy" | "revoke";
-export type TextEditorState<F extends TextFeatureId = TextFeatureId> =
-  | { readonly kind: "loading" | "unavailable"; readonly target: TextEditorTarget<F> }
-  | { readonly kind: "ready"; readonly target: TextEditorTarget<F>; readonly draftId: string; readonly revision: number; readonly value: Readonly<TextDraftByFeature[F]>; readonly dirty: boolean; readonly operation: TextEditorOperation | null };
+const UNSAVED: unique symbol = Symbol("text-editor-unsaved");
+interface TextEditorSnapshot<K extends string, F extends TextFeatureId> {
+  readonly kind: K;
+  readonly target: TextEditorTarget<F>;
+  readonly [UNSAVED]: boolean;
+}
+export interface TextEditorReady<F extends TextFeatureId = TextFeatureId> extends TextEditorSnapshot<"ready", F> {
+  readonly draftId: string;
+  readonly revision: number;
+  readonly value: Readonly<TextDraftByFeature[F]>;
+  readonly operation: TextEditorOperation | null;
+}
+export type TextEditorState<F extends TextFeatureId = TextFeatureId> = TextEditorSnapshot<"loading", F> | TextEditorSnapshot<"unavailable", F> | TextEditorReady<F>;
 
-export type TextEditorReady<F extends TextFeatureId = TextFeatureId> = Extract<TextEditorState<F>, { kind: "ready" }>;
+type AnyTextEditorSnapshot = { readonly kind: string; readonly target: object; readonly [UNSAVED]: boolean };
+type Unnarrowed<S extends AnyTextEditorSnapshot | null> =
+  [TextEditorState["kind"]] extends [NonNullable<S>["kind"]] ? S : "未保存は kind で絞る前の TextEditorState から求める";
+export function textEditorUnsaved<S extends AnyTextEditorSnapshot | null>(state: S & Unnarrowed<S>, target: NonNullable<S>["target"] | null): boolean {
+  return state !== null && state.target === target && state[UNSAVED];
+}
 
 export function createTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string): TextEditorTarget<F> {
   return Object.freeze({ client, artifactId, activation: Symbol("text-editor") });
@@ -35,13 +50,22 @@ function textDiffers(featureId: TextFeatureId, text: string, savedText: string):
   if (valueFields === null || savedFields === null) throw new TextClientError("invalid");
   return TEXT_FIELDS[featureId].some(field => valueFields[field] !== savedFields[field]);
 }
+export function textEditorLoading<F extends TextFeatureId>(target: TextEditorTarget<F>): TextEditorState<F> {
+  return { kind: "loading", target, [UNSAVED]: false };
+}
+export function textEditorUnavailable<F extends TextFeatureId>(previous: TextEditorState<F>): TextEditorState<F> {
+  return { kind: "unavailable", target: previous.target, [UNSAVED]: previous[UNSAVED] };
+}
 export function textEditorState<F extends TextFeatureId>(target: TextEditorTarget<F>, document: TextDocument, text: string, operation: TextEditorOperation | null = null, pendingInvalidEdit = false): TextEditorReady<F> {
   const scope = target.client.scope;
   if (document.artifact_id !== target.artifactId || document.organization_id !== scope.organizationId || document.user_id !== scope.userId || document.feature_id !== scope.featureId) throw new TextClientError("invalid");
   const value = decodeTextDraft(scope.featureId, text);
   if (value === null || decodeTextDraft(scope.featureId, document.text) === null) throw new TextClientError("invalid");
-  const dirty = pendingInvalidEdit || textDiffers(scope.featureId, text, document.text);
-  return { kind: "ready", target, draftId: document.id, revision: document.revision, value: Object.freeze(value), dirty, operation };
+  const unsaved = pendingInvalidEdit || textDiffers(scope.featureId, text, document.text);
+  return { kind: "ready", target, draftId: document.id, revision: document.revision, value: Object.freeze(value), operation, [UNSAVED]: unsaved };
+}
+export function textEditorDiffers<F extends TextFeatureId>(target: TextEditorTarget<F>, document: TextDocument, text: string): boolean {
+  return textEditorState(target, document, text)[UNSAVED];
 }
 export function textEditorCopy(featureId: TextFeatureId, text: string, field?: string): string {
   const view = textResultView(featureId, text);

@@ -21,7 +21,7 @@ import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createSeisakuCopyController } from "./model";
 import { textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
-import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
@@ -103,22 +103,20 @@ export function SeisakuComposeForm({
   const activeTarget = useLatest(target);
   const currentEditor = useRef<TextEditorState<"seisaku"> | null>(null);
   const [savedEditor, setSavedEditor] = useState<TextEditorState<"seisaku"> | null>(null);
-  const [unsavedEditorTarget, setUnsavedEditorTarget] = useState<TextEditorTarget<"seisaku"> | null>(null);
   const initialDraft = useMemo(() => seisakuHandoffSeed(handoff, generation.state, target), [handoff, generation.state, target]);
   const editorReady = savedEditor?.target === target && savedEditor?.kind === "ready";
   const editorIdle = editorReady && savedEditor.operation === null;
   const editorOperating = editorReady && savedEditor.operation !== null;
-  const editorDirty = target !== null && unsavedEditorTarget === target;
+  const editorUnsaved = textEditorUnsaved(savedEditor, target);
   const materials = useGeneratedMaterials({ sourceMaterials, targetAge, season });
-  const savedDraftRunId = target !== null && editorIdle && !editorDirty ? generation.runId : null;
+  const savedDraftRunId = target !== null && editorIdle && !editorUnsaved ? generation.runId : null;
   function editorChanged(state: TextEditorState<"seisaku">) {
     if (state.target !== target) return;
     currentEditor.current = state;
     setSavedEditor(state);
-    if (state.kind === "ready") setUnsavedEditorTarget(state.dirty ? state.target : null);
-    else if (state.kind === "loading") setUnsavedEditorTarget(null);
+    const unsaved = textEditorUnsaved(state, target);
     const kept = handoffRef.current;
-    if (state.kind === "ready" && !state.dirty && state.operation === null && kept.kind === "accepted"
+    if (state.kind === "ready" && !unsaved && state.operation === null && kept.kind === "accepted"
       && generation.state.kind === "ready" && generation.state.target === kept.receipt.target
       && generation.state.run.result?.reference === state.target.artifactId) {
       publishHandoff({ type: "reset" });
@@ -151,14 +149,13 @@ export function SeisakuComposeForm({
     recoveryLock.current = false;
     currentEditor.current = null;
     setSavedEditor(null);
-    setUnsavedEditorTarget(null);
     setEditorArtifact(null);
     setDraftError(null);
     setCopyState(null);
     setCheck(createSeisakuCheckState());
   }
   const navigation = useSeisakuNavigationGuard({
-    hasUnsavedWork: !hideContent && (editorDirty || launching || materials.differFromSavedDraft(savedDraftRunId)
+    hasUnsavedWork: !hideContent && (editorUnsaved || launching || materials.differFromSavedDraft(savedDraftRunId)
       || (generation.runId === null && editor.edited) || (!editorReady && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId)),
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
@@ -182,7 +179,6 @@ export function SeisakuComposeForm({
     setSubmissionError(null);
     currentEditor.current = null;
     setSavedEditor(null);
-    setUnsavedEditorTarget(null);
     setEditorArtifact(null);
     setCopyState(null);
     setCheck(createSeisakuCheckState());

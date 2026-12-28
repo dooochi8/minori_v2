@@ -27,12 +27,13 @@ const SCREENS = [
   { featureId: "geki", draft: contracts.GEKI_FIXTURES[0].draft, field: "題名" },
 ];
 const SAVED = "下書きを保存しました。";
+const SAVING = "保存内容を確認しています…";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function draftServer({ featureId, draft }, { saveFails }) {
+function draftServer({ featureId, draft }, { saveStatus }) {
   const document = { id: "draft-1", artifact_id: ARTIFACT, organization_id: GARDEN, user_id: USER, feature_id: featureId, revision: 1, text: JSON.stringify(draft) };
-  const server = { saves: 0, failSaves: saveFails };
+  const server = { saves: 0 };
   server.respond = async (url, init) => {
     const { pathname } = new URL(url, "http://screen.invalid");
     if (pathname === "/api/v1/features") return json([{ id: featureId, available: true }]);
@@ -46,7 +47,7 @@ function draftServer({ featureId, draft }, { saveFails }) {
     if (pathname === "/api/v1/drafts/draft-1/versions") return json({ items: [] });
     if (pathname === "/api/v1/drafts/draft-1" && init?.method === "PUT") {
       server.saves += 1;
-      if (server.failSaves) return json({ error: { code: "INTERNAL" } }, 500);
+      if (saveStatus !== 200) return json({ error: { code: "REFUSED" } }, saveStatus);
       document.revision += 1;
       document.text = JSON.parse(init.body).text;
       return json(document);
@@ -78,7 +79,7 @@ async function editDraft(container, screen) {
   const field = draftField(container, screen.field);
   assert.ok(field, `${screen.featureId} の下書きに「${screen.field}」欄がない`);
   await act(async () => {
-    field.value = `${field.value}（書き足し）`;
+    field.value = `${field.value ?? field.defaultValue}（書き足し）`;
     field.dispatchEvent(new MinEvent("input", { bubbles: true }));
   });
 }
@@ -88,9 +89,13 @@ async function goHome({ container, router }) {
   return { asked: leaveDialog(container) !== undefined, pathname: router.state.location.pathname };
 }
 
+test("下書きを編集する作成画面は、ここですべて確かめる", () => {
+  assert.deepEqual(SCREENS.map((screen) => screen.featureId).sort(), [...contracts.TEXT_FEATURE_IDS].sort());
+});
+
 for (const screen of SCREENS) {
   test(`${screen.featureId}：下書きの編集を保存できなかった後に移動しようとすると、離脱の確認が出る`, async () => {
-    const view = await openDraft(screen, { saveFails: true });
+    const view = await openDraft(screen, { saveStatus: 500 });
     try {
       await editDraft(view.container, screen);
       assert.equal(await waitUntil(() => messages(view.container, "alert").length > 0), true, "保存の失敗が下書きに出るはず");
@@ -102,11 +107,23 @@ for (const screen of SCREENS) {
   });
 
   test(`${screen.featureId}：下書きの編集を保存できた後は、確認なしで移動する`, async () => {
-    const view = await openDraft(screen, { saveFails: false });
+    const view = await openDraft(screen, { saveStatus: 200 });
     try {
       await editDraft(view.container, screen);
       assert.equal(await waitUntil(() => view.server.saves === 1 && editorSaved(view.container)), true, "編集が自動保存されるはず");
       assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen.featureId}：権限を失って下書きを保存できなかった後も、確認が出ないまま移動が止まることはない`, async () => {
+    const view = await openDraft(screen, { saveStatus: 403 });
+    try {
+      await editDraft(view.container, screen);
+      assert.equal(await waitUntil(() => view.server.saves === 1 && !messages(view.container, "status").includes(SAVING)), true, "保存の応答を受け取るはず");
+      const { asked, pathname } = await goHome(view);
+      assert.equal(asked || pathname === "/", true, `確認も移動もない: ${pathname}`);
     } finally {
       view.unmount();
     }
