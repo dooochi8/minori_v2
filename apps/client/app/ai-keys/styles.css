@@ -56,8 +56,7 @@
   background: var(--color-warn-bg);
 }
 
-.ai-key-failure,
-.ai-key-block {
+.ai-key-failure {
   padding: 0.75rem 1rem;
   border-radius: var(--radius-small);
   background: var(--color-warn-bg);
@@ -65,25 +64,9 @@
   line-height: 1.65;
 }
 
-.ai-key-failure strong,
-.ai-key-block strong {
+.ai-key-failure strong {
   display: block;
   color: var(--color-warn-ink);
-}
-
-.ai-key-block {
-  display: grid;
-  justify-items: start;
-  margin: 0.75rem 0 1rem;
-}
-
-.ai-key-block p {
-  margin: 0;
-}
-
-.ai-key-block .ai-key-actions,
-.ai-key-block__recheck:not(:empty) {
-  margin-top: 0.5rem;
 }
 
 .ai-key-form fieldset {
@@ -127,8 +110,7 @@
   list-style: none;
 }
 
-.ai-key-links a,
-.ai-key-block a {
+.ai-key-links a {
   display: inline-flex;
   align-items: center;
   min-height: var(--app-touch-target-min);

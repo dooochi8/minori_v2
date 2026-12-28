@@ -4,7 +4,7 @@ import test from "node:test";
 import { aiMailSourcePath, aiRunDetailPath } from "../apps/client/dist/types/app/ai-results/paths.js";
 import { mailComposeReturn } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
 
-const garden = (id) => ({ id, name: id, slug: id, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } });
+const garden = (id) => ({ id, name: id, slug: id, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } });
 const ready = { kind: "ready", gardens: [garden("garden-one"), garden("garden-two")], selectedGardenId: "garden-one" };
 const home = { navigation: "home" };
 const params = (search) => new URLSearchParams(search);

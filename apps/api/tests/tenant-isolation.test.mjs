@@ -160,6 +160,10 @@ const tenantRoutes = [
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/retention-policy/preview`, key, body: { data_type: "conversation", days: 30 } }),
   },
   {
+    route: "PUT /api/v1/organizations/:organizationId/cost-lines", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/organizations/${gardenB}/cost-lines`, method: "PUT", body: { warning_jpy: 500, stop_jpy: 2_000, expected_version: resources.costLinesVersion } }),
+  },
+  {
     route: "PUT /api/v1/organizations/:organizationId/ai-keys/:provider", actor: "owner", expect: "denied",
     request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic`, method: "PUT", body: { password: resources.actorPassword, api_key: "synthetic-replacement-key", expected_credential_id: resources.aiKeyId } }),
   },
@@ -605,7 +609,8 @@ async function currentResources(fixture, seed) {
   const draft = await expectJson(await fixture.call(`${apiPrefix}/drafts/${seed.resources.draftId}`, { cookie: seed.actors.owner.cookie, headers: orgHeader(gardenB) }), 200, "園B の下書きの現在の版");
   const aiKeys = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-keys`, { cookie: seed.actors.owner.cookie }), 200, "園B の API キーの状態");
   const aiKeyId = aiKeys.providers.find(({ provider }) => provider === "anthropic").credential_id;
-  return { ...seed.resources, draftRevision: draft.revision, aiKeyId };
+  const usage = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/usage`, { cookie: seed.actors.owner.cookie }), 200, "園B の月の額の今の版");
+  return { ...seed.resources, draftRevision: draft.revision, aiKeyId, costLinesVersion: usage.cost_lines.version };
 }
 
 async function control(fixture, seed, entry, resources, key) {

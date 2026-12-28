@@ -17,6 +17,7 @@ const MIGRATIONS = [
   "0003_better-auth-organization.sql",
   "0004_email-verification-challenges.sql",
   "0005_quick_wallflower.sql",
+  "0006_rich_nehzno.sql",
   "0009_magenta_adam_destine.sql",
   "0025_two-factor.sql",
   "0026_platform-operators.sql",
@@ -25,6 +26,7 @@ const MIGRATIONS = [
   "0036_organization-quota-grants.sql",
   "0039_organization-ai-credentials.sql",
   "0040_ai-key-permission-check.sql",
+  "0041_organization-cost-lines.sql",
 ];
 
 async function applyMigrations(database) {
@@ -81,7 +83,7 @@ async function createFixture(t, { withMemberships = true } = {}) {
   const bindings = { DB: database };
   const session = { sessionId: "session-a", userId: "user-a" };
   const router = createTenancyRouter({
-    featureKeyProviders: {},
+    acceptedFeatures: { keyProviders: {}, costStoppedReservations: {} },
     getVerifiedSession: async () => session,
     isTrustedOrigin: (incoming) => incoming.headers.get("origin") === ORIGIN,
     now: () => NOW,
@@ -114,8 +116,8 @@ test("本人の有効所属だけを最小projectionで返し、停止園は除�
   assert.deepEqual(await response.json(), {
     userId: "user-a",
     organizations: [
-      { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
-      { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
+      { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } },
+      { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } },
     ],
   });
   assert.equal(response.headers.get("cache-control"), "no-store");
@@ -131,7 +133,7 @@ async function insertKey(database, { organizationId, provider, status = "usable"
 test("園ごとのAIキーの状態から使えない機能を返し、失敗の知らせは園長だけに返す", async (t) => {
   const fixture = await createFixture(t);
   const router = createTenancyRouter({
-    featureKeyProviders: { mail: "anthropic", geki: "anthropic", nurie: "google" },
+    acceptedFeatures: { keyProviders: { mail: "anthropic", geki: "anthropic", nurie: "google" }, costStoppedReservations: {} },
     getVerifiedSession: async () => fixture.session,
     now: () => NOW,
   });
@@ -155,7 +157,7 @@ test("園ごとのAIキーの状態から使えない機能を返し、失敗の
 test("callback未認証、Origin不一致、セッション再検査失敗を拒否する", async (t) => {
   const fixture = await createFixture(t);
   const unauthenticated = createTenancyRouter({
-    featureKeyProviders: {},
+    acceptedFeatures: { keyProviders: {}, costStoppedReservations: {} },
     getVerifiedSession: async () => null,
     now: () => NOW,
   });
@@ -175,7 +177,7 @@ test("callback未認証、Origin不一致、セッション再検査失敗を拒
   assert.equal((await untrusted.json()).code, "UNTRUSTED_ORIGIN");
 
   const wrongSession = createTenancyRouter({
-    featureKeyProviders: {},
+    acceptedFeatures: { keyProviders: {}, costStoppedReservations: {} },
     getVerifiedSession: async () => ({ sessionId: "session-a", userId: "other-user" }),
     now: () => NOW,
   });

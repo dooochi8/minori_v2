@@ -133,11 +133,11 @@ test("園と owner の所属を、membership_events と本文なしの監査行�
     },
   );
 
-  const listed = await listUserOrganizations(database, { sessionId: "session-verified", userId: "user-verified" }, {}, NOW);
+  const listed = await listUserOrganizations(database, { sessionId: "session-verified", userId: "user-verified" }, { keyProviders: {}, costStoppedReservations: {} }, NOW);
   assert.deepEqual(listed, {
     ok: true,
     userId: "user-verified",
-    organizations: [{ id: result.organizationId, name: "ひまわり園", slug: result.organizationSlug, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }],
+    organizations: [{ id: result.organizationId, name: "ひまわり園", slug: result.organizationSlug, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }],
   });
 });
 
@@ -255,11 +255,11 @@ test("BMP 外の文字を含む園名でも、作った園がアプリの園一�
   const result = await bootstrapOrganizationOwner(database, request({ organizationName: "𠮷野🌻園" }));
 
   assert.equal(result.ok, true);
-  const listed = await listUserOrganizations(database, { sessionId: "session-verified", userId: "user-verified" }, {}, NOW);
+  const listed = await listUserOrganizations(database, { sessionId: "session-verified", userId: "user-verified" }, { keyProviders: {}, costStoppedReservations: {} }, NOW);
   assert.deepEqual(listed, {
     ok: true,
     userId: "user-verified",
-    organizations: [{ id: result.organizationId, name: "𠮷野🌻園", slug: result.organizationSlug, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }],
+    organizations: [{ id: result.organizationId, name: "𠮷野🌻園", slug: result.organizationSlug, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }],
   });
 });
 

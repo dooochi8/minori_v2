@@ -116,7 +116,7 @@ test("前の取得が返る前に登録が変わったら、その取得を捨�
 function organizations(role) {
   return {
     userId: "user-1",
-    organizations: [{ id: ORGANIZATION, name: "ひまわり園", slug: "himawari", role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }],
+    organizations: [{ id: ORGANIZATION, name: "ひまわり園", slug: "himawari", role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }],
   };
 }
 

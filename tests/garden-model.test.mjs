@@ -18,14 +18,15 @@ import {
   shellGardenNotice,
   toGardenState,
   gardenFeatureStop,
-  selectedAiKeyBlock,
+  gardenGenerationStop,
+  selectedGenerationBlock,
   selectedGarden,
   selectedManagedGarden,
 } from "../apps/client/dist/types/app/garden-model.js";
 
 const gardens = [
-  { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
-  { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
+  { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } },
+  { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } },
 ];
 
 test("園APIの最小projectionを検証し、重複や不正値を拒否する", () => {
@@ -52,6 +53,14 @@ test("園APIの最小projectionを検証し、重複や不正値を拒否する"
     { blockedFeatureIds: [], failingProviders: ["openai"] }, { blockedFeatureIds: [], failingProviders: ["google", "google"] },
   ]) {
     assert.equal(parseGardenResponse({ userId: "user-a", organizations: [{ ...gardens[0], aiKeys }] }), null, JSON.stringify(aiKeys));
+  }
+  for (const aiCost of [
+    undefined, null, [], {}, { reached: null, stoppedFeatureIds: [] }, { reached: null, stopLineBelowOneImage: false }, { stoppedFeatureIds: [], stopLineBelowOneImage: false },
+    { reached: "over", stoppedFeatureIds: [], stopLineBelowOneImage: false }, { reached: null, stoppedFeatureIds: ["mail"], stopLineBelowOneImage: false },
+    { reached: "stop", stoppedFeatureIds: ["nurie", "nurie"], stopLineBelowOneImage: false }, { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: null },
+    { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false, total: 1 },
+  ]) {
+    assert.equal(parseGardenResponse({ userId: "user-a", organizations: [{ ...gardens[0], aiCost }] }), null, JSON.stringify(aiCost));
   }
   assert.deepEqual(parseGardenResponse({ userId: "user-a", organizations: gardens, email: "leak@example.test" }), {
     userId: "user-a",
@@ -87,14 +96,27 @@ test("選んだ園の AI App が使えない理由は、運営の一時停止を
 });
 
 test("キーが無くて使えない案内は、園長には登録を、ほかの人には園長へ伝えることを勧める", () => {
-  const blockFor = (role, overrides = {}) => selectedAiKeyBlock({
+  const blockFor = (role, overrides = {}) => selectedGenerationBlock({
     kind: "ready", selectedGardenId: "garden-a",
     gardens: [{ ...gardens[0], role, aiKeys: { blockedFeatureIds: ["mail"], failingProviders: [] }, ...overrides }],
   }, "mail");
-  assert.deepEqual(["owner", "admin", "member"].map((role) => blockFor(role)), ["register", "ask_owner", "ask_owner"]);
+  assert.deepEqual(["owner", "admin", "member"].map((role) => blockFor(role)), [{ stop: "ai_key_unavailable", reader: "owner" }, { stop: "ai_key_unavailable", reader: "staff" }, { stop: "ai_key_unavailable", reader: "staff" }]);
   assert.equal(blockFor("owner", { suspendedFeatureIds: ["mail"] }), null, "運営の一時停止中はキーを登録しても使えないので、登録を勧めない");
   assert.equal(blockFor("owner", { aiKeys: { blockedFeatureIds: ["nurie"], failingProviders: [] } }), null);
-  assert.equal(selectedAiKeyBlock({ kind: "loading" }, "mail"), null);
+  assert.equal(selectedGenerationBlock({ kind: "loading" }, "mail"), null);
+});
+
+test("止める額に達した園で作れないのは画像だけで、一時停止とキーの不足を先に伝える", () => {
+  const nurieStopped = { reached: "stop", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false };
+  const gardenWith = (overrides) => ({ ...gardens[0], aiCost: nurieStopped, ...overrides });
+  assert.deepEqual(["nurie", "illust", "mail"].map((featureId) => gardenGenerationStop(gardenWith(), featureId)), ["cost_stopped", null, null]);
+  assert.equal(gardenGenerationStop(gardenWith({ suspendedFeatureIds: ["nurie"] }), "nurie"), "suspended");
+  assert.equal(gardenGenerationStop(gardenWith({ aiKeys: { blockedFeatureIds: ["nurie"], failingProviders: [] } }), "nurie"), "ai_key_unavailable");
+  assert.deepEqual(["nurie", "illust"].map((featureId) => gardenGenerationStop(gardenWith({ aiCost: { ...nurieStopped, stopLineBelowOneImage: true } }), featureId)), ["stop_line_below_one_image", null]);
+  assert.equal(gardenGenerationStop(undefined, "nurie"), null);
+  const blockFor = (role) => selectedGenerationBlock({ kind: "ready", selectedGardenId: "garden-a", gardens: [gardenWith({ role })] }, "nurie");
+  assert.deepEqual(["owner", "admin", "member"].map((role) => blockFor(role).reader), ["owner", "staff", "staff"]);
+  assert.equal(blockFor("member").stop, "cost_stopped");
 });
 
 test("キーの設定欄は、選んだ園の園長と副管理者にだけ出す", () => {
@@ -199,7 +221,7 @@ test("園状態の変換はgarden-modelに一つあり、画面は園状態を�
 function readyWith(...roles) {
   return {
     kind: "ready",
-    gardens: roles.map((role, index) => ({ id: `garden-${index}`, name: `園${index}`, slug: `garden-${index}`, role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } })),
+    gardens: roles.map((role, index) => ({ id: `garden-${index}`, name: `園${index}`, slug: `garden-${index}`, role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } })),
     selectedGardenId: "garden-0",
   };
 }

@@ -22,7 +22,7 @@ import { MailRunNotice } from "./generation-notice";
 import { MailGeneratedSource } from "./generated-source";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
-import { GardenAiKeyBlock } from "../ai-keys/garden-block";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
@@ -255,7 +255,7 @@ export function MailComposeForm({
     setCheck(createMailCheckState()); setCopyState(null);
     onUnauthorized?.();
   }, [onUnauthorized, setGenerationAttempt]);
-  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onAiKeyUnavailable: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
+  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
     onRunError: (reason) => { if (reason === "forbidden") revoke(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
   useFocusOnChange(observation.kind, () => {
@@ -640,7 +640,7 @@ export function MailComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <GardenAiKeyBlock gardenState={gardenState} featureId="mail" onRecheck={onRecheckGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="mail" onRecheck={onRecheckGardens} />
       {form}
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
       <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />

@@ -2,20 +2,20 @@ import { isOneOf } from "@minori/contracts";
 
 import { prepareSql, sql, type SqlFragment } from "../retention/sql.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
-import { TENANT_ROLES, type TenantRole } from "../tenancy/policy.js";
+import { TENANT_ROLES, type TenantRole } from "./policy.js";
 
-export interface AiKeyActor {
+export interface OrganizationActor {
   readonly sessionId: string;
   readonly userId: string;
   readonly organizationId: string;
 }
 
-export type AiKeyAccess =
+export type OrganizationAccess =
   | Readonly<{ kind: "session_ended" }>
   | Readonly<{ kind: "no_membership" }>
   | Readonly<{ kind: "member"; role: TenantRole; organizationActive: boolean }>;
 
-function sessionIsLive(actor: AiKeyActor, nowEpochMs: number): SqlFragment {
+function sessionIsLive(actor: OrganizationActor, nowEpochMs: number): SqlFragment {
   return sql`EXISTS (SELECT 1 FROM session
     JOIN user ON user.id = session.user_id AND user.email_verified = 1
     JOIN user_account_states AS account ON account.user_id = session.user_id AND account.status = 'active'
@@ -23,14 +23,14 @@ function sessionIsLive(actor: AiKeyActor, nowEpochMs: number): SqlFragment {
       AND session.created_at > ${nowEpochMs - SESSION_ABSOLUTE_MS} AND session.updated_at > ${nowEpochMs - SESSION_IDLE_MS})`;
 }
 
-function activeRole(actor: AiKeyActor): SqlFragment {
+function activeRole(actor: OrganizationActor): SqlFragment {
   return sql`(SELECT CASE WHEN COUNT(*) = 1 THEN MAX(CASE WHEN state.status = 'active' THEN member.role END) END
     FROM member LEFT JOIN membership_states AS state
       ON state.member_id = member.id AND state.organization_id = member.organization_id AND state.user_id = member.user_id
     WHERE member.organization_id = ${actor.organizationId} AND member.user_id = ${actor.userId})`;
 }
 
-function organizationStatus(actor: AiKeyActor): SqlFragment {
+function organizationStatus(actor: OrganizationActor): SqlFragment {
   return sql`(SELECT status FROM organization_states WHERE organization_id = ${actor.organizationId})`;
 }
 
@@ -41,7 +41,7 @@ const ACCEPTED_ORGANIZATION_STATUS: Readonly<Record<OrganizationRequirement, Sql
   active_or_suspended: sql`('active', 'suspended')`,
 };
 
-export function actorIsOwner(actor: AiKeyActor, nowEpochMs: number, organization: OrganizationRequirement): SqlFragment {
+export function actorIsOwner(actor: OrganizationActor, nowEpochMs: number, organization: OrganizationRequirement): SqlFragment {
   return sql`${sessionIsLive(actor, nowEpochMs)} AND ${activeRole(actor)} = 'owner'
     AND ${organizationStatus(actor)} IN ${ACCEPTED_ORGANIZATION_STATUS[organization]}`;
 }
@@ -52,7 +52,7 @@ interface AccessRow {
   readonly organization_status: string | null;
 }
 
-export async function readAiKeyAccess(database: D1Database, actor: AiKeyActor, nowEpochMs: number): Promise<AiKeyAccess> {
+export async function readOrganizationAccess(database: D1Database, actor: OrganizationActor, nowEpochMs: number): Promise<OrganizationAccess> {
   const row = await prepareSql(database, sql`SELECT ${sessionIsLive(actor, nowEpochMs)} AS session_live,
     ${activeRole(actor)} AS role, ${organizationStatus(actor)} AS organization_status`).first<AccessRow>();
   if (row?.session_live !== 1) return { kind: "session_ended" };

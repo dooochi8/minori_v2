@@ -37,6 +37,7 @@ async function createFixture(t) {
     "0003_better-auth-organization.sql",
     "0004_email-verification-challenges.sql",
     "0005_quick_wallflower.sql",
+    "0006_rich_nehzno.sql",
     "0008_auth-email-rate-limits.sql",
     "0009_magenta_adam_destine.sql",
     "0022_consent-records.sql",
@@ -48,6 +49,7 @@ async function createFixture(t) {
     "0036_organization-quota-grants.sql",
     "0039_organization-ai-credentials.sql",
     "0040_ai-key-permission-check.sql",
+    "0041_organization-cost-lines.sql",
   ]) {
     const migration = await readFile(new URL(`../../../packages/db/drizzle/${file}`, import.meta.url), "utf8");
     for (const statement of migration.split("--> statement-breakpoint")) {

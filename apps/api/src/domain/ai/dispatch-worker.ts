@@ -20,6 +20,7 @@ import {
   type DispatchCandidate,
   type DispatchState,
   type DurableRunInput,
+  type EscalateDispatchResult,
   type DispatchFallbackTarget,
   type DurableAttempt,
   type DispatchClaim,
@@ -783,7 +784,7 @@ async function escalateToFallback(
       },
     });
     if (escalation.kind === "escalated") return escalation;
-    return { kind: "skipped", reason: escalation.kind === "not_authorized" ? "fallback_quota_exceeded" : "fallback_state_changed" };
+    return { kind: "skipped", reason: ESCALATION_SKIPPED_REASONS[escalation.kind] };
   } catch (error) {
     let stored: DispatchState | null;
     try {
@@ -796,6 +797,12 @@ async function escalateToFallback(
       : { kind: "escalated", dispatchKey: stored.dispatchKey };
   }
 }
+
+const ESCALATION_SKIPPED_REASONS = {
+  not_authorized: "fallback_quota_exceeded",
+  cost_stopped: "fallback_cost_stopped",
+  not_escalated: "fallback_state_changed",
+} as const satisfies Record<Exclude<EscalateDispatchResult["kind"], "escalated">, string>;
 
 function resolveFallback(
   fallback: LocalAiDispatchWorkerOptions["fallback"],

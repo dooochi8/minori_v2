@@ -16,6 +16,7 @@ export * from "./account-deletion.js";
 export * from "./maintenance.js";
 export * from "./retention.js";
 export * from "./ai-keys.js";
+export * from "./cost-lines.js";
 export * from "./export.js";
 export * from "./jst-date.js";
 export * from "./ops.js";

@@ -3,7 +3,7 @@ import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
-import { GardenAiKeyBlock } from "../ai-keys/garden-block";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -140,7 +140,7 @@ export function GekiComposeForm({
     featureId: "geki",
     organizationId: gardenState.selectedGardenId,
     gardenStop: gardenFeatureStop(selectedGarden(gardenState), "geki"),
-    onAiKeyUnavailable: onRecheckGardens,
+    onGardenStopped: onRecheckGardens,
     userId,
     onUnauthorized,
     requestRejection: "keep_input",
@@ -243,7 +243,7 @@ export function GekiComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <GardenAiKeyBlock gardenState={gardenState} featureId="geki" onRecheck={onRecheckGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="geki" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <GekiInputCard input={input} check={check} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
 

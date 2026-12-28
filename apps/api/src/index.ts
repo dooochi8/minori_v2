@@ -2,6 +2,7 @@ import {
   ACCOUNT_DELETION_PENDING_CODE,
   CONSENT_REQUIRED_CODE,
   CORE6_MANIFEST,
+  COST_STOPPED_FEATURE_IDS,
   TEXT_HTTP_MAX_BYTES,
   featureAccess,
   publicFeatures,
@@ -76,7 +77,9 @@ import { errorName } from "./platform/failure.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
+import { createCostLinesRouter } from "./transport/usage/cost-lines-router.js";
 import { createUsageRouter } from "./transport/usage/router.js";
+import type { CostStoppedReservations } from "./domain/usage/cost-lines.js";
 import { createExportRouter } from "./transport/export/router.js";
 import { createOpsRouter } from "./transport/ops/router.js";
 import { createOrganizationApplicationsRouter } from "./transport/organization-applications/router.js";
@@ -219,6 +222,13 @@ function acceptedFeatureKeyProviders(acceptance: AiAcceptanceServerConfig | unde
   return Object.fromEntries(accepted);
 }
 
+function costStoppedReservations(acceptance: AiAcceptanceServerConfig | undefined): CostStoppedReservations {
+  return Object.fromEntries(COST_STOPPED_FEATURE_IDS.flatMap((featureId) => {
+    const feature = acceptance?.features?.[featureId];
+    return feature === undefined ? [] : [[featureId, feature.reservedProviderCostJpyMicros] as const];
+  }));
+}
+
 function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>) {
   return (context: Context<AppEnvironment>) => {
     context.executionCtx.waitUntil(logDispatch(dispatch(context.env)));
@@ -237,6 +247,7 @@ async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<
 export function createApp(options: AuthRuntimeOptions = {}, services: AppServiceOptions = {}) {
   const featureManifest = services.featureManifest ?? CORE6_MANIFEST;
   const acceptance = publishedAcceptance(services.aiAcceptance, featureManifest);
+  const acceptedFeatures = { keyProviders: acceptedFeatureKeyProviders(acceptance), costStoppedReservations: costStoppedReservations(acceptance) };
   const app = new Hono<AppEnvironment>();
 
   async function verifyPassword(request: Request, bindings: CloudflareBindings, password: string): Promise<PasswordVerification> {
@@ -710,16 +721,17 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   }));
   app.route("/api/v1", createClientErrorsRouter({ ...services.clientErrors, ...serviceBoundary }));
   app.use("/api/v1/*", createConsentGate(getVerifiedSession));
-  app.route("/api/v1", createTenancyRouter({ getVerifiedSession, featureKeyProviders: acceptedFeatureKeyProviders(acceptance) }));
+  app.route("/api/v1", createTenancyRouter({ getVerifiedSession, acceptedFeatures }));
   app.route("/api/v1", createTextDocumentsRouter({
     ...serviceBoundary,
     readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
   }));
   app.route("/api/v1", createRetentionRouter(serviceBoundary));
   app.route("/api/v1", createAiKeysRouter({ ...services.aiKeys, ...serviceBoundary, verifyPassword }));
+  app.route("/api/v1", createCostLinesRouter(serviceBoundary));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));
-  app.route("/api/v1", createUsageRouter(serviceBoundary));
+  app.route("/api/v1", createUsageRouter({ ...serviceBoundary, costStoppedReservations: acceptedFeatures.costStoppedReservations }));
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));

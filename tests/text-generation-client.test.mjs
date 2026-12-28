@@ -14,7 +14,7 @@ function fixture({ suspendedFeatureIds = [], aiKeys = NO_KEY_TROUBLE } = {}) {
   const request = async (path, init) => {
     paths.push({ path, init });
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: userId, name: "合成", email: "text@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [], aiKeys: NO_KEY_TROUBLE }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds, aiKeys }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [], aiKeys: NO_KEY_TROUBLE, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds, aiKeys, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] });
     if (path === "/api/v1/features") return Response.json([{ id: "mail", name: "メール返信", available: true, ui_type: "form" }]);
     return Response.json({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 1, text });
   };

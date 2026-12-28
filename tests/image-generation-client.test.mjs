@@ -126,7 +126,11 @@ test("送信後の通信不明・不正receiptはunknown、確定拒否はreject
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) })).kind, "rejected");
   assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "AI_FEATURE_SUSPENDED", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "この園では、このAI Appを一時的に止めています。" });
   assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "EXTERNAL_AI_CONSENT_REQUIRED", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "外部のAI事業者へ入力を送る許可が必要です。画面を開き直して許可してから、もう一度お試しください。" });
-  assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "ORGANIZATION_AI_KEY_UNAVAILABLE", message: "x" }, { status: 403 }) }), { kind: "ai_key_unavailable" });
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "ORGANIZATION_AI_KEY_UNAVAILABLE", message: "x" }, { status: 403 }) }), { kind: "garden_stopped", stop: "ai_key_unavailable" });
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "ORGANIZATION_COST_STOPPED", message: "x" }, { status: 429 }) }), { kind: "garden_stopped", stop: "cost_stopped" });
+  for (const request of [async () => Response.json({ code: "QUOTA_EXCEEDED", message: "x" }, { status: 429 }), async () => new Response("", { status: 429 })]) {
+    assert.deepEqual(await submitImageRun({ ...base, request }), { kind: "rejected", message: "利用上限に達しました。時間をおいてお試しください。" });
+  }
   assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) }), { kind: "rejected", message: "この園では画像を生成できません。所属と権限を確認してください。" });
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
 });
@@ -177,8 +181,8 @@ test("新規受付の確定拒否は再試行でき、受付不明は親Runの�
 
 test("保存Runの園は現在本人の取得済み所属にある場合だけ復元する", () => {
   const gardens = [
-    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
-    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
+    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } },
+    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } },
   ];
   const state = { kind: "ready", gardens, selectedGardenId: "garden-a" };
   assert.equal(selectImageRunGarden(state, new URLSearchParams("runId=run1&organizationId=garden-b")).selectedGardenId, "garden-b");

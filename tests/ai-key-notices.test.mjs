@@ -24,8 +24,8 @@ const ALL = Object.keys(routeModules);
 const NOTICE = "園のAIの設定が必要です。";
 const SETTINGS = "/settings#ai-keys";
 
-function organizations(role, blockedFeatureIds, failingProviders = []) {
-  return { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "himawari", role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds, failingProviders } }] };
+function organizations(role, blockedFeatureIds, failingProviders = [], aiCost = { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false }) {
+  return { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "himawari", role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds, failingProviders }, aiCost }] };
 }
 const features = async (url) => url.includes("/api/v1/features") ? Response.json(ALL.map((id) => ({ id, name: id, available: true, ui_type: "form" }))) : undefined;
 const gardenShown = (container) => container.textContent.includes("ひまわり園");
@@ -62,6 +62,58 @@ for (const feature of ALL) {
     }
   });
 }
+
+for (const feature of ["nurie", "illust"]) {
+  test(`${feature} の作成画面は、止める額に達していれば入力を始める前に伝え、園長には利用状況への入口を出す`, async () => {
+    const costNotice = "今月は画像を作れません。";
+    const open = (role) => renderSignedInRoute(routeModules[feature].default, `/ai/${feature}`, organizations(role, [], [], { reached: role === "member" ? null : "stop", stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage: false }),
+      (container) => container.textContent.includes(costNotice), { respond: features });
+    for (const [role, links, advice] of [["owner", 1, /止める額を上げるとすぐに作れます。/u], ["admin", 0, /急ぐときは園長（管理者）に相談してください。/u], ["member", 0, /急ぐときは園長（管理者）に相談してください。/u]]) {
+      const view = await open(role);
+      try {
+        assert.ok(view.ready, `${role}: ${view.container.textContent.slice(0, 500)}`);
+        assert.equal(view.container.textContent.split(costNotice).length, 2, "同じ案内を2つ出さない");
+        assert.match(view.container.textContent, advice);
+        assert.equal(findAll(view.container, (node) => node.tagName === "A" && node.getAttribute("href") === "/usage#cost-lines").length, links, role);
+        assert.ok(inputs(view.container).length > 1);
+      } finally {
+        view.unmount();
+      }
+    }
+  });
+}
+
+test("止まった画像の作成画面で確かめ直すと、作れるようになったことだけを伝え、入力を残す", async () => {
+  const cost = (stopLineBelowOneImage) => ({ reached: "stop", stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage });
+  for (const [stopLineBelowOneImage, notice] of [[false, "今月は画像を作れません。"], [true, "いまの額の設定では、画像を作れません。"]]) {
+    let gardens = organizations("owner", [], [], cost(stopLineBelowOneImage));
+    const respond = async (url) => url.includes("/api/v1/organizations") ? Response.json(gardens) : features(url);
+    const view = await renderSignedInRoute(routeModules.nurie.default, "/ai/nurie", gardens, (container) => container.textContent.includes(notice), { respond });
+    try {
+      assert.ok(view.ready, view.container.textContent.slice(0, 500));
+      assert.equal(/来月1日/u.test(view.container.textContent), !stopLineBelowOneImage);
+      const [entered] = inputs(view.container);
+      gardens = organizations("owner", []);
+      const [button] = findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "もう一度確かめる");
+      await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
+      assert.ok(await waitUntil(() => view.container.textContent.includes("画像の停止が解けました。")), view.container.textContent.slice(0, 500));
+      assert.doesNotMatch(view.container.textContent, /園のAIの設定を確認できました/u);
+      assert.equal(inputs(view.container)[0], entered);
+    } finally {
+      view.unmount();
+    }
+  }
+});
+
+test("mail の作成画面は、止める額に達していても止まらない", async () => {
+  const view = await renderSignedInRoute(routeModules.mail.default, "/ai/mail", organizations("owner", [], [], { reached: "stop", stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage: false }), gardenShown, { respond: features });
+  try {
+    assert.ok(view.ready);
+    assert.doesNotMatch(view.container.textContent, /作れません|停止中/u);
+  } finally {
+    view.unmount();
+  }
+});
 
 test("ホームは、キーの設定が要る園長にだけ設定への入口を出す", async () => {
   const open = (role, blocked, failing) => renderSignedInRoute(Home, "/", organizations(role, blocked, failing), (container) => /園のAIの設定/u.test(container.textContent), { respond: features });

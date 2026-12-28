@@ -1,10 +1,10 @@
-import { AI_FEATURE_SUSPENDED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_MESSAGE } from "@minori/contracts";
 
 import type { ComposeLeaveDialogCopy } from "../compose-leave";
 import { TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
-import type { ImageAvailability, ImageFeatureId, ImageGenerationSituation } from "./model";
+import type { ImageAvailability, ImageFeatureId, ImageGardenStop, ImageGenerationSituation } from "./model";
 
-export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading" | "ai_key_unavailable">;
+export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading" | ImageGardenStop>;
 
 export type ImageAvailabilityNoticeCopy =
   | Readonly<{ layout: "message"; title: string; message: string }>
@@ -52,6 +52,8 @@ export function imageAvailabilityNotice(featureId: ImageFeatureId, availability:
     case "available":
     case "loading":
     case "ai_key_unavailable":
+    case "cost_stopped":
+    case "stop_line_below_one_image":
       return null;
     case "unavailable":
     case "suspended":
@@ -73,6 +75,8 @@ const CHECKING_BUTTON = "生成できるか確認中…";
 const UNAVAILABLE_NOTE = "この機能はまだ公開されていないため、生成できません。入力と確認までは進められます。";
 const SUSPENDED_NOTE = `${AI_FEATURE_SUSPENDED_MESSAGE}入力と確認までは進められます。`;
 const AI_KEY_NOTE = `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と確認までは進められます。`;
+const COST_NOTE = `${ORGANIZATION_COST_STOPPED_MESSAGE}入力と確認までは進められます。`;
+const LOW_LINE_NOTE = "画像を止める額が画像1枚分の見積もりより低いため、作れません。入力と確認までは進められます。";
 const ERROR_NOTE = "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
 
 const generationGuides = {
@@ -83,6 +87,8 @@ const generationGuides = {
     unavailable: { note: UNAVAILABLE_NOTE, button: "ぬりえを生成（準備中）" },
     suspended: { note: SUSPENDED_NOTE, button: "ぬりえを生成（一時停止中）" },
     ai_key_unavailable: { note: AI_KEY_NOTE, button: "ぬりえを生成（AIの設定が必要）" },
+    cost_stopped: { note: COST_NOTE, button: "ぬりえを生成（今月は停止中）" },
+    stop_line_below_one_image: { note: LOW_LINE_NOTE, button: "ぬりえを生成（停止中）" },
     consent_required: { note: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE, button: "ぬりえを生成（同意が必要）" },
     error: { note: ERROR_NOTE, button: "ぬりえを生成（準備中）" },
     regenerate: { note: "同じテーマや変更した内容で、別の画像を生成できます。再生成は新しい実行として記録されます。", button: "別のぬりえを生成" },
@@ -95,6 +101,8 @@ const generationGuides = {
     unavailable: { note: UNAVAILABLE_NOTE, button: "イラストを生成（準備中）" },
     suspended: { note: SUSPENDED_NOTE, button: "イラストを生成（一時停止中）" },
     ai_key_unavailable: { note: AI_KEY_NOTE, button: "イラストを生成（AIの設定が必要）" },
+    cost_stopped: { note: COST_NOTE, button: "イラストを生成（今月は停止中）" },
+    stop_line_below_one_image: { note: LOW_LINE_NOTE, button: "イラストを生成（停止中）" },
     consent_required: { note: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE, button: "イラストを生成（同意が必要）" },
     error: { note: ERROR_NOTE, button: "イラストを生成（準備中）" },
     regenerate: { note: "再生成は別の実行として記録され、成功時に画像枠を1枚分使います。元の保存画像は実行履歴から確認できます。", button: "別のイラストを生成" },

@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
+import { DEFAULT_COST_LINES } from "../packages/contracts/dist/index.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
-import { REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -107,6 +108,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
+    "cost-stop-lowered": 1,
     "quota-grant-revoked": 1,
     "two-factor-enabled": 1,
   });
@@ -252,6 +254,27 @@ test("only AI keys whose row and status match the copy before the incident survi
   apply(restored, plan.actions);
   assert.deepEqual(rowsOf(restored, "SELECT id FROM organization_ai_credentials ORDER BY id").map((entry) => entry.id), ["key-kept", "key-reencrypted"]);
   assert.deepEqual(rowsOf(restored, "SELECT id FROM audit_logs WHERE action = 'ai_key.deleted' ORDER BY id").map((entry) => entry.id), ["audit-late", "audit-replaced"]);
+});
+
+test("only a lowered stop line is reapplied, with a version newer than the restored one", async (t) => {
+  const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
+  const lines = (id, stopJpy, version, atMs) => insertSql("organization_cost_lines", { organization_id: id, warning_jpy: 1, stop_jpy: stopJpy, version, updated_at_ms: atMs });
+  const change = (id, stopJpy) => sql`UPDATE organization_cost_lines SET stop_jpy = ${stopJpy}, version = 2, updated_at_ms = ${IN_WINDOW} WHERE organization_id = ${id}`;
+  const beforeRestorePoint = [...["lowered", "lowered-behind", "raised", "lowered-from-default", "raised-from-default"].map(garden), lines("lowered", 5_000, 1, SEEDED), lines("lowered-behind", 5_000, 7, SEEDED), lines("raised", 5_000, 1, SEEDED)];
+  const inWindow = [change("lowered", 4_000), change("lowered-behind", 4_500), change("raised", 6_000), lines("lowered-from-default", 2_999, 1, IN_WINDOW), lines("raised-from-default", 3_001, 1, IN_WINDOW)];
+  const { before, restored } = await drill(t, { beforeRestorePoint, inWindow });
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual(rowsOf(restored, `SELECT organization_id, stop_jpy, version FROM organization_cost_lines WHERE organization_id <> '${DRILL_IDS.organization}' ORDER BY organization_id`).map((entry) => ({ ...entry })), [
+    { organization_id: "lowered", stop_jpy: 4_000, version: 2 },
+    { organization_id: "lowered-behind", stop_jpy: 4_500, version: 8 },
+    { organization_id: "lowered-from-default", stop_jpy: 2_999, version: 1 },
+    { organization_id: "raised", stop_jpy: 5_000, version: 1 },
+  ]);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id = ?", DRILL_IDS.costLinesAudit).count, 1);
+});
+
+test("the default stop line used for the reapply is the one the app uses", () => {
+  assert.equal(DEFAULT_STOP_JPY, DEFAULT_COST_LINES.stop_jpy);
 });
 
 test("a restore to before a migration names the missing table instead of planning without it", async (t) => {

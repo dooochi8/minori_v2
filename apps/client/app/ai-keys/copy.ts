@@ -1,6 +1,5 @@
 import type { AiKeyErrorCode, AiKeyFailureKind, AiKeyProvider, AiKeyStatus, ManagedAiKey } from "@minori/contracts";
 
-import type { AiKeyBlock, GardenRecheck } from "../garden-model.js";
 import { ROLE_LABELS } from "../role-labels.js";
 
 export const AI_KEY_SETTINGS_ID = "ai-keys";
@@ -8,34 +7,6 @@ export const AI_KEY_SETTINGS_PATH = `/settings#${AI_KEY_SETTINGS_ID}`;
 export const AI_KEY_SETTINGS_LINK = "AIの設定を開く";
 
 export const AI_KEY_PROVIDER_NAMES = { anthropic: "Claude", google: "Gemini" } as const satisfies Record<AiKeyProvider, string>;
-
-interface AiKeyBlockCopy {
-  readonly title: string;
-  readonly message: string;
-  readonly link: string | null;
-}
-
-const INPUT_STILL_OPEN = "入力と確認までは進められます。";
-
-export const aiKeyBlockCopy = {
-  register: {
-    title: "園のAIの設定が必要です。",
-    message: `このAppで使うAPIキーが未登録か要確認のため、いまは生成できません。${INPUT_STILL_OPEN}`,
-    link: AI_KEY_SETTINGS_LINK,
-  },
-  ask_owner: {
-    title: "園のAIの設定が必要です。",
-    message: `いまは生成できません。${ROLE_LABELS.owner}に「設定の画面で、AIのAPIキーを確かめてほしい」と伝えてください。${INPUT_STILL_OPEN}`,
-    link: null,
-  },
-} as const satisfies Record<AiKeyBlock, AiKeyBlockCopy>;
-
-export const AI_KEY_RECHECK_BUTTON = { idle: "もう一度確かめる", checking: "確かめています…" } as const;
-export const AI_KEY_RECHECK_NOTES = {
-  updated: "いま確かめましたが、まだ設定が済んでいません。",
-  kept: "いまの設定を取得できませんでした。もう一度お試しください。",
-} as const satisfies Record<GardenRecheck, string>;
-export const AI_KEY_BLOCK_CLEARED = "園のAIの設定を確認できました。入力はそのまま続けられます。";
 
 export const AI_KEY_STATUS_LABELS = {
   unregistered: "未登録",

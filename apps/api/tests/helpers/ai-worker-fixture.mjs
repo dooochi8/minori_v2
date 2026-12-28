@@ -92,14 +92,14 @@ export async function createWorkerFixture(t, aiVars) {
   const pending = [];
   const executionContext = { waitUntil: (promise) => pending.push(promise), passThroughOnException: () => {}, props: {} };
 
-  function request(path, { body, rawBody, cookie, key } = {}) {
+  function request(path, { method, body, rawBody, cookie, key } = {}) {
     const headers = new Headers({ origin });
     const wireBody = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
     if (wireBody !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     if (key) headers.set("idempotency-key", key);
     return new Request(`${origin}${path}`, {
-      method: wireBody === undefined ? "GET" : "POST", headers,
+      method: method ?? (wireBody === undefined ? "GET" : "POST"), headers,
       ...(wireBody === undefined ? {} : { body: wireBody }),
     });
   }

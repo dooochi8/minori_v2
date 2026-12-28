@@ -7,7 +7,7 @@ import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuI
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
-import { GardenAiKeyBlock } from "../ai-keys/garden-block";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -85,7 +85,7 @@ export function YourokuComposeForm({
     featureId: "youroku",
     organizationId: gardenState.selectedGardenId,
     gardenStop: gardenFeatureStop(selectedGarden(gardenState), "youroku"),
-    onAiKeyUnavailable: onRecheckGardens,
+    onGardenStopped: onRecheckGardens,
     userId,
     requestRejection: "keep_input",
     onUnauthorized: () => {
@@ -218,7 +218,7 @@ export function YourokuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <GardenAiKeyBlock gardenState={gardenState} featureId="youroku" onRecheck={onRecheckGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="youroku" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => event.preventDefault()} noValidate>
         <section className="compose-card" aria-labelledby="youroku-input-title">
           <div className="compose-card__heading">

@@ -68,6 +68,7 @@ const migrationNames = [
   "0038_client-error-report-limits.sql",
   "0039_organization-ai-credentials.sql",
   "0040_ai-key-permission-check.sql",
+  "0041_organization-cost-lines.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -1086,4 +1087,26 @@ test("AI key rows hold one key per garden and provider, reject malformed ciphert
   ]);
   executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
   assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM organization_ai_credentials;")[0].results[0].count, 0);
+});
+
+test("Cost line rows hold one pair per garden, keep the warning at or below the stop line, never drop the stop line, and leave with the garden", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+  const insert = (organizationId, warningJpy, stopJpy, version = 1, updatedAtMs = 1) =>
+    `INSERT INTO organization_cost_lines (organization_id, warning_jpy, stop_jpy, version, updated_at_ms) VALUES (${[organizationId, warningJpy, stopJpy, version, updatedAtMs].join(", ")});`;
+  executeSql(scenario, [
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1), ('org-3', 'Three', 'three', 1);",
+    insert("'org-1'", 1, 1), insert("'org-2'", 100_000, 100_000, 7, 0),
+  ].join(" "));
+  const rejected = [
+    insert("'org-1'", 1, 2), insert("'missing'", 1, 2),
+    ...[[0, 1], [-1, 1], [2, 1], [1, 100_001], [1, 1.5], [0.5, 1], [1, "NULL"], ["NULL", 1], [1, "'many'"], [1, 1, 0], [1, 1, 1.5], [1, 1, 1, -1]].map((values) => insert("'org-3'", ...values)),
+  ];
+  for (const statement of rejected) {
+    const result = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(result.status, 0, statement);
+    assert.match(`${result.stdout}\n${result.stderr}`, /constraint failed/iu, statement);
+  }
+  executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
+  assert.deepEqual(query(scenario, "SELECT organization_id, stop_jpy FROM organization_cost_lines;")[0].results, [{ organization_id: "org-2", stop_jpy: 100_000 }]);
 });

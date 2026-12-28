@@ -69,6 +69,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `expireSessions(利用者)` | その利用者の Session（D1 の `session`）の作成と最終利用を、API の絶対期限と無操作期限の長いほうと1分だけ前へずらし、API の判定で期限切れにする。期限は `apps/api/dist/auth.js` から読む。`expires_at` は動かさない。`await` する |
 | `expireInvitations(利用者, 園)` | その園のその利用者宛ての受け入れ待ちの招待の送信・更新・期限の時刻を「有効期間と1分」だけ前へずらし、期限切れにする。`await` する |
 | `failAiKey(園, 事業者, { kind, status })` | その園の `anthropic` か `google` のキーに、実行の失敗（`billing_blocked` など）と状態（`usable`・`needs_check`）を記録する。合成 Provider はキーを使わないので、実行の失敗の表示はこれで作る。`await` する |
+| `setMonthlyAiCost(園, 円)` | その園の今月の AI の利用額（見積もり）に、決めた額の行を1つ置く。呼び直すと置き換える。合成 Provider の額は1円に満たないので、知らせる額・止める額に達した園はこれで作る。`await` する |
 | `feedbackRows(利用者)` | その利用者の評価（`feedback_submissions`）を run_id 順に返す Promise。`await` する。本文は返さず、`rating`・同意の有無（`has_consent`）・写しの有無（`has_snapshot`）だけ |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
