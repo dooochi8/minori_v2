@@ -389,6 +389,9 @@
 | 2026-12-27 | HIRANO-817 | untested-branch | 送信元 IP のヘッダーがない要求の扱いを文書に書いたのに試験がなかった（thermos の保守性担当）。転送ヘッダーを毎回変えても1つの枠で止まる試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-817 | property-options-bypassed | 新しいプロパティが fuzzOptions を使わず、FUZZ_RUNS と FUZZ_SEED が効かなかった（thermos の保守性担当）。使う形にし、500回に増やしても送信元 IP が有効な値のままになるようにした | 記録 |
 | 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う | ルール化待ち HIRANO-729 |
+| 2026-12-27 | HIRANO-805 | docs-claims-unverified-behavior | 機能マップに「園の一覧を読み直している間は更新中と出る」と書いたが、先に別の園へ所属している人には出ない（Opus のレビュー）。所属の有無で文を分けて書き、複数園の文の並びを試験で固定した | ルール化待ち HIRANO-724 |
+| 2026-12-27 | HIRANO-805 | untested-branch | 受け入れ API の応答の園の ID と、招待カードの文の折り返しに試験がなく、消しても通った（Opus のレビュー）。受け入れと再送の応答、CSS の確認を足し、どちらも消すと落ちることを確かめた | ルール化待ち HIRANO-717 |
+| 2026-12-27 | HIRANO-805 | speed-dependent-assertion | 受け入れ完了の文の並びの試験が、送信中の文と同じ形の段落を拾いうるのに、模擬の応答がすぐ返るので通っていた（Opus の再レビュー）。応答を 30ms 遅らせると落ちた。完了の文だけが持つ class で絞り、遅らせても通ることを見た | 記録 |
 
 ## 集計できていない範囲
 

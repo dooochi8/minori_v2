@@ -33,6 +33,14 @@ export async function acceptInvitation(page, link) {
   return pressAccept(page);
 }
 
+export function joinedMessage(page, gardenName) {
+  return page.getByRole("status").filter({ hasText: `「${gardenName}」に参加しました。` });
+}
+
+export function anyAcceptedMessage(page) {
+  return page.getByRole("status").filter({ hasText: /招待を受け入れました|に参加しました/u });
+}
+
 export async function gardenStatusAfterLoad(page) {
   await page.locator('nav[aria-busy="false"]').first().waitFor({ state: "attached" });
   const notices = page.locator(".garden-status");

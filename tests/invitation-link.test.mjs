@@ -33,10 +33,11 @@ test("受諾はTokenを本文とIdempotency-Keyだけに載せ、URLへ出さな
   const calls = [];
   const request = async (input, init) => {
     calls.push({ input, init });
-    return new Response(JSON.stringify({ id: "invitation-a", replayed: true }), { status: 200 });
+    return new Response(JSON.stringify({ id: "invitation-a", organization_id: "garden-a", replayed: true }), { status: 200 });
   };
   assert.deepEqual(await acceptInvitation(request, "invitation-a", "raw-token", "operation-accept-0001"), {
     kind: "ok",
+    organizationId: "garden-a",
     replayed: true,
   });
   assert.equal(calls[0].input, "/api/v1/invitations/invitation-a/accept");
