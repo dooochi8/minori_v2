@@ -4,7 +4,7 @@
 
 ## 書き方
 
-- 指摘を直したら、同じ PR で「台帳」の表の末尾に1行足す。表の外に書いた行は検査が失敗させる。日付の古い順に並べる。日付は JST。
+- 指摘を直したら、同じ PR で「台帳」の表の末尾に1行足す。足したら、コミットの前に `node scripts/mistakes-check.mjs` で確かめる（push 前の検査でも走る）。表の外に書いた行は検査が失敗させる。日付の古い順に並べる。日付は JST。
 - 出典: PR（`#252`、別リポジトリは `dooochi8/dev-base#12`）か Linear イシュー（`HIRANO-521`）のどちらか1つだけを書く。誰のレビューかは指摘の欄に書く。
 - 分類キー: 該当する `harness.config.json` のルールがあれば、そのルール ID（例 `raw-timer`、`request-body-presence`）を使う。ルールがまだない誤りだけ、短い英語のキー（小文字英数字とハイフン）を新しく付け、ルール化したらそのルール ID と同じ名前にそろえる。同じ誤りには同じキーを使う。迷ったら既存の行のキーを探す。
 - 指摘: 何が誤りかを1文で。`|` は使わない。
@@ -330,7 +330,7 @@
 | 2026-12-21 | HIRANO-785 | unordered-single-row | 同じ Run に dispatch が2行になったのに、受付の読み戻しが run_id で ORDER BY なしの1行を読み、Attempt 2 の行を返し得た（thermos と Opus のレビュー）。dispatch_key で引くようにした | 記録 |
 | 2026-12-21 | HIRANO-785 | relaxed-invariant-check | 照合で昇格の原価 entry を認めたとき、settled と released の判定を「Provider 原価 entry が1件以上」のまま残し、Attempt 2 の entry が欠けても通っていた（thermos と Opus のレビュー）。終端の entry がちょうど1件であることを見るようにした | 記録 |
 | 2026-12-22 | HIRANO-794 | vacuous-test | T-SAFE-02 の作成画面の照合が注意の文言だけを見ており、「確認して続ける」の aria-describedby を外しても、要録の前年度記録・イラストの画風・製作の季節を判定から外しても通った（Opus のレビュー役）。describedBy を照合値に足し、Fixture でその欄に個人情報を入れた。再レビューで、mail の文言の差し替え・案内の冒頭文・disabled も守られていないと分かり、共通部品の描画試験を足した。変異で直す前の照合が不一致7件・3件になることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
-| 2026-12-22 | HIRANO-794 | shallow-component | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
+| 2026-12-22 | HIRANO-794 | copied-hook-wiring | 案内の部品だけを共通にし、6画面の確認カード（見出し・文言・案内・2つのボタン・aria-describedby の配線）を画面ごとに並べたままにした（thermos のレビュー）。カード全体を compose-privacy-check.tsx にまとめた | 記録 |
 | 2026-12-23 | HIRANO-745 | unscoped-transition-state | 「生成中を見た」という状態がどの実行のものかを持たず、受付不明の解除や前の結果への移動で、見届けていない成功結果にも完了のチェックを出す経路があった（Opus のレビュー） | 記録 |
 | 2026-12-24 | HIRANO-800 | docs-claims-unverified-behavior | 文書に「sign-in の 503 では Session を変えない」と書いたが、上流が成功で本文が読めない経路では Better Auth が作った Session が残りうる（Opus のレビュー）。5xx の場合に限った書き方に直した | ルール化待ち HIRANO-724 |
 | 2026-12-24 | HIRANO-800 | uneven-message-constants | 同じ差分で sign-in の 503 の文言は定数、revoke-all の 503 の文言はその場の文字列と持ち方が揃っていなかった（Opus のレビュー）。両方を定数にした | 一回限り |
@@ -348,12 +348,12 @@
 | 2026-12-27 | HIRANO-790 | conflated-state-kinds | 画像の結果の詳細で、同意待ち（403 CONSENT_REQUIRED）を不明な失敗として出していた（Opus のレビュー役）。imageDetailFailure で再読み込みと同意の案内に分けた | ルール化待ち HIRANO-821 |
 | 2026-12-27 | HIRANO-790 | non-exhaustive-union-branch | ホームの最近の結果が同意待ちをログイン切れと同じ「読み込み中」に寄せ、同意の画面へ移らなかったときに止まったままになる経路があった（thermos のレビュー）。題名と再取得を出し、試験を足した | ルール化待ち HIRANO-806 |
 | 2026-12-27 | HIRANO-796 | focus-target-disabled | 要録の生成中に「入力に戻る」を押すと、移し先の最初の欄が disabled なので focus が空振りし、ボタンも消えてフォーカスが body に落ちた（thermos と Opus のレビュー）。劇・製作と同じく生成中はボタンを押せなくした | 記録 |
-| 2026-12-27 | HIRANO-796 | copied-hook-wiring | 確認の段のフォーカスを共通 hook にしたのに、見出しの ref 2つと「入力に戻る」の手順を6画面に写していた（thermos の保守性担当）。hook が ref と backToInput を持つ形にした | 記録 |
+| 2026-12-27 | HIRANO-796 | copied-hook-wiring | 確認の段のフォーカスを共通 hook にしたのに、見出しの ref 2つと「入力に戻る」の手順を6画面に写していた（thermos の保守性担当）。hook が ref と backToInput を持つ形にした | 文章のみ: どこまでが同じ配線かは画面の意味で決まり、静的に照合できない（typescript-best-practices の規則） |
 | 2026-12-27 | HIRANO-796 | duplicate-state-shape | 同じ確認の状態を、イラストは段ごとの union、ほかの5画面は誤りをどの段でも持てる平らな形で持ち、ぬりえ・イラストだけ確認済みを ready と呼んでいた（thermos の保守性担当）。compose-check.ts の ComposeCheckState に揃え、confirmed に統一した | 文章のみ: 二つの型が同じ概念かは意味で決まり、静的に照合できない。共有の型を置いて寄せる |
 | 2026-12-27 | HIRANO-796 | id-written-twice | 欄の id を移し先の表と JSX の id・htmlFor に二重に書き、片方だけ直しても型で捕まらなかった（thermos と Opus のレビュー）。JSX を表の参照に変えた | 記録 |
 | 2026-12-27 | HIRANO-796 | vacuous-test | 「開いた直後にフォーカスを奪わない」試験が描画前の値を比べ、drive の確認済みの判定が H2 かどうかだけを見ていた（thermos と Opus のレビュー）。描画直後の値と画面ごとの見出しの id を照合する形にし、入力の段でも最初の欄へ移す変異で6件落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-796 | untested-branch | 入力の段で誤りがないときの編集が同じ状態を返す分岐（editedComposeCheck）に試験がなく、毎回新しい状態を返す形に戻しても通った（修正後の再レビュー、Opus）。6画面の reducer で参照が同じことを見る試験を足し、戻すと6件落ちることを確かめた | ルール化待ち HIRANO-717 |
-| 2026-12-27 | HIRANO-789 | quiet-window-before-action | drive の home-bento が「動かなかった」と決める 300ms と上限の 1500ms を見張りの開始から数え、クリックの反映が遅い CI ではカードが動く前に見張りが終わった。クリックの前に 400ms 待たせる変異で、元の形は同じ失敗（3/3）、直した形は成功。見張りを support/frame-watch.mjs にまとめ、どちらも操作の反映の後から数える | 記録 |
+| 2026-12-27 | HIRANO-789 | real-time-window | drive の home-bento が「動かなかった」と決める 300ms と上限の 1500ms を見張りの開始から数え、クリックの反映が遅い CI ではカードが動く前に見張りが終わった。クリックの前に 400ms 待たせる変異で、元の形は同じ失敗（3/3）、直した形は成功。見張りを support/frame-watch.mjs にまとめ、どちらも操作の反映の後から数える | 記録 |
 | 2026-12-27 | HIRANO-789 | resize-blocks-layout-motion | 直した後も「動いたフレーム 0」が約50回に2回出た。drive の全画面スクショが resize を起こし、motion はその後 250ms（または次の更新まで）並べ替えの動きを止めて並びだけ変える（motion に印を入れて確認）。全画面スクショ直後の操作80回で、待たない形は7回動かず、resize から 250ms を待つ形は0回。frame-watch が resize の記録を必須にし、操作の前に待つ | 記録 |
 | 2026-12-27 | HIRANO-795 | overbroad-pattern | 名前の判定から動物の呼び名を外す規則が広すぎ、かねこ・よしか・ともぞう（助詞と見なした文字で区切った後ろが動物）、たいよう・太陽・ほたる（名前にもなる語）、ごうし・こひめ（接頭の除去）を名前と判定しなくなった（thermos 2本と Opus のレビュー）。区切りを「の・な」と敬称・漢字の直後の助詞に絞り、名前にもなる語を語彙から外し、対照の名前を shouldFind に足した。再レビュー（Opus）で、漢字の直後の助詞の扱いで 山田よしか が、接頭の「ご」で ごとう が落ちると分かり、助詞を外すのは敬称の直後だけ、接頭は動物の語の前の「お」だけにした | 文章のみ: 語と名前の重なりは語ごとの判断が要り、試験の対照例で守る |
 | 2026-12-27 | HIRANO-795 | vacuous-test | T-SAFE-02 に足した SAFE02-PII-11 が注意の見出しだけを照合し、動物の呼び名を名前と数える旧実装でも同じ「名前らしい文字があります」になって通った（thermos と Opus のレビュー）。名前を含めずメールアドレスの注意だけが出る入力に変え、旧実装で不一致・新実装で一致を確認。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
@@ -364,7 +364,7 @@
 | 2026-12-27 | HIRANO-792 | bundled-scheduled-task | 2つの表の消去を1つの定時処理の名前にまとめ、片方の失敗がもう片方を止め、ログでどちらか分からなかった（thermos と Opus のレビュー）。retention.client_error_report_limits に分けた | 記録 |
 | 2026-12-27 | HIRANO-780 | measurement-window-leak | SSE 切断の測定で、切断が効いたかと cursor 再利用の判定に、再取得ボタンを押した後の接続とページの失敗が混ざっていた（Opus レビュー） | 一回限り |
 | 2026-12-27 | HIRANO-780 | underspecified-verdict-rules | SSE 切断の測定が、一部のパターンや1回だけ回したときも合格と書いていた（Opus レビュー） | 文章のみ: 判定に要る母数は測定ごとに違い、型や lint で一般に書けない |
-| 2026-12-27 | HIRANO-780 | teardown-before-handle | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
+| 2026-12-27 | HIRANO-780 | cleanup-skipped | 測定が自分で起動する途中に Ctrl-C を受けると、run の id を後始末へ渡す前なので wrangler と vite が残る（Opus レビュー） | 一回限り |
 | 2026-12-27 | HIRANO-780 | secret-literal | 検証の文書に開発環境の固定 URL（アカウントのサブドメインを含む workers.dev）を書き、既存の public-repo-hygiene の試験が止めた | ルール化 #396 |
 | 2026-12-27 | HIRANO-780 | fault-injector-drops-data | SSE 切断の中継が、frame を書いた直後に接続を閉じていたため、Chromium が届いた frame をページに渡さないことがあり、クライアントの cursor の誤りに見えていた（HIRANO-804 の測り直し）。閉じる前に 50ms 置き、間隔を見る試験を足した | 一回限り |
 | 2026-12-27 | HIRANO-793 | vacuous-test | 作成画面が同意の画面に切り替わらないことの試験で、get-session がいつもログイン済みを返し、Session を確かめ直しても通る形だった（Opus のレビュー役）。機能一覧の後は get-session も同意待ちを返す形に直した。フックに確かめ直しを足した変異で画像2件・メール1件が落ち、外すと通る（修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
@@ -375,14 +375,15 @@
 | 2026-12-27 | HIRANO-805 | vacuous-test | 招待の試験が「所属する園がありません」の札だけを見ていて、園の一覧の読み直しに失敗して別の札が出ても通った（Opus のレビュー）。3種類の札がどれも出ないことを見る形にし、読み直しを 500 にする変異で、元の判定は3件とも通り、直した判定は2件落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-805 | vacuous-test | drive の参加済みの判定が、同じ画面での1回目の受け入れの読み直しで先に札が消えるため、already_member の読み直しを消しても通る形だった（Opus の再レビュー）。別のタブで受け入れてから古い画面で受け入れ直す形にし、already_member の1行だけを消すと落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-805 | captured-callback | 受け入れの応答を待つ間に画面が描き直されると、押した時点の古い通知の関数を呼ぶ形だった（Opus のレビュー）。同じファイルのほかの hook と同じ useLatest で、呼ぶ時点の関数を参照する | 記録 |
-| 2026-12-27 | HIRANO-805 | cleanup-skipped | 試験が差し替えた window の location と history を戻さず、drive の別のタブは途中で失敗すると閉じなかった（Opus のレビュー）。どちらも finally で戻す | 記録 |
+| 2026-12-27 | HIRANO-805 | cleanup-skipped | 試験が差し替えた window の location と history を戻さなかった（Opus のレビュー）。finally で戻す | 文章のみ: 何を戻すかは差し替える対象ごとに違い、一律に検査できない（tdd の規則） |
+| 2026-12-27 | HIRANO-805 | unclosed-extra-tab | drive の別のタブは途中で失敗すると閉じなかった（Opus のレビュー）。finally で閉じ、シナリオで直接開く・待つ形を検査で止めた | ルール化 HIRANO-823 |
 | 2026-12-27 | HIRANO-595 | dismiss-before-release | 起動演出を指が触れた瞬間に閉じたため、200ms より長いタップでは離した指の click が下の「ログイン」に届いた（Opus と thermos のレビュー）。click で閉じる形にし、350ms 触れて離す drive の手順が修正前に失敗・修正後に通過を確認 | 記録 |
 | 2026-12-27 | HIRANO-595 | untested-branch | 重なった瞬間に真ん中の実が光る描画、描く準備の例外、マークの画像が読めないときの分岐に試験がなかった（thermos と Opus のレビュー）。3つとも試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-595 | docs-claims-unverified-behavior | verify の説明が、強制終了の5.9秒と動きを減らす設定の200msを、退場の時間やマークを見せる時間と区別せずに書いていた（Opus のレビュー） | ルール化待ち HIRANO-724 |
 | 2026-12-27 | HIRANO-804 | dead-end-state | AI 結果の観測が、画面の中断ではない AbortError で終わると何も表示を変えず、「状態を確認中」のまま再取得のボタンも出なかった（thermos と Opus のレビュー）。中断は画面の signal だけで判断して通信の失敗として再接続し、観測が終わる経路はすべて確認の GET を通す形にした。試験を足した | 文章のみ: どの終わり方に次の操作が要るかは画面ごとの判断が要り、静的に見つけられない。終わり方ごとの表示を hook の試験で確かめる |
 | 2026-12-27 | HIRANO-804 | retry-offered-for-permanent-rejection | 再接続の上限を延ばしたとき、直らない 500 と、cursor を戻しても続く 409 まで約3分くり返す形にした（Opus のレビュー）。再接続は通信の失敗と 502・503・504 に絞り、409 は続けて3回で止め、それぞれ試験を足した | 文章のみ: どの応答が待てば直るかは API の意味で決まり、静的に判定できない。待てば直る status を1つの集合に置いて SSE と GET で使う |
 | 2026-12-27 | HIRANO-804 | infinite-animation-finished | drive の motion-entrance が、本文の中のすべての動きに finish() を呼び、ホームの履歴の読み込みが長いと、終わらない skeleton の光まで対象にして InvalidStateError で落ちた（CI で1回）。履歴の応答を8秒遅らせて同じ失敗を再現し、終わりのある動きだけを対象にして通ることを確かめた | 一回限り |
-| 2026-12-27 | HIRANO-816 | tight-deadline-on-real-storage | /api/health の「D1 が止まる」試験が、上限を 50ms に縮めたまま本物の R2 にも問い合わせ、遅い CI で R2 まで unreachable になった（main の CI で1回）。CPU を取り合う条件では R2 の応答が 107〜230ms かかり 24回中24回失敗。時計を手で進め、止まる側も答える側も試験の中で作る形にし、同じ負荷で 24回中0回。本物の D1・R2 に届くかどうかの結果を見る試験は setTimeout を止めて上限が来ないようにし、上限を縮める引数 deadlineMs は消した | 記録 |
+| 2026-12-27 | HIRANO-816 | real-time-window | /api/health の「D1 が止まる」試験が、上限を 50ms に縮めたまま本物の R2 にも問い合わせ、遅い CI で R2 まで unreachable になった（main の CI で1回）。CPU を取り合う条件では R2 の応答が 107〜230ms かかり 24回中24回失敗。時計を手で進め、止まる側も答える側も試験の中で作る形にし、同じ負荷で 24回中0回。本物の D1・R2 に届くかどうかの結果を見る試験は setTimeout を止めて上限が来ないようにし、上限を縮める引数 deadlineMs は消した | 文章のみ: setTimeout の検査では実際に落ちた形を止められず、どの時間が実時間でよいかは試験ごとの判断が要る（tdd の規則） |
 | 2026-12-27 | HIRANO-816 | await-before-assert | 直した試験が、本番の上限を延ばすと失敗せず応答を待ち続けた（thermos のレビュー）。応答を待つ前にログを確かめる形にし、上限 3.001秒と上限なしの変異で、試験名つきで失敗することを確かめた | 記録 |
 | 2026-12-27 | HIRANO-817 | docs-claims-unverified-behavior | 流量制限の説明で、枠を IP ごとに分けたことの代償（同じ IP の共有、多数の IP からの総当たり）と登録・再送などの上限を書かず、確かめ方の「30回とも 401 なら効いていない」を言い切っていた（thermos 2本と Opus のレビュー）。入口ごとの表と限界を書き、「可能性が高い」に直した | ルール化待ち HIRANO-724 |
 | 2026-12-27 | HIRANO-817 | vacuous-test | 総当たりと転送ヘッダーの試験に、正しいパスワードで入れる対照がなく、全員が1つの枠を共有する形に壊しても通った（thermos の保守性担当）。別の IP からのログインを最後に確かめる形にし、全員で共有する変異で、修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
