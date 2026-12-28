@@ -392,6 +392,10 @@
 | 2026-12-27 | HIRANO-805 | docs-claims-unverified-behavior | 機能マップに「園の一覧を読み直している間は更新中と出る」と書いたが、先に別の園へ所属している人には出ない（Opus のレビュー）。所属の有無で文を分けて書き、複数園の文の並びを試験で固定した | ルール化待ち HIRANO-724 |
 | 2026-12-27 | HIRANO-805 | untested-branch | 受け入れ API の応答の園の ID と、招待カードの文の折り返しに試験がなく、消しても通った（Opus のレビュー）。受け入れと再送の応答、CSS の確認を足し、どちらも消すと落ちることを確かめた | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-805 | speed-dependent-assertion | 受け入れ完了の文の並びの試験が、送信中の文と同じ形の段落を拾いうるのに、模擬の応答がすぐ返るので通っていた（Opus の再レビュー）。応答を 30ms 遅らせると落ちた。完了の文だけが持つ class で絞り、遅らせても通ることを見た | 記録 |
+| 2026-12-28 | HIRANO-797 | unvalidated-config-shape | harness-check の baseline を JSON のオブジェクトかどうかだけで通し、件数が文字列だと違反があっても合格し、設定ファイルを渡した --prune が中身を消した（Opus のレビュー）。--init が作る形かどうかを読み込みの直後に確かめて止めるようにした | ルール化待ち HIRANO-819 |
+| 2026-12-28 | HIRANO-797 | lenient-cli-args | harness-check の --baseline の値を忘れると、理由ではなく TypeError のスタックを出した（Opus のレビュー）。値がない・空なら理由を出して終了コード 1 にし、試験を足した | 文章のみ: harness-check は値の数が違うモードを自前で読む単体のファイルで、引数の読み方を一律に検査できない。新しい CLI は node:util の parseArgs を strict で使う |
+| 2026-12-28 | HIRANO-797 | untested-branch | 文書に書いた「--self-test は baseline を読まない」「壊れた baseline を書き換えない」と、正しい baseline を拒まないこと（空、adopted なし、件数 0）に試験がなく、変異を入れても通った（Opus の2回のレビュー）。全モードの試験と受け入れる側の試験を足し、変異で落ちることを確かめた | ルール化待ち HIRANO-717 |
+| 2026-12-28 | HIRANO-797 | allowance-kind-mismatch | 設定から "baseline": "text" を外すと、残った本文の記録と件数の比較が常に偽になり、違反を足しても合格した（Opus の2回目のレビュー）。本文の記録は合計を上限にして比べる | 一回限り |
 
 ## 集計できていない範囲
 
