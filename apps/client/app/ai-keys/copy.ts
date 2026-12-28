@@ -14,6 +14,8 @@ export const AI_KEY_STATUS_LABELS = {
   needs_check: "要確認",
 } as const satisfies Record<ManagedAiKey["status"], string>;
 
+export const AI_KEY_REGISTRATION_ON_WEB = "このアプリでは、キーの登録と差し替えはできません。ブラウザでminoriを開き、設定の画面から行ってください。";
+
 export const AI_KEY_CONFIRMED_SCOPE = "確かめたのは、キーでモデルの一覧を取れることだけです。支払いの状態と生成の権限は、生成したときに分かります。";
 
 const PERMISSION_MISSING = { cause: "このキーでは使えないモデルがあります。", next: "AI事業者の画面で、キーの権限を確かめてください。" };

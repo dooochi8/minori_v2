@@ -12,7 +12,7 @@ const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-r
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { aiKeyFailureField, aiKeyFailureKeepsEnteredKey, aiKeyFailureNeedsReload, deleteAiKey, fetchAiKeySettings, recheckAiKey, registerAiKey } = await import("../apps/client/dist/types/app/ai-keys/model.js");
 const { INITIAL_AI_KEY_CARD, reduceAiKeyCard } = await import("../apps/client/dist/types/app/ai-keys/card-state.js");
-const { AI_KEY_FAILURE_MESSAGES, aiKeyFailureNote } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
+const { AI_KEY_FAILURE_MESSAGES, AI_KEY_GUIDE_LINKS, AI_KEY_REGISTRATION_ON_WEB, aiKeyFailureNote } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
 
 const ORGANIZATION = "garden-1";
 const KEYS_PATH = `/api/v1/organizations/${ORGANIZATION}/ai-keys`;
@@ -322,9 +322,8 @@ test("登録の受付を閉じている間は、削除だけができる", async
   const card = await openCard({ settings: settingsWith({ registration_open: false, providers: [registered("anthropic"), unregistered("google")] }) });
   try {
     assert.match(card.container.textContent, /いまはキーの登録を受け付けていません。/u);
-    const labels = (name) => findAll(card.row(name), (node) => node.tagName === "BUTTON").map((node) => node.textContent);
-    assert.deepEqual(labels("Claude"), ["削除する"]);
-    assert.deepEqual(labels("Gemini"), []);
+    assert.deepEqual(buttonLabels(card.row("Claude")), ["削除する"]);
+    assert.deepEqual(buttonLabels(card.row("Gemini")), []);
     assert.match(card.container.textContent, /登録済みのキーの削除だけができます。/u);
   } finally {
     card.unmount();
@@ -335,6 +334,74 @@ test("登録の受付を閉じている間は、削除だけができる", async
     assert.doesNotMatch(empty.container.textContent, /登録済みのキーの削除だけができます。/u);
   } finally {
     empty.unmount();
+  }
+});
+
+async function openCardInApp(options) {
+  window.Capacitor = { isNativePlatform: () => true };
+  const card = await openCard(options);
+  return { ...card, unmount: () => { card.unmount(); delete window.Capacitor; } };
+}
+
+function buttonLabels(container) {
+  return findAll(container, (node) => node.tagName === "BUTTON").map((node) => node.textContent);
+}
+
+test("iPhoneのアプリでは、登録と差し替えの操作も事業者へのリンクも出さず、ブラウザで行うと案内する", async () => {
+  const card = await openCardInApp({ settings: settingsWith({ providers: [registered("anthropic"), unregistered("google")] }) });
+  try {
+    assert.ok(card.ready);
+    assert.ok(card.container.textContent.includes(AI_KEY_REGISTRATION_ON_WEB));
+    assert.match(card.container.textContent, /ひまわり園が契約したClaudeとGeminiのキーの状態です。/u);
+    assert.match(card.row("Claude").textContent, /使えます.*山田みのり/u);
+    assert.deepEqual(buttonLabels(card.row("Claude")), ["確かめ直す", "削除する"]);
+    assert.deepEqual(buttonLabels(card.row("Gemini")), []);
+    assert.deepEqual(findAll(card.row("Gemini"), (node) => node.getAttribute?.("class") === "ai-key-actions"), []);
+    const guideLinks = Object.values(AI_KEY_GUIDE_LINKS).flat().map(({ href }) => href);
+    assert.deepEqual(everyAttribute(card.container).filter((value) => guideLinks.includes(value)), []);
+  } finally {
+    card.unmount();
+  }
+});
+
+test("iPhoneのアプリでも、確かめ直しと削除はでき、削除した後も登録の操作は出ない", async () => {
+  const card = await openCardInApp({
+    settings: settingsWith({ providers: [registered("anthropic"), registered("google")] }),
+    change: (url) => Response.json(url.endsWith("/deletion") ? unregistered("anthropic") : registered("google", { status: "needs_check" })),
+  });
+  try {
+    await card.click("Gemini", "確かめ直す");
+    assert.ok(await waitUntil(() => card.row("Gemini").textContent.includes("要確認")));
+    assert.deepEqual(buttonLabels(card.row("Gemini")), ["確かめ直す", "削除する"]);
+    await card.click("Claude", "削除する");
+    card.field("Claude", "-password").value = PASSWORD;
+    await card.submit("Claude");
+    assert.ok(await waitUntil(() => card.row("Claude").textContent.includes("未登録")));
+    assert.deepEqual(buttonLabels(card.row("Claude")), []);
+    assert.deepEqual(card.changes.map(({ method, path }) => [method, path]), [["POST", `${KEYS_PATH}/google/recheck`], ["POST", `${KEYS_PATH}/anthropic/deletion`]]);
+  } finally {
+    card.unmount();
+  }
+});
+
+test("アプリで登録する場所の案内は、登録を変えられる園長に、受付が開いているときだけ出す", async () => {
+  for (const options of [{ settings: settingsWith({ registration_open: false }) }, { role: "admin", settings: settingsWith({ can_change: false }) }]) {
+    const card = await openCardInApp(options);
+    try {
+      assert.ok(card.ready);
+      assert.doesNotMatch(card.container.textContent, /このアプリでは/u);
+      assert.deepEqual(buttonLabels(card.row("Claude")), []);
+    } finally {
+      card.unmount();
+    }
+  }
+  const web = await openCard();
+  try {
+    assert.doesNotMatch(web.container.textContent, /このアプリでは/u);
+    assert.match(web.container.textContent, /ひまわり園が契約したClaudeとGeminiのキーを登録します。/u);
+    assert.deepEqual(buttonLabels(web.row("Claude")), ["Claudeのキーを登録する"]);
+  } finally {
+    web.unmount();
   }
 });
 

@@ -12,6 +12,7 @@ import { useLocation } from "react-router";
 
 import { AI_APPS } from "../app-shell-model";
 import { formatJstDateTime } from "../jst-time";
+import { isInsideNativeApp } from "../platform/native-app.js";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { ROLE_LABELS } from "../role-labels";
@@ -21,6 +22,7 @@ import {
   AI_KEY_FAILURE_MESSAGES,
   AI_KEY_GUIDE_LINKS,
   AI_KEY_PROVIDER_NAMES,
+  AI_KEY_REGISTRATION_ON_WEB,
   AI_KEY_SETTINGS_ID,
   AI_KEY_STATUS_LABELS,
   aiKeyFailureNote,
@@ -165,11 +167,12 @@ function RegisteredDetails({ registered }: { readonly registered: RegisteredAiKe
   );
 }
 
-function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accountEmail, onChanged, onReload, onSessionRecheck }: {
+function AiKeyRow({ organizationId, managed, canChange, canRecheck, canRegister, accountEmail, onChanged, onReload, onSessionRecheck }: {
   readonly organizationId: string;
   readonly managed: ManagedAiKey;
   readonly canChange: boolean;
-  readonly registrationOpen: boolean;
+  readonly canRecheck: boolean;
+  readonly canRegister: boolean;
   readonly accountEmail: string;
   readonly onChanged: (key: ManagedAiKey) => void;
   readonly onReload: () => void;
@@ -278,14 +281,14 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
       {registered === null ? null : <RegisteredDetails registered={registered} />}
       {shown.kind === "idle" && shown.notice !== null ? <p className="form-message form-message--accepted" role="status">{shown.notice}</p> : null}
       {shown.kind === "idle" && shown.error !== null ? <p className="form-message form-message--error" role="alert">{shown.error}</p> : null}
-      {canChange && (shown.kind === "idle" || shown.kind === "rechecking") ? (
+      {canChange && (canRegister || registered !== null) && (shown.kind === "idle" || shown.kind === "rechecking") ? (
         <div className="ai-key-actions">
-          {registrationOpen && registered !== null ? (
+          {canRecheck && registered !== null ? (
             <button className="secondary-button" type="button" disabled={shown.kind === "rechecking"} onClick={() => void recheck(registered.credential_id)}>
               {shown.kind === "rechecking" ? "確かめています…" : "確かめ直す"}
             </button>
           ) : null}
-          {registrationOpen ? (
+          {canRegister ? (
             <button className="secondary-button" type="button" disabled={shown.kind === "rechecking"} onClick={() => openRegistration()}>
               {registered === null ? `${name}のキーを登録する` : "差し替える"}
             </button>
@@ -333,6 +336,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
   const [{ attempt, loading, loadFailed, settings }, dispatch] = useReducer(reduceAiKeyCard, INITIAL_AI_KEY_CARD);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { hash } = useLocation();
+  const insideNativeApp = isInsideNativeApp();
 
   useKeyedSubscription(JSON.stringify(["ai-keys", organizationId, attempt]), (signal) => {
     fetchAiKeySettings(organizationId, signal).then((result) => {
@@ -354,7 +358,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
     <section className="settings-card ai-key-card" id={AI_KEY_SETTINGS_ID} aria-labelledby="ai-keys-title">
       <div>
         <h2 id="ai-keys-title" ref={titleRef} tabIndex={-1}>AIのAPIキー</h2>
-        <p>{gardenName}が契約したClaudeとGeminiのキーを登録します。AIの料金は、園とAI事業者の契約で園に請求されます。片方だけでも、そのキーで動くAppは使えます。</p>
+        <p>{gardenName}が契約したClaudeとGeminiのキー{insideNativeApp ? "の状態です" : "を登録します"}。AIの料金は、園とAI事業者の契約で園に請求されます。片方だけでも、そのキーで動くAppは使えます。</p>
         {loading && settings === null ? <p className="settings-note" role="status">キーの状態を確認しています…</p> : null}
         {loading && settings !== null ? <p className="settings-note" role="status">最新の状態を取得しています…</p> : null}
         {loadFailed && !loading ? (
@@ -367,6 +371,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
           <>
             {settings.can_change ? null : <p className="settings-note">キーを登録・変更できるのは{ROLE_LABELS.owner}だけです。</p>}
             {settings.can_change && !settings.registration_open ? <p className="settings-note" role="status">いまはキーの登録を受け付けていません。{settings.providers.some((managed) => managed.status !== "unregistered") ? "登録済みのキーの削除だけができます。" : null}</p> : null}
+            {settings.can_change && settings.registration_open && insideNativeApp ? <p className="settings-note">{AI_KEY_REGISTRATION_ON_WEB}</p> : null}
             <ul className="ai-key-rows">
               {settings.providers.map((managed) => (
                 <AiKeyRow
@@ -374,7 +379,8 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
                   organizationId={organizationId}
                   managed={managed}
                   canChange={settings.can_change}
-                  registrationOpen={settings.registration_open}
+                  canRecheck={settings.registration_open}
+                  canRegister={settings.registration_open && !insideNativeApp}
                   accountEmail={accountEmail}
                   onChanged={(key) => dispatch({ type: "key_changed", key })}
                   onReload={() => dispatch({ type: "reload" })}
