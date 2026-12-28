@@ -4,9 +4,9 @@ import path from "node:path";
 import test from "node:test";
 
 import { openAsNewLaunch } from "../.agents/skills/verify/scenarios/support/launch-intro.mjs";
-import { repositoryRoot } from "../scripts/verify-app.mjs";
+import { DEFAULT_INITIAL_SESSION_STORAGE, repositoryRoot } from "../scripts/verify-app.mjs";
 
-const SESSION_KEY = "minori:launch-intro-session";
+const [SESSION_KEY] = Object.keys(DEFAULT_INITIAL_SESSION_STORAGE);
 
 function browserTab({ imageExists }) {
   const storage = new Map([[SESSION_KEY, "1"]]);
@@ -23,17 +23,25 @@ function browserTab({ imageExists }) {
       current = { pathname, contentType: isImage ? "image/webp" : "text/html" };
       if (!isImage) launches.push({ pathname, newLaunch: !storage.has(SESSION_KEY) });
     },
-    evaluate: async (read, argument) => {
-      const original = { window: globalThis.window, document: globalThis.document };
-      globalThis.window = { sessionStorage: { removeItem: (key) => storage.delete(key) } };
-      globalThis.document = { contentType: current.contentType };
-      try {
-        return read(argument);
-      } finally {
-        Object.assign(globalThis, original);
-      }
-    },
+    evaluate: async (read, argument) => withGlobals({
+      window: { sessionStorage: { removeItem: (key) => storage.delete(key) } },
+      document: { contentType: current.contentType },
+    }, () => read(argument)),
   };
+}
+
+function withGlobals(values, run) {
+  const names = Object.keys(values);
+  const originals = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  Object.assign(globalThis, values);
+  try {
+    return run();
+  } finally {
+    for (const [name, original] of originals) {
+      if (original === undefined) delete globalThis[name];
+      else Object.defineProperty(globalThis, name, original);
+    }
+  }
 }
 
 test("前の画面の JS が遅れて起動しても、次に開く画面は新しい起動になる", async () => {
