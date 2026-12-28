@@ -71,6 +71,8 @@ class NodeBase {
     const index = this.childNodes.indexOf(child);
     if (index < 0) throw new Error("not a child");
     this.childNodes.splice(index, 1);
+    const { ownerDocument } = this;
+    if (ownerDocument?.activeElement && child.contains(ownerDocument.activeElement)) ownerDocument.activeElement = ownerDocument.body;
     child.parentNode = null;
     return child;
   }

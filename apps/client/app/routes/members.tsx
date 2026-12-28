@@ -20,6 +20,7 @@ import {
   lockReasons,
   memberControls,
   roleChangeConfirmation,
+  exitConfirmation,
   viewerRole,
   type MemberControls,
 } from "../invitations/member-controls";
@@ -190,7 +191,7 @@ function MemberRow({
 
   async function exit() {
     if (controls.exit.kind !== "available") return;
-    if (!window.confirm(`${member.name}さんを園から退会させますか？`)) return;
+    if (!window.confirm(exitConfirmation(member))) return;
     const result = await onExit(member.membershipId);
     setMessage(memberMutationMessage(result));
   }
@@ -356,7 +357,7 @@ export default function Members() {
             scope="organization_management"
             title="園の管理データを書き出す"
             description={`メンバー、受け入れ待ちの招待、保持期間、園で共有された内容をファイルに保存します。職員が共有していない下書きや結果は含まれません。書き出せるのは${ROLE_LABELS.owner}だけです。`}
-            onUnauthorized={session.refresh}
+            onSessionRecheck={session.refresh}
           />
         ) : null}
       </div>

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { acceptInvitation, invitationHistoryRow, openMembers, sendInvitation } from "./support/invitations.mjs";
+import { acceptInvitation, anyAcceptedMessage, gardenStatusAfterLoad, invitationHistoryRow, joinedMessage, openInvitation, openMembers, pressAccept, sendInvitation } from "./support/invitations.mjs";
+import { withNewTab } from "./support/tabs.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "invitation", "home"];
@@ -50,7 +51,7 @@ export default async function gardenInvitationRefusals({ page, run, step, login,
   const wrongAccount = await acceptInvitation(page, inviteeLink);
   expect(wrongAccount === 403, `別のメールの利用者の受け入れは 403 のはず: ${wrongAccount}`);
   await page.getByRole("alert").filter({ hasText: WRONG_ACCOUNT }).waitFor();
-  expect(await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).count() === 0, "別のメールの利用者に受け入れ完了が出た");
+  expect(await anyAcceptedMessage(page).count() === 0, "別のメールの利用者に受け入れ完了が出た");
   await step("招待先と別のメールの利用者が招待リンクを開いて受け入れる → 403、案内「招待先と異なるアカウントです」", { screen: "invitation" });
   await expectNotJoined(stranger);
   await step("別のメールの利用者のホーム → 招待元の園は出ない", { screen: "home" });
@@ -66,13 +67,20 @@ export default async function gardenInvitationRefusals({ page, run, step, login,
   await logout();
 
   await signIn(invitee);
-  const first = await acceptInvitation(page, inviteeLink);
-  expect(first >= 200 && first < 300, `招待先本人の受け入れは2xxのはず: ${first}`);
-  await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
-  const again = await acceptInvitation(page, inviteeLink);
+  await openInvitation(page, inviteeLink);
+  const beforeOtherTab = await gardenStatusAfterLoad(page);
+  expect(beforeOtherTab?.includes("所属する園がありません") === true, `受け入れ前は所属がない札が出るはず: ${beforeOtherTab}`);
+  await withNewTab(page.context(), async (otherTab) => {
+    const first = await acceptInvitation(otherTab, inviteeLink);
+    expect(first >= 200 && first < 300, `招待先本人の受け入れは2xxのはず: ${first}`);
+    await joinedMessage(otherTab, owner.garden.name).waitFor();
+  });
+  const again = await pressAccept(page);
   expect(again === 409, `受け入れ済みの招待の受け入れ直しは 409 のはず: ${again}`);
   await page.getByRole("alert").filter({ hasText: ALREADY_MEMBER }).waitFor();
-  await step("受け入れた後に同じ招待リンクをもう一度受け入れる → 409、案内「この園にはすでに参加しています。」", { screen: "invitation" });
+  const notice = await gardenStatusAfterLoad(page);
+  expect(notice === null, `参加済みの案内で園の札が残った: ${notice}`);
+  await step("別のタブで受け入れた招待を、受け入れ前に開いていた画面で受け入れ直す → 409、案内「この園にはすでに参加しています。」、所属がない札が消える", { screen: "invitation" });
   await logout();
 
   await signIn(admin);

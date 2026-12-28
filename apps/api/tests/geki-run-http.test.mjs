@@ -8,6 +8,7 @@ import { GEKI_MAX_OUTPUT_TOKENS } from "../dist/domain/ai/index.js";
 import { runLocalAiDispatchWorker } from "../dist/domain/ai/dispatch-worker.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const organizationId = "garden-geki";
@@ -42,7 +43,7 @@ async function createGekiFixture(t, featureManifest) {
     AUTH_TRUSTED_ORIGIN: origin, DB: database, FILES: bucket,
   };
   async function call(path, { body, cookie, key } = {}) {
-    const headers = new Headers({ origin });
+    const headers = new Headers({ origin, "cf-connecting-ip": nextSourceAddress() });
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     if (key) headers.set("idempotency-key", key);

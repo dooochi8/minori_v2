@@ -8,7 +8,9 @@ import worker, { createApp } from "../dist/index.js";
 import { MAINTENANCE_OPEN_PATHS, parseMaintenanceMode } from "../dist/maintenance.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
+import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const sessionCookieName = "better-auth.session_token";
@@ -42,7 +44,7 @@ async function createFixture(t) {
   };
   const bindingsFor = (mode) => (mode === undefined ? baseBindings : { ...baseBindings, MAINTENANCE_MODE: mode });
   async function call(path, { method = "GET", body, cookie, mode } = {}) {
-    const headers = new Headers({ origin, "idempotency-key": crypto.randomUUID() });
+    const headers = new Headers({ origin, "idempotency-key": crypto.randomUUID(), "cf-connecting-ip": nextSourceAddress() });
     if (cookie) headers.set("cookie", cookie);
     const sendsBody = method !== "GET" && method !== "HEAD";
     if (sendsBody) headers.set("content-type", "application/json");
@@ -149,7 +151,7 @@ test("止めていないときは同じ試しの要求（書き込みを含む�
 
 test("止めているあいだも死活確認は止めずに D1・R2 へ届くことを確かめて 200 を返す", async (t) => {
   const { call } = await createFixture(t);
-  const response = await call("/api/health", { mode: "on" });
+  const response = await withSetTimeoutHeld(t, () => call("/api/health", { mode: "on" }));
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).checks, { database: "ok", files: "ok" });
 });

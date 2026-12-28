@@ -36,9 +36,9 @@ function withinDeadline(operation: () => Promise<unknown>, deadlineMs: number): 
   return Promise.race([Promise.resolve().then(operation), expired]).finally(() => cancel());
 }
 
-async function probe(dependency: HealthDependency, bindings: HealthBindings, deadlineMs: number): Promise<HealthCheckState> {
+async function probe(dependency: HealthDependency, bindings: HealthBindings): Promise<HealthCheckState> {
   try {
-    await withinDeadline(() => HEALTH_PROBES[dependency](bindings), deadlineMs);
+    await withinDeadline(() => HEALTH_PROBES[dependency](bindings), HEALTH_PROBE_DEADLINE_MS);
     return "ok";
   } catch (error) {
     console.error(JSON.stringify({ event: "health_check_failed", dependency, error: describeError(error) }));
@@ -48,20 +48,18 @@ async function probe(dependency: HealthDependency, bindings: HealthBindings, dea
 
 export interface HealthCheckerOptions {
   readonly clock?: { epochMs(): number };
-  readonly deadlineMs?: number;
   readonly reuseMs?: number;
 }
 
 export function createHealthChecker({
   clock = systemClock,
-  deadlineMs = HEALTH_PROBE_DEADLINE_MS,
   reuseMs = HEALTH_REUSE_MS,
 }: HealthCheckerOptions = {}): (bindings: HealthBindings) => Promise<HealthResponse> {
   const recent = new WeakMap<HealthBindings, { readonly until: number; readonly response: HealthResponse }>();
   return async (bindings) => {
     const reusable = recent.get(bindings);
     if (reusable !== undefined && clock.epochMs() < reusable.until) return reusable.response;
-    const [database, files] = await Promise.all([probe("database", bindings, deadlineMs), probe("files", bindings, deadlineMs)]);
+    const [database, files] = await Promise.all([probe("database", bindings), probe("files", bindings)]);
     const response = createHealthResponse({ database, files });
     recent.set(bindings, { until: clock.epochMs() + reuseMs, response });
     return response;

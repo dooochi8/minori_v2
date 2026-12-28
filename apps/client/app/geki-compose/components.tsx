@@ -1,17 +1,19 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type GekiInputField } from "@minori/contracts";
+import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type GekiInputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
+import { textUnavailableCopy } from "../text-generation/copy";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
-import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { textRunAccessDenied, textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { textRunAcceptedPush, type TextRunLocation } from "../text-generation/navigation";
@@ -99,12 +101,14 @@ export function GekiComposeForm({
   onUnauthorized,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly userId: string;
   readonly onUnauthorized: () => void;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [input, setInput] = useState<GekiInputDraft>(createGekiInputDraft);
   const [check, setCheck] = useState(createGekiCheckState);
@@ -112,7 +116,6 @@ export function GekiComposeForm({
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [discardRecoveryOpen, setDiscardRecoveryOpen] = useState(false);
   const [editorState, setEditorState] = useState<TextEditorState<"geki"> | null>(null);
-  const [unsavedEditorTarget, setUnsavedEditorTarget] = useState<TextEditorTarget<"geki"> | null>(null);
   const acceptedRunId = useRef<string | null>(null);
   const isMounted = useIsMounted();
   const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
@@ -126,7 +129,6 @@ export function GekiComposeForm({
     setInput(createGekiInputDraft());
     setCheck(createGekiCheckState());
     setEditorState(null);
-    setUnsavedEditorTarget(null);
     setLaunching(false);
     setSubmissionError(null);
     setDiscardRecoveryOpen(false);
@@ -135,6 +137,8 @@ export function GekiComposeForm({
   const generation = useTextGeneration({
     featureId: "geki",
     organizationId: gardenState.selectedGardenId,
+    gardenStop: gardenFeatureStop(selectedGarden(gardenState), "geki"),
+    onGardenStopped: onRecheckGardens,
     userId,
     onUnauthorized,
     requestRejection: "keep_input",
@@ -145,17 +149,12 @@ export function GekiComposeForm({
   const editorTarget = useTextEditorTarget(generation.client, artifactId);
   const editor = editorState?.target === editorTarget && editorState.kind === "ready" ? editorState : null;
   const editorOperating = editor !== null && editor.operation !== null;
-  const editorDirty = editorTarget !== null && unsavedEditorTarget === editorTarget;
-  function editorChanged(state: TextEditorState<"geki">) {
-    setEditorState(state);
-    if (state.kind === "ready") setUnsavedEditorTarget(state.dirty ? state.target : null);
-    else if (state.kind === "loading") setUnsavedEditorTarget(null);
-  }
+  const editorUnsaved = textEditorUnsaved(editorState, editorTarget);
   const live = useLatest({ runId: generation.runId, editorOperating });
 
   const isPlannedRunPush = useCallback((current: TextRunLocation, next: TextRunLocation) => textRunAcceptedPush(acceptedRunId.current, current, next), []);
   const navigation = useGekiNavigationGuard({
-    hasInput: view.kind !== "access_denied" && gekiHasUnsavedWork(input, editorDirty, launching),
+    hasInput: view.kind !== "access_denied" && gekiHasUnsavedWork(input, editorUnsaved, launching),
     isNavigationLocked: () => live.current.editorOperating,
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
@@ -166,7 +165,7 @@ export function GekiComposeForm({
   const checkedInput = checkGekiInput(input);
   const childrenCount = checkedInput.kind === "accepted" ? checkedInput.value.childrenCount : null;
   const busy = generation.busy || launching;
-  const canGenerate = generation.available && check.phase === "confirmed" && !busy && !editorOperating && !editorDirty
+  const canGenerate = generation.available && check.phase === "confirmed" && !busy && !editorOperating && !editorUnsaved
     && (generation.state.kind === "idle" || (generation.state.kind === "ready" && view.kind !== "error" && view.kind !== "unknown"
       && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null));
 
@@ -237,6 +236,7 @@ export function GekiComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="geki" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <GekiInputCard input={input} check={check} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
 
@@ -254,7 +254,7 @@ export function GekiComposeForm({
         {check.phase === "confirmed" ? (
           <section className="compose-card" role="status" aria-labelledby="geki-confirmed-title">
             <h2 ref={confirmedTitleRef} tabIndex={-1} id="geki-confirmed-title">入力を確認しました</h2>
-            <p className="compose-privacy">{generation.available ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <p className="compose-privacy">{generation.availability === "available" ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : textUnavailableCopy(generation.availability).blocked}</p>
             <button className="compose-copy" type="button" disabled={busy} onClick={backToInput}>
               入力に戻る
             </button>
@@ -288,7 +288,7 @@ export function GekiComposeForm({
           {editorTarget !== null ? (
             <fieldset className="text-draft-editor-frame" disabled={busy}>
               <GekiChildrenCountContext value={childrenCount}>
-                <PersistentTextEditor target={editorTarget} onChange={editorChanged} onUnauthorized={onUnauthorized} body={GekiDraftBody} />
+                <PersistentTextEditor target={editorTarget} onChange={setEditorState} onUnauthorized={onUnauthorized} body={GekiDraftBody} />
               </GekiChildrenCountContext>
             </fieldset>
           ) : null}

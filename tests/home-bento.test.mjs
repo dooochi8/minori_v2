@@ -88,8 +88,8 @@ test("ホームのAppカードは、入口のないAppを準備中、止めたAp
   assert.deepEqual(homeAppAction(soon, "suspended"), { kind: "closed", label: "準備中" }, "入口がなければ停止中でも準備中");
 });
 
-test("AIの案内は、園の確認と生成待ちを注意、状態の取得失敗をエラーの面で出す", () => {
-  assert.deepEqual(HOME_AI_NOTICE_TONE, { garden_required: "warn", generation_pending: "warn", status_failed: "error" });
+test("AIの案内は、園の確認・生成待ち・規約の同意待ちを注意、状態の取得失敗をエラーの面で出す", () => {
+  assert.deepEqual(HOME_AI_NOTICE_TONE, { garden_required: "warn", generation_pending: "warn", garden_attention: "warn", status_failed: "error", consent_required: "warn" });
 });
 
 test("最近のAI結果の区画は、読み込み中・失敗・空・一覧をそれぞれ読み上げられる形で出す", () => {

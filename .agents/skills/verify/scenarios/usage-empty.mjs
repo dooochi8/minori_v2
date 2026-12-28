@@ -20,7 +20,14 @@ export default async function usageEmpty({ page, step, login, signedInHome, seed
   await page.getByRole("heading", { name: "この園では今月まだ AI App が使われていません", exact: true }).waitFor();
   await page.getByText("AI App を使うと、今月の利用枠と原価がここに表示されます。", { exact: true }).waitFor();
   expect(await page.getByRole("heading", { name: "利用者クレジット" }).count() === 0, "記録がない月にクレジットの見出しを出さない");
-  expect(await page.getByText(/原価の合計|残り|\d ?円/u).count() === 0, "記録がない月に金額や残りを出さない");
+  const outsideCostLines = await page.locator("main").evaluate((main) => {
+    const copy = main.cloneNode(true);
+    copy.querySelector("#cost-lines")?.remove();
+    return copy.textContent;
+  });
+  expect(!/原価の合計|残り|\d ?円/u.test(outsideCostLines), `記録がない月は、月の額の欄のほかに金額や残りを出さない: ${outsideCostLines}`);
+  const costLines = await page.locator("#cost-lines").textContent();
+  expect(/1,000 ?円/u.test(costLines) && /3,000 ?円/u.test(costLines), `記録がない月も、知らせる額と止める額は確かめられるはず: ${costLines}`);
   await step("設定の「利用状況を確認する」→ 記録がない月の説明とAI Appへの導線", { screen: "usage" });
 
   await page.getByRole("link", { name: "AI App を選ぶ", exact: true }).click();

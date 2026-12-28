@@ -6,24 +6,25 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { useUnmount } from "../platform/use-unmount.js";
-import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMailInput, type MailInputField } from "@minori/contracts";
+import { decodeTextDraft, mailInputToWire, parseMailInput, type MailInputField } from "@minori/contracts";
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
-import { mailGenerationNotice, mailKeptEditsLead } from "./copy";
-import { TEXT_RETRY_STORAGE_BLOCKED } from "../text-generation/copy";
+import { mailGenerationNotice, mailKeptEditsLead, mailUnavailableButton } from "./copy";
+import { TEXT_RETRY_STORAGE_BLOCKED, textUnavailableCopy } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { attachMailSource, createMailManualEdit, mailAccessLost, mailCopyRevokes, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailKeptEditTargets, rememberMailArtifact, type MailArtifact, type MailKeptEditTargets } from "./generation-model";
-import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailRunNotice } from "./generation-notice";
 import { MailGeneratedSource } from "./generated-source";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -199,6 +200,7 @@ export function MailComposeForm({
   gardenState,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly sourceRunId: string;
   readonly sourceOrganizationId: string;
@@ -208,6 +210,7 @@ export function MailComposeForm({
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [originalEmail, setOriginalEmail] = useState("");
   const [replyPoints, setReplyPoints] = useState("");
@@ -252,7 +255,7 @@ export function MailComposeForm({
     setCheck(createMailCheckState()); setCopyState(null);
     onUnauthorized?.();
   }, [onUnauthorized, setGenerationAttempt]);
-  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke, requestRejection: "keep_input",
+  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
     onRunError: (reason) => { if (reason === "forbidden") revoke(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
   useFocusOnChange(observation.kind, () => {
@@ -528,7 +531,7 @@ export function MailComposeForm({
         <section className="compose-card" role="status" aria-labelledby="mail-unpublished-title">
           <div className="compose-card__heading">
             <div>
-              <h2 ref={confirmedTitleRef} tabIndex={-1} id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
+              <h2 ref={confirmedTitleRef} tabIndex={-1} id="mail-unpublished-title">{generation.availability === "available" ? "入力内容を確認しました" : textUnavailableCopy(generation.availability).heading}</h2>
             </div>
           </div>
           <p className="compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
@@ -543,10 +546,10 @@ export function MailComposeForm({
       <section className="compose-submit-card" aria-labelledby="mail-generate-title">
         <div>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note" className="compose-submit-card__note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
+          <p id="mail-generation-note" className="compose-submit-card__note">{generation.availability === "available" ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `${textUnavailableCopy(generation.availability).note}${manualHint}`}</p>
         </div>
         <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
-          {generation.suspended ? "返信文面を生成（一時停止中）" : !generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
+          {generation.availability !== "available" ? mailUnavailableButton(generation.availability) : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>
 
@@ -561,7 +564,7 @@ export function MailComposeForm({
         <TextRequestRejectionRegion submission={submission} />
         {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
-        {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
+        {editorNeedsSave && readyEditor !== null && !textEditorUnsaved(editorState, editorTarget) ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
         {editorTarget !== null ? <fieldset className="text-draft-editor-frame" disabled={generation.busy}>
           <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
             if (state.target !== editorTarget) return;
@@ -637,6 +640,7 @@ export function MailComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="mail" onRecheck={onRecheckGardens} />
       {form}
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
       <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />

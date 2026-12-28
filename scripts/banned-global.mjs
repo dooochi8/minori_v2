@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { globToRegExp } from "./harness-check.mjs";
+import { repositoryFiles } from "./repository-files.mjs";
 import { isAssignmentOperator, lineOf, outermostTransparentWrapper, resolveAlias, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 export const RULES_FILE = "harness.banned-global.json";
@@ -534,10 +534,6 @@ export function harnessScope(root) {
   return { include, exclude };
 }
 
-export function repositoryFiles(root) {
-  return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
-}
-
 export function run({ root = process.cwd(), log = console.log, candidates } = {}) {
   const config = loadConfig(root);
   const problems = configProblems(config);
@@ -547,7 +543,7 @@ export function run({ root = process.cwd(), log = console.log, candidates } = {}
   }
   const scope = harnessScope(root);
   const { findings, covered } = check({ root, config, scope });
-  const missing = uncoveredFiles(candidates ?? repositoryFiles(root), config, scope, covered);
+  const missing = uncoveredFiles(candidates ?? repositoryFiles(root, ["."]), config, scope, covered);
   for (const file of missing) log(`✖ ${file} はどの tsconfig にも入っておらず、型で参照先を確かめられない。tsconfig の include に入れる。`);
   for (const [id, hits] of Map.groupBy(findings, (finding) => finding.rule)) {
     log(`\n✖ [${id}] ${hits.length} found`);

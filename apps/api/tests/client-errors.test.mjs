@@ -11,10 +11,17 @@ import {
 } from "@minori/contracts";
 
 import { createApp } from "../dist/index.js";
-import { jstDayStartEpochMs, purgeExpiredClientErrorCounts } from "../dist/domain/client-errors/store.js";
+import {
+  CLIENT_ERROR_REPORT_LIMIT,
+  jstDayStartEpochMs,
+  purgeExpiredClientErrorCounts,
+  purgeExpiredClientErrorReportLimits,
+  recordClientErrorWithinLimit,
+} from "../dist/domain/client-errors/store.js";
 import { buildOpsOverview } from "../dist/domain/ops/overview-service.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -36,7 +43,7 @@ async function createFixture(t, now = () => NOW) {
     FILES: {},
   };
   const call = (path, { body, cookie, requestOrigin = origin, method = body === undefined ? "GET" : "POST" } = {}) => {
-    const headers = new Headers({ origin: requestOrigin });
+    const headers = new Headers({ origin: requestOrigin, "cf-connecting-ip": nextSourceAddress() });
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     return app.request(new Request(`${origin}${path}`, {
@@ -245,4 +252,180 @@ test("730日より前に終わった日の件数は毎時の定時処理で消�
   t.mock.method(console, "info", () => undefined);
   await runScheduledRetention({ DB: database, FILES: {} }, NOW);
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM client_error_counts").first()).count, 2);
+});
+
+const { limit: REPORT_LIMIT, windowMs: REPORT_WINDOW_MS } = CLIENT_ERROR_REPORT_LIMIT;
+const WINDOW_START = Date.parse("2026-12-19T03:00:00.000Z");
+
+function movableClock(start) {
+  let current = start;
+  return { now: () => current, set: (value) => { current = value; } };
+}
+
+async function totalCount(database) {
+  return (await database.prepare("SELECT COALESCE(SUM(count), 0) AS total FROM client_error_counts").first()).total;
+}
+
+async function limitRows(database) {
+  return (await database.prepare("SELECT * FROM client_error_report_limits ORDER BY window_start_ms").all()).results;
+}
+
+test("同じ利用者から1時間に上限を超えて送られた分は 429 で断り、件数を増やさない", async (t) => {
+  const clock = movableClock(WINDOW_START);
+  const fixture = await createFixture(t, clock.now);
+  const cookie = await signedIn(fixture, "flood792@example.test");
+  const body = { source: "render", kind: "TypeError", screen: "mail" };
+
+  for (let sent = 1; sent <= REPORT_LIMIT; sent += 1) {
+    assert.equal((await report(fixture, cookie, body)).status, 204, `${sent}件目は上限内`);
+  }
+  assert.equal(await totalCount(fixture.database), REPORT_LIMIT);
+
+  clock.set(WINDOW_START + 15 * 60 * 1000);
+  const refused = await report(fixture, cookie, body);
+  assert.equal(refused.status, 429);
+  assert.equal(refused.headers.get("cache-control"), "no-store");
+  assert.equal(refused.headers.get("retry-after"), String(45 * 60), "時間帯の終わりまでの秒数を返す");
+  assert.deepEqual(await refused.json(), { code: "CLIENT_ERRORS_RATE_LIMITED", message: "しばらく待ってから送ってください。" });
+  for (const other of [{ ...body, screen: "home" }, { source: "window_error", kind: "Error", screen: "run" }]) {
+    assert.equal((await report(fixture, cookie, other)).status, 429, "画面や種類を変えても同じ上限で数える");
+  }
+  assert.equal(await totalCount(fixture.database), REPORT_LIMIT, "断った送信は記録に入らない");
+  assert.deepEqual((await limitRows(fixture.database)).map((row) => row.request_count), [REPORT_LIMIT + 1], "超過の回数は上限+1 で止まる");
+
+  clock.set(WINDOW_START + REPORT_WINDOW_MS - 1);
+  const last = await report(fixture, cookie, body);
+  assert.equal(last.status, 429, "時間帯の最後の1msも断る");
+  assert.equal(last.headers.get("retry-after"), "1");
+  clock.set(WINDOW_START + REPORT_WINDOW_MS);
+  assert.equal((await report(fixture, cookie, body)).status, 204, "次の時間帯はまた記録する");
+  assert.equal(await totalCount(fixture.database), REPORT_LIMIT + 1);
+  assert.deepEqual((await limitRows(fixture.database)).map(({ window_start_ms, request_count }) => ({ window_start_ms, request_count })),
+    [{ window_start_ms: WINDOW_START + REPORT_WINDOW_MS, request_count: 1 }], "次の時間帯は1から数え直す");
+});
+
+test("上限は1時間に30回で、毎時0分（日本時間でも0分）で区切る", () => {
+  assert.deepEqual(CLIENT_ERROR_REPORT_LIMIT, { limit: 30, windowMs: 60 * 60 * 1000 });
+});
+
+test("時計が戻って前の時間帯の時刻で届いた送信は、回数が少なくても断り、Retry-After は1時間を超えない", async (t) => {
+  const clock = movableClock(WINDOW_START + REPORT_WINDOW_MS);
+  const fixture = await createFixture(t, clock.now);
+  const cookie = await signedIn(fixture, "skew792@example.test");
+  const body = { source: "render", kind: "Error", screen: "home" };
+  assert.equal((await report(fixture, cookie, body)).status, 204);
+  const before = await limitRows(fixture.database);
+
+  clock.set(WINDOW_START + REPORT_WINDOW_MS - 5);
+  const refused = await report(fixture, cookie, body);
+  assert.equal(refused.status, 429);
+  assert.equal(refused.headers.get("retry-after"), String(REPORT_WINDOW_MS / 1000));
+  assert.equal(await totalCount(fixture.database), 1, "戻った時刻の送信は件数に入れない");
+  assert.deepEqual(await limitRows(fixture.database), before, "先の時間帯の回数を書き換えない");
+});
+
+test("上限は利用者ごとに数え、ほかの利用者の送信は止めない", async (t) => {
+  const fixture = await createFixture(t, () => WINDOW_START);
+  const flooding = await signedIn(fixture, "noisy792@example.test");
+  const quiet = await signedIn(fixture, "quiet792@example.test");
+  const body = { source: "unhandled_rejection", kind: "AbortError", screen: "run" };
+
+  for (let sent = 0; sent <= REPORT_LIMIT; sent += 1) await report(fixture, flooding, body);
+  assert.equal((await report(fixture, flooding, body)).status, 429);
+  assert.equal((await report(fixture, quiet, body)).status, 204);
+  assert.equal((await report(fixture, quiet, { ...body, screen: "runs" })).status, 204);
+  assert.equal(await totalCount(fixture.database), REPORT_LIMIT + 2);
+});
+
+test("同時に上限より多く送られても、記録されるのは上限の件数だけ", async (t) => {
+  const fixture = await createFixture(t, () => WINDOW_START);
+  const cookie = await signedIn(fixture, "burst792@example.test");
+  const sent = REPORT_LIMIT + 15;
+
+  const statuses = await Promise.all(Array.from({ length: sent }, (_, index) =>
+    report(fixture, cookie, { source: "render", kind: "Error", screen: CLIENT_ERROR_SCREENS[index % CLIENT_ERROR_SCREENS.length] })
+      .then((response) => response.status)));
+  assert.equal(statuses.filter((status) => status === 204).length, REPORT_LIMIT);
+  assert.equal(statuses.filter((status) => status === 429).length, sent - REPORT_LIMIT);
+  assert.equal(await totalCount(fixture.database), REPORT_LIMIT);
+});
+
+test("形の誤った送信は上限を使わず、回数の表にも利用者の ID を残さない", async (t) => {
+  const fixture = await createFixture(t, () => WINDOW_START);
+  const cookie = await signedIn(fixture, "shape792@example.test");
+  for (let sent = 0; sent < REPORT_LIMIT + 5; sent += 1) {
+    assert.equal((await report(fixture, cookie, { source: "render", kind: "Error", screen: "/ai/mail" })).status, 400);
+  }
+  assert.deepEqual(await limitRows(fixture.database), []);
+  assert.equal((await report(fixture, cookie, { source: "render", kind: "Error", screen: "mail" })).status, 204);
+
+  const rows = await limitRows(fixture.database);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].reporter_hash, /^[0-9a-f]{64}$/u);
+  assert.deepEqual(Object.keys(rows[0]), ["reporter_hash", "window_start_ms", "request_count"]);
+  const user = await fixture.database.prepare("SELECT id, email FROM user WHERE email = 'shape792@example.test'").first();
+  const stored = JSON.stringify(rows);
+  assert.ok(!stored.includes(user.id) && !stored.includes(user.email), "利用者 ID とメールを残さない");
+  const columns = (await fixture.database.prepare("SELECT name FROM pragma_table_info('client_error_report_limits') ORDER BY cid").all()).results;
+  assert.deepEqual(columns.map((column) => column.name), ["reporter_hash", "window_start_ms", "request_count"], "利用者・園の列を持たない");
+});
+
+test("鍵が短いときや時刻が不正なときは記録せずに失敗する", async (t) => {
+  const { database } = await createMigratedLocalStorage(t, "client-error-limits-key");
+  const input = { report: { source: "render", kind: "Error", screen: "home" }, userId: "user-792", secret, nowEpochMs: WINDOW_START };
+  await assert.rejects(recordClientErrorWithinLimit(database, { ...input, secret: "x".repeat(31) }), /CLIENT_ERROR_REPORTER_KEY_UNAVAILABLE/u);
+  await assert.rejects(recordClientErrorWithinLimit(database, { ...input, userId: "" }), /CLIENT_ERROR_REPORTER_KEY_UNAVAILABLE/u);
+  await assert.rejects(recordClientErrorWithinLimit(database, { ...input, nowEpochMs: Number.NaN }), RangeError);
+  assert.deepEqual(await counts(database), []);
+  assert.deepEqual(await limitRows(database), []);
+  assert.deepEqual(await recordClientErrorWithinLimit(database, input), { recorded: true });
+});
+
+test("回数の表が使えないときは 503 を返し、件数も記録しない", async (t) => {
+  const fixture = await createFixture(t, () => WINDOW_START);
+  const cookie = await signedIn(fixture, "nolimit792@example.test");
+  await fixture.database.prepare("DROP TABLE client_error_report_limits").run();
+
+  const response = await report(fixture, cookie, { source: "render", kind: "Error", screen: "home" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { code: "CLIENT_ERRORS_UNAVAILABLE", message: "エラーの記録を現在利用できません。" });
+  assert.deepEqual(await counts(fixture.database), []);
+});
+
+test("終わった時間帯の回数は毎時の定時処理で消し、今の時間帯の回数は残す", async (t) => {
+  const { database } = await createMigratedLocalStorage(t, "client-error-limits-retention");
+  const hash = (digit) => digit.repeat(64);
+  const insert = (reporter, windowStart, count) => database.prepare("INSERT INTO client_error_report_limits VALUES (?, ?, ?)").bind(reporter, windowStart, count);
+  await database.batch([
+    insert(hash("a"), WINDOW_START - 2 * REPORT_WINDOW_MS, 3),
+    insert(hash("b"), WINDOW_START - REPORT_WINDOW_MS, REPORT_LIMIT + 1),
+    insert(hash("c"), WINDOW_START, 1),
+  ]);
+
+  assert.deepEqual(await purgeExpiredClientErrorReportLimits(database, WINDOW_START - 1), { clientErrorReportLimits: 1 });
+  assert.deepEqual(await purgeExpiredClientErrorReportLimits(database, WINDOW_START, 5), { clientErrorReportLimits: 1 });
+  assert.deepEqual(await purgeExpiredClientErrorReportLimits(database, WINDOW_START), { clientErrorReportLimits: 0 }, "再実行しても同じ状態");
+  assert.deepEqual((await limitRows(database)).map((row) => row.reporter_hash), [hash("c")]);
+  await assert.rejects(purgeExpiredClientErrorReportLimits(database, WINDOW_START, 0), RangeError);
+  await assert.rejects(purgeExpiredClientErrorReportLimits(database, Number.NaN), RangeError);
+
+  await insert(hash("d"), WINDOW_START - REPORT_WINDOW_MS, 1).run();
+  const logs = [];
+  t.mock.method(console, "info", (line) => logs.push(JSON.parse(line)));
+  await runScheduledRetention({ DB: database, FILES: {} }, WINDOW_START + 1);
+  assert.deepEqual((await limitRows(database)).map((row) => row.reporter_hash), [hash("c")]);
+  assert.deepEqual(logs.find((entry) => entry.event === "retention.client_error_report_limits"), {
+    event: "retention.client_error_report_limits", clientErrorReportLimits: 1,
+  });
+});
+
+test("回数の表の CHECK は 64桁の16進数の鍵と正の回数だけを受ける", async (t) => {
+  const { database } = await createMigratedLocalStorage(t, "client-error-limits-check");
+  const insert = (reporter, windowStart, count) => database.prepare("INSERT INTO client_error_report_limits VALUES (?, ?, ?)").bind(reporter, windowStart, count).run();
+  await insert("0".repeat(64), 0, 1);
+  for (const [reporter, windowStart, count] of [
+    ["user-1", 0, 1], ["A".repeat(64), 0, 1], ["0".repeat(63), 0, 1], ["1".repeat(64), -1, 1], ["2".repeat(64), 0, 0], ["3".repeat(64), 1.5, 1],
+  ]) {
+    await assert.rejects(insert(reporter, windowStart, count), /CHECK constraint failed/u, `${reporter.slice(0, 8)} ${windowStart} ${count}`);
+  }
 });

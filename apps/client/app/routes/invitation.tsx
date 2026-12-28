@@ -6,6 +6,8 @@ import { Link, useLocation, useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
+import type { GardenState } from "../garden-model";
+import { acceptedInvitationMessage } from "../invitations/acceptance-view";
 import { useInvitationAcceptance } from "../invitations/hooks";
 import { invitationSessionEntry } from "../invitations/signed-out";
 import {
@@ -33,14 +35,18 @@ function InvitationCard({
   invitationId,
   token,
   userId,
+  gardenState,
   onSessionRecheck,
+  onMembershipConfirmed,
 }: {
   invitationId: string;
   token: string;
   userId: string;
+  gardenState: GardenState;
   onSessionRecheck: () => void;
+  onMembershipConfirmed: () => void;
 }) {
-  const acceptance = useInvitationAcceptance(invitationId, token, userId, onSessionRecheck);
+  const acceptance = useInvitationAcceptance(invitationId, token, userId, { onSessionRecheck, onMembershipConfirmed });
   const state = acceptance.state;
   return (
     <section className="invitation-card" aria-labelledby="invitation-title">
@@ -51,7 +57,7 @@ function InvitationCard({
       </div>
       {state.kind === "accepted" ? (
         <>
-          <p className="form-message form-message--accepted" role="status">招待を受け入れました。園の所属を更新しています。</p>
+          <p className="form-message form-message--accepted" role="status">{acceptedInvitationMessage(gardenState, state.organizationId)}</p>
           <p><Link className="text-link" to="/">ホームを開く</Link></p>
         </>
       ) : null}
@@ -149,6 +155,8 @@ export default function Invitation() {
           invitationId={invitationId}
           token={token}
           userId={user.id}
+          gardenState={gardens.state}
+          onMembershipConfirmed={gardens.revalidate}
           onSessionRecheck={() => {
             if (
               revision.current === fragment?.revision &&

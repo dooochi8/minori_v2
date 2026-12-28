@@ -9,6 +9,7 @@ import { purgeExpiredFeedbackSnapshots } from "../dist/domain/feedback/submissio
 import { createConsentRouter } from "../dist/transport/consent/router.js";
 import { createQualityImprovementConsentHooks } from "../dist/transport/feedback/consent-hooks.js";
 import { createFeedbackRouter } from "../dist/transport/feedback/router.js";
+import { refusalOf } from "./helpers/refusal.mjs";
 
 const MIGRATIONS = [
   "0003_better-auth-organization.sql",
@@ -135,10 +136,6 @@ async function activeQualityConsents(database, userId = "user-a") {
     WHERE user_id = ? AND purpose = 'quality_improvement' AND withdrawn_at_ms IS NULL ORDER BY resource_scope`).bind(userId).all()).results;
 }
 
-async function errorCode(response) {
-  return [response.status, (await response.json()).code];
-}
-
 test("評価だけでは本文を保存せず、応答にも本文を返さない", async (t) => {
   const database = await seed(t);
   const { sendFeedback } = apps(database);
@@ -192,7 +189,7 @@ test("同意した結果の本文だけを写して残し、同意を撤回す�
     { user_id: "user-a", run_id: "run-a", rating: -1, consent_id: record.id, snapshot_content: RESULT_TEXT },
   ], "提供した時点の本文を写し、元の結果が変わっても写しは変わらない");
 
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a2", rating: -1, consent_id: record.id })), [409, "FEEDBACK_CONSENT_INVALID"], "別の結果への同意では提供できない");
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-a2", rating: -1, consent_id: record.id })), [409, "FEEDBACK_CONSENT_INVALID"], "別の結果への同意では提供できない");
 
   const withdrawn = await withdraw(record.id);
   assert.equal(withdrawn.status, 200);
@@ -201,7 +198,7 @@ test("同意した結果の本文だけを写して残し、同意を撤回す�
     { user_id: "user-a", run_id: "run-a", rating: -1, consent_id: record.id, snapshot_content: null },
   ], "撤回すると評価は残り、写した本文は消える");
 
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: record.id })), [409, "FEEDBACK_CONSENT_INVALID"]);
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: record.id })), [409, "FEEDBACK_CONSENT_INVALID"]);
   assert.equal((await submissions(database))[0].snapshot_content, null);
 });
 
@@ -255,24 +252,24 @@ test("他人の結果・他園の結果・他人の同意では評価も提供�
   const userA = apps(database);
   const userB = apps(database, { userId: "user-b" });
 
-  assert.deepEqual(await errorCode(await userA.sendFeedback({ run_id: "run-b", rating: 1 })), [404, "RUN_NOT_FOUND"]);
-  assert.deepEqual(await errorCode(await userA.sendFeedback({ run_id: "run-other-garden", rating: 1 })), [404, "RUN_NOT_FOUND"], "今所属していない園の結果");
-  assert.deepEqual(await errorCode(await userA.sendFeedback({ run_id: "run-missing", rating: 1 })), [404, "RUN_NOT_FOUND"]);
-  assert.deepEqual(await errorCode(await userA.agree("run-b")), [404, "RUN_NOT_FOUND"], "他人の結果への提供の同意は記録しない");
-  assert.deepEqual(await errorCode(await userA.agree("run-other-garden")), [404, "RUN_NOT_FOUND"], "所属していない園の結果への同意も記録しない");
+  assert.deepEqual(await refusalOf(await userA.sendFeedback({ run_id: "run-b", rating: 1 })), [404, "RUN_NOT_FOUND"]);
+  assert.deepEqual(await refusalOf(await userA.sendFeedback({ run_id: "run-other-garden", rating: 1 })), [404, "RUN_NOT_FOUND"], "今所属していない園の結果");
+  assert.deepEqual(await refusalOf(await userA.sendFeedback({ run_id: "run-missing", rating: 1 })), [404, "RUN_NOT_FOUND"]);
+  assert.deepEqual(await refusalOf(await userA.agree("run-b")), [404, "RUN_NOT_FOUND"], "他人の結果への提供の同意は記録しない");
+  assert.deepEqual(await refusalOf(await userA.agree("run-other-garden")), [404, "RUN_NOT_FOUND"], "所属していない園の結果への同意も記録しない");
 
   const bConsent = await (await userB.agree("run-b")).json();
-  assert.deepEqual(await errorCode(await userA.sendFeedback({ run_id: "run-b", rating: -1, consent_id: bConsent.id })), [404, "RUN_NOT_FOUND"]);
-  assert.deepEqual(await errorCode(await userB.withdraw("missing-consent")), [404, "CONSENT_NOT_FOUND"]);
+  assert.deepEqual(await refusalOf(await userA.sendFeedback({ run_id: "run-b", rating: -1, consent_id: bConsent.id })), [404, "RUN_NOT_FOUND"]);
+  assert.deepEqual(await refusalOf(await userB.withdraw("missing-consent")), [404, "CONSENT_NOT_FOUND"]);
 
   const aConsent = await (await userA.agree("run-a")).json();
-  assert.deepEqual(await errorCode(await userB.sendFeedback({ run_id: "run-b", rating: -1, consent_id: aConsent.id })), [409, "FEEDBACK_CONSENT_INVALID"], "他人の同意IDは使えない");
+  assert.deepEqual(await refusalOf(await userB.sendFeedback({ run_id: "run-b", rating: -1, consent_id: aConsent.id })), [409, "FEEDBACK_CONSENT_INVALID"], "他人の同意IDは使えない");
   assert.deepEqual(
     [...await activeQualityConsents(database), ...await activeQualityConsents(database, "user-b")].map(({ id }) => id).sort(),
     [aConsent.id, bConsent.id].sort(),
     "断った送信では、ほかの有効な同意を撤回しない",
   );
-  assert.deepEqual(await errorCode(await userB.withdraw(aConsent.id)), [404, "CONSENT_NOT_FOUND"], "他人の同意は撤回できない");
+  assert.deepEqual(await refusalOf(await userB.withdraw(aConsent.id)), [404, "CONSENT_NOT_FOUND"], "他人の同意は撤回できない");
   assert.deepEqual(await submissions(database), []);
 });
 
@@ -282,28 +279,28 @@ test("提供は文章の完了した結果だけ、同意つきは低評価だ�
   await insertRun(database, { id: "run-c", userId: "user-c" });
   const { sendFeedback, agree } = apps(database);
 
-  assert.deepEqual(await errorCode(await agree("run-image")), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "画像の結果への提供の同意は記録しない");
-  assert.deepEqual(await errorCode(await agree("run-running")), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"]);
+  assert.deepEqual(await refusalOf(await agree("run-image")), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "画像の結果への提供の同意は記録しない");
+  assert.deepEqual(await refusalOf(await agree("run-running")), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"]);
   await database.prepare(`INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms)
     VALUES ('image-consent', 'user-a', 'quality_improvement', 'run-image', ?, 1)`).bind(QUALITY_IMPROVEMENT_CONSENT_VERSION).run();
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-image", rating: -1, consent_id: "image-consent" })), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "本文の行があっても画像の結果は提供できない");
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-image", rating: -1, consent_id: "image-consent" })), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "本文の行があっても画像の結果は提供できない");
   assert.equal((await sendFeedback({ run_id: "run-image", rating: -1 })).status, 201, "画像の結果も評価だけはできる");
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-running", rating: 1 })), [409, "FEEDBACK_RUN_NOT_RATEABLE"]);
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-running", rating: 1 })), [409, "FEEDBACK_RUN_NOT_RATEABLE"]);
 
   const consent = await (await agree("run-a")).json();
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: 1, consent_id: consent.id })), [400, "FEEDBACK_CONSENT_NOT_ALLOWED"]);
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-a", rating: 1, consent_id: consent.id })), [400, "FEEDBACK_CONSENT_NOT_ALLOWED"]);
   const terms = await database.prepare("SELECT id FROM consent_records WHERE user_id = 'user-a' AND purpose = 'terms_privacy' LIMIT 1").first();
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: terms.id })), [409, "FEEDBACK_CONSENT_INVALID"], "規約の同意IDでは提供できない");
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: terms.id })), [409, "FEEDBACK_CONSENT_INVALID"], "規約の同意IDでは提供できない");
   await database.prepare(`INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms)
     VALUES ('old-version', 'user-a', 'quality_improvement', 'run-a2', '2000-01-01', 1)`).run();
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a2", rating: -1, consent_id: "old-version" })), [409, "FEEDBACK_CONSENT_INVALID"], "古い文面の版への同意では提供できない");
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-a2", rating: -1, consent_id: "old-version" })), [409, "FEEDBACK_CONSENT_INVALID"], "古い文面の版への同意では提供できない");
 
   await database.prepare("UPDATE ai_run_results SET retention_expires_at = ? WHERE run_id = 'run-a'").bind("2026-12-15T12:00:00.000Z").run();
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: consent.id })), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "保持期限を過ぎた本文は提供できない");
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: consent.id })), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "保持期限を過ぎた本文は提供できない");
 
-  assert.deepEqual(await errorCode(await apps(database, { userId: "user-c" }).agree("run-c")), [403, "CONSENT_REQUIRED"]);
-  assert.deepEqual(await errorCode(await agree("run-a", { consent_version: "2000-01-01" })), [409, "CONSENT_VERSION_OUTDATED"]);
-  assert.deepEqual(await errorCode(await agree("run a")), [400, "INVALID_CONSENT"]);
+  assert.deepEqual(await refusalOf(await apps(database, { userId: "user-c" }).agree("run-c")), [403, "CONSENT_REQUIRED"]);
+  assert.deepEqual(await refusalOf(await agree("run-a", { consent_version: "2000-01-01" })), [409, "CONSENT_VERSION_OUTDATED"]);
+  assert.deepEqual(await refusalOf(await agree("run a")), [400, "INVALID_CONSENT"]);
   assert.deepEqual(await submissions(database), [
     { user_id: "user-a", run_id: "run-image", rating: -1, consent_id: null, snapshot_content: null },
   ]);
@@ -330,10 +327,10 @@ test("入力・送信元・ログイン・Idempotency-Key が正しくない評�
     { run_id: "run-a", rating: 1, extra: true }, { run_id: "run-a", rating: 1, snapshot: "本文" },
     JSON.stringify({ run_id: "run-a", rating: 1, padding: "x".repeat(2_000) }),
   ]) {
-    assert.deepEqual(await errorCode(await sendFeedback(body)), [400, "INVALID_REQUEST"], JSON.stringify(body));
+    assert.deepEqual(await refusalOf(await sendFeedback(body)), [400, "INVALID_REQUEST"], JSON.stringify(body));
   }
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: 1 }, { idempotencyKey: null })), [400, "INVALID_REQUEST"]);
-  assert.deepEqual(await errorCode(await apps(database, { trusted: false }).sendFeedback({ run_id: "run-a", rating: 1 })), [403, "UNTRUSTED_ORIGIN"]);
-  assert.deepEqual(await errorCode(await apps(database, { session: false }).sendFeedback({ run_id: "run-a", rating: 1 })), [401, "VERIFIED_SESSION_REQUIRED"]);
+  assert.deepEqual(await refusalOf(await sendFeedback({ run_id: "run-a", rating: 1 }, { idempotencyKey: null })), [400, "INVALID_REQUEST"]);
+  assert.deepEqual(await refusalOf(await apps(database, { trusted: false }).sendFeedback({ run_id: "run-a", rating: 1 })), [403, "UNTRUSTED_ORIGIN"]);
+  assert.deepEqual(await refusalOf(await apps(database, { session: false }).sendFeedback({ run_id: "run-a", rating: 1 })), [401, "VERIFIED_SESSION_REQUIRED"]);
   assert.deepEqual(await submissions(database), []);
 });

@@ -162,10 +162,12 @@
         ".agents/skills/verify/features/settings-usage.md"
       ],
       "components": [
+        "apps/client/app/ai-keys/components.tsx",
         "apps/client/app/retention/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -178,6 +180,7 @@
       ],
       "ui": {
         "headings": [
+          "AIのAPIキー",
           "サポート",
           "プロフィール",
           "ログアウト",
@@ -188,10 +191,14 @@
         ],
         "buttons": [
           "もう一度取得する",
-          "やめる"
+          "やめる",
+          "削除する"
         ],
         "labels": [
+          "minoriのパスワード",
+          "のAPIキー",
           "新しい保持期間",
+          "請求先を設定した有料のキーです。無料のキーでは、入力がGoogleの製品の改善に使われ、人が読むことがあります。",
           "表示テーマを選択"
         ],
         "ariaLabels": [],
@@ -213,6 +220,7 @@
         ".agents/skills/verify/features/settings-usage.md"
       ],
       "components": [
+        "apps/client/app/usage/cost-lines-card.tsx",
         "apps/client/app/usage/record.tsx",
         "apps/client/app/usage/remaining-ring.tsx"
       ],
@@ -232,15 +240,20 @@
         "headings": [
           "この園では今月まだ AI App が使われていません",
           "原価",
+          "今月の利用額と、止める額",
           "年 月の記録",
           "利用者クレジット",
           "利用状況"
         ],
         "buttons": [
           "もう一度取得する",
-          "最新の記録を取得"
+          "やめる",
+          "額を変える"
         ],
-        "labels": [],
+        "labels": [
+          "止める額（円）",
+          "知らせる額（円）"
+        ],
         "ariaLabels": [],
         "links": [
           "/",
@@ -455,6 +468,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -467,6 +481,9 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
@@ -547,6 +564,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -559,6 +577,9 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
@@ -619,6 +640,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
@@ -634,6 +656,9 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
@@ -684,6 +709,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
@@ -699,6 +725,9 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
@@ -750,6 +779,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -762,6 +792,9 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
@@ -826,6 +859,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -838,6 +872,9 @@
         "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/line-icon.tsx",
@@ -1396,6 +1433,25 @@
       }
     },
     {
+      "module": "apps/client/app/ai-keys/copy.ts",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "settings",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/ai-result-disclaimer.tsx",
       "usedBy": [
         "geki",
@@ -1855,6 +1911,60 @@
       }
     },
     {
+      "module": "apps/client/app/generation-block/block-notice.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/generation-block/copy.ts",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/generation-block/garden-block.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/generation-done-mark.tsx",
       "usedBy": [
         "geki",
@@ -1934,11 +2044,19 @@
         "headings": [],
         "buttons": [
           "イラストを生成",
+          "イラストを生成（AIの設定が必要）",
           "イラストを生成（一時停止中）",
+          "イラストを生成（今月は停止中）",
           "イラストを生成（準備中）",
+          "イラストを生成（停止中）",
+          "イラストを生成（同意が必要）",
           "ぬりえを生成",
+          "ぬりえを生成（AIの設定が必要）",
           "ぬりえを生成（一時停止中）",
+          "ぬりえを生成（今月は停止中）",
           "ぬりえを生成（準備中）",
+          "ぬりえを生成（停止中）",
+          "ぬりえを生成（同意が必要）",
           "実行状態の確認が必要です",
           "状態の再確認が必要です",
           "生成しています…",

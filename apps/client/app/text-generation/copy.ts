@@ -1,5 +1,48 @@
-import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_CAUSE } from "../consent/required-copy.js";
+import { AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
+
+import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_CAUSE, TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import type { TextFeatureAvailability } from "./client.js";
 import type { TextRequestRejection } from "./hooks";
+
+export type TextUnavailability = Exclude<TextFeatureAvailability, "available">;
+
+interface TextUnavailableCopy {
+  readonly heading: string;
+  readonly blocked: string;
+  readonly lead: string;
+  readonly note: string;
+}
+
+const unavailableCopy = {
+  unpublished: {
+    heading: "この機能はまだ公開されていません",
+    blocked: "この機能はまだ公開されていません。生成は始まりません。",
+    lead: "現在は生成を開始できません。",
+    note: "この環境ではまだ生成できません（準備中）。",
+  },
+  suspended: {
+    heading: "この園では一時停止中です",
+    blocked: `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。`,
+    lead: "現在は生成を開始できません。",
+    note: AI_FEATURE_SUSPENDED_MESSAGE,
+  },
+  ai_key_unavailable: {
+    heading: "園のAIの設定が必要です",
+    blocked: "園のAIの設定が済むまで、生成は始まりません。",
+    lead: "現在は生成を開始できません。",
+    note: "園のAIの設定が済むまで、生成は始まりません。",
+  },
+  consent_required: {
+    heading: TERMS_CONSENT_REQUIRED_COPY.title,
+    blocked: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE,
+    lead: TERMS_CONSENT_REQUIRED_RELOAD_COPY.retry,
+    note: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE,
+  },
+} as const satisfies Record<TextUnavailability, TextUnavailableCopy>;
+
+export function textUnavailableCopy(availability: TextUnavailability): TextUnavailableCopy {
+  return unavailableCopy[availability];
+}
 
 export const TEXT_RETRY_STORAGE_BLOCKED = "受付情報を消去できないため、再試行を停止しています。";
 

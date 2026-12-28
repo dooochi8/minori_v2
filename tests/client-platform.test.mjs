@@ -10,6 +10,8 @@ const { act, createElement } = await import("../apps/client/node_modules/react/i
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const platform = "../apps/client/dist/types/app/platform";
 const { scheduleAfter, waitFor } = await import(`${platform}/scheduler.js`);
+const { browserConnectivity } = await import(`${platform}/network.js`);
+const { runFrames } = await import(`${platform}/frame-loop.js`);
 const { useLatest } = await import(`${platform}/use-latest.js`);
 const { useBeforeUnloadPrompt } = await import(`${platform}/use-before-unload-prompt.js`);
 const { useModalDialog } = await import(`${platform}/use-modal-dialog.js`);
@@ -79,6 +81,129 @@ test("waitForは時間経過でtrue、中断でfalseを返し、中断済みな�
   assert.equal(await aborted, false);
 
   assert.equal(await waitFor(200, AbortSignal.abort()), false);
+});
+
+function manualFrames() {
+  const pending = new Map();
+  let handles = 0;
+  return {
+    pending,
+    clock: {
+      request: (onFrame) => {
+        handles += 1;
+        pending.set(handles, onFrame);
+        return handles;
+      },
+      cancel: (handle) => { pending.delete(handle); },
+    },
+    advanceTo(now) {
+      const frames = [...pending.values()];
+      pending.clear();
+      for (const onFrame of frames) onFrame(now);
+    },
+  };
+}
+
+test("runFramesは最初のコマを0として経過時間を渡し、stopで次のコマを頼まない", () => {
+  const frames = manualFrames();
+  const elapsed = [];
+  runFrames((ms) => {
+    elapsed.push(ms);
+    return ms < 32 ? "continue" : "stop";
+  }, frames.clock);
+  for (const now of [1000, 1016, 1032, 1048]) frames.advanceTo(now);
+  assert.deepEqual(elapsed, [0, 16, 32]);
+  assert.equal(frames.pending.size, 0);
+});
+
+test("runFramesは取り消すと次のコマを呼ばず、コマの途中の取り消しでも続けない", () => {
+  const between = manualFrames();
+  let calls = 0;
+  const cancel = runFrames(() => { calls += 1; return "continue"; }, between.clock);
+  between.advanceTo(0);
+  cancel();
+  between.advanceTo(16);
+  assert.equal(calls, 1);
+
+  const during = manualFrames();
+  const cancelDuring = runFrames(() => { cancelDuring(); return "continue"; }, during.clock);
+  during.advanceTo(0);
+  assert.equal(during.pending.size, 0);
+});
+
+test("runFramesは指定がなければブラウザのrequestAnimationFrameを使う", (t) => {
+  const frames = manualFrames();
+  window.requestAnimationFrame = frames.clock.request;
+  window.cancelAnimationFrame = frames.clock.cancel;
+  t.after(() => {
+    delete window.requestAnimationFrame;
+    delete window.cancelAnimationFrame;
+  });
+  const cancel = runFrames(() => "continue");
+  assert.equal(frames.pending.size, 1);
+  cancel();
+  assert.equal(frames.pending.size, 0);
+});
+
+function withBrowserNetwork(t, onLine) {
+  const target = new EventTarget();
+  const originalWindow = globalThis.window;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  globalThis.window = target;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine } });
+  t.after(() => {
+    globalThis.window = originalWindow;
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  });
+  return target;
+}
+
+test("browserConnectivityは navigator.onLine が false のときだけオフラインとみなす", (t) => {
+  withBrowserNetwork(t, false);
+  assert.equal(browserConnectivity.isOffline(), true);
+  globalThis.navigator.onLine = true;
+  assert.equal(browserConnectivity.isOffline(), false);
+  delete globalThis.navigator.onLine;
+  assert.equal(browserConnectivity.isOffline(), false);
+});
+
+test("waitForRetryは時間経過・online・中断のうち最初の合図で1度だけ終わり、listenerとタイマーを残さない", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const target = withBrowserNetwork(t, false);
+  const listenerSignals = [];
+  const addEventListener = target.addEventListener.bind(target);
+  target.addEventListener = (type, listener, options) => {
+    listenerSignals.push(options.signal);
+    addEventListener(type, listener, options);
+  };
+  const track = (promise) => {
+    const tracked = { settled: false };
+    void promise.then(() => { tracked.settled = true; });
+    return tracked;
+  };
+  const flush = () => new Promise((resolve) => { setImmediate(resolve); });
+
+  const controller = new AbortController();
+  const triggers = {
+    online: () => target.dispatchEvent(new Event("online")),
+    delay: () => t.mock.timers.tick(1),
+    abort: () => controller.abort(),
+  };
+  for (const [name, trigger] of Object.entries(triggers)) {
+    const waiting = track(browserConnectivity.waitForRetry(2000, controller.signal));
+    t.mock.timers.tick(1999);
+    await flush();
+    assert.equal(waiting.settled, false, name);
+    trigger();
+    await flush();
+    assert.equal(waiting.settled, true, name);
+    assert.equal(listenerSignals.at(-1).aborted, true, name);
+  }
+  assert.equal(listenerSignals.length, 3);
+
+  await browserConnectivity.waitForRetry(2000, AbortSignal.abort());
+  assert.equal(listenerSignals.length, 3);
 });
 
 test("useLatestはcommit後のコールバックから最新値を読む", async () => {

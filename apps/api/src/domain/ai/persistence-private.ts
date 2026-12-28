@@ -38,6 +38,8 @@ export type DurableAiRepositoryErrorCode =
   | "IDEMPOTENCY_PRINCIPAL_CONFLICT"
   | "AUTHORIZATION_CONFLICT"
   | "FEATURE_SUSPENDED"
+  | "ORGANIZATION_AI_KEY_UNAVAILABLE"
+  | "ORGANIZATION_COST_STOPPED"
   | "RUN_NOT_FOUND"
   | "DISPATCH_NOT_FOUND"
   | "DISPATCH_CONFLICT"
@@ -345,8 +347,8 @@ export function roleGuardStatement(
     .bind(guardId, snapshot.memberId, snapshot.organizationId, snapshot.userId, JSON.stringify(roles));
 }
 
-export function isAuthorizationGuardFailure(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("tenant_transaction_guards");
+export function isDispatchGuardFailure(error: unknown): boolean {
+  return error instanceof Error && error.message.includes("ai_dispatch_transaction_guards");
 }
 
 export function decodeRunInput(row: StoredRunInputRow): DurableRunInput {

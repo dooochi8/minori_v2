@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
 
 import { formatUsageYen, labelUsageScopes, remainingGauge, type ScopedUsageBalance } from "./model";
+import { CostLinesCard } from "./cost-lines-card";
 import { RemainingRing } from "./remaining-ring";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
@@ -33,17 +34,23 @@ function BalanceCard({ row: { balance, scope } }: { row: ScopedUsageBalance }) {
   );
 }
 
+export type UsageRefresh = "idle" | "loading" | "failed";
+
 const balanceKey = (balance: UsageBalance) => JSON.stringify([balance.user_id, balance.feature_id, balance.unit]);
 
-export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
+export function UsageRecord({ usage, userId, memberNames, canChangeCostLines, refresh, onRefresh, onSessionRecheck }: {
   usage: OrganizationUsage;
   userId: string;
   memberNames: ReadonlyMap<string, string> | null;
+  canChangeCostLines: boolean;
+  refresh: UsageRefresh;
   onRefresh: () => void;
+  onSessionRecheck: () => void;
 }) {
   const { rows, namesMissing } = labelUsageScopes(usage.balances, userId, memberNames);
   const credits = rows.filter((row) => row.balance.unit !== USAGE_PROVIDER_COST_UNIT);
   const costs = rows.filter((row) => row.balance.unit === USAGE_PROVIDER_COST_UNIT);
+  const refreshing = refresh === "loading";
   const timestamp = new Intl.DateTimeFormat("ja-JP", {
     year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tokyo",
   }).format(new Date(usage.as_of));
@@ -52,8 +59,10 @@ export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
     <div>
       <div className="usage-toolbar">
         <div><h2>{year}年{month}月の記録</h2><p className="usage-note">{timestamp} 時点（日本時間）</p></div>
-        <button type="button" className="secondary-button" onClick={onRefresh}>最新の記録を取得</button>
+        <button type="button" className="secondary-button" aria-disabled={refreshing} onClick={refreshing ? undefined : onRefresh}>{refreshing ? "取得しています…" : "最新の記録を取得"}</button>
       </div>
+      {refresh === "failed" ? <p className="form-message form-message--error" role="alert">最新の記録を取得できませんでした。前に取得した記録を表示しています。</p> : null}
+      <CostLinesCard usage={usage} canChange={canChangeCostLines} refreshing={refreshing} onReload={onRefresh} onSessionRecheck={onSessionRecheck} />
       {usage.data_state === "not_recorded" ? (
         <section className="usage-message" aria-labelledby="usage-empty-title">
           <h3 id="usage-empty-title">この園では今月まだ AI App が使われていません</h3>
@@ -72,7 +81,7 @@ export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
           </section>
           <section className="usage-costs" aria-labelledby="usage-cost-title">
             <h2 id="usage-cost-title">原価</h2>
-            <p className="usage-note">AI の利用にかかった原価の見込みです。利用者への請求額ではありません。結果がまだ確定していない分は「処理中」に入ります。上限と利用枠は1か月ごとの値で、残りが足りないとその AI App は新しく使えません。</p>
+            <p className="usage-note">AI の利用にかかった原価の見込みです。利用者への請求額ではありません。結果がまだ確定していない分は「処理中」に入ります。原価の合計と処理中の分を足した額が、上の「今月の利用額」です。上限と利用枠は1か月ごとの値で、残りが足りないとその AI App は新しく使えません。</p>
             <dl className="usage-totals">
               <div><dt>原価の合計（見込み）</dt><dd>{formatUsageYen(usage.estimated_cost_jpy_micros)}</dd></div>
               <div><dt>処理中の分</dt><dd>{formatUsageYen(usage.unsettled_reservation_jpy_micros)}</dd></div>
@@ -82,7 +91,7 @@ export function UsageRecord({ usage, userId, memberNames, onRefresh }: {
           <p className="usage-note">まだ使われていない AI App は表示されません。</p>
         </>
       )}
-      <p className="usage-note">この画面では記録を見るだけです。料金や上限はここでは変えられません。</p>
+      <p className="usage-note">職員ごとの利用枠とAppごとの上限は、この画面では変えられません。</p>
     </div>
   );
 }

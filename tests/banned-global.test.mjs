@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { check, configProblems, configuredOwners, harnessScope, loadConfig, repositoryFiles, run, uncoveredFiles } from "../scripts/banned-global.mjs";
+import { check, configProblems, configuredOwners, harnessScope, loadConfig, run, uncoveredFiles } from "../scripts/banned-global.mjs";
+import { repositoryFiles } from "../scripts/repository-files.mjs";
 import { globalFunctionForms, memberForms, memberWriteForms, moduleExportForms } from "./helpers/equivalent-forms.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -361,7 +362,7 @@ test("規則の設定の形が違えば失敗する", () => {
 
 test("このリポジトリは banned-global の全ルールを通り、対象のファイルはすべて tsconfig に入っている", () => {
   const output = [];
-  const code = run({ root, log: (line) => output.push(line), candidates: repositoryFiles(root) });
+  const code = run({ root, log: (line) => output.push(line), candidates: repositoryFiles(root, ["."]) });
   assert.equal(code, 0, output.join("\n"));
   assert.deepEqual(uncoveredFiles(["apps/client/app/orphan.tsx"], config, scope, new Set()), ["apps/client/app/orphan.tsx"]);
 });

@@ -33,16 +33,16 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 | Audio Data | 録音しない。同意の種類に `recording` はあるが、録音の機能はない | `schema.ts` の `consent_records_purpose`、`Info.plist` にマイクの説明文がない |
 | Device ID | 広告 ID も端末固有の ID も取らない。ATT も使わない | `PrivacyInfo.xcprivacy` の `NSPrivacyTracking` が false |
 | Search History・Browsing History | 履歴の絞り込みの条件は要求のたびにクエリで送るだけで、保存しない（Worker のログもクエリ文字列を伏せる）。アプリの外の閲覧は見ない | `apps/client/app/ai-results/model.ts`、`apps/api/wrangler.production.jsonc` の `redact_query_string` |
-| Crash Data・Performance Data | 解析 SDK はない。性能の記録は送らない。画面の予期しない例外は、種類と画面名の日ごとの件数だけを自社の API へ送る（文面・URL・利用者は送らず、利用者に結び付けない。HIRANO-786）。申告するかは下の4で決める | 依存の一覧、`packages/contracts/src/client-errors.ts`、`schema.ts` の `client_error_counts` |
+| Crash Data・Performance Data | 解析 SDK はない。性能の記録は送らない。画面の予期しない例外は、種類と画面名の日ごとの件数だけを自社の API へ送る（文面・URL・利用者は送らず、件数は利用者に結び付けない。HIRANO-786。送信回数の上限のため、利用者ごとの鍵つき HMAC と今の時間帯の回数だけを持つ。HIRANO-792）。申告するかは下の4で決める | 依存の一覧、`packages/contracts/src/client-errors.ts`、`schema.ts` の `client_error_counts` |
 | Customer Support | 問い合わせはアプリの外のメールで受ける。アプリの中で問い合わせ本文を集めない | `apps/client/app/support/contact.ts` |
 | 2段階認証の秘密鍵・使用済みコード | 本人確認のための仕組みで、Apple の種類に当たらない（パスワードと同じ扱い） | `auth-schema.generated.ts` の `two_factor`、`schema.ts` の `two_factor_used_codes` |
 
 ### 本人の判断が要る点
 
 1. **受信したメールの本文（Emails or Text Messages）**：メール返信は、保護者から届いたメールの本文を「受信したメール」に貼り付けて AI へ送り、`ai_run_inputs.input_json` に保持期間（既定365日）のあいだ残す（`packages/contracts/src/mail-reply.ts` の `originalEmail`）。Apple の Emails or Text Messages は「件名・差出人・宛先・本文を含む」と定義している。今は Other User Content に含めているが、**Emails or Text Messages を足すほうが安全**と考える（足しても追跡ではないので、ラベルに「追跡に使うデータ」は出ない）。足すなら manifest も同じ PR で直す。
-2. **IP アドレスと User-Agent**：Better Auth は Session に `ip_address` と `user_agent` を保存する（`auth-schema.generated.ts` の `session`）。User-Agent はヘッダーがあれば必ず入る。IP は既定で `x-forwarded-for` から取る（Better Auth 1.7.5 の `getIP`）ので、本番の Worker でこのヘッダーが来て値が入っているかは未確認。本番の D1 で `SELECT COUNT(*), COUNT(ip_address), COUNT(user_agent) FROM session;` を読めば分かる。別に、登録の回数制限はメールアドレスと `cf-connecting-ip` のハッシュを15分の枠で3つ分持つ（`apps/api/src/auth-rate-limit.ts`、`auth_rate_limit_counters`）。Apple に IP の種類はなく、[TestFlight の外部配布](testflight-external.md) は「位置の推定にも使わないので申告しない」と決めている。**この判断を続けるなら申告は不要**。値が入っていて扱いを明確にしたいなら、Better Auth の `advanced.ipAddress.disableIpTracking` で止める案がある（Better Auth 自身の回数制限が IP を使えなくなるので、別イシューで影響を調べる）。
+2. **IP アドレスと User-Agent**：Better Auth は Session に `user_agent` を保存する（`auth-schema.generated.ts` の `session`）。`ip_address` の列もあるが、新しい Session では常に空にする（`apps/api/src/auth.ts`、HIRANO-817）。それより前に作った Session には、`x-forwarded-for` の値が残っている場合がある（本番の D1 では未確認。`SELECT COUNT(*) FROM session WHERE ip_address <> '';` で分かる。Session は作成から30日で使えなくなるが、行は自動では消えない）。別に、登録の回数制限はメールアドレスと `cf-connecting-ip` のハッシュを15分の枠で3つ分持つ（`apps/api/src/auth-rate-limit.ts`、`auth_rate_limit_counters`）。Apple に IP の種類はなく、[TestFlight の外部配布](testflight-external.md) は「位置の推定にも使わないので申告しない」と決めている。**この判断を続けるなら申告は不要**。
 3. **Worker のログ**：`apps/api/wrangler.production.jsonc` は `observability` を有効（全件、クエリ文字列は伏せる）にしていて、Cloudflare が要求の URL・状態・`console` の出力を一定期間残す。アプリの `console` には園の ID・ジョブの ID・失敗の種類とエラーの文面を書く（`apps/api/src/index.ts`、`apps/api/src/resend-email.ts`、`apps/api/src/transport/retention/scheduled.ts`、`apps/api/src/platform/failure.ts` の `describeError` と、それを使う `apps/api/src/domain/retention/conversation-retention.ts` の `describeFailure` は `Error` の名前と文面をそのまま書く。定期処理と `/api/health` の失敗の行もこれを使う）。捕まえていない例外の内容も Cloudflare が残す。障害対応のための記録で、エラーの文面に何が入るかをコードで絞っていないので、**Diagnostics › Other Diagnostic Data（App Functionality、結び付く）として申告するのを勧める**。申告しない案は、利用者に結び付けて使わないことを理由にする。
-4. **画面の予期しない例外の件数（HIRANO-786）**：ログイン中の画面で起きた例外の種類（`TypeError` など）と画面名を、日ごとの件数として API へ送る（`client_error_counts`）。文面・URL・利用者・園は送らず、利用者に結び付けない。Apple の Crash Data は「クラッシュのログ」を指すので、件数だけなら当たらないとも読めるが、**3 の判断と合わせて Diagnostics（Crash Data または Other Diagnostic Data、結び付けない・App Functionality）に足すのを勧める**。決まるまで申告は変えない。
+4. **画面の予期しない例外の件数（HIRANO-786）**：ログイン中の画面で起きた例外の種類（`TypeError` など）と画面名を、日ごとの件数として API へ送る（`client_error_counts`）。文面・URL・利用者・園は送らず、件数は利用者に結び付けない。送信回数の上限（1時間30回、HIRANO-792）のために利用者ごとの鍵つき HMAC と今の時間帯の回数を持つ（前の時間帯の回数は上書きか毎時の消去で消えるが、D1 の Time Travel の7日には残る）。件数とは結び付かず、登録の回数制限（2 の `auth_rate_limit_counters`）と同じ扱いなので申告の判断は変わらないと考える（本人の確認待ち）。Apple の Crash Data は「クラッシュのログ」を指すので、件数だけなら当たらないとも読めるが、**3 の判断と合わせて Diagnostics（Crash Data または Other Diagnostic Data、結び付けない・App Functionality）に足すのを勧める**。決まるまで申告は変えない。
 
 ### プライバシーポリシーとの照合
 
@@ -50,10 +50,10 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 
 | ポリシーの箇所 | 書いてあること | コードの実際 |
 |---|---|---|
-| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-18 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic` と `gemini`（画像だけ）で、どちらも開発環境だけ。本番で動く Provider は1つもなく、Claude につなぐ Provider もない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
-| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は値が入っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
+| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-28 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic`・`gemini`（画像だけ）・`claude`（文章だけ）で、どれも開発環境だけ。本番で動く Provider は1つもない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
+| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は HIRANO-817 より前の Session に値が残っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
 | 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
-| 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。ただし Session には IP が入りうるので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
+| 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。Session にも新しい IP は入らない（HIRANO-817）が、登録の回数制限は送信元 IP のハッシュを持つので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
 
 食い違いのない点：名前・メールアドレス・園の申し込みの項目、共有の範囲、保持期間の既定365日（`packages/contracts/src/retention.ts`）、Resend でのメール送信、端末の未送信の入力。
 

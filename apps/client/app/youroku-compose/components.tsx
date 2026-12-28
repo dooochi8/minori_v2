@@ -5,12 +5,14 @@ import { useUnmount } from "../platform/use-unmount.js";
 import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuInputField, type YourokuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
+import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft, yourokuOversizedField } from "./model";
@@ -49,12 +51,14 @@ export function YourokuComposeForm({
   onUnauthorized,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly userId: string;
   readonly onUnauthorized: () => void;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [grade, setGrade] = useState("");
   const [episode, setEpisode] = useState("");
@@ -80,6 +84,8 @@ export function YourokuComposeForm({
   const generation = useTextGeneration({
     featureId: "youroku",
     organizationId: gardenState.selectedGardenId,
+    gardenStop: gardenFeatureStop(selectedGarden(gardenState), "youroku"),
+    onGardenStopped: onRecheckGardens,
     userId,
     requestRejection: "keep_input",
     onUnauthorized: () => {
@@ -93,14 +99,15 @@ export function YourokuComposeForm({
   const accessDenied = accessLost || yourokuAccessDenied(generation.state);
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
-  const unpublishedShown = check.phase === "confirmed" && !generation.available && !generation.busy;
+  const unavailableCopy = check.phase === "confirmed" && generation.availability !== "available" && !generation.busy ? textUnavailableCopy(generation.availability) : null;
+  const unpublishedShown = unavailableCopy !== null;
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const materials = useGeneratedMaterials({ grade, episode, priorRecord });
   const navigationLocked = !persistent.navigationReady || recovering;
   const navigation = useYourokuNavigationGuard({
     locked: navigationLocked,
     canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
-    hasUnsavedWork: persistent.dirty || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS),
+    hasUnsavedWork: !accessDenied && (persistent.unsaved || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS)),
     selectedGardenId: gardenState.selectedGardenId,
     allowRunChange: persistent.allowRunChange,
     onSelectGarden,
@@ -211,6 +218,7 @@ export function YourokuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="youroku" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => event.preventDefault()} noValidate>
         <section className="compose-card" aria-labelledby="youroku-input-title">
           <div className="compose-card__heading">
@@ -295,14 +303,14 @@ export function YourokuComposeForm({
           />
         ) : null}
 
-        {unpublishedShown ? (
+        {unavailableCopy !== null ? (
           <section className="compose-card" role="status" aria-labelledby="youroku-unpublished-title">
             <div className="compose-card__heading">
               <div>
-                <h2 ref={confirmedTitleRef} tabIndex={-1} id="youroku-unpublished-title">{generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
+                <h2 ref={confirmedTitleRef} tabIndex={-1} id="youroku-unpublished-title">{unavailableCopy.heading}</h2>
               </div>
             </div>
-            <p className="compose-privacy">現在は生成を開始できません。入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
+            <p className="compose-privacy">{unavailableCopy.lead}入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
             <div className="compose-check-actions">
               <button className="compose-copy" type="button" onClick={backToInput}>
                 入力に戻る

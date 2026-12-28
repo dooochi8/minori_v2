@@ -29,13 +29,14 @@ const usageOf = (balances) => {
     estimated_cost_jpy_micros: sumOf(costs, "consumed_amount"),
     unsettled_reservation_jpy_micros: sumOf(costs, "held_amount"),
     balances,
+    cost_lines: { warning_jpy: 1_000, stop_jpy: 3_000, version: 0, reached: null, image_reservation_jpy: null },
   };
   assert.ok(isOrganizationUsage(usage), "試験の入力は利用状況の契約を満たすこと");
   return usage;
 };
 
 const render = (usage, memberNames = new Map()) => renderToStaticMarkup(
-  createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, memberNames, onRefresh: () => undefined })),
+  createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, memberNames, canChangeCostLines: false, onRefresh: () => undefined, refresh: "idle", onSessionRecheck: () => undefined })),
 );
 const textOf = (html) => html.replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ");
 
@@ -53,8 +54,14 @@ test("記録がない月は、園の状態を1文で言い切り、次の操作�
   assert.doesNotMatch(textOf(html), /まだ使われていない AI App は表示されません/u);
 });
 
-test("記録がない月は、金額の欄も0円も描かない", () => {
-  const html = render(usageOf([]));
+const withoutCostLines = (html) => html.replace(/<section class="[^"]*\bcost-lines\b.*?<\/section>/su, "");
+
+test("記録がない月は、金額の欄を描かず、今月の利用額も0円とは出さない", () => {
+  const whole = render(usageOf([]));
+  const html = withoutCostLines(whole);
+  assert.notEqual(html, whole);
+  assert.match(textOf(whole), /今月の利用額（見積もり・処理中を含む） 記録なし/u);
+  assert.doesNotMatch(textOf(whole), /(^|[^\d.,])0(\.\d+)? ?円/u);
   assert.doesNotMatch(textOf(html), /利用者クレジット|原価の合計|使用済み|処理中|残り/u);
   assert.doesNotMatch(html, /<dl/u);
   assert.doesNotMatch(textOf(html), /(^|[^\d.])0(\.\d+)? ?円/u);
