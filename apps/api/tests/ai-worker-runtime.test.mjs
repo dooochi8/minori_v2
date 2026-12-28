@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { FEATURE_AI_KEY_PROVIDERS } from "@minori/contracts";
+import { WORKER_PROVIDER_KEYS } from "../dist/domain/ai/provider-keys.js";
+import { WORKER_FEATURE_IDS, createWorkerProviderResolver } from "../dist/domain/ai/worker-providers.js";
 import { createWorker } from "../dist/index.js";
 import { parseAiWorkerConfig, readAiWorkerRuntime, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
 import {
@@ -12,6 +15,17 @@ import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const ALL_CONFIG = JSON.stringify({ mail: featureConfig(), seisaku: featureConfig(), youroku: featureConfig(), geki: featureConfig() });
 const ALL_PUBLISHED = "mail,seisaku,youroku,geki";
+
+test("機能ごとに要るキーの事業者は、設定画面とホームが見せる契約の表と同じ", () => {
+  const resolve = createWorkerProviderResolver({ appEnvironment: "development", imageStorage: true });
+  const keyed = Object.keys(WORKER_PROVIDER_KEYS).flatMap((providerId) => WORKER_FEATURE_IDS.flatMap((featureId) => {
+    const keyProvider = resolve(providerId, featureId)?.keyProvider ?? null;
+    return keyProvider === null ? [] : [[featureId, keyProvider]];
+  }));
+  assert.deepEqual(keyed.map(([featureId]) => featureId).sort(), ["illust", "nurie"]);
+  assert.deepEqual(keyed, keyed.map(([featureId]) => [featureId, FEATURE_AI_KEY_PROVIDERS[featureId]]));
+  assert.ok(WORKER_FEATURE_IDS.every((featureId) => FEATURE_AI_KEY_PROVIDERS[featureId] !== null));
+});
 
 test("deployするWorker：envで受付設定と公開機能を与えると、テキスト4機能を受け付け、受付後にWorkerの中で合成Providerを実行して結果を返す", async (t) => {
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: ALL_PUBLISHED, AI_FEATURE_CONFIG: ALL_CONFIG });

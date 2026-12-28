@@ -42,12 +42,23 @@ test("拒否・空・失敗と成否不明をoutcomeで区別し、結果を捏�
 
 test("availabilityは機能一覧の明示的な公開だけを許可し、確認中・再確認中・取得失敗を閉じる", () => {
   const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
-  assert.equal(imageAvailability(ready("nurie"), false, "nurie"), "available");
-  assert.equal(imageAvailability(ready("illust"), false, "nurie"), "unavailable");
-  assert.equal(imageAvailability(ready(), false, "illust"), "unavailable");
-  assert.equal(imageAvailability({ kind: "loading" }, false, "nurie"), "loading");
-  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie"), "retrying");
-  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie"), "error");
+  assert.equal(imageAvailability(ready("nurie"), false, "nurie", null), "available");
+  assert.equal(imageAvailability(ready("illust"), false, "nurie", null), "unavailable");
+  assert.equal(imageAvailability(ready(), false, "illust", null), "unavailable");
+  assert.equal(imageAvailability({ kind: "loading" }, false, "nurie", null), "loading");
+  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie", null), "retrying");
+  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie", null), "error");
+});
+
+test("園で使えない理由は、運営の一時停止、未公開、キーの順に伝える", () => {
+  const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
+  assert.equal(imageAvailability({ kind: "loading" }, false, "nurie", "suspended"), "suspended");
+  assert.equal(imageAvailability(ready("nurie"), false, "nurie", "ai_key_unavailable"), "ai_key_unavailable");
+  assert.equal(imageAvailability(ready(), false, "nurie", "ai_key_unavailable"), "unavailable");
+  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie", "ai_key_unavailable"), "error");
+  const guide = imageGenerationGuide("nurie", imageGenerationSituation({ busy: false, runCheck: false, availability: "ai_key_unavailable", canRegenerate: true }));
+  assert.equal(guide.button, "ぬりえを生成（AIの設定が必要）");
+  assert.equal(imageAvailabilityNotice("nurie", "ai_key_unavailable"), null, "園の選択欄の下の案内だけで伝え、同じ内容を2つ並べない");
 });
 
 test("生成の案内は、送信中・実行の確認待ち・利用状態の順に状況を1つに決める", () => {
@@ -115,7 +126,7 @@ test("送信後の通信不明・不正receiptはunknown、確定拒否はreject
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) })).kind, "rejected");
   assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "AI_FEATURE_SUSPENDED", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "この園では、このAI Appを一時的に止めています。" });
   assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "EXTERNAL_AI_CONSENT_REQUIRED", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "外部のAI事業者へ入力を送る許可が必要です。画面を開き直して許可してから、もう一度お試しください。" });
-  assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "ORGANIZATION_AI_KEY_UNAVAILABLE", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "この園では、いまこのAI Appを使えません。園長（管理者）がAIの設定を確かめると使えるようになります。" });
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "ORGANIZATION_AI_KEY_UNAVAILABLE", message: "x" }, { status: 403 }) }), { kind: "ai_key_unavailable" });
   assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) }), { kind: "rejected", message: "この園では画像を生成できません。所属と権限を確認してください。" });
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
 });
@@ -166,8 +177,8 @@ test("新規受付の確定拒否は再試行でき、受付不明は親Runの�
 
 test("保存Runの園は現在本人の取得済み所属にある場合だけ復元する", () => {
   const gardens = [
-    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [] },
-    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [] },
+    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
+    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
   ];
   const state = { kind: "ready", gardens, selectedGardenId: "garden-a" };
   assert.equal(selectImageRunGarden(state, new URLSearchParams("runId=run1&organizationId=garden-b")).selectedGardenId, "garden-b");

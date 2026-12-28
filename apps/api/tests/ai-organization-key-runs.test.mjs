@@ -121,6 +121,40 @@ test("T-KEY-01 園ごとの Run はその園のキーだけで送り、保存し
   for (const key of [...Object.values(KEYS), ENVIRONMENT_KEY]) assert.equal(everywhere.includes(key), false);
 });
 
+test("T-KEY-01 園の一覧が使えないと伝える機能と、受付がキーを理由に断る機能が一致する", async (t) => {
+  const garden = await createGardens(t);
+  const cookie = await garden.addOwner("key-list-a@example.test");
+  await garden.addOwner("key-list-b@example.test", OTHER_GARDEN);
+  await garden.addKey(OTHER_GARDEN);
+  stubFetch(t, generatedImage);
+  const listed = async () => {
+    const { organizations } = await (await garden.call("/api/v1/organizations", { cookie })).json();
+    return organizations.find(({ id }) => id === organizationId).aiKeys;
+  };
+  const refused = async () => {
+    const statuses = [];
+    for (const featureId of ["illust", "mail", "nurie"]) {
+      const response = await garden.submit(cookie, { featureId });
+      const { code } = await response.json();
+      if (code === "ORGANIZATION_AI_KEY_UNAVAILABLE") statuses.push(featureId);
+      else assert.equal(response.status, 202);
+    }
+    return statuses;
+  };
+  const setKey = (assignments) => garden.database.prepare(`UPDATE organization_ai_credentials SET ${assignments} WHERE organization_id = ?`).bind(organizationId).run();
+
+  assert.deepEqual(await listed(), { blockedFeatureIds: ["illust", "nurie"], failingProviders: [] });
+  assert.deepEqual(await refused(), ["illust", "nurie"]);
+  await garden.addKey(organizationId, { status: "needs_check" });
+  await setKey("last_failure_kind = 'key_rejected', last_failure_at_ms = 1");
+  assert.deepEqual(await listed(), { blockedFeatureIds: ["illust", "nurie"], failingProviders: [] });
+  assert.deepEqual(await refused(), ["illust", "nurie"]);
+  await setKey("status = 'usable', last_failure_kind = 'billing_blocked'");
+  assert.deepEqual(await listed(), { blockedFeatureIds: [], failingProviders: ["google"] });
+  assert.deepEqual(await refused(), []);
+  await garden.settle();
+});
+
 test("T-KEY-01 キーが未登録・要確認の園だけを断り、Run・予約・dispatch を作らず、ほかの園とキーの要らない機能は受け付ける", async (t) => {
   const garden = await createGardens(t);
   const cookie = await garden.addOwner("key-missing-a@example.test");

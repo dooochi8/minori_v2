@@ -1,9 +1,17 @@
 import { decodeTextDraft, TEXT_HTTP_MAX_BYTES, type TextFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
+import type { GardenFeatureStop } from "../garden-model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 
 export { TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection } from "../organization-http.js";
-export type TextFeatureAvailability = "available" | "unpublished" | "suspended" | "consent_required";
+export type TextFeaturePublication = "published" | "unpublished" | "consent_required";
+export type TextFeatureAvailability = "available" | Exclude<TextFeaturePublication, "published"> | GardenFeatureStop;
+
+export function textFeatureAvailability(publication: TextFeaturePublication, stop: GardenFeatureStop | null): TextFeatureAvailability {
+  if (publication === "consent_required") return publication;
+  if (stop === "suspended") return stop;
+  return publication === "published" ? stop ?? "available" : publication;
+}
 export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
 export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
@@ -16,16 +24,16 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
   }
   return {
     scope, authorize,
-    async available(signal?: AbortSignal): Promise<TextFeatureAvailability> {
+    async publication(signal?: AbortSignal): Promise<TextFeaturePublication> {
       const answer = await exchange("/features", { method: "GET", signal }).catch((error: unknown) => {
         if (error instanceof TextClientError && error.code === "consent_required") return null;
         throw error;
       });
       if (answer === null) return "consent_required";
-      const { body, garden } = answer;
+      const { body } = answer;
       if (!Array.isArray(body)) throw new TextClientError("invalid");
-      if (garden.suspendedFeatureIds.includes(scope.featureId)) return "suspended";
-      return body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true) ? "available" : "unpublished";
+      const published = body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true);
+      return published ? "published" : "unpublished";
     },
     async submit(input: Readonly<Record<string, unknown>>, key: string, parentRunId?: string, signal?: AbortSignal): Promise<string> {
       const path = parentRunId ? `/ai-runs/${pathSegment(parentRunId)}/regenerations` : `/organizations/${pathSegment(scope.organizationId)}/ai-runs`;
