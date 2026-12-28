@@ -9,7 +9,8 @@ import ts from "typescript";
 
 import { comparedFlags, isCli, isPythonCli, localImports, mentionedFlags, stringOptions } from "../scripts/cli-arguments.mjs";
 import { manifestFile, manifestProblems, reachable, readerModule } from "../scripts/cli-inputs-manifest.mjs";
-import { USAGE_EXIT, check, explainSilentFallback, isEmptyValue, repositoryRoot, run, silentFallbacks, summary } from "../scripts/silent-none-fallback.mjs";
+import { isEmptyValue, silentFallbacks } from "../scripts/silent-fallback-rules.mjs";
+import { USAGE_EXIT, check, explainSilentFallback, repositoryRoot, run, summary } from "../scripts/silent-none-fallback.mjs";
 
 const IMPORTS = [
   'import { access, existsSync, lstatSync, open, readFile, readFileSync, readdirSync, statSync } from "node:fs";',
@@ -116,10 +117,18 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
       ['try {\n  return readFileSync(file);\n} catch (error) {\n  try {\n    return null;\n  } finally {\n    cleanup();\n  }\n}', [[3, "null"]]],
       ['try {\n  return readFileSync(file);\n} catch (error) {\n  state.count = next();\n}', [[3, "何も返さず続ける"]]],
       ['const io = { none() { return []; } };\nconst rows = await readFile(file).catch(io.none);', [[2, "[]"]]],
+      ['function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return strict ? fail(error) : none();\n}', [[6, "strict ? fail(error) : none()"]]],
+      ['function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return error.code === "EACCES" ? none() : fail(error);\n}', [[6, 'error.code === "EACCES" ? none() : fail(error)']]],
+      ['function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return cached ?? none();\n}', [[6, "cached ?? none()"]]],
+      ['function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return (cleanup(), none());\n}', [[6, "(cleanup(), none())"]]],
+      ['try {\n  return readFileSync(file);\n} catch (error) {\n  for (;;) {\n    if (retry) break;\n    throw error;\n  }\n}', [[3, "何も返さず続ける"]]],
+      ['try {\n  return readFileSync(file);\n} catch (error) {\n  while (true) {\n    if (retry) return null;\n    wait();\n  }\n}', [[3, "null"]]],
+      ['try {\n  return readFileSync(file);\n} catch (error) {\n  while (retry) {\n    throw error;\n  }\n}', [[3, "何も返さず続ける"]]],
       ['try {\n  return readFileSync(file);\n} catch (error) {\n  if ([].includes(error.code)) return null;\n  throw error;\n}', [[3, "null"]]],
     ],
     finally: [
       ['function rows() {\n  try {\n    return readFileSync(file);\n  } finally {\n    return [];\n  }\n}', [[4, "[]"]]],
+      ['for (const file of files) {\n  try {\n    use(readFileSync(file));\n  } finally {\n    count = 0;\n    continue;\n  }\n}', [[4, "continue"]]],
     ],
     exists: [
       ['function text(file) {\n  if (!existsSync(file)) return null;\n  return readFileSync(file, "utf8");\n}', [[2, "null"]]],
@@ -165,6 +174,15 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
 
 test("読み取りを包まない catch、投げ直す catch、失敗の終了コードを立てる catch、ないときだけ値を返す catch、値のある結果は通す", () => {
   const good = [
+    'state.loading = true;\ntry {\n  return readFileSync(file);\n} finally {\n  state.loading = false;\n}',
+    'let timer = start();\ntry {\n  return readFileSync(file);\n} finally {\n  timer = null;\n  cleanup();\n}',
+    'function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return error.code === "ENOENT" ? none() : fail(error);\n}',
+    'function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return error.code !== "ENOENT" ? fail(error) : none();\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  return (reject(error), undefined);\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  return cached ?? fail(error);\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  for (;;) {\n    throw error;\n  }\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  for (; true;) {\n    if (retry) continue;\n    throw error;\n  }\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  while (true) {\n    if (retry) wait();\n    else throw error;\n  }\n}',
     'function alive(pid) {\n  try {\n    process.kill(pid, 0);\n    return true;\n  } catch {\n    return false;\n  }\n}',
     'try {\n  return JSON.parse(text);\n} catch (error) {\n  throw new Error(`JSON として読めない: ${error.message}`);\n}',
     'function record(value) {\n  try {\n    return JSON.parse(value);\n  } catch {\n    return null;\n  }\n}',

@@ -98,7 +98,9 @@
         ],
         "fixture": {
           "name": "v8-coverage",
-          "file": "ディレクトリではない\n"
+          "directory": {
+            "coverage-1.json": "{\"result\": [\n"
+          }
         }
       }
     ],
@@ -145,7 +147,7 @@
     "exempt": "Python の CLI で scripts/cli-input.mjs を使えない。pstack の取り込みの検査で、--root の欠落は Python の例外で終了コード 1 になる"
   },
   "scripts/ci-result.mjs": {
-    "none": "引数を取らず、入力は環境変数 CI_NEEDS の JSON"
+    "none": "引数を取らず、入力は環境変数（CI_NEEDS の JSON、CI_EVENT、PR_NUMBER など）と、gh で取った件数の記録（共通の読み取りで読む）"
   },
   "scripts/cloudflare-dev.mjs": {
     "none": "引数はコマンド名と環境名だけで、設定ファイルのパスは環境ごとに固定",
@@ -252,7 +254,7 @@
     ]
   },
   "scripts/harness-check.mjs": {
-    "exempt": "dev-base の正本を4つのリポジトリへそのまま配る単体のファイルで、minori_v2 の scripts/cli-input.mjs を import できない。--config の欠落と壊れた JSON、--baseline の欠落と読めない形は、どれも自前の理由を出して終了コード 1 になる（tests/harness-check.test.mjs、HIRANO-797）"
+    "exempt": "dev-base の正本を4つのリポジトリへそのまま配る単体のファイルで、minori_v2 の scripts/cli-input.mjs を import できない。どれも終了コード 1 になり、--baseline の欠落と読めない形は自前の理由を出し（tests/harness-check.test.mjs、HIRANO-797）、--config の欠落と壊れた JSON は Node の例外のまま出る"
   },
   "scripts/harness-metrics.mjs": {
     "none": "引数は期間・リポジトリ名・ブランチ・出力形式だけで、パスを取らない",

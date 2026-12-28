@@ -7,7 +7,7 @@ import { parseFingerprint, parseKnownFailures } from "../apps/api/tests/helpers/
 import { requireInput } from "./cli-input.mjs";
 import { globToRegExp } from "./harness-check.mjs";
 import { DECREASE_TRAILER, parseDecreases } from "./test-floor.mjs";
-import { isText } from "./text-value.mjs";
+import { isNonBlankText } from "./text-value.mjs";
 
 export const FILING_LIMIT = 10;
 export const RECURRENCE_STOP = 2;
@@ -47,7 +47,7 @@ function findingProblems(finding, index) {
     problems.push(`${at}.fingerprint: ${error.message}`);
   }
   for (const key of ["path", "input", "observed", "replay"]) {
-    if (!isText(finding?.[key])) problems.push(`${at}.${key}: 必須の項目がない。`);
+    if (!isNonBlankText(finding?.[key])) problems.push(`${at}.${key}: 必須の項目がない。`);
   }
   if (!isSeed(finding?.seed)) problems.push(`${at}.seed: 整数か、整数を表す文字列で書く。`);
   if (!Array.isArray(finding?.matches)) {
@@ -132,7 +132,7 @@ export function issueBody(finding, { origin, done }) {
     "",
     "## 範囲",
     "",
-    isText(finding.scope) ? finding.scope : "調査から",
+    isNonBlankText(finding.scope) ? finding.scope : "調査から",
     "",
     "## 反例",
     "",
@@ -142,7 +142,7 @@ export function issueBody(finding, { origin, done }) {
     `- seed: \`${finding.seed}\``,
     `- 反例のパス: \`${finding.path}\``,
     `- 再発: ${again}`,
-    `- 関連要件ID / Test ID: ${isText(finding.requirements) ? finding.requirements : "なし"}`,
+    `- 関連要件ID / Test ID: ${isNonBlankText(finding.requirements) ? finding.requirements : "なし"}`,
     `- 依存・親: ${FUZZ_PARENT}`,
     "",
     "## 最小化した入力",

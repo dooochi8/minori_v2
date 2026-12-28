@@ -1,12 +1,11 @@
 import path from "node:path";
 import ts from "typescript";
-import { constInitializer, isTextLiteral, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { COMPARISON_OPERATORS, constInitializer, isTextLiteral, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 export const FLAG = /^--[a-z][a-z0-9-]*$/u;
 const PROCESS_MODULES = new Set(["process", "node:process"]);
 const UTIL_MODULES = new Set(["util", "node:util"]);
 const LOOKUPS = new Set(["includes", "indexOf", "lastIndexOf", "has", "get"]);
-const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 const PYTHON_CLI = /\bsys\.argv\b|^\s*(?:import|from)\s[^\n]*\bargparse\b/mu;
 
 const nameOfProperty = ({ name }) => (name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : null);
@@ -81,7 +80,7 @@ export function comparedFlags(fileName, sourceText) {
     if (FLAG.test(flag)) flags.add(flag);
   };
   walk(source, (node) => {
-    if (ts.isBinaryExpression(node) && EQUALITY.has(node.operatorToken.kind)) [node.left, node.right].map(textOf).forEach(add);
+    if (ts.isBinaryExpression(node) && COMPARISON_OPERATORS.has(node.operatorToken.kind)) [node.left, node.right].map(textOf).forEach(add);
     if (ts.isCaseClause(node)) add(textOf(node.expression));
     if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)) add(node.name.text);
     if (ts.isNewExpression(node)) (node.arguments ?? []).flatMap((argument) => listedFlags(argument, checker)).forEach(add);

@@ -5,8 +5,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { MODULE_START, listDecisions } from "./branch-decisions.mjs";
 import { matchDecisions } from "./branch-match.mjs";
-import { CoverageFailure, jsonFileNames, writeRecord } from "./branch-records.mjs";
-import { CliInputError, optionalInput } from "./cli-input.mjs";
+import { CoverageFailure, recordNames, writeRecord } from "./branch-records.mjs";
+import { CliInputError, optionalInput, unreadableInput } from "./cli-input.mjs";
 import { repositoryRoot, sourceOf } from "./measured-sources.mjs";
 import { SUITE_NAME, parseShardSpec } from "./shard-spec.mjs";
 
@@ -45,12 +45,6 @@ function reachedArms(source, matched, functions) {
   const total = (offsets) => offsets.reduce((sum, offset) => sum + count(offset), 0);
   const isReached = ({ from, minus, after }) => total(from) > (minus === null ? 0 : count(minus)) && (after === null || count(after) > 0);
   return source.map(({ arms }, index) => arms.map((_, armIndex) => matched[index] !== null && isReached(matched[index].arms[armIndex])));
-}
-
-function rawFiles(directory) {
-  const names = jsonFileNames("--raw", directory);
-  if (names.length === 0) throw new CoverageFailure(`${directory} に網羅率の記録がない。${COLLECT_HINT}`);
-  return names;
 }
 
 function parseRaw(text) {
@@ -100,7 +94,8 @@ export function collect({ root = repositoryRoot, raw }) {
   };
   const sources = new Map();
   let unreadable = 0;
-  for (const name of rawFiles(raw)) {
+  const names = recordNames("--raw", raw, COLLECT_HINT);
+  for (const name of names) {
     const result = parseRaw(readFileSync(path.join(raw, name), "utf8"));
     if (result === null) unreadable += 1;
     for (const { url, functions, source: servedText } of result ?? []) {
@@ -111,6 +106,7 @@ export function collect({ root = repositoryRoot, raw }) {
       sources.get(file).add(executed, servedText ?? textOf(executed), functions);
     }
   }
+  if (unreadable === names.length) throw unreadableInput("--raw", raw, `記録 ${unreadable} 件がどれも NODE_V8_COVERAGE の記録として読めない`);
   return { files: new Map([...sources].map(([file, source]) => [file, source.result()])), unreadable };
 }
 
@@ -135,7 +131,7 @@ export function run(argv, { root = repositoryRoot, log = console.log } = {}) {
     collected = collect({ root, raw });
   } catch (error) {
     if (!(error instanceof CoverageFailure || error instanceof CliInputError)) throw error;
-    log(`✖ branch-coverage: ${error.message}${error instanceof CliInputError ? `。${COLLECT_HINT}` : ""}`);
+    log(`✖ branch-coverage: ${error.message}`);
     return 1;
   }
   const { files, unreadable } = collected;

@@ -147,12 +147,14 @@ function ghApi(endpoint) {
   return JSON.parse(result.stdout);
 }
 
+export const downloadedCounts = (directory) => optionalInput(COUNTS_ARTIFACT, path.join(directory, COUNTS_FILE));
+
 function ghDownload(repository) {
   return (runId) => {
     const directory = mkdtempSync(path.join(tmpdir(), "test-counts-"));
     const result = spawnSync("gh", ["run", "download", String(runId), "--repo", repository, "--name", COUNTS_ARTIFACT, "--dir", directory], { encoding: "utf8" });
     if (result.status !== 0) return null;
-    return optionalInput(COUNTS_ARTIFACT, path.join(directory, COUNTS_FILE));
+    return downloadedCounts(directory);
   };
 }
 

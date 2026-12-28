@@ -1,7 +1,7 @@
 import path from "node:path";
 import { isRecord } from "../packages/contracts/src/record.ts";
 import { FLAG, comparedFlags, mentionedFlags, stringOptions } from "./cli-arguments.mjs";
-import { isText } from "./text-value.mjs";
+import { isNonBlankText } from "./text-value.mjs";
 
 export const manifestFile = "scripts/cli-inputs.json";
 export const readerModule = "scripts/cli-input.mjs";
@@ -11,13 +11,13 @@ const ENTRY_KINDS = Object.freeze(["inputs", "none", "exempt"]);
 const ENTRY_KEYS = new Set([...ENTRY_KINDS, "flags"]);
 const INPUT_KEYS = new Set(["argument", "note", "label", "argv", "fixture", "prepare"]);
 
-const isRelative = (name) => isText(name) && !path.isAbsolute(name) && !name.split("/").includes("..");
+const isRelative = (name) => isNonBlankText(name) && !path.isAbsolute(name) && !name.split("/").includes("..");
 const isFileMap = (value) => isRecord(value) && Object.keys(value).length > 0 && Object.entries(value).every(([name, content]) => isRelative(name) && typeof content === "string");
 
 function fixtureProblems(where, fixture) {
   if (!isRecord(fixture)) return [`${where}: fixture に読めない形の入力（name と file か directory）を書く`];
   const problems = [];
-  if (!isText(fixture.name) || fixture.name.includes("/")) problems.push(`${where}: fixture.name は / を含まないファイル名にする`);
+  if (!isNonBlankText(fixture.name) || fixture.name.includes("/")) problems.push(`${where}: fixture.name は / を含まないファイル名にする`);
   const hasFile = Object.hasOwn(fixture, "file");
   const hasDirectory = Object.hasOwn(fixture, "directory");
   if (hasFile === hasDirectory) problems.push(`${where}: fixture は file（中身の文字列）か directory（相対パスと中身の表）のどちらか1つを書く`);
@@ -29,11 +29,11 @@ function fixtureProblems(where, fixture) {
 function inputProblems(where, input) {
   if (!isRecord(input)) return [`${where}: 入力は argument・label・argv・fixture を持つ表にする`];
   const problems = Object.keys(input).filter((key) => !INPUT_KEYS.has(key)).map((key) => `${where}: 知らない項目 ${key}`);
-  if (!isText(input.argument)) problems.push(`${where}: argument に引数の名前（--name か位置引数の名前）を書く`);
-  if (!isText(input.label) && !(isRecord(input.label) && Object.keys(input.label).toSorted().join() === "missing,unreadable" && Object.values(input.label).every(isText))) {
+  if (!isNonBlankText(input.argument)) problems.push(`${where}: argument に引数の名前（--name か位置引数の名前）を書く`);
+  if (!isNonBlankText(input.label) && !(isRecord(input.label) && Object.keys(input.label).toSorted().join() === "missing,unreadable" && Object.values(input.label).every(isNonBlankText))) {
     problems.push(`${where}: label に CLI が「入力がない: パス（label）」で示す名前を書く（ないときと読めないときで違うなら { missing, unreadable } の表）`);
   }
-  if (Object.hasOwn(input, "note") && !isText(input.note)) problems.push(`${where}: note は空でない文字列にする`);
+  if (Object.hasOwn(input, "note") && !isNonBlankText(input.note)) problems.push(`${where}: note は空でない文字列にする`);
   const holes = Array.isArray(input.argv) ? input.argv.filter((argument) => typeof argument === "string" && argument.includes(PLACEHOLDERS.input)).length : 0;
   if (!Array.isArray(input.argv) || !input.argv.every((argument) => typeof argument === "string")) problems.push(`${where}: argv は CLI に渡す引数の配列にする`);
   else if (holes !== 1) problems.push(`${where}: argv のちょうど1か所に ${PLACEHOLDERS.input} を入れる（試験がそこへないパスと読めない形の入力を順に入れる）`);
@@ -73,7 +73,7 @@ function coverageProblems(file, entry, program) {
     if (!FLAG.test(flag)) problems.push(`${file}: flags の ${flag} は --name の形にする`);
     else if (!known.has(flag)) problems.push(`${file}: flags の ${flag} は CLI のソースにない（消したなら台帳も直す）`);
     if (inputs.has(flag)) problems.push(`${file}: ${flag} は inputs と flags の両方にある`);
-    if (!isText(reason)) problems.push(`${file}: flags の ${flag} にパスでない理由を書く`);
+    if (!isNonBlankText(reason)) problems.push(`${file}: flags の ${flag} にパスでない理由を書く`);
   }
   return problems;
 }
@@ -89,7 +89,7 @@ function entryProblems(file, entry, program) {
   }
   if (file.endsWith(".py") && kind === "inputs") problems.push(`${file}: Python の CLI は ${readerModule} を使えないので exempt に理由を書く`);
   if (kind !== "inputs") {
-    if (!isText(entry[kind])) problems.push(`${file}: ${kind} に理由を書く`);
+    if (!isNonBlankText(entry[kind])) problems.push(`${file}: ${kind} に理由を書く`);
   } else if (!Array.isArray(entry.inputs) || entry.inputs.length === 0) {
     problems.push(`${file}: inputs は空でない配列にする。パスを取らないなら none に理由を書く`);
   } else {

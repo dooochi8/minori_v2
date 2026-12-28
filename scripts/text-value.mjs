@@ -1,1 +1,1 @@
-export const isText = (value) => typeof value === "string" && value.trim() !== "";
+export const isNonBlankText = (value) => typeof value === "string" && value.trim() !== "";

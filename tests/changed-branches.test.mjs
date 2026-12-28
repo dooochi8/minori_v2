@@ -126,6 +126,8 @@ test("記録を取ったあとに変えたファイル、壊れた記録、記�
   for (const [text, message] of [["{", /JSON として読めない/u], ["{\"version\":0,\"suite\":\"root\",\"shard\":\"1/1\",\"files\":{}}", /記録（version 1）ではない/u], ["null", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"1/1\"}", /ではない/u], ["{\"version\":1,\"shard\":\"1/1\",\"files\":{}}", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"1/1\",\"files\":null}", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"3/1\",\"files\":{}}", /ではない/u]]) {
     write("records/root-1-of-1.json", text);
     assert.throws(() => readRecords(path.join(root, "records")), message);
+    const { status, output } = judge();
+    assert.deepEqual([status, message.test(output), /保存期間|。。/u.test(output)], [1, true, false], "壊れた記録に、記録が消えたときの助言を付けない");
   }
 });
 

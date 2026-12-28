@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { optionalInput } from "./cli-input.mjs";
-import { isText } from "./text-value.mjs";
+import { isNonBlankText } from "./text-value.mjs";
 
 export const VERIFY_APP_D1_PATH = "/api/__verify-app/d1";
 export const VERIFY_APP_D1_TOKEN_VAR = "VERIFY_APP_D1_TOKEN";
@@ -28,7 +28,7 @@ export function isVerifyAppAuthorized(request, env) {
 function statementsOf(body) {
   const statements = body?.statements;
   if (!Array.isArray(statements) || statements.length === 0) return null;
-  return statements.every(isText) ? statements : null;
+  return statements.every(isNonBlankText) ? statements : null;
 }
 
 export async function handleVerifyAppD1(request, env) {

@@ -47,7 +47,7 @@ export function descriptionOf(content) {
   return match ? match[1].trim() : "";
 }
 
-function isText(buffer) {
+function isNonBlankText(buffer) {
   return !buffer.includes(0);
 }
 
@@ -87,7 +87,7 @@ export function collect(root) {
   const rows = [];
   for (const file of all) {
     const buffer = readFileSync(path.join(root, file));
-    if (!isText(buffer)) continue;
+    if (!isNonBlankText(buffer)) continue;
     contents.set(file, buffer.toString("utf8"));
   }
   const reach = reachable([...contents.keys()], contents);

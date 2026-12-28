@@ -55,6 +55,7 @@ export function singleFileChecker(sourceFile) {
 
 export const EQUALITY_OPERATORS = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
 export const INEQUALITY_OPERATORS = new Set([ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
+export const COMPARISON_OPERATORS = new Set([...EQUALITY_OPERATORS, ...INEQUALITY_OPERATORS]);
 export const SHORT_CIRCUIT_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 
 export function declarationOf(checker, identifier) {

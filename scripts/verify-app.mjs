@@ -16,7 +16,7 @@ import { parseDevice } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
-import { isText } from "./text-value.mjs";
+import { isNonBlankText } from "./text-value.mjs";
 import { AI_KEY_ENCRYPTION_KEY_VAR, LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
 
 export { repositoryRoot };
@@ -493,7 +493,7 @@ async function countAccounts(run, statements) {
 }
 
 export function normalizeEmail(email) {
-  if (!isText(email)) throw new Error("--email にはメールアドレスを書く");
+  if (!isNonBlankText(email)) throw new Error("--email にはメールアドレスを書く");
   return email.trim().toLowerCase();
 }
 

@@ -470,6 +470,8 @@
 | 2026-12-28 | HIRANO-736 | guard-misses-equivalent-forms | catch を経路でたどる判定に替えたとき、`io.stderr.write(error.message)` や `log = console.log` の注入のように出力するだけの関数を「知らせた」とみなし、前の版で見つけていた書き方を見逃した。0回で終わるループと switch の break も「投げた」と数えた（Opus の再レビュー2本）。経路の終わり方の一覧を返す形に替え、同じファイルの関数は中の経路までたどり、指摘の実例を試験に足した | ルール化 HIRANO-736 |
 | 2026-12-28 | HIRANO-736 | evidence-leaks-input-values | recovery-reapply が途中で切れた .sql を読むと、SQLite のエラー文が引用符から先の本文をそのまま出した（Opus の再レビュー）。JSON だけを直して同じ種類の出口を見ていなかった。SQLite の種類だけを出し、本文が出ないことを試験で固定した | 文章のみ: 外部のライブラリのエラー文に入力が混ざるかは静的に見分けられない。入力を読み解く parse のエラー文は種類だけにする |
 | 2026-12-28 | HIRANO-736 | untested-branch | `fuzz-release.mjs triage <JSON>` はパスを位置で受けるのに、台帳で「パスを取らない」としていた（Opus の再レビュー）。共通の読み取りに替えて試験を足し、位置で渡すパスは照合で見えないことを文書に書いた | ルール化 HIRANO-736 |
+| 2026-12-28 | HIRANO-736 | guard-misses-equivalent-forms | 失敗を空の値にする検査が、finally で状態を戻すだけの正しい後始末（`loading = false`）を「打ち消している」と拒み、`return strict ? fail(error) : none()` のように三項演算子や `??` の中で空を返す関数を見逃した（Opus の再レビュー）。finally は抜ける文だけを見て、返す式は枝ごとにたどるようにし、両方の例を試験に足した | ルール化 HIRANO-736 |
+| 2026-12-28 | HIRANO-736 | silent-none-fallback | branch-coverage が、渡された記録が1件も読めなくても0件の記録を書いて成功した（Opus の再レビュー）。1件も読めなければ失敗にし、壊れた記録だけのディレクトリを台帳の試験の入力にした | ルール化 HIRANO-736 |
 
 ## 集計できていない範囲
 

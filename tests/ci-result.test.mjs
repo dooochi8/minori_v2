@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { ANCESTOR_LIMIT, contextOf, judgeCi, judgeResult, main, mergedPullRequestDecreases, parseCounts, pullRequestDecreases, resolveBaseline } from "../scripts/ci-result.mjs";
+import { CliInputError } from "../scripts/cli-input.mjs";
+import { ANCESTOR_LIMIT, contextOf, downloadedCounts, judgeCi, judgeResult, main, mergedPullRequestDecreases, parseCounts, pullRequestDecreases, resolveBaseline } from "../scripts/ci-result.mjs";
 
 const script = fileURLToPath(new URL("../scripts/ci-result.mjs", import.meta.url));
 const success = { result: "success" };
@@ -259,4 +260,16 @@ test("コマンドは CI_NEEDS が読めないときに成功で終わらない"
   for (const value of ["", "{", "null"]) {
     assert.notEqual(spawnSync(process.execPath, [script], { env: { ...process.env, CI_NEEDS: value, CI_EVENT: "push", GITHUB_REF: "refs/heads/main" } }).status, 0, value);
   }
+});
+
+test("取得した件数の記録は、ファイルがなければ null、読めなければ失敗にする", (t) => {
+  const directory = mkdtempSync(path.join(tmpdir(), "test-counts-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, "test-counts.json");
+  assert.equal(downloadedCounts(directory), null);
+  writeFileSync(file, "{}\n");
+  assert.equal(downloadedCounts(directory), "{}\n");
+  rmSync(file);
+  mkdirSync(file);
+  assert.throws(() => downloadedCounts(directory), CliInputError);
 });

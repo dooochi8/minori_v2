@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { CliInputError, optionalInput, requireInput } from "./cli-input.mjs";
-import { isText } from "./text-value.mjs";
+import { isNonBlankText } from "./text-value.mjs";
 import { SHORT_CIRCUIT_OPERATORS, parseSource, walk } from "./typescript-ast.mjs";
 
 const BASE_REF = "origin/main";
@@ -204,7 +204,7 @@ export function parseKept(source) {
   if (!Array.isArray(entries)) throw new CheckFailure(`${KEPT_FILE} は配列で書く。`);
   for (const entry of entries) {
     const isValid = Object.keys(entry ?? {}).toSorted().join(",") === "file,line,reason,text"
-      && Object.values(entry).every(isText);
+      && Object.values(entry).every(isNonBlankText);
     if (!isValid) throw new CheckFailure(`${KEPT_FILE} の項目は file・text・line・reason（どれも空でない文字列）で書く: ${JSON.stringify(entry)}`);
   }
   return entries;
