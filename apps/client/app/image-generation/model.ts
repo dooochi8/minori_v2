@@ -19,12 +19,12 @@ export type ImageGenerationState =
   | Readonly<{ kind: "loading"; runId: string }>
   | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean }>
   | Readonly<{ kind: "unknown"; runId: string | null }>
-  | Readonly<{ kind: "failed"; message: string }>;
+  | Readonly<{ kind: "failed"; cause: "ai_key_unavailable" | "other"; message: string }>;
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
 
 export function imageDetailFailure(reason: AiRunPageError, runId: string): ImageGenerationState {
-  return reason === "consent_required" ? { kind: "failed", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } : { kind: "unknown", runId };
+  return reason === "consent_required" ? { kind: "failed", cause: "other", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } : { kind: "unknown", runId };
 }
 
 export function imageFileUrl(fileId: string, download = false): `/api/v1/files/${string}` {

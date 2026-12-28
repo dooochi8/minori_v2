@@ -128,3 +128,29 @@ test("表示中の園がないときのrevalidateは、これまでどおり読�
   await act(async () => { root.unmount(); });
   container.remove();
 });
+
+test("園の切り替えを確認している間に取り直しが終わっても、切り替え先が残っていれば確定できる", async () => {
+  const garden = (id, role) => ({ ...gardensBody(role).organizations[0], id, name: id, slug: id });
+  const answer = (...organizations) => ok({ userId: USER, organizations });
+  for (const [after, allowed] of [
+    [[garden("garden-a", "admin"), garden("garden-b", "member")], true],
+    [[garden("garden-a", "admin")], false],
+  ]) {
+    gardenSelection.clear(USER);
+    globalThis.fetch = async () => answer(garden("garden-a", "owner"), garden("garden-b", "member"));
+    const view = await mountGardens();
+    try {
+      await act(async () => { view.current().choose("garden-a"); });
+      const choice = view.current().prepareChoice("garden-a", "garden-b");
+      assert.ok(choice.isCurrent());
+      globalThis.fetch = async () => answer(...after);
+      await act(async () => { assert.equal(await view.current().revalidate(), "updated"); });
+      assert.equal(choice.isCurrent(), allowed);
+      await act(async () => { assert.equal(choice.commit(), allowed); });
+      assert.equal(view.rendered.at(-1).selectedGardenId, allowed ? "garden-b" : "garden-a");
+      assert.equal(view.rendered.at(-1).gardens[0].role, "admin", "取り直した内容を、切り替えで古い内容に戻さない");
+    } finally {
+      await view.unmount();
+    }
+  }
+});

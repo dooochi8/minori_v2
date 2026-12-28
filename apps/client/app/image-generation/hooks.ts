@@ -69,7 +69,7 @@ export function useImageGeneration(options: {
   const [trackedStop, setTrackedStop] = useState(options.gardenStop);
   if (trackedStop !== options.gardenStop) {
     setTrackedStop(options.gardenStop);
-    if (trackedStop === "ai_key_unavailable" && submission.state.kind === "failed") setSubmission({ scope, state: { kind: "idle" } });
+    if (options.gardenStop === null && submission.state.kind === "failed" && submission.state.cause === "ai_key_unavailable") setSubmission({ scope, state: { kind: "idle" } });
   }
   const [accepted, setAccepted] = useState<AcceptedImageRun | null>(null);
   const gateRef = useRef<SubmissionGate | null>(null);
@@ -121,7 +121,7 @@ export function useImageGeneration(options: {
       gateRef.current = null;
       if (result.kind === "unauthorized") onUnauthorized.current?.();
       if (result.kind === "ai_key_unavailable") onAiKeyUnavailable.current();
-      setSubmission({ scope, state: { kind: "failed", message: submissionFailureMessage(result) } });
+      setSubmission({ scope, state: { kind: "failed", cause: result.kind === "ai_key_unavailable" ? result.kind : "other", message: submissionFailureMessage(result) } });
     }
   }
 

@@ -131,8 +131,9 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const initialRecord = { selection, value: { kind: "idle" } as TextRunState<F> };
   const [record, setRecord] = useState(initialRecord);
   const latest = useRef(record);
-  const [publication, setPublication] = useState<Readonly<{ session: typeof session; value: TextFeaturePublication }>>({ session, value: "unpublished" });
-  const availability = textFeatureAvailability(publication.session === session ? publication.value : "unpublished", options.gardenStop);
+  const [publication, setPublication] = useState<Readonly<{ session: typeof session; value: TextFeaturePublication }> | null>(null);
+  const knownPublication = publication?.session === session ? publication.value : null;
+  const availability = textFeatureAvailability(knownPublication ?? "unpublished", options.gardenStop);
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useLatest(options.onUnauthorized);
   const runError = useLatest(options.onRunError);
@@ -180,12 +181,16 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     session.initialized = true;
     try { session.pendingKey = webStorage("session").getItem(receiptKey); } catch { session.pendingKey = "storage-unavailable"; }
     session.sending = session.pendingKey !== null;
+    signal.addEventListener("abort", () => { session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); }, { once: true });
+  });
+
+  useKeyedLayoutSubscription(JSON.stringify([clientKey, knownPublication === null ? options.gardenStop : "known"]), (signal) => {
+    if (knownPublication !== null) return;
     void client.publication(signal).then((value) => {
       if (activeSession.current === session && !signal.aborted) setPublication({ session, value });
     }).catch((error: unknown) => {
       if (error instanceof TextClientError && error.code === "unauthorized" && activeSession.current === session && !signal.aborted) unauthorized.current?.();
     });
-    signal.addEventListener("abort", () => { session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); }, { once: true });
   });
 
   useKeyedLayoutSubscription(JSON.stringify([clientKey, runId, runOrganizationId]), (signal) => {

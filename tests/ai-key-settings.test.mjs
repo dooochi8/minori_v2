@@ -144,10 +144,10 @@ async function openCard({ role = "owner", settings = settingsWith(), change = ()
     !container.textContent.includes("キーの状態を確認しています"), { respond });
   const { container } = view;
   const row = (name) => rowOf(container, name);
-  const click = async (name, label) => {
+  const click = async (name, label, { movesFocus = true } = {}) => {
     const target = button(name === null ? container : row(name), label);
     assert.ok(target, `${label} のボタンがない: ${container.textContent.slice(0, 2000)}`);
-    target.focus();
+    if (movesFocus) target.focus();
     await act(async () => { target.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
     for (const input of findAll(container, (node) => node.tagName === "INPUT")) input.value ??= "";
   };
@@ -360,9 +360,13 @@ test("通信が途切れて取り直しにも失敗したら、知らせとも�
     assert.ok(await waitUntil(() => card.container.textContent.includes("最新の状態を取得できません。下の表示は、前に取得した内容です。")));
     assert.match(card.row("Gemini").textContent, /通信が途切れ、変更できたか分かりません。/u);
     assert.equal(card.field("Claude", "-value").value, ENTERED_KEY);
-    card.serve(settingsWith());
+    const answer = Promise.withResolvers();
+    card.serve(() => answer.promise);
     await card.click(null, "もう一度取得する");
     assert.equal(document.activeElement.textContent, "AIのAPIキー");
+    assert.match(card.container.textContent, /最新の状態を取得しています…/u);
+    await act(async () => { answer.resolve(Response.json(settingsWith())); });
+    assert.doesNotMatch(card.container.textContent, /最新の状態を取得しています…/u);
     assert.ok(await waitUntil(() => card.row("Gemini").textContent.includes("未登録")));
     assert.doesNotMatch(card.container.textContent, /最新の状態を取得できません。/u);
     assert.equal(card.field("Claude", "-value").value, ENTERED_KEY);
@@ -519,4 +523,16 @@ test("最後の失敗の説明は、要確認なら次にすること、使え�
   }
   assert.match(aiKeyFailureNote("key_rejected", "usable"), /その後、使える状態に戻っています。/u);
   assert.doesNotMatch(aiKeyFailureNote("key_rejected", "usable"), /差し替えてください/u);
+});
+
+test("押したボタンへフォーカスが移らないブラウザでも、開いた欄へフォーカスを移す", async () => {
+  const card = await openCard({ settings: settingsWith({ providers: [registered("anthropic"), unregistered("google")] }) });
+  try {
+    await card.click("Claude", "差し替える");
+    assert.equal(focusedId(), card.field("Claude", "-value").getAttribute("id"));
+    await card.click("Gemini", "Geminiのキーを登録する", { movesFocus: false });
+    assert.equal(focusedId(), card.field("Gemini", "-value").getAttribute("id"));
+  } finally {
+    card.unmount();
+  }
 });

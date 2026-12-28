@@ -74,6 +74,10 @@ function focusKey(step: Step): unknown {
   return step.kind === "registering" || step.kind === "deleting" ? step.failure ?? step.kind : step.kind;
 }
 
+function isJustOpened(step: Step): boolean {
+  return (step.kind === "registering" || step.kind === "deleting") && !step.sending && step.failure === null;
+}
+
 function focusIsOutside(row: HTMLElement | null): boolean {
   const { activeElement, body } = document;
   return activeElement !== null && activeElement !== body && row?.contains(activeElement) === false;
@@ -185,7 +189,8 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, accoun
   const fieldId = (field: string) => `ai-key-${provider}-${field}`;
 
   useFocusOnChange(focusKey(shown), () => {
-    if (step.kind === "rechecking" || step === UNTOUCHED || shown !== step || focusIsOutside(rowRef.current)) return null;
+    if (step.kind === "rechecking" || step === UNTOUCHED || shown !== step) return null;
+    if (!isJustOpened(step) && focusIsOutside(rowRef.current)) return null;
     if (step.kind === "idle") return titleRef.current;
     const fields = { key: keyRef, paid: paidRef, password: passwordRef } as const satisfies Record<AiKeyField, unknown>;
     return fields[step.failure?.field ?? (step.kind === "registering" ? "key" : "password")].current;
