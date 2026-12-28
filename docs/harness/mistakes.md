@@ -388,6 +388,7 @@
 | 2026-12-27 | HIRANO-817 | untested-branch | 送信元 IP のヘッダーがない要求の扱いを文書に書いたのに試験がなかった（thermos の保守性担当）。転送ヘッダーを毎回変えても1つの枠で止まる試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-817 | property-options-bypassed | 新しいプロパティが fuzzOptions を使わず、FUZZ_RUNS と FUZZ_SEED が効かなかった（thermos の保守性担当）。使う形にし、500回に増やしても送信元 IP が有効な値のままになるようにした | 記録 |
 | 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う | ルール化待ち HIRANO-729 |
+| 2026-12-28 | HIRANO-797 | unvalidated-config-shape | harness-check の baseline を JSON のオブジェクトかどうかだけで通し、件数が文字列だと違反があっても合格し、設定ファイルを渡した --prune が中身を消した（Opus のレビュー）。--init が作る形かどうかを読み込みの直後に確かめて止めるようにした | ルール化待ち HIRANO-819 |
 
 ## 集計できていない範囲
 
