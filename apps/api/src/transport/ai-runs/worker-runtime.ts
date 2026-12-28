@@ -2,7 +2,7 @@ import { isRecord, publishFeatures, type FeatureManifest } from "@minori/contrac
 
 import { resolveAiKeyring, type AiKeyringResolution } from "../../domain/ai-keys/encryption.js";
 import { createProviderKeyConfirmation } from "../../domain/ai-keys/provider-confirmation.js";
-import { openOrganizationAiKey, recordingKeyUse, type OrganizationAiKeyDependencies } from "../../domain/ai-keys/run-key.js";
+import { openOrganizationAiKey, dispatchWithKeyUse, type OrganizationAiKeyDependencies } from "../../domain/ai-keys/run-key.js";
 import type { DispatchBlock, DispatchProviderContext } from "../../domain/ai/dispatch-worker.js";
 import {
   runWorkerAiDispatch,
@@ -95,8 +95,8 @@ function providerEnvironment(bindings: CloudflareBindings): WorkerProviderEnviro
   return { appEnvironment: bindings.APP_ENV, imageStorage: isRecord(bindings.FILES) };
 }
 
-const KEY_NOT_USABLE: DispatchBlock = { blocked: "forbidden", reason: "organization_ai_key_not_usable" };
-const KEY_UNDECRYPTABLE: DispatchBlock = { blocked: "provider_permanent_failure", reason: "organization_ai_key_undecryptable" };
+const KEY_NOT_USABLE: DispatchBlock = { kind: "blocked", code: "forbidden", reason: "organization_ai_key_not_usable" };
+const KEY_UNDECRYPTABLE: DispatchBlock = { kind: "blocked", code: "provider_permanent_failure", reason: "organization_ai_key_undecryptable" };
 
 function organizationKeyDependencies(bindings: CloudflareBindings): OrganizationAiKeyDependencies {
   let keyring: Promise<AiKeyringResolution> | undefined;
@@ -133,7 +133,7 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
         if (provider.keyProvider === null) return provider.createAdapter(target);
         const opened = await openOrganizationAiKey(keys, { organizationId: context.organizationId, provider: provider.keyProvider });
         switch (opened.kind) {
-          case "ready": return recordingKeyUse(keys, opened.key, provider.createAdapter(target, opened.key.apiKey));
+          case "ready": return dispatchWithKeyUse(keys, opened.key, provider.createAdapter(target, opened.key.apiKey));
           case "not_usable": return KEY_NOT_USABLE;
           case "undecryptable": return KEY_UNDECRYPTABLE;
         }

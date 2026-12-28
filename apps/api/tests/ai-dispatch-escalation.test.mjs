@@ -111,7 +111,7 @@ function workerOptions(database, scripts, calls, overrides = {}) {
 }
 
 const SUCCESS = { kind: "succeeded", delivery: "complete", output: "draft" };
-const MECHANICAL = { kind: "repairable_failure", reason: "schema_invalid" };
+const MECHANICAL = { kind: "repairable_failure", reason: "temporary_failure" };
 
 async function attempts(database, runId) {
   const { results } = await database
@@ -290,13 +290,35 @@ test("全ての Provider 結果の分類で、Attempt 2 を始めるのは機械
   assert.equal(third.count, 0);
 });
 
-test("事業者が処理の前に断った失敗（混雑・恒久）は原価0円で終わり、処理した失敗は原価を残す", async (t) => {
+test("Attempt 2 の追加予約が園の原価上限を超えるときは昇格せず、Attempt 1 の失敗で終える", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const runId = await acceptRun(repository, { key: "quota", providerCostJpyMicrosLimit: 300 });
+  const calls = [];
+
+  const report = await runLocalAiDispatchWorker(workerOptions(database, new Map([[runId, [MECHANICAL]]]), calls));
+
+  assert.equal(report.counts.escalated, 0, JSON.stringify(report));
+  assert.equal(report.counts.failed, 1, JSON.stringify(report));
+  assert.equal(calls.length, 1);
+  assert.deepEqual((await attempts(database, runId)).map((row) => [row.attempt_number, row.status]), [[1, "failed"]]);
+  const state = await runState(database, runId);
+  assert.equal(state.status, "failed");
+  assert.equal(state.outcome_code, "temporary_failure");
+  assert.equal(report.records[0].reason, "temporary_failure:fallback_quota_exceeded");
+  assert.equal(state.reservation_status, "released");
+  assert.equal(state.held_provider_cost_jpy_micros, 0);
+  await assertReconciled(database);
+});
+
+test("Provider が課金なしと示した失敗だけを原価0円で終え、印の無い失敗は見積もりの原価を残す", async (t) => {
   const { database, repository } = await createFixture(t);
   const cases = [
-    { key: "rate-limited", answer: { kind: "repairable_failure", reason: "temporary_failure" }, cost: [0, "provider-rejected-request-v1"] },
-    { key: "forbidden", answer: { kind: "permanent_failure", errorCode: "forbidden" }, cost: [0, "provider-rejected-request-v1"] },
+    { key: "rate-limited", answer: { ...MECHANICAL, uncharged: "provider_rejected_request" }, cost: [0, "provider-rejected-request-v1"] },
+    { key: "forbidden", answer: { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }, cost: [0, "provider-rejected-request-v1"] },
+    { key: "invalid-input", answer: { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" }, cost: [0, "local-provider-not-called-v1"] },
+    { key: "unmarked-forbidden", answer: { kind: "permanent_failure", errorCode: "forbidden" }, cost: [40, "escalation-test-v1"] },
+    { key: "unmarked-temporary", answer: MECHANICAL, cost: [40, "escalation-test-v1"] },
     { key: "refused", answer: { kind: "refused", refusalCode: "provider_refusal" }, cost: [40, "escalation-test-v1"] },
-    { key: "invalid-output", answer: MECHANICAL, cost: [40, "escalation-test-v1"] },
   ];
   const scripts = new Map();
   for (const scenario of cases) {
@@ -313,23 +335,13 @@ test("事業者が処理の前に断った失敗（混雑・恒久）は原価0�
   await assertReconciled(database);
 });
 
-test("Attempt 2 の追加予約が園の原価上限を超えるときは昇格せず、Attempt 1 の失敗で終える", async (t) => {
+test("課金なしで断られた Attempt 1 から昇格しても、台帳は Attempt 1 を0円、Attempt 2 を見積もりで分けて残す", async (t) => {
   const { database, repository } = await createFixture(t);
-  const runId = await acceptRun(repository, { key: "quota", providerCostJpyMicrosLimit: 300 });
-  const calls = [];
-
-  const report = await runLocalAiDispatchWorker(workerOptions(database, new Map([[runId, [MECHANICAL]]]), calls));
-
-  assert.equal(report.counts.escalated, 0, JSON.stringify(report));
-  assert.equal(report.counts.failed, 1, JSON.stringify(report));
-  assert.equal(calls.length, 1);
-  assert.deepEqual((await attempts(database, runId)).map((row) => [row.attempt_number, row.status]), [[1, "failed"]]);
-  const state = await runState(database, runId);
-  assert.equal(state.status, "failed");
-  assert.equal(state.outcome_code, "schema_invalid");
-  assert.equal(report.records[0].reason, "schema_invalid:fallback_quota_exceeded");
-  assert.equal(state.reservation_status, "released");
-  assert.equal(state.held_provider_cost_jpy_micros, 0);
+  const runId = await acceptRun(repository, { key: "uncharged-escalation" });
+  const scripts = new Map([[runId, [{ ...MECHANICAL, uncharged: "provider_rejected_request" }, SUCCESS]]]);
+  const report = await runLocalAiDispatchWorker(workerOptions(database, scripts, []));
+  assert.equal(report.counts.completed, 1, JSON.stringify(report));
+  assert.deepEqual((await providerLedger(database, runId)).map((row) => [row.attempt_number, row.jpy_cost_micros]), [[1, 0], [2, 250]]);
   await assertReconciled(database);
 });
 
@@ -353,8 +365,8 @@ test("Attempt 2 の行き先が無い、または Attempt 1 の原価が不明�
   assert.equal(report.counts.escalated, 0, JSON.stringify(report));
   assert.equal(sameModel.counts.escalated, 0, JSON.stringify(sameModel));
   assert.equal(calls.length, 3);
-  assert.equal(report.records.find((record) => record.runId === noFallback).reason, "schema_invalid");
-  assert.equal(report.records.find((record) => record.runId === unknownCost).reason, "schema_invalid:attempt_cost_unknown");
+  assert.equal(report.records.find((record) => record.runId === noFallback).reason, "temporary_failure");
+  assert.equal(report.records.find((record) => record.runId === unknownCost).reason, "temporary_failure:attempt_cost_unknown");
   assert.equal((await attempts(database, sameTarget)).length, 1);
   assert.equal((await attempts(database, noFallback)).length, 1);
   assert.equal((await attempts(database, unknownCost)).length, 1);

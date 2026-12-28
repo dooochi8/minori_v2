@@ -19,6 +19,7 @@ import {
   isIdentifier,
   type DispatchCandidate,
   type DispatchState,
+  type DurableRunInput,
   type DispatchFallbackTarget,
   type DurableAttempt,
   type DispatchClaim,
@@ -32,6 +33,7 @@ import {
   type ProviderCapability,
   type ProviderPermanentErrorCode,
   type ProviderResult,
+  type UnchargedCause,
 } from "./provider.js";
 import { readCurrentAiDispatchPrincipalState } from "./authorization.js";
 import { userHasCurrentExternalAiConsent } from "../consent/records.js";
@@ -67,11 +69,18 @@ export interface LocalDispatchContext extends DispatchProviderContext {
 }
 
 export interface DispatchBlock {
-  readonly blocked: ProviderPermanentErrorCode;
+  readonly kind: "blocked";
+  readonly code: ProviderPermanentErrorCode;
   readonly reason: string;
 }
 
-export type DispatchProvider = ProviderAdapter | DispatchBlock;
+export interface DispatchWithFollowUp {
+  readonly kind: "with_follow_up";
+  readonly adapter: ProviderAdapter;
+  readonly afterDispatch: () => Promise<void>;
+}
+
+export type DispatchProvider = ProviderAdapter | DispatchWithFollowUp | DispatchBlock;
 
 export interface LocalAiDispatchWorkerOptions {
   /** The local D1 binding. No Queue, remote binding, or HTTP route is added. */
@@ -302,14 +311,19 @@ async function processCandidate(
 
   const providerContext = dispatchContext(executionRun, claim.attempt);
   if (options.runnable !== undefined && !isRunnable(options.runnable, providerContext)) {
-    return failBeforeProvider(repository, claim, executionRun, options, { blocked: "unsupported_model", reason: "run_not_runnable" });
+    return failBeforeProvider(repository, claim, executionRun, options, { kind: "blocked", code: "unsupported_model", reason: "run_not_runnable" });
   }
   const imageFeature = executionRun.featureId === "nurie" || executionRun.featureId === "illust";
   if (imageFeature && options.bucket === undefined) return releaseBeforeProvider(repository, claim, options, "image_storage_not_configured");
-  const provider = await resolveProvider(options.provider, providerContext);
-  if (provider !== null && "blocked" in provider) return failBeforeProvider(repository, claim, executionRun, options, provider);
+  let resolved: DispatchProvider;
+  try {
+    resolved = typeof options.provider === "function" ? await options.provider(providerContext) : options.provider;
+  } catch (error) {
+    return releaseBeforeProvider(repository, claim, options, `provider_resolution_failed:${safeReason(error)}`);
+  }
+  if ("kind" in resolved && resolved.kind === "blocked") return failBeforeProvider(repository, claim, executionRun, options, resolved);
+  const { adapter: provider, afterDispatch } = "kind" in resolved ? resolved : { adapter: resolved, afterDispatch: undefined };
   if (
-    provider === null ||
     provider.id !== claim.attempt.providerId ||
     provider.modelId !== claim.attempt.modelId ||
     missingCapabilities(provider.capabilities, imageFeature ? new Set(["image"]) : (options.requiredCapabilities ?? new Set(["text"])))
@@ -326,9 +340,51 @@ async function processCandidate(
     return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
   }
 
+  try {
+    return await executeAndFinalize(repository, candidate, claim, invocationRun, durableInput, provider, options);
+  } finally {
+    await afterDispatch?.();
+  }
+}
+
+interface ObservedProvider {
+  readonly provider: ProviderAdapter;
+  readonly uncharged: () => UnchargedCause | undefined;
+}
+
+function observeCharge(adapter: ProviderAdapter): ObservedProvider {
+  let uncharged: UnchargedCause | undefined = "provider_not_called";
+  return {
+    provider: {
+      id: adapter.id,
+      modelId: adapter.modelId,
+      capabilities: adapter.capabilities,
+      async execute(request, signal) {
+        uncharged = undefined;
+        const result = await adapter.execute(request, signal);
+        if (result.kind === "permanent_failure" || result.kind === "repairable_failure") uncharged = result.uncharged;
+        return result;
+      },
+    },
+    uncharged: () => uncharged,
+  };
+}
+
+async function executeAndFinalize(
+  repository: ReturnType<typeof createDurableAiRepository>,
+  candidate: DispatchCandidate,
+  claim: DispatchClaim,
+  invocationRun: AiRun,
+  acceptedInput: DurableRunInput,
+  adapter: ProviderAdapter,
+  options: LocalAiDispatchWorkerOptions,
+): Promise<LocalDispatchRecord> {
+  const base = { dispatchKey: candidate.dispatch.dispatchKey, runId: candidate.run.id };
+  const { provider, uncharged } = observeCharge(adapter);
+  let durableInput = acceptedInput;
   let result: ProviderResult;
   try {
-    if (imageFeature) {
+    if (invocationRun.featureId === "nurie" || invocationRun.featureId === "illust") {
       const body: unknown = JSON.parse(durableInput.inputJson);
       const featureInput = typeof body === "object" && body !== null && "input" in body ? body.input : null;
       const execute = invocationRun.featureId === "nurie" ? executeNurie : executeIllust;
@@ -600,7 +656,8 @@ async function processCandidate(
 
   const finalizationNow = options.now();
   const providerRequestId = normalized.providerRequestId ?? null;
-  const usage = rejectedBeforeProcessing(normalized) ? unchargedUsage(claim.attempt, "provider_rejected_request") : resolveProviderUsage(options.providerCost, {
+  const unchargedCause = uncharged();
+  const usage = unchargedCause !== undefined ? unchargedUsage(claim.attempt, unchargedCause) : resolveProviderUsage(options.providerCost, {
     now: finalizationNow,
     ...dispatchContext(afterProviderRun, claim.attempt),
     inputJson: durableInput.inputJson,
@@ -860,7 +917,7 @@ async function failBeforeProvider(
   claim: DispatchClaim,
   run: AiRun,
   options: LocalAiDispatchWorkerOptions,
-  { blocked, reason }: DispatchBlock,
+  { code, reason }: DispatchBlock,
 ): Promise<LocalDispatchRecord> {
   const now = options.now();
   let finalized: boolean;
@@ -869,7 +926,7 @@ async function failBeforeProvider(
       dispatchKey: claim.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now,
-      outcome: { kind: "failed", code: blocked },
+      outcome: { kind: "failed", code },
       usageEvent: releaseUsageEvent(run, claim.attempt, now, null, unchargedUsage(claim.attempt, "provider_not_called"), "failed"),
     });
   } catch (error) {
@@ -1036,17 +1093,6 @@ function currentPrincipalRequest(run: AiRun, now: string) {
   };
 }
 
-async function resolveProvider(
-  provider: LocalAiDispatchWorkerOptions["provider"],
-  context: DispatchProviderContext,
-): Promise<DispatchProvider | null> {
-  try {
-    return typeof provider === "function" ? await provider(context) : provider;
-  } catch {
-    return null;
-  }
-}
-
 function normalizeProviderRequestId(value: unknown): string | null {
   return typeof value === "string" && PROVIDER_REQUEST_ID_PATTERN.test(value) ? value : null;
 }
@@ -1132,16 +1178,12 @@ function releaseUsageEvent(
   };
 }
 
-const UNCHARGED_PRICING_VERSIONS = {
+const UNCHARGED_PRICING_VERSIONS: Readonly<Record<UnchargedCause, string>> = {
   provider_not_called: "local-provider-not-called-v1",
   provider_rejected_request: "provider-rejected-request-v1",
-} as const;
+};
 
-function rejectedBeforeProcessing(result: Exclude<ProviderResult, { kind: "succeeded" | "acceptance_unknown" }>): boolean {
-  return result.kind === "permanent_failure" || (result.kind === "repairable_failure" && result.reason === "temporary_failure");
-}
-
-function unchargedUsage(attempt: DurableAttempt, cause: keyof typeof UNCHARGED_PRICING_VERSIONS): ProviderUsageResult {
+function unchargedUsage(attempt: DurableAttempt, cause: UnchargedCause): ProviderUsageResult {
   return {
     status: "known",
     cost: {

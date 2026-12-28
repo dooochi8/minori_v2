@@ -1,6 +1,6 @@
 import { isRecord, type AiKeyFailureKind } from "@minori/contracts";
 
-import { readBoundedBytes } from "../../platform/bounded-bytes.js";
+import { readBoundedResponseJson } from "../../platform/bounded-bytes.js";
 import { scheduleAfter, type CancelScheduled } from "../../platform/scheduler.js";
 import type { ProviderApiKey } from "../ai-keys/encryption.js";
 import { googleErrorReasons, hasGoogleKeyRejectionReason } from "../ai-keys/google-errors.js";
@@ -48,7 +48,7 @@ interface GeminiGenerateContent {
   generate(request: ProviderRequest, output: GeminiOutputConfig, decode: GeminiDecode, signal?: AbortSignal): Promise<ProviderResult>;
 }
 
-const ERROR_RESPONSE_MAX_BYTES = 64 * 1024;
+const ERROR_RESPONSE_LIMITS = { maxBytes: 64 * 1024, timeoutMs: 5_000 };
 const REFUSAL_REASONS = new Set(["SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"]);
 const PROMPT_BLOCK_REASONS = new Set(["SAFETY", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT", "IMAGE_SAFETY"]);
 const NON_TEXT_PART_KEYS = ["fileData", "functionCall", "functionResponse", "executableCode", "codeExecutionResult"];
@@ -74,7 +74,7 @@ export function createGeminiGenerateContent(
   return {
     modelId,
     async generate(request, output, decode, signal) {
-      if (!isValidRequest(request, transport.maxInputBytes)) return { kind: "permanent_failure", errorCode: "invalid_request" };
+      if (!isValidRequest(request, transport.maxInputBytes)) return { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" };
       return generateContent(transport, {
         store: false,
         contents: [{ role: "user", parts: [{ text: request.input }] }],
@@ -135,10 +135,8 @@ async function decodeEnvelope(value: unknown, decode: GeminiDecode): Promise<Pro
 }
 
 async function readGoogleError(response: Response): Promise<Readonly<Record<string, unknown>>> {
-  if (response.body === null) return {};
   try {
-    const bytes = await readBoundedBytes(response.body, ERROR_RESPONSE_MAX_BYTES);
-    const body: unknown = bytes === null ? null : JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const body = await readBoundedResponseJson(response, ERROR_RESPONSE_LIMITS);
     return isRecord(body) && isRecord(body.error) ? body.error : {};
   } catch {
     return {};
@@ -146,7 +144,7 @@ async function readGoogleError(response: Response): Promise<Readonly<Record<stri
 }
 
 function rejectedRequest(errorCode: ProviderPermanentErrorCode, keyFailure?: AiKeyFailureKind): ProviderResult {
-  return { kind: "permanent_failure", errorCode, ...(keyFailure === undefined ? {} : { keyFailure }) };
+  return { kind: "permanent_failure", errorCode, uncharged: "provider_rejected_request", ...(keyFailure === undefined ? {} : { keyFailure }) };
 }
 
 function classifyRejection(status: 400 | 401 | 402 | 403 | 404, error: Readonly<Record<string, unknown>>): ProviderResult {
@@ -162,6 +160,11 @@ function classifyRejection(status: 400 | 401 | 402 | 403 | 404, error: Readonly<
   }
 }
 
+function withoutBody(response: Response, result: ProviderResult): ProviderResult {
+  void response.body?.cancel().catch(() => {});
+  return result;
+}
+
 async function httpFailure(response: Response): Promise<ProviderResult> {
   const { status } = response;
   switch (status) {
@@ -170,13 +173,10 @@ async function httpFailure(response: Response): Promise<ProviderResult> {
     case 402:
     case 403:
     case 404: return classifyRejection(status, await readGoogleError(response));
-  }
-  void response.body?.cancel().catch(() => {});
-  switch (status) {
-    case 429: return { kind: "repairable_failure", reason: "temporary_failure" };
+    case 429: return withoutBody(response, { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" });
     case 408:
-    case 504: return unknownResult("provider_timeout");
-    default: return unknownResult("provider_execution_state_unknown");
+    case 504: return withoutBody(response, unknownResult("provider_timeout"));
+    default: return withoutBody(response, unknownResult("provider_execution_state_unknown"));
   }
 }
 
@@ -188,20 +188,14 @@ async function readResponse(
   deadline: number,
   onRequestId: (id: string) => void,
 ): Promise<ProviderResult> {
-  if (response.redirected) {
-    void response.body?.cancel().catch(() => {});
-    return unknownResult("provider_execution_state_unknown");
-  }
+  if (response.redirected) return withoutBody(response, unknownResult("provider_execution_state_unknown"));
   if (response.status !== 200) return httpFailure(response);
   const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim();
   const declaredLength = response.headers.get("content-length");
   if (
     contentType !== "application/json" || response.body === null ||
     (declaredLength !== null && (!/^\d+$/u.test(declaredLength) || Number(declaredLength) > transport.maxResponseBytes))
-  ) {
-    void response.body?.cancel().catch(() => {});
-    return unknownResult("provider_result_invalid");
-  }
+  ) return withoutBody(response, unknownResult("provider_result_invalid"));
   const reader = response.body.getReader();
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });

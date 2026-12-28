@@ -37,24 +37,30 @@ function captureLogs(t) {
 async function createGardens(t, env = {}) {
   const fixture = await createWorkerFixture(t, {
     AI_KEY_ENCRYPTION_KEY_V1: randomEncryptionKey(), GEMINI_API_KEY: ENVIRONMENT_KEY,
-    AI_PUBLISHED_FEATURES: "nurie,mail",
-    AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }), mail: featureConfig() }),
+    AI_PUBLISHED_FEATURES: "nurie,illust,mail",
+    AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }), illust: imageConfig({ providerId: "gemini" }), mail: featureConfig() }),
     ...env,
   });
   const { database } = fixture;
   let sequence = 0;
   const nextKey = () => `organization-key-run-${sequence += 1}`;
+  const ledger = async (runId) => {
+    const { results } = await database.prepare("SELECT provider_id, model_id, pricing_version, fx_version, jpy_cost_micros AS cost FROM usage_ledger WHERE run_id = ? AND kind = 'provider_cost'").bind(runId).all();
+    assert.equal(results.length, 1);
+    return { ...results[0] };
+  };
   return {
     ...fixture,
+    ledger,
     addKey: (gardenId, overrides) => insertOrganizationAiKey(database, fixture.env, { organizationId: gardenId, apiKey: KEYS[gardenId], ...overrides }),
     async submit(cookie, { gardenId = organizationId, featureId = "nurie", key = nextKey(), input = { ...IMAGE_FEATURES, ...TEXT_FEATURES }[featureId].input, env: callEnv } = {}) {
       return fixture.call(runsPathFor(gardenId), { cookie, key, body: { feature_id: featureId, input, file_ids: [] } }, callEnv);
     },
-    accept: (cookie, gardenId = organizationId) => fixture.acceptWithoutDispatch("nurie", cookie, nextKey(), fixture.env, runsPathFor(gardenId)),
+    accept: (cookie, gardenId = organizationId, featureId = "nurie") => fixture.acceptWithoutDispatch(featureId, cookie, nextKey(), fixture.env, runsPathFor(gardenId)),
     dispatch: (env) => readAiWorkerRuntime(env).dispatch(env, 1),
     outcome: async (runId) => {
       const { outcome_code: code } = await database.prepare("SELECT outcome_code FROM ai_runs WHERE id = ?").bind(runId).first();
-      const cost = await database.prepare("SELECT SUM(jpy_cost_micros) AS cost FROM usage_ledger WHERE run_id = ? AND kind = 'provider_cost'").bind(runId).first("cost");
+      const { cost } = await ledger(runId);
       const { run, reservation, consumed } = await fixture.runState(runId);
       return { run, code, reservation, consumed, cost };
     },
@@ -92,7 +98,9 @@ test("T-KEY-01 園ごとの Run はその園のキーだけで送り、保存し
   for (const gardenId of Object.keys(KEYS)) await garden.addKey(gardenId);
   const requests = stubFetch(t, generatedImage);
   const queued = [];
-  for (const gardenId of [organizationId, OTHER_GARDEN, OTHER_GARDEN, organizationId]) queued.push({ gardenId, runId: await garden.accept(cookies[gardenId], gardenId) });
+  for (const [gardenId, featureId] of [[organizationId, "nurie"], [OTHER_GARDEN, "illust"], [OTHER_GARDEN, "nurie"], [organizationId, "illust"]]) {
+    queued.push({ gardenId, runId: await garden.accept(cookies[gardenId], gardenId, featureId) });
+  }
   await garden.scheduled();
 
   assert.deepEqual(requests.map(({ key }) => key), queued.map(({ gardenId }) => KEYS[gardenId]));
@@ -103,6 +111,10 @@ test("T-KEY-01 園ごとの Run はその園のキーだけで送り、保存し
   const responses = [];
   for (const { gardenId, runId } of queued) {
     assert.deepEqual(await garden.outcome(runId), { run: "succeeded", code: null, reservation: "settled", consumed: 1, cost: GEMINI_IMAGE_MAX_COST_JPY_MICROS });
+    assert.deepEqual(await garden.ledger(runId), {
+      provider_id: "gemini", model_id: IMAGE_GENERATION_POLICY.modelId, pricing_version: "google-standard-2026-10-17-max-estimate",
+      fx_version: "provisional-150-jpy-per-usd", cost: GEMINI_IMAGE_MAX_COST_JPY_MICROS,
+    });
     responses.push(await (await garden.call(`/api/v1/ai-runs/${runId}`, { cookie: cookies[gardenId] })).text());
   }
   const everywhere = [...responses, ...logs, await garden.storedText()].join("\n");
@@ -134,7 +146,7 @@ test("T-KEY-01 キーが未登録・要確認の園だけを断り、Run・予�
   assert.deepEqual(requests.map(({ key }) => key), [KEYS[OTHER_GARDEN]]);
 });
 
-test("T-KEY-01 受け付けた後にキーを消しても、同じ Idempotency-Key の再送には同じ Run を返し、違う入力は409で断る", async (t) => {
+test("T-KEY-01 受け付けた後にキーを消しても、同じ Idempotency-Key の再送には同じ Run を返し、違う入力は409で断る。暗号化の鍵が無い間だけは再送も503で止める", async (t) => {
   const garden = await createGardens(t);
   const cookie = await garden.addOwner("key-resend@example.test");
   await garden.addKey(organizationId);
@@ -142,6 +154,10 @@ test("T-KEY-01 受け付けた後にキーを消しても、同じ Idempotency-K
   const key = "organization-key-resend-0001";
   const runId = await runIdOf(await garden.submit(cookie, { key }));
   await garden.settle();
+  const { AI_KEY_ENCRYPTION_KEY_V1: _removed, ...withoutKeyring } = garden.env;
+  const stopped = await garden.submit(cookie, { key, env: withoutKeyring });
+  assert.equal(stopped.status, 503);
+  assert.equal((await stopped.json()).code, "AI_UNAVAILABLE");
   await garden.database.prepare("DELETE FROM organization_ai_credentials").run();
   assert.equal(await runIdOf(await garden.submit(cookie, { key })), runId);
   const conflict = await garden.submit(cookie, { key, input: { ...IMAGE_FEATURES.nurie.input, theme: "別の題材" } });
@@ -234,7 +250,7 @@ const PROVIDER_REPLIES = [
   { name: "本文の無い400", reply: () => new Response(null, { status: 400 }), code: "invalid_request", credential: usable(null) },
   { name: "形の違う403", reply: () => new Response("<html>", { status: 403 }), code: "forbidden", credential: usable(null) },
   { name: "形の違う401", reply: () => new Response("{", { status: 401 }), code: "forbidden", credential: usable(null) },
-  { name: "形の違う404", reply: () => Response.json([]), status: 404, code: "unsupported_model", credential: usable(null) },
+  { name: "形の違う404", reply: () => Response.json([], { status: 404 }), code: "unsupported_model", credential: usable(null) },
   { name: "混雑", reply: () => googleError(429, "RESOURCE_EXHAUSTED"), code: "temporary_failure", credential: usable(null) },
 ];
 
@@ -245,8 +261,8 @@ test("T-KEY-01 事業者の失敗ごとに、Run の理由・クレジット・�
   let replies;
   const requests = stubFetch(t, (url) => String(url) === MODELS_URL ? replies.models() : replies.reply());
   for (const scenario of PROVIDER_REPLIES) {
-    const { name, reply, models, status, code, credential } = scenario;
-    replies = { models, reply: status === undefined ? reply : () => new Response(reply().body, { status }) };
+    const { name, reply, models, code, credential } = scenario;
+    replies = { models, reply };
     await garden.addKey(organizationId);
     requests.length = 0;
     const runId = await runIdOf(await garden.submit(cookie));
@@ -292,11 +308,74 @@ test("T-KEY-01 権限なしが続いても、キーの確かめ直しは間隔�
     await garden.settle();
   }
   assert.equal(checks(), 1);
-  await garden.database.prepare("UPDATE organization_ai_credentials SET last_failure_at_ms = last_failure_at_ms - ?").bind(10 * 60 * 1_000).run();
+  await garden.database.prepare("UPDATE organization_ai_credentials SET permission_checked_at_ms = permission_checked_at_ms - ?").bind(10 * 60 * 1_000).run();
   await runIdOf(await garden.submit(cookie));
   await garden.settle();
   assert.equal(checks(), 2);
   assert.equal(await garden.database.prepare("SELECT COUNT(*) AS n FROM ai_key_attempt_limits").first("n"), 0);
+});
+
+test("T-KEY-01 成功やほかの失敗を挟んでも確かめ直しの間隔は変わらず、表示は最後の失敗に合わせる", async (t) => {
+  const garden = await createGardens(t);
+  const cookie = await garden.addOwner("key-interleaved@example.test");
+  await garden.addKey(organizationId);
+  let reply;
+  const requests = stubFetch(t, (url) => String(url) === MODELS_URL ? modelList() : reply());
+  const denied = () => googleError(403, "PERMISSION_DENIED");
+  for (const [next, failure] of [
+    [denied, "permission_denied"], [generatedImage, null], [denied, "permission_denied"], [() => googleError(404, "NOT_FOUND"), "model_unavailable"], [denied, "permission_denied"],
+  ]) {
+    reply = next;
+    await runIdOf(await garden.submit(cookie));
+    await garden.settle();
+    assert.deepEqual(await garden.credential(), usable(failure));
+  }
+  assert.equal(requests.filter(({ url }) => url === MODELS_URL).length, 1);
+});
+
+test("T-KEY-01 権限なしの確かめ直しを始める時には、Run の失敗とクレジットの返却が済んでいる", async (t) => {
+  const garden = await createGardens(t);
+  const cookie = await garden.addOwner("key-finalized-first@example.test");
+  await garden.addKey(organizationId);
+  let seenByCheck;
+  stubFetch(t, async (url) => {
+    if (String(url) !== MODELS_URL) return googleError(403, "PERMISSION_DENIED");
+    seenByCheck = await garden.outcome(await garden.database.prepare("SELECT id FROM ai_runs").first("id"));
+    return modelList();
+  });
+  await runIdOf(await garden.submit(cookie));
+  await garden.settle();
+  assert.deepEqual(seenByCheck, { ...FAILED_FREE, code: "forbidden" });
+});
+
+test("T-KEY-01 キーを読めない障害では、事業者を呼ばずに Run を待ちへ戻し、直れば同じ Run を1回だけ送る", async (t) => {
+  const garden = await createGardens(t);
+  const cookie = await garden.addOwner("key-unreadable@example.test");
+  await garden.addKey(organizationId);
+  const requests = stubFetch(t, generatedImage);
+  const runId = await garden.accept(cookie);
+  await garden.database.prepare("ALTER TABLE organization_ai_credentials RENAME TO unavailable_credentials").run();
+  assert.equal((await garden.dispatch(garden.env)).counts.released, 1);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(await garden.runState(runId), { run: "running", reservation: "pending", reserved: 1, consumed: 0 });
+  await garden.database.prepare("ALTER TABLE unavailable_credentials RENAME TO organization_ai_credentials").run();
+  await garden.scheduled();
+  assert.equal((await garden.outcome(runId)).run, "succeeded");
+  assert.equal(requests.length, 1);
+});
+
+test("T-KEY-01 保存した入力が今の形に合わないときは、事業者を呼ばずに失敗にし、原価を0円、キーの状態をそのままにする", async (t) => {
+  const garden = await createGardens(t);
+  const cookie = await garden.addOwner("key-stale-input@example.test");
+  await garden.addKey(organizationId);
+  const requests = stubFetch(t, generatedImage);
+  const runId = await garden.accept(cookie);
+  await garden.database.prepare("UPDATE ai_run_inputs SET input_json = ?").bind(JSON.stringify({ feature_id: "nurie", input: {}, file_ids: [] })).run();
+  await garden.scheduled();
+  assert.deepEqual(await garden.outcome(runId), { ...FAILED_FREE, code: "invalid_request" });
+  assert.equal((await garden.ledger(runId)).pricing_version, "local-provider-not-called-v1");
+  assert.deepEqual(requests, []);
+  assert.deepEqual(await garden.credential(), usable(null));
 });
 
 test("T-KEY-01 成功は、送信より前の失敗だけを消す。送信中に付いた失敗と要確認は残す", async (t) => {
@@ -341,5 +420,5 @@ test("T-KEY-01 キーの状態を記録できなくても、事業者の結果�
     outcomes.push(await garden.outcome(runId));
   }
   assert.deepEqual(outcomes.map(({ run, code }) => [run, code]), [["succeeded", null], ["failed", "forbidden"]]);
-  assert.equal(logs.filter((line) => line === JSON.stringify({ event: "ai_keys.use_unrecorded", provider: "google" })).length, 2);
+  assert.deepEqual(logs.filter((line) => line.includes("use_unrecorded")), ["succeeded", "key_rejected"].map((use) => JSON.stringify({ event: "ai_keys.use_unrecorded", provider: "google", use })));
 });

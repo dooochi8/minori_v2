@@ -123,14 +123,14 @@ deployしたWorkerは、次の2つがそろって正しいときだけAI生成�
 
 | 名前 | 中身 |
 |---|---|
-| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
+| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`geki`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
 | `AI_FEATURE_CONFIG` | 機能ごとの受付設定のJSON文字列。キーは機能、値は`providerId`・`modelId`・`userCreditUnit`・`reservedUserCredits`・`reservedProviderCostJpyMicros`・`userCreditLimit`・`providerCostJpyMicrosLimit`の7項目ちょうど。公開する機能はすべて設定が要る |
 
 Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`APP_ENV=development`のときだけ使える。
 
 | `providerId` | 使える機能 | 中身 |
 |---|---|---|
-| `synthetic` | 5機能すべて | 外部へ通信せず課金もしない。テキスト3機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
+| `synthetic` | 6機能すべて | 外部へ通信せず課金もしない。テキスト4機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
 | `gemini` | `nurie`・`illust` | 実際の Gemini API を、園が登録したキーで呼ぶ。園のキーが未登録・要確認なら受付を403 `ORGANIZATION_AI_KEY_UNAVAILABLE` で断る。`AI_KEY_ENCRYPTION_KEY_V<版>` が使えない間は503で断る。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
 
 テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）はあるが、`providerId: gemini` でテキスト機能を受け付ける配線と原価見積もりはまだない。
@@ -203,7 +203,7 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
 実行のときは次の2つを出す。どちらも園・Run・キーの値は出さない。
 
 - `{"event":"ai_keys.undecryptable","provider":…,"cause":"keyring"|"credential"}`：送信の直前に復号できなかった。Run は失敗になりクレジットを返す。`keyring` は Secret が無いか不正、`credential` はその行だけを開けない。
-- `{"event":"ai_keys.use_unrecorded", …}`：事業者の結果は受け取ったが、キーの状態を記録できなかった。Run の結果は変わらない。
+- `{"event":"ai_keys.use_unrecorded","provider":…,"use":…}`：事業者の結果は受け取ったが、キーの状態を記録できなかった。Run の結果は変わらない。`use` は記録しようとした内容（`succeeded` か、`key_rejected` などの失敗の分類）。
 
 今の版の行を開けなくなったとき（Secret の上書きか、行の破損）は、待っても直らない。次の順で直す。
 

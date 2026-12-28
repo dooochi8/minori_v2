@@ -82,7 +82,7 @@ test("不正入力と出力予算を通信前に拒否し、呼出元の予算�
   for (const change of [
     { input: "" }, { input: " " }, { input: "あ".repeat(22000) },
     { maxOutputTokens: 0 }, { maxOutputTokens: NaN }, { maxOutputTokens: 1.5 },
-  ]) assert.deepEqual(await setup.provider.execute({ ...request, ...change }), { kind: "permanent_failure", errorCode: "invalid_request" });
+  ]) assert.deepEqual(await setup.provider.execute({ ...request, ...change }), { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" });
   assert.equal(setup.calls.length, 0);
   await setup.provider.execute({ ...request, maxOutputTokens: 1024 });
   assert.equal(JSON.parse(setup.calls[0][1].body).generationConfig.maxOutputTokens, 1024);
@@ -195,12 +195,12 @@ test("受領したrequest IDは形式を検査し、並行した別実行へ混�
 
 test("HTTP失敗を分類し、5xxや受理不明を既知不受理へ推定しない", async () => {
   for (const [status, expected] of [
-    [400, { kind: "permanent_failure", errorCode: "invalid_request" }],
-    [402, { kind: "permanent_failure", errorCode: "quota_exhausted", keyFailure: "billing_blocked" }],
-    [401, { kind: "permanent_failure", errorCode: "forbidden" }],
-    [403, { kind: "permanent_failure", errorCode: "forbidden" }],
-    [404, { kind: "permanent_failure", errorCode: "unsupported_model" }],
-    [429, { kind: "repairable_failure", reason: "temporary_failure" }],
+    [400, { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_rejected_request" }],
+    [402, { kind: "permanent_failure", errorCode: "quota_exhausted", uncharged: "provider_rejected_request", keyFailure: "billing_blocked" }],
+    [401, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
+    [403, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
+    [404, { kind: "permanent_failure", errorCode: "unsupported_model", uncharged: "provider_rejected_request" }],
+    [429, { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" }],
     [408, timeout], [504, timeout], [500, unknown], [503, unknown], [302, unknown], [202, unknown],
   ]) {
     const setup = adapter(() => new Response("synthetic-secret and private input", { status }));

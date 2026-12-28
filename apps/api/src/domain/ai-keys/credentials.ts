@@ -294,8 +294,8 @@ export interface AiKeyPermissionCheck {
 export async function claimAiKeyPermissionCheck(database: D1Database, check: AiKeyPermissionCheck): Promise<boolean> {
   const { credentialId, nowEpochMs, minimumIntervalMs } = check;
   const result = await prepareSql(database, sql`UPDATE organization_ai_credentials
-    SET last_failure_kind = 'permission_denied', last_failure_at_ms = ${nowEpochMs}
-    WHERE id = ${credentialId} AND status = 'usable' AND NOT (COALESCE(last_failure_kind, '') = 'permission_denied' AND last_failure_at_ms > ${nowEpochMs - minimumIntervalMs})`).run();
+    SET permission_checked_at_ms = ${nowEpochMs}
+    WHERE id = ${credentialId} AND status = 'usable' AND (permission_checked_at_ms IS NULL OR permission_checked_at_ms <= ${nowEpochMs - minimumIntervalMs})`).run();
   return changedRows(result, "AI key permission check") === 1;
 }
 

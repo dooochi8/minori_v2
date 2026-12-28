@@ -67,6 +67,7 @@ const migrationNames = [
   "0037_client-error-counts.sql",
   "0038_client-error-report-limits.sql",
   "0039_organization-ai-credentials.sql",
+  "0040_ai-key-permission-check.sql",
 ];
 
 function run(command, args, options = {}) {

@@ -1,6 +1,6 @@
 import { isRecord, type AiKeyProvider } from "@minori/contracts";
 
-import { readBoundedBytes } from "../../platform/bounded-bytes.js";
+import { readBoundedResponseJson } from "../../platform/bounded-bytes.js";
 import type { ProviderApiKey } from "./encryption.js";
 import { hasGoogleKeyRejectionReason } from "./google-errors.js";
 
@@ -38,12 +38,6 @@ const MODEL_LIST_ENDPOINTS: Readonly<Record<AiKeyProvider, ModelListEndpoint>> =
   },
 };
 
-async function readJson(response: Response): Promise<unknown> {
-  if (response.body === null) return null;
-  const bytes = await readBoundedBytes(response.body, CONFIRMATION_RESPONSE_MAX_BYTES);
-  return bytes === null ? null : JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
-}
-
 function classify(endpoint: ModelListEndpoint, status: number, body: unknown): AiKeyConfirmation {
   if (!isRecord(body)) return "unconfirmed";
   if (status === 200) return Array.isArray(body[endpoint.modelListKey]) ? "confirmed" : "unconfirmed";
@@ -66,7 +60,7 @@ export function createProviderKeyConfirmation(fetchProvider: ProviderFetch, time
         signal: AbortSignal.timeout(timeoutMs),
       });
       status = response.status;
-      const confirmation = classify(endpoint, status, await readJson(response));
+      const confirmation = classify(endpoint, status, await readBoundedResponseJson(response, { maxBytes: CONFIRMATION_RESPONSE_MAX_BYTES }));
       if (confirmation === "unconfirmed") reportUnconfirmed(provider, status);
       return confirmation;
     } catch {

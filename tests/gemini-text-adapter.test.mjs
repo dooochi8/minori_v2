@@ -91,7 +91,7 @@ test("空の入力と不正な出力予算を通信前に拒否する", async ()
   for (const change of [
     { input: "" }, { input: " " }, { input: "あ".repeat(400_000) },
     { maxOutputTokens: 0 }, { maxOutputTokens: NaN }, { maxOutputTokens: 1.5 },
-  ]) assert.deepEqual(await setup.provider.execute({ ...request, ...change }), { kind: "permanent_failure", errorCode: "invalid_request" });
+  ]) assert.deepEqual(await setup.provider.execute({ ...request, ...change }), { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" });
   assert.equal(setup.calls.length, 0);
 });
 
@@ -144,12 +144,12 @@ test("壊れた応答・未知の終了理由・テキスト以外の部品を�
 
 test("HTTP失敗を分類し、429は一時失敗、5xxは受理不明にする", async () => {
   for (const [status, expected] of [
-    [400, { kind: "permanent_failure", errorCode: "invalid_request" }],
-    [402, { kind: "permanent_failure", errorCode: "quota_exhausted", keyFailure: "billing_blocked" }],
-    [401, { kind: "permanent_failure", errorCode: "forbidden" }],
-    [403, { kind: "permanent_failure", errorCode: "forbidden" }],
-    [404, { kind: "permanent_failure", errorCode: "unsupported_model" }],
-    [429, { kind: "repairable_failure", reason: "temporary_failure" }],
+    [400, { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_rejected_request" }],
+    [402, { kind: "permanent_failure", errorCode: "quota_exhausted", uncharged: "provider_rejected_request", keyFailure: "billing_blocked" }],
+    [401, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
+    [403, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
+    [404, { kind: "permanent_failure", errorCode: "unsupported_model", uncharged: "provider_rejected_request" }],
+    [429, { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" }],
     [408, timeout], [504, timeout], [500, unknown], [502, unknown], [503, unknown], [302, unknown],
   ]) {
     const setup = adapter(() => new Response(`${API_KEY} ${request.input}`, { status }));
@@ -162,7 +162,7 @@ test("HTTP失敗を分類し、429は一時失敗、5xxは受理不明にする"
 
 const googleError = (code, status, details) => () => Response.json({ error: { code, status, message: `${API_KEY} ${request.input}`, ...(details === undefined ? {} : { details }) } }, { status: code });
 const reason = (value) => [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: value }];
-const rejected = (errorCode, keyFailure) => ({ kind: "permanent_failure", errorCode, ...(keyFailure === undefined ? {} : { keyFailure }) });
+const rejected = (errorCode, keyFailure) => ({ kind: "permanent_failure", errorCode, uncharged: "provider_rejected_request", ...(keyFailure === undefined ? {} : { keyFailure }) });
 
 test("断られた理由を決まった項目だけから読み、キー・権限・支払い・モデル・入力の誤りを分ける", async () => {
   for (const [name, response, expected] of [
@@ -185,6 +185,27 @@ test("断られた理由を決まった項目だけから読み、キー・権�
     assert.deepEqual(result, expected, name);
     assertNoSecret(result);
   }
+});
+
+test("断られた理由の本文が途中で止まっても、5秒で読むのをやめて番号だけで分ける", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let cancelled = false;
+  let reading;
+  const started = new Promise((resolve) => { reading = resolve; });
+  const stalled = adapter(() => new Response(new ReadableStream({
+    pull(controller) { controller.enqueue(new TextEncoder().encode('{"error":{"status":"UNAUTHENTICATED"')); reading(); return new Promise(() => {}); },
+    cancel() { cancelled = true; },
+  }), { status: 401 }), { timeoutMs: 30_000 });
+  let result;
+  const running = stalled.provider.execute(request).then((value) => { result = value; });
+  await started;
+  t.mock.timers.tick(4_999);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(result, undefined);
+  t.mock.timers.tick(1);
+  await running;
+  assert.deepEqual(result, rejected("forbidden"));
+  assert.equal(cancelled, true);
 });
 
 test("通信例外は受理不明に保ち、キーと入力を結果へ出さない", async () => {
