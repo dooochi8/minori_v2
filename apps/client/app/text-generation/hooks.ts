@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { selectGarden, type GardenState } from "../garden-model.js";
-import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, type TextFeatureId } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, type TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { webStorage } from "../platform/web-storage.js";
-import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextFeatureAvailability, type TextScope } from "./client.js";
+import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection, type TextClient, type TextFeatureAvailability, type TextScope } from "./client.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { textGenerationSignal, textRunGenerating } from "./submission.js";
 
@@ -48,16 +48,18 @@ export type TextRequestRejection = {
 };
 export type TextSuspensionRejection = {
   readonly kind: "suspended_rejected";
-  readonly cause: "feature_suspended" | "external_ai_consent_required";
+  readonly cause: Exclude<TextAcceptanceRejection, "quota_exceeded">;
   readonly retry: TextRejectionRetry;
 };
 export type TextInputKeepingRejection = TextQuotaRejection | TextSuspensionRejection | TextRequestRejection;
+const SUSPENSION_COPY: Readonly<Record<TextSuspensionRejection["cause"], { readonly reason: string; readonly retry: string }>> = {
+  feature_suspended: { reason: AI_FEATURE_SUSPENDED_MESSAGE, retry: "再開されてから、生成ボタンで再試行してください。" },
+  external_ai_consent_required: { reason: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, retry: "画面を開き直して許可してから、生成ボタンで再試行してください。" },
+  ai_key_unavailable: { reason: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, retry: "使えるようになってから、生成ボタンで再試行してください。" },
+};
 export function textSuspensionMessage(rejection: TextSuspensionRejection): string {
-  const retry = rejection.retry === "explicit"
-    ? rejection.cause === "feature_suspended" ? "再開されてから、生成ボタンで再試行してください。" : "画面を開き直して許可してから、生成ボタンで再試行してください。"
-    : "送信情報を消去できないため、再送を止めています。";
-  const reason = rejection.cause === "feature_suspended" ? AI_FEATURE_SUSPENDED_MESSAGE : EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE;
-  return `${reason}入力と編集内容は保持しています。${retry}`;
+  const { reason, retry } = SUSPENSION_COPY[rejection.cause];
+  return `${reason}入力と編集内容は保持しています。${rejection.retry === "explicit" ? retry : "送信情報を消去できないため、再送を止めています。"}`;
 }
 export type TextRequestRejectionHandling = "error" | "keep_input";
 export type TextSubmissionDelivery = "first" | "confirmation";

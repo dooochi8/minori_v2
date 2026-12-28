@@ -19,6 +19,7 @@ import {
   isIdentifier,
   type DispatchCandidate,
   type DispatchState,
+  type DurableRunInput,
   type DispatchFallbackTarget,
   type DurableAttempt,
   type DispatchClaim,
@@ -30,7 +31,9 @@ import {
   REPAIRABLE_FAILURE_REASONS,
   type ProviderAdapter,
   type ProviderCapability,
+  type ProviderPermanentErrorCode,
   type ProviderResult,
+  type UnchargedCause,
 } from "./provider.js";
 import { readCurrentAiDispatchPrincipalState } from "./authorization.js";
 import { userHasCurrentExternalAiConsent } from "../consent/records.js";
@@ -65,6 +68,22 @@ export interface LocalDispatchContext extends DispatchProviderContext {
   readonly inputJson: string;
 }
 
+export interface DispatchBlock {
+  readonly kind: "blocked";
+  readonly code: ProviderPermanentErrorCode;
+  readonly reason: string;
+}
+
+export type AfterBatch = () => Promise<void>;
+
+export interface DispatchReady {
+  readonly kind: "ready";
+  readonly adapter: ProviderAdapter;
+  readonly recordResult: (result: ProviderResult) => Promise<AfterBatch | null>;
+}
+
+export type DispatchProvider = ProviderAdapter | DispatchReady | DispatchBlock;
+
 export interface LocalAiDispatchWorkerOptions {
   /** The local D1 binding. No Queue, remote binding, or HTTP route is added. */
   readonly database: D1Database;
@@ -86,7 +105,7 @@ export interface LocalAiDispatchWorkerOptions {
     | ((context: LocalDispatchContext) => ProviderCostQuote);
   readonly provider:
     | ProviderAdapter
-    | ((context: DispatchProviderContext) => ProviderAdapter);
+    | ((context: DispatchProviderContext) => DispatchProvider | Promise<DispatchProvider>);
   readonly requiredCapabilities?: ReadonlySet<ProviderCapability>;
   readonly runnable?: (context: DispatchProviderContext) => boolean;
   readonly fallback?: (context: DispatchProviderContext) => DispatchFallbackTarget | null;
@@ -117,8 +136,9 @@ export async function runLocalAiDispatchWorker(
     limit: options.maxCandidates,
   });
   const records: LocalDispatchRecord[] = [];
+  const afterBatch: AfterBatch[] = [];
   for (const candidate of candidates) {
-    const record = await processCandidateSafely(repository, candidate, options);
+    const record = await processCandidateSafely(repository, candidate, options, afterBatch);
     records.push(record);
     if (record.fallbackDispatchKey === undefined || options.signal?.aborted === true) continue;
     let fallback: DispatchCandidate | null;
@@ -133,8 +153,9 @@ export async function runLocalAiDispatchWorker(
       });
       continue;
     }
-    if (fallback !== null) records.push(await processCandidateSafely(repository, fallback, options));
+    if (fallback !== null) records.push(await processCandidateSafely(repository, fallback, options, afterBatch));
   }
+  await Promise.all(afterBatch.map((task) => task()));
   const counts = createDispatchCounts();
   for (const record of records) counts[record.outcome] += 1;
   return { candidates: candidates.length, records, counts };
@@ -144,9 +165,10 @@ async function processCandidateSafely(
   repository: ReturnType<typeof createDurableAiRepository>,
   candidate: DispatchCandidate,
   options: LocalAiDispatchWorkerOptions,
+  afterBatch: AfterBatch[],
 ): Promise<LocalDispatchRecord> {
   try {
-    return await processCandidate(repository, candidate, options);
+    return await processCandidate(repository, candidate, options, afterBatch);
   } catch (error) {
     return {
       dispatchKey: candidate.dispatch.dispatchKey,
@@ -161,6 +183,7 @@ async function processCandidate(
   repository: ReturnType<typeof createDurableAiRepository>,
   candidate: DispatchCandidate,
   options: LocalAiDispatchWorkerOptions,
+  afterBatch: AfterBatch[],
 ): Promise<LocalDispatchRecord> {
   const base = {
     dispatchKey: candidate.dispatch.dispatchKey,
@@ -294,13 +317,19 @@ async function processCandidate(
 
   const providerContext = dispatchContext(executionRun, claim.attempt);
   if (options.runnable !== undefined && !isRunnable(options.runnable, providerContext)) {
-    return failUnrunnableBeforeProvider(repository, claim, executionRun, options, "run_not_runnable");
+    return failBeforeProvider(repository, claim, executionRun, options, { kind: "blocked", code: "unsupported_model", reason: "run_not_runnable" });
   }
-  const imageFeature = executionRun.featureId === "nurie" || executionRun.featureId === "illust";
+  const imageFeature = isImageFeature(executionRun.featureId);
   if (imageFeature && options.bucket === undefined) return releaseBeforeProvider(repository, claim, options, "image_storage_not_configured");
-  const provider = resolveProvider(options.provider, providerContext);
+  let resolved: DispatchProvider;
+  try {
+    resolved = typeof options.provider === "function" ? await options.provider(providerContext) : options.provider;
+  } catch (error) {
+    return releaseBeforeProvider(repository, claim, options, `provider_resolution_failed:${safeReason(error)}`);
+  }
+  if ("kind" in resolved && resolved.kind === "blocked") return failBeforeProvider(repository, claim, executionRun, options, resolved);
+  const { adapter: provider, recordResult } = "kind" in resolved ? resolved : { adapter: resolved, recordResult: undefined };
   if (
-    provider === null ||
     provider.id !== claim.attempt.providerId ||
     provider.modelId !== claim.attempt.modelId ||
     missingCapabilities(provider.capabilities, imageFeature ? new Set(["image"]) : (options.requiredCapabilities ?? new Set(["text"])))
@@ -317,9 +346,75 @@ async function processCandidate(
     return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
   }
 
+  const observed = observeProvider(provider);
+  try {
+    return await executeAndFinalize({ repository, candidate, claim, invocationRun, acceptedInput: durableInput, observed, options });
+  } finally {
+    const call = observed.call();
+    if (recordResult !== undefined && call.kind === "answered") {
+      const task = await recordResult(call.result);
+      if (task !== null) afterBatch.push(task);
+    }
+  }
+}
+
+function isImageFeature(featureId: string): featureId is "nurie" | "illust" {
+  return featureId === "nurie" || featureId === "illust";
+}
+
+type ProviderCall =
+  | { readonly kind: "not_called" }
+  | { readonly kind: "unanswered" }
+  | { readonly kind: "answered"; readonly result: ProviderResult };
+
+interface ObservedProvider {
+  readonly provider: ProviderAdapter;
+  readonly call: () => ProviderCall;
+}
+
+function observeProvider(adapter: ProviderAdapter): ObservedProvider {
+  let call: ProviderCall = { kind: "not_called" };
+  return {
+    provider: {
+      id: adapter.id,
+      modelId: adapter.modelId,
+      capabilities: adapter.capabilities,
+      async execute(request, signal) {
+        call = { kind: "unanswered" };
+        const result = await adapter.execute(request, signal);
+        call = { kind: "answered", result };
+        return result;
+      },
+    },
+    call: () => call,
+  };
+}
+
+function unchargedCauseOf(call: ProviderCall): UnchargedCause | undefined {
+  if (call.kind === "not_called") return "provider_not_called";
+  if (call.kind === "unanswered") return undefined;
+  const { result } = call;
+  return result.kind === "permanent_failure" || result.kind === "repairable_failure" ? result.uncharged : undefined;
+}
+
+interface ClaimedExecution {
+  readonly repository: ReturnType<typeof createDurableAiRepository>;
+  readonly candidate: DispatchCandidate;
+  readonly claim: DispatchClaim;
+  readonly invocationRun: AiRun;
+  readonly acceptedInput: DurableRunInput;
+  readonly observed: ObservedProvider;
+  readonly options: LocalAiDispatchWorkerOptions;
+}
+
+async function executeAndFinalize(execution: ClaimedExecution): Promise<LocalDispatchRecord> {
+  const { repository, candidate, claim, invocationRun, acceptedInput, observed, options } = execution;
+  const base = { dispatchKey: candidate.dispatch.dispatchKey, runId: candidate.run.id };
+  const { provider } = observed;
+  let durableInput = acceptedInput;
   let result: ProviderResult;
   try {
-    if (imageFeature) {
+    if (isImageFeature(invocationRun.featureId)) {
       const body: unknown = JSON.parse(durableInput.inputJson);
       const featureInput = typeof body === "object" && body !== null && "input" in body ? body.input : null;
       const execute = invocationRun.featureId === "nurie" ? executeNurie : executeIllust;
@@ -591,7 +686,8 @@ async function processCandidate(
 
   const finalizationNow = options.now();
   const providerRequestId = normalized.providerRequestId ?? null;
-  const usage = resolveProviderUsage(options.providerCost, {
+  const unchargedCause = unchargedCauseOf(observed.call());
+  const usage = unchargedCause !== undefined ? unchargedUsage(claim.attempt, unchargedCause) : resolveProviderUsage(options.providerCost, {
     now: finalizationNow,
     ...dispatchContext(afterProviderRun, claim.attempt),
     inputJson: durableInput.inputJson,
@@ -727,7 +823,7 @@ async function finalizeResult(
   retentionExpiresAt: string,
   providerUsage: ProviderUsageResult,
 ): Promise<boolean> {
-  const imageFeature = run.featureId === "nurie" || run.featureId === "illust";
+  const imageFeature = isImageFeature(run.featureId);
   const result = imageFeature
     ? await storeGeneratedImage({ database: options.database, bucket: requireImageBucket(options.bucket), run, output, retentionExpiresAt, now })
     : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
@@ -818,7 +914,7 @@ async function releaseCancelledBeforeProvider(
         claim.attempt,
         now,
         null,
-        noProviderUsage(claim.attempt),
+        unchargedUsage(claim.attempt, "provider_not_called"),
         "cancelled",
       ),
     });
@@ -846,12 +942,12 @@ function isRunnable(
   }
 }
 
-async function failUnrunnableBeforeProvider(
+async function failBeforeProvider(
   repository: ReturnType<typeof createDurableAiRepository>,
   claim: DispatchClaim,
   run: AiRun,
   options: LocalAiDispatchWorkerOptions,
-  reason: string,
+  { code, reason }: DispatchBlock,
 ): Promise<LocalDispatchRecord> {
   const now = options.now();
   let finalized: boolean;
@@ -860,8 +956,8 @@ async function failUnrunnableBeforeProvider(
       dispatchKey: claim.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now,
-      outcome: { kind: "failed", code: "unsupported_model" },
-      usageEvent: releaseUsageEvent(run, claim.attempt, now, null, noProviderUsage(claim.attempt), "failed"),
+      outcome: { kind: "failed", code },
+      usageEvent: releaseUsageEvent(run, claim.attempt, now, null, unchargedUsage(claim.attempt, "provider_not_called"), "failed"),
     });
   } catch (error) {
     return { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "error", reason: `${reason}:${safeReason(error)}` };
@@ -888,7 +984,7 @@ async function releaseCancelledPending(
         candidate.attempt,
         now,
         null,
-        noProviderUsage(candidate.attempt),
+        unchargedUsage(candidate.attempt, "provider_not_called"),
         "cancelled",
       ),
     });
@@ -1027,17 +1123,6 @@ function currentPrincipalRequest(run: AiRun, now: string) {
   };
 }
 
-function resolveProvider(
-  provider: LocalAiDispatchWorkerOptions["provider"],
-  context: DispatchProviderContext,
-): ProviderAdapter | null {
-  try {
-    return typeof provider === "function" ? provider(context) : provider;
-  } catch {
-    return null;
-  }
-}
-
 function normalizeProviderRequestId(value: unknown): string | null {
   return typeof value === "string" && PROVIDER_REQUEST_ID_PATTERN.test(value) ? value : null;
 }
@@ -1123,20 +1208,25 @@ function releaseUsageEvent(
   };
 }
 
-function noProviderUsage(attempt: DurableAttempt): ProviderUsageResult {
+const UNCHARGED_PRICING_VERSIONS: Readonly<Record<UnchargedCause, string>> = {
+  provider_not_called: "local-provider-not-called-v1",
+  provider_rejected_request: "provider-rejected-request-v1",
+};
+
+function unchargedUsage(attempt: DurableAttempt, cause: UnchargedCause): ProviderUsageResult {
   return {
     status: "known",
     cost: {
       providerId: attempt.providerId,
       modelId: attempt.modelId,
       currency: "JPY",
-      pricingVersion: "local-provider-not-called-v1",
-      fxVersion: "local-provider-not-called-v1",
+      pricingVersion: UNCHARGED_PRICING_VERSIONS[cause],
+      fxVersion: UNCHARGED_PRICING_VERSIONS[cause],
       fxNumeratorJpyMicros: 1,
       fxDenominatorNativeMicros: 1,
       usageLines: [
         {
-          unitType: "provider_not_called",
+          unitType: cause,
           quantity: 0,
           rateNumeratorNativeMicros: 0,
           rateDenominatorUnits: 1,

@@ -107,6 +107,20 @@ function sealedAiKeyRecord(row: SealedRow): SealedAiKeyRecord {
   };
 }
 
+function usableAiKeyExists({ organizationId, provider }: AiKeySlot): SqlFragment {
+  return sql`EXISTS (SELECT 1 FROM organization_ai_credentials
+    WHERE organization_id = ${organizationId} AND provider = ${provider} AND status = 'usable')`;
+}
+
+export async function isAiKeyUsable(database: D1Database, slot: AiKeySlot): Promise<boolean> {
+  return await prepareSql(database, sql`SELECT ${usableAiKeyExists(slot)} AS usable`).first<number>("usable") === 1;
+}
+
+export function usableAiKeyGuardStatement(database: D1Database, guardId: string, slot: AiKeySlot): D1PreparedStatement {
+  return prepareSql(database, sql`INSERT INTO ai_dispatch_transaction_guards (id, assertion)
+    SELECT ${guardId}, CASE WHEN ${usableAiKeyExists(slot)} THEN 1 ELSE 0 END`);
+}
+
 async function readSealedAiKeys(database: D1Database, selection: SqlFragment): Promise<readonly SealedAiKeyRecord[]> {
   const { results } = await prepareSql(database, sql`SELECT id, organization_id, provider, status, state_version, ciphertext, iv, key_version
     FROM organization_ai_credentials WHERE ${selection}`).all<SealedRow>();
@@ -261,7 +275,7 @@ export async function recordAiKeyFailure(database: D1Database, failure: AiKeyUse
   const { credentialId, kind, nowEpochMs } = failure;
   const seen = sql`last_failure_kind = ${kind}, last_failure_at_ms = ${nowEpochMs}`;
   if (kind !== "key_rejected") {
-    await prepareSql(database, sql`UPDATE organization_ai_credentials SET ${seen} WHERE id = ${credentialId}`).run();
+    await prepareSql(database, sql`UPDATE organization_ai_credentials SET ${seen} WHERE id = ${credentialId} AND status = 'usable'`).run();
     return;
   }
   await database.batch([
@@ -269,6 +283,30 @@ export async function recordAiKeyFailure(database: D1Database, failure: AiKeyUse
     prepareSql(database, sql`UPDATE organization_ai_credentials SET ${seen}, status = 'needs_check', state_version = state_version + 1
       WHERE id = ${credentialId}`),
   ]);
+}
+
+export interface AiKeyPermissionCheck {
+  readonly credentialId: string;
+  readonly nowEpochMs: number;
+  readonly minimumIntervalMs: number;
+}
+
+export async function claimAiKeyPermissionCheck(database: D1Database, check: AiKeyPermissionCheck): Promise<boolean> {
+  const { credentialId, nowEpochMs, minimumIntervalMs } = check;
+  const result = await prepareSql(database, sql`UPDATE organization_ai_credentials
+    SET permission_checked_at_ms = ${nowEpochMs}
+    WHERE id = ${credentialId} AND status = 'usable' AND (permission_checked_at_ms IS NULL OR permission_checked_at_ms <= ${nowEpochMs - minimumIntervalMs})`).run();
+  return changedRows(result, "AI key permission check") === 1;
+}
+
+export interface AiKeyUseSuccess {
+  readonly credentialId: string;
+  readonly startedAtMs: number;
+}
+
+export async function clearAiKeyFailure(database: D1Database, { credentialId, startedAtMs }: AiKeyUseSuccess): Promise<void> {
+  await prepareSql(database, sql`UPDATE organization_ai_credentials SET last_failure_kind = NULL, last_failure_at_ms = NULL
+    WHERE id = ${credentialId} AND status = 'usable' AND last_failure_at_ms < ${startedAtMs}`).run();
 }
 
 export interface AiKeyReencryption {

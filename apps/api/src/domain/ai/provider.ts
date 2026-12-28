@@ -1,4 +1,4 @@
-import { isRecord } from "@minori/contracts";
+import { isRecord, type AiKeyFailureKind } from "@minori/contracts";
 
 export const PROVIDER_CAPABILITIES = [
   "text",
@@ -52,6 +52,8 @@ export const PROVIDER_ACCEPTANCE_UNKNOWN_CODES = [
 export type ProviderAcceptanceUnknownCode =
   (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number];
 
+export type UnchargedCause = "provider_not_called" | "provider_rejected_request";
+
 export type ProviderResult =
   | {
       readonly kind: "succeeded";
@@ -62,6 +64,7 @@ export type ProviderResult =
   | {
       readonly kind: "repairable_failure";
       readonly reason: RepairableFailureReason;
+      readonly uncharged?: UnchargedCause;
       readonly providerRequestId?: string;
     }
   | {
@@ -72,6 +75,8 @@ export type ProviderResult =
   | {
       readonly kind: "permanent_failure";
       readonly errorCode: ProviderPermanentErrorCode;
+      readonly keyFailure?: AiKeyFailureKind;
+      readonly uncharged?: UnchargedCause;
       readonly providerRequestId?: string;
     }
   | {

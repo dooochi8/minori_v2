@@ -1,6 +1,9 @@
 import { isRecord, publishFeatures, type FeatureManifest } from "@minori/contracts";
 
-import type { DispatchProviderContext } from "../../domain/ai/dispatch-worker.js";
+import { resolveAiKeyring, type AiKeyringResolution } from "../../domain/ai-keys/encryption.js";
+import { createProviderKeyConfirmation } from "../../domain/ai-keys/provider-confirmation.js";
+import { openOrganizationAiKey, dispatchWithKeyUse, type OrganizationAiKeyDependencies } from "../../domain/ai-keys/run-key.js";
+import type { DispatchBlock, DispatchProviderContext } from "../../domain/ai/dispatch-worker.js";
 import {
   runWorkerAiDispatch,
   type WorkerAiDispatchBatches,
@@ -24,6 +27,7 @@ import {
   type AiAcceptanceFeatureSettings,
   type AiAcceptanceServerConfig,
 } from "./acceptance-router.js";
+import { systemClock } from "../../platform/clock.js";
 
 type WorkerFeatureConfigs = Partial<Record<WorkerFeatureId, AiAcceptanceFeatureConfig>>;
 
@@ -88,7 +92,20 @@ function configKey(published: readonly WorkerFeatureId[], configs: WorkerFeature
 }
 
 function providerEnvironment(bindings: CloudflareBindings): WorkerProviderEnvironment {
-  return { appEnvironment: bindings.APP_ENV, geminiApiKey: bindings.GEMINI_API_KEY, imageStorage: isRecord(bindings.FILES) };
+  return { appEnvironment: bindings.APP_ENV, imageStorage: isRecord(bindings.FILES) };
+}
+
+const KEY_NOT_USABLE: DispatchBlock = { kind: "blocked", code: "forbidden", reason: "organization_ai_key_not_usable" };
+const KEY_UNDECRYPTABLE: DispatchBlock = { kind: "blocked", code: "provider_permanent_failure", reason: "organization_ai_key_undecryptable" };
+
+function organizationKeyDependencies(bindings: CloudflareBindings): OrganizationAiKeyDependencies {
+  let keyring: Promise<AiKeyringResolution> | undefined;
+  return {
+    database: bindings.DB,
+    resolveKeyring: () => (keyring ??= resolveAiKeyring(bindings)),
+    confirmProviderApiKey: createProviderKeyConfirmation((url, init) => fetch(url, init)),
+    now: systemClock.epochMs,
+  };
 }
 
 function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRuntime["dispatch"] {
@@ -105,14 +122,21 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
       if (resolved === undefined) throw new Error("AI_RUN_NOT_RUNNABLE");
       return resolved;
     };
+    const keys = organizationKeyDependencies(bindings);
     return runWorkerAiDispatch({
       database: bindings.DB,
       bucket: bindings.FILES,
       maxBatches,
       runnable: (context) => resolve(context) !== undefined,
-      provider: (context) => {
+      provider: async (context) => {
         const { provider, target } = required(context);
-        return provider.createAdapter(target);
+        if (provider.keyProvider === null) return provider.createAdapter(target);
+        const opened = await openOrganizationAiKey(keys, { organizationId: context.organizationId, provider: provider.keyProvider });
+        switch (opened.kind) {
+          case "ready": return dispatchWithKeyUse(keys, opened.key, provider.createAdapter(target, opened.key.apiKey));
+          case "not_usable": return KEY_NOT_USABLE;
+          case "undecryptable": return KEY_UNDECRYPTABLE;
+        }
       },
       providerCost: (context) => {
         const { provider, target } = required(context);

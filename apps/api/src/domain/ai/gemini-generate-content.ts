@@ -1,15 +1,18 @@
-import { isRecord } from "@minori/contracts";
+import { isRecord, type AiKeyFailureKind } from "@minori/contracts";
 
+import { readBoundedResponseJson } from "../../platform/bounded-bytes.js";
 import { scheduleAfter, type CancelScheduled } from "../../platform/scheduler.js";
+import type { ProviderApiKey } from "../ai-keys/encryption.js";
+import { googleErrorReasons, hasGoogleKeyRejectionReason } from "../ai-keys/google-errors.js";
 
 import {
-  optionalProviderRequestId, type ProviderAcceptanceUnknownCode, type ProviderRequest, type ProviderResult,
+  optionalProviderRequestId, type ProviderAcceptanceUnknownCode, type ProviderPermanentErrorCode, type ProviderRequest, type ProviderResult,
 } from "./provider.js";
 
 export type GeminiFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 interface GeminiConnection {
-  readonly apiKey: string;
+  readonly apiKey: ProviderApiKey;
   readonly modelId: string;
   readonly fetch: GeminiFetch;
   readonly timeoutMs: number;
@@ -32,6 +35,12 @@ export interface GeminiCandidate {
   readonly content: "absent" | readonly Record<string, unknown>[];
 }
 
+interface GeminiRequestBody {
+  readonly store: false;
+  readonly contents: readonly [{ readonly role: "user"; readonly parts: readonly [{ readonly text: string }] }];
+  readonly generationConfig: GeminiOutputConfig & { readonly candidateCount: 1; readonly maxOutputTokens: number };
+}
+
 type GeminiDecode = (candidate: GeminiCandidate) => ProviderResult | Promise<ProviderResult>;
 
 interface GeminiGenerateContent {
@@ -39,6 +48,7 @@ interface GeminiGenerateContent {
   generate(request: ProviderRequest, output: GeminiOutputConfig, decode: GeminiDecode, signal?: AbortSignal): Promise<ProviderResult>;
 }
 
+const ERROR_RESPONSE_LIMITS = { maxBytes: 64 * 1024, timeoutMs: 5_000 };
 const REFUSAL_REASONS = new Set(["SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"]);
 const PROMPT_BLOCK_REASONS = new Set(["SAFETY", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT", "IMAGE_SAFETY"]);
 const NON_TEXT_PART_KEYS = ["fileData", "functionCall", "functionResponse", "executableCode", "codeExecutionResult"];
@@ -51,25 +61,22 @@ export function hasNonTextPayload(part: Record<string, unknown>): boolean {
   return NON_TEXT_PART_KEYS.some((key) => part[key] !== undefined);
 }
 
-export function isUsableGeminiApiKey(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{1,256}$/u.test(value);
-}
-
 export function createGeminiGenerateContent(
   connection: GeminiConnection,
   limits: { readonly maxInputBytes: number; readonly maxResponseBytes: number },
 ): GeminiGenerateContent | undefined {
   const { apiKey, modelId, fetch, timeoutMs } = connection;
   if (
-    !isUsableGeminiApiKey(apiKey) || typeof fetch !== "function" ||
+    typeof fetch !== "function" ||
     !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000
   ) return undefined;
   const transport: GeminiTransport = { apiKey, modelId, fetch, timeoutMs, ...limits };
   return {
     modelId,
     async generate(request, output, decode, signal) {
-      if (!isValidRequest(request, transport.maxInputBytes)) return { kind: "permanent_failure", errorCode: "invalid_request" };
+      if (!isValidRequest(request, transport.maxInputBytes)) return { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" };
       return generateContent(transport, {
+        store: false,
         contents: [{ role: "user", parts: [{ text: request.input }] }],
         generationConfig: { candidateCount: 1, maxOutputTokens: request.maxOutputTokens, ...output },
       }, decode, signal);
@@ -127,16 +134,49 @@ async function decodeEnvelope(value: unknown, decode: GeminiDecode): Promise<Pro
   return decode({ finishReason, content: parts });
 }
 
-function httpFailure(status: number): ProviderResult {
+async function readGoogleError(response: Response): Promise<Readonly<Record<string, unknown>>> {
+  try {
+    const body = await readBoundedResponseJson(response, ERROR_RESPONSE_LIMITS);
+    return isRecord(body) && isRecord(body.error) ? body.error : {};
+  } catch {
+    return {};
+  }
+}
+
+function rejectedRequest(errorCode: ProviderPermanentErrorCode, keyFailure?: AiKeyFailureKind): ProviderResult {
+  return { kind: "permanent_failure", errorCode, uncharged: "provider_rejected_request", ...(keyFailure === undefined ? {} : { keyFailure }) };
+}
+
+function classifyRejection(status: 400 | 401 | 402 | 403 | 404, error: Readonly<Record<string, unknown>>): ProviderResult {
+  if (hasGoogleKeyRejectionReason(error) || (status === 401 && error.status === "UNAUTHENTICATED")) return rejectedRequest("forbidden", "key_rejected");
+  if (status === 402 || (status === 400 && error.status === "FAILED_PRECONDITION") || googleErrorReasons(error).includes("BILLING_DISABLED")) {
+    return rejectedRequest("quota_exhausted", "billing_blocked");
+  }
   switch (status) {
-    case 400: return { kind: "permanent_failure", errorCode: "invalid_request" };
+    case 400: return rejectedRequest("invalid_request");
+    case 401: return rejectedRequest("forbidden");
+    case 403: return rejectedRequest("forbidden", error.status === "PERMISSION_DENIED" ? "permission_denied" : undefined);
+    case 404: return rejectedRequest("unsupported_model", error.status === "NOT_FOUND" ? "model_unavailable" : undefined);
+  }
+}
+
+function withoutBody(response: Response, result: ProviderResult): ProviderResult {
+  void response.body?.cancel().catch(() => {});
+  return result;
+}
+
+async function httpFailure(response: Response): Promise<ProviderResult> {
+  const { status } = response;
+  switch (status) {
+    case 400:
     case 401:
-    case 403: return { kind: "permanent_failure", errorCode: "forbidden" };
-    case 404: return { kind: "permanent_failure", errorCode: "unsupported_model" };
-    case 429: return { kind: "repairable_failure", reason: "temporary_failure" };
+    case 402:
+    case 403:
+    case 404: return classifyRejection(status, await readGoogleError(response));
+    case 429: return withoutBody(response, { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" });
     case 408:
-    case 504: return unknownResult("provider_timeout");
-    default: return unknownResult("provider_execution_state_unknown");
+    case 504: return withoutBody(response, unknownResult("provider_timeout"));
+    default: return withoutBody(response, unknownResult("provider_execution_state_unknown"));
   }
 }
 
@@ -148,23 +188,14 @@ async function readResponse(
   deadline: number,
   onRequestId: (id: string) => void,
 ): Promise<ProviderResult> {
-  if (response.redirected) {
-    void response.body?.cancel().catch(() => {});
-    return unknownResult("provider_execution_state_unknown");
-  }
-  if (response.status !== 200) {
-    void response.body?.cancel().catch(() => {});
-    return httpFailure(response.status);
-  }
+  if (response.redirected) return withoutBody(response, unknownResult("provider_execution_state_unknown"));
+  if (response.status !== 200) return httpFailure(response);
   const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim();
   const declaredLength = response.headers.get("content-length");
   if (
     contentType !== "application/json" || response.body === null ||
     (declaredLength !== null && (!/^\d+$/u.test(declaredLength) || Number(declaredLength) > transport.maxResponseBytes))
-  ) {
-    void response.body?.cancel().catch(() => {});
-    return unknownResult("provider_result_invalid");
-  }
+  ) return withoutBody(response, unknownResult("provider_result_invalid"));
   const reader = response.body.getReader();
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
@@ -209,7 +240,7 @@ async function readResponse(
 
 async function generateContent(
   transport: GeminiTransport,
-  requestBody: unknown,
+  requestBody: GeminiRequestBody,
   decode: GeminiDecode,
   signal?: AbortSignal,
 ): Promise<ProviderResult> {
@@ -236,8 +267,8 @@ async function generateContent(
     try {
       const response = await send(url, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": transport.apiKey },
-        redirect: "error",
+        headers: { "content-type": "application/json", "x-goog-api-key": transport.apiKey.revealForProviderRequest() },
+        redirect: "manual",
         signal: controller.signal,
         body: JSON.stringify(requestBody),
       });

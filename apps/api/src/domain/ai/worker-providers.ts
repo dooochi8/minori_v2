@@ -13,12 +13,15 @@ import {
   parseNurieInput,
   parseSeisakuInput,
   parseYourokuInput,
+  type AiKeyProvider,
   type Core6FeatureId,
 } from "@minori/contracts";
 
+import { ProviderApiKey } from "../ai-keys/encryption.js";
 import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js";
-import { createGeminiImageAdapter, isUsableGeminiApiKey, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
+import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
 import type { ProviderAdapter, ProviderCapability } from "./provider.js";
+import { isWorkerProviderId, type WORKER_PROVIDER_KEYS, type WorkerProviderId } from "./provider-keys.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
 
 export interface WorkerFeatureCharge {
@@ -97,31 +100,37 @@ export interface WorkerProviderTarget {
 
 export interface WorkerProviderEnvironment {
   readonly appEnvironment: string;
-  readonly geminiApiKey: string | undefined;
   readonly imageStorage: boolean;
 }
 
-export interface WorkerProvider {
-  readonly createAdapter: (target: WorkerProviderTarget) => ProviderAdapter;
+interface PricedProvider {
   readonly quote: (target: WorkerProviderTarget) => ProviderCostQuote;
 }
 
-type WorkerProvidersByCapability = Partial<Record<ProviderCapability, WorkerProvider>>;
+interface KeylessWorkerProvider extends PricedProvider {
+  readonly keyProvider: null;
+  readonly createAdapter: (target: WorkerProviderTarget) => ProviderAdapter;
+}
 
-interface WorkerProviderDefinition {
+interface KeyedWorkerProvider<Key extends AiKeyProvider = AiKeyProvider> extends PricedProvider {
+  readonly keyProvider: Key;
+  readonly createAdapter: (target: WorkerProviderTarget, apiKey: ProviderApiKey) => ProviderAdapter;
+}
+
+export type WorkerProvider = KeylessWorkerProvider | KeyedWorkerProvider;
+
+type WorkerProviderFor<Key extends AiKeyProvider | null> = Key extends AiKeyProvider ? KeyedWorkerProvider<Key> : KeylessWorkerProvider;
+
+interface WorkerProviderDefinition<Provider extends WorkerProvider = WorkerProvider> {
   readonly appEnvironments: readonly string[];
-  readonly configure: (environment: WorkerProviderEnvironment) => WorkerProvidersByCapability;
+  readonly configure: (environment: WorkerProviderEnvironment) => Partial<Record<ProviderCapability, Provider>>;
 }
 
 const GEMINI_IMAGE_TIMEOUT_MS = 90_000;
 const SYNTHETIC_TEXT_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set(["text"]);
 
-function geminiImageProvider(apiKey: string, send: GeminiImageAdapterOptions["fetch"], quote: WorkerProvider["quote"]): WorkerProvider {
-  return {
-    createAdapter: ({ providerId, modelId }) =>
-      createGeminiImageAdapter({ providerId, apiKey, modelId, fetch: send, timeoutMs: GEMINI_IMAGE_TIMEOUT_MS }),
-    quote,
-  };
+function geminiImageAdapter({ providerId, modelId }: WorkerProviderTarget, apiKey: ProviderApiKey, send: GeminiImageAdapterOptions["fetch"]): ProviderAdapter {
+  return createGeminiImageAdapter({ providerId, apiKey, modelId, fetch: send, timeoutMs: GEMINI_IMAGE_TIMEOUT_MS });
 }
 
 function syntheticQuote({ providerId, modelId }: WorkerProviderTarget): ProviderCostQuote {
@@ -152,7 +161,8 @@ function geminiImageMaxQuote({ providerId, modelId }: WorkerProviderTarget): Pro
   });
 }
 
-const SYNTHETIC_TEXT: WorkerProvider = {
+const SYNTHETIC_TEXT: KeylessWorkerProvider = {
+  keyProvider: null,
   createAdapter: ({ featureId, providerId, modelId }) => ({
     id: providerId,
     modelId,
@@ -171,8 +181,18 @@ const SYNTHETIC_TEXT: WorkerProvider = {
   quote: syntheticQuote,
 };
 
-const SYNTHETIC_GEMINI_API_KEY = "synthetic";
-const SYNTHETIC_IMAGE = geminiImageProvider(SYNTHETIC_GEMINI_API_KEY, syntheticGeminiImageFetch, syntheticQuote);
+const SYNTHETIC_API_KEY = new ProviderApiKey("synthetic");
+const SYNTHETIC_IMAGE: KeylessWorkerProvider = {
+  keyProvider: null,
+  createAdapter: (target) => geminiImageAdapter(target, SYNTHETIC_API_KEY, syntheticGeminiImageFetch),
+  quote: syntheticQuote,
+};
+
+const GEMINI_IMAGE: KeyedWorkerProvider<"google"> = {
+  keyProvider: "google",
+  createAdapter: (target, apiKey) => geminiImageAdapter(target, apiKey, (url, init) => fetch(url, init)),
+  quote: geminiImageMaxQuote,
+};
 
 export const SYNTHETIC_PROVIDER_ID = "synthetic";
 
@@ -204,27 +224,25 @@ export function syntheticWorkerFeatureSettings(featureId: WorkerFeatureId): Synt
   };
 }
 
-const WORKER_PROVIDERS: ReadonlyMap<string, WorkerProviderDefinition> = new Map([
-  [SYNTHETIC_PROVIDER_ID, {
+const WORKER_PROVIDERS: { readonly [Id in WorkerProviderId]: WorkerProviderDefinition<WorkerProviderFor<(typeof WORKER_PROVIDER_KEYS)[Id]>> } = {
+  synthetic: {
     appEnvironments: ["development"],
     configure: ({ imageStorage }) => (imageStorage ? { text: SYNTHETIC_TEXT, image: SYNTHETIC_IMAGE } : { text: SYNTHETIC_TEXT }),
-  }],
-  ["gemini", {
+  },
+  gemini: {
     appEnvironments: ["development"],
-    configure: ({ geminiApiKey, imageStorage }) =>
-      imageStorage && isUsableGeminiApiKey(geminiApiKey)
-        ? { image: geminiImageProvider(geminiApiKey, (url, init) => fetch(url, init), geminiImageMaxQuote) }
-        : {},
-  }],
-]);
+    configure: ({ imageStorage }) => (imageStorage ? { image: GEMINI_IMAGE } : {}),
+  },
+};
 
 export type WorkerProviderResolver = (providerId: unknown, featureId: WorkerFeatureId) => WorkerProvider | undefined;
 
 export function createWorkerProviderResolver(environment: WorkerProviderEnvironment): WorkerProviderResolver {
-  const configured = new Map<string, WorkerProvidersByCapability>();
-  for (const [providerId, definition] of WORKER_PROVIDERS) {
-    if (definition.appEnvironments.includes(environment.appEnvironment)) configured.set(providerId, definition.configure(environment));
-  }
-  return (providerId, featureId) =>
-    typeof providerId === "string" ? configured.get(providerId)?.[WORKER_FEATURES[featureId].capability] : undefined;
+  return (providerId, featureId) => {
+    if (!isWorkerProviderId(providerId)) return undefined;
+    const definition: WorkerProviderDefinition = WORKER_PROVIDERS[providerId];
+    return definition.appEnvironments.includes(environment.appEnvironment)
+      ? definition.configure(environment)[WORKER_FEATURES[featureId].capability]
+      : undefined;
+  };
 }

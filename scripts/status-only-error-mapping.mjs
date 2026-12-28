@@ -312,6 +312,6 @@ const EXPLANATIONS = {
 
 export function explainStatusOnlyErrorMapping(found) {
   return `${found.file}:${found.line} ${EXPLANATIONS[found.kind](found)}。` +
-    `API は ${CODED_REJECTION_STATUSES.join("・")} を複数の code で返す（例: 同意の門の後ろの /api/v1 の 403 は CONSENT_REQUIRED、受付の 403 は AI_FEATURE_SUSPENDED・EXTERNAL_AI_CONSENT_REQUIRED）。` +
+    `API は ${CODED_REJECTION_STATUSES.join("・")} を複数の code で返す（例: 同意の門の後ろの /api/v1 の 403 は CONSENT_REQUIRED、受付の 403 は AI_FEATURE_SUSPENDED・EXTERNAL_AI_CONSENT_REQUIRED・ORGANIZATION_AI_KEY_UNAVAILABLE）。` +
     "本文の code を readRejectionCode（apps/client/app/api-mutation.ts）で読み、その status の分岐の中で code ごとに扱いを分ける。残りを status で受ける前に、その API がその status で返す code をすべて確かめる";
 }

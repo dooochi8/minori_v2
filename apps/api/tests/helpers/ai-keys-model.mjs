@@ -4,11 +4,14 @@ import { DatabaseSync } from "node:sqlite";
 import { planReapply } from "../../../../scripts/recovery-reapply.mjs";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../../dist/domain/session-deadlines.js";
 import {
+  claimAiKeyPermissionCheck,
+  clearAiKeyFailure,
   commitAiKeyDeletion,
   commitAiKeyRecheck,
   commitAiKeyReencryption,
   commitAiKeyRegistration,
   recordAiKeyFailure,
+  usableAiKeyGuardStatement,
 } from "../../dist/domain/ai-keys/credentials.js";
 
 const DRIZZLE = new URL("../../../../packages/db/drizzle/", import.meta.url);
@@ -113,6 +116,7 @@ function readStamps(database) {
     registeredAtMs: row.registered_at_ms,
     confirmedAtMs: row.confirmed_at_ms,
     lastFailure: row.last_failure_kind === null ? null : { kind: row.last_failure_kind, atMs: row.last_failure_at_ms },
+    permissionCheckedAtMs: row.permission_checked_at_ms,
   }));
 }
 
@@ -133,6 +137,23 @@ const COMMITS = {
   failure: async (database, { id, kind }) => {
     await recordAiKeyFailure(database, { credentialId: id, kind, nowEpochMs: NOW });
     return null;
+  },
+  success: async (database, { id, startedAtMs }) => {
+    await clearAiKeyFailure(database, { credentialId: id, startedAtMs });
+    return null;
+  },
+  permission: (database, { id }) => claimAiKeyPermissionCheck(database, { credentialId: id, nowEpochMs: NOW, minimumIntervalMs: 1 }),
+  accept: async (database) => {
+    try {
+      await database.batch([
+        usableAiKeyGuardStatement(database, "accept", { organizationId: GARDEN, provider: PROVIDER }),
+        database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind("accept"),
+      ]);
+      return true;
+    } catch (error) {
+      if (error.message.includes("ai_dispatch_transaction_guards")) return false;
+      throw error;
+    }
   },
   reencrypt: (database, { id }) => commitAiKeyReencryption(database, { credentialId: id, fromKeyVersion: 1, sealed: { ...sealedFor(id), keyVersion: 2 } }),
 };
@@ -181,12 +202,12 @@ const audit = (action, id, { actor = ACTOR.userId, outcome } = {}) => ({
 
 export function expectedCommit(world, operation) {
   const { row } = world;
-  const stamps = { registeredAtMs: LOADED, confirmedAtMs: LOADED, lastFailure: LOADED_FAILURE };
-  const refused = { applied: operation.type === "failure" ? null : false, row, stamps: row === null ? [] : [stamps], audits: [], othersChanged: false };
+  const stamps = { registeredAtMs: LOADED, confirmedAtMs: LOADED, lastFailure: LOADED_FAILURE, permissionCheckedAtMs: null };
+  const refused = { applied: ["failure", "success"].includes(operation.type) ? null : false, row, stamps: row === null ? [] : [stamps], audits: [], othersChanged: false };
   if (operation.type === "register") {
     if (!mayWrite(world, operation.type) || !slotHolds(row, operation.expected)) return refused;
     const id = operation.newId;
-    return { ...refused, applied: true, row: { id, status: "usable", stateVersion: 1, keyVersion: operation.keyVersion, sealedId: id }, stamps: [{ registeredAtMs: NOW, confirmedAtMs: NOW, lastFailure: null }], audits: [audit(row === null ? "registered" : "replaced", id)] };
+    return { ...refused, applied: true, row: { id, status: "usable", stateVersion: 1, keyVersion: operation.keyVersion, sealedId: id }, stamps: [{ registeredAtMs: NOW, confirmedAtMs: NOW, lastFailure: null, permissionCheckedAtMs: null }], audits: [audit(row === null ? "registered" : "replaced", id)] };
   }
   if (operation.type === "recheck") {
     if (!mayWrite(world, operation.type) || !slotHolds(row, operation.expected)) return refused;
@@ -199,10 +220,18 @@ export function expectedCommit(world, operation) {
     return { ...refused, applied: true, row: null, stamps: [], audits: [audit("deleted", row.id)] };
   }
   if (operation.type === "failure") {
-    if (row?.id !== operation.id) return refused;
+    if (row?.id !== operation.id || (row.status !== "usable" && operation.kind !== "key_rejected")) return refused;
     const failed = { ...refused, stamps: [{ ...stamps, lastFailure: { kind: operation.kind, atMs: NOW } }] };
     if (operation.kind !== "key_rejected") return failed;
     return { ...failed, row: { ...row, status: "needs_check", stateVersion: row.stateVersion + 1 }, audits: row.status === "usable" ? [audit("marked_needs_check", row.id, { actor: null })] : [] };
+  }
+  if (operation.type === "accept") return { ...refused, applied: row?.status === "usable" };
+  if (operation.type === "success") {
+    const clears = row?.id === operation.id && row.status === "usable" && LOADED_FAILURE.atMs < operation.startedAtMs;
+    return clears ? { ...refused, stamps: [{ ...stamps, lastFailure: null }] } : refused;
+  }
+  if (operation.type === "permission") {
+    return row?.id === operation.id && row.status === "usable" ? { ...refused, applied: true, stamps: [{ ...stamps, permissionCheckedAtMs: NOW }] } : refused;
   }
   if (row?.id !== operation.id || row.keyVersion !== 1) return refused;
   return { ...refused, applied: true, row: { ...row, keyVersion: 2 } };
@@ -249,6 +278,7 @@ function violations(state, operation, result, startStatus) {
     found.push("始めた後に変わった行へ古い確認の結果を書いた");
   }
   if (operation.type === "remove" && result.applied && row?.id !== operation.expected.credentialId) found.push("無い行の削除を成功にした");
+  if (operation.type === "accept" && result.applied && row?.status !== "usable") found.push("使えないキーの園で受け付けた");
   if (operation.type === "failure" && changed && row?.id !== operation.id) found.push("古いキーの遅れた失敗が今のキーを変えた");
   if (result.row !== null && result.row.sealedId !== result.row.id) found.push("別の行の暗号文が入った");
   return found;
@@ -278,12 +308,15 @@ function commitOperations(state, limits) {
     ...(roomForVersion ? [{ type: "failure", id, kind: "key_rejected" }] : []),
     { type: "failure", id, kind: "billing_blocked" },
     { type: "reencrypt", id },
+    { type: "success", id, startedAtMs: LOADED },
+    { type: "success", id, startedAtMs: LOADED_FAILURE.atMs },
+    { type: "permission", id },
   ]);
-  return [...ticketed, ...late.map((operation) => ({ operation, startStatus: null, ticketIndex: -1 }))];
+  return [...ticketed, ...[...late, { type: "accept" }].map((operation) => ({ operation, startStatus: null, ticketIndex: -1 }))];
 }
 
-function describeOperation({ type, expected, outcome, id, kind, keyVersion }) {
-  return [type, keyVersion === undefined ? undefined : `版${keyVersion}`, outcome, kind, id ?? expected?.credentialId].filter((part) => part !== undefined).join(" ");
+function describeOperation({ type, expected, outcome, id, kind, keyVersion, startedAtMs }) {
+  return [type, keyVersion === undefined ? undefined : `版${keyVersion}`, outcome, kind, startedAtMs, id ?? expected?.credentialId].filter((part) => part !== undefined).join(" ");
 }
 
 export async function exploreAiKeyStates(machine, { compareWithReference = false, limits = QUICK_LIMITS } = {}) {
@@ -329,4 +362,92 @@ export async function exploreAiKeyStates(machine, { compareWithReference = false
     }
   }
   return { violation: null, states: parents.size, transitions };
+}
+
+const USE_KEY = "key-use";
+const USE_CLOCK_END = 7;
+const USE_CHECK_INTERVAL = 2;
+const USE_FAILURES = ["billing_blocked", "permission_denied", "key_rejected"];
+const timeAt = (tick) => tick === null ? null : NOW + tick;
+
+function loadUse(database, { status, failure, checkedAt }) {
+  database.exec("DELETE FROM organization_ai_credentials; DELETE FROM audit_logs;");
+  insertCredential(database, { id: USE_KEY, status });
+  database.prepare("UPDATE organization_ai_credentials SET last_failure_kind = ?, last_failure_at_ms = ?, permission_checked_at_ms = ?")
+    .run(failure?.kind ?? null, timeAt(failure?.at ?? null), timeAt(checkedAt));
+}
+
+function expectedStatus(state, operation) {
+  if (operation.type === "recover") return "usable";
+  return operation.type === "failure" && operation.kind === "key_rejected" ? "needs_check" : state.stored.status;
+}
+
+function readUse(database) {
+  const [row] = garden(database);
+  return {
+    status: row.status,
+    failure: row.last_failure_kind === null ? null : { kind: row.last_failure_kind, at: row.last_failure_at_ms - NOW },
+    checkedAt: row.permission_checked_at_ms === null ? null : row.permission_checked_at_ms - NOW,
+  };
+}
+
+const USE_OPERATIONS = {
+  failure: (database, { kind }, now) => recordAiKeyFailure(database, { credentialId: USE_KEY, kind, nowEpochMs: timeAt(now) }),
+  success: (database, { startedAt }) => clearAiKeyFailure(database, { credentialId: USE_KEY, startedAtMs: timeAt(startedAt) }),
+  recover: (database, _operation, now) => commitAiKeyRecheck(database, {
+    actor: ACTOR, provider: PROVIDER, expected: { credentialId: USE_KEY, stateVersion: 1 }, outcome: "confirmed", nowEpochMs: timeAt(now),
+  }),
+  check: (database, _operation, now) => claimAiKeyPermissionCheck(database, { credentialId: USE_KEY, nowEpochMs: timeAt(now), minimumIntervalMs: USE_CHECK_INTERVAL }),
+};
+
+function expectedFailure({ stored: { status }, shown }, operation, now) {
+  if (operation.type === "failure" && (status === "usable" || operation.kind === "key_rejected")) return { kind: operation.kind, at: now };
+  if (operation.type === "success" && status === "usable" && shown !== null && shown.at < operation.startedAt) return null;
+  return shown;
+}
+
+function findUseViolation(state, operation, granted, stored, shown) {
+  if (stored.status !== expectedStatus(state, operation)) return "使える・要確認が、起きたことと合わない";
+  if (granted && state.stored.status !== "usable") return "要確認のキーを確かめ直した";
+  if (granted && state.grantedAt !== null && state.now - state.grantedAt < USE_CHECK_INTERVAL) return "間隔を空けずに確かめ直した";
+  if (operation.type === "check" && !granted && state.stored.status === "usable" && (state.grantedAt === null || state.now - state.grantedAt >= USE_CHECK_INTERVAL)) return "間隔が空いたのに確かめ直さない";
+  return JSON.stringify(stored.failure) === JSON.stringify(shown) ? null : "表示する失敗が、最後に起きた失敗と違う";
+}
+
+export async function exploreAiKeyUse({ rewriteSql = (text) => text } = {}) {
+  const database = migratedDatabase();
+  database.prepare("UPDATE session SET expires_at = ?").run(timeAt(USE_CLOCK_END + 1));
+  const d1 = asD1(database, rewriteSql);
+  const initial = { now: 0, stored: { status: "usable", failure: null, checkedAt: null }, shown: null, grantedAt: null };
+  const seen = new Set([JSON.stringify(initial)]);
+  const queue = [{ state: initial, path: [] }];
+  let transitions = 0;
+  for (let index = 0; index < queue.length; index += 1) {
+    const { state, path } = queue[index];
+    const operations = [
+      ...USE_FAILURES.map((kind) => ({ type: "failure", kind })),
+      ...Array.from({ length: state.now + 1 }, (_, startedAt) => ({ type: "success", startedAt })),
+      { type: "check" },
+      ...(state.stored.status === "usable" ? [] : [{ type: "recover" }]),
+    ];
+    const steps = state.now < USE_CLOCK_END ? [{ label: "時間が進む", next: { ...state, now: state.now + 1 } }] : [];
+    for (const operation of operations) {
+      loadUse(database, state.stored);
+      const granted = await USE_OPERATIONS[operation.type](d1, operation, state.now) === true;
+      const stored = readUse(database);
+      const shown = expectedFailure(state, operation, state.now);
+      const label = `${state.now}: ${Object.values(operation).join(" ")}`;
+      const violation = findUseViolation(state, operation, granted, stored, shown);
+      if (violation !== null) return { violation, path: [...path, label], states: seen.size, transitions };
+      steps.push({ label, next: { ...state, stored, shown, grantedAt: granted ? state.now : state.grantedAt } });
+    }
+    for (const { label, next } of steps) {
+      transitions += 1;
+      const key = JSON.stringify(next);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push({ state: next, path: [...path, label] });
+    }
+  }
+  return { violation: null, states: seen.size, transitions };
 }

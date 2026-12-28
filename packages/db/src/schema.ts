@@ -1501,6 +1501,7 @@ export const organizationAiCredentials = sqliteTable("organization_ai_credential
   paidKeyConfirmedAtMs: integer("paid_key_confirmed_at_ms"),
   lastFailureKind: text("last_failure_kind"),
   lastFailureAtMs: integer("last_failure_at_ms"),
+  permissionCheckedAtMs: integer("permission_checked_at_ms"),
 }, (table) => [
   uniqueIndex("organization_ai_credentials_organization_provider_unique").on(table.organizationId, table.provider),
   index("organization_ai_credentials_key_version_idx").on(table.keyVersion),

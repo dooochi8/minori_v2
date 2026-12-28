@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createTextClient, TextClientError } from "../apps/client/dist/types/app/text-generation/client.js";
 import { decodeTextDraft, encodeTextDraft, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "../packages/contracts/dist/index.js";
+import { textSuspensionMessage } from "../apps/client/dist/types/app/text-generation/hooks.js";
 
 const scope = { featureId: "mail", userId: "text-user", organizationId: "garden-second" };
 const text = JSON.stringify({ subject: "編集件名", body: "未明示保存の本文\n空白も保持  " });
@@ -218,6 +220,18 @@ test("運営が止めた App の 403 は、入力を残す受付拒否として�
     const client = createTextClient(scope, (path, init) => init?.method === "POST" ? response() : f.request(path, init));
     await assert.rejects(client.submit({}, "forbidden-0001"), { code: "forbidden" });
   }
+});
+
+test("園の AI キーが使えない 403 は、入力を残す受付拒否として返し、園長が確かめることを伝える", async () => {
+  const body = { code: ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE };
+  for (const parent of [undefined, "parent-run"]) {
+    const f = fixture();
+    const client = createTextClient(scope, (path, init) => init?.method === "POST" ? Response.json(body, { status: 403 }) : f.request(path, init));
+    await assert.rejects(client.submit({}, "ai-key-0001", parent), (error) => error.reason === "ai_key_unavailable" && !(error instanceof TextClientError));
+  }
+  const rejection = { kind: "suspended_rejected", cause: "ai_key_unavailable" };
+  assert.equal(textSuspensionMessage({ ...rejection, retry: "explicit" }), "この園では、いまこのAI Appを使えません。園長（管理者）がAIの設定を確かめると使えるようになります。入力と編集内容は保持しています。使えるようになってから、生成ボタンで再試行してください。");
+  assert.equal(textSuspensionMessage({ ...rejection, retry: "storage_blocked" }), `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と編集内容は保持しています。送信情報を消去できないため、再送を止めています。`);
 });
 
 test("429だけ・不正本文・上限超過を確定拒否へ変えず受付不明に閉じる", async () => {
