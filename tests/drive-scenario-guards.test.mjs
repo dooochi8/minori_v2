@@ -36,11 +36,11 @@ const rules = [
   },
   {
     id: "unclosed-extra-tab",
-    pattern: /\bnewPage\b|\bwaitForEvent\(\s*["'`](?:page|popup)["'`]/u,
+    pattern: /\bnewPage\b|\b(?:waitForEvent|on|once)\(\s*["'`](?:page|popup)["'`]/u,
     files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== TABS_SUPPORT,
     message: "シナリオで別のタブを直接開いたり待ったりしない。途中で失敗すると、そのタブを閉じる行まで届かない。support/tabs.mjs の withNewTab（自分で開く）か withOpenedTab（リンクなどで開く）を使う（HIRANO-823）",
-    bad: ["  const otherTab = await page.context().newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "    const opened = context.waitForEvent(\"page\");", "const popup = page.waitForEvent('popup');"],
-    good: ["  await withNewTab(page.context(), async (otherTab) => {", "    await withOpenedTab(context, () => link.click(), async (legalPage) => {", "const download = page.waitForEvent(\"download\");", "await renewPageTitle(page);"],
+    bad: ["  const otherTab = await page.context().newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "    const opened = context.waitForEvent(\"page\");", "const popup = page.waitForEvent('popup');", "context.on(\"page\", (tab) => tabs.push(tab));", "page.once(\"popup\", remember);"],
+    good: ["  await withNewTab(page.context(), async (otherTab) => {", "    await withOpenedTab(context, () => link.click(), async (legalPage) => {", "const download = page.waitForEvent(\"download\");", "page.on(\"response\", remember);", "await renewPageTitle(page);"],
   },
 ];
 
