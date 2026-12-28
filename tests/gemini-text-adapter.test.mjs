@@ -197,13 +197,13 @@ test("断られた理由の本文が途中で止まっても、5秒で読むの�
     cancel() { cancelled = true; },
   }), { status: 401 }), { timeoutMs: 30_000 });
   let result;
-  const running = stalled.provider.execute(request).then((value) => { result = value; });
+  void stalled.provider.execute(request).then((value) => { result = value; });
   await started;
   t.mock.timers.tick(4_999);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(result, undefined);
   t.mock.timers.tick(1);
-  await running;
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(result, rejected("forbidden"));
   assert.equal(cancelled, true);
 });
