@@ -7,6 +7,9 @@ import {
   IOS_APP_BUILD_HEADER,
   IOS_APP_VERSION_HEADER,
   MAINTENANCE_CODE,
+  MAINTENANCE_HEADER,
+  MAINTENANCE_HEADER_CLOSED,
+  MAINTENANCE_RETRY_AFTER_SECONDS,
 } from "@minori/contracts";
 import test from "node:test";
 
@@ -126,10 +129,14 @@ test("下限の形が違うときは版に関係なく 503 で止め、health �
 
 test("復旧作業で止めているあいだは、古い版にも更新の案内でなくメンテナンスの 503 を返す", async (t) => {
   const fixture = await createFixture(t, MINIMUM);
-  const maintenance = { ...fixture, bindings: { ...fixture.bindings, MAINTENANCE_MODE: "on" } };
-  const response = await send(maintenance, "/api/auth/get-session", { release: { version: "1.2", build: "29" } });
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).code, MAINTENANCE_CODE);
+  for (const minimum of [MINIMUM, "latest"]) {
+    const maintenance = { ...fixture, bindings: { ...fixture.bindings, IOS_MIN_APP_RELEASE: minimum, MAINTENANCE_MODE: "on" } };
+    const response = await send(maintenance, "/api/auth/get-session", { release: { version: "1.2", build: "29" } });
+    assert.equal(response.status, 503, minimum);
+    assert.equal(response.headers.get(MAINTENANCE_HEADER), MAINTENANCE_HEADER_CLOSED, minimum);
+    assert.equal(response.headers.get("retry-after"), String(MAINTENANCE_RETRY_AFTER_SECONDS), minimum);
+    assert.equal((await response.json()).code, MAINTENANCE_CODE, minimum);
+  }
 });
 
 test("health は下限より古い版にも答える", async (t) => {
