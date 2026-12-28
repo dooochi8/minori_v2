@@ -13,7 +13,7 @@ import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
 const HOURLY = "0 * * * *";
-const RETENTION_TASKS = ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits"];
+const RETENTION_TASKS = ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"];
 const SYNTHETIC_MAIL_CONFIG = JSON.stringify({ mail: {
   providerId: "synthetic", modelId: "synthetic-text", userCreditUnit: "generation_credit",
   reservedUserCredits: 2, reservedProviderCostJpyMicros: 100, userCreditLimit: 100, providerCostJpyMicrosLimit: 100_000,

@@ -7,6 +7,8 @@ import {
   type ProviderResult,
 } from "./provider.js";
 
+export { createClaudeTextAdapter } from "./claude-text-adapter.js";
+export type { ClaudeTextAdapterOptions } from "./claude-text-adapter.js";
 export { createGeminiImageAdapter } from "./gemini-image-adapter.js";
 export type { GeminiImageAdapter, GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
 export { createGeminiTextAdapter } from "./gemini-text-adapter.js";

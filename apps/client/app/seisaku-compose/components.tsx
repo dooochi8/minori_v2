@@ -11,11 +11,12 @@ import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, se
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
+import { GardenAiKeyBlock } from "../ai-keys/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createSeisakuCopyController } from "./model";
@@ -53,19 +54,21 @@ export function SeisakuComposeForm({
   onUnauthorized,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly userId: string;
   readonly onUnauthorized: () => void;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [sourceMaterials, setSourceMaterials] = useState("");
   const [targetAge, setTargetAge] = useState("");
   const [season, setSeason] = useState("");
   const [editor, setEditor] = useState(createSeisakuEditor);
   const draft = editor.draft;
-  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized, requestRejection: "keep_input",
+  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "seisaku"), onAiKeyUnavailable: onRecheckGardens, userId, onUnauthorized, requestRejection: "keep_input",
     onRunError: (reason) => { if (seisakuAccessDeniedReason(reason)) discardForAccessDenied(); } });
   const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
   const accessDenied = seisakuAccessDenied(generation.state);
@@ -312,6 +315,7 @@ export function SeisakuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenAiKeyBlock gardenState={gardenState} featureId="seisaku" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <section className="compose-card" aria-labelledby="seisaku-input-title">
           <div className="compose-card__heading">

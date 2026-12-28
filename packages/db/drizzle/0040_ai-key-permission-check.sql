@@ -1,0 +1,1 @@
+ALTER TABLE `organization_ai_credentials` ADD `permission_checked_at_ms` integer;

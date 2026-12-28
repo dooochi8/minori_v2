@@ -310,6 +310,41 @@ test("Attempt 2 の追加予約が園の原価上限を超えるときは昇格�
   await assertReconciled(database);
 });
 
+test("Provider が課金なしと示した失敗だけを原価0円で終え、印の無い失敗は見積もりの原価を残す", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const cases = [
+    { key: "rate-limited", answer: { ...MECHANICAL, uncharged: "provider_rejected_request" }, cost: [0, "provider-rejected-request-v1"] },
+    { key: "forbidden", answer: { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }, cost: [0, "provider-rejected-request-v1"] },
+    { key: "invalid-input", answer: { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" }, cost: [0, "local-provider-not-called-v1"] },
+    { key: "unmarked-forbidden", answer: { kind: "permanent_failure", errorCode: "forbidden" }, cost: [40, "escalation-test-v1"] },
+    { key: "unmarked-temporary", answer: MECHANICAL, cost: [40, "escalation-test-v1"] },
+    { key: "refused", answer: { kind: "refused", refusalCode: "provider_refusal" }, cost: [40, "escalation-test-v1"] },
+  ];
+  const scripts = new Map();
+  for (const scenario of cases) {
+    scenario.runId = await acceptRun(repository, scenario);
+    scripts.set(scenario.runId, [scenario.answer]);
+  }
+  const report = await runLocalAiDispatchWorker(workerOptions(database, scripts, [], { fallback: () => null }));
+  assert.equal(report.counts.failed, cases.length, JSON.stringify(report));
+  for (const { key, runId, cost } of cases) {
+    const { results } = await database.prepare("SELECT jpy_cost_micros, pricing_version FROM usage_ledger WHERE run_id = ?1 AND kind = 'provider_cost'").bind(runId).all();
+    assert.deepEqual(results.map((row) => [row.jpy_cost_micros, row.pricing_version]), [cost], key);
+    assert.equal((await runState(database, runId)).reservation_status, "released", key);
+  }
+  await assertReconciled(database);
+});
+
+test("課金なしで断られた Attempt 1 から昇格しても、台帳は Attempt 1 を0円、Attempt 2 を見積もりで分けて残す", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const runId = await acceptRun(repository, { key: "uncharged-escalation" });
+  const scripts = new Map([[runId, [{ ...MECHANICAL, uncharged: "provider_rejected_request" }, SUCCESS]]]);
+  const report = await runLocalAiDispatchWorker(workerOptions(database, scripts, []));
+  assert.equal(report.counts.completed, 1, JSON.stringify(report));
+  assert.deepEqual((await providerLedger(database, runId)).map((row) => [row.attempt_number, row.jpy_cost_micros]), [[1, 0], [2, 250]]);
+  await assertReconciled(database);
+});
+
 test("Attempt 2 の行き先が無い、または Attempt 1 の原価が不明なときは昇格しない", async (t) => {
   const { database, repository } = await createFixture(t);
   const noFallback = await acceptRun(repository, { key: "no-fallback" });

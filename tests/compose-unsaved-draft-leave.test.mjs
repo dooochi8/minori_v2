@@ -19,7 +19,7 @@ const USER = "user-1";
 const GARDEN = "garden-1";
 const RUN = "run-1";
 const ARTIFACT = "artifact-1";
-const ORGANIZATIONS = { userId: USER, organizations: [{ id: GARDEN, name: "ひまわり園", slug: GARDEN, role: "owner", suspendedFeatureIds: [] }] };
+const ORGANIZATIONS = { userId: USER, organizations: [{ id: GARDEN, name: "ひまわり園", slug: GARDEN, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }] };
 const SCREENS = [
   { featureId: "mail", draft: contracts.MAIL_REPLY_FIXTURES[0].draft, field: "本文" },
   { featureId: "seisaku", draft: contracts.SEISAKU_FIXTURES[0].draft, field: "ねらい" },

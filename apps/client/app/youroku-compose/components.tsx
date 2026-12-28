@@ -7,11 +7,12 @@ import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuI
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
+import { GardenAiKeyBlock } from "../ai-keys/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft, yourokuOversizedField } from "./model";
@@ -50,12 +51,14 @@ export function YourokuComposeForm({
   onUnauthorized,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly userId: string;
   readonly onUnauthorized: () => void;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [grade, setGrade] = useState("");
   const [episode, setEpisode] = useState("");
@@ -81,6 +84,8 @@ export function YourokuComposeForm({
   const generation = useTextGeneration({
     featureId: "youroku",
     organizationId: gardenState.selectedGardenId,
+    gardenStop: gardenFeatureStop(selectedGarden(gardenState), "youroku"),
+    onAiKeyUnavailable: onRecheckGardens,
     userId,
     requestRejection: "keep_input",
     onUnauthorized: () => {
@@ -213,6 +218,7 @@ export function YourokuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenAiKeyBlock gardenState={gardenState} featureId="youroku" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => event.preventDefault()} noValidate>
         <section className="compose-card" aria-labelledby="youroku-input-title">
           <div className="compose-card__heading">

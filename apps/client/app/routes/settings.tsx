@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { AccountDeletionCard } from "../account-deletion/components";
+import { AiKeySettingsCard } from "../ai-keys/components";
 import { ConsentSettingsCard } from "../consent/components";
 import { ExternalAiConsentSettingsCard } from "../consent/external-ai";
 import { RetentionSettingsCard } from "../retention/components";
@@ -8,7 +9,7 @@ import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
-import { canManageAnyGarden, selectedOwnedGarden } from "../garden-model";
+import { canManageAnyGarden, selectedManagedGarden, selectedOwnedGarden } from "../garden-model";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 export function meta() {
@@ -37,6 +38,7 @@ export default function Settings() {
   }
   const gardenState = gardens.state;
   const ownedGarden = selectedOwnedGarden(gardenState);
+  const managedGarden = selectedManagedGarden(gardenState);
 
   return (
     <AppFrame
@@ -51,6 +53,10 @@ export default function Settings() {
       </header>
 
       <div className="settings-grid">
+        {managedGarden ? (
+          <AiKeySettingsCard key={`ai-keys:${managedGarden.id}`} organizationId={managedGarden.id} gardenName={managedGarden.name}
+            accountEmail={session.state.session.user.email} onSessionRecheck={session.refresh} />
+        ) : null}
         {canManageAnyGarden(gardenState) ? (
           <section className="settings-card" aria-labelledby="usage-settings-title">
             <div>

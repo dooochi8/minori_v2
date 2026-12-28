@@ -82,6 +82,8 @@ test("API設定はローカル専用で、run の Web origin だけを信頼し�
   assert.equal(config.main, "/repo/.artifacts/verify-app/r1/state/local-entry.mjs");
   assert.deepEqual(development.secrets.required, ["AUTH_SECRET", "VERIFY_APP_D1_TOKEN"]);
   assert.deepEqual(original.env.development.secrets.required, ["AUTH_SECRET"]);
+  const synthetic = localApiConfig(original, { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", entry: "/repo/entry.mjs", synthetic: true, root: "/repo" });
+  assert.deepEqual(synthetic.env.development.secrets.required, ["AUTH_SECRET", "VERIFY_APP_D1_TOKEN", "AI_KEY_ENCRYPTION_KEY_V1"], "園の API キーの登録は、外部へ出ない合成モードでだけ開く");
   assert.equal("VERIFY_APP_D1_TOKEN" in development.vars, false);
   assert.throws(() => localApiConfig(original, { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", root: "/repo" }), /entry/u);
   assert.equal(development.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:15174");
@@ -480,7 +482,9 @@ test("合成モードの入口は構文が正しく、外部へ送らず、deplo
   const source = localEntrySource({ synthetic: true, root: "/repo" });
   await assertEntrySyntax(source);
   assert.match(source, /import \{ createWorker \} from "\/repo\/apps\/api\/src\/index\.ts"/u);
-  assert.match(source, /export default withVerifyAppD1\(createWorker\(/u);
+  assert.match(source, /const worker = createWorker\(\{ outbox \}, \(\) => "outbox", createLocalAiKeyServices\(\)\);\n/u);
+  assert.match(source, /import \{ createLocalAiKeyServices \} from "\/repo\/scripts\/verify-app-ai-keys\.mjs"/u);
+  assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
   assert.match(source, /sendVerificationEmail/u);
   assert.match(source, /deliverInvitation/u);
   assert.match(source, /verify_app_outbox/u);
@@ -493,7 +497,7 @@ test("--dispatch-hold を付けた合成モードの入口だけが、同じ Wor
   const source = localEntrySource({ synthetic: true, dispatchHold: true, root: "/repo" });
   await assertEntrySyntax(source);
   assert.match(source, /import \{ withDispatchHold \} from "\/repo\/scripts\/dispatch-hold\.mjs";\n/u);
-  assert.match(source, /export default withVerifyAppD1\(withDispatchHold\(createWorker\(\{ outbox \}, \(\) => "outbox"\)\)\);\n$/u);
+  assert.match(source, /export default withVerifyAppD1\(withDispatchHold\(worker\)\);\n$/u);
   assert.doesNotMatch(source, /createApp|Provider|provider|FIXTURES|publishFeatures|aiAcceptance|process\.env/u);
   assert.throws(() => localEntrySource({ synthetic: false, dispatchHold: true, root: "/repo" }), /--dispatch-hold は --synthetic と一緒に使う/u);
 });
