@@ -31,6 +31,10 @@ export type AuthRuntimeOptions =
 
 const TWO_FACTOR_ISSUER = "minori";
 const SESSION_CHECK_PATH = "/get-session";
+const EMAIL_RATE_LIMITED_PATHS = ["/sign-up/email", "/send-verification-email"] as const;
+const UPSTREAM_RATE_LIMIT_EXEMPTIONS = Object.fromEntries(
+  [SESSION_CHECK_PATH, ...EMAIL_RATE_LIMITED_PATHS].map((path) => [path, false as const]),
+);
 
 export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 14;
 export const SESSION_ABSOLUTE_SECONDS = 60 * 60 * 24 * 30;
@@ -80,7 +84,7 @@ export function createAuthRuntime(
         ? [bindings.AUTH_TRUSTED_ORIGIN]
         : [],
     advanced: { ipAddress: { ipAddressHeaders: [TRUSTED_SOURCE_HEADER] } },
-    rateLimit: { customRules: { [SESSION_CHECK_PATH]: false } },
+    rateLimit: { enabled: true, customRules: UPSTREAM_RATE_LIMIT_EXEMPTIONS },
     emailAndPassword: {
       enabled: true,
       autoSignIn: false,
