@@ -7,10 +7,10 @@
 ## 使い方
 
 ```bash
-pnpm install --frozen-lockfile && pnpm typegen     # リポジトリ側の準備
-pnpm --dir tools/mutation install --frozen-lockfile # 道具を入れる（初回だけ）
+pnpm install --frozen-lockfile && pnpm typegen && pnpm exec tsc -b   # リポジトリ側の準備
+pnpm --dir tools/mutation install --frozen-lockfile                  # 道具を入れる（初回だけ）
 
-pnpm --dir tools/mutation mutate                    # 権限の判定。1分弱、変更がなければ約1秒
+pnpm --dir tools/mutation mutate                                     # 権限の判定。1分弱、変更がなければ約1秒
 pnpm --dir tools/mutation mutate --include apps/api/src/domain/usage/index.ts
 ```
 
@@ -26,7 +26,7 @@ pnpm --dir tools/mutation mutate --include apps/api/src/domain/usage/index.ts
 
 - 試験を足すときは、書き換えに合わせず、呼び出し側から見える約束を書く。エラーの文言だけの書き換えのように、守る約束がないものは残してよい。点数は目標にしない。
 - どんな入力でも結果が変わらない書き換えだけを、`pnpm --dir tools/mutation accept <id> --reason "変わらない理由"` で `mutator.accepted.json` に受理する。`id` は `mutation.json` にある。
-- `mutator.config.mjs` の `critical` に書いたファイルは、試験も受理もない書き換えが1つでも残ると終了コード 2 で終わる。
+- `mutator.config.mjs` の `critical` に書いたファイルは、試験も受理もない書き換えや、時間切れで調べ残した書き換えが1つでもあると終了コード 2 で終わる。
 
 ## 対象を広げるとき
 
@@ -36,6 +36,7 @@ pnpm --dir tools/mutation mutate --include apps/api/src/domain/usage/index.ts
 
 - `t.mock`・`t.test`・`after` を使う試験は、そのままでは失敗する。
 - Vitest は `NODE_ENV=test` と `TEST` を入れる。better-auth はこれを見て試験用の動きに変わるので、認証を通す試験では消す。
+- `@minori/contracts` のようなパッケージ名の import は、元の `src` ではなくビルド済みの `dist` を読む。`packages/*` を対象にすると書き換えが届かない。
 - client の試験は、react-router が二重に読み込まれて失敗する。
 - 子プロセスで動くコードには、書き換えが届かない。
 
