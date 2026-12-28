@@ -76,9 +76,9 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 
 操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記する。別のタブは [`support/tabs.mjs`](../scenarios/support/tabs.mjs) の `withNewTab`（自分で開く）か `withOpenedTab`（リンクなどで開く）を使う。どちらも、開いた後の処理が失敗してもタブを閉じる。直接開く・待つ形は `tests/drive-scenario-guards.test.mjs` が止めるが、`window.open`、`context.pages()`、改行をはさむ呼び出しは見ない。
 
-シナリオを書く時に2回以上繰り返したミスは次の2つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#書き方)）。
+シナリオを書く時に2回以上繰り返したミスは次の2つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#スキルに書くとき)）。
 
-- **保存の完了は、保存が終わったときだけ出る表示か応答で待つ。** 保存中にも同じ値になる属性（`aria-disabled` など）では待たない。保存した値を API で読む前と、次の操作の前が当たる。根拠 #402・#413: home-favorites が保存の途中で値を読み、保存中の `aria-disabled` を完了と見なして、CI で2回落ちた。
+- **保存の完了は、保存が終わったときだけ出る表示か応答で待つ。** 保存中にも同じ値になる状態（並べ替えの端でも保存中でも `aria-disabled="true"` になる、など）では待たない。保存した値を API で読む前と、次の操作の前が当たる。根拠 #402・#413: home-favorites が保存の途中で値を読み、保存中の `aria-disabled` を完了と見なして、CI で2回落ちた（`requestfinished` と `finished()` の待ちは `scripts/drive-response-body.mjs` が止める）。
 - **位置・大きさを測る前に、[`support/motion.mjs`](../scenarios/support/motion.mjs) の `settleMotion` で動きの終わりを待つ。** 根拠 #408・#480: 入りの動きの途中の寸法を測る形で出し、#480 は録画のときだけ1回落ちた。
 
 ## Evidence
