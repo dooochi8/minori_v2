@@ -500,6 +500,8 @@ const REVIEWED_INPUTS = Object.freeze([
   "scripts/acceptance-plan.mjs --criteria",
   "scripts/bootstrap-owner.mjs --config",
   "scripts/bootstrap-owner.mjs --persist-to",
+  "scripts/branch-coverage.mjs --raw",
+  "scripts/changed-branches.mjs --records",
   "scripts/core6-eval/cli.mjs dataset.json",
   "scripts/core6-eval/cli.mjs review.json",
   "scripts/fuzz-release.mjs 反例と検索結果の JSON",

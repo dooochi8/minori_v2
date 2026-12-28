@@ -48,3 +48,7 @@ export function declarations(body) {
     return [line.slice(0, index).trim(), line.slice(index + 1).trim()];
   });
 }
+
+export const KEYFRAMES = "@keyframes ";
+
+export const isKeyframe = (rule) => rule.conditions.some((condition) => condition.startsWith(KEYFRAMES));

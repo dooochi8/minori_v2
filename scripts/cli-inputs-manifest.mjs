@@ -1,6 +1,7 @@
 import path from "node:path";
 import { isRecord } from "../packages/contracts/src/record.ts";
 import { FLAG, comparedFlags, mentionedFlags, stringOptions } from "./cli-arguments.mjs";
+import { isText } from "./text-value.mjs";
 
 export const manifestFile = "scripts/cli-inputs.json";
 export const readerModule = "scripts/cli-input.mjs";
@@ -10,7 +11,6 @@ const ENTRY_KINDS = Object.freeze(["inputs", "none", "exempt"]);
 const ENTRY_KEYS = new Set([...ENTRY_KINDS, "flags"]);
 const INPUT_KEYS = new Set(["argument", "note", "label", "argv", "fixture", "prepare"]);
 
-const isText = (value) => typeof value === "string" && value.trim() !== "";
 const isRelative = (name) => isText(name) && !path.isAbsolute(name) && !name.split("/").includes("..");
 const isFileMap = (value) => isRecord(value) && Object.keys(value).length > 0 && Object.entries(value).every(([name, content]) => isRelative(name) && typeof content === "string");
 

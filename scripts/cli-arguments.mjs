@@ -1,6 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
-import { constInitializer, isTextLiteral, memberName, moduleBindings, parseScript, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { constInitializer, isTextLiteral, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 export const FLAG = /^--[a-z][a-z0-9-]*$/u;
 const PROCESS_MODULES = new Set(["process", "node:process"]);
@@ -13,7 +13,7 @@ const nameOfProperty = ({ name }) => (name && (ts.isIdentifier(name) || ts.isStr
 const isCallTo = (node, text) => ts.isCallExpression(node) && node.arguments.length === 1 && node.expression.getText() === text;
 
 function scriptOf(fileName, sourceText) {
-  const source = parseScript(fileName, sourceText);
+  const source = parseSource(fileName, sourceText);
   return { source, checker: singleFileChecker(source) };
 }
 
@@ -23,7 +23,7 @@ function resolved(node, checker) {
   while (current !== undefined && !seen.has(current)) {
     seen.add(current);
     const next = ts.isIdentifier(current) ? constInitializer(checker, current) : isCallTo(current, "Object.freeze") ? current.arguments[0] : undefined;
-    if (next === undefined) return current;
+    if (next === undefined || next === null) return current;
     current = withoutTransparentWrappers(next);
   }
   return current;
@@ -97,7 +97,7 @@ export function comparedFlags(fileName, sourceText) {
 
 export function mentionedFlags(fileName, sourceText) {
   const flags = new Set();
-  walk(parseScript(fileName, sourceText), (node) => {
+  walk(parseSource(fileName, sourceText), (node) => {
     if (isTextLiteral(node) && FLAG.test(node.text)) flags.add(node.text);
     if (ts.isElementAccessExpression(node) && FLAG.test(`--${memberName(node)}`)) flags.add(`--${memberName(node)}`);
   });
@@ -128,7 +128,7 @@ export const isPythonCli = (sourceText) => PYTHON_CLI.test(sourceText);
 
 export function localImports(fileName, sourceText) {
   const imports = [];
-  walk(parseScript(fileName, sourceText), (node) => {
+  walk(parseSource(fileName, sourceText), (node) => {
     const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
       ? node.moduleSpecifier
       : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined;

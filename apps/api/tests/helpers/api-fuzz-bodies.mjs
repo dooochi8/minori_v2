@@ -7,6 +7,7 @@ const BODY_KEYS = [
   "title", "body", "content", "featureId", "feature", "input", "message", "organizationId", "fileId", "sha256",
   "size", "byteSize", "mimeType", "contentType", "fileName", "version", "status", "reason", "retentionDays",
   "apps", "order", "items", "kind", "type", "expiresAt", "applicantName", "gardenName",
+  "api_key", "expected_credential_id", "paid_key_confirmed",
 ];
 
 export const OVERSIZED_JSON_BYTES = 160 * 1024;

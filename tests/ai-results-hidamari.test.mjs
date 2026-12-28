@@ -109,7 +109,7 @@ test("読み込み済みの行は処理状態を広げて再び見えても現�
 
 test("最初に描いた履歴の行は動きの初期値を持たず、静的な li のまま出る", () => {
   const html = render(createElement(HistoryList, { items: [item("run-1"), item("run-2")], nextCursor: null, loadingMore: false, onLoadMore: () => undefined }));
-  assert.equal(html.match(/<li class="ai-results-history__item">/gu)?.length, 2);
+  assert.equal(html.match(/<li class="ai-results-history__item"[^>]*>/gu)?.length, 2);
   assert.doesNotMatch(html, /style=/u);
 });
 

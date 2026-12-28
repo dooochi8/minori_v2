@@ -86,6 +86,7 @@ export default function Illust() {
               onUnauthorized={session.refresh}
               onSelectGarden={chooseGarden}
               onRefreshGardens={gardens.refresh}
+              onRecheckGardens={gardens.revalidate}
             />
           </ExternalAiConsentGate>
         ) : (

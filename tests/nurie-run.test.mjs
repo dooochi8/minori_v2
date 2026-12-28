@@ -59,7 +59,8 @@ test("ぬりえのRunはモックのPNGを1枚にし、通信も公開もしな�
   assert.equal(calls.length, 0);
   assert.deepEqual(result, { kind: "completed", image: fixture.image });
   assert.equal(watched.calls.length, 1);
-  assert.deepEqual(Object.keys(watched.calls[0]).sort(), ["attemptNumber", "input", "maxOutputTokens", "runId"]);
+  assert.deepEqual(Object.keys(watched.calls[0]).sort(), ["attemptNumber", "input", "maxOutputTokens", "outputSchema", "runId"]);
+  assert.equal(watched.calls[0].outputSchema, null);
   assert.equal(watched.calls[0].runId, "run-nurie-1");
   assert.equal(watched.calls[0].attemptNumber, 1);
   assert.equal(watched.calls[0].maxOutputTokens, ai.NURIE_MAX_OUTPUT_TOKENS);

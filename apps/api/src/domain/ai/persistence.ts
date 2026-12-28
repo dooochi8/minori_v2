@@ -1,6 +1,7 @@
 import type { ConversationRetentionDays } from "@minori/contracts";
 
 import type { DispatchRunOutcome } from "./outcome.js";
+import { requiredAiKeyProvider } from "./provider-keys.js";
 import { createRun, type AiRun } from "./run.js";
 import {
   createD1UsageRepository,
@@ -8,6 +9,7 @@ import {
   type ReserveUsageInput,
   type ReserveUsageResult,
 } from "../usage/repository.js";
+import { costStopGuardStatements, costStopRefuses } from "../usage/cost-lines.js";
 import type {
   CreateUsageReservationInput,
   EscalateUsageEvent,
@@ -17,8 +19,10 @@ import type {
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
+import { isAiKeyUsable, usableAiKeyGuardStatement } from "../ai-keys/credentials.js";
 import { featureAvailableGuardStatement, isFeatureSuspended } from "../feature-suspensions/store.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
+import { isAuthorizationGuardFailure } from "../tenancy/guarded-commit.js";
 import {
   DurableAiRepositoryError,
   assertIdentifier,
@@ -31,13 +35,13 @@ import {
   decodeRun,
   decodeRunInput,
   escalateDispatchStatements,
+  isDispatchGuardFailure,
   escalationSourceEventKey,
   fallbackDispatchKey,
   isIdentifier,
   isProviderRequestId,
   primaryDispatchKey,
   finalizeDispatchStatements,
-  isAuthorizationGuardFailure,
   isCancelledRelease,
   isLeaseActive,
   markDispatchUnknownStatements,
@@ -270,6 +274,7 @@ export interface EscalateDispatchInput extends DispatchLeaseInput {
 export type EscalateDispatchResult =
   | { readonly kind: "escalated"; readonly dispatchKey: string }
   | { readonly kind: "not_authorized" }
+  | { readonly kind: "cost_stopped" }
   | { readonly kind: "not_escalated" };
 
 export interface DurableAiRepositoryOptions {
@@ -338,6 +343,15 @@ export class DurableAiRepository {
 
   async acceptRun(input: DurableRunAcceptanceInput): Promise<DurableRunAcceptance> {
     validateAcceptanceInput(input);
+    try {
+      return await this.#acceptRunOnce(input);
+    } catch (error) {
+      if (!isDispatchGuardFailure(error)) throw error;
+      return this.#acceptRunOnce(input);
+    }
+  }
+
+  async #acceptRunOnce(input: DurableRunAcceptanceInput): Promise<DurableRunAcceptance> {
     const existing = await this.#findIdempotency(input);
     if (existing !== null) return this.#resolveExisting(input, existing);
 
@@ -373,6 +387,10 @@ export class DurableAiRepository {
       },
     };
 
+    const requiredKeyProvider = requiredAiKeyProvider(input.providerId);
+    const requiredKey = requiredKeyProvider === null ? null : { organizationId: input.organizationId, provider: requiredKeyProvider };
+    const costMonth = { organizationId: input.organizationId, periodKey: usageInput.reservation.period.key };
+
     let reservationResult: ReserveUsageResult;
     try {
       reservationResult = await this.#usage.reserveWithAtomicStatements(
@@ -393,6 +411,12 @@ export class DurableAiRepository {
           const featureGuardId = `feature:${run.id}`;
           statements.push(featureAvailableGuardStatement(this.#database, featureGuardId, input.organizationId, input.featureId));
           statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(featureGuardId));
+          if (requiredKey !== null) {
+            const keyGuardId = `ai-key:${run.id}`;
+            statements.push(usableAiKeyGuardStatement(this.#database, keyGuardId, requiredKey));
+            statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(keyGuardId));
+          }
+          statements.push(...costStopGuardStatements(this.#database, input.featureId, costMonth));
           if (input.parentRunId !== undefined) {
             const parentGuardId = `parent:${run.id}`;
             statements.push(this.#database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4 AND feature_id = ?5 AND status IN ('succeeded', 'failed', 'cancelled') AND outcome_kind IS NOT NULL AND (status = 'succeeded' OR settlement_status != 'reconciliation_pending')) THEN 1 ELSE 0 END").bind(parentGuardId, input.parentRunId, input.organizationId, input.userId, input.featureId));
@@ -493,6 +517,12 @@ export class DurableAiRepository {
       if (raced !== null) return this.#resolveExisting(input, raced);
       if (await isFeatureSuspended(this.#database, input.organizationId, input.featureId)) {
         throw new DurableAiRepositoryError("FEATURE_SUSPENDED", "the feature is suspended for the organization");
+      }
+      if (requiredKey !== null && !(await isAiKeyUsable(this.#database, requiredKey))) {
+        throw new DurableAiRepositoryError("ORGANIZATION_AI_KEY_UNAVAILABLE", "the organization has no usable AI key");
+      }
+      if (await costStopRefuses(this.#database, input.featureId, costMonth, usageInput.reservation.reservedProviderCostJpyMicros)) {
+        throw new DurableAiRepositoryError("ORGANIZATION_COST_STOPPED", "the organization reached its monthly stop line");
       }
       throw error;
     }
@@ -961,8 +991,9 @@ export class DurableAiRepository {
       const transition = await this.#usage.applyEventWithAtomicStatements(
         `reservation:${run.id}`,
         commitTimedUsageEvent.event,
-        () =>
-          escalateDispatchStatements(this.#database, {
+        ({ reservation }) => [
+          ...costStopGuardStatements(this.#database, run.featureId, { organizationId: run.organizationId, periodKey: reservation.period.key }),
+          ...escalateDispatchStatements(this.#database, {
             dispatchKey: input.dispatchKey,
             claimToken: input.claimToken,
             now: commitTimedUsageEvent.now(),
@@ -975,18 +1006,28 @@ export class DurableAiRepository {
             fallbackProviderId: input.fallback.providerId,
             fallbackModelId: input.fallback.modelId,
           }),
+        ],
       );
       duplicate = transition.duplicate;
     } catch (error) {
       if (error instanceof UsageRepositoryError && error.code === "QUOTA_EXCEEDED") {
         return { kind: "not_authorized" };
       }
+      if (await this.#costStopRefusesEscalation(run, event)) return { kind: "cost_stopped" };
       throw error;
     }
     if (!duplicate) return { kind: "escalated", dispatchKey: fallbackKey };
     return (await this.#findAttemptByRun(run.id, 2)) === null
       ? { kind: "not_escalated" }
       : { kind: "escalated", dispatchKey: fallbackKey };
+  }
+
+  async #costStopRefusesEscalation(run: AiRun, event: EscalateUsageEvent): Promise<boolean> {
+    if ((await this.#findAttemptByRun(run.id, 2)) !== null) return false;
+    const reservation = await this.#usage.getReservation(`reservation:${run.id}`);
+    if (reservation === null || reservation.status !== "pending") return false;
+    const additionalJpyMicros = event.fallbackProviderCostJpyMicros + event.providerCost.jpyCostMicros - reservation.heldProviderCostJpyMicros;
+    return costStopRefuses(this.#database, run.featureId, { organizationId: run.organizationId, periodKey: reservation.period.key }, additionalJpyMicros);
   }
 
   async reconcileRun(input: ReconcileRunInput): Promise<boolean> {

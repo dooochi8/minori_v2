@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { isRecord } from "../packages/contracts/src/record.ts";
 import { isCli, isPythonCli, localImports } from "./cli-arguments.mjs";
 import { CliInputError, optionalInput, requireInput } from "./cli-input.mjs";
 import { manifestFile, manifestProblems, readerModule } from "./cli-inputs-manifest.mjs";
-import { bindingIdentifiers, constInitializer, isFunctionLike, isTextLiteral, lineOf, memberName, moduleBindings, parseScript, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, constInitializer, isFunctionLike, isTextLiteral, lineOf, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { repositoryRootFromModule } from "./workspace-boundaries.mjs";
 
-export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const repositoryRoot = repositoryRootFromModule(import.meta.url);
 export const USAGE_EXIT = 2;
 const READ_CALLS = new Set([
   "access", "accessSync", "createReadStream", "lstat", "lstatSync", "open", "openSync", "opendir", "opendirSync",
@@ -26,9 +27,6 @@ const TRANSPARENT_CALLS = new Set(["Object.freeze", "Promise.resolve", "Array.fr
 const MUTATING_METHODS = new Set(["push", "unshift", "splice", "set", "add", "fill"]);
 const RECORDING_METHODS = new Set(["push", "unshift", "add"]);
 const PRINTING_CALLEE = /(?:^|\.)(?:(?:console|log|logger)\.\w+|std(?:out|err)\.write|log|warn|info|debug|trace)$/u;
-const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
-const EQUAL = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
-const UNEQUAL = new Set([ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 const NO_CONSTANTS = Object.freeze({ has: () => false });
 const CONTINUES = "何も返さず続ける";
 const THROUGH = Object.freeze({ how: "through" });
@@ -196,7 +194,7 @@ export function isEmptyValue(expression, constants = NO_CONSTANTS) {
   if (ts.isConditionalExpression(node)) return isEmptyValue(node.whenTrue, constants) || isEmptyValue(node.whenFalse, constants);
   if (ts.isNewExpression(node) || ts.isCallExpression(node)) return isEmptyCall(node, constants);
   const operator = operatorOf(node);
-  if (operator === ts.SyntaxKind.CommaToken || LOGICAL.has(operator)) return isEmptyValue(node.right, constants);
+  if (operator === ts.SyntaxKind.CommaToken || SHORT_CIRCUIT_OPERATORS.has(operator)) return isEmptyValue(node.right, constants);
   return ts.isVoidExpression(node) || node.kind === ts.SyntaxKind.NullKeyword || node.kind === ts.SyntaxKind.FalseKeyword;
 }
 
@@ -208,7 +206,7 @@ function missingRules(checker, constants) {
     const node = unwrap(expression);
     if (ts.isIdentifier(node)) {
       const initializer = constInitializer(checker, node);
-      return initializer !== undefined && isMissingCodes(initializer);
+      return initializer !== null && isMissingCodes(initializer);
     }
     if (ts.isNewExpression(node)) return node.expression.getText() === "Set" && node.arguments?.length === 1 && isMissingCodes(node.arguments[0]);
     return ts.isArrayLiteralExpression(node) && node.elements.length > 0 && node.elements.every(isMissingCode);
@@ -222,14 +220,14 @@ function missingRules(checker, constants) {
     }
     if (!ts.isBinaryExpression(node)) return null;
     const operator = operatorOf(node);
-    if (LOGICAL.has(operator)) {
+    if (SHORT_CIRCUIT_OPERATORS.has(operator)) {
       const sides = [missingSide(node.left), missingSide(node.right)];
       const [either, both] = operator === ts.SyntaxKind.AmpersandAmpersandToken ? ["then", "else"] : ["else", "then"];
       return sides.includes(either) ? either : sides.every((side) => side === both) ? both : null;
     }
     const operands = [unwrap(node.left), unwrap(node.right)];
     if (!operands.some(isMissingCode) || !operands.some(isErrorCode)) return null;
-    return EQUAL.has(operator) ? "then" : UNEQUAL.has(operator) ? "else" : null;
+    return EQUALITY_OPERATORS.has(operator) ? "then" : INEQUALITY_OPERATORS.has(operator) ? "else" : null;
   }
 
   function unguardedEmpty(expression) {
@@ -396,7 +394,7 @@ function pathEndings(source, { functions, keyOf }, { missingSide, unguardedEmpty
 
 function isCondition(node) {
   let current = node;
-  while (ts.isParenthesizedExpression(current.parent) || ts.isPrefixUnaryExpression(current.parent) || LOGICAL.has(operatorOf(current.parent))) current = current.parent;
+  while (ts.isParenthesizedExpression(current.parent) || ts.isPrefixUnaryExpression(current.parent) || SHORT_CIRCUIT_OPERATORS.has(operatorOf(current.parent))) current = current.parent;
   const { parent } = current;
   return (ts.isIfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) ? parent.expression === current : (ts.isConditionalExpression(parent) || ts.isForStatement(parent)) && parent.condition === current;
 }
@@ -409,10 +407,10 @@ function existenceRules(checker, { calledKey, callsAny, exists, reads }, flow, c
     if (exists.has(calledKey(node))) return "else";
     if (ts.isIdentifier(node)) {
       const initializer = constInitializer(checker, node);
-      return initializer === undefined ? null : absentSide(initializer);
+      return initializer === null ? null : absentSide(initializer);
     }
     if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) return opposite(absentSide(node.operand));
-    return LOGICAL.has(operatorOf(node)) ? absentSide(node.left) ?? absentSide(node.right) : null;
+    return SHORT_CIRCUIT_OPERATORS.has(operatorOf(node)) ? absentSide(node.left) ?? absentSide(node.right) : null;
   }
 
   function storesRead(statement) {
@@ -474,7 +472,7 @@ function outcomeRules(source, checker, { calledKey, outcomes }) {
 }
 
 export function silentFallbacks(fileName, sourceText) {
-  const source = parseScript(fileName, sourceText);
+  const source = parseSource(fileName, sourceText);
   const checker = singleFileChecker(source);
   const calls = callNames(source);
   const constants = emptyConstants(source, checker);

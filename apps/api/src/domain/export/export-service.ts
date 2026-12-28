@@ -13,12 +13,13 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { isAiFeatureId, type AiFeatureId } from "../ai/feature.js";
-import { authorizationGuardStatement, isAuthorizationGuardFailure, roleGuardStatement } from "../ai/persistence-private.js";
+import { authorizationGuardStatement, roleGuardStatement } from "../ai/persistence-private.js";
 import { settledRun } from "../ai/readable-run.js";
 import { SHARE_SELECT, shareAuthor } from "../content/text-documents.js";
 import { readConversationRetention } from "../retention/conversation-retention.js";
 import { prepareSql, sql, staticSql, type SqlFragment } from "../retention/sql.js";
 import { liveConversationRowAt } from "../retention/visibility.js";
+import { isAuthorizationGuardFailure } from "../tenancy/guarded-commit.js";
 import { TENANT_ACTION_ROLES, type TenantRole } from "../tenancy/policy.js";
 import {
   renderExportDocument,

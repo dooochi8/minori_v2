@@ -84,8 +84,53 @@
       "--remote": "Cloudflare の D1 を使う真偽の引数"
     }
   },
+  "scripts/branch-coverage.mjs": {
+    "inputs": [
+      {
+        "argument": "--raw",
+        "label": "--raw",
+        "argv": [
+          "root",
+          "--raw",
+          "{input}",
+          "--out",
+          "{tmp}/out"
+        ],
+        "fixture": {
+          "name": "v8-coverage",
+          "file": "ディレクトリではない\n"
+        }
+      }
+    ],
+    "flags": {
+      "--out": "記録の書き出し先のディレクトリで、なければ作る",
+      "--shard": "試験の分割の指定（i/n）"
+    }
+  },
   "scripts/build-fonts.mjs": {
     "none": "引数を取らない"
+  },
+  "scripts/changed-branches.mjs": {
+    "inputs": [
+      {
+        "argument": "--records",
+        "label": "--records",
+        "argv": [
+          "--records",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "branch-coverage",
+          "directory": {
+            "root-1-of-1.json": "{\"version\": 1,\n"
+          }
+        }
+      }
+    ],
+    "flags": {
+      "--base": "比べる基点の git の参照",
+      "--require": "記録が要る suite の名前"
+    }
   },
   "scripts/check-history.mjs": {
     "none": "引数を取らない"
@@ -150,6 +195,12 @@
   "scripts/drive-response-body.mjs": {
     "none": "引数を取らない"
   },
+  "scripts/duplicate-helpers.mjs": {
+    "none": "引数は動作の切り替えだけで、読むのは git が列挙したソースと固定の duplicate-helpers-baseline.json",
+    "flags": {
+      "--sync": "記録をそろえる動作の切り替え（真偽の引数）"
+    }
+  },
   "scripts/feature-map.mjs": {
     "none": "引数は --write だけで、パスを取らない",
     "flags": {
@@ -201,7 +252,7 @@
     ]
   },
   "scripts/harness-check.mjs": {
-    "exempt": "dev-base の正本を4つのリポジトリへそのまま配る単体のファイルで、minori_v2 の scripts/cli-input.mjs を import できない。--config の欠落と壊れた JSON は今も終了コード 1 になる。--baseline を明示して欠けていても既定の空の baseline として続ける件は dev-base 側で HIRANO-797 として扱う"
+    "exempt": "dev-base の正本を4つのリポジトリへそのまま配る単体のファイルで、minori_v2 の scripts/cli-input.mjs を import できない。--config の欠落と壊れた JSON、--baseline の欠落と読めない形は、どれも自前の理由を出して終了コード 1 になる（tests/harness-check.test.mjs、HIRANO-797）"
   },
   "scripts/harness-metrics.mjs": {
     "none": "引数は期間・リポジトリ名・ブランチ・出力形式だけで、パスを取らない",
@@ -443,6 +494,9 @@
       "--write": "書き直す動作の切り替え（真偽の引数）"
     }
   },
+  "scripts/sse-recovery.mjs": {
+    "none": "引数は run の ID・ポート・試すパターンの名前・回数・待ち時間だけで、run の記録は verify-app.mjs の readRun が共通の読み取りで読む"
+  },
   "scripts/stack-sync.mjs": {
     "none": "引数はブランチ名と Git の参照だけで、パスを取らない",
     "flags": {
@@ -455,9 +509,8 @@
     }
   },
   "scripts/test-floor.mjs": {
-    "none": "引数は suite 名・件数・実行するテストのコマンドで、読むのは固定の test-floor.json だけ",
+    "none": "引数は suite 名と実行するテストのコマンドで、ファイルを読まない",
     "flags": {
-      "--raise": "件数を書き換える動作の切り替え（suite 名と件数を取る）",
       "--shard": "試験の分割の指定（i/n）"
     }
   },
@@ -534,6 +587,7 @@
       "--axe": "真偽の引数",
       "--base": "比べる基点の git の参照",
       "--device": "端末名（scripts/drive-devices.mjs の名前）",
+      "--dispatch-hold": "真偽の引数",
       "--email": "利用者のメールアドレス",
       "--garden": "園の名前",
       "--help": "使い方を出す真偽の引数",

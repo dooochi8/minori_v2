@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CliInputError, optionalInput, requireInput, unreadableInput } from "./cli-input.mjs";
+import { sha256Hex } from "./sha256.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 export const requirementsRoot = "docs/requirements";
@@ -43,7 +43,7 @@ export async function computeChecksums(root, directory) {
       irregular.push(file);
       continue;
     }
-    sums.push({ file, sha256: createHash("sha256").update(await readFile(absolute)).digest("hex") });
+    sums.push({ file, sha256: sha256Hex(await readFile(absolute)) });
   }
   return { sums, irregular };
 }
