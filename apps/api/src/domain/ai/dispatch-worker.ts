@@ -33,6 +33,7 @@ import {
   type ProviderCapability,
   type ProviderPermanentErrorCode,
   type ProviderResult,
+  type ProviderTokenUsage,
   type UnchargedCause,
 } from "./provider.js";
 import { readCurrentAiDispatchPrincipalState } from "./authorization.js";
@@ -102,7 +103,7 @@ export interface LocalAiDispatchWorkerOptions {
   ) => string | Promise<string>;
   readonly providerCost?:
     | ProviderCostQuote
-    | ((context: LocalDispatchContext) => ProviderCostQuote);
+    | ((context: LocalDispatchContext, usage?: ProviderTokenUsage) => ProviderCostQuote);
   readonly provider:
     | ProviderAdapter
     | ((context: DispatchProviderContext) => DispatchProvider | Promise<DispatchProvider>);
@@ -397,6 +398,10 @@ function unchargedCauseOf(call: ProviderCall): UnchargedCause | undefined {
   return result.kind === "permanent_failure" || result.kind === "repairable_failure" ? result.uncharged : undefined;
 }
 
+function meteredUsageOf(call: ProviderCall): ProviderTokenUsage | undefined {
+  return call.kind === "answered" && "usage" in call.result ? call.result.usage : undefined;
+}
+
 interface ClaimedExecution {
   readonly repository: ReturnType<typeof createDurableAiRepository>;
   readonly candidate: DispatchCandidate;
@@ -484,7 +489,7 @@ async function executeAndFinalize(execution: ClaimedExecution): Promise<LocalDis
         if (cancel !== undefined) controller.signal.removeEventListener("abort", cancel);
       }
     } else {
-      result = await provider.execute({ runId: invocationRun.id, attemptNumber: claim.attempt.attemptNumber, input: durableInput.inputJson, maxOutputTokens: options.maxOutputTokens }, options.signal);
+      result = await provider.execute({ runId: invocationRun.id, attemptNumber: claim.attempt.attemptNumber, input: durableInput.inputJson, maxOutputTokens: options.maxOutputTokens, outputSchema: null }, options.signal);
     }
   } catch {
     return markUnknownAfterProvider(repository, claim, options, null, "provider_execution_state_unknown");
@@ -657,7 +662,7 @@ async function executeAndFinalize(execution: ClaimedExecution): Promise<LocalDis
       now: finalizationNow,
       ...dispatchContext(latestRun, claim.attempt),
       inputJson: durableInput.inputJson,
-    });
+    }, meteredUsageOf(observed.call()));
     let finalized: boolean;
     try {
       finalized = await finalizeResult(
@@ -691,7 +696,7 @@ async function executeAndFinalize(execution: ClaimedExecution): Promise<LocalDis
     now: finalizationNow,
     ...dispatchContext(afterProviderRun, claim.attempt),
     inputJson: durableInput.inputJson,
-  });
+  }, meteredUsageOf(observed.call()));
   let failureOutcome = outcomeFromProviderResult(normalized);
   let escalationNote: string | null = null;
   if (mayStartFallbackAttempt(normalized, claim.attempt.attemptNumber)) {
@@ -1130,11 +1135,12 @@ function normalizeProviderRequestId(value: unknown): string | null {
 function resolveProviderUsage(
   quote: LocalAiDispatchWorkerOptions["providerCost"],
   context: LocalDispatchContext,
+  usage: ProviderTokenUsage | undefined,
 ): ProviderUsageResult {
   if (quote === undefined) return { status: "unknown" };
   let candidate: ProviderCostQuote;
   try {
-    candidate = typeof quote === "function" ? quote(context) : quote;
+    candidate = typeof quote === "function" ? quote(context, usage) : quote;
     const recalculated = calculateProviderCost(candidate);
     if (
       candidate.providerId !== context.attempt.providerId ||

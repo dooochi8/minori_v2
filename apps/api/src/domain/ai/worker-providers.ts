@@ -19,10 +19,16 @@ import {
 
 import { ProviderApiKey } from "../ai-keys/encryption.js";
 import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js";
+import { claudeMaxCost, claudeMeteredCost, isClaudeModelId, type ProviderFxRate } from "./claude-models.js";
+import { createClaudeTextAdapter } from "./claude-text-adapter.js";
+import { GEKI_MAX_OUTPUT_TOKENS } from "./geki-run.js";
 import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
-import type { ProviderAdapter, ProviderCapability } from "./provider.js";
+import { MAIL_REPLY_MAX_OUTPUT_TOKENS } from "./mail-run.js";
+import type { ProviderAdapter, ProviderCapability, ProviderTokenUsage } from "./provider.js";
 import { isWorkerProviderId, type WORKER_PROVIDER_KEYS, type WorkerProviderId } from "./provider-keys.js";
+import { SEISAKU_MAX_OUTPUT_TOKENS } from "./seisaku-run.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
+import { YOUROKU_MAX_OUTPUT_TOKENS } from "./youroku-run.js";
 
 export interface WorkerFeatureCharge {
   readonly modelId: string;
@@ -37,7 +43,7 @@ const IMAGE_CHARGE: WorkerFeatureCharge = {
 };
 
 type WorkerFeature = { readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean } & (
-  | { readonly capability: "text"; readonly syntheticOutput: unknown }
+  | { readonly capability: "text"; readonly maxOutputTokens: number; readonly syntheticOutput: unknown }
   | { readonly capability: "image"; readonly charge: WorkerFeatureCharge }
 );
 
@@ -45,21 +51,25 @@ export const WORKER_FEATURES = {
   mail: {
     capability: "text",
     validateInput: (input) => parseMailInput(input).kind === "accepted",
+    maxOutputTokens: MAIL_REPLY_MAX_OUTPUT_TOKENS,
     syntheticOutput: MAIL_REPLY_FIXTURES[0].draft,
   },
   seisaku: {
     capability: "text",
     validateInput: (input) => parseSeisakuInput(input).kind === "accepted",
+    maxOutputTokens: SEISAKU_MAX_OUTPUT_TOKENS,
     syntheticOutput: SEISAKU_FIXTURES[0].draft,
   },
   youroku: {
     capability: "text",
     validateInput: (input) => parseYourokuInput(input).kind === "accepted",
+    maxOutputTokens: YOUROKU_MAX_OUTPUT_TOKENS,
     syntheticOutput: YOUROKU_FIXTURES[0].draft,
   },
   geki: {
     capability: "text",
     validateInput: (input) => parseGekiInput(input).kind === "accepted",
+    maxOutputTokens: GEKI_MAX_OUTPUT_TOKENS,
     syntheticOutput: GEKI_FIXTURES[0].draft,
   },
   nurie: {
@@ -103,8 +113,13 @@ export interface WorkerProviderEnvironment {
   readonly imageStorage: boolean;
 }
 
+export interface ProviderPricing {
+  readonly maxCost: ProviderCostQuote;
+  readonly meteredCost?: (usage: ProviderTokenUsage) => ProviderCostQuote;
+}
+
 interface PricedProvider {
-  readonly quote: (target: WorkerProviderTarget) => ProviderCostQuote;
+  readonly pricing: (target: WorkerProviderTarget) => ProviderPricing | null;
 }
 
 interface KeylessWorkerProvider extends PricedProvider {
@@ -127,6 +142,7 @@ interface WorkerProviderDefinition<Provider extends WorkerProvider = WorkerProvi
 }
 
 const GEMINI_IMAGE_TIMEOUT_MS = 90_000;
+const CLAUDE_TEXT_TIMEOUT_MS = 100_000;
 const SYNTHETIC_TEXT_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set(["text"]);
 
 function geminiImageAdapter({ providerId, modelId }: WorkerProviderTarget, apiKey: ProviderApiKey, send: GeminiImageAdapterOptions["fetch"]): ProviderAdapter {
@@ -178,20 +194,35 @@ const SYNTHETIC_TEXT: KeylessWorkerProvider = {
       };
     },
   }),
-  quote: syntheticQuote,
+  pricing: (target) => ({ maxCost: syntheticQuote(target) }),
 };
 
 const SYNTHETIC_API_KEY = new ProviderApiKey("synthetic");
 const SYNTHETIC_IMAGE: KeylessWorkerProvider = {
   keyProvider: null,
   createAdapter: (target) => geminiImageAdapter(target, SYNTHETIC_API_KEY, syntheticGeminiImageFetch),
-  quote: syntheticQuote,
+  pricing: (target) => ({ maxCost: syntheticQuote(target) }),
 };
 
 const GEMINI_IMAGE: KeyedWorkerProvider<"google"> = {
   keyProvider: "google",
   createAdapter: (target, apiKey) => geminiImageAdapter(target, apiKey, (url, init) => fetch(url, init)),
-  quote: geminiImageMaxQuote,
+  pricing: (target) => ({ maxCost: geminiImageMaxQuote(target) }),
+};
+
+const PROVISIONAL_FX: ProviderFxRate = IMAGE_GENERATION_PROVISIONAL_FX;
+
+const CLAUDE_TEXT: KeyedWorkerProvider<"anthropic"> = {
+  keyProvider: "anthropic",
+  createAdapter: ({ modelId }, apiKey) => createClaudeTextAdapter({ apiKey, modelId, fetch: (url, init) => fetch(url, init), timeoutMs: CLAUDE_TEXT_TIMEOUT_MS }),
+  pricing: ({ featureId, modelId }) => {
+    const feature: WorkerFeature = WORKER_FEATURES[featureId];
+    if (feature.capability !== "text" || !isClaudeModelId(modelId)) return null;
+    return {
+      maxCost: claudeMaxCost(modelId, PROVISIONAL_FX, feature.maxOutputTokens),
+      meteredCost: (usage) => claudeMeteredCost(modelId, PROVISIONAL_FX, usage),
+    };
+  },
 };
 
 export const SYNTHETIC_PROVIDER_ID = "synthetic";
@@ -228,6 +259,10 @@ const WORKER_PROVIDERS: { readonly [Id in WorkerProviderId]: WorkerProviderDefin
   synthetic: {
     appEnvironments: ["development"],
     configure: ({ imageStorage }) => (imageStorage ? { text: SYNTHETIC_TEXT, image: SYNTHETIC_IMAGE } : { text: SYNTHETIC_TEXT }),
+  },
+  claude: {
+    appEnvironments: ["development"],
+    configure: () => ({ text: CLAUDE_TEXT }),
   },
   gemini: {
     appEnvironments: ["development"],

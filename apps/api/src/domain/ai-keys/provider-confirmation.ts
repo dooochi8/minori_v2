@@ -1,6 +1,7 @@
 import { isRecord, type AiKeyProvider } from "@minori/contracts";
 
 import { readBoundedResponseJson } from "../../platform/bounded-bytes.js";
+import { anthropicHeaders } from "./anthropic-api.js";
 import type { ProviderApiKey } from "./encryption.js";
 import { hasGoogleKeyRejectionReason } from "./google-errors.js";
 
@@ -23,7 +24,7 @@ interface ModelListEndpoint {
 const MODEL_LIST_ENDPOINTS: Readonly<Record<AiKeyProvider, ModelListEndpoint>> = {
   anthropic: {
     url: "https://api.anthropic.com/v1/models?limit=1",
-    headers: (apiKey) => ({ "x-api-key": apiKey.revealForProviderRequest(), "anthropic-version": "2023-06-01" }),
+    headers: anthropicHeaders,
     modelListKey: "data",
     isKeyRejection: (status, error) =>
       (status === 401 && error.type === "authentication_error") || (status === 403 && error.type === "permission_error"),

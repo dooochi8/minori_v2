@@ -1,14 +1,16 @@
 import type { ProviderApiKey } from "../ai-keys/encryption.js";
+import type { ProviderFetch } from "../ai-keys/provider-confirmation.js";
 import {
-  createGeminiGenerateContent, hasNonTextPayload, unknownResult,
-  type GeminiCandidate, type GeminiFetch, type GeminiOutputConfig,
+  createGeminiGenerateContent, hasNonTextPayload,
+  type GeminiCandidate, type GeminiOutputConfig,
 } from "./gemini-generate-content.js";
+import { unknownResult } from "./provider-http.js";
 import type { ProviderAdapter, ProviderResult } from "./provider.js";
 
 export interface GeminiTextAdapterOptions {
   readonly apiKey: ProviderApiKey;
   readonly modelId: string;
-  readonly fetch: GeminiFetch;
+  readonly fetch: ProviderFetch;
   readonly timeoutMs: number;
 }
 

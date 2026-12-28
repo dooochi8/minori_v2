@@ -1,6 +1,6 @@
 # HIRANO-668 Gemini テキスト Adapter の契約
 
-2026-12-13 JST。テキスト生成（mail・seisaku・youroku・geki）の Provider は Gemini（本人決定 2026-12-12）。この PR は Adapter だけを足す。Worker の受付・dispatch（HIRANO-667）は画像の Gemini だけを配線しており、テキスト機能を `providerId: gemini` で受け付ける配線と原価見積もりは後続で行う。実 API での品質・速さ・原価の評価は HIRANO-610 で扱う。実 Provider の呼出、Secret 登録、deploy はしていない。
+2026-12-13 JST。文章の4機能は、園の Claude のキーで動かす方式に変わった（2026-12-27 本人決定、CR-027。契約は [HIRANO-813](hirano813-claude-text-adapter.md)）。この Adapter は配線せずに残している。以下は作成時の記録。テキスト生成（mail・seisaku・youroku・geki）の Provider は Gemini（本人決定 2026-12-12）。この PR は Adapter だけを足す。Worker の受付・dispatch（HIRANO-667）は画像の Gemini だけを配線しており、テキスト機能を `providerId: gemini` で受け付ける配線と原価見積もりは後続で行う。実 API での品質・速さ・原価の評価は HIRANO-610 で扱う。実 Provider の呼出、Secret 登録、deploy はしていない。
 
 ## 使い方
 
@@ -39,7 +39,7 @@ const provider = createGeminiTextAdapter({
 
 ## 画像 Adapter との共通部分
 
-`gemini-generate-content.ts` が、設定の検査、入力の検査、送信本文の共通部分（単一 text part・候補1件・出力上限）、通信・期限・中断・本文の上限つき読取・HTTP 分類、応答の外枠（prompt block、候補1件、共通の拒否理由、思考 part の除外）を持つ。画像 Adapter（HIRANO-475）とテキスト Adapter は、出力設定と候補の decode だけを持つ。注入された fetch は関数として呼び、`this` を変えない（Workers の組み込み fetch は不正な `this` で例外になる）。通信層の詳しい試験は `tests/gemini-image-adapter.test.mjs` にあり、テキスト側は受け入れ条件の区分とテキスト固有の decode を試す。
+`gemini-generate-content.ts` が、宛先と送信本文の共通部分（単一 text part・候補1件・出力上限）、失敗の分類、応答の外枠（prompt block、候補1件、共通の拒否理由、思考 part の除外）を持つ。通信・期限・中断・本文の上限つき読取・入力の検査は、Claude と共用の `provider-http.ts` にある（HIRANO-813）。画像 Adapter（HIRANO-475）とテキスト Adapter は、出力設定と候補の decode だけを持つ。注入された fetch は関数として呼び、`this` を変えない（Workers の組み込み fetch は不正な `this` で例外になる）。通信層の詳しい試験は `tests/gemini-image-adapter.test.mjs` にあり、テキスト側は受け入れ条件の区分とテキスト固有の decode を試す。
 
 ## テキストの配線と HIRANO-610 で必ず確かめること
 
