@@ -24,7 +24,6 @@ import { TextRequestRejectionRegion } from "../text-generation/request-rejection
 import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
-import { PassingStatus } from "../passing-status";
 import { ComposeCopyStatus } from "../compose-copy-status";
 
 const YOUROKU_FIELD_IDS: Readonly<Record<ComposeScreenField<YourokuInputField>, string>> = {

@@ -12,6 +12,7 @@ export default async function exportConsentRequired({ page, step, login, signedI
   await page.getByRole("heading", { name: "AI結果", exact: true, level: 1 }).waitFor();
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });
   await history.waitFor();
+  await page.getByRole("heading", { name: "表示中のAI結果はありません", exact: true }).waitFor();
   await step("runs › 同意済みで「自分の履歴を書き出す」の欄を開く", { screen: "runs" });
 
   await expireTermsConsent(owner);
