@@ -2,7 +2,7 @@
 
 レビュー（thermos の自己レビュー、Opus のサブエージェント、PR に付く Thermos、人間）で受けた指摘と、エージェントが繰り返したミスを1件1行で記録する。同じ分類キーが2回目になった時点で `mistake-to-rule`（[スキル](../../.agents/skills/mistake-to-rule/SKILL.md)）を起動し、型・lint・`harness.config.json` のルール・試験へ変える。2回目の判定を人の記憶に頼らないための台帳で、形式と2回目の扱いは `scripts/mistakes-check.mjs` が検査する（`tests/mistakes-check.test.mjs` 経由で `pnpm verify` に含まれる）。
 
-2回以上出たのにまだ機械で止められないミスは、機械化までの間（`/correct` で 2026-12-14〜21 の分を選んだ）、そのミスが起きる作業で読むスキルの「minori_v2 で繰り返したミス」の節に、根拠の PR 番号つきで置く（`tdd`・`verify`・`mistake-to-rule`・`technical-writing`・`search-first`・`typescript-best-practices`・`github-workflow`・`fix-ci`）。機械化したら、その行を消す。
+2回以上出たのに機械で止められないミスは、そのミスが起きる作業で読むスキルの「minori_v2 で繰り返したミス」の節に、根拠の PR 番号つきで書く。`機械化: HIRANO-N` は、そのイシューの検査が入ったら見直す印。検査が止める範囲の文だけを消し、検査が見ない範囲は残す。
 
 ## 書き方
 
