@@ -67,7 +67,7 @@ App Store Connect の年齢区分は2025年の新しい質問票（4+・9+・13+
 |---|---|---|---|
 | In-App Controls | Parental Controls | なし | 保護者向けの管理機能はない |
 | In-App Controls | Age Assurance | なし | 年齢を確かめる仕組みはない。規約 第3条は18歳以上の園の職員に限っている |
-| Capabilities | Unrestricted Web Access | なし | アプリは自分の画面だけを開く。外部へのリンクは、メール（`mailto:`）と、キーの登録欄にある事業者の決まったページ（`apps/client/app/ai-keys/copy.ts`）だけで、自由にページを開く機能はない |
+| Capabilities | Unrestricted Web Access | なし | アプリは自分の画面だけを開く。外部へのリンクはメール（`mailto:`）だけで、自由にページを開く機能はない。キーの登録欄にある事業者のページへのリンクは、アプリには出さない（HIRANO-831） |
 | Capabilities | User-Generated Content | なし（本人判断） | 共有は招待制の同じ園の職員の中だけで、不特定多数へ配らない（Apple の定義は「broad distribution」）。「あり」でも区分は4+のまま。ただし「あり」にすると、Guideline 1.2 の通報・ブロックの仕組みを審査で問われうる |
 | Capabilities | Messaging and Chat | なし | 利用者どうしの会話機能はない。「minori AI」（相談）は準備中で、人どうしの会話ではない |
 | Capabilities | Social Media・Shared Location・Advertising | なし | ない |
@@ -122,7 +122,7 @@ App Store Connect の年齢区分は2025年の新しい質問票（4+・9+・13+
 
 > 保護者へのメール返信、製作の案、ぬりえ・イラスト、指導要録の文案、劇の台本。保育の現場で毎日書くものを、AI の下書きから始められます。作ったものは編集・版の保存・園の中での共有ができます。園ごとの招待制で、共有していない入力と結果は本人だけが見られます。AI の機能を使うには、園が AI の事業者（Anthropic・Google）と契約し、その API キーを登録する必要があります。AI の下書きは、使う前に必ず内容を確かめてください。
 
-説明文は、申請する build で本番に実際に動く機能だけを書く（Guideline 2.3.1）。2026-12-18 時点では本番の AI Provider が決まっていない（HIRANO-610）ので、申請の前に機能の一覧を見直す。準備中の「minori AI」（相談）は書かない。API キーの条件の文は、アプリに登録欄を残すか（[TestFlight の外部配布](testflight-external.md) の「アプリ内の API キーの登録と審査の決まり」）を決めるときに合わせて見直す。
+説明文は、申請する build で本番に実際に動く機能だけを書く（Guideline 2.3.1）。2026-12-18 時点では本番の AI Provider が決まっていない（HIRANO-610）ので、申請の前に機能の一覧を見直す。準備中の「minori AI」（相談）は書かない。API キーの登録は Web だけで行い、アプリには登録欄を置かない（2026-12-28 本人決定、HIRANO-831）。
 
 ### そのほかの項目（案）
 

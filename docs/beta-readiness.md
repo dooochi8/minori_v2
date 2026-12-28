@@ -205,7 +205,7 @@
 
 ### BR-63
 
-1. iPhone・iPad のアプリに API キーの登録欄を残すかを本人が決め、build と審査メモを合わせる（[TestFlight の外部配布](testflight-external.md)の「アプリ内の API キーの登録と審査の決まり」）。
+1. iPhone・iPad のアプリに API キーの登録欄が出ない（HIRANO-831）build にする。理由は[TestFlight の外部配布](testflight-external.md)の「アプリ内の API キーの登録と審査の決まり」。
 2. HIRANO-769・HIRANO-610・HIRANO-656・HIRANO-625 と 4章が済んでから、[TestFlight の外部配布](testflight-external.md)の「Build の種別」どおり Release 構成で Archive し、Distribute App → App Store Connect で upload する。
 3. App Store Connect の TestFlight タブで処理済みになり、輸出コンプライアンスの質問が出ないことを見る。
 4. build 番号を HIRANO-732 に書き、`ios-<版>-<build番号>` のタグを [リリースとロールバック](release.md)の手順で打つ。
