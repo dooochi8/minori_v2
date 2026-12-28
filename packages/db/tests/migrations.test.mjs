@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import test, { after } from "node:test";
+import test, { after as afterAll } from "node:test";
 
 import { getPlatformProxy, unstable_splitSqlQuery } from "wrangler";
 
@@ -29,7 +29,7 @@ const drizzleKit = path.join(
 const authCli = path.join(packageRoot, "node_modules", ".bin", "auth");
 const migratedStates = new Map();
 const migratedStatesRoot = mkdtempSync(path.join(tmpdir(), "minori-d1-migrated-"));
-after(() => rmSync(migratedStatesRoot, { recursive: true, force: true }));
+afterAll(() => rmSync(migratedStatesRoot, { recursive: true, force: true }));
 
 const migrationNames = [
   "0000_audit-logs-base.sql",
@@ -132,15 +132,6 @@ function prepareScenario(root, names) {
   return { config, migrations, root, state, platform: null };
 }
 
-function createScenario(t, names = migrationNames) {
-  const scenario = prepareScenario(mkdtempSync(path.join(tmpdir(), "minori-d1-")), names);
-  t.after(async () => {
-    await closeDatabase(scenario);
-    rmSync(scenario.root, { recursive: true, force: true });
-  });
-  return scenario;
-}
-
 async function applyMigrations(scenario, options) {
   await closeDatabase(scenario);
   return run(
@@ -162,7 +153,11 @@ async function migratedState(count) {
 }
 
 async function createMigratedScenario(t, count = migrationNames.length) {
-  const scenario = createScenario(t, migrationNames.slice(0, count));
+  const scenario = prepareScenario(mkdtempSync(path.join(tmpdir(), "minori-d1-")), migrationNames.slice(0, count));
+  t.after(async () => {
+    await closeDatabase(scenario);
+    rmSync(scenario.root, { recursive: true, force: true });
+  });
   cpSync(await migratedState(count), scenario.state, { recursive: true });
   return scenario;
 }
@@ -234,8 +229,7 @@ test("Drizzle schema and tracked snapshots have no drift", (t) => {
 });
 
 test("all migrations apply to an empty database and reapply is a no-op", async (t) => {
-  const scenario = createScenario(t);
-  await applyMigrations(scenario);
+  const scenario = await createMigratedScenario(t);
 
   const firstRead = await executeSql(
     scenario,
@@ -474,7 +468,11 @@ test("email verification trigger confirms only the bound current user atomically
     scenario,
     "UPDATE user SET email_verified = 0, updated_at = 3 WHERE id = 'verify-user'; UPDATE email_verification_challenges SET consumed_at_ms = NULL, consumption_id = NULL, email = 'mismatch@example.test' WHERE user_id = 'verify-user';",
   );
-  await assertRejected(scenario, "UPDATE email_verification_challenges SET consumed_at_ms = 4, consumption_id = 'consume-2' WHERE user_id = 'verify-user' AND consumed_at_ms IS NULL;", /EMAIL_VERIFICATION_USER_MISMATCH/u);
+  await assertRejected(
+    scenario,
+    "UPDATE email_verification_challenges SET consumed_at_ms = 4, consumption_id = 'consume-2' WHERE user_id = 'verify-user' AND consumed_at_ms IS NULL;",
+    /EMAIL_VERIFICATION_USER_MISMATCH/u,
+  );
   const rolledBack = await executeSql(
     scenario,
     "SELECT email_verified FROM user WHERE id = 'verify-user'; SELECT consumed_at_ms, consumption_id FROM email_verification_challenges WHERE user_id = 'verify-user';",
@@ -521,7 +519,11 @@ test("new users get an active lifecycle row without backfilling existing users",
     },
   ]);
 
-  await assertRejected(scenario, "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('invalid-user', 'Invalid', 'invalid@example.test', 0, -1, -1);", /CHECK constraint failed/u);
+  await assertRejected(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('invalid-user', 'Invalid', 'invalid@example.test', 0, -1, -1);",
+    /CHECK constraint failed/u,
+  );
   const rolledBack = await executeSql(
     scenario,
     "SELECT COUNT(*) AS count FROM user WHERE id = 'invalid-user';",
@@ -567,7 +569,11 @@ test("membership lifecycle rows must match immutable Better Auth member identity
     },
   ]);
 
-  await assertRejected(scenario, "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-member', 'state-org', 'other-user', 'active', 1, 1, 1);", /MEMBERSHIP_STATE_MEMBER_MISMATCH/u);
+  await assertRejected(
+    scenario,
+    "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-member', 'state-org', 'other-user', 'active', 1, 1, 1);",
+    /MEMBERSHIP_STATE_MEMBER_MISMATCH/u,
+  );
 
   await executeSql(
     scenario,
@@ -575,7 +581,11 @@ test("membership lifecycle rows must match immutable Better Auth member identity
   );
   await assertRejected(scenario, "UPDATE member SET user_id = 'other-user' WHERE id = 'state-member';", /MEMBER_IDENTITY_IMMUTABLE/u);
 
-  await assertRejected(scenario, "UPDATE membership_states SET status = 'left', version = 2, updated_at_ms = 2 WHERE member_id = 'state-member';", /CHECK constraint failed/u);
+  await assertRejected(
+    scenario,
+    "UPDATE membership_states SET status = 'left', version = 2, updated_at_ms = 2 WHERE member_id = 'state-member';",
+    /CHECK constraint failed/u,
+  );
 });
 
 test("membership history keeps a unique operation and survives current membership deletion", async (t) => {
@@ -585,7 +595,11 @@ test("membership history keeps a unique operation and survives current membershi
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('history-user', 'History', 'history@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('history-org', 'History Org', 'history-org', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('history-member', 'history-org', 'history-user', 'member', 1); INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('history-member', 'history-org', 'history-user', 'active', 1, 1, 1); INSERT INTO membership_events (id, operation_id, payload_hash, organization_id, subject_user_id, actor_user_id, member_id_snapshot, event_type, previous_status, next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms) VALUES ('event-1', 'operation-1', 'hash-1', 'history-org', 'history-user', NULL, 'history-member', 'joined', NULL, 'active', NULL, 'member', 1, 1);",
   );
 
-  await assertRejected(scenario, "INSERT INTO membership_events (id, operation_id, payload_hash, organization_id, subject_user_id, actor_user_id, member_id_snapshot, event_type, previous_status, next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms) VALUES ('event-2', 'operation-1', 'different-hash', 'history-org', 'history-user', NULL, 'history-member', 'role_changed', 'active', 'active', 'member', 'admin', 2, 2);", /UNIQUE constraint failed/u);
+  await assertRejected(
+    scenario,
+    "INSERT INTO membership_events (id, operation_id, payload_hash, organization_id, subject_user_id, actor_user_id, member_id_snapshot, event_type, previous_status, next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms) VALUES ('event-2', 'operation-1', 'different-hash', 'history-org', 'history-user', NULL, 'history-member', 'role_changed', 'active', 'active', 'member', 'admin', 2, 2);",
+    /UNIQUE constraint failed/u,
+  );
 
   await executeSql(
     scenario,
@@ -881,7 +895,7 @@ test("deletion jobs allow one pending account deletion per user and outlive the 
   }
   await executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
   assert.equal((await executeSql(scenario, "SELECT COUNT(*) AS count FROM deletion_jobs;"))[0].results[0].count, 3);
-  await assertRejected(scenario, "DELETE FROM deletion_jobs WHERE id = 'purged-1';", /constraint failed/u);
+  await assertRejected(scenario, "DELETE FROM deletion_jobs WHERE id = 'purged-1';", /FOREIGN KEY constraint failed/u);
 });
 
 test("organization states survive the test-garden flag migration and usage events keep one row per artifact and kind", async (t) => {
@@ -941,7 +955,11 @@ test("operator audit rows survive the quota grant migration and grants reject ma
     scenario,
     "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1); INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('view', 'operator-1', 'ops.overview.view', 1); INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('suspend', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '点検', 2);",
   );
-  await assertRejected(scenario, "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('grant-early', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 3);", /constraint failed/u);
+  await assertRejected(
+    scenario,
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('grant-early', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 3);",
+    /constraint failed/u,
+  );
   copyFileSync(path.join(trackedMigrations, migrationNames[beforeGrants]), path.join(scenario.migrations, migrationNames[beforeGrants]));
   await applyMigrations(scenario);
 

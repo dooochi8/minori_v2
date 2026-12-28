@@ -19,10 +19,10 @@ test("CI は PR の毎回の push と main への push で始まる", () => {
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の証跡の保存と CI result の always と、件数の記録を main の push に限る条件だけ", () => {
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の cache にない OS パッケージの保存と、drive の証跡の保存と CI result の always と、件数の記録を main の push に限る条件だけ", () => {
   const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
   const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()", "always()", "${{ success() && github.event_name == 'push' }}"]);
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()", "always()", "${{ success() && github.event_name == 'push' }}"]);
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -227,18 +227,16 @@ test("Drive scenarios は合成モードのシナリオを shard に分けて版
   assert.equal(scripts["drive:ci"], "node scripts/verify-app.mjs suite");
 });
 
-test("Drive は Chromium 用の OS パッケージを、Playwright とイメージの版ごとの cache から apt を通さずに入れる", () => {
+test("Drive は Chromium 用の OS パッケージを版ごとの cache から apt なしで入れ、なければ apt から取ってシナリオの前に残す", () => {
   const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  assert.match(drive, /echo "environment=\$\(playwright --version \| tr ' ' '-'\)-\$\{ImageOS:\?\}-\$\{ImageVersion:\?\}" >> "\$GITHUB_OUTPUT"\n/u, "版が1つでも取れなければ止める");
   const restored = stepBlock(drive, "Restore OS packages for Chromium");
-  assert.match(restored.fields.uses, /^actions\/cache@[a-f0-9]{40} # v\d+\.\d+\.\d+$/u);
-  assert.deepEqual(restored.fields.with, {
-    path: "~/.cache/playwright-os-packages/*.deb",
-    key: "playwright-os-packages-${{ steps.playwright.outputs.environment }}",
-  }, "別の版の cache を拾う restore-keys は置かない");
-  const [, cached, fresh] = /if \[ "\$OS_PACKAGES_CACHED" = "true" \]; then\n([\s\S]+?) {10}else\n([\s\S]+?) {10}fi\n/u.exec(drive);
-  assert.match(cached, /sudo dpkg --install "\$packages"\/\*\.deb\n/u);
+  const saved = stepBlock(drive, "Save OS packages for Chromium");
+  const path = "~/.cache/playwright-os-packages/*.deb";
+  assert.deepEqual(restored.fields.with, { path, key: "playwright-os-packages-${{ steps.playwright.outputs.environment }}" }, "別の版の cache を拾う restore-keys は置かない");
+  assert.deepEqual(saved.fields.with, { path, key: "${{ steps.os-packages.outputs.cache-primary-key }}" });
+  assert.match(drive, /environment=\$\{version\/\/ \/-\}-\$\{ImageOS:\?\}-\$\{ImageVersion:\?\}/u, "key は Playwright と OS とイメージの版を持つ");
+  assert.ok(saved.index < stepBlock(drive, "Drive scenarios").index, "シナリオが落ちても次の実行で使えるように先に残す");
+  const [, cached] = /if \[ "\$OS_PACKAGES_CACHED" = "true" \] && ([\s\S]+?) {10}else\n/u.exec(drive);
+  assert.match(cached, /dpkg --install/u);
   assert.doesNotMatch(cached, /apt|--with-deps/u);
-  assert.match(fresh, /Dir::Cache::archives/u);
-  assert.match(fresh, /playwright install --with-deps chromium\n/u);
 });
