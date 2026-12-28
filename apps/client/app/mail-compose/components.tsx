@@ -35,6 +35,7 @@ import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+import { ComposeCopyStatus } from "../compose-copy-status";
 
 const MAIL_FIELD_IDS: Readonly<Record<ComposeScreenField<MailInputField>, string>> = {
   original_email: "mail-original-email",
@@ -632,7 +633,7 @@ export function MailComposeForm({
         </div>
 
         {[...subject].length > 4096 || [...body].length > 4096 ? <p role="alert">件名と本文はそれぞれ4096文字以内にしてください。内容は切り詰めていません。</p> : null}
-        {copyState?.scope === copyScope ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState.value)}</p> : null}
+        <ComposeCopyStatus state={copyState?.scope === copyScope ? copyState.value : null} message={copyStateMessage} />
       </fieldset> : null}
     </form>
   );

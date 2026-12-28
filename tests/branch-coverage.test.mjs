@@ -124,9 +124,15 @@ test("ビルド結果がソースより古いときは、ずれた分岐を数�
 
 test("記録がないディレクトリと空のディレクトリは、0件の成功にせず止める", (t) => {
   const { root, raw } = workspace(t, {});
-  assert.throws(() => collect({ root, raw }), /がない。NODE_V8_COVERAGE を付けて/u);
+  assert.throws(() => collect({ root, raw }), /^Error: 入力がない: .*（--raw）。NODE_V8_COVERAGE を付けて試験を回したか確かめる。$/u);
   mkdirSync(raw);
-  assert.throws(() => collect({ root, raw }), /に網羅率の記録がない。/u);
+  assert.throws(() => collect({ root, raw }), /に網羅率の記録がない。NODE_V8_COVERAGE を付けて/u);
+  for (const text of ["{\"result\":[", "{}"]) {
+    writeFileSync(path.join(raw, "coverage.json"), text);
+    assert.throws(() => collect({ root, raw }), /入力を読めない: .*（--raw）: 記録 1 件がどれも NODE_V8_COVERAGE の記録として読めない$/u, text);
+  }
+  writeFileSync(path.join(raw, "coverage.json"), "{\"result\":[]}");
+  assert.equal(collect({ root, raw }).files.size, 0, "何も読み込まなかったプロセスの記録は、読めた記録として数える");
 });
 
 test("ブラウザへ配った変換後のコードは、前後に差し込まれた分岐を飛ばし、行の対応表で元の分岐へ戻す", () => {
@@ -325,8 +331,12 @@ test("CLI は suite と shard を付けた記録を書き、引数の誤りは 2
     assert.match(lines.at(-1), /使い方: node scripts\/branch-coverage\.mjs/u);
   }
   assert.equal(cli("api", "--raw", path.join(place.root, "none"), "--out", out), 1);
-  assert.match(lines.at(-1), /^✖ branch-coverage: /u);
-  assert.throws(() => cli("api", "--raw", path.join(place.root, "scripts/pick.mjs"), "--out", out), { code: "ENOTDIR" });
+  assert.match(lines.at(-1), /^✖ branch-coverage: 入力がない: .*（--raw）。NODE_V8_COVERAGE を付けて試験を回したか確かめる。$/u);
+  assert.equal(cli("api", "--raw", path.join(place.root, "scripts/pick.mjs"), "--out", out), 1);
+  assert.match(lines.at(-1), /^✖ branch-coverage: 入力を読めない: .*（--raw）: ディレクトリではない$/u);
+  rmSync(path.join(place.root, "scripts/pick.mjs"));
+  mkdirSync(path.join(place.root, "scripts/pick.mjs"));
+  assert.throws(() => cli("api", "--raw", place.raw, "--out", out), { code: "EISDIR" }, "検査そのものの故障は、入力の誤りに見せずそのまま投げる");
   assert.equal(spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/branch-coverage.mjs")]).status, 2);
 });
 

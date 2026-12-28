@@ -42,6 +42,6 @@ export function ArrivingItem({
   readonly children: ReactNode;
 }) {
   const present = useContext(Arrivals);
-  if (present === null || present.has(itemKey)) return <li className={className}>{children}</li>;
-  return <motion.li className={className} {...ARRIVING_ROW}>{children}</motion.li>;
+  if (present === null || present.has(itemKey)) return <li className={className} data-still-on-load="arriving-row">{children}</li>;
+  return <motion.li className={className} data-still-on-load="arriving-row" {...ARRIVING_ROW}>{children}</motion.li>;
 }

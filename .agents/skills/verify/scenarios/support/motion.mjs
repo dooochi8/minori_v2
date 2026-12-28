@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+
+const MOTION_CSS = await readFile(new URL("../../../../../apps/client/app/motion.css", import.meta.url), "utf8");
+
 export const SETTLE_ROUNDS = 10;
 export const SHOWN_KINDS = 6;
 
@@ -77,4 +81,14 @@ export function keyframeProperties(page, name) {
     .flatMap((sheet) => [...sheet.cssRules])
     .filter((rule) => rule instanceof CSSKeyframesRule && rule.name === wanted)
     .flatMap((rule) => [...rule.cssRules].flatMap((frame) => [...frame.style])), name);
+}
+
+export function motionToken(name) {
+  const value = MOTION_CSS.match(new RegExp(`${name}:\\s*([^;]+);`, "u"))?.[1]?.trim();
+  if (value === undefined) throw new Error(`motion.css に ${name} がない`);
+  return value;
+}
+
+export function motionMilliseconds(name) {
+  return seconds(motionToken(name)) * 1000;
 }

@@ -9,6 +9,8 @@ import {
 } from "../apps/api/dist/domain/tenancy/policy.js";
 
 const NOW = 1_800_000_000_000;
+const ALLOWED = { allowed: true };
+const INVALID_INPUT = { allowed: false, reason: "invalid_input" };
 
 function context(overrides = {}) {
   return {
@@ -517,10 +519,8 @@ test("same membership cannot replace the current owner role to bypass owner prot
 
 test("owner counts must be positive safe integers", () => {
   for (const activeOwnerCount of [0, -1, 1.5, Number.NaN]) {
-    assert.deepEqual(authorizeRoleChange(roleChange({ activeOwnerCount })), {
-      allowed: false,
-      reason: "invalid_input",
-    });
+    assert.deepEqual(authorizeRoleChange(roleChange({ activeOwnerCount })), INVALID_INPUT);
+    assert.deepEqual(authorizeMembershipExit(membershipExit({ activeOwnerCount })), INVALID_INPUT);
   }
 });
 
@@ -533,18 +533,112 @@ test("missing role-change and membership-exit inputs fail closed", () => {
 });
 
 test("配列の context・依頼・対象 Membership は invalid_input で拒否する", () => {
-  const invalidInput = { allowed: false, reason: "invalid_input" };
   for (const key of ["identity", "session", "organization", "membership"]) {
-    assert.deepEqual(decision("use_ai", { context: context({ [key]: [] }) }), invalidInput);
+    assert.deepEqual(decision("use_ai", { context: context({ [key]: [] }) }), INVALID_INPUT);
   }
-  assert.deepEqual(decision("use_ai", { context: [] }), invalidInput);
-  assert.deepEqual(decision("use_ai", { target: [] }), invalidInput);
-  assert.deepEqual(authorizeTenantAccess(context(), []), invalidInput);
+  assert.deepEqual(decision("use_ai", { context: [] }), INVALID_INPUT);
+  assert.deepEqual(decision("use_ai", { target: [] }), INVALID_INPUT);
+  assert.deepEqual(authorizeTenantAccess(context(), []), INVALID_INPUT);
 
-  assert.deepEqual(authorizeRoleChange([]), invalidInput);
-  assert.deepEqual(authorizeRoleChange(roleChange({ context: [] })), invalidInput);
-  assert.deepEqual(authorizeRoleChange(roleChange({ targetMembership: [] })), invalidInput);
-  assert.deepEqual(authorizeMembershipExit([]), invalidInput);
-  assert.deepEqual(authorizeMembershipExit(roleChange({ context: [] })), invalidInput);
-  assert.deepEqual(authorizeMembershipExit(roleChange({ targetMembership: [] })), invalidInput);
+  assert.deepEqual(authorizeRoleChange([]), INVALID_INPUT);
+  assert.deepEqual(authorizeRoleChange(roleChange({ context: [] })), INVALID_INPUT);
+  assert.deepEqual(authorizeRoleChange(roleChange({ targetMembership: [] })), INVALID_INPUT);
+  assert.deepEqual(authorizeMembershipExit([]), INVALID_INPUT);
+  assert.deepEqual(authorizeMembershipExit(roleChange({ context: [] })), INVALID_INPUT);
+  assert.deepEqual(authorizeMembershipExit(roleChange({ targetMembership: [] })), INVALID_INPUT);
+});
+
+function membershipExit(overrides = {}) {
+  const { context: actor, targetMembership } = roleChange();
+  return { context: actor, targetMembership, activeOwnerCount: 1, ...overrides };
+}
+
+test("別の園の所属で、選んだ園のロール変更と退出を行えない", () => {
+  const otherGarden = context({
+    membership: { ...context().membership, organizationId: "garden-b", role: "owner" },
+  });
+  const mismatch = { allowed: false, reason: "tenant_mismatch" };
+  assert.deepEqual(authorizeRoleChange(roleChange({ context: otherGarden })), mismatch);
+  assert.deepEqual(authorizeMembershipExit(membershipExit({ context: otherGarden })), mismatch);
+});
+
+test("知らない状態と空の ID は、停止や不一致ではなく invalid_input で拒否する", () => {
+  for (const [part, field, value] of [
+    ["identity", "status", "archived"],
+    ["session", "status", "archived"],
+    ["organization", "status", "archived"],
+    ["membership", "status", "archived"],
+    ["identity", "userId", ""],
+    ["session", "userId", ""],
+    ["organization", "organizationId", ""],
+    ["membership", "userId", ""],
+    ["membership", "organizationId", ""],
+  ]) {
+    const invalid = context({ [part]: { ...context()[part], [field]: value } });
+    assert.deepEqual(decision("use_ai", { context: invalid }), INVALID_INPUT, `${part}.${field}`);
+  }
+});
+
+test("現在時刻は 0 を受け付け、負の値を拒否する", () => {
+  assert.deepEqual(decision("use_ai", { context: context({ nowEpochMs: 0 }) }), ALLOWED);
+  assert.deepEqual(decision("use_ai", { context: context({ nowEpochMs: -1 }) }), INVALID_INPUT);
+});
+
+test("依頼か対象が欠けていたら、例外にせず invalid_input で拒否する", () => {
+  assert.deepEqual(authorizeTenantAccess(context(), null), INVALID_INPUT);
+  assert.deepEqual(authorizeTenantAccess(context(), { action: "use_ai" }), INVALID_INPUT);
+  assert.deepEqual(authorizeRoleChange(roleChange({ targetMembership: null })), INVALID_INPUT);
+  assert.deepEqual(authorizeMembershipExit(membershipExit({ targetMembership: null })), INVALID_INPUT);
+});
+
+test("対象の所属は、どの項目が1つ壊れていても invalid_input で拒否する", () => {
+  for (const [field, value] of [
+    ["userId", ""],
+    ["organizationId", ""],
+    ["role", "superadmin"],
+    ["status", "archived"],
+  ]) {
+    const targetMembership = { ...roleChange().targetMembership, [field]: value };
+    assert.deepEqual(authorizeRoleChange(roleChange({ targetMembership })), INVALID_INPUT, field);
+    assert.deepEqual(authorizeMembershipExit(membershipExit({ targetMembership })), INVALID_INPUT, field);
+  }
+});
+
+test("owner が1人だけでも、member の昇格・退出と owner のままの指定を policy は拒否しない", () => {
+  const owner = roleChange().context.membership;
+  assert.deepEqual(authorizeRoleChange(roleChange()), ALLOWED);
+  assert.deepEqual(authorizeRoleChange(roleChange({ nextRole: "owner" })), ALLOWED);
+  assert.deepEqual(
+    authorizeRoleChange(roleChange({ targetMembership: owner, nextRole: "owner" })),
+    ALLOWED,
+  );
+  assert.deepEqual(authorizeMembershipExit(membershipExit()), ALLOWED);
+});
+
+test("owner が2人以上いれば、owner は自分も別の owner も退出させられる", () => {
+  const owner = roleChange().context.membership;
+  for (const targetMembership of [owner, { ...owner, userId: "user-b" }]) {
+    assert.deepEqual(
+      authorizeMembershipExit(membershipExit({ targetMembership, activeOwnerCount: 2 })),
+      ALLOWED,
+    );
+  }
+});
+
+test("admin は owner 以外のロール変更と退出、自分の降格と退出ができる", () => {
+  const actor = context({ membership: { ...context().membership, role: "admin" } });
+  const { targetMembership } = roleChange();
+  assert.deepEqual(authorizeRoleChange(roleChange({ context: actor, targetMembership })), ALLOWED);
+  assert.deepEqual(
+    authorizeRoleChange(
+      roleChange({ context: actor, targetMembership: actor.membership, nextRole: "member" }),
+    ),
+    ALLOWED,
+  );
+  for (const target of [targetMembership, actor.membership]) {
+    assert.deepEqual(
+      authorizeMembershipExit(membershipExit({ context: actor, targetMembership: target })),
+      ALLOWED,
+    );
+  }
 });

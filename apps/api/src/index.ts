@@ -50,6 +50,7 @@ import { createAiKeysRouter, type AiKeysRouterOptions } from "./transport/ai-key
 import type { FeatureKeyProviders } from "./domain/ai-keys/attention.js";
 import type { PasswordVerification } from "./domain/ai-keys/service.js";
 import { createClientErrorsRouter, type ClientErrorsRouterOptions } from "./transport/client-errors/router.js";
+import { createIosReleaseGate } from "./transport/ios-release-gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { ACCOUNT_DELETION_PENDING_MESSAGE, createAccountDeletionRouter } from "./transport/account-deletion/router.js";
 import { createQualityImprovementConsentHooks } from "./transport/feedback/consent-hooks.js";
@@ -283,6 +284,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       ? context.json(health, 200, NO_STORE_HEADERS)
       : context.json(health, 503, { ...NO_STORE_HEADERS, "retry-after": String(HEALTH_REUSE_MS / 1_000) });
   });
+  app.use("/api/*", createIosReleaseGate());
 
   app.post("/api/auth/sign-up/email", async (context) => {
     const developmentOrigin =

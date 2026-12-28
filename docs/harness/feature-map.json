@@ -26,6 +26,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
@@ -33,7 +34,8 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -71,6 +73,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
@@ -119,6 +122,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -169,6 +173,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
@@ -176,6 +181,7 @@
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
@@ -227,6 +233,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -234,7 +241,8 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -276,6 +284,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -285,6 +294,7 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -385,6 +395,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
@@ -420,6 +431,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
@@ -471,9 +483,11 @@
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -489,7 +503,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -567,9 +583,11 @@
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -585,7 +603,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -645,6 +665,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -668,7 +689,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -714,6 +737,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -737,7 +761,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -782,9 +808,11 @@
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -800,7 +828,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -862,6 +892,7 @@
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
@@ -881,6 +912,7 @@
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -947,6 +979,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -954,7 +987,8 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -992,6 +1026,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -1004,7 +1039,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1051,6 +1088,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -1061,7 +1099,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1094,6 +1134,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -1105,7 +1146,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -1139,6 +1182,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -1149,7 +1193,9 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -1302,7 +1348,9 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/copy-label.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/passing-status.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -1565,6 +1613,39 @@
       }
     },
     {
+      "module": "apps/client/app/app-update/update-required-gate.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "新しい版があります"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/arriving-rows.tsx",
       "usedBy": [
         "illust",
@@ -1663,6 +1744,21 @@
         "shared-artifact",
         "shared-form",
         "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/compose-copy-status.tsx",
+      "usedBy": [
+        "mail",
+        "seisaku",
         "youroku"
       ],
       "ui": {
@@ -2188,6 +2284,29 @@
       }
     },
     {
+      "module": "apps/client/app/passing-status.tsx",
+      "usedBy": [
+        "illust",
+        "mail",
+        "members",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
         "garden-application",
@@ -2238,6 +2357,33 @@
         "links": [
           "/"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/screen-transition.tsx",
+      "usedBy": [
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "mail",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

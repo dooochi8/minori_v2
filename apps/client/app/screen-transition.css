@@ -1,0 +1,61 @@
+:root {
+  --screen-direction: 1;
+  --screen-shift: calc(1.25rem * var(--screen-direction));
+}
+
+:root[data-screen-transition="back"] {
+  --screen-direction: -1;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(root) {
+  animation: motion-screen-leave var(--motion-base) var(--ease-out) both;
+}
+
+::view-transition-new(root) {
+  animation: motion-screen-enter var(--motion-base) var(--ease-out) both;
+}
+
+::view-transition-group(compose-hero),
+::view-transition-old(compose-hero),
+::view-transition-new(compose-hero) {
+  animation-duration: var(--motion-slow);
+  animation-timing-function: var(--ease-out);
+}
+
+:root:active-view-transition .app-masthead {
+  view-transition-name: app-masthead;
+}
+
+:root:active-view-transition .app-topbar {
+  view-transition-name: app-topbar;
+}
+
+:root:active-view-transition .bottom-navigation {
+  view-transition-name: bottom-navigation;
+}
+
+:root:active-view-transition .app-main {
+  animation-duration: 0s;
+}
+
+:root:active-view-transition[data-screen-transition="open-app"] .ai-app-card:has(.screen-link--opening),
+:root:active-view-transition[data-screen-transition="open-app"] .compose-heading {
+  view-transition-name: compose-hero;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

@@ -180,7 +180,7 @@ test("drive の CLI は matrix を受け付けて合成環境を立てる前の�
   assert.match(help.stdout, /matrix は合成モードで起動し/u);
   const scenario = cli("run", "no-such-scenario", "--run-id", "no-such-run");
   assert.equal(scenario.status, 1);
-  assert.match(scenario.stderr, /no-such-run/u);
+  assert.match(scenario.stderr, /シナリオ no-such-scenario がない/u);
   const missing = cli("run");
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /シナリオ名を指定する/u);

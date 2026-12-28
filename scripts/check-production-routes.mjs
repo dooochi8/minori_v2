@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { optionalInput } from "./cli-input.mjs";
 import { parseRoutes, repositoryRoot, routesFile } from "./feature-map.mjs";
 
 export const assetsDirectory = "apps/client/build/client/assets";
@@ -38,19 +39,15 @@ export function productionRouteProblems(routes, routeIds) {
   return [...leaked, ...missing, ...unknown];
 }
 
-async function manifestFiles(directory) {
-  try {
-    return (await readdir(directory)).filter((name) => /^manifest-[\w-]+\.js$/u.test(name));
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
+function manifestFiles(directory) {
+  const assets = optionalInput("本番ビルドの assets", directory, { kind: "directory" });
+  return (assets ?? []).map((entry) => entry.name).filter((name) => /^manifest-[\w-]+\.js$/u.test(name));
 }
 
 export async function checkProductionRoutes(root = repositoryRoot) {
   const routes = parseRoutes(await readFile(path.join(root, routesFile), "utf8"));
   const directory = path.join(root, assetsDirectory);
-  const manifests = await manifestFiles(directory);
+  const manifests = manifestFiles(directory);
   if (manifests.length !== 1) {
     return { ok: false, lines: [`${assetsDirectory} にルートの manifest がちょうど1つない: ${manifests.join("、") || "0件"}。先に react-router build を実行する`] };
   }
