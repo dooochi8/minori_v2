@@ -1,15 +1,17 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { repositoryFiles, TEST_FILE } from "./repository-files.mjs";
-import { fingerprint, freeNames, functionTree, isWholeExpression, matchesWithin, returnedExpression, sizeOf, syntaxTree, withNegation } from "./syntax-fingerprint.mjs";
+import { fingerprint, freeIdentifiers, functionTree, isDeclaredInside, isWholeExpression, matchesWithin, returnedExpression, sizeOf, syntaxTree, withNegation } from "./syntax-fingerprint.mjs";
 import { bindingIdentifiers, isFunctionLike, lineOf, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 export const baselinePath = "duplicate-helpers-baseline.json";
 const syncCommand = "node scripts/duplicate-helpers.mjs --sync";
+const baseRef = "origin/main";
 const usage = "使い方: node scripts/duplicate-helpers.mjs [--sync]";
 
 const SCOPE = ["apps", "packages", "scripts", "tests/helpers"];
@@ -57,22 +59,26 @@ function importedNames(statement) {
   ];
 }
 
-function definedNames(source) {
+function moduleNames(source) {
   const names = new Map();
-  walk(source, (node) => {
-    if ((ts.isParameter(node) || ts.isVariableDeclaration(node)) && node.name) for (const { text } of bindingIdentifiers(node.name)) names.set(text, { internal: true, name: text });
-    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name) names.set(node.name.text, { internal: true, name: node.name.text });
-  });
+  const define = (name, value) => names.set(name, { internal: true, name, value });
   for (const statement of source.statements) {
     if (ts.isImportDeclaration(statement)) for (const [name, reference] of importedNames(statement)) names.set(name, reference);
-    if (ts.isFunctionDeclaration(statement) && statement.name) names.set(statement.name.text, { internal: true, name: statement.name.text, value: statement.getText(source) });
+    if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) && statement.name) define(statement.name.text, statement.getText(source));
     if (ts.isVariableStatement(statement)) {
-      for (const { name, initializer } of statement.declarationList.declarations) {
-        if (ts.isIdentifier(name) && initializer) names.set(name.text, { internal: true, name: name.text, value: initializer.getText(source) });
-      }
+      for (const { name, initializer } of statement.declarationList.declarations) for (const { text } of bindingIdentifiers(name)) define(text, initializer?.getText(source));
     }
   }
-  return (name) => names.get(name) ?? { internal: false, name };
+  return names;
+}
+
+function resolverOf(source) {
+  const names = moduleNames(source);
+  return (identifier) => {
+    const name = identifier.text;
+    if (isDeclaredInside(identifier)) return { internal: true, local: true, name };
+    return names.get(name) ?? { internal: false, name };
+  };
 }
 
 function reexportedNames(source) {
@@ -83,9 +89,10 @@ function reexportedNames(source) {
 }
 
 function signature(tree, resolve, { ownName, ignoreReferences }) {
-  const free = [...new Set(freeNames(tree))].filter((name) => name !== ownName && resolve(name).internal);
-  const labelFor = (name) => (ignoreReferences && free.includes(name) ? `%${free.indexOf(name)}` : `=${resolve(name).name}`);
-  return { key: fingerprint(tree, labelFor, ownName), references: free.map(resolve) };
+  const free = new Map([...freeIdentifiers(tree)].filter(([name]) => name !== ownName).map(([name, identifier]) => [name, resolve(identifier)]));
+  const internal = [...free.keys()].filter((name) => free.get(name).internal);
+  const labelFor = (name) => (ignoreReferences && internal.includes(name) ? `%${internal.indexOf(name)}` : `${free.get(name).internal ? "@" : "="}${free.get(name).name}`);
+  return { key: fingerprint(tree, labelFor, ownName), references: internal.map((name) => free.get(name)) };
 }
 
 function functionSignature(fn, name, resolve) {
@@ -103,7 +110,7 @@ function dependsOnLocation(expression) {
 function constantSignature(expression, resolve) {
   if (ts.isRegularExpressionLiteral(expression)) return expression.text.length < SHORTEST_PATTERN ? null : { key: expression.text, references: [] };
   const tree = syntaxTree(expression);
-  if (sizeOf(tree) < SMALLEST_HELPER || freeNames(tree).length === 0 || dependsOnLocation(expression)) return null;
+  if (sizeOf(tree) < SMALLEST_HELPER || freeIdentifiers(tree).size === 0 || dependsOnLocation(expression)) return null;
   return signature(tree, resolve, { ignoreReferences: false });
 }
 
@@ -119,17 +126,18 @@ function namedDefinition(node, reexported) {
   return { name: node.name.text, value, exported: topLevel && (hasExportModifier(statement) || reexported.has(node.name.text)) };
 }
 
-function returnedPattern({ value }) {
+function returnedPattern({ value }, resolve) {
   const expression = isFunctionLike(value) ? returnedExpression(value) : null;
   if (expression === null || !value.parameters.every((parameter) => ts.isIdentifier(parameter.name) && !parameter.initializer && !parameter.dotDotDotToken)) return null;
   const tree = syntaxTree(expression);
   if (sizeOf(tree) < SMALLEST_EXPRESSION) return null;
-  return { trees: withNegation(tree), placeholders: new Set(value.parameters.map((parameter) => parameter.name.text)) };
+  const placeholders = new Set(value.parameters.map((parameter) => parameter.name.text));
+  return { trees: withNegation(tree), placeholders, references: [...freeIdentifiers(tree)].filter(([name]) => !placeholders.has(name)).map(([name, identifier]) => [name, resolve(identifier)]) };
 }
 
 export function helperUnits(file, text) {
   const source = parse(file, text);
-  const resolve = definedNames(source);
+  const resolve = resolverOf(source);
   const reexported = reexportedNames(source);
   const unit = (name, line, details) => ({ id: `${file}#${name}`, file, name, line, exported: false, signature: null, pattern: null, resolve, expressions: [], ...details });
   const units = [unit("モジュール", 1, {})];
@@ -139,7 +147,7 @@ export function helperUnits(file, text) {
     if (definition !== null) {
       const { name, value, exported } = definition;
       const found = isFunctionLike(value) ? functionSignature(value, name, resolve) : constantSignature(value, resolve);
-      current = unit(name, lineOf(source, node), { exported, signature: found, pattern: found !== null ? returnedPattern(definition) : null });
+      current = unit(name, lineOf(source, node), { exported, signature: found, pattern: found !== null ? returnedPattern(definition, resolve) : null });
       units.push(current);
     }
     if (isWholeExpression(node)) current.expressions.push({ tree: syntaxTree(node), line: lineOf(source, node), position: node.pos });
@@ -173,6 +181,12 @@ function groupKey(unit) {
   return `${worldOf(unit.file)}:${unit.signature.key}`;
 }
 
+function inlineReferences({ pattern }, tree, resolve) {
+  const identifiers = freeIdentifiers(tree);
+  const pairs = pattern.references.map(([name, reference]) => [reference, resolve(identifiers.get(name))]);
+  return pairs.every(([reference, used]) => !used.local && used.internal === reference.internal) ? pairs.filter(([{ internal }]) => internal).map(([, used]) => used) : null;
+}
+
 function inlineCopies(units) {
   const helpers = units.filter((unit) => unit.pattern !== null);
   const reachable = new Map();
@@ -185,10 +199,12 @@ function inlineCopies(units) {
   };
   return units.flatMap((unit) => unit.expressions.flatMap(({ tree, line, position }) => (patternsFor(unit).get(tree.label) ?? [])
     .filter(({ helper, tree: pattern }) => unit.signature?.key !== helper.signature.key && matchesWithin(pattern, tree, helper.pattern.placeholders))
-    .map(({ helper }) => ({
+    .map(({ helper }) => ({ helper, references: inlineReferences(helper, tree, unit.resolve) }))
+    .filter(({ references }) => references !== null)
+    .map(({ helper, references }) => ({
       key: groupKey(helper),
       position: `${unit.file}:${position}`,
-      copy: { ...unit, id: `${unit.id}${INLINE_SUFFIX}`, line, exported: false, inline: true, signature: { key: helper.signature.key, references: helper.signature.references.map(({ name }) => unit.resolve(name)) } },
+      copy: { ...unit, id: `${unit.id}${INLINE_SUFFIX}`, line, exported: false, inline: true, signature: { key: helper.signature.key, references } },
     }))));
 }
 
@@ -211,7 +227,7 @@ export function duplicateGroups(units) {
 function differingReferences(left, right) {
   return left.signature.references
     .map((reference, index) => [reference, right.signature.references[index]])
-    .filter(([one, other]) => one.name !== other.name || (one.value !== undefined && other.value !== undefined && one.value !== other.value))
+    .filter(([one, other]) => one.name !== other.name || one.local !== other.local || (one.value !== undefined && other.value !== undefined && one.value !== other.value))
     .map(([one, other]) => (one.name === other.name ? `${one.name} の中身` : `${one.name} と ${other.name}`));
 }
 
@@ -220,15 +236,20 @@ function originOf(id) {
   return { file, name };
 }
 
-function withoutMoved(added, vanished) {
+function withoutCounterpart(members, vanished, isSame) {
   const remaining = [...vanished];
-  return added.filter((member) => {
-    const to = originOf(member.id);
-    const index = remaining.map(originOf).findIndex((from) => from.file === to.file || from.name === to.name);
+  const added = members.filter((member) => {
+    const index = remaining.findIndex((id) => isSame(originOf(id), originOf(member.id)));
     if (index === -1) return true;
     remaining.splice(index, 1);
     return false;
   });
+  return { added, remaining };
+}
+
+function withoutMoved(members, vanished) {
+  const { added, remaining } = withoutCounterpart(members, vanished, (from, to) => from.name === to.name);
+  return withoutCounterpart(added, remaining, (from, to) => from.file === to.file).added;
 }
 
 function recordedCounterpart(group, baseline, existing) {
@@ -239,18 +260,9 @@ function recordedCounterpart(group, baseline, existing) {
   return baseline.filter(isThisGroup).toSorted((left, right) => shared(right).length - shared(left).length)[0] ?? [];
 }
 
-function changesSince(recorded, group) {
-  const ids = new Set(group.map((member) => member.id));
-  const vanished = recorded.filter((id) => !ids.has(id));
-  const unrecorded = group.filter((member) => !recorded.includes(member.id));
-  return {
-    added: withoutMoved(unrecorded, vanished),
-    inNewFiles: unrecorded.filter((member) => !vanished.some((id) => originOf(id).file === member.file)),
-  };
-}
-
-function newCopies(group, baseline, existing) {
-  const { added, inNewFiles } = changesSince(recordedCounterpart(group, baseline, existing), group);
+function newCopies(group, baseline, existing, wasShared) {
+  const recorded = recordedCounterpart(group, baseline, existing);
+  const added = withoutMoved(group.filter((member) => !recorded.includes(member.id)), recorded.filter((id) => !existing.has(id)));
   const rank = (candidate, member) => [
     differingReferences(candidate, member).length > 0 ? 1 : 0,
     added.includes(candidate) ? 1 : 0,
@@ -259,12 +271,30 @@ function newCopies(group, baseline, existing) {
   ].join(":");
   const replaces = (candidate, member) => canImport(member, candidate) && (!canImport(candidate, member) || rank(candidate, member) < rank(member, candidate));
   const helperFor = (member) => group.filter((candidate) => replaces(candidate, member)).toSorted((left, right) => (rank(left, member) < rank(right, member) ? -1 : 1))[0];
-  const firstHelper = inNewFiles.find((member) => group.every((other) => other === member || replaces(member, other)));
+  const firstHelper = added.find((member) => group.every((other) => other === member || replaces(member, other)));
   const copies = added.filter((member) => member !== firstHelper).map((copy) => ({ copy, helper: helperFor(copy) }));
-  const isLeftBehind = ({ copy, helper }) => copy.inline && helper === firstHelper;
+  const isLeftBehind = ({ copy, helper }) => copy.inline && !wasShared(helper);
+  const recordedCopies = firstHelper ? group.filter((member) => !member.inline && !added.includes(member)).map((copy) => ({ copy, helper: firstHelper })) : [];
   return {
-    leftBehind: copies.filter(isLeftBehind),
+    leftBehind: [...recordedCopies, ...copies.filter(isLeftBehind)],
     rewritten: copies.filter((entry) => !isLeftBehind(entry)),
+  };
+}
+
+function sharedAtBase(root) {
+  const git = (...argv) => {
+    const result = spawnSync("git", argv, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    if (result.status !== 0) throw new Error(`${baseRef} と比べられなかった。git fetch origin main を実行してからやり直す: ${result.error?.message ?? result.stderr.trim()}`);
+    return result.stdout;
+  };
+  const keys = new Map();
+  return ({ file, signature: { key } }) => {
+    if (!keys.has(file)) {
+      const base = git("merge-base", baseRef, "HEAD").trim();
+      const existed = git("ls-tree", "--name-only", base, "--", file) !== "";
+      keys.set(file, new Set(existed ? helperUnits(file, git("show", `${base}:${file}`)).filter((unit) => unit.exported && unit.pattern !== null).map((unit) => unit.signature.key) : []));
+    }
+    return keys.get(file).has(key);
   };
 }
 
@@ -331,8 +361,9 @@ export function check(root = repositoryRoot) {
   const recorded = readFileSync(path.join(root, baselinePath), "utf8");
   const baseline = parseBaseline(recorded);
   const groups = duplicateGroups(units);
-  const existing = new Set(units.map((unit) => unit.id));
-  const found = groups.map((group) => ({ group, ...newCopies(group, baseline, existing) }));
+  const existing = new Set([...units, ...groups.flat()].map((member) => member.id));
+  const wasShared = sharedAtBase(root);
+  const found = groups.map((group) => ({ group, ...newCopies(group, baseline, existing, wasShared) }));
   const added = found.flatMap(({ group, rewritten }) => rewritten.map((entry) => explain(entry, group)));
   const leftBehind = found.flatMap((entry) => entry.leftBehind.map(({ copy, helper }) => `${describe(copy)} は、新しい共有の補助関数 ${helper.name} に置き換えられる。`));
   const rendered = renderBaseline(groups);

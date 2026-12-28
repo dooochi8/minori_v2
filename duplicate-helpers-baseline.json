@@ -666,10 +666,6 @@
       "tests/helpers/hirano473-mail-checkpoint.mjs#posts"
     ],
     [
-      "tests/helpers/hirano473-mail-checkpoint.mjs#values",
-      "tests/helpers/hirano473-mail-recovery.mjs#fields"
-    ],
-    [
       "tests/helpers/hirano473-mail-http.mjs#sourceVersion",
       "tests/helpers/hirano474-seisaku-boundary-browser.mjs#sourceVersion",
       "tests/helpers/hirano474-seisaku-content-http.mjs#sourceVersion",

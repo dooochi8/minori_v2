@@ -33,6 +33,11 @@ function isMemberName(node) {
   );
 }
 
+function isIntrinsicTag(node) {
+  const { parent } = node;
+  return (ts.isJsxOpeningLikeElement(parent) || ts.isJsxClosingElement(parent)) && parent.tagName === node && /^[a-z]/u.test(node.text);
+}
+
 function endsOptionalChain(node) {
   return ts.isParenthesizedExpression(node) && ts.isOptionalChain(withoutTransparentWrappers(node)) &&
     (ts.isPropertyAccessExpression(node.parent) || ts.isElementAccessExpression(node.parent) || ts.isCallExpression(node.parent)) && node.parent.expression === node;
@@ -53,7 +58,13 @@ function declaredBy(statements) {
   });
 }
 
+function parameterNames(fn) {
+  const own = ts.isFunctionExpression(fn) && fn.name ? [fn.name] : [];
+  return [...own, ...fn.parameters.flatMap((parameter) => bindingIdentifiers(parameter.name))];
+}
+
 function scopeOf(node) {
+  if (isFunctionLike(node) || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node) || ts.isAccessor(node)) return parameterNames(node);
   if (ts.isBlock(node)) return declaredBy(node.statements);
   if (ts.isCaseBlock(node)) return node.clauses.flatMap((clause) => declaredBy(clause.statements));
   if (ts.isCatchClause(node)) return node.variableDeclaration ? bindingIdentifiers(node.variableDeclaration.name) : [];
@@ -69,8 +80,8 @@ function leaf(label) {
   return branch(label, []);
 }
 
-function nameLeaf(name) {
-  return { ...leaf("name"), name };
+function nameLeaf(identifier) {
+  return { ...leaf("name"), name: identifier.text, identifier };
 }
 
 function trees(nodes) {
@@ -96,8 +107,7 @@ export function functionTree(fn) {
   const label = `${isAsync(fn) ? "async " : ""}${fn.asteriskToken ? "generator " : ""}function`;
   const statements = ts.isBlock(fn.body) ? [...fn.body.statements] : [];
   const body = ts.isBlock(fn.body) ? trees(statements) : [branch("ReturnStatement", trees([fn.body]))];
-  const own = ts.isFunctionExpression(fn) && fn.name ? [fn.name] : [];
-  return branch(label, [...trees([...fn.parameters]), branch("body", body)], [...own, ...fn.parameters.flatMap((parameter) => bindingIdentifiers(parameter.name)), ...declaredBy(statements)]);
+  return branch(label, [...trees([...fn.parameters]), branch("body", body)], [...parameterNames(fn), ...declaredBy(statements)]);
 }
 
 function chainOperator(node) {
@@ -135,9 +145,12 @@ function buildTree(node) {
   const bare = withoutTransparentWrappers(node, [ts.isExpressionWithTypeArguments]);
   if (bare !== node) return syntaxTree(bare);
   if (ts.isPrivateIdentifier(node)) return leaf(`.${node.text}`);
-  if (ts.isIdentifier(node)) return isMemberName(node) ? leaf(`.${node.text}`) : nameLeaf(node.text);
+  if (ts.isIdentifier(node)) {
+    if (isMemberName(node)) return leaf(`.${node.text}`);
+    return isIntrinsicTag(node) ? leaf(`<${node.text}`) : nameLeaf(node);
+  }
   if (ts.isShorthandPropertyAssignment(node)) {
-    return branch("PropertyAssignment", [leaf(`.${node.name.text}`), nameLeaf(node.name.text), ...(node.objectAssignmentInitializer ? trees([node.objectAssignmentInitializer]) : [])]);
+    return branch("PropertyAssignment", [leaf(`.${node.name.text}`), nameLeaf(node.name), ...(node.objectAssignmentInitializer ? trees([node.objectAssignmentInitializer]) : [])]);
   }
   if (ts.isPropertyAssignment(node) && ts.isStringLiteralLike(node.name)) return branch("PropertyAssignment", [leaf(`.${node.name.text}`), ...trees([node.initializer])]);
   if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
@@ -150,7 +163,7 @@ function buildTree(node) {
   if (ts.isLiteralExpression(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isTemplateHead(node)) return literalTree(node);
   if (isFunctionLike(node) && node.body) {
     const tree = functionTree(node);
-    return ts.isFunctionDeclaration(node) && node.name ? branch("FunctionDeclaration", [nameLeaf(node.name.text), tree]) : tree;
+    return ts.isFunctionDeclaration(node) && node.name ? branch("FunctionDeclaration", [nameLeaf(node.name), tree]) : tree;
   }
   const operator = chainOperator(node);
   if (operator !== null) return branch(operator, trees(chainOperands(node, operator)));
@@ -194,10 +207,21 @@ function enter(scope, tree) {
   return { levels: new Map([...scope.levels, ...tree.declares.map((name, index) => [name, scope.depth + index])]), depth: scope.depth + tree.declares.length };
 }
 
-export function freeNames(tree, scope = OUTSIDE) {
-  if (tree.name !== undefined) return scope.levels.has(tree.name) ? [] : [tree.name];
+function freeLeaves(tree, scope = OUTSIDE) {
+  if (tree.name !== undefined) return scope.levels.has(tree.name) ? [] : [tree];
   const inner = enter(scope, tree);
-  return tree.children.flatMap((child) => freeNames(child, inner));
+  return tree.children.flatMap((child) => freeLeaves(child, inner));
+}
+
+export function freeIdentifiers(tree) {
+  return new Map(freeLeaves(tree).map(({ name, identifier }) => [name, identifier]));
+}
+
+export function isDeclaredInside(identifier) {
+  for (let node = identifier.parent; !ts.isSourceFile(node); node = node.parent) {
+    if (scopeOf(node).some(({ text }) => text === identifier.text)) return true;
+  }
+  return false;
 }
 
 export function fingerprint(tree, labelFor, ownName) {
@@ -216,7 +240,7 @@ const NO_PLACEHOLDERS = new Set();
 
 function matches(pattern, tree, placeholders, bindings, patternScope = OUTSIDE, treeScope = OUTSIDE) {
   if (pattern.name !== undefined && placeholders.has(pattern.name) && !patternScope.levels.has(pattern.name)) {
-    if (treeScope.levels.size > 0 && freeNames(tree).some((name) => treeScope.levels.has(name))) return false;
+    if (treeScope.levels.size > 0 && freeLeaves(tree).some(({ name }) => treeScope.levels.has(name))) return false;
     if (bindings.has(pattern.name)) return matches(bindings.get(pattern.name), tree, NO_PLACEHOLDERS, bindings);
     bindings.set(pattern.name, tree);
     return true;
