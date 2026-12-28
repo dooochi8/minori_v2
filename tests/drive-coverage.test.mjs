@@ -61,12 +61,13 @@ function fakePage(result) {
     },
   };
   const mainFrame = {};
-  const respond = (address, { type = "text/html;charset=utf-8", navigation = true, frame = mainFrame } = {}) => {
-    page.emit("response", { url: () => address, frame: () => frame, headers: () => (type === null ? {} : { "content-type": type }), request: () => ({ isNavigationRequest: () => navigation }) });
+  const respond = (address, { navigation = false, frame = mainFrame, status = 200 } = {}) => {
+    page.emit("response", { url: () => `${webOrigin}${address}`, status: () => status, frame: () => frame, request: () => ({ isNavigationRequest: () => navigation }) });
   };
-  const load = (address, options) => {
-    respond(address, options);
-    page.emit("domcontentloaded");
+  const load = (address, { code = "/app/root.tsx", ...options } = {}) => {
+    respond(address, { navigation: true });
+    respond(code, options);
+    page.emit("load");
   };
   return { page: Object.assign(page, { mainFrame: () => mainFrame, context: () => ({ newCDPSession: async () => session }) }), sent, load, respond };
 }
@@ -81,17 +82,11 @@ test("ブロックごとの回数を記録し、シナリオごとのファイ�
   const directory = place(t);
   const lines = [];
   const options = { directory, webOrigin, root, read: async () => "let a;", log: (line) => lines.push(line) };
-  const { page, sent, load, respond } = fakePage([executed("/app/a.ts", { length: 6, count: 2 }), executed("/app/b.ts", { length: 9 })]);
+  const { page, sent, load } = fakePage([executed("/app/a.ts", { length: 6, count: 2 }), executed("/app/b.ts", { length: 9 })]);
   const coverage = createDriveCoverage({ ...options, name: "run-1-home" });
   await coverage.start(page);
-  load(`${webOrigin}/login`);
-  load(`${webOrigin}/brand/mark.webp`, { type: "image/webp" });
-  load(`${webOrigin}/unknown`, { type: null });
-  respond(`${webOrigin}/api/v1/me`, { navigation: false });
-  respond(`${webOrigin}/frame`, { frame: {} });
-  page.emit("domcontentloaded");
-  load("http://localhost:9999/");
-  load(`${webOrigin}/`);
+  load("/login");
+  load("/");
   await coverage.finish();
   assert.deepEqual(sent, [["Profiler.enable", undefined], ["Profiler.startPreciseCoverage", { callCount: true, detailed: true }], ["Profiler.takePreciseCoverage", undefined]]);
   assert.deepEqual(JSON.parse(readFileSync(path.join(directory, "browser-run-1-home.json"), "utf8")).result.map(({ url }) => url), ["file:///repo/apps/client/app/a.ts"]);
@@ -109,10 +104,24 @@ test("悪い例: 画面を読み込み直して前の画面の記録が消えた
   const coverage = createDriveCoverage({ directory, name: "home", webOrigin, root, read: async () => "let a;" });
   assert.deepEqual(coverage.launchOptions, { args: ["--enable-features=CDPScreenshotNewSurface,RenderDocument:level/crashed-frame"] });
   await coverage.start(page);
-  load(`${webOrigin}/login`);
-  load(`${webOrigin}/register`);
-  await assert.rejects(coverage.finish(), /home は画面の文書を 2 回読み込んだのに、実行の記録は 1 回分しかない/u);
+  load("/login");
+  load("/register");
+  await assert.rejects(coverage.finish(), /home は画面を 2 回読み込んだのに、実行の記録は 1 回分しかない/u);
   assert.equal(existsSync(directory), false);
+});
+
+test("アプリのコードが動かない画面は、読み込んだ回数に数えない", async (t) => {
+  const { page, load, respond } = fakePage([executed("/app/a.ts", { length: 6 })]);
+  const coverage = createDriveCoverage({ directory: place(t), name: "home", webOrigin, root, read: async () => "let a;" });
+  await coverage.start(page);
+  load("/login");
+  page.emit("load");
+  load("/login", { code: "/@vite/client" });
+  load("/login", { status: 500 });
+  load("/login", { frame: {} });
+  respond("/app/late.tsx");
+  load("/brand/mark.webp", { code: "/brand/mark.webp" });
+  await assert.doesNotReject(coverage.finish());
 });
 
 test("NODE_V8_COVERAGE がないふだんの drive では、ブラウザの起動も記録も変えない", async () => {
@@ -121,6 +130,6 @@ test("NODE_V8_COVERAGE がないふだんの drive では、ブラウザの起�
     const coverage = createDriveCoverage({ directory, name: "home", webOrigin, root });
     await coverage.start(page);
     await coverage.finish();
-    assert.deepEqual([coverage.launchOptions, sent, page.listenerCount("domcontentloaded")], [{}, [], 0]);
+    assert.deepEqual([coverage.launchOptions, sent, page.listenerCount("load")], [{}, [], 0]);
   }
 });

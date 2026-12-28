@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 
 const CLIENT_DIRECTORY = "apps/client";
 const CLIENT_SOURCE = /^\/app\/.+(?<!\.d)\.tsx?$/u;
+const READ_TIMEOUT_MS = 10_000;
 const KEEP_COUNTS_ACROSS_PAGE_LOADS = "--enable-features=CDPScreenshotNewSurface,RenderDocument:level/crashed-frame";
 
 const NO_COVERAGE = Object.freeze({
@@ -23,11 +24,24 @@ function executedLength(functions) {
 }
 
 async function readServed(url) {
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
   return response.ok ? response.text() : null;
 }
 
-const isHtml = (response) => (response.headers()["content-type"] ?? "").startsWith("text/html");
+function countAppLoads(page, isAppCode) {
+  let loads = 0;
+  let runsApp = false;
+  page.on("response", (response) => {
+    if (response.frame() !== page.mainFrame()) return;
+    if (response.request().isNavigationRequest()) runsApp = false;
+    else if (response.status() < 400 && isAppCode(response.url())) runsApp = true;
+  });
+  page.on("load", () => {
+    if (runsApp) loads += 1;
+    runsApp = false;
+  });
+  return () => loads;
+}
 
 function recordedLoads(served) {
   const executions = new Map();
@@ -52,25 +66,20 @@ export async function toRawCoverage(entries, { webOrigin, root, read = readServe
 export function createDriveCoverage({ directory, name, webOrigin, root, read, log = console.log }) {
   if (directory === undefined || directory === "") return NO_COVERAGE;
   let session = null;
-  let loads = 0;
-  let opensHtml = false;
+  let countLoads = null;
   return {
     launchOptions: { args: [KEEP_COUNTS_ACROSS_PAGE_LOADS] },
     start: async (page) => {
       session = await page.context().newCDPSession(page);
       await session.send("Profiler.enable");
       await session.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true });
-      page.on("response", (response) => {
-        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) opensHtml = response.url().startsWith(`${webOrigin}/`) && isHtml(response);
-      });
-      page.on("domcontentloaded", () => {
-        if (opensHtml) loads += 1;
-      });
+      countLoads = countAppLoads(page, (url) => servedSource(url, webOrigin, root) !== null);
     },
     finish: async () => {
       const { result } = await session.send("Profiler.takePreciseCoverage");
       const { unreadable, loads: recorded, ...raw } = await toRawCoverage(result, { webOrigin, root, read });
-      if (recorded < loads) throw new Error(`drive-coverage: ${name} は画面の文書を ${loads} 回読み込んだのに、実行の記録は ${recorded} 回分しかない。Chromium が画面の読み込みで記録を捨てるようになったか、launchOptions の指定が効いていない。`);
+      const loads = countLoads();
+      if (recorded < loads) throw new Error(`drive-coverage: ${name} は画面を ${loads} 回読み込んだのに、実行の記録は ${recorded} 回分しかない。Chromium が画面の読み込みで記録を捨てるようになったか、launchOptions の指定が効いていない。`);
       if (unreadable > 0) log(`drive-coverage: ${name} で、実行したコードの本文を読み直せなかった ${unreadable} 件は、届いた分岐を数えられない。`);
       await mkdir(directory, { recursive: true });
       await writeFile(path.join(directory, `browser-${name}.json`), JSON.stringify(raw));
