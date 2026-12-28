@@ -70,7 +70,3 @@ export async function watchFramesAround(page, options, act) {
     await watch.dispose().catch(() => undefined);
   }
 }
-
-export function watchFramesIdle(page, options) {
-  return watchFramesAround(page, options, async () => {});
-}

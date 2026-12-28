@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 
-import { MOTION_RESIZE_BLOCK_MS, recordResizesForFrameWatch, watchFramesAround, watchFramesIdle } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
+import { MOTION_RESIZE_BLOCK_MS, recordResizesForFrameWatch, watchFramesAround } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
 
 const FRAME_MS = 16;
 const MAX_FRAMES = 1000;
@@ -123,14 +123,6 @@ test("反映の後に動かなければ、反映から静けさの幅がたっ�
   assert.equal(movedCount(frames), 0);
   assert.ok(browser.now() - armedAt >= OPTIONS.quietMs);
   assert.ok(browser.now() - armedAt < OPTIONS.quietMs + 2 * FRAME_MS, `${browser.now() - armedAt}ms`);
-});
-
-test("操作を待たない見張りは、静けさの幅だけ見て動かなかったとして終わる", async () => {
-  const browser = await recordingBrowser();
-  const frames = await watchFramesIdle(browser.page, OPTIONS);
-  assert.equal(movedCount(frames), 0);
-  assert.ok(browser.now() >= OPTIONS.quietMs);
-  assert.ok(browser.now() < OPTIONS.quietMs + 2 * FRAME_MS, `${browser.now()}ms`);
 });
 
 test("止まらない動きは、反映から上限がたったところで終わり、最後のフレームが動いたままになる", async () => {

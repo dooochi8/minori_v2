@@ -1,11 +1,8 @@
 import ts from "typescript";
-import { calleeName, isFunctionLike, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { COMPARISON_OPERATORS, EQUALITY_OPERATORS, INEQUALITY_OPERATORS, calleeName, constInitializer, declarationOf, isFunctionLike, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const CODED_REJECTION_STATUSES = [403, 409, 429];
 const CODED = new Set(CODED_REJECTION_STATUSES);
-const POSITIVE = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
-const NEGATIVE = new Set([ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
-const COMPARISONS = new Set([...POSITIVE, ...NEGATIVE]);
 const LOOKUP_METHODS = new Set(["find", "findLast", "findIndex", "findLastIndex", "filter", "some", "every"]);
 const MEMBERSHIP_METHODS = new Set(["includes", "has"]);
 const CODE_NAME = /^(?:code|[a-z][A-Za-z0-9]*Code)$/u;
@@ -43,18 +40,9 @@ function finding(source, node, kind, status = null) {
 function statusReader(source) {
   const checker = singleFileChecker(source);
 
-  function declarationOf(identifier) {
-    return checker.getSymbolAtLocation(identifier)?.valueDeclaration ?? null;
-  }
-
   function initializerOf(identifier) {
-    const declaration = declarationOf(identifier);
+    const declaration = declarationOf(checker, identifier);
     return declaration && ts.isVariableDeclaration(declaration) && declaration.initializer ? withoutTransparentWrappers(declaration.initializer) : null;
-  }
-
-  function constInitializer(identifier) {
-    const declaration = declarationOf(identifier);
-    return declaration && ts.isVariableDeclaration(declaration) && ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const ? initializerOf(identifier) : null;
   }
 
   function isStatusExpression(node) {
@@ -65,7 +53,7 @@ function statusReader(source) {
     if (ts.isElementAccessExpression(target)) return ts.isStringLiteralLike(target.argumentExpression) && target.argumentExpression.text === "status";
     if (!ts.isIdentifier(target)) return false;
     if (target.text === "status") return true;
-    const declaration = declarationOf(target);
+    const declaration = declarationOf(checker, target);
     if (declaration && ts.isBindingElement(declaration)) return keyName(declaration.propertyName ?? declaration.name) === "status";
     const initializer = initializerOf(target);
     return initializer !== null && initializer !== target && isStatusExpression(initializer);
@@ -75,22 +63,22 @@ function statusReader(source) {
     const target = withoutTransparentWrappers(node);
     if (!target) return null;
     if (ts.isNumericLiteral(target)) return Number(target.text);
-    const initializer = ts.isIdentifier(target) ? constInitializer(target) : null;
+    const initializer = ts.isIdentifier(target) ? constInitializer(checker, target) : null;
     return initializer && ts.isNumericLiteral(initializer) ? Number(initializer.text) : null;
   }
 
   function comparison(target) {
-    if (!ts.isBinaryExpression(target) || !COMPARISONS.has(target.operatorToken.kind)) return null;
+    if (!ts.isBinaryExpression(target) || !COMPARISON_OPERATORS.has(target.operatorToken.kind)) return null;
     const literal = isStatusExpression(target.left) ? target.right : isStatusExpression(target.right) ? target.left : null;
     const status = literal ? statusLiteral(literal) : null;
-    return status === null ? null : { statuses: [status], negated: NEGATIVE.has(target.operatorToken.kind) };
+    return status === null ? null : { statuses: [status], negated: INEQUALITY_OPERATORS.has(target.operatorToken.kind) };
   }
 
   function membership(target) {
     if (!ts.isCallExpression(target) || !ts.isPropertyAccessExpression(target.expression)) return null;
     if (!MEMBERSHIP_METHODS.has(target.expression.name.text) || target.arguments.length !== 1 || !isStatusExpression(target.arguments[0])) return null;
     let list = withoutTransparentWrappers(target.expression.expression);
-    if (list && ts.isIdentifier(list)) list = constInitializer(list);
+    if (list && ts.isIdentifier(list)) list = constInitializer(checker, list);
     if (list && ts.isNewExpression(list) && calleeName(list.expression) === "Set") list = withoutTransparentWrappers(list.arguments?.[0]);
     if (!list || !ts.isArrayLiteralExpression(list)) return null;
     const statuses = list.elements.map((element) => statusLiteral(element)).filter((status) => status !== null);
@@ -122,7 +110,7 @@ function isCodeValue(node) {
 function decides(node) {
   const value = outermostTransparentWrapper(node, AWAITED);
   const parent = value.parent;
-  if (ts.isBinaryExpression(parent)) return COMPARISONS.has(parent.operatorToken.kind);
+  if (ts.isBinaryExpression(parent)) return COMPARISON_OPERATORS.has(parent.operatorToken.kind);
   if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === value;
   if (ts.isCallExpression(parent)) return parent.arguments.includes(value) && CODE_CLASSIFIER.test(calleeName(parent.expression) ?? "");
   return ts.isSwitchStatement(parent) || ts.isCaseClause(parent);
@@ -234,7 +222,7 @@ function statusOnlyLookups(reader, node) {
   if (!callback || !isFunctionLike(callback) || !callback.body) return [];
   let comparesStatuses = false;
   walk(callback.body, (inner) => {
-    if (ts.isBinaryExpression(inner) && POSITIVE.has(inner.operatorToken.kind) && reader.isStatusExpression(inner.left) && reader.isStatusExpression(inner.right)) comparesStatuses = true;
+    if (ts.isBinaryExpression(inner) && EQUALITY_OPERATORS.has(inner.operatorToken.kind) && reader.isStatusExpression(inner.left) && reader.isStatusExpression(inner.right)) comparesStatuses = true;
   });
   if (!comparesStatuses || codeDecisions(callback.body).length > 0) return [];
   return [finding(reader.source, node, "status-only-lookup")];

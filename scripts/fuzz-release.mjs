@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { parseFingerprint, parseKnownFailures } from "../apps/api/tests/helpers/fuzz-core.mjs";
+import { requireInput } from "./cli-input.mjs";
 import { globToRegExp } from "./harness-check.mjs";
 import { DECREASE_TRAILER, parseDecreases } from "./test-floor.mjs";
+import { isNonBlankText } from "./text-value.mjs";
 
 export const FILING_LIMIT = 10;
 export const RECURRENCE_STOP = 2;
@@ -18,10 +19,6 @@ const KNOWN_FAILURES = "apps/api/tests/api-fuzz-known.json";
 const TEST_CODE = [/(?:^|\/)tests?\//u, /\.(?:test|spec)\.[cm]?[jt]sx?$/u, globToRegExp(".agents/skills/verify/scenarios/**")];
 const GUARD_FILES = [".github/workflows/ci.yml", "docs/harness/feature-map.json", "harness.config.json", "harness.banned-global.json", "harness-baseline.json", "package.json", "scripts/ci-result.mjs", "scripts/test-floor.mjs"];
 const NUM_RUNS = /\bnumRuns\s*:\s*([\d_]+)(?![\w.])/u;
-
-function isText(value) {
-  return typeof value === "string" && value.trim() !== "";
-}
 
 function isSeed(value) {
   return Number.isSafeInteger(value) || (typeof value === "string" && /^-?\d+$/u.test(value));
@@ -50,7 +47,7 @@ function findingProblems(finding, index) {
     problems.push(`${at}.fingerprint: ${error.message}`);
   }
   for (const key of ["path", "input", "observed", "replay"]) {
-    if (!isText(finding?.[key])) problems.push(`${at}.${key}: 必須の項目がない。`);
+    if (!isNonBlankText(finding?.[key])) problems.push(`${at}.${key}: 必須の項目がない。`);
   }
   if (!isSeed(finding?.seed)) problems.push(`${at}.seed: 整数か、整数を表す文字列で書く。`);
   if (!Array.isArray(finding?.matches)) {
@@ -135,7 +132,7 @@ export function issueBody(finding, { origin, done }) {
     "",
     "## 範囲",
     "",
-    isText(finding.scope) ? finding.scope : "調査から",
+    isNonBlankText(finding.scope) ? finding.scope : "調査から",
     "",
     "## 反例",
     "",
@@ -145,7 +142,7 @@ export function issueBody(finding, { origin, done }) {
     `- seed: \`${finding.seed}\``,
     `- 反例のパス: \`${finding.path}\``,
     `- 再発: ${again}`,
-    `- 関連要件ID / Test ID: ${isText(finding.requirements) ? finding.requirements : "なし"}`,
+    `- 関連要件ID / Test ID: ${isNonBlankText(finding.requirements) ? finding.requirements : "なし"}`,
     `- 依存・親: ${FUZZ_PARENT}`,
     "",
     "## 最小化した入力",
@@ -350,7 +347,7 @@ function weakenCommand(args, { log, error, cwd }) {
 
 const COMMANDS = Object.freeze({ triage: triageCommand, weaken: weakenCommand });
 
-export function run(argv, { log = console.log, error = console.error, readRun = (file) => JSON.parse(readFileSync(file, "utf8")), cwd = process.cwd() } = {}) {
+export function run(argv, { log = console.log, error = console.error, readRun = (file) => requireInput("反例と検索結果の JSON", file, { kind: "json" }), cwd = process.cwd() } = {}) {
   const [command, ...rest] = argv;
   if (!Object.hasOwn(COMMANDS, command)) {
     error(USAGE);

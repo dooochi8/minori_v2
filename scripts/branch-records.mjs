@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { describeInput, optionalInput, requireInput } from "./cli-input.mjs";
 import { sha256Hex } from "./sha256.mjs";
 import { parseShardSpec } from "./shard-spec.mjs";
 
@@ -24,24 +25,25 @@ export function writeRecord(directory, { suite, shard }, files) {
   return file;
 }
 
-function readRecord(file) {
-  let record;
-  try {
-    record = JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    throw new CoverageFailure(`${file} を JSON として読めない。${error.message}`);
-  }
+function parseRecord(record) {
   const shard = typeof record?.shard === "string" ? parseShardSpec(record.shard) : null;
   if (record?.version !== RECORD_VERSION || typeof record.suite !== "string" || shard === null || typeof record.files !== "object" || record.files === null) {
-    throw new CoverageFailure(`${file} は scripts/branch-coverage.mjs が書いた記録（version ${RECORD_VERSION}）ではない。`);
+    throw new Error(`scripts/branch-coverage.mjs が書いた記録（version ${RECORD_VERSION}）ではない`);
   }
   return { ...record, shard };
 }
 
+export function recordNames(label, directory, hint) {
+  const entries = optionalInput(label, directory, { kind: "directory" });
+  if (entries === null) throw new CoverageFailure(`${describeInput(label, { status: "missing", path: directory })}。${hint}`);
+  const names = entries.map(({ name }) => name).filter((name) => name.endsWith(".json"));
+  if (names.length === 0) throw new CoverageFailure(`${directory} に網羅率の記録がない。${hint}`);
+  return names;
+}
+
 export function readRecords(directory, required = []) {
-  const names = existsSync(directory) ? readdirSync(directory).filter((name) => name.endsWith(".json")).toSorted() : [];
-  if (names.length === 0) throw new CoverageFailure(`${directory} に網羅率の記録がない。${RERUN_HINT}`);
-  const records = names.map((name) => readRecord(path.join(directory, name)));
+  const names = recordNames("--records", directory, RERUN_HINT);
+  const records = names.map((name) => requireInput("--records", path.join(directory, name), { kind: "json", parse: parseRecord }));
   const suites = Map.groupBy(records, ({ suite }) => suite);
   const missing = required.filter((suite) => !suites.has(suite));
   if (missing.length > 0) throw new CoverageFailure(`${missing.join("・")} の網羅率の記録がない。${RERUN_HINT}`);

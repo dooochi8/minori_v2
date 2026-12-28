@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { MODULE_START, listDecisions } from "./branch-decisions.mjs";
 import { matchDecisions } from "./branch-match.mjs";
-import { CoverageFailure, writeRecord } from "./branch-records.mjs";
+import { CoverageFailure, recordNames, writeRecord } from "./branch-records.mjs";
+import { CliInputError, optionalInput, unreadableInput } from "./cli-input.mjs";
 import { repositoryRoot, sourceOf } from "./measured-sources.mjs";
 import { SUITE_NAME, parseShardSpec } from "./shard-spec.mjs";
+
+const COLLECT_HINT = "NODE_V8_COVERAGE を付けて試験を回したか確かめる。";
 
 const spanOf = ({ startOffset, endOffset }) => endOffset - startOffset;
 const contains = ({ startOffset, endOffset }, offset) => startOffset <= offset && offset < endOffset;
@@ -42,13 +45,6 @@ function reachedArms(source, matched, functions) {
   const total = (offsets) => offsets.reduce((sum, offset) => sum + count(offset), 0);
   const isReached = ({ from, minus, after }) => total(from) > (minus === null ? 0 : count(minus)) && (after === null || count(after) > 0);
   return source.map(({ arms }, index) => arms.map((_, armIndex) => matched[index] !== null && isReached(matched[index].arms[armIndex])));
-}
-
-function rawFiles(directory) {
-  if (!existsSync(directory)) throw new CoverageFailure(`網羅率の記録の置き場 ${directory} がない。NODE_V8_COVERAGE を付けて試験を回したか確かめる。`);
-  const names = readdirSync(directory).filter((name) => name.endsWith(".json")).toSorted();
-  if (names.length === 0) throw new CoverageFailure(`${directory} に網羅率の記録がない。NODE_V8_COVERAGE を付けて試験を回したか確かめる。`);
-  return names;
 }
 
 function parseRaw(text) {
@@ -98,17 +94,19 @@ export function collect({ root = repositoryRoot, raw }) {
   };
   const sources = new Map();
   let unreadable = 0;
-  for (const name of rawFiles(raw)) {
+  const names = recordNames("--raw", raw, COLLECT_HINT);
+  for (const name of names) {
     const result = parseRaw(readFileSync(path.join(raw, name), "utf8"));
     if (result === null) unreadable += 1;
     for (const { url, functions, source: servedText } of result ?? []) {
       const executed = repositoryPath(url, root);
       const file = executed === null ? null : sourceOf(executed, (candidate) => existsSync(path.join(root, candidate)));
-      if (file === null || !existsSync(path.join(root, executed))) continue;
+      if (file === null || optionalInput("実行されたコード", path.join(root, executed), { kind: "path-stats" }) === null) continue;
       if (!sources.has(file)) sources.set(file, sourceCoverage(file, textOf(file)));
       sources.get(file).add(executed, servedText ?? textOf(executed), functions);
     }
   }
+  if (unreadable === names.length) throw unreadableInput("--raw", raw, `記録 ${unreadable} 件がどれも NODE_V8_COVERAGE の記録として読めない`);
   return { files: new Map([...sources].map(([file, source]) => [file, source.result()])), unreadable };
 }
 
@@ -132,7 +130,7 @@ export function run(argv, { root = repositoryRoot, log = console.log } = {}) {
   try {
     collected = collect({ root, raw });
   } catch (error) {
-    if (!(error instanceof CoverageFailure)) throw error;
+    if (!(error instanceof CoverageFailure || error instanceof CliInputError)) throw error;
     log(`✖ branch-coverage: ${error.message}`);
     return 1;
   }

@@ -7,6 +7,7 @@ import {
   OperatorError,
   UsageError,
   assertRemoteConfirmed,
+  assertLocalState,
   assertServiceBuilt,
   describeTarget,
   migrationHint,
@@ -97,8 +98,9 @@ export async function main(argv = process.argv.slice(2), io = { stdout: process.
   try {
     target = resolveTarget(readWranglerConfig(options.config), options);
     io.stdout.write(`${describeTarget(target)}\n`);
+    assertLocalState(target, options);
     assertRemoteConfirmed(target, options);
-    await assertServiceBuilt(serviceModules);
+    assertServiceBuilt(serviceModules);
   } catch (error) {
     if (!(error instanceof OperatorError)) throw error;
     io.stderr.write(`${error.message}\n`);
