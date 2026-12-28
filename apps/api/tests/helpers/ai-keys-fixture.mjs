@@ -74,17 +74,19 @@ export async function createAiKeysFixture(t, { encryptionKeys = { AI_KEY_ENCRYPT
     const cookie = await signIn(email);
     const { id: userId } = await database.prepare("SELECT id FROM user WHERE email = ?").bind(email).first();
     await database.batch(gardenMemberStatements(database, { organizationId, userId, role, now: Date.now() }));
-    return { userId, email, cookie, organizationId };
+    return { userId, cookie, organizationId };
   }
 
   const keysPath = (organizationId, suffix = "") => `/api/v1/organizations/${organizationId}/ai-keys${suffix}`;
-  const registrationBody = (overrides) => ({ password: PASSWORD, api_key: "test-key-0001", expected_credential_id: null, paid_key_confirmed: true, ...overrides });
+  const registrationBody = (providerId, overrides) => ({
+    ...(providerId === "google" ? { paid_key_confirmed: true } : {}),
+    password: PASSWORD, api_key: "test-key-0001", expected_credential_id: null, ...overrides });
 
   return {
-    app, bindings, bucket, call, clock, database, provider, providerCalls, signIn, addMember,
+    app, bindings, bucket, call, clock, database, provider, providerCalls, addMember,
     settings: (actor) => call(keysPath(actor.organizationId), { cookie: actor.cookie }),
     register: (actor, providerId, overrides = {}) =>
-      call(keysPath(actor.organizationId, `/${providerId}`), { method: "PUT", cookie: actor.cookie, body: registrationBody(overrides) }),
+      call(keysPath(actor.organizationId, `/${providerId}`), { method: "PUT", cookie: actor.cookie, body: registrationBody(providerId, overrides) }),
     recheck: (actor, providerId, credentialId) =>
       call(keysPath(actor.organizationId, `/${providerId}/recheck`), { method: "POST", cookie: actor.cookie, body: { expected_credential_id: credentialId } }),
     remove: (actor, providerId, credentialId, password = PASSWORD) =>

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 import { planReapply } from "../../../../scripts/recovery-reapply.mjs";
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../../dist/domain/session-deadlines.js";
 import {
   commitAiKeyDeletion,
   commitAiKeyRecheck,
@@ -12,6 +13,8 @@ import {
 
 const DRIZZLE = new URL("../../../../packages/db/drizzle/", import.meta.url);
 const NOW = 1_800_000_000_000;
+const LOADED = NOW - 1_000;
+const LOADED_FAILURE = { kind: "model_unavailable", atMs: LOADED - 1 };
 const RECOVERY_WINDOW = { restorePointMs: NOW - 3_600_000, incidentMs: NOW };
 const GARDEN = "garden-model";
 const OTHER_GARDEN = "garden-other";
@@ -37,8 +40,33 @@ function migratedDatabase() {
   return database;
 }
 
+export const ACTOR_CONDITIONS = {
+  valid: [],
+  demoted: ["UPDATE member SET role = 'admin'"],
+  suspended_member: ["UPDATE membership_states SET status = 'suspended'"],
+  suspended_account: ["UPDATE user_account_states SET status = 'suspended'"],
+  unverified: ["UPDATE user SET email_verified = 0"],
+  expired: [`UPDATE session SET expires_at = ${NOW}`],
+  idle: [`UPDATE session SET updated_at = ${NOW - SESSION_IDLE_MS}`],
+  too_old: [`UPDATE session SET created_at = ${NOW - SESSION_ABSOLUTE_MS}`],
+  suspended_garden: [`UPDATE organization_states SET status = 'suspended' WHERE organization_id = '${GARDEN}'`],
+};
+
+const RESET_CONDITIONS = [
+  "UPDATE member SET role = 'owner'",
+  "UPDATE membership_states SET status = 'active'",
+  "UPDATE user_account_states SET status = 'active'",
+  "UPDATE user SET email_verified = 1",
+  `UPDATE session SET expires_at = ${NOW + 1}, updated_at = ${NOW}, created_at = ${NOW}`,
+  "UPDATE organization_states SET status = 'active'",
+];
+
 function asD1(database, rewriteSql) {
-  const run = ({ text, values }) => ({ success: true, results: [], meta: { changes: Number(database.prepare(text).run(...values).changes) } });
+  const run = ({ text, values }) => {
+    const statement = database.prepare(text);
+    if (statement.columns().length > 0) return { success: true, results: statement.all(...values), meta: { changes: 0 } };
+    return { success: true, results: [], meta: { changes: Number(statement.run(...values).changes) } };
+  };
   const prepared = (text, values = []) => ({ text, values, bind: (...bound) => prepared(text, bound), run: async () => run({ text, values }) });
   return {
     prepare: (text) => prepared(rewriteSql(text)),
@@ -62,15 +90,14 @@ const openedId = (ciphertext) => Buffer.from(ciphertext, "base64").toString().sl
 function insertCredential(database, { id, status = "usable", stateVersion = 1, keyVersion = 1, sealedId = id }, organizationId = GARDEN, provider = PROVIDER) {
   const { ciphertext, iv } = sealedFor(sealedId);
   database.prepare(`INSERT INTO organization_ai_credentials
-    (id, organization_id, provider, ciphertext, iv, key_version, status, state_version, registered_by_user_id, registered_at_ms, confirmed_at_ms, paid_key_confirmed_at_ms)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, organizationId, provider, ciphertext, iv, keyVersion, status, stateVersion, ACTOR.userId, NOW, NOW, provider === "google" ? NOW : null);
+    (id, organization_id, provider, ciphertext, iv, key_version, status, state_version, registered_by_user_id, registered_at_ms, confirmed_at_ms, paid_key_confirmed_at_ms,
+      last_failure_kind, last_failure_at_ms)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, organizationId, provider, ciphertext, iv, keyVersion, status, stateVersion, ACTOR.userId, LOADED, LOADED, provider === "google" ? LOADED : null, LOADED_FAILURE.kind, LOADED_FAILURE.atMs);
 }
 
 function loadWorld(database, world) {
   database.exec("DELETE FROM organization_ai_credentials; DELETE FROM audit_logs;");
-  database.prepare("UPDATE member SET role = ?").run(world.role);
-  database.prepare("UPDATE session SET expires_at = ?").run(world.session === "live" ? NOW + 1 : NOW);
-  database.prepare("UPDATE organization_states SET status = ? WHERE organization_id = ?").run(world.organization, GARDEN);
+  for (const statement of [...RESET_CONDITIONS, ...ACTOR_CONDITIONS[world.actor]]) database.exec(statement);
   insertCredential(database, { id: "bystander-provider" }, GARDEN, "google");
   insertCredential(database, { id: "bystander-garden" }, OTHER_GARDEN);
   if (world.row !== null) insertCredential(database, world.row);
@@ -78,8 +105,18 @@ function loadWorld(database, world) {
 
 const bystanders = (database) => JSON.stringify(database.prepare("SELECT * FROM organization_ai_credentials WHERE id LIKE 'bystander-%' ORDER BY id").all());
 
+const garden = (database) => database.prepare("SELECT * FROM organization_ai_credentials WHERE id NOT LIKE 'bystander-%'").all();
+
+function readStamps(database) {
+  return garden(database).map((row) => ({
+    registeredAtMs: row.registered_at_ms,
+    confirmedAtMs: row.confirmed_at_ms,
+    lastFailure: row.last_failure_kind === null ? null : { kind: row.last_failure_kind, atMs: row.last_failure_at_ms },
+  }));
+}
+
 function readWorldRow(database) {
-  const rows = database.prepare("SELECT * FROM organization_ai_credentials WHERE id NOT LIKE 'bystander-%'").all();
+  const rows = garden(database);
   if (rows.length > 1) throw new Error("同じ園と事業者に2行ある");
   if (rows.length === 0) return null;
   const [row] = rows;
@@ -87,10 +124,10 @@ function readWorldRow(database) {
 }
 
 const COMMITS = {
-  register: (database, { expected, newId }) => commitAiKeyRegistration(database, {
+  register: async (database, { expected, newId }) => await commitAiKeyRegistration(database, {
     actor: ACTOR, provider: PROVIDER, expected, credentialId: newId, sealed: { ...sealedFor(newId), keyVersion: 1 }, nowEpochMs: NOW,
-  }),
-  recheck: (database, { expected, outcome }) => commitAiKeyRecheck(database, { actor: ACTOR, provider: PROVIDER, expected, outcome, nowEpochMs: NOW }),
+  }) !== null,
+  recheck: async (database, { expected, outcome }) => await commitAiKeyRecheck(database, { actor: ACTOR, provider: PROVIDER, expected, outcome, nowEpochMs: NOW }) !== null,
   remove: (database, { expected }) => commitAiKeyDeletion(database, { actor: ACTOR, provider: PROVIDER, credentialId: expected.credentialId, nowEpochMs: NOW }),
   failure: async (database, { id, kind }) => {
     await recordAiKeyFailure(database, { credentialId: id, kind, nowEpochMs: NOW });
@@ -115,8 +152,8 @@ export function createSqlMachine({ rewriteSql = (text) => text, reapplyAfterRest
         loadWorld(database, world);
         const untouched = bystanders(database);
         const applied = await COMMITS[operation.type](d1, operation);
-        const audits = database.prepare("SELECT action, actor_user_id, target_id FROM audit_logs ORDER BY rowid").all().map((audit) => ({ ...audit }));
-        commits.set(key, { applied, row: readWorldRow(database), audits, othersChanged: bystanders(database) !== untouched });
+        const audits = database.prepare("SELECT action, actor_user_id, target_id, result FROM audit_logs ORDER BY rowid").all().map((audit) => ({ ...audit }));
+        commits.set(key, { applied, row: readWorldRow(database), stamps: readStamps(database), audits, othersChanged: bystanders(database) !== untouched });
       }
       return commits.get(key);
     },
@@ -135,37 +172,43 @@ export function createSqlMachine({ rewriteSql = (text) => text, reapplyAfterRest
   };
 }
 
-const ownerMayWrite = (world, organizations) => world.role === "owner" && world.session === "live" && organizations.includes(world.organization);
+const mayWrite = (world, type) => world.actor === "valid" || (type === "remove" && world.actor === "suspended_garden");
 const slotHolds = (row, expected) => expected === null ? row === null : row?.id === expected.credentialId && row.stateVersion === expected.stateVersion;
-const audit = (action, id, actor = ACTOR.userId) => ({ action: `ai_key.${action}`, actor_user_id: actor, target_id: id });
+const audit = (action, id, { actor = ACTOR.userId, outcome } = {}) => ({
+  action: `ai_key.${action}`, actor_user_id: actor, target_id: id, result: JSON.stringify({ provider: PROVIDER, outcome }),
+});
 
 export function expectedCommit(world, operation) {
   const { row } = world;
-  const refused = { applied: operation.type === "failure" ? null : false, row, audits: [], othersChanged: false };
+  const stamps = { registeredAtMs: LOADED, confirmedAtMs: LOADED, lastFailure: LOADED_FAILURE };
+  const refused = { applied: operation.type === "failure" ? null : false, row, stamps: row === null ? [] : [stamps], audits: [], othersChanged: false };
   if (operation.type === "register") {
-    if (!ownerMayWrite(world, ["active"]) || !slotHolds(row, operation.expected)) return refused;
+    if (!mayWrite(world, operation.type) || !slotHolds(row, operation.expected)) return refused;
     const id = operation.newId;
-    return { ...refused, applied: true, row: { id, status: "usable", stateVersion: 1, keyVersion: 1, sealedId: id }, audits: [audit(row === null ? "registered" : "replaced", id)] };
+    return { ...refused, applied: true, row: { id, status: "usable", stateVersion: 1, keyVersion: 1, sealedId: id }, stamps: [{ registeredAtMs: NOW, confirmedAtMs: NOW, lastFailure: null }], audits: [audit(row === null ? "registered" : "replaced", id)] };
   }
   if (operation.type === "recheck") {
-    if (!ownerMayWrite(world, ["active"]) || !slotHolds(row, operation.expected)) return refused;
-    const status = operation.outcome === "confirmed" ? "usable" : "needs_check";
-    return { ...refused, applied: true, row: { ...row, status, stateVersion: row.stateVersion + 1 }, audits: [audit("rechecked", row.id)] };
+    if (!mayWrite(world, operation.type) || !slotHolds(row, operation.expected)) return refused;
+    const { outcome } = operation;
+    const [status, change] = outcome === "confirmed" ? ["usable", { confirmedAtMs: NOW }] : ["needs_check", { lastFailure: { kind: "key_rejected", atMs: NOW } }];
+    return { ...refused, applied: true, row: { ...row, status, stateVersion: row.stateVersion + 1 }, stamps: [{ ...stamps, ...change }], audits: [audit("rechecked", row.id, { outcome })] };
   }
   if (operation.type === "remove") {
-    if (!ownerMayWrite(world, ["active", "suspended"]) || row?.id !== operation.expected.credentialId) return refused;
-    return { ...refused, applied: true, row: null, audits: [audit("deleted", row.id)] };
+    if (!mayWrite(world, operation.type) || row?.id !== operation.expected.credentialId) return refused;
+    return { ...refused, applied: true, row: null, stamps: [], audits: [audit("deleted", row.id)] };
   }
   if (operation.type === "failure") {
-    if (row?.id !== operation.id || operation.kind !== "key_rejected") return refused;
-    return { ...refused, row: { ...row, status: "needs_check", stateVersion: row.stateVersion + 1 }, audits: row.status === "usable" ? [audit("marked_needs_check", row.id, null)] : [] };
+    if (row?.id !== operation.id) return refused;
+    const failed = { ...refused, stamps: [{ ...stamps, lastFailure: { kind: operation.kind, atMs: NOW } }] };
+    if (operation.kind !== "key_rejected") return failed;
+    return { ...failed, row: { ...row, status: "needs_check", stateVersion: row.stateVersion + 1 }, audits: row.status === "usable" ? [audit("marked_needs_check", row.id, { actor: null })] : [] };
   }
   if (row?.id !== operation.id || row.keyVersion !== 1) return refused;
   return { ...refused, applied: true, row: { ...row, keyVersion: 2 } };
 }
 
 const INITIAL = {
-  world: { row: null, role: "owner", session: "live", organization: "active" },
+  world: { row: null, actor: "valid" },
   tickets: [],
   issued: 0,
   gone: [],
@@ -174,10 +217,9 @@ const INITIAL = {
 
 function startTickets(state, limits) {
   const { world: { row }, tickets } = state;
-  if (tickets.length >= limits.tickets || !ownerMayWrite(state.world, ["active", "suspended"])) return [];
-  const active = state.world.organization === "active";
+  if (tickets.length >= limits.tickets) return [];
   const expected = row === null ? null : { credentialId: row.id, stateVersion: row.stateVersion };
-  const types = [...(active ? ["register"] : []), ...(active && row !== null ? ["recheck"] : []), ...(row === null ? [] : ["remove"])];
+  const types = ["register", ...(row === null ? [] : ["recheck", "remove"])].filter((type) => mayWrite(state.world, type));
   return types.map((type) => {
     const ticket = { type, expected, startStatus: row?.status ?? null };
     return { label: `${type} を始める`, next: { ...state, tickets: [...tickets, ticket].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))) } };
@@ -186,10 +228,9 @@ function startTickets(state, limits) {
 
 function environmentSteps(state) {
   const { world, snapshot } = state;
+  const actors = world.actor === "valid" ? Object.keys(ACTOR_CONDITIONS).filter((actor) => actor !== "valid") : ["valid"];
   return [
-    { label: world.role === "owner" ? "降格" : "園長に戻る", next: { ...state, world: { ...world, role: world.role === "owner" ? "admin" : "owner" } } },
-    { label: world.session === "live" ? "ログアウト" : "再ログイン", next: { ...state, world: { ...world, session: world.session === "live" ? "ended" : "live" } } },
-    { label: world.organization === "active" ? "園の停止" : "園の再開", next: { ...state, world: { ...world, organization: world.organization === "active" ? "suspended" : "active" } } },
+    ...actors.map((actor) => ({ label: actor, next: { ...state, world: { ...world, actor } } })),
     ...(snapshot.taken ? [] : [{ label: "復元点", next: { ...state, snapshot: { taken: true, row: world.row } } }]),
   ];
 }
@@ -201,7 +242,7 @@ function violations(state, operation, result, startStatus) {
   const write = ["register", "recheck", "remove"].includes(operation.type);
   if (result.othersChanged) found.push("別の園か別の事業者の行を変えた");
   if (write && !result.applied && (changed || result.audits.length > 0)) found.push("失敗した操作が前のキーか監査を変えた");
-  if (write && result.applied && !ownerMayWrite(state.world, operation.type === "remove" ? ["active", "suspended"] : ["active"])) found.push("園長でない・ログアウト後・停止中の書き込みが通った");
+  if (write && result.applied && !mayWrite(state.world, operation.type)) found.push(`${state.world.actor} の書き込みが通った`);
   if (write && result.applied && result.audits.length !== 1) found.push("成功した操作の監査が1件でない");
   if (["register", "recheck"].includes(operation.type) && result.applied && !(row?.id === operation.expected?.credentialId && (row?.status ?? null) === startStatus && slotHolds(row, operation.expected))) {
     found.push("始めた後に変わった行へ古い確認の結果を書いた");

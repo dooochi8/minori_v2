@@ -1,19 +1,20 @@
+import { fixedWindowStartMs, secondsUntilWindowEnd } from "../../platform/fixed-window.js";
 import { hmacSha256Hex } from "../../platform/hmac.js";
 import { changedRows, prepareSql, sql } from "../retention/sql.js";
 
-export const AI_KEY_ATTEMPT_LIMITS = {
+const AI_KEY_ATTEMPT_LIMITS = {
   password: { limit: 5, windowMs: 15 * 60 * 1000 },
   confirmation: { limit: 10, windowMs: 60 * 60 * 1000 },
 } as const;
 
 export type AiKeyAttemptScope = keyof typeof AI_KEY_ATTEMPT_LIMITS;
 
-export const AI_KEY_ATTEMPT_PURGE_LIMIT = 5000;
+const AI_KEY_ATTEMPT_PURGE_LIMIT = 5000;
 
 const MIN_SECRET_LENGTH = 32;
 const LONGEST_WINDOW_MS = Math.max(...Object.values(AI_KEY_ATTEMPT_LIMITS).map(({ windowMs }) => windowMs));
 
-export interface AiKeyAttemptInput {
+interface AiKeyAttemptInput {
   readonly scope: AiKeyAttemptScope;
   readonly subjectId: string;
   readonly secret: string;
@@ -35,14 +36,9 @@ function subjectHash({ scope, subjectId, secret }: AiKeyAttemptInput): Promise<s
   return hmacSha256Hex(secret, `minori-v2/ai-key-attempt/${scope}\u0000${subjectId}`);
 }
 
-function retryAfterSeconds(storedWindowStartMs: number, windowMs: number, nowEpochMs: number): number {
-  const untilWindowEndMs = Math.min(storedWindowStartMs + windowMs - nowEpochMs, windowMs);
-  return Math.max(1, Math.ceil(untilWindowEndMs / 1000));
-}
-
 export async function reserveAiKeyAttempt(database: D1Database, input: AiKeyAttemptInput): Promise<AiKeyAttemptReservation> {
   const { limit, windowMs } = AI_KEY_ATTEMPT_LIMITS[input.scope];
-  const windowStartMs = Math.floor(input.nowEpochMs / windowMs) * windowMs;
+  const windowStartMs = fixedWindowStartMs(input.nowEpochMs, windowMs);
   const hash = await subjectHash(input);
   const reserved = await prepareSql(database, sql`INSERT INTO ai_key_attempt_limits (scope, subject_hash, window_start_ms, attempt_count)
     VALUES (${input.scope}, ${hash}, ${windowStartMs}, 1)
@@ -56,7 +52,7 @@ export async function reserveAiKeyAttempt(database: D1Database, input: AiKeyAtte
   }
   const stored = await prepareSql(database, sql`SELECT window_start_ms FROM ai_key_attempt_limits
     WHERE scope = ${input.scope} AND subject_hash = ${hash}`).first<{ window_start_ms: number }>();
-  return { allowed: false, retryAfterSeconds: retryAfterSeconds(stored?.window_start_ms ?? windowStartMs, windowMs, input.nowEpochMs) };
+  return { allowed: false, retryAfterSeconds: secondsUntilWindowEnd(stored?.window_start_ms ?? windowStartMs, windowMs, input.nowEpochMs) };
 }
 
 export async function returnAiKeyAttempt(database: D1Database, slot: AiKeyAttemptSlot): Promise<void> {

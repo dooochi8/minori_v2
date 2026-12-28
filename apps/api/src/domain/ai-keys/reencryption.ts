@@ -1,19 +1,8 @@
-import { isAiKeyProvider } from "@minori/contracts";
-
 import { prepareSql, sql } from "../retention/sql.js";
-import { commitAiKeyReencryption } from "./credentials.js";
-import { AiKeyUndecryptableError, openProviderApiKey, resolveAiKeyring, sealProviderApiKey, type AiKeyring } from "./encryption.js";
+import { commitAiKeyReencryption, readOldestAiKey, readOutdatedAiKeys, type SealedAiKeyRecord } from "./credentials.js";
+import { AiKeyUndecryptableError, openProviderApiKey, sealProviderApiKey, type AiKeyring, type AiKeyringResolution, type ProviderApiKey } from "./encryption.js";
 
-export const AI_KEY_REENCRYPTION_LIMIT = 200;
-
-interface OutdatedRow {
-  readonly id: string;
-  readonly organization_id: string;
-  readonly provider: string;
-  readonly ciphertext: string;
-  readonly iv: string;
-  readonly key_version: number;
-}
+const AI_KEY_REENCRYPTION_LIMIT = 10;
 
 export interface AiKeyReencryptionSummary {
   readonly reencrypted: number;
@@ -21,18 +10,11 @@ export interface AiKeyReencryptionSummary {
   readonly remaining: number;
 }
 
-type RowOutcome = "reencrypted" | "undecryptable" | "changed_elsewhere";
-
-async function reencryptRow(database: D1Database, keyring: AiKeyring, row: OutdatedRow): Promise<RowOutcome> {
-  if (!isAiKeyProvider(row.provider)) throw new Error("AI_KEY_ROW_INVALID");
-  const identity = { credentialId: row.id, organizationId: row.organization_id, provider: row.provider };
+async function openRecord(keyring: AiKeyring, record: SealedAiKeyRecord): Promise<ProviderApiKey | null> {
   try {
-    const apiKey = await openProviderApiKey(keyring, identity, { ciphertext: row.ciphertext, iv: row.iv, keyVersion: row.key_version });
-    const sealed = await sealProviderApiKey(keyring, identity, apiKey);
-    const applied = await commitAiKeyReencryption(database, { credentialId: row.id, fromKeyVersion: row.key_version, sealed });
-    return applied ? "reencrypted" : "changed_elsewhere";
+    return await openProviderApiKey(keyring, record.identity, record.sealed);
   } catch (error) {
-    if (error instanceof AiKeyUndecryptableError) return "undecryptable";
+    if (error instanceof AiKeyUndecryptableError) return null;
     throw error;
   }
 }
@@ -46,24 +28,26 @@ async function countRows(database: D1Database, writeVersion: number | null): Pro
 
 export async function reencryptOutdatedAiKeys(
   database: D1Database,
-  bindings: object,
-  limit: number = AI_KEY_REENCRYPTION_LIMIT,
+  resolution: AiKeyringResolution,
 ): Promise<AiKeyReencryptionSummary> {
-  const resolution = await resolveAiKeyring(bindings);
   if (resolution.kind === "invalid") throw new Error("AI_KEY_ENCRYPTION_KEY_INVALID");
   if (resolution.kind === "missing") {
     if (await countRows(database, null) > 0) throw new Error("AI_KEY_ENCRYPTION_KEY_MISSING");
     return { reencrypted: 0, undecryptable: 0, remaining: 0 };
   }
   const { keyring } = resolution;
-  const { results } = await prepareSql(database, sql`SELECT id, organization_id, provider, ciphertext, iv, key_version
-    FROM organization_ai_credentials WHERE key_version <> ${keyring.writeVersion}
-    ORDER BY key_version DESC, id LIMIT ${limit}`).all<OutdatedRow>();
-  const outcomes: RowOutcome[] = [];
-  for (const row of results) outcomes.push(await reencryptRow(database, keyring, row));
-  return {
-    reencrypted: outcomes.filter((outcome) => outcome === "reencrypted").length,
-    undecryptable: outcomes.filter((outcome) => outcome === "undecryptable").length,
-    remaining: await countRows(database, keyring.writeVersion),
-  };
+  const oldestCurrent = await readOldestAiKey(database, keyring.writeVersion);
+  let undecryptable = oldestCurrent !== null && await openRecord(keyring, oldestCurrent) === null ? 1 : 0;
+  let reencrypted = 0;
+  for (const record of await readOutdatedAiKeys(database, keyring.writeVersion, AI_KEY_REENCRYPTION_LIMIT)) {
+    const apiKey = await openRecord(keyring, record);
+    if (apiKey === null) {
+      undecryptable += 1;
+      continue;
+    }
+    const sealed = await sealProviderApiKey(keyring, record.identity, apiKey);
+    const change = { credentialId: record.identity.credentialId, fromKeyVersion: record.sealed.keyVersion, sealed };
+    if (await commitAiKeyReencryption(database, change)) reencrypted += 1;
+  }
+  return { reencrypted, undecryptable, remaining: await countRows(database, keyring.writeVersion) };
 }

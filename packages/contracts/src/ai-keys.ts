@@ -12,7 +12,6 @@ export type AiKeyFailureKind = (typeof AI_KEY_FAILURE_KINDS)[number];
 
 export const AI_KEY_MAX_LENGTH = 512;
 export const AI_KEY_PASSWORD_MAX_LENGTH = 128;
-export const AI_KEY_RESPONSE_MAX_BYTES = 16 * 1024;
 
 export interface AiKeyFailure {
   readonly kind: AiKeyFailureKind;
@@ -58,36 +57,30 @@ export interface MemberAiKeySettings {
 
 export type AiKeySettings = ManagedAiKeySettings | MemberAiKeySettings;
 
-export const AI_KEY_ERROR_CODES = [
-  "INVALID_REQUEST",
-  "AI_KEY_FORMAT_INVALID",
-  "AI_KEY_PAID_CONFIRMATION_REQUIRED",
-  "UNTRUSTED_ORIGIN",
-  "VERIFIED_SESSION_REQUIRED",
-  "REAUTHENTICATION_FAILED",
-  "AI_KEY_OWNER_REQUIRED",
-  "AI_KEY_PROVIDER_NOT_FOUND",
-  "ORGANIZATION_NOT_FOUND",
-  "AI_KEY_CHANGED",
-  "AI_KEY_REJECTED",
-  "REAUTHENTICATION_LIMITED",
-  "AI_KEY_CONFIRMATION_LIMITED",
-  "AI_KEY_UNCONFIRMED",
-  "REAUTHENTICATION_UNAVAILABLE",
-  "AI_KEY_REGISTRATION_CLOSED",
-  "AI_KEY_UNAVAILABLE",
-] as const;
-export type AiKeyErrorCode = (typeof AI_KEY_ERROR_CODES)[number];
-
-export function isAiKeyErrorCode(value: unknown): value is AiKeyErrorCode {
-  return isOneOf(AI_KEY_ERROR_CODES, value);
-}
+export type AiKeyErrorCode =
+  | "INVALID_REQUEST"
+  | "AI_KEY_FORMAT_INVALID"
+  | "AI_KEY_PAID_CONFIRMATION_REQUIRED"
+  | "UNTRUSTED_ORIGIN"
+  | "VERIFIED_SESSION_REQUIRED"
+  | "REAUTHENTICATION_FAILED"
+  | "AI_KEY_OWNER_REQUIRED"
+  | "AI_KEY_PROVIDER_NOT_FOUND"
+  | "ORGANIZATION_NOT_FOUND"
+  | "AI_KEY_CHANGED"
+  | "AI_KEY_REJECTED"
+  | "REAUTHENTICATION_LIMITED"
+  | "AI_KEY_CONFIRMATION_LIMITED"
+  | "AI_KEY_UNCONFIRMED"
+  | "REAUTHENTICATION_UNAVAILABLE"
+  | "AI_KEY_REGISTRATION_CLOSED"
+  | "AI_KEY_UNAVAILABLE";
 
 export function isAiKeyProvider(value: unknown): value is AiKeyProvider {
   return isOneOf(AI_KEY_PROVIDERS, value);
 }
 
-export function normalizeProviderApiKey(value: string): string | null {
+function normalizeProviderApiKey(value: string): string | null {
   const trimmed = value.trim();
   return trimmed.length <= AI_KEY_MAX_LENGTH && /^[\x21-\x7e]+$/u.test(trimmed) ? trimmed : null;
 }
@@ -96,7 +89,7 @@ export interface AiKeyRegistrationRequest {
   readonly password: string;
   readonly api_key: string;
   readonly expected_credential_id: string | null;
-  readonly paid_key_confirmed: boolean;
+  readonly paid_key_confirmed?: true;
 }
 
 export interface AiKeyRecheckRequest {
@@ -117,17 +110,18 @@ function isPassword(value: unknown): value is string {
 }
 
 export function decodeAiKeyRegistration(provider: AiKeyProvider, value: unknown): AiKeyRegistrationDecoding {
-  if (!isRecord(value) || !hasExactKeys(value, ["password", "api_key", "expected_credential_id", "paid_key_confirmed"])) {
-    return { ok: false, code: "INVALID_REQUEST" };
-  }
-  const { password, api_key: apiKey, expected_credential_id: expected, paid_key_confirmed: paid } = value;
-  if (!isPassword(password) || typeof apiKey !== "string" || typeof paid !== "boolean" || !(expected === null || isApiIdentifier(expected))) {
-    return { ok: false, code: "INVALID_REQUEST" };
-  }
+  if (!isRecord(value)) return { ok: false, code: "INVALID_REQUEST" };
+  const { paid_key_confirmed: paid = false, ...registration } = value;
+  const { password, api_key: apiKey, expected_credential_id: expected } = registration;
+  if (
+    !hasExactKeys(registration, ["password", "api_key", "expected_credential_id"]) || !isPassword(password) || typeof apiKey !== "string" ||
+    !(expected === null || isApiIdentifier(expected)) || typeof paid !== "boolean" || (provider === "anthropic" && Object.hasOwn(value, "paid_key_confirmed"))
+  ) return { ok: false, code: "INVALID_REQUEST" };
   const normalized = normalizeProviderApiKey(apiKey);
   if (normalized === null) return { ok: false, code: "AI_KEY_FORMAT_INVALID" };
-  if (provider === "google" && !paid) return { ok: false, code: "AI_KEY_PAID_CONFIRMATION_REQUIRED" };
-  return { ok: true, request: { password, api_key: normalized, expected_credential_id: expected, paid_key_confirmed: paid } };
+  const request = { password, api_key: normalized, expected_credential_id: expected };
+  if (provider === "anthropic") return { ok: true, request };
+  return paid ? { ok: true, request: { ...request, paid_key_confirmed: true } } : { ok: false, code: "AI_KEY_PAID_CONFIRMATION_REQUIRED" };
 }
 
 export function decodeAiKeyRecheck(value: unknown): AiKeyRecheckRequest | null {

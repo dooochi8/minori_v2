@@ -36,8 +36,8 @@ const MODEL_LIST_ENDPOINTS: Readonly<Record<AiKeyProvider, ModelListEndpoint>> =
     headers: (apiKey) => ({ "x-goog-api-key": apiKey.revealForProviderRequest() }),
     modelListKey: "models",
     isKeyRejection: (status, error) =>
-      [400, 401, 403].includes(status) &&
-      googleErrorReasons(error).some((reason) => typeof reason === "string" && reason.startsWith("API_KEY_")),
+      (status === 401 && error.status === "UNAUTHENTICATED") || (status === 403 && error.status === "PERMISSION_DENIED") ||
+      ([400, 401, 403].includes(status) && googleErrorReasons(error).some((reason) => typeof reason === "string" && reason.startsWith("API_KEY_"))),
   },
 };
 
@@ -53,9 +53,14 @@ function classify(endpoint: ModelListEndpoint, status: number, body: unknown): A
   return isRecord(body.error) && endpoint.isKeyRejection(status, body.error) ? "rejected" : "unconfirmed";
 }
 
+function reportUnconfirmed(provider: AiKeyProvider, status: number | null): void {
+  console.warn(JSON.stringify({ event: "ai_keys.unconfirmed", provider, status }));
+}
+
 export function createProviderKeyConfirmation(fetchProvider: ProviderFetch, timeoutMs = CONFIRMATION_TIMEOUT_MS): ConfirmProviderApiKey {
   return async (provider, apiKey) => {
     const endpoint = MODEL_LIST_ENDPOINTS[provider];
+    let status: number | null = null;
     try {
       const response = await fetchProvider(endpoint.url, {
         method: "GET",
@@ -63,8 +68,12 @@ export function createProviderKeyConfirmation(fetchProvider: ProviderFetch, time
         redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
       });
-      return classify(endpoint, response.status, await readJson(response));
+      status = response.status;
+      const confirmation = classify(endpoint, status, await readJson(response));
+      if (confirmation === "unconfirmed") reportUnconfirmed(provider, status);
+      return confirmation;
     } catch {
+      reportUnconfirmed(provider, status);
       return "unconfirmed";
     }
   };

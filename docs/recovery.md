@@ -67,7 +67,7 @@ D1 を T へ戻すと、T のあとに起きた取り消しも消える。その
    - **アプリを止める**：`printf on | W secret put MAINTENANCE_MODE` を実行し、止めた時刻を記録する。下の「止める・戻す」の確かめ方で止まったことを見る。止める前の版で始まった処理は止めたあとも走るので、2分待ってから手順3へ進む。受け付けた直後の AI の送信は応答のあとの `waitUntil` で動き、Cloudflare は応答から30秒で打ち切る（[Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)）。定時処理は最長15分走るので、毎時55分から15分までは止めない（`secret put` が効く前に0分の定時処理が前の版で起動することがあるため、0分の前にも余裕を取る）。
 3. **事故前の写しを取る**：`W d1 export <db> --remote --output $D/before.sql`。
 4. **D1 を戻す**：`W d1 time-travel restore <db> --timestamp <T>`（`-y` はなく、非対話では確認に yes が使われてそのまま進む）。この時刻を R とする。出力の「元に戻すための bookmark」を記録する（戻し先を誤ったとき、この bookmark へもう一度 restore すれば戻せる）。
-5. **再適用する**：手順4から間を空けずに、`W d1 export <db> --remote --output $D/restored.sql` のあと次を実行する。標準出力には規則ごとの件数だけが出る。`$D/review.sql` を読み、必要なら `--include-after-incident` を付けて作り直してから、`W d1 execute <db> --remote --file $D/reapply.sql` で当てる。
+5. **再適用する**：手順4から間を空けずに、`W d1 migrations list <db> --remote` を見て、未適用の migration があれば `W d1 migrations apply <db> --remote` で当てる（T より後に足した表は、戻した D1 に無い。無いまま進めると、次の計画が足りない表の名前を出して止まる）。続けて `W d1 export <db> --remote --output $D/restored.sql` のあと次を実行する。標準出力には規則ごとの件数だけが出る。`$D/review.sql` を読み、必要なら `--include-after-incident` を付けて作り直してから、`W d1 execute <db> --remote --file $D/reapply.sql` で当てる。
 
    ```bash
    node scripts/recovery-reapply.mjs plan --before $D/before.sql --restored $D/restored.sql \
@@ -114,13 +114,13 @@ curl -s -D - -o /dev/null "$URL/api/v1/features" | grep -iE '^HTTP|^minori-maint
 | コマンド | 中身 |
 |---|---|
 | `seed --at <時刻>` | 演習用の園・利用者・所属・共有・同意・招待・ファイルを入れる SQL |
-| `revoke --at <時刻>` | T〜I に起きる取り消し（退園、役割の降格、共有の解除、保持期間の短縮の適用、同意の撤回、招待の取り消し、ファイルの削除、機能の停止、2段階認証の有効化、T より後のアップロード） |
+| `revoke --at <時刻>` | T〜I に起きる取り消し（退園、役割の降格、共有の解除、保持期間の短縮の適用、同意の撤回、招待の取り消し、ファイルの削除、機能の停止、2段階認証の有効化、園の API キーの削除と停止、T より後のアップロード） |
 | `incident --at <時刻>` | 事故の代わりの変更（誤った共有の取り消し） |
 | `keys` | 演習で R2 に置く2つのキー |
 | `check --snapshot <export>` | 復旧後の D1 で取り消しが保たれているかを1行ずつ ok／NG で出す。NG があれば終了コード1 |
 | `cleanup` | 演習用の行をすべて消す SQL |
 
-始める前に `W d1 migrations list <db> --remote` で未適用の migration が無いことを確かめる（2026-12-17 の演習では開発環境の D1 が 0023 で止まっていて、revoke が表の不足で失敗した）。Mac は蓋を閉じるとスリープで止まるので、起きたままにして続けて行う。
+始める前に `W d1 migrations list <db> --remote` で未適用の migration が無いことを確かめる（2026-12-17 の演習では開発環境の D1 が 0023 で止まっていて、revoke が表の不足で失敗した）。Mac は蓋を閉じるとスリープで止まるので、起きたままにして続けて行う。演習の API キーは復号できない偽の値なので、演習の途中で毎時0分をまたぐと、定期処理の `ai_keys.reencrypt` が失敗と出ることがある。cleanup の後に消えれば問題ない。
 
 順番は、seed → R2 に置く → バックアップ → T を記録 → revoke → I を記録 → incident → アプリを止める → 上の「手順」の3〜7 → `check` → アプリを戻す → cleanup。止めた時刻と戻した時刻も記録に残す。試験（`tests/recovery-reapply.test.mjs`）も同じ SQL を使う。
 

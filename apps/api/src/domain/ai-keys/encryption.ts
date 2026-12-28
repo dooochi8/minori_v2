@@ -58,7 +58,7 @@ export class AiKeyUndecryptableError extends Error {
   }
 }
 
-export async function resolveAiKeyring(bindings: object): Promise<AiKeyringResolution> {
+export async function resolveAiKeyring(bindings: CloudflareBindings): Promise<AiKeyringResolution> {
   const secrets = Object.entries(bindings).filter(([name]) => name.startsWith(SECRET_NAME_PREFIX));
   if (secrets.length === 0) return { kind: "missing" };
   const keys = new Map<number, CryptoKey>();

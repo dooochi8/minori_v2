@@ -9,6 +9,7 @@ import {
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
+import { resolveAiKeyring } from "../../domain/ai-keys/encryption.js";
 import { createProviderKeyConfirmation, type ProviderFetch } from "../../domain/ai-keys/provider-confirmation.js";
 import { AiKeyError, createAiKeyService, type PasswordVerification } from "../../domain/ai-keys/service.js";
 import { systemClock } from "../../platform/clock.js";
@@ -70,7 +71,9 @@ export function createAiKeysRouter(options: AiKeysRouterOptions) {
     const session = await options.getVerifiedSession(request, context.env);
     if (session === null) throw new AiKeyError("VERIFIED_SESSION_REQUIRED");
     return createAiKeyService({
-      bindings: context.env,
+      database: context.env.DB,
+      attemptSecret: context.env.AUTH_SECRET,
+      resolveKeyring: () => resolveAiKeyring(context.env),
       actor: { sessionId: session.sessionId, userId: session.userId, organizationId },
       now: options.now ?? systemClock.epochMs,
       confirmProviderApiKey,

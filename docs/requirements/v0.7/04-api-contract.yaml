@@ -2527,7 +2527,7 @@ paths:
     put:
       operationId: putAiKey
       summary: AI APIキーの登録・差し替え
-      description: ownerのみ、パスワードの再確認つき。expected_credential_idは画面で見ている登録のID（未登録ならnull）で、今の登録と違えば409 AI_KEY_CHANGED。事業者のモデル一覧APIで確かめ、確認できたときだけ暗号化して保存する。拒否は422 AI_KEY_REJECTED、確認できないときは503 AI_KEY_UNCONFIRMEDで、どちらも前のキーが残る。確認を待つ間にownerでなくなった・ログアウトした・別の変更が入ったときも保存しない。payloadのハッシュを残さないためIdempotency-Keyは使わない。googleはpaid_key_confirmed=true（請求先を設定した有料のキーであることの確認）が必須で、anthropicでは使わない。
+      description: ownerのみ、パスワードの再確認つき。expected_credential_idは画面で見ている登録のID（未登録ならnull）で、今の登録と違えば409 AI_KEY_CHANGED。事業者のモデル一覧APIで確かめ、確認できたときだけ暗号化して保存する。拒否は422 AI_KEY_REJECTED、確認できないときは503 AI_KEY_UNCONFIRMEDで、どちらも前のキーが残る。確認を待つ間にownerでなくなった・ログアウトした・別の変更が入ったときも保存しない。payloadのハッシュを残さないためIdempotency-Keyは使わない。googleはpaid_key_confirmed=true（請求先を設定した有料のキーであることの確認）が必須で、ないかfalseなら400 AI_KEY_PAID_CONFIRMATION_REQUIRED。anthropicでは送らない（送ると400）。
       responses:
         '200':
           description: 成功
@@ -2588,12 +2588,11 @@ paths:
               - password
               - api_key
               - expected_credential_id
-              - paid_key_confirmed
   /organizations/{organizationId}/ai-keys/{provider}/recheck:
     post:
       operationId: recheckAiKey
       summary: 登録済みAI APIキーの確かめ直し
-      description: ownerのみ。保存してあるキーを事業者のモデル一覧APIで確かめる。確認できればusable、拒否されればneeds_checkにして200で返す。いま確認できないときは503 AI_KEY_UNCONFIRMEDで状態を変えない。usableに戻しても、最後の失敗は次の実行の成功まで残す。登録と合わせて園ごとに1時間10回まで。
+      description: ownerのみ。保存してあるキーを事業者のモデル一覧APIで確かめる。確認できればusable、拒否されればneeds_checkにして200で返す。いま確認できないときは503 AI_KEY_UNCONFIRMED、止まっている園では503 AI_KEY_REGISTRATION_CLOSEDで、状態を変えない。usableに戻しても、最後の失敗は次の実行の成功まで残す。登録と合わせて園ごとに1時間10回まで。
       responses:
         '200':
           description: 成功
@@ -2720,14 +2719,27 @@ components:
       - anthropic
       - google
     ManagedAiKey:
+      oneOf:
+      - $ref: '#/components/schemas/UnregisteredAiKey'
+      - $ref: '#/components/schemas/RegisteredAiKey'
+    UnregisteredAiKey:
       type: object
-      description: statusがunregisteredのときはproviderとstatusだけ。登録済みなら全項目を返す。
+      properties:
+        provider:
+          $ref: '#/components/schemas/AiKeyProvider'
+        status:
+          const: unregistered
+      additionalProperties: false
+      required:
+      - provider
+      - status
+    RegisteredAiKey:
+      type: object
       properties:
         provider:
           $ref: '#/components/schemas/AiKeyProvider'
         status:
           enum:
-          - unregistered
           - usable
           - needs_check
         credential_id:
@@ -2770,6 +2782,12 @@ components:
       required:
       - provider
       - status
+      - credential_id
+      - registered_at
+      - registered_by_name
+      - confirmed_at
+      - paid_key_confirmed_at
+      - last_failure
     ManagedAiKeySettings:
       type: object
       properties:

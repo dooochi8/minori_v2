@@ -4,7 +4,10 @@ import { format } from "node:util";
 
 import { decodeAiKeySettings, decodeManagedAiKey } from "@minori/contracts";
 
+import { AiKeyError, createAiKeyService } from "../dist/domain/ai-keys/service.js";
+import { reserveAiKeyAttempt, returnAiKeyAttempt } from "../dist/domain/ai-keys/attempt-limits.js";
 import { recordAiKeyFailure } from "../dist/domain/ai-keys/credentials.js";
+import { resolveAiKeyring } from "../dist/domain/ai-keys/encryption.js";
 import { reencryptOutdatedAiKeys } from "../dist/domain/ai-keys/reencryption.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
 import { createAiKeysFixture, providerReplies, randomEncryptionKey, readJson, refusedWith } from "./helpers/ai-keys-fixture.mjs";
@@ -12,6 +15,8 @@ import { createAiKeysFixture, providerReplies, randomEncryptionKey, readJson, re
 const GARDEN = "garden-a";
 const OTHER_GARDEN = "garden-b";
 const MINUTE = 60_000;
+
+const reencrypt = async ({ database, bindings }) => reencryptOutdatedAiKeys(database, await resolveAiKeyring(bindings));
 
 async function registeredKey(fixture, owner, provider = "anthropic", overrides = {}) {
   const registered = await readJson(await fixture.register(owner, provider, overrides), 200);
@@ -25,8 +30,9 @@ test("T-KEY-01 owner は登録・差し替え・確かめ直し・削除がで�
   const admin = await fixture.addMember("admin-a", GARDEN, "admin");
   const member = await fixture.addMember("member-a", GARDEN, "member");
 
-  const before = await readJson(await fixture.settings(owner), 200);
-  assert.deepEqual(before, {
+  const opened = await fixture.settings(owner);
+  assert.equal(opened.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await readJson(opened, 200), {
     organization_id: GARDEN, view: "manager", can_change: true, registration_open: true,
     providers: [{ provider: "anthropic", status: "unregistered" }, { provider: "google", status: "unregistered" }],
   });
@@ -61,9 +67,13 @@ test("T-KEY-01 owner は登録・差し替え・確かめ直し・削除がで�
   assert.equal(fixture.providerCalls.at(-1).init.headers["x-api-key"], "test-key-0002");
 
   fixture.provider.reply = providerReplies.anthropicConfirmed;
+  fixture.clock.offsetMs = MINUTE;
   const recovered = await readJson(await fixture.recheck(owner, "anthropic", replaced.credential_id), 200);
   assert.equal(recovered.status, "usable");
   assert.deepEqual(recovered.last_failure, stopped.last_failure);
+  assert.equal(stopped.confirmed_at, replaced.confirmed_at);
+  assert.ok(recovered.confirmed_at > replaced.confirmed_at);
+  assert.equal(recovered.registered_at, replaced.registered_at);
 
   assert.deepEqual(await readJson(await fixture.remove(owner, "anthropic", replaced.credential_id), 200), { provider: "anthropic", status: "unregistered" });
   assert.deepEqual((await fixture.credentials()).map((row) => row.provider), ["google"]);
@@ -72,7 +82,10 @@ test("T-KEY-01 owner は登録・差し替え・確かめ直し・削除がで�
     "ai_key.registered", "ai_key.registered", "ai_key.replaced", "ai_key.rechecked", "ai_key.rechecked", "ai_key.deleted",
   ]);
   assert.ok(audits.every((row) => row.actor_user_id === owner.userId));
-  assert.deepEqual(JSON.parse(audits[1].result), { provider: "google" });
+  assert.deepEqual(audits.map((row) => JSON.parse(row.result)), [
+    { provider: "anthropic" }, { provider: "google" }, { provider: "anthropic" },
+    { provider: "anthropic", outcome: "rejected" }, { provider: "anthropic", outcome: "confirmed" }, { provider: "anthropic" },
+  ]);
 });
 
 test("T-KEY-01 admin・member・別の園の owner・運営者は、登録・差し替え・確かめ直し・削除のどれもできない", async (t) => {
@@ -110,7 +123,7 @@ test("形の違う要求と別の送信元は、事業者にもパスワード�
   const formats = ["", "   ", "途中 空白", "half space", "全角キー", "a\u0000b", "x".repeat(513)];
   for (const apiKey of formats) await refusedWith(await fixture.register(owner, "anthropic", { api_key: apiKey }), 400, "AI_KEY_FORMAT_INVALID");
   await refusedWith(await fixture.register(owner, "google", { paid_key_confirmed: false }), 400, "AI_KEY_PAID_CONFIRMATION_REQUIRED");
-  for (const overrides of [{ password: "" }, { password: "x".repeat(129) }, { api_key: 1 }, { extra: true }, { expected_credential_id: "" }, { paid_key_confirmed: "yes" }]) {
+  for (const overrides of [{ password: "" }, { password: "x".repeat(129) }, { api_key: 1 }, { extra: true }, { expected_credential_id: "" }, { paid_key_confirmed: true }]) {
     await refusedWith(await fixture.register(owner, "anthropic", overrides), 400, "INVALID_REQUEST");
   }
   for (const [suffix, method] of [["/anthropic", "PUT"], ["/anthropic/recheck", "POST"], ["/anthropic/deletion", "POST"]]) {
@@ -121,6 +134,8 @@ test("形の違う要求と別の送信元は、事業者にもパスワード�
     await refusedWith(await fixture.call(`${path}${suffix}`, { method, cookie: owner.cookie, body: "{}", origin: null }), 403, "UNTRUSTED_ORIGIN");
   }
   await refusedWith(await fixture.register(owner, "openai"), 404, "AI_KEY_PROVIDER_NOT_FOUND");
+  await refusedWith(await fixture.call(path, { cookie: owner.cookie, origin: "http://foreign.example" }), 403, "UNTRUSTED_ORIGIN");
+  await readJson(await fixture.call(path, { cookie: owner.cookie, origin: null }), 200);
   await refusedWith(await fixture.call(`${path}?api_key=x`, { cookie: owner.cookie }), 400, "INVALID_REQUEST");
   assert.equal(fixture.providerCalls.length, 0);
   assert.deepEqual((await fixture.database.prepare("SELECT * FROM ai_key_attempt_limits").all()).results, []);
@@ -158,6 +173,11 @@ const interruptions = [
   ["退園", "DELETE FROM member WHERE user_id = ?1", 404, "ORGANIZATION_NOT_FOUND"],
   ["在籍の停止", "UPDATE membership_states SET status = 'suspended' WHERE user_id = ?1", 404, "ORGANIZATION_NOT_FOUND"],
   ["ログアウト", "DELETE FROM session WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
+  ["Session の期限切れ", "UPDATE session SET expires_at = 1 WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
+  ["Session の無操作の期限切れ", "UPDATE session SET updated_at = 1 WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
+  ["Session の開始からの期限切れ", "UPDATE session SET created_at = 1 WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
+  ["メール確認の取り消し", "UPDATE user SET email_verified = 0 WHERE id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
+  ["所属の重複", "INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT 'duplicate-' || id, organization_id, user_id, role, created_at FROM member WHERE user_id = ?1", 404, "ORGANIZATION_NOT_FOUND"],
   ["アカウントの停止", "UPDATE user_account_states SET status = 'suspended' WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
   ["園の停止", `UPDATE organization_states SET status = 'suspended' WHERE organization_id = '${GARDEN}' AND ?1 IS NOT NULL`, 503, "AI_KEY_REGISTRATION_CLOSED"],
   ["別の owner の削除", `DELETE FROM organization_ai_credentials WHERE organization_id = '${GARDEN}' AND ?1 IS NOT NULL`, 409, "AI_KEY_CHANGED"],
@@ -167,8 +187,7 @@ for (const [label, statement, status, code] of interruptions) {
   test(`T-KEY-01 事業者の確認を待つ間に${label}が起きたら、差し替えも確かめ直しも保存しない`, async (t) => {
     const fixture = await createAiKeysFixture(t);
     for (const change of ["register", "recheck"]) {
-      const organizationId = GARDEN;
-      const owner = await fixture.addMember(`owner-${change}`, organizationId, "owner");
+      const owner = await fixture.addMember(`owner-${change}`, GARDEN, "owner");
       await fixture.database.prepare("DELETE FROM organization_ai_credentials").run();
       await fixture.database.prepare("UPDATE organization_states SET status = 'active'").run();
       fixture.provider.reply = providerReplies.anthropicConfirmed;
@@ -317,8 +336,8 @@ test("鍵の入れ替え：定期処理が古い版の行だけを新しい版�
   const { credential_id: credentialId } = await registeredKey(fixture, owner, "anthropic", { api_key: "test-key-rotation" });
   const [before] = await fixture.credentials();
   fixture.bindings.AI_KEY_ENCRYPTION_KEY_V2 = randomEncryptionKey();
-  assert.deepEqual(await reencryptOutdatedAiKeys(fixture.database, fixture.bindings), { reencrypted: 1, undecryptable: 0, remaining: 0 });
-  assert.deepEqual(await reencryptOutdatedAiKeys(fixture.database, fixture.bindings), { reencrypted: 0, undecryptable: 0, remaining: 0 });
+  assert.deepEqual(await reencrypt(fixture), { reencrypted: 1, undecryptable: 0, remaining: 0 });
+  assert.deepEqual(await reencrypt(fixture), { reencrypted: 0, undecryptable: 0, remaining: 0 });
   const [after] = await fixture.credentials();
   assert.equal(after.key_version, 2);
   assert.deepEqual({ ...after, ciphertext: before.ciphertext, iv: before.iv, key_version: 1 }, before);
@@ -351,8 +370,77 @@ test("T-KEY-01 復号できない行は運営側の障害として知らせ、�
   assert.match(logs.at(-1).error, /AI_KEYS_UNDECRYPTABLE: \{"reencrypted":1,"undecryptable":1,"remaining":1\}/u);
 
   for (const [broken, message] of [[{}, /ENCRYPTION_KEY_MISSING/u], [{ AI_KEY_ENCRYPTION_KEY_V1: "broken" }, /ENCRYPTION_KEY_INVALID/u]]) {
-    await assert.rejects(reencryptOutdatedAiKeys(fixture.database, broken), message);
+    await assert.rejects(reencrypt({ ...fixture, bindings: broken }), message);
   }
+});
+
+test("T-KEY-01 今の版の Secret を別の値で上書きしたら、定期処理が失敗として知らせる", async (t) => {
+  const fixture = await createAiKeysFixture(t);
+  const owner = await fixture.addMember("owner-a", GARDEN, "owner");
+  const outsider = await fixture.addMember("owner-b", OTHER_GARDEN, "owner");
+  await registeredKey(fixture, owner);
+  assert.deepEqual(await reencrypt(fixture), { reencrypted: 0, undecryptable: 0, remaining: 0 });
+  fixture.bindings.AI_KEY_ENCRYPTION_KEY_V1 = randomEncryptionKey();
+  fixture.clock.offsetMs = MINUTE;
+  await registeredKey(fixture, outsider);
+  assert.deepEqual(await reencrypt(fixture), { reencrypted: 0, undecryptable: 1, remaining: 0 });
+});
+
+test("暗号化し直しは1回10件までで D1 の文を14以下に抑え、開けない行があっても残りはいつか終わる", async (t) => {
+  const fixture = await createAiKeysFixture(t);
+  const owner = await fixture.addMember("owner-a", GARDEN, "owner");
+  await registeredKey(fixture, owner);
+  const copies = Array.from({ length: 12 }, (_, index) => `unreadable-${index}`);
+  await fixture.database.batch(copies.flatMap((id) => [
+    fixture.database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?1, ?1, ?1, 1)").bind(id),
+    fixture.database.prepare(`INSERT INTO organization_ai_credentials SELECT ?1, ?1, provider, ciphertext, iv, key_version, status, state_version, registered_by_user_id,
+      registered_at_ms, confirmed_at_ms, paid_key_confirmed_at_ms, last_failure_kind, last_failure_at_ms FROM organization_ai_credentials WHERE organization_id = ?2`).bind(id, GARDEN),
+  ]));
+  fixture.bindings.AI_KEY_ENCRYPTION_KEY_V2 = randomEncryptionKey();
+  let statements = 0;
+  const counted = { prepare: (text) => { statements += 1; return fixture.database.prepare(text); } };
+  const summaries = [];
+  for (let run = 0; run < 100 && !summaries.some(({ reencrypted }) => reencrypted === 1); run += 1) {
+    statements = 0;
+    summaries.push(await reencrypt({ ...fixture, database: counted }));
+    assert.ok(statements <= 14, String(statements));
+    assert.equal(summaries.at(-1).reencrypted + summaries.at(-1).undecryptable, 10);
+  }
+  assert.deepEqual(summaries.at(-1), { reencrypted: 1, undecryptable: 9, remaining: 12 });
+});
+
+test("パスワードを確認できない障害の間は、登録も削除もせず、事業者へ送らず、回数にも数えない", async (t) => {
+  const fixture = await createAiKeysFixture(t);
+  const owner = await fixture.addMember("owner-a", GARDEN, "owner");
+  const { credential_id: credentialId } = await registeredKey(fixture, owner);
+  const before = await fixture.credentials();
+  const calls = fixture.providerCalls.length;
+  const { id: sessionId } = await fixture.database.prepare("SELECT id FROM session WHERE user_id = ?").bind(owner.userId).first();
+  const service = createAiKeyService({
+    database: fixture.database, attemptSecret: fixture.bindings.AUTH_SECRET, resolveKeyring: () => resolveAiKeyring(fixture.bindings),
+    actor: { sessionId, userId: owner.userId, organizationId: GARDEN }, now: Date.now,
+    confirmProviderApiKey: () => assert.fail("事業者へ送った"), verifyPassword: async () => "unavailable",
+  });
+  const unavailable = (error) => error instanceof AiKeyError && error.code === "REAUTHENTICATION_UNAVAILABLE";
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await assert.rejects(service.register("google", { password: "x", api_key: "test-key-0002", expected_credential_id: null, paid_key_confirmed: true }), unavailable);
+    await assert.rejects(service.remove("anthropic", { password: "x", expected_credential_id: credentialId }), unavailable);
+  }
+  assert.deepEqual(await fixture.credentials(), before);
+  assert.equal(fixture.providerCalls.length, calls);
+  await readJson(await fixture.remove(owner, "anthropic", credentialId), 200);
+});
+
+test("回数の返却は、予約した窓の回数だけを減らし、0 より下げない", async (t) => {
+  const fixture = await createAiKeysFixture(t);
+  const input = { scope: "password", subjectId: "user-a", secret: fixture.bindings.AUTH_SECRET };
+  const counts = async () => (await fixture.database.prepare("SELECT attempt_count FROM ai_key_attempt_limits").first()).attempt_count;
+  const early = await reserveAiKeyAttempt(fixture.database, { ...input, nowEpochMs: 0 });
+  const late = await reserveAiKeyAttempt(fixture.database, { ...input, nowEpochMs: 15 * MINUTE });
+  await returnAiKeyAttempt(fixture.database, early.slot);
+  assert.equal(await counts(), 1);
+  for (let returned = 0; returned < 2; returned += 1) await returnAiKeyAttempt(fixture.database, late.slot);
+  assert.equal(await counts(), 0);
 });
 
 test("回数の記録は、最も長い窓を過ぎたものだけを定期処理が消し、利用者や園の ID を残さない", async (t) => {

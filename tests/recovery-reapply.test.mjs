@@ -242,11 +242,22 @@ test("only AI keys whose row and status match the copy before the incident survi
     sql`UPDATE organization_ai_credentials SET status = 'usable', state_version = 2 WHERE id = 'key-recovered'`,
     sql`DELETE FROM organization_ai_credentials WHERE id = 'key-late'`,
   ];
+  const audit = (id, organizationId, provider = "anthropic") => insertSql("audit_logs", {
+    id, organization_id: organizationId, action: "ai_key.deleted", target_type: "organization_ai_credential", target_id: "key", result: JSON.stringify({ provider }), created_at_ms: IN_WINDOW,
+  });
+  inWindow.push(audit("audit-replaced", replaced), audit("audit-late", late), audit("audit-kept", kept), audit("audit-other-provider", late, "google"));
   const { before, restored } = await drill(t, { beforeRestorePoint, inWindow });
   const plan = planReapply(before, restored, WINDOW);
   assert.ok(plan.actions.filter((item) => item.rule === "ai-key-changed").every((item) => !item.statements.join().includes("ciphertext")));
   apply(restored, plan.actions);
   assert.deepEqual(rowsOf(restored, "SELECT id FROM organization_ai_credentials ORDER BY id").map((entry) => entry.id), ["key-kept", "key-reencrypted"]);
+  assert.deepEqual(rowsOf(restored, "SELECT id FROM audit_logs WHERE action = 'ai_key.deleted' ORDER BY id").map((entry) => entry.id), ["audit-late", "audit-replaced"]);
+});
+
+test("a restore to before a migration names the missing table instead of planning without it", async (t) => {
+  const { before, restored } = await drill(t);
+  restored.exec("DROP TABLE organization_ai_credentials");
+  assert.throws(() => planReapply(before, restored, WINDOW), /戻した D1 に無い表がある: organization_ai_credentials。戻した D1 に未適用の migration を当ててから/u);
 });
 
 test("two-factor rows left half-enabled in the restored D1 are replaced by the confirmed ones", async (t) => {

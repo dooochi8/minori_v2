@@ -10,7 +10,8 @@ import {
   decodeManagedAiKey,
 } from "../packages/contracts/dist/index.js";
 
-const request = (overrides = {}) => ({ password: "synthetic-password", api_key: "synthetic-key", expected_credential_id: null, paid_key_confirmed: true, ...overrides });
+const request = (overrides = {}) => ({ password: "synthetic-password", api_key: "synthetic-key", expected_credential_id: null, ...overrides });
+const googleRequest = (overrides = {}) => request({ paid_key_confirmed: true, ...overrides });
 const registered = (overrides = {}) => ({
   provider: "anthropic", status: "usable", credential_id: "credential-1", registered_at: "2026-12-28T00:00:00.000Z", registered_by_name: "園長",
   confirmed_at: "2026-12-28T00:00:00.000Z", paid_key_confirmed_at: null, last_failure: null, ...overrides,
@@ -26,22 +27,25 @@ const member = (overrides = {}) => ({
 
 test("登録の要求は、前後の空白を除いたキーを受け取り、接頭辞では断らない", () => {
   for (const apiKey of ["sk-synthetic", "AQ.synthetic", "x", "k".repeat(AI_KEY_MAX_LENGTH)]) {
-    assert.deepEqual(decodeAiKeyRegistration("google", request({ api_key: ` ${apiKey}\n` })), { ok: true, request: request({ api_key: apiKey }) });
+    assert.deepEqual(decodeAiKeyRegistration("google", googleRequest({ api_key: ` ${apiKey}\n` })), { ok: true, request: googleRequest({ api_key: apiKey }) });
+    assert.deepEqual(decodeAiKeyRegistration("anthropic", request({ api_key: ` ${apiKey}\n` })), { ok: true, request: request({ api_key: apiKey }) });
   }
-  assert.equal(decodeAiKeyRegistration("anthropic", request({ paid_key_confirmed: false })).ok, true);
 });
 
 test("登録の要求は、キーの形・有料の確認・要求の形の誤りを別々の符号で断る", () => {
   for (const apiKey of ["", "  ", "two words", "tab\tinside", "全角のキー", "nul\u0000", "k".repeat(AI_KEY_MAX_LENGTH + 1)]) {
     assert.deepEqual(decodeAiKeyRegistration("anthropic", request({ api_key: apiKey })), { ok: false, code: "AI_KEY_FORMAT_INVALID" }, JSON.stringify(apiKey));
   }
-  assert.deepEqual(decodeAiKeyRegistration("google", request({ paid_key_confirmed: false })), { ok: false, code: "AI_KEY_PAID_CONFIRMATION_REQUIRED" });
+  for (const unconfirmed of [request(), googleRequest({ paid_key_confirmed: false })]) {
+    assert.deepEqual(decodeAiKeyRegistration("google", unconfirmed), { ok: false, code: "AI_KEY_PAID_CONFIRMATION_REQUIRED" });
+  }
   for (const value of [
     null, [], {}, request({ extra: 1 }), request({ password: "" }), request({ password: "p".repeat(129) }), request({ api_key: 1 }),
-    request({ expected_credential_id: "" }), request({ expected_credential_id: undefined }), request({ paid_key_confirmed: "true" }),
+    request({ expected_credential_id: "" }), request({ expected_credential_id: undefined }), request({ paid_key_confirmed: true }), request({ paid_key_confirmed: false }),
   ]) {
     assert.deepEqual(decodeAiKeyRegistration("anthropic", value), { ok: false, code: "INVALID_REQUEST" }, JSON.stringify(value));
   }
+  assert.deepEqual(decodeAiKeyRegistration("google", googleRequest({ paid_key_confirmed: "true" })), { ok: false, code: "INVALID_REQUEST" });
 });
 
 test("確かめ直しと削除の要求は、見ている登録の ID を必ず求める", () => {

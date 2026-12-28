@@ -12,6 +12,7 @@ const FUZZ_ORIGIN = "http://minori.test";
 const KNOWN_FAILURES_URL = new URL("../api-fuzz-known.json", import.meta.url);
 const AUTH_SECRET = "fuzz-only-auth-secret-at-least-thirty-two-characters";
 const FIXTURE_PASSWORD = "fuzz-only-fixture-password";
+const CURRENT_AI_KEY = "fuzz-current-credential";
 const FIXTURE_AI_KEY = "fuzz-only-synthetic-provider-key";
 const FIXTURE_EMAIL = "fuzz-owner@example.test";
 const FIXTURE_ORGANIZATION = "garden-fuzz";
@@ -82,17 +83,34 @@ function paramValue(name) {
   return segmentText;
 }
 
-const aiKeyRegistrationBody = fc.record({
-  password: fc.oneof({ weight: 4, arbitrary: fc.constant(FIXTURE_PASSWORD) }, { weight: 1, arbitrary: fuzzText }),
-  api_key: fc.oneof({ weight: 2, arbitrary: fc.constant(FIXTURE_AI_KEY) }, { weight: 1, arbitrary: fuzzText }),
-  expected_credential_id: fc.oneof({ weight: 3, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: fuzzText }),
-  paid_key_confirmed: fc.boolean(),
-}).map((value) => ({ kind: "json", value }));
+const fixturePassword = fc.oneof({ weight: 9, arbitrary: fc.constant(FIXTURE_PASSWORD) }, { weight: 1, arbitrary: fuzzText });
+const currentAiKey = fc.oneof({ weight: 4, arbitrary: fc.constant(CURRENT_AI_KEY) }, { weight: 1, arbitrary: fc.oneof(fc.constant(null), fuzzText) });
+const wellFormedHeaders = fc.constant({ origin: "same", cookie: "session", contentType: "json", idempotencyKey: null, contentLength: null });
+const AI_KEY_BODIES = new Map([
+  ["PUT /api/v1/organizations/:organizationId/ai-keys/:provider", fc.record({
+    password: fixturePassword,
+    api_key: fc.oneof({ weight: 2, arbitrary: fc.constant(FIXTURE_AI_KEY) }, { weight: 1, arbitrary: fuzzText }),
+    expected_credential_id: currentAiKey,
+    paid_key_confirmed: fc.boolean(),
+  }, { requiredKeys: ["password", "api_key", "expected_credential_id"] })],
+  ["POST /api/v1/organizations/:organizationId/ai-keys/:provider/recheck", fc.record({ expected_credential_id: currentAiKey })],
+  ["POST /api/v1/organizations/:organizationId/ai-keys/:provider/deletion", fc.record({ password: fixturePassword, expected_credential_id: currentAiKey })],
+]);
 
-function routeBody(route) {
-  if (["GET", "HEAD"].includes(route.method)) return fc.constant({ kind: "none" });
-  const nearValid = route.method === "PUT" && route.path.endsWith("/ai-keys/:provider") ? [{ weight: 5, arbitrary: aiKeyRegistrationBody }] : [];
-  return fc.oneof({ weight: 3, arbitrary: jsonBody }, { weight: 2, arbitrary: malformedBody }, ...nearValid);
+function routeRequest(route) {
+  if (["GET", "HEAD"].includes(route.method)) return { headers: headerChoices, body: fc.constant({ kind: "none" }) };
+  const bodies = [{ weight: 3, arbitrary: jsonBody }, { weight: 2, arbitrary: malformedBody }];
+  const aiKeyBody = AI_KEY_BODIES.get(`${route.method} ${route.path}`);
+  if (aiKeyBody === undefined) return { headers: headerChoices, body: fc.oneof(...bodies) };
+  return {
+    headers: fc.oneof({ weight: 3, arbitrary: wellFormedHeaders }, { weight: 1, arbitrary: headerChoices }),
+    body: fc.oneof({ weight: 10, arbitrary: aiKeyBody.map((value) => ({ kind: "json", value })) }, ...bodies),
+  };
+}
+
+async function sentBody({ body, params }, fixture) {
+  if (body.kind !== "json" || body.value?.expected_credential_id !== CURRENT_AI_KEY) return body;
+  return { ...body, value: { ...body.value, expected_credential_id: await fixture.currentAiKeyId(params.provider) } };
 }
 
 function requestArbitrary(routes) {
@@ -102,8 +120,7 @@ function requestArbitrary(routes) {
       route: fc.constant(route),
       params: fc.record(Object.fromEntries(names.map((name) => [name, paramValue(name)]))),
       query: fc.option(fc.dictionary(fc.constantFrom(...QUERY_KEYS), fuzzText, { maxKeys: 3 }), { nil: null }),
-      headers: headerChoices,
-      body: routeBody(route),
+      ...routeRequest(route),
     });
   });
 }
@@ -233,6 +250,10 @@ async function createInProcessFixture(cleanup, wrapApp) {
     origin: FUZZ_ORIGIN,
     cookie,
     send,
+    async currentAiKeyId(provider) {
+      const row = await database.prepare("SELECT id FROM organization_ai_credentials WHERE organization_id = ? AND provider = ?").bind(FIXTURE_ORGANIZATION, provider).first();
+      return row?.id ?? null;
+    },
     secrets: { AUTH_SECRET, password: FIXTURE_PASSWORD, sessionToken, apiKey: FIXTURE_AI_KEY, encryptionKey, FILE_UPLOAD_SECRET_ACCESS_KEY: SYNTHETIC_R2_BINDINGS.FILE_UPLOAD_SECRET_ACCESS_KEY },
   };
 }
@@ -247,7 +268,7 @@ async function createLoopbackFixture(target) {
     }
   };
   await send(new Request(new URL("/api/health", url)));
-  return { inProcess: false, origin: url.origin, cookie: null, secrets: {}, send };
+  return { inProcess: false, origin: url.origin, cookie: null, secrets: {}, send, currentAiKeyId: async () => null };
 }
 
 export async function createFuzzFixture({ cleanup, target = null, wrapApp = (app) => app }) {
@@ -260,7 +281,7 @@ function errorName(error) {
 
 async function probe(fixture, request) {
   const init = { method: request.route.method, headers: requestHeaders(request, fixture) };
-  const payload = bodyBytes(request.body);
+  const payload = bodyBytes(await sentBody(request, fixture));
   if (payload !== null) init.body = payload;
   let outcome;
   try {

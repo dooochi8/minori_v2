@@ -161,7 +161,7 @@ const tenantRoutes = [
   },
   {
     route: "PUT /api/v1/organizations/:organizationId/ai-keys/:provider", actor: "owner", expect: "denied",
-    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic`, method: "PUT", body: { password: resources.actorPassword, api_key: "synthetic-replacement-key", expected_credential_id: resources.aiKeyId, paid_key_confirmed: true } }),
+    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic`, method: "PUT", body: { password: resources.actorPassword, api_key: "synthetic-replacement-key", expected_credential_id: resources.aiKeyId } }),
   },
   {
     route: "POST /api/v1/organizations/:organizationId/ai-keys/:provider/recheck", actor: "owner", expect: "denied",
@@ -496,7 +496,7 @@ async function seedGardens(fixture) {
 
   const aiKeyId = (await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-keys/anthropic`, {
     cookie: ownerB.cookie, method: "PUT",
-    body: { password: fixture.password, api_key: "synthetic-garden-b-key", expected_credential_id: null, paid_key_confirmed: true },
+    body: { password: fixture.password, api_key: "synthetic-garden-b-key", expected_credential_id: null },
   }), 200, "園B の API キー")).credential_id;
 
   const resources = {

@@ -17,9 +17,11 @@ import {
   commitAiKeyRegistration,
   readSealedAiKey,
   readStoredAiKeys,
+  type AiKeyVersion,
+  type SealedAiKeyRecord,
   type StoredAiKey,
 } from "./credentials.js";
-import { openProviderApiKey, ProviderApiKey, resolveAiKeyring, sealProviderApiKey, type AiKeyring } from "./encryption.js";
+import { openProviderApiKey, ProviderApiKey, sealProviderApiKey, type AiKeyring, type AiKeyringResolution } from "./encryption.js";
 import type { ConfirmProviderApiKey } from "./provider-confirmation.js";
 
 export class AiKeyError extends Error {
@@ -32,7 +34,9 @@ export class AiKeyError extends Error {
 export type PasswordVerification = "verified" | "wrong" | "unavailable";
 
 export interface AiKeyServiceDependencies {
-  readonly bindings: Pick<CloudflareBindings, "DB" | "AUTH_SECRET">;
+  readonly database: D1Database;
+  readonly attemptSecret: string;
+  readonly resolveKeyring: () => Promise<AiKeyringResolution>;
   readonly actor: AiKeyActor;
   readonly now: () => number;
   readonly confirmProviderApiKey: ConfirmProviderApiKey;
@@ -41,6 +45,10 @@ export interface AiKeyServiceDependencies {
 
 function isoTime(epochMs: number): string {
   return new Date(epochMs).toISOString();
+}
+
+function versionOf(record: SealedAiKeyRecord): AiKeyVersion {
+  return { credentialId: record.identity.credentialId, stateVersion: record.stateVersion };
 }
 
 function managedAiKey(provider: AiKeyProvider, stored: StoredAiKey | undefined): ManagedAiKey {
@@ -57,8 +65,8 @@ function managedAiKey(provider: AiKeyProvider, stored: StoredAiKey | undefined):
   };
 }
 
-export function createAiKeyService({ bindings, actor, now, confirmProviderApiKey, verifyPassword }: AiKeyServiceDependencies) {
-  const database = bindings.DB;
+export function createAiKeyService(dependencies: AiKeyServiceDependencies) {
+  const { database, attemptSecret, resolveKeyring, actor, now, confirmProviderApiKey, verifyPassword } = dependencies;
   const { organizationId } = actor;
 
   async function memberAccess() {
@@ -80,23 +88,19 @@ export function createAiKeyService({ bindings, actor, now, confirmProviderApiKey
   }
 
   async function requireKeyring(): Promise<AiKeyring> {
-    const resolution = await resolveAiKeyring(bindings);
+    const resolution = await resolveKeyring();
     if (resolution.kind !== "ready") throw new AiKeyError("AI_KEY_REGISTRATION_CLOSED");
     return resolution.keyring;
   }
 
-  async function readKey(provider: AiKeyProvider): Promise<StoredAiKey | undefined> {
-    return (await readStoredAiKeys(database, organizationId)).find((stored) => stored.provider === provider);
-  }
-
-  async function requireExpectedKey(provider: AiKeyProvider, expectedCredentialId: string): Promise<StoredAiKey> {
-    const stored = await readKey(provider);
-    if (stored?.credentialId !== expectedCredentialId) throw new AiKeyError("AI_KEY_CHANGED");
-    return stored;
+  async function requireExpectedKey(provider: AiKeyProvider, expectedCredentialId: string | null): Promise<SealedAiKeyRecord | null> {
+    const record = await readSealedAiKey(database, { organizationId, provider });
+    if ((record?.identity.credentialId ?? null) !== expectedCredentialId) throw new AiKeyError("AI_KEY_CHANGED");
+    return record;
   }
 
   async function reserveAttempt(scope: AiKeyAttemptScope, subjectId: string, refusal: AiKeyErrorCode): Promise<AiKeyAttemptSlot> {
-    const reservation = await reserveAiKeyAttempt(database, { scope, subjectId, secret: bindings.AUTH_SECRET, nowEpochMs: now() });
+    const reservation = await reserveAiKeyAttempt(database, { scope, subjectId, secret: attemptSecret, nowEpochMs: now() });
     if (!reservation.allowed) throw new AiKeyError(refusal, reservation.retryAfterSeconds);
     return reservation.slot;
   }
@@ -137,7 +141,7 @@ export function createAiKeyService({ bindings, actor, now, confirmProviderApiKey
         organization_id: organizationId,
         view: "manager",
         can_change: access.role === "owner",
-        registration_open: access.organizationActive && (await resolveAiKeyring(bindings)).kind === "ready",
+        registration_open: access.organizationActive && (await resolveKeyring()).kind === "ready",
         providers: AI_KEY_PROVIDERS.map((provider) => managedAiKey(provider, storedFor(provider))),
       };
     },
@@ -145,10 +149,7 @@ export function createAiKeyService({ bindings, actor, now, confirmProviderApiKey
     async register(provider: AiKeyProvider, request: AiKeyRegistrationRequest): Promise<ManagedAiKey> {
       await requireOwnerOfActiveOrganization();
       const keyring = await requireKeyring();
-      const current = request.expected_credential_id === null
-        ? await readKey(provider)
-        : await requireExpectedKey(provider, request.expected_credential_id);
-      if (request.expected_credential_id === null && current !== undefined) throw new AiKeyError("AI_KEY_CHANGED");
+      const current = await requireExpectedKey(provider, request.expected_credential_id);
       await requirePassword(request.password);
       const apiKey = new ProviderApiKey(request.api_key);
       if (await confirmWithProvider(provider, apiKey) === "rejected") throw new AiKeyError("AI_KEY_REJECTED");
@@ -156,26 +157,23 @@ export function createAiKeyService({ bindings, actor, now, confirmProviderApiKey
       const committed = await commitAiKeyRegistration(database, {
         actor,
         provider,
-        expected: current ?? null,
+        expected: current === null ? null : versionOf(current),
         credentialId,
         sealed: await sealProviderApiKey(keyring, { credentialId, organizationId, provider }, apiKey),
         nowEpochMs: now(),
       });
-      if (!committed) return refuseUncommitted(requireOwnerOfActiveOrganization);
-      return managedAiKey(provider, await readKey(provider));
+      return committed === null ? refuseUncommitted(requireOwnerOfActiveOrganization) : managedAiKey(provider, committed);
     },
 
     async recheck(provider: AiKeyProvider, request: AiKeyRecheckRequest): Promise<ManagedAiKey> {
       await requireOwnerOfActiveOrganization();
       const keyring = await requireKeyring();
       const current = await requireExpectedKey(provider, request.expected_credential_id);
-      const sealed = await readSealedAiKey(database, current.credentialId);
-      if (sealed === null) throw new AiKeyError("AI_KEY_CHANGED");
-      const apiKey = await openProviderApiKey(keyring, { credentialId: current.credentialId, organizationId, provider }, sealed);
+      if (current === null) throw new AiKeyError("AI_KEY_CHANGED");
+      const apiKey = await openProviderApiKey(keyring, current.identity, current.sealed);
       const outcome = await confirmWithProvider(provider, apiKey);
-      const committed = await commitAiKeyRecheck(database, { actor, provider, expected: current, outcome, nowEpochMs: now() });
-      if (!committed) return refuseUncommitted(requireOwnerOfActiveOrganization);
-      return managedAiKey(provider, await readKey(provider));
+      const committed = await commitAiKeyRecheck(database, { actor, provider, expected: versionOf(current), outcome, nowEpochMs: now() });
+      return committed === null ? refuseUncommitted(requireOwnerOfActiveOrganization) : managedAiKey(provider, committed);
     },
 
     async remove(provider: AiKeyProvider, request: AiKeyDeletionRequest): Promise<ManagedAiKey> {

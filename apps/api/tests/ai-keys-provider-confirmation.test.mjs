@@ -7,8 +7,8 @@ import { providerReplies } from "./helpers/ai-keys-fixture.mjs";
 
 const API_KEY = "test-key-0001";
 
-function googleError(status, reason) {
-  return () => Response.json({ error: { code: status, details: [{ reason }] } }, { status });
+function googleError(httpStatus, reason, status) {
+  return () => Response.json({ error: { code: httpStatus, status, details: [{ reason }] } }, { status: httpStatus });
 }
 
 function anthropicError(status, type) {
@@ -33,26 +33,36 @@ const cases = [
   ["google", "モデル一覧が返る", providerReplies.googleConfirmed, "confirmed"],
   ["google", "400 API_KEY_INVALID", providerReplies.googleRejected, "rejected"],
   ["google", "403 API_KEY_SERVICE_BLOCKED", googleError(403, "API_KEY_SERVICE_BLOCKED"), "rejected"],
-  ["google", "403 理由が別", googleError(403, "SERVICE_DISABLED"), "unconfirmed"],
-  ["google", "403 理由なし", () => Response.json({ error: { code: 403, status: "PERMISSION_DENIED" } }, { status: 403 }), "unconfirmed"],
+  ["google", "401 UNAUTHENTICATED", googleError(401, "ACCESS_TOKEN_TYPE_UNSUPPORTED", "UNAUTHENTICATED"), "rejected"],
+  ["google", "403 PERMISSION_DENIED", googleError(403, "CONSUMER_SUSPENDED", "PERMISSION_DENIED"), "rejected"],
+  ["google", "400 で理由が別", googleError(400, "FIELD_INVALID", "INVALID_ARGUMENT"), "unconfirmed"],
+  ["google", "401 で種類が別", googleError(401, "OTHER", "INTERNAL"), "unconfirmed"],
+  ["google", "403 で種類が無い", googleError(403, "SERVICE_DISABLED"), "unconfirmed"],
+  ["google", "500 で種類だけ一致", googleError(500, "OTHER", "PERMISSION_DENIED"), "unconfirmed"],
   ["google", "500 で理由だけ一致", googleError(500, "API_KEY_INVALID"), "unconfirmed"],
   ["google", "Anthropic の形の応答", providerReplies.anthropicConfirmed, "unconfirmed"],
 ];
 
 for (const [provider, label, reply, expected] of cases) {
-  test(`事業者の確認：${provider} の ${label} は ${expected}`, async () => {
+  test(`事業者の確認：${provider} の ${label} は ${expected}`, async (t) => {
+    const logs = [];
+    t.mock.method(console, "warn", (line) => logs.push(JSON.parse(line)));
     const confirm = createProviderKeyConfirmation(async () => reply());
     assert.equal(await confirm(provider, new ProviderApiKey(API_KEY)), expected);
+    assert.deepEqual(logs, expected === "unconfirmed" ? [{ event: "ai_keys.unconfirmed", provider, status: reply().status }] : []);
   });
 }
 
-test("事業者の確認：つながらないときと時間切れは unconfirmed", async () => {
+test("事業者の確認：つながらないときと時間切れは unconfirmed", async (t) => {
+  const logs = [];
+  t.mock.method(console, "warn", (line) => logs.push(JSON.parse(line)));
   const unreachable = createProviderKeyConfirmation(async () => { throw new TypeError("fetch failed"); });
   assert.equal(await unreachable("anthropic", new ProviderApiKey(API_KEY)), "unconfirmed");
   const hanging = createProviderKeyConfirmation((_url, init) => new Promise((_resolve, reject) => {
     init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
   }), 5);
   assert.equal(await hanging("google", new ProviderApiKey(API_KEY)), "unconfirmed");
+  assert.deepEqual(logs, [{ event: "ai_keys.unconfirmed", provider: "anthropic", status: null }, { event: "ai_keys.unconfirmed", provider: "google", status: null }]);
 });
 
 test("T-KEY-01 事業者へは決まった宛先に GET で送り、キーはヘッダーだけに入れて転送を追わない", async () => {

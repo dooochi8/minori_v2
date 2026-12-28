@@ -253,14 +253,19 @@ const RULES = Object.freeze([
   },
   {
     name: "ai-key-changed",
-    tables: ["organization_ai_credentials"],
+    tables: ["organization_ai_credentials", "audit_logs"],
     collect(before, restored, window) {
-      return rows(restored, "SELECT id, status FROM organization_ai_credentials ORDER BY id")
+      return rows(restored, "SELECT id, organization_id, provider, status FROM organization_ai_credentials ORDER BY id")
         .filter((credential) => !has(before, "SELECT 1 FROM organization_ai_credentials WHERE id = ? AND status = ?", credential.id, credential.status))
         .map((credential) => ({
           subject: credential.id,
           at: window.restorePointMs,
-          statements: [sql`DELETE FROM organization_ai_credentials WHERE id = ${credential.id}`],
+          statements: [
+            sql`DELETE FROM organization_ai_credentials WHERE id = ${credential.id}`,
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action GLOB 'ai_key.*' AND organization_id = ? AND json_extract(result, '$.provider') = ? AND created_at_ms > ? ORDER BY created_at_ms, id",
+              credential.organization_id, credential.provider, window.sinceMs),
+          ],
         }));
     },
   },
@@ -371,8 +376,16 @@ export function retainedObjectKeys(database) {
     ORDER BY object_key`).map((entry) => entry.object_key);
 }
 
+function requireSameTables(before, restored) {
+  const tableNames = (database) => rows(database, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name").map((table) => table.name);
+  const present = new Set(tableNames(restored));
+  const missing = tableNames(before).filter((name) => !present.has(name));
+  if (missing.length > 0) throw new Error(`戻した D1 に無い表がある: ${missing.join(", ")}。戻した D1 に未適用の migration を当ててから export し直す`);
+}
+
 export function planReapply(before, restored, window) {
   const checked = validateWindow(window);
+  requireSameTables(before, restored);
   const context = { removedOwners: new Map() };
   const items = RULES.flatMap((rule) => rule.collect(before, restored, checked, context).map((item) => Object.freeze({ rule: rule.name, manual: false, ...item })));
   const restoredKeys = objectKeys(restored);

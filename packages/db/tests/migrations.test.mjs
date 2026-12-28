@@ -1064,10 +1064,11 @@ test("AI key rows hold one key per garden and provider, reject malformed ciphert
     insert({ id: "'same-slot'" }),
     ...[
       { organization_id: "'missing'" }, { id: "' '" }, { provider: "'openai'" }, { ciphertext: "'short'" }, { ciphertext: "'plain text key with spaces here'" },
-      { iv: "'dG9vc2hvcnQ='" }, { key_version: "0" }, { key_version: "1.5" }, { status: "'unregistered'" }, { state_version: "0" },
+      { iv: "'dG9vc2hvcnQ='" }, { iv: "'aXZpdml2aXZpdml='" }, { key_version: "0" }, { key_version: "1.5" }, { status: "'unregistered'" }, { state_version: "0" },
       { confirmed_at_ms: "9" }, { paid_key_confirmed_at_ms: "10" }, { ...google, paid_key_confirmed_at_ms: "NULL" },
-      { last_failure_kind: "'key_rejected'" }, { last_failure_at_ms: "11" }, { last_failure_kind: "'other'", last_failure_at_ms: "11" },
+      { last_failure_kind: "'key_rejected'" }, { last_failure_at_ms: "11" }, { last_failure_kind: "'key_rejected'", last_failure_at_ms: "-1" }, { registered_at_ms: "-1" }, { ...google, paid_key_confirmed_at_ms: "-1" }, { last_failure_kind: "'other'", last_failure_at_ms: "11" },
     ].map((overrides) => insert({ id: "'bad'", organization_id: "'org-2'", ...overrides })),
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', '" + "b".repeat(64) + "', -1, 1);",
     "INSERT INTO ai_key_attempt_limits VALUES ('other', '" + "a".repeat(64) + "', 0, 1);",
     "INSERT INTO ai_key_attempt_limits VALUES ('password', 'user-1', 0, 1);",
     "INSERT INTO ai_key_attempt_limits VALUES ('password', '" + "b".repeat(64) + "', 0, -1);",

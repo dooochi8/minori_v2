@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FULL_LIMITS, QUICK_LIMITS, createSqlMachine, exploreAiKeyStates } from "./helpers/ai-keys-model.mjs";
+import { FULL_LIMITS, QUICK_LIMITS, createSqlMachine, expectedCommit, exploreAiKeyStates } from "./helpers/ai-keys-model.mjs";
 
-test("T-KEY-01 登録・差し替え・確かめ直し・削除・遅れた失敗・暗号化し直し・降格・ログアウト・停止・復旧をどの順に重ねても、実際の SQL は決めた性質を守る", async (t) => {
+test("T-KEY-01 登録・差し替え・確かめ直し・削除・遅れた失敗・暗号化し直し・降格・期限切れ・停止・復旧をどの順に重ねても、実際の SQL は決めた性質を守る", async (t) => {
   const limits = process.env.AI_KEYS_MODEL === "full" ? FULL_LIMITS : QUICK_LIMITS;
   const machine = createSqlMachine();
   const started = performance.now();
@@ -13,22 +13,46 @@ test("T-KEY-01 登録・差し替え・確かめ直し・削除・遅れた失�
   assert.ok(states > 10_000, `探索が ${states} 状態で止まった`);
 });
 
+test("T-KEY-01 別の園や別の事業者の行 ID を渡しても、差し替え・確かめ直し・削除のどれも通らず、どの行も変わらない", async () => {
+  const machine = createSqlMachine();
+  const world = { row: { id: "key-1", status: "usable", stateVersion: 1, keyVersion: 1, sealedId: "key-1" }, actor: "valid" };
+  for (const credentialId of ["bystander-garden", "bystander-provider"]) {
+    const expected = { credentialId, stateVersion: 1 };
+    for (const operation of [{ type: "register", expected, newId: "key-2" }, { type: "recheck", expected, outcome: "rejected" }, { type: "remove", expected }]) {
+      const result = await machine.commit(world, operation);
+      assert.equal(result.applied, false, JSON.stringify(operation));
+      assert.deepEqual(result, expectedCommit(world, operation));
+    }
+  }
+});
+
 const dropCondition = (condition) => (text) => text.replaceAll(condition, "? IS NOT NULL");
+const forFailure = (replacement) => (text) => text.includes("status = 'needs_check', state_version") ? text.replace("WHERE id = ?", replacement) : text;
+const passes = (actor) => `${actor} の書き込みが通った`;
+const DIFFERS = "SQL の結果が参照モデルと違う";
 const WEAKENED = [
   { name: "確認を始めた時の版を見ない", violation: "始めた後に変わった行へ古い確認の結果を書いた", rewriteSql: dropCondition("state_version = ?") },
-  { name: "遅れた失敗をどのキーにも書く", violation: "別の園か別の事業者の行を変えた", rewriteSql: (text) => text.includes("status = 'needs_check', state_version") ? text.replace("WHERE id = ?", "WHERE ? IS NOT NULL") : text },
-  { name: "遅れた失敗を園の今のキーに書く", violation: "古いキーの遅れた失敗が今のキーを変えた", rewriteSql: (text) => text.includes("status = 'needs_check', state_version") ? text.replace("WHERE id = ?", "WHERE ? IS NOT NULL AND id LIKE 'key-%'") : text },
-  { name: "園長でなくても書ける", violation: "園長でない・ログアウト後・停止中の書き込みが通った", rewriteSql: (text) => text.replaceAll("= 'owner'", "IS NOT NULL") },
-  { name: "ログアウトを見ない", violation: "園長でない・ログアウト後・停止中の書き込みが通った", rewriteSql: dropCondition("session.expires_at > ?") },
-  { name: "園の停止を見ない", violation: "園長でない・ログアウト後・停止中の書き込みが通った", rewriteSql: (text) => text.replaceAll("IN ('active')", "IS NOT NULL") },
+  { name: "遅れた失敗をどのキーにも書く", violation: "別の園か別の事業者の行を変えた", rewriteSql: forFailure("WHERE ? IS NOT NULL") },
+  { name: "遅れた失敗を園の今のキーに書く", violation: "古いキーの遅れた失敗が今のキーを変えた", rewriteSql: forFailure("WHERE ? IS NOT NULL AND id LIKE 'key-%'") },
+  { name: "園長でなくても書ける", violation: passes("demoted"), rewriteSql: (text) => text.replaceAll("= 'owner'", "IS NOT NULL") },
+  { name: "在籍の停止を見ない", violation: passes("suspended_member"), rewriteSql: (text) => text.replaceAll("WHEN state.status = 'active'", "WHEN state.status IS NOT NULL") },
+  { name: "アカウントの停止を見ない", violation: passes("suspended_account"), rewriteSql: (text) => text.replaceAll("AND account.status = 'active'", "") },
+  { name: "メールの確認を見ない", violation: passes("unverified"), rewriteSql: (text) => text.replaceAll("AND user.email_verified = 1", "") },
+  { name: "Session の期限を見ない", violation: passes("expired"), rewriteSql: dropCondition("session.expires_at > ?") },
+  { name: "Session の無操作の期限を見ない", violation: passes("idle"), rewriteSql: dropCondition("session.updated_at > ?") },
+  { name: "Session の開始からの期限を見ない", violation: passes("too_old"), rewriteSql: dropCondition("session.created_at > ?") },
+  { name: "園の停止を見ない", violation: passes("suspended_garden"), rewriteSql: (text) => text.replaceAll("IN ('active')", "IS NOT NULL") },
   { name: "暗号化し直しが行を選ばない", violation: "別の行の暗号文が入った", rewriteSql: (text) => text.replace("WHERE id = ? AND key_version = ?", "WHERE ? IS NOT NULL AND id LIKE 'key-%' AND key_version = ?") },
-  { name: "無い行の削除を通す", violation: "成功した操作の監査が1件でない", rewriteSql: (text) => text.replace("EXISTS (SELECT 1 FROM organization_ai_credentials\n    WHERE id = ? AND organization_id = ? AND provider = ?)", "(? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL)") },
+  { name: "無い行の削除を通す", violation: "成功した操作の監査が1件でない", rewriteSql: (text) => text.replace(/EXISTS \(SELECT 1 FROM organization_ai_credentials\s+WHERE id = \? AND organization_id = \? AND provider = \?\)/u, "(? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL)") },
   { name: "復旧の後に再適用しない", violation: "止めたキーが復旧で使える状態に戻った", reapplyAfterRestore: false },
+  { name: "確かめ直しの成功で確かめた日時を進めない", violation: DIFFERS, rewriteSql: (text) => text.replace("MAX(confirmed_at_ms, ?)", "MAX(confirmed_at_ms, ? * 0)") },
+  { name: "確かめ直しの成功で最後の失敗を消す", violation: DIFFERS, rewriteSql: (text) => text.replace("SET status = 'usable',", "SET status = 'usable', last_failure_kind = NULL, last_failure_at_ms = NULL,") },
+  { name: "支払いの失敗を記録しない", violation: DIFFERS, rewriteSql: (text) => text.replace("SET last_failure_kind = ?, last_failure_at_ms = ? WHERE", "SET iv = iv WHERE ? IS NOT NULL AND ? IS NOT NULL AND") },
 ];
 
 for (const { name, violation, ...weakening } of WEAKENED) {
   test(`T-KEY-01 条件を1つ外した版は探索が見つける：${name}`, async (t) => {
-    const found = await exploreAiKeyStates(createSqlMachine(weakening));
+    const found = await exploreAiKeyStates(createSqlMachine(weakening), { compareWithReference: violation === DIFFERS });
     t.diagnostic(`${found.path?.join(" → ")}`);
     assert.equal(found.violation, violation);
   });

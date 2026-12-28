@@ -1,5 +1,6 @@
 import { isRecord, type ClientErrorReport } from "@minori/contracts";
 
+import { fixedWindowStartMs, secondsUntilWindowEnd } from "../../platform/fixed-window.js";
 import { hmacSha256Hex } from "../../platform/hmac.js";
 
 import { changedRows } from "../retention/sql.js";
@@ -36,8 +37,7 @@ function reporterHash(secret: string, userId: string): Promise<string> {
 }
 
 function reportWindowStartMs(nowEpochMs: number): number {
-  if (!Number.isSafeInteger(nowEpochMs) || nowEpochMs < 0) throw new RangeError("client error report time must be a non-negative integer");
-  return Math.floor(nowEpochMs / CLIENT_ERROR_REPORT_LIMIT.windowMs) * CLIENT_ERROR_REPORT_LIMIT.windowMs;
+  return fixedWindowStartMs(nowEpochMs, CLIENT_ERROR_REPORT_LIMIT.windowMs);
 }
 
 function readLimitWindowStartMs(result: D1Result<unknown> | undefined): number {
@@ -46,11 +46,6 @@ function readLimitWindowStartMs(result: D1Result<unknown> | undefined): number {
     throw new Error("CLIENT_ERROR_REPORT_LIMIT_RESULT_INVALID");
   }
   return row.window_start_ms;
-}
-
-function retryAfterSeconds(storedWindowStartMs: number, nowEpochMs: number): number {
-  const untilWindowEndMs = Math.min(storedWindowStartMs + CLIENT_ERROR_REPORT_LIMIT.windowMs - nowEpochMs, CLIENT_ERROR_REPORT_LIMIT.windowMs);
-  return Math.max(1, Math.ceil(untilWindowEndMs / 1000));
 }
 
 export async function recordClientErrorWithinLimit(database: D1Database, input: ClientErrorRecordInput): Promise<ClientErrorRecordResult> {
@@ -79,7 +74,7 @@ export async function recordClientErrorWithinLimit(database: D1Database, input: 
     database.prepare("SELECT window_start_ms FROM client_error_report_limits WHERE reporter_hash = ?1").bind(hash),
   ]);
   if (changedRows(results[1], "client error record") === 1) return { recorded: true };
-  return { recorded: false, retryAfterSeconds: retryAfterSeconds(readLimitWindowStartMs(results[2]), input.nowEpochMs) };
+  return { recorded: false, retryAfterSeconds: secondsUntilWindowEnd(readLimitWindowStartMs(results[2]), CLIENT_ERROR_REPORT_LIMIT.windowMs, input.nowEpochMs) };
 }
 
 export async function purgeExpiredClientErrorReportLimits(
