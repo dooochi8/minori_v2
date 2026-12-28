@@ -105,7 +105,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 |---|---|---|
 | `AUTH_SECRET` | 必須 | 開発と別の値を新しく作る。下の1行で、値を画面・ファイル・シェル変数に出さずに直接渡す |
 | `RESEND_API_KEY` | 必須 | Resend で本番用に別の key（権限 Sending access）を作り、`secret put` の入力に貼る。開発の key を使い回さない |
-| `GEMINI_API_KEY` | 入れない | 本番で実 Provider を開けるとき（HIRANO-610）に入れる |
+| `GEMINI_API_KEY` | 入れない | 本番では使わない見込み。AI のキーは園ごとに登録する方式に変える（CR-027、HIRANO-808）。代わりに要る暗号化の鍵の入れ方は、HIRANO-810 でここに足す |
 
 ```bash
 node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' | pnpm --filter @minori/api exec wrangler secret put AUTH_SECRET --config wrangler.production.jsonc --env production

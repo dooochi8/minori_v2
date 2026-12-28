@@ -60,6 +60,8 @@ REQ-API-02の副Test IDはT-STREAM-02（P1、D-11-1）。上表のTest IDはPhas
 
 REQ-APP-02の以前の受入は「外部ベータは6機能、準備中Appは実行不可」。2026-10-16にその6機能から unlimited（chat）を外した5機能にした（HIRANO-477）。2026-12-07に geki（劇脚本メーカー）を加えて6機能にした（HIRANO-593）。REQ-LATER-01のPhase列「P2／P3」は従来の表記のままで、「最初のリリースの後」を表す。着手順の正本は01。
 
+REQ-AI-05（園ごとの API キー、Must、P1、T-KEY-01）は CR-027 で足した。上の表と `requirements-index.json` へは、T-KEY-01 の最初の試験と同じ PR（HIRANO-810）で載せる。試験のない Must を新しく登録すると、追跡の検査（`scripts/req-trace.mjs`）が止めるため。それまでの正本は [01](01-product-requirements.md)。
+
 ## 個別AI App試験
 
 | 機能 | テストID | 正本 |
