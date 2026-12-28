@@ -17,7 +17,7 @@ const usage = "使い方: node scripts/req-trace.mjs [--prune]";
 const pruneCommand = "node scripts/req-trace.mjs --prune";
 const TEST_ID_SHAPE = /^T-[A-Z]+-\d{2}$/u;
 const TEST_ID = /\bT-[A-Z]+-\d{2}\b/gu;
-const TEST_FILE = /\.test\.[cm]?[jt]sx?$/u;
+export const TEST_FILE = /\.test\.[cm]?[jt]sx?$/u;
 const TEST_NAME = /(?<![\w$.])(?:test|it|describe|suite|t\.test)\(\s*(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/gu;
 const SCENARIO_IDS = /^export const testIds = \[([^\]]*)\];?$/mu;
 const ALL_PHASES = "全Phase";

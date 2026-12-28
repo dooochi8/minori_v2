@@ -187,17 +187,17 @@
 | 2026-12-16 | HIRANO-547 | unvalidated-config-shape | triage の入力で、一致の ID の重なり・seed の型・起点の形を確かめず、同じ ID の二重数えで再発 2 回目と誤って止めた（thermos と Opus のレビュー）。validateRun で断るようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
 | 2026-12-16 | HIRANO-547 | guard-misses-equivalent-forms | weaken の diff 解析が git の表示設定（mnemonicPrefix・noprefix）、日本語や空白を含むパス、別のファイルへの同じ行の追加、numRuns の上げ下げの組み合わせを見逃した（thermos と Opus のレビュー）。name-status -z とファイルごとの diff、多重集合の照合にして試験に足した | ルール化 HIRANO-547 |
 | 2026-12-16 | HIRANO-547 | docs-contradicts-check | fuzz-release の SKILL.md が FUZZ_RUNS=10 のコマンドを写して property-testing.md と食い違い、判定の止める範囲も fuzzing.md の「その回の実行と起票を止め」と食い違った（thermos と Opus のレビュー） | ルール化待ち HIRANO-727 |
-| 2026-12-16 | HIRANO-547 | duplicated-ast-helpers | 既知の失敗のキーと fingerprint の書式の検査を fuzz-core と別に書き直した（thermos のレビュー）。fuzz-core の knownKey・parseKnownFailures・parseFingerprint に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
+| 2026-12-16 | HIRANO-547 | duplicated-ast-helpers | 既知の失敗のキーと fingerprint の書式の検査を fuzz-core と別に書き直した（thermos のレビュー）。fuzz-core の knownKey・parseKnownFailures・parseFingerprint に1つにした（文の並びや分け方が違う書き直しなので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | #421 | optional-check-breaks-verdict | 失敗にしない約束の a11y 検査（--axe）で、axe の注入や実行が例外を出すとシナリオが失敗になった（Opus のレビュー）。検査できなかったことを step に残し、判定に影響させない | 記録 |
 | 2026-12-16 | #421 | evidence-leaks-input-values | axe の結果の selector と failureSummary に、属性値（短い入力値や href）がそのまま入っていた（Opus と thermos のバグ担当のレビュー）。selector の属性値を伏せ、check の ID とコントラストの数値だけを残す | 記録 |
 | 2026-12-16 | #421 | aggregate-keeps-first-value | 規則ごとの集計で、step によって違う impact を最初に見た値に固定し、重いほうを落とした（Opus と thermos の保守性担当のレビュー） | 記録 |
 | 2026-12-16 | #421 | unescaped-markdown-cell | axe の説明文の `<html>` などのタグを Markdown の表へそのまま出した（Opus のレビュー） | 記録 |
 | 2026-12-16 | #421 | silent-none-fallback | `drive axe --evidence` に誤ったパスを渡しても「axe の結果がない」で成功した（thermos のバグ担当のレビュー）。result.json が1件もなければ durations と同じく失敗にした | 文章のみ: 「読めなかった」と「ない」の区別はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
 | 2026-12-16 | #421 | untested-branch | 一覧から撮り直しを除く分岐を、試験のない CLI 側に書いた（thermos の保守性担当のレビュー）。描画の関数へ移して試験した | ルール化待ち HIRANO-717 |
-| 2026-12-16 | #421 | duplicated-ast-helpers | 規則の集計（step ごとと規則×画面ごと）を同じ形で2つ書いた（thermos の保守性担当のレビュー）。aggregateRules に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
+| 2026-12-16 | #421 | duplicated-ast-helpers | 規則の集計（step ごとと規則×画面ごと）を同じ形で2つ書いた（thermos の保守性担当のレビュー）。aggregateRules に1つにした（同じ形の繰り返しが関数の中にあるため、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | HIRANO-620 | stale-intent-flag | 劇脚本の保存できない編集の印を真偽値で持ち、本文と結び付けなかったため、版を戻している間の編集で印が残ったまま古い本文を自動保存した（thermos の2本と Opus のレビュー）。印を「どの本文の上で保存できなくなったか」に替え、保存できない間は自動保存しない試験を足した | 文章のみ: useState の印で、何に結び付けるべきかは画面ごとの判断が要る（HIRANO-708 のルールは useRef の真偽値だけを見る） |
 | 2026-12-16 | HIRANO-620 | conflated-state-kinds | 劇脚本の画面が下書きの ready のときだけ未保存を見たため、保存に失敗した下書き（unavailable）を保存済みと同じに扱い、離脱確認と再生成の止めが外れた（thermos のバグ担当のレビュー）。製作計画と同じく未保存の下書きの対象を ready と loading でだけ更新する。conflated-state-kinds の3回目 | ルール化待ち HIRANO-728 |
-| 2026-12-16 | HIRANO-620 | duplicated-ast-helpers | 下書きの全文コピーで、劇脚本の見出しつき全文を contracts の gekiScriptText と別に組み立てた（thermos の保守性担当のレビュー）。contracts の textResultCopyText に1つにした。duplicated-ast-helpers の3回目 | ルール化待ち HIRANO-729 |
+| 2026-12-16 | HIRANO-620 | duplicated-ast-helpers | 下書きの全文コピーで、劇脚本の見出しつき全文を contracts の gekiScriptText と別に組み立てた（thermos の保守性担当のレビュー）。contracts の textResultCopyText に1つにした。duplicated-ast-helpers の3回目（組み立て方が違う書き直しなので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | #424 | theme-variant-untested | 生成待ちの光に、ダークで上書きのない --color-accent-glow を使い、暗い面で文字のコントラストが約 1.9:1 に落ちた（thermos のバグ担当と Opus のレビュー）。ダーク用の --color-busy-glow を足し、光の濃さを下げた | ルール化 HIRANO-734 |
 | 2026-12-16 | #424 | stale-intent-flag | 共有フォームの「コピーしました」を本文と結び付けず、編集や版の復元の後も表示が残った（thermos のバグ担当と Opus のレビュー）。コピーした本文と今の本文が同じときだけ見せる | 文章のみ: useState の印で、何に結び付けるべきかは画面ごとの判断が要る（HIRANO-708 のルールは useRef の真偽値だけを見る） |
 | 2026-12-16 | #424 | unloaded-component-style | CopyLabel の CSS を作成画面の CSS に置いたため、それを読まない /ai/shared-form で SVG が既定の大きさで描かれた（Opus と thermos の保守性担当のレビュー）。部品が自分の CSS を import する形にした | 記録 |
@@ -213,21 +213,21 @@
 | 2026-12-16 | HIRANO-629 | live-region-remount | 評価のあとの role=status を毎回新しく差し込み、焦点もボタンの消滅で失われた（Opus のレビュー）。status は常に置いて文言だけ変え、操作のあと次のボタンへ焦点を移す | 記録 |
 | 2026-12-16 | HIRANO-629 | purpose-blind-side-effect | 同意の撤回で、品質改善の同意でも規約の同意がなければセッションを終えていた（Opus のレビュー）。撤回した記録が規約・プライバシーのときだけ終える | 記録 |
 | 2026-12-16 | HIRANO-629 | status-only-error-mapping | 品質改善の同意の 403・409 を本文の code を見ずに「送れませんでした」にまとめた（Opus のレビュー）。code ごとに分け、版が古いときは開き直しを案内する | 文章のみ: どの code を利用者向けに分けるかは API と画面ごとの判断が要り、機械では決められない |
-| 2026-12-16 | HIRANO-629 | duplicated-ast-helpers | Run ID と同意 ID の形式検査、文章機能の SQL、POST の要求の組み立てを既存と別に書いた（thermos の保守性担当と Opus のレビュー）。contracts の isRunIdentifier・isConsentIdentifier、textFeatureRun、jsonMutationInit に集めた | ルール化待ち HIRANO-729 |
+| 2026-12-16 | HIRANO-629 | duplicated-ast-helpers | Run ID と同意 ID の形式検査、文章機能の SQL、POST の要求の組み立てを既存と別に書いた（thermos の保守性担当と Opus のレビュー）。contracts の isRunIdentifier・isConsentIdentifier、textFeatureRun、jsonMutationInit に集めた（HIRANO-729 の検査で見つかるのは ID の形式と SQL。POST の要求の組み立ては見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | HIRANO-629 | untested-branch | 結果の行がある画像の Run と、規約の同意 ID を consent_id に渡したときの拒否を試していなかった（thermos のバグ担当のレビュー）。feedback.test.mjs に足した | ルール化待ち HIRANO-717 |
 | 2026-12-16 | HIRANO-629 | batch-step-ignores-guard | D1 の batch で、評価の書き込みが条件で断られても次の文（ほかの同意の撤回）が無条件に動き、409 の送信でも有効な同意を撤回した（Opus の再レビュー）。撤回の文にも書き込みと同じ条件を付け、断った送信で同意が残る試験を足した | 記録 |
 | 2026-12-16 | HIRANO-629 | orphan-consent | 写しを90日で消したあとと、提供の失敗後の後始末にも失敗したときに、写しのない有効な同意が残り「提供中」と出た（Opus の再レビュー）。期限の削除で同意も撤回し、後始末に失敗したら取り消しを出す | 文章のみ: どの操作が同意と写しを食い違わせるかは操作ごとの判断が要り、表の制約だけでは表せない |
 | 2026-12-16 | HIRANO-629 | status-only-error-mapping | 403 の CONSENT_REQUIRED を接続の失敗の文言にしていた（Opus の再レビュー）。規約への同意を案内する失敗に分けた | 文章のみ: どの code を利用者向けに分けるかは API と画面ごとの判断が要り、機械では決められない |
-| 2026-12-16 | #429 | duplicated-ast-helpers | 設定画面の試験が、react-router の読み込み・fetch の差し替え・描画の待ちを tests/helpers/garden-route.mjs と別に書き直した（thermos の保守性担当のレビュー）。renderSignedInRoute に切り出して共有した | ルール化待ち HIRANO-729 |
+| 2026-12-16 | #429 | duplicated-ast-helpers | 設定画面の試験が、react-router の読み込み・fetch の差し替え・描画の待ちを tests/helpers/garden-route.mjs と別に書き直した（thermos の保守性担当のレビュー）。renderSignedInRoute に切り出して共有した（ルートの試験は対象外で、書き方も違うため、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | #429 | theme-variant-untested | 画面を変えた PR の本文に「ライト・ダークで確かめた」と書いたが、drive の証跡はライトだけでダークの画像がなかった（Opus のレビュー）。ダークを撮って Linear に添付した | 文章のみ: どの画面をダークで撮るかは変更ごとの判断が要り、drive のシナリオに必ずダークを足すかは別に決める |
 | 2026-12-16 | #429 | floor-not-raised | 試験を足したのに test-floor.json の root の下限を上げず、次に上げるまでその試験を消しても検査が通る状態だった（Opus のレビュー）。--raise root 1637 を実行した | 記録 |
 | 2026-12-16 | #430 | invariant-counted-differently | 削除依頼の「最後の園長」はアカウントが有効な園長だけを数えたのに、退園と役割変更は所属だけで数え、手続き中の園長しか残らない退園を通した（thermos のバグ担当と Opus のレビュー）。退園・役割変更・消去の直前の3か所で、アカウントが有効な園長だけを数えるようにした | 記録 |
 | 2026-12-16 | #430 | unclassified-user-column | 30日後の消去が消す表を手書きで並べ、利用者を指す列が増えても漏れに気づけなかった（thermos の保守性担当のレビュー）。ACCOUNT_PURGE_COVERAGE で全列の扱いを決め、schema の列と一致しないと落ちる試験を足した | ルール化 #430 |
 | 2026-12-16 | #430 | untested-branch | 消去の試験が restrict の表・本人宛ての招待・5分と一覧の期限の境界・手続き中の園長を数えない分岐を通していなかった（thermos と Opus のレビュー）。account-deletion.test.mjs に足した | ルール化待ち HIRANO-717 |
-| 2026-12-16 | #430 | duplicated-ast-helpers | POST の組み立てと拒否コードの読み取りを consent から借りて写した（thermos の保守性担当のレビュー）。api-mutation.ts に移し、consent・feedback・削除で共有した | ルール化待ち HIRANO-729 |
+| 2026-12-16 | #430 | duplicated-ast-helpers | POST の組み立てと拒否コードの読み取りを consent から借りて写した（thermos の保守性担当のレビュー）。api-mutation.ts に移し、consent・feedback・削除で共有した（HIRANO-729 の検査で見つかるのは拒否コードの読み取り。POST の組み立ては見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | #430 | docs-claims-unverified-behavior | PR 本文が「メンバー一覧を返さない」「同じ key の再送で同じ依頼を返す」と書いたが、/organizations/{id}/members は除外しておらず、再送は実際の経路では 401 だった（Opus のレビュー）。一覧の除外と、取消用のログインからの再送で同じ依頼を返す実装と試験を足した | ルール化待ち HIRANO-724 |
 | 2026-12-16 | #430 | conflated-state-kinds | 取消画面の状態が任意の failed フラグと request を持たない cancelling を混ぜ、取り消し中に期限の文が消えた（thermos の保守性担当のレビュー）。request を持つ状態を pending・cancelling・cancel_failed に分けた | ルール化待ち HIRANO-728 |
-| 2026-12-16 | HIRANO-630 | duplicated-ast-helpers | KPI の運用 CLI が、bootstrap-owner の引数の解析・wrangler の設定読み・remote の確認・D1 の開き方を写した（thermos の保守性担当のレビュー）。scripts/d1-operator.mjs に移し、2つの CLI で共有した | ルール化待ち HIRANO-729 |
+| 2026-12-16 | HIRANO-630 | duplicated-ast-helpers | KPI の運用 CLI が、bootstrap-owner の引数の解析・wrangler の設定読み・remote の確認・D1 の開き方を写した（thermos の保守性担当のレビュー）。scripts/d1-operator.mjs に移し、2つの CLI で共有した（文の並びが違う書き直しなので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | HIRANO-630 | untested-branch | クリップボードへの書き込みに失敗したとき、画像の成果物のコピー、7日の窓が閉じる時刻ちょうどの分岐を試していなかった（Opus のレビュー）。geki-draft-body と artifact-usage-kpi の試験に足した | ルール化待ち HIRANO-717 |
 | 2026-12-16 | HIRANO-630 | metric-denominator-mismatch | 再利用率の分母に、コピー・保存・共有の操作がない画像の成果物を入れ、率が実際より低く出た（thermos のバグ担当と Opus のレビュー）。再利用率は文章の App だけで数え、画像は利用園数だけに入れた | 記録 |
 | 2026-12-16 | HIRANO-630 | audit-result-overloaded | テスト園の印の監査で result 列に test・production を入れ、成功・失敗の列の意味を変えた（thermos の保守性担当のレビュー）。result は success にし、印を付ける・外すを action で分けた | 記録 |
@@ -237,7 +237,7 @@
 | 2026-12-16 | #432 | gate-hides-saved-result | 許可がないと作成画面を丸ごと隠したため、保存済みの結果も開けなくなった（Opus のレビュー）。runId があるときは許可の説明と一緒に結果の画面を出す | 記録 |
 | 2026-12-16 | #432 | closed-enum-list-parse | 同意の一覧を、知らない目的の記録が1件あると全体を壊れた応答として捨てる読み方にしていた（Opus のレビュー）。知らない目的は読み飛ばす parseConsentListResponse にした | 記録 |
 | 2026-12-16 | #432 | docs-claims-unverified-behavior | 許可の画面に「この画面の結果をつくるためだけに使います」と書いたが、許可はすべての作成画面に共通だった（Opus のレビュー）。共通である旨の文に直した | ルール化待ち HIRANO-724 |
-| 2026-12-16 | #432 | duplicated-ast-helpers | 有効な外部AI送信の許可の判定を API と contracts に別々に書いていた（thermos の保守性担当のレビュー）。currentExternalAiConsent に一本化した | ルール化待ち HIRANO-729 |
+| 2026-12-16 | #432 | duplicated-ast-helpers | 有効な外部AI送信の許可の判定を API と contracts に別々に書いていた（thermos の保守性担当のレビュー）。currentExternalAiConsent に一本化した（片方が SQL なので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-16 | #432 | conflated-state-kinds | 設定の許可カードが confirming・withdrawing・failed の真偽値を並べ、ありえない組を作れた（thermos の保守性担当のレビュー）。WithdrawState の判別共用体にした | ルール化待ち HIRANO-728 |
 | 2026-12-16 | #432 | dead-end-state | 許可の確認中に Session が切れると読み込み中のまま止まり、読めなかったときに再試行の手段がなかった（thermos のバグ担当のレビュー）。読めない状態に移し、もう一度確認するボタンを足した | 記録 |
 | 2026-12-16 | #432 | unannounced-state-change | 許可した後にボタンが消えて読み上げが途切れ、新しいタブで開くリンクにその旨がなかった（Opus のレビュー）。記録したことを role=status で知らせ、リンクに（新しいタブで開きます）を足した | 記録 |
@@ -255,7 +255,7 @@
 | 2026-12-16 | #426 | partial-state-copy | 復旧後の再適用で、保持期間の短縮は方針の行だけを写して会話の期限の書き換えを写さず、期限切れの会話が読める状態に戻した。ファイル削除も受付と private_files の revision を揃えず purge が照合できなかった（thermos の2本と Opus のレビュー）。短縮は pending としてアプリの適用に任せ、revision を揃え、どちらも試験で確かめた | 記録 |
 | 2026-12-16 | #426 | unclassified-user-column | 役割の降格・機能の利用停止・2段階認証の有効化を「戻したまま」に分類し、復旧後の再適用から漏らした（thermos の2本と Opus のレビュー）。規則を足し、全表を規則か理由つきの「戻したまま」に分ける試験にした。#430 と同じ型 | ルール化 #426 |
 | 2026-12-16 | #426 | dropped-after-incident | 事故時刻より後の取り消しを一覧も出さずに捨て、退園者が戻る状態を「取り消しは保たれる」と案内した（Opus のレビュー）。事故後の取り消しを確認用ファイルに出し、確かめたら当てる手順にした | 記録 |
-| 2026-12-16 | #426 | duplicated-ast-helpers | SQL の値を文字列にする関数を復旧の2つのスクリプトに写した（thermos の保守性担当）。scripts/sql-literal.mjs に1つにまとめた | ルール化待ち HIRANO-729 |
+| 2026-12-16 | #426 | duplicated-ast-helpers | SQL の値を文字列にする関数を復旧の2つのスクリプトに写した（thermos の保守性担当）。scripts/sql-literal.mjs に1つにまとめた | ルール化 HIRANO-729 |
 | 2026-12-16 | #426 | docs-claims-unverified-behavior | 復旧手順に「削除したファイルは取消期間の後の purge で消える」と書いたが、purge を呼ぶ処理が本番のコードにない（Opus のレビュー）。docs に現状を書き、後続にした | 文章のみ: 文書の主張が実装と合うかは機械で判定できない。呼び出しの有無を確かめた記述に直した |
 | 2026-12-17 | #426 | untested-branch | 退会の申し込みの再適用だけを足し、T〜I の退会の取り消しを拾わなかったため、戻した D1 で本人が取り消したアカウントを毎時の消去が消すおそれがあった（Opus のレビュー）。取り消しの規則と、取り消し・再申し込み・最後のオーナーの試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-17 | #426 | invariant-counted-differently | 退会の再適用で、アプリが受付時に確かめる「ほかに有効なオーナーがいる」を戻した D1 で確かめず、オーナーのいない園を作りえた（Opus のレビュー）。アプリと同じ条件で確かめ、当てはまれば確認用に回した | 文章のみ: どの不変条件を別の経路で数え直すべきかは業務の判断が要り、静的に見つけられない。新しい経路はアプリの条件を写した試験で確かめる |
@@ -263,7 +263,7 @@
 | 2026-12-17 | HIRANO-641 | guard-misses-equivalent-forms | Release の守りが capacitor.config.json を行単位の grep で調べ、url を最後に置いた allowNavigation つきの server や plugins 側の url で通った（Opus のレビュー）。JSON として読んで server 全体を完全一致で比べ、悪例を試験に足した | ルール化 HIRANO-641 |
 | 2026-12-17 | HIRANO-641 | absent-config-passes | 同期していない clone では capacitor.config.json が無く、Release の守りが素通りした（Opus のレビュー）。無ければ失敗させ、試験を足した | 記録 |
 | 2026-12-17 | HIRANO-641 | weakened-release-guard | Release の守りを緩めて開発環境を読む build を通し、外部配布での取り違えを手順書の目視に任せた（thermos の2本と Opus のレビュー）。専用の TestFlightInternal 構成に分け、Release は server を拒否したままにした | 記録 |
-| 2026-12-17 | #439 | duplicated-ast-helpers | 一時追加枠が有効かの SQL 述語を5か所、原価の割合計算を3か所、運営操作の流れ（確認・書込・監査・拒否理由）を停止・再開と一時追加枠で別々に書いていた（thermos の保守性担当）。述語と計算を quota-grants/store.ts に、運営操作を runOperatorChange に一本化した | ルール化待ち HIRANO-729 |
+| 2026-12-17 | #439 | duplicated-ast-helpers | 一時追加枠が有効かの SQL 述語を5か所、原価の割合計算を3か所、運営操作の流れ（確認・書込・監査・拒否理由）を停止・再開と一時追加枠で別々に書いていた（thermos の保守性担当）。述語と計算を quota-grants/store.ts に、運営操作を runOperatorChange に一本化した（HIRANO-729 の検査で見つかるのは有無を調べる関数の写し。SQL の述語と操作の流れは見つからない） | ルール化 HIRANO-729 |
 | 2026-12-17 | #439 | invariant-counted-differently | 照合がその月に重なった一時追加枠の合計を上限に足し、受付の判定（その時点で有効な枠）より緩く本当の上限超えを見逃しえた（thermos と Opus のレビュー）。同時に有効だった合計の最大値に直し、試験を足した | 文章のみ: どの不変条件を別の経路で数え直すべきかは業務の判断が要り、静的に見つけられない。新しい経路はアプリの条件を写した試験で確かめる |
 | 2026-12-17 | #439 | thin-change-record | 一時追加枠の付与・取消の監査に枠の ID・回数・期限がなく、同じ App の2件のどちらを取り消したか監査だけで追えなかった（thermos と Opus のレビュー）。監査に列を足し、CHECK で必須にした | 記録 |
 | 2026-12-17 | #439 | untested-branch | 月をまたぐ枠、期限の最後の瞬間、運営者以外の取消、書き込みの直前に運営者でなくなった場合を試験していなかった（Opus のレビュー）。試験を足した | ルール化待ち HIRANO-717 |
@@ -294,7 +294,7 @@
 | 2026-12-17 | HIRANO-762 | animation-finished-reject | drive シナリオ shell-navigation-pill が共通の settleMotion を使わず、document.getAnimations() の finished を catch なしで Promise.all に渡す独自の settle を持っていたため、途中で取り消されたアニメーションの AbortError で撮り直しが落ちた（CI）。共通の settleMotion に寄せ、settleMotion は取り消しの後に始まった動きも数え直して待つようにした。シナリオで finished を直接待つのを tests/drive-scenario-guards.test.mjs で止めた（直す前のシナリオで検査が失敗、直した後に通過を確認。実 Chromium でも直す前の settle が同じ AbortError で失敗、settleMotion が通過） | ルール化 HIRANO-762 |
 | 2026-12-17 | HIRANO-762 | cross-process-sqlite-write | drive の seed が別プロセスの wrangler d1 execute --local で、起動中の API と同じローカル D1 の SQLite を書いていたため、書き込みが重なると待たずに SQLITE_BUSY で落ちた（CI）。seed を run ごとのトークンで守った API の D1 窓口経由にし、drive の D1 を書くプロセスを API の1つにした。drive のコードに d1 execute が戻るのを tests/drive-scenario-guards.test.mjs で止めた（直す前の verify-app.mjs で検査が失敗、直した後に通過を確認） | ルール化 HIRANO-762 |
 | 2026-12-17 | HIRANO-708 | guard-misses-equivalent-forms | useRef の目印の検査が、書き込みより後ろのどこかに戻す finally があれば通し、間の早期 return・例外・分岐の経路と、条件付きで戻す finally、関係のない Promise の .finally、同じ名前の別の変数、許容した目印への新しい書き込みを見逃した（thermos の2本と Opus のレビュー）。変えた直後の try/finally を求め、名前でなく宣言で照合し、許容を件数にした | ルール化待ち HIRANO-737 |
-| 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた | ルール化待ち HIRANO-729 |
+| 2026-12-17 | HIRANO-708 | duplicated-ast-helpers | 目印の検査で、scripts/typescript-ast.mjs の walk・calleeName と同じ処理を試験ファイルに書き直した（thermos のコード品質担当）。共有の関数を使い、型の包みを外す処理を共有側に置いた（ルートの試験は対象外なので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-18 | HIRANO-770 | vacuous-test | mailto の試験が件名と本文を URL.searchParams で読み、+ を空白に戻すため、空白を + にする符号化でも通った（Opus のレビュー役）。手で ? と & を分けて decodeURIComponent で読み、ASCII だけで + を含まないことも確かめた。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-18 | HIRANO-770 | literal-path-for-feature-map | リンク先の /support を定数 SUPPORT_PATH にしたため、文字列だけを拾う feature-map の生成からリンク先が抜けた（thermos のコード品質担当）。既存の画面と同じく文字列で書いた | 記録 |
 | 2026-12-18 | HIRANO-672 | build-output-skew | 合成モードの AI 設定を apps/api の dist から作る一方、Worker は wrangler が src から組むため、dist が古いと設定全体が不正になり AI が黙って閉じる（thermos 2本と Opus の共通 Medium）。launch で apps/api を tsc -b してから読み、関数がなければ止める形に直した | 記録 |
@@ -323,7 +323,7 @@
 | 2026-12-19 | HIRANO-596 | copy-assumes-context | メール返信の「保持している編集」の説明が、手動編集のリンクを出さないときも「生成前の手動編集へ戻れます」と言い、後から作った結果へ戻るときも「以前の結果」と言っていた（Opus と thermos のレビュー）。戻る先の種類を型の3値にし、説明文をその値から作る | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。戻る先の種類を型で表し、種類ごとの文言を試験で固定した |
 | 2026-12-19 | HIRANO-596 | vacuous-test | 戻る先の番号の試験が、期待値を実装と同じ indexOf + 1 で計算しており、番号の付け方を誤っても通っていた（thermos のレビュー）。期待値をリテラルにし、実装を index に変えると落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-20 | HIRANO-748 | guard-misses-equivalent-forms | status だけの拒否の検査が、その status と関係のない前の code の判定・読んだだけの code・名前が code のプロパティで通し、分割代入の改名・let の別名・Number()・否定の比較の反対側・some による表の引き方を見逃し、論理和でつないだ status の分岐を誤って拒んだ（Opus のレビュー）。前の code はその status に結び付いたものだけを数え、比較・添字・引数に使った code だけを読んだとみなし、悪例を試験に足した | ルール化待ち HIRANO-737 |
-| 2026-12-20 | HIRANO-748 | duplicated-ast-helpers | status だけの拒否の検査で、型の包みを親へたどる処理を scripts/typescript-ast.mjs と別に2つ書いた（Opus のレビュー）。outermostTransparentWrapper と lineOf を共有側に置き、withoutTransparentWrappers に追加の包みを渡せるようにして使った | ルール化待ち HIRANO-729 |
+| 2026-12-20 | HIRANO-748 | duplicated-ast-helpers | status だけの拒否の検査で、型の包みを親へたどる処理を scripts/typescript-ast.mjs と別に2つ書いた（Opus のレビュー）。outermostTransparentWrapper と lineOf を共有側に置き、withoutTransparentWrappers に追加の包みを渡せるようにして使った（HIRANO-729 の検査で見つかるのは lineOf の写し） | ルール化 HIRANO-729 |
 | 2026-12-20 | HIRANO-748 | guard-misses-equivalent-forms | status だけの拒否の検査が、code の比較を status より前に書いた組と、中身のない case から流れ込む case を誤って拒み、ログやナビゲーションに渡しただけの code・state を判断とみなし、`!(…)` の否定と括弧で包んだ比較の二重の指摘を扱えていなかった（thermos のバグ担当）。code を分ける名前の関数に渡したときだけ数え、`&&` の左の code と流れ込む case を見て、括弧の内側だけを判断にした | ルール化待ち HIRANO-737 |
 | 2026-12-21 | HIRANO-785 | conflated-state-kinds | Attempt 2 への昇格で起きた例外を、入力検証の誤りや保存されなかった batch まで一律に「結果不明」として Run を失敗させ、Attempt 1 の本当の理由を消していた（thermos と Opus のレビュー）。Attempt 2 が保存されたかを読み戻し、読めないときだけ不明にした | ルール化待ち HIRANO-728 |
 | 2026-12-21 | HIRANO-785 | untested-branch | 昇格の batch の失敗、Attempt 2 待ちの取り消し、Attempt 2 の受付不明の分岐に試験がなかった（thermos と Opus のレビュー） | ルール化待ち HIRANO-717 |
@@ -388,7 +388,7 @@
 | 2026-12-27 | HIRANO-817 | vacuous-test | 総当たりと転送ヘッダーの試験に、正しいパスワードで入れる対照がなく、全員が1つの枠を共有する形に壊しても通った（thermos の保守性担当）。別の IP からのログインを最後に確かめる形にし、全員で共有する変異で、修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-817 | untested-branch | 送信元 IP のヘッダーがない要求の扱いを文書に書いたのに試験がなかった（thermos の保守性担当）。転送ヘッダーを毎回変えても1つの枠で止まる試験を足した | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-817 | property-options-bypassed | 新しいプロパティが fuzzOptions を使わず、FUZZ_RUNS と FUZZ_SEED が効かなかった（thermos の保守性担当）。使う形にし、500回に増やしても送信元 IP が有効な値のままになるようにした | 記録 |
-| 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う | ルール化待ち HIRANO-729 |
+| 2026-12-27 | HIRANO-817 | duplicated-ast-helpers | bundle を workerd で起動する処理を、registration の試験の2か所に続けて3つ目に写した（thermos の保守性担当）。helpers/bundled-worker.mjs にまとめて3か所で使う（関数に分けていない手順の写しなので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
 | 2026-12-27 | HIRANO-805 | docs-claims-unverified-behavior | 機能マップに「園の一覧を読み直している間は更新中と出る」と書いたが、先に別の園へ所属している人には出ない（Opus のレビュー）。所属の有無で文を分けて書き、複数園の文の並びを試験で固定した | ルール化待ち HIRANO-724 |
 | 2026-12-27 | HIRANO-805 | untested-branch | 受け入れ API の応答の園の ID と、招待カードの文の折り返しに試験がなく、消しても通った（Opus のレビュー）。受け入れと再送の応答、CSS の確認を足し、どちらも消すと落ちることを確かめた | ルール化待ち HIRANO-717 |
 | 2026-12-27 | HIRANO-805 | speed-dependent-assertion | 受け入れ完了の文の並びの試験が、送信中の文と同じ形の段落を拾いうるのに、模擬の応答がすぐ返るので通っていた（Opus の再レビュー）。応答を 30ms 遅らせると落ちた。完了の文だけが持つ class で絞り、遅らせても通ることを見た | 記録 |
