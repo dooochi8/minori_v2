@@ -7,7 +7,7 @@ import { readFloor } from "../scripts/test-floor.mjs";
 
 const script = fileURLToPath(new URL("../scripts/ci-result.mjs", import.meta.url));
 const success = { result: "success" };
-const allSuccess = { check: success, "test-api": success, "test-db": success, drive: success };
+const allSuccess = { check: success, "test-api": success, "test-db": success, drive: success, "changed-branches": success };
 const repositoryFloor = readFloor();
 
 function apiShards(passes) {

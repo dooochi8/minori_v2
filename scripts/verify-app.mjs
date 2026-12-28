@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
+import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseDevice } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
@@ -639,6 +640,8 @@ export async function runScenario(name, options) {
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
+  const coverage = createDriveCoverage({ directory: process.env.NODE_V8_COVERAGE, name: path.basename(directory), webOrigin: run.webOrigin, root: repositoryRoot });
+  await coverage.start(page);
   const result = {
     scenario: scenarioName,
     runId: run.runId,
@@ -715,6 +718,7 @@ export async function runScenario(name, options) {
   } finally {
     result.finishedAt = new Date().toISOString();
     try {
+      await coverage.finish(page);
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();

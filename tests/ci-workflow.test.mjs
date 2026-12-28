@@ -50,8 +50,14 @@ test("CI uses read-only permissions and does not expose or upload secrets", () =
   assert.match(workflow, /^permissions:\n\s{2}contents: read$/mu);
   assert.doesNotMatch(workflow, /^\s+[a-z-]+: write\s*$/mu);
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./u);
-  const uploads = jobBlocks(workflow).filter(({ body }) => /upload-artifact/u.test(body));
-  assert.deepEqual(uploads.map(({ name }) => name), ["drive"], "artifact を上げるのは drive の証跡だけ");
+  const uploads = jobBlocks(workflow).flatMap(({ name, body }) => [...body.matchAll(/uses: actions\/upload-artifact@.*\n {8}with:\n {10}name: (.+)\n/gu)].map(([, artifact]) => [name, artifact]));
+  assert.equal(uploads.length, [...workflow.matchAll(/upload-artifact/gu)].length);
+  assert.deepEqual(uploads, [
+    ["check", "branch-coverage-root"],
+    ["test-api", "branch-coverage-api-${{ matrix.shard }}"],
+    ["drive", "drive-evidence-${{ matrix.shard }}"],
+    ["drive", "branch-coverage-drive-${{ matrix.shard }}"],
+  ], "artifact を上げるのは drive の証跡と、分岐の記録だけ");
 });
 
 function stepBlock(job, name) {
@@ -99,14 +105,45 @@ test("CI pins every third-party action to an immutable commit", () => {
   }
 });
 
-test("CI は全部のジョブを待ちなしで並列に動かし、判定を CI result に集める", () => {
+const COVERAGE_DIRECTORY = "${{ runner.temp }}/v8-coverage";
+const COVERAGE_RUNS = [
+  { jobName: "check", suite: "root", tests: "Root tests", shard: null },
+  { jobName: "test-api", suite: "api", tests: "API tests", shard: "${{ matrix.shard }}/${{ strategy.job-total }}" },
+  { jobName: "drive", suite: "drive", tests: "Drive scenarios", shard: "${{ matrix.shard }}/${{ strategy.job-total }}" },
+];
+
+test("root・API・drive の試験は網羅率を記録し、試験のあとで分岐の記録だけを artifact に上げる", () => {
+  for (const { jobName, suite, tests, shard } of COVERAGE_RUNS) {
+    const job = jobBlocks(workflow).find((candidate) => candidate.name === jobName).body;
+    const measured = stepBlock(job, tests);
+    const collected = stepBlock(job, "Collect branch coverage");
+    const uploaded = stepBlock(job, "Upload branch coverage");
+    assert.equal(measured.fields.env.NODE_V8_COVERAGE, COVERAGE_DIRECTORY, jobName);
+    assert.ok(measured.index < collected.index && collected.index < uploaded.index, jobName);
+    assert.deepEqual(collected.fields.env, shard === null ? undefined : { BRANCH_SHARD: shard }, jobName);
+    assert.equal(collected.fields.run, `node scripts/branch-coverage.mjs ${suite}${shard === null ? "" : ' --shard "$BRANCH_SHARD"'} --raw "$RUNNER_TEMP/v8-coverage" --out "$RUNNER_TEMP/branch-coverage"`);
+    assert.equal(uploaded.fields.with.path, "${{ runner.temp }}/branch-coverage/", "生の記録は上げない");
+    assert.equal(uploaded.fields.with["if-no-files-found"], "error", jobName);
+  }
+  assert.equal([...workflow.matchAll(/NODE_V8_COVERAGE/gu)].length, COVERAGE_RUNS.length);
+});
+
+test("変更した分岐の判定は、3つの suite の記録がそろってから main の履歴と比べて行う", () => {
+  const job = jobBlocks(workflow).find(({ name }) => name === "changed-branches").body;
+  const downloaded = stepBlock(job, "Download branch coverage");
+  assert.match(job, /^ {4}needs: \[check, test-api, drive\]\n/mu);
+  assert.deepEqual(downloaded.fields.with, { pattern: "branch-coverage-*", path: "${{ runner.temp }}/branch-coverage", "merge-multiple": "true" });
+  assert.equal(stepBlock(job, "Changed branches").fields.run, `node scripts/changed-branches.mjs --require ${COVERAGE_RUNS.map(({ suite }) => suite).join(",")} --records "$RUNNER_TEMP/branch-coverage"`);
+});
+
+test("CI は試験のジョブを待ちなしで並列に動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
   const names = jobs.map(({ name }) => name);
-  assert.deepEqual(names, ["check", "test-api", "drive", "test-db", "result"]);
+  assert.deepEqual(names, ["check", "test-api", "drive", "test-db", "changed-branches", "result"]);
   const job = (name) => jobs.find((candidate) => candidate.name === name).body;
   const judged = names.filter((name) => name !== "result");
   for (const name of judged) {
-    assert.doesNotMatch(job(name), /^ {4}(?:needs|if):/mu, `${name} は条件も待ちもなく始める`);
+    assert.doesNotMatch(job(name), name === "changed-branches" ? /^ {4}if:/mu : /^ {4}(?:needs|if):/mu, `${name} は条件も待ちもなく始める`);
     assert.match(job(name), /run: pnpm install --frozen-lockfile/u, name);
   }
 
@@ -142,9 +179,9 @@ test("check は Build が typegen 済みの状態を前提にする順で回し�
   }
 });
 
-test("完全履歴は Phase 0 証跡の検査を回す check ジョブだけが取得する", () => {
+test("完全履歴は Phase 0 証跡の検査を回す check と、main との差分を見る changed-branches だけが取得する", () => {
   for (const { name, body } of jobBlocks(workflow)) {
-    if (name === "check") assert.match(body, /fetch-depth: 0/u);
+    if (name === "check" || name === "changed-branches") assert.match(body, /fetch-depth: 0/u);
     else assert.doesNotMatch(body, /fetch-depth: 0/u, name);
   }
 });
@@ -190,7 +227,7 @@ test("Drive scenarios は合成モードのシナリオを shard に分けて版
   const total = "${{ strategy.job-total }}";
   assert.ok(drive.startsWith(`    name: Drive scenarios (\${{ matrix.shard }}/${total})\n`), "ジョブ名に shard と、matrix から数えた総数を出す");
   const scenarios = stepBlock(drive, "Drive scenarios");
-  assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}` }, "総数は matrix から数え、直書きしない");
+  assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}`, NODE_V8_COVERAGE: "${{ runner.temp }}/v8-coverage" }, "総数は matrix から数え、直書きしない");
   assert.equal(scenarios.fields.run, 'pnpm drive:ci --shard "$DRIVE_SHARD"');
   assert.match(drive, /npm install --global playwright@\d+\.\d+\.\d+\n/u, "Playwright は版を固定する");
   assert.match(drive, /playwright install --with-deps chromium\n/u);
