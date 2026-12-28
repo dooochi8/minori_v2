@@ -97,6 +97,8 @@ test("text・body・文字列の添字・条件式・??・||・&&・後からの
     "  await event.json();",
     "  const guarded = await (checks.ready && page.waitForResponse(\"**/session\"));",
     "  await guarded.json();",
+    "  const preferred = await (page.waitForResponse(\"**/session\") ?? checks.cached);",
+    "  await preferred.json();",
   ))), [
     { line: 3, method: "text" },
     { line: 4, method: "body" },
@@ -107,6 +109,7 @@ test("text・body・文字列の添字・条件式・??・||・&&・後からの
     { line: 14, method: "json" },
     { line: 16, method: "json" },
     { line: 18, method: "json" },
+    { line: 20, method: "json" },
   ]);
 });
 
