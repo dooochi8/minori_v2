@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { withOpenedTab } from "./support/tabs.mjs";
+
 export const feature = "auth";
 export const screens = ["register", "legal", "verify-email", "login", "settings", "home"];
 
@@ -22,15 +24,14 @@ export default async function authConsent({ page, context, run, step, login, sig
   await step("register › 同意のチェックは既定で未選択", { screen: "register" });
 
   for (const document of LEGAL_DOCUMENTS) {
-    const opened = context.waitForEvent("page");
-    await page.getByRole("group", { name: "利用規約とプライバシーポリシー" }).getByRole("link", { name: document.link, exact: true }).click();
-    const legalPage = await opened;
-    await legalPage.getByRole("heading", { level: 1, name: document.title, exact: true }).waitFor();
-    expect(new URL(legalPage.url()).pathname === document.path, `同意リンクは ${document.path} を開くはず: ${legalPage.url()}`);
-    const shown = await legalPage.locator("article").innerText();
-    expect(!shown.includes("仮の文書"), `${document.path} に「仮の文書」が残っている`);
-    expect(shown.includes(document.firstSection), `${document.path} に「${document.firstSection}」が無い`);
-    await legalPage.close();
+    const link = page.getByRole("group", { name: "利用規約とプライバシーポリシー" }).getByRole("link", { name: document.link, exact: true });
+    await withOpenedTab(context, () => link.click(), async (legalPage) => {
+      await legalPage.getByRole("heading", { level: 1, name: document.title, exact: true }).waitFor();
+      expect(new URL(legalPage.url()).pathname === document.path, `同意リンクは ${document.path} を開くはず: ${legalPage.url()}`);
+      const shown = await legalPage.locator("article").innerText();
+      expect(!shown.includes("仮の文書"), `${document.path} に「仮の文書」が残っている`);
+      expect(shown.includes(document.firstSection), `${document.path} に「${document.firstSection}」が無い`);
+    });
   }
   await step("register › 同意欄の「利用規約」「プライバシーポリシー」→ 別タブで差し替え後の本文", { screen: "register" });
 

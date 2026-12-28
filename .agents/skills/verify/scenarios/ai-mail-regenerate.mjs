@@ -53,15 +53,31 @@ export default async function aiMailRegenerate({ page, run, step, login, signedI
   expect(await subjectField.inputValue() === EDITED_SUBJECT, `引き継いだ下書きは編集した件名のはず: ${await subjectField.inputValue()}`);
   await step("mail › ボタン「返信文面を再生成」→「編集を引き継いで生成」→ 新しい run の下書きに編集を引き継ぐ", { screen: "mail" });
 
-  await page.getByRole("navigation", { name: "この画面で保持している編集" }).getByRole("link", { name: `以前の結果の編集へ戻る（${firstRunId}）`, exact: true }).click();
+  const kept = page.getByRole("navigation", { name: "この画面で保持している編集" });
+  const keptText = await kept.innerText();
+  expect(!keptText.includes(firstRunId) && !keptText.includes(inheritedRunId), `戻る表示に内部の結果IDを出さないはず: ${keptText}`);
+  expect(keptText.includes("いまは2つ目の結果です。"), `いま開いている結果の番号を示すはず: ${keptText}`);
+  const firstLink = kept.getByRole("link", { name: "1つ目の結果の編集へ戻る", exact: true });
+  expect(new URL(await firstLink.getAttribute("href"), page.url()).searchParams.get("runId") === firstRunId, "「1つ目の結果」は最初の run を開くはず");
+  await firstLink.click();
   await page.waitForURL((url) => url.searchParams.get("runId") === firstRunId);
   await editor.getByText(/^下書き 改訂 2・/u).waitFor({ timeout: 30_000 });
   await waitSaved();
   expect(await subjectField.inputValue() === EDITED_SUBJECT, `最初の run の下書きは保存した編集のはず: ${await subjectField.inputValue()}`);
-  await step("mail › リンク「以前の結果の編集へ戻る」→ 最初の run の保存済み下書き", { screen: "mail" });
+  const returnedText = await kept.innerText();
+  expect(returnedText.includes("いまは1つ目の結果です。") && !returnedText.includes(inheritedRunId), `戻った後も番号で示し、IDを出さないはず: ${returnedText}`);
+  const secondLink = kept.getByRole("link", { name: "2つ目の結果の編集へ戻る", exact: true });
+  expect(new URL(await secondLink.getAttribute("href"), page.url()).searchParams.get("runId") === inheritedRunId, "「2つ目の結果」は引き継いだ run を開くはず");
+  await step("mail › リンク「1つ目の結果の編集へ戻る」→ 最初の run の保存済み下書き（戻る表示は番号だけでIDを出さない）", { screen: "mail" });
 
   await regenerate("新しい生成結果を使う");
   expect(![firstRunId, inheritedRunId].includes(currentRunId()), "新しい生成結果は3つ目の run になるはず");
   expect(await subjectField.inputValue() === ORIGINAL_SUBJECT, `新しい生成結果の下書きは生成した件名のはず: ${await subjectField.inputValue()}`);
-  await step("mail › ボタン「返信文面を再生成」→「新しい生成結果を使う」→ 生成した件名の下書き", { screen: "mail" });
+  const thirdRunId = currentRunId();
+  const finalText = await kept.innerText();
+  expect(finalText.includes("いまは3つ目の結果です。"), `3つ目の結果を開いていると示すはず: ${finalText}`);
+  expect([firstRunId, inheritedRunId, thirdRunId].every((id) => !finalText.includes(id)), `戻る表示に内部の結果IDを出さないはず: ${finalText}`);
+  const returnTargets = await kept.getByRole("link").evaluateAll((links) => links.map((link) => [link.textContent, new URL(link.href).searchParams.get("runId")]));
+  expect(JSON.stringify(returnTargets) === JSON.stringify([["1つ目の結果の編集へ戻る", firstRunId], ["2つ目の結果の編集へ戻る", inheritedRunId]]), `2つの戻る先が番号で見分けられ、それぞれの run を開くはず: ${JSON.stringify(returnTargets)}`);
+  await step("mail › ボタン「返信文面を再生成」→「新しい生成結果を使う」→ 生成した件名の下書き（戻る先2つを番号で見分ける）", { screen: "mail" });
 }

@@ -25,6 +25,7 @@ import {
 } from "../register-panel";
 import { BrandLink } from "../brand-mark";
 import { CheckMark } from "../check-mark";
+import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
 const REGISTRATION_RESPONSE_LIMITS = {
   maxBytes: 4 * 1024,
@@ -242,14 +243,21 @@ function RegistrationForm() {
 
 function ignoreAbortedRestore(): void {}
 
-function useRegisterSession(): SessionState {
+function useRegisterPanel(): Readonly<{ panel: RegisterPanel; retry: () => void }> {
   const [session, setSession] = useState<SessionState>({ kind: "restoring" });
-  useKeyedSubscription("register-session", (signal) => {
+  const [attempt, setAttempt] = useState(0);
+  useKeyedSubscription(JSON.stringify(["register-session", attempt]), (signal) => {
     restoreSession(fetch, signal).then((next) => {
       if (!signal.aborted) setSession(next);
     }, ignoreAbortedRestore);
   });
-  return session;
+  return {
+    panel: registerPanelFor(session),
+    retry: () => {
+      setSession({ kind: "restoring" });
+      setAttempt((current) => current + 1);
+    },
+  };
 }
 
 function SessionNotice({ children }: { children: ReactNode }) {
@@ -295,7 +303,7 @@ function DeletionPendingPanel() {
   );
 }
 
-function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
+function RegisterPanelBody({ panel }: { panel: Exclude<RegisterPanel, { kind: "maintenance" | "update_required" }> }) {
   switch (panel.kind) {
     case "checking":
       return (
@@ -316,9 +324,9 @@ function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
 }
 
 export default function Register() {
-  const session = useRegisterSession();
-  if (session.kind === "update_required") return <UpdateRequiredGate />;
-  const panel = registerPanelFor(session);
+  const { panel, retry } = useRegisterPanel();
+  if (panel.kind === "maintenance") return <MaintenanceScreen onRetry={retry} />;
+  if (panel.kind === "update_required") return <UpdateRequiredGate />;
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">

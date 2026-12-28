@@ -5,6 +5,7 @@ import {
   fetchGardens,
   selectGarden,
   toGardenState,
+  type GardenRecheck,
   type GardenState,
 } from "./garden-model";
 import { gardenSelection } from "./garden-selection";
@@ -62,9 +63,9 @@ export function useGardens(options: UseGardensOptions = {}) {
     setRecord(next);
   }, [identity]);
 
-  const load = useCallback((presentation: "show_loading" | "keep_current") => {
-    if (!enabled) return;
-    if (scopeRef.current.identityKey !== identity || gardenSelection.generation() !== epoch) return;
+  const load = useCallback((presentation: "show_loading" | "keep_current"): Promise<GardenRecheck> => {
+    if (!enabled) return Promise.resolve("kept");
+    if (scopeRef.current.identityKey !== identity || gardenSelection.generation() !== epoch) return Promise.resolve("kept");
     const attempt = guard.begin();
     controllerRef.current?.abort();
     const controller = new AbortController();
@@ -72,19 +73,19 @@ export function useGardens(options: UseGardensOptions = {}) {
     const keepCurrent = presentation === "keep_current" && stateRef.current.state.kind === "ready";
     if (!keepCurrent) publish({ kind: "loading" });
 
-    void fetchGardens(fetch, controller.signal, identity)
-      .then((result) => {
+    return fetchGardens(fetch, controller.signal, identity)
+      .then((result): GardenRecheck => {
         if (!guard.isCurrent(attempt) || controller.signal.aborted ||
           scopeRef.current.enabled === false || scopeRef.current.identityKey !== identity ||
-          gardenSelection.generation() !== epoch) return;
+          gardenSelection.generation() !== epoch) return "kept";
         if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
           if (identity) gardenSelection.clear(identity);
           selectionRef.current = null;
           publish(toGardenState(result));
           onUnauthorized.current?.();
-          return;
+          return "kept";
         }
-        if (keepCurrent && result.kind === "failed") return;
+        if (keepCurrent && result.kind === "failed") return "kept";
         const selected = selectionRef.current;
         const previousId = selected !== null && selected.identity === identity && selected.epoch === epoch
           ? selected.gardenId : identity ? gardenSelection.read(identity) : undefined;
@@ -93,8 +94,9 @@ export function useGardens(options: UseGardensOptions = {}) {
           if (identity) gardenSelection.forget(identity);
         }
         publish(toGardenState(result, previousId));
+        return "updated";
       })
-      .catch((error: unknown) => {
+      .catch((error: unknown): GardenRecheck => {
         if (
           guard.isCurrent(attempt) &&
           !controller.signal.aborted &&
@@ -105,32 +107,33 @@ export function useGardens(options: UseGardensOptions = {}) {
         ) {
           publish(toGardenState({ kind: "failed", message: "園情報を取得できませんでした。時間をおいて再度お試しください。" }));
         }
+        return "kept";
       });
   }, [enabled, scopeRef, guard, onUnauthorized, publish, identity, epoch]);
-  const refresh = useCallback(() => { load("show_loading"); }, [load]);
-  const revalidate = useCallback(() => { load("keep_current"); }, [load]);
+  const refresh = useCallback(() => { void load("show_loading"); }, [load]);
+  const revalidate = useCallback(() => load("keep_current"), [load]);
 
   const prepareChoice = useCallback((fromGardenId: string, toGardenId: string): GardenChoice | null => {
     let consumed = false;
     const isCurrent = () => !consumed && isMounted() && scopeRef.current.enabled !== false &&
       scopeRef.current.identityKey === identity && !!identity && gardenSelection.generation() === epoch &&
-      stateRef.current === record && record.identity === identity && record.epoch === epoch &&
-      record.state.kind === "ready" && fromGardenId !== toGardenId &&
-      record.state.gardens.some((garden) => garden.id === fromGardenId) &&
-      record.state.gardens.some((garden) => garden.id === toGardenId);
+      stateRef.current.identity === identity && stateRef.current.epoch === epoch &&
+      stateRef.current.state.kind === "ready" && fromGardenId !== toGardenId &&
+      stateRef.current.state.gardens.some((garden) => garden.id === fromGardenId) &&
+      stateRef.current.state.gardens.some((garden) => garden.id === toGardenId);
     if (!isCurrent()) return null;
     return {
       fromGardenId, toGardenId, isCurrent,
       commit() {
         if (!isCurrent() || !identity) return false;
         consumed = true;
-        const next = selectGarden(record.state, toGardenId);
+        const next = selectGarden(stateRef.current.state, toGardenId);
         if (gardenSelection.write(identity, toGardenId) === "invalid") return false;
         publish(next);
         return true;
       },
     };
-  }, [record, identity, epoch, publish, isMounted, scopeRef]);
+  }, [identity, epoch, publish, isMounted, scopeRef]);
 
   const choose = useCallback((gardenId: string) => {
     if (record.state.kind === "ready") prepareChoice(record.state.selectedGardenId, gardenId)?.commit();

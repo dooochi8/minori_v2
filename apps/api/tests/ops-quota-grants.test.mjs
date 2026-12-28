@@ -182,7 +182,7 @@ test("一時追加枠を付けると職員ごとの月の枠がその App だけ
   assert.equal(await fixture.acceptedCount({ featureId: "youroku" }), 2, "ほかの App は元の枠のまま");
   assert.equal(await fixture.acceptedCount({ userId: "user-b", organizationId: "garden-b" }), 2, "ほかの園は元の枠のまま");
 
-  const usage = await readOrganizationUsage(fixture.database, { sessionId: "session-user-a", userId: "user-a" }, "garden-a", NOW);
+  const usage = await readOrganizationUsage(fixture.database, { sessionId: "session-user-a", userId: "user-a" }, "garden-a", {}, NOW);
   assert.equal(usage.ok, true);
   const mailBalances = usage.usage.balances.filter((balance) => balance.feature_id === "mail" && balance.user_id === "user-a");
   assert.deepEqual(mailBalances.map(({ unit, limit_amount, remaining_amount }) => ({ unit, limit_amount, remaining_amount })), [

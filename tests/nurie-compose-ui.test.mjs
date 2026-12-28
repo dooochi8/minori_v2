@@ -33,12 +33,11 @@ test("ぬりえ入力はテーマと3つの年齢を受け、サーバーavailab
   assert.match(components, /NURIE_AGES\.map/u);
   assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
-  assert.match(components, /個人情報の確認/u);
-  assert.match(components, /確認して続ける/u);
+  assert.match(components, /<ComposePrivacyCheck\s+screen="nurie"/u);
   assert.match(components, /生成は始まりません/u);
   assert.match(components, /useImageGeneration/u);
   assert.match(components, /generation\.availability === "available"/u);
-  assert.match(components, /RunStateSummary/u);
+  assert.match(components, /ImageGenerationResultPanel/u);
   assert.match(components, /generation\.regenerate\(input\)/u);
   assert.doesNotMatch(components, /fetch\(/u);
   assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);

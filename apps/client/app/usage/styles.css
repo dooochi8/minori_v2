@@ -12,7 +12,17 @@
 .usage-amounts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
 .usage-amounts dt { color: var(--color-ink-muted); }
 .usage-amounts dd, .usage-totals dd { margin: 0; font-family: var(--font-number); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.usage-amounts > div:last-child { padding-top: 0.75rem; border-top: 1px solid var(--color-line); font-weight: 700; }
+.usage-grid .usage-amounts > div:last-child { padding-top: 0.75rem; border-top: 1px solid var(--color-line); font-weight: 700; }
+.cost-lines h2 { margin: 0; }
+.cost-lines__reached { margin: 1rem 0 0; padding: 0.75rem 1rem; border-radius: var(--radius-small); background: var(--color-warn-bg); font-size: 0.875rem; line-height: 1.65; }
+.cost-lines__reached strong { display: block; color: var(--color-warn-ink); }
+.cost-lines > .form-message { margin-bottom: 0.75rem; }
+.cost-lines__open { width: auto; margin: 0; }
+.cost-lines-form fieldset { min-width: 0; margin: 0; padding: 1rem; display: grid; gap: 0.75rem; border: 0; border-radius: var(--radius-small); background: var(--color-surface-soft); }
+.cost-lines-form label { font-weight: 700; }
+.cost-lines-form .usage-note { margin: 0; }
+.cost-lines-form__actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.cost-lines-form__actions button { width: auto; margin: 0; }
 .usage-costs { margin-top: 2.5rem; }
 .usage-totals { display: flex; flex-wrap: wrap; gap: 1rem 3rem; padding: 1rem var(--space-card); border-radius: var(--radius-card); background: var(--color-surface-soft); }
 .usage-totals > div { min-width: 0; }

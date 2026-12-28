@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -9,10 +9,12 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
+import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseDevice } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
-import { LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
+import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
+import { AI_KEY_ENCRYPTION_KEY_VAR, LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
 import { DRIVE_IOS_MIN_APP_RELEASE } from "../.agents/skills/verify/scenarios/support/ios-release.mjs";
 
 export { repositoryRoot };
@@ -76,7 +78,7 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synt
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
   local.env.development.vars.AUTH_EMAIL_DELIVERY = synthetic ? "test-only" : "unavailable";
-  local.env.development.secrets.required = [...local.env.development.secrets.required, VERIFY_APP_D1_TOKEN_VAR];
+  local.env.development.secrets.required = [...local.env.development.secrets.required, VERIFY_APP_D1_TOKEN_VAR, ...(synthetic ? [AI_KEY_ENCRYPTION_KEY_VAR] : [])];
   local.env.development.vars.ORGANIZATION_APPLICATIONS = "open";
   local.env.development.vars.IOS_MIN_APP_RELEASE = DRIVE_IOS_MIN_APP_RELEASE;
   Object.assign(local.env.development.vars, aiVars);
@@ -102,15 +104,17 @@ export default withVerifyAppD1(worker);
 `;
 }
 
-export function localEntrySource({ synthetic, root = repositoryRoot }) {
-  return synthetic ? syntheticEntrySource(root) : plainEntrySource(root);
+export function localEntrySource({ synthetic, dispatchHold = false, root = repositoryRoot }) {
+  if (dispatchHold && !synthetic) throw new Error("--dispatch-hold は --synthetic と一緒に使う（実 Provider の実行は止めない）");
+  return synthetic ? syntheticEntrySource(root, { dispatchHold }) : plainEntrySource(root);
 }
 
-function syntheticEntrySource(root) {
+function syntheticEntrySource(root, { dispatchHold }) {
   const module = (relative) => entryModule(root, relative);
   return `import { createWorker } from ${module("apps/api/src/index.ts")};
 import { withVerifyAppD1 } from ${module("scripts/verify-app-d1.mjs")};
-import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
+import { createLocalAiKeyServices } from ${module("scripts/verify-app-ai-keys.mjs")};
+${dispatchHold ? `import { withDispatchHold } from ${module("scripts/dispatch-hold.mjs")};\n` : ""}import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 
 async function deliver(database, kind, recipient, url) {
   await database.prepare("CREATE TABLE IF NOT EXISTS verify_app_outbox (kind TEXT NOT NULL, recipient TEXT NOT NULL, url TEXT NOT NULL, created_at_ms INTEGER NOT NULL)").run();
@@ -127,7 +131,9 @@ const outbox = {
   invitations: { deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)) },
 };
 
-export default withVerifyAppD1(createWorker({ outbox }, () => "outbox"));
+const worker = createWorker({ outbox }, () => "outbox", createLocalAiKeyServices());
+
+export default withVerifyAppD1(${dispatchHold ? "withDispatchHold(worker)" : "worker"});
 `;
 }
 
@@ -169,6 +175,8 @@ export function accountQuery(email) {
 }
 
 export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
+export const AI_KEY_ATTEMPT_LIMIT_RESET = "DELETE FROM ai_key_attempt_limits;";
+export const CLIENT_ERROR_REPORT_LIMIT_RESET = "DELETE FROM client_error_report_limits;";
 
 function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
@@ -229,7 +237,7 @@ function gitState() {
   return { head, dirty: status.length > 0 };
 }
 
-async function readRun(runId) {
+export async function readRun(runId) {
   const id = runId ?? await latestRunId();
   if (!id) throw new Error("記録された run がない。先に `node scripts/verify-app.mjs launch` を実行する。");
   const { runFile } = runPaths(id);
@@ -342,11 +350,13 @@ export async function launch(options) {
   const apiOrigin = `http://127.0.0.1:${ports.api}`;
   const apiConfig = path.join(paths.stateDirectory, "wrangler.dev.jsonc");
   const synthetic = options.synthetic === true;
+  const dispatchHold = options["dispatch-hold"] === true;
   const aiEnv = options["ai-env"] === true;
   if (synthetic && aiEnv) throw new Error("--synthetic と --ai-env は同時に使えない（合成モードは合成 Provider の AI 設定を env に入れる）");
   const run = {
     runId,
     synthetic,
+    dispatchHold,
     aiEnv,
     aiAvailable: synthetic || aiEnv,
     startedAt: new Date().toISOString(),
@@ -368,9 +378,9 @@ export async function launch(options) {
     const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
     await mkdir(assetsDirectory);
     const entry = path.join(paths.stateDirectory, "local-entry.mjs");
-    await writeFile(entry, localEntrySource({ synthetic }));
+    await writeFile(entry, localEntrySource({ synthetic, dispatchHold }));
     await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, aiVars: synthetic ? await syntheticAiVars() : aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
-    await writeFile(path.join(paths.stateDirectory, LOCAL_DEV_VARS_FILE), localDevVars({ authSecret: randomBytes(32).toString("hex"), d1Token: randomBytes(32).toString("hex") }), { mode: 0o600 });
+    await writeFile(path.join(paths.stateDirectory, LOCAL_DEV_VARS_FILE), localDevVars({ authSecret: randomBytes(32).toString("hex"), d1Token: randomBytes(32).toString("hex"), aiKeyEncryptionKey: synthetic ? randomBytes(32).toString("base64") : null }), { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
     await cleanup({ "run-id": runId });
@@ -471,7 +481,7 @@ export function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
 
-async function createAccount(run, options) {
+export async function createAccount(run, options) {
   const email = normalizeEmail(options.email ?? `verify-${randomUUID()}@example.invalid`);
   if (options.email !== undefined && await countAccounts(run, [accountQuery(email)]) !== 0) {
     throw new Error(`${email} は既に登録されている。seed は新しい利用者だけを作る。`);
@@ -578,6 +588,58 @@ export function seedSessionStorage(entries) {
   }
 }
 
+function randomSourceAddress() {
+  return ["10", ...Array.from({ length: 3 }, () => String(randomInt(256)))].join(".");
+}
+
+export async function submitLogin(page, account) {
+  await page.context().setExtraHTTPHeaders({ "cf-connecting-ip": randomSourceAddress() });
+  await page.goto("/login");
+  await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
+  await page.getByLabel("パスワード", { exact: true }).fill(account.password);
+  const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  return (await response).status();
+}
+
+export async function waitForSignedInHome(page) {
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.locator("#home-title").waitFor();
+}
+
+async function apiSessionLimits() {
+  return import(pathToFileURL(path.join(repositoryRoot, "apps/api/dist/auth.js")).href);
+}
+
+async function monthlyAiCostStatements(garden, yen) {
+  const { currentJstMonthlyPeriod } = await import(pathToFileURL(path.join(repositoryRoot, "apps/api/dist/domain/usage/index.js")).href);
+  const id = sqlString(`drive-monthly-ai-cost:${garden.organizationId}`);
+  const now = sqlString(new Date().toISOString());
+  return [
+    `DELETE FROM quota_balances WHERE id = ${id};`,
+    `INSERT INTO quota_balances (id, organization_id, user_id, user_scope_key, feature_id, period_key, unit, limit_amount, held_amount, consumed_amount, created_at, updated_at) VALUES (${id}, ${sqlString(garden.organizationId)}, NULL, 'null', 'seisaku', ${sqlString(currentJstMonthlyPeriod(Date.now()).key)}, 'provider_cost_jpy_micros', 1000000000000, 0, ${yen * 1_000_000}, ${now}, ${now});`,
+  ];
+}
+
+export function scenarioD1Helpers(run) {
+  return {
+    joinGarden: (member, gardenOptions) => addGarden(run, member.email, gardenOptions),
+    addMember: (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role }),
+    expireTermsConsent: (user) => executeLocalD1(run, [`UPDATE consent_records SET withdrawn_at_ms = ${Date.now()} WHERE purpose = 'terms_privacy' AND withdrawn_at_ms IS NULL AND user_id = (SELECT id FROM user WHERE email = ${sqlString(user.email)});`]),
+    grantOperator: (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]),
+    expireSessions: async (user) => {
+      const { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } = await apiSessionLimits();
+      return executeLocalD1(run, [sessionExpiryStatement({ email: normalizeEmail(user.email), absoluteSeconds: SESSION_ABSOLUTE_SECONDS, idleSeconds: SESSION_IDLE_SECONDS })]);
+    },
+    expireInvitations: (recipient, garden) => executeLocalD1(run, [invitationExpiryStatement({ email: normalizeEmail(recipient.email), organizationId: garden.organizationId })]),
+    failAiKey: (garden, provider, { kind, status }) => executeLocalD1(run, [`UPDATE organization_ai_credentials SET status = ${sqlString(status)}, state_version = state_version + 1, last_failure_kind = ${sqlString(kind)}, last_failure_at_ms = ${Date.now()} WHERE organization_id = ${sqlString(garden.organizationId)} AND provider = ${sqlString(provider)};`]),
+    setMonthlyAiCost: async (garden, yen) => executeLocalD1(run, await monthlyAiCostStatements(garden, yen)),
+    feedbackRows: async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0],
+  };
+}
+
+export const SCENARIO_D1_HELPER_NAMES = Object.freeze(Object.keys(scenarioD1Helpers(null)));
+
 export async function runScenario(name, options) {
   const began = Date.now();
   const run = await readRun(options["run-id"]);
@@ -593,7 +655,8 @@ export async function runScenario(name, options) {
   await mkdir(directory, { recursive: true });
 
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const coverage = createDriveCoverage({ directory: process.env.NODE_V8_COVERAGE, name: path.basename(directory), webOrigin: run.webOrigin, root: repositoryRoot });
+  const browser = await chromium.launch(coverage.launchOptions);
   const recorder = createRecorder({ record, directory, viewport });
   const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
   const deviceOptions = device === null ? {} : { deviceScaleFactor: device.deviceScaleFactor, isMobile: device.isMobile, hasTouch: device.hasTouch };
@@ -601,6 +664,7 @@ export async function runScenario(name, options) {
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
+  await coverage.start(page);
   const result = {
     scenario: scenarioName,
     runId: run.runId,
@@ -631,18 +695,8 @@ export async function runScenario(name, options) {
     const axe = await axeChecker.check(page, index);
     result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml`, ...(axe ? { axe } : {}) });
   };
-  const login = async (account) => {
-    await page.goto("/login");
-    await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
-    await page.getByLabel("パスワード", { exact: true }).fill(account.password);
-    const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
-    await page.getByRole("button", { name: "ログイン", exact: true }).click();
-    return (await response).status();
-  };
-  const signedInHome = async () => {
-    await page.waitForURL((url) => url.pathname === "/");
-    await page.locator("#home-title").waitFor();
-  };
+  const login = (account) => submitLogin(page, account);
+  const signedInHome = () => waitForSignedInHome(page);
   const logout = async () => {
     await page.goto("/login");
     await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
@@ -672,17 +726,15 @@ export async function runScenario(name, options) {
   };
 
   try {
-    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET]);
+    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, AI_KEY_ATTEMPT_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
-    const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
-    const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
-    const grantOperator = (user) => executeLocalD1(run, [`INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`]);
-    const feedbackRows = async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0];
+    const d1Helpers = scenarioD1Helpers(run);
     await playScenario(page, {
       capture,
-      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, feedbackRows, note, options, ...checks }),
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, ...d1Helpers, note, options, ...checks }),
     });
+    await coverage.finish();
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);
@@ -690,6 +742,7 @@ export async function runScenario(name, options) {
   } finally {
     result.finishedAt = new Date().toISOString();
     try {
+      for (const target of [page, context]) await target.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();
@@ -1051,7 +1104,7 @@ async function listRuns() {
 
 const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
-  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
+  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic [--dispatch-hold] | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member] [--without-external-ai]
   run        <scenario> [--run-id ID] [--viewport 320x640 | --device iphone-6.9|ipad-13] [--as EMAIL] [--record] [--axe]
@@ -1063,6 +1116,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、--ai-env と同じ env（${AI_ENV_NAMES.join("・")}）に合成Providerの設定を入れて、Worker が受け付けるAI機能をすべて合成Providerで実行できるようにする。
+--dispatch-hold は合成モードの Worker に、AI の結果の保存を手前で止める窓口（scripts/dispatch-hold.mjs）を足す。T-STREAM-01 の測定（scripts/sse-recovery.mjs）が実行中の Run を作るのに使う。止めていなければ挙動は変わらない。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
 --device は scripts/drive-devices.mjs の端末（App Store の画面写真の枠）の画面の大きさ・画素の倍率・タッチで撮る。--viewport とは同時に使わない。

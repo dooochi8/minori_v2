@@ -115,6 +115,7 @@ test("ログインのコード確認は種類ごとの経路へ送り、期限�
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "TWO_FACTOR_CHALLENGE_EXPIRED")), { kind: "challenge_expired" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "UNKNOWN")), { kind: "challenge_expired" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(429, "TWO_FACTOR_LOCKED")), { kind: "locked" });
+  assert.deepEqual(await verifySignInCode("totp", "123456", failure(429, "TWO_FACTOR_RATE_LIMITED")), { kind: "rate_limited" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "TWO_FACTOR_CODE_REUSED")), { kind: "code_reused" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(403, "ACCOUNT_UNAVAILABLE")), { kind: "account_unavailable" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(409, "ALREADY_SIGNED_IN")), { kind: "already_signed_in" });

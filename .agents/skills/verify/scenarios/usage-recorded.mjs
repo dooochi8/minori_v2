@@ -33,9 +33,9 @@ export default async function usageRecorded({ page, run, step, login, signedInHo
   expect(!/\d\.\d+ ?円/u.test(text), `原価を小数で出さないはず: ${text}`);
   await step("usage › AI App の名前がホームと同じで、原価は「1 円未満」", { screen: "usage" });
 
-  const cardCount = await page.locator(".usage-card").count();
+  const cardCount = await page.locator("li.usage-card").count();
   expect(cardCount >= 2, `クレジットと原価のカードがあるはず: ${cardCount}`);
-  expect(await page.locator(".usage-card .usage-ring").count() === cardCount, `各カードに残りの輪を1つずつ出すはず: ${cardCount}`);
+  expect(await page.locator("li.usage-card .usage-ring").count() === cardCount, `各カードに残りの輪を1つずつ出すはず: ${cardCount}`);
   const labels = await page.locator(".usage-ring__label").allTextContents();
   expect(labels.every((label) => /^残り(?:わずか)?(?:\d{1,3}%|1%未満)$/u.test(label)), `輪の横に残りの割合を数字で出すはず: ${JSON.stringify(labels)}`);
   expect(await page.locator(".usage-ring__chart[aria-hidden='true']").count() === cardCount, "輪の図は読み上げに出さず、数字で伝えるはず");

@@ -19,6 +19,7 @@ import {
 import { DeletionPendingGate } from "./account-deletion/components";
 import { UpdateRequiredGate } from "./app-update/update-required-gate";
 import { ConsentGate } from "./consent/components";
+import { MaintenanceScreen } from "./maintenance/maintenance-screen";
 import { shellGardenNotice, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
 import {
@@ -75,6 +76,10 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         </section>
       </main>
     );
+  }
+
+  if (state.kind === "maintenance") {
+    return <MaintenanceScreen onRetry={refresh} />;
   }
 
   if (state.kind === "cleanup_failed") {

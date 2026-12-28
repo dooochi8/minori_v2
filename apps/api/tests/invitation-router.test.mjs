@@ -227,7 +227,17 @@ test("Idempotency-Key、再送CAS、旧token失効、email一致、二重accept�
     operationId: "operation-accept-new-token-02",
   });
   assert.equal(accepted.status, 200);
-  assert.equal((await accepted.json()).status, "accepted");
+  const acceptedBody = await accepted.json();
+  assert.equal(acceptedBody.status, "accepted");
+  assert.equal(acceptedBody.organization_id, "garden-a");
+  const replayedAcceptance = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token: secondToken },
+    operationId: "operation-accept-new-token-02",
+  });
+  assert.equal(replayedAcceptance.status, 200);
+  const replayedBody = await replayedAcceptance.json();
+  assert.equal(replayedBody.replayed, true);
+  assert.equal(replayedBody.organization_id, "garden-a");
   const duplicate = await call(fixture, `/invitations/${invitationId}/accept`, {
     body: { token: secondToken },
     operationId: "operation-accept-race-02",

@@ -3,7 +3,7 @@
 ## 目的・最初の実装範囲
 
 園のowner/adminが、設定 → 利用状況でJST当月の保存済み利用枠を確認する。
-REQ-COST-01/03、T-COST-01/02に対応する読み取り専用の縦切り。
+REQ-COST-01/03、T-COST-01/02に対応する縦切り。取得は読み取り専用で、園の月の額だけは園長がこの画面から変えられる（HIRANO-814、`PUT …/cost-lines`）。
 利用者クレジット、予約・保留、記録済みProvider原価を分離し、未記録を0に置き換えない。
 価格販売、課金、上限変更、過去月、実行ごとの利用履歴、Provider請求照合は含めない。
 
@@ -25,6 +25,7 @@ v0.6のAPI設計ドラフトにある園owner/admin向けUsage取得を具体化
 | `estimated_cost_jpy_micros` | 原価単位の消費行の合計。原価行がなければnull |
 | `unsettled_reservation_jpy_micros` | 原価単位の保留行の合計。原価行がなければnull |
 | `balances` | user_id（nullは園共通）、feature_id、unitごとのlimit/held/consumed/remaining_amount |
+| `cost_lines` | 園の月の知らせる額・止める額、版、達した段階、画像1枚の予約額（HIRANO-814） |
 
 `quota_balances`は現在、予約の帰属scopeごとの記録であり、園共通行はユーザー行のrollupではない。
 そのため原価行のみを合計する。将来rollup行を追加する場合は本取得処理も見直す。
@@ -34,8 +35,8 @@ unitは機能ごとのサーバー設定で1つに決まる前提で、月の途
 AI Appの名前は`CORE6_FEATURES`の名前（ホームのカードと同じ）を使い、知らないfeature_idは「AI App」と書く（HIRANO-653）。
 原価は円の整数へ四捨五入し、端数があれば「約」を付ける。0より大きく1円未満は0円にせず「1 円未満」と書く（HIRANO-653）。
 未精算保留には実行中・結果不明の両方が含まれ、現段階では件数を分離しない。
-請求照合済み金額、承認済み料金、園全体の絶対上限、警告通知・高原価停止設定をこの画面から推測しない。
-ドラフトの任意`credits`集約・`expensive_operations_paused`は、曖昧な値を補完せず未提供。
+請求照合済み金額、承認済み料金、園全体の絶対上限をこの画面から推測しない。
+ドラフトの任意`credits`集約は、曖昧な値を補完せず未提供。`expensive_operations_paused`は契約から外し、`cost_lines`に置き換えた（HIRANO-814）。
 
 ## 境界・再利用の判断
 

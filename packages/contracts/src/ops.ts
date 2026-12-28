@@ -1,8 +1,9 @@
+import { isOpsClientErrorGroup, OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS, type OpsClientErrorGroup } from "./client-errors.js";
 import type { Core6FeatureId } from "./features.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import { jstDateAfterDays, jstDayEndEpochMs } from "./jst-date.js";
 import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { hasExactKeys, isRecord } from "./record.js";
+import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const OPS_ORGANIZATIONS_MAX_ITEMS = 200;
@@ -167,12 +168,10 @@ export interface OpsOverview {
   readonly users_truncated: boolean;
   readonly errors: readonly OpsErrorGroup[];
   readonly errors_truncated: boolean;
+  readonly client_errors: readonly OpsClientErrorGroup[];
+  readonly client_errors_truncated: boolean;
   readonly audit_logs: readonly OpsAuditLog[];
   readonly skipped_rows: number;
-}
-
-function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
-  return values.some((candidate) => candidate === value);
 }
 
 function isCount(value: unknown): value is number {
@@ -307,7 +306,8 @@ export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
 export function isOpsOverview(value: unknown): value is OpsOverview {
   if (!isRecord(value) || !hasExactKeys(value, [
     "operator_user_id", "as_of", "period", "organizations", "organizations_truncated",
-    "users", "users_truncated", "errors", "errors_truncated", "audit_logs", "skipped_rows",
+    "users", "users_truncated", "errors", "errors_truncated",
+    "client_errors", "client_errors_truncated", "audit_logs", "skipped_rows",
   ])) return false;
   const users: unknown = value.users;
   if (!Array.isArray(users) || users.length > OPS_USERS_MAX_ITEMS) return false;
@@ -320,6 +320,8 @@ export function isOpsOverview(value: unknown): value is OpsOverview {
     membershipCount <= OPS_MEMBERSHIPS_MAX_ITEMS && typeof value.users_truncated === "boolean" &&
     isBoundedList(value.errors, OPS_ERROR_GROUPS_MAX_ITEMS, isOpsErrorGroup) &&
     typeof value.errors_truncated === "boolean" &&
+    isBoundedList(value.client_errors, OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS, isOpsClientErrorGroup) &&
+    typeof value.client_errors_truncated === "boolean" &&
     isBoundedList(value.audit_logs, OPS_AUDIT_LOGS_MAX_ITEMS, isOpsAuditLog) &&
     isCount(value.skipped_rows);
 }

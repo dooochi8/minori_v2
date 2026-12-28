@@ -6,6 +6,8 @@ import {
   isAuthenticatedSessionResponse,
   isPublicApiError,
   isSignedOutResponse,
+  MAINTENANCE_HEADER,
+  MAINTENANCE_HEADER_CLOSED,
   type AuthenticatedSessionResponse,
   type Core6FeatureId,
 } from "@minori/contracts";
@@ -20,6 +22,7 @@ export type SessionState =
   | { kind: "error"; message: string }
   | { kind: "consent_required" }
   | { kind: "deletion_pending" }
+  | { kind: "maintenance" }
   | { kind: "update_required" }
   | { kind: "authenticated"; session: AuthenticatedSessionResponse };
 
@@ -241,6 +244,10 @@ const SESSION_RESPONSE_LIMITS = {
   missingBodyError: "SESSION_RESPONSE_MISSING",
 };
 
+export function isMaintenanceRejection(response: Response): boolean {
+  return response.status === 503 && response.headers.get(MAINTENANCE_HEADER) === MAINTENANCE_HEADER_CLOSED;
+}
+
 export async function restoreSession(
   request: SessionRequest = fetch,
   signal?: AbortSignal,
@@ -264,7 +271,7 @@ export async function restoreSession(
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
-      return { kind: "error", message: SESSION_ERROR_MESSAGE };
+      return isMaintenanceRejection(response) ? { kind: "maintenance" } : { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
     const body = await readBoundedJson(response, SESSION_RESPONSE_LIMITS);
     if (isSignedOutResponse(body)) return { kind: "signed_out" };

@@ -18,19 +18,19 @@ function run(overrides = {}) {
 
 test("入力の確認：必須項目と人数の範囲を項目ごとに案内し、確認後だけ生成可能になる", () => {
   const cases = [
-    [{ grade: "" }, "学年を選んでください。"],
-    [{ theme: "  " }, "物語のテーマを1〜4096文字で入力してください。"],
-    [{ theme: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "物語のテーマを1〜4096文字で入力してください。"],
-    [{ childrenCount: "" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "0" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "41" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "3.5" }, "子どもの人数は1〜40の整数で入力してください。"],
-    [{ scriptLength: "30分" }, "台本の長さを選んでください。"],
-    [{ notes: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "補足は4096文字以内で入力してください。"],
+    [{ grade: "" }, "grade", "学年を選んでください。"],
+    [{ theme: "  " }, "theme", "物語のテーマを1〜4096文字で入力してください。"],
+    [{ theme: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "theme", "物語のテーマを1〜4096文字で入力してください。"],
+    [{ childrenCount: "" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ childrenCount: "0" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ childrenCount: "41" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ childrenCount: "3.5" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ scriptLength: "30分" }, "script_length", "台本の長さを選んでください。"],
+    [{ notes: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "notes", "補足は4096文字以内で入力してください。"],
   ];
-  for (const [change, message] of cases) {
+  for (const [change, field, message] of cases) {
     const state = phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "continue", draft: { ...ready, ...change } });
-    assert.deepEqual(state, { phase: "input", error: message }, message);
+    assert.deepEqual(state, { phase: "input", error: { field, message } }, message);
   }
   let state = phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
@@ -204,7 +204,7 @@ test("テキスト実行の結果：geki は台本の構造で検査し、ほか
   const response = (content) => ({ run_id: "run-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: "geki", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, result: { kind: "text", reference: "artifact-1", content }, artifact_ids: [] });
   const request = (content) => async (path) => {
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: scope.userId, name: "合成", email: "geki@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId: scope.userId, organizations: [{ id: scope.organizationId, name: "園", slug: "garden", role: "member", suspendedFeatureIds: [] }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId: scope.userId, organizations: [{ id: scope.organizationId, name: "園", slug: "garden", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] });
     return Response.json(response(content));
   };
   const client = createTextClient(scope, request(JSON.stringify(fixture.draft)));

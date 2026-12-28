@@ -9,9 +9,11 @@ export type RegisterPanel =
   | { kind: "form" }
   | { kind: "signed_in"; account: RegisterAccount }
   | { kind: "consent_pending" }
-  | { kind: "deletion_pending" };
+  | { kind: "deletion_pending" }
+  | { kind: "maintenance" }
+  | { kind: "update_required" };
 
-export function registerPanelFor(state: Exclude<SessionState, { kind: "update_required" }>): RegisterPanel {
+export function registerPanelFor(state: SessionState): RegisterPanel {
   switch (state.kind) {
     case "restoring":
       return { kind: "checking" };
@@ -24,6 +26,10 @@ export function registerPanelFor(state: Exclude<SessionState, { kind: "update_re
       return { kind: "consent_pending" };
     case "deletion_pending":
       return { kind: "deletion_pending" };
+    case "maintenance":
+      return { kind: "maintenance" };
+    case "update_required":
+      return { kind: "update_required" };
     case "signed_out":
     case "error":
     case "cleanup_failed":
@@ -39,6 +45,8 @@ export function showsRegistrationIntro(panel: RegisterPanel): boolean {
     case "signed_in":
     case "consent_pending":
     case "deletion_pending":
+    case "maintenance":
+    case "update_required":
       return false;
   }
 }

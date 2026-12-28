@@ -1,7 +1,7 @@
 export * from "./features.js";
 export * from "./feature-manifest.js";
 export * from "./image-generation.js";
-export { encodeWhitePngBase64 } from "./png-output.js";
+export { crc32, encodeWhitePngBase64 } from "./png-output.js";
 export * from "./mail-reply.js";
 export * from "./seisaku.js";
 export * from "./nurie.js";
@@ -13,51 +13,29 @@ export * from "./consent.js";
 export * from "./ai-result-notice.js";
 export * from "./feedback.js";
 export * from "./account-deletion.js";
+export * from "./maintenance.js";
 export * from "./retention.js";
+export * from "./ai-keys.js";
+export * from "./cost-lines.js";
 export * from "./export.js";
 export * from "./jst-date.js";
 export * from "./ops.js";
+export * from "./client-errors.js";
 export * from "./wire.js";
 export * from "./two-factor.js";
 export * from "./labels.js";
 export * from "./home-preferences.js";
 export * from "./run-history.js";
+export * from "./health.js";
 export * from "./ios-app-release.js";
-export { isRecord } from "./record.js";
+export { isNonNegativeInteger, isPositiveInteger } from "./integer.js";
+export { isOneOf, isRecord } from "./record.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 import { APP_UPDATE_REQUIRED_CODE, APP_UPDATE_REQUIRED_STATUS } from "./ios-app-release.js";
 
-export const HEALTH_CONTRACT_VERSION = 1 as const;
-
-export interface HealthResponse {
-  service: "api";
-  status: "ok";
-  version: typeof HEALTH_CONTRACT_VERSION;
-}
-
-export type ServiceStatus = HealthResponse;
-
-export function createHealthResponse(): HealthResponse {
-  return {
-    service: "api",
-    status: "ok",
-    version: HEALTH_CONTRACT_VERSION,
-  };
-}
-
-export function isHealthResponse(value: unknown): value is HealthResponse {
-  if (typeof value !== "object" || value === null) return false;
-
-  const candidate = value as Partial<HealthResponse>;
-  return (
-    candidate.service === "api" &&
-    candidate.status === "ok" &&
-    candidate.version === HEALTH_CONTRACT_VERSION
-  );
-}
-
 export const MAX_PNG_BYTES = 5 * 1024 * 1024;
+export const MAX_PNG_DECODED_BYTES = MAX_PNG_BYTES * 8;
 
 export const REGISTRATION_LIMITS = {
   nameMaxLength: 80,

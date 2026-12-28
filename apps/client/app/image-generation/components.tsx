@@ -7,9 +7,18 @@ import { useObjectUrls } from "../platform/use-object-urls.js";
 import { imageFileUrl } from "./model";
 import "./styles.css";
 
+interface SavedImageLoad {
+  readonly attempt: number;
+  readonly phase: "loading" | "loaded" | "failed";
+}
+
 interface SavedImageProps {
   readonly result: AiRunImageResult;
   readonly label?: string;
+}
+
+export function ImageGenerationPlaceholder() {
+  return <div className="image-generation-frame image-generation-placeholder skeleton skeleton--still-when-reduced" aria-hidden="true" />;
 }
 
 export function SavedImageResult({ result, label = "生成した画像" }: SavedImageProps) {
@@ -17,8 +26,7 @@ export function SavedImageResult({ result, label = "生成した画像" }: Saved
 }
 
 function SavedImageView({ result, label }: SavedImageProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [view, setView] = useState<SavedImageLoad>({ attempt: 0, phase: "loading" });
   const [download, setDownload] = useState<"idle" | "downloading" | "done" | "failed">("idle");
   const [saveSequence, setSaveSequence] = useState(0);
   const downloadGateRef = useRef(false);
@@ -58,12 +66,17 @@ function SavedImageView({ result, label }: SavedImageProps) {
 
   return (
     <section className="image-generation-result" aria-label={label}>
-      {imageFailed ? (
+      {view.phase === "failed" ? (
         <div className="image-generation-result__unavailable" role="status">
           <p>保存画像を読み込めませんでした。接続や表示期限を確認してください。</p>
-          <button type="button" onClick={() => { setImageFailed(false); setAttempt((value) => value + 1); }}>画像を再読込</button>
+          <button type="button" onClick={() => setView({ attempt: view.attempt + 1, phase: "loading" })}>画像を再読込</button>
         </div>
-      ) : <img key={`${result.fileId}-${attempt}`} src={imageFileUrl(result.fileId)} width={result.width} height={result.height} alt={label} onError={() => setImageFailed(true)} />}
+      ) : (
+        <div className={view.phase === "loading" ? "image-generation-frame skeleton skeleton--still-when-reduced" : "image-generation-frame"}>
+          <img key={`${result.fileId}-${view.attempt}`} src={imageFileUrl(result.fileId)} width={result.width} height={result.height} alt={label}
+            onLoad={() => setView({ attempt: view.attempt, phase: "loaded" })} onError={() => setView({ attempt: view.attempt, phase: "failed" })} />
+        </div>
+      )}
       <div className="image-generation-result__actions">
         <button className="download-mark-button" type="button" onClick={() => void downloadImage()} disabled={download === "downloading"}>
           <DownloadMark saveSequence={saveSequence} lastSaveSucceeded={download === "done"} />

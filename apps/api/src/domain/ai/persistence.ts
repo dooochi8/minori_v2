@@ -1,22 +1,28 @@
 import type { ConversationRetentionDays } from "@minori/contracts";
 
 import type { DispatchRunOutcome } from "./outcome.js";
+import { requiredAiKeyProvider } from "./provider-keys.js";
 import { createRun, type AiRun } from "./run.js";
 import {
   createD1UsageRepository,
+  UsageRepositoryError,
   type ReserveUsageInput,
   type ReserveUsageResult,
 } from "../usage/repository.js";
+import { costStopGuardStatements, costStopRefuses } from "../usage/cost-lines.js";
 import type {
   CreateUsageReservationInput,
+  EscalateUsageEvent,
   ReleaseUsageEvent,
   ReconcileUsageEvent,
   UsageEvent,
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
+import { isAiKeyUsable, usableAiKeyGuardStatement } from "../ai-keys/credentials.js";
 import { featureAvailableGuardStatement, isFeatureSuspended } from "../feature-suspensions/store.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
+import { isAuthorizationGuardFailure } from "../tenancy/guarded-commit.js";
 import {
   DurableAiRepositoryError,
   assertIdentifier,
@@ -28,8 +34,14 @@ import {
   decodeDispatch,
   decodeRun,
   decodeRunInput,
+  escalateDispatchStatements,
+  isDispatchGuardFailure,
+  escalationSourceEventKey,
+  fallbackDispatchKey,
+  isIdentifier,
+  isProviderRequestId,
+  primaryDispatchKey,
   finalizeDispatchStatements,
-  isAuthorizationGuardFailure,
   isCancelledRelease,
   isLeaseActive,
   markDispatchUnknownStatements,
@@ -52,7 +64,14 @@ import {
   type StoredRunRow,
 } from "./persistence-private.js";
 
-export { DurableAiRepositoryError, type DurableAiRepositoryErrorCode };
+export {
+  DurableAiRepositoryError,
+  escalationSourceEventKey,
+  fallbackDispatchKey,
+  isIdentifier,
+  isProviderRequestId,
+  type DurableAiRepositoryErrorCode,
+};
 
 type DurableReservationTemplate = Omit<
   CreateUsageReservationInput,
@@ -241,6 +260,23 @@ export interface FinalizeDispatchInput extends DispatchLeaseInput {
   readonly requireInputRetention?: boolean;
 }
 
+export interface DispatchFallbackTarget {
+  readonly providerId: string;
+  readonly modelId: string;
+  readonly reservedProviderCostJpyMicros: number;
+}
+
+export interface EscalateDispatchInput extends DispatchLeaseInput {
+  readonly fallback: Omit<DispatchFallbackTarget, "reservedProviderCostJpyMicros">;
+  readonly usageEvent: EscalateUsageEvent;
+}
+
+export type EscalateDispatchResult =
+  | { readonly kind: "escalated"; readonly dispatchKey: string }
+  | { readonly kind: "not_authorized" }
+  | { readonly kind: "cost_stopped" }
+  | { readonly kind: "not_escalated" };
+
 export interface DurableAiRepositoryOptions {
   /** Trusted server clock sampled at the final atomic Usage statement boundary. */
   readonly now?: () => string;
@@ -251,6 +287,47 @@ export interface ReconcileRunInput {
   readonly now: string;
   readonly event: ReconcileUsageEvent;
 }
+
+const DISPATCH_CANDIDATE_SELECT =
+  "SELECT o.id AS dispatch_id, o.run_id AS dispatch_run_id, o.attempt_id AS dispatch_attempt_id, o.dispatch_key, o.status AS dispatch_status, o.attempt_count, o.lease_token, o.lease_expires_at, o.last_error_code, r.id AS run_id, r.organization_id, r.user_id, r.feature_id, r.parent_run_id, r.status AS run_status, r.settlement_status, r.result_reference, r.outcome_kind, r.outcome_code, a.id AS attempt_id, a.run_id AS attempt_run_id, a.attempt_number, a.provider_id, a.model_id, a.status AS attempt_status, a.provider_request_id FROM ai_dispatch_outbox AS o INNER JOIN ai_runs AS r ON r.id = o.run_id INNER JOIN ai_attempts AS a ON a.id = o.attempt_id";
+
+function decodeDispatchCandidateRow(row: StoredDispatchCandidateRow): DispatchCandidate {
+  return {
+    dispatch: decodeDispatch({
+      id: row.dispatch_id,
+      run_id: row.dispatch_run_id,
+      attempt_id: row.dispatch_attempt_id,
+      dispatch_key: row.dispatch_key,
+      status: row.dispatch_status,
+      attempt_count: row.attempt_count,
+      lease_token: row.lease_token,
+      lease_expires_at: row.lease_expires_at,
+      last_error_code: row.last_error_code,
+    }),
+    run: decodeRun({
+      id: row.run_id,
+      organization_id: row.organization_id,
+      user_id: row.user_id,
+      feature_id: row.feature_id,
+      parent_run_id: row.parent_run_id,
+      status: row.run_status,
+      settlement_status: row.settlement_status,
+      result_reference: row.result_reference,
+      outcome_kind: row.outcome_kind,
+      outcome_code: row.outcome_code,
+    }),
+    attempt: decodeAttempt({
+      id: row.attempt_id,
+      run_id: row.attempt_run_id,
+      attempt_number: row.attempt_number,
+      provider_id: row.provider_id,
+      model_id: row.model_id,
+      status: row.attempt_status,
+      provider_request_id: row.provider_request_id,
+    }),
+  };
+}
+
 const MAX_DISPATCH_CANDIDATES = 100;
 
 export class DurableAiRepository {
@@ -266,6 +343,15 @@ export class DurableAiRepository {
 
   async acceptRun(input: DurableRunAcceptanceInput): Promise<DurableRunAcceptance> {
     validateAcceptanceInput(input);
+    try {
+      return await this.#acceptRunOnce(input);
+    } catch (error) {
+      if (!isDispatchGuardFailure(error)) throw error;
+      return this.#acceptRunOnce(input);
+    }
+  }
+
+  async #acceptRunOnce(input: DurableRunAcceptanceInput): Promise<DurableRunAcceptance> {
     const existing = await this.#findIdempotency(input);
     if (existing !== null) return this.#resolveExisting(input, existing);
 
@@ -278,7 +364,7 @@ export class DurableAiRepository {
     const runId = crypto.randomUUID();
     const attemptId = crypto.randomUUID();
     const dispatchId = crypto.randomUUID();
-    const dispatchKey = `${runId}:attempt:1`;
+    const dispatchKey = primaryDispatchKey(runId);
     const reservationId = `reservation:${runId}`;
     const sourceEventKey = `${reservationId}:reserve`;
     const run = createRun({
@@ -301,6 +387,10 @@ export class DurableAiRepository {
       },
     };
 
+    const requiredKeyProvider = requiredAiKeyProvider(input.providerId);
+    const requiredKey = requiredKeyProvider === null ? null : { organizationId: input.organizationId, provider: requiredKeyProvider };
+    const costMonth = { organizationId: input.organizationId, periodKey: usageInput.reservation.period.key };
+
     let reservationResult: ReserveUsageResult;
     try {
       reservationResult = await this.#usage.reserveWithAtomicStatements(
@@ -321,6 +411,12 @@ export class DurableAiRepository {
           const featureGuardId = `feature:${run.id}`;
           statements.push(featureAvailableGuardStatement(this.#database, featureGuardId, input.organizationId, input.featureId));
           statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(featureGuardId));
+          if (requiredKey !== null) {
+            const keyGuardId = `ai-key:${run.id}`;
+            statements.push(usableAiKeyGuardStatement(this.#database, keyGuardId, requiredKey));
+            statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(keyGuardId));
+          }
+          statements.push(...costStopGuardStatements(this.#database, input.featureId, costMonth));
           if (input.parentRunId !== undefined) {
             const parentGuardId = `parent:${run.id}`;
             statements.push(this.#database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4 AND feature_id = ?5 AND status IN ('succeeded', 'failed', 'cancelled') AND outcome_kind IS NOT NULL AND (status = 'succeeded' OR settlement_status != 'reconciliation_pending')) THEN 1 ELSE 0 END").bind(parentGuardId, input.parentRunId, input.organizationId, input.userId, input.featureId));
@@ -422,6 +518,12 @@ export class DurableAiRepository {
       if (await isFeatureSuspended(this.#database, input.organizationId, input.featureId)) {
         throw new DurableAiRepositoryError("FEATURE_SUSPENDED", "the feature is suspended for the organization");
       }
+      if (requiredKey !== null && !(await isAiKeyUsable(this.#database, requiredKey))) {
+        throw new DurableAiRepositoryError("ORGANIZATION_AI_KEY_UNAVAILABLE", "the organization has no usable AI key");
+      }
+      if (await costStopRefuses(this.#database, input.featureId, costMonth, usageInput.reservation.reservedProviderCostJpyMicros)) {
+        throw new DurableAiRepositoryError("ORGANIZATION_COST_STOPPED", "the organization reached its monthly stop line");
+      }
       throw error;
     }
 
@@ -465,7 +567,7 @@ export class DurableAiRepository {
     }
     const result = await this.#database
       .prepare(
-        "SELECT o.id AS dispatch_id, o.run_id AS dispatch_run_id, o.attempt_id AS dispatch_attempt_id, o.dispatch_key, o.status AS dispatch_status, o.attempt_count, o.lease_token, o.lease_expires_at, o.last_error_code, r.id AS run_id, r.organization_id, r.user_id, r.feature_id, r.parent_run_id, r.status AS run_status, r.settlement_status, r.result_reference, r.outcome_kind, r.outcome_code, a.id AS attempt_id, a.run_id AS attempt_run_id, a.attempt_number, a.provider_id, a.model_id, a.status AS attempt_status, a.provider_request_id FROM ai_dispatch_outbox AS o INNER JOIN ai_runs AS r ON r.id = o.run_id INNER JOIN ai_attempts AS a ON a.id = o.attempt_id WHERE (o.status = 'pending' AND a.status = 'queued' AND r.status IN ('queued', 'running', 'streaming', 'cancelled')) OR (o.status = 'leased' AND o.lease_expires_at IS NOT NULL AND o.lease_expires_at <= ?1 AND a.status = 'running' AND r.status IN ('running', 'streaming', 'cancelled')) ORDER BY o.updated_at ASC, o.dispatch_key ASC LIMIT ?2",
+        `${DISPATCH_CANDIDATE_SELECT} WHERE (o.status = 'pending' AND a.status = 'queued' AND r.status IN ('queued', 'running', 'streaming', 'cancelled')) OR (o.status = 'leased' AND o.lease_expires_at IS NOT NULL AND o.lease_expires_at <= ?1 AND a.status = 'running' AND r.status IN ('running', 'streaming', 'cancelled')) ORDER BY o.updated_at ASC, o.dispatch_key ASC LIMIT ?2`,
       )
       .bind(input.now, input.limit)
       .all<StoredDispatchCandidateRow>();
@@ -475,40 +577,18 @@ export class DurableAiRepository {
         "dispatch candidate query failed",
       );
     }
-    return result.results.map((row) => ({
-      dispatch: decodeDispatch({
-        id: row.dispatch_id,
-        run_id: row.dispatch_run_id,
-        attempt_id: row.dispatch_attempt_id,
-        dispatch_key: row.dispatch_key,
-        status: row.dispatch_status,
-        attempt_count: row.attempt_count,
-        lease_token: row.lease_token,
-        lease_expires_at: row.lease_expires_at,
-        last_error_code: row.last_error_code,
-      }),
-      run: decodeRun({
-        id: row.run_id,
-        organization_id: row.organization_id,
-        user_id: row.user_id,
-        feature_id: row.feature_id,
-        parent_run_id: row.parent_run_id,
-        status: row.run_status,
-        settlement_status: row.settlement_status,
-        result_reference: row.result_reference,
-        outcome_kind: row.outcome_kind,
-        outcome_code: row.outcome_code,
-      }),
-      attempt: decodeAttempt({
-        id: row.attempt_id,
-        run_id: row.attempt_run_id,
-        attempt_number: row.attempt_number,
-        provider_id: row.provider_id,
-        model_id: row.model_id,
-        status: row.attempt_status,
-        provider_request_id: row.provider_request_id,
-      }),
-    }));
+    return result.results.map(decodeDispatchCandidateRow);
+  }
+
+  async getPendingDispatchCandidate(dispatchKey: string): Promise<DispatchCandidate | null> {
+    assertIdentifier(dispatchKey, "dispatchKey");
+    const row = await this.#database
+      .prepare(
+        `${DISPATCH_CANDIDATE_SELECT} WHERE o.dispatch_key = ?1 AND o.status = 'pending' AND a.status = 'queued' AND r.status IN ('queued', 'running', 'streaming', 'cancelled')`,
+      )
+      .bind(dispatchKey)
+      .first<StoredDispatchCandidateRow>();
+    return row === null ? null : decodeDispatchCandidateRow(row);
   }
 
   async getRunInput(
@@ -851,6 +931,105 @@ export class DurableAiRepository {
       committedRun.outcome.code === input.outcome.code;
   }
 
+  async escalateDispatch(input: EscalateDispatchInput): Promise<EscalateDispatchResult> {
+    assertLeaseInput(input);
+    assertIdentifier(input.fallback.providerId, "fallback.providerId");
+    assertIdentifier(input.fallback.modelId, "fallback.modelId");
+    if (
+      input.usageEvent.providerRequestId !== null &&
+      !isProviderRequestId(input.usageEvent.providerRequestId)
+    ) {
+      throw new DurableAiRepositoryError("INVALID_INPUT", "providerRequestId is invalid");
+    }
+    if (input.usageEvent.type !== "escalate") {
+      throw new DurableAiRepositoryError("INVALID_INPUT", "escalation requires an escalate Usage event");
+    }
+    const current = await this.#findDispatch(input.dispatchKey);
+    if (current === null) {
+      throw new DurableAiRepositoryError("DISPATCH_NOT_FOUND", "dispatch was not found");
+    }
+    if (
+      current.status !== "leased" ||
+      current.lease_token !== input.claimToken ||
+      !isLeaseActive(current.lease_expires_at, input.now)
+    ) {
+      return { kind: "not_escalated" };
+    }
+    const [run, attempt] = await Promise.all([
+      this.getRun(current.run_id),
+      this.#findAttempt(current.attempt_id),
+    ]);
+    if (run === null || attempt === null) {
+      throw new DurableAiRepositoryError("CORRUPT_STATE", "dispatch escalation rows are incomplete");
+    }
+    if (
+      (run.status !== "running" && run.status !== "streaming") ||
+      run.settlementStatus !== "not_started" ||
+      attempt.status !== "running" ||
+      attempt.attempt_number !== 1
+    ) {
+      return { kind: "not_escalated" };
+    }
+    const event = input.usageEvent;
+    if (
+      event.organizationId !== run.organizationId ||
+      event.userId !== run.userId ||
+      event.featureId !== run.featureId ||
+      event.runId !== run.id ||
+      event.attemptId !== attempt.id ||
+      event.sourceEventKey !== escalationSourceEventKey(run.id, attempt.id) ||
+      event.providerCost.providerId !== attempt.provider_id ||
+      event.providerCost.modelId !== attempt.model_id
+    ) {
+      throw new DurableAiRepositoryError("INVALID_INPUT", "escalation Usage event scope does not match the Attempt");
+    }
+    await this.#principalStateTablesPresent();
+    const fallbackKey = fallbackDispatchKey(run.id);
+    const commitTimedUsageEvent = createCommitTimedUsageEvent(event, this.#now ?? (() => input.now));
+    let duplicate: boolean;
+    try {
+      const transition = await this.#usage.applyEventWithAtomicStatements(
+        `reservation:${run.id}`,
+        commitTimedUsageEvent.event,
+        ({ reservation }) => [
+          ...costStopGuardStatements(this.#database, run.featureId, { organizationId: run.organizationId, periodKey: reservation.period.key }),
+          ...escalateDispatchStatements(this.#database, {
+            dispatchKey: input.dispatchKey,
+            claimToken: input.claimToken,
+            now: commitTimedUsageEvent.now(),
+            run,
+            attemptId: attempt.id,
+            providerRequestId: event.providerRequestId,
+            fallbackAttemptId: crypto.randomUUID(),
+            fallbackDispatchId: crypto.randomUUID(),
+            fallbackDispatchKey: fallbackKey,
+            fallbackProviderId: input.fallback.providerId,
+            fallbackModelId: input.fallback.modelId,
+          }),
+        ],
+      );
+      duplicate = transition.duplicate;
+    } catch (error) {
+      if (error instanceof UsageRepositoryError && error.code === "QUOTA_EXCEEDED") {
+        return { kind: "not_authorized" };
+      }
+      if (await this.#costStopRefusesEscalation(run, event)) return { kind: "cost_stopped" };
+      throw error;
+    }
+    if (!duplicate) return { kind: "escalated", dispatchKey: fallbackKey };
+    return (await this.#findAttemptByRun(run.id, 2)) === null
+      ? { kind: "not_escalated" }
+      : { kind: "escalated", dispatchKey: fallbackKey };
+  }
+
+  async #costStopRefusesEscalation(run: AiRun, event: EscalateUsageEvent): Promise<boolean> {
+    if ((await this.#findAttemptByRun(run.id, 2)) !== null) return false;
+    const reservation = await this.#usage.getReservation(`reservation:${run.id}`);
+    if (reservation === null || reservation.status !== "pending") return false;
+    const additionalJpyMicros = event.fallbackProviderCostJpyMicros + event.providerCost.jpyCostMicros - reservation.heldProviderCostJpyMicros;
+    return costStopRefuses(this.#database, run.featureId, { organizationId: run.organizationId, periodKey: reservation.period.key }, additionalJpyMicros);
+  }
+
   async reconcileRun(input: ReconcileRunInput): Promise<boolean> {
     assertIdentifier(input.runId, "runId");
     assertUtcTimestamp(input.now, "now");
@@ -1015,9 +1194,9 @@ export class DurableAiRepository {
     const attemptRow = await this.#findAttemptByRun(runId, 1);
     const dispatchRow = await this.#database
       .prepare(
-        "SELECT id, run_id, attempt_id, dispatch_key, status, attempt_count, lease_token, lease_expires_at, last_error_code FROM ai_dispatch_outbox WHERE run_id = ?1",
+        "SELECT id, run_id, attempt_id, dispatch_key, status, attempt_count, lease_token, lease_expires_at, last_error_code FROM ai_dispatch_outbox WHERE dispatch_key = ?1",
       )
-      .bind(runId)
+      .bind(primaryDispatchKey(runId))
       .first<StoredDispatchRow>();
     const reservation = await this.#usage.getReservation(`reservation:${runId}`);
     if (run === null || attemptRow === null || dispatchRow === null || reservation === null) {
