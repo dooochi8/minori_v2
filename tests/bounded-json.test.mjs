@@ -162,6 +162,7 @@ async function clientSources() {
 const NON_JSON_STREAM_READERS = new Map([
   ["ai-results/model.ts", "AI 実行の SSE を区切りごとに読む"],
   ["app-shell-model.ts", "Session 記録の応答本文を読み捨て、時間切れで取り消す"],
+  ["file-upload/png-shape.ts", "選んだ PNG の IDAT を展開し、宣言の長さを超えたら読むのをやめる"],
   ["image-generation/components.tsx", "PNG の保存用に本文をバイトのまま読む"],
 ]);
 
@@ -237,7 +238,7 @@ test("画像送信の初期化はcontent-lengthが上限を1バイト超えた�
     userId: "user-1",
     organizationId: "org-1",
     request: async (path) => path === "/api/v1/organizations"
-      ? Response.json({ userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member", suspendedFeatureIds: [] }] })
+      ? Response.json({ userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] })
       : respond(201, UPLOAD_RESPONSE_MAX_BYTES),
   });
   assert.deepEqual(await upload.run(new AbortController().signal), { kind: "failed" });

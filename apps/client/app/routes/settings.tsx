@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { AccountDeletionCard } from "../account-deletion/components";
+import { AiKeySettingsCard } from "../ai-keys/components";
 import { ConsentSettingsCard } from "../consent/components";
 import { ExternalAiConsentSettingsCard } from "../consent/external-ai";
 import { RetentionSettingsCard } from "../retention/components";
@@ -8,8 +9,8 @@ import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
-import { canManageAnyGarden, selectedOwnedGarden } from "../garden-model";
-import { MANAGER_ROLES_LABEL } from "../role-labels";
+import { canManageAnyGarden, selectedManagedGarden, selectedOwnedGarden } from "../garden-model";
+import { MANAGER_ROLES_LABEL, ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -37,6 +38,7 @@ export default function Settings() {
   }
   const gardenState = gardens.state;
   const ownedGarden = selectedOwnedGarden(gardenState);
+  const managedGarden = selectedManagedGarden(gardenState);
 
   return (
     <AppFrame
@@ -51,17 +53,21 @@ export default function Settings() {
       </header>
 
       <div className="settings-grid">
+        {managedGarden ? (
+          <AiKeySettingsCard key={`ai-keys:${managedGarden.id}`} organizationId={managedGarden.id} gardenName={managedGarden.name}
+            accountEmail={session.state.session.user.email} onSessionRecheck={session.refresh} />
+        ) : null}
         {canManageAnyGarden(gardenState) ? (
           <section className="settings-card" aria-labelledby="usage-settings-title">
             <div>
               <h2 id="usage-settings-title">園の利用状況</h2>
-              <p>当月のクレジット・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの読み取り専用画面です。</p>
+              <p>今月の利用額・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの画面で、画像を止める額は{ROLE_LABELS.owner}が変えられます。</p>
               <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
             </div>
           </section>
         ) : null}
         {ownedGarden ? (
-          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onUnauthorized={session.refresh} />
+          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onSessionRecheck={session.refresh} />
         ) : null}
         <section className="settings-card" aria-labelledby="profile-title">
           <div>

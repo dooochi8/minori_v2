@@ -1,5 +1,5 @@
 import { holdAcceptance } from "./support/held-acceptance.mjs";
-import { settleMotion } from "./support/motion.mjs";
+import { seconds, settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["mail"];
@@ -21,10 +21,6 @@ function tokenSeconds(page, token) {
     const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return `${value.endsWith("ms") ? Number.parseFloat(value) / 1000 : Number.parseFloat(value)}s`;
   }, token);
-}
-
-function seconds(value) {
-  return value.endsWith("ms") ? Number.parseFloat(value) / 1000 : Number.parseFloat(value);
 }
 
 function staggerTimings(editor, selector) {

@@ -1,7 +1,8 @@
 import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
 
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
-import { waitFor } from "../platform/scheduler.js";
+import { browserConnectivity, type Connectivity } from "../platform/network.js";
 
 export const AI_RUN_HISTORY_LIMIT = 20;
 export const AI_RUN_RESPONSE_MAX_BYTES = 512 * 1024;
@@ -14,8 +15,15 @@ const aiRunResponseLimits = {
 
 export const AI_RUN_RESULT_MAX_CODE_UNITS = 256 * 1024;
 export const AI_RUN_RESULT_MAX_BYTES = 256 * 1024;
-export const AI_RUN_SSE_MAX_RECONNECTS = 3;
-export const AI_RUN_SSE_BACKOFF_MS = [200, 400, 800] as const;
+export const AI_RUN_SSE_MAX_IDLE_RECONNECTS = 90;
+export const AI_RUN_SSE_MAX_CURSOR_RESETS = 2;
+export const AI_RUN_RETRY_BACKOFF_MS = [250, 500, 1000, 2000] as const;
+const AI_RUN_RETRY_MAX_BACKOFF_MS = 2000;
+const AI_RUN_TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
+export function aiRunRetryDelayMs(step: number): number {
+  return AI_RUN_RETRY_BACKOFF_MS[Math.min(step, AI_RUN_RETRY_BACKOFF_MS.length - 1)] ?? AI_RUN_RETRY_MAX_BACKOFF_MS;
+}
 
 function formatJstDateTime(value: string, date: Pick<Intl.DateTimeFormatOptions, "year" | "month">): string {
   const instant = new Date(value);
@@ -116,6 +124,15 @@ export function isTerminalAiRunStatus(status: AiRunStatus): status is AiRunTermi
   return status === "succeeded" || status === "failed" || status === "cancelled";
 }
 
+export type AiRunPhase = "active" | "pending" | "completed" | "failed" | "cancelled";
+
+export function aiRunPhase(run: { readonly status: AiRunStatus; readonly settlementStatus: AiRunSettlementStatus }): AiRunPhase {
+  if (run.settlementStatus === "reconciliation_pending") return "pending";
+  if (run.status === "succeeded") return run.settlementStatus === "settled" ? "completed" : "pending";
+  if (run.status === "failed" || run.status === "cancelled") return run.status;
+  return "active";
+}
+
 export const AI_RUN_SETTLEMENT_STATUSES = [
   "not_started",
   "settled",
@@ -204,6 +221,7 @@ export type AiRunRequest = (
 export type AiRunHistoryFetchResult =
   | Readonly<{ kind: "ready"; page: AiRunHistoryPage }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "unavailable" }>
@@ -214,6 +232,7 @@ export type AiRunHistoryFetchResult =
 export type AiRunDetailFetchResult =
   | Readonly<{ kind: "ready"; run: AiRunRecord; detail: AiRunDetail }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "unavailable" }>
@@ -242,6 +261,7 @@ export type AiRunObservationResult =
   | Readonly<{ kind: "exhausted"; lastSequence: number }>
   | Readonly<{ kind: "aborted"; lastSequence: number }>
   | Readonly<{ kind: "unauthorized"; lastSequence: number }>
+  | Readonly<{ kind: "consent_required"; lastSequence: number }>
   | Readonly<{ kind: "forbidden"; lastSequence: number }>
   | Readonly<{ kind: "not_found"; lastSequence: number }>
   | Readonly<{ kind: "unavailable"; lastSequence: number }>
@@ -252,6 +272,7 @@ export type AiRunCursorResetResult =
   | true
   | false
   | "unauthorized"
+  | "consent_required"
   | "forbidden"
   | "not_found"
   | "unavailable"
@@ -263,7 +284,8 @@ export interface ObserveAiRunEventsOptions {
   readonly runId: string;
   readonly initialCursor?: number;
   readonly signal?: AbortSignal;
-  readonly maxReconnects?: number;
+  readonly maxIdleReconnects?: number;
+  readonly connectivity?: Connectivity;
   readonly onEvent?: (event: AiRunEvent) => void;
   /** Re-fetch current GET state before resetting a stale cursor. */
   readonly onCursorReset?: () => Promise<AiRunCursorResetResult>;
@@ -312,14 +334,16 @@ function isSettlementStatus(value: unknown): value is AiRunSettlementStatus {
   );
 }
 
-function responseResult(response: Response): Exclude<
+async function responseResult(response: Response): Promise<Exclude<
   AiRunHistoryFetchResult,
   { readonly kind: "ready" }
-> | null {
+> | null> {
   if (response.status === 401) return { kind: "unauthorized" };
-  if (response.status === 403) return { kind: "forbidden" };
+  if (response.status === 403) {
+    return isConsentRequiredCode(await readRejectionCode(response, aiRunResponseLimits)) ? { kind: "consent_required" } : { kind: "forbidden" };
+  }
   if (response.status === 404) return { kind: "not_found" };
-  if (response.status === 503) return { kind: "unavailable" };
+  if (AI_RUN_TRANSIENT_STATUSES.has(response.status)) return { kind: "unavailable" };
   return response.ok ? null : { kind: "invalid" };
 }
 
@@ -548,7 +572,7 @@ export async function fetchAiRunHistory(
       credentials: "same-origin",
       ...(signal ? { signal } : {}),
     });
-    const status = responseResult(response);
+    const status = await responseResult(response);
     if (status !== null) return status;
     const page = parseAiRunHistoryResponse(
       await readBoundedJson(response, aiRunResponseLimits),
@@ -574,13 +598,19 @@ export async function fetchAiRun(
   if (!isIdentifier(runId) || !isIdentifier(organizationId) || !isIdentifier(userId)) {
     return { kind: "identity_unavailable" };
   }
+  let response: Response;
   try {
-    const response = await request(`/api/v1/ai-runs/${encodeURIComponent(runId)}?include=detail`, {
+    response = await request(`/api/v1/ai-runs/${encodeURIComponent(runId)}?include=detail`, {
       method: "GET",
       credentials: "same-origin",
       ...(signal ? { signal } : {}),
     });
-    const status = responseResult(response);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return { kind: "unavailable" };
+  }
+  try {
+    const status = await responseResult(response);
     if (status !== null) return status;
     const body = await readBoundedJson(response, aiRunResponseLimits);
     const run = parseAiRunResponse(body, runId, organizationId, userId);
@@ -589,8 +619,35 @@ export async function fetchAiRun(
     const detail = parseAiRunDetail(body);
     return detail === null ? { kind: "invalid" } : { kind: "ready", run, detail };
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
-    return { kind: "invalid" };
+    if (signal?.aborted) throw error;
+    return error instanceof TypeError ? { kind: "unavailable" } : { kind: "invalid" };
+  }
+}
+
+export const AI_RUN_FETCH_MAX_RETRIES = 3;
+
+export interface FetchAiRunRetryOptions {
+  readonly signal?: AbortSignal;
+  readonly connectivity?: Connectivity;
+}
+
+export async function fetchAiRunRetryingUnavailable(
+  request: AiRunRequest,
+  runId: string,
+  organizationId: string,
+  userId: string,
+  options: FetchAiRunRetryOptions = {},
+): Promise<AiRunDetailFetchResult> {
+  const connectivity = options.connectivity ?? browserConnectivity;
+  let retries = 0;
+  let step = 0;
+  while (true) {
+    const result = await fetchAiRun(request, runId, organizationId, userId, options.signal);
+    if (result.kind !== "unavailable" || retries >= AI_RUN_FETCH_MAX_RETRIES) return result;
+    if (!connectivity.isOffline()) retries += 1;
+    await connectivity.waitForRetry(aiRunRetryDelayMs(step), options.signal);
+    step += 1;
+    if (options.signal?.aborted) return result;
   }
 }
 
@@ -626,13 +683,33 @@ function parseSseBlock(block: string, expectedRunId: string): AiRunEvent | null 
 const AI_RUN_SSE_FRAME_MAX_CODE_UNITS = 16 * 1024;
 const AI_RUN_SSE_PARTIAL_MAX_CODE_UNITS = 16 * 1024;
 
+type SseConsumption = Readonly<{ kind: "terminal" | "complete" | "interrupted" | "invalid"; lastSequence: number }>;
+
+async function readChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<ReadableStreamReadResult<Uint8Array> | null> {
+  try {
+    return await reader.read();
+  } catch {
+    return null;
+  }
+}
+
+function flushTail(decoder: TextDecoder): string | null {
+  try {
+    return decoder.decode();
+  } catch {
+    return null;
+  }
+}
+
 async function consumeSse(
   response: Response,
   runId: string,
   cursor: number,
   signal: AbortSignal | undefined,
   onEvent: ((event: AiRunEvent) => void) | undefined,
-): Promise<{ readonly kind: "terminal" | "complete" | "invalid"; readonly lastSequence: number }> {
+): Promise<SseConsumption> {
   if (!response.body) return { kind: "invalid", lastSequence: cursor };
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -640,9 +717,11 @@ async function consumeSse(
   let lastSequence = cursor;
   try {
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      const chunk = await readChunk(reader);
+      if (signal?.aborted) return { kind: "complete", lastSequence };
+      if (chunk === null) return { kind: "interrupted", lastSequence };
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
       let separator = buffer.indexOf("\n\n");
       while (separator >= 0) {
         if (separator > AI_RUN_SSE_FRAME_MAX_CODE_UNITS) {
@@ -666,96 +745,117 @@ async function consumeSse(
       }
       if (signal?.aborted) return { kind: "complete", lastSequence };
     }
-    buffer += decoder.decode();
-    return buffer.trim().length === 0
+    const tail = flushTail(decoder);
+    if (tail === null) return { kind: "interrupted", lastSequence };
+    return (buffer + tail).trim().length === 0
       ? { kind: "complete", lastSequence }
-      : { kind: "invalid", lastSequence };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
+      : { kind: "interrupted", lastSequence };
+  } catch {
     return { kind: "invalid", lastSequence };
   } finally {
     reader.releaseLock();
   }
 }
 
+type AiRunConnection =
+  | Readonly<{ kind: "settled"; result: AiRunObservationResult }>
+  | Readonly<{ kind: "reconnect"; cursor: number; transient: boolean }>
+  | Readonly<{ kind: "cursor_reset" }>;
+
+function isCursorResetFailure(
+  reset: AiRunCursorResetResult | undefined,
+): reset is Exclude<AiRunCursorResetResult, boolean> {
+  return typeof reset === "string";
+}
+
+async function connectAiRunEvents(
+  options: ObserveAiRunEventsOptions,
+  request: AiRunRequest,
+  cursor: number,
+): Promise<AiRunConnection> {
+  const settled = (kind: AiRunObservationResult["kind"], lastSequence = cursor): AiRunConnection =>
+    ({ kind: "settled", result: { kind, lastSequence } });
+  let response: Response;
+  try {
+    response = await request(
+      `/api/v1/ai-runs/${encodeURIComponent(options.runId)}/events?cursor=${cursor}`,
+      {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { accept: "text/event-stream" },
+        ...(options.signal ? { signal: options.signal } : {}),
+      },
+    );
+  } catch {
+    if (options.signal?.aborted) return settled("aborted");
+    return { kind: "reconnect", cursor, transient: true };
+  }
+  if (response.status === 401) return settled("unauthorized");
+  if (response.status === 403) {
+    return settled(isConsentRequiredCode(await readRejectionCode(response, aiRunResponseLimits)) ? "consent_required" : "forbidden");
+  }
+  if (response.status === 404) return settled("not_found");
+  if (response.status === 409) {
+    let reset: AiRunCursorResetResult | undefined;
+    try {
+      reset = await options.onCursorReset?.();
+    } catch {
+      return settled("unavailable");
+    }
+    if (isCursorResetFailure(reset)) return settled(reset);
+    if (reset === false) return settled("unavailable");
+    return { kind: "cursor_reset" };
+  }
+  if (AI_RUN_TRANSIENT_STATUSES.has(response.status)) return { kind: "reconnect", cursor, transient: true };
+  if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) {
+    return settled("invalid");
+  }
+  const consumed = await consumeSse(response, options.runId, cursor, options.signal, options.onEvent);
+  if (consumed.kind === "terminal") return settled("terminal", consumed.lastSequence);
+  if (consumed.kind === "invalid") return settled("invalid", consumed.lastSequence);
+  return { kind: "reconnect", cursor: consumed.lastSequence, transient: consumed.kind === "interrupted" };
+}
+
 export async function observeAiRunEvents(
   options: ObserveAiRunEventsOptions,
 ): Promise<AiRunObservationResult> {
   const request = options.request ?? fetch;
+  const connectivity = options.connectivity ?? browserConnectivity;
   const initialCursor = options.initialCursor ?? 0;
   if (!isIdentifier(options.runId) || !Number.isSafeInteger(initialCursor) || initialCursor < 0) {
     return { kind: "invalid", lastSequence: initialCursor };
   }
-  const maxReconnects = options.maxReconnects ?? AI_RUN_SSE_MAX_RECONNECTS;
-  if (!Number.isSafeInteger(maxReconnects) || maxReconnects < 0 || maxReconnects > 5) {
+  const maxIdleReconnects = options.maxIdleReconnects ?? AI_RUN_SSE_MAX_IDLE_RECONNECTS;
+  if (
+    !Number.isSafeInteger(maxIdleReconnects) ||
+    maxIdleReconnects < 0 ||
+    maxIdleReconnects > AI_RUN_SSE_MAX_IDLE_RECONNECTS
+  ) {
     return { kind: "invalid", lastSequence: initialCursor };
   }
   let cursor = initialCursor;
-  let reconnects = 0;
+  let idleReconnects = 0;
+  let cursorResets = 0;
+  let backoffStep = 0;
   while (!options.signal?.aborted) {
-    let response: Response;
-    try {
-      response = await request(
-        `/api/v1/ai-runs/${encodeURIComponent(options.runId)}/events?cursor=${cursor}`,
-        {
-          method: "GET",
-          credentials: "same-origin",
-          headers: { accept: "text/event-stream" },
-          ...(options.signal ? { signal: options.signal } : {}),
-        },
-      );
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return { kind: "aborted", lastSequence: cursor };
-      }
-      return { kind: "unavailable", lastSequence: cursor };
-    }
-    if (response.status === 401) return { kind: "unauthorized", lastSequence: cursor };
-    if (response.status === 403) return { kind: "forbidden", lastSequence: cursor };
-    if (response.status === 404) return { kind: "not_found", lastSequence: cursor };
-    if (response.status === 409) {
-      let reset: AiRunCursorResetResult | undefined;
-      try {
-        reset = await options.onCursorReset?.();
-      } catch {
-        return { kind: "unavailable", lastSequence: cursor };
-      }
-      if (
-        reset === "unauthorized" ||
-        reset === "forbidden" ||
-        reset === "not_found" ||
-        reset === "unavailable" ||
-        reset === "identity_mismatch" ||
-        reset === "invalid"
-      ) {
-        return { kind: reset, lastSequence: cursor };
-      }
-      if (reset === false) return { kind: "unavailable", lastSequence: cursor };
+    const connection = await connectAiRunEvents(options, request, cursor);
+    if (connection.kind === "settled") return connection.result;
+    if (connection.kind === "cursor_reset") {
+      cursorResets += 1;
+      idleReconnects += 1;
       cursor = 0;
-      reconnects += 1;
-    } else if (response.status === 503) {
-      return { kind: "unavailable", lastSequence: cursor };
-    } else if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) {
-      return { kind: "invalid", lastSequence: cursor };
-    } else {
-      const consumed = await consumeSse(
-        response,
-        options.runId,
-        cursor,
-        options.signal,
-        options.onEvent,
-      );
-      cursor = consumed.lastSequence;
-      if (consumed.kind === "terminal") return { kind: "terminal", lastSequence: cursor };
-      if (consumed.kind === "invalid") return { kind: "invalid", lastSequence: cursor };
-      reconnects += 1;
+      if (cursorResets > AI_RUN_SSE_MAX_CURSOR_RESETS) return { kind: "exhausted", lastSequence: cursor };
+    } else if (connection.cursor > cursor) {
+      idleReconnects = 0;
+      cursorResets = 0;
+      backoffStep = 0;
+      cursor = connection.cursor;
+    } else if (!(connection.transient && connectivity.isOffline())) {
+      idleReconnects += 1;
     }
-    if (reconnects > maxReconnects) return { kind: "exhausted", lastSequence: cursor };
-    const waited = await waitFor(
-      AI_RUN_SSE_BACKOFF_MS[Math.min(reconnects - 1, AI_RUN_SSE_BACKOFF_MS.length - 1)] ?? 800,
-      options.signal,
-    );
-    if (!waited) return { kind: "aborted", lastSequence: cursor };
+    if (idleReconnects > maxIdleReconnects) return { kind: "exhausted", lastSequence: cursor };
+    await connectivity.waitForRetry(aiRunRetryDelayMs(backoffStep), options.signal);
+    backoffStep += 1;
   }
   return { kind: "aborted", lastSequence: cursor };
 }

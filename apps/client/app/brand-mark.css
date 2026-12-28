@@ -1,0 +1,15 @@
+.brand {
+  width: fit-content;
+  display: flex;
+  margin-bottom: 1.5rem;
+  border-radius: var(--radius-small);
+  text-decoration: none;
+}
+
+.brand__mark {
+  width: auto;
+  height: 2.75rem;
+  display: block;
+}
+
+.brand--large .brand__mark { height: 3rem; }

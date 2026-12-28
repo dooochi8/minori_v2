@@ -156,6 +156,11 @@ test("戻るリンクは行き先の名前を back-link.tsx の表でパスに�
   assert.throws(() => parseBackLinkPaths("export function BackLink() {}"), /FIXED_BACK_LINK_PATHS/u);
 });
 
+test("マークのロゴ BrandLink はホーム / へのリンクとして抽出する", () => {
+  assert.deepEqual(extractUi(`<BrandLink size="large" />\n<a href="/register">登録</a>`).links, ["/", "/register"]);
+  assert.deepEqual(extractUi(`<a href="/register">登録</a>`).links, ["/register"]);
+});
+
 test("ナビゲーションの項目は navItems の並びから読み、園長・副管理者だけの項目に印を付ける", () => {
   const navigationSource = `const A: NavItem = { id: "a", to: "/", label: "ホーム" };\nconst B: NavItem = { id: "b", to: "/b", label: "管理" };\nreturn canManageGarden ? [A, B] : [A];`;
   const navigation = parseNavigation(`<nav className="x" aria-label="下"><NavigationLinks items={items} /></nav><nav aria-label="空"></nav>`, navigationSource);

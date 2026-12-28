@@ -1,4 +1,5 @@
 import {
+  GEKI_OUTPUT_SCHEMA,
   gekiCastingIssues,
   parseGekiInput,
   parseGekiOutput,
@@ -41,6 +42,7 @@ export async function executeGeki(input: {
       attemptNumber: 1,
       input: renderGekiPrompt(parsed.value),
       maxOutputTokens: GEKI_MAX_OUTPUT_TOKENS,
+      outputSchema: GEKI_OUTPUT_SCHEMA,
     });
   } catch {
     return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };

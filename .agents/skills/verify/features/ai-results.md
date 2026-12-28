@@ -36,6 +36,7 @@ Preconditions:
 - **行の見分けと詳細からの導線。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-runs-identify`。シナリオが同じ園の実行者と同僚を作り、製作レシピを違う入力で2回生成してから、`runs` の2行を見出しで選び分け、`run` の「更新日時」「入力内容」とリンク「下書きの編集・共有へ進む」、進んだ先の `seisaku` の下書きと共有のボタンを確かめる。最後に同僚でログインし、一覧と詳細の API と画面に実行者の結果と入力が出ないことを確かめる。
 - **評価と本文の提供。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-run-feedback`。シナリオが owner と園を作り、メールを2件生成して、1件目は「役に立った」（評価だけ）、2件目は「よくなかった」→「この本文を提供する」→再読み込みで提供中の表示→「提供を取り消す」と進め、送った要求の中身と `feedbackRows` の写しの有無を確かめる。
 - **タイトル・ピン留め・アーカイブ。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-runs-organize`。メールを2件生成し、空白だけのタイトルは送らずに止まること、タイトルの保存、2件目のピン留めで先頭へ移り外すと元の順に戻ること、アーカイブで通常の一覧から消え「アーカイブ」の表示（`archived=true`）に並び、戻すと元の位置に戻ることを確かめる。
+- **一覧の動き（日だまり）。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run runs-list-motion`。シナリオが owner と園を作り、メールを3件生成する。履歴の問い合わせの `limit` を2に書き換えて「さらに読み込む」を出し、最初の一覧は `--motion-base` の `motion-rise`、増えた行だけが位置と透明度で現れ（読み込み済みの行は動かない）、増えた行をピン留めして先頭へ移しても動きをやり直さないこと、AI App と処理状態の切り替え後は一覧が `--motion-toggle`（150ms）の `motion-fade` で入れ替わることを確かめる。応答の状態だけを生成中に置き換えて、生成中のチップの背景だけが `motion-breathe` で点滅し文字は薄くならないこと、reduced-motion では増えた行が位置を動かさないことも確かめる。
 
 ## Gotchas
 

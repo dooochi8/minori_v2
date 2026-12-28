@@ -4,22 +4,22 @@
 .ops-toolbar .secondary-button { width: auto; margin: 0; padding: 0.65rem 1rem; }
 .ops-section { margin: 2.5rem 0; }
 .ops-section h2 { margin: 0 0 0.75rem; color: var(--app-heading); }
-.ops-note { color: var(--app-muted); font-size: 0.875rem; line-height: 1.7; overflow-wrap: anywhere; }
-.ops-message { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--app-line); border-radius: 1.1rem; background: var(--app-surface); line-height: 1.7; }
-.ops-table-scroll { overflow-x: auto; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-surface); }
+.ops-note { color: var(--color-ink-muted); font-size: 0.875rem; line-height: 1.7; overflow-wrap: anywhere; }
+.ops-message { margin: 1.5rem 0; padding: var(--space-card); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-card); line-height: 1.7; }
+.ops-table-scroll { overflow-x: auto; border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-card); }
 .ops-table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
-.ops-table th, .ops-table td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--app-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.ops-table thead th { color: var(--app-muted); font-size: 0.8125rem; font-weight: 700; background: var(--app-surface-soft); }
+.ops-table th, .ops-table td { padding: 0.625rem 1rem; border-bottom: 1px solid var(--color-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ops-table thead th { color: var(--color-ink-muted); font-size: 0.8125rem; font-weight: 700; background: var(--color-surface-soft); }
 .ops-table tbody tr:last-child th, .ops-table tbody tr:last-child td { border-bottom: 0; }
 .ops-table code { font-size: 0.8125rem; }
 .ops-number { font-family: var(--font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ops-id { display: block; color: var(--app-muted); font-size: 0.75rem; font-weight: 400; overflow-wrap: anywhere; }
+.ops-id { display: block; color: var(--color-ink-muted); font-size: 0.75rem; font-weight: 400; overflow-wrap: anywhere; }
 .ops-decision { display: grid; gap: 0.5rem; min-width: 14rem; }
 .ops-decision__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .ops-decision__actions button { width: auto; margin: 0; padding: 0.5rem 0.9rem; }
-.ops-decision textarea { width: 100%; min-height: 4.5rem; padding: 0.7rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: 0.8rem; color: var(--app-ink); background: var(--app-surface); font-size: 1rem; resize: vertical; }
+.ops-decision textarea { width: 100%; min-height: 4.5rem; padding: 0.7rem 0.9rem; border: 1px solid var(--color-control-line); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-input-bg); font-size: 1rem; resize: vertical; }
 .ops-reason { white-space: pre-wrap; }
-.ops-decision select { width: 100%; padding: 0.6rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: var(--radius-control); color: var(--app-ink); background: var(--app-surface); font-size: 1rem; }
+.ops-decision select { width: 100%; padding: 0.6rem 0.9rem; border: 1px solid var(--color-control-line); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-input-bg); font-size: 1rem; }
 .ops-suspensions { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
 .ops-suspensions .ops-reason { display: block; }
 .ops-reason-cell { min-width: 12rem; max-width: 24rem; white-space: pre-wrap; }

@@ -1,17 +1,25 @@
 .ai-history-filters {
   min-width: 0;
   margin: 0;
-  padding: 1rem;
-  border: 1px solid var(--app-line);
-  border-radius: 1rem;
-  background: var(--app-surface);
+  padding: 1.1rem var(--space-card) var(--space-card);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .ai-history-filters legend {
-  padding-inline: 0.4rem;
+  float: left;
+  width: 100%;
+  margin-bottom: 0.85rem;
+  padding: 0;
   color: var(--app-heading);
-  font-weight: 700;
+  font-family: var(--font-heading);
+  font-size: var(--font-size-small-title);
+  font-weight: var(--font-weight-heading);
 }
+
+.ai-history-filters legend + * { clear: both; }
 
 .ai-history-filters__fields {
   display: grid;
@@ -29,9 +37,9 @@
   margin-top: 0.45rem;
   padding: 0.55rem;
   border: 1px solid var(--app-control-line);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-control);
   color: var(--app-ink);
-  background: var(--app-surface);
+  background: var(--color-input-bg);
   font: inherit;
   font-size: 1rem;
 }
@@ -57,6 +65,7 @@
 }
 
 .ai-history-filters__scope {
+  margin: 1rem 0 0.75rem;
   color: var(--app-muted);
   font-size: 0.875rem;
   line-height: 1.7;

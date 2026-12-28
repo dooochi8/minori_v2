@@ -1,0 +1,44 @@
+.generation-block {
+  display: grid;
+  justify-items: start;
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-small);
+  background: var(--color-warn-bg);
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.generation-block strong {
+  display: block;
+  color: var(--color-warn-ink);
+}
+
+.generation-block p {
+  margin: 0;
+}
+
+.generation-block a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--app-touch-target-min);
+  color: var(--app-link);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.generation-block__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.generation-block__actions button {
+  width: auto;
+  margin: 0;
+}
+
+.generation-block__actions,
+.generation-block__recheck:not(:empty) {
+  margin-top: 0.5rem;
+}

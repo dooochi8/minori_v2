@@ -199,6 +199,8 @@ export function parseBackLinkPaths(source) {
   return Object.fromEntries([...table[1].matchAll(/^\s*"?([^":\s]+)"?:\s*"(\/[^"]*)",?$/gmu)].map(([, destination, to]) => [destination, to]));
 }
 
+const BRAND_LINK_PATH = "/";
+
 export function extractUi(source, backLinkPaths = {}) {
   const ui = {};
   for (const [key, tags] of Object.entries(TEXT_TAGS)) {
@@ -210,7 +212,8 @@ export function extractUi(source, backLinkPaths = {}) {
     .map((match) => match[1])
     .filter((destination) => Object.hasOwn(backLinkPaths, destination))
     .map((destination) => backLinkPaths[destination]);
-  ui.links = unique([...[...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]), ...backLinks]);
+  const brandLinks = /<BrandLink\b/u.test(source) ? [BRAND_LINK_PATH] : [];
+  ui.links = unique([...[...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]), ...backLinks, ...brandLinks]);
   return ui;
 }
 

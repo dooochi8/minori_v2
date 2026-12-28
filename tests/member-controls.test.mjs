@@ -13,6 +13,7 @@ const {
   lockReasons,
   memberControls,
   roleChangeConfirmation,
+  exitConfirmation,
   viewerRole,
 } = await import("../apps/client/dist/types/app/invitations/member-controls.js");
 
@@ -80,20 +81,27 @@ test("ownerの数と閲覧者のRoleは在籍中のメンバーだけから数�
   assert.equal(viewerRole(members, "user-x"), null);
 });
 
-test("ownerへの昇格と、管理権限を失う自分の降格だけ確認ダイアログを出す", () => {
+test("ownerへの昇格と、ownerの降格、管理権限を失う自分の降格だけ確認ダイアログを出す", () => {
   const promote = roleChangeConfirmation(person("b", "member"), "other", "owner");
   assert.equal(promote.kind, "confirm");
   assert.match(promote.message, /職員bさんを園長（管理者）にしますか/u);
   assert.match(promote.message, /園の削除・保持期間の変更ができます/u);
   const demoteOwner = roleChangeConfirmation(person("a", "owner"), "self", "admin");
   assert.equal(demoteOwner.kind, "confirm");
-  assert.match(demoteOwner.message, /自分を副管理者に降格しますか/u);
+  assert.match(demoteOwner.message, /自分を副管理者に降格しますか.*個人の契約のAPIキーを園に登録していれば、降格の前に、ブラウザでminoriを開き、設定の画面で差し替えてください。/u);
   const demoteAdmin = roleChangeConfirmation(person("a", "admin"), "self", "member");
   assert.equal(demoteAdmin.kind, "confirm");
   assert.match(demoteAdmin.message, /園の管理画面を使えなくなります/u);
   assert.match(demoteAdmin.message, /自分を職員に降格しますか/u);
   assert.deepEqual(roleChangeConfirmation(person("b", "member"), "other", "admin"), { kind: "none" });
-  assert.deepEqual(roleChangeConfirmation(person("c", "owner"), "other", "member"), { kind: "none" });
+  assert.deepEqual(roleChangeConfirmation(person("c", "owner"), "other", "member"), {
+    kind: "confirm", message: "職員cさんを職員に降格しますか？職員cさんが個人の契約のAPIキーを園に登録していれば、ブラウザでminoriを開き、設定の画面で差し替えてください。",
+  });
+});
+
+test("退会の確認では、ownerのときだけ個人の契約のAPIキーの差し替えを促す", () => {
+  assert.equal(exitConfirmation(person("c", "owner")), "職員cさんを園から退会させますか？職員cさんが個人の契約のAPIキーを園に登録していれば、ブラウザでminoriを開き、設定の画面で差し替えてください。");
+  for (const role of ["admin", "member"]) assert.equal(exitConfirmation(person("b", role)), "職員bさんを園から退会させますか？");
 });
 
 function authorizationContext(viewer) {

@@ -1,7 +1,11 @@
 import type { Core6FeatureId } from "@minori/contracts";
 
+import { TERMS_CONSENT_REQUIRED_COPY } from "./consent/required-copy.js";
 import type { FeatureAvailability } from "./feature-availability.js";
-import { selectedGardenSuspensions, type GardenState } from "./garden-model.js";
+import { AI_KEY_PROVIDER_NAMES, AI_KEY_SETTINGS_LINK, AI_KEY_SETTINGS_PATH } from "./ai-keys/copy.js";
+import { gardenGenerationStop, selectedGarden, type GardenGenerationStop, type GardenState, type GardenSummary } from "./garden-model.js";
+import { ROLE_LABELS } from "./role-labels.js";
+import { COST_LINES_LINK, COST_LINES_PATH } from "./usage/cost-lines-copy.js";
 
 export interface HomeApp {
   readonly id: Core6FeatureId;
@@ -9,18 +13,49 @@ export interface HomeApp {
   readonly href: string | null;
 }
 
-export type HomeAppReadiness = "generatable" | "input_only" | "input_open" | "suspended" | "garden_required" | "coming_soon";
+export type HomeAppReadiness = "generatable" | "input_only" | "input_open" | GardenGenerationStop | "garden_required" | "coming_soon";
 
 export const HOME_APP_READINESS_LABEL: Readonly<Record<HomeAppReadiness, string>> = {
   generatable: "生成できます",
   input_only: "入力のみ",
   input_open: "入力画面あり",
   suspended: "一時停止中",
+  ai_key_unavailable: "AIの設定が必要",
+  cost_stopped: "今月は停止中",
+  stop_line_below_one_image: "画像は停止中",
   garden_required: "園の確認が必要",
   coming_soon: "準備中",
 };
 
-export type HomeAiNotice = Readonly<{ kind: "garden_required" | "status_failed" | "generation_pending"; title: string; body: string }>;
+export interface HomeAiNoticeLink {
+  readonly label: string;
+  readonly path: string;
+}
+
+export type HomeAiNotice = Readonly<{
+  kind: "garden_required" | "status_failed" | "generation_pending" | "garden_attention" | "consent_required";
+  title: string;
+  body: string;
+  links: readonly HomeAiNoticeLink[];
+}>;
+
+export const HOME_AI_NOTICE_TONE: Readonly<Record<HomeAiNotice["kind"], "warn" | "error">> = {
+  garden_required: "warn",
+  generation_pending: "warn",
+  garden_attention: "warn",
+  status_failed: "error",
+  consent_required: "warn",
+};
+
+export type HomeAppAction =
+  | Readonly<{ kind: "open"; href: string }>
+  | Readonly<{ kind: "closed"; label: "準備中" | "一時停止中" }>;
+
+export function homeAppAction(app: HomeApp, readiness: HomeAppReadiness): HomeAppAction {
+  if (app.href === null) return { kind: "closed", label: "準備中" };
+  if (readiness === "suspended") return { kind: "closed", label: "一時停止中" };
+  return { kind: "open", href: app.href };
+}
 
 export interface HomeAppStatus<A extends HomeApp = HomeApp> {
   readonly app: A;
@@ -34,57 +69,108 @@ export interface HomeAiStatus<A extends HomeApp = HomeApp> {
 
 type HomeAiSituation =
   | Readonly<{ kind: "garden_required" }>
-  | Readonly<{ kind: "status_failed" | "checking"; suspended: ReadonlySet<Core6FeatureId> }>
-  | Readonly<{ kind: "ready"; available: ReadonlySet<Core6FeatureId>; suspended: ReadonlySet<Core6FeatureId> }>;
+  | Readonly<{ kind: "status_failed" | "consent_required" | "checking"; garden: GardenSummary | undefined }>
+  | Readonly<{ kind: "ready"; available: ReadonlySet<Core6FeatureId>; garden: GardenSummary | undefined }>;
 
-function situationOf(features: FeatureAvailability, garden: GardenState): HomeAiSituation {
-  if (garden.kind === "empty" || garden.kind === "unconnected" || garden.kind === "failed") return { kind: "garden_required" };
-  const suspended = selectedGardenSuspensions(garden);
-  if (features.kind === "failed") return { kind: "status_failed", suspended };
-  if (features.kind === "loading" || garden.kind === "loading") return { kind: "checking", suspended };
-  return { kind: "ready", available: features.available, suspended };
+function situationOf(features: FeatureAvailability, gardens: GardenState): HomeAiSituation {
+  if (gardens.kind === "empty" || gardens.kind === "unconnected" || gardens.kind === "failed") return { kind: "garden_required" };
+  const garden = selectedGarden(gardens);
+  if (features.kind === "failed") return { kind: "status_failed", garden };
+  if (features.kind === "consent_required") return { kind: "consent_required", garden };
+  if (features.kind === "loading" || gardens.kind === "loading") return { kind: "checking", garden };
+  return { kind: "ready", available: features.available, garden };
 }
 
 function readinessOf(app: HomeApp, situation: HomeAiSituation): HomeAppReadiness {
   if (app.href === null) return "coming_soon";
   if (situation.kind === "garden_required") return "garden_required";
-  if (situation.suspended.has(app.id)) return "suspended";
+  const stop = gardenGenerationStop(situation.garden, app.id);
+  if (stop === "suspended") return stop;
   switch (situation.kind) {
     case "status_failed":
+    case "consent_required":
     case "checking": return "input_open";
-    case "ready": return situation.available.has(app.id) ? "generatable" : "input_only";
+    case "ready": return situation.available.has(app.id) ? stop ?? "generatable" : "input_only";
   }
 }
 
-function pendingTitle(statuses: readonly HomeAppStatus[], anySuspended: boolean): string {
-  if (anySuspended) return "この園で一時停止中のAppがあります";
+function namesWith(statuses: readonly HomeAppStatus[], readiness: HomeAppReadiness): string | null {
+  const names = statuses.filter((status) => status.readiness === readiness).map((status) => status.app.name);
+  return names.length === 0 ? null : names.join("、");
+}
+
+function pendingTitle(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): string {
+  if (namesWith(statuses, "suspended") !== null) return "この園で一時停止中のAppがあります";
+  if (namesWith(statuses, "ai_key_unavailable") !== null) return "園のAIの設定が必要なAppがあります";
+  if (garden !== undefined && garden.aiKeys.failingProviders.length > 0) return "園のAIの設定を確かめてください";
+  const cost = costSituationOf(statuses, garden);
+  if (cost !== null) return COST_SITUATION_TITLES[cost.kind];
   return statuses.every((status) => status.readiness !== "generatable") ? "AI Appの生成は準備中です" : "生成の準備中のAppがあります";
 }
 
-function pendingNotice(statuses: readonly HomeAppStatus[]): HomeAiNotice | null {
-  const names = (kind: HomeAppReadiness) => statuses.filter((status) => status.readiness === kind).map((status) => status.app.name);
-  const inputOnly = names("input_only");
-  const comingSoon = names("coming_soon");
-  const suspended = names("suspended");
-  if (inputOnly.length === 0 && comingSoon.length === 0 && suspended.length === 0) return null;
+type CostSituation = Readonly<{ kind: "warning" }> | Readonly<{ kind: "cost_stopped" | "stop_line_below_one_image"; names: string }>;
+
+function costSituationOf(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): CostSituation | null {
+  const reached = garden?.aiCost.reached ?? null;
+  const kind = garden?.aiCost.stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
+  const names = namesWith(statuses, kind);
+  if (names !== null || reached === "stop") return { kind, names: names ?? "画像のApp" };
+  return reached === "warning" ? { kind: "warning" } : null;
+}
+
+const COST_SITUATION_TITLES = {
+  warning: "今月の利用額が、知らせる額に達しました",
+  cost_stopped: "今月は画像を止めています",
+  stop_line_below_one_image: "いまの額の設定では、画像を作れません",
+} as const satisfies Record<CostSituation["kind"], string>;
+
+function costSentence(situation: CostSituation, isOwner: boolean): string {
+  const remedy = isOwner ? "止める額は、利用状況の画面で変えられます。" : `止める額を変えられるのは${ROLE_LABELS.owner}だけです。`;
+  switch (situation.kind) {
+    case "warning": return `園の今月の利用額（見積もり）が、知らせる額に達しました。止める額に達すると、ぬりえとイラストを止めます。${remedy}`;
+    case "cost_stopped": return `${situation.names}は、園の今月の利用額（見積もり）が止める額に達したか、次の1枚で超えるため、来月1日（日本時間）まで作れません。${remedy}`;
+    case "stop_line_below_one_image": return `${situation.names}は、画像を止める額が1枚分の見積もりより低いため作れません。${remedy}`;
+  }
+}
+
+function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): HomeAiNotice | null {
+  const isOwner = garden?.role === "owner";
+  const suspended = namesWith(statuses, "suspended");
+  const keyBlocked = namesWith(statuses, "ai_key_unavailable");
+  const cost = costSituationOf(statuses, garden);
+  const failing = garden?.aiKeys.failingProviders ?? [];
+  const inputOnly = namesWith(statuses, "input_only");
+  const comingSoon = namesWith(statuses, "coming_soon");
   const sentences = [
-    ...(suspended.length > 0 ? [`${suspended.join("、")}は、この園では一時的に止めています。`] : []),
-    ...(inputOnly.length > 0 ? [`${inputOnly.join("、")}は入力画面を開けますが、まだ結果を生成できません。`] : []),
-    ...(comingSoon.length > 0 ? [`${comingSoon.join("、")}は準備中で、まだ開けません。`] : []),
+    suspended === null ? null : `${suspended}は、この園では一時的に止めています。`,
+    keyBlocked === null ? null : isOwner
+      ? `${keyBlocked}は、園のAPIキーが未登録か要確認のため、まだ結果を生成できません。`
+      : `${keyBlocked}は、園のAIの設定が済んでいないため、まだ結果を生成できません。${ROLE_LABELS.owner}に伝えてください。`,
+    failing.length === 0 ? null : `${failing.map((provider) => AI_KEY_PROVIDER_NAMES[provider]).join("と")}で、直近に失敗がありました。設定の画面で理由を確かめてください。`,
+    cost === null ? null : costSentence(cost, isOwner),
+    inputOnly === null ? null : `${inputOnly}は入力画面を開けますが、まだ結果を生成できません。`,
+    comingSoon === null ? null : `${comingSoon}は準備中で、まだ開けません。`,
+  ].filter((sentence) => sentence !== null);
+  if (sentences.length === 0) return null;
+  const links = [
+    ...(isOwner && (keyBlocked !== null || failing.length > 0) ? [{ label: AI_KEY_SETTINGS_LINK, path: AI_KEY_SETTINGS_PATH }] : []),
+    ...((garden?.aiCost.reached ?? null) === null ? [] : [{ label: COST_LINES_LINK, path: COST_LINES_PATH }]),
   ];
   return {
-    kind: "generation_pending",
-    title: pendingTitle(statuses, suspended.length > 0),
+    kind: links.length > 0 ? "garden_attention" : "generation_pending",
+    title: pendingTitle(statuses, garden),
     body: sentences.join(""),
+    links,
   };
 }
 
 function noticeOf(situation: HomeAiSituation, statuses: readonly HomeAppStatus[]): HomeAiNotice | null {
   switch (situation.kind) {
-    case "garden_required": return { kind: "garden_required", title: "AI Appを実行できません", body: "所属する園を確認できるまで、どのAppも入力・生成を始められません。" };
-    case "status_failed": return { kind: "status_failed", title: "AI Appの状態を確認できません", body: "生成できるかどうかを取得できませんでした。入力画面のあるAppは開けます。" };
+    case "garden_required": return { kind: "garden_required", title: "AI Appを実行できません", body: "所属する園を確認できるまで、どのAppも入力・生成を始められません。", links: [] };
+    case "status_failed": return { kind: "status_failed", title: "AI Appの状態を確認できません", body: "生成できるかどうかを取得できませんでした。入力画面のあるAppは開けます。", links: [] };
+    case "consent_required": return { kind: "consent_required", title: TERMS_CONSENT_REQUIRED_COPY.title, body: TERMS_CONSENT_REQUIRED_COPY.hint, links: [] };
     case "checking": return null;
-    case "ready": return pendingNotice(statuses);
+    case "ready": return pendingNotice(statuses, situation.garden);
   }
 }
 

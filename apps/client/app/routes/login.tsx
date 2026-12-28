@@ -9,7 +9,7 @@ import {
 import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
+import { isMaintenanceRejection, resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
 import { SignOutButton } from "../app-shell";
 import { DeletionPendingGate } from "../account-deletion/components";
 import { ConsentGate } from "../consent/components";
@@ -26,6 +26,8 @@ import { SupportNote } from "../support/support-note";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
+import { BrandLink } from "../brand-mark";
+import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
 type AuthenticatedLanding = "show_session" | "go_home";
 
@@ -38,6 +40,7 @@ type AuthState =
   | { kind: "error"; message: string }
   | { kind: "consent_required"; landing: AuthenticatedLanding }
   | { kind: "deletion_pending"; landing: AuthenticatedLanding }
+  | { kind: "maintenance"; landing: AuthenticatedLanding }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -187,6 +190,9 @@ export default function Login() {
         case "deletion_pending":
           setAuthState({ kind: "deletion_pending", landing });
           return;
+        case "maintenance":
+          setAuthState({ kind: "maintenance", landing });
+          return;
         default:
           setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       }
@@ -235,6 +241,11 @@ export default function Login() {
       const ticket = await captureRequestTicket(operation, "go_home");
       if (ticket === null) return;
       const response = await postAuth("sign-in/email", input);
+      if (isMaintenanceRejection(response)) {
+        await response.body?.cancel().catch(() => undefined);
+        if (isCurrentOperation(operation)) setAuthState({ kind: "maintenance", landing: "go_home" });
+        return;
+      }
       const body = await readBoundedJson(response, LOGIN_RESPONSE_LIMITS);
       if (!isCurrentOperation(operation)) return;
       if (response.ok && isTwoFactorRequiredResponse(body)) {
@@ -269,6 +280,11 @@ export default function Login() {
     if (restored.kind === "deletion_pending") {
       setPassword("");
       setAuthState({ kind: "deletion_pending", landing: "go_home" });
+      return;
+    }
+    if (restored.kind === "maintenance") {
+      setPassword("");
+      setAuthState({ kind: "maintenance", landing: "go_home" });
       return;
     }
     if (restored.kind !== "authenticated") {
@@ -378,6 +394,11 @@ export default function Login() {
     );
   }
 
+  if (authState.kind === "maintenance") {
+    const { landing } = authState;
+    return <MaintenanceScreen onRetry={() => retrySessionRestore(landing)} />;
+  }
+
   if (authState.kind === "deletion_pending") {
     const { landing } = authState;
     return (
@@ -396,7 +417,7 @@ export default function Login() {
   return (
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand touch-target" href="/">minori</a>
+        <BrandLink size="large" />
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
         <SupportNote />

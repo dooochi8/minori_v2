@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { SEISAKU_FIXTURES, SEISAKU_OUTPUT_FIELDS } from "../../packages/contracts/dist/index.js";
 import { loadPlaywright } from "../../scripts/verify-app.mjs";
 
+import { nextSourceAddress } from "../../apps/api/tests/helpers/source-address.mjs";
+
 const [url, outputDirectory, selectedCase] = process.argv.slice(2);
 const origin = new URL(url).origin;
 assert.equal(new URL(url).hostname, "127.0.0.1");
@@ -59,6 +61,7 @@ async function one(name, scenario) {
   const releases = [];
   page.on("request", (request) => { const pathname = new URL(request.url()).pathname; if (request.method() === "POST" && pathname.startsWith("/api/v1/")) posts.push(pathname); });
   async function login(email = "owner@example.test") {
+    await page.context().setExtraHTTPHeaders({ "cf-connecting-ip": nextSourceAddress() });
     await page.goto(`${origin}/login`);
     await page.locator("#email").fill(email);
     await page.locator("#password").fill("local-only-preview-password");

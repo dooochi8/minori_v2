@@ -7,21 +7,6 @@
   font-size: 0.8125rem;
 }
 
-.shared-artifacts-badge {
-  padding: 0.1rem 0.5rem;
-  border: 1px solid var(--app-line);
-  border-radius: 999px;
-  color: var(--app-ink);
-  background: var(--app-surface-soft);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.shared-artifacts-badge--administrators {
-  border-color: var(--app-control-line);
-  background: var(--app-highlight);
-}
-
 .shared-artifacts-author--away {
   font-weight: 700;
 }
@@ -33,7 +18,7 @@
 }
 
 .shared-artifacts-copy {
-  padding: 1rem 1.25rem 1.1rem;
+  padding: 1rem var(--space-card) 1.1rem;
   border-top: 1px solid var(--app-line);
 }
 
@@ -60,11 +45,11 @@
 }
 
 .shared-artifacts-revoke {
-  margin-top: 2rem;
-  padding: 1.1rem 1.2rem;
-  border: 1px solid var(--app-line);
-  border-radius: 1rem;
-  background: var(--app-surface);
+  margin-top: 1.5rem;
+  padding: var(--space-card);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .shared-artifacts-revoke h2 {

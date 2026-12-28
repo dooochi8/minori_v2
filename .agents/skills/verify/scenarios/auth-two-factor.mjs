@@ -1,35 +1,8 @@
-import { createHmac } from "node:crypto";
+import { MOVING_PROPERTY, keyframeProperties, motionSeen, recordMotion, seconds } from "./support/motion.mjs";
+import { totp, wrongCode } from "./support/totp.mjs";
 
 export const feature = "auth";
 export const screens = ["settings", "login", "home"];
-
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-
-function totp(setupKey, timeMs = Date.now()) {
-  let bits = 0;
-  let buffer = 0;
-  const bytes = [];
-  for (const character of setupKey.replace(/\s/gu, "")) {
-    buffer = (buffer << 5) | BASE32.indexOf(character);
-    bits += 5;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes.push((buffer >> bits) & 0xff);
-    }
-  }
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(timeMs / 30_000)));
-  const digest = createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
-  const offset = digest[digest.length - 1] & 0x0f;
-  const binary = ((digest[offset] & 0x7f) << 24) | (digest[offset + 1] << 16) | (digest[offset + 2] << 8) | digest[offset + 3];
-  return String(binary % 1_000_000).padStart(6, "0");
-}
-
-function wrongCode(setupKey) {
-  const now = Date.now();
-  const valid = new Set([-30_000, 0, 30_000].map((offset) => totp(setupKey, now + offset)));
-  return ["000000", "111111", "222222", "333333"].find((code) => !valid.has(code));
-}
 
 export default async function authTwoFactor({ page, context, step, login, signedInHome, seed, expect }) {
   const user = await seed({ verified: true, name: "2段階 検証" });
@@ -56,13 +29,35 @@ export default async function authTwoFactor({ page, context, step, login, signed
   await step("settings › パスワードで再認証 → 設定キーと回復コード10個を表示", { screen: "settings" });
 
   const confirmCode = card.getByLabel("認証アプリの6桁のコード", { exact: true });
+  const confirmButton = card.getByRole("button", { name: "コードを確認して有効にする", exact: true });
+  const shakeFrames = await keyframeProperties(page, "two-factor-shake-even");
+  expect(shakeFrames.some((property) => MOVING_PROPERTY.test(property)) && JSON.stringify(shakeFrames) === JSON.stringify(await keyframeProperties(page, "two-factor-shake-odd")), `揺れの2本のキーフレームは同じ位置の動きのはず: ${JSON.stringify(shakeFrames)}`);
+  await recordMotion(page, "input", "data-rejected");
   await confirmCode.fill(wrongCode(setupKey));
-  await card.getByRole("button", { name: "コードを確認して有効にする", exact: true }).click();
+  await confirmButton.click();
   await card.getByRole("alert").filter({ hasText: "コードが正しくありません" }).waitFor();
   await step("settings › 違うコード → role=alert で拒否し、設定キーは出たまま", { screen: "settings" });
 
+  await confirmCode.fill("12345");
+  await confirmButton.click();
+  await card.getByRole("alert").filter({ hasText: "コードの形式を確認してください。" }).waitFor();
+  const shakes = await motionSeen(page);
+  expect(shakes.length === 2 && shakes[0].mark !== shakes[1].mark, `違うコードと形式の誤りで、続けて2回揺れ直すはず: ${JSON.stringify(shakes)}`);
+  expect(shakes.every((entry) => entry.running.some((animation) => animation.name.startsWith("two-factor-shake-")) && seconds(entry.own.duration) >= 0.1 && seconds(entry.own.duration) <= 0.25), `揺れは 100〜250ms で毎回再生されるはず: ${JSON.stringify(shakes)}`);
+  await step("settings › 形式の誤り → 入力欄がもう一度揺れる", { screen: "settings" });
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await recordMotion(page, "input", "data-rejected");
+  await confirmCode.fill(wrongCode(setupKey));
+  await confirmButton.click();
+  await card.getByRole("alert").filter({ hasText: "コードが正しくありません" }).waitFor();
+  const still = await motionSeen(page);
+  expect(still.length === 1 && still[0].own.name === "none" && still[0].running.length === 0, `reduce では入力欄を揺らさないはず: ${JSON.stringify(still)}`);
+  await step("settings › reduce で違うコード → 入力欄は揺れず枠の色だけ変わる", { screen: "settings" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
   await confirmCode.fill(totp(setupKey));
-  await card.getByRole("button", { name: "コードを確認して有効にする", exact: true }).click();
+  await confirmButton.click();
   await card.getByRole("status").filter({ hasText: "2段階認証を有効にしました" }).waitFor();
   await card.getByText("有効", { exact: true }).waitFor();
   expect((await card.getByLabel("設定キー").count()) === 0, "有効にしたあと設定キーは二度と出ないはず");

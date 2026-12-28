@@ -171,7 +171,6 @@ async function repository(t) {
   await write("tests/b.test.mjs", "test(\"c\", () => assert.equal(status, 400));\n");
   await write("tests/日本 語.test.mjs", "test(\"b\", () => assert.ok(ready()));\n");
   await write("apps/api/tests/api-fuzz-known.json", JSON.stringify([{ fingerprint: "api GET /k;5xx;-", detail: "d", issue: "HIRANO-9" }]));
-  await write("test-floor.json", JSON.stringify({ root: 10 }));
   await write("src/a.mjs", "export const add = (a, b) => a - b;\n");
   git("add", ".");
   git("commit", "-q", "-m", "base");
@@ -197,13 +196,12 @@ test("製品コードを直してテストを足すだけの修正、テスト�
     "",
   ].join("\n"));
   await write("apps/api/tests/api-fuzz-known.json", "[]");
-  await write("test-floor.json", JSON.stringify({ root: 11 }));
   git("mv", "tests/日本 語.test.mjs", "tests/日本 語2.test.mjs");
   commit("fix");
   assert.deepEqual(checkWeakening({ cwd: directory, base: "main" }), []);
 });
 
-test("行の削除・変更、numRuns の削減、既知の失敗の追加、下限の引き下げ、設定の変更、日本語と空白を含むパスを見つける", async (t) => {
+test("行の削除・変更、numRuns の削減、既知の失敗の追加、下限を下げる宣言、設定の変更、日本語と空白を含むパスを見つける", async (t) => {
   const { directory, write, git, commit } = await repository(t);
   git("config", "diff.mnemonicPrefix", "true");
   await write("tests/a.test.mjs", [
@@ -222,9 +220,9 @@ test("行の削除・変更、numRuns の削減、既知の失敗の追加、下
     { fingerprint: "api GET /k;5xx;-", detail: "d", issue: "HIRANO-9" },
     { fingerprint: "api GET /new;5xx;-", detail: "d", issue: "HIRANO-10" },
   ]));
-  await write("test-floor.json", JSON.stringify({ root: 9 }));
   await write("harness.config.json", "{}\n");
-  commit("weaken");
+  commit("weaken\n\nTest-Count-Decrease: root 1 重複をまとめた\nTest-Count-Decrease: api");
+  const weakenCommit = git("log", "-1", "--format=%h").trim();
   assert.deepEqual(checkWeakening({ cwd: directory, base: "main" }), [
     "tests/a.test.mjs: 既存の行を消した・変えた（assert.equal(add(1, 2), 3);）。",
     "tests/a.test.mjs: numRuns を減らした（fc.assert(first, { numRuns: 100 }); → fc.assert(first, { numRuns: 10 });）。",
@@ -232,17 +230,17 @@ test("行の削除・変更、numRuns の削減、既知の失敗の追加、下
     "tests/b.test.mjs: 既存の行を消した・変えた（test(\"c\", () => assert.equal(status, 400));）。",
     "tests/日本 語.test.mjs: 既存の行を消した・変えた（test(\"b\", () => assert.ok(ready()));）。",
     "apps/api/tests/api-fuzz-known.json: 既知の失敗を足した（api GET /new;5xx;-、d）。失敗を既知にせず直す。",
-    "test-floor.json: root のテスト件数の下限を 10 から 9 に下げた。",
+    `${weakenCommit}: Test-Count-Decrease でテスト件数の下限を下げる宣言をした（root 1 件、Test-Count-Decrease: api）。`,
     "harness.config.json: 検査の範囲を決めるファイルを変えた。",
   ]);
-  git("rm", "-q", "tests/a.test.mjs", "test-floor.json");
+  git("rm", "-q", "tests/a.test.mjs");
   git("mv", "tests/日本 語.test.mjs", "archive.mjs");
   commit("delete");
   const { code, err } = capture(["weaken", "--base", "main"], { cwd: directory });
   assert.equal(code, EXIT.stop);
   assert.match(err, /✖ tests\/a\.test\.mjs: テストのファイルを削除した、またはテストの外へ移した。/u);
   assert.match(err, /✖ tests\/日本 語\.test\.mjs: テストのファイルを削除した、またはテストの外へ移した。/u);
-  assert.match(err, /✖ test-floor\.json: テスト件数の下限のファイルを削除した。/u);
+  assert.match(err, new RegExp(`✖ ${weakenCommit}: Test-Count-Decrease でテスト件数の下限を下げる宣言をした`, "u"));
   assert.match(err, /各行がなぜ弱めていないかを PR に書き、マージせずに人の判断を待つ/u);
 });
 

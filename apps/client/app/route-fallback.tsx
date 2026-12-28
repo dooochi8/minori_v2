@@ -2,6 +2,7 @@ import { CORE6_MANIFEST } from "@minori/contracts";
 
 import { AI_APPS } from "./app-shell-model";
 import { PhraseText } from "./phrase-text";
+import { BrandLink } from "./brand-mark";
 
 const COMING_SOON_IDS = new Set(AI_APPS.filter((app) => app.href === null).map((app) => app.id));
 
@@ -34,7 +35,7 @@ export function UnmatchedScreen({ page }: { page: UnmatchedPage }) {
   return (
     <main className="session-entry" aria-labelledby="fallback-title">
       <section className="session-entry__card">
-        <a className="brand brand--compact touch-target" href="/">minori</a>
+        <BrandLink size="compact" />
         <h1 id="fallback-title"><PhraseText phrases={unmatchedPageHeadingPhrases(page)} /></h1>
         <p>
           {page.kind === "coming_soon"

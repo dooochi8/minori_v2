@@ -1,0 +1,131 @@
+.ai-key-card {
+  grid-column: 1 / -1;
+}
+
+.ai-key-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  column-gap: 2.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-key-row {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 0.75rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.ai-key-row__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.ai-key-row h3 {
+  margin: 0;
+  font-size: var(--font-size-minor-title);
+}
+
+.ai-key-row p,
+.ai-key-details {
+  margin: 0;
+}
+
+.ai-key-status {
+  padding: 0.15rem 0.7rem;
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-muted);
+  background: var(--color-surface-soft);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.ai-key-status[data-status="usable"] {
+  color: var(--app-success-ink);
+  background: var(--app-success-bg);
+}
+
+.ai-key-status[data-status="needs_check"] {
+  color: var(--color-warn-ink);
+  background: var(--color-warn-bg);
+}
+
+.ai-key-failure {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-small);
+  background: var(--color-warn-bg);
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.ai-key-failure strong {
+  display: block;
+  color: var(--color-warn-ink);
+}
+
+.ai-key-form fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--color-surface-soft);
+  line-height: 1.65;
+}
+
+.ai-key-form label {
+  font-weight: 700;
+}
+
+.ai-key-secret {
+  -webkit-text-security: disc;
+}
+
+.ai-key-paid {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.ai-key-paid input {
+  margin-top: 0.2rem;
+}
+
+.ai-key-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-key-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--app-touch-target-min);
+  color: var(--app-link);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ai-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ai-key-actions button {
+  width: auto;
+  margin: 0;
+}

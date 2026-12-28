@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { invitationHistoryRow, joinedMessage, openMembers, sendInvitation } from "./support/invitations.mjs";
+
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation"];
 
@@ -12,14 +14,9 @@ export default async function gardenInvitationManage({ page, run, step, login, s
   const invitee = { email: `invitee-${randomUUID()}@example.invalid`, password: "verify-only-password-123" };
   const revokedEmail = `revoked-${randomUUID()}@example.invalid`;
 
-  const history = page.getByRole("region", { name: "招待履歴" });
-  const row = (email) => history.getByRole("listitem").filter({ hasText: email });
+  const row = (email) => invitationHistoryRow(page, email);
   const invite = async (email) => {
-    await page.getByLabel("招待先メールアドレス", { exact: true }).fill(email);
-    await page.getByRole("combobox", { name: "付与する役割", exact: true }).selectOption("member");
-    const created = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
-    await page.getByRole("button", { name: "招待を送信", exact: true }).click();
-    const status = (await created).status();
+    const status = await sendInvitation(page, email);
     expect(status === 201, `招待APIは201を返すはず: ${status}`);
     await row(email).getByText("配送済み", { exact: true }).waitFor();
     await page.getByRole("status").filter({ hasText: `${email} に招待を送信しました。` }).waitFor();
@@ -27,20 +24,16 @@ export default async function gardenInvitationManage({ page, run, step, login, s
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
   await signedInHome();
-  await page.goto("/members");
-  await page.getByRole("heading", { name: "メンバーを招待", exact: true }).waitFor();
+  await openMembers(page);
 
   await invite(invitee.email);
   const firstLink = await outbox("invitation", invitee.email);
   await step("members › ボタン「招待を送信」→ 宛先つきの送信完了", { screen: "members" });
 
-  await page.getByLabel("招待先メールアドレス", { exact: true }).fill(invitee.email);
-  const duplicate = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "招待を送信", exact: true }).click();
-  const duplicateStatus = (await duplicate).status();
+  const duplicateStatus = await sendInvitation(page, invitee.email);
   expect(duplicateStatus === 409, `招待中の宛先への再招待は409のはず: ${duplicateStatus}`);
   await page.getByRole("alert").filter({ hasText: `${invitee.email} にはすでに招待中です。招待履歴の「再送」から送り直してください。` }).waitFor();
-  expect(await history.getByRole("listitem").filter({ hasText: invitee.email }).count() === 1, "再招待で招待履歴の行を増やしてはいけない");
+  expect(await row(invitee.email).count() === 1, "再招待で招待履歴の行を増やしてはいけない");
   expect(await outbox("invitation", invitee.email) === firstLink, "再招待で新しい招待リンクを送ってはいけない");
   await step("members › 招待中の宛先へボタン「招待を送信」→ すでに招待中の案内", { screen: "members" });
   const sentAt = Date.now();
@@ -83,7 +76,7 @@ export default async function gardenInvitationManage({ page, run, step, login, s
 
   await page.goto(secondLink);
   await page.getByRole("button", { name: "招待を受け入れる", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
+  await joinedMessage(page, owner.garden.name).waitFor();
   await step("invitation › 再送後の新しいリンクで「招待を受け入れる」→ 受け入れ完了", { screen: "invitation" });
 
   await page.goto("/members");
