@@ -39,7 +39,7 @@ for (const [screen, reduce] of Object.entries(REDUCERS)) {
   });
 }
 
-const ORGANIZATIONS = { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "garden-1", role: "owner", suspendedFeatureIds: [] }] };
+const ORGANIZATIONS = { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "garden-1", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }] };
 
 const SCREENS = {
   geki: {
