@@ -10,6 +10,7 @@ import { createAccountDeletionRouter } from "../dist/transport/account-deletion/
 import { createTextDocumentsRouter } from "../dist/transport/content/router.js";
 import { readBoundedBody } from "../dist/transport/request-body.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const ORIGIN = "http://minori.test";
 const SECRET = "test-only-auth-secret-with-at-least-32-characters";
@@ -19,7 +20,7 @@ const NOW = Date.parse("2026-12-16T00:00:00.000Z");
 const RESULT_TEXT = JSON.stringify({ subject: "お知らせ", body: "園児の名前を含む本文" });
 
 function request(path, { body, cookie, key, method = body ? "POST" : "GET" } = {}) {
-  const headers = new Headers({ origin: ORIGIN });
+  const headers = new Headers({ origin: ORIGIN, "cf-connecting-ip": nextSourceAddress() });
   if (body) headers.set("content-type", "application/json");
   if (cookie) headers.set("cookie", cookie);
   if (key) headers.set("idempotency-key", key);
@@ -370,10 +371,12 @@ test("消去の扱いは、利用者を指す全ての列を分類し、cascade 
   const tables = (await database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'd1_*' AND name NOT GLOB '__drizzle*'").all()).results.map((row) => row.name);
   const found = new Set();
   const cascades = new Map();
+  const cleared = new Map();
   for (const table of tables) {
     const keys = (await database.prepare("SELECT \"from\" AS column_name, \"table\" AS parent, on_delete FROM pragma_foreign_key_list(?)").bind(table).all()).results;
     for (const key of keys) {
       if (key.on_delete === "CASCADE") cascades.set(`${table}.${key.column_name}`, key.parent);
+      if (key.on_delete === "SET NULL") cleared.set(`${table}.${key.column_name}`, key.parent);
       if (key.parent === "user") found.add(`${table}.${key.column_name}`);
     }
     for (const column of (await database.prepare("SELECT name FROM pragma_table_info(?)").bind(table).all()).results) {
@@ -383,6 +386,7 @@ test("消去の扱いは、利用者を指す全ての列を分類し、cascade 
   assert.deepEqual([...found].sort(), Object.keys(ACCOUNT_PURGE_COVERAGE).sort(), "新しい列は ACCOUNT_PURGE_COVERAGE で扱いを決める");
   for (const [column, treatment] of Object.entries(ACCOUNT_PURGE_COVERAGE)) {
     if (treatment === "cascade_from_user") assert.equal(cascades.get(column), "user", column);
+    if (treatment === "cleared_from_user") assert.equal(cleared.get(column), "user", column);
     if (treatment === "cascade_from_parent") {
       const table = column.split(".")[0];
       assert.ok([...cascades].some(([key, parent]) => key.startsWith(`${table}.`) && parent !== "user"), column);

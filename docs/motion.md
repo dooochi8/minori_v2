@@ -75,6 +75,8 @@
 | 作成画面 | 下書きの欄のボタン | `shared-form/styles.css` `.text-draft-editor button` | `--motion-fast` | `--ease-out` | 止める |
 | 画像の作成 | 結果のボタン | `image-generation/styles.css` `.image-generation-result button` | `--motion-fast` | `--ease-out` | 止める |
 | 画像の作成 | 準備中のお知らせのボタン | `image-generation/styles.css` `.image-availability-notice button` | `--motion-fast` | `--ease-out` | 止める |
+| 画像の作成 | 生成中の正方形の仮の枠の地の色が、完成で画像の面の色へ替わる | `image-generation/styles.css` `.image-generation-frame` | `--motion-base` | `--ease-out` | 遷移なし |
+| 画像の作成 | 完成した画像が仮の枠と同じ位置に薄く出る | `image-generation/styles.css` `.image-generation-frame img` | `--motion-base` | `--ease-out` | 遷移なし |
 | 作成画面 | コピーした印の線が引かれる | `check-mark.css` `.check-mark[data-drawn] .check-mark__stroke` | `--motion-base` の 1/3 と 2/3 | `--ease-out` | 透明度だけ |
 | 書き出し | 保存の印が入れ替わる | `download-mark.css` `.download-mark > svg` | `--motion-fast` | `--ease-out` | 遷移なし |
 | ログイン | 2段階認証のコードが違うとき入力欄が揺れる | `two-factor/styles.css` `.two-factor-code[data-rejected]` | `--motion-slow` | `--ease-out` | 止める |
@@ -93,15 +95,10 @@
 
 ## 起動演出（HIRANO-595 の決定どおりの例外）
 
-起動演出は本人の決定（初回 A、2回目以降 C）で作った特別な場面で、100〜250ms の決まりの外に置く。時間とイージングはここに記録し、変えるときは HIRANO-595 の決定と合わせる。
+起動演出は本人の決定（ログイン前は「5つの実」、ログイン中は短い版）で作った特別な場面で、100〜250ms の決まりの外に置く。時間とイージングはここに記録し、変えるときは HIRANO-595 の決定と合わせる。ログイン前の「5つの実」は CSS でも motion でもなく Canvas に毎フレーム描くので、表の照合の外にある。長さは `launch-intro/orchard/timeline.ts` の `ORCHARD_DURATION_MS`（4400ms）で、reduce のときはログイン前でも短い版になり Canvas を描かない（`launch-intro-store.ts` の `decideLaunchIntro`、drive の launch-intro が確かめる）。
 
 | 画面 | 操作・きっかけ | 実装 | 時間 | イージング | reduce のとき |
 |---|---|---|---|---|---|
-| 起動演出 | マークを指で動かして離すと戻る | `launch-intro/launch-intro.css` `.launch-intro__mark` | 420ms | cubic-bezier(0.32, 0.72, 0, 1) | 止める |
-| 起動演出 | マークを投げたときの飛び方 | `launch-intro/launch-intro.css` `.launch-intro[data-phase="flying"] .launch-intro__mark` | 上の行と同じ | cubic-bezier(0.2, 0.6, 0.35, 1) | 止める |
-| 起動演出（初回） | 光が呼吸する | `launch-intro/launch-intro.css` `.launch-intro[data-kind="first"] .launch-intro__glow` | 2800ms | ease-in-out | 止める |
-| 起動演出（初回） | マークが浮かぶ | `launch-intro/launch-intro.css` `.launch-intro[data-kind="first"] .launch-mark` | 2800ms | ease-in-out | 止める |
-| 起動演出（2回目以降） | 光が開く | `launch-intro/launch-intro.css` `.launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__bloom` | 900ms、遅れ 120ms | cubic-bezier(0.22, 1, 0.36, 1) | 出さない |
-| 起動演出（2回目以降） | マークが落ち着く | `launch-intro/launch-intro.css` `.launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__mark` | 900ms | cubic-bezier(0.22, 1, 0.36, 1) | 止める |
+| 起動演出（ログイン中の短い版） | 光が開く | `launch-intro/launch-intro.css` `.launch-intro[data-kind="brief"][data-phase="opening"] .launch-intro__bloom` | 900ms、遅れ 120ms | cubic-bezier(0.22, 1, 0.36, 1) | 出さない |
+| 起動演出（ログイン中の短い版） | マークが落ち着く | `launch-intro/launch-intro.css` `.launch-intro[data-kind="brief"][data-phase="opening"] .launch-intro__mark` | 900ms | cubic-bezier(0.22, 1, 0.36, 1) | 止める |
 | 起動演出 | 演出が消えて画面へつながる（長さは `launch-intro-overlay.tsx` が渡す） | `launch-intro/launch-intro.css` `.launch-intro[data-leaving]` | --launch-intro-leave-ms、--launch-intro-leave-delay-ms | ease-out | 透明度だけで 200ms |
-| 起動演出（初回） | 操作の案内が揺れる | `launch-intro/launch-intro.css` `.launch-intro__hint` | 2800ms | ease-in-out | 止める |

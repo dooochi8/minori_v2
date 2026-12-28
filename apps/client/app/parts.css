@@ -110,4 +110,5 @@ dialog::backdrop { background: var(--color-scrim); }
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton::after { transform: none; animation-name: motion-breathe; }
+  .skeleton.skeleton--still-when-reduced::after { content: none; }
 }

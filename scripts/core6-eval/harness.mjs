@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../sha256.mjs";
 
 export const FEATURES = {
   mail: { test_id: "T-FEAT-01", media: "text", active: true },
@@ -44,7 +44,7 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 export function hash(value) {
-  return createHash("sha256").update(canonical(value)).digest("hex");
+  return sha256Hex(canonical(value));
 }
 
 export function validateAssessment(value, media) {

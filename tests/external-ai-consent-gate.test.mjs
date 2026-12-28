@@ -13,7 +13,7 @@ const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nu
 const { externalAiConsentRecord, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 
 const USER = "user-1";
-const ORGANIZATIONS = { userId: USER, organizations: [{ id: "garden-1", name: "ひまわり園", slug: "garden-1", role: "owner", suspendedFeatureIds: [] }] };
+const ORGANIZATIONS = { userId: USER, organizations: [{ id: "garden-1", name: "ひまわり園", slug: "garden-1", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] };
 const CONSENT_HEADING = "外部のAI事業者へ送る許可";
 
 function json(body, status = 200) {

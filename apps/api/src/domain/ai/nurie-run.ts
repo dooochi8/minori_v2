@@ -45,6 +45,7 @@ export async function executeNurie(input: {
       attemptNumber: input.attemptNumber ?? 1,
       input: renderNuriePrompt(parsed.value),
       maxOutputTokens: NURIE_MAX_OUTPUT_TOKENS,
+      outputSchema: null,
     }, input.signal);
   } catch {
     return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };

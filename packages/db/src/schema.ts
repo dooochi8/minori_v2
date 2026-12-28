@@ -1459,3 +1459,87 @@ export const artifactUsageEvents = sqliteTable("artifact_usage_events", {
   check("artifact_usage_events_identifiers", sql`length(trim(${table.organizationId})) > 0 AND length(${table.artifactId}) BETWEEN 1 AND 256 AND length(trim(${table.featureId})) > 0`),
   check("artifact_usage_events_occurred_at_ms", sql`typeof(${table.occurredAtMs}) = 'integer' AND ${table.occurredAtMs} >= 0`),
 ]);
+
+export const clientErrorCounts = sqliteTable("client_error_counts", {
+  dayStartMs: integer("day_start_ms").notNull(),
+  source: text("source").notNull(),
+  kind: text("kind").notNull(),
+  screen: text("screen").notNull(),
+  count: integer("count").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.dayStartMs, table.source, table.kind, table.screen] }),
+  check("client_error_counts_day_start_ms", sql`typeof(${table.dayStartMs}) = 'integer' AND ${table.dayStartMs} >= 0`),
+  check("client_error_counts_source", sql`${table.source} IN ('render', 'window_error', 'unhandled_rejection')`),
+  check("client_error_counts_kind", sql`length(${table.kind}) BETWEEN 1 AND 32 AND ${table.kind} NOT GLOB '*[^A-Za-z_]*'`),
+  check("client_error_counts_screen", sql`length(${table.screen}) BETWEEN 1 AND 32 AND ${table.screen} NOT GLOB '*[^a-z-]*'`),
+  check("client_error_counts_count", sql`typeof(${table.count}) = 'integer' AND ${table.count} >= 1`),
+]);
+
+export const clientErrorReportLimits = sqliteTable("client_error_report_limits", {
+  reporterHash: text("reporter_hash").primaryKey(),
+  windowStartMs: integer("window_start_ms").notNull(),
+  requestCount: integer("request_count").notNull(),
+}, (table) => [
+  index("client_error_report_limits_window_start_idx").on(table.windowStartMs),
+  check("client_error_report_limits_reporter_hash", sql`length(${table.reporterHash}) = 64 AND ${table.reporterHash} NOT GLOB '*[^0-9a-f]*'`),
+  check("client_error_report_limits_window_start_ms", sql`typeof(${table.windowStartMs}) = 'integer' AND ${table.windowStartMs} >= 0`),
+  check("client_error_report_limits_request_count", sql`typeof(${table.requestCount}) = 'integer' AND ${table.requestCount} >= 1`),
+]);
+
+export const organizationAiCredentials = sqliteTable("organization_ai_credentials", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  ciphertext: text("ciphertext").notNull(),
+  iv: text("iv").notNull(),
+  keyVersion: integer("key_version").notNull(),
+  status: text("status").notNull(),
+  stateVersion: integer("state_version").notNull(),
+  registeredByUserId: text("registered_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  registeredAtMs: integer("registered_at_ms").notNull(),
+  confirmedAtMs: integer("confirmed_at_ms").notNull(),
+  paidKeyConfirmedAtMs: integer("paid_key_confirmed_at_ms"),
+  lastFailureKind: text("last_failure_kind"),
+  lastFailureAtMs: integer("last_failure_at_ms"),
+  permissionCheckedAtMs: integer("permission_checked_at_ms"),
+}, (table) => [
+  uniqueIndex("organization_ai_credentials_organization_provider_unique").on(table.organizationId, table.provider),
+  index("organization_ai_credentials_key_version_idx").on(table.keyVersion),
+  index("organization_ai_credentials_registered_by_idx").on(table.registeredByUserId),
+  check("organization_ai_credentials_id_nonempty", sql`length(trim(${table.id})) > 0`),
+  check("organization_ai_credentials_provider", sql`${table.provider} IN ('anthropic', 'google')`),
+  check("organization_ai_credentials_ciphertext", sql`length(${table.ciphertext}) >= 24 AND ${table.ciphertext} NOT GLOB '*[^A-Za-z0-9+/=]*'`),
+  check("organization_ai_credentials_iv", sql`length(${table.iv}) = 16 AND ${table.iv} NOT GLOB '*[^A-Za-z0-9+/]*'`),
+  check("organization_ai_credentials_key_version", sql`typeof(${table.keyVersion}) = 'integer' AND ${table.keyVersion} >= 1`),
+  check("organization_ai_credentials_status", sql`${table.status} IN ('usable', 'needs_check')`),
+  check("organization_ai_credentials_state_version", sql`typeof(${table.stateVersion}) = 'integer' AND ${table.stateVersion} >= 1`),
+  check("organization_ai_credentials_times", sql`typeof(${table.registeredAtMs}) = 'integer' AND ${table.registeredAtMs} >= 0 AND typeof(${table.confirmedAtMs}) = 'integer' AND ${table.confirmedAtMs} >= ${table.registeredAtMs}`),
+  check("organization_ai_credentials_paid_key", sql`(${table.provider} = 'google' AND ${table.paidKeyConfirmedAtMs} IS NOT NULL AND typeof(${table.paidKeyConfirmedAtMs}) = 'integer' AND ${table.paidKeyConfirmedAtMs} >= 0) OR (${table.provider} = 'anthropic' AND ${table.paidKeyConfirmedAtMs} IS NULL)`),
+  check("organization_ai_credentials_last_failure", sql`(${table.lastFailureKind} IS NULL AND ${table.lastFailureAtMs} IS NULL) OR (${table.lastFailureKind} IS NOT NULL AND ${table.lastFailureKind} IN ('key_rejected', 'permission_denied', 'model_unavailable', 'billing_blocked') AND ${table.lastFailureAtMs} IS NOT NULL AND typeof(${table.lastFailureAtMs}) = 'integer' AND ${table.lastFailureAtMs} >= 0)`),
+]);
+
+export const aiKeyAttemptLimits = sqliteTable("ai_key_attempt_limits", {
+  scope: text("scope").notNull(),
+  subjectHash: text("subject_hash").notNull(),
+  windowStartMs: integer("window_start_ms").notNull(),
+  attemptCount: integer("attempt_count").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.scope, table.subjectHash] }),
+  index("ai_key_attempt_limits_window_start_idx").on(table.windowStartMs),
+  check("ai_key_attempt_limits_scope", sql`${table.scope} IN ('password', 'confirmation')`),
+  check("ai_key_attempt_limits_subject_hash", sql`length(${table.subjectHash}) = 64 AND ${table.subjectHash} NOT GLOB '*[^0-9a-f]*'`),
+  check("ai_key_attempt_limits_window_start_ms", sql`typeof(${table.windowStartMs}) = 'integer' AND ${table.windowStartMs} >= 0`),
+  check("ai_key_attempt_limits_attempt_count", sql`typeof(${table.attemptCount}) = 'integer' AND ${table.attemptCount} >= 0`),
+]);
+
+export const organizationCostLines = sqliteTable("organization_cost_lines", {
+  organizationId: text("organization_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  warningJpy: integer("warning_jpy").notNull(),
+  stopJpy: integer("stop_jpy").notNull(),
+  version: integer("version").notNull(),
+  updatedAtMs: integer("updated_at_ms").notNull(),
+}, (table) => [
+  check("organization_cost_lines_amounts", sql`typeof(${table.warningJpy}) = 'integer' AND typeof(${table.stopJpy}) = 'integer' AND ${table.warningJpy} >= 1 AND ${table.warningJpy} <= ${table.stopJpy} AND ${table.stopJpy} <= 10000`),
+  check("organization_cost_lines_version", sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1`),
+  check("organization_cost_lines_updated_at_ms", sql`typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= 0`),
+]);

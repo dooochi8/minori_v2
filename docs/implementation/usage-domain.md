@@ -16,6 +16,9 @@
 - `calculateProviderCost` は数量、料金分子・分母、FX分子・分母を安全な整数で受け取り、中間計算に `bigint` を使う。各usage lineは `ceil(quantity × rateNumeratorNativeMicros ÷ rateDenominatorUnits)`、JPY換算は `ceil(nativeCostMicros × fxNumeratorJpyMicros ÷ fxDenominatorNativeMicros)` とする。料金版とFX版は必須で、端数は保守的に切り上げる。全usage lineは入力した単一currency建てであり、currency・単位・版の欠損や暗黙の1倍換算は許可しない。実Provider料金や承認済みプランは定義しない。
 - `createUsageReservation` は利用者クレジット予約とProvider原価予約を別の整数フィールドで保持する。
 - `applyUsageEvent` は `settle`、`release`、`reconcile` の状態遷移を行い、利用者クレジットとProvider原価を別種の台帳entryとして返す。
+- `escalate` は、機械的失敗で終わった Attempt 1 の既知原価を台帳へ記録し、予約を `pending` のまま Attempt 2 の原価枠（`fallbackProviderCostJpyMicros`）へ置き換える（03「高品質Fallbackにも原価枠を追加予約する」）。利用者クレジットの hold は変えず、Attempt 2 の `settle`／`release` で1回だけ精算する（03「Schema修復／内部Fallback：追加消費なし」）。昇格は1予約につき1回だけで、`pending` 以外からは拒否する。予約の `reserved_provider_cost_jpy_micros` は、その時点で開いている Attempt の原価枠を表す。
+- 昇格した Attempt の ID では、その予約を `settle`／`release` できない。昇格の有無は receipt の fingerprint（event の canonical JSON）の `type` で判定し、その解釈は `escalatedAttemptIds` の1か所に置く。
+- 照合（`readUsageReconciliation`）は、`escalate` の receipt に結び付く Provider 原価 entry を1件だけ、`pending` と `reconcile` の予約にも認める。それ以外の entry が終端前にあれば不一致とする。`settled`／`released` では、昇格の entry を除いた終端の Provider 原価 entry がちょうど1件であることを求める。
 - Provider Usage不明はゼロにせず `reconcile` とし、保守的なProvider原価予約を保持する。取消・失敗で利用者クレジットを返却しても、既知または後日照合したProvider実原価は残す。
 - 処理済み業務イベントのreceipt keyと同じpayloadの再通知はno-opにする。同じkeyを異なるpayload、Run、園、利用者、機能、Attemptで再利用した場合は拒否する。1業務イベントから複数台帳行を作る場合、台帳の `sourceEventKey` と `entryId` は種別を含むJSON tuple encodingで衝突なく導出し、元receipt keyは `sourceEventReceiptKey` として別に保持する。
 - 照合はUsage不明を記録した同じAttemptに限定する。Unknown記録時にProvider Request IDが既知なら同じIDだけを照合に使え、別IDやnullへの差替えを拒否する。Unknown記録時にIDがnullだった場合に限り、後日の照合で判明したIDを受け入れ、台帳entryへ引き継ぐ。
@@ -48,7 +51,7 @@ Provider Usage不明ではProvider原価の予約を保持し、後日の同一A
 
 ## AI Run完了との原子接続
 
-`D1UsageRepository.applyEventWithAtomicStatements` は通常の`applyEvent`と同じ状態機械・receipt・version guard・台帳追記を維持しながら、AI完了側の追加D1 statementsを同一batchへ積む境界である。第8波では、dispatch leaseの有効性、Run／Attemptの主体、結果private row、outbox完了、Run終端eventをUsageのsettle／releaseと同じbatchで確定する。途中の結果保存、Attempt、Run、台帳のどれかが失敗した場合は全体をrollbackし、Usageだけを先に確定させない。
+`D1UsageRepository.applyEventWithAtomicStatements` は通常の`applyEvent`と同じ状態機械・receipt・version guard・台帳追記を維持しながら、AI完了側の追加D1 statementsを同一batchへ積む境界である。Attempt 2 への昇格では、`escalate` event の台帳追記と同じbatchで、Provider原価の残高が上限（園の付与を含む）を超えないことを guard で確かめる。超える場合は `QUOTA_EXCEEDED` で何も確定しない。第8波では、dispatch leaseの有効性、Run／Attemptの主体、結果private row、outbox完了、Run終端eventをUsageのsettle／releaseと同じbatchで確定する。途中の結果保存、Attempt、Run、台帳のどれかが失敗した場合は全体をrollbackし、Usageだけを先に確定させない。
 
 成功時の既知UsageはRunを`succeeded／settled`へ進める。成果物が確定してProvider Usageが不明なときは、Runを`succeeded／reconciliation_pending`にして結果を返し、予約原価は`reconcile`へ残す。既知の失敗Usageと安全上の拒否は利用者枠を返して`failed`へ進める。後日の`reconcileRun`は元のAttemptとProvider request IDに限定し、同じUsage event receiptを二重適用せず、再dispatchや二重消費を発火しない。未知Usageを0へ置換する補償処理、期限切れleaseからの無条件再実行、実Provider／課金連携はこの実装に含めない。
 

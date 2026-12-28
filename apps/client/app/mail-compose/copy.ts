@@ -1,3 +1,5 @@
+import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import type { TextUnavailability } from "../text-generation/copy";
 import type { TextUnknownRecovery } from "../text-generation/hooks";
 import type { MailKeptEditTargets, MailRunObservation } from "./generation-model";
 
@@ -7,10 +9,22 @@ export interface MailGenerationNotice {
   readonly needsAttention: boolean;
 }
 
+const unavailableButtons = {
+  unpublished: "返信文面を生成（準備中）",
+  suspended: "返信文面を生成（一時停止中）",
+  ai_key_unavailable: "返信文面を生成（AIの設定が必要）",
+  consent_required: "返信文面を生成（同意が必要）",
+} as const satisfies Record<TextUnavailability, string>;
+
+export function mailUnavailableButton(availability: TextUnavailability): string {
+  return unavailableButtons[availability];
+}
+
 const RETRY_AFTER_SETTLED = "材料を確認して、生成ボタンからもう一度生成してください。";
 
 const errorMessages: Readonly<Record<string, string>> = {
   unauthorized: "ログイン状態を確認できません。ログインし直してください。",
+  consent_required: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE,
   forbidden: "現在の本人・園ではこの結果を表示できません。",
   not_found: "この結果は見つからないか、保持期限が過ぎています。",
   conflict: "同じ操作の受付状態と一致しません。結果を確認してから開き直してください。",

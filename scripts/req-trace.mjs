@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repositoryFiles, TEST_FILE } from "./repository-files.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 export const indexPath = "docs/requirements/v0.7/requirements-index.json";
@@ -17,7 +17,6 @@ const usage = "使い方: node scripts/req-trace.mjs [--prune]";
 const pruneCommand = "node scripts/req-trace.mjs --prune";
 const TEST_ID_SHAPE = /^T-[A-Z]+-\d{2}$/u;
 const TEST_ID = /\bT-[A-Z]+-\d{2}\b/gu;
-const TEST_FILE = /\.test\.[cm]?[jt]sx?$/u;
 const TEST_NAME = /(?<![\w$.])(?:test|it|describe|suite|t\.test)\(\s*(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/gu;
 const SCENARIO_IDS = /^export const testIds = \[([^\]]*)\];?$/mu;
 const ALL_PHASES = "全Phase";
@@ -71,19 +70,13 @@ export function testIdsInScenario(source, file = "シナリオ") {
   return [];
 }
 
-function listFiles(root, directories) {
-  const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...directories], { cwd: root, encoding: "utf8" });
-  if (listed.status !== 0) throw new Error(`テストのファイルを git ls-files で集められなかった: ${listed.stderr.trim()}`);
-  return listed.stdout.split("\0").filter((file) => file !== "" && existsSync(path.join(root, file))).toSorted();
-}
-
 function collectReferences(root) {
   const references = new Map();
   const add = (testId, file) => references.set(testId, new Set([...(references.get(testId) ?? []), file]));
-  for (const file of listFiles(root, testDirectories).filter((file) => TEST_FILE.test(file))) {
+  for (const file of repositoryFiles(root, testDirectories).filter((file) => TEST_FILE.test(file))) {
     for (const testId of testIdsInTestNames(readFileSync(path.join(root, file), "utf8"))) add(testId, file);
   }
-  for (const file of listFiles(root, [scenarioDirectory]).filter((file) => file.endsWith(".mjs"))) {
+  for (const file of repositoryFiles(root, [scenarioDirectory]).filter((file) => file.endsWith(".mjs"))) {
     for (const testId of testIdsInScenario(readFileSync(path.join(root, file), "utf8"), file)) add(testId, file);
   }
   return references;

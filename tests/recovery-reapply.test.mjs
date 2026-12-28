@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
+import { DEFAULT_COST_LINES } from "../packages/contracts/dist/index.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
-import { REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -103,9 +104,11 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "consent-withdrawn": 1,
     "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
+    "ai-key-changed": 2,
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
+    "cost-stop-lowered": 1,
     "quota-grant-revoked": 1,
     "two-factor-enabled": 1,
   });
@@ -219,6 +222,65 @@ test("a quality-improvement consent withdrawn in the window also drops the provi
   apply(restored, planReapply(before, restored, WINDOW).actions);
   assert.deepEqual({ ...value(restored, "SELECT snapshot_content, snapshot_expires_at_ms FROM feedback_submissions WHERE consent_id = ?", consentId) }, { snapshot_content: null, snapshot_expires_at_ms: null });
   assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = ?", consentId).withdrawn_at_ms, IN_WINDOW);
+});
+
+test("only AI keys whose row and status match the copy before the incident survive a restore, whenever they changed", async (t) => {
+  const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
+  const key = (id, organizationId, overrides = {}) => insertSql("organization_ai_credentials", {
+    id, organization_id: organizationId, provider: "anthropic", ciphertext: "recoverytestciphertext00", iv: "recoverytestiv00", key_version: 1,
+    status: "usable", state_version: 1, registered_at_ms: SEEDED, confirmed_at_ms: SEEDED, ...overrides,
+  });
+  const gardens = ["kept", "reencrypted", "replaced", "recovered", "late"].map((name) => `recovery-test-${name}`);
+  const [kept, reencrypted, replaced, recovered, late] = gardens;
+  const stopped = { status: "needs_check", last_failure_kind: "key_rejected", last_failure_at_ms: SEEDED };
+  const beforeRestorePoint = [
+    ...gardens.map(garden),
+    key("key-kept", kept), key("key-reencrypted", reencrypted), key("key-old", replaced), key("key-recovered", recovered, stopped), key("key-late", late),
+  ];
+  const inWindow = [
+    sql`UPDATE organization_ai_credentials SET key_version = 2, ciphertext = 'recoverytestciphertext02' WHERE id = 'key-reencrypted'`,
+    sql`DELETE FROM organization_ai_credentials WHERE id = 'key-old'`,
+    key("key-new", replaced),
+    sql`UPDATE organization_ai_credentials SET status = 'usable', state_version = 2 WHERE id = 'key-recovered'`,
+    sql`DELETE FROM organization_ai_credentials WHERE id = 'key-late'`,
+  ];
+  const audit = (id, organizationId, provider = "anthropic") => insertSql("audit_logs", {
+    id, organization_id: organizationId, action: "ai_key.deleted", target_type: "organization_ai_credential", target_id: "key", result: JSON.stringify({ provider }), created_at_ms: IN_WINDOW,
+  });
+  inWindow.push(audit("audit-replaced", replaced), audit("audit-late", late), audit("audit-kept", kept), audit("audit-other-provider", late, "google"));
+  const { before, restored } = await drill(t, { beforeRestorePoint, inWindow });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.ok(plan.actions.filter((item) => item.rule === "ai-key-changed").every((item) => !item.statements.join().includes("ciphertext")));
+  apply(restored, plan.actions);
+  assert.deepEqual(rowsOf(restored, "SELECT id FROM organization_ai_credentials ORDER BY id").map((entry) => entry.id), ["key-kept", "key-reencrypted"]);
+  assert.deepEqual(rowsOf(restored, "SELECT id FROM audit_logs WHERE action = 'ai_key.deleted' ORDER BY id").map((entry) => entry.id), ["audit-late", "audit-replaced"]);
+});
+
+test("only a lowered stop line is reapplied, with a version newer than the restored one", async (t) => {
+  const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
+  const lines = (id, stopJpy, version, atMs) => insertSql("organization_cost_lines", { organization_id: id, warning_jpy: 1, stop_jpy: stopJpy, version, updated_at_ms: atMs });
+  const change = (id, stopJpy) => sql`UPDATE organization_cost_lines SET stop_jpy = ${stopJpy}, version = 2, updated_at_ms = ${IN_WINDOW} WHERE organization_id = ${id}`;
+  const beforeRestorePoint = [...["lowered", "lowered-behind", "raised", "lowered-from-default", "raised-from-default"].map(garden), lines("lowered", 5_000, 1, SEEDED), lines("lowered-behind", 5_000, 7, SEEDED), lines("raised", 5_000, 1, SEEDED)];
+  const inWindow = [change("lowered", 4_000), change("lowered-behind", 4_500), change("raised", 6_000), lines("lowered-from-default", 2_999, 1, IN_WINDOW), lines("raised-from-default", 3_001, 1, IN_WINDOW)];
+  const { before, restored } = await drill(t, { beforeRestorePoint, inWindow });
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual(rowsOf(restored, `SELECT organization_id, stop_jpy, version FROM organization_cost_lines WHERE organization_id <> '${DRILL_IDS.organization}' ORDER BY organization_id`).map((entry) => ({ ...entry })), [
+    { organization_id: "lowered", stop_jpy: 4_000, version: 2 },
+    { organization_id: "lowered-behind", stop_jpy: 4_500, version: 8 },
+    { organization_id: "lowered-from-default", stop_jpy: 2_999, version: 1 },
+    { organization_id: "raised", stop_jpy: 5_000, version: 1 },
+  ]);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id = ?", DRILL_IDS.costLinesAudit).count, 1);
+});
+
+test("the default stop line used for the reapply is the one the app uses", () => {
+  assert.equal(DEFAULT_STOP_JPY, DEFAULT_COST_LINES.stop_jpy);
+});
+
+test("a restore to before a migration names the missing table instead of planning without it", async (t) => {
+  const { before, restored } = await drill(t);
+  restored.exec("DROP TABLE organization_ai_credentials");
+  assert.throws(() => planReapply(before, restored, WINDOW), /戻した D1 に無い表がある: organization_ai_credentials。戻した D1 に未適用の migration を当ててから/u);
 });
 
 test("two-factor rows left half-enabled in the restored D1 are replaced by the confirmed ones", async (t) => {

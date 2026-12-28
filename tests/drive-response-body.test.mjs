@@ -78,7 +78,7 @@ test("ナビの aria-busy を Locator で待つ書き方と、request・response
   )), []);
 });
 
-test("text・body・文字列の添字・条件式・??・||・後からの代入・waitForEvent でも止める", () => {
+test("text・body・文字列の添字・条件式・??・||・&&・後からの代入・waitForEvent でも止める", () => {
   assert.deepEqual(located(pageResponseHazards(scenario(
     "  const direct = await page.waitForResponse(\"**/usage\");",
     "  await direct.text();",
@@ -95,6 +95,10 @@ test("text・body・文字列の添字・条件式・??・||・後からの代�
     "  await later.json();",
     "  const event = await page.waitForEvent(\"response\");",
     "  await event.json();",
+    "  const guarded = await (checks.ready && page.waitForResponse(\"**/session\"));",
+    "  await guarded.json();",
+    "  const preferred = await (page.waitForResponse(\"**/session\") ?? checks.cached);",
+    "  await preferred.json();",
   ))), [
     { line: 3, method: "text" },
     { line: 4, method: "body" },
@@ -104,6 +108,8 @@ test("text・body・文字列の添字・条件式・??・||・後からの代�
     { line: 11, method: "json" },
     { line: 14, method: "json" },
     { line: 16, method: "json" },
+    { line: 18, method: "json" },
+    { line: 20, method: "json" },
   ]);
 });
 

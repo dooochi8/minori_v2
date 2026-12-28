@@ -396,6 +396,7 @@
 .invitation-card li {
   color: var(--color-ink-muted);
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .invitation-card .text-link {

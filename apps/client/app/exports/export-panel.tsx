@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { DownloadMark } from "../download-mark";
 import { useObjectUrls, type ObjectUrlRegistry } from "../platform/use-object-urls";
-import { requestExport, type ExportFailure, type ExportedFile } from "./model";
+import { exportRechecksSession, requestExport, type ExportFailure, type ExportSessionRecheck, type ExportedFile } from "./model";
 import "./styles.css";
 import { PassingStatus } from "../passing-status";
 
@@ -13,7 +13,7 @@ type Step =
   | Readonly<{ kind: "done"; filename: string }>
   | Readonly<{ kind: "failed"; message: string }>;
 
-const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, "signed_out">, string>> = {
+const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, ExportSessionRecheck>, string>> = {
   forbidden: "この園のデータを書き出す権限がありません。",
   too_large: `書き出す量が上限（${EXPORT_LIMIT_LABEL}）を超えているため、作れませんでした。`,
   quota_exceeded: `書き出しは1時間に${EXPORT_MAX_LIVE_JOBS}回までです。時間をおいてもう一度お試しください。`,
@@ -40,12 +40,12 @@ function save(file: ExportedFile, objectUrls: ObjectUrlRegistry): void {
   link.remove();
 }
 
-export function ExportPanel({ organizationId, scope, title, description, onUnauthorized }: {
+export function ExportPanel({ organizationId, scope, title, description, onSessionRecheck }: {
   readonly organizationId: string;
   readonly scope: ExportScope;
   readonly title: string;
   readonly description: string;
-  readonly onUnauthorized: () => void;
+  readonly onSessionRecheck: () => void;
 }) {
   const [format, setFormat] = useState<ExportFormat>("markdown");
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -63,9 +63,9 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
         setSaveSequence((sequence) => sequence + 1);
         return;
       }
-      if (result.kind === "signed_out") {
+      if (exportRechecksSession(result.kind)) {
         setStep({ kind: "idle" });
-        onUnauthorized();
+        onSessionRecheck();
         return;
       }
       setStep({ kind: "failed", message: FAILURE_MESSAGES[result.kind] });

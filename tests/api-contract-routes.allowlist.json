@@ -11,6 +11,7 @@
     { "operation": "GET /organizations", "reason": "所属園の一覧。契約へ入れるかは未決定。" },
     { "operation": "GET /organizations/{organizationId}/invitations", "reason": "招待の一覧。契約へ入れるかは未決定。" },
     { "operation": "GET /organizations/{organizationId}/management/members", "reason": "管理画面のメンバー一覧。契約へ入れるかは未決定。" },
+    { "operation": "POST /client-errors", "reason": "画面の予期しないエラーの件数だけを送る内部の記録（HIRANO-786）。本文・文面・利用者を持たない。契約へ入れるかは未決定。" },
     { "operation": "GET /ops/overview", "reason": "運営者だけが使う運営画面の読み取り（HIRANO-635）。運営者以外には 404 を返し存在を見せない。契約へ入れるかは未決定。" },
     { "operation": "GET /ops/organization-applications", "reason": "運営者だけが使う園の新設申請の一覧（HIRANO-638）。運営者以外には 404 を返し存在を見せない。契約へ入れるかは未決定。" },
     { "operation": "POST /ops/organization-applications/{applicationId}/approve", "reason": "運営者だけが使う園の新設申請の承認（HIRANO-638）。運営者以外には 404。契約へ入れるかは未決定。" },

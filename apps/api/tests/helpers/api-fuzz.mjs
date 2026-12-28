@@ -1,16 +1,21 @@
-import { CURRENT_CONSENT_VERSIONS, publishFeatures } from "@minori/contracts";
+import { AI_KEY_PROVIDERS, CURRENT_CONSENT_VERSIONS, publishFeatures } from "@minori/contracts";
 import fc from "fast-check";
 
 import { createApp } from "../../dist/index.js";
+import { providerReplies, randomEncryptionKey } from "./ai-keys-fixture.mjs";
 import { OVERSIZED_JSON_BYTES, bodyBytes, bodyShape, fuzzText, invalidJsonText, invalidUtf8, jsonBody, nestedJson } from "./api-fuzz-bodies.mjs";
 import { checkProperty, fingerprint, loadKnownFailures, redact, valueShape } from "./fuzz-core.mjs";
 import { TargetUnreachableError, assertLocalTarget } from "./fuzz-target.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
+import { nextSourceAddress } from "./source-address.mjs";
 
 const FUZZ_ORIGIN = "http://minori.test";
 const KNOWN_FAILURES_URL = new URL("../api-fuzz-known.json", import.meta.url);
 const AUTH_SECRET = "fuzz-only-auth-secret-at-least-thirty-two-characters";
 const FIXTURE_PASSWORD = "fuzz-only-fixture-password";
+const CURRENT_AI_KEY = "fuzz-current-credential";
+const PROVIDER_PAID_CONFIRMATION = "fuzz-provider-paid-confirmation";
+const FIXTURE_AI_KEY = "fuzz-only-synthetic-provider-key";
 const FIXTURE_EMAIL = "fuzz-owner@example.test";
 const FIXTURE_ORGANIZATION = "garden-fuzz";
 const SESSION_COOKIE = "better-auth.session_token";
@@ -74,9 +79,57 @@ const headerChoices = fc.record({
 });
 
 function paramValue(name) {
-  if (name === "organizationId") return fc.oneof({ weight: 3, arbitrary: fc.constant(FIXTURE_ORGANIZATION) }, { weight: 1, arbitrary: segmentText });
+  if (name === "organizationId") return fc.oneof({ weight: 8, arbitrary: fc.constant(FIXTURE_ORGANIZATION) }, { weight: 1, arbitrary: segmentText });
+  if (name === "provider") return fc.oneof({ weight: 8, arbitrary: fc.constantFrom(...AI_KEY_PROVIDERS) }, { weight: 1, arbitrary: segmentText });
   if (name === "version") return fc.oneof(fc.integer({ min: -2, max: 3 }).map(String), segmentText);
   return segmentText;
+}
+
+const fixturePassword = fc.oneof({ weight: 9, arbitrary: fc.constant(FIXTURE_PASSWORD) }, { weight: 1, arbitrary: fuzzText });
+const currentAiKey = fc.oneof({ weight: 4, arbitrary: fc.constant(CURRENT_AI_KEY) }, { weight: 1, arbitrary: fc.oneof(fc.constant(null), fuzzText) });
+const wellFormedHeaders = fc.constant({ origin: "same", cookie: "session", contentType: "json", idempotencyKey: null, contentLength: null });
+const AI_KEY_CLOCK_STEP_MS = 60_000;
+const AI_KEY_CLOCK_WINDOW_MS = 3_600_000;
+const costLineJpy = fc.oneof({ weight: 6, arbitrary: fc.integer({ min: 1, max: 10_000 }) }, { weight: 1, arbitrary: fc.oneof(fc.integer(), fc.double(), fuzzText, fc.constant(null)) });
+const WELL_FORMED_BODIES = new Map([
+  ["PUT /api/v1/organizations/:organizationId/cost-lines", fc.record({
+    warning_jpy: costLineJpy,
+    stop_jpy: costLineJpy,
+    expected_version: fc.oneof({ weight: 4, arbitrary: fc.integer({ min: 0, max: 4 }) }, { weight: 1, arbitrary: fc.oneof(fc.integer(), fuzzText) }),
+  })],
+  ["PUT /api/v1/organizations/:organizationId/ai-keys/:provider", fc.record({
+    password: fixturePassword,
+    api_key: fc.oneof({ weight: 2, arbitrary: fc.constant(FIXTURE_AI_KEY) }, { weight: 1, arbitrary: fuzzText }),
+    expected_credential_id: currentAiKey,
+    paid_key_confirmed: fc.oneof({ weight: 6, arbitrary: fc.constant(PROVIDER_PAID_CONFIRMATION) }, { weight: 1, arbitrary: fc.constantFrom(true, false, undefined) }),
+  })],
+  ["POST /api/v1/organizations/:organizationId/ai-keys/:provider/recheck", fc.record({ expected_credential_id: currentAiKey })],
+  ["POST /api/v1/organizations/:organizationId/ai-keys/:provider/deletion", fc.record({ password: fixturePassword, expected_credential_id: currentAiKey })],
+]);
+
+const anyQuery = fc.option(fc.dictionary(fc.constantFrom(...QUERY_KEYS), fuzzText, { maxKeys: 3 }), { nil: null });
+
+function routeRequest(route) {
+  if (["GET", "HEAD"].includes(route.method)) return { query: anyQuery, headers: headerChoices, body: fc.constant({ kind: "none" }) };
+  const bodies = [{ weight: 3, arbitrary: jsonBody }, { weight: 2, arbitrary: malformedBody }];
+  const wellFormedBody = WELL_FORMED_BODIES.get(`${route.method} ${route.path}`);
+  if (wellFormedBody === undefined) return { query: anyQuery, headers: headerChoices, body: fc.oneof(...bodies) };
+  return {
+    query: fc.oneof({ weight: 6, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: anyQuery }),
+    headers: fc.oneof({ weight: 3, arbitrary: wellFormedHeaders }, { weight: 1, arbitrary: headerChoices }),
+    body: fc.oneof({ weight: 10, arbitrary: wellFormedBody.map((value) => ({ kind: "json", value })) }, ...bodies),
+  };
+}
+
+async function sentBody({ body, params }, fixture) {
+  if (body.kind !== "json" || typeof body.value !== "object" || body.value === null || Array.isArray(body.value)) return body;
+  const value = { ...body.value };
+  if (value.expected_credential_id === CURRENT_AI_KEY) value.expected_credential_id = await fixture.currentAiKeyId(params.provider);
+  if (value.paid_key_confirmed === PROVIDER_PAID_CONFIRMATION) {
+    if (params.provider === "google") value.paid_key_confirmed = true;
+    else delete value.paid_key_confirmed;
+  }
+  return { ...body, value };
 }
 
 function requestArbitrary(routes) {
@@ -85,11 +138,7 @@ function requestArbitrary(routes) {
     return fc.record({
       route: fc.constant(route),
       params: fc.record(Object.fromEntries(names.map((name) => [name, paramValue(name)]))),
-      query: fc.option(fc.dictionary(fc.constantFrom(...QUERY_KEYS), fuzzText, { maxKeys: 3 }), { nil: null }),
-      headers: headerChoices,
-      body: ["GET", "HEAD"].includes(route.method)
-        ? fc.constant({ kind: "none" })
-        : fc.oneof({ weight: 3, arbitrary: jsonBody }, { weight: 2, arbitrary: malformedBody }),
+      ...routeRequest(route),
     });
   });
 }
@@ -102,7 +151,7 @@ function requestPath(request) {
 }
 
 function requestHeaders(request, fixture) {
-  const headers = new Headers();
+  const headers = new Headers({ "cf-connecting-ip": nextSourceAddress() });
   const choice = request.headers;
   const origin = ORIGIN_HEADERS[choice.origin](fixture);
   if (origin !== null) headers.set("origin", origin);
@@ -155,7 +204,7 @@ function backgroundTasks() {
 async function signInFixtureOwner(send, deliveries, database) {
   const post = (path, body) => send(new Request(`${FUZZ_ORIGIN}${path}`, {
     method: "POST",
-    headers: { origin: FUZZ_ORIGIN, "content-type": "application/json" },
+    headers: { origin: FUZZ_ORIGIN, "content-type": "application/json", "cf-connecting-ip": nextSourceAddress() },
     body: JSON.stringify(body),
   }));
   const registered = await post("/api/auth/sign-up/email", { name: "ファザー", email: FIXTURE_EMAIL, password: FIXTURE_PASSWORD, consents: CURRENT_CONSENT_VERSIONS });
@@ -178,6 +227,18 @@ async function signInFixtureOwner(send, deliveries, database) {
   return { cookie, sessionToken: decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)).split(".")[0] };
 }
 
+async function fetchSyntheticProvider(url, init) {
+  const headers = new Headers(init.headers);
+  const known = (headers.get("x-api-key") ?? headers.get("x-goog-api-key")) === FIXTURE_AI_KEY;
+  if (new URL(url).hostname === "api.anthropic.com") return known ? providerReplies.anthropicConfirmed() : providerReplies.anthropicRejected();
+  return known ? providerReplies.googleConfirmed() : providerReplies.googleRejected();
+}
+
+function steppingClock() {
+  let nowEpochMs = Math.ceil(Date.now() / AI_KEY_CLOCK_WINDOW_MS) * AI_KEY_CLOCK_WINDOW_MS;
+  return () => (nowEpochMs += AI_KEY_CLOCK_STEP_MS);
+}
+
 async function createInProcessFixture(cleanup, wrapApp) {
   const { database, bucket } = await createMigratedLocalStorage({ after: cleanup }, "api-fuzz");
   const deliveries = [];
@@ -187,8 +248,10 @@ async function createInProcessFixture(cleanup, wrapApp) {
       featureManifest: publishFeatures(["mail"]),
       aiAcceptance: { features: { mail: SYNTHETIC_MAIL_ACCEPTANCE } },
       invitations: { deliverInvitation: async () => undefined },
+      aiKeys: { fetchProvider: fetchSyntheticProvider, now: steppingClock() },
     },
   ));
+  const encryptionKey = randomEncryptionKey();
   const bindings = {
     APP_ENV: "development",
     AUTH_EMAIL_DELIVERY: "unavailable",
@@ -196,6 +259,7 @@ async function createInProcessFixture(cleanup, wrapApp) {
     AUTH_TRUSTED_ORIGIN: "http://localhost:5173",
     DB: database,
     FILES: bucket,
+    AI_KEY_ENCRYPTION_KEY_V1: encryptionKey,
     ...SYNTHETIC_R2_BINDINGS,
   };
   const background = backgroundTasks();
@@ -209,7 +273,11 @@ async function createInProcessFixture(cleanup, wrapApp) {
     origin: FUZZ_ORIGIN,
     cookie,
     send,
-    secrets: { AUTH_SECRET, password: FIXTURE_PASSWORD, sessionToken, FILE_UPLOAD_SECRET_ACCESS_KEY: SYNTHETIC_R2_BINDINGS.FILE_UPLOAD_SECRET_ACCESS_KEY },
+    async currentAiKeyId(provider) {
+      const row = await database.prepare("SELECT id FROM organization_ai_credentials WHERE organization_id = ? AND provider = ?").bind(FIXTURE_ORGANIZATION, provider).first();
+      return row?.id ?? null;
+    },
+    secrets: { AUTH_SECRET, password: FIXTURE_PASSWORD, sessionToken, apiKey: FIXTURE_AI_KEY, encryptionKey, FILE_UPLOAD_SECRET_ACCESS_KEY: SYNTHETIC_R2_BINDINGS.FILE_UPLOAD_SECRET_ACCESS_KEY },
   };
 }
 
@@ -223,7 +291,7 @@ async function createLoopbackFixture(target) {
     }
   };
   await send(new Request(new URL("/api/health", url)));
-  return { inProcess: false, origin: url.origin, cookie: null, secrets: {}, send };
+  return { inProcess: false, origin: url.origin, cookie: null, secrets: {}, send, currentAiKeyId: async () => null };
 }
 
 export async function createFuzzFixture({ cleanup, target = null, wrapApp = (app) => app }) {
@@ -236,7 +304,7 @@ function errorName(error) {
 
 async function probe(fixture, request) {
   const init = { method: request.route.method, headers: requestHeaders(request, fixture) };
-  const payload = bodyBytes(request.body);
+  const payload = bodyBytes(await sentBody(request, fixture));
   if (payload !== null) init.body = payload;
   let outcome;
   try {

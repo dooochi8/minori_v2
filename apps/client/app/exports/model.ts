@@ -1,10 +1,19 @@
 import { decodeExportJob, isExportErrorCode, isPublicApiError, type ExportErrorCode, type ExportFormat, type ExportScope } from "@minori/contracts";
 
+import { isConsentRequiredCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 
 export type ExportRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export type ExportFailure = "signed_out" | "forbidden" | "too_large" | "quota_exceeded" | "authorization_changed" | "expired" | "unavailable";
+export type ExportFailure = "signed_out" | "consent_required" | "forbidden" | "too_large" | "quota_exceeded" | "authorization_changed" | "expired" | "unavailable";
+
+const EXPORT_SESSION_RECHECKS = ["signed_out", "consent_required"] as const satisfies readonly ExportFailure[];
+
+export type ExportSessionRecheck = typeof EXPORT_SESSION_RECHECKS[number];
+
+export function exportRechecksSession(kind: ExportFailure): kind is ExportSessionRecheck {
+  return EXPORT_SESSION_RECHECKS.some((candidate) => candidate === kind);
+}
 
 export interface ExportedFile {
   readonly blob: Blob;
@@ -31,6 +40,7 @@ function failureFor(code: ExportErrorCode | null): ExportFailure {
 
 async function failure(response: Response): Promise<ExportFailure> {
   const body = await readBoundedJson(response, JOB_LIMITS).catch(() => null);
+  if (response.status === 403 && isPublicApiError(body) && isConsentRequiredCode(body.code)) return "consent_required";
   const code = isPublicApiError(body) && isExportErrorCode(body.code) ? body.code : null;
   return code === null && response.status === 401 ? "signed_out" : failureFor(code);
 }

@@ -17,26 +17,26 @@ test("空の題材では個人情報の確認へ進まず、項目ごとの案�
     draft: { ...ready, theme: "  " },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, "テーマを入力してください。");
+  assert.deepEqual(state.error, { field: "theme", message: "テーマを入力してください。" });
 
   state = phases.reduceNurieCheck(state, {
     type: "continue",
     draft: { ...ready, targetAge: "" },
   });
-  assert.equal(state.error, "対象年齢を選んでください。");
+  assert.deepEqual(state.error, { field: "target_age", message: "対象年齢を選んでください。" });
 
   state = phases.reduceNurieCheck(state, {
     type: "continue",
     draft: { ...ready, targetAge: "年長" },
   });
-  assert.equal(state.error, "対象年齢を選んでください。");
+  assert.deepEqual(state.error, { field: "target_age", message: "対象年齢を選んでください。" });
 
   state = phases.reduceNurieCheck(state, {
     type: "continue",
     draft: { ...ready, theme: "あ".repeat(NURIE_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, "テーマを入力してください。");
+  assert.deepEqual(state.error, { field: "theme", message: "テーマを入力してください。" });
 });
 
 test("個人情報の確認は明示操作でのみ生成準備へ進む", () => {
@@ -54,10 +54,10 @@ test("個人情報の確認は明示操作でのみ生成準備へ進む", () =>
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceNurieCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "ready", error: null });
+  assert.deepEqual(state, { phase: "confirmed", error: null });
 
   state = phases.reduceNurieCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "ready");
+  assert.equal(state.phase, "confirmed");
 });
 
 test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
@@ -69,8 +69,8 @@ test("題材の編集と戻りは入力へ戻り、入力中の案内は戻り�
   state = phases.reduceNurieCheck(state, { type: "continue", draft: ready });
   state = phases.reduceNurieCheck(state, { type: "back" });
   assert.equal(state.phase, "input");
-  state = phases.reduceNurieCheck({ phase: "input", error: "テーマを入力してください。" }, { type: "back" });
-  assert.equal(state.error, "テーマを入力してください。");
+  state = phases.reduceNurieCheck({ phase: "input", error: { field: "theme", message: "テーマを入力してください。" } }, { type: "back" });
+  assert.deepEqual(state.error, { field: "theme", message: "テーマを入力してください。" });
 });
 
 

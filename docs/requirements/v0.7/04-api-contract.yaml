@@ -309,7 +309,7 @@ paths:
     get:
       operationId: listRuns
       summary: 本人のAI実行履歴
-      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文はErrorスキーマ（UPPER_SNAKEのcodeとmessage、request_id付き）に合わせ、codeは INVALID_ORGANIZATION_ID、INVALID_HISTORY_QUERY、VERIFIED_SESSION_REQUIRED、HISTORY_ACCESS_DENIED、HISTORY_UNAVAILABLE（CR-026、HIRANO-722）。feature=gekiは契約上の値で、実装の機能一覧に入るまで（HIRANO-617〜620）は400を返す。並びはピン留め（pinned=true）を先頭にし、その中と残りをそれぞれupdated_atの新しい順（同時刻はrun idの降順）にする。ピン留め・解除・タイトル変更・アーカイブではupdated_atを変えないので、解除すると元の位置へ戻る。archivedを省くかfalseならアーカイブしていないRunだけ、trueならアーカイブしたRunだけを返す（true・false以外は400）。cursorはピン留めの区分とarchivedを含む。titleは本人が付けた名前で、未設定はnull（画面は機能名を出す）（CR-016、HIRANO-632）。
+      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文はErrorスキーマ（UPPER_SNAKEのcodeとmessage、request_id付き）に合わせ、codeは INVALID_ORGANIZATION_ID、INVALID_HISTORY_QUERY、VERIFIED_SESSION_REQUIRED、HISTORY_ACCESS_DENIED、HISTORY_UNAVAILABLE（CR-026、HIRANO-722）。並びはピン留め（pinned=true）を先頭にし、その中と残りをそれぞれupdated_atの新しい順（同時刻はrun idの降順）にする。ピン留め・解除・タイトル変更・アーカイブではupdated_atを変えないので、解除すると元の位置へ戻る。archivedを省くかfalseならアーカイブしていないRunだけ、trueならアーカイブしたRunだけを返す（true・false以外は400）。cursorはピン留めの区分とarchivedを含む。titleは本人が付けた名前で、未設定はnull（画面は機能名を出す）（CR-016、HIRANO-632）。
       parameters:
       - name: organizationId
         in: path
@@ -399,7 +399,7 @@ paths:
     post:
       operationId: createFormRun
       summary: フォーム実行を永続受理
-      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。本人に外部AI送信の有効な許可（createConsentのpurpose external_ai、resource_scope ai_providers、現在の送り先の版）が無ければ、園の認可の後・受付の保存前に403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。この判定は機能の一時停止（403 AI_FEATURE_SUSPENDED）と同じIdempotency-Keyの再送の判定より先に行うため、許可を取り消した後の再送も403になる。受付済みのRunも、Providerへ送る直前に許可を確かめ直し、無ければ送らずに予約を戻す。
+      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。本人に外部AI送信の有効な許可（createConsentのpurpose external_ai、resource_scope ai_providers、現在の送り先の版）が無ければ、園の認可の後・受付の保存前に403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。この判定は機能の一時停止（403 AI_FEATURE_SUSPENDED）と同じIdempotency-Keyの再送の判定より先に行うため、許可を取り消した後の再送も403になる。受付済みのRunも、Providerへ送る直前に許可を確かめ直し、無ければ送らずに予約を戻す。園のAPIキーが要る機能（CR-027）では、キーが未登録か要確認なら403 ORGANIZATION_AI_KEY_UNAVAILABLEで断り、Run・予約を作らない。画像の機能（ぬりえ・イラスト）は、予約した後の園の今月の見積もり額の合計が停止の額を超えるなら429 ORGANIZATION_COST_STOPPEDで断り、Run・予約を作らない（文章の機能は断らない。D-7-2、D-27-9）。同じIdempotency-Keyで受付済みのRunの再送には、キーの状態と停止の額によらずそのRunを返す。暗号化の鍵が使えない運営側の障害は503 AI_UNAVAILABLE。この判定は再送の判定より先に行うため、鍵が使えない間は受付済みのRunの再送も503になる。
       responses:
         '202':
           description: 成功
@@ -615,7 +615,7 @@ paths:
     post:
       operationId: regenerateRun
       summary: 新Runとして再生成
-      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。外部AI送信の許可が無ければcreateFormRunと同じく403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。
+      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。外部AI送信の許可が無ければcreateFormRunと同じく403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。園のAPIキーが未登録・要確認の403 ORGANIZATION_AI_KEY_UNAVAILABLEと、暗号化の鍵が使えない503、画像の機能の429 ORGANIZATION_COST_STOPPEDもcreateFormRunと同じ（CR-027）。
       responses:
         '202':
           description: 成功
@@ -2493,6 +2493,266 @@ paths:
         schema:
           type: string
       - $ref: '#/components/parameters/IdempotencyKey'
+  /organizations/{organizationId}/cost-lines:
+    put:
+      operationId: putCostLines
+      summary: 園の月の警告・停止の額の変更
+      description: ownerのみ。額は円の整数で1〜10000（上限はD-27-14）、warning_jpyはstop_jpy以下。外れると400 COST_LINES_NOT_ALLOWEDで、停止の額はなくせない。expected_versionはgetOrganizationUsageのcost_lines.versionで、今の版と違えば409 COST_LINES_CHANGED。owner以外は403 COST_LINES_OWNER_REQUIRED、所属していない園と止まっている園は404。前後の額を監査に残す（D-27-9、D-27-13）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - warning_jpy
+                - stop_jpy
+                - version
+                properties:
+                  warning_jpy:
+                    $ref: '#/components/schemas/CostLineJpy'
+                  stop_jpy:
+                    $ref: '#/components/schemas/CostLineJpy'
+                  version:
+                    type: integer
+                    minimum: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - warning_jpy
+              - stop_jpy
+              - expected_version
+              properties:
+                warning_jpy:
+                  $ref: '#/components/schemas/CostLineJpy'
+                stop_jpy:
+                  $ref: '#/components/schemas/CostLineJpy'
+                expected_version:
+                  type: integer
+                  minimum: 0
+  /organizations/{organizationId}/ai-keys:
+    get:
+      operationId: getAiKeys
+      summary: 園のAI APIキーの状態
+      description: キーの値は、一部もハッシュも返さない。ownerとadminは状態・日時・登録者（view=manager）、memberは使えるかどうかだけ（view=member）。変更できるのはownerだけで、can_changeで示す。registration_openは、暗号化の鍵がそろい園が有効で、登録を受け付けられるときだけtrue。止まっている園ではownerだけが読め、ほかは404（CR-027、ADR-054）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/ManagedAiKeySettings'
+                - $ref: '#/components/schemas/MemberAiKeySettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+  /organizations/{organizationId}/ai-keys/{provider}:
+    put:
+      operationId: putAiKey
+      summary: AI APIキーの登録・差し替え
+      description: ownerのみ、パスワードの再確認つき。expected_credential_idは画面で見ている登録のID（未登録ならnull）で、今の登録と違えば409 AI_KEY_CHANGED。事業者のモデル一覧APIで確かめ、確認できたときだけ暗号化して保存する。拒否は422 AI_KEY_REJECTED、確認できないときは503 AI_KEY_UNCONFIRMEDで、どちらも前のキーが残る。確認を待つ間にownerでなくなった・ログアウトした・別の変更が入ったときも保存しない。payloadのハッシュを残さないためIdempotency-Keyは使わない。googleはpaid_key_confirmed=true（請求先を設定した有料のキーであることの確認）が必須で、ないかfalseなら400 AI_KEY_PAID_CONFIRMATION_REQUIRED。anthropicでは送らない（送ると400）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedAiKey'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/AiKeyRejected'
+        '429':
+          $ref: '#/components/responses/AiKeyAttemptLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: provider
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/AiKeyProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                api_key:
+                  type: string
+                  writeOnly: true
+                  description: 前後の空白を除き、空・途中の空白・制御文字・ASCII以外・512文字超は400 AI_KEY_FORMAT_INVALID。接頭辞では断らない。
+                expected_credential_id:
+                  type:
+                  - string
+                  - 'null'
+                paid_key_confirmed:
+                  type: boolean
+              additionalProperties: false
+              required:
+              - password
+              - api_key
+              - expected_credential_id
+  /organizations/{organizationId}/ai-keys/{provider}/recheck:
+    post:
+      operationId: recheckAiKey
+      summary: 登録済みAI APIキーの確かめ直し
+      description: ownerのみ。保存してあるキーを事業者のモデル一覧APIで確かめる。確認できればusable、拒否されればneeds_checkにして200で返す。いま確認できないときは503 AI_KEY_UNCONFIRMED、止まっている園では503 AI_KEY_REGISTRATION_CLOSEDで、状態を変えない。usableに戻しても、最後の失敗は次の実行の成功まで残す。登録と合わせて園ごとに1時間10回まで。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedAiKey'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/AiKeyAttemptLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: provider
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/AiKeyProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_credential_id:
+                  type: string
+              additionalProperties: false
+              required:
+              - expected_credential_id
+  /organizations/{organizationId}/ai-keys/{provider}/deletion:
+    post:
+      operationId: deleteAiKey
+      summary: AI APIキーの削除
+      description: ownerのみ、パスワードの再確認つき。行をすぐに物理削除する（取消期間なし）。止まっている園でも消せる。パスワードの失敗は登録・差し替え・削除の合計で、利用者ごとに15分5回まで。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedAiKey'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/AiKeyAttemptLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: provider
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/AiKeyProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                expected_credential_id:
+                  type: string
+              additionalProperties: false
+              required:
+              - password
+              - expected_credential_id
 components:
   securitySchemes:
     WebSession:
@@ -2516,6 +2776,133 @@ components:
         request_id:
           type: string
       additionalProperties: false
+    AiKeyProvider:
+      enum:
+      - anthropic
+      - google
+    ManagedAiKey:
+      oneOf:
+      - $ref: '#/components/schemas/UnregisteredAiKey'
+      - $ref: '#/components/schemas/RegisteredAiKey'
+    UnregisteredAiKey:
+      type: object
+      properties:
+        provider:
+          $ref: '#/components/schemas/AiKeyProvider'
+        status:
+          const: unregistered
+      additionalProperties: false
+      required:
+      - provider
+      - status
+    RegisteredAiKey:
+      type: object
+      properties:
+        provider:
+          $ref: '#/components/schemas/AiKeyProvider'
+        status:
+          enum:
+          - usable
+          - needs_check
+        credential_id:
+          type: string
+        registered_at:
+          type: string
+          format: date-time
+        registered_by_name:
+          type:
+          - string
+          - 'null'
+          description: 登録した人のアカウントが消えていればnull。
+        confirmed_at:
+          type: string
+          format: date-time
+        paid_key_confirmed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_failure:
+          type:
+          - object
+          - 'null'
+          properties:
+            kind:
+              enum:
+              - key_rejected
+              - permission_denied
+              - model_unavailable
+              - billing_blocked
+            at:
+              type: string
+              format: date-time
+          additionalProperties: false
+          required:
+          - kind
+          - at
+      additionalProperties: false
+      required:
+      - provider
+      - status
+      - credential_id
+      - registered_at
+      - registered_by_name
+      - confirmed_at
+      - paid_key_confirmed_at
+      - last_failure
+    ManagedAiKeySettings:
+      type: object
+      properties:
+        organization_id:
+          type: string
+        view:
+          const: manager
+        can_change:
+          type: boolean
+        registration_open:
+          type: boolean
+        providers:
+          type: array
+          description: anthropic、googleの順に必ず2件。
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/ManagedAiKey'
+      additionalProperties: false
+      required:
+      - organization_id
+      - view
+      - can_change
+      - registration_open
+      - providers
+    MemberAiKeySettings:
+      type: object
+      properties:
+        organization_id:
+          type: string
+        view:
+          const: member
+        providers:
+          type: array
+          description: anthropic、googleの順に必ず2件。
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            properties:
+              provider:
+                $ref: '#/components/schemas/AiKeyProvider'
+              usable:
+                type: boolean
+            additionalProperties: false
+            required:
+            - provider
+            - usable
+      additionalProperties: false
+      required:
+      - organization_id
+      - view
+      - providers
     Conversation:
       type: object
       required:
@@ -2947,6 +3334,7 @@ components:
       - period
       - estimated_cost_jpy_micros
       - unsettled_reservation_jpy_micros
+      - cost_lines
       properties:
         organization_id:
           type: string
@@ -2960,9 +3348,41 @@ components:
           type: object
           additionalProperties:
             type: number
-        expensive_operations_paused:
-          type: boolean
+        cost_lines:
+          $ref: '#/components/schemas/CostLines'
       description: 台帳Projection。3,000円は園ごとの高原価処理停止線で、総原価の絶対上限ではない。サービス全体の緊急上限は別（03。月15,000円は※提案値）。
+    CostLineJpy:
+      type: integer
+      minimum: 1
+      maximum: 10000
+    CostLines:
+      type: object
+      description: 園の月の警告・停止の額。versionは一度も変えていない園では0。reachedは今月の見積もり額の合計（処理中と照合待ちの予約を含む）で達した線。次の画像1枚が停止の額に収まらないときもstop。image_reservation_jpyは画像1枚の予約額（円へ切り上げ）で、stop_jpyがこれより低い園では月が替わっても画像を作れない。画像の受付が無い環境ではnull。
+      additionalProperties: false
+      required:
+      - warning_jpy
+      - stop_jpy
+      - version
+      - reached
+      - image_reservation_jpy
+      properties:
+        warning_jpy:
+          $ref: '#/components/schemas/CostLineJpy'
+        stop_jpy:
+          $ref: '#/components/schemas/CostLineJpy'
+        version:
+          type: integer
+          minimum: 0
+        reached:
+          enum:
+          - warning
+          - stop
+          - null
+        image_reservation_jpy:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
     Consent:
       type: object
       description: consent_records。purposeは06の記録対象に限る。actorと時刻はサーバーが記録する。
@@ -3247,6 +3667,24 @@ components:
             $ref: '#/components/schemas/Error'
     QuotaExceeded:
       description: 利用枠・Rate limit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AiKeyRejected:
+      description: AI事業者がキーを拒否した
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AiKeyAttemptLimited:
+      description: パスワードの失敗か、キーの確認の回数が上限に達した
+      headers:
+        retry-after:
+          description: 次に試せるまでの秒数。
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/json:
           schema:

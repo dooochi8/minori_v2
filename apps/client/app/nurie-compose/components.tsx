@@ -1,45 +1,59 @@
 import { useState } from "react";
 
-import { Link } from "react-router";
-
-import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
+import { ImageGenerationResultPanel } from "../image-generation/result-panel";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
-import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
+import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH, type NurieInputField } from "@minori/contracts";
 
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
-import { selectedGardenSuspensions, type GardenState } from "../garden-model";
+import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
-import { GenerationProgress } from "../generation-progress";
+import { ComposePrivacyCheck } from "../compose-privacy-check";
+import type { ComposeScreenField } from "../compose-check";
+import { useComposeCheckFocus } from "../compose-check-focus";
 import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
+
+const NURIE_FIELD_IDS: Readonly<Record<ComposeScreenField<NurieInputField>, string>> = {
+  theme: "nurie-theme",
+  target_age: "nurie-target-age",
+};
 
 export function NurieComposeForm({
   gardenState,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
   userId,
   onUnauthorized,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
   readonly userId: string;
   readonly onUnauthorized?: () => void;
 }) {
   const [theme, setTheme] = useState("");
   const [targetAge, setTargetAge] = useState("");
   const [check, setCheck] = useState(createNurieCheckState);
+  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+    fieldIds: NURIE_FIELD_IDS,
+    firstField: "theme",
+    back: () => setCheck((current) => reduceNurieCheck(current, { type: "back" })),
+  });
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
-    suspendedFeatureIds: selectedGardenSuspensions(gardenState),
+    gardenStop: gardenGenerationStop(selectedGarden(gardenState), "nurie"),
+    onGardenStopped: onRecheckGardens,
     ...(onUnauthorized ? { onUnauthorized } : {}) });
   const canRegenerate = generation.action === "regenerate";
   const needsRefresh = generation.state.kind === "failed" && generation.runId !== null;
   const generationGuide = imageGenerationGuide("nurie", imageGenerationSituation({ busy: generation.busy, runCheck: needsRefresh, availability: generation.availability, canRegenerate }));
-  const canGenerate = generation.availability === "available" && check.phase === "ready" &&
+  const canGenerate = generation.availability === "available" && check.phase === "confirmed" &&
     !generation.busy && generation.action !== null;
   const navigation = useComposeLeaveGuard({
     hasInput: theme.length > 0 || targetAge.length > 0,
@@ -63,6 +77,7 @@ export function NurieComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="nurie" onRecheck={onRecheckGardens} />
       <div className="compose-layout">
         <form className="compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
           <ImageAvailabilityNotice featureId="nurie" availability={generation.availability} onRetry={generation.refreshAvailability} />
@@ -74,11 +89,11 @@ export function NurieComposeForm({
               <span className="compose-badge">下書き</span>
             </div>
 
-            <label className="compose-field" htmlFor="nurie-theme">
+            <label className="compose-field" htmlFor={NURIE_FIELD_IDS.theme}>
               <span>テーマ <small>必須</small></span>
               <em>描くものの名前だけを書きます。</em>
               <textarea
-                id="nurie-theme"
+                id={NURIE_FIELD_IDS.theme}
                 value={theme}
                 onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
                 placeholder="例：ぞう"
@@ -89,11 +104,11 @@ export function NurieComposeForm({
               />
             </label>
 
-            <label className="compose-field" htmlFor="nurie-target-age">
+            <label className="compose-field" htmlFor={NURIE_FIELD_IDS.target_age}>
               <span>対象年齢 <small>必須</small></span>
               <em>線の太さと細かさはこの年齢に合わせます。</em>
               <select
-                id="nurie-target-age"
+                id={NURIE_FIELD_IDS.target_age}
                 value={targetAge}
                 onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
                 disabled={generation.busy}
@@ -107,7 +122,7 @@ export function NurieComposeForm({
             <p className="compose-privacy" id="nurie-privacy-note">
               入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。
             </p>
-            {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+            {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
             {check.phase === "input" ? (
               <div className="compose-check-actions">
                 <button
@@ -126,27 +141,20 @@ export function NurieComposeForm({
           </section>
 
           {check.phase === "privacy" ? (
-            <section className="compose-card" aria-labelledby="nurie-privacy-title">
-              <div className="compose-card__heading">
-                <div>
-                  <h2 id="nurie-privacy-title">個人情報の確認</h2>
-                </div>
-              </div>
-              <p className="compose-privacy">テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。確認して続けるだけでは送信しません。生成ボタンを押すと入力を送信します。</p>
-              <div className="compose-check-actions">
-                <button className="compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "confirm" }))}>
-                  確認して続ける
-                </button>
-                <button className="compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "back" }))}>
-                  入力に戻る
-                </button>
-              </div>
-            </section>
+            <ComposePrivacyCheck
+              screen="nurie"
+              notice={{ text: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。確認して続けるだけでは送信しません。生成ボタンを押すと入力を送信します。", whenHintsFound: "keep" }}
+              inputs={[theme, targetAge]}
+              disabled={generation.busy}
+              onConfirm={() => setCheck((current) => reduceNurieCheck(current, { type: "confirm" }))}
+              titleRef={privacyTitleRef}
+              onBack={backToInput}
+            />
           ) : null}
 
-          {check.phase === "ready" ? (
+          {check.phase === "confirmed" ? (
             <section className="compose-card" role="status" aria-labelledby="nurie-confirmed-title">
-              <h2 id="nurie-confirmed-title">入力内容を確認しました</h2>
+              <h2 ref={confirmedTitleRef} tabIndex={-1} id="nurie-confirmed-title">入力内容を確認しました</h2>
               <p className="compose-privacy">{generation.availability === "available" ? "下の生成ボタンで入力を送信し、ぬりえを作成します。" : "利用できる状態になるまで、生成は始まりません。"}</p>
             </section>
           ) : null}
@@ -168,22 +176,7 @@ export function NurieComposeForm({
             </button>
           </section>
         </form>
-        <div className="compose-layout__result nurie-compose-result" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
-          {generation.generating ? <GenerationProgress label="画像を作っています" /> : null}
-          {generation.state.kind === "submitting" ? <AiResultMessage title="ぬりえの生成を受け付けています">送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
-          {generation.state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
-          {generation.state.kind === "ready" ? <>
-            <RunStateSummary run={generation.state.run} />
-            <button className="compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && generation.state.observing}>状態を再確認</button>
-          </> : null}
-          {generation.state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">同じ入力を再送せず、状態やAI結果の履歴を確認してください。
-            {generation.state.runId !== null ? <button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
-            <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link>
-          </AiResultMessage> : null}
-          {generation.state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{generation.state.message}
-            {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
-          </AiResultMessage> : null}
-        </div>
+        <ImageGenerationResultPanel featureId="nurie" generation={generation} />
       </div>
       <ComposeLeaveDialog {...imageLeaveDialogCopy.nurie} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>

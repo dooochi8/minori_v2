@@ -1,4 +1,5 @@
 import { isRecord } from "@minori/contracts";
+import { isConsentRequiredCode } from "../api-mutation.js";
 
 import { readBoundedJson } from "../bounded-json.js";
 
@@ -24,8 +25,9 @@ export type InvitationConflictState =
   | "unknown";
 
 export type InvitationMutationResult =
-  | Readonly<{ kind: "ok"; replayed?: boolean }>
+  | Readonly<{ kind: "ok"; organizationId: string | null; replayed?: boolean }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "conflict"; state: InvitationConflictState }>
   | Readonly<{ kind: "rate_limited" }>
@@ -83,6 +85,7 @@ export async function acceptInvitation(
     if (response.status === 503) return { kind: "unavailable" };
     const payload = await readPayload(response);
     if (response.status === 403) {
+      if (isConsentRequiredCode(payload?.code)) return { kind: "consent_required" };
       return payload?.state === "invalid_or_wrong_account"
         ? { kind: "conflict", state: "invalid_or_wrong_account" }
         : { kind: "forbidden" };
@@ -90,7 +93,11 @@ export async function acceptInvitation(
     if (response.status === 409) return { kind: "conflict", state: conflictState(payload?.state) };
     if (response.ok) {
       if (payload === null) return { kind: "failed", message: "操作を完了できませんでした。" };
-      return { kind: "ok", ...(payload.replayed === true ? { replayed: true } : {}) };
+      return {
+        kind: "ok",
+        organizationId: typeof payload.organization_id === "string" ? payload.organization_id : null,
+        ...(payload.replayed === true ? { replayed: true } : {}),
+      };
     }
     return { kind: "failed", message: "操作を完了できませんでした。" };
   } catch (error) {

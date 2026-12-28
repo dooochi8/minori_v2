@@ -395,7 +395,9 @@ test("追加境界: 親Runが受付batch直前に未確定へ変わると予約�
       },
     };
     const response = await call({ ...f, bindings: { ...f.bindings, DB: database } }, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-race-key-0001" });
-    assert.equal(changed, true); assert.equal(response.status, 503, await response.clone().text());
+    const arrivedLater = await call(f, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-later-key-001" });
+    assert.equal(changed, true); assert.equal(response.status, 400, await response.clone().text());
+    assert.deepEqual([response.status, await response.json()], [arrivedLater.status, await arrivedLater.json()]);
     assert.deepEqual(await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations, (SELECT COUNT(*) FROM ai_dispatch_outbox) AS outbox").first(), { runs: 1, reservations: 1, outbox: 1 });
   });
 });

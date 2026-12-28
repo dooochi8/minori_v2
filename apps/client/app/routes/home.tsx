@@ -40,7 +40,7 @@ export default function Home() {
     onUnauthorized: session.refresh,
   };
   const gardens = useGardens(identity);
-  const features = useFeatureAvailability(identity);
+  const features = useFeatureAvailability({ ...identity, onConsentRequired: session.refresh });
   const focusAfterRetry = useRef(false);
   const location = useLocation();
   const plainGarden = usePlainGardenChoice(gardens, location);
@@ -100,6 +100,7 @@ export default function Home() {
               {aiStatus.notice.kind === "status_failed" ? (
                 <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
               ) : null}
+              {aiStatus.notice.links.map(({ label, path }) => <ScreenLink key={path} className="home-hero__note-link" to={path} transition="forward">{label}</ScreenLink>)}
             </div>
           )}
         </div>

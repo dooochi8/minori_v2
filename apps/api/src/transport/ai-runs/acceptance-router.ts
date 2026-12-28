@@ -4,6 +4,10 @@ import {
   EXTERNAL_AI_CONSENT_REQUIRED_CODE,
   EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE,
   isRecord,
+  ORGANIZATION_AI_KEY_UNAVAILABLE_CODE,
+  ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
+  ORGANIZATION_COST_STOPPED_CODE,
+  ORGANIZATION_COST_STOPPED_MESSAGE,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
@@ -14,6 +18,8 @@ import {
   DurableAiRepositoryError,
 } from "../../domain/ai/index.js";
 import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
+import { requiredAiKeyProvider } from "../../domain/ai/provider-keys.js";
+import { resolveAiKeyring } from "../../domain/ai-keys/encryption.js";
 import { userHasCurrentExternalAiConsent } from "../../domain/consent/records.js";
 import { advanceDueConversationRetentionThenRead, type ConversationRetentionStamp } from "../../domain/retention/conversation-retention.js";
 import { UsageRepositoryError } from "../../domain/usage/repository.js";
@@ -497,6 +503,14 @@ export function createAiAcceptanceRouter(
       );
     }
 
+    if (requiredAiKeyProvider(featureConfig.providerId) !== null && (await resolveAiKeyring(context.env)).kind !== "ready") {
+      return response(
+        context,
+        errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"),
+        503,
+      );
+    }
+
     let inputRetention: ConversationRetentionStamp;
     try {
       inputRetention = await advanceDueConversationRetentionThenRead(context.env.DB, organizationId, nowEpochMs);
@@ -570,6 +584,16 @@ export function createAiAcceptanceRouter(
             errorBody(AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE),
             403,
           );
+        }
+        if (error.code === "ORGANIZATION_AI_KEY_UNAVAILABLE") {
+          return response(
+            context,
+            errorBody(ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE),
+            403,
+          );
+        }
+        if (error.code === "ORGANIZATION_COST_STOPPED") {
+          return response(context, errorBody(ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_COST_STOPPED_MESSAGE), 429);
         }
         if (error.code === "INVALID_INPUT") {
           return response(
