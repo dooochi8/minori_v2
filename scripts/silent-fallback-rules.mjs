@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, constInitializer, isFunctionLike, isTextLiteral, lineOf, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, constInitializer, isAssignmentOperator, isFunctionLike, isTextLiteral, lineOf, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const READ_CALLS = new Set([
   "access", "accessSync", "createReadStream", "lstat", "lstatSync", "open", "openSync", "opendir", "opendirSync",
@@ -26,7 +26,7 @@ const NO_ERRORS = Object.freeze({ names: new Set(), locals: new Set() });
 
 const operatorOf = (node) => (ts.isBinaryExpression(node) ? node.operatorToken.kind : null);
 const isAssignment = (node) => operatorOf(node) === ts.SyntaxKind.EqualsToken;
-const isAnyAssignment = (node) => operatorOf(node) >= ts.SyntaxKind.FirstAssignment && operatorOf(node) <= ts.SyntaxKind.LastAssignment;
+const isAnyAssignment = (node) => ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind);
 const isThrough = ({ how }) => how === "through";
 const isLoopExit = ({ how }) => how === "break" || how === "continue";
 const isTrue = (node) => node.kind === ts.SyntaxKind.TrueKeyword;

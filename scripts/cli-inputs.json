@@ -35,6 +35,9 @@
       "--web-port": "ポート番号"
     }
   },
+  "scripts/banned-global.mjs": {
+    "none": "引数を取らず、読む入力は固定の harness.banned-global.json・harness.config.json と tsconfig だけ"
+  },
   "scripts/bootstrap-owner.mjs": {
     "inputs": [
       {

@@ -21,8 +21,8 @@ description: 人間によるエージェントの修正、繰り返すレビュ�
 3. **最も強い仕組みを選ぶ。** 上から順に検討し、使える最初のものを選ぶ。選ばなかった上位の仕組みは、使えない理由を一言残す。
    1. 表現できない形にする: 型、API設計、ディレクトリ構造で、誤った書き方をコンパイルできなくする。
    2. コンパイラ・型チェックの設定を強める。
-   3. AST ベースの lint ルール（既存 lint のルールを有効化する、またはカスタムルールを書く）。
-   4. `harness-check` のルール: 1行の正規表現で検出でき、許可する場所を `allow` で表せる場合。
+   3. AST ベースの lint ルール（既存 lint のルールを有効化する、またはカスタムルールを書く）。大域の関数・値・型のメンバー・パッケージの export を禁止するなら、型で参照先を解決する [harness.banned-global.json](../../../harness.banned-global.json) に targets（kind は symbol / written-key / attribute / module-specifier / zero-argument-date。symbol は names・持ち主の owners・use の reference / inject）を足し、`tests/banned-global.test.mjs` に `tests/helpers/equivalent-forms.mjs` の抜け道一式を使った悪例・良例を足す。正規表現より先にこちらを選ぶ。
+   4. `harness-check` のルール: 1行の正規表現で検出でき、許可する場所を `allow` で表せる場合。足したら `tests/helpers/regex-rule-forms.mjs` に系統と抜け道一式（別名代入・分割代入・`?.`・`["x"]`・`(0, x)`・括弧・`Reflect.apply`・`.call`・`.bind` など）を足す。足すまで `tests/harness-check.test.mjs` が落ちる。
    5. 正規の補助関数を用意し、危険な API を 3 か 4 で禁止する。
    6. 実行時の検査、または振る舞いのテスト。
    7. 文章（AGENTS.md・スキル）: 判断が必要で機械化できない場合だけ。失敗例を添えて短く書く。
@@ -43,6 +43,7 @@ description: 人間によるエージェントの修正、繰り返すレビュ�
    - `node scripts/harness-check.mjs --self-test`: 悪例で失敗し、良例を通すことを確かめる。通らなければ `pattern` を直す。悪例・良例を削って通さない。
    - 実際のミスを一時的に再現した状態で `node scripts/harness-check.mjs` を実行し、新しいルールの `message` 付きで失敗することを確かめる。再現は戻す。
    - lint・型・テストを選んだ場合も同じく、ミスを再現して失敗すること、直した形で通ることを確かめる。
+   - 専用の検査を書いた場合は、見る形を悪例の試験に、見ない形を検査の説明（`docs/verification.md` など）に書く。
 6. **既存の違反を扱う。** 新しいルールが既存のコードに当たる場合は、同じ変更で直すことを優先する。量が多く別の変更に分けるなら、人間がルールの追加を承認した後に `node scripts/harness-check.mjs --adopt <id>` で、そのルールの既存違反を一度だけ記録する。違反がなくても `--adopt` で採用済みにし、後から上限を足せないようにする。PR に記録した件数を書き、人間のレビューを受ける。既存ルールの上限は増やさない（採用済みのルールへの `--adopt` は拒否される）。
 7. **文章を消す。** 同じ内容の注意書きが AGENTS.md やスキルにあれば削除する。仕組みと文章を二重に持たない。
 
