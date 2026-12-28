@@ -37,7 +37,10 @@ export async function reencryptOutdatedAiKeys(
   }
   const { keyring } = resolution;
   const oldestCurrent = await readOldestAiKey(database, keyring.writeVersion);
-  let undecryptable = oldestCurrent !== null && await openRecord(keyring, oldestCurrent) === null ? 1 : 0;
+  if (oldestCurrent !== null && await openRecord(keyring, oldestCurrent) === null) {
+    return { reencrypted: 0, undecryptable: 1, remaining: await countRows(database, keyring.writeVersion) };
+  }
+  let undecryptable = 0;
   let reencrypted = 0;
   for (const record of await readOutdatedAiKeys(database, keyring.writeVersion, AI_KEY_REENCRYPTION_LIMIT)) {
     const apiKey = await openRecord(keyring, record);

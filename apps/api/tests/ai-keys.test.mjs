@@ -386,6 +386,21 @@ test("T-KEY-01 今の版の Secret を別の値で上書きしたら、定期処
   assert.deepEqual(await reencrypt(fixture), { reencrypted: 0, undecryptable: 1, remaining: 0 });
 });
 
+test("T-KEY-01 入れ替えの途中で新しい版の Secret を上書きしたら、直るまで暗号化し直しを止めて失敗を知らせ続ける", async (t) => {
+  const fixture = await createAiKeysFixture(t);
+  const owner = await fixture.addMember("owner-a", GARDEN, "owner");
+  const outsider = await fixture.addMember("owner-b", OTHER_GARDEN, "owner");
+  await registeredKey(fixture, owner);
+  fixture.clock.offsetMs = MINUTE;
+  const intended = randomEncryptionKey();
+  fixture.bindings.AI_KEY_ENCRYPTION_KEY_V2 = intended;
+  await registeredKey(fixture, outsider);
+  fixture.bindings.AI_KEY_ENCRYPTION_KEY_V2 = randomEncryptionKey();
+  for (let run = 0; run < 3; run += 1) assert.deepEqual(await reencrypt(fixture), { reencrypted: 0, undecryptable: 1, remaining: 1 });
+  fixture.bindings.AI_KEY_ENCRYPTION_KEY_V2 = intended;
+  assert.deepEqual(await reencrypt(fixture), { reencrypted: 1, undecryptable: 0, remaining: 0 });
+});
+
 test("暗号化し直しは1回10件までで D1 の文を14以下に抑え、開けない行があっても残りはいつか終わる", async (t) => {
   const fixture = await createAiKeysFixture(t);
   const owner = await fixture.addMember("owner-a", GARDEN, "owner");

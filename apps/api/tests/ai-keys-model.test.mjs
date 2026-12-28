@@ -18,7 +18,7 @@ test("T-KEY-01 別の園や別の事業者の行 ID を渡しても、差し替�
   const world = { row: { id: "key-1", status: "usable", stateVersion: 1, keyVersion: 1, sealedId: "key-1" }, actor: "valid" };
   for (const credentialId of ["bystander-garden", "bystander-provider"]) {
     const expected = { credentialId, stateVersion: 1 };
-    for (const operation of [{ type: "register", expected, newId: "key-2" }, { type: "recheck", expected, outcome: "rejected" }, { type: "remove", expected }]) {
+    for (const operation of [{ type: "register", expected, newId: "key-2", keyVersion: 1 }, { type: "recheck", expected, outcome: "rejected" }, { type: "remove", expected }]) {
       const result = await machine.commit(world, operation);
       assert.equal(result.applied, false, JSON.stringify(operation));
       assert.deepEqual(result, expectedCommit(world, operation));

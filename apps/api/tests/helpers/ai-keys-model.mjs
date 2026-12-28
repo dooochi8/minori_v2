@@ -20,6 +20,7 @@ const GARDEN = "garden-model";
 const OTHER_GARDEN = "garden-other";
 const ACTOR = { sessionId: "session-owner", userId: "user-owner", organizationId: GARDEN };
 const PROVIDER = "anthropic";
+const KEY_VERSIONS = [1, 2];
 export const QUICK_LIMITS = Object.freeze({ issued: 2, stateVersion: 3, tickets: 2 });
 export const FULL_LIMITS = Object.freeze({ issued: 3, stateVersion: 4, tickets: 2 });
 
@@ -124,8 +125,8 @@ function readWorldRow(database) {
 }
 
 const COMMITS = {
-  register: async (database, { expected, newId }) => await commitAiKeyRegistration(database, {
-    actor: ACTOR, provider: PROVIDER, expected, credentialId: newId, sealed: { ...sealedFor(newId), keyVersion: 1 }, nowEpochMs: NOW,
+  register: async (database, { expected, newId, keyVersion }) => await commitAiKeyRegistration(database, {
+    actor: ACTOR, provider: PROVIDER, expected, credentialId: newId, sealed: { ...sealedFor(newId), keyVersion }, nowEpochMs: NOW,
   }) !== null,
   recheck: async (database, { expected, outcome }) => await commitAiKeyRecheck(database, { actor: ACTOR, provider: PROVIDER, expected, outcome, nowEpochMs: NOW }) !== null,
   remove: (database, { expected }) => commitAiKeyDeletion(database, { actor: ACTOR, provider: PROVIDER, credentialId: expected.credentialId, nowEpochMs: NOW }),
@@ -185,7 +186,7 @@ export function expectedCommit(world, operation) {
   if (operation.type === "register") {
     if (!mayWrite(world, operation.type) || !slotHolds(row, operation.expected)) return refused;
     const id = operation.newId;
-    return { ...refused, applied: true, row: { id, status: "usable", stateVersion: 1, keyVersion: 1, sealedId: id }, stamps: [{ registeredAtMs: NOW, confirmedAtMs: NOW, lastFailure: null }], audits: [audit(row === null ? "registered" : "replaced", id)] };
+    return { ...refused, applied: true, row: { id, status: "usable", stateVersion: 1, keyVersion: operation.keyVersion, sealedId: id }, stamps: [{ registeredAtMs: NOW, confirmedAtMs: NOW, lastFailure: null }], audits: [audit(row === null ? "registered" : "replaced", id)] };
   }
   if (operation.type === "recheck") {
     if (!mayWrite(world, operation.type) || !slotHolds(row, operation.expected)) return refused;
@@ -268,7 +269,7 @@ function afterCommit(state, operation, result, ticketIndex) {
 function commitOperations(state, limits) {
   const roomForVersion = (state.world.row?.stateVersion ?? 0) < limits.stateVersion;
   const ticketed = state.tickets.flatMap(({ type, expected, startStatus }, ticketIndex) => {
-    if (type === "register") return state.issued < limits.issued ? [{ operation: { type, expected, newId: `key-${state.issued + 1}` }, startStatus, ticketIndex }] : [];
+    if (type === "register") return state.issued < limits.issued ? KEY_VERSIONS.map((keyVersion) => ({ operation: { type, expected, newId: `key-${state.issued + 1}`, keyVersion }, startStatus, ticketIndex })) : [];
     if (type === "remove") return [{ operation: { type, expected }, startStatus, ticketIndex }];
     return roomForVersion ? ["confirmed", "rejected"].map((outcome) => ({ operation: { type, expected, outcome }, startStatus, ticketIndex })) : [];
   });
@@ -281,8 +282,8 @@ function commitOperations(state, limits) {
   return [...ticketed, ...late.map((operation) => ({ operation, startStatus: null, ticketIndex: -1 }))];
 }
 
-function describeOperation({ type, expected, outcome, id, kind }) {
-  return [type, outcome, kind, id ?? expected?.credentialId].filter((part) => part !== undefined).join(" ");
+function describeOperation({ type, expected, outcome, id, kind, keyVersion }) {
+  return [type, keyVersion === undefined ? undefined : `版${keyVersion}`, outcome, kind, id ?? expected?.credentialId].filter((part) => part !== undefined).join(" ");
 }
 
 export async function exploreAiKeyStates(machine, { compareWithReference = false, limits = QUICK_LIMITS } = {}) {

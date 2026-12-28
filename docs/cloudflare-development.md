@@ -173,7 +173,9 @@ AI_PUBLISHED_FEATURES=nurie,illust AI_FEATURE_CONFIG="{\"nurie\":$I,\"illust\":$
 
 園が登録した Claude・Gemini のキーは、Worker Secret `AI_KEY_ENCRYPTION_KEY_V<版>`（32バイトの乱数の base64）で暗号化して D1 の `organization_ai_credentials` に置く。設計の正本は [ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)。Secret が無い間は登録だけを断る（状態の `registration_open` が false、登録は 503 `AI_KEY_REGISTRATION_CLOSED`）。名前の形が違う・32バイトでない・2つの版に同じ値を入れた、のどれか1つでもあると、全部の版を使わずに同じ扱いで止める。
 
-最初の1本を入れる（本人の操作。値を画面・ファイル・シェル変数に出さず、`AUTH_SECRET` や本番の値と共用しない）。先に `wrangler secret list --config wrangler.dev.jsonc --env development` で、同じ名前がまだ無いことを確かめる。**すでにある名前へもう一度入れない。** 前の値は読み戻せないので、その版で登録したキーがすべて復号できなくなる：
+ここのコマンドは開発環境のもの。本番では、どの行も `wrangler.dev.jsonc --env development` を `wrangler.production.jsonc --env production` に替える。
+
+最初の1本を入れる（本人の操作。値を画面・ファイル・シェル変数に出さず、`AUTH_SECRET` や本番の値と共用しない）。先に `pnpm --filter @minori/api exec wrangler secret list --config wrangler.dev.jsonc --env development --format json` で、同じ名前がまだ無いことを確かめる。**すでにある名前へもう一度入れない。** 前の値は読み戻せないので、その版で登録したキーがすべて復号できなくなる：
 
 ```bash
 node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development
@@ -181,18 +183,18 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
 
 入れ替えるときは次の順に行う。
 
-1. 新しい乱数を次の版の名前で足す。V1 を使っているときは下の1行（上のコマンドの写しで V1 のまま実行しない）。古い版は消さない。足した時から、新しい登録は大きい版で書く。
+1. 同じ `secret list` で次の版の名前がまだ無いことを確かめてから、新しい乱数をその名前で足す。V1 を使っているときは下の1行（上のコマンドの写しで V1 のまま実行しない）。古い版は消さない。足した時から、新しい登録は大きい版で書く。
 
    ```bash
    node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V2 --config wrangler.dev.jsonc --env development
    ```
 
 2. 毎時の定期処理 `ai_keys.reencrypt` が、古い版の行を1回に10件まで暗号化し直す（Workers の無料プランは1起動の D1 クエリが50件まで。[06](requirements/v0.7/06-security-privacy.md)）。ログの `{"event":"ai_keys.reencrypt","reencrypted":…,"undecryptable":…,"remaining":…}` で `remaining` が 0 になるのを待つ。
-3. `remaining` が 0 になってから、D1 の Time Travel の範囲（無料プランは7日）が過ぎたら、古い版を `wrangler secret delete` で消す。先に消すと、復旧で戻した行を復号できない。
+3. `remaining` が 0 になってから、D1 の Time Travel の範囲（無料プランは7日）が過ぎたら、古い版を `pnpm --filter @minori/api exec wrangler secret delete AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development` で消す。先に消すと、復旧で戻した行を復号できない。
 
 次のときは、`ai_keys.reencrypt` が失敗として `scheduled_run` の `failed_tasks` に入る。どれも運営側の障害なので、園のキーを「要確認」にはしない。
 
-- 古い版の行、または今の版で最も古い行（毎時1件だけ開いてみる）を復号できない。Secret の上書きはここで分かる。
+- 古い版の行、または今の版で最も古い行（毎時1件だけ開いてみる）を復号できない。Secret の上書きはここで分かる。今の版の行を開けない間は、残っている古い版の行を暗号化し直さず、毎時失敗を出し続ける。
 - 登録済みの行があるのに Secret が無い。
 - Secret の名前・長さ・重複が不正（登録済みの行が無くても失敗にする）。
 
