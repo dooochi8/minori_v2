@@ -220,7 +220,9 @@ function isAssignmentTarget(node) {
 const isDefinedHere = (declaration) => Boolean(declaration) && !isAmbient(declaration);
 
 function isPassedToOwnComponent(attribute, checker) {
-  const component = resolveAlias(valueSymbol(attribute.parent.parent.tagName, checker), checker);
+  let root = attribute.parent.parent.tagName;
+  while (ts.isPropertyAccessExpression(root)) root = root.expression;
+  const component = resolveAlias(checker.getSymbolAtLocation(root), checker);
   return (component?.declarations ?? []).some(isDefinedHere);
 }
 
@@ -295,14 +297,20 @@ function typedPropertySites(node, type, keys, checker) {
   return propertiesOf(type, keys, checker).map((symbol) => ({ node, symbol }));
 }
 
+const typeOfFirst = ([property], location, checker) => property && checker.getTypeOfSymbolAtLocation(property, location);
+
+function elementType(type, index, location, checker) {
+  return typeOfFirst(propertiesOf(type, [String(index)], checker), location, checker) ?? (type && checker.getIndexTypeOfType(type, ts.IndexKind.Number));
+}
+
 function destructuringSourceType(pattern, checker) {
   const current = outermostTransparentWrapper(pattern);
   const parent = current.parent;
   if (ts.isBinaryExpression(parent)) return checker.getTypeAtLocation(parent.right);
   if (ts.isForOfStatement(parent)) return checker.getIndexTypeOfType(checker.getTypeAtLocation(parent.expression), ts.IndexKind.Number);
+  if (ts.isArrayLiteralExpression(parent)) return elementType(destructuringSourceType(parent, checker), parent.elements.indexOf(current), parent, checker);
   if (!ts.isPropertyAssignment(parent)) return undefined;
-  const [property] = propertiesOf(destructuringSourceType(parent.parent, checker), propertyKeys(parent.name, checker), checker);
-  return property && checker.getTypeOfSymbolAtLocation(property, parent);
+  return typeOfFirst(propertiesOf(destructuringSourceType(parent.parent, checker), propertyKeys(parent.name, checker), checker), parent, checker);
 }
 
 function destructuredSites(node, checker) {
@@ -348,7 +356,7 @@ function writtenKeys(node, checker) {
   if (ts.isJsxSpreadAttribute(node)) return certainKeys(node.expression, checker);
   if (ts.isCallExpression(node)) return keysWrittenByCall(node, checker);
   if (!ts.isObjectLiteralElement(node) || !ts.isObjectLiteralExpression(node.parent) || isAssignmentTarget(node.parent)) return [];
-  return propertyKeys(node.name, checker);
+  return ts.isSpreadAssignment(node) ? certainKeys(node.expression, checker) : propertyKeys(node.name, checker);
 }
 
 function writtenKeySites(node, compiled, checker) {
