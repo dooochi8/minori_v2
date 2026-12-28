@@ -147,8 +147,10 @@ test("summary は操作・画面・スクリーンショット・エラー・失
     status: "failed",
     runId: "r1",
     git: { head: "abc", dirty: true },
-    viewport: { width: 320, height: 640 },
-    browser: { name: "chromium", version: "153.0" },
+    viewport: { width: 393, height: 659 },
+    device: "iPhone 16",
+    matrix: "webkit-iphone",
+    browser: { name: "webkit", version: "26.6" },
     startedAt: "t0",
     finishedAt: "t1",
     steps: [{ name: "開く", screen: "home", url: "/", screenshot: "01.png" }],
@@ -160,6 +162,7 @@ test("summary は操作・画面・スクリーンショット・エラー・失
     error: "Error: x",
   });
   assert.match(summary, /結果: 失敗/u);
+  assert.match(summary, /- 画面サイズ: 393x659（端末 iPhone 16）（リリースマトリクスの行 webkit-iphone）\n- ブラウザ: webkit 26\.6\n/u);
   assert.match(summary, /- 撮り直し: 判定に使わない。判定した実行は `\.\.\/20261116T000001Z-aaaaaa-s\/summary\.md`/u);
   assert.match(summary, /- trace: \[trace\.zip\]\(trace\.zip\)（https:\/\/trace\.playwright\.dev に落とすか、`npx playwright show-trace trace\.zip` で開く）/u);
   assert.match(summary, /- 動画: \[video\.webm\]\(video\.webm\)、\[video-2\.webm\]\(video-2\.webm\)/u);

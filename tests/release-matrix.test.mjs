@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, matrixContextOptions, parseMatrixRow, parseMatrixRows, renderMatrixReport } from "../scripts/release-matrix.mjs";
+import { RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, matrixContextOptions, parseMatrixRow, parseMatrixRows, renderMatrixReport, runReleaseMatrix } from "../scripts/release-matrix.mjs";
 import { resolveScreen } from "../scripts/drive-devices.mjs";
 import { listScenarioNames } from "../scripts/verify-app.mjs";
 
@@ -98,4 +99,76 @@ test("docs/release-matrix.md の自動の表は matrix の全行を id で載せ
     assert.match(result, /^(?:成功|失敗（HIRANO-\d+）)/u, `${row.id} の結果は「成功」か「失敗（HIRANO-N）」: ${result}`);
   }
   assert.match(doc, /pnpm drive matrix/u);
+});
+
+function matrixHarness(outcomes) {
+  const calls = [];
+  const reports = [];
+  const printed = [];
+  const logs = [];
+  const io = {
+    loadPlaywright: () => ({ devices: DEVICES }),
+    withSyntheticRun: (options, body) => body("run-1"),
+    runScenario: async (scenario, options) => {
+      calls.push({ scenario, ...options });
+      const outcome = outcomes[options.matrix];
+      if (outcome instanceof Error) throw outcome;
+      return { status: options.record ? "failed" : outcome, directory: `/tmp/run-1/${options.matrix}`, durationMs: 1000, browser: { name: "webkit", version: "26.6" } };
+    },
+    runPaths: (runId) => ({ evidenceDirectory: `/tmp/${runId}/evidence` }),
+    gitState: () => ({ head: "abc1234" }),
+    writeFile: async (file, markdown) => { reports.push({ file, markdown }); },
+    print: (markdown) => printed.push(markdown),
+    log: (line) => logs.push(line),
+  };
+  return { io, calls, reports, printed, logs };
+}
+
+test("matrix は1行が始める前に止まっても残りの行を回し、証跡のある失敗だけ撮り直し、表を書いてから失敗する", async () => {
+  const { io, calls, reports, printed, logs } = matrixHarness({ "webkit-iphone": new Error("webkit がない"), "webkit-ipad": "failed", "chromium-android": "passed" });
+  await assert.rejects(runReleaseMatrix({}, io), /2 行が失敗した（webkit-iphone、webkit-ipad）。表は \/tmp\/run-1\/evidence\/matrix\.md/u);
+  assert.deepEqual(calls.map((call) => [call.matrix, call.record ?? false]), [["webkit-iphone", false], ["webkit-ipad", false], ["chromium-android", false], ["webkit-ipad", true]]);
+  assert.ok(calls.every((call) => call.scenario === RELEASE_MATRIX_SCENARIO && call["run-id"] === "run-1"));
+  assert.equal(calls[3].retakeOf, "webkit-ipad");
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].file, "/tmp/run-1/evidence/matrix.md");
+  assert.deepEqual(printed, [reports[0].markdown]);
+  assert.match(reports[0].markdown, /webkit がない/u);
+  assert.match(reports[0].markdown, /abc1234/u);
+  assert.ok(logs.some((line) => line.startsWith("失敗: webkit-iphone")));
+});
+
+test("matrix は全行が通れば表を返し、撮り直さない", async () => {
+  const { io, calls, printed } = matrixHarness({ "chromium-android": "passed" });
+  const markdown = await runReleaseMatrix({ rows: "chromium-android" }, io);
+  assert.deepEqual(printed, [markdown]);
+  assert.deepEqual(calls.map((call) => call.matrix), ["chromium-android"]);
+});
+
+test("matrix は撮影・分割・axe の指定と知らない端末を、合成環境を立てる前に拒む", async () => {
+  for (const option of ["axe", "shard", "record"]) {
+    const { io, calls } = matrixHarness({});
+    await assert.rejects(runReleaseMatrix({ [option]: true }, io), new RegExp(`--${option}`, "u"));
+    assert.equal(calls.length, 0);
+  }
+  const { io, calls } = matrixHarness({});
+  let started = false;
+  await assert.rejects(runReleaseMatrix({}, { ...io, loadPlaywright: () => ({ devices: { "Pixel 7": DEVICES["Pixel 7"] } }), withSyntheticRun: (options, body) => { started = true; return body("run-1"); } }), /iPhone 16/u);
+  assert.equal(started, false);
+  assert.equal(calls.length, 0);
+});
+
+test("drive の CLI は matrix を受け付けて合成環境を立てる前の拒否を返し、知らないコマンドには使い方と 64 を返す", () => {
+  const cli = (...args) => spawnSync(process.execPath, ["scripts/verify-app.mjs", ...args], { encoding: "utf8" });
+  const rejected = cli("matrix", "--axe");
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /matrix は --axe を受けない/u);
+  const unknown = cli("nope");
+  assert.equal(unknown.status, 64);
+  assert.match(unknown.stdout, /matrix は合成モードで起動し/u);
+  const help = cli("help");
+  assert.equal(help.status, 0);
+  const missing = cli("run");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /シナリオ名を指定する/u);
 });

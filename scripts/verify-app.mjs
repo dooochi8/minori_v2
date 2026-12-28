@@ -12,7 +12,7 @@ import { playScenario } from "./drive-checks.mjs";
 import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseViewport, resolveScreen } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
-import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, matrixContextOptions, parseMatrixRows, renderMatrixReport } from "./release-matrix.mjs";
+import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, runReleaseMatrix } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
 import { AI_KEY_ENCRYPTION_KEY_VAR, LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
@@ -804,34 +804,8 @@ async function suite(options) {
   });
 }
 
-async function runMatrixRow(runId, row) {
-  try {
-    return { row, name: row.id, ...await runScenario(RELEASE_MATRIX_SCENARIO, { "run-id": runId, matrix: row.id }) };
-  } catch (error) {
-    console.error(`失敗: ${row.id}（シナリオを始める前に止まった）\n${error.stack ?? error}`);
-    return { row, name: row.id, status: "failed", directory: null, durationMs: null, error: error.message };
-  }
-}
-
-async function matrix(options) {
-  for (const option of ["axe", "shard", "record"]) if (options[option] !== undefined) throw new Error(`matrix は --${option} を受けない（失敗した行は自動で trace と動画つきで撮り直す）`);
-  const rows = parseMatrixRows(options.rows);
-  const { devices } = loadPlaywright();
-  for (const row of rows) matrixContextOptions(row, devices);
-  const startedAt = Date.now();
-  const { runId, results } = await withSyntheticRun(options, async (runId) => {
-    const rowResults = [];
-    for (const row of rows) rowResults.push(await runMatrixRow(runId, row));
-    await retakeFailures(rowResults.filter((result) => result.directory !== null), {
-      startedAt,
-      retake: async ({ row, directory }) => (await runScenario(RELEASE_MATRIX_SCENARIO, { "run-id": runId, matrix: row.id, record: true, retakeOf: path.basename(directory) })).status,
-    });
-    return { runId, results: rowResults };
-  });
-  const markdown = renderMatrixReport({ runId, head: gitState().head, results });
-  await writeFile(path.join(runPaths(runId).evidenceDirectory, MATRIX_REPORT_FILE), markdown);
-  console.log(markdown);
-  if (results.some((result) => result.status !== "passed")) process.exitCode = 1;
+function matrix(options) {
+  return runReleaseMatrix(options, { loadPlaywright, withSyntheticRun, runScenario, runPaths, gitState, writeFile });
 }
 
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
@@ -1172,22 +1146,28 @@ suite は合成モードで起動し、owner を seed して全シナリオを�
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 
+function runCommand(options, positional) {
+  if (!positional[0]) throw new Error("シナリオ名を指定する");
+  return runScenario(positional[0], options);
+}
+
+const COMMANDS = Object.freeze({
+  launch,
+  doctor,
+  "seed-user": seedUser,
+  run: runCommand,
+  report,
+  suite,
+  matrix,
+  cleanup,
+  durations,
+  axe: printAxeInventory,
+  list: listRuns,
+});
+
 async function main(argv) {
   const { command, positional, options } = parseArgs(argv);
-  if (command === "launch") return launch(options);
-  if (command === "doctor") return doctor(options);
-  if (command === "seed-user") return seedUser(options);
-  if (command === "run") {
-    if (!positional[0]) throw new Error("シナリオ名を指定する");
-    return runScenario(positional[0], options);
-  }
-  if (command === "report") return report(options);
-  if (command === "suite") return suite(options);
-  if (command === "matrix") return matrix(options);
-  if (command === "cleanup") return cleanup(options);
-  if (command === "durations") return durations(options);
-  if (command === "axe") return printAxeInventory(options);
-  if (command === "list") return listRuns();
+  if (Object.hasOwn(COMMANDS, command)) return COMMANDS[command](options, positional);
   console.log(HELP);
   if (command !== "help") process.exitCode = 64;
 }

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { retakeFailures } from "./drive-recording.mjs";
 
 export const RELEASE_MATRIX_SCENARIO = "platform-main-flow";
 export const MATRIX_REPORT_FILE = "matrix.md";
@@ -66,4 +67,42 @@ export function renderMatrixReport({ runId, head, results }) {
     ...(failed.length > 0 ? ["", "## 失敗した行", "", ...failed.map(failureLine)] : []),
     "",
   ].join("\n");
+}
+
+const MATRIX_REJECTED_OPTIONS = Object.freeze(["axe", "shard", "record"]);
+
+async function runRow(row, runScenario, log) {
+  try {
+    return { row, name: row.id, ...await runScenario({ matrix: row.id }) };
+  } catch (error) {
+    log(`失敗: ${row.id}（シナリオを始める前に止まった）\n${error.stack}`);
+    return { row, name: row.id, status: "failed", directory: null, durationMs: null, error: error.message };
+  }
+}
+
+export async function runReleaseMatrix(options, { loadPlaywright, withSyntheticRun, runScenario, runPaths, gitState, writeFile, print = console.log, log = console.error }) {
+  const rejected = MATRIX_REJECTED_OPTIONS.find((option) => options[option] !== undefined);
+  if (rejected) throw new Error(`matrix は --${rejected} を受けない（失敗した行は自動で trace と動画つきで撮り直す）`);
+  const rows = parseMatrixRows(options.rows);
+  const { devices } = loadPlaywright();
+  for (const row of rows) matrixContextOptions(row, devices);
+  const startedAt = Date.now();
+  const { runId, results } = await withSyntheticRun(options, async (runId) => {
+    const run = (extra) => runScenario(RELEASE_MATRIX_SCENARIO, { "run-id": runId, ...extra });
+    const rowResults = [];
+    for (const row of rows) rowResults.push(await runRow(row, run, log));
+    await retakeFailures(rowResults.filter((result) => result.directory !== null), {
+      startedAt,
+      log,
+      retake: async ({ row, directory }) => (await run({ matrix: row.id, record: true, retakeOf: path.basename(directory) })).status,
+    });
+    return { runId, results: rowResults };
+  });
+  const reportPath = path.join(runPaths(runId).evidenceDirectory, MATRIX_REPORT_FILE);
+  const markdown = renderMatrixReport({ runId, head: gitState().head, results });
+  await writeFile(reportPath, markdown);
+  print(markdown);
+  const failed = results.filter((result) => result.status !== "passed");
+  if (failed.length > 0) throw new Error(`リリースマトリクスの ${failed.length} 行が失敗した（${failed.map((result) => result.name).join("、")}）。表は ${reportPath}`);
+  return markdown;
 }
