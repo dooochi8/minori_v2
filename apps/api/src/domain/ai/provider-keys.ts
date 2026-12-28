@@ -2,6 +2,7 @@ import type { AiKeyProvider } from "@minori/contracts";
 
 export const WORKER_PROVIDER_KEYS = {
   synthetic: null,
+  claude: "anthropic",
   gemini: "google",
 } as const satisfies Readonly<Record<string, AiKeyProvider | null>>;
 

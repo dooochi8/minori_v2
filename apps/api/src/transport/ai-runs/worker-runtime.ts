@@ -77,7 +77,7 @@ function parseFeatureConfigs(value: string | undefined, providers: WorkerProvide
     const provider = providers(config.providerId, featureId);
     if (provider === undefined) return null;
     const quote = provider.quote({ featureId, providerId: config.providerId, modelId: config.modelId });
-    if (quote.jpyCostMicros > config.reservedProviderCostJpyMicros) return null;
+    if (quote === null || quote.jpyCostMicros > config.reservedProviderCostJpyMicros) return null;
     configs[featureId] = config;
   }
   return configs;
@@ -115,7 +115,9 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
       if (!isWorkerFeatureId(context.featureId) || dispatchableFeatures[context.featureId] === undefined) return undefined;
       const provider = providers(context.attempt.providerId, context.featureId);
       if (provider === undefined) return undefined;
-      return { provider, target: { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId } };
+      const target = { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId };
+      const maxCost = provider.quote(target);
+      return maxCost === null ? undefined : { provider, target, maxCost };
     };
     const required = (context: DispatchProviderContext) => {
       const resolved = resolve(context);
@@ -138,9 +140,9 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
           case "undecryptable": return KEY_UNDECRYPTABLE;
         }
       },
-      providerCost: (context) => {
-        const { provider, target } = required(context);
-        return provider.quote(target);
+      providerCost: (context, usage) => {
+        const { provider, target, maxCost } = required(context);
+        return provider.quote(target, usage) ?? maxCost;
       },
     });
   };

@@ -1,4 +1,5 @@
 import {
+  SEISAKU_OUTPUT_SCHEMA,
   parseSeisakuInput,
   parseSeisakuOutput,
   renderSeisakuPrompt,
@@ -40,6 +41,7 @@ export async function executeSeisaku(input: {
       attemptNumber: 1,
       input: renderSeisakuPrompt(parsed.value),
       maxOutputTokens: SEISAKU_MAX_OUTPUT_TOKENS,
+      outputSchema: SEISAKU_OUTPUT_SCHEMA,
     });
   } catch {
     return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };

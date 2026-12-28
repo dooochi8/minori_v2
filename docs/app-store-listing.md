@@ -50,7 +50,7 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 
 | ポリシーの箇所 | 書いてあること | コードの実際 |
 |---|---|---|
-| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-18 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic` と `gemini`（画像だけ）で、どちらも開発環境だけ。本番で動く Provider は1つもなく、Claude につなぐ Provider もない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
+| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-28 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic`・`gemini`（画像だけ）・`claude`（文章だけ）で、どれも開発環境だけ。本番で動く Provider は1つもない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
 | 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は HIRANO-817 より前の Session に値が残っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
 | 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
 | 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。Session にも新しい IP は入らない（HIRANO-817）が、登録の回数制限は送信元 IP のハッシュを持つので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
@@ -171,7 +171,7 @@ pnpm store:screenshots --device ipad-13   # 1端末だけ
 
 ### 掲載に使う前に
 
-- **ぬりえの画像は白紙になる。** 合成 Provider の画像は無地なので、掲載にはそのままでは使えない。開発環境の画像生成を通す `pnpm store:screenshots --ai-env` で撮り直すか、ぬりえの写真を外す。`--ai-env` は `launch --ai-env` と同じで、`AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG` と画像生成の鍵が要る。`gemini` は画像しか作らないので、`AI_FEATURE_CONFIG` で mail と geki を `synthetic` に当てる（[Cloudflare の開発環境](cloudflare-development.md) の「AI生成の受付と実行」）。`--ai-env` での撮影はクラウド環境に鍵がないため試していない。
+- **ぬりえの画像は白紙になる。** 合成 Provider の画像は無地なので、掲載にはそのままでは使えない。開発環境の画像生成を通す `pnpm store:screenshots --ai-env` で撮り直すか、ぬりえの写真を外す。`--ai-env` は `launch --ai-env` と同じで、`AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG` と画像生成の鍵が要る。`gemini` は画像しか作らないので、`AI_FEATURE_CONFIG` で mail と geki を `synthetic` か `claude` に当てる（[Cloudflare の開発環境](cloudflare-development.md) の「AI生成の受付と実行」）。`--ai-env` での撮影はクラウド環境に鍵がないため試していない。
 - **状態バーがない。** ブラウザで撮るので、時計・電池の状態バーと安全領域の余白がない。Apple は状態バーを必須にしていない。実機と同じ見た目が要るなら、本人の Mac の Simulator（iPhone 17 Pro Max、iPad Pro 13インチ）で `xcrun simctl io booted screenshot <ファイル>` で撮る。この2機種の画面の画素は上の表と同じ枠に入るが、透過の有無は Simulator では確かめていない。
 - **AI結果の日付の欄が `mm/dd/yyyy` と出る。** Chromium の日付入力の表示で、iPhone・iPad の WebView では見た目が違う。気になるならこの写真だけ Simulator で撮る。
 - **ホームに「生成の準備中のAppがあります」が出る。** 「minori AI」が準備中のため。申請する build の状態のまま撮る。

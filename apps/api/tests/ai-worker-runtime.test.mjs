@@ -22,7 +22,7 @@ test("機能ごとに要るキーの事業者は、設定画面とホームが�
     const keyProvider = resolve(providerId, featureId)?.keyProvider ?? null;
     return keyProvider === null ? [] : [[featureId, keyProvider]];
   }));
-  assert.deepEqual(keyed.map(([featureId]) => featureId).sort(), ["illust", "nurie"]);
+  assert.deepEqual(keyed.map(([featureId]) => featureId).sort(), [...WORKER_FEATURE_IDS].sort());
   assert.deepEqual(keyed, keyed.map(([featureId]) => [featureId, FEATURE_AI_KEY_PROVIDERS[featureId]]));
   assert.ok(WORKER_FEATURE_IDS.every((featureId) => FEATURE_AI_KEY_PROVIDERS[featureId] !== null));
 });

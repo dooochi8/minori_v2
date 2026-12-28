@@ -12,7 +12,7 @@
 | [ADR-051](ADR-051-migrations.md) | 方針承認／D1実証待ち | Drizzle Migration正本 |
 | [ADR-052](ADR-052-ai-execution-cost.md) | 方針承認／永続実行方式検証待ち | Run・Attempt・Quota・SSE |
 | [ADR-053](ADR-053-deployment-completion.md) | 完了範囲承認／配布未実施 | Cloudflare仮URL・TestFlight |
-| [ADR-054](ADR-054-organization-ai-keys.md) | 方針承認／保存と登録の API（HIRANO-810）と受付・実行の切り替え（HIRANO-812）と設定画面・案内（HIRANO-811）は実装済み、Claude の呼び出し（HIRANO-813）と月の線（HIRANO-814）は未実装 | 園ごとの API キーの保存・状態・実行時の読み方 |
+| [ADR-054](ADR-054-organization-ai-keys.md) | 方針承認／保存と登録の API（HIRANO-810）と受付・実行の切り替え（HIRANO-812）と設定画面・案内（HIRANO-811）と Claude の呼び出し（HIRANO-813）は実装済み、月の線（HIRANO-814）は未実装 | 園ごとの API キーの保存・状態・実行時の読み方 |
 
 旧版ADR-001〜049の番号は再利用しない。旧決定の要約と最新上書きは00のQ索引へ移し、本版の規範本文を正本にする。
 

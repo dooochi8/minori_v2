@@ -93,7 +93,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 | 対象 | 本番で動かない理由 | 確かめ方 |
 |---|---|---|
 | 確認メールを D1 に書く試験用の入口（`src/test-entry.ts`） | 試験用の `wrangler.test.jsonc` だけが使う。本番の検査は入口が `src/index.ts` でなければ止める | `tests/cloudflare-dev.test.mjs` |
-| 合成 Provider（`synthetic`） | `APP_ENV=development` のときだけ登録される（`apps/api/src/domain/ai/worker-providers.ts`）。今は Gemini も同じで、本番の AI 受付はすべて閉じる。本番で開けるのは HIRANO-610 | `apps/api/tests/ai-worker-runtime.test.mjs` |
+| 合成 Provider（`synthetic`） | `APP_ENV=development` のときだけ登録される（`apps/api/src/domain/ai/worker-providers.ts`）。今は Gemini と Claude も同じで、本番の AI 受付はすべて閉じる。本番で開けるのは HIRANO-610 | `apps/api/tests/ai-worker-runtime.test.mjs` |
 | 開発ビルド限定の画面（`/ai/shared-form`） | `build:web` の本番ビルドから外れる | `node scripts/check-production-routes.mjs` |
 | 開発の Web オリジン（`http://localhost:5173`）からの認証 | `AUTH_TRUSTED_ORIGIN` を信頼するのは `APP_ENV=development` のときだけ | `apps/api/tests/registration.test.mjs` |
 

@@ -76,7 +76,7 @@ test("T-KEY-01 事業者へは決まった宛先に GET で送り、キーはヘ
   assert.deepEqual(calls.map(({ signal, ...call }) => ({ ...call, limited: signal instanceof AbortSignal })), [
     {
       url: "https://api.anthropic.com/v1/models?limit=1", method: "GET", redirect: "manual", limited: true,
-      headers: { "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
+      headers: { "x-api-key": API_KEY, "anthropic-version": "2026-10-21" },
     },
     {
       url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", method: "GET", redirect: "manual", limited: true,

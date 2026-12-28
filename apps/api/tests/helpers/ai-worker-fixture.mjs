@@ -59,7 +59,8 @@ export function stubFetch(t, handler) {
   const requests = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    requests.push({ url: String(url), method: init?.method, key: new Headers(init?.headers).get("x-goog-api-key"), body: init?.body });
+    const headers = new Headers(init?.headers);
+    requests.push({ url: String(url), method: init?.method, key: headers.get("x-goog-api-key") ?? headers.get("x-api-key"), body: init?.body });
     return handler(url, init);
   };
   t.after(() => { globalThis.fetch = originalFetch; });

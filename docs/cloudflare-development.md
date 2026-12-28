@@ -126,18 +126,19 @@ deployしたWorkerは、次の2つがそろって正しいときだけAI生成�
 | `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`geki`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
 | `AI_FEATURE_CONFIG` | 機能ごとの受付設定のJSON文字列。キーは機能、値は`providerId`・`modelId`・`userCreditUnit`・`reservedUserCredits`・`reservedProviderCostJpyMicros`・`userCreditLimit`・`providerCostJpyMicrosLimit`の7項目ちょうど。公開する機能はすべて設定が要る |
 
-Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`APP_ENV=development`のときだけ使える。
+Providerは`providerId`で選ぶ。今あるのは次の3つで、どれも`APP_ENV=development`のときだけ使える。
 
 | `providerId` | 使える機能 | 中身 |
 |---|---|---|
 | `synthetic` | 6機能すべて | 外部へ通信せず課金もしない。テキスト4機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
 | `gemini` | `nurie`・`illust` | 実際の Gemini API を、園が登録したキーで呼ぶ。園のキーが未登録・要確認なら受付を403 `ORGANIZATION_AI_KEY_UNAVAILABLE` で断る。`AI_KEY_ENCRYPTION_KEY_V<版>` が使えない間は503で断る。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
+| `claude` | `mail`・`seisaku`・`youroku`・`geki` | 実際の Claude API を、園が登録したキーで呼ぶ。`modelId` は `claude-opus-5-6`・`claude-sonnet-5-6`・`claude-haiku-5-5` のどれか。キーの扱いと実 API の条件は `gemini` と同じ |
 
-テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）はあるが、`providerId: gemini` でテキスト機能を受け付ける配線と原価見積もりはまだない。
+`claude` の契約と原価は `docs/verification/hirano813-claude-text-adapter.md`。テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）は、`providerId: gemini` でテキスト機能を受け付ける配線がまだない。
 
 `nurie`・`illust`の設定は、`modelId`を`gemini-3.1-flash-image`、`userCreditUnit`を`image_credit`、`reservedUserCredits`を`1`にする（contracts の`IMAGE_GENERATION_POLICY`）。テキスト機能に`image_credit`は使えない。成功1回で画像クレジットを1つ消費し、再生成は別のRunになる。画像はR2の`FILES`へ保存するため、`FILES`がないWorkerでは画像の機能を設定に入れると全機能が閉じる。
 
-各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
+各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。`claude` の見積もりは、モデルと機能の出力上限で変わる（Claude Sonnet 5.6 の mail は 31,426,650、geki は 43,253,850 JPY micros）。精算では、応答が返す実際のトークン数で計算し直す。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
 
 全園共通の AI のキーは無い（CR-027、HIRANO-812）。以前の手順で開発環境に入れた Worker Secret `GEMINI_API_KEY` は読まれないので、残っていれば次で消す（本人の操作）：
 
