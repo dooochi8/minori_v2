@@ -33,14 +33,6 @@
       "apps/api/src/domain/tenancy/organization-service.ts#validVersion"
     ],
     [
-      "apps/api/src/domain/ai/claude-text-adapter.ts#isTokenCount",
-      "apps/api/src/domain/ops/overview-service.ts#validTimestamp",
-      "apps/api/src/domain/tenancy/management-read-service.ts#validTimestamp",
-      "packages/contracts/src/ops.ts#isCount",
-      "packages/contracts/src/retention.ts#isCount",
-      "packages/contracts/src/usage.ts#amount"
-    ],
-    [
       "apps/api/src/domain/ai/dispatch-worker.ts#PROVIDER_REQUEST_ID_PATTERN",
       "apps/api/src/domain/ai/persistence-private.ts#PROVIDER_REQUEST_ID_PATTERN",
       "apps/api/src/domain/ai/provider.ts#PROVIDER_REQUEST_ID_PATTERN",
@@ -132,15 +124,15 @@
       "packages/features/src/offline/offline-draft.ts#isPlainRecord（式）"
     ],
     [
-      "apps/api/src/domain/ai/persistence-private.ts#isAuthorizationGuardFailure",
-      "apps/api/src/domain/content/text-documents.ts#モジュール（式）",
-      "apps/api/src/domain/tenancy/membership-service.ts#changeMembershipRole（式）",
-      "apps/api/src/domain/tenancy/membership-service.ts#exitMembership（式）"
-    ],
-    [
       "apps/api/src/domain/content/text-documents.ts#モジュール（式）",
       "apps/api/src/domain/content/text-documents.ts#モジュール（式）~2",
       "apps/api/src/domain/retention/conversation-retention.ts#retentionExpiry"
+    ],
+    [
+      "apps/api/src/domain/content/text-documents.ts#モジュール（式）",
+      "apps/api/src/domain/tenancy/guarded-commit.ts#isAuthorizationGuardFailure",
+      "apps/api/src/domain/tenancy/membership-service.ts#changeMembershipRole（式）",
+      "apps/api/src/domain/tenancy/membership-service.ts#exitMembership（式）"
     ],
     [
       "apps/api/src/domain/files/idempotency.ts#isIdentifier",
@@ -170,6 +162,18 @@
       "apps/api/src/domain/tenancy/policy.ts#isIdentifier"
     ],
     [
+      "apps/api/src/domain/ops/overview-service.ts#validTimestamp",
+      "apps/api/src/domain/quota-grants/store.ts#epochToIso（式）",
+      "apps/api/src/domain/tenancy/management-read-service.ts#validTimestamp",
+      "packages/contracts/src/integer.ts#isNonNegativeInteger",
+      "packages/contracts/src/ops.ts#isCount",
+      "packages/contracts/src/retention.ts#isCount",
+      "packages/contracts/src/usage.ts#amount",
+      "packages/features/src/offline/indexeddb-offline-draft-store.ts#activeUserMarkerFrom（式）",
+      "packages/features/src/offline/indexeddb-offline-draft-store.ts#activeUserMarkerFrom（式）~2",
+      "packages/features/src/offline/indexeddb-offline-draft-store.ts#generationFrom（式）"
+    ],
+    [
       "apps/api/src/domain/tenancy/input-validation.ts#hasControlCharacter",
       "apps/api/src/transport/tenancy/invitation-router.ts#hasControlCharacter"
     ],
@@ -180,6 +184,11 @@
     [
       "apps/api/src/domain/tenancy/invitation-service.ts#validToken",
       "apps/api/src/transport/tenancy/invitation-router.ts#isToken"
+    ],
+    [
+      "apps/api/src/domain/tenancy/management-read-service.ts#validFieldLength（式）",
+      "apps/api/src/transport/content/router.ts#positive（式）",
+      "packages/contracts/src/integer.ts#isPositiveInteger"
     ],
     [
       "apps/api/src/domain/tenancy/management-read-service.ts#validInvitationRole",
@@ -537,10 +546,6 @@
     [
       "apps/client/app/routes/invitation.tsx#IDENTIFIER_PATTERN",
       "packages/contracts/src/run-history.ts#RUN_ID_PATTERN"
-    ],
-    [
-      "apps/client/app/routes/ops.tsx#refresh",
-      "apps/client/app/routes/usage.tsx#refresh"
     ],
     [
       "apps/client/app/seisaku-compose/generation-model.ts#seisakuDraftError",

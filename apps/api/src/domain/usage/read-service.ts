@@ -12,6 +12,7 @@ import {
   type ManagementReadFailureReason,
   type ManagementVerifiedSession,
 } from "../tenancy/management-read-service.js";
+import { costAttention, imageReservationJpy, readMonthlyCost, type CostStoppedReservations } from "./cost-lines.js";
 import { currentJstMonthlyPeriod } from "./index.js";
 import { grantedProviderCost, readGrantedCreditsByFeature } from "../quota-grants/store.js";
 import { systemClock } from "../../platform/clock.js";
@@ -34,12 +35,13 @@ export async function readOrganizationUsage(
   database: D1Database,
   session: ManagementVerifiedSession,
   organizationId: string,
+  reservations: CostStoppedReservations,
   nowEpochMs = systemClock.epochMs(),
 ): Promise<ReadUsageResult> {
   const denied = await checkManagementReadAccess(database, session, organizationId, nowEpochMs);
   if (denied !== null) return { ok: false, reason: denied };
   const period = currentJstMonthlyPeriod(nowEpochMs);
-  const [result, grantedCredits] = await Promise.all([
+  const [result, grantedCredits, monthlyCost] = await Promise.all([
     database.prepare(
       `SELECT CASE WHEN user_id IS NULL THEN NULL ELSE substr(user_id, 1, 129) END AS user_id,
               substr(feature_id, 1, 129) AS feature_id,
@@ -51,6 +53,7 @@ export async function readOrganizationUsage(
         LIMIT ${USAGE_BALANCE_MAX_ITEMS + 1}`,
     ).bind(organizationId, period.key).all<BalanceRow>(),
     readGrantedCreditsByFeature(database, organizationId, nowEpochMs),
+    readMonthlyCost(database, { organizationId, periodKey: period.key }),
   ]);
   if (!result.success || result.results.length > USAGE_BALANCE_MAX_ITEMS || grantedCredits === null) {
     return { ok: false, reason: "state_invalid" };
@@ -100,6 +103,12 @@ export async function readOrganizationUsage(
     estimated_cost_jpy_micros: cost,
     unsettled_reservation_jpy_micros: held,
     balances,
+    cost_lines: {
+      ...monthlyCost.lines,
+      version: monthlyCost.version,
+      reached: costAttention(monthlyCost, reservations).reached,
+      image_reservation_jpy: imageReservationJpy(reservations),
+    },
   };
   if (!isOrganizationUsage(usage)) return { ok: false, reason: "state_invalid" };
   // A revocation while fetching must discard the data rather than publish it.

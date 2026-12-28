@@ -608,6 +608,16 @@ async function apiSessionLimits() {
   return import(pathToFileURL(path.join(repositoryRoot, "apps/api/dist/auth.js")).href);
 }
 
+async function monthlyAiCostStatements(garden, yen) {
+  const { currentJstMonthlyPeriod } = await import(pathToFileURL(path.join(repositoryRoot, "apps/api/dist/domain/usage/index.js")).href);
+  const id = sqlString(`drive-monthly-ai-cost:${garden.organizationId}`);
+  const now = sqlString(new Date().toISOString());
+  return [
+    `DELETE FROM quota_balances WHERE id = ${id};`,
+    `INSERT INTO quota_balances (id, organization_id, user_id, user_scope_key, feature_id, period_key, unit, limit_amount, held_amount, consumed_amount, created_at, updated_at) VALUES (${id}, ${sqlString(garden.organizationId)}, NULL, 'null', 'seisaku', ${sqlString(currentJstMonthlyPeriod(Date.now()).key)}, 'provider_cost_jpy_micros', 1000000000000, 0, ${yen * 1_000_000}, ${now}, ${now});`,
+  ];
+}
+
 export function scenarioD1Helpers(run) {
   return {
     joinGarden: (member, gardenOptions) => addGarden(run, member.email, gardenOptions),
@@ -620,6 +630,7 @@ export function scenarioD1Helpers(run) {
     },
     expireInvitations: (recipient, garden) => executeLocalD1(run, [invitationExpiryStatement({ email: normalizeEmail(recipient.email), organizationId: garden.organizationId })]),
     failAiKey: (garden, provider, { kind, status }) => executeLocalD1(run, [`UPDATE organization_ai_credentials SET status = ${sqlString(status)}, state_version = state_version + 1, last_failure_kind = ${sqlString(kind)}, last_failure_at_ms = ${Date.now()} WHERE organization_id = ${sqlString(garden.organizationId)} AND provider = ${sqlString(provider)};`]),
+    setMonthlyAiCost: async (garden, yen) => executeLocalD1(run, await monthlyAiCostStatements(garden, yen)),
     feedbackRows: async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0],
   };
 }

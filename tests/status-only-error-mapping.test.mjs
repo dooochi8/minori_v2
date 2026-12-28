@@ -10,7 +10,6 @@ const REVIEWED_STATUS_ONLY = {
   "apps/client/app/ai-results/model.ts": { "status-branch:409": { count: 1, reason: "events の 409 は CURSOR_OUT_OF_RANGE と CURSOR_TOO_OLD で、どちらも読み直しにする" } },
   "apps/client/app/image-generation/model.ts": {
     "status-branch:409": { count: 1, reason: "受付の 409 は IDEMPOTENCY_CONFLICT だけ" },
-    "status-branch:429": { count: 1, reason: "受付の 429 は QUOTA_EXCEEDED だけ" },
   },
   "apps/client/app/invitations/accept.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },
   "apps/client/app/invitations/model.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },

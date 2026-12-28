@@ -1,7 +1,7 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_COST_STOPPED_CODE } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
-import { selectGarden, type GardenFeatureStop, type GardenState } from "../garden-model.js";
+import { selectGarden, type GardenGenerationStop, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
@@ -11,15 +11,17 @@ import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.
 import { runGenerationSignal, type GenerationSignal } from "../generation-done.js";
 
 export type ImageFeatureId = "nurie" | "illust";
+export type ImageGardenStop = Exclude<GardenGenerationStop, "suspended">;
+export type RefusedGardenStop = Exclude<ImageGardenStop, "stop_line_below_one_image">;
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenFeatureStop | "consent_required" | "error";
+export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenGenerationStop | "consent_required" | "error";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
   | Readonly<{ kind: "loading"; runId: string }>
   | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean }>
   | Readonly<{ kind: "unknown"; runId: string | null }>
-  | Readonly<{ kind: "failed"; cause: "ai_key_unavailable" | "other"; message: string }>;
+  | Readonly<{ kind: "failed"; cause: RefusedGardenStop | "other"; message: string }>;
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
 
@@ -68,7 +70,7 @@ export function imageGenerationAction(state: ImageGenerationState, runId: string
   return null;
 }
 
-export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId, stop: GardenFeatureStop | null): ImageAvailability {
+export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId, stop: GardenGenerationStop | null): ImageAvailability {
   if (stop === "suspended") return stop;
   if (features.kind === "loading") return "loading";
   if (retrying) return "retrying";
@@ -77,7 +79,7 @@ export function imageAvailability(features: FeatureAvailability, retrying: boole
   return features.available.has(featureId) ? stop ?? "available" : "unavailable";
 }
 
-export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | GardenFeatureStop | "consent_required" | "error" | "regenerate" | "submit";
+export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | GardenGenerationStop | "consent_required" | "error" | "regenerate" | "submit";
 
 export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
   if (state.busy) return "busy";
@@ -89,6 +91,8 @@ export function imageGenerationSituation(state: Readonly<{ busy: boolean; runChe
     case "unavailable":
     case "suspended":
     case "ai_key_unavailable":
+    case "cost_stopped":
+    case "stop_line_below_one_image":
     case "consent_required":
     case "error":
       return state.availability;
@@ -102,8 +106,18 @@ export type ImageSubmission =
   | Readonly<{ kind: "unknown" }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" }>
-  | Readonly<{ kind: "ai_key_unavailable" }>
+  | Readonly<{ kind: "garden_stopped"; stop: RefusedGardenStop }>
   | Readonly<{ kind: "rejected"; message: string }>;
+
+function submissionForForbiddenCode(code: string | null): ImageSubmission {
+  if (isConsentRequiredCode(code)) return { kind: "consent_required" };
+  switch (code) {
+    case ORGANIZATION_AI_KEY_UNAVAILABLE_CODE: return { kind: "garden_stopped", stop: "ai_key_unavailable" };
+    case AI_FEATURE_SUSPENDED_CODE: return { kind: "rejected", message: AI_FEATURE_SUSPENDED_MESSAGE };
+    case EXTERNAL_AI_CONSENT_REQUIRED_CODE: return { kind: "rejected", message: `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}画面を開き直して許可してから、もう一度お試しください。` };
+    default: return { kind: "rejected", message: "この園では画像を生成できません。所属と権限を確認してください。" };
+  }
+}
 
 export async function submitImageRun(options: {
   readonly request: AiRunRequest;
@@ -137,14 +151,13 @@ export async function submitImageRun(options: {
       return { kind: "accepted", runId: receipt.run_id };
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
-    const rejectionCode = response.status === 403 ? await readRejectionCode(response, limits) : null;
-    if (isConsentRequiredCode(rejectionCode)) return { kind: "consent_required" };
-    if (rejectionCode === ORGANIZATION_AI_KEY_UNAVAILABLE_CODE) return { kind: "ai_key_unavailable" };
-    const message = response.status === 429 ? "利用上限に達しました。時間をおいてお試しください。"
-      : rejectionCode === AI_FEATURE_SUSPENDED_CODE ? AI_FEATURE_SUSPENDED_MESSAGE
-      : rejectionCode === EXTERNAL_AI_CONSENT_REQUIRED_CODE ? `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}画面を開き直して許可してから、もう一度お試しください。`
-      : response.status === 403 ? "この園では画像を生成できません。所属と権限を確認してください。"
-      : response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
+    if (response.status === 403) return submissionForForbiddenCode(await readRejectionCode(response, limits));
+    if (response.status === 429) {
+      return await readRejectionCode(response, limits) === ORGANIZATION_COST_STOPPED_CODE
+        ? { kind: "garden_stopped", stop: "cost_stopped" }
+        : { kind: "rejected", message: "利用上限に達しました。時間をおいてお試しください。" };
+    }
+    const message = response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
       : "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。";
     return { kind: "rejected", message };
   } catch {

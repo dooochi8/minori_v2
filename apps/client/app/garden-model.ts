@@ -1,4 +1,12 @@
-import { isCore6FeatureId, isOrganizationAiKeyAttention, type Core6FeatureId, type OrganizationAiKeyAttention } from "@minori/contracts";
+import {
+  isCore6FeatureId,
+  isOneOf,
+  isOrganizationAiKeyAttention,
+  isOrganizationCostAttention,
+  type Core6FeatureId,
+  type OrganizationAiKeyAttention,
+  type OrganizationCostAttention,
+} from "@minori/contracts";
 
 import { readBoundedJson } from "./bounded-json.js";
 
@@ -20,6 +28,7 @@ export interface GardenSummary {
   readonly role: GardenRole;
   readonly suspendedFeatureIds: readonly Core6FeatureId[];
   readonly aiKeys: OrganizationAiKeyAttention;
+  readonly aiCost: OrganizationCostAttention;
 }
 
 export interface ParsedGardenResponse {
@@ -91,14 +100,28 @@ export function gardenFeatureStop(garden: GardenSummary | undefined, featureId: 
   return garden?.aiKeys.blockedFeatureIds.includes(featureId) ? "ai_key_unavailable" : null;
 }
 
+export type GardenGenerationStop = GardenFeatureStop | "cost_stopped" | "stop_line_below_one_image";
+
+export function gardenGenerationStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): GardenGenerationStop | null {
+  return gardenFeatureStop(garden, featureId) ?? gardenCostStop(garden, featureId);
+}
+
+function gardenCostStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): "cost_stopped" | "stop_line_below_one_image" | null {
+  if (garden === undefined || !isOneOf(garden.aiCost.stoppedFeatureIds, featureId)) return null;
+  return garden.aiCost.stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
+}
+
 export type GardenRecheck = "updated" | "kept";
 
-export type AiKeyBlock = "register" | "ask_owner";
+export interface GenerationBlock {
+  readonly stop: Exclude<GardenGenerationStop, "suspended">;
+  readonly reader: "owner" | "staff";
+}
 
-export function selectedAiKeyBlock(state: GardenState, featureId: Core6FeatureId): AiKeyBlock | null {
+export function selectedGenerationBlock(state: GardenState, featureId: Core6FeatureId): GenerationBlock | null {
   const garden = selectedGarden(state);
-  if (gardenFeatureStop(garden, featureId) !== "ai_key_unavailable") return null;
-  return garden?.role === "owner" ? "register" : "ask_owner";
+  const stop = gardenGenerationStop(garden, featureId);
+  return stop === null || stop === "suspended" ? null : { stop, reader: garden?.role === "owner" ? "owner" : "staff" };
 }
 
 export const GARDEN_FETCH_ERROR_MESSAGE =
@@ -129,7 +152,8 @@ export function isGardenSummary(value: unknown): value is GardenSummary {
     isNonEmptyIdentifier(candidate.slug, GARDEN_SLUG_MAX_LENGTH) &&
     isGardenRole(candidate.role) &&
     isSuspendedFeatureIds(candidate.suspendedFeatureIds) &&
-    isOrganizationAiKeyAttention(candidate.aiKeys)
+    isOrganizationAiKeyAttention(candidate.aiKeys) &&
+    isOrganizationCostAttention(candidate.aiCost)
   );
 }
 

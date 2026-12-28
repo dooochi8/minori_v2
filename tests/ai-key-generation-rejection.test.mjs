@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
-import { ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "../packages/contracts/dist/index.js";
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_COST_STOPPED_MESSAGE } from "../packages/contracts/dist/index.js";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -14,16 +14,17 @@ const { useTextGeneration } = await import("../apps/client/dist/types/app/text-g
 const { useImageGeneration } = await import("../apps/client/dist/types/app/image-generation/hooks.js");
 
 const SCOPE = { organizationId: "garden-1", userId: "user-1" };
-const ORGANIZATIONS = { userId: SCOPE.userId, organizations: [{ id: SCOPE.organizationId, name: "ひまわり園", slug: "himawari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }] };
+const ORGANIZATIONS = { userId: SCOPE.userId, organizations: [{ id: SCOPE.organizationId, name: "ひまわり園", slug: "himawari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] };
 const KEY_REFUSED = () => Response.json({ code: ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE }, { status: 403 });
 const OTHER_REFUSED = () => Response.json({ code: "ORGANIZATION_FORBIDDEN", message: "この園を利用できません。" }, { status: 403 });
 
+const COST_REFUSED = () => Response.json({ code: ORGANIZATION_COST_STOPPED_CODE, message: ORGANIZATION_COST_STOPPED_MESSAGE }, { status: 429 });
 const QUOTA_REFUSED = () => Response.json({ code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" }, { status: 429 });
 const published = (featureId) => Response.json([{ id: featureId, name: featureId, available: true, ui_type: "form" }]);
 
 const GENERATIONS = {
   mail: { useGeneration: useTextGeneration, refusal: (state) => state.submission?.cause ?? null },
-  nurie: { useGeneration: useImageGeneration, refusal: (state) => state.kind === "failed" ? "ai_key_unavailable" : null },
+  nurie: { useGeneration: useImageGeneration, refusal: (state) => state.kind === "failed" && state.cause !== "other" ? state.cause : null },
 };
 
 async function openGeneration(featureId, answerRun, { initialStop = null, listed = published } = {}) {
@@ -32,7 +33,7 @@ async function openGeneration(featureId, answerRun, { initialStop = null, listed
   const observe = (next) => Object.assign(seen, next);
   function Screen() {
     const [gardenStop, setGardenStop] = useState(initialStop);
-    const generation = useGeneration({ ...SCOPE, featureId, gardenStop, onAiKeyUnavailable: () => { observe({ rechecks: seen.rechecks + 1 }); } });
+    const generation = useGeneration({ ...SCOPE, featureId, gardenStop, onGardenStopped: () => { observe({ rechecks: seen.rechecks + 1 }); } });
     observe({ generation, setGardenStop });
     return null;
   }
@@ -95,6 +96,24 @@ for (const [featureId, { refusal }] of Object.entries(GENERATIONS)) {
     });
   }
 }
+
+test("nurie: 止める額に達したと断られたら園の状態を取り直し、理由を出し、止める額が上がったら断りの表示を消す", async () => {
+  const { seen, stop, unmount } = await openGeneration("nurie", COST_REFUSED);
+  try {
+    await act(async () => { await seen.generation.submit({ theme: "ライオン" }); });
+    assert.ok(await waitUntil(() => seen.generation.state.kind === "failed"), JSON.stringify(seen.generation.state));
+    assert.deepEqual(seen.generation.state, { kind: "failed", cause: "cost_stopped", message: ORGANIZATION_COST_STOPPED_MESSAGE });
+    assert.equal(seen.rechecks, 1);
+    await stop("cost_stopped");
+    assert.equal(seen.generation.availability, "cost_stopped");
+    assert.equal(seen.generation.state.cause, "cost_stopped");
+    await stop(null);
+    assert.equal(seen.generation.state.kind, "idle");
+    assert.equal(seen.generation.availability, "available");
+  } finally {
+    unmount();
+  }
+});
 
 test("mail: 開いたときに機能一覧を取れなくても、園のキーが使えるようになったら取り直す", async () => {
   const asked = [];

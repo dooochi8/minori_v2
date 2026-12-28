@@ -103,7 +103,7 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
 }
-type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly gardenStop: GardenFeatureStop | null; readonly onAiKeyUnavailable: () => void; readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
+type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly gardenStop: GardenFeatureStop | null; readonly onGardenStopped: () => void; readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
 export function useTextGeneration<F extends TextFeatureId>(options: TextGenerationOptions<F>) {
   const [params, setParams] = useSearchParams();
   const latestSetParams = useLatest(setParams);
@@ -137,7 +137,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useLatest(options.onUnauthorized);
   const runError = useLatest(options.onRunError);
-  const aiKeyUnavailable = useLatest(options.onAiKeyUnavailable);
+  const gardenStopped = useLatest(options.onGardenStopped);
   const state: TextRunState<F> = record.selection === selection ? record.value : { kind: "loading", ...(selection.target === null ? {} : { target: selection.target }) };
 
   const apply = useCallback((selected: Selection, value: TextRunState<F>) => {
@@ -286,7 +286,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
         if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
         if (error instanceof TextAcceptanceRejectedError) {
           const { reason } = error;
-          if (reason === "ai_key_unavailable") aiKeyUnavailable.current();
+          if (reason === "ai_key_unavailable") gardenStopped.current();
           return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
         }
         const reason = error instanceof TextClientError ? error.code : "unavailable";

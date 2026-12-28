@@ -8,9 +8,9 @@ import {
   type AiKeyStatus,
 } from "@minori/contracts";
 
-import { isAuthorizationGuardFailure } from "../ai/persistence-private.js";
 import { changedRows, prepareSql, sql, type SqlFragment } from "../retention/sql.js";
-import { actorIsOwner, type AiKeyActor } from "./actor.js";
+import { commitWhen } from "../tenancy/guarded-commit.js";
+import { actorIsOwner, type OrganizationActor } from "../tenancy/organization-actor.js";
 import type { AiKeyIdentity, SealedAiKey } from "./encryption.js";
 
 export interface StoredAiKey {
@@ -158,24 +158,6 @@ function auditStatement(database: D1Database, entry: AiKeyAuditEntry, condition:
     FROM organization_ai_credentials WHERE id = ${entry.credentialId} AND ${condition}`);
 }
 
-async function commitWhen<Row>(
-  database: D1Database,
-  condition: SqlFragment,
-  writes: readonly D1PreparedStatement[],
-): Promise<readonly D1Result<Row>[] | null> {
-  const guardId = crypto.randomUUID();
-  try {
-    return await database.batch<Row>([
-      prepareSql(database, sql`INSERT INTO tenant_transaction_guards (id, assertion) SELECT ${guardId}, CASE WHEN ${condition} THEN 1 ELSE 0 END`),
-      prepareSql(database, sql`DELETE FROM tenant_transaction_guards WHERE id = ${guardId}`),
-      ...writes,
-    ]);
-  } catch (error) {
-    if (isAuthorizationGuardFailure(error)) return null;
-    throw error;
-  }
-}
-
 async function commitThenRead(
   database: D1Database,
   condition: SqlFragment,
@@ -204,7 +186,7 @@ function slotHolds(slot: AiKeySlot, expected: AiKeyVersion | null): SqlFragment 
 }
 
 export interface AiKeyRegistration {
-  readonly actor: AiKeyActor;
+  readonly actor: OrganizationActor;
   readonly provider: AiKeyProvider;
   readonly expected: AiKeyVersion | null;
   readonly credentialId: string;
@@ -228,7 +210,7 @@ export function commitAiKeyRegistration(database: D1Database, registration: AiKe
 }
 
 export interface AiKeyRecheck {
-  readonly actor: AiKeyActor;
+  readonly actor: OrganizationActor;
   readonly provider: AiKeyProvider;
   readonly expected: AiKeyVersion;
   readonly outcome: "confirmed" | "rejected";
@@ -248,7 +230,7 @@ export function commitAiKeyRecheck(database: D1Database, recheck: AiKeyRecheck):
 }
 
 export interface AiKeyDeletion {
-  readonly actor: AiKeyActor;
+  readonly actor: OrganizationActor;
   readonly provider: AiKeyProvider;
   readonly credentialId: string;
   readonly nowEpochMs: number;

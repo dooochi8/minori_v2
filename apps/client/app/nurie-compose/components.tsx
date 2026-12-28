@@ -8,9 +8,9 @@ import { imageGenerationSituation } from "../image-generation/model";
 
 import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH, type NurieInputField } from "@minori/contracts";
 
-import { GardenAiKeyBlock } from "../ai-keys/garden-block";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
-import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
+import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -47,8 +47,8 @@ export function NurieComposeForm({
     back: () => setCheck((current) => reduceNurieCheck(current, { type: "back" })),
   });
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
-    gardenStop: gardenFeatureStop(selectedGarden(gardenState), "nurie"),
-    onAiKeyUnavailable: onRecheckGardens,
+    gardenStop: gardenGenerationStop(selectedGarden(gardenState), "nurie"),
+    onGardenStopped: onRecheckGardens,
     ...(onUnauthorized ? { onUnauthorized } : {}) });
   const canRegenerate = generation.action === "regenerate";
   const needsRefresh = generation.state.kind === "failed" && generation.runId !== null;
@@ -77,7 +77,7 @@ export function NurieComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <GardenAiKeyBlock gardenState={gardenState} featureId="nurie" onRecheck={onRecheckGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="nurie" onRecheck={onRecheckGardens} />
       <div className="compose-layout">
         <form className="compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
           <ImageAvailabilityNotice featureId="nurie" availability={generation.availability} onRetry={generation.refreshAvailability} />

@@ -142,7 +142,7 @@ test("設定画面のカード「サポート」は /support へのリンクを�
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const { renderSignedInRoute } = await import("./helpers/garden-route.mjs");
   const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
-  const gardens = { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "himawari", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }] };
+  const gardens = { userId: "user-1", organizations: [{ id: "garden-1", name: "ひまわり園", slug: "himawari", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] };
   const supportCard = (container) => findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === "support-settings-title")[0];
   const screen = await renderSignedInRoute(Settings, "/settings", gardens, (container) => supportCard(container) !== undefined);
   try {

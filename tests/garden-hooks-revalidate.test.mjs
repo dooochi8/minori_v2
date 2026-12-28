@@ -14,7 +14,7 @@ const { gardenSelection } = await import("../apps/client/dist/types/app/garden-s
 const USER = "user-revalidate";
 const gardensBody = (role) => ({
   userId: USER,
-  organizations: [{ id: "garden-a", name: "garden-a", slug: "garden-a", role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } }],
+  organizations: [{ id: "garden-a", name: "garden-a", slug: "garden-a", role, suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }],
 });
 const ok = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 

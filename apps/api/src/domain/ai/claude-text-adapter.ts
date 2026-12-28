@@ -1,4 +1,4 @@
-import { isRecord } from "@minori/contracts";
+import { isNonNegativeInteger, isRecord } from "@minori/contracts";
 
 import { anthropicHeaders } from "../ai-keys/anthropic-api.js";
 import type { ProviderApiKey } from "../ai-keys/encryption.js";
@@ -46,15 +46,11 @@ export function claudeRequestBody(modelId: string, request: ProviderRequest): Cl
   };
 }
 
-function isTokenCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function decodeUsage(value: unknown): { readonly usage?: ProviderTokenUsage } {
   if (!isRecord(value)) return {};
   const { input_tokens: inputTokens, output_tokens: outputTokens, cache_creation_input_tokens: cacheWrites, cache_read_input_tokens: cacheReads } = value;
   const usesCache = [cacheWrites, cacheReads].some((tokens) => tokens !== undefined && tokens !== null && tokens !== 0);
-  if (!isTokenCount(inputTokens) || !isTokenCount(outputTokens) || usesCache) return {};
+  if (!isNonNegativeInteger(inputTokens) || !isNonNegativeInteger(outputTokens) || usesCache) return {};
   return { usage: { inputTokens, outputTokens, regionalRate: value.inference_geo !== "global" } };
 }
 

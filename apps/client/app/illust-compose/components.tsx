@@ -7,9 +7,9 @@ import { ImageGenerationResultPanel } from "../image-generation/result-panel";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
-import { GardenAiKeyBlock } from "../ai-keys/garden-block";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
-import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
+import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -42,8 +42,8 @@ export function IllustComposeForm({
   const [check, setCheck] = useState(createIllustCheckState);
   const generation = useImageGeneration({
     featureId: "illust", organizationId: gardenState.selectedGardenId, userId,
-    gardenStop: gardenFeatureStop(selectedGarden(gardenState), "illust"),
-    onAiKeyUnavailable: onRecheckGardens,
+    gardenStop: gardenGenerationStop(selectedGarden(gardenState), "illust"),
+    onGardenStopped: onRecheckGardens,
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
   const canRegenerate = generation.action === "regenerate";
@@ -79,7 +79,7 @@ export function IllustComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <GardenAiKeyBlock gardenState={gardenState} featureId="illust" onRecheck={onRecheckGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="illust" onRecheck={onRecheckGardens} />
       <div className="compose-layout">
         <form className="compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
           <ImageAvailabilityNotice featureId="illust" availability={generation.availability} onRetry={generation.refreshAvailability} />

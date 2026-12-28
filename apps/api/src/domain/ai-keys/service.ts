@@ -9,7 +9,7 @@ import {
   type ManagedAiKey,
 } from "@minori/contracts";
 
-import { readAiKeyAccess, type AiKeyActor } from "./actor.js";
+import { readOrganizationAccess, type OrganizationActor } from "../tenancy/organization-actor.js";
 import { reserveAiKeyAttempt, returnAiKeyAttempt, type AiKeyAttemptScope, type AiKeyAttemptSlot } from "./attempt-limits.js";
 import {
   commitAiKeyDeletion,
@@ -37,7 +37,7 @@ export interface AiKeyServiceDependencies {
   readonly database: D1Database;
   readonly attemptSecret: string;
   readonly resolveKeyring: () => Promise<AiKeyringResolution>;
-  readonly actor: AiKeyActor;
+  readonly actor: OrganizationActor;
   readonly now: () => number;
   readonly confirmProviderApiKey: ConfirmProviderApiKey;
   readonly verifyPassword: (password: string) => Promise<PasswordVerification>;
@@ -70,7 +70,7 @@ export function createAiKeyService(dependencies: AiKeyServiceDependencies) {
   const { organizationId } = actor;
 
   async function memberAccess() {
-    const access = await readAiKeyAccess(database, actor, now());
+    const access = await readOrganizationAccess(database, actor, now());
     if (access.kind === "session_ended") throw new AiKeyError("VERIFIED_SESSION_REQUIRED");
     if (access.kind === "no_membership") throw new AiKeyError("ORGANIZATION_NOT_FOUND");
     return access;

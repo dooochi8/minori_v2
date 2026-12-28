@@ -12,7 +12,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。入口は deploy と同じ Worker に受信箱を差し込んだもので、AI は `--ai-env` と同じ env に合成Providerの設定を入れて受け付ける。実行できるのは Worker の機能表（`WORKER_FEATURES`）の全機能で、画像は合成の Gemini 応答（白い PNG）を R2 に保存する。renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。規約の版が上がった後の画面は `await expireTermsConsent(利用者)` で、その利用者の規約・ポリシーの同意を取り下げた状態（Session は残す）にして確かめる。期限切れは `await expireSessions(利用者)` と `await expireInvitations(利用者, 園)` で時刻をずらして作る。園の API キーの実行の失敗は `await failAiKey(園, 事業者, { kind, status })` で記録する。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
+- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。規約の版が上がった後の画面は `await expireTermsConsent(利用者)` で、その利用者の規約・ポリシーの同意を取り下げた状態（Session は残す）にして確かめる。期限切れは `await expireSessions(利用者)` と `await expireInvitations(利用者, 園)` で時刻をずらして作る。園の API キーの実行の失敗は `await failAiKey(園, 事業者, { kind, status })` で記録する。園の今月の AI の利用額（見積もり）は `await setMonthlyAiCost(園, 円)` で置く。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
 
 ## 操作の約束
 
@@ -75,6 +75,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `usage-staff-names` | settings-usage | `--synthetic`（シナリオが園の owner と member を作る） | member が mail で1回生成してから owner が利用状況を開き、member の行に名前「検証 利用職員」を出し、内部の利用者IDと「ユーザーID」を出さない |
 | `usage-consent-required` | settings-usage | なし（シナリオが園の owner を作る） | 利用状況を開いたあと、規約・ポリシーの同意を版の更新と同じ状態（有効な同意なし、Session は残る）にして「最新の記録を取得」を押すと、API は 403 `CONSENT_REQUIRED`、画面は「権限がありません」ではなく同意の画面になり、同意すると同じ利用状況を200で読み直す |
 | `ai-key-settings` | settings-usage | `--synthetic`（シナリオが園の owner と admin を作る） | 設定の「AIのAPIキー」で、拒否されるキーは登録されず欄が空になる、確かめられないときはキーを残す、登録で「使えます」と日時と人、Gemini は有料の確認欄が要る、確かめ直しで無効なら「要確認」、差し替えで戻る、拒否と失敗の後は入れ直す欄へフォーカスが戻る、支払いの失敗はホームにも出て確かめ直しても残る、違うパスワードでは削除できず正しければ「未登録」、admin には状態だけ。キーとパスワードが URL・ほかの要求・コンソール・応答・端末の保存先・画面に残らない |
+| `cost-lines` | settings-usage | `--synthetic`（シナリオが園の owner と member を作る） | 園の今月の利用額が知らせる額に達するとホームに告知、ぬりえの画面を開いている間に止める額へ達すると実際の受付が429で断って入力を残したまま案内、ホームのぬりえ・イラストだけ「今月は停止中」、止まっていてもメール返信は作れる、告知から利用状況の「今月の利用額と、止める額」へ進んでフォーカス、止める額を0円にはできない、上げるとまた作れる、職員には利用額への入口を出さない |
 | `ai-key-notices` | ai-compose | `--synthetic`（シナリオが園の owner と member を作る） | 園の一覧の応答を「6つともキーが無い」に差し替え、ホームの告知と作成画面6つの案内が1つずつ出て入力はでき、設定への入口は園長（管理者）だけに出て、職員には園長へ伝える文が出る。「もう一度確かめる」で、まだ済んでいないことと、済んだ後に入力を残して続けられることを確かめる |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |

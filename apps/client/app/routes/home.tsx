@@ -3,7 +3,6 @@ import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
 import { HOME_AI_NOTICE_TONE, HOME_APP_READINESS_LABEL, homeAiStatus, homeAppAction } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
-import { AI_KEY_SETTINGS_LINK, AI_KEY_SETTINGS_PATH } from "../ai-keys/copy";
 import { useGardens } from "../garden-hooks";
 import { GardenApplicationEntry } from "../garden-applications/components";
 import { GardenSelector } from "../garden-selector";
@@ -100,7 +99,7 @@ export default function Home() {
               {aiStatus.notice.kind === "status_failed" ? (
                 <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
               ) : null}
-              {aiStatus.notice.kind === "ai_key_attention" ? <Link className="home-hero__note-link" to={AI_KEY_SETTINGS_PATH}>{AI_KEY_SETTINGS_LINK}</Link> : null}
+              {aiStatus.notice.links.map(({ label, path }) => <Link key={path} className="home-hero__note-link" to={path}>{label}</Link>)}
             </div>
           )}
         </div>

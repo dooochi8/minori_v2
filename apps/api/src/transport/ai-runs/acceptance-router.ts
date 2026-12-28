@@ -6,6 +6,8 @@ import {
   isRecord,
   ORGANIZATION_AI_KEY_UNAVAILABLE_CODE,
   ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
+  ORGANIZATION_COST_STOPPED_CODE,
+  ORGANIZATION_COST_STOPPED_MESSAGE,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
@@ -589,6 +591,9 @@ export function createAiAcceptanceRouter(
             errorBody(ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE),
             403,
           );
+        }
+        if (error.code === "ORGANIZATION_COST_STOPPED") {
+          return response(context, errorBody(ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_COST_STOPPED_MESSAGE), 429);
         }
         if (error.code === "INVALID_INPUT") {
           return response(

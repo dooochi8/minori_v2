@@ -17,6 +17,7 @@ const SMOKE_SEED = 20_261_215;
 const SMOKE_HTTP_RUNS = 40;
 const SMOKE_READER_RUNS = 300;
 const AI_KEY_RUNS = 200;
+const COST_LINES_RUNS = 80;
 const CLI = new URL("../../../scripts/fuzz-api.mjs", import.meta.url);
 const CONSENTS_ROUTE = { method: "POST", path: "/api/v1/consents" };
 
@@ -79,6 +80,16 @@ test("T-KEY-01 園の API キーの4ルートは、登録・確かめ直し・�
   t.diagnostic(JSON.stringify(counts));
   assert.equal(routes.length, 4);
   for (const [target, count] of Object.entries(counts)) assert.ok(count > 0, `${target} に一度も届かない`);
+});
+
+test("T-COST-01 園の月の額の変更は、成功・範囲外・版の食い違いのどれにも届き、どの要求でも失敗を出さない", async (t) => {
+  const routes = routeCatalog().filter(({ path }) => path.endsWith("/cost-lines"));
+  const known = await loadApiKnownFailures();
+  const result = await runApiFuzz({ fixture: await createFuzzFixture({ cleanup: (dispose) => t.after(dispose) }), runs: COST_LINES_RUNS, seed: SMOKE_SEED, routes, known });
+  assert.equal(result.ok, true, summary(result));
+  assert.equal(routes.length, 1);
+  const statuses = new Set(result.observed.map((entry) => entry.split(" ").at(-1)));
+  for (const status of ["200", "400", "401", "409"]) assert.ok(statuses.has(status), `${status} に一度も届かない: ${[...statuses].join(", ")}`);
 });
 
 test("本文読み取りの smoke は既知の行だけに当たり、同じ seed で同じ結果になる", async (t) => {

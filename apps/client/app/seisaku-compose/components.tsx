@@ -11,7 +11,7 @@ import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, se
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
-import { GardenAiKeyBlock } from "../ai-keys/garden-block";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -68,7 +68,7 @@ export function SeisakuComposeForm({
   const [season, setSeason] = useState("");
   const [editor, setEditor] = useState(createSeisakuEditor);
   const draft = editor.draft;
-  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "seisaku"), onAiKeyUnavailable: onRecheckGardens, userId, onUnauthorized, requestRejection: "keep_input",
+  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "seisaku"), onGardenStopped: onRecheckGardens, userId, onUnauthorized, requestRejection: "keep_input",
     onRunError: (reason) => { if (seisakuAccessDeniedReason(reason)) discardForAccessDenied(); } });
   const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
   const accessDenied = seisakuAccessDenied(generation.state);
@@ -315,7 +315,7 @@ export function SeisakuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <GardenAiKeyBlock gardenState={gardenState} featureId="seisaku" onRecheck={onRecheckGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="seisaku" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <section className="compose-card" aria-labelledby="seisaku-input-title">
           <div className="compose-card__heading">
