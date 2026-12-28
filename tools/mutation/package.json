@@ -1,0 +1,16 @@
+{
+  "name": "minori-v2-mutation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "mutation testing の隔離した道具（製品の依存グラフと pnpm verify に入れない）",
+  "type": "module",
+  "scripts": {
+    "check": "node check.mjs",
+    "mutate": "mutator --root ../.. --config-file mutator.config.mjs",
+    "accept": "mutator accept --root ../.. --config-file mutator.config.mjs"
+  },
+  "devDependencies": {
+    "@mizchi/mutator": "0.5.15",
+    "vitest": "5.1.2"
+  }
+}
