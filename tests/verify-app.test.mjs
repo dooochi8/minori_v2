@@ -38,6 +38,8 @@ import {
   membershipStatements,
   seedStatements,
   summarizeVerifyLog,
+  parseVerifyLog,
+  assertKnownOptions,
   localEntrySource,
   verifySteps,
   aiEnvVars,
@@ -946,5 +948,70 @@ test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し
   assert.equal("AI_PUBLISHED_FEATURES" in closed.env.development.vars, false);
   for (const environment of [{ AI_PUBLISHED_FEATURES: "mail" }, { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: config }]) {
     assert.throws(() => aiEnvVars(environment), /--ai-env/u);
+  }
+});
+
+test("--verify-log が pnpm verify の出力に見えなければ読めない入力にし、最初の手順で落ちたログは終了コードを渡せば受ける", () => {
+  assert.throws(() => parseVerifyLog("関係のないログ\n", { scripts: VERIFY_SCRIPTS, exitCode: null }), /pnpm verify の出力に見えない/u);
+  assert.throws(() => parseVerifyLog("関係のないログ\n", { scripts: VERIFY_SCRIPTS, exitCode: 0 }), /--verify-exit に終了コードを渡す/u);
+  assert.equal(parseVerifyLog("ELIFECYCLE Command failed.\n", { scripts: VERIFY_SCRIPTS, exitCode: 1 }).testRuns.length, 0);
+  assert.equal(parseVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: null }).testRuns.length > 0, true);
+});
+
+test("--evidence の result.json が JSON として読めても結果の形でなければ、黙って除かず止まる", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-result-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const name of ["good", "bad"]) await mkdir(path.join(directory, name));
+  await writeFile(path.join(directory, "good/result.json"), '{"scenario":"good","status":"passed","durationMs":1,"steps":[]}');
+  for (const content of ["null", "{}", "[]", '{"scenario":"bad","status":"passed"}', '{"scenario":"bad","status":"passed","steps":[]}']) {
+    await writeFile(path.join(directory, "bad/result.json"), content);
+    for (const command of ["axe", "durations"]) {
+      const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), command, "--evidence", directory], { encoding: "utf8" });
+      assert.equal(result.status, 1, `${command} ${content}`);
+      assert.match(result.stderr, /入力を読めない: .*bad\/result\.json（--evidence）: シナリオの結果の形ではない/u, `${command} ${content}`);
+    }
+  }
+});
+
+test("run の記録が JSON として読めても形が違えば止まり、UTF-8 でないバイトを含む verify のログは読む", async (t) => {
+  const runId = `shape-${process.pid}`;
+  const directory = path.join(repositoryRoot, ".artifacts/verify-app", runId);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(directory, { recursive: true });
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), ...args], { encoding: "utf8" });
+  for (const content of ["null", "{}", '{"runId":"x"}', '{"runId":"x","git":{}}']) {
+    await writeFile(path.join(directory, "run.json"), content);
+    const result = cli("report", "--run-id", runId);
+    assert.equal(result.status, 1, content);
+    assert.match(result.stderr, /入力を読めない: .*run\.json（--run-id shape-\d+）: run の記録の形ではない/u, content);
+  }
+  const log = path.join(directory, "verify.log");
+  await writeFile(log, Buffer.concat([Buffer.from([0xff, 0x0a]), Buffer.from(PASSING_LOG)]));
+  assert.match(cli("report", "--run-id", runId, "--verify-log", log).stderr, /run の記録の形ではない/u);
+});
+
+test("--help はどのコマンドでも使い方だけを出し、知らない引数は CLI の入口で止まる", () => {
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), ...args], { encoding: "utf8" });
+  const help = cli("launch", "--help");
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /^使い方: /u);
+  const unknown = cli("axe", "--evidnce", "x");
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /知らない引数: --evidnce/u);
+});
+
+test("知らない引数は、シナリオに渡す run を除いて止める", () => {
+  assert.throws(() => assertKnownOptions("axe", { evidnce: "dir" }), /知らない引数: --evidnce/u);
+  assertKnownOptions("run", { seed: "42" });
+  assertKnownOptions("report", { "verify-log": "log", "run-id": "x" });
+});
+
+test("--evidence のカンマ区切りに空の要素があれば、残りの証跡だけで成功にせず使い方の誤りで止まる", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-evidence-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const evidence of [`${directory},`, `,${directory}`, `${directory},,${directory}`]) {
+    const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "axe", "--evidence", evidence], { encoding: "utf8" });
+    assert.equal(result.status, 1, evidence);
+    assert.match(result.stderr, /--evidence に空の要素がある/u, evidence);
   }
 });

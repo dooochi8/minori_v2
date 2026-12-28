@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -113,7 +113,7 @@ test("shard と suite に分かれた記録を合わせて数える", (t) => {
 
 test("記録を取ったあとに変えたファイル、壊れた記録、記録なし、ない比較元は、成功にせず止める", (t) => {
   const { root, write, measure, judge } = repository(t, { "scripts/greet.mjs": BASE, "tests/greet.test.mjs": greetTest('"花"') });
-  assert.match(judge().output, /に網羅率の記録がない。CI の古い実行を一部だけ再実行したときは、保存期間を過ぎた記録が消えているので、全部のジョブを再実行する。$/u);
+  assert.match(judge().output, /入力がない: .*（--records）。CI の古い実行を一部だけ再実行したときは、保存期間を過ぎた記録が消えているので、全部のジョブを再実行する。$/u);
   write("scripts/greet.mjs", BASE.replace("name)", "name = \"\")"));
   measure("tests/greet.test.mjs");
   assert.equal(judge().status, 0);
@@ -126,6 +126,8 @@ test("記録を取ったあとに変えたファイル、壊れた記録、記�
   for (const [text, message] of [["{", /JSON として読めない/u], ["{\"version\":0,\"suite\":\"root\",\"shard\":\"1/1\",\"files\":{}}", /記録（version 1）ではない/u], ["null", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"1/1\"}", /ではない/u], ["{\"version\":1,\"shard\":\"1/1\",\"files\":{}}", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"1/1\",\"files\":null}", /ではない/u], ["{\"version\":1,\"suite\":\"root\",\"shard\":\"3/1\",\"files\":{}}", /ではない/u]]) {
     write("records/root-1-of-1.json", text);
     assert.throws(() => readRecords(path.join(root, "records")), message);
+    const { status, output } = judge();
+    assert.deepEqual([status, message.test(output), /保存期間|。。/u.test(output)], [1, true, false], "壊れた記録に、記録が消えたときの助言を付けない");
   }
 });
 
@@ -171,6 +173,9 @@ test("引数の誤りは使い方を出して 2 で終わる", () => {
   assert.deepEqual([status, stdout.startsWith("使い方: ")], [2, true]);
 });
 
-test("検査そのものの故障は、試験不足の失敗に見せずそのまま投げる", () => {
-  assert.throws(() => run(["--records", script], { log: () => undefined }), { code: "ENOTDIR" });
+test("検査そのものの故障は、試験不足の失敗に見せずそのまま投げる", (t) => {
+  const { root, measure } = repository(t, { "scripts/greet.mjs": BASE, "tests/greet.test.mjs": greetTest('"花"') });
+  measure("tests/greet.test.mjs");
+  symlinkSync("missing.mjs", path.join(root, "scripts/dangling.mjs"));
+  assert.throws(() => run(["--records", path.join(root, "records"), "--base", "main"], { root, log: () => undefined }), { code: "ENOENT" });
 });

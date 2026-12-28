@@ -1,11 +1,8 @@
 import ts from "typescript";
-import { calleeName, constInitializer, declarationOf, isFunctionLike, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { COMPARISON_OPERATORS, EQUALITY_OPERATORS, INEQUALITY_OPERATORS, calleeName, constInitializer, declarationOf, isFunctionLike, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const CODED_REJECTION_STATUSES = [403, 409, 429];
 const CODED = new Set(CODED_REJECTION_STATUSES);
-const POSITIVE = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
-const NEGATIVE = new Set([ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
-const COMPARISONS = new Set([...POSITIVE, ...NEGATIVE]);
 const LOOKUP_METHODS = new Set(["find", "findLast", "findIndex", "findLastIndex", "filter", "some", "every"]);
 const MEMBERSHIP_METHODS = new Set(["includes", "has"]);
 const CODE_NAME = /^(?:code|[a-z][A-Za-z0-9]*Code)$/u;
@@ -71,10 +68,10 @@ function statusReader(source) {
   }
 
   function comparison(target) {
-    if (!ts.isBinaryExpression(target) || !COMPARISONS.has(target.operatorToken.kind)) return null;
+    if (!ts.isBinaryExpression(target) || !COMPARISON_OPERATORS.has(target.operatorToken.kind)) return null;
     const literal = isStatusExpression(target.left) ? target.right : isStatusExpression(target.right) ? target.left : null;
     const status = literal ? statusLiteral(literal) : null;
-    return status === null ? null : { statuses: [status], negated: NEGATIVE.has(target.operatorToken.kind) };
+    return status === null ? null : { statuses: [status], negated: INEQUALITY_OPERATORS.has(target.operatorToken.kind) };
   }
 
   function membership(target) {
@@ -113,7 +110,7 @@ function isCodeValue(node) {
 function decides(node) {
   const value = outermostTransparentWrapper(node, AWAITED);
   const parent = value.parent;
-  if (ts.isBinaryExpression(parent)) return COMPARISONS.has(parent.operatorToken.kind);
+  if (ts.isBinaryExpression(parent)) return COMPARISON_OPERATORS.has(parent.operatorToken.kind);
   if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === value;
   if (ts.isCallExpression(parent)) return parent.arguments.includes(value) && CODE_CLASSIFIER.test(calleeName(parent.expression) ?? "");
   return ts.isSwitchStatement(parent) || ts.isCaseClause(parent);
@@ -225,7 +222,7 @@ function statusOnlyLookups(reader, node) {
   if (!callback || !isFunctionLike(callback) || !callback.body) return [];
   let comparesStatuses = false;
   walk(callback.body, (inner) => {
-    if (ts.isBinaryExpression(inner) && POSITIVE.has(inner.operatorToken.kind) && reader.isStatusExpression(inner.left) && reader.isStatusExpression(inner.right)) comparesStatuses = true;
+    if (ts.isBinaryExpression(inner) && EQUALITY_OPERATORS.has(inner.operatorToken.kind) && reader.isStatusExpression(inner.left) && reader.isStatusExpression(inner.right)) comparesStatuses = true;
   });
   if (!comparesStatuses || codeDecisions(callback.body).length > 0) return [];
   return [finding(reader.source, node, "status-only-lookup")];

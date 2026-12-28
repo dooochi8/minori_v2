@@ -552,7 +552,7 @@ async function prepareRun(options, resources) {
   if (ownRun) {
     await launch({ "run-id": runId, synthetic: true, "dispatch-hold": true, ...(options["api-port"] ? { "api-port": options["api-port"] } : {}), ...(options["web-port"] ? { "web-port": options["web-port"] } : {}) });
   }
-  const run = await readRun(runId);
+  const run = readRun(runId);
   if (!run.synthetic || !run.dispatchHold) throw new Error("`launch --synthetic --dispatch-hold` の run だけで測る（実 Provider を呼ばず、実行を途中で止められる run）。");
   return run;
 }
