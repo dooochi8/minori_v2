@@ -130,11 +130,37 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Install Playwright and Chromium
+      - name: Install Playwright
+        id: playwright
         run: |
           npm install --global "playwright@${PLAYWRIGHT_VERSION}"
-          playwright install --with-deps chromium
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+          version="$(playwright --version)"
+          echo "environment=${version// /-}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore OS packages for Chromium
+        id: os-packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: playwright-os-packages-${{ steps.playwright.outputs.environment }}
+      - name: Install Chromium
+        env:
+          OS_PACKAGES_CACHED: ${{ steps.os-packages.outputs.cache-hit }}
+        run: |
+          packages="$HOME/.cache/playwright-os-packages"
+          if [ "$OS_PACKAGES_CACHED" = "true" ] && sudo dpkg --install "$packages"/*.deb; then
+            playwright install chromium
+          else
+            mkdir -p "$packages"
+            printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$packages" | sudo tee /etc/apt/apt.conf.d/99-playwright-os-packages
+            playwright install --with-deps chromium
+          fi
+      - name: Save OS packages for Chromium
+        if: ${{ steps.os-packages.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: ${{ steps.os-packages.outputs.cache-primary-key }}
       - name: Build workspace packages
         run: pnpm typegen && pnpm exec tsc -b
       - name: Drive scenarios

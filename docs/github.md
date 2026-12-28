@@ -39,6 +39,8 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 - 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。ほかのジョブが1つでも成功以外（失敗・取り消し・skip など）なら `CI result` は失敗する。
 - 同じ PR に新しい push があると、進行中の古い実行は取り消される。main でも同じで、続けてマージすると先のコミットの実行は取り消される。取り消された実行の `CI result` は失敗（または取り消し）として古いコミットに残るが、判定に使うのは最新のコミットの結果だけ。
 - `CI result` は `if: always()` で必ず動かす。skip した `CI result` は必須チェックで合格として扱われるため、取り消しのときに skip になる条件（`!cancelled()` など）を付けない。
+- Drive scenarios が Chromium のために入れる OS のパッケージ（主にフォント、約 22 MB）は、Playwright の版とランナーのイメージの版ごとに `actions/cache` へ残す。apt のミラーが 100 kB/s 前後まで遅くなる回があり、導入だけで最大 284 秒かかったため（HIRANO-833）。apt を通すのは、同じ版の cache が main にも自分の PR にもない実行と、cache からの導入に失敗した実行。取った直後に残すので、後のシナリオが落ちても次の実行は cache を使える。
+- DB tests は、何本目まで migration を当てたかごとに D1 の状態を1回だけ作り、各試験に写して使う。当てるのは本物の `wrangler d1 migrations apply`。migration を試験ごとに先頭から当てる書き方に戻すと、所要が「試験の数 × migration の数」で伸びる（HIRANO-833）。
 - `paths-ignore` と文書だけの変更の判定は使わない。`CI result` そのものが作られないと必須チェックが Pending のまま残るうえ、`.md` を読む検査も外れるため。
 - 競合のある PR では workflow が始まらず、`CI result` は Pending のまま残る。競合を解消して push すると動く。
 - 判定は PR 側の `scripts/ci-result.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。`CI result` の `needs` が全ジョブを含むことと、ジョブやステップを省く条件が増えていないことは `tests/ci-workflow.test.mjs` が確かめる。
