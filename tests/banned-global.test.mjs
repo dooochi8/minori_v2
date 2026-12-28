@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { check, configProblems, configuredOwners, harnessScope, loadConfig, run, uncoveredFiles } from "../scripts/banned-global.mjs";
+import ts from "typescript";
+import { check, configProblems, configuredTargets, harnessScope, loadConfig, run } from "../scripts/banned-global.mjs";
 import { repositoryFiles } from "../scripts/repository-files.mjs";
-import { globalFunctionForms, memberForms, memberWriteForms, moduleExportForms } from "./helpers/equivalent-forms.mjs";
+import { attributeForms, globalFunctionForms, memberForms, memberWriteForms, moduleExportForms, reflectGetForms } from "./helpers/equivalent-forms.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const config = loadConfig(root);
-const only = (id, rule = config.rules[id]) => ({ rules: { [id]: rule } });
+const only = (id, rule) => ({ rules: { [id]: rule } });
 const scope = harnessScope(root);
 const CLIENT = { project: "apps/client", directory: "apps/client/app/banned-global-probe", extension: "tsx" };
 const API = { project: "apps/api", directory: "apps/api/src/banned-global-probe", extension: "ts" };
@@ -52,6 +53,20 @@ const CASES = {
       片方が_undefined: 'const send = typeof fetch === "function" ? fetch : undefined; send?.(url);',
       "bind の別名": "const send = fetch.bind(globalThis); send(url);",
       bind: "export const bound = fetch.bind(window);",
+      代入の分割代入: "let send: typeof fetch; ({ fetch: send } = globalThis); send(url);",
+      短縮形の代入の分割代入: "let fetch: typeof globalThis.fetch; ({ fetch } = globalThis); fetch(url);",
+      入れ子の代入の分割代入: "let send: typeof fetch; ({ self: { fetch: send } } = globalThis); send(url);",
+      "for-of の分割代入": "let send: typeof fetch; for ({ fetch: send } of [globalThis]) send(url);",
+      合併型のキー: 'declare const key: "fetch" | "crypto"; export const value = globalThis[key];',
+      "getOwnPropertyDescriptor": 'Object.getOwnPropertyDescriptor(globalThis, "fetch")?.value(url);',
+      ...reflectGetForms("globalThis", "fetch", "(url)"),
+      "false || fetch": "const send = false || fetch; send(url);",
+      "void 0 ?? fetch": "const send = void 0 ?? fetch; send(url);",
+      条件に置く: "export const target = fetch ? url : options;",
+      残余引数: "const first = (...items: (typeof fetch)[]) => items[0]; first(fetch)?.(url);",
+      部品の子: "function View({ children }: { children: typeof fetch }) { void children(url); return null; } export const Page = () => <View>{fetch}</View>;",
+      素の要素の属性: "export const View = () => <div onClick={fetch} />;",
+      オブジェクトに入れて_lib_へ渡す: "Object.freeze({ http: { request: fetch } });",
     },
     good: {
       postAuth: 'declare function postAuth(endpoint: string, body: object): Promise<Response>; await postAuth("sign-out", {});',
@@ -69,6 +84,10 @@ const CASES = {
       分割代入の引数の既定値: "export function load({ request = fetch }: { request?: typeof fetch }) { return request(url); }",
       引数の中の注入: "function load(options: { request: typeof fetch }) { return options.request; } load({ request: fetch });",
       typeof: 'export const supported = typeof fetch === "function";',
+      "|| の右": "const request = options.request || fetch; request(url);",
+      短縮プロパティで渡す: "function load(tools: { fetch: typeof globalThis.fetch }) { return tools.fetch; } load({ fetch });",
+      部品の属性: "function View({ request }: { request: typeof fetch }) { void request(url); return null; } export const Page = () => <View request={fetch} />;",
+      入れ子のオブジェクトで渡す: "function load(options: { http: { request: typeof fetch } }) { return options.http.request; } load({ http: { request: fetch } });",
     },
   },
   "raw-clock": {
@@ -96,6 +115,15 @@ const CASES = {
       空の展開: "new Date(...[]);",
       長さ不明の展開: "declare const parts: number[]; new Date(...parts);",
       "空の組の Reflect.construct": "declare const none: []; Reflect.construct(Date, none);",
+      "Date.apply": "Date.apply(undefined);",
+      "globalThis.Reflect.construct": "globalThis.Reflect.construct(Date, []);",
+      'Reflect["construct"]': 'Reflect["construct"](Date, []);',
+      "Reflect.construct の別名": "const { construct } = Reflect; construct(Date, []);",
+      callback: "[value].map(Date);",
+      "bind した_callback": "[value].map(Date.bind(undefined));",
+      長さ不明の配列の展開: "declare const parts: number[]; new Date(...[...parts]);",
+      "globalThis.Date の_callback": "[value].map(globalThis.Date);",
+      引数なしの型で受ける: "const Clock: new () => Date = Date; new Clock();",
     },
     good: {
       注入口: "const now = options.now?.() ?? 0;",
@@ -111,6 +139,9 @@ const CASES = {
       別物のnow: "declare const DateTime: { now(): number }; DateTime.now();",
       型だけ: "type Clock = DateConstructor['now']; export const clock: Clock | undefined = undefined;",
       単調時計: "performance.now();",
+      "DateConstructor の引数": "function parse(Clock: DateConstructor) { return new Clock(value); } parse(Date);",
+      引数を取る型で受ける: "const Parse: new (input: string) => Date = Date; new Parse(value);",
+      "値を取る別の_Reflect.apply": "Reflect.apply(Math.max, undefined, [1, 2]);",
     },
   },
   "raw-random": {
@@ -194,6 +225,15 @@ const CASES = {
     preamble: 'import { createElement } from "react"; declare const el: HTMLElement; declare const frame: HTMLIFrameElement; declare const range: Range; declare const markup: string;',
     bad: {
       ...memberWriteForms("el", "innerHTML"),
+      自作の型で受ける: "function fill(host: { innerHTML: string }) { host.innerHTML = markup; } fill(el);",
+      あとから代入: "const props: Record<string, unknown> = {}; props.dangerouslySetInnerHTML = { __html: markup }; export const View = () => <div {...props} />;",
+      'あとから代入の["x"]': 'const props: Record<string, unknown> = {}; props["srcDoc"] = markup; export const View = () => <iframe title="x" {...props} />;',
+      短縮プロパティ: 'const dangerouslySetInnerHTML = { __html: markup }; createElement("div", { dangerouslySetInnerHTML });',
+      "型を宣言した値の Object.defineProperties": "declare const descriptors: { innerHTML: PropertyDescriptor }; Object.defineProperties(el, descriptors);",
+      "for-in の書き込み": "for (el.innerHTML in { value: 1 }) break;",
+      "型を宣言した値の Object.assign": "declare const values: { innerHTML: string }; Object.assign(el, values);",
+      型を宣言した_props_の展開: "declare const props: { dangerouslySetInnerHTML: { __html: string } }; export const View = () => <div {...props} />;",
+      自作の部品の属性: "export const View = () => <div {...{ srcDoc: markup }} />;",
       outerHTML: "el.outerHTML = markup;",
       srcdoc: "frame.srcdoc = markup;",
       ...Object.fromEntries(Object.entries(memberForms("el", "insertAdjacentHTML", { args: '"beforeend", markup', global: false })).map(([name, code]) => [`insertAdjacentHTML の${name}`, code])),
@@ -211,6 +251,7 @@ const CASES = {
       setAttribute: 'frame.setAttribute("srcdoc", markup);',
       setAttribute_の大文字: 'frame.setAttribute("SRCDOC", markup);',
       setAttributeNS: 'frame.setAttributeNS(null, "srcdoc", markup);',
+      ...attributeForms("frame", "srcdoc", "markup"),
       getOwnPropertyDescriptor: 'Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")?.set?.call(el, markup);',
       "Reflect.getOwnPropertyDescriptor": 'Reflect.getOwnPropertyDescriptor(Element.prototype, "outerHTML")?.set?.call(el, markup);',
       ShadowRoot: "declare const root: ShadowRoot; root.innerHTML = markup;",
@@ -220,7 +261,13 @@ const CASES = {
     },
     good: {
       子要素: "export const View = () => <div>{markup}</div>;",
+      "Reflect.get で読む": 'export const html = Reflect.get(el, "innerHTML");',
       読むだけ: "export const same = el.innerHTML === markup;",
+      読むだけの代入の分割代入: "let html: string; ({ innerHTML: html } = el); export const length = html.length;",
+      "srcdoc を外す": 'frame.removeAttribute("srcdoc"); frame.getAttribute("srcdoc");',
+      "srcdoc を後ろの引数で渡す": 'frame.setAttribute("title", "srcdoc");',
+      '["x"] で読む': 'export const html = el["innerHTML"];',
+      文字ごとに読む: "for (const letter of el.innerHTML) letter.trim();",
       読むだけの分割代入: "const { innerHTML } = el; export const length = innerHTML.length;",
       textContent: "el.textContent = markup;",
       別の属性: 'frame.setAttribute("title", markup);',
@@ -245,6 +292,8 @@ const CASES = {
       '["process"]': 'export const origin = globalThis["process"].env;',
       "self.process": "export const origin = self.process.env;",
       require: 'export const runtime = require("node:process");',
+      再export: 'export { env } from "node:process";',
+      "cloudflare:workers の再 export": 'export { env } from "cloudflare:workers";',
     },
     good: {
       バインディング: "declare const context: { env: { AUTH_TRUSTED_ORIGIN: string } }; export const origin = context.env.AUTH_TRUSTED_ORIGIN;",
@@ -275,94 +324,106 @@ function findingsFor(at, probes, ruleSet) {
   return Map.groupBy(findings, (finding) => finding.file);
 }
 
-const caseResults = new Map();
+const missedNames = (probes, found) => probes.filter((probe) => !found.has(probe.file)).map((probe) => `${probe.name}: ${probe.code}`);
 
-function runCase(id) {
-  if (!caseResults.has(id)) {
-    const { at, preamble, bad, good } = CASES[id];
-    const bads = probeFiles(id, "bad", bad, at, preamble);
-    const goods = probeFiles(id, "good", good, at, preamble);
-    caseResults.set(id, { bads, goods, found: findingsFor(at, [...bads, ...goods], only(id)) });
-  }
-  return caseResults.get(id);
+function runCases() {
+  const cases = Object.entries(CASES).map(([id, { at, preamble, bad, good }]) => ({ id, at, bads: probeFiles(id, "bad", bad, at, preamble), goods: probeFiles(id, "good", good, at, preamble) }));
+  const found = [CLIENT, API].flatMap((at) => [...findingsFor(at, cases.filter((entry) => entry.at === at).flatMap(({ bads, goods }) => [...bads, ...goods]), config)]);
+  const hits = new Map(found);
+  return new Map(cases.map(({ id, bads, goods }) => {
+    const own = new Map([...bads, ...goods].map(({ file }) => [file, (hits.get(file) ?? []).filter((hit) => hit.rule === id)]).filter(([, matched]) => matched.length > 0));
+    return [id, { bads, goods, found: own }];
+  }));
 }
 
-function typedEnvFindings() {
-  const probes = probeFiles("raw-process-env", "typed", TYPED_ENV_CASES, CLIENT);
-  return { probes, found: findingsFor(CLIENT, probes, only("raw-process-env", { ...config.rules["raw-process-env"], include: ["apps/client/app/**"] })) };
-}
+const caseResults = runCases();
+const typedEnvProbes = probeFiles("raw-process-env", "typed", TYPED_ENV_CASES, CLIENT);
+const typedEnvFound = findingsFor(CLIENT, typedEnvProbes, only("raw-process-env", { ...config.rules["raw-process-env"], include: ["apps/client/app/**"] }));
 
-for (const id of Object.keys(CASES)) {
+test("harness.banned-global.json の全ルールに、言い換えの悪例と通す良例がある", () => {
+  assert.deepEqual(Object.keys(CASES).toSorted(), Object.keys(config.rules).toSorted());
+});
+
+test("悪例と良例は構文として正しい（構文エラーのために当たった例を数えない）", () => {
+  const broken = [...caseResults.values()].flatMap(({ bads, goods }) => [...bads, ...goods]).concat(typedEnvProbes).filter(({ file, text }) => {
+    const { diagnostics } = ts.transpileModule(text, { fileName: file, reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } });
+    return diagnostics.length > 0;
+  });
+  assert.deepEqual(broken.map(({ name, code }) => `${name}: ${code}`), []);
+});
+
+for (const [id, { bads, goods, found }] of caseResults) {
   test(`${id} は型で参照先を解決し、言い換えた書き方でも失敗し、別物と注入は通す`, () => {
-    const { bads, goods, found } = runCase(id);
-    const missed = bads.filter((probe) => !found.has(probe.file)).map((probe) => `${probe.name}: ${probe.code}`);
     const flagged = goods.filter((probe) => found.has(probe.file)).map((probe) => `${probe.name}: ${found.get(probe.file).map((hit) => hit.text).join(" / ")}`);
-    assert.deepEqual(missed, [], `${id} が見逃した書き方`);
+    assert.deepEqual(missedNames(bads, found), [], `${id} が見逃した書き方`);
     assert.deepEqual(flagged, [], `${id} が止めた正しい書き方`);
   });
 }
 
 test("raw-process-env は node の型がある環境でも、別名・分割代入した process の env を止める", () => {
-  const { probes, found } = typedEnvFindings();
-  assert.deepEqual(probes.filter((probe) => !found.has(probe.file)).map((probe) => probe.name), []);
+  assert.deepEqual(missedNames(typedEnvProbes, typedEnvFound), []);
 });
 
 test("raw-process-env は packages の src でも止める", () => {
   const probes = probeFiles("raw-process-env", "package", { "process.env": "export const origin = process.env.APP_ORIGIN;", "node:process": 'import { env } from "node:process"; export { env };' }, PACKAGE);
-  const found = findingsFor(PACKAGE, probes, only("raw-process-env"));
-  assert.deepEqual(probes.filter((probe) => !found.has(probe.file)).map((probe) => probe.name), []);
+  assert.deepEqual(missedNames(probes, findingsFor(PACKAGE, probes, config)), []);
 });
 
-test("設定した所有者はどれも悪例のどれかで当たる（当たらない所有者を書き足さない）", () => {
-  const badHits = Object.keys(CASES).flatMap((id) => {
-    const { bads, found } = runCase(id);
-    return bads.flatMap((probe) => found.get(probe.file) ?? []);
-  });
-  const matched = new Set([...badHits, ...[...typedEnvFindings().found.values()].flat()].filter((hit) => hit.owner).map((hit) => `${hit.rule} ${hit.target} ${hit.owner}`));
-  const unmatched = configuredOwners(config).filter((owner) => !matched.has(owner));
-  assert.deepEqual(unmatched, []);
+test("設定した対象はどれも悪例のどれかで当たる（当たらない名前や持ち主を書き足さない）", () => {
+  const key = ({ rule, target, owner }) => [rule, target, owner ?? "-"].join(" ");
+  const badHits = [...caseResults.values()].flatMap(({ bads, found }) => bads.flatMap((probe) => found.get(probe.file) ?? []));
+  const matched = new Set([...badHits, ...[...typedEnvFound.values()].flat()].map(key));
+  assert.deepEqual(configuredTargets(config).map(key).filter((target) => !matched.has(target)), []);
 });
 
-const PLATFORM_ALIASES = {
-  "raw-fetch": { exported: "export const send = fetch;", use: 'send("/api");' },
-  "raw-timer": { exported: "export const later = setTimeout;", use: "later(() => {}, 10);" },
-  "raw-web-storage": { exported: "export const store = window.localStorage;", use: 'store.getItem("key");' },
-  "raw-random": { exported: "export const roll = Math.random;", use: "roll();" },
-  "raw-fetch の let": { rule: "raw-fetch", exported: "export let sendLater = fetch;", use: 'sendLater("/api");' },
-  "raw-fetch のオブジェクト": { rule: "raw-fetch", exported: "export const api = { fetch };", use: 'api.fetch("/api");' },
-  "raw-fetch のオブジェクトの値": { rule: "raw-fetch", exported: "export const api = { send: fetch };", use: 'api.send("/api");' },
-};
+const PLATFORM_ALIASES = [
+  { name: "fetch の const", rule: "raw-fetch", exported: "export const send = fetch;", use: 'send("/api");' },
+  { name: "fetch の let", rule: "raw-fetch", exported: "export let sendLater = fetch;", use: 'sendLater("/api");' },
+  { name: "fetch の短縮プロパティ", rule: "raw-fetch", exported: "export const api = { fetch };", use: 'api.fetch("/api");' },
+  { name: "fetch のオブジェクトの値", rule: "raw-fetch", exported: "export const api = { send: fetch };", use: 'api.send("/api");' },
+  { name: "setTimeout", rule: "raw-timer", exported: "export const later = setTimeout;", use: "later(() => {}, 10);" },
+  { name: "localStorage", rule: "raw-web-storage", exported: "export const store = window.localStorage;", use: 'store.getItem("key");' },
+  { name: "Math.random", rule: "raw-random", exported: "export const roll = Math.random;", use: "roll();" },
+];
 
-for (const [label, { rule: ruleId = label, exported, use }] of Object.entries(PLATFORM_ALIASES)) {
-  const id = ruleId;
-  test(`${label} は allow のファイルで通し、別のファイルから platform の生の値を別名で使うと止める`, () => {
-    const platform = { file: "apps/client/app/platform/banned-global-probe/raw.ts", text: `${exported}\n` };
-    const name = exported.match(/(?:const|let) (\w+)/u)[1];
-    const user = { file: `${CLIENT.directory}/uses-platform-alias.ts`, text: `import { ${name} } from "./../platform/banned-global-probe/raw";\n${use}\nexport {};\n` };
-    const rule = { ...config.rules[id], include: ["apps/client/app/**"], allow: ["apps/client/app/platform/**"] };
-    const virtualFiles = new Map([platform, user].map((probe) => [path.join(root, probe.file), probe.text]));
-    const { findings } = check({ root, config: only(id, rule), scope, projects: [CLIENT.project], virtualFiles, files: new Set([platform.file, user.file]) });
-    assert.deepEqual(findings.map((finding) => `${finding.file}:${finding.line}`), [`${user.file}:2`]);
+test("allow のファイルでは生の値を通し、別のファイルから platform の生の値を別名で使うと止める", () => {
+  const probes = PLATFORM_ALIASES.map((alias, index) => {
+    const exportedName = alias.exported.match(/(?:const|let) (\w+)/u)[1];
+    return {
+      ...alias,
+      platform: { file: `apps/client/app/platform/banned-global-probe/raw-${index}.ts`, text: `${alias.exported}\n` },
+      user: { file: `${CLIENT.directory}/uses-platform-alias-${index}.ts`, text: `import { ${exportedName} } from "./../platform/banned-global-probe/raw-${index}";\n${alias.use}\nexport {};\n` },
+    };
   });
-}
+  const found = findingsFor(CLIENT, probes.flatMap(({ platform, user }) => [platform, user]), config);
+  const reported = probes.map(({ name, platform, user }) => ({ name, platform: found.get(platform.file) ?? [], user: (found.get(user.file) ?? []).map((hit) => `${hit.rule}:${hit.line}`) }));
+  assert.deepEqual(reported, probes.map(({ name, rule }) => ({ name, platform: [], user: [`${rule}:2`] })));
+});
 
 test("規則の設定の形が違えば失敗する", () => {
   assert.deepEqual(configProblems(config), []);
   const problems = configProblems({
     extra: true,
     rules: {
-      broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "call", unresolvedGlobal: 1, propertyKey: "yes" }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }] },
+      broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "call", unresolvedGlobal: 1, propertyKey: true }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }, { kind: "written-key" }] },
       empty: { message: "x", targets: [] },
     },
   });
-  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "propertyKey must be", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets"]) {
+  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets"]) {
     assert.ok(problems.some((problem) => problem.includes(expected)), `${expected} が報告されない: ${problems.join(" / ")}`);
   }
 });
 
-test("このリポジトリは banned-global の全ルールを通り、対象のファイルはすべて tsconfig に入っている", () => {
+test("このリポジトリは banned-global の全ルールを通り、対象なのに tsconfig に入っていないファイルだけを失敗にする", () => {
+  const orphan = "apps/client/app/orphan.tsx";
   const output = [];
-  const code = run({ root, log: (line) => output.push(line), candidates: repositoryFiles(root, ["."]) });
-  assert.equal(code, 0, output.join("\n"));
-  assert.deepEqual(uncoveredFiles(["apps/client/app/orphan.tsx"], config, scope, new Set()), ["apps/client/app/orphan.tsx"]);
+  const code = run({ root, log: (line) => output.push(line), candidates: [...repositoryFiles(root, ["."]), orphan] });
+  assert.deepEqual(output, [`✖ ${orphan} はどの tsconfig にも入っておらず、型で参照先を確かめられない。tsconfig の include に入れる。`]);
+  assert.equal(code, 1);
+});
+
+test("同じファイルの別名は、大域に触れた行だけを報告する", () => {
+  const { bads, found } = caseResults.get("raw-fetch");
+  const alias = bads.find(({ name }) => name === "別名代入");
+  assert.equal(found.get(alias.file).length, 1);
 });

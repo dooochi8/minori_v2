@@ -3,7 +3,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
-import { bindingIdentifiers, calleeName, isAssignmentOperator, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
+import { bindingIdentifiers, calleeName, isAssignmentOperator, isFunctionLike, resolveAlias, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 
 export const allowlistPath = "tests/source-assertions.allowlist.json";
 
@@ -385,7 +385,7 @@ export function exportedReaders(text, { fileName = "helper.mjs", resolveExported
   const readerDeclarations = new Set([...context.readers].flatMap((symbol) => symbol.declarations ?? []));
   const names = new Set();
   for (const exported of context.checker.getExportsOfModule(moduleSymbol)) {
-    const target = exported.flags & ts.SymbolFlags.Alias ? context.checker.getAliasedSymbol(exported) : exported;
+    const target = resolveAlias(exported, context.checker);
     if ((target.declarations ?? []).some((declaration) => readerDeclarations.has(declaration))) names.add(exported.name);
   }
   return names;

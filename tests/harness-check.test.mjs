@@ -4,7 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import ts from "typescript";
 import { globToRegExp, run, selfTest } from "../scripts/harness-check.mjs";
+import { parseSource, walk } from "../scripts/typescript-ast.mjs";
+import { globalFunctionForms, memberForms } from "./helpers/equivalent-forms.mjs";
 import { FAMILIES, REGEX_RULE_FORMS } from "./helpers/regex-rule-forms.mjs";
 
 const config = {
@@ -481,11 +484,29 @@ const LINE_SPLITS = Object.freeze({
 });
 
 function multiLineMisses(rule, bad) {
-  const caught = (line) => line.trim() !== "" && selfTest({ rules: [{ ...rule, examples: { bad: [line], good: rule.examples.good } }] }).length === 0;
+  const caught = (line) => line.trim() !== "" && probeRule(rule, [line]).length === 0;
   return Object.entries(bad).flatMap(([label, code]) =>
     Object.entries(LINE_SPLITS).filter(([, split]) => split(code).length > 1 && !split(code).some(caught)).map(([how]) => `${label}（${how}）`),
   );
 }
+
+const probeRule = (rule, bad) => selfTest({ rules: [{ ...rule, examples: { bad, good: rule.examples.good } }] });
+
+function callsIn(code) {
+  const source = parseSource("probe.tsx", code);
+  const callees = [];
+  walk(source, (node) => {
+    if (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression))) callees.push(node.expression.getText(source));
+  });
+  return callees;
+}
+
+function detectedCallees(rule, bad) {
+  const callees = new Set([...rule.examples.bad, ...Object.values(bad)].flatMap(callsIn));
+  return [...callees].filter((callee) => probeRule(rule, [`${callee}(value);`]).length === 0);
+}
+
+const checksCss = (rule) => rule.include.every((glob) => glob.endsWith(".css"));
 
 const BASIC_EQUIVALENTS = Object.freeze(["別名代入", "分割代入", "?.", '["x"]', "(0,x)", "括弧", "Reflect.apply", ".call", ".bind"]);
 
@@ -498,18 +519,30 @@ test("pattern を持つ全ルールは言い換えの抜け道一式で失敗す
       assert.ok(typeof reason === "string" && reason.length >= 20, `${rule.id}: 不適用の理由を書く`);
       continue;
     }
+    assert.equal(family === "CSS の値", checksCss(rule), `${rule.id}: 系統「CSS の値」は CSS だけを見るルールに使う`);
+    if (family !== "呼び出し" && !checksCss(rule)) assert.deepEqual(detectedCallees(rule, bad), [], `${rule.id}: 関数の名前で止めるルールは系統を「呼び出し」にし、抜け道一式をそろえる`);
     const labels = Object.keys(bad);
     assert.ok(labels.length >= 4, `${rule.id}: 抜け道一式が少なすぎる`);
     if (family === "呼び出し") {
       const lacking = BASIC_EQUIVALENTS.filter((label) => !labels.some((name) => name === label || name.endsWith(`の${label}`)));
       assert.deepEqual(lacking, [], `${rule.id}: 呼び出しの抜け道一式が欠けている`);
     }
-    const probe = { rules: [{ ...rule, examples: { bad: Object.values(bad), good: rule.examples.good } }] };
-    assert.deepEqual(selfTest(probe), [], `${rule.id} が言い換えを見逃した`);
+    assert.deepEqual(probeRule(rule, Object.values(bad)), [], `${rule.id} が言い換えを見逃した`);
     const misses = multiLineMisses(rule, bad);
     if (misses.length > 0) assert.match(lineLimit ?? "", /HIRANO-\d+/u, `${rule.id} は改行した書き方を見逃す。lineLimit に移し先のイシューを書く: ${misses.join(", ")}`);
     else assert.equal(lineLimit, undefined, `${rule.id} は改行した書き方も止めるので lineLimit を消す`);
   }
+});
+
+test("共通の抜け道一式は、受け入れ条件の9種と globalThis・self・window を作る", () => {
+  const lacking = (forms, expected) => expected.filter((label) => !Object.hasOwn(forms, label));
+  assert.deepEqual(lacking(globalFunctionForms("fetch"), [...BASIC_EQUIVALENTS, "globalThis.", "self.", "window."]), []);
+  assert.deepEqual(lacking(memberForms("Date", "now"), [...BASIC_EQUIVALENTS, "globalThis."]), []);
+});
+
+test("関数の名前で止めるルールが別の系統を名乗っても、呼び出しとして見つける", () => {
+  const beacon = { id: "raw-beacon", pattern: "\\bnavigator\\.sendBeacon\\s*\\(", message: "使わない", include: ["apps/**/*.ts"], examples: { bad: ['navigator.sendBeacon("/api");'], good: ["send();"] } };
+  assert.deepEqual(detectedCallees(beacon, {}), ["navigator.sendBeacon"]);
 });
 
 test("改行で抜けられる正規表現ルールは docs/verification.md に書いてある", () => {

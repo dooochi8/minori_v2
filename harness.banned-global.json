@@ -176,35 +176,14 @@
       "message": "HTML の文字列を DOM に直接入れない。表示する内容は JSX の子要素として渡し、React にエスケープさせる。描画前に走らせるスクリプトのように文字列が仕様なら、apps/client/app/platform/ の名前付きコンポーネント（例: StoredDatasetScript）で中身を固定し、テストする。",
       "targets": [
         {
-          "kind": "symbol",
+          "kind": "written-key",
           "names": [
-            "innerHTML"
-          ],
-          "owners": [
-            "Element",
-            "ShadowRoot"
-          ],
-          "use": "write"
-        },
-        {
-          "kind": "symbol",
-          "names": [
-            "outerHTML"
-          ],
-          "owners": [
-            "Element"
-          ],
-          "use": "write"
-        },
-        {
-          "kind": "symbol",
-          "names": [
-            "srcdoc"
-          ],
-          "owners": [
-            "HTMLIFrameElement"
-          ],
-          "use": "write"
+            "innerHTML",
+            "outerHTML",
+            "srcdoc",
+            "dangerouslySetInnerHTML",
+            "srcDoc"
+          ]
         },
         {
           "kind": "symbol",
@@ -257,28 +236,6 @@
             "Document"
           ],
           "use": "reference"
-        },
-        {
-          "kind": "symbol",
-          "names": [
-            "dangerouslySetInnerHTML"
-          ],
-          "owners": [
-            "DOMAttributes"
-          ],
-          "use": "write",
-          "propertyKey": true
-        },
-        {
-          "kind": "symbol",
-          "names": [
-            "srcDoc"
-          ],
-          "owners": [
-            "IframeHTMLAttributes"
-          ],
-          "use": "write",
-          "propertyKey": true
         },
         {
           "kind": "attribute",

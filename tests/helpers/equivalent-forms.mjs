@@ -1,18 +1,17 @@
-const GLOBAL_OBJECTS = Object.freeze(["globalThis", "self", "window"]);
+export const GLOBAL_OBJECTS = Object.freeze(["globalThis", "self", "window"]);
 
 function invoke(expression, args, consume) {
   return consume ? consume(expression) : `${expression}(${args})`;
 }
 
-export function globalFunctionForms(name, { args = "value", consume, globals = GLOBAL_OBJECTS, callable = true } = {}) {
-  const [global] = globals;
+export function globalFunctionForms(name, { args = "value", consume, callable = true } = {}) {
+  const [global] = GLOBAL_OBJECTS;
   const forms = {
     直接: `${invoke(name, args, consume)};`,
     別名代入: `const alias = ${name}; ${invoke("alias", args, consume)};`,
     括弧の別名: `const alias = (${name}); ${invoke("alias", args, consume)};`,
     分割代入: `const { ${name} } = ${global}; ${invoke(name, args, consume)};`,
     別名の分割代入: `const { ${name}: alias } = ${global}; ${invoke("alias", args, consume)};`,
-    "?.": `${invoke(`${name}?.`, args, consume)};`,
     "大域の?.": `${invoke(`${global}?.${name}`, args, consume)};`,
     '["x"]': `${invoke(`${global}["${name}"]`, args, consume)};`,
     '?.["x"]': `${invoke(`${global}?.["${name}"]`, args, consume)};`,
@@ -20,8 +19,9 @@ export function globalFunctionForms(name, { args = "value", consume, globals = G
     括弧: `${invoke(`(${name})`, args, consume)};`,
     "Reflect.get": `${invoke(`Reflect.get(${global}, "${name}")`, args, consume)};`,
   };
-  for (const object of globals) forms[`${object}.`] = `${invoke(`${object}.${name}`, args, consume)};`;
+  for (const object of GLOBAL_OBJECTS) forms[`${object}.`] = `${invoke(`${object}.${name}`, args, consume)};`;
   if (callable) {
+    forms["?."] = `${name}?.(${args});`;
     forms["Reflect.apply"] = `Reflect.apply(${name}, undefined, [${args}]);`;
     forms[".call"] = `${name}.call(undefined, ${args});`;
     forms[".apply"] = `${name}.apply(undefined, [${args}]);`;
@@ -81,9 +81,36 @@ export function memberWriteForms(object, member, value = "markup") {
     "??=": `${object}.${member} ??= ${value};`,
     "+=": `${object}.${member} += ${value};`,
     分割代入の書き込み: `({ html: ${object}.${member} } = { html: ${value} });`,
+    配列の分割代入の書き込み: `[${object}.${member}] = [${value}];`,
+    "for-of の書き込み": `for (${object}.${member} of [${value}]) break;`,
     "Object.assign": `Object.assign(${object}, { ${member}: ${value} });`,
+    "Object.assign の変数": `const values = { ${member}: ${value} }; Object.assign(${object}, values);`,
+    'Object["assign"]': `Object["assign"](${object}, { ${member}: ${value} });`,
+    "assign の分割代入": `const { assign } = Object; assign(${object}, { ${member}: ${value} });`,
+    "Object.defineProperties": `Object.defineProperties(${object}, { ${member}: { value: ${value} } });`,
+    "Reflect.defineProperty": `Reflect.defineProperty(${object}, "${member}", { value: ${value} });`,
     "Reflect.set": `Reflect.set(${object}, "${member}", ${value});`,
     "Object.defineProperty": `Object.defineProperty(${object}, "${member}", { value: ${value} });`,
+  };
+}
+
+export function reflectGetForms(object, member, use) {
+  return {
+    "globalThis.Reflect.get": `globalThis.Reflect.get(${object}, "${member}")${use};`,
+    'Reflect["get"]': `Reflect["get"](${object}, "${member}")${use};`,
+    "Reflect の分割代入": `const { get } = Reflect; get(${object}, "${member}")${use};`,
+    "Reflect の別名": `const read = Reflect.get; read(${object}, "${member}")${use};`,
+  };
+}
+
+export function attributeForms(element, name, value) {
+  return {
+    'setAttribute の["x"]': `${element}["setAttribute"]("${name}", ${value});`,
+    "setAttribute の定数のキー": `const key = "${name}"; ${element}.setAttribute(key, ${value});`,
+    "setAttribute の.call": `${element}.setAttribute.call(${element}, "${name}", ${value});`,
+    "setAttribute の.apply": `${element}.setAttribute.apply(${element}, ["${name}", ${value}]);`,
+    "setAttribute の.bind": `const set = ${element}.setAttribute.bind(${element}); set("${name}", ${value});`,
+    "setAttribute の Reflect.apply": `Reflect.apply(${element}.setAttribute, ${element}, ["${name}", ${value}]);`,
   };
 }
 

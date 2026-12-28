@@ -7,22 +7,20 @@ import { globToRegExp } from "./harness-check.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
 import { isAssignmentOperator, lineOf, outermostTransparentWrapper, resolveAlias, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
-export const RULES_FILE = "harness.banned-global.json";
-export const PROJECTS = Object.freeze(["packages/contracts", "packages/features", "packages/db", "apps/client", "apps/api"]);
+const RULES_FILE = "harness.banned-global.json";
+const PROJECTS = Object.freeze(["packages/contracts", "packages/features", "packages/db", "apps/client", "apps/api"]);
 const TARGET_KEYS = Object.freeze({
-  symbol: ["kind", "names", "owners", "use", "unresolvedGlobal", "propertyKey"],
+  symbol: ["kind", "names", "owners", "use", "unresolvedGlobal"],
+  "written-key": ["kind", "names"],
   attribute: ["kind", "names"],
   "module-specifier": ["kind", "specifiers"],
   "zero-argument-date": ["kind"],
 });
 const RULE_KEYS = Object.freeze(["include", "allow", "message", "targets"]);
-const USES = Object.freeze(["reference", "write", "inject"]);
-const KEYED_CALLS = Object.freeze({
-  Reflect: { get: "read", set: "write", defineProperty: "write", getOwnPropertyDescriptor: "write" },
-  Object: { defineProperty: "write", getOwnPropertyDescriptor: "write" },
-});
-const BAG_CALLS = Object.freeze({ Object: ["assign", "defineProperties"] });
-const ATTRIBUTE_SETTERS = Object.freeze({ setAttribute: 0, setAttributeNS: 1 });
+const USES = Object.freeze(["reference", "inject"]);
+const KEYED_WRITES = new Set(["Reflect.set", "Reflect.defineProperty", "Reflect.getOwnPropertyDescriptor", "ObjectConstructor.defineProperty", "ObjectConstructor.getOwnPropertyDescriptor"]);
+const KEYED_CALLS = new Set(["Reflect.get", ...KEYED_WRITES]);
+const BAG_WRITES = new Set(["ObjectConstructor.assign", "ObjectConstructor.defineProperties"]);
 const FUNCTION_FORWARDERS = Object.freeze(["call", "apply", "bind"]);
 const MAX_ALIAS_DEPTH = 8;
 
@@ -38,7 +36,6 @@ function symbolTargetProblems(id, target) {
   if (!isStringList(target.owners)) problems.push(`[${id}] symbol target needs owners`);
   if (!USES.includes(target.use)) problems.push(`[${id}] use must be ${USES.join(", ")}`);
   if (target.unresolvedGlobal !== undefined && typeof target.unresolvedGlobal !== "string") problems.push(`[${id}] unresolvedGlobal must be a string`);
-  if (target.propertyKey !== undefined && target.propertyKey !== true) problems.push(`[${id}] propertyKey must be true or absent`);
   return problems;
 }
 
@@ -47,7 +44,7 @@ function targetProblems(id, target) {
   if (!allowed) return [`[${id}] target kind must be one of ${Object.keys(TARGET_KEYS).join(", ")}`];
   const problems = Object.keys(target).filter((key) => !allowed.includes(key)).map((key) => `[${id}] ${target.kind} target does not take ${key}`);
   if (target.kind === "symbol") problems.push(...symbolTargetProblems(id, target));
-  if (target.kind === "attribute" && !isStringList(target.names)) problems.push(`[${id}] attribute target needs names`);
+  if (["written-key", "attribute"].includes(target.kind) && !isStringList(target.names)) problems.push(`[${id}] ${target.kind} target needs names`);
   if (target.kind === "module-specifier" && !isStringList(target.specifiers)) problems.push(`[${id}] module-specifier target needs specifiers`);
   return problems;
 }
@@ -68,18 +65,17 @@ function append(map, key, value) {
   map.set(key, [...(map.get(key) ?? []), value]);
 }
 
-export function compile(config) {
-  const compiled = { symbols: new Map(), propertyKeys: new Map(), attributes: new Map(), specifiers: new Map(), unresolved: [], dates: [] };
+function compile(config) {
+  const compiled = { symbols: new Map(), writtenKeys: new Map(), attributes: new Map(), specifiers: new Map(), unresolved: [], dates: [] };
   for (const [id, rule] of Object.entries(config.rules)) {
     for (const target of rule.targets) {
       if (target.kind === "symbol") {
         for (const name of target.names) {
-          const entry = { id, name, use: target.use, owners: new Set(target.owners) };
-          append(compiled.symbols, name, entry);
-          if (target.propertyKey) append(compiled.propertyKeys, name, entry);
+          append(compiled.symbols, name, { id, name, use: target.use, owners: new Set(target.owners) });
           if (target.unresolvedGlobal) compiled.unresolved.push({ id, name, object: target.unresolvedGlobal });
         }
       }
+      if (target.kind === "written-key") for (const name of target.names) append(compiled.writtenKeys, name, { id, name });
       if (target.kind === "attribute") for (const name of target.names) append(compiled.attributes, name.toLowerCase(), { id, name });
       if (target.kind === "module-specifier") for (const specifier of target.specifiers) append(compiled.specifiers, specifier, { id, name: specifier });
       if (target.kind === "zero-argument-date") compiled.dates.push({ id, name: "Date()" });
@@ -88,9 +84,11 @@ export function compile(config) {
   return compiled;
 }
 
-export function configuredOwners(config) {
-  const compiled = compile(config);
-  return [...compiled.symbols.values()].flat().flatMap((entry) => [...entry.owners].map((owner) => `${entry.id} ${entry.name} ${owner}`));
+export function configuredTargets(config) {
+  const { symbols, writtenKeys, attributes, specifiers, unresolved, dates } = compile(config);
+  const owned = [...symbols.values()].flat().flatMap((entry) => [...entry.owners].map((owner) => ({ ...entry, owner })));
+  const named = [writtenKeys, attributes, specifiers].flatMap((entries) => [...entries.values()].flat());
+  return [...owned, ...named, ...unresolved, ...dates].map(({ id, name, owner = null }) => ({ rule: id, target: name, owner }));
 }
 
 function packageOf(fileName) {
@@ -110,12 +108,11 @@ function isAmbient(declaration) {
   return false;
 }
 
-export function ownerOf(declaration) {
+function ownerOf(declaration) {
   for (let node = declaration.parent; node; node = node.parent) {
     if (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) return node.name?.text ?? null;
     if (ts.isModuleDeclaration(node)) {
-      if (ts.isStringLiteral(node.name)) return `module:${node.name.text}`;
-      return node.name.text === "global" ? "global" : node.name.text;
+      return ts.isStringLiteral(node.name) ? `module:${node.name.text}` : node.name.text;
     }
     if (ts.isTypeLiteralNode(node)) return (ts.isTypeAliasDeclaration(node.parent) || ts.isVariableDeclaration(node.parent)) && ts.isIdentifier(node.parent.name) ? node.parent.name.text : null;
     if (ts.isSourceFile(node)) {
@@ -196,18 +193,14 @@ function isGlobalNamed(expression, name, checker) {
   return declarations.some((declaration) => isAmbient(declaration) && ownerOf(declaration) === "global");
 }
 
-function globalCall(call, checker) {
-  const callee = withoutTransparentWrappers(call.expression);
-  if (!ts.isPropertyAccessExpression(callee)) return null;
-  const owner = withoutTransparentWrappers(callee.expression);
-  if (!ts.isIdentifier(owner) || !isGlobalNamed(owner, owner.text, checker)) return null;
-  return { owner: owner.text, method: callee.name.text };
+function builtInCall(call, checker) {
+  const declaration = checker.getResolvedSignature(call)?.declaration;
+  return declaration && isAmbient(declaration) ? `${ownerOf(declaration)}.${declarationName(declaration)}` : null;
 }
 
 function insideTypeNode(node) {
   for (let current = node.parent; current; current = current.parent) {
     if (ts.isTypeNode(current)) return true;
-    if (ts.isExpressionWithTypeArguments(current) && ts.isHeritageClause(current.parent) && current.parent.token === ts.SyntaxKind.ImplementsKeyword) return true;
     if (ts.isStatement(current) || ts.isSourceFile(current)) return false;
   }
   return false;
@@ -217,20 +210,21 @@ function isAssignmentTarget(node) {
   const current = outermostTransparentWrapper(node);
   const parent = current.parent;
   if (ts.isBinaryExpression(parent)) return parent.left === current && isAssignmentOperator(parent.operatorToken.kind);
-  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) return parent.operator === ts.SyntaxKind.PlusPlusToken || parent.operator === ts.SyntaxKind.MinusMinusToken;
   if (ts.isPropertyAssignment(parent) && parent.initializer === current) return isAssignmentTarget(parent.parent);
-  if (ts.isShorthandPropertyAssignment(parent)) return isAssignmentTarget(parent.parent);
-  if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent) || ts.isSpreadAssignment(parent)) return isAssignmentTarget(parent);
+  if (ts.isArrayLiteralExpression(parent)) return isAssignmentTarget(parent);
   if (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) return parent.initializer === current;
   return false;
 }
 
+const isDefinedHere = (declaration) => Boolean(declaration?.getSourceFile()) && !isAmbient(declaration);
+
+const isPassedToOwnComponent = (attribute, checker) => isDefinedHere(checker.getResolvedSignature(attribute.parent.parent)?.declaration);
+
 function isPassedToOwnFunction(expression, checker) {
   const call = expression.parent;
   if (!(ts.isCallExpression(call) || ts.isNewExpression(call)) || !call.arguments?.includes(expression)) return false;
-  const signature = checker.getResolvedSignature(call);
-  const declaration = signature?.declaration;
-  if (!declaration || isAmbient(declaration)) return false;
+  const declaration = checker.getResolvedSignature(call)?.declaration;
+  if (!isDefinedHere(declaration)) return false;
   const index = call.arguments.indexOf(expression);
   const parameter = declaration.parameters[Math.min(index, declaration.parameters.length - 1)];
   if (!parameter || parameter.dotDotDotToken) return false;
@@ -239,7 +233,7 @@ function isPassedToOwnFunction(expression, checker) {
 
 function isConstantValue(expression) {
   const value = withoutTransparentWrappers(expression);
-  if (ts.isLiteralExpression(value) || ts.isNoSubstitutionTemplateLiteral(value) || ts.isVoidExpression(value)) return true;
+  if (ts.isLiteralExpression(value) || ts.isVoidExpression(value)) return true;
   if ([ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(value.kind)) return true;
   return ts.isIdentifier(value) && value.text === "undefined";
 }
@@ -248,15 +242,24 @@ function isFallbackFor(other, outer) {
   return !isConstantValue(other) && withoutTransparentWrappers(other).getText() !== withoutTransparentWrappers(outer).getText();
 }
 
+function outermostEnclosingObject(value) {
+  const property = value.parent;
+  const isValue = (ts.isPropertyAssignment(property) && property.initializer === value) || (ts.isShorthandPropertyAssignment(property) && property.name === value);
+  return isValue ? outermostEnclosingObject(outermostTransparentWrapper(property.parent)) : value;
+}
+
 function boundReference(reference) {
   const access = reference.parent;
   const isBind = ts.isPropertyAccessExpression(access) && access.expression === reference && access.name.text === "bind";
   return isBind && ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : reference;
 }
 
-export function isInjectionPosition(node, checker) {
+function isInjectionPosition(node, checker) {
   const reference = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
-  const outer = outermostTransparentWrapper(boundReference(outermostTransparentWrapper(reference)));
+  return isInjected(outermostTransparentWrapper(boundReference(outermostTransparentWrapper(reference))), checker);
+}
+
+function isInjected(outer, checker) {
   const parent = outer.parent;
   if (ts.isParameter(parent)) return parent.initializer === outer;
   if (ts.isBindingElement(parent)) return parent.initializer === outer && ts.isParameter(ts.walkUpBindingElementsAndPatterns(parent));
@@ -269,94 +272,82 @@ export function isInjectionPosition(node, checker) {
     return isFallbackFor(parent.whenTrue === outer ? parent.whenFalse : parent.whenTrue, outer);
   }
   if (ts.isTypeOfExpression(parent)) return true;
-  if ((ts.isPropertyAssignment(parent) && parent.initializer === outer) || (ts.isShorthandPropertyAssignment(parent) && parent.name === outer)) {
-    return isPassedToOwnFunction(outermostTransparentWrapper(parent.parent), checker);
-  }
-  return isPassedToOwnFunction(outer, checker);
+  if (ts.isJsxExpression(parent)) return ts.isJsxAttribute(parent.parent) && isPassedToOwnComponent(parent.parent, checker);
+  return isPassedToOwnFunction(outermostEnclosingObject(outer), checker);
 }
 
 function identifierSite(node, checker) {
   if (insideTypeNode(node)) return null;
   const parent = node.parent;
-  if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) return { node, symbol: checker.getShorthandAssignmentValueSymbol(parent), writes: isAssignmentTarget(parent.parent) };
+  if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) return { node, symbol: checker.getShorthandAssignmentValueSymbol(parent) };
   if (ts.isBindingElement(parent) && (parent.propertyName === node || parent.name === node)) return null;
   if (ts.isExportSpecifier(parent) && parent.propertyName && parent.name === node) return null;
   if (ts.isJsxAttribute(parent) || ((ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)) return null;
-  const writes = ts.isPropertyAccessExpression(parent) && parent.name === node ? isAssignmentTarget(parent) : isAssignmentTarget(node);
-  return { node, symbol: checker.getSymbolAtLocation(node), writes };
+  return { node, symbol: checker.getSymbolAtLocation(node) };
 }
 
-function typedPropertySites(node, type, keys, writes, checker) {
-  return propertiesOf(type, keys, checker).map((symbol) => ({ node, symbol, writes }));
+function typedPropertySites(node, type, keys, checker) {
+  return propertiesOf(type, keys, checker).map((symbol) => ({ node, symbol }));
 }
 
-function destructuringSourceType(pattern, checker) {
-  const current = outermostTransparentWrapper(pattern);
-  const parent = current.parent;
-  if (ts.isBinaryExpression(parent) && parent.left === current) return checker.getTypeAtLocation(parent.right);
-  if (ts.isForOfStatement(parent)) return checker.getIndexTypeOfType(checker.getTypeAtLocation(parent.expression), ts.IndexKind.Number);
-  return undefined;
+function destructuredSites(node, checker) {
+  if (!isAssignmentTarget(node)) return [];
+  return node.properties.filter((property) => property.name && ts.isIdentifier(property.name)).map((property) => ({ node: property, symbol: checker.getPropertySymbolOfDestructuringAssignment(property.name) }));
 }
 
-function objectLiteralSites(node, names, checker) {
-  const named = node.properties.filter((property) => property.name && propertyKeys(property.name, checker).some((key) => names.has(key)));
-  if (named.length === 0) return [];
-  const destructured = isAssignmentTarget(node);
-  const type = destructured ? destructuringSourceType(node, checker) : checker.getContextualType(node, ts.ContextFlags.IgnoreNodeInferences);
-  return named.flatMap((property) => typedPropertySites(property, type, propertyKeys(property.name, checker), !destructured, checker));
-}
-
-function keyedCallSites(node, checker) {
-  const call = globalCall(node, checker);
-  if (!call || node.arguments.length < 2) return [];
-  const access = KEYED_CALLS[call.owner]?.[call.method];
-  if (access) return typedPropertySites(node, checker.getTypeAtLocation(node.arguments[0]), stringKeys(node.arguments[1], checker), access === "write", checker);
-  if (!BAG_CALLS[call.owner]?.includes(call.method)) return [];
-  const targetType = checker.getTypeAtLocation(node.arguments[0]);
-  return node.arguments.slice(1).flatMap((argument) => {
-    const value = withoutTransparentWrappers(argument);
-    const keys = ts.isObjectLiteralExpression(value)
-      ? value.properties.flatMap((property) => propertyKeys(property.name, checker))
-      : checker.getPropertiesOfType(checker.getTypeAtLocation(value)).map((property) => property.name);
-    return typedPropertySites(node, targetType, keys, true, checker);
-  });
-}
-
-function symbolSite(node, names, checker) {
+function symbolSite(node, checker) {
   if (ts.isIdentifier(node)) {
     const site = identifierSite(node, checker);
     return site ? [site] : [];
   }
-  if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && names.has(node.name.text)) {
-    return typedPropertySites(node, checker.getContextualType(node.parent, ts.ContextFlags.IgnoreNodeInferences), [node.name.text], true, checker);
-  }
-  if (ts.isJsxSpreadAttribute(node)) {
-    const props = checker.getTypeAtLocation(node.expression);
-    const keys = checker.getPropertiesOfType(checker.getApparentType(props)).filter((property) => names.has(property.name) && !(property.flags & ts.SymbolFlags.Optional)).map((property) => property.name);
-    return typedPropertySites(node, checker.getContextualType(node.parent, ts.ContextFlags.IgnoreNodeInferences), keys, true, checker);
-  }
-  if (ts.isElementAccessExpression(node)) return typedPropertySites(node, checker.getTypeAtLocation(node.expression), stringKeys(node.argumentExpression, checker), isAssignmentTarget(node), checker);
+  if (ts.isElementAccessExpression(node)) return typedPropertySites(node, checker.getTypeAtLocation(node.expression), stringKeys(node.argumentExpression, checker), checker);
   if (ts.isObjectBindingPattern(node)) {
     const type = checker.getTypeAtLocation(node);
-    return node.elements.flatMap((element) => typedPropertySites(element, type, propertyKeys(element.propertyName ?? element.name, checker), false, checker));
+    return node.elements.flatMap((element) => typedPropertySites(element, type, propertyKeys(element.propertyName ?? element.name, checker), checker));
   }
-  if (ts.isObjectLiteralExpression(node)) return objectLiteralSites(node, names, checker);
-  if (ts.isCallExpression(node)) return keyedCallSites(node, checker);
+  if (ts.isObjectLiteralExpression(node)) return destructuredSites(node, checker);
+  if (ts.isCallExpression(node) && node.arguments.length > 1 && KEYED_CALLS.has(builtInCall(node, checker))) {
+    return typedPropertySites(node, checker.getTypeAtLocation(node.arguments[0]), stringKeys(node.arguments[1], checker), checker);
+  }
   return [];
 }
 
-function propertyKeySites(node, compiled, checker) {
-  if (!(ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node) || ts.isMethodDeclaration(node)) || !ts.isObjectLiteralExpression(node.parent)) return [];
-  return propertyKeys(node.name, checker).flatMap((key) => (compiled.propertyKeys.get(key) ?? []).map((entry) => ({ node, entry, owner: "property-key" })));
+function certainKeys(expression, checker) {
+  const type = checker.getApparentType(checker.getTypeAtLocation(expression));
+  return checker.getPropertiesOfType(type).filter((property) => !(property.flags & ts.SymbolFlags.Optional)).map((property) => property.name);
 }
 
-function attributeSites(node, compiled) {
-  if (!ts.isCallExpression(node)) return [];
-  const callee = withoutTransparentWrappers(node.expression);
-  const index = ts.isPropertyAccessExpression(callee) ? ATTRIBUTE_SETTERS[callee.name.text] : undefined;
-  const argument = index === undefined ? undefined : node.arguments[index] && withoutTransparentWrappers(node.arguments[index]);
-  if (!argument || !ts.isStringLiteralLike(argument)) return [];
-  return (compiled.attributes.get(argument.text.toLowerCase()) ?? []).map((entry) => ({ node, entry }));
+function keysWrittenByCall(call, checker) {
+  if (call.arguments.length < 2) return [];
+  const callee = builtInCall(call, checker);
+  if (KEYED_WRITES.has(callee)) return stringKeys(call.arguments[1], checker);
+  return BAG_WRITES.has(callee) ? call.arguments.slice(1).flatMap((bag) => certainKeys(bag, checker)) : [];
+}
+
+function writtenKeys(node, checker) {
+  if (ts.isPropertyAccessExpression(node)) return isAssignmentTarget(node) ? [node.name.text] : [];
+  if (ts.isElementAccessExpression(node)) return isAssignmentTarget(node) ? stringKeys(node.argumentExpression, checker) : [];
+  if (ts.isJsxAttribute(node)) return ts.isIdentifier(node.name) ? [node.name.text] : [];
+  if (ts.isJsxSpreadAttribute(node)) return certainKeys(node.expression, checker);
+  if (ts.isCallExpression(node)) return keysWrittenByCall(node, checker);
+  if (!ts.isObjectLiteralElement(node) || !ts.isObjectLiteralExpression(node.parent) || isAssignmentTarget(node.parent)) return [];
+  return propertyKeys(node.name, checker);
+}
+
+function writtenKeySites(node, compiled, checker) {
+  if (compiled.writtenKeys.size === 0) return [];
+  return writtenKeys(node, checker).flatMap((key) => compiled.writtenKeys.get(key) ?? []).map((entry) => ({ node, entry }));
+}
+
+function attributeArguments(call) {
+  const last = call.arguments.at(-1) && withoutTransparentWrappers(call.arguments.at(-1));
+  return last && ts.isArrayLiteralExpression(last) ? [call.arguments, last.elements] : [call.arguments];
+}
+
+function attributeSites(node, compiled, checker) {
+  if (compiled.attributes.size === 0 || !ts.isCallExpression(node)) return [];
+  const namesBeforeValue = attributeArguments(node).flatMap((list) => list.slice(0, -1));
+  return namesBeforeValue.flatMap((name) => stringKeys(name, checker)).flatMap((name) => (compiled.attributes.get(name.toLowerCase()) ?? []).map((entry) => ({ node, entry })));
 }
 
 function moduleSpecifierSites(node, compiled) {
@@ -373,8 +364,7 @@ function isUnresolvedGlobal(expression, name, checker) {
   if (ts.isPropertyAccessExpression(value)) return value.name.text === name && fromGlobal(value.expression);
   if (ts.isElementAccessExpression(value)) return stringKeys(value.argumentExpression, checker).includes(name) && fromGlobal(value.expression);
   if (ts.isCallExpression(value)) {
-    const call = globalCall(value, checker);
-    return call?.owner === "Reflect" && call.method === "get" && fromGlobal(value.arguments[0]) && stringKeys(value.arguments[1], checker).includes(name);
+    return builtInCall(value, checker) === "Reflect.get" && fromGlobal(value.arguments[0]) && stringKeys(value.arguments[1], checker).includes(name);
   }
   return ts.isIdentifier(value) && value.text === name && checker.getSymbolAtLocation(value) === undefined;
 }
@@ -410,17 +400,22 @@ function mayBeEmptyArguments(argumentsList, checker) {
   return (argumentsList ?? []).every((argument) => ts.isSpreadElement(argument) && minimumLength(argument.expression, checker) === 0);
 }
 
+function isPassedAsDateFactory(node, checker) {
+  if (!hasDateSignature(checker.getTypeAtLocation(node), true)) return false;
+  const expected = checker.getContextualType(node);
+  if (!expected || hasDateSignature(expected, true)) return false;
+  return expected.getCallSignatures().length > 0 || expected.getConstructSignatures().some((signature) => signature.parameters.length === 0);
+}
+
 function zeroArgumentDateSite(node, checker) {
+  if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) return isPassedAsDateFactory(node, checker);
   if (ts.isNewExpression(node) || (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword)) {
     return mayBeEmptyArguments(node.arguments, checker) && isDateSignature(checker.getResolvedSignature(node)?.declaration, true);
   }
   if (!ts.isCallExpression(node)) return false;
   if (isDateSignature(checker.getResolvedSignature(node)?.declaration, false)) return true;
-  const call = globalCall(node, checker);
-  if (call?.owner === "Reflect") {
-    const type = node.arguments[0] && checker.getTypeAtLocation(node.arguments[0]);
-    if (call.method === "apply") return Boolean(type) && hasDateSignature(type, false);
-    return call.method === "construct" && Boolean(type) && hasDateSignature(type, true) && (!node.arguments[1] || minimumLength(node.arguments[1], checker) === 0);
+  if (node.arguments.length > 0 && builtInCall(node, checker) === "Reflect.construct") {
+    return hasDateSignature(checker.getTypeAtLocation(node.arguments[0]), true) && (!node.arguments[1] || minimumLength(node.arguments[1], checker) === 0);
   }
   const callee = withoutTransparentWrappers(node.expression);
   return ts.isPropertyAccessExpression(callee) && FUNCTION_FORWARDERS.includes(callee.name.text) && hasDateSignature(checker.getTypeAtLocation(callee.expression), false);
@@ -437,43 +432,31 @@ function lineAt(source, node) {
 }
 
 function isReported(site, entry, checker) {
-  if (entry.use === "write") return site.writes;
-  if (entry.use === "inject") return !isInjectionPosition(site.node, checker);
-  return true;
+  return entry.use !== "inject" || !isInjectionPosition(site.node, checker);
 }
 
-export function findingsInSource(source, compiled, checker, applies = () => true) {
+function findingsInSource(source, compiled, checker, applies) {
   const found = new Map();
   const report = (node, entry, owner = null) => {
     if (!applies(entry.id)) return;
     const key = `${entry.id}:${node.getStart(source)}:${entry.name}`;
     if (!found.has(key)) found.set(key, { rule: entry.id, ...lineAt(source, node), target: entry.name, owner });
   };
-  const names = new Set(compiled.symbols.keys());
   walk(source, (node) => {
-    for (const site of symbolSite(node, names, checker)) {
+    for (const site of symbolSite(node, checker)) {
       for (const { entry, owner } of symbolMatches(site.symbol, compiled, checker, source, !isImportBinding(site.node))) if (isReported(site, entry, checker)) report(site.node, entry, owner);
     }
-    const others = [propertyKeySites(node, compiled, checker), attributeSites(node, compiled), moduleSpecifierSites(node, compiled), unresolvedGlobalSites(node, compiled, checker), zeroArgumentDateSites(node, compiled, checker)];
+    const others = [writtenKeySites(node, compiled, checker), attributeSites(node, compiled, checker), moduleSpecifierSites(node, compiled), unresolvedGlobalSites(node, compiled, checker), zeroArgumentDateSites(node, compiled, checker)];
     for (const { node: at, entry, owner } of others.flat()) report(at, entry, owner);
   });
   return [...found.values()].toSorted((left, right) => left.line - right.line);
 }
 
-const globCache = new Map();
-
-function matchesAny(file, globs = []) {
-  return globs.some((glob) => {
-    if (!globCache.has(glob)) globCache.set(glob, globToRegExp(glob));
-    return globCache.get(glob).test(file);
-  });
-}
-
-export function ruleAppliesTo(rule, file, scope) {
+function ruleAppliesTo(rule, file, scope) {
   if (!/\.(?:ts|tsx|mts|cts)$/u.test(file)) return false;
-  if (!matchesAny(file, scope.include) || matchesAny(file, scope.exclude)) return false;
-  if (rule.include && !matchesAny(file, rule.include)) return false;
-  return !matchesAny(file, rule.allow);
+  const matches = (glob) => globToRegExp(glob).test(file);
+  const included = scope.include.some(matches) && !(scope.exclude ?? []).some(matches);
+  return included && (!rule.include || rule.include.some(matches)) && !(rule.allow ?? []).some(matches);
 }
 
 function compilerHost(options, virtualFiles) {
@@ -493,7 +476,7 @@ function compilerHost(options, virtualFiles) {
   return host;
 }
 
-export function createProjectProgram(root, project, virtualFiles = new Map()) {
+function createProjectProgram(root, project, virtualFiles) {
   const configPath = path.join(root, project, "tsconfig.json");
   const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile);
   if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, "\n"));
@@ -525,7 +508,7 @@ export function check({ root, config = loadConfig(root), scope, projects = PROJE
   return { findings, covered };
 }
 
-export function uncoveredFiles(candidates, config, scope, covered) {
+function uncoveredFiles(candidates, config, scope, covered) {
   return candidates.filter((file) => Object.values(config.rules).some((rule) => ruleAppliesTo(rule, file, scope)) && !covered.has(file));
 }
 
@@ -534,7 +517,7 @@ export function harnessScope(root) {
   return { include, exclude };
 }
 
-export function run({ root = process.cwd(), log = console.log, candidates } = {}) {
+export function run({ root = process.cwd(), log = console.log, candidates = repositoryFiles(root, ["."]) } = {}) {
   const config = loadConfig(root);
   const problems = configProblems(config);
   if (problems.length > 0) {
@@ -543,7 +526,7 @@ export function run({ root = process.cwd(), log = console.log, candidates } = {}
   }
   const scope = harnessScope(root);
   const { findings, covered } = check({ root, config, scope });
-  const missing = uncoveredFiles(candidates ?? repositoryFiles(root, ["."]), config, scope, covered);
+  const missing = uncoveredFiles(candidates, config, scope, covered);
   for (const file of missing) log(`✖ ${file} はどの tsconfig にも入っておらず、型で参照先を確かめられない。tsconfig の include に入れる。`);
   for (const [id, hits] of Map.groupBy(findings, (finding) => finding.rule)) {
     log(`\n✖ [${id}] ${hits.length} found`);

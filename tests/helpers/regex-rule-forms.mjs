@@ -1,6 +1,6 @@
 import { definitionForms, globalFunctionForms, memberForms, moduleExportForms, presenceForms, SKIP_OPTION_FORMS } from "./equivalent-forms.mjs";
 
-export const prefix = (label, forms) => Object.fromEntries(Object.entries(forms).map(([name, code]) => [`${label} の${name}`, code]));
+const prefix = (label, forms) => Object.fromEntries(Object.entries(forms).map(([name, code]) => [`${label} の${name}`, code]));
 
 const LINE_LIMIT = "1行ずつ照合するため、改行で分けた同じ意味の書き方を見逃す。AST の検査へ移す（HIRANO-798）";
 

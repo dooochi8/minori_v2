@@ -16,7 +16,7 @@ const MATCH_STATES = Object.freeze(["open", "done", "canceled"]);
 const ORIGIN = /^(?:gate-\S+|起点なし main [0-9a-f]{7,40})$/u;
 const KNOWN_FAILURES = "apps/api/tests/api-fuzz-known.json";
 const TEST_CODE = [/(?:^|\/)tests?\//u, /\.(?:test|spec)\.[cm]?[jt]sx?$/u, globToRegExp(".agents/skills/verify/scenarios/**")];
-const GUARD_FILES = [".github/workflows/ci.yml", "docs/harness/feature-map.json", "harness.config.json", "harness-baseline.json", "package.json", "scripts/ci-result.mjs", "scripts/test-floor.mjs"];
+const GUARD_FILES = [".github/workflows/ci.yml", "docs/harness/feature-map.json", "harness.config.json", "harness.banned-global.json", "harness-baseline.json", "package.json", "scripts/ci-result.mjs", "scripts/test-floor.mjs"];
 const NUM_RUNS = /\bnumRuns\s*:\s*([\d_]+)(?![\w.])/u;
 
 function isText(value) {
