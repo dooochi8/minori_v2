@@ -287,7 +287,7 @@ test("残した行を、旧文言を待つ行にすり替えると失敗する",
   assert.deepEqual(check(cwd).lines, [
     `古い文言『試験用の下書き』が ${consentPath}:1 に残っています。新しい文言に直してください`,
     `${keptPath} の『試験用の下書き』の行が ${consentPath} にない。項目を消すか、line を今の行に合わせる: ${absenceLine}`,
-    `直さなくてよい行は、${keptPath} に file・text・line（行の本文）・reason を書いて残せる。旧文言が画面に出ないことを確かめる行、API が同じ文言を返して表示し続ける行、前からある文字列で組み立て直しただけで表示が変わらない行が当たる。`,
+    `直さなくてよい行は、${keptPath} に file・text・line（行の本文）・reason を書いて残せる。旧文言が画面に出ないことを確かめる行、API が同じ文言を返して表示し続ける行、前からある文字列で組み立て直しただけで表示が変わらない行が当たる。main に既にある項目は効かないので、同じ行を残すときは reason を今回の理由に書き直す。`,
   ]);
 });
 
@@ -319,9 +319,16 @@ test("main に残した項目は、後の変更の直し漏らしを隠さない
   assert.equal(check(cwd).found.length, 1);
 });
 
-test("ディレクトリへのシンボリックリンクとバイナリは読まない", async (t) => {
+test("分岐点の一覧が壊れていても、それを直す変更は通る", async (t) => {
+  const cwd = await repository(t, { [keptPath]: "[" });
+  await commit(cwd, { [keptPath]: "[]\n" });
+  assert.equal(check(cwd).status, 0);
+});
+
+test("シンボリックリンクとバイナリは読まない", async (t) => {
   const cwd = await legalReplaced(t, { [authRecipePath]: "# 認証\n", "docs/image.bin": "\u0000この規約は試験用の下書きです。" });
   await symlink("../apps", path.join(cwd, "docs/link"));
+  await symlink("loop", path.join(cwd, "docs/loop"));
   git(cwd, "add", "--all");
   assert.equal(check(cwd).status, 0);
 });

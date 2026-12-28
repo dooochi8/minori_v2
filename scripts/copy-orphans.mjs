@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -214,6 +214,15 @@ export function parseKept(source) {
   return entries;
 }
 
+function readableKept(source) {
+  try {
+    return parseKept(source);
+  } catch (error) {
+    if (!(error instanceof CheckFailure)) throw error;
+    return [];
+  }
+}
+
 function keptKey({ file, text, line, reason }) {
   return JSON.stringify([file, text, line, reason]);
 }
@@ -242,7 +251,7 @@ function gitIn(cwd) {
 
 function readText(cwd, file) {
   const absolute = path.join(cwd, file);
-  if (!statSync(absolute, { throwIfNoEntry: false })?.isFile()) return null;
+  if (!lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) return null;
   const content = readFileSync(absolute, "utf8");
   return content.includes("\u0000") ? null : content;
 }
@@ -268,7 +277,7 @@ function collect(cwd) {
     }),
     references: files(REFERENCES).map(({ file, content }) => ({ file, lines: content.split("\n") })),
     kept: parseKept(readText(cwd, KEPT_FILE) ?? "[]"),
-    keptBefore: keptAtBase === "" ? [] : parseKept(git("show", `${mergeBase}:${KEPT_FILE}`)),
+    keptBefore: keptAtBase === "" ? [] : readableKept(git("show", `${mergeBase}:${KEPT_FILE}`)),
   };
 }
 
@@ -293,7 +302,7 @@ export function run({ cwd = process.cwd(), log = console.log } = {}) {
     return 0;
   }
   for (const problem of problems) log(problem);
-  if (unresolved.length > 0) log(`直さなくてよい行は、${KEPT_FILE} に file・text・line（行の本文）・reason を書いて残せる。旧文言が画面に出ないことを確かめる行、API が同じ文言を返して表示し続ける行、前からある文字列で組み立て直しただけで表示が変わらない行が当たる。`);
+  if (unresolved.length > 0) log(`直さなくてよい行は、${KEPT_FILE} に file・text・line（行の本文）・reason を書いて残せる。旧文言が画面に出ないことを確かめる行、API が同じ文言を返して表示し続ける行、前からある文字列で組み立て直しただけで表示が変わらない行が当たる。main に既にある項目は効かないので、同じ行を残すときは reason を今回の理由に書き直す。`);
   return 1;
 }
 
