@@ -22,7 +22,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が、取り込み元の `main` で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
 | テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`）、CI result（`scripts/ci-result.mjs`） | 各 suite の skip・todo と読めない出力を失敗にし、CI では件数を job output に書く。CI result ジョブが root・API・DB の件数を、取り込み元の `main` で最後に通った CI が artifact `test-counts` に残した件数と比べ、下回れば失敗する（PR と `main` への push の両方）。下限のファイルは持たない（HIRANO-550、HIRANO-686。2026-12-28 の本人判断で自動の下限に変えた）。手順は下の「テスト件数の下限」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
-| push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
+| push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | 一覧（[development.md](development.md#push-前の検査)）の検査が全部通らないと push できない（HIRANO-513、HIRANO-823） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
 ### テスト件数の下限

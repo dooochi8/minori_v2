@@ -3,9 +3,11 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { withNewTab, withOpenedTab } from "../.agents/skills/verify/scenarios/support/tabs.mjs";
 import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
+const TABS_SUPPORT = `${scenariosDirectory}/support/tabs.mjs`;
 
 const rules = [
   {
@@ -31,6 +33,14 @@ const rules = [
     message: "drive は wrangler d1 execute を別プロセスで動かさない。起動中の API と同じローカル SQLite を書くと SQLITE_BUSY で落ちる。D1 は executeLocalD1（scripts/verify-app-d1.mjs）で API の窓口から触る（HIRANO-762）",
     bad: ["wranglerCommand([\"d1\", \"execute\", DATABASE_NAME, \"--local\"])", "spawnSync(node, [wrangler, 'd1', 'execute'])"],
     good: ["wranglerCommand([\"d1\", \"migrations\", \"apply\", DATABASE_NAME])", "await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET]);"],
+  },
+  {
+    id: "unclosed-extra-tab",
+    pattern: /\bnewPage\b|\b(?:waitForEvent|on|once)\(\s*["'`](?:page|popup)["'`]/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== TABS_SUPPORT,
+    message: "シナリオで別のタブを直接開いたり待ったりしない。途中で失敗すると、そのタブを閉じる行まで届かない。support/tabs.mjs の withNewTab（自分で開く）か withOpenedTab（リンクなどで開く）を使う（HIRANO-823）",
+    bad: ["  const otherTab = await page.context().newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "    const opened = context.waitForEvent(\"page\");", "const popup = page.waitForEvent('popup');", "context.on(\"page\", (tab) => tabs.push(tab));", "page.once(\"popup\", remember);"],
+    good: ["  await withNewTab(page.context(), async (otherTab) => {", "    await withOpenedTab(context, () => link.click(), async (legalPage) => {", "const download = page.waitForEvent(\"download\");", "page.on(\"response\", remember);", "await renewPageTitle(page);"],
   },
 ];
 
@@ -59,5 +69,29 @@ for (const rule of rules) {
     assert.ok(files.length > 0, "検査の対象が0件");
     const found = (await Promise.all(files.map(async (file) => violations(rule, file, await readFile(path.join(repositoryRoot, file), "utf8"))))).flat();
     assert.deepEqual(found, []);
+  });
+}
+
+function fakeTab({ closeFails = false } = {}) {
+  const closed = [];
+  return { closed, close: async () => { closed.push("close"); if (closeFails) throw new Error("閉じるときの失敗"); } };
+}
+
+const openers = [
+  { name: "withNewTab", run: (tab, work) => withNewTab({ newPage: async () => tab }, work) },
+  { name: "withOpenedTab", run: (tab, work) => withOpenedTab({ waitForEvent: async (event) => (event === "page" ? tab : null) }, async () => undefined, work) },
+];
+
+for (const { name, run } of openers) {
+  test(`${name} は使い終わりでも途中の失敗でもタブを1回閉じ、結果と最初の失敗を渡す`, async () => {
+    const done = fakeTab();
+    assert.equal(await run(done, async (tab) => (tab === done ? "結果" : "別のタブ")), "結果");
+    assert.deepEqual(done.closed, ["close"]);
+
+    const failed = fakeTab({ closeFails: true });
+    await assert.rejects(run(failed, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
+    assert.deepEqual(failed.closed, ["close"]);
+
+    await assert.rejects(run(fakeTab({ closeFails: true }), async () => "結果"), /閉じるときの失敗/u);
   });
 }
