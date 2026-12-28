@@ -377,6 +377,11 @@ function loadUse(database, { status, failure, checkedAt }) {
     .run(failure?.kind ?? null, timeAt(failure?.at ?? null), timeAt(checkedAt));
 }
 
+function expectedStatus(state, operation) {
+  if (operation.type === "recover") return "usable";
+  return operation.type === "failure" && operation.kind === "key_rejected" ? "needs_check" : state.stored.status;
+}
+
 function readUse(database) {
   const [row] = garden(database);
   return {
@@ -402,6 +407,7 @@ function expectedFailure({ stored: { status }, shown }, operation, now) {
 }
 
 function findUseViolation(state, operation, granted, stored, shown) {
+  if (stored.status !== expectedStatus(state, operation)) return "使える・要確認が、起きたことと合わない";
   if (granted && state.stored.status !== "usable") return "要確認のキーを確かめ直した";
   if (granted && state.grantedAt !== null && state.now - state.grantedAt < USE_CHECK_INTERVAL) return "間隔を空けずに確かめ直した";
   if (operation.type === "check" && !granted && state.stored.status === "usable" && (state.grantedAt === null || state.now - state.grantedAt >= USE_CHECK_INTERVAL)) return "間隔が空いたのに確かめ直さない";
@@ -410,6 +416,7 @@ function findUseViolation(state, operation, granted, stored, shown) {
 
 export async function exploreAiKeyUse({ rewriteSql = (text) => text } = {}) {
   const database = migratedDatabase();
+  database.prepare("UPDATE session SET expires_at = ?").run(timeAt(USE_CLOCK_END + 1));
   const d1 = asD1(database, rewriteSql);
   const initial = { now: 0, stored: { status: "usable", failure: null, checkedAt: null }, shown: null, grantedAt: null };
   const seen = new Set([JSON.stringify(initial)]);

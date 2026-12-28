@@ -1,6 +1,6 @@
 import type { AiKeyFailureKind, AiKeyProvider } from "@minori/contracts";
 
-import type { DispatchWithFollowUp } from "../ai/dispatch-worker.js";
+import type { DispatchReady } from "../ai/dispatch-worker.js";
 import type { ProviderAdapter, ProviderResult } from "../ai/provider.js";
 import {
   claimAiKeyPermissionCheck,
@@ -41,7 +41,10 @@ function undecryptable(slot: AiKeySlot, cause: "keyring" | "credential"): Organi
 export async function openOrganizationAiKey(dependencies: OrganizationAiKeyDependencies, slot: AiKeySlot): Promise<OrganizationAiKeyResolution> {
   const { database, resolveKeyring, now } = dependencies;
   const openedAtMs = now();
-  const record = await readSealedAiKey(database, slot);
+  const record = await readSealedAiKey(database, slot).catch((error: unknown) => {
+    console.error(JSON.stringify({ event: "ai_keys.unreadable", provider: slot.provider }));
+    throw error;
+  });
   if (record?.status !== "usable") return { kind: "not_usable" };
   const resolution = await resolveKeyring();
   if (resolution.kind !== "ready") return undecryptable(slot, "keyring");
@@ -54,44 +57,41 @@ export async function openOrganizationAiKey(dependencies: OrganizationAiKeyDepen
   }
 }
 
-function describeUse(result: ProviderResult): "succeeded" | AiKeyFailureKind | null {
+type AiKeyUse = "succeeded" | AiKeyFailureKind;
+
+function describeUse(result: ProviderResult): AiKeyUse | null {
   if (result.kind === "succeeded") return "succeeded";
   return result.kind === "permanent_failure" ? result.keyFailure ?? null : null;
 }
 
-async function recordUse(dependencies: OrganizationAiKeyDependencies, key: OrganizationAiKey, use: "succeeded" | AiKeyFailureKind): Promise<void> {
-  const { database, confirmProviderApiKey, now } = dependencies;
-  const { credentialId } = key;
-  if (use === "succeeded") return clearAiKeyFailure(database, { credentialId, startedAtMs: key.openedAtMs });
-  await recordAiKeyFailure(database, { credentialId, kind: use, nowEpochMs: now() });
-  if (use !== "permission_denied") return;
+async function recordUse({ database, now }: OrganizationAiKeyDependencies, { credentialId, openedAtMs }: OrganizationAiKey, use: AiKeyUse): Promise<void> {
+  if (use === "succeeded") return clearAiKeyFailure(database, { credentialId, startedAtMs: openedAtMs });
+  return recordAiKeyFailure(database, { credentialId, kind: use, nowEpochMs: now() });
+}
+
+async function recheckPermission({ database, confirmProviderApiKey, now }: OrganizationAiKeyDependencies, { credentialId, provider, apiKey }: OrganizationAiKey): Promise<void> {
   const claimed = await claimAiKeyPermissionCheck(database, { credentialId, nowEpochMs: now(), minimumIntervalMs: PERMISSION_CHECK_INTERVAL_MS });
-  if (claimed && await confirmProviderApiKey(key.provider, key.apiKey) === "rejected") {
+  if (claimed && await confirmProviderApiKey(provider, apiKey) === "rejected") {
     await recordAiKeyFailure(database, { credentialId, kind: "key_rejected", nowEpochMs: now() });
   }
 }
 
-export function dispatchWithKeyUse(dependencies: OrganizationAiKeyDependencies, key: OrganizationAiKey, adapter: ProviderAdapter): DispatchWithFollowUp {
-  let use: ReturnType<typeof describeUse> = null;
+export function dispatchWithKeyUse(dependencies: OrganizationAiKeyDependencies, key: OrganizationAiKey, adapter: ProviderAdapter): DispatchReady {
+  const reportingFailure = async (use: AiKeyUse, task: Promise<void>) => {
+    try {
+      await task;
+    } catch {
+      console.error(JSON.stringify({ event: "ai_keys.use_unrecorded", provider: key.provider, use }));
+    }
+  };
   return {
-    kind: "with_follow_up",
-    adapter: {
-      id: adapter.id,
-      modelId: adapter.modelId,
-      capabilities: adapter.capabilities,
-      async execute(request, signal) {
-        const result = await adapter.execute(request, signal);
-        use = describeUse(result);
-        return result;
-      },
-    },
-    async afterDispatch() {
-      if (use === null) return;
-      try {
-        await recordUse(dependencies, key, use);
-      } catch {
-        console.error(JSON.stringify({ event: "ai_keys.use_unrecorded", provider: key.provider, use }));
-      }
+    kind: "ready",
+    adapter,
+    async recordResult(result) {
+      const use = describeUse(result);
+      if (use === null) return null;
+      await reportingFailure(use, recordUse(dependencies, key, use));
+      return use === "permission_denied" ? () => reportingFailure(use, recheckPermission(dependencies, key)) : null;
     },
   };
 }

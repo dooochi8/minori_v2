@@ -200,9 +200,10 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
 
 事業者の確認で「いま確認できない」になったときは、`{"event":"ai_keys.unconfirmed","provider":…,"status":…}` を1行出す（`status` は HTTP の番号。つながらなければ null）。同じ番号が続くときは、事業者のエラーの形が変わった疑いがある。
 
-実行のときは次の2つを出す。どちらも園・Run・キーの値は出さない。
+実行のときは次の3つを出す。どれも園・Run・キーの値は出さない。
 
 - `{"event":"ai_keys.undecryptable","provider":…,"cause":"keyring"|"credential"}`：送信の直前に復号できなかった。Run は失敗になりクレジットを返す。`keyring` は Secret が無いか不正、`credential` はその行だけを開けない。
+- `{"event":"ai_keys.unreadable","provider":…}`：送信の直前にキーの行を D1 から読めなかった。事業者は呼ばず、Run は待ちへ戻って次の定期処理でもう一度送る。続くときは D1 の障害か、当てていない migration を疑う。
 - `{"event":"ai_keys.use_unrecorded","provider":…,"use":…}`：事業者の結果は受け取ったが、キーの状態を記録できなかった。Run の結果は変わらない。`use` は記録しようとした内容（`succeeded` か、`key_rejected` などの失敗の分類）。
 
 今の版の行を開けなくなったとき（Secret の上書きか、行の破損）は、待っても直らない。次の順で直す。

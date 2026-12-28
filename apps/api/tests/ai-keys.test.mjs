@@ -408,8 +408,8 @@ test("暗号化し直しは1回10件までで D1 の文を14以下に抑え、�
   const copies = Array.from({ length: 12 }, (_, index) => `unreadable-${index}`);
   await fixture.database.batch(copies.flatMap((id) => [
     fixture.database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?1, ?1, ?1, 1)").bind(id),
-    fixture.database.prepare(`INSERT INTO organization_ai_credentials SELECT ?1, ?1, provider, ciphertext, iv, key_version, status, state_version, registered_by_user_id,
-      registered_at_ms, confirmed_at_ms, paid_key_confirmed_at_ms, last_failure_kind, last_failure_at_ms FROM organization_ai_credentials WHERE organization_id = ?2`).bind(id, GARDEN),
+    fixture.database.prepare(`INSERT INTO organization_ai_credentials (id, organization_id, provider, ciphertext, iv, key_version, status, state_version, registered_at_ms, confirmed_at_ms)
+      SELECT ?1, ?1, provider, ciphertext, iv, key_version, status, state_version, registered_at_ms, confirmed_at_ms FROM organization_ai_credentials WHERE organization_id = ?2`).bind(id, GARDEN),
   ]));
   fixture.bindings.AI_KEY_ENCRYPTION_KEY_V2 = randomEncryptionKey();
   let statements = 0;

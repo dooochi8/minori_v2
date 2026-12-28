@@ -73,10 +73,12 @@ test("T-KEY-01 失敗・成功・確かめ直しをどの時刻にどの順で�
   const { violation, path, states, transitions } = await exploreAiKeyUse();
   t.diagnostic(`${states} 状態・${transitions} 遷移`);
   assert.equal(violation, null, path?.join(" → "));
-  assert.ok(states > 500, `探索が ${states} 状態で止まった`);
+  assert.ok(states > 900, `探索が ${states} 状態で止まった`);
 });
 
 const WEAKENED_USE = [
+  { name: "キーの持ち主の確かめ直しで、間隔の記録を消す", violation: "間隔を空けずに確かめ直した", rewriteSql: (text) => text.replace("confirmed_at_ms = MAX(", "permission_checked_at_ms = NULL, confirmed_at_ms = MAX(") },
+  { name: "キー無効でも要確認にしない", violation: "使える・要確認が、起きたことと合わない", rewriteSql: (text) => text.replace("status = 'needs_check'", "status = 'usable'") },
   { name: "確かめ直しの間隔を見ない", violation: "間隔を空けずに確かめ直した", rewriteSql: (text) => text.replace("permission_checked_at_ms <= ?", "? IS NOT NULL") },
   { name: "確かめ直しの時刻を残さない", violation: "間隔を空けずに確かめ直した", rewriteSql: (text) => text.replace("SET permission_checked_at_ms = ?", "SET permission_checked_at_ms = NULLIF(?1, ?1)") },
   { name: "一度確かめ直したら二度と確かめない", violation: "間隔が空いたのに確かめ直さない", rewriteSql: (text) => text.replace("permission_checked_at_ms <= ?", "? IS NULL") },

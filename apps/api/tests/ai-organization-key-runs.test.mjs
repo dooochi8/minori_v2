@@ -348,6 +348,36 @@ test("T-KEY-01 権限なしの確かめ直しを始める時には、Run の失�
   assert.deepEqual(seenByCheck, { ...FAILED_FREE, code: "forbidden" });
 });
 
+test("T-KEY-01 権限なしの確かめ直しは、同じ回のほかの園の Run を送り終えてから行う", async (t) => {
+  const garden = await createGardens(t);
+  const cookies = { [organizationId]: await garden.addOwner("key-queue-a@example.test"), [OTHER_GARDEN]: await garden.addOwner("key-queue-b@example.test", OTHER_GARDEN) };
+  for (const gardenId of Object.keys(KEYS)) await garden.addKey(gardenId);
+  const requests = stubFetch(t, (url, init) => {
+    if (String(url) === MODELS_URL) return modelList();
+    return new Headers(init.headers).get("x-goog-api-key") === KEYS[organizationId] ? googleError(403, "PERMISSION_DENIED") : generatedImage();
+  });
+  const denied = await garden.accept(cookies[organizationId]);
+  const waiting = await garden.accept(cookies[OTHER_GARDEN], OTHER_GARDEN);
+  await garden.dispatch(garden.env);
+  assert.deepEqual(requests.map(({ url, key }) => [url, key]), [[GENERATE_URL, KEYS[organizationId]], [GENERATE_URL, KEYS[OTHER_GARDEN]], [MODELS_URL, KEYS[organizationId]]]);
+  assert.deepEqual([(await garden.outcome(denied)).run, (await garden.outcome(waiting)).run], ["failed", "succeeded"]);
+});
+
+test("T-KEY-01 送信中に Run が取り消されて結果が不明になっても、分かったキー無効は記録する", async (t) => {
+  const garden = await createGardens(t);
+  const cookie = await garden.addOwner("key-cancelled@example.test");
+  await garden.addKey(organizationId);
+  const runId = await garden.accept(cookie);
+  stubFetch(t, async () => {
+    const cancelled = await garden.call(`/api/v1/ai-runs/${runId}/cancel`, { cookie, key: "organization-key-cancel", body: {} });
+    assert.equal(cancelled.status, 202, await cancelled.clone().text());
+    return googleError(401, "UNAUTHENTICATED");
+  });
+  await garden.dispatch(garden.env);
+  assert.deepEqual(await garden.runState(runId), { run: "cancelled", reservation: "reconcile", reserved: 1, consumed: 0 });
+  assert.deepEqual(await garden.credential(), { status: "needs_check", failure: "key_rejected" });
+});
+
 test("T-KEY-01 キーを読めない障害では、事業者を呼ばずに Run を待ちへ戻し、直れば同じ Run を1回だけ送る", async (t) => {
   const garden = await createGardens(t);
   const cookie = await garden.addOwner("key-unreadable@example.test");
@@ -355,7 +385,9 @@ test("T-KEY-01 キーを読めない障害では、事業者を呼ばずに Run 
   const requests = stubFetch(t, generatedImage);
   const runId = await garden.accept(cookie);
   await garden.database.prepare("ALTER TABLE organization_ai_credentials RENAME TO unavailable_credentials").run();
+  const logs = captureLogs(t);
   assert.equal((await garden.dispatch(garden.env)).counts.released, 1);
+  assert.deepEqual(logs.filter((line) => line.includes("ai_keys.")), [JSON.stringify({ event: "ai_keys.unreadable", provider: "google" })]);
   assert.deepEqual(requests, []);
   assert.deepEqual(await garden.runState(runId), { run: "running", reservation: "pending", reserved: 1, consumed: 0 });
   await garden.database.prepare("ALTER TABLE unavailable_credentials RENAME TO organization_ai_credentials").run();

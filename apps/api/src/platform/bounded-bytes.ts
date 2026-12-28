@@ -25,6 +25,8 @@ export async function readBoundedBytes(stream: ReadableStream<Uint8Array>, { max
       }
       chunks.push(value);
     }
+  } catch (error) {
+    if (!expired) throw error;
   } finally {
     cancelDeadline?.();
     reader.releaseLock();
