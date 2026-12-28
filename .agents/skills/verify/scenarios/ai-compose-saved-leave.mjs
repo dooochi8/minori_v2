@@ -11,6 +11,7 @@ const FEATURES = [
       await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
     },
     material: (page) => page.getByLabel("返信で伝える要点"),
+    draftField: "本文",
   },
   {
     screen: "seisaku",
@@ -22,6 +23,7 @@ const FEATURES = [
       await page.getByRole("textbox", { name: /^季節/u }).fill("秋");
     },
     material: (page) => page.getByRole("textbox", { name: /^季節/u }),
+    draftField: "ねらい",
   },
   {
     screen: "youroku",
@@ -32,8 +34,12 @@ const FEATURES = [
       await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
     },
     material: (page) => page.getByRole("textbox", { name: /^今年のエピソード/u }),
+    draftField: "文案",
   },
 ];
+
+const DRAFT_SAVE = "**/api/v1/drafts/*";
+const failDraftSave = (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.fallback());
 
 export default async function aiComposeSavedLeave({ page, run, step, login, signedInHome, seed, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
@@ -105,6 +111,17 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     expect(new URL(page.url()).searchParams.get("runId") === runId, `${app.screen} の再読み込み後も同じ run を開いているはず: ${page.url()}`);
     await draftSaved.waitFor({ timeout: 60_000 });
     await step(`${app.screen} › 下書きを保存して再読み込み → 離脱の確認なし`, { screen: app.screen });
+
+    await page.route(DRAFT_SAVE, failDraftSave);
+    await editor.getByRole("textbox", { name: app.draftField, exact: true }).fill("保存できなかった書き足し");
+    await editor.getByRole("alert").waitFor({ timeout: 30_000 });
+    await home.click();
+    await leave.waitFor({ timeout: 10_000 });
+    expect(new URL(page.url()).pathname === `/ai/${app.screen}`, `${app.screen} で下書きを保存できなかった編集があるときは、確認するまで移動しないはず: ${page.url()}`);
+    await step(`${app.screen} › 下書きの編集を保存できないままナビ「ホーム」→ 確認が出る`, { screen: app.screen });
+    await leave.getByRole("button", { name: "破棄して移動", exact: true }).click();
+    await page.waitForURL((url) => url.pathname === "/", { timeout: 10_000 });
+    await page.unroute(DRAFT_SAVE, failDraftSave);
 
     await openConfirmed(app);
     await confirmAndGenerate(app);
