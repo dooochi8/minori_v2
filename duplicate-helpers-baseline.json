@@ -606,6 +606,10 @@
       "tests/helpers/png.mjs#signature"
     ],
     [
+      "scripts/ci-result.mjs#SUITE_NAME",
+      "scripts/test-floor.mjs#SUITE_NAME"
+    ],
+    [
       "scripts/copy-orphans.mjs#normalize",
       "scripts/feature-map.mjs#collapse"
     ],
