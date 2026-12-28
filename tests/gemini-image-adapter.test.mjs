@@ -3,6 +3,7 @@ import { after, mock, test } from "node:test";
 
 import { CORE6_IMAGE_OUTPUT, CORE6_MANIFEST, NURIE_PNG_BASE64_MAX_LENGTH } from "../packages/contracts/dist/index.js";
 import { createGeminiImageAdapter, createProviderAdapter } from "../apps/api/dist/domain/ai/provider-adapter.js";
+import { ProviderApiKey } from "../apps/api/dist/domain/ai-keys/encryption.js";
 import { executeNurie } from "../apps/api/dist/domain/ai/nurie-run.js";
 import { executeIllust } from "../apps/api/dist/domain/ai/illust-run.js";
 import { geminiImageResponse, syntheticPng } from "./fixtures/gemini-image.mjs";
@@ -13,7 +14,8 @@ after(() => { assert.equal(network.mock.callCount(), 0); });
 const png = syntheticPng();
 const image = { inlineData: { mimeType: "image/png", data: png } };
 const request = { runId: "run-synthetic", attemptNumber: 1, input: "合成画像の依頼", maxOutputTokens: 4096 };
-const options = { apiKey: "synthetic-secret", modelId: "gemini-3.1-flash-image", timeoutMs: 30000 };
+const API_KEY = "synthetic-secret";
+const options = { apiKey: new ProviderApiKey(API_KEY), modelId: "gemini-3.1-flash-image", timeoutMs: 30000 };
 const invalid = { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
 const unknown = { kind: "acceptance_unknown", errorCode: "provider_execution_state_unknown" };
 const timeout = { kind: "acceptance_unknown", errorCode: "provider_timeout" };
@@ -38,15 +40,16 @@ test("明示注入した通信だけを1回呼び、1KのPNG1枚を既存契約�
   const [url, init] = setup.calls[0];
   assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent");
   assert.equal(init.method, "POST");
-  assert.equal(init.redirect, "error");
-  assert.equal(init.headers["x-goog-api-key"], options.apiKey);
+  assert.equal(init.redirect, "manual");
+  assert.equal(init.headers["x-goog-api-key"], API_KEY);
   const body = JSON.parse(init.body);
   assert.deepEqual(body, {
+    store: false,
     contents: [{ role: "user", parts: [{ text: request.input }] }],
     generationConfig: { candidateCount: 1, maxOutputTokens: 4096, responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1", imageSize: "1K" } },
   });
-  assert.equal(init.body.includes(options.apiKey), false);
-  assert.equal(url.includes(options.apiKey), false);
+  assert.equal(init.body.includes(API_KEY), false);
+  assert.equal(url.includes(API_KEY), false);
   assert.equal(init.body.includes(request.runId), false);
   assert.deepEqual([...setup.provider.capabilities], ["image"]);
 });
@@ -67,7 +70,7 @@ test("設定不足、未対応model、URL混入を通信前に拒否する", () 
   let calls = 0;
   const config = { ...options, fetch: async () => { calls += 1; return Response.json({}); } };
   for (const change of [
-    { apiKey: "" }, { apiKey: "secret\nheader" }, { fetch: undefined },
+    { fetch: undefined },
     { modelId: "" }, { modelId: "gemini-2.5-flash-image" }, { modelId: "../other?key=secret" },
     { timeoutMs: 0 }, { timeoutMs: Infinity }, { timeoutMs: 300001 },
   ]) assert.throws(() => createGeminiImageAdapter({ ...config, ...change }), /^Error: invalid_gemini_image_configuration$/u);
@@ -79,7 +82,7 @@ test("不正入力と出力予算を通信前に拒否し、呼出元の予算�
   for (const change of [
     { input: "" }, { input: " " }, { input: "あ".repeat(22000) },
     { maxOutputTokens: 0 }, { maxOutputTokens: NaN }, { maxOutputTokens: 1.5 },
-  ]) assert.deepEqual(await setup.provider.execute({ ...request, ...change }), { kind: "permanent_failure", errorCode: "invalid_request" });
+  ]) assert.deepEqual(await setup.provider.execute({ ...request, ...change }), { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" });
   assert.equal(setup.calls.length, 0);
   await setup.provider.execute({ ...request, maxOutputTokens: 1024 });
   assert.equal(JSON.parse(setup.calls[0][1].body).generationConfig.maxOutputTokens, 1024);
@@ -145,10 +148,10 @@ test("不正な応答、複数画像、未完了、非PNG、サイズ違反を�
 });
 
 test("PNGの非同期検査の例外は不正応答に正規化し、秘密を返さない", async (t) => {
-  t.mock.method(globalThis, "DecompressionStream", function () { throw new Error(options.apiKey); });
+  t.mock.method(globalThis, "DecompressionStream", function () { throw new Error(API_KEY); });
   const result = await adapter({ ...geminiImageResponse([image]), responseId: "request-1" }).provider.execute(request);
   assert.deepEqual(result, { ...invalid, providerRequestId: "request-1" });
-  assert.equal(JSON.stringify(result).includes(options.apiKey), false);
+  assert.equal(JSON.stringify(result).includes(API_KEY), false);
 });
 
 test("PNGの非同期検査中も期限と中断で終了し、遅い検査を成功にしない", async (t) => {
@@ -192,11 +195,12 @@ test("受領したrequest IDは形式を検査し、並行した別実行へ混�
 
 test("HTTP失敗を分類し、5xxや受理不明を既知不受理へ推定しない", async () => {
   for (const [status, expected] of [
-    [400, { kind: "permanent_failure", errorCode: "invalid_request" }],
-    [401, { kind: "permanent_failure", errorCode: "forbidden" }],
-    [403, { kind: "permanent_failure", errorCode: "forbidden" }],
-    [404, { kind: "permanent_failure", errorCode: "unsupported_model" }],
-    [429, { kind: "repairable_failure", reason: "temporary_failure" }],
+    [400, { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_rejected_request" }],
+    [402, { kind: "permanent_failure", errorCode: "quota_exhausted", uncharged: "provider_rejected_request", keyFailure: "billing_blocked" }],
+    [401, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
+    [403, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
+    [404, { kind: "permanent_failure", errorCode: "unsupported_model", uncharged: "provider_rejected_request" }],
+    [429, { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" }],
     [408, timeout], [504, timeout], [500, unknown], [503, unknown], [302, unknown], [202, unknown],
   ]) {
     const setup = adapter(() => new Response("synthetic-secret and private input", { status }));
@@ -217,7 +221,7 @@ test("壊れたJSON、MIME、UTF-8、本文サイズ超過を検出する", asyn
 
 test("fetchと本文の例外は受理不明を保ち、秘密や入力を返さない", async () => {
   const failures = [
-    () => { throw new Error(`${options.apiKey} ${request.input}`); },
+    () => { throw new Error(`${API_KEY} ${request.input}`); },
     () => { throw new DOMException("synthetic-secret", "AbortError"); },
     () => new Response(new ReadableStream({ start(controller) { controller.error(new Error("synthetic-secret")); } }), { headers: { "content-type": "application/json" } }),
   ];
@@ -226,7 +230,7 @@ test("fetchと本文の例外は受理不明を保ち、秘密や入力を返さ
     const result = await setup.provider.execute(request);
     assert.deepEqual(result, unknown);
     assert.equal(setup.calls.length, 1);
-    assert.equal(JSON.stringify(result).includes(options.apiKey), false);
+    assert.equal(JSON.stringify(result).includes(API_KEY), false);
     assert.equal(JSON.stringify(result).includes(request.input), false);
   }
 });

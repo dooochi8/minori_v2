@@ -1,4 +1,12 @@
-import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
+import {
+  isCore6FeatureId,
+  isOneOf,
+  isOrganizationAiKeyAttention,
+  isOrganizationCostAttention,
+  type Core6FeatureId,
+  type OrganizationAiKeyAttention,
+  type OrganizationCostAttention,
+} from "@minori/contracts";
 
 import { readBoundedJson } from "./bounded-json.js";
 
@@ -19,6 +27,8 @@ export interface GardenSummary {
   readonly slug: string;
   readonly role: GardenRole;
   readonly suspendedFeatureIds: readonly Core6FeatureId[];
+  readonly aiKeys: OrganizationAiKeyAttention;
+  readonly aiCost: OrganizationCostAttention;
 }
 
 export interface ParsedGardenResponse {
@@ -69,10 +79,49 @@ export function canManageAnyGarden(state: GardenState): boolean {
   return state.kind === "ready" && state.gardens.some((garden) => MANAGER_ROLES.includes(garden.role));
 }
 
+export function selectedGarden(state: GardenState): GardenSummary | undefined {
+  return state.kind === "ready" ? state.gardens.find((garden) => garden.id === state.selectedGardenId) : undefined;
+}
+
 export function selectedOwnedGarden(state: GardenState): GardenSummary | undefined {
-  if (state.kind !== "ready") return undefined;
-  const selected = state.gardens.find((garden) => garden.id === state.selectedGardenId);
+  const selected = selectedGarden(state);
   return selected?.role === "owner" ? selected : undefined;
+}
+
+export function selectedManagedGarden(state: GardenState): GardenSummary | undefined {
+  const selected = selectedGarden(state);
+  return selected !== undefined && MANAGER_ROLES.includes(selected.role) ? selected : undefined;
+}
+
+export type GardenFeatureStop = "suspended" | "ai_key_unavailable";
+
+export function gardenFeatureStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): GardenFeatureStop | null {
+  if (garden?.suspendedFeatureIds.includes(featureId)) return "suspended";
+  return garden?.aiKeys.blockedFeatureIds.includes(featureId) ? "ai_key_unavailable" : null;
+}
+
+export type GardenGenerationStop = GardenFeatureStop | "cost_stopped" | "stop_line_below_one_image";
+
+export function gardenGenerationStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): GardenGenerationStop | null {
+  return gardenFeatureStop(garden, featureId) ?? gardenCostStop(garden, featureId);
+}
+
+function gardenCostStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): "cost_stopped" | "stop_line_below_one_image" | null {
+  if (garden === undefined || !isOneOf(garden.aiCost.stoppedFeatureIds, featureId)) return null;
+  return garden.aiCost.stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
+}
+
+export type GardenRecheck = "updated" | "kept";
+
+export interface GenerationBlock {
+  readonly stop: Exclude<GardenGenerationStop, "suspended">;
+  readonly reader: "owner" | "staff";
+}
+
+export function selectedGenerationBlock(state: GardenState, featureId: Core6FeatureId): GenerationBlock | null {
+  const garden = selectedGarden(state);
+  const stop = gardenGenerationStop(garden, featureId);
+  return stop === null || stop === "suspended" ? null : { stop, reader: garden?.role === "owner" ? "owner" : "staff" };
 }
 
 export const GARDEN_FETCH_ERROR_MESSAGE =
@@ -102,7 +151,9 @@ export function isGardenSummary(value: unknown): value is GardenSummary {
     isNonEmptyIdentifier(candidate.name, GARDEN_NAME_MAX_LENGTH) &&
     isNonEmptyIdentifier(candidate.slug, GARDEN_SLUG_MAX_LENGTH) &&
     isGardenRole(candidate.role) &&
-    isSuspendedFeatureIds(candidate.suspendedFeatureIds)
+    isSuspendedFeatureIds(candidate.suspendedFeatureIds) &&
+    isOrganizationAiKeyAttention(candidate.aiKeys) &&
+    isOrganizationCostAttention(candidate.aiCost)
   );
 }
 
@@ -110,11 +161,6 @@ function isSuspendedFeatureIds(value: unknown): value is readonly Core6FeatureId
   if (!Array.isArray(value)) return false;
   const entries: readonly unknown[] = value;
   return entries.every(isCore6FeatureId) && new Set(entries).size === entries.length;
-}
-
-export function selectedGardenSuspensions(state: GardenState): ReadonlySet<Core6FeatureId> {
-  if (state.kind !== "ready") return new Set();
-  return new Set(state.gardens.find((garden) => garden.id === state.selectedGardenId)?.suspendedFeatureIds);
 }
 
 export function parseGardenResponse(value: unknown): ParsedGardenResponse | null {

@@ -71,6 +71,8 @@ class NodeBase {
     const index = this.childNodes.indexOf(child);
     if (index < 0) throw new Error("not a child");
     this.childNodes.splice(index, 1);
+    const { ownerDocument } = this;
+    if (ownerDocument?.activeElement && child.contains(ownerDocument.activeElement)) ownerDocument.activeElement = ownerDocument.body;
     child.parentNode = null;
     return child;
   }
@@ -214,6 +216,10 @@ class DocumentNode extends NodeBase {
 
   get title() {
     return this.head.childNodes.find((node) => node.nodeName === "TITLE")?.textContent ?? "";
+  }
+
+  getElementById(id) {
+    return findAll(this.documentElement, (node) => node.getAttribute("id") === id)[0] ?? null;
   }
 
   querySelector(selector) {

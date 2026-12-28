@@ -195,7 +195,7 @@ export function RunStateSummary({
 }: {
   readonly run: AiRunRecord;
   readonly refresh?: AiRunRefreshAction | undefined;
-  readonly imageHeading?: string;
+  readonly imageHeading?: ReactNode;
 }) {
   const pending = run.settlementStatus === "reconciliation_pending";
   if (run.status === "succeeded" && run.result !== null) {

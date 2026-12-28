@@ -1,20 +1,13 @@
+import { purgeExpiredAiKeyAttempts } from "../../domain/ai-keys/attempt-limits.js";
+import { resolveAiKeyring } from "../../domain/ai-keys/encryption.js";
+import { reencryptOutdatedAiKeys } from "../../domain/ai-keys/reencryption.js";
 import { applyDueConversationRetentionChanges, describeFailure } from "../../domain/retention/conversation-retention.js";
+import { purgeExpiredClientErrorCounts, purgeExpiredClientErrorReportLimits } from "../../domain/client-errors/store.js";
 import { purgeDueAccountDeletions } from "../../domain/account-deletion/purge.js";
 import { purgeExpiredFeedbackSnapshots } from "../../domain/feedback/submissions.js";
 import { purgeExpiredHistoryTitles } from "../../domain/retention/history-titles.js";
 import { purgeExpiredUsageAndAuditLogs } from "../../domain/retention/usage-audit-logs.js";
-
-type RetentionTaskOutcome = { readonly ok: true } | { readonly ok: false; readonly error: unknown };
-
-async function runLoggedRetentionTask(event: string, task: () => Promise<object>): Promise<RetentionTaskOutcome> {
-  try {
-    console.info(JSON.stringify({ event, ...(await task()) }));
-    return { ok: true };
-  } catch (error) {
-    console.error(JSON.stringify({ event, error: describeFailure(error) }));
-    return { ok: false, error };
-  }
-}
+import { runLoggedScheduledTask, type ScheduledTaskOutcome } from "../scheduled-run.js";
 
 async function purgeAccountDeletions(bindings: Pick<CloudflareBindings, "DB" | "FILES">, scheduledTime: number): Promise<object> {
   const { failures, ...summary } = await purgeDueAccountDeletions(bindings.DB, bindings.FILES, scheduledTime);
@@ -25,15 +18,22 @@ async function purgeAccountDeletions(bindings: Pick<CloudflareBindings, "DB" | "
   return summary;
 }
 
-export async function runScheduledRetention(bindings: Pick<CloudflareBindings, "DB" | "FILES">, scheduledTime: number): Promise<void> {
-  const outcomes = [
-    await runLoggedRetentionTask("retention.scheduled", () => applyDueConversationRetentionChanges(bindings.DB, scheduledTime)),
-    await runLoggedRetentionTask("retention.history_titles", () => purgeExpiredHistoryTitles(bindings.DB, scheduledTime)),
-    await runLoggedRetentionTask("retention.feedback_snapshots", () => purgeExpiredFeedbackSnapshots(bindings.DB, scheduledTime)),
-    await runLoggedRetentionTask("account_deletion.purge", () => purgeAccountDeletions(bindings, scheduledTime)),
-    await runLoggedRetentionTask("retention.usage_audit_logs", () => purgeExpiredUsageAndAuditLogs(bindings.DB, scheduledTime)),
+async function reencryptAiKeys(bindings: CloudflareBindings): Promise<object> {
+  const summary = await reencryptOutdatedAiKeys(bindings.DB, await resolveAiKeyring(bindings));
+  if (summary.undecryptable > 0) throw new Error(`AI_KEYS_UNDECRYPTABLE: ${JSON.stringify(summary)}`);
+  return summary;
+}
+
+export async function runScheduledRetention(bindings: CloudflareBindings, scheduledTime: number): Promise<readonly ScheduledTaskOutcome[]> {
+  return [
+    await runLoggedScheduledTask("retention.scheduled", () => applyDueConversationRetentionChanges(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.history_titles", () => purgeExpiredHistoryTitles(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.feedback_snapshots", () => purgeExpiredFeedbackSnapshots(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("account_deletion.purge", () => purgeAccountDeletions(bindings, scheduledTime)),
+    await runLoggedScheduledTask("retention.usage_audit_logs", () => purgeExpiredUsageAndAuditLogs(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.client_error_counts", () => purgeExpiredClientErrorCounts(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.client_error_report_limits", () => purgeExpiredClientErrorReportLimits(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.ai_key_attempts", () => purgeExpiredAiKeyAttempts(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("ai_keys.reencrypt", () => reencryptAiKeys(bindings)),
   ];
-  for (const outcome of outcomes) {
-    if (!outcome.ok) throw outcome.error;
-  }
 }

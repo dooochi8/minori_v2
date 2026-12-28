@@ -150,7 +150,7 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
     setStep({ kind: "starting" });
     try {
       const result = await startTwoFactorEnrollment(password);
-      setPassword("");
+      if (result.kind !== "rate_limited") setPassword("");
       if (result.kind === "enrollment") {
         setCode("");
         setStep({ kind: "enrolling", totpUri: result.totpUri, setupKey: result.setupKey, recoveryCodes: result.recoveryCodes, error: null });
@@ -187,7 +187,7 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
     setStep({ kind: "disabling" });
     try {
       const result = await disableTwoFactor(password);
-      setPassword("");
+      if (result.kind !== "rate_limited") setPassword("");
       if (result.kind === "disabled") reload("2段階認証を無効にしました。ほかの端末はログアウトしました。");
       else failIdle(result.kind);
     } catch {

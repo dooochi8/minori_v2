@@ -6,3 +6,7 @@ export function hasExactKeys(value: Readonly<Record<string, unknown>>, keys: rea
   const actual = Object.keys(value);
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }
+
+export function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return values.some((candidate) => candidate === value);
+}

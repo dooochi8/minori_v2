@@ -18,6 +18,7 @@ import {
 } from "./app-navigation";
 import { DeletionPendingGate } from "./account-deletion/components";
 import { ConsentGate } from "./consent/components";
+import { MaintenanceScreen } from "./maintenance/maintenance-screen";
 import { shellGardenNotice, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
 import {
@@ -74,6 +75,10 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         </section>
       </main>
     );
+  }
+
+  if (state.kind === "maintenance") {
+    return <MaintenanceScreen onRetry={refresh} />;
   }
 
   if (state.kind === "cleanup_failed") {
@@ -181,6 +186,7 @@ function NavPill({ from }: { readonly from: number }) {
     <motion.span
       className="nav-pill"
       aria-hidden="true"
+      data-still-on-load="nav-pill"
       data-nav-pill-from={from === 0 ? undefined : from}
       initial={navPillStart(from, reduceMotion)}
       animate={NAV_PILL_REST}

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { NURIE_FIXTURES, nurieInputToWire } from "@minori/contracts";
+
 import {
   createDurableAiRepository,
   PROVIDER_ACCEPTANCE_UNKNOWN_CODES,
@@ -14,6 +16,7 @@ import { createDurableRunCancellation } from "../dist/domain/ai/run-cancellation
 import { readUsageReconciliation } from "../dist/domain/usage/reconciliation.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { providerCostStatement } from "./helpers/provider-cost.mjs";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const FUTURE = "2027-09-28T00:10:00.000Z";
@@ -25,28 +28,28 @@ const FALLBACK = { providerId: "provider-fallback", modelId: "model-fallback", r
 const ATTEMPT_COST_JPY_MICROS = { [PRIMARY.modelId]: 40, [FALLBACK.modelId]: 250 };
 
 async function createFixture(t) {
-  const { database } = await createMigratedLocalStorage(t, "ai-dispatch-escalation");
+  const { database, bucket } = await createMigratedLocalStorage(t, "ai-dispatch-escalation");
   await database.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?1, 'Escalation User', 'escalation@example.test', 1, 1, 1)").bind(USER_ID).run();
   await externalAiConsentStatement(database, USER_ID).run();
   await database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?1, 'Escalation Org', ?1, 1)").bind(ORGANIZATION_ID).run();
   await database.prepare("INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES (?1, 'active', 1, 1, 1)").bind(ORGANIZATION_ID).run();
   await database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-escalation', ?1, ?2, 'member', 1)").bind(ORGANIZATION_ID, USER_ID).run();
   await database.prepare("INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('member-escalation', ?1, ?2, 'active', 1, 1, 1)").bind(ORGANIZATION_ID, USER_ID).run();
-  return { database, repository: createDurableAiRepository(database) };
+  return { database, bucket, repository: createDurableAiRepository(database) };
 }
 
-async function acceptRun(repository, { key, providerCostJpyMicrosLimit = 1_000 }) {
+async function acceptRun(repository, { key, featureId = "mail-reply", inputJson = '{"feature_id":"mail-reply","input":{"body":"hello"}}', providerCostJpyMicrosLimit = 1_000 }) {
   const accepted = await repository.acceptRun({
     organizationId: ORGANIZATION_ID,
     userId: USER_ID,
-    featureId: "mail-reply",
+    featureId,
     operation: "dispatch-escalation-test",
     idempotencyKey: `dispatch-escalation-${key}`,
     payloadFingerprint: `payload-${key}`,
     acceptedAt: NOW,
     providerId: PRIMARY.providerId,
     modelId: PRIMARY.modelId,
-    inputJson: '{"feature_id":"mail-reply","input":{"body":"hello"}}',
+    inputJson,
     inputRetention: { expiresAt: FUTURE, days: 365, decidedAt: "2027-01-01T00:00:00.000Z" },
     usage: {
       userCreditLimit: 100,
@@ -307,6 +310,111 @@ test("Attempt 2 の追加予約が園の原価上限を超えるときは昇格�
   assert.equal(report.records[0].reason, "temporary_failure:fallback_quota_exceeded");
   assert.equal(state.reservation_status, "released");
   assert.equal(state.held_provider_cost_jpy_micros, 0);
+  await assertReconciled(database);
+});
+
+test("Attempt 2 の追加予約で園の止める額を超えるとき、画像は昇格せずに Attempt 1 の失敗で終え、ちょうど収まる画像と文章は昇格する", async (t) => {
+  const image = { inputJson: JSON.stringify({ feature_id: "nurie", input: nurieInputToWire(NURIE_FIXTURES[0].input) }), capabilities: ["image"] };
+  const cases = [
+    { ...image, featureId: "nurie", spent: 999_661, escalated: 0, cost: 40 },
+    { ...image, featureId: "nurie", spent: 999_660, escalated: 1, cost: 290 },
+    { featureId: "mail-reply", spent: 999_661, escalated: 1, cost: 290 },
+  ];
+  await Promise.all(cases.map(async ({ featureId, inputJson, capabilities, spent, escalated, cost }, index) => {
+    const { database, bucket, repository } = await createFixture(t);
+    await database.prepare("INSERT INTO organization_cost_lines (organization_id, warning_jpy, stop_jpy, version, updated_at_ms) VALUES (?1, 1, 1, 1, 1)").bind(ORGANIZATION_ID).run();
+    await providerCostStatement(database, { organizationId: ORGANIZATION_ID, featureId: "seisaku", periodKey: PERIOD.key, consumed: spent }).run();
+    const runId = await acceptRun(repository, { key: `cost-stop-${index}`, featureId, inputJson });
+    const calls = [];
+    const options = workerOptions(database, new Map([[runId, [MECHANICAL, MECHANICAL]]]), calls, { bucket });
+    const provider = (context) => ({ ...options.provider(context), capabilities: new Set(capabilities ?? ["text"]) });
+
+    const report = await runLocalAiDispatchWorker({ ...options, provider });
+
+    assert.equal(report.counts.escalated, escalated, JSON.stringify(report));
+    assert.equal(calls.length, 1 + escalated, JSON.stringify(report));
+    if (escalated === 0) assert.equal(report.records[0].reason, "temporary_failure:fallback_cost_stopped");
+    assert.equal((await runState(database, runId)).status, "failed");
+    const ledger = await providerLedger(database, runId);
+    assert.equal(ledger.reduce((total, row) => total + row.jpy_cost_micros, 0), cost, JSON.stringify(ledger));
+    const balance = await database.prepare("SELECT consumed_amount, held_amount FROM quota_balances WHERE feature_id = ?1 AND unit = 'provider_cost_jpy_micros'").bind(featureId).first();
+    assert.deepEqual({ ...balance }, { consumed_amount: cost, held_amount: 0 });
+    assert.equal(await database.prepare("SELECT COUNT(*) AS n FROM ai_dispatch_transaction_guards").first("n"), 0);
+  }));
+});
+
+test("昇格の保存は済んだのに応答も確認も届かなかったとき、止める額ちょうどでも、断ったことにせず Attempt 2 へ進む", async (t) => {
+  const { database, bucket, repository } = await createFixture(t);
+  await database.prepare("INSERT INTO organization_cost_lines (organization_id, warning_jpy, stop_jpy, version, updated_at_ms) VALUES (?1, 1, 1, 1, 1)").bind(ORGANIZATION_ID).run();
+  await providerCostStatement(database, { organizationId: ORGANIZATION_ID, featureId: "seisaku", periodKey: PERIOD.key, consumed: 999_660 }).run();
+  const runId = await acceptRun(repository, { key: "answer-lost", featureId: "nurie", inputJson: JSON.stringify({ feature_id: "nurie", input: nurieInputToWire(NURIE_FIXTURES[0].input) }) });
+  let stage = "waiting";
+  const unanswered = new Proxy(database, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (sql) => {
+          if (sql.includes("VALUES (?1, ?2, 2, ?3, ?4, 'queued'")) stage = "escalating";
+          if (stage === "saved" && sql.includes("FROM usage_event_receipts")) {
+            stage = "unconfirmed";
+            throw new Error("D1_ERROR: network connection lost");
+          }
+          return target.prepare(sql);
+        };
+      }
+      if (property === "batch") {
+        return async (statements) => {
+          const results = await target.batch(statements);
+          if (stage !== "escalating") return results;
+          stage = "saved";
+          throw new Error("D1_ERROR: network connection lost");
+        };
+      }
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const options = workerOptions(unanswered, new Map([[runId, [MECHANICAL, MECHANICAL]]]), [], { bucket });
+  const provider = (context) => ({ ...options.provider(context), capabilities: new Set(["image"]) });
+
+  const report = await runLocalAiDispatchWorker({ ...options, provider });
+
+  assert.equal(stage, "unconfirmed");
+  assert.equal(report.counts.escalated, 1, JSON.stringify(report));
+  assert.deepEqual((await attempts(database, runId)).map((row) => row.attempt_number), [1, 2]);
+});
+
+test("Provider が課金なしと示した失敗だけを原価0円で終え、印の無い失敗は見積もりの原価を残す", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const cases = [
+    { key: "rate-limited", answer: { ...MECHANICAL, uncharged: "provider_rejected_request" }, cost: [0, "provider-rejected-request-v1"] },
+    { key: "forbidden", answer: { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }, cost: [0, "provider-rejected-request-v1"] },
+    { key: "invalid-input", answer: { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" }, cost: [0, "local-provider-not-called-v1"] },
+    { key: "unmarked-forbidden", answer: { kind: "permanent_failure", errorCode: "forbidden" }, cost: [40, "escalation-test-v1"] },
+    { key: "unmarked-temporary", answer: MECHANICAL, cost: [40, "escalation-test-v1"] },
+    { key: "refused", answer: { kind: "refused", refusalCode: "provider_refusal" }, cost: [40, "escalation-test-v1"] },
+  ];
+  const scripts = new Map();
+  for (const scenario of cases) {
+    scenario.runId = await acceptRun(repository, scenario);
+    scripts.set(scenario.runId, [scenario.answer]);
+  }
+  const report = await runLocalAiDispatchWorker(workerOptions(database, scripts, [], { fallback: () => null }));
+  assert.equal(report.counts.failed, cases.length, JSON.stringify(report));
+  for (const { key, runId, cost } of cases) {
+    const { results } = await database.prepare("SELECT jpy_cost_micros, pricing_version FROM usage_ledger WHERE run_id = ?1 AND kind = 'provider_cost'").bind(runId).all();
+    assert.deepEqual(results.map((row) => [row.jpy_cost_micros, row.pricing_version]), [cost], key);
+    assert.equal((await runState(database, runId)).reservation_status, "released", key);
+  }
+  await assertReconciled(database);
+});
+
+test("課金なしで断られた Attempt 1 から昇格しても、台帳は Attempt 1 を0円、Attempt 2 を見積もりで分けて残す", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const runId = await acceptRun(repository, { key: "uncharged-escalation" });
+  const scripts = new Map([[runId, [{ ...MECHANICAL, uncharged: "provider_rejected_request" }, SUCCESS]]]);
+  const report = await runLocalAiDispatchWorker(workerOptions(database, scripts, []));
+  assert.equal(report.counts.completed, 1, JSON.stringify(report));
+  assert.deepEqual((await providerLedger(database, runId)).map((row) => [row.attempt_number, row.jpy_cost_micros]), [[1, 0], [2, 250]]);
   await assertReconciled(database);
 });
 

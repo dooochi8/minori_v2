@@ -1,7 +1,7 @@
 import type { MailReplyDraft } from "@minori/contracts";
 import type { TextClient } from "../text-generation/client";
 import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
-import type { TextEditorSeed, TextEditorState, TextEditorTarget } from "../shared-form/persistent-editor";
+import { textEditorUnsaved, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 
 export interface MailGenerationAttempt {
   readonly id: symbol;
@@ -42,7 +42,8 @@ export function mailEditorSeed(
 }
 
 export function mailEditorCanSwitch(state: TextEditorState<"mail"> | null, target: TextEditorTarget<"mail"> | null, needsSave: boolean): boolean {
-  return state?.kind === "ready" && state.target === target && state.operation === null && !state.dirty && !needsSave;
+  const unsaved = textEditorUnsaved(state, target);
+  return state?.kind === "ready" && state.target === target && state.operation === null && !unsaved && !needsSave;
 }
 
 export function mailEditorNeedsSave(
@@ -50,10 +51,11 @@ export function mailEditorNeedsSave(
   next: TextEditorState<"mail">,
   needed: boolean,
 ): boolean {
-  if (next.kind !== "ready") return previous?.target === next.target && (needed || (previous.kind === "ready" && previous.dirty));
-  if (previous?.kind !== "ready" || previous.target !== next.target) return next.dirty;
-  if (next.revision > previous.revision && !next.dirty) return false;
-  return needed || next.dirty || next.value.subject !== previous.value.subject || next.value.body !== previous.value.body;
+  const unsaved = textEditorUnsaved(next, next.target);
+  if (next.kind !== "ready") return previous?.target === next.target && (needed || textEditorUnsaved(previous, next.target));
+  if (previous?.kind !== "ready" || previous.target !== next.target) return unsaved;
+  if (next.revision > previous.revision && !unsaved) return false;
+  return needed || unsaved || next.value.subject !== previous.value.subject || next.value.body !== previous.value.body;
 }
 
 export function mailAttemptOwnsSelection(attempt: MailGenerationAttempt | null, client: TextClient<"mail">, runId: string | null): boolean {

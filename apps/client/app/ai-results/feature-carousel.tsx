@@ -107,7 +107,7 @@ export function FeatureCarousel({
                 />
                 <span className="feature-carousel__mark" aria-hidden="true">
                   {selected === option.feature ? (
-                    <motion.span layoutId={`${groupId}-selected`} className="feature-carousel__selected" />
+                    <motion.span layoutId={`${groupId}-selected`} className="feature-carousel__selected" data-still-on-load="feature-carousel-selected" />
                   ) : null}
                   <span className="feature-carousel__glyph"><LineIcon name={option.icon} /></span>
                 </span>

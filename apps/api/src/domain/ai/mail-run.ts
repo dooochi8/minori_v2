@@ -1,4 +1,5 @@
 import {
+  MAIL_OUTPUT_SCHEMA,
   parseMailInput,
   parseMailOutput,
   renderMailPrompt,
@@ -40,6 +41,7 @@ export async function executeMailReply(input: {
       attemptNumber: 1,
       input: renderMailPrompt(parsed.value),
       maxOutputTokens: MAIL_REPLY_MAX_OUTPUT_TOKENS,
+      outputSchema: MAIL_OUTPUT_SCHEMA,
     });
   } catch {
     return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };

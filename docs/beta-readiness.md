@@ -34,14 +34,14 @@
 | BR-16 | 実メール＋remote で招待の故障注入条件を各1回以上（二重参加0件、旧 Token・別メール・GET だけでの参加0件、取消の復活0件） | REQ-ORG-04 / T-INVITE-01（実メール＋remote） | 未 | HIRANO-781（HIRANO-625 の後） | 本人 |
 | BR-17 | R2 への通常のアップロード、署名、MIME・容量・他園の拒否、再送（local の Miniflare R2） | REQ-FILE-01 / T-FILE-01 | 済 | `apps/api/tests/files-router.test.mjs`、`apps/api/tests/files-presigned-upload.test.mjs`（実行記録 R-14） | 自動 |
 | BR-18 | `apps` と `packages` のソース・設定に Dify の呼び出し・Secret が無い | REQ-AI-01 / T-DIFY-01 | 済 | `tests/dify-removed.test.mjs`（実行記録 R-17） | 自動 |
-| BR-19 | 採用 Adapter で出力 Schema を通る実行、Capability 不足時の呼び出し0件、秘密値の漏えい0件（mock・合成 Provider） | REQ-AI-02 / T-AI-01 | 済 | [PR #355](https://github.com/dooochi8/minori_v2/pull/355)、`tests/gemini-text-adapter.test.mjs`、`apps/api/tests/ai-worker-runtime.test.mjs`（実行記録 R-12） | 自動 |
-| BR-20 | 実 Provider で T-AI-01 の実行、T-RETRY-01 の失敗分類、T-COST-01 の実 Usage・請求の照合、実費と実 Provider 呼出数の記録 | REQ-AI-02 / T-AI-01、REQ-AI-04 / T-RETRY-01、REQ-COST-01 / T-COST-01 | 未 | HIRANO-610（費用上限の承認は本人） | inner |
+| BR-19 | 採用 Adapter で出力 Schema を通る実行、Capability 不足時の呼び出し0件、秘密値の漏えい0件（mock・合成 Provider） | REQ-AI-02 / T-AI-01 | 済 | [PR #355](https://github.com/dooochi8/minori_v2/pull/355)、`tests/gemini-text-adapter.test.mjs`、`tests/claude-text-adapter.test.mjs`、`apps/api/tests/ai-worker-runtime.test.mjs`（実行記録 R-12） | 自動 |
+| BR-20 | 実 Provider で T-AI-01 の実行、T-RETRY-01 の失敗分類、T-COST-01 の実 Usage・請求の照合、実費と実 Provider 呼出数の記録 | REQ-AI-02 / T-AI-01、REQ-AI-04 / T-RETRY-01、REQ-COST-01 / T-COST-01 | 未 | HIRANO-610（費用上限の承認は本人）、HIRANO-808（園ごとの API キー） | inner |
 | BR-21 | 限定昇格の規則（Attempt 2 は機械的失敗だけ、3回目は実行しない）をドメインの試験で、202 後の dispatch と再配信を local D1 で確かめた | REQ-AI-04 / T-RETRY-01、REQ-API-03 / T-DISPATCH-01 | 済 | `tests/ai-run-domain.test.mjs`、`apps/api/tests/ai-dispatch-worker.test.mjs`、`apps/api/tests/ai-persistence.test.mjs`（実行記録 R-12・R-18） | 自動 |
 | BR-38 | 実行の経路で、機械的失敗のときだけ同じ Run の Attempt 2 を始める。Provider 結果の全18分類のうち Attempt 2 を始めるのは機械的失敗の6種だけ、Attempt 3 以上0件、受付不明の再送0件、追加予約が上限を超えるときは昇格しない（local D1）。本番の Worker はまだ Attempt 2 の行き先を渡さないので、本番で昇格が起きるのは実 Provider の接続（BR-20、HIRANO-610）で行き先のモデルを決めた後 | REQ-AI-04 / T-RETRY-01 | 済 | `apps/api/tests/ai-dispatch-escalation.test.mjs`、`tests/usage-domain.test.mjs` | 自動 |
 | BR-22 | 台帳と実行・精算の整合、同じ園の並行予約・残枠境界で二重消費0件（local D1） | REQ-COST-01 / T-COST-01、REQ-COST-03 / T-COST-02 | 済 | `apps/api/tests/usage-repository.test.mjs`、`apps/api/tests/usage-reconciliation.test.mjs`（実行記録 R-13） | 自動 |
 | BR-23 | 二重タップ・通信再送で二重 Run・二重消費0件（local D1） | REQ-API-01 / T-IDEM-01 | 済 | `apps/api/tests/ai-acceptance-router.test.mjs`、`apps/api/tests/files-idempotency.test.mjs`（実行記録 R-12・R-14） | 自動 |
 | BR-24 | 開発環境（remote）で1系列ずつ：T-TENANT-01、T-ROLE-01 の同時操作、T-MEMBER-01（SSE 購読中の失効を含む）、T-ORG-01、T-FILE-01 の95%、T-COST-02、T-IDEM-01、T-DISPATCH-01 の4つのクラッシュ点、T-DIFY-01 の通信0件、T-CONSENT-01、T-AUTH-03 | REQ-ORG-02 / T-TENANT-01、REQ-ORG-03 / T-ROLE-01、REQ-ORG-05 / T-MEMBER-01、REQ-ORG-01 / T-ORG-01、REQ-FILE-01 / T-FILE-01、REQ-COST-03 / T-COST-02、REQ-API-01 / T-IDEM-01、REQ-API-03 / T-DISPATCH-01、REQ-AI-01 / T-DIFY-01、REQ-PRIV-01 / T-CONSENT-01、REQ-AUTH-04 / T-AUTH-03 | 未 | HIRANO-779 | inner |
-| BR-25 | SSE の切断9パターンを各10回、全体で95%以上の最終結果を取り戻す（iOS のバックグラウンド・強制終了は実機） | REQ-API-02 / T-STREAM-01 | 未 | HIRANO-780 | inner |
+| BR-25 | SSE の切断9パターンを各10回、全体で95%以上の最終結果を取り戻す（iOS のバックグラウンド・強制終了は実機） | REQ-API-02 / T-STREAM-01 | 未 | HIRANO-780。Web で自動で回せる7パターンは、HIRANO-804 の修正の後、ローカルの合成モードで70回中70回が自動で戻った（`docs/verification/t-stream-01-sse-recovery.md`、実行記録 R-22。直す前は R-21 の0回）。残りは iOS の2パターンと固定 URL | inner |
 | BR-26 | 空 DB への全 migration、更新、途中失敗からの再適用、UNIQUE・CHECK・FK・trigger（local D1） | REQ-DATA-01 / T-DB-01 | 済 | `packages/db/tests/migrations.test.mjs`（実行記録 R-16） | 自動 |
 | BR-27 | 空の本番 D1 にその時点の全 migration（0000〜0035 の36件）を当て、履歴と trigger（19件）をローカルの SQL と照合した。0036 以降は BR-71 で当てる | REQ-DATA-01 / T-DB-01（remote D1） | 済 | HIRANO-731 のコメント（2026-12-17 11:44 JST、本人の Mac で実施） | 本人 |
 | BR-28 | 直前版からの更新後に認証・園参加・AI 受付が通る（remote D1） | REQ-DATA-01 / T-DB-01 | 未 | HIRANO-779（開発）、HIRANO-731（本番） | inner |
@@ -68,7 +68,7 @@
 | BR-45 | 退会後の共有物の扱い（REL-BLOCK-01）と Q67 が解決している | 07「申請前チェック」 | 済 | `docs/requirements/v0.7/07-release-migration.md`（2026-12-16 本人決定、CR-022） | 本人 |
 | BR-46 | 重大な不具合が出たら、運営画面から園ごとに AI App を止められる | 07「ベータ・復旧・サポート」の機能フラグ | 済 | [PR #417](https://github.com/dooochi8/minori_v2/pull/417)、`apps/api/tests/ops-feature-suspensions.test.mjs` | 自動 |
 | BR-47 | 園の AI 利用の上限と、運営が付ける期限つきの一時追加枠 | 07「ベータ・復旧・サポート」の原価・利用制限 | 済 | [PR #439](https://github.com/dooochi8/minori_v2/pull/439)、`apps/api/tests/ops-quota-grants.test.mjs` | 自動 |
-| BR-48 | 最初のリリースの6機能（mail、seisaku、nurie、illust、youroku、geki）が本番の実 Provider で使える | 07「ベータ・復旧・サポート」の6機能すべての実利用 | 未 | HIRANO-610 | inner |
+| BR-48 | 最初のリリースの6機能（mail、seisaku、nurie、illust、youroku、geki）が本番の実 Provider で使える | 07「ベータ・復旧・サポート」の6機能すべての実利用 | 未 | HIRANO-610、HIRANO-808（園ごとの API キー）、HIRANO-814（園ごとの停止の線） | inner |
 | BR-49 | 週次利用園数と成果物の再利用率を本文なしで計測する（KPI） | 07「ベータ・復旧・サポート」の KPI 計測 | 済 | [PR #431](https://github.com/dooochi8/minori_v2/pull/431)、`apps/api/tests/artifact-usage-kpi.test.mjs` | 自動 |
 | BR-50 | AI の結果を評価でき、本文の提供は別の同意にする（構造化フィードバック） | 07「ベータ・復旧・サポート」のフィードバック | 済 | [PR #428](https://github.com/dooochi8/minori_v2/pull/428)、`apps/api/tests/feedback.test.mjs` | 自動 |
 | BR-51 | 対応端末・ブラウザの表と、iPhone の Safari 相当（WebKit）での主要フロー | 07「ベータ・復旧・サポート」の対応端末での主要操作 | 未 | HIRANO-772 | inner |
@@ -79,7 +79,7 @@
 | BR-56 | メール確認と招待のリンクから iOS アプリに戻れる（Universal Links） | 07「Webの仮URL」の Associated Domains | 未 | HIRANO-775 | inner |
 | BR-57 | API と合わなくなった古い版の iOS アプリに更新を促す | 07「ベータ・復旧・サポート」の対応端末での主要操作 | 未 | HIRANO-773 | inner |
 | BR-58 | 本番の R2 バックアップを [復旧手順](recovery.md) で1回写し、バックアップ用バケットに8日の期限が付いている | 07「ベータ・復旧・サポート」の RPO24h | 未 | HIRANO-731 | 本人 |
-| BR-59 | 復旧で D1 を戻すあいだ、書き込みを止めて利用者に知らせる（今は止める仕組みがない） | 07「ベータ・復旧・サポート」の RTO48h | 未 | HIRANO-784（`docs/recovery.md`「戻しているあいだ」） | inner |
+| BR-59 | 復旧で D1 を戻すあいだ、書き込みを止めて利用者に知らせる（止める仕組みと試験は `apps/api/tests/maintenance-mode.test.mjs`。開発環境の演習で止める・戻すをまだ通していない） | 07「ベータ・復旧・サポート」の RTO48h | 未 | HIRANO-784（`docs/recovery.md`「止める・戻す」） | 本人 |
 | BR-39 | 画像（nurie・illust）の生成が終わったら Push で知らせる | 07 G2 の画像完了通知、REQ-NOTIFY-01 / T-PUSH-01 | 未 | HIRANO-640 | inner |
 
 ## 3. TestFlight 外部配布の提出の前提（HIRANO-732）
@@ -191,6 +191,13 @@
 4. `W r2 bucket lifecycle list minori-v2-prod-files-backup` で expire-8d があることを見る。
 5. 写した件数を HIRANO-731 に書き（キーや本文は書かない）、`$D` を消す。
 
+### BR-59
+
+1. HIRANO-784 の PR がマージされたら、本人の Mac で開発環境へ deploy する（[Cloudflare開発環境](cloudflare-development.md)の deploy 手順）。
+2. [復旧手順](recovery.md)の「演習の手順」の順で、「アプリを止める」と「アプリを戻す」を含めて1回通す。
+3. 止めているあいだに、同じ文書の「止める・戻す」の確かめ方の2行が `200` と `503`・`minori-maintenance: closed` になること、ブラウザで固定 URL を開くとメンテナンスの画面が出ることを見る。戻したあとは2行目が 503 にならないことを見る。
+4. 止めた時刻・戻した時刻と各時点を、同じ文書の「演習の記録」と HIRANO-784 に書く。
+
 ### BR-63
 
 1. HIRANO-769・HIRANO-610・HIRANO-656・HIRANO-625 と 4章が済んでから、[TestFlight の外部配布](testflight-external.md)の「Build の種別」どおり Release 構成で Archive し、Distribute App → App Store Connect で upload する。
@@ -293,6 +300,8 @@
 | R-18 | T-RETRY-01 | `tests/ai-run-domain.test.mjs` | 33件中33件成功（main `df48c27`、11:02 JST） |
 | R-19 | 07 の問い合わせ | `tests/support-page.test.mjs` | 9件中9件成功（main `df48c27`、11:02 JST、`tsc -b` の後） |
 | R-20 | T-SAFE-02 | `tests/t-safe-02.test.mjs`（`docs/verification/t-safe-02-fixtures.md` の表を全行照合） | 1件中1件成功、照合50件・不一致0件（2026-12-21 JST、[PR #485](https://github.com/dooochi8/minori_v2/pull/485) のブランチ、`tsc -b` の後）。実装を11通りに壊すと、どれも1件以上の不一致で落ちることも確かめた（PR 本文） |
+| R-21 | T-STREAM-01（Web の7パターン） | `node scripts/sse-recovery.mjs`（`docs/verification/t-stream-01-sse-recovery.md`。ローカルの合成モード、固定 URL ではない） | 7パターン×10回で自動の復元0回（0.0%）、再取得ボタン1回で70回、対照10回中10回、切断が効かなかった回・再実行・余分な Run は0件（2026-12-27 JST、HEAD `df2dbda`）。直した後の値は R-22 |
+| R-22 | T-STREAM-01（Web の7パターン、HIRANO-804 の修正の後） | `node scripts/sse-recovery.mjs`（R-21 と同じローカルの合成モード、固定 URL ではない） | 7パターン×10回で自動の復元70回（100.0%）、対照10回中10回、切断が効かなかった回・試行のエラー・再実行・余分な Run・cursor の不一致は0件。`--release-delay-ms 3000` の対照も10回中10回（2026-12-27 JST、HEAD `b9aba34`）。iOS の2パターンと固定 URL が残るので BR-25 は未のまま |
 
 ## Phase 0 証跡表との関係
 
