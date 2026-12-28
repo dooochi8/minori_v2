@@ -1,11 +1,11 @@
 const SKILL_DOCUMENT = /^\.(?:agents|cursor)\/skills\//u;
 const PAST_RECORD = /^docs\/(?:harness\/mistakes\.md$|verification\/)/u;
 const RUNNERS = new Set(["pnpm", "node", "python3", "bash", "sh"]);
-const COMMAND_END = new Set(["&&", "||", ";", "|"]);
+const COMMAND_END = new Set(["&&", "||", "&", ";", "|"]);
 const PROSE = "`";
-const PROSE_OR_MARKUP = /[^\x20-\x7e\s]+|[`()*]|^\s*\d+\.\s/gu;
+const PROSE_OR_MARKUP = /[^\x20-\x7e\s]+|[`()*]|[.,:]+(?=\s|$)/gu;
 const REPOSITORY_SCRIPT = /^(?:\.{1,2}\/)*((?:scripts|apps|packages|poc|\.agents)\/[\w./-]+)$/u;
-const WORD = /^[\w@./][\w@./:+-]*$/u;
+const WORD = /^[\w.][\w./:-]*$/u;
 const OPTION = /^(--?[A-Za-z][\w-]*)(?:=(.*))?$/u;
 const ENVIRONMENT = /^([A-Z][A-Z0-9]*_[A-Z0-9_]*)=(.*)$/u;
 const NUMBER = /^(["']?)(-?\d[\w.:/-]*)\1$/u;
@@ -24,9 +24,9 @@ function tokenize(text) {
 function splitCommands(tokens) {
   const commands = [[]];
   for (const [index, token] of tokens.entries()) {
-    const startsAfterProse = tokens[index - 1] === PROSE && WORD.test(token);
+    const startsAfterProse = tokens[index - 1] === PROSE && !token.startsWith("-") && /\w/u.test(token);
     if (COMMAND_END.has(token) || RUNNERS.has(token) || startsAfterProse) commands.push([]);
-    if (!COMMAND_END.has(token)) commands.at(-1).push(token);
+    commands.at(-1).push(token);
   }
   return commands;
 }

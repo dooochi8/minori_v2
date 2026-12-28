@@ -87,19 +87,27 @@ test("同じコマンドの別の書き方（pnpm の別名・node 直接・改�
     "`pnpm typecheck||pnpm fuzz:api --runs 10`",
     "`node ../../../scripts/fuzz-api.mjs --runs 10`",
     "1. scripts/fuzz-api.mjs --runs 10",
+    "(pnpm fuzz:api --runs 10)",
+    "`pnpm typecheck&&pnpm fuzz:api --runs 10; echo done`",
+    "pnpm fuzz:api --runs 10, then stop.",
+    "Run pnpm fuzz:api --runs 10. Then stop.",
+    "`pnpm typecheck` のあと `API_MODE=http scripts/fuzz-api.mjs --runs 10`",
+    "`pnpm fuzz:api` とランダムウォーク（`--runs 10`）",
   ]) {
     assert.deepEqual(copies(skill, guide).map(({ line, name, value }) => [line, name, value]), [[1, "--runs", "10"]], skill);
     assert.equal(copies(guide, skill).length, 1, `正本の側の書き方: ${skill}`);
   }
-  for (const [skill, guideLine] of [
+  for (const [skill, guideLine, name = "--limit", value = "5"] of [
     ["`./scripts/linear list --limit=5`", "scripts/linear list --state Todo --limit 9"],
     ["`pnpm drive run explore/ui-random-walk --limit 5`", "`node scripts/verify-app.mjs run explore/ui-random-walk --limit 9`"],
+    ["`scripts/linear list -n 5`", "`scripts/linear list -n 9`", "-n"],
+    ["`pnpm fuzz:api --path 5:1:1`", "`pnpm fuzz:api --path 90:1:1`", "--path", "5:1:1"],
     ["`python3 apps/a.py --limit 5`", "`./apps/a.py --limit 9`"],
     ["Run bash packages/a.sh --limit 5", "`sh packages/a.sh --limit 9`"],
     ["Run sh poc/a.sh --limit 5", "`poc/a.sh --limit 9`"],
     ["`node .agents/skills/a/run.mjs --limit 5`", "`.agents/skills/a/run.mjs --limit 9`"],
   ]) {
-    assert.deepEqual(copies(skill, guideLine).map(({ name, value }) => [name, value]), [["--limit", "5"]], skill);
+    assert.deepEqual(copies(skill, guideLine).map((finding) => [finding.name, finding.value]), [[name, value]], skill);
   }
   for (const skill of ["export FUZZ_RUNS=10", "`env FUZZ_RUNS=\"10\" pnpm test:root`", "FUZZ_SEED=<seed> FUZZ_RUNS=10 node --test"]) {
     assert.deepEqual(copies(skill, "`FUZZ_RUNS=100 node --test tests/a.test.mjs`").map(({ name, value }) => [name, value]), [["FUZZ_RUNS", "10"]], skill);
@@ -121,6 +129,9 @@ test("別のコマンド・別のシナリオ・値の置き場所だけの例�
     "`pnpm fuzz:api` のあと `gh run list --runs 5`",
     "`pnpm fuzz:api` のあと gh run list --runs 5",
     "`pnpm fuzz:api` と UI ランダムウォーク（`--runs 5`）",
+    "`pnpm fuzz:api` のあと `CI=true npx sample --runs 5`",
+    "`pnpm fuzz:api` のあと `$HOME/bin/sample --runs 5`",
+    "`pnpm fuzz:api & npx sample --runs 5`",
     "| 確認 | `pnpm fuzz:api \\| tail --runs 5` |",
     "`git log --runs 5 scripts/fuzz-api.mjs`",
     "`pnpm --filter @minori/api fuzz:api --runs 5`",
