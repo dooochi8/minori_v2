@@ -8,7 +8,7 @@ import { TextResultBody } from "../text-result/components.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { CopyLabel } from "../copy-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
-import { createTextEditorTarget, editorDiscardsDraft, textEditorSeed, textEditorDiffers, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+import { createTextEditorTarget, editorDiscardsDraft, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export { textEditorUnsaved } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
@@ -75,7 +75,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const callbacks = useLatest({ onChange, onUnauthorized });
   const seed = useLatest(initialDraft);
   const value = record?.target === target ? record : null;
-  const textDirty = value !== null && textEditorDiffers(target, value.document, value.text);
+  const textDirty = value !== null && textEditorTextUnsaved(target, value.document, value.text);
   const invalid = value !== null && pendingInvalid(value);
   const dirty = textDirty || invalid;
   function isCurrent(owner: EditorSession) {
@@ -98,7 +98,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       : "unavailable";
     setError({ target: owner.target, message: messages[code] });
     const unsaved = latest.current;
-    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorDiffers(owner.target, unsaved.document, unsaved.text)) setUnsavedBeforeReload({ target: owner.target, text: unsaved.text });
+    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorTextUnsaved(owner.target, unsaved.document, unsaved.text)) setUnsavedBeforeReload({ target: owner.target, text: unsaved.text });
     notify(owner, textEditorUnavailable(owner.state));
     if (editorDiscardsDraft(code)) {
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
@@ -126,7 +126,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       if (session.current === owner) session.current = null;
       // 画面離脱・対象切替の直前の入力は自動保存の待ち時間内でも保存する。結果は表示できないため最善努力に留める。
       const unsaved = latest.current;
-      if (!owner.failed && unsaved?.target === owner.target && textEditorDiffers(owner.target, unsaved.document, unsaved.text)) {
+      if (!owner.failed && unsaved?.target === owner.target && textEditorTextUnsaved(owner.target, unsaved.document, unsaved.text)) {
         void client.save(unsaved.document, unsaved.text, false, crypto.randomUUID()).catch(() => {
           markLeaveSaveFailed(client.scope, owner.target.artifactId);
         });
@@ -152,7 +152,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       let versions = initial.versions;
       let snapshot = initial.snapshot;
       if (kind === "autosave" || kind === "save" || kind === "share") {
-        if (textEditorDiffers(target, document, initial.text) || kind === "save") document = await client.save(document, initial.text, kind === "save", crypto.randomUUID(), signal);
+        if (textEditorTextUnsaved(target, document, initial.text) || kind === "save") document = await client.save(document, initial.text, kind === "save", crypto.randomUUID(), signal);
       }
       if (!currentOperation()) return;
       if (action.kind === "restore") document = await client.restore(document, action.version, crypto.randomUUID(), signal);

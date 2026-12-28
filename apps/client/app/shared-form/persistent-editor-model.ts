@@ -27,10 +27,9 @@ export interface TextEditorReady<F extends TextFeatureId = TextFeatureId> extend
 }
 export type TextEditorState<F extends TextFeatureId = TextFeatureId> = TextEditorSnapshot<"loading", F> | TextEditorSnapshot<"unavailable", F> | TextEditorReady<F>;
 
-type AnyTextEditorSnapshot = { readonly kind: string; readonly target: object; readonly [UNSAVED]: boolean };
-type Unnarrowed<S extends AnyTextEditorSnapshot | null> =
+type Unnarrowed<S extends TextEditorState | null> =
   [TextEditorState["kind"]] extends [NonNullable<S>["kind"]] ? S : "未保存は kind で絞る前の TextEditorState から求める";
-export function textEditorUnsaved<S extends AnyTextEditorSnapshot | null>(state: S & Unnarrowed<S>, target: NonNullable<S>["target"] | null): boolean {
+export function textEditorUnsaved<S extends TextEditorState | null>(state: S & Unnarrowed<S>, target: NonNullable<S>["target"] | null): boolean {
   return state !== null && state.target === target && state[UNSAVED];
 }
 
@@ -64,7 +63,7 @@ export function textEditorState<F extends TextFeatureId>(target: TextEditorTarge
   const unsaved = pendingInvalidEdit || textDiffers(scope.featureId, text, document.text);
   return { kind: "ready", target, draftId: document.id, revision: document.revision, value: Object.freeze(value), operation, [UNSAVED]: unsaved };
 }
-export function textEditorDiffers<F extends TextFeatureId>(target: TextEditorTarget<F>, document: TextDocument, text: string): boolean {
+export function textEditorTextUnsaved<F extends TextFeatureId>(target: TextEditorTarget<F>, document: TextDocument, text: string): boolean {
   return textEditorState(target, document, text)[UNSAVED];
 }
 export function textEditorCopy(featureId: TextFeatureId, text: string, field?: string): string {

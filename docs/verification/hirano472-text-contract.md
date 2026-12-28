@@ -134,7 +134,7 @@ return target ? <PersistentTextEditor target={target} initialDraft={initialDraft
   fieldLabels={{subject: "件名", body: "本文"}} copyFields={["subject", "body"]} /> : null;
 ```
 
-`TextEditorState<F>`は`{kind:"loading"|"unavailable",target}`または`{kind:"ready",target,draftId,revision,value:Readonly<TextDraftByFeature[F]>,operation}`。未保存の印はどのkindにもあり、`textEditorUnsaved(state,target)`だけが読む。kindで絞った後の状態を渡すと型検査で失敗する（HIRANO-728。以前のreadyの`dirty`は廃止）。以下の「dirty」はこの未保存の印を指す。通知値はeditorが所有する単一のtextから導く読取snapshotで、textareaのcontrolled値として戻さない。入力イベントと同じ更新で通知し、直前入力を次のクリックが取得できる。dirtyは直近の保存確認値との各欄比較であり、JSONキー順に依存しない。autosave後にfalseでも編集本文は保持対象になり得るので、保持をdirtyだけで推測しない。
+`TextEditorState<F>`は`{kind:"loading"|"unavailable",target}`または`{kind:"ready",target,draftId,revision,value:Readonly<TextDraftByFeature[F]>,operation}`。未保存の印はどのkindにもあり、`textEditorUnsaved(state,target)`だけが読む。kindで絞った後の状態を渡すと型検査で失敗する（HIRANO-728。以前のreadyの`dirty`は廃止）。通知値はeditorが所有する単一のtextから導く読取snapshotで、textareaのcontrolled値として戻さない。入力イベントと同じ更新で通知し、直前入力を次のクリックが取得できる。未保存は直近の保存確認値との各欄比較であり、JSONキー順に依存しない。autosave後にfalseでも編集本文は保持対象になり得るので、保持を未保存の印だけで推測しない。
 
 seedは同一targetオブジェクトだけを受理する。別園/本人/機能/artifact/activationのseedと遅延結果/通知は破棄する。seedありPOSTだけ`{initial_text:string}`を送り、sourceのfeatureで全2/9/3欄を検査して、新規INSERTの時だけ採用する。既存Draftはseedを無視して現在値を返す。取得後PUTを追加しない。create receiptは現在Draftの同revisionを再確認して再構成し、後で改訂済みなら409で閉じる。本文をreceiptへ複製しない。
 
@@ -173,7 +173,7 @@ IndexedDB pending-open試験は50msの独自raceを除き、5秒の試験全体�
 
 ## 操作状態と受付済みRunの回復
 
-ready通知に`operation: TextEditorOperation | null`を追加する。consumerは通知を同期refに保持し、同じtargetのreadyかつoperation:nullの場合だけ再生成・履歴切替を確定する。dirtyは安定性の代用にしない。
+ready通知に`operation: TextEditorOperation | null`を追加する。consumerは通知を同期refに保持し、同じtargetのreadyかつoperation:nullの場合だけ再生成・履歴切替を確定する。未保存の印は安定性の代用にしない。
 
 `submit/regenerate(input, {onAccepted})`は認可確認済み受付の`TextRunReceipt`をURL更新前に同期通知し、明示的な`TextSubmissionResult`も返す。ready/observation_failedの`target === receipt.target`だけを、その受付への引継ぎ条件にする。`retryObservation()`は現在のobservation_failedだけをGET再観察し、新POSTやProvider/消費を増やさない。
 

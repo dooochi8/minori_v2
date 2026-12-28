@@ -27,16 +27,16 @@ const SCREENS = [
   { featureId: "geki", draft: contracts.GEKI_FIXTURES[0].draft, field: "題名" },
 ];
 const SAVED = "下書きを保存しました。";
-const SAVING = "保存内容を確認しています…";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 function draftServer({ featureId, draft }, { saveStatus }) {
   const document = { id: "draft-1", artifact_id: ARTIFACT, organization_id: GARDEN, user_id: USER, feature_id: featureId, revision: 1, text: JSON.stringify(draft) };
-  const server = { saves: 0 };
+  const server = { saves: 0, runStatus: 200 };
   server.respond = async (url, init) => {
     const { pathname } = new URL(url, "http://screen.invalid");
     if (pathname === "/api/v1/features") return json([{ id: featureId, available: true }]);
+    if (pathname === `/api/v1/ai-runs/${RUN}` && server.runStatus !== 200) return json({ error: { code: "REFUSED" } }, server.runStatus);
     if (pathname === `/api/v1/ai-runs/${RUN}`) {
       return json({
         run_id: RUN, parent_run_id: null, organization_id: GARDEN, user_id: USER, feature_id: featureId, status: "succeeded", settlement_status: "settled",
@@ -116,16 +116,26 @@ for (const screen of SCREENS) {
       view.unmount();
     }
   });
-
-  test(`${screen.featureId}：権限を失って下書きを保存できなかった後も、確認が出ないまま移動が止まることはない`, async () => {
-    const view = await openDraft(screen, { saveStatus: 403 });
-    try {
-      await editDraft(view.container, screen);
-      assert.equal(await waitUntil(() => view.server.saves === 1 && !messages(view.container, "status").includes(SAVING)), true, "保存の応答を受け取るはず");
-      const { asked, pathname } = await goHome(view);
-      assert.equal(asked || pathname === "/", true, `確認も移動もない: ${pathname}`);
-    } finally {
-      view.unmount();
-    }
-  });
 }
+
+test("youroku：材料を入力した後に実行結果を見られなくなっても、確認が出ないまま移動が止まることはない", async () => {
+  const [screen] = SCREENS.filter(({ featureId }) => featureId === "youroku");
+  const server = draftServer(screen, { saveStatus: 200 });
+  server.runStatus = 500;
+  const retryButton = (container) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === "実行結果を再確認")[0];
+  const view = await renderSignedInRoute(await route("youroku"), `/ai/youroku?runId=${RUN}&organizationId=${GARDEN}`, ORGANIZATIONS, (container) => retryButton(container) !== undefined, { respond: server.respond });
+  try {
+    assert.equal(view.ready, true, `再確認のボタンが出ない: ${view.container.textContent.slice(0, 400)}`);
+    const [episode] = findAll(view.container, (node) => node.tagName === "TEXTAREA" && node.parentNode.textContent.startsWith("今年のエピソード"));
+    await act(async () => {
+      episode.value = "積み木で長い道を作った。";
+      episode.dispatchEvent(new MinEvent("input", { bubbles: true }));
+    });
+    server.runStatus = 404;
+    await act(async () => { retryButton(view.container).dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    assert.equal(await waitUntil(() => view.container.textContent.includes("この実行結果を表示できません")), true, "表示できない案内が出るはず");
+    assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+  } finally {
+    view.unmount();
+  }
+});

@@ -80,7 +80,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     return yourokuRunChangeAllowed(latestInheritance.current, currentSearch, nextSearch, action);
   }
   const currentState = state?.target === target ? state : null;
-  const unsaved = textEditorUnsaved(currentState, target);
+  const unsaved = textEditorUnsaved(state, target);
   const savedState = target !== null && currentState?.kind === "ready" && currentState.operation === null && !unsaved ? currentState : null;
   return { source, target, initialDraft, onChange, prepare, onAccepted, settle, allowRunChange, idle, canNavigate, cancelPreparation,
     pendingAttempt: pending?.receipt === null ? pending : null,

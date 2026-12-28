@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { sendInvitation } from "./support/invitations.mjs";
+import { joinedMessage, sendInvitation } from "./support/invitations.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation"];
@@ -54,7 +54,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, sign
   await registerVerified(successor);
   await page.goto(await outbox("invitation", successor.email));
   await page.getByRole("button", { name: "招待を受け入れる", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
+  await joinedMessage(page, owner.garden.name).waitFor();
   await logout();
 
   expect(await login(owner) === 200, "owner の再ログインに失敗した");
