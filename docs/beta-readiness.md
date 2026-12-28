@@ -35,7 +35,7 @@
 | BR-17 | R2 への通常のアップロード、署名、MIME・容量・他園の拒否、再送（local の Miniflare R2） | REQ-FILE-01 / T-FILE-01 | 済 | `apps/api/tests/files-router.test.mjs`、`apps/api/tests/files-presigned-upload.test.mjs`（実行記録 R-14） | 自動 |
 | BR-18 | `apps` と `packages` のソース・設定に Dify の呼び出し・Secret が無い | REQ-AI-01 / T-DIFY-01 | 済 | `tests/dify-removed.test.mjs`（実行記録 R-17） | 自動 |
 | BR-19 | 採用 Adapter で出力 Schema を通る実行、Capability 不足時の呼び出し0件、秘密値の漏えい0件（mock・合成 Provider） | REQ-AI-02 / T-AI-01 | 済 | [PR #355](https://github.com/dooochi8/minori_v2/pull/355)、`tests/gemini-text-adapter.test.mjs`、`apps/api/tests/ai-worker-runtime.test.mjs`（実行記録 R-12） | 自動 |
-| BR-20 | 実 Provider で T-AI-01 の実行、T-RETRY-01 の失敗分類、T-COST-01 の実 Usage・請求の照合、実費と実 Provider 呼出数の記録 | REQ-AI-02 / T-AI-01、REQ-AI-04 / T-RETRY-01、REQ-COST-01 / T-COST-01 | 未 | HIRANO-610（費用上限の承認は本人） | inner |
+| BR-20 | 実 Provider で T-AI-01 の実行、T-RETRY-01 の失敗分類、T-COST-01 の実 Usage・請求の照合、実費と実 Provider 呼出数の記録 | REQ-AI-02 / T-AI-01、REQ-AI-04 / T-RETRY-01、REQ-COST-01 / T-COST-01 | 未 | HIRANO-610（費用上限の承認は本人）、HIRANO-808（園ごとの API キー） | inner |
 | BR-21 | 限定昇格の規則（Attempt 2 は機械的失敗だけ、3回目は実行しない）をドメインの試験で、202 後の dispatch と再配信を local D1 で確かめた | REQ-AI-04 / T-RETRY-01、REQ-API-03 / T-DISPATCH-01 | 済 | `tests/ai-run-domain.test.mjs`、`apps/api/tests/ai-dispatch-worker.test.mjs`、`apps/api/tests/ai-persistence.test.mjs`（実行記録 R-12・R-18） | 自動 |
 | BR-38 | 実行の経路で、機械的失敗のときだけ同じ Run の Attempt 2 を始める。Provider 結果の全18分類のうち Attempt 2 を始めるのは機械的失敗の6種だけ、Attempt 3 以上0件、受付不明の再送0件、追加予約が上限を超えるときは昇格しない（local D1）。本番の Worker はまだ Attempt 2 の行き先を渡さないので、本番で昇格が起きるのは実 Provider の接続（BR-20、HIRANO-610）で行き先のモデルを決めた後 | REQ-AI-04 / T-RETRY-01 | 済 | `apps/api/tests/ai-dispatch-escalation.test.mjs`、`tests/usage-domain.test.mjs` | 自動 |
 | BR-22 | 台帳と実行・精算の整合、同じ園の並行予約・残枠境界で二重消費0件（local D1） | REQ-COST-01 / T-COST-01、REQ-COST-03 / T-COST-02 | 済 | `apps/api/tests/usage-repository.test.mjs`、`apps/api/tests/usage-reconciliation.test.mjs`（実行記録 R-13） | 自動 |
@@ -68,7 +68,7 @@
 | BR-45 | 退会後の共有物の扱い（REL-BLOCK-01）と Q67 が解決している | 07「申請前チェック」 | 済 | `docs/requirements/v0.7/07-release-migration.md`（2026-12-16 本人決定、CR-022） | 本人 |
 | BR-46 | 重大な不具合が出たら、運営画面から園ごとに AI App を止められる | 07「ベータ・復旧・サポート」の機能フラグ | 済 | [PR #417](https://github.com/dooochi8/minori_v2/pull/417)、`apps/api/tests/ops-feature-suspensions.test.mjs` | 自動 |
 | BR-47 | 園の AI 利用の上限と、運営が付ける期限つきの一時追加枠 | 07「ベータ・復旧・サポート」の原価・利用制限 | 済 | [PR #439](https://github.com/dooochi8/minori_v2/pull/439)、`apps/api/tests/ops-quota-grants.test.mjs` | 自動 |
-| BR-48 | 最初のリリースの6機能（mail、seisaku、nurie、illust、youroku、geki）が本番の実 Provider で使える | 07「ベータ・復旧・サポート」の6機能すべての実利用 | 未 | HIRANO-610 | inner |
+| BR-48 | 最初のリリースの6機能（mail、seisaku、nurie、illust、youroku、geki）が本番の実 Provider で使える | 07「ベータ・復旧・サポート」の6機能すべての実利用 | 未 | HIRANO-610、HIRANO-808（園ごとの API キー）、HIRANO-814（園ごとの停止の線） | inner |
 | BR-49 | 週次利用園数と成果物の再利用率を本文なしで計測する（KPI） | 07「ベータ・復旧・サポート」の KPI 計測 | 済 | [PR #431](https://github.com/dooochi8/minori_v2/pull/431)、`apps/api/tests/artifact-usage-kpi.test.mjs` | 自動 |
 | BR-50 | AI の結果を評価でき、本文の提供は別の同意にする（構造化フィードバック） | 07「ベータ・復旧・サポート」のフィードバック | 済 | [PR #428](https://github.com/dooochi8/minori_v2/pull/428)、`apps/api/tests/feedback.test.mjs` | 自動 |
 | BR-51 | 対応端末・ブラウザの表と、iPhone の Safari 相当（WebKit）での主要フロー | 07「ベータ・復旧・サポート」の対応端末での主要操作 | 未 | HIRANO-772 | inner |
