@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { acceptInvitation, anyAcceptedMessage, gardenStatusAfterLoad, invitationHistoryRow, joinedMessage, openInvitation, openMembers, pressAccept, sendInvitation } from "./support/invitations.mjs";
+import { withNewTab } from "./support/tabs.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "invitation", "home"];
@@ -69,14 +70,11 @@ export default async function gardenInvitationRefusals({ page, run, step, login,
   await openInvitation(page, inviteeLink);
   const beforeOtherTab = await gardenStatusAfterLoad(page);
   expect(beforeOtherTab?.includes("所属する園がありません") === true, `受け入れ前は所属がない札が出るはず: ${beforeOtherTab}`);
-  const otherTab = await page.context().newPage();
-  try {
+  await withNewTab(page.context(), async (otherTab) => {
     const first = await acceptInvitation(otherTab, inviteeLink);
     expect(first >= 200 && first < 300, `招待先本人の受け入れは2xxのはず: ${first}`);
     await joinedMessage(otherTab, owner.garden.name).waitFor();
-  } finally {
-    await otherTab.close();
-  }
+  });
   const again = await pressAccept(page);
   expect(again === 409, `受け入れ済みの招待の受け入れ直しは 409 のはず: ${again}`);
   await page.getByRole("alert").filter({ hasText: ALREADY_MEMBER }).waitFor();

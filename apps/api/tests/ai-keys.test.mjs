@@ -11,6 +11,7 @@ import { resolveAiKeyring } from "../dist/domain/ai-keys/encryption.js";
 import { reencryptOutdatedAiKeys } from "../dist/domain/ai-keys/reencryption.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
 import { createAiKeysFixture, providerReplies, randomEncryptionKey, readJson, refusedWith } from "./helpers/ai-keys-fixture.mjs";
+import { ownershipLosses } from "./helpers/ownership-losses.mjs";
 
 const GARDEN = "garden-a";
 const OTHER_GARDEN = "garden-b";
@@ -168,18 +169,19 @@ test("T-KEY-01 差し替えが途中で失敗しても、前のキーがその�
   await registeredKey(fixture, owner, "anthropic", { api_key: "test-key-0002", expected_credential_id: credentialId });
 });
 
+const losses = ownershipLosses(GARDEN);
 const interruptions = [
-  ["降格", "UPDATE member SET role = 'admin' WHERE user_id = ?1", 403, "AI_KEY_OWNER_REQUIRED"],
-  ["退園", "DELETE FROM member WHERE user_id = ?1", 404, "ORGANIZATION_NOT_FOUND"],
-  ["在籍の停止", "UPDATE membership_states SET status = 'suspended' WHERE user_id = ?1", 404, "ORGANIZATION_NOT_FOUND"],
-  ["ログアウト", "DELETE FROM session WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
-  ["Session の期限切れ", "UPDATE session SET expires_at = 1 WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
-  ["Session の無操作の期限切れ", "UPDATE session SET updated_at = 1 WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
-  ["Session の開始からの期限切れ", "UPDATE session SET created_at = 1 WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
-  ["メール確認の取り消し", "UPDATE user SET email_verified = 0 WHERE id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
-  ["所属の重複", "INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT 'duplicate-' || id, organization_id, user_id, role, created_at FROM member WHERE user_id = ?1", 404, "ORGANIZATION_NOT_FOUND"],
-  ["アカウントの停止", "UPDATE user_account_states SET status = 'suspended' WHERE user_id = ?1", 401, "VERIFIED_SESSION_REQUIRED"],
-  ["園の停止", `UPDATE organization_states SET status = 'suspended' WHERE organization_id = '${GARDEN}' AND ?1 IS NOT NULL`, 503, "AI_KEY_REGISTRATION_CLOSED"],
+  ["降格", losses["降格"], 403, "AI_KEY_OWNER_REQUIRED"],
+  ["退園", losses["退園"], 404, "ORGANIZATION_NOT_FOUND"],
+  ["在籍の停止", losses["在籍の停止"], 404, "ORGANIZATION_NOT_FOUND"],
+  ["ログアウト", losses["ログアウト"], 401, "VERIFIED_SESSION_REQUIRED"],
+  ["Session の期限切れ", losses["Session の期限切れ"], 401, "VERIFIED_SESSION_REQUIRED"],
+  ["Session の無操作の期限切れ", losses["Session の無操作の期限切れ"], 401, "VERIFIED_SESSION_REQUIRED"],
+  ["Session の開始からの期限切れ", losses["Session の開始からの期限切れ"], 401, "VERIFIED_SESSION_REQUIRED"],
+  ["メール確認の取り消し", losses["メール確認の取り消し"], 401, "VERIFIED_SESSION_REQUIRED"],
+  ["所属の重複", losses["所属の重複"], 404, "ORGANIZATION_NOT_FOUND"],
+  ["アカウントの停止", losses["アカウントの停止"], 401, "VERIFIED_SESSION_REQUIRED"],
+  ["園の停止", losses["園の停止"], 503, "AI_KEY_REGISTRATION_CLOSED"],
   ["別の owner の削除", `DELETE FROM organization_ai_credentials WHERE organization_id = '${GARDEN}' AND ?1 IS NOT NULL`, 409, "AI_KEY_CHANGED"],
 ];
 
@@ -408,8 +410,8 @@ test("暗号化し直しは1回10件までで D1 の文を14以下に抑え、�
   const copies = Array.from({ length: 12 }, (_, index) => `unreadable-${index}`);
   await fixture.database.batch(copies.flatMap((id) => [
     fixture.database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?1, ?1, ?1, 1)").bind(id),
-    fixture.database.prepare(`INSERT INTO organization_ai_credentials SELECT ?1, ?1, provider, ciphertext, iv, key_version, status, state_version, registered_by_user_id,
-      registered_at_ms, confirmed_at_ms, paid_key_confirmed_at_ms, last_failure_kind, last_failure_at_ms FROM organization_ai_credentials WHERE organization_id = ?2`).bind(id, GARDEN),
+    fixture.database.prepare(`INSERT INTO organization_ai_credentials (id, organization_id, provider, ciphertext, iv, key_version, status, state_version, registered_at_ms, confirmed_at_ms)
+      SELECT ?1, ?1, provider, ciphertext, iv, key_version, status, state_version, registered_at_ms, confirmed_at_ms FROM organization_ai_credentials WHERE organization_id = ?2`).bind(id, GARDEN),
   ]));
   fixture.bindings.AI_KEY_ENCRYPTION_KEY_V2 = randomEncryptionKey();
   let statements = 0;

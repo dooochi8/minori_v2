@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTextClient, TextClientError } from "../apps/client/dist/types/app/text-generation/client.js";
+import { createTextClient, TextClientError, textFeatureAvailability } from "../apps/client/dist/types/app/text-generation/client.js";
 import { decodeTextDraft, encodeTextDraft, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "../packages/contracts/dist/index.js";
+import { textSuspensionMessage } from "../apps/client/dist/types/app/text-generation/hooks.js";
 
 const scope = { featureId: "mail", userId: "text-user", organizationId: "garden-second" };
 const text = JSON.stringify({ subject: "編集件名", body: "未明示保存の本文\n空白も保持  " });
-function fixture({ suspendedFeatureIds = [] } = {}) {
+const NO_KEY_TROUBLE = { blockedFeatureIds: [], failingProviders: [] };
+function fixture({ suspendedFeatureIds = [], aiKeys = NO_KEY_TROUBLE } = {}) {
   let userId = scope.userId;
   const paths = [];
   const request = async (path, init) => {
     paths.push({ path, init });
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: userId, name: "合成", email: "text@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [] }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [], aiKeys: NO_KEY_TROUBLE, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds, aiKeys, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] });
     if (path === "/api/v1/features") return Response.json([{ id: "mail", name: "メール返信", available: true, ui_type: "form" }]);
     return Response.json({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 1, text });
   };
@@ -29,15 +32,21 @@ test("全テキスト項目の上限とescapingをロスレスに保存できる
   assert.deepEqual(decodeTextDraft("mail", text), JSON.parse(text));
 });
 
-test("選んだ園で運営が止めた App は、機能一覧で使えると返っても生成できない扱いにする", async () => {
+test("公開されていても、選んだ園で運営が止めた App とキーが使えない App は生成できない扱いにし、同意待ちを先に伝える", () => {
+  const cases = [
+    ["published", null, "available"], ["published", "suspended", "suspended"], ["published", "ai_key_unavailable", "ai_key_unavailable"],
+    ["unpublished", null, "unpublished"], ["unpublished", "suspended", "suspended"], ["unpublished", "ai_key_unavailable", "unpublished"],
+    ["consent_required", null, "consent_required"], ["consent_required", "suspended", "consent_required"], ["consent_required", "ai_key_unavailable", "consent_required"],
+  ];
+  for (const [publication, stop, expected] of cases) assert.equal(textFeatureAvailability(publication, stop), expected, `${publication} と ${stop}`);
+});
+
+test("公開の確認は機能一覧だけで決め、園一覧は前後の確認にだけ使う", async () => {
   const open = fixture();
-  assert.equal(await createTextClient(scope, open.request).available(), "available");
-  const stopped = fixture({ suspendedFeatureIds: ["mail"] });
-  assert.equal(await createTextClient(scope, stopped.request).available(), "suspended");
-  const unpublished = fixture();
-  const client = createTextClient(scope, (path, init) => path === "/api/v1/features" ? Response.json([{ id: "mail", name: "メール返信", available: false, ui_type: "form" }]) : unpublished.request(path, init));
-  assert.equal(await client.available(), "unpublished");
-  assert.equal(stopped.paths.filter((entry) => entry.path === "/api/v1/organizations").length, 2, "前後の確認だけで、園一覧を余分に取りに行かない");
+  assert.equal(await createTextClient(scope, open.request).publication(), "published");
+  assert.equal(open.paths.filter((entry) => entry.path === "/api/v1/organizations").length, 2);
+  const closed = createTextClient(scope, (path, init) => path === "/api/v1/features" ? Response.json([{ id: "mail", name: "メール返信", available: false, ui_type: "form" }]) : open.request(path, init));
+  assert.equal(await closed.publication(), "unpublished");
 });
 
 test("非先頭園のSessionと所属を前後確認し、actorを送らずdraftを取得する", async () => {
@@ -218,6 +227,18 @@ test("運営が止めた App の 403 は、入力を残す受付拒否として�
     const client = createTextClient(scope, (path, init) => init?.method === "POST" ? response() : f.request(path, init));
     await assert.rejects(client.submit({}, "forbidden-0001"), { code: "forbidden" });
   }
+});
+
+test("園の AI キーが使えない 403 は、入力を残す受付拒否として返し、園長が確かめることを伝える", async () => {
+  const body = { code: ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE };
+  for (const parent of [undefined, "parent-run"]) {
+    const f = fixture();
+    const client = createTextClient(scope, (path, init) => init?.method === "POST" ? Response.json(body, { status: 403 }) : f.request(path, init));
+    await assert.rejects(client.submit({}, "ai-key-0001", parent), (error) => error.reason === "ai_key_unavailable" && !(error instanceof TextClientError));
+  }
+  const rejection = { kind: "suspended_rejected", cause: "ai_key_unavailable" };
+  assert.equal(textSuspensionMessage({ ...rejection, retry: "explicit" }), "この園では、いまこのAI Appを使えません。園長（管理者）がAIの設定を確かめると使えるようになります。入力と編集内容は保持しています。使えるようになってから、生成ボタンで再試行してください。");
+  assert.equal(textSuspensionMessage({ ...rejection, retry: "storage_blocked" }), `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と編集内容は保持しています。送信情報を消去できないため、再送を止めています。`);
 });
 
 test("429だけ・不正本文・上限超過を確定拒否へ変えず受付不明に閉じる", async () => {

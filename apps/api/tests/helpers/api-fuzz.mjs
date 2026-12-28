@@ -7,6 +7,7 @@ import { OVERSIZED_JSON_BYTES, bodyBytes, bodyShape, fuzzText, invalidJsonText, 
 import { checkProperty, fingerprint, loadKnownFailures, redact, valueShape } from "./fuzz-core.mjs";
 import { TargetUnreachableError, assertLocalTarget } from "./fuzz-target.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
+import { nextSourceAddress } from "./source-address.mjs";
 
 const FUZZ_ORIGIN = "http://minori.test";
 const KNOWN_FAILURES_URL = new URL("../api-fuzz-known.json", import.meta.url);
@@ -89,7 +90,13 @@ const currentAiKey = fc.oneof({ weight: 4, arbitrary: fc.constant(CURRENT_AI_KEY
 const wellFormedHeaders = fc.constant({ origin: "same", cookie: "session", contentType: "json", idempotencyKey: null, contentLength: null });
 const AI_KEY_CLOCK_STEP_MS = 60_000;
 const AI_KEY_CLOCK_WINDOW_MS = 3_600_000;
-const AI_KEY_BODIES = new Map([
+const costLineJpy = fc.oneof({ weight: 6, arbitrary: fc.integer({ min: 1, max: 10_000 }) }, { weight: 1, arbitrary: fc.oneof(fc.integer(), fc.double(), fuzzText, fc.constant(null)) });
+const WELL_FORMED_BODIES = new Map([
+  ["PUT /api/v1/organizations/:organizationId/cost-lines", fc.record({
+    warning_jpy: costLineJpy,
+    stop_jpy: costLineJpy,
+    expected_version: fc.oneof({ weight: 4, arbitrary: fc.integer({ min: 0, max: 4 }) }, { weight: 1, arbitrary: fc.oneof(fc.integer(), fuzzText) }),
+  })],
   ["PUT /api/v1/organizations/:organizationId/ai-keys/:provider", fc.record({
     password: fixturePassword,
     api_key: fc.oneof({ weight: 2, arbitrary: fc.constant(FIXTURE_AI_KEY) }, { weight: 1, arbitrary: fuzzText }),
@@ -105,12 +112,12 @@ const anyQuery = fc.option(fc.dictionary(fc.constantFrom(...QUERY_KEYS), fuzzTex
 function routeRequest(route) {
   if (["GET", "HEAD"].includes(route.method)) return { query: anyQuery, headers: headerChoices, body: fc.constant({ kind: "none" }) };
   const bodies = [{ weight: 3, arbitrary: jsonBody }, { weight: 2, arbitrary: malformedBody }];
-  const aiKeyBody = AI_KEY_BODIES.get(`${route.method} ${route.path}`);
-  if (aiKeyBody === undefined) return { query: anyQuery, headers: headerChoices, body: fc.oneof(...bodies) };
+  const wellFormedBody = WELL_FORMED_BODIES.get(`${route.method} ${route.path}`);
+  if (wellFormedBody === undefined) return { query: anyQuery, headers: headerChoices, body: fc.oneof(...bodies) };
   return {
     query: fc.oneof({ weight: 6, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: anyQuery }),
     headers: fc.oneof({ weight: 3, arbitrary: wellFormedHeaders }, { weight: 1, arbitrary: headerChoices }),
-    body: fc.oneof({ weight: 10, arbitrary: aiKeyBody.map((value) => ({ kind: "json", value })) }, ...bodies),
+    body: fc.oneof({ weight: 10, arbitrary: wellFormedBody.map((value) => ({ kind: "json", value })) }, ...bodies),
   };
 }
 
@@ -144,7 +151,7 @@ function requestPath(request) {
 }
 
 function requestHeaders(request, fixture) {
-  const headers = new Headers();
+  const headers = new Headers({ "cf-connecting-ip": nextSourceAddress() });
   const choice = request.headers;
   const origin = ORIGIN_HEADERS[choice.origin](fixture);
   if (origin !== null) headers.set("origin", origin);
@@ -197,7 +204,7 @@ function backgroundTasks() {
 async function signInFixtureOwner(send, deliveries, database) {
   const post = (path, body) => send(new Request(`${FUZZ_ORIGIN}${path}`, {
     method: "POST",
-    headers: { origin: FUZZ_ORIGIN, "content-type": "application/json" },
+    headers: { origin: FUZZ_ORIGIN, "content-type": "application/json", "cf-connecting-ip": nextSourceAddress() },
     body: JSON.stringify(body),
   }));
   const registered = await post("/api/auth/sign-up/email", { name: "ファザー", email: FIXTURE_EMAIL, password: FIXTURE_PASSWORD, consents: CURRENT_CONSENT_VERSIONS });

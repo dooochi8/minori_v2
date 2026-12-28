@@ -93,7 +93,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 | 対象 | 本番で動かない理由 | 確かめ方 |
 |---|---|---|
 | 確認メールを D1 に書く試験用の入口（`src/test-entry.ts`） | 試験用の `wrangler.test.jsonc` だけが使う。本番の検査は入口が `src/index.ts` でなければ止める | `tests/cloudflare-dev.test.mjs` |
-| 合成 Provider（`synthetic`） | `APP_ENV=development` のときだけ登録される（`apps/api/src/domain/ai/worker-providers.ts`）。今は Gemini も同じで、本番の AI 受付はすべて閉じる。本番で開けるのは HIRANO-610 | `apps/api/tests/ai-worker-runtime.test.mjs` |
+| 合成 Provider（`synthetic`） | `APP_ENV=development` のときだけ登録される（`apps/api/src/domain/ai/worker-providers.ts`）。今は Gemini と Claude も同じで、本番の AI 受付はすべて閉じる。本番で開けるのは HIRANO-610 | `apps/api/tests/ai-worker-runtime.test.mjs` |
 | 開発ビルド限定の画面（`/ai/shared-form`） | `build:web` の本番ビルドから外れる | `node scripts/check-production-routes.mjs` |
 | 開発の Web オリジン（`http://localhost:5173`）からの認証 | `AUTH_TRUSTED_ORIGIN` を信頼するのは `APP_ENV=development` のときだけ | `apps/api/tests/registration.test.mjs` |
 
@@ -105,8 +105,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 |---|---|---|
 | `AUTH_SECRET` | 必須 | 開発と別の値を新しく作る。下の1行で、値を画面・ファイル・シェル変数に出さずに直接渡す |
 | `RESEND_API_KEY` | 必須 | Resend で本番用に別の key（権限 Sending access）を作り、`secret put` の入力に貼る。開発の key を使い回さない |
-| `GEMINI_API_KEY` | 入れない | 本番では使わない見込み。AI のキーは園ごとに登録する方式に変える（CR-027、HIRANO-808）。代わりに下の `AI_KEY_ENCRYPTION_KEY_V1` を使う |
-| `AI_KEY_ENCRYPTION_KEY_V1` | まだ入れない。園のキーでの受付（HIRANO-812）と園ごとの月の停止額（HIRANO-814）が動いてから入れる | 入れた時点で園の API キーの登録が開く。開発と別の32バイトの乱数を base64 にして、下の「園の API キーの登録を開く」の1行で直接渡す。無い間は登録を受け付けない（ほかの機能は動く）。控えを残さない。失うと登録済みのキーは復元できず、全園が登録し直す。入れ替えの手順は [Cloudflare開発環境](cloudflare-development.md) の「園の API キーの暗号化」 |
+| `AI_KEY_ENCRYPTION_KEY_V1` | まだ入れない。受付と実行の切り替え（HIRANO-812）と園ごとの月の停止額（HIRANO-814）が本番で動いてから入れる | 入れた時点で園の API キーの登録が開く。全園共通の AI のキーは使わない（CR-027）。開発と別の32バイトの乱数を base64 にして、下の「園の API キーの登録を開く」の1行で直接渡す。無い間は登録を受け付けない（ほかの機能は動く）。控えを残さない。失うと登録済みのキーは復元できず、全園が登録し直す。入れ替えの手順は [Cloudflare開発環境](cloudflare-development.md) の「園の API キーの暗号化」 |
 
 ```bash
 node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' | pnpm --filter @minori/api exec wrangler secret put AUTH_SECRET --config wrangler.production.jsonc --env production

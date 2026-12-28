@@ -16,6 +16,7 @@ export * from "./account-deletion.js";
 export * from "./maintenance.js";
 export * from "./retention.js";
 export * from "./ai-keys.js";
+export * from "./cost-lines.js";
 export * from "./export.js";
 export * from "./jst-date.js";
 export * from "./ops.js";
@@ -26,6 +27,7 @@ export * from "./labels.js";
 export * from "./home-preferences.js";
 export * from "./run-history.js";
 export * from "./health.js";
+export { isNonNegativeInteger, isPositiveInteger } from "./integer.js";
 export { isOneOf, isRecord } from "./record.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";

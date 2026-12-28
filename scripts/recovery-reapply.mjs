@@ -6,6 +6,8 @@ import { parseArgs } from "node:util";
 
 import { insertSql, sql } from "./sql-literal.mjs";
 
+export const DEFAULT_STOP_JPY = 3_000;
+
 export const LOWER_BOUND_SLACK_MS = 10 * 60_000;
 const DEFAULT_CONVERSATION_RETENTION_DAYS = 365;
 const ROLE_RANK = Object.freeze({ member: 0, admin: 1, owner: 2 });
@@ -316,6 +318,27 @@ const RULES = Object.freeze([
           subject: `${suspension.organization_id}/${suspension.feature_id}`,
           at: suspension.suspended_at_ms,
           statements: [insertSql("organization_feature_suspensions", suspension)],
+        }));
+    },
+  },
+  {
+    name: "cost-stop-lowered",
+    tables: ["organization_cost_lines", "audit_logs"],
+    collect(before, restored, window) {
+      return rows(before, "SELECT * FROM organization_cost_lines WHERE updated_at_ms > ? ORDER BY updated_at_ms, organization_id", window.sinceMs)
+        .filter((lines) => has(restored, "SELECT 1 FROM organization WHERE id = ?", lines.organization_id))
+        .map((lines) => ({ lines, current: row(restored, "SELECT stop_jpy, version FROM organization_cost_lines WHERE organization_id = ?", lines.organization_id) }))
+        .filter(({ lines, current }) => lines.stop_jpy < (current?.stop_jpy ?? DEFAULT_STOP_JPY))
+        .map(({ lines, current }) => ({
+          subject: lines.organization_id,
+          at: lines.updated_at_ms,
+          statements: [
+            sql`DELETE FROM organization_cost_lines WHERE organization_id = ${lines.organization_id}`,
+            insertSql("organization_cost_lines", { ...lines, version: Math.max(lines.version, (current?.version ?? 0) + 1) }),
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action = 'cost_lines.changed' AND organization_id = ? AND created_at_ms > ? AND created_at_ms <= ? ORDER BY created_at_ms, id",
+              lines.organization_id, window.sinceMs, lines.updated_at_ms),
+          ],
         }));
     },
   },

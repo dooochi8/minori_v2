@@ -1,3 +1,4 @@
+export const SUITE_NAME = /^[a-z][a-z0-9-]*$/u;
 const SHARD_SPEC = /^([1-9]\d*)\/([1-9]\d*)$/u;
 
 export function parseShardSpec(spec) {

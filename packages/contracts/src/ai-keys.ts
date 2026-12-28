@@ -1,14 +1,30 @@
+import { ROLE_LABELS } from "./labels.js";
+import { isCore6FeatureId } from "./feature-manifest.js";
+import type { Core6FeatureId } from "./features.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const AI_KEY_PROVIDERS = ["anthropic", "google"] as const;
 export type AiKeyProvider = (typeof AI_KEY_PROVIDERS)[number];
 
+export const FEATURE_AI_KEY_PROVIDERS = {
+  mail: "anthropic",
+  seisaku: "anthropic",
+  youroku: "anthropic",
+  geki: "anthropic",
+  nurie: "google",
+  illust: "google",
+  unlimited: null,
+} as const satisfies Record<Core6FeatureId, AiKeyProvider | null>;
+
 export const AI_KEY_STATUSES = ["usable", "needs_check"] as const;
 export type AiKeyStatus = (typeof AI_KEY_STATUSES)[number];
 
 export const AI_KEY_FAILURE_KINDS = ["key_rejected", "permission_denied", "model_unavailable", "billing_blocked"] as const;
 export type AiKeyFailureKind = (typeof AI_KEY_FAILURE_KINDS)[number];
+
+export const ORGANIZATION_AI_KEY_UNAVAILABLE_CODE = "ORGANIZATION_AI_KEY_UNAVAILABLE";
+export const ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE = `この園では、いまこのAI Appを使えません。${ROLE_LABELS.owner}がAIの設定を確かめると使えるようになります。`;
 
 export const AI_KEY_MAX_LENGTH = 512;
 export const AI_KEY_PASSWORD_MAX_LENGTH = 128;
@@ -56,6 +72,11 @@ export interface MemberAiKeySettings {
 }
 
 export type AiKeySettings = ManagedAiKeySettings | MemberAiKeySettings;
+
+export interface OrganizationAiKeyAttention {
+  readonly blockedFeatureIds: readonly Core6FeatureId[];
+  readonly failingProviders: readonly AiKeyProvider[];
+}
 
 export type AiKeyErrorCode =
   | "INVALID_REQUEST"
@@ -204,4 +225,13 @@ export function decodeAiKeySettings(value: unknown): AiKeySettings | null {
     typeof canChange !== "boolean" || typeof registrationOpen !== "boolean" || providers === null
   ) return null;
   return { organization_id: organizationId, view: "manager", can_change: canChange, registration_open: registrationOpen, providers };
+}
+
+function isDistinctList<T extends string>(value: unknown, isEntry: (entry: unknown) => entry is T): value is readonly T[] {
+  return Array.isArray(value) && value.every(isEntry) && new Set(value).size === value.length;
+}
+
+export function isOrganizationAiKeyAttention(value: unknown): value is OrganizationAiKeyAttention {
+  return isRecord(value) && hasExactKeys(value, ["blockedFeatureIds", "failingProviders"]) &&
+    isDistinctList(value.blockedFeatureIds, isCore6FeatureId) && isDistinctList(value.failingProviders, isAiKeyProvider);
 }

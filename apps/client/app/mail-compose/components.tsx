@@ -15,15 +15,16 @@ import { mailGenerationNotice, mailKeptEditsLead, mailUnavailableButton } from "
 import { TEXT_RETRY_STORAGE_BLOCKED, textUnavailableCopy } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { attachMailSource, createMailManualEdit, mailAccessLost, mailCopyRevokes, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailKeptEditTargets, rememberMailArtifact, type MailArtifact, type MailKeptEditTargets } from "./generation-model";
-import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailRunNotice } from "./generation-notice";
 import { MailGeneratedSource } from "./generated-source";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
+import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
@@ -199,6 +200,7 @@ export function MailComposeForm({
   gardenState,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly sourceRunId: string;
   readonly sourceOrganizationId: string;
@@ -208,6 +210,7 @@ export function MailComposeForm({
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [originalEmail, setOriginalEmail] = useState("");
   const [replyPoints, setReplyPoints] = useState("");
@@ -252,7 +255,7 @@ export function MailComposeForm({
     setCheck(createMailCheckState()); setCopyState(null);
     onUnauthorized?.();
   }, [onUnauthorized, setGenerationAttempt]);
-  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke, requestRejection: "keep_input",
+  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
     onRunError: (reason) => { if (reason === "forbidden") revoke(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
   useFocusOnChange(observation.kind, () => {
@@ -561,7 +564,7 @@ export function MailComposeForm({
         <TextRequestRejectionRegion submission={submission} />
         {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
-        {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
+        {editorNeedsSave && readyEditor !== null && !textEditorUnsaved(editorState, editorTarget) ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
         {editorTarget !== null ? <fieldset className="text-draft-editor-frame" disabled={generation.busy}>
           <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
             if (state.target !== editorTarget) return;
@@ -637,6 +640,7 @@ export function MailComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenGenerationBlock gardenState={gardenState} featureId="mail" onRecheck={onRecheckGardens} />
       {form}
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
       <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />

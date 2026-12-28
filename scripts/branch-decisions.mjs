@@ -1,14 +1,13 @@
 import path from "node:path";
 import ts from "typescript";
-import { withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { SHORT_CIRCUIT_OPERATORS, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const SCRIPT_KINDS = { ".js": ts.ScriptKind.JS, ".mjs": ts.ScriptKind.JS, ".ts": ts.ScriptKind.TS, ".tsx": ts.ScriptKind.TSX };
-const CHAINED_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 export const MODULE_START = 0;
 const COMPILED_ENUM_ARGUMENT = /^(\w+) \|\| \(\1 = \{\}\)$/u;
 
 function chainedOperator(node) {
-  return ts.isBinaryExpression(node) && CHAINED_OPERATORS.has(node.operatorToken.kind) ? node.operatorToken.kind : null;
+  return ts.isBinaryExpression(node) && SHORT_CIRCUIT_OPERATORS.has(node.operatorToken.kind) ? node.operatorToken.kind : null;
 }
 
 function operandsOf(node) {

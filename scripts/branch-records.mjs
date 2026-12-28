@@ -1,13 +1,11 @@
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { sha256Hex } from "./sha256.mjs";
 import { parseShardSpec } from "./shard-spec.mjs";
 
 const RECORD_VERSION = 1;
 
 export class CoverageFailure extends Error {}
-
-const digest = (text) => createHash("sha256").update(text).digest("hex");
 
 export function writeRecord(directory, { suite, shard }, files) {
   const file = path.join(directory, `${suite}-${shard.index}-of-${shard.total}.json`);
@@ -17,7 +15,7 @@ export function writeRecord(directory, { suite, shard }, files) {
     shard: shard.spec,
     files: Object.fromEntries([...files.keys()].toSorted().map((name) => {
       const { text, reached } = files.get(name);
-      return [name, { digest: digest(text), reached: reached.map((arms) => arms.map(Number).join("")) }];
+      return [name, { digest: sha256Hex(text), reached: reached.map((arms) => arms.map(Number).join("")) }];
     })),
   };
   mkdirSync(directory, { recursive: true });
@@ -56,7 +54,7 @@ export function readRecords(directory, required = []) {
 }
 
 export function reachedIn(records, file, text) {
-  const current = digest(text);
+  const current = sha256Hex(text);
   const entries = records.flatMap(({ suite, files }) => (files[file] === undefined ? [] : [{ suite, ...files[file] }]));
   const stale = entries.find((entry) => entry.digest !== current);
   if (stale !== undefined) throw new CoverageFailure(`${file} が ${stale.suite} の記録を取ったあとに変わっている。試験を回し直して記録を取り直す。`);

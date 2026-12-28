@@ -14,8 +14,8 @@ const { acceptedInvitationMessage } = await import("../apps/client/dist/types/ap
 const { act, renderRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 
 const USER = { id: "invitee-1", name: "招待された職員", email: "invitee@example.com" };
-const GARDEN = { id: "garden-1", name: "ひまわり園", slug: "himawari", role: "member", suspendedFeatureIds: [] };
-const OTHER_GARDEN = { id: "garden-0", name: "先に所属していた園", slug: "earlier", role: "admin", suspendedFeatureIds: [] };
+const GARDEN = { id: "garden-1", name: "ひまわり園", slug: "himawari", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } };
+const OTHER_GARDEN = { id: "garden-0", name: "先に所属していた園", slug: "earlier", role: "admin", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } };
 const ACCEPTED = { id: "invitation-1", organization_id: GARDEN.id };
 const INVITATION_PATH = "/invitation/invitation-1";
 const EMPTY_LABEL = GARDEN_NOTICE_COPY.empty.label;

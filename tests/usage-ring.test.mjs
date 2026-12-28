@@ -32,10 +32,11 @@ test("利用状況の各カードに、残りの割合を輪と数字で並べ�
   const usage = {
     user_id: USER, organization_id: "org-1", period: "2026-12", as_of: "2026-12-05T13:00:00.000Z", data_state: "recorded",
     estimated_cost_jpy_micros: 71_000_000, unsettled_reservation_jpy_micros: 0, balances,
+    cost_lines: { warning_jpy: 1_000, stop_jpy: 3_000, version: 0, reached: null, image_reservation_jpy: null },
   };
   assert.ok(isOrganizationUsage(usage), "試験の入力は利用状況の契約を満たすこと");
   const html = renderToStaticMarkup(createElement(MemoryRouter, null,
-    createElement(UsageRecord, { usage, userId: USER, memberNames: new Map(), onRefresh: () => undefined })));
+    createElement(UsageRecord, { usage, userId: USER, memberNames: new Map(), canChangeCostLines: false, onRefresh: () => undefined, refresh: "idle", onSessionRecheck: () => undefined })));
   const cards = [...html.matchAll(/<li\b[^>]*class="[^"]*\busage-card\b[^"]*"[^>]*>(.*?)<\/li>/gsu)].map(([, body]) => body);
   assert.equal(cards.length, 2);
   assert.match(textOf(cards[0]), /残り 88%/u);

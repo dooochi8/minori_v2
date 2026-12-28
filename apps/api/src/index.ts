@@ -2,6 +2,7 @@ import {
   ACCOUNT_DELETION_PENDING_CODE,
   CONSENT_REQUIRED_CODE,
   CORE6_MANIFEST,
+  COST_STOPPED_FEATURE_IDS,
   TEXT_HTTP_MAX_BYTES,
   featureAccess,
   publicFeatures,
@@ -46,6 +47,7 @@ import {
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createAiKeysRouter, type AiKeysRouterOptions } from "./transport/ai-keys/router.js";
+import type { FeatureKeyProviders } from "./domain/ai-keys/attention.js";
 import type { PasswordVerification } from "./domain/ai-keys/service.js";
 import { createClientErrorsRouter, type ClientErrorsRouterOptions } from "./transport/client-errors/router.js";
 import { createConsentRouter } from "./transport/consent/router.js";
@@ -67,6 +69,7 @@ import {
   NO_STORE_HEADERS,
   parseSignInUpstream,
   SIGNED_OUT_RESPONSE,
+  upstreamRetryAfter,
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
 import { createHealthChecker, HEALTH_REUSE_MS } from "./transport/health/check.js";
@@ -75,7 +78,9 @@ import { errorName } from "./platform/failure.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
+import { createCostLinesRouter } from "./transport/usage/cost-lines-router.js";
 import { createUsageRouter } from "./transport/usage/router.js";
+import type { CostStoppedReservations } from "./domain/usage/cost-lines.js";
 import { createExportRouter } from "./transport/export/router.js";
 import { createOpsRouter } from "./transport/ops/router.js";
 import { createOrganizationApplicationsRouter } from "./transport/organization-applications/router.js";
@@ -85,6 +90,7 @@ import { createR2FileUploadDependencies } from "./transport/files/upload-depende
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
 import { createAiRunCancelRouter, createAiRunHistoryRouter, createAiRunRouter, type AiRunHistoryAuthorizationInput } from "./transport/ai-runs/router.js";
+import { requiredAiKeyProvider } from "./domain/ai/provider-keys.js";
 import { createDurableRunCancellation } from "./domain/ai/run-cancellation.js";
 import { createDurableAiRunHistoryRepository, createDurableAiRunReadRepository } from "./transport/ai-runs/durable-repository.js";
 import { createDurableAiRunHistoryEntryRepository } from "./transport/ai-runs/durable-history-entry.js";
@@ -124,6 +130,7 @@ export interface AppServiceOptions {
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
 const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
 const SIGN_IN_UNAVAILABLE_MESSAGE = "いまはログインできません。しばらくしてからもう一度お試しください。";
+const SIGN_IN_RATE_LIMITED_MESSAGE = "短い間にログインが続いたため、まだ確認していません。10秒ほど待ってから、もう一度お試しください。";
 const REAUTHENTICATION_UNAVAILABLE_MESSAGE = "いまはパスワードを確認できません。しばらくしてからもう一度お試しください。";
 
 function aiRunGatewayError(
@@ -209,6 +216,21 @@ function publishedAcceptance(
   return { ...config, features };
 }
 
+function acceptedFeatureKeyProviders(acceptance: AiAcceptanceServerConfig | undefined): FeatureKeyProviders {
+  const accepted = Object.entries(acceptance?.features ?? {}).flatMap(([featureId, { providerId }]) => {
+    const keyProvider = requiredAiKeyProvider(providerId);
+    return keyProvider === null ? [] : [[featureId, keyProvider] as const];
+  });
+  return Object.fromEntries(accepted);
+}
+
+function costStoppedReservations(acceptance: AiAcceptanceServerConfig | undefined): CostStoppedReservations {
+  return Object.fromEntries(COST_STOPPED_FEATURE_IDS.flatMap((featureId) => {
+    const feature = acceptance?.features?.[featureId];
+    return feature === undefined ? [] : [[featureId, feature.reservedProviderCostJpyMicros] as const];
+  }));
+}
+
 function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>) {
   return (context: Context<AppEnvironment>) => {
     context.executionCtx.waitUntil(logDispatch(dispatch(context.env)));
@@ -227,6 +249,7 @@ async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<
 export function createApp(options: AuthRuntimeOptions = {}, services: AppServiceOptions = {}) {
   const featureManifest = services.featureManifest ?? CORE6_MANIFEST;
   const acceptance = publishedAcceptance(services.aiAcceptance, featureManifest);
+  const acceptedFeatures = { keyProviders: acceptedFeatureKeyProviders(acceptance), costStoppedReservations: costStoppedReservations(acceptance) };
   const app = new Hono<AppEnvironment>();
 
   async function verifyPassword(request: Request, bindings: CloudflareBindings, password: string): Promise<PasswordVerification> {
@@ -494,6 +517,10 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     if (isAuthUpstreamOutage(upstream)) {
       return context.json(errorBody("SIGN_IN_UNAVAILABLE", SIGN_IN_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
     }
+    const retryAfter = upstreamRetryAfter(upstream);
+    if (retryAfter !== null) {
+      return context.json(errorBody("SIGN_IN_RATE_LIMITED", SIGN_IN_RATE_LIMITED_MESSAGE), 429, { ...NO_STORE_HEADERS, "retry-after": retryAfter });
+    }
     if (!upstream.ok) {
       return context.json(
         errorBody(
@@ -700,16 +727,17 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   }));
   app.route("/api/v1", createClientErrorsRouter({ ...services.clientErrors, ...serviceBoundary }));
   app.use("/api/v1/*", createConsentGate(getVerifiedSession));
-  app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
+  app.route("/api/v1", createTenancyRouter({ getVerifiedSession, acceptedFeatures }));
   app.route("/api/v1", createTextDocumentsRouter({
     ...serviceBoundary,
     readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
   }));
   app.route("/api/v1", createRetentionRouter(serviceBoundary));
   app.route("/api/v1", createAiKeysRouter({ ...services.aiKeys, ...serviceBoundary, verifyPassword }));
+  app.route("/api/v1", createCostLinesRouter(serviceBoundary));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));
-  app.route("/api/v1", createUsageRouter(serviceBoundary));
+  app.route("/api/v1", createUsageRouter({ ...serviceBoundary, costStoppedReservations: acceptedFeatures.costStoppedReservations }));
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));
@@ -882,6 +910,7 @@ function workerAiServices(config: AiWorkerConfig): AppServiceOptions {
 export function createWorker<MailKind extends string>(
   mailDeliveries: Readonly<Record<MailKind, WorkerMailDelivery>>,
   mailKind: (env: CloudflareBindings) => MailKind,
+  services: Pick<AppServiceOptions, "aiKeys"> = {},
 ): ExportedHandler<CloudflareBindings> {
   const apps = new Map<string, ReturnType<typeof createApp>>();
   const workerApp = (env: CloudflareBindings) => {
@@ -893,6 +922,7 @@ export function createWorker<MailKind extends string>(
     warnInvalidAiWorkerConfig(ai);
     const mail = mailDeliveries[kind];
     const created = createApp(mail.auth, {
+      ...services,
       ...(mail.invitations === undefined ? {} : { invitations: mail.invitations }),
       ...workerAiServices(ai),
     });

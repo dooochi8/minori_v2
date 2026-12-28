@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "./api-mutation.js";
 import { restoreSession, type SessionState } from "./app-shell-model.js";
@@ -19,7 +19,7 @@ export interface OrganizationHttpOptions {
 export class TextClientError extends Error {
   constructor(readonly code: "unauthorized" | "consent_required" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
 }
-export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required";
+export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required" | "ai_key_unavailable";
 export class TextAcceptanceRejectedError extends Error {
   constructor(readonly reason: TextAcceptanceRejection) { super(reason); }
 }
@@ -27,6 +27,7 @@ const ACCEPTANCE_REJECTIONS: readonly Readonly<{ status: number; code: string; m
   { status: 429, code: "QUOTA_EXCEEDED", message: "利用枠を超えています。", reason: "quota_exceeded" },
   { status: 403, code: AI_FEATURE_SUSPENDED_CODE, message: AI_FEATURE_SUSPENDED_MESSAGE, reason: "feature_suspended" },
   { status: 403, code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, reason: "external_ai_consent_required" },
+  { status: 403, code: ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, reason: "ai_key_unavailable" },
 ];
 
 export const isOrganizationIdentifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);

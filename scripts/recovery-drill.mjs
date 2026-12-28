@@ -35,6 +35,7 @@ export const DRILL_IDS = Object.freeze({
   quotaGrant: `${PREFIX}-quota-grant`,
   deletedAiKey: `${PREFIX}-ai-key-deleted`,
   stoppedAiKey: `${PREFIX}-ai-key-stopped`,
+  costLinesAudit: `${PREFIX}-audit-cost-lines`,
 });
 
 export function drillObjectKey(fileId) {
@@ -130,6 +131,8 @@ function revoke(atMs) {
     sql`UPDATE private_files SET status = 'deleted', deleted_at_ms = ${atMs}, revision = 2, updated_at_ms = ${atMs} WHERE id = ${DRILL_IDS.photo}`,
     file(DRILL_IDS.upload, "pending", atMs),
     insertSql("organization_feature_suspensions", { organization_id: DRILL_IDS.organization, feature_id: "mail", reason: "復旧演習", suspended_by_user_id: DRILL_IDS.owner, suspended_at_ms: atMs }),
+    insertSql("organization_cost_lines", { organization_id: DRILL_IDS.organization, warning_jpy: 500, stop_jpy: 500, version: 1, updated_at_ms: atMs }),
+    insertSql("audit_logs", { id: DRILL_IDS.costLinesAudit, organization_id: DRILL_IDS.organization, actor_user_id: DRILL_IDS.owner, action: "cost_lines.changed", target_type: "organization", target_id: DRILL_IDS.organization, result: "{}", created_at_ms: atMs }),
     insertSql("two_factor", { id: DRILL_IDS.twoFactor, secret: "drill-secret", backup_codes: "drill-codes", user_id: DRILL_IDS.consenter, verified: 1, failed_verification_count: 0 }),
     sql`UPDATE user SET two_factor_enabled = 1, updated_at = ${atMs} WHERE id = ${DRILL_IDS.consenter}`,
     sql`UPDATE organization_quota_grants SET revoked_by_user_id = ${DRILL_IDS.owner}, revoked_at_ms = ${atMs}, revocation_reason = '復旧演習' WHERE id = ${DRILL_IDS.quotaGrant}`,
@@ -178,6 +181,7 @@ const DRILL_CHECKS = Object.freeze([
   { label: "取り消した招待が戻らない", sql: "SELECT status AS value FROM tenant_invitations WHERE id = ?", params: [DRILL_IDS.invitation], expected: "revoked" },
   { label: "削除したファイルが戻らない", sql: "SELECT status AS value FROM private_files WHERE id = ?", params: [DRILL_IDS.photo], expected: "deleted" },
   { label: "止めた機能が止まったまま", sql: "SELECT COUNT(*) AS value FROM organization_feature_suspensions WHERE organization_id = ? AND feature_id = 'mail'", params: [DRILL_IDS.organization], expected: 1 },
+  { label: "下げた止める額が元の高い額に戻らない", sql: "SELECT stop_jpy AS value FROM organization_cost_lines WHERE organization_id = ?", params: [DRILL_IDS.organization], expected: 500 },
   { label: "取り消した一時追加枠が戻らない", sql: "SELECT COUNT(*) AS value FROM organization_quota_grants WHERE id = ? AND revoked_at_ms IS NOT NULL", params: [DRILL_IDS.quotaGrant], expected: 1 },
   { label: "消した・止まったAPIキーが使える状態に戻らない", sql: "SELECT COUNT(*) AS value FROM organization_ai_credentials WHERE organization_id = ?", params: [DRILL_IDS.organization], expected: 0 },
   { label: "有効にした2段階認証が外れない", sql: "SELECT two_factor_enabled AS value FROM user WHERE id = ?", params: [DRILL_IDS.consenter], expected: 1 },

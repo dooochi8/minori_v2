@@ -1,4 +1,5 @@
 import { SESSION_PATH, readSession } from "./support/session.mjs";
+import { withNewTab } from "./support/tabs.mjs";
 
 export const feature = "auth";
 export const screens = ["settings", "home", "login"];
@@ -33,13 +34,12 @@ export default async function authSessionLifecycle({ page, context, step, login,
   expect(restored.httpStatus === 200 && restored.status === "authenticated", `再読み込み後の get-session が authenticated でない: ${JSON.stringify(restored)}`);
   await step("settings を再読み込み → ログインしたまま、選んだ園の設定を表示（Session の復元）", { screen: "settings", fullPage: false });
 
-  const secondTab = await context.newPage();
-  await secondTab.goto("/");
-  await secondTab.locator("#home-title").waitFor();
-  await secondTab.getByText(user.garden.name).first().waitFor();
-  const secondTabSession = await readSession(secondTab);
-  const secondTabPath = new URL(secondTab.url()).pathname;
-  await secondTab.close();
+  const { secondTabSession, secondTabPath } = await withNewTab(context, async (secondTab) => {
+    await secondTab.goto("/");
+    await secondTab.locator("#home-title").waitFor();
+    await secondTab.getByText(user.garden.name).first().waitFor();
+    return { secondTabSession: await readSession(secondTab), secondTabPath: new URL(secondTab.url()).pathname };
+  });
   expect(secondTabSession.status === "authenticated", `新しいタブの get-session が authenticated でない: ${JSON.stringify(secondTabSession)}`);
   note("同じブラウザの新しいタブ", [`${secondTabPath} を開くと見出し #home-title と園「${user.garden.name}」を表示し、get-session は ${secondTabSession.status}`]);
 

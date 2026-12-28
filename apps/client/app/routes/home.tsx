@@ -99,6 +99,7 @@ export default function Home() {
               {aiStatus.notice.kind === "status_failed" ? (
                 <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
               ) : null}
+              {aiStatus.notice.links.map(({ label, path }) => <Link key={path} className="home-hero__note-link" to={path}>{label}</Link>)}
             </div>
           )}
         </div>

@@ -1,14 +1,15 @@
-import type { Core6FeatureId } from "@minori/contracts";
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_MESSAGE } from "@minori/contracts";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
+import type { GardenGenerationStop } from "../garden-model.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { imageAvailability, imageDetailFailure, imageGenerationAction, imageGenerationSignal, imageRunGenerating, isTerminalImageRun, submitImageRun,
-  type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission } from "./model";
+  type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission, type RefusedGardenStop } from "./model";
 
 interface AcceptedImageRun {
   readonly scope: string;
@@ -25,10 +26,16 @@ function gateIsOpen(gate: SubmissionGate | null, scope: string, state: ImageGene
   return state.kind === "ready" && isTerminalImageRun(state.run) && state.run.runId !== gate.settledRunId;
 }
 
-function submissionFailureMessage(result: Extract<ImageSubmission, { kind: "unauthorized" | "consent_required" | "rejected" }>): string {
+const GARDEN_STOP_MESSAGES = {
+  ai_key_unavailable: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
+  cost_stopped: ORGANIZATION_COST_STOPPED_MESSAGE,
+} as const satisfies Record<RefusedGardenStop, string>;
+
+function submissionFailureMessage(result: Extract<ImageSubmission, { kind: "unauthorized" | "consent_required" | "garden_stopped" | "rejected" }>): string {
   switch (result.kind) {
     case "rejected": return result.message;
     case "consent_required": return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
+    case "garden_stopped": return GARDEN_STOP_MESSAGES[result.stop];
     case "unauthorized": return "ログインの有効期限が切れました。ログインし直してください。";
   }
 }
@@ -41,7 +48,8 @@ export function useImageGeneration(options: {
   readonly featureId: ImageFeatureId;
   readonly organizationId: string;
   readonly userId: string;
-  readonly suspendedFeatureIds: ReadonlySet<Core6FeatureId>;
+  readonly gardenStop: GardenGenerationStop | null;
+  readonly onGardenStopped: () => void;
   readonly onUnauthorized?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
@@ -49,18 +57,24 @@ export function useImageGeneration(options: {
   const matchesRunGarden = params.get("organizationId") === options.organizationId;
   const scope = JSON.stringify([options.featureId, options.organizationId, options.userId]);
   const onUnauthorized = useLatest(options.onUnauthorized);
+  const onGardenStopped = useLatest(options.onGardenStopped);
   const features = useFeatureAvailability({
     enabled: Boolean(options.organizationId && options.userId),
     identityKey: options.userId,
     onUnauthorized: () => onUnauthorized.current?.(),
     onConsentRequired: null,
   });
-  const availability = options.suspendedFeatureIds.has(options.featureId) ? "suspended" : imageAvailability(features.state, features.retrying, options.featureId);
+  const availability = imageAvailability(features.state, features.retrying, options.featureId, options.gardenStop);
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
   const [trackedScope, setTrackedScope] = useState(scope);
   if (trackedScope !== scope) {
     setTrackedScope(scope);
     setSubmission({ scope, state: { kind: "idle" } });
+  }
+  const [trackedStop, setTrackedStop] = useState(options.gardenStop);
+  if (trackedStop !== options.gardenStop) {
+    setTrackedStop(options.gardenStop);
+    if (options.gardenStop === null && submission.state.kind === "failed" && submission.state.cause !== "other") setSubmission({ scope, state: { kind: "idle" } });
   }
   const [accepted, setAccepted] = useState<AcceptedImageRun | null>(null);
   const gateRef = useRef<SubmissionGate | null>(null);
@@ -111,7 +125,8 @@ export function useImageGeneration(options: {
     else {
       gateRef.current = null;
       if (result.kind === "unauthorized") onUnauthorized.current?.();
-      setSubmission({ scope, state: { kind: "failed", message: submissionFailureMessage(result) } });
+      if (result.kind === "garden_stopped") onGardenStopped.current();
+      setSubmission({ scope, state: { kind: "failed", cause: result.kind === "garden_stopped" ? result.stop : "other", message: submissionFailureMessage(result) } });
     }
   }
 

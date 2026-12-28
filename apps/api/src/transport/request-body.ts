@@ -13,7 +13,7 @@ export async function readBoundedBody(request: Request, maxBytes: number): Promi
   }
   if (request.body === null) return { kind: "absent" };
 
-  const bytes = await readBoundedBytes(request.body, maxBytes);
+  const bytes = await readBoundedBytes(request.body, { maxBytes });
   if (bytes === null) throw new Error("AUTH_BODY_TOO_LARGE");
   if (bytes.byteLength === 0) return { kind: "absent" };
 

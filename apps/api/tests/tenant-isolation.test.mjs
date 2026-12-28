@@ -10,6 +10,7 @@ import { INVITATION_RESEND_INTERVAL_MS } from "../dist/domain/tenancy/invitation
 import { providerReplies, randomEncryptionKey } from "./helpers/ai-keys-fixture.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const apiPrefix = "/api/v1";
@@ -158,6 +159,10 @@ const tenantRoutes = [
   {
     route: "POST /api/v1/organizations/:organizationId/retention-policy/preview", actor: "owner", expect: "denied",
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/retention-policy/preview`, key, body: { data_type: "conversation", days: 30 } }),
+  },
+  {
+    route: "PUT /api/v1/organizations/:organizationId/cost-lines", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/organizations/${gardenB}/cost-lines`, method: "PUT", body: { warning_jpy: 500, stop_jpy: 2_000, expected_version: resources.costLinesVersion } }),
   },
   {
     route: "PUT /api/v1/organizations/:organizationId/ai-keys/:provider", actor: "owner", expect: "denied",
@@ -351,7 +356,7 @@ async function createFixture(t, extendApp) {
   };
   const password = `tenant-isolation-password-${crypto.randomUUID()}`;
   async function call(path, { method, body, cookie, key, headers: extraHeaders = {} } = {}) {
-    const headers = new Headers(extraHeaders);
+    const headers = new Headers({ "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
     headers.set("origin", origin);
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
@@ -605,7 +610,8 @@ async function currentResources(fixture, seed) {
   const draft = await expectJson(await fixture.call(`${apiPrefix}/drafts/${seed.resources.draftId}`, { cookie: seed.actors.owner.cookie, headers: orgHeader(gardenB) }), 200, "園B の下書きの現在の版");
   const aiKeys = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-keys`, { cookie: seed.actors.owner.cookie }), 200, "園B の API キーの状態");
   const aiKeyId = aiKeys.providers.find(({ provider }) => provider === "anthropic").credential_id;
-  return { ...seed.resources, draftRevision: draft.revision, aiKeyId };
+  const usage = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/usage`, { cookie: seed.actors.owner.cookie }), 200, "園B の月の額の今の版");
+  return { ...seed.resources, draftRevision: draft.revision, aiKeyId, costLinesVersion: usage.cost_lines.version };
 }
 
 async function control(fixture, seed, entry, resources, key) {

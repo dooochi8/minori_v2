@@ -14,7 +14,8 @@ import {
 } from "@minori/contracts";
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
-import { authorizationGuardStatement, isAuthorizationGuardFailure } from "../ai/persistence-private.js";
+import { authorizationGuardStatement } from "../ai/persistence-private.js";
+import { isAuthorizationGuardFailure } from "../tenancy/guarded-commit.js";
 import { identifier, joinSql, prepareSql, sql, type SqlFragment, type SqlValue } from "./sql.js";
 import { retentionExpiryFromCreatedAt } from "./visibility.js";
 import { describeError } from "../../platform/failure.js";

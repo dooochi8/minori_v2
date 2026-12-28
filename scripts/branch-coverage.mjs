@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { MODULE_START, listDecisions } from "./branch-decisions.mjs";
 import { matchDecisions } from "./branch-match.mjs";
 import { CoverageFailure, writeRecord } from "./branch-records.mjs";
-import { parseShardSpec } from "./shard-spec.mjs";
+import { SUITE_NAME, parseShardSpec } from "./shard-spec.mjs";
 
 export const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const MEASURED = [/^apps\/api\/src\/.+(?<!\.d)\.tsx?$/u, /^packages\/[^/]+\/src\/.+(?<!\.d)\.tsx?$/u, /^apps\/client\/app\/.+(?<!\.d)\.tsx?$/u, /^scripts\/.+\.mjs$/u];
@@ -14,7 +14,6 @@ const COMPILED = [
   { compiled: /^(apps\/api|packages\/[^/]+)\/dist\/(.+)\.js$/u, source: "$1/src/$2" },
   { compiled: /^apps\/client\/dist\/types\/app\/(.+)\.js$/u, source: "apps/client/app/$1" },
 ];
-const SUITE_NAME = /^[a-z][a-z0-9-]*$/u;
 
 export const isMeasured = (file) => MEASURED.some((pattern) => pattern.test(file));
 

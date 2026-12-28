@@ -57,7 +57,7 @@ function png() {
   bytes.set([0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0], 8);
   return new File([bytes], "sample.png", { type: "image/png" });
 }
-const gardens = { userId: USER, organizations: [{ id: GARDEN, name: "ひまわり園", slug: "himawari", role: "owner", suspendedFeatureIds: [] }] };
+const gardens = { userId: USER, organizations: [{ id: GARDEN, name: "ひまわり園", slug: "himawari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] };
 const authenticated = () => Response.json({ status: "authenticated", user: { id: USER, name: "みのり先生", email: "minori@example.com" } });
 
 function organizationRequest(answer) {
@@ -138,7 +138,7 @@ const SITES = {
   "文章の利用可否": {
     read: async (answer) => {
       try {
-        return await createTextClient({ featureId: "mail", organizationId: GARDEN, userId: USER }, organizationRequest(answer)).available(signal());
+        return await createTextClient({ featureId: "mail", organizationId: GARDEN, userId: USER }, organizationRequest(answer)).publication(signal());
       } catch (error) {
         return error instanceof TextClientError ? error.code : String(error);
       }
@@ -261,7 +261,7 @@ test("書き出し: 403 CONSENT_REQUIRED は同意が必要、ほかの 403 は�
 });
 
 test("機能一覧が同意待ちなら、ホームは生成できると出さず、画像の作成画面は入力を残したまま再読み込みと同意を案内する", () => {
-  const garden = { kind: "ready", gardens: [{ id: GARDEN, name: "ひまわり園", role: "owner", suspendedFeatureIds: [] }], selectedGardenId: GARDEN };
+  const garden = { kind: "ready", gardens: [{ id: GARDEN, name: "ひまわり園", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }], selectedGardenId: GARDEN };
   const home = homeAiStatus([{ id: "nurie", name: "ぬりえ", href: "/ai/nurie" }], { kind: "consent_required" }, garden);
   assert.notEqual(home.apps[0].readiness, "generatable");
   assert.equal(home.notice.title, "利用規約とプライバシーポリシーへの同意が必要です", "Session の確かめ直しが終わるまでも、状態を確認できないではなく同意が必要と出す");

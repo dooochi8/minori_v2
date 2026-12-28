@@ -5,6 +5,7 @@ import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { createApp } from "../../dist/index.js";
 import { gardenMemberStatements } from "./garden-member.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
+import { nextSourceAddress } from "./source-address.mjs";
 
 export const ORIGIN = "http://minori.test";
 export const PASSWORD = "ai-keys-test-password";
@@ -51,7 +52,7 @@ export async function createAiKeysFixture(t, { encryptionKeys = { AI_KEY_ENCRYPT
   };
 
   async function call(path, { method = "GET", body, cookie, origin = ORIGIN } = {}) {
-    const headers = new Headers();
+    const headers = new Headers({ "cf-connecting-ip": nextSourceAddress() });
     if (origin !== null) headers.set("origin", origin);
     if (cookie !== undefined) headers.set("cookie", cookie);
     if (body !== undefined) headers.set("content-type", "application/json");

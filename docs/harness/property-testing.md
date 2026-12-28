@@ -11,6 +11,7 @@
 | AI実行 | [ai-run.md](state-charts/ai-run.md) | `tests/ai-run-property.test.mjs` | `transitionRun`・`resolveRunReconciliation` を全組合せで試し、図の辺と完全一致 |
 | オフライン下書き | [offline-draft.md](state-charts/offline-draft.md) | `tests/offline-draft-property.test.mjs` | 再送しない理由の表と `OfflineDraftResendBlockedReason` が一致 |
 | AI 結果の観測（SSE の再接続） | なし（画面に出る状態は詳細画面の試験で見る） | `tests/ai-results-observation-property.test.mjs` | 図はない。拒否・502〜504・途中の切断・途中終了・オフラインをランダムに並べ、通信が戻れば全イベントを1度ずつ順に受け取って終端で止まること、オンラインのまま終わらない実行は上限で止まること、401・403・404・500 はその1回で止まることを検査する |
+| 下書きの未保存の判定 | なし（状態は `TextEditorState` の3つ） | `tests/text-editor-unsaved-property.test.mjs` | 図はない。編集・自動保存・保存の失敗・再読込をランダムに並べ、未保存の判定が「画面の本文とサーバーの本文が違う」と毎回一致することを検査する。権限を失う失敗（401・403・404）はエディタが下書きを破棄し、離脱の扱いを画面ごとに決めるので入れない |
 | 招待 | [invitation.md](state-charts/invitation.md) | `apps/api/tests/invitation-property.test.mjs` | 状態と `InvitationStatus` が一致。ローカルD1上の招待APIで観測した遷移がすべて図の辺で、図の全辺を観測する。同時に届いた受け入れ・再送・取消を、D1 の呼び出しごとに fast-check の `scheduler` が選んだ順で1つずつ進め、二重参加・古いリンクの受け入れ・取消と参加の両立が起きないことも検査する |
 
 いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる（同時実行のプロパティを含む）。ほかは1秒未満。
@@ -20,7 +21,7 @@
 リリース前などの節目にだけ、試行回数を増やして回す（[fuzzing.md](fuzzing.md) の `prop`）。ふだんの `pnpm test` は回数を変えない。
 
 ```bash
-FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/ai-results-observation-property.test.mjs tests/offline-draft-property.test.mjs apps/api/tests/invitation-property.test.mjs
+FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/ai-results-observation-property.test.mjs tests/offline-draft-property.test.mjs tests/text-editor-unsaved-property.test.mjs apps/api/tests/invitation-property.test.mjs
 FUZZ_RUNS=100 FUZZ_SEED=-1234 node --test --test-name-pattern="再送が許可される" tests/offline-draft-property.test.mjs   # 失敗の表示の seed で1つのプロパティを再生する
 ```
 
@@ -28,7 +29,7 @@ FUZZ_RUNS=100 FUZZ_SEED=-1234 node --test --test-name-pattern="再送が許可�
 - `FUZZ_RUNS` は各プロパティの `numRuns` に掛ける倍率（1〜10,000 の整数）。`FUZZ_SEED` を渡すと、その `node --test` で回る全プロパティをその seed で回す。どちらも整数でなければ回す前に止まる。仕組みは `tests/helpers/fuzz-runs.mjs` の `fuzzOptions` で、新しいプロパティも `fc.assert(..., fuzzOptions({ numRuns }))` で書く（`numRuns` を省くと止まる）。
 - 失敗すると fast-check が `{ seed: …, path: "…" }` と縮小後の反例を表示する。同じ `FUZZ_RUNS` と `FUZZ_SEED` で、`--test-name-pattern` でそのプロパティだけに絞って回すと同じ反例が出る。
 - 招待の同時実行は `tests/helpers/serialized-interleaving.mjs` が、D1 の呼び出しごとに `scheduler` の待ちを置き、全リクエストが待ちに着いてから1つずつ進める。どの順に進めるかは seed で決まる。反例には D1 の呼び出しの順番（`schedulerFor()` の一覧）が出る。1つのリクエストが D1 を同時に2つ呼ぶと、この前提が崩れるので失敗する。
-- `FUZZ_RUNS=100` の所要時間の目安（2026-12-15、クラウド環境）：AI実行 約1秒、AI 結果の観測 約6秒（2026-12-27）、オフライン下書き 約1秒、招待 約1時間（順次の操作列 4,000 回で約46分、同時実行 1,000 回で約12分）。招待だけ時間を抑えたいときは `FUZZ_RUNS=10` から始める。
+- `FUZZ_RUNS=100` の所要時間の目安（2026-12-15、クラウド環境）：AI実行 約1秒、AI 結果の観測 約6秒（2026-12-27）、オフライン下書き 約1秒、下書きの未保存の判定 約6秒（2026-12-28）、招待 約1時間（順次の操作列 4,000 回で約46分、同時実行 1,000 回で約12分）。招待だけ時間を抑えたいときは `FUZZ_RUNS=10` から始める。
 - 反例が出たら [fuzzing.md](fuzzing.md) の「反例の記録」と「起票」に従い、テストを弱めない。
 
 ## 書き方
