@@ -108,7 +108,7 @@ test("drive は時間切れでも証跡の evidence だけを短い保存期間�
   const jobTimeout = Number(/^ {4}timeout-minutes: (\d+)\n/mu.exec(drive)[1]);
   const scenarios = stepBlock(drive, "Drive scenarios");
   const upload = stepBlock(drive, "Upload drive evidence");
-  assert.ok(Number(scenarios.fields["timeout-minutes"]) < jobTimeout, "drive が時間切れになっても upload の時間を残す");
+  assert.ok(jobTimeout - Number(scenarios.fields["timeout-minutes"]) >= 6, "Playwright の導入が5分近くかかっても、drive は step の上限まで回り、upload の時間も残る");
   assert.ok(Number(scenarios.fields["timeout-minutes"]) * 60_000 - RETAKE_BUDGET_MS >= 60_000, "撮り直しの枠は step の上限より1分以上短くし、cleanup の時間を残す");
   assert.ok(scenarios.index < upload.index, "drive のあとに上げる");
   assert.equal(upload.fields.if, "always()");
