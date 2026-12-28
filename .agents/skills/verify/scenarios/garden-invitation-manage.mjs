@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { invitationHistoryRow, openMembers, sendInvitation } from "./support/invitations.mjs";
+import { invitationHistoryRow, joinedMessage, openMembers, sendInvitation } from "./support/invitations.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation"];
@@ -76,7 +76,7 @@ export default async function gardenInvitationManage({ page, run, step, login, s
 
   await page.goto(secondLink);
   await page.getByRole("button", { name: "招待を受け入れる", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
+  await joinedMessage(page, owner.garden.name).waitFor();
   await step("invitation › 再送後の新しいリンクで「招待を受け入れる」→ 受け入れ完了", { screen: "invitation" });
 
   await page.goto("/members");
