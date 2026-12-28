@@ -59,7 +59,7 @@ Preconditions:
 
 ## Gotchas
 
-- `pnpm drive` はシナリオごとの新しいブラウザで起動演出が出ないよう、ブラウザの文脈に sessionStorage の初期値 `DEFAULT_INITIAL_SESSION_STORAGE`（`minori:launch-intro-session`）を入れてから開く（`scripts/verify-app.mjs` の `seedSessionStorage`）。シナリオは `export const initialSessionStorage = {...}` で初期値を差し替えられ、起動演出を確かめる `launch-intro` は空にする。手で `node scripts/verify-app.mjs` 以外のブラウザから `/` を開くと、ログイン前は「5つの実」の演出が 4.4秒ホームを覆う。
+- `pnpm drive` はシナリオごとの新しいブラウザで起動演出が出ないよう、ブラウザの文脈に sessionStorage の初期値 `DEFAULT_INITIAL_SESSION_STORAGE`（`minori:launch-intro-session`）を入れてから開く（`scripts/verify-app.mjs` の `seedSessionStorage`）。シナリオは `export const initialSessionStorage = {...}` で初期値を差し替えられ、起動演出を確かめる `launch-intro` と `entry-brand-panel` は空にする。シナリオの途中で新しい起動を作るときは `scenarios/support/launch-intro.mjs` の `openAsNewLaunch(page, path)` を使う。アプリの画面を開いたまま印を消すと、遅れて起動した画面の JS が印を書き直し、次の画面で演出が出ないことがある。手で `node scripts/verify-app.mjs` 以外のブラウザから `/` を開くと、ログイン前は「5つの実」の演出が 4.4秒ホームを覆う。
 - `not-found` の機能マップ上のパスは `/*`。`screens-smoke`・`layout-reflow` は `:` か `*` を含むパスを「パラメータ付き」として開かないため、一致しないURLの確認は `unmatched-url` で行う。
 - 園を seed しないと「所属している園がありません」になる。園の seed には `organization`・`member` に加えて `organization_states`・`membership_states` が必要で、`seed-user --garden` が全部入れる。
 - 2つのナビは幅で出し分ける。`getByRole("navigation")` は表示中のものに絞る（`filter({ visible: true })`）。
