@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class PstackIntegrityTests(unittest.TestCase):
+    RESUME = "../../../../docs/workflows.md#長い作業の再開"
+    RUNTIME = ".agents/skills/poteto-mode/references/runtime.md"
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="minori pstack ")
         self.addCleanup(self.temp.cleanup)
@@ -24,7 +27,7 @@ class PstackIntegrityTests(unittest.TestCase):
             (self.package / name).write_text("fixture\n")
         source = self.package / "UPSTREAM-SKILL.md"
         source.write_text("original\n")
-        runtime = self.root / ".agents/skills/poteto-mode/references/runtime.md"
+        runtime = self.root / self.RUNTIME
         runtime.parent.mkdir(parents=True)
         runtime.write_text("fixture runtime\n")
         (self.package / "SKILL.md").write_text(
@@ -170,11 +173,8 @@ class PstackIntegrityTests(unittest.TestCase):
                 entry.write_text(header + body)
                 self.assertTrue(any("missing adapter link" in p for p in self.check_fixture()))
 
-    RESUME = "../../../../docs/workflows.md#長い作業の再開"
-    SOURCE = ".agents/skills/poteto-mode/references/runtime.md"
-
     def runtime_fixture(self):
-        runtime = self.root / self.SOURCE
+        runtime = self.root / self.RUNTIME
         for target in RUNTIME_LINKS:
             path, _, fragment = target.partition("#")
             destination = (runtime.parent / path).resolve()
@@ -195,7 +195,7 @@ class PstackIntegrityTests(unittest.TestCase):
             with self.subTest(target=target):
                 runtime.write_text(complete.replace(f"[policy]({target})", ""))
                 self.assertEqual(self.runtime_problems(runtime),
-                                 [f"missing adapter link: {self.SOURCE} -> {target}"])
+                                 [f"missing adapter link: {self.RUNTIME} -> {target}"])
         runtime.write_text("本文のみ")
         self.assertEqual(len(self.runtime_problems(runtime)), 4)
 
@@ -205,12 +205,12 @@ class PstackIntegrityTests(unittest.TestCase):
             with self.subTest(link=wrong):
                 runtime.write_text(complete.replace(f"({self.RESUME})", f"({wrong})"))
                 self.assertEqual(self.runtime_problems(runtime),
-                                 [f"missing adapter link: {self.SOURCE} -> {self.RESUME}"])
+                                 [f"missing adapter link: {self.RUNTIME} -> {self.RESUME}"])
 
     def test_runtime_resume_heading_must_be_a_real_heading(self):
         runtime, _ = self.runtime_fixture()
         workflows = self.root / "docs/workflows.md"
-        missing = [f"missing adapter heading: {self.SOURCE} -> {self.RESUME}"]
+        missing = [f"missing adapter heading: {self.RUNTIME} -> {self.RESUME}"]
         cases = {
             "renamed": "# 見出し\n\n## 再開\n",
             "fenced": "```sh\n# 長い作業の再開\n```\n\n~~~\n## 長い作業の再開\n~~~\n",
@@ -232,7 +232,7 @@ class PstackIntegrityTests(unittest.TestCase):
         runtime, _ = self.runtime_fixture()
         docs = self.root / "docs"
         workflows = docs / "workflows.md"
-        unsafe = [f"missing or unsafe adapter target: {self.SOURCE} -> {self.RESUME}"]
+        unsafe = [f"missing or unsafe adapter target: {self.RUNTIME} -> {self.RESUME}"]
         (docs / "other.md").write_text("## 長い作業の再開\n")
         workflows.unlink()
         workflows.symlink_to("other.md")

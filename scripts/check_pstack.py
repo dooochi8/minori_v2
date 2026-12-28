@@ -56,20 +56,18 @@ def required_adapter_links(document, targets, root):
     """Check routing structure, not the semantic correctness of instructions."""
     if not contained_file(document, root):
         return [f"missing or unsafe adapter: {document.relative_to(root)}"]
-    actual = {match[1] for match in LINK.finditer(document.read_text())}
-    actual_paths = {link.split("#", 1)[0] for link in actual}
+    links = {match[1] for match in LINK.finditer(document.read_text())}
+    linked = links | {link.split("#", 1)[0] for link in links}
+    source = document.relative_to(root)
     problems = []
     for target in sorted(targets):
         path, _, fragment = target.partition("#")
-        linked = target in actual if fragment else path in actual_paths
-        source = document.relative_to(root)
-        if not linked:
+        destination = document.parent / path
+        if target not in linked:
             problems.append(f"missing adapter link: {source} -> {target}")
-        elif not fragment:
-            continue
-        elif not contained_file(document.parent / path, root):
+        elif fragment and not contained_file(destination, root):
             problems.append(f"missing or unsafe adapter target: {source} -> {target}")
-        elif fragment not in heading_anchors(document.parent / path):
+        elif fragment and fragment not in heading_anchors(destination):
             problems.append(f"missing adapter heading: {source} -> {target}")
     return problems
 
