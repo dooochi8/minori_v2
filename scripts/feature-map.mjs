@@ -239,12 +239,8 @@ export function moduleCandidates(fromFile, specifier) {
 
 async function resolveModule(root, fromFile, specifier) {
   for (const candidate of moduleCandidates(fromFile, specifier)) {
-    try {
-      const text = await readFile(path.join(root, candidate), "utf8");
-      return { file: candidate, text };
-    } catch (error) {
-      if (error.code !== "ENOENT" && error.code !== "EISDIR") throw error;
-    }
+    const file = path.join(root, candidate);
+    if (optionalInput(`${fromFile} の import`, file, { kind: "path-stats" })?.isFile()) return { file: candidate, text: await readFile(file, "utf8") };
   }
   return null;
 }
@@ -527,7 +523,7 @@ async function main(argv) {
   }
   const stale = [];
   for (const [file, content] of outputs) {
-    if (await optionalInput("機能マップ", path.join(repositoryRoot, file), { kind: "text" }) !== content) stale.push(file);
+    if (optionalInput("機能マップ", path.join(repositoryRoot, file), { kind: "text" }) !== content) stale.push(file);
   }
   if (stale.length > 0) {
     console.error(`機能マップが古い: ${stale.join(", ")}。\`node scripts/feature-map.mjs --write\` で再生成する。`);

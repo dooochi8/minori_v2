@@ -13,14 +13,13 @@ export const checksumFileName = "SHA256SUMS.txt";
 const writeCommand = "node scripts/requirements-checksums.mjs --write";
 const CHECKSUM_LINE = /^([0-9a-f]{64}) {2}(.+)$/u;
 
-async function versionDirectories(root) {
+function versionDirectories(root) {
   const label = "要件文書の置き場";
-  const entries = await requireInput(label, path.join(root, requirementsRoot), { kind: "directory" });
-  const versions = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    const checksums = await optionalInput(`${requirementsRoot}/${entry.name} の一覧`, path.join(root, requirementsRoot, entry.name, checksumFileName), { kind: "link-stats" });
-    return checksums === null ? [] : [`${requirementsRoot}/${entry.name}`];
-  }));
-  const directories = versions.flat().sort();
+  const entries = requireInput(label, path.join(root, requirementsRoot), { kind: "directory" });
+  const directories = entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `${requirementsRoot}/${entry.name}`)
+    .filter((directory) => optionalInput(`${directory} の一覧`, path.join(root, directory, checksumFileName), { kind: "link-stats" }) !== null);
   if (directories.length === 0) {
     throw unreadableInput(label, path.join(root, requirementsRoot), `${checksumFileName} のある版がない`);
   }
@@ -38,7 +37,7 @@ export async function computeChecksums(root, directory) {
   const irregular = [];
   for (const file of listedFiles(root, directory)) {
     const absolute = path.resolve(root, directory, file);
-    const entry = await optionalInput(`${directory} の要件文書`, absolute, { kind: "link-stats" });
+    const entry = optionalInput(`${directory} の要件文書`, absolute, { kind: "link-stats" });
     if (entry === null) continue;
     if (!entry.isFile()) {
       irregular.push(file);
@@ -78,20 +77,20 @@ export function compareChecksums(directory, text, { sums, irregular }) {
 }
 
 export async function checkRequirementsChecksums(root = repositoryRoot) {
-  const directories = await versionDirectories(root);
+  const directories = versionDirectories(root);
   const problems = [];
   let files = 0;
   for (const directory of directories) {
     const actual = await computeChecksums(root, directory);
     files += actual.sums.length;
-    const text = await requireInput(`${directory} の一覧`, path.join(root, directory, checksumFileName), { kind: "text" });
+    const text = requireInput(`${directory} の一覧`, path.join(root, directory, checksumFileName), { kind: "text" });
     problems.push(...compareChecksums(directory, text, actual));
   }
   return { versions: directories, files, problems };
 }
 
 export async function writeRequirementsChecksums(directory, root = repositoryRoot) {
-  await requireInput("版のディレクトリ", path.resolve(root, directory), { kind: "directory" });
+  requireInput("版のディレクトリ", path.resolve(root, directory), { kind: "directory" });
   const { sums, irregular } = await computeChecksums(root, directory);
   if (irregular.length > 0) return { written: false, problems: irregularProblems(directory, irregular) };
   await writeFile(path.resolve(root, directory, checksumFileName), renderChecksums(sums));
@@ -113,7 +112,7 @@ async function main([mode = "--check", ...rest]) {
     return 0;
   }
   if (mode === "--check") {
-    if (rest[0] !== undefined) await requireInput("リポジトリの root", path.resolve(rest[0]), { kind: "directory" });
+    if (rest[0] !== undefined) requireInput("リポジトリの root", path.resolve(rest[0]), { kind: "directory" });
     const { versions, files, problems } = await checkRequirementsChecksums(rest[0]);
     for (const problem of problems) console.error(`✖ ${problem}`);
     if (problems.length > 0) {

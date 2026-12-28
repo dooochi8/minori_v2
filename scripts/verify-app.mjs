@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { isRecord } from "../packages/contracts/src/record.ts";
 import { optionalInput, readInput, requireInput, unreadableInput } from "./cli-input.mjs";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
@@ -24,6 +25,10 @@ export const DATABASE_NAME = "minori-v2-dev";
 export const ROLES = Object.freeze(["owner", "admin", "member"]);
 
 const READY_TIMEOUT_MS = 120_000;
+const OPTION_NAMES = new Set([
+  "--ai-env", "--api-port", "--as", "--axe", "--base", "--device", "--email", "--evidence", "--garden", "--help", "--name", "--password", "--record", "--role",
+  "--run-id", "--shard", "--synthetic", "--verified", "--verify-exit", "--verify-log", "--viewport", "--web-port", "--without-external-ai",
+]);
 
 export function parseArgs(argv) {
   const positional = [];
@@ -40,6 +45,12 @@ export function parseArgs(argv) {
     else options[key] = true;
   }
   return { command: positional[0] ?? "help", positional: positional.slice(1), options };
+}
+
+export function assertKnownOptions(command, options) {
+  if (command === "run") return;
+  const unknown = Object.keys(options).map((key) => `--${key}`).filter((name) => !OPTION_NAMES.has(name));
+  if (unknown.length > 0) throw new Error(`知らない引数: ${unknown.join("、")}。\`node scripts/verify-app.mjs help\` で使い方を見る（シナリオに渡す引数は run だけが受ける）`);
 }
 
 export function newRunId(now = new Date(), random = randomBytes(3).toString("hex")) {
@@ -142,7 +153,7 @@ function buildApiDist(root) {
 export async function syntheticAiVars(root = repositoryRoot, { build = buildApiDist } = {}) {
   build(root);
   const file = path.join(root, SYNTHETIC_AI_MODULE);
-  if (await optionalInput("合成モードの AI 設定", file, { kind: "file-stats" }) === null) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
+  if (optionalInput("合成モードの AI 設定", file, { kind: "file-stats" }) === null) throw new Error(`合成モードの AI 設定は ${SYNTHETIC_AI_MODULE} から作る。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   const { syntheticAiWorkerVars } = await import(pathToFileURL(file).href);
   if (typeof syntheticAiWorkerVars !== "function") throw new Error(`${SYNTHETIC_AI_MODULE} に syntheticAiWorkerVars がない（dist が古い）。\`${SYNTHETIC_AI_REBUILD}\` を実行する。`);
   return syntheticAiWorkerVars();
@@ -213,29 +224,41 @@ async function portIsFree(port) {
   });
 }
 
-
 function gitState() {
   const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).stdout.trim();
   const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: repositoryRoot, encoding: "utf8" }).stdout.trim();
   return { head, dirty: status.length > 0 };
 }
 
+function parseRun(value) {
+  if (!isRecord(value) || typeof value.runId !== "string" || !isRecord(value.git) || typeof value.git.head !== "string") throw new Error("run の記録の形ではない（runId・git.head がない）");
+  return value;
+}
+
+function parseResult(value) {
+  if (!isRecord(value) || typeof value.scenario !== "string" || typeof value.status !== "string" || !Array.isArray(value.steps)) throw new Error("シナリオの結果の形ではない（scenario・status・steps がない）");
+  return value;
+}
+
+const RUN_RECORD = Object.freeze({ kind: "json", parse: parseRun });
+const SCENARIO_RESULT = Object.freeze({ kind: "json", parse: parseResult });
+
 async function readRun(runId) {
-  const id = runId ?? await latestRunId();
+  const id = runId ?? latestRunId();
   if (!id) throw new Error("記録された run がない。先に `node scripts/verify-app.mjs launch` を実行する。");
-  return requireInput(runId === undefined ? "最新の run" : `--run-id ${id}`, runPaths(id).runFile, { kind: "json" });
+  return requireInput(runId === undefined ? "最新の run" : `--run-id ${id}`, runPaths(id).runFile, RUN_RECORD);
 }
 
 async function writeRun(run) {
   await writeFile(runPaths(run.runId).runFile, `${JSON.stringify(run, null, 2)}\n`);
 }
 
-async function latestRunId() {
-  return (await runNames()).at(-1) ?? null;
+function latestRunId() {
+  return runNames().at(-1) ?? null;
 }
 
-async function runNames() {
-  const runs = await optionalInput("run の置き場", path.join(repositoryRoot, runsDirectory), { kind: "directory" });
+function runNames() {
+  const runs = optionalInput("run の置き場", path.join(repositoryRoot, runsDirectory), { kind: "directory" });
   return (runs ?? []).map((entry) => entry.name).filter((name) => !name.startsWith(".")).toSorted();
 }
 
@@ -327,7 +350,7 @@ export async function launch(options) {
     }
   }
   const paths = runPaths(runId);
-  if (await optionalInput(`--run-id ${runId}`, paths.runFile, { kind: "link-stats" }) !== null) throw new Error(`run ${runId} は既にある`);
+  if (optionalInput(`--run-id ${runId}`, paths.runFile, { kind: "link-stats" }) !== null) throw new Error(`run ${runId} は既にある`);
   await Promise.all([paths.stateDirectory, paths.logsDirectory, paths.evidenceDirectory].map((directory) => mkdir(directory, { recursive: true })));
 
   const webOrigin = `http://localhost:${ports.web}`;
@@ -504,13 +527,13 @@ export function loadPlaywright(requireFrom = createRequire(import.meta.url)) {
   }
 }
 
-async function resolveScenario(name) {
+function resolveScenario(name) {
   if (name.endsWith(".mjs")) {
-    await requireInput("シナリオ", path.resolve(name), { kind: "file-stats" });
+    requireInput("シナリオ", path.resolve(name), { kind: "file-stats" });
     return path.resolve(name);
   }
   const file = path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`);
-  if (await optionalInput("シナリオ", file, { kind: "file-stats" }) === null) throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
+  if (optionalInput("シナリオ", file, { kind: "file-stats" }) === null) throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
   return file;
 }
 
@@ -574,7 +597,7 @@ export function seedSessionStorage(entries) {
 
 export async function runScenario(name, options) {
   const began = Date.now();
-  const scenarioFile = await resolveScenario(name);
+  const scenarioFile = resolveScenario(name);
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
   const scenario = await import(pathToFileURL(scenarioFile).href);
@@ -937,7 +960,7 @@ async function evidenceDirectories(options) {
 async function readResultsFrom(options) {
   const results = [];
   for (const { directory, label } of await evidenceDirectories(options)) {
-    const entries = await readEvidenceResults(directory, label);
+    const entries = readEvidenceResults(directory, label);
     if (entries.length === 0) throw unreadableInput(label, directory, "シナリオの result.json が1件もない");
     results.push(...entries.map(({ result }) => result));
   }
@@ -952,16 +975,16 @@ async function printAxeInventory(options) {
   process.stdout.write(renderAxeInventory(await readResultsFrom(options)));
 }
 
-async function readScenarioResults(run) {
+function readScenarioResults(run) {
   return readEvidenceResults(run.evidenceDirectory, `run ${run.runId} の証跡`);
 }
 
-async function readEvidenceResults(evidenceDirectory, label) {
+function readEvidenceResults(evidenceDirectory, label) {
   const entries = [];
-  for (const entry of await requireInput(label, evidenceDirectory, { kind: "directory" })) {
+  for (const entry of requireInput(label, evidenceDirectory, { kind: "directory" })) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
     const directory = path.join(evidenceDirectory, entry.name);
-    const result = await optionalInput(label, path.join(directory, "result.json"), { kind: "json" });
+    const result = optionalInput(label, path.join(directory, "result.json"), SCENARIO_RESULT);
     if (result !== null) entries.push({ directory, result });
   }
   return entries;
@@ -1008,13 +1031,13 @@ async function report(options) {
     if (typeof options["verify-log"] !== "string") throw new Error("--verify-log にはログのファイルを渡す");
     const logFile = path.resolve(options["verify-log"]);
     const { scripts } = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
-    verify = await requireInput("--verify-log", logFile, { kind: "text", parse: (text) => parseVerifyLog(text, { scripts, exitCode }) });
+    verify = requireInput("--verify-log", logFile, { kind: "bytes", parse: (bytes) => parseVerifyLog(bytes.toString("utf8"), { scripts, exitCode }) });
     verifyLog = path.relative(repositoryRoot, logFile);
   }
   const run = await readRun(options["run-id"]);
   const base = typeof options.base === "string" ? options.base : "origin/main";
   const changedTests = await collectChangedTests(base);
-  process.stdout.write(renderReport({ run, scenarios: await readScenarioResults(run), verify, verifyLog, changedTests, base }));
+  process.stdout.write(renderReport({ run, scenarios: readScenarioResults(run), verify, verifyLog, changedTests, base }));
 }
 
 async function killGroup(pid) {
@@ -1048,14 +1071,14 @@ export async function cleanup(options) {
   console.log(JSON.stringify({ runId: run.runId, stopped, evidenceDirectory: run.evidenceDirectory, logsDirectory: run.logsDirectory }, null, 2));
 }
 
-async function listRuns() {
-  const ids = await runNames();
+function listRuns() {
+  const ids = runNames();
   if (ids.length === 0) {
     console.log("run はない");
     return;
   }
   for (const id of ids) {
-    const run = await readInput(runPaths(id).runFile, { kind: "json" });
+    const run = readInput(runPaths(id).runFile, RUN_RECORD);
     if (run.status === "found") console.log(`${id}\t${run.value.cleanedAt ? "cleanup済み" : "起動中"}\t${run.value.webOrigin}\t${run.value.git.head.slice(0, 12)}`);
     else console.log(`${id}\t${run.status === "missing" ? "run.json がない" : `run.json を読めない: ${run.reason}`}`);
     if (run.status === "unreadable") process.exitCode = 1;
@@ -1086,6 +1109,7 @@ report は run の証跡と pnpm verify のログから PR 本文の「検証成
 
 async function main(argv) {
   const { command, positional, options } = parseArgs(argv);
+  assertKnownOptions(command, options);
   if (command === "launch") return launch(options);
   if (command === "doctor") return doctor(options);
   if (command === "seed-user") return seedUser(options);

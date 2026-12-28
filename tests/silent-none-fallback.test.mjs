@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 
-import { flagLiterals, manifestFile, manifestProblems, parsedFlags, reaches, readerModule, stringOptions } from "../scripts/cli-inputs-manifest.mjs";
-import { USAGE_EXIT, check, explainSilentFallback, isCli, isEmptyValue, isPythonCli, localImports, repositoryRoot, run, silentFallbacks, summary } from "../scripts/silent-none-fallback.mjs";
+import { comparedFlags, isCli, isPythonCli, localImports, mentionedFlags, stringOptions } from "../scripts/cli-arguments.mjs";
+import { manifestFile, manifestProblems, reachable, readerModule } from "../scripts/cli-inputs-manifest.mjs";
+import { USAGE_EXIT, check, explainSilentFallback, isEmptyValue, repositoryRoot, run, silentFallbacks, summary } from "../scripts/silent-none-fallback.mjs";
 
 const fallbacksOf = (source) => silentFallbacks("scripts/example.mjs", source).map(({ line, fallback }) => [line, fallback]);
 
@@ -14,7 +18,7 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
     ['import { readFile } from "node:fs/promises";\nconst rows = await readFile(file, "utf8").catch(() => []);', [[2, "[]"]]],
     ['const rows = await readFile(file).catch(() => ([]));', [[1, "([])"]]],
     ['const rows = await readFile(file).catch(function () { return null; });', [[1, "null"]]],
-    ['const rows = await fs.promises.readFile(file).then(JSON.parse, () => null);', [[1, "null"]]],
+    ['import fs from "node:fs"; const rows = await fs.promises.readFile(file).then(JSON.parse, () => null);', [[1, "null"]]],
     ['await readFile(file).catch(() => {});', [[1, "何も返さず続ける"]]],
     ['function load() {\n  try {\n    return JSON.parse(readFileSync(file, "utf8"));\n  } catch {\n    return "";\n  }\n}', [[4, '""']]],
     ['function load() {\n  try {\n    return readFileSync(file, "utf8");\n  } catch (error) {\n    return;\n  }\n}', [[4, "return;"]]],
@@ -27,8 +31,8 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
     ['function outer(file) {\n  return middle(file);\n}\nfunction middle(file) {\n  return lstatSync(file);\n}\nconst kind = (() => {\n  try {\n    return outer(file).isFile();\n  } catch {\n    return null;\n  }\n})();', [[10, "null"]]],
     ['try {\n  await Promise.all(files.map((file) => readFile(file)));\n} catch {\n  return void 0;\n}', [[3, "void 0"]]],
     ['try {\n  data = readFileSync(file);\n} catch {\n  if (strict) throw new Error("x");\n  return {};\n}', [[3, "{}"]]],
-    ['const read = fs.readFileSync;\ntry {\n  read(file);\n} catch {\n  return [];\n}', [[4, "[]"]]],
-    ['const { readFile: load } = fs.promises;\nconst text = await load(file).catch(() => null);', [[2, "null"]]],
+    ['import * as fs from "node:fs"; const read = fs.readFileSync;\ntry {\n  read(file);\n} catch {\n  return [];\n}', [[4, "[]"]]],
+    ['import fs from "fs"; const { readFile: load } = fs.promises;\nconst text = await load(file).catch(() => null);', [[2, "null"]]],
     ['const pending = readFile(file, "utf8");\nconst text = await pending.catch(() => "");', [[2, '""']]],
     ['const NONE = Object.freeze([]);\nconst rows = await readFile(file).catch(() => NONE);', [[2, "NONE"]]],
     ['try {\n  return readFileSync(file).length;\n} catch {\n  return 0;\n}', [[3, "0"]]],
@@ -47,10 +51,36 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
     ['function rows(file) {\n  if (existsSync(file)) return readFileSync(file);\n  return [];\n}', [[2, "[]"]]],
     ['for (const file of files) {\n  if (!existsSync(file)) continue;\n  use(readFileSync(file));\n}', [[2, "continue"]]],
     ['const rows = existsSync(file) && readFileSync(file);', [[1, "existsSync(file) && …（ないとき false）"]]],
+    ['const present = existsSync(file);\nfunction rows() {\n  if (!present) return [];\n  return readFileSync(file);\n}', [[3, "[]"]]],
+    ['let rows = [];\nif (existsSync(file)) rows = JSON.parse(readFileSync(file, "utf8"));', [[2, "代入しないまま"]]],
+    ['if (!existsSync(file) || strict) {\n  console.warn("ない");\n  return null;\n}', [[1, "null"]]],
+    ['if (existsSync(file)) use(readFileSync(file)); else return [];', [[1, "[]"]]],
+    ['const rows = readInput(file, { kind: "json" }).value ?? [];', [[1, "[]"]]],
+    ['const outcome = readInput(file);\nconst text = outcome.value || "既定";', [[2, '"既定"']]],
+    ['try {\n  readFileSync(file);\n} catch (error) {\n  process.stderr.write(error.message);\n}', [[3, "何も返さず続ける"]]],
+    ['await readFile(file).catch((error) => console.error(error.message));', [[1, "console.error(error.message)"]]],
+    ['await readFile(file).catch(console.error);', [[1, "console.error"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  return console.error(error);\n}', [[3, "console.error(error)"]]],
+    ['try {\n  readFileSync(file);\n} catch (error) {\n  if (strict) throw error;\n}', [[3, "何も返さず続ける"]]],
+    ['try {\n  readFileSync(file);\n} catch (error) {\n  strict && fail(error);\n}', [[3, "何も返さず続ける"]]],
+    ['try {\n  readFileSync(file);\n} catch (error) {\n  if (error.code === "EACCES") throw error;\n}', [[3, "何も返さず続ける"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  if (strict) process.exitCode = 1;\n  return [];\n}', [[3, "[]"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  const message = messageOf(error);\n  console.warn(message);\n  return [];\n}', [[3, "[]"]]],
+    ['for (const file of files) {\n  try {\n    readFileSync(file);\n  } catch {\n    continue;\n  }\n}', [[4, "何も返さず続ける"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  for (const line of lines) {\n    if (line) return null;\n  }\n  throw error;\n}', [[3, "null"]]],
+    ['try {\n  readFileSync(file);\n} catch (error) {\n  switch (error.code) {\n    case "EACCES": throw error;\n  }\n}', [[3, "何も返さず続ける"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  try {\n    throw error;\n  } catch {\n    return null;\n  }\n}', [[3, "null"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  if (isTransient(error)) return [];\n  throw error;\n}', [[3, "[]"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  if (error.code > "ENOENT") throw error;\n  return null;\n}', [[3, "null"]]],
+    ['try {\n  return readFileSync(file);\n} catch (error) {\n  if (["ENOENT", "EACCES"].includes(error.code)) return null;\n  throw error;\n}', [[3, "null"]]],
+    ['try {\n  readFileSync(file);\n} catch (error) {\n  strict ? fail(error) : retry();\n}', [[3, "何も返さず続ける"]]],
+    ['function usage() {\n  if (quiet) return;\n  throw new Error("使い方");\n}\ntry {\n  readFileSync(file);\n} catch {\n  usage();\n}', [[7, "何も返さず続ける"]]],
+    ['const io = { read(file) { return readFileSync(file); } };\ntry {\n  return io.read(file);\n} catch {\n  return [];\n}', [[4, "[]"]]],
+    ['class Store {\n  read(file) { return readFileSync(file); }\n  rows() {\n    try {\n      return this.read(file);\n    } catch {\n      return [];\n    }\n  }\n}', [[6, "[]"]]],
     ['const has = existsSync;\nfunction rows(file) {\n  if (!has(file)) return [];\n}', [[3, "[]"]]],
     ['function rows() {\n  const NONE = [];\n  return readFile(file).catch(() => NONE);\n}', [[3, "NONE"]]],
     ['function rows() {\n  try {\n    return readFileSync(file);\n  } finally {\n    return [];\n  }\n}', [[4, "[]"]]],
-    ['try {\n  return fs["readFileSync"](file);\n} catch {\n  return [];\n}', [[3, "[]"]]],
+    ['import fs from "node:fs"; try {\n  return fs["readFileSync"](file);\n} catch {\n  return [];\n}', [[3, "[]"]]],
     ['try {\n  return readFileSync.call(null, file);\n} catch {\n  return [];\n}', [[3, "[]"]]],
     ['const handlers = { empty: () => [] };\nconst rows = await readFile(file).catch(handlers.empty);', [[2, "[]"]]],
     ['let db;\ntry {\n  db = readFileSync(file);\n} catch (error) {\n  console.warn(error.message);\n  db = null;\n}', [[4, "db = null"]]],
@@ -73,7 +103,6 @@ test("読み取りを包まない catch、投げ直す catch、失敗の終了�
     'try {\n  readFileSync(file);\n} catch (error) {\n  console.error(error.message);\n  process.exitCode = 1;\n  return;\n}',
     'try {\n  readFileSync(file);\n} catch {\n  process.exit(2);\n}',
     'const rows = await readFile(file).catch((error) => [failedRow(error.message)]);',
-    'await readFile(file).catch((error) => console.error(error.message));',
     'const value = await fetchThing().catch(() => null);',
     'const rows = existsSync(file) ? readFileSync(file, "utf8") : fallbackText();',
     'const present = (file) => existsSync(file);',
@@ -86,6 +115,31 @@ test("読み取りを包まない catch、投げ直す catch、失敗の終了�
     'function load() {\n  const text = readFileSync(file);\n  return text;\n}\nfunction parse(text) {\n  try {\n    return JSON.parse(text);\n  } catch {\n    return null;\n  }\n}',
     'const rows = [];\nrows.push(first);\nconst all = await readFile(file).catch(() => rows);',
     'if (existsSync(a) && ready) start();',
+    'if (existsSync(a) && statSync(a).isFile()) start();',
+    'if (!existsSync(file)) {\n  console.error("ない");\n  process.exitCode = 1;\n  return;\n}',
+    'for (const file of files) {\n  if (!existsSync(file)) {\n    problems.push(`${file} がない`);\n    continue;\n  }\n}',
+    'const problem = existsSync(file) ? null : "ファイルがない";',
+    'for (const out of outputs) {\n  if (existsSync(out)) continue;\n  build(out);\n}',
+    'if (existsSync(directory)) return;\nmkdirSync(directory);',
+    'if (existsSync(directory)) rmSync(directory);\nreturn null;',
+    'try {\n  readFileSync(file);\n} catch (error) {\n  reject(error);\n  return;\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  problems.push(error.message);\n  return null;\n}',
+    'try {\n  readFileSync(file);\n} catch (error) {\n  const message = error.message;\n  problems.push(message);\n}',
+    'try {\n  readFileSync(file);\n} catch ({ message }) {\n  problems.push(message);\n}',
+    'try {\n  readFileSync(file);\n} catch {\n  problems.push(`${file} を読めない`);\n}',
+    'try {\n  readFileSync(file);\n} catch {\n  process.exitCode ||= 1;\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  if (error.code !== "ENOENT") throw error;\n  return null;\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  if (!(error.code === "ENOENT" || error.code === "ENOTDIR")) throw error;\n  return null;\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  if (["ENOENT", "ENOTDIR"].includes(error.code)) return null;\n  throw error;\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  if (strict) throw error;\n  else process.exitCode = 1;\n  return null;\n}',
+    'function usage() {\n  throw new Error("使い方");\n}\ntry {\n  readFileSync(file);\n} catch {\n  usage();\n}',
+    'try {\n  readFileSync(file);\n} catch (error) {\n  return void reject(error);\n}',
+    'try {\n  dialog.open();\n  await client.access(token);\n  bucket.stat(key);\n  users.exists(id);\n} catch {\n  return false;\n}',
+    'function load(file) {\n  return readFileSync(file);\n}\ntry {\n  cache.load(key);\n} catch {\n  return null;\n}',
+    'const pid = Number(requireInput("--pid", file));\ntry {\n  process.kill(pid, 0);\n} catch {\n  return false;\n}',
+    'const pid = requireInput("--pid", file);\ntry {\n  process.kill(pid, 0);\n} catch {\n  return false;\n}',
+    'function first() {\n  const NONE = [];\n  return NONE;\n}\nconst rows = (NONE) => readFile(file).catch(() => NONE);',
+    'const outcome = readInput(file);\nif (outcome.status === "found") use(outcome.value);\nconst kind = input.value ?? "text";',
   ];
   for (const source of good) assert.deepEqual(fallbacksOf(source), [], source);
 });
@@ -93,10 +147,10 @@ test("読み取りを包まない catch、投げ直す catch、失敗の終了�
 test("空の値の判定は、空の配列・表・文字列・0・null・undefined・false・空の Map と Set と、それを凍らせた値と定数だけを空とみなす", () => {
   const expression = (text) => ts.createSourceFile("x.mjs", `(${text});`, ts.ScriptTarget.Latest, true).statements[0].expression;
   for (const text of ["[]", "{}", '""', "''", "``", '"null"', '"[]"', "0", "null", "undefined", "false", "void 0", "new Map()", "new Set()", "Array()", "Array.of()", "Object.freeze([])", "a ? b : []", "NONE"]) {
-    assert.equal(isEmptyValue(expression(text), new Set(["NONE"])), true, text);
+    assert.equal(isEmptyValue(expression(text), { has: (node) => node.text === "NONE" }), true, text);
   }
   for (const text of ["[1]", "{ a: 1 }", '"x"', "1", "true", "new Map(entries)", "rows", "`${x}`", "Array.of(1)", "a ? b : c", "Object.freeze([1])"]) {
-    assert.equal(isEmptyValue(expression(text), new Set(["NONE"])), false, text);
+    assert.equal(isEmptyValue(expression(text), { has: (node) => node.text === "NONE" }), false, text);
   }
 });
 
@@ -121,9 +175,13 @@ test("CLI は argv を読むファイルで、shebang・別名の argv・args �
     "main(globalThis.process.argv.slice(2));",
     'import proc from "node:process";\nmain(proc.argv);',
     'import * as util from "node:util";\nutil.parseArgs({ options: {} });',
+    'import { parseArgs } from "node:util";\nconst config = { options: {} };\nparseArgs(config);',
+    'import { parseArgs } from "node:util";\nexport const parse = (config) => parseArgs({ ...config });',
+    'import util from "node:util";\nconst { parseArgs: parse } = util;\nparse({ options: {} });',
+    "const p = process;\nmain(p.argv);",
   ];
   for (const source of clis) assert.equal(isCli(source), true, source);
-  for (const source of ["export const argv = [];", 'import { parseArgs } from "node:util";\nexport const parse = (args) => parseArgs({ args, options: {} });', "export function parseArgs(argv) { return argv; }"]) {
+  for (const source of ["export const argv = [];", 'import { parseArgs } from "node:util";\nexport const parse = (args) => parseArgs({ args, options: {} });', "export function parseArgs(argv) { return argv; }", "const child = { argv: [] };\nmain(child.argv);"]) {
     assert.equal(isCli(source), false, source);
   }
   assert.equal(isPythonCli("import argparse\nparser = argparse.ArgumentParser()"), true);
@@ -142,8 +200,8 @@ test("相対 import をたどって共通の読み取りに届くかを見る", 
   ]);
   const graph = new Map([["scripts/a.mjs", ["scripts/b.mjs"]], ["scripts/b.mjs", ["scripts/a.mjs", readerModule]], ["scripts/c.mjs", []]]);
   const importsOf = (file) => graph.get(file) ?? [];
-  assert.equal(reaches("scripts/a.mjs", readerModule, importsOf), true);
-  assert.equal(reaches("scripts/c.mjs", readerModule, importsOf), false);
+  assert.deepEqual(reachable("scripts/a.mjs", importsOf), ["scripts/a.mjs", "scripts/b.mjs", readerModule]);
+  assert.deepEqual(reachable("scripts/c.mjs", importsOf), ["scripts/c.mjs"]);
 });
 
 test("node:util の parseArgs の文字列の引数を、定数・別名・展開した options も含めて取り出し、真偽の引数と自前の parseArgs は数えない", () => {
@@ -157,10 +215,10 @@ test("node:util の parseArgs の文字列の引数を、定数・別名・展�
   assert.deepEqual([...stringOptions("a.mjs", 'import * as util from "node:util";\nutil.parseArgs({ options: { at: { type: "string" } } });')], ["--at"]);
   assert.deepEqual([...stringOptions("a.mjs", 'import util from "node:util";\nconst config = { options: { since: { type: "string" } } };\nutil.parseArgs(config);')], ["--since"]);
   assert.deepEqual([...stringOptions("a.mjs", 'function parseArgs(options) { return options; }\nparseArgs({ options: { out: { type: "string" } } });')], []);
-  assert.deepEqual([...flagLiterals("a.mjs", 'if (token === "--criteria") x = options["run-id"];\nconst word = "criteria";')], ["--criteria", "--run-id"]);
+  assert.deepEqual([...mentionedFlags("a.mjs", 'if (token === "--criteria") x = options["run-id"];\nconst word = "criteria";')], ["--criteria", "--run-id"]);
 });
 
-test("手書きの引数の解析が比べる --名前 を、=== と !==・case・includes／has／get／indexOf の表から取り出し、子プロセスに渡す引数は数えない", () => {
+test("手書きの引数の解析が比べる --名前 を、等号・case・includes などの表と引数・startsWith・表の見出し・定数から取り出し、子プロセスに渡す引数は数えない", () => {
   const source = [
     'const OPTION_NAMES = ["--since", "--until"];',
     'const COMMANDS = new Map([["weekly", new Map([["--week", "week"]])]]);',
@@ -173,8 +231,17 @@ test("手書きの引数の解析が比べる --名前 を、=== と !==・case�
     'spawnSync("git", ["ls-tree", "--name-only", head]);',
     'const args = ["deploy", "--config", file];',
     'const usage = "使い方: --env <名前>";',
+    'const out = argv[argv.indexOf("--out") + 1];',
+    'if (argv.includes("--write")) write();',
+    'if (token.startsWith("--review=")) review = token;',
+    'const HANDLERS = { "--snapshot": readSnapshot };',
+    'let mode = "--mode";\nif (token === mode) mode = next();',
+    'const RESTORED = "--restored";\nif (token === RESTORED) restored = next();',
+    'const added = new Set([...changed("A"), ...paths("ls-files", "--others", "--exclude-standard")]);\nif (added.has(file)) use(file);',
+    'const gitArgs = ["ls-files", "--cached"];\nspawnSync("git", gitArgs);\nfunction uses(gitArgs) { return gitArgs.includes("x"); }',
+    'parseFlags(argv, new Map([["--name", "name"]]));',
   ].join("\n");
-  assert.deepEqual([...parsedFlags("a.mjs", source)].toSorted(), ["--a", "--base", "--branch", "--head", "--prune", "--since", "--until", "--week"]);
+  assert.deepEqual([...comparedFlags("a.mjs", source)].toSorted(), ["--a", "--base", "--branch", "--head", "--name", "--out", "--prune", "--restored", "--review", "--since", "--snapshot", "--until", "--week", "--write"]);
 });
 
 const input = (overrides = {}) => ({
@@ -196,13 +263,13 @@ test("台帳は、パスを取る CLI に試験を、取らない CLI に理由�
   }
 });
 
-test("parseArgs の文字列の引数は、どれも inputs の試験か flags の理由のどちらかに書かないと落とす", () => {
+test("解析する --名前 は、どれも inputs の試験か flags の理由のどちらかに書かないと落とす", () => {
   const program = programOf({ "scripts/a.mjs": PARSE_ARGS_CLI });
   assert.deepEqual(manifestProblems({ "scripts/a.mjs": { inputs: [input()], flags: { "--at": "時刻" } } }, program), []);
   const missingAt = manifestProblems({ "scripts/a.mjs": { inputs: [input()] } }, program);
-  assert.deepEqual(missingAt, [`scripts/a.mjs: parseArgs の文字列の引数 --at が ${manifestFile} にない。パスや証跡なら inputs に試験を書き、そうでないなら flags に理由を書く`]);
+  assert.deepEqual(missingAt, [`scripts/a.mjs: 引数 --at が ${manifestFile} にない。パスや証跡なら inputs に試験を書き、そうでないなら flags に理由（真偽の引数ならそう書く）を書く`]);
   const noneHidesPath = manifestProblems({ "scripts/a.mjs": { none: "パスを取らない", flags: { "--at": "時刻" } } }, program);
-  assert.ok(noneHidesPath.some((problem) => problem.includes("--spec が")), noneHidesPath.join("\n"));
+  assert.ok(noneHidesPath.some((problem) => problem.includes("引数 --spec が")), noneHidesPath.join("\n"));
   const stale = manifestProblems({ "scripts/a.mjs": { inputs: [input()], flags: { "--at": "時刻", "--gone": "消した" } } }, program);
   assert.ok(stale.some((problem) => problem.includes("flags の --gone は CLI のソースにない")), stale.join("\n"));
   const both = manifestProblems({ "scripts/a.mjs": { inputs: [input()], flags: { "--at": "時刻", "--spec": "x" } } }, program);
@@ -212,8 +279,34 @@ test("parseArgs の文字列の引数は、どれも inputs の試験か flags �
 test("手書きの引数の解析が比べる --名前 も、inputs の試験か flags の理由がなければ落とす", () => {
   const program = programOf({ "scripts/a.mjs": 'for (const name of argv) {\n  if (name === "--snapshot") snapshot = next();\n  else if (name === "--push") push = true;\n}' });
   const missing = manifestProblems({ "scripts/a.mjs": { none: "パスを取らない" } }, program);
-  assert.deepEqual(missing.map((problem) => problem.split(" が ")[0]).toSorted(), ["scripts/a.mjs: 引数の解析が比べている --push", "scripts/a.mjs: 引数の解析が比べている --snapshot"]);
+  assert.deepEqual(missing.map((problem) => problem.split(" が ")[0]).toSorted(), ["scripts/a.mjs: 引数 --push", "scripts/a.mjs: 引数 --snapshot"]);
   assert.deepEqual(manifestProblems({ "scripts/a.mjs": { none: "パスを取らない", flags: { "--push": "真偽の引数", "--snapshot": "名前" } } }, program), []);
+});
+
+test("引数を import 先の共通の解析で読む CLI も照合し、import 先が別の CLI ならその引数は求めない", () => {
+  const parser = "scripts/parser.mjs";
+  const other = "scripts/other.mjs";
+  const cli = "scripts/a.mjs";
+  const sources = { [cli]: "", [parser]: 'if (flag === "--backup") backup = next();', [other]: 'if (process.argv[2] === "--prune") prune();' };
+  const program = { clis: [cli, other], sourceOf: (file) => sources[file], importsOf: (file) => (file === cli ? [parser, other] : []) };
+  const problems = manifestProblems({ [cli]: { none: "パスを取らない" }, [other]: { none: "パスを取らない", flags: { "--prune": "真偽の引数" } } }, program);
+  assert.deepEqual(problems.map((problem) => problem.split(" が ")[0]), [`${cli}: 引数 --backup`]);
+});
+
+test("git が数えるファイルが作業ツリーで消えていても落ちず、台帳が JSON の null なら台帳の問題として示す", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "silent-none-fallback-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "scripts"));
+  await writeFile(path.join(root, manifestFile), '{ "scripts/kept.mjs": { "none": "引数を取らない" } }');
+  for (const name of ["kept.mjs", "gone.mjs"]) await writeFile(path.join(root, "scripts", name), "#!/usr/bin/env node\n");
+  execFileSync("git", ["init", "--quiet"], { cwd: root });
+  execFileSync("git", ["add", "--all"], { cwd: root });
+  await rm(path.join(root, "scripts/gone.mjs"));
+  assert.deepEqual(check(root), { clis: ["scripts/kept.mjs"], manifest: { "scripts/kept.mjs": { none: "引数を取らない" } }, problems: [] });
+  await writeFile(path.join(root, manifestFile), "null");
+  assert.deepEqual(check(root).problems, [`${manifestFile} は「CLI のパス: 扱い」の表にする`]);
+  await rm(path.join(root, manifestFile));
+  assert.match(check(root).problems.join("\n"), /^入力がない: .*cli-inputs\.json（CLI の入力の台帳）$/u);
 });
 
 test("台帳の行の形が崩れていれば、試験が空振りしないように落とす", () => {
@@ -225,6 +318,7 @@ test("台帳の行の形が崩れていれば、試験が空振りしないよ�
     [{ exempt: "理由", flags: { "--a": "x" } }, /flags は inputs か none と一緒に/u],
     [{ none: "理由", flags: {} }, /flags は inputs か none と一緒に/u],
     [{ none: "理由", flags: { a: "x" } }, /--name の形にする/u],
+    [{ none: "理由", flags: { "--a": "" } }, /flags の --a にパスでない理由を書く/u],
     [{ none: "理由", extra: 1 }, /知らない項目 extra/u],
     [{ inputs: [] }, /inputs は空でない配列/u],
     [{ inputs: [input({ argv: ["spec.json"] })] }, /ちょうど1か所に \{input\} を入れる/u],

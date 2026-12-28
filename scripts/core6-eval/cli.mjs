@@ -18,8 +18,8 @@ async function main(args) {
   const isInspect = command === "inspect" && rest.length === 3 && rest[1] === "--out";
   const isScore = command === "score" && rest.length === 4 && rest[2] === "--out";
   if (!isInspect && !isScore) throw new Error("使用法: node scripts/core6-eval/cli.mjs plan | inspect <dataset.json> --out <新規dir> | score <dataset.json> <review.json> --out <新規dir>。実API実行コマンドはありません");
-  const input = validateDataset(await readJson("dataset.json", rest[0]));
-  const data = isScore ? applyScores(input, await readJson("review.json", rest[1])) : input;
+  const input = validateDataset(readJson("dataset.json", rest[0]));
+  const data = isScore ? applyScores(input, readJson("review.json", rest[1])) : input;
   const packet = blindPacket(data);
   const summary = summarize(data);
   const directory = path.resolve(rest.at(-1));

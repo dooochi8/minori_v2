@@ -330,10 +330,9 @@ export async function run(argv, {
   root = repositoryRoot,
   git = gitAt(root),
   log = console.log,
-  readCriteria = (file) => requireInput("--criteria", path.resolve(root, file), { kind: "text", parse: requiredCriteria }),
 } = {}) {
   const options = parseArgs(argv);
-  const criteria = options.criteria === null ? null : await readCriteria(options.criteria);
+  const criteria = options.criteria === null ? null : requireInput("--criteria", path.resolve(root, options.criteria), { kind: "text", parse: requiredCriteria });
   let head;
   let mergeBase;
   try {

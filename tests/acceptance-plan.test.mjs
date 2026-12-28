@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import { parseArgs, parseBlobs, parseCriteria, parseNameStatus, planAcceptance, renderPlan, requiredCriteria, run, scenarioMeta } from "../scripts/acceptance-plan.mjs";
@@ -239,12 +242,15 @@ test("merge-base が取れない、差分が空のときは理由を出して止
   await assert.rejects(run([], { git: fakeGit({ diff: "" }), log: () => {} }), /差分が空。マージ済みのコミットなら --base head111\^ を指定する/u);
 });
 
-test("対象コミットの中身から計画を作り、受け入れ条件と一緒に JSON で出す", async () => {
+test("対象コミットの中身から計画を作り、受け入れ条件と一緒に JSON で出す", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "acceptance-plan-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const issue = path.join(directory, "issue.md");
+  await writeFile(issue, "## 完了条件\n- メールを生成できる\n");
   const out = [];
-  const code = await run(["--json", "--head", "head111", "--criteria", "issue.md"], {
+  const code = await run(["--json", "--head", "head111", "--criteria", issue], {
     git: fakeGit(),
     log: (line) => out.push(line),
-    readCriteria: async () => requiredCriteria("## 完了条件\n- メールを生成できる\n"),
   });
   assert.equal(code, 0);
   const result = JSON.parse(out.join("\n"));

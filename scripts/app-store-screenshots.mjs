@@ -78,16 +78,12 @@ export function renderManifest({ runId, rows }) {
   return `${lines.join("\n")}\n`;
 }
 
-async function scenarioResult(directory) {
-  return optionalInput("シナリオの証跡", path.join(directory, "result.json"), { kind: "json" });
-}
-
 async function captureDevice(runId, device) {
   const { status, directory } = await runScenario(SCENARIO, { "run-id": runId, device });
   return screenshotRows({
     device,
     status,
-    result: await scenarioResult(directory),
+    result: optionalInput("シナリオの証跡", path.join(directory, "result.json"), { kind: "json" }),
     summary: path.relative(repositoryRoot, path.join(directory, "summary.md")),
     readScreenshot: (name) => readFile(path.join(directory, name)),
   });

@@ -204,10 +204,13 @@ test("CLIの成功・未採点・安全違反・欠測・故障・不正入力�
       }
     }
     const broken = path.join(temporary, "broken.json");
-    await writeFile(broken, '{"secret":"fixture-only-broken"');
-    const failure = run(["inspect", broken, "--out", path.join(temporary, "broken")]);
-    assert.notEqual(failure.status, 0);
-    assert.equal(failure.stderr.includes("fixture-only-broken"), false);
+    for (const content of ['{"secret":"fixture-only-broken"', "fixture-only-broken", '{"a": fixture-only-broken}', '{"a":1} fixture-only-broken', '["fixture-only\nbroken"]']) {
+      await writeFile(broken, content);
+      const failure = run(["inspect", broken, "--out", path.join(temporary, "broken")]);
+      assert.notEqual(failure.status, 0, content);
+      assert.match(failure.stderr, /JSON として読めない/u, content);
+      assert.doesNotMatch(failure.stderr, /fixture|broken"|secret/u, content);
+    }
     assert.equal(run(["plan"]).status, 0);
     assert.notEqual(run(["live"]).status, 0);
   } finally { await rm(temporary, { recursive: true, force: true }); }

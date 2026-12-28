@@ -12,7 +12,6 @@ export class CliInputError extends Error {
   constructor(label, outcome) {
     super(describeInput(label, outcome));
     this.name = "CliInputError";
-    this.label = label;
     this.outcome = outcome;
   }
 }
@@ -60,11 +59,17 @@ function readBounded(descriptor, maxBytes) {
   }
 }
 
-export function parseJsonText(text) {
+function jsonProblem(message) {
+  if (message.startsWith("Unexpected end")) return "JSON として読めない（途中で終わっている）";
+  const position = /\(line (\d+) column (\d+)\)$/u.exec(message);
+  return position === null ? "JSON として読めない" : `JSON として読めない（${position[1]} 行 ${position[2]} 列）`;
+}
+
+function parseJsonText(text) {
   try {
     return { value: JSON.parse(text) };
   } catch (error) {
-    return { problem: `JSON として読めない: ${error.message}` };
+    return { problem: jsonProblem(error.message) };
   }
 }
 
@@ -73,8 +78,8 @@ function decoded(kind, bytes) {
   let text;
   try {
     text = utf8.decode(bytes);
-  } catch {
-    return { problem: "UTF-8 として読めない" };
+  } catch (error) {
+    return { problem: error.code === "ERR_STRING_TOO_LONG" ? "Node の文字列の上限を超える" : "UTF-8 として読めない" };
   }
   return kind === "text" ? { value: text } : parseJsonText(text);
 }
@@ -137,6 +142,8 @@ export function requireInput(label, file, options) {
 
 export function optionalInput(label, file, options) {
   const outcome = readInput(file, options);
+  if (outcome.status === "missing") return null;
   if (outcome.status === "unreadable") throw new CliInputError(label, outcome);
-  return outcome.status === "found" ? outcome.value : null;
+  if (outcome.value === null) throw unreadableInput(label, file, "中身が null");
+  return outcome.value;
 }

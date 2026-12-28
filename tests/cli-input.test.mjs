@@ -37,11 +37,11 @@ test("壊れたリンクは missing、リンク先のファイルは found", asy
   await writeFile(path.join(directory, "target.txt"), "body");
   await symlink(path.join(directory, "target.txt"), path.join(directory, "link.txt"));
   await symlink(path.join(directory, "gone.txt"), path.join(directory, "broken.txt"));
-  assert.equal((readInput(path.join(directory, "link.txt"), { kind: "text" })).value, "body");
-  assert.equal((readInput(path.join(directory, "broken.txt"), { kind: "text" })).status, "missing");
-  assert.equal((readInput(path.join(directory, "broken.txt"), { kind: "path-stats" })).status, "missing");
-  assert.equal((readInput(path.join(directory, "link.txt"), { kind: "path-stats" })).value.isFile(), true);
-  assert.equal((readInput(path.join(directory, "broken.txt"), { kind: "link-stats" })).value.isSymbolicLink(), true);
+  assert.equal(readInput(path.join(directory, "link.txt"), { kind: "text" }).value, "body");
+  assert.equal(readInput(path.join(directory, "broken.txt"), { kind: "text" }).status, "missing");
+  assert.equal(readInput(path.join(directory, "broken.txt"), { kind: "path-stats" }).status, "missing");
+  assert.equal(readInput(path.join(directory, "link.txt"), { kind: "path-stats" }).value.isFile(), true);
+  assert.equal(readInput(path.join(directory, "broken.txt"), { kind: "link-stats" }).value.isSymbolicLink(), true);
 });
 
 test("形の合わない入力は unreadable で理由を返す", async (t) => {
@@ -50,7 +50,11 @@ test("形の合わない入力は unreadable で理由を返す", async (t) => {
   await writeFile(bad, "{not json");
   const json = readInput(bad, { kind: "json" });
   assert.equal(json.status, "unreadable");
-  assert.match(json.reason, /JSON/u);
+  assert.equal(json.reason, "JSON として読めない（1 行 2 列）");
+  for (const [content, reason] of [["秘密の本文", "JSON として読めない"], ['{"a": 秘密}', "JSON として読めない"], ['{"秘密": ', "JSON として読めない（途中で終わっている）"], ['{\n"a":1} 秘密', "JSON として読めない（2 行 8 列）"]]) {
+    await writeFile(bad, content);
+    assert.equal(readInput(bad, { kind: "json" }).reason, reason, content);
+  }
 
   const folder = path.join(directory, "folder");
   await mkdir(folder);
@@ -83,8 +87,8 @@ test("上限を超えたところで読むのをやめて unreadable", async (t)
   const file = path.join(directory, "big.json");
   await writeFile(file, "[1,2,3]");
   assert.deepEqual(readInput(file, { kind: "json", maxBytes: 6 }), { status: "unreadable", path: file, reason: "6 バイトを超える" });
-  assert.equal((readInput(file, { kind: "json", maxBytes: 7 })).status, "found");
-  assert.equal((readInput(file, { kind: "text", maxBytes: Number.POSITIVE_INFINITY })).value, "[1,2,3]");
+  assert.equal(readInput(file, { kind: "json", maxBytes: 7 }).status, "found");
+  assert.equal(readInput(file, { kind: "text", maxBytes: Number.POSITIVE_INFINITY }).value, "[1,2,3]");
 });
 
 test("64 KiB を超える中身も途中で切らずに読み、bytes は Buffer のまま返す", async (t) => {
@@ -92,7 +96,7 @@ test("64 KiB を超える中身も途中で切らずに読み、bytes は Buffer
   const file = path.join(directory, "large.txt");
   const body = "あ".repeat(100_000);
   await writeFile(file, body);
-  assert.equal((readInput(file, { kind: "text" })).value, body);
+  assert.equal(readInput(file, { kind: "text" }).value, body);
   const bytes = readInput(file, { kind: "bytes" });
   assert.ok(Buffer.isBuffer(bytes.value));
   assert.equal(bytes.value.length, Buffer.byteLength(body));
@@ -140,7 +144,7 @@ test("輪になったリンクは missing でなく unreadable", async (t) => {
     assert.equal(loop.status, "unreadable", kind);
     assert.match(loop.reason, /ELOOP/u, kind);
   }
-  assert.equal((readInput(path.join(directory, "a"), { kind: "link-stats" })).value.isSymbolicLink(), true);
+  assert.equal(readInput(path.join(directory, "a"), { kind: "link-stats" }).value.isSymbolicLink(), true);
 });
 
 test("directory は名前の順に並べた項目を返し、file-stats と link-stats は stat を返す", async (t) => {
@@ -156,7 +160,7 @@ test("directory は名前の順に並べた項目を返し、file-stats と link
   assert.equal(entry.value.isDirectory(), true);
 });
 
-test("知らない kind は呼び出しの誤りとして投げる", async () => {
+test("知らない kind は呼び出しの誤りとして投げる", () => {
   assert.throws(() => readInput("x", { kind: "yaml" }), /kind は bytes・text・json・file-stats・directory・path-stats・link-stats のどれか: yaml/u);
 });
 
@@ -181,6 +185,8 @@ test("optionalInput は missing を null に、unreadable を CliInputError に�
   assert.deepEqual(optionalInput("--spec", good, { kind: "json" }), [1]);
   assert.equal(optionalInput("--spec", path.join(directory, "missing.json"), { kind: "json" }), null);
   assert.throws(() => optionalInput("--spec", bad, { kind: "json" }), (error) => error instanceof CliInputError && error.message.startsWith(`${UNREADABLE_PREFIX}${bad}（--spec）: JSON として読めない`));
+  await writeFile(bad, "null");
+  assert.throws(() => optionalInput("--spec", bad, { kind: "json" }), (error) => error instanceof CliInputError && error.message === `${UNREADABLE_PREFIX}${bad}（--spec）: 中身が null`);
 });
 
 test("unreadableInput は理由つきの unreadable の CliInputError を作り、文言の先頭は試験と同じ定数", () => {

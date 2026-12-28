@@ -56,25 +56,44 @@ export function withoutTransparentWrappers(expression) {
   return current;
 }
 
+export const parseScript = (fileName, sourceText) => ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+
+export const isTextLiteral = (node) => node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
+
+export function memberName(node) {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  return ts.isElementAccessExpression(node) && isTextLiteral(node.argumentExpression) ? node.argumentExpression.text : null;
+}
+
+export function constInitializer(checker, identifier) {
+  const declaration = checker.getSymbolAtLocation(identifier)?.valueDeclaration;
+  if (declaration === undefined || !ts.isVariableDeclaration(declaration) || !ts.isIdentifier(declaration.name) || !(declaration.parent.flags & ts.NodeFlags.Const)) return undefined;
+  return declaration.initializer;
+}
+
 export function moduleBindings(source, modules, wanted) {
   const named = new Map();
   const namespaces = new Set();
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !modules.has(statement.moduleSpecifier.text)) continue;
-    const clause = statement.importClause;
-    if (clause?.name) namespaces.add(clause.name.text);
-    const bindings = clause?.namedBindings;
-    if (bindings !== undefined && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
-    for (const element of bindings.elements) {
-      const original = (element.propertyName ?? element.name).text;
-      if (wanted.has(original)) named.set(element.name.text, original);
+  const addNamed = (elements) => {
+    for (const { propertyName, name } of elements) {
+      const original = (propertyName ?? name).text;
+      if (wanted.has(original) && ts.isIdentifier(name)) named.set(name.text, original);
     }
+  };
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !modules.has(statement.moduleSpecifier.text)) continue;
+    const { name, namedBindings } = statement.importClause ?? {};
+    if (name) namespaces.add(name.text);
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) namespaces.add(namedBindings.name.text);
+    if (namedBindings && ts.isNamedImports(namedBindings)) addNamed(namedBindings.elements);
   }
+  walk(source, (node) => {
+    if (!ts.isVariableDeclaration(node) || !ts.isObjectBindingPattern(node.name) || !node.initializer) return;
+    if (ts.isIdentifier(node.initializer) && namespaces.has(node.initializer.text)) addNamed(node.name.elements);
+  });
   return { named, namespaces };
 }
 
-export function isMemberOf(node, namespaces, member) {
-  const target = withoutTransparentWrappers(node);
-  return target !== undefined && ts.isPropertyAccessExpression(target) && ts.isIdentifier(target.expression) && namespaces.has(target.expression.text) && target.name.text === member;
+export function lineOf(source, node) {
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }

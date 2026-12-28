@@ -38,6 +38,7 @@ import {
   seedStatements,
   summarizeVerifyLog,
   parseVerifyLog,
+  assertKnownOptions,
   localEntrySource,
   verifySteps,
   aiEnvVars,
@@ -941,8 +942,30 @@ test("--verify-log が pnpm verify の出力に見えなければ読めない入
   assert.equal(parseVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: null }).testRuns.length > 0, true);
 });
 
-test("--evidence のカンマ区切りに空の要素があれば、残りの証跡だけで成功にせず使い方の誤りで止まる", async () => {
+test("--evidence の result.json が JSON として読めても結果の形でなければ、黙って除かず止まる", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-result-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const name of ["good", "bad"]) await mkdir(path.join(directory, name));
+  await writeFile(path.join(directory, "good/result.json"), '{"scenario":"good","status":"passed","durationMs":1,"steps":[]}');
+  for (const content of ["null", "{}", "[]", '{"scenario":"bad","status":"passed"}']) {
+    await writeFile(path.join(directory, "bad/result.json"), content);
+    for (const command of ["axe", "durations"]) {
+      const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), command, "--evidence", directory], { encoding: "utf8" });
+      assert.equal(result.status, 1, `${command} ${content}`);
+      assert.match(result.stderr, /入力を読めない: .*bad\/result\.json（--evidence）: シナリオの結果の形ではない/u, `${command} ${content}`);
+    }
+  }
+});
+
+test("知らない引数は、シナリオに渡す run を除いて止める", () => {
+  assert.throws(() => assertKnownOptions("axe", { evidnce: "dir" }), /知らない引数: --evidnce/u);
+  assertKnownOptions("run", { seed: "42" });
+  assertKnownOptions("report", { "verify-log": "log", "run-id": "x" });
+});
+
+test("--evidence のカンマ区切りに空の要素があれば、残りの証跡だけで成功にせず使い方の誤りで止まる", async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), "verify-app-evidence-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
   for (const evidence of [`${directory},`, `,${directory}`, `${directory},,${directory}`]) {
     const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "axe", "--evidence", evidence], { encoding: "utf8" });
     assert.equal(result.status, 1, evidence);

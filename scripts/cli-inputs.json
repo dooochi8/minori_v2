@@ -21,7 +21,10 @@
     }
   },
   "scripts/agent-text-inventory.mjs": {
-    "none": "--out は書き出し先のディレクトリで、なければ作る。読む入力は Git が列挙するファイルと固定の docs/harness/agent-claims.json だけ"
+    "none": "--out は書き出し先のディレクトリで、なければ作る。読む入力は Git が列挙するファイルと固定の docs/harness/agent-claims.json だけ",
+    "flags": {
+      "--out": "書き出し先のディレクトリで、なければ作る"
+    }
   },
   "scripts/app-store-screenshots.mjs": {
     "none": "パスを取らない",
@@ -70,7 +73,16 @@
           "file": "ディレクトリではないファイル\n"
         }
       }
-    ]
+    ],
+    "flags": {
+      "--confirm-database": "D1 の名前",
+      "--email": "利用者のメールアドレス",
+      "--env": "wrangler の環境名",
+      "--help": "使い方を出す真偽の引数",
+      "--name": "園の名前",
+      "--operation-id": "操作 ID",
+      "--remote": "Cloudflare の D1 を使う真偽の引数"
+    }
   },
   "scripts/build-fonts.mjs": {
     "none": "引数を取らない"
@@ -139,7 +151,10 @@
     "none": "引数を取らない"
   },
   "scripts/feature-map.mjs": {
-    "none": "引数は --write だけで、パスを取らない"
+    "none": "引数は --write だけで、パスを取らない",
+    "flags": {
+      "--write": "書き直す動作の切り替え（真偽の引数）"
+    }
   },
   "scripts/fuzz-api.mjs": {
     "none": "パスを取らない",
@@ -248,8 +263,11 @@
       }
     ],
     "flags": {
+      "--confirm-database": "D1 の名前",
+      "--env": "wrangler の環境名",
       "--help": "使い方を出す真偽の引数",
       "--organization-id": "園の ID",
+      "--remote": "Cloudflare の D1 を使う真偽の引数",
       "--test": "試験の印を付ける真偽の値",
       "--week": "集計する週（YYYY-Www）"
     }
@@ -262,7 +280,10 @@
     }
   },
   "scripts/pre-push.mjs": {
-    "none": "引数は --refs-from-stdin だけで、入力は Git が標準入力に渡す参照の一覧"
+    "none": "引数は --refs-from-stdin だけで、入力は Git が標準入力に渡す参照の一覧",
+    "flags": {
+      "--refs-from-stdin": "標準入力から参照の一覧を読む真偽の引数"
+    }
   },
   "scripts/recovery-drill.mjs": {
     "inputs": [
@@ -404,7 +425,10 @@
     "none": "引数を取らず、読むのは scripts/ のソースと固定の scripts/cli-inputs.json だけ"
   },
   "scripts/source-assertions.mjs": {
-    "none": "引数は --write だけで、パスを取らない"
+    "none": "引数は --write だけで、パスを取らない",
+    "flags": {
+      "--write": "書き直す動作の切り替え（真偽の引数）"
+    }
   },
   "scripts/stack-sync.mjs": {
     "none": "引数はブランチ名と Git の参照だけで、パスを取らない",
@@ -491,7 +515,27 @@
       }
     ],
     "flags": {
-      "--run-id": "run の名前で、パスではない。run.json の欠落と壊れた JSON は requireInput で「入力がない」「入力を読めない」になる（tests/verify-app.test.mjs）"
+      "--ai-env": "真偽の引数",
+      "--api-port": "ポート番号",
+      "--as": "利用者のメールアドレス",
+      "--axe": "真偽の引数",
+      "--base": "比べる基点の git の参照",
+      "--device": "端末名（scripts/drive-devices.mjs の名前）",
+      "--email": "利用者のメールアドレス",
+      "--garden": "園の名前",
+      "--help": "使い方を出す真偽の引数",
+      "--name": "利用者の名前",
+      "--password": "検証用の利用者のパスワード",
+      "--record": "真偽の引数",
+      "--role": "役割の名前",
+      "--run-id": "run の名前で、パスではない。run.json の欠落と壊れた JSON は requireInput で「入力がない」「入力を読めない」になる（tests/verify-app.test.mjs）",
+      "--shard": "試験の分割の指定（i/n）",
+      "--synthetic": "真偽の引数",
+      "--verified": "真偽の引数",
+      "--verify-exit": "pnpm verify の終了コード",
+      "--viewport": "画面の大きさ（幅x高さ）",
+      "--web-port": "ポート番号",
+      "--without-external-ai": "真偽の引数"
     }
   },
   "scripts/verify-beta-readiness.mjs": {

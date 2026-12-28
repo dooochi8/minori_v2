@@ -37,9 +37,9 @@ function duplicates(values) {
   return [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
 }
 
-async function referenceExists(repositoryRoot, reference) {
+function referenceExists(repositoryRoot, reference) {
   if (reference.startsWith("https://")) return true;
-  return await optionalInput("証跡の参照", path.join(repositoryRoot, reference), { kind: "path-stats" }) !== null;
+  return optionalInput("証跡の参照", path.join(repositoryRoot, reference), { kind: "path-stats" }) !== null;
 }
 
 async function commitIsInBaseline(repositoryRoot, commit, baseline) {
@@ -152,7 +152,7 @@ export async function validateEvidenceData(repositoryRoot, data) {
         }
       }
       for (const reference of evidence.references ?? []) {
-        if (!await referenceExists(repositoryRoot, reference)) errors.push(`${record.requirementId}: 参照切れ: ${reference}`);
+        if (!referenceExists(repositoryRoot, reference)) errors.push(`${record.requirementId}: 参照切れ: ${reference}`);
       }
     }
   }

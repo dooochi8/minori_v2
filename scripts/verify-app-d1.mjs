@@ -1,5 +1,6 @@
-import { optionalInput } from "./cli-input.mjs";
 import path from "node:path";
+
+import { optionalInput } from "./cli-input.mjs";
 
 export const VERIFY_APP_D1_PATH = "/api/__verify-app/d1";
 export const VERIFY_APP_D1_TOKEN_VAR = "VERIFY_APP_D1_TOKEN";
@@ -53,9 +54,9 @@ export function localDevVars({ authSecret, d1Token }) {
   return `AUTH_SECRET=${authSecret}\n${VERIFY_APP_D1_TOKEN_VAR}=${d1Token}\n`;
 }
 
-async function readD1Token(run) {
+function readD1Token(run) {
   const file = path.join(run.stateDirectory, LOCAL_DEV_VARS_FILE);
-  const source = await optionalInput(`run ${run.runId} の D1 の窓口`, file, { kind: "text" });
+  const source = optionalInput(`run ${run.runId} の D1 の窓口`, file, { kind: "text" });
   const prefix = `${VERIFY_APP_D1_TOKEN_VAR}=`;
   const token = source?.split("\n").find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? "";
   if (token === "") throw new Error(`run ${run.runId} の ${file} に D1 のトークンがない（cleanup 済みか、D1 の窓口を持たない古い run）。launch し直す。`);
@@ -63,7 +64,7 @@ async function readD1Token(run) {
 }
 
 export async function executeLocalD1(run, statements, { timeoutMs = VERIFY_APP_D1_TIMEOUT_MS } = {}) {
-  const token = await readD1Token(run);
+  const token = readD1Token(run);
   const response = await fetch(`${run.apiOrigin}${VERIFY_APP_D1_PATH}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", connection: "close" },

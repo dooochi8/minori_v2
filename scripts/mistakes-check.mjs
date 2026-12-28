@@ -164,7 +164,7 @@ export function parseAliases(config) {
   return aliases;
 }
 
-export async function readAliases(file = path.join(repositoryRoot, configFile)) {
+export function readAliases(file = path.join(repositoryRoot, configFile)) {
   return requireInput("harness の設定", file, { kind: "json", parse: parseAliases });
 }
 
@@ -181,8 +181,8 @@ export function repeatedKeys(entries) {
 
 async function main() {
   const file = process.argv[2] ?? path.join(repositoryRoot, ledgerFile);
-  const markdown = await requireInput("指摘の台帳", file, { kind: "text", parse: requireLedgerHeading });
-  const { entries, problems } = checkLedger(markdown, await readAliases(process.argv[3]));
+  const markdown = requireInput("指摘の台帳", file, { kind: "text", parse: requireLedgerHeading });
+  const { entries, problems } = checkLedger(markdown, readAliases(process.argv[3]));
   if (problems.length > 0) {
     console.error(`${path.relative(repositoryRoot, file)} に問題がある:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
     process.exitCode = 1;

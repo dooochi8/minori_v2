@@ -335,6 +335,10 @@
 | 2026-12-23 | HIRANO-736 | silent-none-fallback | verify-app の合成モードの AI 設定とシナリオの解決が、共通の読み取りの結果を found かどうかの真偽で使い、読めないファイルを「ない」と同じに扱った（thermos の保守性担当のレビュー）。optionalInput（ないは null、読めないは失敗）に替えた | 文章のみ: 結果を found かどうかで分ける書き方は、ないと読めないを同じに扱ってよいかが呼び出し元の意味で決まり、静的に見分けられない。ないことだけを許す箇所は optionalInput を使う |
 | 2026-12-23 | HIRANO-736 | forwarded-args-ignored | `pnpm check:harness --prune` の引数が、つないだ最後の新しい検査に渡って黙って無視され、harness-check の --prune・--self-test が pnpm 経由で効かなくなった（thermos のバグ担当のレビュー）。新しい検査は引数を受けると終了コード 2 で止め、直接の実行方法を示す（試験で固定） | 一回限り |
 | 2026-12-23 | HIRANO-736 | input-cap-breaks-large-snapshot | 共通の読み取りの既定の上限 64 MiB が、recovery-reapply・recovery-drill の大きな .sql の写しにもかかり、本番の写しを読めなくした（thermos のバグ担当のレビューで 70 MB を再現）。.sql は上限なしで読み、64 MiB を超える写しの試験を足した | 一回限り |
+| 2026-12-28 | HIRANO-736 | silent-none-fallback | 共通の読み取り自身が、JSON の `null` を「ない」と同じ null で返し、verify-app の `list`・`axe`・`durations` は形の違う result.json・run.json を黙って除いた（thermos のバグ担当のレビュー）。null は読めない入力にし、形を読み取りで確かめる | ルール化 HIRANO-736 |
+| 2026-12-28 | HIRANO-736 | evidence-leaks-input-values | JSON の構文エラーの文をそのまま出し、壊れた入力の中身の一部がエラー文に載った（thermos のバグ担当のレビュー）。行と列だけを出す形にし、中身が出ないことを試験で固定した | 文章のみ: どの値が秘密かは静的に見分けられない。JSON の読み取りは共通の関数に寄せ、壊れた中身5種がエラー文に出ないことを試験で固定した |
+| 2026-12-28 | HIRANO-736 | guard-misses-equivalent-forms | 失敗を空の値にする検査が、条件つきで投げるだけの catch、`.catch(console.error)`、`readInput(x).value ?? []`、代入しないままの existsSync を見逃し、逆に先に `!==` で投げる正しい書き方を落とした（thermos の2担当のレビュー）。旗の組み合わせをやめ、catch の経路をたどる判定に替えた | ルール化 HIRANO-736 |
+| 2026-12-28 | HIRANO-736 | untested-branch | 引数の台帳が `argv.includes("--x")` と import 先の共通の解析の引数を見ず、bootstrap-owner・ops-kpi・verify-app などの34個が台帳にないまま通っていた（thermos の保守性担当のレビュー）。集める場所を広げ、全部に扱いを書いた | ルール化 HIRANO-736 |
 
 ## 集計できていない範囲
 
