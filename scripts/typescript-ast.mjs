@@ -5,12 +5,6 @@ export function parseSource(fileName, sourceText) {
   return ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, kind);
 }
 
-export const SHORT_CIRCUIT_OPERATORS = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-]);
-
 export function calleeName(expression) {
   if (ts.isIdentifier(expression)) return expression.text;
   if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
@@ -58,6 +52,8 @@ export function singleFileChecker(sourceFile) {
   };
   return ts.createProgram({ rootNames: [fileName], options: { allowJs: true, noLib: true, noResolve: true, types: [] }, host }).getTypeChecker();
 }
+
+export const SHORT_CIRCUIT_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 
 export function declarationOf(checker, identifier) {
   const symbol = ts.isShorthandPropertyAssignment(identifier.parent)

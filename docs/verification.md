@@ -22,6 +22,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
 | 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が、取り込み元の `main` で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
 | テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`）、CI result（`scripts/ci-result.mjs`） | 各 suite の skip・todo と読めない出力を失敗にし、CI では件数を job output に書く。CI result ジョブが root・API・DB の件数を、取り込み元の `main` で最後に通った CI が artifact `test-counts` に残した件数と比べ、下回れば失敗する（PR と `main` への push の両方）。下限のファイルは持たない（HIRANO-550、HIRANO-686。2026-12-28 の本人判断で自動の下限に変えた）。手順は下の「テスト件数の下限」 |
+| 変更した分岐の試験 | 導入済み | CI の Changed branches are tested ジョブ（`node scripts/changed-branches.mjs`。`pnpm verify` には含まれない） | main から分かれたあとに変えた行の分岐のうち、root・API・drive のどれかの試験が実際に通った割合が 90% 未満なら失敗する。90% 以上でも、届いていない分岐をログに全部出す。差分にも注釈を付ける（GitHub の上限の10件まで。HIRANO-717）。範囲と限界は下の「変更した分岐の試験」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | 一覧（[development.md](development.md#push-前の検査)）の検査が全部通らないと push できない（HIRANO-513、HIRANO-823） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
@@ -37,6 +38,37 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 - 積み重ねた PR：下の PR を squash でマージした後も、上の PR のコミット一覧には下の PR の元のコミットが残り、その宣言も数える。上の PR は `main` を取り込み直してから宣言を見直す。
 - 読めないとき：GitHub の API を読めなかったときは CI result を失敗にする。一時的な失敗なら CI result のジョブを再実行する。
 - 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
+
+### 変更した分岐の試験
+
+指摘の台帳で30回を超えて記録された `untested-branch`（足した分岐に試験がない）を、機械で止める検査。
+
+- 数え方：試験を `NODE_V8_COVERAGE` 付きで回し（drive は Chromium の網羅率も取る）、`scripts/branch-coverage.mjs` が suite ごとの記録にまとめる。`scripts/changed-branches.mjs` が記録を合わせ、差分の行にある分岐だけを判定する。分岐は `if`（else がないときの偽の側を含む）、`?:`、`&&`・`||`・`??`、`case`、`catch`、くり返しの本体、関数。条件の行を変えたら行き先の全部を、中身の行だけを変えたらその行き先だけを見る。`return` などで早く抜ける `if` のあとの行は、その `if` の偽の側の中身として見る（`else` の側が抜けるときは真の側）。
+- 対象：`apps/api/src`、`packages/*/src`、`apps/client/app`、`scripts/**/*.mjs`。変えていないコードの網羅率は問わない。DB tests は、測ったところほかの suite が届かない分岐に1件も届かなかったので記録しない（2026-12-28）。
+- 落ちたら：一覧の分岐に試験を足すか、いらない分岐なら消す。90% を超えていても、一覧に残った分岐は1件ずつ、試験を足すか、足さない理由を PR に書く。変えた分岐が10件未満なら、1件の漏れで基準を下回る。どうしても試験できない分岐で落ちたら、基準（`MINIMUM_PERCENT`）を下げずに、理由を PR に書いて所有者に判断を仰ぐ。
+- 手元で確かめる：試験を選んで回してよい。同じ場所に suite の名前を変えて記録を足すと合わせて数える。ソースを直したら、必ず `tsc -b` と試験からやり直す（記録は、集計したときのソースと結び付く。ビルド結果が古いことは、分岐の並びが変わったときだけ見つけて止める）。
+
+```bash
+rm -rf .artifacts/branch-coverage && pnpm typegen && pnpm exec tsc -b
+NODE_V8_COVERAGE="$PWD/.artifacts/branch-coverage/raw" node --test tests/changed-branches.test.mjs
+node scripts/branch-coverage.mjs root --raw .artifacts/branch-coverage/raw --out .artifacts/branch-coverage/records
+node scripts/changed-branches.mjs --records .artifacts/branch-coverage/records
+```
+
+- 見ているのは「試験が通ったか」で、「結果を確かめたか」ではない。値を確かめずに通しただけの分岐も届いたと数える。
+- drive の記録：Chromium の Profiler だけを使い、実行したコードの本文は、終わったあとに画面のサーバーから読み直す。Playwright の `page.coverage` はデバッガを動かすため、画面を何度も読み込むシナリオで約3倍の時間がかかった。Chromium は、ふつうは画面を読み込み直すと前の画面の回数を捨てる（RenderDocument）。起動の指定で止め、アプリのコードが届いた画面の読み込みの回数と記録の回数を毎回比べて、足りなければシナリオを失敗にする。起動の指定は Playwright 1.63.0 の `--enable-features` の既定値に足したものなので、Playwright の版を上げるときに見直す。この指定があるのは記録を取るときだけなので、CI の drive だけで落ちる・通るときは、この違いも疑う。画素を1つずつ処理するようなくり返しは、回数を数えるため約2倍遅くなる（ほかのシナリオの差は数秒まで）。Drive scenarios のジョブの上限は、記録を取る分と、Playwright の導入が遅いとき（284 秒かかった例がある）を見込んで 20 分にした。シナリオを回す step の上限は 13 分のまま。
+- 数えないもの：
+  - 分岐：`?.`、`??=`・`||=`・`&&=`、引数と分割代入の既定値、`do…while`、くり返しが0回の側、`default` のない `switch` のどれにも当たらない側、次の `case` に合流する空の `case`（V8 に回数がない）、SQL の条件。
+  - 差分：行を消しただけの変更と、文字列の中も含めて空白だけの変更。
+  - 実行：drive の API サーバー（workerd）が動かしたコード、drive で別ウィンドウに開いた画面。API の分岐は Node で動く API tests が数える。
+- 別のファイルへ移したコードは、変えた行として数える。ファイルごと名前を変えたときは数えない。
+- 届いたと数え過ぎることがある形：
+  - 呼んだ先の例外や終わらない `await`・再開されない `yield` で途中で終わった関数の、`&&`・`||`・`??` の途中の項で決まる側と、else のない `if` の偽の側。V8 は例外で終わった場所を記録しない。`if` のすぐうしろに文があれば、そこまで進んだかを見て、たいていは区別できる。
+  - くり返しの条件と更新式の `&&`・`||`・`??` のうち、本体を `break` や `return` で途中で抜けたとき。
+  - 中に関数を書いた `for (let …;;)` を `return` や `throw` で抜けたときの、くり返しのうしろの `&&`・`||`・`??` の途中の項で決まる側と、else のない `if` の偽の側。
+  - 評価されなかった式の中の `&&`・`||`・`??` の途中の項で決まる側。`o?.f(…)` の引数、使われなかった既定値、`??=` の右の項、前の `case` に当たったあとの `case` の式、クラスのフィールドの計算キー。V8 に回数がない場所なので、外側の回数で数える。
+- 回数の読み方：V8 は、早く抜ける `if` のうしろの範囲を次の `&&` や `?:` で打ち切り、その先は外側の回数を返す。また、中に関数を書いた `for (let …;;)` のうしろでは、続きの回数を余分に数える。そのため、条件の回数はその場所の値を使わず、V8 が数え直した最後の場所（行き先の始まりか、`if`・くり返し・`switch`・`try` のすぐうしろの文）の値を使う。この読み方は、ランダムに作ったプログラムを別に解釈した答えと照合している。
+- c8 を入れない理由：c8 も同じ V8 の記録を読むが、V8 は通った回数が周りと同じ範囲を省くため、c8 の表では「else のない `if` の偽の側に一度も行っていない」ことが分からない。構文木を使う `ast-v8-to-istanbul` は `if` の偽の側を数えるが、`a && b` で `a` がいつも真だったこと、`catch`、くり返しは分岐として数えない。そこで、分岐を TypeScript の構文木から並べ、V8 の回数を当てる形にした。依存は増えていない。
 
 ### 画面のテスト
 
@@ -150,7 +182,7 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 - 観測期間の後の 2026-12-17、#451 の main の CI で `Drive scenarios (1/2)` が `staff-navigation` で止まり、再実行を含め2回13分で打ち切られた（#453 では通過）。#447 で入った応答の `finished()` が、取得の中断で requestfinished が来ないと時間切れなしに待ち続けたのが最も有力な原因で、`requestfinished` を待つ形に直して検査で止めた（HIRANO-761）。その後 CI では、画面が本文を読み終えて使った取得でも Chromium が requestfailed（net::ERR_ABORTED）を出して requestfinished が来ないことがあると分かり（#461 の CI で記録。仕組みは未特定）、完了はナビの `aria-busy="false"` で待つ形に替えて、`waitForEvent("requestfinished")` も検査で止めた（HIRANO-764）。
 - cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じ PR の次の実行が成功している。
 - 再実行で通った実行は 1 回だけ。2026-11-22 の PR #263 で、Actions の利用枠・支払いが原因でジョブが始まらなかったもので、テストの非決定性ではない。
-- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。上限は API tests (n/3) と Drive scenarios が 15 分、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。この表は分割前の1ジョブの値で、2026-12-16 に13分の step 上限を超えたため、所要時間で2つに分けた（Drive scenarios (1/2)・(2/2)）。
+- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。当時の上限は API tests (n/3) と Drive scenarios が 15 分（Drive scenarios は HIRANO-717 で 20 分にした）、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。この表は分割前の1ジョブの値で、2026-12-16 に13分の step 上限を超えたため、所要時間で2つに分けた（Drive scenarios (1/2)・(2/2)）。
 
 | ジョブ | 最短〜中央値〜最長 |
 |---|---|

@@ -25,6 +25,7 @@ function needsWith({ root = 30, api = [10, 10, 10], db = 3 } = {}) {
     "test-api": apiShards(api),
     "test-db": { result: "success", outputs: { db_shard_1: record("db", "1/1", db) } },
     drive: success,
+    "changed-branches": success,
   };
 }
 
@@ -59,7 +60,7 @@ function history(commits) {
 const recorded = [{ name: "test-counts", expired: false }];
 
 test("needs の全部のジョブが成功したときだけ CI result が成功する", () => {
-  const all = { check: success, "test-api": success, "test-db": success, drive: success };
+  const all = { check: success, "test-api": success, "test-db": success, drive: success, "changed-branches": success };
   assert.deepEqual(judgeResult(all), []);
   for (const result of ["failure", "cancelled", "skipped", "neutral", ""]) {
     assert.deepEqual(judgeResult({ ...all, drive: { result } }), [`drive: ${result}`]);

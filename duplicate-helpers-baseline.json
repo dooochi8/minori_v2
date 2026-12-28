@@ -344,6 +344,19 @@
       "apps/api/tests/organization-applications.test.mjs#signIn"
     ],
     [
+      "apps/api/tests/files-durable-retry.test.mjs#routerInput（式）",
+      "apps/api/tests/helpers/hirano475-image-preview.mjs#dispatchBatch（式）",
+      "apps/api/tests/helpers/hirano475-image-scope-browser.mjs#digest",
+      "scripts/sha256.mjs#sha256Hex",
+      "tests/helpers/hirano473-mail-acceptance-recovery.mjs#digest",
+      "tests/helpers/hirano473-mail-acceptance-recovery.mjs#inspectSSR（式）",
+      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash",
+      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash~2",
+      "tests/helpers/hirano474-seisaku-boundary-browser.mjs#モジュール（式）",
+      "tests/helpers/hirano476-illust-scope-regression.mjs#モジュール（式）",
+      "tests/helpers/hirano478-content-http-probe.mjs#rawMeasurement（式）"
+    ],
+    [
       "apps/api/tests/files-durable-retry.test.mjs#signer",
       "apps/api/tests/files-router.test.mjs#signer"
     ],
@@ -381,13 +394,6 @@
     [
       "apps/api/tests/helpers/api-fuzz.mjs#SYNTHETIC_MAIL_ACCEPTANCE",
       "apps/api/tests/no-body-observation.test.mjs#mailAcceptance"
-    ],
-    [
-      "apps/api/tests/helpers/files-synthetic-s3.mjs#sha",
-      "apps/api/tests/helpers/hirano475-image-scope-browser.mjs#digest",
-      "tests/helpers/hirano473-mail-acceptance-recovery.mjs#digest",
-      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash",
-      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash~2"
     ],
     [
       "apps/api/tests/helpers/hirano472-text-preview.mjs#addUser",
@@ -609,10 +615,6 @@
     [
       "scripts/app-store-screenshot-rules.mjs#PNG_SIGNATURE",
       "tests/helpers/png.mjs#signature"
-    ],
-    [
-      "scripts/ci-result.mjs#SUITE_NAME",
-      "scripts/test-floor.mjs#SUITE_NAME"
     ],
     [
       "scripts/copy-orphans.mjs#normalize",
