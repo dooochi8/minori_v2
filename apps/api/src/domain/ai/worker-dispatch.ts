@@ -6,10 +6,11 @@ import {
   LOCAL_DISPATCH_OUTCOMES,
   runLocalAiDispatchWorker,
   type LocalDispatchOutcome,
+  type DispatchProvider,
   type DispatchProviderContext,
 } from "./dispatch-worker.js";
 import type { DispatchFallbackTarget } from "./persistence.js";
-import type { ProviderAdapter } from "./provider.js";
+import type { ProviderTokenUsage } from "./provider.js";
 import { systemClock } from "../../platform/clock.js";
 
 const BATCH_SIZE = 10;
@@ -23,8 +24,8 @@ export interface WorkerAiDispatchOptions {
   readonly database: D1Database;
   readonly bucket?: R2Bucket;
   readonly maxBatches: WorkerAiDispatchBatches;
-  readonly provider: (context: DispatchProviderContext) => ProviderAdapter;
-  readonly providerCost: (context: DispatchProviderContext) => ProviderCostQuote;
+  readonly provider: (context: DispatchProviderContext) => DispatchProvider | Promise<DispatchProvider>;
+  readonly providerCost: (context: DispatchProviderContext, usage?: ProviderTokenUsage) => ProviderCostQuote;
   readonly runnable: (context: DispatchProviderContext) => boolean;
   readonly fallback?: (context: DispatchProviderContext) => DispatchFallbackTarget | null;
 }

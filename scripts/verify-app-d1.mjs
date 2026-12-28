@@ -3,6 +3,7 @@ import path from "node:path";
 
 export const VERIFY_APP_D1_PATH = "/api/__verify-app/d1";
 export const VERIFY_APP_D1_TOKEN_VAR = "VERIFY_APP_D1_TOKEN";
+export const AI_KEY_ENCRYPTION_KEY_VAR = "AI_KEY_ENCRYPTION_KEY_V1";
 export const LOCAL_DEV_VARS_FILE = ".dev.vars.development";
 export const VERIFY_APP_D1_TIMEOUT_MS = 30_000;
 
@@ -50,8 +51,9 @@ export function withVerifyAppD1(worker) {
   };
 }
 
-export function localDevVars({ authSecret, d1Token }) {
-  return `AUTH_SECRET=${authSecret}\n${VERIFY_APP_D1_TOKEN_VAR}=${d1Token}\n`;
+export function localDevVars({ authSecret, d1Token, aiKeyEncryptionKey = null }) {
+  const vars = { AUTH_SECRET: authSecret, [VERIFY_APP_D1_TOKEN_VAR]: d1Token, ...(aiKeyEncryptionKey === null ? {} : { [AI_KEY_ENCRYPTION_KEY_VAR]: aiKeyEncryptionKey }) };
+  return Object.entries(vars).map(([name, value]) => `${name}=${value}\n`).join("");
 }
 
 export async function readD1Token(run) {

@@ -1,4 +1,5 @@
 import {
+  YOUROKU_OUTPUT_SCHEMA,
   parseYourokuInput,
   parseYourokuOutput,
   renderYourokuPrompt,
@@ -40,6 +41,7 @@ export async function executeYouroku(input: {
       attemptNumber: 1,
       input: renderYourokuPrompt(parsed.value),
       maxOutputTokens: YOUROKU_MAX_OUTPUT_TOKENS,
+      outputSchema: YOUROKU_OUTPUT_SCHEMA,
     });
   } catch {
     return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };
