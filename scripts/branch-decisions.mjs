@@ -4,7 +4,7 @@ import { withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const SCRIPT_KINDS = { ".js": ts.ScriptKind.JS, ".mjs": ts.ScriptKind.JS, ".ts": ts.ScriptKind.TS, ".tsx": ts.ScriptKind.TSX };
 const CHAINED_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
-const ASSIGNING_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandEqualsToken, ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.QuestionQuestionEqualsToken]);
+export const MODULE_START = 0;
 const COMPILED_ENUM_ARGUMENT = /^(\w+) \|\| \(\1 = \{\}\)$/u;
 
 function chainedOperator(node) {
@@ -13,7 +13,6 @@ function chainedOperator(node) {
 
 function operandsOf(node) {
   const operator = chainedOperator(node);
-  if (operator === null) return [node.left, node.right];
   const operands = [node.right];
   let left = node.left;
   while (chainedOperator(withoutTransparentWrappers(left)) === operator) {
@@ -93,7 +92,8 @@ export function listDecisions(text, fileName) {
     visit(node.expression, flow);
     visit(node.thenStatement, inside(taken));
     if (node.elseStatement) visit(node.elseStatement, inside(other), next);
-    return leavesBlock(node.thenStatement) ? other : flow.owner;
+    if (leavesBlock(node.thenStatement)) return other;
+    return node.elseStatement && leavesBlock(node.elseStatement) ? taken : flow.owner;
   };
 
   const visitStatements = (statements, entered) => {
@@ -183,7 +183,7 @@ export function listDecisions(text, fileName) {
     if (ts.isBlock(node)) visitStatements(node.statements, flow);
     else if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) visitJsx(node, flow);
     else if (ts.isConditionalExpression(node)) visitConditional(node, flow);
-    else if (chainedOperator(node) !== null || (ts.isBinaryExpression(node) && ASSIGNING_OPERATORS.has(node.operatorToken.kind))) visitLogical(node, flow);
+    else if (chainedOperator(node) !== null) visitLogical(node, flow);
     else if (ts.isCaseOrDefaultClause(node)) visitClause(node, flow);
     else if (ts.isCatchClause(node)) visitCatch(node);
     else if (ts.isDoStatement(node)) visitChildren(node, { ...flow, from: [startOf(node.statement)] });
@@ -193,7 +193,7 @@ export function listDecisions(text, fileName) {
     else visitChildren(node, flow);
     return flow.owner;
   };
-  visitStatements(sourceFile.statements, { owner: null, from: [0] });
+  visitStatements(sourceFile.statements, { owner: null, from: [MODULE_START] });
   return decisions;
 }
 

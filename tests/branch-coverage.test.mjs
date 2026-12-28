@@ -226,6 +226,18 @@ test("早く抜けて飛ばした && のうしろでも、どの種類の文の�
   }
 });
 
+test("ファイルが関数宣言で始まっても、関数の外の分岐をその関数の回数で数えない", (t) => {
+  const place = workspace(t, {
+    "scripts/called.mjs": "function pick() { return true; }\npick();\npick();\nif (pick()) void 1;\nvoid 2;\n",
+    "scripts/idle.mjs": "function idle() {}\nvoid (process.argv.length === 0 && idle());\n",
+  });
+  execute(place, "scripts/called.mjs");
+  execute(place, "scripts/idle.mjs");
+  const collected = collect(place);
+  assert.deepEqual(outcomes(collected, "scripts/called.mjs"), { "1:function:0": true, "4:if:0": true, "4:if:1": false });
+  assert.deepEqual(outcomes(collected, "scripts/idle.mjs"), { "1:function:0": false, "2:&&:0": true, "2:&&:1": false });
+});
+
 test("クラスの初期値と do…while の条件は、それぞれが動いた回数で数える", (t) => {
   const place = workspace(t, { "scripts/box.mjs": "let left = 2;\nclass Box {\n  size = (left -= 1) > 0 && 1;\n}\nvoid [new Box(), new Box()];\nleft = 3;\ndo {\n  left -= 1;\n} while (left > 0 && left < 9);\n" });
   execute(place, "scripts/box.mjs");

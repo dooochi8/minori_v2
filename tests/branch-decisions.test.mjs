@@ -13,7 +13,7 @@ test("分岐の種類ごとに、実行されうる行き先を1つずつ数え�
     ["a && b;", [["&&", "1 && が 1 番目の項で決まるとき", "1 && の最後の項を調べるとき"]]],
     ["a || (b || c);", [["||", "1 || が 1 番目の項で決まるとき", "1 || の最後の項を調べるとき"], ["||", "1 || が 1 番目の項で決まるとき", "1 || の最後の項を調べるとき"]]],
     ["(a ?? b)! ?? c;", [["??", "1 ?? が 1 番目の項で決まるとき", "1 ?? が 2 番目の項で決まるとき", "1 ?? の最後の項を調べるとき"]]],
-    ["a ??= b;", [["??=", "1 ??= が 1 番目の項で決まるとき", "1 ??= の最後の項を調べるとき"]]],
+    ["a ??= b;\na ||= b;\na &&= b;", []],
     ["switch (a) {\n  case 1:\n  case 2:\n    b();\n    break;\n  default:\n    c();\n}", [["case", "3 case 2"], ["case", "6 default"]]],
     ["try { a(); } catch { b(); }", [["catch", "1 catch"]]],
     ["for (const x of a) b();\nwhile (a) b();\nfor (;;) b();\nfor (const k in a) b();", [["loop", "1 くり返しの本体"], ["loop", "2 くり返しの本体"], ["loop", "3 くり返しの本体"], ["loop", "4 くり返しの本体"]]],
@@ -57,6 +57,7 @@ test("早く抜ける if のあとの文は、抜けなかった側のものと�
   assert.deepEqual(selected(text, 5), ["4 else"]);
   assert.deepEqual(selected(text, 7), ["4 else"]);
   assert.deepEqual(selected(text, 11), []);
+  assert.deepEqual(selected("function f() {\n  if (a) {\n    b();\n  } else {\n    return;\n  }\n  c();\n}\n", 7), ["2 if の条件が真のとき"]);
   assert.deepEqual(selected("for (const a of b) {\n  if (c) continue;\n  d();\n}\nswitch (e) {\n  case 1:\n    if (f) break;\n    g();\n}\n", 3, 8), ["2 if の条件が偽のとき（else なし）", "7 if の条件が偽のとき（else なし）"]);
 });
 

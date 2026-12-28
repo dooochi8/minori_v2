@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { listDecisions } from "./branch-decisions.mjs";
+import { MODULE_START, listDecisions } from "./branch-decisions.mjs";
 import { matchDecisions } from "./branch-match.mjs";
 import { CoverageFailure, writeRecord } from "./branch-records.mjs";
 import { parseShardSpec } from "./shard-spec.mjs";
@@ -37,13 +37,18 @@ function smallestContaining(ranges, offset) {
   return smallest;
 }
 
+function moduleCount(functions) {
+  const [root] = functions.map(({ ranges }) => ranges[0]).filter(({ startOffset }) => startOffset === MODULE_START).toSorted((a, b) => spanOf(b) - spanOf(a));
+  return root === undefined ? 0 : root.count;
+}
+
 export function countAt(functions) {
   return (offset) => {
+    if (offset === MODULE_START) return moduleCount(functions);
     let innermost = null;
     for (const { ranges } of functions) {
       const [root] = ranges;
-      const startsHere = root.startOffset === offset && offset !== 0;
-      if (contains(root, offset) && !startsHere && (innermost === null || spanOf(root) <= spanOf(innermost[0]))) innermost = ranges;
+      if (contains(root, offset) && root.startOffset !== offset && (innermost === null || spanOf(root) <= spanOf(innermost[0]))) innermost = ranges;
     }
     return innermost === null ? 0 : smallestContaining(innermost, offset).count;
   };
