@@ -209,6 +209,7 @@ test("JSX のテキストと、子の式に表示する4文字からの文字列
       一覧 </h1>
     <p>試験用</p>
     {a ? "試験用の処理中" : b ?? "試験用の失敗"}
+    {"試験用の左の項" && a}
     {status === "failed" ? <em title="試験用の説明">試験用の終了。</em> : null}
     {format("試験用の引数")}
     {items.map((item) => <li key="list-item">{item}</li>)}

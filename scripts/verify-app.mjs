@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
+import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseDevice } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
@@ -652,7 +653,8 @@ export async function runScenario(name, options) {
   await mkdir(directory, { recursive: true });
 
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const coverage = createDriveCoverage({ directory: process.env.NODE_V8_COVERAGE, name: path.basename(directory), webOrigin: run.webOrigin, root: repositoryRoot });
+  const browser = await chromium.launch(coverage.launchOptions);
   const recorder = createRecorder({ record, directory, viewport });
   const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
   const deviceOptions = device === null ? {} : { deviceScaleFactor: device.deviceScaleFactor, isMobile: device.isMobile, hasTouch: device.hasTouch };
@@ -660,6 +662,7 @@ export async function runScenario(name, options) {
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
+  await coverage.start(page);
   const result = {
     scenario: scenarioName,
     runId: run.runId,
@@ -729,6 +732,7 @@ export async function runScenario(name, options) {
       capture,
       run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, ...d1Helpers, note, options, ...checks }),
     });
+    await coverage.finish();
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);

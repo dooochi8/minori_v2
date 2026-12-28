@@ -1,4 +1,5 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { sha256Hex } from "../../../../scripts/sha256.mjs";
 
 // TEST ONLY: independent Node HMAC oracle, not the signing SDK and not an R2
 // emulator. It accepts only this bounded PUT contract; never contacts an origin.
@@ -23,10 +24,9 @@ export function verifySyntheticPut({ url: rawUrl, method, headers, bytes, now, c
   const query = [...p].map(([key, value]) => [encode(key), encode(value)]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : 1).map((pair) => pair.join("=")).join("&");
   const canonicalHeaders = `content-length:${h.get("content-length")}\ncontent-type:${h.get("content-type")}\nhost:${url.host}\n`;
   const canonical = [method, url.pathname, query, canonicalHeaders, signedHeaders, "UNSIGNED-PAYLOAD"].join("\n");
-  const sha = (text) => createHash("sha256").update(text).digest("hex");
   const hmac = (key, text) => createHmac("sha256", key).update(text).digest();
   let key = hmac(`AWS4${configuration.secretAccessKey}`, date.slice(0, 8));
   for (const part of ["auto", "s3", "aws4_request"]) key = hmac(key, part);
-  const signature = hmac(key, ["AWS4-HMAC-SHA256", date, scope, sha(canonical)].join("\n"));
+  const signature = hmac(key, ["AWS4-HMAC-SHA256", date, scope, sha256Hex(canonical)].join("\n"));
   return timingSafeEqual(signature, Buffer.from(received, "hex")) ? decodeURIComponent(url.pathname.slice(prefix.length)) : null;
 }

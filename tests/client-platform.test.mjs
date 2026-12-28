@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
+import { createContext, runInContext } from "node:vm";
 
+import { IOS_WEBVIEW_BRIDGE_SOURCE } from "../scripts/verify-app-ios-bridge.mjs";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -11,6 +13,7 @@ const { createRoot } = await import("../apps/client/node_modules/react-dom/clien
 const platform = "../apps/client/dist/types/app/platform";
 const { scheduleAfter, waitFor } = await import(`${platform}/scheduler.js`);
 const { browserConnectivity } = await import(`${platform}/network.js`);
+const { isInsideNativeApp } = await import(`${platform}/native-app.js`);
 const { runFrames } = await import(`${platform}/frame-loop.js`);
 const { useLatest } = await import(`${platform}/use-latest.js`);
 const { useBeforeUnloadPrompt } = await import(`${platform}/use-before-unload-prompt.js`);
@@ -550,4 +553,16 @@ test("getSameOriginFileは同一オリジンのパスへ資格情報と中断の
   const result = await getSameOriginFile("/api/v1/files/f1?download=1", controller.signal, async (input, init) => { calls.push({ input, init }); return response; });
   assert.equal(result, response);
   assert.deepEqual(calls, [{ input: "/api/v1/files/f1?download=1", init: { credentials: "same-origin", signal: controller.signal } }]);
+});
+
+test("iOSアプリが差し込むCapacitorの橋があるときだけ、アプリの中だと判定する", () => {
+  const webView = createContext({ Document: class Document {}, HTMLDocument: class HTMLDocument {}, XMLHttpRequest: class XMLHttpRequest {}, document: { addEventListener() {} } });
+  webView.window = webView;
+  runInContext(IOS_WEBVIEW_BRIDGE_SOURCE, webView);
+  assert.equal(typeof webView.Capacitor, "object");
+  assert.equal(isInsideNativeApp(webView), true);
+  for (const Capacitor of [undefined, null, true, "ios", [], {}, { isNativePlatform: true }, { isNativePlatform: () => false }, { isNativePlatform: () => "ios" }]) {
+    assert.equal(isInsideNativeApp({ Capacitor }), false);
+  }
+  assert.equal(isInsideNativeApp(), false);
 });
