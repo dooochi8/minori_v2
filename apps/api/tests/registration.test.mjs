@@ -17,6 +17,7 @@ import {
   trustedAuthRequestSource,
 } from "../dist/auth-rate-limit.js";
 import { startBundledWorker } from "./helpers/bundled-worker.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -268,7 +269,7 @@ test("registration creates only an unverified user and keeps protected routes cl
     postJson("/api/auth/sign-in/email", {
       email: input.email,
       password,
-    }),
+    }, { "cf-connecting-ip": nextSourceAddress() }),
   );
   const unverifiedBody = await unverifiedSignIn.text();
   assert.equal(unverifiedSignIn.status, 403);
@@ -305,7 +306,7 @@ test("registration creates only an unverified user and keeps protected routes cl
     postJson("/api/auth/sign-in/email", {
       email: input.email,
       password,
-    }),
+    }, { "cf-connecting-ip": nextSourceAddress() }),
     undefined,
     fixture.bindings,
   );
@@ -362,7 +363,7 @@ test("registration creates only an unverified user and keeps protected routes cl
     postJson("/api/auth/sign-in/email", {
       email: input.email,
       password,
-    }),
+    }, { "cf-connecting-ip": nextSourceAddress() }),
   );
   assert.equal(verifiedSignIn.status, 200);
   const setCookie = verifiedSignIn.headers.get("set-cookie");
@@ -913,6 +914,10 @@ test("email and trusted source rate limits reject without revealing state or sen
     );
     assert.equal(sourceLimitedRegistration.status, 202);
   }
+  const acceptedFromSource = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM user WHERE email LIKE 'source-%@example.test'")
+    .first();
+  assert.equal(acceptedFromSource.count, AUTH_SOURCE_RATE_LIMIT.limit);
   const sourceLimited = await fixture.app.request(
     postJson(
       "/api/auth/sign-up/email",

@@ -8,7 +8,8 @@ import { TextResultBody } from "../text-result/components.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { CopyLabel } from "../copy-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
-import { createTextEditorTarget, editorDiscardsDraft, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+import { createTextEditorTarget, editorDiscardsDraft, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+export { textEditorUnsaved } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
 export function useTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string | null): TextEditorTarget<F> | null {
@@ -69,21 +70,25 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     setBusy(false); setError(null); setCopyError(null); setCopied(null); setRecord(null); setLeaveSaveNotice(null);
   }
   const latest = useRef<EditorRecord | null>(null);
-  type EditorSession = { target: TextEditorTarget<F>; controller: AbortController; operation: { kind: TextEditorOperation } | null; failed: boolean };
+  type EditorSession = { target: TextEditorTarget<F>; state: TextEditorState<F>; controller: AbortController; operation: { kind: TextEditorOperation } | null; failed: boolean };
   const session = useRef<EditorSession | null>(null);
   const callbacks = useLatest({ onChange, onUnauthorized });
   const seed = useLatest(initialDraft);
   const value = record?.target === target ? record : null;
-  const textDirty = value !== null && textEditorState(target, value.document, value.text).dirty;
+  const textDirty = value !== null && textEditorTextUnsaved(target, value.document, value.text);
   const invalid = value !== null && pendingInvalid(value);
   const dirty = textDirty || invalid;
   function isCurrent(owner: EditorSession) {
     return session.current === owner && !owner.controller.signal.aborted;
   }
+  function notify(owner: EditorSession, state: TextEditorState<F>) {
+    owner.state = state;
+    callbacks.current.onChange?.(state);
+  }
   function publish(owner: EditorSession, next: EditorRecord) {
     if (!isCurrent(owner) || owner.failed) return;
     latest.current = next; setRecord(next);
-    callbacks.current.onChange?.(textEditorState(owner.target, next.document, next.text, owner.operation?.kind ?? null, pendingInvalid(next)));
+    notify(owner, textEditorState(owner.target, next.document, next.text, owner.operation?.kind ?? null, pendingInvalid(next)));
   }
   function report(owner: EditorSession, reason: unknown) {
     if (!isCurrent(owner)) return;
@@ -93,8 +98,8 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       : "unavailable";
     setError({ target: owner.target, message: messages[code] });
     const unsaved = latest.current;
-    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) setUnsavedBeforeReload({ target: owner.target, text: unsaved.text });
-    callbacks.current.onChange?.({ kind: "unavailable", target: owner.target });
+    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorTextUnsaved(owner.target, unsaved.document, unsaved.text)) setUnsavedBeforeReload({ target: owner.target, text: unsaved.text });
+    notify(owner, textEditorUnavailable(owner.state));
     if (editorDiscardsDraft(code)) {
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
     }
@@ -102,10 +107,10 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const { sessionKey } = opened;
   useKeyedLayoutSubscription(sessionKey, (signal) => {
     const openKey = sessionKey;
-    const owner: EditorSession = { target, controller: new AbortController(), operation: null, failed: false };
+    const owner: EditorSession = { target, state: textEditorLoading(target), controller: new AbortController(), operation: null, failed: false };
     session.current = owner; latest.current = null;
     if (takeLeaveSaveFailed(client.scope, artifactId)) setLeaveSaveNotice({ target });
-    callbacks.current.onChange?.({ kind: "loading", target });
+    notify(owner, owner.state);
     const load = async () => {
       try {
         const initialText = textEditorSeed(target, seed.current);
@@ -121,7 +126,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       if (session.current === owner) session.current = null;
       // 画面離脱・対象切替の直前の入力は自動保存の待ち時間内でも保存する。結果は表示できないため最善努力に留める。
       const unsaved = latest.current;
-      if (!owner.failed && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) {
+      if (!owner.failed && unsaved?.target === owner.target && textEditorTextUnsaved(owner.target, unsaved.document, unsaved.text)) {
         void client.save(unsaved.document, unsaved.text, false, crypto.randomUUID()).catch(() => {
           markLeaveSaveFailed(client.scope, owner.target.artifactId);
         });
@@ -147,7 +152,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       let versions = initial.versions;
       let snapshot = initial.snapshot;
       if (kind === "autosave" || kind === "save" || kind === "share") {
-        if (textEditorState(target, document, initial.text).dirty || kind === "save") document = await client.save(document, initial.text, kind === "save", crypto.randomUUID(), signal);
+        if (textEditorTextUnsaved(target, document, initial.text) || kind === "save") document = await client.save(document, initial.text, kind === "save", crypto.randomUUID(), signal);
       }
       if (!currentOperation()) return;
       if (action.kind === "restore") document = await client.restore(document, action.version, crypto.randomUUID(), signal);
@@ -190,7 +195,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const owner = session.current;
     if (owner !== null && isCurrent(owner)) {
       owner.controller.abort(); session.current = null;
-      callbacks.current.onChange?.({ kind: "unavailable", target });
+      notify(owner, textEditorUnavailable(owner.state));
     }
     setAttempt((n) => n + 1);
   }
