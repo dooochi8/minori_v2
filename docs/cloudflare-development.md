@@ -203,22 +203,22 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
 
 **鍵が漏れたか、その疑いがあるとき**は、上の入れ替えをしない。鍵を替えるだけでは、漏れたキーを守れない（[ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)）。規約の第11条は、漏えいを知ったら園へすみやかに知らせると約束している。次の順は手順だけで、演習はまだしていない。
 
-1. 止める：`secret list` に出る `AI_KEY_ENCRYPTION_KEY_` で始まる名前を、`secret delete` ですべて消す。キーの登録と AI の受付は503で止まり、送信前の実行は失敗になる。
-2. 知らせる相手を控える：
+1. 止める：`secret list` に出る `AI_KEY_ENCRYPTION_KEY_` で始まる名前を、`secret delete` ですべて消し、もう一度 `secret list` で0件になったことを見る。キーの登録と AI の受付は503で止まり、まだ送っていない実行は失敗になる。すでに送った実行は最後まで進む。止める前に始まった登録が後から行を書くことがあるので、2分待ってから次へ進む。
+2. 知らせる相手を出す。差し替えか削除をした園も、事業者の側に古いキーが残っていることがあるので、監査の記録（730日）からも拾う：
 
    ```bash
-   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT DISTINCT o.name, c.provider FROM organization_ai_credentials c JOIN organization o ON o.id = c.organization_id ORDER BY o.name, c.provider"
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT o.id, o.name, k.provider, u.email FROM (SELECT organization_id, provider FROM organization_ai_credentials UNION SELECT organization_id, result ->> 'provider' FROM audit_logs WHERE action IN ('ai_key.registered', 'ai_key.replaced', 'ai_key.deleted')) k JOIN organization o ON o.id = k.organization_id LEFT JOIN member m ON m.organization_id = o.id AND m.role = 'owner' LEFT JOIN user u ON u.id = m.user_id ORDER BY o.id, k.provider, u.email"
    ```
 
-3. 出た園の園長すべてに、事業者の画面でそのキーを無効にするよう知らせる。連絡先と園の名前を Git・Linear・チャットに書かない。
-4. 登録済みの行をすべて消し、0件になったことを読み戻す：
+3. 出た園の園長すべてに、事業者の画面で minori に登録したキー（前に使っていたものも）を無効にするよう知らせる。`email` が空の園は、有効な園長がいない。結果は個人情報なので、画面で見るだけにし、ファイル・Git・Linear・チャットに残さない。
+4. 登録済みの行をすべて消し、0件になったことを読み戻す。SQL で消すと監査に残らないので、消した日時と件数だけを Linear に書く：
 
    ```bash
    pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --command "DELETE FROM organization_ai_credentials"
    pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT count(*) AS remaining FROM organization_ai_credentials"
    ```
 
-5. まだ使っていない版の番号で新しい鍵を足す（上の入れ替えの手順1のコマンド）。登録が開くので、園に新しいキーを登録してもらう。
+5. これまでより大きい版の番号で新しい鍵を足す（上の入れ替えの手順1のコマンド）。登録が開くので、園に新しいキーを登録してもらう。
 
 本番では、上の設定の置き換えに加えて `minori-v2-dev` を `minori-v2-prod` に替える。
 

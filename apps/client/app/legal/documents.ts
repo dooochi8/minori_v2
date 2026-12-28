@@ -291,7 +291,7 @@ const PRIVACY: LegalDocumentBody = {
       orderedList(
         `共有していない入力と生成物は、本人だけが見られます。園の${OWNER}・${ADMIN}や運営者には見せません。`,
         `共有したものは、共有するときに選んだ範囲（${SHARE_VISIBILITY_LABELS.organization}、または${SHARE_VISIBILITY_LABELS.administrators}のみ）の人が見られます。`,
-        `園の AI の API キーを登録した人の名前・日時・状態と、園の月の利用額は、${OWNER}・${ADMIN}が見られます。${ROLE_LABELS.member}には、機能が使えるかどうかだけを見せます。登録したキーそのものは、${OWNER}にも見せません。`,
+        `園の AI の API キーを登録した人の名前・日時・状態と、園の月の利用額は、${OWNER}・${ADMIN}が見られます。${ROLE_LABELS.member}には、機能が使えるかどうかと、使えない理由（キーの設定、止める額）を見せます。金額と、登録した人は見せません。登録したキーそのものは、${OWNER}にも見せません。`,
         "運営者が不具合対応のために本文を見る必要がある場合は、本人の許可を得てから、期限を決めて見ます。【要確認：この許可の仕組みはまだ実装されていない】",
       ),
     ),
