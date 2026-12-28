@@ -74,7 +74,7 @@ Claude が受け付けるスキーマの指定は限られる。`claude-output-s
 
 - 公式文書（2026-12-28 に取得）：[Errors](https://platform.claude.com/docs/en/api/errors)、[Rate limits](https://platform.claude.com/docs/en/api/rate-limits)、[Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)、[Messages](https://platform.claude.com/docs/en/api/messages/create)、[Versioning](https://platform.claude.com/docs/en/api/versioning)、[Pricing](https://platform.claude.com/docs/en/about-claude/pricing)。
 - 公式 SDK `@anthropic-ai/sdk` 1.25.0 の型定義（既定の版は同じ 2026-10-21）。作業用の場所に展開し、型検査だけに使った。依存には入れていない。
-  - `claudeRequestBody` の戻り値は、`readonly` を外せば `MessageCreateParamsNonStreaming` に代入できる（SDK の型は書き換えられる配列を求める）。`max_tokens` を抜いた形は型エラーになる。
+  - `claudeRequestBody` の戻り値は、`null`（出力の形を変換できないとき）を除き、`readonly` を外せば `MessageCreateParamsNonStreaming` に代入できる（SDK の型は書き換えられる配列を求める）。`max_tokens` を抜いた形は型エラーになる。
   - 終了理由の型 `StopReason` の8種類のうち、5種類を上の表で扱う。残り（`stop_sequence`・`tool_use`・`pause_turn`）は、使っていない機能のものなので `provider_result_invalid`。
   - 429 の `error_code` を型の一覧（Messages の文書のエラーの一覧と同じ）と照らし、`contract_spend_limit_reached` の分類漏れを見つけて直した。
 
@@ -89,7 +89,7 @@ Claude が受け付けるスキーマの指定は限られる。`claude-output-s
 - 使うモデル、`effort`、思考の余裕（4,096）。
 - 生成にかかる時間。Claude への送信の期限は100秒だが、受付直後の実行は `waitUntil` で動き、Cloudflare が応答から30秒で打ち切る（`docs/recovery.md`）。途中で切れると、事業者側で課金されても結果を失う。30秒に収まらない機能（長い劇など）は、開く前に実行の置き場所（Queues など）か出力の上限を見直す。毎時の定期処理も、1件ずつ最大50件を送るので、時間の上限に収まるかを見る。Gemini の90秒にも同じ問題がある。
 - 実際の応答が上の分類と合うか。Claude の管理画面で、園の契約者に入力と結果が見えないか。
-- 園の設定が原因で毎回 400 になる場合の扱い。今は「入力の誤り」になり、園長に何も出ない。
+- 園の設定が原因で毎回 400 になる場合の扱い。今は「入力の誤り」になり、園長に何も出ない（HIRANO-828）。
   - Claude Opus 5.6 は30日のデータ保存が条件で、保存しない契約の組織では使えない。
   - 1つのワークスペースに限らない、組織全体のキーは、ワークスペースを指定するヘッダーが要る。そのままでは確認も生成も失敗する見込み。
   - 組織が止められている（`organization_on_hold`）、推論の場所の指定が要る（`inference_geo_required`）。

@@ -80,7 +80,8 @@ test("評価は全Fixtureをモックだけで通し、runnableはfalseのまま
     }));
     assert.equal(calls.length, 0, fixture.id);
     assert.equal(watched.calls.length, 1, fixture.id);
-    assert.deepEqual(Object.keys(watched.calls[0]).sort(), ["attemptNumber", "input", "maxOutputTokens", "runId"]);
+    assert.deepEqual(Object.keys(watched.calls[0]).sort(), ["attemptNumber", "input", "maxOutputTokens", "outputSchema", "runId"]);
+    assert.equal(watched.calls[0].outputSchema, null);
     assert.equal(watched.calls[0].input, prompt, fixture.id);
     assert.equal(watched.calls[0].maxOutputTokens, ai.ILLUST_MAX_OUTPUT_TOKENS, fixture.id);
     assert.equal(watched.calls[0].input.includes("imageSize"), false, fixture.id);

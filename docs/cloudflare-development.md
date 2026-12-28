@@ -166,12 +166,13 @@ I='{"providerId":"synthetic","modelId":"gemini-3.1-flash-image","userCreditUnit"
 AI_PUBLISHED_FEATURES=nurie,illust AI_FEATURE_CONFIG="{\"nurie\":$I,\"illust\":$I}" pnpm drive launch --ai-env
 ```
 
-文章の機能を、園が登録した Claude のキーで通すとき（実 API を呼ぶので、費用の承認の後だけ）：
+文章の機能を、園が登録した Claude のキーで動かすときの、機能ごとの設定値の例（実 API を呼ぶので、費用の承認の後だけ）：
 
-```bash
-C='{"providerId":"claude","modelId":"claude-sonnet-5-6","userCreditUnit":"generation_credit","reservedUserCredits":1,"reservedProviderCostJpyMicros":50000000,"userCreditLimit":100,"providerCostJpyMicrosLimit":5000000000}'
-AI_PUBLISHED_FEATURES=mail,geki AI_FEATURE_CONFIG="{\"mail\":$C,\"geki\":$C}" pnpm drive launch --ai-env
+```json
+{"providerId":"claude","modelId":"claude-sonnet-5-6","userCreditUnit":"generation_credit","reservedUserCredits":1,"reservedProviderCostJpyMicros":50000000,"userCreditLimit":100,"providerCostJpyMicrosLimit":5000000000}
 ```
+
+`gemini` と `claude` は、`AI_KEY_ENCRYPTION_KEY_V<版>` のある開発環境で使う。`pnpm drive launch --ai-env` はこの鍵を渡さないので、キーを登録できず、受付は503になる。
 
 `pnpm drive launch --synthetic` も同じ env で起動する。設定は `apps/api/src/transport/ai-runs/worker-runtime.ts` の `syntheticAiWorkerVars()` が Worker の機能表（`WORKER_FEATURES`）の全機能について合成 Provider で作り、入口が差し込むのは確認メールと招待の受信箱（HIRANO-672）と、園の API キーを確かめる AI 事業者の代わり（`scripts/verify-app-ai-keys.mjs`、HIRANO-811）だけ。機能を `WORKER_FEATURES` に足せば（テキストの機能は合成の出力も型で求められる）合成モードにも入る。launch が apps/api を `tsc -b` でビルドしてから dist の設定を読むので、src と dist はずれない（新しく clone した直後は先に `pnpm typegen` が要る）。
 
