@@ -121,6 +121,11 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
       ['function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return error.code === "EACCES" ? none() : fail(error);\n}', [[6, 'error.code === "EACCES" ? none() : fail(error)']]],
       ['function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return cached ?? none();\n}', [[6, "cached ?? none()"]]],
       ['function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return (cleanup(), none());\n}', [[6, "(cleanup(), none())"]]],
+      ['try {\n  return readFileSync(file);\n} catch (error) {\n  return strict && fail(error);\n}', [[3, "strict && fail(error)"]]],
+      ['try {\n  return readFileSync(file);\n} catch (error) {\n  return strict ? void cleanup() : fail(error);\n}', [[3, "strict ? void cleanup() : fail(error)"]]],
+      ['try {\n  return readFileSync(file);\n} catch (error) {\n  while (0) {\n    throw error;\n  }\n}', [[3, "何も返さず続ける"]]],
+      ['outer: for (const file of files) {\n  try {\n    use(readFileSync(file));\n  } catch (error) {\n    for (;;) {\n      if (retry) continue outer;\n      throw error;\n    }\n  }\n}', [[4, "何も返さず続ける"]]],
+      ['function none(depth) {\n  return depth ? none(depth - 1) : null;\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return none(3);\n}', [[6, "none(3)"]]],
       ['try {\n  return readFileSync(file);\n} catch (error) {\n  for (;;) {\n    if (retry) break;\n    throw error;\n  }\n}', [[3, "何も返さず続ける"]]],
       ['try {\n  return readFileSync(file);\n} catch (error) {\n  while (true) {\n    if (retry) return null;\n    wait();\n  }\n}', [[3, "null"]]],
       ['try {\n  return readFileSync(file);\n} catch (error) {\n  while (retry) {\n    throw error;\n  }\n}', [[3, "何も返さず続ける"]]],
@@ -174,6 +179,13 @@ test("読み取りの失敗を空の値・false・0・何もしないに置き�
 
 test("読み取りを包まない catch、投げ直す catch、失敗の終了コードを立てる catch、ないときだけ値を返す catch、値のある結果は通す", () => {
   const good = [
+    'function read(file, times) {\n  try {\n    return readFileSync(file);\n  } catch (error) {\n      return times > 0 ? read(file, times - 1) : fail(error);\n  }\n}',
+    'function read(file, times) {\n  try {\n    return readFileSync(file);\n  } catch (error) {\n      if (times > 0) return read(file, times - 1);\n    throw error;\n  }\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  return error.code !== "ENOENT" && fail(error);\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  return strict ? void reject(error) : fail(error);\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  return (cleanup(), void reject(error));\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  while (1) {\n    if (retry) continue;\n    throw error;\n  }\n}',
+    'try {\n  return readFileSync(file);\n} catch (error) {\n  do {\n    if (retry) continue;\n    throw error;\n  } while (true);\n}',
     'state.loading = true;\ntry {\n  return readFileSync(file);\n} finally {\n  state.loading = false;\n}',
     'let timer = start();\ntry {\n  return readFileSync(file);\n} finally {\n  timer = null;\n  cleanup();\n}',
     'function none() {\n  return [];\n}\ntry {\n  return readFileSync(file);\n} catch (error) {\n  return error.code === "ENOENT" ? none() : fail(error);\n}',

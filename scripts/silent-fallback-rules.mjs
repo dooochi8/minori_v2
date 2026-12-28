@@ -19,6 +19,7 @@ const PRINTING_CALLEE = /(?:^|\.)(?:(?:console|log|logger)\.\w+|std(?:out|err)\.
 const NO_CONSTANTS = Object.freeze({ has: () => false });
 const CONTINUES = "何も返さず続ける";
 const THROUGH = Object.freeze({ how: "through" });
+const RECURSES = Object.freeze({ how: "recurses" });
 const TOLD = Object.freeze({ how: "told" });
 const VALUE = Object.freeze({ how: "value" });
 const NO_ERRORS = Object.freeze({ names: new Set(), locals: new Set() });
@@ -29,7 +30,8 @@ const isAnyAssignment = (node) => operatorOf(node) >= ts.SyntaxKind.FirstAssignm
 const isThrough = ({ how }) => how === "through";
 const isLoopExit = ({ how }) => how === "break" || how === "continue";
 const isTrue = (node) => node.kind === ts.SyntaxKind.TrueKeyword;
-const isEndless = (node) => (ts.isForStatement(node) && (node.condition === undefined || isTrue(node.condition))) || ((ts.isWhileStatement(node) || ts.isDoStatement(node)) && isTrue(node.expression));
+const isAlways = (node) => isTrue(node) || (ts.isNumericLiteral(node) && Number(node.text) !== 0);
+const isEndless = (node) => (ts.isForStatement(node) && (node.condition === undefined || isAlways(node.condition))) || ((ts.isWhileStatement(node) || ts.isDoStatement(node)) && isAlways(node.expression));
 const opposite = (side) => (side === "then" ? "else" : side === "else" ? "then" : null);
 
 function unwrap(node) {
@@ -251,7 +253,7 @@ function pathEndings(source, { functions, keyOf }, missingSide, constants) {
   const isPrintingCall = (node) => ts.isCallExpression(node) && !functions.has(keyOf(node.expression)) && isPrinting(node.expression);
 
   function functionEndings(fn, receivesError) {
-    if (entered.has(fn)) return [THROUGH];
+    if (entered.has(fn)) return [RECURSES];
     entered.add(fn);
     const scope = errorScope(fn.body, receivesError ? fn.parameters : []);
     const endings = ts.isBlock(fn.body) ? endingsOf(fn.body.statements, scope) : tells(fn.body, scope) ? [TOLD] : returnEndings(fn.body, scope);
@@ -287,6 +289,8 @@ function pathEndings(source, { functions, keyOf }, missingSide, constants) {
       const missing = missingSide(node.condition);
       return (missing !== "then" && returnsEmpty(unwrap(node.whenTrue), scope)) || (missing !== "else" && returnsEmpty(unwrap(node.whenFalse), scope));
     }
+    if (ts.isVoidExpression(node)) return !tells(node, scope);
+    if (operatorOf(node) === ts.SyntaxKind.AmpersandAmpersandToken && missingSide(node.left) !== "else") return true;
     if (SHORT_CIRCUIT_OPERATORS.has(operatorOf(node))) return returnsEmpty(unwrap(node.right), scope);
     if (operatorOf(node) === ts.SyntaxKind.CommaToken) return !tells(node.left, scope) && returnsEmpty(unwrap(node.right), scope);
     return isEmptyValue(node, constants) || (localCallEndings(node, scope)?.some(({ how }) => how === "empty" || how === "through") ?? false);
@@ -332,7 +336,7 @@ function pathEndings(source, { functions, keyOf }, missingSide, constants) {
     if (ts.isThrowStatement(node)) return [TOLD];
     if (ts.isReturnStatement(node)) return returnEndings(node.expression, scope);
     if (ts.isBreakStatement(node)) return [{ how: "break" }];
-    if (ts.isContinueStatement(node)) return [{ how: "continue" }];
+    if (ts.isContinueStatement(node)) return [{ how: "continue", isOuter: node.label !== undefined }];
     if (ts.isTryStatement(node)) return tryEndings(node, scope);
     if (ts.isSwitchStatement(node)) return switchEndings(node, scope);
     if (ts.isExpressionStatement(node)) return [tells(node.expression, scope) ? TOLD : THROUGH];
@@ -344,7 +348,7 @@ function pathEndings(source, { functions, keyOf }, missingSide, constants) {
     }
     if (!ts.isIterationStatement(node, false)) return [THROUGH];
     const inside = statementEndings(node.statement, scope);
-    if (isEndless(node)) return leavingLoop(inside.filter(({ how }) => how !== "through" && how !== "continue"));
+    if (isEndless(node)) return leavingLoop(inside.filter(({ how, isOuter }) => how !== "through" && (how !== "continue" || isOuter)));
     const entersOnce = ts.isDoStatement(node) || (ts.isForOfStatement(node) && mentions(node.expression, scope.names));
     return entersOnce ? leavingLoop(inside) : [...leavingLoop(inside), THROUGH];
   }
