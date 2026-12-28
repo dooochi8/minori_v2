@@ -12,8 +12,10 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | drive の判定0回の step | 導入済み | `pnpm drive run`・`pnpm drive:ci`（`scripts/drive-checks.mjs`、試験は `tests/drive-checks.test.mjs`） | step の前（前の step と最後の操作の後）に判定（`expect`・`expectNoProblems`・成功した `waitFor`・`waitForURL`・`waitForFunction`）が1つもなければ、そのシナリオを step 名つきで失敗にする。条件分岐や0件の繰り返しで飛ばされた判定、操作より前に始めた待ち、別のページの Locator の待ちは数えない。判定の中身が空振りしないかは見ない（HIRANO-707） |
 | 真偽値の useRef の目印 | 導入済み | `pnpm test:root`（`scripts/stale-intent-flag.mjs`、試験は `tests/stale-intent-flag.test.mjs`） | `apps/`・`packages/` の `.ts`・`.tsx` で、`useRef(true)`・`useRef(false)` の目印を初期値と逆のリテラルにする書き込み（`=`・`||=`・`&&=`・`??=`、添字 `["current"]`、`const alias = ref` の別名を含む）を見つけ、次のどれでもなければ失敗にする。変えた文の直後（間に置けるのは目印の書き込みだけ）が try/finally、書き込みが try か catch のブロックの中（入れ子の関数・getter などの中は除く）にあり、その finally で戻す。直後の文（式文・`void`・`await`・`return`）が `.finally(…)` の呼び出しで、そのコールバックで戻す（名前で照合し、Promise かどうかは見ない）。`useEffect`・`useLayoutEffect`・`useInsertionEffect` の本体の直下で変え、本体のすべての return が戻す cleanup を返し、最後の文がその return である。どの場合も、戻す文は `=` で初期値を書くもので、その前に置けるのは `=` による目印の書き込みだけ（ほかの呼び出しや条件付きの return が先にあれば失敗）。照合は宣言（symbol）単位。後で使う意図の目印（mail の `revealNoticeAfterRequest` 2件、home の `focusAfterRetry` 1件）は試験の許容に件数で固定し、増やさない。値がリテラルでない書き込み、ref を別の関数に渡して書く形、`Object.assign`・`Reflect.set`、useState の印は見ない（HIRANO-708） |
 | API の拒否を status だけで扱う分岐 | 導入済み | `pnpm test:root`（`scripts/status-only-error-mapping.mjs`、試験は `tests/status-only-error-mapping.test.mjs`） | `apps/client/app` の `.ts`・`.tsx`（試験を除く）で、403・409・429 を本文の code を見ずに画面の扱いに対応づける形を失敗にする。API はこの3つを複数の code で返すため（同意の門の後ろに登録した `/api/v1` の 403 は `CONSENT_REQUIRED`、受付の 403 は `AI_FEATURE_SUSPENDED`・`EXTERNAL_AI_CONSENT_REQUIRED` など）。status は `.status`・`["status"]`・`status` という名前・`const`／`let` の初期値の別名・分割代入の改名（引数を含む）・`Number(…)`、数値はリテラルか `const` の定数で見る。判断として見るのは、`===`・`==`（左右どちらでも、論理和でつないでもよい）の真の側、`!==`・`!=`・`!(…)` の偽の側（`?:` の偽、`if` の else、then が return か throw で抜ける `if` の後ろの文）、配列・`new Set` の `includes`・`has`、`switch` の `case`（中身のない case から流れ込む先を含む）。表は、status を鍵にした表（`{ 403: … }`・`new Map([[403, …]])`。値が code を鍵にした表なら通す）、配列の中の `{ status: 403 }` で `code` がないか null の行、`find`・`filter`・`some`・`every` などで status 同士だけを比べる引き方（#432 の修正前の形）を見る。次のどれかなら通す。判断の側で code を比較・添字・`switch` に使うか、名前に code・state・rejection を含む関数に渡す（code は `code`・`…Code` という名前の値、`.code`・`.state`、名前に rejection を含む関数の呼び出し）。判断の側の値そのものが code を読む式である。その status に結び付いた code（`status === 403 ? await readRejectionCode(…) : null` の値か、条件で同じ status も見ている code）の条件の `?:`・`if` の else 側か、同じ関数の前の `if` の条件にそれがある。`&&` の左で code を比べている。結び付かない code の判定、読んだだけ・オブジェクトに入れただけ・ほかの関数に渡しただけの code、code の定数だけの比較は数えない。判断の側にある無関係な code の比較（`if (other.code === …)`）は通してしまう。401・404 などほかの status、`!response.ok` やほかの status の `!==` による受け皿（HIRANO-629 の修正前の形）、status を判定する関数（`isForbidden(r)`）、代入で後から入れた status、オブジェクトや enum の定数、取り込んだ表を `[response.status]` で引く形、`indexOf`・`Object.fromEntries`・`Map#set`、関数を参照で渡す `find` は見ない。code で分けた後の残りを status で受ける形は通すので、その API がその status で返す code を受け皿に寄せてよいかは確かめない。既存の18か所は、API がその status で返す code を確かめた理由と件数を試験の `REVIEWED_STATUS_ONLY` に固定し、増やさない。うち `CONSENT_REQUIRED` を権限の拒否に寄せている8か所と、残りの 403 を受け皿で受ける3か所は HIRANO-790 で直す（HIRANO-748） |
+| スキルが写したコマンド | 導入済み | `pnpm test:root`（`scripts/skill-command-copies.mjs`、試験は `tests/skill-command-copies.test.mjs`） | スキル（`.agents/skills`・`.cursor/skills` の `.md`）にある数値つきの設定が、同じコマンドの同じ設定としてほかの文書にもあれば、値が同じでも失敗にする。直し方は、正本を1つに決めてもう一方をリンクにする。見る設定は、`FUZZ_RUNS` のように `_` を含む環境変数（名前だけで比べる）と、リポジトリのスクリプト（`scripts/`・`apps/`・`packages/`・`poc/`・`.agents/` のファイルを直接か `node`・`python3`・`bash`・`sh` で呼ぶ形と、それに1段で開ける `package.json` の別名）の引数。コマンドは、スクリプトのパスとすぐ後ろの語（`run explore/ui-random-walk` など）で比べる。同じ行の後ろに離れて書いた引数（「`pnpm fuzz:api` を `--runs <回数>` で」の形）は、間が日本語と記号だけなら、別の話題の引数でも直前のコマンドのものとして読む。間に英数字の語があれば、別のコマンドが始まったと見なして読まない。過去の記録（`docs/harness/mistakes.md` と `docs/verification/`）は正本に数えない。見ないもの：スキル同士・文書同士の写し、数値でない値（`CI=true`、`--role owner`）、名前のない数、`gh`・`git`・`wrangler`・`npx`・`node --test`・`pnpm --filter` の引数、コマンドと別の行や表の列に置いた引数、文中の数（「30歩」。値を取らない引数のすぐ後ろにあると値と読む）、半角の引用符・角括弧・コロンに接した書き方、空白なしの `|` でつないだ値、英文やほかのコマンドに続く `scripts/…` の直接の呼び出し、値を取る `node` の引数の後ろのスクリプト、YAML の `名前: 値`、`.json` の例、文書の数とスクリプトの定数の一致（止める条件の数は `tests/fuzz-release.test.mjs` が `fuzzing.md` と照合する）。シナリオ名などの語は引数より前に書いたものだけを読むので、引数を先に書くと、別のシナリオと区別せず、同じシナリオの写しも見つけない（HIRANO-727） |
+| 共有の補助関数の書き直し | 導入済み | `pnpm test:root`（`scripts/duplicate-helpers.mjs`、試験は `tests/duplicate-helpers.test.mjs`） | `apps/`・`packages/`・`scripts/`・`tests/helpers/` で、名前だけを変えて同じ処理をもう1つ書いた関数・モジュールの定数・正規表現を失敗にし、使うべき関数の場所と名前か、まとめる置き場所を出す。書いた場所から import できる1式の補助関数があれば、同じ式の書き直しも見つける。引数や変数の名前、型注釈、`export`、矢印と宣言の違いは無視し、演算子・プロパティ名・リテラル・組み込みや外部の関数の違いは別の処理とみなす。大きい関数では、このリポジトリの定数や関数を指す名前の違いも無視し、「参照先だけが違う」と違う名前を並べて、引数にしてまとめるよう出す。アプリのコードと、試験・スクリプトは別々に比べる（試験の期待値を実装から独立に保つため）。今ある重複は [duplicate-helpers-baseline.json](../duplicate-helpers-baseline.json) に載せた。重複を直した、写しを移動・改名した、共有の補助関数を新しく作ったときは、`node scripts/duplicate-helpers.mjs --sync` で一覧をそろえる。新しく共有した補助関数に置き換えられる前からの写しは、止めずに名前を出す（式の写しが前からあったかは、`origin/main` との分岐点の同じ関数で見る）。ファイル名と関数名の両方を変えた写しと、写しの式を含むファイルの移動と同じ PR で補助関数を共有した場合は、新しい写しとして止まる。共有すべきでない理由があるときだけ、理由を PR に書いて一覧に手で足し、足した行を人がレビューする。見つからないもの：文の並びや分け方を変えた書き直し、関数の一部だけの写し、SQL と TypeScript に分かれた同じ判定、短い関数と短い正規表現、参照先の名前が違う小さい関数、文字列や数値だけの定数、関数の中の定数と正規表現、`import.meta` を使う定数、分割代入や既定値つきの引数を持つ補助関数と同じ式、クラスのメソッド、無名のコールバック、型宣言と生成物のファイル、ルートの `tests/*.test.mjs`。これらはレビューで見る（HIRANO-729） |
 | ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 28 rules caught their bad examples and spared their good ones |
-| 画面文言の変更の取り残し | 導入済み | `pnpm check:copy-orphans`（`node scripts/copy-orphans.mjs`。`pnpm verify` に含まれる。CI では走らない） | main との分岐点から変わった `apps/client/**/*.tsx` で消えた画面文言が `.agents/skills/verify/`・`docs/`・`tests/` に残ると、ファイルと行を出して失敗する。#373 で drive シナリオ4本に旧文言が残った事例を試験で再現した（`tests/copy-orphans.test.mjs`）。手順は下の「画面文言の取り残し」 |
+| 画面文言の変更の取り残し | 導入済み | `pnpm check:copy-orphans`（`node scripts/copy-orphans.mjs`）。`pnpm verify` のほか、`tests/copy-orphans.test.mjs` が実際のブランチの差分に当てるので、CI の Root tests でも走る | main との分岐点から消えた画面文言が `.agents/skills/verify/`・`docs/`・`tests/` に残ると、ファイルと行を出して失敗する。実際に起きた #373（drive シナリオ4本）と HIRANO-656（手順書の一部だけの一致）を試験で再現した。手順は下の「画面文言の取り残し」 |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
@@ -52,13 +54,29 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 ### 画面文言の取り残し
 
-`scripts/copy-orphans.mjs` は、`origin/main` との分岐点と作業ツリー（コミット前の変更を含む）を比べ、変わった `apps/client/**/*.tsx` の分岐点の版から画面文言を取り出す。画面文言は、JSX のテキストと、要素の子の式で表示する文字列（条件式の枝、`&&`・`||`・`??` の右辺）で、空白を詰めて4文字以上のもの。そのうち、空白を詰めた今の `apps/client/**/*.{ts,tsx}` のどこにも部分文字列として無い文言を、`.agents/skills/verify/`・`docs/`・`tests/` の追跡中と未追跡（ignore を除く）のファイルから行ごとに探す。`.ts` の定数へ移しただけの文言は消えた扱いにしない。
+`scripts/copy-orphans.mjs` は、`origin/main` との分岐点と作業ツリー（コミット前の変更を含む）を比べ、分岐点の版にあって今のどこにも表示されない文言を、追跡中と未追跡（ignore を除く）のファイルから行ごとに探す。どちらも空白を詰めて比べ、4文字以上のものだけを扱う。
 
-- 見つかったら「古い文言『X』が path:line に残っています。新しい文言に直してください」と出して失敗する。シナリオの待ち合わせ、検証レシピ、試験の期待値を新しい文言に直す。
-- 旧文言を記録として残す文書は探さない：`docs/harness/mistakes.md`、`docs/verification/`、`docs/requirements/v0.6/`、`docs/requirements/` の `*change-log*`。
-- 数えない書き方：属性の値（`aria-label`・`placeholder` など）、埋め込みのあるテンプレート文字列、定数を `{LABEL}` で表示する書き方、比較や関数の引数の文字列。JSX の実体参照（`&nbsp;` など）は表示の文字に戻さない。
-- 見逃す場合：新しい文言や別の箇所の文字列が旧文言を部分文字列として含むとき、正規表現で記号をエスケープした箇所、文言を分割して書いた箇所。
+| 探す場所 | 消えた文言の取り出し元 | 当たる条件 |
+|---|---|---|
+| `.agents/skills/verify/`（シナリオと手順書） | `apps/client`・`apps/api/src`・`packages/*/src` の日本語を含むすべての文字列（属性・定数・テンプレートを含む）と、下の行の文言 | 旧文言の全文か、全文を句読点・括弧・引用符で区切った語句が行にある。または、行の中でかぎ括弧・丸括弧（`.mjs` では引用符と正規表現の `/` も）に囲まれた文字列が、旧文言の一部だった |
+| `docs/`・`tests/` | `apps/client/**/*.tsx` の JSX のテキストと、要素の子の式で表示する文字列（条件式の枝、`&&`・`||`・`??` の右辺） | 旧文言の全文が行にある |
+
+- 見つかったら「古い文言『X』が path:line に残っています。新しい文言に直してください」と出して失敗する。シナリオの待ち合わせ、step の名前、検証レシピ、試験の期待値を新しい文言に直す。
+- 次の行は直さず、`scripts/copy-orphans.kept.json` に `file`・`text`・`line`（行の本文。前後の空白は除く）・`reason` を書いて残せる：旧文言が画面に出ないことを確かめる行（`!text.includes("旧文言")` など）、画面側の文言を消しても API が同じ文言を返して表示し続ける行、前からある文字列だけで組み立て直して表示が変わらない行。効くのは書いたファイルの同じ本文の行だけで、行を書き換えるか消すと、項目を直すまで失敗する。
+- 分岐点の `scripts/copy-orphans.kept.json` に既にある項目は、今回の変更には効かない。main に入った後の項目は不要なので、次の PR から消してよい。同じ行をもう一度残すときは `reason` を今回の理由に書き直す。
+- 別のファイルや `.ts` の定数へ移した文言は、消えた扱いにしない。部品や定数へ分けて組み立てる形に変えた文言も同じで、日本語を含む今の2文字以上の文字列をつなぐと元の文言になり、そのうち1つ以上が分岐点のソースのどこにもなかったときに限る。
+- `apps/client`・`packages` から消えた文言は、API に同じ文字列が残っていても消えたとみなす。
+- 旧文言を記録として残す文書は探さない：`docs/harness/mistakes.md`、`docs/verification/`、`docs/requirements/v0.6/`、`docs/requirements/` の `*change-log*`、`LICENSE*`。
 - `origin/main` が無いなど git が失敗したときは、理由と `git fetch origin main` の案内を出して失敗する。
+
+次の直し漏らしは見つからない。
+
+- 旧文言と同じ文字列が、今のソースのどこかに残っている。新しい文言が旧文言を含むとき、別の画面の文言・AI への指示文・ソースのコメントが同じ言葉を使うときが当たる。
+- 手順書が旧文言を言い換えて書いている、行をまたいで書いている、または、かぎ括弧・丸括弧で囲まずに一部だけを書いている。
+- シナリオの正規表現に `.*`・`(…)?`・`[…]` などがあるか、テンプレートに埋め込みがあり、旧文言の全文とも、句読点・括弧・引用符で区切った語句とも一致しない。
+- 旧文言が3文字以下。正規表現の中のエスケープ（`\?` など）や JSX の実体参照（`&amp;` など）で全文が一致せず、記号で区切ると4文字以上の語句が残らないときも同じ。
+- 文言は同じまま、画面の動きだけを変えた（#389 の2件）。
+- main に入った後。比べるのは分岐点からの差分だけなので、取り残したままマージすると次の PR では出ない。
 
 ## 段階2：検証
 

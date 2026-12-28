@@ -10,6 +10,7 @@ import { createAccountDeletionRouter } from "../dist/transport/account-deletion/
 import { createTextDocumentsRouter } from "../dist/transport/content/router.js";
 import { readBoundedBody } from "../dist/transport/request-body.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const ORIGIN = "http://minori.test";
 const SECRET = "test-only-auth-secret-with-at-least-32-characters";
@@ -19,7 +20,7 @@ const NOW = Date.parse("2026-12-16T00:00:00.000Z");
 const RESULT_TEXT = JSON.stringify({ subject: "お知らせ", body: "園児の名前を含む本文" });
 
 function request(path, { body, cookie, key, method = body ? "POST" : "GET" } = {}) {
-  const headers = new Headers({ origin: ORIGIN });
+  const headers = new Headers({ origin: ORIGIN, "cf-connecting-ip": nextSourceAddress() });
   if (body) headers.set("content-type", "application/json");
   if (cookie) headers.set("cookie", cookie);
   if (key) headers.set("idempotency-key", key);

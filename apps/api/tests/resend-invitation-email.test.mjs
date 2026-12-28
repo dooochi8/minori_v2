@@ -11,6 +11,7 @@ import {
   createResendInvitationEmailSender,
 } from "../dist/resend-email.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const trustedOrigin = "http://localhost:5173";
@@ -214,7 +215,7 @@ async function createFixture(t, overrides = {}) {
     assert.equal(verified.status, 200);
     const response = await worker.fetch(new Request(`${origin}/api/auth/sign-in/email`, {
       method: "POST",
-      headers: { origin, "content-type": "application/json" },
+      headers: { origin, "content-type": "application/json", "cf-connecting-ip": nextSourceAddress() },
       body: JSON.stringify({ email, password }),
     }), configuredBindings, workerContext);
     assert.equal(response.status, 200);
