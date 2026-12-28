@@ -7,8 +7,10 @@ const CONVERTED_KEYWORDS = ["properties", "items", "minItems"];
 const CHECKED_BY_FEATURE_KEYWORDS = ["$schema", "$id", "minLength", "maxLength", "minimum", "maximum", "maxItems"];
 const KNOWN_KEYWORDS = new Set([...COPIED_KEYWORDS, ...CONVERTED_KEYWORDS, ...CHECKED_BY_FEATURE_KEYWORDS]);
 
+class UnsupportedOutputSchema extends Error {}
+
 function convert(schema: unknown): JsonSchema {
-  if (!isRecord(schema) || Object.keys(schema).some((keyword) => !KNOWN_KEYWORDS.has(keyword))) throw new Error("invalid_claude_output_schema");
+  if (!isRecord(schema) || Object.keys(schema).some((keyword) => !KNOWN_KEYWORDS.has(keyword))) throw new UnsupportedOutputSchema();
   const converted: Record<string, unknown> = {};
   for (const keyword of COPIED_KEYWORDS) {
     if (schema[keyword] !== undefined) converted[keyword] = schema[keyword];
@@ -21,6 +23,11 @@ function convert(schema: unknown): JsonSchema {
   return converted;
 }
 
-export function claudeOutputSchema(schema: JsonSchema): JsonSchema {
-  return convert(schema);
+export function claudeOutputSchema(schema: JsonSchema): JsonSchema | null {
+  try {
+    return convert(schema);
+  } catch (error) {
+    if (error instanceof UnsupportedOutputSchema) return null;
+    throw error;
+  }
 }

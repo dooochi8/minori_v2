@@ -2,20 +2,17 @@ import { isRecord } from "@minori/contracts";
 
 import { anthropicHeaders } from "../ai-keys/anthropic-api.js";
 import type { ProviderApiKey } from "../ai-keys/encryption.js";
-import type { ProviderFetch } from "../ai-keys/provider-confirmation.js";
 import { CLAUDE_TEXT_POLICY, claudeMaxTokens, isClaudeModelId } from "./claude-models.js";
 import { claudeOutputSchema } from "./claude-output-schema.js";
 import {
   BUSY_PROVIDER, REQUEST_NOT_SENT, exchangeWithProvider, isProviderConnection, isSendableRequest, readProviderError, rejectedRequest, unknownResult,
-  unreadFailure, withoutBody,
+  unreadFailure, withoutBody, type ProviderConnection,
 } from "./provider-http.js";
 import type { JsonSchema, ProviderAdapter, ProviderRequest, ProviderResult, ProviderTokenUsage } from "./provider.js";
 
-export interface ClaudeTextAdapterOptions {
+export interface ClaudeTextAdapterOptions extends ProviderConnection {
   readonly apiKey: ProviderApiKey;
   readonly modelId: string;
-  readonly fetch: ProviderFetch;
-  readonly timeoutMs: number;
 }
 
 export interface ClaudeRequestBody {
@@ -34,14 +31,16 @@ const OWN_SPEND_LIMIT_MESSAGES = ["You have reached your specified API usage lim
 const MONTHLY_SPEND_LIMIT_CODES: readonly unknown[] = ["enforced_spend_limit_reached", "contract_spend_limit_reached"];
 const IGNORED_BLOCKS = new Set(["thinking", "redacted_thinking"]);
 
-export function claudeRequestBody(modelId: string, request: ProviderRequest): ClaudeRequestBody {
+export function claudeRequestBody(modelId: string, request: ProviderRequest): ClaudeRequestBody | null {
+  const schema = request.outputSchema === null ? undefined : claudeOutputSchema(request.outputSchema);
+  if (schema === null) return null;
   return {
     model: modelId,
     max_tokens: claudeMaxTokens(request.maxOutputTokens),
     service_tier: "standard_only",
     output_config: {
       effort: CLAUDE_TEXT_POLICY.effort,
-      ...(request.outputSchema === undefined ? {} : { format: { type: "json_schema", schema: claudeOutputSchema(request.outputSchema) } }),
+      ...(schema === undefined ? {} : { format: { type: "json_schema", schema } }),
     },
     messages: [{ role: "user", content: request.input }],
   };
@@ -123,10 +122,12 @@ export function createClaudeTextAdapter(options: ClaudeTextAdapterOptions): Prov
     capabilities: new Set(["text", "structured_output"]),
     async execute(request, signal) {
       if (!isSendableRequest(request, CLAUDE_TEXT_POLICY.maxPromptBytes)) return REQUEST_NOT_SENT;
+      const body = claudeRequestBody(modelId, request);
+      if (body === null) return REQUEST_NOT_SENT;
       return exchangeWithProvider(options, {
         url: "https://api.anthropic.com/v1/messages",
-        headers: anthropicHeaders(apiKey),
-        body: claudeRequestBody(modelId, request),
+        headers: () => anthropicHeaders(apiKey),
+        body,
         maxResponseBytes: MAX_RESPONSE_BYTES,
         requestId: { header: "request-id" },
         decode: decodeMessage,

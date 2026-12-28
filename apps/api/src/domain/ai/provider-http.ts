@@ -14,7 +14,7 @@ export interface ProviderConnection {
 
 export interface ProviderExchange {
   readonly url: string;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: () => Readonly<Record<string, string>>;
   readonly body: unknown;
   readonly maxResponseBytes: number;
   readonly requestId: { readonly header: string } | { readonly bodyField: string };
@@ -150,7 +150,7 @@ export async function exchangeWithProvider(connection: ProviderConnection, excha
     try {
       const response = await send(exchange.url, {
         method: "POST",
-        headers: { "content-type": "application/json", ...exchange.headers },
+        headers: { "content-type": "application/json", ...exchange.headers() },
         redirect: "manual",
         signal: controller.signal,
         body: JSON.stringify(exchange.body),

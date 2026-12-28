@@ -489,7 +489,7 @@ async function executeAndFinalize(execution: ClaimedExecution): Promise<LocalDis
         if (cancel !== undefined) controller.signal.removeEventListener("abort", cancel);
       }
     } else {
-      result = await provider.execute({ runId: invocationRun.id, attemptNumber: claim.attempt.attemptNumber, input: durableInput.inputJson, maxOutputTokens: options.maxOutputTokens }, options.signal);
+      result = await provider.execute({ runId: invocationRun.id, attemptNumber: claim.attempt.attemptNumber, input: durableInput.inputJson, maxOutputTokens: options.maxOutputTokens, outputSchema: null }, options.signal);
     }
   } catch {
     return markUnknownAfterProvider(repository, claim, options, null, "provider_execution_state_unknown");

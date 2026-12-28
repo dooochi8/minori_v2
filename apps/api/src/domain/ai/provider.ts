@@ -101,7 +101,7 @@ export interface ProviderRequest {
   readonly attemptNumber: 1 | 2;
   readonly input: string;
   readonly maxOutputTokens: number;
-  readonly outputSchema?: JsonSchema;
+  readonly outputSchema: JsonSchema | null;
 }
 
 export interface ProviderAdapter {

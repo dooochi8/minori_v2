@@ -63,7 +63,7 @@ export function createGeminiGenerateContent(
       };
       return exchangeWithProvider(connection, {
         url: `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
-        headers: { "x-goog-api-key": apiKey.revealForProviderRequest() },
+        headers: () => ({ "x-goog-api-key": apiKey.revealForProviderRequest() }),
         body,
         maxResponseBytes: limits.maxResponseBytes,
         requestId: { bodyField: "responseId" },

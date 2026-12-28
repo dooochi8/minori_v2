@@ -23,7 +23,7 @@ after(() => {
 const API_KEY = "synthetic-claude-secret";
 const MODEL = "claude-sonnet-5-6";
 const options = { apiKey: new ProviderApiKey(API_KEY), modelId: MODEL, timeoutMs: 30_000 };
-const request = { runId: "run-claude-synthetic", attemptNumber: 1, input: "合成の依頼文", maxOutputTokens: 1024 };
+const request = { runId: "run-claude-synthetic", attemptNumber: 1, input: "合成の依頼文", maxOutputTokens: 1024, outputSchema: null };
 const USAGE = {
   input_tokens: 120, output_tokens: 45, cache_creation: null, cache_creation_input_tokens: 0, cache_read_input_tokens: 0,
   inference_geo: "global", output_tokens_details: { thinking_tokens: 20 }, server_tool_use: null, service_tier: "standard",
@@ -150,7 +150,7 @@ test("T-AI-01 壊れた応答・未知の終了理由・使っていない機能
     {}, [], null,
     { type: "error", error: { type: "api_error" } },
     message([text("{}")], "tool_use"), message([text("{}")], "pause_turn"), message([text("{}")], "stop_sequence"), message([text("{}")], null), message([text("{}")], "new_reason"),
-    message([text("{}")], "end_turn", { role: "user" }), message("text"),
+    message([text("{}")], "end_turn", { role: "user" }), message([text("{}")], "end_turn", { type: "completion" }), message("text"),
     message([{ type: "text", text: 1 }]), message([null]), message([{ text: "{}" }]),
     message([{ type: "tool_use", id: "x", name: "x", input: {} }]), message([text("{}"), { type: "server_tool_use" }]),
   ]) assert.deepEqual(await adapter(response).provider.execute(request), invalid);
@@ -177,6 +177,9 @@ test("T-RETRY-01 T-KEY-01 失敗ごとに、キー・権限・支払い・モデ
     ["入力の文に上限の文が混じる", limit("messages.0: You have reached your specified API usage limits"), rejected("invalid_request")],
     ["別の種類の400", claudeError(400, "api_error", { message: "You have reached your specified API usage limits" }), rejected("invalid_request")],
     ["キーが無効", claudeError(401, "authentication_error"), rejected("forbidden", "key_rejected")],
+    ["別の種類を名乗る401", claudeError(401, "api_error"), rejected("forbidden")],
+    ["別の種類を名乗る403", claudeError(403, "api_error"), rejected("forbidden")],
+    ["別の種類を名乗る404", claudeError(404, "api_error"), rejected("unsupported_model")],
     ["形の違う401", () => new Response("<html>", { status: 401 }), rejected("forbidden")],
     ["残高切れ", claudeError(402, "billing_error"), spendBlocked],
     ["本文の無い402", () => new Response(null, { status: 402 }), spendBlocked],
@@ -224,6 +227,22 @@ test("T-RETRY-01 通信の例外・時間切れ・中断は受理不明に保ち
   assert.deepEqual([broken.calls.length, pending.calls.length, aborted.calls.length], [1, 1, 1]);
 });
 
+test("T-KEY-01 始める前に中断された依頼では、キーを取り出さず、送らない", async (t) => {
+  const reveal = t.mock.method(ProviderApiKey.prototype, "revealForProviderRequest");
+  const setup = adapter(message([text("{}")]));
+  assert.deepEqual(await setup.provider.execute(request, AbortSignal.abort()), unknown);
+  assert.deepEqual([setup.calls.length, reveal.mock.callCount()], [0, 0]);
+  await setup.provider.execute(request);
+  assert.deepEqual([setup.calls.length, reveal.mock.callCount()], [1, 1]);
+});
+
+test("T-RETRY-01 番号だけで分ける残高切れでは、読まない本文を閉じる", async () => {
+  let cancelled = false;
+  const setup = adapter(() => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 402 }));
+  assert.deepEqual(await setup.provider.execute(request), spendBlocked);
+  assert.equal(cancelled, true);
+});
+
 const SCHEMAS = { mail: MAIL_OUTPUT_SCHEMA, seisaku: SEISAKU_OUTPUT_SCHEMA, youroku: YOUROKU_OUTPUT_SCHEMA, geki: GEKI_OUTPUT_SCHEMA };
 const SUPPORTED_KEYWORDS = new Set(["type", "enum", "required", "additionalProperties", "properties", "items", "minItems"]);
 
@@ -242,12 +261,16 @@ function assertSameShape(converted, source, path) {
 test("T-AI-01 4機能の出力の形は、項目を1つも落とさず、Claude が受け付ける指定だけになる", () => {
   for (const [featureId, schema] of Object.entries(SCHEMAS)) assertSameShape(claudeOutputSchema(schema), schema, featureId);
   assert.deepEqual(claudeOutputSchema({ type: "array", minItems: 3, maxItems: 5, items: { type: "integer", minimum: 1, maximum: 9 } }), { type: "array", minItems: 1, items: { type: "integer" } });
+  assert.deepEqual(claudeOutputSchema({ type: "array", minItems: 0, items: { type: "string" } }), { type: "array", minItems: 0, items: { type: "string" } });
 });
 
-test("T-AI-01 知らない指定が出力の形に増えたら、黙って落とさず失敗にする", () => {
+test("T-AI-01 知らない指定が出力の形に増えたら、黙って落とさず、送らずに失敗にする", async () => {
   for (const schema of [{ type: "string", pattern: "^a" }, { type: "object", properties: { a: { anyOf: [] } } }, { type: "array", items: { $ref: "#" } }, null, []]) {
-    assert.throws(() => claudeOutputSchema(schema), { message: "invalid_claude_output_schema" });
+    assert.equal(claudeOutputSchema(schema), null);
   }
+  const setup = adapter(message([text("{}")]));
+  assert.deepEqual(await setup.provider.execute({ ...request, outputSchema: { type: "string", pattern: "^a" } }), { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_not_called" });
+  assert.equal(setup.calls.length, 0);
 });
 
 const FEATURES = [

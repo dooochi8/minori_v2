@@ -113,8 +113,13 @@ export interface WorkerProviderEnvironment {
   readonly imageStorage: boolean;
 }
 
+export interface ProviderPricing {
+  readonly maxCost: ProviderCostQuote;
+  readonly meteredCost?: (usage: ProviderTokenUsage) => ProviderCostQuote;
+}
+
 interface PricedProvider {
-  readonly quote: (target: WorkerProviderTarget, usage?: ProviderTokenUsage) => ProviderCostQuote | null;
+  readonly pricing: (target: WorkerProviderTarget) => ProviderPricing | null;
 }
 
 interface KeylessWorkerProvider extends PricedProvider {
@@ -189,20 +194,20 @@ const SYNTHETIC_TEXT: KeylessWorkerProvider = {
       };
     },
   }),
-  quote: syntheticQuote,
+  pricing: (target) => ({ maxCost: syntheticQuote(target) }),
 };
 
 const SYNTHETIC_API_KEY = new ProviderApiKey("synthetic");
 const SYNTHETIC_IMAGE: KeylessWorkerProvider = {
   keyProvider: null,
   createAdapter: (target) => geminiImageAdapter(target, SYNTHETIC_API_KEY, syntheticGeminiImageFetch),
-  quote: syntheticQuote,
+  pricing: (target) => ({ maxCost: syntheticQuote(target) }),
 };
 
 const GEMINI_IMAGE: KeyedWorkerProvider<"google"> = {
   keyProvider: "google",
   createAdapter: (target, apiKey) => geminiImageAdapter(target, apiKey, (url, init) => fetch(url, init)),
-  quote: geminiImageMaxQuote,
+  pricing: (target) => ({ maxCost: geminiImageMaxQuote(target) }),
 };
 
 const PROVISIONAL_FX: ProviderFxRate = IMAGE_GENERATION_PROVISIONAL_FX;
@@ -210,10 +215,13 @@ const PROVISIONAL_FX: ProviderFxRate = IMAGE_GENERATION_PROVISIONAL_FX;
 const CLAUDE_TEXT: KeyedWorkerProvider<"anthropic"> = {
   keyProvider: "anthropic",
   createAdapter: ({ modelId }, apiKey) => createClaudeTextAdapter({ apiKey, modelId, fetch: (url, init) => fetch(url, init), timeoutMs: CLAUDE_TEXT_TIMEOUT_MS }),
-  quote: ({ featureId, modelId }, usage) => {
+  pricing: ({ featureId, modelId }) => {
     const feature: WorkerFeature = WORKER_FEATURES[featureId];
     if (feature.capability !== "text" || !isClaudeModelId(modelId)) return null;
-    return usage === undefined ? claudeMaxCost(modelId, PROVISIONAL_FX, feature.maxOutputTokens) : claudeMeteredCost(modelId, PROVISIONAL_FX, usage);
+    return {
+      maxCost: claudeMaxCost(modelId, PROVISIONAL_FX, feature.maxOutputTokens),
+      meteredCost: (usage) => claudeMeteredCost(modelId, PROVISIONAL_FX, usage),
+    };
   },
 };
 

@@ -76,8 +76,8 @@ function parseFeatureConfigs(value: string | undefined, providers: WorkerProvide
     if (config === null || !workerFeatureAcceptsCharge(featureId, config)) return null;
     const provider = providers(config.providerId, featureId);
     if (provider === undefined) return null;
-    const quote = provider.quote({ featureId, providerId: config.providerId, modelId: config.modelId });
-    if (quote === null || quote.jpyCostMicros > config.reservedProviderCostJpyMicros) return null;
+    const pricing = provider.pricing({ featureId, providerId: config.providerId, modelId: config.modelId });
+    if (pricing === null || pricing.maxCost.jpyCostMicros > config.reservedProviderCostJpyMicros) return null;
     configs[featureId] = config;
   }
   return configs;
@@ -116,8 +116,8 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
       const provider = providers(context.attempt.providerId, context.featureId);
       if (provider === undefined) return undefined;
       const target = { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId };
-      const maxCost = provider.quote(target);
-      return maxCost === null ? undefined : { provider, target, maxCost };
+      const pricing = provider.pricing(target);
+      return pricing === null ? undefined : { provider, target, pricing };
     };
     const required = (context: DispatchProviderContext) => {
       const resolved = resolve(context);
@@ -141,8 +141,8 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs): AiWorkerRun
         }
       },
       providerCost: (context, usage) => {
-        const { provider, target, maxCost } = required(context);
-        return provider.quote(target, usage) ?? maxCost;
+        const { pricing } = required(context);
+        return usage === undefined || pricing.meteredCost === undefined ? pricing.maxCost : pricing.meteredCost(usage);
       },
     });
   };
