@@ -3,11 +3,10 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { cssRules, declarations } from "./helpers/css-rules.mjs";
+import { KEYFRAMES, cssRules, declarations, isKeyframe } from "./helpers/css-rules.mjs";
 
 const appDirectory = fileURLToPath(new URL("../apps/client/app/", import.meta.url));
 const REDUCE = "@media (prefers-reduced-motion: reduce)";
-const KEYFRAMES = "@keyframes ";
 const MOVING = /^(?:transform|translate|scale|rotate)$/u;
 const ANIMATED_SURFACES = [
   ["motion.css", ".app-main"],
@@ -33,7 +32,6 @@ const ANIMATED_SURFACES = [
 const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();
 const sheets = await Promise.all(files.map(async (file) => ({ file, rules: cssRules(await readFile(path.join(appDirectory, file), "utf8")) })));
 
-const isKeyframe = (rule) => rule.conditions.some((condition) => condition.startsWith(KEYFRAMES));
 const motionSheet = sheets.find(({ file }) => file === "motion.css");
 
 function motionKeyframes() {
