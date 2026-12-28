@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { FULL_LIMITS, QUICK_LIMITS, createSqlMachine, expectedCommit, exploreAiKeyStates } from "./helpers/ai-keys-model.mjs";
 
-test("T-KEY-01 登録・差し替え・確かめ直し・削除・遅れた失敗・暗号化し直し・降格・期限切れ・停止・復旧をどの順に重ねても、実際の SQL は決めた性質を守る", async (t) => {
+test("T-KEY-01 登録・差し替え・確かめ直し・削除・受付・遅れた失敗と成功・暗号化し直し・降格・期限切れ・停止・復旧をどの順に重ねても、実際の SQL は決めた性質を守る", async (t) => {
   const limits = process.env.AI_KEYS_MODEL === "full" ? FULL_LIMITS : QUICK_LIMITS;
   const machine = createSqlMachine();
   const started = performance.now();
@@ -28,6 +28,8 @@ test("T-KEY-01 別の園や別の事業者の行 ID を渡しても、差し替�
 
 const dropCondition = (condition) => (text) => text.replaceAll(condition, "? IS NOT NULL");
 const forFailure = (replacement) => (text) => text.includes("status = 'needs_check', state_version") ? text.replace("WHERE id = ?", replacement) : text;
+const forSuccess = (condition, replacement) => (text) => text.includes("SET last_failure_kind = NULL") ? text.replace(condition, replacement) : text;
+const dropUsable = (text) => text.replace("AND provider = ? AND status = 'usable'", "AND provider = ?");
 const passes = (actor) => `${actor} の書き込みが通った`;
 const DIFFERS = "SQL の結果が参照モデルと違う";
 const WEAKENED = [
@@ -48,6 +50,15 @@ const WEAKENED = [
   { name: "確かめ直しの成功で確かめた日時を進めない", violation: DIFFERS, rewriteSql: (text) => text.replace("MAX(confirmed_at_ms, ?)", "MAX(confirmed_at_ms, ? * 0)") },
   { name: "確かめ直しの成功で最後の失敗を消す", violation: DIFFERS, rewriteSql: (text) => text.replace("SET status = 'usable',", "SET status = 'usable', last_failure_kind = NULL, last_failure_at_ms = NULL,") },
   { name: "支払いの失敗を記録しない", violation: DIFFERS, rewriteSql: (text) => text.replace("SET last_failure_kind = ?, last_failure_at_ms = ? WHERE", "SET iv = iv WHERE ? IS NOT NULL AND ? IS NOT NULL AND") },
+  { name: "支払いの失敗で要確認の理由を書き換える", violation: DIFFERS, rewriteSql: (text) => text.replace("SET last_failure_kind = ?, last_failure_at_ms = ? WHERE id = ? AND status = 'usable'", "SET last_failure_kind = ?, last_failure_at_ms = ? WHERE id = ?") },
+  { name: "権限なしで要確認の理由を書き換える", violation: DIFFERS, rewriteSql: (text) => text.includes("'permission_denied', last_failure_at_ms") ? text.replace("AND status = 'usable'", "") : text },
+  { name: "受付で要確認を見ない", violation: "使えないキーの園で受け付けた", rewriteSql: dropUsable },
+  { name: "受付で別の園のキーを見る", violation: "使えないキーの園で受け付けた", rewriteSql: (text) => text.replace("organization_id = ? AND provider = ? AND status = 'usable'", "? IS NOT NULL AND provider = ? AND status = 'usable'") },
+  { name: "受付で別の事業者のキーを見る", violation: "使えないキーの園で受け付けた", rewriteSql: (text) => text.replace("organization_id = ? AND provider = ? AND status = 'usable'", "organization_id = ? AND ? IS NOT NULL AND status = 'usable'") },
+  { name: "成功で要確認の理由を消す", violation: DIFFERS, rewriteSql: forSuccess("AND status = 'usable'", "") },
+  { name: "成功で送信中に付いた失敗を消す", violation: DIFFERS, rewriteSql: forSuccess("last_failure_at_ms < ?", "? IS NOT NULL") },
+  { name: "成功で別のキーの失敗を消す", violation: "別の園か別の事業者の行を変えた", rewriteSql: forSuccess("WHERE id = ?", "WHERE ? IS NOT NULL") },
+  { name: "権限なしを別のキーにも書く", violation: "別の園か別の事業者の行を変えた", rewriteSql: (text) => text.includes("'permission_denied', last_failure_at_ms") ? text.replace("WHERE id = ?", "WHERE ? IS NOT NULL") : text },
 ];
 
 for (const { name, violation, ...weakening } of WEAKENED) {

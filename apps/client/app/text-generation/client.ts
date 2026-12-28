@@ -2,7 +2,7 @@ import { decodeTextDraft, TEXT_HTTP_MAX_BYTES, type TextFeatureId, type TextDocu
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 
-export { TextAcceptanceRejectedError, TextClientError } from "../organization-http.js";
+export { TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection } from "../organization-http.js";
 export type TextFeatureAvailability = "available" | "unpublished" | "suspended" | "consent_required";
 export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 

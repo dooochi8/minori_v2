@@ -1,3 +1,4 @@
+import { ROLE_LABELS } from "./labels.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
@@ -9,6 +10,9 @@ export type AiKeyStatus = (typeof AI_KEY_STATUSES)[number];
 
 export const AI_KEY_FAILURE_KINDS = ["key_rejected", "permission_denied", "model_unavailable", "billing_blocked"] as const;
 export type AiKeyFailureKind = (typeof AI_KEY_FAILURE_KINDS)[number];
+
+export const ORGANIZATION_AI_KEY_UNAVAILABLE_CODE = "ORGANIZATION_AI_KEY_UNAVAILABLE";
+export const ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE = `この園では、いまこのAI Appを使えません。${ROLE_LABELS.owner}がAIの設定を確かめると使えるようになります。`;
 
 export const AI_KEY_MAX_LENGTH = 512;
 export const AI_KEY_PASSWORD_MAX_LENGTH = 128;

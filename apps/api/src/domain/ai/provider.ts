@@ -1,4 +1,4 @@
-import { isRecord } from "@minori/contracts";
+import { isRecord, type AiKeyFailureKind } from "@minori/contracts";
 
 export const PROVIDER_CAPABILITIES = [
   "text",
@@ -72,6 +72,7 @@ export type ProviderResult =
   | {
       readonly kind: "permanent_failure";
       readonly errorCode: ProviderPermanentErrorCode;
+      readonly keyFailure?: AiKeyFailureKind;
       readonly providerRequestId?: string;
     }
   | {

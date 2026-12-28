@@ -1,16 +1,15 @@
 import { IMAGE_GENERATION_POLICY, CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, isRecord, parseNurieOutput } from "@minori/contracts";
 
+import type { ProviderApiKey } from "../ai-keys/encryption.js";
 import {
   createGeminiGenerateContent, hasNonTextPayload, unknownResult,
   type GeminiCandidate, type GeminiFetch, type GeminiOutputConfig,
 } from "./gemini-generate-content.js";
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from "./provider.js";
 
-export { isUsableGeminiApiKey } from "./gemini-generate-content.js";
-
 export interface GeminiImageAdapterOptions {
   readonly providerId?: string;
-  readonly apiKey: string;
+  readonly apiKey: ProviderApiKey;
   readonly modelId: string;
   readonly fetch: GeminiFetch;
   readonly timeoutMs: number;

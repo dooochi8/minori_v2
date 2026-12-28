@@ -105,8 +105,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 |---|---|---|
 | `AUTH_SECRET` | 必須 | 開発と別の値を新しく作る。下の1行で、値を画面・ファイル・シェル変数に出さずに直接渡す |
 | `RESEND_API_KEY` | 必須 | Resend で本番用に別の key（権限 Sending access）を作り、`secret put` の入力に貼る。開発の key を使い回さない |
-| `GEMINI_API_KEY` | 入れない | 本番では使わない見込み。AI のキーは園ごとに登録する方式に変える（CR-027、HIRANO-808）。代わりに下の `AI_KEY_ENCRYPTION_KEY_V1` を使う |
-| `AI_KEY_ENCRYPTION_KEY_V1` | まだ入れない。園のキーでの受付（HIRANO-812）と園ごとの月の停止額（HIRANO-814）が動いてから入れる | 入れた時点で園の API キーの登録が開く。開発と別の32バイトの乱数を base64 にして、下の「園の API キーの登録を開く」の1行で直接渡す。無い間は登録を受け付けない（ほかの機能は動く）。控えを残さない。失うと登録済みのキーは復元できず、全園が登録し直す。入れ替えの手順は [Cloudflare開発環境](cloudflare-development.md) の「園の API キーの暗号化」 |
+| `AI_KEY_ENCRYPTION_KEY_V1` | まだ入れない。園ごとの月の停止額（HIRANO-814）が動いてから入れる | 入れた時点で園の API キーの登録が開く。全園共通の AI のキーは使わない（CR-027）。開発と別の32バイトの乱数を base64 にして、下の「園の API キーの登録を開く」の1行で直接渡す。無い間は登録を受け付けない（ほかの機能は動く）。控えを残さない。失うと登録済みのキーは復元できず、全園が登録し直す。入れ替えの手順は [Cloudflare開発環境](cloudflare-development.md) の「園の API キーの暗号化」 |
 
 ```bash
 node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' | pnpm --filter @minori/api exec wrangler secret put AUTH_SECRET --config wrangler.production.jsonc --env production

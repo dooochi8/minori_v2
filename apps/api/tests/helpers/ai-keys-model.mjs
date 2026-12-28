@@ -4,11 +4,14 @@ import { DatabaseSync } from "node:sqlite";
 import { planReapply } from "../../../../scripts/recovery-reapply.mjs";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../../dist/domain/session-deadlines.js";
 import {
+  claimAiKeyPermissionCheck,
+  clearAiKeyFailure,
   commitAiKeyDeletion,
   commitAiKeyRecheck,
   commitAiKeyReencryption,
   commitAiKeyRegistration,
   recordAiKeyFailure,
+  usableAiKeyGuardStatement,
 } from "../../dist/domain/ai-keys/credentials.js";
 
 const DRIZZLE = new URL("../../../../packages/db/drizzle/", import.meta.url);
@@ -134,6 +137,23 @@ const COMMITS = {
     await recordAiKeyFailure(database, { credentialId: id, kind, nowEpochMs: NOW });
     return null;
   },
+  success: async (database, { id, startedAtMs }) => {
+    await clearAiKeyFailure(database, { credentialId: id, startedAtMs });
+    return null;
+  },
+  permission: (database, { id }) => claimAiKeyPermissionCheck(database, { credentialId: id, nowEpochMs: NOW, minimumIntervalMs: 1 }),
+  accept: async (database) => {
+    try {
+      await database.batch([
+        usableAiKeyGuardStatement(database, "accept", { organizationId: GARDEN, provider: PROVIDER }),
+        database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind("accept"),
+      ]);
+      return true;
+    } catch (error) {
+      if (error.message.includes("ai_dispatch_transaction_guards")) return false;
+      throw error;
+    }
+  },
   reencrypt: (database, { id }) => commitAiKeyReencryption(database, { credentialId: id, fromKeyVersion: 1, sealed: { ...sealedFor(id), keyVersion: 2 } }),
 };
 
@@ -182,7 +202,7 @@ const audit = (action, id, { actor = ACTOR.userId, outcome } = {}) => ({
 export function expectedCommit(world, operation) {
   const { row } = world;
   const stamps = { registeredAtMs: LOADED, confirmedAtMs: LOADED, lastFailure: LOADED_FAILURE };
-  const refused = { applied: operation.type === "failure" ? null : false, row, stamps: row === null ? [] : [stamps], audits: [], othersChanged: false };
+  const refused = { applied: ["failure", "success"].includes(operation.type) ? null : false, row, stamps: row === null ? [] : [stamps], audits: [], othersChanged: false };
   if (operation.type === "register") {
     if (!mayWrite(world, operation.type) || !slotHolds(row, operation.expected)) return refused;
     const id = operation.newId;
@@ -199,10 +219,18 @@ export function expectedCommit(world, operation) {
     return { ...refused, applied: true, row: null, stamps: [], audits: [audit("deleted", row.id)] };
   }
   if (operation.type === "failure") {
-    if (row?.id !== operation.id) return refused;
+    if (row?.id !== operation.id || (row.status !== "usable" && operation.kind !== "key_rejected")) return refused;
     const failed = { ...refused, stamps: [{ ...stamps, lastFailure: { kind: operation.kind, atMs: NOW } }] };
     if (operation.kind !== "key_rejected") return failed;
     return { ...failed, row: { ...row, status: "needs_check", stateVersion: row.stateVersion + 1 }, audits: row.status === "usable" ? [audit("marked_needs_check", row.id, { actor: null })] : [] };
+  }
+  if (operation.type === "accept") return { ...refused, applied: row?.status === "usable" };
+  if (operation.type === "success") {
+    const clears = row?.id === operation.id && row.status === "usable" && LOADED_FAILURE.atMs < operation.startedAtMs;
+    return clears ? { ...refused, stamps: [{ ...stamps, lastFailure: null }] } : refused;
+  }
+  if (operation.type === "permission") {
+    return row?.id === operation.id && row.status === "usable" ? { ...refused, applied: true, stamps: [{ ...stamps, lastFailure: { kind: "permission_denied", atMs: NOW } }] } : refused;
   }
   if (row?.id !== operation.id || row.keyVersion !== 1) return refused;
   return { ...refused, applied: true, row: { ...row, keyVersion: 2 } };
@@ -249,6 +277,7 @@ function violations(state, operation, result, startStatus) {
     found.push("始めた後に変わった行へ古い確認の結果を書いた");
   }
   if (operation.type === "remove" && result.applied && row?.id !== operation.expected.credentialId) found.push("無い行の削除を成功にした");
+  if (operation.type === "accept" && result.applied && row?.status !== "usable") found.push("使えないキーの園で受け付けた");
   if (operation.type === "failure" && changed && row?.id !== operation.id) found.push("古いキーの遅れた失敗が今のキーを変えた");
   if (result.row !== null && result.row.sealedId !== result.row.id) found.push("別の行の暗号文が入った");
   return found;
@@ -278,12 +307,15 @@ function commitOperations(state, limits) {
     ...(roomForVersion ? [{ type: "failure", id, kind: "key_rejected" }] : []),
     { type: "failure", id, kind: "billing_blocked" },
     { type: "reencrypt", id },
+    { type: "success", id, startedAtMs: LOADED },
+    { type: "success", id, startedAtMs: LOADED_FAILURE.atMs },
+    { type: "permission", id },
   ]);
-  return [...ticketed, ...late.map((operation) => ({ operation, startStatus: null, ticketIndex: -1 }))];
+  return [...ticketed, ...[...late, { type: "accept" }].map((operation) => ({ operation, startStatus: null, ticketIndex: -1 }))];
 }
 
-function describeOperation({ type, expected, outcome, id, kind, keyVersion }) {
-  return [type, keyVersion === undefined ? undefined : `版${keyVersion}`, outcome, kind, id ?? expected?.credentialId].filter((part) => part !== undefined).join(" ");
+function describeOperation({ type, expected, outcome, id, kind, keyVersion, startedAtMs }) {
+  return [type, keyVersion === undefined ? undefined : `版${keyVersion}`, outcome, kind, startedAtMs, id ?? expected?.credentialId].filter((part) => part !== undefined).join(" ");
 }
 
 export async function exploreAiKeyStates(machine, { compareWithReference = false, limits = QUICK_LIMITS } = {}) {

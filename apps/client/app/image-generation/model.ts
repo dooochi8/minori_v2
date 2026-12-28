@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "@minori/contracts";
 
 import { isConsentRequiredCode } from "../api-mutation.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
@@ -139,6 +139,7 @@ export async function submitImageRun(options: {
     const message = response.status === 429 ? "利用上限に達しました。時間をおいてお試しください。"
       : rejectionCode === AI_FEATURE_SUSPENDED_CODE ? AI_FEATURE_SUSPENDED_MESSAGE
       : rejectionCode === EXTERNAL_AI_CONSENT_REQUIRED_CODE ? `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}画面を開き直して許可してから、もう一度お試しください。`
+      : rejectionCode === ORGANIZATION_AI_KEY_UNAVAILABLE_CODE ? ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE
       : response.status === 403 ? "この園では画像を生成できません。所属と権限を確認してください。"
       : response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
       : "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。";

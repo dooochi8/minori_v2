@@ -6,18 +6,18 @@
 
 ```ts
 const provider = createGeminiTextAdapter({
-  apiKey: bindings.GEMINI_API_KEY,
+  apiKey: organizationApiKey,
   modelId: approvedTextModel,
   fetch: approvedTransport,
   timeoutMs: approvedDeadlineMs,
 });
 ```
 
-- キーは Worker Secret `GEMINI_API_KEY`（`apps/api/src/ai-worker-env.d.ts`）から呼出元が渡す。未設定・空文字なら能力なしの閉じた Adapter（`createProviderAdapter` の未設定時と同じ `unconfiguredProviderAdapter`）を返し、通信しない。実行関数を直接呼ぶと能力不足で `unsupported_model`、dispatch-worker の経路では `provider_not_configured` で解放される。画像 Adapter はキー必須のまま（未設定なら例外）で、Worker の配線（`worker-providers.ts`）が `isUsableGeminiApiKey` で先に判定している。
+- キーは必須。園が登録したキーを `openProviderApiKey` で開いた値（型 `ProviderApiKey`）だけを受け取る（HIRANO-812、ADR-054）。全園共通の Worker Secret と、キーなしで作る閉じた Adapter は無くした。
 - 能力は `text` だけ。`responseMimeType` で JSON を求めるが、スキーマは強制しないので `structured_output` は名乗らない。
-- キーの形・modelId（`gemini-` で始まる小文字英数・`.`・`-`）・通信・期限（1〜300000ms）が不正なら、値を含まない固定エラー `invalid_gemini_text_configuration` で拒否する。model の許可リストは持たない。どの model を使うかは HIRANO-610 の評価で決める。
+- modelId（`gemini-` で始まる小文字英数・`.`・`-`）・通信・期限（1〜300000ms）が不正なら、値を含まない固定エラー `invalid_gemini_text_configuration` で拒否する。model の許可リストは持たない。どの model を使うかは HIRANO-610 の評価で決める。
 - キーは `x-goog-api-key` ヘッダーだけに載せ、URL・本文・結果・エラー・ログに出さない。Adapter はログを出さない。
-- 送信は `contents` の単一 text part と `generationConfig`（`candidateCount: 1`、呼出元の `maxOutputTokens`、`responseMimeType: "application/json"`）。runId・試行回数は送らない。思考の設定は送らない（model ごとの既定のまま。上限と費用は HIRANO-610 で確認する）。
+- 送信は、保存しない指定 `store: false` と、`contents` の単一 text part と `generationConfig`（`candidateCount: 1`、呼出元の `maxOutputTokens`、`responseMimeType: "application/json"`）。runId・試行回数は送らない。思考の設定は送らない（model ごとの既定のまま。上限と費用は HIRANO-610 で確認する）。
 
 ## 結果の正規化
 
@@ -27,8 +27,9 @@ const provider = createGeminiTextAdapter({
 | STOP で content・parts なし、空白だけ、思考だけ | `repairable_failure / empty_output` |
 | MAX_TOKENS（出力上限での打ち切り） | `repairable_failure / constraint_violation` |
 | prompt block、SAFETY・RECITATION・LANGUAGE・BLOCKLIST・PROHIBITED_CONTENT・SPII | `refused / provider_refusal` |
-| HTTP 400 / 401・403 / 404 | `permanent_failure / invalid_request・forbidden・unsupported_model` |
+| HTTP 400・401・402・403・404 | `permanent_failure`。本文の決まった項目だけを読んで分ける（ADR-054 の「事業者の失敗の扱い」） |
 | HTTP 429 | `repairable_failure / temporary_failure` |
+| 3xx（追わない） | `acceptance_unknown / provider_execution_state_unknown` |
 | HTTP 408・504、自前の期限切れ | `acceptance_unknown / provider_timeout` |
 | 通信例外、外部中断、5xx などその他の HTTP 状態 | `acceptance_unknown / provider_execution_state_unknown` |
 | 壊れた JSON・UTF-8・MIME、1MiB 超の応答、未知の finish reason、text 以外の部品（inlineData・fileData・functionCall など） | `acceptance_unknown / provider_result_invalid` |

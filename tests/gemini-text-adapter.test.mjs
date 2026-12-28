@@ -3,7 +3,7 @@ import { after, mock, test } from "node:test";
 
 import { MAIL_REPLY_FIXTURES, mailInputToWire } from "../packages/contracts/dist/index.js";
 import { createGeminiTextAdapter } from "../apps/api/dist/domain/ai/provider-adapter.js";
-import { executeMailReply } from "../apps/api/dist/domain/ai/mail-run.js";
+import { ProviderApiKey } from "../apps/api/dist/domain/ai-keys/encryption.js";
 import { executeTextFeature } from "../apps/api/dist/domain/ai/text-executor.js";
 
 const network = mock.method(globalThis, "fetch", async () => { throw new Error("real network forbidden"); });
@@ -13,10 +13,11 @@ for (const method of ["log", "info", "warn", "error", "debug"]) {
 }
 after(() => {
   assert.equal(network.mock.callCount(), 0);
-  assert.equal(JSON.stringify(consoleCalls.map((args) => args.map(String))).includes(options.apiKey), false);
+  assert.equal(JSON.stringify(consoleCalls.map((args) => args.map(String))).includes(API_KEY), false);
 });
 
-const options = { apiKey: "synthetic-text-secret", modelId: "gemini-text-synthetic", timeoutMs: 30000 };
+const API_KEY = "synthetic-text-secret";
+const options = { apiKey: new ProviderApiKey(API_KEY), modelId: "gemini-text-synthetic", timeoutMs: 30000 };
 const request = { runId: "run-text-synthetic", attemptNumber: 1, input: "合成の依頼文", maxOutputTokens: 1024 };
 const invalid = { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
 const unknown = { kind: "acceptance_unknown", errorCode: "provider_execution_state_unknown" };
@@ -41,7 +42,7 @@ function adapter(response, config = {}) {
 }
 
 function assertNoSecret(value) {
-  assert.equal(JSON.stringify(value).includes(options.apiKey), false);
+  assert.equal(JSON.stringify(value).includes(API_KEY), false);
   assert.equal(JSON.stringify(value).includes(request.input), false);
 }
 
@@ -53,38 +54,26 @@ test("注入した通信を1回だけ呼び、思考以外の本文を結合し�
   const [url, init] = setup.calls[0];
   assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-text-synthetic:generateContent");
   assert.equal(init.method, "POST");
-  assert.equal(init.redirect, "error");
-  assert.equal(init.headers["x-goog-api-key"], options.apiKey);
+  assert.equal(init.redirect, "manual");
+  assert.equal(init.headers["x-goog-api-key"], API_KEY);
   assert.deepEqual(JSON.parse(init.body), {
+    store: false,
     contents: [{ role: "user", parts: [{ text: request.input }] }],
     generationConfig: { candidateCount: 1, maxOutputTokens: 1024, responseMimeType: "application/json" },
   });
-  assert.equal(url.includes(options.apiKey), false);
-  assert.equal(init.body.includes(options.apiKey), false);
+  assert.equal(url.includes(API_KEY), false);
+  assert.equal(init.body.includes(API_KEY), false);
   assert.equal(init.body.includes(request.runId), false);
   assert.deepEqual([...setup.provider.capabilities], ["text"]);
   assert.equal(setup.provider.id, "gemini");
   assert.equal(setup.provider.modelId, options.modelId);
 });
 
-test("キー未設定なら通信せず、能力なしの閉じたAdapterとして実行を断る", async () => {
-  for (const apiKey of [undefined, ""]) {
-    const setup = adapter(textResponse([{ text: "{}" }]), { apiKey });
-    assert.deepEqual([...setup.provider.capabilities], []);
-    assert.deepEqual(await setup.provider.execute(request), { kind: "permanent_failure", errorCode: "provider_permanent_failure" });
-    assert.deepEqual(
-      await executeMailReply({ runId: "run-mail-closed", body: mailInputToWire(fixture.input), provider: setup.provider }),
-      { kind: "failed", code: "unsupported_model" },
-    );
-    assert.equal(setup.calls.length, 0);
-  }
-});
-
 test("不正な設定は値を含まない固定エラーで拒否し、通信しない", () => {
   let calls = 0;
   const config = { ...options, fetch: async () => { calls += 1; return Response.json({}); } };
   for (const change of [
-    { apiKey: `${options.apiKey}\nheader` }, { apiKey: 42 }, { fetch: undefined },
+    { fetch: undefined },
     { modelId: "" }, { modelId: "../other?key=secret" }, { modelId: "gpt-4o" },
     { timeoutMs: 0 }, { timeoutMs: Infinity }, { timeoutMs: 300001 },
   ]) {
@@ -156,13 +145,14 @@ test("壊れた応答・未知の終了理由・テキスト以外の部品を�
 test("HTTP失敗を分類し、429は一時失敗、5xxは受理不明にする", async () => {
   for (const [status, expected] of [
     [400, { kind: "permanent_failure", errorCode: "invalid_request" }],
+    [402, { kind: "permanent_failure", errorCode: "quota_exhausted", keyFailure: "billing_blocked" }],
     [401, { kind: "permanent_failure", errorCode: "forbidden" }],
     [403, { kind: "permanent_failure", errorCode: "forbidden" }],
     [404, { kind: "permanent_failure", errorCode: "unsupported_model" }],
     [429, { kind: "repairable_failure", reason: "temporary_failure" }],
     [408, timeout], [504, timeout], [500, unknown], [502, unknown], [503, unknown], [302, unknown],
   ]) {
-    const setup = adapter(() => new Response(`${options.apiKey} ${request.input}`, { status }));
+    const setup = adapter(() => new Response(`${API_KEY} ${request.input}`, { status }));
     const result = await setup.provider.execute(request);
     assert.deepEqual(result, expected);
     assertNoSecret(result);
@@ -170,10 +160,37 @@ test("HTTP失敗を分類し、429は一時失敗、5xxは受理不明にする"
   }
 });
 
+const googleError = (code, status, details) => () => Response.json({ error: { code, status, message: `${API_KEY} ${request.input}`, ...(details === undefined ? {} : { details }) } }, { status: code });
+const reason = (value) => [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: value }];
+const rejected = (errorCode, keyFailure) => ({ kind: "permanent_failure", errorCode, ...(keyFailure === undefined ? {} : { keyFailure }) });
+
+test("断られた理由を決まった項目だけから読み、キー・権限・支払い・モデル・入力の誤りを分ける", async () => {
+  for (const [name, response, expected] of [
+    ["キー無効の理由コード", googleError(400, "INVALID_ARGUMENT", reason("API_KEY_INVALID")), rejected("forbidden", "key_rejected")],
+    ["キーの制限", googleError(403, "PERMISSION_DENIED", reason("API_KEY_SERVICE_BLOCKED")), rejected("forbidden", "key_rejected")],
+    ["認証なし", googleError(401, "UNAUTHENTICATED"), rejected("forbidden", "key_rejected")],
+    ["権限なし", googleError(403, "PERMISSION_DENIED"), rejected("forbidden", "permission_denied")],
+    ["API が無効", googleError(403, "PERMISSION_DENIED", reason("SERVICE_DISABLED")), rejected("forbidden", "permission_denied")],
+    ["請求が無効", googleError(403, "PERMISSION_DENIED", reason("BILLING_DISABLED")), rejected("quota_exhausted", "billing_blocked")],
+    ["前提の不足", googleError(400, "FAILED_PRECONDITION"), rejected("quota_exhausted", "billing_blocked")],
+    ["モデルなし", googleError(404, "NOT_FOUND"), rejected("unsupported_model", "model_unavailable")],
+    ["入力の誤り", googleError(400, "INVALID_ARGUMENT", reason("SOMETHING_ELSE")), rejected("invalid_request")],
+    ["理由が文字でない", googleError(400, "INVALID_ARGUMENT", [null, "API_KEY_INVALID", { reason: 1 }]), rejected("invalid_request")],
+    ["details が配列でない", googleError(400, "INVALID_ARGUMENT", { reason: "API_KEY_INVALID" }), rejected("invalid_request")],
+    ["文だけに理由がある", () => Response.json({ error: { message: "API_KEY_INVALID" } }, { status: 400 }), rejected("invalid_request")],
+    ["大きすぎる本文", () => new Response(JSON.stringify({ error: { status: "UNAUTHENTICATED", message: "x".repeat(64 * 1024) } }), { status: 401 }), rejected("forbidden")],
+    ["途中で切れた本文", () => new Response(new ReadableStream({ start(controller) { controller.error(new Error(API_KEY)); } }), { status: 403 }), rejected("forbidden")],
+  ]) {
+    const result = await adapter(response).provider.execute(request);
+    assert.deepEqual(result, expected, name);
+    assertNoSecret(result);
+  }
+});
+
 test("通信例外は受理不明に保ち、キーと入力を結果へ出さない", async () => {
   for (const failure of [
-    () => { throw new Error(`${options.apiKey} ${request.input}`); },
-    () => new Response(new ReadableStream({ start(controller) { controller.error(new Error(options.apiKey)); } }), { headers: { "content-type": "application/json" } }),
+    () => { throw new Error(`${API_KEY} ${request.input}`); },
+    () => new Response(new ReadableStream({ start(controller) { controller.error(new Error(API_KEY)); } }), { headers: { "content-type": "application/json" } }),
   ]) {
     const setup = adapter(failure);
     const result = await setup.provider.execute(request);

@@ -19,7 +19,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」）、`AI_KEY_ENCRYPTION_KEY_V1`（園の API キーの暗号化。下の「園の API キーの暗号化」） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`AI_KEY_ENCRYPTION_KEY_V1`（園の API キーの暗号化。下の「園の API キーの暗号化」） |
 | 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
@@ -131,7 +131,7 @@ Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`A
 | `providerId` | 使える機能 | 中身 |
 |---|---|---|
 | `synthetic` | 5機能すべて | 外部へ通信せず課金もしない。テキスト3機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
-| `gemini` | `nurie`・`illust` | 実際の Gemini API を呼ぶ。Worker Secret `GEMINI_API_KEY` が設定されていて形が正しいときだけ使える。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
+| `gemini` | `nurie`・`illust` | 実際の Gemini API を、園が登録したキーで呼ぶ。園のキーが未登録・要確認なら受付を403 `ORGANIZATION_AI_KEY_UNAVAILABLE` で断る。`AI_KEY_ENCRYPTION_KEY_V<版>` が使えない間は503で断る。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
 
 テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）はあるが、`providerId: gemini` でテキスト機能を受け付ける配線と原価見積もりはまだない。
 
@@ -139,10 +139,10 @@ Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`A
 
 各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
 
-この全園共通の Secret は、園ごとのキーに切り替えるときになくす（CR-027、HIRANO-812）。それまでの手順は次のとおり。`GEMINI_API_KEY`は秘密情報なので`vars`に書かず、Worker Secret として登録する（本人の操作）：
+全園共通の AI のキーは無い（CR-027、HIRANO-812）。以前の手順で開発環境に入れた Worker Secret `GEMINI_API_KEY` は読まれないので、残っていれば次で消す（本人の操作）：
 
 ```bash
-pnpm --filter @minori/api exec wrangler secret put GEMINI_API_KEY --config wrangler.dev.jsonc --env development
+pnpm --filter @minori/api exec wrangler secret delete GEMINI_API_KEY --config wrangler.dev.jsonc --env development
 ```
 
 受付（202）のあと、同じWorkerが`waitUntil`で実行（dispatch）する。1回の受付で処理するのは最大10件（1回分）で、毎時のcronは最大50件まで処理する。実行を始める前に止まったRun（`waitUntil`が打ち切られた等）は、次の毎時cronが実行する。Providerを呼んでいる途中で止まったRunは、リースの期限後に結果不明（unknown）になり、再実行しない。`waitUntil`が応答の後に動ける時間には上限があるため、実Providerをつなぐとき（HIRANO-610）は受付後の1回分の件数を見直す。
@@ -199,6 +199,11 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
 - Secret の名前・長さ・重複が不正（登録済みの行が無くても失敗にする）。
 
 事業者の確認で「いま確認できない」になったときは、`{"event":"ai_keys.unconfirmed","provider":…,"status":…}` を1行出す（`status` は HTTP の番号。つながらなければ null）。同じ番号が続くときは、事業者のエラーの形が変わった疑いがある。
+
+実行のときは次の2つを出す。どちらも園・Run・キーの値は出さない。
+
+- `{"event":"ai_keys.undecryptable","provider":…,"cause":"keyring"|"credential"}`：送信の直前に復号できなかった。Run は失敗になりクレジットを返す。`keyring` は Secret が無いか不正、`credential` はその行だけを開けない。
+- `{"event":"ai_keys.use_unrecorded", …}`：事業者の結果は受け取ったが、キーの状態を記録できなかった。Run の結果は変わらない。
 
 今の版の行を開けなくなったとき（Secret の上書きか、行の破損）は、待っても直らない。次の順で直す。
 
