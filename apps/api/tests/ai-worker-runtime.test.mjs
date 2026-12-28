@@ -25,6 +25,7 @@ import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const organizationId = "garden-worker-ai";
@@ -98,7 +99,7 @@ async function createWorkerFixture(t, aiVars) {
   const executionContext = { waitUntil: (promise) => pending.push(promise), passThroughOnException: () => {}, props: {} };
 
   function request(path, { body, rawBody, cookie, key } = {}) {
-    const headers = new Headers({ origin });
+    const headers = new Headers({ origin, "cf-connecting-ip": nextSourceAddress() });
     const wireBody = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
     if (wireBody !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);

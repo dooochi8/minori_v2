@@ -7,6 +7,7 @@ import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
 import { assertAuthenticated, assertSessionRejected, assertSignedOut } from "./helpers/session-assertions.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -63,7 +64,7 @@ async function createFixture() {
 }
 
 function request(path, { body, cookie, method = body ? "POST" : "GET", requestOrigin = origin } = {}) {
-  const headers = new Headers({ origin: requestOrigin });
+  const headers = new Headers({ origin: requestOrigin, "cf-connecting-ip": nextSourceAddress() });
   if (body) headers.set("content-type", "application/json");
   if (cookie) headers.set("cookie", cookie);
   const init = {

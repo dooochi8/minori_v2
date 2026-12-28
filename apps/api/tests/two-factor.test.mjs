@@ -5,6 +5,7 @@ import { CURRENT_CONSENT_VERSIONS as consents, TWO_FACTOR_LIMITS } from "@minori
 
 import { createApp } from "../dist/index.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 import { secretFrom, TOTP_PERIOD_MS as PERIOD_MS, totpAt, wrongCode } from "./helpers/totp.mjs";
 import { assertAuthenticated, assertSignedOut } from "./helpers/session-assertions.mjs";
 
@@ -60,8 +61,8 @@ async function createFixture(t) {
     DB: database,
     FILES: bucket,
   };
-  async function call(path, { body, jar, method = body === undefined ? "GET" : "POST", requestOrigin = origin } = {}) {
-    const headers = new Headers({ origin: requestOrigin });
+  async function call(path, { body, jar, method = body === undefined ? "GET" : "POST", requestOrigin = origin, source = nextSourceAddress() } = {}) {
+    const headers = new Headers({ origin: requestOrigin, "cf-connecting-ip": source });
     if (body !== undefined) headers.set("content-type", "application/json");
     const cookie = jar?.header();
     if (cookie) headers.set("cookie", cookie);
@@ -107,6 +108,19 @@ async function errorCode(response) {
 }
 
 const BETTER_AUTH_CHALLENGE_ATTEMPTS = 5;
+const ATTEMPTS_PER_WINDOW = 3;
+const ATTEMPT_WINDOW_MS = 10_000;
+
+async function assertRateLimitedAfterWindow(send, whenAllowed) {
+  for (let attempt = 0; attempt < ATTEMPTS_PER_WINDOW; attempt += 1) {
+    const response = await send();
+    assert.deepEqual([response.status, await errorCode(response)], whenAllowed);
+  }
+  const limited = await send();
+  assert.deepEqual([limited.status, await errorCode(limited)], [429, "TWO_FACTOR_RATE_LIMITED"]);
+  assert.equal(limited.headers.get("retry-after"), "10");
+  mock.timers.tick(ATTEMPT_WINDOW_MS);
+}
 
 test("T-AUTH-04 有効化は再認証を求め、回復コードを一度だけ返し、確認するまで有効にならない", async (t) => {
   const fixture = await createFixture(t);
@@ -314,6 +328,34 @@ test("T-AUTH-04 間違いが続くと確認をやり直させ、10回で15分止
   const released = await fixture.signIn("lockout634@example.test");
   const accepted = await fixture.call("/api/auth/two-factor/verify-totp", { body: { code: totpAt(secret, Date.now()) }, jar: released.jar });
   assert.equal(accepted.status, 200, "15分過ぎたら正しいコードで入れる");
+});
+
+test("同じ IP から続けて確認すると「待つ」案内で止め、10秒たてば同じ手順の続きから進める", async (t) => {
+  const fixture = await createFixture(t);
+  await fixture.register("wait818@example.test");
+  const source = "203.0.113.80";
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  t.after(() => mock.timers.reset());
+  const { jar } = await fixture.signIn("wait818@example.test");
+  const post = (path, body, cookies = jar) => fixture.call(`/api/auth/two-factor/${path}`, { body, jar: cookies, source });
+  const wrongPassword = { password: `${password}-wrong` };
+
+  await assertRateLimitedAfterWindow(() => post("enable", wrongPassword), [403, "REAUTHENTICATION_FAILED"]);
+  const enabled = await post("enable", { password });
+  assert.equal(enabled.status, 200);
+  const { totpUri, recoveryCodes } = await enabled.json();
+  const secret = secretFrom(totpUri);
+
+  await assertRateLimitedAfterWindow(() => post("confirm", { code: wrongCode(secret, Date.now()) }), [401, "TWO_FACTOR_CODE_REJECTED"]);
+  assert.equal((await post("confirm", { code: totpAt(secret, Date.now()) })).status, 200);
+
+  await assertRateLimitedAfterWindow(() => post("disable", wrongPassword), [403, "REAUTHENTICATION_FAILED"]);
+
+  const { jar: challenge, body } = await fixture.signIn("wait818@example.test");
+  assert.deepEqual(body, { status: "two_factor_required" });
+  await assertRateLimitedAfterWindow(() => post("verify-totp", { code: wrongCode(secret, Date.now()) }, challenge), [401, "TWO_FACTOR_CODE_REJECTED"]);
+  const verified = await post("verify-recovery-code", { code: recoveryCodes[0] }, challenge);
+  await assertAuthenticated(verified);
 });
 
 test("T-AUTH-04 運営や他人が本人確認なしで解除・秘密の再取得をする経路を公開しない", async (t) => {

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -581,7 +581,12 @@ export function seedSessionStorage(entries) {
   }
 }
 
+export function randomSourceAddress() {
+  return ["10", ...Array.from({ length: 3 }, () => String(randomInt(256)))].join(".");
+}
+
 export async function submitLogin(page, account) {
+  await page.context().setExtraHTTPHeaders({ "cf-connecting-ip": randomSourceAddress() });
   await page.goto("/login");
   await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
   await page.getByLabel("パスワード", { exact: true }).fill(account.password);
