@@ -496,7 +496,8 @@ function callsIn(code) {
   const source = parseSource("probe.tsx", code);
   const callees = [];
   walk(source, (node) => {
-    if (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression))) callees.push(node.expression.getText(source));
+    if (!(ts.isCallExpression(node) || ts.isNewExpression(node)) || !(ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression))) return;
+    callees.push(`${ts.isNewExpression(node) ? "new " : ""}${node.expression.getText(source)}`);
   });
   return callees;
 }
@@ -543,6 +544,8 @@ test("共通の抜け道一式は、受け入れ条件の9種と globalThis・se
 test("関数の名前で止めるルールが別の系統を名乗っても、呼び出しとして見つける", () => {
   const beacon = { id: "raw-beacon", pattern: "\\bnavigator\\.sendBeacon\\s*\\(", message: "使わない", include: ["apps/**/*.ts"], examples: { bad: ['navigator.sendBeacon("/api");'], good: ["send();"] } };
   assert.deepEqual(detectedCallees(beacon, {}), ["navigator.sendBeacon"]);
+  const events = { ...beacon, pattern: "\\bnew\\s+EventSource\\s*\\(", examples: { bad: ['const events = new EventSource("/api");'], good: ["send();"] } };
+  assert.deepEqual(detectedCallees(events, {}), ["new EventSource"]);
 });
 
 test("改行で抜けられる正規表現ルールは docs/verification.md に書いてある", () => {

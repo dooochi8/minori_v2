@@ -445,7 +445,7 @@
 | 2026-12-28 | HIRANO-814 | docs-claims-unverified-behavior | 04 の受付の説明に429 `ORGANIZATION_COST_STOPPED` が無く、利用状況の文書が読み取り専用のままで、復旧の説明が利用額も戻るように読めた（Opus のレビュー） | ルール化待ち HIRANO-724 |
 | 2026-12-28 | HIRANO-814 | adjacent-suite-skipped | 受付のやり直しと利用状況の新しい欄が、画像の受付の試験1件と既存の drive 2本（usage-empty・usage-recorded）の前提を変えたのに、足したシナリオと関連の試験だけを回して PR を出し、CI で落ちた。画面のコードを変えたら、その画面を `screens` に持つ drive を全部回す | 記録 |
 | 2026-12-28 | HIRANO-814 | copy-assumes-context | 止める額の上限を下げた後、上限いっぱいの園にも「上げるとすぐに作れます」と言い切った（Opus のレビュー）。「次の1枚が収まれば」と条件を書いた | ルール化待ち HIRANO-826 |
-| 2026-12-28 | HIRANO-737 | guard-misses-equivalent-forms | マージ前の再レビューで、banned-global が `["setAttribute"]`・定数の属性名・`.call`・`.bind` での `srcdoc`、型を広げた変数へのあとからの代入、`globalThis.Reflect.get`・`const { assign } = Object`、`map(Date)` を見逃し、部品の属性で渡す fetch を誤って止めた（thermos の2本と Opus）。`Reflect`・`Object` は呼び出しが解決した宣言で見分け、書き込みは名前だけで見る1つの種類にまとめた | ルール化 HIRANO-737 |
+| 2026-12-28 | HIRANO-737 | guard-misses-equivalent-forms | マージ前の再レビューで、banned-global が `["setAttribute"]`・定数の属性名・`.call`・`.bind` での `srcdoc`、型を広げた変数へのあとからの代入、`globalThis.Reflect.get`・`const { assign } = Object`、`map(Date)` を見逃し、部品の属性で渡す fetch を誤って止めた（thermos の2本と Opus）。`Reflect`・`Object` は呼び出しが解決した宣言で見分け、書き込みは名前だけで見る1つの種類にまとめた。その直しでも引用符つきキーの代入の分割代入（`({ "fetch": send } = globalThis)`）を一度見逃す形に戻し、3本の再レビューがそろって見つけたので、キーの書き方ごとの悪例を足した | ルール化 HIRANO-737 |
 | 2026-12-28 | HIRANO-737 | untested-branch | banned-global の判定の分岐を1つずつ壊しても試験が通る所が、レビュー役の41件中27件、直した後の自分の確認でも99件中25件あった（Opus のレビュー）。悪例・良例を足すか、ほかの判定と重なる分岐を消し、設定した対象がすべて悪例で当たることと全ルールに悪例があることを試験で必須にした | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲

@@ -54,6 +54,9 @@ const CASES = {
       "bind の別名": "const send = fetch.bind(globalThis); send(url);",
       bind: "export const bound = fetch.bind(window);",
       代入の分割代入: "let send: typeof fetch; ({ fetch: send } = globalThis); send(url);",
+      引用符つきキーの代入の分割代入: 'let send: typeof fetch; ({ "fetch": send } = globalThis); send(url);',
+      計算キーの代入の分割代入: 'let send: typeof fetch; ({ ["fetch"]: send } = globalThis); send(url);',
+      引用符つきキーの分割代入: 'const { "fetch": send } = globalThis; send(url);',
       短縮形の代入の分割代入: "let fetch: typeof globalThis.fetch; ({ fetch } = globalThis); fetch(url);",
       入れ子の代入の分割代入: "let send: typeof fetch; ({ self: { fetch: send } } = globalThis); send(url);",
       "for-of の分割代入": "let send: typeof fetch; for ({ fetch: send } of [globalThis]) send(url);",
@@ -65,6 +68,7 @@ const CASES = {
       条件に置く: "export const target = fetch ? url : options;",
       残余引数: "const first = (...items: (typeof fetch)[]) => items[0]; first(fetch)?.(url);",
       部品の子: "function View({ children }: { children: typeof fetch }) { void children(url); return null; } export const Page = () => <View>{fetch}</View>;",
+      ライブラリの部品の属性: 'import { Link } from "react-router"; export const View = () => <Link to="/" onClick={() => {}} onMouseEnter={fetch} />;',
       素の要素の属性: "export const View = () => <div onClick={fetch} />;",
       オブジェクトに入れて_lib_へ渡す: "Object.freeze({ http: { request: fetch } });",
     },
@@ -87,6 +91,8 @@ const CASES = {
       "|| の右": "const request = options.request || fetch; request(url);",
       短縮プロパティで渡す: "function load(tools: { fetch: typeof globalThis.fetch }) { return tools.fetch; } load({ fetch });",
       部品の属性: "function View({ request }: { request: typeof fetch }) { void request(url); return null; } export const Page = () => <View request={fetch} />;",
+      memo_の部品の属性: 'import { memo } from "react"; const View = memo(function View({ request }: { request: typeof fetch }) { void request(url); return null; }); export const Page = () => <View request={fetch} />;',
+      部品の属性のオブジェクト: "function View({ http }: { http: { request: typeof fetch } }) { void http.request(url); return null; } export const Page = () => <View http={{ request: fetch }} />;",
       入れ子のオブジェクトで渡す: "function load(options: { http: { request: typeof fetch } }) { return options.http.request; } load({ http: { request: fetch } });",
     },
   },
@@ -123,6 +129,10 @@ const CASES = {
       "bind した_callback": "[value].map(Date.bind(undefined));",
       長さ不明の配列の展開: "declare const parts: number[]; new Date(...[...parts]);",
       "globalThis.Date の_callback": "[value].map(globalThis.Date);",
+      '["Date"] の_callback': '[value].map(globalThis["Date"]);',
+      '["Date"] の_Reflect.apply': 'Reflect.apply(globalThis["Date"], undefined, []);',
+      省略可能な引数に渡す: "function run(stamp?: () => string) { return stamp?.(); } run(Date);",
+      省略可能な型の引数に渡す: "function make(Clock?: new () => Date) { return Clock && new Clock(); } make(Date);",
       引数なしの型で受ける: "const Clock: new () => Date = Date; new Clock();",
     },
     good: {
@@ -233,7 +243,7 @@ const CASES = {
       "for-in の書き込み": "for (el.innerHTML in { value: 1 }) break;",
       "型を宣言した値の Object.assign": "declare const values: { innerHTML: string }; Object.assign(el, values);",
       型を宣言した_props_の展開: "declare const props: { dangerouslySetInnerHTML: { __html: string } }; export const View = () => <div {...props} />;",
-      自作の部品の属性: "export const View = () => <div {...{ srcDoc: markup }} />;",
+      自作の部品の属性: "declare function Frame(props: { srcDoc: string }): null; export const View = () => <Frame srcDoc={markup} />;",
       outerHTML: "el.outerHTML = markup;",
       srcdoc: "frame.srcdoc = markup;",
       ...Object.fromEntries(Object.entries(memberForms("el", "insertAdjacentHTML", { args: '"beforeend", markup', global: false })).map(([name, code]) => [`insertAdjacentHTML の${name}`, code])),
@@ -422,8 +432,11 @@ test("このリポジトリは banned-global の全ルールを通り、対象�
   assert.equal(code, 1);
 });
 
-test("同じファイルの別名は、大域に触れた行だけを報告する", () => {
-  const { bads, found } = caseResults.get("raw-fetch");
-  const alias = bads.find(({ name }) => name === "別名代入");
-  assert.equal(found.get(alias.file).length, 1);
+test("同じファイルの別名とオブジェクトの書き込みは、元の1か所だけを報告する", () => {
+  const reports = (id, label) => {
+    const { bads, found } = caseResults.get(id);
+    return found.get(bads.find(({ name }) => name === label).file).length;
+  };
+  assert.equal(reports("raw-fetch", "別名代入"), 1);
+  assert.equal(reports("raw-inner-html", "Object.assign"), 1);
 });

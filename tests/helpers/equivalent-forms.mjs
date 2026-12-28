@@ -1,4 +1,4 @@
-export const GLOBAL_OBJECTS = Object.freeze(["globalThis", "self", "window"]);
+const GLOBAL_OBJECTS = Object.freeze(["globalThis", "self", "window"]);
 
 function invoke(expression, args, consume) {
   return consume ? consume(expression) : `${expression}(${args})`;
@@ -110,6 +110,10 @@ export function attributeForms(element, name, value) {
     "setAttribute の.call": `${element}.setAttribute.call(${element}, "${name}", ${value});`,
     "setAttribute の.apply": `${element}.setAttribute.apply(${element}, ["${name}", ${value}]);`,
     "setAttribute の.bind": `const set = ${element}.setAttribute.bind(${element}); set("${name}", ${value});`,
+    "setAttribute の名前まで.bind": `${element}.setAttribute.bind(${element}, "${name}")(${value});`,
+    "setAttribute の展開": `${element}.setAttribute(...(["${name}", ${value}] as const));`,
+    createAttribute: `const attribute = document.createAttribute("${name}"); attribute.value = ${value}; ${element}.setAttributeNode(attribute);`,
+    createAttributeNS: `const attribute = document.createAttributeNS(null, "${name}"); attribute.value = ${value}; ${element}.setAttributeNode(attribute);`,
     "setAttribute の Reflect.apply": `Reflect.apply(${element}.setAttribute, ${element}, ["${name}", ${value}]);`,
   };
 }
