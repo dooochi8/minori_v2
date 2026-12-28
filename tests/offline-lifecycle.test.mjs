@@ -16,6 +16,7 @@ import {
   deviceDraftCleanupPresentation,
   ticketSucceeded,
 } from "../apps/client/dist/types/app/offline-lifecycle.js";
+import { createSignedInMarker, SIGNED_IN_MARKER_KEY } from "../apps/client/dist/types/app/signed-in-marker.js";
 import { gardenSelection, GARDEN_SELECTION_KEY } from "../apps/client/dist/types/app/garden-selection.js";
 
 const formContract = Object.freeze({ allowedFields: Object.freeze(["topic"]) });
@@ -505,3 +506,34 @@ test("候補remove拒否はSession cleanup結果を変えず同document再login�
   assert.deepEqual(await lifecycle.clearForLogout("user-b"),{ok:true,userId:"user-b"});
   await lifecycle.activate("user-a");assert.equal(gardenSelection.read("user-a"),undefined);
 },true));
+
+test("ログインが確かまると端末にログイン中の印が付き、ログアウトとSession切れで消え、古いtabの操作では変わらない", async () => {
+  const previousWindow = globalThis.window;
+  const values = new Map();
+  globalThis.window = { localStorage: {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  } };
+  const store = createIndexedDbOfflineDraftStore({ indexedDB: new IDBFactory(), databaseName: "signed-in-marker" });
+  const marker = createSignedInMarker(() => window.localStorage);
+  try {
+    const lifecycle = createOfflineDraftLifecycle({ store });
+    const beforeLogin = await lifecycle.captureTicket();
+    assert.equal(marker.read(), "signed_out");
+    await lifecycle.activate("user-a");
+    assert.equal(values.get(SIGNED_IN_MARKER_KEY), "1");
+    assert.deepEqual(await lifecycle.clearForLogout(undefined, beforeLogin.ticket), { ok: false, code: "stale_ticket" });
+    assert.equal(marker.read(), "signed_in", "ログイン前に始めた確認の遅い応答では消さない");
+    assert.equal((await lifecycle.clearForLogout("user-a")).ok, true);
+    assert.equal(marker.read(), "signed_out");
+    await lifecycle.activate("user-b");
+    assert.equal(marker.read(), "signed_in");
+    const expired = await lifecycle.captureTicket();
+    assert.equal((await lifecycle.clearForLogout(undefined, expired.ticket)).ok, true);
+    assert.equal(marker.read(), "signed_out");
+  } finally {
+    store.close();
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});

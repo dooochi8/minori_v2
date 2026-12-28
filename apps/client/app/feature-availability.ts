@@ -1,5 +1,6 @@
 import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
 
+import { isConsentRequiredCode, readRejectionCode } from "./api-mutation.js";
 import { isApiIdentifier } from "./api-identifier.js";
 import { readBoundedJson } from "./bounded-json.js";
 
@@ -8,6 +9,7 @@ const FEATURES_PATH = "/api/v1/features";
 export type FeatureAvailability =
   | Readonly<{ kind: "loading" }>
   | Readonly<{ kind: "failed" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "ready"; available: ReadonlySet<Core6FeatureId> }>;
 
 export type FeatureAvailabilityResult =
@@ -38,6 +40,7 @@ export async function fetchFeatureAvailability(request: FeatureRequest, signal?:
   try {
     const response = await request(FEATURES_PATH, { credentials: "same-origin", ...(signal ? { signal } : {}) });
     if (response.status === 401) return { kind: "unauthorized" };
+    if (response.status === 403 && isConsentRequiredCode(await readRejectionCode(response, limits))) return { kind: "consent_required" };
     if (!response.ok) return { kind: "failed" };
     const available = parseFeatures(await readBoundedJson(response, limits));
     return available === null ? { kind: "failed" } : { kind: "ready", available };

@@ -1,3 +1,5 @@
+import { isOrganizationCostLines, type OrganizationCostLines } from "./cost-lines.js";
+
 /** Transport bounds, not product quotas or approved prices. */
 export const USAGE_BALANCE_MAX_ITEMS = 128;
 export const USAGE_RESPONSE_MAX_BYTES = 256 * 1024;
@@ -22,6 +24,7 @@ export interface OrganizationUsage {
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
   readonly balances: readonly UsageBalance[];
+  readonly cost_lines: OrganizationCostLines;
 }
 
 export function isUsageIdentifier(value: unknown): value is string {
@@ -53,6 +56,7 @@ export function isOrganizationUsage(value: unknown): value is OrganizationUsage 
     new Date(snapshot.as_of).toISOString() !== snapshot.as_of ||
     !Array.isArray(snapshot.balances) || snapshot.balances.length > USAGE_BALANCE_MAX_ITEMS ||
     !snapshot.balances.every(isUsageBalance) ||
+    !isOrganizationCostLines(snapshot.cost_lines) ||
     snapshot.data_state !== (snapshot.balances.length === 0 ? "not_recorded" : "recorded")
   ) return false;
   const scopes = new Set<string>();

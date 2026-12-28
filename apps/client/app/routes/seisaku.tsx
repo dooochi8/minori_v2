@@ -84,6 +84,7 @@ export default function Seisaku() {
               onUnauthorized={session.refresh}
               onSelectGarden={chooseGarden}
               onRefreshGardens={gardens.refresh}
+              onRecheckGardens={gardens.revalidate}
             />
           </ExternalAiConsentGate>
         ) : (

@@ -124,7 +124,18 @@ export interface ReconcileUsageEvent extends UsageEventBase {
   readonly providerCost: ProviderCostQuote;
 }
 
-export type UsageEvent = SettleUsageEvent | ReleaseUsageEvent | ReconcileUsageEvent;
+export interface EscalateUsageEvent extends UsageEventBase {
+  readonly type: "escalate";
+  readonly occurredAt: string;
+  readonly providerCost: ProviderCostQuote;
+  readonly fallbackProviderCostJpyMicros: number;
+}
+
+export type UsageEvent =
+  | SettleUsageEvent
+  | ReleaseUsageEvent
+  | ReconcileUsageEvent
+  | EscalateUsageEvent;
 
 interface LedgerEntryBase extends UsageScope {
   readonly entryId: string;
@@ -346,8 +357,10 @@ export function applyUsageEvent(
   }
 
   const receipt = { sourceEventKey: event.sourceEventKey, fingerprint };
+  assertNotEscalatedAttempt(reservation, event);
   if (event.type === "settle") return settle(reservation, event, receipt);
   if (event.type === "release") return release(reservation, event, receipt);
+  if (event.type === "escalate") return escalate(reservation, event, receipt);
   return reconcile(reservation, event, receipt);
 }
 
@@ -410,6 +423,57 @@ function release(
       processedSourceEvents: [...reservation.processedSourceEvents, receipt],
     },
     ledgerEntries,
+    duplicate: false,
+  };
+}
+
+export function escalatedAttemptIds(receipts: readonly ProcessedSourceEvent[]): readonly string[] {
+  return receipts.flatMap((receipt) => {
+    let event: unknown;
+    try {
+      event = JSON.parse(receipt.fingerprint);
+    } catch {
+      return [];
+    }
+    return isRecord(event) && event.type === "escalate" && typeof event.attemptId === "string"
+      ? [event.attemptId]
+      : [];
+  });
+}
+
+export function escalationReceiptKeys(receipts: readonly ProcessedSourceEvent[]): ReadonlySet<string> {
+  return new Set(
+    receipts
+      .filter((receipt) => escalatedAttemptIds([receipt]).length > 0)
+      .map((receipt) => receipt.sourceEventKey),
+  );
+}
+
+function assertNotEscalatedAttempt(reservation: UsageReservation, event: UsageEvent): void {
+  if (event.attemptId !== null && escalatedAttemptIds(reservation.processedSourceEvents).includes(event.attemptId)) {
+    throw new UsageDomainError("INVALID_TRANSITION", "an escalated Attempt cannot settle the reservation again");
+  }
+}
+
+function escalate(
+  reservation: UsageReservation,
+  event: EscalateUsageEvent,
+  receipt: ProcessedSourceEvent,
+): UsageTransitionResult {
+  requireStatus(reservation, "pending", event.type);
+  if (escalatedAttemptIds(reservation.processedSourceEvents).length > 0) {
+    throw new UsageDomainError("INVALID_TRANSITION", "a reservation escalates at most once");
+  }
+  if (event.attemptId === null) invalid("escalate requires the failed attemptId");
+  assertProviderCost(event.providerCost);
+  return {
+    reservation: {
+      ...reservation,
+      reservedProviderCostJpyMicros: event.fallbackProviderCostJpyMicros,
+      heldProviderCostJpyMicros: event.fallbackProviderCostJpyMicros,
+      processedSourceEvents: [...reservation.processedSourceEvents, receipt],
+    },
+    ledgerEntries: [providerCostEntry(reservation, event, event.providerCost)],
     duplicate: false,
   };
 }
@@ -614,7 +678,12 @@ function assertScope(scope: UsageScope): void {
 
 function assertUsageEvent(event: UsageEvent): void {
   if (!isRecord(event)) invalid("usage event must be an object");
-  if (event.type !== "settle" && event.type !== "release" && event.type !== "reconcile") {
+  if (
+    event.type !== "settle" &&
+    event.type !== "release" &&
+    event.type !== "reconcile" &&
+    event.type !== "escalate"
+  ) {
     invalid("usage event type is invalid");
   }
   if (event.attemptId !== null && typeof event.attemptId !== "string") {
@@ -631,6 +700,9 @@ function assertUsageEvent(event: UsageEvent): void {
       invalid("release reason is invalid");
     }
     assertProviderUsageResult(event.providerUsage);
+  } else if (event.type === "escalate") {
+    assertProviderCost(event.providerCost);
+    assertSafeInteger("fallbackProviderCostJpyMicros", event.fallbackProviderCostJpyMicros, 1);
   } else {
     assertProviderCost(event.providerCost);
   }

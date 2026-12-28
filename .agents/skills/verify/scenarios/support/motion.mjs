@@ -80,41 +80,6 @@ export function keyframeProperties(page, name) {
 }
 
 export const TRANSFORM_TOLERANCE_PX = 0.01;
-export const TRACK_LIMIT_MS = 1500;
-export const TRACK_QUIET_MS = 300;
-export const TRACK_REST_FRAMES = 3;
-
-export function trackFrames({ selector, limitMs, quietMs, restFrames, tolerance }) {
-  const displaced = (transform) => {
-    const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
-    const identity = [matrix.a - 1, matrix.b, matrix.c, matrix.d - 1, matrix.e, matrix.f];
-    return identity.some((value) => Math.abs(value) > tolerance);
-  };
-  return new Promise((resolve) => {
-    const frames = [];
-    let start = null;
-    let firstMove = null;
-    let rest = 0;
-    const sample = (now) => {
-      if (start === null) start = now;
-      const moved = [...document.querySelectorAll(selector)].some((element) => displaced(getComputedStyle(element).transform));
-      frames.push({ t: Math.round(now - start), moved });
-      if (moved && firstMove === null) firstMove = now;
-      rest = moved ? 0 : rest + 1;
-      const settledAfterMove = firstMove !== null && rest >= restFrames;
-      const quietWithoutMove = firstMove === null && now - start >= quietMs;
-      if (settledAfterMove || quietWithoutMove || now - start >= limitMs) resolve(frames);
-      else requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  });
-}
-
-export async function trackMotion(page, selector, act) {
-  const tracking = page.evaluate(trackFrames, { selector, limitMs: TRACK_LIMIT_MS, quietMs: TRACK_QUIET_MS, restFrames: TRACK_REST_FRAMES, tolerance: TRANSFORM_TOLERANCE_PX });
-  await act();
-  return tracking;
-}
 
 export const STILL_STORAGE_KEY = "__driveStillOnLoad";
 export const STILL_AFTER_LOADED_MS = 300;
@@ -139,7 +104,7 @@ export function watchStillOnLoad({ storageKey, moving, tolerance }) {
     const to = new DOMMatrixReadOnly(after === "none" ? undefined : after).toFloat64Array();
     return from.some((value, index) => Math.abs(value - to[index]) > tolerance);
   };
-  const watch = { token: config.token, frames: 0, seen: 0, moves: new Map(), cancelled: false, finish: null };
+  const watch = { token: config.token, frames: 0, seen: 0, moves: new Map(), widths: new Set(), cancelled: false, finish: null };
   window.__driveStillWatch = watch;
   let started = null;
   const moved = (now, index, kind, detail) => {
@@ -153,6 +118,7 @@ export function watchStillOnLoad({ storageKey, moving, tolerance }) {
     if (started === null) started = now;
     const elements = [...document.querySelectorAll(selector)];
     watch.frames += 1;
+    if (document.readyState !== "loading") watch.widths.add(window.innerWidth);
     watch.seen = Math.max(watch.seen, elements.length);
     elements.forEach((element, index) => {
       const transform = getComputedStyle(element).transform;
@@ -170,7 +136,7 @@ export function watchStillOnLoad({ storageKey, moving, tolerance }) {
     if (watch.finish !== null && now >= watch.finish.until) {
       watch.finish.frames -= 1;
       if (watch.finish.frames <= 0) {
-        watch.finish.resolve({ frames: watch.frames, seen: watch.seen, moves: [...watch.moves.values()] });
+        watch.finish.resolve({ frames: watch.frames, seen: watch.seen, moves: [...watch.moves.values()], widths: [...watch.widths] });
         return;
       }
     }
@@ -196,6 +162,7 @@ export function stillProblems(name, result) {
   if (result === null) return [`"${name}" の見張りが読み込みの後の文書で始まっていない。load は page.reload() か page.goto() で新しい文書を開く`];
   const problems = [];
   if (result.seen === 0) problems.push(`data-still-on-load="${name}" の要素が ${result.frames} フレームの間に1つも現れなかった`);
+  if (result.widths.length > 1) problems.push(`"${name}" の見張りの間に画面の幅が変わった（${result.widths.join(" → ")}px）。motion は幅の変化の後しばらく並べ替えの動きを止めるので、動かなかったと言えない。load と loaded の中で画面の大きさを変えない`);
   if (result.moves.length > 0) {
     const shown = result.moves.slice(0, STILL_SHOWN_MOVES).map(({ at, detail, count }) => `${at}ms ${detail}（${count} フレーム）`);
     const hidden = result.moves.length > shown.length ? ` / 他 ${result.moves.length - shown.length} 件` : "";

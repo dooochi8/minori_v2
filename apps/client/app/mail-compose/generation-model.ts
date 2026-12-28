@@ -2,6 +2,7 @@ import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
 import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
+import type { TextClientError } from "../organization-http.js";
 import type { TextRunState, TextSubmissionRejection, TextSubmissionResult } from "../text-generation/hooks";
 
 export type MailRunObservation =
@@ -13,6 +14,27 @@ export type MailRunObservation =
   | Readonly<{ kind: "acceptance_unknown"; runId: string | null }>
   | Readonly<{ kind: "settlement_unknown"; runId: string }>
   | Readonly<{ kind: "error"; reason: string }>;
+
+const MAIL_ACCESS_LOST_REASONS: readonly string[] = ["unauthorized", "forbidden", "identity_mismatch"];
+
+export function mailAccessLost(reason: string): boolean {
+  return MAIL_ACCESS_LOST_REASONS.includes(reason);
+}
+
+const COPY_REVOKES = {
+  unauthorized: true,
+  consent_required: false,
+  forbidden: true,
+  conflict: false,
+  not_found: false,
+  unknown: false,
+  invalid: false,
+  unavailable: false,
+} as const satisfies Record<TextClientError["code"], boolean>;
+
+export function mailCopyRevokes(code: TextClientError["code"]): boolean {
+  return COPY_REVOKES[code];
+}
 
 export function observeMailRun(state: TextRunState<"mail">, runId: string | null): MailRunObservation {
   if (state.kind === "observation_failed") return { kind: "observation_failed", runId: state.target.runId };

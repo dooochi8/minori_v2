@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { repositoryFiles } from "../scripts/repository-files.mjs";
 import { repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
-import { repositoryFiles } from "./helpers/repository-files.mjs";
 import { stillOnLoadProblems, stillOnLoadSites } from "./helpers/still-on-load-sites.mjs";
 
 const CLIENT = "apps/client/app";
@@ -27,7 +27,7 @@ const EXEMPT = [
 ];
 
 async function filesUnder(directory, extension) {
-  const files = await repositoryFiles(directory, extension);
+  const files = repositoryFiles(repositoryRoot, [`${directory}/*${extension}`]);
   return Promise.all(files.map(async (file) => ({ file, text: await readFile(path.join(repositoryRoot, file), "utf8") })));
 }
 

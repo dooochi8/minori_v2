@@ -11,6 +11,7 @@ import { FeatureCarousel } from "../ai-results/feature-carousel";
 import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
 import { historyErrorTitle } from "../ai-results/labels";
+import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
 import { isAiRunHistoryPeriodValid } from "../ai-results/model";
 import { ExportPanel } from "../exports/export-panel";
 
@@ -67,7 +68,7 @@ export default function Runs() {
               scope="own_history"
               title="自分の履歴を書き出す"
               description="この園であなたが実行したAIの結果、下書き、自分が共有した内容をファイルに保存します。保持期限が切れたものは含まれません。"
-              onUnauthorized={session.refresh}
+              onSessionRecheck={session.refresh}
             />
           </>
         ) : null}
@@ -101,6 +102,7 @@ function RunsHistory({
     userId,
     filter: filters.server,
     onUnauthorized,
+    onConsentRequired: onUnauthorized,
   });
 
   return (
@@ -123,7 +125,9 @@ function RunsHistory({
         <AiResultMessage title="履歴を読み込んでいます…" tone="loading" />
       ) : history.state.kind === "error" ? (
         <AiResultMessage title={historyErrorTitle(history.state.reason)} tone="error">
-          <span>{history.state.reason === "unauthorized" ? "再度ログインすると確認できます。" : "接続を確認して、もう一度お試しください。"}</span>
+          <span>{history.state.reason === "unauthorized" ? "再度ログインすると確認できます。"
+            : history.state.reason === "consent_required" ? TERMS_CONSENT_REQUIRED_COPY.hint
+            : "接続を確認して、もう一度お試しください。"}</span>
           <button className="secondary-button" type="button" onClick={history.refresh}>もう一度取得する</button>
         </AiResultMessage>
       ) : history.state.page.organizationId !== organizationId || history.state.page.userId !== userId ? (

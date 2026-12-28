@@ -1,3 +1,5 @@
+import { isPositiveInteger } from "@minori/contracts";
+
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
 import { systemClock } from "../../platform/clock.js";
@@ -160,10 +162,6 @@ function validTimestamp(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function validVersion(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-}
-
 function validText(value: unknown, length: unknown, maxLength: number): value is string {
   if (
     typeof value !== "string" ||
@@ -213,7 +211,7 @@ function validManagerAuthRow(
     row.user_state_user_id !== session.userId ||
     row.user_status !== "active" ||
     row.user_status_length !== "active".length ||
-    !validVersion(row.user_state_version)
+    !isPositiveInteger(row.user_state_version)
   ) return "state_invalid";
 
   if (row.organization_id === null) return "organization_inactive";
@@ -228,7 +226,7 @@ function validManagerAuthRow(
     row.organization_state_organization_id !== organizationId ||
     row.organization_status !== "active" ||
     row.organization_status_length !== "active".length ||
-    !validVersion(row.organization_state_version)
+    !isPositiveInteger(row.organization_state_version)
   ) return row.organization_status === "suspended" || row.organization_status === "deleted"
     ? "organization_inactive"
     : "state_invalid";
@@ -246,7 +244,7 @@ function validManagerAuthRow(
     !validIdentifier(row.actor_member_id) ||
     !validRole(row.actor_role) ||
     !membershipStatuses.has(row.actor_status ?? "") ||
-    !validVersion(row.actor_state_version)
+    !isPositiveInteger(row.actor_state_version)
   ) return "state_invalid";
 
   if (row.actor_status !== "active") return "membership_inactive";
@@ -351,7 +349,7 @@ function readMember(row: MemberRow, organizationId: string): ManagementMember | 
     row.membership_state_user_id !== row.user_id ||
     !membershipStatuses.has(row.member_status ?? "") ||
     row.member_status_length !== (row.member_status?.length ?? null) ||
-    !validVersion(row.membership_state_version) ||
+    !isPositiveInteger(row.membership_state_version) ||
     row.user_state_count !== 1 ||
     !validIdentifier(row.user_id) ||
     row.user_id.length !== row.user_id_length ||
@@ -359,7 +357,7 @@ function readMember(row: MemberRow, organizationId: string): ManagementMember | 
     !validText(row.user_email, row.user_email_length, MANAGEMENT_EMAIL_MAX_LENGTH) ||
     !accountStatuses.has(row.user_status ?? "") ||
     row.user_status_length !== (row.user_status?.length ?? null) ||
-    !validVersion(row.user_state_version)
+    !isPositiveInteger(row.user_state_version)
   ) return null;
 
   return {
@@ -454,7 +452,7 @@ function readInvitation(row: InvitationRow, organizationId: string, nowEpochMs: 
     !validTimestamp(row.expires_at_ms) ||
     !validTimestamp(row.created_at_ms) ||
     row.expires_at_ms <= row.created_at_ms ||
-    !validVersion(row.token_version) ||
+    !isPositiveInteger(row.token_version) ||
     !Number.isSafeInteger(row.delivery_count) ||
     row.delivery_count < 0 ||
     row.delivery_count > 0 && (

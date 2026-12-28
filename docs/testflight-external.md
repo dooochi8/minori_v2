@@ -31,7 +31,7 @@
 | Other User Content | AI への入力、作った文書・画像、評価と本文の提供 | アプリの機能 |
 | Product Interaction | 成果物の再利用などの利用記録（本文なし、HIRANO-630） | アプリの機能、分析 |
 
-Better Auth が Session に記録する IP アドレスと User-Agent は、Apple の種別に当たるものがなく、位置の推定にも使わないので申告していない。G4 で「App のプライバシー」を申告するときも同じ判断にする。園の申し込みの都道府県は園の所在地で、端末の位置ではない。
+Better Auth が Session に記録する User-Agent（IP アドレスは HIRANO-817 から記録しない）は、Apple の種別に当たるものがなく、位置の推定にも使わないので申告していない。G4 で「App のプライバシー」を申告するときも同じ判断にする。園の申し込みの都道府県は園の所在地で、端末の位置ではない。
 
 録音や位置情報を足すときは、manifest と `Info.plist` の説明文と試験を同じ PR で直す。App Store Connect の「App のプライバシー」の申告（G4）もこの表と食い違わないようにする。
 
@@ -41,7 +41,7 @@ Better Auth が Session に記録する IP アドレスと User-Agent は、Appl
 
 - アプリ内でアカウント削除を依頼できる（Guideline 5.1.1(v)、HIRANO-730。2026-12-17 時点で Done）。
 - 外部 AI へ送ることの説明と同意、AI の免責表示（Guideline 5.1.2(i)、HIRANO-733）。
-- 本番で実際の AI provider が文章と画像を生成する（HIRANO-610）。2026-12-17 時点の `apps/api/src/domain/ai/worker-providers.ts` では、provider（`synthetic` と `gemini`）はどちらも `development` だけで有効で、本番では生成できない。固定の文が返る状態や生成が失敗する状態で出すと、Guideline 2.1（完成度）で却下されうる。
+- 本番で実際の AI provider が文章と画像を生成する（HIRANO-610）。2026-12-28 時点の `apps/api/src/domain/ai/worker-providers.ts` では、provider（`synthetic`・`gemini`・`claude`）はどれも `development` だけで有効で、本番では生成できない。固定の文が返る状態や生成が失敗する状態で出すと、Guideline 2.1（完成度）で却下されうる。
 - 利用規約とプライバシーポリシーが「仮の文書」でない（HIRANO-656）。
 - 本番環境が開発環境と分かれている（HIRANO-731）。外部テスターに開発環境を使わせない。
 - 職員に確認メールと招待メールが届く（HIRANO-625）。

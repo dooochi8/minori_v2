@@ -92,6 +92,7 @@ export default function Mail() {
               gardenState={gardenState}
               onSelectGarden={chooseGarden}
               onRefreshGardens={gardens.refresh}
+              onRecheckGardens={gardens.revalidate}
               sourceRunId={sourceRunId}
               sourceOrganizationId={sourceOrganizationId}
               sourceScopeReady={sourceScopeReady}

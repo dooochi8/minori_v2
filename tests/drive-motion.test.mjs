@@ -151,7 +151,7 @@ const GLOBAL_NAMES = ["window", "sessionStorage", "CSS", "document", "getCompute
 function stillPage({ armed = { name: "rows", token: "t1" }, elements, top = true }) {
   const frames = [];
   const page = { now: 1000, frames, stored: armed === null ? null : JSON.stringify(armed) };
-  const window = {};
+  const window = { innerWidth: 1280 };
   window.top = top ? window : {};
   Object.assign(globalThis, {
     window,
@@ -161,7 +161,7 @@ function stillPage({ armed = { name: "rows", token: "t1" }, elements, top = true
       removeItem: (key) => { if (key === STILL_STORAGE_KEY) page.stored = null; },
     },
     CSS: { escape: (value) => value },
-    document: { querySelectorAll: (selector) => (selector === `[data-still-on-load="${armed?.name}"]` ? elements() : []) },
+    document: { readyState: "interactive", querySelectorAll: (selector) => (selector === `[data-still-on-load="${armed?.name}"]` ? elements() : []) },
     getComputedStyle: (element) => ({ transform: element.transform }),
     requestAnimationFrame: (callback) => frames.push(callback),
   });
@@ -257,7 +257,7 @@ test("読み込みの見張りは、現れた要素の数の最大を残し、�
   page.tick(16);
   page.tick(16);
   await nextTurn();
-  assert.deepEqual(result, { frames: framesBeforeFinish + framesUntilAfter + 2, seen: 2, moves: [] });
+  assert.deepEqual(result, { frames: framesBeforeFinish + framesUntilAfter + 2, seen: 2, moves: [], widths: [1280] });
   assert.equal(page.tick(), 0, "終えた後も見張り続けている");
 }));
 
@@ -272,17 +272,39 @@ test("読み込みの見張りは、止めたら印を消して数えるのを�
   assert.equal(finishStillWatch({ token: "t1", afterMs: 0, tailFrames: 1 }), null);
 }));
 
+test("読み込みの見張りは、文書を読み込み終えてからの画面の幅を残し、途中で変わったら動かなかったと言わず失敗にする", () => withGlobals(async () => {
+  const page = stillPage({ elements: () => [row()] });
+  watchStillOnLoad(WATCH_OPTIONS);
+  document.readyState = "loading";
+  window.innerWidth = 980;
+  page.tick();
+  document.readyState = "interactive";
+  window.innerWidth = 390;
+  page.tick();
+  window.innerWidth = 700;
+  page.tick();
+  window.innerWidth = 390;
+  let result = null;
+  void finishStillWatch({ token: "t1", afterMs: 0, tailFrames: 1 }).then((value) => { result = value; });
+  page.tick();
+  await nextTurn();
+  assert.deepEqual(result.widths, [390, 700], "viewport の meta を読む前の幅を数えたか、戻った幅の変化を見落とした");
+  const [problem, ...rest] = stillProblems("rows", result);
+  assert.match(problem, /^"rows" の見張りの間に画面の幅が変わった（390 → 700px）/u);
+  assert.deepEqual(rest, []);
+}));
+
 test("読み込みの見張りの結果は、要素が現れない・見張りがない・動いたを失敗にする", () => {
-  assert.deepEqual(stillProblems("rows", { frames: 20, seen: 3, moves: [] }), []);
-  assert.deepEqual(stillProblems("rows", { frames: 20, seen: 0, moves: [] }), ['data-still-on-load="rows" の要素が 20 フレームの間に1つも現れなかった']);
+  assert.deepEqual(stillProblems("rows", { frames: 20, seen: 3, moves: [], widths: [1280] }), []);
+  assert.deepEqual(stillProblems("rows", { frames: 20, seen: 0, moves: [], widths: [1280] }), ['data-still-on-load="rows" の要素が 20 フレームの間に1つも現れなかった']);
   assert.match(stillProblems("rows", null)[0], /新しい文書を開く/u);
   const moves = Array.from({ length: STILL_SHOWN_MOVES + 2 }, (_, index) => ({ at: index, detail: `#${index} transform`, count: 3 }));
-  const [problem] = stillProblems("rows", { frames: 20, seen: 3, moves });
+  const [problem] = stillProblems("rows", { frames: 20, seen: 3, moves, widths: [1280] });
   assert.match(problem, /^"rows" が本人の操作なしに動いた（20 フレーム中）: 0ms #0 transform（3 フレーム）/u);
   assert.ok(problem.endsWith(" / 他 2 件"), problem);
 });
 
-function fakePage({ reduced = false, result = { frames: 30, seen: 2, moves: [] }, stopFails = false } = {}) {
+function fakePage({ reduced = false, result = { frames: 30, seen: 2, moves: [], widths: [1280] }, stopFails = false } = {}) {
   const calls = [];
   const page = {
     calls,
@@ -315,7 +337,7 @@ test("再読み込みの確認は、見張りを文書の始まりに1度だけ�
   const order = [];
   const load = async () => { order.push(steps(page).at(-1)); };
   const loaded = async () => { order.push("loaded"); };
-  assert.deepEqual(await assertStillOnLoad(page, "rows", { load, loaded }), { frames: 30, seen: 2, moves: [] });
+  assert.deepEqual(await assertStillOnLoad(page, "rows", { load, loaded }), { frames: 30, seen: 2, moves: [], widths: [1280] });
   await assertStillOnLoad(page, "rows", { load, loaded });
   assert.deepEqual(steps(page), ["reduced", "init", "arm", "finish", "stop", "reduced", "arm", "finish", "stop"]);
   assert.equal(page.calls[1][1], watchStillOnLoad);
@@ -343,6 +365,6 @@ test("再読み込みの確認は、読み込みの失敗を後片付けの失�
   assert.deepEqual(steps(broken).slice(-1), ["stop"]);
   await assert.rejects(assertStillOnLoad(fakePage({ stopFails: true }), "rows", { load: async () => undefined, loaded: async () => undefined }), /Execution context was destroyed/u);
   await assert.rejects(assertStillOnLoad(fakePage({ result: null }), "rows", { load: async () => undefined, loaded: async () => undefined }), /新しい文書を開く/u);
-  const moved = fakePage({ result: { frames: 30, seen: 2, moves: [{ at: 16, detail: "transform none → matrix(1, 0, 0, 1, 0, 8)", count: 5 }] } });
+  const moved = fakePage({ result: { frames: 30, seen: 2, moves: [{ at: 16, detail: "transform none → matrix(1, 0, 0, 1, 0, 8)", count: 5 }], widths: [1280] } });
   await assert.rejects(assertStillOnLoad(moved, "rows", { load: async () => undefined, loaded: async () => undefined }), /本人の操作なしに動いた/u);
 });

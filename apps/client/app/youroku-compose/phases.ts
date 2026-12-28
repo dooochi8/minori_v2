@@ -1,6 +1,6 @@
 import { YOUROKU_TEXT_MAX_LENGTH, parseYourokuInput, type YourokuInputField } from "@minori/contracts";
 
-export type YourokuCheckPhase = "input" | "privacy" | "confirmed";
+import { editedComposeCheck, type ComposeCheckState } from "../compose-check.js";
 
 export interface YourokuCheckDraft {
   readonly grade: string;
@@ -8,10 +8,7 @@ export interface YourokuCheckDraft {
   readonly priorRecord: string;
 }
 
-export interface YourokuCheckState {
-  readonly phase: YourokuCheckPhase;
-  readonly error: string | null;
-}
+export type YourokuCheckState = ComposeCheckState<YourokuInputField>;
 
 export type YourokuCheckAction =
   | { readonly type: "edit" }
@@ -39,7 +36,7 @@ function fieldMessage(field: YourokuInputField, draft: YourokuCheckDraft): strin
 }
 
 export function reduceYourokuCheck(state: YourokuCheckState, action: YourokuCheckAction): YourokuCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };
@@ -51,7 +48,7 @@ export function reduceYourokuCheck(state: YourokuCheckState, action: YourokuChec
       episode: action.draft.episode,
       prior_record: action.draft.priorRecord,
     });
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field, action.draft) };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;

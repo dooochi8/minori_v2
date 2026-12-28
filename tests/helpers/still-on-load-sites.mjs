@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import { calleeName, walk, withoutTransparentWrappers } from "../../scripts/typescript-ast.mjs";
+import { SHORT_CIRCUIT_OPERATORS, calleeName, isFunctionLike, lineOf, walk, withoutTransparentWrappers } from "../../scripts/typescript-ast.mjs";
 import { cssRules, declarations, isKeyframe, splitTopLevel } from "./css-rules.mjs";
 
 export const MARKER = "data-still-on-load";
@@ -27,7 +27,6 @@ const PASS_THROUGH_KINDS = new Set([
   ts.SyntaxKind.Block,
   ts.SyntaxKind.IfStatement,
 ]);
-const PASS_THROUGH_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 
 function parse(file, text) {
   const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.JS;
@@ -171,7 +170,7 @@ function componentNameOf(node) {
 }
 
 function passesThrough(parent) {
-  return PASS_THROUGH_KINDS.has(parent.kind) || (ts.isBinaryExpression(parent) && PASS_THROUGH_OPERATORS.has(parent.operatorToken.kind));
+  return PASS_THROUGH_KINDS.has(parent.kind) || (ts.isBinaryExpression(parent) && SHORT_CIRCUIT_OPERATORS.has(parent.operatorToken.kind));
 }
 
 function renderedOnce(node) {
@@ -179,7 +178,7 @@ function renderedOnce(node) {
   for (let parent = node.parent; parent !== undefined; child = parent, parent = parent.parent) {
     if (ts.isJsxElement(parent) || ts.isJsxFragment(parent) || ts.isJsxAttribute(parent)) return true;
     if (ts.isReturnStatement(parent)) continue;
-    if (ts.isArrowFunction(parent) || ts.isFunctionExpression(parent) || ts.isFunctionDeclaration(parent)) return componentNameOf(parent) !== null && (parent.body === child || ts.isBlock(child));
+    if (isFunctionLike(parent)) return componentNameOf(parent) !== null && (parent.body === child || ts.isBlock(child));
     if (!passesThrough(parent)) return false;
   }
   return false;
@@ -201,9 +200,8 @@ function elementsOf(file) {
       if (outer !== null) ancestors.push(describe(outer, file));
       if (component === null) component = componentNameOf(current);
     }
-    const { line } = file.source.getLineAndCharacterOfPosition(opening.getStart());
     const self = describe(opening, file);
-    elements.push({ ...self, file: file.name, line: line + 1, constants: file.constants, ancestors, component, marker: markerOf(self) });
+    elements.push({ ...self, file: file.name, line: lineOf(file.source, opening), constants: file.constants, ancestors, component, marker: markerOf(self) });
   });
   return elements;
 }

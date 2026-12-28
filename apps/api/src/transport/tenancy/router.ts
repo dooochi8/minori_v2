@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import {
   listUserOrganizations,
+  type AcceptedFeatures,
   type VerifiedTenantSession,
 } from "../../domain/tenancy/organization-service.js";
 import { systemClock } from "../../platform/clock.js";
@@ -26,6 +27,7 @@ export interface TenancyRouterOptions {
     request: Request,
     bindings: CloudflareBindings,
   ) => boolean;
+  readonly acceptedFeatures: AcceptedFeatures;
   readonly now?: () => number;
 }
 
@@ -70,6 +72,7 @@ export function createTenancyRouter(options: TenancyRouterOptions) {
       const listed = await listUserOrganizations(
         context.env.DB,
         verifiedSession,
+        options.acceptedFeatures,
         options.now?.() ?? systemClock.epochMs(),
       );
       if (!listed.ok) {

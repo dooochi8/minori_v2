@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
-import { TRACK_LIMIT_MS, assertStillOnLoad, trackMotion } from "./support/motion.mjs";
+import { recordResizesForFrameWatch, watchFramesAround } from "./support/frame-watch.mjs";
+import { assertStillOnLoad } from "./support/motion.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home"];
@@ -9,7 +10,11 @@ const GARDEN = "検証ベントー園";
 const MOTION_CSS = new URL("../../../../apps/client/app/motion.css", import.meta.url);
 const SLIDE_MS = Number.parseFloat((await readFile(MOTION_CSS, "utf8")).match(/--motion-slow:\s*([\d.]+)ms/u)[1]);
 const SETTLE_SLACK_MS = 150;
+const WATCH_LIMIT_MS = 1500;
+const QUIET_MS = 300;
+const REST_FRAMES = 3;
 const MIN_SLIDE_FRAMES = 3;
+const WATCH = { limitMs: WATCH_LIMIT_MS, quietMs: QUIET_MS, restFrames: REST_FRAMES };
 const LEAD = ".ai-app-grid__cell:first-child .ai-app-card h3";
 const AI_RUNS = "**/api/v1/organizations/*/ai-runs*";
 
@@ -29,17 +34,17 @@ async function nextFrames(page) {
 
 async function trackCell(page, appId, act) {
   await settled(page);
-  return trackMotion(page, `.ai-app-grid__cell:has(> .ai-app-card--${appId})`, act);
+  return watchFramesAround(page, { ...WATCH, selector: `.ai-app-grid__cell:has(> .ai-app-card--${appId})` }, act);
 }
 
 function slideProblems(frames, { slides }) {
   const moving = frames.filter((frame) => frame.moved);
-  if (!slides) return moving.length === 0 ? [] : [`カードの位置が動いた: ${moving[0].t}ms`];
+  if (!slides) return moving.length === 0 ? [] : [`カードの位置が動いた: 見張りの開始から ${moving[0].t}ms`];
   const problems = [];
   if (moving.length < MIN_SLIDE_FRAMES) problems.push(`カードが新しい位置へ滑らない（動いたフレーム ${moving.length}）`);
   const last = moving.at(-1);
   if (last && last.t - moving[0].t > SLIDE_MS + SETTLE_SLACK_MS) problems.push(`滑る動きが ${SLIDE_MS}ms で終わらない: ${moving[0].t}ms〜${last.t}ms`);
-  if (frames.at(-1)?.moved) problems.push(`${TRACK_LIMIT_MS}ms たっても止まらない`);
+  if (frames.at(-1)?.moved) problems.push(`操作の反映から ${WATCH_LIMIT_MS}ms たっても止まらない`);
   return problems;
 }
 
@@ -62,6 +67,7 @@ function historyItems(page, now) {
 
 export default async function homeBento({ page, step, login, logout, signedInHome, seed, expect }) {
   await setReducedMotion(page, "no-preference");
+  await recordResizesForFrameWatch(page);
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 ベントー" });
   expect(await login(owner) === 200, "ログインに失敗した");
   await signedInHome();
