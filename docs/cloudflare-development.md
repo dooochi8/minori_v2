@@ -19,7 +19,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」）、`AI_KEY_ENCRYPTION_KEY_V1`（園の API キーの暗号化。下の「園の API キーの暗号化」） |
 | 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
@@ -168,6 +168,24 @@ AI_PUBLISHED_FEATURES=nurie,illust AI_FEATURE_CONFIG="{\"nurie\":$I,\"illust\":$
 `pnpm drive launch --synthetic` も同じ env で起動する。設定は `apps/api/src/transport/ai-runs/worker-runtime.ts` の `syntheticAiWorkerVars()` が Worker の機能表（`WORKER_FEATURES`）の全機能について合成 Provider で作り、入口が差し込むのは確認メールと招待の受信箱だけ（HIRANO-672）。機能を `WORKER_FEATURES` に足せば（テキストの機能は合成の出力も型で求められる）合成モードにも入る。launch が apps/api を `tsc -b` でビルドしてから dist の設定を読むので、src と dist はずれない（新しく clone した直後は先に `pnpm typegen` が要る）。
 
 公開する機能と、機能ごとのクレジット・原価上限は、公開前に本人が決める。
+
+### 園の API キーの暗号化（HIRANO-810）
+
+園が登録した Claude・Gemini のキーは、Worker Secret `AI_KEY_ENCRYPTION_KEY_V<版>`（32バイトの乱数の base64）で暗号化して D1 の `organization_ai_credentials` に置く。設計の正本は [ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)。Secret が無い間は登録だけを断る（状態の `registration_open` が false、登録は 503 `AI_KEY_REGISTRATION_CLOSED`）。名前の形が違う・32バイトでない・2つの版に同じ値を入れた、のどれか1つでもあると、全部の版を使わずに同じ扱いで止める。
+
+最初の1本を入れる（本人の操作。値を画面・ファイル・シェル変数に出さず、`AUTH_SECRET` や本番の値と共用しない）：
+
+```bash
+node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development
+```
+
+入れ替えるときは次の順に行う。
+
+1. 新しい乱数を次の版の名前（`AI_KEY_ENCRYPTION_KEY_V2`）で足す。古い版は消さない。足した時から、新しい登録は大きい版で書く。
+2. 毎時の定期処理 `ai_keys.reencrypt` が、古い版の行を1回に200件まで暗号化し直す。ログの `{"event":"ai_keys.reencrypt","reencrypted":…,"undecryptable":…,"remaining":…}` で `remaining` が 0 になるのを待つ。
+3. `remaining` が 0 になってから、D1 の Time Travel の範囲（無料プランは7日）が過ぎたら、古い版を `wrangler secret delete` で消す。先に消すと、復旧で戻した行を復号できない。
+
+復号できない行があるときと、登録済みの行があるのに Secret が無い・不正なときは、`ai_keys.reencrypt` が失敗として `scheduled_run` の `failed_tasks` に入る。園のキーを「要確認」にはしない。Secret が漏れた疑いがあるときは、入れ替えだけでは守れないので ADR-054 の「保存と暗号化」に従う。
 
 ### remote D1 migration（許可後のみ）
 

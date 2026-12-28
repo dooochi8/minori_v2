@@ -103,6 +103,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "consent-withdrawn": 1,
     "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
+    "ai-key-changed": 2,
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
@@ -219,6 +220,33 @@ test("a quality-improvement consent withdrawn in the window also drops the provi
   apply(restored, planReapply(before, restored, WINDOW).actions);
   assert.deepEqual({ ...value(restored, "SELECT snapshot_content, snapshot_expires_at_ms FROM feedback_submissions WHERE consent_id = ?", consentId) }, { snapshot_content: null, snapshot_expires_at_ms: null });
   assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = ?", consentId).withdrawn_at_ms, IN_WINDOW);
+});
+
+test("only AI keys whose row and status match the copy before the incident survive a restore, whenever they changed", async (t) => {
+  const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
+  const key = (id, organizationId, overrides = {}) => insertSql("organization_ai_credentials", {
+    id, organization_id: organizationId, provider: "anthropic", ciphertext: "recoverytestciphertext00", iv: "recoverytestiv00", key_version: 1,
+    status: "usable", state_version: 1, registered_at_ms: SEEDED, confirmed_at_ms: SEEDED, ...overrides,
+  });
+  const gardens = ["kept", "reencrypted", "replaced", "recovered", "late"].map((name) => `recovery-test-${name}`);
+  const [kept, reencrypted, replaced, recovered, late] = gardens;
+  const stopped = { status: "needs_check", last_failure_kind: "key_rejected", last_failure_at_ms: SEEDED };
+  const beforeRestorePoint = [
+    ...gardens.map(garden),
+    key("key-kept", kept), key("key-reencrypted", reencrypted), key("key-old", replaced), key("key-recovered", recovered, stopped), key("key-late", late),
+  ];
+  const inWindow = [
+    sql`UPDATE organization_ai_credentials SET key_version = 2, ciphertext = 'recoverytestciphertext02' WHERE id = 'key-reencrypted'`,
+    sql`DELETE FROM organization_ai_credentials WHERE id = 'key-old'`,
+    key("key-new", replaced),
+    sql`UPDATE organization_ai_credentials SET status = 'usable', state_version = 2 WHERE id = 'key-recovered'`,
+    sql`DELETE FROM organization_ai_credentials WHERE id = 'key-late'`,
+  ];
+  const { before, restored } = await drill(t, { beforeRestorePoint, inWindow });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.ok(plan.actions.filter((item) => item.rule === "ai-key-changed").every((item) => !item.statements.join().includes("ciphertext")));
+  apply(restored, plan.actions);
+  assert.deepEqual(rowsOf(restored, "SELECT id FROM organization_ai_credentials ORDER BY id").map((entry) => entry.id), ["key-kept", "key-reencrypted"]);
 });
 
 test("two-factor rows left half-enabled in the restored D1 are replaced by the confirmed ones", async (t) => {

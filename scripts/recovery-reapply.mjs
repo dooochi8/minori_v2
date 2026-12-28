@@ -17,6 +17,7 @@ export const RESTORED_AS_IS = Object.freeze({
   ai_dispatch_transaction_guards: "一時的な検査用の行",
   ai_generated_image_staging: "T より後の画像は戻さない。R2 は r2-orphans で消す",
   ai_idempotency_records: "T より後の実行は戻さない（RPO の範囲で失う）",
+  ai_key_attempt_limits: "回数制限は時間で戻る",
   ai_run_events: "T より後の実行は戻さない（RPO の範囲で失う）",
   ai_run_history_preferences: "期限切れの題名は毎時の定時処理がまた消す。ピン留めは足す向きの操作",
   ai_run_inputs: "保持期限切れは読み取り時に隠れる",
@@ -247,6 +248,19 @@ const RULES = Object.freeze([
             insertSql("deletion_jobs", job),
             sql`UPDATE user_account_states SET status = 'deleted', version = version + 1, updated_at_ms = MAX(updated_at_ms, ${job.requested_at_ms}) WHERE user_id = ${job.user_id} AND status = 'active'`,
           ],
+        }));
+    },
+  },
+  {
+    name: "ai-key-changed",
+    tables: ["organization_ai_credentials"],
+    collect(before, restored, window) {
+      return rows(restored, "SELECT id, status FROM organization_ai_credentials ORDER BY id")
+        .filter((credential) => !has(before, "SELECT 1 FROM organization_ai_credentials WHERE id = ? AND status = ?", credential.id, credential.status))
+        .map((credential) => ({
+          subject: credential.id,
+          at: window.restorePointMs,
+          statements: [sql`DELETE FROM organization_ai_credentials WHERE id = ${credential.id}`],
         }));
     },
   },

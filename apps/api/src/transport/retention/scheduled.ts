@@ -1,3 +1,5 @@
+import { purgeExpiredAiKeyAttempts } from "../../domain/ai-keys/attempt-limits.js";
+import { reencryptOutdatedAiKeys } from "../../domain/ai-keys/reencryption.js";
 import { applyDueConversationRetentionChanges, describeFailure } from "../../domain/retention/conversation-retention.js";
 import { purgeExpiredClientErrorCounts, purgeExpiredClientErrorReportLimits } from "../../domain/client-errors/store.js";
 import { purgeDueAccountDeletions } from "../../domain/account-deletion/purge.js";
@@ -15,6 +17,12 @@ async function purgeAccountDeletions(bindings: Pick<CloudflareBindings, "DB" | "
   return summary;
 }
 
+async function reencryptAiKeys(bindings: Pick<CloudflareBindings, "DB">): Promise<object> {
+  const summary = await reencryptOutdatedAiKeys(bindings.DB, bindings);
+  if (summary.undecryptable > 0) throw new Error(`AI_KEYS_UNDECRYPTABLE: ${JSON.stringify(summary)}`);
+  return summary;
+}
+
 export async function runScheduledRetention(bindings: Pick<CloudflareBindings, "DB" | "FILES">, scheduledTime: number): Promise<readonly ScheduledTaskOutcome[]> {
   return [
     await runLoggedScheduledTask("retention.scheduled", () => applyDueConversationRetentionChanges(bindings.DB, scheduledTime)),
@@ -24,5 +32,7 @@ export async function runScheduledRetention(bindings: Pick<CloudflareBindings, "
     await runLoggedScheduledTask("retention.usage_audit_logs", () => purgeExpiredUsageAndAuditLogs(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.client_error_counts", () => purgeExpiredClientErrorCounts(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.client_error_report_limits", () => purgeExpiredClientErrorReportLimits(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.ai_key_attempts", () => purgeExpiredAiKeyAttempts(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("ai_keys.reencrypt", () => reencryptAiKeys(bindings)),
   ];
 }

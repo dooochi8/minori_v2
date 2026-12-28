@@ -64,6 +64,9 @@ const migrationNames = [
   "0034_external-ai-consent.sql",
   "0035_artifact-usage-events.sql",
   "0036_organization-quota-grants.sql",
+  "0037_client-error-counts.sql",
+  "0038_client-error-report-limits.sql",
+  "0039_organization-ai-credentials.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -1040,4 +1043,45 @@ test("operator audit rows survive the quota grant migration and grants reject ma
   assert.equal(counts[1].results[0].count, 4);
   executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
   assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants;")[0].results[0].count, 0, "園を消すと枠も消える");
+});
+
+test("AI key rows hold one key per garden and provider, reject malformed ciphertext, states and times, and outlive the owner who registered them", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+  const columns = ["id", "organization_id", "provider", "ciphertext", "iv", "key_version", "status", "state_version", "registered_by_user_id", "registered_at_ms", "confirmed_at_ms", "paid_key_confirmed_at_ms", "last_failure_kind", "last_failure_at_ms"];
+  const valid = { id: "'key-1'", organization_id: "'org-1'", provider: "'anthropic'", ciphertext: "'Y2lwaGVydGV4dGNpcGhlcnRleHQ='", iv: "'aXZpdml2aXZpdml2'", key_version: "1", status: "'usable'", state_version: "1", registered_by_user_id: "'user-1'", registered_at_ms: "10", confirmed_at_ms: "10", paid_key_confirmed_at_ms: "NULL", last_failure_kind: "NULL", last_failure_at_ms: "NULL" };
+  const insert = (overrides) => `INSERT INTO organization_ai_credentials (${columns.join(", ")}) VALUES (${columns.map((column) => ({ ...valid, ...overrides })[column]).join(", ")});`;
+  const google = { provider: "'google'", paid_key_confirmed_at_ms: "10" };
+  executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1);",
+    insert({}),
+    insert({ ...google, id: "'key-2'", status: "'needs_check'", last_failure_kind: "'key_rejected'", last_failure_at_ms: "11" }),
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', '" + "a".repeat(64) + "', 0, 0);",
+  ].join(" "));
+
+  const rejected = [
+    insert({ id: "'same-slot'" }),
+    ...[
+      { organization_id: "'missing'" }, { id: "' '" }, { provider: "'openai'" }, { ciphertext: "'short'" }, { ciphertext: "'plain text key with spaces here'" },
+      { iv: "'dG9vc2hvcnQ='" }, { key_version: "0" }, { key_version: "1.5" }, { status: "'unregistered'" }, { state_version: "0" },
+      { confirmed_at_ms: "9" }, { paid_key_confirmed_at_ms: "10" }, { ...google, paid_key_confirmed_at_ms: "NULL" },
+      { last_failure_kind: "'key_rejected'" }, { last_failure_at_ms: "11" }, { last_failure_kind: "'other'", last_failure_at_ms: "11" },
+    ].map((overrides) => insert({ id: "'bad'", organization_id: "'org-2'", ...overrides })),
+    "INSERT INTO ai_key_attempt_limits VALUES ('other', '" + "a".repeat(64) + "', 0, 1);",
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', 'user-1', 0, 1);",
+    "INSERT INTO ai_key_attempt_limits VALUES ('password', '" + "b".repeat(64) + "', 0, -1);",
+  ];
+  for (const statement of rejected) {
+    const result = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(result.status, 0, statement);
+    assert.match(`${result.stdout}\n${result.stderr}`, /constraint failed/iu, statement);
+  }
+
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.deepEqual(query(scenario, "SELECT id, registered_by_user_id FROM organization_ai_credentials ORDER BY id;")[0].results, [
+    { id: "key-1", registered_by_user_id: null }, { id: "key-2", registered_by_user_id: null },
+  ]);
+  executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM organization_ai_credentials;")[0].results[0].count, 0);
 });
