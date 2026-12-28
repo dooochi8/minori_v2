@@ -26,7 +26,7 @@ export default async function platformMainFlow({ page, run, step, login, signedI
     await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
     await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();
   };
-  const problems = collectApiProblems(page);
+  const api = collectApiProblems(page);
 
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
@@ -83,6 +83,7 @@ export default async function platformMainFlow({ page, run, step, login, signedI
   await page.getByRole("dialog", { name: "入力内容を破棄しますか？" }).getByRole("button", { name: "破棄して移動", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/settings");
   const signedOut = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/sign-out");
+  api.signingOut();
   await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
   expect((await signedOut).status() === 200, "ログアウトの応答は200のはず");
   await page.getByRole("status").filter({ hasText: "ログアウトしました。" }).waitFor();
@@ -93,6 +94,7 @@ export default async function platformMainFlow({ page, run, step, login, signedI
   expect(await page.getByRole("region", { name: "所属する園" }).count() === 0, "ログアウト後のホームに園を出さないはず");
   await step("ログアウト後の home → ログインしていない状態", { screen: "home" });
 
-  note("契約外の応答", problems.length === 0 ? ["API の 4xx・5xx 応答と、応答のない API の失敗は0件。"] : problems.map((entry) => `- \`${entry}\``));
-  expect(problems.length === 0, `API が 4xx・5xx を返したか応答しなかった: ${problems.join(", ")}`);
+  note("契約外の応答", api.problems.length === 0 ? ["API の 4xx・5xx 応答と、応答のない API の失敗は0件（ログアウトを押した後に返る 401 は、ログアウトと行き違った読み込みの正しい応答として数えない）。"] : api.problems.map((entry) => `- \`${entry}\``));
+  note("ログアウトの後に返った 401", api.afterSignOut.length === 0 ? ["0件。"] : api.afterSignOut.map((entry) => `- \`${entry}\``));
+  expect(api.problems.length === 0, `API が 4xx・5xx を返したか応答しなかった: ${api.problems.join(", ")}`);
 }

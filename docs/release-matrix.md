@@ -48,6 +48,8 @@ pnpm drive run platform-main-flow --matrix webkit-iphone --run-id <起動中の 
 
 CI に入れるかは所要時間を測って決めた。2026-12-19 の最初の run で、ジョブ全体は2分17秒（依存とブラウザの導入39秒、build 16秒、matrix 約60秒）。同じ run の Drive scenarios（約6.5〜8分）と並行に動くので、CI 全体の待ち時間は延びない。そのため main への push だけに絞らず、PR の毎回の push と main への push で回し、`CI result` の判定に入れた。
 
+2026-12-28 の [run 52312060230](https://github.com/dooochi8/minori_v2/actions/runs/52312060230) では、Ubuntu の apt からの取得が遅く、WebKit の OS パッケージの導入だけでジョブの上限15分に達して止まった。drive と同じく（HIRANO-833）、OS パッケージは Playwright・OS・イメージの版ごとの cache（drive と別の key）から apt なしで入れ、cache がないときだけ apt から取って matrix の前に残す。cache がない初回も apt の遅さで落ちないよう、ジョブの上限を drive と同じ20分にした。
+
 ## 表の更新
 
 - 自動の行：CI の Browser matrix のログ（`matrix.md` の表）から、版・日・結果を写す。Playwright の版を上げたら、WebKit と Chromium の版をこの表で更新する。
