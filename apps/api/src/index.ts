@@ -69,6 +69,7 @@ import {
   NO_STORE_HEADERS,
   parseSignInUpstream,
   SIGNED_OUT_RESPONSE,
+  upstreamRetryAfter,
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
 import { createHealthChecker, HEALTH_REUSE_MS } from "./transport/health/check.js";
@@ -129,6 +130,7 @@ export interface AppServiceOptions {
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
 const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
 const SIGN_IN_UNAVAILABLE_MESSAGE = "いまはログインできません。しばらくしてからもう一度お試しください。";
+const SIGN_IN_RATE_LIMITED_MESSAGE = "短い間にログインが続いたため、まだ確認していません。10秒ほど待ってから、もう一度お試しください。";
 const REAUTHENTICATION_UNAVAILABLE_MESSAGE = "いまはパスワードを確認できません。しばらくしてからもう一度お試しください。";
 
 function aiRunGatewayError(
@@ -514,6 +516,10 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     );
     if (isAuthUpstreamOutage(upstream)) {
       return context.json(errorBody("SIGN_IN_UNAVAILABLE", SIGN_IN_UNAVAILABLE_MESSAGE), 503, NO_STORE_HEADERS);
+    }
+    const retryAfter = upstreamRetryAfter(upstream);
+    if (retryAfter !== null) {
+      return context.json(errorBody("SIGN_IN_RATE_LIMITED", SIGN_IN_RATE_LIMITED_MESSAGE), 429, { ...NO_STORE_HEADERS, "retry-after": retryAfter });
     }
     if (!upstream.ok) {
       return context.json(

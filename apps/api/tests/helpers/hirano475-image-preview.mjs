@@ -15,6 +15,7 @@ import { randomEncryptionKey } from "./ai-keys-fixture.mjs";
 import { insertOrganizationAiKey } from "./organization-ai-key.mjs";
 import { ProviderApiKey } from "../../dist/domain/ai-keys/encryption.js";
 import { syntheticPng, geminiImageResponse } from "../../../../tests/fixtures/gemini-image.mjs";
+import { nextSourceAddress } from "./source-address.mjs";
 
 const port = Number(process.argv.find((value) => value.startsWith("--port="))?.slice(7) ?? 5475);
 assert.ok(Number.isSafeInteger(port) && port >= 1024 && port <= 65535, "preview port must be 1024..65535");
@@ -134,7 +135,7 @@ async function addUser(email, displayName) {
   assert.equal(registered.status, 202);
   const token = new URL(verificationDeliveries.at(-1).verificationUrl).searchParams.get("token");
   assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
-  const response = await call("/api/auth/sign-in/email", { body: { email, password } });
+  const response = await call("/api/auth/sign-in/email", { body: { email, password }, headers: { "cf-connecting-ip": nextSourceAddress() } });
   assert.equal(response.status, 200);
   const user = await database.prepare("SELECT id FROM user WHERE email=?").bind(email).first();
   return { ...user, cookie: response.headers.get("set-cookie").split(";")[0] };

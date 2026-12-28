@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 
 import { parseFingerprint, parseKnownFailures } from "../apps/api/tests/helpers/fuzz-core.mjs";
 import { globToRegExp } from "./harness-check.mjs";
+import { DECREASE_TRAILER, parseDecreases } from "./test-floor.mjs";
 
 export const FILING_LIMIT = 10;
 export const RECURRENCE_STOP = 2;
@@ -14,9 +15,8 @@ export const EXIT = Object.freeze({ ok: 0, stop: 1, input: 2 });
 const MATCH_STATES = Object.freeze(["open", "done", "canceled"]);
 const ORIGIN = /^(?:gate-\S+|起点なし main [0-9a-f]{7,40})$/u;
 const KNOWN_FAILURES = "apps/api/tests/api-fuzz-known.json";
-const TEST_FLOOR = "test-floor.json";
 const TEST_CODE = [/(?:^|\/)tests?\//u, /\.(?:test|spec)\.[cm]?[jt]sx?$/u, globToRegExp(".agents/skills/verify/scenarios/**")];
-const GUARD_FILES = ["docs/harness/feature-map.json", "harness.config.json", "harness-baseline.json", "package.json"];
+const GUARD_FILES = [".github/workflows/ci.yml", "docs/harness/feature-map.json", "harness.config.json", "harness-baseline.json", "package.json", "scripts/ci-result.mjs", "scripts/test-floor.mjs"];
 const NUM_RUNS = /\bnumRuns\s*:\s*([\d_]+)(?![\w.])/u;
 
 function isText(value) {
@@ -284,12 +284,17 @@ function knownProblems(before, after) {
     .map(([, entry]) => `${KNOWN_FAILURES}: 既知の失敗を足した（${entry.fingerprint}、${entry.detail}）。失敗を既知にせず直す。`);
 }
 
-function floorProblems(before, after) {
-  if (before === null) return [];
-  if (after === null) return [`${TEST_FLOOR}: テスト件数の下限のファイルを削除した。`];
-  const previous = JSON.parse(before);
-  const next = JSON.parse(after);
-  return Object.keys(previous).filter((key) => (next[key] ?? 0) < previous[key]).map((key) => `${TEST_FLOOR}: ${key} のテスト件数の下限を ${previous[key]} から ${next[key] ?? 0} に下げた。`);
+function decreaseProblems(git, from, to) {
+  return git(["log", "--format=%h%x00%B%x1e", `${from}..${to}`])
+    .split("\x1e")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "")
+    .flatMap((entry) => {
+      const [commit, message] = entry.split("\0");
+      const { allowances, invalid } = parseDecreases([message]);
+      const declared = Object.entries(allowances).map(([suite, count]) => `${suite} ${count} 件`);
+      return [...declared, ...invalid].length === 0 ? [] : [`${commit}: ${DECREASE_TRAILER} でテスト件数の下限を下げる宣言をした（${[...declared, ...invalid].join("、")}）。`];
+    });
 }
 
 export function checkWeakening({ cwd = process.cwd(), base = "origin/main" } = {}) {
@@ -307,7 +312,7 @@ export function checkWeakening({ cwd = process.cwd(), base = "origin/main" } = {
   return [
     ...testCodeProblems(git, from, "HEAD", files),
     ...knownProblems(at(from, KNOWN_FAILURES), at("HEAD", KNOWN_FAILURES)),
-    ...floorProblems(at(from, TEST_FLOOR), at("HEAD", TEST_FLOOR)),
+    ...decreaseProblems(git, from, "HEAD"),
     ...GUARD_FILES.filter((file) => touched.has(file)).map((file) => `${file}: 検査の範囲を決めるファイルを変えた。`),
   ];
 }

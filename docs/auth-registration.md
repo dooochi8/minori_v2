@@ -72,7 +72,7 @@ Session Cookieの最大期間は初回認証から30日で、Better Authのrolli
 
 Sessionの確認そのものに失敗したとき（Better Authのhandlerが成功以外を返す。D1の障害など）は、未ログインと区別して503 `SESSION_UNAVAILABLE`を返し、Cookieは消さない。get-session、activity、revoke-all、二要素の各入口、`/api/auth/organization/*`、`/api/v1`の保護APIは同じ503になる。同意API（`/api/v1/consents`配下）だけは自前の503 `CONSENT_UNAVAILABLE`を返す（HIRANO-674）。
 
-ログインと全端末ログアウトでも、Better Authのhandlerが5xxを返したとき（D1の障害など）は認証情報の誤りと区別して503を返し、Cookieは発行も消去もしない。sign-inは503 `SIGN_IN_UNAVAILABLE`（Sessionを作らない）、revoke-allのパスワード再照合は503 `REAUTHENTICATION_UNAVAILABLE`（Sessionを消さない）を返す。sign-inの上流が成功でも応答本文を読めないときは、同じ503 `SIGN_IN_UNAVAILABLE`にする。パスワードの誤りは従来どおりsign-inが401 `SIGN_IN_REJECTED`（未確認は403）、revoke-allが403 `REAUTHENTICATION_FAILED`のままである。Better Authの流量制限（429）も5xxではないので、sign-inは401 `SIGN_IN_REJECTED`、revoke-allは403 `REAUTHENTICATION_FAILED`になる（HIRANO-800、下の「Better Authの流量制限」）。
+ログインと全端末ログアウトでも、Better Authのhandlerが5xxを返したとき（D1の障害など）は認証情報の誤りと区別して503を返し、Cookieは発行も消去もしない。sign-inは503 `SIGN_IN_UNAVAILABLE`（Sessionを作らない）、revoke-allのパスワード再照合は503 `REAUTHENTICATION_UNAVAILABLE`（Sessionを消さない）を返す。sign-inの上流が成功でも応答本文を読めないときは、同じ503 `SIGN_IN_UNAVAILABLE`にする。パスワードの誤りは従来どおりsign-inが401 `SIGN_IN_REJECTED`（未確認は403）、revoke-allが403 `REAUTHENTICATION_FAILED`のままである。Better Authの流量制限（429）は、sign-inでは429 `SIGN_IN_RATE_LIMITED`として誤りと区別する。revoke-allの再照合では403 `REAUTHENTICATION_FAILED`になる（HIRANO-800、下の「Better Authの流量制限」）。
 
 `POST /api/auth/revoke-all`は、Sessionの作成時刻に基づく任意のfreshness時間を認可根拠にせず、現在のcredential passwordをその場で再照合した場合だけ同一userの全Sessionを削除する。単端末ログアウトと全端末失効はCookieも期限切れにする。Cookie cacheは有効化せず、DB削除後の旧Cookie再利用を拒否する。
 
@@ -84,25 +84,27 @@ Sessionの確認そのものに失敗したとき（Better Authのhandlerが成�
 
 Better Auth 1.7.5は、自分の`handler`に来た要求の回数を数える流量制限を持つ。上の「送信回数制限」（D1）とは別の仕組みで、Workerのisolateごとのメモリで数える（HIRANO-817）。
 
-- **効く条件**：Workerの実行時の`process.env.NODE_ENV`が`production`のときだけ効く。`wrangler.dev.jsonc`と`wrangler.production.jsonc`はどちらも`NODE_ENV`を設定していない。`wrangler deploy --dry-run`で作ったdevelopmentのbundleをworkerdで動かすと`NODE_ENV`は未設定で、制限は効かなかった（2026-12-27 JST）。deployした環境では未確認で、下の手順で確かめる。deployした環境で有効にするかは、HIRANO-818で決める。
+- **どの環境でも効く**：`rateLimit.enabled`を`true`にし、実行時の`NODE_ENV`に頼らない（HIRANO-818、2026-12-28 JSTに本人が決定）。既定のままだと`NODE_ENV`が`production`のときだけ効くが、`wrangler.dev.jsonc`と`wrangler.production.jsonc`は`NODE_ENV`を設定していない。
 - **Session確認は対象外**：保護APIは要求のたびに内部で`/get-session`を呼ぶ。Session tokenは推測で当てられないので、`customRules`で制限から外す。
+- **登録と確認メールの再送も対象外**：どちらも上の「送信回数制限」（D1）が先に数える。二重に数えると、受け付けた表示のまま登録や送信を捨てるので、`customRules`で制限から外す。
 - **枠は送信元IPと入口ごと**：Cloudflareが付ける`CF-Connecting-IP`だけを使い、`X-Forwarded-For`などは読まない。IPv6は/64で1つに数える。値がないときは1つの枠を共有する。`CF-Connecting-IP`を利用者が偽れないことはCloudflareの動きに頼っていて、ローカルの試験では示せない。
 - **IPは保存しない**：制限のためにBetter Authへ渡した送信元IPがSessionの行に残らないよう、`session.ip_address`は常に空（NULL）にする。
 
 | 入口 | 上限 | 上限に当たったときの応答 |
 |---|---|---|
-| ログイン | 10秒に3回（成功も数える） | 401 `SIGN_IN_REJECTED` |
-| 2段階認証（設定と、ログイン時の確認） | 10秒に3回 | 503 `TWO_FACTOR_UNAVAILABLE`（回復コードでのログインは401 `TWO_FACTOR_CHALLENGE_EXPIRED`） |
-| 登録 | 10秒に3回 | 202（受け付けた表示になるが、利用者は作られない） |
-| 確認メールの再送 | 60秒に3回 | 200（受け付けた表示になるが、送られない） |
-| 全端末ログアウトの再照合 | 10秒に100回 | 403 `REAUTHENTICATION_FAILED` |
-| ログアウト | 10秒に100回 | 503 `SIGN_OUT_FAILED` |
+| ログイン | 10秒あけずに続けて3回まで（成功も数える） | 429 `SIGN_IN_RATE_LIMITED` |
+| 2段階認証（設定・解除と、ログイン時の確認） | 10秒あけずに続けて3回まで。設定の仕上げとログインの6桁コードは同じ枠で、ほかは入口ごと | 429 `TWO_FACTOR_RATE_LIMITED` |
+| 全端末ログアウトの再照合 | 10秒あけずに続けて100回まで | 403 `REAUTHENTICATION_FAILED` |
+| ログアウト | 10秒あけずに続けて100回まで | 503 `SIGN_OUT_FAILED` |
 
-回数は、最後に通した要求からその秒数があくと数え直す。
+回数は、最後に通した要求からその秒数があくと数え直す。止めた要求は数えないので、押し直しても待ち時間は延びない。同じIPのほかの人が先に枠を使うと、もう一度待つことがある。
+
+429の応答は、パスワードやコードを照合せずに返す。`Retry-After`に待つ秒数を入れ、画面には「まだ確認していません。10秒ほど待ってから、もう一度お試しください。」と出す。入力は画面に残る。2段階認証の途中で当たっても、パスワードの確認からやり直さずに続けられる。10回の失敗で15分止める2段階認証のロック（429 `TWO_FACTOR_LOCKED`）とは別である。
 
 この制限で防げないこと：
 
-- 同じIPの利用者どうしは枠を共有する。同じ園の回線から10秒以内に4人が続けてログインすると、4人目は正しいパスワードでも401になる。
+- 同じIPの利用者どうしは枠を共有する。同じ園の回線で、前の人から10秒あけずに4人が続けてログインすると（全体で30秒近くかかっていても）、4人目は正しいパスワードでも429になり、少し待つことになる。
+- 回数はisolateごとに数えるので、要求が複数のisolateに分かれると、合計では3回より多く試せる。
 - 多数のIPから1つのアカウントを狙う総当たりは止まらない。パスワードのログインには、アカウントごとの上限がない。
 
 deployした環境で制限が効いているかは、Cookieなしで2段階認証の確認を30回続けて呼ぶと分かる。データは書き込まない。
@@ -115,8 +117,8 @@ for i in $(seq 1 30); do
 done | sort | uniq -c
 ```
 
-- `503 TWO_FACTOR_UNAVAILABLE`が混じる：制限が効いている。
-- `401 TWO_FACTOR_CHALLENGE_EXPIRED`が30回：効いていない可能性が高い。回数はisolateごとなので、要求が分かれると効いていても出ないことがある。3回くり返して同じなら、効いていないと判断する。
+- `429 TWO_FACTOR_RATE_LIMITED`が混じる：制限が効いている。
+- `401 TWO_FACTOR_CHALLENGE_EXPIRED`が30回：効いていないか、要求が複数のisolateに分かれた。3回くり返して同じなら、効いていないと判断する。
 
 ### ローカル受入記録
 
