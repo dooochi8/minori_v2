@@ -105,7 +105,7 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
     keyBlocked === null ? null : canRegister
       ? `${keyBlocked}は、園のAPIキーが未登録か要確認のため、まだ結果を生成できません。`
       : `${keyBlocked}は、園のAIの設定が済んでいないため、まだ結果を生成できません。${ROLE_LABELS.owner}に伝えてください。`,
-    failing.length === 0 ? null : `${failing.map((provider) => AI_KEY_PROVIDER_NAMES[provider]).join("と")}が、AI事業者側の支払いや権限の理由で直近の生成を断りました。`,
+    failing.length === 0 ? null : `${failing.map((provider) => AI_KEY_PROVIDER_NAMES[provider]).join("と")}で、直近に失敗がありました。設定の画面で理由を確かめてください。`,
     inputOnly === null ? null : `${inputOnly}は入力画面を開けますが、まだ結果を生成できません。`,
     comingSoon === null ? null : `${comingSoon}は準備中で、まだ開けません。`,
   ].filter((sentence) => sentence !== null);

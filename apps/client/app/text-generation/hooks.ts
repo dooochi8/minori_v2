@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { selectGarden, type GardenState } from "../garden-model.js";
+import { selectGarden, type GardenFeatureStop, type GardenState } from "../garden-model.js";
 import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, type TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
@@ -103,7 +103,7 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
 }
-type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
+type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly gardenStop: GardenFeatureStop | null; readonly onAiKeyUnavailable: () => void; readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
 export function useTextGeneration<F extends TextFeatureId>(options: TextGenerationOptions<F>) {
   const [params, setParams] = useSearchParams();
   const latestSetParams = useLatest(setParams);
@@ -135,6 +135,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useLatest(options.onUnauthorized);
   const runError = useLatest(options.onRunError);
+  const aiKeyUnavailable = useLatest(options.onAiKeyUnavailable);
   const state: TextRunState<F> = record.selection === selection ? record.value : { kind: "loading", ...(selection.target === null ? {} : { target: selection.target }) };
 
   const apply = useCallback((selected: Selection, value: TextRunState<F>) => {
@@ -178,12 +179,15 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     session.initialized = true;
     try { session.pendingKey = webStorage("session").getItem(receiptKey); } catch { session.pendingKey = "storage-unavailable"; }
     session.sending = session.pendingKey !== null;
+    signal.addEventListener("abort", () => { session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); }, { once: true });
+  });
+
+  useKeyedLayoutSubscription(JSON.stringify([clientKey, options.gardenStop]), (signal) => {
     void client.available(signal).then((value) => {
       if (activeSession.current === session && !signal.aborted) setAvailability({ session, value });
     }).catch((error: unknown) => {
       if (error instanceof TextClientError && error.code === "unauthorized" && activeSession.current === session && !signal.aborted) unauthorized.current?.();
     });
-    signal.addEventListener("abort", () => { session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); }, { once: true });
   });
 
   useKeyedLayoutSubscription(JSON.stringify([clientKey, runId, runOrganizationId]), (signal) => {
@@ -272,6 +276,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
         if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
         if (error instanceof TextAcceptanceRejectedError) {
           const { reason } = error;
+          if (reason === "ai_key_unavailable") aiKeyUnavailable.current();
           return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
         }
         const reason = error instanceof TextClientError ? error.code : "unavailable";

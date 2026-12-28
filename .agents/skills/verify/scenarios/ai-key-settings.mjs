@@ -41,14 +41,18 @@ function readEverythingLeft(page, organizationId) {
 
 function watchForKeys(page, keys) {
   const seen = [];
+  const sent = new Set();
   const record = (place, text) => { if (keys.some((key) => text.includes(key))) seen.push(place); };
   page.on("request", (request) => {
     record("要求の URL", request.url());
-    if (!new URL(request.url()).pathname.includes("/ai-keys/")) record(`要求の本文 ${new URL(request.url()).pathname}`, request.postData() ?? "");
+    const { pathname } = new URL(request.url());
+    const body = request.postData() ?? "";
+    if (!pathname.includes("/ai-keys/")) record(`要求の本文 ${pathname}`, body);
+    else for (const key of keys) if (body.includes(key)) sent.add(key);
   });
   page.on("console", (message) => record("コンソール", message.text()));
   page.on("framenavigated", (frame) => record("画面の URL", frame.url()));
-  return seen;
+  return { seen, sent };
 }
 
 export default async function aiKeySettings({ page, context, run, step, login, signedInHome, seed, addMember, failAiKey, expect }) {
@@ -57,7 +61,7 @@ export default async function aiKeySettings({ page, context, run, step, login, s
   const admin = await seed({ verified: true, name: "検証 副園長" });
   await addMember(admin, owner.garden, "admin");
   const revoked = `${LOCAL_AI_KEYS.revokedAfterFirstUse}-${randomUUID()}`;
-  const seenKeys = watchForKeys(page, [...Object.values(LOCAL_AI_KEYS), revoked]);
+  const watched = watchForKeys(page, [...Object.values(LOCAL_AI_KEYS), revoked]);
 
   await signIn(page, context, login, signedInHome, owner, expect);
   await page.goto("/settings#ai-keys");
@@ -70,6 +74,7 @@ export default async function aiKeySettings({ page, context, run, step, login, s
     await row.getByLabel("minoriのパスワード").fill(owner.password);
     await row.getByRole("button", { name: "確かめて登録する", exact: true }).click();
   };
+  const focused = (field) => field.evaluate((element) => element === document.activeElement);
   const failed = (row, reason) => row.getByRole("alert").getByText(AI_KEY_FAILURE_MESSAGES[reason], { exact: true }).waitFor();
 
   await status(claude, "未登録");
@@ -85,11 +90,13 @@ export default async function aiKeySettings({ page, context, run, step, login, s
   await register(claude, LOCAL_AI_KEYS.rejected);
   await failed(claude, "AI_KEY_REJECTED");
   expect(await keyField.inputValue() === "", "拒否されたキーは欄に残さない");
+  expect(await focused(keyField), "拒否されたら、貼り直すキーの欄へフォーカスを戻す");
   await step("settings › AI事業者に拒否されるキー → 登録は変わらず、欄を空にする", { screen: "settings" });
 
   await register(claude, LOCAL_AI_KEYS.unreachable);
   await failed(claude, "AI_KEY_UNCONFIRMED");
   expect(await keyField.inputValue() === LOCAL_AI_KEYS.unreachable, "確かめられないときは、同じキーで試し直せる");
+  expect(await focused(claude.getByLabel("minoriのパスワード")), "キーを残したときは、入れ直すパスワードの欄へフォーカスを戻す");
   await step("settings › AI事業者に確かめられない → 登録は変わらず、キーを残してパスワードだけ入れ直す", { screen: "settings" });
 
   await register(claude, revoked);
@@ -117,14 +124,14 @@ export default async function aiKeySettings({ page, context, run, step, login, s
 
   await failAiKey(owner.garden, "google", { kind: "billing_blocked", status: "usable" });
   await page.goto("/");
-  const homeNotice = page.getByText("Geminiが、AI事業者側の支払いや権限の理由で直近の生成を断りました。", { exact: false });
+  const homeNotice = page.getByText("Geminiで、直近に失敗がありました。設定の画面で理由を確かめてください。", { exact: false });
   await homeNotice.waitFor();
   await step("home › 支払いの理由で断られた後、園長に知らせる", { screen: "home", fullPage: false });
   await page.getByRole("link", { name: "AIの設定を開く", exact: true }).click();
   await gemini.getByText("支払いか利用額の上限の理由で、AI事業者が生成を断りました。", { exact: false }).waitFor();
   expect(await page.evaluate(() => document.activeElement?.id) === "ai-keys-title", "ホームの入口から開いても見出しへフォーカスする");
   await gemini.getByRole("button", { name: "確かめ直す", exact: true }).click();
-  await gemini.getByText("Geminiのキーを確かめました。いまも使えます。", { exact: true }).waitFor();
+  await gemini.getByText("Geminiのキーを確かめました。確かめたのは、キーでモデルの一覧を取れることだけです。", { exact: false }).waitFor();
   await gemini.getByText("この知らせは、次に生成できるまで残ります。", { exact: false }).waitFor();
   await step("settings › 確かめ直して使えても、最後の失敗は次に生成できるまで残す", { screen: "settings" });
 
@@ -142,7 +149,9 @@ export default async function aiKeySettings({ page, context, run, step, login, s
   const everything = await readEverythingLeft(page, owner.garden.organizationId);
   const left = [...Object.values(LOCAL_AI_KEYS), revoked, owner.password].filter((secret) => everything.includes(secret));
   expect(left.length === 0, `入力した値が画面・端末の保存先・読み直した応答に ${left.length} 種類残っている`);
-  expect(seenKeys.length === 0, `キーが登録の要求の本文以外に出た: ${seenKeys.join("、")}`);
+  const entered = [LOCAL_AI_KEYS.rejected, LOCAL_AI_KEYS.unreachable, revoked, LOCAL_AI_KEYS.confirmed, LOCAL_AI_KEYS.replacement];
+  expect(entered.every((key) => watched.sent.has(key)), "見張りが、入力した5つのキーを登録の要求の本文で見ていない");
+  expect(watched.seen.length === 0, `キーが登録の要求の本文以外に出た: ${watched.seen.join("、")}`);
 
   await signIn(page, context, login, signedInHome, admin, expect);
   await page.goto("/settings#ai-keys");

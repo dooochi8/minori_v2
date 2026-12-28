@@ -91,6 +91,8 @@ export function gardenFeatureStop(garden: GardenSummary | undefined, featureId: 
   return garden?.aiKeys.blockedFeatureIds.includes(featureId) ? "ai_key_unavailable" : null;
 }
 
+export type GardenRecheck = "updated" | "kept";
+
 export type AiKeyBlock = "register" | "ask_owner";
 
 export function selectedAiKeyBlock(state: GardenState, featureId: Core6FeatureId): AiKeyBlock | null {

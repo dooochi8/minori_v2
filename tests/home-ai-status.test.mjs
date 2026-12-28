@@ -86,12 +86,12 @@ test("運営の一時停止と未公開は、キーが無いことより先に�
   assert.equal(status.notice.kind, "generation_pending");
 });
 
-test("使えるキーでも直近の生成をAI事業者が断っていれば、園長に設定を確かめるよう伝える", () => {
+test("使えるキーでも直近に失敗が残っていれば、園長に設定を確かめるよう伝える", () => {
   const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiKeys: { blockedFeatureIds: [], failingProviders: ["anthropic", "google"] } }));
   assert.deepEqual(status.notice, {
     kind: "ai_key_attention",
     title: "園のAIの設定を確かめてください",
-    body: "ClaudeとGeminiが、AI事業者側の支払いや権限の理由で直近の生成を断りました。",
+    body: "ClaudeとGeminiで、直近に失敗がありました。設定の画面で理由を確かめてください。",
   });
   assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
 });

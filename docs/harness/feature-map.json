@@ -465,6 +465,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/block-notice.tsx",
         "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/garden-block.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -559,6 +560,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/block-notice.tsx",
         "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/garden-block.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -633,6 +635,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/block-notice.tsx",
         "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/garden-block.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
@@ -700,6 +703,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/block-notice.tsx",
         "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/garden-block.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
@@ -768,6 +772,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/block-notice.tsx",
         "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/garden-block.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -846,6 +851,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/block-notice.tsx",
         "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/garden-block.tsx",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
@@ -1443,6 +1449,24 @@
         "nurie",
         "seisaku",
         "settings",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/ai-keys/garden-block.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
         "youroku"
       ],
       "ui": {

@@ -1,6 +1,6 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE } from "@minori/contracts";
 
-import { isConsentRequiredCode } from "../api-mutation.js";
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { selectGarden, type GardenFeatureStop, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
@@ -102,6 +102,7 @@ export type ImageSubmission =
   | Readonly<{ kind: "unknown" }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" }>
+  | Readonly<{ kind: "ai_key_unavailable" }>
   | Readonly<{ kind: "rejected"; message: string }>;
 
 export async function submitImageRun(options: {
@@ -136,12 +137,12 @@ export async function submitImageRun(options: {
       return { kind: "accepted", runId: receipt.run_id };
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
-    const rejectionCode = response.status === 403 ? await readRejectionCode(response) : null;
+    const rejectionCode = response.status === 403 ? await readRejectionCode(response, limits) : null;
     if (isConsentRequiredCode(rejectionCode)) return { kind: "consent_required" };
+    if (rejectionCode === ORGANIZATION_AI_KEY_UNAVAILABLE_CODE) return { kind: "ai_key_unavailable" };
     const message = response.status === 429 ? "利用上限に達しました。時間をおいてお試しください。"
       : rejectionCode === AI_FEATURE_SUSPENDED_CODE ? AI_FEATURE_SUSPENDED_MESSAGE
       : rejectionCode === EXTERNAL_AI_CONSENT_REQUIRED_CODE ? `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}画面を開き直して許可してから、もう一度お試しください。`
-      : rejectionCode === ORGANIZATION_AI_KEY_UNAVAILABLE_CODE ? ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE
       : response.status === 403 ? "この園では画像を生成できません。所属と権限を確認してください。"
       : response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
       : "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。";
@@ -154,13 +155,4 @@ export async function submitImageRun(options: {
 export function selectImageRunGarden(state: GardenState, params: URLSearchParams): GardenState {
   const organizationId = params.get("organizationId");
   return params.get("runId") && organizationId ? selectGarden(state, organizationId) : state;
-}
-
-async function readRejectionCode(response: Response): Promise<unknown> {
-  try {
-    const body: unknown = await readBoundedJson(response, limits);
-    return typeof body === "object" && body !== null && "code" in body ? body.code : null;
-  } catch {
-    return null;
-  }
 }

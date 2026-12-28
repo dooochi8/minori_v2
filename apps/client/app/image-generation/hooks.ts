@@ -1,3 +1,4 @@
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "@minori/contracts";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
@@ -25,10 +26,11 @@ function gateIsOpen(gate: SubmissionGate | null, scope: string, state: ImageGene
   return state.kind === "ready" && isTerminalImageRun(state.run) && state.run.runId !== gate.settledRunId;
 }
 
-function submissionFailureMessage(result: Extract<ImageSubmission, { kind: "unauthorized" | "consent_required" | "rejected" }>): string {
+function submissionFailureMessage(result: Extract<ImageSubmission, { kind: "unauthorized" | "consent_required" | "ai_key_unavailable" | "rejected" }>): string {
   switch (result.kind) {
     case "rejected": return result.message;
     case "consent_required": return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
+    case "ai_key_unavailable": return ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE;
     case "unauthorized": return "ログインの有効期限が切れました。ログインし直してください。";
   }
 }
@@ -42,6 +44,7 @@ export function useImageGeneration(options: {
   readonly organizationId: string;
   readonly userId: string;
   readonly gardenStop: GardenFeatureStop | null;
+  readonly onAiKeyUnavailable: () => void;
   readonly onUnauthorized?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
@@ -49,6 +52,7 @@ export function useImageGeneration(options: {
   const matchesRunGarden = params.get("organizationId") === options.organizationId;
   const scope = JSON.stringify([options.featureId, options.organizationId, options.userId]);
   const onUnauthorized = useLatest(options.onUnauthorized);
+  const onAiKeyUnavailable = useLatest(options.onAiKeyUnavailable);
   const features = useFeatureAvailability({
     enabled: Boolean(options.organizationId && options.userId),
     identityKey: options.userId,
@@ -111,6 +115,7 @@ export function useImageGeneration(options: {
     else {
       gateRef.current = null;
       if (result.kind === "unauthorized") onUnauthorized.current?.();
+      if (result.kind === "ai_key_unavailable") onAiKeyUnavailable.current();
       setSubmission({ scope, state: { kind: "failed", message: submissionFailureMessage(result) } });
     }
   }

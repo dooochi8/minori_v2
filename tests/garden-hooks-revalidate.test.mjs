@@ -66,7 +66,8 @@ test("revalidateは表示中の園を読み込み中に戻さず、新しいRole
   assert.equal(view.rendered.at(-1).kind, "ready");
   const respond = deferredFetch();
   const before = view.rendered.length;
-  await act(async () => { view.current().revalidate(); });
+  let outcome;
+  await act(async () => { outcome = view.current().revalidate(); });
   assert.equal(view.rendered.at(-1).kind, "ready", "応答を待つ間も表示中の園を残す");
   await act(async () => {
     respond(ok(gardensBody("admin")));
@@ -76,6 +77,7 @@ test("revalidateは表示中の園を読み込み中に戻さず、新しいRole
   });
   assert.deepEqual(view.rendered.slice(before).filter((state) => state.kind !== "ready").map((state) => state.kind), []);
   assert.equal(view.rendered.at(-1).gardens[0].role, "admin");
+  assert.equal(await outcome, "updated");
   await view.unmount();
 });
 
@@ -86,7 +88,7 @@ test("revalidateが失敗しても、表示中の園を消さない", async () =
   globalThis.fetch = async () => new Response("", { status: 500 });
   const before = view.rendered.length;
   await act(async () => {
-    view.current().revalidate();
+    assert.equal(await view.current().revalidate(), "kept");
     for (let attempt = 0; attempt < 5; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 0));
   });
   assert.deepEqual(view.rendered.slice(before).filter((state) => state.kind !== "ready").map((state) => state.kind), []);

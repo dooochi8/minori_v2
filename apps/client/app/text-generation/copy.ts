@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
 
 import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_CAUSE, TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { TextFeatureAvailability } from "./client.js";
@@ -28,9 +28,9 @@ const unavailableCopy = {
   },
   ai_key_unavailable: {
     heading: "園のAIの設定が必要です",
-    blocked: `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}生成は始まりません。`,
+    blocked: "園のAIの設定が済むまで、生成は始まりません。",
     lead: "現在は生成を開始できません。",
-    note: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
+    note: "園のAIの設定が済むまで、生成は始まりません。",
   },
   consent_required: {
     heading: TERMS_CONSENT_REQUIRED_COPY.title,

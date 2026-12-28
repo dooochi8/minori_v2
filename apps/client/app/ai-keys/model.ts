@@ -1,8 +1,6 @@
 import {
-  CONSENT_REQUIRED_CODE,
   decodeAiKeySettings,
   decodeManagedAiKey,
-  isPublicApiError,
   type AiKeyDeletionRequest,
   type AiKeyErrorCode,
   type AiKeyProvider,
@@ -12,6 +10,7 @@ import {
   type ManagedAiKeySettings,
 } from "@minori/contracts";
 
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { AI_KEY_FAILURE_MESSAGES, type AiKeyFailureReason } from "./copy.js";
 
@@ -35,8 +34,10 @@ const RELOADING_REASONS: ReadonlySet<AiKeyFailureReason> = new Set([
 ]);
 const KEEPING_KEY_REASONS: ReadonlySet<AiKeyFailureReason> = new Set([
   "AI_KEY_PAID_CONFIRMATION_REQUIRED", "INVALID_REQUEST", "REAUTHENTICATION_FAILED", "REAUTHENTICATION_LIMITED",
-  "REAUTHENTICATION_UNAVAILABLE", "AI_KEY_CONFIRMATION_LIMITED", "AI_KEY_UNCONFIRMED",
+  "REAUTHENTICATION_UNAVAILABLE", "AI_KEY_CONFIRMATION_LIMITED", "AI_KEY_UNCONFIRMED", "AI_KEY_UNAVAILABLE",
 ]);
+
+export type AiKeyField = "key" | "paid" | "password";
 
 export function aiKeyFailureNeedsReload(reason: AiKeyFailureReason): boolean {
   return RELOADING_REASONS.has(reason);
@@ -44,6 +45,11 @@ export function aiKeyFailureNeedsReload(reason: AiKeyFailureReason): boolean {
 
 export function aiKeyFailureKeepsEnteredKey(reason: AiKeyFailureReason): boolean {
   return KEEPING_KEY_REASONS.has(reason);
+}
+
+export function aiKeyFailureField(reason: AiKeyFailureReason): AiKeyField {
+  if (reason === "AI_KEY_PAID_CONFIRMATION_REQUIRED") return "paid";
+  return aiKeyFailureKeepsEnteredKey(reason) ? "password" : "key";
 }
 
 function isAiKeyFailureReason(code: string): code is AiKeyFailureReason {
@@ -55,7 +61,7 @@ function keysPath(organizationId: string, suffix = ""): string {
 }
 
 function endsSession(code: string | null): boolean {
-  return code === SESSION_REQUIRED_CODE || code === CONSENT_REQUIRED_CODE;
+  return code === SESSION_REQUIRED_CODE || isConsentRequiredCode(code);
 }
 
 async function readBody(response: Response): Promise<unknown> {
@@ -64,9 +70,8 @@ async function readBody(response: Response): Promise<unknown> {
 
 export async function fetchAiKeySettings(organizationId: string, signal: AbortSignal, request: AiKeyRequest = fetch): Promise<AiKeySettingsResult> {
   const response = await request(keysPath(organizationId), { credentials: "same-origin", cache: "no-store", signal });
-  const body = await readBody(response);
-  if (!response.ok) return endsSession(isPublicApiError(body) ? body.code : null) ? SESSION_CHANGED : { kind: "unavailable" };
-  const settings = decodeAiKeySettings(body);
+  if (!response.ok) return endsSession(await readRejectionCode(response, LIMITS)) ? SESSION_CHANGED : { kind: "unavailable" };
+  const settings = decodeAiKeySettings(await readBody(response));
   return settings?.view === "manager" && settings.organization_id === organizationId ? { kind: "ready", settings } : { kind: "unavailable" };
 }
 
@@ -75,12 +80,11 @@ async function change(request: AiKeyRequest, provider: AiKeyProvider, path: stri
     method, credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   }).catch(() => null);
   if (response === null) return { kind: "failed", reason: "OUTCOME_UNKNOWN" };
-  const answer = await readBody(response);
   if (response.ok) {
-    const key = decodeManagedAiKey(answer);
+    const key = decodeManagedAiKey(await readBody(response));
     return key?.provider === provider ? { kind: "changed", key } : { kind: "failed", reason: "OUTCOME_UNKNOWN" };
   }
-  const code = isPublicApiError(answer) ? answer.code : null;
+  const code = await readRejectionCode(response, LIMITS);
   if (endsSession(code)) return SESSION_CHANGED;
   return { kind: "failed", reason: code !== null && isAiKeyFailureReason(code) ? code : "OUTCOME_UNKNOWN" };
 }

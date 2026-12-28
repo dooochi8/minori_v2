@@ -7,6 +7,16 @@ import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 export const AI_KEY_PROVIDERS = ["anthropic", "google"] as const;
 export type AiKeyProvider = (typeof AI_KEY_PROVIDERS)[number];
 
+export const FEATURE_AI_KEY_PROVIDERS = {
+  mail: "anthropic",
+  seisaku: "anthropic",
+  youroku: "anthropic",
+  geki: "anthropic",
+  nurie: "google",
+  illust: "google",
+  unlimited: null,
+} as const satisfies Record<Core6FeatureId, AiKeyProvider | null>;
+
 export const AI_KEY_STATUSES = ["usable", "needs_check"] as const;
 export type AiKeyStatus = (typeof AI_KEY_STATUSES)[number];
 

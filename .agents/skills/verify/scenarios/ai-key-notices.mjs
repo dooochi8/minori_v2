@@ -15,12 +15,14 @@ const FILLS = {
 const APPS = ["mail", "seisaku", "youroku", "geki", "nurie", "illust"];
 
 async function blockAiKeys(page) {
+  let blockedFeatureIds = APPS;
   await page.route(/\/api\/v1\/organizations$/u, async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    const aiKeys = { blockedFeatureIds: APPS, failingProviders: [] };
+    const aiKeys = { blockedFeatureIds, failingProviders: [] };
     await route.fulfill({ response, json: { ...body, organizations: body.organizations.map((garden) => ({ ...garden, aiKeys })) } });
   });
+  return () => { blockedFeatureIds = []; };
 }
 
 export default async function aiKeyNotices({ page, context, run, step, login, signedInHome, seed, addMember, expect }) {
@@ -28,7 +30,7 @@ export default async function aiKeyNotices({ page, context, run, step, login, si
   const owner = await seed({ verified: true, garden: "検証いちょう園", role: "owner", name: "検証 園長" });
   const member = await seed({ verified: true, name: "検証 保育士" });
   await addMember(member, owner.garden, "member");
-  await blockAiKeys(page);
+  const finishSetup = await blockAiKeys(page);
 
   expect(await login(owner) === 200, "園長のログインに失敗した");
   await signedInHome();
@@ -57,4 +59,18 @@ export default async function aiKeyNotices({ page, context, run, step, login, si
   await page.getByText("園長（管理者）に「設定の画面で、AIのAPIキーを確かめてほしい」と伝えてください。", { exact: false }).waitFor();
   expect(await page.getByRole("link", { name: SETTINGS_LINK, exact: true }).count() === 0, "職員の作成画面にも設定への入口を出さない");
   await step("mail › 入力を始める前に、園長へ伝えることを勧める（職員）", { screen: "mail" });
+
+  await FILLS.mail(page);
+  const recheck = page.getByRole("button", { name: "もう一度確かめる", exact: true });
+  await recheck.click();
+  await page.getByText("いま確かめましたが、まだ設定が済んでいません。", { exact: true }).waitFor();
+  await step("mail › ボタン「もう一度確かめる」→ まだ済んでいないことを伝える", { screen: "mail" });
+  finishSetup();
+  await recheck.click();
+  const cleared = page.getByText("園のAIの設定を確認できました。入力はそのまま続けられます。", { exact: true });
+  await cleared.waitFor();
+  expect(await cleared.evaluate((notice) => notice === document.activeElement), "案内が消えたら、済んだ知らせへフォーカスを移す");
+  expect(await page.getByLabel("受信したメール").inputValue() === "園庭開放は中止です。振替日は未定です。", "確かめ直しても入力を消さない");
+  await page.getByRole("button", { name: "返信文面を生成", exact: true }).waitFor();
+  await step("mail › 園長の設定が済んだ後の「もう一度確かめる」→ 入力を残したまま続けられる", { screen: "mail" });
 }

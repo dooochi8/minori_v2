@@ -720,6 +720,7 @@ export async function runScenario(name, options) {
   } finally {
     result.finishedAt = new Date().toISOString();
     try {
+      for (const target of [page, context]) await target.unrouteAll({ behavior: "ignoreErrors" });
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();

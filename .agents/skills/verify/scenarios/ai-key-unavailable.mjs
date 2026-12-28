@@ -28,13 +28,22 @@ export default async function aiKeyUnavailable({ page, run, step, login, signedI
   await signedInHome();
 
   let keyUsable = false;
+  let rejected = false;
+  await page.route(/\/api\/v1\/organizations$/u, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const aiKeys = { blockedFeatureIds: rejected && !keyUsable ? ["mail", "nurie"] : [], failingProviders: [] };
+    await route.fulfill({ response, json: { ...body, organizations: body.organizations.map((garden) => ({ ...garden, aiKeys })) } });
+  });
   await page.route(/\/api\/v1\/organizations\/[^/]+\/ai-runs$/u, (route) => {
     if (route.request().method() !== "POST" || keyUsable) return route.continue();
+    rejected = true;
     return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: "ORGANIZATION_AI_KEY_UNAVAILABLE", message: REASON }) });
   });
 
   for (const app of APPS) {
     keyUsable = false;
+    rejected = false;
     await page.goto(app.path);
     await page.getByRole("heading", { name: app.inputHeading, exact: true }).waitFor();
     await app.fill(page);
@@ -46,10 +55,14 @@ export default async function aiKeyUnavailable({ page, run, step, login, signedI
     await notice.waitFor({ timeout: 30_000 });
     await notice.scrollIntoViewIfNeeded();
     expect(new URL(page.url()).searchParams.get("runId") === null, `${app.screen}: 受付されなかった生成は runId を持たないはず`);
-    expect(await generate.isEnabled(), `${app.screen}: キーが使えるようになったあと、同じ画面でもう一度生成できるはず`);
-    await step(`${app.screen} › 生成のPOSTが403（園のAIキーが使えない）→ 園長が確かめることを伝え、生成ボタンは押せる`, { screen: app.screen });
+    const block = page.getByText("園のAIの設定が必要です。", { exact: true }).first();
+    await block.waitFor();
+    await generate.waitFor({ state: "detached" });
+    await step(`${app.screen} › 生成のPOSTが403（園のAIキーが使えない）→ 園長が確かめることを伝え、確かめ直すボタンを出す`, { screen: app.screen });
 
     keyUsable = true;
+    await page.getByRole("button", { name: "もう一度確かめる", exact: true }).click();
+    await page.getByText("園のAIの設定を確認できました。入力はそのまま続けられます。", { exact: true }).waitFor();
     await generate.click();
     await page.waitForURL((url) => url.searchParams.has("runId"), { timeout: 30_000 });
     await notice.waitFor({ state: "detached", timeout: 30_000 });

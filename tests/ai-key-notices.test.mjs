@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
-import { findAll, installMinDom } from "./helpers/min-dom.mjs";
+import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const window = installMinDom();
 window.history = { replaceState() {} };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { renderSignedInRoute } = await import("./helpers/garden-route.mjs");
+const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 const routeModules = {
   mail: await import("../apps/client/dist/types/app/routes/mail.js"),
   seisaku: await import("../apps/client/dist/types/app/routes/seisaku.js"),
@@ -75,3 +75,32 @@ test("ホームは、キーの設定が要る園長にだけ設定への入口�
     }
   }
 });
+
+for (const [feature, field] of [["mail", "TEXTAREA"], ["nurie", "INPUT"]]) {
+  test(`${feature} の案内は、入力を残したまま確かめ直せ、済んでいない・取得できない・済んだを分けて伝える`, async () => {
+    let gardens = () => Response.json(organizations("member", [feature]));
+    const respond = async (url) => url.includes("/api/v1/organizations") ? gardens() : features(url);
+    const view = await renderSignedInRoute(routeModules[feature].default, `/ai/${feature}`, organizations("member", [feature]), (container) => container.textContent.includes(NOTICE), { respond });
+    try {
+      assert.ok(view.ready);
+      const [entered] = findAll(view.container, (node) => node.tagName === field);
+      const recheck = async (expected) => {
+        const [button] = findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "もう一度確かめる");
+        await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
+        assert.ok(await waitUntil(() => view.container.textContent.includes(expected)), `${expected}: ${view.container.textContent.slice(0, 600)}`);
+      };
+      await recheck("いま確かめましたが、まだ設定が済んでいません。");
+      gardens = () => new Response("", { status: 503 });
+      await recheck("いまの設定を取得できませんでした。");
+      assert.ok(view.container.textContent.includes(NOTICE));
+      gardens = () => Response.json(organizations("member", []));
+      await recheck("園のAIの設定を確認できました。");
+      assert.ok(!view.container.textContent.includes(NOTICE));
+      assert.match(document.activeElement.textContent, /^園のAIの設定を確認できました。/u);
+      assert.equal(findAll(view.container, (node) => node.tagName === field)[0], entered, "入力欄を作り直さない");
+      assert.ok(await waitUntil(() => !view.container.textContent.includes("AIの設定が必要")), "生成のボタンも使える表示に戻す");
+    } finally {
+      view.unmount();
+    }
+  });
+}
