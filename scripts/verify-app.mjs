@@ -633,7 +633,6 @@ export function scenarioD1Helpers(run) {
 
 export const SCENARIO_D1_HELPER_NAMES = Object.freeze(Object.keys(scenarioD1Helpers(null)));
 
-
 async function openPage(browser, { contextOptions, recorder, coverage, initialSessionStorage }) {
   const context = await browser.newContext(contextOptions);
   await recorder.start(context);

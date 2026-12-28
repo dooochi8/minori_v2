@@ -74,7 +74,8 @@ const MATRIX_REJECTED_OPTIONS = Object.freeze(["axe", "shard", "record"]);
 async function runRow(row, runScenario, log) {
   try {
     return { row, name: row.id, ...await runScenario({ matrix: row.id }) };
-  } catch (error) {
+  } catch (thrown) {
+    const error = thrown instanceof Error ? thrown : new Error(String(thrown));
     log(`失敗: ${row.id}（シナリオを始める前に止まった）\n${error.stack}`);
     return { row, name: row.id, status: "failed", directory: null, durationMs: null, error: error.message };
   }
@@ -93,7 +94,7 @@ export async function runReleaseMatrix(options, { loadPlaywright, withSyntheticR
     for (const row of rows) rowResults.push(await runRow(row, run, log));
     await retakeFailures(rowResults.filter((result) => result.directory !== null), {
       startedAt,
-      log,
+      log: print,
       retake: async ({ row, directory }) => (await run({ matrix: row.id, record: true, retakeOf: path.basename(directory) })).status,
     });
     return { runId, results: rowResults };
