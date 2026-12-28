@@ -1,85 +1,73 @@
 const SKILL_DOCUMENT = /^\.(?:agents|cursor)\/skills\//u;
 const PAST_RECORD = /^docs\/(?:harness\/mistakes\.md$|verification\/)/u;
-const RUNNERS = new Set(["pnpm", "npx", "node", "python3", "bash", "sh"]);
-const REPOSITORY_SCRIPT = /^(?:\.\/)?((?:scripts|tests|apps|packages|poc|\.agents)\/\S+)$/u;
-const TEST_FILE = /\.test\.[cm]?[jt]s$/u;
+const RUNNERS = new Set(["pnpm", "node", "python3", "bash", "sh"]);
+const COMMAND_END = new Set(["&&", "||", ";", "|"]);
+const PROSE = "`";
+const PROSE_OR_MARKUP = /[^\x20-\x7e\s]+|[`()*]|^\s*\d+\.\s/gu;
+const REPOSITORY_SCRIPT = /^(?:\.{1,2}\/)*((?:scripts|apps|packages|poc|\.agents)\/[\w./-]+)$/u;
 const WORD = /^[\w@./][\w@./:+-]*$/u;
 const OPTION = /^(--?[A-Za-z][\w-]*)(?:=(.*))?$/u;
-const NUMBER = /^-?\d[\w.:/-]*/u;
-const ENVIRONMENT = /([A-Z][A-Z0-9_]*)=["']?(-?\d[\w.:/-]*)/gu;
-const CODE_MARK = "`";
-const COMMAND_END = new Set(["&&", "||", ";", "|"]);
+const ENVIRONMENT = /^([A-Z][A-Z0-9]*_[A-Z0-9_]*)=(.*)$/u;
+const NUMBER = /^(["']?)(-?\d[\w.:/-]*)\1$/u;
 
 export const isSkillDocument = (file) => SKILL_DOCUMENT.test(file);
 const canBeSource = (file) => !isSkillDocument(file) && !PAST_RECORD.test(file);
 
-function logicalLines(markdown) {
-  const lines = [];
-  let continued = null;
-  for (const [index, text] of markdown.split("\n").entries()) {
-    const line = continued ?? { number: index + 1, text: "" };
-    const continues = /\\\r?$/u.test(text);
-    line.text += continues ? `${text.replace(/\\\r?$/u, "")} ` : text;
-    if (continued === null) lines.push(line);
-    continued = continues ? line : null;
-  }
-  return lines;
-}
-
 function tokenize(text) {
-  return text.replace(/["']/gu, "").replace(/&&|\|\||;|`/gu, " $& ").split(/\s+/u).filter((token) => token !== "");
+  return text
+    .replace(PROSE_OR_MARKUP, ` ${PROSE} `)
+    .replace(/&&|\|\||;|\\\|/gu, (end) => ` ${end.replace("\\", "")} `)
+    .split(/\s+/u)
+    .filter((token) => token !== "");
 }
-
-const scriptPath = (token) => (TEST_FILE.test(token) ? undefined : REPOSITORY_SCRIPT.exec(token)?.[1]);
 
 function splitCommands(tokens) {
   const commands = [[]];
   for (const [index, token] of tokens.entries()) {
-    const startsCommand = RUNNERS.has(token) || (tokens[index - 1] === CODE_MARK && scriptPath(token) !== undefined);
-    if (COMMAND_END.has(token) || startsCommand) commands.push([]);
+    const startsAfterProse = tokens[index - 1] === PROSE && WORD.test(token);
+    if (COMMAND_END.has(token) || RUNNERS.has(token) || startsAfterProse) commands.push([]);
     if (!COMMAND_END.has(token)) commands.at(-1).push(token);
   }
   return commands;
 }
 
-function leadingWords(tokens) {
-  const end = tokens.findIndex((token) => !WORD.test(token) || TEST_FILE.test(token));
-  return end === -1 ? tokens : tokens.slice(0, end);
+function dropUntil(tokens, matches) {
+  const start = tokens.findIndex(matches);
+  return start === -1 ? [] : tokens.slice(start);
 }
 
 function programOf(command, packageScripts) {
-  const runner = RUNNERS.has(command[0]) ? command[0] : null;
-  const rest = runner === null ? command : command.slice(1);
+  const [runner, ...rest] = dropUntil(command, (token) => WORD.test(token));
   if (runner === "pnpm") {
-    const words = leadingWords(rest.slice(rest.findIndex((token) => WORD.test(token) && token !== "run")));
-    const alias = Object.hasOwn(packageScripts, words[0] ?? "") ? splitCommands(tokenize(packageScripts[words[0]])).at(-1) : [];
-    return alias.some((token) => scriptPath(token) !== undefined) ? programOf([...alias, ...words.slice(1)], {}) : ["pnpm", ...words].join(" ");
+    const [name, ...words] = dropUntil(rest, (token) => !token.startsWith("-") && token !== "run");
+    if (!Object.hasOwn(packageScripts, name ?? "")) return null;
+    return programOf([...splitCommands(tokenize(packageScripts[name])).at(-1), ...words], {});
   }
-  const scriptIndex = rest.findIndex((token) => scriptPath(token) !== undefined);
-  if (scriptIndex !== -1) return [scriptPath(rest[scriptIndex]), ...leadingWords(rest.slice(scriptIndex + 1))].join(" ");
-  return runner === null ? null : [runner, ...leadingWords(rest)].join(" ");
+  const [script = "", ...words] = RUNNERS.has(runner) ? dropUntil(rest, (token) => !token.startsWith("-")) : [runner, ...rest];
+  const path = REPOSITORY_SCRIPT.exec(script)?.[1];
+  const end = words.findIndex((word) => !WORD.test(word));
+  return path === undefined ? null : [path, ...(end === -1 ? words : words.slice(0, end))].join(" ");
 }
 
-function numericOptions(command) {
-  return command.flatMap((token, index) => {
-    const [, name, attached] = OPTION.exec(token) ?? [];
-    const value = name === undefined ? undefined : NUMBER.exec(attached ?? command[index + 1] ?? "")?.[0];
-    return value === undefined ? [] : [{ name, value }];
-  });
-}
-
-function optionSettings(text, packageScripts) {
-  return splitCommands(tokenize(text)).flatMap((tokens) => {
-    const command = programOf(tokens, packageScripts);
-    return command === null ? [] : numericOptions(tokens).map((option) => ({ command, ...option }));
+function commandSettings(tokens, packageScripts) {
+  const command = programOf(tokens, packageScripts);
+  return tokens.flatMap((token, index) => {
+    const [, variable, assigned = ""] = ENVIRONMENT.exec(token) ?? [];
+    const [, option, attached = tokens[index + 1] ?? ""] = OPTION.exec(token) ?? [];
+    const value = NUMBER.exec(variable === undefined ? attached : assigned)?.[2];
+    if (value === undefined) return [];
+    if (variable !== undefined) return [{ command: "", name: variable, value }];
+    return option === undefined || command === null ? [] : [{ command, name: option, value }];
   });
 }
 
 export function numericCommandSettings(markdown, packageScripts) {
-  return logicalLines(markdown).flatMap(({ number, text }) => [
-    ...Array.from(text.matchAll(ENVIRONMENT), ([, name, value]) => ({ line: number, command: "", name, value })),
-    ...optionSettings(text, packageScripts).map((setting) => ({ line: number, ...setting })),
-  ]);
+  let next = 1;
+  return markdown.split(/(?<!\\)\n/u).flatMap((written) => {
+    const line = next;
+    next += written.split("\n").length;
+    return splitCommands(tokenize(written.replaceAll("\\\n", " "))).flatMap((command) => commandSettings(command, packageScripts).map((setting) => ({ line, ...setting })));
+  });
 }
 
 const settingKey = ({ command, name }) => `${command} ${name}`;
@@ -99,5 +87,5 @@ export function explainCopiedCommandSetting({ file, line, command, name, value, 
   const written = command === "" ? `${name}=${value}` : `${command} ${name} ${value}`;
   const places = sources.map((source) => `${source.file}:${source.line}（${source.value}）`).join("、");
   return `${file}:${line} ${written} は ${places} にも書いてある。スキルに数値つきのコマンドを写すと、片方だけ変わって食い違う。` +
-    "正本にする文書を1つ決め、もう一方はその見出しへのリンクに置き換える。書式だけを示すときは、値を <回数> のような置き場所にする";
+    "正本を1つ決め、もう一方（スキルが正本なら文書の側）をその見出しへのリンクに置き換える。書式だけを示すときは、値を <回数> のような置き場所にする";
 }

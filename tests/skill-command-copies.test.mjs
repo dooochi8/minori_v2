@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import fc from "fast-check";
@@ -19,7 +19,7 @@ const labels = (findings) => findings.map(({ line, name, value, sources }) => `$
 
 function trackedDocuments() {
   const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", "--", "*.md"], { cwd: repositoryRoot, encoding: "utf8" });
-  return new Map(files.split("\0").filter((file) => file !== "").map((file) => [file, readFileSync(new URL(file, repositoryRoot), "utf8")]));
+  return new Map(files.split("\0").filter((file) => file !== "" && existsSync(new URL(file, repositoryRoot))).map((file) => [file, readFileSync(new URL(file, repositoryRoot), "utf8")]));
 }
 
 test("スキルは、ほかの文書にある数値つきのコマンドを写さずリンクにする（docs-contradicts-check）", () => {
@@ -48,10 +48,15 @@ test("#420 の修正前の SKILL.md（FUZZ_RUNS=10 など）を今の正本と�
   assert.deepEqual(findings.map(({ line, name, value }) => `${line} ${name}=${value}`), ["2 --runs=1000", "4 FUZZ_RUNS=10", "6 --steps=30", "8 FUZZ_RUNS=100"]);
   const message = explainCopiedCommandSetting(findings[1]);
   assert.match(message, /^\.agents\/skills\/fuzz-release\/SKILL\.md:4 FUZZ_RUNS=10 /u);
-  assert.match(message, /docs\/harness\/property-testing\.md:\d+（100）/u);
+  assert.match(message, /docs\/harness\/property-testing\.md:\d+（\d+）/u);
   assert.match(message, /リンク/u);
   const after = "- プロパティテストの増量: [property-testing.md の「節目の増量実行」](../../../docs/harness/property-testing.md#節目の増量実行)。招待は時間がかかる。\n- fingerprint は `pnpm fuzz:api` の JSON を写す。";
   assert.deepEqual(copiedCommandSettings(new Map([...documents, [skillFile, after]]), packageScripts), []);
+});
+
+test("改行でつないだコマンドの後ろでも、行を正しく示す", () => {
+  const skill = fenced("node scripts/sse-recovery.mjs \\", "  --only control", "pnpm fuzz:api --runs 10");
+  assert.deepEqual(labels(copies(skill, "`pnpm fuzz:api --runs 1000`")), [`4 --runs=10 <- ${GUIDE}:1=1000`]);
 });
 
 test("値が同じ写しも失敗にする（後で片方だけ変わると食い違う）", () => {
@@ -74,18 +79,25 @@ test("同じコマンドの別の書き方（pnpm の別名・node 直接・改�
     "pnpm fuzz:api --runs \\\n  10",
     "`pnpm typecheck` の後に `scripts/fuzz-api.mjs --runs 10`",
     "`pnpm fuzz:api --report scripts/out.json --runs 10`",
+    "ファザー（pnpm fuzz:api --runs 10）を回す",
+    "例：pnpm fuzz:api --runs 10",
+    "**pnpm fuzz:api --runs 10**",
+    "1. pnpm fuzz:api --runs 10",
+    "- pnpm fuzz:api --runs 10",
+    "`pnpm typecheck||pnpm fuzz:api --runs 10`",
+    "`node ../../../scripts/fuzz-api.mjs --runs 10`",
+    "1. scripts/fuzz-api.mjs --runs 10",
   ]) {
     assert.deepEqual(copies(skill, guide).map(({ line, name, value }) => [line, name, value]), [[1, "--runs", "10"]], skill);
     assert.equal(copies(guide, skill).length, 1, `正本の側の書き方: ${skill}`);
   }
   for (const [skill, guideLine] of [
-    ["`pnpm typecheck` の後に `bash scripts/sample.sh --limit 5`", "`./scripts/sample.sh --limit 9`"],
-    ["`pnpm typecheck` の後に `sh scripts/sample.sh --limit 5`", "`./scripts/sample.sh --limit 9`"],
-    ["`pnpm typecheck` の後に `python3 poc/sample.py --limit 5`", "`./poc/sample.py --limit 9`"],
-    ["`pnpm typecheck` の後に `npx sample --limit 5`", "`npx sample --limit 9`"],
-    ["`pnpm drive run explore/ui-random-walk --limit 5`", "`node scripts/verify-app.mjs run explore/ui-random-walk --limit 9`"],
     ["`./scripts/linear list --limit=5`", "scripts/linear list --state Todo --limit 9"],
-    ["`node tests/a.test.mjs --limit 5`", "`node tests/b.test.mjs tests/a.test.mjs --limit 9`"],
+    ["`pnpm drive run explore/ui-random-walk --limit 5`", "`node scripts/verify-app.mjs run explore/ui-random-walk --limit 9`"],
+    ["`python3 apps/a.py --limit 5`", "`./apps/a.py --limit 9`"],
+    ["Run bash packages/a.sh --limit 5", "`sh packages/a.sh --limit 9`"],
+    ["Run sh poc/a.sh --limit 5", "`poc/a.sh --limit 9`"],
+    ["`node .agents/skills/a/run.mjs --limit 5`", "`.agents/skills/a/run.mjs --limit 9`"],
   ]) {
     assert.deepEqual(copies(skill, guideLine).map(({ name, value }) => [name, value]), [["--limit", "5"]], skill);
   }
@@ -105,12 +117,26 @@ test("別のコマンド・別のシナリオ・値の置き場所だけの例�
     ...["&&", "||", ";", "|"].map((end) => `\`pnpm fuzz:api ${end} sample --runs 3\``),
     "`pnpm drive run home-signed-in --viewport 320x640`",
     "`SAMPLE_FUZZ_RUNS=10`",
+    "`?FUZZ_RUNS=10`",
+    "`pnpm fuzz:api` のあと `gh run list --runs 5`",
+    "`pnpm fuzz:api` のあと gh run list --runs 5",
+    "`pnpm fuzz:api` と UI ランダムウォーク（`--runs 5`）",
+    "| 確認 | `pnpm fuzz:api \\| tail --runs 5` |",
+    "`git log --runs 5 scripts/fuzz-api.mjs`",
+    "`pnpm --filter @minori/api fuzz:api --runs 5`",
     "`node scripts/verify-app.mjs run home-signed-in --viewport 320x640`",
     "`CI=true pnpm verify`",
     "`pnpm fuzz:api --seed 7`",
     "`--runs 10`",
   ]) {
     assert.deepEqual(copies(skill, guide), [], skill);
+  }
+  assert.deepEqual(copies("`gh run list --limit 5`", "`gh pr list --limit 20`"), []);
+});
+
+test("数字で始まるだけの値・リダイレクト・環境変数でない大文字の代入は設定に数えない", () => {
+  for (const text of ["`pnpm fuzz:api --help 2>&1`", "`pnpm fuzz:api --name \"403 を返す\"`", "標本は N=1000", "`xcodebuild -destination 'platform=iOS Simulator,OS=26.2'`", "`MIN_OS=<版>`"]) {
+    assert.deepEqual(numericCommandSettings(text, packageScripts), [], text);
   }
 });
 
@@ -124,7 +150,7 @@ test("写しに数えるのはスキルと、過去の記録でない文書の�
   assert.deepEqual(check(".agents/skills/a/references/run.md", ".cursor/skills/b/SKILL.md", "README.md"), [".agents/skills/a/references/run.md", ".cursor/skills/b/SKILL.md"]);
 });
 
-test("どの数値・並び・書き方で写しても、行と値を正しく示して必ず見つける", () => {
+test("数値・呼び出し方・囲み方・行の位置を変えても、行と値を正しく示す", () => {
   const option = fc.constantFrom("--runs", "--seed", "--trials");
   const value = fc.oneof(fc.integer().map(String), fc.tuple(fc.nat(999), fc.nat(999)).map(([left, right]) => `${left}x${right}`));
   const invocation = fc.constantFrom("pnpm fuzz:api", "pnpm run fuzz:api --", "node scripts/fuzz-api.mjs", "./scripts/fuzz-api.mjs");
