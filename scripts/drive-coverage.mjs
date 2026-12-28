@@ -27,6 +27,8 @@ async function readServed(url) {
   return response.ok ? response.text() : null;
 }
 
+const isHtml = (response) => (response.headers()["content-type"] ?? "").startsWith("text/html");
+
 function recordedLoads(served) {
   const executions = new Map();
   for (const { url, functions: [{ ranges: [module] }] } of served) executions.set(url, (executions.get(url) ?? 0) + module.count);
@@ -51,20 +53,24 @@ export function createDriveCoverage({ directory, name, webOrigin, root, read, lo
   if (directory === undefined || directory === "") return NO_COVERAGE;
   let session = null;
   let loads = 0;
+  let opensHtml = false;
   return {
     launchOptions: { args: [KEEP_COUNTS_ACROSS_PAGE_LOADS] },
     start: async (page) => {
       session = await page.context().newCDPSession(page);
       await session.send("Profiler.enable");
       await session.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true });
+      page.on("response", (response) => {
+        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) opensHtml = response.url().startsWith(`${webOrigin}/`) && isHtml(response);
+      });
       page.on("domcontentloaded", () => {
-        if (page.url().startsWith(`${webOrigin}/`)) loads += 1;
+        if (opensHtml) loads += 1;
       });
     },
     finish: async () => {
       const { result } = await session.send("Profiler.takePreciseCoverage");
       const { unreadable, loads: recorded, ...raw } = await toRawCoverage(result, { webOrigin, root, read });
-      if (recorded < loads) throw new Error(`drive-coverage: ${name} は画面を ${loads} 回読み込んだのに、実行の記録は ${recorded} 回分しかない。Chromium が画面の読み込みで記録を捨てるようになったか、launchOptions の指定が効いていない。`);
+      if (recorded < loads) throw new Error(`drive-coverage: ${name} は画面の文書を ${loads} 回読み込んだのに、実行の記録は ${recorded} 回分しかない。Chromium が画面の読み込みで記録を捨てるようになったか、launchOptions の指定が効いていない。`);
       if (unreadable > 0) log(`drive-coverage: ${name} で、実行したコードの本文を読み直せなかった ${unreadable} 件は、届いた分岐を数えられない。`);
       await mkdir(directory, { recursive: true });
       await writeFile(path.join(directory, `browser-${name}.json`), JSON.stringify(raw));

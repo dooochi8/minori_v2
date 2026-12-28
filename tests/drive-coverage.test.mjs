@@ -60,11 +60,15 @@ function fakePage(result) {
       return method === "Profiler.takePreciseCoverage" ? { result } : {};
     },
   };
-  const load = (address) => {
-    page.url = () => address;
+  const mainFrame = {};
+  const respond = (address, { type = "text/html;charset=utf-8", navigation = true, frame = mainFrame } = {}) => {
+    page.emit("response", { url: () => address, frame: () => frame, headers: () => (type === null ? {} : { "content-type": type }), request: () => ({ isNavigationRequest: () => navigation }) });
+  };
+  const load = (address, options) => {
+    respond(address, options);
     page.emit("domcontentloaded");
   };
-  return { page: Object.assign(page, { context: () => ({ newCDPSession: async () => session }) }), sent, load };
+  return { page: Object.assign(page, { mainFrame: () => mainFrame, context: () => ({ newCDPSession: async () => session }) }), sent, load, respond };
 }
 
 function place(t) {
@@ -77,10 +81,17 @@ test("ブロックごとの回数を記録し、シナリオごとのファイ�
   const directory = place(t);
   const lines = [];
   const options = { directory, webOrigin, root, read: async () => "let a;", log: (line) => lines.push(line) };
-  const { page, sent, load } = fakePage([executed("/app/a.ts", { length: 6, count: 2 }), executed("/app/b.ts", { length: 9 })]);
+  const { page, sent, load, respond } = fakePage([executed("/app/a.ts", { length: 6, count: 2 }), executed("/app/b.ts", { length: 9 })]);
   const coverage = createDriveCoverage({ ...options, name: "run-1-home" });
   await coverage.start(page);
-  for (const address of [`${webOrigin}/login`, "about:blank", `${webOrigin}/`]) load(address);
+  load(`${webOrigin}/login`);
+  load(`${webOrigin}/brand/mark.webp`, { type: "image/webp" });
+  load(`${webOrigin}/unknown`, { type: null });
+  respond(`${webOrigin}/api/v1/me`, { navigation: false });
+  respond(`${webOrigin}/frame`, { frame: {} });
+  page.emit("domcontentloaded");
+  load("http://localhost:9999/");
+  load(`${webOrigin}/`);
   await coverage.finish();
   assert.deepEqual(sent, [["Profiler.enable", undefined], ["Profiler.startPreciseCoverage", { callCount: true, detailed: true }], ["Profiler.takePreciseCoverage", undefined]]);
   assert.deepEqual(JSON.parse(readFileSync(path.join(directory, "browser-run-1-home.json"), "utf8")).result.map(({ url }) => url), ["file:///repo/apps/client/app/a.ts"]);
@@ -100,7 +111,7 @@ test("悪い例: 画面を読み込み直して前の画面の記録が消えた
   await coverage.start(page);
   load(`${webOrigin}/login`);
   load(`${webOrigin}/register`);
-  await assert.rejects(coverage.finish(), /home は画面を 2 回読み込んだのに、実行の記録は 1 回分しかない/u);
+  await assert.rejects(coverage.finish(), /home は画面の文書を 2 回読み込んだのに、実行の記録は 1 回分しかない/u);
   assert.equal(existsSync(directory), false);
 });
 
