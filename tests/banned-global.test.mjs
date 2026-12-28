@@ -77,6 +77,8 @@ const CASES = {
       残余引数の2つ目: "const last = (...items: (typeof fetch | string)[]) => items.at(-1); last(url, fetch);",
       残りを受ける代入の分割代入: "let send: typeof fetch; let rest: object; ({ fetch: send, ...rest } = globalThis); send(url); export { rest };",
       配列型の代入の分割代入: "declare const scopes: (typeof globalThis)[]; let send: typeof fetch; [{ fetch: send }] = scopes; send(url);",
+      "?? の右で_bind を取り出す": "function keep(value: unknown) { return value; } keep(options.request ?? fetch.bind);",
+      "U+2028 のあと": 'const gap = "\u2028\u2028\u2028\u2028"; fetch(gap);',
       条件に置く: "export const target = fetch ? url : options;",
       残余引数: "const first = (...items: (typeof fetch)[]) => items[0]; first(fetch)?.(url);",
       部品の子: "function View({ children }: { children: typeof fetch }) { void children(url); return null; } export const Page = () => <View>{fetch}</View>;",
@@ -330,6 +332,7 @@ const CASES = {
       バインディング: "declare const context: { env: { AUTH_TRUSTED_ORIGIN: string } }; export const origin = context.env.AUTH_TRUSTED_ORIGIN;",
       関数が返す別の物: "declare function host(): { process: { env: string } }; export const origin = host().process.env;",
       引数の_self: "export function read(self: { process: { env: string } }) { return self.process.env; }",
+      引数の足りない_Reflect_get: "export const origin = Reflect.get(globalThis).env;",
       "別の物の Reflect.get": 'declare const host: { process: { env: string } }; export const origin = Reflect.get(host, "process").env;',
       引数: "export function createAuth(bindings: { APP_ORIGIN: string }) { return bindings.APP_ORIGIN; }",
       "cloudflare:workers の別の export": 'import { WorkerEntrypoint } from "cloudflare:workers"; export const entry = WorkerEntrypoint;',
@@ -436,16 +439,17 @@ test("allow のファイルでは生の値を通し、別のファイルから p
 
 test("規則の設定の形が違えば失敗する", () => {
   assert.deepEqual(configProblems(config), []);
+  assert.deepEqual(configProblems({ rules: { strict: { ...config.rules["raw-fetch"], allow: [] } } }), []);
   assert.deepEqual(configProblems({}), ["rules must have at least one rule"]);
   const problems = configProblems({
     extra: true,
     rules: {
       broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "call", unresolvedGlobal: 1, propertyKey: true }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }, { kind: "written-key" }] },
       empty: { message: "x", targets: [] },
-      text: { message: "x", targets: "fetch" },
+      text: { message: "x", allow: [1], targets: "fetch" },
     },
   });
-  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets", "[empty] include", "[empty] allow", "[text] targets"]) {
+  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets", "[empty] include", "[empty] allow", "[text] allow", "[text] targets"]) {
     assert.ok(problems.some((problem) => problem.includes(expected)), `${expected} が報告されない: ${problems.join(" / ")}`);
   }
 });

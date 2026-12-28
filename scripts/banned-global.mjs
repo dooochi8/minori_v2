@@ -56,7 +56,8 @@ export function configProblems(config) {
   for (const [id, rule] of Object.entries(config.rules)) {
     for (const key of Object.keys(rule)) if (!RULE_KEYS.includes(key)) problems.push(`[${id}] unknown key ${key}`);
     if (typeof rule.message !== "string") problems.push(`[${id}] message must be a string`);
-    for (const key of ["include", "allow"]) if (!isStringList(rule[key])) problems.push(`[${id}] ${key} must be a list of globs`);
+    if (!isStringList(rule.include)) problems.push(`[${id}] include must be a list of globs`);
+    if (!Array.isArray(rule.allow) || (rule.allow.length > 0 && !isStringList(rule.allow))) problems.push(`[${id}] allow must be a list of globs or an empty list`);
     if (!Array.isArray(rule.targets) || rule.targets.length === 0) problems.push(`[${id}] targets must be a non-empty list`);
     for (const target of Array.isArray(rule.targets) ? rule.targets : []) problems.push(...targetProblems(id, target));
   }
@@ -385,7 +386,7 @@ function isUnresolvedGlobal(expression, name, checker) {
   if (ts.isPropertyAccessExpression(value)) return value.name.text === name && fromGlobal(value.expression);
   if (ts.isElementAccessExpression(value)) return stringKeys(value.argumentExpression, checker).includes(name) && fromGlobal(value.expression);
   if (ts.isCallExpression(value)) {
-    return builtInCall(value, checker) === "Reflect.get" && fromGlobal(value.arguments[0]) && stringKeys(value.arguments[1], checker).includes(name);
+    return value.arguments.length > 1 && builtInCall(value, checker) === "Reflect.get" && fromGlobal(value.arguments[0]) && stringKeys(value.arguments[1], checker).includes(name);
   }
   return ts.isIdentifier(value) && value.text === name && checker.getSymbolAtLocation(value) === undefined;
 }
@@ -450,7 +451,8 @@ function zeroArgumentDateSites(node, compiled, checker) {
 
 function lineAt(source, node) {
   const line = lineOf(source, node);
-  return { line, text: source.text.split("\n")[line - 1].trim() };
+  const [text] = source.text.slice(source.getLineStarts()[line - 1]).split(/[\n\r\u2028\u2029]/u);
+  return { line, text: text.trim() };
 }
 
 function isReported(site, entry, checker) {
