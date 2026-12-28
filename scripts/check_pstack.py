@@ -32,17 +32,44 @@ RUNTIME_LINKS = {
     "../../../../AGENTS.md",
     "../../github-workflow/SKILL.md",
     "../../verify/SKILL.md",
-    "../../../../docs/codex.md",
+    "../../../../docs/workflows.md#長い作業の再開",
 }
+HEADING = re.compile(r"^#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.M)
+FENCE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n.*?(?:^\1[ \t]*$|\Z)", re.M | re.S)
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+
+
+def contained_file(path, root):
+    return not path.is_symlink() and path.is_file() and root in path.resolve().parents
+
+
+def heading_anchor(text):
+    return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+
+
+def heading_anchors(document):
+    text = COMMENT.sub("", FENCE.sub("", document.read_text()))
+    return {heading_anchor(match[1]) for match in HEADING.finditer(text)}
 
 
 def required_adapter_links(document, targets, root):
     """Check routing structure, not the semantic correctness of instructions."""
-    if document.is_symlink() or not document.is_file() or root not in document.resolve().parents:
+    if not contained_file(document, root):
         return [f"missing or unsafe adapter: {document.relative_to(root)}"]
-    actual = {match[1].split("#", 1)[0] for match in LINK.finditer(document.read_text())}
-    return [f"missing adapter link: {document.relative_to(root)} -> {target}"
-            for target in sorted(targets - actual)]
+    links = {match[1] for match in LINK.finditer(document.read_text())}
+    linked = links | {link.split("#", 1)[0] for link in links}
+    source = document.relative_to(root)
+    problems = []
+    for target in sorted(targets):
+        path, _, fragment = target.partition("#")
+        destination = document.parent / path
+        if target not in linked:
+            problems.append(f"missing adapter link: {source} -> {target}")
+        elif fragment and not contained_file(destination, root):
+            problems.append(f"missing or unsafe adapter target: {source} -> {target}")
+        elif fragment and fragment not in heading_anchors(destination):
+            problems.append(f"missing adapter heading: {source} -> {target}")
+    return problems
 
 
 def check(root, trusted_digest=SOURCE_DIGEST):
