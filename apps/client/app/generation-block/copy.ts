@@ -29,7 +29,7 @@ export const generationBlockCopy = {
     staff: { title: KEY_TITLE, message: `いまは生成できません。${ROLE_LABELS.owner}に「設定の画面で、AIのAPIキーを確かめてほしい」と伝えてください。${INPUT_STILL_OPEN}`, stillBlocked: KEY_STILL_BLOCKED, cleared: KEY_CLEARED },
   },
   cost_stopped: {
-    owner: { title: COST_TITLE, message: `${COST_REASON}止める額（${COST_LINE_MAX_LABEL}まで）を上げるとすぐに作れます。上げなくても、${COST_REOPENS}`, stillBlocked: COST_STILL_BLOCKED, cleared: COST_CLEARED },
+    owner: { title: COST_TITLE, message: `${COST_REASON}止める額（${COST_LINE_MAX_LABEL}まで）を上げて、次の1枚が収まれば、すぐにまた作れます。上げなくても、${COST_REOPENS}`, stillBlocked: COST_STILL_BLOCKED, cleared: COST_CLEARED },
     staff: { title: COST_TITLE, message: `${COST_REASON}急ぐときは${ROLE_LABELS.owner}に相談してください。${COST_REOPENS}`, stillBlocked: COST_STILL_BLOCKED, cleared: COST_CLEARED },
   },
   stop_line_below_one_image: {

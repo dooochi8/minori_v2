@@ -18,7 +18,7 @@ interface CostNote {
 
 export const COST_REACHED_NOTES = {
   warning: { title: "知らせる額に達しました。", body: "止める額に達すると、ぬりえとイラストを止めます。" },
-  stop: { title: "画像を止めています。", body: `止める額に達したか、次の1枚で超えます。文章のAppは使えます。画像は、来月1日（日本時間）か、止める額（${COST_LINE_MAX_LABEL}まで）を上げたときに、また作れます。` },
+  stop: { title: "画像を止めています。", body: `止める額に達したか、次の1枚で超えます。文章のAppは使えます。画像は、来月1日（日本時間）に、また作れます。止める額（${COST_LINE_MAX_LABEL}まで）を上げて、次の1枚が収まれば、すぐに作れます。` },
 } as const satisfies Record<CostLineReached, CostNote>;
 
 export const STOP_LINE_BELOW_ONE_IMAGE_NOTE: CostNote = {

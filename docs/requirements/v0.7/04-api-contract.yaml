@@ -2497,7 +2497,7 @@ paths:
     put:
       operationId: putCostLines
       summary: 園の月の警告・停止の額の変更
-      description: ownerのみ。額は円の整数で1〜10000、warning_jpyはstop_jpy以下。外れると400 COST_LINES_NOT_ALLOWEDで、停止の額はなくせない。expected_versionはgetOrganizationUsageのcost_lines.versionで、今の版と違えば409 COST_LINES_CHANGED。owner以外は403 COST_LINES_OWNER_REQUIRED、所属していない園と止まっている園は404。前後の額を監査に残す（D-27-9、D-27-13）。
+      description: ownerのみ。額は円の整数で1〜10000（上限はD-27-14）、warning_jpyはstop_jpy以下。外れると400 COST_LINES_NOT_ALLOWEDで、停止の額はなくせない。expected_versionはgetOrganizationUsageのcost_lines.versionで、今の版と違えば409 COST_LINES_CHANGED。owner以外は403 COST_LINES_OWNER_REQUIRED、所属していない園と止まっている園は404。前後の額を監査に残す（D-27-9、D-27-13）。
       responses:
         '200':
           description: 成功
