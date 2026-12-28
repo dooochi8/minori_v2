@@ -10,7 +10,7 @@ import {
 import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { isMaintenanceRejection, resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
+import { isMaintenanceRejection, resetSharedSession, restoreSession } from "../app-shell-model";
 import { SignOutButton } from "../app-shell";
 import { DeletionPendingGate } from "../account-deletion/components";
 import { UpdateRequiredGate } from "../app-update/update-required-gate";
@@ -97,7 +97,7 @@ export default function Login() {
 
   function showSignInForm(): void {
     currentUserIdRef.current = null;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     pendingSignedOutMessageRef.current = undefined;
     setReauthPassword("");
     setAuthState({ kind: "signed_out" });
@@ -140,7 +140,7 @@ export default function Login() {
     if (!isCurrentOperation(operation)) return;
     if (blockOnCleanupFailure(activation, landing) || !cleanupSucceeded(activation)) return;
     currentUserIdRef.current = session.user.id;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     if (landing === "go_home") {
       navigate(HOME_PATH, { replace: true });
       return;
@@ -162,7 +162,7 @@ export default function Login() {
     if (!isCurrentOperation(operation)) return false;
     if (blockOnCleanupFailure(cleanup, "show_session") || !cleanupSucceeded(cleanup)) return false;
     currentUserIdRef.current = null;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     setReauthPassword("");
     const signedOutMessage = pendingSignedOutMessageRef.current;
     pendingSignedOutMessageRef.current = undefined;
@@ -180,6 +180,7 @@ export default function Login() {
       if (ticket === null || signal.aborted) return;
       const restored = await restoreSession(fetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
+      resetSharedSession();
       switch (restored.kind) {
         case "signed_out":
           await clearLocalDrafts(operation, undefined, undefined, ticket);

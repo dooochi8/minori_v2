@@ -360,6 +360,29 @@ for (const [name, Screen, url, label] of [
       screen.unmount();
     }
   });
+
+  test(`${name}の作成画面を前の画面のログイン済みの記憶で開いたときも、機能一覧が同意待ちなら同意の画面に替えず、入力を残して同意が必要と案内する`, async () => {
+    let sessionChecks = 0;
+    const rememberedSession = { kind: "authenticated", session: { status: "authenticated", user: { id: USER, name: "みのり先生", email: "minori@example.com" } } };
+    const screen = await renderSignedInRoute(Screen, url, gardens, (container) => button(container, label) !== null, {
+      rememberedSession,
+      respond: (requested) => {
+        if (requested.includes("/api/auth/get-session")) sessionChecks += 1;
+        if (requested.includes("/api/v1/features")) return consentRequired();
+        return undefined;
+      },
+    });
+    try {
+      assert.ok(screen.ready, `同意が必要の案内が出ない: ${findAll(screen.container, (node) => node.tagName === "BUTTON").map((node) => node.textContent).join(" / ")}`);
+      await waitUntil(() => sessionChecks > 0);
+      assert.ok(sessionChecks > 0, "記憶で描いた画面が裏で Session を確かめ直さない");
+      assert.equal(consentGateShown(screen.container), false);
+      assert.ok(findAll(screen.container, (node) => node.tagName === "TEXTAREA" || node.tagName === "INPUT").length > 0, "入力欄が残る");
+      assert.doesNotMatch(screen.container.textContent, /準備中|まだ公開されていません/u);
+    } finally {
+      screen.unmount();
+    }
+  });
 }
 
 test("書き出しは、ログイン切れと同意待ちだけ Session を確かめ直し、ほかの失敗では確かめ直さない", () => {

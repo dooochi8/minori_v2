@@ -2,6 +2,7 @@ import { cssRules, declarations, isKeyframe, splitTopLevel } from "./css-rules.m
 
 const ENDLESS = /\binfinite\b/u;
 const USER_ONLY_PSEUDO = /:(?:hover|active|focus|focus-visible|focus-within)\b/u;
+const DOCUMENT_PSEUDO = /::view-transition/u;
 const NEGATION = /:not\((?:[^()]|\([^()]*\))*\)/gu;
 const SELECTOR_ALTERNATIVES = /:(?:is|where)\(/u;
 const COMBINATOR = /^[>+~]$/u;
@@ -94,7 +95,7 @@ export function animatedSelectors(stylesheets) {
   for (const rule of rules) {
     if (!hasFiniteAnimation(rule, rules)) continue;
     const id = `${rule.file} ${rule.selector}`;
-    const alternatives = expandAlternatives(rule.selector).filter((alternative) => !USER_ONLY_PSEUDO.test(alternative.replace(NEGATION, ""))).map(selectorChain);
+    const alternatives = expandAlternatives(rule.selector).filter((alternative) => !USER_ONLY_PSEUDO.test(alternative.replace(NEGATION, "")) && !DOCUMENT_PSEUDO.test(alternative)).map(selectorChain);
     if (alternatives.length > 0) selectors.set(id, { id, alternatives });
   }
   return { selectors: [...selectors.values()], nested };

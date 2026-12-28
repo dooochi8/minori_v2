@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { ScreenLink } from "../screen-transition";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { AccountDeletionCard } from "../account-deletion/components";
 import { AiKeySettingsCard } from "../ai-keys/components";
@@ -62,7 +62,7 @@ export default function Settings() {
             <div>
               <h2 id="usage-settings-title">園の利用状況</h2>
               <p>今月の利用額・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの画面で、画像を止める額は{ROLE_LABELS.owner}が変えられます。</p>
-              <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
+              <ScreenLink className="secondary-button settings-card__link" to="/usage" transition="forward">利用状況を確認する</ScreenLink>
             </div>
           </section>
         ) : null}
@@ -115,7 +115,7 @@ export default function Settings() {
           <div>
             <h2 id="support-settings-title">サポート</h2>
             <p>問い合わせ先のメールアドレスと返答の目安、メールに書いてほしいことを確認できます。</p>
-            <Link className="secondary-button settings-card__link" to="/support">サポートを開く</Link>
+            <ScreenLink className="secondary-button settings-card__link" to="/support" transition="forward">サポートを開く</ScreenLink>
           </div>
         </section>
 

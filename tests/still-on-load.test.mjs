@@ -189,6 +189,12 @@ test("作り直しのための key、終わりのない動き、付いていな�
   assert.match(check({ sources: arrived, stylesheets })[0], /<li>: key 付きの行の CSS animation（app\/styles\.css \.row\[data-arrived\]）/u);
 });
 
+test("画面のつなぎの疑似要素（::view-transition-*）は文書の上に描かれ、行の要素には当たらない", () => {
+  const sources = tsx('export function Page({ items }) { return items.map((item) => <li key={item.id} className="row" />); }');
+  assert.deepEqual(check({ sources, stylesheets: css("::view-transition-new(root) { animation: motion-screen-enter 200ms; }\n:root::view-transition-old(*) { animation: motion-screen-leave 200ms; }") }), []);
+  assert.equal(check({ sources, stylesheets: css(".row::before { animation: motion-rise 200ms; }") }).length, 1, "要素に付く ::before まで外した");
+});
+
 test("除外した CSS の規則は対象にせず、当たらない除外は落とす", () => {
   const stylesheets = css(".ring { animation: motion-turn-in 300ms; }");
   const sources = tsx('export function Cards({ rows }) { return rows.map((row) => <li key={row.id}><svg><circle className="ring" /></svg></li>); }');
