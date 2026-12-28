@@ -186,7 +186,7 @@
 | 2026-12-16 | HIRANO-547 | exit-code-conflation | fuzz-release.mjs が読めない JSON・知らない引数・存在しない base を未捕捉の例外にし、止める条件や「テストを弱めた」と同じ終了コード 1 で終えていた（thermos の2本） | 記録 |
 | 2026-12-16 | HIRANO-547 | unvalidated-config-shape | triage の入力で、一致の ID の重なり・seed の型・起点の形を確かめず、同じ ID の二重数えで再発 2 回目と誤って止めた（thermos と Opus のレビュー）。validateRun で断るようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
 | 2026-12-16 | HIRANO-547 | guard-misses-equivalent-forms | weaken の diff 解析が git の表示設定（mnemonicPrefix・noprefix）、日本語や空白を含むパス、別のファイルへの同じ行の追加、numRuns の上げ下げの組み合わせを見逃した（thermos と Opus のレビュー）。name-status -z とファイルごとの diff、多重集合の照合にして試験に足した | ルール化 HIRANO-547 |
-| 2026-12-16 | HIRANO-547 | docs-contradicts-check | fuzz-release の SKILL.md が FUZZ_RUNS=10 のコマンドを写して property-testing.md と食い違い、判定の止める範囲も fuzzing.md の「その回の実行と起票を止め」と食い違った（thermos と Opus のレビュー） | ルール化待ち HIRANO-727 |
+| 2026-12-16 | HIRANO-547 | docs-contradicts-check | fuzz-release の SKILL.md が FUZZ_RUNS=10 のコマンドを写して property-testing.md と食い違い、判定の止める範囲も fuzzing.md の「その回の実行と起票を止め」と食い違った（thermos と Opus のレビュー） | ルール化 HIRANO-727 |
 | 2026-12-16 | HIRANO-547 | duplicated-ast-helpers | 既知の失敗のキーと fingerprint の書式の検査を fuzz-core と別に書き直した（thermos のレビュー）。fuzz-core の knownKey・parseKnownFailures・parseFingerprint に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
 | 2026-12-16 | #421 | optional-check-breaks-verdict | 失敗にしない約束の a11y 検査（--axe）で、axe の注入や実行が例外を出すとシナリオが失敗になった（Opus のレビュー）。検査できなかったことを step に残し、判定に影響させない | 記録 |
 | 2026-12-16 | #421 | evidence-leaks-input-values | axe の結果の selector と failureSummary に、属性値（短い入力値や href）がそのまま入っていた（Opus と thermos のバグ担当のレビュー）。selector の属性値を伏せ、check の ID とコントラストの数値だけを残す | 記録 |
@@ -426,6 +426,9 @@
 | 2026-12-28 | HIRANO-728 | conflated-state-kinds | 指導要録の画面が下書きの ready の dirty だけで未保存を見ており、保存に失敗した編集があっても離脱の確認なしで移動して編集が消えた（ルール化の調査で発見、実ブラウザで再現）。未保存の印をどの kind にも持たせ、kind で絞る前の状態からしか読めない textEditorUnsaved にした。ready などに絞った状態から求める書き方は型検査で失敗し、tests/text-editor-unsaved-types.test.mjs が悪例で確かめる。先に求めた値を後から ready と掛け合わせる書き方は型では止まらず、tests/compose-unsaved-draft-leave.test.mjs の4画面の離脱の試験で見る。下書き以外の状態の混同は HIRANO-821 で扱う | ルール化 HIRANO-728 |
 | 2026-12-28 | HIRANO-728 | untested-branch | 指導要録で権限を失った後は離脱の確認を求めない条件を足したのに、消しても試験がすべて通った（thermos のバグ担当と Opus のレビュー）。実行結果が 404 に変わる経路で移動が止まらないことを確かめ、条件を消すと落ちることを見た | ルール化待ち HIRANO-717 |
 | 2026-12-28 | HIRANO-728 | url-only-wait | drive シナリオが「破棄して移動」の後に URL が / になるのだけを待って次の画面を開き、離脱の見張りが外れる前だったため、確認が出て移動が中断した（CI の失敗で発見）。CPU を8倍遅くすると15回中15回失敗し、ホームの見出しまで待つ signedInHome では0回だった | 記録 |
+| 2026-12-28 | HIRANO-727 | guard-misses-equivalent-forms | 写したコマンドの検査が、全角の括弧や「例：」の直後、太字、番号つきの一覧、`../../../scripts/` から始まるパスのコマンドを読まず、見ないものの説明にも書いていなかった（thermos と Opus のレビュー）。日本語と記号を区切りとして読み、悪例に足した | ルール化待ち HIRANO-737 |
+| 2026-12-28 | HIRANO-727 | overbroad-pattern | 写したコマンドの検査が、同じ行の後ろにある別のコマンドの引数、リダイレクトの 2>&1、N=3 や OS=26.2 を設定に数え、正しい文書も止めた（thermos 2本と Opus のレビュー）。対象をリポジトリのスクリプトと下線を含む環境変数に絞り、良例に足した | 文章のみ: 文書の書き方と設定の見分けは対象ごとの判断が要り、試験の良例で守る |
+| 2026-12-28 | HIRANO-727 | deleted-file-still-listed | 文書を集める git ls-files が、消して未ステージのファイルも返し、写したコマンドの検査が ENOENT で落ちた（thermos 2本と Opus のレビュー）。実在するファイルだけに絞った | 記録 |
 
 ## 集計できていない範囲
 
