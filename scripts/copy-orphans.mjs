@@ -4,7 +4,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { parseSource, walk } from "./typescript-ast.mjs";
+import { SHORT_CIRCUIT_OPERATORS, parseSource, walk } from "./typescript-ast.mjs";
 
 const BASE_REF = "origin/main";
 const MIN_LENGTH = 4;
@@ -37,11 +37,6 @@ const OPENING_QUOTES = new Set(["「", "『"]);
 const CLOSING_QUOTES = new Set(["」", "』"]);
 const SEPARATORS = "“”*?+.[]{}<>:：›→←,、。=;&!！？";
 const PHRASE_DELIMITER = new RegExp(`([${RegExp.escape([...ENCLOSURES.flat(), ...LITERAL_MARKS, SEPARATORS].join(""))}])`, "u");
-const DISPLAYED_OPERATORS = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-]);
 
 function normalize(text) {
   return text.replace(/\s+/gu, " ").trim();
@@ -59,7 +54,7 @@ function isDisplayedLiteral(node) {
   const parent = node.parent;
   if (ts.isJsxExpression(parent) || ts.isParenthesizedExpression(parent)) return true;
   if (ts.isConditionalExpression(parent)) return parent.whenTrue === node || parent.whenFalse === node;
-  if (ts.isBinaryExpression(parent)) return parent.right === node && DISPLAYED_OPERATORS.has(parent.operatorToken.kind);
+  if (ts.isBinaryExpression(parent)) return parent.right === node && SHORT_CIRCUIT_OPERATORS.has(parent.operatorToken.kind);
   return false;
 }
 
