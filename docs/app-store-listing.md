@@ -29,12 +29,13 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 | 項目 | 理由 | 根拠 |
 |---|---|---|
 | Location（Precise・Coarse） | 端末の位置を取らない。園の申し込みの都道府県は園の所在地で、利用者の位置ではない | `Info.plist` に位置の説明文がない、`organization_applications.prefecture` |
-| Contacts・Health・Financial・Sensitive Info・Purchases | 扱わない。課金もない（規約 第10条） | 依存と `schema.ts` の表の一覧 |
+| Contacts・Health・Financial・Sensitive Info・Purchases | 扱わない。アプリ内の課金はない。AI の料金は園が事業者へ直接払う（規約 第10条・第11条） | 依存と `schema.ts` の表の一覧 |
 | Audio Data | 録音しない。同意の種類に `recording` はあるが、録音の機能はない | `schema.ts` の `consent_records_purpose`、`Info.plist` にマイクの説明文がない |
 | Device ID | 広告 ID も端末固有の ID も取らない。ATT も使わない | `PrivacyInfo.xcprivacy` の `NSPrivacyTracking` が false |
 | Search History・Browsing History | 履歴の絞り込みの条件は要求のたびにクエリで送るだけで、保存しない（Worker のログもクエリ文字列を伏せる）。アプリの外の閲覧は見ない | `apps/client/app/ai-results/model.ts`、`apps/api/wrangler.production.jsonc` の `redact_query_string` |
 | Crash Data・Performance Data | 解析 SDK はない。性能の記録は送らない。画面の予期しない例外は、種類と画面名の日ごとの件数だけを自社の API へ送る（文面・URL・利用者は送らず、件数は利用者に結び付けない。HIRANO-786。送信回数の上限のため、利用者ごとの鍵つき HMAC と今の時間帯の回数だけを持つ。HIRANO-792）。申告するかは下の4で決める | 依存の一覧、`packages/contracts/src/client-errors.ts`、`schema.ts` の `client_error_counts` |
 | Customer Support | 問い合わせはアプリの外のメールで受ける。アプリの中で問い合わせ本文を集めない | `apps/client/app/support/contact.ts` |
+| 園の AI の API キー | AI 事業者へ接続するための資格情報で、Apple の種類に当たらない（パスワードと同じ扱い）。登録操作の回数制限のために、ハッシュと回数も持つ | `schema.ts` の `organization_ai_credentials`・`ai_key_attempt_limits` |
 | 2段階認証の秘密鍵・使用済みコード | 本人確認のための仕組みで、Apple の種類に当たらない（パスワードと同じ扱い） | `auth-schema.generated.ts` の `two_factor`、`schema.ts` の `two_factor_used_codes` |
 
 ### 本人の判断が要る点
@@ -53,6 +54,7 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 | 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-28 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic`・`gemini`（画像だけ）・`claude`（文章だけ）で、どれも開発環境だけ。本番で動く Provider は1つもない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
 | 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は HIRANO-817 より前の Session に値が残っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
 | 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
+| 4. 外部の事業者に送る情報（契約者） | AI 事業者と契約するのは園で、運営者は園のキーで送る。Google には、入力と生成物を記録に残さない指定を付ける（HIRANO-815） | キーは園ごとに持ち、別の園や運営者のキーへ切り替えない（`apps/api/src/domain/ai-keys/run-key.ts`）。Gemini には `store: false` を付ける（`apps/api/src/domain/ai/gemini-generate-content.ts`）。Claude への要求には同じ指定がない。事業者の画面で実際に見えないことは、HIRANO-610 で実 API を使うときに確かめる |
 | 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。Session にも新しい IP は入らない（HIRANO-817）が、登録の回数制限は送信元 IP のハッシュを持つので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
 
 食い違いのない点：名前・メールアドレス・園の申し込みの項目、共有の範囲、保持期間の既定365日（`packages/contracts/src/retention.ts`）、Resend でのメール送信、端末の未送信の入力。
@@ -65,7 +67,7 @@ App Store Connect の年齢区分は2025年の新しい質問票（4+・9+・13+
 |---|---|---|---|
 | In-App Controls | Parental Controls | なし | 保護者向けの管理機能はない |
 | In-App Controls | Age Assurance | なし | 年齢を確かめる仕組みはない。規約 第3条は18歳以上の園の職員に限っている |
-| Capabilities | Unrestricted Web Access | なし | アプリは自分の画面だけを開く。外部のページへのリンクはメール（`mailto:`）だけ |
+| Capabilities | Unrestricted Web Access | なし | アプリは自分の画面だけを開く。外部へのリンクは、メール（`mailto:`）と、キーの登録欄にある事業者の決まったページ（`apps/client/app/ai-keys/copy.ts`）だけで、自由にページを開く機能はない |
 | Capabilities | User-Generated Content | なし（本人判断） | 共有は招待制の同じ園の職員の中だけで、不特定多数へ配らない（Apple の定義は「broad distribution」）。「あり」でも区分は4+のまま。ただし「あり」にすると、Guideline 1.2 の通報・ブロックの仕組みを審査で問われうる |
 | Capabilities | Messaging and Chat | なし | 利用者どうしの会話機能はない。「minori AI」（相談）は準備中で、人どうしの会話ではない |
 | Capabilities | Social Media・Shared Location・Advertising | なし | ない |

@@ -11,7 +11,7 @@ const COMPOSE_SCREENS = [
 ];
 const EXPLANATION = "AIで結果をつくるため、入力した内容を外部のAI事業者（Google・Anthropic）へ送ります。送るのは結果づくりに必要な入力だけです。";
 const POLICY_AI_PROVIDERS = ["Google LLC（Gemini API）", "Anthropic, PBC（Claude API）"];
-const POLICY_AI_TERMS = "運営者は、外部の AI 事業者の有料の API を使い、入力を AI の学習に使わない条件で利用します。";
+const POLICY_AI_TERMS = "AI 事業者（Google と Anthropic）と契約するのは園です。運営者は、園が登録した API キーを使って、入力を園が契約した事業者に送ります。";
 const DISCLAIMER = "AIの結果は下書きです。使う前に内容を確かめてください。医療の診断、法的な判断、緊急時の対応の代わりにはなりません。";
 
 export default async function aiExternalConsent({ page, step, login, signedInHome, seed, expect }) {
