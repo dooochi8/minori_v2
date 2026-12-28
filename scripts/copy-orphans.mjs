@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -30,12 +30,12 @@ const VERIFY_DIRECTORY = ".agents/skills/verify/";
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const ENCLOSURES = [["「", "」"], ["『", "』"], ["（", "）"], ["(", ")"]];
 const LITERAL_ENCLOSURES = [["\"", "\""], ["'", "'"], ["`", "`"], ["/", "/"]];
-const LITERAL_MARKS = new Set([...LITERAL_ENCLOSURES.flat(), "^", "$", "\\"]);
+const LITERAL_MARKS = new Set([...LITERAL_ENCLOSURES.flat(), "|", "^", "$", "\\"]);
 const OPENING_MARKS = new Set(ENCLOSURES.map(([open]) => open));
 const CLOSING_MARKS = new Set(ENCLOSURES.map(([, close]) => close));
 const OPENING_QUOTES = new Set(["「", "『"]);
 const CLOSING_QUOTES = new Set(["」", "』"]);
-const SEPARATORS = "“”|*?+.[]{}<>:：›→←,、。=;&!！？";
+const SEPARATORS = "“”*?+.[]{}<>:：›→←,、。=;&!！？";
 const PHRASE_DELIMITER = new RegExp(`([${RegExp.escape([...ENCLOSURES.flat(), ...LITERAL_MARKS, SEPARATORS].join(""))}])`, "u");
 const DISPLAYED_OPERATORS = new Set([
   ts.SyntaxKind.AmpersandAmpersandToken,
@@ -111,16 +111,16 @@ export function copyPhrases(text) {
 
 function enclosedTexts(line, [open, close]) {
   const [left, right] = [open, close].map(RegExp.escape);
-  return [...line.matchAll(new RegExp(`${left}([^${left}${right}]*)${right}`, "gu"))].map(([, text]) => text.trim()).filter(isPhrase);
+  return [...line.matchAll(new RegExp(`${left}(?=([^${left}${right}]*)${right})`, "gu"))].map(([, text]) => text.trim()).filter(isPhrase);
 }
 
 export function quotedPhrases(line, file) {
   const isRecipe = file.endsWith(".md");
   const literalMarks = isRecipe ? new Set() : LITERAL_MARKS;
   const enclosures = isRecipe ? ENCLOSURES : [...ENCLOSURES, ...LITERAL_ENCLOSURES];
-  const fragments = splitPhrases(line, (before, after) =>
+  const boundedFragments = splitPhrases(line, (before, after) =>
     (OPENING_MARKS.has(before) || literalMarks.has(before)) && (CLOSING_MARKS.has(after) || literalMarks.has(after)));
-  return [...new Set([...fragments, ...enclosures.flatMap((enclosure) => enclosedTexts(line, enclosure))])];
+  return [...new Set([...boundedFragments, ...enclosures.flatMap((enclosure) => enclosedTexts(line, enclosure))])];
 }
 
 function pieces(content, file) {
@@ -214,19 +214,35 @@ export function parseKept(source) {
   return entries;
 }
 
+function keptKey({ file, text, line, reason }) {
+  return JSON.stringify([file, text, line, reason]);
+}
+
+export function applyKept({ orphans, references, kept, keptBefore }) {
+  const trimmedLines = new Map(references.map(({ file, lines }) => [file, lines.map((line) => line.trim())]));
+  const alreadyMerged = new Set(keptBefore.map(keptKey));
+  const added = kept.filter((entry) => !alreadyMerged.has(keptKey(entry)));
+  const isKept = (orphan) => added.some(({ file, text, line }) =>
+    file === orphan.file && line === trimmedLines.get(file)[orphan.line - 1] && compact(text) === compact(orphan.text));
+  return {
+    unresolved: orphans.filter((orphan) => !isKept(orphan)),
+    stale: kept.filter(({ file, line }) => !trimmedLines.get(file)?.includes(line)),
+  };
+}
+
 function gitIn(cwd) {
   return (...args) => {
     const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (result.error || result.status !== 0) {
       throw new CheckFailure(`git ${args.join(" ")} が失敗した。${(result.stderr ?? "").trim()} ${BASE_REF} が無いときは git fetch origin main を実行してから再実行する。`);
-    };
+    }
     return result.stdout;
   };
 }
 
 function readText(cwd, file) {
   const absolute = path.join(cwd, file);
-  if (!existsSync(absolute)) return null;
+  if (!statSync(absolute, { throwIfNoEntry: false })?.isFile()) return null;
   const content = readFileSync(absolute, "utf8");
   return content.includes("\u0000") ? null : content;
 }
@@ -243,6 +259,7 @@ function collect(cwd) {
   const changed = (filter) => paths("diff", "--name-only", "--no-renames", `--diff-filter=${filter}`, mergeBase, "--", ...SOURCES);
   const current = new Map(files(SOURCES).map(({ file, content }) => [file, content]));
   const added = new Set([...changed("A"), ...paths("ls-files", "--others", "--exclude-standard", "--", ...SOURCES)]);
+  const keptAtBase = git("ls-tree", "--name-only", mergeBase, "--", KEPT_FILE);
   const previous = new Map(changed("MD").map((file) => [file, git("show", `${mergeBase}:${file}`)]));
   return {
     sources: [...new Set([...current.keys(), ...previous.keys()])].map((file) => {
@@ -251,6 +268,7 @@ function collect(cwd) {
     }),
     references: files(REFERENCES).map(({ file, content }) => ({ file, lines: content.split("\n") })),
     kept: parseKept(readText(cwd, KEPT_FILE) ?? "[]"),
+    keptBefore: keptAtBase === "" ? [] : parseKept(git("show", `${mergeBase}:${KEPT_FILE}`)),
   };
 }
 
@@ -263,22 +281,19 @@ export function run({ cwd = process.cwd(), log = console.log } = {}) {
     log(`copy-orphans: ${error.message}`);
     return 1;
   }
-  const { sources, references, kept } = collected;
+  const { sources, references, kept, keptBefore } = collected;
   const { removed, orphans } = findOrphans({ sources, references });
-  const trimmedLines = new Map(references.map(({ file, lines }) => [file, lines.map((line) => line.trim())]));
-  const isKept = (orphan) => kept.some(({ file, text, line }) =>
-    file === orphan.file && line === trimmedLines.get(file)[orphan.line - 1] && compact(text) === compact(orphan.text));
-  const staleKept = kept.filter(({ file, line }) => !trimmedLines.get(file)?.includes(line));
+  const { unresolved, stale } = applyKept({ orphans, references, kept, keptBefore });
   const problems = [
-    ...orphans.filter((orphan) => !isKept(orphan)).map(({ text, file, line }) => `古い文言『${text}』が ${file}:${line} に残っています。新しい文言に直してください`),
-    ...staleKept.map(({ file, text, line }) => `${KEPT_FILE} の『${text}』の行が ${file} にない。項目を消すか、line を今の行に合わせる: ${line}`),
+    ...unresolved.map(({ text, file, line }) => `古い文言『${text}』が ${file}:${line} に残っています。新しい文言に直してください`),
+    ...stale.map(({ file, text, line }) => `${KEPT_FILE} の『${text}』の行が ${file} にない。項目を消すか、line を今の行に合わせる: ${line}`),
   ];
   if (problems.length === 0) {
     log(`copy-orphans: main から消えた画面文言${removed.length}件のうち、検証手順・docs・tests に残るものはない。`);
     return 0;
   }
   for (const problem of problems) log(problem);
-  if (orphans.length > 0) log(`旧文言が画面に出ないことを確かめる行と、API が同じ文言を返して表示し続ける行は、${KEPT_FILE} に file・text・line（行の本文）・reason を書いて残せる。`);
+  if (unresolved.length > 0) log(`直さなくてよい行は、${KEPT_FILE} に file・text・line（行の本文）・reason を書いて残せる。旧文言が画面に出ないことを確かめる行、API が同じ文言を返して表示し続ける行、前からある文字列で組み立て直しただけで表示が変わらない行が当たる。`);
   return 1;
 }
 

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { copyPhrases, extractCopy, extractJapanese, findOrphans, parseKept, quotedPhrases, run } from "../scripts/copy-orphans.mjs";
+import { applyKept, copyPhrases, extractCopy, extractJapanese, findOrphans, parseKept, quotedPhrases, run } from "../scripts/copy-orphans.mjs";
 import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 
 const editorPath = "apps/client/app/shared-form/persistent-editor.tsx";
@@ -39,7 +39,7 @@ const registerBefore = `export function RegistrationForm({ submitting }) {
   return <button type="submit" className="register-form__submit">
     {submitting
       ? "試験用の送信中の表示"
-      : "確認待ちアカウントを作成"}
+      : "試験用の登録を送る"}
   </button>;
 }
 `;
@@ -66,7 +66,7 @@ async function commit(cwd, files) {
 }
 
 async function repository(t, mainFiles) {
-  const cwd = await mkdtemp(path.join(tmpdir(), "minori-copy-orphans-"));
+  const cwd = await mkdtemp(path.join(tmpdir(), "copy-orphans-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   git(cwd, "init", "--quiet", "--initial-branch", "work");
   await commit(cwd, mainFiles);
@@ -109,12 +109,12 @@ test("コミット前の作業ツリーの変更と、まだ add していない
 test("#364: 条件式の枝にある文字列の文言を変えて、docs に旧文言が残ると失敗する", async (t) => {
   const cwd = await repository(t, {
     [registerPath]: registerBefore,
-    "docs/registration.md": "# 登録\n\n「確認待ちアカウントを作成」を押す。\n",
+    "docs/registration.md": "# 登録\n\n「試験用の登録を送る」を押す。\n",
   });
-  await commit(cwd, { [registerPath]: registerBefore.replace("確認待ちアカウントを作成", "試験用アカウントを作成") });
+  await commit(cwd, { [registerPath]: registerBefore.replace("試験用の登録を送る", "試験用の登録を出す") });
   const { status, lines } = check(cwd);
   assert.equal(status, 1);
-  assert.ok(lines.includes("古い文言『確認待ちアカウントを作成』が docs/registration.md:3 に残っています。新しい文言に直してください"), lines.join("\n"));
+  assert.ok(lines.includes("古い文言『試験用の登録を送る』が docs/registration.md:3 に残っています。新しい文言に直してください"), lines.join("\n"));
 });
 
 test("tests と verify のどこに残っても見つけ、対象外の場所は見ない", async (t) => {
@@ -203,7 +203,7 @@ test("origin/main がなければ取得を案内して失敗する", async (t) =
   assert.match(lines.join("\n"), /git fetch origin main/u);
 });
 
-test("JSX のテキストと、子の式に表示する文字列だけを4文字以上で取り出す", () => {
+test("JSX のテキストと、子の式に表示する4文字からの文字列だけを取り出す", () => {
   const source = `export const View = ({ a, b, status }) => <main className="layout-main" aria-label="試験用の領域">
     <h1>  試験用の版の
       一覧 </h1>
@@ -287,13 +287,48 @@ test("残した行を、旧文言を待つ行にすり替えると失敗する",
   assert.deepEqual(check(cwd).lines, [
     `古い文言『試験用の下書き』が ${consentPath}:1 に残っています。新しい文言に直してください`,
     `${keptPath} の『試験用の下書き』の行が ${consentPath} にない。項目を消すか、line を今の行に合わせる: ${absenceLine}`,
-    `旧文言が画面に出ないことを確かめる行と、API が同じ文言を返して表示し続ける行は、${keptPath} に file・text・line（行の本文）・reason を書いて残せる。`,
+    `直さなくてよい行は、${keptPath} に file・text・line（行の本文）・reason を書いて残せる。旧文言が画面に出ないことを確かめる行、API が同じ文言を返して表示し続ける行、前からある文字列で組み立て直しただけで表示が変わらない行が当たる。`,
   ]);
 });
 
-test("残す理由の一覧に書いた文言が別の旧文言のとき、その行は残せない", async (t) => {
-  const cwd = await legalReplaced(t, { [authRecipePath]: "# 認証\n", [consentPath]: `${absenceLine}\n`, [keptPath]: JSON.stringify([{ ...keptAbsence, text: "試験用の別の文言" }]) });
+const keptOrphan = { file: consentPath, text: "試験用の 下書き", line: 2 };
+const keptReferences = [{ file: consentPath, lines: ["", `  ${absenceLine}`] }, { file: waitPath, lines: [absenceLine] }];
+const KEPT_CASES = [
+  { name: "空白の違いは同じ文言とみなす", kept: [keptAbsence], unresolved: [], stale: [] },
+  { name: "別の文言の項目では残せない", kept: [{ ...keptAbsence, text: "試験用の別の文言" }], unresolved: [keptOrphan], stale: [] },
+  { name: "分岐点からある項目では残せない", kept: [keptAbsence], keptBefore: [keptAbsence], unresolved: [keptOrphan], stale: [] },
+  { name: "分岐点からある項目も、理由を書き直せば残せる", kept: [keptAbsence], keptBefore: [{ ...keptAbsence, reason: "前の理由" }], unresolved: [], stale: [] },
+  { name: "行が別のファイルにだけあれば古い項目とする", kept: [{ ...keptAbsence, line: "x" }], unresolved: [keptOrphan], stale: [{ ...keptAbsence, line: "x" }], extra: [{ file: "docs/a.md", lines: ["x"] }] },
+];
+
+for (const { name, kept, keptBefore = [], unresolved, stale, extra = [] } of KEPT_CASES) {
+  test(`残す理由の一覧: ${name}`, () => {
+    assert.deepEqual(applyKept({ orphans: [keptOrphan], references: [...keptReferences, ...extra], kept, keptBefore }), { unresolved, stale });
+  });
+}
+
+test("main に残した項目は、後の変更の直し漏らしを隠さない", async (t) => {
+  const refusal = "apps/api/src/refusal.ts";
+  const line = 'getByText("試験用の招待は期限切れ")';
+  const cwd = await repository(t, {
+    [refusal]: 'export const message = "試験用の招待は期限切れ";\n',
+    [waitPath]: `${line}\n`,
+    [keptPath]: JSON.stringify([{ file: waitPath, text: "試験用の招待は期限切れ", line, reason: "API が同じ文言を返す" }]),
+  });
+  await commit(cwd, { [refusal]: 'export const message = "別の説明を出す";\n' });
   assert.equal(check(cwd).found.length, 1);
+});
+
+test("ディレクトリへのシンボリックリンクとバイナリは読まない", async (t) => {
+  const cwd = await legalReplaced(t, { [authRecipePath]: "# 認証\n", "docs/image.bin": "\u0000この規約は試験用の下書きです。" });
+  await symlink("../apps", path.join(cwd, "docs/link"));
+  git(cwd, "add", "--all");
+  assert.equal(check(cwd).status, 0);
+});
+
+test("残した行が消えただけなら、項目を消す案内だけを出す", async (t) => {
+  const cwd = await legalReplaced(t, { [authRecipePath]: "# 認証\n", [keptPath]: JSON.stringify([keptAbsence]) });
+  assert.deepEqual(check(cwd).lines, [`${keptPath} の『試験用の下書き』の行が ${consentPath} にない。項目を消すか、line を今の行に合わせる: ${absenceLine}`]);
 });
 
 test("main に入った後の残す理由の一覧は、無関係な変更を止めない", async (t) => {
@@ -328,6 +363,8 @@ const MISSED_REFERENCES = [
   { name: "長い文言の途中だけを待つ行", source: screenPath, before: "const A = () => <p>試験用の旧案内を最後まで読んでください。</p>;", line: 'getByText("旧案内を最後まで")', text: "旧案内を最後まで" },
   { name: "句点で終わる後半だけを待つ行", source: screenPath, before: "const a = `「${title}」を旧棚へ移しました。`;", line: 'getByText("旧棚へ移しました。")', text: "旧棚へ移しました。" },
   { name: "読点をまたぐ途中だけを待つ正規表現", source: screenPath, before: "const A = () => <p>試験用の旧案内を、最後まで読んでください。</p>;", line: "getByText(/旧案内を、最後まで/u)", text: "旧案内を、最後まで" },
+  { name: "先に / がある行の正規表現", source: screenPath, before: "const A = () => <p>試験用の旧案内を、最後まで読んでください。</p>;", line: 'goto("/runs"); getByText(/旧案内を、最後まで/u)', text: "旧案内を、最後まで" },
+  { name: "正規表現の | の後半", source: screenPath, before: "const a = `${name}に旧参加しましたと記録する`;", line: "getByText(/別の案内|に旧参加しました/u)", text: "に旧参加しました" },
   { name: "step の名前", source: screenPath, before: "const A = () => <h1>試験用の旧見出し</h1>;", line: 'await step("screen › 見出し「試験用の旧見出し」を表示")', text: "試験用の旧見出し" },
 ];
 
@@ -384,7 +421,7 @@ test("参照の行からは、引用符・括弧・リテラルの端で囲ま�
   assert.deepEqual(quotedPhrases("画面を開く（仮の文書と版）。準備中は「準備中の札」を表示し、`run` の一覧から `runs` へ戻る", "a.md"), ["仮の文書と版", "準備中の札"]);
   assert.deepEqual(quotedPhrases("『二重の括弧』と(半角の括弧)と「文を、句点まで。」と`逆引用符の中`", "a.md"), ["二重の括弧", "半角の括弧", "文を、句点まで。"]);
   assert.deepEqual(quotedPhrases("name: `逆引用符の中`, other: '一重の引用符、読点つき'", "a.mjs"), ["逆引用符の中", "一重の引用符、読点つき"]);
-  assert.deepEqual(quotedPhrases('getByText(/^下書き 改訂 \\d+$/u); step("失敗の説明: 続き", "短い", "Token");', "a.mjs").filter((text) => !/["\\]/u.test(text)), ["下書き 改訂", "失敗の説明: 続き"]);
+  assert.deepEqual(quotedPhrases('getByText(/^試験稿 改訂 \\d+$/u); step("失敗の説明: 続き", "短い", "Token");', "a.mjs").filter((text) => !/["\\]/u.test(text)), ["試験稿 改訂", "失敗の説明: 続き"]);
 });
 
 test("手順書の地の文が、変えた長い文の途中と重なっただけなら挙げない", () => {
@@ -436,7 +473,7 @@ test("隣り合う無関係な文字列をまたいで一致しても、表示�
 });
 
 test("画面から消えた文言は、API のメール本文などに同じ語が残っていても挙げる", () => {
-  const mail = 'export const body = "試験の招待を受けるには次のリンクを開いてください。";';
+  const mail = 'export const body = "試験の招待を受けるには次のリンクから進む。";';
   assert.deepEqual(orphansOf({
     before: { [screenPath]: "const A = () => <button>試験の招待を受ける</button>;", "apps/api/src/mail.ts": mail },
     after: { [screenPath]: "const A = () => <button>試験の招待に応じる</button>;", "apps/api/src/mail.ts": mail },
