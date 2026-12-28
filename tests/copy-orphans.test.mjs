@@ -4,7 +4,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { extractCopy, findOrphans, run } from "../scripts/copy-orphans.mjs";
+import { fileURLToPath } from "node:url";
+import fc from "fast-check";
+import { extractCopy, extractJapanese, findOrphans, parseKept, phrases, run, shownIn } from "../scripts/copy-orphans.mjs";
+import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 
 const editorPath = "apps/client/app/shared-form/persistent-editor.tsx";
 const scenarioPath = ".agents/skills/verify/scenarios/ai-mail-regenerate.mjs";
@@ -67,15 +70,15 @@ async function repository(t, mainFiles) {
 function check(cwd) {
   const lines = [];
   const status = run({ cwd, log: (line) => lines.push(line) });
-  return { status, lines };
+  return { status, lines, found: lines.filter((line) => line.startsWith("古い文言")) };
 }
 
 test("#373 の最初のコミット: 画面の文言だけ変えて旧文言を待つシナリオが残ると失敗する", async (t) => {
   const cwd = await repository(t, { [editorPath]: editorBefore, [scenarioPath]: scenarioBefore });
   await commit(cwd, { [editorPath]: editorAfter });
-  const { status, lines } = check(cwd);
+  const { status, found } = check(cwd);
   assert.equal(status, 1);
-  assert.deepEqual(lines.filter((line) => line.startsWith("古い文言")), [
+  assert.deepEqual(found, [
     `古い文言『下書き revision』が ${scenarioPath}:2 に残っています。新しい文言に直してください`,
     `古い文言『下書き revision』が ${scenarioPath}:3 に残っています。新しい文言に直してください`,
   ]);
@@ -93,7 +96,7 @@ test("コミット前の作業ツリーの変更と、まだ add していない
   await write(cwd, { [editorPath]: editorAfter });
   assert.equal(check(cwd).status, 1);
   await write(cwd, { [scenarioPath]: scenarioAfter, "docs/new-recipe.md": "下書き revision を待つ\n" });
-  assert.deepEqual(check(cwd).lines, ["古い文言『下書き revision』が docs/new-recipe.md:1 に残っています。新しい文言に直してください"]);
+  assert.deepEqual(check(cwd).found, ["古い文言『下書き revision』が docs/new-recipe.md:1 に残っています。新しい文言に直してください"]);
 });
 
 test("#364: 条件式の枝にある文字列の文言を変えて、docs に旧文言が残ると失敗する", async (t) => {
@@ -116,8 +119,7 @@ test("tests と verify のどこに残っても見つけ、対象外の場所は
     "README.md": "下書き revision\n",
   });
   await commit(cwd, { [editorPath]: editorAfter });
-  const found = check(cwd).lines.filter((line) => line.startsWith("古い文言"));
-  assert.deepEqual(found, [
+  assert.deepEqual(check(cwd).found, [
     "古い文言『下書き revision』が .agents/skills/verify/features/README.md:1 に残っています。新しい文言に直してください",
     "古い文言『下書き revision』が tests/helpers/editor-text.mjs:1 に残っています。新しい文言に直してください",
   ]);
@@ -142,13 +144,13 @@ test("旧文言を記録として残す文書は探さない", async (t) => {
     "docs/requirements/v0.7/screens.md": "下書き revision\n",
   });
   await commit(cwd, { [editorPath]: editorAfter });
-  assert.deepEqual(check(cwd).lines, ["古い文言『下書き revision』が docs/requirements/v0.7/screens.md:1 に残っています。新しい文言に直してください"]);
+  assert.deepEqual(check(cwd).found, ["古い文言『下書き revision』が docs/requirements/v0.7/screens.md:1 に残っています。新しい文言に直してください"]);
 });
 
 test("日本語のパスも引用符なしで読む", async (t) => {
   const cwd = await repository(t, { "apps/client/app/画面.tsx": editorBefore, "docs/手順.md": "下書き revision\n" });
   await commit(cwd, { "apps/client/app/画面.tsx": editorAfter });
-  assert.deepEqual(check(cwd).lines, ["古い文言『下書き revision』が docs/手順.md:1 に残っています。新しい文言に直してください"]);
+  assert.deepEqual(check(cwd).found, ["古い文言『下書き revision』が docs/手順.md:1 に残っています。新しい文言に直してください"]);
 });
 
 test("別の部品へ移しただけの文言は、旧文言として扱わない", async (t) => {
@@ -196,24 +198,187 @@ test("JSX のテキストと、子の式に表示する文字列だけを4文字
   assert.deepEqual(extractCopy(source, "view.tsx"), ["試験用の版の 一覧", "試験用の処理中", "試験用の失敗", "試験用の終了。"]);
 });
 
+const screenPath = "apps/client/app/routes/screen.tsx";
+const recipePath = ".agents/skills/verify/features/recipe.md";
+const waitPath = ".agents/skills/verify/scenarios/screen.mjs";
+
+function orphansOf({ before, after, references }) {
+  const sources = (files) => Object.entries(files).map(([file, content]) => ({ file, content }));
+  return findOrphans({
+    previousSources: sources(before),
+    isShown: shownIn(sources(after)),
+    references: Object.entries(references).map(([file, content]) => ({ file, lines: content.split("\n") })),
+  });
+}
+
 test("改行をまたぐ文言は、今のソースでも空白を詰めて比べる", () => {
-  const { removed, orphans } = findOrphans({
-    previousCopy: ["試験用の版の 一覧"],
-    currentSources: ["<h1>試験用の版の\n      一覧</h1>"],
-    references: [{ file: "docs/a.md", lines: ["試験用の版の 一覧"] }],
+  const { removed, orphans } = orphansOf({
+    before: { [screenPath]: "export const A = () => <h1>試験用の版の 一覧</h1>;" },
+    after: { [screenPath]: "export const A = () => <h1>試験用の版の\n      一覧</h1>;" },
+    references: { "docs/a.md": "試験用の版の 一覧" },
   });
   assert.deepEqual(removed, []);
   assert.deepEqual(orphans, []);
 });
 
 test("同じ旧文言が何度出ても、行ごとに1回だけ挙げる", () => {
-  const { removed, orphans } = findOrphans({
-    previousCopy: ["試験用の旧文言", "試験用の旧文言"],
-    currentSources: ["<p>試験用の新文言</p>"],
-    references: [{ file: "tests/a.mjs", lines: ["x", "試験用の旧文言"] }],
+  const { removed, orphans } = orphansOf({
+    before: { [screenPath]: "export const A = () => <><p>試験用の旧文言</p><p>試験用の旧文言</p></>;" },
+    after: { [screenPath]: "export const A = () => <p>試験用の新文言</p>;" },
+    references: { "tests/a.mjs": "x\n試験用の旧文言" },
   });
   assert.deepEqual(removed, ["試験用の旧文言"]);
   assert.deepEqual(orphans, [{ text: "試験用の旧文言", file: "tests/a.mjs", line: 2 }]);
+});
+
+const legalPath = "apps/client/app/routes/legal.tsx";
+const authRecipePath = ".agents/skills/verify/features/auth.md";
+const consentPath = ".agents/skills/verify/scenarios/auth-consent.mjs";
+const legalBefore = `export const meta = () => [{ name: "description", content: "規約の説明（試験用の下書き）" }];
+export default function Legal() { return <p>この規約は試験用の下書きです。</p>; }
+`;
+const legalAfter = `export const meta = () => [{ name: "description", content: "規約の説明" }];
+export default function Legal() { return <p>第1条 この規約を適用します。</p>; }
+`;
+
+async function legalReplaced(t, extra = {}) {
+  const cwd = await repository(t, { [legalPath]: legalBefore, [authRecipePath]: "# 認証\n\n- リンクから `/legal/terms` を開く（試験用の下書きと版）。\n" });
+  await commit(cwd, { [legalPath]: legalAfter, ...extra });
+  return cwd;
+}
+
+test("HIRANO-656: 規約の本文を差し替えて、手順書に旧文言の一部だけが残ると失敗する", async (t) => {
+  const cwd = await legalReplaced(t);
+  const { status, found } = check(cwd);
+  assert.equal(status, 1);
+  assert.deepEqual(found, [`古い文言『試験用の下書き』が ${authRecipePath}:3 に残っています。新しい文言に直してください`]);
+  await write(cwd, { [authRecipePath]: "# 認証\n\n- リンクから `/legal/terms` を開く（施行日と版）。\n" });
+  assert.equal(check(cwd).status, 0);
+});
+
+test("旧文言が出ないことを確かめる行は、理由を書いたファイルだけ残せる", async (t) => {
+  const cwd = await legalReplaced(t, {
+    [consentPath]: 'expect(!shown.includes("試験用の下書き"));\n',
+    "scripts/copy-orphans.kept.json": JSON.stringify([{ file: consentPath, text: "試験用の下書き", reason: "差し替え前の本文が出ないことを確かめる" }]),
+  });
+  assert.deepEqual(check(cwd).found, [`古い文言『試験用の下書き』が ${authRecipePath}:3 に残っています。新しい文言に直してください`]);
+  await write(cwd, { [authRecipePath]: "# 認証\n" });
+  assert.equal(check(cwd).status, 0);
+});
+
+test("残す理由の一覧は、行が消えたときと文言が画面に戻ったときに失敗する", async (t) => {
+  const entry = { file: consentPath, text: "試験用の下書き", reason: "差し替え前の本文が出ないことを確かめる" };
+  const cwd = await legalReplaced(t, { [authRecipePath]: "# 認証\n", "scripts/copy-orphans.kept.json": JSON.stringify([entry]) });
+  assert.deepEqual(check(cwd).lines, [`scripts/copy-orphans.kept.json の『試験用の下書き』は ${consentPath} にもう無い。項目を消す。`]);
+  await write(cwd, { [consentPath]: 'expect(!shown.includes("試験用の下書き"));\n', [legalPath]: legalBefore });
+  assert.deepEqual(check(cwd).lines, ["scripts/copy-orphans.kept.json の『試験用の下書き』は今の画面にある文言で、旧文言ではない。項目を消す。"]);
+});
+
+test("残す理由の一覧は、項目の形が違えば受け付けない", () => {
+  for (const entry of [null, "x", {}, { file: "a", text: "b" }, { file: "a", text: "b", reason: " " }, { file: "a", text: "b", reason: 1 }, { file: "a", text: "b", reason: "c", line: "3" }]) {
+    assert.throws(() => parseKept(JSON.stringify([entry])), /file・text・reason/u, JSON.stringify(entry));
+  }
+  assert.throws(() => parseKept("{}"), /配列で書く/u);
+  assert.throws(() => parseKept("["), SyntaxError);
+});
+
+const MISSED_REFERENCES = [
+  ["属性の値", screenPath, 'const A = () => <button aria-label="試験用の旧ボタン" />;', 'const A = () => <button aria-label="試験用の新ボタン" />;', 'page.getByRole("button", { name: "試験用の旧ボタン" })', "試験用の旧ボタン"],
+  [".ts の定数", "apps/client/app/copy.ts", 'export const LEAD = "試験用の旧説明";', 'export const LEAD = "試験用の新説明";', "page.getByText('試験用の旧説明')", "試験用の旧説明"],
+  ["packages の表示名", "packages/contracts/src/labels.ts", 'export const L = { owner: "試験用の旧役割" };', 'export const L = { owner: "試験用の新役割" };', "getByText(`試験用の旧役割`)", "試験用の旧役割"],
+  ["API の文言", "apps/api/src/router.ts", 'fail("試験用の旧エラー。");', 'fail("試験用の新エラー。");', "getByText(/^試験用の旧エラー/u)", "試験用の旧エラー"],
+  ["埋め込みのあるテンプレート", screenPath, "const a = `試験用の旧件数 ${n} 件`;", "const a = `試験用の新件数 ${n} 件`;", "getByText(/試験用の旧件数 \\d+ 件/u)", "試験用の旧件数"],
+  ["長い文言の途中だけを待つ行", screenPath, "const A = () => <p>試験用の旧案内を最後まで読んでください。</p>;", "const A = () => <p>別の案内です。</p>;", 'getByText("旧案内を最後まで")', "旧案内を最後まで"],
+  ["step の名前", screenPath, "const A = () => <h1>試験用の旧見出し</h1>;", "const A = () => <h1>試験用の新見出し</h1>;", 'await step("screen › 見出し「試験用の旧見出し」を表示")', "試験用の旧見出し"],
+];
+
+for (const [name, source, before, after, line, text] of MISSED_REFERENCES) {
+  test(`検証シナリオに残った旧文言を見つける: ${name}`, () => {
+    const references = { [waitPath]: `\n${line}\n` };
+    assert.deepEqual(orphansOf({ before: { [source]: before }, after: { [source]: after }, references }).orphans, [{ text, file: waitPath, line: 2 }]);
+    assert.deepEqual(orphansOf({ before: { [source]: before }, after: { [source]: before }, references }).orphans, []);
+  });
+}
+
+test("packages と API の文言の変更も比べ、ライセンス文は探さない", async (t) => {
+  const labels = "packages/contracts/src/labels.ts";
+  const router = "apps/api/src/transport/router.ts";
+  const cwd = await repository(t, {
+    [labels]: 'export const LABELS = { owner: "試験用の旧役割" };\n',
+    [router]: 'export const refuse = () => fail("試験用の旧エラー");\n',
+    [screenPath]: "export const A = () => <p>Coming soon</p>;\n",
+    [waitPath]: 'getByText("試験用の旧役割");\ngetByText("試験用の旧エラー");\ngetByText("Coming soon");\n',
+    ".agents/skills/verify/LICENSE": "Coming soon\n",
+  });
+  await commit(cwd, { [labels]: "export const LABELS = {};\n", [router]: "export const refuse = () => fail();\n", [screenPath]: "export const A = () => <p />;\n" });
+  assert.deepEqual(check(cwd).found, ["試験用の旧役割", "試験用の旧エラー", "Coming soon"].map((text, index) => `古い文言『${text}』が ${waitPath}:${index + 1} に残っています。新しい文言に直してください`));
+});
+
+test("部品や定数へ分けて組み立てる形に変えただけの文言は、旧文言として扱わない", () => {
+  const before = { [screenPath]: "const A = () => <><Link>← 試験用の一覧へ戻る</Link><h1>試験の毎日を、育てる。</h1></>;" };
+  const after = {
+    [screenPath]: 'const A = () => <><Back to="試験用の一覧" /><h1><PhraseText phrases={["試験の", "毎日を、", "育てる。"]} /></h1></>;',
+    "apps/client/app/back.tsx": "export const Back = ({ to }) => <Link>← {to}へ戻る</Link>;",
+  };
+  const references = { [waitPath]: 'getByRole("link", { name: "← 試験用の一覧へ戻る" }); getByText("試験の毎日を、育てる。")', "docs/a.md": "試験の毎日を、育てる。" };
+  assert.deepEqual(orphansOf({ before, after, references }).orphans, []);
+  assert.deepEqual(orphansOf({ before, after: { [screenPath]: after[screenPath].replace("試験用の一覧", "試験用の別画面"), "apps/client/app/back.tsx": after["apps/client/app/back.tsx"] }, references }).orphans, [
+    { text: "← 試験用の一覧へ戻る", file: waitPath, line: 1 },
+  ]);
+});
+
+test("文言の一部だけの一致は検証シナリオと手順書だけで探し、docs と tests では全文の一致だけを探す", () => {
+  const before = { [screenPath]: "const A = () => <p>試験用の旧案内です。続けて読みます。</p>;" };
+  const after = { [screenPath]: "const A = () => <p>別の案内です。</p>;" };
+  const line = "「試験用の旧案内です」と書く";
+  assert.deepEqual(orphansOf({ before, after, references: { [recipePath]: line, "docs/a.md": line, "tests/a.mjs": line } }).orphans, [
+    { text: "試験用の旧案内です", file: recipePath, line: 1 },
+  ]);
+});
+
+test("引用符と文の切れ目で語句に分け、引用の直前直後で途切れた地の文は語句にしない", () => {
+  assert.deepEqual(phrases("画面を開く（仮の文書と版）。準備中は「準備中の札」を表示する"), ["画面を開く", "仮の文書と版", "準備中の札"]);
+  assert.deepEqual(phrases('getByText(/^下書き 改訂 \\d+・保存した版/u, "短い", "Token")'), ["下書き 改訂", "・保存した版"]);
+});
+
+test("手順書のインラインコードに続く地の文は語句にしない", () => {
+  const before = { [screenPath]: "const A = () => <p>園長の画面は共有です</p>;" };
+  const after = { [screenPath]: "const A = () => <p>別の案内です</p>;" };
+  assert.deepEqual(orphansOf({ before, after, references: { [recipePath]: "園長の画面は `shared` を開く" } }).orphans, []);
+  assert.deepEqual(orphansOf({ before, after, references: { [recipePath]: "園長の画面は、共有を開く" } }).orphans, [{ text: "園長の画面は", file: recipePath, line: 1 }]);
+});
+
+test("日本語を含む文字列を、属性・定数・テンプレートの区別なく取り出す", () => {
+  const source = 'const LABEL = "試験の定数"; const A = () => <p title="試験の属性" className="layout">試験の本文 {`前${n}後ろ`}{"ascii only"}</p>;';
+  assert.deepEqual(extractJapanese(source, "view.tsx"), ["試験の定数", "試験の属性", "試験の本文", "前", "後ろ"]);
+  assert.deepEqual(extractJapanese('const a = <T,>(x: T) => "試験の定数";', "copy.ts"), ["試験の定数"]);
+});
+
+const label = fc.array(fc.constantFrom(..."あいうえおかきくけこ園児組保育日誌連絡帳"), { minLength: 4, maxLength: 12 }).map((letters) => letters.join(""));
+const screen = (text) => `export const A = () => <p>${text}</p>;`;
+const REFERENCE_FORMS = [
+  (text) => `getByRole("button", { name: "${text}", exact: true })`,
+  (text) => `getByText(/^${text}/u)`,
+  (text) => `await step("screen › ボタン「${text}」を押す")`,
+  (text) => `- ${text}を押す`,
+];
+
+test("性質: 消えた文言を書いた行はどの書き方でも見つかり、画面に残る文言の行は挙がらない", () => {
+  fc.assert(fc.property(label, label, label, fc.constantFrom(...REFERENCE_FORMS), (removed, added, stays, form) => {
+    fc.pre(![added, stays, added + stays].some((text) => text.includes(removed)));
+    fc.pre(!form(stays).includes(removed));
+    const { orphans } = orphansOf({
+      before: { [screenPath]: screen(removed), "apps/client/app/other.tsx": screen(stays) },
+      after: { [screenPath]: screen(added), "apps/client/app/other.tsx": screen(stays) },
+      references: { [waitPath]: `${form(stays)}\n${form(removed)}` },
+    });
+    assert.deepEqual(orphans.map(({ text, line }) => ({ text, line })), [{ text: removed, line: 2 }]);
+  }), fuzzOptions({ numRuns: 300 }));
+});
+
+test("このブランチの差分に、旧文言の直し漏らしがない", () => {
+  const { status, lines } = check(fileURLToPath(new URL("..", import.meta.url)));
+  assert.equal(status, 0, lines.join("\n"));
 });
 
 test("pnpm verify は history・lint・境界・harness のあとに旧文言を調べる", async () => {
