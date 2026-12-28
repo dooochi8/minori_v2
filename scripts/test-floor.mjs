@@ -3,11 +3,10 @@ import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { constants } from "node:os";
 import { pathToFileURL } from "node:url";
+import { SUITE_NAME, parseShardSpec } from "./shard-spec.mjs";
 
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 const COUNTERS = ["tests", "pass", "fail", "cancelled", "skipped", "todo"];
-const SHARD_SPEC = /^([1-9]\d*)\/([1-9]\d*)$/u;
-const SUITE_NAME = /^[a-z][a-z0-9-]*$/u;
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"];
 const WHOLE_SUITE = { spec: "1/1", index: 1, total: 1 };
 export const DECREASE_TRAILER = "Test-Count-Decrease";
@@ -51,13 +50,6 @@ export function judgeRun(suite, summary, shard = null) {
   return inspect(suite, summary) ?? (shard === null ? { verdict: "counted", suite, summary } : { verdict: "recorded", suite, summary, shard });
 }
 
-function parseShard(spec) {
-  const match = SHARD_SPEC.exec(spec ?? "");
-  if (!match) return null;
-  const [index, total] = [Number(match[1]), Number(match[2])];
-  return index <= total ? { spec, index, total } : null;
-}
-
 function shardOutputPrefix(suite) {
   return `${suite}_shard_`;
 }
@@ -69,7 +61,7 @@ function parseShardRecord(suite, name, value) {
   } catch {
     return null;
   }
-  const shard = parseShard(record?.shard);
+  const shard = parseShardSpec(record?.shard);
   const summary = record?.summary;
   if (shard === null || `${shardOutputPrefix(suite)}${shard.index}` !== name) return null;
   if (COUNTERS.some((counter) => !Number.isInteger(summary?.[counter]) || summary[counter] < 0)) return null;
@@ -171,7 +163,7 @@ export async function run(argv, { log = console.log, cwd = process.cwd(), echo =
   const suite = argv[0];
   const options = separator === -1 ? [] : argv.slice(1, separator);
   const command = separator === -1 ? [] : argv.slice(separator + 1);
-  const shard = options.length === 2 && options[0] === "--shard" ? parseShard(options[1]) : null;
+  const shard = options.length === 2 && options[0] === "--shard" ? parseShardSpec(options[1]) : null;
   if (!suite || !SUITE_NAME.test(suite) || (options.length > 0 && shard === null) || command.length === 0) {
     log("使い方: node scripts/test-floor.mjs <suite> [--shard <番号>/<総数>] -- <テストのコマンド>...");
     return 2;

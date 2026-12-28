@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { SUITE_NAME } from "./shard-spec.mjs";
 import { DECREASE_LABEL, DECREASE_TRAILER, compareWithBaseline, explain, isFailing, parseDecreases, totalOf } from "./test-floor.mjs";
 
 export { DECREASE_LABEL };
@@ -13,7 +14,6 @@ export const COUNTS_FILE = "test-counts.json";
 export const ANCESTOR_LIMIT = 20;
 const COUNTS_DIRECTORY = ".artifacts/test-counts";
 const WORKFLOW_FILE = "ci.yml";
-const SUITE_NAME = /^[a-z][a-z0-9-]*$/u;
 const NO_DECREASES = Object.freeze({ allowances: {}, invalid: [], approved: false });
 
 export function judgeResult(needs) {

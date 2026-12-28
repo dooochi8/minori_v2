@@ -26,7 +26,7 @@ iPhoneのカメラ写真（JPEG）とスクリーンショット（色の情報�
 - 選べるのは中身がJPEGかPNGの画像だけ。先頭のバイトで判定し、MIMEは `image/jpeg`・`image/png`・空のどれか（食い違えば断る）。拡張子は問わない。iOSは写真ライブラリのHEICをJPEGに変換して渡す。元の画像は30 MiBまで。
 - サーバーの形（構造・CRC・展開後の長さ・行のフィルタ番号まで）を満たす5 MiB以内のPNGは作り直さずに送る（透過の精度を落とさない）。それ以外は `<img>` に読み込んで `decode()` し、Canvasに描いて縮め、`getImageData` の画素から自前でIHDR・IDAT・IENDだけのPNGを書く（`apps/client/app/file-upload/png-encoder.ts`）。`<img>` を描く経路は Safari 13.1 以降と Chromium の両方で写真の向き（EXIF Orientation）を反映するので、`createImageBitmap` の `imageOrientation` には頼らない。Canvasの `toBlob` はブラウザがchunkを足すので使わない。画像ライブラリは入れない。
 - 大きさは長辺2048pxから始め、5 MiBを超えたら1600・1280・1024・800・640pxの順に縮める。640pxは無圧縮でも5 MiBに収まるため、読めた写真は必ず送れる大きさになる。圧縮は `CompressionStream("deflate")` と5種類の行フィルタの使い分け、ないiOS 16.3以前はフィルタなしの無圧縮zlibで、5 MiBに収まらない段は計算で飛ばす。
-- 書き出しは32行ごとに処理を譲るので、変換中も「処理を中止して選択を解除」と選び直しが効く。中止は次の区切りで止まり、読み込んだ画像を閉じる。Canvasへの描画と `getImageData` は1回ずつ同期で、CPUを20倍遅くした drive では中止の反映まで2〜4秒（通常の速さでは0.1〜0.2秒程度の見込み）。中止の判定は `signal.throwIfAborted`（Safari 15.4以降）でなく `platform/abort.ts` の `abortIfRequested` を使う。
+- 書き出しは32行ごとに処理を譲るので、変換中も「処理を中止して選択を解除」と選び直しが効く。中止は次の区切りで止まり、読み込んだ画像を閉じる。Canvasへの描画と `getImageData` は1回ずつ同期で、CPUを20倍遅くした測定では中止の反映まで2〜4秒（今の drive は8倍）（通常の速さでは0.1〜0.2秒程度の見込み）。中止の判定は `signal.throwIfAborted`（Safari 15.4以降）でなく `platform/abort.ts` の `abortIfRequested` を使う。
 - 画素だけを書き出すので、撮影日時・機種・位置情報などのEXIFは送らない。画面にも「撮影した日時や場所などの写真の情報は送りません」と出す。
 - 読めない画像・HEICのまま届いた画像・中身と種類が食い違う画像は、理由を表示して送らない（黙って失敗しない）。
 - 試験：`tests/image-prep-convert.test.mjs`（書き出したPNGが画素を保ちサーバーの `validatePng` を通る性質試験、段階的な縮小、そのまま送るか作り直すかの判定、断る理由、処理を譲る間隔と中止）と drive の `image-prep-camera-photo`（実Chromiumで向き・EXIF・送信本文、変換中の中止と選び直し）。iPhone実機（WebKit）での向きと所要時間は実機確認に残る。
