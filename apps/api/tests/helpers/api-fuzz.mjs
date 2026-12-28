@@ -7,6 +7,7 @@ import { OVERSIZED_JSON_BYTES, bodyBytes, bodyShape, fuzzText, invalidJsonText, 
 import { checkProperty, fingerprint, loadKnownFailures, redact, valueShape } from "./fuzz-core.mjs";
 import { TargetUnreachableError, assertLocalTarget } from "./fuzz-target.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
+import { nextSourceAddress } from "./source-address.mjs";
 
 const FUZZ_ORIGIN = "http://minori.test";
 const KNOWN_FAILURES_URL = new URL("../api-fuzz-known.json", import.meta.url);
@@ -144,7 +145,7 @@ function requestPath(request) {
 }
 
 function requestHeaders(request, fixture) {
-  const headers = new Headers();
+  const headers = new Headers({ "cf-connecting-ip": nextSourceAddress() });
   const choice = request.headers;
   const origin = ORIGIN_HEADERS[choice.origin](fixture);
   if (origin !== null) headers.set("origin", origin);
@@ -197,7 +198,7 @@ function backgroundTasks() {
 async function signInFixtureOwner(send, deliveries, database) {
   const post = (path, body) => send(new Request(`${FUZZ_ORIGIN}${path}`, {
     method: "POST",
-    headers: { origin: FUZZ_ORIGIN, "content-type": "application/json" },
+    headers: { origin: FUZZ_ORIGIN, "content-type": "application/json", "cf-connecting-ip": nextSourceAddress() },
     body: JSON.stringify(body),
   }));
   const registered = await post("/api/auth/sign-up/email", { name: "ファザー", email: FIXTURE_EMAIL, password: FIXTURE_PASSWORD, consents: CURRENT_CONSENT_VERSIONS });

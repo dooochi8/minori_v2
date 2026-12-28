@@ -30,6 +30,7 @@ export type TwoFactorFailure =
   | "account_unavailable"
   | "already_signed_in"
   | "locked"
+  | "rate_limited"
   | "invalid_code"
   | "unavailable";
 
@@ -56,6 +57,7 @@ export const TWO_FACTOR_FAILURE_MESSAGES: Readonly<Record<TwoFactorFailure, stri
   account_unavailable: "このアカウントではログインできません。",
   already_signed_in: "すでにログインしています。",
   locked: "間違いが続いたため、しばらくコードを受け付けません。15分ほどおいてからログインし直してください。",
+  rate_limited: "短い間に入力が続いたため、まだ確認していません。10秒ほど待ってから、もう一度お試しください。",
   invalid_code: "コードの形式を確認してください。",
   unavailable: "2段階認証を現在利用できません。時間をおいて再度お試しください。",
 };
@@ -76,6 +78,7 @@ const FAILURE_BY_CODE: Readonly<Record<TwoFactorErrorCode, TwoFactorFailure>> = 
   TWO_FACTOR_CODE_REUSED: "code_reused",
   TWO_FACTOR_CHALLENGE_EXPIRED: "challenge_expired",
   TWO_FACTOR_LOCKED: "locked",
+  TWO_FACTOR_RATE_LIMITED: "rate_limited",
   ALREADY_SIGNED_IN: "already_signed_in",
   ACCOUNT_UNAVAILABLE: "account_unavailable",
   TWO_FACTOR_UNAVAILABLE: "unavailable",

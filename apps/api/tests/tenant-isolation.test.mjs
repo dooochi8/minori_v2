@@ -10,6 +10,7 @@ import { INVITATION_RESEND_INTERVAL_MS } from "../dist/domain/tenancy/invitation
 import { providerReplies, randomEncryptionKey } from "./helpers/ai-keys-fixture.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const apiPrefix = "/api/v1";
@@ -351,7 +352,7 @@ async function createFixture(t, extendApp) {
   };
   const password = `tenant-isolation-password-${crypto.randomUUID()}`;
   async function call(path, { method, body, cookie, key, headers: extraHeaders = {} } = {}) {
-    const headers = new Headers(extraHeaders);
+    const headers = new Headers({ "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
     headers.set("origin", origin);
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
