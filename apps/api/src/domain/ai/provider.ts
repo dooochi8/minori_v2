@@ -1,4 +1,4 @@
-import { isRecord } from "@minori/contracts";
+import { isRecord, type AiKeyFailureKind } from "@minori/contracts";
 
 export const PROVIDER_CAPABILITIES = [
   "text",
@@ -52,26 +52,40 @@ export const PROVIDER_ACCEPTANCE_UNKNOWN_CODES = [
 export type ProviderAcceptanceUnknownCode =
   (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number];
 
+export type UnchargedCause = "provider_not_called" | "provider_rejected_request";
+
+export interface ProviderTokenUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly regionalRate: boolean;
+}
+
 export type ProviderResult =
   | {
       readonly kind: "succeeded";
       readonly output: string;
       readonly delivery: "complete" | "streamed";
+      readonly usage?: ProviderTokenUsage;
       readonly providerRequestId?: string;
     }
   | {
       readonly kind: "repairable_failure";
       readonly reason: RepairableFailureReason;
+      readonly usage?: ProviderTokenUsage;
+      readonly uncharged?: UnchargedCause;
       readonly providerRequestId?: string;
     }
   | {
       readonly kind: "refused";
       readonly refusalCode: ProviderRefusalCode;
+      readonly usage?: ProviderTokenUsage;
       readonly providerRequestId?: string;
     }
   | {
       readonly kind: "permanent_failure";
       readonly errorCode: ProviderPermanentErrorCode;
+      readonly keyFailure?: AiKeyFailureKind;
+      readonly uncharged?: UnchargedCause;
       readonly providerRequestId?: string;
     }
   | {
@@ -80,11 +94,14 @@ export type ProviderResult =
       readonly providerRequestId?: string;
     };
 
+export type JsonSchema = Readonly<Record<string, unknown>>;
+
 export interface ProviderRequest {
   readonly runId: string;
   readonly attemptNumber: 1 | 2;
   readonly input: string;
   readonly maxOutputTokens: number;
+  readonly outputSchema: JsonSchema | null;
 }
 
 export interface ProviderAdapter {

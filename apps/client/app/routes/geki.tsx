@@ -85,6 +85,7 @@ export default function Geki() {
               onUnauthorized={session.refresh}
               onSelectGarden={chooseGarden}
               onRefreshGardens={gardens.refresh}
+              onRecheckGardens={gardens.revalidate}
             />
           </ExternalAiConsentGate>
         ) : (

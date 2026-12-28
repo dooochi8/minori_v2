@@ -23,6 +23,8 @@ const MIGRATIONS = [
   "0029_organization-applications.sql",
   "0030_organization-feature-suspensions.sql",
   "0036_organization-quota-grants.sql",
+  "0039_organization-ai-credentials.sql",
+  "0040_ai-key-permission-check.sql",
 ];
 
 async function applyMigrations(database) {
@@ -79,6 +81,7 @@ async function createFixture(t, { withMemberships = true } = {}) {
   const bindings = { DB: database };
   const session = { sessionId: "session-a", userId: "user-a" };
   const router = createTenancyRouter({
+    featureKeyProviders: {},
     getVerifiedSession: async () => session,
     isTrustedOrigin: (incoming) => incoming.headers.get("origin") === ORIGIN,
     now: () => NOW,
@@ -111,16 +114,48 @@ test("本人の有効所属だけを最小projectionで返し、停止園は除�
   assert.deepEqual(await response.json(), {
     userId: "user-a",
     organizations: [
-      { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [] },
-      { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [] },
+      { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
+      { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] } },
     ],
   });
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
 
+const KEY_FIELDS = "id, organization_id, provider, ciphertext, iv, key_version, status, state_version, registered_at_ms, confirmed_at_ms, paid_key_confirmed_at_ms, last_failure_kind, last_failure_at_ms";
+
+async function insertKey(database, { organizationId, provider, status = "usable", failure = null }) {
+  await database.prepare(`INSERT INTO organization_ai_credentials (${KEY_FIELDS}) VALUES (?, ?, ?, ?, ?, 1, ?, 1, ?, ?, ?, ?, ?)`)
+    .bind(crypto.randomUUID(), organizationId, provider, "A".repeat(32), "B".repeat(16), status, NOW, NOW, provider === "google" ? NOW : null, failure, failure === null ? null : NOW).run();
+}
+
+test("園ごとのAIキーの状態から使えない機能を返し、失敗の知らせは園長だけに返す", async (t) => {
+  const fixture = await createFixture(t);
+  const router = createTenancyRouter({
+    featureKeyProviders: { mail: "anthropic", geki: "anthropic", nurie: "google" },
+    getVerifiedSession: async () => fixture.session,
+    now: () => NOW,
+  });
+  const aiKeys = async () => {
+    const response = await router.request(request("/organizations"), undefined, fixture.bindings);
+    assert.equal(response.status, 200);
+    return Object.fromEntries((await response.json()).organizations.map((organization) => [organization.id, organization.aiKeys]));
+  };
+  const allBlocked = { blockedFeatureIds: ["geki", "mail", "nurie"], failingProviders: [] };
+  assert.deepEqual(await aiKeys(), { "garden-a": allBlocked, "garden-b": allBlocked });
+
+  await insertKey(fixture.database, { organizationId: "garden-a", provider: "anthropic", failure: "billing_blocked" });
+  await insertKey(fixture.database, { organizationId: "garden-a", provider: "google", status: "needs_check", failure: "key_rejected" });
+  await insertKey(fixture.database, { organizationId: "garden-b", provider: "google", failure: "permission_denied" });
+  assert.deepEqual(await aiKeys(), {
+    "garden-a": { blockedFeatureIds: ["nurie"], failingProviders: ["anthropic"] },
+    "garden-b": { blockedFeatureIds: ["geki", "mail"], failingProviders: [] },
+  });
+});
+
 test("callback未認証、Origin不一致、セッション再検査失敗を拒否する", async (t) => {
   const fixture = await createFixture(t);
   const unauthenticated = createTenancyRouter({
+    featureKeyProviders: {},
     getVerifiedSession: async () => null,
     now: () => NOW,
   });
@@ -140,6 +175,7 @@ test("callback未認証、Origin不一致、セッション再検査失敗を拒
   assert.equal((await untrusted.json()).code, "UNTRUSTED_ORIGIN");
 
   const wrongSession = createTenancyRouter({
+    featureKeyProviders: {},
     getVerifiedSession: async () => ({ sessionId: "session-a", userId: "other-user" }),
     now: () => NOW,
   });

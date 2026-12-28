@@ -3,11 +3,12 @@ import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
+import { GardenAiKeyBlock } from "../ai-keys/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import type { GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
@@ -100,12 +101,14 @@ export function GekiComposeForm({
   onUnauthorized,
   onSelectGarden,
   onRefreshGardens,
+  onRecheckGardens,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
   readonly userId: string;
   readonly onUnauthorized: () => void;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
+  readonly onRecheckGardens: () => Promise<GardenRecheck>;
 }) {
   const [input, setInput] = useState<GekiInputDraft>(createGekiInputDraft);
   const [check, setCheck] = useState(createGekiCheckState);
@@ -136,6 +139,8 @@ export function GekiComposeForm({
   const generation = useTextGeneration({
     featureId: "geki",
     organizationId: gardenState.selectedGardenId,
+    gardenStop: gardenFeatureStop(selectedGarden(gardenState), "geki"),
+    onAiKeyUnavailable: onRecheckGardens,
     userId,
     onUnauthorized,
     requestRejection: "keep_input",
@@ -238,6 +243,7 @@ export function GekiComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      <GardenAiKeyBlock gardenState={gardenState} featureId="geki" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <GekiInputCard input={input} check={check} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
 
