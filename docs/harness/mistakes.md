@@ -396,6 +396,7 @@
 | 2026-12-28 | HIRANO-797 | lenient-cli-args | harness-check の --baseline の値を忘れると、理由ではなく TypeError のスタックを出した（Opus のレビュー）。値がない・空なら理由を出して終了コード 1 にし、試験を足した | 文章のみ: harness-check は値の数が違うモードを自前で読む単体のファイルで、引数の読み方を一律に検査できない。新しい CLI は node:util の parseArgs を strict で使う |
 | 2026-12-28 | HIRANO-797 | untested-branch | 文書に書いた「--self-test は baseline を読まない」「壊れた baseline を書き換えない」と、正しい baseline を拒まないこと（空、adopted なし、件数 0）に試験がなく、変異を入れても通った（Opus の2回のレビュー）。全モードの試験と受け入れる側の試験を足し、変異で落ちることを確かめた | ルール化待ち HIRANO-717 |
 | 2026-12-28 | HIRANO-797 | allowance-kind-mismatch | 設定から "baseline": "text" を外すと、残った本文の記録と件数の比較が常に偽になり、違反を足しても合格した（Opus の2回目のレビュー）。本文の記録は合計を上限にして比べる | 一回限り |
+| 2026-12-28 | HIRANO-747 | guard-misses-equivalent-forms | 文言の取り残しの検査が、無関係な短い文字列をつないで旧文言を作れると表示中とみなし、API に同じ言葉があるときも見逃した。逆に「で確かめる」のような地の文の断片を旧文言と取り違えた（thermos 2本と Opus のレビュー）。組み立ては差分で新しく現れた文字列を含むときだけ認め、API と画面を分け、囲まれた語句だけを比べる | ルール化 HIRANO-747 |
 
 ## 集計できていない範囲
 

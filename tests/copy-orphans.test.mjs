@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { extractCopy, extractJapanese, findOrphans, parseKept, phrases, run, shownIn } from "../scripts/copy-orphans.mjs";
+import { copyPhrases, extractCopy, extractJapanese, findOrphans, parseKept, quotedPhrases, run } from "../scripts/copy-orphans.mjs";
 import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 
 const editorPath = "apps/client/app/shared-form/persistent-editor.tsx";
@@ -134,6 +134,18 @@ test("文言を .ts の定数へ移しただけなら、旧文言として扱わ
   assert.equal(check(cwd).status, 0);
 });
 
+test("まだ add していない新しいファイルへ分けた文言も、組み立てた文言として扱う", async (t) => {
+  const cwd = await repository(t, {
+    [screenPath]: "export const A = () => <p>試験用の一覧へ戻る</p>;\n",
+    [waitPath]: 'getByText("試験用の一覧へ戻る");\n',
+  });
+  await write(cwd, {
+    [screenPath]: "export const A = () => <Back />;\n",
+    "apps/client/app/back.ts": 'export const PARTS = ["試験用の一覧", "へ戻る"];\n',
+  });
+  assert.equal(check(cwd).status, 0);
+});
+
 test("旧文言を記録として残す文書は探さない", async (t) => {
   const cwd = await repository(t, {
     [editorPath]: editorBefore,
@@ -203,10 +215,9 @@ const recipePath = ".agents/skills/verify/features/recipe.md";
 const waitPath = ".agents/skills/verify/scenarios/screen.mjs";
 
 function orphansOf({ before, after, references }) {
-  const sources = (files) => Object.entries(files).map(([file, content]) => ({ file, content }));
+  const files = [...new Set([...Object.keys(before), ...Object.keys(after)])];
   return findOrphans({
-    previousSources: sources(before),
-    isShown: shownIn(sources(after)),
+    sources: files.map((file) => ({ file, before: before[file] ?? null, after: after[file] ?? null })),
     references: Object.entries(references).map(([file, content]) => ({ file, lines: content.split("\n") })),
   });
 }
@@ -259,27 +270,31 @@ test("HIRANO-656: 規約の本文を差し替えて、手順書に旧文言の�
 test("旧文言が出ないことを確かめる行は、理由を書いたファイルだけ残せる", async (t) => {
   const cwd = await legalReplaced(t, {
     [consentPath]: 'expect(!shown.includes("試験用の下書き"));\n',
-    "scripts/copy-orphans.kept.json": JSON.stringify([{ file: consentPath, text: "試験用の下書き", reason: "差し替え前の本文が出ないことを確かめる" }]),
+    "scripts/copy-orphans.kept.json": JSON.stringify([{ file: consentPath, text: "試験用の下書き", lines: 1, reason: "差し替え前の本文が出ないことを確かめる" }]),
   });
   assert.deepEqual(check(cwd).found, [`古い文言『試験用の下書き』が ${authRecipePath}:3 に残っています。新しい文言に直してください`]);
   await write(cwd, { [authRecipePath]: "# 認証\n" });
   assert.equal(check(cwd).status, 0);
+  await write(cwd, { [consentPath]: 'expect(!shown.includes("試験用の下書き"));\nawait step("試験用の下書きを開く");\n' });
+  assert.match(check(cwd).lines.join("\n"), /1 行と書いてあるが、2 行ある/u);
 });
 
 test("残す理由の一覧は、行が消えたときと文言が画面に戻ったときに失敗する", async (t) => {
-  const entry = { file: consentPath, text: "試験用の下書き", reason: "差し替え前の本文が出ないことを確かめる" };
+  const entry = { file: consentPath, text: "試験用の下書き", lines: 1, reason: "差し替え前の本文が出ないことを確かめる" };
   const cwd = await legalReplaced(t, { [authRecipePath]: "# 認証\n", "scripts/copy-orphans.kept.json": JSON.stringify([entry]) });
-  assert.deepEqual(check(cwd).lines, [`scripts/copy-orphans.kept.json の『試験用の下書き』は ${consentPath} にもう無い。項目を消す。`]);
+  assert.deepEqual(check(cwd).lines, [`scripts/copy-orphans.kept.json の『試験用の下書き』は ${consentPath} に 1 行と書いてあるが、0 行ある。増えた行を直すか、項目を今の行数に合わせる（0行なら消す）。`]);
   await write(cwd, { [consentPath]: 'expect(!shown.includes("試験用の下書き"));\n', [legalPath]: legalBefore });
   assert.deepEqual(check(cwd).lines, ["scripts/copy-orphans.kept.json の『試験用の下書き』は今の画面にある文言で、旧文言ではない。項目を消す。"]);
 });
 
 test("残す理由の一覧は、項目の形が違えば受け付けない", () => {
-  for (const entry of [null, "x", {}, { file: "a", text: "b" }, { file: "a", text: "b", reason: " " }, { file: "a", text: "b", reason: 1 }, { file: "a", text: "b", reason: "c", line: "3" }]) {
+  const valid = { file: "a", text: "b", lines: 1, reason: "c" };
+  assert.deepEqual(parseKept(JSON.stringify([valid])), [valid]);
+  for (const entry of [null, "x", {}, { file: "a", text: "b", lines: 1 }, { ...valid, reason: " " }, { ...valid, reason: 1 }, { ...valid, lines: 0 }, { ...valid, lines: "1" }, { ...valid, lines: 1.5 }, { ...valid, line: 3 }]) {
     assert.throws(() => parseKept(JSON.stringify([entry])), /file・text・reason/u, JSON.stringify(entry));
   }
   assert.throws(() => parseKept("{}"), /配列で書く/u);
-  assert.throws(() => parseKept("["), SyntaxError);
+  assert.throws(() => parseKept("["), /copy-orphans\.kept\.json を JSON として読めない/u);
 });
 
 const MISSED_REFERENCES = [
@@ -336,16 +351,94 @@ test("文言の一部だけの一致は検証シナリオと手順書だけで�
   ]);
 });
 
-test("引用符と文の切れ目で語句に分け、引用の直前直後で途切れた地の文は語句にしない", () => {
-  assert.deepEqual(phrases("画面を開く（仮の文書と版）。準備中は「準備中の札」を表示する"), ["画面を開く", "仮の文書と版", "準備中の札"]);
-  assert.deepEqual(phrases('getByText(/^下書き 改訂 \\d+・保存した版/u, "短い", "Token")'), ["下書き 改訂", "・保存した版"]);
+test("旧文言は引用符と文の切れ目で語句に分け、引用の直前直後で途切れた地の文は語句にしない", () => {
+  assert.deepEqual(copyPhrases("画面を開く（仮の文書と版）。準備中は「準備中の札」を表示する"), ["画面を開く", "仮の文書と版", "準備中の札"]);
 });
 
-test("手順書のインラインコードに続く地の文は語句にしない", () => {
-  const before = { [screenPath]: "const A = () => <p>園長の画面は共有です</p>;" };
-  const after = { [screenPath]: "const A = () => <p>別の案内です</p>;" };
-  assert.deepEqual(orphansOf({ before, after, references: { [recipePath]: "園長の画面は `shared` を開く" } }).orphans, []);
-  assert.deepEqual(orphansOf({ before, after, references: { [recipePath]: "園長の画面は、共有を開く" } }).orphans, [{ text: "園長の画面は", file: recipePath, line: 1 }]);
+test("参照の行からは、引用符・括弧・リテラルの端で囲まれた語句だけを取り出す", () => {
+  assert.deepEqual(quotedPhrases("画面を開く（仮の文書と版）。準備中は「準備中の札」を表示し、`run` の一覧から `runs` へ戻る", "a.md"), ["仮の文書と版", "準備中の札"]);
+  assert.deepEqual(quotedPhrases('getByText(/^下書き 改訂 \\d+・保存した版/u, "短い", "Token"); expect(ok, "失敗したときの文: 続き")', "a.mjs"), ["下書き 改訂"]);
+});
+
+test("手順書の地の文が、変えた長い文の途中と重なっただけなら挙げない", () => {
+  const before = { [screenPath]: "const A = () => <p>本文を空にすると入れられます。本文なしで確かめる画面です。</p>;" };
+  const after = { [screenPath]: "const A = () => <p>別の案内です。</p>;" };
+  const references = { [recipePath]: "保存を失敗にすると、元に戻る。動きを `drive` で確かめる。", [waitPath]: 'expect(saved, `本文を空にすると: ${text}`);' };
+  assert.deepEqual(orphansOf({ before, after, references }).orphans, []);
+});
+
+const RENAMED_LABELS = [
+  ["下書き 改訂", "下書きの版", ["下書き", "改訂"]],
+  ["件名をコピー", "件名を写す", ["件名", "をコピー"]],
+  ["製作レシピを再生成", "製作レシピを作り直す", ["製作レシピを", "再生成"]],
+  ["共有する範囲", "見せる相手", ["共有する", "範囲"]],
+];
+
+for (const [removed, added, parts] of RENAMED_LABELS) {
+  test(`前からある別々の文字列をつなぐと旧文言になるだけなら、表示中とみなさない: ${removed}`, () => {
+    const others = `export const PARTS = ${JSON.stringify(parts)};`;
+    const line = `getByRole("button", { name: "${removed}", exact: true })`;
+    assert.deepEqual(orphansOf({
+      before: { [screenPath]: `const A = () => <button>${removed}</button>;`, "apps/client/app/parts.ts": others },
+      after: { [screenPath]: `const A = () => <button>${added}</button>;`, "apps/client/app/parts.ts": others },
+      references: { [waitPath]: line, "tests/a.mjs": line },
+    }).orphans.map(({ text, file }) => ({ text, file })), [{ text: removed, file: waitPath }, { text: removed, file: "tests/a.mjs" }]);
+  });
+}
+
+test("1文字の文字列を挟んでつないでも、組み立てた文言とはみなさない", () => {
+  const before = { [screenPath]: "const A = () => <p>保存する</p>;" };
+  for (const parts of [["保", "存", "す", "る"], ["保存す", "る"]]) {
+    const after = { [screenPath]: `const A = () => <p>控える</p>; const PARTS = ${JSON.stringify(parts)};` };
+    assert.equal(orphansOf({ before, after, references: { [waitPath]: 'getByText("保存する")' } }).orphans.length, 1, parts.join("|"));
+  }
+});
+
+test("隣り合う無関係な文字列をまたいで一致しても、表示中とみなさない", () => {
+  const before = { [screenPath]: "const A = () => <p>保存する前に</p>;" };
+  const after = { [screenPath]: 'const A = ["下書きを保存", "する前に"];' };
+  assert.deepEqual(orphansOf({ before, after, references: { [waitPath]: 'getByText("保存する前に")' } }).orphans, [{ text: "保存する前に", file: waitPath, line: 1 }]);
+});
+
+test("画面から消えた文言は、API のメール本文などに同じ語が残っていても挙げる", () => {
+  const mail = 'export const body = "招待を受け入れるには次のリンクを開いてください。";';
+  assert.deepEqual(orphansOf({
+    before: { [screenPath]: "const A = () => <button>招待を受け入れる</button>;", "apps/api/src/mail.ts": mail },
+    after: { [screenPath]: "const A = () => <button>招待に応じる</button>;", "apps/api/src/mail.ts": mail },
+    references: { [waitPath]: 'getByRole("button", { name: "招待を受け入れる" })' },
+  }).orphans, [{ text: "招待を受け入れる", file: waitPath, line: 1 }]);
+});
+
+test("API から消えた文言は、全文を書いた地の文と、一部を囲んで書いた行のどちらでも挙げる", () => {
+  const refusal = "apps/api/src/refusal.ts";
+  assert.deepEqual(orphansOf({
+    before: { [refusal]: 'export const message = "試験用の招待は期限切れです";' },
+    after: { [refusal]: 'export const message = "別の説明を出す";' },
+    references: { [recipePath]: "試験用の招待は期限切れですと出る", [waitPath]: 'getByText("試験用の招待")' },
+  }).orphans, [
+    { text: "試験用の招待は期限切れです", file: recipePath, line: 1 },
+    { text: "試験用の招待", file: waitPath, line: 1 },
+  ]);
+});
+
+test("矢印だけを外した変更も、矢印つきで待つ行を挙げる", () => {
+  assert.deepEqual(orphansOf({
+    before: { [screenPath]: "const A = () => <a>← 試験用の一覧</a>;" },
+    after: { [screenPath]: "const A = () => <a>試験用の一覧</a>;" },
+    references: { [waitPath]: 'getByRole("link", { name: "← 試験用の一覧" })', [recipePath]: "「試験用の一覧」を押す" },
+  }).orphans, [{ text: "← 試験用の一覧", file: waitPath, line: 1 }]);
+});
+
+test("英字だけの文言も、定数へ移しただけなら挙げない", () => {
+  assert.deepEqual(orphansOf({
+    before: { [screenPath]: "const A = () => <p>Coming soon</p>;" },
+    after: { [screenPath]: 'const SOON = "Coming soon"; const A = () => <p>{SOON}</p>;' },
+    references: { [waitPath]: 'getByText("Coming soon")' },
+  }).orphans, []);
+});
+
+test("空白を詰めて3文字以下の文言は探さない", () => {
+  assert.deepEqual(extractCopy("const A = () => <><p>a bc</p><p>a bcd</p></>;", "view.tsx"), ["a bcd"]);
 });
 
 test("日本語を含む文字列を、属性・定数・テンプレートの区別なく取り出す", () => {
@@ -360,7 +453,7 @@ const REFERENCE_FORMS = [
   (text) => `getByRole("button", { name: "${text}", exact: true })`,
   (text) => `getByText(/^${text}/u)`,
   (text) => `await step("screen › ボタン「${text}」を押す")`,
-  (text) => `- ${text}を押す`,
+  (text) => `「${text}」を押す`,
 ];
 
 test("性質: 消えた文言を書いた行はどの書き方でも見つかり、画面に残る文言の行は挙がらない", () => {
