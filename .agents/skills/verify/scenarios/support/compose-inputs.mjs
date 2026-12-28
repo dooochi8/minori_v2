@@ -1,4 +1,8 @@
 export const COMPOSE_FILLS = {
+  mail: async (page) => {
+    await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
+    await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
+  },
   geki: async (page) => {
     await page.getByRole("combobox", { name: /^学年/u }).selectOption("年少（3歳児）");
     await page.getByRole("textbox", { name: /^子どもの人数/u }).fill("6");

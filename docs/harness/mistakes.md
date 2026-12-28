@@ -318,6 +318,10 @@
 | 2026-12-18 | HIRANO-774 | coverage-counts-excluded | Test ID の網羅を、対象外の行だけでも満たせた（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | unrefreshed-evidence-after-merge | main を取り込んだ後に、先に入った PR #464 で済になった行を未のまま残した（Opus のレビュー） | 記録 |
 | 2026-12-18 | HIRANO-774 | vacuous-test | 確認表の検査の試験に、どの入力でも通る主張が1つあった。変異（対象外の網羅の除外、コードフェンスの読み飛ばし、`..` の拒否を消す）で修正前に失敗・修正後に通過を確認（thermos のレビュー） | ルール化待ち HIRANO-767 |
+| 2026-12-19 | HIRANO-772 | row-failure-aborts-report | drive matrix が1行のブラウザ起動の失敗（WebKit 未導入など）で残りの行と表の書き出しを止め、表の「失敗の行」は起こらない状態のための表示になっていた（thermos 両担当と Opus のレビュー）。行ごとに失敗を記録して表を必ず書き、WebKit のない環境で2行が失敗の行、Android の行が成功で残ることを実行で確認 | 記録 |
+| 2026-12-19 | HIRANO-772 | hang-without-timeout | platform-main-flow で画像の読み込みを page.evaluate の中の load だけで待ち、error では解決せず時間切れもなかった（thermos のバグ担当のレビュー）。waitForFunction に時間切れを付けて待つ形にした | 文章のみ: evaluate の中の Promise が必ず解決するかは中身の非同期処理しだいで、静的に判定しにくい |
+| 2026-12-19 | HIRANO-772 | unsynchronized-navigation | ログアウトの応答200を受けた直後に page.goto し、画面のログアウト後の後片付け（端末の下書きの消去と「ログアウトしました。」）を待っていなかった（thermos のバグ担当と Opus のレビュー） | 文章のみ: 操作の後にどの画面の状態を待てば完了かは画面ごとに違い、静的に判定できない |
+| 2026-12-19 | HIRANO-772 | docs-claims-unverified-behavior | リリースマトリクスの表で、確かめていない WebKit の行に日付が入り、Chromium の行は手元の版と CI の確かめ方が混ざっていた（Opus のレビュー）。CI の値に直し、自動の行の結果が「成功」か「失敗（HIRANO-N）」であることを試験で確かめる | ルール化待ち HIRANO-724 |
 | 2026-12-19 | HIRANO-773 | untested-branch | ログインの送信で APP_UPDATE_REQUIRED を受ける分岐に試験がなかった（Opus のレビュー）。drive の ios-update-required でフォームを開いた後に古い版で送る手順を足した | ルール化 HIRANO-717 |
 | 2026-12-19 | HIRANO-773 | status-only-error-mapping | ログインの送信が状態コードを見ずに code だけで更新の要否を決め、Session の確認（403 のときだけ）と食い違っていた（Opus のレビュー）。contracts の isAppUpdateRequired を両方から使う | ルール化 HIRANO-748 |
 | 2026-12-19 | HIRANO-773 | unshared-message-constant | 更新の案内の文を contracts の定数と画面に別々に書き、文がずれていた（Opus のレビュー）。画面は APP_UPDATE_REQUIRED_MESSAGE を使う | 記録 |
@@ -494,6 +498,8 @@
 | 2026-12-28 | HIRANO-737 | guard-misses-equivalent-forms | マージ前の再レビューで、banned-global が `["setAttribute"]`・定数の属性名・`.call`・`.bind` での `srcdoc`、型を広げた変数へのあとからの代入、`globalThis.Reflect.get`・`const { assign } = Object`、`map(Date)` を見逃し、部品の属性で渡す fetch を誤って止めた（thermos の2本と Opus）。`Reflect`・`Object` は呼び出しが解決した宣言で見分け、書き込みは名前だけで見る1つの種類にまとめた。その直しでも引用符つきキーの代入の分割代入（`({ "fetch": send } = globalThis)`）を一度見逃す形に戻し、3本の再レビューがそろって見つけたので、キーの書き方ごとの悪例を足した | ルール化 HIRANO-737 |
 | 2026-12-28 | HIRANO-737 | untested-branch | banned-global の判定の分岐を1つずつ壊しても試験が通る所が、レビュー役の41件中27件、直した後の自分の確認でも99件中25件あった（Opus のレビュー）。悪例・良例を足すか、ほかの判定と重なる分岐を消し、設定した対象がすべて悪例で当たることと全ルールに悪例があることを試験で必須にした | ルール化 HIRANO-717 |
 | 2026-12-28 | HIRANO-716 | single-sample-timing | drive の screen-transition が、遷移ありと遷移なしの Enter から最初の文字までの時間を1回ずつ測って 50ms の差で比べたため、Playwright の往復の揺れ（約100ms）で3回に1回落ちた（main の取り込み後の drive で発見）。Opus のレビューで、5回の最短どうしでも Playwright の往復を含むと負荷で揺れ、遷移が起きたかも見ていないと指摘された。入力欄が出るまでをページの中で測り、各回で遷移の有無を確かめる形にした。real-time-window（時間の窓を数え始める位置の誤り）とは原因が違うので別のキーにした | 記録 |
+| 2026-12-28 | HIRANO-772 | vacuous-test | matrix の試験で撮り直しの偽物が常に失敗を返し、撮り直しの結果で行の判定を上書きする実装でも通った（Opus のレビュー）。撮り直しに成功を返させ、表の行が失敗のままかを見る。上書きする版で、修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2026-12-28 | HIRANO-772 | untested-branch | drive の CLI の振り分けで、名前つきの run と help の出力と継承されたキー（toString・__proto__）を試験が通していなかった（Opus のレビュー）。起動試験を足した | ルール化 HIRANO-717 |
 | 2026-12-29 | #483 | docs-claims-unverified-behavior | スキルのルールに、`pnpm drive report` がファイル数と所要時間も出す、staff-navigation が5本のブランチで同じ形で落ちた、録画が遅くて位置がずれた、と確かめずに書いた（thermos のバグ担当と Opus のレビュー）。report の実装と CI のログで照合し、出る数と落ちた形に直した | ルール化待ち HIRANO-724 |
 | 2026-12-29 | #483 | docs-contradicts-check | banned-global の試験が抜け道一式を求める、copy-orphans は名前を見ない、とスキルに書いたが、実装は悪例・良例の有無と、対象が悪例で当たることまでを見て、`aria-label` は verify スキルの中で見ていた（thermos のバグ担当のレビュー）。実装どおりに直し、検査の範囲は検証計画へのリンクにした | 文章のみ: 説明の文と検査の実装の一致は機械で判定できない（HIRANO-727 の検査が見るのは、写したコマンドの数値だけ） |
 

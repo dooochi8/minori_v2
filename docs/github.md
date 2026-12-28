@@ -32,6 +32,7 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 | API tests (1〜3/3) | API の試験を3分割で回す |
 | DB tests | DB の試験 |
 | Drive scenarios (1〜2/2) | 合成モードの全シナリオを、所要時間が均等になる2組に分けて Chromium で回す |
+| Browser matrix (WebKit and Android Chrome) | リリースマトリクスの3行（iPhone・iPad の WebKit、Pixel の Chromium）で `platform-main-flow` を回し、証跡を artifact `browser-matrix-evidence`（14日）に残す（[release-matrix.md](release-matrix.md)） |
 | Changed branches are tested | 上の root・API・drive の記録を合わせ、変更した分岐の 90% 以上に試験が届いているかを見る（[verification.md](verification.md#変更した分岐の試験)）。3つのジョブが終わってから始まる。判定が働くのは PR だけで、main への push では比べる差分がないので、記録がそろっていれば通る |
 | CI result | ほかの全ジョブの成功を求める。マージの判定に使う唯一のチェック（`scripts/ci-result.mjs`） |
 

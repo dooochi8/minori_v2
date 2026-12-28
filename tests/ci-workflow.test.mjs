@@ -14,15 +14,20 @@ function jobBlocks(source) {
 const workflowUrl = new URL("../.github/workflows/ci.yml", import.meta.url);
 const workflow = await readFile(workflowUrl, "utf8");
 
+test("Playwright の版はワークフローの env の1か所で固定し、ほかの場所に版を書かない", () => {
+  assert.match(workflow, /^env:\n {2}PLAYWRIGHT_VERSION: \d+\.\d+\.\d+\n/mu);
+  assert.doesNotMatch(workflow, /playwright@\d/u);
+});
+
 test("CI は PR の毎回の push と main への push で始まる", () => {
   const triggers = /^on:\n((?: {2}.*\n)+)/mu.exec(workflow)[1];
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の cache にない OS パッケージの保存と、drive の証跡の保存と CI result の always と、件数の記録を main の push に限る条件だけ", () => {
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive・ブラウザ表の cache にない OS パッケージの保存と、drive・ブラウザ表の証跡の保存と CI result の always と、件数の記録を main の push に限る条件だけ", () => {
   const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
   const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()", "always()", "${{ success() && github.event_name == 'push' }}"]);
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()", "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()", "always()", "${{ success() && github.event_name == 'push' }}"]);
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -58,8 +63,9 @@ test("CI uses read-only permissions and does not expose or upload secrets", () =
     ["test-api", "branch-coverage-api-${{ matrix.shard }}"],
     ["drive", "drive-evidence-${{ matrix.shard }}"],
     ["drive", "branch-coverage-drive-${{ matrix.shard }}"],
+    ["browser-matrix", "browser-matrix-evidence"],
     ["result", "test-counts"],
-  ], "artifact を上げるのは drive の証跡・分岐の記録・CI result の件数の記録だけ");
+  ], "artifact を上げるのは drive とブラウザ表の証跡・分岐の記録・CI result の件数の記録だけ");
 });
 
 test("root と DB は件数を job output で CI result へ渡し、CI result は読み取りの権限だけで main の記録と比べてから件数を上げる", () => {
@@ -122,6 +128,28 @@ test("drive は時間切れでも証跡の evidence だけを短い保存期間�
   });
 });
 
+test("browser-matrix は drive と同じ版の Playwright で WebKit と Chromium を入れ、リリースマトリクスの全行を回して証跡を残す", () => {
+  const matrix = jobBlocks(workflow).find((job) => job.name === "browser-matrix").body;
+  const jobTimeout = Number(/^ {4}timeout-minutes: (\d+)\n/mu.exec(matrix)[1]);
+  assert.match(matrix, /npm install --global "playwright@\$\{PLAYWRIGHT_VERSION\}"\n/u, "drive と同じ PLAYWRIGHT_VERSION の版で入れる");
+  const install = matrix.indexOf("      - name: Install WebKit and Chromium\n");
+  assert.ok(install >= 0, "WebKit と Chromium を入れる step がある");
+  assert.match(matrix, /NODE_PATH=\$\(npm root -g\)/u);
+  const run = stepBlock(matrix, "Release matrix");
+  const upload = stepBlock(matrix, "Upload browser matrix evidence");
+  assert.equal(run.fields.run, "pnpm drive matrix", "--rows で絞らず全行を回す");
+  assert.ok(install < run.index && run.index < upload.index);
+  assert.ok(Number(run.fields["timeout-minutes"]) < jobTimeout, "時間切れでも upload の時間を残す");
+  assert.equal(upload.fields.if, "always()");
+  assert.deepEqual(upload.fields.with, {
+    name: "browser-matrix-evidence",
+    path: `${runsDirectory}/*/evidence/`,
+    "include-hidden-files": "true",
+    "if-no-files-found": "warn",
+    "retention-days": "14",
+  });
+});
+
 test("CI pins every third-party action to an immutable commit", () => {
   const actionReferences = [...workflow.matchAll(/^\s+uses:\s+([^\s#]+)/gmu)].map(
     ([, reference]) => reference,
@@ -167,7 +195,7 @@ test("変更した分岐の判定は、3つの suite の記録がそろってか
 test("CI は試験のジョブを待ちなしで並列に動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
   const names = jobs.map(({ name }) => name);
-  assert.deepEqual(names, ["check", "test-api", "drive", "test-db", "changed-branches", "result"]);
+  assert.deepEqual(names, ["check", "test-api", "drive", "browser-matrix", "test-db", "changed-branches", "result"]);
   const job = (name) => jobs.find((candidate) => candidate.name === name).body;
   const judged = names.filter((name) => name !== "result");
   for (const name of judged) {
@@ -259,7 +287,7 @@ test("Drive scenarios は合成モードのシナリオを shard に分けて版
   const scenarios = stepBlock(drive, "Drive scenarios");
   assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}`, NODE_V8_COVERAGE: COVERAGE_DIRECTORY }, "総数は matrix から数え、直書きしない");
   assert.equal(scenarios.fields.run, 'pnpm drive:ci --shard "$DRIVE_SHARD"');
-  assert.match(drive, /npm install --global playwright@\d+\.\d+\.\d+\n/u, "Playwright は版を固定する");
+  assert.match(drive, /npm install --global "playwright@\$\{PLAYWRIGHT_VERSION\}"\n/u, "Playwright はワークフローの PLAYWRIGHT_VERSION の版で入れる");
   assert.match(drive, /playwright install --with-deps chromium\n/u);
   assert.match(drive, /NODE_PATH=\$\(npm root -g\)/u);
   assert.match(drive, /run: pnpm typegen && pnpm exec tsc -b\n/u);
@@ -267,16 +295,28 @@ test("Drive scenarios は合成モードのシナリオを shard に分けて版
   assert.equal(scripts["drive:ci"], "node scripts/verify-app.mjs suite");
 });
 
+function assertCachedOsPackages(job, { browsers, key, before }) {
+  const label = browsers === "chromium" ? "Chromium" : "WebKit and Chromium";
+  const restored = stepBlock(job, `Restore OS packages for ${label}`);
+  const saved = stepBlock(job, `Save OS packages for ${label}`);
+  const path = "~/.cache/playwright-os-packages/*.deb";
+  assert.deepEqual(restored.fields.with, { path, key: `${key}-\${{ steps.playwright.outputs.environment }}` }, "別の版の cache を拾う restore-keys は置かない");
+  assert.deepEqual(saved.fields.with, { path, key: "${{ steps.os-packages.outputs.cache-primary-key }}" });
+  assert.match(job, /environment=\$\{version\/\/ \/-\}-\$\{ImageOS:\?\}-\$\{ImageVersion:\?\}/u, "key は Playwright と OS とイメージの版を持つ");
+  assert.ok(saved.index < stepBlock(job, before).index, "シナリオが落ちても次の実行で使えるように先に残す");
+  const [, cached, uncached] = /if \[ "\$OS_PACKAGES_CACHED" = "true" \] && ([\s\S]+?) {10}else\n([\s\S]+?) {10}fi\n/u.exec(job);
+  assert.match(cached, /dpkg --install/u);
+  assert.match(cached, new RegExp(`playwright install ${browsers}\\n`, "u"));
+  assert.doesNotMatch(cached, /apt|--with-deps/u);
+  assert.match(uncached, new RegExp(`playwright install --with-deps ${browsers}\\n`, "u"));
+}
+
 test("Drive は Chromium 用の OS パッケージを版ごとの cache から apt なしで入れ、なければ apt から取ってシナリオの前に残す", () => {
   const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  const restored = stepBlock(drive, "Restore OS packages for Chromium");
-  const saved = stepBlock(drive, "Save OS packages for Chromium");
-  const path = "~/.cache/playwright-os-packages/*.deb";
-  assert.deepEqual(restored.fields.with, { path, key: "playwright-os-packages-${{ steps.playwright.outputs.environment }}" }, "別の版の cache を拾う restore-keys は置かない");
-  assert.deepEqual(saved.fields.with, { path, key: "${{ steps.os-packages.outputs.cache-primary-key }}" });
-  assert.match(drive, /environment=\$\{version\/\/ \/-\}-\$\{ImageOS:\?\}-\$\{ImageVersion:\?\}/u, "key は Playwright と OS とイメージの版を持つ");
-  assert.ok(saved.index < stepBlock(drive, "Drive scenarios").index, "シナリオが落ちても次の実行で使えるように先に残す");
-  const [, cached] = /if \[ "\$OS_PACKAGES_CACHED" = "true" \] && ([\s\S]+?) {10}else\n/u.exec(drive);
-  assert.match(cached, /dpkg --install/u);
-  assert.doesNotMatch(cached, /apt|--with-deps/u);
+  assertCachedOsPackages(drive, { browsers: "chromium", key: "playwright-os-packages", before: "Drive scenarios" });
+});
+
+test("browser-matrix も WebKit と Chromium の OS パッケージを drive と別の key の cache から入れ、なければ apt から取って matrix の前に残す", () => {
+  const matrix = jobBlocks(workflow).find((job) => job.name === "browser-matrix").body;
+  assertCachedOsPackages(matrix, { browsers: "webkit chromium", key: "playwright-os-packages-webkit-chromium", before: "Release matrix" });
 });

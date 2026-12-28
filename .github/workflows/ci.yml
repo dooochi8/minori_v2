@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -130,7 +133,7 @@ jobs:
       - name: Install Playwright
         id: playwright
         run: |
-          npm install --global playwright@1.63.0
+          npm install --global "playwright@${PLAYWRIGHT_VERSION}"
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
           version="$(playwright --version)"
           echo "environment=${version// /-}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
@@ -187,6 +190,68 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  browser-matrix:
+    name: Browser matrix (WebKit and Android Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright
+        id: playwright
+        run: |
+          npm install --global "playwright@${PLAYWRIGHT_VERSION}"
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+          version="$(playwright --version)"
+          echo "environment=${version// /-}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore OS packages for WebKit and Chromium
+        id: os-packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: playwright-os-packages-webkit-chromium-${{ steps.playwright.outputs.environment }}
+      - name: Install WebKit and Chromium
+        env:
+          OS_PACKAGES_CACHED: ${{ steps.os-packages.outputs.cache-hit }}
+        run: |
+          packages="$HOME/.cache/playwright-os-packages"
+          if [ "$OS_PACKAGES_CACHED" = "true" ] && sudo dpkg --install "$packages"/*.deb; then
+            playwright install webkit chromium
+          else
+            mkdir -p "$packages"
+            printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$packages" | sudo tee /etc/apt/apt.conf.d/99-playwright-os-packages
+            playwright install --with-deps webkit chromium
+          fi
+      - name: Save OS packages for WebKit and Chromium
+        if: ${{ steps.os-packages.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: ${{ steps.os-packages.outputs.cache-primary-key }}
+      - name: Build workspace packages
+        run: pnpm typegen && pnpm exec tsc -b
+      - name: Release matrix
+        timeout-minutes: 8
+        run: pnpm drive matrix
+      - name: Upload browser matrix evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-matrix-evidence
+          path: .artifacts/verify-app/*/evidence/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+
   test-db:
     name: DB tests
     runs-on: ubuntu-latest
@@ -239,7 +304,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [check, test-api, test-db, drive, changed-branches]
+    needs: [check, test-api, test-db, drive, browser-matrix, changed-branches]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
