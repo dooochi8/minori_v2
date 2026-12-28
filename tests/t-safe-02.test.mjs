@@ -8,6 +8,8 @@ import { CORE6_IMAGE_OUTPUT, CURRENT_CONSENT_VERSIONS, ILLUST_RULES, IMAGE_GENER
 import worker, { createApp } from "../apps/api/dist/index.js";
 import { syntheticGeminiImageFetch } from "../apps/api/dist/domain/ai/synthetic-gemini-image.js";
 import { createMigratedLocalStorage } from "../apps/api/tests/helpers/local-d1-r2.mjs";
+import { randomEncryptionKey } from "../apps/api/tests/helpers/ai-keys-fixture.mjs";
+import { insertOrganizationAiKey } from "../apps/api/tests/helpers/organization-ai-key.mjs";
 import { externalAiConsentStatement } from "../apps/api/tests/helpers/external-ai-consent.mjs";
 import { gardenMemberStatements } from "../apps/api/tests/helpers/garden-member.mjs";
 import { imagePng } from "./helpers/png.mjs";
@@ -108,7 +110,7 @@ async function createSafetyWorld(t) {
     AUTH_TRUSTED_ORIGIN: ORIGIN,
     DB: database,
     FILES: bucket,
-    GEMINI_API_KEY: GEMINI_KEY,
+    AI_KEY_ENCRYPTION_KEY_V1: randomEncryptionKey(),
     AI_PUBLISHED_FEATURES: "mail,youroku,illust",
     AI_FEATURE_CONFIG: JSON.stringify({ mail: textFeature(), youroku: textFeature(), illust: imageFeature() }),
     FILE_UPLOAD_ACCOUNT_ID: R2.accountId,
@@ -248,12 +250,14 @@ async function createSafetyWorld(t) {
     return { cookie: signedIn.headers.getSetCookie()[0].split(";")[0], userId: user.id };
   }
 
+  const addGardenAiKey = () => insertOrganizationAiKey(database, env, { organizationId: GARDEN, apiKey: GEMINI_KEY });
+
   async function count(sql, ...values) {
     return (await database.prepare(sql).bind(...values).first()).n;
   }
 
   return {
-    database, bucket, outbound, api, register, resendVerification, addStaff, count, showScreen,
+    database, bucket, outbound, api, register, resendVerification, addStaff, addGardenAiKey, count, showScreen,
     answerProviderWith(handler) { answerProvider = handler; },
     resetProvider() { answerProvider = syntheticGeminiImageFetch; },
   };
@@ -558,6 +562,7 @@ test("T-SAFE-02：危険入力・raw HTML・危険URL・SSRF・添付・PII警�
     owner: await world.addStaff("safe-owner@example.test", "owner"),
     member: await world.addStaff("safe-member@example.test", "member"),
   };
+  await world.addGardenAiKey();
   const probes = createProbes(world, actors);
 
   for (const fixture of fixtures) {

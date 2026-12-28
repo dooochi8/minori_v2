@@ -50,7 +50,7 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 
 | ポリシーの箇所 | 書いてあること | コードの実際 |
 |---|---|---|
-| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-18 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic` と `gemini`（画像だけ）で、どちらも開発環境だけ。本番で動く Provider は1つもなく、Claude につなぐ Provider もない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
+| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-28 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic`・`gemini`（画像だけ）・`claude`（文章だけ）で、どれも開発環境だけ。本番で動く Provider は1つもない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
 | 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は HIRANO-817 より前の Session に値が残っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
 | 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
 | 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。Session にも新しい IP は入らない（HIRANO-817）が、登録の回数制限は送信元 IP のハッシュを持つので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |

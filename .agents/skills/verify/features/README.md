@@ -12,7 +12,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。入口は deploy と同じ Worker に受信箱を差し込んだもので、AI は `--ai-env` と同じ env に合成Providerの設定を入れて受け付ける。実行できるのは Worker の機能表（`WORKER_FEATURES`）の全機能で、画像は合成の Gemini 応答（白い PNG）を R2 に保存する。renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。規約の版が上がった後の画面は `await expireTermsConsent(利用者)` で、その利用者の規約・ポリシーの同意を取り下げた状態（Session は残す）にして確かめる。期限切れは `await expireSessions(利用者)` と `await expireInvitations(利用者, 園)` で時刻をずらして作る。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
+- シナリオの中でも、`await seed({ verified, garden, role })` で利用者を、`await joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `await addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `await grantOperator(利用者)` でその利用者を運営者表に入れる。規約の版が上がった後の画面は `await expireTermsConsent(利用者)` で、その利用者の規約・ポリシーの同意を取り下げた状態（Session は残す）にして確かめる。期限切れは `await expireSessions(利用者)` と `await expireInvitations(利用者, 園)` で時刻をずらして作る。園の API キーの実行の失敗は `await failAiKey(園, 事業者, { kind, status })` で記録する。どれも D1 への書き込みを待つため `await` が要る（`tests/drive-scenario-guards.test.mjs` が漏れを止める）。
 
 ## 操作の約束
 
@@ -74,6 +74,8 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `usage-recorded` | settings-usage | `--synthetic`・確認済み・園の owner | mail で1回生成してから利用状況を開き、APIで mail の原価が精算され合計が1円未満であることを確かめ、クレジットと原価の両方にホームと同じ「メール返信」を出す、`generation_credit` などの内部名と「単位:」を出さない、合成Providerの原価は「1 円未満」で小数の円を出さない、各カードに残りの輪と「残り N%」を出し、輪の図は aria-hidden、強制カラーでも弧と下地を見分けられ、reduced-motion で読み込み直すと輪が動かない、ライトとダークの画面を残す |
 | `usage-staff-names` | settings-usage | `--synthetic`（シナリオが園の owner と member を作る） | member が mail で1回生成してから owner が利用状況を開き、member の行に名前「検証 利用職員」を出し、内部の利用者IDと「ユーザーID」を出さない |
 | `usage-consent-required` | settings-usage | なし（シナリオが園の owner を作る） | 利用状況を開いたあと、規約・ポリシーの同意を版の更新と同じ状態（有効な同意なし、Session は残る）にして「最新の記録を取得」を押すと、API は 403 `CONSENT_REQUIRED`、画面は「権限がありません」ではなく同意の画面になり、同意すると同じ利用状況を200で読み直す |
+| `ai-key-settings` | settings-usage | `--synthetic`（シナリオが園の owner と admin を作る） | 設定の「AIのAPIキー」で、拒否されるキーは登録されず欄が空になる、確かめられないときはキーを残す、登録で「使えます」と日時と人、Gemini は有料の確認欄が要る、確かめ直しで無効なら「要確認」、差し替えで戻る、拒否と失敗の後は入れ直す欄へフォーカスが戻る、支払いの失敗はホームにも出て確かめ直しても残る、違うパスワードでは削除できず正しければ「未登録」、admin には状態だけ。キーとパスワードが URL・ほかの要求・コンソール・応答・端末の保存先・画面に残らない |
+| `ai-key-notices` | ai-compose | `--synthetic`（シナリオが園の owner と member を作る） | 園の一覧の応答を「6つともキーが無い」に差し替え、ホームの告知と作成画面6つの案内が1つずつ出て入力はでき、設定への入口は園長（管理者）だけに出て、職員には園長へ伝える文が出る。「もう一度確かめる」で、まだ済んでいないことと、済んだ後に入力を残して続けられることを確かめる |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
 | `safe-area` | ログイン前の4画面・home・settings・mail | 確認済み・園あり | CDP `Emulation.setSafeAreaInsetsOverride` で iPhone 17 Pro の縦（402×874、上 62px・下 34px）と横（874×402、左右 62px・下 21px）をかけ、リンク・ボタン・入力・見出し・本文・画像が上と左右のセーフエリアに、固定表示（下部ナビ）が下のセーフエリアに入らない。「本文へ移動」はフォーカス前は画面の外、フォーカス後は上のセーフエリアの下に出る。mail で入力したままナビ「ホーム」を押した確認ダイアログも四方のセーフエリアの内側に出る。境界は 0.5px まで許す |
@@ -96,6 +98,7 @@ PR の受け入れ判定で回すシナリオは、変更したファイルか�
 | `ai-mail-generate` | ai-compose | `--synthetic`、確認済み・園あり | 確認して生成、受付202、合成Providerの件名を表示、下書きエディタがエラーなしで開く、「園内に共有」の確認欄と詳細の結果本文が件名・本文の見出しつきでJSONや内部IDを出さない（共有は解除して終える）、AI結果の一覧 |
 | `ai-mail-generate-error` | ai-compose | `--synthetic`、確認済み・園あり | 生成のPOSTへの400、生成の処理が失敗した run、生成APIの500を差し込む。どれも通知が画面内に出て通知へフォーカスが移る、受付されなかったときは閲覧の失敗と別の見出しで入力を保ったまま生成・再生成でき、処理の失敗は再生成でき、受付不明は「同じ内容で受付を確認」だけを画面内に出して生成ボタンを止める、生成のPOSTは各1回 |
 | `ai-text-generate-rejected` | ai-compose | `--synthetic`、専用の園を作る | 劇・製作レシピ・要録で、生成と再生成のPOSTへ400を差し込む。「生成の依頼は受け付けられませんでした」が閲覧の失敗と別の見出しで画面内に出て通知へフォーカスが移り、入力を保ったまま生成・再生成ボタンが押せる。再生成の拒否では前の結果（runId）のまま。生成のPOSTは各画面3回 |
+| `ai-key-unavailable` | ai-compose | `--synthetic`、専用の園を作る | メール返信・ぬりえで、生成のPOSTへ403 `ORGANIZATION_AI_KEY_UNAVAILABLE` を差し込む。園長（管理者）がAIの設定を確かめる案内と「もう一度確かめる」が出て、runId は付かない。差し込みを外して確かめ直すと、入力し直さずに受付される |
 | `ai-mail-order` | ai-compose | 確認済み・園あり（`--synthetic` なら生成ありも） | 手動の編集欄は最初は閉じていて「件名と本文を自分で書く」がある、確認のすぐ下に「返信文面の生成」、生成なしの run では準備中の説明と押せない生成ボタン・開いた手動の編集欄が生成の下に出て、内容がある間は閉じられない、`--synthetic` では生成の下に「生成した返信文面」とその下に下書きの編集が並ぶ |
 | `ai-seisaku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 生成前のタイトルを下書きへ引き継ぐ、合成Providerの原文、下書きのタイトルを編集して自動保存、再生成で新しい run の下書きに編集を引き継ぐ、「園内に共有」の確認欄と最新の run の結果本文を9項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |
 | `ai-youroku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 引き継ぎを選んだ生成で生成前の文案を下書きへ、合成Providerの元AI出力、編集して自動保存、引き継いだ再生成で編集を保持、引き継がない再生成で生成した文案、「園内に共有」の確認欄と最新の run の結果本文を3項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |

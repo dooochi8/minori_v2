@@ -13,7 +13,7 @@ import { parseDevice } from "./drive-devices.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
-import { LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
+import { AI_KEY_ENCRYPTION_KEY_VAR, LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
 
 export { repositoryRoot };
 
@@ -76,7 +76,7 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, entry, synt
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
   local.env.development.vars.AUTH_EMAIL_DELIVERY = synthetic ? "test-only" : "unavailable";
-  local.env.development.secrets.required = [...local.env.development.secrets.required, VERIFY_APP_D1_TOKEN_VAR];
+  local.env.development.secrets.required = [...local.env.development.secrets.required, VERIFY_APP_D1_TOKEN_VAR, ...(synthetic ? [AI_KEY_ENCRYPTION_KEY_VAR] : [])];
   local.env.development.vars.ORGANIZATION_APPLICATIONS = "open";
   Object.assign(local.env.development.vars, aiVars);
   const database = local.env.development.d1_databases[0];
@@ -110,6 +110,7 @@ function syntheticEntrySource(root, { dispatchHold }) {
   const module = (relative) => entryModule(root, relative);
   return `import { createWorker } from ${module("apps/api/src/index.ts")};
 import { withVerifyAppD1 } from ${module("scripts/verify-app-d1.mjs")};
+import { createLocalAiKeyServices } from ${module("scripts/verify-app-ai-keys.mjs")};
 ${dispatchHold ? `import { withDispatchHold } from ${module("scripts/dispatch-hold.mjs")};\n` : ""}import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 
 async function deliver(database, kind, recipient, url) {
@@ -127,7 +128,9 @@ const outbox = {
   invitations: { deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)) },
 };
 
-export default withVerifyAppD1(${dispatchHold ? `withDispatchHold(createWorker({ outbox }, () => "outbox"))` : `createWorker({ outbox }, () => "outbox")`});
+const worker = createWorker({ outbox }, () => "outbox", createLocalAiKeyServices());
+
+export default withVerifyAppD1(${dispatchHold ? "withDispatchHold(worker)" : "worker"});
 `;
 }
 
@@ -169,6 +172,7 @@ export function accountQuery(email) {
 }
 
 export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
+export const AI_KEY_ATTEMPT_LIMIT_RESET = "DELETE FROM ai_key_attempt_limits;";
 export const CLIENT_ERROR_REPORT_LIMIT_RESET = "DELETE FROM client_error_report_limits;";
 
 function sqlString(value) {
@@ -373,7 +377,7 @@ export async function launch(options) {
     const entry = path.join(paths.stateDirectory, "local-entry.mjs");
     await writeFile(entry, localEntrySource({ synthetic, dispatchHold }));
     await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, entry, synthetic, aiVars: synthetic ? await syntheticAiVars() : aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
-    await writeFile(path.join(paths.stateDirectory, LOCAL_DEV_VARS_FILE), localDevVars({ authSecret: randomBytes(32).toString("hex"), d1Token: randomBytes(32).toString("hex") }), { mode: 0o600 });
+    await writeFile(path.join(paths.stateDirectory, LOCAL_DEV_VARS_FILE), localDevVars({ authSecret: randomBytes(32).toString("hex"), d1Token: randomBytes(32).toString("hex"), aiKeyEncryptionKey: synthetic ? randomBytes(32).toString("base64") : null }), { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
     await cleanup({ "run-id": runId });
@@ -615,6 +619,7 @@ export function scenarioD1Helpers(run) {
       return executeLocalD1(run, [sessionExpiryStatement({ email: normalizeEmail(user.email), absoluteSeconds: SESSION_ABSOLUTE_SECONDS, idleSeconds: SESSION_IDLE_SECONDS })]);
     },
     expireInvitations: (recipient, garden) => executeLocalD1(run, [invitationExpiryStatement({ email: normalizeEmail(recipient.email), organizationId: garden.organizationId })]),
+    failAiKey: (garden, provider, { kind, status }) => executeLocalD1(run, [`UPDATE organization_ai_credentials SET status = ${sqlString(status)}, state_version = state_version + 1, last_failure_kind = ${sqlString(kind)}, last_failure_at_ms = ${Date.now()} WHERE organization_id = ${sqlString(garden.organizationId)} AND provider = ${sqlString(provider)};`]),
     feedbackRows: async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0],
   };
 }
@@ -705,7 +710,7 @@ export async function runScenario(name, options) {
   };
 
   try {
-    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
+    await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, AI_KEY_ATTEMPT_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const d1Helpers = scenarioD1Helpers(run);
@@ -720,6 +725,7 @@ export async function runScenario(name, options) {
   } finally {
     result.finishedAt = new Date().toISOString();
     try {
+      for (const target of [page, context]) await target.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();

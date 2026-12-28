@@ -7,6 +7,7 @@ import { CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS as consents, publishFea
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { INVITATION_RESEND_INTERVAL_MS } from "../dist/domain/tenancy/invitation-service.js";
+import { providerReplies, randomEncryptionKey } from "./helpers/ai-keys-fixture.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
@@ -116,6 +117,10 @@ const tenantRoutes = [
     request: () => ({ path: `/organizations/${gardenB}/retention-policy` }),
   },
   {
+    route: "GET /api/v1/organizations/:organizationId/ai-keys", actor: "owner", expect: "denied",
+    request: () => ({ path: `/organizations/${gardenB}/ai-keys` }),
+  },
+  {
     route: "GET /api/v1/organizations/:organizationId/shared-artifacts", actor: "owner", expect: "denied", organizationByHeader: true,
     request: () => ({ path: `/organizations/${gardenB}/shared-artifacts` }),
   },
@@ -154,6 +159,14 @@ const tenantRoutes = [
   {
     route: "POST /api/v1/organizations/:organizationId/retention-policy/preview", actor: "owner", expect: "denied",
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/retention-policy/preview`, key, body: { data_type: "conversation", days: 30 } }),
+  },
+  {
+    route: "PUT /api/v1/organizations/:organizationId/ai-keys/:provider", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic`, method: "PUT", body: { password: resources.actorPassword, api_key: "synthetic-replacement-key", expected_credential_id: resources.aiKeyId } }),
+  },
+  {
+    route: "POST /api/v1/organizations/:organizationId/ai-keys/:provider/recheck", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic/recheck`, body: { expected_credential_id: resources.aiKeyId } }),
   },
   {
     route: "PATCH /api/v1/organizations/:organizationId/retention-policy", actor: "owner", expect: "denied",
@@ -248,6 +261,10 @@ const tenantRoutes = [
     request: (resources, key) => ({ path: `/invitations/${resources.resendInvitationId}`, key }),
   },
   {
+    route: "POST /api/v1/organizations/:organizationId/ai-keys/:provider/deletion", actor: "owner", expect: "denied", consumesSharedResource: true,
+    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic/deletion`, body: { password: resources.actorPassword, expected_credential_id: resources.aiKeyId } }),
+  },
+  {
     route: "DELETE /api/v1/organizations/:organizationId/members/:membershipId", actor: "owner", expect: "denied", consumesSharedResource: true,
     request: (resources, key) => ({ path: `/organizations/${gardenB}/members/${resources.memberMembershipId}`, body: { operationId: `operation-${key}` } }),
   },
@@ -319,6 +336,7 @@ async function createFixture(t, extendApp) {
       featureManifest: publishFeatures(["mail"]),
       aiAcceptance: { features: { mail: mailAcceptance } },
       invitations: { deliverInvitation: async (delivery) => invitationDeliveries.push(delivery) },
+      aiKeys: { fetchProvider: async () => providerReplies.anthropicConfirmed() },
     },
   );
   extendApp?.(app);
@@ -329,8 +347,10 @@ async function createFixture(t, extendApp) {
     AUTH_TRUSTED_ORIGIN: "http://localhost:5173",
     DB: database,
     FILES: bucket,
+    AI_KEY_ENCRYPTION_KEY_V1: randomEncryptionKey(),
     ...syntheticR2Bindings,
   };
+  const password = `tenant-isolation-password-${crypto.randomUUID()}`;
   async function call(path, { method, body, cookie, key, headers: extraHeaders = {} } = {}) {
     const headers = new Headers({ "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
     headers.set("origin", origin);
@@ -344,7 +364,6 @@ async function createFixture(t, extendApp) {
     }), undefined, bindings);
   }
   async function register(email, name) {
-    const password = `tenant-isolation-password-${crypto.randomUUID()}`;
     assert.equal((await call("/api/auth/sign-up/email", { body: { name, email, password, consents } })).status, 202);
     const token = new URL(verificationDeliveries.at(-1).verificationUrl).searchParams.get("token");
     assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
@@ -356,7 +375,7 @@ async function createFixture(t, extendApp) {
     await externalAiConsentStatement(database, user.id).run();
     return { userId: user.id, cookie, email, name };
   }
-  return { app, database, bucket, call, register, invitationDeliveries };
+  return { app, database, bucket, call, register, invitationDeliveries, password };
 }
 
 async function createGarden(database, organizationId, ownerUserId) {
@@ -476,13 +495,18 @@ async function seedGardens(fixture) {
     cookie: ownerB.cookie, key: "seed-export-create-0001", body: { organization_id: gardenB, scope: "organization_management", format: "json" },
   }), 202, "園B の書き出し")).id;
 
+  const aiKeyId = (await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-keys/anthropic`, {
+    cookie: ownerB.cookie, method: "PUT",
+    body: { password: fixture.password, api_key: "synthetic-garden-b-key", expected_credential_id: null },
+  }), 200, "園B の API キー")).credential_id;
+
   const resources = {
-    ...base, ...documents, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
+    ...base, ...documents, aiKeyId, actorPassword: fixture.password, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
     resendInvitationId: resendInvitation.id, acceptInvitationId: acceptInvitation.id, acceptInvitationToken,
   };
   const gardenBValues = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
   const gardenBIds = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, fileId, pendingFileId, memberMembershipId,
-    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId];
+    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId, aiKeyId];
   return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, gardenBValues, gardenBIds };
 }
 
@@ -578,9 +602,11 @@ function formatProblems(problems) {
   return problems.map((problem) => `${problem.route}（${problem.call}、園ヘッダー ${problem.headerOrganization}、冪等キー ${problem.idempotencyKey ?? "なし"}）: ${reasons[problem.kind]}: ${problem.detail}`).join("\n");
 }
 
-async function currentDraftRevision(fixture, seed) {
+async function currentResources(fixture, seed) {
   const draft = await expectJson(await fixture.call(`${apiPrefix}/drafts/${seed.resources.draftId}`, { cookie: seed.actors.owner.cookie, headers: orgHeader(gardenB) }), 200, "園B の下書きの現在の版");
-  return { ...seed.resources, draftRevision: draft.revision };
+  const aiKeys = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-keys`, { cookie: seed.actors.owner.cookie }), 200, "園B の API キーの状態");
+  const aiKeyId = aiKeys.providers.find(({ provider }) => provider === "anthropic").credential_id;
+  return { ...seed.resources, draftRevision: draft.revision, aiKeyId };
 }
 
 async function control(fixture, seed, entry, resources, key) {
@@ -662,7 +688,7 @@ test("T-TENANT-01 園A の本人が園B の ID を差し込んでも、全ルー
 
   const leftProblems = [];
   for (const [index, entry] of routes.entries()) {
-    const resources = await currentDraftRevision(fixture, seed);
+    const resources = await currentResources(fixture, seed);
     leftProblems.push(...await attack(fixture, seed, entry, resources, seed.actorA.cookie, rowKey("attack-left-key", index)));
     if (JSON.stringify(entry.request(resources, "same")) !== JSON.stringify(entry.request(leaverOwned, "same"))) {
       leftProblems.push(...await attack(fixture, seed, entry, leaverOwned, seed.actorA.cookie, rowKey("attack-own-key", index)));

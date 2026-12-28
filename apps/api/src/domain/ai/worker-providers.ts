@@ -13,13 +13,22 @@ import {
   parseNurieInput,
   parseSeisakuInput,
   parseYourokuInput,
+  type AiKeyProvider,
   type Core6FeatureId,
 } from "@minori/contracts";
 
+import { ProviderApiKey } from "../ai-keys/encryption.js";
 import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js";
-import { createGeminiImageAdapter, isUsableGeminiApiKey, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
-import type { ProviderAdapter, ProviderCapability } from "./provider.js";
+import { claudeMaxCost, claudeMeteredCost, isClaudeModelId, type ProviderFxRate } from "./claude-models.js";
+import { createClaudeTextAdapter } from "./claude-text-adapter.js";
+import { GEKI_MAX_OUTPUT_TOKENS } from "./geki-run.js";
+import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
+import { MAIL_REPLY_MAX_OUTPUT_TOKENS } from "./mail-run.js";
+import type { ProviderAdapter, ProviderCapability, ProviderTokenUsage } from "./provider.js";
+import { isWorkerProviderId, type WORKER_PROVIDER_KEYS, type WorkerProviderId } from "./provider-keys.js";
+import { SEISAKU_MAX_OUTPUT_TOKENS } from "./seisaku-run.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
+import { YOUROKU_MAX_OUTPUT_TOKENS } from "./youroku-run.js";
 
 export interface WorkerFeatureCharge {
   readonly modelId: string;
@@ -34,7 +43,7 @@ const IMAGE_CHARGE: WorkerFeatureCharge = {
 };
 
 type WorkerFeature = { readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean } & (
-  | { readonly capability: "text"; readonly syntheticOutput: unknown }
+  | { readonly capability: "text"; readonly maxOutputTokens: number; readonly syntheticOutput: unknown }
   | { readonly capability: "image"; readonly charge: WorkerFeatureCharge }
 );
 
@@ -42,21 +51,25 @@ export const WORKER_FEATURES = {
   mail: {
     capability: "text",
     validateInput: (input) => parseMailInput(input).kind === "accepted",
+    maxOutputTokens: MAIL_REPLY_MAX_OUTPUT_TOKENS,
     syntheticOutput: MAIL_REPLY_FIXTURES[0].draft,
   },
   seisaku: {
     capability: "text",
     validateInput: (input) => parseSeisakuInput(input).kind === "accepted",
+    maxOutputTokens: SEISAKU_MAX_OUTPUT_TOKENS,
     syntheticOutput: SEISAKU_FIXTURES[0].draft,
   },
   youroku: {
     capability: "text",
     validateInput: (input) => parseYourokuInput(input).kind === "accepted",
+    maxOutputTokens: YOUROKU_MAX_OUTPUT_TOKENS,
     syntheticOutput: YOUROKU_FIXTURES[0].draft,
   },
   geki: {
     capability: "text",
     validateInput: (input) => parseGekiInput(input).kind === "accepted",
+    maxOutputTokens: GEKI_MAX_OUTPUT_TOKENS,
     syntheticOutput: GEKI_FIXTURES[0].draft,
   },
   nurie: {
@@ -97,31 +110,43 @@ export interface WorkerProviderTarget {
 
 export interface WorkerProviderEnvironment {
   readonly appEnvironment: string;
-  readonly geminiApiKey: string | undefined;
   readonly imageStorage: boolean;
 }
 
-export interface WorkerProvider {
-  readonly createAdapter: (target: WorkerProviderTarget) => ProviderAdapter;
-  readonly quote: (target: WorkerProviderTarget) => ProviderCostQuote;
+export interface ProviderPricing {
+  readonly maxCost: ProviderCostQuote;
+  readonly meteredCost?: (usage: ProviderTokenUsage) => ProviderCostQuote;
 }
 
-type WorkerProvidersByCapability = Partial<Record<ProviderCapability, WorkerProvider>>;
+interface PricedProvider {
+  readonly pricing: (target: WorkerProviderTarget) => ProviderPricing | null;
+}
 
-interface WorkerProviderDefinition {
+interface KeylessWorkerProvider extends PricedProvider {
+  readonly keyProvider: null;
+  readonly createAdapter: (target: WorkerProviderTarget) => ProviderAdapter;
+}
+
+interface KeyedWorkerProvider<Key extends AiKeyProvider = AiKeyProvider> extends PricedProvider {
+  readonly keyProvider: Key;
+  readonly createAdapter: (target: WorkerProviderTarget, apiKey: ProviderApiKey) => ProviderAdapter;
+}
+
+export type WorkerProvider = KeylessWorkerProvider | KeyedWorkerProvider;
+
+type WorkerProviderFor<Key extends AiKeyProvider | null> = Key extends AiKeyProvider ? KeyedWorkerProvider<Key> : KeylessWorkerProvider;
+
+interface WorkerProviderDefinition<Provider extends WorkerProvider = WorkerProvider> {
   readonly appEnvironments: readonly string[];
-  readonly configure: (environment: WorkerProviderEnvironment) => WorkerProvidersByCapability;
+  readonly configure: (environment: WorkerProviderEnvironment) => Partial<Record<ProviderCapability, Provider>>;
 }
 
 const GEMINI_IMAGE_TIMEOUT_MS = 90_000;
+const CLAUDE_TEXT_TIMEOUT_MS = 100_000;
 const SYNTHETIC_TEXT_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set(["text"]);
 
-function geminiImageProvider(apiKey: string, send: GeminiImageAdapterOptions["fetch"], quote: WorkerProvider["quote"]): WorkerProvider {
-  return {
-    createAdapter: ({ providerId, modelId }) =>
-      createGeminiImageAdapter({ providerId, apiKey, modelId, fetch: send, timeoutMs: GEMINI_IMAGE_TIMEOUT_MS }),
-    quote,
-  };
+function geminiImageAdapter({ providerId, modelId }: WorkerProviderTarget, apiKey: ProviderApiKey, send: GeminiImageAdapterOptions["fetch"]): ProviderAdapter {
+  return createGeminiImageAdapter({ providerId, apiKey, modelId, fetch: send, timeoutMs: GEMINI_IMAGE_TIMEOUT_MS });
 }
 
 function syntheticQuote({ providerId, modelId }: WorkerProviderTarget): ProviderCostQuote {
@@ -152,7 +177,8 @@ function geminiImageMaxQuote({ providerId, modelId }: WorkerProviderTarget): Pro
   });
 }
 
-const SYNTHETIC_TEXT: WorkerProvider = {
+const SYNTHETIC_TEXT: KeylessWorkerProvider = {
+  keyProvider: null,
   createAdapter: ({ featureId, providerId, modelId }) => ({
     id: providerId,
     modelId,
@@ -168,11 +194,36 @@ const SYNTHETIC_TEXT: WorkerProvider = {
       };
     },
   }),
-  quote: syntheticQuote,
+  pricing: (target) => ({ maxCost: syntheticQuote(target) }),
 };
 
-const SYNTHETIC_GEMINI_API_KEY = "synthetic";
-const SYNTHETIC_IMAGE = geminiImageProvider(SYNTHETIC_GEMINI_API_KEY, syntheticGeminiImageFetch, syntheticQuote);
+const SYNTHETIC_API_KEY = new ProviderApiKey("synthetic");
+const SYNTHETIC_IMAGE: KeylessWorkerProvider = {
+  keyProvider: null,
+  createAdapter: (target) => geminiImageAdapter(target, SYNTHETIC_API_KEY, syntheticGeminiImageFetch),
+  pricing: (target) => ({ maxCost: syntheticQuote(target) }),
+};
+
+const GEMINI_IMAGE: KeyedWorkerProvider<"google"> = {
+  keyProvider: "google",
+  createAdapter: (target, apiKey) => geminiImageAdapter(target, apiKey, (url, init) => fetch(url, init)),
+  pricing: (target) => ({ maxCost: geminiImageMaxQuote(target) }),
+};
+
+const PROVISIONAL_FX: ProviderFxRate = IMAGE_GENERATION_PROVISIONAL_FX;
+
+const CLAUDE_TEXT: KeyedWorkerProvider<"anthropic"> = {
+  keyProvider: "anthropic",
+  createAdapter: ({ modelId }, apiKey) => createClaudeTextAdapter({ apiKey, modelId, fetch: (url, init) => fetch(url, init), timeoutMs: CLAUDE_TEXT_TIMEOUT_MS }),
+  pricing: ({ featureId, modelId }) => {
+    const feature: WorkerFeature = WORKER_FEATURES[featureId];
+    if (feature.capability !== "text" || !isClaudeModelId(modelId)) return null;
+    return {
+      maxCost: claudeMaxCost(modelId, PROVISIONAL_FX, feature.maxOutputTokens),
+      meteredCost: (usage) => claudeMeteredCost(modelId, PROVISIONAL_FX, usage),
+    };
+  },
+};
 
 export const SYNTHETIC_PROVIDER_ID = "synthetic";
 
@@ -204,27 +255,29 @@ export function syntheticWorkerFeatureSettings(featureId: WorkerFeatureId): Synt
   };
 }
 
-const WORKER_PROVIDERS: ReadonlyMap<string, WorkerProviderDefinition> = new Map([
-  [SYNTHETIC_PROVIDER_ID, {
+const WORKER_PROVIDERS: { readonly [Id in WorkerProviderId]: WorkerProviderDefinition<WorkerProviderFor<(typeof WORKER_PROVIDER_KEYS)[Id]>> } = {
+  synthetic: {
     appEnvironments: ["development"],
     configure: ({ imageStorage }) => (imageStorage ? { text: SYNTHETIC_TEXT, image: SYNTHETIC_IMAGE } : { text: SYNTHETIC_TEXT }),
-  }],
-  ["gemini", {
+  },
+  claude: {
     appEnvironments: ["development"],
-    configure: ({ geminiApiKey, imageStorage }) =>
-      imageStorage && isUsableGeminiApiKey(geminiApiKey)
-        ? { image: geminiImageProvider(geminiApiKey, (url, init) => fetch(url, init), geminiImageMaxQuote) }
-        : {},
-  }],
-]);
+    configure: () => ({ text: CLAUDE_TEXT }),
+  },
+  gemini: {
+    appEnvironments: ["development"],
+    configure: ({ imageStorage }) => (imageStorage ? { image: GEMINI_IMAGE } : {}),
+  },
+};
 
 export type WorkerProviderResolver = (providerId: unknown, featureId: WorkerFeatureId) => WorkerProvider | undefined;
 
 export function createWorkerProviderResolver(environment: WorkerProviderEnvironment): WorkerProviderResolver {
-  const configured = new Map<string, WorkerProvidersByCapability>();
-  for (const [providerId, definition] of WORKER_PROVIDERS) {
-    if (definition.appEnvironments.includes(environment.appEnvironment)) configured.set(providerId, definition.configure(environment));
-  }
-  return (providerId, featureId) =>
-    typeof providerId === "string" ? configured.get(providerId)?.[WORKER_FEATURES[featureId].capability] : undefined;
+  return (providerId, featureId) => {
+    if (!isWorkerProviderId(providerId)) return undefined;
+    const definition: WorkerProviderDefinition = WORKER_PROVIDERS[providerId];
+    return definition.appEnvironments.includes(environment.appEnvironment)
+      ? definition.configure(environment)[WORKER_FEATURES[featureId].capability]
+      : undefined;
+  };
 }

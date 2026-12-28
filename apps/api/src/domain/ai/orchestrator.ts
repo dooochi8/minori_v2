@@ -193,6 +193,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
           attemptNumber,
           input: input.input,
           maxOutputTokens: input.limits.maxOutputTokens,
+          outputSchema: null,
         }),
       );
     } catch {

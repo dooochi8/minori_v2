@@ -1,3 +1,5 @@
+import { readBoundedBytes } from "../platform/bounded-bytes.js";
+
 export type RequestBody =
   | { readonly kind: "absent" }
   | { readonly kind: "json"; readonly value: unknown };
@@ -11,32 +13,10 @@ export async function readBoundedBody(request: Request, maxBytes: number): Promi
   }
   if (request.body === null) return { kind: "absent" };
 
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let receivedBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      receivedBytes += value.byteLength;
-      if (receivedBytes > maxBytes) {
-        void reader.cancel("AUTH_BODY_TOO_LARGE").catch(() => undefined);
-        throw new Error("AUTH_BODY_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
+  const bytes = await readBoundedBytes(request.body, { maxBytes });
+  if (bytes === null) throw new Error("AUTH_BODY_TOO_LARGE");
+  if (bytes.byteLength === 0) return { kind: "absent" };
 
-  if (receivedBytes === 0) return { kind: "absent" };
-
-  const bytes = new Uint8Array(receivedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
   try {
     const text = STRICT_UTF8.decode(bytes);
     return { kind: "json", value: JSON.parse(text) as unknown };

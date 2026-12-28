@@ -11,6 +11,9 @@ import { IMAGE_GENERATION_POLICY, IMAGE_GENERATION_PROVISIONAL_FX, imageGenerati
 import { createApp } from "../../dist/index.js";
 import { runLocalAiDispatchWorker } from "../../dist/domain/ai/dispatch-worker.js";
 import { createGeminiImageAdapter } from "../../dist/domain/ai/gemini-image-adapter.js";
+import { randomEncryptionKey } from "./ai-keys-fixture.mjs";
+import { insertOrganizationAiKey } from "./organization-ai-key.mjs";
+import { ProviderApiKey } from "../../dist/domain/ai-keys/encryption.js";
 import { syntheticPng, geminiImageResponse } from "../../../../tests/fixtures/gemini-image.mjs";
 import { nextSourceAddress } from "./source-address.mjs";
 
@@ -54,7 +57,7 @@ const app = createApp({ sendVerificationEmail: async (delivery) => { verificatio
 let providerCalls = 0;
 const png = syntheticPng();
 const provider = createGeminiImageAdapter({
-  apiKey: "local-synthetic-key", modelId: IMAGE_GENERATION_POLICY.modelId, timeoutMs: 10_000,
+  apiKey: new ProviderApiKey("local-synthetic-key"), modelId: IMAGE_GENERATION_POLICY.modelId, timeoutMs: 10_000,
   fetch: async (_url, init) => {
     providerCalls += 1;
     assert.equal(JSON.parse(init.body).generationConfig.maxOutputTokens, IMAGE_GENERATION_POLICY.maxOutputTokens);
@@ -115,7 +118,7 @@ function dispatchBatch() {
 const bindings = {
   APP_ENV: "development", AUTH_EMAIL_DELIVERY: "unavailable",
   AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID(), AUTH_TRUSTED_ORIGIN: origin,
-  DB: database, FILES: bucket,
+  DB: database, FILES: bucket, AI_KEY_ENCRYPTION_KEY_V1: randomEncryptionKey(),
 };
 async function call(url, { method, body, cookie, headers: extra = {} } = {}) {
   const headers = new Headers(extra);
@@ -152,6 +155,9 @@ const member = await addUser("member@example.test", "プレビュー職員🌱")
 await join(owner, "preview-garden", "あおば保育園（テスト）", "owner");
 await join(member, "preview-garden", "あおば保育園（テスト）", "member");
 await join(owner, "empty-garden", "さくら保育園（テスト）", "owner");
+for (const organizationId of ["preview-garden", "empty-garden"]) {
+  await insertOrganizationAiKey(database, bindings, { organizationId, apiKey: "local-synthetic-key" });
+}
 
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const server = createServer(async (request, response) => {

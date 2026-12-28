@@ -47,6 +47,8 @@ async function createFixture(t) {
     "0030_organization-feature-suspensions.sql",
     "0033_account-deletion.sql",
     "0036_organization-quota-grants.sql",
+    "0039_organization-ai-credentials.sql",
+    "0040_ai-key-permission-check.sql",
   ]) {
     const migration = await readFile(new URL(`../../../packages/db/drizzle/${file}`, import.meta.url), "utf8");
     for (const statement of migration.split("--> statement-breakpoint")) {
