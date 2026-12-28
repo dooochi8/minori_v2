@@ -201,6 +201,27 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
 2. 毎時の定期処理 `ai_keys.reencrypt` が、古い版の行を1回に10件まで暗号化し直す（Workers の無料プランは1起動の D1 クエリが50件まで。[06](requirements/v0.7/06-security-privacy.md)）。ログの `{"event":"ai_keys.reencrypt","reencrypted":…,"undecryptable":…,"remaining":…}` で `remaining` が 0 になるのを待つ。
 3. `remaining` が 0 になってから、D1 の Time Travel の範囲（無料プランは7日）が過ぎたら、古い版を `pnpm --filter @minori/api exec wrangler secret delete AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development` で消す。先に消すと、復旧で戻した行を復号できない。
 
+**鍵が漏れたか、その疑いがあるとき**は、上の入れ替えをしない。鍵を替えるだけでは、漏れたキーを守れない（[ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)）。規約の第11条は、漏えいを知ったら園へすみやかに知らせると約束している。次の順は手順だけで、演習はまだしていない。
+
+1. 止める：`secret list` に出る `AI_KEY_ENCRYPTION_KEY_` で始まる名前を、`secret delete` ですべて消す。キーの登録と AI の受付は503で止まり、送信前の実行は失敗になる。
+2. 知らせる相手を控える：
+
+   ```bash
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT DISTINCT o.name, c.provider FROM organization_ai_credentials c JOIN organization o ON o.id = c.organization_id ORDER BY o.name, c.provider"
+   ```
+
+3. 出た園の園長すべてに、事業者の画面でそのキーを無効にするよう知らせる。連絡先と園の名前を Git・Linear・チャットに書かない。
+4. 登録済みの行をすべて消し、0件になったことを読み戻す：
+
+   ```bash
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --command "DELETE FROM organization_ai_credentials"
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT count(*) AS remaining FROM organization_ai_credentials"
+   ```
+
+5. まだ使っていない版の番号で新しい鍵を足す（上の入れ替えの手順1のコマンド）。登録が開くので、園に新しいキーを登録してもらう。
+
+本番では、上の設定の置き換えに加えて `minori-v2-dev` を `minori-v2-prod` に替える。
+
 次のときは、`ai_keys.reencrypt` が失敗として `scheduled_run` の `failed_tasks` に入る。どれも運営側の障害なので、園のキーを「要確認」にはしない。
 
 - 古い版の行、または今の版で最も古い行（毎時1件だけ開いてみる）を復号できない。Secret の上書きはここで分かる。今の版の行を開けない間は、残っている古い版の行を暗号化し直さず、毎時失敗を出し続ける。

@@ -13,7 +13,7 @@ const { createElement } = await import("../apps/client/node_modules/react/index.
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { MemoryRouter, Route, Routes } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { default: Legal, meta } = await import("../apps/client/dist/types/app/routes/legal.js");
-const { CONSENT_DOCUMENTS, DEFAULT_COST_LINES, ROLE_LABELS, SHARE_VISIBILITY_LABELS } = await import("../packages/contracts/dist/index.js");
+const { CONSENT_DOCUMENTS, COST_LINE_MAX_JPY, COST_LINE_MIN_JPY, DEFAULT_COST_LINES, ROLE_LABELS, SHARE_VISIBILITY_LABELS } = await import("../packages/contracts/dist/index.js");
 
 function render(path) {
   return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [path] },
@@ -78,9 +78,16 @@ test("AI の契約者と料金の請求先は園で、預かるキーの扱い�
   const privacy = text(render(CONSENT_DOCUMENTS.privacy.path));
   const promised = [
     [terms, "園が契約した AI 事業者の料金がかかり、その事業者から園に請求されます（第11条）"],
-    [terms, "に達するか、次の1枚で超えるときは、新しい画像の作成を止めます"],
-    [terms, `はじめは${DEFAULT_COST_LINES.stop_jpy.toLocaleString("ja-JP")}円で、${ROLE_LABELS.owner}が変えられます`],
-    [terms, "文章の作成は止めません"],
+    [terms, "に達するか、次の画像1枚で超えるときは、新しい画像の作成を止めます"],
+    [terms, `はじめは${DEFAULT_COST_LINES.stop_jpy.toLocaleString("ja-JP")}円で、${ROLE_LABELS.owner}が${COST_LINE_MIN_JPY}円から${COST_LINE_MAX_JPY.toLocaleString("ja-JP")}円までの範囲で変えられます`],
+    [terms, "この額を理由に文章の作成は止めません"],
+    [terms, "使い切った枠では、文章も画像も新しく作れなくなります"],
+    [terms, "運営者は、AI の料金を園や利用者から受け取りません"],
+    [terms, "事業者がキーを受け付けなくなった園では"],
+    [terms, "人が読むことがあるため"],
+    [terms, "AI の機能の提供と、キーが使えるかの確認のためだけに使います"],
+    [terms, "送った後の作成は最後まで進み、料金がかかることがあります"],
+    [terms, "預かった API キーは、終了のときに削除します"],
     [terms, "請求額がこの額に収まることは保証しません"],
     [terms, `キーの登録・差し替え・削除ができるのは${ROLE_LABELS.owner}だけです`],
     [terms, "新しい作成はすぐにできなくなり、削除は取り消せません"],
@@ -88,7 +95,12 @@ test("AI の契約者と料金の請求先は園で、預かるキーの扱い�
     [terms, "API キーは除きます（第11条）"],
     [privacy, "AI 事業者（Google と Anthropic）と契約するのは園です"],
     [privacy, "園の契約の条件までは確かめられません"],
-    [privacy, "Google には、入力と生成物を記録に残さない指定を付けて送ります"],
+    [privacy, "知らせる額、画像を止める額"],
+    [privacy, "Google のキーが有料だと園が申告した日時"],
+    [privacy, "Google へは、契約者が見る利用の記録に、入力と生成物を保存しない指定を付けて送ります"],
+    [privacy, "保持することまで止めるとは限りません"],
+    [privacy, `登録したキーそのものは、${ROLE_LABELS.owner}にも見せません`],
+    [privacy, "暗号化したものは、その後もデータベースの履歴に最長7日残ります"],
     [privacy, "差し替えるか削除するまで"],
     [privacy, "API キーはすぐに削除し、取り消せません"],
     [privacy, "鍵を管理する運営者は、仕組みの上ではキーを読める立場にあります"],
@@ -132,6 +144,7 @@ test("表は見出しの列と行を持ち、行の見出しは最初の列で�
   assert.equal(tables.length, 2);
   assert.deepEqual([...html.matchAll(/<div class="legal-table" role="region" aria-label="([^"]+)" tabindex="0">/gu)].map(([, label]) => label), ["外部の事業者に送る情報", "保存する期間"]);
   assert.match(tables[0], /<th scope="col">事業者<\/th><th scope="col">送る情報<\/th><th scope="col">目的<\/th>/u);
+  assert.match(tables[0], /<th scope="row">Google LLC（Gemini API）<\/th><td data-label="送る情報">AI への入力と、作成の指示、園の API キー<\/td><td data-label="目的">画像の作成、キーの確認<\/td>/u);
   assert.match(tables[0], /<th scope="row">Anthropic, PBC（Claude API）<\/th><td data-label="送る情報">AI への入力と、作成の指示、園の API キー<\/td><td data-label="目的">文章の作成、キーの確認<\/td>/u);
   assert.match(tables[1], /<th scope="row">端末に残る未送信の入力<\/th><td data-label="期間">最長7日<\/td>/u);
 });

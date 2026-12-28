@@ -177,6 +177,7 @@
    - 園が契約した事業者へ運営者が入力を送るとき、個人情報の委託・第三者提供・外国の事業者への提供のどれに当たるか。園と運営者のどちらが何を説明し、同意を取るか。
    - 預かった API キーが漏れて園に料金がかかったとき、運営者の責任の上限（規約第16条の1万円）で足りるか。
    - 園の見積もりの額と実際の請求額が違ったときの扱い（規約第10条）。
+   - 園が自分のキーを運営者に預けて使わせることが、Anthropic と Google の利用規約で認められるか（規約第11条は、園に事業者の規約を守るよう求めている）。両社の規約はまだ確かめていない。
    - 園と運営者の間に、規約とは別の契約（個人情報の取り扱いの委託など）が要るか。
 2. 施行日（外部ベータの開始日）を決め、利用規約とプライバシーポリシーの版を上げる作業を作業スレッドに頼む。
 3. 本番で一度ログインし、再同意の画面が1回だけ出ることを見る。
@@ -204,13 +205,14 @@
 
 ### BR-63
 
-1. HIRANO-769・HIRANO-610・HIRANO-656・HIRANO-625 と 4章が済んでから、[TestFlight の外部配布](testflight-external.md)の「Build の種別」どおり Release 構成で Archive し、Distribute App → App Store Connect で upload する。
-2. App Store Connect の TestFlight タブで処理済みになり、輸出コンプライアンスの質問が出ないことを見る。
-3. build 番号を HIRANO-732 に書き、`ios-<版>-<build番号>` のタグを [リリースとロールバック](release.md)の手順で打つ。
+1. iPhone・iPad のアプリに API キーの登録欄を残すかを本人が決め、build と審査メモを合わせる（[TestFlight の外部配布](testflight-external.md)の「アプリ内の API キーの登録と審査の決まり」）。
+2. HIRANO-769・HIRANO-610・HIRANO-656・HIRANO-625 と 4章が済んでから、[TestFlight の外部配布](testflight-external.md)の「Build の種別」どおり Release 構成で Archive し、Distribute App → App Store Connect で upload する。
+3. App Store Connect の TestFlight タブで処理済みになり、輸出コンプライアンスの質問が出ないことを見る。
+4. build 番号を HIRANO-732 に書き、`ios-<版>-<build番号>` のタグを [リリースとロールバック](release.md)の手順で打つ。
 
 ### BR-64
 
-1. HIRANO-625 の後に行う（手順4の招待メールは、それまで職員用のアドレスに届かない）。
+1. HIRANO-625（それまで手順4の招待メールが職員用のアドレスに届かない）、[リリースとロールバック](release.md)の「園の API キーの登録を開く」、HIRANO-610（それまで手順6のキーを登録できず、手順7の成果物も作れない）の後に行う。
 2. [TestFlight の外部配布](testflight-external.md)の「審査用のデモ環境を作る」手順1〜8を本番で行う。
 3. パスワードは App Store Connect にだけ入れ、作ったことを HIRANO-732 に書く。
 
