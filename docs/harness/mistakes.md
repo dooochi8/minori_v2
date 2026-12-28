@@ -396,6 +396,7 @@
 | 2026-12-28 | HIRANO-797 | lenient-cli-args | harness-check の --baseline の値を忘れると、理由ではなく TypeError のスタックを出した（Opus のレビュー）。値がない・空なら理由を出して終了コード 1 にし、試験を足した | 文章のみ: harness-check は値の数が違うモードを自前で読む単体のファイルで、引数の読み方を一律に検査できない。新しい CLI は node:util の parseArgs を strict で使う |
 | 2026-12-28 | HIRANO-797 | untested-branch | 文書に書いた「--self-test は baseline を読まない」「壊れた baseline を書き換えない」と、正しい baseline を拒まないこと（空、adopted なし、件数 0）に試験がなく、変異を入れても通った（Opus の2回のレビュー）。全モードの試験と受け入れる側の試験を足し、変異で落ちることを確かめた | ルール化待ち HIRANO-717 |
 | 2026-12-28 | HIRANO-797 | allowance-kind-mismatch | 設定から "baseline": "text" を外すと、残った本文の記録と件数の比較が常に偽になり、違反を足しても合格した（Opus の2回目のレビュー）。本文の記録は合計を上限にして比べる | 一回限り |
+| 2026-12-28 | HIRANO-822 | hydration-rewrites-cleared-state | drive が `/` を開いた直後に起動演出の印を sessionStorage から消すと、まだ起動していなかった画面の JS が印を書き直し、再読み込み後の演出が出ないことがあった（main の CI で1回落ち、手元で同じ失敗を再現）。アプリの JS がない画像の文書で消してから開く openAsNewLaunch にまとめ、消してから開くまでを空けると直す前は落ち、直した後は通ることを確かめた | 記録 |
 
 ## 集計できていない範囲
 
