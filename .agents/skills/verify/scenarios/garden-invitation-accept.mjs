@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { gardenStatusAfterLoad, invitationHistoryRow, openMembers, sendInvitation } from "./support/invitations.mjs";
+import { gardenStatusAfterLoad, invitationHistoryRow, joinedMessage, openMembers, sendInvitation } from "./support/invitations.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation", "home"];
@@ -40,10 +40,10 @@ export default async function gardenInvitationAccept({ page, run, step, login, s
   await page.getByRole("button", { name: "招待を受け入れる", exact: true }).click();
   const acceptanceStatus = (await acceptance).status();
   expect(acceptanceStatus >= 200 && acceptanceStatus < 300, `受け入れAPIは2xxのはず: ${acceptanceStatus}`);
-  await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
+  await joinedMessage(page, owner.garden.name).waitFor();
   const after = await gardenStatusAfterLoad(page);
   expect(after === null, `受け入れた直後に園の札が残った: ${after}`);
-  await step("invitation › ボタン「招待を受け入れる」→ 受け入れ完了、園の札が消える", { screen: "invitation" });
+  await step("invitation › ボタン「招待を受け入れる」→ 「招待元の園」に参加しました、園の札が消える", { screen: "invitation" });
 
   await page.getByRole("link", { name: "ホームを開く", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");

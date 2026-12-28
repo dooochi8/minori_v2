@@ -225,7 +225,7 @@ export function useManagement(options: UseManagementOptions) {
 export type InvitationAcceptanceState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
-  | Readonly<{ kind: "accepted"; replayed: boolean }>
+  | Readonly<{ kind: "accepted"; organizationId: string | null; replayed: boolean }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" | "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
 
@@ -273,7 +273,7 @@ export function useInvitationAcceptance(
     void promise.then((result) => {
       if (attemptRef.current !== attempt) return;
       if (result.kind === "ok") {
-        setState({ kind: "accepted", replayed: result.replayed === true });
+        setState({ kind: "accepted", organizationId: result.organizationId, replayed: result.replayed === true });
         membershipConfirmed.current?.();
       } else if (result.kind === "unauthorized") {
         setState({ kind: "unauthorized" });
