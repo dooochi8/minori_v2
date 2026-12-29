@@ -83,6 +83,10 @@ test("同じ意味の別の書き方でも止める", () => {
     [[...MANY, "expect(Math.min(...a) < Math.min(...b), \"遅い\");"], "Math.min(...a) < Math.min(...b)"],
     [[...MANY, "expect(a.every((ms, index) => ms < b[index]), \"遅い\");"], "ms < b[index]"],
     [[...MANY, "expect(a.toSorted((x, y) => x - y)[0] < b.toSorted((x, y) => x - y)[0], \"遅い\");"], "a.toSorted((x, y) => x - y)[0] < b.toSorted((x, y) => x - y)[0]"],
+    [[...MANY, "const min = (runs) => Math.min(...runs);", "expect(min(a) < min(b), \"遅い\");"], "min(a) < min(b)"],
+    [[...MANY, "const least = (runs) => runs.reduce((best, run) => (run < best ? run : best));", "expect(least(a) < least(b), \"遅い\");"], "least(a) < least(b)"],
+    [["const spent = { \"moving\": await open(page, \"A\"), still: await open(page, \"B\") };", "expect(spent.moving < spent.still, \"遅い\");"], "spent.moving < spent.still"],
+    [["const clock = { start: Date.now(), spent() { return Date.now() - this.start; } };", "expect(clock.spent() < await open(page, \"A\"), \"遅い\");"], "clock.spent() < await open(page, \"A\")"],
     [[...MANY, "for (const run of a) expect(run < b[0], \"遅い\");"], "run < b[0]"],
     [["const close = (left, right) => left - right < 50;", "expect(close(await open(page, \"A\"), await open(page, \"B\")), \"差\");"], "left - right"],
     [["const watch = () => { const start = Date.now(); return { elapsed: () => Date.now() - start }; };", "const first = watch();", "const second = watch();", "expect(first.elapsed() < second.elapsed(), \"遅い\");"], "first.elapsed() < second.elapsed()"],
@@ -96,10 +100,16 @@ test("決めた上限との比較、締め切りまでの残り、時刻どう�
   for (const rows of [
     ["const spent = await open(page, \"A\");", "expect(spent < LIMIT_MS && spent >= HOLD_MS - SLACK_MS, `上限を超えた: ${spent}ms`);"],
     [...TWO, "for (const [label, spent, limit] of [[\"A\", a, LOAD_MS], [\"B\", b, SAVE_MS]]) expect(spent <= limit, label);"],
+    [...TWO, "expect([[a, LOAD_MS], [b, SAVE_MS]].every(([spent, limit]) => spent < limit), \"上限\");"],
+    [...TWO, "const limit = a > 1_000 ? SLOW_LIMIT_MS : LIMIT_MS;", "expect(b < limit, \"遅い\");"],
+    [...MANY, "const best = a.reduce((least, run) => (run < least ? run : least));", "expect(best < LIMIT_MS, \"遅い\");"],
+    ["export default async function ({ page }) { rows.map(); rows.filter(); }"],
     [...TWO, "expect(LIMIT_MS - a - b > 0 && a < LIMIT_MS - b, \"合計\");"],
     ["const deadline = Date.now() + 10_000;", "while (Date.now() < deadline) await page.waitForTimeout(Math.max(0, deadline - Date.now()));"],
     ["const sentAt = Date.now();", "const seenAt = Date.now();", "expect(sentAt <= seenAt, \"順番\");"],
     [...MANY, "expect(a.length <= b.length && a.indexOf(0) < b.findIndex((ms) => ms === 0), \"件数\");"],
+    ["const a = [];", "const b = [];", "for (const index of ROUNDS) { a[index] = await open(page, \"A\"); b[index] = await open(page, \"B\"); }", "expect(a.length <= b.length, \"件数\");"],
+    [...TWO, "const label = `${a}ms`;", "const other = `${b}ms`;", "expect(label < other, \"文字の順\");"],
     [...MANY, "const count = (runs) => runs.length;", "expect(count(a) <= count(b), \"件数\");"],
     [...TWO, "const middle = [a, b].toSorted((a, b) => a - b)[1];", "expect(middle < LIMIT_MS, \"遅い\");"],
     ["const [first, spent] = await Promise.all([page.locator(\"a\").boundingBox(), open(page, \"A\")]);", "const [second] = await Promise.all([page.locator(\"b\").boundingBox(), open(page, \"B\")]);", "expect(first.y < second.y, `${spent}`);"],
@@ -107,13 +117,20 @@ test("決めた上限との比較、締め切りまでの残り、時刻どう�
   ]) assert.deepEqual(flagged(...rows), [], rows.join("\n"));
 });
 
-test("名前で追うので、別のファイルの補助関数・Map の set・Object.values・別名で受けた時計・描画の時刻・残り時間どうしは見逃す", () => {
+test("名前で追うので、別のファイルの補助関数・Map の set・Object.values・別名で受けた時計・描画の時刻・Performance の計測・既定値の引数・残り時間どうしは見逃す", () => {
   for (const rows of [
     ["import { timeToOpen } from \"./support/timing.mjs\";", "expect(await timeToOpen(\"A\") < await timeToOpen(\"B\"), \"遅い\");"],
     [...TWO, "const spent = new Map();", "spent.set(\"a\", a);", "spent.set(\"b\", b);", "expect(spent.get(\"a\") < spent.get(\"b\"), \"遅い\");"],
     ["const spent = { x: await open(page, \"A\"), y: await open(page, \"B\") };", "const [first, second] = Object.values(spent);", "expect(first < second, \"遅い\");"],
     ["const { now } = Date;", "const start = now();", "const spent = now() - start;", "expect(spent < await open(page, \"A\"), \"遅い\");"],
     ["let start = 0;", "let spent = 0;", "requestAnimationFrame((frame) => { spent = frame - start; });", "expect(spent < await open(page, \"A\"), \"遅い\");"],
+    ["expect(performance.measure(\"a\").duration < performance.measure(\"b\").duration, \"遅い\");"],
+    ["const since = (start = Date.now()) => Date.now() - start;", "expect(since() < since(), \"遅い\");"],
     [...TWO, "expect(LIMIT_MS - a < LIMIT_MS - b, \"遅い\");"],
   ]) assert.deepEqual(flagged(...rows), [], rows.join("\n"));
+});
+
+test("名前で追うので、時間と同じ名前の別の値の比較と、時間の中から最短を選ぶ繰り返しは誤って止める", () => {
+  assert.deepEqual(flagged("const first = await open(page, \"A\");", "const box = { first: 1 };", "const other = { first: 2 };", "expect(box.first < other.first, \"位置\");"), ["box.first < other.first"]);
+  assert.deepEqual(flagged(...MANY, "let best = a[0];", "for (const run of a) if (run < best) best = run;"), ["run < best"]);
 });

@@ -2,18 +2,19 @@
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { reportScenarioCheck } from "./drive-scenario-check.mjs";
-import { bindingIdentifiers, isAssignmentOperator, isFunctionLike, lineOf, memberName, returnedExpressions, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { COMPARISON_OPERATORS, bindingIdentifiers, isAssignmentOperator, isFunctionLike, isTextLiteral, lineOf, memberName, returnedExpressions, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const CLOCK = "clock";
 const DURATION = "duration";
 const clockReads = /^(?:(?:globalThis|window)\.)?(?:performance|Date)\.now$/u;
+const orderings = new Set([ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken]);
 const contrasts = new Set([
-  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+  ...orderings,
   ts.SyntaxKind.MinusToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.SlashEqualsToken,
 ]);
 const counts = new Set(["length", "size", "indexOf", "lastIndexOf", "findIndex", "findLastIndex"]);
 const elementCallbacks = new Map([["every", 1], ["some", 1], ["map", 1], ["flatMap", 1], ["forEach", 1], ["filter", 1], ["find", 1], ["findLast", 1], ["reduce", 2]]);
-const comparators = new Set(["sort", "toSorted"]);
+const pickers = new Set(["sort", "toSorted", "reduce"]);
 
 function strongest(kinds) {
   if (kinds.includes(DURATION)) return DURATION;
@@ -36,6 +37,7 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const names = new Map();
   const functions = new Map();
+  const methods = new Map();
   const keyed = new Set();
   let changed = true;
 
@@ -58,9 +60,11 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
     return own === null && (name === null || keyed.has(targetName(node.expression))) ? kindOf(node.expression) : own;
   };
 
+  const declared = (callee) => (ts.isIdentifier(callee) ? functions.get(callee.text) : methods.get(memberName(callee)));
+
   const callKind = ({ expression: callee, arguments: passed }) => {
     if (clockReads.test(callee.getText(source))) return CLOCK;
-    if (functions.has(targetName(callee))) return names.get(targetName(callee)) ?? null;
+    if (declared(callee) !== undefined) return names.get(targetName(callee)) ?? null;
     if (memberName(callee) === null) return strongest([callee, ...passed].map(kindOf));
     return counts.has(memberName(callee)) ? null : strongest([callee, callee.expression, ...passed].map(kindOf));
   };
@@ -72,7 +76,11 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
     if (ts.isNewExpression(node) && node.expression.getText(source) === "Date" && !node.arguments?.length) return CLOCK;
     if (ts.isCallExpression(node)) return callKind(node);
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return memberKind(node);
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.MinusToken) return differenceKind(kindOf(node.left), kindOf(node.right));
+    if (ts.isBinaryExpression(node)) {
+      const operator = node.operatorToken.kind;
+      if (orderings.has(operator) || COMPARISON_OPERATORS.has(operator)) return null;
+      if (operator === ts.SyntaxKind.MinusToken) return differenceKind(kindOf(node.left), kindOf(node.right));
+    }
     return strongest(childrenOf(node).map(kindOf));
   };
 
@@ -93,38 +101,40 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
     }
   };
 
-  const markLoop = ({ initializer, expression }) => {
-    const [{ name }] = initializer.declarations;
-    if (ts.isIdentifier(name)) markBinding(name, expression);
-    else for (const row of elementsOf(expression) ?? []) markBinding(name, row);
+  const markEach = (binding, rows) => {
+    if (ts.isIdentifier(binding)) markBinding(binding, rows);
+    else for (const row of elementsOf(rows) ?? []) markBinding(binding, row);
   };
 
   const markCall = (call) => {
     const method = memberName(call.expression);
     if (method === "push" || method === "unshift") mark(targetName(call.expression.expression), strongest(call.arguments.map(kindOf)));
     const [callback] = call.arguments;
-    if (elementCallbacks.has(method) && isFunctionLike(callback)) {
-      for (const { name } of callback.parameters.slice(0, elementCallbacks.get(method))) markBinding(name, call.expression.expression);
+    if (elementCallbacks.has(method) && callback !== undefined && isFunctionLike(callback)) {
+      for (const { name } of callback.parameters.slice(0, elementCallbacks.get(method))) markEach(name, call.expression.expression);
     }
-    const parameters = functions.get(targetName(call.expression))?.parameters ?? [];
+    const parameters = declared(call.expression)?.parameters ?? [];
     for (const [index, argument] of call.arguments.slice(0, parameters.length).entries()) markBinding(parameters[index].name, argument);
   };
 
-  const markFunction = (name, fn) => {
-    functions.set(name, fn);
-    mark(name, kindOf(fn));
+  const markNamed = (table, name, value) => {
+    if (isFunctionLike(value) || ts.isMethodDeclaration(value)) table.set(name, value);
+    mark(name, kindOf(value));
   };
 
+  const propertyName = (name) => (ts.isIdentifier(name) || isTextLiteral(name) ? name.text : null);
+
   const markNode = (node) => {
-    if (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) markFunction(node.name.text, node);
-    else if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer !== undefined && ts.isIdentifier(node.name)) {
-      if (isFunctionLike(node.initializer)) markFunction(node.name.text, node.initializer);
+    if (ts.isFunctionDeclaration(node) && node.name !== undefined) markNamed(functions, node.name.text, node);
+    else if (ts.isMethodDeclaration(node)) markNamed(methods, propertyName(node.name), node);
+    else if (ts.isPropertyAssignment(node)) markNamed(methods, propertyName(node.name), node.initializer);
+    else if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+      if (ts.isIdentifier(node.name)) markNamed(functions, node.name.text, node.initializer);
       else markBinding(node.name, node.initializer);
-    } else if (ts.isVariableDeclaration(node) && node.initializer !== undefined) markBinding(node.name, node.initializer);
-    else if (ts.isBindingElement(node) && node.propertyName !== undefined) {
+    } else if (ts.isBindingElement(node) && node.propertyName !== undefined) {
       for (const identifier of bindingIdentifiers(node.name)) mark(identifier.text, names.get(node.propertyName.text) ?? null);
     } else if (ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind)) markTarget(node.left, kindOf(node.right));
-    else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) markLoop(node);
+    else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) markEach(node.initializer.declarations[0].name, node.expression);
     else if (ts.isCallExpression(node)) markCall(node);
   };
 
@@ -135,7 +145,7 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
 
   const found = [];
   const inspect = (node) => {
-    if (ts.isCallExpression(node) && comparators.has(memberName(node.expression))) {
+    if (ts.isCallExpression(node) && pickers.has(memberName(node.expression))) {
       inspect(node.expression);
       return;
     }
