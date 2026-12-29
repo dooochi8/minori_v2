@@ -152,6 +152,8 @@ test("共通の部品へ渡す見出しと、作成画面の定義に書いた�
 
 test("作成画面の定義から項目名を読めないときは、機能マップから黙って落とさずに失敗する", () => {
   assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { season: { label: SEASON } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`), /app\/definition\.ts から項目名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { age: { label: "年齢" }, season: { label: SEASON } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`), /から項目名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { age: { label: "年齢" } }, copy: { inputHeading: "材料を入力", manualHeading, generateHeading: HEADING, generateButton: "生成", regenerateButton: AGAIN } };`), /から見出し・ボタン名を読めない/u);
   assert.throws(() => extractDefinitionUi("app/definition.ts", "export const app = {};"), /見出し・項目名・ボタン名を読めない/u);
 });
 

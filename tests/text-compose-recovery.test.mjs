@@ -277,10 +277,24 @@ test("geki：受付が分からないときは、同じ依頼として確かめ�
   assert.equal(first.key, again.key);
 }));
 
-test("youroku：ログインが切れたら編集を閉じ、開き直すよう案内する", () => screen(YOUROKU, { search: `?runId=run-1&organizationId=${GARDEN}`, ready: (container) => editor(container) !== undefined }, async ({ container, server }) => {
+test("youroku：ログインが切れたら編集を閉じる", () => screen(YOUROKU, { search: `?runId=run-1&organizationId=${GARDEN}`, ready: (container) => editor(container) !== undefined }, async ({ container, server }) => {
   server.intercept = ({ path }) => path.startsWith("/drafts/") ? json({ code: "UNAUTHORIZED", message: "ログインしてください。" }, 401) : undefined;
   assert.equal(await waitUntil(() => editorSaved(container)), true);
   await press(button(container, "版を保存"));
-  assert.equal(await waitUntil(() => says(container, "この実行結果を表示できません。園とログイン状態を確認して開き直してください。") || editor(container) === undefined), true);
-  assert.equal(editor(container) === undefined, true);
+  assert.equal(await waitUntil(() => editor(container) === undefined), true);
+}));
+
+test("youroku：引き継ぐ編集が長すぎたら送信せず、上限まで短くすると生成する", () => screen(YOUROKU, {}, async ({ container, server }) => {
+  const cautions = byId(container, "youroku-cautions");
+  await type(cautions, "🌱".repeat(contracts.YOUROKU_TEXT_MAX_LENGTH + 1));
+  await type(byId(container, "youroku-grade"), "年中");
+  await type(byId(container, "youroku-episode"), "積み木で長い道を作った。");
+  await press(button(container, "確認へ進む"));
+  await press(button(container, "確認して続ける"));
+  await press(button(container, "指導要録を生成"));
+  assert.ok(messages(container, "alert").includes("注意点は4096文字までです。引き継ぐ内容を短くしてください。"), messages(container, "alert").join());
+  assert.deepEqual(sent(server, /ai-runs/u), []);
+  await type(cautions, "🌱".repeat(contracts.YOUROKU_TEXT_MAX_LENGTH));
+  await press(button(container, "指導要録を生成"));
+  assert.equal(sent(server, /ai-runs$/u).length, 1);
 }));

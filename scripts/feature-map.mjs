@@ -22,8 +22,12 @@ const TEXT_TAGS = {
 const copyButtonPattern = /(?:\b[A-Z][A-Z_]*_BUTTON\s*=|\b[a-z][A-Za-z]*[bB]utton:|\bbutton:)\s*"([^"]+)"/gu;
 
 const headingTextPattern = /\b(?:heading|[a-z][A-Za-z]*Heading)(?:=|:\s*)"([^"]+)"/gu;
-const COMPOSE_DEFINITION_FILE = "definition.ts";
-const definedInputLabelPattern = /\blabel:\s*"([^"]+)"/gu;
+const composeDefinitionFile = /-compose\/definition\.ts$/u;
+const composeDefinitionTexts = {
+  見出し: /\b(?:heading|[a-z][A-Za-z]*Heading):\s*("[^"]+")?/gu,
+  項目名: /\blabel:\s*("[^"]+")?/gu,
+  ボタン名: /\b(?:button|[a-z][A-Za-z]*Button):\s*("[^"]+")?/gu,
+};
 
 const developmentRoutesBlock = /^const developmentRoutes = \[\n([\s\S]*?)^\];$/mu;
 const developmentRoutesSpread = "...(import.meta.env.DEV ? developmentRoutes : [])";
@@ -226,14 +230,14 @@ export function extractUi(source, backLinkPaths = {}) {
 
 export function extractDefinitionUi(file, source) {
   const ui = extractUi(source);
-  const labels = unique([...source.matchAll(definedInputLabelPattern)].map((match) => match[1]));
-  const missing = Object.entries({ 見出し: ui.headings, 項目名: labels, ボタン名: ui.buttons }).filter(([, texts]) => texts.length === 0).map(([name]) => name);
-  if (missing.length > 0) throw new Error(`${file} から${missing.join("・")}を読めない。作成画面の定義の文言は、二重引用符の文字列で直接書く`);
-  return { ...ui, labels };
+  const texts = Object.fromEntries(Object.entries(composeDefinitionTexts).map(([name, pattern]) => [name, [...source.matchAll(pattern)].map((match) => match[1]?.slice(1, -1))]));
+  const unread = Object.keys(texts).filter((name) => texts[name].length === 0 || texts[name].includes(undefined));
+  if (unread.length > 0) throw new Error(`${file} から${unread.join("・")}を読めない。作成画面の定義の文言は、二重引用符の文字列で直接書く`);
+  return { ...ui, labels: unique(texts.項目名) };
 }
 
 function isComposeDefinition(file) {
-  return path.posix.basename(file) === COMPOSE_DEFINITION_FILE;
+  return composeDefinitionFile.test(file);
 }
 
 function uiOf(file, source, backLinkPaths) {
