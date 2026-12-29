@@ -32,7 +32,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 
 function draftServer({ featureId, draft }, { saveStatus }) {
   const document = { id: "draft-1", artifact_id: ARTIFACT, organization_id: GARDEN, user_id: USER, feature_id: featureId, revision: 1, text: JSON.stringify(draft) };
-  const server = { saves: 0, runStatus: 200 };
+  const server = { saves: 0, runStatus: 200, saveStatus, keepsRefusedSave: false, opening: null };
   server.respond = async (url, init) => {
     const { pathname } = new URL(url, "http://screen.invalid");
     if (pathname === "/api/v1/features") return json([{ id: featureId, available: true }]);
@@ -43,14 +43,19 @@ function draftServer({ featureId, draft }, { saveStatus }) {
         outcome: { kind: "completed", code: null }, artifact_ids: [ARTIFACT], result: { reference: ARTIFACT, kind: "text", content: JSON.stringify(draft) },
       });
     }
-    if (pathname === `/api/v1/artifacts/${ARTIFACT}/drafts`) return json(document);
+    if (pathname === `/api/v1/artifacts/${ARTIFACT}/drafts`) {
+      await server.opening;
+      return json(document);
+    }
     if (pathname === "/api/v1/drafts/draft-1/versions") return json({ items: [] });
     if (pathname === "/api/v1/drafts/draft-1" && init?.method === "PUT") {
       server.saves += 1;
-      if (saveStatus !== 200) return json({ error: { code: "REFUSED" } }, saveStatus);
-      document.revision += 1;
-      document.text = JSON.parse(init.body).text;
-      return json(document);
+      const refused = server.saveStatus !== 200;
+      if (!refused || server.keepsRefusedSave) {
+        document.revision += 1;
+        document.text = JSON.parse(init.body).text;
+      }
+      return refused ? json({ error: { code: "REFUSED" } }, server.saveStatus) : json(document);
     }
     return undefined;
   };
@@ -75,13 +80,45 @@ async function openDraft(screen, options) {
   return { ...view, server };
 }
 
-async function editDraft(container, screen) {
+const ADDED = "（書き足し）";
+const shownText = (field) => field.value ?? field.defaultValue;
+
+async function editDraft(container, screen, added = ADDED) {
   const field = draftField(container, screen.field);
   assert.ok(field, `${screen.featureId} の下書きに「${screen.field}」欄がない`);
   await act(async () => {
-    field.value = `${field.value ?? field.defaultValue}（書き足し）`;
+    field.value = `${shownText(field)}${added}`;
     field.dispatchEvent(new MinEvent("input", { bubbles: true }));
   });
+}
+
+const button = (container, label) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === label)[0];
+const keptEdit = (container) => findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-label") === "再読込前の未保存の編集")[0];
+
+async function press(container, label) {
+  const target = button(container, label);
+  assert.ok(target, `「${label}」が画面にない: ${container.textContent.slice(0, 400)}`);
+  await act(async () => { target.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+}
+
+async function failSave(view, screen, saveStatus) {
+  view.server.saveStatus = saveStatus;
+  await editDraft(view.container, screen);
+  assert.equal(await waitUntil(() => messages(view.container, "alert").length > 0), true, "保存の失敗が下書きに出るはず");
+  view.server.saveStatus = 200;
+}
+
+async function reloadKeepingEdit(screen, saveStatus = 500) {
+  const view = await openDraft(screen, { saveStatus });
+  await failSave(view, screen, saveStatus);
+  await press(view.container, "保存内容を再読込");
+  assert.equal(await waitUntil(() => keptEdit(view.container) !== undefined), true, "再読込前の未保存の編集が残るはず");
+  assert.equal(editorSaved(view.container), true, "画面の下書きは保存済みに戻るはず");
+  return view;
+}
+
+async function waitSaved(view, saves) {
+  assert.equal(await waitUntil(() => view.server.saves === saves && editorSaved(view.container)), true, `${saves} 回目の自動保存が終わるはず`);
 }
 
 async function goHome({ container, router }) {
@@ -111,6 +148,86 @@ for (const screen of SCREENS) {
     try {
       await editDraft(view.container, screen);
       assert.equal(await waitUntil(() => view.server.saves === 1 && editorSaved(view.container)), true, "編集が自動保存されるはず");
+      assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+    } finally {
+      view.unmount();
+    }
+  });
+
+  for (const saveStatus of [500, 409]) {
+    test(`${screen.featureId}：保存が ${saveStatus} で失敗して再読込した後、残した編集があるまま移動しようとすると、離脱の確認が出る`, async () => {
+      const view = await reloadKeepingEdit(screen, saveStatus);
+      try {
+        assert.deepEqual(await goHome(view), { asked: true, pathname: `/ai/${screen.featureId}` });
+      } finally {
+        view.unmount();
+      }
+    });
+  }
+
+  test(`${screen.featureId}：再読込の途中で移動しようとしても、残した編集があれば離脱の確認が出る`, async () => {
+    const view = await openDraft(screen, { saveStatus: 500 });
+    const opened = Promise.withResolvers();
+    try {
+      await failSave(view, screen, 500);
+      view.server.opening = opened.promise;
+      await press(view.container, "保存内容を再読込");
+      assert.equal(messages(view.container, "status").includes("下書きを取得しています…"), true, "再読込の途中のはず");
+      assert.deepEqual(await goHome(view), { asked: true, pathname: `/ai/${screen.featureId}` });
+    } finally {
+      await act(async () => { opened.resolve(); });
+      view.unmount();
+    }
+  });
+
+  test(`${screen.featureId}：残した編集で上書きして保存できた後は、確認なしで移動する`, async () => {
+    const view = await reloadKeepingEdit(screen);
+    try {
+      await press(view.container, "この編集で上書き");
+      await waitSaved(view, 2);
+      assert.equal(shownText(draftField(view.container, screen.field)).endsWith(ADDED), true, "残した編集が画面に戻るはず");
+      assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen.featureId}：残した編集を破棄した後は、確認なしで移動する`, async () => {
+    const view = await reloadKeepingEdit(screen);
+    try {
+      await press(view.container, "破棄");
+      assert.equal(keptEdit(view.container) === undefined, true, "残した編集の欄は出ないはず");
+      assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen.featureId}：残した編集と同じ本文を書いて保存した後は、続きを書いて保存しても確認なしで移動する`, async () => {
+    const view = await reloadKeepingEdit(screen);
+    try {
+      await editDraft(view.container, screen);
+      await waitSaved(view, 2);
+      await editDraft(view.container, screen, "（続き）");
+      await waitSaved(view, 3);
+      assert.equal(keptEdit(view.container) === undefined, true, "保存済みの本文を、未保存の編集として出し直さないはず");
+      assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen.featureId}：失敗と出た保存が届いていたら、再読込の後は確認なしで移動する`, async () => {
+    const view = await openDraft(screen, { saveStatus: 500 });
+    try {
+      view.server.keepsRefusedSave = true;
+      await failSave(view, screen, 500);
+      await press(view.container, "保存内容を再読込");
+      assert.equal(await waitUntil(() => editorSaved(view.container)), true, "再読込が終わるはず");
+      assert.equal(keptEdit(view.container) === undefined, true, "残した編集の欄は出ないはず");
+      await editDraft(view.container, screen, "（続き）");
+      await waitSaved(view, 2);
+      assert.equal(keptEdit(view.container) === undefined, true, "保存済みの本文を、未保存の編集として出し直さないはず");
       assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
     } finally {
       view.unmount();
