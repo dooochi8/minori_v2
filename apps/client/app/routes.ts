@@ -20,6 +20,7 @@ export default [
   route("ai/illust", "routes/illust.tsx"),
   route("ai/youroku", "routes/youroku.tsx"),
   route("ai/geki", "routes/geki.tsx"),
+  route("ai/kotoba", "routes/kotoba.tsx"),
   ...(import.meta.env.DEV ? developmentRoutes : []),
   route("image-prep", "routes/image-prep.tsx"),
   route("runs", "routes/runs.tsx"),

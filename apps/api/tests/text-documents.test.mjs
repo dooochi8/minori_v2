@@ -164,7 +164,7 @@ test('選択園が別園なら両園所属でも本文操作を副作用前に�
 
 test('D1: 明示引継ぎは新規Draftだけに適用し、reloadの古いseedで保存済み本文を上書きしない', async(t)=>{
   const {db,call}=await fixture(t);
-  for(const feature of ['mail','seisaku','youroku']) {
+  for(const feature of ['mail','seisaku','youroku','kotoba']) {
     const runId=`seed-run-${feature}`, artifactId=`seed-result-${feature}`;
     const original=JSON.stringify(Object.fromEntries(TEXT_FIELDS[feature].map(field=>[field,`AI原文 ${field}`])));
     const seed=JSON.stringify(Object.fromEntries(TEXT_FIELDS[feature].map((field,index)=>[field,index===0?'':` 保持した編集 ${field}\n\n末尾  `])));

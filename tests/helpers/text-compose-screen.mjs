@@ -15,6 +15,7 @@ const contracts = await import("../../packages/contracts/dist/index.js");
 export const { act, renderSignedInRoute, waitUntil } = await import("./garden-route.mjs");
 const { createElement } = await import("../../apps/client/node_modules/react/index.js");
 const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
+const { default: Kotoba } = await import("../../apps/client/dist/types/app/routes/kotoba.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
@@ -48,6 +49,13 @@ export const APPS = {
     input: { source_materials: "落ち葉、画用紙", target_age: "3〜4歳", season: "秋" },
     markers: ["素材 必須", "対象年齢 必須", "季節 必須"], generate: "製作レシピを生成", regenerate: "製作レシピを再生成",
     manual: { id: "seisaku-aim", name: "aim", label: "ねらい" }, limit: 4096,
+  },
+  "モンテ流言葉変換": {
+    Screen: Kotoba, featureId: "kotoba", generated: contracts.KOTOBA_FIXTURES[0].draft,
+    inputs: { "kotoba-situation": "早く靴をはいて！", "kotoba-age": "3歳" },
+    input: { situation: "早く靴をはいて！", age: "3歳" },
+    markers: ["言いたくなった言葉や困っている状況 必須", "年齢 任意"], generate: "言い方を生成", regenerate: "言い方を再生成",
+    manual: { id: "kotoba-points", name: "points", label: "声をかけるときのポイント" }, limit: 4096,
   },
   "別の定義（任意の項目あり）": {
     Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,

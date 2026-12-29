@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["home", "mail", "seisaku", "youroku", "geki", "nurie", "illust"];
+export const screens = ["home", "mail", "seisaku", "youroku", "geki", "nurie", "illust", "kotoba"];
 
 const TITLE = "園のAIの設定が必要です。";
 const SETTINGS_LINK = "AIの設定を開く";
@@ -12,7 +12,7 @@ const FILLS = {
     await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
   },
 };
-const APPS = ["mail", "seisaku", "youroku", "geki", "nurie", "illust"];
+const APPS = ["mail", "seisaku", "youroku", "geki", "nurie", "illust", "kotoba"];
 
 async function blockAiKeys(page) {
   let blockedFeatureIds = APPS;

@@ -49,7 +49,8 @@ const { default: Illust } = await import("../../apps/client/dist/types/app/route
 const { default: Nurie } = await import("../../apps/client/dist/types/app/routes/nurie.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
 const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
-const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust, nurie: Nurie, geki: Geki, seisaku: Seisaku };
+const { default: Kotoba } = await import("../../apps/client/dist/types/app/routes/kotoba.js");
+const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust, nurie: Nurie, geki: Geki, seisaku: Seisaku, kotoba: Kotoba };
 
 const htmlWritersOnPrototype = UNRECORDED_HTML_WRITERS.filter((name) => name in window.Element.prototype);
 if (htmlWritersOnPrototype.length > 0) throw new Error(`min-dom の Element に ${htmlWritersOnPrototype.join("・")} がある。HTML の差し込みを数える前提が崩れた`);

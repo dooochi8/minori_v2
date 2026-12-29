@@ -18,10 +18,11 @@ const samples = {
   escaped: { subject: "<b>開放</b> & 中止", body: "a < b & c > d" },
   seisaku: Object.fromEntries(TEXT_FIELDS.seisaku.map((field) => [field, `製作の${field}`])),
   youroku: Object.fromEntries(TEXT_FIELDS.youroku.map((field) => [field, `要録の${field}`])),
+  kotoba: Object.fromEntries(TEXT_FIELDS.kotoba.map((field) => [field, `言葉の${field}`])),
 };
 
-test("3機能の本文を、機能ごとの見出しと値の組で表示しJSONを出さない", () => {
-  for (const featureId of ["mail", "seisaku", "youroku"]) {
+test("文字の欄だけの機能の本文を、機能ごとの見出しと値の組で表示しJSONを出さない", () => {
+  for (const featureId of ["mail", "seisaku", "youroku", "kotoba"]) {
     const value = samples[featureId];
     const html = render(featureId, JSON.stringify(value));
     for (const field of TEXT_FIELDS[featureId]) {
@@ -79,6 +80,7 @@ test("各機能の項目名の対応は契約の項目と過不足なく一致�
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.mail), ["件名", "本文"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.seisaku), ["タイトル", "材料", "準備", "手順", "時間", "ねらい", "安全注意", "遊び方", "アレンジ"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.youroku), ["文案", "注意点", "修正候補"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.kotoba), ["短く伝える言い方", "気持ちを受け止めて選んでもらう言い方", "楽しく誘う言い方", "声をかけるときのポイント"]);
   const [mail, definition, youroku, editor] = await Promise.all([
     ...["mail-compose/components.tsx", "text-generation/compose-definition.ts", "youroku-compose/components.tsx"].map((file) => readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8")),
     readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),

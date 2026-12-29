@@ -3,11 +3,13 @@ import test from "node:test";
 
 import {
   GEKI_FIXTURES,
+  KOTOBA_FIXTURES,
   MAIL_REPLY_FIXTURES,
   SEISAKU_FIXTURES,
   TEXT_FEATURE_IDS,
   YOUROKU_FIXTURES,
   gekiInputToWire,
+  kotobaInputToWire,
   mailInputToWire,
   seisakuInputToWire,
   yourokuInputToWire,
@@ -109,6 +111,7 @@ const REGISTERED = {
   seisaku: { body: seisakuInputToWire(SEISAKU_FIXTURES[0].input), maxOutputTokens: 1024 },
   youroku: { body: yourokuInputToWire(YOUROKU_FIXTURES[0].input), maxOutputTokens: 1024 },
   geki: { body: gekiInputToWire(GEKI_FIXTURES[0].input), maxOutputTokens: 8192 },
+  kotoba: { body: kotobaInputToWire(KOTOBA_FIXTURES[0].input), maxOutputTokens: 1024 },
 };
 
 test("登録した文章の機能は、Providerのどの失敗コードにも同じ結果を返す", async (t) => {

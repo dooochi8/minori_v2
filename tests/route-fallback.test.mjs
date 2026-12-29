@@ -116,7 +116,7 @@ test("タブのタイトルは画面の見出しと同じ文言にする", () =>
 });
 
 test("入力画面のある機能のURLは準備中扱いにしない", () => {
-  for (const pathname of ["/ai/mail", "/ai/seisaku", "/ai/nurie", "/ai/illust", "/ai/youroku", "/ai/geki"]) {
+  for (const pathname of ["/ai/mail", "/ai/seisaku", "/ai/nurie", "/ai/illust", "/ai/youroku", "/ai/geki", "/ai/kotoba"]) {
     assert.deepEqual(unmatchedPage(pathname), { kind: "not_found" });
   }
 });

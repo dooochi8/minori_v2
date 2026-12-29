@@ -383,7 +383,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["asobi", null],
       ["hattatsu", null],
       ["ehon", null],
-      ["kotoba", null],
+      ["kotoba", "/ai/kotoba"],
     ],
   );
 });

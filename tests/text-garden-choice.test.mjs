@@ -20,6 +20,7 @@ const screens = [
   { name: "seisaku", pathname: "/ai/seisaku", route: "seisaku" },
   { name: "youroku", pathname: "/ai/youroku", route: "youroku" },
   { name: "geki", pathname: "/ai/geki", route: "geki" },
+  { name: "kotoba", pathname: "/ai/kotoba", route: "kotoba" },
 ];
 
 function organizations(ids) {

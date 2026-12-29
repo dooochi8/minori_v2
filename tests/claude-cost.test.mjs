@@ -44,9 +44,10 @@ const LARGEST_INPUTS = [
   ["seisaku", contracts.parseSeisakuInput, contracts.renderSeisakuPrompt, (length) => [{ source_materials: widest(length), target_age: widest(length), season: widest(length) }], contracts.SEISAKU_TEXT_MAX_LENGTH],
   ["youroku", contracts.parseYourokuInput, contracts.renderYourokuPrompt, (length) => contracts.YOUROKU_GRADES.map((grade) => ({ grade, episode: widest(length), prior_record: widest(length) })), contracts.YOUROKU_TEXT_MAX_LENGTH],
   ["geki", contracts.parseGekiInput, contracts.renderGekiPrompt, (length) => contracts.GEKI_GRADES.flatMap((grade) => contracts.GEKI_SCRIPT_LENGTHS.map((script_length) => ({ grade, theme: widest(length), children_count: 20, script_length, cast_request: widest(length), notes: widest(length) }))), contracts.GEKI_TEXT_MAX_LENGTH],
+  ["kotoba", contracts.parseKotobaInput, contracts.renderKotobaPrompt, (length) => [{ situation: widest(length), age: widest(length) }], contracts.KOTOBA_TEXT_MAX_LENGTH],
 ];
 
-test("T-COST-01 受付が通す最大の入力は、4機能とも Claude へ送れる大きさに収まる", () => {
+test("T-COST-01 受付が通す最大の入力は、文章のどの機能も Claude へ送れる大きさに収まる", () => {
   assert.deepEqual(LARGEST_INPUTS.map(([featureId]) => featureId), TEXT_LIMITS.map(([featureId]) => featureId));
   for (const [featureId, parse, render, inputs, maxLength] of LARGEST_INPUTS) {
     assert.ok(inputs(maxLength + 1).every((input) => parse(input).kind !== "accepted"), featureId);

@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "geki", "settings", "legal"];
+export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "geki", "kotoba", "settings", "legal"];
 
 const COMPOSE_SCREENS = [
   ["mail", "/ai/mail", "返信の材料を入力"],
@@ -8,6 +8,7 @@ const COMPOSE_SCREENS = [
   ["illust", "/ai/illust", null],
   ["youroku", "/ai/youroku", null],
   ["geki", "/ai/geki", null],
+  ["kotoba", "/ai/kotoba", null],
 ];
 const EXPLANATION = "AIで結果をつくるため、入力した内容を外部のAI事業者（Google・Anthropic）へ送ります。送るのは結果づくりに必要な入力だけです。";
 const POLICY_AI_PROVIDERS = ["Google LLC（Gemini API）", "Anthropic, PBC（Claude API）"];

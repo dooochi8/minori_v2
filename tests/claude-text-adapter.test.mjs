@@ -6,8 +6,8 @@ import { claudeOutputSchema } from "../apps/api/dist/domain/ai/claude-output-sch
 import { createClaudeTextAdapter } from "../apps/api/dist/domain/ai/provider-adapter.js";
 import { executeTextFeature } from "../apps/api/dist/domain/ai/text-executor.js";
 import {
-  GEKI_FIXTURES, GEKI_OUTPUT_SCHEMA, MAIL_OUTPUT_SCHEMA, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, SEISAKU_OUTPUT_SCHEMA, YOUROKU_FIXTURES, YOUROKU_OUTPUT_SCHEMA,
-  gekiInputToWire, mailInputToWire, seisakuInputToWire, yourokuInputToWire,
+  GEKI_FIXTURES, GEKI_OUTPUT_SCHEMA, KOTOBA_FIXTURES, KOTOBA_OUTPUT_SCHEMA, MAIL_OUTPUT_SCHEMA, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, SEISAKU_OUTPUT_SCHEMA, TEXT_FEATURE_IDS, YOUROKU_FIXTURES, YOUROKU_OUTPUT_SCHEMA,
+  gekiInputToWire, kotobaInputToWire, mailInputToWire, seisakuInputToWire, yourokuInputToWire,
 } from "../packages/contracts/dist/index.js";
 
 const network = mock.method(globalThis, "fetch", async () => { throw new Error("real network forbidden"); });
@@ -243,7 +243,7 @@ test("T-RETRY-01 番号だけで分ける残高切れでは、読まない本文
   assert.equal(cancelled, true);
 });
 
-const SCHEMAS = { mail: MAIL_OUTPUT_SCHEMA, seisaku: SEISAKU_OUTPUT_SCHEMA, youroku: YOUROKU_OUTPUT_SCHEMA, geki: GEKI_OUTPUT_SCHEMA };
+const SCHEMAS = { mail: MAIL_OUTPUT_SCHEMA, seisaku: SEISAKU_OUTPUT_SCHEMA, youroku: YOUROKU_OUTPUT_SCHEMA, geki: GEKI_OUTPUT_SCHEMA, kotoba: KOTOBA_OUTPUT_SCHEMA };
 const SUPPORTED_KEYWORDS = new Set(["type", "enum", "required", "additionalProperties", "properties", "items", "minItems"]);
 
 function assertSameShape(converted, source, path) {
@@ -258,7 +258,8 @@ function assertSameShape(converted, source, path) {
   if (source.type === "array") assertSameShape(converted.items, source.items, `${path}[]`);
 }
 
-test("T-AI-01 4機能の出力の形は、項目を1つも落とさず、Claude が受け付ける指定だけになる", () => {
+test("T-AI-01 文章の全機能の出力の形は、項目を1つも落とさず、Claude が受け付ける指定だけになる", () => {
+  assert.deepEqual(Object.keys(SCHEMAS).sort(), [...TEXT_FEATURE_IDS].sort());
   for (const [featureId, schema] of Object.entries(SCHEMAS)) assertSameShape(claudeOutputSchema(schema), schema, featureId);
   assert.deepEqual(claudeOutputSchema({ type: "array", minItems: 3, maxItems: 5, items: { type: "integer", minimum: 1, maximum: 9 } }), { type: "array", minItems: 1, items: { type: "integer" } });
   assert.deepEqual(claudeOutputSchema({ type: "array", minItems: 0, items: { type: "string" } }), { type: "array", minItems: 0, items: { type: "string" } });
@@ -276,9 +277,11 @@ test("T-AI-01 知らない指定が出力の形に増えたら、黙って落と
 const FEATURES = [
   ["mail", mailInputToWire, MAIL_REPLY_FIXTURES], ["seisaku", seisakuInputToWire, SEISAKU_FIXTURES],
   ["youroku", yourokuInputToWire, YOUROKU_FIXTURES], ["geki", gekiInputToWire, GEKI_FIXTURES],
+  ["kotoba", kotobaInputToWire, KOTOBA_FIXTURES],
 ];
 
-test("T-AI-01 文章4機能は、自分の出力の形を付けて送り、返った JSON を完成として返す", async () => {
+test("T-AI-01 文章の全機能は、自分の出力の形を付けて送り、返った JSON を完成として返す", async () => {
+  assert.deepEqual(FEATURES.map(([featureId]) => featureId).sort(), [...TEXT_FEATURE_IDS].sort());
   for (const [featureId, toWire, [fixture]] of FEATURES) {
     const setup = adapter(message([text(JSON.stringify(fixture.draft))]));
     const result = await executeTextFeature({ featureId, runId: `run-${featureId}`, body: toWire(fixture.input), provider: setup.provider, attemptNumber: 1 });

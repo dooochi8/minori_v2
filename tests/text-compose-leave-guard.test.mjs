@@ -69,6 +69,7 @@ const screens = [
   imageScreen("nurie", nurieNavigationDiscardsInput),
   textRunScreen("geki"),
   textRunScreen("seisaku"),
+  textRunScreen("kotoba"),
   {
     name: "youroku",
     pathname: "/ai/youroku",

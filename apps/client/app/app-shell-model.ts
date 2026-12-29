@@ -372,7 +372,7 @@ const AI_APP_PRESENTATION = {
   },
   kotoba: {
     description: "子どもに伝わる前向きな言葉に変えます。",
-    href: null,
+    href: "/ai/kotoba",
   },
 } as const satisfies Record<
   Core6FeatureId,
