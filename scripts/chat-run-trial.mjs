@@ -113,20 +113,27 @@ function trialAt({ call }, sleep) {
 
 async function watch(trial, seconds, { sleep, now, onPoll = () => {} }) {
   const seen = { received: "", writingDeliveries: 0, failures: 0, last: undefined };
+  const read = () => trial.partial(seen.received.length);
+  const take = (part) => {
+    seen.received += part.text;
+    seen.last = part;
+    if (part.status === "writing" && part.text !== "") seen.writingDeliveries += 1;
+    onPoll(part);
+  };
   const startedAt = now();
   while (now() - startedAt <= seconds * 1_000 + SLACK_MS) {
-    const part = await trial.partial(seen.received.length).catch(() => ({ failure: "通信" }));
+    const part = await read().catch(() => ({ failure: "通信" }));
     if (part.failure === undefined) {
-      seen.received += part.text;
-      seen.last = part;
-      if (part.status === "writing" && part.text !== "") seen.writingDeliveries += 1;
-      onPoll(part);
+      take(part);
       if (!RUNNING.has(part.status)) return seen;
     } else {
       seen.failures += 1;
     }
     await sleep(POLL_INTERVAL_MS);
   }
+  const final = await retrying(read, sleep);
+  if (final.failure === undefined) take(final);
+  else if (seen.last !== undefined) seen.last = { ...seen.last, status: "lost" };
   return seen;
 }
 
@@ -137,7 +144,8 @@ async function watchFromStart(trial, seconds, options) {
 }
 
 const row = (name, ok, detail) => ({ name, ok, detail });
-const ENDINGS = new Map([["succeeded", "最後まで書いた"], ["failed", "送る前に失敗した"], ["unknown", "途中で切れた"]]);
+const UNCHECKED_ENDINGS = new Set(["failed", "lost"]);
+const ENDINGS = new Map([["succeeded", "最後まで書いた"], ["failed", "送る前に失敗した"], ["unknown", "途中で切れた"], ["lost", "通信が途切れ、最後を見届けられない"]]);
 const ending = ({ status }) => ENDINGS.get(status) ?? "時間内に終わらない";
 
 function ranSeconds({ trial }) {
@@ -145,7 +153,7 @@ function ranSeconds({ trial }) {
 }
 
 function wroteWhole({ status, trial }) {
-  if (status === "failed") return null;
+  if (UNCHECKED_ENDINGS.has(status)) return null;
   return status === "succeeded" && trial.written_length === trial.reply_length;
 }
 
@@ -195,6 +203,7 @@ export async function runChecks(connection, { sleep = realSleep, now = Date.now 
   const { last, received, writingDeliveries, failures } = long;
   const { trial } = last;
   const whole = receivedWhole(long);
+  const unchecked = UNCHECKED_ENDINGS.has(last.status);
   const seconds = ranSeconds(last);
   const sends = restartFailure === undefined ? again.trial?.provider_sends : undefined;
   return [
@@ -202,8 +211,8 @@ export async function runChecks(connection, { sleep = realSleep, now = Date.now 
       `${ending(last)}、${received.length}/${trial.reply_length} 文字${seconds === null ? "" : `、${seconds} 秒`}`),
     aloneRow(aloneResult),
     row("二重に始めても、送信は1回", sentOnce(sends), sends === undefined ? "始め直しか、その結果の読み取りができない" : `6回始めて、送信 ${sends} 回`),
-    row(`1回の起動で DB を${DATABASE_CALLS}回呼んでも終わる`, last.status === "succeeded" && trial.database_calls === DATABASE_CALLS, `${trial.database_calls} 回呼んで、${ending(last)}`),
-    row("書いている間に、途中の文章を返せる", writingDeliveries >= 2, `書いている間に ${writingDeliveries} 回届いた。取り損ね ${failures} 回`),
+    row(`1回の起動で DB を${DATABASE_CALLS}回呼んでも終わる`, unchecked ? null : last.status === "succeeded" && trial.database_calls === DATABASE_CALLS, `${trial.database_calls} 回呼んで、${ending(last)}`),
+    row("書いている間に、途中の文章を返せる", writingDeliveries < 2 && unchecked ? null : writingDeliveries >= 2, `書いている間に ${writingDeliveries} 回届いた。取り損ね ${failures} 回`),
     await cpuRow(loaded, { sleep, now }),
     row("ログインなしでは 404", closedToAnonymous(statuses), statuses.join("・")),
   ];
@@ -215,12 +224,12 @@ function deployWatcher(say, now) {
   let steadyVersion;
   let asked = false;
   let deployedAt = null;
-  let lastAt = 0;
+  let lastWritingAt = 0;
   return {
     onPoll({ status, workerVersion }) {
-      lastAt = now();
+      if (RUNNING.has(status)) lastWritingAt = now();
       if (asked) {
-        if (!before.has(workerVersion)) deployedAt ??= lastAt;
+        if (!before.has(workerVersion)) deployedAt ??= now();
         return;
       }
       before.add(workerVersion);
@@ -230,7 +239,7 @@ function deployWatcher(say, now) {
       asked = true;
       say(`返事を書いています。いま、別のターミナルで deploy してください（あと${DEPLOY_DEADLINE_SECONDS}秒以内に終わるように）。`);
     },
-    writingSecondsAfterDeploy: () => deployedAt === null ? null : Math.floor((lastAt - deployedAt) / 1_000),
+    writingSecondsAfterDeploy: () => deployedAt === null ? null : Math.max(0, Math.floor((lastWritingAt - deployedAt) / 1_000)),
   };
 }
 

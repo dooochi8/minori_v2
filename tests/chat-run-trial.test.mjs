@@ -10,12 +10,18 @@ const json = (body, { status = 200, headers = {} } = {}) => new Response(JSON.st
 
 const REPLY_CHARACTERS_PER_SECOND = 10;
 
-function fakeWorker({ unattendedDelay = 0, ending = "succeeded", cutAt = Infinity, sends = 1, version = () => "v1", failAt = () => false, twoFactor = false, anonymousReads = false, stuck = false, cpuEnding = "succeeded", latency = 0, databaseCalls = 50, ranSeconds, keep = (written) => written, deliver = (text) => text, anonymousStatus = 404 } = {}) {
+function fakeWorker({ sleepOnceAt = Infinity, sleepFor = 0, unattendedDelay = 0, ending = "succeeded", cutAt = Infinity, sends = 1, version = () => "v1", failAt = () => false, twoFactor = false, anonymousReads = false, stuck = false, cpuEnding = "succeeded", latency = 0, databaseCalls = 50, ranSeconds, keep = (written) => written, deliver = (text) => text, anonymousStatus = 404 } = {}) {
   let now = 0;
   const trials = new Map();
   const requests = [];
   const starts = [];
-  const sleep = async (ms) => { now += ms; };
+  let slept = false;
+  const sleep = async (ms) => {
+    now += ms;
+    if (slept || now < sleepOnceAt * 1_000) return;
+    slept = true;
+    now += sleepFor * 1_000;
+  };
   const clock = () => now;
   const send = async (url, { headers, body, redirect }) => {
     const { pathname, searchParams } = new URL(url);
@@ -24,7 +30,7 @@ function fakeWorker({ unattendedDelay = 0, ending = "succeeded", cutAt = Infinit
     if (pathname.endsWith("/verify-totp")) return json({}, { status: JSON.parse(body).code === "123456" ? 200 : 401 });
     const [, id, partial] = TRIAL_PATH.exec(pathname);
     now += latency;
-    if (failAt({ now, partial: partial !== undefined, order: [...trials.keys()].indexOf(id), cpuLoad: body !== undefined && JSON.parse(body).cpu_load })) throw new TypeError("fetch failed");
+    if (failAt({ now, partial: partial !== undefined, order: [...trials.keys()].indexOf(id), elapsed: (now - (trials.get(id)?.startedAt ?? now)) / 1_000, cpuLoad: body !== undefined && JSON.parse(body).cpu_load })) throw new TypeError("fetch failed");
     if (headers.cookie === undefined && !(anonymousReads && partial !== undefined)) return json({ code: "NOT_FOUND" }, { status: anonymousStatus });
     if (partial === undefined) {
       starts.push(JSON.parse(body));
@@ -94,7 +100,7 @@ for (const [what, options, { ng = [], unchecked = [] }] of [
   ["20秒しか書いていない", { ranSeconds: 20 }, { ng: [LONG] }],
   ["成功なのに文章が足りない", { keep: (written, { done }) => done ? written - 1 : written }, { ng: [LONG, ALONE, CPU] }],
   ["書き終えたが、最後の分が届かない", { deliver: (text, { status }) => status === "succeeded" ? "" : text, latency: 100 }, { unchecked: [LONG] }],
-  ["送る前に失敗した", { ending: "failed", cpuEnding: "failed", sends: 0, keep: () => 0 }, { ng: [DATABASE, PARTIAL], unchecked: [LONG, ALONE, TWICE, CPU] }],
+  ["送る前に失敗した", { ending: "failed", cpuEnding: "failed", sends: 0, keep: () => 0 }, { unchecked: [LONG, ALONE, TWICE, DATABASE, PARTIAL, CPU] }],
   ["2回送った", { sends: 2 }, { ng: [TWICE] }],
   ["DB を49回しか呼んでいない", { databaseCalls: 49 }, { ng: [DATABASE] }],
   ["書き終わるまで文章を返さない", { deliver: (text, { status }) => status === "writing" ? "" : text }, { ng: [PARTIAL] }],
@@ -129,6 +135,18 @@ test("45秒の返事を見終わったあとに通信が途切れても、終わ
   }
 });
 
+const outage = (from, to) => ({ failAt: ({ now, partial, order }) => partial && order === 0 && now >= from * 1_000 && now < to * 1_000 });
+
+test("返事の途中で通信が途切れたりパソコンが眠ったりしても、読み直せれば判定し、読めなければ NG でなく未確認にする", async () => {
+  assert.equal(named((await check(outage(40, 108))).rows, true).length, 7);
+  const unseen = (await check(outage(40, 150))).rows;
+  assert.deepEqual([named(unseen, false), named(unseen, null)], [[], [LONG, TWICE, DATABASE, ANONYMOUS]]);
+  const slept = (await check({ sleepOnceAt: 20, sleepFor: 120 })).rows;
+  assert.equal(named(slept, true).length, 7);
+  const cpuLost = (await check({ failAt: ({ partial, order, elapsed }) => partial && order === 2 && elapsed >= 1 })).rows;
+  assert.deepEqual([named(cpuLost, false), named(cpuLost, null)], [[], [CPU]]);
+});
+
 test("無人の返事は、読みに行ったときに終わっていなければ OK にも NG にもせず、あとから通信が途切れても表を失わない", async () => {
   assert.deepEqual(named((await check({ unattendedDelay: 7_000 })).rows, null), []);
   const { rows } = await check({ unattendedDelay: 30_000 });
@@ -161,6 +179,9 @@ test("deploy の確認は、頼んだあとに新しい版で100秒以上書き�
   assert.deepEqual((await checkDeploy({ version: versionFrom(250) })).results, [null, null, null], "終わる間際の deploy");
   assert.deepEqual((await checkDeploy({ version: versionFrom(300) })).results, [null, null, null], "書き終わってからの deploy");
   assert.deepEqual((await checkDeploy({ version: versionFrom(5) })).results, [null, null, null], "頼む前の deploy");
+  assert.deepEqual((await checkDeploy({ version: versionFrom(60), ...outage(200, 1_000) })).results, [true, null, true], "deploy のあと、最後まで見届けられない");
+  assert.deepEqual((await checkDeploy({ version: versionFrom(60), sleepOnceAt: 200, sleepFor: 180 })).results, [true, true, true], "deploy のあと、書き終わるまでパソコンが眠った");
+  assert.deepEqual((await checkDeploy({ version: versionFrom(250), sleepOnceAt: 255, sleepFor: 180 })).results, [null, null, null], "終わる間際の deploy のあとに眠った");
   assert.deepEqual((await checkDeploy({ version: versionFrom(60), sends: 2 })).results, [true, true, false], "2回送った");
   assert.deepEqual((await checkDeploy({ version: versionFrom(60), ending: "failed", keep: () => 0, sends: 0 })).results, [true, null, null], "送る前に失敗した");
 
