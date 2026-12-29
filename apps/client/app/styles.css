@@ -324,7 +324,7 @@ input:disabled {
 
 .verification-result { text-align: center; }
 
-.verification-result__check { width: 3.5rem; height: 3.5rem; margin: 1.8rem auto 1rem; display: block; color: var(--app-success-ink); }
+.verification-result__check { margin: 1.8rem 0 1rem; display: inline-flex; color: var(--app-success-ink); }
 
 .verification-result h2 { margin: 0; }
 

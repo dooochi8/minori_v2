@@ -67,7 +67,7 @@ async function readMark(page, target) {
       fontSize: Number.parseFloat(getComputedStyle(heading).fontSize),
       color: style.color,
       successInk: getComputedStyle(document.documentElement).getPropertyValue("--app-success-ink").trim(),
-      hidden: mark.getAttribute("aria-hidden"),
+      hidden: mark.querySelector(".jelly-icon").getAttribute("aria-hidden"),
       headingText: heading.textContent,
     };
   });

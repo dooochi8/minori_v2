@@ -64,7 +64,7 @@ test("この画面で受け付けた実行が成功したときだけ、見出�
   assert.equal(view.checked(), false, "生成中は出さない");
   await view.finishes("run-a");
   assert.equal(view.checked(), true);
-  assert.equal(view.mark().getAttribute("aria-hidden"), "true");
+  assert.equal(view.mark().querySelector(".jelly-icon").getAttribute("aria-hidden"), "true");
   assert.equal(view.headingText(), "生成結果", "見出しの文字（読み上げの名前）は変えない");
   await view.rechecks("run-a");
   assert.equal(view.checked(), false, "結果を確かめ直している間は出さない");

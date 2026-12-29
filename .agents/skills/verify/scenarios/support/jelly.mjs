@@ -1,109 +1,86 @@
 import { runAndArm } from "./frame-watch.mjs";
 
-const WATCH = { limitMs: 8_000, quietMs: 600, restFrames: 12 };
+const REST_FRAMES = 12;
+const QUIET_MS = 600;
+const SETTLE_LIMIT_MS = 8_000;
+const WAITING_REPLAY_MS = 2_600;
+const LONGER_THAN_ONE_REPLAY_MS = WAITING_REPLAY_MS + 400;
+const LONGER_THAN_TWO_REPLAYS_MS = 2 * WAITING_REPLAY_MS + 400;
+const PREPARED_BY_JELLY = ":has(> svg > g:is([transform], [mask]))";
 
-async function startJellyWatch(icon) {
-  const handle = await icon.elementHandle();
-  try {
-    return await handle.evaluateHandle((element, { limitMs, quietMs, restFrames }) => {
-      const pose = () => [...element.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
-      const atRest = pose();
-      const watch = { movedFrames: 0, returned: false, done: false, armedAt: null };
-      let rest = 0;
-      const sample = (now) => {
-        const moved = pose() !== atRest;
-        if (moved) watch.movedFrames += 1;
-        rest = moved ? 0 : rest + 1;
-        const sinceArmed = watch.armedAt === null ? 0 : now - watch.armedAt;
-        watch.returned = watch.movedFrames > 0 && rest >= restFrames;
-        const quietWithoutMove = watch.movedFrames === 0 && sinceArmed >= quietMs;
-        if (watch.returned || quietWithoutMove || sinceArmed >= limitMs) watch.done = true;
-        else requestAnimationFrame(sample);
-      };
-      requestAnimationFrame(sample);
-      return watch;
-    }, WATCH);
-  } finally {
-    await handle.dispose();
-  }
+async function startPoseWatch(page, target, watchMs) {
+  return page.evaluateHandle(({ target, watchMs, restFrames, limitMs }) => {
+    const find = () => typeof target === "string" ? document.querySelector(target) : target;
+    const poseOf = (icon) => [...icon.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
+    const watch = { poses: [], settled: false, done: false, armedAt: null };
+    let firstSeenAt = null;
+    let still = 0;
+    const sample = (now) => {
+      const icon = find();
+      if (icon !== null) {
+        firstSeenAt ??= now;
+        const pose = poseOf(icon);
+        still = pose === watch.poses.at(-1) ? still + 1 : 0;
+        watch.poses.push(pose);
+      }
+      if (watch.armedAt !== null) {
+        const watchedLongEnough = firstSeenAt !== null && now - Math.max(watch.armedAt, firstSeenAt) >= watchMs;
+        watch.settled = watchedLongEnough && still >= restFrames;
+        watch.done = watch.settled || now - watch.armedAt >= limitMs;
+      }
+      if (!watch.done) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    return watch;
+  }, { target, watchMs, restFrames: REST_FRAMES, limitMs: watchMs + SETTLE_LIMIT_MS });
 }
 
-export async function watchJelly(icon, act) {
-  const watch = await startJellyWatch(icon);
+function summarize({ poses, settled }) {
+  const moved = poses.map((pose) => pose !== poses.at(-1));
+  return {
+    appeared: poses.length > 0,
+    settled,
+    returned: settled && poses[0] === poses.at(-1),
+    movedFrames: moved.filter(Boolean).length,
+    plays: moved.filter((now, index) => now && !moved[index - 1]).length,
+  };
+}
+
+async function watchPoses(page, target, watchMs, act) {
+  const watch = await startPoseWatch(page, target, watchMs);
   try {
     await runAndArm(watch, act);
-    await icon.page().waitForFunction((state) => state.done, watch);
-    return await watch.evaluate(({ movedFrames, returned }) => ({ movedFrames, returned }));
+    await page.waitForFunction((state) => state.done, watch);
+    return summarize(await watch.evaluate(({ poses, settled }) => ({ poses, settled })));
   } finally {
     await watch.dispose();
   }
 }
 
 export async function expectJelly(expect, icon, name, moves, act) {
-  const watched = await watchJelly(icon, act);
-  const kept = moves ? watched.movedFrames >= 5 && watched.returned : watched.movedFrames === 0;
-  expect(kept, `${name}: 絵は${moves ? "動いて元の形へ戻る" : "動かない"}はず: ${JSON.stringify(watched)}`);
-  return watched;
-}
-
-async function startArrivalWatch(page, selector) {
-  return page.evaluateHandle(({ selector, limitMs, quietMs, restFrames }) => {
-    const poseOf = (element) => [...element.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
-    const watch = { poses: [], appeared: false, done: false, armedAt: null };
-    let appearedAt = null;
-    let rest = 0;
-    const sample = (now) => {
-      const element = document.querySelector(selector);
-      if (element !== null) {
-        appearedAt ??= now;
-        watch.appeared = true;
-        const pose = poseOf(element);
-        rest = pose === watch.poses.at(-1) ? rest + 1 : 0;
-        watch.poses.push(pose);
-      }
-      const settled = appearedAt !== null && now - appearedAt >= quietMs && rest >= restFrames;
-      const overLimit = watch.armedAt !== null && now - watch.armedAt >= limitMs;
-      if (settled || overLimit) watch.done = true;
-      else requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-    return watch;
-  }, { selector, ...WATCH });
-}
-
-export async function expectJellyArrival(expect, page, selector, name, moves, act) {
-  const watch = await startArrivalWatch(page, selector);
+  const handle = await icon.elementHandle();
   try {
-    await runAndArm(watch, act);
-    await page.waitForFunction((state) => state.done, watch);
-    const watched = await watch.evaluate(({ poses, appeared }) => ({ appeared, movedFrames: poses.filter((pose) => pose !== poses.at(-1)).length }));
-    const kept = watched.appeared && (moves ? watched.movedFrames >= 5 : watched.movedFrames === 0);
-    expect(kept, `${name}: 絵は出たときに${moves ? "一度動いて止まる" : "動かない"}はず: ${JSON.stringify(watched)}`);
+    const watched = await watchPoses(icon.page(), handle, QUIET_MS, act);
+    const kept = moves ? watched.movedFrames >= 5 && watched.returned : watched.settled && watched.movedFrames === 0;
+    expect(kept, `${name}: 絵は${moves ? "動いて元の形へ戻る" : "動かない"}はず: ${JSON.stringify(watched)}`);
     return watched;
   } finally {
-    await watch.dispose();
+    await handle.dispose();
   }
 }
 
-export async function countJellyPlays(icon, watchMs) {
-  return icon.evaluate((element, durationMs) => new Promise((resolve) => {
-    const pose = () => [...element.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
-    const poses = [];
-    let start = null;
-    const sample = (now) => {
-      start ??= now;
-      poses.push(pose());
-      if (now - start < durationMs) return requestAnimationFrame(sample);
-      const counts = new Map();
-      for (const shown of poses) counts.set(shown, (counts.get(shown) ?? 0) + 1);
-      const [atRest] = [...counts].reduce((most, entry) => (entry[1] > most[1] ? entry : most));
-      return resolve({
-        plays: poses.filter((shown, index) => index > 0 && shown !== atRest && poses[index - 1] === atRest).length,
-        movedFrames: poses.filter((shown) => shown !== atRest).length,
-      });
-    };
-    requestAnimationFrame(sample);
-  }), watchMs);
+export async function expectJellyArrival(expect, page, selector, name, moves, act) {
+  const watched = await watchPoses(page, `${selector}${PREPARED_BY_JELLY}`, LONGER_THAN_ONE_REPLAY_MS, act);
+  const kept = watched.settled && (moves ? watched.movedFrames >= 5 && watched.plays === 1 : watched.movedFrames === 0);
+  expect(kept, `${name}: 絵は出たときに${moves ? "一度だけ動いて止まる" : "動かない"}はず: ${JSON.stringify(watched)}`);
+  return watched;
+}
+
+export async function expectJellyReplays(expect, page, selector, name, moves) {
+  const watched = await watchPoses(page, `${selector}${PREPARED_BY_JELLY}`, LONGER_THAN_TWO_REPLAYS_MS, async () => undefined);
+  const kept = watched.settled && (moves ? watched.plays >= 2 : watched.movedFrames === 0);
+  expect(kept, `${name}: 待っている間、絵は${moves ? "くり返し動く" : "動かない"}はず: ${JSON.stringify(watched)}`);
+  return watched;
 }
 
 export async function mousePress(page, button) {

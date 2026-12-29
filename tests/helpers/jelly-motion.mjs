@@ -41,3 +41,28 @@ export function press(button) {
   send(button, "pointerup", 0);
   if (!button.matches(":disabled")) send(button, "click", 1);
 }
+
+export function reduceMotion(t) {
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (query) => ({ ...matchMedia(query), matches: true });
+  t.after(() => { window.matchMedia = matchMedia; });
+}
+
+export function mounter({ act, createRoot }) {
+  return async function mount(t, element) {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const show = (next) => act(() => { root.render(next); });
+    let open = true;
+    const close = async () => {
+      if (!open) return;
+      open = false;
+      await act(async () => { root.unmount(); });
+      container.remove();
+    };
+    t.after(close);
+    await show(element);
+    return { container, show, close };
+  };
+}
