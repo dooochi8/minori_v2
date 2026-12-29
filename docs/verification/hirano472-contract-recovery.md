@@ -10,7 +10,7 @@
 
 ## 呼出元の契約
 
-操作通知はReact stateだけでなく、同じ通知内でrefへ保持する。未保存の印（`textEditorUnsaved`）は保存値との差であり、操作可能性や引継ぎ不要を意味しない。
+操作通知はReact stateだけでなく、同じ通知内でrefへ保持する。未保存の印（`textEditorUnsaved`）は、保存値との差があるか、再読込の前の編集が残っていることを示し、操作可能性や引継ぎ不要を意味しない。保存値との差だけを見るときは `textEditorUnsavedExceptEditBeforeReload` を使う。
 
 ```tsx
 const latest = useRef<TextEditorState<"mail"> | null>(null);
@@ -145,7 +145,7 @@ pendingはメモリ内に、受付キー、JSON化した本文、親Run、元sel
 採用sketchからの契約上の逸脱はない。新しいwire APIは作らず、privateな固定JSONを既存submitへ戻す。単純な擬似Reactモデルのunit追加は行わず、修正前d389f188の実HTTP/browserで確認した「manual値がAI原文へ置換」「quota確認後readyではなくidle」を測るhelperを `tests/helpers/hirano472-recovery-carry.mjs` と `tests/helpers/hirano472-recovery-quota.mjs` に置く。両方とも親のrunnerから `{page, note}` を渡して呼ぶ。carryは通常枠、quotaは実APIの `--quota-limit=1` の独立した使い捨てfixtureを使う。ブラウザ・実Provider・全verify・CIの合否はこの文書だけでは確定せず、実行証拠を担当Issue/PRへ記録する。
 
 
-保存後の認可確認が通信喪失して `TextClientError("unavailable", true)` となった場合も、editorは保存結果不明の案内と既存stashへ接続し、待機中の追加入力を再読込後に比較・明示適用できるよう保持する。401/403/404やinvalidへは広げず、API clientの認可・CASは変更しない。stashは同じeditor targetのメモリ内だけであり、ページ自体のreload・終了やtarget変更を越える耐久性、離脱時の最善努力保存の完了を保証しない。`tests/helpers/hirano472-recovery-postauth.mjs` は実PUT200の後段get-session実200応答だけを失わせ、保存済みBと追加入力Cを区別して再読込・stash適用を確認する。
+保存後の認可確認が通信喪失して `TextClientError("unavailable", true)` となった場合も、editorは保存結果不明の案内と既存stashへ接続し、待機中の追加入力を再読込後に比較・明示適用できるよう保持する。401/403/404やinvalidへは広げず、API clientの認可・CASは変更しない。stash（コードの `editBeforeReload`）が残っている間は、再読込の途中も含めて画面を移るときに確認を出し、適用して保存されるか、破棄するか、同じ本文が保存されたら出さない。stashは同じeditor targetのメモリ内だけであり、ページ自体のreload・終了やtarget変更を越える耐久性、離脱時の最善努力保存の完了を保証しない。`tests/helpers/hirano472-recovery-postauth.mjs` は実PUT200の後段get-session実200応答だけを失わせ、保存済みBと追加入力Cを区別して再読込・stash適用を確認する。
 
 
 ## 受付確認中の無関係なquery更新（追加E）

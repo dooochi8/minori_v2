@@ -134,7 +134,7 @@ return target ? <PersistentTextEditor target={target} initialDraft={initialDraft
   fieldLabels={{subject: "件名", body: "本文"}} copyFields={["subject", "body"]} /> : null;
 ```
 
-`TextEditorState<F>`は`{kind:"loading"|"unavailable",target}`または`{kind:"ready",target,draftId,revision,value:Readonly<TextDraftByFeature[F]>,operation}`。未保存の印はどのkindにもあり、`textEditorUnsaved(state,target)`だけが読む。kindで絞った後の状態を渡すと型検査で失敗する（HIRANO-728。以前のreadyの`dirty`は廃止）。通知値はeditorが所有する単一のtextから導く読取snapshotで、textareaのcontrolled値として戻さない。入力イベントと同じ更新で通知し、直前入力を次のクリックが取得できる。未保存は直近の保存確認値との各欄比較であり、JSONキー順に依存しない。autosave後にfalseでも編集本文は保持対象になり得るので、保持を未保存の印だけで推測しない。
+`TextEditorState<F>`は`{kind:"loading"|"unavailable",target}`または`{kind:"ready",target,draftId,revision,value:Readonly<TextDraftByFeature[F]>,operation}`。未保存の印はどのkindにもあり、`textEditorUnsaved(state,target)`と、再読込の前の編集を除いて見る`textEditorUnsavedExceptEditBeforeReload(state,target)`だけが読む。kindで絞った後の状態を渡すと型検査で失敗する（HIRANO-728。以前のreadyの`dirty`は廃止）。通知値はeditorが所有する単一のtextから導く読取snapshotで、textareaのcontrolled値として戻さない。入力イベントと同じ更新で通知し、直前入力を次のクリックが取得できる。未保存は、直近の保存確認値との各欄比較（JSONキー順に依存しない）で差があるか、再読込の前の編集が残っていること（HIRANO-820）を指す。autosave後にfalseでも編集本文は保持対象になり得るので、保持を未保存の印だけで推測しない。
 
 seedは同一targetオブジェクトだけを受理する。別園/本人/機能/artifact/activationのseedと遅延結果/通知は破棄する。seedありPOSTだけ`{initial_text:string}`を送り、sourceのfeatureで全2/9/3欄を検査して、新規INSERTの時だけ採用する。既存Draftはseedを無視して現在値を返す。取得後PUTを追加しない。create receiptは現在Draftの同revisionを再確認して再構成し、後で改訂済みなら409で閉じる。本文をreceiptへ複製しない。
 
