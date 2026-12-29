@@ -104,7 +104,7 @@ queued／running／streaming → cancelled
 
 終端を後からrunningへ戻さない。失敗後のユーザー再生成はparent_run_id付き新Run。内部Fallbackは同一Runのattempt_no=2で処理し、最大1回の昇格とする。Providerの受付結果不明の間はRunを終端にせず、settlement_status=reconciliation_pendingを持てる。業務状態がsucceededになったあとも精算がreconciliation_pendingのままであり得る。その場合も結果本文は返す（D-4-3 仮決定B、2026-10-09）。Runのsettlement_statusはnot_started／settled／reconciliation_pendingであり、reservedとreleasedは台帳イベントで表す。
 
-安全上の拒否は「システム故障」ではなく、Runのstatus=failedかつoutcome.kind=refused（code：unsafe_input／policy_refusal／provider_refusal）として識別する。危険内容を高品質モデルで再試行しない（Attempt 2を作らない）。空の回答はoutcome.kind=emptyとし、成功ステータスだけを返さない。partial（途中までの結果）はPhase 0・Core 6ベータでは保存・表示せず、失敗時の途中deltaは確定結果にしない（D-4-2 仮決定A、2026-10-09）。
+安全上の拒否は「システム故障」ではなく、Runのstatus=failedかつoutcome.kind=refused（code：unsafe_input／policy_refusal／provider_refusal）として識別する。危険内容を高品質モデルで再試行しない（Attempt 2を作らない）。空の回答はoutcome.kind=emptyとし、成功ステータスだけを返さない。partial（途中までの結果）はPhase 0・初回外部ベータでは保存・表示せず、失敗時の途中deltaは確定結果にしない（D-4-2 仮決定A、2026-10-09）。
 
 ## Usage台帳と予約・精算
 
