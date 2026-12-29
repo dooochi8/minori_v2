@@ -115,6 +115,13 @@
   "scripts/build-fonts.mjs": {
     "none": "引数を取らない"
   },
+  "scripts/chat-run-trial.mjs": {
+    "none": "引数は確かめる先の URL とログインのメールアドレスと真偽の引数だけで、ファイルを読まない",
+    "flags": {
+      "--email": "ログインのメールアドレス",
+      "--url": "確かめる先の URL"
+    }
+  },
   "scripts/changed-branches.mjs": {
     "inputs": [
       {

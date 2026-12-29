@@ -588,6 +588,13 @@
       "scripts/harness-check.mjs#isKeyed"
     ],
     [
+      "scripts/dispatch-hold.mjs#createDispatchHold（式）",
+      "scripts/sleep.mjs#sleep",
+      "scripts/sse-fault-proxy.mjs#cutBody（式）",
+      "scripts/verify-app.mjs#killGroup（式）",
+      "scripts/verify-app.mjs#waitForUrl（式）"
+    ],
+    [
       "scripts/feature-map.mjs#cell",
       "scripts/fuzz-release.mjs#cell"
     ],

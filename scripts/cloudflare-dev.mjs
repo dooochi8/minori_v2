@@ -79,7 +79,7 @@ function bindingByName(bindings, name) {
   return bindings.find((binding) => binding.binding === name);
 }
 
-function workersDevOriginProblem(value, workerName) {
+export function workersDevOriginProblem(value, workerName) {
   if (typeof value !== "string" || !URL.canParse(value)) return "httpsの固定URLではありません";
   const url = new URL(value);
   if (url.protocol !== "https:" || url.origin !== value) return "httpsの固定URL（パスなし）ではありません";

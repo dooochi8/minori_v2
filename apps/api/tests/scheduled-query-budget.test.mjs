@@ -8,11 +8,10 @@ import { startScheduledRun } from "../dist/transport/scheduled-worker.js";
 import { randomEncryptionKey } from "./helpers/ai-keys-fixture.mjs";
 import { featureConfig } from "./helpers/ai-worker-fixture.mjs";
 import { DAY_MS, insertPolicy, iso } from "./helpers/conversation-bodies.mjs";
-import { withOverrides } from "./helpers/failing-bindings.mjs";
+import { countQueries, QUERY_BUDGET_PER_INVOCATION } from "./helpers/count-queries.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { insertOrganizationAiKey } from "./helpers/organization-ai-key.mjs";
 
-const FREE_PLAN_QUERIES_PER_INVOCATION = 50;
 const NOW = Date.parse("2027-12-31T15:00:00.000Z");
 const EXPIRED_AT = iso(NOW - DAY_MS);
 const CREATED_AT = iso(NOW - 366 * DAY_MS);
@@ -20,37 +19,6 @@ const DUE_POLICIES = 12;
 const DUE_ACCOUNTS = 12;
 const OUTDATED_KEYS = 12;
 const ENCRYPTION_KEYS = { AI_KEY_ENCRYPTION_KEY_V1: randomEncryptionKey(), AI_KEY_ENCRYPTION_KEY_V2: randomEncryptionKey() };
-
-function countQueries(database) {
-  const counter = { queries: 0 };
-  const executed = new Set(["first", "all", "run", "raw"]);
-  const originals = new WeakMap();
-  const wrapStatement = (statement) => {
-    const wrapped = new Proxy(statement, {
-      get(target, property) {
-        if (property === "bind") return (...values) => wrapStatement(target.bind(...values));
-        const value = Reflect.get(target, property);
-        if (typeof value !== "function") return value;
-        return (...args) => {
-          if (executed.has(property)) counter.queries += 1;
-          return value.apply(target, args);
-        };
-      },
-    });
-    originals.set(wrapped, statement);
-    return wrapped;
-  };
-  const counted = withOverrides(database, {
-    prepare: (original) => (query) => wrapStatement(original.prepare(query)),
-    batch: (original) => (statements) => {
-      counter.queries += 1;
-      return original.batch(statements.map((statement) => originals.get(statement)));
-    },
-    exec: () => () => assert.fail("定時処理は exec を使わない"),
-    withSession: () => () => assert.fail("定時処理は withSession を使わない"),
-  });
-  return { counter, database: counted };
-}
 
 const numbered = (count, select) => `WITH RECURSIVE number(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < ${count}) ${select}`;
 
@@ -82,7 +50,7 @@ async function seedBacklog(database) {
   await addKey("garden-key-current", ENCRYPTION_KEYS);
 }
 
-test("定時処理は、片付ける物がどの処理にも上限より多くたまっていても、1回の起動の D1 の問い合わせを無料プランの50回に収める", async (t) => {
+test("定時処理は、片付ける物がどの処理にも上限より多くたまっていても、1回の起動の D1 の問い合わせを50回に収める", async (t) => {
   const { database, bucket } = await createMigratedLocalStorage(t, "scheduled-query-budget");
   await seedBacklog(database);
   const logs = [];
@@ -105,5 +73,5 @@ test("定時処理は、片付ける物がどの処理にも上限より多く�
   assert.deepEqual(report("ai_keys.reencrypt"), { event: "ai_keys.reencrypt", reencrypted: 10, undecryptable: 0, remaining: OUTDATED_KEYS - 10 });
   assert.equal(report("ai_dispatch").candidates, 0);
   t.diagnostic(`D1 の問い合わせ ${counted.counter.queries} 回`);
-  assert.ok(counted.counter.queries <= FREE_PLAN_QUERIES_PER_INVOCATION, `D1 の問い合わせが ${counted.counter.queries} 回`);
+  assert.ok(counted.counter.queries <= QUERY_BUDGET_PER_INVOCATION, `D1 の問い合わせが ${counted.counter.queries} 回`);
 });

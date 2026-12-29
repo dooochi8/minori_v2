@@ -252,6 +252,7 @@ API の変更は、まず古い画面がそのまま動く形（項目の追加�
   3. `pnpm --filter @minori/api exec wrangler rollback <version-id> --config wrangler.dev.jsonc --env development -m "<戻す理由>"` で戻す。
   4. 戻した先のタグと理由を Linear に記録する。rollback では新しいコミットを deploy していないのでタグを打たない。そのため rollback の後は、最新の `web-[0-9]*`（本番は `web-prod-*`）タグがいま動いている版とは限らない。いまの版は `deployments list` と Linear の記録で判断する。
 - 戻す範囲に remote D1 の migration を当てた deploy が含まれるときは、Worker を戻しても schema は戻らない。下の「D1」と同じく、古いコードが新しい schema で動くかを先に確かめる。
+- 戻す範囲に Durable Object の種類を足した・消した deploy（`wrangler*.jsonc` の `exports` が変わった deploy）が含まれるときは、`rollback` は使えない（[公式の上限](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)）。第二候補で戻す。開発環境では HIRANO-872 の deploy がこれに当たる。
 - 第二候補は、戻したいコミットを revert した main を、通常の deploy 手順でもう一度 deploy すること。
 - 確認状況: **未確認**。開発環境への初回 deploy は 2026-12-09 に済んだが、`deployments list` と rollback はどちらもまだ実行していない。固定版の Wrangler 4.135.0 に `wrangler rollback [version-id]`（Worker の version を指定して戻す）があることは、`wrangler rollback --help` で確かめた（2026-11-27 と 2026-12-05。`[version-id]`、`--config`、`--env`、`-m` を受け付ける）。実際に戻ること、`--config wrangler.dev.jsonc --env development` で対象を指定できること、Static Assets も一緒に戻るかは、確かめたらこの節を更新する。
 - deploy と rollback は Cloudflare への外部変更なので、AGENTS.md の既存の merge・deploy・実費利用の承認条件に従う。実行の前提（対象 account と権限の確認）は [Cloudflare開発環境](cloudflare-development.md)の「開発環境のdeploy手順」を参照する。
