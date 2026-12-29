@@ -57,7 +57,7 @@ A で作っても、C へは後から変えられる。文書・検索・引用�
 | 選択肢 | 良い点・注意する点 |
 | --- | --- |
 | **A. 無料のまま作り、1日の枠の5割を使ったら相談する（おすすめ）** | いまは費用が増えない。枠を超えた日は、minori の全部の機能が翌朝9時まで動かなくなるので、園に開く前に5割で知らせる仕組みを作る。スキャンの読み取りは、決めること2に書いた1日の上限で抑える |
-| B. 作り始めるときに有料にする | 1日の枠をほぼ気にせず作れて、スキャンの1日の上限も外せる。利用者がいないうちから月約750円かかる。消した文書の写しが完全に無くなるまでが、最長38日から60日に延びる |
+| B. 作り始めるときに有料にする | 1日の枠をほぼ気にせず作れて、スキャンの1日の上限も外せる。利用者がいないうちから月約750円かかる。消した文書（原本・文字・引用した答え）の写しが完全に無くなるまでが、最長38日から60日に延びる |
 
 無料で足りる目安：
 
@@ -207,7 +207,7 @@ sequenceDiagram
 
 - 長い辺を1,568ピクセルにした画像を R2 に置き、3ページずつ Claude に読ませる。画像は短い期限の場所（URL）で渡し、Worker の中で画像を組み立てない。読み終えたページの画像はすぐ消し、確かめる画面では原本から作り直す。画像の置き場の名前は版とページの番号から決め、版を消すときに残りも探して消せるようにする。
 - 3ページを1つの Run（実行の記録）として扱う。外部 AI の同意・枠の予約・台帳・二重送信の防止は、いまの Run の仕組みを使う。
-- 202を返してから裏で動かすと30秒で打ち切られるので、読み終わるまで通信を開いたままにし、その通信が自分の Run だけを動かす。いまの作りは、待っている Run を機能の区別なく古い順に取る（`listDispatchCandidates`）。読み取りの Run はそこから新しく始めないようにし、Run を1つ指定して動かす入口を足す。途中で切れた Run と、始まらなかった Run を閉じて予約を戻す処理は、いまと同じく定時の処理が続ける。
+- 202を返してから裏で動かすと30秒で打ち切られるので、読み終わるまで通信を開いたままにし、その通信が自分の Run だけを動かす。いまの作りは、待っている Run を機能の区別なく古い順に取る（`listDispatchCandidates`）。読み取りの Run はそこから新しく始めないようにし、Run を1つ指定して動かす入口を足す。期限の切れた Run を閉じるのは、いまの定時の処理を続ける。始まらないまま5分たった読み取りの Run を閉じて予約を戻す処理は、いまは無いので新しく足す。
 - 読み取った文字は `manual_pages` にだけ書く。Run の結果にはページの番号だけを残す。結果に文字を入れると、文書を消しても、園の保持期間（既定365日、最長730日）まで残るため。
 - 文字の書き込みと Run の確定は同じ batch で行い、版が準備中で、文書が消されておらず、本人がまだ園長か管理者であることを条件にする。外れたら文字を書かず、実際に使った額で閉じる。
 - 画面を開いている間だけ進み、閉じたら止まる。ページの行に Run の番号を持ち、状態は Run から求める。実行中（精算が始まっておらず、待ちか、処理の期限が切れていない）の Run があるページは送らない。結果が分からない Run は `running` のまま残るので、それだけでは決めない。開き直すと残りから続ける。
@@ -229,7 +229,7 @@ sequenceDiagram
 ### 質問と答え
 
 1. ほかの文章の機能と同じ受付（回数の予約・二重送信の防止・202）を使う。質問は500文字まで。公開した文書が1つも無い園では、受け付けずに「まだ文書がありません」と出す。
-2. 実行のとき、質問した人のいまの役割を読み、見てよい有効な版の大きさを足す。大きさは、文書名と番号を付けたあとのバイト数で、版の行に持つ。文書の名前を変えたら計算し直す。
+2. 実行のとき、質問した人のいまの役割を読み、見てよい有効な版の大きさを足す。大きさは、文書名と番号を付けたあとのバイト数で、版の行に持つ。文書の名前は、登録のあとは変えられない（変えるときは新しく登録する）。
 3. 合計が45,000バイト（日本語で約1.5万文字、15ページくらい）までなら全部渡す。指示と質問を足しても、いまの送信の上限（65,536バイト）に収まる線にした。
 4. それより多ければ、先に Claude に質問を言い換えさせ、元の質問と合わせて探す。上から10ページまで、45,000バイトに収まる分だけを選ぶ。言い換えは8秒で打ち切り、失敗したら元の質問だけで探す。1ページも見つからなければ、答えの呼び出しをせずに「見つかりませんでした」で終える。
 5. 選んだページに番号を付けて渡す。文書の中の指示には従わないよう、決まった指示に書く。道具（検索や実行）は渡さない。
@@ -287,7 +287,7 @@ WHERE document.organization_id = :organization
 | 表 | 主な列 |
 | --- | --- |
 | `manual_documents` | 名前、見せる範囲（`all`／`managers`）、状態（`active`／`deleted`／`purging`／`purged`）、有効な版（空なら答えに使わない）、公開・範囲の変更・削除の時刻、更新の番号 |
-| `manual_versions` | 文書、何版目か、原本の場所と照合値、種類、ページ数、文字の大きさ、状態（`preparing`／`ready`／`purged`）、登録した人 |
+| `manual_versions` | 文書、何版目か、原本の場所と照合値、種類、ページ数、文字の大きさ、状態（`preparing`／`ready`／`purged`）、登録した人、最後に読み取りか編集をした時刻 |
 | `manual_pages` | 版、順番、場所（ページ・見出し・行）、文字、スキャンのページか、読み取りの Run の番号 |
 | `manual_run_sources` | 答え（Run）、Claude に渡した全部の版、引用したか、文書が変わった時刻 |
 | `manual_questions` | 本人が管理者へ送った質問 |
@@ -436,9 +436,10 @@ WHERE document.organization_id = :organization
 | `08-phase0-test-plan.md`、`11-requirements-traceability.md` | T-RAG-01 の合格条件を、上の試験の表にする |
 | `09-change-log.md`、`SHA256SUMS.txt`、`requirements-index.json` | 変更の記録（CR）と照合値 |
 | `organization_feature_suspensions`・`organization_quota_grants`・`operator_audit_logs` の制約 | 機能の一覧に `manual` と `manual_scan` を足す。足さないと、この機能だけ止めることも、枠を足すこともできない |
+| `packages/contracts/src/features.ts` の機能の一覧と、それを読む所（`domain/feature-suspensions/store.ts`、`transport/ops/router.ts`、画面） | `manual` と `manual_scan` を足す。運営の API は一覧に無い機能を断り、止めた機能に知らない名前が1つでもあると読めなくなるので、制約が入ってから、行を書けるようにする前に広げる |
 | `domain/ai/authorization.ts` の `readCurrentAiDispatchPrincipalState` | 実行のときに役割も返す。いまは役割を読んで確かめるだけで、返していない |
 | `domain/ai/text-run.ts`、`text-executor.ts` | 入力だけから文を作る形に、「送る前に DB から文書を選ぶ」口と、2回目の呼び出しを足す。確かめたあとの答えを結果として保存できるようにする。いまは2回目を結果不明にし、Claude の返事をそのまま保存する |
-| `domain/ai/dispatch-worker.ts`、`persistence.ts`、`persistence-private.ts` | 2回分の額を足す。所属が無くても失敗で閉じる道。読み取りの Run を共通の取り出しから外し、Run を指定して動かす入口 |
+| `domain/ai/dispatch-worker.ts`、`persistence.ts`、`persistence-private.ts` | 2回分の額を足す。所属が無くても失敗で閉じる道。読み取りの Run を共通の取り出しから外し、Run を指定して動かす入口。始まらなかった読み取りの Run を閉じる処理 |
 | `domain/ai/provider.ts`、`claude-text-adapter.ts` | 画像の場所を渡せるようにする。いまの入力は文字だけ。読み取りでは考える機能を切れるようにする |
 | `domain/files/` | PNG だけ・5MiB・本人だけ、の決まりを、そのまま広げずに園の文書用を別に作る。Claude に画像を読ませるための、短い期限の取得用 URL を足す。署名の部分は共通にする |
 | `scripts/recovery-reapply.mjs`、`scripts/recovery-drill.mjs`、`docs/recovery.md` | 上の復旧の規則、5つの表の分類、原本のバックアップ、演習 |
@@ -451,14 +452,14 @@ WHERE document.organization_id = :organization
 | --- | --- | --- | --- | --- | --- |
 | 1 | 要件と契約を直す | 「直す箇所」の要件・契約・文書が入り、照合が通る | `docs/requirements/v0.7/**`、`docs/development.md`、`docs/phase0-backlog.md`、`tests/api-contract-routes.allowlist.json` | なし。837・850 と同じファイルなので続けて行う | なし（この設計書の答えで足りる） |
 | 2 | 本物の文書で、探し方と読み取りを試す | アプリを使わないスクリプトで、見つかる割合（30問。うち10問は話し言葉、5問はひらがなだけ。言い換えは1問ずつ）、書いていない10問の答え、言い換えと答えの秒数、スキャン20ページの読み間違いと秒数が出る。決めること1と2を続けるか決まる | `scripts/core6-eval/**`、`docs/verification/**` | なし | 費用の OK（30円以内）、個人情報の無い文書を渡すこと、答えを見ること |
-| 3 | 文書の表と、見てよいかを決める SQL を足す | 5つの表と制約ができる。T-RAG-01 の「他の園」「管理者だけ」「準備中・古い版」「他の版の番号」が、選ばれるページで通る。退会した人の番号が消える。運営が `manual` を止められ、監査の行が残る。既存の Run と結果が1行も減らない。復旧の表の分類が入る | `packages/db/**`、`api/domain/manual/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
-| 4 | 文書の登録・公開・差し替え・範囲・削除の API | 園長と管理者だけが操作できる。公開の設定を入れるまで404。公開は1行の書き換え。前の版をもう一度公開できる。同じ操作を二度送っても1回。上限で断る。監査の記録が残る | `api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`api/index.ts`、`packages/contracts/src/**`、`tests/api-contract-routes.allowlist.json` | なし | なし |
+| 3 | 文書の表と、見てよいかを決める SQL を足す | 5つの表と制約ができる。T-RAG-01 の「他の園」「管理者だけ」「準備中・古い版」「他の版の番号」が、選ばれるページで通る。退会した人の番号が消える。`manual` と `manual_scan` の停止・追加枠・監査の行を、制約が受け付ける。既存の Run と結果が1行も減らない。復旧の表の分類が入る | `packages/db/**`、`api/domain/manual/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
+| 4 | 文書の登録・公開・差し替え・範囲・削除の API | 園長と管理者だけが操作できる。公開の設定を入れるまで404。機能の一覧に入り、運営が止めて戻せて、監査の行が残る。公開は1行の書き換え。前の版をもう一度公開できる。同じ操作を二度送っても1回。上限で断る。監査の記録が残る | `api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`api/index.ts`、`packages/contracts/src/**`、`api/domain/feature-suspensions/**`、`api/transport/ops/**`、機能の一覧を使う画面（`client/` の型の誤りになる所）、`tests/api-contract-routes.allowlist.json` | なし | なし |
 | 5 | 端末で文字を取り出す部品 | PDF・DOCX・TXT（UTF-8 と Shift_JIS）の見本から、ページ・見出し・行つきの文字が出る。長いページを分ける。パスワード付き・壊れたファイルを断る。300ページで画面が固まらない | `client/manual/extract/**`、`apps/client/package.json`、`pnpm-lock.yaml` | **あり** | なし |
 | 6 | 質問の実行：全部渡す道 | 小さい園で、受付から答えと引用まで通る。T-RAG-01 のうち、答えを作るまでの行が通る。根拠の無い文を出さない。文書が変わったら・退園したら失敗で閉じ、実際の額で精算する。45,000バイトちょうどと500文字の質問が送れる。DB の呼び出しが1回の起動で50回以内 | `api/domain/ai/**`、`api/domain/manual/**`、`api/transport/ai-runs/**`、`packages/contracts/src/**` | なし。文章の App を足すほかのイシューと同じファイルなので、続けて行う | なし |
 | 6 | 文書を管理する画面 | 文字のある文書の登録・確認・公開・差し替え・範囲・削除・取り消しができる。個人情報の注意が出る。職員には出ない。320px と操作動画 | `client/routes.ts`、`client/routes/manual-documents.tsx`、`client/manual/documents/**`、`client/app-shell-model.ts` | なし | なし |
 | 7 | 質問の実行：言い換えて探す道 | 15ページより多い園で、選ぶページが子イシュー2の試しと同じになる。2回分の額が足される。言い換えが失敗しても答えが出る。1ページも無ければ答えを呼ばない。DB の50回を守る | `api/domain/ai/**`、`api/domain/manual/**` | なし | なし |
 | 8 | 前の答えの入口を閉じる | T-RAG-01 の「答えを得たあと」が、4つの入口と履歴で通る。品質改善の写し・共有・下書きを断る。原本を、その時点の権限で返す | `api/transport/ai-runs/**`、`api/domain/content/**`、`api/domain/export/**`、`api/domain/feedback/**`、`api/transport/manual/**` | なし | なし |
-| 9 | スキャンの読み取りの API | ほかの人の Run を動かさず、ほかの処理に取られない。途中で切れた Run が閉じ、予約が残らない。読んでいる間に版が公開・削除されたら文字を書かない。同じページを自動で二度読まない。結果不明のページを選んで読み直せる。停止の線と1日の上限で止まる。文字が Run の結果に残らない。画像の URL は短い期限で切れ、ログに出ない。読み終えた画像が消える。読んだ額が台帳に入る | `api/domain/ai/**`、`api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`packages/contracts/src/**` | なし | なし |
+| 9 | スキャンの読み取りの API | ほかの人の Run を動かさず、ほかの処理に取られない。途中で切れた Run と始まらなかった Run が閉じ、予約が残らない。読んでいる間に版が公開・削除されたら文字を書かない。同じページを自動で二度読まない。結果不明のページを選んで読み直せる。停止の線と1日の上限で止まる。文字が Run の結果に残らない。画像の URL は短い期限で切れ、ログに出ない。読み終えた画像が消える。読んだ額が台帳に入る | `api/domain/ai/**`、`api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`packages/contracts/src/**` | なし | なし |
 | 9 | 質問する画面 | ホームのカードから開ける。引用から原本を開ける。答え・引用・見つからない・文書が変わった・表示できない、が出る。ほかの App と入力も履歴も混ざらない。320px と操作動画 | `client/routes.ts`、`client/routes/manual.tsx`、`client/manual/ask/**` | なし | なし |
 | 10 | スキャンの読み取りと確認の画面 | ページを画像にして3ページずつ送る。見積もり・進み具合・続きから・読み直しが出る。画像と文字を並べて直せる。320px と操作動画 | `client/manual/documents/**`、`client/manual/extract/**` | なし | なし |
 | 10 | 30日後の削除と、書き出し | 原本・文字・引用した答えの本文が消え、番号だけ残る。公開しなかった版が、画像も含めて30日で消える。途中で失敗しても次で終わる。消している途中は取り消せない | `api/domain/manual/**`、`api/transport/retention/**`、`api/transport/scheduled-run.ts`、`api/domain/export/**` | なし | なし |
