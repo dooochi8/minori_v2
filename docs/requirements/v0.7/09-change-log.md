@@ -143,6 +143,16 @@ HIRANO-837で変えないもの：Phase 0の26件の判定条件と除外、G1�
 
 HIRANO-837の時点で未定のもの：増やした9つの評価の件数と費用（見積もりと本人の OK のあとに決める）、発達特性サポートを公開前に誰がどう検証するか、後続の候補6つの着手順。増やした9つの入力・出力・安全の決まり、使うキーと事業者、試験は、HIRANO-850（7つ）、HIRANO-871（unlimited）、HIRANO-884（manual）で書く。試験は未実施。
 
+2026-12-29：HIRANO-850。2026-12-28 23:55 JST に本人（平野紀仁）がカードで決めた3つを写した。(1) otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba を、案の入力と出力のフォーム型で作る。旧minoriの使い方（denwaはフォームとチャット、ほかの6つはチャット）から変えることと、04のfeatureの一覧に7つのidを足すことを含む。理由は、編集・保存・共有がいまある仕組みで動き、チャットの返事は今の決まり（D-9-2）では保存も共有もできないこと。(2) hattatsu は、名前と診断名を入れないよう案内し、送る前に確認を出し、共有は園長と管理者だけにする。(3) ehon の本が実在するかは、Claudeのウェブ検索で確かめる。選ばなかった案は00の HIRANO-850 の表に書いた。
+
+HIRANO-850の影響：core6の表の7行と「増やした7つの決まり」、11の T-FEAT-08〜14、01の REQ-APP-01・REQ-CONTENT-03・REQ-AI-03・REQ-AI-05、05のREADMEの検索と Provider の割り当て、06の送信前の確認と作成画面の免責文、00の D-9-2 と HIRANO-850 の表、10の S25、v0.7のREADME。D-9-2の共有と編集の対象（フォーム型）に7つが入る。費用は、7つのAIの料金と ehon の検索の料金（1,000回10ドルと、検索で増えるトークンの分。10の S25）が、園のClaudeの契約に請求される。プライバシーは、hattatsu で要配慮個人情報に当たることがある入力を扱う。ehon では、入力から作った検索の言葉が検索に使われる。検索の言葉がどこへ渡るかと、06の送り先の説明で足りるかは、HIRANO-642 で確かめる。
+
+HIRANO-850で決まっていないこと：core6の「増やした7つの決まり」の末尾に書いた。
+
+HIRANO-850の04：feature の enum（listConversations、listRuns、createFormRun、Draft、ホームのお気に入りの入力と応答）に7つのidを足した。形は変えていない。hattatsu の共有を owner・admin 限定にすることは、共有の visibility に administrators がもうあるので、形を変えずに書ける。7つのidは、実装の機能一覧（`apps/api/src/domain/ai/feature.ts` の AI_FEATURE_IDS、`packages/contracts/src/features.ts` の CORE6_FEATURES）に入るまで受け付けない。今の実装では listRuns、createFormRun、お気に入りの保存が400を返す。登録と、DBのfeature_idのCHECKは HIRANO-851、各Appは HIRANO-838〜844 で合わせる。
+
+HIRANO-850で変えないもの：アプリケーションコード、migration、v0.6、Phase 0の判定条件、評価の件数と費用（未定のまま）、`scripts/core6-eval` の対象、unlimited と manual の仕様（HIRANO-871・884）。hattatsu を公開前に誰がどう検証するかも未定のまま。T-FEAT-08〜14の試験は未実施。
+
 ## v0.6（2026-09-21）
 
 日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。

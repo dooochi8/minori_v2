@@ -1,6 +1,6 @@
 # 05 AI機能仕様
 
-- [Core 6とminori AIの仕様](core6.md)
+- [Core 6・minori AI・増やした7つの仕様](core6.md)
 - [Dify資産棚卸し台帳](dify-inventory.md)
 - [評価Rubric原案](evaluation-rubric.md)
 
@@ -26,7 +26,7 @@ UIが自由にProvider名・model・system promptを渡して上限を回避で�
 
 ## 検索
 
-検索可能なAppだけに自動／ON／OFFを設ける。自動は軽い決定的条件や同じ主要生成のTool選択を優先し、別の分類LLMを必ず1回呼ぶ構成にしない。ONでも上限・安全性・権限は優先する。
+検索可能なAppだけに自動／ON／OFFを設ける。いつも検索するehonには設けない（01のREQ-AI-03）。自動は軽い決定的条件や同じ主要生成のTool選択を優先し、別の分類LLMを必ず1回呼ぶ構成にしない。ONでも上限・安全性・権限は優先する。
 
 実際に検索したURL・title・取得時刻・参照箇所を保存し、検索済みの根拠がない出典を表示しない。検索なしで最新情報を断定しない。キャッシュを使う場合も取得時刻を持ち、園固有・個人固有の質問／出力を他園と共有キャッシュしない。
 
@@ -40,4 +40,4 @@ UIが自由にProvider名・model・system promptを渡して上限を回避で�
 
 Claude／Geminiを主Providerとするが、具体モデルID・単価は未確定。採用日の公式仕様、Capability、保持条件、実測品質、原価をmodel-policyへ記録する。過去会話の概算価格やモデル名を確定料金表に流用しない。Previewモデル依存の可否も採用時に判断する。
 
-文章の機能（mail、seisaku、youroku、geki）は Claude、画像の機能（nurie、illust）は Gemini を使う（2026-12-16 本人決定、HIRANO-656）。最初のリリースに増やした9つの割り当ては、各Appの要件（HIRANO-850・871・884）で書く。呼び出しには、Run の園が登録したキーだけを使う（REQ-AI-05）。モデルはサーバーが決め、園には選ばせない。園の契約で使えないモデルに当たったときは、別の事業者へ切り替えずに失敗にする。
+文章の機能（mail、seisaku、youroku、geki）は Claude、画像の機能（nurie、illust）は Gemini を使う（2026-12-16 本人決定、HIRANO-656）。増やした7つ（[core6](core6.md)）は文章の機能で、Claude を使う（2026-12-28 本人決定、HIRANO-850）。unlimited と manual の割り当ては、各Appの要件（HIRANO-871・884）で書く。呼び出しには、Run の園が登録したキーだけを使う（REQ-AI-05）。モデルはサーバーが決め、園には選ばせない。園の契約で使えないモデルに当たったときは、別の事業者へ切り替えずに失敗にする。
