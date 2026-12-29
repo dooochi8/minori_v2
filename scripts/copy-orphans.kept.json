@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "file": ".agents/skills/verify/scenarios/ai-compose-check-focus.mjs",
+    "text": "今年のエピソードは",
+    "line": "{ screen: \"youroku\", confirmed: [\"youroku-generate-title\", \"youroku-unpublished-title\"], path: \"/ai/youroku\", inputHeading: \"指導要録の材料を入力\", firstField: \"youroku-grade\", emptied: { label: /^今年のエピソード/u, id: \"youroku-episode\" }, tooLong: \"今年のエピソードは4096文字までです。\" },",
+    "reason": "HIRANO-870：文を項目名と上限から組み立てる形にしただけで、画面には同じ「今年のエピソードは4096文字までです。」が出る"
+  }
+]

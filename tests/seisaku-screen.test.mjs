@@ -41,7 +41,7 @@ test("空の材料では個人情報の確認へ進まず、項目ごとの案�
     draft: { ...ready, source_materials: "あ".repeat(SEISAKU_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.deepEqual(state.error, { field: "source_materials", message: "素材を入力してください。" });
+  assert.deepEqual(state.error, { field: "source_materials", message: `素材は${SEISAKU_TEXT_MAX_LENGTH}文字までです。` });
 });
 
 test("個人情報の確認後だけ生成可能な確認済み状態へ進む", () => {
