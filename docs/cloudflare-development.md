@@ -18,6 +18,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev`（実際のサブドメインはCloudflareダッシュボードのWorkers設定か`wrangler deploy`の出力で確かめる。URLはWorker名とアカウント名から推測できるので、URLを伏せることを守りの前提にしない） |
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
+| Durable Object | `CHAT_RUN_TRIALS` / `ChatRunTrial`（チャットの実行の試し。開発環境だけ。[HIRANO-872](verification/hirano872-chat-run-trial.md)） |
 | 必須Worker Secret | `AUTH_SECRET` |
 | 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`AI_KEY_ENCRYPTION_KEY_V1`（園の API キーの暗号化。下の「園の API キーの暗号化」） |
 | 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |

@@ -685,6 +685,15 @@ test("the command line targets development unless production is named explicitly
   }
 });
 
+test("本番の設定に、開発環境だけの試しの部品（Durable Object）を入れない", async () => {
+  const development = await loadDeploymentConfig(developmentContract.configPath);
+  assert.deepEqual(development.env.development.durable_objects.bindings.map(({ class_name }) => class_name), Object.keys(development.env.development.exports));
+  const production = await loadDeploymentConfig(productionContract.configPath);
+  for (const scope of [production, production.env.production]) {
+    for (const field of ["durable_objects", "exports", "migrations"]) assert.equal(scope[field], undefined, field);
+  }
+});
+
 test("release docs name every production resource and required Secret", async () => {
   const doc = await readFile(new URL("../docs/release.md", import.meta.url), "utf8");
   for (const value of [

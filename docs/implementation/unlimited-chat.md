@@ -22,8 +22,8 @@
 
 | 選択肢 | 良い点 | 注意する点 | minori が払う Cloudflare の料金 |
 | --- | --- | --- | --- |
-| **A. 使う（Durable Objects。おすすめ）** | 書けた分が約1秒ごとに出る。返事に30秒以上かかっても切れない。画面を閉じても書き続ける | 動くかの最終確認に、本人の deploy が1回要る。Cloudflare の公式ページはまだ直接読めていない。だめなら、別の部品（Queues）に替える | 無料の枠に収まる見込み |
-| B. 使わず、途中の文章を DB へ書いて見せる | 部品が増えない | 30秒を超える返事が途中で切れる。無料プランでは DB の回数が足りない | すぐに有料プラン（月5ドル、約750円）が要る |
+| **A. 使う（Durable Objects。おすすめ）** | 書けた分が約1秒ごとに出る。返事に30秒以上かかっても切れない。画面を閉じても書き続ける | 動くかの最終確認に、本人の deploy が要る（手元では動いた。[記録と手順](../verification/hirano872-chat-run-trial.md)）。だめなら、別の部品（Queues）に替える | 無料の枠に収まる見込み |
+| B. 使わず、途中の文章を DB へ書いて見せる | 部品が増えない | 30秒を超える返事が途中で切れる。DB の回数も1秒ごとに増える | すぐに有料プラン（月5ドル、約750円）が要る |
 | C. 書き終わってから全部出す | いちばん早く作れる | 要件の「返事が順に表示される」を満たさない。30秒の問題も残る | 無料の枠に収まるが、DB の回数は上限に近い |
 
 どれを選んでも、使う園が増えると有料プランは要る（「Cloudflare の枠」）。
@@ -75,12 +75,25 @@ A でも、全員が使い切り、しかも長い会話ばかりなら約2,940�
 | 事実 | 確かめ方 |
 | --- | --- |
 | いまのメール返信1回は、受付から実行の終わりまでで DB を46回呼び、106行を書く。実行だけなら30回・57行 | 2026-12-29、main `c4fd7fc`。`apps/api/tests/helpers/organization-key-gardens.mjs` の土台で、`env.DB` を数えるだけの包みに替え、受付と実行を1回通した。ローカルの D1、Claude の応答は偽物。`batch` は1回と数えた |
-| 無料プランの DB の上限は、1回の起動で50回（`batch` は1回）、1日に書けるのは10万行 | `developers.cloudflare.com` を対象にした検索の結果（2026-12-29） |
-| 受付の直後の実行（`waitUntil`）は、応答から30秒で打ち切られる | `docs/recovery.md` と、同じ検索の結果 |
-| Durable Objects のアラームは1回15分まで動き、少なくとも1回は実行される。無料枠は1日10万回・13,000 GB秒 | 同じ検索の結果 |
+| 無料プランの DB の上限は、1回の起動で**1,000回**（`batch` は1回）、1日に書けるのは10万行。以前の50回は、外への通信の上限として残っている | [D1 の上限](https://developers.cloudflare.com/d1/platform/limits/)と [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)の本文（2026-12-29）。この設計は50回のままで足りるので、50回を予算として守る |
+| 受付の直後の実行（`waitUntil`）は、応答から30秒で打ち切られる | `docs/recovery.md` と、Workers の上限の本文 |
+| Durable Objects のアラームは1回15分まで動き、少なくとも1回は実行される。落ちると2秒後から最大6回やり直す。同じ Object で同時に走るのは1つ | [アラーム](https://developers.cloudflare.com/durable-objects/api/alarms/)と[上限](https://developers.cloudflare.com/durable-objects/platform/limits/)の本文（2026-12-29） |
+| 無料プランで使える保存の型は SQLite だけ。無料枠は1日に要求10万回・13,000 GB秒・行の書き込み10万行。アラームを1回かけるのは1行の書き込み。超えると、日本時間の朝9時まで失敗する | [Durable Objects の料金](https://developers.cloudflare.com/durable-objects/platform/pricing/)の本文（2026-12-29） |
+| 無料プランの CPU 時間は、公式の2ページで食い違う。Durable Objects の上限は「1回30秒」、Workers の上限は「無料は1回10ミリ秒」 | 両方の本文（2026-12-29）。どちらが効くかは、本人の deploy で確かめる（試しが約0.1秒の CPU を使う） |
+| deploy すると、動いている Object は最大300秒は古い版のまま動き、そのあと入れ替わる。ただし「できる範囲で」で、早く入れ替わることもある。Cloudflare 側の更新では、30秒で止まることがある | [コードの更新](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)と[一生](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/)の本文（2026-12-29） |
+| Object の種類を足す・消す deploy をまたいでは、`wrangler rollback` で戻せない | [rollback の上限](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)の本文（2026-12-29） |
 | Claude の料金と、キャッシュ・画像・検索・思考の条件 | 公式ページを開いて確認（2026-12-29） |
 
-**Cloudflare の公式ページは、直接は開けていない。** この作業環境のネットワーク設定が `developers.cloudflare.com` を許していないため。作り始める前に、公式ページの本文で確かめ直す。
+Cloudflare の数字は、2026-12-29 に公式ページの本文で確かめ直した（HIRANO-872）。はじめの版は検索の結果だけで書いていた。
+
+### 小さな実物で確かめたこと（HIRANO-872）
+
+本物の AI を呼ばない小さな Durable Object（`apps/api/src/transport/chat-run/`）を作り、手元（workerd）で確かめた。数字と、本人が deploy して確かめる手順は[記録](../verification/hirano872-chat-run-trial.md)にある。作るときに守ることが4つ見つかった。
+
+- **途中で落ちたことは、リースの120秒を待たずに分かる。** 「書いている」と記録があるのに、メモリに文章が無ければ、前の実行は死んでいる。動き直したアラームか、続きを取りに来た回が、その場で「結果不明」に閉じられる。
+- **メンテナンスモードは、動いている Object にすぐには届かない。** `MAINTENANCE_MODE` は Secret で、替えると新しい版の deploy になる。動いている Object は最大300秒、古い値を読み続ける。復旧の手順の「2分待つ」を、300秒と実行の残り時間に合わせて直す必要がある。
+- **Object の種類は `exports` で宣言する。** 以前の `migrations` を置き換える書き方で、両方は使えない。種類を足した deploy より前には rollback できないので、本番に入れるときは、その deploy を単独で行う。
+- **クラスは `cloudflare:workers` を import しない形で書く。** `apps/api` の試験は Node で `dist/index.js` を読むので、import すると全部の試験が読み込みで落ちる。いまは Object の `fetch` を呼ぶ形にしている。RPC の形にするなら、Worker の入口を分ける。
 
 ## 返事を順に出す方法
 
@@ -91,7 +104,7 @@ A でも、全員が使い切り、しかも長い会話ばかりなら約2,940�
 | 受付。枠の予約・Run・実行待ちの行を1つの batch で保存してから202を返す | `apps/api/src/domain/ai/persistence.ts` | 使える。やりとりの行を同じ batch に足す |
 | 二重実行の防止（リース）と、結果・精算の確定 | `apps/api/src/domain/ai/dispatch-worker.ts` の `runLocalAiDispatchWorker` と `executeAndFinalize` | 直して使う。Run を1つ指定する入口と、途中の文章を渡す口が無い。出力の上限は `worker-dispatch.ts` の1,024トークンで固定 |
 | 実行待ちの行を選ぶ処理 | `persistence.ts` の `listDispatchCandidates` | 直す。機能を区別せず古い順に取るので、別の人のメール返信がチャットの Run を先に実行してしまう |
-| 受付の直後の実行 | `apps/api/src/index.ts` の `dispatchAccepted`（`waitUntil`） | 使えない。30秒で打ち切られ、DB の回数も残り4回しかない |
+| 受付の直後の実行 | `apps/api/src/index.ts` の `dispatchAccepted`（`waitUntil`） | 使えない。30秒で打ち切られる |
 | Claude の呼び出し | `claude-text-adapter.ts`、`provider-http.ts` | 直す。いまは発言1件だけを送り、書き終わった JSON だけを受け取る |
 | Run の途中経過を送る SSE | `apps/api/src/transport/ai-runs/router.ts` の `GET /:runId/events` | 使わない。開いた時点のイベントを送って閉じる作りで、送るのは番号・種別・状態だけ。`delta` を書くコードも無い |
 | 画面の再接続の決まり | `apps/client/app/ai-results/model.ts` の `observeAiRunEvents` | 考え方を使う。通信が切れたら間隔を空けて取り直し、401・403・404 では止める |
@@ -101,7 +114,7 @@ A でも、全員が使い切り、しかも長い会話ばかりなら約2,940�
 
 ### 比べた案
 
-| 案 | 30秒の打ち切り | 1回の起動で DB 50回 | 画面を閉じても続くか | 判定 |
+| 案 | 30秒の打ち切り | 1回の起動で DB 50回（予算） | 画面を閉じても続くか | 判定 |
 | --- | --- | --- | --- | --- |
 | A. Durable Object が実行し、途中の文章をメモリに持つ | 受けない | 実行が受付と別の起動になり、約30回 | 続く | **採用** |
 | B. いまの実行のまま、1秒ごとに途中の文章を DB へ書く | 受ける | 入らない。15秒の返事で15回増える | 30秒まで | 不採用 |
@@ -109,7 +122,7 @@ A でも、全員が使い切り、しかも長い会話ばかりなら約2,940�
 | D. 送信の応答そのもので流す | つながっている間は受けない | 入らない | 切れてから30秒まで | 不採用。「保存してから202」（REQ-API-01）とも合わない |
 | E. Queues で実行し、途中の文章を DB へ書く | 受けない（上限15分） | 1秒ごとに書くと約20秒で上限 | 続く | 予備。A が実物で動かなければこちら。書く間隔を2秒に広げる |
 
-A を選んだ理由は2つある。30秒と50回の両方の制限を外せること。途中の文章がメモリにしか無いので、「途中の結果を保存しない」（D-4-2）を守れ、消し忘れも起きないこと。
+A を選んだ理由は2つある。30秒の制限を外し、DB の回数も受付と実行で分けられること。途中の文章がメモリにしか無いので、「途中の結果を保存しない」（D-4-2）を守れ、消し忘れも起きないこと。
 
 画面が途中の文章を受け取る方法は、2つを比べて「1秒ごとに取りに行く」にした。
 
@@ -313,7 +326,7 @@ sequenceDiagram
 | `05-ai-feature-specs/README.md`、`core6.md` | 決めること3と4の答えに合わせる |
 | `08-phase0-test-plan.md` の T-STREAM-01 | SSE の切断の型を、チャットの取り方に読み替える |
 | `09-change-log.md`、`SHA256SUMS.txt` | 変更の記録（CR）と照合値。`requirements-index.json` は、変更が要るかを確かめる |
-| `docs/recovery.md`、`scripts/recovery-reapply.mjs` | 止めてから待つ時間を、Durable Object の実行（リース120秒）に合わせて見直す。会話の削除のやり直しを足す |
+| `docs/recovery.md`、`scripts/recovery-reapply.mjs` | 止めてから待つ時間を、Durable Object の実行に合わせて見直す。動いている Object は最大300秒、前の値の `MAINTENANCE_MODE` を読む。会話の削除のやり直しを足す |
 
 最初のリリースに `unlimited` を含める変更は HIRANO-837 が行う。
 
@@ -330,7 +343,7 @@ sequenceDiagram
 | 3 | Claude へ複数の発言を送り、少しずつ受け取る | system と複数の発言を送れる。切断・拒否・混雑・壊れた応答が、いまと同じ分類になる。キャッシュの量を台帳に入れる。チャット用の上限の見積もりがある | `api/domain/ai/claude-*.ts`、`api/domain/ai/provider*.ts`、`api/domain/ai/worker-providers.ts`、`api/transport/ai-runs/worker-runtime.ts` | なし | なし |
 | 4 | モデルを比べる | 決めること2の比べ方で、使うモデルが決まる | `docs/verification/**`、`scripts/core6-eval/**` | なし | 費用の OK と、30問を見ること |
 | 4 | 会話の作成・一覧・送信・発言の一覧の API | 契約の4本が動く。同じ操作番号は同じ Run。他人・他園・退園後は404。チャットの Run は、ほかの機能の実行に取られない | `api/transport/conversations/**`、`api/domain/conversations/**`、`api/domain/ai/persistence*.ts`、`api/index.ts`、`packages/contracts/src/**`、`tests/api-contract-routes.allowlist.json` | なし | なし |
-| 5 | 実行をつなぎ、途中の文章を返す | 実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
+| 5 | 実行をつなぎ、途中の文章を返す | HIRANO-872 の試し（入口・Object・`scripts/chat-run-trial.mjs`）を消すか置き換える。実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
 | 6 | 画面1：送る・順に出る・止める | ホームから開ける。個人情報の注意が出る。残りの回数と、上限・停止の線の案内が出る。320px と操作動画。「無制限」と書かない | `client/routes.ts`、`client/routes/unlimited.tsx`、`client/chat/**`、`client/app-shell-model.ts` | Markdown の部品を入れるなら**あり**（`pnpm-lock.yaml`） | なし |
 | 6 | 会話の削除と期限と、書き出し | 消すとすぐ、Run の取得・履歴・書き出しのどこからも見えない。30日は戻せる。期限と退会で文章が残らない。会話の削除中も、アカウントを削除できる。履歴にチャットが並ばず、書き出しには会話として入る | `api/domain/conversations/**`、`api/transport/account-deletion/**`、`api/transport/retention/**`、`api/transport/ai-runs/**`、`api/domain/export/**`、`packages/contracts/src/account-deletion.ts` | なし | なし |
 | 7 | 画面2：一覧・期間で絞る・続きから話す・消す | T-HISTORY-01 | `client/chat/**` | なし | なし |
@@ -360,6 +373,6 @@ HIRANO-863・削除と書き出し・画面2・切断の試験が終わるまで
 
 ## まだ確かめていないこと
 
-- Cloudflare の公式ページの本文。Durable Object の CPU 時間の上限と、アラームの実行中に別の通信へ文章を返せること、deploy すると書いている途中の返事が切れるかは、順1の実物で確かめる。30秒と15分の制限はローカルでは再現できない。
+- 実際の Cloudflare での動き。無料プランの CPU 時間の上限と、deploy すると書いている途中の返事が切れるかは、本人の deploy で確かめる（[手順](../verification/hirano872-chat-run-trial.md)）。30秒・CPU・deploy の入れ替わりの制限は、ローカルでは再現できない。
 - 実際の Claude の速さ・トークン数・日本語の質。最初の文字が出るまで p95 5秒（REQ-PERF-01）を満たすかも未確認。
 - チャットの実行が DB を呼ぶ回数と書く行数。上の値はメール返信の測定で、会話の分だけ増える。

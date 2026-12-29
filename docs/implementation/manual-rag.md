@@ -97,7 +97,7 @@ A の場合の条件は「作り始める条件と、園に開く条件」に書
 | Vectorize（意味の検索の置き場）の削除は、反映まで数秒かかる。無料枠は500万次元まで | 同上（[API](https://developers.cloudflare.com/vectorize/reference/client-api/)）。無料プランで使えるかは、資料によって食い違う |
 | AI Search の無料枠は、取り込み月500万トークン、意味の検索が月1,000回、読み取りありの PDF は1つ10MiB まで | 同上 |
 | D1 に全文検索の索引（FTS5）を足すと、`wrangler d1 export` が「cannot export databases with Virtual Tables (fts5)」で失敗する | 手元の D1（wrangler 4.135.0、`--local`）で実行した。公式の[変更履歴](https://developers.cloudflare.com/changelog/post/2026-11-12-d1-export-virtual-tables/)には、別の形式なら書き出せるが D1 には戻せないとある（検索の結果） |
-| いまのメール返信1回で、DB を46回呼び、106行を書く。無料プランの上限は1回の起動で50回。202を返したあとの処理は30秒で打ち切られる | `unlimited-chat.md` の「前提にした事実」 |
+| いまのメール返信1回で、DB を46回呼び、106行を書く。1回の起動で50回を予算にする（無料プランの上限は、2026-12-29 に公式ページで確かめた時点で1,000回）。202を返したあとの処理は30秒で打ち切られる | `unlimited-chat.md` の「前提にした事実」 |
 
 ### 探し方の試し（2026-12-29、手元）
 

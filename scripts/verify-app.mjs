@@ -108,6 +108,7 @@ function plainEntrySource(root) {
   return `import worker from ${entryModule(root, "apps/api/src/index.ts")};
 import { withVerifyAppD1 } from ${entryModule(root, "scripts/verify-app-d1.mjs")};
 
+export * from ${entryModule(root, "apps/api/src/index.ts")};
 export default withVerifyAppD1(worker);
 `;
 }
@@ -141,6 +142,7 @@ const outbox = {
 
 const worker = createWorker({ outbox }, () => "outbox", createLocalAiKeyServices());
 
+export * from ${module("apps/api/src/index.ts")};
 export default withVerifyAppD1(${dispatchHold ? "withDispatchHold(worker)" : "worker"});
 `;
 }

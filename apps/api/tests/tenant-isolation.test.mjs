@@ -74,6 +74,8 @@ const exemptRoutes = new Map([
   ["POST /api/v1/consents", "本人の同意を記録する"],
   ["GET /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを返す。園に結び付かない（他人の設定を読めないことは home-app-preferences.test.mjs で試す）"],
   ["PUT /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを書き換える。園に結び付かない（他人の設定を書けないことは home-app-preferences.test.mjs で試す）"],
+  ["PUT /api/v1/ops/chat-run-trials/:trialId", "園に結び付かない、開発環境の運営者だけの試し（HIRANO-872）。運営者以外と本番には 404（chat-run-trial.test.mjs で試す）"],
+  ["GET /api/v1/ops/chat-run-trials/:trialId/partial", "園に結び付かない、開発環境の運営者が自分で始めた試しだけを返す（chat-run-trial.test.mjs で試す）"],
   ["GET /api/v1/features", "園に結び付かない公開の機能一覧"],
   ["GET /api/v1/ops/overview", "運営者表の本人だけが読む運営画面。園の owner・admin・一般には 404（ops-overview.test.mjs と T-LOG-01 で試す）"],
   ["GET /api/v1/organization-applications", "本人の園の新設申請だけを返す。園に結び付かない（organization-applications.test.mjs で試す）"],

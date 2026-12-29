@@ -84,6 +84,7 @@ import { createUsageRouter } from "./transport/usage/router.js";
 import type { CostStoppedReservations } from "./domain/usage/cost-lines.js";
 import { createExportRouter } from "./transport/export/router.js";
 import { createOpsRouter } from "./transport/ops/router.js";
+import { createChatRunTrialRouter } from "./transport/chat-run/trial-router.js";
 import { createOrganizationApplicationsRouter } from "./transport/organization-applications/router.js";
 import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
@@ -742,6 +743,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createUsageRouter({ ...serviceBoundary, costStoppedReservations: acceptedFeatures.costStoppedReservations }));
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
+  app.route("/api/v1", createChatRunTrialRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));
   app.route("/api/v1", createOrganizationApplicationsRouter(serviceBoundary));
   app.route("/api/v1", createFeedbackRouter({
@@ -939,6 +941,7 @@ export function createWorker<MailKind extends string>(
 
 export default createWorker(RESEND_MAIL, resendMailKind);
 
+export { ChatRunTrial } from "./transport/chat-run/trial.js";
 export { createAuthRuntime } from "./auth.js";
 export type {
   AuthRuntimeOptions,

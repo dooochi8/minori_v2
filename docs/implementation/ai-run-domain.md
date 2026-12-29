@@ -41,7 +41,7 @@ HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保
 - 共有した写し（`shared_artifacts`）は元の下書きと別の期限を持つので触らない。期限を過ぎた写しは読み取り時に隠れるだけで、消す処理はまだない。
 - 1回の起動で各200行×3回まで消す。1回ごとに1つの batch で確定するので、途中で止まっても済んだ分は残り、次の回が続きから消す。ログには件数だけを出す。
 
-無料プランの D1 は、1回の起動で50回まで問い合わせられる（`batch` は1回と数える）。定時処理はどの処理にも上限より多くたまっていても47回に収まる（`apps/api/tests/scheduled-query-budget.test.mjs`。実行待ちの Run がないとき）。処理を足すときや上限を変えるときは、この試験の合計で決める。実行待ちの Run があると `ai_dispatch` の分が足され、この数には入っていない。
+D1 の問い合わせは、1回の起動で50回を予算にする（`batch` は1回と数える）。無料プランの上限は、2026-12-29 に公式ページで確かめた時点で1,000回。定時処理はどの処理にも上限より多くたまっていても47回に収まる（`apps/api/tests/scheduled-query-budget.test.mjs`。実行待ちの Run がないとき）。処理を足すときや上限を変えるときは、この試験の合計で決める。実行待ちの Run があると `ai_dispatch` の分が足され、この数には入っていない。
 
 `apps/api/src/domain/ai/input-retention.ts` は、園と本人を指定して入力だけを消す、trusted internal caller向けの本文purge serviceである。本番のコードからはまだどこからも呼ばない（定時処理は上の `retention.expired_bodies` を使う）。HTTPへ接続せず、必須の園scope（任意で本人scope）、canonical UTC時刻、1〜100のlimit、不変の `run_id` keyset cursorをruntime validateする。cursorは観測した `retention_expires_at` も持つが、ページ境界は `run_id` だけを使う。保持期限がページ途中で早まり CAS が外れた run は、成功cursorの先に残して同じsweepで再選択する。ページは `(organization_id, run_id)` の索引で `run_id` 順に進み、期限条件は `retention_expires_at <= now` のまま残す。園×保持期限の既存索引は残す。`input_json`をSELECT／報告／ログへ投影しない。期限境界は `retention_expires_at <= now` である。`pending`／`leased` の dispatch、または status が `queued`／`running`／`streaming` かつ settlement が `not_started` の Run は候補にしない。終端と本文削除は、同じ D1 batch の成否で扱う。30日の取消猶予は自動期限へ足さない。
 
