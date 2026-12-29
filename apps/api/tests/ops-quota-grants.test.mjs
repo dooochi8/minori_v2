@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
-import { isOpsOverview } from "@minori/contracts";
+import { CORE6_FEATURE_IDS, isOpsOverview } from "@minori/contracts";
 
 import { readOrganizationUsage } from "../dist/domain/usage/read-service.js";
 import { readUsageReconciliation } from "../dist/domain/usage/reconciliation.js";
@@ -182,7 +182,7 @@ test("一時追加枠を付けると職員ごとの月の枠がその App だけ
   assert.equal(await fixture.acceptedCount({ featureId: "youroku" }), 2, "ほかの App は元の枠のまま");
   assert.equal(await fixture.acceptedCount({ userId: "user-b", organizationId: "garden-b" }), 2, "ほかの園は元の枠のまま");
 
-  const usage = await readOrganizationUsage(fixture.database, { sessionId: "session-user-a", userId: "user-a" }, "garden-a", NOW);
+  const usage = await readOrganizationUsage(fixture.database, { sessionId: "session-user-a", userId: "user-a" }, "garden-a", {}, NOW);
   assert.equal(usage.ok, true);
   const mailBalances = usage.usage.balances.filter((balance) => balance.feature_id === "mail" && balance.user_id === "user-a");
   assert.deepEqual(mailBalances.map(({ unit, limit_amount, remaining_amount }) => ({ unit, limit_amount, remaining_amount })), [
@@ -199,6 +199,18 @@ test("一時追加枠を付けると職員ごとの月の枠がその App だけ
   const afterExpiry = await fixture.overview();
   assert.deepEqual(afterExpiry.organizations.find((organization) => organization.id === "garden-a").quota_grants, [], "期限の日が終わると一覧から消える");
   assert.equal(await fixture.revoke(body.quota_grants[0].id).then((response) => response.status), 409, "期限後は取り消せない");
+});
+
+test("登録したどの App にも一時追加枠を付けて取り消せ、監査に残る", async (t) => {
+  const fixture = await createFixture(t);
+  for (const featureId of CORE6_FEATURE_IDS) {
+    const id = await grantId(await fixture.grant({ featureId }));
+    assert.equal((await fixture.revoke(id)).status, 200, featureId);
+    assert.deepEqual((await fixture.operatorAudits()).slice(-2).map((row) => [row.action, row.feature_id, row.quota_grant_id]), [
+      ["ops.organization_quota_grant.create", featureId, id],
+      ["ops.organization_quota_grant.revoke", featureId, id],
+    ]);
+  }
 });
 
 test("期限の前の日に付けた枠は、期限の日が終わった瞬間から元の枠で判定する", async (t) => {

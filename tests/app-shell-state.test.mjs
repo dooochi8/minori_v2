@@ -15,7 +15,7 @@ import {
   getSharedSessionActivityTracker,
   normalizeTheme,
   readThemePreference,
-  resetSharedSessionActivityTracker,
+  resetSharedSession,
   restoreSession,
   shouldApplySessionActivityResult,
   writeThemePreference,
@@ -95,6 +95,41 @@ test("Session確認は401と503の応答本文を読まずに閉じる", async (
     assert.equal(state.kind, expected);
     assert.deepEqual(body, { pulls: 0, cancels: 1 });
   }
+});
+
+test("Session確認はメンテナンスの印つきの503だけをメンテナンス中とし、本文は読まずに閉じる", async () => {
+  const cases = [
+    [{ "minori-maintenance": "closed" }, "maintenance"],
+    [{ "minori-maintenance": "open" }, "error"],
+    [{}, "error"],
+  ];
+  for (const [headers, expected] of cases) {
+    const body = { pulls: 0, cancels: 0 };
+    const state = await restoreSession(async () => new Response(new ReadableStream({
+      pull(controller) {
+        body.pulls += 1;
+        controller.enqueue(new TextEncoder().encode("{}"));
+        controller.close();
+      },
+      cancel() {
+        body.cancels += 1;
+      },
+    }, { highWaterMark: 0 }), { status: 503, headers }));
+    assert.equal(state.kind, expected, JSON.stringify(headers));
+    assert.deepEqual(body, { pulls: 0, cancels: 1 });
+  }
+  const notUnavailable = await restoreSession(async () => new Response("{}", { status: 500, headers: { "minori-maintenance": "closed" } }));
+  assert.equal(notUnavailable.kind, "error");
+});
+
+test("園のAPIの前の確認は、メンテナンス・確認失敗を使えない扱い、同意待ちを consent_required、ほかの未ログインの状態と別人を unauthorized にする", async () => {
+  const { sessionRejection } = await import("../apps/client/dist/types/app/organization-http.js");
+  const authenticated = { kind: "authenticated", session: { status: "authenticated", user: { id: "user-1", name: "n", email: "e@example.com" } } };
+  assert.equal(sessionRejection(authenticated, "user-1"), null);
+  assert.equal(sessionRejection(authenticated, "user-2"), "unauthorized");
+  for (const kind of ["maintenance", "error"]) assert.equal(sessionRejection({ kind, message: "" }, "user-1"), "unavailable", kind);
+  assert.equal(sessionRejection({ kind: "consent_required", message: "" }, "user-1"), "consent_required");
+  for (const kind of ["restoring", "signed_out", "cleanup_failed", "deletion_pending"]) assert.equal(sessionRejection({ kind, message: "" }, "user-1"), "unauthorized", kind);
 });
 
 test("不正な200応答を認証済みとして扱わない", async () => {
@@ -240,7 +275,7 @@ test("レスポンス本文のstallもactivity timeoutで中断し、次の操�
 });
 
 test("同一emailのrestore世代を跨ぐ旧401は新しいrecord購読者へ共有しない", async () => {
-  resetSharedSessionActivityTracker();
+  resetSharedSession();
   let releaseOld;
   const oldPending = new Promise((resolve) => {
     releaseOld = resolve;
@@ -277,7 +312,7 @@ test("同一emailのrestore世代を跨ぐ旧401は新しいrecord購読者へ�
     ),
     false,
   );
-  resetSharedSessionActivityTracker();
+  resetSharedSession();
 });
 
 test("restore世代を進めても既存activityの間隔抑制を維持する", async () => {
@@ -342,6 +377,13 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["unlimited", null],
       ["youroku", "/ai/youroku"],
       ["geki", "/ai/geki"],
+      ["otayori", null],
+      ["denwa", null],
+      ["hiyari", null],
+      ["asobi", null],
+      ["hattatsu", null],
+      ["ehon", null],
+      ["kotoba", "/ai/kotoba"],
     ],
   );
 });
@@ -355,7 +397,7 @@ const homeRoute = await readFile(
   "utf8",
 );
 
-test("ホームの機能名は機能カタログの7名と一致し、説明文は古い機能名を含まない限り残す", () => {
+test("ホームの機能名は機能カタログの14名と一致し、説明文は古い機能名を含まない限り残す", () => {
   assert.deepEqual(
     AI_APPS.map((app) => [app.id, app.name]),
     CORE6_FEATURES.map((feature) => [feature.id, feature.name]),
@@ -370,10 +412,17 @@ test("ホームの機能名は機能カタログの7名と一致し、説明文�
       ["unlimited", "minori AI", "日々の相談や調べものを支えます。"],
       ["youroku", "指導要録", "記録をもとに文案と校正結果を作ります。"],
       ["geki", "劇脚本メーカー", "人数と学年に合わせた劇の台本を作ります。"],
+      ["otayori", "お便り", "日々の様子や行事を伝える文章を作ります。"],
+      ["denwa", "保護者電話対応", "電話で話す順と伝え方を整理します。"],
+      ["hiyari", "ヒヤリハット報告", "ヒヤリハットの報告文を整えます。"],
+      ["asobi", "保育あそび提案", "年齢と場所に合わせた遊びを提案します。"],
+      ["hattatsu", "発達特性サポート", "気になる場面での関わり方を考えます。"],
+      ["ehon", "絵本ソムリエ", "テーマや年齢に合う絵本を紹介します。"],
+      ["kotoba", "モンテ流言葉変換", "子どもに伝わる前向きな言葉に変えます。"],
     ],
   );
   assert.match(homeRoute, /<h3>\{app\.name\}<\/h3>/u);
-  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI|劇脚本メーカー/u);
+  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI|劇脚本メーカー|お便り|保護者電話対応|ヒヤリハット報告|保育あそび提案|発達特性サポート|絵本ソムリエ|モンテ流言葉変換/u);
   assert.doesNotMatch(homeRoute, /メール作成|製作アイデア/u);
 });
 

@@ -1,0 +1,6 @@
+.generation-done-mark {
+  display: inline-flex;
+  margin-inline-start: 0.4em;
+  vertical-align: -0.125em;
+  color: var(--app-success-ink);
+}

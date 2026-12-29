@@ -9,6 +9,7 @@ import {
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { restoreSession, type SessionState } from "../app-shell-model";
+import { UpdateRequiredGate } from "../app-update/update-required-gate";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
 import { SupportNote } from "../support/support-note";
@@ -23,6 +24,9 @@ import {
   type RegisterPanel,
 } from "../register-panel";
 import { apiFetch } from "../platform/api-fetch.js";
+import { BrandLink } from "../brand-mark";
+import { CheckMark } from "../check-mark";
+import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
 const REGISTRATION_RESPONSE_LIMITS = {
   maxBytes: 4 * 1024,
@@ -240,14 +244,21 @@ function RegistrationForm() {
 
 function ignoreAbortedRestore(): void {}
 
-function useRegisterPanel(): RegisterPanel {
+function useRegisterPanel(): Readonly<{ panel: RegisterPanel; retry: () => void }> {
   const [session, setSession] = useState<SessionState>({ kind: "restoring" });
-  useKeyedSubscription("register-session", (signal) => {
+  const [attempt, setAttempt] = useState(0);
+  useKeyedSubscription(JSON.stringify(["register-session", attempt]), (signal) => {
     restoreSession(apiFetch, signal).then((next) => {
       if (!signal.aborted) setSession(next);
     }, ignoreAbortedRestore);
   });
-  return registerPanelFor(session);
+  return {
+    panel: registerPanelFor(session),
+    retry: () => {
+      setSession({ kind: "restoring" });
+      setAttempt((current) => current + 1);
+    },
+  };
 }
 
 function SessionNotice({ children }: { children: ReactNode }) {
@@ -293,7 +304,7 @@ function DeletionPendingPanel() {
   );
 }
 
-function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
+function RegisterPanelBody({ panel }: { panel: Exclude<RegisterPanel, { kind: "maintenance" | "update_required" }> }) {
   switch (panel.kind) {
     case "checking":
       return (
@@ -314,13 +325,13 @@ function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
 }
 
 export default function Register() {
-  const panel = useRegisterPanel();
+  const { panel, retry } = useRegisterPanel();
+  if (panel.kind === "maintenance") return <MaintenanceScreen onRetry={retry} />;
+  if (panel.kind === "update_required") return <UpdateRequiredGate />;
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand touch-target" href="/">
-          minori
-        </a>
+        <BrandLink size="large" />
         <p className="eyebrow">はじめの一歩</p>
         <h1 id="page-title">
           <PhraseText phrases={["毎日の", "ことばを、"]} />
@@ -333,7 +344,7 @@ export default function Register() {
               園への参加やAI機能は利用できません。
             </p>
             <div className="security-note">
-              <span aria-hidden="true">✓</span>
+              <CheckMark className="security-note__check" />
               <p>
                 パスワードは{REGISTRATION_LIMITS.passwordMinLength}文字以上。登録直後にログイン状態にはなりません。
               </p>

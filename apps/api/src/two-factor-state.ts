@@ -1,7 +1,7 @@
 import { SESSION_ABSOLUTE_SECONDS } from "./auth.js";
 import { issuedSessionToken } from "./auth-http.js";
+import { hmacSha256Hex } from "./platform/hmac.js";
 
-const encoder = new TextEncoder();
 const CHALLENGE_COOKIE_SUFFIX = "better-auth.two_factor";
 
 export const USED_TOTP_CODE_RETENTION_MS = 120_000;
@@ -13,14 +13,8 @@ interface TotpCodeUse {
   readonly nowMs: number;
 }
 
-function toHex(bytes: ArrayBuffer): string {
-  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 async function usedCodeDigest(use: TotpCodeUse): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(use.secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`minori-v2/two-factor-used-code\u0000${use.userId}\u0000${use.code}`));
-  return toHex(signature);
+  return hmacSha256Hex(use.secret, `minori-v2/two-factor-used-code\u0000${use.userId}\u0000${use.code}`);
 }
 
 export async function isTotpCodeUsed(database: D1Database, use: TotpCodeUse): Promise<boolean> {

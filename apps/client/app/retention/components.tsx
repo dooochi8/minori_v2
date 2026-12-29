@@ -2,6 +2,7 @@ import type { ConversationRetentionDays, RetentionPolicy, RetentionPreview } fro
 import { useState } from "react";
 
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { ROLE_LABELS } from "../role-labels";
 import {
   cancelRetentionChange,
@@ -24,7 +25,7 @@ type Step =
   | Readonly<{ kind: "cancelling" }>
   | Readonly<{ kind: "failed"; message: string }>;
 
-const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">, string>> = {
+const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out" | "consent_required">, string>> = {
   forbidden: `保持期間を変更できるのは${ROLE_LABELS.owner}だけです。`,
   conflict: "保持期間の設定が更新されていたため、表示を更新しました。内容を確認してから、もう一度お試しください。",
   pending: "すでに予約中の変更があります。取り消してから、もう一度お試しください。",
@@ -41,10 +42,10 @@ function previewSummary(current: ConversationRetentionDays, days: ConversationRe
   return `保持期限が短くなるデータは${preview.affected_count}件です。そのうち${preview.immediate_count}件は、発効した時点で削除の対象になります。`;
 }
 
-export function RetentionSettingsCard({ organizationId, gardenName, onUnauthorized }: {
+export function RetentionSettingsCard({ organizationId, gardenName, onSessionRecheck }: {
   organizationId: string;
   gardenName: string;
-  onUnauthorized: () => void;
+  onSessionRecheck: () => void;
 }) {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -54,8 +55,8 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
   useKeyedSubscription(JSON.stringify(["retention", organizationId, attempt]), (signal) => {
     fetchRetentionPolicy(organizationId, signal).then((result) => {
       if (signal.aborted) return;
-      if (result.kind === "signed_out") {
-        onUnauthorized();
+      if (result.kind === "signed_out" || result.kind === "consent_required") {
+        onSessionRecheck();
         return;
       }
       setLoad(result.kind === "ready" ? { kind: "ready", policy: result.policy, cancelKey: crypto.randomUUID() } : { kind: "unavailable" });
@@ -72,8 +73,13 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
   }
 
   function fail(failure: RetentionFailure, retry: (message: string) => Step = (message) => ({ kind: "failed", message })) {
+    if (failure === "consent_required") {
+      setStep({ kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE });
+      onSessionRecheck();
+      return;
+    }
     if (failure === "signed_out") {
-      onUnauthorized();
+      onSessionRecheck();
       return;
     }
     if (failure === "conflict" || failure === "pending") {

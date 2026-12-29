@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   buildFeatureMap,
   coverageProblems,
+  extractDefinitionUi,
   extractUi,
   moduleCandidates,
   outputJson,
@@ -143,6 +144,24 @@ test("文言の表（copy.ts）に置いたボタン名も、button を名前に
   assert.deepEqual(ui.headings, []);
 });
 
+test("共通の部品へ渡す見出しと、作成画面の定義に書いた見出し・項目名・ボタン名を抽出する", () => {
+  assert.deepEqual(extractUi(`<TextGenerateCard heading="劇脚本の生成" note="送信します" /><Card heading={copy.heading} />`).headings, ["劇脚本の生成"]);
+  const ui = extractDefinitionUi("app/definition.ts", `const app = { inputs: { season: {\n  hint: "書きます",\n  label: "季節" } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`);
+  assert.deepEqual([ui.headings, ui.labels, ui.buttons], [["材料を入力"], ["季節"], ["レシピを生成"]]);
+});
+
+test("作成画面の定義から項目名を読めないときは、機能マップから黙って落とさずに失敗する", () => {
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { season: { label: SEASON } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`), /app\/definition\.ts から項目名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { age: { label: "年齢" }, season: { label: SEASON } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`), /から項目名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { age: { label: "年齢" } }, copy: { inputHeading: "材料を入力", manualHeading, generateHeading: HEADING, generateButton: "生成", regenerateButton: AGAIN } };`), /から見出し・ボタン名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", "export const app = {};"), /見出し・項目名・ボタン名を読めない/u);
+});
+
+test("機能マップは、定義だけで作った製作レシピの画面の見出し・項目名・ボタン名を載せる", () => {
+  const { ui } = map.screens.find((screen) => screen.id === "seisaku");
+  assert.deepEqual([ui.headings.includes("製作の材料を入力"), ui.labels.includes("素材"), ui.buttons.includes("製作レシピを生成")], [true, true, true]);
+});
+
 test("操作の定数に書いた行き先 to: '/…' もリンクとして抽出する", () => {
   const ui = extractUi(`const BACK = { label: "戻る", to: "/shared" };\nconst CHOOSE = { label: "選ぶ", to: "/#apps-title" };`);
   assert.deepEqual(ui.links, ["/", "/shared"]);
@@ -154,6 +173,11 @@ test("戻るリンクは行き先の名前を back-link.tsx の表でパスに�
   const ui = extractUi(`<BackLink destination="設定" />\nback={{ destination: "ホーム" }}\n<BackLink destination="AI結果の詳細" to={detail} />\nconst d = { destination: "garden" };`, paths);
   assert.deepEqual([...ui.links].sort(), ["/", "/settings"]);
   assert.throws(() => parseBackLinkPaths("export function BackLink() {}"), /FIXED_BACK_LINK_PATHS/u);
+});
+
+test("マークのロゴ BrandLink はホーム / へのリンクとして抽出する", () => {
+  assert.deepEqual(extractUi(`<BrandLink size="large" />\n<a href="/register">登録</a>`).links, ["/", "/register"]);
+  assert.deepEqual(extractUi(`<a href="/register">登録</a>`).links, ["/register"]);
 });
 
 test("ナビゲーションの項目は navItems の並びから読み、園長・副管理者だけの項目に印を付ける", () => {

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef } from "react";
 
 import { isAbortError } from "../platform/abort.js";
+import { browserConnectivity, type Connectivity } from "../platform/network.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useKeyedState } from "../platform/use-keyed-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
@@ -10,6 +11,7 @@ import {
   compareAiRunHistoryItems,
   fetchAiRun,
   fetchAiRunHistory,
+  fetchAiRunRetryingUnavailable,
   isTerminalAiRunStatus,
   observeAiRunEvents,
   type AiRunCursorResetResult,
@@ -29,6 +31,7 @@ import {
   type AiRunHistoryEntryUpdateResult,
 } from "./history-entry";
 import { apiFetch } from "../platform/api-fetch.js";
+import { notifyEntryUpdateSession, notifySession, type SessionCallbacks } from "./session-notice.js";
 
 export type AiRunHistoryState =
   | Readonly<{ kind: "loading" }>
@@ -38,6 +41,7 @@ export type AiRunHistoryState =
 export type AiRunPageError =
   | "identity_unavailable"
   | "unauthorized"
+  | "consent_required"
   | "forbidden"
   | "not_found"
   | "unavailable"
@@ -58,6 +62,7 @@ interface HistoryOptions {
   readonly filter: AiRunHistoryFilter;
   readonly request?: AiRunRequest;
   readonly onUnauthorized?: () => void;
+  readonly onConsentRequired?: () => void;
 }
 
 function historyError(result: Exclude<Awaited<ReturnType<typeof fetchAiRunHistory>>, { kind: "ready" }>): AiRunPageError {
@@ -74,7 +79,7 @@ export function useAiRunHistory(options: HistoryOptions) {
   const key = JSON.stringify([options.enabled, options.organizationId, options.userId, filter]);
   const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
-  const onUnauthorized = useLatest(options.onUnauthorized);
+  const session = useLatest<SessionCallbacks>({ onUnauthorized: options.onUnauthorized, onConsentRequired: options.onConsentRequired });
   const request = options.request ?? apiFetch;
   const loadingMoreRef = useRef(false);
 
@@ -86,16 +91,14 @@ export function useAiRunHistory(options: HistoryOptions) {
           publish(key, { kind: "ready", page: result.page, loadingMore: false });
           return;
         }
-        if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-          onUnauthorized.current?.();
-        }
+        notifySession(session.current, result.kind, "history");
         publish(key, { kind: "error", reason: historyError(result) });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
         publish(key, { kind: "error", reason: "invalid" });
       });
-  }, [key, options.organizationId, options.userId, filter, onUnauthorized, publish, request]);
+  }, [key, options.organizationId, options.userId, filter, session, publish, request]);
 
   useKeyedSubscription(key, () => {
     if (read(key) !== null) publish(key, { kind: "loading" });
@@ -143,9 +146,7 @@ export function useAiRunHistory(options: HistoryOptions) {
             },
           });
         } else {
-          if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-            onUnauthorized.current?.();
-          }
+          notifySession(session.current, result.kind, "history");
           publish(key, { kind: "error", reason: historyError(result) });
         }
       })
@@ -156,7 +157,7 @@ export function useAiRunHistory(options: HistoryOptions) {
       .finally(() => {
         loadingMoreRef.current = false;
       });
-  }, [key, options.enabled, options.organizationId, options.userId, filter, onUnauthorized, requests, publish, read, request]);
+  }, [key, options.enabled, options.organizationId, options.userId, filter, session, requests, publish, read, request]);
 
   const latestKey = useLatest(key);
 
@@ -165,7 +166,7 @@ export function useAiRunHistory(options: HistoryOptions) {
     change: AiRunHistoryEntryChange,
   ): Promise<AiRunHistoryEntryUpdateResult> => {
     const result = await updateAiRunHistoryEntry(request, item, change);
-    if (result.kind === "unauthorized") onUnauthorized.current?.();
+    notifyEntryUpdateSession(session.current, result.kind);
     if (latestKey.current !== key) return result;
     const current = read(key);
     if (current?.kind !== "ready") return result;
@@ -183,7 +184,7 @@ export function useAiRunHistory(options: HistoryOptions) {
     const items = change.pinned === undefined ? replaced : [...replaced].sort(compareAiRunHistoryItems);
     publish(key, { ...current, page: { ...current.page, items } });
     return result;
-  }, [key, latestKey, filter.archived, onUnauthorized, publish, read, request]);
+  }, [key, latestKey, filter.archived, session, publish, read, request]);
 
   return { state, refresh, loadMore, updateEntry };
 }
@@ -193,15 +194,17 @@ interface DetailOptions {
   readonly runId: string;
   readonly organizationId: string;
   readonly userId: string;
+  readonly connectivity?: Connectivity;
   readonly onUnauthorized?: () => void;
+  readonly onConsentRequired?: () => void;
 }
 
 function observationFailure(result: AiRunObservationResult): AiRunPageError | null {
   switch (result.kind) {
     case "unauthorized":
+    case "consent_required":
     case "forbidden":
     case "not_found":
-    case "unavailable":
     case "identity_mismatch":
     case "invalid":
       return result.kind;
@@ -214,7 +217,8 @@ export function useAiRunDetail(options: DetailOptions) {
   const key = JSON.stringify([options.enabled, options.runId, options.organizationId, options.userId]);
   const { state, publish, read } = useKeyedState<AiRunDetailState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
-  const onUnauthorized = useLatest(options.onUnauthorized);
+  const session = useLatest<SessionCallbacks>({ onUnauthorized: options.onUnauthorized, onConsentRequired: options.onConsentRequired });
+  const connectivity = options.connectivity ?? browserConnectivity;
 
   const load = useCallback((controller: AbortController) => {
     const signal = controller.signal;
@@ -222,9 +226,7 @@ export function useAiRunDetail(options: DetailOptions) {
       const result = await fetchAiRun(apiFetch, options.runId, options.organizationId, options.userId, signal);
       if (signal.aborted) return;
       if (result.kind !== "ready") {
-        if (result.kind === "unauthorized") {
-          onUnauthorized.current?.();
-        }
+        notifySession(session.current, result.kind, "detail");
         publish(key, { kind: "error", reason: detailError(result) });
         return;
       }
@@ -239,11 +241,15 @@ export function useAiRunDetail(options: DetailOptions) {
         latestRun = { ...latestRun, status: event.status };
         publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: true, refreshing: false });
       };
-      const reSync = async (observationContinues: boolean): Promise<AiRunCursorResetResult> => {
-        const synced = await fetchAiRun(apiFetch, options.runId, options.organizationId, options.userId, signal);
+      const stopObserving = () => {
+        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
+      };
+      const reSync = async (reason: "cursor_reset" | "terminal" | "gave_up"): Promise<AiRunCursorResetResult> => {
+        const synced = await fetchAiRunRetryingUnavailable(apiFetch, options.runId, options.organizationId, options.userId, { signal, connectivity });
         if (signal.aborted) return false;
         if (synced.kind !== "ready") {
-          publish(key, { kind: "error", reason: detailError(synced) });
+          if (synced.kind === "unavailable" && reason !== "terminal") stopObserving();
+          else publish(key, { kind: "error", reason: detailError(synced) });
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
@@ -252,7 +258,7 @@ export function useAiRunDetail(options: DetailOptions) {
           kind: "ready",
           run: latestRun,
           detail: latestDetail,
-          observing: observationContinues && !isTerminalAiRunStatus(latestRun.status),
+          observing: reason === "cursor_reset" && !isTerminalAiRunStatus(latestRun.status),
           refreshing: false,
         });
         return true;
@@ -260,33 +266,30 @@ export function useAiRunDetail(options: DetailOptions) {
       const observed = await observeAiRunEvents({
         runId: options.runId,
         signal,
+        connectivity,
         onEvent: updateFromEvent,
-        onCursorReset: () => reSync(true),
+        onCursorReset: () => reSync("cursor_reset"),
       });
       if (signal.aborted) return;
-      if (observed.kind === "terminal") {
-        const synced = await reSync(false);
-        if (synced === "unauthorized") {
-          onUnauthorized.current?.();
-        }
+      if (observed.kind === "terminal" || observed.kind === "exhausted" || observed.kind === "aborted") {
+        const synced = await reSync(observed.kind === "terminal" ? "terminal" : "gave_up");
+        if (typeof synced === "string") notifySession(session.current, synced, "detail");
+        return;
+      }
+      if (observed.kind === "unavailable") {
+        stopObserving();
         return;
       }
       const failure = observationFailure(observed);
       if (failure !== null) {
-        if (failure === "unauthorized") {
-          onUnauthorized.current?.();
-        }
+        notifySession(session.current, failure, "detail");
         publish(key, { kind: "error", reason: failure });
-        return;
       }
-      if (read(key)?.kind === "ready") {
-        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
-      }
-    })().catch((error: unknown) => {
-      if (signal.aborted || isAbortError(error)) return;
+    })().catch(() => {
+      if (signal.aborted) return;
       publish(key, { kind: "error", reason: "invalid" });
     });
-  }, [key, options.runId, options.organizationId, options.userId, onUnauthorized, publish, read]);
+  }, [key, options.runId, options.organizationId, options.userId, connectivity, session, publish]);
 
   useKeyedSubscription(key, () => {
     if (read(key) !== null) publish(key, { kind: "loading" });

@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+
+import { MinEvent, byId, enterValue, findAll, installMinDom } from "./min-dom.mjs";
+import { GARDEN, USER, organizations, textAppServer } from "./text-app-server.mjs";
+
+register(new URL("./resolve-js-extension.mjs", import.meta.url));
+register(new URL("./ignore-css.mjs", import.meta.url));
+const window = installMinDom();
+document.oninput = null;
+window.Element.prototype.showModal = function showModal() { this.open = true; };
+window.Element.prototype.close = function close() { this.open = false; };
+
+const contracts = await import("../../packages/contracts/dist/index.js");
+export const { act, renderSignedInRoute, waitUntil } = await import("./garden-route.mjs");
+const { createElement } = await import("../../apps/client/node_modules/react/index.js");
+const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
+const { default: Kotoba } = await import("../../apps/client/dist/types/app/routes/kotoba.js");
+const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
+const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
+const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
+const { TextFieldComposeForm } = await import("../../apps/client/dist/types/app/text-generation/compose-form.js");
+
+const field = (label, overrides = {}) => ({ label, placeholder: `例：${label}`, required: true, multiline: false, maxLength: contracts.YOUROKU_TEXT_MAX_LENGTH, ...overrides });
+const phrasing = {
+  featureId: "youroku",
+  inputs: { episode: field("言い換えたい言葉", { multiline: true }), prior_record: field("対象の年齢", { required: false, maxLength: 20 }) },
+  toRequest: (values) => values.episode.trim() === "" ? { kind: "rejected", field: "episode" }
+    : [...values.prior_record].length > 20 ? { kind: "rejected", field: "prior_record" }
+    : { kind: "accepted", input: { episode: values.episode, ...(values.prior_record === "" ? {} : { prior_record: values.prior_record }) } },
+  parseOutput: contracts.parseYourokuOutput,
+  outputMaxLength: contracts.YOUROKU_TEXT_MAX_LENGTH,
+  copy: {
+    inputHeading: "言葉を入力", inputNote: "名前は書かないでください。", privacyNotice: "確認してください。", manualHeading: "言い換えを編集",
+    generateHeading: "言い換えの生成", generateNote: "確認した言葉を送信します。", generateButton: "言い換えを生成", regenerateButton: "言い換えを再生成",
+    leaveDiscards: "入力した言葉と未保存の編集",
+    run: { checking: "確認中", running: "生成中", empty: "本文が空でした。", refused: "生成できませんでした。", failed: "失敗しました。", cancelled: "取り消されました。", draft: "言い換えを取得しました。", unreadableDraft: "読めません。", unknownEnding: "確認できません。" },
+  },
+};
+const Phrasing = () => createElement(TextComposePage, {
+  title: ["言い換え"], lede: "言葉を整えます。", notice: { summary: "下書きです", details: "確認してください。" }, otherGardenRun: { kind: "open" },
+  form: (props) => createElement(TextFieldComposeForm, { ...props, definition: phrasing }),
+});
+
+export const APPS = {
+  "製作レシピ": {
+    Screen: Seisaku, featureId: "seisaku", generated: contracts.SEISAKU_FIXTURES[0].draft,
+    inputs: { "seisaku-source-materials": "落ち葉、画用紙", "seisaku-target-age": "3〜4歳", "seisaku-season": "秋" },
+    input: { source_materials: "落ち葉、画用紙", target_age: "3〜4歳", season: "秋" },
+    markers: ["素材 必須", "対象年齢 必須", "季節 必須"], generate: "製作レシピを生成", regenerate: "製作レシピを再生成",
+    manual: { id: "seisaku-aim", name: "aim", label: "ねらい" }, limit: 4096,
+  },
+  "モンテ流言葉変換": {
+    Screen: Kotoba, featureId: "kotoba", generated: contracts.KOTOBA_FIXTURES[0].draft,
+    inputs: { "kotoba-situation": "早く靴をはいて！", "kotoba-age": "3歳" },
+    input: { situation: "早く靴をはいて！", age: "3歳" },
+    markers: ["言いたくなった言葉や困っている状況 必須", "年齢 任意"], generate: "言い方を生成", regenerate: "言い方を再生成",
+    manual: { id: "kotoba-points", name: "points", label: "声をかけるときのポイント" }, limit: 4096,
+  },
+  "別の定義（任意の項目あり）": {
+    Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,
+    inputs: { "youroku-episode": "はやくして" },
+    input: { episode: "はやくして" },
+    markers: ["言い換えたい言葉 必須", "対象の年齢 任意"], generate: "言い換えを生成", regenerate: "言い換えを再生成",
+    manual: { id: "youroku-cautions", name: "cautions", label: "注意点" }, limit: 4096,
+  },
+};
+
+const COPIED_MARK = "コピーしました";
+export const button = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && [name, `${name}${COPIED_MARK}`].includes(node.textContent.trim()))[0];
+export const messages = (container, role) => findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
+export const press = (element, times = 1) => act(async () => {
+  for (let count = 0; count < times; count += 1) element.dispatchEvent(new MinEvent("click", { bubbles: true }));
+});
+export const submitForm = (container) => act(async () => { findAll(container, (node) => node.tagName === "FORM")[0].dispatchEvent(new MinEvent("submit", { bubbles: true, cancelable: true })); });
+export const type = (element, value) => act(async () => { enterValue(element, value); });
+
+export async function open(app, { search = "", gardens, pendingKey, ready = (container) => button(container, "確認へ進む") !== undefined, ...options } = {}) {
+  const { sessionStorage } = window;
+  sessionStorage.clear();
+  if (pendingKey !== undefined) sessionStorage.setItem(JSON.stringify(["text-pending", app.featureId, GARDEN, USER]), pendingKey);
+  const storedValues = [];
+  const { setItem } = sessionStorage;
+  sessionStorage.setItem = (key, value) => {
+    storedValues.push(`${key}=${value}`);
+    setItem(key, value);
+  };
+  const server = textAppServer(app.featureId, app.generated, options);
+  const view = await renderSignedInRoute(app.Screen, `/ai/${app.featureId}${search}`, organizations(gardens), ready, { respond: server.respond });
+  assert.equal(view.ready, true, view.container.textContent.slice(0, 300));
+  const unmount = () => {
+    view.unmount();
+    sessionStorage.setItem = setItem;
+  };
+  return { ...view, unmount, server, storedValues };
+}
+
+export async function confirmInputs({ container }, app) {
+  for (const [id, value] of Object.entries(app.inputs)) await type(byId(container, id), value);
+  await press(button(container, "確認へ進む"));
+  await press(button(container, "確認して続ける"));
+  assert.ok(byId(container, `${app.featureId}-confirmed-title`), "確認済みの段が出る");
+}
+
+export const editor = (container) => findAll(container, (node) => node.getAttribute("aria-label") === "下書きの編集と保存")[0];
+export const editorSaved = (container) => editor(container) !== undefined && messages(editor(container), "status").includes("下書きを保存しました。");
+export const sent = (server, pattern) => server.requests.filter(({ path }) => pattern.test(path));
+
+export const GEKI = {
+  Screen: Geki, featureId: "geki", generated: contracts.GEKI_FIXTURES[0].draft,
+  inputs: { "geki-grade": "年長（5歳児）", "geki-children-count": "12", "geki-script-length": "5分程度", "geki-theme": "森のどうぶつのおまつり" },
+  generate: "劇脚本を生成",
+};
+export const YOUROKU = { Screen: Youroku, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft };
+
+export function brokenStorage(method, broken = (key) => key.includes("text-pending")) {
+  const { sessionStorage } = window;
+  const original = sessionStorage[method];
+  sessionStorage[method] = (key, ...rest) => {
+    if (broken(key)) throw new Error("storage denied");
+    return original(key, ...rest);
+  };
+  return () => { sessionStorage[method] = original; };
+}
+
+export { byId, contracts, findAll, window };

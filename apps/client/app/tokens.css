@@ -38,6 +38,13 @@
   --color-app-illust: #2B5577;
   --color-app-youroku: #8A3552;
   --color-app-geki: #5B4A8A;
+  --color-app-otayori: #236E88;
+  --color-app-denwa: #1B7967;
+  --color-app-hiyari: #6B7202;
+  --color-app-asobi: #2D711E;
+  --color-app-hattatsu: #4C65B7;
+  --color-app-ehon: #8A5A99;
+  --color-app-kotoba: #A64769;
   --color-app-all: #74604F;
   --color-input-bg: #FFFAF4;
   --color-nav-bg: #3B2A20;
@@ -53,8 +60,6 @@
   --font-latin: "Outfit", "Arial", "Helvetica Neue", sans-serif;
   --font-weight-heading: 900;
   --tracking-heading: 0.01em;
-  --font-size-display: clamp(2.6rem, 5.2vw, 4rem);
-  --font-size-display-compact: clamp(2rem, 10.5vw, 3.4rem);
   --font-size-page-title: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
   --font-size-section-title: clamp(1.25rem, 1.05rem + 0.8vw, 1.5rem);
   --font-size-card-title: 1.2rem;
@@ -66,7 +71,6 @@
   --radius-small: 0.75rem;
   --radius-pill: 999px;
   --radius-round: 50%;
-  --radius-blob: 61% 39% 46% 54%;
 
   --shadow-card: 0 1px 2px rgb(59 42 32 / 6%), 0 0.375rem 1rem rgb(59 42 32 / 6%);
   --shadow-raised: 0 2px 6px rgb(59 42 32 / 8%), 0 1rem 2.5rem rgb(59 42 32 / 12%);
@@ -76,6 +80,7 @@
   --tap-highlight: color-mix(in srgb, var(--color-accent) 14%, transparent);
   --ring-warn: 0 0 0 0.22rem color-mix(in srgb, var(--color-warn) 20%, transparent);
   --ring-focus: 0 0 0 0.1rem var(--color-focus);
+  --ring-selected: 0 0 0 0.15rem var(--color-bg), 0 0 0 0.3rem var(--color-ink);
 
   --space-card: 1.375rem;
 
@@ -175,6 +180,13 @@ html[data-theme="dark"] {
   --color-app-illust: #A8C8E6;
   --color-app-youroku: #EBA9BF;
   --color-app-geki: #C4B5EA;
+  --color-app-otayori: #80E2E3;
+  --color-app-denwa: #7BC3B4;
+  --color-app-hiyari: #B3B686;
+  --color-app-asobi: #C9F2B6;
+  --color-app-hattatsu: #8DB2F3;
+  --color-app-ehon: #F3BBFE;
+  --color-app-kotoba: #FFCEE1;
   --color-app-all: #D5CAC2;
   --color-input-bg: #2B2420;
   --color-nav-bg: #41342D;
@@ -231,6 +243,13 @@ html[data-theme="dark"] {
     --color-app-illust: #A8C8E6;
     --color-app-youroku: #EBA9BF;
     --color-app-geki: #C4B5EA;
+    --color-app-otayori: #80E2E3;
+    --color-app-denwa: #7BC3B4;
+    --color-app-hiyari: #B3B686;
+    --color-app-asobi: #C9F2B6;
+    --color-app-hattatsu: #8DB2F3;
+    --color-app-ehon: #F3BBFE;
+    --color-app-kotoba: #FFCEE1;
     --color-app-all: #D5CAC2;
     --color-input-bg: #2B2420;
     --color-nav-bg: #41342D;

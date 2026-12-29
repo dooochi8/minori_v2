@@ -17,6 +17,7 @@ const { createRoot } = await import("../apps/client/node_modules/react-dom/clien
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { createMemoryRouter, Outlet, RouterProvider } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { UnmatchedScreen, unmatchedPage, unmatchedPageHeading } = await import("../apps/client/dist/types/app/route-fallback.js");
+const { AI_APPS } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const { RenderErrorScreen } = await import("../apps/client/dist/types/app/render-error.js");
 const { default: NotFound, meta: notFoundMeta } = await import("../apps/client/dist/types/app/routes/not-found.js");
 const { ErrorBoundary } = await import("../apps/client/dist/types/app/root.js");
@@ -47,7 +48,7 @@ async function mountAt(pathname) {
       ErrorBoundary,
       children: [
         { index: true, Component: () => createElement("h1", null, "ホーム") },
-        { path: "ai/mail", Component: Thrower },
+        { id: "routes/mail", path: "ai/mail", Component: Thrower },
         {
           Component: SignedInLayout,
           children: [{ path: "members", Component: () => createElement("h1", null, "園の管理") }],
@@ -90,15 +91,19 @@ test("一致しないURLはアプリの見た目で「ページが見つかり�
   assert.doesNotMatch(html, /404 Not Found/u);
 });
 
-test("T-APP-02: 準備中の機能のURLは404ではなく準備中と表示する", () => {
-  for (const pathname of ["/ai/unlimited", "/ai/unlimited/"]) {
-    assert.deepEqual(unmatchedPage(pathname), { kind: "coming_soon", featureName: "minori AI" });
-    assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: "minori AIは準備中です | minori" }]);
+test("T-APP-02: 準備中の機能のURLは、どれも404ではなく準備中と表示する", () => {
+  const comingSoon = AI_APPS.filter(({ href }) => href === null);
+  assert.ok(comingSoon.length > 0);
+  for (const { id, name } of comingSoon) {
+    for (const pathname of [`/ai/${id}`, `/ai/${id}/`]) {
+      assert.deepEqual(unmatchedPage(pathname), { kind: "coming_soon", featureName: name });
+      assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: `${name}は準備中です | minori` }]);
+    }
+    const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage(`/ai/${id}`) }));
+    assert.equal(headingText(html, "fallback-title"), `${name}は準備中です`);
+    assert.match(html, /href="\/">ホームへ戻る/u);
+    assert.doesNotMatch(html, /ページが見つかりません/u);
   }
-  const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage("/ai/unlimited") }));
-  assert.equal(headingText(html, "fallback-title"), "minori AIは準備中です");
-  assert.match(html, /href="\/">ホームへ戻る/u);
-  assert.doesNotMatch(html, /ページが見つかりません/u);
 });
 
 test("タブのタイトルは画面の見出しと同じ文言にする", () => {
@@ -111,7 +116,7 @@ test("タブのタイトルは画面の見出しと同じ文言にする", () =>
 });
 
 test("入力画面のある機能のURLは準備中扱いにしない", () => {
-  for (const pathname of ["/ai/mail", "/ai/seisaku", "/ai/nurie", "/ai/illust", "/ai/youroku", "/ai/geki"]) {
+  for (const pathname of ["/ai/mail", "/ai/seisaku", "/ai/nurie", "/ai/illust", "/ai/youroku", "/ai/geki", "/ai/kotoba"]) {
     assert.deepEqual(unmatchedPage(pathname), { kind: "not_found" });
   }
 });
@@ -134,8 +139,19 @@ test("ルーターを通すと、一致しないURLは catch-all の画面にな
   assert.match((await mountAt("/ai/unlimited")).text, /minori AIは準備中です/u);
 });
 
-test("ルーターを通すと、描画中の例外は root のエラー境界の画面になり、例外の内容を出さない", async () => {
+test("ルーターを通すと、描画中の例外は root のエラー境界の画面になり、例外の内容を出さない", async (t) => {
+  const reports = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    reports.push({ url, method: init.method, body: init.body });
+    return new Response(null, { status: 204 });
+  });
   const { text, title } = await mountAt("/ai/mail");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(reports, [{
+    url: "/api/v1/client-errors",
+    method: "POST",
+    body: JSON.stringify({ source: "render", kind: "Error", screen: "mail" }),
+  }], "例外の文面・URL・利用者の情報を送らず、種類と画面だけを1回送る");
   assert.match(text, /問題が発生しました/u);
   assert.equal(title, "問題が発生しました | minori");
   assert.match(text, /再読み込み/u);

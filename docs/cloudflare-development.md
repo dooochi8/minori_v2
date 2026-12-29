@@ -18,8 +18,9 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev`（実際のサブドメインはCloudflareダッシュボードのWorkers設定か`wrangler deploy`の出力で確かめる。URLはWorker名とアカウント名から推測できるので、URLを伏せることを守りの前提にしない） |
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
+| Durable Object | `CHAT_RUN_TRIALS` / `ChatRunTrial`（チャットの実行の試し。開発環境だけ。[HIRANO-872](verification/hirano872-chat-run-trial.md)） |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`AI_KEY_ENCRYPTION_KEY_V1`（園の API キーの暗号化。下の「園の API キーの暗号化」） |
 | 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
@@ -123,31 +124,32 @@ deployしたWorkerは、次の2つがそろって正しいときだけAI生成�
 
 | 名前 | 中身 |
 |---|---|
-| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
+| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`geki`・`kotoba`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
 | `AI_FEATURE_CONFIG` | 機能ごとの受付設定のJSON文字列。キーは機能、値は`providerId`・`modelId`・`userCreditUnit`・`reservedUserCredits`・`reservedProviderCostJpyMicros`・`userCreditLimit`・`providerCostJpyMicrosLimit`の7項目ちょうど。公開する機能はすべて設定が要る |
 
-Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`APP_ENV=development`のときだけ使える。
+Providerは`providerId`で選ぶ。今あるのは次の3つで、どれも`APP_ENV=development`のときだけ使える。
 
 | `providerId` | 使える機能 | 中身 |
 |---|---|---|
-| `synthetic` | 5機能すべて | 外部へ通信せず課金もしない。テキスト3機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
-| `gemini` | `nurie`・`illust` | 実際の Gemini API を呼ぶ。Worker Secret `GEMINI_API_KEY` が設定されていて形が正しいときだけ使える。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
+| `synthetic` | 公開できる機能すべて | 外部へ通信せず課金もしない。テキストの機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
+| `gemini` | `nurie`・`illust` | 実際の Gemini API を、園が登録したキーで呼ぶ。園のキーが未登録・要確認なら受付を403 `ORGANIZATION_AI_KEY_UNAVAILABLE` で断る。`AI_KEY_ENCRYPTION_KEY_V<版>` が使えない間は503で断る。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
+| `claude` | `mail`・`seisaku`・`youroku`・`geki`・`kotoba` | 実際の Claude API を、園が登録したキーで呼ぶ。`modelId` は `claude-opus-5-6`・`claude-sonnet-5-6`・`claude-haiku-5-5` のどれか。キーの扱いと実 API の条件は `gemini` と同じ |
 
-テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）はあるが、`providerId: gemini` でテキスト機能を受け付ける配線と原価見積もりはまだない。
+`claude` の契約と原価は `docs/verification/hirano813-claude-text-adapter.md`。テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）は、`providerId: gemini` でテキスト機能を受け付ける配線がまだない。
 
 `nurie`・`illust`の設定は、`modelId`を`gemini-3.1-flash-image`、`userCreditUnit`を`image_credit`、`reservedUserCredits`を`1`にする（contracts の`IMAGE_GENERATION_POLICY`）。テキスト機能に`image_credit`は使えない。成功1回で画像クレジットを1つ消費し、再生成は別のRunになる。画像はR2の`FILES`へ保存するため、`FILES`がないWorkerでは画像の機能を設定に入れると全機能が閉じる。
 
-各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
+各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。`claude` の見積もりは、モデルと機能の出力上限で変わる（Claude Sonnet 5.6 の mail は 31,426,650、geki は 43,253,850 JPY micros）。精算では、応答が返す実際のトークン数で計算し直す。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
 
-`GEMINI_API_KEY`は秘密情報なので`vars`に書かず、Worker Secret として登録する（本人の操作）：
+全園共通の AI のキーは無い（CR-027、HIRANO-812）。以前の手順で開発環境に入れた Worker Secret `GEMINI_API_KEY` は読まれないので、残っていれば次で消す（本人の操作）：
 
 ```bash
-pnpm --filter @minori/api exec wrangler secret put GEMINI_API_KEY --config wrangler.dev.jsonc --env development
+pnpm --filter @minori/api exec wrangler secret delete GEMINI_API_KEY --config wrangler.dev.jsonc --env development
 ```
 
 受付（202）のあと、同じWorkerが`waitUntil`で実行（dispatch）する。1回の受付で処理するのは最大10件（1回分）で、毎時のcronは最大50件まで処理する。実行を始める前に止まったRun（`waitUntil`が打ち切られた等）は、次の毎時cronが実行する。Providerを呼んでいる途中で止まったRunは、リースの期限後に結果不明（unknown）になり、再実行しない。`waitUntil`が応答の後に動ける時間には上限があるため、実Providerをつなぐとき（HIRANO-610）は受付後の1回分の件数を見直す。
 
-成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を`AI_FEATURE_CONFIG`から外すか、Providerを許されないものに変えると、受付済みのRunはProviderを呼ばずに失敗になり、予約を返す。`AI_PUBLISHED_FEATURES`から外すだけなら新しい受付が止まるだけで、受付済みのRunは最後まで実行する。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。実行の件数は`ai_dispatch`、失敗は`ai_dispatch_failed`としてログに出す（本文は出さない）。
+成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を`AI_FEATURE_CONFIG`から外すか、Providerを許されないものに変えると、受付済みのRunはProviderを呼ばずに失敗になり、予約を返す。`AI_PUBLISHED_FEATURES`から外すだけなら新しい受付が止まるだけで、受付済みのRunは最後まで実行する。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。受付直後の実行は件数を`ai_dispatch`、失敗を`ai_dispatch_failed`としてログに出す（本文は出さない）。毎時の実行は下の「死活確認と定期処理のログ」の形で出す。
 
 2つは秘密情報ではないので、Wranglerの`vars`に文字列で書く。`secrets.required`を宣言しているため、Wranglerは`.dev.vars`から宣言外の名前を読まない。`AI_FEATURE_CONFIG`をJSONのオブジェクトのまま書くと文字列にならず、受付は閉じたままになる。deployでは手順5で置換する作業ツリーのconfigのdevelopment `vars`へ足し、コミットしない。設定があるのに不正なとき、Workerは`ai_worker_config_invalid`を警告ログに出す。
 
@@ -165,9 +167,87 @@ I='{"providerId":"synthetic","modelId":"gemini-3.1-flash-image","userCreditUnit"
 AI_PUBLISHED_FEATURES=nurie,illust AI_FEATURE_CONFIG="{\"nurie\":$I,\"illust\":$I}" pnpm drive launch --ai-env
 ```
 
-`pnpm drive launch --synthetic` も同じ env で起動する。設定は `apps/api/src/transport/ai-runs/worker-runtime.ts` の `syntheticAiWorkerVars()` が Worker の機能表（`WORKER_FEATURES`）の全機能について合成 Provider で作り、入口が差し込むのは確認メールと招待の受信箱だけ（HIRANO-672）。機能を `WORKER_FEATURES` に足せば（テキストの機能は合成の出力も型で求められる）合成モードにも入る。launch が apps/api を `tsc -b` でビルドしてから dist の設定を読むので、src と dist はずれない（新しく clone した直後は先に `pnpm typegen` が要る）。
+文章の機能を、園が登録した Claude のキーで動かすときの、機能ごとの設定値の例（実 API を呼ぶので、費用の承認の後だけ）：
+
+```json
+{"providerId":"claude","modelId":"claude-sonnet-5-6","userCreditUnit":"generation_credit","reservedUserCredits":1,"reservedProviderCostJpyMicros":50000000,"userCreditLimit":100,"providerCostJpyMicrosLimit":5000000000}
+```
+
+`gemini` と `claude` は、`AI_KEY_ENCRYPTION_KEY_V<版>` のある開発環境で使う。`pnpm drive launch --ai-env` はこの鍵を渡さないので、キーを登録できず、受付は503になる。
+
+`pnpm drive launch --synthetic` も同じ env で起動する。設定は `apps/api/src/transport/ai-runs/worker-runtime.ts` の `syntheticAiWorkerVars()` が Worker の機能表（`WORKER_FEATURES`）の全機能について合成 Provider で作り、入口が差し込むのは確認メールと招待の受信箱（HIRANO-672）と、園の API キーを確かめる AI 事業者の代わり（`scripts/verify-app-ai-keys.mjs`、HIRANO-811）だけ。機能を `WORKER_FEATURES` に足せば（テキストの機能は合成の出力も型で求められる）合成モードにも入る。launch が apps/api を `tsc -b` でビルドしてから dist の設定を読むので、src と dist はずれない（新しく clone した直後は先に `pnpm typegen` が要る）。
 
 公開する機能と、機能ごとのクレジット・原価上限は、公開前に本人が決める。
+
+### 園の API キーの暗号化（HIRANO-810）
+
+園が登録した Claude・Gemini のキーは、Worker Secret `AI_KEY_ENCRYPTION_KEY_V<版>`（32バイトの乱数の base64）で暗号化して D1 の `organization_ai_credentials` に置く。設計の正本は [ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)。Secret が無い間は登録だけを断る（状態の `registration_open` が false、登録は 503 `AI_KEY_REGISTRATION_CLOSED`）。名前の形が違う・32バイトでない・2つの版に同じ値を入れた、のどれか1つでもあると、全部の版を使わずに同じ扱いで止める。
+
+ここのコマンドは開発環境のもの。本番では、どの行も `wrangler.dev.jsonc --env development` を `wrangler.production.jsonc --env production` に替える。
+
+最初の1本を入れる（本人の操作。値を画面・ファイル・シェル変数に出さず、`AUTH_SECRET` や本番の値と共用しない）。先に `pnpm --filter @minori/api exec wrangler secret list --config wrangler.dev.jsonc --env development --format json` で、同じ名前がまだ無いことを確かめる。**すでにある名前へもう一度入れない。** 前の値は読み戻せないので、その版で登録したキーがすべて復号できなくなる：
+
+```bash
+node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development
+```
+
+入れ替えるときは次の順に行う。
+
+1. 同じ `secret list` で次の版の名前がまだ無いことを確かめてから、新しい乱数をその名前で足す。V1 を使っているときは下の1行（上のコマンドの写しで V1 のまま実行しない）。古い版は消さない。足した時から、新しい登録は大きい版で書く。
+
+   ```bash
+   node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V2 --config wrangler.dev.jsonc --env development
+   ```
+
+2. 毎時の定期処理 `ai_keys.reencrypt` が、古い版の行を1回に10件まで暗号化し直す（1回の起動の D1 の問い合わせを50回に収める。[06](requirements/v0.7/06-security-privacy.md)）。ログの `{"event":"ai_keys.reencrypt","reencrypted":…,"undecryptable":…,"remaining":…}` で `remaining` が 0 になるのを待つ。
+3. `remaining` が 0 になってから、D1 の Time Travel の範囲（無料プランは7日）が過ぎたら、古い版を `pnpm --filter @minori/api exec wrangler secret delete AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development` で消す。先に消すと、復旧で戻した行を復号できない。
+
+**鍵が漏れたか、その疑いがあるとき**は、上の入れ替えをしない。鍵を替えるだけでは、漏れたキーを守れない（[ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)）。規約の第11条は、漏えいを知ったら園へすみやかに知らせると約束している。次の順は手順だけで、演習はまだしていない。
+
+1. 止める：`secret list` に出る `AI_KEY_ENCRYPTION_KEY_` で始まる名前を、`secret delete` ですべて消し、もう一度 `secret list` で0件になったことを見る。キーの登録と AI の受付は503で止まり、まだ送っていない実行は失敗になる。すでに送った実行は最後まで進む。止める前に始まった登録が後から行を書くことがあるので、2分待ってから次へ進む。
+2. 知らせる相手を出す。差し替えか削除をした園も、事業者の側に古いキーが残っていることがあるので、監査の記録（730日）からも拾う：
+
+   ```bash
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT o.id, o.name, k.provider, u.email FROM (SELECT organization_id, provider FROM organization_ai_credentials UNION SELECT organization_id, result ->> 'provider' FROM audit_logs WHERE action IN ('ai_key.registered', 'ai_key.replaced', 'ai_key.deleted')) k JOIN organization o ON o.id = k.organization_id LEFT JOIN member m ON m.organization_id = o.id AND m.role = 'owner' LEFT JOIN user u ON u.id = m.user_id ORDER BY o.id, k.provider, u.email"
+   ```
+
+3. 出た園の園長すべてに、事業者の画面で minori に登録したキー（前に使っていたものも）を無効にするよう知らせる。`email` が空の園は、有効な園長がいない。結果は個人情報なので、画面で見るだけにし、ファイル・Git・Linear・チャットに残さない。
+4. 登録済みの行をすべて消し、0件になったことを読み戻す。SQL で消すと監査に残らないので、消した日時と件数だけを Linear に書く：
+
+   ```bash
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --command "DELETE FROM organization_ai_credentials"
+   pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT count(*) AS remaining FROM organization_ai_credentials"
+   ```
+
+5. これまでより大きい版の番号で新しい鍵を足す（上の入れ替えの手順1のコマンド）。登録が開くので、園に新しいキーを登録してもらう。
+
+本番では、上の設定の置き換えに加えて `minori-v2-dev` を `minori-v2-prod` に替える。
+
+次のときは、`ai_keys.reencrypt` が失敗として `scheduled_run` の `failed_tasks` に入る。どれも運営側の障害なので、園のキーを「要確認」にはしない。
+
+- 古い版の行、または今の版で最も古い行（毎時1件だけ開いてみる）を復号できない。Secret の上書きはここで分かる。今の版の行を開けない間は、残っている古い版の行を暗号化し直さず、毎時失敗を出し続ける。
+- 登録済みの行があるのに Secret が無い。
+- Secret の名前・長さ・重複が不正（登録済みの行が無くても失敗にする）。
+
+事業者の確認で「いま確認できない」になったときは、`{"event":"ai_keys.unconfirmed","provider":…,"status":…}` を1行出す（`status` は HTTP の番号。つながらなければ null）。同じ番号が続くときは、事業者のエラーの形が変わった疑いがある。
+
+実行のときは次の3つを出す。どれも園・Run・キーの値は出さない。
+
+- `{"event":"ai_keys.undecryptable","provider":…,"cause":"keyring"|"credential"}`：送信の直前に復号できなかった。Run は失敗になりクレジットを返す。`keyring` は Secret が無いか不正、`credential` はその行だけを開けない。
+- `{"event":"ai_keys.unreadable","provider":…}`：送信の直前にキーの行を D1 から読めなかった。事業者は呼ばず、Run は待ちへ戻って次の定期処理でもう一度送る。続くときは D1 の障害か、当てていない migration を疑う。
+- `{"event":"ai_keys.use_unrecorded","provider":…,"use":…}`：事業者の結果は受け取ったが、キーの状態を記録できなかった。Run の結果は変わらない。`use` は記録しようとした内容（`succeeded` か、`key_rejected` などの失敗の分類）。
+
+今の版の行を開けなくなったとき（Secret の上書きか、行の破損）は、待っても直らない。次の順で直す。
+
+1. 同じ名前へは入れ直さず、さらに次の版の名前で新しい乱数を足す（V2 で起きたなら V3）。その版の行はまだ無いので止まっていた処理が動き、開ける行だけが新しい版へ移る。
+2. `remaining` と `undecryptable` が同じ数のまま変わらなくなるまで待つ。毎回無作為に10件までを選ぶので、`reencrypted` が1回 0 になっただけでは終わりではない。開けない行が10件を超えると2つの数は同じにならないので、`remaining` が数時間変わらないことで見分ける。
+3. 残った行の園を、次の SQL（読み取りだけ。`3` は今の版）で調べ、園長にキーを登録し直してもらう。差し替えは古い暗号文を開かないので、そのまま通る。
+
+   ```sql
+   SELECT organization_id, provider, key_version FROM organization_ai_credentials WHERE key_version <> 3;
+   ```
+
+Secret が漏れた疑いがあるときは、入れ替えだけでは守れないので ADR-054 の「保存と暗号化」に従う。
 
 ### remote D1 migration（許可後のみ）
 
@@ -188,11 +268,25 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | 確認 | 期待値 / 判定の範囲 |
 |---|---|
 | Web・ログイン画面 | 表示可能。画面表示はログイン成功ではない |
-| `/api/health` | 200 JSON。DB/メールの受入成功を意味しない |
+| `/api/health` | 200 JSON で `status` が `ok`。D1 と R2 への到達だけを見る（下の「死活確認と定期処理のログ」）。メールの受入成功は意味しない |
 | 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
 | 未ログインの`/api/auth/get-session` | 200 `{"status":"signed_out"}`、認証済み情報を返さない（HIRANO-658。2026-12-09の記録は変更前の401） |
 | 登録→メール確認→ログイン | Resendを有効化したdeployで、自分宛て1通の到達と確認をHIRANO-387に記録する。20回試験はHIRANO-626（T-AUTH-01） |
 | 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
+
+## 死活確認と定期処理のログ（HIRANO-803）
+
+`/api/health` は D1 に `SELECT 1`、R2 に存在しないキー `health/probe` の `head` を送り、3秒以内に応答があったかだけを返す。R2 へ物は書かない。両方届けば 200、どちらかが届かないか3秒以内に応答しなければ 503（`retry-after: 10`）で、本文は `{"service":"api","status":"ok"|"unavailable","version":2,"checks":{"database":"ok"|"unreachable","files":"ok"|"unreachable"}}`。届かなかった先ごとにログへ `{"event":"health_check_failed","dependency":"database"|"files","error":"…"}` を1行出す。確かめ終えた結果は同じ env（binding の組）ごとに10秒使い回すので、続けて呼ばれても D1・R2 への問い合わせとログの行は10秒に1回までになる（確かめている最中の同時の要求はそれぞれ問い合わせる）。届かなかった結果も使い回すので、復旧の反映は最大10秒遅れる。Workers が同じ isolate の要求に同じ env を渡すかは実環境で確かめていない（違えば使い回しが効かず、毎回確かめるだけで結果は変わらない）。メンテナンス中も止めない。
+
+毎時の定期処理は、実行ごとに `{"event":"scheduled_run","outcome":…,"cron":…,"scheduled_time":…,"duration_ms":…,"tasks":[…],"failed_tasks":[…]}` を必ず1行出す。
+
+| `outcome` | 出し方 | 意味 |
+|---|---|---|
+| `succeeded` | `console.info` | `tasks` の処理がすべて成功した |
+| `failed` | `console.error` | `failed_tasks` に失敗した処理の名前（`retention.scheduled`・`account_deletion.purge`・`ai_dispatch` など）が入る。予期しない失敗は `retention.unexpected`・`ai_dispatch.unexpected` |
+| `skipped` | `console.info` | メンテナンス中（`"reason":"maintenance"`）。処理を1つも起動しない |
+
+各処理の件数や失敗の理由は、処理の名前を `event` にした行に出る（成功は `console.info`、失敗は `console.error` で `error` に理由）。毎時の `ai_dispatch` の行は候補が0件でも出し（受付直後の実行は従来どおり候補があるときだけ）、失敗は `ai_dispatch_failed` ではなく `ai_dispatch` の `console.error` で、理由は例外の名前だけにして本文は出さない（`ai_dispatch.unexpected` も同じ）。失敗した実行は waitUntil に渡した promise を `ScheduledRunFailedError`（失敗した処理の名前だけを持つ）で reject する。Cloudflare の Cron Events でこれが失敗として表示されるか、失敗した実行が再試行されるかは実環境でまだ確かめていない（HIRANO-771 で通知の条件を決めるときに確かめる）。どの処理も同じ時刻で再実行してよい作り（保持期限の処理は件数を区切って進み、AI の実行は lease で二重実行を防ぐ）。どの条件で誰に知らせるかは HIRANO-771 で決める。
 
 ## 2026-12-09 実環境deploy結果
 

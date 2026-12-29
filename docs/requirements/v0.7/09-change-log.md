@@ -117,6 +117,12 @@ CR-025：理由は、HIRANO-750 で06の「Usage／監査 本文なし730日」�
 
 CR-026：理由は、HIRANO-722 で API ファザーが、AI実行履歴の一覧（listRuns）の 400・401・403・503 の本文が小文字の code だけで message が無く、Errorスキーマ（UPPER_SNAKEのcodeとmessage）に合わないことを見つけたこと。04の listRuns の説明はその既存実装を例外として書いていたが、Errorスキーマの説明は「小文字codeを返す実装は契約に合わせて直す」としている。対応は、エラー本文を Error に合わせ、code を INVALID_ORGANIZATION_ID、INVALID_HISTORY_QUERY、VERIFIED_SESSION_REQUIRED、HISTORY_ACCESS_DENIED、HISTORY_UNAVAILABLE にし、message と request_id を付ける。状態コードと判定の順は変えない。履歴の成功応答は件数と各項目の長さの検査で上限が決まるため、結果用の応答サイズ上限（RUN_PAYLOAD_TOO_LARGE）を通さない。画面は状態コードだけを見ているので変更なし。migration は変えない。影響は04の listRuns の説明と実装文書（ai-run-domain.md）。v0.6は変更しない。
 
+CR-027：理由は、AI の API キーを園ごとに持つ方式にすると本人が決めたこと（2026-12-27）。それまでの v0.7 にキーの持ち主の記述はなく、実装は全園共通の Worker Secret（`GEMINI_API_KEY`）1つで、Claude は未接続だった。判断（2026-12-27、本人）は、園が自分で Claude と Gemini を契約してキーを登録し、請求は各園にする、設定画面に登録欄を置く、キーは暗号化して DB に置き、暗号化の鍵は Worker の Secret にする（D-27-1、D-27-2）、園ごとの月の線は既定の額のまま owner が変えられるようにする（D-27-9）。残りの論点は、付けたおすすめのとおりに本人が承認した（2026-12-28、D-27-3〜D-27-8、D-27-10〜D-27-13）。対応は、01に REQ-AI-05、02に ADR-054、03に organization_ai_credentials と園の契約での金額の扱い、05に使うキーと昇格先の制限、06にキーの扱い・保存期間・復旧、07に園の事前準備、10に S15〜S21 を足したこと。04の契約・migration・`requirements-index.json` と11の表への登録は、実装の PR（HIRANO-810）で行う。費用は、AI の料金の支払い手が運営者から園に変わる。プライバシーは、入力の扱いが園と事業者の契約で決まるようになり、新しく園のキーを預かる。Phase 0 の26件の判定条件は変えない。画面と文面の変更は後続のイシュー（HIRANO-811、HIRANO-815）。v0.6は変更しない。
+
+CR-027 の続き（2026-12-28、HIRANO-814）：D-27-9 と D-27-13 の線を実装したのに合わせ、03に線の数え方・止める対象・額の範囲と organization_cost_lines を、04に `PUT /organizations/{organizationId}/cost-lines` と Usage の cost_lines を足した。停止の額の上限は、本人が10,000円に決めた（D-27-14）。Usage の expensive_operations_paused は実装が無く、cost_lines の reached で分かるので外した。
+
+CR-027 の続き（2026-12-28、HIRANO-831）：理由は、App Review Guideline 3.1.1（機能を開くのに独自のキーなどを使わせない）で断られるおそれがあること。選択肢は、アプリにも登録欄を残すか、外して Web だけで登録するかで、本人が外すと決めた（D-27-15）。対応は、00の D-27-2、01の REQ-AI-05、07、ADR-054 への追記と、アプリの設定画面の変更。04の契約・データ・費用・プライバシーは変えない。
+
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 
 2026-10-16：unlimited（chat、画面名 minori AI、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477）。core6の表の行、T-FEAT-05、D-9-2、04の会話APIは残す。REQ-APP-02の直近の検証順から外す。G2、ベータ合格、T-APP-02の直近は mail、seisaku、nurie、illust、youroku の5機能。以前の文言「6機能」「外部ベータは6機能」は履歴。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度。mail、seisaku、nurie、illust、yourokuの機能記述は変えない。v0.6とアプリケーションコードは変えない。Issueの状態は変えない。SHA256SUMS.txt と requirements-index.json の T-APP-02 を同じ内容へ合わせる。
@@ -126,6 +132,36 @@ CR-026：理由は、HIRANO-722 で API ファザーが、AI実行履歴の一�
 2026-12-09：HIRANO-616。劇脚本メーカー（geki、`/ai/geki`）をフォーム型として仕様に足した。入力6項目、固定の項目を持つ出力、固有受入条件4点はcore6のgekiの行に定め、テストIDはT-FEAT-07とした。入力と出力は本人が推奨案で確定した（2026-12-09）。項目はv1（`minori`の`/ai/geki`）と同じ6つで、v1との違いは、子どもの人数を自由入力から1〜40の整数にしたこと、配役の希望を必須から任意にしたこと、台本の長さの表示から括弧の補足を除いたこと。Difyへ送る値はDify資産の取得後に確定する。出力のSchemaの実ファイルはPoC後に作る。D-9-2の共有と編集の対象（フォーム型）にgekiが入る。03とcore6の共通UXはフォーム型を列挙せず、core6の表でUIがformの機能と定義し直した。影響は01のREQ-APP-02の注記、core6、11の個別AI App試験、03、00のD-9-2、04のfeatureのenum（listConversations、listRuns、createFormRun、Draft）。04のうちlistRuns、createFormRun、Draftは実装済みで、まだgekiを受け付けない（`apps/api/src/domain/ai/feature.ts`のAI_FEATURE_IDS、`packages/db/drizzle/0020_omniscient_misty_knight.sql`のdraftsとshared_artifactsのfeature_idのCHECK）。これらと評価計画スクリプト（`scripts/core6-eval`）はHIRANO-617〜620で合わせる。アプリケーションコードとv0.6は変えない。試験は未実施。
 
 2026-12-09：HIRANO-393。本人がiOS認証の暫定方針としてKeychain＋Native HTTP Bridgeを選んだ。ADR-050へ「暫定採用・実機未検証」として理由、暫定方式の形、参照するライブラリ版（Better Auth 1.7.5、Capacitor 8.5.2）、残存リスク、本採用までに残るものを書いた。02のREADMEの状態・iOS transport・Fallbackの文、v0.7 READMEの現状表、06のiOS方式の文、ADR-052のSSE transportの文を合わせ、10へS14（Capacitor `server.url`）を足した。3方式の同一条件による実機比較は未了で、前提のHIRANO-389（実機起動）とHIRANO-383（固定URL）は同日に成立したが、認証は試していない。固定URL上の登録→メール確認→ログインはHIRANO-387（メール配送）待ち。HIRANO-393の完了条件は満たしていない。v0.6、04の契約、アプリケーションコードは変えない。試験は未実施。
+
+2026-12-29：HIRANO-837。2026-12-28 22:59 JST に本人（平野紀仁）が決めた最初のリリースの範囲（HIRANO-835）を写した。理由は、本人が9つのApp（denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited）を必須にしたこと。「必須」を「最初のリリースに含める」と読んで本人に伝え、23:02 JST に「OK」の返事をもらった。最初のリリースは mail、seisaku、nurie、illust、youroku、geki と合わせて15、後続の候補は mental、harassment、skillup、keihi、text、mendan の6つになった。
+
+HIRANO-837の前の決定との関係：HIRANO-593（2026-12-07）の「最初のリリースは6つ、minori AI は次のリリース、残り8つも最初のリリースの後にこの順で着手」を置き換える。HIRANO-593のうち対応端末（REQ-PLAT-01）と、illustの出し方が要検討であることは変えない。HIRANO-477（2026-10-16）の「直近はやらない」もこれで終わる。Core 6は2026-12-07に決めた6つの名前として残し、範囲を指していた所は「最初のリリース」に言い換えた。dify-inventoryのPhase列は、2026-12-07からは unlimited が「次のリリース」、denwa、otayori、hiyari、kotoba、asobi が2、hattatsu、ehon、manual が3で、それ以前は unlimited が1、geki が2だった。
+
+HIRANO-837の影響：01のREQ-APP-02、REQ-APP-04の主語、REQ-LATER-01、REQ-AI-05の注記。11と requirements-index.json の REQ-APP-02・REQ-LATER-01、11のREQ-RAG-01とT-FEATの注記。07の完了範囲・G2・G4・ベータ・申請前チェック。08の「最初のリリースの受入」と除外の注記。05のREADME・core6・dify-inventory・evaluation-rubric。00。ADR-053、03、06の呼び名と注記。v0.7のREADME、`docs/requirements/README.md`、`docs/beta-readiness.md`（G2の説明とBR-48）。
+
+HIRANO-837で変えないもの：Phase 0の26件の判定条件と除外、G1の後にCore 6へ着手する決まり、REQ-RAG-01、園マニュアルAIをPhase 0合格前に広げない決まり、発達・メンタル・法律系の機能に公開前の検証を足す決まり、Core 6の評価の件数、データ・プライバシーの決まり、04の契約、v0.6、アプリケーションコード。`scripts/core6-eval` の対象も6機能のままで、説明の「最初のリリース」は増やした9つの件数が決まったときに直す。
+
+HIRANO-837の時点で未定のもの：増やした9つの評価の件数と費用（見積もりと本人の OK のあとに決める）、発達特性サポートを公開前に誰がどう検証するか、後続の候補6つの着手順。増やした9つの入力・出力・安全の決まり、使うキーと事業者、試験は、HIRANO-850（7つ）、HIRANO-871（unlimited）、HIRANO-884（manual）で書く。試験は未実施。
+
+2026-12-29：HIRANO-850。2026-12-28 23:55 JST に本人（平野紀仁）がカードで決めた3つを写した。(1) otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba を、案の入力と出力のフォーム型で作る。旧minoriの使い方（denwaはフォームとチャット、ほかの6つはチャット）から変えることと、04のfeatureの一覧に7つのidを足すことを含む。理由は、編集・保存・共有がいまある仕組みで動き、チャットの返事は今の決まり（D-9-2）では保存も共有もできないこと。(2) hattatsu は、名前と診断名を入れないよう案内し、送る前に確認を出し、共有は園長と管理者だけにする。(3) ehon の本が実在するかは、Claudeのウェブ検索で確かめる。選ばなかった案は00の HIRANO-850 の表に書いた。
+
+HIRANO-850の影響：core6の表の7行と「増やした7つの決まり」、11の T-FEAT-08〜14、01の REQ-APP-01・REQ-CONTENT-03・REQ-AI-03・REQ-AI-05、05のREADMEの検索と Provider の割り当て、06の送信前の確認と作成画面の免責文、00の D-9-2 と HIRANO-850 の表、10の S25、v0.7のREADME。D-9-2の共有と編集の対象（フォーム型）に7つが入る。費用は、7つのAIの料金と ehon の検索の料金（1,000回10ドルと、検索で増えるトークンの分。10の S25）が、園のClaudeの契約に請求される。プライバシーは、hattatsu で要配慮個人情報に当たることがある入力を扱う。ehon では、入力から作った検索の言葉が検索に使われる。検索の言葉がどこへ渡るかと、06の送り先の説明で足りるかは、HIRANO-642 で確かめる。
+
+HIRANO-850で決まっていないこと：core6の「増やした7つの決まり」の末尾に書いた。
+
+HIRANO-850の04：feature の enum（listConversations、listRuns、createFormRun、Draft、ホームのお気に入りの入力と応答）に7つのidを足した。形は変えていない。hattatsu の共有を owner・admin 限定にすることは、共有の visibility に administrators がもうあるので、形を変えずに書ける。7つのidは、実装の機能一覧（`apps/api/src/domain/ai/feature.ts` の AI_FEATURE_IDS、`packages/contracts/src/features.ts` の CORE6_FEATURES）に入るまで受け付けない。今の実装では listRuns、createFormRun、お気に入りの保存が400を返す。登録と、DBのfeature_idのCHECKは HIRANO-851、各Appは HIRANO-838〜844 で合わせる。
+
+HIRANO-850で変えないもの：アプリケーションコード、migration、v0.6、Phase 0の判定条件、評価の件数と費用（未定のまま）、`scripts/core6-eval` の対象、unlimited と manual の仕様（HIRANO-871・884）。hattatsu を公開前に誰がどう検証するかも未定のまま。T-FEAT-08〜14の試験は未実施。
+
+2026-12-29：HIRANO-884。2026-12-29 14:18 JST に本人（平野紀仁）がカードで「おすすめの5つで始める」を選んだので、園マニュアルAI（manual）の要件と04を合わせた。理由は、設計書（HIRANO-853、`docs/implementation/manual-rag.md`）の5つの問いに答えが出て、「Phase 0 の合格前に広げない」「最後に着手する」という決まりと食い違ったこと。(1) 質問に合いそうな10ページを探して Claude に渡し、15ページくらいまでの園では全部渡す。(2) スキャンは Claude の Haiku で読み、管理者が確かめてから公開する。(3) 質問1つに答え1つで、文書に無ければ「園のマニュアルには見つかりませんでした」とだけ出す。(4) Cloudflare は無料のまま作り、1日の枠の5割を使ったら相談する。(5) 作るのは先に始め、園に開くのは G1 と T-RAG-01 の合格のあと。選ばなかった案は00の HIRANO-884 の表に書いた。G1 に合格したという意味ではない。
+
+HIRANO-884の影響：`05-ai-feature-specs/manual.md` を足した（仕様の正本）。01の REQ-LATER-01・REQ-RAG-01・REQ-AI-05・REQ-CONTENT-03、03の5つの表と「園マニュアルの文書」・停止の線、05の README と core6、06の外部送信・保持期間・復旧・ログ、07、08の Phase 0 の除外と「T-RAG-01の合格条件」、10の S26〜S28、11の REQ-RAG-01 と T-FEAT-15、00、v0.7のREADME。ほかに `docs/development.md`、`docs/phase0-backlog.md`、ルートの README の「Phase 0 合格前に広げない」の一覧から園マニュアルAIを分けた。費用は、質問の言い換え・答え・スキャンの読み取りの料金が、園のClaudeの契約に請求される。見積もりは設計書にある。プライバシーは、園の文書のページとスキャンの画像を新しく Claude へ送り、職員が送った質問を90日預かる。
+
+HIRANO-884の04：文書の一覧・登録・差し替え・公開・見せる範囲の変更・削除・取り消し、文字の確認と保存、スキャンの読み取り、原本の取得、管理者への質問の18の操作と、答えの形（ManualAnswer）を足した。原本の確定と、公開していない版を捨てる操作は、設計書に無かったが、登録をやり直す道が無くなるので足した。feature の enum のうち、listRuns、createFormRun、ホームのお気に入りの入力と応答に manual を足した。会話を続けないので listConversations には足さず、編集の対象でないので Draft にも足していない。見せられない答えは、ManualAnswer の withheld で理由だけを返す。manual の答えは Artifact にせず、本文の提供を断る。08 の T-RAG-01 の表には、設計書の11行に、記録の無い答えと、職員が開く原本の2行を足した。どれも未実装で、`tests/api-contract-routes.allowlist.json` に載せた。実装は HIRANO-886〜898。
+
+HIRANO-884で決まっていないこと：manual.md の「決まっていないこと」に書いた。設計書に無かった6つの決まりは、2026-12-29 19:19 JST に本人が決めた（00の HIRANO-884 の節）。
+
+HIRANO-884で変えないもの：アプリケーションコード、migration、v0.6、Phase 0 の26件の判定条件と除外、評価の件数（未定のまま）、`scripts/core6-eval` の対象、unlimited の仕様（HIRANO-871）、00の過去の回答の行。11の REQ-RAG-01 の Phase 列は P3 のまま残し、HIRANO-886 で直す（理由は11に書いた）。T-RAG-01 と T-FEAT-15 の試験は未実施。
 
 ## v0.6（2026-09-21）
 

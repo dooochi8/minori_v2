@@ -1,6 +1,6 @@
-import { parseMailInput, type MailInputField } from "@minori/contracts";
+import { MAIL_TEXT_MAX_LENGTH, parseMailInput, type MailInputField } from "@minori/contracts";
 
-export type MailCheckPhase = "input" | "privacy" | "confirmed";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
 
 export interface MailCheckDraft {
   readonly originalEmail: string;
@@ -9,10 +9,7 @@ export interface MailCheckDraft {
   readonly language: string;
 }
 
-export interface MailCheckState {
-  readonly phase: MailCheckPhase;
-  readonly error: string | null;
-}
+export type MailCheckState = ComposeCheckState<MailInputField>;
 
 export type MailCheckAction =
   | { readonly type: "edit" }
@@ -24,12 +21,12 @@ export function createMailCheckState(): MailCheckState {
   return { phase: "input", error: null };
 }
 
-function fieldMessage(field: MailInputField): string {
+function fieldMessage(field: MailInputField, draft: MailCheckDraft): string {
   switch (field) {
     case "original_email":
-      return "受信したメールを入力してください。";
+      return textFieldMessage("受信したメール", draft.originalEmail, MAIL_TEXT_MAX_LENGTH);
     case "reply_points":
-      return "返信で伝える要点を入力してください。";
+      return textFieldMessage("返信で伝える要点", draft.replyPoints, MAIL_TEXT_MAX_LENGTH);
     case "tone":
       return "トーンを確認してください。";
     case "language":
@@ -54,7 +51,7 @@ export function mailWire(draft: MailCheckDraft): {
 }
 
 export function reduceMailCheck(state: MailCheckState, action: MailCheckAction): MailCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };
@@ -62,7 +59,7 @@ export function reduceMailCheck(state: MailCheckState, action: MailCheckAction):
   if (action.type === "continue") {
     if (state.phase !== "input") return state;
     const parsed = parseMailInput(mailWire(action.draft));
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field) };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;

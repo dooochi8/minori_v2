@@ -158,7 +158,7 @@
 | ID | 仮決定 | 採用する内容 | 正本 |
 |---|---|---|---|
 | D-9-1 | A | 共有するのは今の下書き。未保存の内容も対象で、保存済みの版だけには限らない。draft_revisionが食い違えば409。共有はsnapshotのコピーで、20版を消費しない | [03-data-architecture.md](03-data-architecture.md) |
-| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku、geki | [01-product-requirements.md](01-product-requirements.md) |
+| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。フォーム型は、[core6](05-ai-feature-specs/core6.md)の表でUIがformの機能 | [01-product-requirements.md](01-product-requirements.md) |
 
 ## CR-011 仮決定（2026-10-10）
 
@@ -174,13 +174,84 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 
 ## HIRANO-593（2026-12-07）
 
-2026-12-04の打ち合わせで話した旧minori（v1）の21アプリの採否をもとに、本人が3点を決めた。HIRANO-477の決定は「直近はやらない」から「次のリリースに回す」へ言い換えたが、最初のリリースに入れない点は変わらない。HIRANO-477のIssueの状態（Canceled）は変えない。Q51とHIRANO-477の行は残す。
+2026-12-04の打ち合わせで話した旧minori（v1）の21アプリの採否をもとに、本人が3点を決めた。HIRANO-477の決定は「直近はやらない」から「次のリリースに回す」へ言い換えたが、最初のリリースに入れない点は変わらない。HIRANO-477のIssueの状態（Canceled）は変えない。Q51とHIRANO-477の行は残す。下の表の「最初のリリースのアプリ」と「後続8つの着手順」は、HIRANO-835（2026-12-28）で置き換えた。
 
 | 論点 | 決定 | 正本 |
 |---|---|---|
 | 最初のリリースのアプリ | mail、seisaku、nurie、illust、youroku、geki（劇脚本メーカー）の6つ。minori AI（unlimited）は次のリリース。illustは含めるが出し方は要検討 | [01](01-product-requirements.md) の REQ-APP-02 |
 | 後続8つの着手順 | お便り→保護者電話対応→ヒヤリハット報告→保育あそび提案→発達特性サポート→絵本ソムリエ→モンテ流言葉変換→園マニュアルAI | [01](01-product-requirements.md) の REQ-LATER-01 |
 | 対応端末 | 最初はWeb（スマホのブラウザを含む）とiOS。Androidアプリは後回し | [01](01-product-requirements.md) の REQ-PLAT-01 |
+
+## CR-027（2026-12-27）園ごとの API キー
+
+すべて本人決定。D-27-1・D-27-2・D-27-9 は 2026-12-27、ほかは 2026-12-28 に、おすすめの案を本人が承認した。
+
+| ID | 状態 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-27-1 | 本人決定 | 園が自分で Claude と Gemini を契約し、そのキーを登録する。請求は各園 | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-2 | 本人決定 | 設定画面に登録欄を置く（iPhone・iPad のアプリには出さない。D-27-15）。キーは暗号化して DB に置き、暗号化の鍵は DB とは別の Worker の Secret にする | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
+| D-27-3 | 本人決定 | 登録・差し替え・削除は owner だけ。パスワードを入れ直す。admin は状態だけ、member は使えるかどうかだけを見る | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-4 | 本人決定 | 片方だけの登録でもよい。Claude で文章の4機能、Gemini で画像の2機能が使える | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-5 | 本人決定 | 未登録なら、入力の前に知らせて受付を断る。実行は始まらず、利用回数も減らない | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
+| D-27-6 | 本人決定 | 事業者がキーを無効と答えたら、新しい受付を止め、owner の画面に出す（メールは送らない）。支払い・上限・混雑では止めない | [ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md) |
+| D-27-7 | 本人決定 | 全園共通のキーは残さない。別の園や運営者のキーへ切り替えない。そのため、登録していない園は AI を使えず、運営が肩代わりする手段もない | [01](01-product-requirements.md) の REQ-AI-05 |
+| D-27-8 | 本人決定 | 差し替えは新しいキーを確認できてから切り替える。削除は即時で、取消の期間を置かない。園の削除を依頼したときもその時点で消し、依頼を取り消したら登録し直す | [06](06-security-privacy.md) |
+| D-27-9 | 本人決定 | 園ごとの月の線（D-7-2）は、既定を1,000円で警告・3,000円で画像などの停止のままにし、owner が自分の園の額を変えられる | [03](03-data-architecture.md) |
+| D-27-10 | 本人決定 | 台帳の金額は見積もりとして見せ、請求額とは書かない。サービス全体の緊急上限（月15,000円、※提案値）は、園の契約での利用には当てない | [03](03-data-architecture.md) |
+| D-27-11 | 本人決定 | 送り先の事業者は変わらず、職員の入力が園の契約者に見えないようにするので、外部AI送信の許可は取り直さない。見えないようにできなければ、本人に戻して決め直す。規約・ポリシーは契約者が園に変わる点を直し、その版が上がるときは今の決まりどおり全員に再同意を求める | [06](06-security-privacy.md) |
+| D-27-12 | 本人決定 | App Store の審査や運営の確認に使う園だけ、運営者が自分で契約したキーを同じ画面から登録する | [07](07-release-migration.md) |
+| D-27-13 | 本人決定 | 月の線の額は変えられるが、停止の線をなくすことはできない。停止の線が動くまで、園のキーでの受付を本番で開けない | [03](03-data-architecture.md) |
+| D-27-14 | 本人決定 | owner が入れられる停止の額の上限は10,000円（2026-12-28、100,000円の案を見て本人が下げた） | [03](03-data-architecture.md) |
+| D-27-15 | 本人決定 | iPhone・iPad のアプリでは、キーの登録と差し替えの操作、事業者へのリンクを出さない。登録は Web だけで行う（2026-12-28。App Review で断られるおそれを減らすため） | [01](01-product-requirements.md) の REQ-AI-05 |
+
+## HIRANO-835（2026-12-28）最初のリリースのアプリ
+
+2026-12-28 22:59 JST に、本人が9つのAppを必須にすると決めた。「必須」は「最初のリリースに含める」と読んで本人に伝え、23:02 JST に「OK」の返事をもらった。HIRANO-593の表のうち「最初のリリースのアプリ」と「後続8つの着手順」を、次の表で置き換える。「対応端末」は変えない。HIRANO-477とHIRANO-593の行は残す。Q1・Q24・Q47・Q51とD-4-2のCore 6は、回答した時点の最初のリリースの呼び名で、行は残す。D-27-4の「文章の4機能」「画像の2機能」も、回答した時点の6つを指す。
+
+本人が決めたのは最初のリリースの範囲。着手順と評価の件数の行は、HIRANO-835に書いた進め方を写したもの。
+
+| 論点 | 決定 | 正本 |
+|---|---|---|
+| 最初のリリースのアプリ | mail、seisaku、nurie、illust、youroku、geki の6つに、denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited の9つを足した15（本人決定）。illustの出し方は要検討のまま | [01](01-product-requirements.md) の REQ-APP-02 |
+| 増やした9つの着手順 | HIRANO-835の子イシューの依存に従う。園マニュアルAIは最後 | [01](01-product-requirements.md) の REQ-LATER-01 |
+| 後続の候補 | mental、harassment、skillup、keihi、text、mendan の6つ。着手順は未定 | [01](01-product-requirements.md) の REQ-LATER-01 |
+| minori AI（unlimited） | 次のリリースから、最初のリリースに移す | [01](01-product-requirements.md) の REQ-APP-02、[core6](05-ai-feature-specs/core6.md) |
+| 増やした9つの評価の件数 | 未定。費用の見積もりと本人の OK のあとに決める | [evaluation-rubric](05-ai-feature-specs/evaluation-rubric.md) |
+
+## HIRANO-850（2026-12-28）増やした7つの入力と出力
+
+2026-12-28 23:55 JST に、本人がカードで3つを決めた。
+
+| 論点 | 決定 | 選ばなかった案 | 正本 |
+|---|---|---|---|
+| otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba の作り方 | 案の入力と出力のフォーム型で作る。旧minoriの使い方（denwaはフォームとチャット、ほかの6つはチャット）から変える。04のfeatureの一覧に7つのidを足す | 旧minoriと同じチャットで作る | [01](01-product-requirements.md) の REQ-APP-01、[core6](05-ai-feature-specs/core6.md) |
+| hattatsu での子どもの情報 | 名前と診断名を入れないよう案内し、送る前に確認を出す。共有は園長（owner）と管理者（admin）だけ | 専門家に見てもらってから出す | [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-CONTENT-03 |
+| ehon の本が実在するかの確かめ方 | Claudeのウェブ検索で確かめる。料金は園のClaudeの契約に請求される | 検索しない | [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-AI-03 |
+
+ehon でいつも検索し、「自動／ON／OFF」の欄を出さないことは、3つ目の決定から導いた。本人の回答そのものではなく、Q53（検索は自動／ON／OFF、初期値自動）の例外にあたる。
+
+## HIRANO-884（2026-12-29）園マニュアルAI
+
+2026-12-29 14:18 JST に、本人がカードで「おすすめの5つで始める」を選んだ。要件と04の契約をこれに合わせて直すことも、この選択に含む。上の HIRANO-835 の表の「園マニュアルAIは最後」は、下の「着手と公開の時期」で置き換えた。実際の API の費用、deploy、園への公開は含まない。
+
+| 論点 | 決定 | 選ばなかった案 | 正本 |
+|---|---|---|---|
+| 文書を AI に渡す方法 | 質問を言い換えて、合いそうな10ページを探して渡す。15ページ（45,000バイト）くらいまでの園では全部渡す | 意味の近さで探す仕組みを足す、いつも全部渡す、Cloudflare AI Search に任せる | [manual](05-ai-feature-specs/manual.md) |
+| スキャンした PDF の読み取り | Claude の Haiku で読み、管理者が確かめてから公開する | Sonnet で読む、最初は受け付けない | [manual](05-ai-feature-specs/manual.md) |
+| 答え方 | 質問1つに答え1つ。文書に無ければ「園のマニュアルには見つかりませんでした」とだけ出す | 一般的な答えも出す、会話を続けるチャット | [manual](05-ai-feature-specs/manual.md) |
+| Cloudflare のプラン | 無料のまま作り、1日の枠の5割を使ったら相談する | 作り始めるときに有料にする | [設計書](../../implementation/manual-rag.md) |
+| 着手と公開の時期 | 作るのは先に始める。園に開くのは、Phase 0 の合格（G1）と T-RAG-01 の合格のあと | Phase 0 の合格まで作り始めない、できしだい園に開く | [01](01-product-requirements.md) の REQ-LATER-01 |
+
+上限の値、残す日数、見せる範囲の初めの値などの細部は、設計書の「こちらで決めたこと」にある。本人の回答そのものではなく、実装側が決めて設計書に書いたもの。
+
+設計書に無かった次の6つは、2026-12-29 19:19 JST に、本人がカードで「この案で決める」を選んだ。正本は[manual](05-ai-feature-specs/manual.md)。
+
+- 1園1GB の上限には、前の版と、消して30日以内の文書も数える。
+- 公開していない版は文書1つに1つまで。owner と admin がいつでも捨てられる。
+- スキャンの1日の上限は、日本時間の朝9時に区切る。
+- 職員には文書の一覧を見せない。送られた質問の一覧に、送った人の名前と日時を出さない。
+- 質問の画面にも「AIの結果は下書きです…」の文を出す。
+- 見せられない前の答えには「この答えは、いまは表示できません」と出す。
 
 ## 優先順位
 

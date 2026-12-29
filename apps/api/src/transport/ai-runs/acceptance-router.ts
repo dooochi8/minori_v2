@@ -3,7 +3,13 @@ import {
   AI_FEATURE_SUSPENDED_MESSAGE,
   EXTERNAL_AI_CONSENT_REQUIRED_CODE,
   EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE,
+  isAiRunFeatureId,
   isRecord,
+  ORGANIZATION_AI_KEY_UNAVAILABLE_CODE,
+  ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
+  ORGANIZATION_COST_STOPPED_CODE,
+  ORGANIZATION_COST_STOPPED_MESSAGE,
+  type AiRunFeatureId,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
@@ -13,7 +19,8 @@ import {
   createDurableAiRepository,
   DurableAiRepositoryError,
 } from "../../domain/ai/index.js";
-import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
+import { requiredAiKeyProvider } from "../../domain/ai/provider-keys.js";
+import { resolveAiKeyring } from "../../domain/ai-keys/encryption.js";
 import { userHasCurrentExternalAiConsent } from "../../domain/consent/records.js";
 import { advanceDueConversationRetentionThenRead, type ConversationRetentionStamp } from "../../domain/retention/conversation-retention.js";
 import { UsageRepositoryError } from "../../domain/usage/repository.js";
@@ -56,8 +63,6 @@ const RESERVED_INPUT_KEYS = new Set([
   "userid",
 ]);
 
-export type { AiFeatureId };
-
 export interface AiAcceptanceFeatureConfig {
   readonly providerId: string;
   readonly modelId: string;
@@ -71,7 +76,7 @@ export interface AiAcceptanceFeatureConfig {
 }
 
 export interface AiAcceptanceServerConfig {
-  readonly features: Partial<Record<AiFeatureId, AiAcceptanceFeatureConfig>>;
+  readonly features: Partial<Record<AiRunFeatureId, AiAcceptanceFeatureConfig>>;
 }
 
 export interface AiAcceptanceRouterOptions {
@@ -91,11 +96,22 @@ export interface AiAcceptanceRouterOptions {
 }
 
 interface ParsedBody {
-  readonly featureId: AiFeatureId;
+  readonly featureId: AiRunFeatureId;
   readonly input: Readonly<Record<string, unknown>>;
   readonly fileIds: readonly string[];
   readonly parentRunId?: string;
   readonly canonicalJson: string;
+}
+
+async function readJsonOrNull(
+  readJson: (request: Request) => Promise<unknown>,
+  request: Request,
+): Promise<unknown> {
+  try {
+    return await readJson(request);
+  } catch {
+    return null;
+  }
 }
 
 function errorBody(code: string, message: string) {
@@ -171,8 +187,8 @@ function canonicalJson(value: unknown): string {
     .join(",")}}`;
 }
 
-function parseFeatureId(value: unknown): AiFeatureId | null {
-  return isAiFeatureId(value) ? value : null;
+function parseFeatureId(value: unknown): AiRunFeatureId | null {
+  return isAiRunFeatureId(value) ? value : null;
 }
 
 function parseBody(value: unknown): ParsedBody | null {
@@ -414,12 +430,7 @@ export function createAiAcceptanceRouter(
       );
     }
 
-    let parsedBody: ParsedBody | null;
-    try {
-      parsedBody = parseBody(await options.readJson(request));
-    } catch {
-      parsedBody = null;
-    }
+    const parsedBody = parseBody(await readJsonOrNull(options.readJson, request));
     if (parsedBody === null) {
       return response(
         context,
@@ -484,6 +495,14 @@ export function createAiAcceptanceRouter(
         );
       }
     } catch {
+      return response(
+        context,
+        errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"),
+        503,
+      );
+    }
+
+    if (requiredAiKeyProvider(featureConfig.providerId) !== null && (await resolveAiKeyring(context.env)).kind !== "ready") {
       return response(
         context,
         errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"),
@@ -565,6 +584,16 @@ export function createAiAcceptanceRouter(
             403,
           );
         }
+        if (error.code === "ORGANIZATION_AI_KEY_UNAVAILABLE") {
+          return response(
+            context,
+            errorBody(ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE),
+            403,
+          );
+        }
+        if (error.code === "ORGANIZATION_COST_STOPPED") {
+          return response(context, errorBody(ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_COST_STOPPED_MESSAGE), 429);
+        }
         if (error.code === "INVALID_INPUT") {
           return response(
             context,
@@ -617,7 +646,7 @@ export function createAiAcceptanceRouter(
       if (!authorization.ok) return authorizationResponse(context, authorization.reason);
       const featureId = parseFeatureId(parent.featureId);
       if (featureId === null || !isRecord(options.serverConfig) || !isRecord(options.serverConfig.features) || !configIsValid(options.serverConfig.features[featureId])) return response(context, errorBody("AI_UNAVAILABLE", "このAI機能は現在利用できません。"), 503);
-      const body: unknown = await options.readJson(context.req.raw);
+      const body = await readJsonOrNull(options.readJson, context.req.raw);
       if (!isRecord(body) || Object.keys(body).some((key) => key !== "input_override") || (body.input_override !== undefined && (!isRecord(body.input_override) || !isJsonValue(body.input_override, 0, true)))) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
       const idempotencyKey = context.req.header("idempotency-key") ?? null;
       if (!validIdempotencyKey(idempotencyKey)) return response(context, errorBody("INVALID_REQUEST", "Idempotency-Keyを確認してください。"), 400);

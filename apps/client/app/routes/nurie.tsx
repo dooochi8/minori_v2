@@ -1,5 +1,4 @@
 import "../compose-screen.css";
-import "../nurie-compose/styles.css";
 import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
@@ -87,6 +86,7 @@ export default function Nurie() {
               onUnauthorized={session.refresh}
               onSelectGarden={chooseGarden}
               onRefreshGardens={gardens.refresh}
+              onRecheckGardens={gardens.revalidate}
             />
           </ExternalAiConsentGate>
         ) : (

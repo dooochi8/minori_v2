@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkScenarios, describeHazard, pageResponseHazards } from "../scripts/drive-response-body.mjs";
+import { describeHazard, pageResponseCheck, pageResponseHazards } from "../scripts/drive-response-body.mjs";
+import { checkScenarios } from "../scripts/drive-scenario-check.mjs";
 
 const lines = (...rows) => rows.join("\n");
 const scenario = (...rows) => lines("export default async function scenario({ page, context, checks }) {", ...rows, "}");
@@ -9,7 +10,7 @@ const readLines = (text) => pageResponseHazards(text).map(({ line }) => line);
 const located = (reads) => reads.map(({ line, method }) => ({ line, method }));
 
 test("drive シナリオは waitForResponse・on(\"response\") で受けた応答の本文を読まない", async () => {
-  const { files, problems } = await checkScenarios();
+  const { files, problems } = await checkScenarios(pageResponseCheck);
   assert.ok(files > 0, "シナリオが1件も見つからない");
   assert.deepEqual(problems, []);
 });
@@ -78,7 +79,7 @@ test("ナビの aria-busy を Locator で待つ書き方と、request・response
   )), []);
 });
 
-test("text・body・文字列の添字・条件式・??・||・後からの代入・waitForEvent でも止める", () => {
+test("text・body・文字列の添字・条件式・??・||・&&・後からの代入・waitForEvent でも止める", () => {
   assert.deepEqual(located(pageResponseHazards(scenario(
     "  const direct = await page.waitForResponse(\"**/usage\");",
     "  await direct.text();",
@@ -95,6 +96,10 @@ test("text・body・文字列の添字・条件式・??・||・後からの代�
     "  await later.json();",
     "  const event = await page.waitForEvent(\"response\");",
     "  await event.json();",
+    "  const guarded = await (checks.ready && page.waitForResponse(\"**/session\"));",
+    "  await guarded.json();",
+    "  const preferred = await (page.waitForResponse(\"**/session\") ?? checks.cached);",
+    "  await preferred.json();",
   ))), [
     { line: 3, method: "text" },
     { line: 4, method: "body" },
@@ -104,6 +109,8 @@ test("text・body・文字列の添字・条件式・??・||・後からの代�
     { line: 11, method: "json" },
     { line: 14, method: "json" },
     { line: 16, method: "json" },
+    { line: 18, method: "json" },
+    { line: 20, method: "json" },
   ]);
 });
 

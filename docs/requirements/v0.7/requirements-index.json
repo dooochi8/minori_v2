@@ -12,8 +12,8 @@
     "id": "REQ-APP-02",
     "priority": "Must",
     "phase": "P1",
-    "title": "Core 6段階公開",
-    "acceptance": "最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku、geki の6つ。unlimited（chat）は次のリリース（HIRANO-593、2026-12-07）。準備中Appは実行不可",
+    "title": "最初のリリースの範囲",
+    "acceptance": "最初のリリース（初回外部ベータ）は01のREQ-APP-02の15機能（HIRANO-835、2026-12-28 本人決定）。準備中Appは実行不可",
     "test_id": "T-APP-02",
     "source": "01-product-requirements.md"
   },
@@ -225,6 +225,15 @@
     "source": "05-ai-feature-specs/README.md"
   },
   {
+    "id": "REQ-AI-05",
+    "priority": "Must",
+    "phase": "P1",
+    "title": "園ごとの API キー",
+    "acceptance": "園Aの実行が園Bのキーで送られること0、キーの値の露出0、owner以外による変更0",
+    "test_id": "T-KEY-01",
+    "source": "02-architecture-decisions/ADR-054-organization-ai-keys.md"
+  },
+  {
     "id": "REQ-COST-01",
     "priority": "Must",
     "phase": "P0→P1",
@@ -381,8 +390,8 @@
     "id": "REQ-LATER-01",
     "priority": "Must",
     "phase": "P2／P3",
-    "title": "後続15機能",
-    "acceptance": "初回スコープへ混入せず機能別に承認・評価。着手順は01のREQ-LATER-01",
+    "title": "後続6機能",
+    "acceptance": "初回スコープへ混入せず機能別に承認・評価。対象は01のREQ-LATER-01",
     "test_id": "T-LATER-01",
     "source": "01-product-requirements.md"
   },
@@ -391,7 +400,7 @@
     "priority": "Must",
     "phase": "P3",
     "title": "文書ACL",
-    "acceptance": "無効版・他園・他Roleが生成根拠に入らない",
+    "acceptance": "無効版・他園・他Roleの文書が、答え・引用・Claudeへ送る本文に入らない。合格条件は08の「T-RAG-01の合格条件」",
     "test_id": "T-RAG-01",
     "source": "01-product-requirements.md"
   },

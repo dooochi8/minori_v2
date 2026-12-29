@@ -11,6 +11,7 @@ const FEATURES = [
       await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
     },
     material: (page) => page.getByLabel("返信で伝える要点"),
+    draftField: "本文",
   },
   {
     screen: "seisaku",
@@ -22,6 +23,7 @@ const FEATURES = [
       await page.getByRole("textbox", { name: /^季節/u }).fill("秋");
     },
     material: (page) => page.getByRole("textbox", { name: /^季節/u }),
+    draftField: "ねらい",
   },
   {
     screen: "youroku",
@@ -32,8 +34,12 @@ const FEATURES = [
       await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
     },
     material: (page) => page.getByRole("textbox", { name: /^今年のエピソード/u }),
+    draftField: "文案",
   },
 ];
+
+const DRAFT_SAVE = "**/api/v1/drafts/*";
+const failDraftSave = (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.fallback());
 
 export default async function aiComposeSavedLeave({ page, run, step, login, signedInHome, seed, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
@@ -83,6 +89,18 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     return runId;
   };
 
+  const editBeforeReload = editor.getByRole("region", { name: "再読込前の未保存の編集" });
+  const failSaving = async (app, text) => {
+    await page.route(DRAFT_SAVE, failDraftSave);
+    await editor.getByRole("textbox", { name: app.draftField, exact: true }).fill(text);
+    await editor.getByRole("alert").waitFor({ timeout: 30_000 });
+  };
+  const restoreSavingAndReload = async (text) => {
+    await page.unroute(DRAFT_SAVE, failDraftSave);
+    await page.getByRole("button", { name: "保存内容を再読込", exact: true }).click();
+    await editBeforeReload.getByText(text).waitFor({ timeout: 30_000 });
+  };
+
   for (const app of FEATURES) {
     await openConfirmed(app);
     await confirmAndGenerate(app);
@@ -106,14 +124,34 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     await draftSaved.waitFor({ timeout: 60_000 });
     await step(`${app.screen} › 下書きを保存して再読み込み → 離脱の確認なし`, { screen: app.screen });
 
+    await failSaving(app, "保存できなかった書き足し");
+    await home.click();
+    await leave.waitFor({ timeout: 10_000 });
+    expect(new URL(page.url()).pathname === `/ai/${app.screen}`, `${app.screen} で下書きを保存できなかった編集があるときは、確認するまで移動しないはず: ${page.url()}`);
+    await step(`${app.screen} › 下書きの編集を保存できないままナビ「ホーム」→ 確認が出る`, { screen: app.screen });
+    await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
+    await leave.waitFor({ state: "hidden" });
+
+    await restoreSavingAndReload("保存できなかった書き足し");
+    await home.click();
+    await leave.waitFor({ timeout: 10_000 });
+    expect(new URL(page.url()).pathname === `/ai/${app.screen}`, `${app.screen} で再読込の前の編集が残っているときは、確認するまで移動しないはず: ${page.url()}`);
+    await step(`${app.screen} › 再読込の前の編集が残ったままナビ「ホーム」→ 確認が出る`, { screen: app.screen });
+    await leave.getByRole("button", { name: "破棄して移動", exact: true }).click();
+    await signedInHome();
+
     await openConfirmed(app);
     await confirmAndGenerate(app);
     await waitSavedRun(app);
+    await failSaving(app, "使わないと決める書き足し");
+    await restoreSavingAndReload("使わないと決める書き足し");
+    await editBeforeReload.getByRole("button", { name: "破棄", exact: true }).click();
+    await editBeforeReload.waitFor({ state: "hidden" });
     prompts.length = 0;
     await home.click();
     await page.waitForURL((url) => url.pathname === "/", { timeout: 10_000 });
     expect(prompts.length === 0, `${app.screen} の材料が残った保存済みの下書きからホームへ移るとき、確認は出ないはず`);
-    await step(`${app.screen} › 材料が残った保存済みの下書きからナビ「ホーム」→ 確認なしでホーム`, { screen: "home" });
+    await step(`${app.screen} › 再読込の前の編集を破棄し、材料が残った保存済みの下書きからナビ「ホーム」→ 確認なしでホーム`, { screen: "home" });
   }
 
   const [mail, , youroku] = FEATURES;

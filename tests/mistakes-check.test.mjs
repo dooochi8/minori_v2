@@ -11,7 +11,7 @@ const header = "## 台帳\n\n| 日付 | 出典 | 分類キー | 指摘 | 状態 
 const ledger = (...rows) => `# 指摘の台帳\n\n${header}${rows.map((row) => `| ${row.join(" | ")} |`).join("\n")}\n`;
 
 test("コミット済みの台帳は検査を通る", async () => {
-  const { entries, problems } = checkLedger(await readFile(path.join(repositoryRoot, ledgerFile), "utf8"), await readAliases());
+  const { entries, problems } = checkLedger(await readFile(path.join(repositoryRoot, ledgerFile), "utf8"), readAliases());
   assert.deepEqual(problems, []);
   assert.ok(entries.length > 0);
 });

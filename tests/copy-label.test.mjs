@@ -1,32 +1,63 @@
 import assert from "node:assert/strict";
-import { createRequire, register } from "node:module";
+import { register } from "node:module";
 import test from "node:test";
+
+import { jellyIcon, mounter, movedFrames, press, reduceMotion } from "./helpers/jelly-motion.mjs";
+import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+installMinDom();
+const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
+const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { CopyLabel } = await import("../apps/client/dist/types/app/copy-label.js");
 
-const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
-const { createElement } = clientRequire("react");
-const { renderToStaticMarkup } = clientRequire("react-dom/server");
+const mountElement = mounter({ act, createRoot });
 
-function button(copied) {
-  return renderToStaticMarkup(createElement("button", { type: "button" }, createElement(CopyLabel, { copied }, "件名をコピー")));
+async function mount(t) {
+  const element = (copied) => createElement("button", { type: "button" }, createElement(CopyLabel, { copied }, "件名をコピー"));
+  const { container, show: render } = await mountElement(t, element(false));
+  const show = (copied) => render(element(copied));
+  const layer = (name) => container.querySelector(`.copy-label__${name}`);
+  return { container, show, idle: () => layer("idle"), done: () => layer("done") };
 }
 
-function spokenText(markup) {
-  return markup.replace(/<span[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>[^<]*<\/span>/u, "").replace(/<[^>]+>/gu, "");
+function spokenText(node) {
+  if (node.nodeType === 3) return node.nodeValue;
+  if (node.getAttribute("aria-hidden") === "true") return "";
+  return node.childNodes.map(spokenText).join("");
 }
 
-test("コピーの前後で、読み上げに使う文字は元のボタン名だけ", () => {
-  assert.equal(spokenText(button(false)), "件名をコピー");
-  assert.equal(spokenText(button(true)), "件名をコピー");
+test("コピーの前後で、読み上げに使う文字は元のボタン名だけ", async (t) => {
+  const view = await mount(t);
+  assert.equal(spokenText(view.container), "件名をコピー");
+  await view.show(true);
+  assert.equal(spokenText(view.container), "件名をコピー");
 });
 
-test("「コピーしました」とチェックは読み上げから外し、コピーした後だけ data-copied で見せる", () => {
-  for (const copied of [false, true]) {
-    const markup = button(copied);
-    assert.match(markup, /<span class="copy-label__done" aria-hidden="true"><svg[^>]*width="16" height="16"[^>]*>[\s\S]*<\/svg>コピーしました<\/span>/u);
-    assert.equal(markup.includes("data-copied"), copied);
+test("「コピーしました」は読み上げから外し、コピーした後だけ data-copied で見せる", async (t) => {
+  const view = await mount(t);
+  for (const copied of [false, true, false]) {
+    await view.show(copied);
+    assert.equal(view.done().getAttribute("aria-hidden"), "true");
+    assert.equal(view.done().textContent.trim(), "コピーしました");
+    assert.equal(view.container.querySelector("[data-copied]") !== null, copied);
   }
+});
+
+test("チェックの動きはコピーできたときだけ始まり、押しただけの絵は動かさない", async (t) => {
+  const view = await mount(t);
+  const pressButton = () => press(view.container.querySelector("button"));
+  assert.equal(movedFrames(jellyIcon(view.done()), pressButton), 0, "コピーする前の✓側の絵");
+  assert.equal(movedFrames(jellyIcon(view.idle()), pressButton), 0, "コピーする前の元の絵");
+  assert.ok(movedFrames(jellyIcon(view.done()), () => { void view.show(true); }) > 20, "コピーできたとき");
+});
+
+test("視差効果を減らす設定では、動かさずに静止したチェックを出す", async (t) => {
+  reduceMotion(t);
+  const view = await mount(t);
+  assert.equal(view.done().querySelector(".check-mark"), null);
+  await view.show(true);
+  assert.notEqual(view.done().querySelector(".check-mark"), null);
+  assert.equal(view.done().querySelector(".jelly-icon"), null);
 });

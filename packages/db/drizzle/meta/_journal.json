@@ -260,6 +260,48 @@
       "when": 1797478955411,
       "tag": "0036_organization-quota-grants",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797676949024,
+      "tag": "0037_client-error-counts",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798345262605,
+      "tag": "0038_client-error-report-limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798416341814,
+      "tag": "0039_organization-ai-credentials",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798428255528,
+      "tag": "0040_ai-key-permission-check",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798443960880,
+      "tag": "0041_organization-cost-lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1798531764128,
+      "tag": "0042_seven-app-features",
+      "breakpoints": true
     }
   ]
 }

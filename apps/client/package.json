@@ -17,6 +17,7 @@
     "@minori/features": "workspace:*",
     "@react-router/node": "7.18.4",
     "isbot": "5.2.2",
+    "madeofjelly": "0.3.0",
     "motion": "15.0.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",

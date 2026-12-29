@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { useKeyedLayoutSubscription, useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 
@@ -55,6 +56,7 @@ function toState(result: ManagementFetchResult): ManagementState {
   if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
     return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
   }
+  if (result.kind === "consent_required") return { kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE };
   return { kind: "failed", message: result.message };
 }
 
@@ -63,7 +65,7 @@ export interface UseManagementOptions {
   readonly identityKey: string;
   readonly userId: string;
   readonly organizationId: string;
-  readonly onUnauthorized?: () => void;
+  readonly onSessionRecheck?: () => void;
   readonly request?: ManagementRequest;
 }
 
@@ -72,7 +74,7 @@ export function useManagement(options: UseManagementOptions) {
   const request = options.request ?? apiFetch;
   const [state, setState] = useState<ManagementState>({ kind: "unconnected" });
   const [pendingKeys, setPendingKeys] = useState<readonly string[]>([]);
-  const onUnauthorized = useLatest(options.onUnauthorized);
+  const onSessionRecheck = useLatest(options.onSessionRecheck);
   const guardRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const operationEpochRef = useRef(0);
@@ -104,8 +106,8 @@ export function useManagement(options: UseManagementOptions) {
       controller.signal,
     ).then((result) => {
       if (guardRef.current !== attempt || controller.signal.aborted) return;
-      if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-        onUnauthorized.current?.();
+      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "identity_mismatch") {
+        onSessionRecheck.current?.();
       }
       publish(toState(result));
     }).catch((error: unknown) => {
@@ -117,7 +119,7 @@ export function useManagement(options: UseManagementOptions) {
         publish({ kind: "failed", message: MANAGEMENT_UNAVAILABLE_MESSAGE });
       }
     });
-  }, [enabled, options.organizationId, onUnauthorized, options.userId, publish, request]);
+  }, [enabled, options.organizationId, onSessionRecheck, options.userId, publish, request]);
   const refresh = useCallback(() => { load("show_loading"); }, [load]);
 
   useKeyedSubscription(JSON.stringify([enabled, options.identityKey, options.userId, options.organizationId]), (signal) => {
@@ -161,7 +163,8 @@ export function useManagement(options: UseManagementOptions) {
           if (result.state === "already_invited") load("keep_current");
           break;
         case "unauthorized":
-          onUnauthorized.current?.();
+        case "consent_required":
+          onSessionRecheck.current?.();
           break;
       }
       return result;
@@ -177,7 +180,7 @@ export function useManagement(options: UseManagementOptions) {
     });
     pendingRef.current.set(key, promise);
     return promise;
-  }, [onUnauthorized, load]);
+  }, [onSessionRecheck, load]);
 
   const create = useCallback((email: string, role: InvitationRole) => {
     const normalized = email.trim().toLowerCase();
@@ -223,16 +226,21 @@ export function useManagement(options: UseManagementOptions) {
 export type InvitationAcceptanceState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
-  | Readonly<{ kind: "accepted"; replayed: boolean }>
+  | Readonly<{ kind: "accepted"; organizationId: string | null; replayed: boolean }>
   | Readonly<{ kind: "unauthorized" }>
-  | Readonly<{ kind: "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
+  | Readonly<{ kind: "consent_required" | "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
+
+export interface InvitationAcceptanceOptions {
+  readonly onSessionRecheck?: () => void;
+  readonly onMembershipConfirmed?: () => void;
+  readonly request?: InvitationRequest;
+}
 
 export function useInvitationAcceptance(
   invitationId: string,
   token: string,
   identityKey: string,
-  onUnauthorized?: () => void,
-  request: InvitationRequest = apiFetch,
+  { onSessionRecheck, onMembershipConfirmed, request = apiFetch }: InvitationAcceptanceOptions = {},
 ) {
   const [state, setState] = useState<InvitationAcceptanceState>({ kind: "idle" });
   const linkKey = JSON.stringify([identityKey, invitationId, token]);
@@ -241,6 +249,8 @@ export function useInvitationAcceptance(
     setTrackedLinkKey(linkKey);
     setState({ kind: "idle" });
   }
+  const sessionRecheck = useLatest(onSessionRecheck);
+  const membershipConfirmed = useLatest(onMembershipConfirmed);
   const operationIdRef = useRef(createOperationId());
   const inFlightRef = useRef<Promise<InvitationMutationResult> | null>(null);
   const attemptRef = useRef(0);
@@ -264,12 +274,17 @@ export function useInvitationAcceptance(
     void promise.then((result) => {
       if (attemptRef.current !== attempt) return;
       if (result.kind === "ok") {
-        setState({ kind: "accepted", replayed: result.replayed === true });
+        setState({ kind: "accepted", organizationId: result.organizationId, replayed: result.replayed === true });
+        membershipConfirmed.current?.();
       } else if (result.kind === "unauthorized") {
         setState({ kind: "unauthorized" });
-        onUnauthorized?.();
+        sessionRecheck.current?.();
+      } else if (result.kind === "consent_required") {
+        setState({ kind: "consent_required", message: TERMS_CONSENT_REQUIRED_MESSAGE });
+        sessionRecheck.current?.();
       } else if (result.kind === "conflict") {
         setState(acceptanceViewForConflict(result.state));
+        if (result.state === "already_member") membershipConfirmed.current?.();
       } else if (result.kind === "forbidden") {
         setState({ kind: "forbidden", message: "この招待を受け取る権限がありません。" });
       } else {
@@ -279,7 +294,7 @@ export function useInvitationAcceptance(
       if (attemptRef.current === attempt) inFlightRef.current = null;
     });
     return promise;
-  }, [invitationId, onUnauthorized, request, token]);
+  }, [invitationId, membershipConfirmed, request, sessionRecheck, token]);
 
   return { state, accept };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPngUpload, pngSelectionError } from "../apps/client/dist/types/app/file-upload/model.js";
+import { createPngUpload, isUploadablePngFile } from "../apps/client/dist/types/app/file-upload/model.js";
 
 const png = () => {
   const bytes = new Uint8Array(57);
@@ -12,7 +12,7 @@ const now = 1_800_000_000_000;
 const fileId = "file-123";
 const url = `https://${"a".repeat(32)}.r2.cloudflarestorage.com/test-bucket/private/org-1/user-1/${fileId}.png?X-Amz-Signature=${"b".repeat(64)}`;
 const grant = { file_id: fileId, upload_url: url, expires_at: new Date(now + 60_000).toISOString() };
-const garden = { userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member", suspendedFeatureIds: [] }] };
+const garden = { userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] };
 
 test("画像送信は明示実行だけで開始し、現在主体確認・PUT・complete後だけreadyになる", async () => {
   const calls = [];
@@ -122,7 +122,7 @@ test("サーバー拒否・期限切れ・不正completeを成功にしない", 
 
 test("PNG・容量・名前を送信前検査し、JPEG/空/過大画像は保存しない", async () => {
   for (const file of [new File([], "empty.png", { type: "image/png" }), new File(["x"], "x.jpg", { type: "image/jpeg" }), new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.png", { type: "image/png" }), new File(["x"], "a/b.png", { type: "image/png" })]) {
-    assert.notEqual(pngSelectionError(file), null);
+    assert.equal(isUploadablePngFile(file), false);
     const upload = createPngUpload({ file, userId: "user-1", organizationId: "org-1", request: async () => { assert.fail("must not fetch"); } });
     assert.deepEqual(await upload.run(new AbortController().signal), { kind: "invalid" });
   }

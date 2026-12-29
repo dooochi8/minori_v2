@@ -13,6 +13,9 @@ import { member, organization, user } from "./auth-schema.generated.js";
 
 export * from "./auth-schema.generated.js";
 
+const TEXT_FEATURE_ID_LIST = sql.raw("'mail', 'seisaku', 'youroku', 'geki', 'otayori', 'denwa', 'hiyari', 'asobi', 'hattatsu', 'ehon', 'kotoba'");
+const FEATURE_ID_LIST = sql.raw("'mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki', 'otayori', 'denwa', 'hiyari', 'asobi', 'hattatsu', 'ehon', 'kotoba'");
+
 export const auditLogs = sqliteTable(
   "audit_logs",
   {
@@ -1137,7 +1140,7 @@ export const drafts = sqliteTable("drafts", {
 }, (table) => [
   uniqueIndex("drafts_run_unique").on(table.runId),
   uniqueIndex("drafts_owner_artifact_unique").on(table.organizationId, table.userId, table.artifactId),
-  check("drafts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku', 'geki')`),
+  check("drafts_feature", sql`${table.featureId} IN (${TEXT_FEATURE_ID_LIST})`),
   check("drafts_revision", sql`typeof(${table.revision}) = 'integer' AND ${table.revision} >= 1 AND typeof(${table.lastVersion}) = 'integer' AND ${table.lastVersion} >= 0`),
   check("drafts_text_size", sql`length(CAST(${table.text} AS BLOB)) <= 262144`),
   check("drafts_retention", sql`${table.retentionExpiresAt} > ${table.createdAt} AND ${table.updatedAt} >= ${table.createdAt}`),
@@ -1171,7 +1174,7 @@ export const sharedArtifacts = sqliteTable("shared_artifacts", {
 }, (table) => [
   index("shared_artifacts_organization_created_idx").on(table.organizationId, table.createdAt, table.id),
   index("shared_artifacts_retention_idx").on(table.retentionExpiresAt, table.id),
-  check("shared_artifacts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku', 'geki')`),
+  check("shared_artifacts_feature", sql`${table.featureId} IN (${TEXT_FEATURE_ID_LIST})`),
   check("shared_artifacts_visibility", sql`${table.visibility} IN ('organization', 'administrators')`),
   check("shared_artifacts_status", sql`${table.status} IN ('active', 'revoked', 'deleted')`),
   check("shared_artifacts_text_size", sql`length(CAST(${table.text} AS BLOB)) <= 262144`),
@@ -1293,7 +1296,7 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
   check(
     "operator_audit_logs_action_target",
-    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume', 'ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND ${table.reason} IS NOT NULL AND length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500 AND ((${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.quotaGrantId} IS NOT NULL AND length(trim(${table.quotaGrantId})) > 0 AND ${table.quotaUserCredits} IS NOT NULL AND typeof(${table.quotaUserCredits}) = 'integer' AND ${table.quotaUserCredits} BETWEEN 1 AND 1000 AND ${table.quotaExpiresAtMs} IS NOT NULL AND typeof(${table.quotaExpiresAtMs}) = 'integer' AND ${table.quotaExpiresAtMs} > 0)))`,
+    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume', 'ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.featureId} IN (${FEATURE_ID_LIST}) AND ${table.reason} IS NOT NULL AND length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500 AND ((${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.quotaGrantId} IS NOT NULL AND length(trim(${table.quotaGrantId})) > 0 AND ${table.quotaUserCredits} IS NOT NULL AND typeof(${table.quotaUserCredits}) = 'integer' AND ${table.quotaUserCredits} BETWEEN 1 AND 1000 AND ${table.quotaExpiresAtMs} IS NOT NULL AND typeof(${table.quotaExpiresAtMs}) = 'integer' AND ${table.quotaExpiresAtMs} > 0)))`,
   ),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
@@ -1345,7 +1348,7 @@ export const organizationFeatureSuspensions = sqliteTable("organization_feature_
   suspendedAtMs: integer("suspended_at_ms").notNull(),
 }, (table) => [
   primaryKey({ columns: [table.organizationId, table.featureId] }),
-  check("organization_feature_suspensions_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki')`),
+  check("organization_feature_suspensions_feature", sql`${table.featureId} IN (${FEATURE_ID_LIST})`),
   check("organization_feature_suspensions_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
   check("organization_feature_suspensions_suspended_by_nonempty", sql`length(trim(${table.suspendedByUserId})) > 0`),
   check("organization_feature_suspensions_suspended_at_ms", sql`typeof(${table.suspendedAtMs}) = 'integer' AND ${table.suspendedAtMs} >= 0`),
@@ -1366,7 +1369,7 @@ export const organizationQuotaGrants = sqliteTable("organization_quota_grants", 
 }, (table) => [
   index("organization_quota_grants_scope_expiry_idx").on(table.organizationId, table.featureId, table.expiresAtMs),
   check("organization_quota_grants_id_nonempty", sql`length(trim(${table.id})) > 0`),
-  check("organization_quota_grants_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki')`),
+  check("organization_quota_grants_feature", sql`${table.featureId} IN (${FEATURE_ID_LIST})`),
   check("organization_quota_grants_user_credits", sql`typeof(${table.userCredits}) = 'integer' AND ${table.userCredits} BETWEEN 1 AND 1000`),
   check("organization_quota_grants_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
   check("organization_quota_grants_granted_by_nonempty", sql`length(trim(${table.grantedByUserId})) > 0`),
@@ -1458,4 +1461,88 @@ export const artifactUsageEvents = sqliteTable("artifact_usage_events", {
   check("artifact_usage_events_event", sql`${table.event} IN ('generated', 'copy', 'save', 'share')`),
   check("artifact_usage_events_identifiers", sql`length(trim(${table.organizationId})) > 0 AND length(${table.artifactId}) BETWEEN 1 AND 256 AND length(trim(${table.featureId})) > 0`),
   check("artifact_usage_events_occurred_at_ms", sql`typeof(${table.occurredAtMs}) = 'integer' AND ${table.occurredAtMs} >= 0`),
+]);
+
+export const clientErrorCounts = sqliteTable("client_error_counts", {
+  dayStartMs: integer("day_start_ms").notNull(),
+  source: text("source").notNull(),
+  kind: text("kind").notNull(),
+  screen: text("screen").notNull(),
+  count: integer("count").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.dayStartMs, table.source, table.kind, table.screen] }),
+  check("client_error_counts_day_start_ms", sql`typeof(${table.dayStartMs}) = 'integer' AND ${table.dayStartMs} >= 0`),
+  check("client_error_counts_source", sql`${table.source} IN ('render', 'window_error', 'unhandled_rejection')`),
+  check("client_error_counts_kind", sql`length(${table.kind}) BETWEEN 1 AND 32 AND ${table.kind} NOT GLOB '*[^A-Za-z_]*'`),
+  check("client_error_counts_screen", sql`length(${table.screen}) BETWEEN 1 AND 32 AND ${table.screen} NOT GLOB '*[^a-z-]*'`),
+  check("client_error_counts_count", sql`typeof(${table.count}) = 'integer' AND ${table.count} >= 1`),
+]);
+
+export const clientErrorReportLimits = sqliteTable("client_error_report_limits", {
+  reporterHash: text("reporter_hash").primaryKey(),
+  windowStartMs: integer("window_start_ms").notNull(),
+  requestCount: integer("request_count").notNull(),
+}, (table) => [
+  index("client_error_report_limits_window_start_idx").on(table.windowStartMs),
+  check("client_error_report_limits_reporter_hash", sql`length(${table.reporterHash}) = 64 AND ${table.reporterHash} NOT GLOB '*[^0-9a-f]*'`),
+  check("client_error_report_limits_window_start_ms", sql`typeof(${table.windowStartMs}) = 'integer' AND ${table.windowStartMs} >= 0`),
+  check("client_error_report_limits_request_count", sql`typeof(${table.requestCount}) = 'integer' AND ${table.requestCount} >= 1`),
+]);
+
+export const organizationAiCredentials = sqliteTable("organization_ai_credentials", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  ciphertext: text("ciphertext").notNull(),
+  iv: text("iv").notNull(),
+  keyVersion: integer("key_version").notNull(),
+  status: text("status").notNull(),
+  stateVersion: integer("state_version").notNull(),
+  registeredByUserId: text("registered_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  registeredAtMs: integer("registered_at_ms").notNull(),
+  confirmedAtMs: integer("confirmed_at_ms").notNull(),
+  paidKeyConfirmedAtMs: integer("paid_key_confirmed_at_ms"),
+  lastFailureKind: text("last_failure_kind"),
+  lastFailureAtMs: integer("last_failure_at_ms"),
+  permissionCheckedAtMs: integer("permission_checked_at_ms"),
+}, (table) => [
+  uniqueIndex("organization_ai_credentials_organization_provider_unique").on(table.organizationId, table.provider),
+  index("organization_ai_credentials_key_version_idx").on(table.keyVersion),
+  index("organization_ai_credentials_registered_by_idx").on(table.registeredByUserId),
+  check("organization_ai_credentials_id_nonempty", sql`length(trim(${table.id})) > 0`),
+  check("organization_ai_credentials_provider", sql`${table.provider} IN ('anthropic', 'google')`),
+  check("organization_ai_credentials_ciphertext", sql`length(${table.ciphertext}) >= 24 AND ${table.ciphertext} NOT GLOB '*[^A-Za-z0-9+/=]*'`),
+  check("organization_ai_credentials_iv", sql`length(${table.iv}) = 16 AND ${table.iv} NOT GLOB '*[^A-Za-z0-9+/]*'`),
+  check("organization_ai_credentials_key_version", sql`typeof(${table.keyVersion}) = 'integer' AND ${table.keyVersion} >= 1`),
+  check("organization_ai_credentials_status", sql`${table.status} IN ('usable', 'needs_check')`),
+  check("organization_ai_credentials_state_version", sql`typeof(${table.stateVersion}) = 'integer' AND ${table.stateVersion} >= 1`),
+  check("organization_ai_credentials_times", sql`typeof(${table.registeredAtMs}) = 'integer' AND ${table.registeredAtMs} >= 0 AND typeof(${table.confirmedAtMs}) = 'integer' AND ${table.confirmedAtMs} >= ${table.registeredAtMs}`),
+  check("organization_ai_credentials_paid_key", sql`(${table.provider} = 'google' AND ${table.paidKeyConfirmedAtMs} IS NOT NULL AND typeof(${table.paidKeyConfirmedAtMs}) = 'integer' AND ${table.paidKeyConfirmedAtMs} >= 0) OR (${table.provider} = 'anthropic' AND ${table.paidKeyConfirmedAtMs} IS NULL)`),
+  check("organization_ai_credentials_last_failure", sql`(${table.lastFailureKind} IS NULL AND ${table.lastFailureAtMs} IS NULL) OR (${table.lastFailureKind} IS NOT NULL AND ${table.lastFailureKind} IN ('key_rejected', 'permission_denied', 'model_unavailable', 'billing_blocked') AND ${table.lastFailureAtMs} IS NOT NULL AND typeof(${table.lastFailureAtMs}) = 'integer' AND ${table.lastFailureAtMs} >= 0)`),
+]);
+
+export const aiKeyAttemptLimits = sqliteTable("ai_key_attempt_limits", {
+  scope: text("scope").notNull(),
+  subjectHash: text("subject_hash").notNull(),
+  windowStartMs: integer("window_start_ms").notNull(),
+  attemptCount: integer("attempt_count").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.scope, table.subjectHash] }),
+  index("ai_key_attempt_limits_window_start_idx").on(table.windowStartMs),
+  check("ai_key_attempt_limits_scope", sql`${table.scope} IN ('password', 'confirmation')`),
+  check("ai_key_attempt_limits_subject_hash", sql`length(${table.subjectHash}) = 64 AND ${table.subjectHash} NOT GLOB '*[^0-9a-f]*'`),
+  check("ai_key_attempt_limits_window_start_ms", sql`typeof(${table.windowStartMs}) = 'integer' AND ${table.windowStartMs} >= 0`),
+  check("ai_key_attempt_limits_attempt_count", sql`typeof(${table.attemptCount}) = 'integer' AND ${table.attemptCount} >= 0`),
+]);
+
+export const organizationCostLines = sqliteTable("organization_cost_lines", {
+  organizationId: text("organization_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  warningJpy: integer("warning_jpy").notNull(),
+  stopJpy: integer("stop_jpy").notNull(),
+  version: integer("version").notNull(),
+  updatedAtMs: integer("updated_at_ms").notNull(),
+}, (table) => [
+  check("organization_cost_lines_amounts", sql`typeof(${table.warningJpy}) = 'integer' AND typeof(${table.stopJpy}) = 'integer' AND ${table.warningJpy} >= 1 AND ${table.warningJpy} <= ${table.stopJpy} AND ${table.stopJpy} <= 10000`),
+  check("organization_cost_lines_version", sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1`),
+  check("organization_cost_lines_updated_at_ms", sql`typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= 0`),
 ]);

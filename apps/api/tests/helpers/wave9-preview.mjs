@@ -11,6 +11,7 @@ import { Miniflare } from "miniflare";
 import { publishFeatures } from "@minori/contracts";
 import { createApp } from "../../dist/index.js";
 import { createDurableAiRepository } from "../../dist/domain/ai/persistence.js";
+import { nextSourceAddress } from "./source-address.mjs";
 
 const origin = "http://127.0.0.1:5479";
 const password = "local-only-preview-password";
@@ -65,7 +66,7 @@ async function addUser(email, displayName) {
   assert.equal(registered.status, 202);
   const token = new URL(verificationDeliveries.at(-1).verificationUrl).searchParams.get("token");
   assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
-  const response = await call("/api/auth/sign-in/email", { body: { email, password } });
+  const response = await call("/api/auth/sign-in/email", { body: { email, password }, headers: { "cf-connecting-ip": nextSourceAddress() } });
   assert.equal(response.status, 200);
   const user = await database.prepare("SELECT id FROM user WHERE email=?").bind(email).first();
   return { ...user, cookie: response.headers.get("set-cookie").split(";")[0] };

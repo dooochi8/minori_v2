@@ -1,3 +1,4 @@
+import { contrastRatio } from "./support/contrast.mjs";
 import { PRESSED, expectPress } from "./support/press.mjs";
 
 export const feature = "ai-compose";
@@ -7,24 +8,6 @@ const THEMES = Object.freeze([
   { label: "ライト", value: "light" },
   { label: "ダーク", value: "dark" },
 ]);
-
-function luminance([red, green, blue]) {
-  const linear = [red, green, blue].map((channel) => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-function contrast(first, second) {
-  const a = luminance(first);
-  const b = luminance(second);
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-}
-
-function channels(color) {
-  return (color.match(/\d+(?:\.\d+)?/gu) ?? []).slice(0, 3).map(Number);
-}
 
 async function look(locator) {
   return locator.evaluate((element) => {
@@ -46,7 +29,7 @@ export default async function disabledButtons({ page, run, step, login, signedIn
     expect(disabled.cursor === "not-allowed", `${name}: カーソルが押せない表示でない: ${disabled.cursor}`);
     expect(disabled.outline === "dashed", `${name}: 押せるボタンにない破線の輪郭がない: ${disabled.outline}`);
     expect(disabled.background !== enabled.background, `${name}: 押せる主ボタンと同じ面の色: ${disabled.background}`);
-    const ratio = contrast(channels(disabled.color), channels(disabled.background));
+    const ratio = contrastRatio(disabled.color, disabled.background);
     expect(ratio >= 4.5, `${name}: 文字と面のコントラストが ${ratio.toFixed(2)}:1`);
     return ratio;
   };

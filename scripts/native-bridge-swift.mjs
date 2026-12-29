@@ -1,5 +1,6 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { optionalInput } from "./cli-input.mjs";
 
 export const generatedSwiftPath = fileURLToPath(
   new URL("../apps/ios/native-bridge/Sources/MinoriNativeBridgeCore/BridgeOperations.generated.swift", import.meta.url),
@@ -85,7 +86,7 @@ async function main(argv) {
   const contracts = await import("../packages/contracts/dist/index.js");
   const expected = renderSwift(contracts);
   if (argv.includes("--check")) {
-    const actual = await readFile(generatedSwiftPath, "utf8").catch(() => "");
+    const actual = optionalInput("生成した Swift の操作表", generatedSwiftPath, { kind: "text" });
     if (actual !== expected) {
       console.error(`${generatedSwiftPath} が操作表と違う。node scripts/native-bridge-swift.mjs を実行する。`);
       process.exitCode = 1;

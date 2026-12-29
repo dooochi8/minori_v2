@@ -6,6 +6,8 @@ import { Link, useLocation, useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
+import type { GardenState } from "../garden-model";
+import { acceptedInvitationMessage } from "../invitations/acceptance-view";
 import { useInvitationAcceptance } from "../invitations/hooks";
 import { invitationSessionEntry } from "../invitations/signed-out";
 import {
@@ -33,14 +35,18 @@ function InvitationCard({
   invitationId,
   token,
   userId,
-  onUnauthorized,
+  gardenState,
+  onSessionRecheck,
+  onMembershipConfirmed,
 }: {
   invitationId: string;
   token: string;
   userId: string;
-  onUnauthorized: () => void;
+  gardenState: GardenState;
+  onSessionRecheck: () => void;
+  onMembershipConfirmed: () => void;
 }) {
-  const acceptance = useInvitationAcceptance(invitationId, token, userId, onUnauthorized);
+  const acceptance = useInvitationAcceptance(invitationId, token, userId, { onSessionRecheck, onMembershipConfirmed });
   const state = acceptance.state;
   return (
     <section className="invitation-card" aria-labelledby="invitation-title">
@@ -51,7 +57,7 @@ function InvitationCard({
       </div>
       {state.kind === "accepted" ? (
         <>
-          <p className="form-message form-message--accepted" role="status">招待を受け入れました。園の所属を更新しています。</p>
+          <p className="form-message form-message--accepted" role="status">{acceptedInvitationMessage(gardenState, state.organizationId)}</p>
           <p><Link className="text-link" to="/">ホームを開く</Link></p>
         </>
       ) : null}
@@ -63,7 +69,7 @@ function InvitationCard({
       ) : null}
       {state.kind === "submitting" ? <p role="status" aria-live="polite">招待を確認しています…</p> : null}
       {state.kind === "unauthorized" ? <p className="form-message form-message--error" role="alert">ログインの有効期限が切れました。ログインし直してください。</p> : null}
-      {state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "invalid_or_wrong_account" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="form-message form-message--error" role="alert">{state.message}</p> : null}
+      {state.kind === "consent_required" || state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "invalid_or_wrong_account" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="form-message form-message--error" role="alert">{state.message}</p> : null}
       {state.kind !== "accepted" && state.kind !== "idle" && state.kind !== "submitting" ? <button type="button" onClick={() => void acceptance.accept()}>もう一度確認する</button> : null}
     </section>
   );
@@ -149,7 +155,9 @@ export default function Invitation() {
           invitationId={invitationId}
           token={token}
           userId={user.id}
-          onUnauthorized={() => {
+          gardenState={gardens.state}
+          onMembershipConfirmed={gardens.revalidate}
+          onSessionRecheck={() => {
             if (
               revision.current === fragment?.revision &&
               !window.location.hash &&

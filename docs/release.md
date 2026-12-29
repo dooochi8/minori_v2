@@ -93,7 +93,7 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 | 対象 | 本番で動かない理由 | 確かめ方 |
 |---|---|---|
 | 確認メールを D1 に書く試験用の入口（`src/test-entry.ts`） | 試験用の `wrangler.test.jsonc` だけが使う。本番の検査は入口が `src/index.ts` でなければ止める | `tests/cloudflare-dev.test.mjs` |
-| 合成 Provider（`synthetic`） | `APP_ENV=development` のときだけ登録される（`apps/api/src/domain/ai/worker-providers.ts`）。今は Gemini も同じで、本番の AI 受付はすべて閉じる。本番で開けるのは HIRANO-610 | `apps/api/tests/ai-worker-runtime.test.mjs` |
+| 合成 Provider（`synthetic`） | `APP_ENV=development` のときだけ登録される（`apps/api/src/domain/ai/worker-providers.ts`）。今は Gemini と Claude も同じで、本番の AI 受付はすべて閉じる。本番で開けるのは HIRANO-610 | `apps/api/tests/ai-worker-runtime.test.mjs` |
 | 開発ビルド限定の画面（`/ai/shared-form`） | `build:web` の本番ビルドから外れる | `node scripts/check-production-routes.mjs` |
 | 開発の Web オリジン（`http://localhost:5173`）からの認証 | `AUTH_TRUSTED_ORIGIN` を信頼するのは `APP_ENV=development` のときだけ | `apps/api/tests/registration.test.mjs` |
 
@@ -105,12 +105,18 @@ Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-devel
 |---|---|---|
 | `AUTH_SECRET` | 必須 | 開発と別の値を新しく作る。下の1行で、値を画面・ファイル・シェル変数に出さずに直接渡す |
 | `RESEND_API_KEY` | 必須 | Resend で本番用に別の key（権限 Sending access）を作り、`secret put` の入力に貼る。開発の key を使い回さない |
-| `GEMINI_API_KEY` | 入れない | 本番で実 Provider を開けるとき（HIRANO-610）に入れる |
+| `AI_KEY_ENCRYPTION_KEY_V1` | まだ入れない。受付と実行の切り替え（HIRANO-812）と園ごとの月の停止額（HIRANO-814）が本番で動いてから入れる | 入れた時点で園の API キーの登録が開く。全園共通の AI のキーは使わない（CR-027）。開発と別の32バイトの乱数を base64 にして、下の「園の API キーの登録を開く」の1行で直接渡す。無い間は登録を受け付けない（ほかの機能は動く）。控えを残さない。失うと登録済みのキーは復元できず、全園が登録し直す。入れ替えと、鍵が漏れたときの手順は [Cloudflare開発環境](cloudflare-development.md) の「園の API キーの暗号化」 |
 
 ```bash
 node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' | pnpm --filter @minori/api exec wrangler secret put AUTH_SECRET --config wrangler.production.jsonc --env production
 pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrangler.production.jsonc --env production
 pnpm --filter @minori/api exec wrangler secret list --config wrangler.production.jsonc --env production --format json
+```
+
+園の API キーの登録を開くのは、HIRANO-812 と HIRANO-814 が本番で動いてからにする。先に上の `secret list` で `AI_KEY_ENCRYPTION_KEY_` で始まる名前が無いことを確かめ、次を1回だけ実行する。すでにある名前へもう一度入れると、登録済みのキーがすべて復号できなくなる。
+
+```bash
+node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.production.jsonc --env production
 ```
 
 `secret list` では名前と型（`secret_text`）だけを見る。生の wrangler コマンドでは `--env production` を落とさない。落とすと開発と同じ名前の空の Worker（`minori-v2-do-not-deploy`）に入る。値は読み戻せない。既にある本番の Secret を入れ替えるときは、全員のログインが切れる（`AUTH_SECRET`）などの影響を先に確かめる。
@@ -169,7 +175,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 | 確認 | 期待値 |
 |---|---|
 | `/`・SPA のルート | 200 `text/html` |
-| `/api/health` | 200 JSON |
+| `/api/health` | 200 JSON。`status` が `ok`、`checks` の `database`・`files` が `ok` |
 | 存在しない `/api/*`・AASA | 404。SPA へ fallback しない |
 | `/ai/shared-form` | HTTP は SPA の fallback で 200 だが、画面は「ページが見つからない」表示になる（本番ビルドにルートが無い） |
 | 登録→確認メール→ログイン | Resend に登録したアドレスで1通届き、リンクの URL が本番の固定URL |
@@ -181,6 +187,47 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 ### 実施記録
 
 まだない。実施したら日時（JST）・HEAD のコミット・version-id の有無・各受入の結果を書き、ID や Secret の値は書かない。
+
+## iOS の版の下限
+
+職員の iPhone に残った古い build（アプリに同梱した画面）が、API の契約を変えた後に分かりにくい壊れ方をしないよう、API は版の下限より古い iOS アプリからの呼び出しを決まったエラーで止め、画面は「新しい版があります」を出してほかの操作を止める（HIRANO-773）。
+
+状態（2026-12-19 JST）: API の下限と画面は HIRANO-773 で入れた。版を付けて送る側は、iOS アプリの API 呼び出しを担う Native HTTP Bridge（HIRANO-769、PR #465）に入れる予定で、まだ無い。それまでは iOS アプリも版を送らないので、下限を設定しても iOS は止まらない（Web と同じ扱い）。画面側の「iOS アプリの中か」の判定（`apps/client/app/platform/native-app.ts`、HIRANO-831）とは別で、API は見出しの有無だけで見分ける。見出しを付けるのは Bridge なので、二つは同じ「アプリの中」を指す。
+
+### 仕組み
+
+- iOS アプリは API への呼び出しに `x-minori-ios-version`（`CFBundleShortVersionString`、例 `1.2`）と `x-minori-ios-build`（`CFBundleVersion`、TestFlight へ upload した build 番号、例 `30`）を付ける。Web は付けない。名前と比べ方の正本は `packages/contracts/src/ios-app-release.ts`。
+- 下限は Worker の環境変数 `IOS_MIN_APP_RELEASE` に、TestFlight の表示と同じ `version (build)` の形で書く（例 `1.2 (30)`）。未設定なら止めない。version は `.` で区切った1〜3個の数で、書かない位は 0 として扱う（`1.2` と `1.2.0` は同じ）。version を数として比べ、同じなら build を比べる。
+- 下限より古い版、片方の見出しだけ・形の違う見出しは、`/api/health` を除くすべての `/api/*` で `403` と `{"code":"APP_UPDATE_REQUIRED"}` を返す。ログイン済みでも止まる。見出しのない呼び出し（Web）は下限に関係なく通す。
+- `IOS_MIN_APP_RELEASE` の形が違うときは、Web を含む `/api/*`（`/api/health` を除く）を `503`（`APP_RELEASE_POLICY_INVALID`）で止める。黙って下限を外したり、iOS だけを止めたりしないため。`node scripts/cloudflare-dev.mjs check`（`preflight`・`deploy` も同じ検査を通る）は、この形の違う値を deploy の前に拒む。
+- 復旧作業で API を止めている間（`MAINTENANCE_MODE`）は、こちらより先にメンテナンスの `503` を返す。古い版の利用者にも、作業が終わってから更新の案内が出る。
+- `/api/health` は版の下限を見ない。下限の形が違って全体が `503` のときも health は `ok` を返すので、deploy の後は health に加えて `/api/auth/get-session` が `503`（`APP_RELEASE_POLICY_INVALID`）でないことも確かめる（下の手順の curl）。health の `checks` は D1・R2 の死活に絞り、設定の誤りは deploy 前の `check` で止める。
+- 画面は、Session の確認（ホーム・各画面・ログイン・登録・招待）とログインの送信で `403` の `APP_UPDATE_REQUIRED` を受けたら、ほかの導線を出さずに見出し「新しい版があります」と「この版のままでは使えません。TestFlight で minori を更新してください。」（`APP_UPDATE_REQUIRED_MESSAGE`）を出す。
+- 制約: アプリを開いたまま下限が上がると、同じ画面の中の操作（AI の生成、2段階認証のコード送信など）は、各機能のふつうの失敗表示になる。更新の案内に替わるのは、次に Session を確かめたとき（別の画面へ移る、開き直す）。登録の送信も同じで、`403` の文をフォームの失敗として出す（メンテナンスの `503` と同じ扱い）。すべての API 応答を1か所で見て案内に替える処理は、画面の通信の入口が1つにまとまる Native HTTP Bridge（PR #465）の後に、版を付けて送る処理と一緒に入れる。
+
+### 契約を壊す変更を出す順番
+
+API の変更は、まず古い画面がそのまま動く形（項目の追加だけ、古い入力も受ける）で出す。古い build を動かし続けられないときだけ、次の順で進める。順番を逆にすると、新しい build が届く前に職員全員が使えなくなる。
+
+1. 新しい契約で動く iOS の build を TestFlight へ上げ、`ios-<version>-<build>` のタグを打つ（上の「リリースの定義」）。外部テスターへの配布（審査を含む）が終わり、職員が更新できる状態になるまで待つ。
+2. `apps/api/wrangler.production.jsonc`（開発は `wrangler.dev.jsonc`）の `vars` に `IOS_MIN_APP_RELEASE` を足すか上げて、1 の build の `version (build)` にする PR を出す。値は App Store Connect の表示の build 番号で、リポジトリの `CURRENT_PROJECT_VERSION` ではない。
+3. 2 と契約を壊す API の変更を main に入れ、Worker を deploy する。下限が入っていない Worker に契約を壊す変更だけを先に出さない（同じ deploy にまとめるか、下限を先に出す）。
+4. 本番の固定URLで、下限より古い版が止まり、下限の版と Web が通ることを確かめる。
+
+   ```bash
+   origin='https://minori-v2.<account-subdomain>.workers.dev'
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'x-minori-ios-version: 1.2' -H 'x-minori-ios-build: 29' "$origin/api/auth/get-session"   # 403
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'x-minori-ios-version: 1.2' -H 'x-minori-ios-build: 30' "$origin/api/auth/get-session"   # 200
+   curl -s -o /dev/null -w '%{http_code}\n' "$origin/api/auth/get-session"                                                              # 200
+   ```
+
+5. 上げた下限と、止まった版を Linear のイシューに記録する。
+
+下限を下げる・外す（項目ごと消す）のも同じく PR と deploy で行う。Worker を rollback すると、その version の下限に戻る。
+
+### 最新でない版へのお知らせ（今は入れない）
+
+下限以上だが最新でない版に、止めずに「新しい版があります」とだけ知らせる形も考えた。API が最新の版を返し、画面が見比べて帯を出す形になる。外部ベータの間は TestFlight アプリ自体が新しい build を通知し、職員は数人なので、今は入れない。古い build が実際に残って困ったときに、Worker の環境変数（最新の版）と画面の帯を足す。
 
 ## ファジングの起点
 
@@ -205,6 +252,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
   3. `pnpm --filter @minori/api exec wrangler rollback <version-id> --config wrangler.dev.jsonc --env development -m "<戻す理由>"` で戻す。
   4. 戻した先のタグと理由を Linear に記録する。rollback では新しいコミットを deploy していないのでタグを打たない。そのため rollback の後は、最新の `web-[0-9]*`（本番は `web-prod-*`）タグがいま動いている版とは限らない。いまの版は `deployments list` と Linear の記録で判断する。
 - 戻す範囲に remote D1 の migration を当てた deploy が含まれるときは、Worker を戻しても schema は戻らない。下の「D1」と同じく、古いコードが新しい schema で動くかを先に確かめる。
+- 戻す範囲に Durable Object の種類を足した・消した deploy（`wrangler*.jsonc` の `exports` が変わった deploy）が含まれるときは、`rollback` は使えない（[公式の上限](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)）。第二候補で戻す。開発環境では HIRANO-872 の deploy がこれに当たる。
 - 第二候補は、戻したいコミットを revert した main を、通常の deploy 手順でもう一度 deploy すること。
 - 確認状況: **未確認**。開発環境への初回 deploy は 2026-12-09 に済んだが、`deployments list` と rollback はどちらもまだ実行していない。固定版の Wrangler 4.135.0 に `wrangler rollback [version-id]`（Worker の version を指定して戻す）があることは、`wrangler rollback --help` で確かめた（2026-11-27 と 2026-12-05。`[version-id]`、`--config`、`--env`、`-m` を受け付ける）。実際に戻ること、`--config wrangler.dev.jsonc --env development` で対象を指定できること、Static Assets も一緒に戻るかは、確かめたらこの節を更新する。
 - deploy と rollback は Cloudflare への外部変更なので、AGENTS.md の既存の merge・deploy・実費利用の承認条件に従う。実行の前提（対象 account と権限の確認）は [Cloudflare開発環境](cloudflare-development.md)の「開発環境のdeploy手順」を参照する。
@@ -213,6 +261,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 
 - D1 の migration は戻さない。[Database migration](database.md) の Recovery rule どおり、適用済みの migration は編集せず、直すときは新しい migration を足して前へ進める。
 - コードだけを revert すると、新しい列や表が残ったままになる。revert する PR が migration を含む場合は、古いコードが新しい schema で動くかを確かめてから revert する。NULL を許すか既定値のある列や、新しい表の追加だけなら古いコードは動く。`NOT NULL` で既定値のない列を足していると、古いコードの INSERT は失敗する。確かめ方は、migration を当てたローカル D1 で、revert 後のコードの `pnpm verify` を通すこと。
+- 0042（7つの App の id を足した migration）より前の Worker へ戻すときは、先に運営の画面で、その Worker が知らない App の一時停止をすべて「使えるように戻す」にする。古い Worker は知らない id の停止を1件でも読むと、その園に所属する人の園の一覧を全部失敗にする。
 - 確認状況: migration の適用が途中で失敗したときの巻き戻しと再適用は、ローカル D1 の試験で確認済み（[Database migration](database.md)）。適用済みの schema を戻す手段は持たない。remote D1 は未適用で、未確認。
 - データを失った・壊したときに D1 を過去の時点へ戻す手順（Time Travel、R2 の合わせ方、公開前の再適用）は [復旧手順と障害の連絡](recovery.md) にある。schema ではなくデータを戻す手順で、migration の方針（前へ進める）は変えない。
 

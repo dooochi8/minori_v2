@@ -4,10 +4,11 @@ import test from "node:test";
 import { CURRENT_CONSENT_VERSIONS as consents, GEKI_FIXTURES, gekiInputToWire, parseGekiInput, publishFeatures } from "@minori/contracts";
 
 import { createApp } from "../dist/index.js";
-import { GEKI_MAX_OUTPUT_TOKENS } from "../dist/domain/ai/index.js";
+import { TEXT_FEATURES } from "../dist/domain/ai/index.js";
 import { runLocalAiDispatchWorker } from "../dist/domain/ai/dispatch-worker.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const organizationId = "garden-geki";
@@ -42,7 +43,7 @@ async function createGekiFixture(t, featureManifest) {
     AUTH_TRUSTED_ORIGIN: origin, DB: database, FILES: bucket,
   };
   async function call(path, { body, cookie, key } = {}) {
-    const headers = new Headers({ origin });
+    const headers = new Headers({ origin, "cf-connecting-ip": nextSourceAddress() });
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     if (key) headers.set("idempotency-key", key);
@@ -130,8 +131,8 @@ test("HTTP経由：gekiのRunを受け付け、モックの構造化結果を返
   });
   await app.dispatch(scripted.provider);
   assert.equal(scripted.requests.length, 4);
-  assert.notEqual(GEKI_MAX_OUTPUT_TOKENS, WORKER_DEFAULT_MAX_OUTPUT_TOKENS);
-  for (const request of scripted.requests) assert.equal(request.maxOutputTokens, GEKI_MAX_OUTPUT_TOKENS);
+  assert.notEqual(TEXT_FEATURES.geki.maxOutputTokens, WORKER_DEFAULT_MAX_OUTPUT_TOKENS);
+  for (const request of scripted.requests) assert.equal(request.maxOutputTokens, TEXT_FEATURES.geki.maxOutputTokens);
 
   const observe = async (runId) => {
     const response = await app.call(`/api/v1/ai-runs/${runId}`, { cookie });

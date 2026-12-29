@@ -3,8 +3,10 @@
   --motion-base: 200ms;
   --motion-slow: 250ms;
   --motion-close: 150ms;
+  --motion-toggle: 150ms;
   --motion-stagger: 60ms;
   --motion-shimmer: 1.4s;
+  --motion-notice-hold: 4s;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
@@ -21,16 +23,16 @@
   from { opacity: 0; }
 }
 
+@keyframes motion-glow {
+  from { opacity: 1; }
+}
+
 @keyframes motion-fade-out {
   to { opacity: 0; }
 }
 
 @keyframes motion-drop {
   from { opacity: 0; transform: translateY(-0.5rem); }
-}
-
-@keyframes motion-draw {
-  from { opacity: 0; transform: scaleX(0); }
 }
 
 @keyframes motion-turn-in {
@@ -41,6 +43,14 @@
   from { opacity: 0; transform: translateX(-100%); }
   50% { opacity: 1; }
   to { opacity: 0; transform: translateX(100%); }
+}
+
+@keyframes motion-screen-enter {
+  from { opacity: 0; transform: translateX(var(--screen-shift)); }
+}
+
+@keyframes motion-screen-leave {
+  to { opacity: 0; transform: translateX(calc(var(--screen-shift) * -1)); }
 }
 
 @keyframes motion-breathe {

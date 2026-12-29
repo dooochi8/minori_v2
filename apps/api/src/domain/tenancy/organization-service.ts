@@ -1,7 +1,11 @@
-import type { Core6FeatureId } from "@minori/contracts";
+import type { Core6FeatureId, OrganizationAiKeyAttention, OrganizationCostAttention } from "@minori/contracts";
 
+import { AI_KEY_STATES_JSON_COLUMN, readAiKeyAttention, type FeatureKeyProviders } from "../ai-keys/attention.js";
 import { parseSuspendedFeatureIdsJson, SUSPENDED_FEATURE_IDS_JSON_COLUMN } from "../feature-suspensions/store.js";
+import { staticSql } from "../retention/sql.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import { costAttention, monthlyCostJson, parseMonthlyCost, type CostStoppedReservations } from "../usage/cost-lines.js";
+import { currentJstMonthlyPeriod } from "../usage/index.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
 import { systemClock } from "../../platform/clock.js";
 
@@ -24,6 +28,13 @@ export interface OrganizationSummary {
   readonly slug: string;
   readonly role: TenantRole;
   readonly suspendedFeatureIds: readonly Core6FeatureId[];
+  readonly aiKeys: OrganizationAiKeyAttention;
+  readonly aiCost: OrganizationCostAttention;
+}
+
+export interface AcceptedFeatures {
+  readonly keyProviders: FeatureKeyProviders;
+  readonly costStoppedReservations: CostStoppedReservations;
 }
 
 export type ListOrganizationsResult =
@@ -75,6 +86,8 @@ interface OrganizationMembershipRow {
   readonly member_count: number;
   readonly membership_state_count: number;
   readonly suspended_feature_ids: string;
+  readonly ai_key_states: string;
+  readonly monthly_cost: string;
 }
 
 
@@ -149,6 +162,7 @@ async function readVerifiedSession(
 function readOrganizationSummary(
   row: OrganizationMembershipRow,
   userId: string,
+  accepted: AcceptedFeatures,
 ): OrganizationSummary | "skip" | null {
   if (
     !validIdentifier(row.member_id) ||
@@ -214,7 +228,10 @@ function readOrganizationSummary(
   }
 
   const suspendedFeatureIds = parseSuspendedFeatureIdsJson(row.suspended_feature_ids);
-  if (suspendedFeatureIds === null) return null;
+  const aiKeys = readAiKeyAttention(row.ai_key_states, accepted.keyProviders, row.member_role === "owner");
+  const monthlyCost = parseMonthlyCost(row.monthly_cost);
+  if (suspendedFeatureIds === null || aiKeys === null || monthlyCost === null) return null;
+  const aiCost = costAttention(monthlyCost, accepted.costStoppedReservations);
 
   return {
     id: row.organization_id,
@@ -222,6 +239,8 @@ function readOrganizationSummary(
     slug: row.organization_slug,
     role: row.member_role as TenantRole,
     suspendedFeatureIds,
+    aiKeys,
+    aiCost: row.member_role === "member" ? { ...aiCost, reached: null } : aiCost,
   };
 }
 
@@ -235,12 +254,14 @@ function readOrganizationSummary(
 export async function listUserOrganizations(
   database: D1Database,
   session: VerifiedTenantSession,
+  accepted: AcceptedFeatures,
   nowEpochMs = systemClock.epochMs(),
 ): Promise<ListOrganizationsResult> {
   if (!validTimestamp(nowEpochMs)) return { ok: false, reason: "state_invalid" };
   const verifiedSession = await readVerifiedSession(database, session, nowEpochMs);
   if (verifiedSession === null) return { ok: false, reason: "session_invalid" };
 
+  const monthlyCost = monthlyCostJson(staticSql("organization.id"), currentJstMonthlyPeriod(nowEpochMs).key);
   const result = await database
     .prepare(
       `SELECT substr(member.id, 1, ${ORGANIZATION_IDENTIFIER_MAX_LENGTH + 1}) AS member_id,
@@ -282,7 +303,9 @@ export async function listUserOrganizations(
                   WHERE duplicate_state.member_id = member.id
                   LIMIT 2
               )) AS membership_state_count,
-              ${SUSPENDED_FEATURE_IDS_JSON_COLUMN} AS suspended_feature_ids
+              ${SUSPENDED_FEATURE_IDS_JSON_COLUMN} AS suspended_feature_ids,
+              ${AI_KEY_STATES_JSON_COLUMN} AS ai_key_states,
+              ${monthlyCost.text} AS monthly_cost
        FROM member
        JOIN organization ON organization.id = member.organization_id
        LEFT JOIN organization_states
@@ -293,7 +316,7 @@ export async function listUserOrganizations(
        ORDER BY member.created_at ASC, member.id ASC
        LIMIT ${ORGANIZATION_LIST_MAX_ITEMS + 1}`,
     )
-    .bind(verifiedSession.session_user_id)
+    .bind(...monthlyCost.bindings, verifiedSession.session_user_id)
     .all<OrganizationMembershipRow>();
 
   if (result.results.length > ORGANIZATION_LIST_MAX_ITEMS) {
@@ -302,7 +325,7 @@ export async function listUserOrganizations(
 
   const organizations: OrganizationSummary[] = [];
   for (const row of result.results) {
-    const summary = readOrganizationSummary(row, verifiedSession.session_user_id);
+    const summary = readOrganizationSummary(row, verifiedSession.session_user_id, accepted);
     if (summary === null) return { ok: false, reason: "state_invalid" };
     if (summary !== "skip") organizations.push(summary);
   }

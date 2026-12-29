@@ -8,6 +8,7 @@ export async function holdAcceptance(page) {
     return route.continue();
   });
   const accepted = page.waitForResponse((response) => AI_RUN_ACCEPTANCE.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+  accepted.catch(() => undefined);
   return {
     async release() {
       release();

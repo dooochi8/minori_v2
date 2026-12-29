@@ -31,6 +31,7 @@ export type TwoFactorFailure =
   | "account_unavailable"
   | "already_signed_in"
   | "locked"
+  | "rate_limited"
   | "invalid_code"
   | "unavailable";
 
@@ -57,6 +58,7 @@ export const TWO_FACTOR_FAILURE_MESSAGES: Readonly<Record<TwoFactorFailure, stri
   account_unavailable: "このアカウントではログインできません。",
   already_signed_in: "すでにログインしています。",
   locked: "間違いが続いたため、しばらくコードを受け付けません。15分ほどおいてからログインし直してください。",
+  rate_limited: "短い間に入力が続いたため、まだ確認していません。10秒ほど待ってから、もう一度お試しください。",
   invalid_code: "コードの形式を確認してください。",
   unavailable: "2段階認証を現在利用できません。時間をおいて再度お試しください。",
 };
@@ -77,6 +79,7 @@ const FAILURE_BY_CODE: Readonly<Record<TwoFactorErrorCode, TwoFactorFailure>> = 
   TWO_FACTOR_CODE_REUSED: "code_reused",
   TWO_FACTOR_CHALLENGE_EXPIRED: "challenge_expired",
   TWO_FACTOR_LOCKED: "locked",
+  TWO_FACTOR_RATE_LIMITED: "rate_limited",
   ALREADY_SIGNED_IN: "already_signed_in",
   ACCOUNT_UNAVAILABLE: "account_unavailable",
   TWO_FACTOR_UNAVAILABLE: "unavailable",
@@ -150,4 +153,18 @@ export async function verifySignInCode(kind: SignInCodeKind, code: string, reque
   const sent = await send(request, path, input);
   if (!sent.ok) return { kind: sent.failure === "signed_out" ? "challenge_expired" : sent.failure };
   return isAuthenticatedSessionResponse(sent.body) ? { kind: "authenticated", session: sent.body } : { kind: "unavailable" };
+}
+
+export type CodeShake = "odd" | "even";
+export type CodeError = Readonly<{ message: string; shake: CodeShake | null }>;
+
+export const REJECTED_CODE_FAILURES: ReadonlySet<TwoFactorFailure> = new Set(["code_rejected", "recovery_rejected", "invalid_code"]);
+
+export const SIGN_IN_NETWORK_ERROR: CodeError = { message: "通信できませんでした。接続を確認してください。", shake: null };
+
+export function codeError(failure: TwoFactorFailure, attempt: number): CodeError {
+  return {
+    message: TWO_FACTOR_FAILURE_MESSAGES[failure],
+    shake: REJECTED_CODE_FAILURES.has(failure) ? attempt % 2 === 0 ? "even" : "odd" : null,
+  };
 }

@@ -18,7 +18,7 @@ node scripts/verify-app.mjs launch --api-port 18788 --web-port 15174
 - run ごとに `.artifacts/verify-app/<runId>/` を作る。`state/` に wrangler 設定、run専用の `AUTH_SECRET`、ローカルD1/R2を置き、migration を適用してから `wrangler dev --local` と `react-router dev` を別プロセスグループで起動する。
 - 既存の `.dev.vars.development`、開発用D1、remote の D1/R2 は使わない。メール配送は `unavailable`。
 - API は run専用のWorker入口（`state/local-entry.mjs`）で起動する。入口は `apps/api` の入口に、run ごとのトークン（`state/.dev.vars.development` の `VERIFY_APP_D1_TOKEN`）で守ったローカルD1の窓口 `POST /api/__verify-app/d1`（`scripts/verify-app-d1.mjs`）を足す。drive の seed・前提データ・D1 の照合はこの窓口を通し（`executeLocalD1`、30秒で時間切れ）、`wrangler d1 execute --local` を使わない（`tests/drive-scenario-guards.test.mjs` が止める）。別プロセスの workerd が同じ SQLite を書くと、API の書き込みと重なった時点で待たずに `SQLITE_BUSY` で落ちるため（HIRANO-762）。窓口は API と同じ D1 を通すので書き込みが順に並ぶ。
-- `--synthetic` を付けると、同じ入口がさらに `apps/api` の `createApp` に、確認メールと招待の配送先としてローカルD1の受信箱 `verify_app_outbox` を、`mail`・`seisaku`・`youroku`・`geki` の実行に合成Providerとローカルのdispatch workerを差し込む。合成Providerは機能ごとに modelId（`synthetic-<機能>`）を分け、その機能の固定の文面を返す。`apps/api` のコード、本番の入口、本番の設定、秘密情報は変えない。生成した入口は cleanup で消える。
+- `--synthetic` を付けると、同じ入口がさらに `apps/api` の `createApp` に、確認メールと招待の配送先としてローカルD1の受信箱 `verify_app_outbox` を、`mail`・`seisaku`・`youroku`・`geki`・`kotoba` の実行に合成Providerとローカルのdispatch workerを差し込む。園の API キーの確認は、`scripts/verify-app-ai-keys.mjs` が AI 事業者の代わりに答える（`LOCAL_AI_KEYS` の値ごとに、確認できた・拒否・確かめられないが決まる。外部へは送らない）。暗号化の鍵は launch が毎回乱数で作り、`--synthetic` のrunだけに入れるので、それ以外のrunでは登録が閉じている。合成Providerは機能ごとに modelId（`synthetic-<機能>`）を分け、その機能の固定の文面を返す。`apps/api` のコード、本番の入口、本番の設定、秘密情報は変えない。生成した入口は cleanup で消える。
 - 準備完了の判定は `GET /api/health` が 200 かつ Web の `/` が 200。120秒で応答がなければ自分で cleanup して失敗する。
 - ポートが使用中なら起動しない。他人やほかの run のインスタンスを操作しないため。
 
@@ -58,7 +58,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 |---|---|
 | `page`、`context` | Playwright の Page と BrowserContext（`baseURL` は run の Web、`ja-JP`、`Asia/Tokyo`） |
 | `step(名前, { screen, fullPage })` | スクリーンショット、アクセシビリティツリー（`NN.aria.yml`）、URL を記録する。前の `step`（最初はシナリオの開始）と最後の操作（`goto`・`reload`・`setViewportSize`・`page.click` など Page の操作、Locator の `click`・`fill`・`blur`・`press`・`selectOption` など、`page.keyboard`・`page.mouse`・`page.touchscreen` の操作。一覧は `scripts/drive-checks.mjs` の `COUNTED_ACTIONS`）のうち後のほうから、この `step` までに判定が1つもなければ、step 名を出して失敗する。数える判定は `expect`、`expectNoProblems`、成功した `locator.waitFor()`・`locator.waitForFunction()`・`page.waitForURL()`・`page.waitForFunction()`。`login`・`signedInHome` などの補助関数の中の待ちも数える。操作より前に始めた待ちと、別のページ（`context.newPage()`）の Locator の待ちは数えない。`evaluate` の中での click、CDP（`Emulation.*`）、`context.clearCookies()`、ElementHandle、別のページでの操作は操作として数えないので、その後は自分で判定を足す。撮る位置を合わせる `locator.scrollIntoViewIfNeeded()` は、画面の状態を変えないので操作として数えない。条件分岐や0件の繰り返しで飛ばされた判定、失敗して握りつぶした待ちは数えない。判定の中身が空振りしないか（測る対象が0件でも真にならないか）は数えられないので、測る前に対象を `waitFor` で確かめる。数えた回数は `result.json` の各 step の `checks`（HIRANO-707） |
-| `login(account)` | `/login` でログインし、`/api/auth/sign-in/email` の状態コードを返す |
+| `login(account)` | `/login` でログインし、`/api/auth/sign-in/email` の状態コードを返す。呼ぶたびに送信元 IP（`cf-connecting-ip`）を替えるので、別の端末からのログインとして数える。同じ端末の連続ログイン（10秒あけずに続けて3回までの制限）は、2回目からボタン「ログイン」を直接押して作る |
 | `account(email?)` | seed した利用者 |
 | `logout()` | `/login` の「この端末からログアウト」でログアウトし、ボタン「ログイン」が出るまで待つ |
 | `registerVerified({ name, email, password })` | `--synthetic` のrunで、画面から登録し、受信箱の確認リンクで確認してログインする |
@@ -66,11 +66,20 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `expectNoProblems(見出し, 問題の配列)` | 判定として数えるが、問題があってもその場では止めない。シナリオの最後に（途中で止まったときはその失敗と一緒に）、`見出し: 問題` の形でまとめて失敗にする。幅や端末ごとに測った結果を全部出したいときに使う |
 | `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す。どれも Promise を返すので `await` する |
 | `grantOperator(利用者)` | その利用者を運営者表（`platform_operators`）に入れる。`/ops` の検証に使う。`await` する |
+| `expireSessions(利用者)` | その利用者の Session（D1 の `session`）の作成と最終利用を、API の絶対期限と無操作期限の長いほうと1分だけ前へずらし、API の判定で期限切れにする。期限は `apps/api/dist/auth.js` から読む。`expires_at` は動かさない。`await` する |
+| `expireInvitations(利用者, 園)` | その園のその利用者宛ての受け入れ待ちの招待の送信・更新・期限の時刻を「有効期間と1分」だけ前へずらし、期限切れにする。`await` する |
+| `failAiKey(園, 事業者, { kind, status })` | その園の `anthropic` か `google` のキーに、実行の失敗（`billing_blocked` など）と状態（`usable`・`needs_check`）を記録する。合成 Provider はキーを使わないので、実行の失敗の表示はこれで作る。`await` する |
+| `setMonthlyAiCost(園, 円)` | その園の今月の AI の利用額（見積もり）に、決めた額の行を1つ置く。呼び直すと置き換える。合成 Provider の額は1円に満たないので、知らせる額・止める額に達した園はこれで作る。`await` する |
 | `feedbackRows(利用者)` | その利用者の評価（`feedback_submissions`）を run_id 順に返す Promise。`await` する。本文は返さず、`rating`・同意の有無（`has_consent`）・写しの有無（`has_snapshot`）だけ |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
 
-操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記する。
+操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記する。別のタブは [`support/tabs.mjs`](../scenarios/support/tabs.mjs) の `withNewTab`（自分で開く）か `withOpenedTab`（リンクなどで開く）を使う。どちらも、開いた後の処理が失敗してもタブを閉じる。直接開く・待つ形は `tests/drive-scenario-guards.test.mjs` が止めるが、`window.open`、`context.pages()`、改行をはさむ呼び出しは見ない。
+
+シナリオを書く時に2回以上繰り返したミスは次の2つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#スキルに書くとき)）。
+
+- **保存の完了は、保存が終わったときだけ出る表示か応答で待つ。** 保存中にも同じ値になる状態（並べ替えの端でも保存中でも `aria-disabled="true"` になる、など）では待たない。保存した値を API で読む前と、次の操作の前が当たる。根拠 #402・#413: home-favorites が保存の途中で値を読み、保存中の `aria-disabled` を完了と見なして、CI で2回落ちた（`requestfinished` と `finished()` の待ちは `scripts/drive-response-body.mjs` が止める）。
+- **位置・大きさを測る前に、[`support/motion.mjs`](../scenarios/support/motion.mjs) の `settleMotion` で動きの終わりを待つ。** 根拠 #408・#480: 入りの動きの途中の寸法を測る形で出し、#480 は録画のときだけ1回落ちた。
 
 ## Evidence
 
@@ -114,7 +123,7 @@ pnpm drive:ci --shard 1/2    # 2組に分けた1組目だけ
 ```
 
 - 合成モードで起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` 相当の owner を seed して、`scenarios/` の全シナリオを名前順に回す。最後に必ず cleanup する。
-- `--shard N/M` は、`scripts/drive-durations.json` の所要時間（秒）で全シナリオを M 組に分け、N 組目だけを回す。重いシナリオから順に、見積もりがいちばん軽い組へ入れる。表にないシナリオは表の中央値で見積もる。組の偏りが目立ったら、CI の artifact `drive-evidence-1`・`drive-evidence-2` を展開し、`node scripts/verify-app.mjs durations --evidence <1の展開先>,<2の展開先> > scripts/drive-durations.json` で表を更新する（成功した判定の実行の秒で置き換える。所要時間はブラウザの起動から終了まで）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
+- `--shard N/M` は、`scripts/drive-durations.json` の所要時間（秒）で全シナリオを M 組に分け、N 組目だけを回す。重いシナリオから順に、見積もりがいちばん軽い組へ入れる。表にないシナリオは表の中央値で見積もる。組の偏りが目立ったら、CI の artifact `drive-evidence-1`・`drive-evidence-2` を展開し、`node scripts/verify-app.mjs durations --evidence <1の展開先>,<2の展開先> > scripts/drive-durations.json` で表を更新する（成功した判定の実行の秒で置き換える。所要時間はブラウザの起動から終了まで）。`--evidence` のディレクトリは1つずつ確かめ、どれか1つでもない・読めない・シナリオの `result.json` が1件もないときは表を出さずに終了コード 1 で止まる（片方の artifact だけで表を上書きしないため。HIRANO-736）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
 - 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。撮り直しの目安（判定した実行の所要時間 × 1.25）を足すと suite の開始から12分を超えるときは、そのシナリオの撮り直しを省く。CI の step の上限13分から cleanup の1分を残した枠で、`tests/ci-workflow.test.mjs` が上限との差を確かめる。
 - CI の「Drive scenarios (N/2)」ジョブは `--shard N/2` でこれを並列に実行し、成否にかかわらず証跡を artifact `drive-evidence-N` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。

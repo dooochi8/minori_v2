@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SETTLE_ROUNDS, settleMotion } from "../.agents/skills/verify/scenarios/support/motion.mjs";
+import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion, whileMotionHeld } from "../.agents/skills/verify/scenarios/support/motion.mjs";
 
-function animation({ endTime = 200, playState = "running", finished }) {
-  return { playState, effect: { getComputedTiming: () => ({ endTime }) }, finished };
+function animation({ endTime = 200, playState = "running", finished, transitionProperty, target, pseudoElement = null }) {
+  return { playState, transitionProperty, effect: { target, pseudoElement, getComputedTiming: () => ({ endTime }) }, finished };
 }
 
 function abortError() {
@@ -76,6 +76,55 @@ test("落ち着きの待ちは、終わりのない繰り返しと止まって�
 
 test("落ち着きの待ちは、有限のアニメーションが動き続けるなら決まった回数で失敗する", async () => {
   let started = 0;
-  await assert.rejects(settleWith(() => { started += 1; return [animation({ finished: Promise.resolve() })]; }), /動き続けている/u);
+  await assert.rejects(
+    settleWith(() => {
+      started += 1;
+      const moving = (tagName) => animation({
+        finished: Promise.resolve(),
+        transitionProperty: "color",
+        target: { tagName, id: "", className: { baseVal: "a b" } },
+        pseudoElement: "::before",
+      });
+      return [moving("SPAN"), moving("SPAN"), ...["P", "DIV", "LI", "DT", "DD", "H2"].map(moving)];
+    }),
+    (error) => {
+      assert.match(error.message, /動き続けている/u);
+      const rounds = error.message.split("\n").slice(1);
+      assert.equal(rounds.length, SETTLE_ROUNDS, "落ちたときに各回の動いていたアニメーションを出していない");
+      assert.match(rounds[0], /^1 回目 8 本: /u);
+      assert.ok(rounds[0].includes("color @ span.a.b::before 200ms ×2"), `同じ種類をまとめて対象を出していない: ${rounds[0]}`);
+      assert.equal(rounds[0].split(" / ").length, SHOWN_KINDS + 1);
+      assert.ok(rounds[0].endsWith(" / 他 1 種"), `出しきれない種類の数を出していない: ${rounds[0]}`);
+      return true;
+    },
+  );
   assert.equal(started, SETTLE_ROUNDS);
+});
+
+function pageWithMotion({ stuckAt = null } = {}) {
+  const motion = { playbackRate: 1 };
+  const session = {
+    send: async (method, params) => {
+      if (method !== "Animation.setPlaybackRate") return;
+      if (params.playbackRate === stuckAt) throw new Error("再生の速さを変えられない");
+      motion.playbackRate = params.playbackRate;
+    },
+    detach: async () => undefined,
+  };
+  return { motion, page: { context: () => ({ newCDPSession: async () => session }) } };
+}
+
+test("動きを止める補助関数は、処理の間だけ再生を止め、結果を渡す", async () => {
+  const { motion, page } = pageWithMotion();
+  assert.equal(await whileMotionHeld(page, async () => motion.playbackRate), 0);
+  assert.equal(motion.playbackRate, 1);
+});
+
+test("動きを止める補助関数は、途中で失敗しても再生を戻し、最初の失敗を渡す", async () => {
+  const fail = async () => { throw new Error("途中の失敗"); };
+  const { motion, page } = pageWithMotion();
+  await assert.rejects(whileMotionHeld(page, fail), /途中の失敗/u);
+  assert.equal(motion.playbackRate, 1);
+  await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, fail), /途中の失敗/u);
+  await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, async () => "結果"), /再生の速さを変えられない/u);
 });

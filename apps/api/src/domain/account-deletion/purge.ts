@@ -1,8 +1,8 @@
 import { LAST_OWNER_OF_ANY_ORGANIZATION } from "./requests.js";
 
-const PURGE_BATCH = 10;
+const PURGE_BATCH = 2;
 
-export type AccountPurgeTreatment = "deleted" | "cascade_from_user" | "cascade_from_parent" | "kept_as_garden_record";
+export type AccountPurgeTreatment = "deleted" | "cascade_from_user" | "cleared_from_user" | "cascade_from_parent" | "kept_as_garden_record";
 
 export const ACCOUNT_PURGE_COVERAGE: Readonly<Record<string, AccountPurgeTreatment>> = {
   "account.user_id": "cascade_from_user",
@@ -30,6 +30,7 @@ export const ACCOUNT_PURGE_COVERAGE: Readonly<Record<string, AccountPurgeTreatme
   "membership_events.subject_user_id": "kept_as_garden_record",
   "membership_states.user_id": "cascade_from_user",
   "operator_audit_logs.operator_user_id": "kept_as_garden_record",
+  "organization_ai_credentials.registered_by_user_id": "cleared_from_user",
   "organization_applications.applicant_user_id": "cascade_from_user",
   "organization_applications.decided_by_user_id": "kept_as_garden_record",
   "organization_feature_suspensions.suspended_by_user_id": "kept_as_garden_record",

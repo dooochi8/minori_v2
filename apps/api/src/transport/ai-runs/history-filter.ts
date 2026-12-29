@@ -1,4 +1,5 @@
-import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
+import { isAiRunFeatureId, type AiRunFeatureId } from "@minori/contracts";
+
 import { isCanonicalUtc, type UtcInstant } from "./canonical-utc.js";
 
 const EARLIEST_INSTANT = "1999-12-31T15:00:00.000Z";
@@ -6,7 +7,7 @@ const DATE_TIME_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-](\d{2}):(\d{2}))$/u;
 
 export interface AiRunHistoryFilter {
-  readonly feature: AiFeatureId | null;
+  readonly feature: AiRunFeatureId | null;
   readonly from: UtcInstant | null;
   readonly to: UtcInstant | null;
   readonly archived: boolean;
@@ -52,7 +53,7 @@ function parseUtcInstant(value: string | null): UtcInstant | null | undefined {
 }
 
 export function parseAiRunHistoryFilter(input: AiRunHistoryFilterInput): AiRunHistoryFilter | null {
-  const feature = input.feature === null ? null : isAiFeatureId(input.feature) ? input.feature : undefined;
+  const feature = input.feature === null ? null : isAiRunFeatureId(input.feature) ? input.feature : undefined;
   const from = parseUtcInstant(input.from);
   const to = parseUtcInstant(input.to);
   const archived = parseArchived(input.archived);

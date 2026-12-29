@@ -1,20 +1,37 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { AI_APPS } from "../apps/client/dist/types/app/app-shell-model.js";
+import { AI_KEY_SETTINGS_LINK, AI_KEY_SETTINGS_PATH } from "../apps/client/dist/types/app/ai-keys/copy.js";
+import { COST_LINES_LINK, COST_LINES_PATH } from "../apps/client/dist/types/app/usage/cost-lines-copy.js";
 import { fetchFeatureAvailability } from "../apps/client/dist/types/app/feature-availability.js";
 import { homeAiStatus, HOME_APP_READINESS_LABEL } from "../apps/client/dist/types/app/home-ai-status.js";
 
 const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
-const garden = (...suspendedFeatureIds) => ({ kind: "ready", gardens: [{ id: "garden-1", name: "検証園", role: "owner", suspendedFeatureIds }], selectedGardenId: "garden-1" });
+const SETTINGS_LINKS = [{ label: AI_KEY_SETTINGS_LINK, path: AI_KEY_SETTINGS_PATH }];
+const COST_LINKS = [{ label: COST_LINES_LINK, path: COST_LINES_PATH }];
+const NO_KEY_TROUBLE = { blockedFeatureIds: [], failingProviders: [] };
+const gardenWith = (overrides) => ({
+  kind: "ready", selectedGardenId: "garden-1",
+  gardens: [{ id: "garden-1", name: "検証園", slug: "kensho", role: "owner", suspendedFeatureIds: [], aiKeys: NO_KEY_TROUBLE, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false }, ...overrides }],
+});
+const garden = (...suspendedFeatureIds) => gardenWith({ suspendedFeatureIds });
 const gardenOfKind = (kind) => kind === "failed" ? { kind, message: "取得できません" } : { kind };
-const ALL_RUNNABLE = ["mail", "seisaku", "nurie", "illust", "unlimited", "youroku", "geki"];
-const appsWithInput = AI_APPS.map((app) => ({ ...app, href: app.href ?? `/ai/${app.id}` }));
+const APPS = [
+  { id: "mail", name: "メール返信", href: "/ai/mail" },
+  { id: "nurie", name: "ぬりえ", href: "/ai/nurie" },
+  { id: "illust", name: "イラスト", href: "/ai/illust" },
+  { id: "unlimited", name: "minori AI", href: null },
+  { id: "youroku", name: "指導要録", href: "/ai/youroku" },
+  { id: "geki", name: "劇脚本メーカー", href: "/ai/geki" },
+  { id: "otayori", name: "お便り", href: null },
+];
+const ALL_RUNNABLE = APPS.map(({ id }) => id);
+const appsWithInput = APPS.map((app) => ({ ...app, href: app.href ?? `/ai/${app.id}` }));
 const readinessOf = (status) => status.apps.map(({ app, readiness }) => [app.id, readiness]);
 
 test("カードの札は状態ごとに利用者向けの言葉で出す", () => {
   assert.deepEqual(HOME_APP_READINESS_LABEL, {
-    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", suspended: "一時停止中", garden_required: "園の確認が必要", coming_soon: "準備中",
+    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", suspended: "一時停止中", ai_key_unavailable: "AIの設定が必要", cost_stopped: "今月は停止中", stop_line_below_one_image: "画像は停止中", garden_required: "園の確認が必要", coming_soon: "準備中",
   });
 });
 
@@ -24,16 +41,17 @@ test("全Appが入力画面を持ち、生成でき、園が選ばれている�
   assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
 });
 
-test("どのAppも生成できないときは、入力だけ開けるAppと準備中のAppを名前で分けて伝える", () => {
-  const status = homeAiStatus(AI_APPS, ready(), garden());
+test("どのAppも生成できないときは、入力だけ開けるAppと準備中のAppを分けて伝える", () => {
+  const status = homeAiStatus(APPS, ready(), garden());
   assert.deepEqual(status.notice, {
     kind: "generation_pending",
     title: "AI Appの生成は準備中です",
-    body: "メール返信、製作レシピ、ぬりえ、イラスト、指導要録、劇脚本メーカーは入力画面を開けますが、まだ結果を生成できません。minori AIは準備中で、まだ開けません。",
+    body: "メール返信、ぬりえ、イラスト、指導要録、劇脚本メーカーは入力画面を開けますが、まだ結果を生成できません。準備中のAppは、まだ開けません。",
+    links: [],
   });
   assert.deepEqual(readinessOf(status), [
-    ["mail", "input_only"], ["seisaku", "input_only"], ["nurie", "input_only"],
-    ["illust", "input_only"], ["unlimited", "coming_soon"], ["youroku", "input_only"], ["geki", "input_only"],
+    ["mail", "input_only"], ["nurie", "input_only"], ["illust", "input_only"], ["unlimited", "coming_soon"],
+    ["youroku", "input_only"], ["geki", "input_only"], ["otayori", "coming_soon"],
   ]);
 });
 
@@ -43,33 +61,108 @@ test("選んだ園で運営が止めたAppは、生成できると返っても�
     kind: "generation_pending",
     title: "この園で一時停止中のAppがあります",
     body: "メール返信、ぬりえは、この園では一時的に止めています。",
+    links: [],
   });
   assert.deepEqual(readinessOf(status).filter(([, readiness]) => readiness !== "generatable"), [["mail", "suspended"], ["nurie", "suspended"]]);
   assert.equal(homeAiStatus(appsWithInput, { kind: "failed" }, garden("mail")).apps[0].readiness, "suspended", "状態を取れなくても止めた App は止めたまま");
   assert.equal(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), { kind: "empty" }).apps[0].readiness, "garden_required");
 });
 
-test("本番のAppの並びでも、止めたAppがあれば告知の見出しは一時停止を先に出す", () => {
-  const status = homeAiStatus(AI_APPS, ready(...ALL_RUNNABLE), garden("mail"));
+test("準備中のAppが混ざる並びでも、止めたAppがあれば告知の見出しは一時停止を先に出す", () => {
+  const status = homeAiStatus(APPS, ready(...ALL_RUNNABLE), garden("mail"));
   assert.equal(status.notice.title, "この園で一時停止中のAppがあります");
   assert.match(status.notice.body, /^メール返信は、この園では一時的に止めています。/u);
-  assert.match(status.notice.body, /準備中で、まだ開けません。$/u);
+  assert.match(status.notice.body, /準備中のAppは、まだ開けません。$/u);
+});
+
+test("園のキーが無くて使えないAppは名前を挙げ、園長には設定への入口がある告知、ほかの人には園長へ伝える告知にする", () => {
+  const aiKeys = { blockedFeatureIds: ["mail", "geki"], failingProviders: [] };
+  const statusFor = (role) => homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role, aiKeys }));
+  assert.deepEqual(statusFor("owner").notice, {
+    kind: "garden_attention",
+    title: "園のAIの設定が必要なAppがあります",
+    body: "メール返信、劇脚本メーカーは、園のAPIキーが未登録か要確認のため、まだ結果を生成できません。",
+    links: SETTINGS_LINKS,
+  });
+  for (const role of ["admin", "member"]) {
+    assert.deepEqual(statusFor(role).notice, {
+      kind: "generation_pending",
+      title: "園のAIの設定が必要なAppがあります",
+      body: "メール返信、劇脚本メーカーは、園のAIの設定が済んでいないため、まだ結果を生成できません。園長（管理者）に伝えてください。",
+      links: [],
+    });
+  }
+  assert.deepEqual(readinessOf(statusFor("owner")).filter(([, readiness]) => readiness !== "generatable"), [["mail", "ai_key_unavailable"], ["geki", "ai_key_unavailable"]]);
+});
+
+test("運営の一時停止と未公開は、キーが無いことより先に伝える", () => {
+  const aiKeys = { blockedFeatureIds: ["mail", "nurie"], failingProviders: [] };
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE.filter((id) => id !== "nurie")), gardenWith({ suspendedFeatureIds: ["mail"], aiKeys }));
+  assert.deepEqual(readinessOf(status).filter(([, readiness]) => readiness !== "generatable"), [["mail", "suspended"], ["nurie", "input_only"]]);
+  assert.equal(status.notice.kind, "generation_pending");
+});
+
+test("使えるキーでも直近に失敗が残っていれば、園長に設定を確かめるよう伝える", () => {
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiKeys: { blockedFeatureIds: [], failingProviders: ["anthropic", "google"] } }));
+  assert.deepEqual(status.notice, {
+    kind: "garden_attention",
+    title: "園のAIの設定を確かめてください",
+    body: "ClaudeとGeminiで、直近に失敗がありました。設定の画面で理由を確かめてください。",
+    links: SETTINGS_LINKS,
+  });
+  assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
+});
+
+test("止める額に達した園では、画像のAppに今月は停止中と出し、園長と副管理者に利用状況への入口を出す", () => {
+  const statusFor = (role, reached, stopLineBelowOneImage = false) => homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role, aiCost: { reached, stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage } }));
+  const stopped = "ぬりえ、イラストは、園の今月の利用額（見積もり）が止める額に達したか、次の1枚で超えるため、来月1日（日本時間）まで作れません。";
+  const title = "今月は画像を止めています";
+  assert.deepEqual(statusFor("owner", "stop").notice, { kind: "garden_attention", title, body: `${stopped}止める額は、利用状況の画面で変えられます。`, links: COST_LINKS });
+  assert.deepEqual(statusFor("admin", "stop").notice, { kind: "garden_attention", title, body: `${stopped}止める額を変えられるのは園長（管理者）だけです。`, links: COST_LINKS });
+  assert.deepEqual(statusFor("member", null).notice, { kind: "generation_pending", title, body: `${stopped}止める額を変えられるのは園長（管理者）だけです。`, links: [] });
+  assert.deepEqual(readinessOf(statusFor("owner", "stop")).filter(([, readiness]) => readiness !== "generatable"), [["nurie", "cost_stopped"], ["illust", "cost_stopped"]]);
+  const lowLine = statusFor("owner", "stop", true);
+  assert.equal(lowLine.notice.title, "いまの額の設定では、画像を作れません");
+  assert.equal(lowLine.notice.body, "ぬりえ、イラストは、画像を止める額が1枚分の見積もりより低いため作れません。止める額は、利用状況の画面で変えられます。");
+  assert.deepEqual(readinessOf(lowLine).filter(([, readiness]) => readiness !== "generatable"), [["nurie", "stop_line_below_one_image"], ["illust", "stop_line_below_one_image"]]);
+});
+
+test("画像のAppがまだ生成できない園でも、止める額に達したことを園長に知らせる", () => {
+  const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", stoppedFeatureIds: [], stopLineBelowOneImage: false } }));
+  assert.equal(notice.title, "今月は画像を止めています");
+  assert.match(notice.body, /^画像のAppは、園の今月の利用額/u);
+});
+
+test("知らせる額に達した園では、どのAppも生成できるまま、園長と副管理者に知らせる", () => {
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiCost: { reached: "warning", stoppedFeatureIds: [], stopLineBelowOneImage: false } }));
+  assert.equal(status.notice.title, "今月の利用額が、知らせる額に達しました");
+  assert.match(status.notice.body, /知らせる額に達しました。止める額に達すると、ぬりえとイラストを止めます。/u);
+  assert.deepEqual(status.notice.links, COST_LINKS);
+  assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
+});
+
+test("キーの設定と止める額の両方が要るときは、両方の入口を出す", () => {
+  const { notice } = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiKeys: { blockedFeatureIds: ["mail"], failingProviders: [] }, aiCost: { reached: "stop", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false } }));
+  assert.equal(notice.title, "園のAIの設定が必要なAppがあります");
+  assert.match(notice.body, /メール返信は、園のAPIキーが未登録か要確認.*ぬりえは、園の今月の利用額/u);
+  assert.deepEqual(notice.links, [...SETTINGS_LINKS, ...COST_LINKS]);
 });
 
 test("一部だけ生成できるときは、生成できないAppだけを挙げる", () => {
-  const status = homeAiStatus(appsWithInput, ready("mail", "seisaku", "nurie", "illust", "unlimited", "geki"), garden());
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE.filter((id) => id !== "youroku")), garden());
   assert.deepEqual(status.notice, {
     kind: "generation_pending",
     title: "生成の準備中のAppがあります",
     body: "指導要録は入力画面を開けますが、まだ結果を生成できません。",
+    links: [],
   });
 });
 
 test("入力画面のないAppは、サーバーが生成できると返しても準備中として扱う", () => {
-  const status = homeAiStatus(AI_APPS, ready(...ALL_RUNNABLE), garden());
-  assert.equal(status.apps.find(({ app }) => app.id === "unlimited").readiness, "coming_soon");
+  const status = homeAiStatus(APPS, ready(...ALL_RUNNABLE), garden());
+  assert.deepEqual(readinessOf(status).filter(([, readiness]) => readiness === "coming_soon").map(([id]) => id), ["unlimited", "otayori"]);
   assert.equal(status.apps.find(({ app }) => app.id === "geki").readiness, "generatable");
-  assert.equal(status.notice.body, "minori AIは準備中で、まだ開けません。");
+  assert.equal(status.notice.body, "準備中のAppは、まだ開けません。");
 });
 
 test("園がない・未接続・取得失敗のときは、機能の公開状態によらず全カードを園の確認待ちにし、実行できないと伝える", () => {
@@ -84,19 +177,19 @@ test("園がない・未接続・取得失敗のときは、機能の公開状�
 });
 
 test("状態の取得に失敗したときは、生成の可否が分からないことと入力はできることを伝える", () => {
-  const status = homeAiStatus(AI_APPS, { kind: "failed" }, garden());
+  const status = homeAiStatus(APPS, { kind: "failed" }, garden());
   assert.equal(status.notice.kind, "status_failed");
   assert.match(status.notice.body, /入力画面のあるAppは開けます/u);
-  assert.deepEqual(readinessOf(status).map(([, readiness]) => readiness), ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "input_open"]);
+  assert.deepEqual(readinessOf(status).map(([, readiness]) => readiness), ["input_open", "input_open", "input_open", "coming_soon", "input_open", "input_open", "coming_soon"]);
 });
 
 test("確認中は告知を出さず、矛盾する表示を一瞬も出さない", () => {
-  assert.equal(homeAiStatus(AI_APPS, { kind: "loading" }, garden()).notice, null);
-  assert.equal(homeAiStatus(AI_APPS, ready(), { kind: "loading" }).notice, null);
-  assert.deepEqual(readinessOf(homeAiStatus(AI_APPS, { kind: "loading" }, garden())).map(([, readiness]) => readiness),
-    ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "input_open"]);
+  assert.equal(homeAiStatus(APPS, { kind: "loading" }, garden()).notice, null);
+  assert.equal(homeAiStatus(APPS, ready(), { kind: "loading" }).notice, null);
+  assert.deepEqual(readinessOf(homeAiStatus(APPS, { kind: "loading" }, garden())).map(([, readiness]) => readiness),
+    ["input_open", "input_open", "input_open", "coming_soon", "input_open", "input_open", "coming_soon"]);
   assert.deepEqual(readinessOf(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), { kind: "loading" })).map(([, readiness]) => readiness),
-    ["input_open", "input_open", "input_open", "input_open", "input_open", "input_open", "input_open"]);
+    ALL_RUNNABLE.map(() => "input_open"));
 });
 
 test("機能一覧はサーバーの明示trueだけを生成可能にし、不正な応答・401・通信失敗を区別する", async () => {

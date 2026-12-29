@@ -87,7 +87,7 @@ test("一覧の行は同じ App の実行を入力の見出しで見分けられ
   assert.match(rows[0].text, /製作レシピ 落ち葉、画用紙、のり \/ 3〜4歳 \/ 秋 完了 12\/13 14:13/u);
   assert.match(rows[1].text, /製作レシピ 紙コップ、毛糸 \/ 5歳 \/ 冬 完了/u);
   assert.match(rows[2].text, /^製作レシピ 完了 12\/13 14:13/u);
-  assert.match(rows[3].text, /秋の製作 落ち葉、画用紙、のり \/ 3〜4歳 \/ 秋 ピン留め ?製作レシピ・完了/u);
+  assert.match(rows[3].text, /秋の製作 落ち葉、画用紙、のり \/ 3〜4歳 \/ 秋 ピン留め ?製作レシピ ?・ ?完了/u);
   assert.notEqual(rows[0].text, rows[1].text);
 });
 
@@ -132,6 +132,7 @@ test("詳細から下書きの編集・共有へ進めるのは、精算済み�
   const followUp = (featureId, overrides = {}) => links(renderDetail({ featureId, ...overrides })).filter((link) => link.href.startsWith("/ai/"));
   assert.deepEqual(followUp("seisaku"), [{ href: "/ai/seisaku?runId=run-1&organizationId=garden-a", text: "下書きの編集・共有へ進む" }]);
   assert.deepEqual(followUp("youroku"), [{ href: "/ai/youroku?runId=run-1&organizationId=garden-a", text: "下書きの編集・共有へ進む" }]);
+  assert.deepEqual(followUp("kotoba"), [{ href: "/ai/kotoba?runId=run-1&organizationId=garden-a", text: "下書きの編集・共有へ進む" }]);
   assert.deepEqual(followUp("geki"), [{ href: "/ai/geki?runId=run-1&organizationId=garden-a", text: "この結果を編集する" }]);
   assert.deepEqual(followUp("mail"), [{ href: "/ai/mail?sourceRunId=run-1&organizationId=garden-a", text: "この結果を編集する" }]);
   const image = { kind: "image", reference: "artifact-1", fileId: "file-1", contentType: "image/png", width: 1024, height: 1024, byteLength: 1024 };

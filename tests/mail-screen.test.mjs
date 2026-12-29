@@ -14,37 +14,33 @@ const ready = {
 
 test("空の材料では個人情報の確認へ進まず、項目ごとの案内を出す", () => {
   let state = phases.createMailCheckState();
-  state = phases.reduceMailCheck(state, {
-    type: "continue",
-    draft: { ...ready, originalEmail: "  " },
-  });
-  assert.equal(state.phase, "input");
-  assert.equal(state.error, "受信したメールを入力してください。");
+  for (const blank of ["", "  "]) {
+    state = phases.reduceMailCheck(state, { type: "continue", draft: { ...ready, originalEmail: blank } });
+    assert.equal(state.phase, "input");
+    assert.deepEqual(state.error, { field: "original_email", message: "受信したメールを入力してください。" });
 
-  state = phases.reduceMailCheck(state, {
-    type: "continue",
-    draft: { ...ready, replyPoints: "" },
-  });
-  assert.equal(state.error, "返信で伝える要点を入力してください。");
+    state = phases.reduceMailCheck(state, { type: "continue", draft: { ...ready, replyPoints: blank } });
+    assert.deepEqual(state.error, { field: "reply_points", message: "返信で伝える要点を入力してください。" });
+  }
 
   state = phases.reduceMailCheck(state, {
     type: "continue",
     draft: { ...ready, tone: "未定義" },
   });
-  assert.equal(state.error, "トーンを確認してください。");
+  assert.deepEqual(state.error, { field: "tone", message: "トーンを確認してください。" });
 
   state = phases.reduceMailCheck(state, {
     type: "continue",
     draft: { ...ready, language: "未定義" },
   });
-  assert.equal(state.error, "言語を確認してください。");
+  assert.deepEqual(state.error, { field: "language", message: "言語を確認してください。" });
 
   state = phases.reduceMailCheck(state, {
     type: "continue",
     draft: { ...ready, originalEmail: "あ".repeat(MAIL_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, "受信したメールを入力してください。");
+  assert.deepEqual(state.error, { field: "original_email", message: `受信したメールは${MAIL_TEXT_MAX_LENGTH}文字までです。` });
 });
 
 test("確認は生成可能な段階へ進むが、それ自体で生成しない", () => {
@@ -84,6 +80,6 @@ test("材料の編集と戻りは入力へ戻り、入力中の案内は戻り�
   state = phases.reduceMailCheck(state, { type: "continue", draft: ready });
   state = phases.reduceMailCheck(state, { type: "back" });
   assert.equal(state.phase, "input");
-  state = phases.reduceMailCheck({ phase: "input", error: "受信したメールを入力してください。" }, { type: "back" });
-  assert.equal(state.error, "受信したメールを入力してください。");
+  state = phases.reduceMailCheck({ phase: "input", error: { field: "original_email", message: "受信したメールを入力してください。" } }, { type: "back" });
+  assert.deepEqual(state.error, { field: "original_email", message: "受信したメールを入力してください。" });
 });

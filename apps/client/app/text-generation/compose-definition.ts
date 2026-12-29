@@ -1,0 +1,150 @@
+import { decodeTextDraft, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type TextDraftByFeature, type TextFieldFeatureId } from "@minori/contracts";
+
+import { textFieldMessage, type ComposeCheckError, type ComposeScreenField } from "../compose-check.js";
+import type { LockableComposeLeaveDialogCopy } from "../compose-leave.js";
+import type { TextField } from "../shared-form/persistent-editor-model.js";
+import type { TextRunState } from "./hooks.js";
+import { textRunView, type TextRunCopy, type TextRunView } from "./run-view.js";
+
+export interface TextComposeInput {
+  readonly label: string;
+  readonly hint?: string;
+  readonly placeholder: string;
+  readonly required: boolean;
+  readonly multiline: boolean;
+  readonly maxLength: number;
+  readonly besidePrevious?: true;
+}
+
+export type TextComposeInputs<Name extends string> = Readonly<Record<Name, TextComposeInput>>;
+export type TextComposeValues<Name extends string> = Readonly<Record<Name, string>>;
+type NoOutputNames<F extends TextFieldFeatureId> = { readonly [Field in TextField<F>]?: undefined };
+
+export type TextComposeRequest<InputField extends string> =
+  | { readonly kind: "accepted"; readonly input: object }
+  | { readonly kind: "rejected"; readonly field: InputField };
+
+type TextOutputParse<Draft> =
+  | { readonly kind: "draft"; readonly draft: Draft }
+  | { readonly kind: "empty" | "schema_invalid" };
+
+export interface TextComposeCopy {
+  readonly inputHeading: string;
+  readonly inputNote: string;
+  readonly privacyNotice: string;
+  readonly manualHeading: string;
+  readonly generateHeading: string;
+  readonly generateNote: string;
+  readonly generateButton: string;
+  readonly regenerateButton: string;
+  readonly leaveDiscards: string;
+  readonly run: TextRunCopy;
+}
+
+export interface TextComposeDefinition<F extends TextFieldFeatureId, InputField extends string> {
+  readonly featureId: F;
+  readonly inputs: TextComposeInputs<ComposeScreenField<InputField>> & NoOutputNames<F>;
+  readonly toRequest: (values: TextComposeValues<ComposeScreenField<InputField>>) => TextComposeRequest<InputField>;
+  readonly parseOutput: (content: string) => TextOutputParse<TextDraftByFeature[F]>;
+  readonly outputMaxLength: number;
+  readonly copy: TextComposeCopy;
+}
+
+const OUTPUT_FIELDS: { readonly [F in TextFieldFeatureId]: readonly TextField<F>[] } = TEXT_FIELDS;
+
+export function textInputNames<Name extends string>(inputs: TextComposeInputs<Name>): readonly [Name, ...Name[]] {
+  const names: Name[] = [];
+  for (const name in inputs) names.push(name);
+  const [first, ...rest] = names;
+  if (first === undefined) throw new Error("TEXT_COMPOSE_INPUTS_EMPTY");
+  return [first, ...rest];
+}
+
+export function textInputRows<Name extends string>(inputs: TextComposeInputs<Name>): readonly (readonly Name[])[] {
+  return textInputNames(inputs).reduce<readonly (readonly Name[])[]>((rows, name) => {
+    const previous = rows.at(-1);
+    return inputs[name].besidePrevious && previous !== undefined ? [...rows.slice(0, -1), [...previous, name]] : [...rows, [name]];
+  }, []);
+}
+
+function hasNamesOf<Name extends string>(inputs: TextComposeInputs<Name>, texts: Partial<Record<Name, string>>): texts is Record<Name, string> {
+  return textInputNames(inputs).every((name) => texts[name] !== undefined);
+}
+
+function textPerInput<Name extends string>(inputs: TextComposeInputs<Name>, textOf: (name: Name) => string): Record<Name, string> {
+  const texts: Partial<Record<Name, string>> = {};
+  for (const name of textInputNames(inputs)) texts[name] = textOf(name);
+  if (!hasNamesOf(inputs, texts)) throw new Error("TEXT_COMPOSE_INPUTS_INCOMPLETE");
+  return texts;
+}
+
+export function blankTextInputs<Name extends string>(inputs: TextComposeInputs<Name>): TextComposeValues<Name> {
+  return textPerInput(inputs, () => "");
+}
+
+export function textInputIds<Name extends string>(featureId: TextFieldFeatureId, inputs: TextComposeInputs<Name>): Readonly<Record<Name, string>> {
+  return textPerInput(inputs, (name) => `${featureId}-${name.replaceAll("_", "-")}`);
+}
+
+export function textInputError<F extends TextFieldFeatureId, InputField extends string>(
+  definition: TextComposeDefinition<F, InputField>,
+  values: TextComposeValues<ComposeScreenField<InputField>>,
+): ComposeCheckError<InputField> | null {
+  const request = definition.toRequest(values);
+  if (request.kind === "accepted") return null;
+  const inputs: TextComposeInputs<ComposeScreenField<InputField>> = definition.inputs;
+  const rejected = textInputNames(inputs).find((name) => name === request.field);
+  if (rejected === undefined) return { field: request.field, message: "入力内容を確認してください。" };
+  const { label, maxLength } = inputs[rejected];
+  return { field: request.field, message: textFieldMessage(label, values[rejected], maxLength) };
+}
+
+export function textOutputFields<F extends TextFieldFeatureId>(featureId: F): readonly TextField<F>[] {
+  return OUTPUT_FIELDS[featureId];
+}
+
+export function textOutputLabel<F extends TextFieldFeatureId>(featureId: F, field: TextField<F>): string {
+  return TEXT_FIELD_LABELS[featureId][field];
+}
+
+export function textOutputIsSingleLine<F extends TextFieldFeatureId>(featureId: F, field: TextField<F>): boolean {
+  return TEXT_SINGLE_LINE_INPUT_FIELDS[featureId].includes(field);
+}
+
+export function textDraftValue<F extends TextFieldFeatureId>(draft: Readonly<TextDraftByFeature[F]>, field: TextField<F>): string {
+  const value: unknown = Reflect.get(draft, field);
+  if (typeof value !== "string") throw new Error(`TEXT_DRAFT_FIELD_MISSING: ${field}`);
+  return value;
+}
+
+export function blankTextDraft<F extends TextFieldFeatureId>(featureId: F): TextDraftByFeature[F] {
+  const draft = decodeTextDraft(featureId, JSON.stringify(Object.fromEntries(textOutputFields(featureId).map((field) => [field, ""]))));
+  if (draft === null) throw new Error(`TEXT_DRAFT_BLANK_REJECTED: ${featureId}`);
+  return draft;
+}
+
+export function editTextDraft<F extends TextFieldFeatureId>(draft: TextDraftByFeature[F], field: TextField<F>, value: string): TextDraftByFeature[F] {
+  return { ...draft, [field]: value };
+}
+
+export function oversizedTextField<F extends TextFieldFeatureId>(featureId: F, maxLength: number, draft: Readonly<TextDraftByFeature[F]>): TextField<F> | null {
+  return textOutputFields(featureId).find((field) => [...textDraftValue<F>(draft, field)].length > maxLength) ?? null;
+}
+
+export function textComposeRunView<F extends TextFieldFeatureId, InputField extends string>({ featureId, parseOutput, copy }: TextComposeDefinition<F, InputField>, state: TextRunState<F>): TextRunView<TextDraftByFeature[F]> {
+  return textRunView(state, {
+    featureId,
+    copy: copy.run,
+    readDraft: (content) => parseOutput(content).kind === "draft" ? decodeTextDraft(featureId, content) : null,
+  });
+}
+
+export function textLeaveDialogCopy<F extends TextFieldFeatureId, InputField extends string>({ featureId, copy }: TextComposeDefinition<F, InputField>): LockableComposeLeaveDialogCopy {
+  return {
+    prefix: featureId,
+    navigationLead: "この編集画面から移動すると",
+    discardedInput: copy.leaveDiscards,
+    afterDiscard: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
+    lockedNotice: "保存・復元などの操作が終わってから移動できます。",
+  };
+}

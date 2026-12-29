@@ -19,6 +19,25 @@
 | S13 | Amazon SES: Request production access | 検証済み送信元・Sandbox制限。SES採用の確定ではない | `https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html` |
 | S14 | Capacitor 8.5.2: `server.url`（cli/src/declarations.ts） | live-reload用で本番用途を想定しない旨。ADR-050の暫定採用で外部Web読込のCookie構成を軸にしない根拠 | `https://github.com/ionic-team/capacitor/blob/8.5.2/cli/src/declarations.ts` |
 
+S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、作業環境から公式ページを開けず、検索結果の引用と二次情報だけで確かめた。実装の前に公式ページを読み直す。S22〜S24 は HIRANO-813 のために 2026-12-28 に確認した。S25 は HIRANO-850 のために 2026-12-29 に確認した。S26〜S28 は HIRANO-884 が写した設計書（`docs/implementation/manual-rag.md`）のために 2026-12-29 に確認した。S27・S28 は公式ページを開けず、検索結果だけで確かめたので、HIRANO-886 の前に読み直す。
+
+| ID | 一次資料 | 本書が参照する範囲 | URL |
+|---|---|---|---|
+| S15 | Claude API: Errors | 400・401・402・403・429・529 の意味 | `https://platform.claude.com/docs/en/api/errors` |
+| S16 | Claude API: Rate limits | 自分で決めた支出上限は400、月の上限は429と `enforced_spend_limit_reached` | `https://platform.claude.com/docs/en/api/rate-limits` |
+| S17 | Anthropic: Commercial Terms of Service（2025-06-17 版） | 顧客のデータを学習に使わない。アカウントでの利用は顧客の責任 | `https://www.anthropic.com/legal/commercial-terms` |
+| S18 | Gemini API: Additional Terms of Service（未読、検索の引用） | 請求先の有無による、入力の製品改善への利用の違い | `https://ai.google.dev/gemini-api/terms` |
+| S19 | Gemini API: Using API keys（未読、検索の引用と開発者の報告） | 新しい形のキー（`AQ.` で始まる） | `https://ai.google.dev/gemini-api/docs/api-key` |
+| S20 | Cloudflare: Secrets Store（未読、検索の引用） | 1アカウントあたりの Secret の数の上限（100件、ベータ） | `https://developers.cloudflare.com/secrets-store/manage-secrets/` |
+| S21 | Gemini API: Logs and datasets（未読、二次情報の報道と検索の引用） | 2026-10-26 以降の有料プロジェクトで入力と結果が既定で保存されること、要求ごとの `store: false` | `https://ai.google.dev/gemini-api/docs/logs-datasets` |
+| S22 | Claude API: Create a Message | 要求と応答の形、終了理由、`error_code` の一覧（契約の上限の `contract_spend_limit_reached`） | `https://platform.claude.com/docs/en/api/messages/create` |
+| S23 | Claude API: Pricing | モデルごとの単価、推論の場所を選んだときの割増 | `https://platform.claude.com/docs/en/about-claude/pricing` |
+| S24 | Claude API: Structured outputs | 出力の形に使える指定 | `https://platform.claude.com/docs/en/build-with-claude/structured-outputs` |
+| S25 | Claude API: Web search tool | ウェブ検索の料金（1,000回10ドルと、検索で増えるトークンの分。失敗した検索は請求されない）、組織の管理者が検索を無効にできること | `https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool` |
+| S26 | Claude API: Vision | 画像を URL で渡せること、画像の大きさとトークンの数え方（園マニュアルAI のスキャンの読み取り） | `https://platform.claude.com/docs/en/build-with-claude/vision` |
+| S27 | Cloudflare D1: Limits・Pricing（未読、検索の引用） | 無料プランの上限（1つの DB が500MB、読みが1日500万行、書きが1日10万行）。スキャンの1日の上限と、5割で知らせる線の元 | `https://developers.cloudflare.com/d1/platform/limits/`、`https://developers.cloudflare.com/d1/platform/pricing/` |
+| S28 | Cloudflare R2: Pricing（未読、検索の引用） | 無料枠の10GB。1園1GB を超える登録を断る理由 | `https://developers.cloudflare.com/r2/pricing/` |
+
 ## 内部資料
 
 | 入力 | 役割 |

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -8,13 +8,15 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { DEFAULT_MAX_BYTES } from "../scripts/cli-input.mjs";
 import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
+import { DEFAULT_COST_LINES } from "../packages/contracts/dist/index.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
-import { REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, openSnapshot, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
+import { migratedDatabase } from "./helpers/migrated-database.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const MIGRATIONS = path.join(ROOT, "packages/db/drizzle");
 const REAPPLY = path.join(ROOT, "scripts/recovery-reapply.mjs");
 const DRILL = path.join(ROOT, "scripts/recovery-drill.mjs");
 const run = promisify(execFile);
@@ -26,16 +28,6 @@ const INCIDENT = Date.parse("2026-12-11T12:00:00.000Z");
 const AFTER_INCIDENT = Date.parse("2026-12-11T13:00:00.000Z");
 const WINDOW = Object.freeze({ restorePointMs: RESTORE_POINT, incidentMs: INCIDENT });
 const iso = (epochMs) => new Date(epochMs).toISOString();
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  for (const file of (await readdir(MIGRATIONS)).filter((entry) => entry.endsWith(".sql")).sort()) {
-    for (const part of (await readFile(path.join(MIGRATIONS, file), "utf8")).split("--> statement-breakpoint")) {
-      if (part.trim()) database.exec(part);
-    }
-  }
-  return database;
-}
 
 async function scratch(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "recovery-reapply-"));
@@ -100,12 +92,15 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "role-downgraded": 1,
     "share-revoked": 1,
     "retention-shortened": 1,
+    "retention-shortening-cancelled": 0,
     "consent-withdrawn": 1,
     "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
+    "ai-key-changed": 2,
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
+    "cost-stop-lowered": 1,
     "quota-grant-revoked": 1,
     "two-factor-enabled": 1,
   });
@@ -134,6 +129,52 @@ test("a shortening already pending at the restore point is left to the app inste
   const plan = planReapply(before, restored, WINDOW);
   assert.equal(summarize(plan).actions["retention-shortened"], 0);
   assert.ok(!visibleShares(restored, IN_WINDOW).includes(DRILL_IDS.oldShare));
+});
+
+const SHORTENING_EFFECTIVE_AT = iso(RESTORE_POINT + 60_000);
+const updatePolicy = (days, pendingDays, effectiveAt, requestedAtMs) => sql`UPDATE organization_retention_policies SET conversation_days = ${days}, pending_days = ${pendingDays}, pending_effective_at = ${effectiveAt}, pending_requested_at = ${pendingDays === null ? null : iso(requestedAtMs)}, pending_requested_by_user_id = ${pendingDays === null ? null : DRILL_IDS.owner}, version = version + 1, updated_at = ${iso(requestedAtMs)} WHERE organization_id = ${DRILL_IDS.organization}`;
+const scheduledShortening = updatePolicy(365, 30, SHORTENING_EFFECTIVE_AT, SEEDED + 1);
+const cancelShortening = (atMs) => [
+  insertSql("audit_logs", { id: "audit-retention-cancelled", organization_id: DRILL_IDS.organization, actor_user_id: DRILL_IDS.owner, action: "retention.change_cancelled", target_type: "organization_retention_policy", target_id: DRILL_IDS.organization, result: JSON.stringify({ from_days: 365, to_days: 30, effective_at: SHORTENING_EFFECTIVE_AT }), created_at_ms: atMs }),
+  updatePolicy(365, null, null, atMs),
+];
+const policyOf = (database) => ({ ...value(database, "SELECT conversation_days, pending_days, pending_requested_at FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) });
+const retentionRules = (items) => ["retention-shortening-cancelled", "retention-shortened"].map((rule) => items.filter((item) => item.rule === rule).length);
+
+test("a shortening cancelled in the window stays cancelled, so the hourly purge does not delete what the garden kept", async (t) => {
+  const { before, restored } = await drill(t, { beforeRestorePoint: [scheduledShortening], inWindow: cancelShortening(IN_WINDOW) });
+  assert.equal(policyOf(restored).pending_days, 30);
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(retentionRules(plan.actions), [1, 0]);
+  apply(restored, plan.actions);
+  assert.deepEqual(policyOf(restored), { conversation_days: 365, pending_days: null, pending_requested_at: null });
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id = 'audit-retention-cancelled'").count, 1);
+  assert.deepEqual(retentionRules(planReapply(before, restored, WINDOW).actions), [0, 0]);
+});
+
+test("a cancelled shortening is cancelled again even when another one was requested later, inside or after the window", async (t) => {
+  for (const { days, requestedAt, late } of [{ days: 90, requestedAt: IN_WINDOW + 1, late: false }, { days: 30, requestedAt: AFTER_INCIDENT, late: true }, { days: 730, requestedAt: AFTER_INCIDENT, late: true }]) {
+    const { before, restored } = await drill(t, {
+      beforeRestorePoint: [scheduledShortening],
+      inWindow: [...cancelShortening(IN_WINDOW), updatePolicy(365, days, iso(INCIDENT + 7 * 86_400_000), requestedAt)],
+    });
+    const plan = planReapply(before, restored, WINDOW);
+    assert.deepEqual([retentionRules(plan.actions), retentionRules(plan.afterIncident)], late ? [[1, 0], [0, days < 365 ? 1 : 0]] : [[1, 1], [0, 0]]);
+    apply(restored, plan.actions);
+    assert.equal(policyOf(restored).pending_days, late ? null : days);
+    apply(restored, plan.afterIncident);
+    assert.equal(policyOf(restored).pending_days, days < 365 ? days : null);
+  }
+});
+
+test("a shortening cancelled after the incident goes to review, and one that is still scheduled is left alone", async (t) => {
+  const late = await drill(t, { beforeRestorePoint: [scheduledShortening], inWindow: cancelShortening(AFTER_INCIDENT) });
+  const reviewed = planReapply(late.before, late.restored, WINDOW);
+  assert.deepEqual([retentionRules(reviewed.actions), retentionRules(reviewed.afterIncident)], [[0, 0], [1, 0]]);
+
+  const unchanged = await drill(t, { beforeRestorePoint: [scheduledShortening], inWindow: [updatePolicy(365, 30, SHORTENING_EFFECTIVE_AT, SEEDED + 1)] });
+  const untouched = planReapply(unchanged.before, unchanged.restored, WINDOW);
+  assert.deepEqual([untouched.actions, untouched.afterIncident, untouched.manual].map(retentionRules), [[0, 0], [0, 0], [0, 0]]);
 });
 
 test("a due shortening in the restored D1 is never overwritten by a later one; the later one goes to review", async (t) => {
@@ -219,6 +260,65 @@ test("a quality-improvement consent withdrawn in the window also drops the provi
   apply(restored, planReapply(before, restored, WINDOW).actions);
   assert.deepEqual({ ...value(restored, "SELECT snapshot_content, snapshot_expires_at_ms FROM feedback_submissions WHERE consent_id = ?", consentId) }, { snapshot_content: null, snapshot_expires_at_ms: null });
   assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = ?", consentId).withdrawn_at_ms, IN_WINDOW);
+});
+
+test("only AI keys whose row and status match the copy before the incident survive a restore, whenever they changed", async (t) => {
+  const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
+  const key = (id, organizationId, overrides = {}) => insertSql("organization_ai_credentials", {
+    id, organization_id: organizationId, provider: "anthropic", ciphertext: "recoverytestciphertext00", iv: "recoverytestiv00", key_version: 1,
+    status: "usable", state_version: 1, registered_at_ms: SEEDED, confirmed_at_ms: SEEDED, ...overrides,
+  });
+  const gardens = ["kept", "reencrypted", "replaced", "recovered", "late"].map((name) => `recovery-test-${name}`);
+  const [kept, reencrypted, replaced, recovered, late] = gardens;
+  const stopped = { status: "needs_check", last_failure_kind: "key_rejected", last_failure_at_ms: SEEDED };
+  const beforeRestorePoint = [
+    ...gardens.map(garden),
+    key("key-kept", kept), key("key-reencrypted", reencrypted), key("key-old", replaced), key("key-recovered", recovered, stopped), key("key-late", late),
+  ];
+  const inWindow = [
+    sql`UPDATE organization_ai_credentials SET key_version = 2, ciphertext = 'recoverytestciphertext02' WHERE id = 'key-reencrypted'`,
+    sql`DELETE FROM organization_ai_credentials WHERE id = 'key-old'`,
+    key("key-new", replaced),
+    sql`UPDATE organization_ai_credentials SET status = 'usable', state_version = 2 WHERE id = 'key-recovered'`,
+    sql`DELETE FROM organization_ai_credentials WHERE id = 'key-late'`,
+  ];
+  const audit = (id, organizationId, provider = "anthropic") => insertSql("audit_logs", {
+    id, organization_id: organizationId, action: "ai_key.deleted", target_type: "organization_ai_credential", target_id: "key", result: JSON.stringify({ provider }), created_at_ms: IN_WINDOW,
+  });
+  inWindow.push(audit("audit-replaced", replaced), audit("audit-late", late), audit("audit-kept", kept), audit("audit-other-provider", late, "google"));
+  const { before, restored } = await drill(t, { beforeRestorePoint, inWindow });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.ok(plan.actions.filter((item) => item.rule === "ai-key-changed").every((item) => !item.statements.join().includes("ciphertext")));
+  apply(restored, plan.actions);
+  assert.deepEqual(rowsOf(restored, "SELECT id FROM organization_ai_credentials ORDER BY id").map((entry) => entry.id), ["key-kept", "key-reencrypted"]);
+  assert.deepEqual(rowsOf(restored, "SELECT id FROM audit_logs WHERE action = 'ai_key.deleted' ORDER BY id").map((entry) => entry.id), ["audit-late", "audit-replaced"]);
+});
+
+test("only a lowered stop line is reapplied, with a version newer than the restored one", async (t) => {
+  const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
+  const lines = (id, stopJpy, version, atMs) => insertSql("organization_cost_lines", { organization_id: id, warning_jpy: 1, stop_jpy: stopJpy, version, updated_at_ms: atMs });
+  const change = (id, stopJpy) => sql`UPDATE organization_cost_lines SET stop_jpy = ${stopJpy}, version = 2, updated_at_ms = ${IN_WINDOW} WHERE organization_id = ${id}`;
+  const beforeRestorePoint = [...["lowered", "lowered-behind", "raised", "lowered-from-default", "raised-from-default"].map(garden), lines("lowered", 5_000, 1, SEEDED), lines("lowered-behind", 5_000, 7, SEEDED), lines("raised", 5_000, 1, SEEDED)];
+  const inWindow = [change("lowered", 4_000), change("lowered-behind", 4_500), change("raised", 6_000), lines("lowered-from-default", 2_999, 1, IN_WINDOW), lines("raised-from-default", 3_001, 1, IN_WINDOW)];
+  const { before, restored } = await drill(t, { beforeRestorePoint, inWindow });
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual(rowsOf(restored, `SELECT organization_id, stop_jpy, version FROM organization_cost_lines WHERE organization_id <> '${DRILL_IDS.organization}' ORDER BY organization_id`).map((entry) => ({ ...entry })), [
+    { organization_id: "lowered", stop_jpy: 4_000, version: 2 },
+    { organization_id: "lowered-behind", stop_jpy: 4_500, version: 8 },
+    { organization_id: "lowered-from-default", stop_jpy: 2_999, version: 1 },
+    { organization_id: "raised", stop_jpy: 5_000, version: 1 },
+  ]);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id = ?", DRILL_IDS.costLinesAudit).count, 1);
+});
+
+test("the default stop line used for the reapply is the one the app uses", () => {
+  assert.equal(DEFAULT_STOP_JPY, DEFAULT_COST_LINES.stop_jpy);
+});
+
+test("a restore to before a migration names the missing table instead of planning without it", async (t) => {
+  const { before, restored } = await drill(t);
+  restored.exec("DROP TABLE organization_ai_credentials");
+  assert.throws(() => planReapply(before, restored, WINDOW), /戻した D1 に無い表がある: organization_ai_credentials。戻した D1 に未適用の migration を当ててから/u);
 });
 
 test("two-factor rows left half-enabled in the restored D1 are replaced by the confirmed ones", async (t) => {
@@ -382,4 +482,19 @@ test("the drill cleanup leaves every table empty", async () => {
   database.exec((await run(process.execPath, [DRILL, "cleanup"])).stdout);
   const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((entry) => entry.name);
   assert.deepEqual(tables.filter((table) => database.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count !== 0), []);
+});
+
+test("SQL の写しは読み取りの既定の上限（64 MiB）を超えても読み、壊れた SQL は読めない入力にする", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "reapply-large-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const large = path.join(directory, "large.sql");
+  await writeFile(large, `-- ${"x".repeat(DEFAULT_MAX_BYTES)}\nCREATE TABLE kept (id INTEGER);\n`);
+  const database = openSnapshot(large, "--snapshot");
+  t.after(() => database.close());
+  assert.deepEqual(database.prepare("SELECT name FROM sqlite_schema").all().map(({ name }) => name), ["kept"]);
+  const broken = path.join(directory, "broken.sql");
+  await writeFile(broken, "CREATE TABL broken;\n");
+  assert.throws(() => openSnapshot(broken, "--snapshot"), /^CliInputError: 入力を読めない: .*broken\.sql（--snapshot）: SQL として読めない（SQLite: SQL logic error）$/u);
+  await writeFile(broken, "CREATE TABLE a (b TEXT);\nINSERT INTO a VALUES ('途中で切れた本文");
+  assert.throws(() => openSnapshot(broken, "--snapshot"), (error) => error.message.endsWith("（--snapshot）: SQL として読めない（SQLite: SQL logic error）"));
 });

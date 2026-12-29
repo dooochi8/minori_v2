@@ -16,6 +16,10 @@ function runningAnimations(locator) {
   return locator.evaluate((element) => element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSAnimation && animation.playState === "running").map((animation) => animation.animationName));
 }
 
+function finiteAnimations(locator) {
+  return locator.evaluateHandle((element) => element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect.getComputedTiming().endTime)));
+}
+
 function tokenSeconds(page, token) {
   return page.evaluate((name) => `${Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue(name), 10) / 1000}s`, token);
 }
@@ -25,8 +29,8 @@ async function captureMidway({ cdp, step }, trigger, locator, expectedName, labe
   try {
     await trigger();
     await locator.waitFor({ timeout: 60_000 });
-    const names = await locator.evaluate((element, ratio) => {
-      const animations = element.getAnimations({ subtree: true });
+    const entrance = await finiteAnimations(locator);
+    const names = await entrance.evaluate((animations, ratio) => {
       for (const animation of animations) {
         animation.pause();
         const { delay, duration } = animation.effect.getTiming();
@@ -35,8 +39,8 @@ async function captureMidway({ cdp, step }, trigger, locator, expectedName, labe
       return animations.map((animation) => animation.animationName);
     }, MIDWAY);
     await step(label, { screen });
-    await locator.evaluate((element) => {
-      for (const animation of element.getAnimations({ subtree: true })) animation.finish();
+    await entrance.evaluate((animations) => {
+      for (const animation of animations) animation.finish();
     });
     return names.includes(expectedName);
   } finally {

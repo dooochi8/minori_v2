@@ -6,8 +6,10 @@ register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { ComposeLeaveDialog } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
 const { imageLeaveDialogCopy } = await import("../apps/client/dist/types/app/image-generation/copy.js");
-const { gekiLeaveDialogCopy } = await import("../apps/client/dist/types/app/geki-compose/navigation-guard.js");
-const { seisakuLeaveDialogCopy } = await import("../apps/client/dist/types/app/seisaku-compose/navigation-guard.js");
+const { gekiLeaveDialogCopy } = await import("../apps/client/dist/types/app/geki-compose/leave-copy.js");
+const { textLeaveDialogCopy } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
+const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
+const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-compose/definition.js");
 const { yourokuLeaveDialogCopy } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
 const { mailLeaveDialogCopy } = await import("../apps/client/dist/types/app/mail-compose/navigation-guard.js");
 
@@ -41,10 +43,19 @@ const dialogs = [
   },
   {
     name: "製作レシピ",
-    copy: seisakuLeaveDialogCopy,
+    copy: textLeaveDialogCopy(seisakuCompose),
     prefix: "seisaku",
     lead: EDITOR_LEAD,
     discarded: "入力した素材・年齢・季節と未保存の編集",
+    after: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
+    lockedNotice: "保存・復元などの操作が終わってから移動できます。",
+  },
+  {
+    name: "モンテ流言葉変換",
+    copy: textLeaveDialogCopy(kotobaCompose),
+    prefix: "kotoba",
+    lead: EDITOR_LEAD,
+    discarded: "入力した言葉や状況・年齢と未保存の編集",
     after: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
     lockedNotice: "保存・復元などの操作が終わってから移動できます。",
   },

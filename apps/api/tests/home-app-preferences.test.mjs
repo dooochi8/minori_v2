@@ -6,6 +6,7 @@ import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -66,7 +67,7 @@ async function createFixture(t) {
 
 let keySequence = 0;
 function request(path, { body, cookie, method = body === undefined ? "GET" : "POST", requestOrigin = origin, idempotencyKey } = {}) {
-  const headers = new Headers({ origin: requestOrigin });
+  const headers = new Headers({ origin: requestOrigin, "cf-connecting-ip": nextSourceAddress() });
   if (body !== undefined) headers.set("content-type", "application/json");
   if (cookie) headers.set("cookie", cookie);
   if (method !== "GET" && path.startsWith("/api/v1/")) {

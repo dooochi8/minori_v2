@@ -13,6 +13,7 @@ import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { createR2FileUploadDependencies } from "../dist/transport/files/upload-dependencies.js";
 import { verifySyntheticPut } from "./helpers/files-synthetic-s3.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const password = "local-only-service-integration-password";
@@ -56,7 +57,7 @@ async function createFixture(t, serviceOptions = {}) {
     FILES: bucket,
   };
   async function call(path, { method, body, cookie, requestOrigin = origin, headers: extraHeaders = {}, rawBody } = {}) {
-    const headers = new Headers(extraHeaders);
+    const headers = new Headers({ "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
     if (requestOrigin !== null) headers.set("origin", requestOrigin);
     if (body !== undefined || rawBody !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
@@ -138,7 +139,9 @@ test("署名PUT接続は実Cookieから独立署名検査の合成PUT・確定�
   assert.equal(content.status, 200);
   assert.equal(content.headers.get("cache-control"), "no-store");
   assert.deepEqual(Buffer.from(await content.arrayBuffer()), uploadPng);
-  assert.notEqual((await fixture.call(signedUploadPath, options)).status, 201);
+  const replayed = await fixture.call(signedUploadPath, options);
+  assert.equal(replayed.status, 409);
+  assert.equal((await replayed.json()).code, "FILE_NOT_READY");
   await fixture.database.prepare("UPDATE membership_states SET status='suspended',version=version+1 WHERE user_id=?").bind(alice.userId).run();
   assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 403);
 });
@@ -613,6 +616,13 @@ test("実Cookieで接続したAI受付と署名アップロードは未設定時
     { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
     { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
     { id: "geki", name: "劇脚本メーカー", available: false, ui_type: "form" },
+    { id: "otayori", name: "お便り", available: false, ui_type: "form" },
+    { id: "denwa", name: "保護者電話対応", available: false, ui_type: "form" },
+    { id: "hiyari", name: "ヒヤリハット報告", available: false, ui_type: "form" },
+    { id: "asobi", name: "保育あそび提案", available: false, ui_type: "form" },
+    { id: "hattatsu", name: "発達特性サポート", available: false, ui_type: "form" },
+    { id: "ehon", name: "絵本ソムリエ", available: false, ui_type: "form" },
+    { id: "kotoba", name: "モンテ流言葉変換", available: false, ui_type: "form" },
   ]);
   await fixture.database.prepare("DELETE FROM user_account_states WHERE user_id = ?").bind(alice.userId).run();
   for (const [path, body] of requests) {

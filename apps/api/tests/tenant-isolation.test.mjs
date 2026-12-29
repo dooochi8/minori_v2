@@ -7,8 +7,10 @@ import { CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS as consents, publishFea
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { INVITATION_RESEND_INTERVAL_MS } from "../dist/domain/tenancy/invitation-service.js";
+import { providerReplies, randomEncryptionKey } from "./helpers/ai-keys-fixture.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const apiPrefix = "/api/v1";
@@ -36,17 +38,19 @@ const mailAcceptance = {
 };
 
 const wildcardRouteCounts = new Map([
+  ["ALL /api/*", 3],
   ["ALL /api/v1/*", 2],
   ["ALL /api/auth/*", 1],
   ["ALL /api/auth/organization/*", 1],
 ]);
 
 const exemptRoutes = new Map([
-  ["ALL /api/*", "送信元の判定（Bearer は iOS の印つきの要求だけ。園に結び付かない入口の拒否で、個々のルートは表で試す）"],
+  ["ALL /api/*", "復旧作業中に全体を止める前処理、iOS の Native HTTP Bridge の送信元の判定（Bearer は iOS の印つきの要求だけ。native-bridge-auth.test.mjs で試す）、iOS の版の下限の前処理（どれも園に結び付かない。maintenance-mode.test.mjs・ios-release-gate.test.mjs で試し、数は wildcardRouteCounts で固定。メンテナンスが先に返る順は ios-release-gate.test.mjs の復旧作業中の試験が守る）"],
   ["ALL /api/v1/*", "同意の確認と文書 API の前処理（個々のルートは表で試す。数は wildcardRouteCounts で固定）"],
   ["ALL /api/auth/*", "Better Auth の残りの入口。いまは使えない応答だけを返す"],
   ["ALL /api/auth/organization/*", "Better Auth の園 API の入口は閉じている（主試験で 404 と園B の値が出ないことを確かめる）"],
   ["GET /api/health", "園に結び付かない死活確認"],
+  ["POST /api/v1/client-errors", "園に結び付かない、画面のエラーの日ごとの件数（HIRANO-786）。利用者は送信回数の上限のための鍵つき HMAC でだけ数える（HIRANO-792）"],
   ["POST /api/auth/sign-up/email", "園に属する前の本人の登録"],
   ["POST /api/auth/send-verification-email", "本人のメール確認"],
   ["POST /api/auth/verify-email", "本人のメール確認"],
@@ -70,6 +74,8 @@ const exemptRoutes = new Map([
   ["POST /api/v1/consents", "本人の同意を記録する"],
   ["GET /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを返す。園に結び付かない（他人の設定を読めないことは home-app-preferences.test.mjs で試す）"],
   ["PUT /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを書き換える。園に結び付かない（他人の設定を書けないことは home-app-preferences.test.mjs で試す）"],
+  ["PUT /api/v1/ops/chat-run-trials/:trialId", "園に結び付かない、開発環境の運営者だけの試し（HIRANO-872）。運営者以外と本番には 404（chat-run-trial.test.mjs で試す）"],
+  ["GET /api/v1/ops/chat-run-trials/:trialId/partial", "園に結び付かない、開発環境の運営者が自分で始めた試しだけを返す（chat-run-trial.test.mjs で試す）"],
   ["GET /api/v1/features", "園に結び付かない公開の機能一覧"],
   ["GET /api/v1/ops/overview", "運営者表の本人だけが読む運営画面。園の owner・admin・一般には 404（ops-overview.test.mjs と T-LOG-01 で試す）"],
   ["GET /api/v1/organization-applications", "本人の園の新設申請だけを返す。園に結び付かない（organization-applications.test.mjs で試す）"],
@@ -113,6 +119,10 @@ const tenantRoutes = [
     request: () => ({ path: `/organizations/${gardenB}/retention-policy` }),
   },
   {
+    route: "GET /api/v1/organizations/:organizationId/ai-keys", actor: "owner", expect: "denied",
+    request: () => ({ path: `/organizations/${gardenB}/ai-keys` }),
+  },
+  {
     route: "GET /api/v1/organizations/:organizationId/shared-artifacts", actor: "owner", expect: "denied", organizationByHeader: true,
     request: () => ({ path: `/organizations/${gardenB}/shared-artifacts` }),
   },
@@ -151,6 +161,18 @@ const tenantRoutes = [
   {
     route: "POST /api/v1/organizations/:organizationId/retention-policy/preview", actor: "owner", expect: "denied",
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/retention-policy/preview`, key, body: { data_type: "conversation", days: 30 } }),
+  },
+  {
+    route: "PUT /api/v1/organizations/:organizationId/cost-lines", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/organizations/${gardenB}/cost-lines`, method: "PUT", body: { warning_jpy: 500, stop_jpy: 2_000, expected_version: resources.costLinesVersion } }),
+  },
+  {
+    route: "PUT /api/v1/organizations/:organizationId/ai-keys/:provider", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic`, method: "PUT", body: { password: resources.actorPassword, api_key: "synthetic-replacement-key", expected_credential_id: resources.aiKeyId } }),
+  },
+  {
+    route: "POST /api/v1/organizations/:organizationId/ai-keys/:provider/recheck", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic/recheck`, body: { expected_credential_id: resources.aiKeyId } }),
   },
   {
     route: "PATCH /api/v1/organizations/:organizationId/retention-policy", actor: "owner", expect: "denied",
@@ -245,6 +267,10 @@ const tenantRoutes = [
     request: (resources, key) => ({ path: `/invitations/${resources.resendInvitationId}`, key }),
   },
   {
+    route: "POST /api/v1/organizations/:organizationId/ai-keys/:provider/deletion", actor: "owner", expect: "denied", consumesSharedResource: true,
+    request: (resources) => ({ path: `/organizations/${gardenB}/ai-keys/anthropic/deletion`, body: { password: resources.actorPassword, expected_credential_id: resources.aiKeyId } }),
+  },
+  {
     route: "DELETE /api/v1/organizations/:organizationId/members/:membershipId", actor: "owner", expect: "denied", consumesSharedResource: true,
     request: (resources, key) => ({ path: `/organizations/${gardenB}/members/${resources.memberMembershipId}`, body: { operationId: `operation-${key}` } }),
   },
@@ -316,6 +342,7 @@ async function createFixture(t, extendApp) {
       featureManifest: publishFeatures(["mail"]),
       aiAcceptance: { features: { mail: mailAcceptance } },
       invitations: { deliverInvitation: async (delivery) => invitationDeliveries.push(delivery) },
+      aiKeys: { fetchProvider: async () => providerReplies.anthropicConfirmed() },
     },
   );
   extendApp?.(app);
@@ -326,10 +353,12 @@ async function createFixture(t, extendApp) {
     AUTH_TRUSTED_ORIGIN: "http://localhost:5173",
     DB: database,
     FILES: bucket,
+    AI_KEY_ENCRYPTION_KEY_V1: randomEncryptionKey(),
     ...syntheticR2Bindings,
   };
+  const password = `tenant-isolation-password-${crypto.randomUUID()}`;
   async function call(path, { method, body, cookie, key, headers: extraHeaders = {} } = {}) {
-    const headers = new Headers(extraHeaders);
+    const headers = new Headers({ "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
     headers.set("origin", origin);
     if (body !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
@@ -341,7 +370,6 @@ async function createFixture(t, extendApp) {
     }), undefined, bindings);
   }
   async function register(email, name) {
-    const password = `tenant-isolation-password-${crypto.randomUUID()}`;
     assert.equal((await call("/api/auth/sign-up/email", { body: { name, email, password, consents } })).status, 202);
     const token = new URL(verificationDeliveries.at(-1).verificationUrl).searchParams.get("token");
     assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
@@ -353,7 +381,7 @@ async function createFixture(t, extendApp) {
     await externalAiConsentStatement(database, user.id).run();
     return { userId: user.id, cookie, email, name };
   }
-  return { app, database, bucket, call, register, invitationDeliveries };
+  return { app, database, bucket, call, register, invitationDeliveries, password };
 }
 
 async function createGarden(database, organizationId, ownerUserId) {
@@ -473,13 +501,18 @@ async function seedGardens(fixture) {
     cookie: ownerB.cookie, key: "seed-export-create-0001", body: { organization_id: gardenB, scope: "organization_management", format: "json" },
   }), 202, "園B の書き出し")).id;
 
+  const aiKeyId = (await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-keys/anthropic`, {
+    cookie: ownerB.cookie, method: "PUT",
+    body: { password: fixture.password, api_key: "synthetic-garden-b-key", expected_credential_id: null },
+  }), 200, "園B の API キー")).credential_id;
+
   const resources = {
-    ...base, ...documents, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
+    ...base, ...documents, aiKeyId, actorPassword: fixture.password, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
     resendInvitationId: resendInvitation.id, acceptInvitationId: acceptInvitation.id, acceptInvitationToken,
   };
   const gardenBValues = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
   const gardenBIds = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, fileId, pendingFileId, memberMembershipId,
-    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId];
+    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId, aiKeyId];
   return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, gardenBValues, gardenBIds };
 }
 
@@ -575,9 +608,12 @@ function formatProblems(problems) {
   return problems.map((problem) => `${problem.route}（${problem.call}、園ヘッダー ${problem.headerOrganization}、冪等キー ${problem.idempotencyKey ?? "なし"}）: ${reasons[problem.kind]}: ${problem.detail}`).join("\n");
 }
 
-async function currentDraftRevision(fixture, seed) {
+async function currentResources(fixture, seed) {
   const draft = await expectJson(await fixture.call(`${apiPrefix}/drafts/${seed.resources.draftId}`, { cookie: seed.actors.owner.cookie, headers: orgHeader(gardenB) }), 200, "園B の下書きの現在の版");
-  return { ...seed.resources, draftRevision: draft.revision };
+  const aiKeys = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-keys`, { cookie: seed.actors.owner.cookie }), 200, "園B の API キーの状態");
+  const aiKeyId = aiKeys.providers.find(({ provider }) => provider === "anthropic").credential_id;
+  const usage = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/usage`, { cookie: seed.actors.owner.cookie }), 200, "園B の月の額の今の版");
+  return { ...seed.resources, draftRevision: draft.revision, aiKeyId, costLinesVersion: usage.cost_lines.version };
 }
 
 async function control(fixture, seed, entry, resources, key) {
@@ -659,7 +695,7 @@ test("T-TENANT-01 園A の本人が園B の ID を差し込んでも、全ルー
 
   const leftProblems = [];
   for (const [index, entry] of routes.entries()) {
-    const resources = await currentDraftRevision(fixture, seed);
+    const resources = await currentResources(fixture, seed);
     leftProblems.push(...await attack(fixture, seed, entry, resources, seed.actorA.cookie, rowKey("attack-left-key", index)));
     if (JSON.stringify(entry.request(resources, "same")) !== JSON.stringify(entry.request(leaverOwned, "same"))) {
       leftProblems.push(...await attack(fixture, seed, entry, leaverOwned, seed.actorA.cookie, rowKey("attack-own-key", index)));

@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku"];
+export const screens = ["geki", "seisaku", "youroku", "kotoba"];
 
 const REJECTED_HEADING = "生成の依頼は受け付けられませんでした";
 
@@ -20,6 +20,11 @@ const screensUnderTest = [
     screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成",
     fill: COMPOSE_FILLS.youroku,
     kept: { label: /^今年のエピソード/u, value: "積み木で長い道を作り、隣の友達に通してよいと声をかけた。" },
+  },
+  {
+    screen: "kotoba", path: "/ai/kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成",
+    fill: COMPOSE_FILLS.kotoba,
+    kept: { label: /^言いたくなった言葉や困っている状況/u, value: "早く靴をはいて！" },
   },
 ];
 

@@ -1,0 +1,16 @@
+import type { TextDraftByFeature, TextFeatureId } from "@minori/contracts";
+
+import { GEKI_FEATURE } from "./geki-run.js";
+import { KOTOBA_FEATURE } from "./kotoba-run.js";
+import { MAIL_FEATURE } from "./mail-run.js";
+import { SEISAKU_FEATURE } from "./seisaku-run.js";
+import type { TextFeature } from "./text-run.js";
+import { YOUROKU_FEATURE } from "./youroku-run.js";
+
+export const TEXT_FEATURES: { readonly [Id in TextFeatureId]: TextFeature<TextDraftByFeature[Id]> } = {
+  mail: MAIL_FEATURE,
+  seisaku: SEISAKU_FEATURE,
+  youroku: YOUROKU_FEATURE,
+  geki: GEKI_FEATURE,
+  kotoba: KOTOBA_FEATURE,
+};

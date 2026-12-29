@@ -11,7 +11,7 @@ App Store への申請（G4）で App Store Connect に入れる掲載情報の�
 
 ### 申告する項目（案）
 
-Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・isbot・Hono・Better Auth・aws4fetch・Capacitor だけ）。
+Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・madeofjelly・isbot・Hono・Better Auth・aws4fetch・Capacitor だけ）。
 
 | Apple の種類 | 集めるもの | コードの根拠 | 目的 | 結び付く | 追跡 |
 |---|---|---|---|---|---|
@@ -29,19 +29,21 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 | 項目 | 理由 | 根拠 |
 |---|---|---|
 | Location（Precise・Coarse） | 端末の位置を取らない。園の申し込みの都道府県は園の所在地で、利用者の位置ではない | `Info.plist` に位置の説明文がない、`organization_applications.prefecture` |
-| Contacts・Health・Financial・Sensitive Info・Purchases | 扱わない。課金もない（規約 第10条） | 依存と `schema.ts` の表の一覧 |
+| Contacts・Health・Financial・Sensitive Info・Purchases | 扱わない。アプリ内の課金はない。AI の料金は園が事業者へ直接払う（規約 第10条・第11条） | 依存と `schema.ts` の表の一覧 |
 | Audio Data | 録音しない。同意の種類に `recording` はあるが、録音の機能はない | `schema.ts` の `consent_records_purpose`、`Info.plist` にマイクの説明文がない |
 | Device ID | 広告 ID も端末固有の ID も取らない。ATT も使わない | `PrivacyInfo.xcprivacy` の `NSPrivacyTracking` が false |
 | Search History・Browsing History | 履歴の絞り込みの条件は要求のたびにクエリで送るだけで、保存しない（Worker のログもクエリ文字列を伏せる）。アプリの外の閲覧は見ない | `apps/client/app/ai-results/model.ts`、`apps/api/wrangler.production.jsonc` の `redact_query_string` |
-| Crash Data・Performance Data | 端末からクラッシュや性能の記録を送らない（解析 SDK がない） | 依存の一覧 |
+| Crash Data・Performance Data | 解析 SDK はない。性能の記録は送らない。画面の予期しない例外は、種類と画面名の日ごとの件数だけを自社の API へ送る（文面・URL・利用者は送らず、件数は利用者に結び付けない。HIRANO-786。送信回数の上限のため、利用者ごとの鍵つき HMAC と今の時間帯の回数だけを持つ。HIRANO-792）。申告するかは下の4で決める | 依存の一覧、`packages/contracts/src/client-errors.ts`、`schema.ts` の `client_error_counts` |
 | Customer Support | 問い合わせはアプリの外のメールで受ける。アプリの中で問い合わせ本文を集めない | `apps/client/app/support/contact.ts` |
+| 園の AI の API キー | AI 事業者へ接続するための資格情報で、Apple の種類に当たらない（パスワードと同じ扱い）。登録操作の回数制限のために、ハッシュと回数も持つ | `schema.ts` の `organization_ai_credentials`・`ai_key_attempt_limits` |
 | 2段階認証の秘密鍵・使用済みコード | 本人確認のための仕組みで、Apple の種類に当たらない（パスワードと同じ扱い） | `auth-schema.generated.ts` の `two_factor`、`schema.ts` の `two_factor_used_codes` |
 
 ### 本人の判断が要る点
 
 1. **受信したメールの本文（Emails or Text Messages）**：メール返信は、保護者から届いたメールの本文を「受信したメール」に貼り付けて AI へ送り、`ai_run_inputs.input_json` に保持期間（既定365日）のあいだ残す（`packages/contracts/src/mail-reply.ts` の `originalEmail`）。Apple の Emails or Text Messages は「件名・差出人・宛先・本文を含む」と定義している。今は Other User Content に含めているが、**Emails or Text Messages を足すほうが安全**と考える（足しても追跡ではないので、ラベルに「追跡に使うデータ」は出ない）。足すなら manifest も同じ PR で直す。
-2. **IP アドレスと User-Agent**：Better Auth は Session に `ip_address` と `user_agent` を保存する（`auth-schema.generated.ts` の `session`）。User-Agent はヘッダーがあれば必ず入る。IP は既定で `x-forwarded-for` から取る（Better Auth 1.7.5 の `getIP`）ので、本番の Worker でこのヘッダーが来て値が入っているかは未確認。本番の D1 で `SELECT COUNT(*), COUNT(ip_address), COUNT(user_agent) FROM session;` を読めば分かる。別に、登録の回数制限はメールアドレスと `cf-connecting-ip` のハッシュを15分の枠で3つ分持つ（`apps/api/src/auth-rate-limit.ts`、`auth_rate_limit_counters`）。Apple に IP の種類はなく、[TestFlight の外部配布](testflight-external.md) は「位置の推定にも使わないので申告しない」と決めている。**この判断を続けるなら申告は不要**。値が入っていて扱いを明確にしたいなら、Better Auth の `advanced.ipAddress.disableIpTracking` で止める案がある（Better Auth 自身の回数制限が IP を使えなくなるので、別イシューで影響を調べる）。
-3. **Worker のログ**：`apps/api/wrangler.production.jsonc` は `observability` を有効（全件、クエリ文字列は伏せる）にしていて、Cloudflare が要求の URL・状態・`console` の出力を一定期間残す。アプリの `console` には園の ID・ジョブの ID・失敗の種類とエラーの文面を書く（`apps/api/src/index.ts`、`apps/api/src/resend-email.ts`、`apps/api/src/transport/retention/scheduled.ts`、`apps/api/src/domain/retention/conversation-retention.ts` の `describeFailure` は `Error` の名前と文面をそのまま書く）。捕まえていない例外の内容も Cloudflare が残す。障害対応のための記録で、エラーの文面に何が入るかをコードで絞っていないので、**Diagnostics › Other Diagnostic Data（App Functionality、結び付く）として申告するのを勧める**。申告しない案は、利用者に結び付けて使わないことを理由にする。
+2. **IP アドレスと User-Agent**：Better Auth は Session に `user_agent` を保存する（`auth-schema.generated.ts` の `session`）。`ip_address` の列もあるが、新しい Session では常に空にする（`apps/api/src/auth.ts`、HIRANO-817）。それより前に作った Session には、`x-forwarded-for` の値が残っている場合がある（本番の D1 では未確認。`SELECT COUNT(*) FROM session WHERE ip_address <> '';` で分かる。Session は作成から30日で使えなくなるが、行は自動では消えない）。別に、登録の回数制限はメールアドレスと `cf-connecting-ip` のハッシュを15分の枠で3つ分持つ（`apps/api/src/auth-rate-limit.ts`、`auth_rate_limit_counters`）。Apple に IP の種類はなく、[TestFlight の外部配布](testflight-external.md) は「位置の推定にも使わないので申告しない」と決めている。**この判断を続けるなら申告は不要**。
+3. **Worker のログ**：`apps/api/wrangler.production.jsonc` は `observability` を有効（全件、クエリ文字列は伏せる）にしていて、Cloudflare が要求の URL・状態・`console` の出力を一定期間残す。アプリの `console` には園の ID・ジョブの ID・失敗の種類とエラーの文面を書く（`apps/api/src/index.ts`、`apps/api/src/resend-email.ts`、`apps/api/src/transport/retention/scheduled.ts`、`apps/api/src/platform/failure.ts` の `describeError` と、それを使う `apps/api/src/domain/retention/conversation-retention.ts` の `describeFailure` は `Error` の名前と文面をそのまま書く。定期処理と `/api/health` の失敗の行もこれを使う）。捕まえていない例外の内容も Cloudflare が残す。障害対応のための記録で、エラーの文面に何が入るかをコードで絞っていないので、**Diagnostics › Other Diagnostic Data（App Functionality、結び付く）として申告するのを勧める**。申告しない案は、利用者に結び付けて使わないことを理由にする。
+4. **画面の予期しない例外の件数（HIRANO-786）**：ログイン中の画面で起きた例外の種類（`TypeError` など）と画面名を、日ごとの件数として API へ送る（`client_error_counts`）。文面・URL・利用者・園は送らず、件数は利用者に結び付けない。送信回数の上限（1時間30回、HIRANO-792）のために利用者ごとの鍵つき HMAC と今の時間帯の回数を持つ（前の時間帯の回数は上書きか毎時の消去で消えるが、D1 の Time Travel の7日には残る）。件数とは結び付かず、登録の回数制限（2 の `auth_rate_limit_counters`）と同じ扱いなので申告の判断は変わらないと考える（本人の確認待ち）。Apple の Crash Data は「クラッシュのログ」を指すので、件数だけなら当たらないとも読めるが、**3 の判断と合わせて Diagnostics（Crash Data または Other Diagnostic Data、結び付けない・App Functionality）に足すのを勧める**。決まるまで申告は変えない。
 
 ### プライバシーポリシーとの照合
 
@@ -49,10 +51,11 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 
 | ポリシーの箇所 | 書いてあること | コードの実際 |
 |---|---|---|
-| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-18 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic` と `gemini`（画像だけ）で、どちらも開発環境だけ。本番で動く Provider は1つもなく、Claude につなぐ Provider もない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
-| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は値が入っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
+| 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-28 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic`・`gemini`（画像だけ）・`claude`（文章だけ）で、どれも開発環境だけ。本番で動く Provider は1つもない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
+| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は HIRANO-817 より前の Session に値が残っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、API キーの操作の回数制限のための利用者・園ごとのハッシュと回数（`ai_key_attempt_limits`）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
 | 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
-| 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。ただし Session には IP が入りうるので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
+| 4. 外部の事業者に送る情報（契約者） | AI 事業者と契約するのは園で、運営者は園のキーで送る。Google へは、契約者が見る利用の記録に、入力と生成物を保存しない指定を付ける（HIRANO-815） | キーは園ごとに持ち、別の園や運営者のキーへ切り替えない（`apps/api/src/domain/ai-keys/run-key.ts`）。Gemini には `store: false` を付ける（`apps/api/src/domain/ai/gemini-generate-content.ts`）。Claude への要求には同じ指定がない。事業者の画面で実際に見えないことは、HIRANO-610 で実 API を使うときに確かめる |
+| 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。Session にも新しい IP は入らない（HIRANO-817）が、登録の回数制限は送信元 IP のハッシュを持つので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
 
 食い違いのない点：名前・メールアドレス・園の申し込みの項目、共有の範囲、保持期間の既定365日（`packages/contracts/src/retention.ts`）、Resend でのメール送信、端末の未送信の入力。
 
@@ -64,7 +67,7 @@ App Store Connect の年齢区分は2025年の新しい質問票（4+・9+・13+
 |---|---|---|---|
 | In-App Controls | Parental Controls | なし | 保護者向けの管理機能はない |
 | In-App Controls | Age Assurance | なし | 年齢を確かめる仕組みはない。規約 第3条は18歳以上の園の職員に限っている |
-| Capabilities | Unrestricted Web Access | なし | アプリは自分の画面だけを開く。外部のページへのリンクはメール（`mailto:`）だけ |
+| Capabilities | Unrestricted Web Access | なし | アプリは自分の画面だけを開く。外部へのリンクはメール（`mailto:`）だけで、自由にページを開く機能はない。キーの登録欄にある事業者のページへのリンクは、アプリには出さない（HIRANO-831） |
 | Capabilities | User-Generated Content | なし（本人判断） | 共有は招待制の同じ園の職員の中だけで、不特定多数へ配らない（Apple の定義は「broad distribution」）。「あり」でも区分は4+のまま。ただし「あり」にすると、Guideline 1.2 の通報・ブロックの仕組みを審査で問われうる |
 | Capabilities | Messaging and Chat | なし | 利用者どうしの会話機能はない。「minori AI」（相談）は準備中で、人どうしの会話ではない |
 | Capabilities | Social Media・Shared Location・Advertising | なし | ない |
@@ -113,12 +116,13 @@ App Store Connect の年齢区分は2025年の新しい質問票（4+・9+・13+
 > ご注意
 > ・AI の下書きには誤りが含まれることがあります。使う前に必ず内容を確かめてください。
 > ・園の作成は申し込み制で、運営の承認のあとに使えるようになります。
+> ・AI の機能を使うには、園が AI の事業者（Anthropic・Google）と契約し、その API キーを登録する必要があります。AI の料金は、事業者から園に請求されます。
 
 ### 説明文（案B：短く）
 
-> 保護者へのメール返信、製作の案、ぬりえ・イラスト、指導要録の文案、劇の台本。保育の現場で毎日書くものを、AI の下書きから始められます。作ったものは編集・版の保存・園の中での共有ができます。園ごとの招待制で、共有していない入力と結果は本人だけが見られます。AI の下書きは、使う前に必ず内容を確かめてください。
+> 保護者へのメール返信、製作の案、ぬりえ・イラスト、指導要録の文案、劇の台本。保育の現場で毎日書くものを、AI の下書きから始められます。作ったものは編集・版の保存・園の中での共有ができます。園ごとの招待制で、共有していない入力と結果は本人だけが見られます。AI の機能を使うには、園が AI の事業者（Anthropic・Google）と契約し、その API キーを登録する必要があります。AI の下書きは、使う前に必ず内容を確かめてください。
 
-説明文は、申請する build で本番に実際に動く機能だけを書く（Guideline 2.3.1）。2026-12-18 時点では本番の AI Provider が決まっていない（HIRANO-610）ので、申請の前に機能の一覧を見直す。準備中の「minori AI」（相談）は書かない。
+説明文は、申請する build で本番に実際に動く機能だけを書く（Guideline 2.3.1）。2026-12-18 時点では本番の AI Provider が決まっていない（HIRANO-610）ので、申請の前に機能の一覧を見直す。準備中の「minori AI」（相談）は書かない。API キーの登録は Web だけで行い、アプリには登録欄を置かない（2026-12-28 本人決定、HIRANO-831）。
 
 ### そのほかの項目（案）
 
@@ -145,7 +149,7 @@ pnpm store:screenshots --device ipad-13   # 1端末だけ
 
 1. drive の run を合成モード（`launch --synthetic`）で起動する。開発用の D1・R2・秘密情報は使わない。
 2. 見本の利用者（見本 はな、`hana@example.com`）と園（ひだまり保育園）を作る。
-3. drive のシナリオ `app-store-screenshots`（`.agents/skills/verify/scenarios/app-store-screenshots.mjs`）を端末ごとに `--device` で回し、ホーム・メール返信の下書き・ぬりえ・劇の台本・履歴・園の共有を、画面に見えている範囲で撮る。各写真の前に、例示用でない（`example.com` などでない）メールアドレスが画面の文字と入力欄の中にないことを確かめ、あれば失敗する。入力と結果は合成 Provider の固定の文面で、実在の子ども・保護者・園は写らない。最後に作った共有を解除する。
+3. drive のシナリオ `app-store-screenshots`（`.agents/skills/verify/scenarios/app-store-screenshots.mjs`）を端末ごとに `--device` で回し、ホーム・メール返信の下書き・ぬりえ・劇の台本・履歴・園の共有を、画面に見えている範囲で撮る。各写真の前に、例示用でない（`example.com` などでない）メールアドレスが画面の文字と入力欄の中にないことを確かめ、あれば失敗する。画像の中の文字、全角の「＠」、途中に空白や改行が入った書き方は見ないので、掲載前に写真を目で確かめる。入力と結果は合成 Provider の固定の文面で、実在の子ども・保護者・園は写らない。最後に作った共有を解除する。
 4. PNG を `.artifacts/app-store-screenshots/<run>/<端末>/NN-<画面>.png` に写し、App Store の受け付ける画素数と透過なしを確かめて、同じ場所の `README.md` に表を書く。シナリオが失敗した端末も NG の行として表に残し、残りの端末は撮り続ける。1行でも NG なら終了コード 1。`--keep` を付けなければ最後に cleanup する。
 
 シナリオは `scenarios/` にあるので、CI の drive（suite）でも既定の画面の大きさで同じ経路を毎回通す。画面の文言が変わって撮れなくなれば CI で分かる。

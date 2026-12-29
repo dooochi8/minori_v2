@@ -1,10 +1,11 @@
 import { useCallback, useId, useRef } from "react";
+import { isAiRunFeatureId, type AiRunFeatureId } from "@minori/contracts";
 import { motion, MotionConfig, useMotionValueEvent, useScroll, type MotionValue } from "motion/react";
 
+import { OPENABLE_APPS } from "../app-shell-model";
 import { LineIcon } from "../line-icon";
 import { EASE_OUT, MOTION_BASE_SECONDS } from "../motion-tokens";
-import { featureLabel } from "./components";
-import { AI_RUN_FEATURE_IDS, type AiRunFeatureId } from "./model";
+import { featureLabel } from "./labels";
 import "./feature-carousel.css";
 
 interface FeatureOption {
@@ -16,7 +17,7 @@ interface FeatureOption {
 
 const FEATURE_OPTIONS: readonly FeatureOption[] = [
   { key: "all", feature: null, label: "すべて", icon: "all" },
-  ...AI_RUN_FEATURE_IDS.map((id) => ({ key: id, feature: id, label: featureLabel(id), icon: id })),
+  ...OPENABLE_APPS.map((app) => app.id).filter(isAiRunFeatureId).map((id) => ({ key: id, feature: id, label: featureLabel(id), icon: id })),
 ];
 
 const SELECTION_TRANSITION = { duration: MOTION_BASE_SECONDS, ease: EASE_OUT };
@@ -107,7 +108,7 @@ export function FeatureCarousel({
                 />
                 <span className="feature-carousel__mark" aria-hidden="true">
                   {selected === option.feature ? (
-                    <motion.span layoutId={`${groupId}-selected`} className="feature-carousel__selected" />
+                    <motion.span layoutId={`${groupId}-selected`} className="feature-carousel__selected" data-still-on-load="feature-carousel-selected" />
                   ) : null}
                   <span className="feature-carousel__glyph"><LineIcon name={option.icon} /></span>
                 </span>

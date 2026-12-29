@@ -1,16 +1,13 @@
-import { parseNurieInput, type NurieInputField } from "@minori/contracts";
+import { NURIE_TEXT_MAX_LENGTH, parseNurieInput, type NurieInputField } from "@minori/contracts";
 
-export type NurieCheckPhase = "input" | "privacy" | "ready";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
 
 export interface NurieCheckDraft {
   readonly theme: string;
   readonly targetAge: string;
 }
 
-export interface NurieCheckState {
-  readonly phase: NurieCheckPhase;
-  readonly error: string | null;
-}
+export type NurieCheckState = ComposeCheckState<NurieInputField>;
 
 export type NurieCheckAction =
   | { readonly type: "edit" }
@@ -22,10 +19,10 @@ export function createNurieCheckState(): NurieCheckState {
   return { phase: "input", error: null };
 }
 
-function fieldMessage(field: NurieInputField): string {
+function fieldMessage(field: NurieInputField, draft: NurieCheckDraft): string {
   switch (field) {
     case "theme":
-      return "テーマを入力してください。";
+      return textFieldMessage("テーマ", draft.theme, NURIE_TEXT_MAX_LENGTH);
     case "target_age":
       return "対象年齢を選んでください。";
     default:
@@ -34,7 +31,7 @@ function fieldMessage(field: NurieInputField): string {
 }
 
 export function reduceNurieCheck(state: NurieCheckState, action: NurieCheckAction): NurieCheckState {
-  if (action.type === "edit") return { phase: "input", error: null };
+  if (action.type === "edit") return editedComposeCheck(state);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };
@@ -45,9 +42,9 @@ export function reduceNurieCheck(state: NurieCheckState, action: NurieCheckActio
       theme: action.draft.theme,
       target_age: action.draft.targetAge,
     });
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field) };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;
-  return { phase: "ready", error: null };
+  return { phase: "confirmed", error: null };
 }

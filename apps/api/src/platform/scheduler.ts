@@ -4,3 +4,7 @@ export function scheduleAfter(delayMs: number, task: () => void): CancelSchedule
   const timer = setTimeout(task, delayMs);
   return () => clearTimeout(timer);
 }
+
+export function wait(delayMs: number): Promise<void> {
+  return new Promise((resolve) => { scheduleAfter(delayMs, resolve); });
+}

@@ -23,6 +23,7 @@ import {
   readBoundedJson,
   signedInUpstream,
   upstreamErrorCode,
+  upstreamRetryAfter,
 } from "./auth-http.js";
 import {
   deleteSessionByToken,
@@ -59,6 +60,7 @@ const REJECTION_MESSAGES: Record<TwoFactorErrorCode, string> = {
   TWO_FACTOR_CODE_REUSED: "このコードはすでに使われました。次のコードが表示されてから入力してください。",
   TWO_FACTOR_CHALLENGE_EXPIRED: "確認の有効期限が切れたか、失敗が続きました。メールアドレスとパスワードからログインし直してください。",
   TWO_FACTOR_LOCKED: "失敗が続いたため、しばらくコードを受け付けません。15分ほどおいてからログインし直してください。",
+  TWO_FACTOR_RATE_LIMITED: "短い間に入力が続いたため、まだ確認していません。10秒ほど待ってから、もう一度お試しください。",
   ALREADY_SIGNED_IN: "すでにログインしています。",
   ACCOUNT_UNAVAILABLE: "このアカウントではログインできません。",
   TWO_FACTOR_UNAVAILABLE: "2段階認証を現在利用できません。",
@@ -106,6 +108,13 @@ async function requireSession(context: AppContext, options: AuthRuntimeOptions):
     return { kind: "rejected", response: rejected(401, "AUTHENTICATED_SESSION_REQUIRED") };
   }
   return { kind: "ok", value: { auth, authenticated: resolution.authenticated } };
+}
+
+async function callUpstream(context: AppContext, auth: AuthRuntime, path: string, body: unknown): Promise<Guarded<Response>> {
+  const upstream = await auth.handler(authRequestFrom(context.req.raw, path, body));
+  const retryAfter = upstreamRetryAfter(upstream);
+  if (retryAfter === null) return { kind: "ok", value: upstream };
+  return { kind: "rejected", response: rejected(429, "TWO_FACTOR_RATE_LIMITED", new Headers({ "retry-after": retryAfter })) };
 }
 
 type ChallengeKind = "totp" | "recovery";
@@ -160,9 +169,9 @@ async function completeSignInChallenge(
       return rejected(401, "TWO_FACTOR_CODE_REUSED");
     }
   }
-  const upstream = await auth.handler(
-    authRequestFrom(context.req.raw, CHALLENGE[kind].upstreamPath, { code: validated.code }),
-  );
+  const called = await callUpstream(context, auth, CHALLENGE[kind].upstreamPath, { code: validated.code });
+  if (called.kind === "rejected") return called.response;
+  const upstream = called.value;
   const headers = copySetCookie(upstream);
   if (!upstream.ok) return challengeRejection(await upstreamErrorCode(upstream), kind, headers);
   const signedIn = signedInUpstream(await upstream.json());
@@ -233,9 +242,9 @@ export function registerTwoFactorRoutes(app: Hono<AppEnvironment>, options: Auth
     if (!validated) return rejected(403, "REAUTHENTICATION_FAILED");
     const guard = await requireSession(context, options);
     if (guard.kind === "rejected") return guard.response;
-    const upstream = await guard.value.auth.handler(
-      authRequestFrom(context.req.raw, "/api/auth/two-factor/enable", { password: validated.password, method: "totp" }),
-    );
+    const called = await callUpstream(context, guard.value.auth, "/api/auth/two-factor/enable", { password: validated.password, method: "totp" });
+    if (called.kind === "rejected") return called.response;
+    const upstream = called.value;
     if (!upstream.ok) {
       const code = await upstreamErrorCode(upstream);
       if (code === "INVALID_PASSWORD") return rejected(403, "REAUTHENTICATION_FAILED");
@@ -257,9 +266,9 @@ export function registerTwoFactorRoutes(app: Hono<AppEnvironment>, options: Auth
     const { session } = guard.value.authenticated;
     const database = context.env.DB;
     if (await readTwoFactorEnabled(database, session.userId)) return rejected(409, "TWO_FACTOR_ALREADY_ENABLED");
-    const upstream = await guard.value.auth.handler(
-      authRequestFrom(context.req.raw, "/api/auth/two-factor/verify-totp", { code: validated.code }),
-    );
+    const called = await callUpstream(context, guard.value.auth, "/api/auth/two-factor/verify-totp", { code: validated.code });
+    if (called.kind === "rejected") return called.response;
+    const upstream = called.value;
     if (!upstream.ok) {
       const code = await upstreamErrorCode(upstream);
       const headers = copySetCookie(upstream);
@@ -287,9 +296,9 @@ export function registerTwoFactorRoutes(app: Hono<AppEnvironment>, options: Auth
     const { session } = guard.value.authenticated;
     const database = context.env.DB;
     if (!(await readTwoFactorEnabled(database, session.userId))) return rejected(409, "TWO_FACTOR_NOT_ENABLED");
-    const upstream = await guard.value.auth.handler(
-      authRequestFrom(context.req.raw, "/api/auth/two-factor/disable", { password: validated.password }),
-    );
+    const called = await callUpstream(context, guard.value.auth, "/api/auth/two-factor/disable", { password: validated.password });
+    if (called.kind === "rejected") return called.response;
+    const upstream = called.value;
     if (!upstream.ok) {
       const code = await upstreamErrorCode(upstream);
       if (code === "INVALID_PASSWORD") return rejected(403, "REAUTHENTICATION_FAILED");

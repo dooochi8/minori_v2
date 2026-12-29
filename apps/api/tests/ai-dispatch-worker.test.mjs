@@ -264,6 +264,7 @@ test("local worker claims one candidate and atomically settles a synthetic resul
   assert.equal(report.candidates, 1);
   assert.deepEqual(report.counts, {
     completed: 1,
+    escalated: 0,
     failed: 0,
     unknown: 0,
     released: 0,

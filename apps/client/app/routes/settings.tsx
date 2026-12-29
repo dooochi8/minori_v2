@@ -1,15 +1,16 @@
-import { Link } from "react-router";
+import { ScreenLink } from "../screen-transition";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { AccountDeletionCard } from "../account-deletion/components";
+import { AiKeySettingsCard } from "../ai-keys/components";
 import { ConsentSettingsCard } from "../consent/components";
 import { ExternalAiConsentSettingsCard } from "../consent/external-ai";
 import { RetentionSettingsCard } from "../retention/components";
 import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
-import type { ThemePreference } from "../app-shell-model";
+import { ThemeOptions } from "../theme-options";
 import { useGardens } from "../garden-hooks";
-import { canManageAnyGarden, selectedOwnedGarden } from "../garden-model";
-import { MANAGER_ROLES_LABEL } from "../role-labels";
+import { canManageAnyGarden, selectedManagedGarden, selectedOwnedGarden } from "../garden-model";
+import { MANAGER_ROLES_LABEL, ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -17,12 +18,6 @@ export function meta() {
     { name: "description", content: "minoriの表示とログイン状態の設定" },
   ];
 }
-
-const themes: Array<{ value: ThemePreference; label: string; description: string }> = [
-  { value: "light", label: "ライト", description: "明るい背景で表示" },
-  { value: "dark", label: "ダーク", description: "暗い背景で表示" },
-  { value: "system", label: "システム", description: "端末の設定に合わせる" },
-];
 
 export default function Settings() {
   const session = useSession();
@@ -37,6 +32,7 @@ export default function Settings() {
   }
   const gardenState = gardens.state;
   const ownedGarden = selectedOwnedGarden(gardenState);
+  const managedGarden = selectedManagedGarden(gardenState);
 
   return (
     <AppFrame
@@ -51,17 +47,21 @@ export default function Settings() {
       </header>
 
       <div className="settings-grid">
+        {managedGarden ? (
+          <AiKeySettingsCard key={`ai-keys:${managedGarden.id}`} organizationId={managedGarden.id} gardenName={managedGarden.name}
+            accountEmail={session.state.session.user.email} onSessionRecheck={session.refresh} />
+        ) : null}
         {canManageAnyGarden(gardenState) ? (
           <section className="settings-card" aria-labelledby="usage-settings-title">
             <div>
               <h2 id="usage-settings-title">園の利用状況</h2>
-              <p>当月のクレジット・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの読み取り専用画面です。</p>
-              <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
+              <p>今月の利用額・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの画面で、画像を止める額は{ROLE_LABELS.owner}が変えられます。</p>
+              <ScreenLink className="secondary-button settings-card__link" to="/usage" transition="forward">利用状況を確認する</ScreenLink>
             </div>
           </section>
         ) : null}
         {ownedGarden ? (
-          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onUnauthorized={session.refresh} />
+          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onSessionRecheck={session.refresh} />
         ) : null}
         <section className="settings-card" aria-labelledby="profile-title">
           <div>
@@ -77,24 +77,10 @@ export default function Settings() {
         <section className="settings-card" aria-labelledby="theme-title">
           <div>
             <h2 id="theme-title">表示テーマ</h2>
-            <fieldset className="theme-options">
-              <legend className="sr-only">表示テーマを選択</legend>
-              {themes.map((option) => (
-                <label className="theme-option" key={option.value}>
-                  <input
-                    type="radio"
-                    name="theme"
-                    value={option.value}
-                    checked={theme === option.value}
-                    onChange={() => {
-                      setTheme(option.value);
-                      void session.recordActivity();
-                    }}
-                  />
-                  <span><strong>{option.label}</strong><small>{option.description}</small></span>
-                </label>
-              ))}
-            </fieldset>
+            <ThemeOptions theme={theme} onChoose={(next) => {
+              setTheme(next);
+              void session.recordActivity();
+            }} />
             <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報は、画面のプログラムからは読み取れない形でこのブラウザに保持します。</p>
           </div>
         </section>
@@ -109,7 +95,7 @@ export default function Settings() {
           <div>
             <h2 id="support-settings-title">サポート</h2>
             <p>問い合わせ先のメールアドレスと返答の目安、メールに書いてほしいことを確認できます。</p>
-            <Link className="secondary-button settings-card__link" to="/support">サポートを開く</Link>
+            <ScreenLink className="secondary-button settings-card__link" to="/support" transition="forward">サポートを開く</ScreenLink>
           </div>
         </section>
 

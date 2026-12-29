@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
-import { CURRENT_CONSENT_VERSIONS } from "@minori/contracts";
+import { CURRENT_CONSENT_VERSIONS, isPublicApiError } from "@minori/contracts";
 import { Miniflare } from "miniflare";
 
 import {
   createAiAcceptanceRouter,
 } from "../dist/transport/ai-runs/acceptance-router.js";
+import { readBoundedJson } from "../dist/transport/request-body.js";
 
 const ORIGIN = "http://minori.test";
 const NOW = 1_800_000_000_000;
@@ -394,7 +395,9 @@ test("追加境界: 親Runが受付batch直前に未確定へ変わると予約�
       },
     };
     const response = await call({ ...f, bindings: { ...f.bindings, DB: database } }, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-race-key-0001" });
-    assert.equal(changed, true); assert.equal(response.status, 503, await response.clone().text());
+    const arrivedLater = await call(f, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-later-key-001" });
+    assert.equal(changed, true); assert.equal(response.status, 400, await response.clone().text());
+    assert.deepEqual([response.status, await response.json()], [arrivedLater.status, await arrivedLater.json()]);
     assert.deepEqual(await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations, (SELECT COUNT(*) FROM ai_dispatch_outbox) AS outbox").first(), { runs: 1, reservations: 1, outbox: 1 });
   });
 });
@@ -481,6 +484,35 @@ test("再生成: 親入力TTL後も{}+同keyの202receiptを回復し、新key�
   const disabled = createAiAcceptanceRouter({ ...f.routeOptions, serverConfig: { features: {} }, now: () => now });
   const unavailable = await disabled.request(new Request(`${ORIGIN}/ai-runs/${parent.run_id}/regenerations`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": "regen-ttl-receipt-01" }, body: "{}" }), undefined, f.bindings); assert.equal(unavailable.status, 503);
   await f.database.prepare("DELETE FROM member WHERE id = 'membership-a'").run(); assert.equal((await regenerate("regen-ttl-receipt-01")).status, 403);
+});
+
+test("再生成: 本文なし・空・不正なJSON・不正なUTF-8・上限超過は受付せず400 INVALID_REQUESTを返し、同じkeyの正しい本文は202", async (t) => {
+  const f = await imageFixture(t); const parent = await accepted(f); await runLocalAiDispatchWorker(worker(f).options);
+  const router = createAiAcceptanceRouter({ ...f.routeOptions, readJson: (request) => readBoundedJson(request, 4096) });
+  const regenerate = (key, body) => router.request(new Request(`${ORIGIN}/ai-runs/${parent.run_id}/regenerations`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": key }, body }), undefined, f.bindings);
+  const runCount = async () => (await f.database.prepare("SELECT COUNT(*) count FROM ai_runs").first()).count;
+  const before = await runCount();
+  const key = "regen-unreadable-body-01";
+  for (const [name, body] of [["本文なし", undefined], ["空", ""], ["不正なJSON", "{"], ["不正なUTF-8", new Uint8Array([0x7b, 0x80, 0x7d])], ["上限超過", JSON.stringify({ input_override: { theme: "x".repeat(5000) } })]]) {
+    const rejected = await regenerate(key, body);
+    assert.equal(rejected.status, 400, name);
+    const payload = await rejected.json();
+    assert.ok(isPublicApiError(payload), `${name}: ${JSON.stringify(payload)}`);
+    assert.deepEqual(payload, { code: "INVALID_REQUEST", message: "入力内容を確認してください。" }, name);
+  }
+  assert.equal(await runCount(), before);
+  const valid = await regenerate(key, "{}");
+  assert.equal(valid.status, 202, await valid.clone().text());
+  assert.equal((await valid.json()).parent_run_id, parent.run_id);
+  assert.equal(await runCount(), before + 1);
+});
+
+test("再生成: readJsonが同期的に投げても503でなく400 INVALID_REQUESTを返す", async (t) => {
+  const f = await imageFixture(t); const parent = await accepted(f); await runLocalAiDispatchWorker(worker(f).options);
+  const router = createAiAcceptanceRouter({ ...f.routeOptions, readJson: () => { throw new Error("AUTH_BODY_INVALID"); } });
+  const rejected = await router.request(new Request(`${ORIGIN}/ai-runs/${parent.run_id}/regenerations`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": "regen-sync-throw-0001" }, body: "{}" }), undefined, f.bindings);
+  assert.equal(rejected.status, 400);
+  assert.deepEqual(await rejected.json(), { code: "INVALID_REQUEST", message: "入力内容を確認してください。" });
 });
 
 test("実HTTP: Nurie4096コードポイントの日本語/emojiを受け、文字超過・wire超過を拒否、認証4KiBを維持", async (t) => {

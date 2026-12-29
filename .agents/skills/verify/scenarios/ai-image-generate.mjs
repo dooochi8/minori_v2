@@ -64,7 +64,7 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     await showImage();
     await step(`${app.screen} › ボタン「${app.generate}」→ 保存した画像を表示`, { screen: app.screen });
 
-    const savedMark = image.locator(".download-mark[data-saved]");
+    const savedMark = image.locator(".jelly-done-mark[data-done]");
     const markShown = savedMark.waitFor({ state: "attached", timeout: 10_000 }).then(() => true, () => false);
     const downloading = page.waitForEvent("download");
     await image.getByRole("button", { name: "PNGをダウンロード", exact: true }).click();
@@ -96,7 +96,7 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     await page.route(failedDownload, (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
     await image.getByRole("button", { name: "PNGをダウンロード", exact: true }).click();
     await image.getByText("ダウンロードできませんでした。", { exact: false }).waitFor();
-    expect(await image.locator(".download-mark[data-saved]").count() === 0, `${app.screen}: 保存できなかったときは矢印のままのはず`);
+    expect(await image.locator(".jelly-done-mark[data-done]").count() === 0, `${app.screen}: 保存できなかったときは矢印のままのはず`);
     await page.unroute(failedDownload);
   }
 

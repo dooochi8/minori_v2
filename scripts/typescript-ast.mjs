@@ -1,5 +1,10 @@
 import ts from "typescript";
 
+export function parseSource(fileName, sourceText) {
+  const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  return ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, kind);
+}
+
 export function calleeName(expression) {
   if (ts.isIdentifier(expression)) return expression.text;
   if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
@@ -48,10 +53,78 @@ export function singleFileChecker(sourceFile) {
   return ts.createProgram({ rootNames: [fileName], options: { allowJs: true, noLib: true, noResolve: true, types: [] }, host }).getTypeChecker();
 }
 
+export const EQUALITY_OPERATORS = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
+export const INEQUALITY_OPERATORS = new Set([ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
+export const COMPARISON_OPERATORS = new Set([...EQUALITY_OPERATORS, ...INEQUALITY_OPERATORS]);
+export const SHORT_CIRCUIT_OPERATORS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
+
+export function declarationOf(checker, identifier) {
+  const symbol = ts.isShorthandPropertyAssignment(identifier.parent)
+    ? checker.getShorthandAssignmentValueSymbol(identifier.parent)
+    : checker.getSymbolAtLocation(identifier);
+  return symbol?.valueDeclaration ?? symbol?.declarations?.[0] ?? null;
+}
+
+export function constInitializer(checker, identifier) {
+  const declaration = declarationOf(checker, identifier);
+  if (declaration === null || !ts.isVariableDeclaration(declaration) || !declaration.initializer) return null;
+  return ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const ? withoutTransparentWrappers(declaration.initializer) : null;
+}
+
 const TRANSPARENT_WRAPPERS = [ts.isParenthesizedExpression, ts.isAsExpression, ts.isNonNullExpression, ts.isSatisfiesExpression, ts.isTypeAssertionExpression];
 
-export function withoutTransparentWrappers(expression) {
+export function outermostTransparentWrapper(expression, extraWrappers = []) {
+  const wrappers = [...TRANSPARENT_WRAPPERS, ...extraWrappers];
   let current = expression;
-  while (current && TRANSPARENT_WRAPPERS.some((guard) => guard(current))) current = current.expression;
+  while (current.parent && wrappers.some((guard) => guard(current.parent))) current = current.parent;
   return current;
+}
+
+export function withoutTransparentWrappers(expression, extraWrappers = []) {
+  const wrappers = [...TRANSPARENT_WRAPPERS, ...extraWrappers];
+  let current = expression;
+  while (current && wrappers.some((guard) => guard(current))) current = current.expression;
+  return current;
+}
+
+export const isTextLiteral = (node) => node !== undefined && ts.isStringLiteralLike(node);
+
+export function memberName(node) {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  return ts.isElementAccessExpression(node) && isTextLiteral(node.argumentExpression) ? node.argumentExpression.text : null;
+}
+
+export function moduleBindings(source, modules, wanted) {
+  const named = new Map();
+  const namespaces = new Set();
+  const addNamed = (elements) => {
+    for (const { propertyName, name } of elements) {
+      const original = (propertyName ?? name).text;
+      if (wanted.has(original) && ts.isIdentifier(name)) named.set(name.text, original);
+    }
+  };
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !modules.has(statement.moduleSpecifier.text)) continue;
+    const { name, namedBindings } = statement.importClause ?? {};
+    if (name) namespaces.add(name.text);
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) namespaces.add(namedBindings.name.text);
+    if (namedBindings && ts.isNamedImports(namedBindings)) addNamed(namedBindings.elements);
+  }
+  walk(source, (node) => {
+    if (!ts.isVariableDeclaration(node) || !ts.isObjectBindingPattern(node.name) || !node.initializer) return;
+    if (ts.isIdentifier(node.initializer) && namespaces.has(node.initializer.text)) addNamed(node.name.elements);
+  });
+  return { named, namespaces };
+}
+
+export function lineOf(source, node) {
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+}
+
+export function isAssignmentOperator(kind) {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
+
+export function resolveAlias(symbol, checker) {
+  return symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 }

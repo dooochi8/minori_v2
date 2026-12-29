@@ -1,4 +1,5 @@
 import {
+  isAppUpdateRequired,
   isAuthenticatedSessionResponse,
   isPublicApiError,
   isTwoFactorRequiredResponse,
@@ -9,9 +10,10 @@ import {
 import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
+import { isMaintenanceRejection, resetSharedSession, restoreSession } from "../app-shell-model";
 import { SignOutButton } from "../app-shell";
 import { DeletionPendingGate } from "../account-deletion/components";
+import { UpdateRequiredGate } from "../app-update/update-required-gate";
 import { ConsentGate } from "../consent/components";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
@@ -27,6 +29,8 @@ import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
 import { apiFetch } from "../platform/api-fetch.js";
+import { BrandLink } from "../brand-mark";
+import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
 type AuthenticatedLanding = "show_session" | "go_home";
 
@@ -39,6 +43,8 @@ type AuthState =
   | { kind: "error"; message: string }
   | { kind: "consent_required"; landing: AuthenticatedLanding }
   | { kind: "deletion_pending"; landing: AuthenticatedLanding }
+  | { kind: "update_required" }
+  | { kind: "maintenance"; landing: AuthenticatedLanding }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -92,7 +98,7 @@ export default function Login() {
 
   function showSignInForm(): void {
     currentUserIdRef.current = null;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     pendingSignedOutMessageRef.current = undefined;
     setReauthPassword("");
     setAuthState({ kind: "signed_out" });
@@ -135,7 +141,7 @@ export default function Login() {
     if (!isCurrentOperation(operation)) return;
     if (blockOnCleanupFailure(activation, landing) || !cleanupSucceeded(activation)) return;
     currentUserIdRef.current = session.user.id;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     if (landing === "go_home") {
       navigate(HOME_PATH, { replace: true });
       return;
@@ -157,7 +163,7 @@ export default function Login() {
     if (!isCurrentOperation(operation)) return false;
     if (blockOnCleanupFailure(cleanup, "show_session") || !cleanupSucceeded(cleanup)) return false;
     currentUserIdRef.current = null;
-    resetSharedSessionActivityTracker();
+    resetSharedSession();
     setReauthPassword("");
     const signedOutMessage = pendingSignedOutMessageRef.current;
     pendingSignedOutMessageRef.current = undefined;
@@ -175,6 +181,7 @@ export default function Login() {
       if (ticket === null || signal.aborted) return;
       const restored = await restoreSession(apiFetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
+      resetSharedSession();
       switch (restored.kind) {
         case "signed_out":
           await clearLocalDrafts(operation, undefined, undefined, ticket);
@@ -187,6 +194,12 @@ export default function Login() {
           return;
         case "deletion_pending":
           setAuthState({ kind: "deletion_pending", landing });
+          return;
+        case "update_required":
+          setAuthState({ kind: "update_required" });
+          return;
+        case "maintenance":
+          setAuthState({ kind: "maintenance", landing });
           return;
         default:
           setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
@@ -236,11 +249,21 @@ export default function Login() {
       const ticket = await captureRequestTicket(operation, "go_home");
       if (ticket === null) return;
       const response = await postAuth("sign-in/email", input);
+      if (isMaintenanceRejection(response)) {
+        await response.body?.cancel().catch(() => undefined);
+        if (isCurrentOperation(operation)) setAuthState({ kind: "maintenance", landing: "go_home" });
+        return;
+      }
       const body = await readBoundedJson(response, LOGIN_RESPONSE_LIMITS);
       if (!isCurrentOperation(operation)) return;
       if (response.ok && isTwoFactorRequiredResponse(body)) {
         setPassword("");
         setAuthState({ kind: "two_factor", ticket });
+        return;
+      }
+      if (isAppUpdateRequired(response.status, body)) {
+        setPassword("");
+        setAuthState({ kind: "update_required" });
         return;
       }
       if (!response.ok || !isAuthenticatedSessionResponse(body)) {
@@ -270,6 +293,16 @@ export default function Login() {
     if (restored.kind === "deletion_pending") {
       setPassword("");
       setAuthState({ kind: "deletion_pending", landing: "go_home" });
+      return;
+    }
+    if (restored.kind === "update_required") {
+      setPassword("");
+      setAuthState({ kind: "update_required" });
+      return;
+    }
+    if (restored.kind === "maintenance") {
+      setPassword("");
+      setAuthState({ kind: "maintenance", landing: "go_home" });
       return;
     }
     if (restored.kind !== "authenticated") {
@@ -369,6 +402,8 @@ export default function Login() {
     }
   }
 
+  if (authState.kind === "update_required") return <UpdateRequiredGate />;
+
   if (authState.kind === "consent_required") {
     const { landing } = authState;
     return (
@@ -377,6 +412,11 @@ export default function Login() {
         signOut={<SignOutButton onSignedOut={(message, ticket) => clearLocalDrafts(beginOperation(), message, undefined, ticket)} />}
       />
     );
+  }
+
+  if (authState.kind === "maintenance") {
+    const { landing } = authState;
+    return <MaintenanceScreen onRetry={() => retrySessionRestore(landing)} />;
   }
 
   if (authState.kind === "deletion_pending") {
@@ -397,7 +437,7 @@ export default function Login() {
   return (
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand touch-target" href="/">minori</a>
+        <BrandLink size="large" />
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
         <SupportNote />

@@ -1,3 +1,5 @@
+import { appendMarkup, matchesSelector } from "./min-dom-markup.mjs";
+
 class NodeBase {
   constructor(nodeType, nodeName) {
     this.nodeType = nodeType;
@@ -58,6 +60,10 @@ class NodeBase {
     return child;
   }
 
+  append(...children) {
+    for (const child of children) this.appendChild(child);
+  }
+
   insertBefore(child, reference) {
     if (child.parentNode) child.parentNode.removeChild(child);
     child.parentNode = this;
@@ -71,6 +77,8 @@ class NodeBase {
     const index = this.childNodes.indexOf(child);
     if (index < 0) throw new Error("not a child");
     this.childNodes.splice(index, 1);
+    const { ownerDocument } = this;
+    if (ownerDocument?.activeElement && child.contains(ownerDocument.activeElement)) ownerDocument.activeElement = ownerDocument.body;
     child.parentNode = null;
     return child;
   }
@@ -139,13 +147,24 @@ export function findAll(node, predicate, found = []) {
   return found;
 }
 
+export function enterValue(element, value) {
+  element.value = value;
+  element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+}
+
+export function byId(container, id) {
+  return findAll(container, (node) => node.getAttribute("id") === id)[0];
+}
+
 class Element extends NodeBase {
   constructor(tag, ownerDocument) {
     super(1, tag.toUpperCase());
     this.ownerDocument = ownerDocument;
     this.tagName = this.nodeName;
+    this.localName = tag;
     this.namespaceURI = "http://www.w3.org/1999/xhtml";
     this.attributes = new Map();
+    this.writtenHtml = [];
     this.style = { setProperty() {}, removeProperty() {} };
   }
 
@@ -163,6 +182,44 @@ class Element extends NodeBase {
 
   hasAttribute(name) {
     return this.attributes.has(name);
+  }
+
+  get children() {
+    return this.childNodes.filter((node) => node.nodeType === 1);
+  }
+
+  get firstElementChild() {
+    return this.children[0] ?? null;
+  }
+
+  set innerHTML(markup) {
+    this.writtenHtml.push(String(markup));
+    this.childNodes = [];
+    appendMarkup(this, String(markup));
+  }
+
+  cloneNode(deep = false) {
+    const copy = new Element(this.localName, this.ownerDocument);
+    for (const [name, value] of this.attributes) copy.setAttribute(name, value);
+    if (deep) for (const child of this.childNodes) copy.appendChild(child.nodeType === 1 ? child.cloneNode(true) : new child.constructor(child.nodeValue, this.ownerDocument));
+    return copy;
+  }
+
+  matches(selector) {
+    return matchesSelector(this, selector);
+  }
+
+  closest(selector) {
+    for (let node = this; node?.nodeType === 1; node = node.parentNode) if (node.matches(selector)) return node;
+    return null;
+  }
+
+  querySelectorAll(selector) {
+    return findAll(this, (node) => node.matches(selector));
+  }
+
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] ?? null;
   }
 
   get options() {
@@ -216,9 +273,17 @@ class DocumentNode extends NodeBase {
     return this.head.childNodes.find((node) => node.nodeName === "TITLE")?.textContent ?? "";
   }
 
+  getElementById(id) {
+    return byId(this.documentElement, id) ?? null;
+  }
+
+  querySelectorAll(selector) {
+    return this.documentElement.querySelectorAll(selector);
+  }
+
   querySelector(selector) {
     const headChild = /^head > ([a-z]+)$/u.exec(selector);
-    if (!headChild) throw new Error(`min-dom は ${selector} を扱えない`);
+    if (!headChild) return this.documentElement.querySelector(selector);
     return this.head.childNodes.find((node) => node.nodeName === headChild[1].toUpperCase()) ?? null;
   }
 
@@ -241,6 +306,25 @@ class DocumentNode extends NodeBase {
   }
 }
 
+const frames = new Map();
+let lastFrame = 0;
+
+function installFrames() {
+  frames.clear();
+  globalThis.requestAnimationFrame = (run) => {
+    lastFrame += 1;
+    frames.set(lastFrame, run);
+    return lastFrame;
+  };
+  globalThis.cancelAnimationFrame = (frame) => { frames.delete(frame); };
+}
+
+export function runFrame(time) {
+  const due = [...frames.values()];
+  frames.clear();
+  for (const run of due) run(time);
+}
+
 export function installMinDom() {
   const document = new DocumentNode();
   const window = {
@@ -250,6 +334,9 @@ export function installMinDom() {
     removeEventListener() {},
     getComputedStyle() {
       return { getPropertyValue() { return ""; } };
+    },
+    matchMedia(query) {
+      return { media: query, matches: false, addEventListener() {}, removeEventListener() {} };
     },
     HTMLElement: Element,
     HTMLIFrameElement: class HTMLIFrameElement extends Element {},
@@ -264,6 +351,8 @@ export function installMinDom() {
   globalThis.HTMLElement = Element;
   globalThis.Element = Element;
   globalThis.Node = NodeBase;
+  globalThis.matchMedia = (query) => window.matchMedia(query);
+  installFrames();
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   return window;
 }

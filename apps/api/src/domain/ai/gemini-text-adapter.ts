@@ -1,13 +1,16 @@
+import type { ProviderApiKey } from "../ai-keys/encryption.js";
+import type { ProviderFetch } from "../ai-keys/provider-confirmation.js";
 import {
-  createGeminiGenerateContent, hasNonTextPayload, unknownResult,
-  type GeminiCandidate, type GeminiFetch, type GeminiOutputConfig,
+  createGeminiGenerateContent, hasNonTextPayload,
+  type GeminiCandidate, type GeminiOutputConfig,
 } from "./gemini-generate-content.js";
-import { unconfiguredProviderAdapter, type ProviderAdapter, type ProviderResult } from "./provider.js";
+import { unknownResult } from "./provider-http.js";
+import type { ProviderAdapter, ProviderResult } from "./provider.js";
 
 export interface GeminiTextAdapterOptions {
-  readonly apiKey: string | undefined;
+  readonly apiKey: ProviderApiKey;
   readonly modelId: string;
-  readonly fetch: GeminiFetch;
+  readonly fetch: ProviderFetch;
   readonly timeoutMs: number;
 }
 
@@ -30,15 +33,10 @@ function decodeText({ finishReason, content }: GeminiCandidate): ProviderResult 
 }
 
 export function createGeminiTextAdapter(options: GeminiTextAdapterOptions): ProviderAdapter {
-  const { apiKey, modelId } = options;
-  if (!MODEL_ID_PATTERN.test(modelId)) throw new Error("invalid_gemini_text_configuration");
-  const gemini = createGeminiGenerateContent({ ...options, apiKey: apiKey ?? "" }, {
-    maxInputBytes: 1024 * 1024, maxResponseBytes: 1024 * 1024,
-  });
-  if (gemini === undefined) {
-    if (apiKey === undefined || apiKey === "") return unconfiguredProviderAdapter("gemini", modelId);
-    throw new Error("invalid_gemini_text_configuration");
-  }
+  const gemini = MODEL_ID_PATTERN.test(options.modelId)
+    ? createGeminiGenerateContent(options, { maxInputBytes: 1024 * 1024, maxResponseBytes: 1024 * 1024 })
+    : undefined;
+  if (gemini === undefined) throw new Error("invalid_gemini_text_configuration");
   return {
     id: "gemini",
     modelId: gemini.modelId,

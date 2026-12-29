@@ -17,7 +17,9 @@ import {
   type NavItem,
 } from "./app-navigation";
 import { DeletionPendingGate } from "./account-deletion/components";
+import { UpdateRequiredGate } from "./app-update/update-required-gate";
 import { ConsentGate } from "./consent/components";
+import { MaintenanceScreen } from "./maintenance/maintenance-screen";
 import { shellGardenNotice, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
 import {
@@ -28,6 +30,7 @@ import { EASE_OUT, MOTION_BASE_SECONDS } from "./motion-tokens";
 import { NavIcon } from "./nav-icon";
 import { PhraseText } from "./phrase-text";
 import { postAuth } from "./platform/api-client.js";
+import { BrandLink } from "./brand-mark";
 
 type SessionControls = {
   state: SessionState;
@@ -65,7 +68,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     return (
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
-          <a className="brand brand--compact touch-target" href="/">minori</a>
+          <BrandLink size="compact" />
           <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
@@ -75,11 +78,15 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     );
   }
 
+  if (state.kind === "maintenance") {
+    return <MaintenanceScreen onRetry={refresh} />;
+  }
+
   if (state.kind === "cleanup_failed") {
     return (
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
-          <a className="brand brand--compact touch-target" href="/">minori</a>
+          <BrandLink size="compact" />
           <h1 id="session-title"><PhraseText phrases={["端末の", "下書きを", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
@@ -88,6 +95,8 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       </main>
     );
   }
+
+  if (state.kind === "update_required") return <UpdateRequiredGate />;
 
   const refreshingSignOut = <SignOutButton onSignedOut={() => { refresh(); return true; }} />;
 
@@ -114,7 +123,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     return (
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
-          <a className="brand brand--compact touch-target" href="/">minori</a>
+          <BrandLink size="compact" />
           <h1 id="session-title"><PhraseText phrases={["毎日の", "ことばを、", "安心して", "育てる。"]} /></h1>
           <p>ホームを利用するには、確認済みのメールアドレスでログインしてください。</p>
           {state.message ? <p className="form-message form-message--accepted" role="status">{state.message}</p> : null}
@@ -180,6 +189,7 @@ function NavPill({ from }: { readonly from: number }) {
     <motion.span
       className="nav-pill"
       aria-hidden="true"
+      data-still-on-load="nav-pill"
       data-nav-pill-from={from === 0 ? undefined : from}
       initial={navPillStart(from, reduceMotion)}
       animate={NAV_PILL_REST}

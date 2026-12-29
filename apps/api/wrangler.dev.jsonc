@@ -56,7 +56,24 @@
           "bucket_name": "minori-v2-dev-files",
           "remote": false
         }
-      ]
+      ],
+      "version_metadata": {
+        "binding": "CF_VERSION_METADATA"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "CHAT_RUN_TRIALS",
+            "class_name": "ChatRunTrial"
+          }
+        ]
+      },
+      "exports": {
+        "ChatRunTrial": {
+          "type": "durable-object",
+          "storage": "sqlite"
+        }
+      }
     }
   }
 }

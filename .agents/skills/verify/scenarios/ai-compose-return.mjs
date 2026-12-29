@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["home", "mail", "seisaku", "nurie", "illust", "youroku"];
+export const screens = ["home", "mail", "seisaku", "nurie", "illust", "youroku", "kotoba"];
 
 const ENTRIES = [
   { screen: "mail", path: "/ai/mail", heading: "メール返信を整える" },
@@ -7,6 +7,7 @@ const ENTRIES = [
   { screen: "nurie", path: "/ai/nurie", heading: "ぬりえを整える" },
   { screen: "illust", path: "/ai/illust", heading: "イラストを整える" },
   { screen: "youroku", path: "/ai/youroku", heading: "指導要録を整える" },
+  { screen: "kotoba", path: "/ai/kotoba", heading: "言葉をモンテ流に変える" },
 ];
 
 export default async function aiComposeReturn({ page, step, login, signedInHome, account, options, expect }) {
@@ -30,5 +31,5 @@ export default async function aiComposeReturn({ page, step, login, signedInHome,
     await page.waitForURL((url) => url.pathname === "/");
     await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
   }
-  await step("リンク「← ホームへ戻る」→ 5画面とも home に戻る", { screen: "home", fullPage: false });
+  await step(`リンク「← ホームへ戻る」→ ${ENTRIES.length}画面とも home に戻る`, { screen: "home", fullPage: false });
 }

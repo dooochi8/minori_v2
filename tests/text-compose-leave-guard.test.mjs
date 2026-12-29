@@ -17,8 +17,7 @@ const { createMemoryRouter, RouterProvider } = await import(new URL(reactRouterE
 const { useComposeLeaveGuard } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
 const { illustNavigationDiscardsInput } = await import("../apps/client/dist/types/app/illust-compose/model.js");
 const { nurieNavigationDiscardsInput } = await import("../apps/client/dist/types/app/nurie-compose/model.js");
-const { useGekiNavigationGuard } = await import("../apps/client/dist/types/app/geki-compose/navigation-guard.js");
-const { useSeisakuNavigationGuard } = await import("../apps/client/dist/types/app/seisaku-compose/navigation-guard.js");
+const { useTextRunLeaveGuard } = await import("../apps/client/dist/types/app/text-generation/leave-guard.js");
 const { useYourokuNavigationGuard } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
 
 const SELECTED_GARDEN = "garden-a";
@@ -50,36 +49,27 @@ const imageScreen = (name, discardsInput) => ({
   }),
 });
 
+const textRunScreen = (name) => ({
+  name,
+  pathname: `/ai/${name}`,
+  plannedPush: true,
+  discards: true,
+  useGuard: (world) => useTextRunLeaveGuard({
+    hasUnsavedWork: world.input,
+    selectedGardenId: SELECTED_GARDEN,
+    onSelectGarden: selectGarden(world),
+    isNavigationLocked: () => world.operating,
+    isPlannedRunPush: plannedRunPush(world),
+    onDiscard: () => world.log.push("discard"),
+  }),
+});
+
 const screens = [
   imageScreen("illust", illustNavigationDiscardsInput),
   imageScreen("nurie", nurieNavigationDiscardsInput),
-  {
-    name: "geki",
-    pathname: "/ai/geki",
-    plannedPush: true,
-    discards: true,
-    useGuard: (world) => useGekiNavigationGuard({
-      hasInput: world.input,
-      selectedGardenId: SELECTED_GARDEN,
-      onSelectGarden: selectGarden(world),
-      isPlannedRunPush: plannedRunPush(world),
-      onDiscard: () => world.log.push("discard"),
-    }),
-  },
-  {
-    name: "seisaku",
-    pathname: "/ai/seisaku",
-    plannedPush: true,
-    discards: true,
-    useGuard: (world) => useSeisakuNavigationGuard({
-      hasUnsavedWork: world.input,
-      selectedGardenId: SELECTED_GARDEN,
-      onSelectGarden: selectGarden(world),
-      isNavigationLocked: () => world.operating,
-      isPlannedRunPush: plannedRunPush(world),
-      onDiscard: () => world.log.push("discard"),
-    }),
-  },
+  textRunScreen("geki"),
+  textRunScreen("seisaku"),
+  textRunScreen("kotoba"),
   {
     name: "youroku",
     pathname: "/ai/youroku",

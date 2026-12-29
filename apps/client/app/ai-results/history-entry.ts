@@ -5,7 +5,9 @@ import {
   type AiRunHistoryEntryChange,
 } from "@minori/contracts";
 
+import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
+import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { parseAiRunHistoryItem, type AiRunHistoryItem, type AiRunRequest } from "./model";
 
 export type { AiRunHistoryEntryChange };
@@ -21,6 +23,7 @@ export type AiRunHistoryEntryUpdateResult =
   | Readonly<{ kind: "invalid_title" }>
   | Readonly<{ kind: "title_unavailable" }>
   | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "unavailable" }>
   | Readonly<{ kind: "invalid" }>;
@@ -33,7 +36,9 @@ function requestBody(change: AiRunHistoryEntryChange): AiRunHistoryEntryChange |
   return title === null ? null : { ...change, title };
 }
 
-function failure(status: number, titleSent: boolean): AiRunHistoryEntryUpdateResult {
+async function failure(response: Response, titleSent: boolean): Promise<AiRunHistoryEntryUpdateResult> {
+  const { status } = response;
+  if (status === 403 && isConsentRequiredCode(await readRejectionCode(response, ENTRY_RESPONSE_LIMITS))) return { kind: "consent_required" };
   if (status === 400 && titleSent) return { kind: "invalid_title" };
   if (status === 409 && titleSent) return { kind: "title_unavailable" };
   if (status === 401) return { kind: "unauthorized" };
@@ -56,7 +61,7 @@ export async function updateAiRunHistoryEntry(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!response.ok) return failure(response.status, typeof body.title === "string");
+    if (!response.ok) return await failure(response, typeof body.title === "string");
     const updated = parseAiRunHistoryItem(await readBoundedJson(response, ENTRY_RESPONSE_LIMITS));
     if (
       updated === null ||
@@ -77,6 +82,7 @@ export function failureMessage(kind: AiRunHistoryEntryFailure): string {
     case "invalid_title": return aiRunHistoryTitleRule();
     case "title_unavailable": return AI_RUN_HISTORY_TITLE_UNAVAILABLE_MESSAGE;
     case "unauthorized": return "ログインの有効期限が切れています。再度ログインしてください。";
+    case "consent_required": return TERMS_CONSENT_REQUIRED_MESSAGE;
     case "not_found": return "この結果は見つかりませんでした。履歴を読み直してください。";
     case "unavailable": return "いまは変更できません。時間をおいてもう一度お試しください。";
     case "invalid": return "変更できませんでした。もう一度お試しください。";

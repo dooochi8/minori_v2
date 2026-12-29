@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { createApp } from "../dist/index.js";
 import { createConsentGate } from "../dist/transport/consent/gate.js";
 import { assertAuthenticated, assertSignedOut } from "./helpers/session-assertions.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -78,7 +79,7 @@ async function createFixture(t, migrations = MIGRATIONS) {
 
 let keySequence = 0;
 function request(path, { body, cookie, method = body === undefined ? "GET" : "POST", requestOrigin = origin, idempotencyKey } = {}) {
-  const headers = new Headers({ origin: requestOrigin });
+  const headers = new Headers({ origin: requestOrigin, "cf-connecting-ip": nextSourceAddress() });
   if (body !== undefined) headers.set("content-type", "application/json");
   if (cookie) headers.set("cookie", cookie);
   if (method === "POST" && path.startsWith("/api/v1/")) {

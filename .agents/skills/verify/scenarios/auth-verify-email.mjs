@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { expectJellyArrival } from "./support/jelly.mjs";
+
 export const feature = "auth";
 export const screens = ["register", "verify-email", "login", "home"];
 
@@ -25,13 +27,13 @@ export default async function authVerifyEmail({ page, context, run, step, login,
   await step("受信箱の確認リンクを開く", { screen: "verify-email" });
 
   const verification = page.waitForResponse((response) => response.url().endsWith("/api/auth/verify-email") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();
+  await expectJellyArrival(expect, page, ".verification-result__check .jelly-icon", "verify-email › 確認完了のチェック", true, () => page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click());
   const verificationStatus = (await verification).status();
   expect(verificationStatus === 200, `確認APIは200を返すはず: ${verificationStatus}`);
   await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
   const cookies = (await context.cookies()).filter((cookie) => cookie.name.includes("session"));
   expect(cookies.length === 0, `確認だけで Session Cookie が発行されてはいけない: ${cookies.map((cookie) => cookie.name).join(",")}`);
-  await step("verify-email › ボタン「メールアドレスを確認する」→ 確認完了", { screen: "verify-email" });
+  await step("verify-email › ボタン「メールアドレスを確認する」→ 確認完了（チェックが一度動いて止まる）", { screen: "verify-email" });
 
   const reuse = await page.request.post("/api/auth/verify-email", { data: { token: new URL(link, run.webOrigin).searchParams.get("token"), returnTo: "/" }, headers: { origin: run.webOrigin } });
   expect(reuse.status() >= 400, `確認リンクは1回だけ使えるはず: ${reuse.status()}`);

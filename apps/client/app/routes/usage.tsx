@@ -9,7 +9,7 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { loadUsageWithMemberNames, type UsageLoadResult } from "../usage/model";
-import { UsageRecord, UsageUnavailable } from "../usage/record";
+import { UsageRecord, UsageUnavailable, type UsageRefresh } from "../usage/record";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 import { BackLink } from "../back-link";
 
@@ -20,31 +20,46 @@ export function meta() {
   ];
 }
 
-function UsagePanel({ organizationId, userId, onUnauthorized }: {
+type UsagePanelState =
+  | Exclude<UsageLoadResult, { kind: "ready" }>
+  | (Extract<UsageLoadResult, { kind: "ready" }> & { readonly refresh: UsageRefresh })
+  | Readonly<{ kind: "loading" }>;
+
+function afterLoad(shown: UsagePanelState, result: UsageLoadResult): UsagePanelState {
+  if (result.kind === "ready") return { ...result, refresh: "idle" };
+  return result.kind === "unavailable" && shown.kind === "ready" ? { ...shown, refresh: "failed" } : result;
+}
+
+function UsagePanel({ organizationId, userId, canChangeCostLines, onSessionRecheck }: {
   organizationId: string;
   userId: string;
-  onUnauthorized: () => void;
+  canChangeCostLines: boolean;
+  onSessionRecheck: () => void;
 }) {
-  const [state, setState] = useState<UsageLoadResult | { kind: "loading" }>({ kind: "loading" });
+  const [state, setState] = useState<UsagePanelState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const unauthorized = useLatest(onUnauthorized);
+  const unauthorized = useLatest(onSessionRecheck);
   useKeyedSubscription(JSON.stringify([organizationId, userId, attempt]), (signal) => {
     void loadUsageWithMemberNames(organizationId, userId, signal).then((result) => {
       if (signal.aborted) return;
-      if (result.kind === "unauthorized" || result.kind === "identity_mismatch") unauthorized.current();
-      setState(result);
+      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "identity_mismatch") unauthorized.current();
+      setState((shown) => afterLoad(shown, result));
     }).catch(() => {
-      if (!signal.aborted) setState({ kind: "unavailable" });
+      if (!signal.aborted) setState((shown) => afterLoad(shown, { kind: "unavailable" }));
     });
   });
 
   const refresh = () => {
-    setState({ kind: "loading" });
+    setState((shown) => shown.kind === "ready" ? { ...shown, refresh: "loading" } : { kind: "loading" });
     setAttempt((value) => value + 1);
   };
   if (state.kind === "loading") return <p role="status" className="usage-message">利用状況を読み込んでいます…</p>;
-  if (state.kind !== "ready") return <UsageUnavailable forbidden={state.kind === "forbidden"} onRetry={refresh} />;
-  return <UsageRecord usage={state.usage} userId={userId} memberNames={state.memberNames} onRefresh={refresh} />;
+  if (state.kind !== "ready") {
+    const reason = state.kind === "forbidden" || state.kind === "consent_required" ? state.kind : "unavailable";
+    return <UsageUnavailable reason={reason} onRetry={refresh} />;
+  }
+  return <UsageRecord usage={state.usage} userId={userId} memberNames={state.memberNames} canChangeCostLines={canChangeCostLines}
+    refresh={state.refresh} onRefresh={refresh} onSessionRecheck={onSessionRecheck} />;
 }
 
 export default function Usage() {
@@ -66,14 +81,14 @@ export default function Usage() {
         <header className="settings-heading">
           <BackLink destination="設定" />
           <h1>利用状況</h1>
-          <p>{MANAGER_ROLES_LABEL}向けに、当月の利用枠と原価の記録を表示します。</p>
+          <p>{MANAGER_ROLES_LABEL}向けに、今月の利用額と、利用枠・原価の記録を表示します。</p>
         </header>
         <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
         {selected ? selected.role === "member" ? (
           <p className="usage-message">この園の利用状況は{MANAGER_ROLES_LABEL}のみ確認できます。別の園を選ぶか、{MANAGER_ROLES_LABEL}にご確認ください。</p>
         ) : (
           <UsagePanel key={JSON.stringify([userId, selected.id, selected.role])}
-            organizationId={selected.id} userId={userId} onUnauthorized={session.refresh} />
+            organizationId={selected.id} userId={userId} canChangeCostLines={selected.role === "owner"} onSessionRecheck={session.refresh} />
         ) : null}
       </div>
     </AppFrame>

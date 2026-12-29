@@ -19,10 +19,12 @@ const USER = "user-1";
 const screens = [
   { name: "seisaku", pathname: "/ai/seisaku", route: "seisaku" },
   { name: "youroku", pathname: "/ai/youroku", route: "youroku" },
+  { name: "geki", pathname: "/ai/geki", route: "geki" },
+  { name: "kotoba", pathname: "/ai/kotoba", route: "kotoba" },
 ];
 
 function organizations(ids) {
-  return { userId: USER, organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member", suspendedFeatureIds: [] })) };
+  return { userId: USER, organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } })) };
 }
 function installFetch(body) {
   globalThis.fetch = async (input) => {

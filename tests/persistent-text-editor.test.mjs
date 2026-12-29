@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS } from '../packages/contracts/dist/text-generation.js';
+import { TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS } from '../packages/contracts/dist/text-generation.js';
 import { createTextClient } from '../apps/client/dist/types/app/text-generation/client.js';
-import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy } from '../apps/client/dist/types/app/shared-form/persistent-editor-model.js';
+import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorUnavailable, textEditorLoading, textEditorUnsaved, textEditorCopy } from '../apps/client/dist/types/app/shared-form/persistent-editor-model.js';
 const scope={featureId:'mail',organizationId:'garden-a',userId:'user-a'};
 const client=createTextClient(scope);
 const value={subject:'',body:' 手動の本文\n\n末尾  '};
@@ -15,15 +15,15 @@ test('引継ぎは同じactivationだけに適用し、A→B→Aでも旧seedを
   assert.equal(textEditorSeed(a,seed),JSON.stringify(value));
   for(const changed of [createTextEditorTarget(client,'artifact-b'),createTextEditorTarget(client,'artifact-a'),createTextEditorTarget(createTextClient({...scope,userId:'other'}),'artifact-a'),createTextEditorTarget(createTextClient({...scope,organizationId:'other'}),'artifact-a'),createTextEditorTarget(createTextClient({...scope,featureId:'youroku'}),'artifact-a')]) assert.equal(textEditorSeed(changed,seed),undefined);
 });
-test('2/9/3欄の現在値をロスレスに通知し、dirtyはJSONキー順・整形に依存しない',()=>{
-  for(const featureId of ['mail','seisaku','youroku']) {
+test('文字の欄だけの全機能の現在値をロスレスに通知し、未保存の判定はJSONキー順・整形に依存しない',()=>{
+  for(const featureId of TEXT_FIELD_FEATURE_IDS) {
     const fields=TEXT_FIELDS[featureId];
     const value=Object.fromEntries(fields.map((field,index)=>[field,index===0?'':` 編集 ${field}\n\n末尾  `]));
     const text=JSON.stringify(value);
     const target=createTextEditorTarget(createTextClient({...scope,featureId}),'artifact-a');
     const state=textEditorState(target,{...document,feature_id:featureId,text:JSON.stringify(Object.fromEntries(Object.entries(value).reverse()),null,2)},text);
-    assert.equal(state.kind,'ready'); assert.deepEqual(state.value,value); assert.equal(state.dirty,false); assert.equal(Object.isFrozen(state.value),true);
-    assert.equal(textEditorState(target,{...document,feature_id:featureId,text},JSON.stringify({...value,[fields[0]]:'変更'})).dirty,true);
+    assert.equal(state.kind,'ready'); assert.deepEqual(state.value,value); assert.equal(textEditorUnsaved(state,target),false); assert.equal(Object.isFrozen(state.value),true);
+    assert.equal(textEditorUnsaved(textEditorState(target,{...document,feature_id:featureId,text},JSON.stringify({...value,[fields[0]]:'変更'})),target),true);
   }
 });
 test('旧園/本人/機能/成果物のdocumentから現在値を通知しない',()=>{
@@ -55,16 +55,37 @@ test('離脱時の保存失敗はcatchで印を付け、開くときに一度だ
   assert.equal(source.indexOf(notice, noticeAt + notice.length), -1);
 });
 
-test('操作中と安定状態を現在値/dirtyと同じsnapshotで区別する',()=>{
+test('操作中と安定状態を現在値・未保存の判定と同じsnapshotで区別する',()=>{
   const target=createTextEditorTarget(client,'artifact-a');
   assert.equal(textEditorState(target,document,document.text).operation,null);
   for(const operation of ['autosave','save','restore','share','copy','revoke']) {
     const state=textEditorState(target,document,document.text,operation);
-    assert.equal(state.operation,operation);assert.deepEqual(state.value,value);assert.equal(state.dirty,false);
+    assert.equal(state.operation,operation);assert.deepEqual(state.value,value);assert.equal(textEditorUnsaved(state,target),false);
   }
 });
 
 test('1行で入力する欄は件名・タイトル・時間だけで、どれも各機能の欄に含まれる',()=>{
-  assert.deepEqual(TEXT_SINGLE_LINE_INPUT_FIELDS,{mail:['subject'],seisaku:['title','duration'],youroku:[]});
+  assert.deepEqual(TEXT_SINGLE_LINE_INPUT_FIELDS,{mail:['subject'],seisaku:['title','duration'],youroku:[],kotoba:[]});
   for(const [featureId,fields] of Object.entries(TEXT_SINGLE_LINE_INPUT_FIELDS)) for(const field of fields) assert.equal(TEXT_FIELDS[featureId].includes(field),true);
+});
+
+test('未保存の編集は、取得できない状態になっても保ち、開き直すと消え、別の対象には当てない',()=>{
+  const target=createTextEditorTarget(client,'artifact-a');
+  const saved=textEditorState(target,document,document.text);
+  const edited=textEditorState(target,document,JSON.stringify({...value,body:'変更'}));
+  const invalid=textEditorState(target,document,document.text,null,true);
+  assert.equal(textEditorUnsaved(edited,target),true);
+  assert.equal(textEditorUnsaved(invalid,target),true,'保存できない内容の編集も未保存');
+  for(const before of [edited,invalid]) {
+    const failed=textEditorUnavailable(before);
+    assert.equal(failed.kind,'unavailable');
+    assert.equal(textEditorUnsaved(failed,target),true);
+    assert.equal(textEditorUnsaved(textEditorUnavailable(failed),target),true);
+  }
+  assert.equal(textEditorUnsaved(textEditorUnavailable(saved),target),false);
+  assert.equal(textEditorUnsaved(textEditorLoading(target),target),false);
+  assert.equal(textEditorUnsaved(textEditorUnavailable(textEditorLoading(target)),target),false,'開けなかった下書きに未保存の編集はない');
+  assert.equal(textEditorUnsaved(edited,createTextEditorTarget(client,'artifact-a')),false);
+  assert.equal(textEditorUnsaved(edited,null),false);
+  assert.equal(textEditorUnsaved(null,target),false);
 });

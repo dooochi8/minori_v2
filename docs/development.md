@@ -41,7 +41,7 @@
 5. Cloudflare仮URL、Xcode実機、TestFlight
 6. `docs/requirements/v0.7/08-phase0-test-plan.md` による合否判定
 
-Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通知、決済、園内チャット、本格的音声処理、本番App Store審査提出へ広げない。
+Phase 0合格前にCore 6全体、全21 AI App、Push通知、決済、園内チャット、本格的音声処理、本番App Store審査提出へ広げない。園マニュアルAI（RAG）の着手と公開の条件は、要件のREQ-LATER-01に従う。
 
 ## During implementation
 
@@ -105,7 +105,7 @@ node -v
 
 `pnpm install` は `prepare` で `git config core.hooksPath .githooks` を設定し、`.githooks/pre-push` を有効にする。すでに `core.hooksPath` を別の場所に設定している clone は変えない。pnpm 11 は依存が最新のとき `prepare` を走らせないので、既存の clone では一度だけ `pnpm run prepare` を実行する。CI（`CI` が設定された環境）では設定しない。
 
-push のたびに `pnpm lint`、`pnpm check:boundaries`、`pnpm check:harness`、`pnpm typecheck` を順に走らせ、最初の失敗で push を止める。全体の試験と build は CI に任せる。2026-11-16 の計測では、4件が通るまで26.7秒、`any` を含む変更は lint で4秒で止まった（HIRANO-513）。手で走らせるときは `pnpm check:pre-push`。
+push のたびに `pnpm lint`、`pnpm check:boundaries`、`pnpm check:harness`、`node scripts/mistakes-check.mjs`（指摘の台帳の形式と2回目の扱い）、`pnpm typecheck`、`pnpm check:banned-global`（型で参照先を解決する禁止ルール、HIRANO-737）を順に走らせ、最初の失敗で push を止める。全体の試験と build は CI に任せる。2026-11-16 の計測では、台帳と banned-global の検査を足す前の4件が通るまで26.7秒、`any` を含む変更は lint で4秒で止まった（HIRANO-513）。2026-12-23 のクラウド環境の計測では `pnpm check:banned-global` 単体が約10秒。手で走らせるときは `pnpm check:pre-push`。
 
 `git push --no-verify` はフックを飛ばすが、同じ検査は CI でも走るため、失敗を遅らせるだけになる。人が緊急時に使う場合も、CI の結果を待ってからマージする。
 
