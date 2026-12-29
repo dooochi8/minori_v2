@@ -400,7 +400,7 @@
     "priority": "Must",
     "phase": "P3",
     "title": "文書ACL",
-    "acceptance": "無効版・他園・他Roleが生成根拠に入らない",
+    "acceptance": "無効版・他園・他Roleの文書が、答え・引用・Claudeへ送る本文に入らない。合格条件は08の「T-RAG-01の合格条件」",
     "test_id": "T-RAG-01",
     "source": "01-product-requirements.md"
   },

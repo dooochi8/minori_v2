@@ -341,6 +341,7 @@ paths:
           - hattatsu
           - ehon
           - kotoba
+          - manual
       - name: from
         in: query
         required: false
@@ -413,7 +414,7 @@ paths:
     post:
       operationId: createFormRun
       summary: フォーム実行を永続受理
-      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。本人に外部AI送信の有効な許可（createConsentのpurpose external_ai、resource_scope ai_providers、現在の送り先の版）が無ければ、園の認可の後・受付の保存前に403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。この判定は機能の一時停止（403 AI_FEATURE_SUSPENDED）と同じIdempotency-Keyの再送の判定より先に行うため、許可を取り消した後の再送も403になる。受付済みのRunも、Providerへ送る直前に許可を確かめ直し、無ければ送らずに予約を戻す。園のAPIキーが要る機能（CR-027）では、キーが未登録か要確認なら403 ORGANIZATION_AI_KEY_UNAVAILABLEで断り、Run・予約を作らない。画像の機能（ぬりえ・イラスト）は、予約した後の園の今月の見積もり額の合計が停止の額を超えるなら429 ORGANIZATION_COST_STOPPEDで断り、Run・予約を作らない（文章の機能は断らない。D-7-2、D-27-9）。同じIdempotency-Keyで受付済みのRunの再送には、キーの状態と停止の額によらずそのRunを返す。暗号化の鍵が使えない運営側の障害は503 AI_UNAVAILABLE。この判定は再送の判定より先に行うため、鍵が使えない間は受付済みのRunの再送も503になる。
+      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。本人に外部AI送信の有効な許可（createConsentのpurpose external_ai、resource_scope ai_providers、現在の送り先の版）が無ければ、園の認可の後・受付の保存前に403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。この判定は機能の一時停止（403 AI_FEATURE_SUSPENDED）と同じIdempotency-Keyの再送の判定より先に行うため、許可を取り消した後の再送も403になる。受付済みのRunも、Providerへ送る直前に許可を確かめ直し、無ければ送らずに予約を戻す。園のAPIキーが要る機能（CR-027）では、キーが未登録か要確認なら403 ORGANIZATION_AI_KEY_UNAVAILABLEで断り、Run・予約を作らない。画像の機能（ぬりえ・イラスト）は、予約した後の園の今月の見積もり額の合計が停止の額を超えるなら429 ORGANIZATION_COST_STOPPEDで断り、Run・予約を作らない（文章の機能は断らない。D-7-2、D-27-9）。同じIdempotency-Keyで受付済みのRunの再送には、キーの状態と停止の額によらずそのRunを返す。暗号化の鍵が使えない運営側の障害は503 AI_UNAVAILABLE。この判定は再送の判定より先に行うため、鍵が使えない間は受付済みのRunの再送も503になる。manual（園マニュアルAI）のinputはManualRunInputで、file_idsは付けない（付けたら400）。本人に見せてよい公開中の文書が1つも無ければ409 MANUAL_DOCUMENTS_EMPTYで断り、Run・予約を作らない。管理者だけの文書しか無い園のmemberにも同じ応答を返す。1人月100回まで（HIRANO-884）。
       responses:
         '202':
           description: 成功
@@ -464,6 +465,7 @@ paths:
                   - hattatsu
                   - ehon
                   - kotoba
+                  - manual
                 input:
                   type: object
                   description: 05/core6で定めるFeature入力。実装時はdiscriminated union Schemaを生成する。
@@ -479,7 +481,7 @@ paths:
     get:
       operationId: getRun
       summary: 状態・最終結果
-      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、user_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。
+      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、user_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。manualの答えは、読むたびに、引用した文書の状態と、渡した文書の見せる範囲を確かめ、見せられなければresultをnullにしてresult_withheldに理由を入れる（HIRANO-884）。
       responses:
         '200':
           description: 成功
@@ -1144,7 +1146,7 @@ paths:
     get:
       operationId: getArtifact
       summary: Artifact取得
-      description: 本人のArtifactだけ（テキストはcontent、画像はfile_id）。画像はファイルが削除・未完了・期限切れなら404。本人以外は、共有されていても404。共有された内容はsnapshotで、getShareで読む（CR-014）。他園・退園後・保持期限切れ・存在しないものも404。チャットの回答はこの資源にしない（D-9-2）。
+      description: 本人のArtifactだけ（テキストはcontent、画像はfile_id）。画像はファイルが削除・未完了・期限切れなら404。本人以外は、共有されていても404。共有された内容はsnapshotで、getShareで読む（CR-014）。他園・退園後・保持期限切れ・存在しないものも404。チャットの回答はこの資源にしない（D-9-2）。manualの答えは、getRunで見せない条件に当たれば404（HIRANO-884）。
       parameters:
       - name: artifactId
         in: path
@@ -1178,7 +1180,7 @@ paths:
     post:
       operationId: createDraft
       summary: 原文または明示引継ぎ値から編集下書きを作成
-      description: 原AI Artifactは不変。initial_textは新規作成時だけ適用し、既存Draftを上書きしない。
+      description: 原AI Artifactは不変。initial_textは新規作成時だけ適用し、既存Draftを上書きしない。manualの答えは下書きにできず、409 ARTIFACT_NOT_EDITABLE（HIRANO-884）。
       requestBody:
         required: false
         content:
@@ -1422,7 +1424,7 @@ paths:
     post:
       operationId: shareArtifact
       summary: 園へ成果物snapshot共有
-      description: 会話全体ではない。共有元は今の下書きで、未保存の内容も含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば409。共有はsnapshotのコピーで、20版を消費しない（D-9-1）。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。機能ごとの公開範囲の制限は01の REQ-CONTENT-03 に従う。
+      description: 会話全体ではない。共有元は今の下書きで、未保存の内容も含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば409。共有はsnapshotのコピーで、20版を消費しない（D-9-1）。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。機能ごとの公開範囲の制限は01の REQ-CONTENT-03 に従う。manualの答えは共有できず、409 ARTIFACT_NOT_SHAREABLE（HIRANO-884）。
       responses:
         '201':
           description: 成功
@@ -1643,7 +1645,7 @@ paths:
     post:
       operationId: createConsent
       summary: 同意を記録する
-      description: 同意者と時刻はサーバーが記録する。purposeは06の記録対象（規約・プライバシー、児童写真、録音、品質改善、サポート一時閲覧、外部AI送信）に限る。consent_recordsへ保存する。品質改善（quality_improvement）はresource_scopeに本人のAI結果のRun IDを入れる。外部AI送信（external_ai）はresource_scopeをai_providers、consent_versionを説明の改訂日と送り先の組（例 2026-12-16.google+anthropic）にし、送り先が変わると版が変わって許可を取り直す。規約・プライバシー以外の同意は、規約・プライバシーへの現在の同意が無ければ403 CONSENT_REQUIRED（CR-023）。本人の結果で現在所属している園のものでなければ404、本文を提供できる結果（完了した文章の結果で、保持期限内）でなければ409 FEEDBACK_SNAPSHOT_UNAVAILABLE（CR-021）。
+      description: 同意者と時刻はサーバーが記録する。purposeは06の記録対象（規約・プライバシー、児童写真、録音、品質改善、サポート一時閲覧、外部AI送信）に限る。consent_recordsへ保存する。品質改善（quality_improvement）はresource_scopeに本人のAI結果のRun IDを入れる。外部AI送信（external_ai）はresource_scopeをai_providers、consent_versionを説明の改訂日と送り先の組（例 2026-12-16.google+anthropic）にし、送り先が変わると版が変わって許可を取り直す。規約・プライバシー以外の同意は、規約・プライバシーへの現在の同意が無ければ403 CONSENT_REQUIRED（CR-023）。本人の結果で現在所属している園のものでなければ404、本文を提供できる結果（完了した文章の結果で、保持期限内）でなければ409 FEEDBACK_SNAPSHOT_UNAVAILABLE（CR-021）。manualの答えも、本文を提供できない結果として同じ409（HIRANO-884）。
       responses:
         '201':
           description: 成功
@@ -1822,6 +1824,7 @@ paths:
                     - hattatsu
                     - ehon
                     - kotoba
+                    - manual
               additionalProperties: false
               required:
               - favorite_app_ids
@@ -1888,7 +1891,7 @@ paths:
     post:
       operationId: submitFeedback
       summary: 評価と提供同意を送る
-      description: 本人のAI結果（run_id）への評価。評価だけでは本文を送らない。本文を提供するときは、先にcreateConsent（purpose quality_improvement、resource_scopeはrun_id）で同意を記録し、そのconsent_idを付ける。提供は低評価（-1）の文章の結果だけで、提供した時点の本文の写しをfeedback_submissionsへ残す。写しは提供から90日で消して同意も撤回し（同じ同意で送り直しても延ばさない）、同意を撤回すると即時に消す。同じ結果への評価は1件にまとめ、最後の送信で置き換える。置き換えたときは、その結果へのほかの有効な品質改善の同意を撤回する。他人の結果・現在所属していない園の結果は404。Idempotency-Keyは形式だけを確かめ、同じ送信の繰り返しは最後の送信で置き換わる（CR-021）。
+      description: 本人のAI結果（run_id）への評価。評価だけでは本文を送らない。本文を提供するときは、先にcreateConsent（purpose quality_improvement、resource_scopeはrun_id）で同意を記録し、そのconsent_idを付ける。提供は低評価（-1）の文章の結果だけで、提供した時点の本文の写しをfeedback_submissionsへ残す。写しは提供から90日で消して同意も撤回し（同じ同意で送り直しても延ばさない）、同意を撤回すると即時に消す。同じ結果への評価は1件にまとめ、最後の送信で置き換える。置き換えたときは、その結果へのほかの有効な品質改善の同意を撤回する。他人の結果・現在所属していない園の結果は404。Idempotency-Keyは形式だけを確かめ、同じ送信の繰り返しは最後の送信で置き換わる（CR-021）。manualの答えは評価だけができ、本文は提供できない（HIRANO-884）。
       responses:
         '201':
           description: 成功
@@ -2162,7 +2165,7 @@ paths:
     get:
       operationId: getExport
       summary: Export結果の取得
-      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。各項目1000件・本文の合計8MB（※提案値）を超えるときは本文を読まずに409（EXPORT_TOO_LARGE）にし、配信の監査を残さない。配信の監査は本文を作り終えてから残す。受付後に退園・所属停止・再入園したら403。役割の変更（戻した場合も含む）があったら403（EXPORT_MEMBERSHIP_CHANGED）。organization_managementは配信時にownerでなければ403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは保持期限内の結果（テキストか画像ID）を持つ本人のRun・下書き・今の所属で作った自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。
+      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。各項目1000件・本文の合計8MB（※提案値）を超えるときは本文を読まずに409（EXPORT_TOO_LARGE）にし、配信の監査を残さない。配信の監査は本文を作り終えてから残す。受付後に退園・所属停止・再入園したら403。役割の変更（戻した場合も含む）があったら403（EXPORT_MEMBERSHIP_CHANGED）。organization_managementは配信時にownerでなければ403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは保持期限内の結果（テキストか画像ID）を持つ本人のRun・下書き・今の所属で作った自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。manualの答えは、getRunで見せない条件に当たるものをown_historyに含めない（HIRANO-884）。
       responses:
         '200':
           description: 書き出したファイル（Content-Disposition attachment）
@@ -2781,6 +2784,764 @@ paths:
               required:
               - password
               - expected_credential_id
+  /organizations/{organizationId}/manual-documents:
+    get:
+      operationId: listManualDocuments
+      summary: 園マニュアルの文書の一覧
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。消している途中の文書と、30日の間の消した文書も返す。中身を消し終えた文書は返さない。新しく登録した順に20件ずつ。usageは園の原本と文字の合計で、8割でwarning、上限でlimit（REQ-RAG-01、HIRANO-884）。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualDocumentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createManualDocument
+      summary: 園マニュアルの文書の登録
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。文書と1つ目の版（preparing）を作り、原本の期限つきのアップロード先を返す。登録しただけでは答えに使わない。audienceを省くとmanagers。名前は登録のあとは変えられない。原本の合計が1GBを超えるなら409 MANUAL_STORAGE_LIMIT_REACHED。監査には番号だけを残す。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - name
+              - source
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                audience:
+                  $ref: '#/components/schemas/ManualAudience'
+                source:
+                  $ref: '#/components/schemas/ManualSource'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualVersionUpload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}:
+    get:
+      operationId: getManualDocument
+      summary: 園マニュアルの文書と版
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。残っている版を新しい順に全部返す。版の文字はlistManualPagesで読む。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualDocumentDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/audience:
+    put:
+      operationId: changeManualAudience
+      summary: 見せる範囲の変更
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。変えた時点から、答えに使う文書に効く。managersへ狭めると、この文書を渡した前の答えは、引用していなくてもmemberには出さない。expected_revisionが今の番号と違えば409 MANUAL_DOCUMENT_CHANGED。消した文書は409 MANUAL_DOCUMENT_DELETED。監査に番号と前後の範囲を残す。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - audience
+              - expected_revision
+              properties:
+                audience:
+                  $ref: '#/components/schemas/ManualAudience'
+                expected_revision:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/deletion:
+    post:
+      operationId: deleteManualDocument
+      summary: 文書の削除
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。statusをdeletedにした時点から答えに使わず、この文書を引用した前の答えも出さない。30日後に、原本・文字と、引用した答えの本文を消す（purge_after）。expected_revisionが違えば409 MANUAL_DOCUMENT_CHANGED。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - expected_revision
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/deletion/cancel:
+    post:
+      operationId: cancelManualDocumentDeletion
+      summary: 文書の削除の取り消し
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。30日の間だけ、消す前の見せる範囲と有効な版に戻す。消している途中（purging）と期限のあとは409 MANUAL_DELETION_NOT_CANCELLABLE。expected_revisionが違えば409 MANUAL_DOCUMENT_CHANGED。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - expected_revision
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/versions:
+    post:
+      operationId: createManualVersion
+      summary: 差し替える版の登録
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。新しい版をpreparingで作り、原本の期限つきのアップロード先を返す。公開するまで、いまの有効な版を答えに使い続ける。消した文書は409 MANUAL_DOCUMENT_DELETED。原本の合計が1GBを超えるなら409 MANUAL_STORAGE_LIMIT_REACHED。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - source
+              properties:
+                source:
+                  $ref: '#/components/schemas/ManualSource'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualVersionUpload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/versions/{versionId}/uploads:
+    post:
+      operationId: createManualUpload
+      summary: 原本とページの画像のアップロード先
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。preparingの版だけ。originalは、期限が切れたか途中で切れた原本の送り直し。page_imageは、スキャンの読み取りに使うPDFの1ページの画像。どちらも置き場をサーバーが決め、期限つきのアップロード先を返す。preparingでなければ409 MANUAL_VERSION_NOT_PREPARING。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - kind
+              - size_bytes
+              properties:
+                kind:
+                  enum:
+                  - original
+                  - page_image
+                page:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  description: kindがpage_imageのときだけ必須。originalで送ると400。
+                size_bytes:
+                  type: integer
+                  minimum: 1
+                  maximum: 104857600
+                  description: originalは登録のときの大きさと同じでなければ400。page_imageの種類と上限はHIRANO-893で決める。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualUpload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/versions/{versionId}/pages:
+    get:
+      operationId: listManualPages
+      summary: 取り出した文字の確認
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。公開の前の確認と、公開した版の文字の表示に使う。順番に50件ずつ返す。orderがunreadable_firstなら、読めない字（〓）のある所を先に返す。中身を消した版は404。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: order
+        in: query
+        required: false
+        schema:
+          enum:
+          - sequence
+          - unreadable_first
+          default: sequence
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualPageList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: saveManualPages
+      summary: 取り出した文字の保存と直し
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。端末で取り出した文字を1回に50件まで送る。同じsequenceのtextsは丸ごと置き換えるので、途中で切れたら残りから送り直せ、再送しても結果は同じ。公開の前に文字を直すときも使う。preparingの版だけで、公開した版は409 MANUAL_VERSION_NOT_PREPARING。読み取り中のページを含むなら409 MANUAL_PAGE_READING。園の文字の合計が500万文字を超えるなら409 MANUAL_TEXT_LIMIT_REACHED。文字が原本と同じかは、サーバーでは確かめられない。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - pages
+              properties:
+                pages:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    $ref: '#/components/schemas/ManualPageInput'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/versions/{versionId}/scans:
+    post:
+      operationId: readManualPages
+      summary: スキャンのページの読み取り
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。createManualUploadで画像を置いたページを3つまで、園のClaudeのキーで読む。3ページで1つのRun（機能のIDはmanual_scan）。読み終わるまで応答を返さず、画面が呼び続けて先へ進める。読んだ文字は版のページにだけ書き、Runの結果にはページの番号だけを残す。確定するまでに版がpreparingでなくなるか、文書が消されるか、本人がowner・adminでなくなったら、文字を書かずに実際の額で閉じる。外部AI送信の許可・園のキー・機能の停止の403と、暗号化の鍵の503はcreateFormRunと同じ。もう読んだページは409 MANUAL_PAGE_ALREADY_READ、読み取り中のページは409 MANUAL_PAGE_READING。結果が分からないページは、reread_unknownがtrueのときだけ読み、falseなら409 MANUAL_PAGE_RESULT_UNKNOWN（もう一度料金がかかるため、自動では読まない）。1園1日300ページか、全部の園で1日900ページに届いたら429 MANUAL_SCAN_DAILY_LIMIT_REACHED、園の停止の額に届いたら429 ORGANIZATION_COST_STOPPED。断ったときはRun・予約を作らない。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - pages
+              properties:
+                pages:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  uniqueItems: true
+                  items:
+                    type: integer
+                    minimum: 1
+                    maximum: 1000
+                reread_unknown:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: 読み取りが終わった。ページごとの結果はpagesのread_status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualScanResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/versions/{versionId}/publication:
+    post:
+      operationId: publishManualVersion
+      summary: 版の公開
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。文書の有効な版を、この版に書き換える。1行の書き換えなので、新旧が混ざらない。前の版は30日残り、その間は同じ操作でもう一度公開して戻せる。page_countは端末が取り出した場所の数で、保存した数（ManualVersionのpage_count）と違えば409 MANUAL_VERSION_INCOMPLETE。初めて公開するときに、置かれた原本の種類・大きさを確かめて照合値を固定する。原本が無いか合わなければ409 MANUAL_ORIGINAL_INVALID。expected_revisionが違えば409 MANUAL_DOCUMENT_CHANGED。中身を消した版、消している途中の版、消した文書は409 MANUAL_VERSION_NOT_PUBLISHABLE。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - page_count
+              - expected_revision
+              properties:
+                page_count:
+                  type: integer
+                  minimum: 1
+                expected_revision:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-documents/{documentId}/versions/{versionId}/original:
+    get:
+      operationId: getManualOriginal
+      summary: 原本の取得
+      description: 機能の一覧でmanualを公開するまで404。開くたびに、その時点の所属・役割・見せる範囲・文書の状態を確かめ、Workerを通して渡す。期限つきのURLは返さず、端末にもCacheにも残さない（Cache-Control no-store）。memberは、文書がactiveで、audienceがallで、版がreadyのときだけ。owner・adminは、確かめる画面のためにpreparingの版も開ける。見せられないもの、消した文書、中身を消した版、他の園・他の文書の版は、区別せず404。公開したあとで原本の中身が入れ替わっていれば409 MANUAL_ORIGINAL_CHANGED。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 認可後の原本（Content-Disposition attachment）
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-questions:
+    get:
+      operationId: listManualQuestions
+      summary: 未回答の質問
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。unansweredは「見つかりませんでした」になった数を日本時間の月ごとに数えたもので、質問の文・聞いた人・日時は返さない。itemsは、本人が送った文だけを新しい順に20件ずつ。送った人と日時は返さない。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualQuestionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: sendManualQuestion
+      summary: 質問を園長・管理者へ送る
+      description: 在籍中の本人が、画面で見て直した文を送る。機能の一覧でmanualを公開するまで404。自動では送らない。送った文は90日で消す。文をログと監査に残さない。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - text
+              properties:
+                text:
+                  $ref: '#/components/schemas/ManualQuestionText'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualQuestion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/manual-questions/{questionId}:
+    delete:
+      operationId: deleteManualQuestion
+      summary: 送られた質問の削除
+      description: owner・adminだけで、memberは403。機能の一覧でmanualを公開するまで404。すぐに消す。他の園・存在しないもの・もう消えたものは404。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
   securitySchemes:
     WebSession:
@@ -3039,7 +3800,7 @@ components:
           description: 結果が保持期間内（resultAvailableがtrue）のときだけ返す。期限が来たら、結果と同じ時点でnullになる。
         resultAvailable:
           type: boolean
-          description: このRunの結果が保持期間内にあるか。getRunで結果を返すかと同じ判定（園の保持期間の短縮予約、画像はファイルの削除と期限を含む）。falseのRunにはタイトルを付けられない。
+          description: このRunの結果が保持期間内にあるか。getRunで結果を返すかと同じ判定（園の保持期間の短縮予約、画像はファイルの削除と期限、manualは文書の削除と見せる範囲を含む）。falseのRunにはタイトルを付けられない。
         pinned:
           type: boolean
         archived:
@@ -3111,8 +3872,15 @@ components:
             type:
             - object
             - 'null'
-            description: statusがsucceededの場合に返す。settlement_statusがsettledまたはreconciliation_pendingでも返す（D-4-3 仮決定B、2026-10-09）。保存先はai_run_results。保持期限切れ・他人・他園はnull。Feature別Schemaで追加検証。内部Promptや他人の入力を返さない。
+            description: statusがsucceededの場合に返す。settlement_statusがsettledまたはreconciliation_pendingでも返す（D-4-3 仮決定B、2026-10-09）。保存先はai_run_results。保持期限切れ・他人・他園はnull。Feature別Schemaで追加検証（manualはManualAnswer）。内部Promptや他人の入力を返さない。
+          result_withheld:
+            enum:
+            - document_deleted
+            - not_viewable
+            - null
+            description: manualの答えを見せないときの理由。document_deletedは、引用した文書が消された（画面は「元の文書が削除されたため、表示できません」）。not_viewableは、渡した文書の見せる範囲が狭まった、本人の役割が下がった、または渡した版の記録が無い。どちらもresultはnull。見せるときと、ほかの機能では、省くかnull（HIRANO-884）。
           error:
+            description: manualで、答えを作っている間に、渡した文書か本人の権限が変わって答えを捨てたときは、outcome.codeをforbiddenのまま、ここのcodeをMANUAL_DOCUMENTS_CHANGEDにする（画面は「文書が変わりました。もう一度聞いてください」、HIRANO-884）。
             anyOf:
             - $ref: '#/components/schemas/Error'
             - type: 'null'
@@ -3474,6 +4242,7 @@ components:
             - hattatsu
             - ehon
             - kotoba
+            - manual
         updated_at:
           type:
           - string
@@ -3652,6 +4421,563 @@ components:
           - 'null'
           minLength: 1
           maxLength: 500
+    ManualAudience:
+      enum:
+      - all
+      - managers
+      description: 見せる範囲。allは在籍中の全員、managersはowner・adminだけ。
+    ManualSource:
+      type: object
+      additionalProperties: false
+      description: 原本の種類と大きさ。TXTはUTF-8とShift_JIS。パスワード付き・壊れたもの・文字が1つも取れないものは、端末で理由を出して断る。
+      required:
+      - type
+      - size_bytes
+      properties:
+        type:
+          enum:
+          - pdf
+          - docx
+          - txt
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 104857600
+    ManualUpload:
+      type: object
+      additionalProperties: false
+      description: 期限つきのアップロード先。URLをログに残さない。
+      required:
+      - upload_url
+      - expires_at
+      properties:
+        upload_url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+    ManualVersionUpload:
+      type: object
+      additionalProperties: false
+      required:
+      - document
+      - version
+      - upload
+      properties:
+        document:
+          $ref: '#/components/schemas/ManualDocument'
+        version:
+          $ref: '#/components/schemas/ManualVersion'
+        upload:
+          $ref: '#/components/schemas/ManualUpload'
+    ManualDocument:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - audience
+      - status
+      - revision
+      - active_version_id
+      - created_at
+      - deleted_at
+      - purge_after
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        audience:
+          $ref: '#/components/schemas/ManualAudience'
+        status:
+          enum:
+          - active
+          - deleted
+          - purging
+          description: 中身を消し終えた文書（purged）は返さない。
+        revision:
+          type: integer
+          minimum: 1
+          description: 公開・範囲の変更・削除・取り消しのたびに進む更新の番号。
+        active_version_id:
+          type:
+          - string
+          - 'null'
+          description: いま答えに使う版。nullなら答えに使わない。
+        created_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        purge_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 消した文書の中身を消し始める時刻。それまでは取り消せる。消していなければnull。
+    ManualDocumentDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - document
+      - versions
+      properties:
+        document:
+          $ref: '#/components/schemas/ManualDocument'
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManualVersion'
+    ManualDocumentList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - next_cursor
+      - usage
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ManualDocument'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+        usage:
+          type: object
+          additionalProperties: false
+          required:
+          - original_bytes
+          - original_bytes_limit
+          - text_characters
+          - text_characters_limit
+          - reached
+          properties:
+            original_bytes:
+              type: integer
+              minimum: 0
+            original_bytes_limit:
+              type: integer
+              minimum: 1
+            text_characters:
+              type: integer
+              minimum: 0
+            text_characters_limit:
+              type: integer
+              minimum: 1
+            reached:
+              enum:
+              - warning
+              - limit
+              - null
+              description: 原本の合計が、8割でwarning、1GBでlimit。limitでも、公開した文書と質問は止めない。
+    ManualVersion:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - document_id
+      - version_number
+      - status
+      - source
+      - page_count
+      - text_characters
+      - created_at
+      - published_at
+      - purge_after
+      - scan
+      properties:
+        id:
+          type: string
+        document_id:
+          type: string
+        version_number:
+          type: integer
+          minimum: 1
+          description: 文書の中で何版目か。引用に出す。
+        status:
+          enum:
+          - preparing
+          - ready
+          description: 中身を消した版（purged）は返さない。
+        source:
+          $ref: '#/components/schemas/ManualSource'
+        page_count:
+          type: integer
+          minimum: 0
+          description: 保存した場所の数。PDFではページ数。
+        text_characters:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        purge_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: この版の中身を消し始める時刻。前の版は差し替えから30日、公開していない版は最後の読み取りか編集から30日。有効な版はnull。
+        scan:
+          $ref: '#/components/schemas/ManualScanProgress'
+    ManualScanProgress:
+      type:
+      - object
+      - 'null'
+      additionalProperties: false
+      description: スキャンのページの読み取りの進み具合。スキャンのページが無い版と、公開した版ではnull。
+      required:
+      - pages_total
+      - pages_read
+      - pages_unknown
+      - remaining_estimate_jpy
+      - pages_left_today
+      - resumes_at
+      properties:
+        pages_total:
+          type: integer
+          minimum: 1
+        pages_read:
+          type: integer
+          minimum: 0
+        pages_unknown:
+          type: integer
+          minimum: 0
+          description: 途中で切れて、結果が分からないページの数。
+        remaining_estimate_jpy:
+          type: object
+          additionalProperties: false
+          description: 残りを読む料金の見積もり。園のClaudeの契約に請求される額そのものではない。
+          required:
+          - minimum
+          - maximum
+          properties:
+            minimum:
+              type: number
+              minimum: 0
+            maximum:
+              type: number
+              minimum: 0
+        pages_left_today:
+          type: integer
+          minimum: 0
+          description: きょう、この園であと何ページ読めるか。1園と全部の園の上限のうち、少ない方。
+        resumes_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 1日の上限に届いたとき、次に読める時刻。届いていなければnull。
+    ManualLocation:
+      description: 引用に出す場所。PDFはページ、DOCXは見出し（無ければ何番目の段落か）、TXTは行。
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        - page
+        properties:
+          kind:
+            const: page
+          page:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        - heading
+        properties:
+          kind:
+            const: heading
+          heading:
+            type: string
+            minLength: 1
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        - paragraph
+        properties:
+          kind:
+            const: paragraph
+          paragraph:
+            type: integer
+            minimum: 1
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        - line_from
+        - line_to
+        properties:
+          kind:
+            const: line
+          line_from:
+            type: integer
+            minimum: 1
+          line_to:
+            type: integer
+            minimum: 1
+    ManualPageTexts:
+      type: array
+      description: 1つの場所の文字を、約1,000文字ごとに順に分けたもの。まだ読み取っていないスキャンのページは空。
+      items:
+        type: string
+        minLength: 1
+    ManualPageInput:
+      type: object
+      additionalProperties: false
+      description: 原本の1つの場所（PDFの1ページ、DOCXの1つの節、TXTの行のまとまり）と、その文字。
+      required:
+      - sequence
+      - location
+      - scanned
+      - texts
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+          description: 版の中の場所の順番。
+        location:
+          $ref: '#/components/schemas/ManualLocation'
+        scanned:
+          type: boolean
+          description: 文字が20文字未満で、画像から読み取るPDFのページ。
+        texts:
+          $ref: '#/components/schemas/ManualPageTexts'
+    ManualPage:
+      type: object
+      additionalProperties: false
+      required:
+      - sequence
+      - location
+      - scanned
+      - texts
+      - read_status
+      - has_unreadable
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        location:
+          $ref: '#/components/schemas/ManualLocation'
+        scanned:
+          type: boolean
+        texts:
+          $ref: '#/components/schemas/ManualPageTexts'
+        read_status:
+          $ref: '#/components/schemas/ManualPageReadStatus'
+        has_unreadable:
+          type: boolean
+          description: 読めない字（〓）があるか。
+    ManualPageReadStatus:
+      enum:
+      - not_needed
+      - waiting
+      - reading
+      - read
+      - failed
+      - unknown
+      description: not_neededは文字のあるページ。waitingはまだ読んでいない。failedは読めなかったと分かっていて、もう一度送れる。unknownは結果が分からず、管理者が選んだときだけ読み直す。
+    ManualPageList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - next_cursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ManualPage'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    ManualScanResult:
+      type: object
+      additionalProperties: false
+      required:
+      - run_id
+      - pages
+      - scan
+      properties:
+        run_id:
+          type: string
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - page
+            - read_status
+            - has_unreadable
+            properties:
+              page:
+                type: integer
+                minimum: 1
+              read_status:
+                $ref: '#/components/schemas/ManualPageReadStatus'
+              has_unreadable:
+                type: boolean
+        scan:
+          $ref: '#/components/schemas/ManualScanProgress'
+    ManualQuestionText:
+      type: string
+      minLength: 1
+      maxLength: 500
+      description: 質問の文。500文字まで。
+    ManualRunInput:
+      type: object
+      additionalProperties: false
+      description: createFormRunでfeature_idがmanualのときのinput。園・役割・文書・版は受け取らず、サーバーが所属から決める。
+      required:
+      - question
+      properties:
+        question:
+          $ref: '#/components/schemas/ManualQuestionText'
+    ManualAnswer:
+      description: feature_idがmanualのRunのresult。文書名と版は、AIの答えからでなく、読むたびにDBから付ける。
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        - sentences
+        properties:
+          kind:
+            const: found
+          sentences:
+            type: array
+            minItems: 1
+            description: 答えの文。根拠の抜き書きが文書に無い文は、保存する前に落とす。
+            items:
+              type: object
+              additionalProperties: false
+              required:
+              - text
+              - citations
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                citations:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/ManualCitation'
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        properties:
+          kind:
+            const: not_found
+            description: 画面は「園のマニュアルには見つかりませんでした」とだけ出す。見せられない文書があるかどうかは返さない。
+    ManualCitation:
+      type: object
+      additionalProperties: false
+      required:
+      - document_id
+      - version_id
+      - document_name
+      - version_number
+      - location
+      - quote
+      - scanned
+      - superseded
+      - original_available
+      properties:
+        document_id:
+          type: string
+        version_id:
+          type: string
+          description: getManualOriginalで原本を開くときに使う。
+        document_name:
+          type: string
+        version_number:
+          type: integer
+          minimum: 1
+        location:
+          $ref: '#/components/schemas/ManualLocation'
+        quote:
+          type: string
+          minLength: 1
+          description: 根拠のページからの抜き書き。
+        scanned:
+          type: boolean
+          description: trueなら、画面は「紙から読み取った文字です」と出す。
+        superseded:
+          type: boolean
+          description: 新しい版に替わったか。trueなら、画面は「この文書は新しくなりました」と出す。
+        original_available:
+          type: boolean
+          description: いま、本人が原本を開けるか。前の版は30日だけ。
+    ManualQuestion:
+      type: object
+      additionalProperties: false
+      description: 本人が送った文。送った人と日時は持たせない。
+      required:
+      - id
+      - text
+      properties:
+        id:
+          type: string
+        text:
+          $ref: '#/components/schemas/ManualQuestionText'
+    ManualQuestionList:
+      type: object
+      additionalProperties: false
+      required:
+      - unanswered
+      - items
+      - next_cursor
+      properties:
+        unanswered:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - month
+            - count
+            properties:
+              month:
+                type: string
+                pattern: '^\d{4}-\d{2}$'
+              count:
+                type:
+                - integer
+                - 'null'
+                minimum: 3
+                description: 3件より少ない月（0件を含む）はnullで、画面は「3件未満」と出す。
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ManualQuestion'
+        next_cursor:
+          type:
+          - string
+          - 'null'
   parameters:
     TextOrganizationScope:
       name: X-Minori-Organization-Id

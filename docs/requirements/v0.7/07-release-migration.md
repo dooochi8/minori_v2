@@ -20,7 +20,7 @@ Cloudflare仮ドメインのWeb版と、CapacitorのiPhone／iPad版を操作可
 
 G1を終えたらPoC合格／Core 6着手可と記録する。増やした9つの着手の順番は01のREQ-LATER-01に従う。PoC合格前に「Phase 0 Ready＝実証済み」と呼ばない。後続の高リスク6機能（01のREQ-LATER-01）は別Phase。最初のリリースに移したhattatsu（発達特性サポート）も、公開前に追加の検証が要る（[evaluation-rubric](05-ai-feature-specs/evaluation-rubric.md)の「リリース時の限界」。方法は未定）。
 
-最初のリリースの対象は、01のREQ-APP-02の15機能（HIRANO-835、2026-12-28 本人決定）。以前の範囲は同じ所の「以前の構成」に残す。園マニュアルAI（manual）をPhase 0合格前に広げない決まり（01のREQ-LATER-01）は変えない。
+最初のリリースの対象は、01のREQ-APP-02の15機能（HIRANO-835、2026-12-28 本人決定）。以前の範囲は同じ所の「以前の構成」に残す。園マニュアルAI（manual）は、G1を待たずに作り始めてよい。園に開くのは、G1とT-RAG-01の合格のあと（01のREQ-LATER-01、2026-12-29 本人決定、HIRANO-884）。
 
 ## Webの仮URL
 

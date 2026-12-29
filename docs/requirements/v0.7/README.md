@@ -28,7 +28,7 @@ Phase 0の完了は、この全体完了ではない。まず認証・園分離�
 | [02 アーキテクチャ判断](02-architecture-decisions/README.md) | 技術候補、認証Spike、DB管理、実行設計 |
 | [03 データ設計](03-data-architecture.md) | データの正本、関係、制約、状態遷移 |
 | [04 API Contract](04-api-contract.yaml) | アプリ独自APIの設計ドラフト |
-| [05 AI機能仕様](05-ai-feature-specs/README.md) | Core 6・minori AI・増やした7つの機能仕様、Dify棚卸し、評価Rubric |
+| [05 AI機能仕様](05-ai-feature-specs/README.md) | Core 6・minori AI・増やした7つ・園マニュアルAIの機能仕様、Dify棚卸し、評価Rubric |
 | [06 セキュリティ・プライバシー](06-security-privacy.md) | 認可、同意、削除、保持、端末保存 |
 | [07 配布・移行](07-release-migration.md) | Cloudflare仮URL、Xcode、TestFlight、非公開状態での完了 |
 | [08 PoC・受入試験](08-phase0-test-plan.md) | 試験手順、合格数、未実施の記録 |

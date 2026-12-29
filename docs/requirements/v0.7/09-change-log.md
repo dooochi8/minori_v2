@@ -153,6 +153,16 @@ HIRANO-850の04：feature の enum（listConversations、listRuns、createFormRu
 
 HIRANO-850で変えないもの：アプリケーションコード、migration、v0.6、Phase 0の判定条件、評価の件数と費用（未定のまま）、`scripts/core6-eval` の対象、unlimited と manual の仕様（HIRANO-871・884）。hattatsu を公開前に誰がどう検証するかも未定のまま。T-FEAT-08〜14の試験は未実施。
 
+2026-12-29：HIRANO-884。2026-12-29 14:18 JST に本人（平野紀仁）がカードで「おすすめの5つで始める」を選んだので、園マニュアルAI（manual）の要件と04を合わせた。理由は、設計書（HIRANO-853、`docs/implementation/manual-rag.md`）の5つの問いに答えが出て、「Phase 0 の合格前に広げない」「最後に着手する」という決まりと食い違ったこと。(1) 質問に合いそうな10ページを探して Claude に渡し、15ページくらいまでの園では全部渡す。(2) スキャンは Claude の Haiku で読み、管理者が確かめてから公開する。(3) 質問1つに答え1つで、文書に無ければ「園のマニュアルには見つかりませんでした」とだけ出す。(4) Cloudflare は無料のまま作り、1日の枠の5割を使ったら相談する。(5) 作るのは先に始め、園に開くのは G1 と T-RAG-01 の合格のあと。選ばなかった案は00の HIRANO-884 の表に書いた。G1 に合格したという意味ではない。
+
+HIRANO-884の影響：`05-ai-feature-specs/manual.md` を足した（仕様の正本）。01の REQ-LATER-01・REQ-RAG-01・REQ-AI-05・REQ-CONTENT-03、03の5つの表と「園マニュアルの文書」・停止の線、05の README と core6、06の外部送信・保持期間・復旧・ログ、07、08の Phase 0 の除外と「T-RAG-01の合格条件」、10の S26〜S28、11の REQ-RAG-01 と T-FEAT-15、00、v0.7のREADME。ほかに `docs/development.md`、`docs/phase0-backlog.md`、ルートの README の「Phase 0 合格前に広げない」の一覧から園マニュアルAIを分けた。費用は、質問の言い換え・答え・スキャンの読み取りの料金が、園のClaudeの契約に請求される。見積もりは設計書にある。プライバシーは、園の文書のページとスキャンの画像を新しく Claude へ送り、職員が送った質問を90日預かる。
+
+HIRANO-884の04：文書の一覧・登録・差し替え・公開・見せる範囲の変更・削除・取り消し、文字の確認と保存、スキャンの読み取り、原本の取得、管理者への質問の16の操作と、答えの形（ManualAnswer）を足した。feature の enum のうち、listRuns、createFormRun、ホームのお気に入りの入力と応答に manual を足した。会話を続けないので listConversations には足さず、編集の対象でないので Draft にも足していない。Run に result_withheld（見せない理由）を足した。manual の答えは、下書き・共有・本文の提供を断る。どれも未実装で、`tests/api-contract-routes.allowlist.json` に載せた。実装は HIRANO-886〜898。
+
+HIRANO-884で決まっていないこと：manual.md の「決まっていないこと」に書いた。
+
+HIRANO-884で変えないもの：アプリケーションコード、migration、v0.6、Phase 0 の26件の判定条件と除外、評価の件数（未定のまま）、`scripts/core6-eval` の対象、unlimited の仕様（HIRANO-871）、00の過去の回答の行。11の REQ-RAG-01 の Phase 列は P3 のまま残し、HIRANO-886 で直す（理由は11に書いた）。T-RAG-01 と T-FEAT-15 の試験は未実施。
+
 ## v0.6（2026-09-21）
 
 日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。

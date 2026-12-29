@@ -41,7 +41,7 @@
 5. Cloudflare仮URL、Xcode実機、TestFlight
 6. `docs/requirements/v0.7/08-phase0-test-plan.md` による合否判定
 
-Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通知、決済、園内チャット、本格的音声処理、本番App Store審査提出へ広げない。
+Phase 0合格前にCore 6全体、全21 AI App、Push通知、決済、園内チャット、本格的音声処理、本番App Store審査提出へ広げない。園マニュアルAI（RAG）は先に作り始めてよいが、Phase 0の合格（G1）とT-RAG-01の合格まで園に開かない（REQ-LATER-01、2026-12-29 本人決定）。
 
 ## During implementation
 

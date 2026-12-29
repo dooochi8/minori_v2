@@ -19,7 +19,7 @@
 - Phase 0 backlog migration: tracked by [`HIRANO-371`](https://linear.app/dooochi/issue/HIRANO-371/要件定義v06をリポジトリとlinearへ移行する)
 - Technology stack: candidate only; adoption depends on Phase 0 PoC
 
-Phase 0の現状は [Linear の minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662) で確認します。2026-10-28時点の GitHub 移行先は [対応表](docs/github-issue-map.json) です。Core 6全体や残り15機能の実装は、Phase 0の合否判定前には開始しません。
+Phase 0の現状は [Linear の minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662) で確認します。2026-10-28時点の GitHub 移行先は [対応表](docs/github-issue-map.json) です。Core 6全体や残り15機能の実装は、Phase 0の合否判定前には開始しません。ただし園マニュアルAIは先に作り始めてよく、園に開くのはPhase 0の合格のあとにします（REQ-LATER-01、2026-12-29 本人決定）。
 
 旧 `scripts/linear` は通信前に拒否します。実装イシューの読み書きは [Linear手順](./docs/linear.md)、PRは [GitHub手順](./docs/github.md) です。
 

@@ -213,7 +213,7 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 | 論点 | 決定 | 正本 |
 |---|---|---|
 | 最初のリリースのアプリ | mail、seisaku、nurie、illust、youroku、geki の6つに、denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited の9つを足した15（本人決定）。illustの出し方は要検討のまま | [01](01-product-requirements.md) の REQ-APP-02 |
-| 増やした9つの着手順 | HIRANO-835の子イシューの依存に従う。園マニュアルAIは最後 | [01](01-product-requirements.md) の REQ-LATER-01 |
+| 増やした9つの着手順 | HIRANO-835の子イシューの依存に従う。園マニュアルAIは最後（園マニュアルAIの扱いは、下の HIRANO-884 で置き換えた） | [01](01-product-requirements.md) の REQ-LATER-01 |
 | 後続の候補 | mental、harassment、skillup、keihi、text、mendan の6つ。着手順は未定 | [01](01-product-requirements.md) の REQ-LATER-01 |
 | minori AI（unlimited） | 次のリリースから、最初のリリースに移す | [01](01-product-requirements.md) の REQ-APP-02、[core6](05-ai-feature-specs/core6.md) |
 | 増やした9つの評価の件数 | 未定。費用の見積もりと本人の OK のあとに決める | [evaluation-rubric](05-ai-feature-specs/evaluation-rubric.md) |
@@ -229,6 +229,20 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 | ehon の本が実在するかの確かめ方 | Claudeのウェブ検索で確かめる。料金は園のClaudeの契約に請求される | 検索しない | [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-AI-03 |
 
 ehon でいつも検索し、「自動／ON／OFF」の欄を出さないことは、3つ目の決定から導いた。本人の回答そのものではなく、Q53（検索は自動／ON／OFF、初期値自動）の例外にあたる。
+
+## HIRANO-884（2026-12-29）園マニュアルAI
+
+2026-12-29 14:18 JST に、本人がカードで「おすすめの5つで始める」を選んだ。要件と04の契約をこれに合わせて直すことも、この選択に含む。実際の API の費用、deploy、園への公開は含まない。
+
+| 論点 | 決定 | 選ばなかった案 | 正本 |
+|---|---|---|---|
+| 文書を AI に渡す方法 | 質問を言い換えて、合いそうな10ページを探して渡す。15ページ（45,000バイト）くらいまでの園では全部渡す | 意味の近さで探す仕組みを足す、いつも全部渡す、Cloudflare AI Search に任せる | [manual](05-ai-feature-specs/manual.md) |
+| スキャンした PDF の読み取り | Claude の Haiku で読み、管理者が確かめてから公開する | Sonnet で読む、最初は受け付けない | [manual](05-ai-feature-specs/manual.md) |
+| 答え方 | 質問1つに答え1つ。文書に無ければ「園のマニュアルには見つかりませんでした」とだけ出す | 一般的な答えも出す、会話を続けるチャット | [manual](05-ai-feature-specs/manual.md) |
+| Cloudflare のプラン | 無料のまま作り、1日の枠の5割を使ったら相談する | 作り始めるときに有料にする | [設計書](../../implementation/manual-rag.md) |
+| 着手と公開の時期 | 作るのは先に始める。園に開くのは、Phase 0 の合格（G1）と T-RAG-01 の合格のあと | Phase 0 の合格まで作り始めない、できしだい園に開く | [01](01-product-requirements.md) の REQ-LATER-01 |
+
+上限の値、残す日数、見せる範囲の初めの値などの細部は、設計書の「こちらで決めたこと」にある。本人の回答そのものではなく、実装側が決めて設計書に書いたもの。
 
 ## 優先順位
 
