@@ -3,11 +3,13 @@ import {
   AI_FEATURE_SUSPENDED_MESSAGE,
   EXTERNAL_AI_CONSENT_REQUIRED_CODE,
   EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE,
+  isAiRunFeatureId,
   isRecord,
   ORGANIZATION_AI_KEY_UNAVAILABLE_CODE,
   ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
   ORGANIZATION_COST_STOPPED_CODE,
   ORGANIZATION_COST_STOPPED_MESSAGE,
+  type AiRunFeatureId,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
@@ -17,7 +19,6 @@ import {
   createDurableAiRepository,
   DurableAiRepositoryError,
 } from "../../domain/ai/index.js";
-import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
 import { requiredAiKeyProvider } from "../../domain/ai/provider-keys.js";
 import { resolveAiKeyring } from "../../domain/ai-keys/encryption.js";
 import { userHasCurrentExternalAiConsent } from "../../domain/consent/records.js";
@@ -62,7 +63,7 @@ const RESERVED_INPUT_KEYS = new Set([
   "userid",
 ]);
 
-export type { AiFeatureId };
+export type { AiRunFeatureId };
 
 export interface AiAcceptanceFeatureConfig {
   readonly providerId: string;
@@ -77,7 +78,7 @@ export interface AiAcceptanceFeatureConfig {
 }
 
 export interface AiAcceptanceServerConfig {
-  readonly features: Partial<Record<AiFeatureId, AiAcceptanceFeatureConfig>>;
+  readonly features: Partial<Record<AiRunFeatureId, AiAcceptanceFeatureConfig>>;
 }
 
 export interface AiAcceptanceRouterOptions {
@@ -97,7 +98,7 @@ export interface AiAcceptanceRouterOptions {
 }
 
 interface ParsedBody {
-  readonly featureId: AiFeatureId;
+  readonly featureId: AiRunFeatureId;
   readonly input: Readonly<Record<string, unknown>>;
   readonly fileIds: readonly string[];
   readonly parentRunId?: string;
@@ -188,8 +189,8 @@ function canonicalJson(value: unknown): string {
     .join(",")}}`;
 }
 
-function parseFeatureId(value: unknown): AiFeatureId | null {
-  return isAiFeatureId(value) ? value : null;
+function parseFeatureId(value: unknown): AiRunFeatureId | null {
+  return isAiRunFeatureId(value) ? value : null;
 }
 
 function parseBody(value: unknown): ParsedBody | null {

@@ -201,6 +201,18 @@ test("一時追加枠を付けると職員ごとの月の枠がその App だけ
   assert.equal(await fixture.revoke(body.quota_grants[0].id).then((response) => response.status), 409, "期限後は取り消せない");
 });
 
+test("準備中の App にも一時追加枠を付けて取り消せ、監査に残る", async (t) => {
+  const fixture = await createFixture(t);
+  for (const featureId of ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"]) {
+    const id = await grantId(await fixture.grant({ featureId }));
+    assert.equal((await fixture.revoke(id)).status, 200, featureId);
+    assert.deepEqual((await fixture.operatorAudits()).slice(-2).map((row) => [row.action, row.feature_id, row.quota_grant_id]), [
+      ["ops.organization_quota_grant.create", featureId, id],
+      ["ops.organization_quota_grant.revoke", featureId, id],
+    ]);
+  }
+});
+
 test("期限の前の日に付けた枠は、期限の日が終わった瞬間から元の枠で判定する", async (t) => {
   const fixture = await createFixture(t);
   await grantId(await fixture.grant({ body: { user_credits: 5, expires_on: "2026-12-16", reason: REASON } }));

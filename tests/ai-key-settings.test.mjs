@@ -261,6 +261,16 @@ test("差し替えは、いま見えている登録を指して送り、ほか�
   }
 });
 
+test("事業者ごとの説明には、入力画面を開ける App だけを挙げ、準備中の App は挙げない", async () => {
+  const card = await openCard({ settings: settingsWith({ providers: [registered("anthropic"), registered("google")] }) });
+  try {
+    assert.match(card.row("Claude").textContent, /メール返信、製作レシピ、指導要録、劇脚本メーカーで使います。/u);
+    assert.match(card.row("Gemini").textContent, /ぬりえ、イラストで使います。/u);
+  } finally {
+    card.unmount();
+  }
+});
+
 test("削除はパスワードを確かめてから行い、事業者側でも無効にするよう伝える", async () => {
   const card = await openCard({ settings: settingsWith({ providers: [registered("anthropic"), registered("google")] }), change: () => Response.json(unregistered("google")) });
   try {

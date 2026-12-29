@@ -352,6 +352,24 @@ test("T-HISTORY-01: routerは条件をrepositoryへ渡し、他人・他園・�
   }
 });
 
+test("準備中の App の実行が保存されていても、履歴は全件にも App の絞り込みにも出す", async (t) => {
+  const database = await createDatabase(t);
+  const apps = ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"];
+  for (const featureId of apps) await insertRun(database, { id: `run-${featureId}`, featureId, updatedAt: "2026-10-02T03:00:00.000Z" });
+  const app = createAiRunHistoryRouter({
+    repository: createDurableAiRunHistoryRepository({ database }),
+    getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
+    authorizeOrganizationAccess: async () => true,
+  });
+  const featuresOf = async (query) => {
+    const response = await app.request(`/organizations/garden-a/ai-runs${query}`);
+    assert.equal(response.status, 200, query);
+    return (await response.json()).items.map((item) => item.featureId).sort();
+  };
+  assert.deepEqual(await featuresOf(""), [...apps].sort());
+  for (const featureId of apps) assert.deepEqual(await featuresOf(`?feature=${featureId}`), [featureId]);
+});
+
 test("以前の形式（v1、条件なしのv2）のcursorは、条件なしの問い合わせでだけ続きを読める", async (t) => {
   const database = await createDatabase(t);
   for (const run of [

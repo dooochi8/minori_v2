@@ -43,40 +43,6 @@
       "apps/api/src/domain/ai/persistence-private.ts#isLeaseActive"
     ],
     [
-      "apps/api/src/domain/ai/feature.ts#isAiFeatureId",
-      "packages/contracts/src/text-generation.ts#isTextFeatureId",
-      "packages/contracts/src/text-generation.ts#isTextFieldFeatureId"
-    ],
-    [
-      "apps/api/src/domain/ai/feature.ts#isAiFeatureId（式）",
-      "apps/api/src/domain/ai/run-cancellation.ts#isRunStatus（式）",
-      "apps/api/src/domain/export/export-service.ts#モジュール（式）",
-      "apps/api/src/domain/tenancy/policy.ts#isTenantRole（式）",
-      "apps/api/src/transport/ai-runs/router.ts#createAiRunRouter（式）",
-      "apps/client/app/ai-results/model.ts#parseAiRunHistoryResponse（式）",
-      "apps/client/app/app-shell-model.ts#isThemePreference（式）",
-      "apps/client/app/exports/model.ts#exportRechecksSession（式）",
-      "apps/client/app/invitations/model.ts#isManagementRole（式）",
-      "apps/client/app/text-generation/hooks.ts#isTextRequestRejectionReason（式）",
-      "packages/contracts/src/account-deletion.ts#validateDeletionInput（式）",
-      "packages/contracts/src/consent.ts#isConsentDocumentKind（式）",
-      "packages/contracts/src/consent.ts#isConsentPurpose（式）",
-      "packages/contracts/src/export.ts#isExportErrorCode（式）",
-      "packages/contracts/src/export.ts#isExportFormat（式）",
-      "packages/contracts/src/export.ts#isExportScope（式）",
-      "packages/contracts/src/health.ts#isHealthCheckState（式）",
-      "packages/contracts/src/mail-reply.ts#isMailLanguage（式）",
-      "packages/contracts/src/mail-reply.ts#isMailTone（式）",
-      "packages/contracts/src/nurie.ts#isNurieAge（式）",
-      "packages/contracts/src/record.ts#isOneOf",
-      "packages/contracts/src/retention.ts#isConversationRetentionDays（式）",
-      "packages/contracts/src/retention.ts#isRetentionDataType（式）",
-      "packages/contracts/src/retention.ts#isRetentionErrorCode（式）",
-      "packages/contracts/src/text-generation.ts#isTextFeatureId（式）",
-      "packages/contracts/src/text-generation.ts#isTextFieldFeatureId（式）",
-      "packages/contracts/src/two-factor.ts#isTwoFactorErrorCode（式）"
-    ],
-    [
       "apps/api/src/domain/ai/illust-run.ts#executeIllust",
       "apps/api/src/domain/ai/nurie-run.ts#executeNurie"
     ],
@@ -117,6 +83,34 @@
       "packages/contracts/src/text-generation.ts#decodeTextShare（式）",
       "packages/contracts/src/text-generation.ts#textDraftFieldsOf（式）",
       "packages/features/src/offline/offline-draft.ts#isPlainRecord（式）"
+    ],
+    [
+      "apps/api/src/domain/ai/run-cancellation.ts#isRunStatus（式）",
+      "apps/api/src/domain/export/export-service.ts#モジュール（式）",
+      "apps/api/src/domain/tenancy/policy.ts#isTenantRole（式）",
+      "apps/api/src/transport/ai-runs/router.ts#createAiRunRouter（式）",
+      "apps/client/app/ai-results/model.ts#parseAiRunHistoryResponse（式）",
+      "apps/client/app/app-shell-model.ts#isThemePreference（式）",
+      "apps/client/app/exports/model.ts#exportRechecksSession（式）",
+      "apps/client/app/invitations/model.ts#isManagementRole（式）",
+      "apps/client/app/text-generation/hooks.ts#isTextRequestRejectionReason（式）",
+      "packages/contracts/src/account-deletion.ts#validateDeletionInput（式）",
+      "packages/contracts/src/consent.ts#isConsentDocumentKind（式）",
+      "packages/contracts/src/consent.ts#isConsentPurpose（式）",
+      "packages/contracts/src/export.ts#isExportErrorCode（式）",
+      "packages/contracts/src/export.ts#isExportFormat（式）",
+      "packages/contracts/src/export.ts#isExportScope（式）",
+      "packages/contracts/src/health.ts#isHealthCheckState（式）",
+      "packages/contracts/src/mail-reply.ts#isMailLanguage（式）",
+      "packages/contracts/src/mail-reply.ts#isMailTone（式）",
+      "packages/contracts/src/nurie.ts#isNurieAge（式）",
+      "packages/contracts/src/record.ts#isOneOf",
+      "packages/contracts/src/retention.ts#isConversationRetentionDays（式）",
+      "packages/contracts/src/retention.ts#isRetentionDataType（式）",
+      "packages/contracts/src/retention.ts#isRetentionErrorCode（式）",
+      "packages/contracts/src/text-generation.ts#isTextFeatureId（式）",
+      "packages/contracts/src/text-generation.ts#isTextFieldFeatureId（式）",
+      "packages/contracts/src/two-factor.ts#isTwoFactorErrorCode（式）"
     ],
     [
       "apps/api/src/domain/content/text-documents.ts#モジュール（式）",
@@ -559,6 +553,10 @@
     [
       "packages/contracts/src/ops.ts#isOpsPeriod",
       "packages/contracts/src/usage.ts#isOrganizationUsage（式）"
+    ],
+    [
+      "packages/contracts/src/text-generation.ts#isTextFeatureId",
+      "packages/contracts/src/text-generation.ts#isTextFieldFeatureId"
     ],
     [
       "packages/db/tests/migrations.test.mjs#packageRoot（式）",

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createMigratedLocalStorage } from './helpers/local-d1-r2.mjs';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createExportRouter } from '../dist/transport/export/router.js';
-import { GEKI_FIXTURES } from '@minori/contracts';
+import { CORE6_FEATURES, GEKI_FIXTURES } from '@minori/contracts';
 
 const NOW = 1_800_000_000_000;
 const ISO_NOW = new Date(NOW).toISOString();
@@ -301,6 +301,23 @@ test('T-EXPORT-01: 画像の実行は画像IDだけを入れ、未精算・失�
   const image = delivered.body.runs.find((item) => item.id === 'run-image');
   assert.deepEqual(image, { id: 'run-image', feature_id: 'nurie', created_at: ISO_NOW, result_text: null, image_artifact_id: 'artifact-run-image' });
   assert.deepEqual(delivered.body.runs.map((item) => item.id).sort(), ['run-author', 'run-image']);
+});
+
+test('T-EXPORT-01: 準備中の App の実行が保存されていても、本人の履歴を App の名前で書き出す', async (t) => {
+  const { db, call, create, run } = await fixture(t);
+  const apps = CORE6_FEATURES.filter((feature) => ['otayori', 'denwa', 'hiyari', 'asobi', 'hattatsu', 'ehon', 'kotoba'].includes(feature.id));
+  assert.equal(apps.length, 7);
+  for (const { id } of apps) {
+    await run(`run-${id}`, 'author', id);
+    await db.prepare('DELETE FROM drafts WHERE run_id=?').bind(`run-${id}`).run();
+    await db.prepare('UPDATE ai_runs SET feature_id=? WHERE id=?').bind(id, `run-${id}`).run();
+  }
+  const json = await call(`/exports/${(await create('own_history', 'json', 'seven-json-key-00001')).body.id}`);
+  assert.equal(json.status, 200, json.raw);
+  assert.deepEqual(json.body.runs.map((item) => item.feature_id).sort(), ['mail', ...apps.map(({ id }) => id)].sort());
+  const markdown = await call(`/exports/${(await create('own_history', 'markdown', 'seven-md-key-0000001')).body.id}`);
+  assert.equal(markdown.status, 200, markdown.raw);
+  for (const { name } of apps) assert.ok(markdown.body.includes(`### ${name}・`), name);
 });
 
 test('T-EXPORT-01: 行数の上限を超える書き出しも 409 にする', async (t) => {

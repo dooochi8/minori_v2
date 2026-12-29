@@ -9,7 +9,7 @@ import {
   publishFeatures,
 } from "../packages/contracts/dist/index.js";
 
-test("Core 6のManifestは7機能をrouteと未公開で登録する", () => {
+test("Manifestは14機能をrouteと未公開で登録する", () => {
   assert.deepEqual(
     CORE6_MANIFEST.map((entry) => [entry.featureId, entry.route, entry.uiType, entry.runnable]),
     [
@@ -20,6 +20,13 @@ test("Core 6のManifestは7機能をrouteと未公開で登録する", () => {
       ["unlimited", "/ai/unlimited", "chat", false],
       ["youroku", "/ai/youroku", "form", false],
       ["geki", "/ai/geki", "form", false],
+      ["otayori", "/ai/otayori", "form", false],
+      ["denwa", "/ai/denwa", "form", false],
+      ["hiyari", "/ai/hiyari", "form", false],
+      ["asobi", "/ai/asobi", "form", false],
+      ["hattatsu", "/ai/hattatsu", "form", false],
+      ["ehon", "/ai/ehon", "form", false],
+      ["kotoba", "/ai/kotoba", "form", false],
     ],
   );
   assert.deepEqual(CORE6_MANIFEST.map((entry) => entry.featureId), [...CORE6_FEATURE_IDS]);
@@ -43,6 +50,13 @@ test("公開APIのavailableはManifestのrunnableだけで、内部方針は出�
     { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
     { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
     { id: "geki", name: "劇脚本メーカー", available: false, ui_type: "form" },
+    { id: "otayori", name: "お便り", available: false, ui_type: "form" },
+    { id: "denwa", name: "保護者電話対応", available: false, ui_type: "form" },
+    { id: "hiyari", name: "ヒヤリハット報告", available: false, ui_type: "form" },
+    { id: "asobi", name: "保育あそび提案", available: false, ui_type: "form" },
+    { id: "hattatsu", name: "発達特性サポート", available: false, ui_type: "form" },
+    { id: "ehon", name: "絵本ソムリエ", available: false, ui_type: "form" },
+    { id: "kotoba", name: "モンテ流言葉変換", available: false, ui_type: "form" },
   ]);
   assert.deepEqual(Object.keys(published[0]).sort(), ["available", "id", "name", "ui_type"]);
 

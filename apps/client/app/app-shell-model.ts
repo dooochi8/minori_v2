@@ -346,6 +346,34 @@ const AI_APP_PRESENTATION = {
     description: "人数と学年に合わせた劇の台本を作ります。",
     href: "/ai/geki",
   },
+  otayori: {
+    description: "日々の様子や行事を伝える文章を作ります。",
+    href: null,
+  },
+  denwa: {
+    description: "電話で話す順と伝え方を整理します。",
+    href: null,
+  },
+  hiyari: {
+    description: "ヒヤリハットの報告文を整えます。",
+    href: null,
+  },
+  asobi: {
+    description: "年齢と場所に合わせた遊びを提案します。",
+    href: null,
+  },
+  hattatsu: {
+    description: "気になる場面での関わり方を考えます。",
+    href: null,
+  },
+  ehon: {
+    description: "テーマや年齢に合う絵本を紹介します。",
+    href: null,
+  },
+  kotoba: {
+    description: "子どもに伝わる前向きな言葉に変えます。",
+    href: null,
+  },
 } as const satisfies Record<
   Core6FeatureId,
   {
@@ -363,6 +391,8 @@ export const AI_APPS = CORE6_FEATURES.map((feature) => {
     href: presentation.href,
   };
 });
+
+export const OPENABLE_APPS = AI_APPS.filter((app) => app.href !== null);
 
 export const THEME_PREFERENCES = ["light", "dark", "system"] as const;
 

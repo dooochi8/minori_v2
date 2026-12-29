@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { CORE6_FEATURE_IDS, isAiRunFeatureId } from "../packages/contracts/dist/index.js";
 import { FONTS, displayedText, fileDigest, headingCharacters, missingCharacters, readManifest } from "../scripts/build-fonts.mjs";
 import { run } from "../scripts/harness-check.mjs";
-import { contrastRatio, darkCoverageProblems, lightOnlyUsageProblems, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
+import { colorDistance, contrastRatio, darkCoverageProblems, lightOnlyUsageProblems, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
 const appDirectory = fileURLToPath(new URL("../apps/client/app/", import.meta.url));
 const read = (file) => readFileSync(path.join(appDirectory, file), "utf8");
@@ -35,7 +36,9 @@ const FILLS = [
 ];
 const NAV_TEXT = [["--color-nav-ink", "--color-nav-bg"], ["--color-nav-pill-ink", "--color-nav-pill"]];
 const NAV_PARTS = [["--color-nav-pill", "--color-nav-bg"], ["--color-nav-focus", "--color-nav-bg"], ["--color-control-line", "--color-input-bg"]];
-const APPS = ["mail", "seisaku", "nurie", "illust", "youroku", "geki", "all"];
+const RUN_APPS = CORE6_FEATURE_IDS.filter(isAiRunFeatureId);
+const APPS = [...RUN_APPS, "all"];
+const MIN_APP_COLOR_DISTANCE = 0.05;
 const PARTS = ["--color-control-line", "--color-focus", "--color-disabled-line", "--color-err-line", "--color-accent", "--color-ok", "--color-warn", "--color-danger"];
 const LEGACY = [
   "--primary-main", "--primary-light", "--primary-dark", "--primary-gradient", "--accent-peach", "--accent-yellow", "--accent-coral", "--accent-brown",
@@ -90,6 +93,19 @@ test("本文は 4.5:1、大きな文字と部品は 3:1 を light・dark・syste
     for (const part of PARTS) {
       for (const background of ["--color-bg", "--color-surface", "--color-surface-soft"]) {
         assert.ok(ratio(theme, part, background) >= 3, `${name}: ${part} on ${background}`);
+      }
+    }
+  }
+});
+
+test("App の色は1つずつ割り当てられ、どの2つも light・dark・system で見分けられるだけ離れている", () => {
+  const styles = read("styles.css");
+  for (const app of RUN_APPS) assert.ok(styles.includes(`[data-ai-app="${app}"] { --ai-app-accent: var(--color-app-${app}); }`), app);
+  for (const [name, theme] of themes) {
+    for (const [index, first] of APPS.entries()) {
+      for (const second of APPS.slice(index + 1)) {
+        const distance = colorDistance(tokenValue(theme, `--color-app-${first}`), tokenValue(theme, `--color-app-${second}`));
+        assert.ok(distance >= MIN_APP_COLOR_DISTANCE, `${name}: ${first} と ${second} が近い（${distance.toFixed(3)}）`);
       }
     }
   }

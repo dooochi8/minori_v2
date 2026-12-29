@@ -207,6 +207,26 @@ function providerCost() {
   };
 }
 
+test("準備中の App も止めて戻せて監査に残り、受付は止めていなくても枠を使わず拒む", async (t) => {
+  const fixture = await createFixture(t);
+  const apps = ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"];
+  for (const featureId of apps) assert.equal((await fixture.change("suspend", { featureId })).status, 200, featureId);
+  assert.equal(await fixture.suspensionCount(), 7);
+  const garden = (await fixture.overview()).organizations.find((organization) => organization.id === "garden-a");
+  assert.deepEqual(garden.feature_suspensions.map((entry) => entry.feature_id).sort(), [...apps].sort());
+  for (const featureId of apps) assert.equal((await fixture.change("resume", { featureId })).status, 200, featureId);
+  assert.equal(await fixture.suspensionCount(), 0);
+  assert.deepEqual((await fixture.operatorAudits()).filter((row) => row.feature_id !== null).map((row) => row.feature_id), ["suspend", "resume"].flatMap(() => apps));
+  for (const featureId of apps) {
+    const response = await fixture.accept({ featureId });
+    assert.equal(response.status, 503, featureId);
+    assert.equal((await response.json()).code, "AI_UNAVAILABLE");
+  }
+  for (const table of ["ai_runs", "quota_reservations"]) {
+    assert.equal((await fixture.database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first()).count, 0, table);
+  }
+});
+
 test("止める前に受け付けた Run は、止めた後も同じキーの再送・配信・完了と精算まで進み、その再生成は 403 で枠を予約しない", async (t) => {
   const fixture = await createFixture(t);
   const accepted = await fixture.accept({ key: "request-key-before-stop" });

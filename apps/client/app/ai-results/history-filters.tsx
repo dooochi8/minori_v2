@@ -1,3 +1,4 @@
+import type { AiRunFeatureId } from "@minori/contracts";
 import { useState } from "react";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION, HistoryList } from "./components";
@@ -9,7 +10,6 @@ import {
   aiRunPhase,
   hasAiRunHistoryFilter,
   NO_AI_RUN_HISTORY_FILTER,
-  type AiRunFeatureId,
   type AiRunHistoryFilter,
   type AiRunHistoryItem,
   type AiRunHistoryPage,

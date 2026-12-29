@@ -74,6 +74,7 @@ const migrationNames = [
   "0039_organization-ai-credentials.sql",
   "0040_ai-key-permission-check.sql",
   "0041_organization-cost-lines.sql",
+  "0042_seven-app-features.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -179,6 +180,10 @@ async function closeDatabase(scenario) {
 
 async function assertRejected(scenario, sql, reason) {
   await assert.rejects(executeSql(scenario, sql), reason, sql);
+}
+
+function insertRunSql(id, featureId, createdAt) {
+  return `INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES ('${id}', 'org-1', 'user-1', '${featureId}', NULL, 'generate', 'key-${id}', 'fingerprint-${id}', 'succeeded', 'not_started', 'result-${id}', '${createdAt}', '${createdAt}', 1);`;
 }
 
 test("Better Auth schema matches the official generator output", (t) => {
@@ -753,16 +758,15 @@ test("drafts, saved versions and shares survive the geki migration and geki beco
   const scenario = await createMigratedScenario(t, beforeGeki);
   const created = "2026-12-16T00:00:00.000Z";
   const expires = "2027-12-16T00:00:00.000Z";
-  const run = (id, featureId) => `INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES ('${id}', 'org-1', 'user-1', '${featureId}', NULL, 'generate', 'key-${id}', 'fingerprint-${id}', 'succeeded', 'not_started', 'result-${id}', '${created}', '${created}', 1);`;
   const draft = (id, runId, featureId) => `INSERT INTO drafts (id, run_id, organization_id, user_id, artifact_id, feature_id, revision, last_version, text, retention_expires_at, created_at, updated_at) VALUES ('${id}', '${runId}', 'org-1', 'user-1', 'result-${runId}', '${featureId}', 2, 1, '{}', '${expires}', '${created}', '${created}');`;
   const share = (id, featureId) => `INSERT INTO shared_artifacts (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at) VALUES ('${id}', 'org-1', NULL, 'member-1', '${featureId}', 'organization', 'active', '{}', '${created}', '${expires}');`;
   await executeSql(scenario, [
-    run("run-mail", "mail"),
+    insertRunSql("run-mail", "mail", created),
     draft("draft-mail", "run-mail", "mail"),
     "INSERT INTO artifact_versions (draft_id, version, text, saved_by, saved_at) VALUES ('draft-mail', 1, '{}', 'user-1', '2026-12-16T00:00:00.000Z');",
     share("share-mail", "mail"),
   ].join(" "));
-  await assertRejected(scenario, `${run("run-geki-old", "geki")} ${draft("draft-geki-old", "run-geki-old", "geki")}`, /constraint failed/u);
+  await assertRejected(scenario, `${insertRunSql("run-geki-old", "geki", created)} ${draft("draft-geki-old", "run-geki-old", "geki")}`, /constraint failed/u);
 
   copyFileSync(path.join(trackedMigrations, migrationNames[beforeGeki]), path.join(scenario.migrations, migrationNames[beforeGeki]));
   await applyMigrations(scenario);
@@ -772,9 +776,9 @@ test("drafts, saved versions and shares survive the geki migration and geki beco
   assert.deepEqual(kept[1].results, [{ draft_id: "draft-mail", version: 1 }]);
   assert.deepEqual(kept[2].results, [{ id: "share-mail", feature_id: "mail", status: "active" }]);
 
-  await executeSql(scenario, `${run("run-geki", "geki")} ${draft("draft-geki", "run-geki", "geki")} ${share("share-geki", "geki")}`);
+  await executeSql(scenario, `${insertRunSql("run-geki", "geki", created)} ${draft("draft-geki", "run-geki", "geki")} ${share("share-geki", "geki")}`);
   for (const statement of [
-    `${run("run-nurie", "nurie")} ${draft("draft-nurie", "run-nurie", "nurie")}`,
+    `${insertRunSql("run-nurie", "nurie", created)} ${draft("draft-nurie", "run-nurie", "nurie")}`,
     share("share-nurie", "nurie"),
   ]) {
     await assertRejected(scenario, statement, /constraint failed/u);
@@ -1006,6 +1010,71 @@ test("operator audit rows survive the quota grant migration and grants reject ma
   assert.equal(counts[1].results[0].count, 4);
   await executeSql(scenario, "DELETE FROM organization WHERE id = 'org-1';");
   assert.equal((await executeSql(scenario, "SELECT COUNT(*) AS count FROM organization_quota_grants;"))[0].results[0].count, 0, "園を消すと枠も消える");
+});
+
+test("every stored row survives the seven-app migration, and the seven apps become drafts, shares, suspensions, grants and operator audits", async (t) => {
+  const beforeSevenApps = migrationNames.indexOf("0042_seven-app-features.sql");
+  const scenario = await createMigratedScenario(t, beforeSevenApps);
+  const created = "2026-12-29T00:00:00.000Z";
+  const revoked = "2026-12-30T00:00:00.000Z";
+  const expires = "2027-12-29T00:00:00.000Z";
+  const sevenApps = ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"];
+  const textFeatures = ["mail", "seisaku", "youroku", "geki"];
+  const features = [...textFeatures, "nurie", "illust", "unlimited"];
+  const draft = (featureId) => `INSERT INTO drafts (id, run_id, organization_id, user_id, artifact_id, feature_id, revision, last_version, text, retention_expires_at, created_at, updated_at) VALUES ('draft-${featureId}', 'run-${featureId}', 'org-1', 'user-1', 'result-${featureId}', '${featureId}', 3, 2, '下書き ${featureId}', '${expires}', '${created}', '${created}');`;
+  const versions = (featureId) => `INSERT INTO artifact_versions (draft_id, version, text, saved_by, saved_at) VALUES ('draft-${featureId}', 1, '版1 ${featureId}', 'user-1', '${created}'), ('draft-${featureId}', 2, '版2 ${featureId}', 'user-1', '${revoked}');`;
+  const share = (featureId, status = "active", revocation = "NULL, NULL") => `INSERT INTO shared_artifacts (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at, revoked_at, delete_after) VALUES ('share-${status}-${featureId}', 'org-1', 'user-1', 'member-1', '${featureId}', 'administrators', '${status}', '共有 ${featureId}', '${created}', '${expires}', ${revocation});`;
+  const suspension = (featureId) => `INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms) VALUES ('org-1', '${featureId}', '点検', 'operator-1', 4);`;
+  const grant = (featureId, revocation = "NULL, NULL, NULL") => `INSERT INTO organization_quota_grants (id, organization_id, feature_id, user_credits, reason, granted_by_user_id, granted_at_ms, expires_at_ms, revoked_by_user_id, revoked_at_ms, revocation_reason) VALUES ('grant-${featureId}', 'org-1', '${featureId}', 10, '行事', 'operator-1', 10, 20, ${revocation});`;
+  const audits = (featureId) => `INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, quota_grant_id, quota_user_credits, quota_expires_at_ms, created_at_ms) VALUES ('suspend-${featureId}', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', '${featureId}', '点検', NULL, NULL, NULL, 4), ('grant-${featureId}', 'operator-1', 'ops.organization_quota_grant.create', 'organization_feature', 'org-1', '${featureId}', '行事', 'grant-${featureId}', 10, 20, 5);`;
+  const storedText = (featureId) => [draft(featureId), versions(featureId), share(featureId)];
+  const storedOperations = (featureId) => [suspension(featureId), grant(featureId), audits(featureId)];
+  const tables = ["ai_runs", "drafts", "artifact_versions", "shared_artifacts", "organization_feature_suspensions", "organization_quota_grants", "operator_audit_logs"];
+  const everyRow = async () => {
+    const results = await executeSql(scenario, tables.map((table) => `SELECT * FROM ${table} ORDER BY 1, 2;`).join(" "));
+    return Object.fromEntries(tables.map((table, index) => [table, results[index].results]));
+  };
+
+  await executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1);",
+    ...[...features, ...sevenApps].map((featureId) => insertRunSql(`run-${featureId}`, featureId, created)),
+    ...textFeatures.flatMap(storedText),
+    share("mail", "revoked", `'${revoked}', '${expires}'`),
+    ...features.filter((featureId) => featureId !== "nurie").flatMap(storedOperations),
+    suspension("nurie"),
+    grant("nurie", "'operator-1', 15, '取りやめ'"),
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('view', 'operator-1', 'ops.overview.view', 1);",
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, created_at_ms) VALUES ('approve', 'operator-1', 'ops.organization_application.approve', 'organization_application', 'application-1', 2);",
+  ].join(" "));
+  for (const statement of [draft("otayori"), share("otayori"), ...storedOperations("otayori")]) {
+    await assertRejected(scenario, statement, /constraint failed/u);
+  }
+  const before = await everyRow();
+  assert.deepEqual(Object.values(before).map((rows) => rows.length), [14, 4, 8, 5, 7, 7, 14]);
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeSevenApps]), path.join(scenario.migrations, migrationNames[beforeSevenApps]));
+  await applyMigrations(scenario);
+
+  assert.deepEqual(await everyRow(), before);
+  const leftovers = await executeSql(scenario, "SELECT name FROM sqlite_master WHERE name LIKE '%\\_new\\_%' ESCAPE '\\' OR name LIKE '%backup%'; PRAGMA foreign_key_check;");
+  assert.deepEqual(leftovers.map(({ results }) => results), [[], []]);
+
+  await executeSql(scenario, sevenApps.flatMap((featureId) => [...storedText(featureId), ...storedOperations(featureId)]).join(" "));
+  await executeSql(scenario, insertRunSql("run-text", "text", created));
+  for (const statement of [
+    ...["nurie", "illust", "unlimited", "text"].flatMap((featureId) => [draft(featureId), share(featureId)]),
+    suspension("text"),
+    grant("text"),
+    audits("text"),
+  ]) {
+    await assertRejected(scenario, statement, /constraint failed/u);
+  }
+
+  await executeSql(scenario, "DELETE FROM drafts WHERE id = 'draft-otayori'; DELETE FROM organization WHERE id = 'org-1';");
+  const after = await everyRow();
+  assert.equal(after.artifact_versions.some((row) => row.draft_id === "draft-otayori"), false, "下書きを消すと版も消える");
+  assert.deepEqual([after.organization_feature_suspensions, after.organization_quota_grants], [[], []], "園を消すと停止と枠も消える");
 });
 
 test("AI key rows hold one key per garden and provider, reject malformed ciphertext, states and times, and outlive the owner who registered them", async (t) => {

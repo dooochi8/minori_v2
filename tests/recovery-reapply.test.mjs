@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -14,9 +14,9 @@ import { DEFAULT_COST_LINES } from "../packages/contracts/dist/index.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
 import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, openSnapshot, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
+import { migratedDatabase } from "./helpers/migrated-database.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const MIGRATIONS = path.join(ROOT, "packages/db/drizzle");
 const REAPPLY = path.join(ROOT, "scripts/recovery-reapply.mjs");
 const DRILL = path.join(ROOT, "scripts/recovery-drill.mjs");
 const run = promisify(execFile);
@@ -28,16 +28,6 @@ const INCIDENT = Date.parse("2026-12-11T12:00:00.000Z");
 const AFTER_INCIDENT = Date.parse("2026-12-11T13:00:00.000Z");
 const WINDOW = Object.freeze({ restorePointMs: RESTORE_POINT, incidentMs: INCIDENT });
 const iso = (epochMs) => new Date(epochMs).toISOString();
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  for (const file of (await readdir(MIGRATIONS)).filter((entry) => entry.endsWith(".sql")).sort()) {
-    for (const part of (await readFile(path.join(MIGRATIONS, file), "utf8")).split("--> statement-breakpoint")) {
-      if (part.trim()) database.exec(part);
-    }
-  }
-  return database;
-}
 
 async function scratch(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "recovery-reapply-"));

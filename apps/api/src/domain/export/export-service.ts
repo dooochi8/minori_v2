@@ -2,7 +2,9 @@ import {
   EXPORT_MAX_LIVE_JOBS,
   EXPORT_MAX_SECTION_ROWS,
   EXPORT_MAX_TEXT_BYTES,
+  isAiRunFeatureId,
   isTextFeatureId,
+  type AiRunFeatureId,
   type ExportErrorCode,
   type ExportFormat,
   type ExportJob,
@@ -12,7 +14,6 @@ import {
 } from "@minori/contracts";
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
-import { isAiFeatureId, type AiFeatureId } from "../ai/feature.js";
 import { authorizationGuardStatement, roleGuardStatement } from "../ai/persistence-private.js";
 import { settledRun } from "../ai/readable-run.js";
 import { SHARE_SELECT, shareAuthor } from "../content/text-documents.js";
@@ -158,9 +159,9 @@ function rows(result: D1Result | undefined): Row[] {
   return decoded;
 }
 
-function aiFeature(row: Row): AiFeatureId {
+function aiFeature(row: Row): AiRunFeatureId {
   const value = text(row, "feature_id");
-  if (!isAiFeatureId(value)) fail("EXPORT_UNAVAILABLE");
+  if (!isAiRunFeatureId(value)) fail("EXPORT_UNAVAILABLE");
   return value;
 }
 
