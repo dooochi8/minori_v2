@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 
+import { withCleanup } from "./cleanup.mjs";
+
 const MOTION_CSS = await readFile(new URL("../../../../../apps/client/app/motion.css", import.meta.url), "utf8");
 
 export const SETTLE_ROUNDS = 10;
@@ -34,6 +36,19 @@ export function settleMotion(page) {
     }
     throw new Error(`${rounds} 回待っても有限のアニメーションが動き続けている\n${trail.join("\n")}`);
   }, { rounds: SETTLE_ROUNDS, shownKinds: SHOWN_KINDS });
+}
+
+export async function whileMotionHeld(page, work) {
+  const cdp = await page.context().newCDPSession(page);
+  const setPlaybackRate = (playbackRate) => cdp.send("Animation.setPlaybackRate", { playbackRate });
+  return withCleanup(async () => {
+    await cdp.send("Animation.enable");
+    await setPlaybackRate(0);
+    return work();
+  }, async () => {
+    await setPlaybackRate(1);
+    await cdp.detach();
+  });
 }
 
 export function seconds(value) {

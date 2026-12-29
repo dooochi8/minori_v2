@@ -1,10 +1,8 @@
 #!/usr/bin/env node
-import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import { reportScenarioCheck } from "./drive-scenario-check.mjs";
 import { SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, calleeName, isFunctionLike, isTextLiteral, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
-import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
 const listenerMethods = new Set(["on", "once", "addListener", "prependListener"]);
 const eventKinds = new Map([["response", "response"], ["request", "request"], ["requestfinished", "request"], ["requestfailed", "request"]]);
@@ -230,29 +228,8 @@ export function describeHazard(file, { line, method, subject }) {
   return `${file}:${line} が ${subject}を${hazard.verb}。${hazard.cause}。${hazard.remedy}。`;
 }
 
-async function scenarioFiles(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const nested = await Promise.all(entries.map((entry) => {
-    const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) return scenarioFiles(file);
-    return entry.name.endsWith(".mjs") ? [file] : [];
-  }));
-  return nested.flat();
-}
-
-export async function checkScenarios(root = repositoryRoot) {
-  const files = await scenarioFiles(path.join(root, scenariosDirectory));
-  const problems = [];
-  for (const file of files.sort()) {
-    const relative = path.relative(root, file);
-    problems.push(...pageResponseHazards(await readFile(file, "utf8"), relative).map((hazard) => describeHazard(relative, hazard)));
-  }
-  return { files: files.length, problems };
-}
+export const pageResponseCheck = Object.freeze({ find: pageResponseHazards, describe: describeHazard });
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { files, problems } = await checkScenarios();
-  for (const problem of problems) console.error(`✖ ${problem}`);
-  if (problems.length > 0) process.exit(1);
-  console.log(`drive-response-body: シナリオ ${files} 本に、受けた応答の危うい使い方と、requestfinished での完了待ちはない。`);
+  await reportScenarioCheck(pageResponseCheck, (files) => `drive-response-body: シナリオ ${files} 本に、受けた応答の危うい使い方と、requestfinished での完了待ちはない。`);
 }

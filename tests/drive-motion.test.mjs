@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion } from "../.agents/skills/verify/scenarios/support/motion.mjs";
+import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion, whileMotionHeld } from "../.agents/skills/verify/scenarios/support/motion.mjs";
 
 function animation({ endTime = 200, playState = "running", finished, transitionProperty, target, pseudoElement = null }) {
   return { playState, transitionProperty, effect: { target, pseudoElement, getComputedTiming: () => ({ endTime }) }, finished };
@@ -99,4 +99,32 @@ test("落ち着きの待ちは、有限のアニメーションが動き続け�
     },
   );
   assert.equal(started, SETTLE_ROUNDS);
+});
+
+function pageWithMotion({ stuckAt = null } = {}) {
+  const motion = { playbackRate: 1 };
+  const session = {
+    send: async (method, params) => {
+      if (method !== "Animation.setPlaybackRate") return;
+      if (params.playbackRate === stuckAt) throw new Error("再生の速さを変えられない");
+      motion.playbackRate = params.playbackRate;
+    },
+    detach: async () => undefined,
+  };
+  return { motion, page: { context: () => ({ newCDPSession: async () => session }) } };
+}
+
+test("動きを止める補助関数は、処理の間だけ再生を止め、結果を渡す", async () => {
+  const { motion, page } = pageWithMotion();
+  assert.equal(await whileMotionHeld(page, async () => motion.playbackRate), 0);
+  assert.equal(motion.playbackRate, 1);
+});
+
+test("動きを止める補助関数は、途中で失敗しても再生を戻し、最初の失敗を渡す", async () => {
+  const fail = async () => { throw new Error("途中の失敗"); };
+  const { motion, page } = pageWithMotion();
+  await assert.rejects(whileMotionHeld(page, fail), /途中の失敗/u);
+  assert.equal(motion.playbackRate, 1);
+  await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, fail), /途中の失敗/u);
+  await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, async () => "結果"), /再生の速さを変えられない/u);
 });
