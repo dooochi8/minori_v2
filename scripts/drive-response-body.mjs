@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { bindingIdentifiers, calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
+import { SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, calleeName, isFunctionLike, isTextLiteral, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
 const listenerMethods = new Set(["on", "once", "addListener", "prependListener"]);
@@ -13,7 +13,6 @@ const promiseCollections = new Set(["all"]);
 const promiseWinners = new Set(["race", "any"]);
 const settledMethods = new Set(["catch", "finally"]);
 const collectingMethods = new Set(["push", "unshift"]);
-const passingOperators = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken]);
 
 
 const completionRemedy = "取得の完了は requestfinished で待たず、画面に出る結果（見出し・リンクの有無・ナビの aria-busy=\"false\" など）を Locator で待つ";
@@ -38,7 +37,7 @@ const eventWaitHazards = new Map([["requestfinished", completionWaitHazard]]);
 const hazards = new Map([...responseHazards, ["waitForEvent", completionWaitHazard]]);
 
 function eventKind(node) {
-  return node !== undefined && ts.isStringLiteralLike(node) ? eventKinds.get(node.text) ?? null : null;
+  return isTextLiteral(node) ? eventKinds.get(node.text) ?? null : null;
 }
 
 function predicateOf(options) {
@@ -119,7 +118,7 @@ export function pageResponseHazards(text, fileName = "scenario.mjs") {
     const inner = unwrap(expression);
     if (ts.isIdentifier(inner)) return values.get(symbolOf(inner)) ?? null;
     if (ts.isConditionalExpression(inner)) return kindOf(inner.whenTrue) ?? kindOf(inner.whenFalse);
-    if (ts.isBinaryExpression(inner)) return passingOperators.has(inner.operatorToken.kind) ? kindOf(inner.left) ?? kindOf(inner.right) : null;
+    if (ts.isBinaryExpression(inner)) return SHORT_CIRCUIT_OPERATORS.has(inner.operatorToken.kind) ? kindOf(inner.left) ?? kindOf(inner.right) : null;
     if (ts.isElementAccessExpression(inner)) return kindOf(inner.expression);
     if (!ts.isCallExpression(inner)) return null;
     const source = sourceKind(inner);
@@ -215,7 +214,7 @@ export function pageResponseHazards(text, fileName = "scenario.mjs") {
     if (!ts.isCallExpression(node)) return;
     const line = sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const event = node.arguments[0] === undefined ? undefined : unwrap(node.arguments[0]);
-    if (calleeName(node.expression) === "waitForEvent" && event !== undefined && ts.isStringLiteralLike(event) && eventWaitHazards.has(event.text)) {
+    if (calleeName(node.expression) === "waitForEvent" && isTextLiteral(event) && eventWaitHazards.has(event.text)) {
       reads.push({ line, method: "waitForEvent", subject: `${node.expression.getText(sourceFile)}("${event.text}") で取得の完了` });
       return;
     }

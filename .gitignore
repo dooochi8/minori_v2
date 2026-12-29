@@ -42,3 +42,6 @@ temp/
 
 # Verification evidence (kept out of Git)
 .artifacts/
+
+# Mutation testing snapshots and reports
+.mutator/

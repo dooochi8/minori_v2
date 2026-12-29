@@ -49,7 +49,7 @@ test("指導要録のRunはモックのJSONを文案と校正にし、通信も�
     }],
   });
   const watched = spy(mock);
-  const { result, calls } = await withoutNetwork(() => ai.executeYouroku({
+  const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.youroku.execute({
     runId: "run-youroku-1",
     body: yourokuInputToWire(fixture.input),
     provider: watched.provider,
@@ -59,7 +59,7 @@ test("指導要録のRunはモックのJSONを文案と校正にし、通信も�
   assert.equal(watched.calls.length, 1);
   assert.equal(watched.calls[0].runId, "run-youroku-1");
   assert.equal(watched.calls[0].attemptNumber, 1);
-  assert.equal(watched.calls[0].maxOutputTokens, ai.YOUROKU_MAX_OUTPUT_TOKENS);
+  assert.equal(watched.calls[0].maxOutputTokens, ai.TEXT_FEATURES.youroku.maxOutputTokens);
   assert.equal(watched.calls[0].input.includes("入力にない成長や診断を加えない。"), true);
   assert.equal(watched.calls[0].input.includes("存在しない事実で文字数を埋めない。"), true);
   assert.equal(watched.calls[0].input.includes("文字数要件は使わない。"), true);
@@ -107,7 +107,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
   ];
   for (const item of cases) {
     const watched = spy(ai.createCiMockAdapter({ results: item.results }));
-    const result = await ai.executeYouroku({
+    const result = await ai.TEXT_FEATURES.youroku.execute({
       runId: "run-youroku-case",
       body: item.body,
       provider: watched.provider,
@@ -120,7 +120,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
 test("テキストCapabilityが無い差込口は呼ばず、受付不明は失敗に潰さない", async () => {
   for (const family of ai.PRODUCT_PROVIDER_FAMILIES) {
     const watched = spy(ai.createProviderAdapter(family));
-    const { result, calls } = await withoutNetwork(() => ai.executeYouroku({
+    const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.youroku.execute({
       runId: "run-youroku-closed",
       body: yourokuInputToWire(fixture.input),
       provider: watched.provider,
@@ -140,7 +140,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       return { kind: "permanent_failure", errorCode: secret };
     },
   });
-  const leaked = await ai.executeYouroku({
+  const leaked = await ai.TEXT_FEATURES.youroku.execute({
     runId: "run-youroku-secret",
     body: yourokuInputToWire(fixture.input),
     provider: leaking.provider,
@@ -156,7 +156,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       throw new Error(secret);
     },
   });
-  const exploded = await ai.executeYouroku({
+  const exploded = await ai.TEXT_FEATURES.youroku.execute({
     runId: "run-youroku-throw",
     body: yourokuInputToWire(fixture.input),
     provider: exploding.provider,
@@ -167,7 +167,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
   });
   assert.equal(JSON.stringify(exploded).includes(secret), false);
 
-  const pending = await ai.executeYouroku({
+  const pending = await ai.TEXT_FEATURES.youroku.execute({
     runId: "run-youroku-pending",
     body: yourokuInputToWire(fixture.input),
     provider: ai.createCiMockAdapter({

@@ -35,18 +35,12 @@ export type {
   ProviderResult,
   RepairableFailureReason,
 } from "./provider.js";
-export { executeMailReply, MAIL_REPLY_MAX_OUTPUT_TOKENS } from "./mail-run.js";
-export type { MailReplyRun } from "./mail-run.js";
-export { executeSeisaku, SEISAKU_MAX_OUTPUT_TOKENS } from "./seisaku-run.js";
-export type { SeisakuRun } from "./seisaku-run.js";
+export { defineTextFeature } from "./text-run.js";
+export { TEXT_FEATURES } from "./text-features.js";
 export { executeNurie, NURIE_MAX_OUTPUT_TOKENS } from "./nurie-run.js";
 export type { NurieRun } from "./nurie-run.js";
 export { executeIllust, ILLUST_MAX_OUTPUT_TOKENS } from "./illust-run.js";
 export type { IllustRun } from "./illust-run.js";
-export { executeYouroku, YOUROKU_MAX_OUTPUT_TOKENS } from "./youroku-run.js";
-export type { YourokuRun } from "./youroku-run.js";
-export { executeGeki, GEKI_MAX_OUTPUT_TOKENS } from "./geki-run.js";
-export type { GekiRun } from "./geki-run.js";
 export {
   createCiMockAdapter,
   createProviderAdapter,

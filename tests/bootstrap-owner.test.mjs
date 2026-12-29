@@ -136,7 +136,10 @@ test("設定ファイルはコメントや末尾カンマのある JSONC も読�
 }`);
   const target = resolveTarget(readWranglerConfig(file), parseArgs(required));
   assert.equal(target.databaseId, "local-id");
-  assert.throws(() => readWranglerConfig(path.join(directory, "missing.jsonc")), OperatorError);
+  const empty = path.join(directory, "null.jsonc");
+  await writeFile(empty, "null");
+  assert.throws(() => readWranglerConfig(empty), (error) => error instanceof OperatorError && error.message.endsWith("wrangler の設定の形ではない"));
+  assert.throws(() => readWranglerConfig(path.join(directory, "missing.jsonc")), (error) => error instanceof OperatorError && error.message.startsWith("入力がない: "));
 });
 
 test("ビルド結果がない・ソースより古いときは止める", async (t) => {
@@ -145,12 +148,12 @@ test("ビルド結果がない・ソースより古いときは止める", async
   const source = path.join(directory, "service.ts");
   const built = path.join(directory, "service.js");
   await writeFile(source, "");
-  await assert.rejects(assertServiceBuilt([{ source, built }]), /ビルド結果がない/u);
+  assert.throws(() => assertServiceBuilt([{ source, built }]), /ビルド結果がない/u);
   await writeFile(built, "");
   await utimes(built, new Date(1_000), new Date(1_000));
-  await assert.rejects(assertServiceBuilt([{ source, built }]), /ビルド結果が古い/u);
+  assert.throws(() => assertServiceBuilt([{ source, built }]), /ビルド結果が古い/u);
   await utimes(built, new Date(), new Date(Date.now() + 60_000));
-  await assert.doesNotReject(assertServiceBuilt([{ source, built }]));
+  assertServiceBuilt([{ source, built }]);
 });
 
 test("CLI の拒否理由は service の理由と一致する", () => {

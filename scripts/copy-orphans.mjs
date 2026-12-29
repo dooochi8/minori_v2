@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { parseSource, walk } from "./typescript-ast.mjs";
+import { CliInputError, optionalInput, requireInput } from "./cli-input.mjs";
+import { isNonBlankText } from "./text-value.mjs";
+import { SHORT_CIRCUIT_OPERATORS, parseSource, walk } from "./typescript-ast.mjs";
 
 const BASE_REF = "origin/main";
 const MIN_LENGTH = 4;
@@ -37,11 +38,6 @@ const OPENING_QUOTES = new Set(["「", "『"]);
 const CLOSING_QUOTES = new Set(["」", "』"]);
 const SEPARATORS = "“”*?+.[]{}<>:：›→←,、。=;&!！？";
 const PHRASE_DELIMITER = new RegExp(`([${RegExp.escape([...ENCLOSURES.flat(), ...LITERAL_MARKS, SEPARATORS].join(""))}])`, "u");
-const DISPLAYED_OPERATORS = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-]);
 
 function normalize(text) {
   return text.replace(/\s+/gu, " ").trim();
@@ -59,7 +55,7 @@ function isDisplayedLiteral(node) {
   const parent = node.parent;
   if (ts.isJsxExpression(parent) || ts.isParenthesizedExpression(parent)) return true;
   if (ts.isConditionalExpression(parent)) return parent.whenTrue === node || parent.whenFalse === node;
-  if (ts.isBinaryExpression(parent)) return parent.right === node && DISPLAYED_OPERATORS.has(parent.operatorToken.kind);
+  if (ts.isBinaryExpression(parent)) return parent.right === node && SHORT_CIRCUIT_OPERATORS.has(parent.operatorToken.kind);
   return false;
 }
 
@@ -208,7 +204,7 @@ export function parseKept(source) {
   if (!Array.isArray(entries)) throw new CheckFailure(`${KEPT_FILE} は配列で書く。`);
   for (const entry of entries) {
     const isValid = Object.keys(entry ?? {}).toSorted().join(",") === "file,line,reason,text"
-      && Object.values(entry).every((value) => typeof value === "string" && value.trim() !== "");
+      && Object.values(entry).every(isNonBlankText);
     if (!isValid) throw new CheckFailure(`${KEPT_FILE} の項目は file・text・line・reason（どれも空でない文字列）で書く: ${JSON.stringify(entry)}`);
   }
   return entries;
@@ -251,9 +247,9 @@ function gitIn(cwd) {
 
 function readText(cwd, file) {
   const absolute = path.join(cwd, file);
-  if (!lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) return null;
-  const content = readFileSync(absolute, "utf8");
-  return content.includes("\u0000") ? null : content;
+  if (!optionalInput(file, absolute, { kind: "link-stats" })?.isFile()) return null;
+  const bytes = requireInput(file, absolute, { kind: "bytes", maxBytes: Number.POSITIVE_INFINITY });
+  return bytes.includes(0) ? null : bytes.toString("utf8");
 }
 
 function collect(cwd) {
@@ -286,7 +282,7 @@ export function run({ cwd = process.cwd(), log = console.log } = {}) {
   try {
     collected = collect(cwd);
   } catch (error) {
-    if (!(error instanceof CheckFailure)) throw error;
+    if (!(error instanceof CheckFailure || error instanceof CliInputError)) throw error;
     log(`copy-orphans: ${error.message}`);
     return 1;
   }

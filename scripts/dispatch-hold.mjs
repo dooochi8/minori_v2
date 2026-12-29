@@ -107,7 +107,7 @@ export function withDispatchHold(worker, hold = createDispatchHold()) {
 }
 
 async function callDispatchHold(run, init) {
-  const token = await readD1Token(run);
+  const token = readD1Token(run);
   const response = await fetch(`${run.apiOrigin}${DISPATCH_HOLD_PATH}`, {
     ...init,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", connection: "close" },

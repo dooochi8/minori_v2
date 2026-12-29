@@ -78,9 +78,11 @@ function SavedImageView({ result, label }: SavedImageProps) {
         </div>
       )}
       <div className="image-generation-result__actions">
-        <button className="download-mark-button" type="button" onClick={() => void downloadImage()} disabled={download === "downloading"}>
-          <DownloadMark saveSequence={saveSequence} lastSaveSucceeded={download === "done"} />
-          {download === "downloading" ? "ダウンロード中…" : "PNGをダウンロード"}
+        <button type="button" onClick={() => void downloadImage()} disabled={download === "downloading"}>
+          <span className="jelly-row">
+            <DownloadMark saveSequence={saveSequence} lastSaveSucceeded={download === "done"} />
+            <span>{download === "downloading" ? "ダウンロード中…" : "PNGをダウンロード"}</span>
+          </span>
         </button>
         <span>PNG · 1024 × 1024 px</span>
       </div>

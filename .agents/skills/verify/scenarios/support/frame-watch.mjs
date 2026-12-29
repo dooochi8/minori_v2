@@ -44,7 +44,7 @@ async function startFrameWatch(page, { selector, limitMs, quietMs, restFrames })
   }, { selector, limitMs, quietMs, restFrames });
 }
 
-async function runAndArm(watch, act) {
+export async function runAndArm(watch, act) {
   let failure = null;
   try {
     await act();
@@ -69,8 +69,4 @@ export async function watchFramesAround(page, options, act) {
   } finally {
     await watch.dispose().catch(() => undefined);
   }
-}
-
-export function watchFramesIdle(page, options) {
-  return watchFramesAround(page, options, async () => {});
 }

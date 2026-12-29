@@ -27,7 +27,7 @@ Preconditions:
 - `launch --synthetic` のrun。利用者と園はシナリオが作る（owner と member の2人を同じ園に入れる）。
 
 - **一覧の到達。** `node scripts/verify-app.mjs run screens-smoke`。`shared` のタイトルとスクリーンショットを残す。seed した園には共有がないため「まだ共有はありません」になる。
-- **公開範囲と解除。** `node scripts/verify-app.mjs run shared-artifacts-visibility`。owner が mail を生成して「管理者に共有」、member が mail を生成して「園内に共有」する。member の `shared` には自分の「園全員」の共有だけが並び、owner の「園長（管理者）と副管理者のみ」の共有は出ない。owner の `shared` には両方が並ぶ。member の項目から `shared-artifact` を開くと「件名」「本文」の見出しで本文が出て、JSONや内部IDは出ず、AI結果へのリンクもない。「件名をコピー」で「件名をコピーしました。」。member が「共有を解除」→「解除する」で「共有を解除しました」になり、見出し「共有された成果物」と共通の戻るリンク「← 園の共有へ戻る」が1つだけ出て（札に「園の共有へ戻る」のボタンはない）、押すと `shared` に戻る。解除した共有は member と owner の一覧から消える。0件になった member の一覧から「ホームでAI Appを選ぶ」でホームの AI App 一覧（`/#apps-title`）へ進める。owner は member の共有に「共有の解除」を持たない。
+- **公開範囲と解除。** `node scripts/verify-app.mjs run shared-artifacts-visibility`。owner が mail を生成して「管理者に共有」、member が mail を生成して「園内に共有」する。member の `shared` には自分の「園全員」の共有だけが並び、owner の「園長（管理者）と副管理者のみ」の共有は出ない。owner の `shared` には両方が並ぶ。member の項目から `shared-artifact` を開くと「件名」「本文」の見出しで本文が出て、JSONや内部IDは出ず、AI結果へのリンクもない。「件名をコピー」でボタンの絵に `data-done` が付き「件名をコピーしました。」。member が「共有を解除」→「解除する」で「共有を解除しました」になり、見出し「共有された成果物」と共通の戻るリンク「← 園の共有へ戻る」が1つだけ出て（札に「園の共有へ戻る」のボタンはない）、押すと `shared` に戻る。解除した共有は member と owner の一覧から消える。0件になった member の一覧から「ホームでAI Appを選ぶ」でホームの AI App 一覧（`/#apps-title`）へ進める。owner は member の共有に「共有の解除」を持たない。
 
 ## Gotchas
 

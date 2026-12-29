@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { YOUROKU_FIXTURES, encodeTextDraft, decodeTextDraft } from "../packages/contracts/dist/index.js";
-import { createYourokuEditorState, reduceYourokuEditor, yourokuEditingDraft, yourokuInheritedDraft, presentYourokuRun, yourokuOversizedField } from "../apps/client/dist/types/app/youroku-compose/model.js";
+import { YOUROKU_FIXTURES, YOUROKU_TEXT_MAX_LENGTH, encodeTextDraft, decodeTextDraft } from "../packages/contracts/dist/index.js";
+import { createYourokuEditorState, reduceYourokuEditor, yourokuEditingDraft, yourokuInheritedDraft, presentYourokuRun } from "../apps/client/dist/types/app/youroku-compose/model.js";
+import { oversizedTextField } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 import { selectTextRunGarden } from "../apps/client/dist/types/app/text-generation/hooks.js";
 
+const oversized = (draft) => oversizedTextField("youroku", YOUROKU_TEXT_MAX_LENGTH, draft);
 const source = { runId: "youroku-first", artifactId: "result-first", draft: YOUROKU_FIXTURES[0].draft };
 function ready(overrides = {}) {
   return { kind: "ready", run: {
@@ -77,23 +79,23 @@ test("共通下書きへの初期引継ぎは明示した空欄と空白を保�
 
 
 test("園・Runの切替では移動確認を行い、表示用query変更は破棄としない", async () => {
-  const { yourokuNavigationDiscardsInput } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
+  const { textRunNavigationDiscardsInput } = await import("../apps/client/dist/types/app/text-generation/navigation.js");
   const current = { pathname: "/ai/youroku", search: "?runId=first&organizationId=garden" };
-  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: "?runId=second&organizationId=garden" }), true);
-  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: "?runId=first&organizationId=other" }), true);
-  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: current.search + "&view=detail" }), false);
-  assert.equal(yourokuNavigationDiscardsInput(current, { pathname: "/runs", search: "" }), true);
+  assert.equal(textRunNavigationDiscardsInput(current, { ...current, search: "?runId=second&organizationId=garden" }), true);
+  assert.equal(textRunNavigationDiscardsInput(current, { ...current, search: "?runId=first&organizationId=other" }), true);
+  assert.equal(textRunNavigationDiscardsInput(current, { ...current, search: current.search + "&view=detail" }), false);
+  assert.equal(textRunNavigationDiscardsInput(current, { pathname: "/runs", search: "" }), true);
 });
 
 
 test("生成前の手動欄は空欄・4096 codepointまで引き継ぎ、4097 codepointを項目別に拒否する", () => {
   const blank = { draft: "", cautions: "", revision_candidates: "" };
-  assert.equal(yourokuOversizedField(blank), null);
+  assert.equal(oversized(blank), null);
   for (const field of Object.keys(blank)) {
     const limit = { ...blank, [field]: "👍".repeat(4096) };
-    assert.equal(yourokuOversizedField(limit), null);
+    assert.equal(oversized(limit), null);
     assert.deepEqual(decodeTextDraft("youroku", encodeTextDraft("youroku", limit)), limit);
-    assert.equal(yourokuOversizedField({ ...blank, [field]: "👍".repeat(4097) }), field);
+    assert.equal(oversized({ ...blank, [field]: "👍".repeat(4097) }), field);
   }
 });
 

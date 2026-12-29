@@ -51,7 +51,7 @@
 
 - 並列にしてよいのは、変更するファイルの集合と外部システムが重ならないイシューだけ。割り当て前に、イシューの「変更予定パス」を比べて重なりを拒否する。
 - 1イシュー1ブランチ1worktree（または1セッション）。同じブランチを2つのセッションで書かない。
-- `harness.config.json`、`harness-baseline.json`、`pnpm-lock.yaml`、CI、AGENTS.md、migration は直列の対象にする（同時に1セッションだけ）。
+- `harness.config.json`、`harness.banned-global.json`、`harness-baseline.json`、`pnpm-lock.yaml`、CI、AGENTS.md、migration は直列の対象にする（同時に1セッションだけ）。
 - 各セッションの完了条件は同じ: `pnpm verify` 成功、変更した機能のランタイム検証、Linear への記録と読み戻し。
 - オーケストレーターは結果を集めるだけで、マージしない。
 
@@ -73,7 +73,7 @@
 | 変更した画面ごとにランタイム検証の証跡がある | PR本文の「操作手順と結果」と機能マップの画面ID の照合 |
 | 機能マップが最新で、検出事項が増えていない | `tests/feature-map.test.mjs` と差分 |
 | `harness-baseline.json` の件数が増えていない | 差分 |
-| 保護対象のパスを変えていない | 認証・認可、課金・Usage、migration、秘密情報、CI、AGENTS.md、`harness.config.json`、`.agents/skills/` |
+| 保護対象のパスを変えていない | 認証・認可、課金・Usage、migration、秘密情報、CI、AGENTS.md、`harness.config.json`、`harness.banned-global.json`、`.agents/skills/` |
 | 差分が小さい | 例: 300行以下、10ファイル以下 |
 | レビュー（Thermos を含む）で未解決の指摘がない | PR のレビュー状態 |
 | 対応する Linear イシューがあり、PR本文に ID がある | PR本文 |
@@ -111,4 +111,4 @@ C2 以降は「必須チェックの強制」をどう担保するかが先に�
 
 ## この文書で変更していないもの
 
-AGENTS.md、`.github/workflows/`、GitHub のリポジトリ設定、`harness.config.json`、`harness-baseline.json`、merge・deploy・実費利用の承認条件。自動マージの有効化、main への直接 push は行っていない。
+AGENTS.md、`.github/workflows/`、GitHub のリポジトリ設定、`harness.config.json`、`harness.banned-global.json`、`harness-baseline.json`、merge・deploy・実費利用の承認条件。自動マージの有効化、main への直接 push は行っていない。

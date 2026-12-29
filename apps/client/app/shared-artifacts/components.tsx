@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { ScreenLink } from "../screen-transition";
 import type { ActiveTextShare } from "@minori/contracts";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION } from "../ai-results/components";
@@ -21,6 +21,8 @@ import {
   type SharedArtifactRevokeError,
 } from "./model";
 import { BackLink } from "../back-link";
+import { CopyLabel } from "../copy-label";
+import { PassingStatus } from "../passing-status";
 
 type SharedArtifactSubject = "list" | "detail";
 
@@ -67,7 +69,7 @@ function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
 function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
   return (
     <ArrivingItem itemKey={share.id} className="ai-results-history__item">
-      <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
+      <ScreenLink className="ai-results-history__link" to={sharedArtifactLink(share)} transition="forward">
         <span className="ai-results-history__icon" data-ai-app={share.feature_id}><LineIcon name={featureIconName(share.feature_id)} /></span>
         <span className="ai-results-history__body">
           <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
@@ -78,7 +80,7 @@ function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
           <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
           <span aria-hidden="true">→</span>
         </span>
-      </Link>
+      </ScreenLink>
     </ArrivingItem>
   );
 }
@@ -118,9 +120,12 @@ export function SharedArtifactList({
 
 type CopyStatus = Readonly<{ kind: "idle" }> | Readonly<{ kind: "copied"; label: string }> | Readonly<{ kind: "failed" }>;
 
+const ALL_SECTIONS = "すべての項目";
+
 function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: "sections" }> }) {
   const [status, setStatus] = useState<CopyStatus>({ kind: "idle" });
   async function copy(label: string, field?: string) {
+    setStatus({ kind: "idle" });
     try {
       await navigator.clipboard.writeText(sharedArtifactCopyText(view, field));
       setStatus({ kind: "copied", label });
@@ -128,18 +133,19 @@ function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: 
       setStatus({ kind: "failed" });
     }
   }
+  const copiedLabel = status.kind === "copied" ? status.label : null;
   return (
     <div className="shared-artifacts-copy" role="group" aria-label="コピー">
       <div className="shared-artifacts-copy__buttons">
         {view.sections.length > 1 ? view.sections.map((section) => (
           <button className="secondary-button" type="button" key={section.field} onClick={() => { void copy(section.label, section.field); }}>
-            {section.label}をコピー
+            <CopyLabel copied={copiedLabel === section.label}>{section.label}をコピー</CopyLabel>
           </button>
         )) : null}
-        <button type="button" onClick={() => { void copy("すべての項目"); }}>すべてコピー</button>
+        <button type="button" onClick={() => { void copy(ALL_SECTIONS); }}><CopyLabel copied={copiedLabel === ALL_SECTIONS}>すべてコピー</CopyLabel></button>
       </div>
       <p className="shared-artifacts-copy__status" role="status">
-        {status.kind === "copied" ? `${status.label}をコピーしました。` : status.kind === "failed" ? "コピーできませんでした。本文を選択してコピーしてください。" : ""}
+        {status.kind === "copied" ? <PassingStatus occurrence={status} passing>{`${status.label}をコピーしました。`}</PassingStatus> : status.kind === "failed" ? "コピーできませんでした。本文を選択してコピーしてください。" : ""}
       </p>
     </div>
   );

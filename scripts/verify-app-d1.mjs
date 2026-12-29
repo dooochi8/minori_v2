@@ -1,5 +1,7 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
+
+import { optionalInput } from "./cli-input.mjs";
+import { isNonBlankText } from "./text-value.mjs";
 
 export const VERIFY_APP_D1_PATH = "/api/__verify-app/d1";
 export const VERIFY_APP_D1_TOKEN_VAR = "VERIFY_APP_D1_TOKEN";
@@ -26,7 +28,7 @@ export function isVerifyAppAuthorized(request, env) {
 function statementsOf(body) {
   const statements = body?.statements;
   if (!Array.isArray(statements) || statements.length === 0) return null;
-  return statements.every((statement) => typeof statement === "string" && statement.trim() !== "") ? statements : null;
+  return statements.every(isNonBlankText) ? statements : null;
 }
 
 export async function handleVerifyAppD1(request, env) {
@@ -56,17 +58,17 @@ export function localDevVars({ authSecret, d1Token, aiKeyEncryptionKey = null })
   return Object.entries(vars).map(([name, value]) => `${name}=${value}\n`).join("");
 }
 
-export async function readD1Token(run) {
+export function readD1Token(run) {
   const file = path.join(run.stateDirectory, LOCAL_DEV_VARS_FILE);
-  const source = await readFile(file, "utf8").catch(() => "");
+  const source = optionalInput(`run ${run.runId} の D1 の窓口`, file, { kind: "text" });
   const prefix = `${VERIFY_APP_D1_TOKEN_VAR}=`;
-  const token = source.split("\n").find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? "";
+  const token = source?.split("\n").find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? "";
   if (token === "") throw new Error(`run ${run.runId} の ${file} に D1 のトークンがない（cleanup 済みか、D1 の窓口を持たない古い run）。launch し直す。`);
   return token;
 }
 
 export async function executeLocalD1(run, statements, { timeoutMs = VERIFY_APP_D1_TIMEOUT_MS } = {}) {
-  const token = await readD1Token(run);
+  const token = readD1Token(run);
   const response = await fetch(`${run.apiOrigin}${VERIFY_APP_D1_PATH}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", connection: "close" },

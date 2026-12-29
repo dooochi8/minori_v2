@@ -33,8 +33,10 @@ import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
+import { JellyLabel } from "../jelly-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+import { ComposeCopyStatus } from "../compose-copy-status";
 
 const MAIL_FIELD_IDS: Readonly<Record<ComposeScreenField<MailInputField>, string>> = {
   original_email: "mail-original-email",
@@ -549,7 +551,7 @@ export function MailComposeForm({
           <p id="mail-generation-note" className="compose-submit-card__note">{generation.availability === "available" ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `${textUnavailableCopy(generation.availability).note}${manualHint}`}</p>
         </div>
         <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
-          {generation.availability !== "available" ? mailUnavailableButton(generation.availability) : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
+          <JellyLabel icon="write">{generation.availability !== "available" ? mailUnavailableButton(generation.availability) : generation.runId ? "返信文面を再生成" : "返信文面を生成"}</JellyLabel>
         </button>
       </section>
 
@@ -632,7 +634,7 @@ export function MailComposeForm({
         </div>
 
         {[...subject].length > 4096 || [...body].length > 4096 ? <p role="alert">件名と本文はそれぞれ4096文字以内にしてください。内容は切り詰めていません。</p> : null}
-        {copyState?.scope === copyScope ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState.value)}</p> : null}
+        <ComposeCopyStatus state={copyState?.scope === copyScope ? copyState.value : null} message={copyStateMessage} />
       </fieldset> : null}
     </form>
   );

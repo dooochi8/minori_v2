@@ -1,6 +1,7 @@
 import { parseGekiHeadcount, parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
 
-import { editedComposeCheck, type ComposeCheckError, type ComposeCheckState } from "../compose-check.js";
+import type { ComposeCheckError, ComposeCheckState } from "../compose-check.js";
+import { reduceTextInputCheck, type TextInputCheckAction } from "../text-generation/input-check.js";
 
 export interface GekiInputDraft {
   readonly grade: string;
@@ -13,11 +14,7 @@ export interface GekiInputDraft {
 
 export type GekiCheckState = ComposeCheckState<GekiInputField>;
 
-export type GekiCheckAction =
-  | { readonly type: "edit" }
-  | { readonly type: "continue"; readonly draft: GekiInputDraft }
-  | { readonly type: "back" }
-  | { readonly type: "confirm" };
+export type GekiCheckAction = TextInputCheckAction<GekiInputDraft>;
 
 export type GekiInputCheck =
   | { readonly kind: "accepted"; readonly value: GekiInput }
@@ -25,10 +22,6 @@ export type GekiInputCheck =
 
 export function createGekiInputDraft(): GekiInputDraft {
   return { grade: "", theme: "", childrenCount: "", scriptLength: "", castRequest: "", notes: "" };
-}
-
-export function createGekiCheckState(): GekiCheckState {
-  return { phase: "input", error: null };
 }
 
 function fieldMessage(field: GekiInputField): string {
@@ -63,12 +56,8 @@ export function checkGekiInput(draft: GekiInputDraft): GekiInputCheck {
 }
 
 export function reduceGekiCheck(state: GekiCheckState, action: GekiCheckAction): GekiCheckState {
-  if (action.type === "edit") return editedComposeCheck(state);
-  if (action.type === "back") return state.phase === "input" ? state : { phase: "input", error: null };
-  if (action.type === "continue") {
-    if (state.phase !== "input") return state;
-    const checked = checkGekiInput(action.draft);
-    return checked.kind === "rejected" ? { phase: "input", error: checked.error } : { phase: "privacy", error: null };
-  }
-  return state.phase === "privacy" ? { phase: "confirmed", error: null } : state;
+  return reduceTextInputCheck(state, action, (draft) => {
+    const checked = checkGekiInput(draft);
+    return checked.kind === "rejected" ? checked.error : null;
+  });
 }

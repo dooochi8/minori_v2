@@ -85,11 +85,6 @@
       "packages/contracts/src/wire.ts#UTC_TIMESTAMP"
     ],
     [
-      "apps/api/src/domain/ai/mail-run.ts#executeMailReply",
-      "apps/api/src/domain/ai/seisaku-run.ts#executeSeisaku",
-      "apps/api/src/domain/ai/youroku-run.ts#executeYouroku"
-    ],
-    [
       "apps/api/src/domain/ai/persistence-private.ts#assertDurableInputJson（式）",
       "apps/api/src/domain/export/export-service.ts#isRow",
       "apps/api/src/domain/usage/reconciliation.ts#validateInput（式）",
@@ -344,6 +339,19 @@
       "apps/api/tests/organization-applications.test.mjs#signIn"
     ],
     [
+      "apps/api/tests/files-durable-retry.test.mjs#routerInput（式）",
+      "apps/api/tests/helpers/hirano475-image-preview.mjs#dispatchBatch（式）",
+      "apps/api/tests/helpers/hirano475-image-scope-browser.mjs#digest",
+      "scripts/sha256.mjs#sha256Hex",
+      "tests/helpers/hirano473-mail-acceptance-recovery.mjs#digest",
+      "tests/helpers/hirano473-mail-acceptance-recovery.mjs#inspectSSR（式）",
+      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash",
+      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash~2",
+      "tests/helpers/hirano474-seisaku-boundary-browser.mjs#モジュール（式）",
+      "tests/helpers/hirano476-illust-scope-regression.mjs#モジュール（式）",
+      "tests/helpers/hirano478-content-http-probe.mjs#rawMeasurement（式）"
+    ],
+    [
       "apps/api/tests/files-durable-retry.test.mjs#signer",
       "apps/api/tests/files-router.test.mjs#signer"
     ],
@@ -381,13 +389,6 @@
     [
       "apps/api/tests/helpers/api-fuzz.mjs#SYNTHETIC_MAIL_ACCEPTANCE",
       "apps/api/tests/no-body-observation.test.mjs#mailAcceptance"
-    ],
-    [
-      "apps/api/tests/helpers/files-synthetic-s3.mjs#sha",
-      "apps/api/tests/helpers/hirano475-image-scope-browser.mjs#digest",
-      "tests/helpers/hirano473-mail-acceptance-recovery.mjs#digest",
-      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash",
-      "tests/helpers/hirano474-seisaku-acceptance-recovery.mjs#hash~2"
     ],
     [
       "apps/api/tests/helpers/hirano472-text-preview.mjs#addUser",
@@ -514,30 +515,12 @@
       "apps/client/app/text-generation/hooks.ts#selectTextRunGarden"
     ],
     [
-      "apps/client/app/mail-compose/model.ts#copyMailText",
-      "apps/client/app/seisaku-compose/model.ts#copySeisakuText",
-      "apps/client/app/youroku-compose/model.ts#copyYourokuText"
-    ],
-    [
-      "apps/client/app/mail-compose/model.ts#createMailCopyController",
-      "apps/client/app/seisaku-compose/model.ts#createSeisakuCopyController",
-      "apps/client/app/youroku-compose/model.ts#createYourokuCopyController"
-    ],
-    [
       "apps/client/app/nurie-compose/phases.ts#reduceNurieCheck（式）",
       "packages/contracts/src/nurie.ts#nurieInputToWire"
     ],
     [
-      "apps/client/app/routes/geki.tsx#GekiGardenMessage",
       "apps/client/app/routes/illust.tsx#IllustGardenMessage",
-      "apps/client/app/routes/nurie.tsx#NurieGardenMessage",
-      "apps/client/app/routes/seisaku.tsx#SeisakuGardenMessage",
-      "apps/client/app/routes/youroku.tsx#YourokuGardenMessage"
-    ],
-    [
-      "apps/client/app/routes/geki.tsx#chooseGarden",
-      "apps/client/app/routes/seisaku.tsx#chooseGarden",
-      "apps/client/app/routes/youroku.tsx#chooseGarden"
+      "apps/client/app/routes/nurie.tsx#NurieGardenMessage"
     ],
     [
       "apps/client/app/routes/illust.tsx#chooseGarden",
@@ -546,18 +529,6 @@
     [
       "apps/client/app/routes/invitation.tsx#IDENTIFIER_PATTERN",
       "packages/contracts/src/run-history.ts#RUN_ID_PATTERN"
-    ],
-    [
-      "apps/client/app/seisaku-compose/generation-model.ts#seisakuDraftError",
-      "apps/client/app/youroku-compose/model.ts#yourokuOversizedField"
-    ],
-    [
-      "apps/client/app/seisaku-compose/model.ts#seisakuNavigationDiscardsInput",
-      "apps/client/app/text-generation/navigation.ts#textRunNavigationDiscardsInput"
-    ],
-    [
-      "apps/client/app/seisaku-compose/phases.ts#reduceSeisakuCheck（式）",
-      "packages/contracts/src/seisaku.ts#seisakuInputToWire"
     ],
     [
       "packages/contracts/src/geki.ts#boundedText",
@@ -609,10 +580,6 @@
     [
       "scripts/app-store-screenshot-rules.mjs#PNG_SIGNATURE",
       "tests/helpers/png.mjs#signature"
-    ],
-    [
-      "scripts/ci-result.mjs#SUITE_NAME",
-      "scripts/test-floor.mjs#SUITE_NAME"
     ],
     [
       "scripts/copy-orphans.mjs#normalize",

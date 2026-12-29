@@ -45,7 +45,7 @@
 |---|---|
 | `AGENTS.md` | 全セッションの規範。同時に変えると規範が食い違う |
 | `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml` | 依存・スクリプトの競合が起きやすく、lockfile は手で解けない |
-| `harness.config.json`、`harness-baseline.json`、`.oxlintrc.json` | ハーネスの上限とルール。並列で prune すると件数がずれる |
+| `harness.config.json`、`harness.banned-global.json`、`harness-baseline.json`、`.oxlintrc.json` | ハーネスの上限とルール。並列で prune すると件数がずれる |
 | `.github/**` | CI・テンプレート。全 PR の検査が変わる |
 | `packages/db/drizzle/**` | migration は番号順で、並列に足すと衝突する |
 

@@ -26,6 +26,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
@@ -33,7 +34,8 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -71,6 +73,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
@@ -119,6 +122,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -169,6 +173,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/consent/external-ai.tsx",
@@ -176,6 +181,7 @@
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
@@ -227,6 +233,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -234,7 +241,8 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -276,15 +284,18 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -385,6 +396,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
@@ -420,6 +432,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/line-icon.tsx",
@@ -471,9 +484,11 @@
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -486,10 +501,14 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -559,17 +578,19 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/seisaku-compose/components.tsx",
-        "apps/client/app/seisaku-compose/navigation-guard.tsx"
+        "apps/client/app/seisaku-compose/definition.ts",
+        "apps/client/app/text-generation/compose-form.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -582,11 +603,17 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
@@ -595,31 +622,21 @@
       "ui": {
         "headings": [
           "レシピを編集",
-          "受付不明を解除しますか？",
-          "生成結果",
           "製作の材料を入力",
-          "製作レシピの生成",
-          "入力を確認しました"
+          "製作レシピの生成"
         ],
         "buttons": [
           "をコピー",
-          "解除する",
-          "解除せず戻る",
-          "確認へ進む",
-          "実行状況を再確認",
-          "受付状況を確認",
-          "受付不明を解除",
-          "入力に戻る"
+          "製作レシピを再生成",
+          "製作レシピを生成"
         ],
         "labels": [
-          "季節 必須 実施する季節を書きます。",
-          "素材 必須 園にある材料だけを書きます。",
-          "対象年齢 必須 レシピはこの年齢の前提を守ります。"
+          "季節",
+          "素材",
+          "対象年齢"
         ],
         "ariaLabels": [],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -645,6 +662,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -665,10 +683,14 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -714,6 +736,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -734,10 +757,14 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -782,9 +809,11 @@
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -797,11 +826,16 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
@@ -833,9 +867,7 @@
           "受付情報の解除",
           "受付不明の確認"
         ],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -854,7 +886,6 @@
       "components": [
         "apps/client/app/geki-compose/components.tsx",
         "apps/client/app/geki-compose/draft-body.tsx",
-        "apps/client/app/geki-compose/recovery-dialog.tsx",
         "apps/client/app/geki-compose/script-editor.tsx"
       ],
       "sharedComponents": [
@@ -862,6 +893,7 @@
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
@@ -877,11 +909,16 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
@@ -890,24 +927,14 @@
       "ui": {
         "headings": [
           "劇の条件を入力",
-          "劇脚本の生成",
-          "受付不明を解除しますか？",
-          "生成結果",
-          "入力を確認しました"
+          "劇脚本の生成"
         ],
         "buttons": [
           "このセリフを消す",
           "この場面を消す",
           "この役を外す",
           "セリフを足す",
-          "解除する",
-          "解除せず戻る",
-          "確認へ進む",
-          "実行状況を再確認",
-          "受付状況を確認",
-          "受付不明を解除",
           "場面を足す",
-          "入力に戻る",
           "役を足す"
         ],
         "labels": [
@@ -925,9 +952,7 @@
           "役名"
         ],
         "ariaLabels": [],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -947,6 +972,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/consent/components.tsx",
@@ -954,7 +980,8 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -992,6 +1019,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -1001,10 +1029,13 @@
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1051,6 +1082,7 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -1058,10 +1090,13 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1094,18 +1129,23 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/copy-label.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -1139,17 +1179,22 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/copy-label.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -1302,7 +1347,11 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/copy-label.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
+        "apps/client/app/passing-status.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx"
       ],
       "ui": {
         "headings": [
@@ -1565,6 +1614,39 @@
       }
     },
     {
+      "module": "apps/client/app/app-update/update-required-gate.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "新しい版があります"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/arriving-rows.tsx",
       "usedBy": [
         "illust",
@@ -1663,6 +1745,21 @@
         "shared-artifact",
         "shared-form",
         "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/compose-copy-status.tsx",
+      "usedBy": [
+        "mail",
+        "seisaku",
         "youroku"
       ],
       "ui": {
@@ -1806,6 +1903,8 @@
         "geki",
         "mail",
         "seisaku",
+        "shared",
+        "shared-artifact",
         "shared-form",
         "youroku"
       ],
@@ -2041,7 +2140,10 @@
         "nurie"
       ],
       "ui": {
-        "headings": [],
+        "headings": [
+          "保存したイラスト",
+          "保存したぬりえ"
+        ],
         "buttons": [
           "イラストを生成",
           "イラストを生成（AIの設定が必要）",
@@ -2087,6 +2189,49 @@
         "links": [
           "/runs"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/jelly-done-mark.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "members",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/jelly-label.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {
@@ -2188,6 +2333,29 @@
       }
     },
     {
+      "module": "apps/client/app/passing-status.tsx",
+      "usedBy": [
+        "illust",
+        "mail",
+        "members",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
         "garden-application",
@@ -2238,6 +2406,33 @@
         "links": [
           "/"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/screen-transition.tsx",
+      "usedBy": [
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "mail",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {
@@ -2316,6 +2511,49 @@
       }
     },
     {
+      "module": "apps/client/app/text-generation/compose-cards.tsx",
+      "usedBy": [
+        "geki",
+        "seisaku"
+      ],
+      "ui": {
+        "headings": [
+          "受付不明を解除しますか？",
+          "生成結果",
+          "入力を確認しました"
+        ],
+        "buttons": [
+          "解除する",
+          "解除せず戻る",
+          "確認へ進む",
+          "実行状況を再確認",
+          "受付状況を確認",
+          "受付不明を解除",
+          "入力に戻る"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-generation/compose-page.tsx",
+      "usedBy": [
+        "geki",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
       "module": "apps/client/app/text-generation/copy.ts",
       "usedBy": [
         "geki",
@@ -2324,7 +2562,11 @@
         "youroku"
       ],
       "ui": {
-        "headings": [],
+        "headings": [
+          "この園では一時停止中です",
+          "この機能はまだ公開されていません",
+          "園のAIの設定が必要です"
+        ],
         "buttons": [],
         "labels": [],
         "ariaLabels": [],

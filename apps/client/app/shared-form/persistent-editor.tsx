@@ -7,6 +7,7 @@ import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import { TextResultBody } from "../text-result/components.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { CopyLabel } from "../copy-label.js";
+import { JellyLabel } from "../jelly-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, editorDiscardsDraft, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export { textEditorUnsaved } from "./persistent-editor-model.js";
@@ -45,12 +46,14 @@ type PersistentTextEditorProps<F extends TextFeatureId> = {
   readonly target: TextEditorTarget<F>; readonly initialDraft?: TextEditorSeed<NoInfer<F>>; readonly onChange?: (state: TextEditorState<NoInfer<F>>) => void;
   readonly copyFields?: readonly TextField<NoInfer<F>>[]; readonly onUnauthorized?: () => void;
   readonly body?: TextDraftBody<NoInfer<F>>;
-} & ([F] extends [TextFieldFeatureId] ? unknown : { readonly body: TextDraftBody<NoInfer<F>> });
+};
 type EditorAction =
   | { readonly kind: "autosave" | "save" | "revoke" }
   | { readonly kind: "restore"; readonly version: number }
   | { readonly kind: "share"; readonly visibility: TextShareVisibility }
   | { readonly kind: "copy"; readonly field?: string };
+export function PersistentTextEditor<F extends TextFieldFeatureId>(props: PersistentTextEditorProps<F>): ReactNode;
+export function PersistentTextEditor<F extends TextFeatureId>(props: PersistentTextEditorProps<F> & { readonly body: TextDraftBody<NoInfer<F>> }): ReactNode;
 export function PersistentTextEditor<F extends TextFeatureId>({ target, initialDraft, onChange, copyFields = [], onUnauthorized, body: Body }: PersistentTextEditorProps<F>) {
   const { client, artifactId } = target;
   const featureId = client.scope.featureId;
@@ -240,10 +243,10 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
         <div className="text-draft-editor__actions"><button type="button" disabled={busy} onClick={applyStash}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => setUnsavedBeforeReload(null)}>破棄</button></div></section> : null}
       <p role="status">{busy ? "保存内容を確認しています…" : invalid ? "保存できない内容があるため、まだ保存していません。" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <div className="text-draft-editor__actions">
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "save" }); }}>版を保存</button>
+        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "save" }); }}><JellyLabel icon="keep">版を保存</JellyLabel></button>
         <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy" }); }}><CopyLabel copied={copiedMark?.kind === "document"}>コピー</CopyLabel></button>
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "organization" }); }}>園内に共有</button>
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "administrators" }); }}>管理者に共有</button>
+        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "organization" }); }}><JellyLabel icon="share">園内に共有</JellyLabel></button>
+        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "administrators" }); }}><JellyLabel icon="share">管理者に共有</JellyLabel></button>
       </div>
       {value.versions.length > 0 ? <ul className="text-draft-editor__versions">{value.versions.map((version) => <li key={version.version}>保存版 {version.version} <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "restore", version: version.version }); }}>この版に戻す</button></li>)}</ul> : null}
       {value.snapshot?.status === "active" && value.snapshot.content !== null ? <section className="text-draft-editor__group" aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><TextResultBody featureId={client.scope.featureId} content={value.snapshot.content} /><button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act({ kind: "revoke" }); }}>共有を解除</button></section> : null}

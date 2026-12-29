@@ -1,7 +1,8 @@
+import { readFile, readdir } from "node:fs/promises";
 import { register } from "node:module";
 import { parentPort } from "node:worker_threads";
 
-import { MinEvent, findAll, installMinDom } from "./min-dom.mjs";
+import { MinEvent, byId, enterValue, findAll, installMinDom } from "./min-dom.mjs";
 import { requestUrl } from "./request-url.mjs";
 
 register(new URL("./resolve-js-extension.mjs", import.meta.url));
@@ -18,7 +19,11 @@ const window = installRouterDom();
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const SETTLE_ATTEMPTS = 2_000;
 const LINK_ATTRIBUTES = ["href", "src", "srcset", "srcdoc", "action", "formaction", "xlink:href"];
-const HTML_WRITERS = ["innerHTML", "outerHTML", "insertAdjacentHTML"];
+const UNRECORDED_HTML_WRITERS = ["outerHTML", "insertAdjacentHTML"];
+const ICON_DIRECTORY = new URL("../../apps/client/node_modules/madeofjelly/icons/", import.meta.url);
+const ICON_SOURCES = await Promise.all((await readdir(ICON_DIRECTORY)).map((file) => readFile(new URL(file, ICON_DIRECTORY), "utf8")));
+const ICON_MARKUPS = new Set(ICON_SOURCES.flatMap((source) => source.match(/<svg [\s\S]*?<\/svg>/gu) ?? []));
+if (ICON_MARKUPS.size < ICON_SOURCES.length) throw new Error("madeofjelly のアイコンの SVG を読み取れない");
 
 const pendingFetches = new Map();
 let nextFetchId = 0;
@@ -46,7 +51,7 @@ const { default: Geki } = await import("../../apps/client/dist/types/app/routes/
 const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
 const COMPOSE_ROUTES = { mail: Mail, youroku: Youroku, illust: Illust, nurie: Nurie, geki: Geki, seisaku: Seisaku };
 
-const htmlWritersOnPrototype = HTML_WRITERS.filter((name) => name in window.Element.prototype);
+const htmlWritersOnPrototype = UNRECORDED_HTML_WRITERS.filter((name) => name in window.Element.prototype);
 if (htmlWritersOnPrototype.length > 0) throw new Error(`min-dom の Element に ${htmlWritersOnPrototype.join("・")} がある。HTML の差し込みを数える前提が崩れた`);
 
 async function render(Screen, url, isReady, options = {}) {
@@ -66,14 +71,7 @@ async function dispatch(element, type) {
 }
 
 async function fill(element, value) {
-  await act(async () => {
-    element.value = value;
-    element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
-  });
-}
-
-function byId(container, id) {
-  return findAll(container, (node) => node.getAttribute("id") === id)[0];
+  await act(async () => { enterValue(element, value); });
 }
 
 function describedBy(section, button) {
@@ -97,8 +95,14 @@ function ownText(element) {
   return element.childNodes.filter((node) => node.nodeType === 3).map((node) => node.textContent).join("");
 }
 
+function isFixedIconMarkup(markup) {
+  return ICON_MARKUPS.has(markup.replace(/^<svg [^>]*>/u, (open) => open.replace(/\b(width|height)="\d+"/gu, '$1="64"')));
+}
+
 function htmlWrites(container) {
-  return findAll(container, (node) => HTML_WRITERS.some((name) => Object.hasOwn(node, name))).length;
+  const recorded = findAll(container, () => true).flatMap((node) => node.writtenHtml).filter((markup) => !isFixedIconMarkup(markup)).length;
+  const unrecorded = findAll(container, (node) => UNRECORDED_HTML_WRITERS.some((name) => Object.hasOwn(node, name))).length;
+  return recorded + unrecorded;
 }
 
 const screens = {

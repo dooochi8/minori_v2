@@ -1,0 +1,300 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { GARDEN, json } from "./helpers/text-app-server.mjs";
+
+const { APPS, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+
+const disabled = (element) => element.getAttribute("disabled") !== null;
+const says = (container, text) => container.textContent.includes(text);
+const discardButton = (container) => button(container, "破棄して移動") ?? button(container, "破棄して園を切り替える");
+const copyStatuses = (container) => findAll(container, (node) => node.getAttribute("class") === "compose-copy-status").map((node) => node.textContent);
+const gardenSelect = (container) => findAll(container, (node) => node.tagName === "SELECT" && node.parentNode.textContent.startsWith("利用する園を選択"))[0];
+const goTo = ({ router }, url) => act(async () => { await router.navigate(url); });
+const FAILED_RUN = { status: "failed", outcome: { kind: "failed", code: "PROVIDER_FAILED" }, result: null, artifact_ids: [] };
+
+function held() {
+  let release;
+  const promise = new Promise((resolve) => { release = resolve; });
+  return { promise, release };
+}
+
+function assertBlank(container, app) {
+  for (const id of [...Object.keys(app.inputs), ...(app.manual === undefined ? [] : [app.manual.id])]) assert.equal(byId(container, id).value, "", `${id} は空になる`);
+}
+
+async function screen(app, options, run) {
+  const view = await open(app, options);
+  try { await run(view); } finally { view.unmount(); }
+}
+
+async function generated(view, app) {
+  await confirmInputs(view, app);
+  await submitForm(view.container);
+  assert.equal(await waitUntil(() => editorSaved(view.container)), true, view.container.textContent.slice(0, 600));
+}
+
+for (const [name, app] of Object.entries(APPS)) {
+  const withScreen = (title, options, run) => test(`${name}：${title}`, () => screen(app, options, run));
+
+  for (const [status, code] of [[403, "FORBIDDEN"], [404, "NOT_FOUND"]]) {
+    withScreen(`実行結果を見る権限がない（${status}）と分かったら、入力と編集を消して案内だけを残す`, {}, async (view) => {
+      const { container, server } = view;
+      server.intercept = ({ method, path }) => method === "GET" && path.startsWith("/ai-runs/") ? json({ code, message: "表示できません。" }, status) : undefined;
+      await type(byId(container, app.manual.id), "手で書いた内容");
+      await confirmInputs(view, app);
+      await submitForm(container);
+      const message = "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。";
+      assert.equal(await waitUntil(() => messages(container, "alert").includes(message)), true, container.textContent.slice(0, 600));
+      assert.equal(findAll(container, (node) => node.tagName === "FORM").length, 0);
+      await goTo(view, `/ai/${app.featureId}`);
+      assert.equal(await waitUntil(() => button(container, "確認へ進む") !== undefined), true);
+      assertBlank(container, app);
+    });
+  }
+
+  withScreen("手で書いただけでも園を切り替える前に確かめ、破棄すると前の園の内容を残さない", { gardens: [GARDEN, "garden-2"] }, async (view) => {
+    const { container } = view;
+    await type(byId(container, app.manual.id), "前の園の内容");
+    await type(gardenSelect(container), "garden-2");
+    await press(button(container, "編集を続ける"));
+    assert.equal(byId(container, app.manual.id).value, "前の園の内容");
+    await type(gardenSelect(container), "garden-2");
+    await press(discardButton(container));
+    assert.equal(await waitUntil(() => byId(container, app.manual.id)?.value === ""), true);
+    assertBlank(container, app);
+  });
+
+  withScreen("入力の途中で別の実行結果を開くと離脱を確かめ、破棄した入力は戻っても出さない", {}, async (view) => {
+    const { container, router } = view;
+    for (const [id, value] of Object.entries(app.inputs)) await type(byId(container, id), value);
+    await type(byId(container, app.manual.id), "手で書いた内容");
+    await press(button(container, "確認へ進む"));
+    await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
+    assert.equal(router.state.location.search, "", "確かめるまで移動しない");
+    await press(discardButton(container));
+    assert.equal(await waitUntil(() => editor(container) !== undefined), true, container.textContent.slice(0, 600));
+    assert.equal(byId(container, `${app.featureId}-privacy-title`) === undefined, true, "確認の段も初めに戻す");
+    await goTo(view, `/ai/${app.featureId}`);
+    assert.equal(await waitUntil(() => byId(container, app.manual.id) !== undefined), true);
+    assertBlank(container, app);
+  });
+
+  withScreen("コピーの完了前に書き直したら、前の内容の「コピーしました」を出さない", {}, async ({ container }) => {
+    const writing = held();
+    Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: () => writing.promise }, configurable: true });
+    try {
+      await type(byId(container, app.manual.id), "前の内容");
+      await press(button(container, `${app.manual.label}をコピー`));
+      await type(byId(container, app.manual.id), "書き直した内容");
+      await act(async () => { writing.release(); });
+      assert.deepEqual(copyStatuses(container), []);
+    } finally {
+      delete globalThis.navigator.clipboard;
+    }
+  });
+
+  withScreen("端末に送信の準備を保存できないときは送信せず、編集を残して理由を出す", {}, async (view) => {
+    const { container, server } = view;
+    await type(byId(container, app.manual.id), "残す編集");
+    await confirmInputs(view, app);
+    const restore = brokenStorage("setItem");
+    try { await submitForm(container); } finally { restore(); }
+    assert.ok(messages(container, "alert").some((message) => message.startsWith("送信の準備を保存できませんでした。")), container.textContent.slice(0, 600));
+    assert.deepEqual(sent(server, /ai-runs/u), []);
+    assert.equal(byId(container, app.manual.id).value, "残す編集");
+    await submitForm(container);
+    assert.equal(await waitUntil(() => editorSaved(container)), true, "直れば同じ画面から生成できる");
+  });
+
+  withScreen("破棄して離れたら、送信の失敗の案内も残さない", {}, async (view) => {
+    const { container } = view;
+    await confirmInputs(view, app);
+    const restore = brokenStorage("setItem");
+    try { await submitForm(container); } finally { restore(); }
+    await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
+    await press(discardButton(container));
+    assert.equal(await waitUntil(() => editor(container) !== undefined), true);
+    assert.equal(says(container, "送信の準備を保存できませんでした。"), false);
+  });
+
+  withScreen("下書きの保存が終わるまで、再生成も離脱もできない", {}, async (view) => {
+    const { container, server } = view;
+    await generated(view, app);
+    assert.equal(says(container, "編集内容を引き継いで下書きを開きます。"), false);
+    const saving = held();
+    server.intercept = ({ method, path }) => method === "PUT" && path.startsWith("/drafts/") ? saving.promise : undefined;
+    const id = findAll(editor(container), (node) => node.tagName === "LABEL" && node.textContent === app.manual.label)[0].getAttribute("for");
+    await type(byId(container, id), "保存中の内容");
+    assert.equal(await waitUntil(() => sent(server, /^\/drafts\//u).length === 1), true);
+    assert.equal(disabled(button(container, app.regenerate)), true);
+    await submitForm(container);
+    assert.deepEqual(sent(server, /regenerations$/u), []);
+    await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
+    assert.equal(disabled(discardButton(container)), true);
+    await press(discardButton(container));
+    assert.match(view.router.state.location.search, /runId=run-1/u);
+    await act(async () => { saving.release(undefined); });
+    assert.equal(await waitUntil(() => editorSaved(container)), true);
+    assert.equal(disabled(discardButton(container)), false);
+  });
+
+  withScreen("共有が終わるまで、書きかけがなくても離脱できない", {}, async (view) => {
+    const { container, server, router } = view;
+    await generated(view, app);
+    const sharing = held();
+    server.intercept = ({ path }) => path.endsWith("/shares") ? sharing.promise : undefined;
+    await press(button(container, "園内に共有"));
+    await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
+    assert.match(router.state.location.search, /runId=run-1/u);
+    assert.equal(disabled(discardButton(container)), true);
+    await act(async () => { sharing.release(undefined); });
+    assert.equal(await waitUntil(() => says(container, "共有しました。")), true);
+  });
+
+  withScreen("材料も編集も下書きに残っていれば、確かめずに別の実行結果へ移る", {}, async (view) => {
+    await generated(view, app);
+    await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
+    assert.match(view.router.state.location.search, /runId=run-9/u);
+  });
+
+  withScreen("材料も編集も下書きに残っていれば、確かめずに別の園へ移り、入力は持ち込まない", { gardens: [GARDEN, "garden-2"] }, async (view) => {
+    const { container } = view;
+    await generated(view, app);
+    await type(gardenSelect(container), "garden-2");
+    assert.equal(await waitUntil(() => byId(container, app.manual.id) !== undefined), true, container.textContent.slice(0, 600));
+    assertBlank(container, app);
+  });
+
+  withScreen("手で書いた内容の引き継ぎは、下書きに保存できたら終える", {}, async (view) => {
+    const { container, server } = view;
+    await type(byId(container, app.manual.id), "手で書いた内容");
+    await generated(view, app);
+    assert.equal(await waitUntil(() => !says(container, "編集内容を引き継いで下書きを開きます。")), true);
+    assert.equal(says(container, "編集内容はこの画面で保持しています。"), false);
+    assert.equal(sent(server, /\/drafts$/u).length, 1);
+  });
+
+  withScreen("生成に失敗したら、手で書いた内容を保持し、次の生成の下書きへ引き継ぐ", {}, async (view) => {
+    const { container, server } = view;
+    server.runOverrides = FAILED_RUN;
+    await type(byId(container, app.manual.id), "手で書いた内容");
+    await confirmInputs(view, app);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。")), true, container.textContent.slice(0, 600));
+    for (const id of Object.keys(app.inputs)) await type(byId(container, id), "");
+    await goTo(view, `/ai/${app.featureId}`);
+    await press(button(container, "編集を続ける"));
+    server.runOverrides = {};
+    await confirmInputs(view, app);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 600));
+    assert.equal(sent(server, /regenerations$/u).length, 1);
+    assert.equal(JSON.parse(sent(server, /\/drafts$/u)[0].body.initial_text)[app.manual.name], "手で書いた内容");
+  });
+
+  withScreen("受付の確認を続けて押しても、送り直しは1回だけ", {}, async (view) => {
+    const { container, server } = view;
+    server.acceptRun = () => { throw new TypeError("network"); };
+    await confirmInputs(view, app);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => button(container, "受付状況を確認") !== undefined), true);
+    const answering = held();
+    server.acceptRun = () => answering.promise;
+    await press(button(container, "受付状況を確認"), 2);
+    assert.equal(sent(server, /\/ai-runs$/u).length, 2);
+  });
+
+  withScreen("送信中に離れたら、遅れて届いた受付で画面を動かさない", {}, async (view) => {
+    const { container, server, router } = view;
+    const answering = held();
+    server.acceptRun = () => answering.promise;
+    await type(byId(container, app.manual.id), "手で書いた内容");
+    await confirmInputs(view, app);
+    await submitForm(container);
+    await submitForm(container);
+    assert.equal(sent(server, /\/ai-runs$/u).length, 1, "送信中の二度目は送らない");
+    for (const id of [...Object.keys(app.inputs), app.manual.id]) assert.equal(disabled(byId(container, id)), true, `送信中は ${id} を変えられない`);
+    await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
+    await press(discardButton(container));
+    const opened = () => router.state.location.search;
+    assert.match(opened(), /runId=run-9/u);
+    await act(async () => { answering.release(json({ run_id: "run-1", parent_run_id: null }, 202)); });
+    assert.match(opened(), /runId=run-9/u);
+  });
+
+  withScreen("止まっている理由と送り直せるかを、生成ボタンの近くに出す", {}, async (view) => {
+    const { container, server } = view;
+    server.acceptRun = () => json({ code: contracts.AI_FEATURE_SUSPENDED_CODE, message: contracts.AI_FEATURE_SUSPENDED_MESSAGE }, 403);
+    await confirmInputs(view, app);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => messages(container, "alert").includes(`${contracts.AI_FEATURE_SUSPENDED_MESSAGE}入力と編集内容は保持しています。再開されてから、生成ボタンで再試行してください。`)), true, container.textContent.slice(0, 600));
+    server.acceptRun = () => json({ code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" }, 429);
+    const restore = brokenStorage("removeItem");
+    try {
+      await submitForm(container);
+      assert.equal(await waitUntil(() => messages(container, "alert").some((message) => message.includes("送信情報を消去できないため、再送を止めています。"))), true, container.textContent.slice(0, 600));
+      assert.equal(disabled(button(container, "生成状況を確認中…")), true);
+    } finally { restore(); }
+  });
+}
+
+for (const app of [APPS["製作レシピ"], GEKI]) {
+  test(`${app.featureId}：実行状況を取れないときは再確認でき、精算の確認中でも下書きを開く`, () => screen(app, {}, async (view) => {
+    const { container, server } = view;
+    server.intercept = ({ method, path }) => method === "GET" && path.startsWith("/ai-runs/") ? json({}, 503) : undefined;
+    await confirmInputs(view, app);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => button(container, "実行状況を再確認") !== undefined), true, container.textContent.slice(0, 600));
+    server.intercept = null;
+    server.runOverrides = { settlement_status: "reconciliation_pending" };
+    await press(button(container, "実行状況を再確認"));
+    assert.equal(await waitUntil(() => editor(container) !== undefined), true, container.textContent.slice(0, 600));
+    assert.ok(says(container, "生成結果は取得済みです。利用分の精算は確認中です。"));
+  }));
+
+  test(`${app.featureId}：受付不明の情報を端末から消せないときは、解除せずに理由を出す`, () => screen(app, { pendingKey: "前の依頼", ready: (container) => button(container, "受付不明を解除") !== undefined }, async ({ container }) => {
+    await press(button(container, "受付不明を解除"));
+    const restore = brokenStorage("removeItem");
+    try { await press(button(container, "解除する")); } finally { restore(); }
+    assert.ok(messages(container, "alert").includes("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。"));
+    assert.ok(button(container, "受付不明を解除"));
+    await press(button(container, "解除する"));
+    assert.equal(button(container, "受付不明を解除") === undefined, true);
+  }));
+}
+
+test("geki：受付が分からないときは、同じ依頼として確かめ直す", () => screen(GEKI, {}, async (view) => {
+  const { container, server } = view;
+  server.acceptRun = () => { throw new TypeError("network"); };
+  await confirmInputs(view, GEKI);
+  await submitForm(container);
+  assert.equal(await waitUntil(() => button(container, "受付状況を確認") !== undefined), true);
+  server.acceptRun = null;
+  await press(button(container, "受付状況を確認"));
+  assert.equal(await waitUntil(() => editor(container) !== undefined), true, container.textContent.slice(0, 600));
+  const [first, again] = sent(server, /\/ai-runs$/u);
+  assert.equal(first.key, again.key);
+}));
+
+test("youroku：ログインが切れたら編集を閉じる", () => screen(YOUROKU, { search: `?runId=run-1&organizationId=${GARDEN}`, ready: (container) => editor(container) !== undefined }, async ({ container, server }) => {
+  server.intercept = ({ path }) => path.startsWith("/drafts/") ? json({ code: "UNAUTHORIZED", message: "ログインしてください。" }, 401) : undefined;
+  assert.equal(await waitUntil(() => editorSaved(container)), true);
+  await press(button(container, "版を保存"));
+  assert.equal(await waitUntil(() => editor(container) === undefined), true);
+}));
+
+test("youroku：引き継ぐ編集が長すぎたら送信せず、上限まで短くすると生成する", () => screen(YOUROKU, {}, async ({ container, server }) => {
+  const cautions = byId(container, "youroku-cautions");
+  await type(cautions, "🌱".repeat(contracts.YOUROKU_TEXT_MAX_LENGTH + 1));
+  await type(byId(container, "youroku-grade"), "年中");
+  await type(byId(container, "youroku-episode"), "積み木で長い道を作った。");
+  await press(button(container, "確認へ進む"));
+  await press(button(container, "確認して続ける"));
+  await press(button(container, "指導要録を生成"));
+  assert.ok(messages(container, "alert").includes("注意点は4096文字までです。引き継ぐ内容を短くしてください。"), messages(container, "alert").join());
+  assert.deepEqual(sent(server, /ai-runs/u), []);
+  await type(cautions, "🌱".repeat(contracts.YOUROKU_TEXT_MAX_LENGTH));
+  await press(button(container, "指導要録を生成"));
+  assert.equal(sent(server, /ai-runs$/u).length, 1);
+}));

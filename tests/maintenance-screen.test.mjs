@@ -15,6 +15,7 @@ const { default: Home } = await import("../apps/client/dist/types/app/routes/hom
 const { default: Login } = await import("../apps/client/dist/types/app/routes/login.js");
 const { default: Register } = await import("../apps/client/dist/types/app/routes/register.js");
 const { resetSharedOfflineDraftLifecycle } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
+const { sharedSessionMemory } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const { renderRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 
 const MAINTENANCE_TITLE_ID = "maintenance-title";
@@ -171,6 +172,23 @@ test("ログインが通った直後の確認で止まっていたらメンテ�
       state.sessionClosed = false;
       await click(button(view.container, "もう一度確認する"));
       assert.ok(await waitUntil(() => !showsMaintenance(view.container) && findAll(view.container, (node) => node.tagName === "INPUT" && node.getAttribute("id") === "password").length === 0), `戻ったあとに先へ進まない: ${view.container.textContent.slice(0, 200)}`);
+    } finally {
+      view.unmount();
+    }
+  });
+});
+
+test("ログイン画面がログイン状態の確認でメンテナンスを受けたら、前の画面で覚えたログイン済みを忘れる", async () => {
+  resetSharedOfflineDraftLifecycle();
+  const remembered = { kind: "authenticated", session: { status: "authenticated", user: { id: "user-1", name: "みのり先生", email: "minori@example.com" } } };
+  await withFetch(async (input) => {
+    if (pathOf(input) === "/api/auth/get-session") sharedSessionMemory.remember(remembered);
+    return maintenanceResponse();
+  }, async () => {
+    const view = await renderRoute(Login, "/login", showsMaintenance, { path: "/login" });
+    try {
+      assert.ok(view.ready, `メンテナンスの画面が出ない: ${view.container.textContent.slice(0, 200)}`);
+      assert.equal(sharedSessionMemory.recall(), null, "メンテナンスを受けた後も前のログイン済みを覚えていて、次の画面がログイン済みで描かれる");
     } finally {
       view.unmount();
     }

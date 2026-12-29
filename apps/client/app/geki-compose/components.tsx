@@ -2,26 +2,29 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText, type GekiInputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
-import { textUnavailableCopy } from "../text-generation/copy";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
-import { GenerationDoneMark } from "../generation-done-mark.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
-import { textRunAccessDenied, textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { TextConfirmedCard, TextGenerateCard, TextInputCard, TextRunCard, TextUnknownRecoveryDialog } from "../text-generation/compose-cards";
+import type { TextComposeFormProps } from "../text-generation/compose-page";
+import { TEXT_UNKNOWN_DISCARD_FAILED } from "../text-generation/copy";
+import { createTextInputCheck } from "../text-generation/input-check";
+import { useTextRunLeaveGuard } from "../text-generation/leave-guard";
+import { textRunAllowsGeneration } from "../text-generation/run-view";
+import { textRunAccessDenied, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { textRunAcceptedPush, type TextRunLocation } from "../text-generation/navigation";
 import { GekiChildrenCountContext, GekiDraftBody } from "./draft-body";
 import { gekiHasUnsavedWork, gekiRunView } from "./model";
-import { gekiLeaveDialogCopy, useGekiNavigationGuard } from "./navigation-guard";
-import { checkGekiInput, createGekiCheckState, createGekiInputDraft, reduceGekiCheck, type GekiCheckAction, type GekiCheckState, type GekiInputDraft } from "./phases";
-import { GekiRecoveryDialog } from "./recovery-dialog";
+import { gekiLeaveDialogCopy } from "./leave-copy";
+import { checkGekiInput, createGekiInputDraft, reduceGekiCheck, type GekiCheckAction, type GekiCheckState, type GekiInputDraft } from "./phases";
 
 const GEKI_FIELD_IDS: Readonly<Record<ComposeScreenField<GekiInputField>, string>> = {
   grade: "geki-grade",
@@ -40,12 +43,13 @@ function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
   readonly onCheck: (action: GekiCheckAction) => void;
 }) {
   return (
-    <section className="compose-card" aria-labelledby="geki-input-title">
-      <div className="compose-card__heading">
-        <h2 id="geki-input-title">劇の条件を入力</h2>
-        <span className="compose-badge">下書き</span>
-      </div>
-
+    <TextInputCard
+      featureId="geki"
+      heading="劇の条件を入力"
+      privacyNote="生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。"
+      error={check.error}
+      onContinue={check.phase === "input" ? () => onCheck({ type: "continue", draft: input }) : null}
+    >
       <div className="compose-options geki-compose-options">
         <label className="compose-field" htmlFor={GEKI_FIELD_IDS.grade}>
           <span>学年 <small>必須</small></span>
@@ -81,17 +85,7 @@ function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
         <span>補足 <small className="geki-compose-optional">任意</small></span>
         <textarea id={GEKI_FIELD_IDS.notes} disabled={disabled} value={input.notes} onChange={(event) => onEdit("notes", event.currentTarget.value)} placeholder="例：最後にみんなで歌いたい" spellCheck="false" />
       </label>
-
-      <p className="compose-privacy">生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。</p>
-      {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
-      {check.phase === "input" ? (
-        <div className="compose-check-actions">
-          <button className="compose-secondary form-primary-button" type="button" onClick={() => onCheck({ type: "continue", draft: input })}>
-            確認へ進む
-          </button>
-        </div>
-      ) : null}
-    </section>
+    </TextInputCard>
   );
 }
 
@@ -102,16 +96,9 @@ export function GekiComposeForm({
   onSelectGarden,
   onRefreshGardens,
   onRecheckGardens,
-}: {
-  readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
-  readonly userId: string;
-  readonly onUnauthorized: () => void;
-  readonly onSelectGarden: (gardenId: string) => void;
-  readonly onRefreshGardens: () => void;
-  readonly onRecheckGardens: () => Promise<GardenRecheck>;
-}) {
+}: TextComposeFormProps) {
   const [input, setInput] = useState<GekiInputDraft>(createGekiInputDraft);
-  const [check, setCheck] = useState(createGekiCheckState);
+  const [check, setCheck] = useState<GekiCheckState>(createTextInputCheck);
   const [launching, setLaunching] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [discardRecoveryOpen, setDiscardRecoveryOpen] = useState(false);
@@ -127,7 +114,7 @@ export function GekiComposeForm({
   function resetAll() {
     acceptedRunId.current = null;
     setInput(createGekiInputDraft());
-    setCheck(createGekiCheckState());
+    setCheck(createTextInputCheck());
     setEditorState(null);
     setLaunching(false);
     setSubmissionError(null);
@@ -153,8 +140,8 @@ export function GekiComposeForm({
   const live = useLatest({ runId: generation.runId, editorOperating });
 
   const isPlannedRunPush = useCallback((current: TextRunLocation, next: TextRunLocation) => textRunAcceptedPush(acceptedRunId.current, current, next), []);
-  const navigation = useGekiNavigationGuard({
-    hasInput: view.kind !== "access_denied" && gekiHasUnsavedWork(input, editorUnsaved, launching),
+  const navigation = useTextRunLeaveGuard({
+    hasUnsavedWork: view.kind !== "access_denied" && gekiHasUnsavedWork(input, editorUnsaved, launching),
     isNavigationLocked: () => live.current.editorOperating,
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
@@ -166,8 +153,7 @@ export function GekiComposeForm({
   const childrenCount = checkedInput.kind === "accepted" ? checkedInput.value.childrenCount : null;
   const busy = generation.busy || launching;
   const canGenerate = generation.available && check.phase === "confirmed" && !busy && !editorOperating && !editorUnsaved
-    && (generation.state.kind === "idle" || (generation.state.kind === "ready" && view.kind !== "error" && view.kind !== "unknown"
-      && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null));
+    && textRunAllowsGeneration(generation.state, view);
 
   function rememberAcceptance(sourceRunId: string | null) {
     return (receipt: TextRunReceipt<"geki">) => {
@@ -211,7 +197,7 @@ export function GekiComposeForm({
       setDiscardRecoveryOpen(false);
       setSubmissionError(null);
     } else {
-      setSubmissionError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+      setSubmissionError(TEXT_UNKNOWN_DISCARD_FAILED);
     }
   }
 
@@ -230,8 +216,6 @@ export function GekiComposeForm({
       </>
     );
   }
-
-  const failedView = view.kind === "error" || view.kind === "failed";
 
   return (
     <>
@@ -252,37 +236,40 @@ export function GekiComposeForm({
         ) : null}
 
         {check.phase === "confirmed" ? (
-          <section className="compose-card" role="status" aria-labelledby="geki-confirmed-title">
-            <h2 ref={confirmedTitleRef} tabIndex={-1} id="geki-confirmed-title">入力を確認しました</h2>
-            <p className="compose-privacy">{generation.availability === "available" ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : textUnavailableCopy(generation.availability).blocked}</p>
-            <button className="compose-copy" type="button" disabled={busy} onClick={backToInput}>
-              入力に戻る
-            </button>
-          </section>
+          <TextConfirmedCard
+            featureId="geki"
+            titleRef={confirmedTitleRef}
+            availability={generation.availability}
+            readyMessage="生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。"
+            disabled={busy}
+            onBack={backToInput}
+          />
         ) : null}
 
         <div className="compose-layout__result" data-busy={busy || undefined}>
           {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
-          {view.kind !== "idle" ? (
-            <section className={`compose-source compose-source--notice${failedView ? " compose-source--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
-              <h2 id="geki-result-title">生成結果<GenerationDoneMark shown={view.kind === "draft" && generation.runSucceededHere} /></h2>
-              <p role={failedView ? "alert" : "status"}>{view.message}</p>
-              {generation.state.kind === "acceptance_unknown" ? <>
-                {generation.unknownRecovery === "confirm" ? <button className="compose-copy" type="button" disabled={launching} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}
-                {generation.unknownRecovery === "discard" ? <><p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p><button className="compose-copy" type="button" onClick={() => setDiscardRecoveryOpen(true)}>受付不明を解除</button></> : null}
-              </> : null}
-              {view.kind === "observation_failed" ? <button className="compose-copy" type="button" onClick={generation.retryObservation}>実行状況を再確認</button> : null}
-              {view.kind === "draft" ? (
-                <>
-                  {view.settlementPending ? <p className="compose-source__warning">生成結果は取得済みです。利用分の精算は確認中です。</p> : null}
-                  <details>
-                    <summary>AIが生成したままの台本</summary>
-                    <pre>{gekiScriptText(view.draft)}</pre>
-                  </details>
-                </>
-              ) : null}
-            </section>
-          ) : null}
+          <TextRunCard
+            featureId="geki"
+            view={view}
+            busy={busy}
+            succeededHere={generation.runSucceededHere}
+            actionClassName="compose-copy"
+            recovery={{
+              kind: generation.unknownRecovery,
+              confirmDisabled: launching,
+              discardDisabled: false,
+              onConfirm: () => { void confirmUnknown(); },
+              onDiscard: () => setDiscardRecoveryOpen(true),
+            }}
+            onRetryObservation={generation.retryObservation}
+          >
+            {(generated) => (
+              <details>
+                <summary>AIが生成したままの台本</summary>
+                <pre>{gekiScriptText(generated)}</pre>
+              </details>
+            )}
+          </TextRunCard>
           <TextRequestRejectionRegion submission={submission} />
 
           {editorTarget !== null ? (
@@ -294,22 +281,17 @@ export function GekiComposeForm({
           ) : null}
         </div>
 
-        <section className="compose-submit-card" aria-labelledby="geki-generate-title">
-          <div>
-            <h2 id="geki-generate-title">劇脚本の生成</h2>
-            <p id="geki-generation-note" className="compose-submit-card__note">確認した条件を送信します。再生成すると新しい台本の下書きを作ります。前の下書きは実行結果の一覧から開けます。</p>
-          </div>
-          {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"
-            ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
-            : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
-          {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
-          {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
-          <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="geki-generation-note">
-            {busy ? "生成状況を確認中…" : generation.runId === null ? "劇脚本を生成" : "劇脚本を再生成"}
-          </button>
-        </section>
+        <TextGenerateCard
+          featureId="geki"
+          heading="劇脚本の生成"
+          note="確認した条件を送信します。再生成すると新しい台本の下書きを作ります。前の下書きは実行結果の一覧から開けます。"
+          submission={submission}
+          error={submissionError}
+          canGenerate={canGenerate}
+          buttonLabel={busy ? "生成状況を確認中…" : generation.runId === null ? "劇脚本を生成" : "劇脚本を再生成"}
+        />
       </form>
-      {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <GekiRecoveryDialog onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
+      {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <TextUnknownRecoveryDialog featureId="geki" locked={false} onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
       <ComposeLeaveDialog {...gekiLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
     </>
   );

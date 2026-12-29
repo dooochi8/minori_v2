@@ -11,7 +11,7 @@ App Store への申請（G4）で App Store Connect に入れる掲載情報の�
 
 ### 申告する項目（案）
 
-Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・isbot・Hono・Better Auth・aws4fetch・Capacitor だけ）。
+Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・madeofjelly・isbot・Hono・Better Auth・aws4fetch・Capacitor だけ）。
 
 | Apple の種類 | 集めるもの | コードの根拠 | 目的 | 結び付く | 追跡 |
 |---|---|---|---|---|---|
@@ -149,7 +149,7 @@ pnpm store:screenshots --device ipad-13   # 1端末だけ
 
 1. drive の run を合成モード（`launch --synthetic`）で起動する。開発用の D1・R2・秘密情報は使わない。
 2. 見本の利用者（見本 はな、`hana@example.com`）と園（ひだまり保育園）を作る。
-3. drive のシナリオ `app-store-screenshots`（`.agents/skills/verify/scenarios/app-store-screenshots.mjs`）を端末ごとに `--device` で回し、ホーム・メール返信の下書き・ぬりえ・劇の台本・履歴・園の共有を、画面に見えている範囲で撮る。各写真の前に、例示用でない（`example.com` などでない）メールアドレスが画面の文字と入力欄の中にないことを確かめ、あれば失敗する。入力と結果は合成 Provider の固定の文面で、実在の子ども・保護者・園は写らない。最後に作った共有を解除する。
+3. drive のシナリオ `app-store-screenshots`（`.agents/skills/verify/scenarios/app-store-screenshots.mjs`）を端末ごとに `--device` で回し、ホーム・メール返信の下書き・ぬりえ・劇の台本・履歴・園の共有を、画面に見えている範囲で撮る。各写真の前に、例示用でない（`example.com` などでない）メールアドレスが画面の文字と入力欄の中にないことを確かめ、あれば失敗する。画像の中の文字、全角の「＠」、途中に空白や改行が入った書き方は見ないので、掲載前に写真を目で確かめる。入力と結果は合成 Provider の固定の文面で、実在の子ども・保護者・園は写らない。最後に作った共有を解除する。
 4. PNG を `.artifacts/app-store-screenshots/<run>/<端末>/NN-<画面>.png` に写し、App Store の受け付ける画素数と透過なしを確かめて、同じ場所の `README.md` に表を書く。シナリオが失敗した端末も NG の行として表に残し、残りの端末は撮り続ける。1行でも NG なら終了コード 1。`--keep` を付けなければ最後に cleanup する。
 
 シナリオは `scenarios/` にあるので、CI の drive（suite）でも既定の画面の大きさで同じ経路を毎回通す。画面の文言が変わって撮れなくなれば CI で分かる。

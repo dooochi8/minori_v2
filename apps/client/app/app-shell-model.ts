@@ -2,6 +2,7 @@ import {
   ACCOUNT_DELETION_PENDING_CODE,
   CONSENT_REQUIRED_CODE,
   CORE6_FEATURES,
+  isAppUpdateRequired,
   isAuthenticatedSessionResponse,
   isPublicApiError,
   isSignedOutResponse,
@@ -22,6 +23,7 @@ export type SessionState =
   | { kind: "consent_required" }
   | { kind: "deletion_pending" }
   | { kind: "maintenance" }
+  | { kind: "update_required" }
   | { kind: "authenticated"; session: AuthenticatedSessionResponse };
 
 export type SessionRequest = (
@@ -188,11 +190,6 @@ export function createSessionActivityTracker(
 let sharedSessionActivityTracker: SessionActivityTracker | null = null;
 let sharedSessionActivityKey: string | null = null;
 
-/**
- * Routes mount independently in the SPA. Share only the in-memory throttle
- * (never a token or session payload) so a navigation does not become a burst
- * of activity writes.
- */
 export function getSharedSessionActivityTracker(
   sessionKey: string,
   schedule: ScheduleAfter,
@@ -209,7 +206,27 @@ export function getSharedSessionActivityTracker(
   return sharedSessionActivityTracker;
 }
 
-export function resetSharedSessionActivityTracker(): void {
+export type AuthenticatedSessionState = Extract<SessionState, { kind: "authenticated" }>;
+
+export function createSessionMemory() {
+  let last: AuthenticatedSessionState | null = null;
+  return {
+    recall(): AuthenticatedSessionState | null {
+      return last;
+    },
+    remember(state: SessionState): void {
+      last = state.kind === "authenticated" ? state : null;
+    },
+    forget(): void {
+      last = null;
+    },
+  };
+}
+
+export const sharedSessionMemory = createSessionMemory();
+
+export function resetSharedSession(): void {
+  sharedSessionMemory.forget();
   sharedSessionActivityTracker?.reset();
   sharedSessionActivityTracker = null;
   sharedSessionActivityKey = null;
@@ -264,6 +281,7 @@ export async function restoreSession(
       const body = await readBoundedJson(response, SESSION_RESPONSE_LIMITS);
       if (isPublicApiError(body) && body.code === CONSENT_REQUIRED_CODE) return { kind: "consent_required" };
       if (isPublicApiError(body) && body.code === ACCOUNT_DELETION_PENDING_CODE) return { kind: "deletion_pending" };
+      if (isAppUpdateRequired(response.status, body)) return { kind: "update_required" };
       return { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
     if (!response.ok) {
