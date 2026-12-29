@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { TEXT_FIELD_LABELS, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
+import { TEXT_FIELD_FEATURE_IDS, TEXT_FIELD_LABELS, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
 import { textResultView } from "../packages/contracts/dist/text-run.js";
 import { TextResultBody } from "../apps/client/dist/types/app/text-result/components.js";
 
@@ -13,17 +13,17 @@ const { renderToStaticMarkup } = clientRequire("react-dom/server");
 const render = (featureId, content) => renderToStaticMarkup(createElement(TextResultBody, { featureId, content }));
 const textOf = (html) => html.replace(/<[^>]+>/gu, " ");
 
+const sampleOf = (featureId) => Object.fromEntries(TEXT_FIELDS[featureId].map((field) => [field, `${featureId}の${field}`]));
 const samples = {
   mail: { subject: "園庭開放の中止について", body: "園庭開放の中止を了解しました。\n振替日は決まってから案内します。" },
   escaped: { subject: "<b>開放</b> & 中止", body: "a < b & c > d" },
-  seisaku: Object.fromEntries(TEXT_FIELDS.seisaku.map((field) => [field, `製作の${field}`])),
-  youroku: Object.fromEntries(TEXT_FIELDS.youroku.map((field) => [field, `要録の${field}`])),
-  kotoba: Object.fromEntries(TEXT_FIELDS.kotoba.map((field) => [field, `言葉の${field}`])),
+  seisaku: sampleOf("seisaku"),
+  youroku: sampleOf("youroku"),
 };
 
 test("文字の欄だけの機能の本文を、機能ごとの見出しと値の組で表示しJSONを出さない", () => {
-  for (const featureId of ["mail", "seisaku", "youroku", "kotoba"]) {
-    const value = samples[featureId];
+  for (const featureId of TEXT_FIELD_FEATURE_IDS) {
+    const value = sampleOf(featureId);
     const html = render(featureId, JSON.stringify(value));
     for (const field of TEXT_FIELDS[featureId]) {
       assert.match(html, new RegExp(`<dt>${TEXT_FIELD_LABELS[featureId][field]}</dt>`, "u"));

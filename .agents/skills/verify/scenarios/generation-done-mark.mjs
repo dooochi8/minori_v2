@@ -17,7 +17,7 @@ const SCREENS = [
   { screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", heading: "#youroku-source-title", reducedMotion: "no-preference" },
   { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", heading: ".image-generation-heading", reducedMotion: "no-preference", savedResult: (page) => page.locator(".image-generation-frame img") },
   { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", heading: ".image-generation-heading", reducedMotion: "reduce" },
-  { screen: "kotoba", path: "/ai/kotoba", inputHeading: "言い換えたい言葉を入力", button: "言い方を生成", heading: "#kotoba-result-title", reducedMotion: "no-preference" },
+  { screen: "kotoba", path: "/ai/kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成", heading: "#kotoba-result-title", reducedMotion: "no-preference" },
 ];
 
 const RUN_DETAIL = /\/api\/v1\/ai-runs\/[^/]+$/u;

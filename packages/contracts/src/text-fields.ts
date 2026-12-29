@@ -5,10 +5,8 @@ export function boundedText(value: unknown, maxLength: number): string | null {
   return typeof value === "string" && [...value].length <= maxLength ? value.trim() : null;
 }
 
-export function promptDataBlock(label: string, value: string): readonly [string, string, string] {
-  let marker = label;
-  while (value.includes(`END ${marker}`)) marker += "x";
-  return [`BEGIN ${marker}`, value, `END ${marker}`];
+export function requiredText(value: unknown, maxLength: number): string | null {
+  return boundedText(value, maxLength) || null;
 }
 
 export type TextFieldsOutputParse<Field extends string> =

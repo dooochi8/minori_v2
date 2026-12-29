@@ -57,7 +57,7 @@ const SCREENS = [
   {
     screen: "kotoba",
     path: "/ai/kotoba",
-    inputHeading: "言い換えたい言葉を入力",
+    inputHeading: "言葉や状況を入力",
     field: /^言いたくなった言葉や困っている状況/u,
     value: "たろうくんが靴をはいてくれない",
     kinds: ["名前"],

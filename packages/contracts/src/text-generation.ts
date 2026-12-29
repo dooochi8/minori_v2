@@ -1,5 +1,5 @@
 import { parseGekiOutput, type GekiDraft } from "./geki.js";
-import type { KotobaDraft } from "./kotoba.js";
+import { KOTOBA_OUTPUT_FIELDS, type KotobaDraft } from "./kotoba.js";
 import type { MailReplyDraft } from "./mail-reply.js";
 import type { SeisakuDraft } from "./seisaku.js";
 import { parseTextDraftJson } from "./text-json.js";
@@ -18,7 +18,7 @@ export const TEXT_FIELDS = {
   mail: ["subject", "body"],
   seisaku: ["title", "materials", "preparation", "steps", "duration", "aim", "safety_notes", "how_to_play", "arrangement"],
   youroku: ["draft", "cautions", "revision_candidates"],
-  kotoba: ["short_phrase", "accepting_phrase", "inviting_phrase", "points"],
+  kotoba: KOTOBA_OUTPUT_FIELDS,
 } as const;
 type FieldLabels<F extends TextFieldFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
 

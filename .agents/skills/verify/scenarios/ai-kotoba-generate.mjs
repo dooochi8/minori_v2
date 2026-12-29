@@ -54,6 +54,7 @@ export default async function aiKotobaGenerate({ page, context, run, step, login
   await page.locator('.ai-app-card--kotoba a[href="/ai/kotoba"]').click();
   await page.getByRole("heading", { level: 1, name: "言葉をモンテ流に変える", exact: true }).waitFor();
   expect(await page.title() === "モンテ流言葉変換 | minori", `タイトルが違う: ${await page.title()}`);
+  await page.getByText("AIの出力は下書きです", { exact: true }).waitFor();
   await step("home › カード「モンテ流言葉変換」→ 作成画面が開く", { screen: "kotoba" });
 
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
@@ -74,7 +75,6 @@ export default async function aiKotobaGenerate({ page, context, run, step, login
   await step("kotoba › 「短く伝える言い方」を直して自動保存", { screen: "kotoba" });
 
   const inputAge = page.getByRole("textbox", { name: /^年齢/u });
-  if (!await inputAge.isVisible()) await page.getByRole("button", { name: "入力に戻る", exact: true }).click();
   await inputAge.fill("");
   await confirmInput();
   const secondInput = await generate("言い方を再生成", "/regenerations");
@@ -106,6 +106,13 @@ export default async function aiKotobaGenerate({ page, context, run, step, login
   await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
   await shared.waitFor({ state: "detached" });
 
+  await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
+  await page.locator('.ai-app-card--seisaku a[href="/ai/seisaku"]').click();
+  await page.getByRole("heading", { name: "製作の材料を入力", exact: true }).waitFor();
+  const otherInputs = await page.getByRole("main").getByRole("textbox").evaluateAll((fields) => fields.map((field) => field.value));
+  expect(otherInputs.length > 0 && otherInputs.every((value) => value === ""), `ほかの App の入力欄に言葉変換の入力が混ざらないはず: ${JSON.stringify(otherInputs)}`);
+  await step("home › カード「製作レシピ」→ 言葉変換の入力も下書きも混ざらず、空で始まる", { screen: "seisaku" });
+
   await page.goto("/runs");
   const history = page.getByRole("list", { name: "AI実行履歴" });
   await page.getByRole("radio", { name: "モンテ流言葉変換", exact: true }).check();
@@ -125,10 +132,10 @@ export default async function aiKotobaGenerate({ page, context, run, step, login
   expect(content.includes(GENERATED) && !INTERNALS.test(content), `結果本文にJSONや内部の参照IDを出さないはず: ${content}`);
   await step("run › 結果本文を項目ごとに確認", { screen: "run" });
 
-  await page.goto("/ai/seisaku");
-  await page.getByRole("heading", { name: "製作の材料を入力", exact: true }).waitFor();
-  const otherInputs = await page.getByRole("textbox").evaluateAll((fields) => fields.map((field) => field.value).join(""));
-  expect(otherInputs === "", `ほかの App の入力欄に言葉変換の入力が混ざらないはず: ${otherInputs}`);
-  await step("seisaku › 言葉変換の入力も下書きも混ざらず、空で始まる", { screen: "seisaku" });
+  await page.getByRole("link", { name: "下書きの編集・共有へ進む", exact: true }).click();
+  await editor.getByText(/^下書き 改訂 2・/u).waitFor({ timeout: 60_000 });
+  expect(new URL(page.url()).pathname === "/ai/kotoba" && currentRunId() === firstRunId, `結果から同じ実行の下書きへ戻るはず: ${page.url()}`);
+  expect(await draftField(SHORT_PHRASE).inputValue() === EDITED, `最初の実行の下書きに直した言い方が残るはず: ${await draftField(SHORT_PHRASE).inputValue()}`);
+  await step("run › リンク「下書きの編集・共有へ進む」→ 直した下書きに戻る", { screen: "kotoba" });
   expect(outside.length === 0, `結果を外へ送らないはず: ${outside.join("、")}`);
 }

@@ -22,7 +22,7 @@ const screensUnderTest = [
     kept: { label: /^今年のエピソード/u, value: "積み木で長い道を作り、隣の友達に通してよいと声をかけた。" },
   },
   {
-    screen: "kotoba", path: "/ai/kotoba", inputHeading: "言い換えたい言葉を入力", button: "言い方を生成",
+    screen: "kotoba", path: "/ai/kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成",
     fill: COMPOSE_FILLS.kotoba,
     kept: { label: /^言いたくなった言葉や困っている状況/u, value: "早く靴をはいて！" },
   },

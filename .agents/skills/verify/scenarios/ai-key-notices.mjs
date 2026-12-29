@@ -12,7 +12,7 @@ const FILLS = {
     await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
   },
 };
-const APPS = ["mail", "seisaku", "youroku", "geki", "nurie", "illust", "kotoba"];
+const APPS = screens.filter((screen) => screen !== "home");
 
 async function blockAiKeys(page) {
   let blockedFeatureIds = APPS;
