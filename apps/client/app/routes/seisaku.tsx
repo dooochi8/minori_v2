@@ -18,6 +18,7 @@ export default function Seisaku() {
         summary: "AIの出力は下書きです",
         details: "材料と年齢の前提、安全注意は人が確認してください。生成後の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。",
       }}
+      otherGardenRun={{ kind: "open" }}
       form={(props) => <TextFieldComposeForm {...props} definition={seisakuCompose} />}
     />
   );

@@ -22,7 +22,8 @@ const TEXT_TAGS = {
 const copyButtonPattern = /(?:\b[A-Z][A-Z_]*_BUTTON\s*=|\b[a-z][A-Za-z]*[bB]utton:|\bbutton:)\s*"([^"]+)"/gu;
 
 const headingTextPattern = /\b(?:heading|[a-z][A-Za-z]*Heading)(?:=|:\s*)"([^"]+)"/gu;
-const definedInputLabelPattern = /\bname:\s*"[^"]+",\s*label:\s*"([^"]+)"/gu;
+const COMPOSE_DEFINITION_FILE = "definition.ts";
+const definedInputLabelPattern = /\blabel:\s*"([^"]+)"/gu;
 
 const developmentRoutesBlock = /^const developmentRoutes = \[\n([\s\S]*?)^\];$/mu;
 const developmentRoutesSpread = "...(import.meta.env.DEV ? developmentRoutes : [])";
@@ -213,7 +214,6 @@ export function extractUi(source, backLinkPaths = {}) {
   const quoted = (pattern) => [...source.matchAll(pattern)].map((match) => match[1]);
   ui.headings = unique([...ui.headings, ...quoted(headingTextPattern)]);
   ui.buttons = unique([...ui.buttons, ...quoted(copyButtonPattern)]);
-  ui.labels = unique([...ui.labels, ...quoted(definedInputLabelPattern)]);
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
   const backLinks = [...source.matchAll(/\bdestination(?:=|:\s*)"([^"]+)"/gu)]
     .map((match) => match[1])
@@ -222,6 +222,22 @@ export function extractUi(source, backLinkPaths = {}) {
   const brandLinks = /<BrandLink\b/u.test(source) ? [BRAND_LINK_PATH] : [];
   ui.links = unique([...[...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]), ...backLinks, ...brandLinks]);
   return ui;
+}
+
+export function extractDefinitionUi(file, source) {
+  const ui = extractUi(source);
+  const labels = unique([...source.matchAll(definedInputLabelPattern)].map((match) => match[1]));
+  const missing = Object.entries({ 見出し: ui.headings, 項目名: labels, ボタン名: ui.buttons }).filter(([, texts]) => texts.length === 0).map(([name]) => name);
+  if (missing.length > 0) throw new Error(`${file} から${missing.join("・")}を読めない。作成画面の定義の文言は、二重引用符の文字列で直接書く`);
+  return { ...ui, labels };
+}
+
+function isComposeDefinition(file) {
+  return path.posix.basename(file) === COMPOSE_DEFINITION_FILE;
+}
+
+function uiOf(file, source, backLinkPaths) {
+  return isComposeDefinition(file) ? extractDefinitionUi(file, source) : extractUi(source, backLinkPaths);
 }
 
 export function extractMeta(source) {
@@ -252,7 +268,7 @@ async function resolveModule(root, fromFile, specifier) {
 }
 
 function isUiModule(file) {
-  return file.endsWith(".tsx") || ["copy.ts", "definition.ts"].includes(path.posix.basename(file));
+  return file.endsWith(".tsx") || path.posix.basename(file) === "copy.ts" || isComposeDefinition(file);
 }
 
 async function uiModulesOf(root, entryFile, entryText) {
@@ -391,14 +407,14 @@ export async function buildFeatureMap(root = repositoryRoot) {
       recipes: recipes.filter((recipe) => recipe.screens.includes(route.id)).map((recipe) => recipe.file),
       components: owned.filter((file) => file !== entryFile).sort(),
       sharedComponents: [...modules.keys()].filter((file) => sharedFiles.includes(file)).sort(),
-      ui: mergeUi(owned.map((file) => extractUi(modules.get(file), backLinkPaths))),
+      ui: mergeUi(owned.map((file) => uiOf(file, modules.get(file), backLinkPaths))),
     };
   });
 
   const shared = sharedFiles.sort().map((file) => ({
     module: file,
     usedBy: [...usage.get(file)].sort(),
-    ui: extractUi(moduleText.get(file), backLinkPaths),
+    ui: uiOf(file, moduleText.get(file), backLinkPaths),
   }));
 
   const screenPaths = new Set(screens.map((screen) => screen.path));

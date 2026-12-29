@@ -18,7 +18,7 @@ export default function Youroku() {
         summary: "入力にない成長や診断は加えません",
         details: "人の確認前は下書きとして扱います。公開状態を確認してから生成します。結果と編集内容は人が確認してください。完成や提出済みにはしません。生成後の文案と校正は自動保存されます。版の保存・コピー・園内共有の前にも内容を確認してください。",
       }}
-      otherGardenRunMessage="園と実行結果が一致しません。所属する園を選び直してください。"
+      otherGardenRun={{ kind: "block", message: "園と実行結果が一致しません。所属する園を選び直してください。" }}
       form={(props) => <YourokuComposeForm {...props} />}
     />
   );

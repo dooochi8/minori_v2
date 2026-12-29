@@ -12,7 +12,7 @@ export function organizations(ids = [GARDEN]) {
 export function textAppServer(featureId, generated, { available = true } = {}) {
   const requests = [];
   const drafts = new Map();
-  const server = { requests, drafts, acceptRun: null, runs: 0, runOutcome: { kind: "completed", code: null } };
+  const server = { requests, drafts, acceptRun: null, intercept: null, runs: 0, runOverrides: {} };
   const accept = (parentRunId) => {
     server.runs += 1;
     return json({ run_id: `run-${server.runs}`, parent_run_id: parentRunId }, 202);
@@ -23,16 +23,18 @@ export function textAppServer(featureId, generated, { available = true } = {}) {
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     const path = pathname.replace("/api/v1", "");
     if (method !== "GET") requests.push({ method, path, body, key: new Headers(init.headers).get("idempotency-key") });
+    const intercepted = await server.intercept?.({ method, path, body });
+    if (intercepted !== undefined) return intercepted;
     if (path === "/features") return json([{ id: featureId, available }]);
     const parent = path.match(/^\/ai-runs\/([^/]+)\/regenerations$/u)?.[1] ?? null;
     if (parent !== null || path === `/organizations/${GARDEN}/ai-runs`) return await server.acceptRun?.() ?? accept(parent);
     const runId = path.match(/^\/ai-runs\/([^/]+)$/u)?.[1];
     if (runId !== undefined) {
-      const completed = server.runOutcome.kind === "completed";
       return json({
-        run_id: runId, parent_run_id: null, organization_id: GARDEN, user_id: USER, feature_id: featureId, status: completed ? "succeeded" : "failed", settlement_status: "settled",
-        outcome: server.runOutcome, artifact_ids: completed ? [`artifact-${runId}`] : [],
-        result: completed ? { reference: `artifact-${runId}`, kind: "text", content: JSON.stringify(generated) } : null,
+        run_id: runId, parent_run_id: null, organization_id: GARDEN, user_id: USER, feature_id: featureId, status: "succeeded", settlement_status: "settled",
+        outcome: { kind: "completed", code: null }, artifact_ids: [`artifact-${runId}`],
+        result: { reference: `artifact-${runId}`, kind: "text", content: JSON.stringify(generated) },
+        ...server.runOverrides,
       });
     }
     const artifactId = path.match(/^\/artifacts\/([^/]+)\/drafts$/u)?.[1];

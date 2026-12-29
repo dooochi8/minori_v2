@@ -8,7 +8,6 @@ const FINISHED_STATUSES: readonly string[] = ["succeeded", "failed", "cancelled"
 export interface TextRunCopy {
   readonly checking: string;
   readonly running: string;
-  readonly otherFeature: string;
   readonly empty: string;
   readonly refused: string;
   readonly failed: string;
@@ -46,7 +45,7 @@ export function textRunView<F extends TextFeatureId>(state: TextRunState<F>, { f
       break;
   }
   const { run } = state;
-  if (run.featureId !== featureId) return { kind: "error", message: copy.otherFeature };
+  if (run.featureId !== featureId) return { kind: "error", message: copy.unreadableDraft };
   if (run.outcome === null && run.settlementStatus === "reconciliation_pending") {
     return { kind: "unknown", message: "生成の受付状況を確認中です。再送や再生成はできません。" };
   }

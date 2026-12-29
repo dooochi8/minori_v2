@@ -14,6 +14,7 @@ import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { TextConfirmedCard, TextGenerateCard, TextInputCard, TextRunCard, TextUnknownRecoveryDialog } from "../text-generation/compose-cards";
 import type { TextComposeFormProps } from "../text-generation/compose-page";
+import { TEXT_UNKNOWN_DISCARD_FAILED } from "../text-generation/copy";
 import { createTextInputCheck } from "../text-generation/input-check";
 import { useTextRunLeaveGuard } from "../text-generation/leave-guard";
 import { textRunAllowsGeneration } from "../text-generation/run-view";
@@ -196,7 +197,7 @@ export function GekiComposeForm({
       setDiscardRecoveryOpen(false);
       setSubmissionError(null);
     } else {
-      setSubmissionError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+      setSubmissionError(TEXT_UNKNOWN_DISCARD_FAILED);
     }
   }
 

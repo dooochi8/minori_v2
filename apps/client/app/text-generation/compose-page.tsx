@@ -38,11 +38,15 @@ function GardenMessage({ state }: { readonly state: GardenState }) {
   }
 }
 
-export function TextComposePage({ title, lede, notice, otherGardenRunMessage, form }: {
+export type OtherGardenRun =
+  | { readonly kind: "open" }
+  | { readonly kind: "block"; readonly message: string };
+
+export function TextComposePage({ title, lede, notice, otherGardenRun, form }: {
   readonly title: readonly string[];
   readonly lede: string;
   readonly notice: ComposeNotice;
-  readonly otherGardenRunMessage?: string;
+  readonly otherGardenRun: OtherGardenRun;
   readonly form: (props: TextComposeFormProps) => ReactNode;
 }) {
   const session = useSession();
@@ -69,14 +73,14 @@ export function TextComposePage({ title, lede, notice, otherGardenRunMessage, fo
 
   if (user === null) return <SessionEntry state={session.state} refresh={session.refresh} />;
 
-  const otherGardenRun = otherGardenRunMessage !== undefined && gardenState.kind === "ready"
-    && params.has("runId") && params.get("organizationId") !== gardenState.selectedGardenId;
+  const blockedMessage = otherGardenRun.kind === "block" && gardenState.kind === "ready"
+    && params.has("runId") && params.get("organizationId") !== gardenState.selectedGardenId ? otherGardenRun.message : null;
 
   return (
     <AppFrame active="home" user={user} gardenState={gardenState} onUserAction={session.recordActivity}>
       <div className="compose-page">
         <ComposeHeading back={{ destination: "ホーム" }} title={title} lede={lede} notice={notice} />
-        {gardenState.kind === "ready" && !otherGardenRun ? (
+        {gardenState.kind === "ready" && blockedMessage === null ? (
           <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={params.has("runId")}>
             <Fragment key={JSON.stringify([user.id, gardenState.selectedGardenId])}>
               {form({
@@ -92,9 +96,9 @@ export function TextComposePage({ title, lede, notice, otherGardenRunMessage, fo
         ) : (
           <>
             <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
-            {otherGardenRun
-              ? <p className="form-message form-message--error" role="alert">{otherGardenRunMessage}</p>
-              : <GardenMessage state={gardenState} />}
+            {blockedMessage === null
+              ? <GardenMessage state={gardenState} />
+              : <p className="form-message form-message--error" role="alert">{blockedMessage}</p>}
           </>
         )}
         <AiResultDisclaimer />

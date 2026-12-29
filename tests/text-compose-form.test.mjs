@@ -1,103 +1,9 @@
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import test from "node:test";
 
-import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
-import { GARDEN, json, organizations, textAppServer } from "./helpers/text-app-server.mjs";
+import { json } from "./helpers/text-app-server.mjs";
 
-register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
-register(new URL("./helpers/ignore-css.mjs", import.meta.url));
-const window = installMinDom();
-document.oninput = null;
-window.Element.prototype.showModal = function showModal() { this.open = true; };
-window.Element.prototype.close = function close() { this.open = false; };
-
-const contracts = await import("../packages/contracts/dist/index.js");
-const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
-const { createElement } = await import("../apps/client/node_modules/react/index.js");
-const { default: Seisaku } = await import("../apps/client/dist/types/app/routes/seisaku.js");
-const { default: Youroku } = await import("../apps/client/dist/types/app/routes/youroku.js");
-const { TextComposePage } = await import("../apps/client/dist/types/app/text-generation/compose-page.js");
-const { TextFieldComposeForm } = await import("../apps/client/dist/types/app/text-generation/compose-form.js");
-
-const field = (name, label, overrides = {}) => ({ name, label, placeholder: `例：${label}`, required: true, multiline: false, errorMessage: `${label}を入力してください。`, ...overrides });
-const phrasing = {
-  featureId: "youroku",
-  inputRows: [[field("episode", "言い換えたい言葉", { multiline: true })], [field("prior_record", "対象の年齢", { required: false })]],
-  toRequest: (values) => values.episode.trim() === ""
-    ? { kind: "rejected", field: "episode" }
-    : { kind: "accepted", input: { episode: values.episode, ...(values.prior_record === "" ? {} : { prior_record: values.prior_record }) } },
-  outputs: contracts.YOUROKU_OUTPUT_FIELDS,
-  outputMaxLength: contracts.YOUROKU_TEXT_MAX_LENGTH,
-  copy: {
-    inputHeading: "言葉を入力", privacyNotice: "確認してください。", generatedOriginal: "AIの原文", manualHeading: "言い換えを編集",
-    generateHeading: "言い換えの生成", generateNote: "確認した言葉を送信します。", generateButton: "言い換えを生成", regenerateButton: "言い換えを再生成",
-    leaveDiscards: "入力した言葉と未保存の編集",
-    run: { checking: "確認中", running: "生成中", otherFeature: "別の機能", empty: "本文が空でした。", refused: "生成できませんでした。", failed: "失敗しました。", cancelled: "取り消されました。", draft: "言い換えを取得しました。", unreadableDraft: "読めません。", unknownEnding: "確認できません。" },
-  },
-};
-const Phrasing = () => createElement(TextComposePage, {
-  title: ["言い換え"], lede: "言葉を整えます。", notice: { summary: "下書きです", details: "確認してください。" },
-  form: (props) => createElement(TextFieldComposeForm, { ...props, definition: phrasing }),
-});
-
-const APPS = {
-  "製作レシピ": {
-    Screen: Seisaku, featureId: "seisaku", generated: contracts.SEISAKU_FIXTURES[0].draft,
-    inputs: { "seisaku-source-materials": "落ち葉、画用紙", "seisaku-target-age": "3〜4歳", "seisaku-season": "秋" },
-    input: { source_materials: "落ち葉、画用紙", target_age: "3〜4歳", season: "秋" },
-    markers: ["素材 必須", "対象年齢 必須", "季節 必須"], generate: "製作レシピを生成", regenerate: "製作レシピを再生成",
-    manual: { id: "seisaku-aim", name: "aim", label: "ねらい" }, limit: 4096,
-  },
-  "別の定義（任意の項目あり）": {
-    Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,
-    inputs: { "youroku-episode": "はやくして" },
-    input: { episode: "はやくして" },
-    markers: ["言い換えたい言葉 必須", "対象の年齢 任意"], generate: "言い換えを生成", regenerate: "言い換えを再生成",
-    manual: { id: "youroku-cautions", name: "cautions", label: "注意点" }, limit: 4096,
-  },
-};
-
-const byId = (container, id) => findAll(container, (node) => node.getAttribute("id") === id)[0];
-const COPIED_MARK = "コピーしました";
-const button = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && [name, `${name}${COPIED_MARK}`].includes(node.textContent.trim()))[0];
-const messages = (container, role) => findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
-const press = (element) => act(async () => { element.dispatchEvent(new MinEvent("click", { bubbles: true })); });
-const submitForm = (container) => act(async () => { findAll(container, (node) => node.tagName === "FORM")[0].dispatchEvent(new MinEvent("submit", { bubbles: true, cancelable: true })); });
-const type = (element, value) => act(async () => {
-  element.value = value;
-  element.dispatchEvent(new MinEvent("input", { bubbles: true }));
-});
-
-async function open(app, options) {
-  const { sessionStorage } = window;
-  sessionStorage.clear();
-  const storedValues = [];
-  const { setItem } = sessionStorage;
-  sessionStorage.setItem = (key, value) => {
-    storedValues.push(`${key}=${value}`);
-    setItem(key, value);
-  };
-  const server = textAppServer(app.featureId, app.generated, options);
-  const view = await renderSignedInRoute(app.Screen, `/ai/${app.featureId}`, organizations(), (container) => button(container, "確認へ進む") !== undefined, { respond: server.respond });
-  assert.equal(view.ready, true, view.container.textContent.slice(0, 300));
-  const unmount = () => {
-    view.unmount();
-    sessionStorage.setItem = setItem;
-  };
-  return { ...view, unmount, server, storedValues };
-}
-
-async function confirmInputs({ container }, app) {
-  for (const [id, value] of Object.entries(app.inputs)) await type(byId(container, id), value);
-  await press(button(container, "確認へ進む"));
-  await press(button(container, "確認して続ける"));
-  assert.ok(byId(container, `${app.featureId}-confirmed-title`), "確認済みの段が出る");
-}
-
-const editor = (container) => findAll(container, (node) => node.getAttribute("aria-label") === "下書きの編集と保存")[0];
-const editorSaved = (container) => editor(container) !== undefined && messages(editor(container), "status").includes("下書きを保存しました。");
-const sent = (server, pattern) => server.requests.filter(({ path }) => pattern.test(path));
+const { APPS, YOUROKU, button, byId, confirmInputs, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 
 async function copyOutcomes(container, { id, label }) {
   const copied = async (clipboard) => {
@@ -144,7 +50,7 @@ for (const [name, app] of Object.entries(APPS)) {
     const initial = JSON.parse(created.body.initial_text);
     assert.equal(initial[app.manual.name], "手で書いた内容");
     assert.deepEqual(Object.keys(initial).sort(), Object.keys(app.generated).sort());
-    assert.equal(byId(container, app.manual.id), undefined, "生成後は保存される下書きだけを編集する");
+    assert.equal(byId(container, app.manual.id) === undefined, true, "生成後は保存される下書きだけを編集する");
     const original = findAll(container, (node) => node.tagName === "PRE").map((node) => node.textContent);
     assert.deepEqual(original.slice(0, Object.keys(app.generated).length).sort(), Object.values(app.generated).sort(), "AI の原文は編集と分けて残す");
 
@@ -231,38 +137,29 @@ for (const [name, app] of Object.entries(APPS)) {
 }
 
 test("指導要録：生成前の編集のコピーは、結果どおりの案内を出す", async () => {
-  const view = await open({ Screen: Youroku, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft });
+  const view = await open(YOUROKU);
   try { await copyOutcomes(view.container, { id: "youroku-cautions", label: "注意点" }); } finally { view.unmount(); }
 });
 
 test("製作レシピ：送信した本文が残っていない受付不明は、重複の警告を読んでから解除する", async () => {
   const app = APPS["製作レシピ"];
-  window.sessionStorage.clear();
-  window.sessionStorage.setItem(JSON.stringify(["text-pending", "seisaku", GARDEN, "user-1"]), "前の依頼");
-  const server = textAppServer(app.featureId, app.generated);
-  const view = await renderSignedInRoute(app.Screen, "/ai/seisaku", organizations(), (container) => button(container, "受付不明を解除") !== undefined, { respond: server.respond });
+  const view = await open(app, { pendingKey: "前の依頼", ready: (container) => button(container, "受付不明を解除") !== undefined });
   const { container } = view;
   const dialog = () => findAll(container, (node) => node.tagName === "DIALOG")[0];
   try {
-    assert.equal(view.ready, true);
     await press(button(container, "受付不明を解除"));
     assert.match(dialog().textContent, /前回の生成が受付済みだった場合、次の生成で重複して実行されることがあります/u);
     await press(button(container, "解除せず戻る"));
-    assert.equal(dialog(), undefined);
+    assert.equal(dialog() === undefined, true);
     assert.ok(button(container, "受付不明を解除"));
     await press(button(container, "受付不明を解除"));
     await press(button(container, "解除する"));
-    assert.equal(dialog(), undefined);
-    assert.equal(button(container, "受付不明を解除"), undefined);
+    assert.equal(dialog() === undefined, true);
+    assert.equal(button(container, "受付不明を解除") === undefined, true);
     await confirmInputs(view, app);
     await submitForm(container);
     assert.equal(await waitUntil(() => editorSaved(container)), true);
   } finally {
     view.unmount();
   }
-});
-
-test("出力の項目が契約と合わない定義は、画面を出す前に止まる", async () => {
-  const { blankTextDraft } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
-  assert.throws(() => blankTextDraft({ ...phrasing, outputs: ["draft"] }), /TEXT_COMPOSE_OUTPUTS_MISMATCH: youroku/u);
 });

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SEISAKU_FIXTURES } from "../packages/contracts/dist/index.js";
+import { SEISAKU_FIXTURES, SEISAKU_TEXT_MAX_LENGTH } from "../packages/contracts/dist/index.js";
 import { seisakuCompose } from "../apps/client/dist/types/app/seisaku-compose/definition.js";
-import { blankTextDraft, editTextDraft, oversizedTextField, textComposeRunView } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
+import { blankTextDraft, editTextDraft, oversizedTextField, textComposeRunView, textInputError, textInputNames, textInputRows } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 import { reconcileTextDraftHandoff, reduceTextDraftHandoff, textHandoffPlansPush, textHandoffSeed } from "../apps/client/dist/types/app/text-generation/draft-handoff.js";
 import { textRunAccessDenied } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { textRunNavigationDiscardsInput } from "../apps/client/dist/types/app/text-generation/navigation.js";
@@ -21,7 +21,7 @@ test("認可済みの構造化結果を9項目へロスレス復号する", () =
 });
 
 test("生成前の手動入力は空欄・空白・改行を保持する", () => {
-  const blank = blankTextDraft(seisakuCompose);
+  const blank = blankTextDraft("seisaku");
   const steps = editTextDraft(blank, "steps", " \n手で直した手順\n ");
   const draft = editTextDraft(steps, "arrangement", "");
   assert.deepEqual(draft, { ...blank, steps: " \n手で直した手順\n " });
@@ -49,11 +49,28 @@ test("別機能・自由文・欠けた項目・空の生成結果を9項目へ�
   assert.equal(seisakuRunView({ kind: "error", reason: "forbidden" }).kind, "access_denied");
 });
 
+test("読み込み中・再確認待ち・同意待ち・読めない終わり方を、下書きと取り違えずに案内する", () => {
+  for (const [state, kind] of [
+    [{ kind: "idle" }, "idle"],
+    [{ kind: "submitting" }, "pending"],
+    [{ kind: "loading" }, "pending"],
+    [{ kind: "observation_failed", reason: "unavailable" }, "observation_failed"],
+    [{ kind: "error", reason: "invalid" }, "error"],
+    [{ kind: "ready", run: run({ result: null }) }, "error"],
+    [{ kind: "ready", run: run({ result: { reference: "artifact-1", kind: "image", content: "" } }) }, "error"],
+    [{ kind: "ready", run: run({ status: "failed" }) }, "error"],
+    [{ kind: "ready", run: run({ outcome: null }) }, "error"],
+  ]) assert.equal(seisakuRunView(state).kind, kind, JSON.stringify(state));
+  const consent = seisakuRunView({ kind: "error", reason: "consent_required" });
+  assert.equal(consent.kind, "error");
+  assert.match(consent.message, /規約/u);
+});
+
 test("生成前編集の4096 codepoint上限を検査し、空欄や改行を切り捨てない", () => {
   const value = { ...original, title: "🌱".repeat(4096), arrangement: "", steps: " \n手順\n " };
-  assert.equal(oversizedTextField(seisakuCompose, value), null);
-  assert.equal(oversizedTextField(seisakuCompose, { ...value, title: value.title + "🌱" }), "title");
-  assert.equal(oversizedTextField(seisakuCompose, { ...value, safety_notes: "注".repeat(4097) }), "safety_notes");
+  assert.equal(oversizedTextField("seisaku", SEISAKU_TEXT_MAX_LENGTH, value), null);
+  assert.equal(oversizedTextField("seisaku", SEISAKU_TEXT_MAX_LENGTH, { ...value, title: value.title + "🌱" }), "title");
+  assert.equal(oversizedTextField("seisaku", SEISAKU_TEXT_MAX_LENGTH, { ...value, safety_notes: "注".repeat(4097) }), "safety_notes");
   assert.equal(value.steps, " \n手順\n ");
 });
 
@@ -228,10 +245,23 @@ test("生成の依頼が受付されなかったときは、送信情報を消�
 test("手動未編集nullと9欄すべて空文字を受付不明中も区別する", () => {
   const client = { scope: { organizationId: "garden-1" } };
   const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
-  for (const value of [null, blankTextDraft(seisakuCompose)]) {
+  for (const value of [null, blankTextDraft("seisaku")]) {
     const attempt = Symbol();
     const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
     const unknown = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
     assert.deepEqual(unknown.value, value);
   }
+});
+
+test("項目のない定義は、入力欄のない画面を出さずに止まる", () => {
+  assert.throws(() => textInputNames({}), /TEXT_COMPOSE_INPUTS_EMPTY/u);
+});
+
+test("入力の並びは書いた順で、前の項目の隣に置く指定があるものだけを同じ行にまとめる", () => {
+  assert.deepEqual(textInputRows(seisakuCompose.inputs), [["source_materials"], ["target_age", "season"]]);
+  assert.deepEqual(textInputRows({ first: { besidePrevious: true }, second: {} }), [["first"], ["second"]]);
+});
+
+test("項目を名指ししない入力の誤りは、どの欄のものとも言わずに案内する", () => {
+  assert.deepEqual(textInputError({ ...seisakuCompose, toRequest: () => ({ kind: "rejected", field: "request" }) }, {}), { field: "request", message: "入力内容を確認してください。" });
 });

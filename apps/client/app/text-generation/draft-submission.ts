@@ -1,11 +1,12 @@
 import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocation } from "react-router";
 
 import { useHandlerState } from "../platform/use-handler-state.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useUnmount } from "../platform/use-unmount.js";
+import { TEXT_UNKNOWN_DISCARD_FAILED } from "./copy.js";
 import {
   atSubmissionOrigin,
   reconcileTextDraftHandoff,
@@ -31,7 +32,6 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
   const selection = { client, runId: generation.runId, pathname: location.pathname };
   const liveSelection = useLatest(selection);
   const isMounted = useIsMounted();
-  const recovering = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const handoffState = useHandlerState<TextDraftHandoff<F>>({ kind: "idle" });
@@ -92,20 +92,14 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
 
     async confirmUnknown() {
       const pending = handoffRef.current;
-      if (recovering.current || generation.unknownRecovery !== "confirm" || pending.kind !== "pending" || pending.activity !== "unknown" || isEditorOperating()) return;
-      recovering.current = true;
-      try {
-        const confirming = publish({ type: "confirm", attempt: pending.attempt });
-        if (confirming.kind !== "pending" || confirming.activity !== "confirming") return;
-        setError(null);
-        finish(pending.attempt, await generation.confirmUnknown());
-      } finally {
-        recovering.current = false;
-      }
+      if (generation.unknownRecovery !== "confirm" || pending.kind !== "pending" || pending.activity !== "unknown" || isEditorOperating()) return;
+      publish({ type: "confirm", attempt: pending.attempt });
+      setError(null);
+      finish(pending.attempt, await generation.confirmUnknown());
     },
 
     openRecovery() {
-      if (!recovering.current && !isEditorOperating()) setRecoveryOpen(true);
+      if (!isEditorOperating()) setRecoveryOpen(true);
     },
 
     closeRecovery() {
@@ -113,13 +107,13 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
     },
 
     discardUnknown() {
-      if (recovering.current || generation.unknownRecovery !== "discard" || isEditorOperating()) return;
+      if (generation.unknownRecovery !== "discard" || isEditorOperating()) return;
       if (generation.discardUnknown()) {
         publish({ type: "reset" });
         setRecoveryOpen(false);
         setError(null);
       } else {
-        setError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+        setError(TEXT_UNKNOWN_DISCARD_FAILED);
       }
     },
 
@@ -131,7 +125,6 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
       publish({ type: "reset" });
       setError(null);
       setRecoveryOpen(false);
-      recovering.current = false;
     },
   };
 }

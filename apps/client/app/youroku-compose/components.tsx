@@ -15,11 +15,12 @@ import { useComposeCheckFocus } from "../compose-check-focus";
 import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
-import { createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft, yourokuOversizedField } from "./model";
+import { createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
 import type { TextComposeFormProps } from "../text-generation/compose-page";
+import { oversizedTextField } from "../text-generation/compose-definition";
 import { textCopyMessage, useDraftCopy } from "../text-generation/draft-copy";
 import { createTextInputCheck } from "../text-generation/input-check";
 import { textSuspensionMessage, useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
@@ -104,7 +105,7 @@ export function YourokuComposeForm({
     if (check.phase !== "confirmed" || !canGenerate || accessDenied) return;
     const parsed = parseYourokuInput({ grade, episode, prior_record: priorRecord });
     if (parsed.kind === "rejected") return;
-    const oversized = keepEditing && persistent.target === null ? yourokuOversizedField(draft) : null;
+    const oversized = keepEditing && persistent.target === null ? oversizedTextField("youroku", YOUROKU_TEXT_MAX_LENGTH, draft) : null;
     setOversizedField(oversized);
     if (oversized !== null) return;
     const attempt = persistent.prepare(keepEditing);
@@ -142,7 +143,7 @@ export function YourokuComposeForm({
 
   function retryObservation() {
     if (!persistent.idle()) return;
-    const oversized = persistent.inheritsManual && persistent.target === null ? yourokuOversizedField(draft) : null;
+    const oversized = persistent.inheritsManual && persistent.target === null ? oversizedTextField("youroku", YOUROKU_TEXT_MAX_LENGTH, draft) : null;
     setOversizedField(oversized);
     if (oversized === null) generation.retryObservation();
   }

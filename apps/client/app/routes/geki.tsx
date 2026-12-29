@@ -18,6 +18,7 @@ export default function Geki() {
         summary: "AIの出力は下書きです",
         details: "配役の人数、セリフの長さ、原作の写しがないかは人が確認してください。生成後の台本の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。",
       }}
+      otherGardenRun={{ kind: "open" }}
       form={(props) => <GekiComposeForm {...props} />}
     />
   );

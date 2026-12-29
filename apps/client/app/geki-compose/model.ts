@@ -7,7 +7,6 @@ import type { GekiInputDraft } from "./phases.js";
 const gekiRunCopy: TextRunCopy = {
   checking: "劇脚本の実行状況を確認しています…",
   running: "劇脚本を生成しています…",
-  otherFeature: "劇脚本の実行結果ではありません。",
   empty: "台本が空でした。テーマや人数を確認してください。",
   refused: "この入力では台本を生成できませんでした。テーマや補足を見直してください。",
   failed: "台本の生成に失敗しました。時間をおいて再生成してください。",

@@ -1,4 +1,4 @@
-import { decodeTextDraft, parseYourokuOutput, YOUROKU_OUTPUT_FIELDS, YOUROKU_TEXT_MAX_LENGTH, type YourokuDraft, type YourokuOutputField } from "@minori/contracts";
+import { decodeTextDraft, parseYourokuOutput, type YourokuDraft, type YourokuOutputField } from "@minori/contracts";
 
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { TextRunState } from "../text-generation/hooks";
@@ -27,10 +27,6 @@ export function yourokuInheritedDraft(source: YourokuDraft, edits: Partial<Youro
 
 export function yourokuEditingDraft(state: YourokuEditorState): YourokuDraft {
   return yourokuInheritedDraft({ draft: "", cautions: "", revision_candidates: "" }, state.edits);
-}
-
-export function yourokuOversizedField(draft: YourokuDraft): YourokuOutputField | null {
-  return YOUROKU_OUTPUT_FIELDS.find((field) => [...draft[field]].length > YOUROKU_TEXT_MAX_LENGTH) ?? null;
 }
 
 export type YourokuResultView =

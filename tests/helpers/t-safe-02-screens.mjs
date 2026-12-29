@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { register } from "node:module";
 import { parentPort } from "node:worker_threads";
 
-import { MinEvent, findAll, installMinDom } from "./min-dom.mjs";
+import { MinEvent, byId, enterValue, findAll, installMinDom } from "./min-dom.mjs";
 import { requestUrl } from "./request-url.mjs";
 
 register(new URL("./resolve-js-extension.mjs", import.meta.url));
@@ -71,14 +71,7 @@ async function dispatch(element, type) {
 }
 
 async function fill(element, value) {
-  await act(async () => {
-    element.value = value;
-    element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
-  });
-}
-
-function byId(container, id) {
-  return findAll(container, (node) => node.getAttribute("id") === id)[0];
+  await act(async () => { enterValue(element, value); });
 }
 
 function describedBy(section, button) {

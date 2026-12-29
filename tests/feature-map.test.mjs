@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   buildFeatureMap,
   coverageProblems,
+  extractDefinitionUi,
   extractUi,
   moduleCandidates,
   outputJson,
@@ -145,8 +146,13 @@ test("文言の表（copy.ts）に置いたボタン名も、button を名前に
 
 test("共通の部品へ渡す見出しと、作成画面の定義に書いた見出し・項目名・ボタン名を抽出する", () => {
   assert.deepEqual(extractUi(`<TextGenerateCard heading="劇脚本の生成" note="送信します" /><Card heading={copy.heading} />`).headings, ["劇脚本の生成"]);
-  const ui = extractUi(`const app = { inputRows: [[{\n  name: "season",\n  label: "季節",\n  hint: "書きます" }]], copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`);
+  const ui = extractDefinitionUi("app/definition.ts", `const app = { inputs: { season: {\n  hint: "書きます",\n  label: "季節" } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`);
   assert.deepEqual([ui.headings, ui.labels, ui.buttons], [["材料を入力"], ["季節"], ["レシピを生成"]]);
+});
+
+test("作成画面の定義から項目名を読めないときは、機能マップから黙って落とさずに失敗する", () => {
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { season: { label: SEASON } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`), /app\/definition\.ts から項目名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", "export const app = {};"), /見出し・項目名・ボタン名を読めない/u);
 });
 
 test("機能マップは、定義だけで作った製作レシピの画面の見出し・項目名・ボタン名を載せる", () => {
