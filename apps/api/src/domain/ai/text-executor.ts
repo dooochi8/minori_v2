@@ -1,19 +1,7 @@
 import { TEXT_CONTENT_MAX_BYTES, type TextFeatureId } from "@minori/contracts";
-import { executeGeki } from "./geki-run.js";
-import { executeMailReply } from "./mail-run.js";
-import { executeSeisaku } from "./seisaku-run.js";
-import { executeYouroku } from "./youroku-run.js";
-import type { FailedOutcomeCode } from "./outcome.js";
-import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAcceptanceUnknownCode, type ProviderAdapter, type ProviderRefusalCode, type ProviderResult } from "./provider.js";
+import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAdapter, type ProviderResult } from "./provider.js";
+import { TEXT_FEATURES } from "./text-features.js";
 
-type TextRunResult =
-  | { readonly kind: "completed" }
-  | { readonly kind: "empty" }
-  | { readonly kind: "refused"; readonly code: ProviderRefusalCode }
-  | { readonly kind: "failed"; readonly code: FailedOutcomeCode }
-  | { readonly kind: "acceptance_unknown"; readonly code: ProviderAcceptanceUnknownCode };
-type TextRunExecutor = (input: { readonly runId: string; readonly body: unknown; readonly provider: ProviderAdapter }) => Promise<TextRunResult>;
-const TEXT_RUN_EXECUTORS: Readonly<Record<TextFeatureId, TextRunExecutor>> = { mail: executeMailReply, seisaku: executeSeisaku, youroku: executeYouroku, geki: executeGeki };
 export async function executeTextFeature(options: {
   readonly featureId: TextFeatureId; readonly runId: string; readonly body: unknown;
   readonly provider: ProviderAdapter; readonly attemptNumber: 1 | 2; readonly signal?: AbortSignal;
@@ -29,7 +17,7 @@ export async function executeTextFeature(options: {
       return observed;
     },
   };
-  const result = await TEXT_RUN_EXECUTORS[options.featureId]({ runId: options.runId, body: options.body, provider });
+  const result = await TEXT_FEATURES[options.featureId].execute({ runId: options.runId, body: options.body, provider });
   const metadata = observed?.providerRequestId === undefined ? {} : { providerRequestId: observed.providerRequestId };
   switch (result.kind) {
     case "completed":

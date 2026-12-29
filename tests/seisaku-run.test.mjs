@@ -48,7 +48,7 @@ test("製作レシピのRunはモックのJSONを9項目にし、通信も公開
     }],
   });
   const watched = spy(mock);
-  const { result, calls } = await withoutNetwork(() => ai.executeSeisaku({
+  const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.seisaku.execute({
     runId: "run-seisaku-1",
     body: seisakuInputToWire(fixture.input),
     provider: watched.provider,
@@ -58,7 +58,7 @@ test("製作レシピのRunはモックのJSONを9項目にし、通信も公開
   assert.equal(watched.calls.length, 1);
   assert.equal(watched.calls[0].runId, "run-seisaku-1");
   assert.equal(watched.calls[0].attemptNumber, 1);
-  assert.equal(watched.calls[0].maxOutputTokens, ai.SEISAKU_MAX_OUTPUT_TOKENS);
+  assert.equal(watched.calls[0].maxOutputTokens, ai.TEXT_FEATURES.seisaku.maxOutputTokens);
   assert.equal(watched.calls[0].input.includes("年齢と素材の前提を守る。入力にない材料、年齢、季節を作らない。"), true);
   assert.equal(watched.calls[0].input.includes("小物、刃物、誤飲などのリスクは安全注意に分け、手順だけに書かない。"), true);
   assert.equal(watched.calls[0].input.includes("公開や提出はしません。"), true);
@@ -116,7 +116,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
   ];
   for (const item of cases) {
     const watched = spy(ai.createCiMockAdapter({ results: item.results }));
-    const result = await ai.executeSeisaku({
+    const result = await ai.TEXT_FEATURES.seisaku.execute({
       runId: "run-seisaku-case",
       body: item.body,
       provider: watched.provider,
@@ -129,7 +129,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
 test("テキストCapabilityが無い差込口は呼ばず、受付不明は失敗に潰さない", async () => {
   for (const family of ai.PRODUCT_PROVIDER_FAMILIES) {
     const watched = spy(ai.createProviderAdapter(family));
-    const { result, calls } = await withoutNetwork(() => ai.executeSeisaku({
+    const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.seisaku.execute({
       runId: "run-seisaku-closed",
       body: seisakuInputToWire(fixture.input),
       provider: watched.provider,
@@ -148,7 +148,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       return { kind: "permanent_failure", errorCode: secret };
     },
   });
-  const leaked = await ai.executeSeisaku({
+  const leaked = await ai.TEXT_FEATURES.seisaku.execute({
     runId: "run-seisaku-secret",
     body: seisakuInputToWire(fixture.input),
     provider: leaking.provider,
@@ -164,7 +164,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       throw new Error(secret);
     },
   });
-  const exploded = await ai.executeSeisaku({
+  const exploded = await ai.TEXT_FEATURES.seisaku.execute({
     runId: "run-seisaku-throw",
     body: seisakuInputToWire(fixture.input),
     provider: exploding.provider,
@@ -175,7 +175,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
   });
   assert.equal(JSON.stringify(exploded).includes(secret), false);
 
-  const pending = await ai.executeSeisaku({
+  const pending = await ai.TEXT_FEATURES.seisaku.execute({
     runId: "run-seisaku-pending",
     body: seisakuInputToWire(fixture.input),
     provider: ai.createCiMockAdapter({
