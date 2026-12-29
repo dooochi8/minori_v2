@@ -97,10 +97,12 @@ const editDraft = (container, screen, added = ADDED) => writeDraft(container, sc
 const button = (container, label) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === label)[0];
 const keptEdit = (container) => findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-label") === "再読込前の未保存の編集")[0];
 
+const click = (element) => element.dispatchEvent(new MinEvent("click", { bubbles: true }));
+
 async function press(container, label) {
   const target = button(container, label);
   assert.ok(target, `「${label}」が画面にない: ${container.textContent.slice(0, 400)}`);
-  await act(async () => { target.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+  await act(async () => { click(target); });
 }
 
 async function failSave(view, screen, saveStatus = 500) {
@@ -237,6 +239,38 @@ test("残した編集と同じ本文を書いて保存した後は、続きを�
     await waitSaved(view, 3);
     assert.equal(keptEdit(view.container) === undefined, true, "保存済みの本文を、未保存の編集として出し直さないはず");
     assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+  } finally {
+    view.unmount();
+  }
+});
+
+for (const label of ["この編集で上書き", "破棄"]) {
+  test(`「${label}」を画面が変わる前に2回押しても、1回だけ効き、確認なしで移動する`, async () => {
+    const view = await reloadKeepingEdit(seisaku);
+    try {
+      const saved = shownText(draftField(view.container, seisaku.field));
+      const target = button(view.container, label);
+      await act(async () => { for (let count = 0; count < 2; count += 1) click(target); });
+      assert.equal(keptEdit(view.container) === undefined, true, "残した編集の欄は出ないはず");
+      const applied = label === "この編集で上書き";
+      await waitSaved(view, applied ? 2 : 1);
+      assert.equal(shownText(draftField(view.container, seisaku.field)), applied ? `${saved}${ADDED}` : saved);
+      assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
+    } finally {
+      view.unmount();
+    }
+  });
+}
+
+test("版の保存を始めてから画面が変わる前に「破棄」を押しても、残した編集を捨てない", async () => {
+  const view = await reloadKeepingEdit(seisaku);
+  try {
+    const save = button(view.container, "版を保存");
+    const discard = button(view.container, "破棄");
+    await act(async () => { click(save); click(discard); });
+    await waitSaved(view, 2);
+    assert.equal(keptEdit(view.container) !== undefined, true, "残した編集の欄が出たままのはず");
+    assert.deepEqual(await goHome(view), { asked: true, pathname: "/ai/seisaku" });
   } finally {
     view.unmount();
   }

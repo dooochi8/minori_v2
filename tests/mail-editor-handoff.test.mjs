@@ -53,6 +53,7 @@ test("自動保存中に値を戻しても、改訂の保存確認まで結果�
   assert.equal(mailEditorNeedsSave(original, edited, false), true);
   assert.equal(mailEditorNeedsSave(edited, original, true), true);
   assert.equal(mailEditorNeedsSave(original, original, true), true);
+  assert.equal(mailEditorNeedsSave(original, ready({ subject: "別の件名", body: "本文" }), false), true, "改訂が同じまま件名が変わったら、保存の確認を待つ");
   const stillUnsaved = ready(original.value, 2, true);
   assert.equal(mailEditorNeedsSave(original, stillUnsaved, true), true);
   assert.equal(mailEditorNeedsSave(stillUnsaved, ready(original.value, 3), true), false);

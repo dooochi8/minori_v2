@@ -211,7 +211,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const now = latest.current;
     const owner = session.current;
     const edit = editBeforeReload.latest.current;
-    if (edit?.target !== target || now?.target !== target || owner === null || !isCurrent(owner) || owner.failed || owner.operation !== null) return;
+    if (edit === null || now === null || owner === null || owner.failed || owner.operation !== null) return;
     editBeforeReload.set(null);
     if (choice === "discard") { publish(owner, now); return; }
     setCopied(null);
