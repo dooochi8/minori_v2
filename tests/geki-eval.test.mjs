@@ -39,11 +39,11 @@ test("評価は劇脚本の全Fixtureをモックだけで通し、runnableはfa
     const requests = [];
     const mock = ai.createCiMockAdapter({ results: [{ kind: "succeeded", output: JSON.stringify(fixture.draft), delivery: "complete" }] });
     const provider = { ...mock, execute(request) { requests.push(request); return mock.execute(request); } };
-    const { result, calls } = await withoutNetwork(() => ai.GEKI_RUN.execute({ runId: `eval-${fixture.id}`, body: gekiInputToWire(fixture.input), provider }));
+    const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.geki.execute({ runId: `eval-${fixture.id}`, body: gekiInputToWire(fixture.input), provider }));
     assert.equal(calls.length, 0, fixture.id);
     assert.equal(requests.length, 1, fixture.id);
     assert.equal(requests[0].input, prompt, fixture.id);
-    assert.equal(requests[0].maxOutputTokens, ai.GEKI_MAX_OUTPUT_TOKENS, fixture.id);
+    assert.equal(requests[0].maxOutputTokens, ai.TEXT_FEATURES.geki.maxOutputTokens, fixture.id);
     assert.deepEqual(result, { kind: "completed", draft: fixture.draft }, fixture.id);
   }
 });

@@ -502,6 +502,8 @@
 | 2026-12-28 | HIRANO-772 | untested-branch | drive の CLI の振り分けで、名前つきの run と help の出力と継承されたキー（toString・__proto__）を試験が通していなかった（Opus のレビュー）。起動試験を足した | ルール化 HIRANO-717 |
 | 2026-12-29 | #483 | docs-claims-unverified-behavior | スキルのルールに、`pnpm drive report` がファイル数と所要時間も出す、staff-navigation が5本のブランチで同じ形で落ちた、録画が遅くて位置がずれた、と確かめずに書いた（thermos のバグ担当と Opus のレビュー）。report の実装と CI のログで照合し、出る数と落ちた形に直した | ルール化待ち HIRANO-724 |
 | 2026-12-29 | #483 | docs-contradicts-check | banned-global の試験が抜け道一式を求める、copy-orphans は名前を見ない、とスキルに書いたが、実装は悪例・良例の有無と、対象が悪例で当たることまでを見て、`aria-label` は verify スキルの中で見ていた（thermos のバグ担当のレビュー）。実装どおりに直し、検査の範囲は検証計画へのリンクにした | 文章のみ: 説明の文と検査の実装の一致は機械で判定できない（HIRANO-727 の検査が見るのは、写したコマンドの数値だけ） |
+| 2026-12-29 | HIRANO-847 | registry-omission-compiles | 文章の機能を Worker の表に登録し忘れても、別の機能の定義と Fixture を組で書き違えても、`satisfies Partial<Record<…>>` の表では型検査を通った（thermos の2担当と Opus のレビュー）。`TextFeatureId` の全部を必須にした表へ分け、機能の ID から定義を引く形にして、どちらも型エラーになることを確かめた | 記録 |
+| 2026-12-29 | HIRANO-847 | untested-branch | Worker の受付の入力の判定を常に true に変えても、劇脚本の出力の上限を 1024 に変えても、ルートの試験が通った（Opus のレビュー）。登録した機能ごとに判定と上限を固定値で照合する試験を足し、変えると落ちることを確かめた | ルール化 HIRANO-717 |
 
 ## 集計できていない範囲
 

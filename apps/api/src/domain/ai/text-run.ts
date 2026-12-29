@@ -8,7 +8,7 @@ import {
   type ProviderRefusalCode,
 } from "./provider.js";
 
-export interface TextRunDefinition<Input, Draft> {
+export interface TextFeatureDefinition<Input, Draft> {
   readonly parseInput: (body: unknown) =>
     | { readonly kind: "accepted"; readonly value: Input }
     | { readonly kind: "rejected" };
@@ -18,7 +18,7 @@ export interface TextRunDefinition<Input, Draft> {
     | { readonly kind: "draft"; readonly draft: Draft }
     | { readonly kind: "empty" }
     | { readonly kind: "schema_invalid" };
-  readonly satisfiesConstraints?: (draft: Draft, input: Input) => boolean;
+  readonly satisfiesConstraints: (draft: Draft, input: Input) => boolean;
   readonly maxOutputTokens: number;
 }
 
@@ -35,13 +35,13 @@ export type TextRunResult<Draft> =
   | { readonly kind: "failed"; readonly code: FailedOutcomeCode }
   | { readonly kind: "acceptance_unknown"; readonly code: ProviderAcceptanceUnknownCode };
 
-export interface TextRun<Draft> {
+export interface TextFeature<Draft> {
   readonly maxOutputTokens: number;
   readonly acceptsInput: (body: unknown) => boolean;
   readonly execute: (request: TextRunRequest) => Promise<TextRunResult<Draft>>;
 }
 
-export function defineTextRun<Input, Draft>(definition: TextRunDefinition<Input, Draft>): TextRun<Draft> {
+export function defineTextFeature<Input, Draft>(definition: TextFeatureDefinition<Input, Draft>): TextFeature<Draft> {
   return {
     maxOutputTokens: definition.maxOutputTokens,
     acceptsInput: (body) => definition.parseInput(body).kind === "accepted",
@@ -50,7 +50,7 @@ export function defineTextRun<Input, Draft>(definition: TextRunDefinition<Input,
 }
 
 async function executeTextRun<Input, Draft>(
-  definition: TextRunDefinition<Input, Draft>,
+  definition: TextFeatureDefinition<Input, Draft>,
   request: TextRunRequest,
 ): Promise<TextRunResult<Draft>> {
   const parsed = definition.parseInput(request.body);
@@ -76,9 +76,9 @@ async function executeTextRun<Input, Draft>(
       const output = definition.parseOutput(result.output);
       if (output.kind === "empty") return { kind: "empty" };
       if (output.kind === "schema_invalid") return { kind: "failed", code: "schema_invalid" };
-      return definition.satisfiesConstraints?.(output.draft, parsed.value) === false
-        ? { kind: "failed", code: "constraint_violation" }
-        : { kind: "completed", draft: output.draft };
+      return definition.satisfiesConstraints(output.draft, parsed.value)
+        ? { kind: "completed", draft: output.draft }
+        : { kind: "failed", code: "constraint_violation" };
     }
     case "refused":
       return { kind: "refused", code: result.refusalCode };

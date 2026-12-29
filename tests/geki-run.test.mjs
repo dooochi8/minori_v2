@@ -44,13 +44,13 @@ test("実行関数：劇脚本のRunはモックのJSONを構造化した台本�
   assert.ok(fixture);
   assert.deepEqual(featureAccess("geki"), { registered: true, runnable: false, allowed: false });
   const watched = spy(ai.createCiMockAdapter({ results: [succeeded(fixture.draft)] }));
-  const { result, calls } = await withoutNetwork(() => ai.GEKI_RUN.execute({ runId: "run-geki-1", body, provider: watched.provider }));
+  const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.geki.execute({ runId: "run-geki-1", body, provider: watched.provider }));
   assert.equal(calls.length, 0);
   assert.deepEqual(result, { kind: "completed", draft: fixture.draft });
   assert.equal(watched.calls.length, 1);
   assert.equal(watched.calls[0].runId, "run-geki-1");
   assert.equal(watched.calls[0].attemptNumber, 1);
-  assert.equal(watched.calls[0].maxOutputTokens, ai.GEKI_MAX_OUTPUT_TOKENS);
+  assert.equal(watched.calls[0].maxOutputTokens, ai.TEXT_FEATURES.geki.maxOutputTokens);
   assert.equal(watched.calls[0].input, renderGekiPrompt(fixture.input));
   assert.equal(/gpt|openai/iu.test(watched.calls[0].input), false);
 });
@@ -82,7 +82,7 @@ test("実行関数：empty・schema_invalid・配役の不一致・拒否・入�
   ];
   for (const item of cases) {
     const watched = spy(ai.createCiMockAdapter({ results: item.results }));
-    const result = await ai.GEKI_RUN.execute({ runId: "run-geki-case", body: item.body ?? body, provider: watched.provider });
+    const result = await ai.TEXT_FEATURES.geki.execute({ runId: "run-geki-case", body: item.body ?? body, provider: watched.provider });
     assert.deepEqual(result, item.expected, item.label);
     assert.equal(watched.calls.length, item.called, item.label);
   }
@@ -91,25 +91,25 @@ test("実行関数：empty・schema_invalid・配役の不一致・拒否・入�
 test("実行関数：Providerの失敗は秘密を漏らさず失敗か受付不明にし、テキストCapabilityが無い差込口は呼ばない", async () => {
   for (const family of ai.PRODUCT_PROVIDER_FAMILIES) {
     const watched = spy(ai.createProviderAdapter(family));
-    const { result, calls } = await withoutNetwork(() => ai.GEKI_RUN.execute({ runId: "run-geki-closed", body, provider: watched.provider }));
+    const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.geki.execute({ runId: "run-geki-closed", body, provider: watched.provider }));
     assert.equal(calls.length, 0);
     assert.equal(watched.calls.length, 0);
     assert.deepEqual(result, { kind: "failed", code: "unsupported_model" });
   }
   const secret = "synthetic-provider-secret";
-  const leaked = await ai.GEKI_RUN.execute({
+  const leaked = await ai.TEXT_FEATURES.geki.execute({
     runId: "run-geki-secret", body,
     provider: { id: "ci-mock", modelId: "ci-mock", capabilities: new Set(["text"]), async execute() { return { kind: "permanent_failure", errorCode: secret }; } },
   });
   assert.deepEqual(leaked, { kind: "failed", code: "provider_permanent_failure" });
   assert.equal(JSON.stringify(leaked).includes(secret), false);
-  const exploded = await ai.GEKI_RUN.execute({
+  const exploded = await ai.TEXT_FEATURES.geki.execute({
     runId: "run-geki-throw", body,
     provider: { id: "ci-mock", modelId: "ci-mock", capabilities: new Set(["text"]), async execute() { throw new Error(secret); } },
   });
   assert.deepEqual(exploded, { kind: "acceptance_unknown", code: "provider_execution_state_unknown" });
   assert.equal(JSON.stringify(exploded).includes(secret), false);
-  const pending = await ai.GEKI_RUN.execute({
+  const pending = await ai.TEXT_FEATURES.geki.execute({
     runId: "run-geki-pending", body,
     provider: ai.createCiMockAdapter({ results: [{ kind: "acceptance_unknown", errorCode: "provider_timeout" }] }),
   });
@@ -125,7 +125,7 @@ test("ディスパッチの実行口：gekiをテキストRunとして扱い、�
   assert.equal(completed.delivery, "complete");
   assert.deepEqual(JSON.parse(completed.output), fixture.draft);
   assert.equal(watched.calls[0].attemptNumber, 2);
-  assert.equal(watched.calls[0].maxOutputTokens, ai.GEKI_MAX_OUTPUT_TOKENS);
+  assert.equal(watched.calls[0].maxOutputTokens, ai.TEXT_FEATURES.geki.maxOutputTokens);
 
   const [first, ...rest] = fixture.draft.cast;
   const mismatch = await executeTextFeature({

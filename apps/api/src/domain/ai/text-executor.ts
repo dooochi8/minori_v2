@@ -1,17 +1,6 @@
-import { TEXT_CONTENT_MAX_BYTES, type TextDraftByFeature, type TextFeatureId } from "@minori/contracts";
-import { GEKI_RUN } from "./geki-run.js";
-import { MAIL_RUN } from "./mail-run.js";
+import { TEXT_CONTENT_MAX_BYTES, type TextFeatureId } from "@minori/contracts";
 import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAdapter, type ProviderResult } from "./provider.js";
-import { SEISAKU_RUN } from "./seisaku-run.js";
-import type { TextRun } from "./text-run.js";
-import { YOUROKU_RUN } from "./youroku-run.js";
-
-export const TEXT_RUNS: { readonly [Id in TextFeatureId]: TextRun<TextDraftByFeature[Id]> } = {
-  mail: MAIL_RUN,
-  seisaku: SEISAKU_RUN,
-  youroku: YOUROKU_RUN,
-  geki: GEKI_RUN,
-};
+import { TEXT_FEATURES } from "./text-features.js";
 
 export async function executeTextFeature(options: {
   readonly featureId: TextFeatureId; readonly runId: string; readonly body: unknown;
@@ -28,7 +17,7 @@ export async function executeTextFeature(options: {
       return observed;
     },
   };
-  const result = await TEXT_RUNS[options.featureId].execute({ runId: options.runId, body: options.body, provider });
+  const result = await TEXT_FEATURES[options.featureId].execute({ runId: options.runId, body: options.body, provider });
   const metadata = observed?.providerRequestId === undefined ? {} : { providerRequestId: observed.providerRequestId };
   switch (result.kind) {
     case "completed":

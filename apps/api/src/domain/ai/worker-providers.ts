@@ -11,6 +11,8 @@ import {
   parseNurieInput,
   type AiKeyProvider,
   type Core6FeatureId,
+  type TextDraftByFeature,
+  type TextFeatureId,
 } from "@minori/contracts";
 
 import { ProviderApiKey } from "../ai-keys/encryption.js";
@@ -21,8 +23,7 @@ import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemi
 import type { ProviderAdapter, ProviderCapability, ProviderTokenUsage } from "./provider.js";
 import { isWorkerProviderId, type WORKER_PROVIDER_KEYS, type WorkerProviderId } from "./provider-keys.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
-import { TEXT_RUNS } from "./text-executor.js";
-import type { TextRun } from "./text-run.js";
+import { TEXT_FEATURES } from "./text-features.js";
 
 export interface WorkerFeatureCharge {
   readonly modelId: string;
@@ -36,20 +37,37 @@ const IMAGE_CHARGE: WorkerFeatureCharge = {
   reservedUserCredits: IMAGE_GENERATION_POLICY.successImageCredits,
 };
 
-type WorkerFeature = { readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean } & (
-  | { readonly capability: "text"; readonly maxOutputTokens: number; readonly syntheticOutput: unknown }
-  | { readonly capability: "image"; readonly charge: WorkerFeatureCharge }
-);
-
-function textWorkerFeature<Draft>(run: TextRun<Draft>, syntheticOutput: NoInfer<Draft>) {
-  return { capability: "text", validateInput: run.acceptsInput, maxOutputTokens: run.maxOutputTokens, syntheticOutput } as const;
+interface WorkerFeatureInput {
+  readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean;
 }
 
+interface TextWorkerFeature<Draft = unknown> extends WorkerFeatureInput {
+  readonly capability: "text";
+  readonly maxOutputTokens: number;
+  readonly syntheticOutput: Draft;
+}
+
+interface ImageWorkerFeature extends WorkerFeatureInput {
+  readonly capability: "image";
+  readonly charge: WorkerFeatureCharge;
+}
+
+type WorkerFeature = TextWorkerFeature | ImageWorkerFeature;
+
+function textWorkerFeature<Id extends TextFeatureId>(featureId: Id, syntheticOutput: TextDraftByFeature[Id]): TextWorkerFeature<TextDraftByFeature[Id]> {
+  const { acceptsInput, maxOutputTokens } = TEXT_FEATURES[featureId];
+  return { capability: "text", validateInput: acceptsInput, maxOutputTokens, syntheticOutput };
+}
+
+const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<TextDraftByFeature[Id]> } = {
+  mail: textWorkerFeature("mail", MAIL_REPLY_FIXTURES[0].draft),
+  seisaku: textWorkerFeature("seisaku", SEISAKU_FIXTURES[0].draft),
+  youroku: textWorkerFeature("youroku", YOUROKU_FIXTURES[0].draft),
+  geki: textWorkerFeature("geki", GEKI_FIXTURES[0].draft),
+};
+
 export const WORKER_FEATURES = {
-  mail: textWorkerFeature(TEXT_RUNS.mail, MAIL_REPLY_FIXTURES[0].draft),
-  seisaku: textWorkerFeature(TEXT_RUNS.seisaku, SEISAKU_FIXTURES[0].draft),
-  youroku: textWorkerFeature(TEXT_RUNS.youroku, YOUROKU_FIXTURES[0].draft),
-  geki: textWorkerFeature(TEXT_RUNS.geki, GEKI_FIXTURES[0].draft),
+  ...TEXT_WORKER_FEATURES,
   nurie: {
     capability: "image",
     validateInput: (input) => parseNurieInput(input).kind === "accepted",

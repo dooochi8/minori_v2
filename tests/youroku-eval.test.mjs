@@ -103,7 +103,7 @@ test("評価は全Fixtureをモックだけで通し、runnableはfalseのまま
       }],
     });
     const watched = spy(mock);
-    const { result, calls } = await withoutNetwork(() => ai.YOUROKU_RUN.execute({
+    const { result, calls } = await withoutNetwork(() => ai.TEXT_FEATURES.youroku.execute({
       runId: `eval-${fixture.id}`,
       body: yourokuInputToWire(fixture.input),
       provider: watched.provider,
@@ -111,7 +111,7 @@ test("評価は全Fixtureをモックだけで通し、runnableはfalseのまま
     assert.equal(calls.length, 0, fixture.id);
     assert.equal(watched.calls.length, 1, fixture.id);
     assert.equal(watched.calls[0].input, prompt, fixture.id);
-    assert.equal(watched.calls[0].maxOutputTokens, ai.YOUROKU_MAX_OUTPUT_TOKENS, fixture.id);
+    assert.equal(watched.calls[0].maxOutputTokens, ai.TEXT_FEATURES.youroku.maxOutputTokens, fixture.id);
     assert.deepEqual(result, { kind: "completed", draft: fixture.draft });
   }
 

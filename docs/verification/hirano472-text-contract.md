@@ -39,7 +39,7 @@ clientは401/403/404/410/409を区別し、5xx/送信不明はunknownにする�
 
 ## feature関数契約
 
-`executeMailReply/executeSeisaku/executeYouroku({runId,body,provider})`の既存署名をそのまま利用できる。共有 `executeTextFeature` がproviderを一度だけ包み、実attemptNumberとAbortSignalを注入し、ProviderResultの原output/requestIDを捕捉する。各ownerに署名変更は要求しない。
+`TEXT_FEATURES[featureId].execute({runId,body,provider})`（HIRANO-847 までは機能ごとの `executeMailReply` など）の署名をそのまま利用できる。共有 `executeTextFeature` がproviderを一度だけ包み、実attemptNumberとAbortSignalを注入し、ProviderResultの原output/requestIDを捕捉する。各ownerに署名変更は要求しない。
 各ownerがoptional `attemptNumber?:1|2,signal?:AbortSignal` やresultのrequestIDを追加しても、このwrapperを二重呼出に変えない。
 原AI出力を各固有関数のPrompt/Schemaで検査してから不変保存する。Schema上限4096 codepoints/fieldを守り、全9欄・JSON escaping込み256KiB、HTTP512KiB以内に統一する。
 
