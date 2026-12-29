@@ -17,6 +17,7 @@ import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards
 import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, runReleaseMatrix } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
+import { markdownRow } from "./markdown-table.mjs";
 import { isNonBlankText } from "./text-value.mjs";
 import { AI_KEY_ENCRYPTION_KEY_VAR, LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
 import { DRIVE_IOS_MIN_APP_RELEASE } from "../.agents/skills/verify/scenarios/support/ios-release.mjs";
@@ -548,10 +549,6 @@ export function evidenceUrl(href) {
   const url = new URL(href);
   if (url.searchParams.has("token")) url.searchParams.set("token", "redacted");
   return url.pathname + url.search;
-}
-
-function markdownRow(cells) {
-  return `| ${cells.join(" | ")} |`;
 }
 
 function renderStepTable(result) {
