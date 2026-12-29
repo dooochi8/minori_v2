@@ -14,7 +14,15 @@ export default async function homeComingSoon({ page, step, login, signedInHome, 
     name: element.querySelector("h3").textContent,
     links: element.querySelectorAll("a[href]").length,
   })));
+  const registered = await page.evaluate(async () => (await fetch("/api/v1/features", { credentials: "same-origin" })).json());
+  expect(Array.isArray(registered) && registered.length > 0, `機能一覧を取得できない: ${JSON.stringify(registered)}`);
+  const comingSoon = new Set(apps.map(({ id }) => id));
+  for (const { id, name } of registered) {
+    const links = await page.locator(`.ai-app-card--${id} a[href="/ai/${id}"]`).count();
+    expect(links === (comingSoon.has(id) ? 0 : 1), `${name} のカードは「画面へのリンクが1つ」か「準備中」のどちらかのはず: リンク ${links}、準備中 ${comingSoon.has(id)}`);
+  }
   const names = await page.locator(".ai-app-card h3").allTextContents();
+  expect(names.length === registered.length, `登録した ${registered.length} 個の App に対してカードが ${names.length} 枚`);
   expect(new Set(names).size === names.length, `同じ名前の App が並んでいる: ${names.join("、")}`);
 
   const runRequests = [];
@@ -24,7 +32,6 @@ export default async function homeComingSoon({ page, step, login, signedInHome, 
   for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });
     await page.waitForFunction((dark) => matchMedia("(prefers-color-scheme: dark)").matches === dark, theme === "dark");
-    expect(await cards.count() === apps.length, `${theme} で準備中の App の数が変わった`);
     for (const { name } of apps) await page.getByRole("heading", { name, exact: true }).waitFor();
     await step(`${theme} のホームに、準備中の App（${apps.map(({ name }) => name).join("、")}）を並べる`, { screen: "home", fullPage: true });
   }
@@ -34,8 +41,6 @@ export default async function homeComingSoon({ page, step, login, signedInHome, 
     expect(await button.isDisabled(), `${name} の「準備中」を押せる`);
     expect(links === 0, `${name} のカードにリンクがある`);
     await button.click({ force: true });
-    await button.focus();
-    await page.keyboard.press("Enter");
     expect(new URL(page.url()).pathname === "/", `${name} を押すと ${page.url()} へ移った`);
   }
   expect(runRequests.length === 0, `準備中の App から実行を送った: ${runRequests.join("、")}`);

@@ -63,8 +63,6 @@ const RESERVED_INPUT_KEYS = new Set([
   "userid",
 ]);
 
-export type { AiRunFeatureId };
-
 export interface AiAcceptanceFeatureConfig {
   readonly providerId: string;
   readonly modelId: string;

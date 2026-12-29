@@ -3,13 +3,11 @@ import {
   EXPORT_MAX_SECTION_ROWS,
   EXPORT_MAX_TEXT_BYTES,
   isAiRunFeatureId,
-  isTextFeatureId,
   type AiRunFeatureId,
   type ExportErrorCode,
   type ExportFormat,
   type ExportJob,
   type ExportScope,
-  type TextFeatureId,
   type TextShareVisibility,
 } from "@minori/contracts";
 
@@ -165,12 +163,6 @@ function aiFeature(row: Row): AiRunFeatureId {
   return value;
 }
 
-function textFeature(row: Row): TextFeatureId {
-  const value = text(row, "feature_id");
-  if (!isTextFeatureId(value)) fail("EXPORT_UNAVAILABLE");
-  return value;
-}
-
 function visibility(row: Row): TextShareVisibility {
   const value = text(row, "visibility");
   if (value !== "organization" && value !== "administrators") fail("EXPORT_UNAVAILABLE");
@@ -203,7 +195,7 @@ function draft(row: Row): ExportedDraft {
   return {
     id: text(row, "id"),
     artifact_id: text(row, "artifact_id"),
-    feature_id: textFeature(row),
+    feature_id: aiFeature(row),
     revision: integer(row, "revision"),
     text: text(row, "text"),
     updated_at: text(row, "updated_at"),
@@ -211,13 +203,13 @@ function draft(row: Row): ExportedDraft {
 }
 
 function ownShare(row: Row): ExportedOwnShare {
-  return { id: text(row, "id"), feature_id: textFeature(row), visibility: visibility(row), text: text(row, "text"), created_at: text(row, "created_at") };
+  return { id: text(row, "id"), feature_id: aiFeature(row), visibility: visibility(row), text: text(row, "text"), created_at: text(row, "created_at") };
 }
 
 function organizationShare(row: Row): ExportedOrganizationShare {
   return {
     id: text(row, "id"),
-    feature_id: textFeature(row),
+    feature_id: aiFeature(row),
     visibility: visibility(row),
     text: text(row, "text"),
     created_at: text(row, "created_at"),

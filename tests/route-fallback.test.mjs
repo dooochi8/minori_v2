@@ -17,6 +17,7 @@ const { createRoot } = await import("../apps/client/node_modules/react-dom/clien
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { createMemoryRouter, Outlet, RouterProvider } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { UnmatchedScreen, unmatchedPage, unmatchedPageHeading } = await import("../apps/client/dist/types/app/route-fallback.js");
+const { AI_APPS } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const { RenderErrorScreen } = await import("../apps/client/dist/types/app/render-error.js");
 const { default: NotFound, meta: notFoundMeta } = await import("../apps/client/dist/types/app/routes/not-found.js");
 const { ErrorBoundary } = await import("../apps/client/dist/types/app/root.js");
@@ -90,15 +91,19 @@ test("一致しないURLはアプリの見た目で「ページが見つかり�
   assert.doesNotMatch(html, /404 Not Found/u);
 });
 
-test("T-APP-02: 準備中の機能のURLは404ではなく準備中と表示する", () => {
-  for (const pathname of ["/ai/unlimited", "/ai/unlimited/"]) {
-    assert.deepEqual(unmatchedPage(pathname), { kind: "coming_soon", featureName: "minori AI" });
-    assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: "minori AIは準備中です | minori" }]);
+test("T-APP-02: 準備中の機能のURLは、どれも404ではなく準備中と表示する", () => {
+  const comingSoon = AI_APPS.filter(({ href }) => href === null);
+  assert.ok(comingSoon.length > 0);
+  for (const { id, name } of comingSoon) {
+    for (const pathname of [`/ai/${id}`, `/ai/${id}/`]) {
+      assert.deepEqual(unmatchedPage(pathname), { kind: "coming_soon", featureName: name });
+      assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: `${name}は準備中です | minori` }]);
+    }
+    const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage(`/ai/${id}`) }));
+    assert.equal(headingText(html, "fallback-title"), `${name}は準備中です`);
+    assert.match(html, /href="\/">ホームへ戻る/u);
+    assert.doesNotMatch(html, /ページが見つかりません/u);
   }
-  const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage("/ai/unlimited") }));
-  assert.equal(headingText(html, "fallback-title"), "minori AIは準備中です");
-  assert.match(html, /href="\/">ホームへ戻る/u);
-  assert.doesNotMatch(html, /ページが見つかりません/u);
 });
 
 test("タブのタイトルは画面の見出しと同じ文言にする", () => {

@@ -5,7 +5,6 @@ import {
   textResultView,
   type AiRunFeatureId,
   type ExportFormat,
-  type TextFeatureId,
   type TextShareAuthorKind,
   type TextShareVisibility,
 } from "@minori/contracts";
@@ -23,7 +22,7 @@ export interface ExportedRun {
 export interface ExportedDraft {
   readonly id: string;
   readonly artifact_id: string;
-  readonly feature_id: TextFeatureId;
+  readonly feature_id: AiRunFeatureId;
   readonly revision: number;
   readonly text: string;
   readonly updated_at: string;
@@ -31,7 +30,7 @@ export interface ExportedDraft {
 
 export interface ExportedOwnShare {
   readonly id: string;
-  readonly feature_id: TextFeatureId;
+  readonly feature_id: AiRunFeatureId;
   readonly visibility: TextShareVisibility;
   readonly text: string;
   readonly created_at: string;
@@ -58,7 +57,7 @@ export interface ExportedInvitation {
 
 export interface ExportedOrganizationShare {
   readonly id: string;
-  readonly feature_id: TextFeatureId;
+  readonly feature_id: AiRunFeatureId;
   readonly visibility: TextShareVisibility;
   readonly text: string;
   readonly created_at: string;

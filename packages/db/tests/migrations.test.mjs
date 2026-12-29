@@ -1048,8 +1048,10 @@ test("every stored row survives the seven-app migration, and the seven apps beco
     "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, created_at_ms) VALUES ('approve', 'operator-1', 'ops.organization_application.approve', 'organization_application', 'application-1', 2);",
   ].join(" "));
   for (const statement of [draft("otayori"), share("otayori"), ...storedOperations("otayori")]) {
-    await assertRejected(scenario, statement, /constraint failed/u);
+    await assertRejected(scenario, statement, /CHECK constraint failed/u);
   }
+  const everyObject = async () => (await executeSql(scenario, "SELECT type, name, tbl_name FROM sqlite_master ORDER BY type, name;"))[0].results;
+  const objectsBefore = await everyObject();
   const before = await everyRow();
   assert.deepEqual(Object.values(before).map((rows) => rows.length), [14, 4, 8, 5, 7, 7, 14]);
 
@@ -1057,8 +1059,8 @@ test("every stored row survives the seven-app migration, and the seven apps beco
   await applyMigrations(scenario);
 
   assert.deepEqual(await everyRow(), before);
-  const leftovers = await executeSql(scenario, "SELECT name FROM sqlite_master WHERE name LIKE '%\\_new\\_%' ESCAPE '\\' OR name LIKE '%backup%'; PRAGMA foreign_key_check;");
-  assert.deepEqual(leftovers.map(({ results }) => results), [[], []]);
+  assert.deepEqual(await everyObject(), objectsBefore, "表・索引・トリガーは増えも減りもしない");
+  assert.deepEqual((await executeSql(scenario, "PRAGMA foreign_key_check;"))[0].results, []);
 
   await executeSql(scenario, sevenApps.flatMap((featureId) => [...storedText(featureId), ...storedOperations(featureId)]).join(" "));
   await executeSql(scenario, insertRunSql("run-text", "text", created));
@@ -1068,7 +1070,7 @@ test("every stored row survives the seven-app migration, and the seven apps beco
     grant("text"),
     audits("text"),
   ]) {
-    await assertRejected(scenario, statement, /constraint failed/u);
+    await assertRejected(scenario, statement, /CHECK constraint failed/u);
   }
 
   await executeSql(scenario, "DELETE FROM drafts WHERE id = 'draft-otayori'; DELETE FROM organization WHERE id = 'org-1';");

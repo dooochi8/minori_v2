@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
 
+import { CORE6_FEATURE_IDS, isAiRunFeatureId } from "@minori/contracts";
+
 import {
   createAiRunHistoryRouter,
 } from "../dist/transport/ai-runs/router.js";
@@ -352,9 +354,9 @@ test("T-HISTORY-01: routerは条件をrepositoryへ渡し、他人・他園・�
   }
 });
 
-test("準備中の App の実行が保存されていても、履歴は全件にも App の絞り込みにも出す", async (t) => {
+test("実行を受け付ける App はどれも、履歴の全件にも App の絞り込みにも出す", async (t) => {
   const database = await createDatabase(t);
-  const apps = ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"];
+  const apps = CORE6_FEATURE_IDS.filter(isAiRunFeatureId);
   for (const featureId of apps) await insertRun(database, { id: `run-${featureId}`, featureId, updatedAt: "2026-10-02T03:00:00.000Z" });
   const app = createAiRunHistoryRouter({
     repository: createDurableAiRunHistoryRepository({ database }),

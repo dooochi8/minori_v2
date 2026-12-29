@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
-import { isOpsOverview } from "@minori/contracts";
+import { CORE6_FEATURE_IDS, isOpsOverview } from "@minori/contracts";
 
 import { readOrganizationUsage } from "../dist/domain/usage/read-service.js";
 import { readUsageReconciliation } from "../dist/domain/usage/reconciliation.js";
@@ -201,9 +201,9 @@ test("一時追加枠を付けると職員ごとの月の枠がその App だけ
   assert.equal(await fixture.revoke(body.quota_grants[0].id).then((response) => response.status), 409, "期限後は取り消せない");
 });
 
-test("準備中の App にも一時追加枠を付けて取り消せ、監査に残る", async (t) => {
+test("登録したどの App にも一時追加枠を付けて取り消せ、監査に残る", async (t) => {
   const fixture = await createFixture(t);
-  for (const featureId of ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"]) {
+  for (const featureId of CORE6_FEATURE_IDS) {
     const id = await grantId(await fixture.grant({ featureId }));
     assert.equal((await fixture.revoke(id)).status, 200, featureId);
     assert.deepEqual((await fixture.operatorAudits()).slice(-2).map((row) => [row.action, row.feature_id, row.quota_grant_id]), [

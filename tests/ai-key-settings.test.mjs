@@ -9,6 +9,8 @@ register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const window = installMinDom();
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { FEATURE_AI_KEY_PROVIDERS } = await import("../packages/contracts/dist/index.js");
+const { AI_APPS } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { aiKeyFailureField, aiKeyFailureKeepsEnteredKey, aiKeyFailureNeedsReload, deleteAiKey, fetchAiKeySettings, recheckAiKey, registerAiKey } = await import("../apps/client/dist/types/app/ai-keys/model.js");
 const { INITIAL_AI_KEY_CARD, reduceAiKeyCard } = await import("../apps/client/dist/types/app/ai-keys/card-state.js");
@@ -264,8 +266,12 @@ test("差し替えは、いま見えている登録を指して送り、ほか�
 test("事業者ごとの説明には、入力画面を開ける App だけを挙げ、準備中の App は挙げない", async () => {
   const card = await openCard({ settings: settingsWith({ providers: [registered("anthropic"), registered("google")] }) });
   try {
-    assert.match(card.row("Claude").textContent, /メール返信、製作レシピ、指導要録、劇脚本メーカーで使います。/u);
+    assert.match(card.row("Claude").textContent, /メール返信、.*で使います。/u);
     assert.match(card.row("Gemini").textContent, /ぬりえ、イラストで使います。/u);
+    for (const [label, provider] of [["Claude", "anthropic"], ["Gemini", "google"]]) {
+      const text = card.row(label).textContent;
+      for (const { id, name, href } of AI_APPS) assert.equal(text.includes(name), href !== null && FEATURE_AI_KEY_PROVIDERS[id] === provider, `${label} の ${name}`);
+    }
   } finally {
     card.unmount();
   }

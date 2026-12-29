@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   CORE6_FEATURE_IDS,
   CORE6_MANIFEST,
+  FEATURE_AI_KEY_PROVIDERS,
   featureAccess,
   publicFeatures,
   publishFeatures,
@@ -38,6 +39,10 @@ test("Manifestは14機能をrouteと未公開で登録する", () => {
     assert.equal(entry.outputSchema.fields.length > 0, true);
   }
   assert.deepEqual(CORE6_MANIFEST.find((entry) => entry.featureId === "mail")?.outputSchema.fields, ["subject", "body"]);
+});
+
+test("HIRANO-851で足した7機能は、どれも園のClaudeのキーで動かす", () => {
+  for (const id of ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"]) assert.equal(FEATURE_AI_KEY_PROVIDERS[id], "anthropic", id);
 });
 
 test("公開APIのavailableはManifestのrunnableだけで、内部方針は出さない", () => {

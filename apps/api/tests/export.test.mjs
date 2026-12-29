@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createMigratedLocalStorage } from './helpers/local-d1-r2.mjs';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createExportRouter } from '../dist/transport/export/router.js';
-import { CORE6_FEATURES, GEKI_FIXTURES } from '@minori/contracts';
+import { CORE6_FEATURES, CORE6_MANIFEST, GEKI_FIXTURES } from '@minori/contracts';
 
 const NOW = 1_800_000_000_000;
 const ISO_NOW = new Date(NOW).toISOString();
@@ -37,14 +37,14 @@ async function fixture(t) {
     await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES (?,?,?,'active',1,?,?)").bind(`member-${id}`, garden, id, NOW, NOW).run();
     await db.prepare('INSERT INTO session (id,expires_at,token,created_at,updated_at,user_id) VALUES (?,?,?,?,?,?)').bind(`session-${id}`, NOW + 60_000, `token-${id}`, NOW, NOW, id).run();
   }
-  const run = async (id, userId, marker) => {
-    await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a',?,'mail','run',?,'fingerprint','succeeded','settled',?,?,?)").bind(id, userId, `${id}-key`, `result-${id}`, ISO_NOW, ISO_NOW).run();
+  const run = async (id, userId, marker, featureId = 'mail') => {
+    await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a',?,?,'run',?,'fingerprint','succeeded','settled',?,?,?)").bind(id, userId, featureId, `${id}-key`, `result-${id}`, ISO_NOW, ISO_NOW).run();
     await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES (?,'garden-a',?,?,?,?,?)").bind(id, userId, `result-${id}`, draftText(`結果-${marker}`), new Date(NOW + DAY).toISOString(), ISO_NOW).run();
-    await db.prepare("INSERT INTO drafts (id,run_id,organization_id,user_id,artifact_id,feature_id,revision,last_version,text,retention_expires_at,created_at,updated_at) VALUES (?,?,'garden-a',?,?,'mail',1,0,?,?,?,?)").bind(`draft-${id}`, id, userId, `result-${id}`, draftText(`下書き-${marker}`), new Date(NOW + DAY).toISOString(), ISO_NOW, ISO_NOW).run();
+    await db.prepare("INSERT INTO drafts (id,run_id,organization_id,user_id,artifact_id,feature_id,revision,last_version,text,retention_expires_at,created_at,updated_at) VALUES (?,?,'garden-a',?,?,?,1,0,?,?,?,?)").bind(`draft-${id}`, id, userId, `result-${id}`, featureId, draftText(`下書き-${marker}`), new Date(NOW + DAY).toISOString(), ISO_NOW, ISO_NOW).run();
   };
   await run('run-author', 'author', 'AUTHOR-PRIVATE');
   await run('run-staff', 'staff', 'STAFF-PRIVATE');
-  const share = async (id, userId, visibility, marker) => db.prepare("INSERT INTO shared_artifacts (id,organization_id,author_user_id,author_member_id,feature_id,visibility,status,text,created_at,retention_expires_at) VALUES (?,'garden-a',?,?,'mail',?,'active',?,?,?)").bind(id, userId, `member-${userId}`, visibility, draftText(marker), ISO_NOW, new Date(NOW + DAY).toISOString()).run();
+  const share = async (id, userId, visibility, marker, featureId = 'mail') => db.prepare("INSERT INTO shared_artifacts (id,organization_id,author_user_id,author_member_id,feature_id,visibility,status,text,created_at,retention_expires_at) VALUES (?,'garden-a',?,?,?,?,'active',?,?,?)").bind(id, userId, `member-${userId}`, featureId, visibility, draftText(marker), ISO_NOW, new Date(NOW + DAY).toISOString()).run();
   await share('share-org', 'author', 'organization', 'SHARED-ORG');
   await share('share-admins', 'staff', 'administrators', 'SHARED-ADMINS');
   let actor = 'author';
@@ -303,21 +303,28 @@ test('T-EXPORT-01: 画像の実行は画像IDだけを入れ、未精算・失�
   assert.deepEqual(delivered.body.runs.map((item) => item.id).sort(), ['run-author', 'run-image']);
 });
 
-test('T-EXPORT-01: 準備中の App の実行が保存されていても、本人の履歴を App の名前で書き出す', async (t) => {
-  const { db, call, create, run } = await fixture(t);
-  const apps = CORE6_FEATURES.filter((feature) => ['otayori', 'denwa', 'hiyari', 'asobi', 'hattatsu', 'ehon', 'kotoba'].includes(feature.id));
-  assert.equal(apps.length, 7);
+test('T-EXPORT-01: 文章の App はどれも、結果・下書き・共有を App の名前で書き出し、まだ読み方のない App の本文も落とさない', async (t) => {
+  const { call, create, run, share, setActor } = await fixture(t);
+  const written = CORE6_MANIFEST.filter(({ uiType, imageOutput }) => uiType === 'form' && imageOutput === undefined).map(({ featureId }) => featureId);
+  const apps = CORE6_FEATURES.filter(({ id }) => written.includes(id));
   for (const { id } of apps) {
-    await run(`run-${id}`, 'author', id);
-    await db.prepare('DELETE FROM drafts WHERE run_id=?').bind(`run-${id}`).run();
-    await db.prepare('UPDATE ai_runs SET feature_id=? WHERE id=?').bind(id, `run-${id}`).run();
+    await run(`run-${id}`, 'author', `実行-${id}`, id);
+    await share(`share-${id}`, 'author', 'organization', `共有-${id}`, id);
   }
-  const json = await call(`/exports/${(await create('own_history', 'json', 'seven-json-key-00001')).body.id}`);
+  const ids = [...apps.map(({ id }) => id), 'mail'].sort();
+  const json = await call(`/exports/${(await create('own_history', 'json', 'every-json-key-00001')).body.id}`);
   assert.equal(json.status, 200, json.raw);
-  assert.deepEqual(json.body.runs.map((item) => item.feature_id).sort(), ['mail', ...apps.map(({ id }) => id)].sort());
-  const markdown = await call(`/exports/${(await create('own_history', 'markdown', 'seven-md-key-0000001')).body.id}`);
+  for (const section of ['runs', 'drafts', 'shares']) assert.deepEqual(json.body[section].map((item) => item.feature_id).sort(), ids, section);
+  const markdown = await call(`/exports/${(await create('own_history', 'markdown', 'every-md-key-0000001')).body.id}`);
   assert.equal(markdown.status, 200, markdown.raw);
-  for (const { name } of apps) assert.ok(markdown.body.includes(`### ${name}・`), name);
+  for (const { id, name } of apps) {
+    assert.ok(markdown.body.split(`### ${name}・`).length > 3, `${name} は実行・下書き・共有の3か所に出る`);
+    for (const marker of [`結果-実行-${id}`, `下書き-実行-${id}`, `共有-${id}`]) assert.ok(markdown.body.includes(marker), marker);
+  }
+  setActor('owner');
+  const garden = await call(`/exports/${(await create('organization_management', 'json', 'every-org-key-000001')).body.id}`);
+  assert.equal(garden.status, 200, garden.raw);
+  assert.deepEqual(garden.body.shared_artifacts.map((item) => item.feature_id).sort(), [...ids, 'mail'].sort());
 });
 
 test('T-EXPORT-01: 行数の上限を超える書き出しも 409 にする', async (t) => {

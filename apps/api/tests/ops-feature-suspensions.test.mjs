@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
-import { isOpsOverview } from "@minori/contracts";
+import { CORE6_FEATURE_IDS, isAiRunFeatureId, isOpsOverview } from "@minori/contracts";
 
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { listUserOrganizations } from "../dist/domain/tenancy/organization-service.js";
@@ -16,6 +16,7 @@ const NOW = Date.UTC(2026, 11, 15, 3, 0, 0);
 const HOUR = 3_600_000;
 const MIGRATION_DIRECTORY = new URL("../../../packages/db/drizzle/", import.meta.url);
 const REASON = "AI App の障害のため一時停止";
+const CONFIGURED_FEATURE_IDS = ["mail", "youroku"];
 
 async function applyMigrations(database) {
   for (const name of (await readdir(MIGRATION_DIRECTORY)).filter((value) => value.endsWith(".sql")).sort()) {
@@ -103,7 +104,7 @@ async function createFixture(t) {
       const userId = incoming.headers.get("x-test-user");
       return { sessionId: `session-${userId}`, userId };
     },
-    serverConfig: { features: { mail: featureConfig(), youroku: featureConfig() } },
+    serverConfig: { features: Object.fromEntries(CONFIGURED_FEATURE_IDS.map((id) => [id, featureConfig()])) },
   });
   let keySequence = 0;
   return {
@@ -207,17 +208,17 @@ function providerCost() {
   };
 }
 
-test("準備中の App も止めて戻せて監査に残り、受付は止めていなくても枠を使わず拒む", async (t) => {
+test("登録したどの App も止めて戻せて監査に残り、実行できる設定のない App の受付は枠を使わず拒む", async (t) => {
   const fixture = await createFixture(t);
-  const apps = ["otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "kotoba"];
+  const apps = [...CORE6_FEATURE_IDS];
   for (const featureId of apps) assert.equal((await fixture.change("suspend", { featureId })).status, 200, featureId);
-  assert.equal(await fixture.suspensionCount(), 7);
+  assert.equal(await fixture.suspensionCount(), apps.length);
   const garden = (await fixture.overview()).organizations.find((organization) => organization.id === "garden-a");
   assert.deepEqual(garden.feature_suspensions.map((entry) => entry.feature_id).sort(), [...apps].sort());
   for (const featureId of apps) assert.equal((await fixture.change("resume", { featureId })).status, 200, featureId);
   assert.equal(await fixture.suspensionCount(), 0);
-  assert.deepEqual((await fixture.operatorAudits()).filter((row) => row.feature_id !== null).map((row) => row.feature_id), ["suspend", "resume"].flatMap(() => apps));
-  for (const featureId of apps) {
+  assert.deepEqual((await fixture.operatorAudits()).filter((row) => row.feature_id !== null).map((row) => [row.action, row.feature_id]), ["suspend", "resume"].flatMap((change) => apps.map((id) => [`ops.organization_feature.${change}`, id])));
+  for (const featureId of apps.filter((id) => isAiRunFeatureId(id) && !CONFIGURED_FEATURE_IDS.includes(id))) {
     const response = await fixture.accept({ featureId });
     assert.equal(response.status, 503, featureId);
     assert.equal((await response.json()).code, "AI_UNAVAILABLE");
