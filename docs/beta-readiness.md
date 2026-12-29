@@ -60,7 +60,7 @@
 
 | ID | 確認すること | 根拠 | 状態 | 証跡・追跡先 | 誰 |
 |---|---|---|---|---|---|
-| BR-40 | 利用規約・プライバシーポリシーが「仮の文書」でなく、施行日と版を上げて全員に一度だけ再同意してもらう | 07「外部依存の入力台帳」の規約・プライバシー・問い合わせ | 未 | HIRANO-656（本文は [PR #433](https://github.com/dooochi8/minori_v2/pull/433) で載せた。要確認・要記入と専門家の確認が残り） | 本人 |
+| BR-40 | 利用規約・プライバシーポリシーが「仮の文書」でなく、施行日と版を上げて全員に一度だけ再同意してもらう | 07「外部依存の入力台帳」の規約・プライバシー・問い合わせ | 未 | HIRANO-656（本文は [PR #433](https://github.com/dooochi8/minori_v2/pull/433) で載せた。要確認・要記入と専門家の確認が残り）、HIRANO-815（園が AI 事業者と契約する前提の文面） | 本人 |
 | BR-41 | ログインなしで開けるサポートのページ（`/support`）と、ログイン・登録・設定からの導線 | 07「外部依存の入力台帳」の問い合わせ、07「ベータ・復旧・サポート」 | 済 | [PR #464](https://github.com/dooochi8/minori_v2/pull/464)、`tests/support-page.test.mjs` | 自動 |
 | BR-42 | アプリ内でアカウント削除を依頼・取消できる（共有物も30日後に消す、CR-022） | 07「申請前チェック」の削除、REL-BLOCK-01 | 済 | [PR #430](https://github.com/dooochi8/minori_v2/pull/430)、`apps/api/tests/account-deletion.test.mjs` | 自動 |
 | BR-43 | ただ一人の園長も園を閉じてアカウントを削除できる | 07「申請前チェック」の削除 | 未 | HIRANO-739 | inner |
@@ -173,7 +173,12 @@
 
 ### BR-40
 
-1. HIRANO-656 に残っている【要確認】【要記入】を Notion の下書きで埋め、専門家の確認を受ける。
+1. HIRANO-656 に残っている【要確認】【要記入】を Notion の下書きで埋め、専門家の確認を受ける。園が AI 事業者と契約する形（HIRANO-815）では、次も確かめてもらう。
+   - 園が契約した事業者へ運営者が入力を送るとき、個人情報の委託・第三者提供・外国の事業者への提供のどれに当たるか。園と運営者のどちらが何を説明し、同意を取るか。
+   - 預かった API キーが漏れて園に料金がかかったとき、運営者の責任の上限（規約第16条の1万円）で足りるか。
+   - 園の見積もりの額と実際の請求額が違ったときの扱い（規約第10条）。
+   - 園が自分のキーを運営者に預けて使わせることが、Anthropic と Google の利用規約で認められるか（規約第11条は、園に事業者の規約を守るよう求めている）。両社の規約はまだ確かめていない。
+   - 園と運営者の間に、規約とは別の契約（個人情報の取り扱いの委託など）が要るか。
 2. 施行日（外部ベータの開始日）を決め、利用規約とプライバシーポリシーの版を上げる作業を作業スレッドに頼む。
 3. 本番で一度ログインし、再同意の画面が1回だけ出ることを見る。
 
@@ -200,14 +205,15 @@
 
 ### BR-63
 
-1. HIRANO-769・HIRANO-610・HIRANO-656・HIRANO-625 と 4章が済んでから、[TestFlight の外部配布](testflight-external.md)の「Build の種別」どおり Release 構成で Archive し、Distribute App → App Store Connect で upload する。
-2. App Store Connect の TestFlight タブで処理済みになり、輸出コンプライアンスの質問が出ないことを見る。
-3. build 番号を HIRANO-732 に書き、`ios-<版>-<build番号>` のタグを [リリースとロールバック](release.md)の手順で打つ。
+1. iPhone・iPad のアプリに API キーの登録欄が出ない（HIRANO-831）build にする。理由は[TestFlight の外部配布](testflight-external.md)の「アプリ内の API キーの登録と審査の決まり」。
+2. HIRANO-769・HIRANO-610・HIRANO-656・HIRANO-625 と 4章が済んでから、[TestFlight の外部配布](testflight-external.md)の「Build の種別」どおり Release 構成で Archive し、Distribute App → App Store Connect で upload する。
+3. App Store Connect の TestFlight タブで処理済みになり、輸出コンプライアンスの質問が出ないことを見る。
+4. build 番号を HIRANO-732 に書き、`ios-<版>-<build番号>` のタグを [リリースとロールバック](release.md)の手順で打つ。
 
 ### BR-64
 
-1. HIRANO-625 の後に行う（手順4の招待メールは、それまで職員用のアドレスに届かない）。
-2. [TestFlight の外部配布](testflight-external.md)の「審査用のデモ環境を作る」手順1〜7を本番で行う。
+1. HIRANO-625（それまで手順4の招待メールが職員用のアドレスに届かない）、[リリースとロールバック](release.md)の「園の API キーの登録を開く」、HIRANO-610（それまで手順6のキーを登録できず、手順7の成果物も作れない）の後に行う。
+2. [TestFlight の外部配布](testflight-external.md)の「審査用のデモ環境を作る」手順1〜8を本番で行う。
 3. パスワードは App Store Connect にだけ入れ、作ったことを HIRANO-732 に書く。
 
 ### BR-65
