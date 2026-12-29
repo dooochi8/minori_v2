@@ -12,7 +12,7 @@ const { renderToStaticMarkup } = clientRequire("react-dom/server");
 
 function render(...readings) {
   const now = () => readings.length > 1 ? readings.shift() : readings[0];
-  return renderToStaticMarkup(createElement(GenerationProgress, { label: "下書きを作っています", now }));
+  return renderToStaticMarkup(createElement(GenerationProgress, { making: "text", now }));
 }
 
 function elapsed(markup) {

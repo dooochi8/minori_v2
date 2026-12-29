@@ -1,14 +1,16 @@
 import { JellyCheckpoint, JellyEdit, JellyImage, JellyShare, type JellyHandle, type JellyIcon } from "madeofjelly";
 import { useRef, type ReactNode } from "react";
 
-import { JELLY_ICON_PROPS } from "./jelly-icon.js";
+import { BUTTON_ICON_PROPS } from "./jelly-icon.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 
-type PressIconName = "write" | "draw" | "keep" | "share";
+export type GenerationIconName = "write" | "draw";
+type PressIconName = GenerationIconName | "keep" | "share";
+
+export const GENERATION_ICONS: Readonly<Record<GenerationIconName, JellyIcon>> = { write: JellyEdit, draw: JellyImage };
 
 const PRESS_ICONS: Readonly<Record<PressIconName, JellyIcon>> = {
-  write: JellyEdit,
-  draw: JellyImage,
+  ...GENERATION_ICONS,
   keep: JellyCheckpoint,
   share: JellyShare,
 };
@@ -26,7 +28,7 @@ export function JellyLabel({ icon, children }: { readonly icon: PressIconName; r
   const Icon = PRESS_ICONS[icon];
   return (
     <span className="jelly-row" ref={label}>
-      <Icon {...JELLY_ICON_PROPS} ref={handle} trigger="click" />
+      <Icon {...BUTTON_ICON_PROPS} ref={handle} trigger="click" />
       <span>{children}</span>
     </span>
   );

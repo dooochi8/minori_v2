@@ -29,7 +29,7 @@ function shownHeadings(container) {
   return settingsCards(container).map(headingOf);
 }
 
-test("設定画面のカードは見出しから始まり、飾りの印を持たない", async () => {
+test("設定画面のカードは見出しから始まり、飾りの印は表示テーマの3つの絵だけ", async () => {
   const screen = await renderSignedInRoute(Settings, "/settings", OWNER_GARDENS,
     (container) => CARD_HEADINGS.every((heading) => shownHeadings(container).includes(heading)));
   try {
@@ -41,8 +41,8 @@ test("設定画面のカードは見出しから始まり、飾りの印を持�
     });
     assert.deepEqual(leading.filter(({ card, firstHolds }) => card !== firstHolds), []);
     const hidden = cards.flatMap((card) => findAll(card, (node) => node.getAttribute("aria-hidden") === "true"))
-      .map((node) => node.textContent.trim());
-    assert.deepEqual(hidden, []);
+      .map((node) => node.closest(".theme-option")?.querySelector("input").value ?? "表示テーマの外");
+    assert.deepEqual(hidden, ["light", "dark", "system"]);
   } finally {
     screen.unmount();
   }

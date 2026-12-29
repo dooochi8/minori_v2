@@ -14,10 +14,10 @@
   height: 100%;
 }
 
-.jelly-icon [fill^="#"] {
+.jelly-icon--ink [fill^="#"] {
   fill: currentcolor;
 }
 
-.jelly-icon [stroke^="#"] {
+.jelly-icon--ink [stroke^="#"] {
   stroke: currentcolor;
 }

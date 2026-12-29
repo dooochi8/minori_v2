@@ -343,7 +343,7 @@ export default function Register() {
               園への参加やAI機能は利用できません。
             </p>
             <div className="security-note">
-              <CheckMark className="security-note__check" drawn={false} />
+              <CheckMark className="security-note__check" />
               <p>
                 パスワードは{REGISTRATION_LIMITS.passwordMinLength}文字以上。登録直後にログイン状態にはなりません。
               </p>

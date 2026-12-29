@@ -277,9 +277,13 @@ class DocumentNode extends NodeBase {
     return byId(this.documentElement, id) ?? null;
   }
 
+  querySelectorAll(selector) {
+    return this.documentElement.querySelectorAll(selector);
+  }
+
   querySelector(selector) {
     const headChild = /^head > ([a-z]+)$/u.exec(selector);
-    if (!headChild) throw new Error(`min-dom は ${selector} を扱えない`);
+    if (!headChild) return this.documentElement.querySelector(selector);
     return this.head.childNodes.find((node) => node.nodeName === headChild[1].toUpperCase()) ?? null;
   }
 

@@ -19,7 +19,7 @@
 | S13 | Amazon SES: Request production access | 検証済み送信元・Sandbox制限。SES採用の確定ではない | `https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html` |
 | S14 | Capacitor 8.5.2: `server.url`（cli/src/declarations.ts） | live-reload用で本番用途を想定しない旨。ADR-050の暫定採用で外部Web読込のCookie構成を軸にしない根拠 | `https://github.com/ionic-team/capacitor/blob/8.5.2/cli/src/declarations.ts` |
 
-S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、作業環境から公式ページを開けず、検索結果の引用と二次情報だけで確かめた。実装の前に公式ページを読み直す。S22〜S24 は HIRANO-813 のために 2026-12-28 に確認した。
+S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、作業環境から公式ページを開けず、検索結果の引用と二次情報だけで確かめた。実装の前に公式ページを読み直す。S22〜S24 は HIRANO-813 のために 2026-12-28 に確認した。S25 は HIRANO-850 のために 2026-12-29 に確認した。
 
 | ID | 一次資料 | 本書が参照する範囲 | URL |
 |---|---|---|---|
@@ -33,6 +33,7 @@ S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、�
 | S22 | Claude API: Create a Message | 要求と応答の形、終了理由、`error_code` の一覧（契約の上限の `contract_spend_limit_reached`） | `https://platform.claude.com/docs/en/api/messages/create` |
 | S23 | Claude API: Pricing | モデルごとの単価、推論の場所を選んだときの割増 | `https://platform.claude.com/docs/en/about-claude/pricing` |
 | S24 | Claude API: Structured outputs | 出力の形に使える指定 | `https://platform.claude.com/docs/en/build-with-claude/structured-outputs` |
+| S25 | Claude API: Web search tool | ウェブ検索の料金（1,000回10ドルと、検索で増えるトークンの分。失敗した検索は請求されない）、組織の管理者が検索を無効にできること | `https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool` |
 
 ## 内部資料
 

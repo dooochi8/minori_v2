@@ -133,6 +133,26 @@ CR-027 の続き（2026-12-28、HIRANO-831）：理由は、App Review Guideline
 
 2026-12-09：HIRANO-393。本人がiOS認証の暫定方針としてKeychain＋Native HTTP Bridgeを選んだ。ADR-050へ「暫定採用・実機未検証」として理由、暫定方式の形、参照するライブラリ版（Better Auth 1.7.5、Capacitor 8.5.2）、残存リスク、本採用までに残るものを書いた。02のREADMEの状態・iOS transport・Fallbackの文、v0.7 READMEの現状表、06のiOS方式の文、ADR-052のSSE transportの文を合わせ、10へS14（Capacitor `server.url`）を足した。3方式の同一条件による実機比較は未了で、前提のHIRANO-389（実機起動）とHIRANO-383（固定URL）は同日に成立したが、認証は試していない。固定URL上の登録→メール確認→ログインはHIRANO-387（メール配送）待ち。HIRANO-393の完了条件は満たしていない。v0.6、04の契約、アプリケーションコードは変えない。試験は未実施。
 
+2026-12-29：HIRANO-837。2026-12-28 22:59 JST に本人（平野紀仁）が決めた最初のリリースの範囲（HIRANO-835）を写した。理由は、本人が9つのApp（denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited）を必須にしたこと。「必須」を「最初のリリースに含める」と読んで本人に伝え、23:02 JST に「OK」の返事をもらった。最初のリリースは mail、seisaku、nurie、illust、youroku、geki と合わせて15、後続の候補は mental、harassment、skillup、keihi、text、mendan の6つになった。
+
+HIRANO-837の前の決定との関係：HIRANO-593（2026-12-07）の「最初のリリースは6つ、minori AI は次のリリース、残り8つも最初のリリースの後にこの順で着手」を置き換える。HIRANO-593のうち対応端末（REQ-PLAT-01）と、illustの出し方が要検討であることは変えない。HIRANO-477（2026-10-16）の「直近はやらない」もこれで終わる。Core 6は2026-12-07に決めた6つの名前として残し、範囲を指していた所は「最初のリリース」に言い換えた。dify-inventoryのPhase列は、2026-12-07からは unlimited が「次のリリース」、denwa、otayori、hiyari、kotoba、asobi が2、hattatsu、ehon、manual が3で、それ以前は unlimited が1、geki が2だった。
+
+HIRANO-837の影響：01のREQ-APP-02、REQ-APP-04の主語、REQ-LATER-01、REQ-AI-05の注記。11と requirements-index.json の REQ-APP-02・REQ-LATER-01、11のREQ-RAG-01とT-FEATの注記。07の完了範囲・G2・G4・ベータ・申請前チェック。08の「最初のリリースの受入」と除外の注記。05のREADME・core6・dify-inventory・evaluation-rubric。00。ADR-053、03、06の呼び名と注記。v0.7のREADME、`docs/requirements/README.md`、`docs/beta-readiness.md`（G2の説明とBR-48）。
+
+HIRANO-837で変えないもの：Phase 0の26件の判定条件と除外、G1の後にCore 6へ着手する決まり、REQ-RAG-01、園マニュアルAIをPhase 0合格前に広げない決まり、発達・メンタル・法律系の機能に公開前の検証を足す決まり、Core 6の評価の件数、データ・プライバシーの決まり、04の契約、v0.6、アプリケーションコード。`scripts/core6-eval` の対象も6機能のままで、説明の「最初のリリース」は増やした9つの件数が決まったときに直す。
+
+HIRANO-837の時点で未定のもの：増やした9つの評価の件数と費用（見積もりと本人の OK のあとに決める）、発達特性サポートを公開前に誰がどう検証するか、後続の候補6つの着手順。増やした9つの入力・出力・安全の決まり、使うキーと事業者、試験は、HIRANO-850（7つ）、HIRANO-871（unlimited）、HIRANO-884（manual）で書く。試験は未実施。
+
+2026-12-29：HIRANO-850。2026-12-28 23:55 JST に本人（平野紀仁）がカードで決めた3つを写した。(1) otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba を、案の入力と出力のフォーム型で作る。旧minoriの使い方（denwaはフォームとチャット、ほかの6つはチャット）から変えることと、04のfeatureの一覧に7つのidを足すことを含む。理由は、編集・保存・共有がいまある仕組みで動き、チャットの返事は今の決まり（D-9-2）では保存も共有もできないこと。(2) hattatsu は、名前と診断名を入れないよう案内し、送る前に確認を出し、共有は園長と管理者だけにする。(3) ehon の本が実在するかは、Claudeのウェブ検索で確かめる。選ばなかった案は00の HIRANO-850 の表に書いた。
+
+HIRANO-850の影響：core6の表の7行と「増やした7つの決まり」、11の T-FEAT-08〜14、01の REQ-APP-01・REQ-CONTENT-03・REQ-AI-03・REQ-AI-05、05のREADMEの検索と Provider の割り当て、06の送信前の確認と作成画面の免責文、00の D-9-2 と HIRANO-850 の表、10の S25、v0.7のREADME。D-9-2の共有と編集の対象（フォーム型）に7つが入る。費用は、7つのAIの料金と ehon の検索の料金（1,000回10ドルと、検索で増えるトークンの分。10の S25）が、園のClaudeの契約に請求される。プライバシーは、hattatsu で要配慮個人情報に当たることがある入力を扱う。ehon では、入力から作った検索の言葉が検索に使われる。検索の言葉がどこへ渡るかと、06の送り先の説明で足りるかは、HIRANO-642 で確かめる。
+
+HIRANO-850で決まっていないこと：core6の「増やした7つの決まり」の末尾に書いた。
+
+HIRANO-850の04：feature の enum（listConversations、listRuns、createFormRun、Draft、ホームのお気に入りの入力と応答）に7つのidを足した。形は変えていない。hattatsu の共有を owner・admin 限定にすることは、共有の visibility に administrators がもうあるので、形を変えずに書ける。7つのidは、実装の機能一覧（`apps/api/src/domain/ai/feature.ts` の AI_FEATURE_IDS、`packages/contracts/src/features.ts` の CORE6_FEATURES）に入るまで受け付けない。今の実装では listRuns、createFormRun、お気に入りの保存が400を返す。登録と、DBのfeature_idのCHECKは HIRANO-851、各Appは HIRANO-838〜844 で合わせる。
+
+HIRANO-850で変えないもの：アプリケーションコード、migration、v0.6、Phase 0の判定条件、評価の件数と費用（未定のまま）、`scripts/core6-eval` の対象、unlimited と manual の仕様（HIRANO-871・884）。hattatsu を公開前に誰がどう検証するかも未定のまま。T-FEAT-08〜14の試験は未実施。
+
 ## v0.6（2026-09-21）
 
 日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。

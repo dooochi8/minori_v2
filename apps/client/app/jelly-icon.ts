@@ -1,3 +1,9 @@
 import "./jelly-icon.css";
 
-export const JELLY_ICON_PROPS = { className: "jelly-icon", size: 18, cutout: true, style: { width: "1.125rem", height: "1.125rem" } } as const;
+export type JellySize = `${number}${"rem" | "em"}`;
+
+export function jellyIconProps(size: JellySize, paint: "ink" | "own" = "ink") {
+  return { className: paint === "ink" ? "jelly-icon jelly-icon--ink" : "jelly-icon", cutout: true, style: { width: size, height: size } } as const;
+}
+
+export const BUTTON_ICON_PROPS = jellyIconProps("1.125rem");
