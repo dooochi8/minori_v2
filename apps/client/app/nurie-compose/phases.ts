@@ -1,6 +1,6 @@
-import { parseNurieInput, type NurieInputField } from "@minori/contracts";
+import { NURIE_TEXT_MAX_LENGTH, parseNurieInput, type NurieInputField } from "@minori/contracts";
 
-import { editedComposeCheck, type ComposeCheckState } from "../compose-check.js";
+import { editedComposeCheck, overLengthMessage, type ComposeCheckState } from "../compose-check.js";
 
 export interface NurieCheckDraft {
   readonly theme: string;
@@ -19,10 +19,10 @@ export function createNurieCheckState(): NurieCheckState {
   return { phase: "input", error: null };
 }
 
-function fieldMessage(field: NurieInputField): string {
+function fieldMessage(field: NurieInputField, draft: NurieCheckDraft): string {
   switch (field) {
     case "theme":
-      return "テーマを入力してください。";
+      return overLengthMessage("テーマ", draft.theme, NURIE_TEXT_MAX_LENGTH) ?? "テーマを入力してください。";
     case "target_age":
       return "対象年齢を選んでください。";
     default:
@@ -42,7 +42,7 @@ export function reduceNurieCheck(state: NurieCheckState, action: NurieCheckActio
       theme: action.draft.theme,
       target_age: action.draft.targetAge,
     });
-    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;

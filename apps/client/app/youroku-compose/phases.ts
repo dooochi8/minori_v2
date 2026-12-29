@@ -1,6 +1,6 @@
 import { YOUROKU_TEXT_MAX_LENGTH, parseYourokuInput, type YourokuInputField } from "@minori/contracts";
 
-import type { ComposeCheckState } from "../compose-check.js";
+import { overLengthMessage, type ComposeCheckState } from "../compose-check.js";
 import { reduceTextInputCheck, type TextInputCheckAction } from "../text-generation/input-check.js";
 
 export interface YourokuCheckDraft {
@@ -18,11 +18,9 @@ function fieldMessage(field: YourokuInputField, draft: YourokuCheckDraft): strin
     case "grade":
       return "学年を選んでください。";
     case "episode":
-      return [...draft.episode].length > YOUROKU_TEXT_MAX_LENGTH
-        ? `今年のエピソードは${YOUROKU_TEXT_MAX_LENGTH}文字までです。`
-        : "今年のエピソードを入力してください。";
+      return overLengthMessage("今年のエピソード", draft.episode, YOUROKU_TEXT_MAX_LENGTH) ?? "今年のエピソードを入力してください。";
     case "prior_record":
-      return `前年度記録は${YOUROKU_TEXT_MAX_LENGTH}文字までです。`;
+      return overLengthMessage("前年度記録", draft.priorRecord, YOUROKU_TEXT_MAX_LENGTH) ?? "入力内容を確認してください。";
     default:
       return "入力内容を確認してください。";
   }

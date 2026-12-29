@@ -44,7 +44,7 @@ test("空の材料では個人情報の確認へ進まず、項目ごとの案�
     draft: { ...ready, originalEmail: "あ".repeat(MAIL_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.deepEqual(state.error, { field: "original_email", message: "受信したメールを入力してください。" });
+  assert.deepEqual(state.error, { field: "original_email", message: `受信したメールは${MAIL_TEXT_MAX_LENGTH}文字までです。` });
 });
 
 test("確認は生成可能な段階へ進むが、それ自体で生成しない", () => {

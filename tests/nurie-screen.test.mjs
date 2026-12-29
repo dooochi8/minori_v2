@@ -36,7 +36,7 @@ test("空の題材では個人情報の確認へ進まず、項目ごとの案�
     draft: { ...ready, theme: "あ".repeat(NURIE_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.deepEqual(state.error, { field: "theme", message: "テーマを入力してください。" });
+  assert.deepEqual(state.error, { field: "theme", message: `テーマは${NURIE_TEXT_MAX_LENGTH}文字までです。` });
 });
 
 test("個人情報の確認は明示操作でのみ生成準備へ進む", () => {

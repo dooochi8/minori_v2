@@ -20,12 +20,12 @@ const { default: Youroku } = await import("../../apps/client/dist/types/app/rout
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
 const { TextFieldComposeForm } = await import("../../apps/client/dist/types/app/text-generation/compose-form.js");
 
-const field = (label, overrides = {}) => ({ label, placeholder: `例：${label}`, required: true, multiline: false, errorMessage: `${label}を入力してください。`, ...overrides });
+const field = (label, overrides = {}) => ({ label, placeholder: `例：${label}`, required: true, multiline: false, maxLength: contracts.YOUROKU_TEXT_MAX_LENGTH, errorMessage: `${label}を入力してください。`, ...overrides });
 const phrasing = {
   featureId: "youroku",
-  inputs: { episode: field("言い換えたい言葉", { multiline: true }), prior_record: field("対象の年齢", { required: false }) },
-  toRequest: (values) => values.episode.trim() === ""
-    ? { kind: "rejected", field: "episode" }
+  inputs: { episode: field("言い換えたい言葉", { multiline: true }), prior_record: field("対象の年齢", { required: false, maxLength: 20 }) },
+  toRequest: (values) => values.episode.trim() === "" ? { kind: "rejected", field: "episode" }
+    : [...values.prior_record].length > 20 ? { kind: "rejected", field: "prior_record" }
     : { kind: "accepted", input: { episode: values.episode, ...(values.prior_record === "" ? {} : { prior_record: values.prior_record }) } },
   parseOutput: contracts.parseYourokuOutput,
   outputMaxLength: contracts.YOUROKU_TEXT_MAX_LENGTH,

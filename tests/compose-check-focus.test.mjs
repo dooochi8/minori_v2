@@ -10,6 +10,7 @@ installMinDom();
 document.oninput = null;
 const { act } = await import("../apps/client/node_modules/react/index.js");
 const { renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { OPENABLE_APPS } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const ROUTES = {
   geki: (await import("../apps/client/dist/types/app/routes/geki.js")).default,
   seisaku: (await import("../apps/client/dist/types/app/routes/seisaku.js")).default,
@@ -48,26 +49,51 @@ const SCREENS = {
   geki: {
     fields: { "geki-grade": "年長（5歳児）", "geki-children-count": "12", "geki-script-length": "5分程度", "geki-theme": "森のどうぶつのおまつり" },
     firstField: "geki-grade", emptied: "geki-theme", confirmed: "geki-confirmed-title",
+    tooLong: {
+      "geki-theme": "物語のテーマを1〜4096文字で入力してください。",
+      "geki-cast-request": "配役の希望は4096文字以内で入力してください。",
+      "geki-notes": "補足は4096文字以内で入力してください。",
+    },
+    numbers: ["geki-children-count"],
   },
   seisaku: {
     fields: { "seisaku-source-materials": "落ち葉、画用紙", "seisaku-target-age": "3〜4歳", "seisaku-season": "秋" },
     firstField: "seisaku-source-materials", emptied: "seisaku-season", confirmed: "seisaku-confirmed-title",
+    tooLong: {
+      "seisaku-source-materials": "素材は4096文字までです。",
+      "seisaku-target-age": "対象年齢は4096文字までです。",
+      "seisaku-season": "季節は4096文字までです。",
+    },
   },
   youroku: {
     fields: { "youroku-grade": "年中", "youroku-episode": "積み木で長い道を作った。", "youroku-prior-record": "去年は一人で積んでいた。" },
     firstField: "youroku-grade", emptied: "youroku-episode", confirmed: "youroku-unpublished-title",
+    tooLong: {
+      "youroku-episode": "今年のエピソードは4096文字までです。",
+      "youroku-prior-record": "前年度記録は4096文字までです。",
+    },
   },
   nurie: {
     fields: { "nurie-theme": "ぞう", "nurie-target-age": "3〜4歳" },
     firstField: "nurie-theme", emptied: "nurie-target-age", confirmed: "nurie-confirmed-title", confirmedHasBack: false,
+    tooLong: { "nurie-theme": "テーマは4096文字までです。" },
   },
   mail: {
     fields: { "mail-original-email": "来週の遠足の持ち物を教えてください。", "mail-reply-points": "水筒とお弁当" },
     firstField: "mail-original-email", emptied: "mail-reply-points", confirmed: "mail-unpublished-title",
+    tooLong: {
+      "mail-original-email": "受信したメールは4096文字までです。",
+      "mail-reply-points": "返信で伝える要点は4096文字までです。",
+    },
   },
   illust: {
     fields: { "illust-content": "園庭の大きな木", "illust-style": "やわらかい水彩" },
     firstField: "illust-content", emptied: "illust-style", confirmed: "illust-confirmed-title",
+    tooLong: {
+      "illust-content": "内容は4096文字までです。",
+      "illust-style": "画風は4096文字までです。",
+    },
+    cutByBrowser: ["illust-content", "illust-style"],
   },
 };
 
@@ -101,7 +127,47 @@ async function openScreen(screen) {
   return view;
 }
 
+const TEXT_LIMIT = 4096;
+
+function freeTextIds(container, screen) {
+  const [card] = findAll(container, (node) => node.getAttribute("aria-labelledby") === `${screen}-input-title`);
+  return findAll(card, (node) => node.tagName === "TEXTAREA" || node.tagName === "INPUT").map((node) => node.getAttribute("id"));
+}
+
+function alerts(container) {
+  return findAll(container, (node) => node.getAttribute("role") === "alert").map((node) => node.textContent);
+}
+
+test("ホームから開ける App の作成画面を、すべてこの試験で確かめる", () => {
+  assert.deepEqual(OPENABLE_APPS.map(({ id }) => id).sort(), Object.keys(SCREENS).sort());
+});
+
 for (const [screen, spec] of Object.entries(SCREENS)) {
+  test(`${screen}：文字の欄は上限ちょうどなら進み、1文字超えると上限を伝えてその欄へ移り、入力を残す`, async () => {
+    const view = await openScreen(screen);
+    try {
+      assert.deepEqual(freeTextIds(view.container, screen).sort(), [...Object.keys(spec.tooLong), ...spec.numbers ?? []].sort(), `${screen}: 上限の文を確かめていない文字の欄がある`);
+      const cutByBrowser = Object.keys(spec.tooLong).filter((id) => byId(view.container, id).getAttribute("maxLength") !== null);
+      assert.deepEqual(cutByBrowser, spec.cutByBrowser ?? [], `${screen}: maxLength を付けた欄は、超えた分をブラウザが黙って切り、上限の文が出ない`);
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
+      for (const [id, message] of Object.entries(spec.tooLong)) {
+        const tooLong = "👍".repeat(TEXT_LIMIT + 1);
+        await fill(byId(view.container, id), tooLong);
+        await click(buttonsNamed(view.container, "確認へ進む")[0]);
+        assert.deepEqual(alerts(view.container), [message]);
+        assert.equal(focusedId(), id);
+        assert.equal(byId(view.container, id).value === tooLong, true, `${id}: 入力した内容が消えた`);
+
+        await fill(byId(view.container, id), "👍".repeat(TEXT_LIMIT));
+        await click(buttonsNamed(view.container, "確認へ進む")[0]);
+        assert.equal(focusedId(), `${screen}-privacy-title`, `${id}: 上限ちょうどで進めない`);
+        await click(buttonsNamed(view.container, "入力に戻る")[0]);
+      }
+    } finally {
+      view.unmount();
+    }
+  });
+
   test(`${screen}：確認へ進むと「個人情報の確認」の見出しへ、確認すると確認済みの見出しへ、戻ると最初の入力欄へフォーカスが移る`, async () => {
     const view = await openScreen(screen);
     try {

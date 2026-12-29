@@ -136,6 +136,25 @@ for (const [name, app] of Object.entries(APPS)) {
   withScreen("生成前の編集のコピーは、結果どおりの案内を出す", ({ container }) => copyOutcomes(container, app.manual));
 }
 
+test("任意の項目が長すぎるときも、定義に文を書かずに、項目名とその項目の上限を伝える", async () => {
+  const app = APPS["別の定義（任意の項目あり）"];
+  const { container, unmount } = await open(app);
+  const checked = async (value) => {
+    await type(byId(container, "youroku-prior-record"), value);
+    await press(button(container, "確認へ進む"));
+    return messages(container, "alert");
+  };
+  try {
+    for (const [id, value] of Object.entries(app.inputs)) await type(byId(container, id), value);
+    assert.deepEqual(await checked("👍".repeat(21)), ["対象の年齢は20文字までです。"]);
+    assert.equal(document.activeElement.getAttribute("id"), "youroku-prior-record");
+    assert.deepEqual(await checked("👍".repeat(20)), []);
+    assert.equal(byId(container, "youroku-privacy-title") === undefined, false);
+  } finally {
+    unmount();
+  }
+});
+
 test("指導要録：生成前の編集のコピーは、結果どおりの案内を出す", async () => {
   const view = await open(YOUROKU);
   try { await copyOutcomes(view.container, { id: "youroku-cautions", label: "注意点" }); } finally { view.unmount(); }
