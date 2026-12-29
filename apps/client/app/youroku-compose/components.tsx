@@ -7,6 +7,7 @@ import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuI
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
+import { JellyLabel } from "../jelly-label.js";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
@@ -403,7 +404,7 @@ export function YourokuComposeForm({
             {check.phase !== "input" ? <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>入力に戻る</button> : null}
           </div>
           <button className="compose-generate form-primary-button" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
-            {generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}
+            <JellyLabel icon="write">{generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}</JellyLabel>
           </button>
         </section>
       </form>

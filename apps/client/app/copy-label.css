@@ -6,13 +6,13 @@
 
 .copy-label__idle,
 .copy-label__done {
+  display: inline-flex;
   grid-area: 1 / 1;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .copy-label__done {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
   opacity: 0;
 }
 
@@ -22,11 +22,4 @@
 
 .copy-label[data-copied] .copy-label__done {
   opacity: 1;
-}
-
-.copy-label__mark {
-  width: 1em;
-  height: 1em;
-  flex: none;
-  stroke-width: 2.4;
 }

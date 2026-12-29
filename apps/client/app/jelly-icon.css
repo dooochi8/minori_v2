@@ -1,0 +1,11 @@
+.jelly-icon {
+  pointer-events: none;
+}
+
+.jelly-icon [fill^="#"] {
+  fill: currentcolor;
+}
+
+.jelly-icon [stroke^="#"] {
+  stroke: currentcolor;
+}

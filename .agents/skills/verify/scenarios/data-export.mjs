@@ -46,7 +46,7 @@ export default async function dataExport({ page, context, step, login, signedInH
   await open(page, context, login, signedInHome, member, "/runs", "AI結果", expect);
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });
   await history.waitFor();
-  const savedMark = history.locator(".download-mark[data-saved]");
+  const savedMark = history.locator(".jelly-done-mark[data-done]");
   const markShown = savedMark.waitFor({ state: "attached", timeout: 10_000 }).then(() => true, () => false);
   const markdown = await download(page, history, "Markdown（読みやすい文書）");
   expect(/^minori-history-\d{8}T\d{6}Z\.md$/u.test(markdown.name), `本人の履歴のファイル名: ${markdown.name}`);
@@ -61,7 +61,7 @@ export default async function dataExport({ page, context, step, login, signedInH
     : route.continue());
   await history.getByRole("button", { name: "書き出す", exact: true }).click();
   await history.getByText("書き出せませんでした。時間をおいてもう一度お試しください。", { exact: true }).waitFor();
-  expect(await history.locator(".download-mark[data-saved]").count() === 0, "書き出せなかったときは矢印のまま");
+  expect(await history.locator(".jelly-done-mark[data-done]").count() === 0, "書き出せなかったときは矢印のまま");
   await page.unroute("**/api/v1/exports");
 
   await open(page, context, login, signedInHome, owner, "/members", "園の管理", expect);

@@ -37,6 +37,10 @@
   padding: 0.6rem 1rem;
 }
 
+.shared-artifacts-copy__buttons > button:not(.secondary-button) .jelly-done-mark[data-done] {
+  color: inherit;
+}
+
 .shared-artifacts-copy__status {
   min-height: 1.5rem;
   margin: 0.6rem 0 0;

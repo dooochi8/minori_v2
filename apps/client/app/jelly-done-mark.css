@@ -1,0 +1,16 @@
+.jelly-done-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.jelly-done-mark[data-done] {
+  color: var(--app-success-ink);
+}
+
+.jelly-done-mark__check {
+  stroke-width: 2.4;
+}

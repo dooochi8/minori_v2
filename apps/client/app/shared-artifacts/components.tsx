@@ -21,6 +21,7 @@ import {
   type SharedArtifactRevokeError,
 } from "./model";
 import { BackLink } from "../back-link";
+import { CopyLabel } from "../copy-label";
 import { PassingStatus } from "../passing-status";
 
 type SharedArtifactSubject = "list" | "detail";
@@ -119,9 +120,12 @@ export function SharedArtifactList({
 
 type CopyStatus = Readonly<{ kind: "idle" }> | Readonly<{ kind: "copied"; label: string }> | Readonly<{ kind: "failed" }>;
 
+const ALL_SECTIONS = "すべての項目";
+
 function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: "sections" }> }) {
   const [status, setStatus] = useState<CopyStatus>({ kind: "idle" });
   async function copy(label: string, field?: string) {
+    setStatus({ kind: "idle" });
     try {
       await navigator.clipboard.writeText(sharedArtifactCopyText(view, field));
       setStatus({ kind: "copied", label });
@@ -129,15 +133,16 @@ function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: 
       setStatus({ kind: "failed" });
     }
   }
+  const copiedLabel = status.kind === "copied" ? status.label : null;
   return (
     <div className="shared-artifacts-copy" role="group" aria-label="コピー">
       <div className="shared-artifacts-copy__buttons">
         {view.sections.length > 1 ? view.sections.map((section) => (
           <button className="secondary-button" type="button" key={section.field} onClick={() => { void copy(section.label, section.field); }}>
-            {section.label}をコピー
+            <CopyLabel copied={copiedLabel === section.label}>{section.label}をコピー</CopyLabel>
           </button>
         )) : null}
-        <button type="button" onClick={() => { void copy("すべての項目"); }}>すべてコピー</button>
+        <button type="button" onClick={() => { void copy(ALL_SECTIONS); }}><CopyLabel copied={copiedLabel === ALL_SECTIONS}>すべてコピー</CopyLabel></button>
       </div>
       <p className="shared-artifacts-copy__status" role="status">
         {status.kind === "copied" ? <PassingStatus occurrence={status} passing>{`${status.label}をコピーしました。`}</PassingStatus> : status.kind === "failed" ? "コピーできませんでした。本文を選択してコピーしてください。" : ""}
