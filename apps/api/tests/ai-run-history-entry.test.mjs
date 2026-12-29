@@ -22,12 +22,14 @@ const MIGRATIONS = [
   "0013_motionless_gladiator.sql",
   "0016_classy_shotgun.sql",
   "0017_image_artifacts.sql",
+  "0020_omniscient_misty_knight.sql",
   "0022_consent-records.sql",
   "0023_organization-retention-policies.sql",
   "0026_platform-operators.sql",
   "0028_ai-run-history-preferences.sql",
   "0029_organization-applications.sql",
   "0030_organization-feature-suspensions.sql",
+  "0031_geki-drafts.sql",
   "0032_feedback-submissions.sql",
   "0033_account-deletion.sql",
   "0035_artifact-usage-events.sql",
@@ -495,9 +497,9 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   logs.length = 0;
   const outcomes = await runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z"));
   assert.deepEqual(outcomes.map(({ task, ok }) => [task, ok]), [
-    ["retention.scheduled", false], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true], ["retention.client_error_report_limits", true],
+    ["retention.scheduled", false], ["retention.expired_bodies", true], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true], ["retention.client_error_report_limits", true],
     ["retention.ai_key_attempts", true], ["ai_keys.reencrypt", true],
   ]);
   assert.match(logs.find((entry) => entry.event === "retention.scheduled").error, /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"]);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.expired_bodies", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"]);
 });

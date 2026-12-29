@@ -5,6 +5,7 @@ import { applyDueConversationRetentionChanges, describeFailure } from "../../dom
 import { purgeExpiredClientErrorCounts, purgeExpiredClientErrorReportLimits } from "../../domain/client-errors/store.js";
 import { purgeDueAccountDeletions } from "../../domain/account-deletion/purge.js";
 import { purgeExpiredFeedbackSnapshots } from "../../domain/feedback/submissions.js";
+import { purgeExpiredBodies } from "../../domain/retention/expired-bodies.js";
 import { purgeExpiredHistoryTitles } from "../../domain/retention/history-titles.js";
 import { purgeExpiredUsageAndAuditLogs } from "../../domain/retention/usage-audit-logs.js";
 import { runLoggedScheduledTask, type ScheduledTaskOutcome } from "../scheduled-run.js";
@@ -27,6 +28,7 @@ async function reencryptAiKeys(bindings: CloudflareBindings): Promise<object> {
 export async function runScheduledRetention(bindings: CloudflareBindings, scheduledTime: number): Promise<readonly ScheduledTaskOutcome[]> {
   return [
     await runLoggedScheduledTask("retention.scheduled", () => applyDueConversationRetentionChanges(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.expired_bodies", () => purgeExpiredBodies(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.history_titles", () => purgeExpiredHistoryTitles(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.feedback_snapshots", () => purgeExpiredFeedbackSnapshots(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("account_deletion.purge", () => purgeAccountDeletions(bindings, scheduledTime)),

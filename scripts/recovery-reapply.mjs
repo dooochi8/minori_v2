@@ -23,19 +23,19 @@ export const RESTORED_AS_IS = Object.freeze({
   ai_key_attempt_limits: "回数制限は時間で戻る",
   ai_run_events: "T より後の実行は戻さない（RPO の範囲で失う）",
   ai_run_history_preferences: "期限切れの題名は毎時の定時処理がまた消す。ピン留めは足す向きの操作",
-  ai_run_inputs: "保持期限切れは読み取り時に隠れる",
-  ai_run_results: "保持期限切れは読み取り時に隠れる",
+  ai_run_inputs: "期限切れの本文は毎時の定時処理がまた消す",
+  ai_run_results: "期限切れの本文は毎時の定時処理がまた消す",
   ai_runs: "T より後の実行は戻さない（RPO の範囲で失う）",
   artifact_usage_events: "利用の記録は足す向き。T より後の分は戻さない（RPO の範囲で失う）",
-  artifact_versions: "下書きの版は足す向きの操作",
+  artifact_versions: "下書きの版は足す向きの操作。期限切れの本文は毎時の定時処理が下書きと一緒にまた消す",
   artifacts: "保持期限切れは読み取り時に隠れる",
   auth_rate_limit_counters: "回数制限は時間で戻る",
   client_error_counts: "画面のエラーの件数は足す向き。T より後の分は戻さない（RPO の範囲で失う）",
   client_error_report_limits: "送信回数の上限は時間で戻る",
   content_idempotency_records: "冪等キーは期限で消える",
   content_transaction_guards: "一時的な検査用の行",
-  deletion_tombstones: "退会の消去は毎時の定時処理が期限からまた消して作り直す。AI の入力の消去は定時処理につながっていない",
-  drafts: "保持期限切れは読み取り時に隠れる",
+  deletion_tombstones: "退会と AI の入力の消去は、毎時の定時処理が期限からまた消して作り直す",
+  drafts: "期限切れの本文は毎時の定時処理がまた消す",
   email_verification_challenges: "確認リンクは本人のメールにだけ届き、期限で切れる",
   export_jobs: "書き出しは期限で消える",
   file_initialize_idempotency_records: "冪等キーは期限で消える",
@@ -100,6 +100,12 @@ function isLastActiveOwner(restored, userId) {
         JOIN membership_states AS other_state ON other_state.member_id = other.id AND other_state.status = 'active'
         JOIN user_account_states AS other_account ON other_account.user_id = other.user_id AND other_account.status = 'active'
         WHERE other.organization_id = own.organization_id AND other.role = 'owner' AND other.user_id <> own.user_id)`, userId);
+}
+
+function shorteningCancelledAt(before, policy) {
+  if (policy.pending_days === null || policy.pending_days >= policy.conversation_days) return null;
+  return row(before, `SELECT created_at_ms FROM audit_logs WHERE action = 'retention.change_cancelled' AND organization_id = ? AND json_extract(result, '$.effective_at') = ?
+    ORDER BY created_at_ms LIMIT 1`, policy.organization_id, policy.pending_effective_at)?.created_at_ms ?? null;
 }
 
 const RULES = Object.freeze([
@@ -174,13 +180,33 @@ const RULES = Object.freeze([
     },
   },
   {
+    name: "retention-shortening-cancelled",
+    tables: ["organization_retention_policies", "audit_logs"],
+    collect(before, restored) {
+      return rows(restored, "SELECT * FROM organization_retention_policies ORDER BY organization_id").flatMap((policy) => {
+        const cancelledAt = shorteningCancelledAt(before, policy);
+        if (cancelledAt === null) return [];
+        return [{
+          subject: policy.organization_id,
+          at: cancelledAt,
+          statements: [
+            sql`UPDATE organization_retention_policies SET pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL, pending_requested_by_user_id = NULL, version = version + 1, updated_at = ${iso(cancelledAt)} WHERE organization_id = ${policy.organization_id} AND version = ${policy.version}`,
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action = 'retention.change_cancelled' AND organization_id = ? AND created_at_ms = ? ORDER BY id", policy.organization_id, cancelledAt),
+          ],
+        }];
+      });
+    },
+  },
+  {
     name: "retention-shortened",
     tables: ["organization_retention_policies"],
     collect(before, restored, window) {
       return rows(before, "SELECT * FROM organization_retention_policies ORDER BY organization_id").flatMap((policy) => {
         if (!has(restored, "SELECT 1 FROM organization WHERE id = ?", policy.organization_id)) return [];
-        const current = row(restored, "SELECT conversation_days, pending_days, version FROM organization_retention_policies WHERE organization_id = ?", policy.organization_id)
+        const stored = row(restored, "SELECT * FROM organization_retention_policies WHERE organization_id = ?", policy.organization_id)
           ?? { conversation_days: DEFAULT_CONVERSATION_RETENTION_DAYS, pending_days: null, version: 0 };
+        const current = shorteningCancelledAt(before, stored) === null ? stored : { ...stored, pending_days: null, version: stored.version + 1 };
         const targets = [
           policy.conversation_days < current.conversation_days && Date.parse(policy.updated_at) > window.sinceMs
             ? { days: policy.conversation_days, effectiveAt: policy.updated_at, requestedAt: iso(Date.parse(policy.updated_at) - 1), requestedBy: "recovery-reapply" }

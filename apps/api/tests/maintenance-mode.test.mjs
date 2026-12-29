@@ -11,6 +11,7 @@ import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
+import { readTables } from "./helpers/table-rows.mjs";
 
 const origin = "http://minori.test";
 const sessionCookieName = "better-auth.session_token";
@@ -88,17 +89,6 @@ function probesFor(routes) {
   return [...probes.values()];
 }
 
-async function snapshot(database) {
-  const tables = await database.prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
-  ).all();
-  const rows = {};
-  for (const { name } of tables.results) {
-    rows[name] = (await database.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all()).results;
-  }
-  return rows;
-}
-
 test("止める値は空と off だけを開いているとみなし、ほかの値はすべて止める", () => {
   assert.equal(parseMaintenanceMode(undefined), "open");
   assert.equal(parseMaintenanceMode(""), "open");
@@ -118,7 +108,7 @@ test("止めているあいだ、登録されたすべてのルートとメソ�
   assert.ok(writes.length >= new Set(declaredWrites.map((route) => `${route.method} ${route.path}`)).size);
   t.diagnostic(`probes=${probes.length} writes=${writes.length} routes=${app.routes.length}`);
 
-  const before = await snapshot(database);
+  const before = await readTables(database);
   const leaked = [];
   for (const probe of probes) {
     const response = await call(probe.path, { method: probe.method, cookie, mode: "on" });
@@ -132,7 +122,7 @@ test("止めているあいだ、登録されたすべてのルートとメソ�
     assert.equal(response.headers.get("minori-maintenance"), "closed");
   }
   assert.deepEqual(leaked, []);
-  assert.deepEqual(await snapshot(database), before);
+  assert.deepEqual(await readTables(database), before);
 });
 
 test("止めていないときは同じ試しの要求（書き込みを含む）がどれもメンテナンスの応答にならない", async (t) => {
