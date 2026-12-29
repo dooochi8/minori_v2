@@ -257,6 +257,9 @@
   "scripts/drive-response-body.mjs": {
     "none": "引数を取らない"
   },
+  "scripts/drive-timed-comparison.mjs": {
+    "none": "引数を取らない"
+  },
   "scripts/duplicate-helpers.mjs": {
     "none": "引数は動作の切り替えだけで、読むのは git が列挙したソースと固定の duplicate-helpers-baseline.json",
     "flags": {

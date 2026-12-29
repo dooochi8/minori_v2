@@ -1,13 +1,7 @@
-async function closeAfter(tab, work) {
-  let result;
-  try {
-    result = await work(tab);
-  } catch (failure) {
-    await tab.close().catch(() => undefined);
-    throw failure;
-  }
-  await tab.close();
-  return result;
+import { withCleanup } from "./cleanup.mjs";
+
+function closeAfter(tab, work) {
+  return withCleanup(() => work(tab), () => tab.close());
 }
 
 export async function withNewTab(context, work) {
