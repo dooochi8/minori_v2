@@ -94,7 +94,7 @@ test("評価は全Fixtureをモックだけで通し、runnableはfalseのまま
       }],
     });
     const watched = spy(mock);
-    const { result, calls } = await withoutNetwork(() => ai.executeSeisaku({
+    const { result, calls } = await withoutNetwork(() => ai.SEISAKU_RUN.execute({
       runId: `eval-${fixture.id}`,
       body: seisakuInputToWire(fixture.input),
       provider: watched.provider,

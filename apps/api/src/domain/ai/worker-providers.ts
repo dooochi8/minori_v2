@@ -7,12 +7,8 @@ import {
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
   imageGenerationMaxUsageLines,
-  parseGekiInput,
   parseIllustInput,
-  parseMailInput,
   parseNurieInput,
-  parseSeisakuInput,
-  parseYourokuInput,
   type AiKeyProvider,
   type Core6FeatureId,
 } from "@minori/contracts";
@@ -21,14 +17,12 @@ import { ProviderApiKey } from "../ai-keys/encryption.js";
 import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js";
 import { claudeMaxCost, claudeMeteredCost, isClaudeModelId, type ProviderFxRate } from "./claude-models.js";
 import { createClaudeTextAdapter } from "./claude-text-adapter.js";
-import { GEKI_MAX_OUTPUT_TOKENS } from "./geki-run.js";
 import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
-import { MAIL_REPLY_MAX_OUTPUT_TOKENS } from "./mail-run.js";
 import type { ProviderAdapter, ProviderCapability, ProviderTokenUsage } from "./provider.js";
 import { isWorkerProviderId, type WORKER_PROVIDER_KEYS, type WorkerProviderId } from "./provider-keys.js";
-import { SEISAKU_MAX_OUTPUT_TOKENS } from "./seisaku-run.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
-import { YOUROKU_MAX_OUTPUT_TOKENS } from "./youroku-run.js";
+import { TEXT_RUNS } from "./text-executor.js";
+import type { TextRun } from "./text-run.js";
 
 export interface WorkerFeatureCharge {
   readonly modelId: string;
@@ -47,31 +41,15 @@ type WorkerFeature = { readonly validateInput: (input: Readonly<Record<string, u
   | { readonly capability: "image"; readonly charge: WorkerFeatureCharge }
 );
 
+function textWorkerFeature<Draft>(run: TextRun<Draft>, syntheticOutput: NoInfer<Draft>) {
+  return { capability: "text", validateInput: run.acceptsInput, maxOutputTokens: run.maxOutputTokens, syntheticOutput } as const;
+}
+
 export const WORKER_FEATURES = {
-  mail: {
-    capability: "text",
-    validateInput: (input) => parseMailInput(input).kind === "accepted",
-    maxOutputTokens: MAIL_REPLY_MAX_OUTPUT_TOKENS,
-    syntheticOutput: MAIL_REPLY_FIXTURES[0].draft,
-  },
-  seisaku: {
-    capability: "text",
-    validateInput: (input) => parseSeisakuInput(input).kind === "accepted",
-    maxOutputTokens: SEISAKU_MAX_OUTPUT_TOKENS,
-    syntheticOutput: SEISAKU_FIXTURES[0].draft,
-  },
-  youroku: {
-    capability: "text",
-    validateInput: (input) => parseYourokuInput(input).kind === "accepted",
-    maxOutputTokens: YOUROKU_MAX_OUTPUT_TOKENS,
-    syntheticOutput: YOUROKU_FIXTURES[0].draft,
-  },
-  geki: {
-    capability: "text",
-    validateInput: (input) => parseGekiInput(input).kind === "accepted",
-    maxOutputTokens: GEKI_MAX_OUTPUT_TOKENS,
-    syntheticOutput: GEKI_FIXTURES[0].draft,
-  },
+  mail: textWorkerFeature(TEXT_RUNS.mail, MAIL_REPLY_FIXTURES[0].draft),
+  seisaku: textWorkerFeature(TEXT_RUNS.seisaku, SEISAKU_FIXTURES[0].draft),
+  youroku: textWorkerFeature(TEXT_RUNS.youroku, YOUROKU_FIXTURES[0].draft),
+  geki: textWorkerFeature(TEXT_RUNS.geki, GEKI_FIXTURES[0].draft),
   nurie: {
     capability: "image",
     validateInput: (input) => parseNurieInput(input).kind === "accepted",

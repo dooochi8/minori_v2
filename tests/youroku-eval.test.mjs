@@ -103,7 +103,7 @@ test("評価は全Fixtureをモックだけで通し、runnableはfalseのまま
       }],
     });
     const watched = spy(mock);
-    const { result, calls } = await withoutNetwork(() => ai.executeYouroku({
+    const { result, calls } = await withoutNetwork(() => ai.YOUROKU_RUN.execute({
       runId: `eval-${fixture.id}`,
       body: yourokuInputToWire(fixture.input),
       provider: watched.provider,

@@ -48,7 +48,7 @@ test("製作レシピのRunはモックのJSONを9項目にし、通信も公開
     }],
   });
   const watched = spy(mock);
-  const { result, calls } = await withoutNetwork(() => ai.executeSeisaku({
+  const { result, calls } = await withoutNetwork(() => ai.SEISAKU_RUN.execute({
     runId: "run-seisaku-1",
     body: seisakuInputToWire(fixture.input),
     provider: watched.provider,
@@ -116,7 +116,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
   ];
   for (const item of cases) {
     const watched = spy(ai.createCiMockAdapter({ results: item.results }));
-    const result = await ai.executeSeisaku({
+    const result = await ai.SEISAKU_RUN.execute({
       runId: "run-seisaku-case",
       body: item.body,
       provider: watched.provider,
@@ -129,7 +129,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
 test("テキストCapabilityが無い差込口は呼ばず、受付不明は失敗に潰さない", async () => {
   for (const family of ai.PRODUCT_PROVIDER_FAMILIES) {
     const watched = spy(ai.createProviderAdapter(family));
-    const { result, calls } = await withoutNetwork(() => ai.executeSeisaku({
+    const { result, calls } = await withoutNetwork(() => ai.SEISAKU_RUN.execute({
       runId: "run-seisaku-closed",
       body: seisakuInputToWire(fixture.input),
       provider: watched.provider,
@@ -148,7 +148,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       return { kind: "permanent_failure", errorCode: secret };
     },
   });
-  const leaked = await ai.executeSeisaku({
+  const leaked = await ai.SEISAKU_RUN.execute({
     runId: "run-seisaku-secret",
     body: seisakuInputToWire(fixture.input),
     provider: leaking.provider,
@@ -164,7 +164,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       throw new Error(secret);
     },
   });
-  const exploded = await ai.executeSeisaku({
+  const exploded = await ai.SEISAKU_RUN.execute({
     runId: "run-seisaku-throw",
     body: seisakuInputToWire(fixture.input),
     provider: exploding.provider,
@@ -175,7 +175,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
   });
   assert.equal(JSON.stringify(exploded).includes(secret), false);
 
-  const pending = await ai.executeSeisaku({
+  const pending = await ai.SEISAKU_RUN.execute({
     runId: "run-seisaku-pending",
     body: seisakuInputToWire(fixture.input),
     provider: ai.createCiMockAdapter({

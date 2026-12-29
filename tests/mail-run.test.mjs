@@ -48,7 +48,7 @@ test("メールRunはモックのJSONを件名と本文にし、通信も送信�
     }],
   });
   const watched = spy(mock);
-  const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+  const { result, calls } = await withoutNetwork(() => ai.MAIL_RUN.execute({
     runId: "run-mail-1",
     body: mailInputToWire(fixture.input),
     provider: watched.provider,
@@ -101,7 +101,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
   ];
   for (const item of cases) {
     const watched = spy(ai.createCiMockAdapter({ results: item.results }));
-    const result = await ai.executeMailReply({
+    const result = await ai.MAIL_RUN.execute({
       runId: "run-mail-case",
       body: item.body,
       provider: watched.provider,
@@ -114,7 +114,7 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
 test("テキストCapabilityが無い差込口は呼ばず、受付不明は失敗に潰さない", async () => {
   for (const family of ai.PRODUCT_PROVIDER_FAMILIES) {
     const watched = spy(ai.createProviderAdapter(family));
-    const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+    const { result, calls } = await withoutNetwork(() => ai.MAIL_RUN.execute({
       runId: "run-mail-closed",
       body: mailInputToWire(fixture.input),
       provider: watched.provider,
@@ -133,7 +133,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       return { kind: "permanent_failure", errorCode: secret };
     },
   });
-  const leaked = await ai.executeMailReply({
+  const leaked = await ai.MAIL_RUN.execute({
     runId: "run-mail-secret",
     body: mailInputToWire(fixture.input),
     provider: leaking.provider,
@@ -149,7 +149,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
       throw new Error(secret);
     },
   });
-  const exploded = await ai.executeMailReply({
+  const exploded = await ai.MAIL_RUN.execute({
     runId: "run-mail-throw",
     body: mailInputToWire(fixture.input),
     provider: exploding.provider,
@@ -160,7 +160,7 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
   });
   assert.equal(JSON.stringify(exploded).includes(secret), false);
 
-  const pending = await ai.executeMailReply({
+  const pending = await ai.MAIL_RUN.execute({
     runId: "run-mail-pending",
     body: mailInputToWire(fixture.input),
     provider: ai.createCiMockAdapter({
@@ -177,7 +177,7 @@ test("全言語・全トーンの既存FixtureをPromptと構造化結果まで�
       const watched = spy(ai.createCiMockAdapter({
         results: [{ kind: "succeeded", output: JSON.stringify(item.draft), delivery: "complete" }],
       }));
-      const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+      const { result, calls } = await withoutNetwork(() => ai.MAIL_RUN.execute({
         runId: `mail-fixture-${item.id}`,
         body: mailInputToWire(item.input),
         provider: watched.provider,
@@ -209,7 +209,7 @@ test("不完全なProvider応答や受付不明を成功へ変えず、二度目
         capabilities: new Set(["text"]),
         async execute() { return item.response; },
       });
-      const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+      const { result, calls } = await withoutNetwork(() => ai.MAIL_RUN.execute({
         runId: "mail-unconfirmed",
         body: mailInputToWire(fixture.input),
         provider: watched.provider,
