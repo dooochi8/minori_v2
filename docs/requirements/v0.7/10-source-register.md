@@ -36,7 +36,7 @@ S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、�
 | S25 | Claude API: Web search tool | ウェブ検索の料金（1,000回10ドルと、検索で増えるトークンの分。失敗した検索は請求されない）、組織の管理者が検索を無効にできること | `https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool` |
 | S26 | Claude API: Vision | 画像を URL で渡せること、画像の大きさとトークンの数え方（園マニュアルAI のスキャンの読み取り） | `https://platform.claude.com/docs/en/build-with-claude/vision` |
 | S27 | Cloudflare D1: Limits・Pricing（未読、検索の引用） | 無料プランの上限（1つの DB が500MB、読みが1日500万行、書きが1日10万行）。スキャンの1日の上限と、5割で知らせる線の元 | `https://developers.cloudflare.com/d1/platform/limits/`、`https://developers.cloudflare.com/d1/platform/pricing/` |
-| S28 | Cloudflare R2: Pricing（未読、検索の引用） | 無料枠の10GB。1園1GB の上限の元 | `https://developers.cloudflare.com/r2/pricing/` |
+| S28 | Cloudflare R2: Pricing（未読、検索の引用） | 無料枠の10GB。1園1GB を超える登録を断る理由 | `https://developers.cloudflare.com/r2/pricing/` |
 
 ## 内部資料
 

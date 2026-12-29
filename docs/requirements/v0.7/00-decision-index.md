@@ -213,7 +213,7 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 | 論点 | 決定 | 正本 |
 |---|---|---|
 | 最初のリリースのアプリ | mail、seisaku、nurie、illust、youroku、geki の6つに、denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited の9つを足した15（本人決定）。illustの出し方は要検討のまま | [01](01-product-requirements.md) の REQ-APP-02 |
-| 増やした9つの着手順 | HIRANO-835の子イシューの依存に従う。園マニュアルAIは最後（園マニュアルAIの扱いは、下の HIRANO-884 で置き換えた） | [01](01-product-requirements.md) の REQ-LATER-01 |
+| 増やした9つの着手順 | HIRANO-835の子イシューの依存に従う。園マニュアルAIは最後 | [01](01-product-requirements.md) の REQ-LATER-01 |
 | 後続の候補 | mental、harassment、skillup、keihi、text、mendan の6つ。着手順は未定 | [01](01-product-requirements.md) の REQ-LATER-01 |
 | minori AI（unlimited） | 次のリリースから、最初のリリースに移す | [01](01-product-requirements.md) の REQ-APP-02、[core6](05-ai-feature-specs/core6.md) |
 | 増やした9つの評価の件数 | 未定。費用の見積もりと本人の OK のあとに決める | [evaluation-rubric](05-ai-feature-specs/evaluation-rubric.md) |
@@ -232,7 +232,7 @@ ehon でいつも検索し、「自動／ON／OFF」の欄を出さないこと�
 
 ## HIRANO-884（2026-12-29）園マニュアルAI
 
-2026-12-29 14:18 JST に、本人がカードで「おすすめの5つで始める」を選んだ。要件と04の契約をこれに合わせて直すことも、この選択に含む。実際の API の費用、deploy、園への公開は含まない。
+2026-12-29 14:18 JST に、本人がカードで「おすすめの5つで始める」を選んだ。要件と04の契約をこれに合わせて直すことも、この選択に含む。上の HIRANO-835 の表の「園マニュアルAIは最後」は、下の「着手と公開の時期」で置き換えた。実際の API の費用、deploy、園への公開は含まない。
 
 | 論点 | 決定 | 選ばなかった案 | 正本 |
 |---|---|---|---|

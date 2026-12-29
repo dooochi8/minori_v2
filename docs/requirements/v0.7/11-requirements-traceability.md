@@ -83,4 +83,4 @@ REQ-AI-05（園ごとの API キー）は CR-027 で足した。T-KEY-01 のう�
 | kotoba | T-FEAT-14 | [増やした7つ](05-ai-feature-specs/core6.md) |
 | manual | T-FEAT-15 | [園マニュアルAI](05-ai-feature-specs/manual.md) |
 
-T-FEAT-01〜15は、すべて最初のリリースの対象（HIRANO-835、2026-12-28 本人決定）。以前は unlimited（T-FEAT-05）を次のリリースに回していた（HIRANO-593、2026-12-07）。T-FEAT-08〜14は HIRANO-850 で足した。合否は、core6の表の行と「増やした7つの決まり」で判定する。T-FEAT-15（manual）は HIRANO-884 で足した。合否は、manual.md の決まりと、本物の文書での30問と10問（同じ文書の「園に開く条件」）で判定する。見せてはいけない文書が混ざらないことは T-RAG-01 で判定する。
+T-FEAT-01〜15は、すべて最初のリリースの対象（HIRANO-835、2026-12-28 本人決定）。以前は unlimited（T-FEAT-05）を次のリリースに回していた（HIRANO-593、2026-12-07）。T-FEAT-08〜14は HIRANO-850 で足した。合否は、core6の表の行と「増やした7つの決まり」で判定する。T-FEAT-15（manual）は HIRANO-884 で足した。合否は、本物の文書での30問と10問（manual.md の「園に開く条件」）で判定する。見せてはいけない文書が混ざらないことは T-RAG-01 で判定する。

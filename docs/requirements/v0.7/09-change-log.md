@@ -157,7 +157,7 @@ HIRANO-850で変えないもの：アプリケーションコード、migration�
 
 HIRANO-884の影響：`05-ai-feature-specs/manual.md` を足した（仕様の正本）。01の REQ-LATER-01・REQ-RAG-01・REQ-AI-05・REQ-CONTENT-03、03の5つの表と「園マニュアルの文書」・停止の線、05の README と core6、06の外部送信・保持期間・復旧・ログ、07、08の Phase 0 の除外と「T-RAG-01の合格条件」、10の S26〜S28、11の REQ-RAG-01 と T-FEAT-15、00、v0.7のREADME。ほかに `docs/development.md`、`docs/phase0-backlog.md`、ルートの README の「Phase 0 合格前に広げない」の一覧から園マニュアルAIを分けた。費用は、質問の言い換え・答え・スキャンの読み取りの料金が、園のClaudeの契約に請求される。見積もりは設計書にある。プライバシーは、園の文書のページとスキャンの画像を新しく Claude へ送り、職員が送った質問を90日預かる。
 
-HIRANO-884の04：文書の一覧・登録・差し替え・公開・見せる範囲の変更・削除・取り消し、文字の確認と保存、スキャンの読み取り、原本の取得、管理者への質問の16の操作と、答えの形（ManualAnswer）を足した。feature の enum のうち、listRuns、createFormRun、ホームのお気に入りの入力と応答に manual を足した。会話を続けないので listConversations には足さず、編集の対象でないので Draft にも足していない。Run に result_withheld（見せない理由）を足した。manual の答えは、下書き・共有・本文の提供を断る。どれも未実装で、`tests/api-contract-routes.allowlist.json` に載せた。実装は HIRANO-886〜898。
+HIRANO-884の04：文書の一覧・登録・差し替え・公開・見せる範囲の変更・削除・取り消し、文字の確認と保存、スキャンの読み取り、原本の取得、管理者への質問の18の操作と、答えの形（ManualAnswer）を足した。原本の確定と、公開していない版を捨てる操作は、設計書に無かったが、登録をやり直す道が無くなるので足した。feature の enum のうち、listRuns、createFormRun、ホームのお気に入りの入力と応答に manual を足した。会話を続けないので listConversations には足さず、編集の対象でないので Draft にも足していない。見せられない答えは、ManualAnswer の withheld で理由だけを返す。manual の答えは Artifact にせず、本文の提供を断る。どれも未実装で、`tests/api-contract-routes.allowlist.json` に載せた。実装は HIRANO-886〜898。
 
 HIRANO-884で決まっていないこと：manual.md の「決まっていないこと」に書いた。
 

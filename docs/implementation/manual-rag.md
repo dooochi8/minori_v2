@@ -21,7 +21,7 @@
 言葉:
 
 - 「文書」は園が登録した1つのマニュアル。「版」は差し替えるたびに増える中身。「有効な版」はいま答えに使う版で、文書1つに多くて1つ。
-- 「ページ」は、答えに使う文字のまとまり。PDF の1ページか、約1,000文字までの節。長い PDF のページは、同じページ番号のまま約1,000文字ごとに分ける。
+- 「ページ」は、この文書では、答えに使う文字のまとまり。要件の「かたまり」に当たる。要件の「ページ」は、引用で示す単位（PDF の1ページなど）。上限（1,000ページ、1日300ページなど）と読み取りのページは、要件の「ページ」と同じ。PDF の1ページか、約1,000文字までの節。長い PDF のページは、同じページ番号のまま約1,000文字ごとに分ける。
 - 「Haiku」と「Sonnet」は Claude のモデル。Haiku が安く、Sonnet は約20倍の料金で質が高い。
 - 「停止の線」は、園の AI の料金が月3,000円に届いたら止める線。全部の AI 機能の合計で数え、届くとその月は、ぬりえとイラストの新しい生成と、スキャンの読み取りが止まる。質問は止まらない。
 
@@ -172,11 +172,13 @@ sequenceDiagram
   participant C as Claude（園のキー）
   participant S as 職員の端末
 
-  M->>W: 文書の名前・見せる範囲・ファイルの大きさ
+  M->>M: 端末で文字を取り出し、ページを数える
+  M->>W: 文書の名前・見せる範囲・ファイルの大きさ・ページの数
   W->>D: 版を「準備中」で作る
   W-->>M: 期限つきのアップロード先
   M->>R: 原本を置く
-  M->>M: 端末で文字を取り出す
+  M->>W: 原本を確定する
+  W->>R: 大きさと種類を確かめる
   opt 文字の無いページ
     M->>R: ページの画像を置く
     M->>W: 3ページずつ「読み取る」
@@ -261,16 +263,11 @@ sequenceDiagram
 - 押すと、抜き書きと「原本を開く」が出る。原本は、その時点の権限を確かめてから Worker を通して渡し、端末へ永続保存しない。
 - 答えには、引用した版と、Claude に渡した全部の版を分けて記録する。
 
-| あとで起きたこと | 前の答えを開いたとき |
-| --- | --- |
-| 新しい版に替わった | 答えと抜き書きは出し、「この文書は新しくなりました」と付ける。原本は、前の版が残っている30日間だけ開ける |
-| **引用した**文書のどれかが消された | 答えの文章ごと出さない。「元の文書が削除されたため、表示できません」と出す |
-| **渡した**文書のどれかが管理者だけになった、または本人が管理者でなくなった | 答えの文章ごと出さない。引用の付かなかった文書の中身が、答えに混じっているおそれがあるため |
-| 答えの文章があるのに、渡した版の記録が無い | 出さない。「見つかりませんでした」は文書の中身を含まないので、記録が無くても出す |
+どの答えを出し、どの文を付けるかの表は、要件の[manual](../requirements/v0.7/05-ai-feature-specs/manual.md)の「引用と、前の答え」にある。渡した文書で決めるのは、引用の付かなかった文書の中身が、答えに混じっているおそれがあるため。
 
-消したときに「渡した」でなく「引用した」で決めるのは、小さい園では質問のたびに全部の文書を渡すため。渡した文書で決めると、関係のない文書を1つ消すだけで、園の全部の答えが読めなくなる。その代わり、消した文書の中身が引用なしで混じった答えは残りうる。根拠の無い文は落としているので、少ないと見ている。
+消したときだけ「渡した」でなく「引用した」で決めるのは、小さい園では質問のたびに全部の文書を渡すため。渡した文書で決めると、関係のない文書を1つ消すだけで、園の全部の答えが読めなくなる。その代わり、消した文書の中身が引用なしで混じった答えは残りうる。根拠の無い文は落としているので、少ないと見ている。
 
-**この決まりは、答えの文章を返す全部の入口で同じ条件を使う。** いまの入口は4つある。Run の取得（`transport/ai-runs/durable-repository.ts`）、生成物の取得（`domain/content/text-documents.ts` の `getArtifact`）、本人の書き出し（`domain/export/export-service.ts`）、品質改善の写し（`domain/feedback/submissions.ts`）。写しは別の表に最長90日残るので、園マニュアルAI は対象から外す。共有と下書きは、API でも断る。
+**この決まりは、答えの文章を返す全部の入口で同じ条件を使う。** いまの入口は4つある。Run の取得（`transport/ai-runs/durable-repository.ts`）、生成物の取得（`domain/content/text-documents.ts` の `getArtifact`）、本人の書き出し（`domain/export/export-service.ts`）、品質改善の写し（`domain/feedback/submissions.ts`）。写しは別の表に最長90日残るので、園マニュアルAI は対象から外す。生成物の取得は、答えを Artifact にしない（`artifact_ids` を空にする）ことで閉じる。共有と下書きも、元になる Artifact が無いので404になる。
 
 ## 園ごと・見せる範囲ごとに分ける方法（T-RAG-01）
 
@@ -294,23 +291,13 @@ WHERE document.organization_id = :organization
 - 前の答えを開くときは、園と、**引用した**文書の状態と、**渡した**全部の文書の見せる範囲を見て、版は見ない。前の版の答えも見られるようにするため。原本を開くときは、その版が `ready` であることも見る。
 - 別の文書の版を有効な版に入れられないように、文書と版の組に外部キーを張る。版からページ、文書から園も同じにする。
 
-表の案（どれも `organization_id` を持つ）：
+表は5つで、どれも `organization_id` を持つ。
 
-| 表 | 主な列 |
-| --- | --- |
-| `manual_documents` | 名前、見せる範囲（`all`／`managers`）、状態（`active`／`deleted`／`purging`／`purged`）、有効な版（空なら答えに使わない）、公開・範囲の変更・削除の時刻、更新の番号 |
-| `manual_versions` | 文書、何版目か、原本の場所と照合値、種類、ページ数、文字の大きさ、状態（`preparing`／`ready`／`purged`）、登録した人、最後に読み取りか編集をした時刻 |
-| `manual_pages` | 版、順番、場所（ページ・見出し・行）、文字、スキャンのページか、読み取りの Run の番号 |
-| `manual_run_sources` | 答え（Run）、Claude に渡した全部の版、引用したか、文書が変わった時刻 |
-| `manual_questions` | 本人が管理者へ送った質問 |
+列の正本は、要件の[03](../requirements/v0.7/03-data-architecture.md)の `manual_documents`・`manual_versions`・`manual_pages`・`manual_run_sources`・`manual_questions` の行。
 
 中身を消したあとも、文書と版の行は番号・状態・見せる範囲・時刻だけを残す。前の答えを見てよいかを、ずっと同じ条件で決めるため。
 
-試験の案。どれも、Claude へ送った本文を偽の事業者で受け取り、中に入っていないことで確かめる。言い換えの呼び出しも対象にする。
-
 試験の表は、要件の[08「T-RAG-01の合格条件」](../requirements/v0.7/08-phase0-test-plan.md)へ移した（HIRANO-884）。正本はそちらで、ここには写さない。
-
-順番の入れ替わりは、起こりうる並びの総当たりで確かめる。
 
 ## 差し替え・削除・復旧
 
@@ -342,23 +329,18 @@ WHERE document.organization_id = :organization
 
 ## 未回答の質問
 
-- 「見つかりませんでした」になった答えの数だけを、園の月ごとに数えて管理者に見せる。質問の文、聞いた人、日時は見せない。
-- 答えの下に「この質問を園長・管理者に送る」を出す。押すと、送る文を見せ、直してから送れる。送った文だけが管理者の一覧に出る。
-- 1か月の件数が3件より少ないときは「3件未満」と出す。小さい園で、誰が聞いたか分かるのを防ぐため。
-- 送った文は90日で消す。管理者は先に消せる。
+決まりは要件の[manual](../requirements/v0.7/05-ai-feature-specs/manual.md)の「未回答の質問」にある。3件より少ない月を「3件未満」と出すのは、小さい園で、誰が聞いたか分かるのを防ぐため。
 
 ## 安全
 
-- 質問の欄に、ほかの機能と同じ個人情報の注意（`apps/client/app/compose-privacy-check.tsx`）を出す。
-- 文書を登録する前に、「子どもの名前・アレルギーの一覧・職員の電話番号が入った文書は、登録する前に消してください。文書の一部は、質問のたびに Claude へ送られます」と出す。登録した文字から名前や電話番号らしい所を探し、見つかった数も出す。
-- 答えと文書の文は、文字としてだけ表示する。HTML もリンクも動かさない。
+- 質問の欄の個人情報の注意は、いまある `apps/client/app/compose-privacy-check.tsx` を使う。登録の前の案内と、文字としてだけ表示する決まりは、要件の[manual](../requirements/v0.7/05-ai-feature-specs/manual.md)にある。
 - 質問・言い換えた言葉・答え・文書の名前と文は、ログに出さない（T-LOG-01 の対象に足す）。
-- 文書の登録・差し替え・範囲の変更・削除は、監査の記録に残す。文書の名前は書かず、番号だけにする。
+- 監査に残す操作と書く項目は、要件の[06](../requirements/v0.7/06-security-privacy.md)にある。
 - 質問と答えは、ほかの AI の機能と同じ、園の保持期間（既定365日）を使う。期限を過ぎた本文がいまは物理的に消えていない問題（HIRANO-863）は、園に開く前に直っている必要がある。
 
 ## 作り始める条件と、園に開く条件
 
-決めること5の A の条件。園に開く条件の正本は、要件の[manual](../requirements/v0.7/05-ai-feature-specs/manual.md)。
+決めること5の A の条件。
 
 作り始める条件（子イシュー3から先）：
 
@@ -367,14 +349,7 @@ WHERE document.organization_id = :organization
 3. 本物の文書での試し（子イシュー2）で、決めること1と2の方式を続けると決まっている。
 4. 表を足す作業（HIRANO-851）が `main` に入っている。直列パスが重なるため。
 
-園に開く条件。`AI_PUBLISHED_FEATURES` に入れるまで、画面にも API にも出さない。いまのこの設定は AI の受付と機能の一覧だけに効くので、文書の API も同じ設定を見て404にする。
-
-1. G1 に合格している。
-2. T-RAG-01 の全部の行が、本番と同じ環境で合格している。
-3. 本物の文書で30問のうち27問以上で正しいページが見つかり、書いていない10問の全部で「見つかりませんでした」になる。
-4. 復旧の演習で、消した文書が戻らない。
-5. Cloudflare の1日の枠を5割使ったら知らせる仕組みが動いている（決めること4で A の場合）。
-6. HIRANO-863 が終わっている。
+園に開く条件は、要件の[manual](../requirements/v0.7/05-ai-feature-specs/manual.md)の「園に開く条件」にある。`AI_PUBLISHED_FEATURES` に入れるまで、画面にも API にも出さない。いまのこの設定は AI の受付と機能の一覧だけに効き、公開していない機能の受付は503を返す。文書の API も同じ設定を見るようにし、園マニュアルAI では受付も404にする。
 
 ## 費用
 
@@ -425,7 +400,7 @@ WHERE document.organization_id = :organization
 
 ## 直す箇所
 
-`docs/requirements/v0.7/`、`docs/development.md`、`docs/phase0-backlog.md` の行は、HIRANO-884 で直した。DB の制約、コード、復旧のスクリプトの行は、下の子イシューで直す。
+`docs/requirements/v0.7/`、`docs/development.md`、`docs/phase0-backlog.md` の行は、HIRANO-884 で直した。00 の182行と、HIRANO-835 の表は履歴として残し、00 の HIRANO-884 の節で置き換えた。DB の制約、コード、復旧のスクリプトの行は、下の子イシューで直す。
 
 | 場所 | 変えること |
 | --- | --- |
@@ -448,28 +423,28 @@ WHERE document.organization_id = :organization
 
 ## 子イシュー
 
-1イシュー1PR。HIRANO-845 の子として、HIRANO-884〜901 に起票した。順の数字が同じものは並べられる。ただし、直列パスが「あり」のものは単独で進める。パスの `api/` は `apps/api/src/`、`client/` は `apps/client/app/` の略。試験は `apps/api/tests/**` か `tests/**` に置く。
+1イシュー1PR。HIRANO-845 の子として、HIRANO-884〜901 に、下の表の行の順のまま起票した。順の数字が同じものは並べられる。ただし、直列パスが「あり」のものは単独で進める。パスの `api/` は `apps/api/src/`、`client/` は `apps/client/app/` の略。試験は `apps/api/tests/**` か `tests/**` に置く。
 
-| 順 | 名前 | できたと言える条件 | 変更予定パス | 直列パス | 本人の作業 |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 要件と契約を直す | 「直す箇所」の要件・契約・文書が入り、照合が通る | `docs/requirements/v0.7/**`、`docs/development.md`、`docs/phase0-backlog.md`、`tests/api-contract-routes.allowlist.json` | なし。837・850 と同じファイルなので続けて行う | なし（この設計書の答えで足りる） |
-| 2 | 本物の文書で、探し方と読み取りを試す | アプリを使わないスクリプトで、見つかる割合（30問。うち10問は話し言葉、5問はひらがなだけ。言い換えは1問ずつ）、書いていない10問の答え、言い換えと答えの秒数、スキャン20ページの読み間違いと秒数が出る。決めること1と2を続けるか決まる | `scripts/core6-eval/**`、`docs/verification/**` | なし | 費用の OK（30円以内）、個人情報の無い文書を渡すこと、答えを見ること |
-| 3 | 文書の表と、見てよいかを決める SQL を足す | 5つの表と制約ができる。T-RAG-01 の「他の園」「管理者だけ」「準備中・古い版」「他の版の番号」が、選ばれるページで通る。退会した人の番号が消える。`manual` と `manual_scan` の停止・追加枠・監査の行を、制約が受け付ける。既存の Run と結果が1行も減らない。復旧の表の分類が入る | `packages/db/**`、`api/domain/manual/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
-| 4 | 文書の登録・公開・差し替え・範囲・削除の API | 園長と管理者だけが操作できる。公開の設定を入れるまで404。機能の一覧に入り、運営が止めて戻せて、監査の行が残る。公開は1行の書き換え。前の版をもう一度公開できる。同じ操作を二度送っても1回。上限で断る。監査の記録が残る | `api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`api/index.ts`、`packages/contracts/src/**`、`api/domain/feature-suspensions/**`、`api/transport/ops/**`、機能の一覧を使う画面（`client/` の型の誤りになる所）、`tests/api-contract-routes.allowlist.json` | なし | なし |
-| 5 | 端末で文字を取り出す部品 | PDF・DOCX・TXT（UTF-8 と Shift_JIS）の見本から、ページ・見出し・行つきの文字が出る。長いページを分ける。パスワード付き・壊れたファイルを断る。300ページで画面が固まらない | `client/manual/extract/**`、`apps/client/package.json`、`pnpm-lock.yaml` | **あり** | なし |
-| 6 | 質問の実行：全部渡す道 | 小さい園で、受付から答えと引用まで通る。T-RAG-01 のうち、答えを作るまでの行が通る。根拠の無い文を出さない。文書が変わったら・退園したら失敗で閉じ、実際の額で精算する。45,000バイトちょうどと500文字の質問が送れる。DB の呼び出しが1回の起動で50回以内 | `api/domain/ai/**`、`api/domain/manual/**`、`api/transport/ai-runs/**`、`packages/contracts/src/**` | なし。文章の App を足すほかのイシューと同じファイルなので、続けて行う | なし |
-| 6 | 文書を管理する画面 | 文字のある文書の登録・確認・公開・差し替え・範囲・削除・取り消しができる。個人情報の注意が出る。職員には出ない。320px と操作動画 | `client/routes.ts`、`client/routes/manual-documents.tsx`、`client/manual/documents/**`、`client/app-shell-model.ts` | なし | なし |
-| 7 | 質問の実行：言い換えて探す道 | 15ページより多い園で、選ぶページが子イシュー2の試しと同じになる。2回分の額が足される。言い換えが失敗しても答えが出る。1ページも無ければ答えを呼ばない。DB の50回を守る | `api/domain/ai/**`、`api/domain/manual/**` | なし | なし |
-| 8 | 前の答えの入口を閉じる | T-RAG-01 の「答えを得たあと」が、4つの入口と履歴で通る。品質改善の写し・共有・下書きを断る。原本を、その時点の権限で返す | `api/transport/ai-runs/**`、`api/domain/content/**`、`api/domain/export/**`、`api/domain/feedback/**`、`api/transport/manual/**` | なし | なし |
-| 9 | スキャンの読み取りの API | ほかの人の Run を動かさず、ほかの処理に取られない。途中で切れた Run と始まらなかった Run が閉じ、予約が残らない。読んでいる間に版が公開・削除されたら文字を書かない。同じページを自動で二度読まない。結果不明のページを選んで読み直せる。停止の線と1日の上限で止まる。文字が Run の結果に残らない。画像の URL は短い期限で切れ、ログに出ない。読み終えた画像が消える。読んだ額が台帳に入る | `api/domain/ai/**`、`api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`packages/contracts/src/**` | なし | なし |
-| 9 | 質問する画面 | ホームのカードから開ける。引用から原本を開ける。答え・引用・見つからない・文書が変わった・表示できない、が出る。ほかの App と入力も履歴も混ざらない。320px と操作動画 | `client/routes.ts`、`client/routes/manual.tsx`、`client/manual/ask/**` | なし | なし |
-| 10 | スキャンの読み取りと確認の画面 | ページを画像にして3ページずつ送る。見積もり・進み具合・続きから・読み直しが出る。画像と文字を並べて直せる。320px と操作動画 | `client/manual/documents/**`、`client/manual/extract/**` | なし | なし |
-| 10 | 30日後の削除と、書き出し | 原本・文字・引用した答えの本文が消え、番号だけ残る。公開しなかった版が、画像も含めて30日で消える。途中で失敗しても次で終わる。消している途中は取り消せない | `api/domain/manual/**`、`api/transport/retention/**`、`api/transport/scheduled-run.ts`、`api/domain/export/**` | なし | なし |
-| 11 | 復旧の規則と、原本のバックアップ | 復旧の表の全部の行が通る。T-RAG-01 の「復旧のあと」が通る。演習に文書が入る | `scripts/recovery-reapply.mjs`、`scripts/recovery-drill.mjs`、`docs/recovery.md` | なし | なし |
-| 11 | 未回答の質問 | 件数だけが自動で出る。送った文だけが一覧に出る。3件未満を隠す | `api/domain/manual/**`、`api/transport/manual/**`、`client/manual/**` | なし | なし |
-| 12 | Cloudflare の枠を5割使ったら知らせる | 定時の処理が Cloudflare の集計から読みと書きの1日の量を取り、5割で運営に知らせる。集計から取れなければ、D1 が返す行数を足す表を作る（そのときは `packages/db/**` で直列パスあり） | `api/domain/ops/**`、`api/transport/ops/**`、`api/transport/scheduled-run.ts` | なし | 集計を読むためのトークンを作ること |
-| 13 | 公開前の確認 | 「園に開く条件」がそろった記録がある | `docs/verification/**`、`apps/api/wrangler*.jsonc` | なし | deploy、G1 の合格の判断、公開の OK |
-| 14 | iPhone アプリで使えるようにする | 登録と質問の API を Bridge の操作表に足す | `packages/contracts/src/native-bridge.ts`、`apps/ios/**` | なし。PR #465 のあと | 実機での確認 |
+| 順 | HIRANO- | 名前 | できたと言える条件 | 変更予定パス | 直列パス | 本人の作業 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 884 | 要件と契約を直す | 「直す箇所」の要件・契約・文書が入り、照合が通る | `docs/requirements/v0.7/**`、`docs/development.md`、`docs/phase0-backlog.md`、`tests/api-contract-routes.allowlist.json` | なし。837・850 と同じファイルなので続けて行う | なし（この設計書の答えで足りる） |
+| 2 | 885 | 本物の文書で、探し方と読み取りを試す | アプリを使わないスクリプトで、見つかる割合（30問。うち10問は話し言葉、5問はひらがなだけ。言い換えは1問ずつ）、書いていない10問の答え、言い換えと答えの秒数、スキャン20ページの読み間違いと秒数が出る。決めること1と2を続けるか決まる | `scripts/core6-eval/**`、`docs/verification/**` | なし | 費用の OK（30円以内）、個人情報の無い文書を渡すこと、答えを見ること |
+| 3 | 886 | 文書の表と、見てよいかを決める SQL を足す | 5つの表と制約ができる。T-RAG-01 の「他の園」「管理者だけ」「準備中・古い版」「他の版の番号」が、選ばれるページで通る。退会した人の番号が消える。`manual` と `manual_scan` の停止・追加枠・監査の行を、制約が受け付ける。既存の Run と結果が1行も減らない。復旧の表の分類が入る | `packages/db/**`、`api/domain/manual/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
+| 4 | 887 | 文書の登録・公開・差し替え・範囲・削除の API | 園長と管理者だけが操作できる。公開の設定を入れるまで404。機能の一覧に入り、運営が止めて戻せて、監査の行が残る。公開は1行の書き換え。前の版をもう一度公開できる。同じ操作を二度送っても1回。上限で断る。監査の記録が残る | `api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`api/index.ts`、`packages/contracts/src/**`、`api/domain/feature-suspensions/**`、`api/transport/ops/**`、機能の一覧を使う画面（`client/` の型の誤りになる所）、`tests/api-contract-routes.allowlist.json` | なし | なし |
+| 5 | 888 | 端末で文字を取り出す部品 | PDF・DOCX・TXT（UTF-8 と Shift_JIS）の見本から、ページ・見出し・行つきの文字が出る。長いページを分ける。パスワード付き・壊れたファイルを断る。300ページで画面が固まらない | `client/manual/extract/**`、`apps/client/package.json`、`pnpm-lock.yaml` | **あり** | なし |
+| 6 | 889 | 質問の実行：全部渡す道 | 小さい園で、受付から答えと引用まで通る。T-RAG-01 のうち、答えを作るまでの行が通る。根拠の無い文を出さない。文書が変わったら・退園したら失敗で閉じ、実際の額で精算する。45,000バイトちょうどと500文字の質問が送れる。DB の呼び出しが1回の起動で50回以内 | `api/domain/ai/**`、`api/domain/manual/**`、`api/transport/ai-runs/**`、`packages/contracts/src/**` | なし。文章の App を足すほかのイシューと同じファイルなので、続けて行う | なし |
+| 6 | 890 | 文書を管理する画面 | 文字のある文書の登録・確認・公開・差し替え・範囲・削除・取り消しができる。個人情報の注意が出る。職員には出ない。320px と操作動画 | `client/routes.ts`、`client/routes/manual-documents.tsx`、`client/manual/documents/**`、`client/app-shell-model.ts` | なし | なし |
+| 7 | 891 | 質問の実行：言い換えて探す道 | 15ページより多い園で、選ぶページが子イシュー2の試しと同じになる。2回分の額が足される。言い換えが失敗しても答えが出る。1ページも無ければ答えを呼ばない。DB の50回を守る | `api/domain/ai/**`、`api/domain/manual/**` | なし | なし |
+| 8 | 892 | 前の答えの入口を閉じる | T-RAG-01 の「答えを得たあと」が、4つの入口と履歴で通る。品質改善の写し・共有・下書きを断る。原本を、その時点の権限で返す | `api/transport/ai-runs/**`、`api/domain/content/**`、`api/domain/export/**`、`api/domain/feedback/**`、`api/transport/manual/**` | なし | なし |
+| 9 | 893 | スキャンの読み取りの API | ほかの人の Run を動かさず、ほかの処理に取られない。途中で切れた Run と始まらなかった Run が閉じ、予約が残らない。読んでいる間に版が公開・削除されたら文字を書かない。同じページを自動で二度読まない。結果不明のページを選んで読み直せる。停止の線と1日の上限で止まる。文字が Run の結果に残らない。画像の URL は短い期限で切れ、ログに出ない。読み終えた画像が消える。読んだ額が台帳に入る | `api/domain/ai/**`、`api/domain/manual/**`、`api/domain/files/**`、`api/transport/manual/**`、`packages/contracts/src/**` | なし | なし |
+| 9 | 894 | 質問する画面 | ホームのカードから開ける。引用から原本を開ける。答え・引用・見つからない・文書が変わった・表示できない、が出る。ほかの App と入力も履歴も混ざらない。320px と操作動画 | `client/routes.ts`、`client/routes/manual.tsx`、`client/manual/ask/**` | なし | なし |
+| 10 | 895 | スキャンの読み取りと確認の画面 | ページを画像にして3ページずつ送る。見積もり・進み具合・続きから・読み直しが出る。画像と文字を並べて直せる。320px と操作動画 | `client/manual/documents/**`、`client/manual/extract/**` | なし | なし |
+| 10 | 896 | 30日後の削除と、書き出し | 原本・文字・引用した答えの本文が消え、番号だけ残る。公開しなかった版が、画像も含めて30日で消える。途中で失敗しても次で終わる。消している途中は取り消せない | `api/domain/manual/**`、`api/transport/retention/**`、`api/transport/scheduled-run.ts`、`api/domain/export/**` | なし | なし |
+| 11 | 897 | 復旧の規則と、原本のバックアップ | 復旧の表の全部の行が通る。T-RAG-01 の「復旧のあと」が通る。演習に文書が入る | `scripts/recovery-reapply.mjs`、`scripts/recovery-drill.mjs`、`docs/recovery.md` | なし | なし |
+| 11 | 898 | 未回答の質問 | 件数だけが自動で出る。送った文だけが一覧に出る。3件未満を隠す | `api/domain/manual/**`、`api/transport/manual/**`、`client/manual/**` | なし | なし |
+| 12 | 899 | Cloudflare の枠を5割使ったら知らせる | 定時の処理が Cloudflare の集計から読みと書きの1日の量を取り、5割で運営に知らせる。集計から取れなければ、D1 が返す行数を足す表を作る（そのときは `packages/db/**` で直列パスあり） | `api/domain/ops/**`、`api/transport/ops/**`、`api/transport/scheduled-run.ts` | なし | 集計を読むためのトークンを作ること |
+| 13 | 900 | 公開前の確認 | 「園に開く条件」がそろった記録がある | `docs/verification/**`、`apps/api/wrangler*.jsonc` | なし | deploy、G1 の合格の判断、公開の OK |
+| 14 | 901 | iPhone アプリで使えるようにする | 登録と質問の API を Bridge の操作表に足す | `packages/contracts/src/native-bridge.ts`、`apps/ios/**` | なし。PR #465 のあと | 実機での確認 |
 
 答えによって変わるもの：決めること1の B なら、意味の検索で2つ増える。2の C なら、9と10の「スキャン」が無くなる。3の C なら、6・7・8・9の質問の部分が HIRANO-849 のあとになる。4の B なら、12は急がない。
 
