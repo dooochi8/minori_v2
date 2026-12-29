@@ -158,7 +158,7 @@
 | ID | 仮決定 | 採用する内容 | 正本 |
 |---|---|---|---|
 | D-9-1 | A | 共有するのは今の下書き。未保存の内容も対象で、保存済みの版だけには限らない。draft_revisionが食い違えば409。共有はsnapshotのコピーで、20版を消費しない | [03-data-architecture.md](03-data-architecture.md) |
-| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku、geki | [01-product-requirements.md](01-product-requirements.md) |
+| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku、geki、otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba | [01-product-requirements.md](01-product-requirements.md) |
 
 ## CR-011 仮決定（2026-10-10）
 
@@ -217,6 +217,16 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 | 後続の候補 | mental、harassment、skillup、keihi、text、mendan の6つ。着手順は未定 | [01](01-product-requirements.md) の REQ-LATER-01 |
 | minori AI（unlimited） | 次のリリースから、最初のリリースに移す | [01](01-product-requirements.md) の REQ-APP-02、[core6](05-ai-feature-specs/core6.md) |
 | 増やした9つの評価の件数 | 未定。費用の見積もりと本人の OK のあとに決める | [evaluation-rubric](05-ai-feature-specs/evaluation-rubric.md) |
+
+## HIRANO-850（2026-12-28）増やした7つの入力と出力
+
+2026-12-28 23:55 JST に、本人がカードで3つを決めた。
+
+| 論点 | 決定 | 選ばなかった案 | 正本 |
+|---|---|---|---|
+| otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba の作り方 | 案の入力と出力のフォーム型で作る。旧minoriの使い方（denwaはフォームとチャット、ほかの6つはチャット）から変える。04のfeatureの一覧に7つのidを足す | 旧minoriと同じチャットで作る | [01](01-product-requirements.md) の REQ-APP-01、[core6](05-ai-feature-specs/core6.md) |
+| hattatsu での子どもの情報 | 名前と診断名を入れないよう案内し、送る前に確認を出す。共有は園長（owner）と管理者（admin）だけ | 専門家に見てもらってから出す | [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-CONTENT-03 |
+| ehon の本が実在するかの確かめ方 | Claudeのウェブ検索で確かめる。料金は園のClaudeの契約に請求される | 検索しない | [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-AI-03 |
 
 ## 優先順位
 
