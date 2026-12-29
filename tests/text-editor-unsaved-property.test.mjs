@@ -110,11 +110,11 @@ async function followsScreen(t, steps) {
       }
       await flush();
       const state = states.at(-1);
-      if (!failed && shownBody() === kept) kept = null;
+      if (!failed && opened === kept) kept = null;
       const unsaved = shownBody() !== opened || kept !== null;
       assert.equal(state.kind, failed ? "unavailable" : "ready");
       assert.equal(textEditorUnsaved(state, target), unsaved, `${state.kind}：画面の本文「${shownBody()}」、開いた本文「${opened}」、残した編集「${kept}」`);
-      assert.equal(button("破棄") !== undefined, !failed && kept !== null, "残した編集があるときだけ、反映するか破棄するかを選べる");
+      assert.equal(button("破棄") !== undefined, !failed && kept !== null && shownBody() !== kept, "画面の本文と違う編集を残しているときだけ、反映するか破棄するかを選べる");
       seen.add(`${state.kind}:${shownBody() !== opened ? "編集中" : "保存済み"}:${kept !== null ? "残した編集あり" : "残した編集なし"}`);
     }
     return seen;
@@ -129,18 +129,23 @@ test("編集・自動保存・保存の失敗・再読込・残した編集の�
   const seen = new Set();
   const failWith = (code) => [{ kind: "type", body: BODIES[1] }, { kind: "autosave" }, { kind: "save_failed", code }];
   const reload = { kind: "reload" };
-  const examples = [
-    [...failWith("unavailable"), reload],
-    [{ kind: "type", body: BODIES[1] }, { kind: "autosave" }, { kind: "type", body: BODIES[0] }, { kind: "save_failed", code: "conflict" }],
-    [...failWith("conflict"), reload, { kind: "type", body: BODIES[2] }, { kind: "autosave" }, { kind: "saved" }, { kind: "settle", button: "この編集で上書き" }],
-    [...failWith("unknown"), reload, { kind: "settle", button: "破棄" }],
-    [...failWith("unknown"), reload, { kind: "type", body: BODIES[1] }, { kind: "autosave" }, { kind: "saved" }, { kind: "type", body: BODIES[2] }],
-    [{ kind: "type", body: BODIES[1] }, { kind: "autosave" }, { kind: "saved_but_failed" }, reload],
-    [...failWith("unknown"), reload, { kind: "type", body: BODIES[2] }, { kind: "autosave" }, { kind: "type", body: BODIES[0] }, { kind: "save_failed", code: "conflict" }],
-  ];
+  const type = (index) => ({ kind: "type", body: BODIES[index] });
+  const autosave = { kind: "autosave" };
+  const saved = { kind: "saved" };
+  const examples = {
+    "再読込の後に編集を残さない失敗": [...failWith("unavailable"), reload],
+    "保存の途中で元の本文へ戻してから失敗": [type(1), autosave, type(0), { kind: "save_failed", code: "conflict" }],
+    "残した編集とは別の本文を保存してから上書き": [...failWith("conflict"), reload, type(2), autosave, saved, { kind: "settle", button: "この編集で上書き" }],
+    "残した編集を破棄": [...failWith("unknown"), reload, { kind: "settle", button: "破棄" }],
+    "残した編集と同じ本文を保存してから続きを書く": [...failWith("unknown"), reload, type(1), autosave, saved, type(2)],
+    "残した編集と同じ本文を書いて、保存の前に元へ戻す": [...failWith("unknown"), reload, type(1), type(0)],
+    "残した編集と同じ本文の保存が、編集を残さない失敗で終わって再読込": [...failWith("unknown"), reload, type(1), autosave, { kind: "save_failed", code: "unavailable" }, reload],
+    "失敗と出た保存が届いていて再読込": [type(1), autosave, { kind: "saved_but_failed" }, reload],
+    "残した編集があるまま、次の編集の保存も失敗": [...failWith("unknown"), reload, type(2), autosave, type(0), { kind: "save_failed", code: "conflict" }],
+  };
   await fc.assert(
     fc.asyncProperty(operations, async (steps) => { for (const key of await followsScreen(t, steps)) seen.add(key); }),
-    fuzzOptions({ numRuns: 60, examples: examples.map((steps) => [steps]) }),
+    fuzzOptions({ numRuns: 60, examples: Object.values(examples).map((steps) => [steps]) }),
   );
   const every = ["ready", "unavailable"].flatMap((kind) => ["編集中", "保存済み"].flatMap((text) => ["残した編集あり", "残した編集なし"].map((edit) => `${kind}:${text}:${edit}`)));
   assert.deepEqual([...seen].sort(), every.sort(), "状態の組み合わせをどれも通る");

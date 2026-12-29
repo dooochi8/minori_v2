@@ -89,16 +89,16 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     return runId;
   };
 
-  const keptEdit = editor.getByRole("region", { name: "再読込前の未保存の編集" });
+  const editBeforeReload = editor.getByRole("region", { name: "再読込前の未保存の編集" });
   const failSaving = async (app, text) => {
     await page.route(DRAFT_SAVE, failDraftSave);
     await editor.getByRole("textbox", { name: app.draftField, exact: true }).fill(text);
     await editor.getByRole("alert").waitFor({ timeout: 30_000 });
   };
-  const reloadDraft = async (text) => {
+  const restoreSavingAndReload = async (text) => {
     await page.unroute(DRAFT_SAVE, failDraftSave);
     await page.getByRole("button", { name: "保存内容を再読込", exact: true }).click();
-    await keptEdit.getByText(text).waitFor({ timeout: 30_000 });
+    await editBeforeReload.getByText(text).waitFor({ timeout: 30_000 });
   };
 
   for (const app of FEATURES) {
@@ -132,7 +132,7 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
     await leave.waitFor({ state: "hidden" });
 
-    await reloadDraft("保存できなかった書き足し");
+    await restoreSavingAndReload("保存できなかった書き足し");
     await home.click();
     await leave.waitFor({ timeout: 10_000 });
     expect(new URL(page.url()).pathname === `/ai/${app.screen}`, `${app.screen} で再読込の前の編集が残っているときは、確認するまで移動しないはず: ${page.url()}`);
@@ -144,9 +144,9 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     await confirmAndGenerate(app);
     await waitSavedRun(app);
     await failSaving(app, "使わないと決める書き足し");
-    await reloadDraft("使わないと決める書き足し");
-    await keptEdit.getByRole("button", { name: "破棄", exact: true }).click();
-    await keptEdit.waitFor({ state: "hidden" });
+    await restoreSavingAndReload("使わないと決める書き足し");
+    await editBeforeReload.getByRole("button", { name: "破棄", exact: true }).click();
+    await editBeforeReload.waitFor({ state: "hidden" });
     prompts.length = 0;
     await home.click();
     await page.waitForURL((url) => url.pathname === "/", { timeout: 10_000 });
