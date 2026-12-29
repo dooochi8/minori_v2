@@ -26,9 +26,26 @@ Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ�
 
 HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、未指定時365日、園設定候補は30/90/180/365/730日である（園設定UIは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
 
-`apps/api/src/domain/ai/input-retention.ts` は、trusted internal callerだけが明示起動するlocal D1の本文purge serviceである。HTTP／cron／scheduledへ自動接続せず、必須の園scope（任意で本人scope）、canonical UTC時刻、1〜100のlimit、不変の `run_id` keyset cursorをruntime validateする。cursorは観測した `retention_expires_at` も持つが、ページ境界は `run_id` だけを使う。保持期限がページ途中で早まり CAS が外れた run は、成功cursorの先に残して同じsweepで再選択する。ページは `(organization_id, run_id)` の索引で `run_id` 順に進み、期限条件は `retention_expires_at <= now` のまま残す。園×保持期限の既存索引は残す。`input_json`をSELECT／報告／ログへ投影しない。期限境界は `retention_expires_at <= now` である。`pending`／`leased` の dispatch、または status が `queued`／`running`／`streaming` かつ settlement が `not_started` の Run は候補にしない。終端と本文削除は、同じ D1 batch の成否で扱う。30日の取消猶予は自動期限へ足さない。
+期限を過ぎた本文は、毎時の定時処理 `retention.expired_bodies`（`apps/api/src/domain/retention/expired-bodies.ts`、HIRANO-863）が全園まとめて物理削除する。対象と消し方は次のとおり。
 
-物理削除は候補取得後に、run_id・園・本人・作成時刻・現在の保持期限、現在の `ai_runs` scope、および上の未終端除外が一致する DELETE CAS でのみ行う。同じ batch で `deletion_tombstones` へ起因 `retention_expired` の行を書く。取消期限は付けない。本文は台帳へ複製しない。台帳テーブルが無い D1 では DELETE を始めない。保持期限の延長、owner変更、別園、Runとのscope不整合、同時削除はCAS敗北として本文を残す。まだ期限切れの保持短縮は同じsweepで再選択して削除する。D1の途中失敗は成功結果へ丸めず、D1適用後の応答喪失は適用結果不明として再試行可能なエラーと進捗を返す。再実行は同じcursorから安全に行える。purge対象は `ai_run_inputs` の本文行だけであり、Run／Attempt／events／idempotency／Usage／outbox／resultsは変更しない。期限後の `getRunInput` は既存readerのnull、本文欠損後の同一idempotency再送は既存契約の503を維持する。Provider／Queue／実鍵／課金／E2Eは未接続であり、`deletion_tombstones` はアカウント削除（HIRANO-730、migration 0033）が本番 migration に入れ、起因 `retention_expired` の `ai_run_input` 行も同じ表の CHECK で受ける。保持期限の sweep はまだどこからも呼ばない。
+| 本文 | 消し方 | 記録 |
+| --- | --- | --- |
+| 入力（`ai_run_inputs`） | 行を消す。AI が処理している最中（dispatch が `leased` で、`lease_expires_at` が来ていない）の入力は残し、終わった次の回で消す。実行待ち（`pending`）と、lease が切れて結果を確定できない Run の入力は待たずに消す | 同じ batch で `deletion_tombstones` に `retention_expired` を書く |
+| 文章の結果（`ai_run_results`、成果物の本文もここ） | `content` を空にし、行は残す。行が期限切れの印になり、画面は消す前と同じ「期限切れ」を出す。原価の照合もこの行があることを条件にしている | 行そのもの（期限と空の本文） |
+| 編集下書き（`drafts`）と保存した版（`artifact_versions`） | 行を消す。読むときの答えは期限切れの間と同じ404 | なし |
+
+- 境目は `retention_expires_at <= 定時処理の予定時刻`。保持期間の変更は `retention.scheduled` が先に適用し、期限を書き換えた行だけがここで対象になる。予約だけの短縮では消えない。延長が発効して適用がまだ終わっていない園では、発効のあとに期限が来た行を残す（適用で期限が延びるため）。
+- 実行待ちのまま期限が来た Run（同意の撤回や退園で実行できず、`pending` へ戻り続けるものを含む）は、終わるのを待つと本文が残り続けるので、待たずに消す。期限を過ぎた入力は worker にも読めない（`getRunInput` が null）ので、実行の結果は変わらない。Run そのものを終わらせる方針は、下の「期限後に本文が欠損したまま」のとおり未決。
+- 空にした結果の行は残るので、毎回の読み取りは期限切れの結果の累計に比例して増える。下書きには園と期限の索引がなく、期限の前の行も読む。どちらも索引を足す migration で直す（後続のイシュー）。
+- 画像の実体はここでは消さない。`artifacts` は寸法と `private_files` への参照だけを持ち、本文を持たない。R2 のオブジェクトと `private_files` の行は、ファイルの削除（`domain/files/lifecycle.ts`）と公開前の画像の回収（`domain/ai/image-staging.ts`）の担当で、どちらも定時処理にはまだつながっていない。期限切れの画像は読み取り時に隠れる。
+- 共有した写し（`shared_artifacts`）は元の下書きと別の期限を持つので触らない。期限を過ぎた写しは読み取り時に隠れるだけで、消す処理はまだない。
+- 1回の起動で各200行×3回まで消す。1回ごとに1つの batch で確定するので、途中で止まっても済んだ分は残り、次の回が続きから消す。ログには件数だけを出す。
+
+無料プランの D1 は、1回の起動で50回まで問い合わせられる（`batch` は1回と数える）。定時処理はどの処理にも上限より多くたまっていても47回に収まる（`apps/api/tests/scheduled-query-budget.test.mjs`。実行待ちの Run がないとき）。処理を足すときや上限を変えるときは、この試験の合計で決める。実行待ちの Run があると `ai_dispatch` の分が足され、この数には入っていない。
+
+`apps/api/src/domain/ai/input-retention.ts` は、園と本人を指定して入力だけを消す、trusted internal caller向けの本文purge serviceである。本番のコードからはまだどこからも呼ばない（定時処理は上の `retention.expired_bodies` を使う）。HTTPへ接続せず、必須の園scope（任意で本人scope）、canonical UTC時刻、1〜100のlimit、不変の `run_id` keyset cursorをruntime validateする。cursorは観測した `retention_expires_at` も持つが、ページ境界は `run_id` だけを使う。保持期限がページ途中で早まり CAS が外れた run は、成功cursorの先に残して同じsweepで再選択する。ページは `(organization_id, run_id)` の索引で `run_id` 順に進み、期限条件は `retention_expires_at <= now` のまま残す。園×保持期限の既存索引は残す。`input_json`をSELECT／報告／ログへ投影しない。期限境界は `retention_expires_at <= now` である。`pending`／`leased` の dispatch、または status が `queued`／`running`／`streaming` かつ settlement が `not_started` の Run は候補にしない。終端と本文削除は、同じ D1 batch の成否で扱う。30日の取消猶予は自動期限へ足さない。
+
+物理削除は候補取得後に、run_id・園・本人・作成時刻・現在の保持期限、現在の `ai_runs` scope、および上の未終端除外が一致する DELETE CAS でのみ行う。同じ batch で `deletion_tombstones` へ起因 `retention_expired` の行を書く。取消期限は付けない。本文は台帳へ複製しない。台帳テーブルが無い D1 では DELETE を始めない。保持期限の延長、owner変更、別園、Runとのscope不整合、同時削除はCAS敗北として本文を残す。まだ期限切れの保持短縮は同じsweepで再選択して削除する。D1の途中失敗は成功結果へ丸めず、D1適用後の応答喪失は適用結果不明として再試行可能なエラーと進捗を返す。再実行は同じcursorから安全に行える。purge対象は `ai_run_inputs` の本文行だけであり、Run／Attempt／events／idempotency／Usage／outbox／resultsは変更しない。期限後の `getRunInput` は既存readerのnull、本文欠損後の同一idempotency再送は既存契約の503を維持する。Provider／Queue／実鍵／課金／E2Eは未接続であり、`deletion_tombstones` はアカウント削除（HIRANO-730、migration 0033）が本番 migration に入れ、起因 `retention_expired` の `ai_run_input` 行も同じ表の CHECK で受ける。
 
 ### Input本文purgeとDispatchの共存検証
 
@@ -64,7 +81,7 @@ HIRANO-566 で、履歴一覧（04の `listRuns`）は任意の `feature`（`mai
 
 `apps/client/app/routes/runs.tsx` と `routes/run.tsx` は、現在所属園のbounded履歴を主導線にして詳細へ遷移する。詳細URLの園IDは取得済みmembershipと照合し、Session変更・園変更・遅い旧応答はAbortControllerとattempt guardで適用しない。SSEはallowlistされた状態イベントのみを観測し、通信の失敗・途中の切断・502〜504では、最後に受け取ったcursorから再接続する。新しいイベントのない再接続が90回（待ちは250・500・1000・2000ms、約3分）続くと観測を終え、終端の後と観測の終わりには認可済みGETで最終結果を確かめる。オフラインの間の失敗は数えない。409 cursorはGET再同期のあと先頭から読み直し、3回続けば観測を終える。イベントから本文を推測せず、入力・本文・TokenをStorageやログへ保存しない。queued／running／streaming／精算待ち／succeeded／failed／cancelled／期限切れ／401／403／404／503を画面上で明示し、実行開始、Provider、Queue、課金はこのread sliceから発火しない。
 
-履歴readと結果画面は親Appへ接続済みで、実Cookie結合とローカル画面の確認範囲は `docs/verification/wave9-local-ui.md` に記録する。実Provider・実Queue・remote D1、結果本文のpurge job、実環境でのSSE再接続率、生成入力画面と実Providerを伴う公開環境への配置は未実施であり、local D1と合成fixtureの検証範囲を超える。
+履歴readと結果画面は親Appへ接続済みで、実Cookie結合とローカル画面の確認範囲は `docs/verification/wave9-local-ui.md` に記録する。実Provider・実Queue・remote D1、実環境でのSSE再接続率、生成入力画面と実Providerを伴う公開環境への配置は未実施であり、local D1と合成fixtureの検証範囲を超える。
 
 ## RunとAttempt
 

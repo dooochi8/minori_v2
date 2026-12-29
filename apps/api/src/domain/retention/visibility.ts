@@ -19,6 +19,14 @@ export function liveConversationRow(alias: string, nowParameter: string): string
           AND ${expiry} <= retention_clock.at))`;
 }
 
+export function awaitingRetentionExtension(alias: string): string {
+  const row = sqlText(identifier(alias));
+  return `EXISTS (SELECT 1 FROM organization_retention_policies AS retention_policy
+    WHERE retention_policy.organization_id = ${row}.organization_id
+      AND retention_policy.pending_days > retention_policy.conversation_days
+      AND ${row}.retention_expires_at > retention_policy.pending_effective_at)`;
+}
+
 export function liveConversationRowAt(alias: string, now: string): SqlFragment {
   return { text: liveConversationRow(alias, "?"), bindings: [now] };
 }

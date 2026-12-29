@@ -1,6 +1,6 @@
 import { LAST_OWNER_OF_ANY_ORGANIZATION } from "./requests.js";
 
-const PURGE_BATCH = 10;
+const PURGE_BATCH = 2;
 
 export type AccountPurgeTreatment = "deleted" | "cascade_from_user" | "cleared_from_user" | "cascade_from_parent" | "kept_as_garden_record";
 
