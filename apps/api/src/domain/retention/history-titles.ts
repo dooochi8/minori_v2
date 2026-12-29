@@ -2,7 +2,7 @@ import { changedRows } from "./sql.js";
 import { liveRunResult } from "./visibility.js";
 
 export const HISTORY_TITLE_PURGE_LIMIT = 500;
-export const HISTORY_TITLE_PURGE_ROUNDS = 10;
+export const HISTORY_TITLE_PURGE_ROUNDS = 2;
 
 export const EMPTY_HISTORY_PREFERENCE = "title IS NULL AND pinned_at IS NULL AND archived_at IS NULL";
 

@@ -102,6 +102,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "role-downgraded": 1,
     "share-revoked": 1,
     "retention-shortened": 1,
+    "retention-shortening-cancelled": 0,
     "consent-withdrawn": 1,
     "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
@@ -138,6 +139,52 @@ test("a shortening already pending at the restore point is left to the app inste
   const plan = planReapply(before, restored, WINDOW);
   assert.equal(summarize(plan).actions["retention-shortened"], 0);
   assert.ok(!visibleShares(restored, IN_WINDOW).includes(DRILL_IDS.oldShare));
+});
+
+const SHORTENING_EFFECTIVE_AT = iso(RESTORE_POINT + 60_000);
+const updatePolicy = (days, pendingDays, effectiveAt, requestedAtMs) => sql`UPDATE organization_retention_policies SET conversation_days = ${days}, pending_days = ${pendingDays}, pending_effective_at = ${effectiveAt}, pending_requested_at = ${pendingDays === null ? null : iso(requestedAtMs)}, pending_requested_by_user_id = ${pendingDays === null ? null : DRILL_IDS.owner}, version = version + 1, updated_at = ${iso(requestedAtMs)} WHERE organization_id = ${DRILL_IDS.organization}`;
+const scheduledShortening = updatePolicy(365, 30, SHORTENING_EFFECTIVE_AT, SEEDED + 1);
+const cancelShortening = (atMs) => [
+  insertSql("audit_logs", { id: "audit-retention-cancelled", organization_id: DRILL_IDS.organization, actor_user_id: DRILL_IDS.owner, action: "retention.change_cancelled", target_type: "organization_retention_policy", target_id: DRILL_IDS.organization, result: JSON.stringify({ from_days: 365, to_days: 30, effective_at: SHORTENING_EFFECTIVE_AT }), created_at_ms: atMs }),
+  updatePolicy(365, null, null, atMs),
+];
+const policyOf = (database) => ({ ...value(database, "SELECT conversation_days, pending_days, pending_requested_at FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) });
+const retentionRules = (items) => ["retention-shortening-cancelled", "retention-shortened"].map((rule) => items.filter((item) => item.rule === rule).length);
+
+test("a shortening cancelled in the window stays cancelled, so the hourly purge does not delete what the garden kept", async (t) => {
+  const { before, restored } = await drill(t, { beforeRestorePoint: [scheduledShortening], inWindow: cancelShortening(IN_WINDOW) });
+  assert.equal(policyOf(restored).pending_days, 30);
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual(retentionRules(plan.actions), [1, 0]);
+  apply(restored, plan.actions);
+  assert.deepEqual(policyOf(restored), { conversation_days: 365, pending_days: null, pending_requested_at: null });
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id = 'audit-retention-cancelled'").count, 1);
+  assert.deepEqual(retentionRules(planReapply(before, restored, WINDOW).actions), [0, 0]);
+});
+
+test("a cancelled shortening is cancelled again even when another one was requested later, inside or after the window", async (t) => {
+  for (const { days, requestedAt, late } of [{ days: 90, requestedAt: IN_WINDOW + 1, late: false }, { days: 30, requestedAt: AFTER_INCIDENT, late: true }, { days: 730, requestedAt: AFTER_INCIDENT, late: true }]) {
+    const { before, restored } = await drill(t, {
+      beforeRestorePoint: [scheduledShortening],
+      inWindow: [...cancelShortening(IN_WINDOW), updatePolicy(365, days, iso(INCIDENT + 7 * 86_400_000), requestedAt)],
+    });
+    const plan = planReapply(before, restored, WINDOW);
+    assert.deepEqual([retentionRules(plan.actions), retentionRules(plan.afterIncident)], late ? [[1, 0], [0, days < 365 ? 1 : 0]] : [[1, 1], [0, 0]]);
+    apply(restored, plan.actions);
+    assert.equal(policyOf(restored).pending_days, late ? null : days);
+    apply(restored, plan.afterIncident);
+    assert.equal(policyOf(restored).pending_days, days < 365 ? days : null);
+  }
+});
+
+test("a shortening cancelled after the incident goes to review, and one that is still scheduled is left alone", async (t) => {
+  const late = await drill(t, { beforeRestorePoint: [scheduledShortening], inWindow: cancelShortening(AFTER_INCIDENT) });
+  const reviewed = planReapply(late.before, late.restored, WINDOW);
+  assert.deepEqual([retentionRules(reviewed.actions), retentionRules(reviewed.afterIncident)], [[0, 0], [1, 0]]);
+
+  const unchanged = await drill(t, { beforeRestorePoint: [scheduledShortening], inWindow: [updatePolicy(365, 30, SHORTENING_EFFECTIVE_AT, SEEDED + 1)] });
+  const untouched = planReapply(unchanged.before, unchanged.restored, WINDOW);
+  assert.deepEqual([untouched.actions, untouched.afterIncident, untouched.manual].map(retentionRules), [[0, 0], [0, 0], [0, 0]]);
 });
 
 test("a due shortening in the restored D1 is never overwritten by a later one; the later one goes to review", async (t) => {

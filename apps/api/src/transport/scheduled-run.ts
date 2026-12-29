@@ -3,6 +3,7 @@ import { describeError } from "../platform/failure.js";
 
 export const SCHEDULED_TASKS = [
   "retention.scheduled",
+  "retention.expired_bodies",
   "retention.history_titles",
   "retention.feedback_snapshots",
   "account_deletion.purge",
