@@ -44,7 +44,7 @@ async function startFrameWatch(page, { selector, limitMs, quietMs, restFrames })
   }, { selector, limitMs, quietMs, restFrames });
 }
 
-async function runAndArm(watch, act) {
+export async function runAndArm(watch, act) {
   let failure = null;
   try {
     await act();

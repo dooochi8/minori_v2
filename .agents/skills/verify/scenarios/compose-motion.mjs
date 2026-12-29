@@ -1,4 +1,5 @@
 import { holdAcceptance } from "./support/held-acceptance.mjs";
+import { expectJelly, mousePress } from "./support/jelly.mjs";
 import { seconds, settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
@@ -125,18 +126,14 @@ export default async function composeMotion({ page, run, step, login, signedInHo
   const regionsBefore = await liveRegions(editor);
   const copySubject = editor.getByRole("button", { name: "件名をコピー", exact: true });
   const widthBefore = (await copySubject.boundingBox()).width;
-  await copySubject.click();
+  await expectJelly(expect, copySubject.locator(".copy-label__done .jelly-icon"), "コピーできたときのチェック", true, () => mousePress(page, copySubject));
   await copySubject.locator(".copy-label[data-copied]").waitFor();
   const shown = await copySubject.evaluate((button) => [...button.querySelectorAll(".copy-label__idle, .copy-label__done")].map((layer) => ({ text: layer.textContent, opacity: getComputedStyle(layer).opacity })));
   expect(JSON.stringify(shown.map((layer) => layer.opacity)) === JSON.stringify(["0", "1"]) && shown[1].text === "コピーしました", `コピー後に見える文字は「コピーしました」のはず: ${JSON.stringify(shown)}`);
   expect(Math.abs((await copySubject.boundingBox()).width - widthBefore) < 0.5, "コピーの前後でボタンの幅は変わらないはず");
-  const stroke = await animationOf(copySubject.locator(".check-mark__stroke").first());
-  const secondStroke = await animationOf(copySubject.locator(".check-mark__stroke--long"));
-  const drawn = seconds(stroke.duration) + seconds(secondStroke.duration);
-  expect(stroke.name === "motion-draw" && secondStroke.name === "motion-draw" && Math.abs(drawn - seconds(base)) < 0.001 && secondStroke.delay === stroke.duration, `チェックは2画を続けて --motion-base で描くはず: ${JSON.stringify({ stroke, secondStroke })}`);
   expect(await copySubject.count() === 1, "コピー後もボタンの読み上げ名は「件名をコピー」のままのはず");
   expect(await liveRegions(editor) === regionsBefore, "コピー後の文言の切り替えで、読み上げる領域を増やさないはず");
-  await step("mail › 下書きの「件名をコピー」→ ボタンが「コピーしました」に変わり、チェックが描かれる", { screen: "mail" });
+  await step("mail › 下書きの「件名をコピー」→ ボタンが「コピーしました」に変わり、絵が弾んでチェックになる", { screen: "mail" });
 
   const closed = await closeLeaveDialog(page, navigation);
   expectNoProblems("離脱確認を閉じる動き", [

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
+import { jellyIcon, movedFrames } from "./helpers/jelly-motion.mjs";
 import { findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
@@ -15,7 +16,7 @@ function mountButton() {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const mark = () => findAll(container, (node) => (node.getAttribute("class") ?? "").split(" ").includes("download-mark"))[0] ?? null;
+  const mark = () => container.querySelector(".jelly-done-mark");
   const button = () => findAll(container, (node) => node.tagName === "BUTTON")[0];
   return {
     async show(saveSequence, lastSaveSucceeded) {
@@ -23,8 +24,9 @@ function mountButton() {
         root.render(createElement("button", { type: "button" }, createElement(DownloadMark, { saveSequence, lastSaveSucceeded }), "PNGをダウンロード"));
       });
     },
-    saved: () => mark()?.getAttribute("data-saved") === "true",
+    saved: () => mark()?.getAttribute("data-done") === "true",
     spokenName: () => button().childNodes.filter((node) => node.nodeType === 3).map((node) => node.textContent).join(""),
+    moves: () => movedFrames(jellyIcon(container), () => {}) > 20,
     hidden: () => mark()?.getAttribute("aria-hidden") === "true",
     async unmount() { await act(async () => { root.unmount(); }); container.remove(); },
   };
@@ -37,8 +39,10 @@ test("保存を始められたらチェックに変え、決めた時間で矢�
   assert.equal(view.saved(), false);
   assert.equal(view.hidden(), true);
   assert.equal(view.spokenName(), "PNGをダウンロード");
+  assert.equal(view.moves(), false);
   await view.show(1, true);
   assert.equal(view.saved(), true);
+  assert.equal(view.moves(), true);
   await act(async () => { t.mock.timers.tick(SAVED_SHOWN_MS - 1); });
   assert.equal(view.saved(), true);
   await act(async () => { t.mock.timers.tick(1); });
@@ -52,7 +56,9 @@ test("続けて保存すると戻る時刻を延ばし、次の試行が始ま�
   await view.show(0, false);
   await view.show(1, true);
   await act(async () => { t.mock.timers.tick(SAVED_SHOWN_MS - 500); });
+  assert.equal(view.moves(), true);
   await view.show(2, true);
+  assert.equal(view.moves(), true, "成功のまま次の保存が成功したら、もう一度動く");
   await act(async () => { t.mock.timers.tick(SAVED_SHOWN_MS - 1); });
   assert.equal(view.saved(), true);
   await view.show(2, false);

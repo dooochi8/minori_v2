@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CopyLabel } from "../copy-label.js";
+import { JellyLabel } from "../jelly-label.js";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 import { PassingStatus } from "../passing-status";
@@ -36,6 +37,7 @@ export function VersionSharePanel({
   const [visibility, setVisibility] = useState<DraftVisibility>("organization");
   const [copyResult, setCopyResult] = useState<{ readonly kind: "copied" | "failed"; readonly text: string } | null>(null);
   const copy = () => {
+    setCopyResult(null);
     const text = textToCopy(document);
     const write = navigator.clipboard?.writeText(text);
     if (write === undefined) {
@@ -65,7 +67,7 @@ export function VersionSharePanel({
       </label>
       <p>改訂 {document.revision}。自動保存は版を作りません。</p>
       <div className="shared-form-actions">
-        <button type="button" disabled={disabled} onClick={onSave}>版として保存</button>
+        <button type="button" disabled={disabled} onClick={onSave}><JellyLabel icon="keep">版として保存</JellyLabel></button>
         <button type="button" className="secondary-button" disabled={disabled} onClick={copy}><CopyLabel copied={copiedCurrent}>コピー</CopyLabel></button>
         <button type="button" className="secondary-button" disabled={disabled || !canRegenerate} onClick={onRegenerate}>再生成</button>
       </div>
@@ -105,7 +107,7 @@ export function VersionSharePanel({
           />
           {MANAGER_ROLES_LABEL}
         </label>
-        <button type="button" disabled={disabled} onClick={() => onShare(visibility)}>共有する</button>
+        <button type="button" disabled={disabled} onClick={() => onShare(visibility)}><JellyLabel icon="share">共有する</JellyLabel></button>
       </fieldset>
       {shareError !== null ? <p className="form-message form-message--error" role="alert">{shareError}</p> : null}
       {snapshot !== null ? (

@@ -9,6 +9,7 @@ import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
+import { JellyLabel } from "../jelly-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
@@ -305,7 +306,7 @@ export function GekiComposeForm({
           {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
           {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
           <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="geki-generation-note">
-            {busy ? "生成状況を確認中…" : generation.runId === null ? "劇脚本を生成" : "劇脚本を再生成"}
+            <JellyLabel icon="write">{busy ? "生成状況を確認中…" : generation.runId === null ? "劇脚本を生成" : "劇脚本を再生成"}</JellyLabel>
           </button>
         </section>
       </form>

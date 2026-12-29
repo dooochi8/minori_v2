@@ -291,6 +291,7 @@
         "apps/client/app/download-mark.tsx",
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -500,6 +501,8 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -600,6 +603,8 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -686,6 +691,8 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -758,6 +765,8 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -825,6 +834,8 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -908,6 +919,8 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1036,6 +1049,7 @@
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1096,6 +1110,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1140,9 +1155,11 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/copy-label.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1188,8 +1205,10 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/copy-label.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1348,6 +1367,8 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/copy-label.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx"
@@ -1902,6 +1923,8 @@
         "geki",
         "mail",
         "seisaku",
+        "shared",
+        "shared-artifact",
         "shared-form",
         "youroku"
       ],
@@ -2183,6 +2206,49 @@
         "links": [
           "/runs"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/jelly-done-mark.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "members",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/jelly-label.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

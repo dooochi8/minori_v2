@@ -59,7 +59,7 @@ async function motionTokenUsers() {
   for (const file of files) {
     const source = await readFile(path.join(appDirectory, file), "utf8");
     const imported = /import \{([^}]*)\} from "(?:\.\.?\/)+motion-tokens(?:\.js)?";/u.exec(source);
-    const usesMotion = /from "motion\/react"/u.test(source);
+    const usesMotion = /from "(?:motion\/react|madeofjelly)"/u.test(source);
     if (imported || usesMotion) users.set(file, (imported?.[1] ?? "").split(",").map((name) => name.trim()).filter(Boolean).sort());
   }
   return users;
@@ -112,7 +112,7 @@ test("トークンでない時間とイージングを使うのは、起動演�
   }
 });
 
-test("motion（JS）で動かすファイルはすべて一覧にあり、一覧の時間とイージングだけを import している", async () => {
+test("motion と madeofjelly（JS）で動かすファイルはすべて一覧にあり、一覧の時間とイージングだけを import している", async () => {
   const users = await motionTokenUsers();
   assert.deepEqual([...users.keys()].sort(), [...new Set(jsRows.map((row) => row.file))].sort());
   for (const [file, imported] of users) {

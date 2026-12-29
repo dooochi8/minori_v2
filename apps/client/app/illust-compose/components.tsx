@@ -12,6 +12,7 @@ import { GardenSelector } from "../garden-selector";
 import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
+import { JellyLabel } from "../jelly-label";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { illustNavigationDiscardsInput } from "./model";
@@ -187,7 +188,7 @@ export function IllustComposeForm({
               <p id="illust-generation-note" className="compose-submit-card__note">{generationGuide.note}</p>
             </div>
             <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="illust-generation-note">
-              {generationGuide.button}
+              <JellyLabel icon="draw">{generationGuide.button}</JellyLabel>
             </button>
           </section>
         </form>
