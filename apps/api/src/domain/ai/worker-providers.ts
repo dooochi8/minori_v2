@@ -7,28 +7,23 @@ import {
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
   imageGenerationMaxUsageLines,
-  parseGekiInput,
   parseIllustInput,
-  parseMailInput,
   parseNurieInput,
-  parseSeisakuInput,
-  parseYourokuInput,
   type AiKeyProvider,
   type Core6FeatureId,
+  type TextDraftByFeature,
+  type TextFeatureId,
 } from "@minori/contracts";
 
 import { ProviderApiKey } from "../ai-keys/encryption.js";
 import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js";
 import { claudeMaxCost, claudeMeteredCost, isClaudeModelId, type ProviderFxRate } from "./claude-models.js";
 import { createClaudeTextAdapter } from "./claude-text-adapter.js";
-import { GEKI_MAX_OUTPUT_TOKENS } from "./geki-run.js";
 import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
-import { MAIL_REPLY_MAX_OUTPUT_TOKENS } from "./mail-run.js";
 import type { ProviderAdapter, ProviderCapability, ProviderTokenUsage } from "./provider.js";
 import { isWorkerProviderId, type WORKER_PROVIDER_KEYS, type WorkerProviderId } from "./provider-keys.js";
-import { SEISAKU_MAX_OUTPUT_TOKENS } from "./seisaku-run.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
-import { YOUROKU_MAX_OUTPUT_TOKENS } from "./youroku-run.js";
+import { TEXT_FEATURES } from "./text-features.js";
 
 export interface WorkerFeatureCharge {
   readonly modelId: string;
@@ -42,36 +37,37 @@ const IMAGE_CHARGE: WorkerFeatureCharge = {
   reservedUserCredits: IMAGE_GENERATION_POLICY.successImageCredits,
 };
 
-type WorkerFeature = { readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean } & (
-  | { readonly capability: "text"; readonly maxOutputTokens: number; readonly syntheticOutput: unknown }
-  | { readonly capability: "image"; readonly charge: WorkerFeatureCharge }
-);
+interface WorkerFeatureInput {
+  readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean;
+}
+
+interface TextWorkerFeature<Draft = unknown> extends WorkerFeatureInput {
+  readonly capability: "text";
+  readonly maxOutputTokens: number;
+  readonly syntheticOutput: Draft;
+}
+
+interface ImageWorkerFeature extends WorkerFeatureInput {
+  readonly capability: "image";
+  readonly charge: WorkerFeatureCharge;
+}
+
+type WorkerFeature = TextWorkerFeature | ImageWorkerFeature;
+
+function textWorkerFeature<Id extends TextFeatureId>(featureId: Id, syntheticOutput: TextDraftByFeature[Id]): TextWorkerFeature<TextDraftByFeature[Id]> {
+  const { acceptsInput, maxOutputTokens } = TEXT_FEATURES[featureId];
+  return { capability: "text", validateInput: acceptsInput, maxOutputTokens, syntheticOutput };
+}
+
+const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<TextDraftByFeature[Id]> } = {
+  mail: textWorkerFeature("mail", MAIL_REPLY_FIXTURES[0].draft),
+  seisaku: textWorkerFeature("seisaku", SEISAKU_FIXTURES[0].draft),
+  youroku: textWorkerFeature("youroku", YOUROKU_FIXTURES[0].draft),
+  geki: textWorkerFeature("geki", GEKI_FIXTURES[0].draft),
+};
 
 export const WORKER_FEATURES = {
-  mail: {
-    capability: "text",
-    validateInput: (input) => parseMailInput(input).kind === "accepted",
-    maxOutputTokens: MAIL_REPLY_MAX_OUTPUT_TOKENS,
-    syntheticOutput: MAIL_REPLY_FIXTURES[0].draft,
-  },
-  seisaku: {
-    capability: "text",
-    validateInput: (input) => parseSeisakuInput(input).kind === "accepted",
-    maxOutputTokens: SEISAKU_MAX_OUTPUT_TOKENS,
-    syntheticOutput: SEISAKU_FIXTURES[0].draft,
-  },
-  youroku: {
-    capability: "text",
-    validateInput: (input) => parseYourokuInput(input).kind === "accepted",
-    maxOutputTokens: YOUROKU_MAX_OUTPUT_TOKENS,
-    syntheticOutput: YOUROKU_FIXTURES[0].draft,
-  },
-  geki: {
-    capability: "text",
-    validateInput: (input) => parseGekiInput(input).kind === "accepted",
-    maxOutputTokens: GEKI_MAX_OUTPUT_TOKENS,
-    syntheticOutput: GEKI_FIXTURES[0].draft,
-  },
+  ...TEXT_WORKER_FEATURES,
   nurie: {
     capability: "image",
     validateInput: (input) => parseNurieInput(input).kind === "accepted",

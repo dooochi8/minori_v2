@@ -85,11 +85,6 @@
       "packages/contracts/src/wire.ts#UTC_TIMESTAMP"
     ],
     [
-      "apps/api/src/domain/ai/mail-run.ts#executeMailReply",
-      "apps/api/src/domain/ai/seisaku-run.ts#executeSeisaku",
-      "apps/api/src/domain/ai/youroku-run.ts#executeYouroku"
-    ],
-    [
       "apps/api/src/domain/ai/persistence-private.ts#assertDurableInputJson（式）",
       "apps/api/src/domain/export/export-service.ts#isRow",
       "apps/api/src/domain/usage/reconciliation.ts#validateInput（式）",
