@@ -1,35 +1,48 @@
-const WATCH_MS = 1800;
+import { runAndArm } from "./frame-watch.mjs";
+
+const WATCH = { limitMs: 8_000, quietMs: 600, restFrames: 12 };
+
+async function startJellyWatch(icon) {
+  const handle = await icon.elementHandle();
+  try {
+    return await handle.evaluateHandle((element, { limitMs, quietMs, restFrames }) => {
+      const pose = () => [...element.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
+      const atRest = pose();
+      const watch = { movedFrames: 0, returned: false, done: false, armedAt: null };
+      let rest = 0;
+      const sample = (now) => {
+        const moved = pose() !== atRest;
+        if (moved) watch.movedFrames += 1;
+        rest = moved ? 0 : rest + 1;
+        const sinceArmed = watch.armedAt === null ? 0 : now - watch.armedAt;
+        watch.returned = watch.movedFrames > 0 && rest >= restFrames;
+        const quietWithoutMove = watch.movedFrames === 0 && sinceArmed >= quietMs;
+        if (watch.returned || quietWithoutMove || sinceArmed >= limitMs) watch.done = true;
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      return watch;
+    }, WATCH);
+  } finally {
+    await handle.dispose();
+  }
+}
 
 export async function watchJelly(icon, act) {
-  const handle = await icon.elementHandle();
-  const watch = await handle.evaluateHandle((element, limitMs) => {
-    const pose = () => [...element.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
-    const state = { rest: pose(), moved: [], frames: 0, done: false };
-    const startedAt = performance.now();
-    const sample = (now) => {
-      state.frames += 1;
-      if (pose() !== state.rest) state.moved.push(Math.round(now - startedAt));
-      if (now - startedAt < limitMs) requestAnimationFrame(sample);
-      else state.done = true;
-    };
-    requestAnimationFrame(sample);
-    return state;
-  }, WATCH_MS);
+  const watch = await startJellyWatch(icon);
   try {
-    await act();
+    await runAndArm(watch, act);
     await icon.page().waitForFunction((state) => state.done, watch);
-    const { moved, frames } = await watch.evaluate((state) => state);
-    return { movedFrames: moved.length, frames, firstMoveMs: moved[0] ?? null, lastMoveMs: moved.at(-1) ?? null };
+    return await watch.evaluate(({ movedFrames, returned }) => ({ movedFrames, returned }));
   } finally {
     await watch.dispose();
-    await handle.dispose();
   }
 }
 
 export async function expectJelly(expect, icon, name, moves, act) {
   const watched = await watchJelly(icon, act);
-  expect(watched.frames >= 10, `${name}: 動きを数えるフレームが足りない: ${JSON.stringify(watched)}`);
-  expect(moves ? watched.movedFrames >= 5 && watched.lastMoveMs < WATCH_MS - 100 : watched.movedFrames === 0, `${name}: 絵は${moves ? "動いて元の形へ戻る" : "動かない"}はず: ${JSON.stringify(watched)}`);
+  const kept = moves ? watched.movedFrames >= 5 && watched.returned : watched.movedFrames === 0;
+  expect(kept, `${name}: 絵は${moves ? "動いて元の形へ戻る" : "動かない"}はず: ${JSON.stringify(watched)}`);
   return watched;
 }
 

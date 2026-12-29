@@ -96,7 +96,9 @@ export default async function jellyButtons({ page, run, step, login, signedInHom
 
   await expectJelly(expect, share.locator(".jelly-icon"), "mail › キーボードの「園内に共有」", false, () => share.press("Enter"));
   await editor.getByText("共有しました。", { exact: false }).waitFor();
-  await step("mail › 「園内に共有」をキーボードで押す → 共有でき、紙飛行機は動かない", { screen: "mail" });
+  const shareWithAdmins = editor.getByRole("button", { name: "管理者に共有", exact: true });
+  await expectJelly(expect, shareWithAdmins.locator(".jelly-icon"), "mail › 管理者に共有", true, () => mousePress(page, shareWithAdmins));
+  await step("mail › 「園内に共有」をキーボードで押す → 共有でき、紙飛行機は動かない。「管理者に共有」をマウスで押すと弾む", { screen: "mail" });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expectJelly(expect, keep.locator(".jelly-icon"), "reduce: mail › 版を保存", false, () => mousePress(page, keep));

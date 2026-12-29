@@ -6,10 +6,7 @@
 
 .copy-label__idle,
 .copy-label__done {
-  display: inline-flex;
   grid-area: 1 / 1;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 .copy-label__done {

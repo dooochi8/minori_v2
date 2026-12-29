@@ -22,6 +22,8 @@ const LINK_ATTRIBUTES = ["href", "src", "srcset", "srcdoc", "action", "formactio
 const UNRECORDED_HTML_WRITERS = ["outerHTML", "insertAdjacentHTML"];
 const ICON_DIRECTORY = new URL("../../apps/client/node_modules/madeofjelly/icons/", import.meta.url);
 const ICON_SOURCES = await Promise.all((await readdir(ICON_DIRECTORY)).map((file) => readFile(new URL(file, ICON_DIRECTORY), "utf8")));
+const ICON_MARKUPS = new Set(ICON_SOURCES.flatMap((source) => source.match(/<svg [\s\S]*?<\/svg>/gu) ?? []));
+if (ICON_MARKUPS.size < ICON_SOURCES.length) throw new Error("madeofjelly のアイコンの SVG を読み取れない");
 
 const pendingFetches = new Map();
 let nextFetchId = 0;
@@ -101,8 +103,7 @@ function ownText(element) {
 }
 
 function isFixedIconMarkup(markup) {
-  const asPublished = markup.replace(/\b(width|height)="\d+"/gu, '$1="64"');
-  return asPublished.startsWith("<svg ") && ICON_SOURCES.some((source) => source.includes(asPublished));
+  return ICON_MARKUPS.has(markup.replace(/^<svg [^>]*>/u, (open) => open.replace(/\b(width|height)="\d+"/gu, '$1="64"')));
 }
 
 function htmlWrites(container) {

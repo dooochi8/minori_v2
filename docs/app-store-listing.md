@@ -11,7 +11,7 @@ App Store への申請（G4）で App Store Connect に入れる掲載情報の�
 
 ### 申告する項目（案）
 
-Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・isbot・Hono・Better Auth・aws4fetch・Capacitor だけ）。
+Apple の「collect」は、端末の外へ送ったデータを、要求の処理に必要な時間を超えて読める形で持つこと。どれも利用者のアカウントに結び付く（Linked to You）。広告やデータブローカーとの共有はしないので、追跡（Tracking）には使わない。広告・SDK・解析ツールは入っていない（`apps/client/package.json`、`apps/api/package.json`、`apps/ios/package.json` の依存は React・React Router・motion・madeofjelly・isbot・Hono・Better Auth・aws4fetch・Capacitor だけ）。
 
 | Apple の種類 | 集めるもの | コードの根拠 | 目的 | 結び付く | 追跡 |
 |---|---|---|---|---|---|

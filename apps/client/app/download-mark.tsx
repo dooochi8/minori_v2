@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import { JellyDoneMark } from "./jelly-done-mark.js";
 import { useScheduledTask } from "./platform/use-scheduled-task.js";
-import "./download-mark.css";
 
 export const SAVED_SHOWN_MS = 2000;
 

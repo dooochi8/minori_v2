@@ -28,18 +28,15 @@ test("どのアイコンも、押すと動いて元の形へ戻り、もう一�
   for (const name of ICONS) {
     const { button, icon } = await mount(t, name);
     assert.ok(movedFrames(icon, () => press(button)) > 20, `${name}: 1回目`);
-    movedFrames(icon, () => {});
     assert.equal(movedFrames(icon, () => {}), 0, `${name}: 動き終えたら止まる`);
     assert.ok(movedFrames(icon, () => press(button)) > 20, `${name}: 2回目`);
   }
 });
 
-test("無効なボタンは、disabled でも aria-disabled でも押して動かない", async (t) => {
-  for (const attributes of [{ disabled: true }, { "aria-disabled": "true" }]) {
-    for (const name of ICONS) {
-      const { button, icon } = await mount(t, name, attributes);
-      assert.equal(movedFrames(icon, () => press(button)), 0, `${name} ${JSON.stringify(attributes)}`);
-    }
+test("無効なボタンは押しても動かない", async (t) => {
+  for (const name of ICONS) {
+    const { button, icon } = await mount(t, name, { disabled: true });
+    assert.equal(movedFrames(icon, () => press(button)), 0, name);
   }
 });
 

@@ -1,7 +1,7 @@
 const TAG = /<(\/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?)>/gu;
 const ATTRIBUTE = /([\w:-]+)(?:="([^"]*)")?/gu;
-const COMPOUND = /^([a-z][\w-]*)?((?:\[[\w-]+(?:="[^"]*")?\]|:disabled)*)$/iu;
-const CONDITION = /\[([\w-]+)(?:="([^"]*)")?\]|:disabled/gu;
+const COMPOUND = /^([a-z][\w-]*)?((?:\[[\w-]+(?:="[^"]*")?\]|\.[\w-]+|:disabled)*)$/iu;
+const CONDITION = /\[([\w-]+)(?:="([^"]*)")?\]|\.([\w-]+)|:disabled/gu;
 
 export function appendMarkup(parent, markup) {
   const document = parent.ownerDocument;
@@ -42,7 +42,8 @@ export function matchesSelector(element, selector) {
     if (!compound) throw new Error(`min-dom は ${selector} を扱えない`);
     const [, tag, conditions] = compound;
     if (tag !== undefined && element.localName.toLowerCase() !== tag.toLowerCase()) return false;
-    return [...conditions.matchAll(CONDITION)].every(([, name, value]) => {
+    return [...conditions.matchAll(CONDITION)].every(([, name, value, className]) => {
+      if (className !== undefined) return (element.getAttribute("class") ?? "").split(/\s+/u).includes(className);
       if (name === undefined) return isDisabled(element);
       return value === undefined ? element.hasAttribute(name) : element.getAttribute(name) === value;
     });

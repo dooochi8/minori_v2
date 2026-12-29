@@ -37,6 +37,7 @@ export function VersionSharePanel({
   const [visibility, setVisibility] = useState<DraftVisibility>("organization");
   const [copyResult, setCopyResult] = useState<{ readonly kind: "copied" | "failed"; readonly text: string } | null>(null);
   const copy = () => {
+    setCopyResult(null);
     const text = textToCopy(document);
     const write = navigator.clipboard?.writeText(text);
     if (write === undefined) {

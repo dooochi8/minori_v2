@@ -310,7 +310,6 @@ export function runFrame(time) {
   const due = [...frames.values()];
   frames.clear();
   for (const run of due) run(time);
-  return due.length;
 }
 
 export function installMinDom() {

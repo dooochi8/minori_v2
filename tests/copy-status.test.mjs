@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { register } from "node:module";
 import test from "node:test";
 
+import { jellyIcon, movedFrames } from "./helpers/jelly-motion.mjs";
 import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -52,6 +53,11 @@ async function withClipboard(writeText, run) {
   }
 }
 
+async function copyMoves(button) {
+  await clickAndSettle(button);
+  return movedFrames(jellyIcon(button.querySelector(".copy-label__done")), () => {}) > 20;
+}
+
 async function clickAndSettle(button) {
   await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true })); });
   await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
@@ -87,6 +93,8 @@ test("共通フォームの下書きのコピーは、成功を上から入る�
       const [status] = findAll(view.container, (node) => node.tagName === "P" && node.getAttribute("role") === "status");
       assert.equal(status?.textContent, text, name);
       assert.equal(passes(status), passing, `${name}: お知らせの出入りが違う`);
+      const repeated = buttonNamed(view.container, "コピー");
+      for (const turn of [2, 3]) assert.equal(await copyMoves(repeated), passing, `${name}: ${turn}回目のコピーの絵の動き`);
       await view.unmount();
     });
   }
@@ -109,6 +117,8 @@ test("共有された内容のコピーは、成功を上から入るお知ら�
       await clickAndSettle(buttonNamed(view.container, "件名をコピー"));
       assert.equal(status.textContent, text, name);
       assert.equal(passes(status), passing, `${name}: お知らせの出入りが違う`);
+      const repeated = buttonNamed(view.container, "件名をコピー");
+      for (const turn of [2, 3]) assert.equal(await copyMoves(repeated), passing, `${name}: ${turn}回目のコピーの絵の動き`);
       await view.unmount();
     });
   }

@@ -16,7 +16,7 @@ function mountButton() {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const mark = () => container.querySelector('[class="jelly-done-mark"]');
+  const mark = () => container.querySelector(".jelly-done-mark");
   const button = () => findAll(container, (node) => node.tagName === "BUTTON")[0];
   return {
     async show(saveSequence, lastSaveSucceeded) {
@@ -56,7 +56,9 @@ test("続けて保存すると戻る時刻を延ばし、次の試行が始ま�
   await view.show(0, false);
   await view.show(1, true);
   await act(async () => { t.mock.timers.tick(SAVED_SHOWN_MS - 500); });
+  assert.equal(view.moves(), true);
   await view.show(2, true);
+  assert.equal(view.moves(), true, "成功のまま次の保存が成功したら、もう一度動く");
   await act(async () => { t.mock.timers.tick(SAVED_SHOWN_MS - 1); });
   assert.equal(view.saved(), true);
   await view.show(2, false);

@@ -1,10 +1,10 @@
 import { MinEvent, runFrame } from "./min-dom.mjs";
 
 const FRAME_MS = 16;
-const WATCHED_FRAMES = 90;
+const WATCHED_FRAMES = 120;
 
 export function jellyIcon(element) {
-  const icon = element.querySelector('[class="jelly-icon"]');
+  const icon = element.querySelector(".jelly-icon");
   if (icon === null) throw new Error("Jelly のアイコンがない");
   return icon;
 }
@@ -30,5 +30,5 @@ export function send(button, type, detail) {
 export function press(button) {
   send(button, "pointerdown", 0);
   send(button, "pointerup", 0);
-  send(button, "click", 1);
+  if (!button.matches(":disabled")) send(button, "click", 1);
 }

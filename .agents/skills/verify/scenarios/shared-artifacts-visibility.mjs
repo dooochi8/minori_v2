@@ -89,7 +89,9 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   expect(contentText.includes(SUBJECT) && !/[{}]|local-result:|"subject"/u.test(contentText), `詳細にJSONや内部IDを出さないはず: ${contentText}`);
   expect(await page.locator('a[href^="/runs/"], a[href^="/ai/"]').count() === 0, "元の会話・AI結果へのリンクを出さないはず");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await content.getByRole("button", { name: "件名をコピー", exact: true }).click();
+  const copySubject = content.getByRole("button", { name: "件名をコピー", exact: true });
+  await copySubject.click();
+  await copySubject.locator(".jelly-done-mark[data-done]").waitFor();
   await content.getByText("件名をコピーしました。", { exact: true }).waitFor();
   expect(await page.evaluate(() => navigator.clipboard.readText()) === SUBJECT, "件名だけがコピーされるはず");
   await step("shared-artifact › 項目ごとの本文とボタン「件名をコピー」", { screen: "shared-artifact" });
