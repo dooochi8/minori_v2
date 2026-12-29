@@ -377,6 +377,13 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["unlimited", null],
       ["youroku", "/ai/youroku"],
       ["geki", "/ai/geki"],
+      ["otayori", null],
+      ["denwa", null],
+      ["hiyari", null],
+      ["asobi", null],
+      ["hattatsu", null],
+      ["ehon", null],
+      ["kotoba", null],
     ],
   );
 });
@@ -390,7 +397,7 @@ const homeRoute = await readFile(
   "utf8",
 );
 
-test("ホームの機能名は機能カタログの7名と一致し、説明文は古い機能名を含まない限り残す", () => {
+test("ホームの機能名は機能カタログの14名と一致し、説明文は古い機能名を含まない限り残す", () => {
   assert.deepEqual(
     AI_APPS.map((app) => [app.id, app.name]),
     CORE6_FEATURES.map((feature) => [feature.id, feature.name]),
@@ -405,10 +412,17 @@ test("ホームの機能名は機能カタログの7名と一致し、説明文�
       ["unlimited", "minori AI", "日々の相談や調べものを支えます。"],
       ["youroku", "指導要録", "記録をもとに文案と校正結果を作ります。"],
       ["geki", "劇脚本メーカー", "人数と学年に合わせた劇の台本を作ります。"],
+      ["otayori", "お便り", "日々の様子や行事を伝える文章を作ります。"],
+      ["denwa", "保護者電話対応", "電話で話す順と伝え方を整理します。"],
+      ["hiyari", "ヒヤリハット報告", "ヒヤリハットの報告文を整えます。"],
+      ["asobi", "保育あそび提案", "年齢と場所に合わせた遊びを提案します。"],
+      ["hattatsu", "発達特性サポート", "気になる場面での関わり方を考えます。"],
+      ["ehon", "絵本ソムリエ", "テーマや年齢に合う絵本を紹介します。"],
+      ["kotoba", "モンテ流言葉変換", "子どもに伝わる前向きな言葉に変えます。"],
     ],
   );
   assert.match(homeRoute, /<h3>\{app\.name\}<\/h3>/u);
-  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI|劇脚本メーカー/u);
+  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI|劇脚本メーカー|お便り|保護者電話対応|ヒヤリハット報告|保育あそび提案|発達特性サポート|絵本ソムリエ|モンテ流言葉変換/u);
   assert.doesNotMatch(homeRoute, /メール作成|製作アイデア/u);
 });
 

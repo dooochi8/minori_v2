@@ -69,9 +69,9 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 止める前に受け付けた Run は止めない。配信・完了・同じ Idempotency-Key の再送はそのまま進む。
 - 職員の画面：`GET /api/v1/organizations` の各園に `suspendedFeatureIds` が付く。ホームのカードは「一時停止中」になり入力画面へのリンクを出さず、告知に App 名を出す。URL で作成画面を開いても生成ボタンは押せず、「この園では、このAI Appを一時的に止めています。」と出る（ボタンは「〇〇を生成（一時停止中）」）。作成画面を開いた後に止められたときは、受付の 403 を入力と編集内容を残す拒否として扱い、同じ文を出す（権限の拒否とは区別する）。
 - 園の API キーが無いか要確認の App は、同じ応答の `aiKeys.blockedFeatureIds` で返す。運営の一時停止がある App では、一時停止だけを伝える（キーを登録しても使えないため）。`aiKeys.failingProviders` は、使えるキーに最後の失敗（支払い・権限など）が残る事業者で、園長（管理者）だけに返す。暗号化の鍵の障害（Secret が無い・復号できない）はここに出ない。園長には直せないため、ログの `ai_keys.undecryptable` などで運営者が気づく（[cloudflare-development.md](cloudflare-development.md)）。
-- 同じ状態への変更は 409 `FEATURE_SUSPENSION_UNCHANGED`、知らない園は 404 `ORGANIZATION_NOT_FOUND`、Core 6 以外の App は 404 `FEATURE_NOT_FOUND`。どれも状態と監査を変えない。
+- 同じ状態への変更は 409 `FEATURE_SUSPENSION_UNCHANGED`、知らない園は 404 `ORGANIZATION_NOT_FOUND`、登録していない App は 404 `FEATURE_NOT_FOUND`。どれも状態と監査を変えない。
 - 変更は `operator_audit_logs` に `ops.organization_feature.suspend`／`resume`、対象 `organization_feature`（園 ID）、`feature_id`、理由つきで残る。区域「監査ログ」の対象の欄には App 名も、「理由」の欄には理由を出す。状態の変更・監査・運営者であることの確認は1つの batch で、運営者から外れた後の変更は書き込まない（503）。
-- 状態は D1 の `organization_feature_suspensions`（園×App、行があれば停止中。migration 0030）。園を消すと行も消える。App は Core 6 の ID、理由は前後に空白のない1〜500文字だけを DB の CHECK で受ける（運営監査の行も同じ）。
+- 状態は D1 の `organization_feature_suspensions`（園×App、行があれば停止中。migration 0030、App の id は 0042 で機能カタログの全 id に広げた）。園を消すと行も消える。App は機能カタログに登録した id、理由は前後に空白のない1〜500文字だけを DB の CHECK で受ける（運営監査の行も同じ）。
 - 止め・戻しの入口は区域「園」の行なので、表に出ない園（新しい順で200件を超えた分）は画面から操作できない。
 
 ## 一時追加枠（HIRANO-636）
@@ -81,7 +81,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - API：`POST /api/v1/ops/organizations/{organizationId}/features/{featureId}/quota-grants`（本文 `user_credits`・`expires_on`・`reason`、201）、`POST /api/v1/ops/organizations/{organizationId}/quota-grants/{grantId}/revoke`（本文 `reason`）。形の違う入力は 400 `INVALID_QUOTA_GRANT`、見つからない枠は 404、取消済み・期限後は 409 `QUOTA_GRANT_INACTIVE`。運営者以外は 404（確認の後、書き込みの直前に運営者表から外れた場合も 404 で、何も書かない）。
 - 受付の枠の判定：`quota_balances.limit_amount` は設定値のまま保ち、予約の batch の中で「予約時刻（受付時刻）に有効な枠の合計」を上限に足して判定する。受付時刻の直後、batch の実行までに取消・期限が来た1件は、受付時刻の枠で判定する。期限・取消の後は足さないので、自動で元の枠に戻る（期限前に使った分は残る）。同時の受付も同じ batch の判定で上限を超えない。
 - 利用状況（`GET /organizations/{id}/usage`）の `limit_amount`・`remaining_amount` は、今有効な枠を足した値。期限・取消の後は、追加分で使った量が「今の上限を超えている」と表示される（画面の文言で、期限の切れた一時追加枠で使った分を含むと示す）。照合（reconciliation）は、その月の中で同時に有効だった枠の合計の最大値を上限に足して上限超えを判定する（受付の判定より緩くならない）。
-- 状態は D1 の `organization_quota_grants`（migration 0036）。取消は行を消さず、取り消した運営者・時刻・理由を残す。回数・期間・理由・取消の組は DB の CHECK で受ける。付与・取消は `operator_audit_logs` に `ops.organization_quota_grant.create`／`revoke`、対象 `organization_feature`（園 ID）、`feature_id`、理由、枠の ID（`quota_grant_id`）・回数・期限つきで残る。園を消して枠の行が消えても、何回・いつまで付けたかは監査に残る。運営画面の監査ログは対象の欄にこれらを出す。
+- 状態は D1 の `organization_quota_grants`（migration 0036、App の id は 0042 で機能カタログの全 id に広げた）。取消は行を消さず、取り消した運営者・時刻・理由を残す。回数・期間・理由・取消の組は DB の CHECK で受ける。付与・取消は `operator_audit_logs` に `ops.organization_quota_grant.create`／`revoke`、対象 `organization_feature`（園 ID）、`feature_id`、理由、枠の ID（`quota_grant_id`）・回数・期限つきで残る。園を消して枠の行が消えても、何回・いつまで付けたかは監査に残る。運営画面の監査ログは対象の欄にこれらを出す。
 
 ## API 契約
 
