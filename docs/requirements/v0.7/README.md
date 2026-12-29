@@ -17,7 +17,7 @@ Webは管理する固定のCloudflare仮ドメインで操作可能。iOSはXcod
 
 独自ドメイン購入を今回の必須条件にしない。App Store Connectへのアプリ登録やTestFlight配布は、本番審査への提出とは区別する。外部テスターへ配布する場合のTestFlight App Reviewは別途必要な工程として扱う。[S01–S05]
 
-Phase 0の完了は、この全体完了ではない。まず認証・園分離・AI実行・原価記録を検証し、その後に最初のリリースの実装、内部TestFlight、園でのベータ検証へ進む。正式な定義は[配布・移行計画](07-release-migration.md)に置く。
+Phase 0の完了は、この全体完了ではない。まず認証・園分離・AI実行・原価記録を検証し、その後Core 6実装、内部TestFlight、園でのベータ検証へ進む。最初のリリースに増やした9つの着手の順番は01のREQ-LATER-01に従う。正式な定義は[配布・移行計画](07-release-migration.md)に置く。
 
 ## 読む順序と正本
 

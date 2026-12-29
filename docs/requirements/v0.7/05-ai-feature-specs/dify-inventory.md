@@ -32,7 +32,7 @@ App識別子、DSLファイルとhash、取得日時、入力の型・必須・�
 
 ## 進め方
 
-Phase 列の1は最初のリリース。2026-12-28 の本人の決定（HIRANO-835）で、増やした9つ（denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited）を1にした。2026-12-07 からは unlimited が「次のリリース」、denwa、otayori、hiyari、kotoba、asobi が2、hattatsu、ehon、manual が3だった（HIRANO-593）。それ以前は unlimited＝1、geki＝2。最初のリリースの15機能を先に収集・対比し、後続6機能（mental、harassment、skillup、keihi、text、mendan）は棚卸しまで。増やした9つを対比する件数は未定（[evaluation-rubric](evaluation-rubric.md)）。画面とDSLの不一致は差分に残し、エクスポートだけで完全取得としない。使われていないノードや複数LLM評価を、根拠なくそのまま再実装しない。
+Phase 列の1は最初のリリース（01のREQ-APP-02）。2と3は後続6機能（01のREQ-LATER-01）で、以前の区分を残したもの。着手の順番は表さない。最初のリリースの15機能を先に収集・対比し、後続6機能は棚卸しまで。増やした9つを対比する件数は[evaluation-rubric](evaluation-rubric.md)に従う。画面とDSLの不一致は差分に残し、エクスポートだけで完全取得としない。使われていないノードや複数LLM評価を、根拠なくそのまま再実装しない。
 
 ## Dify撤去の受入
 

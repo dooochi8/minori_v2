@@ -13,7 +13,7 @@
     "priority": "Must",
     "phase": "P1",
     "title": "最初のリリースの範囲",
-    "acceptance": "最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku、geki、denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited の15（HIRANO-835、2026-12-28 本人決定）。準備中Appは実行不可",
+    "acceptance": "最初のリリース（初回外部ベータ）は01のREQ-APP-02の15機能（HIRANO-835、2026-12-28 本人決定）。準備中Appは実行不可",
     "test_id": "T-APP-02",
     "source": "01-product-requirements.md"
   },

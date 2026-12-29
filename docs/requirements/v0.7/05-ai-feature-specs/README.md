@@ -1,6 +1,6 @@
 # 05 AI機能仕様
 
-- [Core 6仕様](core6.md)
+- [Core 6とminori AIの仕様](core6.md)
 - [Dify資産棚卸し台帳](dify-inventory.md)
 - [評価Rubric原案](evaluation-rubric.md)
 
@@ -40,4 +40,4 @@ UIが自由にProvider名・model・system promptを渡して上限を回避で�
 
 Claude／Geminiを主Providerとするが、具体モデルID・単価は未確定。採用日の公式仕様、Capability、保持条件、実測品質、原価をmodel-policyへ記録する。過去会話の概算価格やモデル名を確定料金表に流用しない。Previewモデル依存の可否も採用時に判断する。
 
-文章の機能（mail、seisaku、youroku、geki）は Claude、画像の機能（nurie、illust）は Gemini を使う（2026-12-16 本人決定、HIRANO-656）。呼び出しには、Run の園が登録したキーだけを使う（REQ-AI-05）。モデルはサーバーが決め、園には選ばせない。園の契約で使えないモデルに当たったときは、別の事業者へ切り替えずに失敗にする。
+文章の機能（mail、seisaku、youroku、geki）は Claude、画像の機能（nurie、illust）は Gemini を使う（2026-12-16 本人決定、HIRANO-656）。最初のリリースに増やした9つの割り当ては、各Appの要件（HIRANO-850・871・884）で書く。呼び出しには、Run の園が登録したキーだけを使う（REQ-AI-05）。モデルはサーバーが決め、園には選ばせない。園の契約で使えないモデルに当たったときは、別の事業者へ切り替えずに失敗にする。

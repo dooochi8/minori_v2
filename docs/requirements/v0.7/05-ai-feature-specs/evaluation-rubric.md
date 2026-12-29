@@ -4,7 +4,7 @@
 
 ## 評価方法
 
-Core 6（mail、seisaku、nurie、illust、youroku、geki）各30〜50件。最初のリリースに増やした9つの評価の件数は未定。費用の見積もりと本人の OK のあとに決める（denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited。HIRANO-835、2026-12-28 本人決定）。Difyとv2の名称・Providerを隠し、表示順をランダム化して比較する。同じ入力条件、機能、必要出典、添付、評価日を保存する。未許可の個人データをFixtureに使わない。
+Core 6（mail、seisaku、nurie、illust、youroku、geki）各30〜50件。最初のリリースに増やした9つの評価の件数は未定。費用の見積もりと本人の OK のあとに決める（HIRANO-837）。Difyとv2の名称・Providerを隠し、表示順をランダム化して比較する。同じ入力条件、機能、必要出典、添付、評価日を保存する。未許可の個人データをFixtureに使わない。
 
 | 軸 | 1点 | 3点 | 5点 |
 |---|---|---|---|

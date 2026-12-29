@@ -1,8 +1,8 @@
-# Core 6：Feature Manifest仕様
+# Core 6とminori AI：Feature Manifest仕様
 
 状態：機能契約の設計。Prompt本文・JSON Schemaの実ファイル・Provider model policyはDify資産取得とPoC後に作成する。現段階で実装済みとは扱わない。
 
-この文書は、Core 6（先に作った6つ。mail、seisaku、nurie、illust、youroku、geki）と unlimited の機能仕様。最初のリリースは、この7つを含む15機能で、範囲の正本は01の REQ-APP-02。
+この文書は、Core 6（mail、seisaku、nurie、illust、youroku、geki）と unlimited の機能仕様。最初のリリースは、この7つを含む15機能で、範囲の正本は01の REQ-APP-02。
 
 | featureId | UI／route | 入力 | 出力 | 固有受入条件 |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@
 
 `unlimited`は旧ID互換の内部名称として残せるが、画面はminori AIで「無制限」と表記しない。ぬりえの年齢候補は1〜2歳／3〜4歳／5〜6歳、指導要録は年少以前／年少／年中／年長を既存候補として引き継ぐ。劇脚本メーカーの学年は年少（3歳児）／年中（4歳児）／年長（5歳児）、台本の長さは5分程度／10分程度／15分程度／20分以上とし、v1（`minori`の`/ai/geki`）の候補から括弧の補足（短め、本格派など）を除いた表示にする。Difyへ送る値はDify資産の取得後に確定する。
 
-`unlimited`（chat、`/ai/unlimited`）は最初のリリースに含める（HIRANO-835、2026-12-28 本人決定）。以前は、2026-12-07からは次のリリース（HIRANO-593）、2026-10-16からは「将来の候補。直近はやらない」（HIRANO-477）だった。geki（劇脚本メーカー、`/ai/geki`）は2026-12-07に最初のリリースへ加えた（HIRANO-593）。
+`unlimited`（chat、`/ai/unlimited`）は最初のリリースに含める（HIRANO-835、2026-12-28 本人決定）。以前の扱いは01の「REQ-APP-02の以前の構成」。上の表の入力・出力の細部は HIRANO-871 で直す。
 
 メールの出力言語は日本語／英語／中国語（簡体字・繁体字）、トーンは既存選択肢を引き継いでFixtureを用意する。生成UIがあるだけで各言語の実務品質を保証しない。
 
@@ -24,7 +24,7 @@
 
 入力 → 個人情報注意が必要なら確認 → 実行中 → 下書き／成果物 → 編集・明示保存・コピー・共有・画像のダウンロード（D-8-3）。Run.outcomeのempty、refused、failedを通常の完成と区別して表示する。partialはPhase 0と初回外部ベータでは扱わない（D-4-2 仮決定A、2026-10-09）。画像再生成は別Runで成功時に1画像クレジット、障害時は03に従う。
 
-編集、明示保存、共有の対象はフォーム型（上の表でUIがformの機能）だけである。unlimitedの回答は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
+編集、明示保存、共有の対象はフォーム型（上の表でUIがformの機能）だけである。この表にない8つ（11の「個別AI App試験」）の扱いは、それぞれの機能仕様で決める。unlimitedの回答は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
 
 利用者が編集したテキストを再生成で置換せず、元AI出力と別版を表示する。保存版は最大20。共有は確認時点の内容を固定し、会話全体や非公開の入力・Promptを添付しない。
 
@@ -42,4 +42,4 @@
 
 ## Feature別テスト
 
-T-FEAT-01〜07を11の要件へ対応させる。Core 6（mail、seisaku、nurie、illust、youroku、geki）は各30〜50件のDify／v2比較を計画する。信頼性試験はテキスト4App（mail、seisaku、youroku、geki）各500回程度、画像2App（nurie、illust）各100回程度（HIRANO-593、2026-12-07）。2026-10-16からの計画はテキスト3App（mail、seisaku、youroku）、それ以前はunlimitedを含むテキスト4App。具体費用を計算してから実API試験を実行する。試験自体はまだ実施していない。T-FEAT-05（unlimited）を含め、最初のリリースに増やした9つの評価の件数は未定。費用の見積もりと本人の OK のあとに決める（HIRANO-835、2026-12-28 本人決定）。
+T-FEAT-01〜07を11の要件へ対応させる。Core 6（mail、seisaku、nurie、illust、youroku、geki）は各30〜50件のDify／v2比較を計画する。信頼性試験はテキスト4App（mail、seisaku、youroku、geki）各500回程度、画像2App（nurie、illust）各100回程度（HIRANO-593、2026-12-07）。2026-10-16からの計画はテキスト3App（mail、seisaku、youroku）、それ以前はunlimitedを含むテキスト4App。具体費用を計算してから実API試験を実行する。試験自体はまだ実施していない。T-FEAT-05（unlimited）を含め、最初のリリースに増やした9つの件数は[evaluation-rubric](evaluation-rubric.md)に従う。
