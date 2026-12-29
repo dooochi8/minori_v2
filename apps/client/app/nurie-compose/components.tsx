@@ -6,7 +6,7 @@ import { ImageGenerationResultPanel } from "../image-generation/result-panel";
 import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
-import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH, type NurieInputField } from "@minori/contracts";
+import { NURIE_AGES, type NurieInputField } from "@minori/contracts";
 
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
@@ -99,7 +99,6 @@ export function NurieComposeForm({
                 onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
                 placeholder="例：ぞう"
                 disabled={generation.busy}
-                maxLength={NURIE_TEXT_MAX_LENGTH * 2}
                 required
                 spellCheck="false"
               />
