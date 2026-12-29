@@ -13,15 +13,16 @@
 | AI 結果の観測（SSE の再接続） | なし（画面に出る状態は詳細画面の試験で見る） | `tests/ai-results-observation-property.test.mjs` | 図はない。拒否・502〜504・途中の切断・途中終了・オフラインをランダムに並べ、通信が戻れば全イベントを1度ずつ順に受け取って終端で止まること、オンラインのまま終わらない実行は上限で止まること、401・403・404・500 はその1回で止まることを検査する |
 | 下書きの未保存の判定 | なし（状態は `TextEditorState` の3つ） | `tests/text-editor-unsaved-property.test.mjs` | 図はない。編集・自動保存・保存の失敗・再読込をランダムに並べ、未保存の判定が「画面の本文とサーバーの本文が違う」と毎回一致することを検査する。権限を失う失敗（401・403・404）はエディタが下書きを破棄し、離脱の扱いを画面ごとに決めるので入れない |
 | 招待 | [invitation.md](state-charts/invitation.md) | `apps/api/tests/invitation-property.test.mjs` | 状態と `InvitationStatus` が一致。ローカルD1上の招待APIで観測した遷移がすべて図の辺で、図の全辺を観測する。同時に届いた受け入れ・再送・取消を、D1 の呼び出しごとに fast-check の `scheduler` が選んだ順で1つずつ進め、二重参加・古いリンクの受け入れ・取消と参加の両立が起きないことも検査する |
+| 期限切れの本文の削除 | なし | `apps/api/tests/expired-bodies-property.test.mjs` | 図はない。2つの園の保持期間の変更（短縮・延長・予約だけ・発効済み）と、本文の古さ（期限の1ミリ秒前後を含む）と Run の状態をランダムに重ね、定時処理のあとに残る本文が、期限の前の本文と処理中の入力だけになることを検査する |
 
-いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる（同時実行のプロパティを含む）。ほかは1秒未満。
+いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる（同時実行のプロパティを含む）。期限切れの本文の削除も同じ D1 で約15秒。ほかは1秒未満。
 
 ## 節目の増量実行
 
 リリース前などの節目にだけ、試行回数を増やして回す（[fuzzing.md](fuzzing.md) の `prop`）。ふだんの `pnpm test` は回数を変えない。
 
 ```bash
-FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/ai-results-observation-property.test.mjs tests/offline-draft-property.test.mjs tests/text-editor-unsaved-property.test.mjs apps/api/tests/invitation-property.test.mjs
+FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/ai-results-observation-property.test.mjs tests/offline-draft-property.test.mjs tests/text-editor-unsaved-property.test.mjs apps/api/tests/invitation-property.test.mjs apps/api/tests/expired-bodies-property.test.mjs
 FUZZ_RUNS=100 FUZZ_SEED=-1234 node --test --test-name-pattern="再送が許可される" tests/offline-draft-property.test.mjs   # 失敗の表示の seed で1つのプロパティを再生する
 ```
 

@@ -5,7 +5,7 @@ const DAY_MS = 86_400_000;
 
 export const USAGE_AND_AUDIT_RETENTION_DAYS = 730;
 export const USAGE_AND_AUDIT_PURGE_LIMIT = 500;
-export const USAGE_AND_AUDIT_PURGE_ROUNDS = 10;
+export const USAGE_AND_AUDIT_PURGE_ROUNDS = 2;
 
 const DELETE_EXPIRED_ARTIFACT_USAGE_EVENTS = `DELETE FROM artifact_usage_events WHERE rowid IN (
   SELECT rowid FROM artifact_usage_events WHERE event IN (${ARTIFACT_USAGE_EVENTS_SQL}) AND occurred_at_ms < ?1 LIMIT ?2)`;

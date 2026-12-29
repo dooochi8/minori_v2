@@ -89,8 +89,7 @@ interface CandidateRow {
  * predicate is repeated on the DELETE so a claim that lands after the read
  * cannot commit a body removal on its own.
  */
-const ACTIVE_EXECUTION_EXCLUSION = `
-  AND NOT EXISTS (
+export const IDLE_RUN_INPUT = `NOT EXISTS (
     SELECT 1
       FROM ai_dispatch_outbox AS active_dispatch
      WHERE active_dispatch.run_id = input.run_id
@@ -258,7 +257,7 @@ async function findCandidates(
           "input.retention_expires_at, input.created_at " +
           "FROM ai_run_inputs AS input INDEXED BY ai_run_inputs_organization_run_idx WHERE " +
           where.join(" AND ") +
-          ACTIVE_EXECUTION_EXCLUSION +
+          " AND " + IDLE_RUN_INPUT +
           " ORDER BY input.run_id ASC LIMIT ?",
       )
       .bind(...values)
@@ -295,7 +294,8 @@ const INPUT_MATCH = `
        AND run.user_id = input.user_id
        AND run.organization_id = ?
        AND run.user_id = ?
-  )${ACTIVE_EXECUTION_EXCLUSION}`;
+  )
+  AND ${IDLE_RUN_INPUT}`;
 
 async function assertTombstoneLedger(database: D1Database): Promise<void> {
   let row: unknown;
