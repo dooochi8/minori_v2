@@ -167,7 +167,8 @@
       ],
       "components": [
         "apps/client/app/ai-keys/components.tsx",
-        "apps/client/app/retention/components.tsx"
+        "apps/client/app/retention/components.tsx",
+        "apps/client/app/theme-options.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -501,8 +502,10 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -603,8 +606,10 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -683,8 +688,10 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -757,8 +764,10 @@
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -826,8 +835,10 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -909,8 +920,10 @@
         "apps/client/app/generation-block/garden-block.tsx",
         "apps/client/app/generation-done-mark.tsx",
         "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1029,6 +1042,7 @@
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
@@ -1090,6 +1104,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
@@ -1139,6 +1154,7 @@
         "apps/client/app/download-mark.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
@@ -1188,6 +1204,7 @@
         "apps/client/app/copy-label.tsx",
         "apps/client/app/download-mark.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/jelly-done-mark.tsx",
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
@@ -1225,7 +1242,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/brand-mark.tsx",
-        "apps/client/app/check-mark.tsx",
+        "apps/client/app/jelly-arrival.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -1744,7 +1761,6 @@
         "shared",
         "shared-artifact",
         "shared-form",
-        "verify-email",
         "youroku"
       ],
       "ui": {
@@ -2192,6 +2208,29 @@
       }
     },
     {
+      "module": "apps/client/app/jelly-arrival.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/jelly-done-mark.tsx",
       "usedBy": [
         "geki",
@@ -2224,6 +2263,24 @@
         "nurie",
         "seisaku",
         "shared-form",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/jelly-waiting.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
         "youroku"
       ],
       "ui": {

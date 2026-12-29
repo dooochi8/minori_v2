@@ -324,18 +324,7 @@ input:disabled {
 
 .verification-result { text-align: center; }
 
-.verification-result > span {
-  width: 3.5rem;
-  height: 3.5rem;
-  margin: 1.8rem auto 1rem;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-round);
-  color: var(--app-on-accent);
-  background: var(--status-success);
-}
-
-.verification-result__check { width: 1.75rem; height: 1.75rem; stroke-width: 2; }
+.verification-result__check { margin: 1.8rem 0 1rem; display: inline-flex; color: var(--app-success-ink); }
 
 .verification-result h2 { margin: 0; }
 
@@ -588,10 +577,9 @@ input:disabled {
 .theme-options:has(.theme-option:nth-of-type(3) input:checked) { --theme-thumb-index: 2; }
 .theme-option { position: relative; min-width: 0; margin: 0; }
 .theme-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.theme-option span { height: 100%; min-height: 4.4rem; padding: 0.7rem 0.85rem; display: flex; flex-direction: column; justify-content: center; border-radius: var(--radius-small); cursor: pointer; }
-.theme-option strong,
+.theme-option > span { height: 100%; min-height: 4.4rem; padding: 0.7rem 0.85rem; display: flex; flex-direction: column; justify-content: center; border-radius: var(--radius-small); cursor: pointer; }
 .theme-option small { display: block; }
-.theme-option strong { font-size: 0.9375rem; }
+.theme-option strong { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; }
 .theme-option small { margin-top: 0.25rem; color: var(--color-ink-muted); font-size: 0.8125rem; line-height: 1.5; }
 .theme-option input:focus-visible + span { outline: 0.2rem solid var(--color-focus); outline-offset: 0.1rem; }
 .settings-card:has(> div > .theme-options) { container-type: inline-size; }
@@ -601,7 +589,7 @@ input:disabled {
 @container (max-width: 34rem) {
   .theme-options { --theme-thumb-across: 0; --theme-thumb-down: 1; grid-template-columns: 1fr; }
   .theme-options::before { width: calc(100% - 0.5rem); height: calc((100% - 0.5rem) / 3); }
-  .theme-option span { min-height: 3.5rem; }
+  .theme-option > span { min-height: 3.5rem; }
 }
 .sign-out-panel { margin-top: 1rem; }
 button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-button-primary-min-width)); min-height: var(--app-button-primary-min-height); padding: 0.65rem 0.85rem; }

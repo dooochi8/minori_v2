@@ -7,6 +7,14 @@
   font-size: 0.9375rem;
 }
 
+.generation-progress__icon {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  margin-inline-end: -0.35rem;
+  color: var(--color-accent-ink);
+}
+
 .generation-progress__label {
   position: relative;
   overflow: hidden;

@@ -1,7 +1,7 @@
 import "./generation-done-mark.css";
 
-import { CheckMark } from "./check-mark.js";
+import { JellyArrival } from "./jelly-arrival.js";
 
 export function GenerationDoneMark({ shown }: { readonly shown: boolean }) {
-  return shown ? <CheckMark className="generation-done-mark check-mark--still-when-reduced" drawn /> : null;
+  return shown ? <span className="generation-done-mark"><JellyArrival icon="done" size="1em" /></span> : null;
 }

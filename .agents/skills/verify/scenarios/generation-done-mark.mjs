@@ -1,4 +1,5 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { expectJellyArrival } from "./support/jelly.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
@@ -57,7 +58,6 @@ async function readMark(page, target) {
     const rects = [...range.getClientRects()];
     const last = rects[rects.length - 1];
     const own = mark.getBoundingClientRect();
-    const stroke = mark.querySelector(".check-mark__stroke");
     const style = getComputedStyle(mark);
     return {
       gap: own.left - last.right,
@@ -67,9 +67,7 @@ async function readMark(page, target) {
       fontSize: Number.parseFloat(getComputedStyle(heading).fontSize),
       color: style.color,
       successInk: getComputedStyle(document.documentElement).getPropertyValue("--app-success-ink").trim(),
-      hidden: mark.getAttribute("aria-hidden"),
-      drawn: mark.getAttribute("data-drawn"),
-      animation: getComputedStyle(stroke).animationName,
+      hidden: mark.querySelector(".jelly-icon").getAttribute("aria-hidden"),
       headingText: heading.textContent,
     };
   });
@@ -78,20 +76,21 @@ async function readMark(page, target) {
 async function verifySuccess({ page, target, step, expect }) {
   const generate = await openAndConfirm(page, target);
   expect(await page.locator(".generation-done-mark").count() === 0, `${target.screen}: 生成前はチェックを出さないはず`);
-  await generate.click();
-  await waitForGenerationEnd(page, target, expect);
+  const reduced = target.reducedMotion === "reduce";
+  const arrived = await expectJellyArrival(expect, page, `${target.heading} .generation-done-mark .jelly-icon`, `${target.screen} › できた印`, !reduced, async () => {
+    await generate.click();
+    await waitForGenerationEnd(page, target, expect);
+  });
   const shown = await page.locator(`${target.heading} .generation-done-mark`).first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
   expect(shown, `${target.screen}: 生成が成功したら見出しの横にチェックを出すはず`);
   const mark = await readMark(page, target);
-  const reduced = target.reducedMotion === "reduce";
-  expect(mark !== null && mark.hidden === "true" && mark.drawn === "true", `${target.screen}: チェックは読み上げず、描く印が付くはず: ${JSON.stringify(mark)}`);
+  expect(mark !== null && mark.hidden === "true", `${target.screen}: チェックは読み上げないはず: ${JSON.stringify(mark)}`);
   expect(mark.gap >= 2 && mark.gap <= mark.fontSize * 0.6 && Math.abs(mark.centerOffset) <= mark.height / 2,
     `${target.screen}: チェックは見出しの最後の文字のすぐ右、同じ行の高さに並ぶはず: ${JSON.stringify(mark)}`);
-  expect(mark.width <= mark.fontSize && mark.width >= 10, `${target.screen}: チェックは見出しの文字より小さく控えめなはず: ${JSON.stringify(mark)}`);
-  expect(mark.animation === (reduced ? "none" : "motion-draw"), `${target.screen}: ${reduced ? "視差効果を減らす設定では動かさずに出す" : "線を motion-draw で描く"}はず: ${JSON.stringify(mark)}`);
+  expect(mark.width <= mark.fontSize && mark.width >= 10, `${target.screen}: チェックは見出しの文字を超えない大きさのはず: ${JSON.stringify(mark)}`);
   expect(await page.locator(".generation-done-mark").count() === 1, `${target.screen}: チェックは結果の見出しの1つだけのはず`);
   await page.locator(target.heading).first().scrollIntoViewIfNeeded();
-  await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 見出し「${mark.headingText}」の右に小さなチェック${reduced ? "（動きなし）" : "（線を描く）"}`, { screen: target.screen });
+  await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 見出し「${mark.headingText}」の右に小さなチェック${reduced ? "（動きなし）" : `（${arrived.movedFrames}フレーム動いて止まる）`}`, { screen: target.screen });
 
   if (target.regenerate) {
     expect(target.savedResult !== undefined, `${target.screen}: 再生成を確かめる画面には、保存済みの結果が出たと分かる savedResult が要る`);
