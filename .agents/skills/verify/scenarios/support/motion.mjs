@@ -36,6 +36,28 @@ export function settleMotion(page) {
   }, { rounds: SETTLE_ROUNDS, shownKinds: SHOWN_KINDS });
 }
 
+export async function whileMotionHeld(page, work) {
+  const cdp = await page.context().newCDPSession(page);
+  const play = async (playbackRate) => {
+    await cdp.send("Animation.setPlaybackRate", { playbackRate });
+  };
+  const release = async () => {
+    await play(1);
+    await cdp.detach();
+  };
+  let result;
+  try {
+    await cdp.send("Animation.enable");
+    await play(0);
+    result = await work();
+  } catch (failure) {
+    await release().catch(() => undefined);
+    throw failure;
+  }
+  await release();
+  return result;
+}
+
 export function seconds(value) {
   return value.endsWith("ms") ? Number.parseFloat(value) / 1000 : Number.parseFloat(value);
 }

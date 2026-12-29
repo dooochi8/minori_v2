@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion } from "../.agents/skills/verify/scenarios/support/motion.mjs";
+import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion, whileMotionHeld } from "../.agents/skills/verify/scenarios/support/motion.mjs";
 
 function animation({ endTime = 200, playState = "running", finished, transitionProperty, target, pseudoElement = null }) {
   return { playState, transitionProperty, effect: { target, pseudoElement, getComputedTiming: () => ({ endTime }) }, finished };
@@ -99,4 +99,37 @@ test("落ち着きの待ちは、有限のアニメーションが動き続け�
     },
   );
   assert.equal(started, SETTLE_ROUNDS);
+});
+
+function heldPage({ failOn = null } = {}) {
+  const sent = [];
+  const session = {
+    send: async (method, params) => {
+      sent.push(params === undefined ? method : `${method} ${params.playbackRate}`);
+      if (sent.at(-1) === failOn) throw new Error(`失敗: ${failOn}`);
+    },
+    detach: async () => { sent.push("detach"); },
+  };
+  return { sent, page: { context: () => ({ newCDPSession: async () => session }) } };
+}
+
+const HELD = ["Animation.enable", "Animation.setPlaybackRate 0"];
+const RELEASED = ["Animation.setPlaybackRate 1", "detach"];
+
+test("動きを止める補助関数は、止めている間に処理をして結果を渡し、終わったら再生を戻す", async () => {
+  const { sent, page } = heldPage();
+  assert.equal(await whileMotionHeld(page, async () => { sent.push("処理"); return "結果"; }), "結果");
+  assert.deepEqual(sent, [...HELD, "処理", ...RELEASED]);
+});
+
+test("動きを止める補助関数は、途中で失敗しても再生を戻し、最初の失敗を渡す", async () => {
+  const failed = heldPage({ failOn: "Animation.setPlaybackRate 1" });
+  await assert.rejects(whileMotionHeld(failed.page, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
+  assert.deepEqual(failed.sent, [...HELD, "Animation.setPlaybackRate 1"]);
+
+  const released = heldPage();
+  await assert.rejects(whileMotionHeld(released.page, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
+  assert.deepEqual(released.sent, [...HELD, ...RELEASED]);
+
+  await assert.rejects(whileMotionHeld(heldPage({ failOn: "Animation.setPlaybackRate 1" }).page, async () => "結果"), /失敗: Animation\.setPlaybackRate 1/u);
 });

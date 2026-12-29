@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkScenarios, describeHazard, pageResponseHazards } from "../scripts/drive-response-body.mjs";
+import { describeHazard, pageResponseCheck, pageResponseHazards } from "../scripts/drive-response-body.mjs";
+import { checkScenarios } from "../scripts/drive-scenario-check.mjs";
 
 const lines = (...rows) => rows.join("\n");
 const scenario = (...rows) => lines("export default async function scenario({ page, context, checks }) {", ...rows, "}");
@@ -9,7 +10,7 @@ const readLines = (text) => pageResponseHazards(text).map(({ line }) => line);
 const located = (reads) => reads.map(({ line, method }) => ({ line, method }));
 
 test("drive シナリオは waitForResponse・on(\"response\") で受けた応答の本文を読まない", async () => {
-  const { files, problems } = await checkScenarios();
+  const { files, problems } = await checkScenarios(pageResponseCheck);
   assert.ok(files > 0, "シナリオが1件も見つからない");
   assert.deepEqual(problems, []);
 });
