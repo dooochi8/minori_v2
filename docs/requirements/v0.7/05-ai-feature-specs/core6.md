@@ -2,7 +2,7 @@
 
 状態：機能契約の設計。Prompt本文・JSON Schemaの実ファイル・Provider model policyはDify資産取得とPoC後に作成する。現段階で実装済みとは扱わない。
 
-この文書は、Core 6（mail、seisaku、nurie、illust、youroku、geki）、unlimited、増やした7つ（otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba）の機能仕様。最初のリリースは、この14にmanualを加えた15機能で、範囲の正本は01の REQ-APP-02。manualの仕様は HIRANO-884 で書く。
+この文書は、Core 6（mail、seisaku、nurie、illust、youroku、geki）、unlimited、増やした7つ（otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba）の機能仕様。最初のリリースは、この14にmanualを加えた15機能で、範囲の正本は01の REQ-APP-02。manualの仕様は[manual.md](manual.md)。
 
 | featureId | UI／route | 入力 | 出力 | 固有受入条件 |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@
 
 入力 → 個人情報注意が必要なら確認 → 実行中 → 下書き／成果物 → 編集・明示保存・コピー・共有・画像のダウンロード（D-8-3）。Run.outcomeのempty、refused、failedを通常の完成と区別して表示する。partialはPhase 0と初回外部ベータでは扱わない（D-4-2 仮決定A、2026-10-09）。画像再生成は別Runで成功時に1画像クレジット、障害時は03に従う。
 
-編集、明示保存、共有の対象はフォーム型（上の表でUIがformの機能）だけである。この表にないmanualの扱いは、その機能仕様で決める（HIRANO-884）。unlimitedの回答は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
+編集、明示保存、共有の対象はフォーム型（上の表でUIがformの機能）だけである。この表にないmanualの答えは、編集・明示保存・共有の対象にしない（[manual.md](manual.md)）。unlimitedの回答は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
 
 利用者が編集したテキストを再生成で置換せず、元AI出力と別版を表示する。保存版は最大20。共有は確認時点の内容を固定し、会話全体や非公開の入力・Promptを添付しない。
 

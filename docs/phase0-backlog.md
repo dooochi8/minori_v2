@@ -61,4 +61,4 @@ Linearの `blocks` 関係で次を登録しています。
 
 ## Scope guard
 
-Phase 0で実測証跡が揃うまでは、Core 6全体、全21 AI App、園マニュアルRAG、Push通知、決済、園内チャット、本格的音声処理、本番App Store審査提出へ広げません。Q67、Dify資産未取得、未実施のPoCは未解決のまま明示します。
+Phase 0で実測証跡が揃うまでは、Core 6全体、全21 AI App、Push通知、決済、園内チャット、本格的音声処理、本番App Store審査提出へ広げません。園マニュアルAI（RAG）の着手と公開の条件は、要件のREQ-LATER-01に従います。Q67、Dify資産未取得、未実施のPoCは未解決のまま明示します。
