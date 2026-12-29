@@ -4,6 +4,7 @@ import { readAiWorkerRuntime } from "../../dist/transport/ai-runs/worker-runtime
 import { randomEncryptionKey } from "./ai-keys-fixture.mjs";
 import { FEATURE_INPUTS, createWorkerFixture, featureConfig, imageConfig, organizationId, runsPathFor } from "./ai-worker-fixture.mjs";
 import { insertOrganizationAiKey } from "./organization-ai-key.mjs";
+import { readTables } from "./table-rows.mjs";
 
 export const OTHER_GARDEN = "garden-worker-ai-other";
 export const KEYS = { [organizationId]: "AQ.garden-a-marker-key", [OTHER_GARDEN]: "AIzaGardenBMarkerKey" };
@@ -49,11 +50,7 @@ export async function createGardens(t, env = {}) {
       const row = await database.prepare("SELECT status, last_failure_kind AS failure FROM organization_ai_credentials WHERE organization_id = ?").bind(gardenId).first();
       return row === null ? null : { ...row };
     },
-    storedText: async () => {
-      const { results } = await database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all();
-      const tables = await Promise.all(results.map(async ({ name }) => (await database.prepare(`SELECT * FROM "${name}"`).all()).results));
-      return JSON.stringify(tables);
-    },
+    storedText: async () => JSON.stringify(await readTables(database)),
   };
 }
 

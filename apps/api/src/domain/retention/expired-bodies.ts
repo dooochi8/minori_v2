@@ -1,28 +1,27 @@
-import { IDLE_RUN_INPUT } from "../ai/input-retention.js";
 import { changedRows } from "./sql.js";
+import { awaitingRetentionExtension } from "./visibility.js";
 
 export const EXPIRED_BODY_PURGE_LIMIT = 200;
 export const EXPIRED_BODY_PURGE_ROUNDS = 3;
 
 type BodyTable = "ai_run_inputs" | "ai_run_results" | "drafts";
 
-function notAwaitingExtension(row: string): string {
-  return `NOT EXISTS (SELECT 1 FROM organization_retention_policies AS policy
-    WHERE policy.organization_id = ${row}.organization_id AND policy.pending_days > policy.conversation_days
-      AND ${row}.retention_expires_at > policy.pending_effective_at)`;
-}
-
-function expiredRowids(table: BodyTable, row: string, removable: string): string {
+function gardensOf(table: BodyTable): string {
   return `WITH RECURSIVE garden(id) AS (
       SELECT MIN(organization_id) FROM ${table}
       UNION ALL
-      SELECT (SELECT MIN(organization_id) FROM ${table} WHERE organization_id > garden.id) FROM garden WHERE garden.id IS NOT NULL)
-    SELECT ${row}.rowid FROM garden CROSS JOIN ${table} AS ${row}
-      ON ${row}.organization_id = garden.id AND ${row}.retention_expires_at <= ?1
-    WHERE ${removable} AND ${notAwaitingExtension(row)} LIMIT ?2`;
+      SELECT (SELECT MIN(organization_id) FROM ${table} WHERE organization_id > garden.id) FROM garden WHERE garden.id IS NOT NULL)`;
 }
 
-const EXPIRED_INPUTS = expiredRowids("ai_run_inputs", "input", IDLE_RUN_INPUT);
+function expiredRowids(table: BodyTable, row: string, extraCondition = ""): string {
+  return `${gardensOf(table)}
+    SELECT ${row}.rowid FROM garden CROSS JOIN ${table} AS ${row}
+      ON ${row}.organization_id = garden.id AND ${row}.retention_expires_at <= ?1
+    WHERE NOT ${awaitingRetentionExtension(row)}${extraCondition} LIMIT ?2`;
+}
+
+const EXPIRED_INPUTS = expiredRowids("ai_run_inputs", "input", ` AND NOT EXISTS (SELECT 1 FROM ai_dispatch_outbox AS dispatch
+      WHERE dispatch.run_id = input.run_id AND dispatch.status = 'leased')`);
 
 const RECORD_INPUT_TOMBSTONES = `INSERT INTO deletion_tombstones
     (id, organization_id, user_id, resource_type, resource_id, cause, requested_at, cancellation_deadline, purge_due_at, d1_completed_at, backup_expires_at)
@@ -36,9 +35,9 @@ const DELETE_EXPIRED_INPUTS = `DELETE FROM ai_run_inputs WHERE rowid IN (${EXPIR
     AND tombstone.resource_id = ai_run_inputs.run_id AND tombstone.cause = 'retention_expired')`;
 
 const BLANK_EXPIRED_RESULTS = `UPDATE ai_run_results SET content = ''
-  WHERE rowid IN (${expiredRowids("ai_run_results", "result", "result.content <> ''")})`;
+  WHERE rowid IN (${expiredRowids("ai_run_results", "result", " AND result.content <> ''")})`;
 
-const EXPIRED_DRAFTS = expiredRowids("drafts", "draft", "TRUE");
+const EXPIRED_DRAFTS = expiredRowids("drafts", "draft");
 
 const DELETE_EXPIRED_DRAFT_VERSIONS = `DELETE FROM artifact_versions
   WHERE draft_id IN (SELECT id FROM drafts WHERE rowid IN (${EXPIRED_DRAFTS}))`;

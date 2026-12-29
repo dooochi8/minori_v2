@@ -5,9 +5,10 @@ import { purgeExpiredBodies } from "../dist/domain/retention/expired-bodies.js";
 import { TextDocumentsError, TextDocumentsRepository } from "../dist/domain/content/text-documents.js";
 import { createDurableAiRunReadRepository } from "../dist/transport/ai-runs/durable-repository.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
-import { DAY_MS, allBodiesOf, insertConversation, insertPolicy, iso, readTables, storedBodies } from "./helpers/conversation-bodies.mjs";
+import { DAY_MS, allBodiesOf, insertConversation, insertPolicy, iso, storedBodies } from "./helpers/conversation-bodies.mjs";
 import { failingQueries, withOverrides } from "./helpers/failing-bindings.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { readTables } from "./helpers/table-rows.mjs";
 
 const NOW = Date.parse("2027-12-31T15:00:00.000Z");
 const READ = { afterSequence: 0, eventLimit: 0 };
@@ -75,24 +76,24 @@ test("期限ちょうどの本文は消し、期限の1ミリ秒前の本文は�
   assert.deepEqual(await storedBodies(database), sorted("next"));
 });
 
-test("処理中の Run の入力は期限を過ぎても残し、終わった Run と結果不明で止まった Run の入力は消す", async (t) => {
+test("AI が処理している最中の Run の入力は期限を過ぎても残し、終わった次の回で消す。実行待ちに戻り続ける Run の入力は待たずに消す", async (t) => {
+  const unfinished = { settlement: "not_started" };
   const { database } = await seed(t, [
-    expired("queued", { run: "queued", settlement: "not_started" }),
-    expired("running", { run: "running", settlement: "not_started" }),
-    expired("streaming", { run: "streaming", settlement: "not_started" }),
-    expired("pending", { run: "cancelled", settlement: "not_started", dispatch: "pending" }),
-    expired("leased", { run: "failed", settlement: "settled", dispatch: "leased" }),
-    expired("failed", { run: "failed", settlement: "settled", dispatch: "completed" }),
-    expired("cancelled", { run: "cancelled", settlement: "not_started" }),
+    expired("running", { ...unfinished, run: "running", dispatch: "leased" }),
+    expired("streaming", { ...unfinished, run: "streaming", dispatch: "leased" }),
+    expired("cancelling", { ...unfinished, run: "cancelled", dispatch: "leased" }),
+    expired("queued", { ...unfinished, run: "queued", dispatch: "pending" }),
+    expired("released", { ...unfinished, run: "running", dispatch: "pending" }),
+    expired("failed", { run: "failed", dispatch: "completed" }),
     expired("unknown", { run: "running", settlement: "reconciliation_pending", dispatch: "unknown" }),
+    live("waiting", { ...unfinished, run: "queued", dispatch: "pending" }),
   ]);
-  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 3, results: 0, versions: 0, drafts: 0, rounds: 1 });
-  assert.deepEqual(await storedBodies(database), ["入力の本文-leased", "入力の本文-pending", "入力の本文-queued", "入力の本文-running", "入力の本文-streaming"]);
+  assert.equal((await purgeExpiredBodies(database, NOW)).inputs, 4);
+  assert.deepEqual(await storedBodies(database), ["入力の本文-cancelling", "入力の本文-running", "入力の本文-streaming", "入力の本文-waiting"]);
 
-  await database.prepare("UPDATE ai_runs SET status = 'failed', settlement_status = 'settled'").run();
-  await database.prepare("UPDATE ai_dispatch_outbox SET status = 'completed', lease_token = NULL, lease_expires_at = NULL").run();
-  assert.equal((await purgeExpiredBodies(database, NOW)).inputs, 5, "処理が終わったら次の回で消える");
-  assert.deepEqual(await storedBodies(database), []);
+  await database.prepare("UPDATE ai_dispatch_outbox SET status = 'completed', lease_token = NULL, lease_expires_at = NULL WHERE status = 'leased'").run();
+  assert.equal((await purgeExpiredBodies(database, NOW)).inputs, 3);
+  assert.deepEqual(await storedBodies(database), ["入力の本文-waiting"]);
 });
 
 test("保持期間の短縮を予約しただけでは消えず、発効した回の定時処理で新しい期限を過ぎた本文だけが消える", async (t) => {
@@ -124,8 +125,9 @@ test("延長が発効して既存データへ適用し終わるまでは、延�
     { id: "extended", createdAt: NOW - 30 * DAY_MS, expiresAt: NOW - 1 },
     { id: "too-late", createdAt: NOW - 31 * DAY_MS, expiresAt: effectiveAt },
   ]);
+  await database.batch(insertConversation(database, { id: "other-garden", organizationId: "garden-b", createdAt: NOW - 30 * DAY_MS, expiresAt: NOW - 1 }));
   await database.batch(insertPolicy(database, { organizationId: "garden-a", days: 30, pendingDays: 90, effectiveAt }));
-  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 1, results: 1, versions: 2, drafts: 1, rounds: 1 });
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 2, results: 2, versions: 4, drafts: 2, rounds: 1 }, "ほかの園の削除は待たせない");
   assert.deepEqual(await storedBodies(database), sorted("extended"));
 
   silenceLogs(t);
@@ -173,6 +175,27 @@ test("入力の削除は本文を含まない記録を1件残し、前の記録�
   assert.deepEqual(await storedBodies(database), []);
 });
 
+test("削除の記録を書けなかった入力は消さない", async (t) => {
+  const { database } = await seed(t, [expired("unrecorded"), expired("recorded")]);
+  await database.prepare("CREATE TRIGGER skip_tombstone BEFORE INSERT ON deletion_tombstones WHEN NEW.resource_id = 'unrecorded' BEGIN SELECT RAISE(IGNORE); END").run();
+  assert.equal((await purgeExpiredBodies(database, NOW)).inputs, 1);
+  assert.deepEqual(await storedBodies(database), ["入力の本文-unrecorded"]);
+});
+
+for (const { only, cleared, emptied } of [
+  { only: "入力", cleared: "inputs", emptied: ["UPDATE ai_run_results SET content = ''", "DELETE FROM drafts"] },
+  { only: "結果", cleared: "results", emptied: ["DELETE FROM ai_run_inputs", "DELETE FROM drafts"] },
+  { only: "下書き", cleared: "drafts", emptied: ["DELETE FROM ai_run_inputs", "UPDATE ai_run_results SET content = ''"] },
+]) {
+  test(`${only}だけがたまっていても、1回の件数の上限で止まらずに続きを消す`, async (t) => {
+    const { database } = await seed(t, ["a", "b", "c"].map((id) => expired(id)));
+    await database.batch(emptied.map((statement) => database.prepare(statement)));
+    const report = await purgeExpiredBodies(database, NOW, { rows: 1, rounds: 4 });
+    assert.deepEqual([report[cleared], report.rounds], [3, 4]);
+    assert.deepEqual(await storedBodies(database), []);
+  });
+}
+
 test("1回で消す件数と回数に上限があり、残りは次の回で続きから消える", async (t) => {
   const ids = ["a", "b", "c", "d", "e"];
   const { database } = await seed(t, ids.map((id) => expired(id)));
@@ -214,7 +237,7 @@ test("本文の削除が失敗したら、定時処理はその処理だけを�
   assert.deepEqual(await storedBodies(database), sorted("old"));
 });
 
-test("候補は園と期限の索引で引き、期限の前の行を読まない", async (t) => {
+test("入力と結果の候補は園と期限の索引で引き、期限の前の行を読まない", async (t) => {
   const { database } = await seed(t, [live("new"), live("new-b", { organizationId: "garden-b" })]);
   const statements = [];
   const recording = withOverrides(database, { prepare: (original) => (query) => { statements.push(query); return original.prepare(query); } });
@@ -232,7 +255,7 @@ test("候補は園と期限の索引で引き、期限の前の行を読まな�
 
 test("上限と時刻が不正なら何も消さずに失敗する", async (t) => {
   const { database } = await seed(t, [expired("old")]);
-  for (const limits of [{ rows: 0, rounds: 1 }, { rows: 1, rounds: 0 }, { rows: 1.5, rounds: 1 }]) {
+  for (const limits of [{ rows: 0, rounds: 1 }, { rows: 1, rounds: 0 }, { rows: 1.5, rounds: 1 }, { rows: 1, rounds: 1.5 }]) {
     await assert.rejects(purgeExpiredBodies(database, NOW, limits), RangeError);
   }
   await assert.rejects(purgeExpiredBodies(database, Number.NaN), RangeError);

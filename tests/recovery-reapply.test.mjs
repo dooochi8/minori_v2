@@ -102,6 +102,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "role-downgraded": 1,
     "share-revoked": 1,
     "retention-shortened": 1,
+    "retention-shortening-cancelled": 0,
     "consent-withdrawn": 1,
     "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
@@ -138,6 +139,29 @@ test("a shortening already pending at the restore point is left to the app inste
   const plan = planReapply(before, restored, WINDOW);
   assert.equal(summarize(plan).actions["retention-shortened"], 0);
   assert.ok(!visibleShares(restored, IN_WINDOW).includes(DRILL_IDS.oldShare));
+});
+
+const scheduleShortening = (days) => sql`UPDATE organization_retention_policies SET pending_days = ${days}, pending_effective_at = ${iso(RESTORE_POINT + 60_000)}, pending_requested_at = ${iso(SEEDED + 1)}, pending_requested_by_user_id = ${DRILL_IDS.owner}, conversation_days = 365, version = 2 WHERE organization_id = ${DRILL_IDS.organization}`;
+const policyColumns = "SELECT conversation_days, pending_days, pending_requested_at FROM organization_retention_policies WHERE organization_id = ?";
+
+test("a shortening cancelled after the restore point stays cancelled, so the hourly purge does not delete what the garden kept", async (t) => {
+  const cancel = sql`UPDATE organization_retention_policies SET conversation_days = 365, pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL, pending_requested_by_user_id = NULL, version = version + 1, updated_at = ${iso(IN_WINDOW)} WHERE organization_id = ${DRILL_IDS.organization}`;
+  const { before, restored } = await drill(t, { beforeRestorePoint: [scheduleShortening(30)], inWindow: [cancel] });
+  assert.equal(value(restored, policyColumns, DRILL_IDS.organization).pending_days, 30);
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["retention-shortening-cancelled"], 1);
+  apply(restored, plan.actions);
+  assert.deepEqual({ ...value(restored, policyColumns, DRILL_IDS.organization) }, { conversation_days: 365, pending_days: null, pending_requested_at: null });
+  assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["retention-shortening-cancelled"], 0);
+});
+
+test("a shortening replaced by a milder one after the restore point is replaced again", async (t) => {
+  const milder = sql`UPDATE organization_retention_policies SET conversation_days = 365, pending_days = 90, pending_effective_at = ${iso(INCIDENT + 7 * 86_400_000)}, pending_requested_at = ${iso(IN_WINDOW)}, pending_requested_by_user_id = ${DRILL_IDS.owner}, version = version + 2, updated_at = ${iso(IN_WINDOW)} WHERE organization_id = ${DRILL_IDS.organization}`;
+  const { before, restored } = await drill(t, { beforeRestorePoint: [scheduleShortening(30)], inWindow: [milder] });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.deepEqual([summarize(plan).actions["retention-shortened"], summarize(plan).actions["retention-shortening-cancelled"]], [1, 0]);
+  apply(restored, plan.actions);
+  assert.deepEqual({ ...value(restored, policyColumns, DRILL_IDS.organization) }, { conversation_days: 365, pending_days: 90, pending_requested_at: iso(IN_WINDOW) });
 });
 
 test("a due shortening in the restored D1 is never overwritten by a later one; the later one goes to review", async (t) => {
