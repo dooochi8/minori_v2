@@ -3,6 +3,7 @@ import {
   IMAGE_GENERATION_POLICY,
   IMAGE_GENERATION_PROVISIONAL_FX,
   IMAGE_GENERATION_USD_PRICING,
+  KOTOBA_FIXTURES,
   MAIL_REPLY_FIXTURES,
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
@@ -64,6 +65,7 @@ const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<
   seisaku: textWorkerFeature("seisaku", SEISAKU_FIXTURES[0].draft),
   youroku: textWorkerFeature("youroku", YOUROKU_FIXTURES[0].draft),
   geki: textWorkerFeature("geki", GEKI_FIXTURES[0].draft),
+  kotoba: textWorkerFeature("kotoba", KOTOBA_FIXTURES[0].draft),
 };
 
 export const WORKER_FEATURES = {

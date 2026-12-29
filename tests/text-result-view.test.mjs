@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { TEXT_FIELD_LABELS, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
+import { TEXT_FIELD_FEATURE_IDS, TEXT_FIELD_LABELS, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
 import { textResultView } from "../packages/contracts/dist/text-run.js";
 import { TextResultBody } from "../apps/client/dist/types/app/text-result/components.js";
 
@@ -13,16 +13,17 @@ const { renderToStaticMarkup } = clientRequire("react-dom/server");
 const render = (featureId, content) => renderToStaticMarkup(createElement(TextResultBody, { featureId, content }));
 const textOf = (html) => html.replace(/<[^>]+>/gu, " ");
 
+const sampleOf = (featureId) => Object.fromEntries(TEXT_FIELDS[featureId].map((field) => [field, `${featureId}の${field}`]));
 const samples = {
   mail: { subject: "園庭開放の中止について", body: "園庭開放の中止を了解しました。\n振替日は決まってから案内します。" },
   escaped: { subject: "<b>開放</b> & 中止", body: "a < b & c > d" },
-  seisaku: Object.fromEntries(TEXT_FIELDS.seisaku.map((field) => [field, `製作の${field}`])),
-  youroku: Object.fromEntries(TEXT_FIELDS.youroku.map((field) => [field, `要録の${field}`])),
+  seisaku: sampleOf("seisaku"),
+  youroku: sampleOf("youroku"),
 };
 
-test("3機能の本文を、機能ごとの見出しと値の組で表示しJSONを出さない", () => {
-  for (const featureId of ["mail", "seisaku", "youroku"]) {
-    const value = samples[featureId];
+test("文字の欄だけの機能の本文を、機能ごとの見出しと値の組で表示しJSONを出さない", () => {
+  for (const featureId of TEXT_FIELD_FEATURE_IDS) {
+    const value = sampleOf(featureId);
     const html = render(featureId, JSON.stringify(value));
     for (const field of TEXT_FIELDS[featureId]) {
       assert.match(html, new RegExp(`<dt>${TEXT_FIELD_LABELS[featureId][field]}</dt>`, "u"));
@@ -79,6 +80,7 @@ test("各機能の項目名の対応は契約の項目と過不足なく一致�
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.mail), ["件名", "本文"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.seisaku), ["タイトル", "材料", "準備", "手順", "時間", "ねらい", "安全注意", "遊び方", "アレンジ"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.youroku), ["文案", "注意点", "修正候補"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.kotoba), ["短く伝える言い方", "気持ちを受け止めて選んでもらう言い方", "楽しく誘う言い方", "声をかけるときのポイント"]);
   const [mail, definition, youroku, editor] = await Promise.all([
     ...["mail-compose/components.tsx", "text-generation/compose-definition.ts", "youroku-compose/components.tsx"].map((file) => readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8")),
     readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),

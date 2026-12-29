@@ -534,6 +534,7 @@
       "packages/contracts/src/illust.ts#dataBlock",
       "packages/contracts/src/mail-reply.ts#dataBlock",
       "packages/contracts/src/nurie.ts#dataBlock",
+      "packages/contracts/src/prompt-data.ts#promptDataBlock",
       "packages/contracts/src/seisaku.ts#dataBlock",
       "packages/contracts/src/youroku.ts#dataBlock"
     ],

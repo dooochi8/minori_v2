@@ -34,6 +34,7 @@ export function textResultView(featureId: string, content: string): TextResultVi
     case "mail": return textResultSections(TEXT_FIELDS.mail, TEXT_FIELD_LABELS.mail, decodeTextDraft("mail", content));
     case "seisaku": return textResultSections(TEXT_FIELDS.seisaku, TEXT_FIELD_LABELS.seisaku, decodeTextDraft("seisaku", content));
     case "youroku": return textResultSections(TEXT_FIELDS.youroku, TEXT_FIELD_LABELS.youroku, decodeTextDraft("youroku", content));
+    case "kotoba": return textResultSections(TEXT_FIELDS.kotoba, TEXT_FIELD_LABELS.kotoba, decodeTextDraft("kotoba", content));
     case "geki": return gekiResultView(content);
   }
 }

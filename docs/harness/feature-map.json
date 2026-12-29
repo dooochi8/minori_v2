@@ -581,8 +581,7 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/seisaku-compose/definition.ts",
-        "apps/client/app/text-generation/compose-form.tsx"
+        "apps/client/app/seisaku-compose/definition.ts"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -618,6 +617,7 @@
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-form.tsx",
         "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
@@ -631,7 +631,6 @@
           "製作レシピの生成"
         ],
         "buttons": [
-          "をコピー",
           "製作レシピを再生成",
           "製作レシピを生成"
         ],
@@ -963,6 +962,81 @@
           "補足 任意",
           "役の説明",
           "役名"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "id": "kotoba",
+      "path": "/ai/kotoba",
+      "availability": "always",
+      "module": "apps/client/app/routes/kotoba.tsx",
+      "title": "モンテ流言葉変換 | minori",
+      "description": "子どもへの声かけの言い換えと下書き編集",
+      "features": [
+        "kotoba"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/kotoba-compose/definition.ts"
+      ],
+      "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-result-disclaimer.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
+        "apps/client/app/copy-label.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
+        "apps/client/app/generation-done-mark.tsx",
+        "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
+        "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
+        "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-form.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
+        "apps/client/app/text-generation/request-rejection.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "言い方の生成",
+          "言い方を編集",
+          "言葉や状況を入力"
+        ],
+        "buttons": [
+          "言い方を再生成",
+          "言い方を生成"
+        ],
+        "labels": [
+          "言いたくなった言葉や困っている状況",
+          "年齢"
         ],
         "ariaLabels": [],
         "links": []
@@ -1467,6 +1541,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "login",
         "mail",
         "members",
@@ -1503,6 +1578,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -1522,6 +1598,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -1592,6 +1669,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "login",
         "mail",
         "members",
@@ -1639,6 +1717,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "login",
         "mail",
         "members",
@@ -1687,6 +1766,7 @@
         "geki",
         "illust",
         "image-prep",
+        "kotoba",
         "mail",
         "nurie",
         "run",
@@ -1715,6 +1795,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "legal",
         "login",
         "mail",
@@ -1751,6 +1832,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "members",
         "nurie",
@@ -1774,6 +1856,7 @@
     {
       "module": "apps/client/app/compose-copy-status.tsx",
       "usedBy": [
+        "kotoba",
         "mail",
         "seisaku",
         "youroku"
@@ -1791,6 +1874,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -1809,6 +1893,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -1831,6 +1916,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -1858,6 +1944,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "login",
         "mail",
         "members",
@@ -1893,6 +1980,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -1917,6 +2005,7 @@
       "module": "apps/client/app/copy-label.tsx",
       "usedBy": [
         "geki",
+        "kotoba",
         "mail",
         "seisaku",
         "shared",
@@ -2000,6 +2089,7 @@
         "home",
         "illust",
         "image-prep",
+        "kotoba",
         "mail",
         "members",
         "nurie",
@@ -2030,6 +2120,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -2048,6 +2139,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -2066,6 +2158,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -2084,6 +2177,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -2102,6 +2196,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -2212,6 +2307,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "run",
@@ -2235,6 +2331,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "members",
         "nurie",
@@ -2259,6 +2356,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -2278,6 +2376,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "seisaku",
@@ -2300,6 +2399,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "login",
         "mail",
         "members",
@@ -2330,6 +2430,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "login",
         "mail",
         "members",
@@ -2368,6 +2469,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "login",
         "mail",
         "members",
@@ -2393,6 +2495,7 @@
       "module": "apps/client/app/passing-status.tsx",
       "usedBy": [
         "illust",
+        "kotoba",
         "mail",
         "members",
         "nurie",
@@ -2421,6 +2524,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "kotoba",
         "legal",
         "login",
         "mail",
@@ -2472,6 +2576,7 @@
         "home",
         "illust",
         "image-prep",
+        "kotoba",
         "mail",
         "nurie",
         "run",
@@ -2522,6 +2627,7 @@
       "module": "apps/client/app/shared-form/persistent-editor.tsx",
       "usedBy": [
         "geki",
+        "kotoba",
         "mail",
         "seisaku",
         "youroku"
@@ -2571,6 +2677,7 @@
       "module": "apps/client/app/text-generation/compose-cards.tsx",
       "usedBy": [
         "geki",
+        "kotoba",
         "seisaku"
       ],
       "ui": {
@@ -2594,9 +2701,26 @@
       }
     },
     {
+      "module": "apps/client/app/text-generation/compose-form.tsx",
+      "usedBy": [
+        "kotoba",
+        "seisaku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "をコピー"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/text-generation/compose-page.tsx",
       "usedBy": [
         "geki",
+        "kotoba",
         "seisaku",
         "youroku"
       ],
@@ -2614,6 +2738,7 @@
       "module": "apps/client/app/text-generation/copy.ts",
       "usedBy": [
         "geki",
+        "kotoba",
         "mail",
         "seisaku",
         "youroku"
@@ -2634,6 +2759,7 @@
       "module": "apps/client/app/text-generation/request-rejection-notice.tsx",
       "usedBy": [
         "geki",
+        "kotoba",
         "mail",
         "seisaku",
         "youroku"
@@ -2650,6 +2776,7 @@
       "module": "apps/client/app/text-generation/request-rejection.tsx",
       "usedBy": [
         "geki",
+        "kotoba",
         "mail",
         "seisaku",
         "youroku"
@@ -2667,6 +2794,7 @@
       "usedBy": [
         "geki",
         "illust",
+        "kotoba",
         "mail",
         "nurie",
         "run",
@@ -2823,7 +2951,7 @@
       "route": "/ai/kotoba",
       "uiType": "form",
       "runnable": false,
-      "screen": null
+      "screen": "kotoba"
     }
   ],
   "recipes": [
@@ -2838,6 +2966,7 @@
         "illust",
         "youroku",
         "geki",
+        "kotoba",
         "shared-form",
         "image-prep"
       ]
@@ -2932,7 +3061,6 @@
     "Feature Manifest の hiyari（/ai/hiyari）に対応する画面がない",
     "Feature Manifest の asobi（/ai/asobi）に対応する画面がない",
     "Feature Manifest の hattatsu（/ai/hattatsu）に対応する画面がない",
-    "Feature Manifest の ehon（/ai/ehon）に対応する画面がない",
-    "Feature Manifest の kotoba（/ai/kotoba）に対応する画面がない"
+    "Feature Manifest の ehon（/ai/ehon）に対応する画面がない"
   ]
 }

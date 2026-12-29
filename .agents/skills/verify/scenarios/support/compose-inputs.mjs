@@ -19,6 +19,10 @@ export const COMPOSE_FILLS = {
     await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
     await page.getByRole("textbox", { name: /^前年度記録/u }).fill("去年は積み木を一人で積んで崩していた。");
   },
+  kotoba: async (page) => {
+    await page.getByRole("textbox", { name: /^言いたくなった言葉や困っている状況/u }).fill("早く靴をはいて！");
+    await page.getByRole("textbox", { name: /^年齢/u }).fill("3歳");
+  },
   nurie: async (page) => {
     await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
     await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");

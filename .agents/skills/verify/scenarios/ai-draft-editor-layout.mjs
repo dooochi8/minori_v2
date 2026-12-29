@@ -1,8 +1,9 @@
+import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 import { settleMotion } from "./support/motion.mjs";
 import { composeColumns } from "./support/compose-layout.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "youroku"];
+export const screens = ["mail", "seisaku", "youroku", "kotoba"];
 
 const WIDTHS = Object.freeze([1280, 390, 320]);
 const MIN_GAP = 6;
@@ -48,6 +49,15 @@ const ENTRIES = Object.freeze([
       await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
       await page.getByRole("textbox", { name: /^前年度記録/u }).fill("去年は積み木を一人で積んで崩していた。");
     },
+  },
+  {
+    screen: "kotoba",
+    path: "/ai/kotoba",
+    card: "言い方の生成",
+    generate: "言い方を生成",
+    fields: ["短く伝える言い方", "気持ちを受け止めて選んでもらう言い方", "楽しく誘う言い方", "声をかけるときのポイント"],
+    singleLine: [],
+    fill: COMPOSE_FILLS.kotoba,
   },
 ]);
 

@@ -1,5 +1,6 @@
 import type { GekiInputWire } from "./geki.js";
 import type { IllustInputWire } from "./illust.js";
+import type { KotobaInputWire } from "./kotoba.js";
 import type { MailInputWire } from "./mail-reply.js";
 import type { NurieInputWire } from "./nurie.js";
 import type { SeisakuInputWire } from "./seisaku.js";
@@ -78,6 +79,13 @@ const TYPED_RUN_INPUT_LAYOUTS = {
     ],
     summary: ["theme", "grade", "children_count"],
   },
+  kotoba: {
+    fields: [
+      { field: "situation", label: "言いたくなった言葉や困っている状況" },
+      { field: "age", label: "年齢" },
+    ],
+    summary: ["situation", "age"],
+  },
 } satisfies {
   readonly mail: RunInputLayout<keyof MailInputWire>;
   readonly seisaku: RunInputLayout<keyof SeisakuInputWire>;
@@ -85,6 +93,7 @@ const TYPED_RUN_INPUT_LAYOUTS = {
   readonly illust: RunInputLayout<keyof IllustInputWire>;
   readonly youroku: RunInputLayout<keyof YourokuInputWire>;
   readonly geki: RunInputLayout<keyof GekiInputWire>;
+  readonly kotoba: RunInputLayout<keyof KotobaInputWire>;
 };
 
 const RUN_INPUT_LAYOUTS: ReadonlyMap<string, RunInputLayout<string>> = new Map(Object.entries(TYPED_RUN_INPUT_LAYOUTS));

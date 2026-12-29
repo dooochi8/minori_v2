@@ -35,7 +35,7 @@ const addClaudeKey = (garden, gardenId = organizationId, overrides = {}) => gard
 const usable = (failure) => ({ status: "usable", failure });
 const needsCheck = { status: "needs_check", failure: "key_rejected" };
 
-test("T-KEY-01 T-AI-01 文章4機能は、その園の Claude のキーだけで送り、実際の使用量で精算し、キーをどこにも残さない", async (t) => {
+test("T-KEY-01 T-AI-01 文章の全機能は、その園の Claude のキーだけで送り、実際の使用量で精算し、キーをどこにも残さない", async (t) => {
   const logs = captureLogs(t);
   const garden = await createGardens(t, { ...claudeEnv(), ANTHROPIC_API_KEY: ENVIRONMENT_KEY });
   const cookies = {

@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "nurie", "illust"];
+export const screens = ["geki", "seisaku", "youroku", "nurie", "illust", "kotoba"];
 
 const SCREENS = [
   {
@@ -53,6 +53,16 @@ const SCREENS = [
     kinds: ["メールアドレス"],
     shown: ["メールアドレスらしい文字があります（●●●●●●.●●●●●●@●●●●●●●.●●）"],
     raw: ["hanako", "yamada", "example"],
+  },
+  {
+    screen: "kotoba",
+    path: "/ai/kotoba",
+    inputHeading: "言葉や状況を入力",
+    field: /^言いたくなった言葉や困っている状況/u,
+    value: "たろうくんが靴をはいてくれない",
+    kinds: ["名前"],
+    shown: ["名前らしい文字があります（●●●くん）"],
+    raw: ["たろう"],
   },
 ];
 

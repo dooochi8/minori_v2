@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "nurie", "mail", "illust"];
+export const screens = ["geki", "seisaku", "youroku", "nurie", "mail", "illust", "kotoba"];
 
 const FILLS = {
   ...COMPOSE_FILLS,
@@ -18,6 +18,7 @@ const SCREENS = [
   { screen: "nurie", confirmed: ["nurie-confirmed-title"], path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", firstField: "nurie-theme", emptied: { label: /^テーマ/u, id: "nurie-theme" }, tooLong: "テーマは4096文字までです。" },
   { screen: "mail", confirmed: ["mail-unpublished-title"], path: "/ai/mail", inputHeading: "返信の材料を入力", firstField: "mail-original-email", emptied: { label: /^返信で伝える要点/u, id: "mail-reply-points" }, tooLong: "返信で伝える要点は4096文字までです。" },
   { screen: "illust", confirmed: ["illust-confirmed-title"], path: "/ai/illust", inputHeading: "イラストの題材を入力", firstField: "illust-content", emptied: { label: /^画風/u, id: "illust-style" }, tooLong: "画風は4096文字までです。", cutByBrowser: true },
+  { screen: "kotoba", confirmed: ["kotoba-confirmed-title"], path: "/ai/kotoba", inputHeading: "言葉や状況を入力", firstField: "kotoba-situation", emptied: { label: /^言いたくなった言葉や困っている状況/u, id: "kotoba-situation" }, tooLong: "言いたくなった言葉や困っている状況は4096文字までです。" },
 ];
 
 function focused(page) {

@@ -19,12 +19,14 @@ const ROUTES = {
   nurie: (await import("../apps/client/dist/types/app/routes/nurie.js")).default,
   mail: (await import("../apps/client/dist/types/app/routes/mail.js")).default,
   illust: (await import("../apps/client/dist/types/app/routes/illust.js")).default,
+  kotoba: (await import("../apps/client/dist/types/app/routes/kotoba.js")).default,
 };
 
 const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
 const { reduceTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
 const { textInputError } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
+const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-compose/definition.js");
 const REDUCERS = {
   geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
   seisaku: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(seisakuCompose, values)),
@@ -32,6 +34,7 @@ const REDUCERS = {
   nurie: (await import("../apps/client/dist/types/app/nurie-compose/phases.js")).reduceNurieCheck,
   mail: (await import("../apps/client/dist/types/app/mail-compose/phases.js")).reduceMailCheck,
   illust: (await import("../apps/client/dist/types/app/illust-compose/phases.js")).reduceIllustCheck,
+  kotoba: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(kotobaCompose, values)),
 };
 
 for (const [screen, reduce] of Object.entries(REDUCERS)) {
@@ -96,6 +99,14 @@ const SCREENS = {
       "illust-style": "画風は4096文字までです。",
     },
     cutByBrowser: ["illust-content", "illust-style"],
+  },
+  kotoba: {
+    fields: { "kotoba-situation": "早く靴をはいて！", "kotoba-age": "3歳" },
+    firstField: "kotoba-situation", emptied: "kotoba-situation", confirmed: "kotoba-confirmed-title",
+    tooLong: {
+      "kotoba-situation": "言いたくなった言葉や困っている状況は4096文字までです。",
+      "kotoba-age": "年齢は4096文字までです。",
+    },
   },
 };
 

@@ -290,6 +290,7 @@ const RUN_FOLLOW_UPS: Readonly<Record<TextFeatureId, RunFollowUp>> = {
   mail: { label: EDIT_RESULT_LABEL, to: aiMailSourcePath },
   seisaku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("seisaku") },
   youroku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("youroku") },
+  kotoba: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("kotoba") },
   geki: { label: EDIT_RESULT_LABEL, to: composeRunPath("geki") },
 };
 

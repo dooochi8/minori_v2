@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS } from '../packages/contracts/dist/text-generation.js';
+import { TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS } from '../packages/contracts/dist/text-generation.js';
 import { createTextClient } from '../apps/client/dist/types/app/text-generation/client.js';
 import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorUnavailable, textEditorLoading, textEditorUnsaved, textEditorCopy } from '../apps/client/dist/types/app/shared-form/persistent-editor-model.js';
 const scope={featureId:'mail',organizationId:'garden-a',userId:'user-a'};
@@ -15,8 +15,8 @@ test('引継ぎは同じactivationだけに適用し、A→B→Aでも旧seedを
   assert.equal(textEditorSeed(a,seed),JSON.stringify(value));
   for(const changed of [createTextEditorTarget(client,'artifact-b'),createTextEditorTarget(client,'artifact-a'),createTextEditorTarget(createTextClient({...scope,userId:'other'}),'artifact-a'),createTextEditorTarget(createTextClient({...scope,organizationId:'other'}),'artifact-a'),createTextEditorTarget(createTextClient({...scope,featureId:'youroku'}),'artifact-a')]) assert.equal(textEditorSeed(changed,seed),undefined);
 });
-test('2/9/3欄の現在値をロスレスに通知し、未保存の判定はJSONキー順・整形に依存しない',()=>{
-  for(const featureId of ['mail','seisaku','youroku']) {
+test('文字の欄だけの全機能の現在値をロスレスに通知し、未保存の判定はJSONキー順・整形に依存しない',()=>{
+  for(const featureId of TEXT_FIELD_FEATURE_IDS) {
     const fields=TEXT_FIELDS[featureId];
     const value=Object.fromEntries(fields.map((field,index)=>[field,index===0?'':` 編集 ${field}\n\n末尾  `]));
     const text=JSON.stringify(value);
@@ -65,7 +65,7 @@ test('操作中と安定状態を現在値・未保存の判定と同じsnapshot
 });
 
 test('1行で入力する欄は件名・タイトル・時間だけで、どれも各機能の欄に含まれる',()=>{
-  assert.deepEqual(TEXT_SINGLE_LINE_INPUT_FIELDS,{mail:['subject'],seisaku:['title','duration'],youroku:[]});
+  assert.deepEqual(TEXT_SINGLE_LINE_INPUT_FIELDS,{mail:['subject'],seisaku:['title','duration'],youroku:[],kotoba:[]});
   for(const [featureId,fields] of Object.entries(TEXT_SINGLE_LINE_INPUT_FIELDS)) for(const field of fields) assert.equal(TEXT_FIELDS[featureId].includes(field),true);
 });
 

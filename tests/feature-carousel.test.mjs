@@ -36,10 +36,10 @@ test("縮み具合は、固定が始まる位置まで0で、縮む距離の分�
   assert.equal(collapseProgress(300, { start: 300, distance: 0 }), 0);
 });
 
-test("AI App の絞り込みは、すべてと6つの AI App を1つの組の radio で並べ、選んだものだけに印を付ける", () => {
+test("AI App の絞り込みは、すべてと開ける AI App を1つの組の radio で並べ、選んだものだけに印を付ける", () => {
   const all = options(null);
   assert.equal(all.legend, "AI App で絞り込む");
-  assert.deepEqual(all.items.map((item) => item.name), ["すべて", "メール返信", "製作レシピ", "ぬりえ", "イラスト", "指導要録", "劇脚本メーカー"]);
+  assert.deepEqual(all.items.map((item) => item.name), ["すべて", "メール返信", "製作レシピ", "ぬりえ", "イラスト", "指導要録", "劇脚本メーカー", "モンテ流言葉変換"]);
   assert.ok(all.items.every((item) => item.input.type === "radio"));
   assert.equal(new Set(all.items.map((item) => item.input.name)).size, 1);
   assert.deepEqual(all.items.filter((item) => "checked" in item.input).map((item) => item.input.value), ["all"]);

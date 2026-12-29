@@ -4,6 +4,7 @@ import {
   CURRENT_CONSENT_VERSIONS as consents,
   GEKI_FIXTURES,
   ILLUST_FIXTURES,
+  KOTOBA_FIXTURES,
   IMAGE_GENERATION_POLICY,
   MAIL_REPLY_FIXTURES,
   NURIE_FIXTURES,
@@ -11,6 +12,7 @@ import {
   YOUROKU_FIXTURES,
   gekiInputToWire,
   illustInputToWire,
+  kotobaInputToWire,
   mailInputToWire,
   nurieInputToWire,
   seisakuInputToWire,
@@ -36,6 +38,7 @@ export const TEXT_FEATURES = {
   seisaku: { input: seisakuInputToWire(SEISAKU_FIXTURES[0].input), draft: SEISAKU_FIXTURES[0].draft },
   youroku: { input: yourokuInputToWire(YOUROKU_FIXTURES[0].input), draft: YOUROKU_FIXTURES[0].draft },
   geki: { input: gekiInputToWire(GEKI_FIXTURES[0].input), draft: GEKI_FIXTURES[0].draft },
+  kotoba: { input: kotobaInputToWire(KOTOBA_FIXTURES[0].input), draft: KOTOBA_FIXTURES[0].draft },
 };
 
 export function featureConfig(overrides = {}) {
