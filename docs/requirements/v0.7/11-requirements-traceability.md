@@ -71,8 +71,15 @@ REQ-AI-05（園ごとの API キー）は CR-027 で足した。T-KEY-01 のう�
 | seisaku | T-FEAT-02 | [Core 6](05-ai-feature-specs/core6.md) |
 | nurie | T-FEAT-03 | [Core 6](05-ai-feature-specs/core6.md) |
 | illust | T-FEAT-04 | [Core 6](05-ai-feature-specs/core6.md) |
-| unlimited | T-FEAT-05 | [Core 6とminori AI](05-ai-feature-specs/core6.md) |
+| unlimited | T-FEAT-05 | [minori AI](05-ai-feature-specs/core6.md) |
 | youroku | T-FEAT-06 | [Core 6](05-ai-feature-specs/core6.md) |
 | geki | T-FEAT-07 | [Core 6](05-ai-feature-specs/core6.md) |
+| otayori | T-FEAT-08 | [増やした7つ](05-ai-feature-specs/core6.md) |
+| denwa | T-FEAT-09 | [増やした7つ](05-ai-feature-specs/core6.md) |
+| hiyari | T-FEAT-10 | [増やした7つ](05-ai-feature-specs/core6.md) |
+| asobi | T-FEAT-11 | [増やした7つ](05-ai-feature-specs/core6.md) |
+| hattatsu | T-FEAT-12 | [増やした7つ](05-ai-feature-specs/core6.md) |
+| ehon | T-FEAT-13 | [増やした7つ](05-ai-feature-specs/core6.md) |
+| kotoba | T-FEAT-14 | [増やした7つ](05-ai-feature-specs/core6.md) |
 
-T-FEAT-01〜07は、すべて最初のリリースの対象（HIRANO-835、2026-12-28 本人決定）。以前は unlimited（T-FEAT-05）を次のリリースに回していた（HIRANO-593、2026-12-07）。増やした9つのうち、ほかの8つの個別の試験はまだ書いていない（manualはHIRANO-884、残り7つはHIRANO-850で書く）。
+T-FEAT-01〜14は、すべて最初のリリースの対象（HIRANO-835、2026-12-28 本人決定）。以前は unlimited（T-FEAT-05）を次のリリースに回していた（HIRANO-593、2026-12-07）。T-FEAT-08〜14は HIRANO-850 で足した。合否は、core6の表の行と「増やした7つの決まり」で判定する。manualの個別の試験はまだ書いていない（HIRANO-884で書く）。

@@ -129,6 +129,13 @@ paths:
           - unlimited
           - youroku
           - geki
+          - otayori
+          - denwa
+          - hiyari
+          - asobi
+          - hattatsu
+          - ehon
+          - kotoba
       - name: from
         in: query
         required: false
@@ -327,6 +334,13 @@ paths:
           - illust
           - youroku
           - geki
+          - otayori
+          - denwa
+          - hiyari
+          - asobi
+          - hattatsu
+          - ehon
+          - kotoba
       - name: from
         in: query
         required: false
@@ -443,6 +457,13 @@ paths:
                   - illust
                   - youroku
                   - geki
+                  - otayori
+                  - denwa
+                  - hiyari
+                  - asobi
+                  - hattatsu
+                  - ehon
+                  - kotoba
                 input:
                   type: object
                   description: 05/core6で定めるFeature入力。実装時はdiscriminated union Schemaを生成する。
@@ -1401,7 +1422,7 @@ paths:
     post:
       operationId: shareArtifact
       summary: 園へ成果物snapshot共有
-      description: 会話全体ではない。共有元は今の下書きで、未保存の内容も含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば409。共有はsnapshotのコピーで、20版を消費しない（D-9-1）。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。
+      description: 会話全体ではない。共有元は今の下書きで、未保存の内容も含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば409。共有はsnapshotのコピーで、20版を消費しない（D-9-1）。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。機能ごとの公開範囲の制限は01の REQ-CONTENT-03 に従う。
       responses:
         '201':
           description: 成功
@@ -1794,6 +1815,13 @@ paths:
                     - unlimited
                     - youroku
                     - geki
+                    - otayori
+                    - denwa
+                    - hiyari
+                    - asobi
+                    - hattatsu
+                    - ehon
+                    - kotoba
               additionalProperties: false
               required:
               - favorite_app_ids
@@ -3200,7 +3228,7 @@ components:
         user_id:
           type: string
         feature_id:
-          enum: [mail, seisaku, youroku, geki]
+          enum: [mail, seisaku, youroku, geki, otayori, denwa, hiyari, asobi, hattatsu, ehon, kotoba]
         revision:
           type: integer
           minimum: 1
@@ -3439,6 +3467,13 @@ components:
             - unlimited
             - youroku
             - geki
+            - otayori
+            - denwa
+            - hiyari
+            - asobi
+            - hattatsu
+            - ehon
+            - kotoba
         updated_at:
           type:
           - string
