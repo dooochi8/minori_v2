@@ -5,12 +5,14 @@ import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { workersDevOriginProblem } from "./cloudflare-dev.mjs";
 import { markdownRow } from "./markdown-table.mjs";
 import { sleep as realSleep } from "./sleep.mjs";
 
 const LONG_REPLY_SECONDS = 45;
 const DEPLOY_REPLY_SECONDS = 300;
 const LONGEST_REAL_REPLY_SECONDS = 100;
+const DEPLOY_DEADLINE_SECONDS = 150;
 const STEADY_VERSION_POLLS = 10;
 const POLL_INTERVAL_MS = 1_000;
 const SLACK_MS = 60_000;
@@ -18,6 +20,7 @@ const ALONE_MARGIN_MS = 15_000;
 const ATTEMPTS = 5;
 const DATABASE_CALLS = 50;
 const RUNNING = new Set(["preparing", "writing"]);
+const DEVELOPMENT_WORKER = "minori-v2-dev";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 const RESULT_LABELS = new Map([[true, "OK"], [false, "NG"], [null, "未確認"]]);
 
@@ -32,8 +35,9 @@ Durable Object の小さな実物（HIRANO-872）を、配った先で確かめ�
 
 export function trialOrigin(url) {
   const parsed = URL.canParse(url) ? new URL(url) : null;
-  const allowed = parsed !== null && (parsed.protocol === "https:" || (parsed.protocol === "http:" && LOCAL_HOSTS.has(parsed.hostname)));
-  if (!allowed) throw new Error("--url には、https:// で始まる開発環境の固定 URL を書く。< > の所は自分の値に替える。");
+  if (parsed !== null && LOCAL_HOSTS.has(parsed.hostname)) return parsed.origin;
+  const problem = workersDevOriginProblem(parsed?.origin, DEVELOPMENT_WORKER);
+  if (problem !== undefined) throw new Error(`--url には、開発環境の固定 URL を書く（${problem}）。< > の所は自分の値に替える。`);
   return parsed.origin;
 }
 
@@ -51,7 +55,7 @@ export function connect(url, { fetch: send = fetch } = {}) {
         ...(anonymous || cookies.size === 0 ? {} : { cookie: cookieHeader() }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }).catch((cause) => { throw new Error("つながらない。--url のつづりと、ネットワークを確かめる。", { cause }); });
     for (const line of response.headers.getSetCookie()) {
       const [pair] = line.split(";");
       const at = pair.indexOf("=");
@@ -80,22 +84,23 @@ async function retrying(attempt, sleep) {
   return result;
 }
 
-function startFailure(failure) {
-  return new Error(failure === 404
-    ? "試しの入口が 404。運営者として登録したアカウントか、開発環境か、deploy 済みかを確かめる。"
-    : `試しを始められない（${failure}）。`);
-}
+const START_FAILURES = new Map([
+  [403, "試しを始められない（403）。アプリを開いて、規約への同意が残っていないか確かめる。"],
+  [404, "試しの入口が 404。運営者として登録したアカウントか、開発環境か、deploy 済みかを確かめる。"],
+]);
 
 function trialAt({ call }, sleep) {
   const path = `/api/v1/ops/chat-run-trials/${randomUUID()}`;
+  const tryStart = async (seconds, cpuLoad = false) => (await retrying(async () => {
+    const { status } = await call(path, { method: "PUT", body: { seconds, cpu_load: cpuLoad } });
+    return status === 200 ? {} : { failure: status };
+  }, sleep)).failure;
   return {
     path,
-    start: async (seconds, cpuLoad = false) => {
-      const { failure } = await retrying(async () => {
-        const { status } = await call(path, { method: "PUT", body: { seconds, cpu_load: cpuLoad } });
-        return status === 200 ? {} : { failure: status };
-      }, sleep);
-      if (failure !== undefined) throw startFailure(failure);
+    tryStart,
+    start: async (seconds) => {
+      const failure = await tryStart(seconds);
+      if (failure !== undefined) throw new Error(START_FAILURES.get(failure) ?? `試しを始められない（${failure}）。`);
     },
     partial: async (cursor) => {
       const response = await call(`${path}/partial?cursor=${cursor}`);
@@ -106,21 +111,27 @@ function trialAt({ call }, sleep) {
   };
 }
 
-async function watch(trial, seconds, { sleep, onPoll = () => {} }) {
+async function watch(trial, seconds, { sleep, now, onPoll = () => {} }) {
   const seen = { received: "", writingDeliveries: 0, failures: 0, last: undefined };
-  for (let waited = 0; waited <= seconds * 1_000 + SLACK_MS; waited += POLL_INTERVAL_MS) {
+  const startedAt = now();
+  while (now() - startedAt <= seconds * 1_000 + SLACK_MS) {
     const part = await trial.partial(seen.received.length).catch(() => ({ failure: "通信" }));
     if (part.failure === undefined) {
       seen.received += part.text;
       seen.last = part;
       if (part.status === "writing" && part.text !== "") seen.writingDeliveries += 1;
-      onPoll(part, waited);
+      onPoll(part);
       if (!RUNNING.has(part.status)) return seen;
     } else {
       seen.failures += 1;
     }
     await sleep(POLL_INTERVAL_MS);
   }
+  return seen;
+}
+
+async function watchFromStart(trial, seconds, options) {
+  const seen = await watch(trial, seconds, options);
   if (seen.last === undefined) throw new Error("始めた試しの続きを、一度も読めない。");
   return seen;
 }
@@ -133,19 +144,46 @@ function ranSeconds({ trial }) {
   return trial.finished_at === null ? null : (Date.parse(trial.finished_at) - Date.parse(trial.started_at)) / 1_000;
 }
 
+function wroteWhole({ status, trial }) {
+  if (status === "failed") return null;
+  return status === "succeeded" && trial.written_length === trial.reply_length;
+}
+
+function receivedWhole({ last, received }) {
+  const wrote = wroteWhole(last);
+  return wrote === true && received.length !== last.trial.reply_length ? null : wrote;
+}
+
+function sentOnce(sends) {
+  return sends === undefined || sends === 0 ? null : sends === 1;
+}
+
+function closedToAnonymous(statuses) {
+  if (statuses.every((status) => status === 404)) return true;
+  return statuses.some((status) => status >= 200 && status < 300) ? false : null;
+}
+
 function aloneRow(part) {
   const name = "取りに来る人がいなくても終わる";
   if (part.failure !== undefined) return row(name, null, `結果を読めない（${part.failure}）`);
-  if (RUNNING.has(part.status)) return row(name, null, "読みに行ったとき、まだ書いていた。もう一度実行する");
+  if (RUNNING.has(part.status)) return row(name, null, "読みに行ったとき、まだ書いていた");
   const { written_length: written, reply_length: whole } = part.trial;
-  return row(name, part.status === "succeeded" && written === whole, `${ending(part)}、${written}/${whole} 文字`);
+  return row(name, wroteWhole(part), `${ending(part)}、${written}/${whole} 文字`);
 }
 
-export async function runChecks(connection, { sleep = realSleep } = {}) {
+async function cpuRow(trial, { sleep, now }) {
+  const name = "CPU を約0.1秒使っても止められない";
+  const failure = await trial.tryStart(1, true);
+  if (failure !== undefined) return row(name, null, `始められない（${failure}）`);
+  const { last } = await watch(trial, 1, { sleep, now });
+  return last === undefined ? row(name, null, "結果を読めない") : row(name, wroteWhole(last), ending(last));
+}
+
+export async function runChecks(connection, { sleep = realSleep, now = Date.now } = {}) {
   const [watched, alone, loaded, unknownTrial] = Array.from({ length: 4 }, () => trialAt(connection, sleep));
   await Promise.all([...Array.from({ length: 5 }, () => watched.start(LONG_REPLY_SECONDS)), alone.start(LONG_REPLY_SECONDS)]);
-  const long = await watch(watched, LONG_REPLY_SECONDS, { sleep });
-  await watched.start(LONG_REPLY_SECONDS);
+  const long = await watchFromStart(watched, LONG_REPLY_SECONDS, { sleep, now });
+  const restartFailure = await watched.tryStart(LONG_REPLY_SECONDS);
   await sleep(ALONE_MARGIN_MS);
   const aloneResult = await retrying(() => alone.partial(0), sleep);
   const again = await retrying(() => watched.partial(0), sleep);
@@ -154,26 +192,24 @@ export async function runChecks(connection, { sleep = realSleep } = {}) {
     await anonymousStatus(unknownTrial.path, { method: "PUT", body: { seconds: 1, cpu_load: false } }),
     await anonymousStatus(`${watched.path}/partial?cursor=0`),
   ];
-  await loaded.start(1, true);
-  const heavy = await watch(loaded, 1, { sleep });
   const { last, received, writingDeliveries, failures } = long;
   const { trial } = last;
-  const finished = last.status === "succeeded";
+  const whole = receivedWhole(long);
   const seconds = ranSeconds(last);
-  const sends = again.trial?.provider_sends;
+  const sends = restartFailure === undefined ? again.trial?.provider_sends : undefined;
   return [
-    row("30秒を超える返事が最後まで届く", finished && received.length === trial.reply_length && seconds > 30,
+    row("30秒を超える返事が最後まで届く", whole === true ? seconds > 30 : whole,
       `${ending(last)}、${received.length}/${trial.reply_length} 文字${seconds === null ? "" : `、${seconds} 秒`}`),
     aloneRow(aloneResult),
-    row("二重に始めても、送信は1回", sends === undefined ? null : sends === 1, `6回始めて、送信 ${sends ?? "不明"} 回`),
-    row(`1回の起動で DB を${DATABASE_CALLS}回呼んでも終わる`, finished && trial.database_calls === DATABASE_CALLS, `${trial.database_calls} 回呼んで、${ending(last)}`),
+    row("二重に始めても、送信は1回", sentOnce(sends), sends === undefined ? "始め直しか、その結果の読み取りができない" : `6回始めて、送信 ${sends} 回`),
+    row(`1回の起動で DB を${DATABASE_CALLS}回呼んでも終わる`, last.status === "succeeded" && trial.database_calls === DATABASE_CALLS, `${trial.database_calls} 回呼んで、${ending(last)}`),
     row("書いている間に、途中の文章を返せる", writingDeliveries >= 2, `書いている間に ${writingDeliveries} 回届いた。取り損ね ${failures} 回`),
-    row("CPU を約0.1秒使っても止められない", heavy.last.status === "succeeded", ending(heavy.last)),
-    row("ログインなしでは 404", statuses.every((status) => status === 404), statuses.join("・")),
+    await cpuRow(loaded, { sleep, now }),
+    row("ログインなしでは 404", closedToAnonymous(statuses), statuses.join("・")),
   ];
 }
 
-function deployWatcher(say) {
+function deployWatcher(say, now) {
   const before = new Set();
   let steadyPolls = 0;
   let steadyVersion;
@@ -181,10 +217,10 @@ function deployWatcher(say) {
   let deployedAt = null;
   let lastAt = 0;
   return {
-    onPoll({ status, workerVersion }, waited) {
-      lastAt = waited;
+    onPoll({ status, workerVersion }) {
+      lastAt = now();
       if (asked) {
-        if (!before.has(workerVersion) && status !== "succeeded") deployedAt ??= waited;
+        if (!before.has(workerVersion)) deployedAt ??= lastAt;
         return;
       }
       before.add(workerVersion);
@@ -192,27 +228,28 @@ function deployWatcher(say) {
       steadyVersion = workerVersion;
       if (status !== "writing" || steadyPolls < STEADY_VERSION_POLLS) return;
       asked = true;
-      say(`返事を書いています。いま、別のターミナルで deploy してください（あと${DEPLOY_REPLY_SECONDS - LONGEST_REAL_REPLY_SECONDS - STEADY_VERSION_POLLS * 2}秒以内に終わるように）。`);
+      say(`返事を書いています。いま、別のターミナルで deploy してください（あと${DEPLOY_DEADLINE_SECONDS}秒以内に終わるように）。`);
     },
-    writingSecondsAfterDeploy: () => deployedAt === null ? null : (lastAt - deployedAt) / 1_000,
+    writingSecondsAfterDeploy: () => deployedAt === null ? null : Math.floor((lastAt - deployedAt) / 1_000),
   };
 }
 
-export async function runDeployCheck(connection, { sleep = realSleep, say = console.log } = {}) {
+export async function runDeployCheck(connection, { sleep = realSleep, now = Date.now, say = console.log } = {}) {
   const trial = trialAt(connection, sleep);
   await trial.start(DEPLOY_REPLY_SECONDS);
-  const watcher = deployWatcher(say);
-  const { last, received, failures } = await watch(trial, DEPLOY_REPLY_SECONDS, { sleep, onPoll: watcher.onPoll });
-  const complete = last.status === "succeeded" && received.length === last.trial.reply_length;
+  const watcher = deployWatcher(say, now);
+  const seen = await watchFromStart(trial, DEPLOY_REPLY_SECONDS, { sleep, now, onPoll: watcher.onPoll });
+  const { last, received, failures } = seen;
+  const whole = receivedWhole(seen);
   const after = watcher.writingSecondsAfterDeploy();
-  const deployed = after !== null && (!complete || after >= LONGEST_REAL_REPLY_SECONDS);
-  const whenDeployed = (ok) => ok ? (deployed ? true : null) : false;
+  const deployed = after !== null && (whole === false || after >= LONGEST_REAL_REPLY_SECONDS);
+  const whenDeployed = (ok) => ok === true && !deployed ? null : ok;
   const sends = last.trial.provider_sends;
   return [
     row("書いている間に、新しい版に替わった", deployed ? true : null,
       after === null ? "書いている間に、新しい版を見ていない" : `新しい版になってから ${after} 秒書いた（切れずに終わったときは、${LONGEST_REAL_REPLY_SECONDS}秒以上で OK）`),
-    row("deploy しても返事が切れない", whenDeployed(complete), `${ending(last)}、${received.length}/${last.trial.reply_length} 文字。取り損ね ${failures} 回`),
-    row("deploy しても、送信は1回", whenDeployed(sends === 1), `${sends} 回`),
+    row("deploy しても返事が切れない", whenDeployed(whole), `${ending(last)}、${received.length}/${last.trial.reply_length} 文字。取り損ね ${failures} 回`),
+    row("deploy しても、送信は1回", whenDeployed(sentOnce(sends)), `${sends} 回`),
   ];
 }
 
@@ -228,6 +265,10 @@ export function report(rows, now = new Date()) {
 function hiddenPrompt() {
   const reader = createInterface({ input: process.stdin, output: new Writable({ write: (_chunk, _encoding, done) => { done(); } }), terminal: process.stdin.isTTY === true });
   const lines = reader[Symbol.asyncIterator]();
+  reader.on("SIGINT", () => {
+    process.stderr.write("\n中止した。\n");
+    process.exit(130);
+  });
   return {
     close: () => reader.close(),
     async ask(question) {

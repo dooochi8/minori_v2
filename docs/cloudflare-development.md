@@ -199,7 +199,7 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("b
    node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | pnpm --filter @minori/api exec wrangler secret put AI_KEY_ENCRYPTION_KEY_V2 --config wrangler.dev.jsonc --env development
    ```
 
-2. 毎時の定期処理 `ai_keys.reencrypt` が、古い版の行を1回に10件まで暗号化し直す（Workers の無料プランは1起動の D1 クエリが50件まで。[06](requirements/v0.7/06-security-privacy.md)）。ログの `{"event":"ai_keys.reencrypt","reencrypted":…,"undecryptable":…,"remaining":…}` で `remaining` が 0 になるのを待つ。
+2. 毎時の定期処理 `ai_keys.reencrypt` が、古い版の行を1回に10件まで暗号化し直す（1回の起動の D1 の問い合わせを50回に収める。[06](requirements/v0.7/06-security-privacy.md)）。ログの `{"event":"ai_keys.reencrypt","reencrypted":…,"undecryptable":…,"remaining":…}` で `remaining` が 0 になるのを待つ。
 3. `remaining` が 0 になってから、D1 の Time Travel の範囲（無料プランは7日）が過ぎたら、古い版を `pnpm --filter @minori/api exec wrangler secret delete AI_KEY_ENCRYPTION_KEY_V1 --config wrangler.dev.jsonc --env development` で消す。先に消すと、復旧で戻した行を復号できない。
 
 **鍵が漏れたか、その疑いがあるとき**は、上の入れ替えをしない。鍵を替えるだけでは、漏れたキーを守れない（[ADR-054](requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md)）。規約の第11条は、漏えいを知ったら園へすみやかに知らせると約束している。次の順は手順だけで、演習はまだしていない。
