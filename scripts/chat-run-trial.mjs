@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
-import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -272,7 +271,7 @@ export function report(rows, now = new Date()) {
 }
 
 function hiddenPrompt() {
-  const reader = createInterface({ input: process.stdin, output: new Writable({ write: (_chunk, _encoding, done) => { done(); } }), terminal: process.stdin.isTTY === true });
+  const reader = createInterface({ input: process.stdin, terminal: process.stdin.isTTY === true });
   const lines = reader[Symbol.asyncIterator]();
   reader.on("SIGINT", () => {
     process.stderr.write("\n中止した。\n");
@@ -290,20 +289,20 @@ function hiddenPrompt() {
   };
 }
 
-export async function main(argv) {
+export async function main(argv, { openPrompt = hiddenPrompt, fetch: send, ...clock } = {}) {
   const { values } = parseArgs({ args: argv, options: { url: { type: "string" }, email: { type: "string" }, "during-deploy": { type: "boolean" }, help: { type: "boolean" } } });
   if (values.help === true || values.url === undefined || values.email === undefined) {
     console.log(usage);
     return values.help === true ? 0 : 2;
   }
-  const connection = connect(values.url);
-  const prompt = hiddenPrompt();
+  const connection = connect(values.url, { fetch: send });
+  const prompt = openPrompt();
   try {
     await signIn(connection, { email: values.email, ask: prompt.ask });
   } finally {
     prompt.close();
   }
-  const rows = await (values["during-deploy"] === true ? runDeployCheck(connection) : runChecks(connection));
+  const rows = await (values["during-deploy"] === true ? runDeployCheck(connection, clock) : runChecks(connection, clock));
   console.log(report(rows));
   return rows.every(({ ok }) => ok === true) ? 0 : 1;
 }

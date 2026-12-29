@@ -212,11 +212,31 @@ test("開発環境の固定 URL と手元のほかには、パスワードを送
   assert.equal(trialOrigin("http://127.0.0.1:8787/"), "http://127.0.0.1:8787");
 });
 
-test("パスワードを聞いている間に入力が終わったら、ログインを試さずに止まる", () => {
+test("パスワードを聞いている間に入力が終わったときと、つながらないときは、理由を出して止まり、パスワードを出さない", () => {
   const script = fileURLToPath(new URL("../scripts/chat-run-trial.mjs", import.meta.url));
-  const { status, stderr, stdout } = spawnSync(process.execPath, [script, "--url", "http://127.0.0.1:9", "--email", "operator@example.test"], { input: "", encoding: "utf8" });
-  assert.deepEqual([status, stdout], [1, ""]);
-  assert.match(stderr, /入力が終わったので中止した/u);
+  for (const [input, reason] of [["", /入力が終わったので中止した/u], ["secret\n", /つながらない/u]]) {
+    const { status, stderr, stdout } = spawnSync(process.execPath, [script, "--url", "http://127.0.0.1:9", "--email", "operator@example.test"], { input, encoding: "utf8" });
+    assert.deepEqual([status, stdout], [1, ""]);
+    assert.match(stderr, reason);
+    assert.equal(stderr.includes("secret"), false);
+  }
+});
+
+test("表を出し、全部 OK のときだけ終了コードが 0 になり、聞く窓口は必ず閉じる", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const runMain = async (flags, options) => {
+    const worker = fakeWorker(options);
+    let closed = 0;
+    const openPrompt = () => ({ ask: async () => "secret", close: () => { closed += 1; } });
+    const status = await main(["--url", "https://minori-v2-dev.example.workers.dev", "--email", "operator@example.test", ...flags], { openPrompt, fetch: worker.send, ...worker.options });
+    return [status, closed];
+  };
+  assert.deepEqual(await runMain([], {}), [0, 1]);
+  assert.match(log.mock.calls.at(-1).arguments[0], /ログインなしでは 404/u);
+  assert.deepEqual(await runMain([], { sends: 2 }), [1, 1]);
+  assert.deepEqual(await runMain([], { anonymousStatus: 503 }), [1, 1]);
+  assert.deepEqual(await runMain(["--during-deploy"], { version: (elapsed) => elapsed >= 60 ? "v2" : "v1" }), [0, 1]);
+  assert.match(log.mock.calls.at(-1).arguments[0], /新しい版に替わった/u);
 });
 
 test("表は日本時間で OK・NG・未確認を分けて出し、引数が足りないときは使い方を出して 2 で終わる", async (t) => {

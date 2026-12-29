@@ -25,14 +25,14 @@ function slowDatabase() {
   };
 }
 
-function createHost(t, database) {
+function createHost(t, database, vars = {}) {
   const durable = createDurableStorage();
   let connection;
   let instance;
   let running;
   const boot = () => {
     connection = durable.connect();
-    instance = new ChatRunTrial({ storage: connection.storage }, { DB: database, CF_VERSION_METADATA: { id: "version-a" } });
+    instance = new ChatRunTrial({ storage: connection.storage }, { DB: database, CF_VERSION_METADATA: { id: "version-a" }, ...vars });
     running = undefined;
   };
   const deliverAlarm = async () => {
@@ -46,7 +46,7 @@ function createHost(t, database) {
   boot();
   return {
     durable,
-    poll: () => request({}),
+    poll: (search) => request({}, search),
     start: (cpuLoad = false) => request({ method: "PUT", body: JSON.stringify({ seconds: SECONDS, cpu_load: cpuLoad }) }),
     deliverAlarm,
     async tick() {
@@ -145,6 +145,19 @@ test("CPU の負荷は無料プランの上限の10ミリ秒をはっきり超�
     assert.equal(status, "succeeded");
     assert.deepEqual([trial.database_calls, queries], [QUERY_BUDGET_PER_INVOCATION, QUERY_BUDGET_PER_INVOCATION]);
   }
+});
+
+test("メンテナンス中は送らずに失敗で閉じ、使えない位置からは続きを返さない", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const closed = createHost(t, slowDatabase(), { MAINTENANCE_MODE: "on" });
+  await closed.start();
+  await closed.deliverAlarm();
+  for (let tick = 0; tick < TICKS_TO_FINISH; tick += 1) await closed.tick();
+  const { status, trial } = await closed.poll();
+  assert.deepEqual([status, trial.provider_sends], ["failed", 0]);
+
+  const { host } = await finishedHost(t, false);
+  assert.equal((await host.poll("?cursor=9999")).code, "CHAT_RUN_CURSOR_UNUSABLE");
 });
 
 test("終わって1時間たつと記録も文章も消え、同じ番号で始め直しても前の文章は出ない", async (t) => {
