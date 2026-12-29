@@ -101,8 +101,8 @@ const COMMANDS = {
     const trial = await loadTrial(directory);
     const sendFor = isFake ? createFakeClaude(trial) : () => (url, init) => fetch(url, init);
     return withLedger(trial, isFake, async (ledger, showResults) => {
-      if (unknown !== undefined) ledger.decideUnresolved(UNKNOWN_DECISIONS[unknown]);
       assertAffordable(trial, ledger, jpyPerUsd);
+      if (unknown !== undefined) ledger.decideUnresolved(UNKNOWN_DECISIONS[unknown]);
       const onProgress = (done, all) => {
         if (done % PROGRESS_EVERY === 0 || done === all) console.log(`${done}／${all}（使った額 ${formatYen(ledger.spentMicros())}）`);
       };

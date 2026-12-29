@@ -99,6 +99,7 @@ async function loadScan(directory, file) {
   const correctFile = path.join(directory, `${name}.txt`);
   const correctText = optionalInput("スキャンの正しい文字", correctFile);
   if (correctText !== null && withoutSpaces(correctText) === "") throw unreadableInput("スキャンの正しい文字", correctFile, "文字が無い");
+  if (correctText?.includes("〓")) throw unreadableInput("スキャンの正しい文字", correctFile, "「〓」が残っている。正しい字に直す");
   return { name, fingerprint: sha256Hex(pngBase64).slice(0, 8), width, height, pngBase64, correctText };
 }
 

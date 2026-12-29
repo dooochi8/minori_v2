@@ -20,7 +20,8 @@ function callOf(name, { outputSchema, maxOutputTokens }, input, images = []) {
 
 export const rewriteCall = ({ id, question }) => callOf(`rewrite:${id}`, REWRITE, REWRITE.render(question));
 export const answerCall = ({ id, question }, pages) => callOf(`answer:${id}`, ANSWER, ANSWER.render(question, pages));
-export const scanCall = ({ name, images }) => callOf(name, SCAN, SCAN.render(images.length), images);
+export const scanCall = ({ name, images }) =>
+  callOf(name, SCAN, SCAN.render(images.length), images.map(({ width, height, pngBase64 }) => ({ width, height, pngBase64 })));
 
 export function readRewrite(ledger, question) {
   const result = ledger.resultOf(rewriteCall(question).key);
@@ -67,9 +68,16 @@ function chargedMicros(outcome, usage, boundMicros, jpyPerUsd) {
   return outcome === "rejected" ? 0 : boundMicros;
 }
 
+class CallRejected extends TrialStop {
+  constructor(name, reason) {
+    super(`${name} を Claude が受け付けなかった（${reason}）。料金はかからない見込み`);
+    this.isAboutRequest = reason === "invalid_request";
+  }
+}
+
 async function callOnce({ ledger, caller, jpyPerUsd }, call) {
   const { name, key, request } = call;
-  if (ledger.resultOf(key) !== null) return { isAccepted: true };
+  if (ledger.resultOf(key) !== null) return;
   const boundMicros = largestCost(jpyPerUsd, request);
   ledger.start(key, boundMicros);
   const { result, elapsedMs } = await caller(call);
@@ -84,10 +92,7 @@ async function callOnce({ ledger, caller, jpyPerUsd }, call) {
     ...(usage === undefined ? {} : { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }),
     ...(outcome === "succeeded" ? { output: result.output } : { reason: reasonOf(result) }),
   });
-  if (outcome === "rejected" && result.errorCode !== "invalid_request") {
-    throw new TrialStop(`${name} を Claude が受け付けなかった（${reasonOf(result)}）。料金はかからない見込み`);
-  }
-  return { isAccepted: outcome !== "rejected" };
+  if (outcome === "rejected") throw new CallRejected(name, reasonOf(result));
 }
 
 export async function runTrial(trial, context) {
@@ -97,21 +102,25 @@ export async function runTrial(trial, context) {
     throw new TrialStop(`前の実行で結果が分からなくなった呼び出しがある: ${unresolved.map((key) => key.split("#")[0]).join("、")}。--unknown retry（もう一度呼ぶ）か --unknown skip（失敗として飛ばす）を付けて実行する。どちらも、その1回分は上限の額で使った分に数える`);
   }
   const absentFirst = trial.questions.toSorted((left, right) => Number(right.kind === "absent") - Number(left.kind === "absent"));
-  const answerAfterRewrite = (question) => {
-    const rewrite = readRewrite(ledger, question);
-    const pages = rewrite === null ? [] : passedPages(trial, question, rewrite);
-    return pages.length === 0 ? null : answerCall(question, pages);
-  };
+  const refusedScans = [];
   const steps = [
-    ...trial.questions.map((question) => () => rewriteCall(question)),
-    ...trial.scanGroups.map((group) => () => scanCall(group)),
-    ...absentFirst.map((question) => () => answerAfterRewrite(question)),
+    ...trial.questions.map((question) => () => callOnce(context, rewriteCall(question))),
+    ...trial.scanGroups.map((group) => async () => {
+      try {
+        await callOnce(context, scanCall(group));
+      } catch (error) {
+        if (!(error instanceof CallRejected && error.isAboutRequest)) throw error;
+        refusedScans.push(group.name);
+      }
+    }),
+    ...absentFirst.map((question) => async () => {
+      const pages = passedPages(trial, question, readRewrite(ledger, question));
+      if (pages.length > 0) await callOnce(context, answerCall(question, pages));
+    }),
   ];
-  const refused = [];
-  for (const [index, nextCall] of steps.entries()) {
-    const call = nextCall();
-    if (call !== null && !(await callOnce(context, call)).isAccepted) refused.push(call.name);
+  for (const [index, step] of steps.entries()) {
+    await step();
     onProgress(index + 1, steps.length);
   }
-  if (refused.length > 0) throw new TrialStop(`Claude が要求の形を断った呼び出しがある: ${refused.join("、")}。料金はかからない見込み。ほかは終わった`);
+  if (refusedScans.length > 0) throw new TrialStop(`Claude が断ったスキャンがある: ${refusedScans.join("、")}（invalid_request）。料金はかからない見込み。質問の分は終わった`);
 }

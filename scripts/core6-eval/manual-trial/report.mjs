@@ -126,14 +126,14 @@ const isMeasured = (result) => result?.elapsedMs !== undefined;
 
 function timeSection({ rewrites, answers, scans }, losses) {
   const measured = (results) => results.filter(isMeasured).map(({ elapsedMs }) => elapsedMs);
-  const both = rewrites.flatMap((rewrite, index) => (isMeasured(rewrite) && isMeasured(answers[index]) ? [rewrite.elapsedMs + answers[index].elapsedMs] : []));
+  const both = rewrites.flatMap((rewrite, index) => (isMeasured(rewrite) && isMeasured(answers[index]) ? [Math.min(rewrite.elapsedMs, REWRITE_LIMIT_MS) + answers[index].elapsedMs] : []));
   return [
     "## かかった時間",
     "",
     ...table(["呼び出し", "回", "中央値", "最大", "目安を超えた数"], [
       timeRow("言い換え", measured(rewrites), REWRITE_LIMIT_MS),
       timeRow("答え", measured(answers), null),
-      timeRow("言い換えと答えの合計", both, QUESTION_LIMIT_MS),
+      timeRow(`言い換え（${REWRITE_LIMIT_MS / 1_000}秒で打ち切り）と答えの合計`, both, QUESTION_LIMIT_MS),
       timeRow(`スキャン（${SCANS_PER_CALL}ページずつ）`, measured(scans), SCAN_LIMIT_MS),
     ]),
     "",

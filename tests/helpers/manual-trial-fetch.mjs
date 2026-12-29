@@ -1,8 +1,9 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { messageResponse } from "../../scripts/core6-eval/manual-trial/fake.mjs";
 
-const { MANUAL_TRIAL_CALLS: callsFile, MANUAL_TRIAL_LOSE_CALL: lostCall } = process.env;
+const { MANUAL_TRIAL_CALLS: callsFile, MANUAL_TRIAL_LOSE_CALL: lostCall, MANUAL_TRIAL_HOLD_UNTIL: releaseFile } = process.env;
 let calls = 0;
 
 function replyTo(content) {
@@ -14,6 +15,7 @@ globalThis.fetch = async (url, init) => {
   calls += 1;
   const [{ content }] = JSON.parse(init.body).messages;
   appendFileSync(callsFile, `${JSON.stringify({ url: String(url), key: new Headers(init.headers).get("x-api-key") })}\n`);
+  while (releaseFile !== undefined && !existsSync(releaseFile)) await delay(20);
   if (calls === Number(lostCall)) throw new TypeError("接続が切れた");
   return messageResponse(replyTo(content), 100);
 };

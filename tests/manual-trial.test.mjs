@@ -118,6 +118,7 @@ const REFUSED_INPUTS = {
   "画像が21枚": [(directory) => copyScan(directory, 17), /20枚まで.*21枚/u],
   "画像の長い辺が1,569ピクセル": [async (directory) => writeFile(path.join(directory, "scans/p09.png"), Buffer.from(await encodeWhitePngBase64(10, 1_569), "base64")), /p09\.png.*1568ピクセル/u],
   "正しい文字のファイルが空": [(directory) => writeFile(path.join(directory, "scans/p01.txt"), "\n"), /p01\.txt.*文字が無い/u],
+  "正しい文字に〓が残っている": [(directory) => writeFile(path.join(directory, "scans/p01.txt"), "〓食\n"), /p01\.txt.*〓/u],
   "質問が501文字": [editQuestions((questions) => { questions[0].question = "問".repeat(501); }), /q01.*500文字/u],
   "引用が、分けたページのいくつもに当たる": [async (directory) => {
     await writeFile(path.join(directory, "documents/改ページなし.txt"), "園長へ連絡する。".repeat(300));
@@ -198,6 +199,9 @@ test("送る前に押さえる額は、送った要求で起こりうる額を�
   const request = { input: "漢".repeat(1_000), images: [{ width: 1_109, height: 1_568 }], maxOutputTokens: 9_000 };
   const worst = costMicros(JPY_PER_USD, { inputTokens: 3_000 + imageTokens(request.images[0]), outputTokens: claudeMaxTokens(9_000), regionalRate: true });
   assert.ok(largestCost(JPY_PER_USD, request) > worst);
+  const oneMicroDollar = JPY_PER_USD;
+  const imageCost = costMicros(JPY_PER_USD, { inputTokens: 2_240, outputTokens: 0, regionalRate: true });
+  assert.ok(largestCost(JPY_PER_USD, request) - largestCost(JPY_PER_USD, { ...request, images: [] }) >= imageCost - oneMicroDollar);
   assert.equal(imageTokens(request.images[0]), 40 * 56);
   assert.equal(costMicros(JPY_PER_USD, { inputTokens: 100_000, outputTokens: 10_000, regionalRate: false }), 2.25 * YEN);
   assert.throws(() => largestCost(JPY_PER_USD, { input: "漢".repeat(33_000), images: [], maxOutputTokens: 1 }), /10万トークン/u);
@@ -306,16 +310,18 @@ test("正しいページの印を直しても呼び直さず、質問や画像�
   const [group, last] = trial.scanGroups;
   const changed = { ...last, images: last.images.map((image) => ({ ...image, pngBase64: "AAAA" })) };
   assert.deepEqual((await run({ ...trial, scanGroups: [group, changed] }, plainReply)).names, ["scan:2"]);
+  const renamed = { ...group, images: group.images.map((image, index) => ({ ...image, name: `別名${index}`, fingerprint: "00000000", correctText: "直した文字" })) };
+  assert.deepEqual((await run({ ...trial, scanGroups: [renamed, last] }, plainReply)).names, []);
   const samePages = remainingCalls({ ...trial, pages: trial.pages.map((page) => ({ ...page, text: `${page.text}。` })) }, { resultOf: () => null });
   assert.equal(samePages.answers.length, 40);
 });
 
-test("要求の形を断られた呼び出しは飛ばして先へ進み、次の実行で料金なしに呼び直す", async (t) => {
+test("要求の形を断られたスキャンは飛ばして先へ進み、次の実行で料金なしに呼び直す", async (t) => {
   const { trial, run, ledger, summaryOf } = await trialRunner(t);
   const refuseScan = (call) => (call.name === "scan:1" ? rejectedWith("invalid_request") : plainReply(call));
   const first = await run(trial, refuseScan);
   assert.equal(first.names.length, 82);
-  assert.match(first.stopped, /要求の形を断った.*scan:1/u);
+  assert.match(first.stopped, /断ったスキャンがある: scan:1/u);
   assert.match(summaryOf(trial), /途中の結果。\*\* 残りは、言い換え0回、答え0回、スキャン1回/u);
   const spent = ledger.spentMicros();
   const second = await run(trial, plainReply);
@@ -323,12 +329,14 @@ test("要求の形を断られた呼び出しは飛ばして先へ進み、次�
   assert.ok(ledger.spentMicros() > spent);
 });
 
-test("キー・利用枠・混雑で断られたら、その場で止まる", async (t) => {
-  const { trial, run, ledger } = await trialRunner(t);
-  const { names, stopped } = await run(trial, () => rejectedWith("quota_exhausted"));
-  assert.deepEqual([names.length, ledger.spentMicros()], [1, 0]);
-  assert.match(stopped, /受け付けなかった（quota_exhausted）/u);
-});
+for (const reason of ["quota_exhausted", "invalid_request"]) {
+  test(`質問の呼び出しが ${reason} で断られたら、その場で止まる`, async (t) => {
+    const { trial, run, ledger } = await trialRunner(t);
+    const { names, stopped } = await run(trial, () => rejectedWith(reason));
+    assert.deepEqual([names.length, ledger.spentMicros()], [1, 0]);
+    assert.match(stopped, new RegExp(`受け付けなかった（${reason}）`, "u"));
+  });
+}
 
 test("途中で止まったら、呼んでいない質問を外れと数えず、合否を出さない", async (t) => {
   const { trial, run, summaryOf } = await trialRunner(t);
@@ -349,6 +357,25 @@ test("8秒を超えた言い換えは、本番と同じく使わず、使った�
   const summary = summaryOf(trial);
   assert.match(summary, /言い換えを使わなかった質問: q18\n/u);
   assert.match(summary, /\| 言い換え \| 40 \| 8\.0秒 \| 8\.0秒 \| 1回（8秒） \|/u);
+});
+
+test("合計の秒数では、言い換えを本番と同じく8秒で打ち切ったものとして数える", async (t) => {
+  const { trial, run, summaryOf } = await trialRunner(t, { elapsedMs: ({ name }) => (name.startsWith("rewrite") ? 25_000 : 6_000) });
+  await run(trial, plainReply);
+  assert.match(summaryOf(trial), /答えの合計 \| \d+ \| 14\.0秒 \| 14\.0秒 \| 0回（30秒） \|/u);
+});
+
+test("答えは300秒まで待ち、過ぎたら結果が分からないとする", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const caller = createClaudeCaller({ apiKey: "synthetic-key", sendFor: () => () => new Promise(() => {}) });
+  let answered = null;
+  const calling = caller({ name: "rewrite:q01", request: { input: "依頼", images: [], ...REWRITE } }).then((answer) => { answered = answer; });
+  t.mock.timers.tick(299_999);
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.equal(answered, null);
+  t.mock.timers.tick(1);
+  await calling;
+  assert.deepEqual(answered.result, { kind: "acceptance_unknown", errorCode: "provider_timeout" });
 });
 
 test("結果の表は数字と質問の番号だけで、起きたことを1つずつ数える", async (t) => {
@@ -375,7 +402,7 @@ test("結果の表は数字と質問の番号だけで、起きたことを1つ�
     "- 正しいページを引用した答え: 1問",
     "- 根拠が原文に無く、落とした文: 3文",
     "| 答え | 40 | 1.0秒 | 29.5秒 | — |",
-    "| 言い換えと答えの合計 | 40 | 2.0秒 | 30.5秒 | 1回（30秒） |",
+    "| 言い換え（8秒で打ち切り）と答えの合計 | 40 | 2.0秒 | 30.5秒 | 1回（30秒） |",
     "| スキャン（3ページずつ） | 2 | 50.5秒 | 100.0秒 | 1回（100秒） |",
     "- 使用量が返らず、上限の額で数えた呼び出し: 2回",
     "- 失敗した呼び出しの理由: provider_refusal 1回、constraint_violation 1回",
@@ -454,6 +481,8 @@ test("スキャンは、人が見終えた文字とだけ比べ、直しかけ�
   assert.match(await readFile(file, "utf8"), /直しかけ/u);
   assert.equal(last().status, "unchecked");
   await writeFile(file, " \n");
+  assert.equal(last().status, "unchecked");
+  await writeFile(file, "読んだ〓字\n");
   assert.equal(last().status, "unchecked");
   await writeFile(file, "<b>読んた文宇</b>\n");
   assert.deepEqual([last().status, last().mistakes, last().characters], ["checked", 2, 12]);

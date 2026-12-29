@@ -4,6 +4,7 @@ import { chmod, copyFile, mkdir, readFile, readdir, stat, symlink, writeFile } f
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { sampleTrial, temporaryDirectory } from "./helpers/manual-trial.mjs";
@@ -122,6 +123,32 @@ test("使った額に残りの見積もりを足して30円を超えるなら始
   assert.match(output, /使った額 25\.00円.*\n使った額と見積もりの合計が上限を超える/u);
 });
 
+test("動いている間は、2つ目の run も report も断る", async (t) => {
+  const directory = await sampleTrial(t);
+  const { calls, start } = await realRun(t, directory);
+  const release = path.join(await temporaryDirectory(t), "release");
+  const first = start([], { MANUAL_TRIAL_HOLD_UNTIL: release });
+  while ((await readdir(directory)).includes("results-real") === false || await calls().then(({ length }) => length, () => 0) === 0) await delay(20);
+  const others = await Promise.all([start(), run(["report", directory, "--real"])]);
+  await writeFile(release, "");
+  for (const { status, output } of others) {
+    assert.equal(status, 1, output);
+    assert.match(output, /別の実行が動いている/u);
+  }
+  assert.equal((await first).status, 0);
+  assert.equal((await calls()).length, 82);
+});
+
+test("始められないときは、--unknown の選択も書かない", async (t) => {
+  const directory = await sampleTrial(t);
+  const results = path.join(directory, "results-fake");
+  await mkdir(results);
+  const ledger = `${JSON.stringify({ type: "started", key: "answer:q99#0", boundMicros: 25_000_000 })}\n`;
+  await writeFile(path.join(results, "ledger.jsonl"), ledger);
+  assert.equal((await run(["run", directory, "--fake", "--unknown", "retry"])).status, 1);
+  assert.equal(await readFile(path.join(results, "ledger.jsonl"), "utf8"), ledger);
+});
+
 test("動いている実行があれば二重に始めず、終わっていれば始める", async (t) => {
   const directory = await sampleTrial(t);
   assert.equal((await run(["run", directory, "--fake"])).status, 0);
@@ -142,6 +169,12 @@ test("結果の場所が Git の作業場所へのリンクなら断り、広い
   const linked = await run(["run", directory, "--fake"]);
   assert.equal(linked.status, 1);
   assert.match(linked.output, /Git の作業場所/u);
+  assert.deepEqual(await readdir(repository), [".git"]);
+
+  const nested = await sampleTrial(t);
+  await mkdir(path.join(nested, "results-fake"));
+  await symlink(repository, path.join(nested, "results-fake/scan-check"));
+  assert.match((await run(["run", nested, "--fake"])).output, /Git の作業場所/u);
   assert.deepEqual(await readdir(repository), [".git"]);
 
   const open = await sampleTrial(t);

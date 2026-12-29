@@ -5,9 +5,10 @@ import { readScannedPages } from "./prompts.mjs";
 import { scanCall } from "./run.mjs";
 import { withoutSpaces } from "./search.mjs";
 
-export const UNCHECKED_LINE = "【未確認】画像と見比べて、下の文字の間違いを直す。全部見終わったら、この行を消す。";
+export const UNCHECKED_LINE = "【未確認】画像と見比べて、下の文字の間違いを直す。「〓」も正しい字に直す。全部見終わったら、この行を消す。";
 const UNCHECKED_MARK = "【未確認】";
 const UNREADABLE_MARK = /〓/gu;
+const isFinished = (text) => withoutSpaces(text) !== "" && !text.includes(UNCHECKED_MARK) && !text.includes("〓");
 
 export function editDistance(left, right) {
   const source = [...left];
@@ -29,7 +30,7 @@ const draftOf = (directory, scan) => optionalInput("見比べて直した文字"
 function checkedText(directory, scan) {
   if (scan.correctText !== null) return scan.correctText;
   const draft = draftOf(directory, scan);
-  return draft === null || withoutSpaces(draft) === "" || draft.includes(UNCHECKED_MARK) ? null : draft;
+  return draft !== null && isFinished(draft) ? draft : null;
 }
 
 export function readScans(trial, ledger, directory) {
