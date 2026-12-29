@@ -21,7 +21,7 @@ function expiredRowids(table: BodyTable, row: string, extraCondition = ""): stri
 }
 
 const EXPIRED_INPUTS = expiredRowids("ai_run_inputs", "input", ` AND NOT EXISTS (SELECT 1 FROM ai_dispatch_outbox AS dispatch
-      WHERE dispatch.run_id = input.run_id AND dispatch.status = 'leased')`);
+      WHERE dispatch.run_id = input.run_id AND dispatch.status = 'leased' AND dispatch.lease_expires_at > ?1)`);
 
 const RECORD_INPUT_TOMBSTONES = `INSERT INTO deletion_tombstones
     (id, organization_id, user_id, resource_type, resource_id, cause, requested_at, cancellation_deadline, purge_due_at, d1_completed_at, backup_expires_at)

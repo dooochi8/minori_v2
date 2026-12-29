@@ -76,19 +76,20 @@ test("期限ちょうどの本文は消し、期限の1ミリ秒前の本文は�
   assert.deepEqual(await storedBodies(database), sorted("next"));
 });
 
-test("AI が処理している最中の Run の入力は期限を過ぎても残し、終わった次の回で消す。実行待ちに戻り続ける Run の入力は待たずに消す", async (t) => {
+test("AI が処理している最中の Run の入力は期限を過ぎても残し、終わった次の回で消す。実行待ちに戻り続ける Run と、処理の持ち時間が切れた Run の入力は待たずに消す", async (t) => {
   const unfinished = { settlement: "not_started" };
   const { database } = await seed(t, [
     expired("running", { ...unfinished, run: "running", dispatch: "leased" }),
     expired("streaming", { ...unfinished, run: "streaming", dispatch: "leased" }),
     expired("cancelling", { ...unfinished, run: "cancelled", dispatch: "leased" }),
+    expired("abandoned", { ...unfinished, run: "running", dispatch: "leased", leaseExpiresAt: NOW }),
     expired("queued", { ...unfinished, run: "queued", dispatch: "pending" }),
     expired("released", { ...unfinished, run: "running", dispatch: "pending" }),
     expired("failed", { run: "failed", dispatch: "completed" }),
     expired("unknown", { run: "running", settlement: "reconciliation_pending", dispatch: "unknown" }),
     live("waiting", { ...unfinished, run: "queued", dispatch: "pending" }),
   ]);
-  assert.equal((await purgeExpiredBodies(database, NOW)).inputs, 4);
+  assert.equal((await purgeExpiredBodies(database, NOW)).inputs, 5);
   assert.deepEqual(await storedBodies(database), ["入力の本文-cancelling", "入力の本文-running", "入力の本文-streaming", "入力の本文-waiting"]);
 
   await database.prepare("UPDATE ai_dispatch_outbox SET status = 'completed', lease_token = NULL, lease_expires_at = NULL WHERE status = 'leased'").run();

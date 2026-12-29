@@ -102,23 +102,10 @@ function isLastActiveOwner(restored, userId) {
         WHERE other.organization_id = own.organization_id AND other.role = 'owner' AND other.user_id <> own.user_id)`, userId);
 }
 
-const DEFAULT_RETENTION_POLICY = Object.freeze({ conversation_days: DEFAULT_CONVERSATION_RETENTION_DAYS, pending_days: null, pending_requested_at: null, version: 0 });
-
-function retentionChange(restored, policy, sinceMs) {
-  const current = row(restored, "SELECT conversation_days, pending_days, pending_requested_at, version FROM organization_retention_policies WHERE organization_id = ?", policy.organization_id)
-    ?? DEFAULT_RETENTION_POLICY;
-  const cancelled = current.pending_days !== null && current.pending_days < Math.min(current.conversation_days, policy.conversation_days)
-    && current.pending_requested_at !== policy.pending_requested_at;
-  const pendingDays = cancelled ? null : current.pending_days;
-  const targets = [
-    policy.conversation_days < current.conversation_days && Date.parse(policy.updated_at) > sinceMs
-      ? { days: policy.conversation_days, effectiveAt: policy.updated_at, requestedAt: iso(Date.parse(policy.updated_at) - 1), requestedBy: "recovery-reapply" }
-      : null,
-    policy.pending_days !== null && policy.pending_days < Math.min(policy.conversation_days, current.conversation_days) && Date.parse(policy.pending_requested_at) > sinceMs
-      ? { days: policy.pending_days, effectiveAt: policy.pending_effective_at, requestedAt: policy.pending_requested_at, requestedBy: policy.pending_requested_by_user_id }
-      : null,
-  ].filter((target) => target !== null && target.days < Math.min(current.conversation_days, pendingDays ?? current.conversation_days));
-  return { current, cancelled, pendingDays, targets };
+function shorteningCancelledAt(before, policy) {
+  if (policy.pending_days === null || policy.pending_days >= policy.conversation_days) return null;
+  return row(before, `SELECT created_at_ms FROM audit_logs WHERE action = 'retention.change_cancelled' AND organization_id = ? AND json_extract(result, '$.effective_at') = ?
+    ORDER BY created_at_ms LIMIT 1`, policy.organization_id, policy.pending_effective_at)?.created_at_ms ?? null;
 }
 
 const RULES = Object.freeze([
@@ -193,16 +180,45 @@ const RULES = Object.freeze([
     },
   },
   {
+    name: "retention-shortening-cancelled",
+    tables: ["organization_retention_policies", "audit_logs"],
+    collect(before, restored) {
+      return rows(restored, "SELECT * FROM organization_retention_policies ORDER BY organization_id").flatMap((policy) => {
+        const cancelledAt = shorteningCancelledAt(before, policy);
+        if (cancelledAt === null) return [];
+        return [{
+          subject: policy.organization_id,
+          at: cancelledAt,
+          statements: [
+            sql`UPDATE organization_retention_policies SET pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL, pending_requested_by_user_id = NULL, version = version + 1, updated_at = ${iso(cancelledAt)} WHERE organization_id = ${policy.organization_id} AND version = ${policy.version}`,
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action = 'retention.change_cancelled' AND organization_id = ? AND created_at_ms = ? ORDER BY id", policy.organization_id, cancelledAt),
+          ],
+        }];
+      });
+    },
+  },
+  {
     name: "retention-shortened",
     tables: ["organization_retention_policies"],
     collect(before, restored, window) {
       return rows(before, "SELECT * FROM organization_retention_policies ORDER BY organization_id").flatMap((policy) => {
         if (!has(restored, "SELECT 1 FROM organization WHERE id = ?", policy.organization_id)) return [];
-        const { current, pendingDays, targets } = retentionChange(restored, policy, window.sinceMs);
+        const stored = row(restored, "SELECT * FROM organization_retention_policies WHERE organization_id = ?", policy.organization_id)
+          ?? { conversation_days: DEFAULT_CONVERSATION_RETENTION_DAYS, pending_days: null, version: 0 };
+        const current = shorteningCancelledAt(before, stored) === null ? stored : { ...stored, pending_days: null, version: stored.version + 1 };
+        const targets = [
+          policy.conversation_days < current.conversation_days && Date.parse(policy.updated_at) > window.sinceMs
+            ? { days: policy.conversation_days, effectiveAt: policy.updated_at, requestedAt: iso(Date.parse(policy.updated_at) - 1), requestedBy: "recovery-reapply" }
+            : null,
+          policy.pending_days !== null && policy.pending_days < Math.min(policy.conversation_days, current.conversation_days) && Date.parse(policy.pending_requested_at) > window.sinceMs
+            ? { days: policy.pending_days, effectiveAt: policy.pending_effective_at, requestedAt: policy.pending_requested_at, requestedBy: policy.pending_requested_by_user_id }
+            : null,
+        ].filter((target) => target !== null && target.days < Math.min(current.conversation_days, current.pending_days ?? current.conversation_days));
         return targets.map((target, index) => ({
           subject: policy.organization_id,
           at: Date.parse(target.requestedAt),
-          manual: index > 0 || pendingDays !== null,
+          manual: index > 0 || current.pending_days !== null,
           statements: [current.version === 0
             ? insertSql("organization_retention_policies", {
               organization_id: policy.organization_id, conversation_days: DEFAULT_CONVERSATION_RETENTION_DAYS, pending_days: target.days,
@@ -211,21 +227,6 @@ const RULES = Object.freeze([
             })
             : sql`UPDATE organization_retention_policies SET pending_days = ${target.days}, pending_effective_at = ${target.effectiveAt}, pending_requested_at = ${target.requestedAt}, pending_requested_by_user_id = ${target.requestedBy}, version = version + 1, updated_at = ${policy.updated_at} WHERE organization_id = ${policy.organization_id} AND version = ${current.version}`],
         }));
-      });
-    },
-  },
-  {
-    name: "retention-shortening-cancelled",
-    tables: ["organization_retention_policies"],
-    collect(before, restored, window) {
-      return rows(before, "SELECT * FROM organization_retention_policies ORDER BY organization_id").flatMap((policy) => {
-        const { current, cancelled, targets } = retentionChange(restored, policy, window.sinceMs);
-        if (!cancelled || targets.length > 0) return [];
-        return [{
-          subject: policy.organization_id,
-          at: Date.parse(policy.updated_at),
-          statements: [sql`UPDATE organization_retention_policies SET pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL, pending_requested_by_user_id = NULL, version = version + 1, updated_at = ${policy.updated_at} WHERE organization_id = ${policy.organization_id} AND version = ${current.version}`],
-        }];
       });
     },
   },

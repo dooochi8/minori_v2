@@ -16,7 +16,7 @@ export function insertPolicy(database, { organizationId, days, pendingDays, effe
 
 export function insertConversation(database, {
   id, organizationId = "garden-a", userId = "user-a", createdAt, expiresAt,
-  run = "succeeded", settlement = "settled", dispatch = null,
+  run = "succeeded", settlement = "settled", dispatch = null, leaseExpiresAt = expiresAt + 1_000 * DAY_MS,
 }) {
   const created = iso(createdAt);
   const expires = iso(expiresAt);
@@ -35,7 +35,7 @@ export function insertConversation(database, {
         .bind(`attempt-${id}`, id, created, created),
       database.prepare(`INSERT INTO ai_dispatch_outbox (id, run_id, attempt_id, dispatch_key, status, attempt_count, lease_token, lease_expires_at, last_error_code, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, 1, ?, ?, NULL, ?, ?)`)
-        .bind(`dispatch-${id}`, id, `attempt-${id}`, `${id}:dispatch`, dispatch, leased ? `lease-${id}` : null, leased ? expires : null, created, created),
+        .bind(`dispatch-${id}`, id, `attempt-${id}`, `${id}:dispatch`, dispatch, leased ? `lease-${id}` : null, leased ? iso(leaseExpiresAt) : null, created, created),
     );
   }
   if (succeeded) {

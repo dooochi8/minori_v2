@@ -30,7 +30,7 @@ HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保
 
 | 本文 | 消し方 | 記録 |
 | --- | --- | --- |
-| 入力（`ai_run_inputs`） | 行を消す。AI が処理している最中（dispatch が `leased`）の入力は残し、終わった次の回で消す。実行待ち（`pending`）の入力は待たずに消す | 同じ batch で `deletion_tombstones` に `retention_expired` を書く |
+| 入力（`ai_run_inputs`） | 行を消す。AI が処理している最中（dispatch が `leased` で、`lease_expires_at` が来ていない）の入力は残し、終わった次の回で消す。実行待ち（`pending`）と、lease が切れて結果を確定できない Run の入力は待たずに消す | 同じ batch で `deletion_tombstones` に `retention_expired` を書く |
 | 文章の結果（`ai_run_results`、成果物の本文もここ） | `content` を空にし、行は残す。行が期限切れの印になり、画面は消す前と同じ「期限切れ」を出す。原価の照合もこの行があることを条件にしている | 行そのもの（期限と空の本文） |
 | 編集下書き（`drafts`）と保存した版（`artifact_versions`） | 行を消す。読むときの答えは期限切れの間と同じ404 | なし |
 
