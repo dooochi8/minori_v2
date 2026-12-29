@@ -57,7 +57,7 @@
 | push_devices／notifications | 本人・端末・通知許可、完了Run、配信状態、event UNIQUE | P1画像通知 |
 | plans／entitlements／subscriptions | 園プラン、人数、機能別枠。初期は無料枠・決済未接続 | P1 |
 | manual_documents | 園、名前（登録のあとは変えない）、見せる範囲（all／administrators。初めの値はadministrators）、状態（active／deleted／purging／purged）、有効な版（nullable。空なら答えに使わない）、作成・公開・範囲の変更・削除の時刻、更新の番号。見せてよいかと、どの版が有効かは、この行だけに持つ。文書と有効な版の組に外部キーを張り、別の文書の版を入れられないようにする（REQ-RAG-01、HIRANO-884） | P1 |
-| manual_versions | 園、文書、何版目か、原本のR2 keyと照合値（etag。公開で固定）、原本が確定したか、種類（pdf／docx／txt）、原本の大きさ、登録のときのページ数、文字数、Claudeへ渡すときのバイト数、文字の更新の番号、状態（preparing／ready／purging／purged）、登録者（nullable。登録者のアカウントを消しても行は残す）、作成・公開・差し替え・最後の読み取りか編集の時刻。preparingは文書1つに1つまで | P1 |
+| manual_versions | 園、文書、何版目か、原本のR2 keyと照合値（etag。公開で固定）、原本が確定したか、種類（pdf／docx／txt）、原本の大きさ、登録のときのページ数、文字数、Claudeへ渡すときのバイト数、文字の更新の番号、状態（preparing／ready／purging／purged）、登録者（nullable。登録者のアカウントを消しても行は残す）、作成・公開・差し替え・最後の読み取りか編集の時刻。preparingは文書1つに1つまで。新しい版を作るとき、期限を過ぎたpreparingは同じbatchでpurgingにする | P1 |
 | manual_pages | 1行＝1つのかたまり（言葉は[manual](05-ai-feature-specs/manual.md)）。園、版、ページの順番、ページの中の順番、場所（ページ・見出し・段落・行）、文字、スキャンのページか、読み取りのRun、更新の番号。文字の無いページも1行持つ。場所・スキャンの印・読み取りのRun・更新の番号はページごとの値で、同じページの行ではいつも同じにし、ページごと入れ替える。見せる範囲は持たない。検索の索引や写しは別に作らない | P1 |
 | manual_run_sources | 園、答えのRun、Claudeに渡した全部の版、引用したか、文書が変わった時刻。前の答えを見せてよいかをここから決める | P1 |
 | manual_questions | 園、本人が管理者へ送った質問の文、送信者（nullable）、期限（90日） | P1 |

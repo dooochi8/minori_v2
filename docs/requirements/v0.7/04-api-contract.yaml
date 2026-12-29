@@ -4977,7 +4977,7 @@ components:
         previous_text_revision:
           type: integer
           minimum: 0
-          description: この保存の直前の、版の文字の番号。画面が持つ番号と違えば、ほかのページをほかの人が直しているので、読み直してから公開する。
+          description: この保存の直前の、版の文字の番号。同じIdempotency-Keyの再送でも、versionのtext_revision・pagesのrevisionと合わせて、最初の保存のときの値を返す。画面が持つ番号と違えば、ほかのページをほかの人が直しているので、読み直してから公開する。
     ManualPageRevision:
       type: object
       additionalProperties: false
