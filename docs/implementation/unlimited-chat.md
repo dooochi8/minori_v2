@@ -327,16 +327,16 @@ sequenceDiagram
 | 1 | 要件と契約を直す | 「直す箇所」の要件と契約が入り、照合が通る | `docs/requirements/v0.7/**`、`tests/api-contract-routes.allowlist.json` | なし。837・850 と同じファイルなので続けて行う | なし（この設計書の答えで足りる） |
 | 1 | Durable Object を実物で確かめる | 偽の事業者で、30秒を超える返事が最後まで届く。取りに来る人がいなくても終わる。二重に始めても送信は1回。DB が50回に収まる。落ちたら E に替える | `apps/api/wrangler*.jsonc`、`apps/api/worker-configuration.d.ts`、`api/index.ts`、`api/transport/chat-run/**` | なし | 開発環境への deploy 1回 |
 | 2 | 会話の表を足す | 2つの表ができ、アカウント削除と復旧の手順でも消える。5つの終わり方のどれでも次を送れることを、起こりうる順番の総当たりで確かめる | `packages/db/**`、`api/domain/conversations/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
-| 2 | Claude へ複数の発言を送り、少しずつ受け取る | system と複数の発言を送れる。切断・拒否・混雑・壊れた応答が、いまと同じ分類になる。キャッシュの量を台帳に入れる。チャット用の上限の見積もりがある | `api/domain/ai/claude-*.ts`、`api/domain/ai/provider*.ts`、`api/domain/ai/worker-providers.ts`、`api/transport/ai-runs/worker-runtime.ts` | なし | なし |
-| 3 | モデルを比べる | 決めること2の比べ方で、使うモデルが決まる | `docs/verification/**`、`scripts/core6-eval/**` | なし | 費用の OK と、30問を見ること |
-| 3 | 会話の作成・一覧・送信・発言の一覧の API | 契約の4本が動く。同じ操作番号は同じ Run。他人・他園・退園後は404。チャットの Run は、ほかの機能の実行に取られない | `api/transport/conversations/**`、`api/domain/conversations/**`、`api/domain/ai/feature.ts`、`api/domain/ai/persistence*.ts`、`api/index.ts`、`packages/contracts/src/**`、`tests/api-contract-routes.allowlist.json` | なし | なし |
-| 4 | 実行をつなぎ、途中の文章を返す | 実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
-| 5 | 画面1：送る・順に出る・止める | ホームから開ける。個人情報の注意が出る。残りの回数と、上限・停止の線の案内が出る。320px と操作動画。「無制限」と書かない | `client/routes.ts`、`client/routes/unlimited.tsx`、`client/chat/**`、`client/app-shell-model.ts` | Markdown の部品を入れるなら**あり**（`pnpm-lock.yaml`） | なし |
-| 5 | 会話の削除と期限と、書き出し | 消すとすぐ、Run の取得・履歴・書き出しのどこからも見えない。30日は戻せる。期限と退会で文章が残らない。会話の削除中も、アカウントを削除できる。履歴にチャットが並ばず、書き出しには会話として入る | `api/domain/conversations/**`、`api/transport/account-deletion/**`、`api/transport/retention/**`、`api/transport/ai-runs/**`、`api/domain/export/**`、`packages/contracts/src/account-deletion.ts` | なし | なし |
-| 6 | 画面2：一覧・期間で絞る・続きから話す・消す | T-HISTORY-01 | `client/chat/**` | なし | なし |
-| 7 | 切断の試験 | T-STREAM-01 の型を各10回。最後の返事が95%以上戻り、AI の呼び直しは0回 | `scripts/sse-recovery.mjs`、`scripts/verify-app.mjs`、`docs/verification/**` | なし | なし |
-| 7 | 検索をつなぐ（決めること4で A か B） | OFF で0回。ON で失敗したら失敗と出る。出典は保存した検索結果だけ。検索を使う返事の月の上限と、停止の線で止まる | `api/domain/conversations/**`、`api/domain/usage/cost-lines.ts`、`packages/contracts/src/cost-lines.ts`、`client/chat/**` | なし。642 のあと | なし |
-| 8 | iPhone アプリで使えるようにする | 会話の API を Bridge の操作表に足す | `packages/contracts/src/native-bridge.ts`、`apps/ios/**` | なし。PR #465 のあと | 実機での確認 |
+| 3 | Claude へ複数の発言を送り、少しずつ受け取る | system と複数の発言を送れる。切断・拒否・混雑・壊れた応答が、いまと同じ分類になる。キャッシュの量を台帳に入れる。チャット用の上限の見積もりがある | `api/domain/ai/claude-*.ts`、`api/domain/ai/provider*.ts`、`api/domain/ai/worker-providers.ts`、`api/transport/ai-runs/worker-runtime.ts` | なし | なし |
+| 4 | モデルを比べる | 決めること2の比べ方で、使うモデルが決まる | `docs/verification/**`、`scripts/core6-eval/**` | なし | 費用の OK と、30問を見ること |
+| 4 | 会話の作成・一覧・送信・発言の一覧の API | 契約の4本が動く。同じ操作番号は同じ Run。他人・他園・退園後は404。チャットの Run は、ほかの機能の実行に取られない | `api/transport/conversations/**`、`api/domain/conversations/**`、`api/domain/ai/feature.ts`、`api/domain/ai/persistence*.ts`、`api/index.ts`、`packages/contracts/src/**`、`tests/api-contract-routes.allowlist.json` | なし | なし |
+| 5 | 実行をつなぎ、途中の文章を返す | 実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
+| 6 | 画面1：送る・順に出る・止める | ホームから開ける。個人情報の注意が出る。残りの回数と、上限・停止の線の案内が出る。320px と操作動画。「無制限」と書かない | `client/routes.ts`、`client/routes/unlimited.tsx`、`client/chat/**`、`client/app-shell-model.ts` | Markdown の部品を入れるなら**あり**（`pnpm-lock.yaml`） | なし |
+| 6 | 会話の削除と期限と、書き出し | 消すとすぐ、Run の取得・履歴・書き出しのどこからも見えない。30日は戻せる。期限と退会で文章が残らない。会話の削除中も、アカウントを削除できる。履歴にチャットが並ばず、書き出しには会話として入る | `api/domain/conversations/**`、`api/transport/account-deletion/**`、`api/transport/retention/**`、`api/transport/ai-runs/**`、`api/domain/export/**`、`packages/contracts/src/account-deletion.ts` | なし | なし |
+| 7 | 画面2：一覧・期間で絞る・続きから話す・消す | T-HISTORY-01 | `client/chat/**` | なし | なし |
+| 8 | 切断の試験 | T-STREAM-01 の型を各10回。最後の返事が95%以上戻り、AI の呼び直しは0回 | `scripts/sse-recovery.mjs`、`scripts/verify-app.mjs`、`docs/verification/**` | なし | なし |
+| 8 | 検索をつなぐ（決めること4で A か B） | OFF で0回。ON で失敗したら失敗と出る。出典は保存した検索結果だけ。検索を使う返事の月の上限と、停止の線で止まる | `api/domain/conversations/**`、`api/domain/usage/cost-lines.ts`、`packages/contracts/src/cost-lines.ts`、`client/chat/**` | なし。642 のあと | なし |
+| 9 | iPhone アプリで使えるようにする | 会話の API を Bridge の操作表に足す | `packages/contracts/src/native-bridge.ts`、`apps/ios/**` | なし。PR #465 のあと | 実機での確認 |
 
 HIRANO-863・削除と書き出し・画面2・切断の試験が終わるまで、`AI_PUBLISHED_FEATURES` に入れず、園からは使えないままにする。
 
