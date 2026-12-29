@@ -484,6 +484,7 @@ test("通常の入口は本番の入口をそのまま使い、D1 の窓口だ�
   assert.match(source, /import worker from "\/repo\/apps\/api\/src\/index\.ts"/u);
   assert.match(source, /import \{ withVerifyAppD1 \} from "\/repo\/scripts\/verify-app-d1\.mjs"/u);
   assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
+  assert.match(source, /^export \* from "\/repo\/apps\/api\/src\/index\.ts";$/mu, "deploy と同じ Durable Object を出す");
   assert.doesNotMatch(source, /createApp|verify_app_outbox|process\.env/u);
 });
 
@@ -494,6 +495,7 @@ test("合成モードの入口は構文が正しく、外部へ送らず、deplo
   assert.match(source, /const worker = createWorker\(\{ outbox \}, \(\) => "outbox", createLocalAiKeyServices\(\)\);\n/u);
   assert.match(source, /import \{ createLocalAiKeyServices \} from "\/repo\/scripts\/verify-app-ai-keys\.mjs"/u);
   assert.match(source, /export default withVerifyAppD1\(worker\);\n$/u);
+  assert.match(source, /^export \* from "\/repo\/apps\/api\/src\/index\.ts";$/mu, "deploy と同じ Durable Object を出す");
   assert.match(source, /sendVerificationEmail/u);
   assert.match(source, /deliverInvitation/u);
   assert.match(source, /verify_app_outbox/u);

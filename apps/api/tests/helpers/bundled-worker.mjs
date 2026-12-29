@@ -2,9 +2,10 @@ import { readFile } from "node:fs/promises";
 
 import { Miniflare } from "miniflare";
 
-export async function startBundledWorker(t, { name, bundle, vars }) {
+export async function startBundledWorker(t, { name, bundle, vars, bindings = {}, durableObjects = {}, resourcePersistencePath }) {
   const contents = await readFile(new URL(`../../dist/${bundle}`, import.meta.url), "utf8");
   const miniflare = new Miniflare({
+    ...(resourcePersistencePath === undefined ? {} : { resourcePersistencePath }),
     workers: [{
       config: {
         name,
@@ -19,7 +20,10 @@ export async function startBundledWorker(t, { name, bundle, vars }) {
         env: {
           DB: { type: "d1", name },
           ...Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, { type: "text", value }])),
+          ...bindings,
+          ...Object.fromEntries(Object.entries(durableObjects).map(([binding, exportName]) => [binding, { type: "durable-object", worker: name, exportName }])),
         },
+        exports: Object.fromEntries(Object.values(durableObjects).map((exportName) => [exportName, { type: "durable-object", storage: "sqlite" }])),
       },
     }],
   });
