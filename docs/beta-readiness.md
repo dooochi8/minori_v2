@@ -10,7 +10,7 @@
 - 誰：`自動` は CI の試験が毎回確かめるもの、`inner` は作業スレッド（Claude）が実装・確認するもの、`本人` は本人の Mac・実機・アカウントでしかできないもの。本人の `未` の行は、下の「本人が確かめる手順」に1行ずつの手順がある。
 - local・合成・mock の `済` は、remote・実機・実 Provider・実メールの合格に読み替えない（08「Phase 0判定対象」）。そのため多くの Test ID は、local の `済` の行と remote の `未` の行に分けた。
 - 表の形と網羅は `node scripts/verify-beta-readiness.mjs` が照合する（`tests/beta-readiness.test.mjs` が CI で回す）。08 の Phase 0 の Test ID 26件が `済` か `未` の行の根拠にあること、根拠の Test ID が要件にあること、`済` に証跡、`未` に追跡先、本人の `未` に手順があること、証跡の列に書いたファイルが実在することを確かめる。手順の中のリンクやコマンドは照合しない。
-- 07 の G2（Core 6 と内部 TestFlight）のうち、外部ベータに要るもの（6機能の実 Provider、画像完了通知、内部 TestFlight）も行にした。G4（申請前）だけのもの（App Store の掲載情報など）は入れていない。
+- 07 の G2（最初のリリースの15機能と内部 TestFlight）のうち、外部ベータに要るもの（15機能の実 Provider、画像完了通知、内部 TestFlight）も行にした。G4（申請前）だけのもの（App Store の掲載情報など）は入れていない。
 
 ## 1. Phase 0 の26件（08）
 
@@ -68,7 +68,7 @@
 | BR-45 | 退会後の共有物の扱い（REL-BLOCK-01）と Q67 が解決している | 07「申請前チェック」 | 済 | `docs/requirements/v0.7/07-release-migration.md`（2026-12-16 本人決定、CR-022） | 本人 |
 | BR-46 | 重大な不具合が出たら、運営画面から園ごとに AI App を止められる | 07「ベータ・復旧・サポート」の機能フラグ | 済 | [PR #417](https://github.com/dooochi8/minori_v2/pull/417)、`apps/api/tests/ops-feature-suspensions.test.mjs` | 自動 |
 | BR-47 | 園の AI 利用の上限と、運営が付ける期限つきの一時追加枠 | 07「ベータ・復旧・サポート」の原価・利用制限 | 済 | [PR #439](https://github.com/dooochi8/minori_v2/pull/439)、`apps/api/tests/ops-quota-grants.test.mjs` | 自動 |
-| BR-48 | 最初のリリースの6機能（mail、seisaku、nurie、illust、youroku、geki）が本番の実 Provider で使える | 07「ベータ・復旧・サポート」の6機能すべての実利用 | 未 | HIRANO-610、HIRANO-808（園ごとの API キー）、HIRANO-814（園ごとの停止の線） | inner |
+| BR-48 | 最初のリリースの15機能（mail、seisaku、nurie、illust、youroku、geki、denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited）が本番の実 Provider で使える | 07「ベータ・復旧・サポート」の15機能すべての実利用 | 未 | HIRANO-835（増やした9つの実装）、HIRANO-610、HIRANO-808（園ごとの API キー）、HIRANO-814（園ごとの停止の線） | inner |
 | BR-49 | 週次利用園数と成果物の再利用率を本文なしで計測する（KPI） | 07「ベータ・復旧・サポート」の KPI 計測 | 済 | [PR #431](https://github.com/dooochi8/minori_v2/pull/431)、`apps/api/tests/artifact-usage-kpi.test.mjs` | 自動 |
 | BR-50 | AI の結果を評価でき、本文の提供は別の同意にする（構造化フィードバック） | 07「ベータ・復旧・サポート」のフィードバック | 済 | [PR #428](https://github.com/dooochi8/minori_v2/pull/428)、`apps/api/tests/feedback.test.mjs` | 自動 |
 | BR-51 | 対応端末・ブラウザの表と、iPhone の Safari 相当（WebKit）での主要フロー | 07「ベータ・復旧・サポート」の対応端末での主要操作 | 済 | [PR #469](https://github.com/dooochi8/minori_v2/pull/469)、`docs/release-matrix.md`（CI の Browser matrix で WebKit の iPhone・iPad と Android の Chrome 相当が成功。実機の行は BR-01） | 自動 |

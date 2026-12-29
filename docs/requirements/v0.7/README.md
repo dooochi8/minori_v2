@@ -13,11 +13,11 @@ Q1〜Q81の回答、v0.5本文、v0.5レビューを統合したv0.6を複製し
 
 ## 今回の開発完了地点
 
-Webは管理する固定のCloudflare仮ドメインで操作可能。iOSはXcodeからビルド・署名・実機検証を行い、App Store ConnectへアップロードしたビルドをTestFlightでインストール・更新・操作できる。Core 6と必須受入試験が完了し、本番App Store審査へ提出する前で止める。
+Webは管理する固定のCloudflare仮ドメインで操作可能。iOSはXcodeからビルド・署名・実機検証を行い、App Store ConnectへアップロードしたビルドをTestFlightでインストール・更新・操作できる。最初のリリースの15機能（[01](01-product-requirements.md) の REQ-APP-02）と必須受入試験が完了し、本番App Store審査へ提出する前で止める。
 
 独自ドメイン購入を今回の必須条件にしない。App Store Connectへのアプリ登録やTestFlight配布は、本番審査への提出とは区別する。外部テスターへ配布する場合のTestFlight App Reviewは別途必要な工程として扱う。[S01–S05]
 
-Phase 0の完了は、この全体完了ではない。まず認証・園分離・AI実行・原価記録を検証し、その後Core 6実装、内部TestFlight、園でのベータ検証へ進む。正式な定義は[配布・移行計画](07-release-migration.md)に置く。
+Phase 0の完了は、この全体完了ではない。まず認証・園分離・AI実行・原価記録を検証し、その後に最初のリリースの実装、内部TestFlight、園でのベータ検証へ進む。正式な定義は[配布・移行計画](07-release-migration.md)に置く。
 
 ## 読む順序と正本
 
@@ -28,7 +28,7 @@ Phase 0の完了は、この全体完了ではない。まず認証・園分離�
 | [02 アーキテクチャ判断](02-architecture-decisions/README.md) | 技術候補、認証Spike、DB管理、実行設計 |
 | [03 データ設計](03-data-architecture.md) | データの正本、関係、制約、状態遷移 |
 | [04 API Contract](04-api-contract.yaml) | アプリ独自APIの設計ドラフト |
-| [05 AI機能仕様](05-ai-feature-specs/README.md) | Core 6、Dify棚卸し、評価Rubric |
+| [05 AI機能仕様](05-ai-feature-specs/README.md) | Core 6とminori AIの機能仕様、Dify棚卸し、評価Rubric |
 | [06 セキュリティ・プライバシー](06-security-privacy.md) | 認可、同意、削除、保持、端末保存 |
 | [07 配布・移行](07-release-migration.md) | Cloudflare仮URL、Xcode、TestFlight、非公開状態での完了 |
 | [08 PoC・受入試験](08-phase0-test-plan.md) | 試験手順、合格数、未実施の記録 |

@@ -133,6 +133,8 @@ CR-027 の続き（2026-12-28、HIRANO-831）：理由は、App Review Guideline
 
 2026-12-09：HIRANO-393。本人がiOS認証の暫定方針としてKeychain＋Native HTTP Bridgeを選んだ。ADR-050へ「暫定採用・実機未検証」として理由、暫定方式の形、参照するライブラリ版（Better Auth 1.7.5、Capacitor 8.5.2）、残存リスク、本採用までに残るものを書いた。02のREADMEの状態・iOS transport・Fallbackの文、v0.7 READMEの現状表、06のiOS方式の文、ADR-052のSSE transportの文を合わせ、10へS14（Capacitor `server.url`）を足した。3方式の同一条件による実機比較は未了で、前提のHIRANO-389（実機起動）とHIRANO-383（固定URL）は同日に成立したが、認証は試していない。固定URL上の登録→メール確認→ログインはHIRANO-387（メール配送）待ち。HIRANO-393の完了条件は満たしていない。v0.6、04の契約、アプリケーションコードは変えない。試験は未実施。
 
+2026-12-29：HIRANO-837。2026-12-28 22:59 JST に本人（平野紀仁）が決めた最初のリリースの範囲（HIRANO-835）を写した。理由は、本人が9つのApp（denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited）を必須にしたこと。「必須」を「最初のリリースに含める」と読んで本人に伝え、23:02 JST に「OK」の返事をもらった。前の決定との関係：HIRANO-593（2026-12-07）の「最初のリリースは6つ、minori AI は次のリリース、残り8つはその後にこの順で着手」を置き換える。HIRANO-593のうち対応端末（REQ-PLAT-01）と、illustの出し方が要検討であることは変えない。HIRANO-477（2026-10-16）の「直近はやらない」もこれで終わる。最初のリリースは、先に作った6つ（mail、seisaku、nurie、illust、youroku、geki）と合わせて15、後続の候補は mental、harassment、skillup、keihi、text、mendan の6つになった。Core 6は先に作った6つの名前として残し、範囲を指していた所は「最初のリリース」に言い換えた。影響は01のREQ-APP-02、REQ-APP-04の主語、REQ-LATER-01、11と requirements-index.json の REQ-APP-02・REQ-LATER-01、11のT-FEATの注記、07の完了範囲・G2・G4・ベータ・申請前チェック、08の「最初のリリースの受入」、core6・dify-inventory・evaluation-rubric、00、README、ADR-053と03の呼び名。変えないもの：Phase 0の26件の判定条件と除外、REQ-RAG-01、園マニュアルAIをPhase 0合格前に広げない決まり、発達・メンタル・法律系の機能に公開前の検証を足す決まり、Core 6の評価の件数。未定のもの：増やした9つの評価の件数と費用（見積もりと本人の OK のあとに決める）、発達特性サポートを公開前に誰がどう検証するか、後続の候補6つの着手順。Appごとの入力・出力・安全の決まりと試験は、HIRANO-850（7つ）、HIRANO-871（unlimited）、HIRANO-884（manual）で書く。データ・プライバシーの決まりと04の契約、v0.6、アプリケーションコードは変えない。試験は未実施。
+
 ## v0.6（2026-09-21）
 
 日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。

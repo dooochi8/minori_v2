@@ -5,7 +5,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | ID | 優先度 | Phase | 内容 | 受入条件 | Test ID | 正本 |
 |---|---|---|---|---|---|---|
 | REQ-APP-01 | Must | P1 | 独立AI App | カードから専用画面へ遷移し別Appの入力・履歴が混在しない | T-APP-01 | [01-product-requirements.md](01-product-requirements.md) |
-| REQ-APP-02 | Must | P1 | Core 6段階公開 | 最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku、geki の6つ。unlimited（chat）は次のリリース（HIRANO-593、2026-12-07）。準備中Appは実行不可 | T-APP-02 | [01-product-requirements.md](01-product-requirements.md) |
+| REQ-APP-02 | Must | P1 | 最初のリリースの範囲 | 最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku、geki、denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited の15（HIRANO-835、2026-12-28 本人決定）。準備中Appは実行不可 | T-APP-02 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-APP-03 | Must | P1 | 画面基準・操作性 | Safe Area・拡大文字・入力・結果の操作を対象端末で確認 | T-UI-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-APP-04 | Must | P1 | 下書き／人の確認 | 外部へ自動送信・提出する経路がない | T-SAFE-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-PLAT-01 | Must | P0→P1 | Web／iOS共通 | 同じ契約で対象Web（スマホのブラウザを含む）とiPhone・iPadが操作可能。Androidアプリは後回し | T-PLAT-01 | [01-product-requirements.md](01-product-requirements.md) |
@@ -47,7 +47,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-OPS-03 | Must | P1 | Export | ownerの出力に個人本文がなく退園・削除で失効 | T-EXPORT-01 | [06-security-privacy.md](06-security-privacy.md) |
 | REQ-OPS-04 | Must | P1外部ベータ前 | 復旧・サポート | RPO24h／RTO48hの演習記録、連絡手順を用意 | T-RECOVERY-01 | [07-release-migration.md](07-release-migration.md) |
 | REQ-NOTIFY-01 | Must | P1 | 画像完了Push | 拒否時もアプリ内取得、通知に本文なし、重複配信抑制 | T-PUSH-01 | [01-product-requirements.md](01-product-requirements.md) |
-| REQ-LATER-01 | Must | P2／P3 | 後続15機能 | 初回スコープへ混入せず機能別に承認・評価。着手順は01のREQ-LATER-01 | T-LATER-01 | [01-product-requirements.md](01-product-requirements.md) |
+| REQ-LATER-01 | Must | P2／P3 | 後続6機能 | 初回スコープへ混入せず機能別に承認・評価。対象は01のREQ-LATER-01 | T-LATER-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-RAG-01 | Must | P3 | 文書ACL | 無効版・他園・他Roleが生成根拠に入らない | T-RAG-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-MEASURE-01 | Must | P1 | KPI | テストを除外し分母・重複・自己申告を区別 | T-KPI-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-PERF-01 | Should | P1 | 性能目標 | 定義した端末・回線・データ量でp95を計測 | T-PERF-01 | [01-product-requirements.md](01-product-requirements.md) |
@@ -59,7 +59,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 
 REQ-API-02の副Test IDはT-STREAM-02（P1、D-11-1）。上表のTest IDはPhase 0の照合に使うT-STREAM-01のままとする。
 
-REQ-APP-02の以前の受入は「外部ベータは6機能、準備中Appは実行不可」。2026-10-16にその6機能から unlimited（chat）を外した5機能にした（HIRANO-477）。2026-12-07に geki（劇脚本メーカー）を加えて6機能にした（HIRANO-593）。REQ-LATER-01のPhase列「P2／P3」は従来の表記のままで、「最初のリリースの後」を表す。着手順の正本は01。
+REQ-APP-02の以前の受入は「外部ベータは6機能、準備中Appは実行不可」。2026-10-16にその6機能から unlimited（chat）を外した5機能にした（HIRANO-477）。2026-12-07に geki（劇脚本メーカー）を加えて6機能にした（HIRANO-593）。2026-12-28に9つ（denwa、otayori、hiyari、kotoba、hattatsu、asobi、ehon、manual、unlimited）を加えて15機能にし、REQ-LATER-01の対象を15機能から6機能（mental、harassment、skillup、keihi、text、mendan）に減らした（HIRANO-835）。REQ-LATER-01のPhase列「P2／P3」は従来の表記のままで、「最初のリリースの後」を表す。着手順の正本は01。REQ-RAG-01の受入条件とPhase列（P3）は、manualが最初のリリースに入っても、ここでは変えない（園マニュアルAIの要件はHIRANO-884で直す）。
 
 REQ-AI-05（園ごとの API キー）は CR-027 で足した。T-KEY-01 のうち、保存・登録・削除・権限・露出は HIRANO-810 で試験した。実行が自分の園のキーだけで送られること、入力の誤りの 400 でキーの状態が変わらないこと、Gemini の保存しない指定は HIRANO-812 で試験した。入力したキーが画面・URL・端末の保存先に残らないことは HIRANO-811 で試験した。Claude の呼び出しと失敗の分類は HIRANO-813 で試験した（実 API は呼んでいない）。
 
@@ -75,4 +75,4 @@ REQ-AI-05（園ごとの API キー）は CR-027 で足した。T-KEY-01 のう�
 | youroku | T-FEAT-06 | [Core 6](05-ai-feature-specs/core6.md) |
 | geki | T-FEAT-07 | [Core 6](05-ai-feature-specs/core6.md) |
 
-T-FEAT-01〜07のうち、最初のリリースの対象は01〜04、06、07。unlimited（T-FEAT-05）は次のリリースに回す（HIRANO-593、2026-12-07）。行は残す。
+T-FEAT-01〜07は、すべて最初のリリースの対象（HIRANO-835、2026-12-28 本人決定）。以前は unlimited（T-FEAT-05）を次のリリースに回していた（HIRANO-593、2026-12-07）。増やした9つのうち、ほかの8つの個別の試験はまだ書いていない（manualはHIRANO-884、残り7つはHIRANO-850で書く）。
