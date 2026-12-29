@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, reconcileMailAttempt, mailAcceptanceNavigation, mailNavigationChangesTarget } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
-import { createTextEditorTarget, textEditorLoading, textEditorState, textEditorUnavailable } from "../apps/client/dist/types/app/shared-form/persistent-editor-model.js";
+import { createTextEditorTarget, textEditorLoading, textEditorState, textEditorUnavailable, withEditBeforeReload } from "../apps/client/dist/types/app/shared-form/persistent-editor-model.js";
 test("引継ぎは同期receiptのactivationと成功artifactへ束縛し、空欄と空白を保持する", () => {
   const client = {};
   const target = { client, artifactId: "artifact", activation: Symbol("editor") };
@@ -53,6 +53,7 @@ test("自動保存中に値を戻しても、改訂の保存確認まで結果�
   assert.equal(mailEditorNeedsSave(original, edited, false), true);
   assert.equal(mailEditorNeedsSave(edited, original, true), true);
   assert.equal(mailEditorNeedsSave(original, original, true), true);
+  assert.equal(mailEditorNeedsSave(original, ready({ subject: "別の件名", body: "本文" }), false), true, "改訂が同じまま件名が変わったら、保存の確認を待つ");
   const stillUnsaved = ready(original.value, 2, true);
   assert.equal(mailEditorNeedsSave(original, stillUnsaved, true), true);
   assert.equal(mailEditorNeedsSave(stillUnsaved, ready(original.value, 3), true), false);
@@ -61,6 +62,31 @@ test("自動保存中に値を戻しても、改訂の保存確認まで結果�
   assert.equal(mailEditorNeedsSave(original, textEditorUnavailable(original), false), false);
   assert.equal(mailEditorNeedsSave(edited, textEditorLoading(target), true), true);
   assert.equal(mailEditorNeedsSave(edited, textEditorLoading(openMailTarget()), true), false);
+});
+
+function mailStateAfterReload() {
+  const target = openMailTarget();
+  const value = { subject: "件名", body: "保存済みの本文" };
+  const edit = { target, text: JSON.stringify({ ...value, body: "残した編集" }) };
+  return { target, edit, saved: mailState(target, value), loading: textEditorLoading(target) };
+}
+
+test("再読込の前の編集が残っている間は切替を待ち、破棄したら許可する", () => {
+  const { target, edit, saved } = mailStateAfterReload();
+  assert.equal(mailEditorCanSwitch(withEditBeforeReload(saved, edit), target, false), false);
+  assert.equal(mailEditorCanSwitch(withEditBeforeReload(saved, null), target, false), true);
+});
+
+test("再読込の前の編集が残っていても、破棄した後も、版の保存を求めない", () => {
+  const { edit, saved, loading } = mailStateAfterReload();
+  const keeping = withEditBeforeReload(saved, edit);
+  assert.equal(mailEditorNeedsSave(withEditBeforeReload(loading, edit), keeping, false), false);
+  assert.equal(mailEditorNeedsSave(keeping, withEditBeforeReload(saved, null), false), false);
+});
+
+test("別の対象の再読込の前の編集は、切替を待たせない", () => {
+  const { target, edit, saved } = mailStateAfterReload();
+  assert.equal(mailEditorCanSwitch(withEditBeforeReload(saved, { ...edit, target: openMailTarget() }), target, false), true);
 });
 
 test("受付後に元の手動画面や親Runへ戻ったら次の生成を妨げるattemptを失効する", () => {

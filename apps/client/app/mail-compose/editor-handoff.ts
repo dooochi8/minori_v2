@@ -1,7 +1,7 @@
 import type { MailReplyDraft } from "@minori/contracts";
 import type { TextClient } from "../text-generation/client";
 import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
-import { textEditorUnsaved, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor-model.js";
+import { textEditorUnsavedExceptEditBeforeReload, textEditorUnsaved, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 
 export interface MailGenerationAttempt {
   readonly id: symbol;
@@ -51,11 +51,11 @@ export function mailEditorNeedsSave(
   next: TextEditorState<"mail">,
   needed: boolean,
 ): boolean {
-  const unsaved = textEditorUnsaved(next, next.target);
-  if (next.kind !== "ready") return previous?.target === next.target && (needed || textEditorUnsaved(previous, next.target));
-  if (previous?.kind !== "ready" || previous.target !== next.target) return unsaved;
-  if (next.revision > previous.revision && !unsaved) return false;
-  return needed || unsaved || next.value.subject !== previous.value.subject || next.value.body !== previous.value.body;
+  const draftUnsaved = textEditorUnsavedExceptEditBeforeReload(next, next.target);
+  if (next.kind !== "ready") return previous?.target === next.target && (needed || textEditorUnsavedExceptEditBeforeReload(previous, next.target));
+  if (previous?.kind !== "ready" || previous.target !== next.target) return draftUnsaved;
+  if (next.revision > previous.revision && !draftUnsaved) return false;
+  return needed || draftUnsaved || next.value.subject !== previous.value.subject || next.value.body !== previous.value.body;
 }
 
 export function mailAttemptOwnsSelection(attempt: MailGenerationAttempt | null, client: TextClient<"mail">, runId: string | null): boolean {
