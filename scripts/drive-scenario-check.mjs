@@ -1,23 +1,13 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { repositoryFiles } from "./repository-files.mjs";
 import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
-async function scenarioFiles(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const nested = await Promise.all(entries.map((entry) => {
-    const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) return scenarioFiles(file);
-    return entry.name.endsWith(".mjs") ? [file] : [];
-  }));
-  return nested.flat();
-}
-
 export async function checkScenarios({ find, describe }, root = repositoryRoot) {
-  const files = await scenarioFiles(path.join(root, scenariosDirectory));
+  const files = repositoryFiles(root, [`${scenariosDirectory}/*.mjs`]);
   const problems = [];
-  for (const file of files.sort()) {
-    const relative = path.relative(root, file);
-    problems.push(...find(await readFile(file, "utf8"), relative).map((found) => describe(relative, found)));
+  for (const file of files) {
+    problems.push(...find(await readFile(path.join(root, file), "utf8"), file).map((found) => describe(file, found)));
   }
   return { files: files.length, problems };
 }

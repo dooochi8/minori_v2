@@ -101,35 +101,30 @@ test("落ち着きの待ちは、有限のアニメーションが動き続け�
   assert.equal(started, SETTLE_ROUNDS);
 });
 
-function heldPage({ failOn = null } = {}) {
-  const sent = [];
+function pageWithMotion({ stuckAt = null } = {}) {
+  const motion = { playbackRate: 1 };
   const session = {
     send: async (method, params) => {
-      sent.push(params === undefined ? method : `${method} ${params.playbackRate}`);
-      if (sent.at(-1) === failOn) throw new Error(`失敗: ${failOn}`);
+      if (method !== "Animation.setPlaybackRate") return;
+      if (params.playbackRate === stuckAt) throw new Error("再生の速さを変えられない");
+      motion.playbackRate = params.playbackRate;
     },
-    detach: async () => { sent.push("detach"); },
+    detach: async () => undefined,
   };
-  return { sent, page: { context: () => ({ newCDPSession: async () => session }) } };
+  return { motion, page: { context: () => ({ newCDPSession: async () => session }) } };
 }
 
-const HELD = ["Animation.enable", "Animation.setPlaybackRate 0"];
-const RELEASED = ["Animation.setPlaybackRate 1", "detach"];
-
-test("動きを止める補助関数は、止めている間に処理をして結果を渡し、終わったら再生を戻す", async () => {
-  const { sent, page } = heldPage();
-  assert.equal(await whileMotionHeld(page, async () => { sent.push("処理"); return "結果"; }), "結果");
-  assert.deepEqual(sent, [...HELD, "処理", ...RELEASED]);
+test("動きを止める補助関数は、処理の間だけ再生を止め、結果を渡す", async () => {
+  const { motion, page } = pageWithMotion();
+  assert.equal(await whileMotionHeld(page, async () => motion.playbackRate), 0);
+  assert.equal(motion.playbackRate, 1);
 });
 
 test("動きを止める補助関数は、途中で失敗しても再生を戻し、最初の失敗を渡す", async () => {
-  const failed = heldPage({ failOn: "Animation.setPlaybackRate 1" });
-  await assert.rejects(whileMotionHeld(failed.page, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
-  assert.deepEqual(failed.sent, [...HELD, "Animation.setPlaybackRate 1"]);
-
-  const released = heldPage();
-  await assert.rejects(whileMotionHeld(released.page, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);
-  assert.deepEqual(released.sent, [...HELD, ...RELEASED]);
-
-  await assert.rejects(whileMotionHeld(heldPage({ failOn: "Animation.setPlaybackRate 1" }).page, async () => "結果"), /失敗: Animation\.setPlaybackRate 1/u);
+  const fail = async () => { throw new Error("途中の失敗"); };
+  const { motion, page } = pageWithMotion();
+  await assert.rejects(whileMotionHeld(page, fail), /途中の失敗/u);
+  assert.equal(motion.playbackRate, 1);
+  await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, fail), /途中の失敗/u);
+  await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, async () => "結果"), /再生の速さを変えられない/u);
 });

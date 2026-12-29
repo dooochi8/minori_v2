@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 
+import { withCleanup } from "./cleanup.mjs";
+
 const MOTION_CSS = await readFile(new URL("../../../../../apps/client/app/motion.css", import.meta.url), "utf8");
 
 export const SETTLE_ROUNDS = 10;
@@ -38,24 +40,15 @@ export function settleMotion(page) {
 
 export async function whileMotionHeld(page, work) {
   const cdp = await page.context().newCDPSession(page);
-  const play = async (playbackRate) => {
-    await cdp.send("Animation.setPlaybackRate", { playbackRate });
-  };
-  const release = async () => {
-    await play(1);
-    await cdp.detach();
-  };
-  let result;
-  try {
+  const setPlaybackRate = (playbackRate) => cdp.send("Animation.setPlaybackRate", { playbackRate });
+  return withCleanup(async () => {
     await cdp.send("Animation.enable");
-    await play(0);
-    result = await work();
-  } catch (failure) {
-    await release().catch(() => undefined);
-    throw failure;
-  }
-  await release();
-  return result;
+    await setPlaybackRate(0);
+    return work();
+  }, async () => {
+    await setPlaybackRate(1);
+    await cdp.detach();
+  });
 }
 
 export function seconds(value) {

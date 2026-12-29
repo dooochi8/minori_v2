@@ -2,36 +2,41 @@
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { reportScenarioCheck } from "./drive-scenario-check.mjs";
-import { SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, isAssignmentOperator, isFunctionLike, lineOf, memberName, returnedExpressions, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { bindingIdentifiers, isAssignmentOperator, isFunctionLike, lineOf, memberName, returnedExpressions, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const CLOCK = "clock";
 const DURATION = "duration";
-const clockOwners = new Set(["performance", "Date"]);
-const collectingMethods = new Set(["push", "unshift"]);
-const sizeMembers = new Set(["length", "size"]);
-const orderings = new Set([ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken]);
-const contrasts = new Set([...orderings, ts.SyntaxKind.MinusToken, ts.SyntaxKind.SlashToken]);
-const arithmetic = new Set([ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken]);
-
-function bare(expression) {
-  return withoutTransparentWrappers(expression, [ts.isAwaitExpression, ts.isSpreadElement]);
-}
-
-function readsClock(call) {
-  const owner = memberName(call.expression) === "now" ? bare(call.expression.expression) : null;
-  if (owner === null) return false;
-  return clockOwners.has(ts.isIdentifier(owner) ? owner.text : memberName(owner));
-}
+const clockReads = /^(?:(?:globalThis|window)\.)?(?:performance|Date)\.now$/u;
+const contrasts = new Set([
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.MinusToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.SlashEqualsToken,
+]);
+const counts = new Set(["length", "size", "indexOf", "lastIndexOf", "findIndex", "findLastIndex"]);
+const elementCallbacks = new Map([["every", 1], ["some", 1], ["map", 1], ["flatMap", 1], ["forEach", 1], ["filter", 1], ["find", 1], ["findLast", 1], ["reduce", 2]]);
+const comparators = new Set(["sort", "toSorted"]);
 
 function strongest(kinds) {
   if (kinds.includes(DURATION)) return DURATION;
   return kinds.includes(CLOCK) ? CLOCK : null;
 }
 
+function childrenOf(node) {
+  const children = [];
+  ts.forEachChild(node, (child) => { children.push(child); });
+  return children;
+}
+
+function elementsOf(value) {
+  const inner = withoutTransparentWrappers(value, [ts.isAwaitExpression]);
+  if (ts.isArrayLiteralExpression(inner)) return inner.elements;
+  return ts.isCallExpression(inner) && memberName(inner.expression) === "all" && inner.arguments.length === 1 ? elementsOf(inner.arguments[0]) : null;
+}
+
 export function timedComparisons(text, fileName = "scenario.mjs") {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const names = new Map();
   const functions = new Map();
+  const keyed = new Set();
   let changed = true;
 
   const mark = (name, kind) => {
@@ -40,83 +45,86 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
     changed = true;
   };
 
-  const arithmeticKind = (operator, left, right) => {
-    if (operator === ts.SyntaxKind.MinusToken && left === CLOCK) return right === CLOCK ? DURATION : CLOCK;
-    if (left === CLOCK || right === CLOCK) return CLOCK;
-    return strongest([left, right]);
+  const differenceKind = (left, right) => {
+    if (left === CLOCK) return right === CLOCK ? DURATION : CLOCK;
+    return left;
   };
 
   const memberKind = (node) => {
     const name = memberName(node);
-    if (name === null) return kindOf(node.expression);
     if (name === "timeStamp") return CLOCK;
-    return sizeMembers.has(name) ? null : names.get(name) ?? null;
+    if (counts.has(name)) return null;
+    const own = names.get(name) ?? null;
+    return own === null && (name === null || keyed.has(targetName(node.expression))) ? kindOf(node.expression) : own;
   };
 
-  const callKind = (call) => {
-    if (readsClock(call)) return CLOCK;
-    const callee = bare(call.expression);
-    const own = ts.isIdentifier(callee) ? names.get(callee.text) ?? null : null;
-    const receiver = memberName(callee) === null ? null : kindOf(callee.expression);
-    return strongest([own, receiver, ...call.arguments.map(kindOf)]);
+  const callKind = ({ expression: callee, arguments: passed }) => {
+    if (clockReads.test(callee.getText(source))) return CLOCK;
+    if (functions.has(targetName(callee))) return names.get(targetName(callee)) ?? null;
+    if (memberName(callee) === null) return strongest([callee, ...passed].map(kindOf));
+    return counts.has(memberName(callee)) ? null : strongest([callee, callee.expression, ...passed].map(kindOf));
   };
 
-  const kindOf = (expression) => {
-    const inner = bare(expression);
-    if (ts.isIdentifier(inner)) return names.get(inner.text) ?? null;
-    if (isFunctionLike(inner)) return strongest(returnedExpressions(inner).map(kindOf));
-    if (ts.isCallExpression(inner)) return callKind(inner);
-    if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) return memberKind(inner);
-    if (ts.isConditionalExpression(inner)) return strongest([kindOf(inner.whenTrue), kindOf(inner.whenFalse)]);
-    if (ts.isArrayLiteralExpression(inner)) return strongest(inner.elements.map(kindOf));
-    if (ts.isPrefixUnaryExpression(inner)) return inner.operator === ts.SyntaxKind.ExclamationToken ? null : kindOf(inner.operand);
-    if (!ts.isBinaryExpression(inner)) return null;
-    const operator = inner.operatorToken.kind;
-    if (SHORT_CIRCUIT_OPERATORS.has(operator)) return strongest([kindOf(inner.left), kindOf(inner.right)]);
-    return arithmetic.has(operator) ? arithmeticKind(operator, kindOf(inner.left), kindOf(inner.right)) : null;
+  const kindOf = (node) => {
+    if (ts.isIdentifier(node)) return names.get(node.text) ?? null;
+    if (isFunctionLike(node) || ts.isMethodDeclaration(node)) return strongest(returnedExpressions(node).map(kindOf));
+    if (ts.isObjectLiteralExpression(node) || ts.isTemplateExpression(node)) return null;
+    if (ts.isNewExpression(node) && node.expression.getText(source) === "Date" && !node.arguments?.length) return CLOCK;
+    if (ts.isCallExpression(node)) return callKind(node);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return memberKind(node);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.MinusToken) return differenceKind(kindOf(node.left), kindOf(node.right));
+    return strongest(childrenOf(node).map(kindOf));
   };
+
+  const targetName = (target) => (ts.isIdentifier(target) ? target.text : memberName(target));
 
   const markTarget = (target, kind) => {
-    const inner = bare(target);
-    mark(ts.isIdentifier(inner) ? inner.text : memberName(inner), kind);
+    const byKey = ts.isElementAccessExpression(target) && memberName(target) === null;
+    if (byKey && kind !== null) keyed.add(targetName(target.expression));
+    mark(targetName(byKey ? target.expression : target), kind);
   };
 
-  const markBinding = (name, initializer) => {
-    const inner = bare(initializer);
-    if (ts.isArrayBindingPattern(name) && ts.isArrayLiteralExpression(inner)) {
-      for (const [index, element] of name.elements.entries()) {
-        if (!ts.isOmittedExpression(element) && inner.elements[index] !== undefined) markBinding(element.name, inner.elements[index]);
-      }
-      return;
+  const markBinding = (binding, value) => {
+    if (ts.isIdentifier(binding)) mark(binding.text, kindOf(value));
+    const elements = ts.isArrayBindingPattern(binding) ? elementsOf(value) : null;
+    if (elements === null) return;
+    for (const [index, element] of binding.elements.entries()) {
+      if (ts.isBindingElement(element) && elements[index] !== undefined) markBinding(element.name, elements[index]);
     }
-    if (ts.isObjectBindingPattern(name)) {
-      for (const element of name.elements) {
-        if (element.propertyName !== undefined && ts.isIdentifier(element.propertyName) && ts.isIdentifier(element.name)) mark(element.name.text, names.get(element.propertyName.text) ?? null);
-      }
-      return;
-    }
-    for (const identifier of bindingIdentifiers(name)) mark(identifier.text, kindOf(initializer));
+  };
+
+  const markLoop = ({ initializer, expression }) => {
+    const [{ name }] = initializer.declarations;
+    if (ts.isIdentifier(name)) markBinding(name, expression);
+    else for (const row of elementsOf(expression) ?? []) markBinding(name, row);
   };
 
   const markCall = (call) => {
-    const callee = bare(call.expression);
-    if (collectingMethods.has(memberName(callee))) markTarget(callee.expression, strongest(call.arguments.map(kindOf)));
-    const fn = ts.isIdentifier(callee) ? functions.get(callee.text) : undefined;
-    for (const [index, parameter] of (fn?.parameters ?? []).entries()) {
-      if (call.arguments[index] !== undefined && ts.isIdentifier(parameter.name)) mark(parameter.name.text, kindOf(call.arguments[index]));
+    const method = memberName(call.expression);
+    if (method === "push" || method === "unshift") mark(targetName(call.expression.expression), strongest(call.arguments.map(kindOf)));
+    const [callback] = call.arguments;
+    if (elementCallbacks.has(method) && isFunctionLike(callback)) {
+      for (const { name } of callback.parameters.slice(0, elementCallbacks.get(method))) markBinding(name, call.expression.expression);
     }
+    const parameters = functions.get(targetName(call.expression))?.parameters ?? [];
+    for (const [index, argument] of call.arguments.slice(0, parameters.length).entries()) markBinding(parameters[index].name, argument);
+  };
+
+  const markFunction = (name, fn) => {
+    functions.set(name, fn);
+    mark(name, kindOf(fn));
   };
 
   const markNode = (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name !== undefined) {
-      functions.set(node.name.text, node);
-      mark(node.name.text, kindOf(node));
-    } else if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
-      if (ts.isIdentifier(node.name) && isFunctionLike(node.initializer)) functions.set(node.name.text, node.initializer);
-      markBinding(node.name, node.initializer);
-    } else if (ts.isPropertyAssignment(node)) mark(ts.isComputedPropertyName(node.name) ? null : node.name.text, kindOf(node.initializer));
-    else if (ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind)) markTarget(node.left, kindOf(node.right));
-    else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) markBinding(node.initializer.declarations[0].name, node.expression);
+    if (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) markFunction(node.name.text, node);
+    else if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer !== undefined && ts.isIdentifier(node.name)) {
+      if (isFunctionLike(node.initializer)) markFunction(node.name.text, node.initializer);
+      else markBinding(node.name, node.initializer);
+    } else if (ts.isVariableDeclaration(node) && node.initializer !== undefined) markBinding(node.name, node.initializer);
+    else if (ts.isBindingElement(node) && node.propertyName !== undefined) {
+      for (const identifier of bindingIdentifiers(node.name)) mark(identifier.text, names.get(node.propertyName.text) ?? null);
+    } else if (ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind)) markTarget(node.left, kindOf(node.right));
+    else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) markLoop(node);
     else if (ts.isCallExpression(node)) markCall(node);
   };
 
@@ -126,10 +134,17 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
   }
 
   const found = [];
-  walk(source, (node) => {
-    if (!ts.isBinaryExpression(node) || !contrasts.has(node.operatorToken.kind)) return;
-    if (kindOf(node.left) === DURATION && kindOf(node.right) === DURATION) found.push({ line: lineOf(source, node), expression: node.getText(source) });
-  });
+  const inspect = (node) => {
+    if (ts.isCallExpression(node) && comparators.has(memberName(node.expression))) {
+      inspect(node.expression);
+      return;
+    }
+    if (ts.isBinaryExpression(node) && contrasts.has(node.operatorToken.kind) && kindOf(node.left) === DURATION && kindOf(node.right) === DURATION) {
+      found.push({ line: lineOf(source, node), expression: node.getText(source) });
+    }
+    ts.forEachChild(node, inspect);
+  };
+  inspect(source);
   return found;
 }
 
