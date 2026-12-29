@@ -46,12 +46,14 @@ type PersistentTextEditorProps<F extends TextFeatureId> = {
   readonly target: TextEditorTarget<F>; readonly initialDraft?: TextEditorSeed<NoInfer<F>>; readonly onChange?: (state: TextEditorState<NoInfer<F>>) => void;
   readonly copyFields?: readonly TextField<NoInfer<F>>[]; readonly onUnauthorized?: () => void;
   readonly body?: TextDraftBody<NoInfer<F>>;
-} & ([F] extends [TextFieldFeatureId] ? unknown : { readonly body: TextDraftBody<NoInfer<F>> });
+};
 type EditorAction =
   | { readonly kind: "autosave" | "save" | "revoke" }
   | { readonly kind: "restore"; readonly version: number }
   | { readonly kind: "share"; readonly visibility: TextShareVisibility }
   | { readonly kind: "copy"; readonly field?: string };
+export function PersistentTextEditor<F extends TextFieldFeatureId>(props: PersistentTextEditorProps<F>): ReactNode;
+export function PersistentTextEditor<F extends TextFeatureId>(props: PersistentTextEditorProps<F> & { readonly body: TextDraftBody<NoInfer<F>> }): ReactNode;
 export function PersistentTextEditor<F extends TextFeatureId>({ target, initialDraft, onChange, copyFields = [], onUnauthorized, body: Body }: PersistentTextEditorProps<F>) {
   const { client, artifactId } = target;
   const featureId = client.scope.featureId;

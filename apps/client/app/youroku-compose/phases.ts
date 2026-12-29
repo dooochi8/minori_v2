@@ -1,6 +1,7 @@
 import { YOUROKU_TEXT_MAX_LENGTH, parseYourokuInput, type YourokuInputField } from "@minori/contracts";
 
-import { editedComposeCheck, type ComposeCheckState } from "../compose-check.js";
+import type { ComposeCheckState } from "../compose-check.js";
+import { reduceTextInputCheck, type TextInputCheckAction } from "../text-generation/input-check.js";
 
 export interface YourokuCheckDraft {
   readonly grade: string;
@@ -10,15 +11,7 @@ export interface YourokuCheckDraft {
 
 export type YourokuCheckState = ComposeCheckState<YourokuInputField>;
 
-export type YourokuCheckAction =
-  | { readonly type: "edit" }
-  | { readonly type: "continue"; readonly draft: YourokuCheckDraft }
-  | { readonly type: "back" }
-  | { readonly type: "confirm" };
-
-export function createYourokuCheckState(): YourokuCheckState {
-  return { phase: "input", error: null };
-}
+export type YourokuCheckAction = TextInputCheckAction<YourokuCheckDraft>;
 
 function fieldMessage(field: YourokuInputField, draft: YourokuCheckDraft): string {
   switch (field) {
@@ -36,21 +29,8 @@ function fieldMessage(field: YourokuInputField, draft: YourokuCheckDraft): strin
 }
 
 export function reduceYourokuCheck(state: YourokuCheckState, action: YourokuCheckAction): YourokuCheckState {
-  if (action.type === "edit") return editedComposeCheck(state);
-  if (action.type === "back") {
-    if (state.phase === "input") return state;
-    return { phase: "input", error: null };
-  }
-  if (action.type === "continue") {
-    if (state.phase !== "input") return state;
-    const parsed = parseYourokuInput({
-      grade: action.draft.grade,
-      episode: action.draft.episode,
-      prior_record: action.draft.priorRecord,
-    });
-    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
-    return { phase: "privacy", error: null };
-  }
-  if (state.phase !== "privacy") return state;
-  return { phase: "confirmed", error: null };
+  return reduceTextInputCheck(state, action, (draft) => {
+    const parsed = parseYourokuInput({ grade: draft.grade, episode: draft.episode, prior_record: draft.priorRecord });
+    return parsed.kind === "rejected" ? { field: parsed.field, message: fieldMessage(parsed.field, draft) } : null;
+  });
 }

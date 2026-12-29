@@ -515,30 +515,12 @@
       "apps/client/app/text-generation/hooks.ts#selectTextRunGarden"
     ],
     [
-      "apps/client/app/mail-compose/model.ts#copyMailText",
-      "apps/client/app/seisaku-compose/model.ts#copySeisakuText",
-      "apps/client/app/youroku-compose/model.ts#copyYourokuText"
-    ],
-    [
-      "apps/client/app/mail-compose/model.ts#createMailCopyController",
-      "apps/client/app/seisaku-compose/model.ts#createSeisakuCopyController",
-      "apps/client/app/youroku-compose/model.ts#createYourokuCopyController"
-    ],
-    [
       "apps/client/app/nurie-compose/phases.ts#reduceNurieCheck（式）",
       "packages/contracts/src/nurie.ts#nurieInputToWire"
     ],
     [
-      "apps/client/app/routes/geki.tsx#GekiGardenMessage",
       "apps/client/app/routes/illust.tsx#IllustGardenMessage",
-      "apps/client/app/routes/nurie.tsx#NurieGardenMessage",
-      "apps/client/app/routes/seisaku.tsx#SeisakuGardenMessage",
-      "apps/client/app/routes/youroku.tsx#YourokuGardenMessage"
-    ],
-    [
-      "apps/client/app/routes/geki.tsx#chooseGarden",
-      "apps/client/app/routes/seisaku.tsx#chooseGarden",
-      "apps/client/app/routes/youroku.tsx#chooseGarden"
+      "apps/client/app/routes/nurie.tsx#NurieGardenMessage"
     ],
     [
       "apps/client/app/routes/illust.tsx#chooseGarden",
@@ -547,18 +529,6 @@
     [
       "apps/client/app/routes/invitation.tsx#IDENTIFIER_PATTERN",
       "packages/contracts/src/run-history.ts#RUN_ID_PATTERN"
-    ],
-    [
-      "apps/client/app/seisaku-compose/generation-model.ts#seisakuDraftError",
-      "apps/client/app/youroku-compose/model.ts#yourokuOversizedField"
-    ],
-    [
-      "apps/client/app/seisaku-compose/model.ts#seisakuNavigationDiscardsInput",
-      "apps/client/app/text-generation/navigation.ts#textRunNavigationDiscardsInput"
-    ],
-    [
-      "apps/client/app/seisaku-compose/phases.ts#reduceSeisakuCheck（式）",
-      "packages/contracts/src/seisaku.ts#seisakuInputToWire"
     ],
     [
       "packages/contracts/src/geki.ts#boundedText",

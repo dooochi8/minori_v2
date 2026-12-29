@@ -44,6 +44,8 @@ export function textUnavailableCopy(availability: TextUnavailability): TextUnava
   return unavailableCopy[availability];
 }
 
+export const TEXT_UNKNOWN_DISCARD_FAILED = "受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。";
+
 export const TEXT_RETRY_STORAGE_BLOCKED = "受付情報を消去できないため、再試行を停止しています。";
 
 const requestRejectionGuides = {

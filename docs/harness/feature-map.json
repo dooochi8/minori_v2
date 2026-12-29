@@ -578,8 +578,8 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/seisaku-compose/components.tsx",
-        "apps/client/app/seisaku-compose/navigation-guard.tsx"
+        "apps/client/app/seisaku-compose/definition.ts",
+        "apps/client/app/text-generation/compose-form.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -612,6 +612,8 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
@@ -620,31 +622,21 @@
       "ui": {
         "headings": [
           "レシピを編集",
-          "受付不明を解除しますか？",
-          "生成結果",
           "製作の材料を入力",
-          "製作レシピの生成",
-          "入力を確認しました"
+          "製作レシピの生成"
         ],
         "buttons": [
           "をコピー",
-          "解除する",
-          "解除せず戻る",
-          "確認へ進む",
-          "実行状況を再確認",
-          "受付状況を確認",
-          "受付不明を解除",
-          "入力に戻る"
+          "製作レシピを再生成",
+          "製作レシピを生成"
         ],
         "labels": [
-          "季節 必須 実施する季節を書きます。",
-          "素材 必須 園にある材料だけを書きます。",
-          "対象年齢 必須 レシピはこの年齢の前提を守ります。"
+          "季節",
+          "素材",
+          "対象年齢"
         ],
         "ariaLabels": [],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -843,6 +835,7 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
@@ -874,9 +867,7 @@
           "受付情報の解除",
           "受付不明の確認"
         ],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -895,7 +886,6 @@
       "components": [
         "apps/client/app/geki-compose/components.tsx",
         "apps/client/app/geki-compose/draft-body.tsx",
-        "apps/client/app/geki-compose/recovery-dialog.tsx",
         "apps/client/app/geki-compose/script-editor.tsx"
       ],
       "sharedComponents": [
@@ -927,6 +917,8 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
@@ -935,24 +927,14 @@
       "ui": {
         "headings": [
           "劇の条件を入力",
-          "劇脚本の生成",
-          "受付不明を解除しますか？",
-          "生成結果",
-          "入力を確認しました"
+          "劇脚本の生成"
         ],
         "buttons": [
           "このセリフを消す",
           "この場面を消す",
           "この役を外す",
           "セリフを足す",
-          "解除する",
-          "解除せず戻る",
-          "確認へ進む",
-          "実行状況を再確認",
-          "受付状況を確認",
-          "受付不明を解除",
           "場面を足す",
-          "入力に戻る",
           "役を足す"
         ],
         "labels": [
@@ -970,9 +952,7 @@
           "役名"
         ],
         "ariaLabels": [],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -2160,7 +2140,10 @@
         "nurie"
       ],
       "ui": {
-        "headings": [],
+        "headings": [
+          "保存したイラスト",
+          "保存したぬりえ"
+        ],
         "buttons": [
           "イラストを生成",
           "イラストを生成（AIの設定が必要）",
@@ -2528,6 +2511,49 @@
       }
     },
     {
+      "module": "apps/client/app/text-generation/compose-cards.tsx",
+      "usedBy": [
+        "geki",
+        "seisaku"
+      ],
+      "ui": {
+        "headings": [
+          "受付不明を解除しますか？",
+          "生成結果",
+          "入力を確認しました"
+        ],
+        "buttons": [
+          "解除する",
+          "解除せず戻る",
+          "確認へ進む",
+          "実行状況を再確認",
+          "受付状況を確認",
+          "受付不明を解除",
+          "入力に戻る"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-generation/compose-page.tsx",
+      "usedBy": [
+        "geki",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
       "module": "apps/client/app/text-generation/copy.ts",
       "usedBy": [
         "geki",
@@ -2536,7 +2562,11 @@
         "youroku"
       ],
       "ui": {
-        "headings": [],
+        "headings": [
+          "この園では一時停止中です",
+          "この機能はまだ公開されていません",
+          "園のAIの設定が必要です"
+        ],
         "buttons": [],
         "labels": [],
         "ariaLabels": [],

@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   buildFeatureMap,
   coverageProblems,
+  extractDefinitionUi,
   extractUi,
   moduleCandidates,
   outputJson,
@@ -141,6 +142,24 @@ test("文言の表（copy.ts）に置いたボタン名も、button を名前に
   const ui = extractUi(`const RETRY_BUTTON = "利用状態を再確認";\nconst table = { error: { title: "確認できません", retryButton: RETRY_BUTTON }, busy: { note: "待つ", button: "生成中…" }, confirm: { guide: "確かめる", button: "受付を確認" } };`);
   assert.deepEqual(ui.buttons, ["受付を確認", "生成中…", "利用状態を再確認"]);
   assert.deepEqual(ui.headings, []);
+});
+
+test("共通の部品へ渡す見出しと、作成画面の定義に書いた見出し・項目名・ボタン名を抽出する", () => {
+  assert.deepEqual(extractUi(`<TextGenerateCard heading="劇脚本の生成" note="送信します" /><Card heading={copy.heading} />`).headings, ["劇脚本の生成"]);
+  const ui = extractDefinitionUi("app/definition.ts", `const app = { inputs: { season: {\n  hint: "書きます",\n  label: "季節" } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`);
+  assert.deepEqual([ui.headings, ui.labels, ui.buttons], [["材料を入力"], ["季節"], ["レシピを生成"]]);
+});
+
+test("作成画面の定義から項目名を読めないときは、機能マップから黙って落とさずに失敗する", () => {
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { season: { label: SEASON } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`), /app\/definition\.ts から項目名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { age: { label: "年齢" }, season: { label: SEASON } }, copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`), /から項目名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", `const app = { inputs: { age: { label: "年齢" } }, copy: { inputHeading: "材料を入力", manualHeading, generateHeading: HEADING, generateButton: "生成", regenerateButton: AGAIN } };`), /から見出し・ボタン名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", "export const app = {};"), /見出し・項目名・ボタン名を読めない/u);
+});
+
+test("機能マップは、定義だけで作った製作レシピの画面の見出し・項目名・ボタン名を載せる", () => {
+  const { ui } = map.screens.find((screen) => screen.id === "seisaku");
+  assert.deepEqual([ui.headings.includes("製作の材料を入力"), ui.labels.includes("素材"), ui.buttons.includes("製作レシピを生成")], [true, true, true]);
 });
 
 test("操作の定数に書いた行き先 to: '/…' もリンクとして抽出する", () => {

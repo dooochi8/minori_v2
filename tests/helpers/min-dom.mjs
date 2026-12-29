@@ -147,6 +147,15 @@ export function findAll(node, predicate, found = []) {
   return found;
 }
 
+export function enterValue(element, value) {
+  element.value = value;
+  element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+}
+
+export function byId(container, id) {
+  return findAll(container, (node) => node.getAttribute("id") === id)[0];
+}
+
 class Element extends NodeBase {
   constructor(tag, ownerDocument) {
     super(1, tag.toUpperCase());
@@ -265,7 +274,7 @@ class DocumentNode extends NodeBase {
   }
 
   getElementById(id) {
-    return findAll(this.documentElement, (node) => node.getAttribute("id") === id)[0] ?? null;
+    return byId(this.documentElement, id) ?? null;
   }
 
   querySelector(selector) {
