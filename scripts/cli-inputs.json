@@ -197,6 +197,56 @@
       "--out": "書き出し先の新しいディレクトリ（既にあれば失敗する）"
     }
   },
+  "scripts/core6-eval/manual-trial/cli.mjs": {
+    "inputs": [
+      {
+        "argument": "試しのディレクトリ",
+        "label": "試しのディレクトリ",
+        "argv": [
+          "check",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "trial",
+          "file": "ディレクトリではないファイル\n"
+        }
+      },
+      {
+        "argument": "試しのディレクトリ",
+        "note": "中の文書",
+        "label": {
+          "missing": "試しのディレクトリ",
+          "unreadable": "マニュアルの文書"
+        },
+        "argv": [
+          "check",
+          "{input}"
+        ],
+        "fixture": {
+          "name": "trial",
+          "directory": {
+            "documents/manual.pdf": "%PDF-\n"
+          }
+        }
+      },
+      {
+        "argument": "新しいディレクトリ",
+        "label": "見本を作る場所",
+        "argv": [
+          "sample",
+          "{input}/sample"
+        ],
+        "fixture": {
+          "name": "parent",
+          "file": "ディレクトリではないファイル\n"
+        }
+      }
+    ],
+    "flags": {
+      "--unknown": "結果が分からない呼び出しの扱い（retry か skip）",
+      "--jpy-per-usd": "為替の整数"
+    }
+  },
   "scripts/drive-response-body.mjs": {
     "none": "引数を取らない"
   },
