@@ -1,10 +1,11 @@
-import { largestCost, costMicros, imageTokens, outcomeOf } from "./claude.mjs";
+import { sha256Hex } from "../../sha256.mjs";
+import { MODEL, costMicros, imageTokens, largestCost, outcomeOf } from "./claude.mjs";
 import { ANSWER, REWRITE, SCAN, readWords } from "./prompts.mjs";
 import { PAGE_CHARS, PASSED_PAGES, rankPages, searchTerms } from "./search.mjs";
 import { TrialStop } from "./trial-error.mjs";
 
 export const BUDGET_JPY = 30;
-export const MICROS_PER_JPY = 1_000_000;
+export const REWRITE_LIMIT_MS = 8_000;
 const EXPECTED = {
   tokensPerCharacter: 1.5,
   rewrite: { inputTokens: 600, outputTokens: 450 },
@@ -12,70 +13,105 @@ const EXPECTED = {
   scannedPage: { inputTokens: 60, outputTokens: 3_000 },
 };
 
-export const rewriteKey = (question) => `rewrite:${question.id}`;
-export const answerKey = (question) => `answer:${question.id}`;
+function callOf(name, { outputSchema, maxOutputTokens }, input, images = []) {
+  const request = { input, images, outputSchema, maxOutputTokens };
+  return { name, request, key: `${name}#${sha256Hex(JSON.stringify([MODEL, request])).slice(0, 16)}` };
+}
 
-export function expectedCost(trial, jpyPerUsd) {
+export const rewriteCall = ({ id, question }) => callOf(`rewrite:${id}`, REWRITE, REWRITE.render(question));
+export const answerCall = ({ id, question }, pages) => callOf(`answer:${id}`, ANSWER, ANSWER.render(question, pages));
+export const scanCall = ({ name, images }) => callOf(name, SCAN, SCAN.render(images.length), images);
+
+export function readRewrite(ledger, question) {
+  const result = ledger.resultOf(rewriteCall(question).key);
+  if (result === null) return null;
+  const words = result.outcome === "succeeded" ? readWords(result.output) : null;
+  const isInTime = result.elapsedMs <= REWRITE_LIMIT_MS;
+  return { words: isInTime ? words : null, lateWords: isInTime ? null : words };
+}
+
+export const rankWith = (trial, question, words) => rankPages(trial.pages, searchTerms(question.question, words ?? []));
+export const passedPages = (trial, question, { words }) => rankWith(trial, question, words).slice(0, PASSED_PAGES);
+
+function needsAnswer(trial, ledger, question) {
+  const rewrite = readRewrite(ledger, question);
+  if (rewrite === null) return true;
+  const pages = passedPages(trial, question, rewrite);
+  return pages.length > 0 && ledger.resultOf(answerCall(question, pages).key) === null;
+}
+
+export function remainingCalls(trial, ledger) {
+  return {
+    rewrites: trial.questions.filter((question) => readRewrite(ledger, question) === null),
+    answers: trial.questions.filter((question) => needsAnswer(trial, ledger, question)),
+    scanGroups: trial.scanGroups.filter((group) => ledger.resultOf(scanCall(group).key) === null),
+  };
+}
+
+export function expectedCost(trial, { rewrites, answers, scanGroups }, jpyPerUsd) {
   const { tokensPerCharacter, rewrite, answer, scannedPage } = EXPECTED;
   const averageCharacters = Math.min(PAGE_CHARS, trial.pages.reduce((total, { text }) => total + text.length, 0) / trial.pages.length);
   const pagesTokens = PASSED_PAGES * (averageCharacters * tokensPerCharacter + answer.tokensPerPageHeader);
   const cost = (inputTokens, outputTokens) => costMicros(jpyPerUsd, { inputTokens: Math.ceil(inputTokens), outputTokens, regionalRate: false });
   return {
-    rewrites: trial.questions.length * cost(rewrite.inputTokens, rewrite.outputTokens),
-    answers: trial.questions.length * cost(answer.inputTokens + pagesTokens, answer.outputTokens),
-    scans: trial.scans.reduce((total, scan) => total + cost(imageTokens(scan) + scannedPage.inputTokens, scannedPage.outputTokens), 0),
+    rewrites: rewrites.length * cost(rewrite.inputTokens, rewrite.outputTokens),
+    answers: answers.length * cost(answer.inputTokens + pagesTokens, answer.outputTokens),
+    scans: scanGroups.flatMap(({ images }) => images).reduce((total, scan) => total + cost(imageTokens(scan) + scannedPage.inputTokens, scannedPage.outputTokens), 0),
   };
 }
 
-export function wordsOf(ledger, question) {
-  const result = ledger.resultOf(rewriteKey(question));
-  return result?.outcome === "succeeded" ? readWords(result.output) : null;
+const reasonOf = (result) => result.errorCode ?? result.refusalCode ?? result.reason;
+
+function chargedMicros(outcome, usage, boundMicros, jpyPerUsd) {
+  if (usage !== undefined) return costMicros(jpyPerUsd, usage);
+  return outcome === "rejected" ? 0 : boundMicros;
 }
 
-export const passedPages = (trial, question, words) => rankPages(trial.pages, searchTerms(question.question, words ?? [])).slice(0, PASSED_PAGES);
-
-function callRecord({ result, elapsedMs }, boundMicros, jpyPerUsd) {
-  const outcome = outcomeOf(result);
-  const cost = result.usage === undefined ? (outcome === "rejected" ? 0 : boundMicros) : costMicros(jpyPerUsd, result.usage);
-  return {
-    outcome, costMicros: cost, elapsedMs,
-    ...(result.usage === undefined ? {} : { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens }),
-    ...(outcome === "succeeded" ? { output: result.output } : {}),
-  };
-}
-
-async function callOnce({ ledger, caller, jpyPerUsd }, key, request) {
-  if (ledger.resultOf(key) !== null) return;
+async function callOnce({ ledger, caller, jpyPerUsd }, call) {
+  const { name, key, request } = call;
+  if (ledger.resultOf(key) !== null) return { isAccepted: true };
   const boundMicros = largestCost(jpyPerUsd, request);
   ledger.start(key, boundMicros);
-  const answered = await caller(key, request);
-  const outcome = outcomeOf(answered.result);
-  if (outcome === "unknown") throw new TrialStop("unknown", `${key} の結果が分からない（${answered.result.errorCode}）。料金がかかったかもしれないので、自動では呼び直さない`);
-  ledger.settle(key, callRecord(answered, boundMicros, jpyPerUsd));
-  if (outcome === "rejected") throw new TrialStop("rejected", `${key} を Claude が受け付けなかった（${answered.result.errorCode ?? answered.result.reason}）。料金はかからない見込み`);
-}
-
-function requestOf({ outputSchema, maxOutputTokens }, input, images = []) {
-  return { input, images, outputSchema, maxOutputTokens };
+  const { result, elapsedMs } = await caller(call);
+  const outcome = outcomeOf(result);
+  if (outcome === "unknown") {
+    ledger.lose(key, { reason: reasonOf(result), elapsedMs });
+    throw new TrialStop(`${name} の結果が分からない（${reasonOf(result)}）。料金がかかったかもしれないので、自動では呼び直さない`);
+  }
+  const { usage } = result;
+  ledger.settle(key, {
+    outcome, elapsedMs, costMicros: chargedMicros(outcome, usage, boundMicros, jpyPerUsd),
+    ...(usage === undefined ? {} : { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }),
+    ...(outcome === "succeeded" ? { output: result.output } : { reason: reasonOf(result) }),
+  });
+  if (outcome === "rejected" && result.errorCode !== "invalid_request") {
+    throw new TrialStop(`${name} を Claude が受け付けなかった（${reasonOf(result)}）。料金はかからない見込み`);
+  }
+  return { isAccepted: outcome !== "rejected" };
 }
 
 export async function runTrial(trial, context) {
   const { ledger, onProgress } = context;
-  const unresolved = ledger.pendingKeys();
+  const unresolved = ledger.unresolvedKeys();
   if (unresolved.length > 0) {
-    throw new TrialStop("unknown", `前の実行で結果が分からなくなった呼び出しがある: ${unresolved.join("、")}。--unknown retry（もう一度呼ぶ。上限の額は使った分に数えたまま）か --unknown skip（失敗として飛ばす）を付けて実行する`);
+    throw new TrialStop(`前の実行で結果が分からなくなった呼び出しがある: ${unresolved.map((key) => key.split("#")[0]).join("、")}。--unknown retry（もう一度呼ぶ）か --unknown skip（失敗として飛ばす）を付けて実行する。どちらも、その1回分は上限の額で使った分に数える`);
   }
   const absentFirst = trial.questions.toSorted((left, right) => Number(right.kind === "absent") - Number(left.kind === "absent"));
-  const calls = [
-    ...trial.questions.map((question) => () => callOnce(context, rewriteKey(question), requestOf(REWRITE, REWRITE.render(question.question)))),
-    ...trial.scanGroups.map(({ key, images }) => () => callOnce(context, key, requestOf(SCAN, SCAN.render(images.length), images))),
-    ...absentFirst.map((question) => async () => {
-      const pages = passedPages(trial, question, wordsOf(ledger, question));
-      if (pages.length > 0) await callOnce(context, answerKey(question), requestOf(ANSWER, ANSWER.render(question.question, pages)));
-    }),
+  const answerAfterRewrite = (question) => {
+    const rewrite = readRewrite(ledger, question);
+    const pages = rewrite === null ? [] : passedPages(trial, question, rewrite);
+    return pages.length === 0 ? null : answerCall(question, pages);
+  };
+  const steps = [
+    ...trial.questions.map((question) => () => rewriteCall(question)),
+    ...trial.scanGroups.map((group) => () => scanCall(group)),
+    ...absentFirst.map((question) => () => answerAfterRewrite(question)),
   ];
-  for (const [index, call] of calls.entries()) {
-    await call();
-    onProgress(index + 1, calls.length);
+  const refused = [];
+  for (const [index, nextCall] of steps.entries()) {
+    const call = nextCall();
+    if (call !== null && !(await callOnce(context, call)).isAccepted) refused.push(call.name);
+    onProgress(index + 1, steps.length);
   }
+  if (refused.length > 0) throw new TrialStop(`Claude が要求の形を断った呼び出しがある: ${refused.join("、")}。料金はかからない見込み。ほかは終わった`);
 }

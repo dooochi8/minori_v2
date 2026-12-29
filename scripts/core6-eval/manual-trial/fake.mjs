@@ -1,13 +1,12 @@
 import path from "node:path";
 import { isRecord } from "../../../packages/contracts/src/record.ts";
 import { requireInput } from "../../cli-input.mjs";
+import { isNonBlankText } from "../../text-value.mjs";
 import { PAGE_HEADER } from "./prompts.mjs";
 import { utf8Bytes, withoutSpaces } from "./search.mjs";
 
-const isTextList = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
-
 function parseReplies(value) {
-  if (!isRecord(value) || !isRecord(value.words) || !Object.values(value.words).every(isTextList)) throw new Error("words は「質問の id: 言葉の配列」の表にする");
+  if (!isRecord(value) || !isRecord(value.words) || !Object.values(value.words).flat().every(isNonBlankText)) throw new Error("words は「質問の id: 言葉の配列」の表にする");
   if (!isRecord(value.scans) || !Object.values(value.scans).every((text) => typeof text === "string")) throw new Error("scans は「画像の名前: 読み取った文字」の表にする");
   return value;
 }
@@ -36,8 +35,8 @@ export function createFakeClaude(trial) {
     answer: (id, prompt) => answerFromPrompt(prompt, trial.questions.find((question) => question.id === id).evidence),
     scan: (number) => ({ pages: trial.scanGroups[Number(number) - 1].images.map(({ name }, index) => ({ number: index + 1, text: replies.scans[name] ?? "" })) }),
   };
-  return (key) => async (_url, { body }) => {
-    const [kind, id] = key.split(":");
+  return (name) => async (_url, { body }) => {
+    const [kind, id] = name.split(":");
     const [{ content }] = JSON.parse(body).messages;
     const prompt = typeof content === "string" ? content : content.at(-1).text;
     return messageResponse(replyTo[kind](id, prompt), Math.ceil(prompt.length * 1.5));

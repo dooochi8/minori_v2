@@ -6,9 +6,8 @@ export class TrialError extends Error {
 }
 
 export class TrialStop extends TrialError {
-  constructor(reason, message) {
+  constructor(message) {
     super(message);
     this.name = "TrialStop";
-    this.reason = reason;
   }
 }

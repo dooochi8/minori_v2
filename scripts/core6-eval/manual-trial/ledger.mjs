@@ -1,42 +1,51 @@
 import { closeSync, fsyncSync, openSync, truncateSync, writeSync } from "node:fs";
 import { isRecord } from "../../../packages/contracts/src/record.ts";
 import { optionalInput, unreadableInput } from "../../cli-input.mjs";
-import { TrialError, TrialStop } from "./trial-error.mjs";
+import { TrialStop } from "./trial-error.mjs";
 
 const LABEL = "呼び出しの台帳";
 const NEWLINE = 0x0a;
-const UNSENT = Object.freeze({ status: "open", settledMicros: 0, reservedMicros: 0 });
-const SKIPPED = Object.freeze({ outcome: "skipped" });
+const OUTCOMES = ["succeeded", "failed", "rejected"];
+const NEVER_CALLED = Object.freeze({ status: "ready", settledMicros: 0, reservedMicros: 0, losses: [], result: null });
+const SKIPPED = Object.freeze({ outcome: "skipped", reason: "skipped" });
+const INTERRUPTED = Object.freeze({ reason: "interrupted", elapsedMs: null });
 
 const spentOn = ({ settledMicros, reservedMicros }) => settledMicros + reservedMicros;
+const lossesOf = ({ status, losses }) => (status === "pending" ? [...losses, INTERRUPTED] : losses);
 const isAmount = (value) => Number.isSafeInteger(value) && value >= 0;
+const giveUp = (call) => ({ settledMicros: spentOn(call), reservedMicros: 0, losses: lossesOf(call) });
 
 const TRANSITIONS = {
   started: {
-    from: "open",
+    from: ["ready"],
     isValid: ({ boundMicros }) => isAmount(boundMicros),
-    next: (call, { boundMicros }) => ({ status: "pending", settledMicros: call.settledMicros, reservedMicros: boundMicros }),
+    next: (call, { boundMicros }) => ({ ...call, status: "pending", reservedMicros: boundMicros }),
   },
   settled: {
-    from: "pending",
-    isValid: ({ outcome, costMicros }) => ["succeeded", "failed", "rejected"].includes(outcome) && isAmount(costMicros),
+    from: ["pending"],
+    isValid: ({ outcome, costMicros }) => OUTCOMES.includes(outcome) && isAmount(costMicros),
     next: (call, result) => ({
-      status: result.outcome === "rejected" ? "open" : "done", settledMicros: call.settledMicros + result.costMicros, reservedMicros: 0, result,
+      ...call, status: result.outcome === "rejected" ? "ready" : "done", settledMicros: call.settledMicros + result.costMicros, reservedMicros: 0, result,
     }),
   },
+  lost: {
+    from: ["pending"],
+    isValid: ({ reason, elapsedMs }) => typeof reason === "string" && isAmount(elapsedMs),
+    next: (call, { reason, elapsedMs }) => ({ ...call, status: "undecided", losses: [...call.losses, { reason, elapsedMs }] }),
+  },
   retried: {
-    from: "pending",
+    from: ["pending", "undecided"],
     isValid: () => true,
-    next: (call) => ({ status: "open", settledMicros: spentOn(call), reservedMicros: 0 }),
+    next: (call) => ({ ...call, ...giveUp(call), status: "ready" }),
   },
   skipped: {
-    from: "pending",
+    from: ["pending", "undecided"],
     isValid: () => true,
-    next: (call) => ({ status: "done", settledMicros: spentOn(call), reservedMicros: 0, result: SKIPPED }),
+    next: (call) => ({ ...call, ...giveUp(call), status: "done", result: SKIPPED }),
   },
 };
 
-function readRecords(file) {
+function recordsAfterRepair(file) {
   const bytes = optionalInput(LABEL, file, { kind: "bytes" });
   if (bytes === null) return [];
   const completeLength = bytes.lastIndexOf(NEWLINE) + 1;
@@ -50,34 +59,25 @@ function readRecords(file) {
   });
 }
 
-export class CallLedger {
+class CallLedger {
   #file;
   #budgetMicros;
-  #identity = null;
-  #earlierMicros = 0;
   #calls = new Map();
 
-  constructor({ file, budgetMicros }) {
+  constructor({ file, budgetMicros }, records) {
     this.#file = file;
     this.#budgetMicros = budgetMicros;
-    readRecords(file).forEach((record, index) => {
+    records.forEach((record, index) => {
       if (!this.#apply(record)) throw unreadableInput(LABEL, file, `${index + 1} 行目が台帳の順番や形に合わない`);
     });
   }
 
   #apply(record) {
-    if (!isRecord(record)) return false;
-    if (record.type === "opened") {
-      if (typeof record.identity !== "string") return false;
-      this.#earlierMicros = this.spentMicros();
-      this.#calls = new Map();
-      this.#identity = record.identity;
-      return true;
-    }
-    const transition = Object.hasOwn(TRANSITIONS, record.type) ? TRANSITIONS[record.type] : undefined;
-    const call = this.#calls.get(record.key) ?? UNSENT;
-    if (this.#identity === null || typeof record.key !== "string" || call.status !== transition?.from || !transition.isValid(record)) return false;
-    this.#calls.set(record.key, transition.next(call, record));
+    if (!isRecord(record) || typeof record.key !== "string" || !Object.hasOwn(TRANSITIONS, record.type)) return false;
+    const { from, isValid, next } = TRANSITIONS[record.type];
+    const call = this.#calls.get(record.key) ?? NEVER_CALLED;
+    if (!from.includes(call.status) || !isValid(record)) return false;
+    this.#calls.set(record.key, next(call, record));
     return true;
   }
 
@@ -92,20 +92,16 @@ export class CallLedger {
     }
   }
 
-  open(identity, { restart = false } = {}) {
-    if (this.#identity === identity) return;
-    if (this.#identity !== null && !restart) {
-      throw new TrialError("前に実行したときと、文書・質問・画像・指示の文・為替のどれかが違う。済んだ分と混ざるので続けない。元に戻すか、--restart を付けて最初から呼び直す（使った額は引き継ぐ）");
-    }
-    this.#record({ type: "opened", identity });
-  }
-
   spentMicros() {
-    return [...this.#calls.values()].reduce((total, call) => total + spentOn(call), this.#earlierMicros);
+    return [...this.#calls.values()].reduce((total, call) => total + spentOn(call), 0);
   }
 
-  pendingKeys() {
-    return [...this.#calls].filter(([, { status }]) => status === "pending").map(([key]) => key);
+  unresolvedKeys() {
+    return [...this.#calls].filter(([, { status }]) => status === "pending" || status === "undecided").map(([key]) => key);
+  }
+
+  losses() {
+    return [...this.#calls.values()].flatMap(lossesOf);
   }
 
   resultOf(key) {
@@ -114,7 +110,7 @@ export class CallLedger {
   }
 
   start(key, boundMicros) {
-    if (this.spentMicros() + boundMicros > this.#budgetMicros) throw new TrialStop("budget", "次の呼び出しで上限の額を超えうるので、呼ばずに止めた");
+    if (this.spentMicros() + boundMicros > this.#budgetMicros) throw new TrialStop("次の呼び出しで上限の額を超えうるので、呼ばずに止めた");
     this.#record({ type: "started", key, boundMicros });
   }
 
@@ -122,7 +118,13 @@ export class CallLedger {
     this.#record({ type: "settled", key, ...result });
   }
 
-  decidePending(decision) {
-    for (const key of this.pendingKeys()) this.#record({ type: decision, key });
+  lose(key, loss) {
+    this.#record({ type: "lost", key, ...loss });
+  }
+
+  decideUnresolved(decision) {
+    for (const key of this.unresolvedKeys()) this.#record({ type: decision, key });
   }
 }
+
+export const openLedger = (options) => new CallLedger(options, recordsAfterRepair(options.file));

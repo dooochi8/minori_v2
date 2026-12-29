@@ -5,15 +5,14 @@ import { isRecord } from "../../../packages/contracts/src/record.ts";
 import { optionalInput, readInput, requireInput, unreadableInput } from "../../cli-input.mjs";
 import { sha256Hex } from "../../sha256.mjs";
 import { isNonBlankText } from "../../text-value.mjs";
-import { promptIdentity } from "./prompts.mjs";
-import { PASSED_PAGES, holdsEvidence, splitPages } from "./search.mjs";
+import { PASSED_PAGES, holdsEvidence, splitPages, withoutSpaces } from "./search.mjs";
 import { TrialError } from "./trial-error.mjs";
 
-export const TRIAL_LABEL = "試しのディレクトリ";
+const TRIAL_LABEL = "試しのディレクトリ";
 export const KINDS = Object.freeze({ written: "書き言葉", spoken: "話し言葉", hiragana: "ひらがなだけ", absent: "文書に無い" });
-export const REQUIRED_QUESTIONS = Object.freeze({ written: 15, spoken: 10, hiragana: 5, absent: 10 });
-export const MAX_SCANNED_PAGES = 20;
-const SCANS_PER_CALL = 3;
+const REQUIRED_QUESTIONS = Object.freeze({ written: 15, spoken: 10, hiragana: 5, absent: 10 });
+const MAX_SCANNED_PAGES = 20;
+export const SCANS_PER_CALL = 3;
 const MAX_LONG_SIDE = 1_568;
 const LONGEST_NAME = 100;
 const LONGEST_QUESTION = 500;
@@ -61,9 +60,9 @@ function readEvidence(value, pages, where) {
   }
   const places = value.map(({ document, page, quote }) => ({ document: document.normalize("NFKC"), page, quote }));
   places.forEach((place, index) => {
-    if (!pages.some((page) => holdsEvidence(page, [place]))) {
-      throw new Error(`${where}: evidence の${index + 1}件目の quote が、その文書のそのページに無い（長いページの区切りをまたぐなら、quote を短くする）`);
-    }
+    const holding = pages.filter((page) => holdsEvidence(page, [place])).length;
+    if (holding === 0) throw new Error(`${where}: evidence の${index + 1}件目の quote が、その文書のそのページに無い（長いページの区切りをまたぐなら、quote を短くする）`);
+    if (holding > 1) throw new Error(`${where}: evidence の${index + 1}件目の quote が、そのページを分けた${holding}か所に当たる。答えの場所だけに当たるよう、quote を長くする`);
   });
   return places;
 }
@@ -97,7 +96,10 @@ async function loadScan(directory, file) {
   const { width, height, pngBase64 } = parsed.image;
   if (Math.max(width, height) > MAX_LONG_SIDE) throw unreadableInput("スキャンの画像", location, `長い辺を${MAX_LONG_SIDE}ピクセルまでに縮める: いま${Math.max(width, height)}`);
   const name = path.basename(file, ".png");
-  return { name, file, width, height, pngBase64, correctText: optionalInput("スキャンの正しい文字", path.join(directory, `${name}.txt`)) };
+  const correctFile = path.join(directory, `${name}.txt`);
+  const correctText = optionalInput("スキャンの正しい文字", correctFile);
+  if (correctText !== null && withoutSpaces(correctText) === "") throw unreadableInput("スキャンの正しい文字", correctFile, "文字が無い");
+  return { name, fingerprint: sha256Hex(pngBase64).slice(0, 8), width, height, pngBase64, correctText };
 }
 
 async function loadScans(root) {
@@ -123,12 +125,6 @@ export async function loadTrial(directory) {
   const scans = await loadScans(root);
   return {
     root, documentCount: documents.length, pages, questions, scans,
-    scanGroups: inGroups(scans, SCANS_PER_CALL).map((images, index) => ({ key: `scan:${index + 1}`, images })),
+    scanGroups: inGroups(scans, SCANS_PER_CALL).map((images, index) => ({ name: `scan:${index + 1}`, images })),
   };
-}
-
-export function trialIdentity(trial, jpyPerUsd) {
-  return sha256Hex(JSON.stringify({
-    pages: trial.pages, questions: trial.questions, scans: trial.scans.map(({ name, pngBase64 }) => [name, sha256Hex(pngBase64)]), prompts: promptIdentity(), jpyPerUsd,
-  }));
 }

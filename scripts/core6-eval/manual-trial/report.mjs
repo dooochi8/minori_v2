@@ -1,124 +1,149 @@
-import { KINDS } from "./inputs.mjs";
-import { readAnswer } from "./prompts.mjs";
-import { BUDGET_JPY, MICROS_PER_JPY, answerKey, passedPages, rewriteKey, wordsOf } from "./run.mjs";
-import { PASSED_PAGES, WHOLE_GARDEN_MAX_BYTES, WIDER_PAGES, foundWithin, holdsEvidence, rankPages, searchTerms, utf8Bytes } from "./search.mjs";
+import { markdownRow } from "../../markdown-table.mjs";
+import { formatYen } from "./claude.mjs";
+import { KINDS, SCANS_PER_CALL } from "./inputs.mjs";
+import { readAnswer, renderPages } from "./prompts.mjs";
+import { BUDGET_JPY, REWRITE_LIMIT_MS, answerCall, passedPages, rankWith, readRewrite, remainingCalls, rewriteCall, scanCall } from "./run.mjs";
+import { PAGE_CHARS, PASSED_PAGES, WHOLE_GARDEN_MAX_BYTES, WIDER_PAGES, foundWithin, holdsEvidence, utf8Bytes } from "./search.mjs";
 
-export const NEEDED_FOUND = 27;
-const REWRITE_LIMIT_MS = 8_000;
+const NEEDED_FOUND = 27;
 const QUESTION_LIMIT_MS = 30_000;
+const SCAN_LIMIT_MS = 100_000;
 const NARROWER_PAGES = 6;
-const ANSWERABLE = Object.keys(KINDS).filter((kind) => kind !== "absent");
+const FEWEST_TELLING_PAGES = PASSED_PAGES * 3;
+const isAbsent = ({ question }) => question.kind === "absent";
+const NO_SENTENCES = { sentences: [], dropped: [] };
 
-function answerOf(trial, ledger, question, words) {
-  const rewritten = ledger.resultOf(rewriteKey(question));
-  if (rewritten === null) return { kind: "waiting", sentences: [], dropped: [] };
-  const pages = passedPages(trial, question, words);
-  if (pages.length === 0) return { kind: "not_found", sentences: [], dropped: [] };
-  const result = ledger.resultOf(answerKey(question));
-  if (result === null) return { kind: "waiting", sentences: [], dropped: [] };
+function answerOf(trial, ledger, question, rewrite) {
+  if (rewrite === null) return { kind: "waiting", ...NO_SENTENCES };
+  const pages = passedPages(trial, question, rewrite);
+  if (pages.length === 0) return { kind: "not_found", isWithoutPages: true, ...NO_SENTENCES };
+  const result = ledger.resultOf(answerCall(question, pages).key);
+  if (result === null) return { kind: "waiting", ...NO_SENTENCES };
   const answer = result.outcome === "succeeded" ? readAnswer(result.output, pages) : null;
-  if (answer === null) return { kind: "failed", sentences: [], dropped: [] };
+  if (answer === null) return { kind: "failed", ...NO_SENTENCES };
   return { ...answer, sentences: answer.sentences.map((sentence) => ({ ...sentence, source: pages[sentence.page - 1] })) };
+}
+
+function searchedWith(trial, question, { words, lateWords }) {
+  const isFound = (usedWords, count) => foundWithin(rankWith(trial, question, usedWords), question.evidence, count);
+  return {
+    passed: isFound(words, PASSED_PAGES),
+    wider: isFound(words, WIDER_PAGES),
+    narrower: isFound(words, NARROWER_PAGES),
+    withLateWords: isFound(words ?? lateWords, PASSED_PAGES),
+    withoutWords: isFound(null, PASSED_PAGES),
+  };
 }
 
 export function reviewQuestions(trial, ledger) {
   return trial.questions.map((question) => {
-    const words = wordsOf(ledger, question);
-    const isRewritten = ledger.resultOf(rewriteKey(question)) !== null;
-    const withWords = rankPages(trial.pages, searchTerms(question.question, words ?? []));
-    const withoutWords = rankPages(trial.pages, searchTerms(question.question));
-    const answer = answerOf(trial, ledger, question, words);
+    const rewrite = readRewrite(ledger, question);
+    const answer = answerOf(trial, ledger, question, rewrite);
     return {
-      question, words, isRewritten, answer,
-      found: {
-        passed: isRewritten && foundWithin(withWords, question.evidence, PASSED_PAGES),
-        wider: isRewritten && foundWithin(withWords, question.evidence, WIDER_PAGES),
-        narrower: isRewritten && foundWithin(withWords, question.evidence, NARROWER_PAGES),
-        withoutWords: foundWithin(withoutWords, question.evidence, PASSED_PAGES),
-      },
+      question, rewrite, answer,
+      found: rewrite === null ? null : searchedWith(trial, question, rewrite),
       citesEvidence: answer.sentences.some(({ source }) => holdsEvidence(source, question.evidence)),
     };
   });
 }
 
-function timesOf(values) {
-  if (values.length === 0) return null;
-  const sorted = values.toSorted((left, right) => left - right);
-  const middle = sorted.length / 2;
-  const median = Number.isInteger(middle) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[Math.floor(middle)];
-  return { count: sorted.length, median, max: sorted.at(-1), over: (limit) => sorted.filter((value) => value > limit).length };
+const count = (items, predicate) => items.filter(predicate).length;
+const sum = (items, key) => items.reduce((total, item) => total + (item[key] ?? 0), 0);
+const seconds = (milliseconds) => `${(milliseconds / 1_000).toFixed(1)}秒`;
+const idsOf = (reviews) => (reviews.length === 0 ? "なし" : reviews.map(({ question }) => question.id).join("、"));
+
+function table(headings, rows) {
+  return [markdownRow(headings), markdownRow(headings.map(() => "---")), ...rows.map(markdownRow)];
 }
 
-const count = (items, predicate) => items.filter(predicate).length;
-const seconds = (milliseconds) => `${(milliseconds / 1_000).toFixed(1)}秒`;
-const yen = (micros) => `${(micros / MICROS_PER_JPY).toFixed(2)}円`;
-const idsOf = (reviews) => (reviews.length === 0 ? "なし" : reviews.map(({ question }) => question.id).join("、"));
-const row = (cells) => `| ${cells.join(" | ")} |`;
+function tally(reasons) {
+  if (reasons.length === 0) return "なし";
+  return Object.entries(Object.groupBy(reasons, (reason) => reason)).map(([reason, same]) => `${reason} ${same.length}回`).join("、");
+}
+
+const SEARCHES = {
+  passed: `**本番どおり（${PASSED_PAGES}ページ）**`,
+  wider: `${WIDER_PAGES}ページ渡す`,
+  narrower: `${NARROWER_PAGES}ページ渡す`,
+  withLateWords: `${REWRITE_LIMIT_MS / 1_000}秒を超えた言い換えも使う`,
+  withoutWords: "言い換えなし",
+};
+
+function verdict(answerable) {
+  const waiting = count(answerable, ({ found }) => found === null);
+  if (waiting > 0) return `まだ判定できない（残り${waiting}問）`;
+  const passed = count(answerable, ({ found }) => found.passed);
+  return `${passed >= NEEDED_FOUND ? "届いた" : "届いていない"}（${passed}問）`;
+}
 
 function searchSection(reviews) {
-  const rows = ANSWERABLE.map((kind) => [KINDS[kind], reviews.filter(({ question }) => question.kind === kind)]);
-  const answerable = rows.flatMap(([, group]) => group);
-  const cells = (group) => [group.length, ...["passed", "wider", "narrower", "withoutWords"].map((key) => count(group, ({ found }) => found[key]))];
-  const found = count(answerable, (review) => review.found.passed);
+  const answerable = reviews.filter((review) => !isAbsent(review));
+  const cells = (group) => [group.length, ...Object.keys(SEARCHES).map((search) => count(group, ({ found }) => found?.[search] === true)), count(group, ({ found }) => found === null)];
+  const kinds = Object.entries(KINDS).filter(([kind]) => kind !== "absent");
   return [
     "## 正しいページが見つかった数",
     "",
-    row(["質問", "問", `${PASSED_PAGES}ページ渡す`, `${WIDER_PAGES}ページ渡す`, `${NARROWER_PAGES}ページ渡す`, `言い換えなし（${PASSED_PAGES}ページ）`]),
-    row(["---", "---", "---", "---", "---", "---"]),
-    ...rows.map(([label, group]) => row([label, ...cells(group)])),
-    row(["**合計**", ...cells(answerable)]),
+    ...table(["質問", "問", ...Object.values(SEARCHES), "まだ"], [
+      ...kinds.map(([kind, label]) => [label, ...cells(answerable.filter(({ question }) => question.kind === kind))]),
+      ["**合計**", ...cells(answerable)],
+    ]),
     "",
-    `- 合格線（${answerable.length}問中${NEEDED_FOUND}問）: ${found >= NEEDED_FOUND ? "届いた" : "届いていない"}（${found}問）`,
-    `- ${PASSED_PAGES}ページで見つからなかった質問: ${idsOf(answerable.filter((review) => !review.found.passed))}`,
-    `- 言い換えが使えなかった質問: ${idsOf(reviews.filter(({ words, isRewritten }) => isRewritten && words === null))}`,
+    `- 合格線（${answerable.length}問中${NEEDED_FOUND}問。本番どおりの列）: ${verdict(answerable)}`,
+    `- 本番どおりで見つからなかった質問: ${idsOf(answerable.filter(({ found }) => found?.passed === false))}`,
+    `- ${REWRITE_LIMIT_MS / 1_000}秒を超えたので、本番と同じく言い換えを使わなかった質問: ${idsOf(reviews.filter(({ rewrite }) => (rewrite?.lateWords ?? null) !== null))}`,
+    `- 言い換えに失敗した質問: ${idsOf(reviews.filter(({ rewrite }) => rewrite !== null && rewrite.words === null && rewrite.lateWords === null))}`,
   ];
 }
 
 const ANSWER_KINDS = { answered: "答えた", not_found: "見つかりませんでした", missing_citation: "根拠なしで失敗", failed: "失敗", waiting: "まだ" };
 
 function answerSection(reviews) {
-  const isAbsent = ({ question }) => question.kind === "absent";
-  const groups = [["文書にある", reviews.filter((review) => !isAbsent(review))], ["文書に無い", reviews.filter(isAbsent)]];
-  const [[, answerable], [, absent]] = groups;
+  const answerable = reviews.filter((review) => !isAbsent(review));
+  const absent = reviews.filter(isAbsent);
+  const isKind = (kind) => ({ answer }) => answer.kind === kind;
+  const cells = (group) => Object.keys(ANSWER_KINDS).map((kind) => count(group, isKind(kind)));
   return [
     "## 答え",
     "",
-    row(["質問", ...Object.values(ANSWER_KINDS)]),
-    row(["---", ...Object.values(ANSWER_KINDS).map(() => "---")]),
-    ...groups.map(([label, group]) => row([label, ...Object.keys(ANSWER_KINDS).map((kind) => count(group, ({ answer }) => answer.kind === kind))])),
+    ...table(["質問", ...Object.values(ANSWER_KINDS)], [["文書にある", ...cells(answerable)], ["文書に無い", ...cells(absent)]]),
     "",
+    `- 文書に無い質問で「見つかりませんでした」: ${count(absent, isKind("not_found"))}／${absent.length}（合格は全部）。ならなかった質問: ${idsOf(absent.filter(({ answer }) => answer.kind !== "not_found" && answer.kind !== "waiting"))}`,
     `- 正しいページを引用した答え: ${count(answerable, ({ citesEvidence }) => citesEvidence)}問`,
-    `- 文書に無いのに答えた質問: ${idsOf(absent.filter(({ answer }) => answer.kind === "answered"))}`,
-    `- 正しいページを渡したのに「見つかりませんでした」になった質問: ${idsOf(answerable.filter(({ found, answer }) => found.passed && answer.kind === "not_found"))}`,
+    `- 正しいページを渡したのに「見つかりませんでした」になった質問: ${idsOf(answerable.filter(({ found, answer }) => found?.passed === true && answer.kind === "not_found"))}`,
+    `- 合うページが1つも無く、AI に聞かずに「見つかりませんでした」にした質問: ${idsOf(reviews.filter(({ answer }) => answer.isWithoutPages === true))}`,
     `- 根拠が原文に無く、落とした文: ${reviews.reduce((total, { answer }) => total + answer.dropped.length, 0)}文`,
   ];
 }
 
-function timeRow(label, times, limit) {
-  if (times === null) return row([label, 0, "—", "—", "—"]);
-  return row([label, times.count, seconds(times.median), seconds(times.max), limit === null ? "—" : `${times.over(limit)}回（${limit / 1_000}秒）`]);
+function timeRow(label, values, limitMs) {
+  if (values.length === 0) return [label, 0, "—", "—", "—"];
+  const sorted = values.toSorted((left, right) => left - right);
+  const median = (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2;
+  return [label, sorted.length, seconds(median), seconds(sorted.at(-1)), limitMs === null ? "—" : `${count(sorted, (value) => value > limitMs)}回（${limitMs / 1_000}秒）`];
 }
 
-function timeSection(trial, ledger) {
-  const elapsed = (key) => ledger.resultOf(key)?.elapsedMs;
-  const measured = (keys) => timesOf(keys.map(elapsed).filter((value) => value !== undefined));
-  const both = trial.questions.map((question) => elapsed(rewriteKey(question)) + elapsed(answerKey(question))).filter((value) => !Number.isNaN(value));
+const isMeasured = (result) => result?.elapsedMs !== undefined;
+
+function timeSection({ rewrites, answers, scans }, losses) {
+  const measured = (results) => results.filter(isMeasured).map(({ elapsedMs }) => elapsedMs);
+  const both = rewrites.flatMap((rewrite, index) => (isMeasured(rewrite) && isMeasured(answers[index]) ? [rewrite.elapsedMs + answers[index].elapsedMs] : []));
   return [
     "## かかった時間",
     "",
-    row(["呼び出し", "回", "中央値", "最大", "目安を超えた数"]),
-    row(["---", "---", "---", "---", "---"]),
-    timeRow("言い換え", measured(trial.questions.map(rewriteKey)), REWRITE_LIMIT_MS),
-    timeRow("答え", measured(trial.questions.map(answerKey)), null),
-    timeRow("言い換えと答えの合計", timesOf(both), QUESTION_LIMIT_MS),
-    timeRow("スキャン（3ページずつ）", measured(trial.scanGroups.map(({ key }) => key)), null),
+    ...table(["呼び出し", "回", "中央値", "最大", "目安を超えた数"], [
+      timeRow("言い換え", measured(rewrites), REWRITE_LIMIT_MS),
+      timeRow("答え", measured(answers), null),
+      timeRow("言い換えと答えの合計", both, QUESTION_LIMIT_MS),
+      timeRow(`スキャン（${SCANS_PER_CALL}ページずつ）`, measured(scans), SCAN_LIMIT_MS),
+    ]),
+    "",
+    `- 結果が分からなかった呼び出し（上の表に入らない）: ${tally(losses.map(({ reason }) => reason))}`,
   ];
 }
 
 function scanSection(readings) {
   const checked = readings.filter(({ status }) => status === "checked");
   const read = readings.filter(({ text }) => text !== undefined);
-  const sum = (items, key) => items.reduce((total, item) => total + item[key], 0);
   const mistakes = sum(checked, "mistakes");
   const characters = sum(checked, "characters");
   return [
@@ -126,44 +151,54 @@ function scanSection(readings) {
     "",
     `- 読み取れたページ: ${read.length}／${readings.length}（失敗${count(readings, ({ status }) => status === "failed")}、まだ${count(readings, ({ status }) => status === "waiting")}）`,
     `- 正しい文字と比べたページ: ${checked.length}`,
-    `- 読み間違い: ${checked.length === 0 ? "まだ比べていない" : `${mistakes}文字／${characters}文字（${characters === 0 ? "—" : `${(mistakes / characters * 100).toFixed(2)}%`}）`}`,
+    `- 読み間違い: ${checked.length === 0 ? "まだ比べていない" : `${mistakes}文字／${characters}文字（${(mistakes / characters * 100).toFixed(2)}%）`}`,
     `- 「〓」にした文字: ${sum(read, "unreadable")}`,
   ];
 }
 
-function costSection(trial, ledger) {
-  const settled = (keys) => keys.map((key) => ledger.resultOf(key)).filter((result) => result?.costMicros !== undefined);
-  const groups = [["言い換え", trial.questions.map(rewriteKey)], ["答え", trial.questions.map(answerKey)], ["スキャン", trial.scanGroups.map(({ key }) => key)]];
-  const total = (results, key) => results.reduce((sum, result) => sum + (result[key] ?? 0), 0);
-  const rows = groups.map(([label, keys]) => {
-    const results = settled(keys);
-    return row([label, results.length, total(results, "inputTokens"), total(results, "outputTokens"), yen(total(results, "costMicros"))]);
-  });
+function costSection({ rewrites, answers, scans }, spentMicros) {
+  const present = (results) => results.filter((result) => result !== null);
+  const all = present([...rewrites, ...answers, ...scans]);
+  const costRow = (label, results) => [label, results.length, sum(results, "inputTokens"), sum(results, "outputTokens"), formatYen(sum(results, "costMicros"))];
   return [
     "## 費用",
     "",
-    row(["呼び出し", "回", "入力トークン", "出力トークン", "額"]),
-    row(["---", "---", "---", "---", "---"]),
-    ...rows,
+    ...table(["呼び出し", "回", "入力トークン", "出力トークン", "額"], [
+      costRow("言い換え", present(rewrites)), costRow("答え", present(answers)), costRow("スキャン", present(scans)),
+      ["結果が分からなかった分と、中身を変える前の分", "—", "—", "—", formatYen(spentMicros - sum(all, "costMicros"))],
+      ["**合計**", "—", "—", "—", `**${formatYen(spentMicros)}**（上限${BUDGET_JPY}円）`],
+    ]),
     "",
-    `- 使った額: ${yen(ledger.spentMicros())}（上限${BUDGET_JPY}円。結果が分からない呼び出しは、上限の額で数えている）`,
-    `- 使用量が返らず、上限の額で数えた呼び出し: ${count(settled(groups.flatMap(([, keys]) => keys)), ({ inputTokens }) => inputTokens === undefined)}回`,
-    `- 結果が分からないままの呼び出し: ${ledger.pendingKeys().length}回`,
+    `- 使用量が返らず、上限の額で数えた呼び出し: ${count(all, ({ costMicros, inputTokens }) => costMicros !== undefined && inputTokens === undefined)}回`,
+    `- 失敗した呼び出しの理由: ${tally(all.filter(({ outcome }) => outcome !== "succeeded").map(({ reason }) => reason))}`,
   ];
 }
 
 function inputSection(trial) {
-  const bytes = trial.pages.reduce((total, { text }) => total + utf8Bytes(text), 0);
+  const isSmall = utf8Bytes(renderPages(trial.pages)) <= WHOLE_GARDEN_MAX_BYTES;
+  const odds = Math.round(PASSED_PAGES / trial.pages.length * 100);
   return [
     "## 試した文書",
     "",
-    `- 文書${trial.documentCount}つ、${trial.pages.length}ページ（長いページは約1,000文字ごとに分けた数）、${trial.pages.reduce((total, { text }) => total + text.length, 0)}文字`,
-    `- 本番での渡し方: ${bytes <= WHOLE_GARDEN_MAX_BYTES ? "全部渡す量に収まる。この試しでは、探し方を見るために10ページだけ渡した" : "探して10ページ渡す"}`,
-    ...(trial.pages.length < PASSED_PAGES * 3 ? [`- **ページが少ないので、当たりやすく出る。** でたらめに${PASSED_PAGES}ページ選んでも${Math.round(PASSED_PAGES / trial.pages.length * 100)}%は当たる`] : []),
+    `- 文書${trial.documentCount}つ、${trial.pages.length}ページ（長いページは約${PAGE_CHARS}文字ごとに分けた数）、${trial.pages.reduce((total, { text }) => total + text.length, 0)}文字`,
+    `- 本番での渡し方: ${isSmall ? `全部渡す量に収まる。この試しでは、探し方を見るために最大${PASSED_PAGES}ページだけ渡した` : `探して最大${PASSED_PAGES}ページ渡す`}`,
+    ...(trial.pages.length < FEWEST_TELLING_PAGES ? [`- **ページが少ないので、当たりやすく出る。** でたらめに${PASSED_PAGES}ページ選んでも${odds}%は当たる`] : []),
   ];
 }
 
+function progressNote(trial, ledger) {
+  const { rewrites, answers, scanGroups } = remainingCalls(trial, ledger);
+  if (rewrites.length + answers.length + scanGroups.length === 0) return [];
+  return [`**途中の結果。** 残りは、言い換え${rewrites.length}回、答え${answers.length}回、スキャン${scanGroups.length}回。`, ""];
+}
+
 export function renderSummary({ trial, ledger, reviews, readings, isFake }) {
+  const results = {
+    rewrites: trial.questions.map((question) => ledger.resultOf(rewriteCall(question).key)),
+    answers: reviews.map(({ question, rewrite }) => (rewrite === null ? null : ledger.resultOf(answerCall(question, passedPages(trial, question, rewrite)).key))),
+    scans: trial.scanGroups.map((group) => ledger.resultOf(scanCall(group).key)),
+  };
+  const sections = [inputSection(trial), searchSection(reviews), answerSection(reviews), timeSection(results, ledger.losses()), scanSection(readings), costSection(results, ledger.spentMicros())];
   return [
     `# 園マニュアルAI の試しの結果${isFake ? "（偽の AI）" : ""}`,
     "",
@@ -171,7 +206,8 @@ export function renderSummary({ trial, ledger, reviews, readings, isFake }) {
       ? "**偽の応答で道具の動きを確かめたもの。見つかる割合・答え・時間・費用は、本物の AI の結果ではない。**"
       : "文書・質問・答えの本文は、この表に入れていない。",
     "",
-    ...[inputSection(trial), searchSection(reviews), answerSection(reviews), timeSection(trial, ledger), scanSection(readings), costSection(trial, ledger)].flatMap((section) => [...section, ""]),
+    ...progressNote(trial, ledger),
+    ...sections.flatMap((section) => [...section, ""]),
   ].join("\n");
 }
 
@@ -179,12 +215,21 @@ const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&
 const escapeHtml = (text) => String(text).replaceAll(/[&<>"']/gu, (character) => ESCAPES[character]);
 
 const REVIEW_STYLE = "body{font-family:sans-serif;line-height:1.7;max-width:64rem;margin:2rem auto;padding:0 1rem}article{border-top:1px solid #999;padding:1rem 0}blockquote{margin:.2rem 0 .8rem;padding-left:.8rem;border-left:3px solid #999;color:#444}.scan{display:grid;grid-template-columns:1fr 1fr;gap:1rem}img{max-width:100%;border:1px solid #999}pre{white-space:pre-wrap;font:inherit;margin:0}";
+const PASSED_LABELS = new Map([[true, "渡した"], [false, "渡せていない"], [undefined, "まだ"]]);
 
-function reviewArticle({ question, words, answer, found }) {
-  const sentences = answer.sentences.map(({ text, quote, source }) => `<p>${escapeHtml(text)}</p><blockquote>${escapeHtml(quote)}<br>${escapeHtml(source.document)} ${source.page}ページ</blockquote>`);
-  const dropped = answer.dropped.map(({ text }) => `<li>${escapeHtml(text)}</li>`);
-  const search = question.kind === "absent" ? "" : `<p>正しいページ: ${found.passed ? "渡した" : "渡せていない"}</p>`;
-  return `<article><h2>${question.id} ${escapeHtml(question.question)}</h2><p>${KINDS[question.kind]}・${ANSWER_KINDS[answer.kind]}</p>${sentences.join("")}${dropped.length > 0 ? `<p>根拠が原文に無く、落とした文</p><ul>${dropped.join("")}</ul>` : ""}${search}<p>言い換え: ${words === null ? "なし" : escapeHtml(words.join("、"))}</p></article>`;
+const sentenceHtml = ({ text, quote }, place) => `<p>${escapeHtml(text)}</p><blockquote>${escapeHtml(quote)}<br>${escapeHtml(place)}</blockquote>`;
+
+function reviewArticle({ question, rewrite, answer, found }) {
+  const sentences = answer.sentences.map((sentence) => sentenceHtml(sentence, `${sentence.source.document} ${sentence.source.page}ページ`));
+  const dropped = answer.dropped.map((sentence) => sentenceHtml(sentence, "この抜き書きが、示されたページの原文に無い"));
+  const words = rewrite?.words ?? rewrite?.lateWords ?? null;
+  return [
+    `<article><h2>${question.id} ${escapeHtml(question.question)}</h2><p>${KINDS[question.kind]}・${ANSWER_KINDS[answer.kind]}</p>`,
+    ...sentences,
+    ...(dropped.length > 0 ? ["<h3>落とした文</h3>", ...dropped] : []),
+    ...(question.kind === "absent" ? [] : [`<p>正しいページ: ${PASSED_LABELS.get(found?.passed)}</p>`]),
+    `<p>言い換え: ${words === null ? "なし" : escapeHtml(words.join("、"))}</p></article>`,
+  ].join("");
 }
 
 const scanArticle = ({ scan, text }) => `<article><h2>${escapeHtml(scan.name)}</h2><div class="scan"><img alt="スキャンした紙" src="data:image/png;base64,${scan.pngBase64}"><pre>${text === undefined ? "読み取れていない" : escapeHtml(text)}</pre></div></article>`;

@@ -6,75 +6,87 @@ import { test } from "node:test";
 
 import fc from "fast-check";
 
-import { CallLedger } from "../scripts/core6-eval/manual-trial/ledger.mjs";
-import { runTrial } from "../scripts/core6-eval/manual-trial/run.mjs";
+import { openLedger } from "../scripts/core6-eval/manual-trial/ledger.mjs";
+import { remainingCalls, runTrial } from "../scripts/core6-eval/manual-trial/run.mjs";
 import { TrialStop } from "../scripts/core6-eval/manual-trial/trial-error.mjs";
 import { rankPages, searchTerms, splitPages, withoutSpaces } from "../scripts/core6-eval/manual-trial/search.mjs";
+import { claudeMaxTokens } from "../apps/api/dist/domain/ai/claude-models.js";
 import { costMicros } from "../scripts/core6-eval/manual-trial/claude.mjs";
 import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 
 const JPY_PER_USD = 150;
-const LARGEST_OUTPUT = 4_396;
-const TRIAL = {
-  pages: splitPages("園", "発熱の対応\f与薬の手順"),
-  questions: [{ id: "q01", kind: "written", question: "発熱", evidence: [] }, { id: "q02", kind: "absent", question: "与薬", evidence: [] }],
-  scanGroups: [],
-};
-const KEYS = ["rewrite:q01", "rewrite:q02", "answer:q01", "answer:q02"];
+const questionsAbout = (first) => [{ id: "q01", kind: "written", question: first, evidence: [] }, { id: "q02", kind: "absent", question: "与薬", evidence: [] }];
+const TRIALS = ["発熱", "発熱の対応"].map((first) => ({ pages: splitPages("園", "発熱の対応\f与薬の手順"), questions: questionsAbout(first), scanGroups: [] }));
 
 class Crash extends Error {}
 
-const usageOf = (share) => ({ inputTokens: 100, outputTokens: Math.round(LARGEST_OUTPUT * share), regionalRate: false });
+const unknown = (errorCode) => ({ kind: "acceptance_unknown", errorCode });
+const rejected = (errorCode) => ({ kind: "permanent_failure", errorCode, uncharged: "provider_rejected_request" });
 const EVENTS = {
-  succeeded: (usage) => ({ charged: usage, result: { kind: "succeeded", output: '{"words":["検温"]}', delivery: "complete", usage } }),
-  withoutUsage: (usage) => ({ charged: usage, result: { kind: "succeeded", output: "{}", delivery: "complete" } }),
-  refused: (usage) => ({ charged: usage, result: { kind: "refused", refusalCode: "provider_refusal", usage } }),
-  rejected: () => ({ charged: null, result: { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" } }),
-  lostAfterCharge: (usage) => ({ charged: usage, result: { kind: "acceptance_unknown", errorCode: "provider_timeout" } }),
-  crashBeforeSend: () => ({ charged: null, result: null }),
-  crashAfterCharge: (usage) => ({ charged: usage, result: null }),
+  succeeded: { isCharged: true, isFinal: true, reply: (usage) => ({ kind: "succeeded", output: '{"words":["検温"]}', delivery: "complete", usage }) },
+  withoutUsage: { isCharged: true, isFinal: true, reply: () => ({ kind: "succeeded", output: "{}", delivery: "complete" }) },
+  refused: { isCharged: true, isFinal: true, reply: (usage) => ({ kind: "refused", refusalCode: "provider_refusal", usage }) },
+  busy: { isCharged: false, isFinal: false, reply: () => rejected("quota_exhausted") },
+  badRequest: { isCharged: false, isFinal: false, reply: () => rejected("invalid_request") },
+  timeoutAfterCharge: { isCharged: true, isFinal: false, isUnknown: true, reply: () => unknown("provider_timeout") },
+  crashBeforeSend: { isCharged: false, isFinal: false, isUnknown: true, reply: () => { throw new Crash(); } },
+  crashAfterCharge: { isCharged: true, isFinal: false, isUnknown: true, reply: () => { throw new Crash(); } },
 };
 const event = fc.record({ name: fc.constantFrom(...Object.keys(EVENTS)), share: fc.double({ min: 0, max: 1, noNaN: true }) });
-const restart = fc.record({ decision: fc.constantFrom("retried", "skipped"), torn: fc.constantFrom("", "{", '{"type":"settled","key":"rewrite:q01"') });
+const execution = fc.record({
+  trial: fc.constantFrom(...TRIALS), decision: fc.constantFrom("retried", "skipped"), torn: fc.constantFrom("", "{", '{"type":"settled","key":"rewrite:q01"'),
+});
 
-test("どこで落ちても、予算を超えて使わず、済んだ呼び出しと迷っている呼び出しを勝手に呼び直さない", async () => {
+async function endOf(running) {
+  try {
+    await running;
+    return "finished";
+  } catch (error) {
+    if (error instanceof Crash || error instanceof TrialStop) return "stopped";
+    throw error;
+  }
+}
+
+function claudeThatFails(events, budgetMicros) {
+  const upcoming = [...events];
+  const settled = new Set();
+  const undecided = new Set();
+  let charged = 0;
+  const caller = async ({ key, request }) => {
+    assert.equal(settled.has(key), false, `済んだ ${key} をもう一度呼んだ`);
+    assert.equal(undecided.size, 0, "迷っている呼び出しがあるのに先へ進んだ");
+    const { name, share } = upcoming.shift() ?? { name: "succeeded", share: 0 };
+    const { isCharged, isFinal, isUnknown, reply } = EVENTS[name];
+    const usage = { inputTokens: 100, outputTokens: Math.round(claudeMaxTokens(request.maxOutputTokens) * share), regionalRate: false };
+    if (isCharged) charged += costMicros(JPY_PER_USD, usage);
+    assert.ok(charged <= budgetMicros, `${charged} が予算 ${budgetMicros} を超えた`);
+    if (isUnknown) undecided.add(key);
+    if (isFinal) settled.add(key);
+    return { result: reply(usage), elapsedMs: 1 };
+  };
+  return { caller, settled, undecided, charged: () => charged };
+}
+
+test("どこで落ちても、途中で質問を変えても、予算を超えて使わず、済んだ呼び出しと迷っている呼び出しを勝手に呼び直さない", async () => {
   await fc.assert(fc.asyncProperty(
-    fc.array(event, { maxLength: 24 }), fc.array(restart, { minLength: 1, maxLength: 12 }), fc.integer({ min: 0, max: 3_000_000 }),
-    async (events, restarts, budgetMicros) => {
+    fc.array(event, { maxLength: 24 }), fc.array(execution, { minLength: 1, maxLength: 12 }), fc.integer({ min: 0, max: 3_000_000 }),
+    async (events, executions, budgetMicros) => {
       const directory = mkdtempSync(path.join(os.tmpdir(), "manual-trial-fuzz-"));
       const file = path.join(directory, "ledger.jsonl");
-      const upcoming = [...events];
-      const settled = new Set();
-      const undecided = new Set();
-      let charged = 0;
-      const caller = async (key) => {
-        assert.equal(settled.has(key), false, `済んだ ${key} をもう一度呼んだ`);
-        assert.equal(undecided.has(key), false, `迷っている ${key} を勝手に呼び直した`);
-        const { name, share } = upcoming.shift() ?? { name: "succeeded", share: 0 };
-        const { charged: usage, result } = EVENTS[name](usageOf(share));
-        if (usage !== null) charged += costMicros(JPY_PER_USD, usage);
-        assert.ok(charged <= budgetMicros, `${charged} が予算 ${budgetMicros} を超えた`);
-        if (result === null || result.kind === "acceptance_unknown") undecided.add(key);
-        else if (name !== "rejected") settled.add(key);
-        if (result === null) throw new Crash();
-        return { result, elapsedMs: 1 };
-      };
+      const claude = claudeThatFails(events, budgetMicros);
       try {
-        for (const { decision, torn } of restarts) {
-          const ledger = new CallLedger({ file, budgetMicros });
-          ledger.open("a");
-          assert.ok(ledger.spentMicros() >= charged, "台帳の額が、実際にかかった額より少ない");
-          assert.deepEqual(new Set(ledger.pendingKeys()), undecided);
-          for (const key of settled) assert.notEqual(ledger.resultOf(key), null, `${key} の結果を失った`);
-          await assert.rejects(async () => {
-            await runTrial(TRIAL, { ledger, caller, jpyPerUsd: JPY_PER_USD, onProgress: () => {} });
-            assert.deepEqual(KEYS.filter((key) => ledger.resultOf(key) === null), []);
-            throw new Crash();
-          }, (error) => error instanceof Crash || error instanceof TrialStop);
-          ledger.decidePending(decision);
-          if (decision === "skipped") for (const key of undecided) settled.add(key);
-          undecided.clear();
-          assert.ok(ledger.spentMicros() >= charged && ledger.spentMicros() <= budgetMicros);
+        for (const { trial, decision, torn } of executions) {
+          const ledger = openLedger({ file, budgetMicros });
+          assert.ok(ledger.spentMicros() >= claude.charged(), "台帳の額が、実際にかかった額より少ない");
+          assert.deepEqual(new Set(ledger.unresolvedKeys()), claude.undecided);
+          for (const key of claude.settled) assert.notEqual(ledger.resultOf(key), null, `${key} の結果を失った`);
+          const end = await endOf(runTrial(trial, { ledger, caller: claude.caller, jpyPerUsd: JPY_PER_USD, onProgress: () => {} }));
+          const { rewrites, answers } = remainingCalls(trial, ledger);
+          assert.equal(end === "finished", rewrites.length + answers.length === 0);
+          ledger.decideUnresolved(decision);
+          if (decision === "skipped") for (const key of claude.undecided) claude.settled.add(key);
+          claude.undecided.clear();
+          assert.ok(ledger.spentMicros() >= claude.charged() && ledger.spentMicros() <= budgetMicros);
           appendFileSync(file, torn);
         }
       } finally {

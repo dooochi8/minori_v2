@@ -1,15 +1,18 @@
 import { ProviderApiKey } from "../../../apps/api/dist/domain/ai-keys/encryption.js";
 import { claudeMaxTokens, claudeMeteredCost } from "../../../apps/api/dist/domain/ai/claude-models.js";
 import { createClaudeTextAdapter } from "../../../apps/api/dist/domain/ai/provider-adapter.js";
+import { JPY_MICROS_PER_YEN } from "../../../packages/contracts/dist/index.js";
 import { utf8Bytes } from "./search.mjs";
 
 export const MODEL = "claude-haiku-5-5";
 const HIGHER_RATE_INPUT_TOKENS = 100_000;
-const TIMEOUT_MS = 100_000;
+const TIMEOUT_MS = 300_000;
 const REQUEST_OVERHEAD_TOKENS = 4_096;
 const IMAGE_PATCH_PIXELS = 28;
 
 export const imageTokens = ({ width, height }) => Math.ceil(width / IMAGE_PATCH_PIXELS) * Math.ceil(height / IMAGE_PATCH_PIXELS);
+
+export const formatYen = (micros) => `${(micros / JPY_MICROS_PER_YEN).toFixed(2)}円`;
 
 export function costMicros(jpyPerUsd, usage) {
   return claudeMeteredCost(MODEL, { version: "manual-trial", jpyPerUsd }, usage).jpyCostMicros;
@@ -42,13 +45,13 @@ export function outcomeOf(result) {
 
 export function createClaudeCaller({ apiKey, sendFor }) {
   const key = new ProviderApiKey(apiKey);
-  return async (callKey, { input, images, outputSchema, maxOutputTokens }) => {
-    const send = sendFor(callKey);
+  return async ({ name, request: { input, images, outputSchema, maxOutputTokens } }) => {
+    const send = sendFor(name);
     const adapter = createClaudeTextAdapter({
       apiKey: key, modelId: MODEL, timeoutMs: TIMEOUT_MS, fetch: images.length === 0 ? send : sendWithImages(send, images),
     });
     const startedAt = performance.now();
-    const result = await adapter.execute({ runId: callKey, attemptNumber: 1, input, maxOutputTokens, outputSchema });
+    const result = await adapter.execute({ runId: name, attemptNumber: 1, input, maxOutputTokens, outputSchema });
     return { result, elapsedMs: Math.round(performance.now() - startedAt) };
   };
 }

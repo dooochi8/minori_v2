@@ -7,7 +7,7 @@ const QUESTION_TERMS = 30;
 const REWRITE_TERMS = 40;
 const SATURATION = 1.2;
 const LENGTH_WEIGHT = 0.75;
-const WORD_RUN = /[\p{L}\p{N}ー]+/gu;
+const WORD_RUN = /[\p{L}\p{N}]+/gu;
 const CONTENT_CHARACTER = /[\p{Script=Han}\p{Script=Katakana}a-z0-9]/u;
 
 export const normalizeText = (text) => text.normalize("NFKC").replaceAll(/\r\n?/gu, "\n");
