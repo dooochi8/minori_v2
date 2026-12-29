@@ -13,14 +13,23 @@ function pose(icon) {
   return icon.querySelectorAll("[transform],[opacity]").map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
 }
 
-export function movedFrames(icon, act) {
-  const rest = pose(icon);
-  act();
+function watchedPoses(icon) {
   const startedAt = performance.now();
   return Array.from({ length: WATCHED_FRAMES }, (_, index) => {
     runFrame(startedAt + (index + 1) * FRAME_MS);
     return pose(icon);
-  }).filter((shown) => shown !== rest).length;
+  });
+}
+
+export function movedFrames(icon, act) {
+  const rest = pose(icon);
+  act();
+  return watchedPoses(icon).filter((shown) => shown !== rest).length;
+}
+
+export function movedFramesSinceShown(icon) {
+  const poses = watchedPoses(icon);
+  return poses.filter((shown) => shown !== poses.at(-1)).length;
 }
 
 export function send(button, type, detail) {

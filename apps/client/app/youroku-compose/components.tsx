@@ -285,7 +285,7 @@ export function YourokuComposeForm({
         ) : null}
 
         <div className="compose-layout__result" data-busy={generation.busy || undefined}>
-          {generation.generating ? <GenerationProgress label="下書きを作っています" /> : null}
+          {generation.generating ? <GenerationProgress icon="write" label="下書きを作っています" /> : null}
           {result.kind !== "idle" && result.kind !== "completed" ? (
             <p className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
           ) : null}

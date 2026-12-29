@@ -1,5 +1,6 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 import { holdAcceptance } from "./support/held-acceptance.mjs";
+import { countJellyPlays } from "./support/jelly.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
@@ -8,12 +9,14 @@ export const screens = ["geki", "seisaku", "youroku", "nurie", "illust"];
 const TEXT_LABEL = "下書きを作っています";
 const IMAGE_LABEL = "画像を作っています";
 
+const REPLAY_WATCH_MS = 5_600;
+
 const SCREENS = [
-  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
+  { screen: "geki", path: "/ai/geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", label: TEXT_LABEL, reducedMotion: "no-preference", watchIcon: true },
   { screen: "seisaku", path: "/ai/seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
   { screen: "youroku", path: "/ai/youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
-  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: IMAGE_LABEL, image: true, reducedMotion: "no-preference" },
-  { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, image: true, reducedMotion: "reduce" },
+  { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: IMAGE_LABEL, image: true, reducedMotion: "no-preference", watchIcon: true },
+  { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, image: true, reducedMotion: "reduce", watchIcon: true },
 ];
 
 function trackRequests(page) {
@@ -63,6 +66,12 @@ async function readPlaceholder(page, target, expect) {
   return box;
 }
 
+async function verifyWaitingIcon({ progress, target, expect }) {
+  const watched = await countJellyPlays(progress.locator(".generation-progress__icon .jelly-icon"), REPLAY_WATCH_MS);
+  if (target.reducedMotion === "reduce") expect(watched.movedFrames === 0, `${target.screen}: 視差効果を減らす設定では待っている間も絵を動かさないはず: ${JSON.stringify(watched)}`);
+  else expect(watched.plays >= 2, `${target.screen}: 待っている間、絵がくり返し動くはず: ${JSON.stringify(watched)}`);
+}
+
 async function verifyPlaceholderSwap({ page, target, placeholder, step, expect }) {
   const frame = page.getByRole("region", { name: /の生成結果$/u }).locator(".image-generation-frame");
   const loaded = await frame.locator("img").evaluate(async (image) => {
@@ -106,8 +115,9 @@ export default async function generationProgress({ page, run, step, login, signe
     });
     const placeholder = target.image ? await readPlaceholder(page, target, expect) : null;
     await progress.locator(".generation-progress__elapsed").getByText("1秒", { exact: true }).waitFor({ timeout: 3_000 });
+    if (target.watchIcon) await verifyWaitingIcon({ progress, target, expect });
     const reduced = target.reducedMotion === "reduce";
-    await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 結果の欄の先頭に「${target.label}」と経過秒${target.image ? "と正方形の仮の枠" : ""}${reduced ? "（光なし）" : ""}`, { screen: target.screen });
+    await step(`${reduced ? "reduced-motion の " : ""}${target.screen} › ボタン「${target.button}」→ 結果の欄の先頭に「${target.label}」と経過秒${target.image ? "と正方形の仮の枠" : ""}${reduced ? "（光も絵の動きもなし）" : ""}`, { screen: target.screen });
     expect((await acceptance.release()).status() === 202, `${target.screen}: 生成の受付は202のはず`);
     if (reduced) expect(light.content === "none", `${target.screen}: 視差効果を減らす設定では光を出さず、文字と秒だけにするはず: ${JSON.stringify(light)}`);
     else expect(light.animation === "motion-shimmer", `${target.screen}: 生成中の文字の上を光が流れるはず: ${JSON.stringify(light)}`);

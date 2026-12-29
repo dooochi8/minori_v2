@@ -46,6 +46,66 @@ export async function expectJelly(expect, icon, name, moves, act) {
   return watched;
 }
 
+async function startArrivalWatch(page, selector) {
+  return page.evaluateHandle(({ selector, limitMs, quietMs, restFrames }) => {
+    const poseOf = (element) => [...element.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
+    const watch = { poses: [], appeared: false, done: false, armedAt: null };
+    let appearedAt = null;
+    let rest = 0;
+    const sample = (now) => {
+      const element = document.querySelector(selector);
+      if (element !== null) {
+        appearedAt ??= now;
+        watch.appeared = true;
+        const pose = poseOf(element);
+        rest = pose === watch.poses.at(-1) ? rest + 1 : 0;
+        watch.poses.push(pose);
+      }
+      const settled = appearedAt !== null && now - appearedAt >= quietMs && rest >= restFrames;
+      const overLimit = watch.armedAt !== null && now - watch.armedAt >= limitMs;
+      if (settled || overLimit) watch.done = true;
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    return watch;
+  }, { selector, ...WATCH });
+}
+
+export async function expectJellyArrival(expect, page, selector, name, moves, act) {
+  const watch = await startArrivalWatch(page, selector);
+  try {
+    await runAndArm(watch, act);
+    await page.waitForFunction((state) => state.done, watch);
+    const watched = await watch.evaluate(({ poses, appeared }) => ({ appeared, movedFrames: poses.filter((pose) => pose !== poses.at(-1)).length }));
+    const kept = watched.appeared && (moves ? watched.movedFrames >= 5 : watched.movedFrames === 0);
+    expect(kept, `${name}: 絵は出たときに${moves ? "一度動いて止まる" : "動かない"}はず: ${JSON.stringify(watched)}`);
+    return watched;
+  } finally {
+    await watch.dispose();
+  }
+}
+
+export async function countJellyPlays(icon, watchMs) {
+  return icon.evaluate((element, durationMs) => new Promise((resolve) => {
+    const pose = () => [...element.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
+    const poses = [];
+    let start = null;
+    const sample = (now) => {
+      start ??= now;
+      poses.push(pose());
+      if (now - start < durationMs) return requestAnimationFrame(sample);
+      const counts = new Map();
+      for (const shown of poses) counts.set(shown, (counts.get(shown) ?? 0) + 1);
+      const [atRest] = [...counts].reduce((most, entry) => (entry[1] > most[1] ? entry : most));
+      return resolve({
+        plays: poses.filter((shown, index) => index > 0 && shown !== atRest && poses[index - 1] === atRest).length,
+        movedFrames: poses.filter((shown) => shown !== atRest).length,
+      });
+    };
+    requestAnimationFrame(sample);
+  }), watchMs);
+}
+
 export async function mousePress(page, button) {
   await button.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
   const box = await button.boundingBox();

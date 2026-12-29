@@ -17,7 +17,7 @@ export function ImageGenerationResultPanel({ featureId, generation }: {
   return (
     <div className="compose-layout__result image-generation-panel" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
       {generation.generating ? <>
-        <GenerationProgress label="画像を作っています" />
+        <GenerationProgress icon="draw" label="画像を作っています" />
         <ImageGenerationPlaceholder />
       </> : null}
       {state.kind === "submitting" ? <AiResultMessage title={copy.submittingTitle}>送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}

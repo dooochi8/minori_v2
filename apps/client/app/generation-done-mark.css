@@ -1,9 +1,8 @@
 .generation-done-mark {
   display: inline-block;
-  width: 0.875em;
-  height: 0.875em;
+  width: 1em;
+  height: 1em;
   margin-inline-start: 0.4em;
-  vertical-align: -0.0625em;
+  vertical-align: -0.125em;
   color: var(--app-success-ink);
-  stroke-width: 1.6;
 }

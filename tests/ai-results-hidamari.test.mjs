@@ -54,7 +54,7 @@ test("状態のチップは文言を変えず、処理中だけを動く印（bu
 
 test("状態の表示は空・失敗・完了に飾りのアイコンを付け、読み込み中は読み上げない骨組みを出し、失敗だけを alert で読む", () => {
   const empty = render(createElement(AiResultMessage, { title: "まだ共有はありません", tone: "empty" }));
-  assert.match(empty, /data-tone="empty"><span class="ai-results-message__icon" aria-hidden="true"><svg[^>]*data-icon="inbox"/u);
+  assert.match(empty, /data-tone="empty"><span class="ai-results-message__icon" aria-hidden="true"><span[^>]*class="jelly-icon jelly-icon--ink"/u);
   assert.match(empty, /<div role="status"><h2>まだ共有はありません<\/h2><\/div>/u);
 
   const failed = render(createElement(AiResultMessage, { title: "AI結果に接続できません", tone: "error" }, "接続を確認してください。"));

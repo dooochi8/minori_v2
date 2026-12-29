@@ -8,7 +8,7 @@ import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { BrandLink } from "../brand-mark";
-import { CheckMark } from "../check-mark";
+import { JellyArrival } from "../jelly-arrival";
 
 const VERIFICATION_RESPONSE_LIMITS = {
   maxBytes: 32 * 1024,
@@ -78,7 +78,7 @@ export default function VerifyEmail() {
           </p>
         ) : state.kind === "verified" ? (
           <div className="verification-result" role="status">
-            <span><CheckMark className="verification-result__check" drawn /></span>
+            <span className="verification-result__check" aria-hidden="true"><JellyArrival icon="done" size="3.5rem" /></span>
             <h2>確認が完了しました</h2>
             <p>メールアドレスを確認しました。ログインしてminoriを始められます。</p>
             <a className="primary-link" href={state.continueTo === "/" ? "/login" : state.continueTo}>

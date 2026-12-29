@@ -14,6 +14,7 @@ import type {
 import { aiRunPhase, formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
 import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
+import { JellyArrival } from "../jelly-arrival";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
 import { ArrivingItem, ArrivingList } from "../arriving-rows";
@@ -46,12 +47,12 @@ function RefreshRunButton({ action }: { readonly action: AiRunRefreshAction }) {
 
 export type AiResultMessageTone = "neutral" | "empty" | "loading" | "error" | "success";
 
-const MESSAGE_ICONS: Readonly<Record<AiResultMessageTone, "inbox" | "alert" | "check" | null>> = {
+const MESSAGE_ICONS: Readonly<Record<AiResultMessageTone, ReactNode>> = {
   neutral: null,
   loading: null,
-  empty: "inbox",
-  error: "alert",
-  success: "check",
+  empty: <JellyArrival icon="empty" size="2rem" />,
+  error: <LineIcon name="alert" />,
+  success: <LineIcon name="check" />,
 };
 
 const LOADING_ROWS = ["first", "second", "third"] as const;
@@ -86,7 +87,7 @@ export function AiResultMessage({
   const icon = MESSAGE_ICONS[tone];
   return (
     <section className="state-panel ai-results-message" data-tone={tone}>
-      {icon === null ? null : <span className="ai-results-message__icon" aria-hidden="true"><LineIcon name={icon} /></span>}
+      {icon === null ? null : <span className="ai-results-message__icon" aria-hidden="true">{icon}</span>}
       <div role={tone === "error" ? "alert" : "status"}>
         <h2>{title}</h2>
         {children ? <div className="ai-results-message__body">{children}</div> : null}

@@ -18,7 +18,7 @@ export function JellyDoneMark({ icon, done }: { readonly icon: DoneIconName; rea
   const Icon = DONE_ICONS[icon];
   return (
     <span className="jelly-done-mark" data-done={done || undefined} aria-hidden="true">
-      {done && reduceMotion ? <CheckMark className="jelly-done-mark__check check-mark--still-when-reduced" drawn /> : <Icon {...JELLY_ICON_PROPS} ref={handle} trigger="manual" />}
+      {done && reduceMotion ? <CheckMark className="jelly-done-mark__check" /> : <Icon {...JELLY_ICON_PROPS} ref={handle} trigger="manual" />}
     </span>
   );
 }

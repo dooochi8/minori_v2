@@ -59,8 +59,8 @@ test("視差効果を減らす設定では、動かさずに静止したチェ�
   window.matchMedia = (query) => ({ ...matchMedia(query), matches: true });
   t.after(() => { window.matchMedia = matchMedia; });
   const view = await mount(t);
-  assert.equal(view.done().querySelector("[data-drawn]"), null);
+  assert.equal(view.done().querySelector(".check-mark"), null);
   await view.show(true);
-  assert.notEqual(view.done().querySelector("[data-drawn]"), null);
+  assert.notEqual(view.done().querySelector(".check-mark"), null);
   assert.equal(view.done().querySelector(".jelly-icon"), null);
 });

@@ -77,18 +77,20 @@
 | 画像の作成 | 準備中のお知らせのボタン | `image-generation/styles.css` `.image-availability-notice button` | `--motion-fast` | `--ease-out` | 止める |
 | 画像の作成 | 生成中の正方形の仮の枠の地の色が、完成で画像の面の色へ替わる | `image-generation/styles.css` `.image-generation-frame` | `--motion-base` | `--ease-out` | 遷移なし |
 | 画像の作成 | 完成した画像が仮の枠と同じ位置に薄く出る | `image-generation/styles.css` `.image-generation-frame img` | `--motion-base` | `--ease-out` | 遷移なし |
-| メールの確認・作成画面 | メールの確認と生成が終わった印の線が引かれる。reduce のときは、コピー・保存の印もこの線で出す | `check-mark.css` `.check-mark[data-drawn] .check-mark__stroke` | `--motion-base` の 1/3 と 2/3 | `--ease-out` | 透明度だけ |
 | ログイン | 2段階認証のコードが違うとき入力欄が揺れる | `two-factor/styles.css` `.two-factor-code[data-rejected]` | `--motion-slow` | `--ease-out` | 止める |
 | ログイン | 続けて違うとき、反対向きの揺れで始め直す | `two-factor/styles.css` `.two-factor-code[data-rejected="odd"]` | 上の行と同じ | 上の行と同じ | 止める |
 
-## Jelly の動くアイコン（HIRANO-855 の本人の依頼による例外）
+## Jelly の動くアイコン（HIRANO-855・HIRANO-905 の本人の依頼による例外）
 
-ボタンのアイコンの動きは、本人が選んだ [madeofjelly](https://www.npmjs.com/package/madeofjelly)（MIT、版を固定）をそのまま使う。動きの長さはアイコンごとに決まった 1.2〜1.5秒で、100〜250ms の決まりの外に置く。動くのは絵だけで、ボタンの処理も次の操作も待たせない。色は文字と同じにし、コピーと保存ができた印だけ成功の色にする（塗りのボタンの上では文字の色のまま）。無効なボタンでは動かさず、押して弾む絵はキーボードの操作でも動かさない。音は鳴らさない。ビルドで著作権の表示が消えるため、同じ文を `apps/client/public/licenses/madeofjelly.txt` で配る。
+ボタン・生成待ち・できた印・空の案内・表示テーマの絵の動きは、本人が選んだ [madeofjelly](https://www.npmjs.com/package/madeofjelly)（MIT、版を固定）をそのまま使う。動きの長さはアイコンごとに決まった 1.2〜1.5秒で、100〜250ms の決まりの外に置く。動くのは絵だけで、ボタンの処理も次の操作も待たせない。色は文字と同じにし、できた印だけ成功の色にする（塗りのボタンの上では文字の色のまま）。表示テーマの絵だけは、1色にすると顔が見えなくなるので Jelly の元の色で出す。無効なボタンでは動かさず、押して弾む絵はキーボードの操作でも動かさない。音は鳴らさない。ビルドで著作権の表示が消えるため、同じ文を `apps/client/public/licenses/madeofjelly.txt` で配る。
 
 | 画面 | 操作・きっかけ | 実装 | 時間 | イージング | reduce のとき |
 |---|---|---|---|---|---|
 | 作成画面・共有 | 生成（鉛筆・絵）、版の保存（旗）、共有（紙飛行機）のボタンを押すと、絵が弾んで元に戻る | `jelly-label.tsx` | Jelly の既定（1.2〜1.5秒） | Jelly の既定（ばね） | 動かさない |
 | 作成画面・共有・AI結果・管理 | コピー・画像の保存・書き出しができたときだけ、絵が一度チェックになって元に戻る | `jelly-done-mark.tsx` | Jelly の既定（1.2〜1.5秒） | Jelly の既定（ばね） | 動かさず、静止したチェックに替える |
+| 作成画面 | 生成を待つ間、鉛筆（文章）か絵（画像）が 2.6秒ごとに動く。生成が終わると止まる | `jelly-waiting.tsx` | Jelly の既定（1.2〜1.5秒） | Jelly の既定（ばね） | 動かさない |
+| 作成画面・メールの確認・AI結果・園の共有 | 生成とメールの確認ができた印のチェックと、まだ何もない案内の手紙の箱が、出たときに一度動く | `jelly-arrival.tsx` | Jelly の既定（1.2〜1.5秒） | Jelly の既定（ばね） | 動かさず、チェックと箱は見える |
+| 設定 | 表示テーマを選ぶと、選んだ太陽・月・四角の絵が一度動く（キーボードで選んだときも） | `theme-options.tsx` | Jelly の既定（1.2〜1.5秒） | Jelly の既定（ばね） | 動かさない |
 
 ## 待ちの表示
 

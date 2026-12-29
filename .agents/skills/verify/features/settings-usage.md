@@ -42,7 +42,8 @@ Preconditions:
 - **ほかの職員の名前。** `node scripts/verify-app.mjs run usage-staff-names`（`launch --synthetic` のrun）。シナリオが新しい園の owner と member を作り、member が mail を1回生成してから owner が利用状況を開く。member の行は名前「検証 利用職員」で出て、内部の利用者IDと「ユーザーID」は出ない。
 - **規約の版が上がった後。** `node scripts/verify-app.mjs run usage-consent-required`。シナリオが園の owner を作って利用状況を開き、`expireTermsConsent(owner)` で規約・ポリシーの同意を取り下げた状態（Session は残す）にしてから「最新の記録を取得」を押す。API は 403 `CONSENT_REQUIRED` で、画面は「この園の利用状況を表示する権限がありません」ではなく同意の画面になる。同意すると同じ利用状況を読み直す。
 - **アカウントの削除と取消。** `node scripts/verify-app.mjs run account-deletion`。シナリオが同じ園の owner と member を作る。ただ一人の owner は削除を断られ、member は「削除を依頼してログアウト」でセッションが消え `/api/v1/features` が401、ログインし直すと取消画面（通常の API は401のまま）、「削除を取り消す」でホームへ戻る。30日後の完全削除は実時間で待てないので API の試験（`apps/api/tests/account-deletion.test.mjs`）で確かめる。
-- **テーマ。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
+- **テーマの絵と空の案内（Jelly）。** `node scripts/verify-app.mjs run jelly-moments`。シナリオが記録のない園の owner を作り、「表示テーマ」で「ダーク」「ライト」を選んだときだけ絵が動いて元に戻ること、幅 1280・390・320px で枠に収まること、ナビ「AI結果」で開いた空の案内の箱が一度動いて止まること、reduced-motion ではどちらも動かないことを確かめる。
+- **テーマの保存。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
 
 ## Gotchas
 

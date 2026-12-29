@@ -65,8 +65,6 @@ test("この画面で受け付けた実行が成功したときだけ、見出�
   await view.finishes("run-a");
   assert.equal(view.checked(), true);
   assert.equal(view.mark().getAttribute("aria-hidden"), "true");
-  assert.equal(view.mark().getAttribute("data-drawn"), "true", "出るときに線を描く印を付ける");
-  assert.match(view.mark().getAttribute("class"), /\bcheck-mark--still-when-reduced\b/u, "視差効果を減らす設定では線を動かさない印を付ける");
   assert.equal(view.headingText(), "生成結果", "見出しの文字（読み上げの名前）は変えない");
   await view.rechecks("run-a");
   assert.equal(view.checked(), false, "結果を確かめ直している間は出さない");
