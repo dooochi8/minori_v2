@@ -158,7 +158,7 @@
 | ID | 仮決定 | 採用する内容 | 正本 |
 |---|---|---|---|
 | D-9-1 | A | 共有するのは今の下書き。未保存の内容も対象で、保存済みの版だけには限らない。draft_revisionが食い違えば409。共有はsnapshotのコピーで、20版を消費しない | [03-data-architecture.md](03-data-architecture.md) |
-| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku、geki、otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba | [01-product-requirements.md](01-product-requirements.md) |
+| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。フォーム型は、[core6](05-ai-feature-specs/core6.md)の表でUIがformの機能 | [01-product-requirements.md](01-product-requirements.md) |
 
 ## CR-011 仮決定（2026-10-10）
 
@@ -227,6 +227,8 @@ unlimited（chat、minori AI）は将来の候補。直近はやらない。Issu
 | otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba の作り方 | 案の入力と出力のフォーム型で作る。旧minoriの使い方（denwaはフォームとチャット、ほかの6つはチャット）から変える。04のfeatureの一覧に7つのidを足す | 旧minoriと同じチャットで作る | [01](01-product-requirements.md) の REQ-APP-01、[core6](05-ai-feature-specs/core6.md) |
 | hattatsu での子どもの情報 | 名前と診断名を入れないよう案内し、送る前に確認を出す。共有は園長（owner）と管理者（admin）だけ | 専門家に見てもらってから出す | [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-CONTENT-03 |
 | ehon の本が実在するかの確かめ方 | Claudeのウェブ検索で確かめる。料金は園のClaudeの契約に請求される | 検索しない | [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-AI-03 |
+
+ehon でいつも検索し、「自動／ON／OFF」の欄を出さないことは、3つ目の決定から導いた。本人の回答そのものではなく、Q53（検索は自動／ON／OFF、初期値自動）の例外にあたる。
 
 ## 優先順位
 
