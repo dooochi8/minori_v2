@@ -20,7 +20,7 @@ const { default: Youroku } = await import("../../apps/client/dist/types/app/rout
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
 const { TextFieldComposeForm } = await import("../../apps/client/dist/types/app/text-generation/compose-form.js");
 
-const field = (label, overrides = {}) => ({ label, placeholder: `例：${label}`, required: true, multiline: false, maxLength: contracts.YOUROKU_TEXT_MAX_LENGTH, errorMessage: `${label}を入力してください。`, ...overrides });
+const field = (label, overrides = {}) => ({ label, placeholder: `例：${label}`, required: true, multiline: false, maxLength: contracts.YOUROKU_TEXT_MAX_LENGTH, ...overrides });
 const phrasing = {
   featureId: "youroku",
   inputs: { episode: field("言い換えたい言葉", { multiline: true }), prior_record: field("対象の年齢", { required: false, maxLength: 20 }) },

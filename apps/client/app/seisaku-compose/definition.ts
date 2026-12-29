@@ -12,7 +12,6 @@ export const seisakuCompose: TextComposeDefinition<"seisaku", SeisakuInputField>
       required: true,
       multiline: true,
       maxLength: SEISAKU_TEXT_MAX_LENGTH,
-      errorMessage: "素材を入力してください。",
     },
     target_age: {
       label: "対象年齢",
@@ -21,7 +20,6 @@ export const seisakuCompose: TextComposeDefinition<"seisaku", SeisakuInputField>
       required: true,
       multiline: false,
       maxLength: SEISAKU_TEXT_MAX_LENGTH,
-      errorMessage: "対象年齢を入力してください。",
     },
     season: {
       label: "季節",
@@ -30,7 +28,6 @@ export const seisakuCompose: TextComposeDefinition<"seisaku", SeisakuInputField>
       required: true,
       multiline: false,
       maxLength: SEISAKU_TEXT_MAX_LENGTH,
-      errorMessage: "季節を入力してください。",
       besidePrevious: true,
     },
   },

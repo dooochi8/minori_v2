@@ -1,6 +1,6 @@
 import { ILLUST_TEXT_MAX_LENGTH, parseIllustInput, type IllustInput, type IllustInputField } from "@minori/contracts";
 
-import { editedComposeCheck, overLengthMessage, type ComposeCheckState } from "../compose-check.js";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
 
 export interface IllustCheckDraft {
   readonly content: string;
@@ -22,9 +22,9 @@ export function createIllustCheckState(): IllustCheckState {
 function fieldMessage(field: IllustInputField, draft: IllustCheckDraft): string {
   switch (field) {
     case "content":
-      return overLengthMessage("内容", draft.content, ILLUST_TEXT_MAX_LENGTH) ?? "内容を入力してください。";
+      return textFieldMessage("内容", draft.content, ILLUST_TEXT_MAX_LENGTH);
     case "style":
-      return overLengthMessage("画風", draft.style, ILLUST_TEXT_MAX_LENGTH) ?? "画風を入力してください。";
+      return textFieldMessage("画風", draft.style, ILLUST_TEXT_MAX_LENGTH);
     default:
       return "入力内容を確認してください。";
   }

@@ -14,18 +14,14 @@ const ready = {
 
 test("空の材料では個人情報の確認へ進まず、項目ごとの案内を出す", () => {
   let state = phases.createMailCheckState();
-  state = phases.reduceMailCheck(state, {
-    type: "continue",
-    draft: { ...ready, originalEmail: "  " },
-  });
-  assert.equal(state.phase, "input");
-  assert.deepEqual(state.error, { field: "original_email", message: "受信したメールを入力してください。" });
+  for (const blank of ["", "  "]) {
+    state = phases.reduceMailCheck(state, { type: "continue", draft: { ...ready, originalEmail: blank } });
+    assert.equal(state.phase, "input");
+    assert.deepEqual(state.error, { field: "original_email", message: "受信したメールを入力してください。" });
 
-  state = phases.reduceMailCheck(state, {
-    type: "continue",
-    draft: { ...ready, replyPoints: "" },
-  });
-  assert.deepEqual(state.error, { field: "reply_points", message: "返信で伝える要点を入力してください。" });
+    state = phases.reduceMailCheck(state, { type: "continue", draft: { ...ready, replyPoints: blank } });
+    assert.deepEqual(state.error, { field: "reply_points", message: "返信で伝える要点を入力してください。" });
+  }
 
   state = phases.reduceMailCheck(state, {
     type: "continue",

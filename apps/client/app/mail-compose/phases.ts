@@ -1,6 +1,6 @@
 import { MAIL_TEXT_MAX_LENGTH, parseMailInput, type MailInputField } from "@minori/contracts";
 
-import { editedComposeCheck, overLengthMessage, type ComposeCheckState } from "../compose-check.js";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
 
 export interface MailCheckDraft {
   readonly originalEmail: string;
@@ -24,9 +24,9 @@ export function createMailCheckState(): MailCheckState {
 function fieldMessage(field: MailInputField, draft: MailCheckDraft): string {
   switch (field) {
     case "original_email":
-      return overLengthMessage("受信したメール", draft.originalEmail, MAIL_TEXT_MAX_LENGTH) ?? "受信したメールを入力してください。";
+      return textFieldMessage("受信したメール", draft.originalEmail, MAIL_TEXT_MAX_LENGTH);
     case "reply_points":
-      return overLengthMessage("返信で伝える要点", draft.replyPoints, MAIL_TEXT_MAX_LENGTH) ?? "返信で伝える要点を入力してください。";
+      return textFieldMessage("返信で伝える要点", draft.replyPoints, MAIL_TEXT_MAX_LENGTH);
     case "tone":
       return "トーンを確認してください。";
     case "language":

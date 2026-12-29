@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
+import { CORE6_FEATURES } from "../packages/contracts/dist/index.js";
 import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -20,6 +21,7 @@ const ROUTES = {
   illust: (await import("../apps/client/dist/types/app/routes/illust.js")).default,
 };
 
+const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
 const { reduceTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
 const { textInputError } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
@@ -127,7 +129,17 @@ async function openScreen(screen) {
   return view;
 }
 
-const TEXT_LIMIT = 4096;
+function statedLimit(message) {
+  const [, limit] = /(\d+)文字/u.exec(message) ?? [];
+  assert.notEqual(limit, undefined, `上限の文字数が文にない: ${message}`);
+  return Number(limit);
+}
+
+function fieldLabel(container, id) {
+  const [label] = findAll(container, (node) => node.tagName === "LABEL" && node.getAttribute("for") === id);
+  const [name] = findAll(label, (node) => node.tagName === "SPAN");
+  return name.firstChild.textContent.trim();
+}
 
 function freeTextIds(container, screen) {
   const [card] = findAll(container, (node) => node.getAttribute("aria-labelledby") === `${screen}-input-title`);
@@ -138,9 +150,22 @@ function alerts(container) {
   return findAll(container, (node) => node.getAttribute("role") === "alert").map((node) => node.textContent);
 }
 
-test("ホームから開ける App の作成画面を、すべてこの試験で確かめる", () => {
-  assert.deepEqual(OPENABLE_APPS.map(({ id }) => id).sort(), Object.keys(SCREENS).sort());
+test("ホームから開けるフォーム型の App の作成画面を、すべてこの試験で確かめる", () => {
+  const forms = new Set(CORE6_FEATURES.filter(({ ui_type }) => ui_type === "form").map(({ id }) => id));
+  assert.deepEqual(OPENABLE_APPS.map(({ id }) => id).filter((id) => forms.has(id)).sort(), Object.keys(SCREENS).sort());
 });
+
+for (const [value, message] of [
+  ["", "素材を入力してください。"],
+  [" ".repeat(20), "素材を入力してください。"],
+  ["👍".repeat(20), "素材を入力してください。"],
+  ["👍".repeat(21), "素材は20文字までです。"],
+  [" ".repeat(21), "素材は20文字までです。"],
+]) {
+  test(`上限20の欄で断られた「${value.slice(0, 2)}」${[...value].length}文字の案内は「${message}」`, () => {
+    assert.equal(textFieldMessage("素材", value, 20), message);
+  });
+}
 
 for (const [screen, spec] of Object.entries(SCREENS)) {
   test(`${screen}：文字の欄は上限ちょうどなら進み、1文字超えると上限を伝えてその欄へ移り、入力を残す`, async () => {
@@ -151,14 +176,16 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
       assert.deepEqual(cutByBrowser, spec.cutByBrowser ?? [], `${screen}: maxLength を付けた欄は、超えた分をブラウザが黙って切り、上限の文が出ない`);
       for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
       for (const [id, message] of Object.entries(spec.tooLong)) {
-        const tooLong = "👍".repeat(TEXT_LIMIT + 1);
+        const limit = statedLimit(message);
+        assert.match(message, new RegExp(`^${fieldLabel(view.container, id)}[はを]\\d`, "u"), `${id}: 文の項目名が画面の項目名と違う`);
+        const tooLong = "👍".repeat(limit + 1);
         await fill(byId(view.container, id), tooLong);
         await click(buttonsNamed(view.container, "確認へ進む")[0]);
         assert.deepEqual(alerts(view.container), [message]);
         assert.equal(focusedId(), id);
         assert.equal(byId(view.container, id).value === tooLong, true, `${id}: 入力した内容が消えた`);
 
-        await fill(byId(view.container, id), "👍".repeat(TEXT_LIMIT));
+        await fill(byId(view.container, id), "👍".repeat(limit));
         await click(buttonsNamed(view.container, "確認へ進む")[0]);
         assert.equal(focusedId(), `${screen}-privacy-title`, `${id}: 上限ちょうどで進めない`);
         await click(buttonsNamed(view.container, "入力に戻る")[0]);

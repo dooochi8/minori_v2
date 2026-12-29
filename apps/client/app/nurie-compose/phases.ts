@@ -1,6 +1,6 @@
 import { NURIE_TEXT_MAX_LENGTH, parseNurieInput, type NurieInputField } from "@minori/contracts";
 
-import { editedComposeCheck, overLengthMessage, type ComposeCheckState } from "../compose-check.js";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
 
 export interface NurieCheckDraft {
   readonly theme: string;
@@ -22,7 +22,7 @@ export function createNurieCheckState(): NurieCheckState {
 function fieldMessage(field: NurieInputField, draft: NurieCheckDraft): string {
   switch (field) {
     case "theme":
-      return overLengthMessage("テーマ", draft.theme, NURIE_TEXT_MAX_LENGTH) ?? "テーマを入力してください。";
+      return textFieldMessage("テーマ", draft.theme, NURIE_TEXT_MAX_LENGTH);
     case "target_age":
       return "対象年齢を選んでください。";
     default:

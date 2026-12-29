@@ -1,6 +1,6 @@
 import { decodeTextDraft, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type TextDraftByFeature, type TextFieldFeatureId } from "@minori/contracts";
 
-import { overLengthMessage, type ComposeCheckError, type ComposeScreenField } from "../compose-check.js";
+import { textFieldMessage, type ComposeCheckError, type ComposeScreenField } from "../compose-check.js";
 import type { LockableComposeLeaveDialogCopy } from "../compose-leave.js";
 import type { TextField } from "../shared-form/persistent-editor-model.js";
 import type { TextRunState } from "./hooks.js";
@@ -13,7 +13,6 @@ export interface TextComposeInput {
   readonly required: boolean;
   readonly multiline: boolean;
   readonly maxLength: number;
-  readonly errorMessage: string;
   readonly besidePrevious?: true;
 }
 
@@ -96,8 +95,8 @@ export function textInputError<F extends TextFieldFeatureId, InputField extends 
   const inputs: TextComposeInputs<ComposeScreenField<InputField>> = definition.inputs;
   const rejected = textInputNames(inputs).find((name) => name === request.field);
   if (rejected === undefined) return { field: request.field, message: "入力内容を確認してください。" };
-  const { label, maxLength, errorMessage } = inputs[rejected];
-  return { field: request.field, message: overLengthMessage(label, values[rejected], maxLength) ?? errorMessage };
+  const { label, maxLength } = inputs[rejected];
+  return { field: request.field, message: textFieldMessage(label, values[rejected], maxLength) };
 }
 
 export function textOutputFields<F extends TextFieldFeatureId>(featureId: F): readonly TextField<F>[] {

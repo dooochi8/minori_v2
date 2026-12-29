@@ -12,12 +12,11 @@ const ready = {
 
 test("空の題材では個人情報の確認へ進まず、項目ごとの案内を出す", () => {
   let state = phases.createNurieCheckState();
-  state = phases.reduceNurieCheck(state, {
-    type: "continue",
-    draft: { ...ready, theme: "  " },
-  });
-  assert.equal(state.phase, "input");
-  assert.deepEqual(state.error, { field: "theme", message: "テーマを入力してください。" });
+  for (const blank of ["", "  "]) {
+    state = phases.reduceNurieCheck(state, { type: "continue", draft: { ...ready, theme: blank } });
+    assert.equal(state.phase, "input");
+    assert.deepEqual(state.error, { field: "theme", message: "テーマを入力してください。" });
+  }
 
   state = phases.reduceNurieCheck(state, {
     type: "continue",
