@@ -159,7 +159,7 @@ HIRANO-884の影響：`05-ai-feature-specs/manual.md` を足した（仕様の�
 
 HIRANO-884の04：文書の一覧・登録・差し替え・公開・見せる範囲の変更・削除・取り消し、文字の確認と保存、スキャンの読み取り、原本の取得、管理者への質問の18の操作と、答えの形（ManualAnswer）を足した。原本の確定と、公開していない版を捨てる操作は、設計書に無かったが、登録をやり直す道が無くなるので足した。feature の enum のうち、listRuns、createFormRun、ホームのお気に入りの入力と応答に manual を足した。会話を続けないので listConversations には足さず、編集の対象でないので Draft にも足していない。見せられない答えは、ManualAnswer の withheld で理由だけを返す。manual の答えは Artifact にせず、本文の提供を断る。08 の T-RAG-01 の表には、設計書の11行に、記録の無い答えと、職員が開く原本の2行を足した。どれも未実装で、`tests/api-contract-routes.allowlist.json` に載せた。実装は HIRANO-886〜898。
 
-HIRANO-884で決まっていないこと：manual.md の「決まっていないこと」に書いた。
+HIRANO-884で決まっていないこと：manual.md の「決まっていないこと」に書いた。設計書に無かった6つの決まりは、2026-12-29 19:19 JST に本人が決めた（00の HIRANO-884 の節）。
 
 HIRANO-884で変えないもの：アプリケーションコード、migration、v0.6、Phase 0 の26件の判定条件と除外、評価の件数（未定のまま）、`scripts/core6-eval` の対象、unlimited の仕様（HIRANO-871）、00の過去の回答の行。11の REQ-RAG-01 の Phase 列は P3 のまま残し、HIRANO-886 で直す（理由は11に書いた）。T-RAG-01 と T-FEAT-15 の試験は未実施。
 
