@@ -4,6 +4,7 @@ import test from "node:test";
 import { decodeTextDraft, GEKI_FIXTURES, GEKI_SCENES_MAX, GEKI_TEXT_MAX_LENGTH, gekiScriptText, gekiSectionText, parseGekiHeadcount, textResultView } from "../packages/contracts/dist/index.js";
 
 const phases = await import("../apps/client/dist/types/app/geki-compose/phases.js");
+const { createTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
 const model = await import("../apps/client/dist/types/app/geki-compose/model.js");
 const script = await import("../apps/client/dist/types/app/geki-compose/script.js");
 const navigation = await import("../apps/client/dist/types/app/text-generation/navigation.js");
@@ -29,17 +30,17 @@ test("入力の確認：必須項目と人数の範囲を項目ごとに案内�
     [{ notes: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "notes", "補足は4096文字以内で入力してください。"],
   ];
   for (const [change, field, message] of cases) {
-    const state = phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "continue", draft: { ...ready, ...change } });
+    const state = phases.reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, ...change } });
     assert.deepEqual(state, { phase: "input", error: { field, message } }, message);
   }
-  let state = phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "confirm" });
+  let state = phases.reduceGekiCheck(createTextInputCheck(), { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
   state = phases.reduceGekiCheck(state, { type: "continue", draft: { ...ready, childrenCount: " 40 " } });
   assert.equal(state.phase, "privacy");
   state = phases.reduceGekiCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "confirmed", error: null });
   assert.deepEqual(phases.reduceGekiCheck(state, { type: "edit" }), { phase: "input", error: null });
-  assert.equal(phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "continue", draft: { ...ready, childrenCount: "１２" } }).phase, "privacy");
+  assert.equal(phases.reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, childrenCount: "１２" } }).phase, "privacy");
   assert.deepEqual(["6", " ６ ", "40", "0", "41", "3.5", "", "-1", "1e1"].map(parseGekiHeadcount), [6, 6, 40, null, null, null, null, null, null]);
   const checked = phases.checkGekiInput({ ...ready, castRequest: "  ", notes: " 最後に歌う " });
   assert.deepEqual(checked, { kind: "accepted", value: { grade: "年少（3歳児）", theme: "みんなで大きなかぶを抜く", childrenCount: 6, scriptLength: "5分程度", castRequest: null, notes: "最後に歌う" } });

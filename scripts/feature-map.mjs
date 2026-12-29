@@ -21,6 +21,9 @@ const TEXT_TAGS = {
 
 const copyButtonPattern = /(?:\b[A-Z][A-Z_]*_BUTTON\s*=|\b[a-z][A-Za-z]*[bB]utton:|\bbutton:)\s*"([^"]+)"/gu;
 
+const headingTextPattern = /\b(?:heading|[a-z][A-Za-z]*Heading)(?:=|:\s*)"([^"]+)"/gu;
+const definedInputLabelPattern = /\bname:\s*"[^"]+",\s*label:\s*"([^"]+)"/gu;
+
 const developmentRoutesBlock = /^const developmentRoutes = \[\n([\s\S]*?)^\];$/mu;
 const developmentRoutesSpread = "...(import.meta.env.DEV ? developmentRoutes : [])";
 
@@ -207,7 +210,10 @@ export function extractUi(source, backLinkPaths = {}) {
   for (const [key, tags] of Object.entries(TEXT_TAGS)) {
     ui[key] = unique(tags.flatMap((tag) => staticTexts(source, tag)));
   }
-  ui.buttons = unique([...ui.buttons, ...[...source.matchAll(copyButtonPattern)].map((match) => match[1])]);
+  const quoted = (pattern) => [...source.matchAll(pattern)].map((match) => match[1]);
+  ui.headings = unique([...ui.headings, ...quoted(headingTextPattern)]);
+  ui.buttons = unique([...ui.buttons, ...quoted(copyButtonPattern)]);
+  ui.labels = unique([...ui.labels, ...quoted(definedInputLabelPattern)]);
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
   const backLinks = [...source.matchAll(/\bdestination(?:=|:\s*)"([^"]+)"/gu)]
     .map((match) => match[1])
@@ -246,7 +252,7 @@ async function resolveModule(root, fromFile, specifier) {
 }
 
 function isUiModule(file) {
-  return file.endsWith(".tsx") || path.posix.basename(file) === "copy.ts";
+  return file.endsWith(".tsx") || ["copy.ts", "definition.ts"].includes(path.posix.basename(file));
 }
 
 async function uiModulesOf(root, entryFile, entryText) {

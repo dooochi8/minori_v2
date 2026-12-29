@@ -19,9 +19,10 @@ const ROUTES = {
   illust: (await import("../apps/client/dist/types/app/routes/illust.js")).default,
 };
 
+const { reduceTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
 const REDUCERS = {
   geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
-  seisaku: (await import("../apps/client/dist/types/app/seisaku-compose/phases.js")).reduceSeisakuCheck,
+  seisaku: (state, action) => reduceTextInputCheck(state, action, () => null),
   youroku: (await import("../apps/client/dist/types/app/youroku-compose/phases.js")).reduceYourokuCheck,
   nurie: (await import("../apps/client/dist/types/app/nurie-compose/phases.js")).reduceNurieCheck,
   mail: (await import("../apps/client/dist/types/app/mail-compose/phases.js")).reduceMailCheck,

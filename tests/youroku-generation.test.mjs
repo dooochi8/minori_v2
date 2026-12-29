@@ -77,12 +77,12 @@ test("共通下書きへの初期引継ぎは明示した空欄と空白を保�
 
 
 test("園・Runの切替では移動確認を行い、表示用query変更は破棄としない", async () => {
-  const { yourokuNavigationDiscardsInput } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
+  const { textRunNavigationDiscardsInput } = await import("../apps/client/dist/types/app/text-generation/navigation.js");
   const current = { pathname: "/ai/youroku", search: "?runId=first&organizationId=garden" };
-  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: "?runId=second&organizationId=garden" }), true);
-  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: "?runId=first&organizationId=other" }), true);
-  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: current.search + "&view=detail" }), false);
-  assert.equal(yourokuNavigationDiscardsInput(current, { pathname: "/runs", search: "" }), true);
+  assert.equal(textRunNavigationDiscardsInput(current, { ...current, search: "?runId=second&organizationId=garden" }), true);
+  assert.equal(textRunNavigationDiscardsInput(current, { ...current, search: "?runId=first&organizationId=other" }), true);
+  assert.equal(textRunNavigationDiscardsInput(current, { ...current, search: current.search + "&view=detail" }), false);
+  assert.equal(textRunNavigationDiscardsInput(current, { pathname: "/runs", search: "" }), true);
 });
 
 

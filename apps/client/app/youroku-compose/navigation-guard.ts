@@ -1,6 +1,5 @@
 import { useComposeLeaveGuard } from "../compose-leave-guard";
-
-import { yourokuNavigationDiscardsInput } from "./model";
+import { textRunNavigationDiscardsInput } from "../text-generation/navigation.js";
 
 import type { LockableComposeLeaveDialogCopy } from "../compose-leave";
 
@@ -34,7 +33,7 @@ export function useYourokuNavigationGuard({
     selectedGardenId,
     onSelectGarden,
     discardsInput: (current, next, historyAction) => (
-      yourokuNavigationDiscardsInput(current, next)
+      textRunNavigationDiscardsInput(current, next)
         && !(current.pathname === next.pathname && allowRunChange(current.search, next.search, historyAction))
     ),
     isLocked: () => locked,

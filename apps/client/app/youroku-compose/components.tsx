@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { useUnmount } from "../platform/use-unmount.js";
 
 import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuInputField, type YourokuOutputField } from "@minori/contracts";
 
@@ -13,18 +12,21 @@ import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
-import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
+import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
-import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft, yourokuOversizedField } from "./model";
+import { createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuAccessDenied, yourokuEditingDraft, yourokuOversizedField } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
+import type { TextComposeFormProps } from "../text-generation/compose-page";
+import { textCopyMessage, useDraftCopy } from "../text-generation/draft-copy";
+import { createTextInputCheck } from "../text-generation/input-check";
 import { textSuspensionMessage, useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
-import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
+import { reduceYourokuCheck, type YourokuCheckState } from "./phases";
 import { ComposeCopyStatus } from "../compose-copy-status";
 
 const YOUROKU_FIELD_IDS: Readonly<Record<ComposeScreenField<YourokuInputField>, string>> = {
@@ -33,20 +35,6 @@ const YOUROKU_FIELD_IDS: Readonly<Record<ComposeScreenField<YourokuInputField>, 
   prior_record: "youroku-prior-record",
 };
 
-
-type CopyState =
-  | Readonly<{ field: YourokuOutputField; kind: "success" }>
-  | Readonly<{ field: YourokuOutputField; kind: "empty" | "unsupported" | "failed" }>;
-
-function copyStateMessage(state: CopyState | null): string | null {
-  if (state === null) return null;
-  const label = TEXT_FIELD_LABELS.youroku[state.field];
-  if (state.kind === "success") return `${label}をコピーしました。`;
-  if (state.kind === "empty") return `${label}にコピーする内容がありません。`;
-  if (state.kind === "unsupported") return "このブラウザではコピー機能を利用できません。内容を選択してコピーしてください。";
-  return "コピーできませんでした。ブラウザの権限を確認してください。";
-}
-
 export function YourokuComposeForm({
   gardenState,
   userId,
@@ -54,14 +42,7 @@ export function YourokuComposeForm({
   onSelectGarden,
   onRefreshGardens,
   onRecheckGardens,
-}: {
-  readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
-  readonly userId: string;
-  readonly onUnauthorized: () => void;
-  readonly onSelectGarden: (gardenId: string) => void;
-  readonly onRefreshGardens: () => void;
-  readonly onRecheckGardens: () => Promise<GardenRecheck>;
-}) {
+}: TextComposeFormProps) {
   const [grade, setGrade] = useState("");
   const [episode, setEpisode] = useState("");
   const [priorRecord, setPriorRecord] = useState("");
@@ -70,19 +51,18 @@ export function YourokuComposeForm({
   const [keepEditing, setKeepEditing] = useState(true);
   const draft = yourokuEditingDraft(editor);
   const [oversizedField, setOversizedField] = useState<YourokuOutputField | null>(null);
-  const [copyState, setCopyState] = useState<CopyState | null>(null);
+  const draftCopy = useDraftCopy<YourokuOutputField>();
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   const recoveryBusy = useRef(false);
   const [recovering, setRecovering] = useState(false);
   const [discardAcknowledged, setDiscardAcknowledged] = useState(false);
   const [discardFailed, setDiscardFailed] = useState(false);
-  const [check, setCheck] = useState(createYourokuCheckState);
+  const [check, setCheck] = useState<YourokuCheckState>(createTextInputCheck);
   const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: YOUROKU_FIELD_IDS,
     firstField: "grade",
     back: () => setCheck((current) => reduceYourokuCheck(current, { type: "back" })),
   });
-  const copyControllerRef = useRef<ReturnType<typeof createYourokuCopyController> | null>(null);
   const generation = useTextGeneration({
     featureId: "youroku",
     organizationId: gardenState.selectedGardenId,
@@ -91,7 +71,7 @@ export function YourokuComposeForm({
     userId,
     requestRejection: "keep_input",
     onUnauthorized: () => {
-      copyControllerRef.current?.invalidate();
+      draftCopy.abandon();
       setAccessLost(true);
       onUnauthorized();
     },
@@ -116,10 +96,8 @@ export function YourokuComposeForm({
     onDiscard: discardInputs,
   });
 
-  useUnmount(() => copyControllerRef.current?.invalidate());
-
   useKeyedSubscription(accessDenied ? "denied" : "allowed", () => {
-    if (accessDenied) copyControllerRef.current?.invalidate();
+    if (accessDenied) draftCopy.abandon();
   });
 
   async function generate() {
@@ -170,14 +148,13 @@ export function YourokuComposeForm({
   }
 
   function discardInputs() {
-    copyControllerRef.current?.invalidate();
+    draftCopy.clear();
     persistent.discard();
     setGrade("");
     setEpisode("");
     setPriorRecord("");
     setEditor(createYourokuEditorState());
-    setCheck(createYourokuCheckState());
-    setCopyState(null);
+    setCheck(createTextInputCheck());
     setOversizedField(null);
     setKeepEditing(true);
     setStorageUnavailable(false);
@@ -189,23 +166,8 @@ export function YourokuComposeForm({
     setCheck((current) => reduceYourokuCheck(current, { type: "edit" }));
   }
 
-  async function copyField(field: YourokuOutputField) {
-    if (accessDenied) return;
-    setCopyState(null);
-    const copyController = copyControllerRef.current ?? (copyControllerRef.current = createYourokuCopyController());
-    const writer = typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function"
-      ? (text: string) => navigator.clipboard.writeText(text)
-      : undefined;
-    const request = copyController.copy(draft[field], writer);
-    const outcome = await request.promise;
-    if (!copyController.isCurrent(request.attempt)) return;
-    setCopyState({ field, kind: outcome.kind });
-  }
-
   function updateDraft(field: YourokuOutputField, value: string) {
-    const copyController = copyControllerRef.current ?? (copyControllerRef.current = createYourokuCopyController());
-    copyController.invalidate();
-    setCopyState(null);
+    draftCopy.clear();
     setOversizedField(null);
     setEditor((current) => reduceYourokuEditor(current, { type: "edit", field, value }));
   }
@@ -358,7 +320,7 @@ export function YourokuComposeForm({
           {persistent.target ? (
             <fieldset className="text-draft-editor-frame" disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && !textSubmissionKeptInput(submission)}>
               <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange} copyFields={YOUROKU_OUTPUT_FIELDS}
-                onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
+                onUnauthorized={() => { setAccessLost(true); draftCopy.abandon(); onUnauthorized(); }} />
             </fieldset>
           ) : null}
         </div>
@@ -375,8 +337,8 @@ export function YourokuComposeForm({
             <div className="compose-edit-field" key={field}>
               <div className="compose-field__label">
                 <label htmlFor={`youroku-${field}`}>{TEXT_FIELD_LABELS.youroku[field]}</label>
-                <button className="compose-copy" type="button" onClick={() => void copyField(field)}>
-                  <CopyLabel copied={copyState?.kind === "success" && copyState.field === field}>{TEXT_FIELD_LABELS.youroku[field]}をコピー</CopyLabel>
+                <button className="compose-copy" type="button" onClick={() => { void draftCopy.copy(field, draft[field]); }}>
+                  <CopyLabel copied={draftCopy.state?.kind === "success" && draftCopy.state.field === field}>{TEXT_FIELD_LABELS.youroku[field]}をコピー</CopyLabel>
                 </button>
               </div>
               <textarea
@@ -393,7 +355,7 @@ export function YourokuComposeForm({
             </div>
           ))}
 
-          <ComposeCopyStatus state={copyState} message={copyStateMessage} />
+          <ComposeCopyStatus state={draftCopy.state} message={(state) => textCopyMessage(state, TEXT_FIELD_LABELS.youroku[state.field])} />
         </section>}
 
         <section className="compose-submit-card" aria-labelledby="youroku-generate-title">

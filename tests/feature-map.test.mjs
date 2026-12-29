@@ -143,6 +143,17 @@ test("文言の表（copy.ts）に置いたボタン名も、button を名前に
   assert.deepEqual(ui.headings, []);
 });
 
+test("共通の部品へ渡す見出しと、作成画面の定義に書いた見出し・項目名・ボタン名を抽出する", () => {
+  assert.deepEqual(extractUi(`<TextGenerateCard heading="劇脚本の生成" note="送信します" /><Card heading={copy.heading} />`).headings, ["劇脚本の生成"]);
+  const ui = extractUi(`const app = { inputRows: [[{\n  name: "season",\n  label: "季節",\n  hint: "書きます" }]], copy: { inputHeading: "材料を入力", generateButton: "レシピを生成" } };`);
+  assert.deepEqual([ui.headings, ui.labels, ui.buttons], [["材料を入力"], ["季節"], ["レシピを生成"]]);
+});
+
+test("機能マップは、定義だけで作った製作レシピの画面の見出し・項目名・ボタン名を載せる", () => {
+  const { ui } = map.screens.find((screen) => screen.id === "seisaku");
+  assert.deepEqual([ui.headings.includes("製作の材料を入力"), ui.labels.includes("素材"), ui.buttons.includes("製作レシピを生成")], [true, true, true]);
+});
+
 test("操作の定数に書いた行き先 to: '/…' もリンクとして抽出する", () => {
   const ui = extractUi(`const BACK = { label: "戻る", to: "/shared" };\nconst CHOOSE = { label: "選ぶ", to: "/#apps-title" };`);
   assert.deepEqual(ui.links, ["/", "/shared"]);

@@ -25,7 +25,8 @@ const { mailAccessLost, mailCopyRevokes, observeMailRun } = await import("../app
 const { editorDiscardsDraft } = await import("../apps/client/dist/types/app/shared-form/persistent-editor-model.js");
 const { imageDetailFailure } = await import("../apps/client/dist/types/app/image-generation/model.js");
 const { gekiRunView } = await import("../apps/client/dist/types/app/geki-compose/model.js");
-const { seisakuAccessDenied, seisakuRunView } = await import("../apps/client/dist/types/app/seisaku-compose/generation-model.js");
+const { textComposeRunView } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
+const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
 const { presentYourokuRun, yourokuAccessDenied } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
 const { rechecksSession } = await import("../apps/client/dist/types/app/shared-artifacts/model.js");
 const { notifyEntryUpdateSession, notifySession } = await import("../apps/client/dist/types/app/ai-results/session-notice.js");
@@ -198,7 +199,8 @@ test("共有した文書の画面は、ログイン切れと同意待ちだけ S
 test("文章の生成画面は、同意が必要なとき入力を破棄せず、再読み込みして同意するよう案内する", () => {
   assert.equal(textRunAccessDenied("consent_required"), false, "入力と編集内容を破棄する扱い（権限の拒否）に入れない");
   const error = { kind: "error", reason: "consent_required" };
-  assert.equal(seisakuAccessDenied(error), false);
+  const seisaku = textComposeRunView(seisakuCompose, error);
+  assert.equal(seisaku.kind, "error", "製作レシピの入力と編集内容を破棄する扱いに入れない");
   assert.equal(yourokuAccessDenied(error), false);
   assert.equal(mailAccessLost("consent_required"), false, "メールの元の結果が同意待ちでも、入力を破棄して再ログインへ戻さない");
   assert.equal(mailCopyRevokes("consent_required"), false);
@@ -215,7 +217,7 @@ test("文章の生成画面は、同意が必要なとき入力を破棄せず�
   assert.match(notice.message, /利用規約とプライバシーポリシーの更新への同意が必要なため、生成していません。入力はそのまま残っています。/u);
 
   const mail = mailGenerationNotice(observeMailRun(error, "run-1"));
-  for (const message of [mail.message, gekiRunView(error).message, seisakuRunView(error).message, presentYourokuRun(error).message]) {
+  for (const message of [mail.message, gekiRunView(error).message, seisaku.message, presentYourokuRun(error).message]) {
     assert.match(message, RELOAD_GUIDE);
     assert.doesNotMatch(message, /権限|破棄しました/u);
   }
