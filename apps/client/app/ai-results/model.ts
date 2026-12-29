@@ -1,4 +1,4 @@
-import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
+import { isAiRunFeatureId, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type AiRunFeatureId, type RunInputRecord } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
@@ -44,16 +44,6 @@ export function formatAiRunUpdatedAt(value: string): string {
 export function formatAiRunDetailUpdatedAt(value: string): string {
   return formatJstDateTime(value, { year: "numeric", month: "long" });
 }
-
-export const AI_RUN_FEATURE_IDS = [
-  "mail",
-  "seisaku",
-  "nurie",
-  "illust",
-  "youroku",
-  "geki",
-] as const;
-export type AiRunFeatureId = (typeof AI_RUN_FEATURE_IDS)[number];
 
 export interface AiRunHistoryFilter {
   readonly feature: AiRunFeatureId | null;
@@ -319,10 +309,6 @@ function isCanonicalUtc(value: unknown): value is string {
   );
 }
 
-function isFeatureId(value: unknown): value is AiRunFeatureId {
-  return typeof value === "string" && AI_RUN_FEATURE_IDS.includes(value as AiRunFeatureId);
-}
-
 function isRunStatus(value: unknown): value is AiRunStatus {
   return typeof value === "string" && AI_RUN_STATUSES.includes(value as AiRunStatus);
 }
@@ -475,7 +461,7 @@ export function parseAiRunResponse(
     body.run_id !== expectedRunId ||
     !isIdentifier(organizationId) ||
     !isIdentifier(userId) ||
-    !isFeatureId(featureId) ||
+    !isAiRunFeatureId(featureId) ||
     !isRunStatus(status) ||
     !isSettlementStatus(settlementStatus) ||
     !Object.prototype.hasOwnProperty.call(body, "result")

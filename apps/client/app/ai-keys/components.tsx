@@ -10,7 +10,7 @@ import {
 import { useReducer, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useLocation } from "react-router";
 
-import { AI_APPS } from "../app-shell-model";
+import { OPENABLE_APPS } from "../app-shell-model";
 import { formatJstDateTime } from "../jst-time";
 import { isInsideNativeApp } from "../platform/native-app.js";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
@@ -87,7 +87,7 @@ function focusIsOutside(row: HTMLElement | null): boolean {
 }
 
 function featureNames(provider: AiKeyProvider): string {
-  return AI_APPS.filter((app) => FEATURE_AI_KEY_PROVIDERS[app.id] === provider).map((app) => app.name).join("、");
+  return OPENABLE_APPS.filter((app) => FEATURE_AI_KEY_PROVIDERS[app.id] === provider).map((app) => app.name).join("、");
 }
 
 function takeValue(field: RefObject<HTMLInputElement | null>): string {

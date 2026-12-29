@@ -14,7 +14,7 @@ export default async function homeFavorites({ page, step, login, signedInHome, a
   await page.goto("/");
   await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
   const before = await cardNames(page);
-  expect(before.length === 7, `カードが7枚あるはず: ${before.join("、")}`);
+  expect(before.length === 14, `カードが14枚あるはず: ${before.join("、")}`);
   await step("home › お気に入りなしのいつもの並び", { screen: "home", fullPage: false });
 
   await page.getByRole("button", { name: "劇脚本メーカーをお気に入り" }).click();

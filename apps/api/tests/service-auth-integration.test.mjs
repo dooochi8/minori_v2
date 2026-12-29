@@ -616,6 +616,13 @@ test("実Cookieで接続したAI受付と署名アップロードは未設定時
     { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
     { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
     { id: "geki", name: "劇脚本メーカー", available: false, ui_type: "form" },
+    { id: "otayori", name: "お便り", available: false, ui_type: "form" },
+    { id: "denwa", name: "保護者電話対応", available: false, ui_type: "form" },
+    { id: "hiyari", name: "ヒヤリハット報告", available: false, ui_type: "form" },
+    { id: "asobi", name: "保育あそび提案", available: false, ui_type: "form" },
+    { id: "hattatsu", name: "発達特性サポート", available: false, ui_type: "form" },
+    { id: "ehon", name: "絵本ソムリエ", available: false, ui_type: "form" },
+    { id: "kotoba", name: "モンテ流言葉変換", available: false, ui_type: "form" },
   ]);
   await fixture.database.prepare("DELETE FROM user_account_states WHERE user_id = ?").bind(alice.userId).run();
   for (const [path, body] of requests) {

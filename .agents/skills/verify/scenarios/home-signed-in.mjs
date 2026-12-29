@@ -36,7 +36,9 @@ export default async function homeSignedIn({ page, step, login, signedInHome, ac
   } else if (pending.length === 0) {
     expect(text === "", `全Appが生成できるときは告知を出さない: ${text}`);
   } else {
-    for (const feature of pending) expect(text.includes(feature.name), `生成できない ${feature.name} が告知にない: ${text}`);
+    for (const feature of pending.filter(({ id }) => !withoutInput.has(id))) expect(text.includes(feature.name), `入力だけ開ける ${feature.name} が告知にない: ${text}`);
+    expect(text.includes("準備中のAppは、まだ開けません。") === withoutInput.size > 0, `準備中の App が ${withoutInput.size} 個あるのに告知の文が合わない: ${text}`);
+    for (const feature of pending.filter(({ id }) => withoutInput.has(id))) expect(!text.includes(feature.name), `準備中の ${feature.name} は告知に名前を並べない: ${text}`);
     for (const feature of generatable) expect(!text.includes(feature.name), `生成できる ${feature.name} が告知にある: ${text}`);
   }
   await step("home › AI Appの告知とカードを /api/v1/features と照合", { screen: "home", fullPage: false });

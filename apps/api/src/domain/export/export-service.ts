@@ -2,17 +2,16 @@ import {
   EXPORT_MAX_LIVE_JOBS,
   EXPORT_MAX_SECTION_ROWS,
   EXPORT_MAX_TEXT_BYTES,
-  isTextFeatureId,
+  isAiRunFeatureId,
+  type AiRunFeatureId,
   type ExportErrorCode,
   type ExportFormat,
   type ExportJob,
   type ExportScope,
-  type TextFeatureId,
   type TextShareVisibility,
 } from "@minori/contracts";
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
-import { isAiFeatureId, type AiFeatureId } from "../ai/feature.js";
 import { authorizationGuardStatement, roleGuardStatement } from "../ai/persistence-private.js";
 import { settledRun } from "../ai/readable-run.js";
 import { SHARE_SELECT, shareAuthor } from "../content/text-documents.js";
@@ -158,15 +157,9 @@ function rows(result: D1Result | undefined): Row[] {
   return decoded;
 }
 
-function aiFeature(row: Row): AiFeatureId {
+function aiFeature(row: Row): AiRunFeatureId {
   const value = text(row, "feature_id");
-  if (!isAiFeatureId(value)) fail("EXPORT_UNAVAILABLE");
-  return value;
-}
-
-function textFeature(row: Row): TextFeatureId {
-  const value = text(row, "feature_id");
-  if (!isTextFeatureId(value)) fail("EXPORT_UNAVAILABLE");
+  if (!isAiRunFeatureId(value)) fail("EXPORT_UNAVAILABLE");
   return value;
 }
 
@@ -202,7 +195,7 @@ function draft(row: Row): ExportedDraft {
   return {
     id: text(row, "id"),
     artifact_id: text(row, "artifact_id"),
-    feature_id: textFeature(row),
+    feature_id: aiFeature(row),
     revision: integer(row, "revision"),
     text: text(row, "text"),
     updated_at: text(row, "updated_at"),
@@ -210,13 +203,13 @@ function draft(row: Row): ExportedDraft {
 }
 
 function ownShare(row: Row): ExportedOwnShare {
-  return { id: text(row, "id"), feature_id: textFeature(row), visibility: visibility(row), text: text(row, "text"), created_at: text(row, "created_at") };
+  return { id: text(row, "id"), feature_id: aiFeature(row), visibility: visibility(row), text: text(row, "text"), created_at: text(row, "created_at") };
 }
 
 function organizationShare(row: Row): ExportedOrganizationShare {
   return {
     id: text(row, "id"),
-    feature_id: textFeature(row),
+    feature_id: aiFeature(row),
     visibility: visibility(row),
     text: text(row, "text"),
     created_at: text(row, "created_at"),

@@ -537,6 +537,13 @@ input:disabled {
 [data-ai-app="illust"] { --ai-app-accent: var(--color-app-illust); }
 [data-ai-app="youroku"] { --ai-app-accent: var(--color-app-youroku); }
 [data-ai-app="geki"] { --ai-app-accent: var(--color-app-geki); }
+[data-ai-app="otayori"] { --ai-app-accent: var(--color-app-otayori); }
+[data-ai-app="denwa"] { --ai-app-accent: var(--color-app-denwa); }
+[data-ai-app="hiyari"] { --ai-app-accent: var(--color-app-hiyari); }
+[data-ai-app="asobi"] { --ai-app-accent: var(--color-app-asobi); }
+[data-ai-app="hattatsu"] { --ai-app-accent: var(--color-app-hattatsu); }
+[data-ai-app="ehon"] { --ai-app-accent: var(--color-app-ehon); }
+[data-ai-app="kotoba"] { --ai-app-accent: var(--color-app-kotoba); }
 .ai-app-grid__cell:first-child .ai-app-card { min-height: 17rem; justify-content: flex-end; background: linear-gradient(150deg, color-mix(in srgb, var(--color-accent) 24%, var(--color-accent-weak)), var(--color-accent-weak)); }
 .ai-app-grid__cell:first-child .ai-app-card__topline { margin-bottom: auto; }
 .ai-app-grid__cell:first-child .ai-app-card h3 { margin-top: 1.5rem; font-size: var(--font-size-page-title); }

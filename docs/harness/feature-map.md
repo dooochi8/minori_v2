@@ -52,10 +52,24 @@
 | `unlimited` | minori AI | `/ai/unlimited` | chat | false | なし |
 | `youroku` | 指導要録 | `/ai/youroku` | form | false | `youroku` |
 | `geki` | 劇脚本メーカー | `/ai/geki` | form | false | `geki` |
+| `otayori` | お便り | `/ai/otayori` | form | false | なし |
+| `denwa` | 保護者電話対応 | `/ai/denwa` | form | false | なし |
+| `hiyari` | ヒヤリハット報告 | `/ai/hiyari` | form | false | なし |
+| `asobi` | 保育あそび提案 | `/ai/asobi` | form | false | なし |
+| `hattatsu` | 発達特性サポート | `/ai/hattatsu` | form | false | なし |
+| `ehon` | 絵本ソムリエ | `/ai/ehon` | form | false | なし |
+| `kotoba` | モンテ流言葉変換 | `/ai/kotoba` | form | false | なし |
 
 ## 検出事項
 
 - Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない
+- Feature Manifest の otayori（/ai/otayori）に対応する画面がない
+- Feature Manifest の denwa（/ai/denwa）に対応する画面がない
+- Feature Manifest の hiyari（/ai/hiyari）に対応する画面がない
+- Feature Manifest の asobi（/ai/asobi）に対応する画面がない
+- Feature Manifest の hattatsu（/ai/hattatsu）に対応する画面がない
+- Feature Manifest の ehon（/ai/ehon）に対応する画面がない
+- Feature Manifest の kotoba（/ai/kotoba）に対応する画面がない
 
 ## 画面ごとのUI要素
 

@@ -140,7 +140,7 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
   const cost = costSituationOf(statuses, garden);
   const failing = garden?.aiKeys.failingProviders ?? [];
   const inputOnly = namesWith(statuses, "input_only");
-  const comingSoon = namesWith(statuses, "coming_soon");
+  const comingSoon = namesWith(statuses, "coming_soon") !== null;
   const sentences = [
     suspended === null ? null : `${suspended}は、この園では一時的に止めています。`,
     keyBlocked === null ? null : isOwner
@@ -149,7 +149,7 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
     failing.length === 0 ? null : `${failing.map((provider) => AI_KEY_PROVIDER_NAMES[provider]).join("と")}で、直近に失敗がありました。設定の画面で理由を確かめてください。`,
     cost === null ? null : costSentence(cost, isOwner),
     inputOnly === null ? null : `${inputOnly}は入力画面を開けますが、まだ結果を生成できません。`,
-    comingSoon === null ? null : `${comingSoon}は準備中で、まだ開けません。`,
+    comingSoon ? "準備中のAppは、まだ開けません。" : null,
   ].filter((sentence) => sentence !== null);
   if (sentences.length === 0) return null;
   const links = [
