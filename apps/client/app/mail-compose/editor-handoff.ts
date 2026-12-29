@@ -1,7 +1,7 @@
 import type { MailReplyDraft } from "@minori/contracts";
 import type { TextClient } from "../text-generation/client";
 import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
-import { textEditorUnsaved, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor-model.js";
+import { textEditorDraftUnsaved, textEditorUnsaved, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 
 export interface MailGenerationAttempt {
   readonly id: symbol;
@@ -51,8 +51,8 @@ export function mailEditorNeedsSave(
   next: TextEditorState<"mail">,
   needed: boolean,
 ): boolean {
-  const unsaved = textEditorUnsaved(next, next.target);
-  if (next.kind !== "ready") return previous?.target === next.target && (needed || textEditorUnsaved(previous, next.target));
+  const unsaved = textEditorDraftUnsaved(next, next.target);
+  if (next.kind !== "ready") return previous?.target === next.target && (needed || textEditorDraftUnsaved(previous, next.target));
   if (previous?.kind !== "ready" || previous.target !== next.target) return unsaved;
   if (next.revision > previous.revision && !unsaved) return false;
   return needed || unsaved || next.value.subject !== previous.value.subject || next.value.body !== previous.value.body;

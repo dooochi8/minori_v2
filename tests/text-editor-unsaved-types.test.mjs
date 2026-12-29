@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const clientRoot = fileURLToPath(new URL("../apps/client/", import.meta.url));
 const probeFile = `${clientRoot}app/text-editor-unsaved-probe.ts`;
-const HEADER = `import { textEditorUnsaved, type TextEditorReady, type TextEditorState, type TextEditorTarget } from "./shared-form/persistent-editor-model.js";
+const HEADER = `import { textEditorDraftUnsaved, textEditorUnsaved, type TextEditorReady, type TextEditorState, type TextEditorTarget } from "./shared-form/persistent-editor-model.js";
 type State = TextEditorState<"geki">;
 type Target = TextEditorTarget<"geki">;
 `;
@@ -39,6 +39,7 @@ const NARROWED = {
   "switch の ready の枝で見る": "(state: State, target: Target) => { switch (state.kind) { case \"ready\": return textEditorUnsaved(state, target); default: return false; } }",
   "ready に絞った変数を渡す": "(state: TextEditorReady<\"geki\"> | null, target: Target) => textEditorUnsaved(state, target)",
   "unavailable だけ除く": "(state: State, target: Target) => state.kind !== \"unavailable\" && textEditorUnsaved(state, target)",
+  "本文だけの判定も ready のときだけ見る": "(state: State, target: Target) => state.kind === \"ready\" && textEditorDraftUnsaved(state, target)",
   "loading だけ除く": "(state: State, target: Target) => state.kind !== \"loading\" && textEditorUnsaved(state, target)",
 };
 const HIDDEN = {
@@ -48,6 +49,7 @@ const HIDDEN = {
 };
 const ALLOWED = {
   "絞る前の状態から求める": "(state: State, target: Target) => textEditorUnsaved(state, target)",
+  "本文だけの判定を絞る前の状態から求める": "(state: State, target: Target) => textEditorDraftUnsaved(state, target)",
   "状態も対象もまだない": "(state: State | null, target: Target | null) => textEditorUnsaved(state, target)",
   "先に求めてから、保存済みかを ready と合わせて見る": "(state: State, target: Target) => { const unsaved = textEditorUnsaved(state, target); return state.kind === \"ready\" && state.operation === null && !unsaved; }",
 };

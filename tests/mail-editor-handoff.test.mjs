@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, reconcileMailAttempt, mailAcceptanceNavigation, mailNavigationChangesTarget } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
-import { createTextEditorTarget, textEditorLoading, textEditorState, textEditorUnavailable } from "../apps/client/dist/types/app/shared-form/persistent-editor-model.js";
+import { createTextEditorTarget, textEditorKeepingEdit, textEditorLoading, textEditorState, textEditorUnavailable } from "../apps/client/dist/types/app/shared-form/persistent-editor-model.js";
 test("引継ぎは同期receiptのactivationと成功artifactへ束縛し、空欄と空白を保持する", () => {
   const client = {};
   const target = { client, artifactId: "artifact", activation: Symbol("editor") };
@@ -61,6 +61,19 @@ test("自動保存中に値を戻しても、改訂の保存確認まで結果�
   assert.equal(mailEditorNeedsSave(original, textEditorUnavailable(original), false), false);
   assert.equal(mailEditorNeedsSave(edited, textEditorLoading(target), true), true);
   assert.equal(mailEditorNeedsSave(edited, textEditorLoading(openMailTarget()), true), false);
+});
+
+test("再読込の前の編集が残っている間は切替を待ち、使わないと決めたら版の保存を求めない", () => {
+  const target = openMailTarget();
+  const value = { subject: "件名", body: "保存済みの本文" };
+  const kept = { target, text: JSON.stringify({ ...value, body: "残した編集" }) };
+  const keeping = textEditorKeepingEdit(mailState(target, value), kept);
+  assert.equal(mailEditorCanSwitch(keeping, target, false), false);
+  assert.equal(mailEditorNeedsSave(textEditorKeepingEdit(textEditorLoading(target), kept), keeping, false), false);
+  const discarded = textEditorKeepingEdit(keeping, null);
+  assert.equal(mailEditorNeedsSave(keeping, discarded, false), false);
+  assert.equal(mailEditorCanSwitch(discarded, target, false), true);
+  assert.equal(mailEditorCanSwitch(textEditorKeepingEdit(mailState(target, value), { ...kept, target: openMailTarget() }), target, false), true, "別の対象の編集は数えない");
 });
 
 test("受付後に元の手動画面や親Runへ戻ったら次の生成を妨げるattemptを失効する", () => {
