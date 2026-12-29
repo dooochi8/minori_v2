@@ -481,7 +481,7 @@ paths:
     get:
       operationId: getRun
       summary: 状態・最終結果
-      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、user_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。manualの答えは、読むたびに、引用した文書の状態と、渡した文書の見せる範囲を確かめ、見せられなければresultをkindがwithheldのManualAnswerにする（HIRANO-884）。
+      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、user_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。スキャンの読み取り（manual_scan）のRunは404。manualの答えは、読むたびに、引用した文書の状態と、渡した文書の見せる範囲を確かめ、見せられなければresultをkindがwithheldのManualAnswerにする（HIRANO-884）。
       responses:
         '200':
           description: 成功
@@ -638,7 +638,7 @@ paths:
     post:
       operationId: regenerateRun
       summary: 新Runとして再生成
-      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。外部AI送信の許可が無ければcreateFormRunと同じく403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。園のAPIキーが未登録・要確認の403 ORGANIZATION_AI_KEY_UNAVAILABLEと、暗号化の鍵が使えない503、画像の機能の429 ORGANIZATION_COST_STOPPEDもcreateFormRunと同じ（CR-027）。manualも、createFormRunのmanualの検査を全部通す（HIRANO-884）。
+      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。外部AI送信の許可が無ければcreateFormRunと同じく403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。園のAPIキーが未登録・要確認の403 ORGANIZATION_AI_KEY_UNAVAILABLEと、暗号化の鍵が使えない503、画像の機能の429 ORGANIZATION_COST_STOPPEDもcreateFormRunと同じ（CR-027）。manualも、createFormRunのmanualの検査を全部通す。スキャンの読み取り（manual_scan）のRunは404で、読み直しはscanManualPagesだけ（HIRANO-884）。
       responses:
         '202':
           description: 成功
@@ -1146,7 +1146,7 @@ paths:
     get:
       operationId: getArtifact
       summary: Artifact取得
-      description: 本人のArtifactだけ（テキストはcontent、画像はfile_id）。画像はファイルが削除・未完了・期限切れなら404。本人以外は、共有されていても404。共有された内容はsnapshotで、getShareで読む（CR-014）。他園・退園後・保持期限切れ・存在しないものも404。チャットの回答はこの資源にしない（D-9-2）。
+      description: 本人のArtifactだけ（テキストはcontent、画像はfile_id）。画像はファイルが削除・未完了・期限切れなら404。本人以外は、共有されていても404。共有された内容はsnapshotで、getShareで読む（CR-014）。他園・退園後・保持期限切れ・存在しないものも404。チャットの回答はこの資源にしない（D-9-2）。manualの結果の番号は、いつも404（下書き・共有・コピーの記録も同じ。HIRANO-884）。
       parameters:
       - name: artifactId
         in: path
@@ -1180,7 +1180,7 @@ paths:
     post:
       operationId: createDraft
       summary: 原文または明示引継ぎ値から編集下書きを作成
-      description: 原AI Artifactは不変。initial_textは新規作成時だけ適用し、既存Draftを上書きしない。
+      description: 原AI Artifactは不変。initial_textは新規作成時だけ適用し、既存Draftを上書きしない。manualの結果の番号は404（HIRANO-884）。
       requestBody:
         required: false
         content:
@@ -1424,7 +1424,7 @@ paths:
     post:
       operationId: shareArtifact
       summary: 園へ成果物snapshot共有
-      description: 会話全体ではない。共有元は今の下書きで、未保存の内容も含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば409。共有はsnapshotのコピーで、20版を消費しない（D-9-1）。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。機能ごとの公開範囲の制限は01の REQ-CONTENT-03 に従う。
+      description: 会話全体ではない。共有元は今の下書きで、未保存の内容も含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば409。共有はsnapshotのコピーで、20版を消費しない（D-9-1）。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。機能ごとの公開範囲の制限は01の REQ-CONTENT-03 に従う。manualの結果の番号は404（HIRANO-884）。
       responses:
         '201':
           description: 成功
@@ -1956,7 +1956,7 @@ paths:
     post:
       operationId: recordUsageEvent
       summary: 成果物のコピーを本文なしで記録
-      description: 週次KPI（T-KPI-01、REQ-MEASURE-01）のため、本人の文章のAI結果をクリップボードへ書けたことを記録する。eventはcopyだけ。保存（createVersionつきの明示保存）と共有はそれぞれのAPIの中で記録し、このAPIでは送れない。本文・ファイル名・ほかの欄は受け付けず400。artifact_idは本人の、選択中の園の、保持期限内の文章の結果（result_reference）だけを受け付け、他人・他園・画像・期限切れ・存在しないものは区別せず404。同じ成果物のコピーは最初の1件だけを残し、再送も204。確かめた後に所属や権限が変わったら409 AUTHORIZATION_CHANGED。記録には利用者IDを残さない（CR-024）。
+      description: 週次KPI（T-KPI-01、REQ-MEASURE-01）のため、本人の文章のAI結果をクリップボードへ書けたことを記録する。eventはcopyだけ。保存（createVersionつきの明示保存）と共有はそれぞれのAPIの中で記録し、このAPIでは送れない。本文・ファイル名・ほかの欄は受け付けず400。artifact_idは本人の、選択中の園の、保持期限内の文章の結果（result_reference）だけを受け付け、他人・他園・画像・manual・期限切れ・存在しないものは区別せず404。同じ成果物のコピーは最初の1件だけを残し、再送も204。確かめた後に所属や権限が変わったら409 AUTHORIZATION_CHANGED。記録には利用者IDを残さない（CR-024）。
       parameters:
       - $ref: '#/components/parameters/TextOrganizationScope'
       responses:
@@ -2838,6 +2838,8 @@ paths:
                 name:
                   type: string
                   minLength: 1
+                  pattern: '^(?=.*\S)[^\x00-\x1f\x7f]+$'
+                  description: 引用、Claudeへ送る本文、原本のファイル名に使う。空白だけと、改行などの制御文字は400。長さの上限はHIRANO-887で決める。
                 audience:
                   $ref: '#/components/schemas/ManualAudience'
                 source:
@@ -2876,7 +2878,7 @@ paths:
     get:
       operationId: getManualDocument
       summary: 園マニュアルの文書と版
-      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。中身の残っている版を新しい順に全部返す。版の文字はlistManualPagesで読む。
+      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。preparingとreadyの版を新しい順に全部返す。版の文字はlistManualPagesで読む。
       responses:
         '200':
           description: 成功
@@ -3062,7 +3064,7 @@ paths:
     post:
       operationId: createManualVersion
       summary: 差し替える版の登録
-      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。新しい版をpreparingで作り、原本の期限つきのアップロード先を返す。公開するまで、いまの有効な版を答えに使い続ける。preparingの版は文書1つに1つまでで、もうあれば409 MANUAL_PREPARING_VERSION_EXISTS。原本の合計が1GBを超えるなら409 MANUAL_STORAGE_LIMIT_REACHED。
+      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。新しい版をpreparingで作り、原本の期限つきのアップロード先を返す。公開するまで、いまの有効な版を答えに使い続ける。preparingの版は文書1つに1つまで（期限を過ぎたものは数えない）で、もうあれば409 MANUAL_PREPARING_VERSION_EXISTS。原本の合計が1GBを超えるなら409 MANUAL_STORAGE_LIMIT_REACHED。
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -3119,6 +3121,20 @@ paths:
       description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。preparingの版だけ。取り消せない。その時点で一覧と容量の合計から外し、原本・文字・読み取り用の画像は定時の処理で消す。
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - expected_text_revision
+              properties:
+                expected_text_revision:
+                  type: integer
+                  minimum: 0
+                  description: 画面で見ている文字の番号（ManualVersionのtext_revision）。ほかの人が直したか読み取ったあとなら409 MANUAL_REVISION_CONFLICT。
       responses:
         '200':
           description: 成功
@@ -3314,7 +3330,7 @@ paths:
     get:
       operationId: listManualPages
       summary: 取り出した文字の確認
-      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。公開の前の確認と、公開した版の文字の表示に使う。順番に50件ずつ返す。orderがunreadable_firstなら、読めない字（〓）のあるページを先に返す。
+      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。公開の前の確認と、公開した版の文字の表示に使う。順番に50件ずつ返す。orderがunreadable_firstなら、読めない字（〓）のあるページを先に返す。期限を過ぎた版と、消している途中の版は409 MANUAL_VERSION_EXPIRED。
       parameters:
       - name: order
         in: query
@@ -3351,7 +3367,7 @@ paths:
     patch:
       operationId: saveManualPages
       summary: 取り出した文字の保存と直し
-      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。preparingの版だけ。端末で取り出した文字を1回に50ページまで送る。送ったページだけを丸ごと置き換え、途中で切れたら残りから続ける。公開の前に文字を直すときも使う。1ページでもexpected_revisionが合わなければ、どのページも保存せず409 MANUAL_REVISION_CONFLICT。読み取り中のページを含むなら409 MANUAL_PAGE_READING。園の文字の合計が500万文字を超えるなら409 MANUAL_TEXT_LIMIT_REACHED。sourceのpage_countより後ろの順番、同じ順番の重複、PDFでない版のneeds_scanは400。文字が原本と同じかは、サーバーでは確かめられない。
+      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。preparingの版だけ。端末で取り出した文字を1回に50ページまで送る。送ったページだけを丸ごと置き換え、途中で切れたら、listManualPagesで保存済みを確かめて残りから続ける。公開の前に文字を直すときも使う。1ページでもexpected_revisionが合わなければ、どのページも保存せず409 MANUAL_REVISION_CONFLICT。読み取り中のページを含むなら409 MANUAL_PAGE_READING。読み取りを始めたあとのスキャンのページを、confirmedなしで送ると409 MANUAL_PAGE_NOT_CONFIRMED（読み取った文字を、送り直しで消さないため）。園の文字の合計を増やし、500万文字を超えるなら409 MANUAL_TEXT_LIMIT_REACHED（減らす直しは断らない）。sourceのpage_countより後ろの順番、同じ順番の重複、PDFでない版のneeds_scan、最初の保存から変えたneeds_scanは400。文字が原本と同じかは、サーバーでは確かめられない。
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -3376,7 +3392,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ManualVersion'
+                $ref: '#/components/schemas/ManualPagesSaved'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3409,7 +3425,7 @@ paths:
     post:
       operationId: scanManualPages
       summary: スキャンのページの読み取り
-      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。preparingの版だけ。画像を置いたページを3つまで、園のClaudeのキーで読む。読み終わるまで応答を返さず、画面が呼び続けて先へ進める。1回が1つのRun（機能のIDはmanual_scan）で、ai-runsのAPIと履歴・書き出しには出さない。外部AI送信の許可・園のキー・機能の停止の403と、暗号化の鍵の503はcreateFormRunと同じ。原本が確定していなければ409 MANUAL_ORIGINAL_NOT_READY。保存していないページと、読み取りの要らないページは409 MANUAL_PAGE_NOT_SCANNABLE。画像が無ければ409 MANUAL_PAGE_IMAGE_MISSING。もう読んだページは409 MANUAL_PAGE_ALREADY_READ。読み取り中のページと、同じIdempotency-Keyの処理中の再送は409 MANUAL_PAGE_READING。結果が分からないページは、reread_unknownがtrueのときだけ読み、falseなら409 MANUAL_PAGE_RESULT_UNKNOWN（もう一度料金がかかるため、自動では読まない）。園の文字の合計が、もう500万文字に届いていれば409 MANUAL_TEXT_LIMIT_REACHED。1日の上限を超えるなら429 MANUAL_SCAN_DAILY_LIMIT_REACHED、園の停止の額を超えるなら429 ORGANIZATION_COST_STOPPED。断ったときは1ページも読まず、Run・予約を作らない。読んでいる間に、版がpreparingでなくなる、文書が消される、本人がowner・adminでなくなると、文字を書かずに実際の額で閉じ、変わったあとの状態で受けたときと同じ409か403を返す。
+      description: owner・adminだけ。共通の決まりは05のmanual.mdの「API の共通の決まり」。preparingの版だけ。画像を置いたページを3つまで、園のClaudeのキーで読む。読み終わるまで応答を返さず、画面が呼び続けて先へ進める。1回が1つのRun（機能のIDはmanual_scan）で、ai-runsのAPIと履歴・書き出しには出さない。外部AI送信の許可・園のキー・機能の停止の403と、暗号化の鍵の503はcreateFormRunと同じ。原本が確定していなければ409 MANUAL_ORIGINAL_NOT_READY。保存していないページと、読み取りの要らないページは409 MANUAL_PAGE_NOT_SCANNABLE。画像が無ければ409 MANUAL_PAGE_IMAGE_MISSING。もう読んだページは409 MANUAL_PAGE_ALREADY_READ。読み取り中のページと、同じIdempotency-Keyの処理中の再送は409 MANUAL_PAGE_READING。結果が分からないページは、reread_unknownがtrueのときだけ読み、falseなら409 MANUAL_PAGE_RESULT_UNKNOWN（もう一度料金がかかるため、自動では読まない）。園の文字の合計が、もう500万文字に届いていれば409 MANUAL_TEXT_LIMIT_REACHED。送る前のページの番号（revision）を覚え、書くときに変わっていれば、そのページには書かない（手で入れた文字を残すため）。1日の上限を超えるなら429 MANUAL_SCAN_DAILY_LIMIT_REACHED、園の停止の額を超えるなら429 ORGANIZATION_COST_STOPPED。断ったときは1ページも読まず、Run・予約を作らない。読んでいる間に、版がpreparingでなくなる、文書が消される、本人がowner・adminでなくなると、文字を書かずに実際の額で閉じ、変わったあとの状態で受けたときと同じ409か403を返す。
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -3856,6 +3872,7 @@ components:
           type:
           - string
           - 'null'
+          description: manualではnull（答えをArtifactにしないため、HIRANO-884）。
         summary:
           type:
           - string
@@ -3875,7 +3892,7 @@ components:
           description: 結果が保持期間内（resultAvailableがtrue）のときだけ返す。期限が来たら、結果と同じ時点でnullになる。
         resultAvailable:
           type: boolean
-          description: このRunの結果が保持期間内にあるか。getRunで結果を返すかと同じ判定（園の保持期間の短縮予約、画像はファイルの削除と期限、manualは文書の削除と見せる範囲を含む）。falseのRunにはタイトルを付けられない。
+          description: このRunの結果が保持期間内にあるか。getRunで結果を返すかと同じ判定（園の保持期間の短縮予約、画像はファイルの削除と期限、manualは答えの文章を見せられるか（ManualAnswerがwithheldならfalse）を含む）。falseのRunにはタイトルを付けられない。manualでwithheldのあいだはtitleもnullで返すが、保存した名前は消さず、見せられるようになれば戻る。
         pinned:
           type: boolean
         archived:
@@ -4668,7 +4685,7 @@ components:
         usage:
           type: object
           additionalProperties: false
-          description: 中身がまだ残っている文書と版の全部の合計。前の版、公開していない版、消して30日たっていない文書も数える。原本は、版を作ったときの大きさで数える。
+          description: 中身がまだ残っている文書と版の全部の合計。前の版、公開していない版、消して30日たっていない文書も数える。捨てた版は、中身を消す前でもすぐに外す。原本は、版を作ったときの大きさで数える。
           required:
           - original_bytes
           - original_bytes_limit
@@ -4772,6 +4789,7 @@ components:
       - pages_unknown
       - remaining_estimate_jpy
       - pages_left_today
+      - blocked_by
       - resumes_at
       properties:
         pages_total:
@@ -4802,12 +4820,18 @@ components:
           type: integer
           minimum: 0
           description: きょう、この園であと何ページ読めるか。全部の園の上限に届いた日は0で、ほかの園がどれだけ使ったかは返さない。
+        blocked_by:
+          enum:
+          - daily_limit
+          - cost_stop
+          - null
+          description: いま読めない理由。daily_limitは1日の上限、cost_stopは園の月の停止の線（次の3ページの上限の額を足すと超えるとき）。両方ならcost_stop。
         resumes_at:
           type:
           - string
           - 'null'
           format: date-time
-          description: pages_left_todayが0のとき、次に読める時刻。0でなければnull。
+          description: blocked_byがnullでないとき、次に読める時刻。daily_limitは次の朝9時、cost_stopは翌月の初め（どちらも日本時間）。
     ManualLocation:
       description: 引用に出す場所。PDFはページ、DOCXは見出し（無ければ、まとまりの最初が何番目の段落か）、TXTは行。
       oneOf:
@@ -4885,9 +4909,13 @@ components:
           $ref: '#/components/schemas/ManualLocation'
         needs_scan:
           type: boolean
-          description: 文字が20文字未満で、画像から読み取るPDFのページか。
+          description: 文字が20文字未満で、画像から読み取るPDFのページか。最初の保存で決まり、あとから変えられない。
         chunks:
           $ref: '#/components/schemas/ManualPageChunks'
+        confirmed:
+          type: boolean
+          default: false
+          description: needs_scanのページで、管理者が画像を見て、文字を入れ終えたか、白紙だと確かめたらtrue。trueならread_statusをreadにする。省いた保存では、read_statusは変わらない。
         expected_revision:
           type: integer
           minimum: 0
@@ -4929,14 +4957,54 @@ components:
       - read
       - failed
       - unknown
-      description: not_neededは文字のあるページ。needs_scanのページは、最初の保存でwaiting、読み取ったか、管理者が保存し直したらread（白紙のページは、空のまま保存し直す）。failedは読めなかったと分かっていて、もう一度送れる。unknownは途中で切れて読めたか分からず、管理者が選んだときだけ読み直す。
+      description: not_neededは文字のあるページ。needs_scanのページは、最初の保存でwaiting、読み取ったか、管理者がconfirmedを付けて保存したらread。failedは読めなかったと分かっていて、もう一度送れる。unknownは途中で切れて読めたか分からず、管理者が選んだときだけ読み直す。
+    ManualPagesSaved:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - pages
+      - previous_text_revision
+      properties:
+        version:
+          $ref: '#/components/schemas/ManualVersion'
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ManualPageRevision'
+        previous_text_revision:
+          type: integer
+          minimum: 0
+          description: この保存の直前の、版の文字の番号。画面が持つ番号と違えば、ほかのページをほかの人が直しているので、読み直してから公開する。
+    ManualPageRevision:
+      type: object
+      additionalProperties: false
+      required:
+      - sequence
+      - revision
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        revision:
+          type: integer
+          minimum: 1
+          description: 保存したあとのページの番号。続けて直すときに送り返す。
     ManualPageList:
       type: object
       additionalProperties: false
       required:
       - items
       - next_cursor
+      - text_revision
       properties:
+        text_revision:
+          type: integer
+          minimum: 0
+          description: この一覧を読んだ時点の、版の文字の番号。続きのページで変わっていれば、初めから読み直す。
         items:
           type: array
           maxItems: 50
@@ -4965,6 +5033,7 @@ components:
             - sequence
             - read_status
             - has_unreadable
+            - revision
             properties:
               sequence:
                 type: integer
@@ -4975,6 +5044,9 @@ components:
                 $ref: '#/components/schemas/ManualPageReadStatus'
               has_unreadable:
                 type: boolean
+              revision:
+                type: integer
+                minimum: 1
         failed_reason:
           enum:
           - organization_ai_key
@@ -5076,9 +5148,11 @@ components:
           type: integer
           minimum: 1
         current_version_number:
-          type: integer
+          type:
+          - integer
+          - 'null'
           minimum: 1
-          description: いま有効な版。version_numberと違えば、画面は前の版の答えだと出す。
+          description: いま有効な版。無ければnull。version_numberとの大小で、画面に出す文を決める（05のmanual.mdの「引用と、前の答え」）。
         source_type:
           enum:
           - pdf
@@ -5089,7 +5163,7 @@ components:
         quote:
           type: string
           minLength: 1
-          description: 根拠のページからの抜き書き。
+          description: 根拠のかたまりからの抜き書き。
         scanned:
           type: boolean
           description: trueなら、画面は「紙から読み取った文字です」と出す。
