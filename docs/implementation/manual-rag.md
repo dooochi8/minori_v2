@@ -91,13 +91,13 @@ A の場合の条件は「作り始める条件と、園に開く条件」に書
 | Claude の引用の機能は、スキャンの画像を引用できず、答えの形を決める機能（`output_config.format`）と同時に使えない | [公式の引用のページ](https://platform.claude.com/docs/en/build-with-claude/citations)の本文 |
 | Claude のファイル置き場（Files API）は、同じワークスペースのどのキーからも見える | [公式の Files API のページ](https://platform.claude.com/docs/en/build-with-claude/files)の本文 |
 | Claude は、意味の近さを数値にするモデル（埋め込み）を出していない | [公式の埋め込みのページ](https://platform.claude.com/docs/en/build-with-claude/embeddings)の本文 |
-| Workers の無料プランは、1回の処理で CPU 10ミリ秒、メモリ128MB | `developers.cloudflare.com` を対象にした検索の結果。本文はこの環境から開けていない |
+| Workers の無料プランは、1回の処理で CPU 10ミリ秒、メモリ128MB | [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)の本文（2026-12-29）。Durable Objects の CPU 時間は公式の2ページで食い違う（`unlimited-chat.md` の「前提にした事実」） |
 | D1 の無料プランは、1つの DB が500MB、読みが1日500万行、書きが1日10万行。超えた日は問い合わせが失敗し、UTC の0時（日本の9時）に戻る | 同上（[制限](https://developers.cloudflare.com/d1/platform/limits/)、[料金](https://developers.cloudflare.com/d1/platform/pricing/)） |
 | R2 の無料枠は10GB。超えた分は1GB あたり月0.015ドル | 同上（[料金](https://developers.cloudflare.com/r2/pricing/)） |
 | Vectorize（意味の検索の置き場）の削除は、反映まで数秒かかる。無料枠は500万次元まで | 同上（[API](https://developers.cloudflare.com/vectorize/reference/client-api/)）。無料プランで使えるかは、資料によって食い違う |
 | AI Search の無料枠は、取り込み月500万トークン、意味の検索が月1,000回、読み取りありの PDF は1つ10MiB まで | 同上 |
 | D1 に全文検索の索引（FTS5）を足すと、`wrangler d1 export` が「cannot export databases with Virtual Tables (fts5)」で失敗する | 手元の D1（wrangler 4.135.0、`--local`）で実行した。公式の[変更履歴](https://developers.cloudflare.com/changelog/post/2026-11-12-d1-export-virtual-tables/)には、別の形式なら書き出せるが D1 には戻せないとある（検索の結果） |
-| いまのメール返信1回で、DB を46回呼び、106行を書く。1回の起動で50回を予算にする（無料プランの上限は、2026-12-29 に公式ページで確かめた時点で1,000回）。202を返したあとの処理は30秒で打ち切られる | `unlimited-chat.md` の「前提にした事実」 |
+| いまのメール返信1回で、DB を46回呼び、106行を書く。1回の起動で50回を予算にする（無料プランの上限はこれより大きい）。202を返したあとの処理は30秒で打ち切られる | `unlimited-chat.md` の「前提にした事実」 |
 
 ### 探し方の試し（2026-12-29、手元）
 
@@ -417,7 +417,7 @@ WHERE document.organization_id = :organization
 | D1 の書き 1日10万行 | 質問1回で約106行（メール返信と同じと見た）。文字の保存で約1万行。スキャンなら読み取りの記録で約17.7万行 | 質問だけなら1日約900問、スキャンだけなら1日約2,800ページ | 同上 |
 | R2 10GB | 原本1GB と、バックアップの写し1GB。差し替えた前の版は30日間は二重。読み取り中のページの画像は、読み終えたら消す | 5園 | 1GB あたり月約2.3円かかる。止まらない |
 | D1 500MB | 約21MB | 約24園。ほかの機能の分だけ早い | 書き込めなくなる |
-| 1回の起動で DB 50回 | メール返信の46回に、役割・検索・渡した版の記録の分が足される | 質問のたび | その質問が失敗する |
+| 1回の起動で DB 50回 | メール返信の46回に、役割・検索・渡した版の記録の分が足される | 質問のたび | 予算を超えるだけで、質問は失敗しない（無料プランの上限はもっと大きい） |
 
 - 1日の読みが250万行を超えたら、有料プランか全文検索の索引（A2）を相談する。
 - 書きの量は、索引1つの表で測った。外部キーや索引を足すと増える。30日後の削除でも、保存と同じくらい書く。
@@ -493,7 +493,7 @@ WHERE document.organization_id = :organization
 
 ## まだ確かめていないこと
 
-- Cloudflare の公式ページの本文。この環境から `developers.cloudflare.com` を開けず、検索の結果だけで書いた。無料プランの数字は、子イシュー3の前に読み直す。
+- R2・Vectorize・AI Search の、Cloudflare の公式ページの本文。検索の結果だけで書いた。子イシュー3の前に読み直す。Workers と D1 の1回の起動の上限は、2026-12-29 に本文で確かめた。
 - 本物の文書での探しもれ、Haiku の答えと言い換えの質、スキャンの読み間違い。子イシュー2で測る。
 - Claude の速さ。子イシュー2で秒数を測る。言い換えと答えの2回が30秒に収まらなければ、minori AI と同じ Durable Objects で動かすか、言い換えをやめて B を足す。3ページの読み取りがいまの待ち時間の100秒に収まらなければ、1回のページ数を減らす。
 - 画像の場所（R2 の期限つき URL）を、Claude が読めるか。公式ページでは URL で渡せるとある。

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 
+import { sleep } from "../../../../scripts/sleep.mjs";
 import { startBundledWorker } from "./bundled-worker.mjs";
 import { applyAllMigrations } from "./migrations.mjs";
 import { nextSourceAddress } from "./source-address.mjs";
@@ -63,6 +64,6 @@ export async function until(read, isDone, { timeoutMs = 60_000, intervalMs = 200
     const value = await read();
     if (isDone(value)) return value;
     assert.ok(Date.now() < deadline, `${timeoutMs}ms 待っても終わらない: ${JSON.stringify(value)}`);
-    await new Promise((resolve) => { setTimeout(resolve, intervalMs); });
+    await sleep(intervalMs);
   }
 }

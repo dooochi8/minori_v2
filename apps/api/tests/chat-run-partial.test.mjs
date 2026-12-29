@@ -27,8 +27,8 @@ test("どこで区切って書かれ、いつ取りに来ても、続きをつ�
 });
 
 test("いまある文章より先の位置と、絵文字の途中の位置は、続きを返さない", () => {
-  assert.deepEqual(readPartial("あい", 3), { kind: "ahead" });
-  assert.deepEqual(readPartial("あ🌱い", 2), { kind: "ahead" });
+  assert.deepEqual(readPartial("あい", 3), { kind: "unusable_cursor" });
+  assert.deepEqual(readPartial("あ🌱い", 2), { kind: "unusable_cursor" });
   assert.deepEqual(readPartial("あ🌱い", 1), { kind: "ok", text: "🌱い", nextCursor: 4 });
   assert.deepEqual(readPartial("", 0), { kind: "ok", text: "", nextCursor: 0 });
 });

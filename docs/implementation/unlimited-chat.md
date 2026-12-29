@@ -23,8 +23,8 @@
 | 選択肢 | 良い点 | 注意する点 | minori が払う Cloudflare の料金 |
 | --- | --- | --- | --- |
 | **A. 使う（Durable Objects。おすすめ）** | 書けた分が約1秒ごとに出る。返事に30秒以上かかっても切れない。画面を閉じても書き続ける | 動くかの最終確認に、本人の deploy が要る（手元では動いた。[記録と手順](../verification/hirano872-chat-run-trial.md)）。だめなら、別の部品（Queues）に替える | 無料の枠に収まる見込み |
-| B. 使わず、途中の文章を DB へ書いて見せる | 部品が増えない | 30秒を超える返事が途中で切れる。DB の回数も1秒ごとに増える | すぐに有料プラン（月5ドル、約750円）が要る |
-| C. 書き終わってから全部出す | いちばん早く作れる | 要件の「返事が順に表示される」を満たさない。30秒の問題も残る | 無料の枠に収まるが、DB の回数は上限に近い |
+| B. 使わず、途中の文章を DB へ書いて見せる | 部品が増えない | 30秒を超える返事が途中で切れる（有料プランでも同じ）。DB の回数も1秒ごとに増える | 無料の枠に収まるが、DB の書き込みが増える分、有料プラン（月5ドル、約750円）が早く要る |
+| C. 書き終わってから全部出す | いちばん早く作れる | 要件の「返事が順に表示される」を満たさない。30秒の問題も残る | 無料の枠に収まる見込み |
 
 どれを選んでも、使う園が増えると有料プランは要る（「Cloudflare の枠」）。
 
@@ -91,9 +91,15 @@ Cloudflare の数字は、2026-12-29 に公式ページの本文で確かめ直�
 本物の AI を呼ばない小さな Durable Object（`apps/api/src/transport/chat-run/`）を作り、手元（workerd）で確かめた。数字と、本人が deploy して確かめる手順は[記録](../verification/hirano872-chat-run-trial.md)にある。作るときに守ることが4つ見つかった。
 
 - **途中で落ちたことは、リースの120秒を待たずに分かる。** 「書いている」と記録があるのに、メモリに文章が無ければ、前の実行は死んでいる。動き直したアラームか、続きを取りに来た回が、その場で「結果不明」に閉じられる。
-- **メンテナンスモードは、動いている Object にすぐには届かない。** `MAINTENANCE_MODE` は Secret で、替えると新しい版の deploy になる。動いている Object は最大300秒、古い値を読み続ける。復旧の手順の「2分待つ」を、300秒と実行の残り時間に合わせて直す必要がある。
+- **メンテナンスモードは、動いている Object にすぐには届かない。** `MAINTENANCE_MODE` は Secret で、替えると新しい版の deploy になる。動いている Object は最大300秒、古い値を読み続ける。復旧の手順の「2分待つ」を直す必要がある（下の「直す箇所」）。
 - **Object の種類は `exports` で宣言する。** 以前の `migrations` を置き換える書き方で、両方は使えない。種類を足した deploy より前には rollback できないので、本番に入れるときは、その deploy を単独で行う。
 - **クラスは `cloudflare:workers` を import しない形で書く。** `apps/api` の試験は Node で `dist/index.js` を読むので、import すると全部の試験が読み込みで落ちる。いまは Object の `fetch` を呼ぶ形にしている。RPC の形にするなら、Worker の入口を分ける。
+
+試しでは作らず、本物を作るとき（順5）に決めることが3つある。
+
+- **始める前の失敗が続いて、アラームのやり直し（最大6回）が尽きたとき。** 試しは「準備中」のまま残る。本物では、取りに来た回が期限切れを見て閉じる。
+- **書き終えたあとに Object が作り直されたとき。** 試しは「成功」と空の文章を返す。本物では「文章はもうここに無い。保存した結果を読む」と区別して返す。
+- **「送る」と記録してから、本当に送るまでの順番。** 試しの偽の事業者は外へ通信しないので、記録が確定する前に送信が外へ出ないことは確かめていない。
 
 ## 返事を順に出す方法
 
@@ -117,10 +123,10 @@ Cloudflare の数字は、2026-12-29 に公式ページの本文で確かめ直�
 | 案 | 30秒の打ち切り | 1回の起動で DB 50回（予算） | 画面を閉じても続くか | 判定 |
 | --- | --- | --- | --- | --- |
 | A. Durable Object が実行し、途中の文章をメモリに持つ | 受けない | 実行が受付と別の起動になり、約30回 | 続く | **採用** |
-| B. いまの実行のまま、1秒ごとに途中の文章を DB へ書く | 受ける | 入らない。15秒の返事で15回増える | 30秒まで | 不採用 |
-| C. 途中を見せず、書き終わってから出す | 受ける | 46回で、会話の分を足すと上限に近い | 30秒まで | 要件に合わない |
+| B. いまの実行のまま、1秒ごとに途中の文章を DB へ書く | 受ける | 入らない。15秒の返事で15回増える（無料プランの上限1,000回には入る） | 30秒まで | 不採用 |
+| C. 途中を見せず、書き終わってから出す | 受ける | 46回で、会話の分を足すと予算に近い | 30秒まで | 要件に合わない |
 | D. 送信の応答そのもので流す | つながっている間は受けない | 入らない | 切れてから30秒まで | 不採用。「保存してから202」（REQ-API-01）とも合わない |
-| E. Queues で実行し、途中の文章を DB へ書く | 受けない（上限15分） | 1秒ごとに書くと約20秒で上限 | 続く | 予備。A が実物で動かなければこちら。書く間隔を2秒に広げる |
+| E. Queues で実行し、途中の文章を DB へ書く | 受けない（上限15分） | 1秒ごとに書くと約20秒で予算を使い切る | 続く | 予備。A が実物で動かなければこちら。書く間隔を2秒に広げる |
 
 A を選んだ理由は2つある。30秒の制限を外し、DB の回数も受付と実行で分けられること。途中の文章がメモリにしか無いので、「途中の結果を保存しない」（D-4-2）を守れ、消し忘れも起きないこと。
 
@@ -326,7 +332,7 @@ sequenceDiagram
 | `05-ai-feature-specs/README.md`、`core6.md` | 決めること3と4の答えに合わせる |
 | `08-phase0-test-plan.md` の T-STREAM-01 | SSE の切断の型を、チャットの取り方に読み替える |
 | `09-change-log.md`、`SHA256SUMS.txt` | 変更の記録（CR）と照合値。`requirements-index.json` は、変更が要るかを確かめる |
-| `docs/recovery.md`、`scripts/recovery-reapply.mjs` | 止めてから待つ時間を、Durable Object の実行に合わせて見直す。動いている Object は最大300秒、前の値の `MAINTENANCE_MODE` を読む。会話の削除のやり直しを足す |
+| `docs/recovery.md`、`scripts/recovery-reapply.mjs` | 止めてから待つ時間を、Durable Object の実行に合わせて見直す。動いている Object は、古い版のままの間（上の表）、前の値の `MAINTENANCE_MODE` を読む。会話の削除のやり直しを足す |
 
 最初のリリースに `unlimited` を含める変更は HIRANO-837 が行う。
 
@@ -338,12 +344,12 @@ sequenceDiagram
 | --- | --- | --- | --- | --- | --- |
 | 前 | HIRANO-863 期限切れの文章を消す（起票済み） | イシューの本文 | イシューの本文 | 記録の残し方によっては、あり | なし |
 | 1 | 要件と契約を直す | 「直す箇所」の要件と契約が入り、照合が通る | `docs/requirements/v0.7/**`、`tests/api-contract-routes.allowlist.json` | なし。837・850 と同じファイルなので続けて行う | なし（この設計書の答えで足りる） |
-| 1 | Durable Object を実物で確かめる | 偽の事業者で、30秒を超える返事が最後まで届く。取りに来る人がいなくても終わる。二重に始めても送信は1回。DB が50回に収まる。落ちたら E に替える | `apps/api/wrangler*.jsonc`、`apps/api/worker-configuration.d.ts`、`api/index.ts`、`api/transport/chat-run/**` | なし | 開発環境への deploy 1回 |
+| 1 | Durable Object を実物で確かめる | 偽の事業者で、30秒を超える返事が最後まで届く。取りに来る人がいなくても終わる。二重に始めても送信は1回。DB が50回に収まる。落ちたときの次の行動は[記録の表](../verification/hirano872-chat-run-trial.md#結果ごとの次の行動) | `apps/api/wrangler*.jsonc`、`apps/api/worker-configuration.d.ts`、`api/index.ts`、`api/transport/chat-run/**` | なし | 開発環境への deploy 2回（2回目は、返事を書いている途中に入れる） |
 | 2 | 会話の表を足す | 2つの表ができ、アカウント削除と復旧の手順でも消える。5つの終わり方のどれでも次を送れることを、起こりうる順番の総当たりで確かめる | `packages/db/**`、`api/domain/conversations/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
 | 3 | Claude へ複数の発言を送り、少しずつ受け取る | system と複数の発言を送れる。切断・拒否・混雑・壊れた応答が、いまと同じ分類になる。キャッシュの量を台帳に入れる。チャット用の上限の見積もりがある | `api/domain/ai/claude-*.ts`、`api/domain/ai/provider*.ts`、`api/domain/ai/worker-providers.ts`、`api/transport/ai-runs/worker-runtime.ts` | なし | なし |
 | 4 | モデルを比べる | 決めること2の比べ方で、使うモデルが決まる | `docs/verification/**`、`scripts/core6-eval/**` | なし | 費用の OK と、30問を見ること |
 | 4 | 会話の作成・一覧・送信・発言の一覧の API | 契約の4本が動く。同じ操作番号は同じ Run。他人・他園・退園後は404。チャットの Run は、ほかの機能の実行に取られない | `api/transport/conversations/**`、`api/domain/conversations/**`、`api/domain/ai/persistence*.ts`、`api/index.ts`、`packages/contracts/src/**`、`tests/api-contract-routes.allowlist.json` | なし | なし |
-| 5 | 実行をつなぎ、途中の文章を返す | HIRANO-872 の試し（入口・Object・`scripts/chat-run-trial.mjs`）を消すか置き換える。実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
+| 5 | 実行をつなぎ、途中の文章を返す | HIRANO-872 の試しを[消し方](../verification/hirano872-chat-run-trial.md#試しの消し方)のとおり消す。運営者の確認は試しの入口から写さない。実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `apps/api/wrangler*.jsonc`、`api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
 | 6 | 画面1：送る・順に出る・止める | ホームから開ける。個人情報の注意が出る。残りの回数と、上限・停止の線の案内が出る。320px と操作動画。「無制限」と書かない | `client/routes.ts`、`client/routes/unlimited.tsx`、`client/chat/**`、`client/app-shell-model.ts` | Markdown の部品を入れるなら**あり**（`pnpm-lock.yaml`） | なし |
 | 6 | 会話の削除と期限と、書き出し | 消すとすぐ、Run の取得・履歴・書き出しのどこからも見えない。30日は戻せる。期限と退会で文章が残らない。会話の削除中も、アカウントを削除できる。履歴にチャットが並ばず、書き出しには会話として入る | `api/domain/conversations/**`、`api/transport/account-deletion/**`、`api/transport/retention/**`、`api/transport/ai-runs/**`、`api/domain/export/**`、`packages/contracts/src/account-deletion.ts` | なし | なし |
 | 7 | 画面2：一覧・期間で絞る・続きから話す・消す | T-HISTORY-01 | `client/chat/**` | なし | なし |

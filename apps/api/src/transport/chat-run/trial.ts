@@ -42,7 +42,10 @@ export class ChatRunTrial implements DurableObject {
     if (record === undefined) return;
     if (record.status === "preparing") await this.#run(record);
     else if (record.status === "writing") await this.#finish(record, "unknown");
-    else await this.#storage.deleteAll();
+    else {
+      this.#text = undefined;
+      await this.#storage.deleteAll();
+    }
   }
 
   #read(): Promise<TrialRecord | undefined> {
@@ -72,7 +75,7 @@ export class ChatRunTrial implements DurableObject {
   async #respond(record: TrialRecord, cursor: number): Promise<Response> {
     const providerSends = await this.#providerSends();
     const partial = this.#text === undefined ? { kind: "ok" as const, text: "", nextCursor: cursor } : readPartial(this.#text, cursor);
-    if (partial.kind === "ahead") return refused(409, "CHAT_RUN_CURSOR_AHEAD", "受け取り済みの位置が、いまある文章より先です。");
+    if (partial.kind === "unusable_cursor") return refused(409, "CHAT_RUN_CURSOR_UNUSABLE", "受け取り済みの位置から続きを返せません。");
     return Response.json({
       text: partial.text,
       next_cursor: partial.nextCursor,
@@ -98,8 +101,14 @@ export class ChatRunTrial implements DurableObject {
 
   async #run(requested: TrialRecord): Promise<void> {
     let record: TrialRecord = { ...requested, startedAt: systemClock.isoString() };
+    const callDatabase = async (times: number) => {
+      for (let call = 0; call < times; call += 1) {
+        record = { ...record, databaseCalls: record.databaseCalls + 1 };
+        await this.#bindings.DB.prepare("SELECT 1 AS reachable").first();
+      }
+    };
     try {
-      record = await this.#callDatabase(record, TRIAL_DATABASE_CALLS.beforeSending);
+      await callDatabase(TRIAL_DATABASE_CALLS.beforeSending);
       if (parseMaintenanceMode(this.#bindings.MAINTENANCE_MODE) === "closed") {
         await this.#finish(record, "failed");
         return;
@@ -109,18 +118,14 @@ export class ChatRunTrial implements DurableObject {
       await this.#storage.put(RECORD_KEY, record);
       await this.#storage.put(PROVIDER_SENDS_KEY, await this.#providerSends() + 1);
       for await (const piece of streamFakeReply(record.seconds)) this.#text += piece;
-      record = await this.#callDatabase({ ...record, writtenLength: this.#text.length }, TRIAL_DATABASE_CALLS.afterReply);
+      record = { ...record, writtenLength: this.#text.length };
+      await callDatabase(TRIAL_DATABASE_CALLS.afterReply);
       if (record.cpuLoad) burnCpu();
       await this.#finish(record, "succeeded");
     } catch (error) {
       console.warn(JSON.stringify({ event: "chat_run_trial_failed", error: errorName(error) }));
       await this.#finish(record, record.status === "writing" ? "unknown" : "failed");
     }
-  }
-
-  async #callDatabase(record: TrialRecord, calls: number): Promise<TrialRecord> {
-    for (let call = 0; call < calls; call += 1) await this.#bindings.DB.prepare("SELECT 1 AS reachable").first();
-    return { ...record, databaseCalls: record.databaseCalls + calls };
   }
 
   async #finish(record: TrialRecord, status: "succeeded" | "failed" | "unknown"): Promise<TrialRecord> {

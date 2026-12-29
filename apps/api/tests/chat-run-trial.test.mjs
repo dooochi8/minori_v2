@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { sleep } from "../../../scripts/sleep.mjs";
 import { fakeReply } from "../dist/transport/chat-run/fake-provider.js";
 import { startTrialApi, startTrialWorker, trialNamespace, until } from "./helpers/chat-run-trial.mjs";
 import { QUERY_BUDGET_PER_INVOCATION } from "./helpers/count-queries.mjs";
@@ -79,7 +80,7 @@ test("書いている途中で実行環境ごと落ちると、動き直した�
   for (const encoding of ["utf8", "utf16le"]) assert.equal(stored.includes(Buffer.from("つ目の文です", encoding)), false, encoding);
 
   const after = await startTrialWorker(t, { resourcePersistencePath });
-  await new Promise((resolve) => { setTimeout(resolve, 3_000); });
+  await sleep(3_000);
   const askedAt = Date.now();
   const result = await (await trialNamespace(after.miniflare))("interrupted").partial(text.length);
   assert.equal(result.status, "unknown");

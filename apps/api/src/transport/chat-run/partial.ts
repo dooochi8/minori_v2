@@ -1,6 +1,6 @@
 export type PartialText =
   | { readonly kind: "ok"; readonly text: string; readonly nextCursor: number }
-  | { readonly kind: "ahead" };
+  | { readonly kind: "unusable_cursor" };
 
 const CURSOR_PATTERN = /^(?:0|[1-9]\d{0,8})$/u;
 
@@ -17,7 +17,7 @@ function splitsCharacter(text: string, index: number): boolean {
 }
 
 export function readPartial(text: string, cursor: number): PartialText {
-  if (cursor > text.length || splitsCharacter(text, cursor)) return { kind: "ahead" };
+  if (cursor > text.length || splitsCharacter(text, cursor)) return { kind: "unusable_cursor" };
   const nextCursor = splitsCharacter(text, text.length) ? text.length - 1 : text.length;
   return { kind: "ok", text: text.slice(cursor, nextCursor), nextCursor };
 }

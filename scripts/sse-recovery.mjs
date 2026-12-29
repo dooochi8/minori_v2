@@ -19,6 +19,7 @@ import {
   submitLogin,
   waitForSignedInHome,
 } from "./verify-app.mjs";
+import { sleep } from "./sleep.mjs";
 import { executeLocalD1 } from "./verify-app-d1.mjs";
 import { sql } from "./sql-literal.mjs";
 
@@ -271,8 +272,6 @@ async function oneValue(run, statement) {
   const [[row]] = await executeLocalD1(run, [statement]);
   return row?.value ?? null;
 }
-
-const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 async function waitUntil(check, { timeoutMs, intervalMs = 50, message }) {
   const deadline = Date.now() + timeoutMs;
