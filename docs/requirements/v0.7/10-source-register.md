@@ -19,7 +19,7 @@
 | S13 | Amazon SES: Request production access | 検証済み送信元・Sandbox制限。SES採用の確定ではない | `https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html` |
 | S14 | Capacitor 8.5.2: `server.url`（cli/src/declarations.ts） | live-reload用で本番用途を想定しない旨。ADR-050の暫定採用で外部Web読込のCookie構成を軸にしない根拠 | `https://github.com/ionic-team/capacitor/blob/8.5.2/cli/src/declarations.ts` |
 
-S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、作業環境から公式ページを開けず、検索結果の引用と二次情報だけで確かめた。実装の前に公式ページを読み直す。S22〜S24 は HIRANO-813 のために 2026-12-28 に確認した。S25 は HIRANO-850 のために 2026-12-29 に確認した。S26〜S28 は HIRANO-884 が写した設計書（`docs/implementation/manual-rag.md`）のために 2026-12-29 に確認した。S27・S28 は公式ページを開けず、検索結果だけで確かめたので、HIRANO-886 の前に読み直す。
+S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、作業環境から公式ページを開けず、検索結果の引用と二次情報だけで確かめた。実装の前に公式ページを読み直す。S22〜S24 は HIRANO-813 のために 2026-12-28 に確認した。S25 は HIRANO-850 のために 2026-12-29 に確認した。S26〜S28 は HIRANO-884 が写した設計書（`docs/implementation/manual-rag.md`）のために 2026-12-29 に確認した。S27・S28 は公式ページを開けず、検索結果だけで確かめたので、HIRANO-886 の前に読み直す。S29 は HIRANO-872 が 2026-12-29 に公式ページの本文で確認したもので、HIRANO-871 が写した。
 
 | ID | 一次資料 | 本書が参照する範囲 | URL |
 |---|---|---|---|
@@ -37,6 +37,7 @@ S15〜S21 は CR-027 のために 2026-12-27 に確認した。S18〜S21 は、�
 | S26 | Claude API: Vision | 画像を URL で渡せること、画像の大きさとトークンの数え方（園マニュアルAI のスキャンの読み取り） | `https://platform.claude.com/docs/en/build-with-claude/vision` |
 | S27 | Cloudflare D1: Limits・Pricing（未読、検索の引用） | 無料プランの上限（1つの DB が500MB、読みが1日500万行、書きが1日10万行）。スキャンの1日の上限と、5割で知らせる線の元 | `https://developers.cloudflare.com/d1/platform/limits/`、`https://developers.cloudflare.com/d1/platform/pricing/` |
 | S28 | Cloudflare R2: Pricing（未読、検索の引用） | 無料枠の10GB。1園1GB を超える登録を断る理由 | `https://developers.cloudflare.com/r2/pricing/` |
+| S29 | Cloudflare Durable Objects: Alarms・Limits・Pricing | アラームの長さと再実行、無料プランの保存の型と枠（チャットの実行） | `https://developers.cloudflare.com/durable-objects/api/alarms/`、`https://developers.cloudflare.com/durable-objects/platform/limits/`、`https://developers.cloudflare.com/durable-objects/platform/pricing/` |
 
 ## 内部資料
 
