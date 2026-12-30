@@ -14,13 +14,23 @@ APIの202は「永続的に受理した」という契約とする。Run・枠�
 
 `waitUntil()`だけで長時間Jobが必ず完了するとは保証しない。WorkersのHTTPでは応答終了・切断後のwaitUntil延長に上限がある。[S10] 非永続の試作ではリクエスト内streamingを使ってよいが、それを202＋耐久Jobの合格版と混同しない。接続切断後の完了取得要件を満たせなければ、必要最小限のQueue等を導入して再試験する。
 
+チャット（unlimited）は、RunごとのDurable Objectで実行する（2026-12-29 本人決定、HIRANO-871）。受付は上と同じで、202を返してから始める合図を送る。合図が届かなければ、画面が続きを取りに来た回か、毎時の定時処理が送り直す。チャットのRunを実行するのはDurable Objectだけにし、ほかの機能の取り出しから外す。実際のCloudflareでの確認は残っていて（[手順](../../../verification/hirano872-chat-run-trial.md)）、動かなければQueuesに替える。選んだ理由と比べた案は[設計書](../../../implementation/unlimited-chat.md)に置く。
+
 ## SSEとキャンセル
 
 イベントはRun ID・単調増加seq・種別を持つ。accepted、status、delta、artifact、completed、failed、cancelledを扱う。refused・emptyはfailedイベントで終端し、結果種別はイベントへ載せず、認可済みGET（Run.outcome）で取得する（D-4-1 仮決定A、2026-10-09）。SSE payloadはRun ID・seq・種別・statusだけとし、本文・拒否理由の原文を載せない。業務状態がsucceededになった時点で完了イベントを通知する。精算がreconciliation_pendingでも、succeededなら結果を返す（D-4-3 仮決定B、2026-10-09）。受付結果不明のまま業務状態をsucceededにしない。
 
-切断と明示キャンセルは別。切断だけで即時キャンセル扱いにはしない。再接続はcursor以降のイベント、または最終結果を認可済みGETで復元する。すべてのtoken断片をD1へ1文字ずつ書き込まず、まとまりごとのCheckpointと最終結果を保存する。断片完全再現と最終結果取得は異なる試験にする。
+切断と明示キャンセルは別。切断だけで即時キャンセル扱いにはしない。再接続はcursor以降のイベント、または最終結果を認可済みGETで復元する。すべてのtoken断片をD1へ1文字ずつ書き込まず、最終結果を保存する。まとまりごとのCheckpointを保存する案は採らない（HIRANO-871）。断片完全再現と最終結果取得は異なる試験にする。
 
 SSEはWeb CookieとiOSで採用した安全なtransportを使用する。iOSのtransportはADR-050で暫定採用（Keychain＋Native HTTP Bridge、実機未検証）の段階で、本採用までSSEのiOS transportを確定しない。URLへ長期Tokenを載せない。別のStream Ticketを採用する場合は短命・Run限定・ユーザー限定・失効可能とし、仕様をADR-050へ追記する。発行が必要とはまだ決めない。
+
+### チャットの途中の文章
+
+- 途中の文章はDurable Objectのメモリだけに置き、D1・Durable Objectの保存領域・ログに書かない。
+- 画面へは、SSEでなく`GET /ai-runs/{runId}/partial`で渡す。画面が約1秒ごとに続きを取る。SSEに本文を載せない決まり（D-4-1）は変えない。取るたびに本人・所属・会話の状態を確かめ、AIは呼び直さない。
+- 失敗・取り消し・結果不明になったら、途中の文章を消す。書き終えたら、保存した返事を正本にする。
+- 明示キャンセルでは、Claudeとの通信も切り、そこまでの使用量で精算する。
+- 途中で落ちたら、再送せずに結果不明で閉じる。
 
 ## 正確な原価
 

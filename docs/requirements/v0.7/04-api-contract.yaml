@@ -63,7 +63,7 @@ paths:
     post:
       operationId: createConversation
       summary: 空の会話を作成
-      description: 本人の有効所属を確認。AI実行・クレジット消費は行わない。
+      description: 本人の有効所属を確認。AI実行・クレジット消費は行わない。題名は送れない。サーバーが最初の発言の先頭30文字から付け、AIには作らせない（HIRANO-871）。
       responses:
         '201':
           description: 成功
@@ -102,15 +102,13 @@ paths:
                 feature_id:
                   enum:
                   - unlimited
-                title:
-                  type: string
               additionalProperties: false
               required:
               - feature_id
     get:
       operationId: listConversations
       summary: 本人の会話一覧
-      description: 本人の会話だけを返す。feature、from、to、cursorで絞る。本人以外、非所属、不明な園は404。未実装。
+      description: 本人の会話だけを、last_message_atの新しい順（同時刻は会話のidの降順）に返す。feature、from、to、cursorで絞る。fromとtoはlast_message_atを見て、fromは含み、toは含まない。発言が1つも無い会話、削除を依頼した会話、全部のやりとりが保持期限を過ぎた会話は返さない。本人以外、非所属、不明な園は404。未実装。
       parameters:
       - name: organizationId
         in: path
@@ -191,7 +189,7 @@ paths:
     post:
       operationId: createTurn
       summary: チャットTurnを永続受理
-      description: 本人所有・園所属・Feature一致を再検証。User message／Run／枠予約／dispatchを原子的に保存した後だけ202を返す。
+      description: 本人所有・園所属・Feature一致を再検証。発言・やりとり・Run・枠予約・dispatchを原子的に保存した後だけ202を返す。本人以外、非所属、削除を依頼した会話、保持期限で消えた会話は404。外部AI送信の許可、機能の一時停止、暗号化の鍵、園のAPIキー（anthropic）は、createFormRunと同じ順と同じ応答で確かめる。同じIdempotency-Keyで受付済みの発言の再送には、下の3つの判定によらず同じRunを返し、messageかsearch_modeが違えば409。(1) その会話に処理中のやりとりがあれば409 CONVERSATION_TURN_IN_PROGRESS。結果不明で閉じたやりとりは処理中に数えない。(2) 1人月300回を超えたら429 QUOTA_EXCEEDED。(3) search_modeがonで、検索を使う返事が1人月30回に達していれば429 SEARCH_QUOTA_EXCEEDED、検索の分を予約した後の園の今月の見積もり額が停止の額を超えるなら429 ORGANIZATION_COST_STOPPED。autoのときは、どちらでも断らず、検索しない返事として受け付ける。断ったときは、発言・やりとり・Run・予約を作らない。月は日本時間（HIRANO-871）。
       responses:
         '202':
           description: 成功
@@ -230,16 +228,20 @@ paths:
                 message:
                   type: string
                   minLength: 1
+                  maxLength: 4000
+                  description: 本人の発言。4,000文字（コードポイント）まで。空白だけなら400。
                 file_ids:
                   type: array
                   items:
                     type: string
+                  description: 画像の添付は次のリリースで使う。それまでは、付けたら（空の配列でも）400（HIRANO-871）。
                 search_mode:
                   enum:
                   - auto
                   - 'on'
                   - 'off'
                   default: auto
+                  description: 1つの返事で検索するのは1回まで。offなら検索しない。onで検索できなければ、Runを失敗にする。
               additionalProperties: false
               required:
               - message
@@ -247,7 +249,7 @@ paths:
     get:
       operationId: listMessages
       summary: 本人の会話メッセージ
-      description: 本人の会話だけを返す。チャットの回答はここにある。Artifactにはしない（D-9-2）。本人以外は404。未実装。
+      description: 本人の会話だけを返す。チャットの回答はここにある。Artifactにはしない（D-9-2）。新しいやりとりから順に返し、1つのやりとりの中では返事、発言の順にする。返事があるのは、書き終えた（statusがsucceededの）やりとりだけ。書いている途中の文章はgetRunPartialで取る。失敗の理由は、run_idを使ってgetRunのoutcomeで読む。本人以外、非所属、削除を依頼した会話は404。未実装。
       parameters:
       - name: conversationId
         in: path
@@ -274,26 +276,7 @@ paths:
                   items:
                     type: array
                     items:
-                      type: object
-                      additionalProperties: false
-                      required:
-                      - id
-                      - role
-                      properties:
-                        id:
-                          type: string
-                        role:
-                          enum:
-                          - user
-                          - assistant
-                        content:
-                          type:
-                          - string
-                          - 'null'
-                        run_id:
-                          type:
-                          - string
-                          - 'null'
+                      $ref: '#/components/schemas/ConversationMessage'
                   next_cursor:
                     type:
                     - string
@@ -316,7 +299,7 @@ paths:
     get:
       operationId: listRuns
       summary: 本人のAI実行履歴
-      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文はErrorスキーマ（UPPER_SNAKEのcodeとmessage、request_id付き）に合わせ、codeは INVALID_ORGANIZATION_ID、INVALID_HISTORY_QUERY、VERIFIED_SESSION_REQUIRED、HISTORY_ACCESS_DENIED、HISTORY_UNAVAILABLE（CR-026、HIRANO-722）。並びはピン留め（pinned=true）を先頭にし、その中と残りをそれぞれupdated_atの新しい順（同時刻はrun idの降順）にする。ピン留め・解除・タイトル変更・アーカイブではupdated_atを変えないので、解除すると元の位置へ戻る。archivedを省くかfalseならアーカイブしていないRunだけ、trueならアーカイブしたRunだけを返す（true・false以外は400）。cursorはピン留めの区分とarchivedを含む。titleは本人が付けた名前で、未設定はnull（画面は機能名を出す）（CR-016、HIRANO-632）。スキャンの読み取り（manual_scan）のRunは返さない（HIRANO-884）。
+      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文はErrorスキーマ（UPPER_SNAKEのcodeとmessage、request_id付き）に合わせ、codeは INVALID_ORGANIZATION_ID、INVALID_HISTORY_QUERY、VERIFIED_SESSION_REQUIRED、HISTORY_ACCESS_DENIED、HISTORY_UNAVAILABLE（CR-026、HIRANO-722）。並びはピン留め（pinned=true）を先頭にし、その中と残りをそれぞれupdated_atの新しい順（同時刻はrun idの降順）にする。ピン留め・解除・タイトル変更・アーカイブではupdated_atを変えないので、解除すると元の位置へ戻る。archivedを省くかfalseならアーカイブしていないRunだけ、trueならアーカイブしたRunだけを返す（true・false以外は400）。cursorはピン留めの区分とarchivedを含む。titleは本人が付けた名前で、未設定はnull（画面は機能名を出す）（CR-016、HIRANO-632）。スキャンの読み取り（manual_scan）のRunは返さない（HIRANO-884）。チャット（unlimited）のRunも返さない。会話はlistConversationsで読む（HIRANO-871）。
       parameters:
       - name: organizationId
         in: path
@@ -481,7 +464,7 @@ paths:
     get:
       operationId: getRun
       summary: 状態・最終結果
-      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、user_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。スキャンの読み取り（manual_scan）のRunは404。manualの答えは、読むたびに、引用した文書の状態と、渡した文書の見せる範囲を確かめ、見せられなければresultをkindがwithheldのManualAnswerにする（HIRANO-884）。
+      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、user_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。スキャンの読み取り（manual_scan）のRunは404。manualの答えは、読むたびに、引用した文書の状態と、渡した文書の見せる範囲を確かめ、見せられなければresultをkindがwithheldのManualAnswerにする（HIRANO-884）。削除を依頼した会話のRunは404。getRunEvents、getRunPartial、cancelRunでも同じ（HIRANO-871）。
       responses:
         '200':
           description: 成功
@@ -519,7 +502,7 @@ paths:
     patch:
       operationId: updateRunHistoryEntry
       summary: 履歴のタイトル変更・ピン留め・アーカイブ
-      description: 本人のRunだけを変更する。title（文字列で名前を付ける、nullで名前を外す）、pinned、archivedのうち1つ以上を送る。titleは前後の空白を除いてから1〜80文字・制御文字と書式文字（U+200Dを除く）なしを検査し、空や長すぎる値は400。未知のキー、空の本文、型違いも400。本人以外・他園・存在しないRunは404で、何も変えない。現在所属していない園のRunも404（読み取りの認可と同じ）。信頼できないOriginは403、未ログインは401。Runの状態とupdated_atは変えない。アーカイブしてもピン留めは外さない（アーカイブの一覧でも先頭に並ぶ）。title・pinned・archivedがすべて未設定に戻った行は残さない。共有物（スナップショット）のタイトルは変えない（REQ-CONTENT-03）。付けたタイトルは結果の保持期間と同じ時点で見えなくなり、定期処理でDBからも消す。結果の保持期間が過ぎたRunや結果のないRunへ文字列のtitleを送ると409（HISTORY_TITLE_UNAVAILABLE）で、何も変えない。titleのnullとpinned・archivedは結果がなくても受け付ける。応答は変更後の履歴の1件（listRunsの1件と同じ形）。エラー本文はErrorスキーマ（code：INVALID_RUN_ID、UNTRUSTED_ORIGIN、VERIFIED_SESSION_REQUIRED、INVALID_HISTORY_ENTRY_CHANGE、RUN_NOT_FOUND、HISTORY_TITLE_UNAVAILABLE、HISTORY_ENTRY_UNAVAILABLE）（CR-016、HIRANO-632）。
+      description: 本人のRunだけを変更する。title（文字列で名前を付ける、nullで名前を外す）、pinned、archivedのうち1つ以上を送る。titleは前後の空白を除いてから1〜80文字・制御文字と書式文字（U+200Dを除く）なしを検査し、空や長すぎる値は400。未知のキー、空の本文、型違いも400。本人以外・他園・存在しないRunは404で、何も変えない。現在所属していない園のRunも404（読み取りの認可と同じ）。信頼できないOriginは403、未ログインは401。Runの状態とupdated_atは変えない。アーカイブしてもピン留めは外さない（アーカイブの一覧でも先頭に並ぶ）。title・pinned・archivedがすべて未設定に戻った行は残さない。共有物（スナップショット）のタイトルは変えない（REQ-CONTENT-03）。付けたタイトルは結果の保持期間と同じ時点で見えなくなり、定期処理でDBからも消す。結果の保持期間が過ぎたRunや結果のないRunへ文字列のtitleを送ると409（HISTORY_TITLE_UNAVAILABLE）で、何も変えない。titleのnullとpinned・archivedは結果がなくても受け付ける。応答は変更後の履歴の1件（listRunsの1件と同じ形）。エラー本文はErrorスキーマ（code：INVALID_RUN_ID、UNTRUSTED_ORIGIN、VERIFIED_SESSION_REQUIRED、INVALID_HISTORY_ENTRY_CHANGE、RUN_NOT_FOUND、HISTORY_TITLE_UNAVAILABLE、HISTORY_ENTRY_UNAVAILABLE）（CR-016、HIRANO-632）。チャット（unlimited）のRunは履歴に並ばないので404（HIRANO-871）。
       parameters:
       - name: runId
         in: path
@@ -567,10 +550,10 @@ paths:
     get:
       operationId: getRunEvents
       summary: SSE観測
-      description: read-only。再接続で新Run／Provider呼出を作らない。CookieまたはPoC採用transportで認証。長期TokenをURLへ含めない。event名はaccepted／status／delta／artifact／completed／failed／cancelled。dataはrunId・sequence・type・statusだけ。cursorは最後に受け取ったsequenceで、Last-Event-IDと同じ意味。
+      description: read-only。再接続で新Run／Provider呼出を作らない。CookieまたはPoC採用transportで認証。長期TokenをURLへ含めない。event名はaccepted／status／delta／artifact／completed／failed／cancelled。dataはrunId・sequence・type・statusだけ。cursorは最後に受け取ったsequenceで、Last-Event-IDと同じ意味。チャット（unlimited）のRunでも本文は載せない。チャットの画面は、ここではなくgetRunPartialで途中の文章と状態を取る（HIRANO-871）。
       responses:
         '200':
-          description: Run seq付きイベントまたは完了Checkpoint。
+          description: Run seq付きイベント。
           content:
             text/event-stream:
               schema:
@@ -601,11 +584,49 @@ paths:
         schema:
           type: integer
           minimum: 0
+  /ai-runs/{runId}/partial:
+    get:
+      operationId: getRunPartial
+      summary: チャットの返事の、書いている途中の文章
+      description: チャット（unlimited）のRunだけで使う。本人以外、非所属、削除を依頼した会話、ほかの機能のRunは404。画面は約1秒ごとに取り、statusがpreparing・searching・writingの間だけ続ける。取ってもAIは呼び直さない。ただし、始まっていないRunに始める合図を送り直すことと、途中で落ちたRunをunknownで閉じることはする。途中の文章はサーバーのメモリにだけあり、D1・保存領域・ログに書かない。文章がもうサーバーに無ければ、textを空、next_cursorを送られたcursorと同じ値にして、保存してあるstatusだけを返す。succeededになったら、画面はlistMessagesで返事を読み直し、それを正本にする。failed・cancelled・unknownになったら、画面は途中の文章を消す。cursorが今ある文章の長さより先か、絵文字などの1文字の途中なら409 PARTIAL_CURSOR_INVALIDで、画面は0から取り直す（HIRANO-871）。未実装。
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+        description: 受け取り済みの文章の長さ。JavaScriptの文字列の長さ（UTF-16）で数える。
+      responses:
+        '200':
+          description: 続きの文章と状態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPartial'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /ai-runs/{runId}/cancel:
     post:
       operationId: cancelRun
       summary: 明示キャンセル要求
-      description: 可能ならProviderも取消。既に発生した原価は残し、ベータ利用者枠は返却。終端状態を勝手にrunningへ戻さない。
+      description: 可能ならProviderも取消。既に発生した原価は残し、ベータ利用者枠は返却。終端状態を勝手にrunningへ戻さない。チャット（unlimited）では、Claudeとの通信も切り、そこまでの使用量で精算する。サーバーが返事の最初の文字を受け取った後に止めたものは、1回と数えて枠を返さない。その前に止めたものは返す。どちらでも途中の文章は残さない（HIRANO-871）。
       responses:
         '202':
           description: 成功
@@ -638,7 +659,7 @@ paths:
     post:
       operationId: regenerateRun
       summary: 新Runとして再生成
-      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。外部AI送信の許可が無ければcreateFormRunと同じく403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。園のAPIキーが未登録・要確認の403 ORGANIZATION_AI_KEY_UNAVAILABLEと、暗号化の鍵が使えない503、画像の機能の429 ORGANIZATION_COST_STOPPEDもcreateFormRunと同じ（CR-027）。manualも、createFormRunのmanualの検査を全部通す。スキャンの読み取り（manual_scan）のRunは404で、読み直しはscanManualPagesだけ（HIRANO-884）。
+      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。外部AI送信の許可が無ければcreateFormRunと同じく403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。園のAPIキーが未登録・要確認の403 ORGANIZATION_AI_KEY_UNAVAILABLEと、暗号化の鍵が使えない503、画像の機能の429 ORGANIZATION_COST_STOPPEDもcreateFormRunと同じ（CR-027）。manualも、createFormRunのmanualの検査を全部通す。スキャンの読み取り（manual_scan）のRunは404で、読み直しはscanManualPagesだけ（HIRANO-884）。チャット（unlimited）のRunも404。同じ発言をcreateTurnで送り直す（HIRANO-871）。
       responses:
         '202':
           description: 成功
@@ -1891,7 +1912,7 @@ paths:
     post:
       operationId: submitFeedback
       summary: 評価と提供同意を送る
-      description: 本人のAI結果（run_id）への評価。評価だけでは本文を送らない。本文を提供するときは、先にcreateConsent（purpose quality_improvement、resource_scopeはrun_id）で同意を記録し、そのconsent_idを付ける。提供は低評価（-1）の文章の結果だけで、提供した時点の本文の写しをfeedback_submissionsへ残す。写しは提供から90日で消して同意も撤回し（同じ同意で送り直しても延ばさない）、同意を撤回すると即時に消す。同じ結果への評価は1件にまとめ、最後の送信で置き換える。置き換えたときは、その結果へのほかの有効な品質改善の同意を撤回する。他人の結果・現在所属していない園の結果は404。Idempotency-Keyは形式だけを確かめ、同じ送信の繰り返しは最後の送信で置き換わる（CR-021）。manualの答えは評価だけができ、本文は提供できない（HIRANO-884）。
+      description: 本人のAI結果（run_id）への評価。評価だけでは本文を送らない。本文を提供するときは、先にcreateConsent（purpose quality_improvement、resource_scopeはrun_id）で同意を記録し、そのconsent_idを付ける。提供は低評価（-1）の文章の結果だけで、提供した時点の本文の写しをfeedback_submissionsへ残す。写しは提供から90日で消して同意も撤回し（同じ同意で送り直しても延ばさない）、同意を撤回すると即時に消す。同じ結果への評価は1件にまとめ、最後の送信で置き換える。置き換えたときは、その結果へのほかの有効な品質改善の同意を撤回する。他人の結果・現在所属していない園の結果は404。Idempotency-Keyは形式だけを確かめ、同じ送信の繰り返しは最後の送信で置き換わる（CR-021）。manualの答えは評価だけができ、本文は提供できない（HIRANO-884）。チャット（unlimited）の返事は、評価も本文の提供も最初は受け付けず、404にする（HIRANO-871）。
       responses:
         '201':
           description: 成功
@@ -2165,7 +2186,7 @@ paths:
     get:
       operationId: getExport
       summary: Export結果の取得
-      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。各項目1000件・本文の合計8MB（※提案値）を超えるときは本文を読まずに409（EXPORT_TOO_LARGE）にし、配信の監査を残さない。配信の監査は本文を作り終えてから残す。受付後に退園・所属停止・再入園したら403。役割の変更（戻した場合も含む）があったら403（EXPORT_MEMBERSHIP_CHANGED）。organization_managementは配信時にownerでなければ403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは保持期限内の結果（テキストか画像ID）を持つ本人のRun・下書き・今の所属で作った自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。manualの答えは、getRunでwithheldになるものをown_historyに含めない（HIRANO-884）。
+      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。各項目1000件・本文の合計8MB（※提案値）を超えるときは本文を読まずに409（EXPORT_TOO_LARGE）にし、配信の監査を残さない。配信の監査は本文を作り終えてから残す。受付後に退園・所属停止・再入園したら403。役割の変更（戻した場合も含む）があったら403（EXPORT_MEMBERSHIP_CHANGED）。organization_managementは配信時にownerでなければ403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは保持期限内の結果（テキストか画像ID）を持つ本人のRun・下書き・今の所属で作った自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。manualの答えは、getRunでwithheldになるものをown_historyに含めない（HIRANO-884）。チャット（unlimited）は、Runを1件ずつでなく会話ごとにまとめ、題名、保持期限内の発言と返事、返事の出典をown_historyに入れる。件数はやりとり1組を1件と数える。削除を依頼した会話は含めない（HIRANO-871）。
       responses:
         '200':
           description: 書き出したファイル（Content-Disposition attachment）
@@ -2198,7 +2219,7 @@ paths:
     get:
       operationId: listDeletionRequests
       summary: 本人の取消できる削除依頼
-      description: 本人の削除依頼のうち、取消期限前のものだけを返す。削除依頼中の限定Session（下のcancelDeletionを参照）でも読める。他人の依頼は返さない（CR-022）。
+      description: 本人の削除依頼のうち、取消期限前のものだけを返す。削除依頼中の限定Session（下のcancelDeletionを参照）でも読める。他人の依頼は返さない（CR-022）。会話の削除の依頼（scope conversation）も返す。ただし、限定Sessionと、いま所属していない園の会話では返さない（HIRANO-871）。
       responses:
         '200':
           description: 成功
@@ -2213,7 +2234,7 @@ paths:
     post:
       operationId: requestDeletion
       summary: 削除を開始
-      description: 再認証、即時通常アクセス停止、30日取消。本体とBackupを区別。Q67の未解決範囲は外部配布前に確定する。scopeがaccountで、対象者がいずれかの園の最後のownerなら403で拒否する。アカウントも園も削除しない。先にownerを移すか、園を削除する（D-8-2）。いまはscope accountだけを受け付け、organization・conversationは400 DELETION_SCOPE_UNSUPPORTED。resource_idは本人のユーザーIDで、ほかは403。再認証はSessionを作ってから5分以内のログインとみなし、過ぎていれば403 REAUTHENTICATION_REQUIRED。受け付けると本人の全Sessionを失効し、Jobのexpires_atに取消期限（依頼から30日）を返す。Q67は退会者が園へ共有した成果物も30日後に消すと決めた（CR-022）。
+      description: 再認証、即時通常アクセス停止、30日取消。本体とBackupを区別。Q67の未解決範囲は外部配布前に確定する。scopeがaccountで、対象者がいずれかの園の最後のownerなら403で拒否する。アカウントも園も削除しない。先にownerを移すか、園を削除する（D-8-2）。organizationは400 DELETION_SCOPE_UNSUPPORTED。scopeがaccountのとき、resource_idは本人のユーザーIDで、ほかは403。再認証はSessionを作ってから5分以内のログインとみなし、過ぎていれば403 REAUTHENTICATION_REQUIRED。受け付けると本人の全Sessionを失効し、Jobのexpires_atに取消期限（依頼から30日）を返す。Q67は退会者が園へ共有した成果物も30日後に消すと決めた（CR-022）。scopeがconversationのとき、resource_idは本人の会話のidで、本人以外・非所属・存在しない・消し終えた会話は404。再認証は求めず、Sessionも失効しない。受け付けると、その会話はすぐにどの操作からも見えなくなり、AIにも送らず、処理中のRunは止める。Jobのexpires_atは依頼から30日。すでに依頼中なら409 DELETION_ALREADY_REQUESTED。会話の削除の依頼があっても、アカウントの削除は受け付ける。会話の削除は未実装で、実装までは400 DELETION_SCOPE_UNSUPPORTEDを返す（HIRANO-871）。
       responses:
         '202':
           description: 成功
@@ -2259,7 +2280,7 @@ paths:
     post:
       operationId: cancelDeletion
       summary: 本人確認後に削除取消
-      description: 通常Sessionを失効した場合は限定的な本人確認フローが必要。認証スキームはPoC後に別契約へ統合。保持満了・purge済みは復活しない。削除依頼中もパスワード（2段階認証が有効なら2段階認証も）でログインでき、そのSessionは削除依頼の確認（listDeletionRequests）とこの取消しか使えない。取消すと同じSessionが通常のSessionに戻る。本人以外の依頼・存在しない依頼は404、取消期限を過ぎたら409 DELETION_CANCEL_EXPIRED。取消済みを再送したら同じ応答（CR-022）。
+      description: 通常Sessionを失効した場合は限定的な本人確認フローが必要。認証スキームはPoC後に別契約へ統合。保持満了・purge済みは復活しない。削除依頼中もパスワード（2段階認証が有効なら2段階認証も）でログインでき、そのSessionは削除依頼の確認（listDeletionRequests）とこの取消しか使えない。取消すと同じSessionが通常のSessionに戻る。本人以外の依頼・存在しない依頼は404、取消期限を過ぎたら409 DELETION_CANCEL_EXPIRED。取消済みを再送したら同じ応答（CR-022）。会話の削除の依頼は、通常のSessionで、パスワードを聞かずに取り消せる。限定Sessionと、いま所属していない園の会話では404。取り消すと会話は元どおり見えるが、その間に保持期限を過ぎた文章は戻らない（HIRANO-871）。
       responses:
         '200':
           description: 成功
@@ -3789,6 +3810,8 @@ components:
       - id
       - organization_id
       - feature_id
+      - title
+      - last_message_at
       properties:
         id:
           type: string
@@ -3800,6 +3823,131 @@ components:
           type:
           - string
           - 'null'
+          maxLength: 30
+          description: 最初の発言の先頭30文字（コードポイント）。最初の発言の保持期限が過ぎたらnull。
+        last_message_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 本人が最後に発言した日時。まだ発言が無ければnull。
+    WebSource:
+      type: object
+      description: ウェブ検索で実際に開いたページ。画面で開けるようにするリンクはhttpsだけ。
+      additionalProperties: false
+      required:
+      - url
+      - title
+      - retrieved_at
+      - cited_texts
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        title:
+          type: string
+          minLength: 1
+        retrieved_at:
+          type: string
+          format: date-time
+        cited_texts:
+          type: array
+          description: 返事が引用した箇所。
+          items:
+            type: string
+    ChatReply:
+      type: object
+      description: feature_idがunlimitedのRunのresult（HIRANO-871）。
+      additionalProperties: false
+      required:
+      - text
+      - sources
+      properties:
+        text:
+          type: string
+          minLength: 1
+          description: 返事。Markdownとして表示し、HTMLは文字のまま出す。
+        sources:
+          type:
+          - array
+          - 'null'
+          description: 検索しなかった返事はnull。検索したが引用しなかった返事は空の配列。
+          items:
+            $ref: '#/components/schemas/WebSource'
+    ConversationMessage:
+      type: object
+      description: 会話の発言か返事の1つ。
+      additionalProperties: false
+      required:
+      - id
+      - turn_id
+      - run_id
+      - role
+      - status
+      - content
+      - sources
+      - created_at
+      properties:
+        id:
+          type: string
+        turn_id:
+          type: string
+          description: 同じやりとりの発言と返事で同じ値。
+        run_id:
+          type: string
+        role:
+          enum:
+          - user
+          - assistant
+        status:
+          description: やりとりの状態。発言と返事で同じ値。unknownは、返事を受け取れたか分からないまま閉じたもので、Runのstatusはrunningのまま残ることがある。返事（assistant）は必ずsucceeded。
+          enum:
+          - in_progress
+          - succeeded
+          - failed
+          - cancelled
+          - unknown
+        content:
+          type:
+          - string
+          - 'null'
+          description: 保持期限を過ぎたものはnull。
+        sources:
+          type:
+          - array
+          - 'null'
+          description: 返事の出典。ChatReplyのsourcesと同じ。発言と、保持期限を過ぎた返事ではnull。
+          items:
+            $ref: '#/components/schemas/WebSource'
+        created_at:
+          type: string
+          format: date-time
+          description: 発言は受け付けた日時、返事は書き終えた日時。
+    RunPartial:
+      type: object
+      additionalProperties: false
+      required:
+      - text
+      - next_cursor
+      - status
+      properties:
+        text:
+          type: string
+          description: cursorより後の文章。無ければ空の文字列。
+        next_cursor:
+          type: integer
+          minimum: 0
+          description: 次に送るcursor。1文字の途中では切らない。
+        status:
+          description: preparingは準備中、searchingは検索中、writingは書いている途中。ほかの4つは終わりで、もう取りに来なくてよい。unknownは、返事を受け取れたか分からないまま閉じたもの。
+          enum:
+          - preparing
+          - searching
+          - writing
+          - succeeded
+          - failed
+          - cancelled
+          - unknown
     RunReceipt:
       type: object
       required:
@@ -3964,7 +4112,7 @@ components:
             type:
             - object
             - 'null'
-            description: statusがsucceededの場合に返す。settlement_statusがsettledまたはreconciliation_pendingでも返す（D-4-3 仮決定B、2026-10-09）。保存先はai_run_results。保持期限切れ・他人・他園はnull。Feature別Schemaで追加検証（manualはManualAnswer）。内部Promptや他人の入力を返さない。
+            description: statusがsucceededの場合に返す。settlement_statusがsettledまたはreconciliation_pendingでも返す（D-4-3 仮決定B、2026-10-09）。保存先はai_run_results。保持期限切れ・他人・他園はnull。Feature別Schemaで追加検証（manualはManualAnswer、unlimitedはChatReply）。内部Promptや他人の入力を返さない。
           error:
             description: manualで、答えを作っている間に、渡した文書か本人の権限が変わって答えを捨てたときは、outcome.codeをforbiddenのまま、ここのcodeをMANUAL_DOCUMENTS_CHANGEDにする（画面は「文書が変わりました。もう一度聞いてください」、HIRANO-884）。
             anyOf:
@@ -4169,6 +4317,24 @@ components:
         scope:
           enum:
           - account
+          - conversation
+        conversation:
+          type: object
+          description: scopeがconversationのときだけ返す。戻す会話を見分けるための番号と題名で、題名は本人にだけ見せる（HIRANO-871）。
+          additionalProperties: false
+          required:
+          - id
+          - organization_id
+          - title
+          properties:
+            id:
+              type: string
+            organization_id:
+              type: string
+            title:
+              type:
+              - string
+              - 'null'
         status:
           enum:
           - pending
