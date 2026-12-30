@@ -6,6 +6,8 @@ export const screens = ["settings", "home", "login"];
 
 const SIGNED_OUT_HEADING = "毎日のことばを、安心して育てる。";
 const SESSION_COOKIE = /session_token$/u;
+const SIGN_OUT_ROUTE = "**/api/auth/sign-out";
+const CONSENTS_ROUTE = "**/api/v1/consents";
 
 async function sessionCookies(context) {
   return (await context.cookies()).filter((cookie) => SESSION_COOKIE.test(cookie.name));
@@ -21,7 +23,31 @@ async function waitSignedOut(page) {
   await page.getByRole("link", { name: "ログイン", exact: true }).first().waitFor();
 }
 
-export default async function authSessionLifecycle({ page, context, step, login, signedInHome, logout, seed, expireSessions, note, expect }) {
+async function signOutWhileSettingsLoad(page) {
+  const sessionEnded = Promise.withResolvers();
+  const loads = [];
+  await page.route(CONSENTS_ROUTE, async (route) => {
+    await sessionEnded.promise;
+    const answer = await route.fetch();
+    loads.push(answer.status());
+    await route.fulfill({ response: answer }).catch(() => undefined);
+  });
+  await page.route(SIGN_OUT_ROUTE, async (route) => {
+    const answer = await route.fetch();
+    sessionEnded.resolve(answer.status());
+    await waitSignedOut(page);
+    await route.fulfill({ response: answer });
+  });
+  await page.goto("/settings");
+  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/sign-out");
+  await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
+  const signOutStatus = (await answered).status();
+  await page.unroute(SIGN_OUT_ROUTE);
+  await page.unroute(CONSENTS_ROUTE);
+  return { signOutStatus, loads };
+}
+
+export default async function authSessionLifecycle({ page, context, step, login, signedInHome, seed, expireSessions, note, expect }) {
   const user = await seed({ verified: true, garden: "検証すみれ園", role: "owner", name: "検証 Session" });
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
@@ -67,7 +93,11 @@ export default async function authSessionLifecycle({ page, context, step, login,
   const signedIn = await sessionCookies(context);
   expect(signedIn.length === 1, `ログインし直した後の Session Cookie が1つでない: ${signedIn.length}`);
   const [stolen] = signedIn;
-  await logout();
+  const late = await signOutWhileSettingsLoad(page);
+  expect(late.signOutStatus === 200, `ログアウトの応答は200のはず: ${late.signOutStatus}`);
+  expect(late.loads.length > 0 && late.loads.every((status) => status === 401), `ログアウトの後に API へ届いた設定画面の読み込みは401のはず: ${late.loads.join(", ")}`);
+  await page.getByRole("status").filter({ hasText: "ログアウトしました。" }).waitFor();
+  await step("設定画面の読み込みが終わる前に「この端末からログアウト」→ 読み込みの401が先に届いても「ログアウトしました。」", { screen: "settings", fullPage: false });
   expect((await sessionCookies(context)).length === 0, "ログアウトは Session Cookie を消すはず");
   await context.addCookies([stolen]);
   const replayed = await readSession(page);

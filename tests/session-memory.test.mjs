@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test, { beforeEach } from "node:test";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBDatabase, IDBFactory } from "fake-indexeddb";
 
 import { installMinDom } from "./helpers/min-dom.mjs";
 
@@ -12,7 +12,8 @@ globalThis.indexedDB = new IDBFactory();
 const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { useSession } = await import("../apps/client/dist/types/app/app-shell-hooks.js");
-const { createSessionMemory, resetSharedSession, SESSION_ACTIVITY_PATH, sharedSessionMemory } = await import("../apps/client/dist/types/app/app-shell-model.js");
+const { OFFLINE_CLEANUP_ERROR_MESSAGE } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
+const { createSessionMemory, resetSharedSession, SESSION_ACTIVITY_PATH, SESSION_EXPIRED_MESSAGE, sharedSessionMemory } = await import("../apps/client/dist/types/app/app-shell-model.js");
 
 const USER = { id: "user-memory-1", name: "みのり先生", email: "minori@example.com" };
 const SETTLE_ATTEMPTS = 200;
@@ -27,8 +28,8 @@ function respondWith(status, body) {
 }
 
 function Probe({ seen, controls }) {
-  const { state, markSignedOut, recordActivity } = useSession();
-  Object.assign(controls, { markSignedOut, recordActivity });
+  const { state, refresh, markSignedOut, markSessionExpired, recordActivity } = useSession();
+  Object.assign(controls, { state, refresh, markSignedOut, markSessionExpired, recordActivity });
   seen.push(state.kind === "authenticated" ? `authenticated:${state.session.user.id}` : state.kind);
   return createElement("output", null, state.kind);
 }
@@ -135,4 +136,84 @@ test("前の利用者で描いた画面は、確かめ直しの途中でも操�
   assert.notEqual(result, "failed", "確かめ直しが終わるまで操作の記録を捨てた");
   assert.ok(requested.includes(SESSION_ACTIVITY_PATH), `操作の記録を送らなかった: ${requested.join(", ")}`);
   await cached.unmount();
+});
+
+const SIGNED_OUT = { status: "signed_out" };
+const DEPARTURE_MESSAGE = "ログアウトしました。";
+
+async function signedInProbe() {
+  sharedSessionMemory.remember(AUTHENTICATED);
+  respondWith(200, { status: "authenticated", user: USER });
+  const probe = await mountProbe();
+  await settle(probe.seen, `authenticated:${USER.id}`);
+  await act(async () => { await probe.controls.recordActivity(); });
+  respondWith(200, SIGNED_OUT);
+  return probe;
+}
+
+const EXPIRY_ORDERS = {
+  "期限切れに気づいた後で": (controls) => {
+    controls.markSessionExpired();
+    return controls.markSignedOut(DEPARTURE_MESSAGE);
+  },
+  "期限切れに気づく前に": (controls) => {
+    const left = controls.markSignedOut(DEPARTURE_MESSAGE);
+    controls.markSessionExpired();
+    return left;
+  },
+};
+
+for (const [order, leave] of Object.entries(EXPIRY_ORDERS)) {
+  test(`${order}本人のログアウトが成立したら、期限切れでなくログアウトの文を出す`, async () => {
+    const { controls, unmount } = await signedInProbe();
+    let left = null;
+    await act(async () => { left = await leave(controls); });
+    assert.equal(left, true, "ログアウトが終わったのに、失敗と伝えた");
+    assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
+    await unmount();
+  });
+}
+
+test("期限切れに気づいたら、ほかの読み込みが確かめ直しても期限切れの文を残す", async () => {
+  const { controls, unmount } = await signedInProbe();
+  await act(async () => {
+    controls.markSessionExpired();
+    controls.refresh();
+  });
+  await waitUntil(() => controls.state.kind === "signed_out");
+  assert.deepEqual(controls.state, { kind: "signed_out", message: SESSION_EXPIRED_MESSAGE });
+  await unmount();
+});
+
+function breakStorage(t) {
+  return t.mock.method(IDBDatabase.prototype, "transaction", () => { throw new Error("storage is broken"); });
+}
+
+test("ログアウトの後片付けに失敗したら、もう一度確かめられて、終わるとログアウトの文を出す", async (t) => {
+  const { controls, seen, unmount } = await signedInProbe();
+  const broken = breakStorage(t);
+  let left = null;
+  await act(async () => { left = await controls.markSignedOut(DEPARTURE_MESSAGE); });
+  assert.equal(left, false, "後片付けが終わっていないのに、ログアウトできたと伝えた");
+  assert.deepEqual(controls.state, { kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+  broken.mock.restore();
+  await act(async () => { controls.refresh(); });
+  await settle(seen, "signed_out");
+  assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
+  await unmount();
+});
+
+test("ログアウトの後にログインが戻っていたら、次に確かめたときは前のログアウトの文を出さない", async (t) => {
+  const { controls, seen, unmount } = await signedInProbe();
+  const broken = breakStorage(t);
+  await act(async () => { await controls.markSignedOut(DEPARTURE_MESSAGE); });
+  broken.mock.restore();
+  respondWith(200, { status: "authenticated", user: USER });
+  await act(async () => { controls.refresh(); });
+  await settle(seen, `authenticated:${USER.id}`);
+  respondWith(200, SIGNED_OUT);
+  await act(async () => { controls.refresh(); });
+  await settle(seen, "signed_out");
+  assert.notEqual(controls.state.message, DEPARTURE_MESSAGE);
+  await unmount();
 });

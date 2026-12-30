@@ -1,6 +1,7 @@
 import { CONSENT_DOCUMENT_KINDS, CONSENT_DOCUMENTS, type ConsentRecord } from "@minori/contracts";
 import { useState, type FormEvent, type ReactNode } from "react";
 
+import { SESSION_EXPIRED_MESSAGE } from "../app-shell-model";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
@@ -18,8 +19,6 @@ import {
 import { PhraseText } from "../phrase-text";
 import { BrandLink } from "../brand-mark";
 import "./styles.css";
-
-const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
 
 type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 
@@ -131,9 +130,11 @@ type WithdrawState =
 export function ConsentSettingsCard({
   userId,
   onSignedOut,
+  onSessionExpired,
 }: {
   userId: string;
   onSignedOut: MarkSignedOut;
+  onSessionExpired: () => void;
 }) {
   const [state, setState] = useState<SettingsState>({ kind: "loading" });
   const [withdraw, setWithdraw] = useState<WithdrawState>({ kind: "idle" });
@@ -144,7 +145,7 @@ export function ConsentSettingsCard({
       .then((result) => {
         if (signal.aborted) return;
         if (result.kind === "signed_out") {
-          void onSignedOut(SESSION_EXPIRED_MESSAGE);
+          onSessionExpired();
           return;
         }
         setState(result.kind === "ready" ? result : { kind: "unavailable" });
