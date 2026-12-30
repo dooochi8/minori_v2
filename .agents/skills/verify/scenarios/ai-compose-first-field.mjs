@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba"];
+export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori"];
 
 const ENTRIES = [
   { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", field: /^受信したメール/u, notice: "送信前に文面を確認してください" },
@@ -8,6 +8,7 @@ const ENTRIES = [
   { screen: "illust", path: "/ai/illust", heading: "イラストを整える", field: /^内容/u, notice: "AIの出力は下書きです" },
   { screen: "youroku", path: "/ai/youroku", heading: "指導要録を整える", field: /^学年/u, notice: "入力にない成長や診断は加えません" },
   { screen: "kotoba", path: "/ai/kotoba", heading: "言葉をモンテ流に変える", field: /^言いたくなった言葉や困っている状況/u, notice: "AIの出力は下書きです" },
+  { screen: "otayori", path: "/ai/otayori", heading: "お便りをつくる", field: /^種類/u, notice: "AIの出力は下書きです" },
 ];
 
 const MINIMUM_FIELD_HEIGHT = 46;

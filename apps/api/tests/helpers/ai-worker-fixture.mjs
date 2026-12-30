@@ -7,6 +7,7 @@ import {
   KOTOBA_FIXTURES,
   IMAGE_GENERATION_POLICY,
   MAIL_REPLY_FIXTURES,
+  OTAYORI_FIXTURES,
   NURIE_FIXTURES,
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
@@ -14,6 +15,7 @@ import {
   illustInputToWire,
   kotobaInputToWire,
   mailInputToWire,
+  otayoriInputToWire,
   nurieInputToWire,
   seisakuInputToWire,
   yourokuInputToWire,
@@ -39,6 +41,7 @@ export const TEXT_FEATURES = {
   youroku: { input: yourokuInputToWire(YOUROKU_FIXTURES[0].input), draft: YOUROKU_FIXTURES[0].draft },
   geki: { input: gekiInputToWire(GEKI_FIXTURES[0].input), draft: GEKI_FIXTURES[0].draft },
   kotoba: { input: kotobaInputToWire(KOTOBA_FIXTURES[0].input), draft: KOTOBA_FIXTURES[0].draft },
+  otayori: { input: otayoriInputToWire(OTAYORI_FIXTURES[0].input), draft: OTAYORI_FIXTURES[0].draft },
 };
 
 export function featureConfig(overrides = {}) {

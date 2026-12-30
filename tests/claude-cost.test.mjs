@@ -91,6 +91,7 @@ const LARGEST_INPUTS = [
   ["youroku", contracts.parseYourokuInput, contracts.renderYourokuPrompt, (length) => contracts.YOUROKU_GRADES.map((grade) => ({ grade, episode: widest(length), prior_record: widest(length) })), contracts.YOUROKU_TEXT_MAX_LENGTH],
   ["geki", contracts.parseGekiInput, contracts.renderGekiPrompt, (length) => contracts.GEKI_GRADES.flatMap((grade) => contracts.GEKI_SCRIPT_LENGTHS.map((script_length) => ({ grade, theme: widest(length), children_count: 20, script_length, cast_request: widest(length), notes: widest(length) }))), contracts.GEKI_TEXT_MAX_LENGTH],
   ["kotoba", contracts.parseKotobaInput, contracts.renderKotobaPrompt, (length) => [{ situation: widest(length), age: widest(length) }], contracts.KOTOBA_TEXT_MAX_LENGTH],
+  ["otayori", contracts.parseOtayoriInput, contracts.renderOtayoriPrompt, (length) => { const detail = widest(contracts.OTAYORI_DETAIL_MAX_LENGTH); return contracts.OTAYORI_AUDIENCES.map((audience) => ({ letter_type: contracts.OTAYORI_NOTICE, message: widest(length), audience, season: detail, date_time: detail, place: detail, belongings: detail })); }, contracts.OTAYORI_TEXT_MAX_LENGTH],
 ];
 
 test("T-COST-01 受付が通す最大の入力は、文章のどの機能も Claude へ送れる大きさに収まる", () => {

@@ -14,8 +14,8 @@ import {
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
-const ALL_CONFIG = JSON.stringify({ mail: featureConfig(), seisaku: featureConfig(), youroku: featureConfig(), geki: featureConfig(), kotoba: featureConfig() });
-const ALL_PUBLISHED = "mail,seisaku,youroku,geki,kotoba";
+const ALL_CONFIG = JSON.stringify({ mail: featureConfig(), seisaku: featureConfig(), youroku: featureConfig(), geki: featureConfig(), kotoba: featureConfig(), otayori: featureConfig() });
+const ALL_PUBLISHED = "mail,seisaku,youroku,geki,kotoba,otayori";
 
 test("機能ごとに要るキーの事業者は、設定画面とホームが見せる契約の表と同じ", () => {
   const resolve = createWorkerProviderResolver({ appEnvironment: "development", imageStorage: true });
@@ -31,7 +31,7 @@ test("機能ごとに要るキーの事業者は、設定画面とホームが�
 test("deployするWorker：envで受付設定と公開機能を与えると、テキストの全機能を受け付け、受付後にWorkerの中で合成Providerを実行して結果を返す", async (t) => {
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: ALL_PUBLISHED, AI_FEATURE_CONFIG: ALL_CONFIG });
   const cookie = await fixture.addOwner("worker-ai-owner@example.test");
-  assert.deepEqual(await fixture.available(cookie), ["geki", "kotoba", "mail", "seisaku", "youroku"]);
+  assert.deepEqual(await fixture.available(cookie), ["geki", "kotoba", "mail", "otayori", "seisaku", "youroku"]);
   assert.deepEqual(Object.keys(TEXT_FEATURES).sort(), [...TEXT_FEATURE_IDS].sort());
 
   for (const [featureId, { input, draft }] of Object.entries(TEXT_FEATURES)) {
@@ -163,7 +163,7 @@ test("deployするWorker：公開していない機能は、設定があって�
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
   const cookie = await fixture.addOwner("worker-ai-unpublished@example.test");
   assert.deepEqual(await fixture.available(cookie), ["mail"]);
-  for (const featureId of ["seisaku", "youroku", "geki", "kotoba", "nurie"]) {
+  for (const featureId of ["seisaku", "youroku", "geki", "kotoba", "otayori", "nurie"]) {
     const response = await fixture.call(runsPath, { cookie, key: `worker-ai-closed-${featureId}-01`, body: { feature_id: featureId, input: TEXT_FEATURES[featureId]?.input ?? {}, file_ids: [] } });
     assert.equal(response.status, 503, featureId);
     assert.equal((await response.json()).code, "AI_UNAVAILABLE");
@@ -311,7 +311,7 @@ test("合成モードのenv（drive の --synthetic）：Workerが受け付け�
   const vars = syntheticAiWorkerVars();
   const development = readAiWorkerRuntime({ APP_ENV: "development", FILES: {}, ...vars });
   assert.notEqual(development, undefined);
-  assert.deepEqual(development.featureManifest.filter(({ runnable }) => runnable).map(({ featureId }) => featureId).sort(), ["geki", "illust", "kotoba", "mail", "nurie", "seisaku", "youroku"]);
+  assert.deepEqual(development.featureManifest.filter(({ runnable }) => runnable).map(({ featureId }) => featureId).sort(), ["geki", "illust", "kotoba", "mail", "nurie", "otayori", "seisaku", "youroku"]);
   assert.deepEqual(new Set(Object.values(JSON.parse(vars.AI_FEATURE_CONFIG)).map(({ providerId }) => providerId)), new Set(["synthetic"]));
   assert.equal(readAiWorkerRuntime({ APP_ENV: "production", FILES: {}, ...vars }), undefined);
   assert.equal(readAiWorkerRuntime({ APP_ENV: "development", ...vars }), undefined);
@@ -352,7 +352,7 @@ test("Worker：AIのenvがなければ未設定、あって解析できなけれ
 test("合成モードのenvそのままで、Workerが全機能を受け付けて合成Providerで完了し、予約どおりクレジットを消費する", async (t) => {
   const fixture = await createWorkerFixture(t, syntheticAiWorkerVars());
   const cookie = await fixture.addOwner("worker-ai-synthetic@example.test");
-  assert.deepEqual(await fixture.available(cookie), ["geki", "illust", "kotoba", "mail", "nurie", "seisaku", "youroku"]);
+  assert.deepEqual(await fixture.available(cookie), ["geki", "illust", "kotoba", "mail", "nurie", "otayori", "seisaku", "youroku"]);
   for (const [featureId, { input }] of Object.entries(FEATURE_INPUTS)) {
     const accepted = await fixture.call(runsPath, { cookie, key: `worker-ai-synthetic-${featureId}-01`, body: { feature_id: featureId, input, file_ids: [] } });
     assert.equal(accepted.status, 202, `${featureId}: ${await accepted.clone().text()}`);

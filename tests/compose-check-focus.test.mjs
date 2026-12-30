@@ -21,6 +21,7 @@ const ROUTES = {
   mail: (await import("../apps/client/dist/types/app/routes/mail.js")).default,
   illust: (await import("../apps/client/dist/types/app/routes/illust.js")).default,
   kotoba: (await import("../apps/client/dist/types/app/routes/kotoba.js")).default,
+  otayori: (await import("../apps/client/dist/types/app/routes/otayori.js")).default,
 };
 
 const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
@@ -30,6 +31,7 @@ const { reduceTextInputCheck } = await import("../apps/client/dist/types/app/tex
 const { textInputError } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
 const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-compose/definition.js");
+const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-compose/definition.js");
 const REDUCERS = {
   geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
   seisaku: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(seisakuCompose, values)),
@@ -38,6 +40,7 @@ const REDUCERS = {
   mail: (await import("../apps/client/dist/types/app/mail-compose/phases.js")).reduceMailCheck,
   illust: (await import("../apps/client/dist/types/app/illust-compose/phases.js")).reduceIllustCheck,
   kotoba: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(kotobaCompose, values)),
+  otayori: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(otayoriCompose, values)),
 };
 
 for (const [screen, reduce] of Object.entries(REDUCERS)) {
@@ -109,6 +112,20 @@ const SCREENS = {
     tooLong: {
       "kotoba-situation": "言いたくなった言葉や困っている状況は4096文字までです。",
       "kotoba-age": "年齢は4096文字までです。",
+    },
+  },
+  otayori: {
+    fields: {
+      "otayori-letter-type": "行事・事務の案内", "otayori-message": "秋の遠足でどんぐり拾いをする", "otayori-date-time": "10月16日 9時集合",
+      "otayori-place": "ひだまり公園", "otayori-belongings": "お弁当、水筒", "otayori-audience": "クラス", "otayori-season": "10月",
+    },
+    firstField: "otayori-letter-type", emptied: "otayori-message", confirmed: "otayori-confirmed-title",
+    tooLong: {
+      "otayori-message": "伝えたいことは4096文字までです。",
+      "otayori-date-time": "日時は500文字までです。",
+      "otayori-place": "場所は500文字までです。",
+      "otayori-belongings": "持ち物は500文字までです。",
+      "otayori-season": "月や季節は500文字までです。",
     },
   },
 };
@@ -259,10 +276,10 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
   test(`${screen}：文字の欄は上限ちょうどなら進み、1文字超えると上限を伝えてその欄へ移り、入力を残す`, async () => {
     const view = await openScreen(screen);
     try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
       assert.deepEqual(freeTextIds(view.container, screen).sort(), [...Object.keys(spec.tooLong), ...spec.numbers ?? []].sort(), `${screen}: 上限の文を確かめていない文字の欄がある`);
       const cutByBrowser = Object.keys(spec.tooLong).filter((id) => byId(view.container, id).getAttribute("maxLength") !== null);
       assert.deepEqual(cutByBrowser, spec.cutByBrowser ?? [], `${screen}: maxLength を付けた欄は、超えた分をブラウザが黙って切り、上限の文が出ない`);
-      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
       for (const [id, message] of Object.entries(spec.tooLong)) {
         const limit = statedLimit(message);
         assert.match(message, new RegExp(`^${fieldLabel(view.container, id)}[はを]\\d`, "u"), `${id}: 文の項目名が画面の項目名と違う`);

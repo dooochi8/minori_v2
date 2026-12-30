@@ -220,6 +220,19 @@
   grid-template-rows: subgrid;
 }
 
+.compose-options .compose-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.compose-options .compose-field > :is(input, textarea, select) {
+  margin-top: auto;
+}
+
+.compose-options .compose-field > select {
+  min-height: calc(1.6em + 1.5rem + 2px);
+}
+
 .compose-privacy,
 .compose-source__note,
 .compose-submit-card__note {
