@@ -2,21 +2,27 @@ PODS:
   - Capacitor (8.5.2):
     - CapacitorCordova
   - CapacitorCordova (8.5.2)
+  - MinoriNativeBridge (0.0.0):
+    - Capacitor
 
 DEPENDENCIES:
   - "Capacitor (from `../../../../node_modules/.pnpm/@capacitor+ios@8.5.2_@capacitor+core@8.5.2/node_modules/@capacitor/ios`)"
   - "CapacitorCordova (from `../../../../node_modules/.pnpm/@capacitor+ios@8.5.2_@capacitor+core@8.5.2/node_modules/@capacitor/ios`)"
+  - MinoriNativeBridge (from `../../native-bridge`)
 
 EXTERNAL SOURCES:
   Capacitor:
     :path: "../../../../node_modules/.pnpm/@capacitor+ios@8.5.2_@capacitor+core@8.5.2/node_modules/@capacitor/ios"
   CapacitorCordova:
     :path: "../../../../node_modules/.pnpm/@capacitor+ios@8.5.2_@capacitor+core@8.5.2/node_modules/@capacitor/ios"
+  MinoriNativeBridge:
+    :path: "../../native-bridge"
 
 SPEC CHECKSUMS:
   Capacitor: 89067779e14fb7ea56af07b4817f45d1f0c2a269
   CapacitorCordova: 5bec5648cbd09a176ce34ce5e7b6cdabb2c8a327
+  MinoriNativeBridge: 703a16360854d50eab757d824b1a71d5f2bf4b1c
 
-PODFILE CHECKSUM: bfb076832ce179569a6398f71ab72c1bde91d026
+PODFILE CHECKSUM: 4c1f71761bad21de824b23a0284902d7b1915390
 
 COCOAPODS: 1.16.2

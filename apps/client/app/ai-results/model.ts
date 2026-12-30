@@ -2,6 +2,7 @@ import { isAiRunFeatureId, isAiRunHistoryTitle, isRunInputSummary, parseRunInput
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 import { browserConnectivity, type Connectivity } from "../platform/network.js";
 
 export const AI_RUN_HISTORY_LIMIT = 20;
@@ -533,7 +534,7 @@ export function parseAiRunDetail(value: unknown): AiRunDetail | null {
 }
 
 export async function fetchAiRunHistory(
-  request: AiRunRequest = fetch,
+  request: AiRunRequest = apiFetch,
   organizationId: string,
   userId: string,
   query: { readonly filter?: AiRunHistoryFilter; readonly cursor?: string | null } = {},
@@ -575,7 +576,7 @@ export async function fetchAiRunHistory(
 }
 
 export async function fetchAiRun(
-  request: AiRunRequest = fetch,
+  request: AiRunRequest = apiFetch,
   runId: string,
   organizationId: string,
   userId: string,
@@ -805,7 +806,7 @@ async function connectAiRunEvents(
 export async function observeAiRunEvents(
   options: ObserveAiRunEventsOptions,
 ): Promise<AiRunObservationResult> {
-  const request = options.request ?? fetch;
+  const request = options.request ?? apiFetch;
   const connectivity = options.connectivity ?? browserConnectivity;
   const initialCursor = options.initialCursor ?? 0;
   if (!isIdentifier(options.runId) || !Number.isSafeInteger(initialCursor) || initialCursor < 0) {

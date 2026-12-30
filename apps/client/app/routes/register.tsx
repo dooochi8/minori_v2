@@ -23,6 +23,7 @@ import {
   type RegisterAccount,
   type RegisterPanel,
 } from "../register-panel";
+import { apiFetch } from "../platform/api-fetch.js";
 import { BrandLink } from "../brand-mark";
 import { CheckMark } from "../check-mark";
 import { MaintenanceScreen } from "../maintenance/maintenance-screen";
@@ -247,7 +248,7 @@ function useRegisterPanel(): Readonly<{ panel: RegisterPanel; retry: () => void 
   const [session, setSession] = useState<SessionState>({ kind: "restoring" });
   const [attempt, setAttempt] = useState(0);
   useKeyedSubscription(JSON.stringify(["register-session", attempt]), (signal) => {
-    restoreSession(fetch, signal).then((next) => {
+    restoreSession(apiFetch, signal).then((next) => {
       if (!signal.aborted) setSession(next);
     }, ignoreAbortedRestore);
   });

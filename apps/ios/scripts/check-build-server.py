@@ -1,8 +1,10 @@
 import json
+import os
 import re
 import sys
 
 DEVELOPMENT_WORKER = re.compile(r"https://minori-v2-dev\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.workers\.dev")
+RELEASE_API_ORIGIN = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?/?")
 
 
 SYNC_HINT = {
@@ -40,6 +42,13 @@ def main(configuration, config_path):
     server = load_server(configuration, config_path)
     if configuration == "Release" and server is not None:
         fail(configuration, "capacitor.config.json contains server.")
+    if configuration == "Release" and RELEASE_API_ORIGIN.fullmatch(os.environ.get("MINORI_API_ORIGIN", "")) is None:
+        print(
+            "error: MINORI_API_ORIGIN must be the https://<host> origin of the API the Native HTTP Bridge calls. "
+            "Pass it as a build setting, e.g. xcodebuild ... MINORI_API_ORIGIN=https://api.example.com",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     if configuration == "TestFlightInternal" and not is_development_worker(server):
         fail(configuration, "capacitor.config.json must load only the development worker.")
 

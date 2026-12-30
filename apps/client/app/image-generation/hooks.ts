@@ -8,6 +8,7 @@ import { useFeatureAvailability } from "../feature-availability-hooks.js";
 import type { GardenGenerationStop } from "../garden-model.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
+import { apiFetch } from "../platform/api-fetch.js";
 import { imageAvailability, imageDetailFailure, imageGenerationAction, imageGenerationSignal, imageRunGenerating, isTerminalImageRun, submitImageRun,
   type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission, type RefusedGardenStop } from "./model";
 
@@ -114,7 +115,7 @@ export function useImageGeneration(options: {
     gateRef.current = { scope, settledRunId: current.kind === "ready" ? current.run.runId : null };
     const controller = submissions.renew();
     setSubmission({ scope, state: { kind: "submitting" } });
-    const result = await submitImageRun({ request: fetch, featureId: options.featureId, organizationId: options.organizationId,
+    const result = await submitImageRun({ request: apiFetch, featureId: options.featureId, organizationId: options.organizationId,
       input, idempotencyKey: crypto.randomUUID(), signal: controller.signal, ...(parentRunId ? { parentRunId } : {}) });
     if (controller.signal.aborted) return;
     if (result.kind === "accepted") {

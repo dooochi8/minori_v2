@@ -16,6 +16,7 @@ import {
   type SharedArtifactPage,
   type SharedArtifactRevokeError,
 } from "./model";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type SharedArtifactListState =
   | Readonly<{ kind: "loading" }>
@@ -46,7 +47,7 @@ export function useSharedArtifactList(options: ListOptions) {
   const onSessionRecheck = useLatest(options.onSessionRecheck);
 
   const load = useCallback((controller: AbortController) => {
-    void fetchSharedArtifactPage(fetch, { organizationId: options.organizationId, userId: options.userId }, null, controller.signal)
+    void fetchSharedArtifactPage(apiFetch, { organizationId: options.organizationId, userId: options.userId }, null, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
@@ -78,7 +79,7 @@ export function useSharedArtifactList(options: ListOptions) {
     const controller = requests.current();
     if (!options.enabled || current?.kind !== "ready" || current.loadingMore || current.page.nextCursor === null || controller === null) return;
     publish(key, { ...current, loadingMore: true, loadMoreError: null });
-    void fetchSharedArtifactPage(fetch, { organizationId: options.organizationId, userId: options.userId }, current.page.nextCursor, controller.signal)
+    void fetchSharedArtifactPage(apiFetch, { organizationId: options.organizationId, userId: options.userId }, current.page.nextCursor, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
@@ -110,7 +111,7 @@ export function useSharedArtifactDetail(options: DetailOptions) {
   const onSessionRecheck = useLatest(options.onSessionRecheck);
 
   const load = useCallback((controller: AbortController) => {
-    void fetchSharedArtifact(fetch, { organizationId: options.organizationId, userId: options.userId }, options.shareId, controller.signal)
+    void fetchSharedArtifact(apiFetch, { organizationId: options.organizationId, userId: options.userId }, options.shareId, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
@@ -142,7 +143,7 @@ export function useSharedArtifactDetail(options: DetailOptions) {
     const controller = requests.current();
     if (!options.enabled || current?.kind !== "ready" || current.revoking || controller === null) return;
     publish(key, { ...current, revoking: true, revokeError: null });
-    void revokeSharedArtifact(fetch, { organizationId: options.organizationId, userId: options.userId }, current.share.id, crypto.randomUUID(), controller.signal)
+    void revokeSharedArtifact(apiFetch, { organizationId: options.organizationId, userId: options.userId }, current.share.id, crypto.randomUUID(), controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "revoked") {

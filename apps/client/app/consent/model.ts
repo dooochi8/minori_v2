@@ -14,6 +14,7 @@ import {
 } from "@minori/contracts";
 import { jsonMutationInit, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type ConsentRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -67,7 +68,7 @@ async function isStaleVersionRejection(response: Response): Promise<boolean> {
 
 export async function fetchConsents(
   signal: AbortSignal,
-  request: ConsentRequest = fetch,
+  request: ConsentRequest = apiFetch,
 ): Promise<ConsentListResult> {
   const response = await request("/api/v1/consents", {
     method: "GET",
@@ -83,7 +84,7 @@ export async function fetchConsents(
 }
 
 export async function agreeToCurrentDocuments(
-  request: ConsentRequest = fetch,
+  request: ConsentRequest = apiFetch,
 ): Promise<ConsentMutationResult> {
   for (const kind of CONSENT_DOCUMENT_KINDS) {
     const response = await request(
@@ -103,7 +104,7 @@ export async function agreeToCurrentDocuments(
 
 export async function withdrawConsentRecord(
   consentId: string,
-  request: ConsentRequest = fetch,
+  request: ConsentRequest = apiFetch,
 ): Promise<WithdrawResult> {
   const response = await request(
     `/api/v1/consents/${encodeURIComponent(consentId)}/withdraw`,
@@ -117,7 +118,7 @@ export async function withdrawConsentRecord(
 
 export async function recordQualityImprovementConsent(
   runId: string,
-  request: ConsentRequest = fetch,
+  request: ConsentRequest = apiFetch,
 ): Promise<QualityImprovementConsentResult> {
   const response = await request("/api/v1/consents", jsonMutationInit({
     purpose: "quality_improvement",
@@ -140,7 +141,7 @@ export async function recordQualityImprovementConsent(
 }
 
 export async function recordExternalAiConsent(
-  request: ConsentRequest = fetch,
+  request: ConsentRequest = apiFetch,
 ): Promise<ExternalAiConsentResult> {
   const response = await request("/api/v1/consents", jsonMutationInit({
     purpose: "external_ai",
