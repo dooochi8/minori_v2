@@ -21,7 +21,7 @@ export default function GardenApplication() {
     onUnauthorized: session.refresh,
   });
   if (session.state.kind !== "authenticated") {
-    return <SessionEntry state={session.state} refresh={session.refresh} />;
+    return <SessionEntry {...session} />;
   }
   return (
     <AppFrame

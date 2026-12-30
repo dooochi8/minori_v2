@@ -4,7 +4,7 @@ import test, { beforeEach } from "node:test";
 import { IDBDatabase, IDBFactory } from "fake-indexeddb";
 
 import { ACCOUNT_DELETION_PENDING_CODE, CONSENT_REQUIRED_CODE } from "../packages/contracts/dist/index.js";
-import { createIndexedDbOfflineDraftStore, createOfflineDraft, OFFLINE_DRAFT_TTL_MS } from "../packages/features/dist/offline/index.js";
+import { leaveDraftOnDevice } from "./helpers/device-draft.mjs";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
@@ -227,24 +227,13 @@ test("ログアウトの後片付けの途中と終わった後は、確かめ�
   await unmount();
 });
 
-test("ログアウトすると、端末の下書きと利用者の印を消してからログアウトの文を出す", async () => {
+test("ログアウトすると、端末の下書きと利用者の印を消してからログアウトの文を出す", async (t) => {
   const { controls, unmount } = await signedInProbe();
-  const store = createIndexedDbOfflineDraftStore({ indexedDB: globalThis.indexedDB });
-  const formContract = { allowedFields: ["topic"] };
-  await store.save(createOfflineDraft({
-    draftId: "left-on-device", userId: USER.id, organizationId: "org-1", text: "端末に残した下書き", formValues: { topic: ["保護者向け"] },
-    submission: { featureId: "letter", clientOperationId: "left-operation", idempotencyKey: "left-idempotency" },
-  }, { nowMs: 1_000, ttlMs: OFFLINE_DRAFT_TTL_MS }, formContract), {
-    nowMs: 1_000, formContract, expectedUpdatedAtMs: null, writeGuard: await store.captureWriteGuard(USER.id),
-  });
-  const saved = () => store.list({ userId: USER.id, organizationId: "org-1" }, { nowMs: 2_000, featureId: "letter", formContract });
-  assert.equal((await saved()).length, 1);
-  assert.equal(await store.getActiveUserId(), USER.id);
+  const onDevice = await leaveDraftOnDevice(t, USER.id);
+  assert.deepEqual(await onDevice(), { drafts: 1, activeUserId: USER.id });
   await act(async () => { await controls.markSignedOut(DEPARTURE_MESSAGE); });
   assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
-  assert.deepEqual(await saved(), []);
-  assert.equal(await store.getActiveUserId(), null);
-  store.close();
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
   await unmount();
 });
 
@@ -286,3 +275,79 @@ for (const [shown, answer] of Object.entries(STILL_SIGNED_IN)) {
     await probe.unmount();
   });
 }
+
+const PREVIOUS_USER_ID = "user-memory-previous";
+
+async function leavePreviousUser(t) {
+  const lifecycle = getSharedOfflineDraftLifecycle();
+  assert.equal((await lifecycle.activate(PREVIOUS_USER_ID)).ok, true);
+  const onDevice = await leaveDraftOnDevice(t, PREVIOUS_USER_ID);
+  assert.deepEqual(await onDevice(), { drafts: 1, activeUserId: PREVIOUS_USER_ID });
+  return { onDevice, ticket: (await lifecycle.captureTicket()).ticket };
+}
+
+async function probeWaitingToActivate(t) {
+  const hold = { release: null };
+  globalThis.fetch = async () => {
+    hold.release = await holdDraftStorage(t);
+    void getSharedOfflineDraftLifecycle().captureTicket();
+    return new Response(JSON.stringify({ status: "authenticated", user: USER }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const probe = await mountProbe();
+  await waitUntil(() => hold.release !== null);
+  await settleQuietly();
+  assert.deepEqual(probe.controls.state, { kind: "restoring" }, "利用者の印を書くのを待っていない");
+  respondWith(200, SIGNED_OUT);
+  return { probe, release: hold.release };
+}
+
+test("前の利用者の印がある端末で、次の利用者の印を書けずにログアウトになったら、前の利用者の下書きと印を消す", async (t) => {
+  const { onDevice } = await leavePreviousUser(t);
+  let broken = null;
+  globalThis.fetch = async () => {
+    broken = t.mock.method(IDBDatabase.prototype, "transaction", () => { throw new Error("storage is broken"); });
+    return new Response(JSON.stringify({ status: "authenticated", user: USER }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const probe = await mountProbe();
+  await settle(probe.seen, "cleanup_failed");
+  broken.mock.restore();
+  respondWith(200, SIGNED_OUT);
+  await refreshTo(probe, "signed_out");
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
+  await probe.unmount();
+});
+
+test("前の利用者の印がある端末で、次の利用者の印を書く順番を待つ間にログアウトしたら、どちらの下書きと印も残さない", async (t) => {
+  const { onDevice, ticket } = await leavePreviousUser(t);
+  const { probe, release } = await probeWaitingToActivate(t);
+  await act(async () => { void probe.controls.markSignedOut(DEPARTURE_MESSAGE, ticket); });
+  await release();
+  await settle(probe.seen, "signed_out");
+  assert.deepEqual(probe.controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
+  await probe.unmount();
+});
+
+test("利用者の印を書く順番を待つ間にログアウトして、終わる前に画面を離れても、どちらの下書きと印も残さない", async (t) => {
+  const { onDevice, ticket } = await leavePreviousUser(t);
+  const { probe, release } = await probeWaitingToActivate(t);
+  await act(async () => { void probe.controls.markSignedOut(DEPARTURE_MESSAGE, ticket); });
+  await probe.unmount();
+  await release();
+  await settleQuietly();
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
+});
+
+test("前の利用者の印がある端末で、次の利用者の印を書けない間に確かめ直してログアウト済みと分かったら、前の利用者の下書きと印を消す", async (t) => {
+  const { onDevice } = await leavePreviousUser(t);
+  const { probe, release } = await probeWaitingToActivate(t);
+  const { transaction } = IDBDatabase.prototype;
+  const failsOnce = t.mock.method(IDBDatabase.prototype, "transaction", transaction);
+  failsOnce.mock.mockImplementationOnce(() => { throw new Error("storage is broken"); });
+  await act(async () => { probe.controls.refresh(); });
+  await release();
+  await settle(probe.seen, "signed_out");
+  assert.ok(failsOnce.mock.callCount() > 1, "印の書き込みを失敗させていない");
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
+  await probe.unmount();
+});

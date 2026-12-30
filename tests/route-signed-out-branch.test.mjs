@@ -164,7 +164,7 @@ test("検出器は user・authenticated・state.kind による未ログイン画
 
 test("検出器は user と関係のない条件や、user がある側の表示を違反にしない", () => {
   const allowed = `export default function Route() {
-      if (session.state.kind !== "authenticated" || user === null) return <SessionEntry state={session.state} refresh={session.refresh} />;
+      if (session.state.kind !== "authenticated" || user === null) return <SessionEntry {...session} />;
       if (session.state.kind !== "authenticated") return signedOutOnly(session, (state) => <SignedOutInvitation session={state} hasToken />);
       if (session.state.kind !== "authenticated") return <UnmatchedScreen page={{ kind: "not_found" }} />;
       if (user === null || loading) return <Spinner />;

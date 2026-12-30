@@ -81,6 +81,16 @@ export default async function authConsent({ page, context, run, step, login, sig
   expect(blocked.status() === 403, `再同意までは通常のAPIは403のはず: ${blocked.status()}`);
   await step("login › 再ログイン → 同意画面で止まる", { screen: "login" });
 
+  await page.goto("/");
+  await page.getByRole("heading", { name: "利用規約とプライバシーポリシーへの同意", exact: true }).waitFor();
+  await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "ログアウトしました。" }).waitFor();
+  expect((await context.cookies()).every((cookie) => !cookie.name.includes("session_token")), "同意画面からのログアウトで Session Cookie が消えるはず");
+  await step("home › 同意画面の「この端末からログアウト」→「ログアウトしました。」", { screen: "home" });
+
+  expect((await login(user)) === 200, "同意画面からログアウトした後も、ログインし直せるはず");
+  await page.getByRole("heading", { name: "利用規約とプライバシーポリシーへの同意", exact: true }).waitFor();
+
   const agree = page.getByRole("button", { name: "同意して続ける", exact: true });
   expect(await agree.isDisabled(), "チェックするまで「同意して続ける」は押せないはず");
   await page.getByRole("checkbox", { name: CONSENT_LABEL }).check();

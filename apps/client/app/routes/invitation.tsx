@@ -124,13 +124,13 @@ export default function Invitation() {
 
   if (session.state.kind !== "authenticated") {
     return invitationSessionEntry(
-      { state: session.state, refresh: session.refresh },
+      { ...session, state: session.state },
       fragmentRead && token !== null && invitationId.length > 0,
     );
   }
   const { user } = session.state.session;
   if (!fragmentRead) {
-    return <SessionEntry state={{ kind: "restoring" }} refresh={session.refresh} />;
+    return <SessionEntry {...session} state={{ kind: "restoring" }} />;
   }
 
   return (

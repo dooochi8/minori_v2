@@ -25,7 +25,7 @@ import { shellGardenNotice, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
 import {
   getSharedOfflineDraftLifecycle,
-  type OfflineDraftLifecycleTicket,
+  type MarkSignedOut,
 } from "./offline-lifecycle";
 import { EASE_OUT, MOTION_BASE_SECONDS } from "./motion-tokens";
 import { NavIcon } from "./nav-icon";
@@ -36,23 +36,23 @@ import { BrandLink } from "./brand-mark";
 type SessionControls = {
   state: SessionState;
   refresh: () => void;
+  markSignedOut: MarkSignedOut;
 };
 
 export type SignedOutSession = Extract<SessionState, { kind: "signed_out" }>;
 
-export type SignedOutOnlyControls = {
+export type SignedOutOnlyControls = Omit<SessionControls, "state"> & {
   state: Exclude<SessionState, { kind: "authenticated" }>;
-  refresh: () => void;
 };
 
 export function signedOutOnly(
-  { state, refresh }: SignedOutOnlyControls,
+  { state, ...controls }: SignedOutOnlyControls,
   renderSignedOut: (state: SignedOutSession) => ReactNode,
 ): ReactNode {
-  return state.kind === "signed_out" ? renderSignedOut(state) : <SessionEntry state={state} refresh={refresh} />;
+  return state.kind === "signed_out" ? renderSignedOut(state) : <SessionEntry {...controls} state={state} />;
 }
 
-export function SessionEntry({ state, refresh }: SessionControls) {
+export function SessionEntry({ state, refresh, markSignedOut }: SessionControls) {
   if (state.kind === "restoring") {
     return (
       <main className="session-entry" aria-labelledby="session-title">
@@ -99,13 +99,13 @@ export function SessionEntry({ state, refresh }: SessionControls) {
 
   if (state.kind === "update_required") return <UpdateRequiredGate />;
 
-  const refreshingSignOut = <SignOutButton onSignedOut={() => { refresh(); return true; }} />;
+  const signOut = <SignOutButton onSignedOut={markSignedOut} />;
 
   if (state.kind === "consent_required") {
     return (
       <ConsentGate
         onRecorded={refresh}
-        signOut={refreshingSignOut}
+        signOut={signOut}
       />
     );
   }
@@ -115,7 +115,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       <DeletionPendingGate
         onCancelled={refresh}
         onSignedOut={refresh}
-        signOut={refreshingSignOut}
+        signOut={signOut}
       />
     );
   }
@@ -286,10 +286,7 @@ export function AppFrame({
 export function SignOutButton({
   onSignedOut,
 }: {
-  onSignedOut: (
-    message: string,
-    ticket?: OfflineDraftLifecycleTicket,
-  ) => Promise<boolean> | boolean;
+  onSignedOut: MarkSignedOut;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
 

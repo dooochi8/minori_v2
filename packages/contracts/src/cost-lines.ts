@@ -1,3 +1,4 @@
+import { readKnownFeatureIds } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
 import { isNonNegativeInteger, isPositiveInteger } from "./integer.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
@@ -102,9 +103,11 @@ export function isOrganizationCostLines(value: unknown): value is OrganizationCo
     (value.image_reservation_jpy === null || isPositiveInteger(value.image_reservation_jpy));
 }
 
-export function isOrganizationCostAttention(value: unknown): value is OrganizationCostAttention {
-  if (!isRecord(value) || !hasExactKeys(value, ["reached", "stoppedFeatureIds", "stopLineBelowOneImage"]) || !isReached(value.reached) || typeof value.stopLineBelowOneImage !== "boolean") return false;
-  const { stoppedFeatureIds } = value;
-  return Array.isArray(stoppedFeatureIds) && stoppedFeatureIds.every(isCostStoppedFeatureId) &&
-    new Set(stoppedFeatureIds).size === stoppedFeatureIds.length;
+export function decodeOrganizationCostAttention(value: unknown): OrganizationCostAttention | null {
+  if (!isRecord(value) || !hasExactKeys(value, ["reached", "stoppedFeatureIds", "stopLineBelowOneImage"])) return null;
+  const { reached, stopLineBelowOneImage } = value;
+  const stoppedFeatureIds = readKnownFeatureIds(value.stoppedFeatureIds, isCostStoppedFeatureId);
+  return isReached(reached) && stoppedFeatureIds !== null && typeof stopLineBelowOneImage === "boolean"
+    ? { reached, stoppedFeatureIds, stopLineBelowOneImage }
+    : null;
 }

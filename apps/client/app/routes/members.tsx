@@ -284,7 +284,7 @@ export default function Members() {
   const gardenKey = selectedGarden?.id ?? "";
   const arrival = useKeyedState<string | null>(gardenKey, null);
 
-  if (!authenticated || user === null) return <SessionEntry state={session.state} refresh={session.refresh} />;
+  if (!authenticated || user === null) return <SessionEntry {...session} />;
 
   const data = management.state.kind === "ready"
     ? management.state

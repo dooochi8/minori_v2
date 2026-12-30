@@ -4,12 +4,14 @@ import test from "node:test";
 
 import { CURRENT_CONSENT_VERSIONS } from "../packages/contracts/dist/index.js";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
-import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
+import { MinEvent, buttonsNamed, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
+import { json } from "./helpers/text-app-server.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { SIGN_OUT, SIGNED_OUT_MESSAGE, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { SESSION_EXPIRED_MESSAGE } = await import("../apps/client/dist/types/app/app-shell-model.js");
 
@@ -18,21 +20,13 @@ const GARDEN = {
   aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false },
 };
 const GARDENS_PATH = "/api/v1/organizations";
-const SIGN_OUT = "この端末からログアウト";
-const SIGNED_OUT_MESSAGE = "ログアウトしました。";
-const QUIET_ROUNDS = 20;
 const LATE_ANSWER_LIMIT = 5;
 const LATE_READS = ["/api/v1/consents", "/api/auth/two-factor/status", GARDENS_PATH, `${GARDENS_PATH}/${GARDEN.id}/ai-keys`, `${GARDENS_PATH}/${GARDEN.id}/retention-policy`];
 
-const respondJson = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const unauthorized = () => respondJson(401, { code: "VERIFIED_SESSION_REQUIRED", message: "ログインが必要です。", request_id: "late-401" });
 const { promise: neverAnswered } = Promise.withResolvers();
-const byRole = (container, role) => findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
-const buttons = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name);
-const settle = () => waitUntil(() => false, { attempts: QUIET_ROUNDS });
 
 async function press(container, name) {
-  const [button] = buttons(container, name);
+  const [button] = buttonsNamed(container, name);
   assert.ok(button, `「${name}」がない: ${container.textContent.slice(0, 300)}`);
   await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true })); });
 }
@@ -42,13 +36,13 @@ const consentRecords = (userId) => ["terms", "privacy"].map((kind) => ({
   consent_version: CURRENT_CONSENT_VERSIONS[kind], recorded_at: "2026-12-16T00:00:00.000Z", withdrawn_at: null,
 }));
 
-async function openSettings(name, latePath, { session = unauthorized, onSignOut, signOutAnswer = () => respondJson(200, { status: "signed_out" }) } = {}) {
+async function openSettings(name, latePath, { session = unauthorized, onSignOut, signOutAnswer = signedOut } = {}) {
   const userId = `sign-out-${name}`;
   const late = Promise.withResolvers();
   const acknowledged = Promise.withResolvers();
   const server = { signedOut: false, answeredLate: 0, gardenReads: 0 };
   const view = await renderSignedInRoute(Settings, "/settings", { userId, organizations: [GARDEN] },
-    (node) => buttons(node, SIGN_OUT).length === 1, {
+    (node) => buttonsNamed(node, SIGN_OUT).length === 1, {
       respond: async (url) => {
         const { pathname } = new URL(url, "http://localhost");
         if (pathname === GARDENS_PATH) server.gardenReads += 1;
@@ -66,7 +60,7 @@ async function openSettings(name, latePath, { session = unauthorized, onSignOut,
         if (server.signedOut && pathname === "/api/auth/get-session") return session();
         return undefined;
       },
-      consents: async () => respondJson(200, { consents: consentRecords(userId) }),
+      consents: async () => json({ consents: consentRecords(userId) }),
     });
   assert.equal(view.ready, true, view.container.textContent.slice(0, 300));
   await settle();
@@ -79,8 +73,8 @@ async function signOut(view) {
 }
 
 function assertShown(view, message) {
-  assert.deepEqual(byRole(view.container, "status"), [message], view.container.textContent.slice(0, 200));
-  assert.deepEqual(byRole(view.container, "alert"), []);
+  assert.deepEqual(textsByRole(view.container, "status"), [message], view.container.textContent.slice(0, 200));
+  assert.deepEqual(textsByRole(view.container, "alert"), []);
 }
 
 function assertLeft(view, message) {
@@ -101,7 +95,7 @@ const ORDERS = {
 };
 const SESSION_ANSWERS = {
   "確かめ直しは401": unauthorized,
-  "確かめ直しは503": () => respondJson(503, {}),
+  "確かめ直しは503": () => json({}, 503),
 };
 
 for (const latePath of LATE_READS) {
@@ -187,7 +181,7 @@ test("端末の後片付けが終わらない間に園の一覧が401でも、�
   await signOut(view);
   await ORDERS["ログアウトの応答と同時に"](view);
   await settle();
-  assert.deepEqual(byRole(view.container, "status").filter((text) => text === SIGNED_OUT_MESSAGE), [], "後片付けが止まっていない");
+  assert.deepEqual(textsByRole(view.container, "status").filter((text) => text === SIGNED_OUT_MESSAGE), [], "後片付けが止まっていない");
   assert.equal(view.server.gardenReads, 1, "後片付けの間に園の一覧を取り直した");
   await release();
   await settle();
