@@ -252,7 +252,7 @@ export function GekiComposeForm({
         ) : null}
 
         <div className="compose-layout__result" data-busy={busy || undefined}>
-          {generation.generating ? <GenerationProgress making="text" revealed={generation.submittedHere} /> : null}
+          {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
           <TextRunCard
             featureId="geki"
             view={view}

@@ -557,7 +557,7 @@ export function MailComposeForm({
       </section>
 
       <div className="compose-layout__result" data-busy={generation.busy || undefined}>
-        {generation.generating ? <GenerationProgress making="text" revealed={generation.submittedHere} /> : null}
+        {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
         {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} runSucceededHere={generation.runSucceededHere} />
           : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
             unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}

@@ -7,9 +7,12 @@ import { installMinDom } from "./helpers/min-dom.mjs";
 import { GARDEN, USER, organizations, textAppServer } from "./helpers/text-app-server.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act, renderRoute, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { createElement } = await import("../apps/client/node_modules/react/index.js");
+const { GenerationProgress } = await import("../apps/client/dist/types/app/generation-progress.js");
 const { usePageParams } = await import("../apps/client/dist/types/app/platform/use-page-params.js");
 const { useTextGeneration } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { useImageGeneration } = await import("../apps/client/dist/types/app/image-generation/hooks.js");
@@ -63,7 +66,7 @@ async function openGeneration(featureId, search, runOverrides) {
   server.intercept = async ({ method, path }) => {
     if (path.endsWith("/events")) return new Promise(() => {});
     if (method === "POST") await accepting.promise;
-    else if (path === "/ai-runs/run-1") await answering.promise;
+    else if (path === "/ai-runs/run-1") return answering.promise;
     return undefined;
   };
   const seen = { moves: [], shown: [] };
@@ -80,13 +83,13 @@ async function openGeneration(featureId, search, runOverrides) {
   const view = await renderSignedInRoute(Screen, `/ai/${featureId}${search}`, organizations(), () => seen.generation?.availability === "available" && seen.generation.state.kind === (search === "" ? "idle" : "ready"), { respond: server.respond });
   assert.ok(view.ready, JSON.stringify(seen.shown.at(-1)));
   view.router.subscribe(({ location, preventScrollReset }) => { seen.moves.push({ search: location.search, preventScrollReset }); });
-  return { ...view, seen, accept: accepting.resolve, answer: answering.resolve };
+  const reach = async (kind) => assert.ok(await waitUntil(() => seen.generation.state.kind === kind), `${kind}: ${JSON.stringify(seen.generation.state)}`);
+  return { ...view, seen, reach, accept: accepting.resolve, answer: answering.resolve };
 }
 
 for (const featureId of Object.keys(GENERATIONS)) {
   test(`${featureId}: 受け付けた生成の URL に替えても画面の位置を変えず、最初の状態が届くまで「作っています」を消さない`, async () => {
-    const { seen, accept, answer, unmount } = await openGeneration(featureId, "", RUNNING);
-    const reach = async (kind) => assert.ok(await waitUntil(() => seen.generation.state.kind === kind), `${kind}: ${JSON.stringify(seen.generation.state)}`);
+    const { seen, accept, answer, reach, unmount } = await openGeneration(featureId, "", RUNNING);
     try {
       await act(async () => { void seen.generation.submit({}); });
       await reach("submitting");
@@ -113,3 +116,29 @@ for (const featureId of Object.keys(GENERATIONS)) {
     }
   });
 }
+
+test("mail: 受け付けたあと状態を取れず確かめ直すときは、この画面で始めた生成として扱わず、画面を動かさない", async () => {
+  const { seen, accept, answer, reach, unmount } = await openGeneration("mail", "", RUNNING);
+  try {
+    await act(async () => { void seen.generation.submit({}); });
+    accept();
+    answer(new Response("unavailable", { status: 503 }));
+    await reach("observation_failed");
+    seen.shown.length = 0;
+    await act(async () => { seen.generation.retryObservation(); });
+    await reach("observation_failed");
+    assert.deepEqual(new Set(seen.shown.map(({ state }) => state)), new Set(["loading", "observation_failed"]));
+    assert.deepEqual(seen.shown.filter(({ generating, submittedHere }) => generating || submittedHere), []);
+  } finally {
+    unmount();
+  }
+});
+
+test("「作っています」は、この画面で始めたときだけ見えるところまで動かし、開き直しでは画面を動かさない", async () => {
+  for (const [reveal, moved] of [[true, ["generation-progress"]], [false, []]]) {
+    document.scrolledIntoView = [];
+    const view = await renderRoute(() => createElement(GenerationProgress, { making: "image", reveal }), "/ai/nurie", (container) => container.textContent.includes("画像を作っています"));
+    view.unmount();
+    assert.deepEqual(document.scrolledIntoView.map(({ element }) => element.getAttribute("class")), moved);
+  }
+});

@@ -12,7 +12,7 @@ const { renderToStaticMarkup } = clientRequire("react-dom/server");
 
 function render(...readings) {
   const now = () => readings.length > 1 ? readings.shift() : readings[0];
-  return renderToStaticMarkup(createElement(GenerationProgress, { making: "text", revealed: false, now }));
+  return renderToStaticMarkup(createElement(GenerationProgress, { making: "text", reveal: false, now }));
 }
 
 function elapsed(markup) {
@@ -56,7 +56,8 @@ test("「作っています」を出すのは、送信中と受付済みで終�
     [{ kind: "submitting" }, true],
     [{ kind: "ready", run: run("running"), observing: true }, true],
     [{ kind: "ready", run: run("succeeded"), observing: false }, false],
-    [{ kind: "loading", runId: "run-1" }, false],
+    [{ kind: "loading", runId: "run-1", justAccepted: false }, false],
+    [{ kind: "loading", runId: "run-1", justAccepted: true }, true],
     [{ kind: "unknown", runId: null }, false],
     [{ kind: "idle" }, false],
   ];

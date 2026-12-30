@@ -1,6 +1,5 @@
 .generation-progress {
   margin: 0;
-  scroll-margin-block: 1rem calc(1rem + var(--bottom-navigation-clearance, 0px));
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;

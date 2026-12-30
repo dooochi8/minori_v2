@@ -316,7 +316,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
         ) : null}
 
         <div className="compose-layout__result" data-busy={generation.busy || undefined}>
-          {generation.generating ? <GenerationProgress making="text" revealed={generation.submittedHere} /> : null}
+          {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
           <TextRunCard
             featureId={featureId}
             view={view}

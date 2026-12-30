@@ -17,11 +17,11 @@ export function ImageGenerationResultPanel({ featureId, generation }: {
   return (
     <div className="compose-layout__result image-generation-panel" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
       {generation.generating ? <>
-        <GenerationProgress making="image" revealed={generation.submittedHere} />
+        <GenerationProgress making="image" reveal={generation.submittedHere} />
         <ImageGenerationPlaceholder />
       </> : null}
-      {state.kind === "submitting" ? <AiResultMessage title={copy.submittingTitle}>送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
-      {state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
+      {generation.submittedHere ? <AiResultMessage title={copy.submittingTitle}>送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
+      {state.kind === "loading" && !generation.submittedHere ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
       {state.kind === "ready" ? <>
         <RunStateSummary run={state.run} imageHeading={<>{copy.savedHeading}<GenerationDoneMark shown={generation.runSucceededHere} /></>} />
         <button className="compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && state.observing}>状態を再確認</button>

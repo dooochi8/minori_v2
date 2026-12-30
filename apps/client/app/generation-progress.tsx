@@ -15,9 +15,9 @@ const GENERATIONS: Readonly<Record<GenerationKind, { readonly icon: GenerationIc
   image: { icon: "draw", label: "画像を作っています" },
 };
 
-export function GenerationProgress({ making, revealed, now = Date.now }: { readonly making: GenerationKind; readonly revealed: boolean; readonly now?: () => number }) {
+export function GenerationProgress({ making, reveal, now = Date.now }: { readonly making: GenerationKind; readonly reveal: boolean; readonly now?: () => number }) {
   const { icon, label } = GENERATIONS[making];
-  const progress = useRevealOnMount<HTMLParagraphElement>(revealed);
+  const progress = useRevealOnMount<HTMLParagraphElement>(reveal);
   const [startedAt] = useState(now);
   const [tick, setTick] = useState(0);
   const elapsedMs = Math.max(0, now() - startedAt);
