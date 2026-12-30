@@ -8,6 +8,7 @@ export const NATIVE_BRIDGE_PLUGIN = "MinoriNativeHttp";
 
 export const NATIVE_BRIDGE_IDENTIFIER_MAX_LENGTH = 256;
 export const NATIVE_BRIDGE_IDENTIFIER_PUNCTUATION = "._:-";
+export const NATIVE_BRIDGE_POSITIVE_INTEGER_MAX_DIGITS = 9;
 export const NATIVE_BRIDGE_ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 412, 413, 415, 422, 429, 503] as const;
 export const NATIVE_BRIDGE_CREDENTIAL_KEYS = [
   "token",
@@ -25,7 +26,8 @@ export const NATIVE_BRIDGE_CREDENTIAL_KEYS = [
 
 export type NativeBridgeResponseKind = "session-issue" | "session-read" | "session-end" | "json";
 export type NativeBridgeRequestHeader = "idempotency-key" | "x-minori-organization-id";
-export type NativeBridgePathPart = string | { readonly param: string };
+export type NativeBridgeParamValue = "identifier" | "positive-integer";
+export type NativeBridgePathPart = string | { readonly param: string; readonly value: NativeBridgeParamValue };
 
 interface NativeBridgeOperationBase {
   readonly id: string;
@@ -54,11 +56,21 @@ export type NativeBridgeOperation = NativeBridgeReadOperation | NativeBridgeWrit
 const NO_HEADERS: readonly NativeBridgeRequestHeader[] = [];
 const ORGANIZATION: readonly NativeBridgeRequestHeader[] = ["x-minori-organization-id"];
 const ORGANIZATION_MUTATION: readonly NativeBridgeRequestHeader[] = ["x-minori-organization-id", "idempotency-key"];
-const AUTH_BODY_BYTES = 4_096;
+const SMALL_JSON_BODY_BYTES = 4_096;
 const JSON_RESPONSE_BYTES = 256 * 1_024;
 
+const POSITIVE_INTEGER_PARAM_SUFFIX = "#";
+
+function pathPart(part: string): NativeBridgePathPart {
+  if (!part.startsWith(":")) return part;
+  const name = part.slice(1);
+  return name.endsWith(POSITIVE_INTEGER_PARAM_SUFFIX)
+    ? { param: name.slice(0, -POSITIVE_INTEGER_PARAM_SUFFIX.length), value: "positive-integer" }
+    : { param: name, value: "identifier" };
+}
+
 function pathParts(path: string): readonly NativeBridgePathPart[] {
-  return path.split("/").slice(1).map((part) => (part.startsWith(":") ? { param: part.slice(1) } : part));
+  return path.split("/").slice(1).map(pathPart);
 }
 
 interface ReadOptions {
@@ -111,7 +123,7 @@ function write(
     body: options.body ?? "json",
     successStatus: options.successStatus ?? 200,
     response,
-    maxRequestBytes: options.maxRequestBytes ?? AUTH_BODY_BYTES,
+    maxRequestBytes: options.maxRequestBytes ?? SMALL_JSON_BODY_BYTES,
     maxResponseBytes: options.maxResponseBytes ?? JSON_RESPONSE_BYTES,
   };
 }
@@ -153,7 +165,7 @@ export const NATIVE_BRIDGE_OPERATIONS: readonly NativeBridgeOperation[] = [
     maxResponseBytes: TEXT_HTTP_MAX_BYTES,
   }),
   organizationRead("drafts.versions", "/api/v1/drafts/:draftId/versions", { maxResponseBytes: DRAFT_VERSIONS_MAX_BYTES }),
-  organizationWrite("drafts.restore", "/api/v1/drafts/:draftId/versions/:version/restore", { maxResponseBytes: TEXT_HTTP_MAX_BYTES }),
+  organizationWrite("drafts.restore", "/api/v1/drafts/:draftId/versions/:version#/restore", { maxResponseBytes: TEXT_HTTP_MAX_BYTES }),
 ];
 
 export interface NativeBridgeMatch {
@@ -168,18 +180,25 @@ const identifier = new RegExp(
   "u",
 );
 
+const positiveInteger = new RegExp(`^[1-9][0-9]{0,${NATIVE_BRIDGE_POSITIVE_INTEGER_MAX_DIGITS - 1}}$`, "u");
+
 export function isNativeBridgeIdentifier(value: string): boolean {
   return identifier.test(value);
 }
 
-function decodeParam(segment: string): string | null {
+const PARAM_VALUE_CHECKS: Readonly<Record<NativeBridgeParamValue, RegExp>> = {
+  identifier,
+  "positive-integer": positiveInteger,
+};
+
+function decodeParam(segment: string, value: NativeBridgeParamValue): string | null {
   let decoded: string;
   try {
     decoded = decodeURIComponent(segment);
   } catch {
     return null;
   }
-  return isNativeBridgeIdentifier(decoded) && encodeURIComponent(decoded) === segment ? decoded : null;
+  return PARAM_VALUE_CHECKS[value].test(decoded) && encodeURIComponent(decoded) === segment ? decoded : null;
 }
 
 function matchPath(
@@ -194,7 +213,7 @@ function matchPath(
       if (segment !== part) return null;
       continue;
     }
-    const decoded = decodeParam(segment);
+    const decoded = decodeParam(segment, part.value);
     if (decoded === null) return null;
     params[part.param] = decoded;
   }

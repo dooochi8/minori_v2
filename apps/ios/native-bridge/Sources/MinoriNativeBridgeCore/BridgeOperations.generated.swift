@@ -8,6 +8,7 @@ public enum BridgeContract {
   public static let errorStatuses: Set<Int> = [400, 401, 403, 404, 409, 410, 412, 413, 415, 422, 429, 503]
   public static let credentialKeys: Set<String> = ["token", "sessiontoken", "session_token", "accesstoken", "access_token", "refreshtoken", "refresh_token", "set-auth-token", "set-cookie", "cookie", "authorization"]
   public static let identifierMaxLength = 256
+  public static let positiveIntegerMaxDigits = 9
   public static let identifierPunctuation: Set<Unicode.Scalar> = [".", "_", ":", "-"]
 }
 
@@ -196,7 +197,7 @@ extension BridgeOperation {
     BridgeOperation(
       id: "drafts.restore",
       method: .post,
-      path: [.literal("api"), .literal("v1"), .literal("drafts"), .param("draftId"), .literal("versions"), .param("version"), .literal("restore")],
+      path: [.literal("api"), .literal("v1"), .literal("drafts"), .param("draftId"), .literal("versions"), .positiveInteger("version"), .literal("restore")],
       query: [:],
       headers: [.organizationId, .idempotencyKey],
       body: .json,

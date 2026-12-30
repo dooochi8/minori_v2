@@ -446,12 +446,12 @@ test("規則の設定の形が違えば失敗する", () => {
   const problems = configProblems({
     extra: true,
     rules: {
-      broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "call", unresolvedGlobal: 1, propertyKey: true }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }, { kind: "written-key" }] },
+      broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "reference", unresolvedGlobal: 1, propertyKey: true }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }, { kind: "written-key" }] },
       empty: { message: "x", targets: [] },
       text: { message: "x", allow: [1], targets: "fetch" },
     },
   });
-  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets", "[empty] include", "[empty] allow", "[text] allow", "[text] targets"]) {
+  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "does not take use", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets", "[empty] include", "[empty] allow", "[text] allow", "[text] targets"]) {
     assert.ok(problems.some((problem) => problem.includes(expected)), `${expected} が報告されない: ${problems.join(" / ")}`);
   }
 });

@@ -10,14 +10,13 @@ import { calleeName, isAssignmentOperator, lineOf, outermostTransparentWrapper, 
 const RULES_FILE = "harness.banned-global.json";
 const PROJECTS = Object.freeze(["packages/contracts", "packages/features", "packages/db", "apps/client", "apps/api"]);
 const TARGET_KEYS = Object.freeze({
-  symbol: ["kind", "names", "owners", "use", "unresolvedGlobal"],
+  symbol: ["kind", "names", "owners", "unresolvedGlobal"],
   "written-key": ["kind", "names"],
   attribute: ["kind", "names"],
   "module-specifier": ["kind", "specifiers"],
   "zero-argument-date": ["kind"],
 });
 const RULE_KEYS = Object.freeze(["include", "allow", "message", "targets"]);
-const USES = Object.freeze(["reference"]);
 const KEYED_WRITES = new Set(["Reflect.set", "Reflect.defineProperty", "Reflect.getOwnPropertyDescriptor", "ObjectConstructor.defineProperty", "ObjectConstructor.getOwnPropertyDescriptor"]);
 const KEYED_CALLS = new Set(["Reflect.get", ...KEYED_WRITES]);
 const BAG_WRITES = new Set(["ObjectConstructor.assign", "ObjectConstructor.defineProperties"]);
@@ -35,7 +34,6 @@ function symbolTargetProblems(id, target) {
   const problems = [];
   if (!isStringList(target.names)) problems.push(`[${id}] symbol target needs names`);
   if (!isStringList(target.owners)) problems.push(`[${id}] symbol target needs owners`);
-  if (!USES.includes(target.use)) problems.push(`[${id}] use must be ${USES.join(", ")}`);
   if (target.unresolvedGlobal !== undefined && typeof target.unresolvedGlobal !== "string") problems.push(`[${id}] unresolvedGlobal must be a string`);
   return problems;
 }
@@ -74,7 +72,7 @@ function compile(config) {
     for (const target of rule.targets) {
       if (target.kind === "symbol") {
         for (const name of target.names) {
-          append(compiled.symbols, name, { id, name, use: target.use, owners: new Set(target.owners) });
+          append(compiled.symbols, name, { id, name, owners: new Set(target.owners) });
           if (target.unresolvedGlobal) compiled.unresolved.push({ id, name, object: target.unresolvedGlobal });
         }
       }

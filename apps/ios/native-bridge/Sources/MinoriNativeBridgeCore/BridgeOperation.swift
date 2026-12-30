@@ -9,6 +9,7 @@ public enum BridgeMethod: String, Sendable {
 public enum BridgePathPart: Sendable, Equatable {
   case literal(String)
   case param(String)
+  case positiveInteger(String)
 }
 
 public enum BridgeBody: Sendable, Equatable {
@@ -45,13 +46,25 @@ public struct BridgeOperation: Sendable {
 
   public var parameterNames: [String] {
     path.compactMap { part in
-      if case .param(let name) = part { return name }
-      return nil
+      switch part {
+      case .literal: return nil
+      case .param(let name), .positiveInteger(let name): return name
+      }
     }
   }
 
   public static func named(_ id: String) -> BridgeOperation? {
     all.first { $0.id == id }
+  }
+}
+
+public enum BridgePositiveInteger {
+  public static func isValid(_ value: String) -> Bool {
+    let scalars = Array(value.unicodeScalars)
+    guard let first = scalars.first, scalars.count <= BridgeContract.positiveIntegerMaxDigits,
+      (0x31...0x39).contains(first.value)
+    else { return false }
+    return scalars.allSatisfy { (0x30...0x39).contains($0.value) }
   }
 }
 

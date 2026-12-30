@@ -105,6 +105,11 @@ final class BridgeRequestBuilderTests: XCTestCase {
       headers: ["idempotency-key": "key-3", "x-minori-organization-id": "org-1"], body: "{\"expected_revision\":3}"))
     XCTAssertEqual(restore.httpMethod, "POST")
     XCTAssertEqual(restore.url?.absoluteString, "https://api.example.com/api/v1/drafts/draft-1/versions/2/restore")
+    for version in ["0", "01", "1.5", "abc", "1234567890", "", "\u{0662}"] {
+      XCTAssertThrowsError(try build(BridgeCall(
+        operationID: "drafts.restore", params: ["draftId": "draft-1", "version": version], query: [:],
+        headers: ["idempotency-key": "key-3", "x-minori-organization-id": "org-1"], body: "{\"expected_revision\":3}")), version)
+    }
   }
 }
 

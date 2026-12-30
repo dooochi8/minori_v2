@@ -567,6 +567,10 @@
 | 2026-12-29 | HIRANO-913 | real-time-window | screen-transition の動きの見張りが開始から2秒で打ち切り、CPU を6倍遅くして5本同時に回すと、読み込みだけで2秒を使って4本落ちた。素早く2回押す確認も、200ms の動きの間に2回目を押せるかに頼っていた（自分のくり返し確認と Opus のレビュー）。見張りは操作が済んだ時点から数え、2回押す確認は動きの再生を止めて行う形にした（同じ条件で5本中1本の成功から5本とも成功になった） | ルール化待ち HIRANO-910 |
 | 2026-12-30 | HIRANO-769 | unkeyed-source-address | main の取り込みでログインの回数制限（HIRANO-818、10秒に3回）が入り、Native のログインの試験が送信元 IP を付けずに5回ログインしたため、4回目以降が 429 になり、ログイン関数が状態を確かめずに Token なしで進んで `slice` の TypeError で落ちた（取り込み後の pnpm test:api）。要求に `nextSourceAddress()` を付け、ログイン関数が期待する状態を確かめて応答の本文を出すようにした。修正前は単体の実行で2件が「ログインの応答: SIGN_IN_RATE_LIMITED、429 !== 200」で失敗、修正後は8件通過 | 記録 |
 | 2026-12-30 | HIRANO-769 | allowlist-misses-flow-step | iOS の操作表を「生成して下書きを作る」までで作り、同じ画面で続けて行う下書きの編集の保存（PUT /drafts/:id）・読み込み・版の復元を入れなかった。drive の ios-native-bridge も生成直後の下書きまでしか操作せず、Mac の Simulator で件名を直して初めて「保存結果を確認できません」と分かった。操作表に3操作と PUT を足し、drive に件名の編集→保存→読み込み直しを足した。修正前は drive が「page.waitForResponse: Timeout 30000ms」で失敗、修正後は成功 | 記録 |
+| 2026-12-30 | HIRANO-769 | risk-list-not-updated | 操作表に下書きの上書き（PUT）と巻き戻しを足したのに、ADR-050 のリスクの項は操作の数を書き換えただけで、XSS から書き込めるものが増えたことと、iOS では画面のエラーの送信が届かないことを書かなかった（Opus のレビュー）。リスクと表にない画面の一覧に書き足した | 記録 |
+| 2026-12-30 | HIRANO-769 | numeric-param-as-identifier | 版の復元の version を汎用の識別子の形で通し、`1.5` や `abc` も Native まで届いた（Opus のレビュー、API が 400 で止めるので実害なし）。パスの値に positive-integer の種類を足し、TS・Swift の両方で9桁までの正の整数だけを通すようにした。修正前は `1.5`・`01` などが Bridge を通り、修正後は transport の試験と XCTest で拒否 | 記録 |
+| 2026-12-30 | HIRANO-769 | middleware-order-untested | API の前処理の順（メンテナンス → health → 送信元の判定 → 版の下限）を取り込みで決めたのに、順を固定する試験がなかった（Opus のレビュー）。メンテナンス中は送信元の判定より先に 503、health は送信元の判定を通らない、ブラウザの印つきの Native の要求は版の下限より先に 400、の試験を足した | 記録 |
+| 2026-12-30 | HIRANO-769 | generator-unchecked-field | Swift の表の生成器が method とパスの値の種類を表で照合せず、未知の値をそのまま Swift に書き出していた。Linux の --check は通り、Mac でコンパイルするまで気づけない（Opus のレビュー）。mapped() で照合し、未知の method・種類・引数を試験で拒否 | 記録 |
 
 ## 集計できていない範囲
 

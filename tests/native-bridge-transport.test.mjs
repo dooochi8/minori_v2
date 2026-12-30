@@ -296,6 +296,11 @@ test("the Swift table generator writes, checks, reports a stale or missing file,
   }
   const [operation] = contracts.NATIVE_BRIDGE_OPERATIONS;
   assert.throws(() => renderSwift({ ...contracts, NATIVE_BRIDGE_OPERATIONS: [{ ...operation, response: "stream" }] }), /未知の .*: stream/u);
+  assert.throws(() => renderSwift({ ...contracts, NATIVE_BRIDGE_OPERATIONS: [{ ...operation, method: "DELETE" }] }), /未知の method: DELETE/u);
+  assert.throws(() => renderSwift({ ...contracts, NATIVE_BRIDGE_OPERATIONS: [{ ...operation, path: [{ param: "id", value: "uuid" }] }] }), /未知の パスの値の種類: uuid/u);
+  const typo = [];
+  assert.equal(await main(["--chek"], { contracts, log: (line) => typo.push(line) }), 2);
+  assert.deepEqual(typo, ["知らない引数: --chek（使えるのは --check だけ）"]);
   const cli = spawnSync(process.execPath, ["scripts/native-bridge-swift.mjs", "--check"], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.deepEqual({ status: cli.status, stderr: cli.stderr }, { status: 0, stderr: "" });
 });
@@ -316,5 +321,9 @@ test("the iOS page reads, edits and restores a draft through the bridge, and ref
     await rejectsWith(apiFetch("/api/v1/drafts/draft-1", { method, headers, body: "{}" }), "operation_not_allowed");
   }
   await rejectsWith(apiFetch("/api/v1/drafts/draft-1", { method: "PUT", headers }), "body_not_allowed");
+  for (const version of ["0", "01", "1.5", "abc", "1234567890", "%31"]) {
+    await rejectsWith(apiFetch(`/api/v1/drafts/draft-1/versions/${version}/restore`, { method: "POST", headers, body: "{}" }), "operation_not_allowed");
+  }
+  assert.deepEqual(match("POST", "/api/v1/drafts/draft-1/versions/123456789/restore")?.params, { draftId: "draft-1", version: "123456789" });
   assert.equal(calls.request.length, 3);
 });

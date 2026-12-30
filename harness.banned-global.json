@@ -18,8 +18,7 @@
           ],
           "owners": [
             "React"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -49,8 +48,7 @@
             "WindowOrWorkerGlobalScope",
             "module:timers/promises",
             "module:node:timers/promises"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -60,8 +58,7 @@
           "owners": [
             "global",
             "AnimationFrameProvider"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -71,8 +68,7 @@
           "owners": [
             "global",
             "Window"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -98,8 +94,7 @@
           ],
           "owners": [
             "Math"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -124,7 +119,6 @@
             "Process",
             "CloudflareWorkersModule"
           ],
-          "use": "reference",
           "unresolvedGlobal": "process"
         },
         {
@@ -153,8 +147,7 @@
           ],
           "owners": [
             "DateConstructor"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "zero-argument-date"
@@ -192,8 +185,7 @@
           ],
           "owners": [
             "Element"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -203,8 +195,7 @@
           "owners": [
             "Element",
             "ShadowRoot"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -213,8 +204,7 @@
           ],
           "owners": [
             "Document"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -223,8 +213,7 @@
           ],
           "owners": [
             "Range"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -234,8 +223,7 @@
           ],
           "owners": [
             "Document"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "attribute",
@@ -267,8 +255,7 @@
           "owners": [
             "global",
             "WindowLocalStorage"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -278,8 +265,7 @@
           "owners": [
             "global",
             "WindowSessionStorage"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -301,8 +287,7 @@
           "owners": [
             "global",
             "WindowOrWorkerGlobalScope"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -325,8 +310,7 @@
           ],
           "owners": [
             "module:react-router"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     }

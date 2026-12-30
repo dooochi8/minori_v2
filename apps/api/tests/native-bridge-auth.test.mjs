@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
+  APP_UPDATE_REQUIRED_CODE,
   CURRENT_CONSENT_VERSIONS as consents,
+  MAINTENANCE_CODE,
   NATIVE_BRIDGE_CREDENTIAL_KEYS,
   NATIVE_BRIDGE_ERROR_STATUSES,
   NATIVE_BRIDGE_OPERATIONS,
@@ -14,6 +16,7 @@ import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
 import { issuedBearerSession } from "../dist/native-client.js";
+import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { applyAllMigrations } from "./helpers/migrations.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
 
@@ -44,7 +47,7 @@ async function createFixture(t) {
   const deliveries = [];
   const app = createApp({ sendVerificationEmail: async (delivery) => deliveries.push(delivery) });
   const bindings = { APP_ENV: "production", AUTH_EMAIL_DELIVERY: "unavailable", AUTH_SECRET: secret, DB: database, FILES: {} };
-  const send = (request) => app.request(request, undefined, bindings);
+  const send = (request, extraBindings = {}) => app.request(request, undefined, { ...bindings, ...extraBindings });
   return { send, database, deliveries };
 }
 
@@ -247,4 +250,54 @@ test("the issued bearer session is the part before the signature, and malformed 
   assert.equal(issuedBearerSession(null), null);
   assert.equal(issuedBearerSession(".c2lnbmF0dXJl"), null);
   assert.equal(issuedBearerSession("%E0%A4%A"), null);
+});
+
+test("a native bearer session reads, edits and restores its own draft, and the replies pass the iOS projection", async (t) => {
+  const fixture = await createFixture(t);
+  await createVerifiedUser(fixture, "draft769@example.test");
+  const { token } = await nativeSignIn(fixture, "draft769@example.test");
+  const { id: userId } = await fixture.database.prepare("SELECT id FROM user WHERE email = ?").bind("draft769@example.test").first();
+  const now = Date.now();
+  const iso = (ms) => new Date(ms).toISOString();
+  await fixture.database.batch([
+    ...gardenMemberStatements(fixture.database, { organizationId: "garden-769", userId, role: "owner", now }),
+    fixture.database.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES ('run-769','garden-769',?,'mail','run','run-769-key','fingerprint','succeeded','settled','result-769',?,?)").bind(userId, iso(now), iso(now)),
+    fixture.database.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES ('run-769','garden-769',?,'result-769',?,?,?)").bind(userId, JSON.stringify({ subject: "件名", body: "本文" }), iso(now + 86_400_000), iso(now)),
+  ]);
+  const operations = new Map(NATIVE_BRIDGE_OPERATIONS.map((operation) => [operation.id, operation]));
+  const call = async (id, path, body) => {
+    const operation = operations.get(id);
+    const extraHeaders = { "x-minori-organization-id": "garden-769", ...(operation.headers.includes("idempotency-key") ? { "idempotency-key": crypto.randomUUID() } : {}) };
+    const response = await fixture.send(nativeRequest(path, { token, method: operation.method, extraHeaders, ...(body ? { body } : {}) }));
+    const text = await response.text();
+    assert.equal(response.status, operation.successStatus, `${id}: ${text}`);
+    assert.ok(text.length <= operation.maxResponseBytes, id);
+    assert.equal(credentialKey(JSON.parse(text)), undefined, `${id} の本文に資格情報の名前のキーがある`);
+    assertNoToken(text, token, id);
+    return JSON.parse(text);
+  };
+  const created = await call("drafts.create", "/api/v1/artifacts/result-769/drafts");
+  const edited = await call("drafts.update", `/api/v1/drafts/${created.id}`, { expected_revision: created.revision, text: JSON.stringify({ subject: "直した件名", body: "本文" }), create_version: true });
+  assert.equal(edited.revision, created.revision + 1);
+  await call("drafts.update", `/api/v1/drafts/${created.id}`, { expected_revision: edited.revision, text: JSON.stringify({ subject: "二度目の件名", body: "本文" }) });
+  const read = await call("drafts.get", `/api/v1/drafts/${created.id}`);
+  assert.equal(JSON.parse(read.text).subject, "二度目の件名");
+  const restored = await call("drafts.restore", `/api/v1/drafts/${created.id}/versions/1/restore`, { expected_revision: read.revision });
+  assert.equal(JSON.parse(restored.text).subject, "直した件名");
+});
+
+test("the API checks maintenance first, answers health without the source check, and rejects a browser-context native call before the iOS release gate", async (t) => {
+  const fixture = await createFixture(t);
+  const browserContext = { cookie: "a=b", "x-minori-ios-version": "1.0", "x-minori-ios-build": "1" };
+  const maintenance = await fixture.send(nativeRequest("/api/auth/get-session", { extraHeaders: browserContext }), { MAINTENANCE_MODE: "on" });
+  assert.equal(maintenance.status, 503);
+  assert.equal((await maintenance.json()).code, MAINTENANCE_CODE);
+  const health = await fixture.send(nativeRequest("/api/health", { extraHeaders: browserContext }), { IOS_MIN_APP_RELEASE: "1.2 (30)" });
+  assert.deepEqual(Object.keys((await health.json()).checks).toSorted(), ["database", "files"]);
+  const rejected = await fixture.send(nativeRequest("/api/auth/get-session", { extraHeaders: browserContext }), { IOS_MIN_APP_RELEASE: "1.2 (30)" });
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).code, "NATIVE_CLIENT_BROWSER_CONTEXT");
+  const outdated = await fixture.send(nativeRequest("/api/auth/get-session", { extraHeaders: { "x-minori-ios-version": "1.0", "x-minori-ios-build": "1" } }), { IOS_MIN_APP_RELEASE: "1.2 (30)" });
+  assert.equal(outdated.status, 403);
+  assert.equal((await outdated.json()).code, APP_UPDATE_REQUIRED_CODE);
 });

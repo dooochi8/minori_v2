@@ -52,6 +52,9 @@ public struct BridgeDestination: Sendable, Equatable {
           let encoded = value.addingPercentEncoding(withAllowedCharacters: Self.unreserved)
         else { throw BridgeFailure.parameterRejected }
         encodedPath += "/" + encoded
+      case .positiveInteger(let name):
+        guard let value = params[name], BridgePositiveInteger.isValid(value) else { throw BridgeFailure.parameterRejected }
+        encodedPath += "/" + value
       }
     }
     components.percentEncodedPath = encodedPath

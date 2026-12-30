@@ -27,8 +27,22 @@ const fail = (message) => {
   throw new Error(message);
 };
 
+const PARAM_VALUES = {
+  identifier: ".param",
+  "positive-integer": ".positiveInteger",
+};
+const METHODS = {
+  GET: ".get",
+  POST: ".post",
+  PUT: ".put",
+};
+
+function swiftPathPart(part) {
+  return typeof part === "string" ? `.literal(${literal(part)})` : `${mapped(PARAM_VALUES, part.value, "パスの値の種類")}(${literal(part.param)})`;
+}
+
 function swiftPath(path) {
-  return `[${path.map((part) => (typeof part === "string" ? `.literal(${literal(part)})` : `.param(${literal(part.param)})`)).join(", ")}]`;
+  return `[${path.map(swiftPathPart).join(", ")}]`;
 }
 
 function swiftQuery(query) {
@@ -45,7 +59,7 @@ function swiftOperation(operation) {
   return [
     "    BridgeOperation(",
     `      id: ${literal(operation.id)},`,
-    `      method: .${operation.method.toLowerCase()},`,
+    `      method: ${mapped(METHODS, operation.method, "method")},`,
     `      path: ${swiftPath(operation.path)},`,
     `      query: ${swiftQuery(operation.query)},`,
     `      headers: [${operation.headers.map((header) => mapped(HEADERS, header, "header")).join(", ")}],`,
@@ -70,6 +84,7 @@ export function renderSwift(contracts) {
     `  public static let errorStatuses: Set<Int> = [${contracts.NATIVE_BRIDGE_ERROR_STATUSES.join(", ")}]`,
     `  public static let credentialKeys: Set<String> = [${contracts.NATIVE_BRIDGE_CREDENTIAL_KEYS.map(literal).join(", ")}]`,
     `  public static let identifierMaxLength = ${contracts.NATIVE_BRIDGE_IDENTIFIER_MAX_LENGTH}`,
+    `  public static let positiveIntegerMaxDigits = ${contracts.NATIVE_BRIDGE_POSITIVE_INTEGER_MAX_DIGITS}`,
     `  public static let identifierPunctuation: Set<Unicode.Scalar> = [${[...contracts.NATIVE_BRIDGE_IDENTIFIER_PUNCTUATION].map(literal).join(", ")}]`,
     "}",
     "",
@@ -83,6 +98,11 @@ export function renderSwift(contracts) {
 }
 
 export async function main(argv, { path = generatedSwiftPath, contracts, log = console.error } = {}) {
+  const unknown = argv.filter((argument) => argument !== "--check");
+  if (unknown.length > 0) {
+    log(`知らない引数: ${unknown.join(" ")}（使えるのは --check だけ）`);
+    return 2;
+  }
   const expected = renderSwift(contracts ?? (await import("../packages/contracts/dist/index.js")));
   if (!argv.includes("--check")) {
     await writeFile(path, expected);
