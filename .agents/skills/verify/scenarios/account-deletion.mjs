@@ -47,6 +47,15 @@ export default async function accountDeletion({ page, context, step, login, sign
   expect(await apiStatus(page, "/api/v1/features") === 401, "取消用のログインでは通常の API を使えないはず");
   await step("login › ログインし直すと、削除の予定と「削除を取り消す」だけを出す", { screen: "login" });
 
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "削除を取り消す", exact: true }).waitFor();
+  await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "ログアウトしました。" }).waitFor();
+  expect((await context.cookies()).every((cookie) => !cookie.name.includes("session_token")), "削除の手続き中の画面からのログアウトでセッションの cookie が消えるはず");
+  await step("settings › 削除の手続き中の画面の「この端末からログアウト」→「ログアウトしました。」", { screen: "settings" });
+
+  expect(await login(member) === 200, "手続き中の画面からログアウトした後も、ログインし直せるはず");
+  await page.getByRole("heading", { name: "アカウントの削除の手続き中です", exact: true }).waitFor();
   await page.getByRole("button", { name: "削除を取り消す", exact: true }).click();
   await signedInHome();
   expect(await apiStatus(page, "/api/v1/features") === 200, "取り消すとこれまでどおり使えるはず");

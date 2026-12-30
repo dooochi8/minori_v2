@@ -10,7 +10,7 @@ const clientRequire = createRequire(new URL("../apps/client/package.json", impor
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
 
 const SIGNED_OUT_INVITATION = /id="invitation-title"/u;
-const render = (state, hasToken) => renderToStaticMarkup(invitationSessionEntry({ state, refresh: () => undefined }, hasToken));
+const render = (state, hasToken) => renderToStaticMarkup(invitationSessionEntry({ state, refresh: () => undefined, markSignedOut: async () => true }, hasToken));
 
 const unauthenticatedStates = [
   { kind: "restoring" },
