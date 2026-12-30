@@ -68,7 +68,7 @@ export default function Usage() {
   const gardens = useGardens({
     enabled: session.state.kind === "authenticated", identityKey: userId, onUnauthorized: session.refresh,
   });
-  if (session.state.kind !== "authenticated") return <SessionEntry state={session.state} refresh={session.refresh} />;
+  if (session.state.kind !== "authenticated") return <SessionEntry {...session} />;
   const gardenState = gardens.state;
   const selected = gardenState.kind === "ready"
     ? gardenState.gardens.find((garden) => garden.id === gardenState.selectedGardenId)

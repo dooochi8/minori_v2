@@ -32,7 +32,7 @@ export default function Runs() {
   const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
   if (session.state.kind !== "authenticated") {
-    return <SessionEntry state={session.state} refresh={session.refresh} />;
+    return <SessionEntry {...session} />;
   }
 
   return (

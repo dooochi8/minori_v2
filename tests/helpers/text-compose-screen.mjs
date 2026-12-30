@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 
-import { MinEvent, byId, enterValue, findAll, installMinDom } from "./min-dom.mjs";
+import { MinEvent, byId, enterValue, findAll, installMinDom, textsByRole } from "./min-dom.mjs";
 import { draftEditor } from "./draft-editor-screen.mjs";
 import { GARDEN, USER, organizations, textAppServer } from "./text-app-server.mjs";
 
@@ -77,7 +77,7 @@ export const APPS = {
 
 const COPIED_MARK = "コピーしました";
 export const button = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && [name, `${name}${COPIED_MARK}`].includes(node.textContent.trim()))[0];
-export const messages = (container, role) => findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
+export const messages = textsByRole;
 export const press = (element, times = 1) => act(async () => {
   for (let count = 0; count < times; count += 1) element.dispatchEvent(new MinEvent("click", { bubbles: true }));
 });

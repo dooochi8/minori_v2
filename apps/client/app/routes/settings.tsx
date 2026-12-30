@@ -28,7 +28,7 @@ export default function Settings() {
     onUnauthorized: session.refresh,
   });
   if (session.state.kind !== "authenticated") {
-    return <SessionEntry state={session.state} refresh={session.refresh} />;
+    return <SessionEntry {...session} />;
   }
   const gardenState = gardens.state;
   const ownedGarden = selectedOwnedGarden(gardenState);

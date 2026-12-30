@@ -20,7 +20,7 @@ export default function ImagePrep() {
   const gardens = useGardens({ enabled: session.state.kind === "authenticated", identityKey: userId, onUnauthorized: session.refresh });
   const location = useLocation();
   const plainGarden = usePlainGardenChoice(gardens, location);
-  if (session.state.kind !== "authenticated") return <SessionEntry state={session.state} refresh={session.refresh} />;
+  if (session.state.kind !== "authenticated") return <SessionEntry {...session} />;
   return <AppFrame active="home" user={session.state.session.user}
     gardenState={gardens.state} onUserAction={session.recordActivity}>
     <div className="file-upload-page">
