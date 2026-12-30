@@ -8,8 +8,10 @@ import { requireInput } from "./cli-input.mjs";
 import { insertSql, sql } from "./sql-literal.mjs";
 
 export const DEFAULT_STOP_JPY = 3_000;
+export const REVOKED_SHARE_RETENTION_DAYS = 30;
 
 export const LOWER_BOUND_SLACK_MS = 10 * 60_000;
+const DAY_MS = 86_400_000;
 const DEFAULT_CONVERSATION_RETENTION_DAYS = 365;
 const ROLE_RANK = Object.freeze({ member: 0, admin: 1, owner: 2 });
 
@@ -77,6 +79,16 @@ function copyLedger(before, restored, { eventType, auditAction, memberId, since,
     ...missingRows(before, restored, "audit_logs", "id",
       "SELECT * FROM audit_logs WHERE action = ? AND target_id = ? AND created_at_ms > ? AND created_at_ms <= ? ORDER BY created_at_ms, id", auditAction, memberId, since, until),
   ];
+}
+
+function revokedShares(before, sinceMs) {
+  const kept = rows(before, "SELECT id, status, revoked_at, delete_after FROM shared_artifacts WHERE status IN ('revoked', 'deleted') AND revoked_at > ?", iso(sinceMs));
+  const purged = rows(before, `SELECT target_id AS id, MAX(created_at_ms) AS revoked_at_ms FROM audit_logs AS audit
+    WHERE action = 'shared_artifact.revoked' AND created_at_ms > ?
+      AND NOT EXISTS (SELECT 1 FROM shared_artifacts AS share WHERE share.id = audit.target_id)
+    GROUP BY target_id`, sinceMs)
+    .map(({ id, revoked_at_ms: revokedAtMs }) => ({ id, status: "revoked", revoked_at: iso(revokedAtMs), delete_after: iso(revokedAtMs + REVOKED_SHARE_RETENTION_DAYS * DAY_MS) }));
+  return [...kept, ...purged].sort((left, right) => Date.parse(left.revoked_at) - Date.parse(right.revoked_at) || (left.id < right.id ? -1 : 1));
 }
 
 function removesLastOwner(restored, plan, organizationId, memberId) {
@@ -166,7 +178,7 @@ const RULES = Object.freeze([
     name: "share-revoked",
     tables: ["shared_artifacts", "audit_logs"],
     collect(before, restored, window) {
-      return rows(before, "SELECT id, status, revoked_at, delete_after FROM shared_artifacts WHERE status IN ('revoked', 'deleted') AND revoked_at > ? ORDER BY revoked_at, id", iso(window.sinceMs))
+      return revokedShares(before, window.sinceMs)
         .filter((share) => has(restored, "SELECT 1 FROM shared_artifacts WHERE id = ? AND status = 'active'", share.id))
         .map((share) => ({
           subject: share.id,

@@ -31,6 +31,8 @@ async function seedBacklog(database) {
       SELECT 'run-' || n, 'garden-a', 'user-a', 'mail', 'run', 'key-' || n, 'fingerprint', 'succeeded', 'settled', 'result-' || n, ?1, ?1 FROM number`)).bind(CREATED_AT),
     database.prepare(numbered(runs, `INSERT INTO ai_run_inputs (run_id, organization_id, user_id, input_json, retention_expires_at, created_at)
       SELECT 'run-' || n, 'garden-a', 'user-a', '{}', ?1, ?2 FROM number`)).bind(EXPIRED_AT, CREATED_AT),
+    database.prepare(numbered(runs, `INSERT INTO shared_artifacts (id, organization_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at)
+      SELECT 'share-' || n, 'garden-a', 'member-a', 'mail', 'organization', 'active', '{}', ?2, ?1 FROM number`)).bind(EXPIRED_AT, CREATED_AT),
     database.prepare(numbered(runs, `INSERT INTO ai_run_history_preferences (run_id, organization_id, user_id, title, updated_at)
       SELECT 'run-' || n, 'garden-a', 'user-a', '題', ?1 FROM number`)).bind(CREATED_AT),
     database.prepare(numbered(logs, `INSERT INTO audit_logs (id, organization_id, actor_user_id, action, created_at_ms)
@@ -66,7 +68,7 @@ test("定時処理は、片付ける物がどの処理にも上限より多く�
 
   const report = (event) => logs.find((entry) => entry.event === event);
   assert.equal(report("retention.scheduled").steps, 6, "保持期間の変更は1回の上限まで進む");
-  assert.deepEqual(report("retention.expired_bodies"), { event: "retention.expired_bodies", inputs: EXPIRED_BODY_PURGE_LIMIT * EXPIRED_BODY_PURGE_ROUNDS, results: 0, versions: 0, drafts: 0, rounds: EXPIRED_BODY_PURGE_ROUNDS });
+  assert.deepEqual(report("retention.expired_bodies"), { event: "retention.expired_bodies", inputs: EXPIRED_BODY_PURGE_LIMIT * EXPIRED_BODY_PURGE_ROUNDS, results: 0, versions: 0, drafts: 0, shares: EXPIRED_BODY_PURGE_LIMIT * EXPIRED_BODY_PURGE_ROUNDS, rounds: EXPIRED_BODY_PURGE_ROUNDS });
   assert.equal(report("retention.history_titles").rounds, HISTORY_TITLE_PURGE_ROUNDS);
   assert.equal(report("retention.usage_audit_logs").rounds, USAGE_AND_AUDIT_PURGE_ROUNDS);
   assert.ok(logs.some(({ event }) => event === "account_deletion.purge_failed"), "アカウントの削除は、いちばん問い合わせが多い失敗の道を通る");

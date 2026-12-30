@@ -9,10 +9,11 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { DEFAULT_MAX_BYTES } from "../scripts/cli-input.mjs";
+import { REVOKED_SHARE_RETENTION_DAYS as APP_REVOKED_SHARE_RETENTION_DAYS } from "../apps/api/dist/domain/content/text-documents.js";
 import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
 import { DEFAULT_COST_LINES } from "../packages/contracts/dist/index.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
-import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, openSnapshot, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, REVOKED_SHARE_RETENTION_DAYS, openSnapshot, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
 import { migratedDatabase } from "./helpers/migrated-database.mjs";
 
@@ -121,6 +122,21 @@ test("a retention shortening applied in the window hides expired conversations a
   apply(restored, planReapply(before, restored, WINDOW).actions);
   assert.ok(!visibleShares(restored, now).includes(DRILL_IDS.oldShare));
   assert.deepEqual({ ...value(restored, "SELECT conversation_days, pending_days FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) }, { conversation_days: 90, pending_days: 30 });
+});
+
+test("a share revoked in the window stays revoked even when the scheduled job deleted its row before the incident", async (t) => {
+  const purge = sql`DELETE FROM shared_artifacts WHERE id = ${DRILL_IDS.revokedShare}`;
+  const revocationOf = (database) => ({ ...value(database, "SELECT status, revoked_at, delete_after FROM shared_artifacts WHERE id = ?", DRILL_IDS.revokedShare) });
+  const kept = await drill(t);
+  const { before, restored } = await drill(t, { inWindow: [purge] });
+  assert.equal(revocationOf(restored).status, "active");
+
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["share-revoked"], 1);
+  apply(restored, plan.actions);
+  assert.deepEqual(revocationOf(restored), revocationOf(kept.before));
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id = ?", DRILL_IDS.shareAudit).count, 1);
+  assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["share-revoked"], 0);
 });
 
 test("a shortening already pending at the restore point is left to the app instead of being rewritten", async (t) => {
@@ -313,6 +329,10 @@ test("only a lowered stop line is reapplied, with a version newer than the resto
 
 test("the default stop line used for the reapply is the one the app uses", () => {
   assert.equal(DEFAULT_STOP_JPY, DEFAULT_COST_LINES.stop_jpy);
+});
+
+test("a purged share gets back the same deletion date the app writes when it is revoked", () => {
+  assert.equal(REVOKED_SHARE_RETENTION_DAYS, APP_REVOKED_SHARE_RETENTION_DAYS);
 });
 
 test("a restore to before a migration names the missing table instead of planning without it", async (t) => {

@@ -1,3 +1,4 @@
+import { REVOKED_SHARE_RETENTION_DAYS } from "../../dist/domain/content/text-documents.js";
 import { readTables } from "./table-rows.mjs";
 
 export const DAY_MS = 86_400_000;
@@ -49,9 +50,21 @@ export function insertConversation(database, {
   return statements;
 }
 
+export const REVOKED_SHARE_RETENTION_MS = REVOKED_SHARE_RETENTION_DAYS * DAY_MS;
+
+export function insertShare(database, { id, organizationId = "garden-a", createdAt, expiresAt, revokedAt = null }) {
+  const revoked = revokedAt !== null;
+  return database.prepare(`INSERT INTO shared_artifacts (id, organization_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at, revoked_at, delete_after)
+    VALUES (?, ?, 'member-a', 'mail', 'organization', ?, ?, ?, ?, ?, ?)`)
+    .bind(id, organizationId, revoked ? "revoked" : "active", shareBodyOf(id), iso(createdAt), iso(expiresAt),
+      revoked ? iso(revokedAt) : null, revoked ? iso(revokedAt + REVOKED_SHARE_RETENTION_MS) : null);
+}
+
 export async function storedBodies(database) {
   const text = JSON.stringify(await readTables(database));
-  return [...new Set(text.match(/(?:入力|結果|下書き|版\d+)の本文-[a-z0-9-]+/gu) ?? [])].sort();
+  return [...new Set(text.match(/(?:入力|結果|下書き|版\d+|共有)の本文-[a-z0-9-]+/gu) ?? [])].sort();
 }
 
 export const allBodiesOf = (id) => [`入力の本文-${id}`, `結果の本文-${id}`, `下書きの本文-${id}`, `版1の本文-${id}`, `版2の本文-${id}`];
+
+export const shareBodyOf = (id) => `共有の本文-${id}`;

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { Miniflare } from 'miniflare';
 import { GEKI_FIXTURES, TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS } from '@minori/contracts';
 import { readBoundedBody } from '../dist/transport/request-body.js';
+import { purgeExpiredBodies } from '../dist/domain/retention/expired-bodies.js';
 import { createTextDocumentsRouter } from '../dist/transport/content/router.js';
 
 const NOW = 1_800_000_000_000;
@@ -227,6 +228,38 @@ test('D1: 短縮の発効日時を過ぎた下書きと共有は、定期処理�
   assert.equal((await call(`/shared-artifacts/${shared.body.id}`)).status, 404);
   assert.equal((await call('/organizations/garden-a/shared-artifacts')).body.items.length, 0);
   assert.equal((await db.prepare('SELECT retention_expires_at FROM drafts WHERE id = ?').bind(draft.body.id).first()).retention_expires_at, new Date(NOW + 86400000).toISOString(), '保存済みの期限は定期処理まで書き換えない');
+});
+
+test('D1: 期限切れの共有は、定時処理が行を消す前と後で、開く・一覧・解除・再送の応答が変わらない', async (t) => {
+  const { db, call, setActor } = await fixture(t);
+  const draft = await call('/artifacts/result-a/drafts', { method: 'POST', key: 'expired-draft-key-001' });
+  const share = (key) => call('/artifacts/result-a/shares', { method: 'POST', key, body: { visibility: 'organization', draft_revision: draft.body.revision } });
+  const [active, revoked] = [await share('expired-share-key-001'), await share('expired-share-key-002')];
+  assert.deepEqual([active.status, revoked.status], [201, 201]);
+  const pathOf = (shared) => `/shared-artifacts/${shared.body.id}`;
+  const remove = (shared, key) => call(pathOf(shared), { method: 'DELETE', key, body: { reason: '期限の確認' } });
+  assert.equal((await remove(revoked, 'expired-remove-key-01')).status, 200);
+  await db.prepare('UPDATE shared_artifacts SET created_at = ?, retention_expires_at = ?')
+    .bind(new Date(NOW - 366 * 86400000).toISOString(), new Date(NOW - 1).toISOString()).run();
+  const observe = async () => {
+    const seen = {};
+    for (const actor of ['author', 'viewer', 'manager']) {
+      setActor(actor);
+      seen[actor] = {
+        open: await call(pathOf(active)), openRevoked: await call(pathOf(revoked)), openOtherGarden: await call(pathOf(active), { organizationId: 'garden-b' }),
+        list: await call('/organizations/garden-a/shared-artifacts'),
+        remove: await remove(active, `late-remove-${actor}-0001`), removeAgain: await remove(revoked, 'expired-remove-key-01'),
+      };
+    }
+    setActor('author');
+    return { ...seen, shareAgain: await share('expired-share-key-001') };
+  };
+  const before = await observe();
+
+  assert.equal((await purgeExpiredBodies(db, NOW)).shares, 2);
+
+  assert.deepEqual(await observe(), before);
+  assert.deepEqual([before.viewer.open.status, before.author.removeAgain.status, before.viewer.list.body.items.length], [404, 409, 0]);
 });
 
 test('D1: 期限を決めた後に保持期間が変わったら、共有も下書きも保存しない', async (t) => {

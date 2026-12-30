@@ -5,14 +5,14 @@ import { purgeExpiredBodies } from "../dist/domain/retention/expired-bodies.js";
 import { TextDocumentsError, TextDocumentsRepository } from "../dist/domain/content/text-documents.js";
 import { createDurableAiRunReadRepository } from "../dist/transport/ai-runs/durable-repository.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
-import { DAY_MS, allBodiesOf, insertConversation, insertPolicy, iso, storedBodies } from "./helpers/conversation-bodies.mjs";
+import { DAY_MS, REVOKED_SHARE_RETENTION_MS, allBodiesOf, insertConversation, insertPolicy, insertShare, iso, shareBodyOf, storedBodies } from "./helpers/conversation-bodies.mjs";
 import { failingQueries, withOverrides } from "./helpers/failing-bindings.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { readTables } from "./helpers/table-rows.mjs";
 
 const NOW = Date.parse("2027-12-31T15:00:00.000Z");
 const READ = { afterSequence: 0, eventLimit: 0 };
-const NONE_PURGED = { inputs: 0, results: 0, versions: 0, drafts: 0, rounds: 1 };
+const NONE_PURGED = { inputs: 0, results: 0, versions: 0, drafts: 0, shares: 0, rounds: 1 };
 
 async function seed(t, conversations) {
   const storage = await createMigratedLocalStorage(t, "expired-bodies");
@@ -41,7 +41,7 @@ test("毎時の定時処理のあと、期限を過ぎた入力・結果・下�
 
   assert.deepEqual(await storedBodies(database), sorted("new", "new-b"));
   assert.deepEqual(outcomes.find(({ task }) => task === "retention.expired_bodies"), { task: "retention.expired_bodies", ok: true });
-  assert.deepEqual(logs.find(({ event }) => event === "retention.expired_bodies"), { event: "retention.expired_bodies", inputs: 2, results: 2, versions: 4, drafts: 2, rounds: 1 }, "ログは件数だけ");
+  assert.deepEqual(logs.find(({ event }) => event === "retention.expired_bodies"), { event: "retention.expired_bodies", inputs: 2, results: 2, versions: 4, drafts: 2, shares: 0, rounds: 1 }, "ログは件数だけ");
   assert.deepEqual(await purgeExpiredBodies(database, NOW), NONE_PURGED, "もう一度動かしても、何も変わらない");
 });
 
@@ -55,24 +55,23 @@ test("消すのは本文だけで、Run・帳簿・期限の前の共有物・�
     database.prepare("INSERT INTO usage_event_receipts (source_event_key, reservation_id, fingerprint, recorded_at) VALUES ('old:settle', 'reservation-old', 'fingerprint', ?1)").bind(created),
     database.prepare(`INSERT INTO usage_ledger (entry_id, source_event_key, source_event_receipt_key, reservation_id, organization_id, user_id, feature_id, run_id, kind, unit, quantity, occurred_at, reserved_period_key, recorded_at)
       VALUES ('ledger-old', 'old:settle:credit', 'old:settle', 'reservation-old', 'garden-a', 'user-a', 'mail', 'old', 'user_credit', 'generation_credit', 1, ?1, '2026-12', ?1)`).bind(created),
-    database.prepare("INSERT INTO shared_artifacts (id, organization_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at) VALUES ('share-old', 'garden-a', 'member-a', 'mail', 'organization', 'active', '共有の本文-old', ?1, ?2)")
-      .bind(iso(NOW - 10 * DAY_MS), iso(NOW + 355 * DAY_MS)),
+    insertShare(database, { id: "live-share", createdAt: NOW - 10 * DAY_MS, expiresAt: NOW + 355 * DAY_MS }),
   ]);
   const before = await readTables(database);
 
-  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 1, results: 1, versions: 2, drafts: 1, rounds: 1 });
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 1, results: 1, versions: 2, drafts: 1, shares: 0, rounds: 1 });
 
   const after = await readTables(database);
   const changed = Object.keys(before).filter((table) => JSON.stringify(before[table]) !== JSON.stringify(after[table]));
   assert.deepEqual(changed, ["ai_run_inputs", "ai_run_results", "artifact_versions", "deletion_tombstones", "drafts"]);
   assert.deepEqual(after.ai_run_results.find((row) => row.run_id === "old"), { ...before.ai_run_results.find((row) => row.run_id === "old"), content: "" }, "結果の行は本文だけを空にする");
   assert.equal(after.usage_ledger.length, 1);
-  assert.equal(after.shared_artifacts[0].text, "共有の本文-old");
+  assert.equal(after.shared_artifacts[0].text, shareBodyOf("live-share"));
 });
 
 test("期限ちょうどの本文は消し、期限の1ミリ秒前の本文は残す", async (t) => {
   const { database } = await seed(t, [live("boundary", { expiresAt: NOW }), live("next", { expiresAt: NOW + 1 })]);
-  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 1, results: 1, versions: 2, drafts: 1, rounds: 1 });
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 1, results: 1, versions: 2, drafts: 1, shares: 0, rounds: 1 });
   assert.deepEqual(await storedBodies(database), sorted("next"));
 });
 
@@ -116,7 +115,7 @@ test("保持期間の短縮を予約しただけでは消えず、発効した�
 test("短縮の適用が終わっていない園でも、元の期限を過ぎた本文は待たずに消す", async (t) => {
   const { database } = await seed(t, [expired("old", { expiresAt: NOW - 1 }), live("new")]);
   await database.batch(insertPolicy(database, { organizationId: "garden-a", days: 365, pendingDays: 180, effectiveAt: NOW - DAY_MS }));
-  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 1, results: 1, versions: 2, drafts: 1, rounds: 1 });
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 1, results: 1, versions: 2, drafts: 1, shares: 0, rounds: 1 });
   assert.deepEqual(await storedBodies(database), sorted("new"), "短縮で切れる本文は、適用が期限を書き換えたあとの回で消える");
 });
 
@@ -128,7 +127,7 @@ test("延長が発効して既存データへ適用し終わるまでは、延�
   ]);
   await database.batch(insertConversation(database, { id: "other-garden", organizationId: "garden-b", createdAt: NOW - 30 * DAY_MS, expiresAt: NOW - 1 }));
   await database.batch(insertPolicy(database, { organizationId: "garden-a", days: 30, pendingDays: 90, effectiveAt }));
-  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 2, results: 2, versions: 4, drafts: 2, rounds: 1 }, "ほかの園の削除は待たせない");
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), { inputs: 2, results: 2, versions: 4, drafts: 2, shares: 0, rounds: 1 }, "ほかの園の削除は待たせない");
   assert.deepEqual(await storedBodies(database), sorted("extended"));
 
   silenceLogs(t);
@@ -201,10 +200,10 @@ test("1回で消す件数と回数に上限があり、残りは次の回で続�
   const ids = ["a", "b", "c", "d", "e"];
   const { database } = await seed(t, ids.map((id) => expired(id)));
   const limits = { rows: 2, rounds: 2 };
-  assert.deepEqual(await purgeExpiredBodies(database, NOW, limits), { inputs: 4, results: 4, versions: 8, drafts: 4, rounds: 2 });
+  assert.deepEqual(await purgeExpiredBodies(database, NOW, limits), { inputs: 4, results: 4, versions: 8, drafts: 4, shares: 0, rounds: 2 });
   assert.equal((await inputTombstones(database)).length, 4, "消した入力の数だけ記録する");
   assert.equal((await storedBodies(database)).length, 5);
-  assert.deepEqual(await purgeExpiredBodies(database, NOW, limits), { inputs: 1, results: 1, versions: 2, drafts: 1, rounds: 1 });
+  assert.deepEqual(await purgeExpiredBodies(database, NOW, limits), { inputs: 1, results: 1, versions: 2, drafts: 1, shares: 0, rounds: 1 });
   assert.deepEqual(await storedBodies(database), []);
 });
 
@@ -252,6 +251,72 @@ test("入力と結果の候補は園と期限の索引で引き、期限の前�
       assert.doesNotMatch(plan, new RegExp(`SCAN (?:${table}|input|result)\\b`, "u"));
     }
   }
+});
+
+const expiredShare = (id, overrides = {}) => ({ id, createdAt: NOW - 366 * DAY_MS, expiresAt: NOW - DAY_MS, ...overrides });
+const liveShare = (id, overrides = {}) => ({ id, createdAt: NOW - 100 * DAY_MS, expiresAt: NOW + 265 * DAY_MS, ...overrides });
+const seedShares = (database, shares) => database.batch(shares.map((share) => insertShare(database, share)));
+const storedShares = (...ids) => ids.map(shareBodyOf).sort();
+
+test("毎時の定時処理のあと、期限を過ぎた共有の写しはどの園にも残らず、期限の前の共有と、ほかの表の行は変わらない", async (t) => {
+  const { database, bucket } = await seed(t, [live("new")]);
+  await seedShares(database, [
+    expiredShare("old"), expiredShare("old-b", { organizationId: "garden-b" }), expiredShare("boundary", { expiresAt: NOW }),
+    liveShare("next", { expiresAt: NOW + 1 }), liveShare("new"), liveShare("new-b", { organizationId: "garden-b" }),
+  ]);
+  const logs = silenceLogs(t);
+  const before = await readTables(database);
+
+  await runScheduledRetention({ DB: database, FILES: bucket }, NOW);
+
+  const after = await readTables(database);
+  assert.deepEqual(after.shared_artifacts, before.shared_artifacts.filter(({ id }) => ["next", "new", "new-b"].includes(id)));
+  assert.deepEqual(Object.keys(before).filter((table) => JSON.stringify(before[table]) !== JSON.stringify(after[table])), ["shared_artifacts"]);
+  assert.deepEqual(logs.find(({ event }) => event === "retention.expired_bodies"), { event: "retention.expired_bodies", ...NONE_PURGED, shares: 3 }, "ログは件数だけ");
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), NONE_PURGED, "もう一度動かしても、何も変わらない");
+});
+
+test("解除した共有は、30日の取消期間が過ぎる1ミリ秒前まで残り、過ぎた回で消える。取消期間の途中でも保持期限が来たら消える", async (t) => {
+  const { database } = await seed(t, []);
+  await seedShares(database, [
+    liveShare("cancellable", { revokedAt: NOW - REVOKED_SHARE_RETENTION_MS + 1 }),
+    liveShare("settled", { revokedAt: NOW - REVOKED_SHARE_RETENTION_MS }),
+    expiredShare("expired-while-cancellable", { revokedAt: NOW - 2 * DAY_MS }),
+    liveShare("active"),
+  ]);
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), { ...NONE_PURGED, shares: 2 });
+  assert.deepEqual(await storedBodies(database), storedShares("cancellable", "active"));
+  assert.deepEqual(await purgeExpiredBodies(database, NOW + 1), { ...NONE_PURGED, shares: 1 });
+  assert.deepEqual(await storedBodies(database), storedShares("active"));
+});
+
+test("延長が発効して適用待ちの共有は消さず、延びない共有（解除したもの・発効より前に期限が来たもの）だけを消す", async (t) => {
+  const effectiveAt = NOW - DAY_MS;
+  const { database } = await seed(t, []);
+  const waiting = { createdAt: NOW - 30 * DAY_MS, expiresAt: NOW - 1 };
+  await seedShares(database, [
+    { id: "extended", ...waiting },
+    { id: "revoked", ...waiting, revokedAt: NOW - 2 * DAY_MS },
+    { id: "too-late", createdAt: NOW - 31 * DAY_MS, expiresAt: effectiveAt },
+    { id: "other-garden", organizationId: "garden-b", ...waiting },
+  ]);
+  await database.batch(insertPolicy(database, { organizationId: "garden-a", days: 30, pendingDays: 90, effectiveAt }));
+  assert.deepEqual(await purgeExpiredBodies(database, NOW), { ...NONE_PURGED, shares: 3 });
+  assert.deepEqual(await storedBodies(database), storedShares("extended"));
+
+  silenceLogs(t);
+  await runScheduledRetention({ DB: database }, NOW);
+  const { retention_expires_at: extendedTo } = await database.prepare("SELECT retention_expires_at FROM shared_artifacts WHERE id = 'extended'").first();
+  assert.equal(extendedTo, iso(NOW + 60 * DAY_MS), "適用のあとは、延びた期限まで残る");
+});
+
+test("期限を過ぎた共有だけがたまっていても、1回の件数の上限で止まらずに続きを消し、残りは次の回で消える", async (t) => {
+  const { database } = await seed(t, []);
+  await seedShares(database, ["a", "b", "c", "d", "e"].map((id) => expiredShare(id)));
+  const limits = { rows: 2, rounds: 2 };
+  assert.deepEqual(await purgeExpiredBodies(database, NOW, limits), { ...NONE_PURGED, shares: 4, rounds: 2 });
+  assert.deepEqual(await purgeExpiredBodies(database, NOW, limits), { ...NONE_PURGED, shares: 1 });
+  assert.deepEqual(await storedBodies(database), []);
 });
 
 test("上限と時刻が不正なら何も消さずに失敗する", async (t) => {

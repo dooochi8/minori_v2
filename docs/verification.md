@@ -137,7 +137,7 @@ node scripts/changed-branches.mjs --records .artifacts/branch-coverage/records
 | AI実行の遷移（`transitionRun`、`resolveRunReconciliation`） | 図にない遷移を起こさない。終端から戻らない。図の全辺を実装が持つ | `tests/ai-run-property.test.mjs` | 導入済み |
 | オフライン下書き | ログアウト後に本人の下書きが残らない。再送しない理由の表と型が一致する | `tests/offline-draft-property.test.mjs` | 導入済み |
 | 招待（ローカルD1上の招待API） | 観測した遷移がすべて図の辺で、図の全辺を観測する。旧Tokenで受け入れない | `apps/api/tests/invitation-property.test.mjs` | 導入済み |
-| 期限切れの本文の削除（ローカルD1上の定時処理） | 残る本文は、期限の前の本文と処理中の入力だけ | `apps/api/tests/expired-bodies-property.test.mjs` | 導入済み |
+| 期限切れの本文の削除（ローカルD1上の定時処理） | 残る本文は、期限の前の本文と共有、処理中の入力だけ | `apps/api/tests/expired-bodies-property.test.mjs` | 導入済み |
 
 ### モデル検査の判断
 
