@@ -3,7 +3,7 @@ import {TEXT_FIELDS} from '../../packages/contracts/dist/index.js';
 export default async function({page,note}){
  const posts=[],cases=[];page.on('request',r=>{if(r.method()==='POST'&&/\/ai-runs(?:\/[^/]+\/regenerations)?$/.test(r.url()))posts.push({url:r.url(),key:r.headers()['idempotency-key'],body:r.postDataJSON()});});
  const state=async()=>JSON.parse(await page.getByLabel('編集値の観測').textContent()),receipt=async()=>JSON.parse(await page.getByLabel('受付の観測').textContent());
- const saved=async()=>page.waitForFunction(()=>{const o=document.querySelector('[aria-label="編集値の観測"]');if(!o)return false;const s=JSON.parse(o.textContent);return s.kind==='ready'&&!s.dirty&&s.operation===null&&s.artifactId===new URL(location.href).searchParams.get('artifactId');});
+ const saved=async()=>page.waitForFunction(()=>{const o=document.querySelector('[aria-label="編集値の観測"]');if(!o)return false;const s=JSON.parse(o.textContent);return s.kind==='ready'&&!s.dirty&&!s.operating&&s.artifactId===new URL(location.href).searchParams.get('artifactId');});
  const send=async()=>{await page.getByRole('button',{name:'確認へ進む',exact:true}).click();await page.getByRole('button',{name:'確認してMock生成',exact:true}).click();};
  await page.getByRole('button',{name:'テスト用にログイン',exact:true}).click();await page.getByText('ローカルMockで実行可能',{exact:false}).waitFor();
  for(const feature of ['mail','seisaku','youroku']){

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 
 import { MinEvent, byId, enterValue, findAll, installMinDom, textsByRole } from "./min-dom.mjs";
+import { draftEditor } from "./draft-editor-screen.mjs";
 import { GARDEN, USER, organizations, textAppServer } from "./text-app-server.mjs";
 
 register(new URL("./resolve-js-extension.mjs", import.meta.url));
@@ -104,15 +105,19 @@ export async function open(app, { search = "", gardens, pendingKey, prepare, rea
   return { ...view, unmount, server, storedValues };
 }
 
-export async function confirmInputs({ container }, app) {
+export async function passInputCheck({ container }, app) {
   for (const [id, value] of Object.entries(app.inputs)) await type(byId(container, id), value);
   await press(button(container, "確認へ進む"));
   await press(button(container, "確認して続ける"));
+}
+
+export async function confirmInputs({ container }, app) {
+  await passInputCheck({ container }, app);
   assert.ok(byId(container, `${app.featureId}-confirmed-title`), "確認済みの段が出る");
 }
 
-export const editor = (container) => findAll(container, (node) => node.getAttribute("aria-label") === "下書きの編集と保存")[0];
-export const editorSaved = (container) => editor(container) !== undefined && messages(editor(container), "status").includes("下書きを保存しました。");
+export { draftEditor as editor };
+export const editorSaved = (container) => draftEditor(container) !== undefined && messages(draftEditor(container), "status").includes("下書きを保存しました。");
 export const sent = (server, pattern) => server.requests.filter(({ path }) => pattern.test(path));
 
 export const GEKI = {

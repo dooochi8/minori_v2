@@ -2,7 +2,7 @@ import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 import { useRef, useState } from "react";
 
 import { useLatest } from "../platform/use-latest.js";
-import { textEditorUnsaved, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor.js";
+import { replaceableTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor.js";
 import type { TextRunState } from "./hooks.js";
 import type { TextClient } from "./client.js";
 import type { TextRunView } from "./run-view.js";
@@ -31,28 +31,19 @@ export function useGeneratedDraftEditor<F extends TextFieldFeatureId>({ client, 
   const target: TextEditorTarget<F> | null = useTextEditorTarget(client, view.kind !== "access_denied" && artifact?.runId === runId ? artifact.artifactId : null);
   const liveTarget = useLatest(target);
 
-  const ready = reported?.target === target && reported?.kind === "ready" ? reported : null;
-
-  function latestReady() {
-    const editor = latest.current;
-    return editor?.target === liveTarget.current && editor?.kind === "ready" ? editor : null;
-  }
-
   return {
     target,
-    ready: ready !== null,
-    idle: ready !== null && ready.operation === null,
-    operating: ready !== null && ready.operation !== null,
+    ready: reported?.target === target && reported?.kind === "ready",
+    replaceable: replaceableTextEditor(reported, target) !== null,
+    operating: textEditorOperating(reported, target),
     unsaved: textEditorUnsaved(reported, target),
 
     isOperating() {
-      const editor = latestReady();
-      return editor !== null && editor.operation !== null;
+      return textEditorOperating(latest.current, liveTarget.current);
     },
 
-    idleDraft(): Readonly<TextDraftByFeature[F]> | null {
-      const editor = latestReady();
-      return editor !== null && editor.operation === null ? editor.value : null;
+    replaceableDraft(): Readonly<TextDraftByFeature[F]> | null {
+      return replaceableTextEditor(latest.current, liveTarget.current)?.value ?? null;
     },
 
     report(editor: TextEditorState<F>): boolean {

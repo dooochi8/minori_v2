@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { MinEvent } from "./helpers/min-dom.mjs";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
 const { APPS, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
@@ -291,6 +292,44 @@ test("geki：受付が分からないときは、同じ依頼として確かめ�
   assert.equal(await waitUntil(() => editor(container) !== undefined), true, container.textContent.slice(0, 600));
   const [first, again] = sent(server, /\/ai-runs$/u);
   assert.equal(first.key, again.key);
+}));
+
+test("youroku：受付が分からないとき、画面が変わる前に2回押しても、同じ依頼として1回だけ確かめ直す", () => screen(YOUROKU, {}, async ({ container, server }) => {
+  const recheck = () => button(container, "同じ内容で受付を確認");
+  server.acceptRun = () => { throw new TypeError("network"); };
+  await type(byId(container, "youroku-grade"), "年長");
+  await type(byId(container, "youroku-episode"), "積み木で長い道を作った。");
+  await press(button(container, "確認へ進む"));
+  await press(button(container, "確認して続ける"));
+  await press(button(container, "指導要録を生成"));
+  assert.equal(await waitUntil(() => recheck() !== undefined), true, container.textContent.slice(0, 600));
+  const confirming = held();
+  server.acceptRun = () => confirming.promise;
+  await press(recheck(), 2);
+  assert.equal(recheck() === undefined, true, "確かめている間は押せないはず");
+  confirming.release(null);
+  assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 600));
+  const requests = sent(server, /\/ai-runs$/u);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].key, requests[1].key);
+}));
+
+test("youroku：送信した本文が残っていない受付情報は、重複の可能性を認めてから解除でき、端末から消せなければ理由を出す", () => screen(YOUROKU, { pendingKey: "前の依頼", ready: (container) => button(container, "受付情報を解除") !== undefined }, async ({ container }) => {
+  const release = () => button(container, "受付情報を解除");
+  const failure = "端末の受付情報を解除できません。端末の保存状態を確認してください。";
+  assert.equal(disabled(release()), true);
+  const acknowledge = findAll(container, (node) => node.tagName === "INPUT" && node.parentNode.textContent === "重複実行の可能性を理解しました")[0];
+  await act(async () => {
+    acknowledge.checked = true;
+    acknowledge.dispatchEvent(new MinEvent("click", { bubbles: true }));
+  });
+  assert.equal(disabled(release()), false);
+  const restore = brokenStorage("removeItem");
+  try { await press(release()); } finally { restore(); }
+  assert.ok(messages(container, "alert").includes(failure));
+  await press(release());
+  assert.equal(release() === undefined, true, "解除したら消えるはず");
+  assert.equal(messages(container, "alert").includes(failure), false);
 }));
 
 test("youroku：ログインが切れたら編集を閉じる", () => screen(YOUROKU, { search: `?runId=run-1&organizationId=${GARDEN}`, ready: (container) => editor(container) !== undefined }, async ({ container, server }) => {

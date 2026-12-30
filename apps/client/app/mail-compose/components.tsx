@@ -16,7 +16,7 @@ import { mailGenerationNotice, mailKeptEditsLead, mailUnavailableButton } from "
 import { TEXT_RETRY_STORAGE_BLOCKED, textUnavailableCopy } from "../text-generation/copy";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { attachMailSource, createMailManualEdit, mailAccessLost, mailCopyRevokes, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, mailKeptEditTargets, rememberMailArtifact, type MailArtifact, type MailKeptEditTargets } from "./generation-model";
-import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailRunNotice } from "./generation-notice";
@@ -283,7 +283,7 @@ export function MailComposeForm({
   const readyEditor = editorState?.kind === "ready" && editorState.target === editorTarget ? editorState : null;
   const seed = useMemo(() => editorTarget && observation.kind === "completed"
     ? mailEditorSeed(attempt, generation.state, editorTarget) : undefined, [editorTarget, observation, generation.state, attempt]);
-  const editorOperationPending = editorTarget !== null && (editorState?.target !== editorTarget || editorState.kind === "loading" || (editorState.kind === "ready" && editorState.operation !== null));
+  const editorOperationPending = editorTarget !== null && (editorState?.target !== editorTarget || editorState.kind === "loading" || textEditorOperating(editorState, editorTarget));
   const editorCanSwitch = editorTarget === null || mailEditorCanSwitch(editorState, editorTarget, editorNeedsSave);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const manualActive = (attemptOwnsSelection && attempt?.source === null && observation.kind !== "completed") || observation.kind === "manual" || (generation.runId === null && observation.kind === "error" &&
@@ -320,7 +320,7 @@ export function MailComposeForm({
       if (requestPending.current) return true;
       const current = editorStateRef.current;
       const target = activeTarget.current;
-      return target !== null && (current?.target !== target || current.kind === "loading" || (current.kind === "ready" && current.operation !== null));
+      return target !== null && (current?.target !== target || current.kind === "loading" || textEditorOperating(current, target));
     },
   });
 

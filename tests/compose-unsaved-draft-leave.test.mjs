@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
+import { draftEditor, draftField, keptEdit } from "./helpers/draft-editor-screen.mjs";
 import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -34,7 +35,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 
 function draftServer({ featureId, draft }) {
   const document = { id: "draft-1", artifact_id: ARTIFACT, organization_id: GARDEN, user_id: USER, feature_id: featureId, revision: 1, text: JSON.stringify(draft) };
-  const server = { saves: 0, runStatus: 200, saveStatus: 200, keepsRefusedSave: false, opening: null };
+  const server = { saves: 0, runStatus: 200, saveStatus: 200, keepsRefusedSave: false, opening: null, saving: null };
   server.respond = async (url, init) => {
     const { pathname } = new URL(url, "http://screen.invalid");
     if (pathname === "/api/v1/features") return json([{ id: featureId, available: true }]);
@@ -52,6 +53,7 @@ function draftServer({ featureId, draft }) {
     if (pathname === "/api/v1/drafts/draft-1/versions") return json({ items: [] });
     if (pathname === "/api/v1/drafts/draft-1" && init?.method === "PUT") {
       server.saves += 1;
+      await server.saving;
       const refused = server.saveStatus !== 200;
       if (!refused || server.keepsRefusedSave) {
         document.revision += 1;
@@ -64,16 +66,9 @@ function draftServer({ featureId, draft }) {
   return server;
 }
 
-const editorRegion = (container) => findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-label") === "下書きの編集と保存")[0];
-const messages = (container, role) => findAll(editorRegion(container) ?? container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
-const editorSaved = (container) => editorRegion(container) !== undefined && messages(container, "status").includes(SAVED);
+const messages = (container, role) => findAll(draftEditor(container) ?? container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
+const editorSaved = (container) => draftEditor(container) !== undefined && messages(container, "status").includes(SAVED);
 const leaveDialog = (container) => findAll(container, (node) => node.tagName === "DIALOG" && node.textContent.includes("入力内容を破棄しますか？"))[0];
-
-function draftField(container, label) {
-  const region = editorRegion(container);
-  const id = findAll(region, (node) => node.tagName === "LABEL" && node.textContent === label)[0]?.getAttribute("for");
-  return findAll(region, (node) => node.getAttribute("id") === id)[0];
-}
 
 async function openDraft(screen) {
   const server = draftServer(screen);
@@ -97,7 +92,6 @@ async function writeDraft(container, screen, text) {
 const editDraft = (container, screen, added = ADDED) => writeDraft(container, screen, `${shownText(draftField(container, screen.field))}${added}`);
 
 const button = (container, label) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === label)[0];
-const keptEdit = (container) => findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-label") === "再読込前の未保存の編集")[0];
 
 const click = (element) => element.dispatchEvent(new MinEvent("click", { bubbles: true }));
 
@@ -179,6 +173,27 @@ for (const screen of SCREENS) {
       assert.deepEqual(await goHome(view), { asked: true, pathname: `/ai/${screen.featureId}` });
     } finally {
       await act(async () => { opened.resolve(); });
+      view.unmount();
+    }
+  });
+
+  test(`${screen.featureId}：下書きの保存を待つ間は、離脱の確認で破棄を選べず、保存できたら選べる`, async () => {
+    const view = await openDraft(screen);
+    const saved = Promise.withResolvers();
+    const discardable = () => button(leaveDialog(view.container), "破棄して移動").getAttribute("disabled") === null;
+    try {
+      view.server.saving = saved.promise;
+      await editDraft(view.container, screen);
+      assert.equal(await waitUntil(() => view.server.saves === 1), true, "保存を送っている途中のはず");
+      assert.deepEqual(await goHome(view), { asked: true, pathname: `/ai/${screen.featureId}` });
+      assert.equal(discardable(), false);
+      await act(async () => { saved.resolve(); });
+      await waitSaved(view, 1);
+      assert.equal(discardable(), true);
+      await press(view.container, "破棄して移動");
+      assert.equal(view.router.state.location.pathname, "/");
+    } finally {
+      saved.resolve();
       view.unmount();
     }
   });

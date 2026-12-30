@@ -1,7 +1,7 @@
 import type { MailReplyDraft } from "@minori/contracts";
 import type { TextClient } from "../text-generation/client";
 import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
-import { textEditorUnsavedExceptEditBeforeReload, textEditorUnsaved, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor-model.js";
+import { replaceableTextEditor, textEditorUnsavedExceptEditBeforeReload, textEditorUnsaved, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 
 export interface MailGenerationAttempt {
   readonly id: symbol;
@@ -42,8 +42,7 @@ export function mailEditorSeed(
 }
 
 export function mailEditorCanSwitch(state: TextEditorState<"mail"> | null, target: TextEditorTarget<"mail"> | null, needsSave: boolean): boolean {
-  const unsaved = textEditorUnsaved(state, target);
-  return state?.kind === "ready" && state.target === target && state.operation === null && !unsaved && !needsSave;
+  return replaceableTextEditor(state, target) !== null && !textEditorUnsaved(state, target) && !needsSave;
 }
 
 export function mailEditorNeedsSave(

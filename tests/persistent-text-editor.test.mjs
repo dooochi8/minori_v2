@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS } from '../packages/contracts/dist/text-generation.js';
 import { createTextClient } from '../apps/client/dist/types/app/text-generation/client.js';
-import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorUnavailable, textEditorLoading, textEditorUnsaved, textEditorCopy } from '../apps/client/dist/types/app/shared-form/persistent-editor-model.js';
+import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorUnavailable, textEditorLoading, textEditorOperating, textEditorUnsaved, replaceableTextEditor, withEditBeforeReload, textEditorCopy } from '../apps/client/dist/types/app/shared-form/persistent-editor-model.js';
 const scope={featureId:'mail',organizationId:'garden-a',userId:'user-a'};
 const client=createTextClient(scope);
 const value={subject:'',body:' 手動の本文\n\n末尾  '};
@@ -57,11 +57,29 @@ test('離脱時の保存失敗はcatchで印を付け、開くときに一度だ
 
 test('操作中と安定状態を現在値・未保存の判定と同じsnapshotで区別する',()=>{
   const target=createTextEditorTarget(client,'artifact-a');
-  assert.equal(textEditorState(target,document,document.text).operation,null);
+  assert.equal(textEditorOperating(textEditorState(target,document,document.text),target),false);
   for(const operation of ['autosave','save','restore','share','copy','revoke']) {
     const state=textEditorState(target,document,document.text,operation);
-    assert.equal(state.operation,operation);assert.deepEqual(state.value,value);assert.equal(textEditorUnsaved(state,target),false);
+    assert.equal(textEditorOperating(state,target),true);assert.equal(textEditorOperating(state,createTextEditorTarget(client,'artifact-a')),false);assert.deepEqual(state.value,value);assert.equal(textEditorUnsaved(state,target),false);
   }
+});
+test('次の生成で置き換えてよいのは、対象が同じで、操作中でなく、残した編集もない下書きだけ',()=>{
+  const target=createTextEditorTarget(client,'artifact-a');
+  const saved=textEditorState(target,document,document.text);
+  const edited=textEditorState(target,document,JSON.stringify({...value,subject:'書き足した件名'}));
+  assert.equal(replaceableTextEditor(saved,target),saved);
+  assert.equal(textEditorUnsaved(edited,target),true);
+  assert.equal(replaceableTextEditor(edited,target),edited);
+  const held={
+    '残した編集':withEditBeforeReload(saved,{target,text:JSON.stringify({...value,subject:'保存できなかった件名'})}),
+    '操作中':textEditorState(target,document,document.text,'autosave'),
+    '読み込み中':textEditorLoading(target),
+    '読み込めない':textEditorUnavailable(saved),
+    'まだない':null,
+  };
+  for(const [name,state] of Object.entries(held)) assert.equal(replaceableTextEditor(state,target),null,name);
+  assert.equal(replaceableTextEditor(saved,createTextEditorTarget(client,'artifact-a')),null);
+  assert.equal(replaceableTextEditor(saved,null),null);
 });
 
 test('1行で入力する欄は件名・タイトル・時間・題名だけで、どれも各機能の欄に含まれる',()=>{

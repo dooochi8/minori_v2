@@ -12,7 +12,7 @@ import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
-import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { TextConfirmedCard, TextGenerateCard, TextInputCard, TextRunCard, TextUnknownRecoveryDialog } from "../text-generation/compose-cards";
 import type { TextComposeFormProps } from "../text-generation/compose-page";
 import { TEXT_UNKNOWN_DISCARD_FAILED } from "../text-generation/copy";
@@ -139,8 +139,7 @@ export function GekiComposeForm({
   const view = useMemo(() => gekiRunView(generation.state), [generation.state]);
   const artifactId = view.kind === "draft" && generation.state.kind === "ready" ? generation.state.run.result?.reference ?? null : null;
   const editorTarget = useTextEditorTarget(generation.client, artifactId);
-  const editor = editorState?.target === editorTarget && editorState.kind === "ready" ? editorState : null;
-  const editorOperating = editor !== null && editor.operation !== null;
+  const editorOperating = textEditorOperating(editorState, editorTarget);
   const editorUnsaved = textEditorUnsaved(editorState, editorTarget);
   const live = useLatest({ runId: generation.runId, editorOperating });
 

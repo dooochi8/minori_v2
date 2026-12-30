@@ -12,7 +12,7 @@ const generated = YOUROKU_FIXTURES[0].draft;
 const fromTarget = { client, artifactId: "artifact-parent", activation: Symbol("parent-editor") };
 const parentSource = { runId: "parent", artifactId: "artifact-parent", draft: generated };
 const edited = { ...generated, draft: "編集した文案" };
-const readyEditor = (target, value, extra = {}) => ({ kind: "ready", target, value, operation: null, ...extra });
+const readyEditor = (target, value, extra = {}) => ({ kind: "ready", target, value, ...extra });
 const receipt = { target: { client, runId: "child", activation: Symbol("child") }, parentRunId: "parent" };
 const childTarget = { client, artifactId: "artifact-child", activation: Symbol("child-editor") };
 const childReady = { kind: "ready", target: receipt.target, run: { result: { reference: "artifact-child" } } };

@@ -4,7 +4,7 @@ import type { YourokuDraft } from "@minori/contracts";
 
 import { useHandlerState } from "../platform/use-handler-state.js";
 import { useLatest } from "../platform/use-latest.js";
-import { textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { replaceableTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import type { TextClient } from "../text-generation/client";
 import type { TextRunReceipt, TextRunState, TextSubmissionResult } from "../text-generation/hooks";
 import {
@@ -45,16 +45,11 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     if (remembered !== latestInheritance.current) setInheritance(remembered);
     setState(next);
   }
-  function idle() {
-    const now = latestEditor.current;
-    return target === null || (now?.kind === "ready" && now.target === target && now.operation === null);
-  }
-  function canNavigate() {
-    const now = latestEditor.current;
-    return target === null || now?.target !== target || now.kind !== "ready" || now.operation === null;
-  }
+  const isReplaceable = (editor: TextEditorState<"youroku"> | null) => target === null || replaceableTextEditor(editor, target) !== null;
+  const canReplaceDraft = () => isReplaceable(latestEditor.current);
+  const canNavigate = () => !textEditorOperating(latestEditor.current, target);
   function prepare(keepEditing: boolean) {
-    if (!idle()) return null;
+    if (!canReplaceDraft()) return null;
     const attempt = beginYourokuInheritance(latestInheritance.current, { keepEditing, runId, source, target, editor: latestEditor.current });
     if (attempt !== null) setInheritance(attempt);
     return attempt;
@@ -79,15 +74,14 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
   function allowRunChange(currentSearch: string, nextSearch: string, action: string) {
     return yourokuRunChangeAllowed(latestInheritance.current, currentSearch, nextSearch, action);
   }
-  const currentState = state?.target === target ? state : null;
   const unsaved = textEditorUnsaved(state, target);
-  const savedState = target !== null && currentState?.kind === "ready" && currentState.operation === null && !unsaved ? currentState : null;
-  return { source, target, initialDraft, onChange, prepare, onAccepted, settle, allowRunChange, idle, canNavigate, cancelPreparation,
+  const savedState = unsaved ? null : replaceableTextEditor(state, target);
+  return { source, target, initialDraft, onChange, prepare, onAccepted, settle, allowRunChange, canReplaceDraft, canNavigate, cancelPreparation,
     pendingAttempt: pending?.receipt === null ? pending : null,
     inheritsManual: yourokuInheritsManual(pending, runState),
-    navigationReady: target === null || currentState?.kind !== "ready" || currentState.operation === null,
+    navigationReady: !textEditorOperating(state, target),
     discard: () => { setInheritance(null); },
-    ready: target === null || (currentState?.kind === "ready" && currentState.operation === null),
+    draftReplaceable: isReplaceable(state),
     unsaved,
     savedDraftRunId: result.kind === "completed" && savedState !== null ? result.source.runId : null,
     savedDraft: result.kind === "completed" ? savedState?.value ?? null : null };

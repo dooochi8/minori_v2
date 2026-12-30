@@ -15,6 +15,7 @@ export interface TextEditorSeed<F extends TextFeatureId = TextFeatureId> {
 export type TextEditorOperation = "autosave" | "save" | "restore" | "share" | "copy" | "revoke";
 const UNSAVED: unique symbol = Symbol("text-editor-unsaved");
 const EDIT_BEFORE_RELOAD: unique symbol = Symbol("text-editor-edit-before-reload");
+const OPERATION: unique symbol = Symbol("text-editor-operation");
 interface TextEditorSnapshot<K extends string, F extends TextFeatureId> {
   readonly kind: K;
   readonly target: TextEditorTarget<F>;
@@ -25,7 +26,7 @@ export interface TextEditorReady<F extends TextFeatureId = TextFeatureId> extend
   readonly draftId: string;
   readonly revision: number;
   readonly value: Readonly<TextDraftByFeature[F]>;
-  readonly operation: TextEditorOperation | null;
+  readonly [OPERATION]: TextEditorOperation | null;
 }
 export interface TextEditBeforeReload<F extends TextFeatureId = TextFeatureId> {
   readonly target: TextEditorTarget<F>;
@@ -40,6 +41,12 @@ export function textEditorUnsaved<S extends TextEditorState | null>(state: S & U
 }
 export function textEditorUnsavedExceptEditBeforeReload<S extends TextEditorState | null>(state: S & Unnarrowed<S>, target: NonNullable<S>["target"] | null): boolean {
   return state !== null && state.target === target && state[UNSAVED];
+}
+export function textEditorOperating<F extends TextFeatureId>(state: TextEditorState<F> | null, target: TextEditorTarget<F> | null): boolean {
+  return state?.kind === "ready" && state.target === target && state[OPERATION] !== null;
+}
+export function replaceableTextEditor<F extends TextFeatureId>(state: TextEditorState<F> | null, target: TextEditorTarget<F> | null): TextEditorReady<F> | null {
+  return state?.kind === "ready" && state.target === target && state[OPERATION] === null && !state[EDIT_BEFORE_RELOAD] ? state : null;
 }
 
 export function createTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string): TextEditorTarget<F> {
@@ -70,7 +77,7 @@ export function textEditorState<F extends TextFeatureId>(target: TextEditorTarge
   const value = decodeTextDraft(scope.featureId, text);
   if (value === null || decodeTextDraft(scope.featureId, document.text) === null) throw new TextClientError("invalid");
   const unsaved = pendingInvalidEdit || textDiffers(scope.featureId, text, document.text);
-  return { kind: "ready", target, draftId: document.id, revision: document.revision, value: Object.freeze(value), operation, [UNSAVED]: unsaved, [EDIT_BEFORE_RELOAD]: false };
+  return { kind: "ready", target, draftId: document.id, revision: document.revision, value: Object.freeze(value), [OPERATION]: operation, [UNSAVED]: unsaved, [EDIT_BEFORE_RELOAD]: false };
 }
 export function withEditBeforeReload<F extends TextFeatureId>(state: TextEditorState<F>, edit: TextEditBeforeReload<F> | null): TextEditorState<F> {
   return { ...state, [EDIT_BEFORE_RELOAD]: edit?.target === state.target };
