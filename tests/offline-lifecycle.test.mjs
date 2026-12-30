@@ -530,6 +530,13 @@ for (const userId of ["user-a", "user-b"]) {
     }));
 }
 
+test("同じ利用者が別のタブで先に復元を済ませていたら、このタブの復元が断られても下書き・印・園の選択を残す", () =>
+  withSignedInDevice("cleanup-other-tab-restored-same-user", async ({ otherTab, lifecycle, ticket, onDevice }) => {
+    await otherTab.switchActiveUser("user-a", ticket);
+    assert.deepEqual(await lifecycle.activate("user-a", ticket), { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), { activeUserId: "user-a", drafts: 1, marker: true, gardenOf: "user-a" });
+  }));
+
 test("復元が断られたあと端末の利用者を読めなければ、別のタブでログインした利用者の印を消さない", () =>
   withSignedInDevice("activate-refused-unreadable", async ({ store, ticket, otherTab, rememberSignedIn, onDevice }) => {
     await otherTab.switchActiveUser("user-b", ticket);

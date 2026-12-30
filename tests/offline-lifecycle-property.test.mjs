@@ -7,12 +7,14 @@ import fc from "fast-check";
 import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 import { withSignedInDevice } from "./helpers/signed-in-device.mjs";
 
-const step = fc.record({
-  kind: fc.constantFrom("clear", "activate"),
-  userId: fc.constantFrom("user-a", "user-b"),
+const timing = {
   ticketFrom: fc.constantFrom("at_start", "just_before", "none"),
   turnsBefore: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 12 })),
-});
+};
+const step = fc.oneof(
+  fc.record({ kind: fc.constant("clear"), userId: fc.constantFrom("user-a", "user-b", undefined), ...timing }),
+  fc.record({ kind: fc.constant("activate"), userId: fc.constantFrom("user-a", "user-b"), ...timing }),
+);
 
 async function run(lifecycle, ticketAtStart, steps) {
   const results = [];

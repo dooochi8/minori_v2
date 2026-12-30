@@ -137,7 +137,7 @@ node scripts/changed-branches.mjs --records .artifacts/branch-coverage/records
 |---|---|---|---|
 | AI実行の遷移（`transitionRun`、`resolveRunReconciliation`） | 図にない遷移を起こさない。終端から戻らない。図の全辺を実装が持つ | `tests/ai-run-property.test.mjs` | 導入済み |
 | オフライン下書き | ログアウト後に本人の下書きが残らない。再送しない理由の表と型が一致する | `tests/offline-draft-property.test.mjs` | 導入済み |
-| 端末の後片付けとログインの重なり | 同じタブの中では、どの順で重なっても、その後にログインし直さない限り、後片付けした利用者の下書き・印・園の選択が残らない | `tests/offline-lifecycle-property.test.mjs` | 導入済み |
+| 端末の後片付けとログインの重なり | 同じタブの中では、どの順で重なっても、その後にログインし直さない限り、利用者を指定して後片付けした人の下書き・印・園の選択が残らない。利用者を指定しない後片付けが混ざっても、印と園の選択は端末の利用者と一致する | `tests/offline-lifecycle-property.test.mjs` | 導入済み |
 | 招待（ローカルD1上の招待API） | 観測した遷移がすべて図の辺で、図の全辺を観測する。旧Tokenで受け入れない | `apps/api/tests/invitation-property.test.mjs` | 導入済み |
 | 期限切れの本文の削除（ローカルD1上の定時処理） | 残る本文は、期限の前の本文と共有、処理中の入力だけ | `apps/api/tests/expired-bodies-property.test.mjs` | 導入済み |
 
