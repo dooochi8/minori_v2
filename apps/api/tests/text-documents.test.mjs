@@ -33,18 +33,19 @@ async function fixture(t) {
   await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES ('run-a','garden-a','author','mail','run','run-key','fingerprint','succeeded','settled','result-a',?,?)").bind(new Date(NOW).toISOString(),new Date(NOW).toISOString()).run();
   await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES ('run-a','garden-a','author','result-a',?,?,?)").bind(text(0),new Date(NOW+86400000).toISOString(),new Date(NOW).toISOString()).run();
   let actor='author';
+  let clock=NOW;
   let interceptAt=0;
   let batchCount=0;
   let interceptSql='';
   const database={prepare:(sql)=>db.prepare(sql),async batch(statements){batchCount++;if(batchCount===interceptAt)await db.prepare(interceptSql).run();return db.batch(statements);}};
-  const router=createTextDocumentsRouter({getVerifiedSession:async()=>({sessionId:`session-${actor}`,userId:actor}),isTrustedOrigin:r=>r.headers.get('origin')===ORIGIN,readBody:r=>readBoundedBody(r,65536),now:()=>NOW});
+  const router=createTextDocumentsRouter({getVerifiedSession:async()=>({sessionId:`session-${actor}`,userId:actor}),isTrustedOrigin:r=>r.headers.get('origin')===ORIGIN,readBody:r=>readBoundedBody(r,65536),now:()=>clock});
   async function call(path,{method='GET',body,emptyBody=false,key,origin=ORIGIN,organizationId='garden-a'}={}){
     const headers={origin,'content-type':'application/json','x-minori-organization-id':organizationId};if(key)headers['idempotency-key']=key;
     const response=await router.request(new Request(`${ORIGIN}${path}`,{method,headers,...(emptyBody?{body:''}:body===undefined?{}:{body:JSON.stringify(body)})}),undefined,{DB:database});
     assert.equal(response.headers.get('cache-control'),'no-store');
     return {status:response.status,body:await response.json()};
   }
-  return {db,call,setActor:id=>{actor=id},interceptNextMutation:(sql="UPDATE membership_states SET version=version+1 WHERE member_id='member-author'")=>{interceptSql=sql;interceptAt=batchCount+2}};
+  return {db,call,setActor:id=>{actor=id},setNow:at=>{clock=at},interceptNextMutation:(sql="UPDATE membership_states SET version=version+1 WHERE member_id='member-author'")=>{interceptSql=sql;interceptAt=batchCount+2}};
 }
 
 test('D1: 下書きCAS・明示20版・復元・snapshot・所属epoch・管理解除を通す',async(t)=>{
@@ -260,6 +261,26 @@ test('D1: 期限切れの共有は、定時処理が行を消す前と後で、�
 
   assert.deepEqual(await observe(), before);
   assert.deepEqual([before.viewer.open.status, before.author.removeAgain.status, before.viewer.list.body.items.length], [404, 409, 0]);
+});
+
+test('D1: 解除した共有は30日後に定時処理で消え、解除の再送の応答はその前後で変わらない', async (t) => {
+  const { db, call, setNow } = await fixture(t);
+  const draft = await call('/artifacts/result-a/drafts', { method: 'POST', key: 'revoked-draft-key-001' });
+  const shared = await call('/artifacts/result-a/shares', { method: 'POST', key: 'revoked-share-key-001', body: { visibility: 'organization', draft_revision: draft.body.revision } });
+  const path = `/shared-artifacts/${shared.body.id}`;
+  const remove = () => call(path, { method: 'DELETE', key: 'revoked-remove-key-01', body: {} });
+  assert.equal((await remove()).status, 200);
+  const deletedAt = NOW + 30 * 86400000;
+
+  assert.equal((await purgeExpiredBodies(db, deletedAt - 1)).shares, 0);
+  setNow(deletedAt);
+  await db.prepare('UPDATE session SET created_at = ?1, updated_at = ?1, expires_at = ?1 + 60000').bind(deletedAt).run();
+  const observe = async () => ({ open: await call(path), removeAgain: await remove() });
+  const before = await observe();
+  assert.equal((await purgeExpiredBodies(db, deletedAt)).shares, 1);
+
+  assert.deepEqual(await observe(), before);
+  assert.equal(before.open.status, 404);
 });
 
 test('D1: 期限を決めた後に保持期間が変わったら、共有も下書きも保存しない', async (t) => {

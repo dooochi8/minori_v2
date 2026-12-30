@@ -46,7 +46,7 @@ const DELETE_EXPIRED_DRAFTS = `DELETE FROM drafts WHERE rowid IN (${EXPIRED_DRAF
 
 const DELETE_EXPIRED_SHARES = `DELETE FROM shared_artifacts WHERE rowid IN (
   SELECT rowid FROM shared_artifacts AS share
-    WHERE (share.retention_expires_at <= ?1 AND NOT (share.status = 'active' AND ${awaitingRetentionExtension("share")}))
+    WHERE (share.retention_expires_at <= ?1 AND NOT ${awaitingRetentionExtension("share")})
       OR share.delete_after <= ?1
     LIMIT ?2)`;
 

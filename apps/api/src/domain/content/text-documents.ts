@@ -18,7 +18,7 @@ import { advanceDueConversationRetentionThenRead } from "../retention/conversati
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 
 const DAY_MS = 86_400_000;
-export const REVOKED_SHARE_RETENTION_DAYS = 30;
+export const REVOKED_SHARE_GRACE_DAYS = 30;
 
 export interface TextPrincipal { readonly sessionId: string; readonly userId: string }
 interface ShareViewer { readonly userId: string; readonly memberId: string }
@@ -116,7 +116,7 @@ export class TextDocumentsRepository {
     this.now = new Date(nowEpochMs).toISOString();
   }
 
-  private async authorization(organizationId: string): Promise<AiAuthorizationSnapshot> {
+  private async authorization(organizationId = this.selectedOrganizationId): Promise<AiAuthorizationSnapshot> {
     if (organizationId !== this.selectedOrganizationId) fail(404, "CONTENT_NOT_FOUND");
     const result = await readAiAuthorizationSnapshot(this.database, { ...this.principal, organizationId, nowEpochMs: this.nowEpochMs });
     if (!result.ok) {
@@ -234,7 +234,7 @@ export class TextDocumentsRepository {
 
   async recordCopy(artifactId: string): Promise<void> {
     if (await ownedLiveTextArtifactStatement(this.database, this.ownedArtifact(artifactId), this.now).first() === null) fail(404, "CONTENT_NOT_FOUND");
-    const auth = await this.authorization(this.selectedOrganizationId);
+    const auth = await this.authorization();
     await this.protectedBatch(auth, [this.reuse(artifactId, "copy")]);
   }
 
@@ -397,7 +397,7 @@ export class TextDocumentsRepository {
       OR (s.author_user_id = ? AND s.author_member_id = ?))`;
   }
   async getShare(shareId: string): Promise<TextShare> {
-    const auth = await this.authorization(this.selectedOrganizationId);
+    const auth = await this.authorization();
     const results = await this.protectedBatch(auth, [this.database.prepare(`${SHARE_SELECT} WHERE s.id = ? AND s.organization_id = ? AND ${this.sharePredicate()}`)
       .bind(shareId, auth.organizationId, this.now, auth.memberId, auth.userId, auth.memberId)]);
     const row = results[0]?.results[0] as ShareRow | undefined;
@@ -420,8 +420,9 @@ export class TextDocumentsRepository {
   }
 
   async removeShare(shareId: string, key: string, reason?: string): Promise<TextMutationReply> {
-    const auth = await this.authorization(this.selectedOrganizationId);
-    return this.mutation(auth, key, ["remove_share", shareId, reason ?? null], new Date(this.nowEpochMs + REVOKED_SHARE_RETENTION_DAYS * DAY_MS).toISOString(), async () => {
+    const auth = await this.authorization();
+    const deleteAfter = new Date(this.nowEpochMs + REVOKED_SHARE_GRACE_DAYS * DAY_MS).toISOString();
+    return this.mutation(auth, key, ["remove_share", shareId, reason ?? null], deleteAfter, async () => {
       const results = await this.protectedBatch(auth, [this.database.prepare(`${SHARE_SELECT} WHERE s.id = ? AND s.organization_id = ?
         AND s.status = 'revoked' AND ${liveConversationRow("s", "?")} AND ((s.author_user_id = ? AND s.author_member_id = ?)
         OR EXISTS (SELECT 1 FROM member actor WHERE actor.id = ? AND actor.role IN ('owner', 'admin')))`)
@@ -443,7 +444,7 @@ export class TextDocumentsRepository {
         OR EXISTS (SELECT 1 FROM member actor WHERE actor.id = ? AND actor.role IN ('owner', 'admin'))))`,
       [shareId, auth.organizationId, this.now, auth.userId, auth.memberId, auth.memberId]),
       this.database.prepare("UPDATE shared_artifacts SET status = 'revoked', revoked_at = ?, delete_after = ? WHERE id = ? AND status = 'active'")
-        .bind(this.now, new Date(this.nowEpochMs + REVOKED_SHARE_RETENTION_DAYS * DAY_MS).toISOString(), shareId),
+        .bind(this.now, deleteAfter, shareId),
       this.database.prepare(`INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
         VALUES (?, ?, ?, 'shared_artifact.revoked', 'shared_artifact', ?, ?, ?)`)
         .bind(crypto.randomUUID(), auth.organizationId, auth.userId, shareId, JSON.stringify({ status: "success", reason: reason ?? null, management: !own }), this.nowEpochMs)];
