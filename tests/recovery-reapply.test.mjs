@@ -143,7 +143,7 @@ const policyOf = (database) => ({ ...value(database, "SELECT conversation_days, 
 const retentionRules = (items) => ["retention-shortening-cancelled", "retention-shortened"].map((rule) => items.filter((item) => item.rule === rule).length);
 
 test("a revoked share whose row was already purged stays hidden after a restore, even when a pending extension would reopen it", async (t) => {
-  const shareExpiresAt = RESTORE_POINT + 3_600_000;
+  const shareExpiresAt = IN_WINDOW + 3_600_000;
   const extendRetention = sql`UPDATE shared_artifacts SET retention_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+90 days') WHERE id = ${DRILL_IDS.revokedShare} AND status = 'active'`;
   const { before, restored } = await drill(t, {
     beforeRestorePoint: [
@@ -152,6 +152,7 @@ test("a revoked share whose row was already purged stays hidden after a restore,
     ],
     inWindow: [sql`DELETE FROM shared_artifacts WHERE id = ${DRILL_IDS.revokedShare}`, updatePolicy(90, null, null, IN_WINDOW)],
   });
+  assert.ok(visibleShares(restored, IN_WINDOW).includes(DRILL_IDS.revokedShare) && shareExpiresAt < INCIDENT, "解除したときは公開中で、期限は事故より前");
   const reopened = () => {
     restored.exec(`SAVEPOINT extension; ${extendRetention}`);
     const visible = visibleShares(restored, AFTER_INCIDENT).includes(DRILL_IDS.revokedShare);

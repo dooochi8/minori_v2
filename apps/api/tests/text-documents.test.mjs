@@ -280,7 +280,7 @@ test('D1: 解除した共有は30日後に定時処理で消え、解除の再�
   assert.equal((await purgeExpiredBodies(db, deletedAt)).shares, 1);
 
   assert.deepEqual(await observe(), before);
-  assert.equal(before.open.status, 404);
+  assert.deepEqual([before.open.status, before.removeAgain.status], [404, 409]);
 });
 
 test('D1: 期限を決めた後に保持期間が変わったら、共有も下書きも保存しない', async (t) => {
