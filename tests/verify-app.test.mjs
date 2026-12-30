@@ -45,6 +45,7 @@ import {
   verifySteps,
   aiEnvVars,
   syntheticAiVars,
+  writeDurations,
 } from "../scripts/verify-app.mjs";
 import { readAiWorkerRuntime } from "../apps/api/dist/transport/ai-runs/worker-runtime.js";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
@@ -995,7 +996,7 @@ async function durationsFixture(t, results) {
     await writeFile(path.join(evidence, `run-${index}/result.json`), JSON.stringify({ status: "passed", durationMs: 321_000, retakeOf: null, steps: [], ...result }));
   }
   const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "durations", "--evidence", evidence, ...args], { encoding: "utf8" });
-  return { cli, out: path.join(directory, "table.json") };
+  return { cli, evidence, out: path.join(directory, "table.json") };
 }
 
 test("durations は --out のファイルに、測り直したシナリオの秒を入れた表を書き、測っていないシナリオの秒を残す", async (t) => {
@@ -1011,6 +1012,26 @@ test("durations は --out のファイルに、測り直したシナリオの秒
     assert.equal(missing.status, 1);
     assert.match(missing.stderr, /--out は書き出すファイルのパスを指定する/u);
   }
+});
+
+test("durations は、測った回数が足りず変えなかったシナリオを知らせ、同じ証跡を2回数えない", async (t) => {
+  const { cli, evidence } = await durationsFixture(t, [{ scenario: "ai-mail-order" }]);
+  const once = cli();
+  assert.equal(once.status, 0, once.stderr);
+  assert.deepEqual(JSON.parse(once.stdout), DRIVE_SECONDS);
+  assert.match(once.stderr, /表の秒を変えなかったシナリオ（3 回以上要る）: ai-mail-order 1 回/u);
+  const doubled = cli("--evidence", `${evidence},${evidence}/`);
+  assert.equal(doubled.status, 1);
+  assert.match(doubled.stderr, /--evidence に同じディレクトリが2回ある/u);
+});
+
+test("durations は、表に足せなかったシナリオが残れば名前を出して失敗し、足せたら終わる", async (t) => {
+  const scenario = "not-in-table";
+  const failed = await durationsFixture(t, [{ scenario, status: "failed" }]);
+  const passed = await durationsFixture(t, [{ scenario }]);
+  await assert.rejects(writeDurations({ evidence: failed.evidence, out: failed.out }, [scenario]), /所要時間の表にないシナリオ: not-in-table。撮り直しと --axe を除いて、成功した実行が1回要る/u);
+  await writeDurations({ evidence: passed.evidence, out: passed.out }, [scenario]);
+  assert.deepEqual(JSON.parse(await readFile(passed.out, "utf8")), { [scenario]: 321 });
 });
 
 test("run の記録が JSON として読めても形が違えば止まり、UTF-8 でないバイトを含む verify のログは読む", async (t) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DRIVE_SECONDS, REMEASURE_RUNS, estimateSeconds, parseShard, partitionScenarios, requireListed, updatedDurations } from "../scripts/drive-shards.mjs";
+import { DRIVE_SECONDS, REMEASURE_RUNS, estimateSeconds, parseShard, partitionScenarios, updatedDurations } from "../scripts/drive-shards.mjs";
 import { listScenarioNames } from "../scripts/verify-app.mjs";
 
 test("--shard は「番号/総数」だけを受け付け、省略なら分けない", () => {
@@ -42,7 +42,7 @@ test("実際のシナリオは、どの総数で分けても漏れも重なり�
 
 test("所要時間の表は今あるシナリオをすべて持ち、今あるものだけを持ち、秒は正の整数", async () => {
   const names = new Set(await listScenarioNames());
-  assert.doesNotThrow(() => requireListed([...names], DRIVE_SECONDS), "シナリオを回した run で node scripts/verify-app.mjs durations --run-id <run> --out scripts/drive-durations.json を実行して足す");
+  assert.deepEqual([...names].filter((name) => DRIVE_SECONDS[name] === undefined), [], "所要時間の表にないシナリオがある。シナリオを回した run で node scripts/verify-app.mjs durations --run-id <run> --out scripts/drive-durations.json を実行して足す");
   for (const [name, seconds] of Object.entries(DRIVE_SECONDS)) {
     assert.ok(names.has(name), `${name} はもうないシナリオ。scripts/drive-durations.json から消す`);
     assert.ok(Number.isInteger(seconds) && seconds > 0, `${name}: ${seconds}`);
@@ -65,18 +65,17 @@ test("表の更新は、表にないシナリオを成功した判定の実行�
     measured("e", null),
     measured("f", 80_000, { axe: { version: "4.14.1" } }),
   ];
-  assert.deepEqual(updatedDurations(["a", "b", "c", "d", "e", "f", "new"], results, { e: 9, gone: 3 }), { a: 12, d: 1, e: 9 });
+  assert.deepEqual(updatedDurations(["a", "b", "c", "d", "e", "f", "new"], results, { e: 9, gone: 3 }), {
+    table: { a: 12, d: 1, e: 9 },
+    unlisted: ["b", "c", "f", "new"],
+    kept: [],
+  });
 });
 
 test("表にあるシナリオの秒は、決めた回数以上測ったときだけ中央値で置き換え、速い1回の値を混ぜない", () => {
   const runs = [30_000, 9_000, 12_000, 10_000].map((durationMs) => measured("a", durationMs));
   const updatedFrom = (count) => updatedDurations(["a"], runs.slice(0, count), { a: 50 });
-  assert.deepEqual(updatedFrom(REMEASURE_RUNS - 1), { a: 50 });
-  assert.deepEqual(updatedFrom(REMEASURE_RUNS), { a: 12 });
-  assert.deepEqual(updatedFrom(REMEASURE_RUNS + 1), { a: 11 });
-});
-
-test("表に足せなかったシナリオが残れば、名前と要る実行を出して止まる", () => {
-  assert.throws(() => requireListed(["a", "new", "other"], { a: 1 }), /所要時間の表にないシナリオ: new、other。撮り直しと --axe を除いて、成功した実行が1回要る/u);
-  requireListed(["a"], { a: 1 });
+  assert.deepEqual(updatedFrom(REMEASURE_RUNS - 1), { table: { a: 50 }, unlisted: [], kept: [{ name: "a", runs: REMEASURE_RUNS - 1 }] });
+  assert.deepEqual(updatedFrom(REMEASURE_RUNS), { table: { a: 12 }, unlisted: [], kept: [] });
+  assert.deepEqual(updatedFrom(REMEASURE_RUNS + 1), { table: { a: 11 }, unlisted: [], kept: [] });
 });

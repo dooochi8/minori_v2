@@ -43,15 +43,16 @@ export function updatedDurations(names, results, seconds = DRIVE_SECONDS) {
     results.filter((result) => result.status === "passed" && result.retakeOf === null && !result.axe && Number.isInteger(result.durationMs)),
     (result) => result.scenario,
   );
-  const updated = (name) => {
+  const table = {};
+  const unlisted = [];
+  const kept = [];
+  for (const name of [...names].sort()) {
     const runs = (measured.get(name) ?? []).map((result) => result.durationMs / 1000);
-    if (runs.length === 0 || (seconds[name] !== undefined && runs.length < REMEASURE_RUNS)) return seconds[name];
-    return Math.max(1, Math.round(median(runs)));
-  };
-  return Object.fromEntries([...names].sort().map((name) => [name, updated(name)]).filter(([, value]) => value !== undefined));
-}
-
-export function requireListed(names, seconds) {
-  const unlisted = names.filter((name) => seconds[name] === undefined);
-  if (unlisted.length > 0) throw new Error(`所要時間の表にないシナリオ: ${unlisted.join("、")}。撮り直しと --axe を除いて、成功した実行が1回要る`);
+    const listed = seconds[name] !== undefined;
+    if (runs.length >= (listed ? REMEASURE_RUNS : 1)) table[name] = Math.max(1, Math.round(median(runs)));
+    else if (listed) table[name] = seconds[name];
+    else unlisted.push(name);
+    if (listed && runs.length > 0 && runs.length < REMEASURE_RUNS) kept.push({ name, runs: runs.length });
+  }
+  return { table, unlisted, kept };
 }

@@ -13,7 +13,7 @@ import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInv
 import { playScenario } from "./drive-checks.mjs";
 import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseViewport, resolveScreen } from "./drive-devices.mjs";
-import { REMEASURE_RUNS, parseShard, partitionScenarios, requireListed, updatedDurations } from "./drive-shards.mjs";
+import { REMEASURE_RUNS, parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, runReleaseMatrix } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
@@ -1025,7 +1025,9 @@ async function evidenceDirectories(options) {
   if (options.evidence !== undefined) {
     const directories = String(options.evidence).split(",");
     if (directories.some((directory) => directory.trim() === "")) throw new Error(`--evidence に空の要素がある: "${options.evidence}"。証跡のディレクトリをカンマで区切って渡す`);
-    return directories.map((directory) => ({ directory: path.resolve(directory), label: "--evidence" }));
+    const resolved = directories.map((directory) => path.resolve(directory));
+    if (new Set(resolved).size < resolved.length) throw new Error(`--evidence に同じディレクトリが2回ある: "${options.evidence}"。同じ実行を2回数えないように、1つずつ渡す`);
+    return resolved.map((directory) => ({ directory, label: "--evidence" }));
   }
   const run = readRun(options["run-id"]);
   return [{ directory: run.evidenceDirectory, label: `run ${run.runId} の証跡` }];
@@ -1041,14 +1043,18 @@ async function readResultsFrom(options) {
   return results;
 }
 
-async function durations(options) {
+export async function writeDurations(options, names) {
   if (options.out === true || options.out === "") throw new Error("--out は書き出すファイルのパスを指定する");
-  const names = await listScenarioNames();
-  const updated = updatedDurations(names, await readResultsFrom(options));
-  const table = `${JSON.stringify(updated, null, 2)}\n`;
-  if (options.out === undefined) process.stdout.write(table);
-  else await writeFile(path.resolve(options.out), table);
-  requireListed(names, updated);
+  const { table, unlisted, kept } = updatedDurations(names, await readResultsFrom(options));
+  const text = `${JSON.stringify(table, null, 2)}\n`;
+  if (options.out === undefined) process.stdout.write(text);
+  else await writeFile(path.resolve(options.out), text);
+  if (kept.length > 0) console.error(`測った回数が足りず、表の秒を変えなかったシナリオ（${REMEASURE_RUNS} 回以上要る）: ${kept.map(({ name, runs }) => `${name} ${runs} 回`).join("、")}`);
+  if (unlisted.length > 0) throw new Error(`所要時間の表にないシナリオ: ${unlisted.join("、")}。撮り直しと --axe を除いて、成功した実行が1回要る`);
+}
+
+async function durations(options) {
+  await writeDurations(options, await listScenarioNames());
 }
 
 async function printAxeInventory(options) {
