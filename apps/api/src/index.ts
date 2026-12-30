@@ -25,8 +25,6 @@ import { Hono, type Context } from "hono";
 import {
   assertAuthBindings,
   createAuthRuntime,
-  SESSION_ABSOLUTE_SECONDS,
-  SESSION_IDLE_SECONDS,
   type AuthRuntimeOptions,
 } from "./auth.js";
 import {
@@ -45,6 +43,7 @@ import {
   deleteUserSessions,
   readAccountAccess,
   readAccountAccessByEmail,
+  recordSessionActivity,
   resolveSession,
   SessionUnavailableError,
 } from "./session-state.js";
@@ -639,26 +638,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     const { session } = resolution.authenticated;
-    const now = systemClock.epochMs();
-    const updated = await context.env.DB.prepare(
-      `UPDATE session SET updated_at = ?
-       WHERE id = ? AND user_id = ?
-         AND created_at > ? AND updated_at > ? AND expires_at > ?
-         AND EXISTS (
-           SELECT 1 FROM user_account_states
-           WHERE user_id = session.user_id AND status = 'active'
-         )`,
-    )
-      .bind(
-        now,
-        session.id,
-        session.userId,
-        now - SESSION_ABSOLUTE_SECONDS * 1_000,
-        now - SESSION_IDLE_SECONDS * 1_000,
-        now,
-      )
-      .run();
-    if (updated.meta.changes !== 1) {
+    if (!(await recordSessionActivity(context.env.DB, session.id, session.userId, systemClock.epochMs()))) {
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     return context.json({ status: "active" as const });
