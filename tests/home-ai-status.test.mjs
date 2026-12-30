@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { decodeOrganizationCostAttention } from "../packages/contracts/dist/index.js";
 import { AI_KEY_SETTINGS_LINK, AI_KEY_SETTINGS_PATH } from "../apps/client/dist/types/app/ai-keys/copy.js";
 import { COST_LINES_LINK, COST_LINES_PATH } from "../apps/client/dist/types/app/usage/cost-lines-copy.js";
 import { fetchFeatureAvailability } from "../apps/client/dist/types/app/feature-availability.js";
@@ -129,8 +130,23 @@ test("止める額に達した園では、画像のAppに今月は停止中と�
 
 test("画像のAppがまだ生成できない園でも、止める額に達したことを園長に知らせる", () => {
   const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", stoppedFeatureIds: [], stopLineBelowOneImage: false } }));
-  assert.equal(notice.title, "今月は画像を止めています");
-  assert.match(notice.body, /^画像のAppは、園の今月の利用額/u);
+  assert.equal(notice.title, "今月の利用額が、止める額に達しました");
+  assert.equal(notice.body.split("止める額は、利用状況")[0], "園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えます。来月1日（日本時間）まで作れないAppがあります。");
+});
+
+test("止まったのがこの画面の知らないAppだけなら、作れる画像を止めたと書かない", () => {
+  const aiCost = decodeOrganizationCostAttention({ reached: "stop", stoppedFeatureIds: ["app-from-a-newer-release"], stopLineBelowOneImage: false });
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiCost }));
+  assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
+  assert.equal(status.notice.title, "今月の利用額が、止める額に達しました");
+  assert.doesNotMatch(status.notice.body, /画像/u);
+  assert.deepEqual(status.notice.links, COST_LINKS);
+});
+
+test("止める額が1枚分より低い園では、画像のAppを出せない画面でも、画像を作れない理由を伝える", () => {
+  const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", stoppedFeatureIds: [], stopLineBelowOneImage: true } }));
+  assert.equal(notice.title, "いまの額の設定では、画像を作れません");
+  assert.match(notice.body, /^画像のAppは、画像を止める額が1枚分の見積もりより低い/u);
 });
 
 test("知らせる額に達した園では、どのAppも生成できるまま、園長と副管理者に知らせる", () => {

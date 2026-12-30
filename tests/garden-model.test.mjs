@@ -50,7 +50,7 @@ test("園APIの最小projectionを検証し、重複や不正値を拒否する"
   for (const aiKeys of [
     undefined, null, [], {}, { blockedFeatureIds: [] }, { failingProviders: [] },
     { blockedFeatureIds: "mail", failingProviders: [] }, { blockedFeatureIds: ["mail", "mail"], failingProviders: [] }, { blockedFeatureIds: ["mail", 1], failingProviders: [] },
-    { blockedFeatureIds: [], failingProviders: ["openai"] }, { blockedFeatureIds: [], failingProviders: ["google", "google"] },
+    { blockedFeatureIds: [], failingProviders: [], total: 1 }, { blockedFeatureIds: [], failingProviders: ["openai"] }, { blockedFeatureIds: [], failingProviders: ["google", "google"] },
   ]) {
     assert.equal(parseGardenResponse({ userId: "user-a", organizations: [{ ...gardens[0], aiKeys }] }), null, JSON.stringify(aiKeys));
   }
