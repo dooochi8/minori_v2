@@ -1,8 +1,10 @@
 import {
+  decodeOrganizationAiKeyAttention,
+  decodeOrganizationCostAttention,
   isCore6FeatureId,
   isOneOf,
-  isOrganizationAiKeyAttention,
-  isOrganizationCostAttention,
+  isRecord,
+  readKnownFeatureIds,
   type Core6FeatureId,
   type OrganizationAiKeyAttention,
   type OrganizationCostAttention,
@@ -144,45 +146,38 @@ function isGardenRole(value: unknown): value is GardenRole {
   return typeof value === "string" && GARDEN_ROLES.includes(value as GardenRole);
 }
 
-export function isGardenSummary(value: unknown): value is GardenSummary {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Partial<GardenSummary>;
-  return (
-    isNonEmptyIdentifier(candidate.id) &&
-    isNonEmptyIdentifier(candidate.name, GARDEN_NAME_MAX_LENGTH) &&
-    isNonEmptyIdentifier(candidate.slug, GARDEN_SLUG_MAX_LENGTH) &&
-    isGardenRole(candidate.role) &&
-    isSuspendedFeatureIds(candidate.suspendedFeatureIds) &&
-    isOrganizationAiKeyAttention(candidate.aiKeys) &&
-    isOrganizationCostAttention(candidate.aiCost)
-  );
-}
-
-function isSuspendedFeatureIds(value: unknown): value is readonly Core6FeatureId[] {
-  if (!Array.isArray(value)) return false;
-  const entries: readonly unknown[] = value;
-  return entries.every(isCore6FeatureId) && new Set(entries).size === entries.length;
+function decodeGardenSummary(value: unknown): GardenSummary | null {
+  if (!isRecord(value)) return null;
+  const { id, name, slug, role } = value;
+  const suspendedFeatureIds = readKnownFeatureIds(value.suspendedFeatureIds, isCore6FeatureId);
+  const aiKeys = decodeOrganizationAiKeyAttention(value.aiKeys);
+  const aiCost = decodeOrganizationCostAttention(value.aiCost);
+  if (
+    !isNonEmptyIdentifier(id) ||
+    !isNonEmptyIdentifier(name, GARDEN_NAME_MAX_LENGTH) ||
+    !isNonEmptyIdentifier(slug, GARDEN_SLUG_MAX_LENGTH) ||
+    !isGardenRole(role) ||
+    suspendedFeatureIds === null || aiKeys === null || aiCost === null
+  ) return null;
+  return { id, name, slug, role, suspendedFeatureIds, aiKeys, aiCost };
 }
 
 export function parseGardenResponse(value: unknown): ParsedGardenResponse | null {
   if (typeof value !== "object" || value === null) return null;
   const candidate = value as { userId?: unknown; organizations?: unknown };
   if (!isNonEmptyIdentifier(candidate.userId)) return null;
-  const organizations = candidate.organizations;
-  if (
-    !Array.isArray(organizations) ||
-    organizations.length > GARDEN_LIST_MAX_ITEMS ||
-    !organizations.every(isGardenSummary)
-  ) {
-    return null;
-  }
+  if (!Array.isArray(candidate.organizations) || candidate.organizations.length > GARDEN_LIST_MAX_ITEMS) return null;
 
+  const entries: readonly unknown[] = candidate.organizations;
+  const organizations: GardenSummary[] = [];
   const ids = new Set<string>();
   const slugs = new Set<string>();
-  for (const organization of organizations) {
-    if (ids.has(organization.id) || slugs.has(organization.slug)) return null;
+  for (const entry of entries) {
+    const organization = decodeGardenSummary(entry);
+    if (organization === null || ids.has(organization.id) || slugs.has(organization.slug)) return null;
     ids.add(organization.id);
     slugs.add(organization.slug);
+    organizations.push(organization);
   }
   return { userId: candidate.userId, organizations };
 }

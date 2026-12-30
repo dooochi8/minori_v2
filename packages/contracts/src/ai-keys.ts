@@ -1,5 +1,5 @@
 import { ROLE_LABELS } from "./labels.js";
-import { isCore6FeatureId } from "./feature-manifest.js";
+import { isCore6FeatureId, readKnownFeatureIds } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
@@ -241,7 +241,9 @@ function isDistinctList<T extends string>(value: unknown, isEntry: (entry: unkno
   return Array.isArray(value) && value.every(isEntry) && new Set(value).size === value.length;
 }
 
-export function isOrganizationAiKeyAttention(value: unknown): value is OrganizationAiKeyAttention {
-  return isRecord(value) && hasExactKeys(value, ["blockedFeatureIds", "failingProviders"]) &&
-    isDistinctList(value.blockedFeatureIds, isCore6FeatureId) && isDistinctList(value.failingProviders, isAiKeyProvider);
+export function decodeOrganizationAiKeyAttention(value: unknown): OrganizationAiKeyAttention | null {
+  if (!isRecord(value) || !hasExactKeys(value, ["blockedFeatureIds", "failingProviders"])) return null;
+  const { failingProviders } = value;
+  const blockedFeatureIds = readKnownFeatureIds(value.blockedFeatureIds, isCore6FeatureId);
+  return blockedFeatureIds !== null && isDistinctList(failingProviders, isAiKeyProvider) ? { blockedFeatureIds, failingProviders } : null;
 }

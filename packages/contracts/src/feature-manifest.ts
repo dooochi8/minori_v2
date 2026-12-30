@@ -8,6 +8,13 @@ export function isCore6FeatureId(value: unknown): value is Core6FeatureId {
   return typeof value === "string" && CORE6_IDS.has(value);
 }
 
+export function readKnownFeatureIds<T extends string>(value: unknown, isKnown: (entry: unknown) => entry is T): readonly T[] | null {
+  if (!Array.isArray(value)) return null;
+  const entries: readonly unknown[] = value;
+  if (!entries.every((entry) => typeof entry === "string") || new Set(entries).size !== entries.length) return null;
+  return entries.filter(isKnown);
+}
+
 export const PROVIDER_FAMILIES = ["gemini", "claude"] as const;
 
 export type ProviderFamily = (typeof PROVIDER_FAMILIES)[number];
