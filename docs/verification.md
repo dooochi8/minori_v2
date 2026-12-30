@@ -188,7 +188,7 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 - 「決めた長さの時間」を操作の前から数えて CI でだけ落ちる形は、2026-12-27〜29 に3つのイシューで出た（HIRANO-789・816・855）。`pnpm verify` に含まれる2つの検査で止める（HIRANO-910）。シナリオは `tests/drive-scenario-guards.test.mjs` の `own-time-window` が、`requestAnimationFrame`・`performance.now()`・`waitForTimeout`・`setTimeout` などの時計を共有の部品（`support/frame-watch.mjs` など4ファイル）以外で使うと止める。`Date.now()` で測った時間を決めた上限と比べる形は止めない。API の試験は `scripts/storage-deadline.mjs`（`tests/storage-deadline.test.mjs`）が、本物の D1・R2（Miniflare）を使う試験に 1000ms 未満の時間の上限を書くと止める。見逃すと分かっている書き方は、それぞれの試験に置いた。3件の元の形は、どれも検査で落ちる。
 - cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じ PR の次の実行が成功している。
 - 再実行で通った実行は 1 回だけ。2026-11-22 の PR #263 で、Actions の利用枠・支払いが原因でジョブが始まらなかったもので、テストの非決定性ではない。
-- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。当時の上限は API tests (n/3) と Drive scenarios が 15 分（Drive scenarios は HIRANO-717 で 20 分にした）、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。この表は分割前の1ジョブの値で、2026-12-16 に13分の step 上限を超えたため、所要時間で2つに分けた（Drive scenarios (1/2)・(2/2)）。
+- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。当時の上限は API tests (n/3) と Drive scenarios が 15 分（Drive scenarios は HIRANO-717 で 20 分にした）、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。この表は分割前の1ジョブの値で、2026-12-16 に13分の step 上限を超えたため、所要時間で2つに分けた（Drive scenarios (1/2)・(2/2)）。2026-12-30 に、遅い実行機で上限に当たったため3つにした（HIRANO-916）。
 
 | ジョブ | 最短〜中央値〜最長 |
 |---|---|

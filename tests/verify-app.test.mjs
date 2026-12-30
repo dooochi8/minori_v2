@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { DRIVE_SECONDS } from "../scripts/drive-shards.mjs";
+import { DRIVE_SECONDS, REMEASURE_RUNS } from "../scripts/drive-shards.mjs";
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
   AUTH_RATE_LIMIT_RESET,
@@ -986,14 +986,20 @@ test("--evidence の result.json が JSON として読めても結果の形で�
   }
 });
 
-test("durations は --out のファイルに、測ったシナリオの秒を入れた表を書き、測っていないシナリオの秒を残す", async (t) => {
+async function durationsFixture(t, results) {
   const directory = await mkdtemp(path.join(tmpdir(), "verify-app-durations-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const evidence = path.join(directory, "evidence");
-  await mkdir(path.join(evidence, "run-1"), { recursive: true });
-  await writeFile(path.join(evidence, "run-1/result.json"), '{"scenario":"ai-mail-order","status":"passed","durationMs":321000,"retakeOf":null,"steps":[]}');
-  const out = path.join(directory, "table.json");
+  for (const [index, result] of results.entries()) {
+    await mkdir(path.join(evidence, `run-${index}`), { recursive: true });
+    await writeFile(path.join(evidence, `run-${index}/result.json`), JSON.stringify({ status: "passed", durationMs: 321_000, retakeOf: null, steps: [], ...result }));
+  }
   const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "durations", "--evidence", evidence, ...args], { encoding: "utf8" });
+  return { cli, out: path.join(directory, "table.json") };
+}
+
+test("durations は --out のファイルに、測り直したシナリオの秒を入れた表を書き、測っていないシナリオの秒を残す", async (t) => {
+  const { cli, out } = await durationsFixture(t, Array.from({ length: REMEASURE_RUNS }, () => ({ scenario: "ai-mail-order" })));
   const written = cli("--out", out);
   assert.equal(written.status, 0, written.stderr);
   assert.equal(written.stdout, "");

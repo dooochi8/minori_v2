@@ -276,11 +276,15 @@ test("API tests は Node の test-shard で分け、shard の失敗を隠さな�
   assert.match(root["test:api:shard"], /^pnpm typegen && tsc -b && pnpm --filter @minori\/api test:shard$/u);
 });
 
+function driveShardIndexes(drive) {
+  const strategy = /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[([\d, ]+)\]\n/mu.exec(drive);
+  assert.ok(strategy, "drive は fail-fast を切った shard の matrix を持ち、1つの組の失敗でほかの組を止めない");
+  return strategy[1].split(",").map((value) => Number(value.trim()));
+}
+
 test("Drive scenarios は合成モードのシナリオを shard に分けて版を固定した Chromium で回し、秘密情報を使わない", async () => {
   const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  const strategy = /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[([\d, ]+)\]\n/mu.exec(drive);
-  assert.ok(strategy, "drive は fail-fast を切った shard の matrix を持ち、片方の失敗でもう片方を止めない");
-  const indexes = strategy[1].split(",").map((value) => Number(value.trim()));
+  const indexes = driveShardIndexes(drive);
   assert.ok(indexes.length >= 2, "drive は2つ以上に分ける");
   assert.deepEqual(indexes, indexes.map((_, index) => index + 1), "shard は 1 から順に抜けなく並べる");
   const total = "${{ strategy.job-total }}";
@@ -301,7 +305,7 @@ const SUITE_OVERHEAD_SECONDS = 30;
 
 test("Drive scenarios は、いちばん遅い実行機に当たっても、どの組も step の上限に収まる見積もりになる", async () => {
   const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  const total = /^ {8}shard: \[([\d, ]+)\]\n/mu.exec(drive)[1].split(",").length;
+  const total = driveShardIndexes(drive).length;
   const limit = Number(stepBlock(drive, "Drive scenarios").fields["timeout-minutes"]) * 60;
   const slowest = partitionScenarios(await listScenarioNames(), total).map((shard) => Math.ceil(shard.seconds * SLOWEST_RUNNER_RATIO) + SUITE_OVERHEAD_SECONDS);
   assert.ok(Math.max(...slowest) <= limit, `遅い実行機での見積もり ${slowest.join("・")} 秒が、step の上限 ${limit} 秒を超える。長いシナリオを短くするか、本人の OK を取って組を増やす`);

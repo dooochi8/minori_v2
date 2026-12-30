@@ -36,11 +36,22 @@ export function partitionScenarios(names, total, seconds = DRIVE_SECONDS) {
   return shards.map((shard) => ({ names: shard.names.sort(), seconds: shard.seconds }));
 }
 
+export const REMEASURE_RUNS = 3;
+
 export function updatedDurations(names, results, seconds = DRIVE_SECONDS) {
-  const measured = new Map(results
-    .filter((result) => result.status === "passed" && result.retakeOf === null && !result.axe && Number.isInteger(result.durationMs))
-    .map((result) => [result.scenario, Math.max(1, Math.round(result.durationMs / 1000))]));
-  return Object.fromEntries([...names].sort()
-    .filter((name) => measured.has(name) || seconds[name] !== undefined)
-    .map((name) => [name, measured.get(name) ?? seconds[name]]));
+  const measured = Map.groupBy(
+    results.filter((result) => result.status === "passed" && result.retakeOf === null && !result.axe && Number.isInteger(result.durationMs)),
+    (result) => result.scenario,
+  );
+  const updated = (name) => {
+    const runs = (measured.get(name) ?? []).map((result) => result.durationMs / 1000);
+    if (runs.length === 0 || (seconds[name] !== undefined && runs.length < REMEASURE_RUNS)) return seconds[name];
+    return Math.max(1, Math.round(median(runs)));
+  };
+  return Object.fromEntries([...names].sort().map((name) => [name, updated(name)]).filter(([, value]) => value !== undefined));
+}
+
+export function requireListed(names, seconds) {
+  const unlisted = names.filter((name) => seconds[name] === undefined);
+  if (unlisted.length > 0) throw new Error(`所要時間の表にないシナリオ: ${unlisted.join("、")}。撮り直しと --axe を除いて、成功した実行が1回要る`);
 }

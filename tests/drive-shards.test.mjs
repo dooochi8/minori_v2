@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DRIVE_SECONDS, estimateSeconds, parseShard, partitionScenarios, updatedDurations } from "../scripts/drive-shards.mjs";
+import { DRIVE_SECONDS, REMEASURE_RUNS, estimateSeconds, parseShard, partitionScenarios, requireListed, updatedDurations } from "../scripts/drive-shards.mjs";
 import { listScenarioNames } from "../scripts/verify-app.mjs";
 
 test("--shard は「番号/総数」だけを受け付け、省略なら分けない", () => {
@@ -42,7 +42,7 @@ test("実際のシナリオは、どの総数で分けても漏れも重なり�
 
 test("所要時間の表は今あるシナリオをすべて持ち、今あるものだけを持ち、秒は正の整数", async () => {
   const names = new Set(await listScenarioNames());
-  assert.deepEqual([...names].filter((name) => DRIVE_SECONDS[name] === undefined), [], "表にないシナリオがある。回した run で node scripts/verify-app.mjs durations --run-id <run> --out scripts/drive-durations.json を実行して足す");
+  assert.doesNotThrow(() => requireListed([...names], DRIVE_SECONDS), "シナリオを回した run で node scripts/verify-app.mjs durations --run-id <run> --out scripts/drive-durations.json を実行して足す");
   for (const [name, seconds] of Object.entries(DRIVE_SECONDS)) {
     assert.ok(names.has(name), `${name} はもうないシナリオ。scripts/drive-durations.json から消す`);
     assert.ok(Number.isInteger(seconds) && seconds > 0, `${name}: ${seconds}`);
@@ -53,16 +53,30 @@ test("組の数がシナリオより多いと、余った組は空になる", ()
   assert.deepEqual(partitionScenarios(["a"], 3, { a: 1 }), [{ names: ["a"], seconds: 1 }, { names: [], seconds: 0 }, { names: [], seconds: 0 }]);
 });
 
-test("表の更新は、成功した判定の実行の秒で置き換え、撮り直し・失敗・--axe 付き・消えたシナリオを使わない", () => {
-  const result = (scenario, durationMs, extra = {}) => ({ scenario, durationMs, status: "passed", retakeOf: null, ...extra });
+const measured = (scenario, durationMs, extra = {}) => ({ scenario, durationMs, status: "passed", retakeOf: null, ...extra });
+
+test("表の更新は、表にないシナリオを成功した判定の実行の秒で足し、撮り直し・失敗・--axe 付き・消えたシナリオを使わない", () => {
   const results = [
-    result("a", 12_400),
-    result("b", 90_000, { status: "failed" }),
-    result("c", 70_000, { retakeOf: "x" }),
-    result("gone", 5_000),
-    result("d", 200),
-    result("e", null),
-    result("f", 80_000, { axe: { version: "4.14.1" } }),
+    measured("a", 12_400),
+    measured("b", 90_000, { status: "failed" }),
+    measured("c", 70_000, { retakeOf: "x" }),
+    measured("gone", 5_000),
+    measured("d", 200),
+    measured("e", null),
+    measured("f", 80_000, { axe: { version: "4.14.1" } }),
   ];
-  assert.deepEqual(updatedDurations(["a", "b", "c", "d", "e", "f", "new"], results, { a: 5, b: 6, c: 7, e: 9, f: 4, gone: 3 }), { a: 12, b: 6, c: 7, d: 1, e: 9, f: 4 });
+  assert.deepEqual(updatedDurations(["a", "b", "c", "d", "e", "f", "new"], results, { e: 9, gone: 3 }), { a: 12, d: 1, e: 9 });
+});
+
+test("表にあるシナリオの秒は、決めた回数以上測ったときだけ中央値で置き換え、速い1回の値を混ぜない", () => {
+  const runs = [30_000, 9_000, 12_000, 10_000].map((durationMs) => measured("a", durationMs));
+  const updatedFrom = (count) => updatedDurations(["a"], runs.slice(0, count), { a: 50 });
+  assert.deepEqual(updatedFrom(REMEASURE_RUNS - 1), { a: 50 });
+  assert.deepEqual(updatedFrom(REMEASURE_RUNS), { a: 12 });
+  assert.deepEqual(updatedFrom(REMEASURE_RUNS + 1), { a: 11 });
+});
+
+test("表に足せなかったシナリオが残れば、名前と要る実行を出して止まる", () => {
+  assert.throws(() => requireListed(["a", "new", "other"], { a: 1 }), /所要時間の表にないシナリオ: new、other。撮り直しと --axe を除いて、成功した実行が1回要る/u);
+  requireListed(["a"], { a: 1 });
 });
