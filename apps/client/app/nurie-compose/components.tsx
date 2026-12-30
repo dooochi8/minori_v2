@@ -43,7 +43,7 @@ export function NurieComposeForm({
   const [theme, setTheme] = useState("");
   const [targetAge, setTargetAge] = useState("");
   const [check, setCheck] = useState(createNurieCheckState);
-  const { inputError, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: NURIE_FIELD_IDS,
     firstField: "theme",
     back: () => setCheck((current) => reduceNurieCheck(current, { type: "back" })),
@@ -91,40 +91,32 @@ export function NurieComposeForm({
               <span className="compose-badge">下書き</span>
             </div>
 
-            <ComposeField id={NURIE_FIELD_IDS.theme} error={inputError}>
+            <ComposeField {...inputField("theme")} label="テーマ" requirement="必須" hint="描くものの名前だけを書きます。">
               {(control) => (
-                <>
-                  <span>テーマ <small>必須</small></span>
-                  <em>描くものの名前だけを書きます。</em>
-                  <textarea
-                    {...control}
-                    value={theme}
-                    onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
-                    placeholder="例：ぞう"
-                    disabled={generation.busy}
-                    required
-                    spellCheck="false"
-                  />
-                </>
+                <textarea
+                  {...control}
+                  value={theme}
+                  onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
+                  placeholder="例：ぞう"
+                  disabled={generation.busy}
+                  required
+                  spellCheck="false"
+                />
               )}
             </ComposeField>
 
-            <ComposeField id={NURIE_FIELD_IDS.target_age} error={inputError}>
+            <ComposeField {...inputField("target_age")} label="対象年齢" requirement="必須" hint="線の太さと細かさはこの年齢に合わせます。">
               {(control) => (
-                <>
-                  <span>対象年齢 <small>必須</small></span>
-                  <em>線の太さと細かさはこの年齢に合わせます。</em>
-                  <select
-                    {...control}
-                    value={targetAge}
-                    onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
-                    disabled={generation.busy}
-                    required
-                  >
-                    <option value="">選んでください</option>
-                    {NURIE_AGES.map((age) => <option key={age} value={age}>{age}</option>)}
-                  </select>
-                </>
+                <select
+                  {...control}
+                  value={targetAge}
+                  onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
+                  disabled={generation.busy}
+                  required
+                >
+                  <option value="">選んでください</option>
+                  {NURIE_AGES.map((age) => <option key={age} value={age}>{age}</option>)}
+                </select>
               )}
             </ComposeField>
 

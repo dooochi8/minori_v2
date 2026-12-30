@@ -60,7 +60,7 @@ export function YourokuComposeForm({
   const [discardAcknowledged, setDiscardAcknowledged] = useState(false);
   const [discardFailed, setDiscardFailed] = useState(false);
   const [check, setCheck] = useState<YourokuCheckState>(createTextInputCheck);
-  const { inputError, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: YOUROKU_FIELD_IDS,
     firstField: "grade",
     back: () => setCheck((current) => reduceYourokuCheck(current, { type: "back" })),
@@ -194,59 +194,47 @@ export function YourokuComposeForm({
             <span className="compose-badge">下書き</span>
           </div>
 
-          <ComposeField id={YOUROKU_FIELD_IDS.grade} error={inputError}>
+          <ComposeField {...inputField("grade")} label="学年" requirement="必須" hint="年少以前、年少、年中、年長から選びます。">
             {(control) => (
-              <>
-                <span>学年 <small>必須</small></span>
-                <em>年少以前、年少、年中、年長から選びます。</em>
-                <select
-                  {...control}
-                  value={grade}
-                  disabled={generation.busy}
-                  onChange={(event) => editInput(() => setGrade(event.currentTarget.value))}
-                  required
-                >
-                  <option value="">学年を選ぶ</option>
-                  {YOUROKU_GRADES.map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </>
+              <select
+                {...control}
+                value={grade}
+                disabled={generation.busy}
+                onChange={(event) => editInput(() => setGrade(event.currentTarget.value))}
+                required
+              >
+                <option value="">学年を選ぶ</option>
+                {YOUROKU_GRADES.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
             )}
           </ComposeField>
 
-          <ComposeField id={YOUROKU_FIELD_IDS.episode} error={inputError}>
+          <ComposeField {...inputField("episode")} label="今年のエピソード" requirement="必須" hint="見た事実だけを書きます。足りないときは、あとで不足として残します。">
             {(control) => (
-              <>
-                <span>今年のエピソード <small>必須</small></span>
-                <em>見た事実だけを書きます。足りないときは、あとで不足として残します。</em>
-                <textarea
-                  {...control}
-                  value={episode}
-                  disabled={generation.busy}
-                  onChange={(event) => editInput(() => setEpisode(event.currentTarget.value))}
-                  placeholder="例：積み木で長い道を作り、隣の友達に通してよいと声をかけた。"
-                  required
-                  spellCheck="false"
-                />
-              </>
+              <textarea
+                {...control}
+                value={episode}
+                disabled={generation.busy}
+                onChange={(event) => editInput(() => setEpisode(event.currentTarget.value))}
+                placeholder="例：積み木で長い道を作り、隣の友達に通してよいと声をかけた。"
+                required
+                spellCheck="false"
+              />
             )}
           </ComposeField>
 
-          <ComposeField id={YOUROKU_FIELD_IDS.prior_record} error={inputError}>
+          <ComposeField {...inputField("prior_record")} label="前年度記録" requirement="任意" hint="空欄のときは、昨年との違いを作りません。">
             {(control) => (
-              <>
-                <span>前年度記録 <small>任意</small></span>
-                <em>空欄のときは、昨年との違いを作りません。</em>
-                <textarea
-                  {...control}
-                  value={priorRecord}
-                  disabled={generation.busy}
-                  onChange={(event) => editInput(() => setPriorRecord(event.currentTarget.value))}
-                  placeholder="例：去年は積み木を一人で積んで崩していた。"
-                  spellCheck="false"
-                />
-              </>
+              <textarea
+                {...control}
+                value={priorRecord}
+                disabled={generation.busy}
+                onChange={(event) => editInput(() => setPriorRecord(event.currentTarget.value))}
+                placeholder="例：去年は積み木を一人で積んで崩していた。"
+                spellCheck="false"
+              />
             )}
           </ComposeField>
 

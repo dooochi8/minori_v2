@@ -1,4 +1,5 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["geki", "seisaku", "youroku", "nurie", "mail", "illust", "kotoba"];
@@ -28,23 +29,24 @@ function focused(page) {
   });
 }
 
-function errorPlacement(page, { screen, id }) {
+async function errorPlacement(page, { screen, id }) {
+  await settleMotion(page);
   return page.evaluate(({ screen, id }) => {
     const card = document.querySelector(`section[aria-labelledby="${screen}-input-title"]`);
     const control = document.getElementById(id);
     const messages = [...card.querySelectorAll('[role="alert"]')];
     const box = control.getBoundingClientRect();
-    const messageBox = messages[0].getBoundingClientRect();
+    const messageBox = messages[0]?.getBoundingClientRect() ?? null;
     const navigation = document.querySelector(".bottom-navigation")?.getBoundingClientRect();
     const visibleBottom = navigation !== undefined && navigation.height > 0 ? navigation.top : innerHeight;
     return {
       messages: messages.length,
-      gap: Math.round(messageBox.top - box.bottom),
+      gap: messageBox === null ? null : Math.round(messageBox.top - box.bottom),
       controlTop: Math.round(box.top),
-      messageBottom: Math.round(messageBox.bottom),
+      messageBottom: messageBox === null ? null : Math.round(messageBox.bottom),
       visibleBottom: Math.round(visibleBottom),
       invalid: [...card.querySelectorAll('[aria-invalid="true"]')].map((element) => element.id),
-      described: (control.getAttribute("aria-describedby") ?? "").split(" ").includes(messages[0].id) && messages[0].id !== "",
+      described: messages[0]?.id ? (control.getAttribute("aria-describedby") ?? "").split(" ").includes(messages[0].id) : false,
     };
   }, { screen, id });
 }
@@ -52,8 +54,8 @@ function errorPlacement(page, { screen, id }) {
 const MESSAGE_GAP_MAX = 16;
 
 function placementProblems(placed, id) {
+  if (placed.messages !== 1) return [`入力のカードの誤りの文が${placed.messages}つある`];
   return [
-    ...(placed.messages === 1 ? [] : [`誤りの文が${placed.messages}つある`]),
     ...(placed.gap >= 0 && placed.gap <= MESSAGE_GAP_MAX ? [] : [`欄の下端から文までが ${placed.gap}px（0〜${MESSAGE_GAP_MAX}px のはず）`]),
     ...(placed.controlTop >= 0 && placed.messageBottom <= placed.visibleBottom ? [] : [`欄（上端 ${placed.controlTop}px）と文（下端 ${placed.messageBottom}px）が、見える範囲（0〜${placed.visibleBottom}px）に同時に入っていない`]),
     ...(placed.invalid.length === 1 && placed.invalid[0] === id ? [] : [`aria-invalid が付いた欄が [${placed.invalid.join(", ")}]`]),
@@ -65,6 +67,49 @@ async function pressButton(scope, name) {
   const button = scope.getByRole("button", { name, exact: true });
   await button.focus();
   await button.press("Enter");
+}
+
+const LAYOUTS = [
+  { width: 320, height: 640 },
+  { width: 320, height: 640, stretched: 400 },
+  { width: 768, height: 1024 },
+  { width: 1280, height: 800 },
+];
+
+function requiredFields(page, screen) {
+  return page.locator(`section[aria-labelledby="${screen}-input-title"] [required]`).evaluateAll((elements) => elements.map((element) => ({ id: element.id, tag: element.tagName })));
+}
+
+function fieldHeights(page, screen) {
+  return page.locator(`section[aria-labelledby="${screen}-input-title"] [data-compose-field] :is(input, select, textarea)`)
+    .evaluateAll((elements) => Object.fromEntries(elements.map((element) => [element.id, Math.round(element.getBoundingClientRect().height)])));
+}
+
+function empty(control, tag) {
+  return tag === "SELECT" ? control.selectOption("") : control.fill("");
+}
+
+async function layoutProblems(page, { screen }, { width, height, stretched = null }) {
+  const problems = [];
+  const where = `${screen}（${width}×${height}${stretched === null ? "" : `、欄の高さ ${stretched}px`}）`;
+  await page.setViewportSize({ width, height });
+  const fields = (await requiredFields(page, screen)).filter(({ tag }) => stretched === null || tag === "TEXTAREA");
+  for (const { id, tag } of fields) {
+    await FILLS[screen](page);
+    const control = page.locator(`#${id}`);
+    await empty(control, tag);
+    if (stretched !== null) await control.evaluate((element, size) => { element.style.height = `${size}px`; }, stretched);
+    await settleMotion(page);
+    const before = await fieldHeights(page, screen);
+    await pressButton(page, "確認へ進む");
+    await page.locator(`#${id}-error`).waitFor();
+    problems.push(...placementProblems(await errorPlacement(page, { screen, id }), id).map((problem) => `${where}: 空の #${id}：${problem}`));
+    const after = await fieldHeights(page, screen);
+    const resized = Object.keys(before).filter((name) => before[name] !== after[name]).map((name) => `#${name} ${before[name]}→${after[name]}px`);
+    if (resized.length > 0) problems.push(`${where}: #${id} の文が出ると欄の高さが変わる: ${resized.join("、")}`);
+    await control.evaluate((element) => { element.style.height = ""; });
+  }
+  return { fields: fields.length, problems };
 }
 
 export default async function aiComposeCheckFocus({ page, step, login, signedInHome, account, options, expect }) {
@@ -135,6 +180,19 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
       : await page.locator("#youroku-unpublished-title").count() === 1 ? "youroku-unpublished-title" : "youroku-generate-title";
     check(onConfirmed.id === expectedConfirmed, `${target.screen}: 確認して続けると次の段の見出し #${expectedConfirmed}にフォーカスが移るはず（今は ${JSON.stringify(onConfirmed)}）`);
     await step(`${target.screen} › 「確認して続ける」→ フォーカスは「${onConfirmed.text}」（#${onConfirmed.id || onConfirmed.tag}）`, { screen: target.screen });
+  }
+
+  for (const target of SCREENS) {
+    await page.goto(target.path);
+    await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
+    let tried = 0;
+    for (const layout of LAYOUTS) {
+      const { fields, problems } = await layoutProblems(page, target, layout);
+      tried += fields;
+      wrong.push(...problems);
+    }
+    check(tried > 0, `${target.screen}: 必須の欄が見つからない`);
+    await step(`${target.screen} › 必須の欄を1つずつ空にして「確認へ進む」（幅 320・768・1280 と、幅 320 で欄を 400px に伸ばしたとき、のべ ${tried} 回）→ 欄と文が同時に見え、ほかの欄の高さは変わらない`, { screen: target.screen });
   }
   expect(wrong.length === 0, `フォーカスの移り先か誤りの文の置き場所が違う:\n${wrong.join("\n")}`);
 }

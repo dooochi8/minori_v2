@@ -5,9 +5,9 @@ export interface ComposeCheckError<Field extends string> {
   readonly message: string;
 }
 
-export interface PlacedComposeError {
-  readonly fieldId: string;
-  readonly fieldRejected: boolean;
+export interface PlacedComposeError<Field extends string> {
+  readonly field: ComposeScreenField<Field>;
+  readonly rejected: boolean;
   readonly message: string;
 }
 
@@ -21,10 +21,10 @@ export function placeComposeError<Field extends string>(
     readonly fieldIds: Readonly<Record<ComposeScreenField<Field>, string>>;
     readonly firstField: ComposeScreenField<Field>;
   },
-): PlacedComposeError {
+): PlacedComposeError<Field> {
   return isScreenField(fieldIds, field)
-    ? { fieldId: fieldIds[field], fieldRejected: true, message }
-    : { fieldId: fieldIds[firstField], fieldRejected: false, message };
+    ? { field, rejected: true, message }
+    : { field: firstField, rejected: false, message };
 }
 
 export type ComposeCheckState<Field extends string, Confirmed extends object = object> =

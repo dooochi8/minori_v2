@@ -202,17 +202,13 @@ export function staticTexts(source, tag) {
   return texts;
 }
 
-const COMPOSE_FIELD_TAG = "ComposeField";
-const composeFieldBody = /^\s*\{\(control\) => \(([\s\S]*)\)\s*$/u;
+const composeFieldAttributes = ["label", "requirement", "hint"];
 
 export function composeFieldTexts(source) {
-  return [...source.matchAll(new RegExp(`<${COMPOSE_FIELD_TAG}(?=[\\s>])`, "gu"))].flatMap((match) => {
-    const openEnd = openingTagEnd(source, match.index + COMPOSE_FIELD_TAG.length + 1);
-    const bodyEnd = expressionEnd(source, source.indexOf("{", openEnd));
-    const body = openEnd < 0 || bodyEnd < 0 ? null : composeFieldBody.exec(source.slice(openEnd + 1, bodyEnd));
-    if (!body) throw new Error(`${COMPOSE_FIELD_TAG} の中身は {(control) => (…)} の形で書く: ${source.slice(match.index, match.index + 80)}`);
-    const text = elementText(`${body[1]}</label>`, "label", 0);
-    return text ? [text] : [];
+  return [...source.matchAll(/<ComposeField(?=\s)/gu)].flatMap((match) => {
+    const tag = source.slice(match.index, openingTagEnd(source, match.index + 1));
+    const text = composeFieldAttributes.map((name) => new RegExp(`\\s${name}="([^"]+)"`, "u").exec(tag)?.[1]).filter(Boolean).join(" ");
+    return /\slabel="/u.test(tag) ? [text] : [];
   });
 }
 

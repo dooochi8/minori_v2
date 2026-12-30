@@ -230,8 +230,16 @@ class Element extends NodeBase {
     if (this.ownerDocument !== null) this.ownerDocument.activeElement = this;
   }
 
+  get id() {
+    return this.getAttribute("id") ?? "";
+  }
+
+  set id(value) {
+    this.setAttribute("id", value);
+  }
+
   scrollIntoView(options) {
-    if (this.ownerDocument !== null) this.ownerDocument.lastScrollIntoView = { element: this, options };
+    if (this.ownerDocument !== null) (this.ownerDocument.scrolledIntoView ??= []).push({ element: this, options });
   }
 
   remove() {

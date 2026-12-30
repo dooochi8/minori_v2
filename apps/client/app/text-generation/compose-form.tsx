@@ -1,10 +1,10 @@
 import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 import { useMemo, useState } from "react";
 
-import type { ComposeCheckState, ComposeScreenField, PlacedComposeError } from "../compose-check";
+import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeCopyStatus } from "../compose-copy-status";
-import { ComposeField } from "../compose-field";
+import { ComposeField, type ComposeFieldBinding } from "../compose-field";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { CopyLabel } from "../copy-label.js";
@@ -48,11 +48,10 @@ import { useTextRunLeaveGuard } from "./leave-guard";
 import { TextRequestRejectionRegion } from "./request-rejection";
 import { textRunAllowsGeneration } from "./run-view";
 
-function InputField({ input, id, value, error, disabled, onEdit }: {
+function InputField({ input, binding, value, disabled, onEdit }: {
   readonly input: TextComposeInput;
-  readonly id: string;
+  readonly binding: ComposeFieldBinding;
   readonly value: string;
-  readonly error: PlacedComposeError | null;
   readonly disabled: boolean;
   readonly onEdit: (value: string) => void;
 }) {
@@ -64,31 +63,24 @@ function InputField({ input, id, value, error, disabled, onEdit }: {
     spellCheck: "false",
   } as const;
   return (
-    <ComposeField id={id} error={error}>
-      {(control) => (
-        <>
-          <span>{input.label} <small>{input.required ? "必須" : "任意"}</small></span>
-          {input.hint === undefined ? null : <em>{input.hint}</em>}
-          {input.multiline
-            ? <textarea {...control} {...shared} onChange={(event) => onEdit(event.currentTarget.value)} />
-            : <input {...control} {...shared} type="text" onChange={(event) => onEdit(event.currentTarget.value)} />}
-        </>
-      )}
+    <ComposeField {...binding} label={input.label} requirement={input.required ? "必須" : "任意"} hint={input.hint}>
+      {(control) => (input.multiline
+        ? <textarea {...control} {...shared} onChange={(event) => onEdit(event.currentTarget.value)} />
+        : <input {...control} {...shared} type="text" onChange={(event) => onEdit(event.currentTarget.value)} />)}
     </ComposeField>
   );
 }
 
-function InputRows<Name extends string>({ inputs, ids, values, error, disabled, onEdit }: {
+function InputRows<Name extends string>({ inputs, inputField, values, disabled, onEdit }: {
   readonly inputs: TextComposeInputs<Name>;
-  readonly ids: Readonly<Record<Name, string>>;
+  readonly inputField: (name: Name) => ComposeFieldBinding;
   readonly values: TextComposeValues<Name>;
-  readonly error: PlacedComposeError | null;
   readonly disabled: boolean;
   readonly onEdit: (name: Name, value: string) => void;
 }) {
   return textInputRows(inputs).map((row) => {
     const fields = row.map((name) => (
-      <InputField key={name} input={inputs[name]} id={ids[name]} value={values[name]} error={error} disabled={disabled} onEdit={(value) => onEdit(name, value)} />
+      <InputField key={name} input={inputs[name]} binding={inputField(name)} value={values[name]} disabled={disabled} onEdit={(value) => onEdit(name, value)} />
     ));
     return row.length === 1 ? fields : <div className="compose-options" key={row.join(" ")}>{fields}</div>;
   });
@@ -188,7 +180,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   const heldForRun = handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId;
   const inputsDisabled = generation.busy;
   const draftDisabled = generation.busy || submission.pending;
-  const { inputError, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: inputIds,
     firstField: textInputNames(inputs)[0],
     back: () => advanceCheck({ type: "back" }),
@@ -292,9 +284,8 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
         >
           <InputRows
             inputs={inputs}
-            ids={inputIds}
+            inputField={inputField}
             values={values}
-            error={inputError}
             disabled={inputsDisabled}
             onEdit={(name, value) => {
               setValues((current) => ({ ...current, [name]: value }));

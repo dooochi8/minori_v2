@@ -54,7 +54,7 @@ export function IllustComposeForm({
   const needsRunCheck = !generation.busy && generation.action === null && generation.state.kind !== "idle";
   const generationGuide = imageGenerationGuide("illust", imageGenerationSituation({ busy: generation.busy, runCheck: needsRunCheck, availability: generation.availability, canRegenerate }));
 
-  const { inputError, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: ILLUST_FIELD_IDS,
     firstField: "content",
     back: () => setCheck((current) => reduceIllustCheck(current, { type: "back" })),
@@ -93,41 +93,33 @@ export function IllustComposeForm({
               <span className="compose-badge">下書き</span>
             </div>
 
-            <ComposeField id={ILLUST_FIELD_IDS.content} error={inputError} noteId="illust-privacy-note">
+            <ComposeField {...inputField("content")} label="内容" requirement="必須" hint="描く場面だけを書きます。" noteId="illust-privacy-note">
               {(control) => (
-                <>
-                  <span>内容 <small>必須</small></span>
-                  <em>描く場面だけを書きます。</em>
-                  <textarea
-                    {...control}
-                    value={content}
-                    onChange={(event) => editInput(() => setContent(event.currentTarget.value))}
-                    placeholder="例：園庭の大きな木"
-                    disabled={generation.busy}
-                    maxLength={ILLUST_TEXT_MAX_LENGTH * 2}
-                    required
-                    spellCheck="false"
-                  />
-                </>
+                <textarea
+                  {...control}
+                  value={content}
+                  onChange={(event) => editInput(() => setContent(event.currentTarget.value))}
+                  placeholder="例：園庭の大きな木"
+                  disabled={generation.busy}
+                  maxLength={ILLUST_TEXT_MAX_LENGTH * 2}
+                  required
+                  spellCheck="false"
+                />
               )}
             </ComposeField>
 
-            <ComposeField id={ILLUST_FIELD_IDS.style} error={inputError} noteId="illust-privacy-note">
+            <ComposeField {...inputField("style")} label="画風" requirement="必須" hint="色や線の雰囲気だけを書きます。" noteId="illust-privacy-note">
               {(control) => (
-                <>
-                  <span>画風 <small>必須</small></span>
-                  <em>色や線の雰囲気だけを書きます。</em>
-                  <textarea
-                    {...control}
-                    value={style}
-                    onChange={(event) => editInput(() => setStyle(event.currentTarget.value))}
-                    placeholder="例：やわらかい水彩"
-                    disabled={generation.busy}
-                    maxLength={ILLUST_TEXT_MAX_LENGTH * 2}
-                    required
-                    spellCheck="false"
-                  />
-                </>
+                <textarea
+                  {...control}
+                  value={style}
+                  onChange={(event) => editInput(() => setStyle(event.currentTarget.value))}
+                  placeholder="例：やわらかい水彩"
+                  disabled={generation.busy}
+                  maxLength={ILLUST_TEXT_MAX_LENGTH * 2}
+                  required
+                  spellCheck="false"
+                />
               )}
             </ComposeField>
 

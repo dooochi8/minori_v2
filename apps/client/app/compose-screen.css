@@ -135,7 +135,11 @@
   min-width: 0;
   display: grid;
   grid-template: 1fr auto / minmax(0, 1fr);
-  scroll-margin-block: 1rem calc(1rem + var(--bottom-navigation-size, 0rem) + var(--bottom-navigation-gap, 0rem) * 2 + env(safe-area-inset-bottom, 0px));
+}
+
+.compose-field-frame,
+.compose-field-frame > .form-message {
+  scroll-margin-block: 1rem calc(1rem + var(--bottom-navigation-clearance, 0px));
 }
 
 .compose-field {
@@ -208,6 +212,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1rem;
+}
+
+.compose-options > .compose-field-frame {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
 }
 
 .compose-privacy,

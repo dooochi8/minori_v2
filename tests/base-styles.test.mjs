@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { cssRules, declarations } from "./helpers/css-rules.mjs";
 
@@ -36,4 +36,11 @@ test("日時は等幅の数字で、段落・項目・説明は最後の行が�
   for (const selector of ["p", "li", "dd"]) {
     assert.equal(valueOf(ruleFor(baseRules, selector, "text-wrap"), "text-wrap"), "pretty", selector);
   }
+});
+
+test("下のタブバーが隠す高さは --bottom-navigation-clearance で読み、計算の部品を styles.css の外で使わない", () => {
+  const app = new URL("../apps/client/app/", import.meta.url);
+  const files = globSync("**/*.css", { cwd: app });
+  assert.ok(files.includes("compose-screen.css"), "CSS を探せていない");
+  assert.deepEqual(files.filter((path) => path !== "styles.css" && /--bottom-navigation-(?:size|gap)\b/u.test(source(path))), []);
 });
