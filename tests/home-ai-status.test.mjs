@@ -132,8 +132,13 @@ const UNNAMED_STOP_TITLE = "止める額で作れないAppがあります";
 const UNNAMED_STOP_BODY = /^園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えるため、作れないAppがあります。止める額は、利用状況の画面で変えられます。/u;
 
 test("画像のAppがまだ生成できない園でも、止める額に達したことを園長に知らせる", () => {
-  for (const stopLineBelowOneImage of [false, true]) {
-    const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", stoppedFeatureIds: [], stopLineBelowOneImage } }));
+  const reachedStops = [
+    { stoppedFeatureIds: [], stopLineBelowOneImage: false },
+    { stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage: false },
+    { stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage: true },
+  ];
+  for (const stop of reachedStops) {
+    const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", ...stop } }));
     assert.equal(notice.title, UNNAMED_STOP_TITLE);
     assert.match(notice.body, UNNAMED_STOP_BODY);
   }
