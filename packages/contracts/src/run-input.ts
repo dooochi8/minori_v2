@@ -3,6 +3,7 @@ import type { IllustInputWire } from "./illust.js";
 import type { KotobaInputWire } from "./kotoba.js";
 import type { MailInputWire } from "./mail-reply.js";
 import type { NurieInputWire } from "./nurie.js";
+import type { OtayoriInputWire } from "./otayori.js";
 import type { SeisakuInputWire } from "./seisaku.js";
 import type { TextResultSection } from "./text-run.js";
 import type { YourokuInputWire } from "./youroku.js";
@@ -88,6 +89,18 @@ const TYPED_RUN_INPUT_LAYOUTS = {
     ],
     summary: ["situation", "age"],
   },
+  otayori: {
+    fields: [
+      { field: "letter_type", label: "種類" },
+      { field: "message", label: "伝えたいこと" },
+      { field: "audience", label: "宛先" },
+      { field: "season", label: "月や季節" },
+      { field: "date_time", label: "日時" },
+      { field: "place", label: "場所" },
+      { field: "belongings", label: "持ち物" },
+    ],
+    summary: ["message", "letter_type"],
+  },
 } satisfies {
   readonly mail: RunInputLayout<keyof MailInputWire>;
   readonly seisaku: RunInputLayout<keyof SeisakuInputWire>;
@@ -96,6 +109,7 @@ const TYPED_RUN_INPUT_LAYOUTS = {
   readonly youroku: RunInputLayout<keyof YourokuInputWire>;
   readonly geki: RunInputLayout<keyof GekiInputWire>;
   readonly kotoba: RunInputLayout<keyof KotobaInputWire>;
+  readonly otayori: RunInputLayout<keyof OtayoriInputWire>;
 };
 
 const RUN_INPUT_LAYOUTS: ReadonlyMap<string, RunInputLayout<string>> = new Map(Object.entries(TYPED_RUN_INPUT_LAYOUTS));

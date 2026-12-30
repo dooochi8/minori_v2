@@ -199,7 +199,7 @@ class Element extends NodeBase {
   }
 
   cloneNode(deep = false) {
-    const copy = new Element(this.localName, this.ownerDocument);
+    const copy = new this.constructor(this.localName, this.ownerDocument);
     for (const [name, value] of this.attributes) copy.setAttribute(name, value);
     if (deep) for (const child of this.childNodes) copy.appendChild(child.nodeType === 1 ? child.cloneNode(true) : new child.constructor(child.nodeValue, this.ownerDocument));
     return copy;
@@ -222,10 +222,6 @@ class Element extends NodeBase {
     return this.querySelectorAll(selector)[0] ?? null;
   }
 
-  get options() {
-    return findAll(this, (node) => node.tagName === "OPTION");
-  }
-
   focus() {
     if (this.ownerDocument !== null) this.ownerDocument.activeElement = this;
   }
@@ -246,6 +242,52 @@ class Element extends NodeBase {
     this.parentNode?.removeChild(this);
   }
 }
+
+class OptionElement extends Element {
+  #selected = false;
+
+  get selected() {
+    return this.#selected;
+  }
+
+  set selected(selected) {
+    const list = selected ? this.closest("select") : null;
+    for (const option of list?.options ?? []) option.#selected = false;
+    this.#selected = selected;
+  }
+
+  get value() {
+    return this.getAttribute("value") ?? this.textContent;
+  }
+
+  set value(value) {
+    this.setAttribute("value", value);
+  }
+}
+
+class SelectElement extends Element {
+  #cleared = false;
+
+  get options() {
+    return findAll(this, (node) => node.tagName === "OPTION");
+  }
+
+  get value() {
+    const { options } = this;
+    const selected = options.find((option) => option.selected);
+    return (selected ?? (this.#cleared ? undefined : options[0]))?.value ?? "";
+  }
+
+  set value(value) {
+    const { options } = this;
+    for (const option of options) option.selected = false;
+    const chosen = options.find((option) => option.value === String(value));
+    this.#cleared = chosen === undefined;
+    if (chosen !== undefined) chosen.selected = true;
+  }
+}
+
+const ELEMENTS = { option: OptionElement, select: SelectElement };
 
 class Text extends NodeBase {
   constructor(value, ownerDocument) {
@@ -278,7 +320,7 @@ class DocumentNode extends NodeBase {
   }
 
   createElement(tag) {
-    return new Element(tag, this);
+    return new (ELEMENTS[tag] ?? Element)(tag, this);
   }
 
   get title() {

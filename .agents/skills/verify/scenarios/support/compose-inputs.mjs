@@ -23,6 +23,15 @@ export const COMPOSE_FILLS = {
     await page.getByRole("textbox", { name: /^言いたくなった言葉や困っている状況/u }).fill("早く靴をはいて！");
     await page.getByRole("textbox", { name: /^年齢/u }).fill("3歳");
   },
+  otayori: async (page) => {
+    await page.getByRole("combobox", { name: /^種類/u }).selectOption("行事・事務の案内");
+    await page.getByRole("textbox", { name: /^伝えたいこと/u }).fill("秋の遠足でどんぐり拾いをする。雨の日は次の日に延ばす。");
+    await page.locator("#otayori-date-time").fill("10月16日 9時集合");
+    await page.locator("#otayori-place").fill("ひだまり公園");
+    await page.locator("#otayori-belongings").fill("お弁当、水筒");
+    await page.getByRole("combobox", { name: /^宛先/u }).selectOption("園全体");
+    await page.getByRole("textbox", { name: /^月や季節/u }).fill("10月");
+  },
   nurie: async (page) => {
     await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
     await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");

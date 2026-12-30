@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["home", "mail", "seisaku", "youroku", "geki", "nurie", "illust", "kotoba"];
+export const screens = ["home", "mail", "seisaku", "youroku", "geki", "nurie", "illust", "kotoba", "otayori"];
 
 const TITLE = "園のAIの設定が必要です。";
 const SETTINGS_LINK = "AIの設定を開く";

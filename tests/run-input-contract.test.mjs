@@ -28,6 +28,7 @@ test("入力の見出しは App ごとに、同じ App の実行を見分けら�
   );
   assert.equal(runInputSummary("kotoba", { age: "3歳", situation: "早く靴をはいて！" }), "早く靴をはいて！ / 3歳");
   assert.equal(runInputSummary("kotoba", { situation: "早く靴をはいて！" }), "早く靴をはいて！");
+  assert.equal(runInputSummary("otayori", { letter_type: "日々の様子", message: "落ち葉で遊んだ", season: "秋" }), "落ち葉で遊んだ / 日々の様子");
 });
 
 test("入力の見出しは改行を詰め、上限を超えたら末尾を省略記号にする", () => {
@@ -88,6 +89,11 @@ test("入力内容はフォームの順とラベルで並べ、空の任意欄�
   assert.deepEqual(runInputSections("nurie", { theme: "うさぎ", target_age: "3〜4歳" }).map((section) => section.label), ["テーマ", "対象年齢"]);
   assert.deepEqual(runInputSections("illust", { content: "砂場", style: "水彩" }).map((section) => section.label), ["内容", "画風"]);
   assert.deepEqual(runInputSections("kotoba", { age: "3歳", situation: "早く靴をはいて！" }).map((section) => section.label), ["言いたくなった言葉や困っている状況", "年齢"]);
+  assert.deepEqual(
+    runInputSections("otayori", { belongings: "水筒", place: "公園", date_time: "10月16日", season: "秋", audience: "クラス", message: "遠足", letter_type: "行事・事務の案内" }).map((section) => section.label),
+    ["種類", "伝えたいこと", "宛先", "月や季節", "日時", "場所", "持ち物"],
+  );
+  assert.deepEqual(runInputSections("otayori", { letter_type: "日々の様子", message: "落ち葉で遊んだ" }).map((section) => section.label), ["種類", "伝えたいこと"]);
   assert.deepEqual(runInputSections("unlimited", { content: "砂場" }), []);
   assert.deepEqual(runInputSections("mail", "予定を教えてください。"), []);
 });
