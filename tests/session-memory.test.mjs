@@ -3,6 +3,9 @@ import { register } from "node:module";
 import test, { beforeEach } from "node:test";
 import { IDBDatabase, IDBFactory } from "fake-indexeddb";
 
+import { ACCOUNT_DELETION_PENDING_CODE, CONSENT_REQUIRED_CODE } from "../packages/contracts/dist/index.js";
+import { createIndexedDbOfflineDraftStore, createOfflineDraft, OFFLINE_DRAFT_TTL_MS } from "../packages/features/dist/offline/index.js";
+import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -12,7 +15,7 @@ globalThis.indexedDB = new IDBFactory();
 const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { useSession } = await import("../apps/client/dist/types/app/app-shell-hooks.js");
-const { OFFLINE_CLEANUP_ERROR_MESSAGE } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
+const { getSharedOfflineDraftLifecycle, OFFLINE_CLEANUP_ERROR_MESSAGE } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
 const { createSessionMemory, resetSharedSession, SESSION_ACTIVITY_PATH, SESSION_EXPIRED_MESSAGE, sharedSessionMemory } = await import("../apps/client/dist/types/app/app-shell-model.js");
 
 const USER = { id: "user-memory-1", name: "みのり先生", email: "minori@example.com" };
@@ -140,15 +143,24 @@ test("前の利用者で描いた画面は、確かめ直しの途中でも操�
 
 const SIGNED_OUT = { status: "signed_out" };
 const DEPARTURE_MESSAGE = "ログアウトしました。";
+const QUIET_ROUNDS = 20;
 
 async function signedInProbe() {
-  sharedSessionMemory.remember(AUTHENTICATED);
   respondWith(200, { status: "authenticated", user: USER });
   const probe = await mountProbe();
   await settle(probe.seen, `authenticated:${USER.id}`);
-  await act(async () => { await probe.controls.recordActivity(); });
   respondWith(200, SIGNED_OUT);
   return probe;
+}
+
+async function settleQuietly() {
+  let rounds = 0;
+  await waitUntil(() => (rounds += 1) > QUIET_ROUNDS);
+}
+
+async function refreshTo(probe, expected) {
+  await act(async () => { probe.controls.refresh(); });
+  await settle(probe.seen, expected);
 }
 
 const EXPIRY_ORDERS = {
@@ -166,9 +178,7 @@ const EXPIRY_ORDERS = {
 for (const [order, leave] of Object.entries(EXPIRY_ORDERS)) {
   test(`${order}本人のログアウトが成立したら、期限切れでなくログアウトの文を出す`, async () => {
     const { controls, unmount } = await signedInProbe();
-    let left = null;
-    await act(async () => { left = await leave(controls); });
-    assert.equal(left, true, "ログアウトが終わったのに、失敗と伝えた");
+    await act(async () => { await leave(controls); });
     assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
     await unmount();
   });
@@ -185,35 +195,83 @@ test("期限切れに気づいたら、ほかの読み込みが確かめ直し�
   await unmount();
 });
 
-function breakStorage(t) {
-  return t.mock.method(IDBDatabase.prototype, "transaction", () => { throw new Error("storage is broken"); });
-}
-
-test("ログアウトの後片付けに失敗したら、もう一度確かめられて、終わるとログアウトの文を出す", async (t) => {
-  const { controls, seen, unmount } = await signedInProbe();
-  const broken = breakStorage(t);
-  let left = null;
-  await act(async () => { left = await controls.markSignedOut(DEPARTURE_MESSAGE); });
-  assert.equal(left, false, "後片付けが終わっていないのに、ログアウトできたと伝えた");
-  assert.deepEqual(controls.state, { kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-  broken.mock.restore();
+test("ログアウトの後片付けの途中と終わった後は、確かめ直しが失敗する状態でもログアウトの文を出す", async (t) => {
+  const { controls, unmount } = await signedInProbe();
+  respondWith(503, {});
+  const release = await holdDraftStorage(t);
+  await act(async () => {
+    void controls.markSignedOut(DEPARTURE_MESSAGE);
+    controls.refresh();
+  });
+  assert.deepEqual(controls.state, { kind: "restoring" });
   await act(async () => { controls.refresh(); });
-  await settle(seen, "signed_out");
+  await settleQuietly();
+  assert.deepEqual(controls.state, { kind: "restoring" });
+  await release();
+  await waitUntil(() => controls.state.kind !== "restoring");
+  assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
+  await act(async () => { controls.refresh(); });
+  await settleQuietly();
   assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
   await unmount();
 });
 
-test("ログアウトの後にログインが戻っていたら、次に確かめたときは前のログアウトの文を出さない", async (t) => {
-  const { controls, seen, unmount } = await signedInProbe();
-  const broken = breakStorage(t);
+test("ログアウトすると、端末の下書きと利用者の印を消してからログアウトの文を出す", async () => {
+  const { controls, unmount } = await signedInProbe();
+  const store = createIndexedDbOfflineDraftStore({ indexedDB: globalThis.indexedDB });
+  const formContract = { allowedFields: ["topic"] };
+  await store.save(createOfflineDraft({
+    draftId: "left-on-device", userId: USER.id, organizationId: "org-1", text: "端末に残した下書き", formValues: { topic: ["保護者向け"] },
+    submission: { featureId: "letter", clientOperationId: "left-operation", idempotencyKey: "left-idempotency" },
+  }, { nowMs: 1_000, ttlMs: OFFLINE_DRAFT_TTL_MS }, formContract), {
+    nowMs: 1_000, formContract, expectedUpdatedAtMs: null, writeGuard: await store.captureWriteGuard(USER.id),
+  });
+  const saved = () => store.list({ userId: USER.id, organizationId: "org-1" }, { nowMs: 2_000, featureId: "letter", formContract });
+  assert.equal((await saved()).length, 1);
+  assert.equal(await store.getActiveUserId(), USER.id);
   await act(async () => { await controls.markSignedOut(DEPARTURE_MESSAGE); });
-  broken.mock.restore();
-  respondWith(200, { status: "authenticated", user: USER });
-  await act(async () => { controls.refresh(); });
-  await settle(seen, `authenticated:${USER.id}`);
-  respondWith(200, SIGNED_OUT);
-  await act(async () => { controls.refresh(); });
-  await settle(seen, "signed_out");
-  assert.notEqual(controls.state.message, DEPARTURE_MESSAGE);
+  assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
+  assert.deepEqual(await saved(), []);
+  assert.equal(await store.getActiveUserId(), null);
+  store.close();
   await unmount();
 });
+
+async function failToLeave(t, probe) {
+  const captured = await getSharedOfflineDraftLifecycle().captureTicket();
+  assert.equal(captured.ok, true);
+  const broken = t.mock.method(IDBDatabase.prototype, "transaction", () => { throw new Error("storage is broken"); });
+  let left = null;
+  await act(async () => { left = await probe.controls.markSignedOut(DEPARTURE_MESSAGE, captured.ticket); });
+  broken.mock.restore();
+  assert.equal(left, false, "後片付けが終わっていないのに、ログアウトできたと伝えた");
+  assert.deepEqual(probe.controls.state, { kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+}
+
+test("ログアウトの後片付けに失敗したら、もう一度確かめられて、終わるとログアウトの文を出す", async (t) => {
+  const probe = await signedInProbe();
+  await failToLeave(t, probe);
+  await refreshTo(probe, "signed_out");
+  assert.deepEqual(probe.controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
+  await probe.unmount();
+});
+
+const rejection = (code) => ({ code, message: "この操作はできません。", request_id: "still-signed-in" });
+const STILL_SIGNED_IN = {
+  [`authenticated:${USER.id}`]: [200, { status: "authenticated", user: USER }],
+  consent_required: [403, rejection(CONSENT_REQUIRED_CODE)],
+  deletion_pending: [403, rejection(ACCOUNT_DELETION_PENDING_CODE)],
+};
+
+for (const [shown, answer] of Object.entries(STILL_SIGNED_IN)) {
+  test(`後片付けに失敗した後もログインが残っていたら（${shown}）、次のログアウトに前の文を持ち越さない`, async (t) => {
+    const probe = await signedInProbe();
+    await failToLeave(t, probe);
+    respondWith(...answer);
+    await refreshTo(probe, shown);
+    respondWith(200, SIGNED_OUT);
+    await refreshTo(probe, "signed_out");
+    assert.deepEqual(probe.controls.state, { kind: "signed_out" });
+    await probe.unmount();
+  });
+}

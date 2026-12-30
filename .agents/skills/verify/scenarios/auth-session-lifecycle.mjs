@@ -25,6 +25,7 @@ async function waitSignedOut(page) {
 
 async function signOutWhileSettingsLoad(page) {
   const sessionEnded = Promise.withResolvers();
+  const screenLeft = Promise.withResolvers();
   const loads = [];
   await page.route(CONSENTS_ROUTE, async (route) => {
     await sessionEnded.promise;
@@ -34,14 +35,25 @@ async function signOutWhileSettingsLoad(page) {
   });
   await page.route(SIGN_OUT_ROUTE, async (route) => {
     const answer = await route.fetch();
-    sessionEnded.resolve(answer.status());
-    await waitSignedOut(page);
+    sessionEnded.resolve();
+    await screenLeft.promise;
     await route.fulfill({ response: answer });
   });
   await page.goto("/settings");
-  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/sign-out");
-  await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
-  const signOutStatus = (await answered).status();
+  const leave = async () => {
+    try {
+      await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
+      await waitSignedOut(page);
+    } finally {
+      sessionEnded.resolve();
+      screenLeft.resolve();
+    }
+  };
+  const [answered] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/sign-out"),
+    leave(),
+  ]);
+  const signOutStatus = answered.status();
   await page.unroute(SIGN_OUT_ROUTE);
   await page.unroute(CONSENTS_ROUTE);
   return { signOutStatus, loads };

@@ -28,6 +28,7 @@ import { webStorage } from "./platform/web-storage.js";
 import { apiFetch } from "./platform/api-fetch.js";
 
 const DEPARTING_SCREENS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "restoring", "signed_out"]);
+const SIGNED_IN_ANSWERS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "consent_required", "deletion_pending"]);
 
 function sessionAtMount() {
   const recalled = sharedSessionMemory.recall();
@@ -53,12 +54,12 @@ export function useSession() {
   const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
   const currentUserIdRef = useRef<string | null>(atMount.userId);
 
-  const showSignedOut = useCallback((message?: string) => {
+  const showSignedOut = useCallback(() => {
     currentUserIdRef.current = null;
     activityTrackerRef.current = null;
     resetSharedSession();
-    const shown = departureMessageRef.current ?? message;
-    setState(shown === undefined ? { kind: "signed_out" } : { kind: "signed_out", message: shown });
+    const message = departureMessageRef.current;
+    setState(message === null ? { kind: "signed_out" } : { kind: "signed_out", message });
   }, [setState]);
 
   const presentCleanup = useCallback((
@@ -75,7 +76,6 @@ export function useSession() {
   }, [setState, showSignedOut]);
 
   const applySignedOut = useCallback(async (
-    message: string,
     attempt: number,
     ticketInput?: OfflineDraftLifecycleTicket,
   ): Promise<boolean> => {
@@ -91,8 +91,8 @@ export function useSession() {
       ticket,
     );
     if (!attemptGuardRef.current.isCurrent(attempt)) return false;
-    if (presentCleanup(cleanup) || !cleanupSucceeded(cleanup)) return shownKindRef.current === "signed_out";
-    showSignedOut(message);
+    if (presentCleanup(cleanup) || !cleanupSucceeded(cleanup)) return false;
+    showSignedOut();
     return true;
   }, [presentCleanup, showSignedOut]);
 
@@ -109,6 +109,7 @@ export function useSession() {
       if (presentCleanup(captured) || !ticketSucceeded(captured)) return;
       const nextState = await restoreSession(apiFetch, controller.signal);
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
+      if (SIGNED_IN_ANSWERS.has(nextState.kind)) departureMessageRef.current = null;
       if (nextState.kind === "authenticated") {
         const activation = await lifecycleRef.current.activate(
           nextState.session.user.id,
@@ -116,7 +117,6 @@ export function useSession() {
         );
         if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
         if (presentCleanup(activation) || !cleanupSucceeded(activation)) return;
-        departureMessageRef.current = null;
         currentUserIdRef.current = nextState.session.user.id;
         activityTrackerRef.current = getSharedSessionActivityTracker(
           nextState.session.user.id,
@@ -126,7 +126,7 @@ export function useSession() {
         return;
       }
       if (nextState.kind === "signed_out") {
-        await applySignedOut(nextState.message ?? "", attempt, captured.ticket);
+        await applySignedOut(attempt, captured.ticket);
         return;
       }
       setState(nextState);
@@ -145,36 +145,30 @@ export function useSession() {
   }, [applySignedOut, presentCleanup, setState]);
 
   const refresh = useCallback(() => {
-    if (departureMessageRef.current !== null && DEPARTING_SCREENS.has(shownKindRef.current)) return;
+    if (departureMessageRef.current !== null && DEPARTING_SCREENS.has(shownKindRef.current)) {
+      if (shownKindRef.current === "authenticated") setState({ kind: "restoring" });
+      return;
+    }
     setState({ kind: "restoring" });
     restore();
   }, [restore, setState]);
-
-  const leave = useCallback((
-    message: string,
-    ticket?: OfflineDraftLifecycleTicket,
-  ) => {
-    const attempt = attemptGuardRef.current.begin();
-    activityGuardRef.current.invalidate();
-    controllerRef.current?.abort();
-    activityTrackerRef.current = null;
-    resetSharedSession();
-    return applySignedOut(message, attempt, ticket);
-  }, [applySignedOut]);
 
   const markSignedOut = useCallback((
     message: string,
     ticket?: OfflineDraftLifecycleTicket,
   ) => {
     departureMessageRef.current = message;
-    return leave(message, ticket);
-  }, [leave]);
+    const attempt = attemptGuardRef.current.begin();
+    activityGuardRef.current.invalidate();
+    controllerRef.current?.abort();
+    activityTrackerRef.current = null;
+    resetSharedSession();
+    return applySignedOut(attempt, ticket);
+  }, [applySignedOut]);
 
   const markSessionExpired = useCallback((ticket?: OfflineDraftLifecycleTicket) => {
-    if (departureMessageRef.current !== null) return;
-    departureMessageRef.current = SESSION_EXPIRED_MESSAGE;
-    void leave(SESSION_EXPIRED_MESSAGE, ticket);
-  }, [leave]);
+    if (departureMessageRef.current === null) void markSignedOut(SESSION_EXPIRED_MESSAGE, ticket);
+  }, [markSignedOut]);
 
   const recordActivity = useCallback(async (): Promise<SessionActivityResult> => {
     const tracker = activityTrackerRef.current;

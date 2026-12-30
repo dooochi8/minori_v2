@@ -1,7 +1,6 @@
 import { CONSENT_DOCUMENT_KINDS, CONSENT_DOCUMENTS, type ConsentRecord } from "@minori/contracts";
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import { SESSION_EXPIRED_MESSAGE } from "../app-shell-model";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
@@ -134,7 +133,7 @@ export function ConsentSettingsCard({
 }: {
   userId: string;
   onSignedOut: MarkSignedOut;
-  onSessionExpired: () => void;
+  onSessionExpired: (ticket?: OfflineDraftLifecycleTicket) => void;
 }) {
   const [state, setState] = useState<SettingsState>({ kind: "loading" });
   const [withdraw, setWithdraw] = useState<WithdrawState>({ kind: "idle" });
@@ -168,10 +167,11 @@ export function ConsentSettingsCard({
         setWithdraw({ kind: "failed" });
         return;
       }
-      const cleared = await onSignedOut(
-        result === "withdrawn" ? CONSENT_WITHDRAWN_MESSAGE : SESSION_EXPIRED_MESSAGE,
-        captured.ticket,
-      );
+      if (result === "signed_out") {
+        onSessionExpired(captured.ticket);
+        return;
+      }
+      const cleared = await onSignedOut(CONSENT_WITHDRAWN_MESSAGE, captured.ticket);
       if (!cleared) setWithdraw({ kind: "failed" });
     } catch {
       setWithdraw({ kind: "failed" });

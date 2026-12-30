@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigationType, type LinkProps } from "react-rout
 
 import {
   GARDEN_NOTICE_COPY,
+  SESSION_EXPIRED_MESSAGE,
   type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
@@ -304,10 +305,7 @@ export function SignOutButton({
       const response = await postAuth("sign-out", {});
       if (!response.ok) {
         if (response.status === 401) {
-          const cleared = await onSignedOut(
-            "ログインの有効期限が切れました。ログインし直してください。",
-            ticketResult.ticket,
-          );
+          const cleared = await onSignedOut(SESSION_EXPIRED_MESSAGE, ticketResult.ticket);
           if (!cleared) setState("error");
           return;
         }

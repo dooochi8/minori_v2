@@ -111,6 +111,7 @@ export default function Settings() {
           key={`deletion:${session.state.session.user.id}`}
           userId={session.state.session.user.id}
           onSignedOut={session.markSignedOut}
+          onSessionExpired={session.markSessionExpired}
           signOut={<SignOutButton onSignedOut={session.markSignedOut} />}
         />
       </div>
