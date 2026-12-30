@@ -156,6 +156,9 @@
   "scripts/check_pstack.py": {
     "exempt": "Python の CLI で scripts/cli-input.mjs を使えない。pstack の取り込みの検査で、--root の欠落は Python の例外で終了コード 1 になる"
   },
+  "scripts/ci-reuse.mjs": {
+    "none": "引数を取らず、入力は環境変数（GITHUB_SHA、cache の有無など）と、gh で取った件数の記録（共通の読み取りで読む）"
+  },
   "scripts/ci-result.mjs": {
     "none": "引数を取らず、入力は環境変数（CI_NEEDS の JSON、CI_EVENT、PR_NUMBER など）と、gh で取った件数の記録（共通の読み取りで読む）"
   },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEISAKU_FIXTURES, SEISAKU_TEXT_MAX_LENGTH } from "../packages/contracts/dist/index.js";
 import { seisakuCompose } from "../apps/client/dist/types/app/seisaku-compose/definition.js";
-import { blankTextDraft, editTextDraft, oversizedTextField, textComposeRunView, textInputError, textInputNames, textInputRows } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
+import { applyTextDraftEdits, blankTextDraft, blankTextInputs, editTextDraft, oversizedTextField, textComposeRunView, textDraftEdits, textInputError, textInputNames, textInputRows } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 import { reconcileTextDraftHandoff, reduceTextDraftHandoff, textHandoffPlansPush, textHandoffSeed } from "../apps/client/dist/types/app/text-generation/draft-handoff.js";
 import { textRunAccessDenied } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { textRunNavigationDiscardsInput } from "../apps/client/dist/types/app/text-generation/navigation.js";
@@ -10,6 +10,7 @@ import { textRunNavigationDiscardsInput } from "../apps/client/dist/types/app/te
 const reconcileAt = (handoff, { state, ...selection }) => reconcileTextDraftHandoff(handoff, selection, state);
 const seisakuRunView = (state) => textComposeRunView(seisakuCompose, state);
 const original = SEISAKU_FIXTURES[0].draft;
+const allOf = (draft) => draft === null ? null : { draft, fields: Object.keys(draft) };
 function run(overrides = {}) {
   return { runId: "run-1", organizationId: "garden-1", userId: "user-1", featureId: "seisaku", status: "succeeded", settlementStatus: "settled", outcome: { kind: "completed", code: null }, result: { reference: "artifact-1", content: JSON.stringify(original) }, artifactIds: [], ...overrides };
 }
@@ -74,6 +75,16 @@ test("生成前編集の4096 codepoint上限を検査し、空欄や改行を切
   assert.equal(value.steps, " \n手順\n ");
 });
 
+test("引き継ぐのは直した項目だけで、消した項目も空のまま引き継ぎ、直していない項目は新しい結果にする", () => {
+  const regenerated = Object.fromEntries(Object.keys(original).map((field) => [field, `新しい${field}`]));
+  const edits = textDraftEdits("seisaku", { ...original, title: "直した題", arrangement: "" }, original);
+  assert.deepEqual(edits.fields, ["title", "arrangement"]);
+  assert.deepEqual(applyTextDraftEdits(regenerated, edits), { ...regenerated, title: "直した題", arrangement: "" });
+  assert.equal(textDraftEdits("seisaku", { ...original }, original), null);
+  const manual = textDraftEdits("seisaku", editTextDraft(blankTextDraft("seisaku"), "steps", " \n手で直した手順\n "), blankTextDraft("seisaku"));
+  assert.deepEqual(applyTextDraftEdits(regenerated, manual), { ...regenerated, steps: " \n手で直した手順\n " });
+});
+
 test("履歴のRun・園変更を検出し、無関係な表示パラメータ変更を除く", async () => {
   const discards = textRunNavigationDiscardsInput;
   const a = { pathname: "/ai/seisaku", search: "?runId=a&organizationId=garden-1" };
@@ -92,18 +103,18 @@ test("受付直後の9値はGET取得失敗で失わず、同じactivationの結
   const attempt = Symbol("send");
   const value = { ...original, title: "  手動題  ", steps: "手順\n\n  ", arrangement: "" };
   const receipt = { target: { client, runId: "run-1", activation: Symbol("run") }, parentRunId: null };
-  let handoff = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
+  let handoff = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(value) });
   handoff = reduceTextDraftHandoff(handoff, { type: "accepted", attempt, receipt });
   assert.equal(reduceTextDraftHandoff(handoff, { type: "finished", attempt, result: { kind: "accepted", receipt } }), handoff, "late Promise does not roll back accepted values");
   const editorTarget = { client, artifactId: "artifact-1", activation: Symbol("editor") };
   const failed = { kind: "observation_failed", target: receipt.target, reason: "unavailable" };
   assert.equal(seisakuRunView(failed).kind, "observation_failed");
-  assert.equal(textHandoffSeed(handoff, failed, editorTarget), undefined);
+  assert.equal(textHandoffSeed(handoff, failed, editorTarget, original), undefined);
   const ready = { kind: "ready", target: receipt.target, run: run() };
-  assert.deepEqual(textHandoffSeed(handoff, ready, editorTarget), { target: editorTarget, value });
-  assert.equal(textHandoffSeed(handoff, { ...ready, target: { ...receipt.target, activation: Symbol("A-to-B-to-A") } }, editorTarget), undefined);
-  assert.equal(textHandoffSeed(handoff, ready, { ...editorTarget, artifactId: "artifact-other" }), undefined);
-  assert.equal(textHandoffSeed(handoff, { kind: "error", reason: "invalid" }, editorTarget), undefined);
+  assert.deepEqual(textHandoffSeed(handoff, ready, editorTarget, original), { target: editorTarget, value });
+  assert.equal(textHandoffSeed(handoff, { ...ready, target: { ...receipt.target, activation: Symbol("A-to-B-to-A") } }, editorTarget, original), undefined);
+  assert.equal(textHandoffSeed(handoff, ready, { ...editorTarget, artifactId: "artifact-other" }, original), undefined);
+  assert.equal(textHandoffSeed(handoff, { kind: "error", reason: "invalid" }, editorTarget, original), undefined);
 });
 
 test("拒否された次試行と破棄後の遅延完了は受付済み本文を復活・置換しない", () => {
@@ -111,8 +122,8 @@ test("拒否された次試行と破棄後の遅延完了は受付済み本文�
   const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
   const first = Symbol("first"), second = Symbol("second");
   const receipt = { target: { client, runId: "run-1", activation: Symbol("run") }, parentRunId: null };
-  const accepted = reduceTextDraftHandoff(reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt: first, source, value: original }), { type: "accepted", attempt: first, receipt });
-  const submitting = reduceTextDraftHandoff(accepted, { type: "begin", attempt: second, source, value: { ...original, title: "次" } });
+  const accepted = reduceTextDraftHandoff(reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt: first, source, edits: allOf(original) }), { type: "accepted", attempt: first, receipt });
+  const submitting = reduceTextDraftHandoff(accepted, { type: "begin", attempt: second, source, edits: allOf({ ...original, title: "次" }) });
   assert.equal(reduceTextDraftHandoff(submitting, { type: "finished", attempt: first, result: { kind: "rejected", reason: "storage_unavailable" } }), submitting);
   assert.equal(reduceTextDraftHandoff(submitting, { type: "finished", attempt: second, result: { kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" } }), accepted, "quota/storage rejection keeps prior receipt");
   const discarded = reduceTextDraftHandoff(submitting, { type: "reset" });
@@ -125,7 +136,7 @@ test("handoffの照合は送信元を離れたら破棄し、結果への到達�
   const attempt = Symbol("send");
   const receipt = { target: { client, runId: "child", activation: Symbol("run") }, parentRunId: "parent" };
   const atSource = { client, runId: "parent", pathname: "/ai/seisaku", state: { kind: "ready", target: { client, runId: "parent" } } };
-  const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, value: original });
+  const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(original) });
   assert.equal(reconcileAt(pending, atSource), pending);
   for (const moved of [{ ...atSource, runId: "other" }, { ...atSource, pathname: "/runs" }, { ...atSource, client: {} }])
     assert.deepEqual(reconcileAt(pending, moved), { kind: "idle" });
@@ -175,15 +186,15 @@ test("初回と再生成のunknownを同じattempt・9欄snapshotで再確認し
     const source = { client, runId, pathname: "/ai/seisaku", search: runId === null ? "" : "?runId=parent-run" };
     const value = { ...original, title: " ", steps: "\n手動\n ", arrangement: "" };
     const expected = { ...value };
-    let state = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
+    let state = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(value) });
     value.steps = "送信後に変えた元object";
     for (let retry = 0; retry < 2; retry++) {
       state = reduceTextDraftHandoff(state, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
       assert.equal(state.kind, "pending");
       assert.equal(state.activity, "unknown");
       assert.equal(state.attempt, attempt);
-      assert.deepEqual(state.value, expected);
-      assert.equal(reduceTextDraftHandoff(state, { type: "begin", attempt: Symbol("double-click"), source, value: original }), state);
+      assert.deepEqual(state.edits.draft, expected);
+      assert.equal(reduceTextDraftHandoff(state, { type: "begin", attempt: Symbol("double-click"), source, edits: allOf(original) }), state);
       state = reduceTextDraftHandoff(state, { type: "confirm", attempt });
       assert.equal(state.activity, "confirming");
       assert.equal(reduceTextDraftHandoff(state, { type: "confirm", attempt }), state);
@@ -192,13 +203,13 @@ test("初回と再生成のunknownを同じattempt・9欄snapshotで再確認し
     state = reduceTextDraftHandoff(state, { type: "accepted", attempt, receipt });
     assert.equal(state.kind, "accepted");
     assert.equal(state.attempt, attempt);
-    assert.deepEqual(state.value, expected);
+    assert.deepEqual(state.edits.draft, expected);
     assert.equal(reduceTextDraftHandoff(state, { type: "finished", attempt, result: { kind: "accepted", receipt } }), state);
     assert.equal(reduceTextDraftHandoff(state, { type: "accepted", attempt, receipt }), state);
     const target = { client, artifactId: "artifact-1", activation: Symbol("editor") };
     const ready = { kind: "ready", target: receipt.target, run: run({ runId: "accepted" }) };
-    assert.deepEqual(textHandoffSeed(state, ready, target), { target, value: expected });
-    assert.equal(textHandoffSeed(state, ready, { ...target, client: { scope: client.scope } }), undefined);
+    assert.deepEqual(textHandoffSeed(state, ready, target, original), { target, value: expected });
+    assert.equal(textHandoffSeed(state, ready, { ...target, client: { scope: client.scope } }, original), undefined);
   }
   assert.deepEqual(original, SEISAKU_FIXTURES[0].draft);
 });
@@ -207,7 +218,7 @@ test("受付不明の再確認で確定拒否・storage閉鎖・旧応答を区�
   const client = { scope: { organizationId: "garden-1" } };
   const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
   const attempt = Symbol("pending");
-  const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, value: original });
+  const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(original) });
   const unknown = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
   const confirming = reduceTextDraftHandoff(unknown, { type: "confirm", attempt });
   assert.equal(reduceTextDraftHandoff(confirming, { type: "finished", attempt, result: { kind: "rejected", reason: "busy" } }).activity, "unknown");
@@ -215,8 +226,8 @@ test("受付不明の再確認で確定拒否・storage閉鎖・旧応答を区�
   assert.equal(blocked.kind, "pending");
   assert.equal(blocked.activity, "blocked");
   assert.equal(reduceTextDraftHandoff(confirming, { type: "finished", attempt, result: { kind: "suspended_rejected", cause: "feature_suspended", retry: "storage_blocked" } }).activity, "blocked", "止めた App の拒否でも、送信情報を消せないときは再送を止める");
-  assert.deepEqual(blocked.value, original);
-  assert.equal(reduceTextDraftHandoff(blocked, { type: "begin", attempt: Symbol(), source, value: null }), blocked);
+  assert.deepEqual(blocked.edits.draft, original);
+  assert.equal(reduceTextDraftHandoff(blocked, { type: "begin", attempt: Symbol(), source, edits: null }), blocked);
   for (const result of [{ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }, { kind: "rejected", reason: "storage_unavailable" }]) {
     assert.deepEqual(reduceTextDraftHandoff(confirming, { type: "finished", attempt, result }), { kind: "idle" });
   }
@@ -234,11 +245,11 @@ test("生成の依頼が受付されなかったときは、送信情報を消�
   const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
   for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
     const attempt = Symbol(reason);
-    const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, value: original });
+    const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(original) });
     assert.deepEqual(reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "request_rejected", reason, retry: "explicit" } }), { kind: "idle" }, reason);
     const blocked = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "request_rejected", reason, retry: "storage_blocked" } });
     assert.equal(blocked.activity, "blocked", reason);
-    assert.deepEqual(blocked.value, original, reason);
+    assert.deepEqual(blocked.edits.draft, original, reason);
   }
 });
 
@@ -247,9 +258,9 @@ test("手動未編集nullと9欄すべて空文字を受付不明中も区別す
   const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
   for (const value of [null, blankTextDraft("seisaku")]) {
     const attempt = Symbol();
-    const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
+    const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(value) });
     const unknown = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
-    assert.deepEqual(unknown.value, value);
+    assert.deepEqual(unknown.edits, allOf(value));
   }
 });
 
@@ -263,5 +274,5 @@ test("入力の並びは書いた順で、前の項目の隣に置く指定が�
 });
 
 test("項目を名指ししない入力の誤りは、どの欄のものとも言わずに案内する", () => {
-  assert.deepEqual(textInputError({ ...seisakuCompose, toRequest: () => ({ kind: "rejected", field: "request" }) }, {}), { field: "request", message: "入力内容を確認してください。" });
+  assert.deepEqual(textInputError({ ...seisakuCompose, toRequest: () => ({ kind: "rejected", field: "request" }) }, blankTextInputs(seisakuCompose.inputs)), { field: "request", message: "入力内容を確認してください。" });
 });

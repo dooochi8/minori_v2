@@ -24,27 +24,48 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 
 ## CI
 
-`.github/workflows/ci.yml` は、PR の毎回の push（Draft 中を含む）と main への push で、全部のジョブを動かす。Draft やラベルでジョブを省く仕組みは持たない（HIRANO-676）。ランナーは `ubuntu-latest` だけを使う。2026-12-13 にリポジトリを公開にした。公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料。大きいランナー（larger runners）は有料なので使わない。
+`.github/workflows/ci.yml` は、PR の毎回の push（Draft 中を含む）で、全部のジョブを動かす。Draft やラベルでジョブを省く仕組みは持たない（HIRANO-676）。main への push でも全部のジョブを動かすが、同じ内容を PR の CI で試し終えているときだけ、その結果を使い回す（下の「main での使い回し」、HIRANO-920）。ランナーは `ubuntu-latest` だけを使う。2026-12-13 にリポジトリを公開にした。公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料。大きいランナー（larger runners）は有料なので使わない。
 
 | ジョブ | 内容 |
 |---|---|
+| Reuse the pull request result | main への push でだけ動き、PR の CI の結果を使い回せるかを決める（`scripts/ci-reuse.mjs`） |
 | Lint, typecheck, root tests, and build | lint・境界・ハーネス・型・Root tests・build。途中の検査が落ちても残りの検査の結果を出す |
-| API tests (1〜3/3) | API の試験を3分割で回す |
+| API tests (N/M) | API の試験をファイル単位で M 組に分けて回す |
 | DB tests | DB の試験 |
 | Drive scenarios (N/M) | 合成モードの全シナリオを、所要時間が均等になる M 組に分けて Chromium で回す |
 | Browser matrix (WebKit and Android Chrome) | リリースマトリクスの3行（iPhone・iPad の WebKit、Pixel の Chromium）で `platform-main-flow` を回し、証跡を artifact `browser-matrix-evidence`（14日）に残す（[release-matrix.md](release-matrix.md)） |
 | Changed branches are tested | 上の root・API・drive の記録を合わせ、変更した分岐の 90% 以上に試験が届いているかを見る（[verification.md](verification.md#変更した分岐の試験)）。3つのジョブが終わってから始まる。判定が働くのは PR だけで、main への push では比べる差分がないので、記録がそろっていれば通る |
-| CI result | ほかの全ジョブの成功を求める。マージの判定に使う唯一のチェック（`scripts/ci-result.mjs`） |
+| CI result | ほかの全ジョブの成功（main で使い回したときは、全部が skip であること）を求める。マージの判定に使う唯一のチェック（`scripts/ci-result.mjs`） |
 
-- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。ほかのジョブが1つでも成功以外（失敗・取り消し・skip など）なら `CI result` は失敗する。
+- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。PR では、main 専用の Reuse the pull request result のほかに、1つでも成功以外（失敗・取り消し・skip など）のジョブがあれば `CI result` は失敗する。main で使い回したときは、試験のジョブが全部 skip になっていることと、使い回す件数が下限を下回らないことを求める。
 - 同じ PR に新しい push があると、進行中の古い実行は取り消される。main でも同じで、続けてマージすると先のコミットの実行は取り消される。取り消された実行の `CI result` は失敗（または取り消し）として古いコミットに残るが、判定に使うのは最新のコミットの結果だけ。
 - `CI result` は `if: always()` で必ず動かす。skip した `CI result` は必須チェックで合格として扱われるため、取り消しのときに skip になる条件（`!cancelled()` など）を付けない。
 - Drive scenarios が Chromium のために入れる OS のパッケージ（主にフォント、約 22 MB）は、Playwright の版とランナーのイメージの版ごとに `actions/cache` へ残す。apt のミラーが 100 kB/s 前後まで遅くなる回があり、導入だけで最大 284 秒かかったため（HIRANO-833）。apt を通すのは、同じ版の cache が main にも自分の PR にもない実行と、cache からの導入に失敗した実行。取った直後に残すので、後のシナリオが落ちても次の実行は cache を使える。
 - DB tests は、何本目まで migration を当てたかごとに D1 の状態を1回だけ作り、各試験に写して使う。当てるのは本物の `wrangler d1 migrations apply`。migration を試験ごとに先頭から当てる書き方に戻すと、所要が「試験の数 × migration の数」で伸びる（HIRANO-833）。
 - `paths-ignore` と文書だけの変更の判定は使わない。`CI result` そのものが作られないと必須チェックが Pending のまま残るうえ、`.md` を読む検査も外れるため。
 - 競合のある PR では workflow が始まらず、`CI result` は Pending のまま残る。競合を解消して push すると動く。
-- 判定は PR 側の `scripts/ci-result.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。`CI result` の `needs` が全ジョブを含むことと、ジョブやステップを省く条件が増えていないことは `tests/ci-workflow.test.mjs` が確かめる。
+- 判定は PR 側の `scripts/ci-result.mjs` と `.github/workflows/ci.yml` で、main で使い回すかは `scripts/ci-reuse.mjs` で決まる。この3つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。`CI result` の `needs` が全ジョブを含むことと、ジョブやステップを省く条件が増えていないことは `tests/ci-workflow.test.mjs` が、ジョブの結果のどの組み合わせで通るかは `tests/ci-result.test.mjs` の総当たりが確かめる。
 - main には ruleset「main protection」がある（2026-12-13 JST に `GET rulesets/29399906` で確認）。PR が必須で、必須チェックは `CI result`、force push と削除は禁止。最新の main への追従は必須にしていない（strict でない）ので、マージ後の組み合わせは main への push の実行で確かめる。自動マージは有効（同日 `GET repos/dooochi8/minori_v2` の `allow_auto_merge`）。設定の変更は人間が決める。
+
+### main での使い回し
+
+squash マージのコミットは、PR の CI が試したマージコミットと、親（マージ前の main）も中身（Git の tree）も同じになることが多い。直近70件のマージで確かめると62件が同じで、main の CI は中央値13.3分をかけて同じ検査をくり返していた（2026-12-30、HIRANO-920）。
+
+- 使い回す条件：次の全部がそろったとき。1つでも欠けるか、GitHub の情報を読めないときは、これまでどおり全部のジョブを動かす。理由は Reuse the pull request result のログに出る。
+  - そのコミットが、題名の末尾の番号の PR をマージしたコミットである。
+  - その PR の最後のコミットに、24時間以内に始まった成功の CI があり、artifact `test-counts` の親と tree が、main のコミットと一致する。
+  - `pnpm-lock.yaml` が変わっていない（変わったときは、依存の cache を main に残すために動かす）。
+  - CI の判定を決める3つのファイル（`ci.yml`・`ci-result.mjs`・`ci-reuse.mjs`）が変わっていない（変わったときは、main でだけ通る経路を試すために動かす）。
+  - 変わったファイルが300件未満である（それ以上は、GitHub が一覧を全部は返さない）。
+  - ブラウザ用の OS パッケージの cache が main に2つともある（ないときは、残すために動かす）。
+  - その実行が1回目である。
+- 24時間で切る理由：内容が同じでも、ランナーのイメージや日付で結果が変わりうるため。古い結果に頼る長さを1日に抑える。
+- PR の番号を題名から読む理由：コミットから PR を引く API が、マージの直後に PR を返すかを確かめていないため。
+- main の履歴でだけ結果が変わる検査は、PR の時点で落ちる形にする（例：phase0 の基点のコミットは `origin/main` の履歴にあることを求める）。
+- 使い回したときも、件数を下限と比べ、main の `test-counts` を残す。
+- 引き換え：同じ内容をもう一度試さなくなるので、たまに落ちる試験を main で見つける機会は減る。
+- 全部を試し直したいとき：main の CI の実行を開き、Re-run all jobs を押す。2回目からは使い回さない（CI result だけが落ちたときの Re-run failed jobs は、1回目の判定のまま CI result をやり直す）。
+- Reuse the pull request result のステップが落ちたときは、使い回さずに全部のジョブを動かす。ジョブごと時間切れになったときは、`CI result` が通っても実行全体は失敗と表示され、件数の下限にも使われないので、Re-run all jobs でやり直す。
 
 ## レビュー
 

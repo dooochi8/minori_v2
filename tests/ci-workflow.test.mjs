@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { COUNTS_ARTIFACT, COUNTS_FILE } from "../scripts/ci-result.mjs";
+import { FULL_RUN_FILES } from "../scripts/ci-reuse.mjs";
+import { GUARD_FILES } from "../scripts/fuzz-release.mjs";
 import { RETAKE_BUDGET_MS } from "../scripts/drive-recording.mjs";
 import { partitionScenarios } from "../scripts/drive-shards.mjs";
 import { listScenarioNames, runsDirectory } from "../scripts/verify-app.mjs";
@@ -25,10 +27,46 @@ test("CI は PR の毎回の push と main への push で始まる", () => {
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive・ブラウザ表の cache にない OS パッケージの保存と、drive・ブラウザ表の証跡の保存と CI result の always と、件数の記録を main の push に限る条件だけ", () => {
-  const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
+const UNLESS_REUSED = "${{ !cancelled() && !needs.reuse.outputs.reused }}";
+const JOB_GATES = {
+  reuse: { needs: null, condition: "${{ github.event_name == 'push' }}" },
+  "changed-branches": { needs: "[check, test-api, drive]", condition: "${{ !cancelled() && needs.check.result == 'success' && needs.test-api.result == 'success' && needs.drive.result == 'success' }}" },
+};
+
+test("ジョブを省くのは、main で PR の CI の結果を使い回すときだけ", () => {
+  for (const { name, body } of jobBlocks(workflow).filter((job) => job.name !== "result")) {
+    const gate = { needs: /^ {4}needs: (.+)$/mu.exec(body)?.[1] ?? null, condition: /^ {4}if: (.+)$/mu.exec(body)?.[1] ?? null };
+    assert.deepEqual(gate, JOB_GATES[name] ?? { needs: "reuse", condition: UNLESS_REUSED }, name);
+  }
+});
+
+test("ステップを条件で省くのは、check が install の失敗後を止める条件と、drive・ブラウザ表の cache にない OS パッケージの保存と、drive・ブラウザ表の証跡の保存だけ", () => {
+  const conditions = [...workflow.matchAll(/^ {6,}(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
   const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()", "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()", "always()", "${{ success() && github.event_name == 'push' }}"]);
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()", "${{ steps.os-packages.outputs.cache-hit != 'true' }}", "always()"]);
+});
+
+test("reuse は読み取りの権限だけで、PR の CI の記録と、main に残した2つの OS パッケージの cache を調べる", () => {
+  const reuse = jobBlocks(workflow).find(({ name }) => name === "reuse").body;
+  assert.match(reuse, /^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}pull-requests: read\n {4}outputs:\n {6}reused: \$\{\{ steps\.decide\.outputs\.reused \}\}\n {4}steps:\n/mu);
+  const steps = [...reuse.matchAll(/^ {6}- name: (.+)$/gmu)].map(([, name]) => name);
+  for (const name of steps) assert.equal(stepBlock(reuse, name).fields["continue-on-error"], "true", `${name} が落ちても、使い回さずに全部のジョブを動かす`);
+  const decide = stepBlock(reuse, "Look for the same tree in the pull request CI");
+  assert.equal(decide.fields.run, "node scripts/ci-reuse.mjs");
+  assert.deepEqual(decide.fields.env, {
+    CHROMIUM_PACKAGES_CACHED: "${{ steps.chromium-packages.outputs.cache-hit }}",
+    WEBKIT_PACKAGES_CACHED: "${{ steps.webkit-packages.outputs.cache-hit }}",
+    GH_TOKEN: "${{ github.token }}",
+  });
+  for (const [label, id, jobName] of [["Chromium", "chromium-packages", "drive"], ["WebKit and Chromium", "webkit-packages", "browser-matrix"]]) {
+    const lookup = stepBlock(reuse, `Look up OS packages for ${label}`).fields;
+    const restored = stepBlock(jobBlocks(workflow).find(({ name }) => name === jobName).body, `Restore OS packages for ${label}`).fields;
+    assert.equal(lookup.id, id);
+    assert.equal(lookup.uses, restored.uses);
+    assert.deepEqual(lookup.with, { ...restored.with, "lookup-only": "true" }, "使う側と同じ key を調べる");
+  }
+  const environments = [...workflow.matchAll(/echo "environment=(.+)" >> "\$GITHUB_OUTPUT"/gu)].map(([, value]) => value);
+  assert.deepEqual(environments, Array.from({ length: 3 }, () => "${PLAYWRIGHT_VERSION}-${ImageOS:?}-${ImageVersion:?}"), "3つのジョブが同じ形の key を作る");
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -50,7 +88,8 @@ test("CI runs every required gate", () => {
     assert.ok(workflow.includes(`run: ${command}\n`), command);
   }
 
-  assert.doesNotMatch(workflow, /continue-on-error:/u);
+  const { body: reuse } = jobBlocks(workflow).find(({ name }) => name === "reuse");
+  assert.doesNotMatch(workflow.replace(reuse, ""), /continue-on-error:/u, "失敗を見逃してよいのは、落ちたら全部のジョブを動かす reuse だけ");
 });
 
 test("CI uses read-only permissions and does not expose or upload secrets", () => {
@@ -91,8 +130,20 @@ test("root と DB は件数を job output で CI result へ渡し、CI result �
   });
   const upload = stepBlock(result, "Upload test counts");
   assert.ok(judge.index < upload.index, "判定が通ったあとにだけ記録を上げる");
-  assert.equal(upload.fields.if, "${{ success() && github.event_name == 'push' }}", "判定が通った main への push だけ記録を上げる");
-  assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "90" });
+  assert.equal(upload.fields.if, undefined, "判定が通れば、PR でも main でも記録を上げる");
+  assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "${{ github.event_name == 'push' && 90 || 1 }}" });
+});
+
+test("CI の判定を決めるファイルは、判定を変える PR の決まりと、検査を弱めていないかの確認と、使い回さない一覧に載っている", async () => {
+  const judging = jobBlocks(workflow).filter(({ name }) => ["reuse", "result"].includes(name)).flatMap(({ body }) => [...body.matchAll(/^ {8}run: node (scripts\/\S+\.mjs)$/gmu)].map(([, script]) => script));
+  assert.deepEqual(judging, ["scripts/ci-reuse.mjs", "scripts/ci-result.mjs"]);
+  const rule = (await readFile(new URL("../docs/github.md", import.meta.url), "utf8")).split("\n").find((line) => line.startsWith("- 判定は PR 側の"));
+  assert.ok(rule, "docs/github.md に「- 判定は PR 側の」で始まる行がない");
+  for (const file of [".github/workflows/ci.yml", ...judging]) {
+    assert.ok(rule.includes(`\`${file}\``), `docs/github.md の判定の行に ${file} がない`);
+    assert.ok(GUARD_FILES.includes(file), `scripts/fuzz-release.mjs の GUARD_FILES に ${file} がない`);
+    assert.ok(Object.hasOwn(FULL_RUN_FILES, file), `scripts/ci-reuse.mjs の FULL_RUN_FILES に ${file} がない`);
+  }
 });
 
 function stepBlock(job, name) {
@@ -188,7 +239,6 @@ test("root・API・drive の試験は網羅率を記録し、試験のあとで�
 test("変更した分岐の判定は、3つの suite の記録がそろってから main の履歴と比べて行う", () => {
   const job = jobBlocks(workflow).find(({ name }) => name === "changed-branches").body;
   const downloaded = stepBlock(job, "Download branch coverage");
-  assert.match(job, /^ {4}needs: \[check, test-api, drive\]\n/mu);
   assert.deepEqual(downloaded.fields.with, { pattern: "branch-coverage-*", path: "${{ runner.temp }}/branch-coverage", "merge-multiple": "true" });
   assert.equal(stepBlock(job, "Changed branches").fields.run, `node scripts/changed-branches.mjs --require ${COVERAGE_RUNS.map(({ suite }) => suite).join(",")} --records "$RUNNER_TEMP/branch-coverage"`);
 });
@@ -196,15 +246,12 @@ test("変更した分岐の判定は、3つの suite の記録がそろってか
 test("CI は試験のジョブを待ちなしで並列に動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
   const names = jobs.map(({ name }) => name);
-  assert.deepEqual(names, ["check", "test-api", "drive", "browser-matrix", "test-db", "changed-branches", "result"]);
+  assert.deepEqual(names, ["reuse", "check", "test-api", "drive", "browser-matrix", "test-db", "changed-branches", "result"]);
   const job = (name) => jobs.find((candidate) => candidate.name === name).body;
   const judged = names.filter((name) => name !== "result");
-  for (const name of judged) {
-    assert.doesNotMatch(job(name), /^ {4}if:/mu, `${name} は条件なしで始める`);
+  for (const name of judged.filter((candidate) => candidate !== "reuse")) {
     assert.match(job(name), /run: pnpm install --frozen-lockfile/u, name);
   }
-
-  assert.deepEqual(judged.filter((name) => /^ {4}needs:/mu.test(job(name))), ["changed-branches"], "ほかのジョブを待つのは、記録を合わせる changed-branches だけ");
 
   const result = job("result");
   assert.match(result, /name: CI result\n/u);
@@ -263,7 +310,9 @@ test("API tests は Node の test-shard で分け、shard の失敗を隠さな�
   assert.ok(matrix, "test-api は shard の matrix を持つ");
   const indexes = matrix[1].split(",").map((value) => Number(value.trim()));
   assert.deepEqual(indexes, indexes.map((_, index) => index + 1), "shard は 1 から順に抜けなく並べる");
-  assert.match(shards, new RegExp(`API_TEST_SHARD: \\$\\{\\{ matrix\\.shard \\}\\}/${indexes.length}\\n`, "u"), "総数は matrix の数と一致させる");
+  const total = "${{ strategy.job-total }}";
+  assert.ok(shards.startsWith(`    name: API tests (\${{ matrix.shard }}/${total})\n`), "ジョブ名に shard と、matrix から数えた総数を出す");
+  assert.equal(stepBlock(shards, "API tests").fields.env.API_TEST_SHARD, `\${{ matrix.shard }}/${total}`, "総数は matrix から数え、直書きしない");
   assert.match(shards, /fail-fast: false/u);
   assert.match(shards, /id: api\n(?: {8}.*\n)*? {8}run: node scripts\/test-floor\.mjs api --shard "\$API_TEST_SHARD" -- pnpm test:api:shard\n/u, "各 shard は件数を test-floor で GITHUB_OUTPUT に書く");
   const outputs = /^ {4}outputs:\n((?: {6}.*\n)+)/mu.exec(shards);
@@ -318,7 +367,6 @@ function assertCachedOsPackages(job, { browsers, key, before }) {
   const path = "~/.cache/playwright-os-packages/*.deb";
   assert.deepEqual(restored.fields.with, { path, key: `${key}-\${{ steps.playwright.outputs.environment }}` }, "別の版の cache を拾う restore-keys は置かない");
   assert.deepEqual(saved.fields.with, { path, key: "${{ steps.os-packages.outputs.cache-primary-key }}" });
-  assert.match(job, /environment=\$\{version\/\/ \/-\}-\$\{ImageOS:\?\}-\$\{ImageVersion:\?\}/u, "key は Playwright と OS とイメージの版を持つ");
   assert.ok(saved.index < stepBlock(job, before).index, "シナリオが落ちても次の実行で使えるように先に残す");
   const [, cached, uncached] = /if \[ "\$OS_PACKAGES_CACHED" = "true" \] && ([\s\S]+?) {10}else\n([\s\S]+?) {10}fi\n/u.exec(job);
   assert.match(cached, /dpkg --install/u);

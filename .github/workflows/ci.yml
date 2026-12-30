@@ -16,8 +16,59 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  reuse:
+    name: Reuse the pull request result
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      reused: ${{ steps.decide.outputs.reused }}
+    steps:
+      - name: Check out repository
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up Node.js
+        continue-on-error: true
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Name the browser environment
+        continue-on-error: true
+        id: playwright
+        run: echo "environment=${PLAYWRIGHT_VERSION}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Look up OS packages for Chromium
+        continue-on-error: true
+        id: chromium-packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: playwright-os-packages-${{ steps.playwright.outputs.environment }}
+          lookup-only: true
+      - name: Look up OS packages for WebKit and Chromium
+        continue-on-error: true
+        id: webkit-packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: playwright-os-packages-webkit-chromium-${{ steps.playwright.outputs.environment }}
+          lookup-only: true
+      - name: Look for the same tree in the pull request CI
+        continue-on-error: true
+        id: decide
+        env:
+          CHROMIUM_PACKAGES_CACHED: ${{ steps.chromium-packages.outputs.cache-hit }}
+          WEBKIT_PACKAGES_CACHED: ${{ steps.webkit-packages.outputs.cache-hit }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-reuse.mjs
+
   check:
     name: Lint, typecheck, root tests, and build
+    needs: reuse
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -69,17 +120,20 @@ jobs:
           retention-days: 7
 
   test-api:
-    name: API tests (${{ matrix.shard }}/3)
+    name: API tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: reuse
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       api_shard_1: ${{ steps.api.outputs.api_shard_1 }}
       api_shard_2: ${{ steps.api.outputs.api_shard_2 }}
       api_shard_3: ${{ steps.api.outputs.api_shard_3 }}
+      api_shard_4: ${{ steps.api.outputs.api_shard_4 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -95,7 +149,7 @@ jobs:
       - name: API tests
         id: api
         env:
-          API_TEST_SHARD: ${{ matrix.shard }}/3
+          API_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage
         run: node scripts/test-floor.mjs api --shard "$API_TEST_SHARD" -- pnpm test:api:shard
       - name: Collect branch coverage
@@ -112,6 +166,8 @@ jobs:
 
   drive:
     name: Drive scenarios (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: reuse
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -135,8 +191,7 @@ jobs:
         run: |
           npm install --global "playwright@${PLAYWRIGHT_VERSION}"
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
-          version="$(playwright --version)"
-          echo "environment=${version// /-}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+          echo "environment=${PLAYWRIGHT_VERSION}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore OS packages for Chromium
         id: os-packages
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -192,6 +247,8 @@ jobs:
 
   browser-matrix:
     name: Browser matrix (WebKit and Android Chrome)
+    needs: reuse
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -211,8 +268,7 @@ jobs:
         run: |
           npm install --global "playwright@${PLAYWRIGHT_VERSION}"
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
-          version="$(playwright --version)"
-          echo "environment=${version// /-}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+          echo "environment=${PLAYWRIGHT_VERSION}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore OS packages for WebKit and Chromium
         id: os-packages
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -254,6 +310,8 @@ jobs:
 
   test-db:
     name: DB tests
+    needs: reuse
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -277,6 +335,7 @@ jobs:
   changed-branches:
     name: Changed branches are tested
     needs: [check, test-api, drive]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.test-api.result == 'success' && needs.drive.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -304,7 +363,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [check, test-api, test-db, drive, browser-matrix, changed-branches]
+    needs: [reuse, check, test-api, test-db, drive, browser-matrix, changed-branches]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -327,10 +386,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-result.mjs
       - name: Upload test counts
-        if: ${{ success() && github.event_name == 'push' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-counts
           path: .artifacts/test-counts/test-counts.json
           if-no-files-found: error
-          retention-days: 90
+          retention-days: ${{ github.event_name == 'push' && 90 || 1 }}

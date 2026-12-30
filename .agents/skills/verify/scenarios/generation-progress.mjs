@@ -4,7 +4,7 @@ import { expectJellyReplays } from "./support/jelly.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "nurie", "illust", "kotoba"];
+export const screens = ["geki", "seisaku", "youroku", "nurie", "illust", "kotoba", "otayori"];
 
 const TEXT_LABEL = "下書きを作っています";
 const IMAGE_LABEL = "画像を作っています";
@@ -16,6 +16,7 @@ const SCREENS = [
   { screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: IMAGE_LABEL, image: true, reducedMotion: "no-preference", watchIcon: true },
   { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", label: IMAGE_LABEL, image: true, reducedMotion: "reduce", watchIcon: true },
   { screen: "kotoba", path: "/ai/kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
+  { screen: "otayori", path: "/ai/otayori", inputHeading: "お便りの材料を入力", button: "お便りを生成", label: TEXT_LABEL, reducedMotion: "no-preference" },
 ];
 
 function trackRequests(page) {

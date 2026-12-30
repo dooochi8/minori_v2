@@ -43,7 +43,7 @@ export const seisakuCompose: TextComposeDefinition<"seisaku", SeisakuInputField>
     privacyNotice: "入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。",
     manualHeading: "レシピを編集",
     generateHeading: "製作レシピの生成",
-    generateNote: "確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。",
+    generateNote: "確認した素材・対象年齢・季節を送信します。再生成すると、直した項目だけを新しい下書きへ引き継ぎ、ほかの項目は新しい結果に替わります。AIの原文は別に確認できます。",
     generateButton: "製作レシピを生成",
     regenerateButton: "製作レシピを再生成",
     leaveDiscards: "入力した素材・年齢・季節と未保存の編集",
