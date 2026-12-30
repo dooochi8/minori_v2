@@ -72,7 +72,7 @@
    node scripts/cloudflare-dev.mjs deploy
    ```
 
-5. `git checkout -- apps/api/wrangler.dev.jsonc` で設定を戻し、`git diff` が空であることを確かめる。
+5. `git checkout -- :/apps/api/wrangler.dev.jsonc` で設定を戻し、`git diff` が空であることを確かめる。
 6. 出た2つの表を HIRANO-872 に貼る。表に URL・メール・パスワードは入らない。
 
 手順4で見るのは「deploy のあと100秒書き続けられるか」。本物の返事は長くても100秒で打ち切る。古い版が動き続ける最大300秒を過ぎたときにどうなるかは、確かめない。

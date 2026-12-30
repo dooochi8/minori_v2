@@ -156,7 +156,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 7. `git status --porcelain` が ` M apps/api/wrangler.production.jsonc` の1行だけであることを確かめる（タグを打つ HEAD に無い変更を build に入れない）。`pnpm --filter @minori/client build:web` のあと、`node scripts/cloudflare-dev.mjs preflight --env production`、`node scripts/cloudflare-dev.mjs dry-run --env production` を実行する。dry-run の bindings が `DB (minori-v2-prod)`・`FILES (minori-v2-prod-files)`・`ASSETS` と vars 4つ（`APP_ENV` が `production`）であることを確かめる。
 8. `node scripts/cloudflare-dev.mjs deploy --env production` を実行し、出力の version-id を控える。
 9. 下の「本番の受入」を確かめる。
-10. `git checkout -- apps/api/wrangler.production.jsonc` で戻し、`git status --porcelain` が空なのを確かめてから、手順1の HEAD に `web-prod-YYYYMMDD-N` の注釈付きタグを打って push する（メッセージに version-id と記録先のイシュー）。
+10. `git checkout -- :/apps/api/wrangler.production.jsonc` で戻し、`git status --porcelain` が空なのを確かめてから、手順1の HEAD に `web-prod-YYYYMMDD-N` の注釈付きタグを打って push する（メッセージに version-id と記録先のイシュー）。
 
 ### 本番の 2回目以降の deploy と migration
 
@@ -166,7 +166,7 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 
 ### 本番の rollback
 
-下の「ロールバック」の「Web（Cloudflare Workers）」の手順を、`--config wrangler.production.jsonc --env production` に変えて行う。戻す先の version-id は `git tag -n9 'web-prod-*'` のメッセージから取る。rollback は開発でもまだ実行していない（確認状況は同じ節。HIRANO-719）。作業ツリーで `account_id` を置換し、終わったら `git checkout -- apps/api/wrangler.production.jsonc` で戻す。D1 の schema は戻らない（下の「D1」）。データを戻すのは [復旧手順](recovery.md)で、そのときは `minori-v2-prod`・`minori-v2-prod-files`・`minori-v2-prod-files-backup` を対象にする。
+下の「ロールバック」の「Web（Cloudflare Workers）」の手順を、`--config wrangler.production.jsonc --env production` に変えて行う。戻す先の version-id は `git tag -n9 'web-prod-*'` のメッセージから取る。rollback は開発でもまだ実行していない（確認状況は同じ節。HIRANO-719）。作業ツリーで `account_id` を置換し、終わったら `git checkout -- :/apps/api/wrangler.production.jsonc` で戻す。D1 の schema は戻らない（下の「D1」）。データを戻すのは [復旧手順](recovery.md)で、そのときは `minori-v2-prod`・`minori-v2-prod-files`・`minori-v2-prod-files-backup` を対象にする。
 
 ### 本番の受入
 
@@ -183,6 +183,8 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 | AI 受付 | 本番では Provider が無いので、受付は準備中として拒否され、Run とクレジットの予約が作られない（受付が通るのは HIRANO-610） |
 | 開発と分かれていること | 本番で登録した利用者が開発 D1 に無く、開発の利用者で本番にログインできない |
 | Secret とログ | `secret list` が名前と型だけを返す。`wrangler tail --config wrangler.production.jsonc --env production` で受入の間のログに、メール本文・確認リンクのトークン・Secret が出ない |
+
+受入のあと、毎時の定期処理が本番で1回動いてから、[本番の障害に気付く](monitoring.md)の「設定する」で本番の知らせを入れる（BR-55）。
 
 ### 実施記録
 
@@ -246,7 +248,7 @@ API の変更は、まず古い画面がそのまま動く形（項目の追加�
 
 ### Web（Cloudflare Workers）
 
-- 戻し方の第一候補は、Wrangler の `rollback` で戻したい version を指定して戻すこと。[Cloudflare開発環境](cloudflare-development.md)と同じくリポジトリルートで `pnpm --filter @minori/api exec` を通して実行する（実行時のカレントディレクトリは `apps/api` になる）。リポジトリの config の `account_id` はプレースホルダなので、deploy 手順5と同じく作業ツリーで `account_id` を実値に置換してから実行し、終わったら `git checkout -- apps/api/wrangler.dev.jsonc` で戻す。手順は次のとおり。
+- 戻し方の第一候補は、Wrangler の `rollback` で戻したい version を指定して戻すこと。[Cloudflare開発環境](cloudflare-development.md)と同じくリポジトリルートで `pnpm --filter @minori/api exec` を通して実行する（実行時のカレントディレクトリは `apps/api` になる）。リポジトリの config の `account_id` はプレースホルダなので、deploy 手順5と同じく作業ツリーで `account_id` を実値に置換してから実行し、終わったら `git checkout -- :/apps/api/wrangler.dev.jsonc` で戻す。手順は次のとおり。
   1. 戻したい開発の `web-*` タグのメッセージから version-id を取る（`git tag -n9 'web-[0-9]*'`。`'web-*'` だと本番の `web-prod-*` も混ざる）。
   2. `pnpm --filter @minori/api exec wrangler deployments list --config wrangler.dev.jsonc --env development` で、その version が残っていることを確かめる（直近の deployment に出ない古い version は `wrangler versions list` で探す。どちらの出力も未確認）。
   3. `pnpm --filter @minori/api exec wrangler rollback <version-id> --config wrangler.dev.jsonc --env development -m "<戻す理由>"` で戻す。

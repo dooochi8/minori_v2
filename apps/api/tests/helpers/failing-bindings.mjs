@@ -16,3 +16,11 @@ export function failingQueries(database, matches, error) {
     },
   });
 }
+
+export const unreachableDatabase = (database) => withOverrides(database, {
+  prepare: () => () => { throw new Error("D1_ERROR: Network connection lost."); },
+});
+
+export const unreachableBucket = (bucket) => withOverrides(bucket, {
+  head: () => async () => { throw new Error("R2 head: We encountered an internal error."); },
+});

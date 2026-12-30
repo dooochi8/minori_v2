@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -52,6 +52,28 @@ test("development email delivery accepts only unavailable or resend", async () =
     const config = await loadDevelopmentConfig();
     config.env.development.vars.AUTH_EMAIL_DELIVERY = mode;
     assert.throws(() => validateDevelopmentConfig(config), /AUTH_EMAIL_DELIVERY/u, String(mode));
+  }
+});
+
+test("障害の知らせが数えるログを、止める・間引く・環境ごとに上書きする設定と、毎時でない定期処理を開発・本番とも拒む", async () => {
+  const breakages = [
+    [/ログは/u, (config) => { config.observability.enabled = false; }],
+    [/ログは/u, (config) => { config.observability.head_sampling_rate = 0.5; }],
+    [/ログは/u, (config) => { delete config.observability.head_sampling_rate; }],
+    [/ログは/u, (config) => { config.observability.logs = { enabled: false }; }],
+    [/ログは/u, (_, environment) => { environment.observability = { enabled: false }; }],
+    [/定期処理は毎時/u, (_, environment) => { environment.triggers.crons = []; }],
+    [/定期処理は毎時/u, (_, environment) => { environment.triggers.crons = ["0 0 * * *"]; }],
+    [/定期処理は毎時/u, (_, environment) => { delete environment.triggers; }],
+  ];
+  for (const contract of [developmentContract, productionContract]) {
+    const base = await loadDeploymentConfig(contract.configPath);
+    assert.doesNotThrow(() => validateDeploymentConfig(base, contract));
+    for (const [message, breakConfig] of breakages) {
+      const config = structuredClone(base);
+      breakConfig(config, config.env[contract.environment]);
+      assert.throws(() => validateDeploymentConfig(config, contract), message, `${contract.environment}: ${breakConfig}`);
+    }
   }
 });
 
@@ -692,6 +714,22 @@ test("本番の設定に、開発環境だけの試しの部品（Durable Object
   for (const scope of [production, production.env.production]) {
     for (const field of ["durable_objects", "exports", "migrations"]) assert.equal(scope[field], undefined, field);
   }
+});
+
+test("設定の仮の値のまま外部の環境へ wrangler を実行させる手順は、どの場所で打っても効く戻し方を同じ文書に書く", async () => {
+  const docs = new URL("../docs/", import.meta.url);
+  const names = (await readdir(docs, { recursive: true })).filter((name) => name.endsWith(".md"));
+  const remoteCommand = /^(?!.*--local).*--config wrangler\.(?:dev|production)\.jsonc/mu;
+  const missing = [];
+  let checked = 0;
+  for (const name of names) {
+    const text = await readFile(new URL(name, docs), "utf8");
+    if (!remoteCommand.test(text)) continue;
+    checked += 1;
+    if (!text.includes("git checkout -- :/apps/api/wrangler.") || text.includes("git checkout -- apps/")) missing.push(name);
+  }
+  assert.ok(checked > 0);
+  assert.deepEqual(missing, [], "実値に置き換えた設定を戻す git checkout -- :/apps/api/wrangler.<環境>.jsonc を書いてください（:/ が無いと apps/api で打ったとき失敗し、実値が残ります）");
 });
 
 test("release docs name every production resource and required Secret", async () => {

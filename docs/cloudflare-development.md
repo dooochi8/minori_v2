@@ -80,7 +80,7 @@ node scripts/cloudflare-dev.mjs bundle-check
 2. `pnpm --filter @minori/api exec wrangler d1 list`と`pnpm --filter @minori/api exec wrangler r2 bucket list`で候補名の既存resourceを確認する。
 3. Cloudflare Dashboardでaccount subdomainと同名Workerの有無を確認する。
 4. resourceが存在しなければ、対象account・作成名・費用条件を確認してからD1/R2を作成する。R2で支払情報登録を求められたら本人判断まで停止する。R2なしで進む場合も現在のconfigはFILES必須なので、そのまま検査を迂回せず別途構成変更を行う。
-5. 作業ツリーのconfigで`account_id`と`database_id`を実値へ、developmentの`AUTH_TRUSTED_ORIGIN`を固定URLへ置換し、R2候補名を取得結果と照合する。この3行はコミットしない（リポジトリは`REPLACE_WITH_...`と`http://localhost:5173`のまま。`tests/cloudflare-dev.test.mjs`などの試験がこの値を前提にしており、置換中は2026-12-09時点で4件が失敗する）。deploy後は`git checkout -- apps/api/wrangler.dev.jsonc`で戻し、`git diff`が空であることを確かめてからコミットする。
+5. 作業ツリーのconfigで`account_id`と`database_id`を実値へ、developmentの`AUTH_TRUSTED_ORIGIN`を固定URLへ置換し、R2候補名を取得結果と照合する。この3行はコミットしない（リポジトリは`REPLACE_WITH_...`と`http://localhost:5173`のまま。`tests/cloudflare-dev.test.mjs`などの試験がこの値を前提にしており、置換中は2026-12-09時点で4件が失敗する）。deploy後は`git checkout -- :/apps/api/wrangler.dev.jsonc`で戻し、`git diff`が空であることを確かめてからコミットする。
 6. 下の「必須Secret登録」を実施する。既存の`AUTH_SECRET`は勝手に上書きしない。Workerが存在しない場合のdraft作成も外部変更として対象を確認する。
 7. 下の「remote D1 migration」を実施し、履歴・triggerを再取得して照合する。SQLファイルの一部だけを直接適用しない。
 8. `pnpm --filter @minori/client build:web`後に`node scripts/cloudflare-dev.mjs preflight`、続けて`node scripts/cloudflare-dev.mjs dry-run`を実行する。両方ともSecretとremote D1履歴を読み取り確認する。
@@ -286,7 +286,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | `failed` | `console.error` | `failed_tasks` に失敗した処理の名前（`retention.scheduled`・`account_deletion.purge`・`ai_dispatch` など）が入る。予期しない失敗は `retention.unexpected`・`ai_dispatch.unexpected` |
 | `skipped` | `console.info` | メンテナンス中（`"reason":"maintenance"`）。処理を1つも起動しない |
 
-各処理の件数や失敗の理由は、処理の名前を `event` にした行に出る（成功は `console.info`、失敗は `console.error` で `error` に理由）。毎時の `ai_dispatch` の行は候補が0件でも出し（受付直後の実行は従来どおり候補があるときだけ）、失敗は `ai_dispatch_failed` ではなく `ai_dispatch` の `console.error` で、理由は例外の名前だけにして本文は出さない（`ai_dispatch.unexpected` も同じ）。失敗した実行は waitUntil に渡した promise を `ScheduledRunFailedError`（失敗した処理の名前だけを持つ）で reject する。Cloudflare の Cron Events でこれが失敗として表示されるか、失敗した実行が再試行されるかは実環境でまだ確かめていない（HIRANO-771 で通知の条件を決めるときに確かめる）。どの処理も同じ時刻で再実行してよい作り（保持期限の処理は件数を区切って進み、AI の実行は lease で二重実行を防ぐ）。どの条件で誰に知らせるかは HIRANO-771 で決める。
+各処理の件数や失敗の理由は、処理の名前を `event` にした行に出る（成功は `console.info`、失敗は `console.error` で `error` に理由）。毎時の `ai_dispatch` の行は候補が0件でも出し（受付直後の実行は従来どおり候補があるときだけ）、失敗は `ai_dispatch_failed` ではなく `ai_dispatch` の `console.error` で、理由は例外の名前だけにして本文は出さない（`ai_dispatch.unexpected` も同じ）。失敗した実行は waitUntil に渡した promise を `ScheduledRunFailedError`（失敗した処理の名前だけを持つ）で reject する。公式文書では、最初に失敗した waitUntil がその回の結果として Cron Events に残る（[scheduled handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/)）。実際の表示と、失敗した回が再試行されるかは、[通知の試し](monitoring.md#試す開発環境)で確かめる。どの処理も同じ時刻で再実行してよい作り（保持期限の処理は件数を区切って進み、AI の実行は lease で二重実行を防ぐ）。どの条件で知らせるかは [本番の障害に気付く](monitoring.md) にある。
 
 ## 2026-12-09 実環境deploy結果
 
