@@ -12,11 +12,16 @@
 | `maxSearches` | 1回の生成で検索する回数の上限。予約の見積もりにも自動で入る |
 | `mapCitedUrls(draft, storedUrl)` | 下書きの中の出典の URL を1つ残らず `storedUrl` に通した下書きを返す。照合と、保存した URL への置き換えを兼ねる |
 
-検索の指示（検索結果にない URL を書かない、検索の言葉に個人の情報を入れない、など）は `searchPromptRules(mode)` が依頼文の末尾に自動で付ける。保存した中身は `decodeSearchedOutput` と `readSearchedDraft` で読む。AI が `https:b.example` のような崩れた URL を書いても、返る下書きの URL は保存したものに置き換わる。画面は AI が書いた文字をリンクにしない。
+検索の指示（回数の上限、検索結果にない URL を書かない、検索の言葉に個人の情報を入れない、など。OFF では、最新だと言い切らない）は `searchPromptRules` が依頼文の末尾に自動で付ける。保存した中身は `decodeSearchedOutput` と `readSearchedDraft` で読む。AI が `https:b.example` のような崩れた URL を書いても、返る下書きの URL は保存したものに置き換わる。画面は AI が書いた文字をリンクにしない。
 
 最初の機能（HIRANO-843）を足すときに要ること：
 
-- 保存した中身を `decodeTextDraft` で直接読む所を、検索する機能では上の2つで読むように直す。`apps/client/app/text-generation/client.ts` の結果の読み取りと、`apps/api/src/domain/content/text-documents.ts` の編集・保存・共有。直さないと、完成した結果も開けない。
+- 保存した中身を直接読む所を、検索する機能では上の2つで読むように直す。直さないと、完成した結果も開けない。
+  - 作成画面の結果：`apps/client/app/text-generation/client.ts`
+  - 編集・保存・共有：`apps/api/src/domain/content/text-documents.ts`
+  - AI結果の画面、フィードバックの確認欄、コピー：`packages/contracts/src/text-run.ts` の `textResultView`・`textResultCopyText`
+  - 書き出し：`apps/api/src/domain/export/export-document.ts` の `textBlock`。読めないと、AI が書いたままの URL ごと出る
+  - 品質改善の写し：`apps/api/src/domain/feedback/submissions.ts` の `providableContentSql`。出典も一緒に写る
 - 本ごとに出典があることは `satisfiesConstraints` で確かめる。共通の処理は、出典を1つも書かない下書きを止めない。
 - 合成モードの Provider（`SYNTHETIC_TEXT_CAPABILITIES`）に検索を足す。今は自動・ON で必ず失敗する。
 - 更新前の画面は、知らない App の停止を読むと園の一覧を開けない（HIRANO-908）。先にこの PR を配ってから、間を空けて開ける。
