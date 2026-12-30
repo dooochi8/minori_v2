@@ -11,11 +11,10 @@ import type { TextRunView } from "./run-view";
 
 type TextSubmissionNotice = Extract<TextRunState, { readonly kind: "idle" | "ready" }>["submission"];
 
-export function TextInputCard({ featureId, heading, privacyNote, error, onContinue, children }: {
+export function TextInputCard({ featureId, heading, privacyNote, onContinue, children }: {
   readonly featureId: TextFeatureId;
   readonly heading: string;
   readonly privacyNote: string;
-  readonly error: { readonly message: string } | null;
   readonly onContinue: (() => void) | null;
   readonly children: ReactNode;
 }) {
@@ -27,7 +26,6 @@ export function TextInputCard({ featureId, heading, privacyNote, error, onContin
       </div>
       {children}
       <p className="compose-privacy">{privacyNote}</p>
-      {error !== null ? <p className="form-message form-message--error" role="alert">{error.message}</p> : null}
       {onContinue !== null ? (
         <div className="compose-check-actions">
           <button className="compose-secondary form-primary-button" type="button" onClick={onContinue}>確認へ進む</button>

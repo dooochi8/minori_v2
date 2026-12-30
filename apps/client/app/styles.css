@@ -637,7 +637,7 @@ button:active:not(:disabled),
 .session-entry a:active:not([aria-disabled="true"]) { transform: scale(0.97); }
 
 @media (max-width: 62rem) {
-  .app-shell { --bottom-navigation-size: 4.375rem; --bottom-navigation-gap: 0.75rem; padding-bottom: calc(var(--bottom-navigation-size) + var(--bottom-navigation-gap) * 2 + env(safe-area-inset-bottom)); }
+  .app-shell { --bottom-navigation-size: 4.375rem; --bottom-navigation-gap: 0.75rem; --bottom-navigation-clearance: calc(var(--bottom-navigation-size) + var(--bottom-navigation-gap) * 2 + env(safe-area-inset-bottom)); padding-bottom: var(--bottom-navigation-clearance); }
   .app-masthead { display: none; }
   .app-topbar { padding: max(0.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.5rem; }
   .app-topbar p { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; font-weight: 800; }
