@@ -521,11 +521,36 @@ test("別のタブが先にログアウトを済ませていたら、このタ�
     assert.deepEqual(await onDevice(), NOTHING_LEFT);
   }));
 
-test("別のタブが先にログアウトを済ませていたら、このタブの復元が断られたときも園の選択と印を消す", () =>
-  withSignedInDevice("activate-after-other-tab", async ({ lifecycle, ticket, otherTab, onDevice }) => {
-    await otherTab.clearForLogout("user-a", ticket);
+for (const userId of ["user-a", "user-b"]) {
+  test(`別のタブが先にログアウトを済ませていたら、このタブで${userId}の復元が断られたときも園の選択と印を消す`, () =>
+    withSignedInDevice("activate-after-other-tab", async ({ lifecycle, ticket, otherTab, onDevice }) => {
+      await otherTab.clearForLogout("user-a", ticket);
+      assert.deepEqual(await lifecycle.activate(userId, ticket), { ok: false, code: "stale_ticket" });
+      assert.deepEqual(await onDevice(), NOTHING_LEFT);
+    }));
+}
+
+test("復元が断られたあと端末の利用者を読めなければ、別のタブでログインした利用者の印を消さない", () =>
+  withSignedInDevice("activate-refused-unreadable", async ({ store, ticket, otherTab, rememberSignedIn, onDevice }) => {
+    await otherTab.switchActiveUser("user-b", ticket);
+    rememberSignedIn();
+    const lifecycle = createOfflineDraftLifecycle({ store: {
+      ...store,
+      async getActiveUserId() { throw new Error("storage is broken"); },
+    } });
     assert.deepEqual(await lifecycle.activate("user-a", ticket), { ok: false, code: "stale_ticket" });
-    assert.deepEqual(await onDevice(), NOTHING_LEFT);
+    assert.equal((await onDevice()).marker, true);
+  }));
+
+test("次の利用者のログインが始まる前に、前の利用者の後片付けがもう一度呼ばれても、ログインを取り消さない", () =>
+  withSignedInDevice("login-overtaken-by-late-cleanup", async ({ lifecycle, ticket, onDevice }) => {
+    assert.equal((await lifecycle.clearForLogout("user-a", ticket)).ok, true);
+    const { ticket: loginTicket } = await lifecycle.captureTicket();
+    const login = lifecycle.activate("user-b", loginTicket);
+    const late = lifecycle.clearForLogout("user-a", ticket);
+    assert.deepEqual(await login, { ok: true, userId: "user-b" });
+    assert.deepEqual(await late, { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
   }));
 
 test("本人不明の後片付けは、札が古くても、いま誰もログインしていなければ印と園の選択を消す", () =>

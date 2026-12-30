@@ -11,19 +11,15 @@ const step = fc.record({
   kind: fc.constantFrom("clear", "activate"),
   userId: fc.constantFrom("user-a", "user-b"),
   ticketFrom: fc.constantFrom("at_start", "just_before", "none"),
-  turnsBefore: fc.integer({ min: 0, max: 12 }),
+  turnsBefore: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 12 })),
 });
 
 async function run(lifecycle, ticketAtStart, steps) {
   const results = [];
   for (const { kind, userId, ticketFrom, turnsBefore } of steps) {
+    let ticket = ticketFrom === "at_start" ? ticketAtStart : undefined;
     for (let turn = 0; turn < turnsBefore; turn += 1) await nextTurn();
-    const tickets = {
-      at_start: () => ticketAtStart,
-      just_before: async () => (await lifecycle.captureTicket()).ticket,
-      none: () => undefined,
-    };
-    const ticket = await tickets[ticketFrom]();
+    if (ticketFrom === "just_before") ticket = (await lifecycle.captureTicket()).ticket;
     results.push(kind === "clear" ? lifecycle.clearForLogout(userId, ticket) : lifecycle.activate(userId, ticket));
   }
   return Promise.all(results);

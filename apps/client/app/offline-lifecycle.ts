@@ -188,18 +188,24 @@ export function createOfflineDraftLifecycle(
     );
   }
 
-  async function syncCachedActiveUserId(): Promise<void> {
+  async function syncCachedActiveUserId(): Promise<boolean> {
     try {
       activeUserId = await getStore().getActiveUserId();
+      return true;
     } catch {
       // Preserve the last safe cache when storage cannot be read.
+      return false;
     }
   }
 
   async function settleDepartedUser(userId: string | null): Promise<void> {
-    gardenSelection.clear(userId);
     await syncCachedActiveUserId();
-    if (activeUserId === null) signedInMarker.forget();
+    if (activeUserId === null) {
+      gardenSelection.clear(null);
+      signedInMarker.forget();
+    } else if (userId !== null) {
+      gardenSelection.clear(userId);
+    }
   }
 
   async function readTicket(
@@ -242,9 +248,9 @@ export function createOfflineDraftLifecycle(
         signedInMarker.remember();
         return { ok: true, userId } as const;
       } catch (error) {
-        await syncCachedActiveUserId();
+        const synced = await syncCachedActiveUserId();
         const code = errorCode(error);
-        if (code === "stale_ticket" && activeUserId !== userId) await settleDepartedUser(userId);
+        if (synced && code === "stale_ticket" && activeUserId !== userId) await settleDepartedUser(userId);
         return { ok: false, code } as const;
       }
     }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
@@ -276,7 +282,6 @@ export function createOfflineDraftLifecycle(
       return { ok: false, code: errorCode(error) };
     }
 
-    mutationSequence += 1;
     return enqueue(async () => {
       try {
         const ticket = await readTicket(ticketInput);
@@ -284,7 +289,7 @@ export function createOfflineDraftLifecycle(
         let attempt = await attemptClear(userId, ticket);
         if (attempt === "still_active") attempt = await attemptClear(userId, await readTicket());
         if (attempt === "still_active") return { ok: false, code: "stale_ticket", sameUser: true } as const;
-        if (attempt === "cleared" || userId !== null) await settleDepartedUser(userId);
+        await settleDepartedUser(userId);
         return attempt === "cleared" ? { ok: true, userId } as const : staleResult();
       } catch (error) {
         await syncCachedActiveUserId();
