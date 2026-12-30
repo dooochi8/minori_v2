@@ -71,7 +71,7 @@ HIRANO-769（2026-12-18）で次の3つは消えた。
 - 実機・実 Keychain・Simulator での実行は未確認。証跡は Linux の試験（サーバー、client、操作表）、Mac で回す XCTest（未実行）と、drive シナリオ `ios-native-bridge` である。このシナリオは Web の画面の通信を横取りし、操作表で照合して Native の印と Bearer だけで API へ送り直す（Swift の plugin と同じ規則で応答を検査する）。ログイン → ホーム → メール文案の生成と下書きの保存 → ログアウトが、表にない呼び出し0件で通る。WKWebView・URLSession・Keychain そのものは通らない。
 - URLSession の実通信は、PoC の HTTP loopback だけで確かめた。TLS、固定 host、DNS、ATS は未検証。
 - 業務の応答は Swift でフィールド単位に投影していない。公開契約に資格情報が混ざると、上の拒否条件に当たらない形（別名のキー、Token 以外の秘密）では JS に届く。
-- Web Inspector、OSLog、Capacitor のログ、crash 経路の漏えいを端末で検査していない。Native のログは操作 ID と決まった結果語だけを出す設計で、Capacitor の debug ログは DTO を出しうるが Token は Bridge を通らない。
+- 2026-12-30 に Simulator（Debug）で、JS への応答・OSLog（native-bridge）・標準出力・アプリの保存領域に Token が出ないことを確かめた。Debug の標準出力には Capacitor 本体が応答の先頭256文字（下書きの本文・メールアドレス）を出す。Release で出ないことはソースで読んだだけで、動かしての確認と、実機・crash 経路の漏えいの検査は残る。
 - Keychain の端末再起動、ロック中、backup からの復元、再インストールを確かめていない。
 - streaming（T-STREAM-01）は Bridge 化していない。`/api/v1/ai-runs/{runId}/events` は表に無く、テキストの生成は結果の取得（ポーリング）で動く前提である。chunk の Bridge event 化、順序、取消、background 時の限界、切断後の最終結果取得（ADR-052）が未解決。
 - 表にない画面（登録、メール確認、2段階認証、招待、管理、画像、ファイル、共有など）は iOS で fail-closed になり、使えない。広げるときは操作を表に足す。
