@@ -147,6 +147,10 @@ export function findAll(node, predicate, found = []) {
   return found;
 }
 
+export function textsByRole(container, role) {
+  return findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
+}
+
 export function enterValue(element, value) {
   element.value = value;
   element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));

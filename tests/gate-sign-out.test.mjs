@@ -6,13 +6,13 @@ import { IDBDatabase } from "fake-indexeddb";
 import { ACCOUNT_DELETION_PENDING_CODE, CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS } from "../packages/contracts/dist/index.js";
 import { leaveDraftOnDevice } from "./helpers/device-draft.mjs";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
-import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
+import { MinEvent, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 const { act, renderSignedInRoute } = await import("./helpers/garden-route.mjs");
-const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, byRole, rejected, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
+const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, rejected, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
 const { default: Home } = await import("../apps/client/dist/types/app/routes/home.js");
 const { default: Invitation } = await import("../apps/client/dist/types/app/routes/invitation.js");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
@@ -98,7 +98,7 @@ async function signOut(view) {
 }
 
 function assertShown(view, { status = [], alert = [] }) {
-  assert.deepEqual({ status: byRole(view.container, "status"), alert: byRole(view.container, "alert") }, { status, alert }, view.container.textContent.slice(0, 200));
+  assert.deepEqual({ status: textsByRole(view.container, "status"), alert: textsByRole(view.container, "alert") }, { status, alert }, view.container.textContent.slice(0, 200));
 }
 
 const SCREENS = {
@@ -112,7 +112,7 @@ for (const [waiting, gate] of Object.entries(GATES)) {
     test(`${screen}に出た${waiting}の画面からログアウトすると「${SIGNED_OUT_MESSAGE}」を出す`, async () => {
       const view = await openGate(gate, route);
       await signOut(view);
-      assert.deepEqual(byRole(view.container, "status"), [SIGNED_OUT_MESSAGE], view.container.textContent.slice(0, 200));
+      assert.deepEqual(textsByRole(view.container, "status"), [SIGNED_OUT_MESSAGE], view.container.textContent.slice(0, 200));
       view.unmount();
     });
   }
@@ -194,7 +194,7 @@ for (const [waiting, gate] of Object.entries(GATES)) {
     assertShown(view, {});
     view.late.resolve();
     await settle();
-    assert.deepEqual(byRole(view.container, "alert"), [], "後片付けの間に確かめ直した");
+    assert.deepEqual(textsByRole(view.container, "alert"), [], "後片付けの間に確かめ直した");
     await release();
     await settle();
     assert.equal(view.server.answeredLate, 1, "遅れた401を返していない");

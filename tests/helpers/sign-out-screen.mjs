@@ -12,5 +12,4 @@ export const unauthorized = () => rejected(401, "VERIFIED_SESSION_REQUIRED");
 export const signedOut = () => respondJson(200, { status: "signed_out" });
 
 export const settle = () => waitUntil(() => false, { attempts: QUIET_ROUNDS });
-export const byRole = (container, role) => findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
 export const buttons = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name);

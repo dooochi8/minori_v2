@@ -4,13 +4,13 @@ import test from "node:test";
 
 import { CURRENT_CONSENT_VERSIONS } from "../packages/contracts/dist/index.js";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
-import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
+import { MinEvent, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
-const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, byRole, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
+const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { SESSION_EXPIRED_MESSAGE } = await import("../apps/client/dist/types/app/app-shell-model.js");
 
@@ -72,8 +72,8 @@ async function signOut(view) {
 }
 
 function assertShown(view, message) {
-  assert.deepEqual(byRole(view.container, "status"), [message], view.container.textContent.slice(0, 200));
-  assert.deepEqual(byRole(view.container, "alert"), []);
+  assert.deepEqual(textsByRole(view.container, "status"), [message], view.container.textContent.slice(0, 200));
+  assert.deepEqual(textsByRole(view.container, "alert"), []);
 }
 
 function assertLeft(view, message) {
@@ -180,7 +180,7 @@ test("端末の後片付けが終わらない間に園の一覧が401でも、�
   await signOut(view);
   await ORDERS["ログアウトの応答と同時に"](view);
   await settle();
-  assert.deepEqual(byRole(view.container, "status").filter((text) => text === SIGNED_OUT_MESSAGE), [], "後片付けが止まっていない");
+  assert.deepEqual(textsByRole(view.container, "status").filter((text) => text === SIGNED_OUT_MESSAGE), [], "後片付けが止まっていない");
   assert.equal(view.server.gardenReads, 1, "後片付けの間に園の一覧を取り直した");
   await release();
   await settle();
