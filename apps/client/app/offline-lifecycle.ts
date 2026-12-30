@@ -125,11 +125,6 @@ function requireUserId(userId: string): string {
   return userId;
 }
 
-function forgetSignedInUser(userId: string | null): void {
-  gardenSelection.clear(userId);
-  signedInMarker.forget();
-}
-
 function browserIndexedDb(): IDBFactory | null {
   return typeof indexedDB === "undefined" ? null : indexedDB;
 }
@@ -199,6 +194,12 @@ export function createOfflineDraftLifecycle(
     }
   }
 
+  async function settleDepartedUser(userId: string | null): Promise<void> {
+    gardenSelection.clear(userId);
+    await syncCachedActiveUserId();
+    if (activeUserId === null) signedInMarker.forget();
+  }
+
   async function captureTicket(): Promise<OfflineDraftLifecycleTicketResult> {
     return enqueue(async () => {
       try {
@@ -244,10 +245,8 @@ export function createOfflineDraftLifecycle(
       try {
         await getStore().switchActiveUser(userId, ticketResult.ticket);
         activeUserId = userId;
-        if (operationId === mutationSequence) {
-          gardenSelection.activate(userId);
-          signedInMarker.remember();
-        }
+        gardenSelection.activate(userId);
+        signedInMarker.remember();
         return { ok: true, userId } as const;
       } catch (error) {
         await syncCachedActiveUserId();
@@ -256,10 +255,7 @@ export function createOfflineDraftLifecycle(
     }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
   }
 
-  async function finishSameUserLogout(
-    userId: string,
-    operationId: number,
-  ): Promise<OfflineDraftLifecycleResult | null> {
+  async function finishSameUserLogout(userId: string): Promise<OfflineDraftLifecycleResult | null> {
     const current = requireTicket(await getStore().getActiveUserTicket());
     if (current.userId !== userId) return null;
     try {
@@ -271,7 +267,7 @@ export function createOfflineDraftLifecycle(
       return { ok: false, code: "stale_ticket", sameUser: true };
     }
     activeUserId = null;
-    if (operationId === mutationSequence) forgetSignedInUser(userId);
+    await settleDepartedUser(userId);
     return { ok: true, userId };
   }
 
@@ -299,13 +295,15 @@ export function createOfflineDraftLifecycle(
           userId !== null && ticketResult.ticket.userId === userId
             ? null
             : ticketResult.ticket.userId;
-        if (operationId === mutationSequence) forgetSignedInUser(userId);
+        await settleDepartedUser(userId);
         return { ok: true, userId } as const;
       } catch (error) {
         if (errorCode(error) === "stale_ticket" && typeof userId === "string") {
           try {
-            const recovered = await finishSameUserLogout(userId, operationId);
+            const recovered = await finishSameUserLogout(userId);
             if (recovered !== null) return recovered;
+            await settleDepartedUser(userId);
+            return staleResult();
           } catch (retryError) {
             await syncCachedActiveUserId();
             return { ok: false, code: errorCode(retryError) } as const;
