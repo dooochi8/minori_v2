@@ -69,17 +69,18 @@ jobs:
           retention-days: 7
 
   test-api:
-    name: API tests (${{ matrix.shard }}/3)
+    name: API tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       api_shard_1: ${{ steps.api.outputs.api_shard_1 }}
       api_shard_2: ${{ steps.api.outputs.api_shard_2 }}
       api_shard_3: ${{ steps.api.outputs.api_shard_3 }}
+      api_shard_4: ${{ steps.api.outputs.api_shard_4 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -95,7 +96,7 @@ jobs:
       - name: API tests
         id: api
         env:
-          API_TEST_SHARD: ${{ matrix.shard }}/3
+          API_TEST_SHARD: ${{ matrix.shard }}/4
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage
         run: node scripts/test-floor.mjs api --shard "$API_TEST_SHARD" -- pnpm test:api:shard
       - name: Collect branch coverage

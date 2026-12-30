@@ -263,6 +263,7 @@ test("API tests は Node の test-shard で分け、shard の失敗を隠さな�
   assert.ok(matrix, "test-api は shard の matrix を持つ");
   const indexes = matrix[1].split(",").map((value) => Number(value.trim()));
   assert.deepEqual(indexes, indexes.map((_, index) => index + 1), "shard は 1 から順に抜けなく並べる");
+  assert.ok(shards.startsWith(`    name: API tests (\${{ matrix.shard }}/${indexes.length})\n`), "ジョブ名の総数は matrix の数と一致させる");
   assert.match(shards, new RegExp(`API_TEST_SHARD: \\$\\{\\{ matrix\\.shard \\}\\}/${indexes.length}\\n`, "u"), "総数は matrix の数と一致させる");
   assert.match(shards, /fail-fast: false/u);
   assert.match(shards, /id: api\n(?: {8}.*\n)*? {8}run: node scripts\/test-floor\.mjs api --shard "\$API_TEST_SHARD" -- pnpm test:api:shard\n/u, "各 shard は件数を test-floor で GITHUB_OUTPUT に書く");
