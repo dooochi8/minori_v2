@@ -13,6 +13,7 @@
 | `output_config.effort` | `low` | 短い定型の文章のため。品質との兼ね合いは HIRANO-610 で確かめる |
 | `output_config.format` | 機能の出力スキーマ（`json_schema`） | 決まった形の JSON だけを受け取る |
 | `service_tier` | `standard_only` | 園の契約に優先枠があっても、価格表と違う料金にしない |
+| `tools` | 検索する機能だけ、検索の道具1つ（[HIRANO-642](hirano642-web-search.md)） | 検索しない機能には渡さない |
 | `messages` | 利用者の依頼文1件 | runId・試行回数・園や職員の ID は送らない |
 
 4,096 と `low` は提案値。
@@ -46,7 +47,7 @@ Claude が受け付けるスキーマの指定は限られる。`claude-output-s
 
 ## 原価
 
-価格表は `claude-models.ts` の `CLAUDE_USD_PRICING`（`anthropic-standard-2026-12-28`）。2026-12-28 に [公式の料金](https://platform.claude.com/docs/en/about-claude/pricing) を写した。為替は画像と同じ仮の1ドル150円。
+価格表は `claude-models.ts` の `CLAUDE_USD_PRICING`（`anthropic-standard-2026-12-30`）。2026-12-28 に [公式の料金](https://platform.claude.com/docs/en/about-claude/pricing) を写し、2026-12-30 に検索の料金と、Haiku の入力が10万トークンを超えたときの単価を足した。為替は画像と同じ仮の1ドル150円。
 
 | モデル | 入力／出力（100万トークン） | 1回の例（入力1,200・出力700） | 上限の見積もり（mail／geki） |
 |---|---|---|---|
@@ -59,7 +60,7 @@ Claude が受け付けるスキーマの指定は限られる。`claude-output-s
 - 拒否には課金されない場合もあるが、見分けずに使用量で計上する。実際の請求より多めになることがある。
 - 推論の場所が `global` 以外、または分からないときは、公式の割増（1.1倍）で計算する。
 - 上限の見積もりは、入力 69,632 トークン（依頼文の上限 65,536 バイト＋出力の形などの説明 4,096）と、`max_tokens` いっぱいの出力で計算する。前提は「1トークンは1バイト以上」と「説明は 4,096 トークン以内」で、公式の保証はない。変換後の出力の形は最大 1,009 バイト（geki）。実際の使用量が見積もりを超えたときは、超えた額をそのまま記録する。
-- 入力は 65,536 バイトまで。受付が通す最大の入力は、実測で mail 33,314・seisaku 49,852・youroku 33,593・geki 50,765 バイト。Haiku の単価が上がる10万トークンには届かない。
+- 入力は 65,536 バイトまで。受付が通す最大の入力は、実測で mail 33,314・seisaku 49,852・youroku 33,593・geki 50,765 バイト。検索しない依頼では、Haiku の単価が上がる10万トークンには届かない。
 
 ## 公式 SDK を使わない理由
 
@@ -75,7 +76,7 @@ Claude が受け付けるスキーマの指定は限られる。`claude-output-s
 - 公式文書（2026-12-28 に取得）：[Errors](https://platform.claude.com/docs/en/api/errors)、[Rate limits](https://platform.claude.com/docs/en/api/rate-limits)、[Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)、[Messages](https://platform.claude.com/docs/en/api/messages/create)、[Versioning](https://platform.claude.com/docs/en/api/versioning)、[Pricing](https://platform.claude.com/docs/en/about-claude/pricing)。
 - 公式 SDK `@anthropic-ai/sdk` 1.25.0 の型定義（既定の版は同じ 2026-10-21）。作業用の場所に展開し、型検査だけに使った。依存には入れていない。
   - `claudeRequestBody` の戻り値は、`null`（出力の形を変換できないとき）を除き、`readonly` を外せば `MessageCreateParamsNonStreaming` に代入できる（SDK の型は書き換えられる配列を求める）。`max_tokens` を抜いた形は型エラーになる。
-  - 終了理由の型 `StopReason` の8種類のうち、5種類を上の表で扱う。残り（`stop_sequence`・`tool_use`・`pause_turn`）は、使っていない機能のものなので `provider_result_invalid`。
+  - 終了理由の型 `StopReason` の8種類のうち、5種類を上の表で扱う。残り（`stop_sequence`・`tool_use`・`pause_turn`）は、使っていない機能のものなので `provider_result_invalid`。検索するときの `pause_turn` だけは続きを頼む（[HIRANO-642](hirano642-web-search.md)）。
   - 429 の `error_code` を型の一覧（Messages の文書のエラーの一覧と同じ）と照らし、`contract_spend_limit_reached` の分類漏れを見つけて直した。
 
 ## 試験

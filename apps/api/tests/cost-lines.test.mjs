@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { COST_LINE_MAX_JPY, ORGANIZATION_COST_STOPPED_MESSAGE } from "@minori/contracts";
+import { COST_LINE_MAX_JPY, COST_STOPPED_FEATURE_IDS, ORGANIZATION_COST_STOPPED_MESSAGE, organizationCostStoppedMessage } from "@minori/contracts";
 
+import { createDurableAiRepository } from "../dist/domain/ai/index.js";
 import { commitCostLinesChange, costAttention, imageReservationJpy } from "../dist/domain/usage/cost-lines.js";
 import { currentJstMonthlyPeriod } from "../dist/domain/usage/index.js";
 import { OTHER_GARDEN, createGardens, runIdOf } from "./helpers/organization-key-gardens.mjs";
@@ -61,6 +62,30 @@ test("T-COST-02 同時に受け付けても、画像の予約の合計は止め�
   assert.deepEqual(await garden.counts(), { runs: 3, reservations: 3 });
   assert.equal(await garden.guards(), 0);
   await garden.settle();
+});
+
+test("T-COST-02 いつも検索する絵本ソムリエは、同時に受け付けても止める額に収まる分だけ通り、同じ園の検索しない文章は止めない", async (t) => {
+  const garden = await createCostGardens(t);
+  await garden.addOwner("cost-ehon@example.test");
+  await garden.setLines(1, IMAGE_YEN * 2 + 10);
+  const { id: userId } = await garden.database.prepare("SELECT id FROM user").first();
+  const repository = createDurableAiRepository(garden.database);
+  const now = Date.now();
+  const accept = (featureId, index) => repository.acceptRun({
+    organizationId, userId, featureId, operation: `form-run:${featureId}`, idempotencyKey: `cost-ehon-${featureId}-${index}`, payloadFingerprint: `cost-ehon-${index}`,
+    acceptedAt: new Date(now).toISOString(), providerId: "synthetic", modelId: "synthetic-text", inputJson: JSON.stringify({ feature_id: featureId, input: {} }),
+    inputRetention: { expiresAt: new Date(now + 86_400_000).toISOString(), days: 365, decidedAt: new Date(now).toISOString() },
+    usage: {
+      userCreditLimit: 100, providerCostJpyMicrosLimit: 5_000 * YEN,
+      reservation: { period: currentJstMonthlyPeriod(now), userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: IMAGE_YEN * YEN },
+    },
+  }).then(() => "accepted", ({ code }) => code);
+
+  const results = await Promise.all(Array.from({ length: 5 }, (_, index) => accept("ehon", index)));
+  assert.deepEqual(results.sort(), ["ORGANIZATION_COST_STOPPED", "ORGANIZATION_COST_STOPPED", "ORGANIZATION_COST_STOPPED", "accepted", "accepted"]);
+  assert.deepEqual(await garden.counts(), { runs: 2, reservations: 2 });
+  assert.equal(await accept("otayori", 0), "accepted");
+  assert.equal(await garden.guards(), 0);
 });
 
 test("T-COST-02 止めている間も文章は受け付け、合計には足し、ほかの園の画像は止めない", async (t) => {
@@ -287,4 +312,20 @@ test("画面に出す画像1枚の額は1円未満を切り上げ、その額を
   const attentionAt = (stopJpy) => costAttention({ lines: { warning_jpy: 1, stop_jpy: stopJpy }, version: 1, totalJpyMicros: 0 }, { nurie: image + 1, illust: image + 1 });
   assert.deepEqual(attentionAt(48), { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false });
   assert.deepEqual(attentionAt(47), { reached: "stop", stoppedFeatureIds: ["illust", "nurie"], stopLineBelowOneImage: true });
+});
+
+test("画像1枚の額と「画像1枚分より低い」の判定に、検索する文章の予約額を混ぜない", () => {
+  const reservations = { nurie: 47 * YEN, illust: 47 * YEN, ehon: 120 * YEN };
+  const attentionAt = (stopJpy) => costAttention({ lines: { warning_jpy: 1, stop_jpy: stopJpy }, version: 1, totalJpyMicros: 0 }, reservations);
+  assert.equal(imageReservationJpy(reservations), 47);
+  assert.equal(imageReservationJpy({ ehon: 120 * YEN }), null);
+  assert.deepEqual(attentionAt(120), { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false });
+  assert.deepEqual(attentionAt(119), { reached: "stop", stoppedFeatureIds: ["ehon"], stopLineBelowOneImage: false });
+  assert.deepEqual(attentionAt(46), { reached: "stop", stoppedFeatureIds: ["illust", "nurie", "ehon"], stopLineBelowOneImage: true });
+});
+
+test("止めたことを伝える文は、画像と、検索する文章とで分け、使えないAppを使えると書かない", () => {
+  assert.deepEqual(COST_STOPPED_FEATURE_IDS, ["illust", "nurie", "ehon"]);
+  for (const featureId of ["illust", "nurie"]) assert.equal(organizationCostStoppedMessage(featureId), ORGANIZATION_COST_STOPPED_MESSAGE);
+  assert.match(organizationCostStoppedMessage("ehon"), /止める額に達したか、次の1回で超えます。検索しない文章のAppは使えます。/u);
 });

@@ -1,3 +1,5 @@
+import { readSearchedDraft, type SearchMode, type SearchSources, type SearchedDraftReader } from "@minori/contracts";
+
 import type { FailedOutcomeCode } from "./outcome.js";
 import {
   missingCapabilities,
@@ -5,8 +7,17 @@ import {
   type JsonSchema,
   type ProviderAcceptanceUnknownCode,
   type ProviderAdapter,
+  type ProviderCapability,
   type ProviderRefusalCode,
+  type ProviderSearch,
 } from "./provider.js";
+import { searchPromptRules } from "./search-prompt.js";
+
+export interface TextFeatureSearch<Input, Draft> {
+  readonly mode: (input: Input) => SearchMode;
+  readonly maxSearches: number;
+  readonly mapCitedUrls: SearchedDraftReader<Draft>["mapCitedUrls"];
+}
 
 export interface TextFeatureDefinition<Input, Draft> {
   readonly parseInput: (body: unknown) =>
@@ -20,6 +31,7 @@ export interface TextFeatureDefinition<Input, Draft> {
     | { readonly kind: "schema_invalid" };
   readonly satisfiesConstraints: (draft: Draft, input: Input) => boolean;
   readonly maxOutputTokens: number;
+  readonly search?: TextFeatureSearch<Input, Draft>;
 }
 
 export interface TextRunRequest {
@@ -29,7 +41,7 @@ export interface TextRunRequest {
 }
 
 export type TextRunResult<Draft> =
-  | { readonly kind: "completed"; readonly draft: Draft }
+  | { readonly kind: "completed"; readonly draft: Draft; readonly sources?: SearchSources }
   | { readonly kind: "empty" }
   | { readonly kind: "refused"; readonly code: ProviderRefusalCode }
   | { readonly kind: "failed"; readonly code: FailedOutcomeCode }
@@ -37,6 +49,7 @@ export type TextRunResult<Draft> =
 
 export interface TextFeature<Draft> {
   readonly maxOutputTokens: number;
+  readonly search: ProviderSearch | null;
   readonly acceptsInput: (body: unknown) => boolean;
   readonly execute: (request: TextRunRequest) => Promise<TextRunResult<Draft>>;
 }
@@ -44,9 +57,14 @@ export interface TextFeature<Draft> {
 export function defineTextFeature<Input, Draft>(definition: TextFeatureDefinition<Input, Draft>): TextFeature<Draft> {
   return {
     maxOutputTokens: definition.maxOutputTokens,
+    search: definition.search === undefined ? null : { maxSearches: definition.search.maxSearches },
     acceptsInput: (body) => definition.parseInput(body).kind === "accepted",
     execute: (request) => executeTextRun(definition, request),
   };
+}
+
+function readOutput<Input, Draft>({ parseOutput, search }: TextFeatureDefinition<Input, Draft>, output: string, sources: SearchSources) {
+  return search === undefined ? parseOutput(output) : readSearchedDraft({ output, sources }, { parseOutput, mapCitedUrls: search.mapCitedUrls });
 }
 
 async function executeTextRun<Input, Draft>(
@@ -55,7 +73,10 @@ async function executeTextRun<Input, Draft>(
 ): Promise<TextRunResult<Draft>> {
   const parsed = definition.parseInput(request.body);
   if (parsed.kind === "rejected") return { kind: "failed", code: "invalid_request" };
-  if (missingCapabilities(request.provider, new Set(["text"])).length > 0) {
+  const mode = definition.search?.mode(parsed.value) ?? "off";
+  const search = definition.search === undefined || mode === "off" ? null : { maxSearches: definition.search.maxSearches };
+  const required = new Set<ProviderCapability>(search === null ? ["text"] : ["text", "search"]);
+  if (missingCapabilities(request.provider, required).length > 0) {
     return { kind: "failed", code: "unsupported_model" };
   }
   let raw: unknown;
@@ -63,9 +84,10 @@ async function executeTextRun<Input, Draft>(
     raw = await request.provider.execute({
       runId: request.runId,
       attemptNumber: 1,
-      input: definition.renderPrompt(parsed.value),
+      input: [definition.renderPrompt(parsed.value), ...(definition.search === undefined ? [] : searchPromptRules(mode, definition.search))].join("\n"),
       maxOutputTokens: definition.maxOutputTokens,
       outputSchema: definition.outputSchema,
+      ...(search === null ? {} : { search }),
     });
   } catch {
     return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };
@@ -73,11 +95,13 @@ async function executeTextRun<Input, Draft>(
   const result = normalizeProviderResult(raw);
   switch (result.kind) {
     case "succeeded": {
-      const output = definition.parseOutput(result.output);
+      const sources = search === null ? null : result.sources ?? null;
+      if (mode === "on" && sources === null) return { kind: "failed", code: "missing_citation" };
+      const output = readOutput(definition, result.output, sources);
       if (output.kind === "empty") return { kind: "empty" };
-      if (output.kind === "schema_invalid") return { kind: "failed", code: "schema_invalid" };
+      if (output.kind !== "draft") return { kind: "failed", code: output.kind };
       return definition.satisfiesConstraints(output.draft, parsed.value)
-        ? { kind: "completed", draft: output.draft }
+        ? { kind: "completed", draft: output.draft, ...(definition.search === undefined ? {} : { sources }) }
         : { kind: "failed", code: "constraint_violation" };
     }
     case "refused":

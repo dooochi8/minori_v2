@@ -23,6 +23,7 @@ export * from "./jst-date.js";
 export * from "./ops.js";
 export * from "./client-errors.js";
 export * from "./wire.js";
+export * from "./web-search.js";
 export * from "./two-factor.js";
 export * from "./labels.js";
 export * from "./home-preferences.js";
