@@ -3,7 +3,8 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import {
   getSharedOfflineDraftLifecycle,
-  type OfflineDraftLifecycleTicket,
+  type MarkSessionExpired,
+  type MarkSignedOut,
 } from "../offline-lifecycle";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
@@ -18,10 +19,6 @@ import {
 import { PhraseText } from "../phrase-text";
 import { BrandLink } from "../brand-mark";
 import "./styles.css";
-
-const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
-
-type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 
 export function ConsentDocumentLinks() {
   return (
@@ -131,9 +128,11 @@ type WithdrawState =
 export function ConsentSettingsCard({
   userId,
   onSignedOut,
+  onSessionExpired,
 }: {
   userId: string;
   onSignedOut: MarkSignedOut;
+  onSessionExpired: MarkSessionExpired;
 }) {
   const [state, setState] = useState<SettingsState>({ kind: "loading" });
   const [withdraw, setWithdraw] = useState<WithdrawState>({ kind: "idle" });
@@ -144,7 +143,7 @@ export function ConsentSettingsCard({
       .then((result) => {
         if (signal.aborted) return;
         if (result.kind === "signed_out") {
-          void onSignedOut(SESSION_EXPIRED_MESSAGE);
+          onSessionExpired();
           return;
         }
         setState(result.kind === "ready" ? result : { kind: "unavailable" });
@@ -167,10 +166,11 @@ export function ConsentSettingsCard({
         setWithdraw({ kind: "failed" });
         return;
       }
-      const cleared = await onSignedOut(
-        result === "withdrawn" ? CONSENT_WITHDRAWN_MESSAGE : SESSION_EXPIRED_MESSAGE,
-        captured.ticket,
-      );
+      if (result === "signed_out") {
+        onSessionExpired(captured.ticket);
+        return;
+      }
+      const cleared = await onSignedOut(CONSENT_WITHDRAWN_MESSAGE, captured.ticket);
       if (!cleared) setWithdraw({ kind: "failed" });
     } catch {
       setWithdraw({ kind: "failed" });

@@ -1,7 +1,7 @@
 import { ACCOUNT_DELETION_GRACE_DAYS, LAST_OWNER_DELETION_MESSAGE, type DeletionRequest } from "@minori/contracts";
 import { useState, type ReactNode } from "react";
 
-import { getSharedOfflineDraftLifecycle, type OfflineDraftLifecycleTicket } from "../offline-lifecycle";
+import { getSharedOfflineDraftLifecycle, type MarkSessionExpired, type MarkSignedOut } from "../offline-lifecycle";
 import { PhraseText } from "../phrase-text";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
@@ -14,10 +14,6 @@ import {
 } from "./model";
 import { BrandLink } from "../brand-mark";
 import "./styles.css";
-
-type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
-
-const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
 
 const REJECTION_MESSAGE = {
   reauthentication_required: "安全のため、ログインしてから時間がたっていると削除できません。いったんログアウトし、ログインし直してから、もう一度削除してください。",
@@ -32,10 +28,12 @@ type RequestState =
 export function AccountDeletionCard({
   userId,
   onSignedOut,
+  onSessionExpired,
   signOut,
 }: {
   userId: string;
   onSignedOut: MarkSignedOut;
+  onSessionExpired: MarkSessionExpired;
   signOut: ReactNode;
 }) {
   const [state, setState] = useState<RequestState>({ kind: "idle" });
@@ -51,11 +49,12 @@ export function AccountDeletionCard({
         return;
       }
       const result = await requestAccountDeletion(userId);
-      if (result.kind === "accepted" || result.kind === "signed_out") {
-        const cleared = await onSignedOut(
-          result.kind === "accepted" ? deletionAcceptedMessage(result.cancelDeadline) : SESSION_EXPIRED_MESSAGE,
-          captured.ticket,
-        );
+      if (result.kind === "signed_out") {
+        onSessionExpired(captured.ticket);
+        return;
+      }
+      if (result.kind === "accepted") {
+        const cleared = await onSignedOut(deletionAcceptedMessage(result.cancelDeadline), captured.ticket);
         if (!cleared) setState({ kind: "rejected", reason: "failed" });
         return;
       }

@@ -252,6 +252,8 @@ export function createSessionAttemptGuard() {
 export const SESSION_ERROR_MESSAGE =
   "ログイン状態を確認できませんでした。接続を確認して再度お試しください。";
 
+export const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
+
 export const SESSION_RESPONSE_MAX_BYTES = 4 * 1024;
 
 const SESSION_RESPONSE_LIMITS = {
