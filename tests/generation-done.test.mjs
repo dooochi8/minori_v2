@@ -179,7 +179,7 @@ test("画像の作成画面の状態を合図に読み替える", () => {
   assert.equal(imageGenerationSignal({ kind: "ready", run: run("run-a", "running", { featureId: "nurie" }), observing: true }), "generating");
   assert.equal(imageGenerationSignal({ kind: "ready", run: run("run-a", "succeeded", { featureId: "nurie" }), observing: false }), "succeeded");
   assert.equal(imageGenerationSignal({ kind: "ready", run: run("run-a", "cancelled", { featureId: "nurie" }), observing: false }), "ended");
-  assert.equal(imageGenerationSignal({ kind: "loading", runId: "run-a" }), "waiting");
+  assert.equal(imageGenerationSignal({ kind: "loading", runId: "run-a", justAccepted: true }), "waiting");
   assert.equal(imageGenerationSignal({ kind: "unknown", runId: null }), "waiting");
   assert.equal(imageGenerationSignal({ kind: "failed", message: "x" }), "ended");
   assert.equal(imageGenerationSignal({ kind: "idle" }), "ended");

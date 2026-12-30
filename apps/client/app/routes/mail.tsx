@@ -12,7 +12,8 @@ import type { GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
 import { mailComposeReturn, mailResultScopeInvalid } from "../mail-compose/generation-model";
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
-import { useLocation, useSearchParams, Link } from "react-router";
+import { usePageParams } from "../platform/use-page-params";
+import { useLocation, Link } from "react-router";
 
 export function meta() {
   return [
@@ -31,7 +32,7 @@ function MailGardenMessage({ state }: { readonly state: GardenState }) {
 
 export default function Mail() {
   const session = useSession();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageParams();
   const sourceRunId = searchParams.get("sourceRunId") ?? "";
   const sourceOrganizationId = searchParams.get("organizationId") ?? "";
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;
@@ -57,7 +58,7 @@ export default function Mail() {
       next.delete("sourceRunId");
       next.delete("organizationId");
       return next;
-    });
+    }, { scroll: "top" });
     mailGarden.chooseGarden(gardenId);
   }
 

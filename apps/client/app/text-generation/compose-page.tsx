@@ -2,7 +2,7 @@ import "../compose-screen.css";
 import "../shared-form/styles.css";
 
 import { Fragment, type ReactNode } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation } from "react-router";
 
 import { AiResultDisclaimer } from "../ai-result-disclaimer";
 import { AppFrame, SessionEntry } from "../app-shell";
@@ -13,6 +13,7 @@ import { useGardens } from "../garden-hooks";
 import type { GardenRecheck, GardenState } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { useTextRunGardenChoice } from "./garden-choice";
+import { usePageParams } from "../platform/use-page-params";
 
 export interface TextComposeFormProps {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
@@ -56,7 +57,7 @@ export function TextComposePage({ title, lede, notice, otherGardenRun, form }: {
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = usePageParams();
   const location = useLocation();
   const textGarden = useTextRunGardenChoice(gardens, params, location);
   const { gardenState } = textGarden;
@@ -67,7 +68,7 @@ export function TextComposePage({ title, lede, notice, otherGardenRun, form }: {
       next.delete("runId");
       next.delete("organizationId");
       return next;
-    });
+    }, { scroll: "top" });
     textGarden.chooseGarden(gardenId);
   }
 

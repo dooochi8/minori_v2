@@ -75,7 +75,7 @@ export const press = (element, times = 1) => act(async () => {
 export const submitForm = (container) => act(async () => { findAll(container, (node) => node.tagName === "FORM")[0].dispatchEvent(new MinEvent("submit", { bubbles: true, cancelable: true })); });
 export const type = (element, value) => act(async () => { enterValue(element, value); });
 
-export async function open(app, { search = "", gardens, pendingKey, ready = (container) => button(container, "確認へ進む") !== undefined, ...options } = {}) {
+export async function open(app, { search = "", gardens, pendingKey, prepare, ready = (container) => button(container, "確認へ進む") !== undefined, ...options } = {}) {
   const { sessionStorage } = window;
   sessionStorage.clear();
   if (pendingKey !== undefined) sessionStorage.setItem(JSON.stringify(["text-pending", app.featureId, GARDEN, USER]), pendingKey);
@@ -86,6 +86,7 @@ export async function open(app, { search = "", gardens, pendingKey, ready = (con
     setItem(key, value);
   };
   const server = textAppServer(app.featureId, app.generated, options);
+  prepare?.(server);
   const view = await renderSignedInRoute(app.Screen, `/ai/${app.featureId}${search}`, organizations(gardens), ready, { respond: server.respond });
   assert.equal(view.ready, true, view.container.textContent.slice(0, 300));
   const unmount = () => {

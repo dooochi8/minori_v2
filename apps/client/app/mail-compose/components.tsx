@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useHandlerState } from "../platform/use-handler-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { useUnmount } from "../platform/use-unmount.js";
+import { usePageParams } from "../platform/use-page-params.js";
 import { decodeTextDraft, mailInputToWire, parseMailInput, type MailInputField } from "@minori/contracts";
 
 import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
@@ -114,7 +115,7 @@ function MailSourcePanel({
   readonly canUseSource: boolean;
   readonly onUseSource: (content: string) => void;
 }) {
-  const [sourceParams] = useSearchParams();
+  const [sourceParams] = usePageParams();
   const detail = useAiRunDetail({
     enabled,
     runId,
@@ -237,7 +238,7 @@ export function MailComposeForm({
   const revealNoticeAfterRequest = useRef(false);
   const noticeRegion = useRef<HTMLElement>(null);
   const [recoveryPending, setRecoveryPending] = useState(false);
-  const [searchParams] = useSearchParams();
+  const [searchParams] = usePageParams();
   const [check, setCheck] = useState(createMailCheckState);
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: MAIL_FIELD_IDS,
@@ -556,7 +557,7 @@ export function MailComposeForm({
       </section>
 
       <div className="compose-layout__result" data-busy={generation.busy || undefined}>
-        {generation.generating ? <GenerationProgress making="text" /> : null}
+        {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
         {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} runSucceededHere={generation.runSucceededHere} />
           : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
             unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}

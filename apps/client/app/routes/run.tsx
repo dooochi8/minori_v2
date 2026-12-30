@@ -8,8 +8,9 @@ import { AiResultMessage, RunDetailHeading, RunDetailView } from "../ai-results/
 import { resolveRunDetailGarden } from "../ai-results/detail-garden";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
-import { useParams, useSearchParams } from "react-router";
+import { useParams } from "react-router";
 import { ROLE_LABELS } from "../role-labels";
+import { usePageParams } from "../platform/use-page-params.js";
 
 export function meta() {
   return [
@@ -47,7 +48,7 @@ export default function Run() {
     onUnauthorized: session.refresh,
   });
   const { runId = "" } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams] = usePageParams();
   const requestedOrganizationId = searchParams.get("organizationId") ?? "";
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
   const detailGarden = gardens.state.kind === "ready"
