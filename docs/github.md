@@ -29,7 +29,7 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 | ジョブ | 内容 |
 |---|---|
 | Lint, typecheck, root tests, and build | lint・境界・ハーネス・型・Root tests・build。途中の検査が落ちても残りの検査の結果を出す |
-| API tests (1〜4/4) | API の試験を4分割で回す |
+| API tests (N/M) | API の試験をファイル単位で M 組に分けて回す |
 | DB tests | DB の試験 |
 | Drive scenarios (N/M) | 合成モードの全シナリオを、所要時間が均等になる M 組に分けて Chromium で回す |
 | Browser matrix (WebKit and Android Chrome) | リリースマトリクスの3行（iPhone・iPad の WebKit、Pixel の Chromium）で `platform-main-flow` を回し、証跡を artifact `browser-matrix-evidence`（14日）に残す（[release-matrix.md](release-matrix.md)） |

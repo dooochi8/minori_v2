@@ -69,7 +69,7 @@ jobs:
           retention-days: 7
 
   test-api:
-    name: API tests (${{ matrix.shard }}/4)
+    name: API tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -96,7 +96,7 @@ jobs:
       - name: API tests
         id: api
         env:
-          API_TEST_SHARD: ${{ matrix.shard }}/4
+          API_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage
         run: node scripts/test-floor.mjs api --shard "$API_TEST_SHARD" -- pnpm test:api:shard
       - name: Collect branch coverage
