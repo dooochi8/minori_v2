@@ -13,7 +13,6 @@ export interface AiAuthorizationRequest {
 export interface AiAuthorizationSnapshot extends AiAuthorizationRequest {
   readonly sessionExpiresAt: number;
   readonly sessionCreatedAt: number;
-  readonly sessionUpdatedAt: number;
   readonly userStateVersion: number;
   readonly organizationStateVersion: number;
   readonly memberId: string;
@@ -253,7 +252,6 @@ export async function readAiAuthorizationSnapshot(
       ...request,
       sessionExpiresAt: session.session_expires_at,
       sessionCreatedAt: session.session_created_at,
-      sessionUpdatedAt: session.session_updated_at,
       userStateVersion: session.user_state_version,
       organizationStateVersion: membership.organization_state_version,
       memberId: membership.member_id,

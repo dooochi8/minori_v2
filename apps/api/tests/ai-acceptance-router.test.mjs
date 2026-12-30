@@ -488,7 +488,7 @@ test("preflight後に所属versionが変わるとatomic guardが全体をrollbac
   assert.deepEqual(rows, { runs: 0, inputs: 0, reservations: 0 });
 });
 
-test("repositoryはauthorization snapshotの園・本人・時刻不一致を副作用前に拒否する", async (t) => {
+test("repositoryはauthorization snapshotの園・本人・時刻不一致と、期限切れ・版のない控えを副作用前に拒否する", async (t) => {
   const fixture = await createFixture(t);
   const checked = await readAiAuthorizationSnapshot(fixture.database, {
     sessionId: "session-a",
@@ -524,6 +524,11 @@ test("repositoryはauthorization snapshotの園・本人・時刻不一致を副
     { ...checked.snapshot, organizationId: "garden-other" },
     { ...checked.snapshot, userId: "user-other" },
     { ...checked.snapshot, nowEpochMs: NOW - 1 },
+    { ...checked.snapshot, sessionExpiresAt: NOW },
+    { ...checked.snapshot, sessionCreatedAt: 0 },
+    { ...checked.snapshot, userStateVersion: 0 },
+    { ...checked.snapshot, organizationStateVersion: 0 },
+    { ...checked.snapshot, membershipStateVersion: 0 },
   ]) {
     await assert.rejects(
       createDurableAiRepository(fixture.database).acceptRun({
