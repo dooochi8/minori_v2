@@ -26,6 +26,7 @@ import {
   type ManagementRole,
   type MutationResult,
 } from "./model";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type ManagementState =
   | Readonly<{ kind: "unconnected" }>
@@ -70,7 +71,7 @@ export interface UseManagementOptions {
 
 export function useManagement(options: UseManagementOptions) {
   const enabled = options.enabled !== false;
-  const request = options.request ?? fetch;
+  const request = options.request ?? apiFetch;
   const [state, setState] = useState<ManagementState>({ kind: "unconnected" });
   const [pendingKeys, setPendingKeys] = useState<readonly string[]>([]);
   const onSessionRecheck = useLatest(options.onSessionRecheck);
@@ -239,7 +240,7 @@ export function useInvitationAcceptance(
   invitationId: string,
   token: string,
   identityKey: string,
-  { onSessionRecheck, onMembershipConfirmed, request = fetch }: InvitationAcceptanceOptions = {},
+  { onSessionRecheck, onMembershipConfirmed, request = apiFetch }: InvitationAcceptanceOptions = {},
 ) {
   const [state, setState] = useState<InvitationAcceptanceState>({ kind: "idle" });
   const linkKey = JSON.stringify([identityKey, invitationId, token]);

@@ -9,10 +9,11 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { DEFAULT_MAX_BYTES } from "../scripts/cli-input.mjs";
+import { REVOKED_SHARE_GRACE_DAYS as APP_REVOKED_SHARE_GRACE_DAYS } from "../apps/api/dist/domain/content/text-documents.js";
 import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
 import { DEFAULT_COST_LINES } from "../packages/contracts/dist/index.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
-import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, openSnapshot, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { DEFAULT_STOP_JPY, REAPPLY_RULES, RESTORED_AS_IS, REVOKED_SHARE_GRACE_DAYS, openSnapshot, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
 import { migratedDatabase } from "./helpers/migrated-database.mjs";
 
@@ -140,6 +141,35 @@ const cancelShortening = (atMs) => [
 ];
 const policyOf = (database) => ({ ...value(database, "SELECT conversation_days, pending_days, pending_requested_at FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) });
 const retentionRules = (items) => ["retention-shortening-cancelled", "retention-shortened"].map((rule) => items.filter((item) => item.rule === rule).length);
+
+test("a revoked share whose row was already purged stays hidden after a restore, even when a pending extension would reopen it", async (t) => {
+  const shareExpiresAt = IN_WINDOW + 3_600_000;
+  const extendRetention = sql`UPDATE shared_artifacts SET retention_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+90 days') WHERE id = ${DRILL_IDS.revokedShare} AND status = 'active'`;
+  const { before, restored } = await drill(t, {
+    beforeRestorePoint: [
+      sql`UPDATE shared_artifacts SET created_at = ${iso(shareExpiresAt - 30 * 86_400_000)}, retention_expires_at = ${iso(shareExpiresAt)} WHERE id = ${DRILL_IDS.revokedShare}`,
+      updatePolicy(30, 90, iso(RESTORE_POINT - 60_000), SEEDED + 1),
+    ],
+    inWindow: [sql`DELETE FROM shared_artifacts WHERE id = ${DRILL_IDS.revokedShare}`, updatePolicy(90, null, null, IN_WINDOW)],
+  });
+  assert.ok(visibleShares(restored, IN_WINDOW).includes(DRILL_IDS.revokedShare) && shareExpiresAt < INCIDENT, "解除したときは公開中で、期限は事故より前");
+  const reopened = () => {
+    restored.exec(`SAVEPOINT extension; ${extendRetention}`);
+    const visible = visibleShares(restored, AFTER_INCIDENT).includes(DRILL_IDS.revokedShare);
+    restored.exec("ROLLBACK TO extension; RELEASE extension");
+    return visible;
+  };
+  assert.equal(reopened(), true, "当て直さなければ、延長の適用で公開中に戻る");
+
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["share-revoked"], 1);
+  apply(restored, plan.actions);
+  assert.equal(reopened(), false);
+  assert.deepEqual({ ...value(restored, "SELECT status, revoked_at, delete_after FROM shared_artifacts WHERE id = ?", DRILL_IDS.revokedShare) },
+    { status: "revoked", revoked_at: iso(IN_WINDOW), delete_after: iso(IN_WINDOW + 30 * 86_400_000) });
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id = ?", DRILL_IDS.shareAudit).count, 1);
+  assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["share-revoked"], 0);
+});
 
 test("a shortening cancelled in the window stays cancelled, so the hourly purge does not delete what the garden kept", async (t) => {
   const { before, restored } = await drill(t, { beforeRestorePoint: [scheduledShortening], inWindow: cancelShortening(IN_WINDOW) });
@@ -313,6 +343,10 @@ test("only a lowered stop line is reapplied, with a version newer than the resto
 
 test("the default stop line used for the reapply is the one the app uses", () => {
   assert.equal(DEFAULT_STOP_JPY, DEFAULT_COST_LINES.stop_jpy);
+});
+
+test("a purged share gets back the same deletion date the app writes when it is revoked", () => {
+  assert.equal(REVOKED_SHARE_GRACE_DAYS, APP_REVOKED_SHARE_GRACE_DAYS);
 });
 
 test("a restore to before a migration names the missing table instead of planning without it", async (t) => {

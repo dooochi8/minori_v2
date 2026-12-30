@@ -1,3 +1,4 @@
+import { nextFrames } from "./support/frame-watch.mjs";
 import { settleMotion } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
@@ -132,7 +133,7 @@ async function checkDevice(page, cdp, device, { step, expect, expectNoProblems }
     const band = document.querySelector(".feature-carousel__band").getBoundingClientRect();
     window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - band.top - offset);
   }, UNDER_BAND_PX);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await nextFrames(page);
   const hidden = await pin.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     return { top: rect.top, bottom: rect.bottom, bandBottom: document.querySelector(".feature-carousel__band").getBoundingClientRect().bottom, collapse: getComputedStyle(document.querySelector(".feature-carousel")).getPropertyValue("--collapse") };
@@ -181,7 +182,7 @@ export default async function runsFeatureCarousel({ page, run, step, login, sign
   expect(reduced.collapse === 1, `reduced-motion では最初から縮んだ形のはず: ${reduced.collapse}`);
   expect(Math.abs(reduced.carouselHeight - reduced.band.height) <= SUBPIXEL, `reduced-motion では空きを残さないはず: ${JSON.stringify(reduced)}`);
   await page.evaluate((y) => window.scrollTo(0, y), PAST_PX);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await nextFrames(page);
   const scrolled = await measure(page);
   expect(scrolled.collapse === 1 && Math.abs(scrolled.band.height - reduced.band.height) <= SUBPIXEL, `reduced-motion ではスクロールしても形が変わらないはず: ${JSON.stringify(scrolled)}`);
   await step(`reduced-motion で runs を幅320で開き、${PAST_PX}px スクロール → 最初から丸の列で、高さ ${Math.round(scrolled.band.height)}px のまま`, { screen: "runs", fullPage: false });

@@ -1,3 +1,4 @@
+import { watchEachFrame } from "./support/frame-watch.mjs";
 import { motionMilliseconds, motionToken, settleMotion, whileMotionHeld } from "./support/motion.mjs";
 
 export const feature = "home-shell";
@@ -14,7 +15,8 @@ const MAIL_FIELD = "受信したメール";
 const TYPED_FIRST = "あした";
 const TYPED_NEXT = "は遠足";
 const APPEAR_LIMIT_MS = 15_000;
-const QUIET_MS = 300;
+const WATCH_MS = 300;
+const REST_FRAMES = Math.round((WATCH_MS * 60) / 1000);
 const NOTICE_SLACK_MS = 1_500;
 const NOTICE = ".export-panel__message .passing-status";
 
@@ -26,45 +28,36 @@ function listTransitionPieces() {
     .map((animation) => ({ piece: `${animation.effect.pseudoElement} ${animation.animationName ?? ""}`, animation }));
 }
 
-function watchTransitions(page) {
-  return page.evaluate((quietMs) => {
-    const seen = { animations: {}, direction: null, kind: null, armed: false, done: false, mainAfter: null };
-    window.__screenTransition = seen;
-    let last = null;
-    let armedAt = null;
-    const sample = (now) => {
+function createTransitionProbe() {
+  const record = { animations: {}, direction: null, kind: null, mainAfter: null };
+  let started = false;
+  return {
+    record,
+    read: () => {
       const running = window.__transitionPieces();
-      if (running.length === 0 && last !== null) {
+      const moved = running.length > 0;
+      if (!moved && started) {
         const main = document.querySelector(".app-main");
-        if (main) seen.mainAfter = Math.min(seen.mainAfter ?? 1, Number(getComputedStyle(main).opacity));
+        if (main) record.mainAfter = Math.min(record.mainAfter ?? 1, Number(getComputedStyle(main).opacity));
       }
-      if (running.length > 0) {
-        last = now;
-        if (seen.direction === null) {
-          seen.direction = getComputedStyle(document.documentElement).getPropertyValue("--screen-direction").trim();
-          seen.kind = document.documentElement.dataset.screenTransition ?? null;
-        }
-        for (const { piece, animation } of running) {
-          const timing = animation.effect.getComputedTiming();
-          seen.animations[piece] = { duration: timing.duration, easing: animation.effect.getKeyframes()[0]?.easing ?? null };
-        }
+      if (moved && !started) {
+        started = true;
+        record.direction = getComputedStyle(document.documentElement).getPropertyValue("--screen-direction").trim();
+        record.kind = document.documentElement.dataset.screenTransition ?? null;
       }
-      if (seen.armed) armedAt ??= now;
-      const quietSince = armedAt === null ? null : Math.max(armedAt, last ?? armedAt);
-      if (quietSince !== null && now - quietSince > quietMs) {
-        seen.done = true;
-        return;
+      for (const { piece, animation } of running) {
+        const timing = animation.effect.getComputedTiming();
+        record.animations[piece] = { duration: timing.duration, easing: animation.effect.getKeyframes()[0]?.easing ?? null };
       }
-      requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  }, QUIET_MS);
+      return { present: true, moved };
+    },
+  };
 }
 
-async function transitionSeen(page) {
-  await page.evaluate(() => { window.__screenTransition.armed = true; });
-  await page.waitForFunction(() => window.__screenTransition.done, null, { timeout: APPEAR_LIMIT_MS });
-  return page.evaluate(() => window.__screenTransition);
+async function watchTransition(page, act) {
+  const { record, settled } = await watchEachFrame(page, { createProbe: createTransitionProbe, watchMs: WATCH_MS, restFrames: REST_FRAMES, limitMs: APPEAR_LIMIT_MS }, act);
+  if (!settled) throw new Error(`画面のつなぎが ${APPEAR_LIMIT_MS}ms たっても終わらない: ${JSON.stringify(record)}`);
+  return record;
 }
 
 function pseudo(seen, name) {
@@ -103,11 +96,11 @@ export default async function screenTransition({ page, step, login, signedInHome
 
   await page.addInitScript(listTransitionPieces);
   await openHome(page);
-  await watchTransitions(page);
-  await page.locator(CARD_LINK).click();
-  await page.waitForURL((url) => url.pathname === "/ai/mail");
-  await page.getByRole("heading", { level: 1, name: "メール返信を整える", exact: true }).waitFor();
-  const opening = await transitionSeen(page);
+  const opening = await watchTransition(page, async () => {
+    await page.locator(CARD_LINK).click();
+    await page.waitForURL((url) => url.pathname === "/ai/mail");
+    await page.getByRole("heading", { level: 1, name: "メール返信を整える", exact: true }).waitFor();
+  });
   const hero = pseudo(opening, "::view-transition-group(compose-hero)");
   const heroOld = pseudo(opening, "::view-transition-old(compose-hero)");
   const heroNew = pseudo(opening, "::view-transition-new(compose-hero)");
@@ -122,14 +115,14 @@ export default async function screenTransition({ page, step, login, signedInHome
   const barPieces = ["app-masthead", "app-topbar", "bottom-navigation"].flatMap((name) => ["group", "old", "new"].flatMap((part) => pseudo(opening, `::view-transition-${part}(${name})`)));
   expect(barPieces.length > 0, `上下の帯が本文と一緒に滑る: ${JSON.stringify(Object.keys(opening.animations))}`);
   expect(barPieces.every(({ duration, easing }) => duration === BASE_MS && easing === EASE_OUT), `帯の入れ替えは ${BASE_MS}ms の ease-out のはず: ${JSON.stringify(barPieces)}`);
-  expect(opening.mainAfter === 1, `遷移の後に本文がもう一度薄く出た（遷移の後 ${QUIET_MS}ms の最小の透明度 ${opening.mainAfter}）`);
-  await step(`home › メール返信のカード「入力画面を開く」→ カードが見出しへつながる（${SLOW_MS}ms）、本文は ${BASE_MS}ms で右から入り、遷移の後 ${QUIET_MS}ms は透明度 1 のまま`, { screen: "mail", fullPage: false });
+  expect(opening.mainAfter === 1, `遷移の後に本文がもう一度薄く出た（遷移の後 ${REST_FRAMES} フレームの最小の透明度 ${opening.mainAfter}）`);
+  await step(`home › メール返信のカード「入力画面を開く」→ カードが見出しへつながる（${SLOW_MS}ms）、本文は ${BASE_MS}ms で右から入り、遷移の後 ${REST_FRAMES} フレームは透明度 1 のまま`, { screen: "mail", fullPage: false });
 
-  await watchTransitions(page);
-  await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.locator(CARD_LINK).waitFor();
-  const back = await transitionSeen(page);
+  const back = await watchTransition(page, async () => {
+    await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
+    await page.waitForURL((url) => url.pathname === "/");
+    await page.locator(CARD_LINK).waitFor();
+  });
   expect(back.kind === "back" && back.direction === "-1", `戻るときは逆向きのはず: ${back.kind} / ${back.direction}`);
   expect(pseudo(back, "::view-transition-new(root)").some(({ key }) => key.endsWith("motion-screen-enter")), `戻るときの本文の入れ替えがない: ${JSON.stringify(back.animations)}`);
   expect(pseudo(back, "::view-transition-group(compose-hero)").length === 0, "戻るときに見出しとカードをつなげている");
@@ -160,12 +153,12 @@ export default async function screenTransition({ page, step, login, signedInHome
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openHome(page);
-  await watchTransitions(page);
-  await page.locator(CARD_LINK).focus();
-  await page.keyboard.press("Enter");
-  await page.getByLabel(MAIL_FIELD).focus();
-  await page.keyboard.type(TYPED_FIRST);
-  const reduced = await transitionSeen(page);
+  const reduced = await watchTransition(page, async () => {
+    await page.locator(CARD_LINK).focus();
+    await page.keyboard.press("Enter");
+    await page.getByLabel(MAIL_FIELD).focus();
+    await page.keyboard.type(TYPED_FIRST);
+  });
   const reducedValue = await page.getByLabel(MAIL_FIELD).inputValue();
   expect(Object.keys(reduced.animations).length === 0, `reduce でも画面のつなぎが動いた: ${JSON.stringify(reduced.animations)}`);
   expect(reducedValue === TYPED_FIRST, `reduce で画面を開いた直後に打った文字が欠けた: ${reducedValue}`);

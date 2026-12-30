@@ -362,6 +362,12 @@
       }
     ]
   },
+  "scripts/native-bridge-swift.mjs": {
+    "none": "パスを取らない。読むのは固定の packages/contracts/dist と生成先の apps/ios/native-bridge の Swift だけ",
+    "flags": {
+      "--check": "書き出さずに、生成先の Swift が操作表と同じかだけを確かめる真偽の引数"
+    }
+  },
   "scripts/ops-kpi.mjs": {
     "inputs": [
       {
@@ -658,6 +664,7 @@
       "--help": "使い方を出す真偽の引数",
       "--matrix": "リリースマトリクスの行の id（scripts/release-matrix.mjs の行）",
       "--name": "利用者の名前",
+      "--out": "durations の書き出し先（読まない）",
       "--password": "検証用の利用者のパスワード",
       "--record": "真偽の引数",
       "--role": "役割の名前",

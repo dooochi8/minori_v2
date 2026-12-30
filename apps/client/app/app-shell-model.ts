@@ -14,6 +14,7 @@ import {
 import { readBoundedJson } from "./bounded-json.js";
 import type { GardenNotice } from "./garden-model.js";
 import type { StoredDatasetScriptOptions } from "./platform/stored-dataset-script.js";
+import { apiFetch } from "./platform/api-fetch.js";
 
 export type SessionState =
   | { kind: "restoring" }
@@ -96,7 +97,7 @@ export function createSessionActivityTracker(
 
   return {
     record(
-      request: SessionRequest = fetch,
+      request: SessionRequest = apiFetch,
       subscriberGeneration = generation,
     ) {
       if (inFlight) {
@@ -264,7 +265,7 @@ export function isMaintenanceRejection(response: Response): boolean {
 }
 
 export async function restoreSession(
-  request: SessionRequest = fetch,
+  request: SessionRequest = apiFetch,
   signal?: AbortSignal,
 ): Promise<SessionState> {
   try {

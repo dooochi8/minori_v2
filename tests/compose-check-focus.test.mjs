@@ -9,7 +9,8 @@ register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 document.oninput = null;
-const { act } = await import("../apps/client/node_modules/react/index.js");
+const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
+const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 const { OPENABLE_APPS } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const ROUTES = {
@@ -23,6 +24,8 @@ const ROUTES = {
 };
 
 const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
+const { useComposeCheckFocus } = await import("../apps/client/dist/types/app/compose-check-focus.js");
+const { ComposeField } = await import("../apps/client/dist/types/app/compose-field.js");
 const { reduceTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
 const { textInputError } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
@@ -157,8 +160,40 @@ function freeTextIds(container, screen) {
   return findAll(card, (node) => node.tagName === "TEXTAREA" || node.tagName === "INPUT").map((node) => node.getAttribute("id"));
 }
 
+function alertNodes(container) {
+  return findAll(container, (node) => node.getAttribute("role") === "alert");
+}
+
 function alerts(container) {
-  return findAll(container, (node) => node.getAttribute("role") === "alert").map((node) => node.textContent);
+  return alertNodes(container).map((node) => node.textContent);
+}
+
+function markedInvalid(container) {
+  return findAll(container, (node) => node.getAttribute("aria-invalid") === "true").map((node) => node.getAttribute("id"));
+}
+
+function assertErrorBelowField(container, id) {
+  const field = byId(container, id);
+  const shown = alertNodes(container);
+  assert.equal(shown.length, 1, `${id}: 誤りの文が1つではない: ${JSON.stringify(shown.map((node) => node.textContent))}`);
+  const [message] = shown;
+  const [label] = findAll(container, (node) => node.tagName === "LABEL" && node.getAttribute("for") === id);
+  assert.equal(label.nextSibling === message, true, `${id}: 誤りの文が欄のすぐ下にない`);
+  assert.deepEqual(markedInvalid(container), [id], `${id}: aria-invalid の付いた欄が違う`);
+  const described = (field.getAttribute("aria-describedby") ?? "").split(" ").map((describedId) => byId(container, describedId));
+  assert.equal(described.includes(message), true, `${id}: aria-describedby が誤りの文を指していない`);
+  const [frame, last, ...rest] = document.scrolledIntoView;
+  assert.equal(frame?.element.contains(field) && frame.element.contains(message), true, `${id}: 欄と文をまとめて画面に入れていない`);
+  assert.equal(last?.element === message && rest.length === 0, true, `${id}: 枠が画面より高いときのために、最後に文を画面に入れていない`);
+  assert.deepEqual([frame.options, last.options], [{ block: "nearest" }, { block: "nearest" }]);
+}
+
+function assertNoFieldError(container, id) {
+  assert.deepEqual(alerts(container), [], `${id}: 直したあとも誤りの文が残る`);
+  assert.deepEqual(markedInvalid(container), [], `${id}: 直したあとも aria-invalid が残る`);
+  const dangling = findAll(container, (node) => node.getAttribute("aria-describedby") !== null)
+    .flatMap((node) => node.getAttribute("aria-describedby").split(" ")).filter((describedId) => byId(container, describedId) === undefined);
+  assert.deepEqual(dangling, [], `${id}: aria-describedby が画面にない文を指す`);
 }
 
 test("ホームから開けるフォーム型の App の作成画面を、すべてこの試験で確かめる", () => {
@@ -178,6 +213,48 @@ for (const [value, message] of [
   });
 }
 
+test("どの欄の誤りか分からないときは、フォーカスの移る最初の欄に文を出し、その欄を誤りとはしない", async () => {
+  const fieldIds = { theme: "nurie-theme", target_age: "nurie-target-age" };
+  function Screen({ check }) {
+    const { inputField } = useComposeCheckFocus(check, { fieldIds, firstField: "theme", back: () => {} });
+    return Object.keys(fieldIds).map((name) => createElement(ComposeField, { ...inputField(name), key: name, label: name }, (control) => createElement("textarea", control)));
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const show = (check) => act(async () => { root.render(createElement(Screen, { check })); });
+  try {
+    await show({ phase: "input", error: null });
+    document.body.focus();
+    await show({ phase: "input", error: { field: "request", message: "入力内容を確認してください。" } });
+    assert.deepEqual(alerts(container), ["入力内容を確認してください。"]);
+    assert.equal(focusedId(), "nurie-theme");
+    assert.deepEqual(markedInvalid(container), []);
+    assert.equal(byId(container, "nurie-theme").getAttribute("aria-describedby"), "nurie-theme-error");
+    assert.equal(byId(container, "nurie-target-age").getAttribute("aria-describedby"), null);
+
+    await show({ phase: "input", error: { field: "target_age", message: "対象年齢を選んでください。" } });
+    assert.equal(focusedId(), "nurie-target-age");
+    assert.deepEqual(markedInvalid(container), ["nurie-target-age"]);
+    assert.equal(byId(container, "nurie-theme").getAttribute("aria-describedby"), null);
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test("イラストの欄は、誤りがあってもなくても個人情報の注意書きと結び付く", async () => {
+  const view = await openScreen("illust");
+  try {
+    const notes = () => ["illust-content", "illust-style"].map((id) => byId(view.container, id).getAttribute("aria-describedby"));
+    assert.deepEqual(notes(), ["illust-privacy-note", "illust-privacy-note"]);
+    await click(buttonsNamed(view.container, "確認へ進む")[0]);
+    assert.deepEqual(notes(), ["illust-privacy-note illust-content-error", "illust-privacy-note"]);
+  } finally {
+    view.unmount();
+  }
+});
+
 for (const [screen, spec] of Object.entries(SCREENS)) {
   test(`${screen}：文字の欄は上限ちょうどなら進み、1文字超えると上限を伝えてその欄へ移り、入力を残す`, async () => {
     const view = await openScreen(screen);
@@ -191,12 +268,15 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
         assert.match(message, new RegExp(`^${fieldLabel(view.container, id)}[はを]\\d`, "u"), `${id}: 文の項目名が画面の項目名と違う`);
         const tooLong = "👍".repeat(limit + 1);
         await fill(byId(view.container, id), tooLong);
+        document.scrolledIntoView = [];
         await click(buttonsNamed(view.container, "確認へ進む")[0]);
         assert.deepEqual(alerts(view.container), [message]);
         assert.equal(focusedId(), id);
         assert.equal(byId(view.container, id).value === tooLong, true, `${id}: 入力した内容が消えた`);
+        assertErrorBelowField(view.container, id);
 
         await fill(byId(view.container, id), "👍".repeat(limit));
+        assertNoFieldError(view.container, id);
         await click(buttonsNamed(view.container, "確認へ進む")[0]);
         assert.equal(focusedId(), `${screen}-privacy-title`, `${id}: 上限ちょうどで進めない`);
         await click(buttonsNamed(view.container, "入力に戻る")[0]);
@@ -242,6 +322,26 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
       await click(buttonsNamed(view.container, "確認へ進む")[0]);
       assert.equal(byId(view.container, `${screen}-privacy-title`), undefined);
       assert.equal(focusedId(), spec.emptied);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen}：必須の欄はどれも、空のまま確認へ進むと文がその欄のすぐ下に出て、直すと消える`, async () => {
+    const view = await openScreen(screen);
+    try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
+      const required = Object.keys(spec.fields).filter((id) => byId(view.container, id).getAttribute("required") !== null);
+      assert.notEqual(required.length, 0, `${screen}: 必須の欄が見つからない`);
+      for (const id of required) {
+        await fill(byId(view.container, id), "");
+        document.scrolledIntoView = [];
+        await click(buttonsNamed(view.container, "確認へ進む")[0]);
+        assert.equal(focusedId(), id);
+        assertErrorBelowField(view.container, id);
+        await fill(byId(view.container, id), spec.fields[id]);
+        assertNoFieldError(view.container, id);
+      }
     } finally {
       view.unmount();
     }

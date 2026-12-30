@@ -220,6 +220,17 @@ test("子要素の中の静的テキストも名前として抽出し、式は�
   assert.deepEqual(ui.buttons, ["⌂ ホーム"]);
 });
 
+test("ComposeField の項目名・必須か任意か・説明をラベルとして抽出し、式の項目名は除く", () => {
+  const ui = extractUi(`
+    <ComposeField {...inputField("reply_points")} label="返信で伝える要点" requirement="必須" hint="「日程OK」など、伝えたい内容を入力します。">
+      {(control) => <textarea {...control} value={points} placeholder={"例：\n・持参OK"} onChange={(event) => set(event.currentTarget.value)} />}
+    </ComposeField>
+    <ComposeField {...inputField("tone")} label="文体・トーン">{(control) => <select {...control}><option value="polite">丁寧</option></select>}</ComposeField>
+    <ComposeField {...binding} label={input.label} requirement={input.required ? "必須" : "任意"} hint={input.hint}>{(control) => <input {...control} />}</ComposeField>
+  `);
+  assert.deepEqual(ui.labels, ["文体・トーン", "返信で伝える要点 必須 「日程OK」など、伝えたい内容を入力します。"]);
+});
+
 test("文節で区切った見出しは文節をつないだ名前として抽出し、文節が式なら除く", () => {
   const ui = extractUi(`
     <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>

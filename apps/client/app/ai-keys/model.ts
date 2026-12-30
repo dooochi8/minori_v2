@@ -13,6 +13,7 @@ import {
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { AI_KEY_FAILURE_MESSAGES, type AiKeyFailureReason } from "./copy.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type AiKeyRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -68,7 +69,7 @@ async function readBody(response: Response): Promise<unknown> {
   return readBoundedJson(response, LIMITS).catch(() => null);
 }
 
-export async function fetchAiKeySettings(organizationId: string, signal: AbortSignal, request: AiKeyRequest = fetch): Promise<AiKeySettingsResult> {
+export async function fetchAiKeySettings(organizationId: string, signal: AbortSignal, request: AiKeyRequest = apiFetch): Promise<AiKeySettingsResult> {
   const response = await request(keysPath(organizationId), { credentials: "same-origin", cache: "no-store", signal });
   if (!response.ok) return endsSession(await readRejectionCode(response, LIMITS)) ? SESSION_CHANGED : { kind: "unavailable" };
   const settings = decodeAiKeySettings(await readBody(response));
@@ -89,14 +90,14 @@ async function change(request: AiKeyRequest, provider: AiKeyProvider, path: stri
   return { kind: "failed", reason: code !== null && isAiKeyFailureReason(code) ? code : "OUTCOME_UNKNOWN" };
 }
 
-export function registerAiKey(organizationId: string, provider: AiKeyProvider, registration: AiKeyRegistrationRequest, request: AiKeyRequest = fetch): Promise<AiKeyChangeResult> {
+export function registerAiKey(organizationId: string, provider: AiKeyProvider, registration: AiKeyRegistrationRequest, request: AiKeyRequest = apiFetch): Promise<AiKeyChangeResult> {
   return change(request, provider, keysPath(organizationId, `/${provider}`), "PUT", registration);
 }
 
-export function recheckAiKey(organizationId: string, provider: AiKeyProvider, recheck: AiKeyRecheckRequest, request: AiKeyRequest = fetch): Promise<AiKeyChangeResult> {
+export function recheckAiKey(organizationId: string, provider: AiKeyProvider, recheck: AiKeyRecheckRequest, request: AiKeyRequest = apiFetch): Promise<AiKeyChangeResult> {
   return change(request, provider, keysPath(organizationId, `/${provider}/recheck`), "POST", recheck);
 }
 
-export function deleteAiKey(organizationId: string, provider: AiKeyProvider, deletion: AiKeyDeletionRequest, request: AiKeyRequest = fetch): Promise<AiKeyChangeResult> {
+export function deleteAiKey(organizationId: string, provider: AiKeyProvider, deletion: AiKeyDeletionRequest, request: AiKeyRequest = apiFetch): Promise<AiKeyChangeResult> {
   return change(request, provider, keysPath(organizationId, `/${provider}/deletion`), "POST", deletion);
 }

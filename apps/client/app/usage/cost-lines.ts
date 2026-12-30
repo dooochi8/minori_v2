@@ -12,6 +12,7 @@ import {
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { COST_LINES_FAILURE_MESSAGES, type CostLinesFailure } from "./cost-lines-copy.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type CostLinesChangeResult =
   | Readonly<{ kind: "changed"; lines: ChangedCostLines }>
@@ -59,7 +60,7 @@ export function yenToMicros(yen: number): number {
 export async function changeCostLines(
   organizationId: string,
   change: CostLinesChangeRequest,
-  request: typeof fetch = fetch,
+  request: typeof fetch = apiFetch,
 ): Promise<CostLinesChangeResult> {
   const response = await request(`/api/v1/organizations/${encodeURIComponent(organizationId)}/cost-lines`, {
     method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(change),

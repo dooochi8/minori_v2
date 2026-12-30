@@ -30,6 +30,7 @@ import {
   type AiRunHistoryEntryChange,
   type AiRunHistoryEntryUpdateResult,
 } from "./history-entry";
+import { apiFetch } from "../platform/api-fetch.js";
 import { notifyEntryUpdateSession, notifySession, type SessionCallbacks } from "./session-notice.js";
 
 export type AiRunHistoryState =
@@ -79,7 +80,7 @@ export function useAiRunHistory(options: HistoryOptions) {
   const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
   const session = useLatest<SessionCallbacks>({ onUnauthorized: options.onUnauthorized, onConsentRequired: options.onConsentRequired });
-  const request = options.request ?? fetch;
+  const request = options.request ?? apiFetch;
   const loadingMoreRef = useRef(false);
 
   const load = useCallback((controller: AbortController) => {
@@ -222,7 +223,7 @@ export function useAiRunDetail(options: DetailOptions) {
   const load = useCallback((controller: AbortController) => {
     const signal = controller.signal;
     void (async () => {
-      const result = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
+      const result = await fetchAiRun(apiFetch, options.runId, options.organizationId, options.userId, signal);
       if (signal.aborted) return;
       if (result.kind !== "ready") {
         notifySession(session.current, result.kind, "detail");
@@ -244,7 +245,7 @@ export function useAiRunDetail(options: DetailOptions) {
         publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
       };
       const reSync = async (reason: "cursor_reset" | "terminal" | "gave_up"): Promise<AiRunCursorResetResult> => {
-        const synced = await fetchAiRunRetryingUnavailable(fetch, options.runId, options.organizationId, options.userId, { signal, connectivity });
+        const synced = await fetchAiRunRetryingUnavailable(apiFetch, options.runId, options.organizationId, options.userId, { signal, connectivity });
         if (signal.aborted) return false;
         if (synced.kind !== "ready") {
           if (synced.kind === "unavailable" && reason !== "terminal") stopObserving();

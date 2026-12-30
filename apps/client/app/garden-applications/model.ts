@@ -15,6 +15,7 @@ import {
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type GardenApplicationRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -74,7 +75,7 @@ const GET_INIT: RequestInit = { method: "GET", credentials: "same-origin", cache
 
 export async function fetchMyApplications(
   signal: AbortSignal,
-  request: GardenApplicationRequest = fetch,
+  request: GardenApplicationRequest = apiFetch,
 ): Promise<MyApplicationsResult> {
   const response = await request(ORGANIZATION_APPLICATIONS_PATH, { ...GET_INIT, signal });
   const body = await readBody(response);
@@ -86,7 +87,7 @@ export async function fetchMyApplications(
 export async function submitApplication(
   input: OrganizationApplicationInput,
   idempotencyKey: string,
-  request: GardenApplicationRequest = fetch,
+  request: GardenApplicationRequest = apiFetch,
 ): Promise<SubmitApplicationResult> {
   const response = await request(ORGANIZATION_APPLICATIONS_PATH, {
     method: "POST",
@@ -102,7 +103,7 @@ export async function submitApplication(
 
 export async function fetchOpsApplications(
   signal: AbortSignal,
-  request: GardenApplicationRequest = fetch,
+  request: GardenApplicationRequest = apiFetch,
 ): Promise<OpsApplicationsResult> {
   const response = await request(OPS_ORGANIZATION_APPLICATIONS_PATH, { ...GET_INIT, signal });
   const body = await readBody(response);
@@ -118,7 +119,7 @@ export type ApplicationDecision =
 export async function decideApplication(
   applicationId: string,
   decision: ApplicationDecision,
-  request: GardenApplicationRequest = fetch,
+  request: GardenApplicationRequest = apiFetch,
 ): Promise<DecideApplicationResult> {
   const response = await request(
     `${OPS_ORGANIZATION_APPLICATIONS_PATH}/${encodeURIComponent(applicationId)}/${decision.action}`,
