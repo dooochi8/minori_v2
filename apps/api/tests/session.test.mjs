@@ -6,6 +6,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
+import { withOverrides } from "./helpers/failing-bindings.mjs";
 import { assertAuthenticated, assertSessionRejected, assertSignedOut } from "./helpers/session-assertions.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
 
@@ -476,6 +477,36 @@ test("explicit activity extends idle use but cannot recreate a revoked session",
     (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
     0,
   );
+});
+
+test("activity reports a session that ends between the check and the record as signed out", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "activity921@example.test";
+  await createVerifiedUser(fixture, email);
+  const cookie = await signIn(fixture, email);
+  const signOutBeforeRecord = (statement) => withOverrides(statement, {
+    bind: (original) => (...values) => signOutBeforeRecord(original.bind(...values)),
+    run: (original) => async () => {
+      await fixture.database.prepare("DELETE FROM session").run();
+      return original.run();
+    },
+  });
+  const database = withOverrides(fixture.database, {
+    prepare: (original) => (query) => {
+      const statement = original.prepare(query);
+      return query.startsWith("UPDATE session SET updated_at") ? signOutBeforeRecord(statement) : statement;
+    },
+  });
+
+  const response = await fixture.app.request(
+    request("/api/auth/session/activity", { body: {}, cookie }),
+    undefined,
+    { ...fixture.bindings, DB: database },
+  );
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, "AUTHENTICATED_SESSION_REQUIRED");
+  assert.equal(await sessionCount(fixture), 0);
 });
 
 test("revoke-all requires the current password and invalidates every session", async (t) => {

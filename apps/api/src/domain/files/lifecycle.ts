@@ -127,7 +127,6 @@ interface AuthorizationSnapshot {
   readonly nowEpochMs: number;
   readonly sessionExpiresAt: number;
   readonly sessionCreatedAt: number;
-  readonly sessionUpdatedAt: number;
   readonly userStateVersion: number;
   readonly organizationStateVersion: number;
   readonly memberId: string;
@@ -526,7 +525,6 @@ async function authorizeActor(
     nowEpochMs: request.nowEpochMs,
     sessionExpiresAt: row.session_expires_at,
     sessionCreatedAt: row.session_created_at,
-    sessionUpdatedAt: row.session_updated_at,
     userStateVersion: row.user_state_version,
     organizationStateVersion: row.organization_state_version,
     memberId: row.membership_id,
@@ -558,49 +556,47 @@ function authorizationGuardAssertion(
          JOIN user ON user.id = session.user_id
          JOIN user_account_states AS user_state ON user_state.user_id = user.id
          JOIN organization_states AS organization_state
-           ON organization_state.organization_id = ?10
-         JOIN member ON member.id = ?12
+           ON organization_state.organization_id = ?9
+         JOIN member ON member.id = ?11
          JOIN membership_states AS membership_state
            ON membership_state.member_id = member.id
          WHERE session.id = ?1
            AND session.user_id = ?2
            AND session.expires_at = ?3
            AND session.created_at = ?4
-           AND session.updated_at = ?5
-           AND session.expires_at > ?6
-           AND session.created_at > ?7
-           AND session.updated_at > ?8
+           AND session.expires_at > ?5
+           AND session.created_at > ?6
+           AND session.updated_at > ?7
            AND user.email_verified = 1
            AND user_state.status = 'active'
            AND typeof(user_state.version) = 'integer'
-           AND user_state.version = ?9
+           AND user_state.version = ?8
            AND organization_state.status = 'active'
            AND typeof(organization_state.version) = 'integer'
-           AND organization_state.version = ?11
-           AND member.organization_id = ?10
+           AND organization_state.version = ?10
+           AND member.organization_id = ?9
            AND member.user_id = ?2
            AND member.role IN ('owner', 'admin', 'member')
            AND membership_state.organization_id = member.organization_id
            AND membership_state.user_id = member.user_id
            AND membership_state.status = 'active'
            AND typeof(membership_state.version) = 'integer'
-           AND membership_state.version = ?13
+           AND membership_state.version = ?12
            AND (SELECT COUNT(*)
                   FROM member AS duplicate_member
-                 WHERE duplicate_member.organization_id = ?10
+                 WHERE duplicate_member.organization_id = ?9
                    AND duplicate_member.user_id = ?2) = 1
            AND (SELECT COUNT(*)
                   FROM membership_states AS duplicate_state
                  WHERE duplicate_state.member_id = member.id) = 1
        ) THEN 1 ELSE 0 END
-       WHERE id = ?14`,
+       WHERE id = ?13`,
     )
     .bind(
       snapshot.sessionId,
       snapshot.actorUserId,
       snapshot.sessionExpiresAt,
       snapshot.sessionCreatedAt,
-      snapshot.sessionUpdatedAt,
       snapshot.nowEpochMs,
       snapshot.nowEpochMs - SESSION_ABSOLUTE_MS,
       snapshot.nowEpochMs - SESSION_IDLE_MS,
