@@ -1,3 +1,4 @@
+import { waitOutServerLimit } from "./support/server-limit.mjs";
 import { totp, wrongCode } from "./support/totp.mjs";
 
 export const feature = "auth";
@@ -40,7 +41,7 @@ export default async function authSignInLimit({ page, context, step, login, sign
   expect((await passwordField.inputValue()) === user.password, "待ったあとに押し直せるよう、入力は残るはず");
   await step("login › 続けて4回目は正しいパスワードでも止め、10秒待つよう案内", { screen: "login" });
 
-  await page.waitForTimeout(signInWait * 1_000);
+  await waitOutServerLimit(page, signInWait * 1_000);
   expect((await submit(page, "ログイン", SIGN_IN_PATH)).status() === 200, "待ったあとは同じ入力でログインできるはず");
   await signedInHome();
   await step("login › 待って押し直す → home へ自動で移る", { screen: "home" });
@@ -58,7 +59,7 @@ export default async function authSignInLimit({ page, context, step, login, sign
   expect((await currentPassword.inputValue()) === user.password, "待ったあとに押し直せるよう、入力は残るはず");
   await step("settings › 2段階認証の設定も続けて4回目は止め、入力を残して待つよう案内", { screen: "settings" });
 
-  await page.waitForTimeout(enableWait * 1_000);
+  await waitOutServerLimit(page, enableWait * 1_000);
   await submit(page, "2段階認証を設定する", ENABLE_PATH);
   const setupKey = ((await card.getByLabel("設定キー").textContent()) ?? "").trim();
   await card.getByLabel("認証アプリの6桁のコード", { exact: true }).fill(totp(setupKey));
@@ -79,7 +80,7 @@ export default async function authSignInLimit({ page, context, step, login, sign
   await page.getByRole("heading", { name: "2段階認証", exact: true }).waitFor();
   await step("login › 6桁コードも続けて4回目は止め、同じ画面で待つよう案内", { screen: "login" });
 
-  await page.waitForTimeout(codeWait * 1_000);
+  await waitOutServerLimit(page, codeWait * 1_000);
   await codeField.fill(totp(setupKey, Date.now() + 30_000));
   expect((await submit(page, "確認してログイン", VERIFY_CODE_PATH)).status() === 200, "待ったあとは正しいコードで入れるはず");
   await signedInHome();

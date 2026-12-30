@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { invitationHistoryRow, joinedMessage, openMembers, sendInvitation } from "./support/invitations.mjs";
+import { waitOutServerLimit } from "./support/server-limit.mjs";
 
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation"];
@@ -56,7 +57,7 @@ export default async function gardenInvitationManage({ page, run, step, login, s
   expect(await row(revokedEmail).getByRole("button", { name: "再送", exact: true }).isDisabled(), "取り消した招待は再送できないはず");
   await step("members › ボタン「取消」（中止のあと確定）→ 取消済み", { screen: "members" });
 
-  await page.waitForTimeout(Math.max(0, RESEND_INTERVAL_MS - (Date.now() - sentAt)));
+  await waitOutServerLimit(page, RESEND_INTERVAL_MS - (Date.now() - sentAt));
   const resent = page.waitForResponse((response) => /\/invitations\/[^/]+\/resend$/u.test(new URL(response.url()).pathname));
   await row(invitee.email).getByRole("button", { name: "再送", exact: true }).click();
   const resendStatus = (await resent).status();
