@@ -1,4 +1,4 @@
-import type { Core6FeatureId } from "@minori/contracts";
+import type { Core6FeatureId, CostLineReached } from "@minori/contracts";
 
 import { TERMS_CONSENT_REQUIRED_COPY } from "./consent/required-copy.js";
 import type { FeatureAvailability } from "./feature-availability.js";
@@ -108,21 +108,20 @@ function pendingTitle(statuses: readonly HomeAppStatus[], garden: GardenSummary 
   return statuses.every((status) => status.readiness !== "generatable") ? "AI Appの生成は準備中です" : "生成の準備中のAppがあります";
 }
 
-type CostSituation = Readonly<{ kind: "warning" | "stop_reached" }> | Readonly<{ kind: "cost_stopped" | "stop_line_below_one_image"; names: string }>;
+type CostSituation = Readonly<{ kind: CostLineReached }> | Readonly<{ kind: "cost_stopped" | "stop_line_below_one_image"; names: string }>;
 
 function costSituationOf(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): CostSituation | null {
-  const reached = garden?.aiCost.reached ?? null;
-  const belowOneImage = garden?.aiCost.stopLineBelowOneImage === true;
-  const kind = belowOneImage ? "stop_line_below_one_image" : "cost_stopped";
+  if (garden === undefined) return null;
+  const { reached, stopLineBelowOneImage } = garden.aiCost;
+  const kind = stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
   const names = namesWith(statuses, kind);
   if (names !== null) return { kind, names };
-  if (reached === "stop") return belowOneImage ? { kind, names: "画像のApp" } : { kind: "stop_reached" };
-  return reached === "warning" ? { kind: "warning" } : null;
+  return reached === null ? null : { kind: reached };
 }
 
 const COST_SITUATION_TITLES = {
   warning: "今月の利用額が、知らせる額に達しました",
-  stop_reached: "今月の利用額が、止める額に達しました",
+  stop: "止める額で作れないAppがあります",
   cost_stopped: "今月は画像を止めています",
   stop_line_below_one_image: "いまの額の設定では、画像を作れません",
 } as const satisfies Record<CostSituation["kind"], string>;
@@ -131,7 +130,7 @@ function costSentence(situation: CostSituation, isOwner: boolean): string {
   const remedy = isOwner ? "止める額は、利用状況の画面で変えられます。" : `止める額を変えられるのは${ROLE_LABELS.owner}だけです。`;
   switch (situation.kind) {
     case "warning": return `園の今月の利用額（見積もり）が、知らせる額に達しました。止める額に達すると、ぬりえとイラストを止めます。${remedy}`;
-    case "stop_reached": return `園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えます。来月1日（日本時間）まで作れないAppがあります。${remedy}`;
+    case "stop": return `園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えるため、作れないAppがあります。${remedy}`;
     case "cost_stopped": return `${situation.names}は、園の今月の利用額（見積もり）が止める額に達したか、次の1枚で超えるため、来月1日（日本時間）まで作れません。${remedy}`;
     case "stop_line_below_one_image": return `${situation.names}は、画像を止める額が1枚分の見積もりより低いため作れません。${remedy}`;
   }

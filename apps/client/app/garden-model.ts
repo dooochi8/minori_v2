@@ -163,12 +163,10 @@ function decodeGardenSummary(value: unknown): GardenSummary | null {
 }
 
 export function parseGardenResponse(value: unknown): ParsedGardenResponse | null {
-  if (typeof value !== "object" || value === null) return null;
-  const candidate = value as { userId?: unknown; organizations?: unknown };
-  if (!isNonEmptyIdentifier(candidate.userId)) return null;
-  if (!Array.isArray(candidate.organizations) || candidate.organizations.length > GARDEN_LIST_MAX_ITEMS) return null;
+  if (!isRecord(value) || !isNonEmptyIdentifier(value.userId)) return null;
+  if (!Array.isArray(value.organizations) || value.organizations.length > GARDEN_LIST_MAX_ITEMS) return null;
 
-  const entries: readonly unknown[] = candidate.organizations;
+  const entries: readonly unknown[] = value.organizations;
   const organizations: GardenSummary[] = [];
   const ids = new Set<string>();
   const slugs = new Set<string>();
@@ -179,7 +177,7 @@ export function parseGardenResponse(value: unknown): ParsedGardenResponse | null
     slugs.add(organization.slug);
     organizations.push(organization);
   }
-  return { userId: candidate.userId, organizations };
+  return { userId: value.userId, organizations };
 }
 
 export type GardenRequest = (

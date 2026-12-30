@@ -1,4 +1,5 @@
 import { CORE6_FEATURES, type Core6FeatureId } from "./features.js";
+import { isDistinctList } from "./record.js";
 
 export const CORE6_FEATURE_IDS = CORE6_FEATURES.map((feature) => feature.id);
 
@@ -9,10 +10,7 @@ export function isCore6FeatureId(value: unknown): value is Core6FeatureId {
 }
 
 export function readKnownFeatureIds<T extends string>(value: unknown, isKnown: (entry: unknown) => entry is T): readonly T[] | null {
-  if (!Array.isArray(value)) return null;
-  const entries: readonly unknown[] = value;
-  if (!entries.every((entry) => typeof entry === "string") || new Set(entries).size !== entries.length) return null;
-  return entries.filter(isKnown);
+  return isDistinctList(value, (entry) => typeof entry === "string") ? value.filter(isKnown) : null;
 }
 
 export const PROVIDER_FAMILIES = ["gemini", "claude"] as const;

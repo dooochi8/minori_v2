@@ -128,25 +128,27 @@ test("止める額に達した園では、画像のAppに今月は停止中と�
   assert.deepEqual(readinessOf(lowLine).filter(([, readiness]) => readiness !== "generatable"), [["nurie", "stop_line_below_one_image"], ["illust", "stop_line_below_one_image"]]);
 });
 
+const UNNAMED_STOP_TITLE = "止める額で作れないAppがあります";
+const UNNAMED_STOP_BODY = /^園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えるため、作れないAppがあります。止める額は、利用状況の画面で変えられます。/u;
+
 test("画像のAppがまだ生成できない園でも、止める額に達したことを園長に知らせる", () => {
-  const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", stoppedFeatureIds: [], stopLineBelowOneImage: false } }));
-  assert.equal(notice.title, "今月の利用額が、止める額に達しました");
-  assert.equal(notice.body.split("止める額は、利用状況")[0], "園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えます。来月1日（日本時間）まで作れないAppがあります。");
+  for (const stopLineBelowOneImage of [false, true]) {
+    const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", stoppedFeatureIds: [], stopLineBelowOneImage } }));
+    assert.equal(notice.title, UNNAMED_STOP_TITLE);
+    assert.match(notice.body, UNNAMED_STOP_BODY);
+  }
 });
 
-test("止まったのがこの画面の知らないAppだけなら、作れる画像を止めたと書かない", () => {
-  const aiCost = decodeOrganizationCostAttention({ reached: "stop", stoppedFeatureIds: ["app-from-a-newer-release"], stopLineBelowOneImage: false });
-  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiCost }));
-  assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
-  assert.equal(status.notice.title, "今月の利用額が、止める額に達しました");
-  assert.doesNotMatch(status.notice.body, /画像/u);
-  assert.deepEqual(status.notice.links, COST_LINKS);
-});
-
-test("止める額が1枚分より低い園では、画像のAppを出せない画面でも、画像を作れない理由を伝える", () => {
-  const { notice } = homeAiStatus(appsWithInput, ready("mail"), gardenWith({ aiCost: { reached: "stop", stoppedFeatureIds: [], stopLineBelowOneImage: true } }));
-  assert.equal(notice.title, "いまの額の設定では、画像を作れません");
-  assert.match(notice.body, /^画像のAppは、画像を止める額が1枚分の見積もりより低い/u);
+test("止まったのがこの画面の知らないAppだけなら、作れる画像を作れないと書かない", () => {
+  for (const stopLineBelowOneImage of [false, true]) {
+    const aiCost = decodeOrganizationCostAttention({ reached: "stop", stoppedFeatureIds: ["app-from-a-newer-release"], stopLineBelowOneImage });
+    const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiCost }));
+    assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
+    assert.equal(status.notice.title, UNNAMED_STOP_TITLE);
+    assert.match(status.notice.body, UNNAMED_STOP_BODY);
+    assert.doesNotMatch(status.notice.body, /画像/u);
+    assert.deepEqual(status.notice.links, COST_LINKS);
+  }
 });
 
 test("知らせる額に達した園では、どのAppも生成できるまま、園長と副管理者に知らせる", () => {

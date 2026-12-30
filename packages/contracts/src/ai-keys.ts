@@ -1,7 +1,7 @@
 import { ROLE_LABELS } from "./labels.js";
 import { isCore6FeatureId, readKnownFeatureIds } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
-import { hasExactKeys, isOneOf, isRecord } from "./record.js";
+import { hasExactKeys, isDistinctList, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const AI_KEY_PROVIDERS = ["anthropic", "google"] as const;
@@ -235,10 +235,6 @@ export function decodeAiKeySettings(value: unknown): AiKeySettings | null {
     typeof canChange !== "boolean" || typeof registrationOpen !== "boolean" || providers === null
   ) return null;
   return { organization_id: organizationId, view: "manager", can_change: canChange, registration_open: registrationOpen, providers };
-}
-
-function isDistinctList<T extends string>(value: unknown, isEntry: (entry: unknown) => entry is T): value is readonly T[] {
-  return Array.isArray(value) && value.every(isEntry) && new Set(value).size === value.length;
 }
 
 export function decodeOrganizationAiKeyAttention(value: unknown): OrganizationAiKeyAttention | null {
