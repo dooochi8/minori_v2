@@ -63,6 +63,12 @@ export default async function opsAiKeys({ page, context, run, step, login, signe
   await expectKeys(owner, { anthropic: "usable", google: "unregistered" });
   await step("ops › 園長が登録した後は Claude だけ「使えます」、隣の園は「未登録」のまま", { screen: "ops" });
 
+  await failAiKey(owner.garden, "anthropic", { kind: "billing_blocked", status: "usable" });
+  await page.getByRole("button", { name: "最新の情報を取得", exact: true }).click();
+  await organizations.getByText("APIキーの「使えます」は、直近の生成が支払いなどの理由で断られていても表示します。", { exact: false }).waitFor();
+  await expectKeys(owner, { anthropic: "usable", google: "unregistered" });
+  await keyStatus(owner, "Claude", "使えます");
+
   await failAiKey(owner.garden, "anthropic", { kind: "key_rejected", status: "needs_check" });
   await page.getByRole("button", { name: "最新の情報を取得", exact: true }).click();
   await keyStatus(owner, "Claude", "要確認");

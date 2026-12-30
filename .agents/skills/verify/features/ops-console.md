@@ -32,7 +32,7 @@ Preconditions:
 - `launch` 済み。シナリオが owner と運営者を `seed` し、運営者は `await grantOperator(利用者)` で運営者表に入れる。
 
 - **到達と拒否。** `node scripts/verify-app.mjs run ops-overview`。未ログインと owner では「ページが見つかりません」と API の404、運営者では4つの表、「最新の情報を取得」で前回の閲覧の `ops.overview.view` が監査ログに1行増えることを残す。
-- **園の API キーの状態。** `node scripts/verify-app.mjs run ops-ai-keys`（`launch --synthetic` が要る。専用の園を2つ作る）。どちらも「未登録」から、園長が設定で Claude を登録すると「使えます」、断られたキーは「要確認」になり、隣の園は「未登録」のまま。キーの値・末尾・登録した人・操作が欄にないことと、幅1280で「有効」、幅1024で園名が1行に収まることも見る。
+- **園の API キーの状態。** `node scripts/verify-app.mjs run ops-ai-keys`（`launch --synthetic` が要る。専用の園を2つ作る）。どちらも「未登録」から、園長が設定で Claude を登録すると「使えます」、支払いの理由で断られても「使えます」のまま（表の上に説明の文）、キーを断られると「要確認」になり、隣の園は「未登録」のまま。キーの値・末尾・登録した人・操作が欄にないことと、幅1280で園の状態「有効」が、幅1024で園名が、それぞれ1行に収まることも見る。
 - **AI App の停止・再開。** `node scripts/verify-app.mjs run ops-feature-suspensions`。理由なしは入力を求め、「メール返信」を止めると園の行と監査ログに残り、owner のホームでは「一時停止中」、`/ai/mail` の生成ボタン「返信文面を生成（一時停止中）」は押せない。「使えるように戻す」でホームのリンクが戻る。
 - **一時追加枠。** `node scripts/verify-app.mjs run ops-quota-grants`（`launch --synthetic` が要る）。owner がメール返信を1回生成して利用枠を記録し、運営者が空のまま押すと入力を求め、月20回を付けると園の行と監査ログ（理由・回数・期限つき）に出て、owner の `/usage` の利用枠が20増える。「取り消す」は確認を挟み、理由が空なら入力を求め、確定すると元に戻る。
 

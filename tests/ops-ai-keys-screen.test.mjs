@@ -33,15 +33,23 @@ const OVERVIEW = {
 
 const byTag = (root, tagName) => findAll(root, (node) => node.tagName === tagName);
 
-test("T-KEY-01 運営画面の園の表は、API キーを事業者ごとの状態の札だけで出し、その欄に操作を置かない", async () => {
-  assert.ok(isOpsOverview(OVERVIEW), "試験の入力は運営画面の契約を満たすこと");
+async function renderOps(overview, readyText) {
+  assert.ok(isOpsOverview(overview), "試験の入力は運営画面の契約を満たすこと");
   const respond = async (path) => {
-    if (path.includes("/api/v1/ops/overview")) return Response.json(OVERVIEW);
+    if (path.includes("/api/v1/ops/overview")) return Response.json(overview);
     return path.includes("/api/v1/ops/") ? new Response("", { status: 503 }) : undefined;
   };
   const view = await renderSignedInRoute(Ops, "/ops", { userId: OPERATOR, organizations: [] },
-    (container) => container.textContent.includes("こもれび園"), { respond });
+    (container) => container.textContent.includes(readyText), { respond });
   assert.ok(view.ready, view.container.textContent.slice(0, 400));
+  return view;
+}
+
+const STATUS_NOTE = "APIキーの「使えます」は、直近の生成が支払いなどの理由で断られていても表示します。登録や確かめ直しは、園長（管理者）が設定の画面で行います。";
+
+test("T-KEY-01 運営画面の園の表は、API キーを事業者ごとの状態の札だけで出し、その欄に操作を置かない", async () => {
+  const view = await renderOps(OVERVIEW, "こもれび園");
+  assert.ok(view.container.textContent.includes(STATUS_NOTE), "使えますの意味と、直す人を伝える");
 
   const [table] = byTag(view.container, "TABLE").filter((candidate) => candidate.textContent.includes("ひかり園"));
   const headings = byTag(byTag(table, "THEAD")[0], "TH").map((heading) => heading.textContent);
@@ -55,4 +63,11 @@ test("T-KEY-01 運営画面の園の表は、API キーを事業者ごとの状�
   for (const cell of cells) {
     assert.equal(findAll(cell, (node) => ["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)).length, 0);
   }
+  view.unmount();
+});
+
+test("運営画面は、園がまだないときに API キーの説明を出さない", async () => {
+  const view = await renderOps({ ...OVERVIEW, organizations: [] }, "園はまだありません。");
+  assert.equal(view.container.textContent.includes(STATUS_NOTE), false);
+  view.unmount();
 });
