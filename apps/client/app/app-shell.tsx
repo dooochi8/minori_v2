@@ -26,7 +26,6 @@ import { showsManagementNavigation } from "./management-navigation";
 import {
   getSharedOfflineDraftLifecycle,
   type MarkSignedOut,
-  type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
 import { EASE_OUT, MOTION_BASE_SECONDS } from "./motion-tokens";
 import { NavIcon } from "./nav-icon";
@@ -287,10 +286,7 @@ export function AppFrame({
 export function SignOutButton({
   onSignedOut,
 }: {
-  onSignedOut: (
-    message: string,
-    ticket?: OfflineDraftLifecycleTicket,
-  ) => Promise<boolean> | boolean;
+  onSignedOut: MarkSignedOut;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
 

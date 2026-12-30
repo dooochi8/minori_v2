@@ -3,7 +3,7 @@ import { register } from "node:module";
 import test from "node:test";
 import { IDBDatabase } from "fake-indexeddb";
 
-import { ACCOUNT_DELETION_PENDING_CODE, CONSENT_REQUIRED_CODE } from "../packages/contracts/dist/index.js";
+import { ACCOUNT_DELETION_PENDING_CODE, CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS } from "../packages/contracts/dist/index.js";
 import { leaveDraftOnDevice } from "./helpers/device-draft.mjs";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
 import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
@@ -11,30 +11,27 @@ import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
-const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { act, renderSignedInRoute } = await import("./helpers/garden-route.mjs");
+const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, byRole, rejected, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
 const { default: Home } = await import("../apps/client/dist/types/app/routes/home.js");
 const { default: Invitation } = await import("../apps/client/dist/types/app/routes/invitation.js");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { SESSION_EXPIRED_MESSAGE } = await import("../apps/client/dist/types/app/app-shell-model.js");
 const { getSharedOfflineDraftLifecycle, OFFLINE_CLEANUP_ERROR_MESSAGE } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
 
-const SIGN_OUT = "この端末からログアウト";
-const SIGNED_OUT_MESSAGE = "ログアウトしました。";
 const SIGN_OUT_FAILED_MESSAGE = "ログアウトできませんでした。接続を確認して再度お試しください。";
-const QUIET_ROUNDS = 20;
+const CONSENT_RECORD = {
+  id: "consent-terms", purpose: "terms_privacy", actor_user_id: "gate-user", resource_scope: "terms",
+  consent_version: CURRENT_CONSENT_VERSIONS.terms, recorded_at: "2026-12-16T00:00:00.000Z", withdrawn_at: null,
+};
 const PENDING_REQUEST = {
   id: "job-1", scope: "account", status: "pending",
   requested_at: "2026-12-16T00:00:00.000Z", cancel_deadline: "2027-01-15T00:00:00.000Z",
 };
 
-const respondJson = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const rejected = (status, code) => respondJson(status, { code, message: "この操作はできません。", request_id: "gate" });
-const unauthorized = () => rejected(401, "VERIFIED_SESSION_REQUIRED");
 const unavailable = () => respondJson(503, {});
-const signedOut = () => respondJson(200, { status: "signed_out" });
-const settle = () => waitUntil(() => false, { attempts: QUIET_ROUNDS });
-const byRole = (container, role) => findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
-const button = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name)[0];
+const button = (container, name) => buttons(container, name)[0];
+const activeUserId = async () => (await getSharedOfflineDraftLifecycle().captureTicket()).ticket.userId;
 const dispatch = (node, type) => act(async () => { node.dispatchEvent(new MinEvent(type, { bubbles: true })); });
 
 const GATES = {
@@ -42,6 +39,7 @@ const GATES = {
     code: CONSENT_REQUIRED_CODE,
     ready: "同意して続ける",
     lateRequest: { method: "POST", path: "/api/v1/consents" },
+    accepted: () => respondJson(201, CONSENT_RECORD),
     async submit(container) {
       const [checkbox] = findAll(container, (node) => node.tagName === "INPUT");
       checkbox.checked = true;
@@ -54,13 +52,14 @@ const GATES = {
     code: ACCOUNT_DELETION_PENDING_CODE,
     ready: "削除を取り消す",
     lateRequest: { method: "POST", path: `/api/v1/deletion-requests/${PENDING_REQUEST.id}/cancel` },
+    accepted: () => respondJson(200, { id: PENDING_REQUEST.id, status: "cancelled", expires_at: null }),
     submit: (container) => dispatch(button(container, "削除を取り消す"), "click"),
   },
 };
 
-async function openGate(gate, { Screen = Settings, path = "/settings", signOutAnswer = signedOut, sessionAfter = signedOut, onSignOut } = {}) {
+async function openGate(gate, { Screen = Settings, path = "/settings", signOutAnswer = signedOut, lateAnswer = unauthorized, sessionAfter = signedOut, onSignOut, onPassed } = {}) {
   const late = Promise.withResolvers();
-  const server = { signedOut: false, answeredLate: 0 };
+  const server = { signedOut: false, passed: false, answeredLate: 0 };
   const view = await renderSignedInRoute(Screen, path, { userId: "gate-user", organizations: [] },
     (container) => button(container, gate.ready) !== undefined && button(container, SIGN_OUT) !== undefined, {
       respond: async (url, init) => {
@@ -72,11 +71,18 @@ async function openGate(gate, { Screen = Settings, path = "/settings", signOutAn
           server.signedOut = answer.ok || answer.status === 401;
           return answer;
         }
-        if (pathname === "/api/auth/get-session") return server.signedOut ? sessionAfter() : rejected(403, gate.code);
+        if (pathname === "/api/auth/get-session") {
+          if (server.signedOut) return sessionAfter();
+          if (!server.passed) return rejected(403, gate.code);
+          await onPassed?.();
+          return undefined;
+        }
         if (method === gate.lateRequest.method && pathname === gate.lateRequest.path) {
           await late.promise;
           server.answeredLate += 1;
-          return unauthorized();
+          const answer = lateAnswer();
+          server.passed = answer.ok;
+          return answer;
         }
         if (pathname === "/api/v1/deletion-requests") return respondJson(200, { items: [PENDING_REQUEST] });
         return undefined;
@@ -120,6 +126,45 @@ for (const [waiting, gate] of Object.entries(GATES)) {
     await signOut(view);
     assertShown(view, { status: [SIGNED_OUT_MESSAGE] });
     assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
+    view.unmount();
+  });
+
+  test(`${waiting}の画面で、ログアウトの応答を待つ間に別のタブで別の人がログインしたら、その人の下書きと印は残る`, async (t) => {
+    const nextUserId = `next-user-${gate.code}`;
+    let onDevice = null;
+    const view = await openGate(gate, {
+      onSignOut: async () => {
+        assert.equal((await getSharedOfflineDraftLifecycle().activate(nextUserId)).ok, true);
+        onDevice = await leaveDraftOnDevice(t, nextUserId);
+      },
+    });
+    await signOut(view);
+    assertShown(view, { status: [SIGNED_OUT_MESSAGE] });
+    assert.deepEqual(await onDevice(), { drafts: 1, activeUserId: nextUserId });
+    view.unmount();
+    assert.equal((await getSharedOfflineDraftLifecycle().clearForLogout(nextUserId)).ok, true);
+  });
+
+  test(`${waiting}の画面で、ログアウトの応答を待つ間に先に押した操作が通っても、利用者の印を残さない`, async (t) => {
+    const acknowledged = Promise.withResolvers();
+    let release = null;
+    const view = await openGate(gate, {
+      lateAnswer: gate.accepted,
+      onSignOut: () => acknowledged.promise,
+      onPassed: async () => { release = await holdDraftStorage(t); },
+    });
+    assert.equal(await activeUserId(), null);
+    await gate.submit(view.container);
+    await signOut(view);
+    view.late.resolve();
+    await settle();
+    assert.ok(release, "操作が通ったあとに確かめ直していない");
+    acknowledged.resolve();
+    await settle();
+    await release();
+    await settle();
+    assertShown(view, { status: [SIGNED_OUT_MESSAGE] });
+    assert.equal(await activeUserId(), null);
     view.unmount();
   });
 

@@ -10,6 +10,7 @@ register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, byRole, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { SESSION_EXPIRED_MESSAGE } = await import("../apps/client/dist/types/app/app-shell-model.js");
 
@@ -18,18 +19,10 @@ const GARDEN = {
   aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false },
 };
 const GARDENS_PATH = "/api/v1/organizations";
-const SIGN_OUT = "この端末からログアウト";
-const SIGNED_OUT_MESSAGE = "ログアウトしました。";
-const QUIET_ROUNDS = 20;
 const LATE_ANSWER_LIMIT = 5;
 const LATE_READS = ["/api/v1/consents", "/api/auth/two-factor/status", GARDENS_PATH, `${GARDENS_PATH}/${GARDEN.id}/ai-keys`, `${GARDENS_PATH}/${GARDEN.id}/retention-policy`];
 
-const respondJson = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const unauthorized = () => respondJson(401, { code: "VERIFIED_SESSION_REQUIRED", message: "ログインが必要です。", request_id: "late-401" });
 const { promise: neverAnswered } = Promise.withResolvers();
-const byRole = (container, role) => findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
-const buttons = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name);
-const settle = () => waitUntil(() => false, { attempts: QUIET_ROUNDS });
 
 async function press(container, name) {
   const [button] = buttons(container, name);
@@ -42,7 +35,7 @@ const consentRecords = (userId) => ["terms", "privacy"].map((kind) => ({
   consent_version: CURRENT_CONSENT_VERSIONS[kind], recorded_at: "2026-12-16T00:00:00.000Z", withdrawn_at: null,
 }));
 
-async function openSettings(name, latePath, { session = unauthorized, onSignOut, signOutAnswer = () => respondJson(200, { status: "signed_out" }) } = {}) {
+async function openSettings(name, latePath, { session = unauthorized, onSignOut, signOutAnswer = signedOut } = {}) {
   const userId = `sign-out-${name}`;
   const late = Promise.withResolvers();
   const acknowledged = Promise.withResolvers();

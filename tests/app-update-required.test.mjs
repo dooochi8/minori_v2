@@ -34,7 +34,7 @@ test("APP_UPDATE_REQUIRED を 403 以外で受けても update_required にし�
 });
 
 test("更新が要るときの画面は TestFlight での更新を案内し、ほかの操作への導線を出さない", () => {
-  const html = renderToStaticMarkup(SessionEntry({ state: { kind: "update_required" }, refresh: () => undefined }));
+  const html = renderToStaticMarkup(SessionEntry({ state: { kind: "update_required" }, refresh: () => undefined, markSignedOut: async () => true }));
   assert.match(html, /新しい版が/u);
   assert.ok(html.includes(`role="alert">${APP_UPDATE_REQUIRED_MESSAGE}</p>`), html);
   assert.match(html, /アプリを開き直してください/u);
@@ -58,7 +58,7 @@ test("更新が要るかは 403 と APP_UPDATE_REQUIRED の組だけで決め、
 
 test("招待画面は更新が要るとき未ログイン向けの案内でなく更新の案内を出す", () => {
   for (const hasToken of [true, false]) {
-    const html = renderToStaticMarkup(invitationSessionEntry({ state: { kind: "update_required" }, refresh: () => undefined }, hasToken));
+    const html = renderToStaticMarkup(invitationSessionEntry({ state: { kind: "update_required" }, refresh: () => undefined, markSignedOut: async () => true }, hasToken));
     assert.doesNotMatch(html, /id="invitation-title"/u);
     assert.match(html, /TestFlight で minori を更新してください/u);
   }

@@ -275,3 +275,22 @@ for (const [shown, answer] of Object.entries(STILL_SIGNED_IN)) {
     await probe.unmount();
   });
 }
+
+test("前の利用者の印がある端末で、次の利用者の印を書けずにログアウトになったら、前の利用者の下書きと印を消す", async (t) => {
+  const previousUserId = "user-memory-previous";
+  assert.equal((await getSharedOfflineDraftLifecycle().activate(previousUserId)).ok, true);
+  const onDevice = await leaveDraftOnDevice(t, previousUserId);
+  let broken = null;
+  globalThis.fetch = async () => {
+    broken = t.mock.method(IDBDatabase.prototype, "transaction", () => { throw new Error("storage is broken"); });
+    return new Response(JSON.stringify({ status: "authenticated", user: USER }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const probe = await mountProbe();
+  await settle(probe.seen, "cleanup_failed");
+  broken.mock.restore();
+  assert.deepEqual(await onDevice(), { drafts: 1, activeUserId: previousUserId });
+  respondWith(200, SIGNED_OUT);
+  await refreshTo(probe, "signed_out");
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
+  await probe.unmount();
+});

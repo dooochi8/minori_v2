@@ -111,13 +111,18 @@ export function useSession() {
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
       if (SIGNED_IN_ANSWERS.has(nextState.kind)) departureMessageRef.current = null;
       if (nextState.kind === "authenticated") {
+        const previousUserId = currentUserIdRef.current;
+        currentUserIdRef.current = nextState.session.user.id;
         const activation = await lifecycleRef.current.activate(
           nextState.session.user.id,
           captured.ticket,
         );
         if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
-        if (presentCleanup(activation) || !cleanupSucceeded(activation)) return;
-        currentUserIdRef.current = nextState.session.user.id;
+        if (!cleanupSucceeded(activation)) {
+          currentUserIdRef.current = previousUserId;
+          presentCleanup(activation);
+          return;
+        }
         activityTrackerRef.current = getSharedSessionActivityTracker(
           nextState.session.user.id,
           scheduleAfter,
