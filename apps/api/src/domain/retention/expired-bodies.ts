@@ -44,11 +44,18 @@ const DELETE_EXPIRED_DRAFT_VERSIONS = `DELETE FROM artifact_versions
 
 const DELETE_EXPIRED_DRAFTS = `DELETE FROM drafts WHERE rowid IN (${EXPIRED_DRAFTS})`;
 
+const DELETE_EXPIRED_SHARES = `DELETE FROM shared_artifacts WHERE rowid IN (
+  SELECT rowid FROM shared_artifacts AS share
+    WHERE (share.retention_expires_at <= ?1 AND NOT ${awaitingRetentionExtension("share")})
+      OR share.delete_after <= ?1
+    LIMIT ?2)`;
+
 export interface ExpiredBodyPurgeReport {
   readonly inputs: number;
   readonly results: number;
   readonly versions: number;
   readonly drafts: number;
+  readonly shares: number;
   readonly rounds: number;
 }
 
@@ -65,21 +72,24 @@ export async function purgeExpiredBodies(
   let results = 0;
   let versions = 0;
   let drafts = 0;
+  let shares = 0;
   let rounds = 0;
   while (rounds < limits.rounds) {
     rounds += 1;
-    const [, inputResult, resultResult, versionResult, draftResult] = await database.batch(
-      [RECORD_INPUT_TOMBSTONES, DELETE_EXPIRED_INPUTS, BLANK_EXPIRED_RESULTS, DELETE_EXPIRED_DRAFT_VERSIONS, DELETE_EXPIRED_DRAFTS]
+    const [, inputResult, resultResult, versionResult, draftResult, shareResult] = await database.batch(
+      [RECORD_INPUT_TOMBSTONES, DELETE_EXPIRED_INPUTS, BLANK_EXPIRED_RESULTS, DELETE_EXPIRED_DRAFT_VERSIONS, DELETE_EXPIRED_DRAFTS, DELETE_EXPIRED_SHARES]
         .map((statement) => database.prepare(statement).bind(now, limits.rows)),
     );
     const deletedInputs = changedRows(inputResult, "expired body purge");
     const blankedResults = changedRows(resultResult, "expired body purge");
     const deletedDrafts = changedRows(draftResult, "expired body purge");
+    const deletedShares = changedRows(shareResult, "expired body purge");
     inputs += deletedInputs;
     results += blankedResults;
     versions += changedRows(versionResult, "expired body purge");
     drafts += deletedDrafts;
-    if (deletedInputs < limits.rows && blankedResults < limits.rows && deletedDrafts < limits.rows) break;
+    shares += deletedShares;
+    if ([deletedInputs, blankedResults, deletedDrafts, deletedShares].every((rows) => rows < limits.rows)) break;
   }
-  return { inputs, results, versions, drafts, rounds };
+  return { inputs, results, versions, drafts, shares, rounds };
 }
