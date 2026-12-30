@@ -175,7 +175,7 @@ HIRANO-871の影響：`05-ai-feature-specs/unlimited.md` を足した（仕様�
 
 HIRANO-871の04：`GET /ai-runs/{runId}/partial`（getRunPartial）を足した。createTurn に4,000文字の上限と断る条件を書き、画像の `file_ids` は次のリリースまで外した。createConversation から `title` を外した（題名は最初の発言から付ける）。Conversation に最後の発言の日時を足した。発言の一覧（listMessages、`GET /conversations/{conversationId}/messages`）は、やりとり1組を1件で返す listTurns（`GET /conversations/{conversationId}/turns`）に替え、作成日時・状態・出典と、AIに送った範囲の始まり・検索できなかった理由を足した。本人の残りの回数と、いま検索できるかを返す getChatAllowance を足した。画面に出すと決めたことを、取る方法が契約に無かったため。`scope: conversation` の削除と取り消しを、パスワードの再入力なしで受け付ける形にし、削除の依頼の一覧に会話を足した。チャットの Run は listRuns に並べず、履歴の整理・再生成・評価・コピーの記録・下書き・共有は404、本文提供の同意は409にした。会話の操作は未実装で、`tests/api-contract-routes.allowlist.json` に載っている。実装は HIRANO-873〜882。
 
-HIRANO-871で決まっていないこと：unlimited.md の末尾に書いた。設計書に無かった6つの決まりは、本人の確認待ち（00の HIRANO-871 の節）。
+HIRANO-871で決まっていないこと：unlimited.md の末尾に書いた。設計書に無かった6つの決まりは、2026-12-30 19:39 JST に本人がカードで決めた（00の HIRANO-871 の節）。
 
 HIRANO-871で変えないもの：アプリケーションコード、migration、v0.6、リリースの範囲（HIRANO-837で済み）、Phase 0 の26件の判定条件、評価の件数（未定のまま）、00の過去の回答の行。T-FEAT-05 と「チャットの切断の試験」は未実施。
 

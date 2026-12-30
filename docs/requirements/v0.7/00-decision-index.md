@@ -277,7 +277,7 @@ D-4-2 の「partial は保存・表示しない」は、minori AI では「書�
 
 4,000文字の上限、止めたときの数え方、パスワードを聞かずに会話を消せることなどの細部は、[設計書](../../implementation/unlimited-chat.md)の「こちらで決めたこと」にある。本人の回答そのものではなく、実装側が決めて設計書に書いたもの。
 
-設計書に無かった次の6つは、実装側の案で、本人の確認を待っている。正本は[unlimited](05-ai-feature-specs/unlimited.md)と[03](03-data-architecture.md)。
+設計書に無かった次の6つは、2026-12-30 19:39 JST に、本人がカードで「この案で決める」を選んだ。正本は[unlimited](05-ai-feature-specs/unlimited.md)と[03](03-data-architecture.md)。
 
 - 会話の画面にも「AIの結果は下書きです…」の文を出す（文は[06](06-security-privacy.md)）。
 - 検索の回数か、園の月の停止の線に届いたら、「ON」は断り、「自動」は検索せずに答える。
