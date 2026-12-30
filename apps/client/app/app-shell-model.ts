@@ -351,7 +351,7 @@ const AI_APP_PRESENTATION = {
   },
   otayori: {
     description: "日々の様子や行事を伝える文章を作ります。",
-    href: null,
+    href: "/ai/otayori",
   },
   denwa: {
     description: "電話で話す順と伝え方を整理します。",

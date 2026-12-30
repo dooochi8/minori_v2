@@ -100,6 +100,24 @@ test("共通フォームの下書きのコピーは、成功を上から入る�
   }
 });
 
+test("共有されたお便りの全体のコピーは、保育者向けの「出す前に確かめること」を除き、ボタンの名前も「すべて」にしない", async () => {
+  const share = {
+    id: "share-1", organization_id: "garden-a", feature_id: "otayori", visibility: "organization", status: "active",
+    content: JSON.stringify({ title: "遠足のお知らせ", body: "遠足に行きます。", event_details: "", checks: "日時が入力にありません。" }), file_ids: [], author_display: { kind: "active", name: "山田" }, viewer_is_author: false,
+    created_at: "2026-12-01T03:00:00.000Z", retention_expires_at: "2027-12-01T03:00:00.000Z",
+  };
+  const writes = [];
+  await withClipboard(async (text) => { writes.push(text); }, async () => {
+    const view = await mount(createElement(MemoryRouter, null, createElement(SharedArtifactDetail, { share, revoking: false, revokeError: null, onRevoke: () => undefined })));
+    const names = findAll(view.container, (node) => node.tagName === "BUTTON").map((node) => node.textContent.replace("コピーしました", ""));
+    assert.deepEqual(names, ["題名をコピー", "本文をコピー", "出す前に確かめることをコピー", "お便りをコピー"]);
+    await clickAndSettle(buttonNamed(view.container, "お便りをコピー"));
+    await clickAndSettle(buttonNamed(view.container, "出す前に確かめることをコピー"));
+    assert.deepEqual(writes, ["遠足のお知らせ\n\n遠足に行きます。", "日時が入力にありません。"]);
+    await view.unmount();
+  });
+});
+
 test("共有された内容のコピーは、成功を上から入るお知らせにし、失敗の案内は消さない", async () => {
   const share = {
     id: "share-1", organization_id: "garden-a", feature_id: "mail", visibility: "organization", status: "active",

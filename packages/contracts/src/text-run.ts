@@ -1,5 +1,14 @@
 import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiScriptText, gekiSectionText } from "./geki.js";
-import { decodeTextDraft, isTextFeatureId, TEXT_FIELD_LABELS, TEXT_FIELDS } from "./text-generation.js";
+import {
+  decodeTextDraft,
+  decodeTextDraftFields,
+  isTextFeatureId,
+  isTextFieldFeatureId,
+  TEXT_BLANK_FIELDS,
+  TEXT_FIELD_LABELS,
+  TEXT_STAFF_ONLY_FIELDS,
+  type TextFieldFeatureId,
+} from "./text-generation.js";
 
 export interface TextResultSection {
   readonly field: string;
@@ -13,30 +22,38 @@ export type TextResultView =
 
 const UNREADABLE_TEXT_RESULT: TextResultView = { kind: "unreadable" };
 
-function textResultSections<Field extends string>(
-  fields: readonly Field[],
-  labels: { readonly [Key in Field]: string },
-  draft: { readonly [Key in Field]: string } | null,
-): TextResultView {
-  if (draft === null) return UNREADABLE_TEXT_RESULT;
-  return { kind: "sections", sections: fields.map((field) => ({ field, label: labels[field], value: draft[field] })) };
-}
-
-function gekiResultView(content: string): TextResultView {
+function gekiDraftView(content: string): TextResultView {
   const draft = decodeTextDraft("geki", content);
   if (draft === null) return UNREADABLE_TEXT_RESULT;
   return { kind: "sections", sections: GEKI_OUTPUT_FIELDS.map((field) => ({ field, label: GEKI_SECTION_LABELS[field], value: gekiSectionText(draft, field) })) };
 }
 
-export function textResultView(featureId: string, content: string): TextResultView {
+function textFieldsDraftView(featureId: TextFieldFeatureId, content: string): TextResultView {
+  const draft = decodeTextDraftFields(featureId, content);
+  if (draft === null) return UNREADABLE_TEXT_RESULT;
+  const sections = Object.entries(TEXT_FIELD_LABELS[featureId]).flatMap(([field, label]) => {
+    const value = draft[field];
+    return value === undefined ? [] : [{ field, label, value }];
+  });
+  return { kind: "sections", sections };
+}
+
+export function textDraftView(featureId: string, content: string): TextResultView {
   if (!isTextFeatureId(featureId)) return UNREADABLE_TEXT_RESULT;
-  switch (featureId) {
-    case "mail": return textResultSections(TEXT_FIELDS.mail, TEXT_FIELD_LABELS.mail, decodeTextDraft("mail", content));
-    case "seisaku": return textResultSections(TEXT_FIELDS.seisaku, TEXT_FIELD_LABELS.seisaku, decodeTextDraft("seisaku", content));
-    case "youroku": return textResultSections(TEXT_FIELDS.youroku, TEXT_FIELD_LABELS.youroku, decodeTextDraft("youroku", content));
-    case "kotoba": return textResultSections(TEXT_FIELDS.kotoba, TEXT_FIELD_LABELS.kotoba, decodeTextDraft("kotoba", content));
-    case "geki": return gekiResultView(content);
-  }
+  return isTextFieldFeatureId(featureId) ? textFieldsDraftView(featureId, content) : gekiDraftView(content);
+}
+
+export function textResultView(featureId: string, content: string): TextResultView {
+  const view = textDraftView(featureId, content);
+  if (view.kind !== "sections" || !isTextFieldFeatureId(featureId)) return view;
+  const mayBeBlank: readonly string[] = TEXT_BLANK_FIELDS[featureId];
+  return { kind: "sections", sections: view.sections.filter(({ field, value }) => value.trim() !== "" || !mayBeBlank.includes(field)) };
+}
+
+export function textSectionsToHandOver(featureId: string, sections: readonly TextResultSection[]): readonly TextResultSection[] {
+  if (!isTextFieldFeatureId(featureId)) return sections;
+  const staffOnly: readonly string[] = TEXT_STAFF_ONLY_FIELDS[featureId];
+  return sections.filter(({ field }) => !staffOnly.includes(field));
 }
 
 export function textResultCopyText(featureId: string, content: string): string | null {
@@ -45,5 +62,5 @@ export function textResultCopyText(featureId: string, content: string): string |
     return draft === null ? null : gekiScriptText(draft);
   }
   const view = textResultView(featureId, content);
-  return view.kind === "sections" ? view.sections.map((section) => section.value).join("\n\n") : null;
+  return view.kind === "sections" ? textSectionsToHandOver(featureId, view.sections).map(({ value }) => value).join("\n\n") : null;
 }

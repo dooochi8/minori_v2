@@ -7,7 +7,7 @@ import {
   fetchSharedArtifactPage,
   revokeSharedArtifact,
   sharedArtifactAuthorLabel,
-  sharedArtifactCopyText,
+  sharedArtifactCopies,
   sharedArtifactTitle,
   sharedArtifactView,
   sharedArtifactVisibilityLabel,
@@ -122,8 +122,10 @@ test("作成者・公開範囲・項目・コピーを読みやすい形にす�
   assert.equal(view.kind, "sections");
   assert.deepEqual(view.sections.map((section) => section.label), ["件名", "本文"]);
   assert.equal(sharedArtifactTitle(view), "園庭開放の中止について");
-  assert.equal(sharedArtifactCopyText(view, "subject"), "園庭開放の中止について");
-  assert.equal(sharedArtifactCopyText(view), "園庭開放の中止について\n\n保護者の皆さまへ\n本日の園庭開放は中止です。");
+  const copies = sharedArtifactCopies("mail", view.sections);
+  assert.deepEqual(copies.fields.map(({ label, value }) => [label, value]), [["件名", "園庭開放の中止について"], ["本文", "保護者の皆さまへ\n本日の園庭開放は中止です。"]]);
+  assert.deepEqual(copies.whole, { text: "園庭開放の中止について\n\n保護者の皆さまへ\n本日の園庭開放は中止です。", everyField: true });
+  assert.deepEqual(sharedArtifactCopies("mail", view.sections.slice(0, 1)).fields, []);
   assert.equal(sharedArtifactTitle(sharedArtifactView(parseTextSnapshot(share({ content: JSON.stringify({ subject: "あ".repeat(50), body: "" }) }), scope.organizationId))), `${"あ".repeat(40)}…`);
   assert.equal(sharedArtifactTitle({ kind: "unreadable" }), null);
 });

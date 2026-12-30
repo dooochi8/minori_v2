@@ -6,8 +6,8 @@ import { claudeOutputSchema } from "../apps/api/dist/domain/ai/claude-output-sch
 import { createClaudeTextAdapter } from "../apps/api/dist/domain/ai/provider-adapter.js";
 import { executeTextFeature } from "../apps/api/dist/domain/ai/text-executor.js";
 import {
-  GEKI_FIXTURES, GEKI_OUTPUT_SCHEMA, KOTOBA_FIXTURES, KOTOBA_OUTPUT_SCHEMA, MAIL_OUTPUT_SCHEMA, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, SEISAKU_OUTPUT_SCHEMA, TEXT_FEATURE_IDS, YOUROKU_FIXTURES, YOUROKU_OUTPUT_SCHEMA,
-  gekiInputToWire, kotobaInputToWire, mailInputToWire, seisakuInputToWire, yourokuInputToWire,
+  GEKI_FIXTURES, GEKI_OUTPUT_SCHEMA, KOTOBA_FIXTURES, KOTOBA_OUTPUT_SCHEMA, MAIL_OUTPUT_SCHEMA, MAIL_REPLY_FIXTURES, OTAYORI_FIXTURES, OTAYORI_OUTPUT_SCHEMA, SEISAKU_FIXTURES, SEISAKU_OUTPUT_SCHEMA, TEXT_FEATURE_IDS, YOUROKU_FIXTURES, YOUROKU_OUTPUT_SCHEMA,
+  gekiInputToWire, kotobaInputToWire, mailInputToWire, otayoriInputToWire, seisakuInputToWire, yourokuInputToWire,
 } from "../packages/contracts/dist/index.js";
 
 const network = mock.method(globalThis, "fetch", async () => { throw new Error("real network forbidden"); });
@@ -243,7 +243,7 @@ test("T-RETRY-01 番号だけで分ける残高切れでは、読まない本文
   assert.equal(cancelled, true);
 });
 
-const SCHEMAS = { mail: MAIL_OUTPUT_SCHEMA, seisaku: SEISAKU_OUTPUT_SCHEMA, youroku: YOUROKU_OUTPUT_SCHEMA, geki: GEKI_OUTPUT_SCHEMA, kotoba: KOTOBA_OUTPUT_SCHEMA };
+const SCHEMAS = { mail: MAIL_OUTPUT_SCHEMA, seisaku: SEISAKU_OUTPUT_SCHEMA, youroku: YOUROKU_OUTPUT_SCHEMA, geki: GEKI_OUTPUT_SCHEMA, kotoba: KOTOBA_OUTPUT_SCHEMA, otayori: OTAYORI_OUTPUT_SCHEMA };
 const SUPPORTED_KEYWORDS = new Set(["type", "enum", "required", "additionalProperties", "properties", "items", "minItems"]);
 
 function assertSameShape(converted, source, path) {
@@ -278,6 +278,7 @@ const FEATURES = [
   ["mail", mailInputToWire, MAIL_REPLY_FIXTURES], ["seisaku", seisakuInputToWire, SEISAKU_FIXTURES],
   ["youroku", yourokuInputToWire, YOUROKU_FIXTURES], ["geki", gekiInputToWire, GEKI_FIXTURES],
   ["kotoba", kotobaInputToWire, KOTOBA_FIXTURES],
+  ["otayori", otayoriInputToWire, OTAYORI_FIXTURES],
 ];
 
 test("T-AI-01 文章の全機能は、自分の出力の形を付けて送り、返った JSON を完成として返す", async () => {

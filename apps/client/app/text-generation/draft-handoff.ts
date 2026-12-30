@@ -2,6 +2,7 @@ import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 
 import type { TextEditorSeed, TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 import type { TextClient } from "./client.js";
+import { applyTextDraftEdits, type TextDraftEdits } from "./compose-definition.js";
 import type { TextRunReceipt, TextRunState, TextSubmissionResult } from "./hooks.js";
 import { textRunNavigationDiscardsInput, type TextRunLocation } from "./navigation.js";
 import { textSubmissionKeptInput } from "./submission.js";
@@ -15,7 +16,7 @@ interface AcceptedHandoff<F extends TextFieldFeatureId> {
   readonly kind: "accepted";
   readonly attempt: symbol;
   readonly source: TextSubmissionOrigin<F>;
-  readonly value: Readonly<TextDraftByFeature[F]> | null;
+  readonly edits: TextDraftEdits<F> | null;
   readonly receipt: TextRunReceipt<F>;
   readonly arrived: boolean;
 }
@@ -28,12 +29,12 @@ export type TextDraftHandoff<F extends TextFieldFeatureId> =
     readonly activity: "sending" | "unknown" | "confirming" | "blocked";
     readonly attempt: symbol;
     readonly source: TextSubmissionOrigin<F>;
-    readonly value: Readonly<TextDraftByFeature[F]> | null;
+    readonly edits: TextDraftEdits<F> | null;
     readonly previous: AcceptedHandoff<F> | null;
   };
 
 export type TextDraftHandoffEvent<F extends TextFieldFeatureId> =
-  | { readonly type: "begin"; readonly attempt: symbol; readonly source: TextSubmissionOrigin<F>; readonly value: Readonly<TextDraftByFeature[F]> | null }
+  | { readonly type: "begin"; readonly attempt: symbol; readonly source: TextSubmissionOrigin<F>; readonly edits: TextDraftEdits<F> | null }
   | { readonly type: "accepted"; readonly attempt: symbol; readonly receipt: TextRunReceipt<F> }
   | { readonly type: "confirm"; readonly attempt: symbol }
   | { readonly type: "finished"; readonly attempt: symbol; readonly result: TextSubmissionResult<F> }
@@ -43,7 +44,7 @@ export function reduceTextDraftHandoff<F extends TextFieldFeatureId>(state: Text
   if (event.type === "reset") return { kind: "idle" };
   if (event.type === "begin") {
     if (state.kind === "pending") return state;
-    return { kind: "pending", activity: "sending", attempt: event.attempt, source: event.source, value: event.value === null ? null : { ...event.value }, previous: state.kind === "accepted" ? state : null };
+    return { kind: "pending", activity: "sending", attempt: event.attempt, source: event.source, edits: event.edits === null ? null : { ...event.edits, draft: { ...event.edits.draft } }, previous: state.kind === "accepted" ? state : null };
   }
   if (state.kind !== "pending" || state.attempt !== event.attempt) return state;
   if (event.type === "confirm") return state.activity === "unknown" ? { ...state, activity: "confirming" } : state;
@@ -54,7 +55,7 @@ export function reduceTextDraftHandoff<F extends TextFieldFeatureId>(state: Text
     return event.result.kind === "superseded" ? { kind: "idle" } : state.previous ?? { kind: "idle" };
   }
   if (event.receipt.target.client !== state.source.client || event.receipt.parentRunId !== state.source.runId) return state;
-  return { kind: "accepted", attempt: state.attempt, source: state.source, value: state.value, receipt: event.receipt, arrived: false };
+  return { kind: "accepted", attempt: state.attempt, source: state.source, edits: state.edits, receipt: event.receipt, arrived: false };
 }
 
 export interface TextRunSelection<F extends TextFieldFeatureId> {
@@ -84,8 +85,8 @@ export function textHandoffPlansPush<F extends TextFieldFeatureId>(handoff: Text
   return new URLSearchParams(next.search).toString() === expected.toString();
 }
 
-export function textHandoffSeed<F extends TextFieldFeatureId>(handoff: TextDraftHandoff<F>, state: TextRunState<F>, target: TextEditorTarget<F> | null): TextEditorSeed<F> | undefined {
-  return target !== null && handoff.kind === "accepted" && handoff.value !== null && state.kind === "ready"
+export function textHandoffSeed<F extends TextFieldFeatureId>(handoff: TextDraftHandoff<F>, state: TextRunState<F>, target: TextEditorTarget<F> | null, generated: TextDraftByFeature[F]): TextEditorSeed<F> | undefined {
+  return target !== null && handoff.kind === "accepted" && handoff.edits !== null && state.kind === "ready"
     && state.target === handoff.receipt.target && target.client === handoff.receipt.target.client && state.run.result?.reference === target.artifactId
-    ? { target, value: handoff.value } : undefined;
+    ? { target, value: applyTextDraftEdits<F>(generated, handoff.edits) } : undefined;
 }

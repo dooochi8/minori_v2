@@ -43,6 +43,7 @@ export const CLIENT_ERROR_SCREENS = [
   "youroku",
   "geki",
   "kotoba",
+  "otayori",
   "shared-form",
   "image-prep",
   "runs",
