@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { COUNTS_ARTIFACT, COUNTS_FILE } from "../scripts/ci-result.mjs";
+import { GUARD_FILES } from "../scripts/fuzz-release.mjs";
 import { RETAKE_BUDGET_MS } from "../scripts/drive-recording.mjs";
 import { partitionScenarios } from "../scripts/drive-shards.mjs";
 import { listScenarioNames, runsDirectory } from "../scripts/verify-app.mjs";
@@ -132,7 +133,19 @@ test("root と DB は件数を job output で CI result へ渡し、CI result �
   const upload = stepBlock(result, "Upload test counts");
   assert.ok(judge.index < upload.index, "判定が通ったあとにだけ記録を上げる");
   assert.equal(upload.fields.if, undefined, "判定が通れば、PR でも main でも記録を上げる");
-  assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "90" });
+  assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "${{ github.event_name == 'push' && 90 || 7 }}" });
+});
+
+test("CI の判定を決めるスクリプトは、判定を変える PR の決まりと、検査を弱めていないかの確認の両方に載っている", () => {
+  const judging = jobBlocks(workflow).filter(({ name }) => ["reuse", "result"].includes(name)).flatMap(({ body }) => [...body.matchAll(/^ {8}run: node (scripts\/\S+\.mjs)$/gmu)].map(([, script]) => script));
+  assert.deepEqual(judging, ["scripts/ci-reuse.mjs", "scripts/ci-result.mjs"]);
+  const rule = readFileSync(new URL("../docs/github.md", import.meta.url), "utf8").split("\n").find((line) => line.startsWith("- 判定は PR 側の"));
+  const procedure = readFileSync(new URL("../.agents/skills/fuzz-release/SKILL.md", import.meta.url), "utf8");
+  for (const file of [".github/workflows/ci.yml", ...judging]) {
+    assert.ok(rule.includes(`\`${file}\``), `docs/github.md の判定の行に ${file} がない`);
+    assert.ok(procedure.includes(`\`${file}\``), `fuzz-release のスキルに ${file} がない`);
+    assert.ok(GUARD_FILES.includes(file), `scripts/fuzz-release.mjs の GUARD_FILES に ${file} がない`);
+  }
 });
 
 function stepBlock(job, name) {

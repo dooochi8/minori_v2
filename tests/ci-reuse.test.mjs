@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { MAX_AGE_HOURS, decideReuse, main } from "../scripts/ci-reuse.mjs";
+import { ALWAYS_TESTED, COMMIT_FILES_LIMIT, MAX_AGE_HOURS, decideReuse, main } from "../scripts/ci-reuse.mjs";
 
 const id = (digit) => digit.repeat(40);
 const SHA = id("1");
@@ -44,12 +44,15 @@ test("1つでも違えば使い回さず、理由を返す", () => {
     ["内容が違う", merged(), { records: { 9: record({ tree: id("7") }) } }, /試した内容と違う/u],
     ["記録がない", merged(), { records: {} }, /読める記録（artifact test-counts）がない/u],
     ["記録に内容の ID がない", merged(), { records: { 9: JSON.stringify({ sha: id("9"), counts: COUNTS }) } }, /読める記録/u],
-    ["古い", merged({ runs: [{ id: 9, updated_at: hoursAgo(MAX_AGE_HOURS + 0.01) }] }), {}, /24 時間より前に終わった/u],
+    ["古い", merged({ runs: [{ id: 9, updated_at: hoursAgo(MAX_AGE_HOURS + 0.01) }] }), {}, /24 時間以内に終わったと確かめられない/u],
+    ["終わった時刻が読めない", merged({ runs: [{ id: 9 }] }), {}, /24 時間以内に終わったと確かめられない/u],
     ["成功した CI がない", merged({ runs: [] }), {}, /成功した CI がない/u],
     ["PR の番号がない", merged({ message: "直接 push した\n\n(#5)" }), {}, /題名に PR の番号がない/u],
     ["題名の番号の PR が作ったコミットではない", merged({ pull: { merge_commit_sha: id("8") } }), {}, /マージで作られたコミットではない/u],
     ["PR がマージされていない", merged({ pull: { merged_at: null } }), {}, /マージで作られたコミットではない/u],
-    ["依存が変わった", merged({ files: [{ filename: "pnpm-lock.yaml" }] }), {}, /pnpm-lock\.yaml が変わった/u],
+    ["依存が変わった", merged({ files: [{ filename: "a.ts" }, { filename: "pnpm-lock.yaml" }] }), {}, /pnpm-lock\.yaml が変わったので、全部動かして依存の cache/u],
+    ["基点のコミットの記録が変わった", merged({ files: [{ filename: "docs/verification/phase0/evidence-matrix.json" }] }), {}, /evidence-matrix\.json が変わったので、全部動かしてsquash/u],
+    ["ファイルの一覧が途中で切れている", merged({ files: Array.from({ length: COMMIT_FILES_LIMIT }, (_, index) => ({ filename: `${index}.ts` })) }), {}, /300 件以上/u],
     ["CI を再実行した", {}, { attempt: "2" }, /再実行した（2 回目）/u],
     ["OS パッケージの cache がない", {}, { cachesReady: false }, /cache が main にない/u],
   ];
@@ -58,6 +61,10 @@ test("1つでも違えば使い回さず、理由を返す", () => {
     assert.equal(decision.hit, false, name);
     assert.match(decision.reason, reason, name);
   }
+});
+
+test("必ず全部動かすファイルは、いまのリポジトリにある", () => {
+  for (const file of Object.keys(ALWAYS_TESTED)) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
 });
 
 test("同じコミットの CI が複数あれば、親と内容が合うものを選ぶ", () => {

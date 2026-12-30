@@ -26,12 +26,13 @@ export function isReused(needs, kind) {
 export function judgeResult(needs, kind) {
   const { [REUSE_JOB]: reuse, ...tested } = needs;
   if (Object.keys(tested).length === 0) return ["needs が空で、判定するジョブがない"];
-  const testedResult = isReused(needs, kind) ? "skipped" : "success";
-  const expected = [[REUSE_JOB, reuse, kind === "push" ? "success" : "skipped"], ...Object.entries(tested).map(([job, need]) => [job, need, testedResult])];
-  return expected
-    .map(([job, need, wanted]) => ({ job, wanted, result: need?.result ?? "missing" }))
-    .filter(({ wanted, result }) => result !== wanted)
-    .map(({ job, wanted, result }) => `${job}: ${result}${wanted === "success" ? "" : `（${wanted} のはず）`}`);
+  const reused = isReused(needs, kind);
+  const reuseResults = kind !== "push" ? ["skipped"] : reused ? ["success"] : ["success", "failure", "cancelled"];
+  const testedResults = [reused ? "skipped" : "success"];
+  return [[REUSE_JOB, reuse, reuseResults], ...Object.entries(tested).map(([job, need]) => [job, need, testedResults])]
+    .map(([job, need, accepted]) => ({ job, accepted, result: need?.result ?? "missing" }))
+    .filter(({ accepted, result }) => !accepted.includes(result))
+    .map(({ job, accepted, result }) => `${job}: ${result}${accepted.includes("success") ? "" : "（skipped のはず）"}`);
 }
 
 function parseJson(text) {

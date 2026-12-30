@@ -386,4 +386,4 @@ jobs:
           name: test-counts
           path: .artifacts/test-counts/test-counts.json
           if-no-files-found: error
-          retention-days: 90
+          retention-days: ${{ github.event_name == 'push' && 90 || 7 }}

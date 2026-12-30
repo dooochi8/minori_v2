@@ -65,6 +65,7 @@ function history(commits) {
 const recorded = [{ name: "test-counts", expired: false }];
 
 const TESTED_JOBS = ["check", "test-api", "test-db", "drive", "browser-matrix", "changed-branches"];
+const reusedNeeds = (outputs) => ({ reuse: { result: "success", outputs: { hit: "true", run_id: "9", ...outputs } }, ...Object.fromEntries(TESTED_JOBS.map((job) => [job, skipped])) });
 const JOB_RESULTS = ["success", "failure", "cancelled", "skipped"];
 
 test("PR では使い回しのジョブだけが skip で、ほかの全部のジョブが成功したときだけ通る", () => {
@@ -88,7 +89,7 @@ function* resultsOf(count) {
   for (const rest of resultsOf(count - 1)) for (const result of JOB_RESULTS) yield [...rest, result];
 }
 
-test("ジョブの結果のどの組み合わせでも、通るのは「全部成功」か「main で使い回しが成立し、ほかが全部 skip」だけ", () => {
+test("ジョブの結果のどの組み合わせでも、通るのは「ほかが全部成功」か「main で使い回しが成立し、ほかが全部 skip」だけ", () => {
   const passing = [];
   let judged = 0;
   for (const kind of ["pull_request", "push"]) {
@@ -108,6 +109,12 @@ test("ジョブの結果のどの組み合わせでも、通るのは「全部�
     "pull_request reuse=skipped hit=false success",
     "pull_request reuse=skipped hit=true success",
     "pull_request reuse=skipped hit=undefined success",
+    "push reuse=cancelled hit= success",
+    "push reuse=cancelled hit=false success",
+    "push reuse=cancelled hit=undefined success",
+    "push reuse=failure hit= success",
+    "push reuse=failure hit=false success",
+    "push reuse=failure hit=undefined success",
     "push reuse=success hit= success",
     "push reuse=success hit=false success",
     "push reuse=success hit=true skipped",
@@ -277,7 +284,8 @@ test("main への push はマージ前の main の記録と比べ、通ったら
     ...history([{ sha: "before", run: 7, artifacts: recorded }]),
     "repos/o/r/commits/abc/pulls": [],
   };
-  const environment = (needs) => ({ CI_NEEDS: JSON.stringify({ ...needs, reuse: { result: "success", outputs: { hit: "false" } } }), CI_EVENT: "push", GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "o/r", GITHUB_SHA: "abc" });
+  const environment = (needs) => ({ CI_NEEDS: JSON.stringify(needs), CI_EVENT: "push", GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "o/r", GITHUB_SHA: "abc" });
+  const tested = (counts) => ({ ...needsWith(counts), reuse: { result: "success", outputs: { hit: "false" } } });
   const inDirectory = (callback) => {
     const cwd = mkdtempSync(path.join(tmpdir(), "ci-result-"));
     const previous = process.cwd();
@@ -290,16 +298,18 @@ test("main への push はマージ前の main の記録と比べ、通ったら
   };
   const lines = [];
   const options = { api: fakeApi(pushResponses).api, download: () => counts, log: (line) => lines.push(line), error: (line) => lines.push(line) };
-  const passed = inDirectory(() => main(environment(needsWith({ root: 31 })), options));
+  const passed = inDirectory(() => main(environment(tested({ root: 31 })), options));
   assert.equal(passed.value, 0, lines.join("\n"));
   assert.match(lines.at(-1), /CI result: 成功（root 31・api 30・db 3 件を test-counts に記録する）/u);
   assert.deepEqual(JSON.parse(readFileSync(path.join(passed.cwd, ".artifacts/test-counts/test-counts.json"), "utf8")), { sha: "abc", tree: TREE, parent: "before", counts: { root: 31, api: 30, db: 3 } });
-  const below = inDirectory(() => main(environment(needsWith({ root: 29 })), options));
+  const below = inDirectory(() => main(environment(tested({ root: 29 })), options));
   assert.equal(below.value, 1, "マージ後の main で減ったら記録せずに落とす");
   assert.throws(() => readFileSync(path.join(below.cwd, ".artifacts/test-counts/test-counts.json")));
+  const reused = inDirectory(() => main(environment(reusedNeeds({ counts: JSON.stringify({ root: 32, api: 30, db: 3, other: 1 }) })), options));
+  assert.equal(reused.value, 0, lines.join("\n"));
+  assert.deepEqual(lines.slice(-2), ["CI result: 同じ親と内容を試した PR の CI（run 9）の結果を使い回した。", "CI result: 成功（root 32・api 30・db 3 件を test-counts に記録する）"]);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(reused.cwd, ".artifacts/test-counts/test-counts.json"), "utf8")), { sha: "abc", tree: TREE, parent: "before", counts: { root: 32, api: 30, db: 3 } }, "使い回しても main の記録を残し、次の下限にする");
 });
-
-const reusedNeeds = (outputs) => ({ reuse: { result: "success", outputs: { hit: "true", run_id: "9", ...outputs } }, ...Object.fromEntries(TESTED_JOBS.map((job) => [job, skipped])) });
 
 test("使い回した main の CI は PR の CI の件数を下限と比べ、足りない・読めないときは失敗にする", () => {
   const judge = (countsText) => judgeCi(reusedNeeds({ counts: countsText }), { kind: "push", baseline });

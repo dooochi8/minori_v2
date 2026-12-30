@@ -5,7 +5,11 @@ import { COUNTS_ARTIFACT, WORKFLOW_FILE, ghApi, ghDownload, parseRecord, testedS
 
 export const MAX_AGE_HOURS = 24;
 const HOUR_MS = 60 * 60 * 1000;
-const LOCKFILE = "pnpm-lock.yaml";
+export const COMMIT_FILES_LIMIT = 300;
+export const ALWAYS_TESTED = {
+  "pnpm-lock.yaml": "依存の cache を main に残す",
+  "docs/verification/phase0/evidence-matrix.json": "squash で消えたコミットを指していないかを main で確かめる",
+};
 const PULL_NUMBER = / \(#(\d+)\)$/u;
 
 const miss = (reason) => ({ hit: false, reason });
@@ -13,8 +17,9 @@ const miss = (reason) => ({ hit: false, reason });
 function matchingRun({ runs, download, state, now }) {
   const reasons = [];
   for (const run of runs) {
-    if (now - Date.parse(run.updated_at) > MAX_AGE_HOURS * HOUR_MS) {
-      reasons.push(`run ${run.id} は ${MAX_AGE_HOURS} 時間より前に終わった`);
+    const recent = now - Date.parse(run.updated_at) <= MAX_AGE_HOURS * HOUR_MS;
+    if (!recent) {
+      reasons.push(`run ${run.id} が ${MAX_AGE_HOURS} 時間以内に終わったと確かめられない`);
       continue;
     }
     const text = download(run.id);
@@ -31,7 +36,9 @@ export function decideReuse({ api, download, repository, sha, attempt, cachesRea
   if (attempt !== "1") return miss(`人が再実行した（${attempt} 回目）`);
   if (!cachesReady) return miss("ブラウザ用の OS パッケージの cache が main にないので、全部動かして残す");
   const commit = api(`repos/${repository}/commits/${sha}`);
-  if ((commit.files ?? []).some((file) => file.filename === LOCKFILE)) return miss(`${LOCKFILE} が変わったので、全部動かして依存の cache を main に残す`);
+  if (commit.files.length >= COMMIT_FILES_LIMIT) return miss(`変わったファイルが ${COMMIT_FILES_LIMIT} 件以上あり、一覧を全部は読めない`);
+  const changed = commit.files.find((file) => Object.hasOwn(ALWAYS_TESTED, file.filename))?.filename;
+  if (changed !== undefined) return miss(`${changed} が変わったので、全部動かして${ALWAYS_TESTED[changed]}`);
   const number = PULL_NUMBER.exec(commit.commit.message.split("\n", 1)[0])?.[1];
   if (number === undefined) return miss("コミットの題名に PR の番号がない");
   const pull = api(`repos/${repository}/pulls/${number}`);
