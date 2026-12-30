@@ -44,7 +44,7 @@ export interface NativeBridgeReadOperation extends NativeBridgeOperationBase {
 }
 
 export interface NativeBridgeWriteOperation extends NativeBridgeOperationBase {
-  readonly method: "POST";
+  readonly method: "POST" | "PUT";
   readonly body: "json" | "optional-json";
   readonly maxRequestBytes: number;
 }
@@ -67,6 +67,7 @@ interface ReadOptions {
 }
 
 interface WriteOptions {
+  readonly method?: NativeBridgeWriteOperation["method"];
   readonly body?: NativeBridgeWriteOperation["body"];
   readonly successStatus?: NativeBridgeOperationBase["successStatus"];
   readonly maxRequestBytes?: number;
@@ -103,7 +104,7 @@ function write(
 ): NativeBridgeWriteOperation {
   return {
     id,
-    method: "POST",
+    method: options.method ?? "POST",
     path: pathParts(path),
     query: {},
     headers,
@@ -145,7 +146,14 @@ export const NATIVE_BRIDGE_OPERATIONS: readonly NativeBridgeOperation[] = [
     maxRequestBytes: TEXT_HTTP_MAX_BYTES,
     maxResponseBytes: TEXT_HTTP_MAX_BYTES,
   }),
+  organizationRead("drafts.get", "/api/v1/drafts/:draftId", { maxResponseBytes: TEXT_HTTP_MAX_BYTES }),
+  organizationWrite("drafts.update", "/api/v1/drafts/:draftId", {
+    method: "PUT",
+    maxRequestBytes: TEXT_HTTP_MAX_BYTES,
+    maxResponseBytes: TEXT_HTTP_MAX_BYTES,
+  }),
   organizationRead("drafts.versions", "/api/v1/drafts/:draftId/versions", { maxResponseBytes: DRAFT_VERSIONS_MAX_BYTES }),
+  organizationWrite("drafts.restore", "/api/v1/drafts/:draftId/versions/:version/restore", { maxResponseBytes: TEXT_HTTP_MAX_BYTES }),
 ];
 
 export interface NativeBridgeMatch {

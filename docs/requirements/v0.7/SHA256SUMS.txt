@@ -1,6 +1,6 @@
 3eed61e83770b9246a77913f35701de276b344c7a332565842f1609968982bf4  00-decision-index.md
 5e61ef6982399284dd604829c6f092544418a71fb2393860bfe4ef7a1791515c  01-product-requirements.md
-34eb188fa1d8d66e02fad2a23968122fbac564bb665c18d20ba40d7ceef7cfb5  02-architecture-decisions/ADR-050-ios-auth.md
+b7abddee9c1bf990d9f7b3d3be027e6687b00cce41c74fa6bb2be261eb3ef18e  02-architecture-decisions/ADR-050-ios-auth.md
 87041dc3e3ff8691b16f01246179627346594516ae8cc9533650e50fa8820d52  02-architecture-decisions/ADR-051-migrations.md
 3dfe83ff1e46cce02160e1b95fb1a5fc4bff07a49d2a1d37426fe9aacf1b0bfd  02-architecture-decisions/ADR-052-ai-execution-cost.md
 47ca28145fd0fd5c7dd1c245ff06b54ee834d66002bf9e3e9dbb502a1defc54b  02-architecture-decisions/ADR-053-deployment-completion.md

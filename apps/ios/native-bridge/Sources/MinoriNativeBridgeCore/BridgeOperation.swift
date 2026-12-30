@@ -3,6 +3,7 @@ import Foundation
 public enum BridgeMethod: String, Sendable {
   case get = "GET"
   case post = "POST"
+  case put = "PUT"
 }
 
 public enum BridgePathPart: Sendable, Equatable {

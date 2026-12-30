@@ -53,7 +53,7 @@ test("every bridge operation is a real API route with the same method", async ()
     ids.add(operation.id);
     const path = `/${operation.path.map((part) => (typeof part === "string" ? part : ":")).join("/")}`;
     assert.ok(routes.has(`${operation.method} ${path}`), `${operation.id}: ${operation.method} ${path} が API に無い`);
-    assert.equal(operation.body !== "none", operation.method === "POST", operation.id);
+    assert.equal(operation.body !== "none", operation.method !== "GET", operation.id);
     assert.ok(operation.maxResponseBytes > 0 && (operation.body === "none" ? operation.maxRequestBytes === 0 : operation.maxRequestBytes > 0), operation.id);
     for (const header of operation.headers) assert.match(header, /^(idempotency-key|x-minori-organization-id)$/u, operation.id);
     if (operation.path[1] === "auth") assert.deepEqual(operation.headers, [], `${operation.id} は認証の操作なので追加ヘッダーを通さない`);
@@ -298,4 +298,23 @@ test("the Swift table generator writes, checks, reports a stale or missing file,
   assert.throws(() => renderSwift({ ...contracts, NATIVE_BRIDGE_OPERATIONS: [{ ...operation, response: "stream" }] }), /未知の .*: stream/u);
   const cli = spawnSync(process.execPath, ["scripts/native-bridge-swift.mjs", "--check"], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.deepEqual({ status: cli.status, stderr: cli.stderr }, { status: 0, stderr: "" });
+});
+
+test("the iOS page reads, edits and restores a draft through the bridge, and refuses other draft methods", async () => {
+  const { calls, plugin } = fakePlugin({ status: 200, body: "{\"id\":\"draft-1\"}" });
+  const { apiFetch } = nativeFetch(plugin, calls);
+  const headers = { "content-type": "application/json", "idempotency-key": "key-1", "x-minori-organization-id": "org-1" };
+  await apiFetch("/api/v1/drafts/draft-1", { method: "GET", headers: { "x-minori-organization-id": "org-1" } });
+  await apiFetch("/api/v1/drafts/draft-1", { method: "PUT", headers, body: "{\"expected_revision\":1,\"text\":\"件名\"}" });
+  await apiFetch("/api/v1/drafts/draft-1/versions/2/restore", { method: "POST", headers, body: "{\"expected_revision\":3}" });
+  assert.deepEqual(calls.request.map(({ operation, params, body }) => [operation, params, body]), [
+    ["drafts.get", { draftId: "draft-1" }, undefined],
+    ["drafts.update", { draftId: "draft-1" }, "{\"expected_revision\":1,\"text\":\"件名\"}"],
+    ["drafts.restore", { draftId: "draft-1", version: "2" }, "{\"expected_revision\":3}"],
+  ]);
+  for (const method of ["POST", "PATCH", "DELETE"]) {
+    await rejectsWith(apiFetch("/api/v1/drafts/draft-1", { method, headers, body: "{}" }), "operation_not_allowed");
+  }
+  await rejectsWith(apiFetch("/api/v1/drafts/draft-1", { method: "PUT", headers }), "body_not_allowed");
+  assert.equal(calls.request.length, 3);
 });

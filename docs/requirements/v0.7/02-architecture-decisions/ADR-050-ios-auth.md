@@ -38,7 +38,7 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 
 上の形をアプリに入れた。Swift はクラウドで build できないため、Simulator と実機での実行、XCTest の実行は Mac で確かめる（手順と結果は [ios-device-validation.md](../../../ios-device-validation.md) の「Native HTTP Bridge でログインする」）。
 
-- 操作表：JS から呼べる API は `packages/contracts/src/native-bridge.ts` の 13 操作だけ（ログイン、Session 確認、ログアウト、Session の利用記録、園一覧、公開機能、ホームのアプリ設定、同意の一覧と記録、AI 実行の受付と結果取得、下書きの作成と版一覧）。method、path の型（ID は `^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$`）、query の値、追加してよいヘッダー（`idempotency-key`、`x-minori-organization-id`）、body の有無と上限、成功の status を持つ。Swift の表は `scripts/native-bridge-swift.mjs` が同じ表から作り、試験が食い違いを止める。各操作が API に実在することも試験で確かめる。
+- 操作表：JS から呼べる API は `packages/contracts/src/native-bridge.ts` の 16 操作だけ（ログイン、Session 確認、ログアウト、Session の利用記録、園一覧、公開機能、ホームのアプリ設定、同意の一覧と記録、AI 実行の受付と結果取得、下書きの作成・読み込み・編集の保存（PUT）・版一覧・版の復元）。method（GET・POST・PUT）、path の型（ID は `^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$`）、query の値、追加してよいヘッダー（`idempotency-key`、`x-minori-organization-id`）、body の有無と上限、成功の status を持つ。Swift の表は `scripts/native-bridge-swift.mjs` が同じ表から作り、試験が食い違いを止める。各操作が API に実在することも試験で確かめる。
 - client：`apps/client/app/platform/api-fetch.ts` の `apiFetch` が、ページが `capacitor:` のときだけ Bridge へ回し、Web では今の `fetch` をそのまま呼ぶ。表にない呼び出し、`authorization`・`cookie` などのヘッダー、表にない query、body の型違いは Native を呼ぶ前に止める。client で global の `fetch` を値として使う書き方は harness の `raw-fetch` が止める。
 - Native（`apps/ios/native-bridge/`、CocoaPods の local pod）：plugin が JS に出す method は `request` と `cancel` だけ。接続先は Info.plist の `MinoriApiOrigin`（build 設定 `MINORI_API_ORIGIN`）だけで決まり、JS からは変えられない。Release は `https://<host>`（443、パスなし）だけを受け、Debug だけ `http://127.0.0.1:<port>`・`http://localhost:<port>` を許す。Release の build は `MINORI_API_ORIGIN` が https の origin でないと build phase で止まる。URLSession は要求ごとの ephemeral（Cookie・cache・資格情報の保存なし）、redirect は全拒否、応答は受信中に上限で切り、絶対の期限で止める。
 - DTO：JS へ返すのは status と、JSON を読み直して作り直した本文だけ。ヘッダーは返さない。ログイン・Session 確認・ログアウトは `status` と `user` の `id`・`name`・`email` だけに投影する。そのほかの操作は API の公開契約（`@minori/contracts`）をそのまま DTO とし、Native は (1) 表の成功 status と決まったエラー status（本文は `code`・`message`・`request_id` だけに投影）以外、(2) `application/json` 以外、(3) Keychain の Token か発行された Token（署名あり・なし、URL エンコードあり・なし）を含む本文、(4) `token`・`set-cookie`・`authorization` などの資格情報のキーを含む本文を拒む。業務の応答をフィールド単位で Swift に写す投影はしていない（契約が Swift と TS の二重管理になるため）。
@@ -63,7 +63,7 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 HIRANO-769（2026-12-18）で次の3つは消えた。
 
 - endpoint ごとの DTO 投影が無い：上の「アプリへの組み込み」の DTO で置き換えた。認証の3操作はフィールド単位、ほかは公開契約＋拒否条件である。
-- method／path の allowlist が実 API の契約待ち：13 操作の表を作り、API に実在することを試験で確かめる。
+- method／path の allowlist が実 API の契約待ち：16 操作の表を作り、API に実在することを試験で確かめる。
 - Better Auth の Token 発行の契約が未確定：発行はログインの `set-auth-token`（Bearer plugin、署名必須）、更新はしない（`disableSessionRefresh`。絶対30日と未使用14日はサーバーが判定）、失効はログアウトと全端末ログアウトとサーバーの判定（退園・役割変更・削除）で、端末の Keychain 削除は失効と呼ばない。
 
 残るもの。
@@ -77,7 +77,7 @@ HIRANO-769（2026-12-18）で次の3つは消えた。
 - 表にない画面（登録、メール確認、2段階認証、招待、管理、画像、ファイル、共有など）は iOS で fail-closed になり、使えない。広げるときは操作を表に足す。
 - 2段階認証を設定したアカウントは iOS でログインできない。
 - Native plugin の Security 境界（操作表、DTO、ログ）を自前で保守する責任が残る。
-- XSS から、表にある 13 操作を Bridge 経由で呼べる。
+- XSS から、表にある 16 操作を Bridge 経由で呼べる。
 - ログインの要求を途中で取り消すと、サーバーが作った Session は端末に Token が残らないままサーバーに残る。同じくログイン中に別のアカウントでログインし直すと、古い Session はサーバーに残る（端末の Token は上書きされる）。絶対30日・未使用14日で失効するまでの間、全端末ログアウトでしか消えない。
 - Debug の `http://localhost:<port>` を URLSession が ATS の例外なしで送れるかは Simulator で確かめていない（WKWebView の読み込みでは通った）。通らなければ `http://127.0.0.1:<port>` を使う。
 - 本番の Workers Logs（observability 有効）に `authorization` ヘッダーが残るかを確かめていない。開発の Worker で記録を見て、残るなら伏せる設定を足す。

@@ -90,6 +90,21 @@ final class BridgeRequestBuilderTests: XCTestCase {
       headers: ["idempotency-key": "key-1", "x-minori-organization-id": "org-1"], body: "{}"))
     XCTAssertEqual(run.url?.absoluteString, "https://api.example.com/api/v1/organizations/org-1/ai-runs")
     XCTAssertEqual(run.value(forHTTPHeaderField: "Idempotency-Key"), "key-1")
+
+    let edit = try build(BridgeCall(
+      operationID: "drafts.update", params: ["draftId": "draft-1"], query: [:],
+      headers: ["idempotency-key": "key-2", "x-minori-organization-id": "org-1"], body: "{\"expected_revision\":1,\"text\":\"t\"}"))
+    XCTAssertEqual(edit.httpMethod, "PUT")
+    XCTAssertEqual(edit.url?.absoluteString, "https://api.example.com/api/v1/drafts/draft-1")
+    XCTAssertThrowsError(try build(BridgeCall(
+      operationID: "drafts.update", params: ["draftId": "draft-1"], query: [:],
+      headers: ["idempotency-key": "key-2", "x-minori-organization-id": "org-1"], body: nil)))
+
+    let restore = try build(BridgeCall(
+      operationID: "drafts.restore", params: ["draftId": "draft-1", "version": "2"], query: [:],
+      headers: ["idempotency-key": "key-3", "x-minori-organization-id": "org-1"], body: "{\"expected_revision\":3}"))
+    XCTAssertEqual(restore.httpMethod, "POST")
+    XCTAssertEqual(restore.url?.absoluteString, "https://api.example.com/api/v1/drafts/draft-1/versions/2/restore")
   }
 }
 

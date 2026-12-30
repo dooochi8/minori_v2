@@ -158,6 +158,30 @@ extension BridgeOperation {
       maxResponseBytes: 524288
     ),
     BridgeOperation(
+      id: "drafts.get",
+      method: .get,
+      path: [.literal("api"), .literal("v1"), .literal("drafts"), .param("draftId")],
+      query: [:],
+      headers: [.organizationId],
+      body: .none,
+      successStatus: 200,
+      response: .json,
+      maxRequestBytes: 0,
+      maxResponseBytes: 524288
+    ),
+    BridgeOperation(
+      id: "drafts.update",
+      method: .put,
+      path: [.literal("api"), .literal("v1"), .literal("drafts"), .param("draftId")],
+      query: [:],
+      headers: [.organizationId, .idempotencyKey],
+      body: .json,
+      successStatus: 200,
+      response: .json,
+      maxRequestBytes: 524288,
+      maxResponseBytes: 524288
+    ),
+    BridgeOperation(
       id: "drafts.versions",
       method: .get,
       path: [.literal("api"), .literal("v1"), .literal("drafts"), .param("draftId"), .literal("versions")],
@@ -168,6 +192,18 @@ extension BridgeOperation {
       response: .json,
       maxRequestBytes: 0,
       maxResponseBytes: 10485760
+    ),
+    BridgeOperation(
+      id: "drafts.restore",
+      method: .post,
+      path: [.literal("api"), .literal("v1"), .literal("drafts"), .param("draftId"), .literal("versions"), .param("version"), .literal("restore")],
+      query: [:],
+      headers: [.organizationId, .idempotencyKey],
+      body: .json,
+      successStatus: 200,
+      response: .json,
+      maxRequestBytes: 4096,
+      maxResponseBytes: 524288
     ),
   ]
 }

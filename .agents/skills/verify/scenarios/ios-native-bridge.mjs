@@ -163,6 +163,20 @@ export default async function iosNativeBridge({ page, context, run, step, login,
   }
   await step("iOS の通信の形でメール文案を生成し、下書きを保存", { screen: "mail" });
 
+  const subject = editor.getByRole("textbox", { name: "件名", exact: true });
+  const editedSubject = `${await subject.inputValue()}（iOS で編集）`;
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT" && /^\/api\/v1\/drafts\/[^/]+$/u.test(new URL(response.url()).pathname), { timeout: 30_000 });
+  await subject.fill(editedSubject);
+  await saved;
+  expect(emulator.state.exchanges.includes("drafts.update 200"), `編集の保存（drafts.update）を Native の経路で通していない: ${emulator.state.exchanges.join(", ")}`);
+  await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 30_000 });
+  await page.reload();
+  const reloaded = page.getByRole("region", { name: "下書きの編集と保存" }).getByRole("textbox", { name: "件名", exact: true });
+  await reloaded.waitFor({ timeout: 30_000 });
+  expect(await reloaded.inputValue() === editedSubject, `読み込み直した下書きに編集が残っていない: ${await reloaded.inputValue()}`);
+  await settleMotion(page);
+  await step("iOS の通信の形で下書きの件名を編集して保存し、読み込み直しても残る", { screen: "mail" });
+
   await logout();
   const after = await emulator.sessionAfterSignOut();
   expect(after.status === 200 && after.body.status === "signed_out", `ログアウトした Token がまだ効く: ${JSON.stringify(after)}`);
