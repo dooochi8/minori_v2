@@ -5,8 +5,9 @@ import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
-import type { ComposeScreenField } from "../compose-check";
+import type { ComposeScreenField, PlacedComposeError } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
+import { ComposeField } from "../compose-field";
 import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
@@ -35,9 +36,10 @@ const GEKI_FIELD_IDS: Readonly<Record<ComposeScreenField<GekiInputField>, string
   notes: "geki-notes",
 };
 
-function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
+function GekiInputCard({ input, check, error, disabled, onEdit, onCheck }: {
   readonly input: GekiInputDraft;
   readonly check: GekiCheckState;
+  readonly error: PlacedComposeError | null;
   readonly disabled: boolean;
   readonly onEdit: (field: keyof GekiInputDraft, value: string) => void;
   readonly onCheck: (action: GekiCheckAction) => void;
@@ -47,44 +49,67 @@ function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
       featureId="geki"
       heading="劇の条件を入力"
       privacyNote="生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。"
-      error={check.error}
       onContinue={check.phase === "input" ? () => onCheck({ type: "continue", draft: input }) : null}
     >
       <div className="compose-options geki-compose-options">
-        <label className="compose-field" htmlFor={GEKI_FIELD_IDS.grade}>
-          <span>学年 <small>必須</small></span>
-          <select id={GEKI_FIELD_IDS.grade} disabled={disabled} value={input.grade} onChange={(event) => onEdit("grade", event.currentTarget.value)} required>
-            <option value="">選んでください</option>
-            {GEKI_GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
-          </select>
-        </label>
-        <label className="compose-field" htmlFor={GEKI_FIELD_IDS.children_count}>
-          <span>子どもの人数 <small>必須</small></span>
-          <em>1〜40人。配役の合計をこの人数に合わせます。</em>
-          <input id={GEKI_FIELD_IDS.children_count} type="text" inputMode="numeric" disabled={disabled} value={input.childrenCount} onChange={(event) => onEdit("childrenCount", event.currentTarget.value)} placeholder="例：12" required />
-        </label>
-        <label className="compose-field" htmlFor={GEKI_FIELD_IDS.script_length}>
-          <span>台本の長さ <small>必須</small></span>
-          <select id={GEKI_FIELD_IDS.script_length} disabled={disabled} value={input.scriptLength} onChange={(event) => onEdit("scriptLength", event.currentTarget.value)} required>
-            <option value="">選んでください</option>
-            {GEKI_SCRIPT_LENGTHS.map((length) => <option key={length} value={length}>{length}</option>)}
-          </select>
-        </label>
+        <ComposeField id={GEKI_FIELD_IDS.grade} error={error}>
+          {(control) => (
+            <>
+              <span>学年 <small>必須</small></span>
+              <select {...control} disabled={disabled} value={input.grade} onChange={(event) => onEdit("grade", event.currentTarget.value)} required>
+                <option value="">選んでください</option>
+                {GEKI_GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+              </select>
+            </>
+          )}
+        </ComposeField>
+        <ComposeField id={GEKI_FIELD_IDS.children_count} error={error}>
+          {(control) => (
+            <>
+              <span>子どもの人数 <small>必須</small></span>
+              <em>1〜40人。配役の合計をこの人数に合わせます。</em>
+              <input {...control} type="text" inputMode="numeric" disabled={disabled} value={input.childrenCount} onChange={(event) => onEdit("childrenCount", event.currentTarget.value)} placeholder="例：12" required />
+            </>
+          )}
+        </ComposeField>
+        <ComposeField id={GEKI_FIELD_IDS.script_length} error={error}>
+          {(control) => (
+            <>
+              <span>台本の長さ <small>必須</small></span>
+              <select {...control} disabled={disabled} value={input.scriptLength} onChange={(event) => onEdit("scriptLength", event.currentTarget.value)} required>
+                <option value="">選んでください</option>
+                {GEKI_SCRIPT_LENGTHS.map((length) => <option key={length} value={length}>{length}</option>)}
+              </select>
+            </>
+          )}
+        </ComposeField>
       </div>
 
-      <label className="compose-field" htmlFor={GEKI_FIELD_IDS.theme}>
-        <span>物語のテーマ <small>必須</small></span>
-        <em>作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。</em>
-        <textarea id={GEKI_FIELD_IDS.theme} disabled={disabled} value={input.theme} onChange={(event) => onEdit("theme", event.currentTarget.value)} placeholder="例：森のどうぶつのおまつり" required spellCheck="false" />
-      </label>
-      <label className="compose-field" htmlFor={GEKI_FIELD_IDS.cast_request}>
-        <span>配役の希望 <small className="geki-compose-optional">任意</small></span>
-        <textarea id={GEKI_FIELD_IDS.cast_request} disabled={disabled} value={input.castRequest} onChange={(event) => onEdit("castRequest", event.currentTarget.value)} placeholder="例：うさぎをやりたい子が多い" spellCheck="false" />
-      </label>
-      <label className="compose-field" htmlFor={GEKI_FIELD_IDS.notes}>
-        <span>補足 <small className="geki-compose-optional">任意</small></span>
-        <textarea id={GEKI_FIELD_IDS.notes} disabled={disabled} value={input.notes} onChange={(event) => onEdit("notes", event.currentTarget.value)} placeholder="例：最後にみんなで歌いたい" spellCheck="false" />
-      </label>
+      <ComposeField id={GEKI_FIELD_IDS.theme} error={error}>
+        {(control) => (
+          <>
+            <span>物語のテーマ <small>必須</small></span>
+            <em>作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。</em>
+            <textarea {...control} disabled={disabled} value={input.theme} onChange={(event) => onEdit("theme", event.currentTarget.value)} placeholder="例：森のどうぶつのおまつり" required spellCheck="false" />
+          </>
+        )}
+      </ComposeField>
+      <ComposeField id={GEKI_FIELD_IDS.cast_request} error={error}>
+        {(control) => (
+          <>
+            <span>配役の希望 <small className="geki-compose-optional">任意</small></span>
+            <textarea {...control} disabled={disabled} value={input.castRequest} onChange={(event) => onEdit("castRequest", event.currentTarget.value)} placeholder="例：うさぎをやりたい子が多い" spellCheck="false" />
+          </>
+        )}
+      </ComposeField>
+      <ComposeField id={GEKI_FIELD_IDS.notes} error={error}>
+        {(control) => (
+          <>
+            <span>補足 <small className="geki-compose-optional">任意</small></span>
+            <textarea {...control} disabled={disabled} value={input.notes} onChange={(event) => onEdit("notes", event.currentTarget.value)} placeholder="例：最後にみんなで歌いたい" spellCheck="false" />
+          </>
+        )}
+      </ComposeField>
     </TextInputCard>
   );
 }
@@ -105,7 +130,7 @@ export function GekiComposeForm({
   const [editorState, setEditorState] = useState<TextEditorState<"geki"> | null>(null);
   const acceptedRunId = useRef<string | null>(null);
   const isMounted = useIsMounted();
-  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputError, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: GEKI_FIELD_IDS,
     firstField: "grade",
     back: () => setCheck((current) => reduceGekiCheck(current, { type: "back" })),
@@ -222,7 +247,7 @@ export function GekiComposeForm({
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       <GardenGenerationBlock gardenState={gardenState} featureId="geki" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
-        <GekiInputCard input={input} check={check} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
+        <GekiInputCard input={input} check={check} error={inputError} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
 
         {check.phase === "privacy" ? (
           <ComposePrivacyCheck

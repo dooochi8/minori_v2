@@ -16,6 +16,7 @@ import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { JellyLabel } from "../jelly-label";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
+import { ComposeField } from "../compose-field";
 import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
 
@@ -42,7 +43,7 @@ export function NurieComposeForm({
   const [theme, setTheme] = useState("");
   const [targetAge, setTargetAge] = useState("");
   const [check, setCheck] = useState(createNurieCheckState);
-  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputError, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: NURIE_FIELD_IDS,
     firstField: "theme",
     back: () => setCheck((current) => reduceNurieCheck(current, { type: "back" })),
@@ -90,39 +91,46 @@ export function NurieComposeForm({
               <span className="compose-badge">下書き</span>
             </div>
 
-            <label className="compose-field" htmlFor={NURIE_FIELD_IDS.theme}>
-              <span>テーマ <small>必須</small></span>
-              <em>描くものの名前だけを書きます。</em>
-              <textarea
-                id={NURIE_FIELD_IDS.theme}
-                value={theme}
-                onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
-                placeholder="例：ぞう"
-                disabled={generation.busy}
-                required
-                spellCheck="false"
-              />
-            </label>
+            <ComposeField id={NURIE_FIELD_IDS.theme} error={inputError}>
+              {(control) => (
+                <>
+                  <span>テーマ <small>必須</small></span>
+                  <em>描くものの名前だけを書きます。</em>
+                  <textarea
+                    {...control}
+                    value={theme}
+                    onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
+                    placeholder="例：ぞう"
+                    disabled={generation.busy}
+                    required
+                    spellCheck="false"
+                  />
+                </>
+              )}
+            </ComposeField>
 
-            <label className="compose-field" htmlFor={NURIE_FIELD_IDS.target_age}>
-              <span>対象年齢 <small>必須</small></span>
-              <em>線の太さと細かさはこの年齢に合わせます。</em>
-              <select
-                id={NURIE_FIELD_IDS.target_age}
-                value={targetAge}
-                onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
-                disabled={generation.busy}
-                required
-              >
-                <option value="">選んでください</option>
-                {NURIE_AGES.map((age) => <option key={age} value={age}>{age}</option>)}
-              </select>
-            </label>
+            <ComposeField id={NURIE_FIELD_IDS.target_age} error={inputError}>
+              {(control) => (
+                <>
+                  <span>対象年齢 <small>必須</small></span>
+                  <em>線の太さと細かさはこの年齢に合わせます。</em>
+                  <select
+                    {...control}
+                    value={targetAge}
+                    onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
+                    disabled={generation.busy}
+                    required
+                  >
+                    <option value="">選んでください</option>
+                    {NURIE_AGES.map((age) => <option key={age} value={age}>{age}</option>)}
+                  </select>
+                </>
+              )}
+            </ComposeField>
 
             <p className="compose-privacy" id="nurie-privacy-note">
               入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。
             </p>
-            {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
             {check.phase === "input" ? (
               <div className="compose-check-actions">
                 <button

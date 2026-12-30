@@ -131,6 +131,13 @@
   font-weight: 700;
 }
 
+.compose-field-frame {
+  min-width: 0;
+  display: grid;
+  grid-template: 1fr auto / minmax(0, 1fr);
+  scroll-margin-block: 1rem calc(1rem + var(--bottom-navigation-size, 0rem) + var(--bottom-navigation-gap, 0rem) * 2 + env(safe-area-inset-bottom, 0px));
+}
+
 .compose-field {
   min-width: 0;
   margin-top: 1.25rem;

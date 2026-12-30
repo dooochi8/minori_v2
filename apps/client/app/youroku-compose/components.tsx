@@ -12,6 +12,7 @@ import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
+import { ComposeField } from "../compose-field";
 import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GenerationProgress } from "../generation-progress.js";
 import { GenerationDoneMark } from "../generation-done-mark.js";
@@ -59,7 +60,7 @@ export function YourokuComposeForm({
   const [discardAcknowledged, setDiscardAcknowledged] = useState(false);
   const [discardFailed, setDiscardFailed] = useState(false);
   const [check, setCheck] = useState<YourokuCheckState>(createTextInputCheck);
-  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputError, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: YOUROKU_FIELD_IDS,
     firstField: "grade",
     back: () => setCheck((current) => reduceYourokuCheck(current, { type: "back" })),
@@ -193,54 +194,65 @@ export function YourokuComposeForm({
             <span className="compose-badge">下書き</span>
           </div>
 
-          <label className="compose-field" htmlFor={YOUROKU_FIELD_IDS.grade}>
-            <span>学年 <small>必須</small></span>
-            <em>年少以前、年少、年中、年長から選びます。</em>
-            <select
-              id={YOUROKU_FIELD_IDS.grade}
-              value={grade}
-              disabled={generation.busy}
-              onChange={(event) => editInput(() => setGrade(event.currentTarget.value))}
-              required
-            >
-              <option value="">学年を選ぶ</option>
-              {YOUROKU_GRADES.map((option) => (
-                <option key={option} value={option}>{option}</option>
-              ))}
-            </select>
-          </label>
+          <ComposeField id={YOUROKU_FIELD_IDS.grade} error={inputError}>
+            {(control) => (
+              <>
+                <span>学年 <small>必須</small></span>
+                <em>年少以前、年少、年中、年長から選びます。</em>
+                <select
+                  {...control}
+                  value={grade}
+                  disabled={generation.busy}
+                  onChange={(event) => editInput(() => setGrade(event.currentTarget.value))}
+                  required
+                >
+                  <option value="">学年を選ぶ</option>
+                  {YOUROKU_GRADES.map((option) => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                </select>
+              </>
+            )}
+          </ComposeField>
 
-          <label className="compose-field" htmlFor={YOUROKU_FIELD_IDS.episode}>
-            <span>今年のエピソード <small>必須</small></span>
-            <em>見た事実だけを書きます。足りないときは、あとで不足として残します。</em>
-            <textarea
-              id={YOUROKU_FIELD_IDS.episode}
-              value={episode}
-              disabled={generation.busy}
-              onChange={(event) => editInput(() => setEpisode(event.currentTarget.value))}
-              placeholder="例：積み木で長い道を作り、隣の友達に通してよいと声をかけた。"
-              required
-              spellCheck="false"
-            />
-          </label>
+          <ComposeField id={YOUROKU_FIELD_IDS.episode} error={inputError}>
+            {(control) => (
+              <>
+                <span>今年のエピソード <small>必須</small></span>
+                <em>見た事実だけを書きます。足りないときは、あとで不足として残します。</em>
+                <textarea
+                  {...control}
+                  value={episode}
+                  disabled={generation.busy}
+                  onChange={(event) => editInput(() => setEpisode(event.currentTarget.value))}
+                  placeholder="例：積み木で長い道を作り、隣の友達に通してよいと声をかけた。"
+                  required
+                  spellCheck="false"
+                />
+              </>
+            )}
+          </ComposeField>
 
-          <label className="compose-field" htmlFor={YOUROKU_FIELD_IDS.prior_record}>
-            <span>前年度記録 <small>任意</small></span>
-            <em>空欄のときは、昨年との違いを作りません。</em>
-            <textarea
-              id={YOUROKU_FIELD_IDS.prior_record}
-              value={priorRecord}
-              disabled={generation.busy}
-              onChange={(event) => editInput(() => setPriorRecord(event.currentTarget.value))}
-              placeholder="例：去年は積み木を一人で積んで崩していた。"
-              spellCheck="false"
-            />
-          </label>
+          <ComposeField id={YOUROKU_FIELD_IDS.prior_record} error={inputError}>
+            {(control) => (
+              <>
+                <span>前年度記録 <small>任意</small></span>
+                <em>空欄のときは、昨年との違いを作りません。</em>
+                <textarea
+                  {...control}
+                  value={priorRecord}
+                  disabled={generation.busy}
+                  onChange={(event) => editInput(() => setPriorRecord(event.currentTarget.value))}
+                  placeholder="例：去年は積み木を一人で積んで崩していた。"
+                  spellCheck="false"
+                />
+              </>
+            )}
+          </ComposeField>
 
           <p className="compose-privacy" id="youroku-privacy-note">
             生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。ログインが切れたときは安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
           </p>
-          {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
           {check.phase === "input" ? (
             <div className="compose-check-actions">
               <button

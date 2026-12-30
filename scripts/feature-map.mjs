@@ -202,6 +202,20 @@ export function staticTexts(source, tag) {
   return texts;
 }
 
+const COMPOSE_FIELD_TAG = "ComposeField";
+const composeFieldBody = /^\s*\{\(control\) => \(([\s\S]*)\)\s*$/u;
+
+export function composeFieldTexts(source) {
+  return [...source.matchAll(new RegExp(`<${COMPOSE_FIELD_TAG}(?=[\\s>])`, "gu"))].flatMap((match) => {
+    const openEnd = openingTagEnd(source, match.index + COMPOSE_FIELD_TAG.length + 1);
+    const bodyEnd = expressionEnd(source, source.indexOf("{", openEnd));
+    const body = openEnd < 0 || bodyEnd < 0 ? null : composeFieldBody.exec(source.slice(openEnd + 1, bodyEnd));
+    if (!body) throw new Error(`${COMPOSE_FIELD_TAG} の中身は {(control) => (…)} の形で書く: ${source.slice(match.index, match.index + 80)}`);
+    const text = elementText(`${body[1]}</label>`, "label", 0);
+    return text ? [text] : [];
+  });
+}
+
 export function parseBackLinkPaths(source) {
   const table = source.match(/^const FIXED_BACK_LINK_PATHS\b[^=]*= \{\n([\s\S]*?)^\};$/mu);
   if (!table) throw new Error(`${backLinkFile} の FIXED_BACK_LINK_PATHS を読めない`);
@@ -217,6 +231,7 @@ export function extractUi(source, backLinkPaths = {}) {
   }
   const quoted = (pattern) => [...source.matchAll(pattern)].map((match) => match[1]);
   ui.headings = unique([...ui.headings, ...quoted(headingTextPattern)]);
+  ui.labels = unique([...ui.labels, ...composeFieldTexts(source)]);
   ui.buttons = unique([...ui.buttons, ...quoted(copyButtonPattern)]);
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
   const backLinks = [...source.matchAll(/\bdestination(?:=|:\s*)"([^"]+)"/gu)]

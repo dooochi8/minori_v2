@@ -220,6 +220,23 @@ test("子要素の中の静的テキストも名前として抽出し、式は�
   assert.deepEqual(ui.buttons, ["⌂ ホーム"]);
 });
 
+test("ComposeField の中のラベルも名前として抽出し、読めない形は失敗にする", () => {
+  const ui = extractUi(`
+    <ComposeField id="mail-reply-points" error={inputError}>
+      {(control) => (
+        <>
+          <span>返信で伝える要点 <small>必須</small></span>
+          <em>「日程OK」など、伝えたい内容を入力します。</em>
+          <textarea {...control} value={points} placeholder={"例：\n・持参OK"} onChange={(event) => set(event.currentTarget.value)} />
+        </>
+      )}
+    </ComposeField>
+    <ComposeField id={IDS.age} error={inputError}>{(control) => (<><span>対象年齢</span><select {...control}><option value="3">3歳児</option></select></>)}</ComposeField>
+  `);
+  assert.deepEqual(ui.labels, ["対象年齢", "返信で伝える要点 必須 「日程OK」など、伝えたい内容を入力します。"]);
+  assert.throws(() => extractUi("<ComposeField id=\"a\" error={null}>{renderControl}</ComposeField>"), /ComposeField の中身は/u);
+});
+
 test("文節で区切った見出しは文節をつないだ名前として抽出し、文節が式なら除く", () => {
   const ui = extractUi(`
     <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>

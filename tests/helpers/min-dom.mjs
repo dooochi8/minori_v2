@@ -230,6 +230,10 @@ class Element extends NodeBase {
     if (this.ownerDocument !== null) this.ownerDocument.activeElement = this;
   }
 
+  scrollIntoView(options) {
+    if (this.ownerDocument !== null) this.ownerDocument.lastScrollIntoView = { element: this, options };
+  }
+
   remove() {
     this.parentNode?.removeChild(this);
   }

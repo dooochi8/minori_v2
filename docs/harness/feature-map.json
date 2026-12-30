@@ -490,6 +490,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -593,6 +594,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -671,6 +673,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -747,6 +750,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -822,6 +826,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -907,6 +912,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -993,6 +999,7 @@
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/compose-privacy-check.tsx",
@@ -1858,6 +1865,25 @@
       "usedBy": [
         "kotoba",
         "mail",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/compose-field.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "kotoba",
+        "mail",
+        "nurie",
         "seisaku",
         "youroku"
       ],

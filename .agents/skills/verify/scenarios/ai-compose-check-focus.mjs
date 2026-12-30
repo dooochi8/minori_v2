@@ -28,6 +28,39 @@ function focused(page) {
   });
 }
 
+function errorPlacement(page, { screen, id }) {
+  return page.evaluate(({ screen, id }) => {
+    const card = document.querySelector(`section[aria-labelledby="${screen}-input-title"]`);
+    const control = document.getElementById(id);
+    const messages = [...card.querySelectorAll('[role="alert"]')];
+    const box = control.getBoundingClientRect();
+    const messageBox = messages[0].getBoundingClientRect();
+    const navigation = document.querySelector(".bottom-navigation")?.getBoundingClientRect();
+    const visibleBottom = navigation !== undefined && navigation.height > 0 ? navigation.top : innerHeight;
+    return {
+      messages: messages.length,
+      gap: Math.round(messageBox.top - box.bottom),
+      controlTop: Math.round(box.top),
+      messageBottom: Math.round(messageBox.bottom),
+      visibleBottom: Math.round(visibleBottom),
+      invalid: [...card.querySelectorAll('[aria-invalid="true"]')].map((element) => element.id),
+      described: (control.getAttribute("aria-describedby") ?? "").split(" ").includes(messages[0].id) && messages[0].id !== "",
+    };
+  }, { screen, id });
+}
+
+const MESSAGE_GAP_MAX = 16;
+
+function placementProblems(placed, id) {
+  return [
+    ...(placed.messages === 1 ? [] : [`誤りの文が${placed.messages}つある`]),
+    ...(placed.gap >= 0 && placed.gap <= MESSAGE_GAP_MAX ? [] : [`欄の下端から文までが ${placed.gap}px（0〜${MESSAGE_GAP_MAX}px のはず）`]),
+    ...(placed.controlTop >= 0 && placed.messageBottom <= placed.visibleBottom ? [] : [`欄（上端 ${placed.controlTop}px）と文（下端 ${placed.messageBottom}px）が、見える範囲（0〜${placed.visibleBottom}px）に同時に入っていない`]),
+    ...(placed.invalid.length === 1 && placed.invalid[0] === id ? [] : [`aria-invalid が付いた欄が [${placed.invalid.join(", ")}]`]),
+    ...(placed.described ? [] : ["aria-describedby が文を指していない"]),
+  ];
+}
+
 async function pressButton(scope, name) {
   const button = scope.getByRole("button", { name, exact: true });
   await button.focus();
@@ -52,7 +85,9 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     await page.getByRole("alert").filter({ hasText: /入力|選んで/u }).first().waitFor();
     const onError = await focused(page);
     check(onError.id === target.emptied.id, `${target.screen}: 足りない欄で確認へ進むと #${target.emptied.id} にフォーカスが移るはず（今は ${JSON.stringify(onError)}）`);
-    await step(`${target.screen} › 「${target.emptied.id}」を空にして Enter で「確認へ進む」→ フォーカスは #${onError.id || onError.tag}`, { screen: target.screen });
+    const onEmpty = await errorPlacement(page, { screen: target.screen, id: target.emptied.id });
+    for (const problem of placementProblems(onEmpty, target.emptied.id)) check(false, `${target.screen}: 空の #${target.emptied.id}：${problem}`);
+    await step(`${target.screen} › 「${target.emptied.id}」を空にして Enter で「確認へ進む」→ フォーカスは #${onError.id || onError.tag}、文は欄の ${onEmpty.gap}px 下（画面の ${onEmpty.controlTop}〜${onEmpty.messageBottom}px、見える範囲は ${onEmpty.visibleBottom}px まで）`, { screen: target.screen });
 
     const limited = page.getByRole("textbox", { name: target.emptied.label });
     const limit = Number(/(\d+)文字/u.exec(target.tooLong)[1]);
@@ -66,9 +101,13 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     check(message === target.tooLong, `${target.screen}: ${limit + 1}文字で確認へ進むと「${target.tooLong}」と出るはず（今は「${message}」）`);
     check(onTooLong.id === target.emptied.id, `${target.screen}: 長すぎる欄 #${target.emptied.id} にフォーカスが移るはず（今は ${JSON.stringify(onTooLong)}）`);
     check(await limited.inputValue() === excessive, `${target.screen}: 長すぎた入力が残るはず`);
-    await step(`${target.screen} › 「${target.emptied.id}」を${limit + 1}文字にして Enter で「確認へ進む」→「${message}」、フォーカスは #${onTooLong.id || onTooLong.tag}`, { screen: target.screen });
+    const placedTooLong = await errorPlacement(page, { screen: target.screen, id: target.emptied.id });
+    for (const problem of placementProblems(placedTooLong, target.emptied.id)) check(false, `${target.screen}: 長すぎる #${target.emptied.id}：${problem}`);
+    await step(`${target.screen} › 「${target.emptied.id}」を${limit + 1}文字にして Enter で「確認へ進む」→「${message}」、フォーカスは #${onTooLong.id || onTooLong.tag}、文は欄の ${placedTooLong.gap}px 下`, { screen: target.screen });
 
     await FILLS[target.screen](page);
+    check(await tooLong.count() === 0, `${target.screen}: 直すと誤りの文が消えるはず`);
+    check(await page.locator(`section[aria-labelledby="${target.screen}-input-title"] [aria-invalid="true"]`).count() === 0, `${target.screen}: 直すと aria-invalid が外れるはず`);
     await pressButton(page, "確認へ進む");
     const privacyTitle = page.locator(`#${target.screen}-privacy-title`);
     await privacyTitle.waitFor();
@@ -97,5 +136,5 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     check(onConfirmed.id === expectedConfirmed, `${target.screen}: 確認して続けると次の段の見出し #${expectedConfirmed}にフォーカスが移るはず（今は ${JSON.stringify(onConfirmed)}）`);
     await step(`${target.screen} › 「確認して続ける」→ フォーカスは「${onConfirmed.text}」（#${onConfirmed.id || onConfirmed.tag}）`, { screen: target.screen });
   }
-  expect(wrong.length === 0, `フォーカスの移り先が違う:\n${wrong.join("\n")}`);
+  expect(wrong.length === 0, `フォーカスの移り先か誤りの文の置き場所が違う:\n${wrong.join("\n")}`);
 }
