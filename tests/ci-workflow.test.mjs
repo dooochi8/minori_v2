@@ -4,7 +4,8 @@ import test from "node:test";
 
 import { COUNTS_ARTIFACT, COUNTS_FILE } from "../scripts/ci-result.mjs";
 import { RETAKE_BUDGET_MS } from "../scripts/drive-recording.mjs";
-import { runsDirectory } from "../scripts/verify-app.mjs";
+import { partitionScenarios } from "../scripts/drive-shards.mjs";
+import { listScenarioNames, runsDirectory } from "../scripts/verify-app.mjs";
 
 function jobBlocks(source) {
   const jobsSection = source.slice(source.indexOf("\njobs:\n"));
@@ -293,6 +294,17 @@ test("Drive scenarios は合成モードのシナリオを shard に分けて版
   assert.match(drive, /run: pnpm typegen && pnpm exec tsc -b\n/u);
   const { scripts } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(scripts["drive:ci"], "node scripts/verify-app.mjs suite");
+});
+
+const SLOWEST_RUNNER_RATIO = 1.3;
+const SUITE_OVERHEAD_SECONDS = 30;
+
+test("Drive scenarios は、いちばん遅い実行機に当たっても、どの組も step の上限に収まる見積もりになる", async () => {
+  const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
+  const total = /^ {8}shard: \[([\d, ]+)\]\n/mu.exec(drive)[1].split(",").length;
+  const limit = Number(stepBlock(drive, "Drive scenarios").fields["timeout-minutes"]) * 60;
+  const slowest = partitionScenarios(await listScenarioNames(), total).map((shard) => Math.ceil(shard.seconds * SLOWEST_RUNNER_RATIO) + SUITE_OVERHEAD_SECONDS);
+  assert.ok(Math.max(...slowest) <= limit, `遅い実行機での見積もり ${slowest.join("・")} 秒が、step の上限 ${limit} 秒を超える。長いシナリオを短くするか、本人の OK を取って組を増やす`);
 });
 
 function assertCachedOsPackages(job, { browsers, key, before }) {

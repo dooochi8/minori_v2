@@ -40,8 +40,9 @@ test("実際のシナリオは、どの総数で分けても漏れも重なり�
   }
 });
 
-test("所要時間の表は今あるシナリオだけを持ち、秒は正の整数", async () => {
+test("所要時間の表は今あるシナリオをすべて持ち、今あるものだけを持ち、秒は正の整数", async () => {
   const names = new Set(await listScenarioNames());
+  assert.deepEqual([...names].filter((name) => DRIVE_SECONDS[name] === undefined), [], "表にないシナリオがある。回した run で node scripts/verify-app.mjs durations --run-id <run> --out scripts/drive-durations.json を実行して足す");
   for (const [name, seconds] of Object.entries(DRIVE_SECONDS)) {
     assert.ok(names.has(name), `${name} はもうないシナリオ。scripts/drive-durations.json から消す`);
     assert.ok(Number.isInteger(seconds) && seconds > 0, `${name}: ${seconds}`);

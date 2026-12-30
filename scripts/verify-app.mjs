@@ -32,7 +32,7 @@ export const ROLES = Object.freeze(["owner", "admin", "member"]);
 
 const READY_TIMEOUT_MS = 120_000;
 const OPTION_NAMES = new Set([
-  "--ai-env", "--api-port", "--as", "--axe", "--base", "--device", "--dispatch-hold", "--email", "--evidence", "--garden", "--help", "--matrix", "--name", "--password", "--record", "--role",
+  "--ai-env", "--api-port", "--as", "--axe", "--base", "--device", "--dispatch-hold", "--email", "--evidence", "--garden", "--help", "--matrix", "--name", "--out", "--password", "--record", "--role",
   "--rows", "--run-id", "--shard", "--synthetic", "--verified", "--verify-exit", "--verify-log", "--viewport", "--web-port", "--without-external-ai",
 ]);
 
@@ -1042,7 +1042,10 @@ async function readResultsFrom(options) {
 }
 
 async function durations(options) {
-  console.log(JSON.stringify(updatedDurations(await listScenarioNames(), await readResultsFrom(options)), null, 2));
+  const table = `${JSON.stringify(updatedDurations(await listScenarioNames(), await readResultsFrom(options)), null, 2)}\n`;
+  if (options.out === undefined) return process.stdout.write(table);
+  if (options.out === true || options.out === "") throw new Error("--out は書き出すファイルのパスを指定する");
+  await writeFile(path.resolve(options.out), table);
 }
 
 async function printAxeInventory(options) {
@@ -1169,7 +1172,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M] [--axe]
   matrix     [--run-id ID] [--api-port 18787] [--web-port 15173] [--rows ID[,ID]]
   cleanup    [--run-id ID]
-  durations  [--run-id ID | --evidence DIR[,DIR]]
+  durations  [--run-id ID | --evidence DIR[,DIR]] [--out FILE]
   axe        [--run-id ID | --evidence DIR[,DIR]]
   list
 
@@ -1181,7 +1184,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 --matrix は scripts/release-matrix.mjs の行（${RELEASE_MATRIX.map((row) => row.id).join("・")}）のブラウザ（Chromium か WebKit）と Playwright の端末の模擬（UA・画面・倍率・タッチ）で回す。
 matrix は合成モードで起動し、リリースマトリクスの各行で ${RELEASE_MATRIX_SCENARIO} を回して表を evidence/${MATRIX_REPORT_FILE} と標準出力に出し、必ず cleanup する。1行でも失敗したら終了コード 1。失敗した行は ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない）。--rows で行を絞る（同じ行は重ねない）。WebKit の行は \`playwright install --with-deps webkit\` 済みのブラウザが要る（docs/release-matrix.md）。
 --axe は各 step で axe-core の a11y 検査を走らせ、違反を <step>.axe.json に保存して summary.md に件数を出す。違反があっても失敗にしない。既定はオフで、CI の drive では走らせない。axe は run の証跡（撮り直しを除く）から規則と画面ごとの違反の一覧を Markdown で出す。
-suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。durations は run（または CI の artifact を展開した evidence。カンマで複数）の成功したシナリオの所要時間で表を置き換えた JSON を出す（scripts/drive-durations.json へリダイレクトして更新する）。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
+suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。durations は run（または CI の artifact を展開した evidence。カンマで複数）の成功したシナリオの所要時間で表を置き換えた JSON を出す。表の更新は --out scripts/drive-durations.json で書く（> で書くと、読む前に表が空になって止まる）。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 

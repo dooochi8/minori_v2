@@ -590,6 +590,8 @@
 | 2026-12-30 | HIRANO-912 | unmeasured-layout-state | 横に並ぶ欄の1つに誤りの文が出ると、隣の欄まで縦に伸びた（劇の幅 768 で 74→114px。thermos の2本と Opus のレビュー）。欄の行と文の行を並びで共有し、`ai-compose-check-focus` が、文の出る前後で全部の欄の高さを比べる | ルール化 HIRANO-912 |
 | 2026-12-30 | HIRANO-912 | measure-during-animation | 誤りの文の位置を測るシナリオが settleMotion を呼ばずに測っていた（thermos の保守性のレビュー）。測る前に呼ぶ | 文章のみ: 測る位置が動くかは画面ごとの判断が要る。決まりは runtime.md の Drive の節にある |
 | 2026-12-30 | HIRANO-912 | design-constant-copies | 下のタブバーが隠す高さの計算式を styles.css と compose-screen.css の両方に書いた（thermos の保守性のレビュー）。`--bottom-navigation-clearance` の1つにし、計算の部品をほかの CSS が直接使うと落ちる試験を足した | ルール化 HIRANO-912 |
+| 2026-12-30 | HIRANO-916 | shard-estimate-gap | drive のシナリオを19本足したのに所要時間の表 `scripts/drive-durations.json` に書かず、組の見積もりが実際より軽いまま CI の時間切れに近づいた（#547 の CI で13分の上限に当たって分かった）。表にないシナリオがあると落ちる試験と、いちばん遅い実行機でどの組も上限に収まるかを表から計算する試験を足し、直す前の表と2組の設定でそれぞれ落ちることを確かめた | ルール化 HIRANO-916 |
+| 2026-12-30 | HIRANO-916 | docs-claims-unverified-behavior | 所要時間の表を更新する手順が、読み込む表そのものへ `>` で書く形で、シェルが先に表を空にするため必ず失敗していた（916 で実行して分かった）。`durations` に `--out` を足し、書き出しを試験した | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 

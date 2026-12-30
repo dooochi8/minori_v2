@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { DRIVE_SECONDS } from "../scripts/drive-shards.mjs";
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
   AUTH_RATE_LIMIT_RESET,
@@ -982,6 +983,27 @@ test("--evidence の result.json が JSON として読めても結果の形で�
       assert.equal(result.status, 1, `${command} ${content}`);
       assert.match(result.stderr, /入力を読めない: .*bad\/result\.json（--evidence）: シナリオの結果の形ではない/u, `${command} ${content}`);
     }
+  }
+});
+
+test("durations は --out のファイルに、測ったシナリオの秒を入れた表を書き、測っていないシナリオの秒を残す", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-durations-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const evidence = path.join(directory, "evidence");
+  await mkdir(path.join(evidence, "run-1"), { recursive: true });
+  await writeFile(path.join(evidence, "run-1/result.json"), '{"scenario":"ai-mail-order","status":"passed","durationMs":321000,"retakeOf":null,"steps":[]}');
+  const out = path.join(directory, "table.json");
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "durations", "--evidence", evidence, ...args], { encoding: "utf8" });
+  const written = cli("--out", out);
+  assert.equal(written.status, 0, written.stderr);
+  assert.equal(written.stdout, "");
+  const table = await readFile(out, "utf8");
+  assert.deepEqual(JSON.parse(table), { ...DRIVE_SECONDS, "ai-mail-order": 321 });
+  assert.equal(cli().stdout, table, "--out がなければ同じ表を標準出力に出す");
+  for (const args of [["--out"], ["--out="]]) {
+    const missing = cli(...args);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /--out は書き出すファイルのパスを指定する/u);
   }
 });
 
