@@ -21,6 +21,7 @@ const { useModalDialog } = await import(`${platform}/use-modal-dialog.js`);
 const { createAbortScope, useAbortScope } = await import(`${platform}/use-abort-scope.js`);
 const { useKeyedSubscription, useKeyedLayoutSubscription } = await import(`${platform}/use-keyed-subscription.js`);
 const { useFocusOnChange } = await import(`${platform}/use-focus-on-change.js`);
+const { useRevealOnMount } = await import(`${platform}/use-reveal-on-mount.js`);
 const { useScheduledTask } = await import(`${platform}/use-scheduled-task.js`);
 const { createObjectUrlRegistry, useObjectUrls } = await import(`${platform}/use-object-urls.js`);
 const { useIsMounted } = await import(`${platform}/use-is-mounted.js`);
@@ -387,6 +388,23 @@ test("useFocusOnChangeはrevealを渡すと、focusした後に渡された要�
   await view.update({ step: "b", revealed: [] });
   await view.unmount();
   assert.deepEqual(calls, ["focus", ["frame", { block: "nearest" }], ["message", { block: "nearest" }], "focus"]);
+});
+
+test("useRevealOnMountは出したときに頼まれていれば一度だけ見えるところまで動かし、あとから頼んでも動かさない", async () => {
+  const view = mount(({ line, reveal }) => line === undefined ? null : createElement(Line, { key: line, id: line, reveal }));
+  function Line({ id, reveal }) {
+    return createElement("p", { id, ref: useRevealOnMount(reveal) });
+  }
+  const revealed = () => (document.scrolledIntoView ?? []).map(({ element, options }) => [element.getAttribute("id"), options]);
+  document.scrolledIntoView = [];
+  await view.update({ line: "asked", reveal: true });
+  await view.update({ line: "asked", reveal: false });
+  await view.update({ line: "asked", reveal: true });
+  assert.deepEqual(revealed(), [["asked", { block: "nearest" }]]);
+  await view.update({ line: "unasked", reveal: false });
+  await view.update({ line: "unasked", reveal: true });
+  await view.unmount();
+  assert.deepEqual(revealed(), [["asked", { block: "nearest" }]]);
 });
 
 test("useScheduledTaskはtriggerが同じ間は一度だけ実行し、変更・nullで予約を取り消す", async (t) => {

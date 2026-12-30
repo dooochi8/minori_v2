@@ -108,6 +108,7 @@ export async function renderGardenRoute(Screen, url, organizations) {
   }
   return {
     search: () => router.state.location.search,
+    keepsScroll: () => router.state.preventScrollReset,
     shownGardenId: () => shownGardenId(container),
     async chooseGarden(gardenId) {
       const before = { search: router.state.location.search, shown: shownGardenId(container) };

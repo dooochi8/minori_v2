@@ -78,6 +78,7 @@ for (const screen of screens) {
       assert.equal(storedGardenId(), null);
       await view.chooseGarden("garden-a");
       assert.equal(view.search(), "");
+      assert.equal(view.keepsScroll(), false, "園を替えたら一番上から見せる");
       assert.equal(storedGardenId(), "garden-a");
     } finally {
       view.unmount();
