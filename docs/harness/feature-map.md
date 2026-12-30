@@ -118,7 +118,7 @@
 - 説明: minoriの表示とログイン状態の設定
 - モジュール: `apps/client/app/routes/settings.tsx`
 - 専用部品: `apps/client/app/ai-keys/components.tsx`、`apps/client/app/retention/components.tsx`、`apps/client/app/theme-options.tsx`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/two-factor/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-keys/status-label.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/two-factor/components.tsx`
 - 見出し: `AIのAPIキー`、`サポート`、`プロフィール`、`ログアウト`、`園の利用状況`、`会話の保持期間`、`設定`、`表示テーマ`
 - ボタン: `もう一度取得する`、`やめる`、`削除する`
 - ラベル: `minoriのパスワード`、`のAPIキー`、`新しい保持期間`、`請求先を設定した有料のキーです。無料のキーでは、入力がGoogleの製品の改善に使われ、人が読むことがあります。`、`表示テーマを選択`
@@ -157,7 +157,7 @@
 - 説明: —
 - モジュール: `apps/client/app/routes/ops.tsx`
 - 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/feature-suspensions.tsx`、`apps/client/app/ops/overview.tsx`、`apps/client/app/ops/quota-grants.tsx`
-- 共通部品: `apps/client/app/brand-mark.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`
+- 共通部品: `apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-keys/status-label.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`
 - 見出し: `エラー分類（ ）`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`園の新設申請`、`画面の予期しないエラー（ ）`、`監査ログ`
 - ボタン: `もう一度取得する`、`やめる`、`一時追加枠を付ける`、`却下する`、`最新の情報を取得`、`取り消しを確定する`、`取り消す`、`承認して園を作る`、`承認を確定する`
 - ラベル: `AI App`、`一時追加枠の AI App`、`却下するときの理由（申請者に表示します）`、`最後の日（この日の終わりまで）`、`取り消す理由（監査ログに残ります）`、`職員1人あたり月に足す回数（1〜 ）`、`付ける理由（監査ログに残ります）`、`理由（監査ログに残ります）`
@@ -425,7 +425,16 @@
 
 ### `apps/client/app/ai-keys/copy.ts`
 
-- 使う画面: `geki`、`illust`、`kotoba`、`mail`、`nurie`、`seisaku`、`settings`、`youroku`
+- 使う画面: `geki`、`illust`、`kotoba`、`mail`、`nurie`、`ops`、`seisaku`、`settings`、`youroku`
+- 見出し: —
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
+### `apps/client/app/ai-keys/status-label.tsx`
+
+- 使う画面: `ops`、`settings`
 - 見出し: —
 - ボタン: —
 - ラベル: —

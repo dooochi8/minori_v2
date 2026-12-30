@@ -7,6 +7,7 @@ import { isOpsOverview, OPS_MEMBERSHIPS_MAX_ITEMS, OPS_ORGANIZATIONS_MAX_ITEMS, 
 
 import { groupUserRows } from "../dist/domain/ops/overview-service.js";
 import { createOpsRouter } from "../dist/transport/ops/router.js";
+import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 
 const ORIGIN = "http://minori.test";
 const NOW = Date.UTC(2026, 11, 15, 3, 0, 0);
@@ -22,6 +23,7 @@ async function applyMigrations(database) {
   }
 }
 
+const NO_AI_KEYS = { anthropic: "unregistered", google: "unregistered" };
 const SHARE_REVOKE_REASON = "共有解除の理由-本文の目印";
 
 const USERS = [
@@ -47,7 +49,7 @@ async function seed(database) {
     database.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-a','ひかり園','hikari',?), ('garden-b','こもれび園','komorebi',?), ('garden-ops','運営の検証園','ops',?)").bind(NOW - 3, NOW - 2, NOW - 1),
     database.prepare("INSERT INTO organization_states (organization_id,status,version,created_at_ms,updated_at_ms) VALUES ('garden-a','active',1,?,?), ('garden-b','suspended',1,?,?)").bind(NOW, NOW, NOW, NOW),
     ...memberships,
-    database.prepare("INSERT INTO platform_operators (user_id, created_at_ms) VALUES ('operator-a', ?)").bind(NOW),
+    grantOperatorStatement(database, "operator-a", NOW),
     database.prepare("INSERT INTO quota_balances (id, organization_id, user_id, user_scope_key, feature_id, period_key, unit, limit_amount, held_amount, consumed_amount, created_at, updated_at) VALUES ('balance-a','garden-a',NULL,'null','mail','2026-12','provider_cost_jpy_micros',1000000,2500,120000,?,?), ('balance-old','garden-a',NULL,'null','mail','2026-11','provider_cost_jpy_micros',1000000,0,999,?,?)").bind(timestamp, timestamp, timestamp, timestamp),
     database.prepare("INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms) VALUES ('audit-role','garden-a','owner-a','membership.role_changed','membership','membership-admin-a','success',?)").bind(NOW - HOUR),
     database.prepare("INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms) VALUES ('audit-revoke','garden-a','admin-a','shared_artifact.revoked','shared_artifact','share-a',?,?), ('audit-export','garden-a','owner-a','export.created','export_job','export-a',?,?)")
@@ -134,9 +136,9 @@ test("運営者は園・ユーザーと所属・当月の原価・エラー分�
   assert.equal(overview.operator_user_id, "operator-a");
   assert.equal(overview.period, "2026-12");
   assert.deepEqual(overview.organizations, [
-    { id: "garden-ops", name: "運営の検証園", status: "unrecorded", active_member_count: 1, estimated_cost_jpy_micros: null, unsettled_reservation_jpy_micros: null, feature_suspensions: [], quota_grants: [] },
-    { id: "garden-b", name: "こもれび園", status: "suspended", active_member_count: 0, estimated_cost_jpy_micros: null, unsettled_reservation_jpy_micros: null, feature_suspensions: [], quota_grants: [] },
-    { id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: 2500, feature_suspensions: [], quota_grants: [] },
+    { id: "garden-ops", name: "運営の検証園", status: "unrecorded", active_member_count: 1, estimated_cost_jpy_micros: null, unsettled_reservation_jpy_micros: null, feature_suspensions: [], quota_grants: [], ai_keys: NO_AI_KEYS },
+    { id: "garden-b", name: "こもれび園", status: "suspended", active_member_count: 0, estimated_cost_jpy_micros: null, unsettled_reservation_jpy_micros: null, feature_suspensions: [], quota_grants: [], ai_keys: NO_AI_KEYS },
+    { id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: 2500, feature_suspensions: [], quota_grants: [], ai_keys: NO_AI_KEYS },
   ]);
   assert.equal(overview.organizations_truncated, false);
   assert.deepEqual(overview.users.map((user) => [user.id, user.email, user.account_status, user.memberships]), [

@@ -1,4 +1,4 @@
-import type { AiKeyErrorCode, AiKeyFailureKind, AiKeyProvider, AiKeyStatus, ManagedAiKey } from "@minori/contracts";
+import type { AiKeyErrorCode, AiKeyFailureKind, AiKeyProvider, AiKeyStatus, ManagedAiKeyStatus } from "@minori/contracts";
 
 import { ROLE_LABELS } from "../role-labels.js";
 
@@ -12,7 +12,7 @@ export const AI_KEY_STATUS_LABELS = {
   unregistered: "未登録",
   usable: "使えます",
   needs_check: "要確認",
-} as const satisfies Record<ManagedAiKey["status"], string>;
+} as const satisfies Record<ManagedAiKeyStatus, string>;
 
 export type AiKeySettingsPlace = "web" | "app";
 
