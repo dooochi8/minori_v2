@@ -1,4 +1,4 @@
-import { isRecord, type AiKeyFailureKind } from "@minori/contracts";
+import { isRecord, parseWebSources, type AiKeyFailureKind, type WebSource } from "@minori/contracts";
 
 export const PROVIDER_CAPABILITIES = [
   "text",
@@ -58,6 +58,7 @@ export interface ProviderTokenUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly regionalRate: boolean;
+  readonly webSearches?: number;
 }
 
 export type ProviderResult =
@@ -65,6 +66,7 @@ export type ProviderResult =
       readonly kind: "succeeded";
       readonly output: string;
       readonly delivery: "complete" | "streamed";
+      readonly sources?: readonly WebSource[];
       readonly usage?: ProviderTokenUsage;
       readonly providerRequestId?: string;
     }
@@ -96,12 +98,17 @@ export type ProviderResult =
 
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
+export interface ProviderSearch {
+  readonly maxSearches: number;
+}
+
 export interface ProviderRequest {
   readonly runId: string;
   readonly attemptNumber: 1 | 2;
   readonly input: string;
   readonly maxOutputTokens: number;
   readonly outputSchema: JsonSchema | null;
+  readonly search?: ProviderSearch;
 }
 
 export interface ProviderAdapter {
@@ -149,7 +156,10 @@ export function normalizeProviderResult(value: unknown): ProviderResult {
     typeof value.output === "string" &&
     (value.delivery === "complete" || value.delivery === "streamed")
   ) {
-    return { kind: "succeeded", output: value.output, delivery: value.delivery, ...requestId };
+    const succeeded = { kind: "succeeded", output: value.output, delivery: value.delivery, ...requestId } as const;
+    if (value.sources === undefined) return succeeded;
+    const sources = parseWebSources(value.sources);
+    return sources === null ? { kind: "acceptance_unknown", errorCode: "provider_result_invalid", ...requestId } : { ...succeeded, sources };
   }
   if (
     value.kind === "repairable_failure" &&

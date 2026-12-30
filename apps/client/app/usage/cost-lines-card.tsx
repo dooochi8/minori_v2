@@ -1,7 +1,8 @@
-import { CORE6_FEATURES, isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
+import { isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 
+import { OPENABLE_APPS } from "../app-shell-model";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { ROLE_LABELS } from "../role-labels";
 import { changeCostLines, costLinesFailureNeedsReload, enteredCostLines, faultyCostLinesField, monthlyCostJpyMicros, yenToMicros, type CostLinesField } from "./cost-lines";
@@ -15,7 +16,7 @@ type Step =
 type Editing = Extract<Step, { kind: "editing" }>;
 
 const UNTOUCHED: Step = { kind: "idle", outcome: "untouched" };
-const STOPPED_NAMES = CORE6_FEATURES.filter((feature) => isCostStoppedFeatureId(feature.id)).map((feature) => feature.name).join("と");
+const STOPPED_NAMES = OPENABLE_APPS.filter(({ id }) => isCostStoppedFeatureId(id)).map(({ name }) => name).join("と");
 
 function refused(step: Editing, reason: CostLinesFailure, field: CostLinesField | null): Editing {
   return { ...step, sending: false, failure: { message: COST_LINES_FAILURE_MESSAGES[reason], field } };

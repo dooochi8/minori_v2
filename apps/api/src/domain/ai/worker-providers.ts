@@ -21,7 +21,7 @@ import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js
 import { claudeMaxCost, claudeMeteredCost, isClaudeModelId, type ProviderFxRate } from "./claude-models.js";
 import { createClaudeTextAdapter } from "./claude-text-adapter.js";
 import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
-import type { ProviderAdapter, ProviderCapability, ProviderTokenUsage } from "./provider.js";
+import type { ProviderAdapter, ProviderCapability, ProviderSearch, ProviderTokenUsage } from "./provider.js";
 import { isWorkerProviderId, type WORKER_PROVIDER_KEYS, type WorkerProviderId } from "./provider-keys.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
 import { TEXT_FEATURES } from "./text-features.js";
@@ -45,6 +45,7 @@ interface WorkerFeatureInput {
 interface TextWorkerFeature<Draft = unknown> extends WorkerFeatureInput {
   readonly capability: "text";
   readonly maxOutputTokens: number;
+  readonly search: ProviderSearch | null;
   readonly syntheticOutput: Draft;
 }
 
@@ -56,8 +57,8 @@ interface ImageWorkerFeature extends WorkerFeatureInput {
 type WorkerFeature = TextWorkerFeature | ImageWorkerFeature;
 
 function textWorkerFeature<Id extends TextFeatureId>(featureId: Id, syntheticOutput: TextDraftByFeature[Id]): TextWorkerFeature<TextDraftByFeature[Id]> {
-  const { acceptsInput, maxOutputTokens } = TEXT_FEATURES[featureId];
-  return { capability: "text", validateInput: acceptsInput, maxOutputTokens, syntheticOutput };
+  const { acceptsInput, maxOutputTokens, search } = TEXT_FEATURES[featureId];
+  return { capability: "text", validateInput: acceptsInput, maxOutputTokens, search, syntheticOutput };
 }
 
 const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<TextDraftByFeature[Id]> } = {
@@ -217,7 +218,7 @@ const CLAUDE_TEXT: KeyedWorkerProvider<"anthropic"> = {
     const feature: WorkerFeature = WORKER_FEATURES[featureId];
     if (feature.capability !== "text" || !isClaudeModelId(modelId)) return null;
     return {
-      maxCost: claudeMaxCost(modelId, PROVISIONAL_FX, feature.maxOutputTokens),
+      maxCost: claudeMaxCost(modelId, PROVISIONAL_FX, feature.maxOutputTokens, feature.search),
       meteredCost: (usage) => claudeMeteredCost(modelId, PROVISIONAL_FX, usage),
     };
   },

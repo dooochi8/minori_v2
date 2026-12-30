@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CLAUDE_TEXT_POLICY, CLAUDE_USD_PRICING, claudeMaxCost, claudeMeteredCost, isClaudeModelId } from "../apps/api/dist/domain/ai/claude-models.js";
+import { CLAUDE_TEXT_POLICY, CLAUDE_USD_PRICING, claudeMaxCost, claudeMaxUsage, claudeMeteredCost, isClaudeModelId } from "../apps/api/dist/domain/ai/claude-models.js";
 import { WORKER_FEATURES } from "../apps/api/dist/domain/ai/worker-providers.js";
 import * as contracts from "../packages/contracts/dist/index.js";
 
@@ -38,6 +38,41 @@ test("T-COST-01 単価を持たないモデルの名前は、組み込みの名�
   assert.deepEqual(["claude-opus-5-5", "toString", "__proto__", ""].map(isClaudeModelId), [false, false, false, false]);
 });
 
+test("T-COST-01 検索の料金は1回0.01ドルで、トークンとは別の行に残し、推論の場所の割増をかけない", () => {
+  for (const regionalRate of [false, true]) {
+    const without = claudeMeteredCost("claude-haiku-5-5", FX, { ...usage, regionalRate });
+    const searched = claudeMeteredCost("claude-haiku-5-5", FX, { ...usage, regionalRate, webSearches: 3 });
+    assert.equal(searched.jpyCostMicros - without.jpyCostMicros, 3 * 1_500_000);
+    assert.deepEqual(searched.usageLines.at(-1), { unitType: "web_search", quantity: 3, rateNumeratorNativeMicros: 10_000, rateDenominatorUnits: 1 });
+    assert.deepEqual(claudeMeteredCost("claude-haiku-5-5", FX, { ...usage, regionalRate, webSearches: 0 }), without);
+  }
+});
+
+test("T-COST-01 Haiku は、入力が10万トークンを超えたときだけ高い単価で計算する", () => {
+  const cost = (modelId, inputTokens) => claudeMeteredCost(modelId, FX, { inputTokens, outputTokens: 1_000, regionalRate: false }).jpyCostMicros;
+  assert.equal(cost("claude-haiku-5-5", 100_000), 1_575_000);
+  assert.equal(cost("claude-haiku-5-5", 100_001), 7_875_150);
+  assert.equal(cost("claude-sonnet-5-6", 100_001), 31_500_300);
+});
+
+test("T-COST-01 検索する依頼の上限の見積もりは、毎回の読み直しと検索の料金を足した額を下回らない", () => {
+  const maxOutputTokens = 1_024;
+  const outputTokens = maxOutputTokens + CLAUDE_TEXT_POLICY.thinkingTokenAllowance;
+  assert.deepEqual(claudeMaxUsage(maxOutputTokens, null), { inputTokens: CLAUDE_TEXT_POLICY.maxInputTokens, outputTokens, regionalRate: true });
+  for (const maxSearches of [1, 2, 3, 5]) {
+    let inputTokens = 0;
+    for (let read = 0; read <= maxSearches; read += 1) inputTokens += CLAUDE_TEXT_POLICY.maxInputTokens + 1_024 + read * (20_000 + outputTokens / maxSearches);
+    const max = claudeMaxUsage(maxOutputTokens, { maxSearches });
+    assert.ok(max.inputTokens >= inputTokens, String(maxSearches));
+    assert.deepEqual([max.outputTokens, max.webSearches], [outputTokens, maxSearches]);
+    for (const modelId of Object.keys(CLAUDE_USD_PRICING.models)) {
+      const quote = claudeMaxCost(modelId, FX, maxOutputTokens, { maxSearches });
+      assert.equal(quote.usageLines.at(-1).unitType, "web_search_max");
+      assert.ok(quote.jpyCostMicros >= claudeMeteredCost(modelId, FX, { inputTokens: Math.ceil(inputTokens), outputTokens, regionalRate: true, webSearches: maxSearches }).jpyCostMicros, modelId);
+    }
+  }
+});
+
 const widest = (length) => "\u{1F98A}".repeat(length);
 const LARGEST_INPUTS = [
   ["mail", contracts.parseMailInput, contracts.renderMailPrompt, (length) => contracts.MAIL_LANGUAGES.flatMap((language) => contracts.MAIL_TONES.map((tone) => ({ original_email: widest(length), reply_points: widest(length), tone, language }))), contracts.MAIL_TEXT_MAX_LENGTH],
@@ -59,7 +94,7 @@ test("T-COST-01 受付が通す最大の入力は、文章のどの機能も Cla
   }
 });
 
-test("T-COST-01 送れる最大の入力は、Haiku の単価が上がる10万トークンに届かない", () => {
+test("T-COST-01 検索しない依頼で送れる最大の入力は、Haiku の単価が上がる10万トークンに届かない", () => {
   assert.ok(CLAUDE_TEXT_POLICY.maxPromptBytes < CLAUDE_TEXT_POLICY.maxInputTokens);
   assert.ok(CLAUDE_TEXT_POLICY.maxInputTokens <= 100_000);
 });
