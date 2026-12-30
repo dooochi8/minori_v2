@@ -72,7 +72,7 @@ export function TextComposePage({ title, lede, notice, otherGardenRun, form }: {
     textGarden.chooseGarden(gardenId);
   }
 
-  if (user === null) return <SessionEntry state={session.state} refresh={session.refresh} />;
+  if (user === null) return <SessionEntry {...session} />;
 
   const blockedMessage = otherGardenRun.kind === "block" && gardenState.kind === "ready"
     && params.has("runId") && params.get("organizationId") !== gardenState.selectedGardenId ? otherGardenRun.message : null;

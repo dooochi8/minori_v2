@@ -77,7 +77,7 @@ export default function Home() {
   };
 
   if (session.state.kind !== "authenticated") {
-    return <SessionEntry state={session.state} refresh={session.refresh} />;
+    return <SessionEntry {...session} />;
   }
 
   return (

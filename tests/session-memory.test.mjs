@@ -4,7 +4,7 @@ import test, { beforeEach } from "node:test";
 import { IDBDatabase, IDBFactory } from "fake-indexeddb";
 
 import { ACCOUNT_DELETION_PENDING_CODE, CONSENT_REQUIRED_CODE } from "../packages/contracts/dist/index.js";
-import { createIndexedDbOfflineDraftStore, createOfflineDraft, OFFLINE_DRAFT_TTL_MS } from "../packages/features/dist/offline/index.js";
+import { leaveDraftOnDevice } from "./helpers/device-draft.mjs";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
@@ -227,24 +227,13 @@ test("ログアウトの後片付けの途中と終わった後は、確かめ�
   await unmount();
 });
 
-test("ログアウトすると、端末の下書きと利用者の印を消してからログアウトの文を出す", async () => {
+test("ログアウトすると、端末の下書きと利用者の印を消してからログアウトの文を出す", async (t) => {
   const { controls, unmount } = await signedInProbe();
-  const store = createIndexedDbOfflineDraftStore({ indexedDB: globalThis.indexedDB });
-  const formContract = { allowedFields: ["topic"] };
-  await store.save(createOfflineDraft({
-    draftId: "left-on-device", userId: USER.id, organizationId: "org-1", text: "端末に残した下書き", formValues: { topic: ["保護者向け"] },
-    submission: { featureId: "letter", clientOperationId: "left-operation", idempotencyKey: "left-idempotency" },
-  }, { nowMs: 1_000, ttlMs: OFFLINE_DRAFT_TTL_MS }, formContract), {
-    nowMs: 1_000, formContract, expectedUpdatedAtMs: null, writeGuard: await store.captureWriteGuard(USER.id),
-  });
-  const saved = () => store.list({ userId: USER.id, organizationId: "org-1" }, { nowMs: 2_000, featureId: "letter", formContract });
-  assert.equal((await saved()).length, 1);
-  assert.equal(await store.getActiveUserId(), USER.id);
+  const onDevice = await leaveDraftOnDevice(t, USER.id);
+  assert.deepEqual(await onDevice(), { drafts: 1, activeUserId: USER.id });
   await act(async () => { await controls.markSignedOut(DEPARTURE_MESSAGE); });
   assert.deepEqual(controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
-  assert.deepEqual(await saved(), []);
-  assert.equal(await store.getActiveUserId(), null);
-  store.close();
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
   await unmount();
 });
 

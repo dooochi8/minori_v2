@@ -63,7 +63,7 @@ export default function Mail() {
   }
 
   if (session.state.kind !== "authenticated" || user === null) {
-    return <SessionEntry state={session.state} refresh={session.refresh} />;
+    return <SessionEntry {...session} />;
   }
 
   return (

@@ -27,8 +27,8 @@ import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { webStorage } from "./platform/web-storage.js";
 import { apiFetch } from "./platform/api-fetch.js";
 
-const RECHECK_REFUSED_SCREENS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "restoring", "signed_out"]);
 const SIGNED_IN_ANSWERS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "consent_required", "deletion_pending"]);
+const RECHECK_REFUSED_SCREENS: ReadonlySet<SessionState["kind"]> = new Set([...SIGNED_IN_ANSWERS, "restoring", "signed_out"]);
 
 function sessionAtMount() {
   const recalled = sharedSessionMemory.recall();
