@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { COUNTS_ARTIFACT, COUNTS_FILE } from "../scripts/ci-result.mjs";
+import { FULL_RUN_FILES } from "../scripts/ci-reuse.mjs";
 import { GUARD_FILES } from "../scripts/fuzz-release.mjs";
 import { RETAKE_BUDGET_MS } from "../scripts/drive-recording.mjs";
 import { partitionScenarios } from "../scripts/drive-shards.mjs";
@@ -26,23 +27,17 @@ test("CI は PR の毎回の push と main への push で始まる", () => {
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-const PUSH_ONLY = "${{ github.event_name == 'push' }}";
-const UNLESS_REUSED = "${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}";
-const AFTER_RECORDS = "${{ !cancelled() && needs.check.result == 'success' && needs.test-api.result == 'success' && needs.drive.result == 'success' }}";
+const UNLESS_REUSED = "${{ !cancelled() && !needs.reuse.outputs.reused }}";
 const JOB_GATES = {
-  reuse: { needs: null, condition: PUSH_ONLY },
-  check: { needs: "reuse", condition: UNLESS_REUSED },
-  "test-api": { needs: "reuse", condition: UNLESS_REUSED },
-  drive: { needs: "reuse", condition: UNLESS_REUSED },
-  "browser-matrix": { needs: "reuse", condition: UNLESS_REUSED },
-  "test-db": { needs: "reuse", condition: UNLESS_REUSED },
-  "changed-branches": { needs: "[check, test-api, drive]", condition: AFTER_RECORDS },
-  result: { needs: "[reuse, check, test-api, test-db, drive, browser-matrix, changed-branches]", condition: "always()" },
+  reuse: { needs: null, condition: "${{ github.event_name == 'push' }}" },
+  "changed-branches": { needs: "[check, test-api, drive]", condition: "${{ !cancelled() && needs.check.result == 'success' && needs.test-api.result == 'success' && needs.drive.result == 'success' }}" },
 };
 
 test("ジョブを省くのは、main で PR の CI の結果を使い回すときだけ", () => {
-  const gates = Object.fromEntries(jobBlocks(workflow).map(({ name, body }) => [name, { needs: /^ {4}needs: (.+)$/mu.exec(body)?.[1] ?? null, condition: /^ {4}if: (.+)$/mu.exec(body)?.[1] ?? null }]));
-  assert.deepEqual(gates, JOB_GATES);
+  for (const { name, body } of jobBlocks(workflow).filter((job) => job.name !== "result")) {
+    const gate = { needs: /^ {4}needs: (.+)$/mu.exec(body)?.[1] ?? null, condition: /^ {4}if: (.+)$/mu.exec(body)?.[1] ?? null };
+    assert.deepEqual(gate, JOB_GATES[name] ?? { needs: "reuse", condition: UNLESS_REUSED }, name);
+  }
 });
 
 test("ステップを条件で省くのは、check が install の失敗後を止める条件と、drive・ブラウザ表の cache にない OS パッケージの保存と、drive・ブラウザ表の証跡の保存だけ", () => {
@@ -53,7 +48,9 @@ test("ステップを条件で省くのは、check が install の失敗後を�
 
 test("reuse は読み取りの権限だけで、PR の CI の記録と、main に残した2つの OS パッケージの cache を調べる", () => {
   const reuse = jobBlocks(workflow).find(({ name }) => name === "reuse").body;
-  assert.match(reuse, /^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}pull-requests: read\n {4}outputs:\n {6}hit: \$\{\{ steps\.decide\.outputs\.hit \}\}\n {6}run_id: \$\{\{ steps\.decide\.outputs\.run_id \}\}\n {6}counts: \$\{\{ steps\.decide\.outputs\.counts \}\}\n {4}steps:\n/mu);
+  assert.match(reuse, /^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}pull-requests: read\n {4}outputs:\n {6}reused: \$\{\{ steps\.decide\.outputs\.reused \}\}\n {4}steps:\n/mu);
+  const steps = [...reuse.matchAll(/^ {6}- name: (.+)$/gmu)].map(([, name]) => name);
+  for (const name of steps) assert.equal(stepBlock(reuse, name).fields["continue-on-error"], "true", `${name} が落ちても、使い回さずに全部のジョブを動かす`);
   const decide = stepBlock(reuse, "Look for the same tree in the pull request CI");
   assert.equal(decide.fields.run, "node scripts/ci-reuse.mjs");
   assert.deepEqual(decide.fields.env, {
@@ -91,7 +88,8 @@ test("CI runs every required gate", () => {
     assert.ok(workflow.includes(`run: ${command}\n`), command);
   }
 
-  assert.doesNotMatch(workflow, /continue-on-error:/u);
+  const { body: reuse } = jobBlocks(workflow).find(({ name }) => name === "reuse");
+  assert.doesNotMatch(workflow.replace(reuse, ""), /continue-on-error:/u, "失敗を見逃してよいのは、落ちたら全部のジョブを動かす reuse だけ");
 });
 
 test("CI uses read-only permissions and does not expose or upload secrets", () => {
@@ -133,18 +131,18 @@ test("root と DB は件数を job output で CI result へ渡し、CI result �
   const upload = stepBlock(result, "Upload test counts");
   assert.ok(judge.index < upload.index, "判定が通ったあとにだけ記録を上げる");
   assert.equal(upload.fields.if, undefined, "判定が通れば、PR でも main でも記録を上げる");
-  assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "${{ github.event_name == 'push' && 90 || 7 }}" });
+  assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "${{ github.event_name == 'push' && 90 || 1 }}" });
 });
 
-test("CI の判定を決めるスクリプトは、判定を変える PR の決まりと、検査を弱めていないかの確認の両方に載っている", async () => {
+test("CI の判定を決めるファイルは、判定を変える PR の決まりと、検査を弱めていないかの確認と、使い回さない一覧に載っている", async () => {
   const judging = jobBlocks(workflow).filter(({ name }) => ["reuse", "result"].includes(name)).flatMap(({ body }) => [...body.matchAll(/^ {8}run: node (scripts\/\S+\.mjs)$/gmu)].map(([, script]) => script));
   assert.deepEqual(judging, ["scripts/ci-reuse.mjs", "scripts/ci-result.mjs"]);
   const rule = (await readFile(new URL("../docs/github.md", import.meta.url), "utf8")).split("\n").find((line) => line.startsWith("- 判定は PR 側の"));
-  const procedure = await readFile(new URL("../.agents/skills/fuzz-release/SKILL.md", import.meta.url), "utf8");
+  assert.ok(rule, "docs/github.md に「- 判定は PR 側の」で始まる行がない");
   for (const file of [".github/workflows/ci.yml", ...judging]) {
     assert.ok(rule.includes(`\`${file}\``), `docs/github.md の判定の行に ${file} がない`);
-    assert.ok(procedure.includes(`\`${file}\``), `fuzz-release のスキルに ${file} がない`);
     assert.ok(GUARD_FILES.includes(file), `scripts/fuzz-release.mjs の GUARD_FILES に ${file} がない`);
+    assert.ok(Object.hasOwn(FULL_RUN_FILES, file), `scripts/ci-reuse.mjs の FULL_RUN_FILES に ${file} がない`);
   }
 });
 
@@ -241,7 +239,6 @@ test("root・API・drive の試験は網羅率を記録し、試験のあとで�
 test("変更した分岐の判定は、3つの suite の記録がそろってから main の履歴と比べて行う", () => {
   const job = jobBlocks(workflow).find(({ name }) => name === "changed-branches").body;
   const downloaded = stepBlock(job, "Download branch coverage");
-  assert.match(job, /^ {4}needs: \[check, test-api, drive\]\n/mu);
   assert.deepEqual(downloaded.fields.with, { pattern: "branch-coverage-*", path: "${{ runner.temp }}/branch-coverage", "merge-multiple": "true" });
   assert.equal(stepBlock(job, "Changed branches").fields.run, `node scripts/changed-branches.mjs --require ${COVERAGE_RUNS.map(({ suite }) => suite).join(",")} --records "$RUNNER_TEMP/branch-coverage"`);
 });

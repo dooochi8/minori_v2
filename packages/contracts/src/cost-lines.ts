@@ -2,7 +2,9 @@ import type { Core6FeatureId } from "./features.js";
 import { isNonNegativeInteger, isPositiveInteger } from "./integer.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 
-export const COST_STOPPED_FEATURE_IDS = ["illust", "nurie"] as const satisfies readonly Core6FeatureId[];
+export const COST_STOPPED_IMAGE_FEATURE_IDS = ["illust", "nurie"] as const satisfies readonly Core6FeatureId[];
+export const COST_STOPPED_SEARCH_FEATURE_IDS = ["ehon"] as const satisfies readonly Core6FeatureId[];
+export const COST_STOPPED_FEATURE_IDS = [...COST_STOPPED_IMAGE_FEATURE_IDS, ...COST_STOPPED_SEARCH_FEATURE_IDS] as const;
 export type CostStoppedFeatureId = (typeof COST_STOPPED_FEATURE_IDS)[number];
 
 export const JPY_MICROS_PER_YEN = 1_000_000;
@@ -41,6 +43,11 @@ export interface ChangedCostLines extends CostLines {
 
 export const ORGANIZATION_COST_STOPPED_CODE = "ORGANIZATION_COST_STOPPED";
 export const ORGANIZATION_COST_STOPPED_MESSAGE = "この園の今月の利用額が、画像を止める額に達したか、次の1枚で超えます。文章のAppは使えます。";
+export const ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE = "この園の今月の利用額が、止める額に達したか、次の1回で超えます。検索しない文章のAppは使えます。";
+
+export function organizationCostStoppedMessage(featureId: Core6FeatureId): string {
+  return isOneOf(COST_STOPPED_SEARCH_FEATURE_IDS, featureId) ? ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE : ORGANIZATION_COST_STOPPED_MESSAGE;
+}
 
 export type CostLinesErrorCode =
   | "INVALID_REQUEST"

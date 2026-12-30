@@ -31,7 +31,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 ### テスト件数の下限
 
-- 下限の出どころ：CI が通ると、CI result ジョブが root・API・DB の成功件数と、試した内容（親と tree）を artifact `test-counts`（`test-counts.json`、保存は main が 90 日、PR が7日）に残す。下限にするのは `main` への push の記録だけで、PR の記録は main での使い回し（[github.md](github.md#main-での使い回し)）に使う。CI result は、試すコミットの第1親（PR ならマージコミットの `main` 側の親、`main` への push ならマージ前の `main`）から祖先を 20 コミットまでたどり、最も近い、push で通った CI の `test-counts` を下限にする。各 suite の件数がそれを下回ると失敗し、同じか多ければ通る。テストを足した PR がマージされて `main` の CI が通ると、その件数が次の下限になる。下限を手で上げる作業はない。
+- 下限の出どころ：CI が通ると、CI result ジョブが root・API・DB の成功件数と、試した内容（親と tree）を artifact `test-counts`（`test-counts.json`、保存は main が 90 日、PR が1日）に残す。下限にするのは `main` への push の記録だけで、PR の記録は main での使い回し（[github.md](github.md#main-での使い回し)）に使う。CI result は、試すコミットの第1親（PR ならマージコミットの `main` 側の親、`main` への push ならマージ前の `main`）から祖先を 20 コミットまでたどり、最も近い、push で通った CI の `test-counts` を下限にする。各 suite の件数がそれを下回ると失敗し、同じか多ければ通る。テストを足した PR がマージされて `main` の CI が通ると、その件数が次の下限になる。下限を手で上げる作業はない。
 - どこで比べるか：`pnpm verify` などローカルの `pnpm test:<suite>` は、skip・todo と読めない出力だけを失敗にし、件数を表示する。比べるのは CI result（`main` の必須チェック）だけ。CI の各ジョブは `node scripts/test-floor.mjs` が件数を job output（`root_shard_1`・`api_shard_1〜3`・`db_shard_1`）に書き、API は3つの shard の合計を比べる。件数がそろわないときも失敗にする。
 - `main` への push：PR と同じくマージ前の `main` の記録と比べ、通ったときだけ記録を上げる。PR の CI の結果を使い回したときは、その PR の件数を比べて残す。落ちた実行の件数は下限にならない。マージの組み合わせで件数が減ったときは、ここで落ちる。
 - 記録がないとき：たどった範囲の通った CI のどれにも `test-counts` がなければ（この方式を入れる前の `main`）、比べずに通し、そのことを CI result のログに出す。最も近い通った CI に記録がなく、それより前の CI にはあるときは、記録が途切れたとして失敗にする。記録が保存期間を過ぎて消えていたときは、比べずに通してログに出す（再実行は30日を過ぎるとできないので、止めない）。

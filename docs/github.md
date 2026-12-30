@@ -53,14 +53,19 @@ squash マージのコミットは、PR の CI が試したマージコミット
 
 - 使い回す条件：次の全部がそろったとき。1つでも欠けるか、GitHub の情報を読めないときは、これまでどおり全部のジョブを動かす。理由は Reuse the pull request result のログに出る。
   - そのコミットが、題名の末尾の番号の PR をマージしたコミットである。
-  - その PR の最後のコミットに、24時間以内に終わった成功の CI があり、artifact `test-counts` の親と tree が、main のコミットと一致する。
-  - `scripts/ci-reuse.mjs` の `ALWAYS_TESTED` のファイルが変わっていない。`pnpm-lock.yaml` は依存の cache を main に残すため、`evidence-matrix.json` は squash で消えたコミットを指していないかを main の履歴で確かめるため。変わったファイルが300件以上のコミットも、一覧を全部読めないので使い回さない。
+  - その PR の最後のコミットに、24時間以内に始まった成功の CI があり、artifact `test-counts` の親と tree が、main のコミットと一致する。
+  - `pnpm-lock.yaml` が変わっていない（変わったときは、依存の cache を main に残すために動かす）。
+  - CI の判定を決める3つのファイル（`ci.yml`・`ci-result.mjs`・`ci-reuse.mjs`）が変わっていない（変わったときは、main でだけ通る経路を試すために動かす）。
+  - 変わったファイルが300件未満である（それ以上は、GitHub が一覧を全部は返さない）。
   - ブラウザ用の OS パッケージの cache が main に2つともある（ないときは、残すために動かす）。
   - その実行が1回目である。
+- 24時間で切る理由：内容が同じでも、ランナーのイメージや日付で結果が変わりうるため。古い結果に頼る長さを1日に抑える。
+- PR の番号を題名から読む理由：コミットから PR を引く API が、マージの直後に PR を返すかを確かめていないため。
+- main の履歴でだけ結果が変わる検査は、PR の時点で落ちる形にする（例：phase0 の基点のコミットは `origin/main` の履歴にあることを求める）。
 - 使い回したときも、件数を下限と比べ、main の `test-counts` を残す。
 - 引き換え：同じ内容をもう一度試さなくなるので、たまに落ちる試験を main で見つける機会は減る。
 - 全部を試し直したいとき：main の CI の実行を開き、Re-run all jobs を押す。2回目からは使い回さない（CI result だけが落ちたときの Re-run failed jobs は、1回目の判定のまま CI result をやり直す）。
-- Reuse the pull request result が途中で落ちたときは、全部のジョブを動かし、それが全部通れば `CI result` は成功する。
+- Reuse the pull request result のステップが落ちたときは、使い回さずに全部のジョブを動かす。ジョブごと時間切れになったときは、`CI result` が通っても実行全体は失敗と表示され、件数の下限にも使われないので、Re-run all jobs でやり直す。
 
 ## レビュー
 

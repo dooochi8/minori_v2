@@ -44,5 +44,5 @@ description: ファジング（pnpm fuzz:api、FUZZ_RUNS の増量、UI ラン�
 
 1. 最小化した入力から再現テストを書き、修正前に失敗する出力を残す（[tdd](../tdd/SKILL.md)）。
 2. 直す。`apps/api/tests/api-fuzz-known.json` に行があれば消す。
-3. コミットし、`git fetch origin main` のあと `node scripts/fuzz-release.mjs weaken` を回す。終了コード 1 は、既存のテストを弱めている候補がある（テストの行の削除・変更。ファイルをまたいだ移動も含む。`numRuns` の削減、既知の失敗の追加、コミットメッセージの `Test-Count-Decrease`（テスト件数の下限を下げる宣言）、テストのファイルの削除・テストの外への移動、機能マップ・ハーネス・`package.json`・CI と件数の下限の検査（`.github/workflows/ci.yml`・`scripts/ci-result.mjs`・`scripts/ci-reuse.mjs`・`scripts/test-floor.mjs`）の変更）。skip・only・todo は `pnpm verify` のハーネスが止める。候補ごとに弱めていない理由を PR に書き、マージせずに人の判断を待つ。
+3. コミットし、`git fetch origin main` のあと `node scripts/fuzz-release.mjs weaken` を回す。終了コード 1 は、既存のテストを弱めている候補がある（テストの行の削除・変更。ファイルをまたいだ移動も含む。`numRuns` の削減、既知の失敗の追加、コミットメッセージの `Test-Count-Decrease`（テスト件数の下限を下げる宣言）、テストのファイルの削除・テストの外への移動、機能マップ・ハーネス・`package.json`・CI と件数の下限の検査（`scripts/fuzz-release.mjs` の `GUARD_FILES`）の変更）。skip・only・todo は `pnpm verify` のハーネスが止める。候補ごとに弱めていない理由を PR に書き、マージせずに人の判断を待つ。
 4. 再生コマンドが失敗しなくなったことと `pnpm verify` を確かめ、Draft の PR にする。本文は [検証成果物](../../../docs/github.md#検証成果物) の形。Draft を外すこととマージは人が決める。

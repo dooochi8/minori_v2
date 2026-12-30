@@ -86,7 +86,7 @@ test("T-AI-01 決まった宛先と版へ1回だけ送り、思考を除いた�
   });
   assert.equal(init.body.includes(API_KEY), false);
   assert.equal(init.body.includes(request.runId), false);
-  assert.deepEqual([setup.provider.id, setup.provider.modelId, [...setup.provider.capabilities]], ["claude", MODEL, ["text", "structured_output"]]);
+  assert.deepEqual([setup.provider.id, setup.provider.modelId, [...setup.provider.capabilities]], ["claude", MODEL, ["text", "structured_output", "search"]]);
 });
 
 test("T-AI-01 出力の形を渡さない依頼では、形の指定を付けない", async () => {

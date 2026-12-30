@@ -84,6 +84,24 @@ test("完全履歴では基点後commitと存在しないcommitを拒否する",
   assert.ok(unknownErrors.some((error) => error.includes("不明commit")));
 });
 
+test("mainの履歴にないPRのcommitを基点にできない", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "phase0-branch-commit-"));
+  const clone = path.join(directory, "repository");
+  const git = async (...args) => (await execFileAsync("git", args, { cwd: clone })).stdout.trim();
+  try {
+    await execFileAsync("git", ["clone", "--quiet", "--shared", repositoryRoot, clone]);
+    const original = JSON.parse(await readFile(evidencePath, "utf8"));
+    await git("update-ref", "refs/remotes/origin/main", original.sourceCommit);
+    const branchCommit = await git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit-tree", "-p", original.sourceCommit, "-m", "PRのcommit", `${original.sourceCommit}^{tree}`);
+
+    assert.deepEqual(await validateEvidenceData(clone, original), []);
+    const errors = await validateEvidenceData(clone, { ...original, sourceCommit: branchCommit });
+    assert.deepEqual(errors, [`基点commitがorigin/mainの履歴にありません: ${branchCommit}。squashマージで消えるPRのcommitは基点にできません`]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("depth=1 cloneでは履歴不足・基点後候補・存在しないcommitをfail closedにする", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "phase0-shallow-"));
   const shallowRoot = path.join(directory, "repository");

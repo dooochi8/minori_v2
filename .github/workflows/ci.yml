@@ -26,20 +26,22 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      hit: ${{ steps.decide.outputs.hit }}
-      run_id: ${{ steps.decide.outputs.run_id }}
-      counts: ${{ steps.decide.outputs.counts }}
+      reused: ${{ steps.decide.outputs.reused }}
     steps:
       - name: Check out repository
+        continue-on-error: true
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up Node.js
+        continue-on-error: true
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
       - name: Name the browser environment
+        continue-on-error: true
         id: playwright
         run: echo "environment=${PLAYWRIGHT_VERSION}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Look up OS packages for Chromium
+        continue-on-error: true
         id: chromium-packages
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -47,6 +49,7 @@ jobs:
           key: playwright-os-packages-${{ steps.playwright.outputs.environment }}
           lookup-only: true
       - name: Look up OS packages for WebKit and Chromium
+        continue-on-error: true
         id: webkit-packages
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -54,6 +57,7 @@ jobs:
           key: playwright-os-packages-webkit-chromium-${{ steps.playwright.outputs.environment }}
           lookup-only: true
       - name: Look for the same tree in the pull request CI
+        continue-on-error: true
         id: decide
         env:
           CHROMIUM_PACKAGES_CACHED: ${{ steps.chromium-packages.outputs.cache-hit }}
@@ -64,7 +68,7 @@ jobs:
   check:
     name: Lint, typecheck, root tests, and build
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -118,7 +122,7 @@ jobs:
   test-api:
     name: API tests (${{ matrix.shard }}/3)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -162,7 +166,7 @@ jobs:
   drive:
     name: Drive scenarios (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -243,7 +247,7 @@ jobs:
   browser-matrix:
     name: Browser matrix (WebKit and Android Chrome)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -306,7 +310,7 @@ jobs:
   test-db:
     name: DB tests
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
+    if: ${{ !cancelled() && !needs.reuse.outputs.reused }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -386,4 +390,4 @@ jobs:
           name: test-counts
           path: .artifacts/test-counts/test-counts.json
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
+          retention-days: ${{ github.event_name == 'push' && 90 || 1 }}

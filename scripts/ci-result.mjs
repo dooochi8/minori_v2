@@ -15,24 +15,23 @@ export const COUNTS_ARTIFACT = "test-counts";
 export const COUNTS_FILE = "test-counts.json";
 export const ANCESTOR_LIMIT = 20;
 const COUNTS_DIRECTORY = ".artifacts/test-counts";
-export const WORKFLOW_FILE = "ci.yml";
-const OBJECT_ID = /^[0-9a-f]{40}$/u;
+const WORKFLOW_FILE = "ci.yml";
 const NO_DECREASES = Object.freeze({ allowances: {}, invalid: [], approved: false });
 
-export function isReused(needs, kind) {
-  return kind === "push" && needs[REUSE_JOB]?.outputs?.hit === "true";
+export function reusedResult(needs, kind) {
+  const reuse = needs[REUSE_JOB];
+  if (kind !== "push" || reuse?.result !== "success") return null;
+  return parseRecord(reuse.outputs?.reused);
 }
 
-export function judgeResult(needs, kind) {
-  const { [REUSE_JOB]: reuse, ...tested } = needs;
-  if (Object.keys(tested).length === 0) return ["needs が空で、判定するジョブがない"];
-  const reused = isReused(needs, kind);
-  const reuseResults = kind !== "push" ? ["skipped"] : reused ? ["success"] : ["success", "failure", "cancelled"];
-  const testedResults = [reused ? "skipped" : "success"];
-  return [[REUSE_JOB, reuse, reuseResults], ...Object.entries(tested).map(([job, need]) => [job, need, testedResults])]
-    .map(([job, need, accepted]) => ({ job, accepted, result: need?.result ?? "missing" }))
-    .filter(({ accepted, result }) => !accepted.includes(result))
-    .map(({ job, accepted, result }) => `${job}: ${result}${accepted.includes("success") ? "" : "（skipped のはず）"}`);
+export function judgeResult(needs, reused = null) {
+  const tested = Object.entries(needs).filter(([job]) => job !== REUSE_JOB);
+  if (tested.length === 0) return ["needs が空で、判定するジョブがない"];
+  const expected = reused === null ? "success" : "skipped";
+  return tested
+    .map(([job, need]) => [job, need?.result ?? "missing"])
+    .filter(([, result]) => result !== expected)
+    .map(([job, result]) => `${job}: ${result}${reused === null ? "" : "（使い回したので skipped のはず）"}`);
 }
 
 function parseJson(text) {
@@ -50,25 +49,17 @@ function validCounts(counts) {
   return counts;
 }
 
-export function parseCounts(text) {
-  return validCounts(parseJson(text)?.counts);
-}
-
 export function parseRecord(text) {
   const record = parseJson(text);
-  const counts = validCounts(record?.counts);
-  if (counts === null || !OBJECT_ID.test(record.tree) || !OBJECT_ID.test(record.parent)) return null;
-  return { tree: record.tree, parent: record.parent, counts };
+  return validCounts(record?.counts) === null ? null : record;
 }
 
 export function testedState(commit) {
   return { tree: commit.commit.tree.sha, parent: commit.parents[0].sha };
 }
 
-function reusedTotals(needs) {
-  const counts = validCounts(parseJson(needs[REUSE_JOB].outputs.counts));
-  if (counts === null) return { problems: [`✖ test-floor: 使い回す CI（run ${needs[REUSE_JOB].outputs.run_id}）の件数を job output から読めなかった。`], counts: {} };
-  return { problems: [], counts: Object.fromEntries(Object.keys(SUITE_JOBS).filter((suite) => suite in counts).map((suite) => [suite, { pass: counts[suite] }])) };
+function reusedTotals({ counts }) {
+  return { problems: [], counts: Object.fromEntries(Object.entries(counts).map(([suite, pass]) => [suite, { pass }])) };
 }
 
 function testedTotals(needs) {
@@ -99,10 +90,10 @@ function decreaseProblems(decreases) {
   return problems;
 }
 
-export function judgeCi(needs, { kind, baseline, decreases = NO_DECREASES }) {
-  const totals = isReused(needs, kind) ? reusedTotals(needs) : testedTotals(needs);
+export function judgeCi(needs, { reused = null, baseline, decreases = NO_DECREASES }) {
+  const totals = reused === null ? testedTotals(needs) : reusedTotals(reused);
   const { counts } = totals;
-  const problems = [...judgeResult(needs, kind), ...totals.problems, ...decreaseProblems(decreases)];
+  const problems = [...judgeResult(needs, reused), ...totals.problems, ...decreaseProblems(decreases)];
   const notes = [];
   const state = BASELINE_STATES[baseline.state];
   const message = state.message(baseline);
@@ -122,8 +113,8 @@ export function judgeCi(needs, { kind, baseline, decreases = NO_DECREASES }) {
   return { problems, notes, counts: problems.length === 0 ? Object.fromEntries(Object.entries(counts).map(([suite, summary]) => [suite, summary.pass])) : null };
 }
 
-function successfulRun(api, repository, sha) {
-  const runs = api(`repos/${repository}/actions/workflows/${WORKFLOW_FILE}/runs?head_sha=${sha}&event=push&status=success&per_page=1`).workflow_runs ?? [];
+export function successfulRun(api, repository, { sha, event }) {
+  const runs = api(`repos/${repository}/actions/workflows/${WORKFLOW_FILE}/runs?head_sha=${sha}&event=${event}&status=success&per_page=1`).workflow_runs ?? [];
   return runs[0] ?? null;
 }
 
@@ -133,7 +124,7 @@ function countsArtifacts(api, repository, runId) {
 
 export function resolveBaseline({ api, download, repository, baseSha }) {
   const ancestors = api(`repos/${repository}/commits?sha=${baseSha}&per_page=${ANCESTOR_LIMIT}`).map((commit) => commit.sha);
-  const runs = ancestors.map((sha) => successfulRun(api, repository, sha)).filter((run) => run !== null);
+  const runs = ancestors.map((sha) => successfulRun(api, repository, { sha, event: "push" })).filter((run) => run !== null);
   if (runs.length === 0) return { state: "none", runId: null };
   const [nearest, ...older] = runs;
   const artifacts = countsArtifacts(api, repository, nearest.id);
@@ -144,9 +135,9 @@ export function resolveBaseline({ api, download, repository, baseSha }) {
   if (artifacts.every((artifact) => artifact.expired)) return { state: "expired", runId: nearest.id };
   const text = download(nearest.id);
   if (text === null) return { state: "unreadable", runId: nearest.id, reason: `artifact ${COUNTS_ARTIFACT} を取得できなかった` };
-  const counts = parseCounts(text);
-  if (counts === null) return { state: "unreadable", runId: nearest.id, reason: `${COUNTS_FILE} が {"counts":{"<suite>":件数,...}} の形でない` };
-  return { state: "found", runId: nearest.id, counts };
+  const record = parseRecord(text);
+  if (record === null) return { state: "unreadable", runId: nearest.id, reason: `${COUNTS_FILE} が {"counts":{"<suite>":件数,...}} の形でない` };
+  return { state: "found", runId: nearest.id, counts: record.counts };
 }
 
 export function pullRequestDecreases({ api, repository, number }) {
@@ -160,10 +151,13 @@ export function pullRequestDecreases({ api, repository, number }) {
   return { ...parseDecreases(messages), approved: labels.some((label) => label.name === DECREASE_LABEL) };
 }
 
-export function mergedPullRequestDecreases({ api, repository, sha }) {
-  const merged = api(`repos/${repository}/commits/${sha}/pulls`).filter((pull) => pull.merged_at !== null);
-  if (merged.length === 0) return NO_DECREASES;
-  const decreases = merged.map((pull) => pullRequestDecreases({ api, repository, number: pull.number }));
+export function mergedPullRequests({ api, repository, sha }) {
+  return api(`repos/${repository}/commits/${sha}/pulls`).filter((pull) => pull.merged_at !== null).map((pull) => pull.number);
+}
+
+export function mergedDecreases({ api, repository, numbers }) {
+  if (numbers.length === 0) return NO_DECREASES;
+  const decreases = numbers.map((number) => pullRequestDecreases({ api, repository, number }));
   const allowances = {};
   for (const decrease of decreases.filter((entry) => entry.approved)) {
     for (const [suite, count] of Object.entries(decrease.allowances)) allowances[suite] = (allowances[suite] ?? 0) + count;
@@ -203,27 +197,31 @@ export function main(environment, { api = ghApi, download = ghDownload(environme
     return 1;
   }
   const repository = environment.GITHUB_REPOSITORY;
-  let state;
+  const sha = environment.GITHUB_SHA;
+  const reused = reusedResult(needs, context.kind);
+  let tested;
   let baseline;
   let decreases;
   try {
-    state = testedState(api(`repos/${repository}/commits/${environment.GITHUB_SHA}`));
-    baseline = resolveBaseline({ api, download, repository, baseSha: state.parent });
-    decreases = context.kind === "pull_request" ? pullRequestDecreases({ api, repository, number: context.number }) : mergedPullRequestDecreases({ api, repository, sha: environment.GITHUB_SHA });
+    tested = testedState(api(`repos/${repository}/commits/${sha}`));
+    baseline = resolveBaseline({ api, download, repository, baseSha: tested.parent });
+    decreases = context.kind === "pull_request"
+      ? pullRequestDecreases({ api, repository, number: context.number })
+      : mergedDecreases({ api, repository, numbers: reused === null ? mergedPullRequests({ api, repository, sha }) : [reused.number] });
   } catch (failure) {
-    for (const problem of judgeResult(needs, context.kind)) error(problem);
+    for (const problem of judgeResult(needs, reused)) error(problem);
     error(`✖ test-floor: 下限を決める GitHub の情報を読めなかった（${failure.message}）。CI result のジョブを再実行する。`);
     return 1;
   }
-  const { problems, notes, counts } = judgeCi(needs, { kind: context.kind, baseline, decreases });
+  const { problems, notes, counts } = judgeCi(needs, { reused, baseline, decreases });
   for (const note of notes) log(note);
   if (problems.length > 0) {
     for (const problem of problems) error(problem);
     return 1;
   }
   mkdirSync(COUNTS_DIRECTORY, { recursive: true });
-  writeFileSync(path.join(COUNTS_DIRECTORY, COUNTS_FILE), `${JSON.stringify({ sha: environment.GITHUB_SHA, ...state, counts }, null, 2)}\n`);
-  if (isReused(needs, context.kind)) log(`CI result: 同じ親と内容を試した PR の CI（run ${needs[REUSE_JOB].outputs.run_id}）の結果を使い回した。`);
+  writeFileSync(path.join(COUNTS_DIRECTORY, COUNTS_FILE), `${JSON.stringify({ sha, ...tested, counts }, null, 2)}\n`);
+  if (reused !== null) log(`CI result: 同じ親と内容を試した PR #${reused.number} の CI（run ${reused.runId}）の結果を使い回した。`);
   log(`CI result: 成功（root ${counts.root}・api ${counts.api}・db ${counts.db} 件を ${COUNTS_ARTIFACT} に記録する）`);
   return 0;
 }
