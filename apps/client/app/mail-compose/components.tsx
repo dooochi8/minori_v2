@@ -29,6 +29,7 @@ import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import type { ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
+import { ComposeField } from "../compose-field";
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
@@ -238,7 +239,7 @@ export function MailComposeForm({
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = useSearchParams();
   const [check, setCheck] = useState(createMailCheckState);
-  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: MAIL_FIELD_IDS,
     firstField: "original_email",
     back: () => setCheck((current) => reduceMailCheck(current, { type: "back" })),
@@ -443,65 +444,64 @@ export function MailComposeForm({
           <span className="compose-badge">下書き</span>
         </div>
 
-        <label className="compose-field" htmlFor={MAIL_FIELD_IDS.original_email}>
-          <span>受信したメール <small>必須</small></span>
-          <em>相手から届いたメール本文を貼り付けます。</em>
-          <textarea
-            id={MAIL_FIELD_IDS.original_email}
-            value={originalEmail}
-            onChange={(event) => {
-              setOriginalEmail(event.currentTarget.value);
-              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-            }}
-            placeholder="例：来週の遠足について、持ち物と集合時間を確認したいです。"
-            required
-            spellCheck="false"
-          />
-        </label>
+        <ComposeField {...inputField("original_email")} label="受信したメール" requirement="必須" hint="相手から届いたメール本文を貼り付けます。">
+          {(control) => (
+            <textarea
+              {...control}
+              value={originalEmail}
+              onChange={(event) => {
+                setOriginalEmail(event.currentTarget.value);
+                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+              }}
+              placeholder="例：来週の遠足について、持ち物と集合時間を確認したいです。"
+              required
+              spellCheck="false"
+            />
+          )}
+        </ComposeField>
 
-        <label className="compose-field" htmlFor={MAIL_FIELD_IDS.reply_points}>
-          <span>返信で伝える要点 <small>必須</small></span>
-          <em>「日程OK」「資料は明日送る」など、伝えたい内容を入力します。</em>
-          <textarea
-            id={MAIL_FIELD_IDS.reply_points}
-            value={replyPoints}
-            onChange={(event) => {
-              setReplyPoints(event.currentTarget.value);
-              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-            }}
-            placeholder={"例：\n・アレルギー対応のおやつは持参OK\n・集合時間は9時"}
-            required
-            spellCheck="false"
-          />
-        </label>
+        <ComposeField {...inputField("reply_points")} label="返信で伝える要点" requirement="必須" hint="「日程OK」「資料は明日送る」など、伝えたい内容を入力します。">
+          {(control) => (
+            <textarea
+              {...control}
+              value={replyPoints}
+              onChange={(event) => {
+                setReplyPoints(event.currentTarget.value);
+                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+              }}
+              placeholder={"例：\n・アレルギー対応のおやつは持参OK\n・集合時間は9時"}
+              required
+              spellCheck="false"
+            />
+          )}
+        </ComposeField>
 
         <div className="compose-options">
-          <label className="compose-field" htmlFor={MAIL_FIELD_IDS.tone}>
-            <span>文体・トーン</span>
-            <em>相手との関係や状況に合わせます。</em>
-            <select id={MAIL_FIELD_IDS.tone} value={tone} onChange={(event) => {
-              setTone(event.currentTarget.value);
-              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-            }}>
-              {MAIL_TONE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <label className="compose-field" htmlFor={MAIL_FIELD_IDS.language}>
-            <span>言語</span>
-            <em>作成したい言語を選択します。</em>
-            <select id={MAIL_FIELD_IDS.language} value={language} onChange={(event) => {
-              setLanguage(event.currentTarget.value);
-              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-            }}>
-              {MAIL_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
+          <ComposeField {...inputField("tone")} label="文体・トーン" hint="相手との関係や状況に合わせます。">
+            {(control) => (
+              <select {...control} value={tone} onChange={(event) => {
+                setTone(event.currentTarget.value);
+                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+              }}>
+                {MAIL_TONE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            )}
+          </ComposeField>
+          <ComposeField {...inputField("language")} label="言語" hint="作成したい言語を選択します。">
+            {(control) => (
+              <select {...control} value={language} onChange={(event) => {
+                setLanguage(event.currentTarget.value);
+                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+              }}>
+                {MAIL_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            )}
+          </ComposeField>
         </div>
 
         <p className="compose-privacy" id="mail-privacy-note">
           生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
-        {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
         {check.phase === "input" ? (
           <div className="compose-check-actions">
             <button

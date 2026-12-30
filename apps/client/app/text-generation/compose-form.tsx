@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeCopyStatus } from "../compose-copy-status";
+import { ComposeField, type ComposeFieldBinding } from "../compose-field";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { CopyLabel } from "../copy-label.js";
@@ -47,15 +48,14 @@ import { useTextRunLeaveGuard } from "./leave-guard";
 import { TextRequestRejectionRegion } from "./request-rejection";
 import { textRunAllowsGeneration } from "./run-view";
 
-function InputField({ input, id, value, disabled, onEdit }: {
+function InputField({ input, binding, value, disabled, onEdit }: {
   readonly input: TextComposeInput;
-  readonly id: string;
+  readonly binding: ComposeFieldBinding;
   readonly value: string;
   readonly disabled: boolean;
   readonly onEdit: (value: string) => void;
 }) {
-  const control = {
-    id,
+  const shared = {
     value,
     disabled,
     placeholder: input.placeholder,
@@ -63,26 +63,24 @@ function InputField({ input, id, value, disabled, onEdit }: {
     spellCheck: "false",
   } as const;
   return (
-    <label className="compose-field" htmlFor={id}>
-      <span>{input.label} <small>{input.required ? "必須" : "任意"}</small></span>
-      {input.hint === undefined ? null : <em>{input.hint}</em>}
-      {input.multiline
-        ? <textarea {...control} onChange={(event) => onEdit(event.currentTarget.value)} />
-        : <input {...control} type="text" onChange={(event) => onEdit(event.currentTarget.value)} />}
-    </label>
+    <ComposeField {...binding} label={input.label} requirement={input.required ? "必須" : "任意"} hint={input.hint}>
+      {(control) => (input.multiline
+        ? <textarea {...control} {...shared} onChange={(event) => onEdit(event.currentTarget.value)} />
+        : <input {...control} {...shared} type="text" onChange={(event) => onEdit(event.currentTarget.value)} />)}
+    </ComposeField>
   );
 }
 
-function InputRows<Name extends string>({ inputs, ids, values, disabled, onEdit }: {
+function InputRows<Name extends string>({ inputs, inputField, values, disabled, onEdit }: {
   readonly inputs: TextComposeInputs<Name>;
-  readonly ids: Readonly<Record<Name, string>>;
+  readonly inputField: (name: Name) => ComposeFieldBinding;
   readonly values: TextComposeValues<Name>;
   readonly disabled: boolean;
   readonly onEdit: (name: Name, value: string) => void;
 }) {
   return textInputRows(inputs).map((row) => {
     const fields = row.map((name) => (
-      <InputField key={name} input={inputs[name]} id={ids[name]} value={values[name]} disabled={disabled} onEdit={(value) => onEdit(name, value)} />
+      <InputField key={name} input={inputs[name]} binding={inputField(name)} value={values[name]} disabled={disabled} onEdit={(value) => onEdit(name, value)} />
     ));
     return row.length === 1 ? fields : <div className="compose-options" key={row.join(" ")}>{fields}</div>;
   });
@@ -182,7 +180,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   const heldForRun = handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId;
   const inputsDisabled = generation.busy;
   const draftDisabled = generation.busy || submission.pending;
-  const { privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
+  const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: inputIds,
     firstField: textInputNames(inputs)[0],
     back: () => advanceCheck({ type: "back" }),
@@ -282,12 +280,11 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           featureId={featureId}
           heading={copy.inputHeading}
           privacyNote={copy.inputNote}
-          error={check.error}
           onContinue={check.phase === "input" ? () => advanceCheck({ type: "continue", draft: values }) : null}
         >
           <InputRows
             inputs={inputs}
-            ids={inputIds}
+            inputField={inputField}
             values={values}
             disabled={inputsDisabled}
             onEdit={(name, value) => {

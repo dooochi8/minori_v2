@@ -202,6 +202,18 @@ export function staticTexts(source, tag) {
   return texts;
 }
 
+const composeFieldAttributes = ["label", "requirement", "hint"];
+
+export function composeFieldTexts(source) {
+  return [...source.matchAll(/<ComposeField(?=\s)/gu)].flatMap((match) => {
+    const end = openingTagEnd(source, match.index + 1);
+    if (end < 0) return [];
+    const tag = source.slice(match.index, end);
+    const text = composeFieldAttributes.map((name) => new RegExp(`\\s${name}="([^"]+)"`, "u").exec(tag)?.[1]).filter(Boolean).join(" ");
+    return /\slabel="/u.test(tag) ? [text] : [];
+  });
+}
+
 export function parseBackLinkPaths(source) {
   const table = source.match(/^const FIXED_BACK_LINK_PATHS\b[^=]*= \{\n([\s\S]*?)^\};$/mu);
   if (!table) throw new Error(`${backLinkFile} の FIXED_BACK_LINK_PATHS を読めない`);
@@ -217,6 +229,7 @@ export function extractUi(source, backLinkPaths = {}) {
   }
   const quoted = (pattern) => [...source.matchAll(pattern)].map((match) => match[1]);
   ui.headings = unique([...ui.headings, ...quoted(headingTextPattern)]);
+  ui.labels = unique([...ui.labels, ...composeFieldTexts(source)]);
   ui.buttons = unique([...ui.buttons, ...quoted(copyButtonPattern)]);
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
   const backLinks = [...source.matchAll(/\bdestination(?:=|:\s*)"([^"]+)"/gu)]

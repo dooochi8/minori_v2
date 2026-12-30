@@ -374,6 +374,21 @@ test("useFocusOnChangeはkeyが変わった時に解決した要素へfocusす�
   assert.deepEqual(focused, ["a", "b"]);
 });
 
+test("useFocusOnChangeはrevealを渡すと、focusした後に渡された要素を順に見えるところまで動かす", async () => {
+  const calls = [];
+  const target = { focus: () => calls.push("focus") };
+  const part = (name) => ({ scrollIntoView: (options) => calls.push([name, options]) });
+  const view = mount(({ step, revealed }) => {
+    useFocusOnChange(step, () => target, { reveal: (focused) => (focused === target ? revealed : []) });
+    return null;
+  });
+  await view.update({ step: "a", revealed: [part("frame"), part("message")] });
+  await view.update({ step: "a", revealed: [part("frame"), part("message")] });
+  await view.update({ step: "b", revealed: [] });
+  await view.unmount();
+  assert.deepEqual(calls, ["focus", ["frame", { block: "nearest" }], ["message", { block: "nearest" }], "focus"]);
+});
+
 test("useScheduledTaskはtriggerが同じ間は一度だけ実行し、変更・nullで予約を取り消す", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const ran = [];

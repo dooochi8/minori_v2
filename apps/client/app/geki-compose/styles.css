@@ -2,7 +2,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.compose-field > span .geki-compose-optional {
+.geki-compose-optional .compose-field > span small {
   color: var(--color-ink-muted);
 }
 
