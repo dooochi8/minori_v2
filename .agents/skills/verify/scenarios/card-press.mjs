@@ -1,4 +1,5 @@
-import { expectPress, nextFrames, waitForTransform } from "./support/press.mjs";
+import { nextFrames } from "./support/frame-watch.mjs";
+import { expectPress, waitForTransform } from "./support/press.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home", "seisaku", "runs"];

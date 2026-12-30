@@ -1,3 +1,4 @@
+import { watchEachFrame } from "./support/frame-watch.mjs";
 import { settleMotion } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
@@ -15,8 +16,7 @@ const SUBPIXEL_PX = 0.5;
 const MIDLINE_PX = 1;
 const EDGE_LINKS = ["ホーム", "設定"];
 const LAST_EDGE_LINK = EDGE_LINKS.at(-1);
-const PILL_WATCH_MS = 600;
-const PILL_GIVE_UP_MS = 5000;
+const PILL_LIMIT_MS = 5000;
 const PILL_REST_FRAMES = 3;
 const PILL_FIRST_FRAME_SHARE = 0.5;
 const PILL_DURATION_MS = 200;
@@ -45,38 +45,34 @@ async function pillOf(link) {
   });
 }
 
-async function trackPill(page, { navigation, to, move }) {
-  await page.evaluate(({ label, href, watchMs, restFrames, restShift, restOpacity, giveUpMs }) => {
-    const track = { frames: [], animations: [], done: false };
-    window.navPillTrack = track;
-    const start = performance.now();
-    let appearedAt = null;
-    let restCount = 0;
-    const sample = (now) => {
+function createPillProbe({ label, href, restShift, restOpacity }) {
+  const record = { frames: [], animations: [] };
+  let appearedAt = null;
+  return {
+    record,
+    read: (now) => {
       const pill = document.querySelector(`nav[aria-label="${label}"] a[href="${href}"][aria-current="page"] .nav-pill`);
-      if (pill) {
-        if (appearedAt === null) appearedAt = now;
-        if (track.animations.length === 0) {
-          track.animations = pill.getAnimations().map((animation) => {
-            const timing = animation.effect.getComputedTiming();
-            return { properties: animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key))), duration: timing.duration, easing: timing.easing };
-          });
-        }
-        const box = pill.getBoundingClientRect();
-        const link = pill.parentElement.getBoundingClientRect();
-        const frame = { t: now - appearedAt, shift: (box.left - link.left) / link.width, opacity: Number(getComputedStyle(pill).opacity) };
-        track.frames.push(frame);
-        restCount = Math.abs(frame.shift) <= restShift && frame.opacity >= restOpacity ? restCount + 1 : 0;
+      if (pill === null) return { present: false, moved: false };
+      appearedAt ??= now;
+      if (record.animations.length === 0) {
+        record.animations = pill.getAnimations().map((animation) => {
+          const timing = animation.effect.getComputedTiming();
+          return { properties: animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key))), duration: timing.duration, easing: timing.easing };
+        });
       }
-      const finished = appearedAt !== null && (restCount >= restFrames || now - appearedAt >= watchMs);
-      if (finished || now - start >= giveUpMs) track.done = true;
-      else requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  }, { label: navigation, href: to, watchMs: PILL_WATCH_MS, restFrames: PILL_REST_FRAMES, restShift: PILL_REST_SHIFT, restOpacity: PILL_REST_OPACITY, giveUpMs: PILL_GIVE_UP_MS });
-  await move();
-  await page.waitForFunction(() => window.navPillTrack.done);
-  return page.evaluate(() => window.navPillTrack);
+      const box = pill.getBoundingClientRect();
+      const link = pill.parentElement.getBoundingClientRect();
+      const frame = { t: now - appearedAt, shift: (box.left - link.left) / link.width, opacity: Number(getComputedStyle(pill).opacity) };
+      record.frames.push(frame);
+      return { present: true, moved: Math.abs(frame.shift) > restShift || frame.opacity < restOpacity };
+    },
+  };
+}
+
+async function trackPill(page, { navigation, to, move }) {
+  const input = { label: navigation, href: to, restShift: PILL_REST_SHIFT, restOpacity: PILL_REST_OPACITY };
+  const { record } = await watchEachFrame(page, { createProbe: createPillProbe, input, watchMs: 0, restFrames: PILL_REST_FRAMES, limitMs: PILL_LIMIT_MS }, move);
+  return record;
 }
 
 function isAtRest({ shift, opacity }) {
@@ -84,11 +80,11 @@ function isAtRest({ shift, opacity }) {
 }
 
 function pillMotionProblems({ frames, animations }, { expected, from = 0 }) {
-  if (frames.length === 0) return [`行き先のリンクに ${PILL_GIVE_UP_MS}ms 以内にピルが出ない`];
+  if (frames.length === 0) return [`移動の後 ${PILL_LIMIT_MS}ms 以内に、行き先のリンクにピルが出ない`];
   const [first] = frames;
   const rest = frames.find(isAtRest);
   const problems = [];
-  if (!rest) problems.push(`ピルが出てから ${PILL_WATCH_MS}ms 以内に止まらない: 最後 ${JSON.stringify(frames.at(-1))}`);
+  if (!rest) problems.push(`移動の後 ${PILL_LIMIT_MS}ms 以内にピルが止まらない: 最後 ${JSON.stringify(frames.at(-1))}`);
   if (expected === "slide") {
     if (Math.sign(first.shift) !== Math.sign(from) || Math.abs(first.shift) < Math.abs(from) * PILL_FIRST_FRAME_SHARE || Math.abs(first.shift) > Math.abs(from) + PILL_REST_SHIFT) {
       problems.push(`ピルが元の項目の側（${from} 個分）から出ない: 最初の位置 ${first.shift.toFixed(2)}`);

@@ -1,4 +1,4 @@
-import { recordResizesForFrameWatch, watchFramesAround } from "./support/frame-watch.mjs";
+import { nextFrames, recordResizesForFrameWatch, watchFramesAround } from "./support/frame-watch.mjs";
 import { motionMilliseconds } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
@@ -9,10 +9,10 @@ const GARDEN = "検証ベントー園";
 const SLIDE_MS = motionMilliseconds("--motion-slow");
 const SETTLE_SLACK_MS = 150;
 const WATCH_LIMIT_MS = 1500;
-const QUIET_MS = 300;
+const WATCH_MS = 300;
 const REST_FRAMES = 3;
 const MIN_SLIDE_FRAMES = 3;
-const WATCH = { limitMs: WATCH_LIMIT_MS, quietMs: QUIET_MS, restFrames: REST_FRAMES };
+const WATCH = { limitMs: WATCH_LIMIT_MS, watchMs: WATCH_MS, restFrames: REST_FRAMES };
 const LEAD = ".ai-app-grid__cell:first-child .ai-app-card h3";
 const AI_RUNS = "**/api/v1/organizations/*/ai-runs*";
 
@@ -24,10 +24,6 @@ async function settled(page) {
     const transform = getComputedStyle(cell).transform;
     return transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)";
   }));
-}
-
-async function nextFrames(page) {
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 async function trackCell(page, appId, act) {

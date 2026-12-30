@@ -7,7 +7,6 @@ export const screens = ["mail"];
 
 const PRIVATE_EMAIL = "山田様\n明日のお迎えは祖母が行きます。何かあれば090-1234-5678へ連絡ください。";
 const REPLY_POINTS = "了解した。振替日が決まってから案内する。";
-const CLOSE_LIMIT_MS = 400;
 const STAGGERED = ":scope > :is(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)";
 
 function animationOf(locator, pseudo = null) {
@@ -53,9 +52,8 @@ async function closeLeaveDialog(page, navigation) {
   await dialog.waitFor();
   await settleMotion(page);
   await page.evaluate(() => {
-    const seen = { closing: false, backdrop: null, transform: null, clickedAt: null, removedAfter: null };
+    const seen = { closing: false, backdrop: null, transform: null, closingMs: null };
     const target = document.querySelector(".compose-dialog");
-    target.addEventListener("click", () => { seen.clickedAt ??= performance.now(); }, { capture: true });
     new MutationObserver((_, observer) => {
       if (!seen.closing && target.hasAttribute("data-closing")) {
         seen.closing = true;
@@ -66,17 +64,18 @@ async function closeLeaveDialog(page, navigation) {
         const transform = getComputedStyle(target).transform;
         if (transform !== "none") seen.transform = transform;
       }
-      if (!target.isConnected) {
-        seen.removedAfter = performance.now() - (seen.clickedAt ?? performance.now());
-        observer.disconnect();
+      if (seen.closing && target.isConnected) {
+        const lengths = target.getAnimations().map((animation) => animation.effect.getComputedTiming().endTime);
+        if (lengths.length > 0) seen.closingMs = Math.max(seen.closingMs ?? 0, ...lengths);
       }
+      if (!target.isConnected) observer.disconnect();
     }).observe(document.body, { attributes: true, childList: true, subtree: true });
     window.__composeLeaveClose = seen;
   });
   await dialog.getByRole("button", { name: "編集を続ける", exact: true }).click();
   await page.locator(".compose-dialog").waitFor({ state: "detached", timeout: 2_000 });
   const seen = await page.evaluate(() => window.__composeLeaveClose);
-  return { closingObserved: seen.closing, backdrop: seen.backdrop, movedWhileClosing: seen.transform !== null, closedWithin: seen.removedAfter ?? Number.POSITIVE_INFINITY, url: new URL(page.url()).pathname, input: await page.getByLabel("受信したメール").inputValue() };
+  return { closingObserved: seen.closing, backdrop: seen.backdrop, movedWhileClosing: seen.transform !== null, closingMs: seen.closingMs, url: new URL(page.url()).pathname, input: await page.getByLabel("受信したメール").inputValue() };
 }
 
 export default async function composeMotion({ page, run, step, login, signedInHome, seed, expect, expectNoProblems }) {
@@ -140,7 +139,7 @@ export default async function composeMotion({ page, run, step, login, signedInHo
     ...(closed.closingObserved ? [] : ["「編集を続ける」の直後に、閉じる途中のダイアログ（data-closing）が見えなかった"]),
     ...(closed.backdrop?.name === "motion-fade-out" && closed.backdrop.duration === close ? [] : [`閉じる途中の背景は --motion-close の motion-fade-out で薄れるはず: ${JSON.stringify(closed.backdrop)}`]),
     ...(closed.movedWhileClosing ? [] : ["閉じる途中のダイアログが沈まなかった（transform が none のまま）"]),
-    ...(closed.closedWithin < CLOSE_LIMIT_MS ? [] : [`ダイアログが閉じるまで押してから ${Math.round(closed.closedWithin)}ms かかった`]),
+    ...(closed.closingMs === seconds(close) * 1000 ? [] : [`ダイアログ自身の閉じる動きは --motion-close（${close}）で終わるはず: ${closed.closingMs}ms`]),
     ...(closed.url === "/ai/mail" && closed.input === PRIVATE_EMAIL ? [] : [`編集を続けたら画面と入力が残るはず: ${JSON.stringify(closed)}`]),
   ]);
   await step("mail › 確認ダイアログの「編集を続ける」→ 少し沈んで消え、入力が残る", { screen: "mail" });

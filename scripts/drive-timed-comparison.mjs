@@ -2,7 +2,7 @@
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { reportScenarioCheck } from "./drive-scenario-check.mjs";
-import { COMPARISON_OPERATORS, bindingIdentifiers, isAssignmentOperator, isFunctionLike, isTextLiteral, lineOf, memberName, returnedExpressions, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { COMPARISON_OPERATORS, bindingIdentifiers, isAssignmentOperator, isFunctionLike, lineOf, memberName, returnedExpressions, walk, withoutTransparentWrappers, writtenName } from "./typescript-ast.mjs";
 
 const CLOCK = "clock";
 const DURATION = "duration";
@@ -122,12 +122,10 @@ export function timedComparisons(text, fileName = "scenario.mjs") {
     mark(name, kindOf(value));
   };
 
-  const propertyName = (name) => (ts.isIdentifier(name) || isTextLiteral(name) ? name.text : null);
-
   const markNode = (node) => {
     if (ts.isFunctionDeclaration(node) && node.name !== undefined) markNamed(functions, node.name.text, node);
-    else if (ts.isMethodDeclaration(node)) markNamed(methods, propertyName(node.name), node);
-    else if (ts.isPropertyAssignment(node)) markNamed(methods, propertyName(node.name), node.initializer);
+    else if (ts.isMethodDeclaration(node)) markNamed(methods, writtenName(node.name), node);
+    else if (ts.isPropertyAssignment(node)) markNamed(methods, writtenName(node.name), node.initializer);
     else if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
       if (ts.isIdentifier(node.name)) markNamed(functions, node.name.text, node.initializer);
       else markBinding(node.name, node.initializer);

@@ -1,4 +1,4 @@
-import { runAndArm } from "./frame-watch.mjs";
+import { watchEachFrame } from "./frame-watch.mjs";
 
 const REST_FRAMES = 12;
 const QUIET_MS = 600;
@@ -8,34 +8,23 @@ const LONGER_THAN_ONE_REPLAY_MS = WAITING_REPLAY_MS + 400;
 const LONGER_THAN_TWO_REPLAYS_MS = 2 * WAITING_REPLAY_MS + 400;
 const PREPARED_BY_JELLY = ":has(> svg > g:is([transform], [mask]))";
 
-async function startPoseWatch(page, target, watchMs) {
-  return page.evaluateHandle(({ target, watchMs, restFrames, limitMs }) => {
-    const find = () => typeof target === "string" ? document.querySelector(target) : target;
-    const poseOf = (icon) => [...icon.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
-    const watch = { poses: [], settled: false, done: false, armedAt: null };
-    let firstSeenAt = null;
-    let still = 0;
-    const sample = (now) => {
-      const icon = find();
-      if (icon !== null) {
-        firstSeenAt ??= now;
-        const pose = poseOf(icon);
-        still = pose === watch.poses.at(-1) ? still + 1 : 0;
-        watch.poses.push(pose);
-      }
-      if (watch.armedAt !== null) {
-        const watchedLongEnough = firstSeenAt !== null && now - Math.max(watch.armedAt, firstSeenAt) >= watchMs;
-        watch.settled = watchedLongEnough && still >= restFrames;
-        watch.done = watch.settled || now - watch.armedAt >= limitMs;
-      }
-      if (!watch.done) requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-    return watch;
-  }, { target, watchMs, restFrames: REST_FRAMES, limitMs: watchMs + SETTLE_LIMIT_MS });
+function createPoseProbe(target) {
+  const record = [];
+  const poseOf = (icon) => [...icon.querySelectorAll("[transform], [opacity]")].map((part) => `${part.getAttribute("transform")}/${part.getAttribute("opacity")}`).join(" ");
+  return {
+    record,
+    read: () => {
+      const icon = typeof target === "string" ? document.querySelector(target) : target;
+      if (icon === null) return { present: false, moved: false };
+      const pose = poseOf(icon);
+      const moved = pose !== record.at(-1);
+      record.push(pose);
+      return { present: true, moved };
+    },
+  };
 }
 
-function summarize({ poses, settled }) {
+function summarize({ record: poses, settled }) {
   const moved = poses.map((pose) => pose !== poses.at(-1));
   return {
     appeared: poses.length > 0,
@@ -47,14 +36,7 @@ function summarize({ poses, settled }) {
 }
 
 async function watchPoses(page, target, watchMs, act) {
-  const watch = await startPoseWatch(page, target, watchMs);
-  try {
-    await runAndArm(watch, act);
-    await page.waitForFunction((state) => state.done, watch);
-    return summarize(await watch.evaluate(({ poses, settled }) => ({ poses, settled })));
-  } finally {
-    await watch.dispose();
-  }
+  return summarize(await watchEachFrame(page, { createProbe: createPoseProbe, input: target, watchMs, restFrames: REST_FRAMES, limitMs: watchMs + SETTLE_LIMIT_MS }, act));
 }
 
 export async function expectJelly(expect, icon, name, moves, act) {
