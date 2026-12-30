@@ -41,6 +41,7 @@ test("日時は等幅の数字で、段落・項目・説明は最後の行が�
 test("下のタブバーが隠す高さは --bottom-navigation-clearance で読み、計算の部品を styles.css の外で使わない", () => {
   const app = new URL("../apps/client/app/", import.meta.url);
   const files = globSync("**/*.css", { cwd: app });
-  assert.ok(files.includes("compose-screen.css"), "CSS を探せていない");
-  assert.deepEqual(files.filter((path) => path !== "styles.css" && /--bottom-navigation-(?:size|gap)\b/u.test(source(path))), []);
+  const users = (part) => files.filter((path) => cssRules(source(path)).some((rule) => declarations(rule.body).some(([, value]) => value.includes(part))));
+  assert.deepEqual(users("--bottom-navigation-clearance").sort(), ["compose-screen.css", "styles.css"]);
+  for (const part of ["--bottom-navigation-size", "--bottom-navigation-gap"]) assert.deepEqual(users(part), ["styles.css"], part);
 });

@@ -206,7 +206,9 @@ const composeFieldAttributes = ["label", "requirement", "hint"];
 
 export function composeFieldTexts(source) {
   return [...source.matchAll(/<ComposeField(?=\s)/gu)].flatMap((match) => {
-    const tag = source.slice(match.index, openingTagEnd(source, match.index + 1));
+    const end = openingTagEnd(source, match.index + 1);
+    if (end < 0) return [];
+    const tag = source.slice(match.index, end);
     const text = composeFieldAttributes.map((name) => new RegExp(`\\s${name}="([^"]+)"`, "u").exec(tag)?.[1]).filter(Boolean).join(" ");
     return /\slabel="/u.test(tag) ? [text] : [];
   });
