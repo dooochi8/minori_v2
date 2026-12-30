@@ -58,7 +58,7 @@ test("位置を保つ移動か、一番上へ戻す移動かを、書いたと�
 const GENERATIONS = { mail: useTextGeneration, nurie: useImageGeneration };
 const RUNNING = { status: "running", settlement_status: "not_started", outcome: null, artifact_ids: [], result: null, updated_at: "2026-12-30T00:00:00.000Z", input: null };
 
-async function openGeneration(featureId, search, runOverrides) {
+async function openGeneration(featureId, search, runOverrides, opened = search === "" ? "idle" : "ready") {
   const server = textAppServer(featureId, {});
   server.runOverrides = runOverrides;
   const accepting = Promise.withResolvers();
@@ -80,7 +80,7 @@ async function openGeneration(featureId, search, runOverrides) {
     observe(useGeneration({ organizationId: GARDEN, userId: USER, featureId, gardenStop: null, onGardenStopped: () => {} }));
     return null;
   }
-  const view = await renderSignedInRoute(Screen, `/ai/${featureId}${search}`, organizations(), () => seen.generation?.availability === "available" && seen.generation.state.kind === (search === "" ? "idle" : "ready"), { respond: server.respond });
+  const view = await renderSignedInRoute(Screen, `/ai/${featureId}${search}`, organizations(), () => seen.generation?.availability === "available" && seen.generation.state.kind === opened, { respond: server.respond });
   assert.ok(view.ready, JSON.stringify(seen.shown.at(-1)));
   view.router.subscribe(({ location, preventScrollReset }) => { seen.moves.push({ search: location.search, preventScrollReset }); });
   const reach = async (kind) => assert.ok(await waitUntil(() => seen.generation.state.kind === kind), `${kind}: ${JSON.stringify(seen.generation.state)}`);
@@ -131,6 +131,22 @@ test("mail: 受け付けたあと状態を取れず確かめ直すときは、�
     assert.deepEqual(seen.shown.filter(({ generating, submittedHere }) => generating || submittedHere), []);
   } finally {
     unmount();
+  }
+});
+
+test("mail: 確かめられない受付の記録を破棄して途中の実行へ戻るときは、この画面で始めた生成として扱わない", async () => {
+  const receiptKey = JSON.stringify(["text-pending", "mail", GARDEN, USER]);
+  window.sessionStorage.setItem(receiptKey, "earlier-receipt");
+  const { seen, reach, unmount } = await openGeneration("mail", `?runId=run-9&organizationId=${GARDEN}`, RUNNING, "acceptance_unknown");
+  try {
+    seen.shown.length = 0;
+    await act(async () => { assert.equal(seen.generation.discardUnknown(), true); });
+    await reach("ready");
+    assert.deepEqual(new Set(seen.shown.map(({ state }) => state)), new Set(["loading", "ready"]));
+    assert.deepEqual(seen.shown.filter(({ submittedHere }) => submittedHere), []);
+  } finally {
+    unmount();
+    window.sessionStorage.removeItem(receiptKey);
   }
 });
 

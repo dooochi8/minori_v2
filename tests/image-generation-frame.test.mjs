@@ -37,7 +37,7 @@ async function mount() {
 const RUN = { runId: "run-1", organizationId: "org-1", userId: "user-1", featureId: "nurie", status: "succeeded", settlementStatus: "settled", result: RESULT, outcome: { kind: "completed", code: null }, artifactIds: [] };
 
 function panel(featureId, state, generating = false) {
-  const generation = { state, busy: generating, generating, runId: state.kind === "ready" ? state.run.runId : null, refresh: () => undefined };
+  const generation = { state, busy: generating, generating, submittedHere: state.kind === "submitting", runId: state.kind === "ready" ? state.run.runId : null, refresh: () => undefined };
   const container = document.createElement("div");
   return { container, element: createElement(MemoryRouter, null, createElement(ImageGenerationResultPanel, { featureId, generation })) };
 }

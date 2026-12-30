@@ -91,7 +91,10 @@ async function returnToResult({ page, step, signedInHome, expect }, target, view
   const heading = page.getByRole("heading", { name: target.inputHeading, exact: true });
   const saved = page.url();
   const left = await readPosition(page, viewport);
-  await page.getByRole("navigation").filter({ visible: true }).getByRole("link", { name: "ホーム", exact: true }).click();
+  await page.getByRole("navigation").filter({ visible: true }).getByRole("link", { name: "ホーム", exact: true }).evaluate((link) => { link.focus({ preventScroll: true }); });
+  const leaving = await readPosition(page, viewport);
+  expect(left.scrollY > 0 && leaving.scrollY === left.scrollY, `${where}: 途中の位置のままホームへ移るはず: ${JSON.stringify({ left, leaving })}`);
+  await page.keyboard.press("Enter");
   if (target.discards) await page.getByRole("button", { name: "破棄して移動", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/", { timeout: 5_000 });
   await signedInHome();

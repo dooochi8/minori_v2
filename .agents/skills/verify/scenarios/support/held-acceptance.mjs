@@ -3,19 +3,22 @@ export const AI_RUN_STATUS = /\/api\/v1\/ai-runs\/[^/]+$/u;
 
 export async function holdRequests(page, { method, path }) {
   const held = Promise.withResolvers();
-  const asked = Promise.withResolvers();
   const matches = (url) => path.test(url.pathname);
-  await page.route(matches, async (route) => {
+  const passing = [];
+  await page.route(matches, (route) => {
     if (route.request().method() !== method) return route.fallback();
-    asked.resolve();
-    await held.promise;
-    return route.continue();
+    const passed = held.promise.then(() => route.continue());
+    passing.push(passed);
+    return passed;
   });
+  const asked = page.waitForRequest((request) => request.method() === method && matches(new URL(request.url())));
+  asked.catch(() => undefined);
   return {
-    asked: asked.promise,
+    asked,
     release: held.resolve,
     async dispose() {
       held.resolve();
+      await Promise.all(passing);
       await page.unroute(matches);
     },
   };
