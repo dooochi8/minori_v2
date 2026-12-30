@@ -1,4 +1,4 @@
-import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
+import type { TextFieldFeatureId } from "@minori/contracts";
 import { useCallback, useState } from "react";
 import { useLocation } from "react-router";
 
@@ -6,6 +6,7 @@ import { useHandlerState } from "../platform/use-handler-state.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useUnmount } from "../platform/use-unmount.js";
+import type { TextDraftEdits } from "./compose-definition.js";
 import { TEXT_UNKNOWN_DISCARD_FAILED } from "./copy.js";
 import {
   atSubmissionOrigin,
@@ -22,7 +23,7 @@ type TextGeneration<F extends TextFieldFeatureId> = ReturnType<typeof useTextGen
 
 export interface TextDraftSubmission<F extends TextFieldFeatureId> {
   readonly input: object;
-  readonly draft: Readonly<TextDraftByFeature[F]> | null;
+  readonly edits: TextDraftEdits<F> | null;
   readonly onAccepted: (runId: string) => void;
 }
 
@@ -77,10 +78,10 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
     isPlannedRunPush,
     latestHandoff: () => handoffRef.current,
 
-    async send({ input, draft, onAccepted }: TextDraftSubmission<F>) {
+    async send({ input, edits, onAccepted }: TextDraftSubmission<F>) {
       setError(null);
       const attempt = Symbol("text-generation");
-      const begun = publish({ type: "begin", attempt, value: draft, source: { ...selection, search: location.search } });
+      const begun = publish({ type: "begin", attempt, edits, source: { ...selection, search: location.search } });
       if (begun.kind !== "pending" || begun.attempt !== attempt) return;
       const options = { onAccepted: (receipt: TextRunReceipt<F>) => {
         if (!isMounted() || !atSubmissionOrigin(begun.source, liveSelection.current)) return;

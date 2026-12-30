@@ -1,5 +1,5 @@
 import { isRecord } from "./record.js";
-import { promptDataBlock } from "./prompt-data.js";
+import { promptDataSection } from "./prompt-data.js";
 import { boundedText, parseTextFieldsOutput, requiredText, type TextFieldsOutputParse } from "./text-fields.js";
 
 export const KOTOBA_TEXT_MAX_LENGTH = 4096;
@@ -106,10 +106,8 @@ export function renderKotobaPrompt({ situation, age }: KotobaInput): string {
   return [
     "あなたは保育園で、保育者が子どもについ言いたくなる強い言葉を、子どもに伝わる声かけに言い換える下書きを書きます。",
     ...KOTOBA_RULES,
-    "年齢:",
-    ...(age === null ? ["指定なし"] : promptDataBlock("age", age)),
-    "言いたくなった言葉、または困っている状況:",
-    ...promptDataBlock("situation", situation),
+    ...promptDataSection("年齢", "age", age),
+    ...promptDataSection("言いたくなった言葉、または困っている状況", "situation", situation),
   ].join("\n");
 }
 

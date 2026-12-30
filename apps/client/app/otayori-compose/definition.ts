@@ -10,7 +10,6 @@ export const otayoriCompose: TextComposeDefinition<"otayori", OtayoriInputField>
       hint: "行事・事務の案内を選ぶと、日時・場所・持ち物の欄が出ます。",
       required: true,
       choices: OTAYORI_LETTER_TYPES,
-      unchosen: "選んでください",
     },
     message: {
       label: "伝えたいこと",
@@ -22,7 +21,7 @@ export const otayoriCompose: TextComposeDefinition<"otayori", OtayoriInputField>
     },
     date_time: {
       label: "日時",
-      hint: "未定なら空のままにします。",
+      hint: "未定なら空のままにしてください。",
       placeholder: "例：10月16日 9時集合",
       required: false,
       multiline: false,
@@ -31,7 +30,7 @@ export const otayoriCompose: TextComposeDefinition<"otayori", OtayoriInputField>
     },
     place: {
       label: "場所",
-      hint: "集合場所が別なら書き足します。",
+      hint: "集合場所も書けます。",
       placeholder: "例：ひだまり公園",
       required: false,
       multiline: false,
@@ -41,6 +40,7 @@ export const otayoriCompose: TextComposeDefinition<"otayori", OtayoriInputField>
     },
     belongings: {
       label: "持ち物",
+      hint: "いらないときは「なし」と書いてください。",
       placeholder: "例：お弁当、水筒、レジャーシート",
       required: false,
       multiline: false,
@@ -52,7 +52,6 @@ export const otayoriCompose: TextComposeDefinition<"otayori", OtayoriInputField>
       hint: "宛先に合わせて書き分けます。",
       required: false,
       choices: OTAYORI_AUDIENCES,
-      unchosen: "指定なし",
     },
     season: {
       label: "月や季節",
@@ -73,10 +72,10 @@ export const otayoriCompose: TextComposeDefinition<"otayori", OtayoriInputField>
   copy: {
     inputHeading: "お便りの材料を入力",
     inputNote: "生成ボタンを押すと入力内容を送信します。生成後の下書きは自動保存します。生成前の編集と未保存の変更は、画面移動・園切替の前に確認してください。",
-    privacyNotice: "入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと、この画面に出ている欄の内容を送信します。",
+    privacyNotice: "入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと、「お便りの材料を入力」に出ている欄の内容を送信します。",
     manualHeading: "お便りを編集",
     generateHeading: "お便りの生成",
-    generateNote: "確認したお便りの材料を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。",
+    generateNote: "確認したお便りの材料を送信します。再生成すると、直した項目だけを新しい下書きへ引き継ぎ、ほかの項目は新しい結果に替わります。AIの原文は別に確認できます。",
     generateButton: "お便りを生成",
     regenerateButton: "お便りを再生成",
     leaveDiscards: "入力したお便りの材料と未保存の編集",

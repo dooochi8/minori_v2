@@ -1,19 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { ScreenLink } from "../screen-transition";
-import type { ActiveTextShare } from "@minori/contracts";
+import type { ActiveTextShare, TextResultSection } from "@minori/contracts";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION } from "../ai-results/components";
 import { featureLabel } from "../ai-results/labels";
 import { ArrivingItem, ArrivingList } from "../arriving-rows";
 import { TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { TextResultBody, TextResultSections } from "../text-result/components";
-import type { TextResultView } from "@minori/contracts";
 import { LineIcon, featureIconName } from "../line-icon";
 
 import {
   formatSharedAt,
   sharedArtifactAuthorLabel,
-  sharedArtifactCopyText,
+  sharedArtifactCopies,
   sharedArtifactTitle,
   sharedArtifactView,
   sharedArtifactVisibilityLabel,
@@ -120,14 +119,14 @@ export function SharedArtifactList({
 
 type CopyStatus = Readonly<{ kind: "idle" }> | Readonly<{ kind: "copied"; label: string }> | Readonly<{ kind: "failed" }>;
 
-const ALL_SECTIONS = "すべての項目";
-
-function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: "sections" }> }) {
+function CopyActions({ featureId, sections }: { readonly featureId: string; readonly sections: readonly TextResultSection[] }) {
+  const { whole, fields } = sharedArtifactCopies(featureId, sections);
+  const wholeLabel = whole.everyField ? "すべての項目" : featureLabel(featureId);
   const [status, setStatus] = useState<CopyStatus>({ kind: "idle" });
-  async function copy(label: string, field?: string) {
+  async function copy(label: string, text: string) {
     setStatus({ kind: "idle" });
     try {
-      await navigator.clipboard.writeText(sharedArtifactCopyText(view, field));
+      await navigator.clipboard.writeText(text);
       setStatus({ kind: "copied", label });
     } catch {
       setStatus({ kind: "failed" });
@@ -137,12 +136,12 @@ function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: 
   return (
     <div className="shared-artifacts-copy" role="group" aria-label="コピー">
       <div className="shared-artifacts-copy__buttons">
-        {view.sections.length > 1 ? view.sections.map((section) => (
-          <button className="secondary-button" type="button" key={section.field} onClick={() => { void copy(section.label, section.field); }}>
-            <CopyLabel copied={copiedLabel === section.label}>{section.label}をコピー</CopyLabel>
+        {fields.map(({ field, label, value }) => (
+          <button className="secondary-button" type="button" key={field} onClick={() => { void copy(label, value); }}>
+            <CopyLabel copied={copiedLabel === label}>{label}をコピー</CopyLabel>
           </button>
-        )) : null}
-        <button type="button" onClick={() => { void copy(ALL_SECTIONS); }}><CopyLabel copied={copiedLabel === ALL_SECTIONS}>すべてコピー</CopyLabel></button>
+        ))}
+        <button type="button" onClick={() => { void copy(wholeLabel, whole.text); }}><CopyLabel copied={copiedLabel === wholeLabel}>{whole.everyField ? "すべてコピー" : `${wholeLabel}をコピー`}</CopyLabel></button>
       </div>
       <p className="shared-artifacts-copy__status" role="status">
         {status.kind === "copied" ? <PassingStatus occurrence={status} passing>{`${status.label}をコピーしました。`}</PassingStatus> : status.kind === "failed" ? "コピーできませんでした。本文を選択してコピーしてください。" : ""}
@@ -238,7 +237,7 @@ export function SharedArtifactDetail({
         {view.kind === "sections" ? (
           <>
             <TextResultSections sections={view.sections} />
-            <CopyActions view={view} />
+            <CopyActions featureId={share.feature_id} sections={view.sections} />
           </>
         ) : <TextResultBody featureId={share.feature_id} content={share.content} />}
       </section>

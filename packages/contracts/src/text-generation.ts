@@ -1,7 +1,7 @@
 import { parseGekiOutput, type GekiDraft } from "./geki.js";
 import { KOTOBA_OUTPUT_FIELDS, type KotobaDraft } from "./kotoba.js";
 import type { MailReplyDraft } from "./mail-reply.js";
-import { OTAYORI_OUTPUT_FIELDS, type OtayoriDraft } from "./otayori.js";
+import { OTAYORI_BLANK_FIELDS, OTAYORI_OUTPUT_FIELDS, type OtayoriDraft } from "./otayori.js";
 import type { SeisakuDraft } from "./seisaku.js";
 import { parseTextDraftJson } from "./text-json.js";
 import type { YourokuDraft } from "./youroku.js";
@@ -23,6 +23,7 @@ export const TEXT_FIELDS = {
   kotoba: KOTOBA_OUTPUT_FIELDS,
   otayori: OTAYORI_OUTPUT_FIELDS,
 } as const;
+type FeatureFieldLists = { readonly [F in TextFieldFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] };
 type FieldLabels<F extends TextFieldFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
 
 export const TEXT_FIELD_LABELS: { readonly [F in TextFieldFeatureId]: FieldLabels<F> } = {
@@ -48,12 +49,28 @@ export const TEXT_FIELD_LABELS: { readonly [F in TextFieldFeatureId]: FieldLabel
   otayori: { title: "題名", body: "本文", event_details: "日時・場所・持ち物のまとめ", checks: "出す前に確かめること" },
 };
 
-export const TEXT_SINGLE_LINE_INPUT_FIELDS: { readonly [F in TextFieldFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] } = {
+export const TEXT_SINGLE_LINE_INPUT_FIELDS: FeatureFieldLists = {
   mail: ["subject"],
   seisaku: ["title", "duration"],
   youroku: [],
   kotoba: [],
   otayori: ["title"],
+};
+
+export const TEXT_BLANK_FIELDS: FeatureFieldLists = {
+  mail: [],
+  seisaku: [],
+  youroku: [],
+  kotoba: [],
+  otayori: OTAYORI_BLANK_FIELDS,
+};
+
+export const TEXT_STAFF_ONLY_FIELDS: FeatureFieldLists = {
+  mail: [],
+  seisaku: [],
+  youroku: [],
+  kotoba: [],
+  otayori: ["checks"],
 };
 
 export function isTextFeatureId(value: unknown): value is TextFeatureId {

@@ -22,7 +22,6 @@ export interface TextComposeWrittenInput<Name extends string = string> extends T
 
 export interface TextComposeChoiceInput<Name extends string = string> extends TextComposeInputBase<Name> {
   readonly choices: readonly string[];
-  readonly unchosen: string;
 }
 
 export type TextComposeInput<Name extends string = string> = TextComposeWrittenInput<Name> | TextComposeChoiceInput<Name>;
@@ -77,11 +76,20 @@ export function shownTextInputNames<Name extends string>(inputs: TextComposeInpu
   });
 }
 
-export function textInputRows<Name extends string>(inputs: TextComposeInputs<Name>, names: readonly Name[] = textInputNames(inputs)): readonly (readonly Name[])[] {
-  return names.reduce<readonly (readonly Name[])[]>((rows, name) => {
+export function textInputRows<Name extends string>(inputs: TextComposeInputs<Name>): readonly (readonly Name[])[] {
+  return textInputNames(inputs).reduce<readonly (readonly Name[])[]>((rows, name) => {
     const previous = rows.at(-1);
     return inputs[name].besidePrevious && previous !== undefined ? [...rows.slice(0, -1), [...previous, name]] : [...rows, [name]];
   }, []);
+}
+
+export function shownTextInputRows<Name extends string>(inputs: TextComposeInputs<Name>, values: TextComposeValues<Name>): readonly (readonly Name[])[] {
+  const shown = shownTextInputNames(inputs, values);
+  return textInputRows(inputs).map((row) => row.filter((name) => shown.includes(name))).filter((row) => row.length > 0);
+}
+
+export function unchosenLabel({ required }: TextComposeChoiceInput): string {
+  return required ? "選んでください" : "指定なし";
 }
 
 function hasNamesOf<Name extends string>(inputs: TextComposeInputs<Name>, texts: Partial<Record<Name, string>>): texts is Record<Name, string> {
@@ -154,6 +162,20 @@ export function blankTextDraft<F extends TextFieldFeatureId>(featureId: F): Text
 
 export function editTextDraft<F extends TextFieldFeatureId>(draft: TextDraftByFeature[F], field: TextField<F>, value: string): TextDraftByFeature[F] {
   return { ...draft, [field]: value };
+}
+
+export interface TextDraftEdits<F extends TextFieldFeatureId> {
+  readonly draft: Readonly<TextDraftByFeature[F]>;
+  readonly fields: readonly TextField<F>[];
+}
+
+export function textDraftEdits<F extends TextFieldFeatureId>(featureId: F, draft: Readonly<TextDraftByFeature[F]>, original: Readonly<TextDraftByFeature[F]>): TextDraftEdits<F> | null {
+  const fields = textOutputFields(featureId).filter((field) => textDraftValue<F>(draft, field) !== textDraftValue<F>(original, field));
+  return fields.length === 0 ? null : { draft, fields };
+}
+
+export function applyTextDraftEdits<F extends TextFieldFeatureId>(generated: TextDraftByFeature[F], { draft, fields }: TextDraftEdits<F>): TextDraftByFeature[F] {
+  return fields.reduce<TextDraftByFeature[F]>((merged, field) => editTextDraft<F>(merged, field, textDraftValue<F>(draft, field)), generated);
 }
 
 export function oversizedTextField<F extends TextFieldFeatureId>(featureId: F, maxLength: number, draft: Readonly<TextDraftByFeature[F]>): TextField<F> | null {

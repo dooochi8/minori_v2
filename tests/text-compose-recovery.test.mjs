@@ -19,7 +19,7 @@ function held() {
   return { promise, release };
 }
 
-async function assertBlank(container, app) {
+async function revealAndAssertBlank(container, app) {
   if (app.manual !== undefined) assert.equal(byId(container, app.manual.id).value, "", `${app.manual.id} は空になる`);
   for (const [id, value] of Object.entries(app.inputs)) {
     const field = byId(container, id);
@@ -54,7 +54,7 @@ for (const [name, app] of Object.entries(APPS)) {
       assert.equal(findAll(container, (node) => node.tagName === "FORM").length, 0);
       await goTo(view, `/ai/${app.featureId}`);
       assert.equal(await waitUntil(() => button(container, "確認へ進む") !== undefined), true);
-      await assertBlank(container, app);
+      await revealAndAssertBlank(container, app);
     });
   }
 
@@ -67,7 +67,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await type(gardenSelect(container), "garden-2");
     await press(discardButton(container));
     assert.equal(await waitUntil(() => byId(container, app.manual.id)?.value === ""), true);
-    await assertBlank(container, app);
+    await revealAndAssertBlank(container, app);
   });
 
   withScreen("入力の途中で別の実行結果を開くと離脱を確かめ、破棄した入力は戻っても出さない", {}, async (view) => {
@@ -82,7 +82,7 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(byId(container, `${app.featureId}-privacy-title`) === undefined, true, "確認の段も初めに戻す");
     await goTo(view, `/ai/${app.featureId}`);
     assert.equal(await waitUntil(() => byId(container, app.manual.id) !== undefined), true);
-    await assertBlank(container, app);
+    await revealAndAssertBlank(container, app);
   });
 
   withScreen("コピーの完了前に書き直したら、前の内容の「コピーしました」を出さない", {}, async ({ container }) => {
@@ -168,7 +168,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await generated(view, app);
     await type(gardenSelect(container), "garden-2");
     assert.equal(await waitUntil(() => byId(container, app.manual.id) !== undefined), true, container.textContent.slice(0, 600));
-    await assertBlank(container, app);
+    await revealAndAssertBlank(container, app);
   });
 
   withScreen("手で書いた内容の引き継ぎは、下書きに保存できたら終える", {}, async (view) => {
@@ -187,7 +187,8 @@ for (const [name, app] of Object.entries(APPS)) {
     await confirmInputs(view, app);
     await submitForm(container);
     assert.equal(await waitUntil(() => says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。")), true, container.textContent.slice(0, 600));
-    for (const id of Object.keys(app.inputs).reverse()) await type(byId(container, id), "");
+    const conditionalFirst = Object.keys(app.inputs).reverse();
+    for (const id of conditionalFirst) await type(byId(container, id), "");
     await goTo(view, `/ai/${app.featureId}`);
     await press(button(container, "編集を続ける"));
     server.runOverrides = {};
@@ -196,6 +197,16 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 600));
     assert.equal(sent(server, /regenerations$/u).length, 1);
     assert.equal(JSON.parse(sent(server, /\/drafts$/u)[0].body.initial_text)[app.manual.name], "手で書いた内容");
+  });
+
+  withScreen("手で書かずに生成に失敗したら、保持している編集があるとは言わない", {}, async (view) => {
+    const { container, server } = view;
+    server.runOverrides = FAILED_RUN;
+    await confirmInputs(view, app);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => says(container, "失敗しました。")), true, container.textContent.slice(0, 600));
+    assert.equal(says(container, "編集内容はこの画面で保持しています。"), false);
+    assert.equal(says(container, "編集内容を引き継いで下書きを開きます。"), false);
   });
 
   withScreen("受付の確認を続けて押しても、送り直しは1回だけ", {}, async (view) => {

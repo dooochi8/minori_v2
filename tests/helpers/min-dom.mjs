@@ -199,7 +199,7 @@ class Element extends NodeBase {
   }
 
   cloneNode(deep = false) {
-    const copy = new Element(this.localName, this.ownerDocument);
+    const copy = new this.constructor(this.localName, this.ownerDocument);
     for (const [name, value] of this.attributes) copy.setAttribute(name, value);
     if (deep) for (const child of this.childNodes) copy.appendChild(child.nodeType === 1 ? child.cloneNode(true) : new child.constructor(child.nodeValue, this.ownerDocument));
     return copy;
@@ -220,10 +220,6 @@ class Element extends NodeBase {
 
   querySelector(selector) {
     return this.querySelectorAll(selector)[0] ?? null;
-  }
-
-  get options() {
-    return findAll(this, (node) => node.tagName === "OPTION");
   }
 
   focus() {
@@ -271,6 +267,10 @@ class OptionElement extends Element {
 
 class SelectElement extends Element {
   #cleared = false;
+
+  get options() {
+    return findAll(this, (node) => node.tagName === "OPTION");
+  }
 
   get value() {
     const { options } = this;

@@ -3,17 +3,25 @@ import { isDeepStrictEqual } from "node:util";
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["home", "otayori", "runs", "run", "seisaku"];
+export const screens = ["home", "otayori", "runs", "run", "seisaku", "shared", "shared-artifact"];
 
 const LABELS = ["題名", "本文", "日時・場所・持ち物のまとめ", "出す前に確かめること"];
 const [TITLE, BODY, DETAILS, CHECKS] = LABELS;
 const GENERATED = "秋の遠足のお知らせ";
+const WRITTEN_TITLE = "秋の遠足に出かけます";
 const EDITED = "10月16日に、ひだまり公園へ秋の遠足に出かけます。";
+const LETTER_TEXT = `${WRITTEN_TITLE}\n\n${EDITED}`;
 const LETTER = { letter_type: "行事・事務の案内", message: "秋の遠足でどんぐり拾いをする。雨の日は次の日に延ばす。", audience: "園全体", season: "10月", date_time: "10月16日 9時集合", place: "ひだまり公園", belongings: "お弁当、水筒" };
 const EVENT_INPUTS = ["#otayori-date-time", "#otayori-place", "#otayori-belongings"];
 const PAIRS = [["#otayori-date-time", "#otayori-place"], ["#otayori-audience", "#otayori-season"]];
 const PAIR_WIDTHS = [1280, 1000, 800];
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
+
+async function generatedOriginal(page) {
+  const original = page.locator("details", { has: page.getByText("AIが生成した原文（4項目）", { exact: true }) });
+  const textOf = (label) => original.locator("div", { has: page.getByRole("heading", { name: label, exact: true, includeHidden: true }) }).locator("pre").textContent();
+  return new Map(await Promise.all(LABELS.map(async (label) => [label, await textOf(label)])));
+}
 
 async function misalignedPairs(page) {
   const original = page.viewportSize();
@@ -93,13 +101,22 @@ export default async function aiOtayoriGenerate({ page, context, run, step, logi
   await step("otayori › 種類「行事・事務の案内」→ 日時・場所・持ち物の欄に入力する", { screen: "otayori" });
   const misaligned = await misalignedPairs(page);
   expect(misaligned.length === 0, `横に並ぶ欄の上端と高さが揃うはず:\n${misaligned.join("\n")}`);
+  const writtenTitle = page.getByRole("textbox", { name: TITLE, exact: true });
+  await writtenTitle.fill(WRITTEN_TITLE);
+  expect(await writtenTitle.inputValue() === WRITTEN_TITLE, "生成の前に題名を書けるはず");
+  await step("otayori › 生成の前に「題名」だけを自分で書く", { screen: "otayori" });
   await confirmInput();
   const firstInput = await generate("お便りを生成", "/ai-runs");
   expect(isDeepStrictEqual(firstInput, LETTER), `送る入力は画面に出ている7つの欄のはず: ${JSON.stringify(firstInput)}`);
   const firstRunId = currentRunId();
-  expect(await draftField(TITLE).inputValue() === GENERATED, `下書きに合成の題名が出るはず: ${await draftField(TITLE).inputValue()}`);
-  for (const label of LABELS) expect((await draftField(label).inputValue()).length > 0, `「${label}」が空`);
-  await step("otayori › ボタン「お便りを生成」→ 題名・本文・まとめ・出す前に確かめることの下書き", { screen: "otayori" });
+  const generated = await generatedOriginal(page);
+  expect(generated.get(TITLE) === GENERATED, `AIの原文に合成の題名が出るはず: ${generated.get(TITLE)}`);
+  const expectDraft = async (expected) => {
+    for (const label of LABELS) expect(await draftField(label).inputValue() === expected[label], `下書きの「${label}」が違う: ${await draftField(label).inputValue()}`);
+  };
+  const firstDraft = { ...Object.fromEntries(generated), [TITLE]: WRITTEN_TITLE };
+  await expectDraft(firstDraft);
+  await step("otayori › ボタン「お便りを生成」→ 自分で書いた題名と、AIの本文・まとめ・出す前に確かめることの下書き", { screen: "otayori" });
 
   await draftField(BODY).fill(EDITED);
   await waitDraft(2);
@@ -111,8 +128,16 @@ export default async function aiOtayoriGenerate({ page, context, run, step, logi
   const { date_time: _dateTime, place: _place, belongings: _belongings, ...shown } = LETTER;
   expect(isDeepStrictEqual(secondInput, { ...shown, letter_type: "日々の様子" }), `隠れた日時・場所・持ち物は送らないはず: ${JSON.stringify(secondInput)}`);
   expect(currentRunId() !== firstRunId, "再生成で別の run になるはず");
-  expect(await draftField(BODY).inputValue() === EDITED, `再生成しても直した本文が残るはず: ${await draftField(BODY).inputValue()}`);
-  await step("otayori › 種類を「日々の様子」に変えて「お便りを再生成」→ 隠れた欄は送らず、直した本文が残る", { screen: "otayori" });
+  await expectDraft({ ...firstDraft, [BODY]: EDITED });
+  await step("otayori › 種類を「日々の様子」に変えて「お便りを再生成」→ 隠れた欄は送らず、直した題名と本文が残る", { screen: "otayori" });
+
+  await draftField(DETAILS).fill("");
+  await waitDraft(2);
+  const copyDetails = editor.getByRole("button", { name: `${DETAILS}をコピー`, exact: true });
+  await copyDetails.click();
+  await copyDetails.locator(".jelly-done-mark[data-done]").waitFor();
+  expect(await editor.getByRole("alert").count() === 0, `空の「${DETAILS}」をコピーしても編集欄を止めないはず: ${await editor.textContent()}`);
+  await step(`otayori › 「${DETAILS}」を空にして「${DETAILS}をコピー」→ エラーにならない`, { screen: "otayori" });
 
   await editor.getByRole("button", { name: "版を保存", exact: true }).click();
   await editor.getByText(/・保存した版 1\/20$/u).waitFor({ timeout: 30_000 });
@@ -122,10 +147,9 @@ export default async function aiOtayoriGenerate({ page, context, run, step, logi
   await copyLetter.click();
   await copyLetter.locator(".jelly-done-mark[data-done]").waitFor();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  const letter = [GENERATED, EDITED, await draftField(DETAILS).inputValue()].join("\n\n");
-  expect(copied === letter, `保護者へ渡す題名・本文・まとめだけがコピーされるはず: ${copied}`);
+  expect(copied === LETTER_TEXT, `保護者へ渡す題名と本文だけがコピーされるはず: ${copied}`);
   expect(!copied.includes(await draftField(CHECKS).inputValue()), `「${CHECKS}」はコピーに入れないはず: ${copied}`);
-  await step("otayori › ボタン「コピー」→ 題名・本文・まとめだけをコピーし、出す前に確かめることは入れない", { screen: "otayori" });
+  await step("otayori › ボタン「コピー」→ 題名と本文だけをコピーし、出す前に確かめることは入れない", { screen: "otayori" });
 
   const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
   await editor.getByRole("button", { name: "園内に共有", exact: true }).click();
@@ -133,14 +157,25 @@ export default async function aiOtayoriGenerate({ page, context, run, step, logi
   const shared = editor.getByRole("region", { name: "共有snapshot" });
   await shared.waitFor();
   const sharedTerms = (await shared.getByRole("term").allTextContents()).join("/");
-  expect(sharedTerms === LABELS.join("/"), `共有の確認欄はお便りの項目名で表示するはず: ${sharedTerms}`);
+  expect(sharedTerms === [TITLE, BODY, CHECKS].join("/"), `共有の確認欄はお便りの項目名で、空のまとめを除いて表示するはず: ${sharedTerms}`);
   const sharedText = await shared.textContent();
   expect(sharedText.includes(EDITED) && !INTERNALS.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
   await step("otayori › ボタン「園内に共有」→ 共有した内容を項目ごとに確認", { screen: "otayori" });
-  await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
-  await shared.waitFor({ state: "detached" });
 
-  await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
+  await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
+  await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
+  const copyShared = page.getByRole("button", { name: "お便りをコピー", exact: true });
+  await copyShared.click();
+  await page.getByText("お便りをコピーしました。", { exact: true }).waitFor();
+  const copiedShare = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copiedShare === LETTER_TEXT, `共有からも、保護者へ渡す題名と本文だけがコピーされるはず: ${copiedShare}`);
+  await step("shared-artifact › ボタン「お便りをコピー」→ 出す前に確かめることを入れずにコピー", { screen: "shared-artifact" });
+  await page.getByRole("button", { name: "共有を解除", exact: true }).click();
+  await page.getByRole("button", { name: "解除する", exact: true }).click();
+  await page.getByRole("heading", { name: "共有を解除しました", exact: true }).waitFor();
+
+  await page.getByRole("link", { name: "ホーム", exact: true }).filter({ visible: true }).first().click();
   await page.locator('.ai-app-card--seisaku a[href="/ai/seisaku"]').click();
   await page.getByRole("heading", { name: "製作の材料を入力", exact: true }).waitFor();
   const otherInputs = await page.getByRole("main").getByRole("textbox").evaluateAll((fields) => fields.map((field) => field.value));
@@ -169,7 +204,7 @@ export default async function aiOtayoriGenerate({ page, context, run, step, logi
   await page.getByRole("link", { name: "下書きの編集・共有へ進む", exact: true }).click();
   await editor.getByText(/^下書き 改訂 2・/u).waitFor({ timeout: 60_000 });
   expect(new URL(page.url()).pathname === "/ai/otayori" && currentRunId() === firstRunId, `結果から同じ実行の下書きへ戻るはず: ${page.url()}`);
-  expect(await draftField(BODY).inputValue() === EDITED, `最初の実行の下書きに直した言い方が残るはず: ${await draftField(BODY).inputValue()}`);
+  expect(await draftField(BODY).inputValue() === EDITED, `最初の実行の下書きに直した本文が残るはず: ${await draftField(BODY).inputValue()}`);
   await step("run › リンク「下書きの編集・共有へ進む」→ 直した下書きに戻る", { screen: "otayori" });
   expect(outside.length === 0, `結果を外へ送らないはず: ${outside.join("、")}`);
 }

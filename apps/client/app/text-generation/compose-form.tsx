@@ -23,21 +23,24 @@ import {
   editTextDraft,
   oversizedTextField,
   shownTextInputNames,
+  shownTextInputRows,
   textComposeRequest,
   textComposeRunView,
+  textDraftEdits,
   textDraftValue,
   textInputError,
   textInputIds,
   textInputNames,
-  textInputRows,
   textLeaveDialogCopy,
   textOutputFields,
   textOutputIsSingleLine,
   textOutputLabel,
+  unchosenLabel,
   type TextComposeDefinition,
   type TextComposeInput,
   type TextComposeInputs,
   type TextComposeValues,
+  type TextDraftEdits,
 } from "./compose-definition";
 import type { TextComposeFormProps } from "./compose-page";
 import { textCopyMessage, useDraftCopy, type TextCopyState } from "./draft-copy";
@@ -64,7 +67,7 @@ function InputField({ input, binding, value, disabled, onEdit }: {
         if ("choices" in input) {
           return (
             <select {...control} {...shared} onChange={(event) => onEdit(event.currentTarget.value)}>
-              <option value="">{input.unchosen}</option>
+              <option value="">{unchosenLabel(input)}</option>
               {input.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
             </select>
           );
@@ -79,7 +82,7 @@ function InputField({ input, binding, value, disabled, onEdit }: {
 }
 
 function TextOriginal({ text }: { readonly text: string }) {
-  return text === "" ? <p className="compose-source__note">AIはこの項目を空のままにしました。</p> : <pre>{text}</pre>;
+  return text.trim() === "" ? <p className="compose-source__note">AIはこの項目を空のままにしました。</p> : <pre>{text}</pre>;
 }
 
 function InputRows<Name extends string>({ inputs, inputField, values, disabled, onEdit }: {
@@ -89,7 +92,7 @@ function InputRows<Name extends string>({ inputs, inputField, values, disabled, 
   readonly disabled: boolean;
   readonly onEdit: (name: Name, value: string) => void;
 }) {
-  return textInputRows(inputs, shownTextInputNames(inputs, values)).map((row) => {
+  return shownTextInputRows(inputs, values).map((row) => {
     const fields = row.map((name) => (
       <InputField key={name} input={inputs[name]} binding={inputField(name)} value={values[name]} disabled={disabled} onEdit={(value) => onEdit(name, value)} />
     ));
@@ -183,12 +186,12 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   const submission = useTextDraftSubmission(generation, editor.isOperating);
   const { handoff } = submission;
   const initialDraft = useMemo(
-    () => view.kind === "draft" ? textHandoffSeed(handoff, generation.state, target) : undefined,
-    [generation.state, handoff, target, view.kind],
+    () => view.kind === "draft" ? textHandoffSeed(handoff, generation.state, target, view.draft) : undefined,
+    [generation.state, handoff, target, view],
   );
 
   const savedDraftRunId = target !== null && editor.idle && !editor.unsaved ? generation.runId : null;
-  const heldForRun = handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId;
+  const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
   const inputsDisabled = generation.busy;
   const draftDisabled = generation.busy || submission.pending;
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
@@ -237,20 +240,20 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     }
   }
 
-  function inheritedDraft(): Readonly<TextDraftByFeature[F]> | null {
-    const edited = editor.idleDraft();
-    if (edited !== null) return edited;
+  function editsToInherit(): TextDraftEdits<F> | null {
+    const drafted = editor.idleDraft();
+    if (drafted !== null) return textDraftEdits(featureId, drafted, view.kind === "draft" ? view.draft : blankTextDraft(featureId));
     const kept = submission.latestHandoff();
-    if (kept.kind === "accepted" && generation.state.kind === "ready" && generation.state.target === kept.receipt.target) return kept.value;
-    return generation.runId === null ? manualDraft : null;
+    if (kept.kind === "accepted" && generation.state.kind === "ready" && generation.state.target === kept.receipt.target) return kept.edits;
+    return generation.runId === null && manualDraft !== null ? textDraftEdits(featureId, manualDraft, blankTextDraft(featureId)) : null;
   }
 
   async function generate() {
     if (!canGenerate || submission.latestHandoff().kind === "pending" || (view.kind === "draft" && editor.idleDraft() === null)) return;
     const request = textComposeRequest(definition, values);
     if (request.kind === "rejected") return;
-    const draft = inheritedDraft();
-    const oversizedField = draft === null ? null : oversizedTextField(featureId, definition.outputMaxLength, draft);
+    const edits = editsToInherit();
+    const oversizedField = edits === null ? null : oversizedTextField(featureId, definition.outputMaxLength, edits.draft);
     setOversized(oversizedField);
     if (oversizedField !== null) {
       document.getElementById(`${featureId}-${oversizedField}`)?.focus();
@@ -258,7 +261,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     }
     await submission.send({
       input: request.input,
-      draft,
+      edits,
       onAccepted: (runId) => materials.recordGeneratedFrom(runId, values),
     });
   }

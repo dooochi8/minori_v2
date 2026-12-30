@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { OTAYORI_DAILY, OTAYORI_FIXTURES, OTAYORI_NOTICE } from "../packages/contracts/dist/index.js";
 import { otayoriCompose } from "../apps/client/dist/types/app/otayori-compose/definition.js";
-import { blankTextInputs, shownTextInputNames, textComposeRequest, textComposeRunView, textInputError, textInputRows } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
+import { blankTextInputs, shownTextInputNames, shownTextInputRows, textComposeRequest, textComposeRunView, textInputError, textInputNames } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 
-const { APPS, act, button, byId, editorSaved, findAll, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, act, button, byId, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { GARDEN, json } = await import("./helpers/text-app-server.mjs");
 
 const OTAYORI = APPS["お便り"];
 const EVENT_NAMES = ["date_time", "place", "belongings"];
@@ -46,9 +48,38 @@ test("お便りの画面：日時・場所・持ち物は「行事・事務の�
     assert.deepEqual(shownTextInputNames(inputs, { ...filled, letter_type: letterType }), ["letter_type", "message", "audience", "season"]);
   }
   assert.deepEqual(shownTextInputNames(inputs, filled), ["letter_type", "message", ...EVENT_NAMES, "audience", "season"]);
-  assert.deepEqual(textInputRows(inputs, shownTextInputNames(inputs, filled)), [["letter_type"], ["message"], ["date_time", "place"], ["belongings"], ["audience", "season"]]);
+  assert.deepEqual(shownTextInputRows(inputs, filled), [["letter_type"], ["message"], ["date_time", "place"], ["belongings"], ["audience", "season"]]);
   assert.deepEqual(textComposeRequest(otayoriCompose, filled), { kind: "accepted", input: { letter_type: OTAYORI_NOTICE, message: "遠足", date_time: "10月16日", place: "ひだまり公園", belongings: "水筒" } });
   assert.deepEqual(textComposeRequest(otayoriCompose, { ...filled, letter_type: OTAYORI_DAILY }), { kind: "accepted", input: { letter_type: OTAYORI_DAILY, message: "遠足" } });
+});
+
+test("条件つきの欄を隠しても、残った欄を別の行の隣へ寄せない", () => {
+  const layout = { kind: { choices: ["甲", "乙"] }, topic: {}, left: { shownWhen: { input: "kind", is: "甲" } }, right: { besidePrevious: true } };
+  assert.deepEqual(shownTextInputRows(layout, { kind: "甲", topic: "", left: "", right: "" }), [["kind"], ["topic"], ["left", "right"]]);
+  assert.deepEqual(shownTextInputRows(layout, { kind: "乙", topic: "", left: "", right: "" }), [["kind"], ["topic"], ["right"]]);
+});
+
+const misconfiguredConditions = (inputs) => textInputNames(inputs).filter((name) => {
+  const { shownWhen } = inputs[name];
+  if (shownWhen === undefined) return false;
+  const condition = inputs[shownWhen.input];
+  return condition?.choices?.includes(shownWhen.is) !== true || condition.shownWhen !== undefined;
+});
+
+test("すべての文章の App で、条件つきの欄は、いつも出ている選ぶ欄の実在する候補を条件にする", async () => {
+  const app = new URL("../apps/client/dist/types/app/", import.meta.url);
+  const definitions = (await readdir(app, { recursive: true })).filter((path) => path.endsWith("-compose/definition.js"));
+  assert.ok(definitions.includes("otayori-compose/definition.js"), definitions.join());
+  for (const path of definitions) {
+    for (const [name, definition] of Object.entries(await import(new URL(path, app)))) assert.deepEqual(misconfiguredConditions(definition.inputs), [], `${path}: ${name}`);
+  }
+  const kind = { choices: ["甲"] };
+  for (const [reason, broken] of [
+    ["候補にない値", { kind, detail: { shownWhen: { input: "kind", is: "丙" } } }],
+    ["書く欄が条件", { kind: {}, detail: { shownWhen: { input: "kind", is: "甲" } } }],
+    ["ない欄が条件", { kind, detail: { shownWhen: { input: "kinds", is: "甲" } } }],
+  ]) assert.deepEqual(misconfiguredConditions(broken), ["detail"], reason);
+  assert.deepEqual(misconfiguredConditions({ kind, middle: { ...kind, shownWhen: { input: "kind", is: "甲" } }, detail: { shownWhen: { input: "middle", is: "甲" } } }), ["detail"], "隠れることのある欄が条件");
 });
 
 test("お便りの画面：選ぶ欄は「選んでください」、書く欄は「入力してください」と案内し、隠れた欄の誤りで止めない", () => {
@@ -81,13 +112,13 @@ test("お便りの画面：種類を変えると欄が出入りし、戻すと�
     await type(byId(container, "otayori-place"), "山田花子ちゃんの家の前");
     assert.deepEqual(shownEventIds(), EVENT_IDS);
     await press(button(container, "確認へ進む"));
-    assert.notEqual(byId(container, "otayori-privacy-hints"), undefined, "出ている欄の名前は知らせる");
+    assert.equal(byId(container, "otayori-privacy-hints") === undefined, false, "出ている欄の名前は知らせる");
     await press(button(container, "入力に戻る"));
 
     await type(byId(container, "otayori-letter-type"), OTAYORI_DAILY);
     assert.deepEqual(shownEventIds(), []);
     await press(button(container, "確認へ進む"));
-    assert.equal(byId(container, "otayori-privacy-hints"), undefined, "送らない欄の名前は知らせない");
+    assert.equal(byId(container, "otayori-privacy-hints") === undefined, true, "送らない欄の名前は知らせない");
     await press(button(container, "入力に戻る"));
 
     await type(byId(container, "otayori-letter-type"), OTAYORI_NOTICE);
@@ -108,9 +139,9 @@ test("お便りの画面：確認したあとに種類を変えると、確認�
     await type(byId(container, "otayori-letter-type"), OTAYORI_DAILY);
     await type(byId(container, "otayori-message"), "どろんこで遊んだ");
     await confirm(container);
-    assert.notEqual(byId(container, "otayori-confirmed-title"), undefined);
+    assert.equal(byId(container, "otayori-confirmed-title") === undefined, false);
     await type(byId(container, "otayori-letter-type"), OTAYORI_NOTICE);
-    assert.equal(byId(container, "otayori-confirmed-title"), undefined);
+    assert.equal(byId(container, "otayori-confirmed-title") === undefined, true);
     await submitForm(container);
     assert.deepEqual(sent(server, /ai-runs$/u), []);
   } finally {
@@ -119,7 +150,7 @@ test("お便りの画面：確認したあとに種類を変えると、確認�
 });
 
 test("お便りの画面：まとめが空の結果も下書きにし、原文の欄では空だったことを言葉で示す", async () => {
-  const { container, unmount } = await open({ ...OTAYORI, generated: { ...draft, event_details: "" } });
+  const { container, unmount } = await open({ ...OTAYORI, generated: { ...draft, event_details: " " } });
   try {
     await type(byId(container, "otayori-letter-type"), OTAYORI_DAILY);
     await type(byId(container, "otayori-message"), "どろんこで遊んだ");
@@ -132,3 +163,40 @@ test("お便りの画面：まとめが空の結果も下書きにし、原文�
     unmount();
   }
 });
+
+const eventless = { ...OTAYORI, generated: { ...draft, event_details: "" } };
+
+async function openEventlessDraft(run) {
+  const view = await open(eventless, { search: `?runId=run-9&organizationId=${GARDEN}`, ready: editorSaved });
+  const writes = [];
+  Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { writes.push(text); } } });
+  try {
+    await run(view, writes);
+  } finally {
+    delete globalThis.navigator.clipboard;
+    view.unmount();
+  }
+}
+
+test("お便りの画面：空の「まとめ」をコピーしても、編集欄を止めずに空を写す", () => openEventlessDraft(async ({ container }, writes) => {
+  await press(button(container, "日時・場所・持ち物のまとめをコピー"));
+  assert.deepEqual(writes, [""]);
+  assert.deepEqual(messages(container, "alert"), []);
+  assert.equal(button(container, "保存内容を再読込") === undefined, true);
+}));
+
+test("お便りの画面：保存が競合したら、残した編集に「出す前に確かめること」も出して比べられる", () => openEventlessDraft(async ({ container, server }) => {
+  const id = findAll(editor(container), (node) => node.tagName === "LABEL" && node.textContent === "出す前に確かめること")[0].getAttribute("for");
+  server.intercept = ({ method, path }) => method === "PUT" && path.startsWith("/drafts/") ? json({ error: { code: "CONFLICT" } }, 409) : undefined;
+  const detailsId = findAll(editor(container), (node) => node.tagName === "LABEL" && node.textContent === "日時・場所・持ち物のまとめ")[0].getAttribute("for");
+  await type(byId(container, id), "クラス名を確かめる");
+  await type(byId(container, detailsId), " ");
+  assert.equal(await waitUntil(() => button(container, "保存内容を再読込") !== undefined), true);
+  server.intercept = null;
+  await press(button(container, "保存内容を再読込"));
+  const kept = () => findAll(container, (node) => node.getAttribute("aria-label") === "再読込前の未保存の編集")[0];
+  assert.equal(await waitUntil(() => kept() !== undefined), true, container.textContent.slice(0, 600));
+  const [terms, values] = ["DT", "DD"].map((tag) => findAll(kept(), (node) => node.tagName === tag).map((node) => node.textContent));
+  assert.deepEqual(terms, ["題名", "本文", "日時・場所・持ち物のまとめ", "出す前に確かめること"]);
+  assert.deepEqual(values.slice(2), ["（空）", "クラス名を確かめる"], "消した項目も、消したと分かる形で出す");
+}));

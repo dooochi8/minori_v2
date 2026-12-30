@@ -5,12 +5,12 @@ import { useHandlerState } from "../platform/use-handler-state.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
-import { TextResultBody } from "../text-result/components.js";
+import { TextResultBody, TextResultSections } from "../text-result/components.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { CopyLabel } from "../copy-label.js";
 import { JellyLabel } from "../jelly-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
-import { createTextEditorTarget, editBeforeReloadUnlessIn, editorDiscardsDraft, withEditBeforeReload, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, type TextEditBeforeReload, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+import { createTextEditorTarget, editBeforeReloadUnlessIn, editorDiscardsDraft, withEditBeforeReload, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, textEditorSections, type TextEditBeforeReload, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export { textEditorUnsaved } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
@@ -244,7 +244,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       {Body !== undefined ? <Body text={value.text} disabled={Boolean(failed)} copyButton={copyButton} onText={editText} />
         : isTextFieldFeatureId(featureId) ? <TextFieldsBody featureId={featureId} copyFields={copyFields} text={value.text} disabled={Boolean(failed)} copyButton={copyButton} onField={editField} /> : null}
       {shownEditBeforeReload !== null ? <section className="text-draft-editor__group" aria-label="再読込前の未保存の編集"><p role="alert">再読込前の未保存の編集を残しています。最新の下書きと比べて、反映するか破棄してください。</p>
-        <pre>{textEditorCopy(client.scope.featureId, shownEditBeforeReload.text)}</pre>
+        <TextResultSections sections={textEditorSections(client.scope.featureId, shownEditBeforeReload.text).map((section) => section.value.trim() === "" ? { ...section, value: "（空）" } : section)} />
         <div className="text-draft-editor__actions"><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("apply")}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("discard")}>破棄</button></div></section> : null}
       <p role="status">{busy ? "保存内容を確認しています…" : invalid ? "保存できない内容があるため、まだ保存していません。" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <div className="text-draft-editor__actions">
