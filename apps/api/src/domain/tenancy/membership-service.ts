@@ -100,7 +100,7 @@ type IdentityStatus = "active" | "suspended" | "deleted";
 type OrganizationStatus = IdentityStatus;
 type MembershipStatus = "active" | "left" | "suspended";
 
-interface ValidAuthSnapshot extends AuthSnapshot {
+interface ValidAuthSnapshot extends Omit<AuthSnapshot, "session_updated_at"> {
   readonly user_state_user_id: string;
   readonly user_status: IdentityStatus;
   readonly user_state_version: number;
@@ -415,7 +415,7 @@ function commonMutationPredicate(): string {
       JOIN user ON user.id = session.user_id
       JOIN user_account_states AS user_state ON user_state.user_id = user.id
       WHERE session.id = ? AND session.user_id = ?
-        AND session.expires_at = ? AND session.created_at = ? AND session.updated_at = ?
+        AND session.expires_at = ? AND session.created_at = ?
         AND session.expires_at > ?
         AND session.created_at > ? AND session.updated_at > ?
         AND user.email_verified = 1
@@ -453,7 +453,6 @@ function commonBindings(
     request.actorUserId,
     auth.session_expires_at,
     auth.session_created_at,
-    auth.session_updated_at,
     nowEpochMs,
     nowEpochMs - SESSION_ABSOLUTE_MS,
     nowEpochMs - SESSION_IDLE_MS,
@@ -485,7 +484,7 @@ function sessionGuardStatement(
          JOIN user ON user.id = session.user_id
          JOIN user_account_states AS user_state ON user_state.user_id = user.id
          WHERE session.id = ? AND session.user_id = ?
-           AND session.expires_at = ? AND session.created_at = ? AND session.updated_at = ?
+           AND session.expires_at = ? AND session.created_at = ?
            AND session.expires_at > ?
            AND session.created_at > ? AND session.updated_at > ?
            AND user.email_verified = 1 AND user_state.status = 'active'
@@ -498,7 +497,6 @@ function sessionGuardStatement(
       request.actorUserId,
       auth.session_expires_at,
       auth.session_created_at,
-      auth.session_updated_at,
       nowEpochMs,
       nowEpochMs - SESSION_ABSOLUTE_MS,
       nowEpochMs - SESSION_IDLE_MS,

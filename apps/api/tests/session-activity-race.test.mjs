@@ -1,0 +1,261 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
+import { readAiAuthorizationSnapshot } from "../dist/domain/ai/authorization.js";
+import { createFileLifecycleService } from "../dist/domain/files/lifecycle.js";
+import { createFileStorageService } from "../dist/domain/files/index.js";
+import { changeMembershipRole, exitMembership } from "../dist/domain/tenancy/membership-service.js";
+import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+import { recordSessionActivity } from "../dist/session-state.js";
+import { createTextDocumentsRouter } from "../dist/transport/content/router.js";
+import { createExportRouter } from "../dist/transport/export/router.js";
+import { createRetentionRouter } from "../dist/transport/retention/router.js";
+import { readBoundedBody } from "../dist/transport/request-body.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { withOverrides } from "./helpers/failing-bindings.mjs";
+import { gardenMemberStatements } from "./helpers/garden-member.mjs";
+import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { ownershipLosses } from "./helpers/ownership-losses.mjs";
+import { refusalOf } from "./helpers/refusal.mjs";
+
+const NOW = 1_800_000_000_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const ORIGIN = "http://minori.test";
+const IDEMPOTENCY_KEY = "session-activity-race-0001";
+const iso = (epochMs) => new Date(epochMs).toISOString();
+
+function losses({ garden, owner }) {
+  return Object.entries({
+    ...ownershipLosses(garden),
+    降格: "UPDATE member SET role = 'member' WHERE user_id = ?1",
+  }).map(([name, sql]) => ({
+    name,
+    apply: async (database) => {
+      await database.prepare(sql).bind(owner).run();
+      if (name === "降格") await database.prepare("UPDATE membership_states SET version = version + 1 WHERE user_id = ?1").bind(owner).run();
+    },
+  }));
+}
+
+function beforeBatch(database, at, interruption) {
+  const seen = { batches: 0 };
+  return {
+    seen,
+    database: withOverrides(database, {
+      batch: (original) => async (statements) => {
+        seen.batches += 1;
+        if (seen.batches === at) await interruption();
+        return original.batch(statements);
+      },
+    }),
+  };
+}
+
+function routerCall(createRouter, options) {
+  return async ({ owner, garden }, database, path, { method = "GET", body } = {}) => {
+    const router = createRouter({
+      getVerifiedSession: async () => ({ sessionId: `session-${owner}`, userId: owner }),
+      isTrustedOrigin: () => true,
+      readBody: (request) => readBoundedBody(request, 65_536),
+      now: () => NOW,
+      ...options,
+    });
+    const response = await router.request(new Request(`${ORIGIN}${path}`, {
+      method,
+      headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": IDEMPOTENCY_KEY, "x-minori-organization-id": garden },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }), undefined, { DB: database });
+    if (response.ok) return "done";
+    return (await refusalOf(response)).join(" ");
+  };
+}
+
+const callContent = routerCall(createTextDocumentsRouter);
+const callExport = routerCall(createExportRouter);
+const callRetention = routerCall(createRetentionRouter);
+
+const outcomeOf = (operation) => operation.then(() => "done", (error) => error.code);
+const reasonOf = async (operation) => {
+  const result = await operation;
+  return result.ok ? "done" : result.reason;
+};
+
+const countWhere = (from) => async (database, { garden }) =>
+  (await database.prepare(`SELECT COUNT(*) AS count FROM ${from}`).bind(garden).first()).count;
+
+async function seedResult(database, { garden, owner }) {
+  await database.batch([
+    database.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?1,?2,?3,'mail','run',?1,'fingerprint','succeeded','settled',?4,?5,?5)")
+      .bind(`run-${owner}`, garden, owner, `result-${owner}`, iso(NOW)),
+    database.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)")
+      .bind(`run-${owner}`, garden, owner, `result-${owner}`, JSON.stringify({ subject: "件名", body: "本文" }), iso(NOW + DAY), iso(NOW)),
+  ]);
+}
+
+const fileActor = ({ garden, owner }) => ({ sessionId: `session-${owner}`, actorUserId: owner, organizationId: garden, nowEpochMs: NOW });
+const membershipActor = (scope) => ({ ...fileActor(scope), targetMembershipId: `${scope.garden}-${scope.colleague}`, operationId: `operation-${scope.owner}` });
+
+async function seedReadyFile(database, scope, { bucket }) {
+  const { fileId } = await createFileStorageService({ database, bucket }).initialize({
+    ...fileActor(scope), extension: "png", contentType: "image/png", maxBytes: 1_048_576, uploadExpiresAtMs: NOW + 15 * 60_000,
+  });
+  await database.prepare("UPDATE private_files SET status = 'ready', object_version = 'version-1', object_etag = 'etag-1', size_bytes = 4, sha256 = ?, revision = revision + 1, updated_at_ms = ? WHERE id = ?")
+    .bind("a".repeat(64), NOW, fileId).run();
+  return { fileId };
+}
+
+async function acceptRun({ garden, owner }, database) {
+  const principal = { userId: owner, organizationId: garden };
+  const checked = await readAiAuthorizationSnapshot(database, { ...principal, sessionId: `session-${owner}`, nowEpochMs: NOW });
+  assert.equal(checked.ok, true);
+  return createDurableAiRepository(database).acceptRun({
+    ...principal,
+    featureId: "mail",
+    operation: "form-run:mail",
+    idempotencyKey: IDEMPOTENCY_KEY,
+    payloadFingerprint: "fingerprint",
+    acceptedAt: iso(NOW),
+    providerId: "provider-mail",
+    modelId: "model-mail",
+    inputJson: '{"feature_id":"mail"}',
+    inputRetention: { expiresAt: iso(NOW + DAY), days: 365, decidedAt: iso(NOW) },
+    authorization: checked.snapshot,
+    usage: {
+      userCreditLimit: 5,
+      providerCostJpyMicrosLimit: 1_000,
+      reservation: { period: createJstMonthlyPeriod(2027, 1), userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100 },
+    },
+  });
+}
+
+const SHARED_GUARD = ["ログアウト"];
+
+const OPERATIONS = [
+  {
+    name: "園の共有の一覧",
+    run: (scope, database) => callContent(scope, database, `/organizations/${scope.garden}/shared-artifacts`),
+    refusal: "409 AUTHORIZATION_CHANGED",
+  },
+  {
+    name: "下書きの作成",
+    lossNames: SHARED_GUARD,
+    seed: seedResult,
+    run: (scope, database) => callContent(scope, database, `/artifacts/result-${scope.owner}/drafts`, { method: "POST" }),
+    refusal: "409 AUTHORIZATION_CHANGED",
+    effects: countWhere("drafts WHERE organization_id = ?1"),
+  },
+  {
+    name: "履歴の書き出し",
+    lossNames: SHARED_GUARD,
+    run: (scope, database) => callExport(scope, database, "/exports", { method: "POST", body: { organization_id: scope.garden, scope: "own_history", format: "json" } }),
+    refusal: "409 AUTHORIZATION_CHANGED",
+    effects: countWhere("export_jobs WHERE organization_id = ?1"),
+  },
+  {
+    name: "保持期間の変更",
+    lossNames: SHARED_GUARD,
+    run: (scope, database) => callRetention(scope, database, `/organizations/${scope.garden}/retention-policy`, { method: "PATCH", body: { data_type: "conversation", days: 30 } }),
+    refusal: "409 RETENTION_CHANGED",
+    effects: countWhere("organization_retention_policies WHERE organization_id = ?1"),
+  },
+  {
+    name: "AI の受付",
+    lossNames: SHARED_GUARD,
+    seed: (database, { owner }) => externalAiConsentStatement(database, owner, NOW).run(),
+    run: (scope, database) => outcomeOf(acceptRun(scope, database)),
+    refusal: "AUTHORIZATION_CONFLICT",
+    effects: countWhere("ai_runs WHERE organization_id = ?1"),
+  },
+  {
+    name: "ファイルの削除",
+    seed: seedReadyFile,
+    run: (scope, database, { bucket, seeded }) => outcomeOf(createFileLifecycleService({ database, bucket }).requestDeletion({ ...fileActor(scope), fileId: seeded.fileId })),
+    refusal: "operation_conflict",
+    effects: countWhere("private_files WHERE organization_id = ?1 AND status = 'deleted'"),
+  },
+  {
+    name: "ファイルの削除の取消",
+    seed: async (database, scope, storage) => {
+      const { fileId } = await seedReadyFile(database, scope, storage);
+      const { deletionId, fileRevision } = await createFileLifecycleService({ database, ...storage }).requestDeletion({ ...fileActor(scope), fileId });
+      return { fileId, deletionId, deletionRevision: fileRevision };
+    },
+    run: (scope, database, { bucket, seeded }) => outcomeOf(createFileLifecycleService({ database, bucket }).cancelDeletion({ ...fileActor(scope), ...seeded })),
+    refusal: "operation_conflict",
+    effects: countWhere("private_files WHERE organization_id = ?1 AND status = 'ready'"),
+  },
+  {
+    name: "役割の変更",
+    run: (scope, database) => reasonOf(changeMembershipRole(database, { ...membershipActor(scope), nextRole: "admin" })),
+    refusal: "stale_state",
+    effects: countWhere("membership_events WHERE organization_id = ?1"),
+  },
+  {
+    name: "メンバーを外す操作",
+    run: (scope, database) => reasonOf(exitMembership(database, membershipActor(scope))),
+    refusal: "stale_state",
+    effects: countWhere("membership_events WHERE organization_id = ?1"),
+  },
+];
+
+async function createGardens(t) {
+  const { database, bucket } = await createMigratedLocalStorage(t, "session-activity-race");
+  let gardens = 0;
+  async function openGarden(operation) {
+    gardens += 1;
+    const scope = { garden: `garden-${gardens}`, owner: `owner-${gardens}`, colleague: `colleague-${gardens}` };
+    const people = [[scope.owner, "owner"], [scope.colleague, "member"]];
+    await database.batch([
+      ...people.flatMap(([userId, role]) => [
+        database.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?1, ?1, ?1 || '@example.test', 1, ?2, ?2)").bind(userId, NOW - DAY),
+        ...gardenMemberStatements(database, { organizationId: scope.garden, userId, role, now: NOW - DAY }),
+      ]),
+      database.prepare("INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-' || ?1, ?2, 'token-' || ?1, ?3, ?4, ?1)")
+        .bind(scope.owner, NOW + DAY, NOW - DAY, NOW - HOUR),
+    ]);
+    const seeded = await operation.seed?.(database, scope, { bucket });
+    return { scope, seeded };
+  }
+  async function attempt(operation, at, interrupt) {
+    const { scope, seeded } = await openGarden(operation);
+    const before = await operation.effects?.(database, scope);
+    const raced = beforeBatch(database, at, () => interrupt(scope));
+    const outcome = await operation.run(scope, raced.database, { bucket, seeded });
+    const after = await operation.effects?.(database, scope);
+    return { outcome, changed: before !== after, batches: raced.seen.batches };
+  }
+  return { database, attempt };
+}
+
+const attemptsAt = (at, { lossNames, record, lose, succeeded, refused }) => [
+  { label: `${at}回目の照合の前に操作の記録`, at, interrupt: async (scope) => assert.equal(await record(scope), true), wanted: succeeded },
+  ...lossNames.map((name) => (
+    { label: `${at}回目の照合の前に${name}、続けて操作の記録`, at, interrupt: async (scope) => { await lose(name, scope); await record(scope); }, wanted: refused }
+  )),
+];
+
+test("操作の記録が認可の照合と重なっても通し、権限を失った後の記録では通さない", async (t) => {
+  const { database, attempt } = await createGardens(t);
+  const record = ({ owner }) => recordSessionActivity(database, { id: `session-${owner}`, userId: owner }, NOW + 1);
+  const lose = (name, scope) => losses(scope).find((loss) => loss.name === name).apply(database);
+  const everyLoss = losses({}).map(({ name }) => name);
+
+  for (const operation of OPERATIONS) {
+    await t.test(operation.name, async () => {
+      const succeeded = { outcome: "done", changed: operation.effects !== undefined };
+      const refused = { outcome: operation.refusal, changed: false };
+      const { batches, ...undisturbed } = await attempt(operation, 0, () => {});
+      assert.deepEqual(undisturbed, succeeded);
+      assert.ok(batches >= 1);
+
+      const attempts = Array.from({ length: batches }, (_, index) => attemptsAt(index + 1, { lossNames: operation.lossNames ?? everyLoss, record, lose, succeeded, refused })).flat();
+      const outcomes = await Promise.all(attempts.map(async ({ label, at, interrupt }) => {
+        const { outcome, changed } = await attempt(operation, at, interrupt);
+        return [label, { outcome, changed }];
+      }));
+      assert.deepEqual(Object.fromEntries(outcomes), Object.fromEntries(attempts.map(({ label, wanted }) => [label, wanted])));
+    });
+  }
+});
