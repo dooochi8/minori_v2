@@ -46,7 +46,7 @@ pnpm drive run platform-main-flow --matrix webkit-iphone --run-id <起動中の 
 
 `matrix` は合成モードで起動し、行ごとに `platform-main-flow` を回して、表を `.artifacts/verify-app/<run>/evidence/matrix.md` と標準出力に出し、必ず cleanup する。1行でも失敗したら終了コード 1。行の定義は [scripts/release-matrix.mjs](../scripts/release-matrix.mjs)。WebKit の行は `playwright install --with-deps webkit` 済みの環境が要る。1行の失敗で残りの行を止めず、ブラウザが起動しなかった行も失敗の行として表に残す。失敗した行は trace と動画つきで撮り直す（判定に使わない）。クラウドの作業環境には Chromium しかないので（WebKit の行は「シナリオを始める前に止まった」で失敗になる）、WebKit の行は CI の `Browser matrix (WebKit and Android Chrome)` ジョブで回る（証跡は artifact `browser-matrix-evidence`）。
 
-CI に入れるかは所要時間を測って決めた。2026-12-19 の最初の run で、ジョブ全体は2分17秒（依存とブラウザの導入39秒、build 16秒、matrix 約60秒）。同じ run の Drive scenarios（約6.5〜8分）と並行に動くので、CI 全体の待ち時間は延びない。そのため main への push だけに絞らず、PR の毎回の push と main への push で回し、`CI result` の判定に入れた。
+CI に入れるかは所要時間を測って決めた。2026-12-19 の最初の run で、ジョブ全体は2分17秒（依存とブラウザの導入39秒、build 16秒、matrix 約60秒）。同じ run の Drive scenarios（約6.5〜8分）と並行に動くので、CI 全体の待ち時間は延びない。そのため main への push だけに絞らず、PR の毎回の push と main への push で回し、`CI result` の判定に入れた。 main が PR の CI の結果を使い回したとき（[github.md](github.md#main-での使い回し)）は、main では回らないので、`CI result` のログに出る PR の実行を見る。
 
 2026-12-28 の [run 52312060230](https://github.com/dooochi8/minori_v2/actions/runs/52312060230) では、Ubuntu の apt からの取得が遅く、WebKit の OS パッケージの導入だけでジョブの上限15分に達して止まった。drive と同じく（HIRANO-833）、OS パッケージは Playwright・OS・イメージの版ごとの cache（drive と別の key）から apt なしで入れ、cache がないときだけ apt から取って matrix の前に残す。cache がない初回も apt の遅さで落ちないよう、ジョブの上限を drive と同じ20分にした。
 

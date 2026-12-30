@@ -96,7 +96,7 @@ test("mainの履歴にないPRのcommitを基点にできない", async () => {
 
     assert.deepEqual(await validateEvidenceData(clone, original), []);
     const errors = await validateEvidenceData(clone, { ...original, sourceCommit: branchCommit });
-    assert.deepEqual(errors, [`基点commitがorigin/mainの履歴にありません: ${branchCommit}。squashマージで消えるPRのcommitは基点にできません`]);
+    assert.deepEqual(errors, [`基点commitがorigin/mainの履歴にありません: ${branchCommit}。squashマージで消えるPRのcommitは基点にできません。mainのcommitなのに出るときは git fetch origin main をしてからやり直します`]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

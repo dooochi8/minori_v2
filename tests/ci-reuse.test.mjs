@@ -84,6 +84,10 @@ test("使い回すときは、PR と run と件数を job output に書く", () 
   assert.match(lines[0], /PR #5 の CI（run 9）が同じ親と内容で通っている/u);
 });
 
+test("CI を再実行したら、使い回さない", () => {
+  assert.equal(runMain({ GITHUB_RUN_ATTEMPT: "2" }).output, "");
+});
+
 test("GitHub の情報を読めない・cache が片方でもないときは、全部のジョブを動かす", () => {
   const failed = runMain({}, { api: () => { throw new Error("HTTP 502"); } });
   assert.deepEqual([failed.code, failed.output], [0, ""]);

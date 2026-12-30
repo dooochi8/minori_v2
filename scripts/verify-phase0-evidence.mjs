@@ -109,7 +109,7 @@ export async function validateEvidenceData(repositoryRoot, data) {
   if (!sourceCommitHasValidFormat) errors.push("sourceCommitは40桁commitで指定してください");
   if (isShallow) errors.push(`履歴不足: shallow repositoryでは基点祖先関係を検証できません。${UNSHALLOW_GUIDANCE}`);
   if (sourceCommitHasValidFormat && !sourceCommitExists) errors.push(`履歴不足: 基点commitを取得できません: ${data.sourceCommit}`);
-  if (sourceCommitIsInMain === false) errors.push(`基点commitがorigin/mainの履歴にありません: ${data.sourceCommit}。squashマージで消えるPRのcommitは基点にできません`);
+  if (sourceCommitIsInMain === false) errors.push(`基点commitがorigin/mainの履歴にありません: ${data.sourceCommit}。squashマージで消えるPRのcommitは基点にできません。mainのcommitなのに出るときは git fetch origin main をしてからやり直します`);
   if (!Number.isSafeInteger(data.baselineMaxPrNumber) || data.baselineMaxPrNumber < 1) errors.push("基点PR番号が不正です");
   for (const duplicate of duplicates(actualPairs)) errors.push(`要件/Test IDが重複しています: ${duplicate}`);
   for (const pair of expectedPairs.filter((pair) => !actualPairs.includes(pair))) errors.push(`Phase 0対象が不足しています: ${pair}`);
