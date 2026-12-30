@@ -137,6 +137,33 @@ export async function deleteSession(
     .run();
 }
 
+export async function recordSessionActivity(
+  database: D1Database,
+  sessionId: string,
+  userId: string,
+  nowEpochMs: number,
+): Promise<boolean> {
+  const updated = await database
+    .prepare(
+      `UPDATE session SET updated_at = ?
+       WHERE id = ? AND user_id = ?
+         AND created_at > ? AND updated_at > ? AND expires_at > ?
+         AND EXISTS (
+           SELECT 1 FROM user_account_states
+           WHERE user_id = session.user_id AND status = 'active'
+         )`,
+    )
+    .bind(
+      nowEpochMs,
+      sessionId,
+      userId,
+      nowEpochMs - SESSION_ABSOLUTE_SECONDS * 1_000,
+      nowEpochMs - SESSION_IDLE_SECONDS * 1_000,
+      nowEpochMs,
+    )
+    .run();
+  return updated.meta.changes === 1;
+}
 
 export class SessionUnavailableError extends Error {
   readonly code = "SESSION_UNAVAILABLE";

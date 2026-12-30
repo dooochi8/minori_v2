@@ -233,7 +233,6 @@ function validateAuthorizationSnapshot(snapshot: AiAuthorizationSnapshot): void 
     nowEpochMs: snapshot.nowEpochMs,
     sessionExpiresAt: snapshot.sessionExpiresAt,
     sessionCreatedAt: snapshot.sessionCreatedAt,
-    sessionUpdatedAt: snapshot.sessionUpdatedAt,
     userStateVersion: snapshot.userStateVersion,
     organizationStateVersion: snapshot.organizationStateVersion,
     membershipStateVersion: snapshot.membershipStateVersion,
@@ -250,8 +249,7 @@ function validateAuthorizationSnapshot(snapshot: AiAuthorizationSnapshot): void 
     snapshot.organizationStateVersion < 1 ||
     snapshot.membershipStateVersion < 1 ||
     snapshot.sessionExpiresAt <= snapshot.nowEpochMs ||
-    snapshot.sessionCreatedAt <= snapshot.nowEpochMs - SESSION_ABSOLUTE_MS ||
-    snapshot.sessionUpdatedAt <= snapshot.nowEpochMs - SESSION_IDLE_MS
+    snapshot.sessionCreatedAt <= snapshot.nowEpochMs - SESSION_ABSOLUTE_MS
   ) {
     throw new DurableAiRepositoryError(
       "INVALID_INPUT",
@@ -275,9 +273,9 @@ export function authorizationGuardStatement(
            JOIN user_account_states AS user_state
              ON user_state.user_id = user.id
            JOIN organization_states AS organization_state
-             ON organization_state.organization_id = ?11
+             ON organization_state.organization_id = ?10
            JOIN member
-             ON member.organization_id = ?11
+             ON member.organization_id = ?10
             AND member.user_id = ?3
            JOIN membership_states AS membership_state
              ON membership_state.member_id = member.id
@@ -285,26 +283,25 @@ export function authorizationGuardStatement(
             AND session.user_id = ?3
             AND session.expires_at = ?4
             AND session.created_at = ?5
-            AND session.updated_at = ?6
-            AND session.expires_at > ?7
-            AND session.created_at > ?8
-            AND session.updated_at > ?9
+            AND session.expires_at > ?6
+            AND session.created_at > ?7
+            AND session.updated_at > ?8
             AND user.email_verified = 1
             AND user_state.status = 'active'
-            AND user_state.version = ?10
+            AND user_state.version = ?9
             AND organization_state.status = 'active'
-            AND organization_state.version = ?12
-            AND member.id = ?13
-            AND member.organization_id = ?11
+            AND organization_state.version = ?11
+            AND member.id = ?12
+            AND member.organization_id = ?10
             AND member.user_id = ?3
             AND member.role IN ('owner', 'admin', 'member')
             AND membership_state.organization_id = member.organization_id
             AND membership_state.user_id = member.user_id
             AND membership_state.status = 'active'
-            AND membership_state.version = ?14
+            AND membership_state.version = ?13
             AND (SELECT COUNT(*)
                    FROM member AS duplicate_member
-                  WHERE duplicate_member.organization_id = ?11
+                  WHERE duplicate_member.organization_id = ?10
                     AND duplicate_member.user_id = ?3) = 1
             AND (SELECT COUNT(*)
                    FROM membership_states AS duplicate_state
@@ -317,7 +314,6 @@ export function authorizationGuardStatement(
       snapshot.userId,
       snapshot.sessionExpiresAt,
       snapshot.sessionCreatedAt,
-      snapshot.sessionUpdatedAt,
       snapshot.nowEpochMs,
       snapshot.nowEpochMs - SESSION_ABSOLUTE_MS,
       snapshot.nowEpochMs - SESSION_IDLE_MS,

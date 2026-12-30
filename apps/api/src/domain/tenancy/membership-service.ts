@@ -87,13 +87,16 @@ interface AuthSnapshot {
   readonly email_verified: number;
   readonly session_expires_at: number;
   readonly session_created_at: number;
-  readonly session_updated_at: number;
   readonly user_state_user_id: string | null;
   readonly user_status: string | null;
   readonly user_state_version: number | null;
   readonly organization_state_organization_id: string | null;
   readonly organization_status: string | null;
   readonly organization_state_version: number | null;
+}
+
+interface AuthSnapshotRow extends AuthSnapshot {
+  readonly session_updated_at: number;
 }
 
 type IdentityStatus = "active" | "suspended" | "deleted";
@@ -213,7 +216,7 @@ async function readAuthSnapshot(
        WHERE session.id = ? AND session.user_id = ?`,
     )
     .bind(request.organizationId, request.sessionId, request.actorUserId)
-    .first<AuthSnapshot>();
+    .first<AuthSnapshotRow>();
 
   if (snapshot === null) return { ok: false, reason: "session_inactive" };
   if (snapshot.email_verified !== 1) return { ok: false, reason: "identity_not_verified" };
@@ -415,7 +418,7 @@ function commonMutationPredicate(): string {
       JOIN user ON user.id = session.user_id
       JOIN user_account_states AS user_state ON user_state.user_id = user.id
       WHERE session.id = ? AND session.user_id = ?
-        AND session.expires_at = ? AND session.created_at = ? AND session.updated_at = ?
+        AND session.expires_at = ? AND session.created_at = ?
         AND session.expires_at > ?
         AND session.created_at > ? AND session.updated_at > ?
         AND user.email_verified = 1
@@ -453,7 +456,6 @@ function commonBindings(
     request.actorUserId,
     auth.session_expires_at,
     auth.session_created_at,
-    auth.session_updated_at,
     nowEpochMs,
     nowEpochMs - SESSION_ABSOLUTE_MS,
     nowEpochMs - SESSION_IDLE_MS,
@@ -485,7 +487,7 @@ function sessionGuardStatement(
          JOIN user ON user.id = session.user_id
          JOIN user_account_states AS user_state ON user_state.user_id = user.id
          WHERE session.id = ? AND session.user_id = ?
-           AND session.expires_at = ? AND session.created_at = ? AND session.updated_at = ?
+           AND session.expires_at = ? AND session.created_at = ?
            AND session.expires_at > ?
            AND session.created_at > ? AND session.updated_at > ?
            AND user.email_verified = 1 AND user_state.status = 'active'
@@ -498,7 +500,6 @@ function sessionGuardStatement(
       request.actorUserId,
       auth.session_expires_at,
       auth.session_created_at,
-      auth.session_updated_at,
       nowEpochMs,
       nowEpochMs - SESSION_ABSOLUTE_MS,
       nowEpochMs - SESSION_IDLE_MS,
