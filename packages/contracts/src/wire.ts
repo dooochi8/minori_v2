@@ -6,5 +6,5 @@ export function isApiIdentifier(value: unknown): value is string {
 }
 
 export function isUtcTimestamp(value: unknown): value is string {
-  return typeof value === "string" && UTC_TIMESTAMP.test(value) && new Date(value).toISOString() === value;
+  return typeof value === "string" && UTC_TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
 }

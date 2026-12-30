@@ -8,7 +8,7 @@ import {
   ORGANIZATION_AI_KEY_UNAVAILABLE_CODE,
   ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
   ORGANIZATION_COST_STOPPED_CODE,
-  ORGANIZATION_COST_STOPPED_MESSAGE,
+  organizationCostStoppedMessage,
   type AiRunFeatureId,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
@@ -592,7 +592,7 @@ export function createAiAcceptanceRouter(
           );
         }
         if (error.code === "ORGANIZATION_COST_STOPPED") {
-          return response(context, errorBody(ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_COST_STOPPED_MESSAGE), 429);
+          return response(context, errorBody(ORGANIZATION_COST_STOPPED_CODE, organizationCostStoppedMessage(parsedBody.featureId)), 429);
         }
         if (error.code === "INVALID_INPUT") {
           return response(

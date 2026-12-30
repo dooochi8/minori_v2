@@ -1,5 +1,6 @@
 import {
   COST_STOPPED_FEATURE_IDS,
+  COST_STOPPED_IMAGE_FEATURE_IDS,
   DEFAULT_COST_LINES,
   isCostStoppedFeatureId,
   isRecord,
@@ -70,20 +71,24 @@ export async function readMonthlyCost(database: D1Database, { organizationId, pe
   return cost;
 }
 
+function imageReservations(reservations: CostStoppedReservations): readonly number[] {
+  return COST_STOPPED_IMAGE_FEATURE_IDS.map((featureId) => reservations[featureId]).filter((reservedJpyMicros) => reservedJpyMicros !== undefined);
+}
+
 export function costAttention({ lines, totalJpyMicros }: OrganizationMonthlyCost, reservations: CostStoppedReservations): OrganizationCostAttention {
   const stopJpyMicros = lines.stop_jpy * JPY_MICROS_PER_YEN;
   const stoppedFeatureIds = COST_STOPPED_FEATURE_IDS.filter((featureId) => {
     const reservedJpyMicros = reservations[featureId];
     return reservedJpyMicros !== undefined && totalJpyMicros + reservedJpyMicros > stopJpyMicros;
   });
-  const stopLineBelowOneImage = Object.values(reservations).some((reservedJpyMicros) => reservedJpyMicros > stopJpyMicros);
+  const stopLineBelowOneImage = imageReservations(reservations).some((reservedJpyMicros) => reservedJpyMicros > stopJpyMicros);
   const stopped = stoppedFeatureIds.length > 0 || totalJpyMicros >= stopJpyMicros;
   const warned = totalJpyMicros >= lines.warning_jpy * JPY_MICROS_PER_YEN;
   return { reached: stopped ? "stop" : warned ? "warning" : null, stoppedFeatureIds, stopLineBelowOneImage };
 }
 
 export function imageReservationJpy(reservations: CostStoppedReservations): number | null {
-  const reservedJpyMicros = Object.values(reservations);
+  const reservedJpyMicros = imageReservations(reservations);
   return reservedJpyMicros.length === 0 ? null : Math.ceil(Math.max(...reservedJpyMicros) / JPY_MICROS_PER_YEN);
 }
 

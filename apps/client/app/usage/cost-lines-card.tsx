@@ -1,11 +1,12 @@
-import { CORE6_FEATURES, isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
+import { isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 
+import { OPENABLE_APPS } from "../app-shell-model";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { ROLE_LABELS } from "../role-labels";
 import { changeCostLines, costLinesFailureNeedsReload, enteredCostLines, faultyCostLinesField, monthlyCostJpyMicros, yenToMicros, type CostLinesField } from "./cost-lines";
-import { COST_LINE_RANGE_LABEL, COST_LINES_ESTIMATE, COST_LINES_FAILURE_MESSAGES, COST_LINES_ID, COST_REACHED_NOTES, STOP_LINE_BELOW_ONE_IMAGE_NOTE, type CostLinesFailure } from "./cost-lines-copy";
+import { COST_LINE_RANGE_LABEL, COST_LINES_ESTIMATE, COST_LINES_FAILURE_MESSAGES, COST_LINES_ID, COST_REACHED_NOTES, STOP_LINE_BELOW_ONE_IMAGE_NOTE, costStoppedNote, type CostLinesFailure } from "./cost-lines-copy";
 import { formatUsageYen } from "./model";
 
 type Step =
@@ -15,7 +16,7 @@ type Step =
 type Editing = Extract<Step, { kind: "editing" }>;
 
 const UNTOUCHED: Step = { kind: "idle", outcome: "untouched" };
-const STOPPED_NAMES = CORE6_FEATURES.filter((feature) => isCostStoppedFeatureId(feature.id)).map((feature) => feature.name).join("と");
+const STOPPED_NAMES = OPENABLE_APPS.filter(({ id }) => isCostStoppedFeatureId(id)).map(({ name }) => name).join("と");
 
 function refused(step: Editing, reason: CostLinesFailure, field: CostLinesField | null): Editing {
   return { ...step, sending: false, failure: { message: COST_LINES_FAILURE_MESSAGES[reason], field } };
@@ -119,7 +120,7 @@ export function CostLinesCard({ usage, canChange, refreshing, onReload, onSessio
         <div><dt>止める額</dt><dd>{formatUsageYen(yenToMicros(lines.stop_jpy))}</dd></div>
       </dl>
       {note === null ? null : <p className="cost-lines__reached" role="status"><strong>{note.title}</strong>{note.body}</p>}
-      <p className="usage-note">止める額に達すると、{STOPPED_NAMES}は翌月1日（日本時間）まで作れません。文章のAppは止まりませんが、利用額には含みます。</p>
+      <p className="usage-note">{costStoppedNote(STOPPED_NAMES)}</p>
       {step.kind === "idle" ? <CostLinesOutcome outcome={step.outcome} /> : null}
       {canChange ? null : <p className="usage-note">額を変えられるのは{ROLE_LABELS.owner}だけです。</p>}
       {canChange && step.kind === "idle" ? <button className="secondary-button cost-lines__open" type="button" disabled={refreshing} onClick={open}>額を変える</button> : null}
