@@ -18,7 +18,7 @@ const { default: Home } = await import("../apps/client/dist/types/app/routes/hom
 const { default: Invitation } = await import("../apps/client/dist/types/app/routes/invitation.js");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { SESSION_EXPIRED_MESSAGE } = await import("../apps/client/dist/types/app/app-shell-model.js");
-const { getSharedOfflineDraftLifecycle, OFFLINE_CLEANUP_ERROR_MESSAGE } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
+const { createOfflineDraftLifecycle, getSharedOfflineDraftLifecycle, OFFLINE_CLEANUP_ERROR_MESSAGE } = await import("../apps/client/dist/types/app/offline-lifecycle.js");
 
 const SIGN_OUT_FAILED_MESSAGE = "ログアウトできませんでした。接続を確認して再度お試しください。";
 const CONSENT_RECORD = {
@@ -135,7 +135,7 @@ for (const [waiting, gate] of Object.entries(GATES)) {
     let onDevice = null;
     const view = await openGate(gate, {
       onSignOut: async () => {
-        assert.equal((await getSharedOfflineDraftLifecycle().activate(nextUserId)).ok, true);
+        assert.equal((await createOfflineDraftLifecycle().activate(nextUserId)).ok, true);
         onDevice = await leaveDraftOnDevice(t, nextUserId);
       },
     });

@@ -53,6 +53,16 @@ export function useSession() {
   const controllerRef = useRef<AbortController | null>(null);
   const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
   const currentUserIdRef = useRef<string | null>(atMount.userId);
+  const lastActivationRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  const activateUser = useCallback((userId: string, ticket: OfflineDraftLifecycleTicket) => {
+    const activation = lifecycleRef.current.activate(userId, ticket).then((result) => {
+      if (cleanupSucceeded(result)) currentUserIdRef.current = userId;
+      return result;
+    });
+    lastActivationRef.current = activation;
+    return activation;
+  }, []);
 
   const showSignedOut = useCallback(() => {
     currentUserIdRef.current = null;
@@ -86,6 +96,8 @@ export function useSession() {
       if (presentCleanup(captured) || !ticketSucceeded(captured)) return false;
       ticket = captured.ticket;
     }
+    await lastActivationRef.current;
+    if (!attemptGuardRef.current.isCurrent(attempt)) return false;
     const cleanup = await lifecycleRef.current.clearForLogout(
       currentUserIdRef.current ?? undefined,
       ticket,
@@ -111,18 +123,9 @@ export function useSession() {
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
       if (SIGNED_IN_ANSWERS.has(nextState.kind)) departureMessageRef.current = null;
       if (nextState.kind === "authenticated") {
-        const previousUserId = currentUserIdRef.current;
-        currentUserIdRef.current = nextState.session.user.id;
-        const activation = await lifecycleRef.current.activate(
-          nextState.session.user.id,
-          captured.ticket,
-        );
+        const activation = await activateUser(nextState.session.user.id, captured.ticket);
         if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
-        if (!cleanupSucceeded(activation)) {
-          currentUserIdRef.current = previousUserId;
-          presentCleanup(activation);
-          return;
-        }
+        if (presentCleanup(activation) || !cleanupSucceeded(activation)) return;
         activityTrackerRef.current = getSharedSessionActivityTracker(
           nextState.session.user.id,
           scheduleAfter,
@@ -147,7 +150,7 @@ export function useSession() {
         });
       }
     });
-  }, [applySignedOut, presentCleanup, setState]);
+  }, [activateUser, applySignedOut, presentCleanup, setState]);
 
   const refresh = useCallback(() => {
     if (departureMessageRef.current !== null && RECHECK_REFUSED_SCREENS.has(shownKindRef.current)) {
