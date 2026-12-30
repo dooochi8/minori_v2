@@ -184,6 +184,17 @@ for (const [order, leave] of Object.entries(EXPIRY_ORDERS)) {
   });
 }
 
+test("操作の記録が401なら、期限切れの文を出してログアウトする", async () => {
+  const { controls, unmount } = await signedInProbe();
+  respondWith(401, {});
+  let recorded = null;
+  await act(async () => { recorded = await controls.recordActivity(); });
+  assert.equal(recorded, "signed_out");
+  await waitUntil(() => controls.state.kind === "signed_out");
+  assert.deepEqual(controls.state, { kind: "signed_out", message: SESSION_EXPIRED_MESSAGE });
+  await unmount();
+});
+
 test("期限切れに気づいたら、ほかの読み込みが確かめ直しても期限切れの文を残す", async () => {
   const { controls, unmount } = await signedInProbe();
   await act(async () => {

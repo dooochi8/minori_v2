@@ -27,7 +27,7 @@ import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { webStorage } from "./platform/web-storage.js";
 import { apiFetch } from "./platform/api-fetch.js";
 
-const DEPARTING_SCREENS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "restoring", "signed_out"]);
+const RECHECK_REFUSED_SCREENS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "restoring", "signed_out"]);
 const SIGNED_IN_ANSWERS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "consent_required", "deletion_pending"]);
 
 function sessionAtMount() {
@@ -145,7 +145,7 @@ export function useSession() {
   }, [applySignedOut, presentCleanup, setState]);
 
   const refresh = useCallback(() => {
-    if (departureMessageRef.current !== null && DEPARTING_SCREENS.has(shownKindRef.current)) {
+    if (departureMessageRef.current !== null && RECHECK_REFUSED_SCREENS.has(shownKindRef.current)) {
       if (shownKindRef.current === "authenticated") setState({ kind: "restoring" });
       return;
     }

@@ -42,7 +42,7 @@ const consentRecords = (userId) => ["terms", "privacy"].map((kind) => ({
   consent_version: CURRENT_CONSENT_VERSIONS[kind], recorded_at: "2026-12-16T00:00:00.000Z", withdrawn_at: null,
 }));
 
-async function openSettings(name, latePath, { session = unauthorized, onSignOut } = {}) {
+async function openSettings(name, latePath, { session = unauthorized, onSignOut, signOutAnswer = () => respondJson(200, { status: "signed_out" }) } = {}) {
   const userId = `sign-out-${name}`;
   const late = Promise.withResolvers();
   const acknowledged = Promise.withResolvers();
@@ -56,7 +56,7 @@ async function openSettings(name, latePath, { session = unauthorized, onSignOut 
           server.signedOut = true;
           await onSignOut?.();
           await acknowledged.promise;
-          return respondJson(200, { status: "signed_out" });
+          return signOutAnswer();
         }
         if (pathname === latePath) {
           await late.promise;
@@ -78,16 +78,21 @@ async function signOut(view) {
   assert.equal(await waitUntil(() => view.server.signedOut), true, "ログアウトの要求を送っていない");
 }
 
-function assertLeft(view, message) {
-  assert.ok(view.server.answeredLate > 0, "遅れた401を返していない");
+function assertShown(view, message) {
   assert.deepEqual(byRole(view.container, "status"), [message], view.container.textContent.slice(0, 200));
   assert.deepEqual(byRole(view.container, "alert"), []);
 }
 
+function assertLeft(view, message) {
+  assert.ok(view.server.answeredLate > 0, "遅れた401を返していない");
+  assertShown(view, message);
+}
+
 const ORDERS = {
-  "ログアウトの応答より先に": async ({ late, acknowledged }) => {
+  "ログアウトの応答より先に": async ({ late, acknowledged, server }) => {
     late.resolve();
     await settle();
+    assert.ok(server.answeredLate > 0, "ログアウトの応答より先に401を返していない");
     acknowledged.resolve();
   },
   "ログアウトの応答と同時に": async ({ late, acknowledged }) => {
@@ -113,6 +118,23 @@ for (const latePath of LATE_READS) {
     }
   }
 }
+
+test("ログアウトしていないのに同意の読み込みが401なら、期限切れの文を出してログアウトする", async () => {
+  const view = await openSettings("consents-expired", "/api/v1/consents");
+  view.late.resolve();
+  await settle();
+  assertLeft(view, SESSION_EXPIRED_MESSAGE);
+  view.unmount();
+});
+
+test("ログアウトの応答そのものが401なら、期限切れの文を出してログアウトする", async () => {
+  const view = await openSettings("sign-out-expired", null, { signOutAnswer: unauthorized });
+  await signOut(view);
+  view.acknowledged.resolve();
+  await settle();
+  assertShown(view, SESSION_EXPIRED_MESSAGE);
+  view.unmount();
+});
 
 const LATE_ACTIONS = {
   "同意の撤回": {

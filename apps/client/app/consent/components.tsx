@@ -3,7 +3,8 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import {
   getSharedOfflineDraftLifecycle,
-  type OfflineDraftLifecycleTicket,
+  type MarkSessionExpired,
+  type MarkSignedOut,
 } from "../offline-lifecycle";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
@@ -18,8 +19,6 @@ import {
 import { PhraseText } from "../phrase-text";
 import { BrandLink } from "../brand-mark";
 import "./styles.css";
-
-type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 
 export function ConsentDocumentLinks() {
   return (
@@ -133,7 +132,7 @@ export function ConsentSettingsCard({
 }: {
   userId: string;
   onSignedOut: MarkSignedOut;
-  onSessionExpired: (ticket?: OfflineDraftLifecycleTicket) => void;
+  onSessionExpired: MarkSessionExpired;
 }) {
   const [state, setState] = useState<SettingsState>({ kind: "loading" });
   const [withdraw, setWithdraw] = useState<WithdrawState>({ kind: "idle" });

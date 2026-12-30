@@ -1,7 +1,7 @@
 import { ACCOUNT_DELETION_GRACE_DAYS, LAST_OWNER_DELETION_MESSAGE, type DeletionRequest } from "@minori/contracts";
 import { useState, type ReactNode } from "react";
 
-import { getSharedOfflineDraftLifecycle, type OfflineDraftLifecycleTicket } from "../offline-lifecycle";
+import { getSharedOfflineDraftLifecycle, type MarkSessionExpired, type MarkSignedOut } from "../offline-lifecycle";
 import { PhraseText } from "../phrase-text";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
@@ -14,8 +14,6 @@ import {
 } from "./model";
 import { BrandLink } from "../brand-mark";
 import "./styles.css";
-
-type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 
 const REJECTION_MESSAGE = {
   reauthentication_required: "安全のため、ログインしてから時間がたっていると削除できません。いったんログアウトし、ログインし直してから、もう一度削除してください。",
@@ -35,7 +33,7 @@ export function AccountDeletionCard({
 }: {
   userId: string;
   onSignedOut: MarkSignedOut;
-  onSessionExpired: (ticket?: OfflineDraftLifecycleTicket) => void;
+  onSessionExpired: MarkSessionExpired;
   signOut: ReactNode;
 }) {
   const [state, setState] = useState<RequestState>({ kind: "idle" });
