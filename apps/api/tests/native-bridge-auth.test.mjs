@@ -13,6 +13,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
+import { issuedBearerSession } from "../dist/native-client.js";
 import { applyAllMigrations } from "./helpers/migrations.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
 
@@ -237,4 +238,13 @@ test("every bridged operation answers the native client with a status, content t
     assert.equal(credentialKey(JSON.parse(text)), undefined, `${label} の本文に資格情報の名前のキーがある`);
     assertNoToken(text, token, label);
   }
+});
+
+test("the issued bearer session is the part before the signature, and malformed tokens have none", () => {
+  assert.equal(issuedBearerSession("session-id.c2lnbmF0dXJl"), "session-id");
+  assert.equal(issuedBearerSession("session-id%2Ec2ln"), "session-id");
+  assert.equal(issuedBearerSession("session-id"), "session-id");
+  assert.equal(issuedBearerSession(null), null);
+  assert.equal(issuedBearerSession(".c2lnbmF0dXJl"), null);
+  assert.equal(issuedBearerSession("%E0%A4%A"), null);
 });
