@@ -80,7 +80,7 @@ node scripts/cloudflare-dev.mjs bundle-check
 2. `pnpm --filter @minori/api exec wrangler d1 list`と`pnpm --filter @minori/api exec wrangler r2 bucket list`で候補名の既存resourceを確認する。
 3. Cloudflare Dashboardでaccount subdomainと同名Workerの有無を確認する。
 4. resourceが存在しなければ、対象account・作成名・費用条件を確認してからD1/R2を作成する。R2で支払情報登録を求められたら本人判断まで停止する。R2なしで進む場合も現在のconfigはFILES必須なので、そのまま検査を迂回せず別途構成変更を行う。
-5. 作業ツリーのconfigで`account_id`と`database_id`を実値へ、developmentの`AUTH_TRUSTED_ORIGIN`を固定URLへ置換し、R2候補名を取得結果と照合する。この3行はコミットしない（リポジトリは`REPLACE_WITH_...`と`http://localhost:5173`のまま。`tests/cloudflare-dev.test.mjs`などの試験がこの値を前提にしており、置換中は2026-12-09時点で4件が失敗する）。deploy後は`git checkout -- apps/api/wrangler.dev.jsonc`で戻し、`git diff`が空であることを確かめてからコミットする。
+5. 作業ツリーのconfigで`account_id`と`database_id`を実値へ、developmentの`AUTH_TRUSTED_ORIGIN`を固定URLへ置換し、R2候補名を取得結果と照合する。この3行はコミットしない（リポジトリは`REPLACE_WITH_...`と`http://localhost:5173`のまま。`tests/cloudflare-dev.test.mjs`などの試験がこの値を前提にしており、置換中は2026-12-09時点で4件が失敗する）。deploy後は`git checkout -- :/apps/api/wrangler.dev.jsonc`で戻し、`git diff`が空であることを確かめてからコミットする。
 6. 下の「必須Secret登録」を実施する。既存の`AUTH_SECRET`は勝手に上書きしない。Workerが存在しない場合のdraft作成も外部変更として対象を確認する。
 7. 下の「remote D1 migration」を実施し、履歴・triggerを再取得して照合する。SQLファイルの一部だけを直接適用しない。
 8. `pnpm --filter @minori/client build:web`後に`node scripts/cloudflare-dev.mjs preflight`、続けて`node scripts/cloudflare-dev.mjs dry-run`を実行する。両方ともSecretとremote D1履歴を読み取り確認する。

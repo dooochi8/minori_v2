@@ -4,7 +4,9 @@ import test from "node:test";
 
 import { deploymentContracts } from "../../../scripts/cloudflare-dev.mjs";
 import worker from "../dist/index.js";
-import { failingQueries, withOverrides } from "./helpers/failing-bindings.mjs";
+import { TEXT_FEATURES, createWorkerFixture, featureConfig, runsPath } from "./helpers/ai-worker-fixture.mjs";
+import { captureLogs } from "./helpers/captured-logs.mjs";
+import { failingQueries, unreachableBucket, unreachableDatabase } from "./helpers/failing-bindings.mjs";
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { createWorkersLogs } from "./helpers/workers-logs.mjs";
@@ -17,13 +19,7 @@ const HOUR = 60 * MINUTE;
 const START = Date.UTC(2026, 11, 30, 3);
 const MISSING_PATH = "/api/health-missing";
 const COMPARISONS = { ">=": (value, limit) => value >= limit, "<": (value, limit) => value < limit };
-const SYNTHETIC_MAIL = {
-  AI_PUBLISHED_FEATURES: "mail",
-  AI_FEATURE_CONFIG: JSON.stringify({ mail: {
-    providerId: "synthetic", modelId: "synthetic-text", userCreditUnit: "generation_credit",
-    reservedUserCredits: 2, reservedProviderCostJpyMicros: 100, userCreditLimit: 100, providerCostJpyMicrosLimit: 100_000,
-  } }),
-};
+const SYNTHETIC_MAIL = { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig() }) };
 
 function row(id, heading) {
   const section = guide.slice(guide.indexOf(`\n## ${heading}`));
@@ -32,12 +28,18 @@ function row(id, heading) {
   return line;
 }
 
+function readFrom(id, heading, pattern, name) {
+  const found = pattern.exec(row(id, heading));
+  assert.ok(found, `「${heading}」の ${id} の行から${name}を読めない（この試験の読み取り ${pattern} に合う形で書く）`);
+  return found.slice(1);
+}
+
 function monitor(id) {
-  const [, minutes, hours] = /\| (?:(\d+)分|(\d+)時間) \|/u.exec(row(id, "知らせる条件")) ?? [];
+  const [minutes, hours] = readFrom(id, "知らせる条件", /\| (?:(\d+)分|(\d+)時間) \|/u, "範囲");
   const rangeMs = minutes === undefined ? Number(hours) * HOUR : Number(minutes) * MINUTE;
-  const [, comparison, limit] = /`(>=|<) (\d+)` \|$/u.exec(row(id, "知らせる条件")) ?? [];
+  const [comparison, limit] = readFrom(id, "知らせる条件", /`(>=|<) (\d+)` \|$/u, "知らせる値");
   const [, sql] = new RegExp(`\\n### ${id} [^\\n]*\\n\\n\`\`\`sql\\n([^\`]+)\\n\`\`\``, "u").exec(guide) ?? [];
-  assert.ok(comparison && sql, `${id} の値か SQL を読めない`);
+  assert.ok(sql, `「### ${id} …」の見出しの下に SQL が無い`);
   assert.ok(!sql.trimEnd().endsWith(";"), "Cloudflare の custom SQL は末尾の ; を受け付けない");
   const [, amount, unit] = /INTERVAL '(\d+)' (MINUTE|HOUR)/u.exec(sql) ?? [];
   assert.equal(Number(amount) * (unit === "HOUR" ? HOUR : MINUTE), rangeMs, `${id} の表の範囲と SQL の範囲が違う`);
@@ -46,28 +48,17 @@ function monitor(id) {
 
 const monitors = { failed: monitor("MON-2"), stopped: monitor("MON-3"), serverErrors: monitor("MON-4"), ai: monitor("MON-5"), aiStart: monitor("MON-7") };
 
-async function linesDuring(t, run) {
-  const lines = [];
-  const restore = ["info", "warn", "error"].map((level) => t.mock.method(console, level, (line) => lines.push(JSON.parse(line))));
-  await run();
-  for (const mocked of restore) mocked.mock.restore();
-  return lines;
-}
-
 async function scheduledLines(t, env, scheduledTime = START) {
+  const lines = captureLogs(t);
   const pending = [];
-  return linesDuring(t, async () => {
-    worker.scheduled({ scheduledTime, cron: "0 * * * *", noRetry: () => {} }, { APP_ENV: "development", ...env }, { waitUntil: (promise) => pending.push(promise) });
-    await Promise.allSettled(pending);
-  });
+  worker.scheduled({ scheduledTime, cron: "0 * * * *", noRetry: () => {} }, { APP_ENV: "development", ...env }, { waitUntil: (promise) => pending.push(promise) });
+  await Promise.allSettled(pending);
+  return lines.map(({ entry }) => entry);
 }
 
-async function request(t, path, env) {
-  let response;
-  await linesDuring(t, async () => {
-    response = await withSetTimeoutHeld(t, () => worker.fetch(new Request(`${ORIGIN}${path}`), { APP_ENV: "development", ...env }, { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }));
-  });
-  return response;
+function request(t, path, env) {
+  captureLogs(t);
+  return withSetTimeoutHeld(t, () => worker.fetch(new Request(`${ORIGIN}${path}`), { APP_ENV: "development", ...env }, { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }));
 }
 
 function writeAll(logs, timestamp, lines, scriptName = WORKER) {
@@ -109,20 +100,19 @@ test("どの Monitor も、本番の Worker の行だけを、範囲の間だけ
 });
 
 test("MON-1：探す語は、D1 と R2 に届くときの /api/health にだけあり、失敗したときと試しの URL には無い", async (t) => {
-  const [, keyword] = /応答に `([^`]+)` が無い/u.exec(row("MON-1", "知らせる条件")) ?? [];
-  const [, trialPath] = /監視の URL を `([^`]+)`/u.exec(row("MON-1", "試す（開発環境）")) ?? [];
+  const [keyword] = readFrom("MON-1", "知らせる条件", /応答に `([^`]+)` が無い/u, "探す語");
+  const [trialPath] = readFrom("MON-1", "試す（開発環境）", /監視の URL を `([^`]+)`/u, "試しの URL");
   const { database, bucket } = await createMigratedLocalStorage(t, "monitoring-health");
-  const unreachable = { DB: withOverrides(database, { prepare: () => () => { throw new Error("D1_ERROR"); } }), FILES: withOverrides(bucket, { head: () => async () => { throw new Error("R2"); } }) };
   const text = async (path, env) => (await request(t, path, env)).text();
   assert.ok((await text("/api/health", { DB: database, FILES: bucket })).includes(keyword));
   assert.ok((await text("/api/health", { DB: database, FILES: bucket, MAINTENANCE_MODE: "on" })).includes(keyword), "メンテナンス中は鳴らさない");
-  assert.ok(!(await text("/api/health", { DB: unreachable.DB, FILES: bucket })).includes(keyword));
-  assert.ok(!(await text("/api/health", { DB: database, FILES: unreachable.FILES })).includes(keyword));
+  assert.ok(!(await text("/api/health", { DB: unreachableDatabase(database), FILES: bucket })).includes(keyword));
+  assert.ok(!(await text("/api/health", { DB: database, FILES: unreachableBucket(bucket) })).includes(keyword));
   assert.ok(!(await text(trialPath, { DB: database, FILES: bucket })).includes(keyword));
 });
 
 test("MON-2：成功した回では鳴らず、手順のとおり形の違う鍵を入れた回で鳴る。失敗が毎時続く間は鳴り止まず、直って2時間で止む", async (t) => {
-  const [, value, secret] = /`printf (\S+) \\\| W secret put (\S+)`/u.exec(row("MON-2", "試す（開発環境）")) ?? [];
+  const [value, secret] = readFrom("MON-2", "試す（開発環境）", /`printf (\S+) \\\| W secret put (\S+)`/u, "入れる鍵");
   const { database, bucket } = await createMigratedLocalStorage(t, "monitoring-scheduled");
   const logs = createWorkersLogs(t);
   const env = { DB: database, FILES: bucket };
@@ -163,7 +153,7 @@ test("MON-2：scheduled_run の行を出す前に打ち切られた回でも鳴�
 });
 
 test("MON-3：1回抜けただけでは鳴らず、3時間起動しなければ鳴る。メンテナンス中の回も動いた回に数え、手順の試しの SQL は必ず鳴る", async (t) => {
-  const [, from, to] = /`(\w+)` を `(\w+)` に変える/u.exec(row("MON-3", "試す（開発環境）")) ?? [];
+  const [from, to] = readFrom("MON-3", "試す（開発環境）", /`(\w+)` を `(\w+)` に変える/u, "SQL の変え方");
   const logs = createWorkersLogs(t);
   const [skipped] = await scheduledLines(t, { MAINTENANCE_MODE: "on" });
   assert.equal(skipped.outcome, "skipped");
@@ -176,27 +166,27 @@ test("MON-3：1回抜けただけでは鳴らず、3時間起動しなければ�
 });
 
 test("MON-4：手順のとおりアプリを止めて呼ぶと鳴り、4xx と、死活確認だけの失敗では鳴らない", async (t) => {
-  const trial = row("MON-4", "試す（開発環境）");
-  const calls = /for i in ([\d ]+);/u.exec(trial)?.[1].trim().split(" ") ?? [];
-  const [, path] = /"\$URL([^"]+)"/u.exec(trial) ?? [];
+  const [times] = readFrom("MON-4", "試す（開発環境）", /for i in ([\d ]+);/u, "呼ぶ回数");
+  const [path] = readFrom("MON-4", "試す（開発環境）", /"\$URL([^"]+)"/u, "呼ぶ URL");
   const { database, bucket } = await createMigratedLocalStorage(t, "monitoring-server-errors");
   const env = { DB: database, FILES: bucket };
   const quiet = createWorkersLogs(t);
   for (let index = 0; index < 20; index += 1) quiet.write(WORKER, START, invocation(await request(t, MISSING_PATH, env)));
-  const [, checkMinutes] = /\| (\d+)分ごと \|/u.exec(row("MON-1", "知らせる条件")) ?? [];
+  const [checkMinutes] = readFrom("MON-1", "知らせる条件", /\| (\d+)分ごと \|/u, "間隔");
   const { rangeMs } = monitors.serverErrors;
   const checks = rangeMs / (Number(checkMinutes) * MINUTE) + 1;
   for (let index = 0; index < checks; index += 1) quiet.write(WORKER, START + index * Number(checkMinutes) * MINUTE, invocation(await request(t, "/api/health", {})));
   assert.equal(quiet.value(monitors.serverErrors.sql, WORKER, START + rangeMs), 4);
   assert.equal(monitors.serverErrors.alerts(quiet, START + rangeMs), false);
   const logs = createWorkersLogs(t);
-  for (const _ of calls) logs.write(WORKER, START, invocation(await request(t, path, { ...env, MAINTENANCE_MODE: "on" })));
+  for (const _ of times.split(" ")) logs.write(WORKER, START, invocation(await request(t, path, { ...env, MAINTENANCE_MODE: "on" })));
   assert.equal(monitors.serverErrors.alerts(logs, START + MINUTE), true);
   assert.equal(monitors.serverErrors.alerts(logs, START + 16 * MINUTE), false);
 });
 
-test("MON-4：応答の status が残らずに打ち切られた要求も数え、利用者が閉じただけの要求は数えない", (t) => {
+test("MON-4：応答の status が残らずに打ち切られた要求も数え、利用者が閉じただけの要求と定期処理の失敗は数えない", (t) => {
   const logs = createWorkersLogs(t);
+  logs.write(WORKER, START, killedInvocation("scheduled", "exception"));
   for (let index = 0; index < 20; index += 1) logs.write(WORKER, START, killedInvocation("fetch", "canceled"));
   assert.equal(logs.value(monitors.serverErrors.sql, WORKER, START), 0);
   for (const outcome of ["exception", "exceededCpu", "exceededMemory"]) logs.write(WORKER, START, killedInvocation("fetch", outcome));
@@ -214,4 +204,21 @@ test("MON-5：実際の ai_dispatch の行を数え、失敗・結果不明・�
   assert.equal(monitors.ai.alerts(logs, START + MINUTE), false);
   writeAll(logs, START + MINUTE, [withCounts({ unknown: 1 })]);
   assert.equal(monitors.ai.alerts(logs, START + 2 * MINUTE), true);
+});
+
+test("MON-7：受付の直後の実行が D1 の失敗で落ちたときの行を数え、5件で鳴る", async (t) => {
+  const fixture = await createWorkerFixture(t, SYNTHETIC_MAIL);
+  const cookie = await fixture.addOwner("monitoring@example.test");
+  const failing = failingQueries(fixture.database, (query) => query.includes("FROM ai_dispatch_outbox AS o INNER JOIN ai_runs"), () => new Error("D1_ERROR"));
+  const captured = captureLogs(t);
+  const accepted = await fixture.call(runsPath, { cookie, key: "monitoring-ai-start-0001", body: { feature_id: "mail", input: TEXT_FEATURES.mail.input, file_ids: [] } }, { ...fixture.env, DB: failing });
+  assert.equal(accepted.status, 202, "受付は成功し、応答の status では気付けない");
+  await fixture.settle();
+  const lines = captured.map(({ entry }) => entry);
+  const logs = createWorkersLogs(t);
+  for (let index = 0; index < 4; index += 1) writeAll(logs, START, lines);
+  assert.equal(logs.value(monitors.aiStart.sql, WORKER, START), 4);
+  assert.equal(monitors.aiStart.alerts(logs, START), false);
+  writeAll(logs, START, lines);
+  assert.equal(monitors.aiStart.alerts(logs, START), true);
 });

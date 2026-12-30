@@ -716,7 +716,7 @@ test("本番の設定に、開発環境だけの試しの部品（Durable Object
   }
 });
 
-test("設定の仮の値のまま外部の環境へ wrangler を実行させる手順は、同じ文書に戻し方まで書く", async () => {
+test("設定の仮の値のまま外部の環境へ wrangler を実行させる手順は、どの場所で打っても効く戻し方を同じ文書に書く", async () => {
   const docs = new URL("../docs/", import.meta.url);
   const names = (await readdir(docs, { recursive: true })).filter((name) => name.endsWith(".md"));
   const remoteCommand = /^(?!.*--local).*--config wrangler\.(?:dev|production)\.jsonc/mu;
@@ -726,10 +726,10 @@ test("設定の仮の値のまま外部の環境へ wrangler を実行させる�
     const text = await readFile(new URL(name, docs), "utf8");
     if (!remoteCommand.test(text)) continue;
     checked += 1;
-    if (!text.includes("git checkout -- apps/api/wrangler.")) missing.push(name);
+    if (!text.includes("git checkout -- :/apps/api/wrangler.") || text.includes("git checkout -- apps/")) missing.push(name);
   }
   assert.ok(checked > 0);
-  assert.deepEqual(missing, [], "account_id と database_id を実値に置き換える手順と、git checkout で戻す手順を書いてください");
+  assert.deepEqual(missing, [], "実値に置き換えた設定を戻す git checkout -- :/apps/api/wrangler.<環境>.jsonc を書いてください（:/ が無いと apps/api で打ったとき失敗し、実値が残ります）");
 });
 
 test("release docs name every production resource and required Secret", async () => {

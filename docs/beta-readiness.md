@@ -282,7 +282,7 @@
 
 ### BR-78
 
-1. `git checkout -- apps/api/wrangler.production.jsonc` で置換を戻し、`git status --porcelain` が空であることを見る。
+1. `git checkout -- :/apps/api/wrangler.production.jsonc` で置換を戻し、`git status --porcelain` が空であることを見る。
 2. [リリースとロールバック](release.md)「本番の作成と初回 deploy」手順10どおり、BR-71 の手順1の HEAD に `git tag -a web-prod-YYYYMMDD-N -m "Web deploy（Cloudflare の version-id: <id>、記録: HIRANO-731）" <HEAD>` を打ち、`git push origin <タグ名>` で push する。
 3. タグ名を HIRANO-731 に書く。
 

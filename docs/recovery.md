@@ -60,7 +60,7 @@ D1 を T へ戻すと、T のあとに起きた取り消しも消える。その
 
 ## 手順
 
-演習でも事故でも同じ順に進める。Wrangler は `apps/api` で `WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler <サブコマンド> --config wrangler.dev.jsonc --env development` の形で呼ぶ（`pnpm --filter @minori/api exec` 経由だと終わらないことがあった。[Cloudflare開発環境](cloudflare-development.md)の deploy 手順5と同じく、作業ツリーで `account_id` と `database_id` を実値に置換し、終わったら `git checkout -- apps/api/wrangler.dev.jsonc` で戻す）。以下ではこの呼び方を `W` と書き、`--config`・`--env` を省く。作業用のファイルはリポジトリの外のディレクトリ（以下 `$D`）に置き、終わったら消す。時刻は `Z` か `+09:00` を付けた ISO 8601 で渡す（付けないとスクリプトが拒否する）。
+演習でも事故でも同じ順に進める。Wrangler は `apps/api` で `WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler <サブコマンド> --config wrangler.dev.jsonc --env development` の形で呼ぶ（`pnpm --filter @minori/api exec` 経由だと終わらないことがあった。[Cloudflare開発環境](cloudflare-development.md)の deploy 手順5と同じく、作業ツリーで `account_id` と `database_id` を実値に置換し、終わったら `git checkout -- :/apps/api/wrangler.dev.jsonc` で戻す）。以下ではこの呼び方を `W` と書き、`--config`・`--env` を省く。作業用のファイルはリポジトリの外のディレクトリ（以下 `$D`）に置き、終わったら消す。時刻は `Z` か `+09:00` を付けた ISO 8601 で渡す（付けないとスクリプトが拒否する）。
 
 1. **受け付ける**：事故の報告を受けたら、下の「連絡」の重大障害として初動を始め、開始時刻を記録する。
 2. **I と T を決める**：ログ・監査ログ・報告から I を決める。T は I の直前で、いまから7日以内にする。`W d1 time-travel info <db> --timestamp <T>` で T の bookmark が取れることを確かめる。
