@@ -184,6 +184,8 @@ iOS の本番 Build（TestFlight・App Store に上げる Release 構成）は�
 | 開発と分かれていること | 本番で登録した利用者が開発 D1 に無く、開発の利用者で本番にログインできない |
 | Secret とログ | `secret list` が名前と型だけを返す。`wrangler tail --config wrangler.production.jsonc --env production` で受入の間のログに、メール本文・確認リンクのトークン・Secret が出ない |
 
+受入のあと、[本番の障害に気付く](monitoring.md)の「設定する」で本番の知らせを入れる（BR-55）。
+
 ### 実施記録
 
 まだない。実施したら日時（JST）・HEAD のコミット・version-id の有無・各受入の結果を書き、ID や Secret の値は書かない。

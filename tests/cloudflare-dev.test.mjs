@@ -55,6 +55,28 @@ test("development email delivery accepts only unavailable or resend", async () =
   }
 });
 
+test("障害の知らせが数えるログを、止める・間引く・環境ごとに上書きする設定と、毎時でない定期処理を開発・本番とも拒む", async () => {
+  const breakages = [
+    [/ログは/u, (config) => { config.observability.enabled = false; }],
+    [/ログは/u, (config) => { config.observability.head_sampling_rate = 0.5; }],
+    [/ログは/u, (config) => { delete config.observability.head_sampling_rate; }],
+    [/ログは/u, (config) => { config.observability.logs = { enabled: false }; }],
+    [/ログは/u, (_, environment) => { environment.observability = { enabled: false }; }],
+    [/定期処理は毎時/u, (_, environment) => { environment.triggers.crons = []; }],
+    [/定期処理は毎時/u, (_, environment) => { environment.triggers.crons = ["0 0 * * *"]; }],
+    [/定期処理は毎時/u, (_, environment) => { delete environment.triggers; }],
+  ];
+  for (const contract of [developmentContract, productionContract]) {
+    const base = await loadDeploymentConfig(contract.configPath);
+    assert.doesNotThrow(() => validateDeploymentConfig(base, contract));
+    for (const [message, breakConfig] of breakages) {
+      const config = structuredClone(base);
+      breakConfig(config, config.env[contract.environment]);
+      assert.throws(() => validateDeploymentConfig(config, contract), message, `${contract.environment}: ${breakConfig}`);
+    }
+  }
+});
+
 test("iOS の版の下限は未設定か「1.2 (30)」の形だけを開発・本番の設定に通す", async () => {
   for (const contract of [developmentContract, productionContract]) {
     const base = await loadDeploymentConfig(contract.configPath);
