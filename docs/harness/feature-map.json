@@ -1053,6 +1053,87 @@
       }
     },
     {
+      "id": "otayori",
+      "path": "/ai/otayori",
+      "availability": "always",
+      "module": "apps/client/app/routes/otayori.tsx",
+      "title": "お便り | minori",
+      "description": "保護者へのお便りの材料入力と下書き編集",
+      "features": [
+        "otayori"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/otayori-compose/definition.ts"
+      ],
+      "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-result-disclaimer.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-field.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
+        "apps/client/app/copy-label.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
+        "apps/client/app/generation-done-mark.tsx",
+        "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
+        "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
+        "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-form.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
+        "apps/client/app/text-generation/request-rejection.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "お便りの材料を入力",
+          "お便りの生成",
+          "お便りを編集"
+        ],
+        "buttons": [
+          "お便りを再生成",
+          "お便りを生成"
+        ],
+        "labels": [
+          "宛先",
+          "月や季節",
+          "持ち物",
+          "種類",
+          "場所",
+          "伝えたいこと",
+          "日時"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "id": "image-prep",
       "path": "/image-prep",
       "availability": "always",
@@ -1556,6 +1637,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -1592,6 +1674,7 @@
         "mail",
         "nurie",
         "ops",
+        "otayori",
         "seisaku",
         "settings",
         "youroku"
@@ -1626,6 +1709,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -1699,6 +1783,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -1747,6 +1832,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "register",
         "run",
         "runs",
@@ -1794,6 +1880,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -1828,6 +1915,7 @@
         "not-found",
         "nurie",
         "ops",
+        "otayori",
         "register",
         "run",
         "runs",
@@ -1861,6 +1949,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "register",
         "run",
         "runs",
@@ -1883,6 +1972,7 @@
       "usedBy": [
         "kotoba",
         "mail",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -1902,6 +1992,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -1921,6 +2012,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -1940,6 +2032,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -1963,6 +2056,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -1993,6 +2087,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "register",
         "run",
         "runs",
@@ -2027,6 +2122,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "settings",
         "youroku"
@@ -2051,6 +2147,7 @@
         "geki",
         "kotoba",
         "mail",
+        "otayori",
         "seisaku",
         "shared",
         "shared-artifact",
@@ -2137,6 +2234,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "runs",
         "seisaku",
         "shared",
@@ -2167,6 +2265,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2186,6 +2285,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2205,6 +2305,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2224,6 +2325,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2243,6 +2345,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2354,6 +2457,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -2379,6 +2483,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -2403,6 +2508,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "shared-form",
         "youroku"
@@ -2423,6 +2529,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2448,6 +2555,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -2479,6 +2587,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "register",
         "run",
         "runs",
@@ -2518,6 +2627,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -2543,6 +2653,7 @@
         "mail",
         "members",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -2576,6 +2687,7 @@
         "not-found",
         "nurie",
         "ops",
+        "otayori",
         "register",
         "run",
         "runs",
@@ -2623,6 +2735,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -2673,6 +2786,7 @@
         "geki",
         "kotoba",
         "mail",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2722,6 +2836,7 @@
       "usedBy": [
         "geki",
         "kotoba",
+        "otayori",
         "seisaku"
       ],
       "ui": {
@@ -2748,6 +2863,7 @@
       "module": "apps/client/app/text-generation/compose-form.tsx",
       "usedBy": [
         "kotoba",
+        "otayori",
         "seisaku"
       ],
       "ui": {
@@ -2765,6 +2881,7 @@
       "usedBy": [
         "geki",
         "kotoba",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2784,6 +2901,7 @@
         "geki",
         "kotoba",
         "mail",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2805,6 +2923,7 @@
         "geki",
         "kotoba",
         "mail",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2822,6 +2941,7 @@
         "geki",
         "kotoba",
         "mail",
+        "otayori",
         "seisaku",
         "youroku"
       ],
@@ -2841,6 +2961,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "otayori",
         "run",
         "runs",
         "seisaku",
@@ -2947,7 +3068,7 @@
       "route": "/ai/otayori",
       "uiType": "form",
       "runnable": false,
-      "screen": null
+      "screen": "otayori"
     },
     {
       "featureId": "denwa",
@@ -3011,6 +3132,7 @@
         "youroku",
         "geki",
         "kotoba",
+        "otayori",
         "shared-form",
         "image-prep"
       ]
@@ -3100,7 +3222,6 @@
   ],
   "findings": [
     "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない",
-    "Feature Manifest の otayori（/ai/otayori）に対応する画面がない",
     "Feature Manifest の denwa（/ai/denwa）に対応する画面がない",
     "Feature Manifest の hiyari（/ai/hiyari）に対応する画面がない",
     "Feature Manifest の asobi（/ai/asobi）に対応する画面がない",

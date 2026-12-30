@@ -6,17 +6,27 @@ import type { TextField } from "../shared-form/persistent-editor-model.js";
 import type { TextRunState } from "./hooks.js";
 import { textRunView, type TextRunCopy, type TextRunView } from "./run-view.js";
 
-export interface TextComposeInput {
+interface TextComposeInputBase<Name extends string> {
   readonly label: string;
   readonly hint?: string;
-  readonly placeholder: string;
   readonly required: boolean;
-  readonly multiline: boolean;
-  readonly maxLength: number;
   readonly besidePrevious?: true;
+  readonly shownWhen?: { readonly input: Name; readonly is: string };
 }
 
-export type TextComposeInputs<Name extends string> = Readonly<Record<Name, TextComposeInput>>;
+export interface TextComposeWrittenInput<Name extends string = string> extends TextComposeInputBase<Name> {
+  readonly placeholder: string;
+  readonly multiline: boolean;
+  readonly maxLength: number;
+}
+
+export interface TextComposeChoiceInput<Name extends string = string> extends TextComposeInputBase<Name> {
+  readonly choices: readonly string[];
+  readonly unchosen: string;
+}
+
+export type TextComposeInput<Name extends string = string> = TextComposeWrittenInput<Name> | TextComposeChoiceInput<Name>;
+export type TextComposeInputs<Name extends string> = Readonly<Record<Name, TextComposeInput<Name>>>;
 export type TextComposeValues<Name extends string> = Readonly<Record<Name, string>>;
 type NoOutputNames<F extends TextFieldFeatureId> = { readonly [Field in TextField<F>]?: undefined };
 
@@ -60,8 +70,15 @@ export function textInputNames<Name extends string>(inputs: TextComposeInputs<Na
   return [first, ...rest];
 }
 
-export function textInputRows<Name extends string>(inputs: TextComposeInputs<Name>): readonly (readonly Name[])[] {
-  return textInputNames(inputs).reduce<readonly (readonly Name[])[]>((rows, name) => {
+export function shownTextInputNames<Name extends string>(inputs: TextComposeInputs<Name>, values: TextComposeValues<Name>): readonly Name[] {
+  return textInputNames(inputs).filter((name) => {
+    const { shownWhen } = inputs[name];
+    return shownWhen === undefined || values[shownWhen.input] === shownWhen.is;
+  });
+}
+
+export function textInputRows<Name extends string>(inputs: TextComposeInputs<Name>, names: readonly Name[] = textInputNames(inputs)): readonly (readonly Name[])[] {
+  return names.reduce<readonly (readonly Name[])[]>((rows, name) => {
     const previous = rows.at(-1);
     return inputs[name].besidePrevious && previous !== undefined ? [...rows.slice(0, -1), [...previous, name]] : [...rows, [name]];
   }, []);
@@ -82,6 +99,18 @@ export function blankTextInputs<Name extends string>(inputs: TextComposeInputs<N
   return textPerInput(inputs, () => "");
 }
 
+export function shownTextValues<Name extends string>(inputs: TextComposeInputs<Name>, values: TextComposeValues<Name>): TextComposeValues<Name> {
+  const shown = shownTextInputNames(inputs, values);
+  return textPerInput(inputs, (name) => shown.includes(name) ? values[name] : "");
+}
+
+export function textComposeRequest<F extends TextFieldFeatureId, InputField extends string>(
+  { inputs, toRequest }: TextComposeDefinition<F, InputField>,
+  values: TextComposeValues<ComposeScreenField<InputField>>,
+): TextComposeRequest<InputField> {
+  return toRequest(shownTextValues<ComposeScreenField<InputField>>(inputs, values));
+}
+
 export function textInputIds<Name extends string>(featureId: TextFieldFeatureId, inputs: TextComposeInputs<Name>): Readonly<Record<Name, string>> {
   return textPerInput(inputs, (name) => `${featureId}-${name.replaceAll("_", "-")}`);
 }
@@ -90,13 +119,13 @@ export function textInputError<F extends TextFieldFeatureId, InputField extends 
   definition: TextComposeDefinition<F, InputField>,
   values: TextComposeValues<ComposeScreenField<InputField>>,
 ): ComposeCheckError<InputField> | null {
-  const request = definition.toRequest(values);
+  const request = textComposeRequest(definition, values);
   if (request.kind === "accepted") return null;
   const inputs: TextComposeInputs<ComposeScreenField<InputField>> = definition.inputs;
   const rejected = textInputNames(inputs).find((name) => name === request.field);
   if (rejected === undefined) return { field: request.field, message: "入力内容を確認してください。" };
-  const { label, maxLength } = inputs[rejected];
-  return { field: request.field, message: textFieldMessage(label, values[rejected], maxLength) };
+  const input = inputs[rejected];
+  return { field: request.field, message: "choices" in input ? `${input.label}を選んでください。` : textFieldMessage(input.label, values[rejected], input.maxLength) };
 }
 
 export function textOutputFields<F extends TextFieldFeatureId>(featureId: F): readonly TextField<F>[] {

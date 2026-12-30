@@ -1,17 +1,18 @@
 import { parseGekiOutput, type GekiDraft } from "./geki.js";
 import { KOTOBA_OUTPUT_FIELDS, type KotobaDraft } from "./kotoba.js";
 import type { MailReplyDraft } from "./mail-reply.js";
+import { OTAYORI_OUTPUT_FIELDS, type OtayoriDraft } from "./otayori.js";
 import type { SeisakuDraft } from "./seisaku.js";
 import { parseTextDraftJson } from "./text-json.js";
 import type { YourokuDraft } from "./youroku.js";
 
 export { TEXT_CONTENT_MAX_BYTES, parseTextDraftJson } from "./text-json.js";
 
-export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku", "kotoba"] as const;
+export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku", "kotoba", "otayori"] as const;
 export type TextFieldFeatureId = (typeof TEXT_FIELD_FEATURE_IDS)[number];
 export const TEXT_FEATURE_IDS = [...TEXT_FIELD_FEATURE_IDS, "geki"] as const;
 export type TextFeatureId = (typeof TEXT_FEATURE_IDS)[number];
-export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; geki: GekiDraft }
+export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; geki: GekiDraft }
 export type TextDraft = TextDraftByFeature[TextFeatureId];
 export const TEXT_HTTP_MAX_BYTES = 512 * 1024;
 export const DRAFT_VERSIONS_MAX_BYTES = TEXT_HTTP_MAX_BYTES * 20;
@@ -20,6 +21,7 @@ export const TEXT_FIELDS = {
   seisaku: ["title", "materials", "preparation", "steps", "duration", "aim", "safety_notes", "how_to_play", "arrangement"],
   youroku: ["draft", "cautions", "revision_candidates"],
   kotoba: KOTOBA_OUTPUT_FIELDS,
+  otayori: OTAYORI_OUTPUT_FIELDS,
 } as const;
 type FieldLabels<F extends TextFieldFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
 
@@ -43,6 +45,7 @@ export const TEXT_FIELD_LABELS: { readonly [F in TextFieldFeatureId]: FieldLabel
     inviting_phrase: "楽しく誘う言い方",
     points: "声をかけるときのポイント",
   },
+  otayori: { title: "題名", body: "本文", event_details: "日時・場所・持ち物のまとめ", checks: "出す前に確かめること" },
 };
 
 export const TEXT_SINGLE_LINE_INPUT_FIELDS: { readonly [F in TextFieldFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] } = {
@@ -50,6 +53,7 @@ export const TEXT_SINGLE_LINE_INPUT_FIELDS: { readonly [F in TextFieldFeatureId]
   seisaku: ["title", "duration"],
   youroku: [],
   kotoba: [],
+  otayori: ["title"],
 };
 
 export function isTextFeatureId(value: unknown): value is TextFeatureId {
@@ -91,6 +95,7 @@ const TEXT_DRAFT_DECODERS: TextDraftDecoders = {
   seisaku: (text) => decodeTextFieldDraft("seisaku", text),
   youroku: (text) => decodeTextFieldDraft("youroku", text),
   kotoba: (text) => decodeTextFieldDraft("kotoba", text),
+  otayori: (text) => decodeTextFieldDraft("otayori", text),
   geki: decodeGekiDraft,
 };
 export function decodeTextDraft<F extends TextFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {

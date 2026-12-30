@@ -22,6 +22,8 @@ import {
   blankTextInputs,
   editTextDraft,
   oversizedTextField,
+  shownTextInputNames,
+  textComposeRequest,
   textComposeRunView,
   textDraftValue,
   textInputError,
@@ -55,20 +57,29 @@ function InputField({ input, binding, value, disabled, onEdit }: {
   readonly disabled: boolean;
   readonly onEdit: (value: string) => void;
 }) {
-  const shared = {
-    value,
-    disabled,
-    placeholder: input.placeholder,
-    required: input.required,
-    spellCheck: "false",
-  } as const;
+  const shared = { value, disabled, required: input.required } as const;
   return (
     <ComposeField {...binding} label={input.label} requirement={input.required ? "必須" : "任意"} hint={input.hint}>
-      {(control) => (input.multiline
-        ? <textarea {...control} {...shared} onChange={(event) => onEdit(event.currentTarget.value)} />
-        : <input {...control} {...shared} type="text" onChange={(event) => onEdit(event.currentTarget.value)} />)}
+      {(control) => {
+        if ("choices" in input) {
+          return (
+            <select {...control} {...shared} onChange={(event) => onEdit(event.currentTarget.value)}>
+              <option value="">{input.unchosen}</option>
+              {input.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+            </select>
+          );
+        }
+        const written = { ...shared, placeholder: input.placeholder, spellCheck: "false" } as const;
+        return input.multiline
+          ? <textarea {...control} {...written} onChange={(event) => onEdit(event.currentTarget.value)} />
+          : <input {...control} {...written} type="text" onChange={(event) => onEdit(event.currentTarget.value)} />;
+      }}
     </ComposeField>
   );
+}
+
+function TextOriginal({ text }: { readonly text: string }) {
+  return text === "" ? <p className="compose-source__note">AIはこの項目を空のままにしました。</p> : <pre>{text}</pre>;
 }
 
 function InputRows<Name extends string>({ inputs, inputField, values, disabled, onEdit }: {
@@ -78,7 +89,7 @@ function InputRows<Name extends string>({ inputs, inputField, values, disabled, 
   readonly disabled: boolean;
   readonly onEdit: (name: Name, value: string) => void;
 }) {
-  return textInputRows(inputs).map((row) => {
+  return textInputRows(inputs, shownTextInputNames(inputs, values)).map((row) => {
     const fields = row.map((name) => (
       <InputField key={name} input={inputs[name]} binding={inputField(name)} value={values[name]} disabled={disabled} onEdit={(value) => onEdit(name, value)} />
     ));
@@ -236,7 +247,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
 
   async function generate() {
     if (!canGenerate || submission.latestHandoff().kind === "pending" || (view.kind === "draft" && editor.idleDraft() === null)) return;
-    const request = definition.toRequest(values);
+    const request = textComposeRequest(definition, values);
     if (request.kind === "rejected") return;
     const draft = inheritedDraft();
     const oversizedField = draft === null ? null : oversizedTextField(featureId, definition.outputMaxLength, draft);
@@ -298,7 +309,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           <ComposePrivacyCheck
             screen={featureId}
             notice={{ text: copy.privacyNotice, whenHintsFound: "keep" }}
-            inputs={textInputNames(inputs).map((name) => values[name])}
+            inputs={shownTextInputNames(inputs, values).map((name) => values[name])}
             onConfirm={() => advanceCheck({ type: "confirm" })}
             titleRef={privacyTitleRef}
             onBack={backToInput}
@@ -340,7 +351,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
                   {outputs.map((field) => (
                     <div key={field}>
                       <h3>{textOutputLabel(featureId, field)}</h3>
-                      <pre>{textDraftValue<F>(generated, field)}</pre>
+                      <TextOriginal text={textDraftValue<F>(generated, field)} />
                     </div>
                   ))}
                 </details>

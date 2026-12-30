@@ -5,6 +5,7 @@ import {
   IMAGE_GENERATION_USD_PRICING,
   KOTOBA_FIXTURES,
   MAIL_REPLY_FIXTURES,
+  OTAYORI_FIXTURES,
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
   imageGenerationMaxUsageLines,
@@ -67,6 +68,7 @@ const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<
   youroku: textWorkerFeature("youroku", YOUROKU_FIXTURES[0].draft),
   geki: textWorkerFeature("geki", GEKI_FIXTURES[0].draft),
   kotoba: textWorkerFeature("kotoba", KOTOBA_FIXTURES[0].draft),
+  otayori: textWorkerFeature("otayori", OTAYORI_FIXTURES[0].draft),
 };
 
 export const WORKER_FEATURES = {

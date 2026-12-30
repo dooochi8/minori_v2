@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEISAKU_FIXTURES, SEISAKU_TEXT_MAX_LENGTH } from "../packages/contracts/dist/index.js";
 import { seisakuCompose } from "../apps/client/dist/types/app/seisaku-compose/definition.js";
-import { blankTextDraft, editTextDraft, oversizedTextField, textComposeRunView, textInputError, textInputNames, textInputRows } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
+import { blankTextDraft, blankTextInputs, editTextDraft, oversizedTextField, textComposeRunView, textInputError, textInputNames, textInputRows } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 import { reconcileTextDraftHandoff, reduceTextDraftHandoff, textHandoffPlansPush, textHandoffSeed } from "../apps/client/dist/types/app/text-generation/draft-handoff.js";
 import { textRunAccessDenied } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { textRunNavigationDiscardsInput } from "../apps/client/dist/types/app/text-generation/navigation.js";
@@ -263,5 +263,5 @@ test("入力の並びは書いた順で、前の項目の隣に置く指定が�
 });
 
 test("項目を名指ししない入力の誤りは、どの欄のものとも言わずに案内する", () => {
-  assert.deepEqual(textInputError({ ...seisakuCompose, toRequest: () => ({ kind: "rejected", field: "request" }) }, {}), { field: "request", message: "入力内容を確認してください。" });
+  assert.deepEqual(textInputError({ ...seisakuCompose, toRequest: () => ({ kind: "rejected", field: "request" }) }, blankTextInputs(seisakuCompose.inputs)), { field: "request", message: "入力内容を確認してください。" });
 });

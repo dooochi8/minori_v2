@@ -99,7 +99,7 @@ export function kotobaInputToWire({ situation, age }: KotobaInput): KotobaInputW
 }
 
 export function parseKotobaOutput(value: string): TextFieldsOutputParse<KotobaOutputField> {
-  return parseTextFieldsOutput(value, KOTOBA_OUTPUT_FIELDS, KOTOBA_TEXT_MAX_LENGTH);
+  return parseTextFieldsOutput(value, KOTOBA_OUTPUT_FIELDS, { maxLength: KOTOBA_TEXT_MAX_LENGTH });
 }
 
 export function renderKotobaPrompt({ situation, age }: KotobaInput): string {
