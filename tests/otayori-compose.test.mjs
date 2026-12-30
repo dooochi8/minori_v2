@@ -8,6 +8,7 @@ import { blankTextInputs, shownTextInputNames, shownTextInputRows, textComposeRe
 
 const { APPS, act, button, byId, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { GARDEN, json } = await import("./helpers/text-app-server.mjs");
+const { keptEdit } = await import("./helpers/draft-editor-screen.mjs");
 
 const OTAYORI = APPS["お便り"];
 const EVENT_NAMES = ["date_time", "place", "belongings"];
@@ -194,9 +195,8 @@ test("お便りの画面：保存が競合したら、残した編集に「出�
   assert.equal(await waitUntil(() => button(container, "保存内容を再読込") !== undefined), true);
   server.intercept = null;
   await press(button(container, "保存内容を再読込"));
-  const kept = () => findAll(container, (node) => node.getAttribute("aria-label") === "再読込前の未保存の編集")[0];
-  assert.equal(await waitUntil(() => kept() !== undefined), true, container.textContent.slice(0, 600));
-  const [terms, values] = ["DT", "DD"].map((tag) => findAll(kept(), (node) => node.tagName === tag).map((node) => node.textContent));
+  assert.equal(await waitUntil(() => keptEdit(container) !== undefined), true, container.textContent.slice(0, 600));
+  const [terms, values] = ["DT", "DD"].map((tag) => findAll(keptEdit(container), (node) => node.tagName === tag).map((node) => node.textContent));
   assert.deepEqual(terms, ["題名", "本文", "日時・場所・持ち物のまとめ", "出す前に確かめること"]);
   assert.deepEqual(values.slice(2), ["（空）", "クラス名を確かめる"], "消した項目も、消したと分かる形で出す");
 }));

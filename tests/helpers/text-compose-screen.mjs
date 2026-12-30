@@ -104,10 +104,14 @@ export async function open(app, { search = "", gardens, pendingKey, prepare, rea
   return { ...view, unmount, server, storedValues };
 }
 
-export async function confirmInputs({ container }, app) {
+export async function passInputCheck({ container }, app) {
   for (const [id, value] of Object.entries(app.inputs)) await type(byId(container, id), value);
   await press(button(container, "確認へ進む"));
   await press(button(container, "確認して続ける"));
+}
+
+export async function confirmInputs({ container }, app) {
+  await passInputCheck({ container }, app);
   assert.ok(byId(container, `${app.featureId}-confirmed-title`), "確認済みの段が出る");
 }
 

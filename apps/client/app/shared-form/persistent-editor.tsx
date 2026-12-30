@@ -11,7 +11,7 @@ import { CopyLabel } from "../copy-label.js";
 import { JellyLabel } from "../jelly-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, editBeforeReloadUnlessIn, editorDiscardsDraft, withEditBeforeReload, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, textEditorSections, type TextEditBeforeReload, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
-export { idleTextEditor, textEditorUnsaved } from "./persistent-editor-model.js";
+export { replaceableTextEditor, textEditorOperating, textEditorUnsaved } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
 export function useTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string | null): TextEditorTarget<F> | null {

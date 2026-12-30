@@ -6,7 +6,7 @@ import { BrowserRouter, useSearchParams } from "react-router";
 import { MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, mailInputToWire, seisakuInputToWire, yourokuInputToWire, isTextFeatureId, decodeTextDraft, TEXT_FIELDS, type TextDraft, type TextFeatureId } from "@minori/contracts";
 import { restoreSession } from "../../app/app-shell-model";
 import { useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../../app/text-generation/hooks";
-import { PersistentTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState, type TextEditorSeed } from "../../app/shared-form/persistent-editor";
+import { PersistentTextEditor, replaceableTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextEditorState, type TextEditorSeed } from "../../app/shared-form/persistent-editor";
 import "../../app/shared-form/styles.css";
 
 function manualTemplate(featureId: TextFeatureId): string {
@@ -45,11 +45,11 @@ function Fixture() {
   const target = useTextEditorTarget(generation.client, editableArtifact);
   const liveTarget = useLatest(target);
   const handoff: TextEditorSeed | undefined = useMemo(() => target && result?.reference === target.artifactId && generation.state.kind === "ready" && carry?.receipt.target === generation.state.target ? {target,value:carry.value} : undefined, [target,result,carry,generation.state]);
-  const editorIdle = () => target === null || (editorCurrent.current?.kind === "ready" && editorCurrent.current.target === target && editorCurrent.current.operation === null);
+  const editorIdle = () => target === null || replaceableTextEditor(editorCurrent.current, target) !== null;
   const generationClosed = generation.state.kind === "error" || generation.state.kind === "observation_failed";
   const quota = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const editorUnsaved = textEditorUnsaved(editorState, target);
-  const editorBlocked = target !== null && (editorState?.kind !== "ready" || editorState.target !== target || editorState.operation !== null);
+  const editorBlocked = target !== null && replaceableTextEditor(editorState, target) === null;
   const observeEditor = (next: TextEditorState) => { if (next.target !== liveTarget.current) return; editorCurrent.current = next; setEditorState(next); };
   useEffect(() => {
     if (result && !params.get("artifactId")) setParams((previous) => { const next = new URLSearchParams(previous); next.set("artifactId", result.reference); return next; }, { replace: true });
@@ -101,7 +101,7 @@ function Fixture() {
       </section> : null}
       {result ? <details><summary>不変のAI原文</summary><pre style={{ whiteSpace: "pre-wrap" }}>{result.content}</pre></details> : null}
       {result && editableArtifact !== result.reference ? <button onClick={()=>setParams(previous=>{const next=new URLSearchParams(previous);next.set("artifactId",result.reference);return next;})}>新しい成果物を編集</button> : null}
-      {target ? <><p>編集対象 {editableArtifact}</p><PersistentTextEditor target={target} {...(handoff === undefined ? {} : {initialDraft:handoff})} onChange={observeEditor} copyFields={featureId === "mail" ? ["subject","body"] : []} fieldLabels={{ subject: "件名", body: "本文", draft: "文案", cautions: "注意点", revision_candidates: "修正候補" }} onUnauthorized={() => setUserId("")} /><output aria-label="編集値の観測">{JSON.stringify(editorState && editorState.kind === "ready" ? {kind:editorState.kind,artifactId:editorState.target.artifactId,draftId:editorState.draftId,dirty:editorUnsaved,revision:editorState.revision,value:editorState.value,operation:editorState.operation} : {kind:editorState?.kind})}</output></> : null}
+      {target ? <><p>編集対象 {editableArtifact}</p><PersistentTextEditor target={target} {...(handoff === undefined ? {} : {initialDraft:handoff})} onChange={observeEditor} copyFields={featureId === "mail" ? ["subject","body"] : []} fieldLabels={{ subject: "件名", body: "本文", draft: "文案", cautions: "注意点", revision_candidates: "修正候補" }} onUnauthorized={() => setUserId("")} /><output aria-label="編集値の観測">{JSON.stringify(editorState && editorState.kind === "ready" ? {kind:editorState.kind,artifactId:editorState.target.artifactId,draftId:editorState.draftId,dirty:editorUnsaved,revision:editorState.revision,value:editorState.value,operating:textEditorOperating(editorState, target)} : {kind:editorState?.kind})}</output></> : null}
     </>}
   </main>;
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 export default async function({page,note}){
  const state=async()=>JSON.parse(await page.getByLabel('編集値の観測').textContent());const field=()=>page.locator('section[aria-label="下書きの編集と保存"] textarea').last();
- const saved=()=>page.waitForFunction(()=>{const o=document.querySelector('[aria-label="編集値の観測"]');if(!o)return false;const s=JSON.parse(o.textContent);return s.kind==='ready'&&!s.dirty&&s.operation===null;});
+ const saved=()=>page.waitForFunction(()=>{const o=document.querySelector('[aria-label="編集値の観測"]');if(!o)return false;const s=JSON.parse(o.textContent);return s.kind==='ready'&&!s.dirty&&!s.operating;});
  await page.getByRole('button',{name:'テスト用にログイン',exact:true}).click();await page.getByText('ローカルMockで実行可能',{exact:false}).waitFor();await page.getByRole('button',{name:'確認へ進む',exact:true}).click();await page.getByRole('button',{name:'確認してMock生成',exact:true}).click();await page.getByText(/Run .* ／ succeeded/).waitFor();await saved();
  let armed=false,seen,release,committed,auth;const seenP=new Promise(r=>seen=r),releaseP=new Promise(r=>release=r);
  await page.route(/\/api\/auth\/get-session$/,async route=>{if(!armed)return route.fallback();armed=false;const r=await route.fetch();auth={status:r.status()};await r.body();await route.abort('failed');});

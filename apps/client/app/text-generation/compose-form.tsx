@@ -14,7 +14,7 @@ import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GenerationProgress } from "../generation-progress.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
-import { PersistentTextEditor, textEditorUnsaved, type TextEditorState } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, replaceableTextEditor, textEditorUnsaved, type TextEditorState } from "../shared-form/persistent-editor";
 import type { TextField } from "../shared-form/persistent-editor-model";
 import { TextConfirmedCard, TextGenerateCard, TextInputCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
 import {
@@ -190,7 +190,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     [generation.state, handoff, target, view],
   );
 
-  const savedDraftRunId = target !== null && editor.idle && !editor.unsaved ? generation.runId : null;
+  const savedDraftRunId = target !== null && editor.replaceable && !editor.unsaved ? generation.runId : null;
   const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
   const inputsDisabled = generation.busy;
   const draftDisabled = generation.busy || submission.pending;
@@ -213,7 +213,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   });
 
   const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !submission.pending
-    && textRunAllowsGeneration(generation.state, view) && (view.kind !== "draft" || editor.idle);
+    && textRunAllowsGeneration(generation.state, view) && (view.kind !== "draft" || editor.replaceable);
 
   function advanceCheck(action: TextInputCheckAction<TextComposeValues<Name>>) {
     setCheck((current) => reduceTextInputCheck<Field, TextComposeValues<Name>>(current, action, (draft) => textInputError(definition, draft)));
@@ -233,7 +233,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     if (!editor.report(state)) return;
     const unsaved = textEditorUnsaved(state, target);
     const kept = submission.latestHandoff();
-    if (state.kind === "ready" && !unsaved && state.operation === null && kept.kind === "accepted"
+    if (!unsaved && replaceableTextEditor(state, target) !== null && kept.kind === "accepted"
       && generation.state.kind === "ready" && generation.state.target === kept.receipt.target
       && generation.state.run.result?.reference === state.target.artifactId) {
       submission.releaseSavedDraft();
@@ -241,7 +241,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   }
 
   function editsToInherit(): TextDraftEdits<F> | null {
-    const drafted = editor.idleDraft();
+    const drafted = editor.replaceableDraft();
     if (drafted !== null) return textDraftEdits(featureId, drafted, view.kind === "draft" ? view.draft : blankTextDraft(featureId));
     const kept = submission.latestHandoff();
     if (kept.kind === "accepted" && generation.state.kind === "ready" && generation.state.target === kept.receipt.target) return kept.edits;
@@ -249,7 +249,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   }
 
   async function generate() {
-    if (!canGenerate || submission.latestHandoff().kind === "pending" || (view.kind === "draft" && editor.idleDraft() === null)) return;
+    if (!canGenerate || submission.latestHandoff().kind === "pending" || (view.kind === "draft" && editor.replaceableDraft() === null)) return;
     const request = textComposeRequest(definition, values);
     if (request.kind === "rejected") return;
     const edits = editsToInherit();
@@ -393,7 +393,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           canGenerate={canGenerate}
           buttonLabel={generation.busy ? "生成状況を確認中…" : generation.runId === null ? copy.generateButton : copy.regenerateButton}
         >
-          {view.kind === "draft" && !editor.idle ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
+          {view.kind === "draft" && !editor.replaceable ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
         </TextGenerateCard>
       </form>
       {submission.recoveryOpen && generation.unknownRecovery === "discard" ? (

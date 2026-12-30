@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
+import { draftEditor, draftField, keptEdit } from "./helpers/draft-editor-screen.mjs";
 import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -64,16 +65,9 @@ function draftServer({ featureId, draft }) {
   return server;
 }
 
-const editorRegion = (container) => findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-label") === "下書きの編集と保存")[0];
-const messages = (container, role) => findAll(editorRegion(container) ?? container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
-const editorSaved = (container) => editorRegion(container) !== undefined && messages(container, "status").includes(SAVED);
+const messages = (container, role) => findAll(draftEditor(container) ?? container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
+const editorSaved = (container) => draftEditor(container) !== undefined && messages(container, "status").includes(SAVED);
 const leaveDialog = (container) => findAll(container, (node) => node.tagName === "DIALOG" && node.textContent.includes("入力内容を破棄しますか？"))[0];
-
-function draftField(container, label) {
-  const region = editorRegion(container);
-  const id = findAll(region, (node) => node.tagName === "LABEL" && node.textContent === label)[0]?.getAttribute("for");
-  return findAll(region, (node) => node.getAttribute("id") === id)[0];
-}
 
 async function openDraft(screen) {
   const server = draftServer(screen);
@@ -97,7 +91,6 @@ async function writeDraft(container, screen, text) {
 const editDraft = (container, screen, added = ADDED) => writeDraft(container, screen, `${shownText(draftField(container, screen.field))}${added}`);
 
 const button = (container, label) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === label)[0];
-const keptEdit = (container) => findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-label") === "再読込前の未保存の編集")[0];
 
 const click = (element) => element.dispatchEvent(new MinEvent("click", { bubbles: true }));
 

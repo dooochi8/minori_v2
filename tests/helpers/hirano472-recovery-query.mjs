@@ -21,7 +21,7 @@ export default async function ({ page, note }) {
     const output = document.querySelector('[aria-label="編集値の観測"]');
     if (!output) return false;
     const state = JSON.parse(output.textContent);
-    return state.kind === 'ready' && !state.dirty && state.operation === null
+    return state.kind === 'ready' && !state.dirty && !state.operating
       && state.artifactId === new URL(location.href).searchParams.get('artifactId')
       && (value === null || JSON.stringify(state.value) === JSON.stringify(value));
   }, expected ?? null);

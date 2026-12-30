@@ -27,9 +27,8 @@ liveTarget.current = target;
 />
 
 async function regenerateKeepingCurrent() {
-  const current = latest.current;
-  if (current?.kind !== "ready" || current.target !== target ||
-      current.operation !== null) return;
+  const current = replaceableTextEditor(latest.current, target);
+  if (current === null) return;
   const value = current.value;
   await generation.regenerate(input, {
     onAccepted(receipt) {
@@ -60,7 +59,7 @@ const initialDraft = target && run?.status === "succeeded" &&
 
 ## 公開型と通知順序
 
-- `TextEditorOperation`はautosave/save/restore/share/copy/revoke。readyに`operation: TextEditorOperation | null`を追加する。loading/unavailableでは操作可能な値を渡さない。
+- `TextEditorOperation`はautosave/save/restore/share/copy/revoke。readyに操作の印を追加し、`textEditorOperating`と`replaceableTextEditor`だけが読む（HIRANO-903）。loading/unavailableでは操作可能な値を渡さない。
 - 最初のawait前に、ロック取得と同じ同期区間で操作中snapshotを通知する。処理中の入力通知にも現在のoperationを載せる。
 - 成功時は最新値と保存結果を確定し、操作終了と最新値を同じsnapshotで通知する。復元前の値に一瞬idleを通知しない。
 - 致命的な保存・復元・認可エラーはunavailableを通知し、finallyでreadyへ戻さない。画面内の未保存値の保持とは別に扱う。
