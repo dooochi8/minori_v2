@@ -77,14 +77,14 @@ async function whilePressed(page, locator) {
 }
 
 async function drawnNight(page) {
-  const drawn = await page.waitForFunction(({ width, tolerance }) => {
+  const drawn = await page.waitForFunction(({ width, height, tolerance }) => {
     const canvas = document.querySelector(".launch-intro__orchard");
-    if (canvas === null || canvas.clientWidth !== width || Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight) >= tolerance) return null;
+    if (canvas === null || canvas.clientWidth !== width || canvas.clientHeight !== height || Math.abs(canvas.width / canvas.height - width / height) >= tolerance) return null;
     const [red, green, blue, alpha] = canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height * 0.04), 1, 1).data;
     return alpha === 255 ? { width: canvas.width, height: canvas.height, topLuma: Math.round(0.299 * red + 0.587 * green + 0.114 * blue) } : null;
-  }, { width: page.viewportSize().width, tolerance: RATIO_TOLERANCE }, { timeout: DRAW_LIMIT_MS }).catch((error) => {
+  }, { ...page.viewportSize(), tolerance: RATIO_TOLERANCE }, { timeout: DRAW_LIMIT_MS }).catch((error) => {
     if (error.name !== "TimeoutError") throw error;
-    throw new Error(`夜の景色が ${DRAW_LIMIT_MS}ms 以内に、いまの画面の幅と向きいっぱいに描かれない`, { cause: error });
+    throw new Error(`夜の景色が ${DRAW_LIMIT_MS}ms 以内に、いまの画面いっぱいに描かれない`, { cause: error });
   });
   return drawn.jsonValue();
 }
@@ -182,8 +182,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
 
   await openOrchard();
   await page.setViewportSize({ width: size.height, height: size.width });
-  const rotated = await drawnNight(page);
-  expect(Math.sign(rotated.width - rotated.height) === Math.sign(size.height - size.width), `画面を回したあと演出が新しい向きで描き直されない: ${JSON.stringify(rotated)}`);
+  await drawnNight(page);
   await step("home › 演出の途中で画面を回す → 新しい向きで描き直す", { screen: "home", fullPage: false });
   await page.setViewportSize(size);
   await page.keyboard.press("Escape");

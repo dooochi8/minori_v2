@@ -45,9 +45,9 @@ const rules = [
   },
   {
     id: "own-time-window",
-    pattern: /\b(?:requestAnimationFrame|waitForTimeout|setTimeout|setInterval|timers\/promises|scheduler)\b|\bperformance\b(?!\??\.(?!now\b)\w)/u,
+    pattern: /\b(?:requestAnimationFrame|waitForTimeout|setTimeout|setInterval|timers\/promises|sleep\.mjs|scheduler)\b|\bperformance\b(?!\??\.(?!now\b)\w)/u,
     files: (file) => file.startsWith(`${scenariosDirectory}/`) && !TIME_OWNERS.includes(file),
-    message: "シナリオで時間を自前で数えない。操作を始めた時点から数えると、反映が遅い機械では見る前に時間が終わる。support/frame-watch.mjs の runAndArm で、操作の反映の後から数える。入口は、フレームごとに見る watchEachFrame、時間がたつのを待つ letTimePassAfter、描き直しを待つ nextFrames、読み込みから記録する recordFramesFromLoad。サーバーの制限が明けるのは support/server-limit.mjs の waitOutServerLimit で待つ。画面が変わるのを待つだけなら、その状態を waitForFunction か locator の waitFor で待つ。応答を遅らせるなら、page.route で止めて確かめてから放す（HIRANO-910）",
+    message: "シナリオで時間を自前で数えない。操作を始めた時点から数えると、反映が遅い機械では見る前に時間が終わる。support/frame-watch.mjs で、操作の反映の後から数える。入口は、フレームごとに見る watchEachFrame、時間がたつのを待つ letTimePassAfter、描き直しを待つ nextFrames、読み込みから記録する recordFramesFromLoad。サーバーの制限が明けるのは support/server-limit.mjs の waitOutServerLimit で待つ。画面が変わるのを待つだけなら、その状態を waitForFunction か locator の waitFor で待つ。応答を遅らせるなら、page.route で止めて確かめてから放す（HIRANO-910）",
     bad: [
       "      else requestAnimationFrame(sample);",
       "const { requestAnimationFrame: next } = window;",
@@ -63,6 +63,7 @@ const rules = [
       "const timer = window.setInterval(look, 50);",
       "import { setTimeout as sleep } from \"node:timers/promises\";",
       "import { scheduler } from \"node:timers\";",
+      "import { sleep } from \"../../../../scripts/sleep.mjs\";",
     ],
     good: [
       "  await letTimePassAfter(page, HOLD_MS, () => touchStart());",
@@ -103,6 +104,17 @@ for (const rule of rules) {
     assert.deepEqual(found, []);
   });
 }
+
+test("own-time-window が見逃すと分かっている書き方：Date.now のループ、ほかの時計、操作の delay、短い時間切れの握りつぶし", () => {
+  const { pattern } = rules.find(({ id }) => id === "own-time-window");
+  for (const line of [
+    "while (Date.now() - startedAt < 300) await look();",
+    "const at = document.timeline.currentTime;",
+    "element.addEventListener(\"click\", ({ timeStamp }) => { at = timeStamp; });",
+    "await button.click({ delay: 300 });",
+    "await dialog.waitFor({ timeout: 300 }).catch(() => undefined);",
+  ]) assert.equal(pattern.test(line), false, line);
+});
 
 test("時間を数えてよいファイルの一覧には、実際に数えているものだけを置く", async () => {
   const { pattern } = rules.find(({ id }) => id === "own-time-window");

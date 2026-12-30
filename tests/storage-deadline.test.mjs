@@ -50,11 +50,13 @@ test("本番と同じ長さの上限、無制限、実行時に決まる上限�
   ]) assert.deepEqual(problemsOf(`${IMPORT_HELPER}\n${row}`), [], row);
 });
 
-test("見逃すと分かっている書き方：計算、書き換える変数、既定値、代入、位置で渡す引数、自前の setTimeout", () => {
+test("見逃すと分かっている書き方：計算、書き換える変数、二段の定数、別の形の名前、既定値、代入、位置で渡す引数、自前の setTimeout", () => {
   for (const row of [
     "run({ timeoutMs: 0.05 * 1000 });",
     "run({ timeoutMs: slow ? 50 : 100 });",
     "let timeoutMs = 50; run({ timeoutMs });",
+    "const SHORT = 50; const deadlineMs = SHORT; run({ deadlineMs });",
+    "run({ timeoutInMs: 50 });",
     "function run({ timeoutMs = 50 } = {}) {}",
     "options.deadlineMs = 50;",
     "withDeadline(check(), 50);",

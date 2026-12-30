@@ -57,7 +57,7 @@ function createPillProbe({ label, href, restShift, restOpacity }) {
       if (record.animations.length === 0) {
         record.animations = pill.getAnimations().map((animation) => {
           const timing = animation.effect.getComputedTiming();
-          return { properties: animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key))), duration: timing.duration, easing: timing.easing };
+          return { properties: animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key))), duration: timing.duration, endTime: timing.endTime, easing: timing.easing };
         });
       }
       const box = pill.getBoundingClientRect();
@@ -93,7 +93,7 @@ function pillMotionProblems({ frames, animations }, { expected, from = 0 }) {
     if (backwards) problems.push(`ピルが行き先から遠ざかるフレームがある: ${JSON.stringify(backwards)}`);
     const transform = animations.find(({ properties }) => properties.includes("transform"));
     if (!transform) problems.push(`ピルの位置が合成できる transform の動き（WAAPI）で動いていない: ${JSON.stringify(animations)}`);
-    else if (transform.duration !== PILL_DURATION_MS || transform.easing !== PILL_EASING) problems.push(`ピルの動きが ${PILL_DURATION_MS}ms ${PILL_EASING} でない: ${JSON.stringify(transform)}`);
+    else if (transform.duration !== PILL_DURATION_MS || transform.endTime !== PILL_DURATION_MS || transform.easing !== PILL_EASING) problems.push(`ピルの動きが、遅れなしの ${PILL_DURATION_MS}ms ${PILL_EASING} でない: ${JSON.stringify(transform)}`);
   } else {
     const moved = frames.find(({ shift }) => Math.abs(shift) > PILL_REST_SHIFT);
     if (moved) problems.push(`ピルが位置を動かした: ${JSON.stringify(moved)}`);
@@ -101,7 +101,7 @@ function pillMotionProblems({ frames, animations }, { expected, from = 0 }) {
     if (expected === "fade") {
       if (first.opacity >= PILL_REST_OPACITY) problems.push(`reduced-motion でピルが透明度の変化なしに出た: ${JSON.stringify(first)}`);
       const fades = animations.filter(({ properties }) => properties.includes("opacity"));
-      if (fades.length === 0 || fades.some(({ duration }) => duration !== PILL_DURATION_MS)) problems.push(`reduced-motion のピルの透明度が ${PILL_DURATION_MS}ms で変わらない: ${JSON.stringify(animations)}`);
+      if (fades.length === 0 || fades.some(({ endTime }) => endTime !== PILL_DURATION_MS)) problems.push(`reduced-motion のピルの透明度が、遅れなしの ${PILL_DURATION_MS}ms で変わらない: ${JSON.stringify(animations)}`);
     }
     if (expected === "still" && frames.some(({ opacity }) => opacity < PILL_REST_OPACITY)) problems.push("滑らせない移動でピルが薄くなった");
   }
