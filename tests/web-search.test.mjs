@@ -12,7 +12,7 @@ const RETRIEVED_AT = "2026-12-30T00:15:00.000Z";
 const source = (url, extra = {}) => ({ url, title: "絵本の紹介", retrieved_at: RETRIEVED_AT, cited_texts: [], ...extra });
 const reader = {
   parseOutput: (output) => (output === "" ? { kind: "empty" } : output.startsWith("[") ? { kind: "draft", draft: JSON.parse(output) } : { kind: "schema_invalid" }),
-  citedUrls: (draft) => draft,
+  mapCitedUrls: (draft, storedUrl) => draft.map(storedUrl),
 };
 const read = (urls, sources) => readSearchedDraft({ output: JSON.stringify(urls), sources }, reader).kind;
 
@@ -48,7 +48,9 @@ test("暦にない日時は、例外を出さずに日時でないと判定す�
 test("T-SEARCH-01 保存した検索結果にない URL を出典に含む下書きは、出典なしとして止める", () => {
   const sources = [source("https://a.example/book?id=1"), source("https://b.example/")];
   assert.deepEqual(readSearchedDraft({ output: '["https://a.example/book?id=1"]', sources }, reader), { kind: "draft", draft: ["https://a.example/book?id=1"], sources });
-  assert.equal(read(["https://b.example"], sources), "draft");
+  for (const written of ["https://b.example", "https:b.example/", "https:/b.example", "https:\\\\b.example/", "https://b.exa\nmple/", "https://ｂ.example/"]) {
+    assert.deepEqual(readSearchedDraft({ output: JSON.stringify([written]), sources }, reader), { kind: "draft", draft: ["https://b.example/"], sources }, `${written} は、保存した URL に置き換えて出す`);
+  }
   assert.equal(read([], sources), "draft");
   assert.equal(read([], null), "draft");
   for (const urls of [["https://a.example/book?id=2"], ["https://a.example/book?id=1", "https://made-up.example/"], ["http://b.example/"], ["書名だけ"]]) assert.equal(read(urls, sources), "missing_citation", urls.join());

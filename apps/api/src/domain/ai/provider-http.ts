@@ -12,13 +12,13 @@ export interface ProviderConnection {
   readonly timeoutMs: number;
 }
 
-export interface ProviderExchange {
+export interface ProviderExchange<Unfinished extends object = never> {
   readonly url: string;
   readonly headers: () => Readonly<Record<string, string>>;
   readonly body: unknown;
   readonly maxResponseBytes: number;
   readonly requestId: { readonly header: string } | { readonly bodyField: string };
-  readonly decode: (body: unknown) => ProviderResult | Promise<ProviderResult>;
+  readonly decode: (body: unknown) => ProviderResult | Unfinished | Promise<ProviderResult | Unfinished>;
   readonly classifyFailure: (response: Response) => ProviderResult | Promise<ProviderResult>;
 }
 
@@ -70,13 +70,13 @@ export function unreadFailure(response: Response): ProviderResult {
   return withoutBody(response, unknownResult(timedOut ? "provider_timeout" : "provider_execution_state_unknown"));
 }
 
-async function readResponse(
+async function readResponse<Unfinished extends object>(
   response: Response,
-  exchange: ProviderExchange,
+  exchange: ProviderExchange<Unfinished>,
   signal: AbortSignal,
   deadline: number,
   onRequestId: (id: unknown) => void,
-): Promise<ProviderResult> {
+): Promise<ProviderResult | Unfinished> {
   if ("header" in exchange.requestId) onRequestId(response.headers.get(exchange.requestId.header));
   if (response.redirected) return withoutBody(response, unknownResult("provider_execution_state_unknown"));
   if (response.status !== 200) return exchange.classifyFailure(response);
@@ -127,7 +127,7 @@ async function readResponse(
   }
 }
 
-export async function exchangeWithProvider(connection: ProviderConnection, exchange: ProviderExchange, signal?: AbortSignal): Promise<ProviderResult> {
+export async function exchangeWithProvider<Unfinished extends object = never>(connection: ProviderConnection, exchange: ProviderExchange<Unfinished>, signal?: AbortSignal): Promise<ProviderResult | Unfinished> {
   if (signal?.aborted) return unknownResult("provider_execution_state_unknown");
   const deadline = performance.now() + connection.timeoutMs;
   const controller = new AbortController();
@@ -146,7 +146,7 @@ export async function exchangeWithProvider(connection: ProviderConnection, excha
     });
   });
   const send = connection.fetch;
-  const operation = async (): Promise<ProviderResult> => {
+  const operation = async (): Promise<ProviderResult | Unfinished> => {
     try {
       const response = await send(exchange.url, {
         method: "POST",

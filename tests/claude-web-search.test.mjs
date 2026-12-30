@@ -29,15 +29,15 @@ const saved = (url, cited_texts = [], title = "絵本の紹介") => ({ url, titl
 
 function adapter(...replies) {
   const bodies = [];
-  const provider = createClaudeTextAdapter({
-    apiKey: new ProviderApiKey("synthetic-key"), modelId: MODEL, timeoutMs: 30_000, now: () => RETRIEVED_AT,
+  const connect = (timeoutMs) => createClaudeTextAdapter({
+    apiKey: new ProviderApiKey("synthetic-key"), modelId: MODEL, timeoutMs, now: () => RETRIEVED_AT,
     fetch: async (_url, init) => {
       bodies.push(JSON.parse(init.body));
       const reply = replies[Math.min(bodies.length, replies.length) - 1];
       return reply instanceof Response ? reply : typeof reply === "function" ? reply() : Response.json(reply);
     },
   });
-  return { bodies, execute: (change = {}) => provider.execute({ ...request, ...change }) };
+  return { bodies, execute: (change = {}, timeoutMs = 30_000) => connect(timeoutMs).execute({ ...request, ...change }) };
 }
 
 test("T-SEARCH-01 検索を頼んだときだけ、版と回数の上限を固定した検索の道具を渡す", async () => {
@@ -134,10 +134,37 @@ test("T-SEARCH-01 続きの送信が断られても、先に使った分を0円�
   const busy = () => claudeError(429, "rate_limit_error");
   assert.deepEqual(await adapter(paused, busy).execute(), searchFailed);
   assert.deepEqual(await adapter({ ...paused, usage: null }, busy).execute(), { kind: "repairable_failure", reason: "temporary_failure" });
-  assert.deepEqual(await adapter(paused, () => claudeError(401, "authentication_error")).execute(), { kind: "permanent_failure", errorCode: "forbidden", keyFailure: "key_rejected" });
+  assert.deepEqual(await adapter(paused, () => claudeError(401, "authentication_error")).execute(), { kind: "permanent_failure", errorCode: "forbidden", keyFailure: "key_rejected", usage: metered });
   assert.deepEqual(await adapter(paused, () => claudeError(500, "api_error")).execute(), { kind: "acceptance_unknown", errorCode: "provider_execution_state_unknown" });
   const unreadable = await adapter({ ...paused, usage: null }, finished).execute();
   assert.deepEqual([unreadable.kind, Object.hasOwn(unreadable, "usage")], ["succeeded", false]);
+});
+
+test("T-COST-01 途中の送信が割増の場所で動いたら、続きが違っても合計に割増を残す", async () => {
+  const regional = { ...paused, usage: { ...USAGE, inference_geo: "us" } };
+  assert.equal((await adapter(regional, finished).execute()).usage.regionalRate, true);
+});
+
+test("送る前の処理に時間がかかっても、最初の送信は決めた時間いっぱいまで待つ", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => (now += 5));
+  const { mock: timer } = t.mock.method(globalThis, "setTimeout", () => 0);
+  await adapter(message([text("{}")])).execute({}, 30_000);
+  assert.equal(timer.calls[0].arguments[1], 30_000);
+});
+
+test("T-SEARCH-01 時間の上限は続きの送信を含めて1回分だけにする", async () => {
+  const slowly = (reply) => () => new Promise((resolve) => { setTimeout(() => resolve(Response.json(reply)), 60); });
+  const setup = adapter(slowly(paused), slowly(paused), slowly(finished));
+  assert.deepEqual(await setup.execute({}, 100), { kind: "acceptance_unknown", errorCode: "provider_timeout" });
+});
+
+test("T-SEARCH-01 検索した応答は4MiBまで読み、検索しない応答は1MiBで止める", async () => {
+  const sized = (bytes) => message([search(), results([{ ...hit("https://a.example/"), encrypted_content: "a".repeat(bytes) }]), text("{}")]);
+  const long = (bytes) => message([text("a".repeat(bytes))]);
+  assert.equal((await adapter(sized(2 * 1024 * 1024)).execute()).kind, "succeeded");
+  assert.deepEqual(await adapter(sized(4 * 1024 * 1024)).execute(), invalid);
+  assert.deepEqual(await adapter(long(1024 * 1024)).execute({ search: undefined }), invalid);
 });
 
 test("T-COST-01 検索の回数が読めない応答では、使用量を渡さず上限の見積もりにまかせる", async () => {

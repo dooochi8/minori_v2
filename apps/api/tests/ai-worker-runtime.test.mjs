@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { FEATURE_AI_KEY_PROVIDERS, TEXT_FEATURE_IDS } from "@minori/contracts";
 import { WORKER_PROVIDER_KEYS } from "../dist/domain/ai/provider-keys.js";
-import { WORKER_FEATURE_IDS, createWorkerProviderResolver } from "../dist/domain/ai/worker-providers.js";
+import { claudeMaxCost } from "../dist/domain/ai/claude-models.js";
+import { WORKER_FEATURES, WORKER_FEATURE_IDS, createWorkerProviderResolver } from "../dist/domain/ai/worker-providers.js";
 import { createWorker } from "../dist/index.js";
 import { parseAiWorkerConfig, readAiWorkerRuntime, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
 import {
@@ -329,6 +330,17 @@ test("Worker用アプリのキーは解析した設定から作り、空白や�
   assert.equal(key({ AI_PUBLISHED_FEATURES: " mail , seisaku ", AI_FEATURE_CONFIG: JSON.stringify({ seisaku: reordered, mail: config }, null, 2) }), original);
   assert.notEqual(key({ AI_PUBLISHED_FEATURES: "mail,seisaku", AI_FEATURE_CONFIG: JSON.stringify({ mail: config, seisaku: featureConfig({ reservedUserCredits: 3 }) }) }), original);
   assert.notEqual(key({ AI_PUBLISHED_FEATURES: "seisaku,mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: config, seisaku: config }) }), original);
+});
+
+test("T-COST-01 検索する機能は、検索の料金を含む上限の見積もりより少ない予約では受付を開かない", (t) => {
+  const search = { maxSearches: 3 };
+  t.mock.property(WORKER_FEATURES, "kotoba", { ...WORKER_FEATURES.kotoba, search });
+  const { jpyCostMicros } = claudeMaxCost("claude-haiku-5-5", { version: "test-150", jpyPerUsd: 150 }, WORKER_FEATURES.kotoba.maxOutputTokens, search);
+  const opens = (reservedProviderCostJpyMicros) => readAiWorkerRuntime({
+    APP_ENV: "development", FILES: {}, AI_PUBLISHED_FEATURES: "kotoba",
+    AI_FEATURE_CONFIG: JSON.stringify({ kotoba: featureConfig({ providerId: "claude", modelId: "claude-haiku-5-5", reservedProviderCostJpyMicros, providerCostJpyMicrosLimit: 5_000_000_000 }) }),
+  }) !== undefined;
+  assert.deepEqual([opens(jpyCostMicros), opens(jpyCostMicros - 1)], [true, false]);
 });
 
 test("Worker：AIのenvがなければ未設定、あって解析できなければ不正、と区別する", () => {

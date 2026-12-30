@@ -87,6 +87,7 @@ export type ProviderResult =
       readonly kind: "permanent_failure";
       readonly errorCode: ProviderPermanentErrorCode;
       readonly keyFailure?: AiKeyFailureKind;
+      readonly usage?: ProviderTokenUsage;
       readonly uncharged?: UnchargedCause;
       readonly providerRequestId?: string;
     }

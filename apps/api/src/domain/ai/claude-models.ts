@@ -89,10 +89,11 @@ function claudeCost(modelId: ClaudeModelId, fx: ProviderFxRate, pricing: string,
 }
 
 export function claudeMaxUsage(maxOutputTokens: number, search: ProviderSearch | null): ProviderTokenUsage {
-  const outputTokens = claudeMaxTokens(maxOutputTokens);
-  if (search === null) return { inputTokens: CLAUDE_TEXT_POLICY.maxInputTokens, outputTokens, regionalRate: true };
+  const outputTokensPerRequest = claudeMaxTokens(maxOutputTokens);
+  if (search === null) return { inputTokens: CLAUDE_TEXT_POLICY.maxInputTokens, outputTokens: outputTokensPerRequest, regionalRate: true };
   const { maxSearches } = search;
-  const { maxResultTokensPerSearch, maxToolTokens } = CLAUDE_SEARCH_POLICY;
+  const { maxContinuations, maxResultTokensPerSearch, maxToolTokens } = CLAUDE_SEARCH_POLICY;
+  const outputTokens = (1 + maxContinuations) * outputTokensPerRequest;
   const rereads = (maxSearches * (maxSearches + 1)) / 2;
   const inputTokens = (maxSearches + 1) * (CLAUDE_TEXT_POLICY.maxInputTokens + maxToolTokens) + rereads * maxResultTokensPerSearch + maxSearches * outputTokens;
   return { inputTokens, outputTokens, regionalRate: true, webSearches: maxSearches };

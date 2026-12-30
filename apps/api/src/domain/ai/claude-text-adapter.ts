@@ -85,8 +85,10 @@ function addedUsage(earlier: ProviderTokenUsage | null, later: ProviderTokenUsag
 }
 
 interface PausedTurn {
+  readonly kind: "paused";
   readonly messages: readonly (readonly unknown[])[];
   readonly usage: ProviderTokenUsage | null;
+  readonly providerRequestId?: string;
 }
 
 interface TurnContext {
@@ -94,8 +96,6 @@ interface TurnContext {
   readonly paused: PausedTurn | null;
   readonly retrievedAt: string;
 }
-
-type DecodedMessage = { readonly result: ProviderResult; readonly paused?: PausedTurn };
 
 function answerOf(content: readonly unknown[], { request, retrievedAt }: TurnContext, usage: { readonly usage?: ProviderTokenUsage }): ProviderResult {
   const turn = readClaudeTurn(content, { searching: request.search !== undefined, retrievedAt });
@@ -107,9 +107,9 @@ function answerOf(content: readonly unknown[], { request, retrievedAt }: TurnCon
   return { kind: "succeeded", output, delivery: "complete", ...(search.kind === "searched" ? { sources: search.sources } : {}), ...usage };
 }
 
-function decodeMessage(value: unknown, context: TurnContext): DecodedMessage {
+function decodeMessage(value: unknown, context: TurnContext): ProviderResult | PausedTurn {
   if (!isRecord(value) || value.type !== "message" || value.role !== "assistant" || !Array.isArray(value.content)) {
-    return { result: unknownResult("provider_result_invalid") };
+    return unknownResult("provider_result_invalid");
   }
   const { request, paused } = context;
   const received: readonly unknown[] = value.content;
@@ -117,26 +117,27 @@ function decodeMessage(value: unknown, context: TurnContext): DecodedMessage {
   const total = paused === null ? decoded : addedUsage(paused.usage, decoded);
   const usage = total === null ? {} : { usage: total };
   switch (value.stop_reason) {
-    case "refusal": return { result: { kind: "refused", refusalCode: "provider_refusal", ...usage } };
+    case "refusal": return { kind: "refused", refusalCode: "provider_refusal", ...usage };
     case "max_tokens":
-    case "model_context_window_exceeded": return { result: { kind: "repairable_failure", reason: "constraint_violation", ...usage } };
-    case "schema_enforcement_failed": return { result: { kind: "repairable_failure", reason: "schema_invalid", ...usage } };
-    case "end_turn": return { result: answerOf([...(paused?.messages.flat() ?? []), ...received], context, usage) };
-    case "pause_turn":
-      if (request.search !== undefined) {
-        return { result: { kind: "repairable_failure", reason: "temporary_failure", ...usage }, paused: { messages: [...(paused?.messages ?? []), received], usage: total } };
-      }
-      return { result: unknownResult("provider_result_invalid") };
-    default: return { result: unknownResult("provider_result_invalid") };
+    case "model_context_window_exceeded": return { kind: "repairable_failure", reason: "constraint_violation", ...usage };
+    case "schema_enforcement_failed": return { kind: "repairable_failure", reason: "schema_invalid", ...usage };
+    case "end_turn": return answerOf([...(paused?.messages.flat() ?? []), ...received], context, usage);
+    case "pause_turn": return request.search === undefined
+      ? unknownResult("provider_result_invalid")
+      : { kind: "paused", messages: [...(paused?.messages ?? []), received], usage: total };
+    default: return unknownResult("provider_result_invalid");
   }
 }
 
+function abandonedTurn({ usage, providerRequestId }: PausedTurn): ProviderResult {
+  return {
+    kind: "repairable_failure", reason: "temporary_failure",
+    ...(usage === null ? {} : { usage }), ...(providerRequestId === undefined ? {} : { providerRequestId }),
+  };
+}
+
 function chargedByEarlierMessage(result: ProviderResult, { usage }: PausedTurn): ProviderResult {
-  if (result.kind === "permanent_failure") {
-    const { uncharged: _uncharged, ...charged } = result;
-    return charged;
-  }
-  if (result.kind !== "repairable_failure" || result.uncharged === undefined) return result;
+  if ((result.kind !== "permanent_failure" && result.kind !== "repairable_failure") || result.uncharged === undefined) return result;
   const { uncharged: _uncharged, ...charged } = result;
   return usage === null ? charged : { ...charged, usage };
 }
@@ -184,24 +185,18 @@ export function createClaudeTextAdapter(options: ClaudeTextAdapterOptions): Prov
       const searching = request.search !== undefined;
       const deadline = performance.now() + options.timeoutMs;
       const send = async (paused: PausedTurn | null, continuations: number): Promise<ProviderResult> => {
+        const timeoutMs = paused === null ? options.timeoutMs : Math.max(1, Math.floor(deadline - performance.now()));
         const resumed = (paused?.messages ?? []).map((content) => ({ role: "assistant", content }) as const);
-        const received: { paused?: PausedTurn } = {};
-        const result = await exchangeWithProvider({ fetch: options.fetch, timeoutMs: Math.max(1, Math.floor(deadline - performance.now())) }, {
+        const result = await exchangeWithProvider<PausedTurn>({ fetch: options.fetch, timeoutMs }, {
           url: "https://api.anthropic.com/v1/messages",
           headers: () => anthropicHeaders(apiKey),
           body: { ...body, messages: [...body.messages, ...resumed] },
           maxResponseBytes: searching ? MAX_SEARCH_RESPONSE_BYTES : MAX_RESPONSE_BYTES,
           requestId: { header: "request-id" },
-          decode: (value) => {
-            const decoded = decodeMessage(value, { request, paused, retrievedAt: now() });
-            if (decoded.paused !== undefined) received.paused = decoded.paused;
-            return decoded.result;
-          },
+          decode: (value) => decodeMessage(value, { request, paused, retrievedAt: now() }),
           classifyFailure: (response) => classifyFailure(response, searching),
         }, signal);
-        if (result.kind === "repairable_failure" && received.paused !== undefined && continuations < CLAUDE_SEARCH_POLICY.maxContinuations) {
-          return send(received.paused, continuations + 1);
-        }
+        if (result.kind === "paused") return continuations < CLAUDE_SEARCH_POLICY.maxContinuations ? send(result, continuations + 1) : abandonedTurn(result);
         return paused === null ? result : chargedByEarlierMessage(result, paused);
       };
       return send(null, 0);

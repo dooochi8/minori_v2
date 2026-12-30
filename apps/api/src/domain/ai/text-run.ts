@@ -1,4 +1,4 @@
-import { readSearchedDraft, type SearchMode, type SearchSources } from "@minori/contracts";
+import { readSearchedDraft, type SearchMode, type SearchSources, type SearchedDraftReader } from "@minori/contracts";
 
 import type { FailedOutcomeCode } from "./outcome.js";
 import {
@@ -16,7 +16,7 @@ import { searchPromptRules } from "./search-prompt.js";
 export interface TextFeatureSearch<Input, Draft> {
   readonly mode: (input: Input) => SearchMode;
   readonly maxSearches: number;
-  readonly citedUrls: (draft: Draft) => readonly string[];
+  readonly mapCitedUrls: SearchedDraftReader<Draft>["mapCitedUrls"];
 }
 
 export interface TextFeatureDefinition<Input, Draft> {
@@ -64,7 +64,7 @@ export function defineTextFeature<Input, Draft>(definition: TextFeatureDefinitio
 }
 
 function readOutput<Input, Draft>({ parseOutput, search }: TextFeatureDefinition<Input, Draft>, output: string, sources: SearchSources) {
-  return search === undefined ? parseOutput(output) : readSearchedDraft({ output, sources }, { parseOutput, citedUrls: search.citedUrls });
+  return search === undefined ? parseOutput(output) : readSearchedDraft({ output, sources }, { parseOutput, mapCitedUrls: search.mapCitedUrls });
 }
 
 async function executeTextRun<Input, Draft>(
@@ -84,7 +84,7 @@ async function executeTextRun<Input, Draft>(
     raw = await request.provider.execute({
       runId: request.runId,
       attemptNumber: 1,
-      input: [definition.renderPrompt(parsed.value), ...searchPromptRules(mode)].join("\n"),
+      input: [definition.renderPrompt(parsed.value), ...(definition.search === undefined ? [] : searchPromptRules(mode, definition.search))].join("\n"),
       maxOutputTokens: definition.maxOutputTokens,
       outputSchema: definition.outputSchema,
       ...(search === null ? {} : { search }),

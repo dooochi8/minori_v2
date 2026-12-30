@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CLAUDE_TEXT_POLICY, CLAUDE_USD_PRICING, claudeMaxCost, claudeMaxUsage, claudeMeteredCost, isClaudeModelId } from "../apps/api/dist/domain/ai/claude-models.js";
+import { CLAUDE_SEARCH_POLICY } from "../apps/api/dist/domain/ai/claude-web-search.js";
 import { WORKER_FEATURES } from "../apps/api/dist/domain/ai/worker-providers.js";
 import * as contracts from "../packages/contracts/dist/index.js";
 
@@ -55,20 +56,30 @@ test("T-COST-01 Haiku は、入力が10万トークンを超えたときだけ�
   assert.equal(cost("claude-sonnet-5-6", 100_001), 31_500_300);
 });
 
-test("T-COST-01 検索する依頼の上限の見積もりは、毎回の読み直しと検索の料金を足した額を下回らない", () => {
+function longestTurn({ maxOutputTokens, maxSearches }) {
+  const requests = 1 + CLAUDE_SEARCH_POLICY.maxContinuations;
+  const perRequest = maxOutputTokens + CLAUDE_TEXT_POLICY.thinkingTokenAllowance;
+  const turn = { context: CLAUDE_TEXT_POLICY.maxInputTokens + CLAUDE_SEARCH_POLICY.maxToolTokens, inputTokens: 0, outputTokens: 0 };
+  for (let reading = 0; reading <= maxSearches; reading += 1) {
+    turn.inputTokens += turn.context;
+    const written = reading < maxSearches ? Math.min(requests, reading + 1) * perRequest - turn.outputTokens : requests * perRequest - turn.outputTokens;
+    turn.outputTokens += Math.max(0, written);
+    turn.context += Math.max(0, written) + CLAUDE_SEARCH_POLICY.maxResultTokensPerSearch;
+  }
+  return { inputTokens: turn.inputTokens, outputTokens: turn.outputTokens, webSearches: maxSearches, regionalRate: true };
+}
+
+test("T-COST-01 検索する依頼の上限の見積もりは、毎回の読み直し、続きの送信の出力、検索の料金を足した額を下回らない", () => {
   const maxOutputTokens = 1_024;
-  const outputTokens = maxOutputTokens + CLAUDE_TEXT_POLICY.thinkingTokenAllowance;
-  assert.deepEqual(claudeMaxUsage(maxOutputTokens, null), { inputTokens: CLAUDE_TEXT_POLICY.maxInputTokens, outputTokens, regionalRate: true });
+  assert.deepEqual(claudeMaxUsage(maxOutputTokens, null), { inputTokens: CLAUDE_TEXT_POLICY.maxInputTokens, outputTokens: maxOutputTokens + CLAUDE_TEXT_POLICY.thinkingTokenAllowance, regionalRate: true });
   for (const maxSearches of [1, 2, 3, 5]) {
-    let inputTokens = 0;
-    for (let read = 0; read <= maxSearches; read += 1) inputTokens += CLAUDE_TEXT_POLICY.maxInputTokens + 1_024 + read * (20_000 + outputTokens / maxSearches);
+    const longest = longestTurn({ maxOutputTokens, maxSearches });
     const max = claudeMaxUsage(maxOutputTokens, { maxSearches });
-    assert.ok(max.inputTokens >= inputTokens, String(maxSearches));
-    assert.deepEqual([max.outputTokens, max.webSearches], [outputTokens, maxSearches]);
+    assert.ok(max.inputTokens >= longest.inputTokens && max.outputTokens >= longest.outputTokens, String(maxSearches));
     for (const modelId of Object.keys(CLAUDE_USD_PRICING.models)) {
       const quote = claudeMaxCost(modelId, FX, maxOutputTokens, { maxSearches });
-      assert.equal(quote.usageLines.at(-1).unitType, "web_search_max");
-      assert.ok(quote.jpyCostMicros >= claudeMeteredCost(modelId, FX, { inputTokens: Math.ceil(inputTokens), outputTokens, regionalRate: true, webSearches: maxSearches }).jpyCostMicros, modelId);
+      assert.deepEqual([quote.usageLines.at(-1).unitType, quote.usageLines.at(-1).quantity], ["web_search_max", maxSearches]);
+      assert.ok(quote.jpyCostMicros >= claudeMeteredCost(modelId, FX, longest).jpyCostMicros, modelId);
     }
   }
 });

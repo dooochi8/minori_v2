@@ -22,7 +22,7 @@ const parseOutput = (output) => {
   try { draft = JSON.parse(output); } catch { return { kind: "schema_invalid" }; }
   return Array.isArray(draft?.books) ? { kind: "draft", draft } : { kind: "schema_invalid" };
 };
-const reader = { parseOutput, citedUrls: ({ books }) => books.map(({ url }) => url) };
+const reader = { parseOutput, mapCitedUrls: ({ books }, storedUrl) => ({ books: books.map((book) => ({ ...book, url: storedUrl(book.url) })) }) };
 const searchFeature = defineTextFeature({
   ...reader,
   parseInput: (body) => (SEARCH_MODES.includes(body?.search_mode) ? { kind: "accepted", value: body } : { kind: "rejected" }),
@@ -33,7 +33,7 @@ const searchFeature = defineTextFeature({
   },
   satisfiesConstraints: () => true,
   maxOutputTokens: 1024,
-  search: { mode: ({ search_mode: mode }) => mode, maxSearches: 3, citedUrls: reader.citedUrls },
+  search: { mode: ({ search_mode: mode }) => mode, maxSearches: 3, mapCitedUrls: reader.mapCitedUrls },
 });
 
 const search = { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "雨の日 絵本" } };
@@ -103,7 +103,7 @@ test("T-SEARCH-01 OFF では検索の道具を渡さず、検索の呼び出し�
   const { runId, stored, screen } = await garden.run(cookie, "off");
   assert.equal(requests.length, 1);
   const body = JSON.parse(requests[0].body);
-  assert.deepEqual([body.tools, body.messages], [undefined, [{ role: "user", content: "雨の日の絵本を1冊すすめる" }]]);
+  assert.deepEqual([body.tools, body.messages], [undefined, [{ role: "user", content: "雨の日の絵本を1冊すすめる\n今回はウェブを検索しない。最新の情報だと言い切らず、URLを書かない。" }]]);
   assert.deepEqual([stored.sources, screen.draft.sources], [null, null]);
   assert.deepEqual(await garden.lines(runId), [["input_token", 10_000], ["output_token", 1_000]]);
   assert.equal((await garden.ledger(runId)).cost, TOKEN_COST);
