@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { register } from "node:module";
 import { parentPort } from "node:worker_threads";
 
-import { MinEvent, byId, enterValue, findAll, installMinDom } from "./min-dom.mjs";
+import { MinEvent, buttonsNamed, byId, enterValue, findAll, installMinDom } from "./min-dom.mjs";
 import { requestUrl } from "./request-url.mjs";
 
 register(new URL("./resolve-js-extension.mjs", import.meta.url));
@@ -85,7 +85,7 @@ function describedBy(section, button) {
 }
 
 function buttonNamed(container, name) {
-  return findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name)[0];
+  return buttonsNamed(container, name)[0];
 }
 
 function contentArea(container) {

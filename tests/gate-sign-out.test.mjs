@@ -6,13 +6,14 @@ import { IDBDatabase } from "fake-indexeddb";
 import { ACCOUNT_DELETION_PENDING_CODE, CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS } from "../packages/contracts/dist/index.js";
 import { leaveDraftOnDevice } from "./helpers/device-draft.mjs";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
-import { MinEvent, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
+import { MinEvent, buttonsNamed, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
+import { json } from "./helpers/text-app-server.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 const { act, renderSignedInRoute } = await import("./helpers/garden-route.mjs");
-const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, rejected, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
+const { SIGN_OUT, SIGNED_OUT_MESSAGE, rejected, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
 const { default: Home } = await import("../apps/client/dist/types/app/routes/home.js");
 const { default: Invitation } = await import("../apps/client/dist/types/app/routes/invitation.js");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
@@ -29,8 +30,8 @@ const PENDING_REQUEST = {
   requested_at: "2026-12-16T00:00:00.000Z", cancel_deadline: "2027-01-15T00:00:00.000Z",
 };
 
-const unavailable = () => respondJson(503, {});
-const button = (container, name) => buttons(container, name)[0];
+const unavailable = () => json({}, 503);
+const button = (container, name) => buttonsNamed(container, name)[0];
 const activeUserId = async () => (await getSharedOfflineDraftLifecycle().captureTicket()).ticket.userId;
 const dispatch = (node, type) => act(async () => { node.dispatchEvent(new MinEvent(type, { bubbles: true })); });
 
@@ -39,7 +40,7 @@ const GATES = {
     code: CONSENT_REQUIRED_CODE,
     ready: "同意して続ける",
     lateRequest: { method: "POST", path: "/api/v1/consents" },
-    accepted: () => respondJson(201, CONSENT_RECORD),
+    accepted: () => json(CONSENT_RECORD, 201),
     async submit(container) {
       const [checkbox] = findAll(container, (node) => node.tagName === "INPUT");
       checkbox.checked = true;
@@ -52,7 +53,7 @@ const GATES = {
     code: ACCOUNT_DELETION_PENDING_CODE,
     ready: "削除を取り消す",
     lateRequest: { method: "POST", path: `/api/v1/deletion-requests/${PENDING_REQUEST.id}/cancel` },
-    accepted: () => respondJson(200, { id: PENDING_REQUEST.id, status: "cancelled", expires_at: null }),
+    accepted: () => json({ id: PENDING_REQUEST.id, status: "cancelled", expires_at: null }),
     submit: (container) => dispatch(button(container, "削除を取り消す"), "click"),
   },
 };
@@ -84,7 +85,7 @@ async function openGate(gate, { Screen = Settings, path = "/settings", signOutAn
           server.passed = answer.ok;
           return answer;
         }
-        if (pathname === "/api/v1/deletion-requests") return respondJson(200, { items: [PENDING_REQUEST] });
+        if (pathname === "/api/v1/deletion-requests") return json({ items: [PENDING_REQUEST] });
         return undefined;
       },
     });

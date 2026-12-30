@@ -4,13 +4,14 @@ import test from "node:test";
 
 import { CURRENT_CONSENT_VERSIONS } from "../packages/contracts/dist/index.js";
 import { holdDraftStorage } from "./helpers/hold-draft-storage.mjs";
-import { MinEvent, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
+import { MinEvent, buttonsNamed, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
+import { json } from "./helpers/text-app-server.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
-const { SIGN_OUT, SIGNED_OUT_MESSAGE, buttons, respondJson, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
+const { SIGN_OUT, SIGNED_OUT_MESSAGE, settle, signedOut, unauthorized } = await import("./helpers/sign-out-screen.mjs");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { SESSION_EXPIRED_MESSAGE } = await import("../apps/client/dist/types/app/app-shell-model.js");
 
@@ -25,7 +26,7 @@ const LATE_READS = ["/api/v1/consents", "/api/auth/two-factor/status", GARDENS_P
 const { promise: neverAnswered } = Promise.withResolvers();
 
 async function press(container, name) {
-  const [button] = buttons(container, name);
+  const [button] = buttonsNamed(container, name);
   assert.ok(button, `「${name}」がない: ${container.textContent.slice(0, 300)}`);
   await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true })); });
 }
@@ -41,7 +42,7 @@ async function openSettings(name, latePath, { session = unauthorized, onSignOut,
   const acknowledged = Promise.withResolvers();
   const server = { signedOut: false, answeredLate: 0, gardenReads: 0 };
   const view = await renderSignedInRoute(Settings, "/settings", { userId, organizations: [GARDEN] },
-    (node) => buttons(node, SIGN_OUT).length === 1, {
+    (node) => buttonsNamed(node, SIGN_OUT).length === 1, {
       respond: async (url) => {
         const { pathname } = new URL(url, "http://localhost");
         if (pathname === GARDENS_PATH) server.gardenReads += 1;
@@ -59,7 +60,7 @@ async function openSettings(name, latePath, { session = unauthorized, onSignOut,
         if (server.signedOut && pathname === "/api/auth/get-session") return session();
         return undefined;
       },
-      consents: async () => respondJson(200, { consents: consentRecords(userId) }),
+      consents: async () => json({ consents: consentRecords(userId) }),
     });
   assert.equal(view.ready, true, view.container.textContent.slice(0, 300));
   await settle();
@@ -94,7 +95,7 @@ const ORDERS = {
 };
 const SESSION_ANSWERS = {
   "確かめ直しは401": unauthorized,
-  "確かめ直しは503": () => respondJson(503, {}),
+  "確かめ直しは503": () => json({}, 503),
 };
 
 for (const latePath of LATE_READS) {

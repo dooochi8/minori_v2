@@ -151,6 +151,10 @@ export function textsByRole(container, role) {
   return findAll(container, (node) => node.getAttribute("role") === role).map((node) => node.textContent);
 }
 
+export function buttonsNamed(container, name) {
+  return findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name);
+}
+
 export function enterValue(element, value) {
   element.value = value;
   element.dispatchEvent(new MinEvent(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
