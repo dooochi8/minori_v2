@@ -126,6 +126,15 @@ export function validateDeploymentConfig(
     `${label} Worker名は${contract.workerName}に固定します`,
   );
   assert(environment.workers_dev === true, `${label}ではworkers.devを有効にします`);
+  assert(
+    config.observability.enabled === true && config.observability.head_sampling_rate === 1 &&
+      config.observability.logs === undefined && environment.observability === undefined,
+    "ログは最上位のobservabilityだけで有効にし、全件（head_sampling_rate: 1）を残してください（障害の知らせがログを数えます。docs/monitoring.md）",
+  );
+  assert(
+    JSON.stringify(environment.triggers?.crons) === JSON.stringify(["0 * * * *"]),
+    "定期処理は毎時（0 * * * *）にしてください（止まったことの知らせが毎時を前提にします。docs/monitoring.md）",
+  );
   assert(environment.preview_urls === false, `${label}のPreview URLは無効にします`);
   assert(environment.vars?.APP_ENV === contract.environment, `APP_ENVが${contract.environment}ではありません`);
   assert(

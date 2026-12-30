@@ -7,37 +7,21 @@ import { HEALTH_CONTRACT_VERSION, createHealthResponse, isHealthResponse } from 
 import worker from "../dist/index.js";
 import { createHealthChecker } from "../dist/transport/health/check.js";
 import { runScheduledTasks } from "../dist/transport/scheduled-run.js";
-import { failingQueries, withOverrides } from "./helpers/failing-bindings.mjs";
+import { featureConfig } from "./helpers/ai-worker-fixture.mjs";
+import { captureLogs } from "./helpers/captured-logs.mjs";
+import { failingQueries, unreachableBucket, unreachableDatabase, withOverrides } from "./helpers/failing-bindings.mjs";
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
 const HOURLY = "0 * * * *";
 const RETENTION_TASKS = ["retention.scheduled", "retention.expired_bodies", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"];
-const SYNTHETIC_MAIL_CONFIG = JSON.stringify({ mail: {
-  providerId: "synthetic", modelId: "synthetic-text", userCreditUnit: "generation_credit",
-  reservedUserCredits: 2, reservedProviderCostJpyMicros: 100, userCreditLimit: 100, providerCostJpyMicrosLimit: 100_000,
-} });
+const SYNTHETIC_MAIL_CONFIG = JSON.stringify({ mail: featureConfig() });
 
 function executionContext() {
   const pending = [];
   return { pending, context: { waitUntil: (promise) => pending.push(promise), passThroughOnException: () => {}, props: {} } };
 }
-
-function captureLogs(t) {
-  const lines = [];
-  for (const level of ["log", "info", "warn", "error"]) {
-    t.mock.method(console, level, (line) => lines.push({ level, entry: JSON.parse(line) }));
-  }
-  return lines;
-}
-
-const unreachableDatabase = (database) => withOverrides(database, {
-  prepare: () => () => { throw new Error("D1_ERROR: Network connection lost."); },
-});
-const unreachableBucket = (bucket) => withOverrides(bucket, {
-  head: () => async () => { throw new Error("R2 head: We encountered an internal error."); },
-});
 
 async function health(env) {
   const { context } = executionContext();
