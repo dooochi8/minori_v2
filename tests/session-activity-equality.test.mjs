@@ -6,15 +6,14 @@ import test from "node:test";
 import { repositoryFiles } from "../scripts/repository-files.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const NOT_AN_ALIAS = "AS|WHERE|JOIN|ON|LEFT|INNER|CROSS|NATURAL|SET|ORDER|GROUP|LIMIT|UNION";
-const ROW_VALUE = String.raw`\b(?:session_updated_at|sessionUpdatedAt(?:Ms)?|session\??\.updatedAt(?:Ms)?)\b`;
-const EQUALITY = String.raw`[!=]==?(?!=|\s*(?:null|undefined)\b)`;
+const ROW_VALUE = String.raw`\b(?:session_updated_at|sessionUpdatedAt(?:Ms)?|session[?!]?\.updatedAt(?:Ms)?)\b`;
+const EQUALITY = String.raw`[!=]==?(?!=|\s*(?:null\b|undefined\b|["']))`;
 
 const FORBIDDEN = [
   /\bsession"?\s*\.\s*"?updated_at\b(?!"?\s*(?:>(?!=)|AS\s+session_updated_at\b))/giu,
-  new RegExp(String.raw`\b(?:FROM|JOIN|UPDATE)\s+"?session"?\s+(?:AS\s+)?(?!(?:${NOT_AN_ALIAS})\b)[a-z_]\w*`, "giu"),
-  /\b(?:FROM|UPDATE)\s+session\b[^`;)]*?\bWHERE\b[^`;)]*?(?<![\w.])updated_at\b(?!\s*>(?!=))/giu,
-  new RegExp(String.raw`${ROW_VALUE}["'\]]*\s*${EQUALITY}|[!=]==?\s*[\w$.?["']*${ROW_VALUE}`, "gu"),
+  /\b(?:FROM|JOIN|UPDATE)\s+"?session"?\s+(?:AS\s+)?[a-z_]\w*/gu,
+  /\b(?:FROM|UPDATE)\s+"?session\b[^`;()]*?\bWHERE\b[^`;()]*?(?<![\w."])"?updated_at\b(?!"?\s*>(?!=))/gu,
+  new RegExp(String.raw`${ROW_VALUE}["'\]!]*\s*${EQUALITY}|[!=]==?\s*[\w$.?!["'\]]*${ROW_VALUE}`, "gu"),
 ];
 
 function forbiddenUses(fileName, text) {
@@ -42,10 +41,14 @@ const BAD = {
   別名: "`SELECT 1 FROM session AS live WHERE live.updated_at = ?`",
   AS_のない別名: "`JOIN session live ON live.updated_at = ?`",
   列名だけ: "`DELETE FROM session WHERE id = ? AND updated_at = ?`",
+  引用符つきの列名だけ: "'DELETE FROM \"session\" WHERE \"id\" = ? AND \"updated_at\" = ?'",
   更新の条件: "`UPDATE session SET expires_at = ? WHERE id = ? AND updated_at = ?`",
   読んだ行どうし: "before.session_updated_at !== after.session_updated_at",
   控えとの比較: "snapshot.sessionUpdatedAt === row[\"session_updated_at\"]",
   右側だけ: "known === row[\"session_updated_at\"]",
+  添字の右側: "known === rows[0].session_updated_at",
+  値があると決めた読み取り: "row.session_updated_at! === known",
+  値があると決めた_Session: "row.session!.updatedAtMs === known",
   解決した_Session: "before.session.updatedAtMs !== after.session.updatedAtMs",
 };
 
@@ -59,6 +62,11 @@ const GOOD = {
   読み取り: "`SELECT session.updated_at AS session_updated_at FROM session WHERE session.id = ?`",
   期限の判定: "row.session_updated_at <= now - SESSION_IDLE_MS",
   値がない: "row.session_updated_at === null",
+  値の種類: "typeof session.updatedAtMs !== \"number\"",
+  引用符つきの列名だけの期限: "'SELECT 1 FROM session WHERE \"updated_at\" > ?'",
+  生存の確認の中の別の表: "`SELECT 1 FROM session WHERE id = ? AND EXISTS (SELECT 1 FROM drafts WHERE updated_at = ?)`",
+  結合の書き方: "`SELECT 1 FROM user JOIN session USING (user_id) RIGHT JOIN member ON member.user_id = user.id`",
+  英語の文: "'cannot update session state from session storage'",
 };
 
 test("Session の最後の操作の時刻は、読み取りと無操作の期限のほかの使い方を見つける", () => {
