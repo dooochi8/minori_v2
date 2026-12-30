@@ -34,7 +34,7 @@ export const kotobaCompose: TextComposeDefinition<"kotoba", KotobaInputField> = 
     privacyNotice: "入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した言葉や状況と年齢を送信します。",
     manualHeading: "言い方を編集",
     generateHeading: "言い方の生成",
-    generateNote: "確認した言葉や状況と年齢を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。",
+    generateNote: "確認した言葉や状況と年齢を送信します。再生成すると、直した項目だけを新しい下書きへ引き継ぎ、ほかの項目は新しい結果に替わります。AIの原文は別に確認できます。",
     generateButton: "言い方を生成",
     regenerateButton: "言い方を再生成",
     leaveDiscards: "入力した言葉や状況・年齢と未保存の編集",

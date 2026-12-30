@@ -66,6 +66,7 @@ const CLIENT_ERROR_SCREEN_LABELS: Readonly<Record<ClientErrorScreen, string>> = 
   youroku: featureLabel("youroku"),
   geki: featureLabel("geki"),
   kotoba: featureLabel("kotoba"),
+  otayori: featureLabel("otayori"),
   "shared-form": "共通フォーム",
   "image-prep": "画像の準備",
   runs: "実行の履歴",

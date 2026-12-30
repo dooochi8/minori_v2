@@ -291,6 +291,7 @@ const RUN_FOLLOW_UPS: Readonly<Record<TextFeatureId, RunFollowUp>> = {
   seisaku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("seisaku") },
   youroku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("youroku") },
   kotoba: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("kotoba") },
+  otayori: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("otayori") },
   geki: { label: EDIT_RESULT_LABEL, to: composeRunPath("geki") },
 };
 

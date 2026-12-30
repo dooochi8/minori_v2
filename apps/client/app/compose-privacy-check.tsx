@@ -2,7 +2,7 @@ import type { Ref } from "react";
 
 import { findPrivacyHints, privacyHintLine, PRIVACY_HINTS_FOUND, PRIVACY_HINTS_LEAD } from "./privacy-hints";
 
-export type ComposePrivacyScreen = "mail" | "nurie" | "youroku" | "geki" | "seisaku" | "illust" | "kotoba";
+export type ComposePrivacyScreen = "mail" | "nurie" | "youroku" | "geki" | "seisaku" | "illust" | "kotoba" | "otayori";
 
 export interface ComposePrivacyNotice {
   readonly text: string;
