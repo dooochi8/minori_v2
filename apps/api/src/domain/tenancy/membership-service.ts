@@ -87,7 +87,6 @@ interface AuthSnapshot {
   readonly email_verified: number;
   readonly session_expires_at: number;
   readonly session_created_at: number;
-  readonly session_updated_at: number;
   readonly user_state_user_id: string | null;
   readonly user_status: string | null;
   readonly user_state_version: number | null;
@@ -96,11 +95,15 @@ interface AuthSnapshot {
   readonly organization_state_version: number | null;
 }
 
+interface AuthSnapshotRow extends AuthSnapshot {
+  readonly session_updated_at: number;
+}
+
 type IdentityStatus = "active" | "suspended" | "deleted";
 type OrganizationStatus = IdentityStatus;
 type MembershipStatus = "active" | "left" | "suspended";
 
-interface ValidAuthSnapshot extends Omit<AuthSnapshot, "session_updated_at"> {
+interface ValidAuthSnapshot extends AuthSnapshot {
   readonly user_state_user_id: string;
   readonly user_status: IdentityStatus;
   readonly user_state_version: number;
@@ -213,7 +216,7 @@ async function readAuthSnapshot(
        WHERE session.id = ? AND session.user_id = ?`,
     )
     .bind(request.organizationId, request.sessionId, request.actorUserId)
-    .first<AuthSnapshot>();
+    .first<AuthSnapshotRow>();
 
   if (snapshot === null) return { ok: false, reason: "session_inactive" };
   if (snapshot.email_verified !== 1) return { ok: false, reason: "identity_not_verified" };

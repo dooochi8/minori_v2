@@ -2,79 +2,68 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import ts from "typescript";
 
 import { repositoryFiles } from "../scripts/repository-files.mjs";
-import { COMPARISON_OPERATORS, isTextLiteral, lineOf, memberName, parseSource, walk, withoutTransparentWrappers } from "../scripts/typescript-ast.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const EQUALITY = String.raw`(?:(?<![<>])=|<>|!=|\bIS\b|\bIN\b)`;
-const NOT_AN_ALIAS = new Set(["on", "where", "join", "left", "inner", "cross", "natural", "order", "group", "limit", "set", "union"]);
-const ACTIVITY_NAME = /^session_?updated_?at(?:_?ms)?$/iu;
+const NOT_AN_ALIAS = "AS|WHERE|JOIN|ON|LEFT|INNER|CROSS|NATURAL|SET|ORDER|GROUP|LIMIT|UNION";
+const ROW_VALUE = String.raw`\b(?:session_updated_at|sessionUpdatedAt(?:Ms)?|session\??\.updatedAt(?:Ms)?)\b`;
+const EQUALITY = String.raw`[!=]==?(?!=|\s*(?:null|undefined)\b)`;
 
-function sqlTextOf(node) {
-  if (isTextLiteral(node)) return node.text;
-  if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map((span) => `?${span.literal.text}`).join("");
-  return null;
-}
+const FORBIDDEN = [
+  /\bsession"?\s*\.\s*"?updated_at\b(?!"?\s*(?:>(?!=)|AS\s+session_updated_at\b))/giu,
+  new RegExp(String.raw`\b(?:FROM|JOIN|UPDATE)\s+"?session"?\s+(?:AS\s+)?(?!(?:${NOT_AN_ALIAS})\b)[a-z_]\w*`, "giu"),
+  /\b(?:FROM|UPDATE)\s+session\b[^`;)]*?\bWHERE\b[^`;)]*?(?<![\w.])updated_at\b(?!\s*>(?!=))/giu,
+  new RegExp(String.raw`${ROW_VALUE}["'\]]*\s*${EQUALITY}|[!=]==?\s*[\w$.?["']*${ROW_VALUE}`, "gu"),
+];
 
-function comparesActivityInSql(text) {
-  const sql = text.replaceAll('"', "");
-  const aliases = [...sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+session\s+(?:AS\s+)?(\w+)/giu)].map(([, alias]) => alias).filter((alias) => !NOT_AN_ALIAS.has(alias.toLowerCase()));
-  const qualified = String.raw`\b(?:${["session", ...aliases].join("|")})\s*\.\s*updated_at\b`;
-  const columns = [qualified];
-  if (/\b(?:FROM|JOIN|UPDATE)\s+session\b/iu.test(sql)) columns.push(String.raw`(?<![\w.])updated_at\b`);
-  const conditions = sql.replace(/\bSET\b[\s\S]*?(?=\bWHERE\b|$)/giu, "");
-  return columns.some((column) => new RegExp(String.raw`${column}\s*${EQUALITY}|${EQUALITY}\s*${column}`, "iu").test(conditions));
-}
-
-function namesActivity(expression) {
-  const operand = withoutTransparentWrappers(expression);
-  return ACTIVITY_NAME.test(ts.isIdentifier(operand) ? operand.text : memberName(operand) ?? "");
-}
-
-function activityEqualities(fileName, sourceText) {
-  const source = parseSource(fileName, sourceText);
-  const found = [];
-  walk(source, (node) => {
-    const sql = sqlTextOf(node);
-    const compared = sql === null
-      ? ts.isBinaryExpression(node) && COMPARISON_OPERATORS.has(node.operatorToken.kind) && [node.left, node.right].some(namesActivity)
-      : comparesActivityInSql(sql);
-    if (compared) found.push(`${fileName}:${lineOf(source, node)}`);
-  });
-  return found;
+function forbiddenUses(fileName, text) {
+  return FORBIDDEN.flatMap((pattern) => [...text.matchAll(pattern)])
+    .map((match) => `${fileName}:${text.slice(0, match.index + match[0].length).split("\n").length}`);
 }
 
 const BAD = {
-  "直す前の照合": "const guard = `SELECT 1 FROM session WHERE session.id = ?1 AND session.updated_at = ?6 AND session.updated_at > ?9`;",
-  "断片だけの照合": "const part = `AND session.expires_at = ? AND session.updated_at = ?`;",
-  埋め込んだ値: "const part = sql`AND session.updated_at = ${snapshot.updatedAt}`;",
-  改行: "const part = `AND session.updated_at\n  = ?`;",
-  逆向き: "const part = `AND ? = session.updated_at`;",
-  不一致: "const part = `AND session.updated_at <> ?`;",
-  IS: "const part = `AND session.updated_at IS ?`;",
-  IN: "const part = `AND session.updated_at IN (?)`;",
-  引用符: "const part = 'AND \"session\".\"updated_at\" = ?';",
-  別名: "const part = `SELECT 1 FROM session AS live JOIN user ON user.id = live.user_id WHERE live.updated_at = ?`;",
-  列名だけ: "const part = `DELETE FROM session WHERE id = ? AND updated_at = ?`;",
-  更新の条件: "const part = `UPDATE session SET expires_at = ? WHERE id = ? AND updated_at = ?`;",
-  読んだ行どうし: "const changed = before.session_updated_at !== after.session_updated_at;",
-  控えとの比較: "const same = snapshot.sessionUpdatedAt === row[\"session_updated_at\"];",
+  "直す前の照合": "`UPDATE guards SET assertion = CASE WHEN EXISTS (SELECT 1 FROM session WHERE session.id = ?1 AND session.updated_at = ?6 AND session.updated_at > ?9) THEN 1 ELSE 0 END`",
+  結合の条件: "`UPDATE guards SET assertion = CASE WHEN EXISTS (SELECT 1 FROM session JOIN user ON session.updated_at = ? WHERE user.id = ?) THEN 1 ELSE 0 END`",
+  埋め込んだ値: "sql`AND session.updated_at = ${snapshot.updatedAt}`",
+  改行: "`AND session.updated_at\n  = ?`",
+  逆向き: "`AND ? = session.updated_at`",
+  不一致: "`AND session.updated_at <> ?`",
+  IS: "`AND session.updated_at IS ?`",
+  IN: "`AND session.updated_at IN (?)`",
+  "NOT IN": "`AND session.updated_at NOT IN (?)`",
+  BETWEEN: "`AND session.updated_at BETWEEN ? AND ?`",
+  上下で挟む: "`AND session.updated_at >= ? AND session.updated_at <= ?`",
+  括弧: "`AND (session.updated_at) = ?`",
+  行の値: "`AND (session.created_at, session.updated_at) = (?, ?)`",
+  関数: "`AND COALESCE(session.updated_at, 0) = ?`",
+  文字列の連結: "'AND session.updated_at' + ' = ?'",
+  引用符: "'AND \"session\".\"updated_at\" = ?'",
+  別名: "`SELECT 1 FROM session AS live WHERE live.updated_at = ?`",
+  AS_のない別名: "`JOIN session live ON live.updated_at = ?`",
+  列名だけ: "`DELETE FROM session WHERE id = ? AND updated_at = ?`",
+  更新の条件: "`UPDATE session SET expires_at = ? WHERE id = ? AND updated_at = ?`",
+  読んだ行どうし: "before.session_updated_at !== after.session_updated_at",
+  控えとの比較: "snapshot.sessionUpdatedAt === row[\"session_updated_at\"]",
+  右側だけ: "known === row[\"session_updated_at\"]",
+  解決した_Session: "before.session.updatedAtMs !== after.session.updatedAtMs",
 };
 
 const GOOD = {
-  無操作の期限: "const part = `AND session.created_at = ? AND session.updated_at > ?`;",
-  埋め込んだ期限: "const part = sql`session.expires_at > ${now} AND session.updated_at > ${now - IDLE}`;",
-  操作の記録: "const update = `UPDATE session SET updated_at = ? WHERE id = ? AND updated_at > ? AND expires_at > ?`;",
-  別の表: "const part = `UPDATE drafts SET text = ? WHERE id = ? AND updated_at = ?`;",
-  読み取り: "const read = `SELECT session.updated_at AS session_updated_at FROM session WHERE session.id = ?`;",
-  期限の判定: "const idle = row.session_updated_at <= now - SESSION_IDLE_MS;",
+  無操作の期限: "`AND session.created_at = ? AND session.updated_at > ?`",
+  引用符つきの期限: "'AND \"session\".\"updated_at\" > ?'",
+  埋め込んだ期限: "sql`session.expires_at > ${now} AND session.updated_at > ${now - IDLE}`",
+  操作の記録: "`UPDATE session SET updated_at = ? WHERE id = ? AND updated_at > ? AND expires_at > ?`",
+  別の表: "`UPDATE drafts SET text = ? WHERE id = ? AND updated_at = ?`",
+  別の表と生存の確認: "`UPDATE drafts SET text = ? WHERE EXISTS (SELECT 1 FROM session WHERE session.id = ?) AND updated_at = ?`",
+  読み取り: "`SELECT session.updated_at AS session_updated_at FROM session WHERE session.id = ?`",
+  期限の判定: "row.session_updated_at <= now - SESSION_IDLE_MS",
+  値がない: "row.session_updated_at === null",
 };
 
-test("Session の最後の操作の時刻との一致を求める書き方を見つける", () => {
-  assert.deepEqual(Object.keys(BAD).filter((name) => activityEqualities("bad.ts", BAD[name]).length === 0), []);
-  assert.deepEqual(Object.keys(GOOD).filter((name) => activityEqualities("good.ts", GOOD[name]).length > 0), []);
+test("Session の最後の操作の時刻は、読み取りと無操作の期限のほかの使い方を見つける", () => {
+  assert.deepEqual(Object.keys(BAD).filter((name) => forbiddenUses("bad.ts", BAD[name]).length === 0), []);
+  assert.deepEqual(Object.keys(GOOD).filter((name) => forbiddenUses("good.ts", GOOD[name]).length > 0), []);
 });
 
 test("API は、最後の操作の時刻が変わっただけの Session を認可の変更として扱わない", () => {
@@ -82,8 +71,8 @@ test("API は、最後の操作の時刻が変わっただけの Session を認�
   const contents = files.map((file) => [file, readFileSync(new URL(`../${file}`, import.meta.url), "utf8")]);
   assert.ok(contents.some(([, text]) => text.includes("session.updated_at > ")), "照合の対象が見つからない");
   assert.deepEqual(
-    contents.flatMap(([file, text]) => activityEqualities(file, text)),
+    contents.flatMap(([file, text]) => forbiddenUses(file, text)),
     [],
-    "session.updated_at は POST /api/auth/session/activity が進める時刻で、権限とは関係がない。一致を求めると、操作しただけの利用者を 409 で断る。無操作の期限（session.updated_at > ?）だけを見る",
+    "session.updated_at は POST /api/auth/session/activity が進める時刻で、権限とは関係がない。一致を求めると、操作しただけの利用者を断る。使えるのは読み取り（AS session_updated_at）と無操作の期限（session.updated_at > ?）だけで、session に別名は付けない",
   );
 });

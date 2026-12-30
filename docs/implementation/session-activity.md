@@ -30,9 +30,9 @@ HIRANO-388 / REQ-AUTH-01・REQ-AUTH-04 / T-AUTH-01・T-AUTH-03
 ログアウト・Session復元の世代が変わった後に到着したactivity応答は、現在のSession状態を上書きしない。
 異なるSessionの応答で新しいSessionをログアウトさせないよう、呼び出し世代をガードする。
 
-サーバーの認可の照合は、記録で進む`session.updated_at`の一致を求めない（HIRANO-921）。記録と重なった読み取りや書き込みは通し、ログアウト・期限切れ・メール確認の取り消し・停止・退園・降格は、記録の有無にかかわらず断る。一致を求める書き方は`tests/session-activity-equality.test.mjs`が止め、重なりは`apps/api/tests/session-activity-race.test.mjs`が照合の直前に記録を差し込んで確かめる。
+記録と重なった読み取りや書き込みを、サーバーの認可の照合は断らない（HIRANO-921）。照合の規則は [tenant-domain.md](tenant-domain.md) にある。
 
-## 対象外
+## 対象外（HIRANO-388）
 
 - API、DB Schema、Migrationの変更
 - 実メール、実機、remote Cloudflare、本番デプロイ

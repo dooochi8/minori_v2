@@ -26,18 +26,28 @@ const ORIGIN = "http://minori.test";
 const IDEMPOTENCY_KEY = "session-activity-race-0001";
 const iso = (epochMs) => new Date(epochMs).toISOString();
 
-function losses({ garden, owner }) {
-  return Object.entries({
-    ...ownershipLosses(garden),
-    降格: "UPDATE member SET role = 'member' WHERE user_id = ?1",
-  }).map(([name, sql]) => ({
-    name,
-    apply: async (database) => {
-      await database.prepare(sql).bind(owner).run();
-      if (name === "降格") await database.prepare("UPDATE membership_states SET version = version + 1 WHERE user_id = ?1").bind(owner).run();
-    },
-  }));
-}
+const RECORD_ONLY = "操作の記録だけ";
+const LOGOUT_ONLY = ["ログアウト"];
+
+const accessLosses = (garden) => ({
+  ...ownershipLosses(garden),
+  降格: ["UPDATE member SET role = 'member' WHERE user_id = ?1", "UPDATE membership_states SET version = version + 1 WHERE user_id = ?1"],
+  ログアウト: "DELETE FROM session WHERE id = 'session-' || ?1",
+  期限の作り直し: "UPDATE session SET expires_at = expires_at + 1 WHERE user_id = ?1",
+  開始の作り直し: "UPDATE session SET created_at = created_at + 1 WHERE user_id = ?1",
+  アカウントの停止と再開: "UPDATE user_account_states SET version = version + 2 WHERE user_id = ?1",
+  在籍の停止と再開: "UPDATE membership_states SET version = version + 2 WHERE user_id = ?1",
+  園の停止と再開: `UPDATE organization_states SET version = version + 2 WHERE organization_id = '${garden}' AND ?1 IS NOT NULL`,
+  退園と再参加: [
+    "DELETE FROM member WHERE user_id = ?1",
+    `INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('again-' || ?1, '${garden}', ?1, 'owner', 1)`,
+    `INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('again-' || ?1, '${garden}', ?1, 'active', 1, 1, 1)`,
+  ],
+});
+const LOSS_NAMES = Object.keys(accessLosses(""));
+
+const lose = (database, name, { garden, owner }) =>
+  database.batch([accessLosses(garden)[name]].flat().map((sql) => database.prepare(sql).bind(owner)));
 
 function beforeBatch(database, at, interruption) {
   const seen = { batches: 0 };
@@ -76,7 +86,7 @@ const callContent = routerCall(createTextDocumentsRouter);
 const callExport = routerCall(createExportRouter);
 const callRetention = routerCall(createRetentionRouter);
 
-const outcomeOf = (operation) => operation.then(() => "done", (error) => error.code);
+const outcomeOf = (operation) => operation.then(() => "done", (error) => error.code ?? String(error));
 const reasonOf = async (operation) => {
   const result = await operation;
   return result.ok ? "done" : result.reason;
@@ -130,8 +140,6 @@ async function acceptRun({ garden, owner }, database) {
   });
 }
 
-const SHARED_GUARD = ["ログアウト"];
-
 const OPERATIONS = [
   {
     name: "園の共有の一覧",
@@ -140,7 +148,7 @@ const OPERATIONS = [
   },
   {
     name: "下書きの作成",
-    lossNames: SHARED_GUARD,
+    lossNames: LOGOUT_ONLY,
     seed: seedResult,
     run: (scope, database) => callContent(scope, database, `/artifacts/result-${scope.owner}/drafts`, { method: "POST" }),
     refusal: "409 AUTHORIZATION_CHANGED",
@@ -148,21 +156,21 @@ const OPERATIONS = [
   },
   {
     name: "履歴の書き出し",
-    lossNames: SHARED_GUARD,
+    lossNames: LOGOUT_ONLY,
     run: (scope, database) => callExport(scope, database, "/exports", { method: "POST", body: { organization_id: scope.garden, scope: "own_history", format: "json" } }),
     refusal: "409 AUTHORIZATION_CHANGED",
     effects: countWhere("export_jobs WHERE organization_id = ?1"),
   },
   {
     name: "保持期間の変更",
-    lossNames: SHARED_GUARD,
+    lossNames: LOGOUT_ONLY,
     run: (scope, database) => callRetention(scope, database, `/organizations/${scope.garden}/retention-policy`, { method: "PATCH", body: { data_type: "conversation", days: 30 } }),
     refusal: "409 RETENTION_CHANGED",
     effects: countWhere("organization_retention_policies WHERE organization_id = ?1"),
   },
   {
     name: "AI の受付",
-    lossNames: SHARED_GUARD,
+    lossNames: LOGOUT_ONLY,
     seed: (database, { owner }) => externalAiConsentStatement(database, owner, NOW).run(),
     run: (scope, database) => outcomeOf(acceptRun(scope, database)),
     refusal: "AUTHORIZATION_CONFLICT",
@@ -177,6 +185,7 @@ const OPERATIONS = [
   },
   {
     name: "ファイルの削除の取消",
+    lossNames: LOGOUT_ONLY,
     seed: async (database, scope, storage) => {
       const { fileId } = await seedReadyFile(database, scope, storage);
       const { deletionId, fileRevision } = await createFileLifecycleService({ database, ...storage }).requestDeletion({ ...fileActor(scope), fileId });
@@ -194,6 +203,7 @@ const OPERATIONS = [
   },
   {
     name: "メンバーを外す操作",
+    lossNames: LOGOUT_ONLY,
     run: (scope, database) => reasonOf(exitMembership(database, membershipActor(scope))),
     refusal: "stale_state",
     effects: countWhere("membership_events WHERE organization_id = ?1"),
@@ -212,8 +222,9 @@ async function createGardens(t) {
         database.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?1, ?1, ?1 || '@example.test', 1, ?2, ?2)").bind(userId, NOW - DAY),
         ...gardenMemberStatements(database, { organizationId: scope.garden, userId, role, now: NOW - DAY }),
       ]),
-      database.prepare("INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-' || ?1, ?2, 'token-' || ?1, ?3, ?4, ?1)")
-        .bind(scope.owner, NOW + DAY, NOW - DAY, NOW - HOUR),
+      ...["session", "other-session"].map((prefix) =>
+        database.prepare("INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES (?1, ?2, 'token-' || ?1, ?3, ?4, ?5)")
+          .bind(`${prefix}-${scope.owner}`, NOW + DAY, NOW - DAY, NOW - HOUR, scope.owner)),
     ]);
     const seeded = await operation.seed?.(database, scope, { bucket });
     return { scope, seeded };
@@ -229,18 +240,14 @@ async function createGardens(t) {
   return { database, attempt };
 }
 
-const attemptsAt = (at, { lossNames, record, lose, succeeded, refused }) => [
-  { label: `${at}回目の照合の前に操作の記録`, at, interrupt: async (scope) => assert.equal(await record(scope), true), wanted: succeeded },
-  ...lossNames.map((name) => (
-    { label: `${at}回目の照合の前に${name}、続けて操作の記録`, at, interrupt: async (scope) => { await lose(name, scope); await record(scope); }, wanted: refused }
-  )),
-];
-
 test("操作の記録が認可の照合と重なっても通し、権限を失った後の記録では通さない", async (t) => {
   const { database, attempt } = await createGardens(t);
-  const record = ({ owner }) => recordSessionActivity(database, { id: `session-${owner}`, userId: owner }, NOW + 1);
-  const lose = (name, scope) => losses(scope).find((loss) => loss.name === name).apply(database);
-  const everyLoss = losses({}).map(({ name }) => name);
+
+  async function interruptWith(name, scope) {
+    if (name !== RECORD_ONLY) await lose(database, name, scope);
+    const recorded = await recordSessionActivity(database, `session-${scope.owner}`, scope.owner, NOW + 1);
+    if (name === RECORD_ONLY) assert.equal(recorded, true);
+  }
 
   for (const operation of OPERATIONS) {
     await t.test(operation.name, async () => {
@@ -250,12 +257,14 @@ test("操作の記録が認可の照合と重なっても通し、権限を失�
       assert.deepEqual(undisturbed, succeeded);
       assert.ok(batches >= 1);
 
-      const attempts = Array.from({ length: batches }, (_, index) => attemptsAt(index + 1, { lossNames: operation.lossNames ?? everyLoss, record, lose, succeeded, refused })).flat();
-      const outcomes = await Promise.all(attempts.map(async ({ label, at, interrupt }) => {
-        const { outcome, changed } = await attempt(operation, at, interrupt);
-        return [label, { outcome, changed }];
-      }));
-      assert.deepEqual(Object.fromEntries(outcomes), Object.fromEntries(attempts.map(({ label, wanted }) => [label, wanted])));
+      const expected = { [RECORD_ONLY]: succeeded, ...Object.fromEntries((operation.lossNames ?? LOSS_NAMES).map((name) => [name, refused])) };
+      for (let at = 1; at <= batches; at += 1) {
+        const outcomes = await Promise.all(Object.keys(expected).map(async (name) => {
+          const { outcome, changed } = await attempt(operation, at, (scope) => interruptWith(name, scope));
+          return [name, { outcome, changed }];
+        }));
+        assert.deepEqual(Object.fromEntries(outcomes), expected, `${at}回目の照合の前`);
+      }
     });
   }
 });

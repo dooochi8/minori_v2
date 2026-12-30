@@ -139,7 +139,8 @@ export async function deleteSession(
 
 export async function recordSessionActivity(
   database: D1Database,
-  session: Pick<AuthenticatedUpstream["session"], "id" | "userId">,
+  sessionId: string,
+  userId: string,
   nowEpochMs: number,
 ): Promise<boolean> {
   const updated = await database
@@ -154,8 +155,8 @@ export async function recordSessionActivity(
     )
     .bind(
       nowEpochMs,
-      session.id,
-      session.userId,
+      sessionId,
+      userId,
       nowEpochMs - SESSION_ABSOLUTE_SECONDS * 1_000,
       nowEpochMs - SESSION_IDLE_SECONDS * 1_000,
       nowEpochMs,

@@ -638,7 +638,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     const { session } = resolution.authenticated;
-    if (!(await recordSessionActivity(context.env.DB, session, systemClock.epochMs()))) {
+    if (!(await recordSessionActivity(context.env.DB, session.id, session.userId, systemClock.epochMs()))) {
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     return context.json({ status: "active" as const });

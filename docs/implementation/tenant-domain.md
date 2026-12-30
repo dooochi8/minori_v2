@@ -121,7 +121,7 @@ router factoryには、`getVerifiedSession(request, bindings)`、`isTrustedOrigi
 
 - state欠損・停止、自己owner昇格、別園、actor／target重複Membership
 - `expires_at`が未来でもidle 14日・absolute 30日の境界で初回操作とreceipt replayを拒否
-- 初回取得後にSession時刻が変わったRole変更／退園の完全rollback
+- 初回取得後にSessionが期限を過ぎたRole変更／退園の完全rollback
 - 退園後の新規要求拒否、認証済み同一operation再送、異payload衝突
 - actorの降格／退園後の再要求拒否
 - 最後のowner二人による同時降格／同時退園で一人を保持
