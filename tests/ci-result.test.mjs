@@ -6,10 +6,13 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { CliInputError } from "../scripts/cli-input.mjs";
-import { ANCESTOR_LIMIT, contextOf, downloadedCounts, judgeCi, judgeResult, main, mergedPullRequestDecreases, parseCounts, pullRequestDecreases, resolveBaseline } from "../scripts/ci-result.mjs";
+import { ANCESTOR_LIMIT, contextOf, downloadedCounts, judgeCi, judgeResult, main, mergedDecreases, mergedPullRequests, parseRecord, pullRequestDecreases, resolveBaseline, reusedResult } from "../scripts/ci-result.mjs";
 
 const script = fileURLToPath(new URL("../scripts/ci-result.mjs", import.meta.url));
 const success = { result: "success" };
+const skipped = { result: "skipped" };
+const TREE = "a".repeat(40);
+const commitOn = (...parents) => ({ commit: { tree: { sha: TREE } }, parents: parents.map((sha) => ({ sha })) });
 const baseline = { state: "found", runId: 7, counts: { root: 30, api: 30, db: 3 } };
 
 function record(suite, shard, pass) {
@@ -22,6 +25,7 @@ function apiShards(passes) {
 
 function needsWith({ root = 30, api = [10, 10, 10], db = 3 } = {}) {
   return {
+    reuse: skipped,
     check: { result: "success", outputs: { root_shard_1: record("root", "1/1", root) } },
     "test-api": apiShards(api),
     "test-db": { result: "success", outputs: { db_shard_1: record("db", "1/1", db) } },
@@ -60,8 +64,13 @@ function history(commits) {
 
 const recorded = [{ name: "test-counts", expired: false }];
 
-test("needs の全部のジョブが成功したときだけ CI result が成功する", () => {
-  const all = { check: success, "test-api": success, "test-db": success, drive: success, "changed-branches": success };
+const TESTED_JOBS = ["check", "test-api", "test-db", "drive", "browser-matrix", "changed-branches"];
+const REUSED = { runId: 9, number: "5", counts: { root: 31, api: 30, db: 3 } };
+const reusedNeeds = (reused = REUSED) => ({ reuse: { result: "success", outputs: { reused: JSON.stringify(reused) } }, ...Object.fromEntries(TESTED_JOBS.map((job) => [job, skipped])) });
+const JOB_RESULTS = ["success", "failure", "cancelled", "skipped"];
+
+test("使い回していなければ、ほかの全部のジョブが成功したときだけ通る", () => {
+  const all = { reuse: skipped, ...Object.fromEntries(TESTED_JOBS.map((job) => [job, success])) };
   assert.deepEqual(judgeResult(all), []);
   for (const result of ["failure", "cancelled", "skipped", "neutral", ""]) {
     assert.deepEqual(judgeResult({ ...all, drive: { result } }), [`drive: ${result}`]);
@@ -69,6 +78,43 @@ test("needs の全部のジョブが成功したときだけ CI result が成功
   assert.deepEqual(judgeResult({ ...all, drive: {} }), ["drive: missing"]);
   assert.deepEqual(judgeResult({ ...all, drive: null }), ["drive: missing"]);
   assert.equal(judgeResult({}).length, 1);
+  assert.equal(judgeResult({ reuse: skipped }).length, 1);
+  assert.deepEqual(judgeResult({ ...reusedNeeds(), drive: success }, REUSED), ["drive: success（使い回したので skipped のはず）"]);
+});
+
+test("使い回しの記録は、main への push で、調べるジョブが成功し、件数が読めるときだけ使う", () => {
+  assert.deepEqual(reusedResult(reusedNeeds(), "push"), REUSED);
+  assert.equal(reusedResult(reusedNeeds(), "pull_request"), null);
+  for (const reuse of [undefined, { result: "failure", outputs: { reused: JSON.stringify(REUSED) } }, { result: "success" }, ...["", "{", JSON.stringify({ ...REUSED, counts: {} })].map((reused) => ({ result: "success", outputs: { reused } }))]) {
+    assert.equal(reusedResult({ ...reusedNeeds(), reuse }, "push"), null, JSON.stringify(reuse));
+  }
+});
+
+function* resultsOf(count) {
+  if (count === 0) {
+    yield [];
+    return;
+  }
+  for (const rest of resultsOf(count - 1)) for (const result of JOB_RESULTS) yield [...rest, result];
+}
+
+test("ジョブの結果のどの組み合わせでも、通るのは「試験のジョブが全部成功」か「main で使い回しが成立し、試験のジョブが全部 skip」だけ", () => {
+  const passing = [];
+  let judged = 0;
+  for (const kind of ["pull_request", "push"]) {
+    for (const reuse of JOB_RESULTS) {
+      for (const reused of ["", JSON.stringify(REUSED)]) {
+        for (const results of resultsOf(TESTED_JOBS.length)) {
+          judged += 1;
+          const needs = { reuse: { result: reuse, outputs: { reused } }, ...Object.fromEntries(TESTED_JOBS.map((job, index) => [job, { result: results[index] }])) };
+          if (judgeResult(needs, reusedResult(needs, kind)).length === 0) passing.push({ kind, reuse, reused: reused !== "", results: [...new Set(results)].join("+") });
+        }
+      }
+    }
+  }
+  assert.equal(judged, 2 * 4 * 2 * 4 ** TESTED_JOBS.length);
+  assert.deepEqual(passing.filter(({ results }) => results !== "success"), [{ kind: "push", reuse: "success", reused: true, results: "skipped" }]);
+  assert.equal(passing.filter(({ results }) => results === "success").length, 2 * 4 * 2 - 1, "使い回しが成立したのに試験が動いた1通りだけ、全部成功でも落とす");
 });
 
 test("root・api・db の件数を main で最後に通った CI の件数と比べ、下回ったら失敗し、同じか上回れば記録する", () => {
@@ -146,10 +192,10 @@ test("記録のない成功だけなら導入前として通し、前に記録�
 });
 
 test("件数の記録は suite 名と正の整数の組だけを読む", () => {
-  assert.deepEqual(parseCounts(counts), { api: 30, db: 3, root: 30 });
-  assert.deepEqual(parseCounts(JSON.stringify({ counts: { root: 1, web: 2 } })), { root: 1, web: 2 });
+  assert.deepEqual(parseRecord(counts).counts, { api: 30, db: 3, root: 30 });
+  assert.deepEqual(parseRecord(JSON.stringify({ counts: { root: 1, web: 2 } })).counts, { root: 1, web: 2 });
   for (const broken of ["{", "null", "{}", JSON.stringify({ counts: {} }), JSON.stringify({ counts: [1] }), JSON.stringify({ counts: { api: 1, db: 1, root: 0 } }), JSON.stringify({ counts: { api: 1, db: 1, root: 1.5 } }), JSON.stringify({ counts: { "Root=x": 1 } })]) {
-    assert.equal(parseCounts(broken), null, broken);
+    assert.equal(parseRecord(broken), null, broken);
   }
 });
 
@@ -172,9 +218,13 @@ test("main への push は、マージした PR にラベルがあるときだ�
     "repos/o/r/pulls/5/commits?per_page=100&page=1": [{ commit: { message: "x\n\nTest-Count-Decrease: api 3 消した" } }],
     "repos/o/r/pulls/5": { labels },
   });
-  assert.deepEqual(mergedPullRequestDecreases({ api: fakeApi(responses([{ name: "test-count-decrease" }])).api, repository: "o/r", sha: "abc" }), { allowances: { api: 3 }, invalid: [], approved: true });
-  assert.deepEqual(mergedPullRequestDecreases({ api: fakeApi(responses([])).api, repository: "o/r", sha: "abc" }), { allowances: {}, invalid: [], approved: false });
-  assert.deepEqual(mergedPullRequestDecreases({ api: fakeApi({ "repos/o/r/commits/abc/pulls": [] }).api, repository: "o/r", sha: "abc" }), { allowances: {}, invalid: [], approved: false });
+  const decreasesOf = (entries) => {
+    const { api } = fakeApi(entries);
+    return mergedDecreases({ api, repository: "o/r", numbers: mergedPullRequests({ api, repository: "o/r", sha: "abc" }) });
+  };
+  assert.deepEqual(decreasesOf(responses([{ name: "test-count-decrease" }])), { allowances: { api: 3 }, invalid: [], approved: true });
+  assert.deepEqual(decreasesOf(responses([])), { allowances: {}, invalid: [], approved: false });
+  assert.deepEqual(decreasesOf({ "repos/o/r/commits/abc/pulls": [] }), { allowances: {}, invalid: [], approved: false });
 });
 
 test("CI result が扱うのは PR と main への push だけ", () => {
@@ -190,7 +240,7 @@ function prEnvironment(needs = needsWith({ root: 29 })) {
 
 function prResponses(labels = []) {
   return {
-    "repos/o/r/commits/merge": { parents: [{ sha: "base" }, { sha: "head" }] },
+    "repos/o/r/commits/merge": commitOn("base", "head"),
     ...history([{ sha: "base", run: 7, artifacts: recorded }]),
     "repos/o/r/pulls/5/commits?per_page=100&page=1": [{ commit: { message: "x\n\nTest-Count-Decrease: root 1 まとめた" } }],
     "repos/o/r/pulls/5": { labels },
@@ -212,7 +262,8 @@ test("PR の経路は、マージコミットの第1親の記録と比べ、PR �
   } finally {
     process.chdir(previous);
   }
-  assert.match(lines.at(-1), /^CI result: 成功（root 29・api 30・db 3 件）$/u);
+  assert.match(lines.at(-1), /^CI result: 成功（root 29・api 30・db 3 件を test-counts に記録する）$/u);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(cwd, ".artifacts/test-counts/test-counts.json"), "utf8")), { sha: "merge", tree: TREE, parent: "base", counts: { root: 29, api: 30, db: 3 } }, "main の CI が照合できるように、試した内容と親を残す");
 });
 
 test("GitHub の情報を読めないときは、ほかのジョブの失敗も並べて失敗にする", () => {
@@ -228,11 +279,14 @@ test("GitHub の情報を読めないときは、ほかのジョブの失敗も�
 
 test("main への push はマージ前の main の記録と比べ、通ったら件数を test-counts.json に書き、落ちたら書かない", () => {
   const pushResponses = {
-    "repos/o/r/commits/abc": { parents: [{ sha: "before" }] },
+    "repos/o/r/commits/abc": commitOn("before"),
     ...history([{ sha: "before", run: 7, artifacts: recorded }]),
     "repos/o/r/commits/abc/pulls": [],
+    "repos/o/r/pulls/5/commits?per_page=100&page=1": [{ commit: { message: "Test-Count-Decrease: root 1 同じ試験をまとめた" } }],
+    "repos/o/r/pulls/5": { labels: [{ name: "test-count-decrease" }] },
   };
   const environment = (needs) => ({ CI_NEEDS: JSON.stringify(needs), CI_EVENT: "push", GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "o/r", GITHUB_SHA: "abc" });
+  const tested = (counts) => ({ ...needsWith(counts), reuse: { result: "success", outputs: { reused: "" } } });
   const inDirectory = (callback) => {
     const cwd = mkdtempSync(path.join(tmpdir(), "ci-result-"));
     const previous = process.cwd();
@@ -245,13 +299,25 @@ test("main への push はマージ前の main の記録と比べ、通ったら
   };
   const lines = [];
   const options = { api: fakeApi(pushResponses).api, download: () => counts, log: (line) => lines.push(line), error: (line) => lines.push(line) };
-  const passed = inDirectory(() => main(environment(needsWith({ root: 31 })), options));
+  const passed = inDirectory(() => main(environment(tested({ root: 31 })), options));
   assert.equal(passed.value, 0, lines.join("\n"));
   assert.match(lines.at(-1), /CI result: 成功（root 31・api 30・db 3 件を test-counts に記録する）/u);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(passed.cwd, ".artifacts/test-counts/test-counts.json"), "utf8")), { sha: "abc", counts: { root: 31, api: 30, db: 3 } });
-  const below = inDirectory(() => main(environment(needsWith({ root: 29 })), options));
+  assert.deepEqual(JSON.parse(readFileSync(path.join(passed.cwd, ".artifacts/test-counts/test-counts.json"), "utf8")), { sha: "abc", tree: TREE, parent: "before", counts: { root: 31, api: 30, db: 3 } });
+  const below = inDirectory(() => main(environment(tested({ root: 29 })), options));
   assert.equal(below.value, 1, "マージ後の main で減ったら記録せずに落とす");
   assert.throws(() => readFileSync(path.join(below.cwd, ".artifacts/test-counts/test-counts.json")));
+  const reused = inDirectory(() => main(environment(reusedNeeds({ ...REUSED, counts: { root: 29, api: 30, db: 3 } })), options));
+  assert.equal(reused.value, 0, `コミットから PR を引けなくても、使い回した PR のラベルと宣言を使う\n${lines.join("\n")}`);
+  assert.deepEqual(lines.slice(-2), ["CI result: 同じ親と内容を試した PR #5 の CI（run 9）の結果を使い回した。", "CI result: 成功（root 29・api 30・db 3 件を test-counts に記録する）"]);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(reused.cwd, ".artifacts/test-counts/test-counts.json"), "utf8")), { sha: "abc", tree: TREE, parent: "before", counts: { root: 29, api: 30, db: 3 } }, "使い回しても main の記録を残し、次の下限にする");
+});
+
+test("使い回した main の CI も PR の CI の件数を下限と比べ、マージした PR の宣言とラベルがある分だけ減ってよい", () => {
+  const judge = (counts, decreases) => judgeCi(reusedNeeds(), { reused: { ...REUSED, counts }, baseline, decreases });
+  assert.deepEqual(judge({ root: 31, api: 30, db: 3 }), { problems: [], notes: judge({ root: 31, api: 30, db: 3 }).notes, counts: { root: 31, api: 30, db: 3 } });
+  assert.match(judge({ root: 29, api: 30, db: 3 }).problems[0], /root の成功 29 件が、下限にする CI（run 7）の 30 件を下回った/u);
+  assert.deepEqual(judge({ root: 29, api: 30, db: 3 }, { allowances: { root: 1 }, invalid: [], approved: true }).problems, []);
+  assert.match(judge({ root: 31, api: 30 }).problems[0], /db の件数がない/u);
 });
 
 test("コマンドは CI_NEEDS が読めないときに成功で終わらない", () => {
