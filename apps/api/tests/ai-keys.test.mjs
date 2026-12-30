@@ -12,6 +12,8 @@ import { reencryptOutdatedAiKeys } from "../dist/domain/ai-keys/reencryption.js"
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
 import { createAiKeysFixture, providerReplies, randomEncryptionKey, readJson, refusedWith } from "./helpers/ai-keys-fixture.mjs";
 import { ownershipLosses } from "./helpers/ownership-losses.mjs";
+import { readAiKeyStatuses } from "../dist/domain/ai-keys/states.js";
+import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 
 const GARDEN = "garden-a";
 const OTHER_GARDEN = "garden-b";
@@ -94,7 +96,7 @@ test("T-KEY-01 admin・member・別の園の owner・運営者は、登録・差
   const owner = await fixture.addMember("owner-a", GARDEN, "owner");
   const outsider = await fixture.addMember("owner-b", OTHER_GARDEN, "owner");
   const operator = await fixture.addMember("operator", OTHER_GARDEN, "member");
-  await fixture.database.prepare("INSERT INTO platform_operators (user_id, created_at_ms) VALUES (?, ?)").bind(operator.userId, Date.now()).run();
+  await grantOperatorStatement(fixture.database, operator.userId).run();
   const refused = [
     [await fixture.addMember("admin-a", GARDEN, "admin"), 403, "AI_KEY_OWNER_REQUIRED"],
     [await fixture.addMember("member-a", GARDEN, "member"), 403, "AI_KEY_OWNER_REQUIRED"],
@@ -115,6 +117,49 @@ test("T-KEY-01 admin・member・別の園の owner・運営者は、登録・差
   assert.deepEqual(await fixture.credentials(), before);
   assert.equal(fixture.providerCalls.length, calls);
   await refusedWith(await fixture.remove(outsider, "anthropic", credentialId), 409, "AI_KEY_CHANGED");
+});
+
+test("T-KEY-01 運営画面は、所属しない園のキーも事業者ごとの状態だけを見せ、登録した人・日時・失敗の分類を出さず、閲覧を監査に残す", async (t) => {
+  const fixture = await createAiKeysFixture(t);
+  const owner = await fixture.addMember("owner-a", GARDEN, "owner");
+  const outsider = await fixture.addMember("owner-b", OTHER_GARDEN, "owner");
+  const operator = await fixture.addMember("operator", "garden-ops", "member");
+  await grantOperatorStatement(fixture.database, operator.userId).run();
+  const readKeys = async () => {
+    const response = await fixture.call("/api/v1/ops/overview", { cookie: operator.cookie });
+    const { organizations } = await readJson(response, 200);
+    return Object.fromEntries(organizations.map(({ id, ai_keys: aiKeys }) => [id, aiKeys]));
+  };
+  const unregistered = { anthropic: "unregistered", google: "unregistered" };
+  assert.deepEqual(await readKeys(), { [GARDEN]: unregistered, [OTHER_GARDEN]: unregistered, "garden-ops": unregistered });
+
+  const claude = await registeredKey(fixture, owner);
+  fixture.provider.reply = providerReplies.googleConfirmed;
+  await registeredKey(fixture, outsider, "google");
+  assert.deepEqual(await readKeys(), {
+    [GARDEN]: { anthropic: "usable", google: "unregistered" }, [OTHER_GARDEN]: { anthropic: "unregistered", google: "usable" }, "garden-ops": unregistered,
+  });
+
+  await fixture.database.prepare("UPDATE organization_ai_credentials SET last_failure_kind = 'billing_blocked', last_failure_at_ms = ? WHERE organization_id = ?").bind(Date.now(), GARDEN).run();
+  assert.deepEqual((await readKeys())[GARDEN], { anthropic: "usable", google: "unregistered" }, "直近に失敗があっても、使えるキーは使えると見せる");
+
+  fixture.provider.reply = providerReplies.anthropicRejected;
+  await readJson(await fixture.recheck(owner, "anthropic", claude.credential_id), 200);
+  assert.deepEqual((await readKeys())[GARDEN], { anthropic: "needs_check", google: "unregistered" });
+  await readJson(await fixture.remove(owner, "anthropic", claude.credential_id), 200);
+  assert.deepEqual((await readKeys())[GARDEN], unregistered);
+
+  const { results: views } = await fixture.database.prepare("SELECT operator_user_id, action FROM operator_audit_logs").all();
+  assert.deepEqual(views, Array.from({ length: 5 }, () => ({ operator_user_id: operator.userId, action: "ops.overview.view" })));
+});
+
+test("運営画面のキーの状態は、知らない事業者・状態や読めない形を未登録と見せず、読めないものとして扱う", () => {
+  const state = { provider: "google", status: "usable", failing: 0 };
+  assert.deepEqual(readAiKeyStatuses(JSON.stringify([state])), { anthropic: "unregistered", google: "usable" });
+  for (const broken of [{ ...state, status: "paused" }, { ...state, provider: "openai" }, { ...state, failing: null }, null]) {
+    assert.equal(readAiKeyStatuses(JSON.stringify([state, broken])), null, JSON.stringify(broken));
+  }
+  assert.equal(readAiKeyStatuses("{"), null);
 });
 
 test("形の違う要求と別の送信元は、事業者にもパスワードの確認にも進まずに断る", async (t) => {
@@ -525,6 +570,10 @@ test("T-KEY-01 キーの値は、一部もハッシュも、応答・ログ・�
   assert.equal(exported.status, 202);
   const { id: exportId } = await observe("書き出しの受付", exported);
   await observe("書き出し", await fixture.call(`/api/v1/exports/${exportId}`, { cookie: owner.cookie }));
+  const operator = await fixture.addMember("operator", OTHER_GARDEN, "member");
+  await grantOperatorStatement(fixture.database, operator.userId).run();
+  const overview = await observe("運営画面", await fixture.call("/api/v1/ops/overview", { cookie: operator.cookie }));
+  assert.equal(overview.organizations.find(({ id }) => id === GARDEN).ai_keys.anthropic, "needs_check");
 
   const tables = await fixture.database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'").all();
   for (const { name } of tables.results) {

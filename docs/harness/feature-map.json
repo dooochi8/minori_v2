@@ -173,6 +173,7 @@
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/status-label.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/brand-mark.tsx",
@@ -337,6 +338,8 @@
         "apps/client/app/ops/quota-grants.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-keys/status-label.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/route-fallback.tsx"
@@ -1588,9 +1591,24 @@
         "kotoba",
         "mail",
         "nurie",
+        "ops",
         "seisaku",
         "settings",
         "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/ai-keys/status-label.tsx",
+      "usedBy": [
+        "ops",
+        "settings"
       ],
       "ui": {
         "headings": [],

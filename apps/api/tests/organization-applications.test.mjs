@@ -7,6 +7,7 @@ import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
+import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -101,7 +102,7 @@ async function signIn(fixture, email) {
 
 async function registerOperator(fixture, email) {
   const userId = await register(fixture, email);
-  await fixture.database.prepare("INSERT INTO platform_operators (user_id, created_at_ms) VALUES (?, ?)").bind(userId, Date.now()).run();
+  await grantOperatorStatement(fixture.database, userId).run();
   return { userId, cookie: await signIn(fixture, email) };
 }
 
