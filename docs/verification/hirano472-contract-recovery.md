@@ -59,13 +59,13 @@ const initialDraft = target && run?.status === "succeeded" &&
 
 ## 公開型と通知順序
 
-- `TextEditorOperation`はautosave/save/restore/share/copy/revoke。readyに操作の印を追加し、`textEditorOperating`と`replaceableTextEditor`だけが読む（HIRANO-903）。loading/unavailableでは操作可能な値を渡さない。
+- `TextEditorOperation`はautosave/save/restore/share/copy/revoke。readyに操作の印を追加し、`textEditorOperating`か`replaceableTextEditor`で求める（HIRANO-903）。loading/unavailableでは操作可能な値を渡さない。
 - 最初のawait前に、ロック取得と同じ同期区間で操作中snapshotを通知する。処理中の入力通知にも現在のoperationを載せる。
 - 成功時は最新値と保存結果を確定し、操作終了と最新値を同じsnapshotで通知する。復元前の値に一瞬idleを通知しない。
 - 致命的な保存・復元・認可エラーはunavailableを通知し、finallyでreadyへ戻さない。画面内の未保存値の保持とは別に扱う。
 - Clipboard拒否・非対応だけは非致命的な通知とし、現在値・dirtyを保ったready/idleへ戻す。認可待ち中の追加入力をコピー直前に読む既存の動作を維持する。
 - 同じtargetの再読込でも新しいeditor sessionとする。旧session/操作の完了・finally・取消通知を新sessionへ反映しない。consumerは通知targetを現在targetと照合する。
-- consumerはUIのdisabledとクリック時の同期ref検査を併用し、全operation中の再生成・旧Run切替を止める。共通editor内では従来どおり、copyやautosave中の追加入力を許可する。
+- consumerはUIのdisabledとクリック時の同期ref検査を併用し、全operation中の再生成・旧Run切替を止める。再読込の前の編集が残っている間も再生成を止める（HIRANO-903）。共通editor内では従来どおり、copyやautosave中の追加入力を許可する。
 
 `TextRunTarget<F>`はclient、runId、選択activationを持つ内部生成の参照。`TextRunReceipt<F>`はそのtargetとparentRunIdを持つ。scope値を別に重複保持せずclientの本人・園・機能を使う。receiptは認可を省略する権限ではない。
 

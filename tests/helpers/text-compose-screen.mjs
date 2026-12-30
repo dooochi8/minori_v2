@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 
 import { MinEvent, byId, enterValue, findAll, installMinDom } from "./min-dom.mjs";
+import { draftEditor } from "./draft-editor-screen.mjs";
 import { GARDEN, USER, organizations, textAppServer } from "./text-app-server.mjs";
 
 register(new URL("./resolve-js-extension.mjs", import.meta.url));
@@ -115,8 +116,8 @@ export async function confirmInputs({ container }, app) {
   assert.ok(byId(container, `${app.featureId}-confirmed-title`), "確認済みの段が出る");
 }
 
-export const editor = (container) => findAll(container, (node) => node.getAttribute("aria-label") === "下書きの編集と保存")[0];
-export const editorSaved = (container) => editor(container) !== undefined && messages(editor(container), "status").includes("下書きを保存しました。");
+export { draftEditor as editor };
+export const editorSaved = (container) => draftEditor(container) !== undefined && messages(draftEditor(container), "status").includes("下書きを保存しました。");
 export const sent = (server, pattern) => server.requests.filter(({ path }) => pattern.test(path));
 
 export const GEKI = {

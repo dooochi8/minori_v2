@@ -35,7 +35,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 
 function draftServer({ featureId, draft }) {
   const document = { id: "draft-1", artifact_id: ARTIFACT, organization_id: GARDEN, user_id: USER, feature_id: featureId, revision: 1, text: JSON.stringify(draft) };
-  const server = { saves: 0, runStatus: 200, saveStatus: 200, keepsRefusedSave: false, opening: null };
+  const server = { saves: 0, runStatus: 200, saveStatus: 200, keepsRefusedSave: false, opening: null, saving: null };
   server.respond = async (url, init) => {
     const { pathname } = new URL(url, "http://screen.invalid");
     if (pathname === "/api/v1/features") return json([{ id: featureId, available: true }]);
@@ -53,6 +53,7 @@ function draftServer({ featureId, draft }) {
     if (pathname === "/api/v1/drafts/draft-1/versions") return json({ items: [] });
     if (pathname === "/api/v1/drafts/draft-1" && init?.method === "PUT") {
       server.saves += 1;
+      await server.saving;
       const refused = server.saveStatus !== 200;
       if (!refused || server.keepsRefusedSave) {
         document.revision += 1;
@@ -172,6 +173,27 @@ for (const screen of SCREENS) {
       assert.deepEqual(await goHome(view), { asked: true, pathname: `/ai/${screen.featureId}` });
     } finally {
       await act(async () => { opened.resolve(); });
+      view.unmount();
+    }
+  });
+
+  test(`${screen.featureId}：下書きの保存を待つ間は、離脱の確認で破棄を選べず、保存できたら選べる`, async () => {
+    const view = await openDraft(screen);
+    const saved = Promise.withResolvers();
+    const discardable = () => button(leaveDialog(view.container), "破棄して移動").getAttribute("disabled") === null;
+    try {
+      view.server.saving = saved.promise;
+      await editDraft(view.container, screen);
+      assert.equal(await waitUntil(() => view.server.saves === 1), true, "保存を送っている途中のはず");
+      assert.deepEqual(await goHome(view), { asked: true, pathname: `/ai/${screen.featureId}` });
+      assert.equal(discardable(), false);
+      await act(async () => { saved.resolve(); });
+      await waitSaved(view, 1);
+      assert.equal(discardable(), true);
+      await press(view.container, "破棄して移動");
+      assert.equal(view.router.state.location.pathname, "/");
+    } finally {
+      saved.resolve();
       view.unmount();
     }
   });
