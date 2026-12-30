@@ -64,7 +64,7 @@ D1 を T へ戻すと、T のあとに起きた取り消しも消える。その
 
 1. **受け付ける**：事故の報告を受けたら、下の「連絡」の重大障害として初動を始め、開始時刻を記録する。
 2. **I と T を決める**：ログ・監査ログ・報告から I を決める。T は I の直前で、いまから7日以内にする。`W d1 time-travel info <db> --timestamp <T>` で T の bookmark が取れることを確かめる。
-   - **アプリを止める**：`printf on | W secret put MAINTENANCE_MODE` を実行し、止めた時刻を記録する。下の「止める・戻す」の確かめ方で止まったことを見る。5xx の知らせ（MON-4）が鳴るので、先に [Mute にする](monitoring.md#鳴ったとき)。止める前の版で始まった処理は止めたあとも走るので、2分待ってから手順3へ進む。受け付けた直後の AI の送信は応答のあとの `waitUntil` で動き、Cloudflare は応答から30秒で打ち切る（[Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)）。定時処理は最長15分走るので、毎時55分から15分までは止めない（`secret put` が効く前に0分の定時処理が前の版で起動することがあるため、0分の前にも余裕を取る）。
+   - **アプリを止める**：`printf on | W secret put MAINTENANCE_MODE` を実行し、止めた時刻を記録する。下の「止める・戻す」の確かめ方で止まったことを見る。5xx の知らせ（MON-4）が鳴ることがあるので、止める前に [Mute にする](monitoring.md#鳴ったとき)。止める前の版で始まった処理は止めたあとも走るので、2分待ってから手順3へ進む。受け付けた直後の AI の送信は応答のあとの `waitUntil` で動き、Cloudflare は応答から30秒で打ち切る（[Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)）。定時処理は最長15分走るので、毎時55分から15分までは止めない（`secret put` が効く前に0分の定時処理が前の版で起動することがあるため、0分の前にも余裕を取る）。
 3. **事故前の写しを取る**：`W d1 export <db> --remote --output $D/before.sql`。
 4. **D1 を戻す**：`W d1 time-travel restore <db> --timestamp <T>`（`-y` はなく、非対話では確認に yes が使われてそのまま進む）。この時刻を R とする。出力の「元に戻すための bookmark」を記録する（戻し先を誤ったとき、この bookmark へもう一度 restore すれば戻せる）。
 5. **再適用する**：手順4から間を空けずに、`W d1 migrations list <db> --remote` を見て、未適用の migration があれば `W d1 migrations apply <db> --remote` で当てる（T より後に足した表は、戻した D1 に無い。無いまま進めると、次の計画が足りない表の名前を出して止まる）。続けて `W d1 export <db> --remote --output $D/restored.sql` のあと次を実行する。標準出力には規則ごとの件数だけが出る。`$D/review.sql` を読み、必要なら `--include-after-incident` を付けて作り直してから、`W d1 execute <db> --remote --file $D/reapply.sql` で当てる。

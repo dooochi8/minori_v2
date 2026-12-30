@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -714,6 +714,22 @@ test("本番の設定に、開発環境だけの試しの部品（Durable Object
   for (const scope of [production, production.env.production]) {
     for (const field of ["durable_objects", "exports", "migrations"]) assert.equal(scope[field], undefined, field);
   }
+});
+
+test("設定の仮の値のまま外部の環境へ wrangler を実行させる手順は、同じ文書に戻し方まで書く", async () => {
+  const docs = new URL("../docs/", import.meta.url);
+  const names = (await readdir(docs, { recursive: true })).filter((name) => name.endsWith(".md"));
+  const remoteCommand = /^(?!.*--local).*--config wrangler\.(?:dev|production)\.jsonc/mu;
+  const missing = [];
+  let checked = 0;
+  for (const name of names) {
+    const text = await readFile(new URL(name, docs), "utf8");
+    if (!remoteCommand.test(text)) continue;
+    checked += 1;
+    if (!text.includes("git checkout -- apps/api/wrangler.")) missing.push(name);
+  }
+  assert.ok(checked > 0);
+  assert.deepEqual(missing, [], "account_id と database_id を実値に置き換える手順と、git checkout で戻す手順を書いてください");
 });
 
 test("release docs name every production resource and required Secret", async () => {

@@ -33,14 +33,18 @@ function row(id, heading) {
 }
 
 function monitor(id) {
+  const [, minutes, hours] = /\| (?:(\d+)分|(\d+)時間) \|/u.exec(row(id, "知らせる条件")) ?? [];
+  const rangeMs = minutes === undefined ? Number(hours) * HOUR : Number(minutes) * MINUTE;
   const [, comparison, limit] = /`(>=|<) (\d+)` \|$/u.exec(row(id, "知らせる条件")) ?? [];
   const [, sql] = new RegExp(`\\n### ${id} [^\\n]*\\n\\n\`\`\`sql\\n([^\`]+)\\n\`\`\``, "u").exec(guide) ?? [];
   assert.ok(comparison && sql, `${id} の値か SQL を読めない`);
   assert.ok(!sql.trimEnd().endsWith(";"), "Cloudflare の custom SQL は末尾の ; を受け付けない");
-  return { sql, alerts: (logs, now) => COMPARISONS[comparison](logs.value(sql, WORKER, now), Number(limit)) };
+  const [, amount, unit] = /INTERVAL '(\d+)' (MINUTE|HOUR)/u.exec(sql) ?? [];
+  assert.equal(Number(amount) * (unit === "HOUR" ? HOUR : MINUTE), rangeMs, `${id} の表の範囲と SQL の範囲が違う`);
+  return { sql, rangeMs, alerts: (logs, now) => COMPARISONS[comparison](logs.value(sql, WORKER, now), Number(limit)) };
 }
 
-const monitors = { failed: monitor("MON-2"), stopped: monitor("MON-3"), serverErrors: monitor("MON-4"), ai: monitor("MON-5") };
+const monitors = { failed: monitor("MON-2"), stopped: monitor("MON-3"), serverErrors: monitor("MON-4"), ai: monitor("MON-5"), aiStart: monitor("MON-7") };
 
 async function linesDuring(t, run) {
   const lines = [];
@@ -71,12 +75,37 @@ function writeAll(logs, timestamp, lines, scriptName = WORKER) {
 }
 
 function invocation(response) {
-  return { $workers: { event: { response: { status: response.status } } } };
+  return { $workers: { eventType: "fetch", outcome: "ok", event: { response: { status: response.status } } } };
+}
+
+function killedInvocation(eventType, outcome) {
+  return { $workers: { eventType, outcome, event: {} } };
 }
 
 test("監視の手順にメールアドレスと account の値を書いていない", () => {
   assert.doesNotMatch(guide, /[\w.+-]+@[\w-]+\.[\w.]+/u);
   assert.doesNotMatch(guide, /\b[a-f0-9]{32}\b/u);
+});
+
+test("どの Monitor も、本番の Worker の行だけを、範囲の間だけ数える", (t) => {
+  const counted = {
+    failed: { event: "scheduled_run", outcome: "failed" },
+    stopped: { event: "scheduled_run", outcome: "succeeded" },
+    serverErrors: invocation({ status: 503 }),
+    ai: { event: "ai_dispatch", counts: { failed: 1, unknown: 0, error: 0 } },
+    aiStart: { event: "ai_dispatch_failed", error: "Error" },
+  };
+  for (const [name, entry] of Object.entries(counted)) {
+    const { sql, rangeMs } = monitors[name];
+    const logs = createWorkersLogs(t);
+    logs.write(deploymentContracts.development.workerName, START, entry);
+    logs.write(WORKER, START, entry, "f".repeat(32));
+    logs.write(WORKER, START, { event: "unrelated", outcome: "failed" });
+    assert.equal(logs.value(sql, WORKER, START), 0, `${name}: ほかの Worker・account・event`);
+    logs.write(WORKER, START, entry);
+    assert.equal(logs.value(sql, WORKER, START + rangeMs), 1, name);
+    assert.equal(logs.value(sql, WORKER, START + rangeMs + 1), 0, `${name}: 範囲の外`);
+  }
 });
 
 test("MON-1：探す語は、D1 と R2 に届くときの /api/health にだけあり、失敗したときと試しの URL には無い", async (t) => {
@@ -101,8 +130,6 @@ test("MON-2：成功した回では鳴らず、手順のとおり形の違う鍵
   assert.equal(monitors.failed.alerts(logs, START + MINUTE), false);
   const failing = await scheduledLines(t, { ...env, [secret]: value });
   assert.deepEqual(failing.find((line) => line.event === "scheduled_run").failed_tasks, ["ai_keys.reencrypt"]);
-  writeAll(logs, START, failing, deploymentContracts.development.workerName);
-  assert.equal(monitors.failed.alerts(logs, START + MINUTE), false, "ほかの Worker の失敗は数えない");
   const failedAt = [START + HOUR + 40_000, START + 2 * HOUR + 5_000, START + 3 * HOUR + 50_000];
   const unwritten = [...failedAt];
   const hourly = monitors.failed.sql.replace("'2' HOUR", "'1' HOUR");
@@ -124,6 +151,17 @@ test("MON-2：D1 の失敗で処理が1つ落ちた回でも鳴る", async (t) =
   assert.equal(monitors.failed.alerts(logs, START + MINUTE), true);
 });
 
+test("MON-2：scheduled_run の行を出す前に打ち切られた回でも鳴る", (t) => {
+  for (const outcome of ["exception", "exceededCpu", "exceededMemory", "canceled"]) {
+    const logs = createWorkersLogs(t);
+    logs.write(WORKER, START, killedInvocation("scheduled", "ok"));
+    logs.write(WORKER, START, killedInvocation("fetch", outcome));
+    assert.equal(monitors.failed.alerts(logs, START), false);
+    logs.write(WORKER, START, killedInvocation("scheduled", outcome));
+    assert.equal(monitors.failed.alerts(logs, START), true, outcome);
+  }
+});
+
 test("MON-3：1回抜けただけでは鳴らず、3時間起動しなければ鳴る。メンテナンス中の回も動いた回に数え、手順の試しの SQL は必ず鳴る", async (t) => {
   const [, from, to] = /`(\w+)` を `(\w+)` に変える/u.exec(row("MON-3", "試す（開発環境）")) ?? [];
   const logs = createWorkersLogs(t);
@@ -131,7 +169,7 @@ test("MON-3：1回抜けただけでは鳴らず、3時間起動しなければ�
   assert.equal(skipped.outcome, "skipped");
   assert.equal(monitors.stopped.alerts(logs, START), true, "行が1つも無くても 0 として比べる");
   writeAll(logs, START, [skipped]);
-  assert.equal(monitors.stopped.alerts(logs, START + 2 * HOUR), false);
+  assert.equal(monitors.stopped.alerts(logs, START + 2 * HOUR + MINUTE), false);
   assert.equal(monitors.stopped.alerts(logs, START + 3 * HOUR + MINUTE), true);
   assert.ok(monitors.stopped.sql.includes(from));
   assert.ok(logs.value(monitors.stopped.sql.replace(from, to), WORKER, START) < 1);
@@ -145,13 +183,24 @@ test("MON-4：手順のとおりアプリを止めて呼ぶと鳴り、4xx と�
   const env = { DB: database, FILES: bucket };
   const quiet = createWorkersLogs(t);
   for (let index = 0; index < 20; index += 1) quiet.write(WORKER, START, invocation(await request(t, MISSING_PATH, env)));
-  for (const minute of [0, 5, 10]) quiet.write(WORKER, START + minute * MINUTE, invocation(await request(t, "/api/health", {})));
-  assert.equal(quiet.value(monitors.serverErrors.sql, WORKER, START + 14 * MINUTE), 3);
-  assert.equal(monitors.serverErrors.alerts(quiet, START + 14 * MINUTE), false);
+  const [, checkMinutes] = /\| (\d+)分ごと \|/u.exec(row("MON-1", "知らせる条件")) ?? [];
+  const { rangeMs } = monitors.serverErrors;
+  const checks = rangeMs / (Number(checkMinutes) * MINUTE) + 1;
+  for (let index = 0; index < checks; index += 1) quiet.write(WORKER, START + index * Number(checkMinutes) * MINUTE, invocation(await request(t, "/api/health", {})));
+  assert.equal(quiet.value(monitors.serverErrors.sql, WORKER, START + rangeMs), 4);
+  assert.equal(monitors.serverErrors.alerts(quiet, START + rangeMs), false);
   const logs = createWorkersLogs(t);
   for (const _ of calls) logs.write(WORKER, START, invocation(await request(t, path, { ...env, MAINTENANCE_MODE: "on" })));
   assert.equal(monitors.serverErrors.alerts(logs, START + MINUTE), true);
   assert.equal(monitors.serverErrors.alerts(logs, START + 16 * MINUTE), false);
+});
+
+test("MON-4：応答の status が残らずに打ち切られた要求も数え、利用者が閉じただけの要求は数えない", (t) => {
+  const logs = createWorkersLogs(t);
+  for (let index = 0; index < 20; index += 1) logs.write(WORKER, START, killedInvocation("fetch", "canceled"));
+  assert.equal(logs.value(monitors.serverErrors.sql, WORKER, START), 0);
+  for (const outcome of ["exception", "exceededCpu", "exceededMemory"]) logs.write(WORKER, START, killedInvocation("fetch", outcome));
+  assert.equal(logs.value(monitors.serverErrors.sql, WORKER, START), 3);
 });
 
 test("MON-5：実際の ai_dispatch の行を数え、失敗・結果不明・内部の失敗の合計が5件で鳴る", async (t) => {

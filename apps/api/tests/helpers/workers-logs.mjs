@@ -25,7 +25,7 @@ export function createWorkersLogs(t) {
   database.exec("ATTACH ':memory:' AS logs; CREATE TABLE logs.workersLogs (accountTag TEXT, timestamp INTEGER, scriptName TEXT, attributes TEXT)");
   const insert = database.prepare("INSERT INTO logs.workersLogs VALUES (?, ?, ?, ?)");
   return {
-    write: (scriptName, timestamp, entry) => insert.run(ACCOUNT_TAG, timestamp, scriptName, JSON.stringify(Object.fromEntries(flatten(entry)))),
+    write: (scriptName, timestamp, entry, accountTag = ACCOUNT_TAG) => insert.run(accountTag, timestamp, scriptName, JSON.stringify(Object.fromEntries(flatten(entry)))),
     value: (sql, scriptName, now) => database.prepare(toSqlite(sql, scriptName, now)).get().value ?? 0,
   };
 }

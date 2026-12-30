@@ -19,19 +19,21 @@
 | ID | 気付きたいこと | 見る仕組み | 範囲 | 知らせる値 |
 |---|---|---|---|---|
 | MON-1 | アプリ・D1・R2 のどれかに届かない | UptimeRobot の Keyword 監視 | 5分ごと | `/api/health` の応答に `"status":"ok"` が無い |
-| MON-2 | 毎時の定期処理が失敗した | Cloudflare の Monitor | 2時間 | `>= 1` |
+| MON-2 | 毎時の定期処理が失敗したか、途中で打ち切られた | Cloudflare の Monitor | 2時間 | `>= 1` |
 | MON-3 | 毎時の定期処理が動いていない | Cloudflare の Monitor | 3時間 | `< 1` |
-| MON-4 | 5xx が増えた | Cloudflare の Monitor | 15分 | `>= 5` |
+| MON-4 | 5xx か、途中で打ち切られた要求が増えた | Cloudflare の Monitor | 15分 | `>= 5` |
 | MON-5 | AI の失敗が続く | Cloudflare の Monitor | 1時間 | `>= 5` |
 | MON-6 | Cloudflare の側で障害が起きている | Cloudflare の Incident Alerts | — | 影響度が major か critical |
+| MON-7 | 受付の直後の AI の実行が、始める前に落ちる | Cloudflare の Monitor | 1時間 | `>= 5` |
 
-- MON-2 の範囲を2時間にするのは、毎時失敗が続く間を1つの障害として数えるため。1時間だと、失敗の行が範囲から出入りするたびに新しい知らせになる。
+- MON-2 の範囲を2時間にするのは、毎時失敗が続く間を1つの障害として数えるため。1時間だと、失敗の行が範囲から出入りするたびに新しい知らせになる。その代わり、直してからも最長2時間は条件を満たしたままになる。
+- MON-2 と MON-4 で Cloudflare の `$workers.outcome` も見るのは、CPU やメモリの上限で打ち切られた回には `scheduled_run` の行も応答の status も残らないことがあるため。
 - MON-3 は、定期処理が起動しないときのため。起動しなければ失敗の行も出ないので、MON-2 では気付けない。メンテナンス中の `skipped` の行も数えるので、アプリを止めている間は鳴らない。
-- MON-4 を割合でなく件数にするのは、ベータの利用者が少なく、1件の失敗で割合が大きく動くため。死活確認が失敗し続けても15分に3件なので、それだけでは鳴らない（MON-1 が知らせる）。
-- MON-5 は AI の受付を開けるとき（本番は HIRANO-610）に入れる。それまでは `ai_dispatch` の行が出ない。
+- MON-4 を割合でなく件数にするのは、ベータの利用者が少なく、1件の失敗で割合が大きく動くため。死活確認の失敗は5分ごとなら15分に多くて4件で、それだけでは鳴らない（MON-1 が知らせる）。UptimeRobot が失敗のときに余分に確かめ直すかは分からないので、試しで件数を見る。
+- MON-5 と MON-7 は AI の受付を開けるとき（本番は HIRANO-610）に入れる。それまでは対象の行が出ない。受付の直後に落ちた実行は次の毎時の回がやり直し、そこでも落ちれば MON-2 が知らせるので、MON-7 は続くときだけ知らせる。
 - 5件という値は、実際の件数を見る前に決めた仮の値。ベータの最初の2週間の件数を見て直す。
 
-MON-2〜5 の SQL は下のとおり。`<ACCOUNT_TAG>` は Cloudflare の account ID、`<WORKER>` は Worker の名前（開発は `minori-v2-dev`、本番は `minori-v2`）に、`< >` ごと替える。`apps/api/tests/monitoring.test.mjs` が、この SQL を実際のログの行に当て、正常なときに鳴らず、わざと失敗させたときに鳴ることを確かめる（SQLite に読み替えて実行する。Cloudflare の上では確かめていない）。ログの間引きや、毎時でない cron は、`node scripts/cloudflare-dev.mjs check` と deploy が拒む。
+MON-2〜5 と MON-7 の SQL は下のとおり。`<ACCOUNT_TAG>` は Cloudflare の account ID、`<WORKER>` は Worker の名前（開発は `minori-v2-dev`、本番は `minori-v2`）に、`< >` ごと替える。`apps/api/tests/monitoring.test.mjs` が、この SQL をアプリが実際に出したログの行に当て、正常なときに鳴らず、わざと失敗させたときに鳴ることを確かめる。試験は SQLite に読み替えて実行し、Cloudflare が付ける `$workers.` の列は公式文書の説明から組み立てたもの。Cloudflare の上では確かめていない。ログの間引きや、毎時でない cron は、`node scripts/cloudflare-dev.mjs check`（本番は `--env production` を付ける）と deploy が拒む。
 
 ### MON-2 定期処理の失敗
 
@@ -41,8 +43,10 @@ FROM logs.workersLogs
 WHERE accountTag = '<ACCOUNT_TAG>'
   AND timestamp >= NOW() - INTERVAL '2' HOUR
   AND scriptName = '<WORKER>'
-  AND attributes['event'] = 'scheduled_run'
-  AND attributes['outcome'] = 'failed'
+  AND (
+    (attributes['event'] = 'scheduled_run' AND attributes['outcome'] = 'failed')
+    OR (attributes['$workers.eventType'] = 'scheduled' AND attributes['$workers.outcome'] <> 'ok')
+  )
 ```
 
 ### MON-3 定期処理の停止
@@ -64,7 +68,12 @@ FROM logs.workersLogs
 WHERE accountTag = '<ACCOUNT_TAG>'
   AND timestamp >= NOW() - INTERVAL '15' MINUTE
   AND scriptName = '<WORKER>'
-  AND attributes['$workers.event.response.status'] >= 500
+  AND (
+    attributes['$workers.event.response.status'] >= 500
+    OR attributes['$workers.outcome'] = 'exception'
+    OR attributes['$workers.outcome'] = 'exceededCpu'
+    OR attributes['$workers.outcome'] = 'exceededMemory'
+  )
 ```
 
 ### MON-5 AI の失敗
@@ -78,6 +87,17 @@ WHERE accountTag = '<ACCOUNT_TAG>'
   AND attributes['event'] = 'ai_dispatch'
 ```
 
+### MON-7 受付の直後の AI の失敗
+
+```sql
+SELECT COUNT(*) AS value
+FROM logs.workersLogs
+WHERE accountTag = '<ACCOUNT_TAG>'
+  AND timestamp >= NOW() - INTERVAL '1' HOUR
+  AND scriptName = '<WORKER>'
+  AND attributes['event'] = 'ai_dispatch_failed'
+```
+
 ## 設定する
 
 開発環境に入れて下の「試す」を済ませてから、同じ手順で本番に入れる。本番の分は本人が行う。画面の名前は、2026-12-30 に公式文書で読んだもの。
@@ -87,9 +107,13 @@ WHERE accountTag = '<ACCOUNT_TAG>'
 1. 対象の Worker に、`scheduled_run` を出す版（HIRANO-803 以降の main）が deploy されていて、`/api/health` の `version` が 2 であること。古ければ [deploy の手順](cloudflare-development.md#開発環境のdeploy手順)で main を出し、毎時0分の定期処理が1回動くのを待つ。
 2. Cloudflare の画面で Workers & Pages → Worker → Observability を開き、`event` が `scheduled_run` の行で絞り込めること。
 3. Alerts → Monitors → Create a Monitor で、dataset に Workers Logs（`logs.workersLogs`）が出ること。公式文書は「使える dataset はプランと権限による」としか書いておらず、無料プランで出るかは画面を見るまで分からない。**出なければここで止め、HIRANO-771 に書く。** 有料プランへの変更はしない。
-4. 上の SQL の列とキーの名前が合っていること。名前は公式文書の例から取ったもので、実物の一覧とは照合していない。Monitor の画面のプレビューで、直近の `scheduled_run` の数が出れば合っている。違えば、この文書の SQL を PR で直す。
+4. 上の SQL のキーの名前が合っていること。名前が違ってもエラーにならず、0件のまま鳴らないので、プレビューの数を見て確かめる。公式文書は `$workers.` の名前を Query Builder の説明で示していて、SQL でも同じ名前かは書いていない。合っていなければ、この文書の SQL を PR で直す。
+   - `event`：MON-3 の SQL で、直近3時間の `scheduled_run` の数が出る。
+   - `$workers.eventType` と `$workers.outcome`：MON-2 の SQL の `<> 'ok'` を `= 'ok'` に変えたプレビューで、直近2時間の成功した回の数が出る。
+   - `$workers.event.response.status`：MON-4 の SQL の `500` を `200` に変えたプレビューで、直近15分の要求の数が出る。
+   - MON-5 の `counts.` の3つ：AI を開ける HIRANO-610 まで確かめられない。
 
-### Cloudflare の Monitor（MON-2〜5）
+### Cloudflare の Monitor（MON-2〜5・MON-7）
 
 1. Alerts → Monitors → Create a Monitor で Threshold を選ぶ。
 2. custom SQL を選び、時間の範囲を Manual にして、上の SQL を貼る。末尾に `;` を付けない。
@@ -114,19 +138,26 @@ WHERE accountTag = '<ACCOUNT_TAG>'
 
 ## 試す（開発環境）
 
-本人の Mac で行う。どれも元に戻せて、データは変わらない。`W` は、`apps/api` で実行する `WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler <サブコマンド> --config wrangler.dev.jsonc --env development` のこと。`$URL` は開発環境の固定 URL。各行で、起こした時刻と、メールが届いた時刻を控える。
+本人の Mac で行う。どれも元に戻せる。
+
+- 先に、作業ツリーの `apps/api/wrangler.dev.jsonc` の `account_id` を実値に置き換える（リポジトリの値は仮のもので、そのままでは失敗する）。全部終わったら `git checkout -- apps/api/wrangler.dev.jsonc` で戻す。
+- 表の `W` は略した書き方で、`apps/api` で実行する `WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler <サブコマンド> --config wrangler.dev.jsonc --env development` のこと。たとえば `W secret list` は `WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler secret list --config wrangler.dev.jsonc --env development` になる。
+- `$URL` は開発環境の固定 URL。
+- **1行ずつ試し、元に戻してから次へ進む。** とくに MON-4 で止めている間に毎時0分が来ると、定期処理は何もせず `skipped` になり、MON-2 の失敗が起きない。MON-4 は毎時15分から50分の間に終える。
+- 各行で、起こした時刻と、メールが届いた時刻を控える。
 
 | 対象 | わざと起こすこと | 届くはずの知らせ | 元に戻す |
 |---|---|---|---|
 | MON-1 | UptimeRobot の監視の URL を `/api/health-trial`（存在しない）に変える | 5分ほどで Down のメール | URL を `/api/health` に戻す。Up のメールも届く |
-| MON-2 | `printf x \| W secret put AI_KEY_ENCRYPTION_KEY_V9999` で形の違う鍵を入れ、次の毎時0分を待つ | 0分の少し後に MON-2 | `W secret delete AI_KEY_ENCRYPTION_KEY_V9999`。`W secret list` に残っていないことを見る |
+| MON-2 | `printf x \| W secret put AI_KEY_ENCRYPTION_KEY_V9999` で形の違う鍵を入れ、次の毎時0分を待つ | 0分の少し後に MON-2 | `W secret delete AI_KEY_ENCRYPTION_KEY_V9999`（確認には y）。`W secret list` に残っていないことを見る |
 | MON-3 | Monitor の SQL の `scheduled_run` を `scheduled_run_trial` に変える（1件も一致しない） | 次の評価で MON-3 | SQL を元に戻す |
 | MON-4 | `printf on \| W secret put MAINTENANCE_MODE` で止め、`for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code}\n' "$URL/api/v1/features"; done` で 503 が6回出るのを見る | 数分で MON-4 | `W secret delete MAINTENANCE_MODE`。同じ curl が 503 でなくなることを見る |
 | MON-6 | 作った通知のメニューの Test | 見本のメール | なし |
 
-- MON-2 の鍵が入っている間、開発環境では園の API キーの登録と、園のキーでの AI の実行ができない。登録済みのキーには触れない。
+- MON-2 の鍵が入っている間、開発環境では園の API キーの登録と、園のキーでの AI の実行ができない。AI の受付を開けていれば、まだ送っていない実行は失敗になる。登録済みのキーは変わらない。
 - MON-3 で、公式文書は「行が返らない SQL は知らせを出せない」と書いている。`COUNT(*)` は一致が0件でも 0 の1行を返すはずだが、確かめていない。届かなければ MON-3 は使えないので、HIRANO-771 に書く。
-- MON-5 は、AI の受付を開ける HIRANO-610 で試す。
+- 1つの MON を続けて試し直すときは、前の失敗が範囲から出るまで待つ（MON-2 は2時間、MON-4 は15分）。条件を満たしたままだと、新しい知らせが来ないことがある。
+- MON-5 と MON-7 は、AI の受付を開ける HIRANO-610 で試す。
 - MON-2 を試したときに、Worker の Settings → Trigger Events → View events で、その回が失敗と出るか、同じ時刻の回がやり直されるかも控える。
 - 試し終えたら、開発環境の MON-1〜4 は無効にする。開発環境は落ちていても困らず、鳴り続けると本番の知らせを見落とす。
 
@@ -137,17 +168,20 @@ WHERE accountTag = '<ACCOUNT_TAG>'
 | ID | 最初に見るもの | よくある原因 |
 |---|---|---|
 | MON-1 | `$URL/api/health` を開き、`checks` の `database`・`files` のどちらが `unreachable` か。応答そのものが無ければ MON-6 と [Cloudflare の状態](https://www.cloudflarestatus.com/) | D1・R2 の障害、壊れた deploy（[ロールバック](release.md#ロールバック)） |
-| MON-2 | Observability で `event` が `scheduled_run` の行の `failed_tasks`。理由は、同じ時刻の、処理の名前が `event` の行の `error` | 当てていない migration、園の API キーの鍵の誤り |
-| MON-3 | Worker の Trigger Events に直近の回があるか | cron が外れた deploy、1日のログの上限（無料は 0.5GB、UTC 0時に戻る） |
-| MON-4 | Observability で `$workers.event.response.status` が 500 以上の行を、path ごとに数える | 壊れた deploy、D1 の障害、メンテナンス中 |
+| MON-2 | Observability で `event` が `scheduled_run` の行の `failed_tasks`。理由は、同じ時刻の、処理の名前が `event` の行の `error`。`scheduled_run` の行が無ければ、`$workers.outcome` が `ok` でない回 | 当てていない migration、園の API キーの鍵の誤り、CPU・メモリの上限 |
+| MON-3 | Worker の Trigger Events に直近の回があるか | cron が外れた deploy、毎回の打ち切り、1日のログの上限 |
+| MON-4 | Observability で `$workers.event.response.status` が 500 以上の行と、`$workers.outcome` が `ok` でない行を、path ごとに数える | 壊れた deploy、D1 の障害、CPU・メモリの上限、メンテナンス中 |
 | MON-5 | `ai_dispatch` の行の `counts` と、`ai_keys.` で始まる行 | AI 事業者の障害、鍵の誤り |
+| MON-7 | `ai_dispatch_failed` の行の `error` | D1 の障害、AI の設定の誤り |
 
-復旧のためにアプリを止めるとき（`MAINTENANCE_MODE`）は、MON-4 が必ず鳴る。止める前に Alerts の MON-4 を Mute にし、戻したら解除する。`/api/health` は止めている間も答えるので、MON-1 は止めない。
+1日のログの上限（無料は 0.5GB）は、開発と本番を合わせた account 全体の値。使い切ると UTC 0時（日本時間の朝9時）まで行が残らず、MON-2・4・5・7 は鳴らなくなり、MON-3 は動いていても鳴る。
+
+復旧のためにアプリを止めるとき（`MAINTENANCE_MODE`）は、利用者の要求が 503 になり MON-4 が鳴ることがある。止める前に Alerts の MON-4 を、復旧の見込みより長く Mute にする。解除は、アプリを戻して15分たってからにする（すぐ解除すると、止めていた間の 503 をまだ数えている）。`/api/health` は止めている間も答えるので、MON-1 は止めない。
 
 ## 選んだ理由
 
 - **Cloudflare の Monitors**：メールはどのプランでも使え、ログの中身を条件にできる。Workers Issues も失敗を見つけるが、送り先に普通のメールが無い（2026-12-30 時点は coding agent・webhook・チャット・障害管理の道具）。Cloudflare の Health Checks の通知は Pro 以上なので使わない。
-- **UptimeRobot**：公式の案内で、無料でも商用に使え、5分ごと・50件まで。Better Stack は無料枠を個人用と書いている。Healthchecks.io は「動いた知らせが来ない」を見る道具で、Worker から外へ送る処理を足す必要がある。
+- **UptimeRobot**：公式の案内の検索結果では、無料でも商用に使え、5分ごと・50件まで。原文のページはこの環境から開けなかったので、登録のときに[規約](https://uptimerobot.com/terms/)で商用に使えることを見る。Better Stack は無料枠を個人用と書いている。Healthchecks.io は「動いた知らせが来ない」を見る道具で、Worker から外へ送る処理を足す必要がある。
 - **費用**：どちらも0円の範囲。5分ごとの死活確認は1日288回で、Workers の無料枠（1日10万回）の0.3%。R2 の読み取りは月に約8,900回で、無料枠（月1,000万回）の0.1%。
 
 外へ渡るのは、UptimeRobot には固定 URL と知らせ先のメールだけ。
@@ -159,4 +193,4 @@ WHERE accountTag = '<ACCOUNT_TAG>'
 ## 参考資料
 
 - Cloudflare：[Monitors](https://developers.cloudflare.com/notifications/monitors/)、[Platform Notifications](https://developers.cloudflare.com/notifications/notification-available/)、[Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#alert-on-application-events)、[SQL API の dataset](https://developers.cloudflare.com/analytics/sql-api/datasets/)、[Observability の料金](https://developers.cloudflare.com/observability/pricing/)、[Issues の送り先](https://developers.cloudflare.com/workers/observability/issues/automations/)
-- UptimeRobot：[無料プランを使える人](https://help.uptimerobot.com/en/articles/11604710-who-should-use-uptimerobot-s-free-plan)、[無料プランの内容](https://uptimerobot.com/free-uptime-monitoring/)（検索結果に出た公式ページの文で確かめた。申し込みの画面で、もう一度見る）
+- UptimeRobot：[無料プランを使える人](https://help.uptimerobot.com/en/articles/11604710-who-should-use-uptimerobot-s-free-plan)、[無料プランの内容](https://uptimerobot.com/free-uptime-monitoring/)
