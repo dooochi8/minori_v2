@@ -20,7 +20,7 @@ const OBJECT_ID = /^[0-9a-f]{40}$/u;
 const NO_DECREASES = Object.freeze({ allowances: {}, invalid: [], approved: false });
 
 export function isReused(needs, kind) {
-  return kind === "push" && needs[REUSE_JOB]?.result === "success" && needs[REUSE_JOB].outputs?.hit === "true";
+  return kind === "push" && needs[REUSE_JOB]?.outputs?.hit === "true";
 }
 
 export function judgeResult(needs, kind) {

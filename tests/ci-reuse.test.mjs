@@ -30,8 +30,8 @@ function apiOf(responses) {
   };
 }
 
-function decide(responses, { records = { 9: record() }, cachesReady = true } = {}) {
-  return decideReuse({ api: apiOf(responses), download: (runId) => records[runId] ?? null, repository: "o/r", sha: SHA, cachesReady, now: NOW });
+function decide(responses, { records = { 9: record() }, cachesReady = true, attempt = "1" } = {}) {
+  return decideReuse({ api: apiOf(responses), download: (runId) => records[runId] ?? null, repository: "o/r", sha: SHA, attempt, cachesReady, now: NOW });
 }
 
 test("親と内容が同じ PR の CI が通っていれば、その件数を使い回す", () => {
@@ -50,6 +50,7 @@ test("1つでも違えば使い回さず、理由を返す", () => {
     ["題名の番号の PR が作ったコミットではない", merged({ pull: { merge_commit_sha: id("8") } }), {}, /マージで作られたコミットではない/u],
     ["PR がマージされていない", merged({ pull: { merged_at: null } }), {}, /マージで作られたコミットではない/u],
     ["依存が変わった", merged({ files: [{ filename: "pnpm-lock.yaml" }] }), {}, /pnpm-lock\.yaml が変わった/u],
+    ["CI を再実行した", {}, { attempt: "2" }, /再実行した（2 回目）/u],
     ["OS パッケージの cache がない", {}, { cachesReady: false }, /cache が main にない/u],
   ];
   for (const [name, responses, options, reason] of cases) {
@@ -69,7 +70,7 @@ function runMain(overrides, options) {
   const output = path.join(mkdtempSync(path.join(tmpdir(), "ci-reuse-")), "output");
   writeFileSync(output, "");
   const lines = [];
-  const environment = { GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA, GITHUB_OUTPUT: output, CHROMIUM_PACKAGES_CACHED: "true", WEBKIT_PACKAGES_CACHED: "true", ...overrides };
+  const environment = { GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA, GITHUB_RUN_ATTEMPT: "1", GITHUB_OUTPUT: output, CHROMIUM_PACKAGES_CACHED: "true", WEBKIT_PACKAGES_CACHED: "true", ...overrides };
   const code = main(environment, { api: apiOf(merged()), download: () => record(), log: (line) => lines.push(line), now: NOW, ...options });
   return { code, lines, output: readFileSync(output, "utf8") };
 }

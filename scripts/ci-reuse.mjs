@@ -27,7 +27,8 @@ function matchingRun({ runs, download, state, now }) {
   return miss(reasons.join("、"));
 }
 
-export function decideReuse({ api, download, repository, sha, cachesReady, now }) {
+export function decideReuse({ api, download, repository, sha, attempt, cachesReady, now }) {
+  if (attempt !== "1") return miss(`人が再実行した（${attempt} 回目）`);
   if (!cachesReady) return miss("ブラウザ用の OS パッケージの cache が main にないので、全部動かして残す");
   const commit = api(`repos/${repository}/commits/${sha}`);
   if ((commit.files ?? []).some((file) => file.filename === LOCKFILE)) return miss(`${LOCKFILE} が変わったので、全部動かして依存の cache を main に残す`);
@@ -48,6 +49,7 @@ export function main(environment, { api = ghApi, download = ghDownload(environme
       download,
       repository: environment.GITHUB_REPOSITORY,
       sha: environment.GITHUB_SHA,
+      attempt: environment.GITHUB_RUN_ATTEMPT,
       cachesReady: environment.CHROMIUM_PACKAGES_CACHED === "true" && environment.WEBKIT_PACKAGES_CACHED === "true",
       now,
     });
