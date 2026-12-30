@@ -1,0 +1,192 @@
+name: Reuse probe
+on:
+  push:
+    branches: [claude/project-thread-x2ijnz]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+jobs:
+  real:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - id: playwright
+        run: echo "environment=${PLAYWRIGHT_VERSION}-${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - run: echo "env=${{ steps.playwright.outputs.environment }}"
+      - id: old
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: playwright-os-packages-Version-${{ steps.playwright.outputs.environment }}
+          lookup-only: true
+      - id: none
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/playwright-os-packages/*.deb
+          key: playwright-os-packages-${{ steps.playwright.outputs.environment }}
+          lookup-only: true
+      - run: echo "old=[${{ steps.old.outputs.cache-hit }}] none=[${{ steps.none.outputs.cache-hit }}]"; ls -la ~/.cache/playwright-os-packages || true
+      - env:
+          CHROMIUM_PACKAGES_CACHED: "true"
+          WEBKIT_PACKAGES_CACHED: "true"
+          GH_TOKEN: ${{ github.token }}
+        run: for sha in $(gh api 'repos/dooochi8/minori_v2/commits?sha=main&per_page=8' --jq '.[].sha'); do GITHUB_SHA=$sha node scripts/ci-reuse.mjs; done
+  reuse-hit:
+    if: ${{ true }}
+    runs-on: ubuntu-latest
+    outputs:
+      hit: ${{ steps.d.outputs.hit }}
+    steps:
+      - id: d
+        run: echo hit=true >> $GITHUB_OUTPUT
+  check-hit:
+    needs: reuse-hit
+    if: ${{ !cancelled() && needs.reuse-hit.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  api-hit:
+    needs: reuse-hit
+    if: ${{ !cancelled() && needs.reuse-hit.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  branches-hit:
+    needs: [check-hit, api-hit]
+    if: ${{ !cancelled() && needs.check-hit.result == 'success' && needs.api-hit.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  result-hit:
+    needs: [reuse-hit, check-hit, api-hit, branches-hit]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - env:
+          N: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module -e '
+          import { judgeResult } from "./scripts/ci-result.mjs";
+          const n = Object.fromEntries(Object.entries(JSON.parse(process.env.N)).map(([k, v]) => [k.replace("-hit", ""), v]));
+          console.log("PROBE hit", JSON.stringify(n), "problems:", JSON.stringify(judgeResult(n, "push")));'
+  reuse-miss:
+    if: ${{ true }}
+    runs-on: ubuntu-latest
+    outputs:
+      hit: ${{ steps.d.outputs.hit }}
+    steps:
+      - id: d
+        run: echo hit=false >> $GITHUB_OUTPUT
+  check-miss:
+    needs: reuse-miss
+    if: ${{ !cancelled() && needs.reuse-miss.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  api-miss:
+    needs: reuse-miss
+    if: ${{ !cancelled() && needs.reuse-miss.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  branches-miss:
+    needs: [check-miss, api-miss]
+    if: ${{ !cancelled() && needs.check-miss.result == 'success' && needs.api-miss.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  result-miss:
+    needs: [reuse-miss, check-miss, api-miss, branches-miss]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - env:
+          N: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module -e '
+          import { judgeResult } from "./scripts/ci-result.mjs";
+          const n = Object.fromEntries(Object.entries(JSON.parse(process.env.N)).map(([k, v]) => [k.replace("-miss", ""), v]));
+          console.log("PROBE miss", JSON.stringify(n), "problems:", JSON.stringify(judgeResult(n, "push")));'
+  reuse-broken:
+    if: ${{ true }}
+    runs-on: ubuntu-latest
+    outputs:
+      hit: ${{ steps.d.outputs.hit }}
+    steps:
+      - id: d
+        run: exit 1
+  check-broken:
+    needs: reuse-broken
+    if: ${{ !cancelled() && needs.reuse-broken.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  api-broken:
+    needs: reuse-broken
+    if: ${{ !cancelled() && needs.reuse-broken.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  branches-broken:
+    needs: [check-broken, api-broken]
+    if: ${{ !cancelled() && needs.check-broken.result == 'success' && needs.api-broken.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  result-broken:
+    needs: [reuse-broken, check-broken, api-broken, branches-broken]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - env:
+          N: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module -e '
+          import { judgeResult } from "./scripts/ci-result.mjs";
+          const n = Object.fromEntries(Object.entries(JSON.parse(process.env.N)).map(([k, v]) => [k.replace("-broken", ""), v]));
+          console.log("PROBE broken", JSON.stringify(n), "problems:", JSON.stringify(judgeResult(n, "push")));'
+  reuse-pr:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    outputs:
+      hit: ${{ steps.d.outputs.hit }}
+    steps:
+      - id: d
+        run: true
+  check-pr:
+    needs: reuse-pr
+    if: ${{ !cancelled() && needs.reuse-pr.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  api-pr:
+    needs: reuse-pr
+    if: ${{ !cancelled() && needs.reuse-pr.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  branches-pr:
+    needs: [check-pr, api-pr]
+    if: ${{ !cancelled() && needs.check-pr.result == 'success' && needs.api-pr.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ran
+  result-pr:
+    needs: [reuse-pr, check-pr, api-pr, branches-pr]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - env:
+          N: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module -e '
+          import { judgeResult } from "./scripts/ci-result.mjs";
+          const n = Object.fromEntries(Object.entries(JSON.parse(process.env.N)).map(([k, v]) => [k.replace("-pr", ""), v]));
+          console.log("PROBE pr", JSON.stringify(n), "problems:", JSON.stringify(judgeResult(n, "pull_request")));'

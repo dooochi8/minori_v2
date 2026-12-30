@@ -10,34 +10,76 @@ import { DECREASE_LABEL, DECREASE_TRAILER, compareWithBaseline, explain, isFaili
 
 export { DECREASE_LABEL };
 export const SUITE_JOBS = { root: "check", api: "test-api", db: "test-db" };
+export const REUSE_JOB = "reuse";
 export const COUNTS_ARTIFACT = "test-counts";
 export const COUNTS_FILE = "test-counts.json";
 export const ANCESTOR_LIMIT = 20;
 const COUNTS_DIRECTORY = ".artifacts/test-counts";
-const WORKFLOW_FILE = "ci.yml";
+export const WORKFLOW_FILE = "ci.yml";
+const OBJECT_ID = /^[0-9a-f]{40}$/u;
 const NO_DECREASES = Object.freeze({ allowances: {}, invalid: [], approved: false });
 
-export function judgeResult(needs) {
-  const jobs = Object.keys(needs);
-  if (jobs.length === 0) return ["needs が空で、判定するジョブがない"];
-  return jobs
-    .map((job) => [job, needs[job]?.result ?? "missing"])
-    .filter(([, result]) => result !== "success")
-    .map(([job, result]) => `${job}: ${result}`);
+export function isReused(needs, kind) {
+  return kind === "push" && needs[REUSE_JOB]?.result === "success" && needs[REUSE_JOB].outputs?.hit === "true";
 }
 
-export function parseCounts(text) {
-  let parsed;
+export function judgeResult(needs, kind) {
+  const { [REUSE_JOB]: reuse, ...tested } = needs;
+  if (Object.keys(tested).length === 0) return ["needs が空で、判定するジョブがない"];
+  const testedResult = isReused(needs, kind) ? "skipped" : "success";
+  const expected = [[REUSE_JOB, reuse, kind === "push" ? "success" : "skipped"], ...Object.entries(tested).map(([job, need]) => [job, need, testedResult])];
+  return expected
+    .map(([job, need, wanted]) => ({ job, wanted, result: need?.result ?? "missing" }))
+    .filter(({ wanted, result }) => result !== wanted)
+    .map(({ job, wanted, result }) => `${job}: ${result}${wanted === "success" ? "" : `（${wanted} のはず）`}`);
+}
+
+function parseJson(text) {
   try {
-    parsed = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     return null;
   }
-  const counts = parsed?.counts;
+}
+
+function validCounts(counts) {
   if (counts === null || typeof counts !== "object" || Array.isArray(counts)) return null;
   const entries = Object.entries(counts);
   if (entries.length === 0 || entries.some(([suite, count]) => !SUITE_NAME.test(suite) || !Number.isInteger(count) || count < 1)) return null;
   return counts;
+}
+
+export function parseCounts(text) {
+  return validCounts(parseJson(text)?.counts);
+}
+
+export function parseRecord(text) {
+  const record = parseJson(text);
+  const counts = validCounts(record?.counts);
+  if (counts === null || !OBJECT_ID.test(record.tree) || !OBJECT_ID.test(record.parent)) return null;
+  return { tree: record.tree, parent: record.parent, counts };
+}
+
+export function testedState(commit) {
+  return { tree: commit.commit.tree.sha, parent: commit.parents[0].sha };
+}
+
+function reusedTotals(needs) {
+  const counts = validCounts(parseJson(needs[REUSE_JOB].outputs.counts));
+  if (counts === null) return { problems: [`✖ test-floor: 使い回す CI（run ${needs[REUSE_JOB].outputs.run_id}）の件数を job output から読めなかった。`], counts: {} };
+  return { problems: [], counts: Object.fromEntries(Object.keys(SUITE_JOBS).filter((suite) => suite in counts).map((suite) => [suite, { pass: counts[suite] }])) };
+}
+
+function testedTotals(needs) {
+  const problems = [];
+  const counts = {};
+  for (const [suite, job] of Object.entries(SUITE_JOBS)) {
+    if (needs[job]?.result !== "success") continue;
+    const total = totalOf(suite, needs[job].outputs ?? {});
+    if (isFailing(total)) problems.push(explain(total));
+    else counts[suite] = total.summary;
+  }
+  return { problems, counts };
 }
 
 const BASELINE_STATES = {
@@ -56,17 +98,11 @@ function decreaseProblems(decreases) {
   return problems;
 }
 
-export function judgeCi(needs, { baseline, decreases = NO_DECREASES }) {
-  const problems = judgeResult(needs);
+export function judgeCi(needs, { kind, baseline, decreases = NO_DECREASES }) {
+  const totals = isReused(needs, kind) ? reusedTotals(needs) : testedTotals(needs);
+  const { counts } = totals;
+  const problems = [...judgeResult(needs, kind), ...totals.problems, ...decreaseProblems(decreases)];
   const notes = [];
-  const counts = {};
-  for (const [suite, job] of Object.entries(SUITE_JOBS)) {
-    if (needs[job]?.result !== "success") continue;
-    const total = totalOf(suite, needs[job].outputs ?? {});
-    if (isFailing(total)) problems.push(explain(total));
-    else counts[suite] = total.summary;
-  }
-  problems.push(...decreaseProblems(decreases));
   const state = BASELINE_STATES[baseline.state];
   const message = state.message(baseline);
   if (message) (state.failing ? problems : notes).push(message);
@@ -140,7 +176,7 @@ export function contextOf(environment) {
   return null;
 }
 
-function ghApi(endpoint) {
+export function ghApi(endpoint) {
   const result = spawnSync("gh", ["api", endpoint], { encoding: "utf8" });
   if (result.error) throw new Error(`gh を起動できなかった（${result.error.message}）`);
   if (result.status !== 0) throw new Error(`gh api ${endpoint} が失敗した（${(result.stderr ?? "").trim()}）`);
@@ -149,7 +185,7 @@ function ghApi(endpoint) {
 
 export const downloadedCounts = (directory) => optionalInput(COUNTS_ARTIFACT, path.join(directory, COUNTS_FILE));
 
-function ghDownload(repository) {
+export function ghDownload(repository) {
   return (runId) => {
     const directory = mkdtempSync(path.join(tmpdir(), "test-counts-"));
     const result = spawnSync("gh", ["run", "download", String(runId), "--repo", repository, "--name", COUNTS_ARTIFACT, "--dir", directory], { encoding: "utf8" });
@@ -166,26 +202,28 @@ export function main(environment, { api = ghApi, download = ghDownload(environme
     return 1;
   }
   const repository = environment.GITHUB_REPOSITORY;
+  let state;
   let baseline;
   let decreases;
   try {
-    const [baseSha] = api(`repos/${repository}/commits/${environment.GITHUB_SHA}`).parents.map((parent) => parent.sha);
-    baseline = resolveBaseline({ api, download, repository, baseSha });
+    state = testedState(api(`repos/${repository}/commits/${environment.GITHUB_SHA}`));
+    baseline = resolveBaseline({ api, download, repository, baseSha: state.parent });
     decreases = context.kind === "pull_request" ? pullRequestDecreases({ api, repository, number: context.number }) : mergedPullRequestDecreases({ api, repository, sha: environment.GITHUB_SHA });
   } catch (failure) {
-    for (const problem of judgeResult(needs)) error(problem);
+    for (const problem of judgeResult(needs, context.kind)) error(problem);
     error(`✖ test-floor: 下限を決める GitHub の情報を読めなかった（${failure.message}）。CI result のジョブを再実行する。`);
     return 1;
   }
-  const { problems, notes, counts } = judgeCi(needs, { baseline, decreases });
+  const { problems, notes, counts } = judgeCi(needs, { kind: context.kind, baseline, decreases });
   for (const note of notes) log(note);
   if (problems.length > 0) {
     for (const problem of problems) error(problem);
     return 1;
   }
   mkdirSync(COUNTS_DIRECTORY, { recursive: true });
-  writeFileSync(path.join(COUNTS_DIRECTORY, COUNTS_FILE), `${JSON.stringify({ sha: environment.GITHUB_SHA, counts }, null, 2)}\n`);
-  log(`CI result: 成功（root ${counts.root}・api ${counts.api}・db ${counts.db} 件${context.kind === "push" ? `を ${COUNTS_ARTIFACT} に記録する` : ""}）`);
+  writeFileSync(path.join(COUNTS_DIRECTORY, COUNTS_FILE), `${JSON.stringify({ sha: environment.GITHUB_SHA, ...state, counts }, null, 2)}\n`);
+  if (isReused(needs, context.kind)) log(`CI result: 同じ親と内容を試した PR の CI（run ${needs[REUSE_JOB].outputs.run_id}）の結果を使い回した。`);
+  log(`CI result: 成功（root ${counts.root}・api ${counts.api}・db ${counts.db} 件を ${COUNTS_ARTIFACT} に記録する）`);
   return 0;
 }
 
