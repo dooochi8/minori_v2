@@ -6,6 +6,7 @@ import {
   getSharedSessionActivityTracker,
   resetSharedSession,
   SESSION_ERROR_MESSAGE,
+  SESSION_EXPIRED_MESSAGE,
   restoreSession,
   sharedSessionMemory,
   shouldApplySessionActivityResult,
@@ -26,6 +27,9 @@ import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { webStorage } from "./platform/web-storage.js";
 import { apiFetch } from "./platform/api-fetch.js";
 
+const RECHECK_REFUSED_SCREENS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "restoring", "signed_out"]);
+const SIGNED_IN_ANSWERS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "consent_required", "deletion_pending"]);
+
 function sessionAtMount() {
   const recalled = sharedSessionMemory.recall();
   if (recalled === null) return { state: { kind: "restoring" } satisfies SessionState, userId: null, activityTracker: null };
@@ -36,8 +40,11 @@ function sessionAtMount() {
 export function useSession() {
   const [atMount] = useState(sessionAtMount);
   const [state, setShownState] = useState<SessionState>(atMount.state);
+  const shownKindRef = useRef<SessionState["kind"]>(atMount.state.kind);
+  const departureMessageRef = useRef<string | null>(null);
   const setState = useCallback((next: SessionState) => {
     sharedSessionMemory.remember(next);
+    shownKindRef.current = next.kind;
     setShownState(next);
   }, []);
   const attemptGuardRef = useRef(createSessionAttemptGuard());
@@ -47,24 +54,28 @@ export function useSession() {
   const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
   const currentUserIdRef = useRef<string | null>(atMount.userId);
 
+  const showSignedOut = useCallback(() => {
+    currentUserIdRef.current = null;
+    activityTrackerRef.current = null;
+    resetSharedSession();
+    const message = departureMessageRef.current;
+    setState(message === null ? { kind: "signed_out" } : { kind: "signed_out", message });
+  }, [setState]);
+
   const presentCleanup = useCallback((
     result: { readonly ok: boolean; readonly code?: string },
   ): boolean => {
     const presentation = deviceDraftCleanupPresentation(result);
     if (presentation === "continue") return false;
     if (presentation === "sign_in") {
-      currentUserIdRef.current = null;
-      activityTrackerRef.current = null;
-      resetSharedSession();
-      setState({ kind: "signed_out" });
+      showSignedOut();
       return true;
     }
     setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
     return true;
-  }, [setState]);
+  }, [setState, showSignedOut]);
 
   const applySignedOut = useCallback(async (
-    message: string,
     attempt: number,
     ticketInput?: OfflineDraftLifecycleTicket,
   ): Promise<boolean> => {
@@ -81,12 +92,9 @@ export function useSession() {
     );
     if (!attemptGuardRef.current.isCurrent(attempt)) return false;
     if (presentCleanup(cleanup) || !cleanupSucceeded(cleanup)) return false;
-    currentUserIdRef.current = null;
-    activityTrackerRef.current = null;
-    resetSharedSession();
-    setState({ kind: "signed_out", message });
+    showSignedOut();
     return true;
-  }, [presentCleanup, setState]);
+  }, [presentCleanup, showSignedOut]);
 
   const restore = useCallback(() => {
     const attempt = attemptGuardRef.current.begin();
@@ -101,6 +109,7 @@ export function useSession() {
       if (presentCleanup(captured) || !ticketSucceeded(captured)) return;
       const nextState = await restoreSession(apiFetch, controller.signal);
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
+      if (SIGNED_IN_ANSWERS.has(nextState.kind)) departureMessageRef.current = null;
       if (nextState.kind === "authenticated") {
         const activation = await lifecycleRef.current.activate(
           nextState.session.user.id,
@@ -117,7 +126,7 @@ export function useSession() {
         return;
       }
       if (nextState.kind === "signed_out") {
-        await applySignedOut(nextState.message ?? "", attempt, captured.ticket);
+        await applySignedOut(attempt, captured.ticket);
         return;
       }
       setState(nextState);
@@ -136,6 +145,10 @@ export function useSession() {
   }, [applySignedOut, presentCleanup, setState]);
 
   const refresh = useCallback(() => {
+    if (departureMessageRef.current !== null && RECHECK_REFUSED_SCREENS.has(shownKindRef.current)) {
+      if (shownKindRef.current === "authenticated") setState({ kind: "restoring" });
+      return;
+    }
     setState({ kind: "restoring" });
     restore();
   }, [restore, setState]);
@@ -144,13 +157,18 @@ export function useSession() {
     message: string,
     ticket?: OfflineDraftLifecycleTicket,
   ) => {
+    departureMessageRef.current = message;
     const attempt = attemptGuardRef.current.begin();
     activityGuardRef.current.invalidate();
     controllerRef.current?.abort();
     activityTrackerRef.current = null;
     resetSharedSession();
-    return applySignedOut(message, attempt, ticket);
+    return applySignedOut(attempt, ticket);
   }, [applySignedOut]);
+
+  const markSessionExpired = useCallback((ticket?: OfflineDraftLifecycleTicket) => {
+    if (departureMessageRef.current === null) void markSignedOut(SESSION_EXPIRED_MESSAGE, ticket);
+  }, [markSignedOut]);
 
   const recordActivity = useCallback(async (): Promise<SessionActivityResult> => {
     const tracker = activityTrackerRef.current;
@@ -175,13 +193,10 @@ export function useSession() {
       activityTrackerRef.current === tracker,
       tracker.isGenerationCurrent(trackerGeneration),
     )) {
-      markSignedOut(
-        "ログインの有効期限が切れました。ログインし直してください。",
-        captured.ticket,
-      );
+      markSessionExpired(captured.ticket);
     }
     return result;
-  }, [markSignedOut, presentCleanup]);
+  }, [markSessionExpired, presentCleanup]);
 
   useKeyedSubscription("session", (signal) => {
     signal.addEventListener("abort", () => {
@@ -192,7 +207,7 @@ export function useSession() {
     restore();
   });
 
-  return { state, refresh, markSignedOut, recordActivity };
+  return { state, refresh, markSignedOut, markSessionExpired, recordActivity };
 }
 
 const sharedThemeStore = createThemeStore(() => webStorage("local"));
