@@ -1,6 +1,7 @@
 import type { Core6FeatureId, OrganizationAiKeyAttention, OrganizationCostAttention } from "@minori/contracts";
 
-import { AI_KEY_STATES_JSON_COLUMN, readAiKeyAttention, type FeatureKeyProviders } from "../ai-keys/attention.js";
+import { readAiKeyAttention, type FeatureKeyProviders } from "../ai-keys/attention.js";
+import { AI_KEY_STATES_JSON_COLUMN } from "../ai-keys/states.js";
 import { parseSuspendedFeatureIdsJson, SUSPENDED_FEATURE_IDS_JSON_COLUMN } from "../feature-suspensions/store.js";
 import { staticSql } from "../retention/sql.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";

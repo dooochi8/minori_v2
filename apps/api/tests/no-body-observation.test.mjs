@@ -10,6 +10,7 @@ import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { base32SecretFrom, secretFrom, totpAt, wrongCode } from "./helpers/totp.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
+import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 
 const origin = "http://minori.test";
 const organizationId = "garden-log";
@@ -279,7 +280,7 @@ async function copyResultWithRejections(fixture, owner, runId, marker, filename)
 
 async function viewOpsOverview(fixture, member, operatorPassword) {
   const operator = await fixture.register("t-log-01-operator@example.test", operatorPassword);
-  await fixture.database.prepare("INSERT INTO platform_operators (user_id, created_at_ms) VALUES (?, ?)").bind(operator.userId, Date.now()).run();
+  await grantOperatorStatement(fixture.database, operator.userId).run();
   await expectRejected(fixture, 404, "/api/v1/ops/overview", { cookie: member.cookie });
   const response = await fixture.call("/api/v1/ops/overview", { cookie: operator.cookie });
   assert.equal(response.status, 200);

@@ -1,0 +1,18 @@
+.ai-key-status {
+  padding: 0.15rem 0.7rem;
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-muted);
+  background: var(--color-surface-soft);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.ai-key-status[data-status="usable"] {
+  color: var(--app-success-ink);
+  background: var(--app-success-bg);
+}
+
+.ai-key-status[data-status="needs_check"] {
+  color: var(--color-warn-ink);
+  background: var(--color-warn-bg);
+}

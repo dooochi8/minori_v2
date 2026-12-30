@@ -24,6 +24,7 @@ import {
   type OpsUser,
 } from "@minori/contracts";
 
+import { AI_KEY_STATES_JSON_COLUMN, readAiKeyStatuses } from "../ai-keys/states.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
 import { FEATURE_SUSPENSIONS_JSON_COLUMN, parseFeatureSuspensionsJson } from "../feature-suspensions/store.js";
@@ -56,6 +57,7 @@ interface OrganizationRow {
   readonly active_member_count: number;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
+  readonly ai_keys: string;
   readonly feature_suspensions: string;
   readonly quota_grants: string;
 }
@@ -165,6 +167,7 @@ async function readOrganizations(database: D1Database, periodKey: string, nowEpo
             (SELECT SUM(quota_balances.held_amount) FROM quota_balances
               WHERE quota_balances.organization_id = organization.id
                 AND quota_balances.period_key = ?1 AND quota_balances.unit = ?2) AS unsettled_reservation_jpy_micros,
+            ${AI_KEY_STATES_JSON_COLUMN} AS ai_keys,
             ${FEATURE_SUSPENSIONS_JSON_COLUMN} AS feature_suspensions,
             ${QUOTA_GRANTS_JSON_COLUMN} AS quota_grants
        FROM organization
@@ -180,6 +183,7 @@ async function readOrganizations(database: D1Database, periodKey: string, nowEpo
     active_member_count: row.active_member_count,
     estimated_cost_jpy_micros: row.estimated_cost_jpy_micros,
     unsettled_reservation_jpy_micros: row.unsettled_reservation_jpy_micros,
+    ai_keys: readAiKeyStatuses(row.ai_keys),
     feature_suspensions: parseFeatureSuspensionsJson(row.feature_suspensions),
     quota_grants: parseQuotaGrantsJson(row.quota_grants),
   }));

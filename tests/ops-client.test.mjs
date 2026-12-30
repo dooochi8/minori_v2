@@ -14,7 +14,7 @@ const OVERVIEW = {
   operator_user_id: "operator-a",
   as_of: "2026-12-15T03:00:00.000Z",
   period: "2026-12",
-  organizations: [{ id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: null, feature_suspensions: [{ feature_id: "mail", reason: "障害のため停止", suspended_at: "2026-12-15T02:30:00.000Z" }], quota_grants: [] }],
+  organizations: [{ id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: null, feature_suspensions: [{ feature_id: "mail", reason: "障害のため停止", suspended_at: "2026-12-15T02:30:00.000Z" }], quota_grants: [], ai_keys: { anthropic: "usable", google: "unregistered" } }],
   organizations_truncated: false,
   users: [{ id: "owner-a", email: "owner@example.test", email_verified: true, account_status: "active", memberships: [{ organization_id: "garden-a", role: "owner", status: "active" }] }],
   users_truncated: false,
@@ -156,6 +156,25 @@ test("運営画面の園は有効な一時追加枠を決まった形で持ち�
   }
   const { quota_grants: _omitted, ...withoutGrants } = organization;
   assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [withoutGrants] }), false);
+});
+
+test("運営画面の園は API キーの状態を事業者ごとに1つ持ち、知らない状態や、状態のほかの値が混ざれば受け取らない", () => {
+  const [organization] = OVERVIEW.organizations;
+  const accepts = (ai_keys) => isOpsOverview({ ...OVERVIEW, organizations: [{ ...organization, ai_keys }] });
+  for (const anthropic of ["unregistered", "usable", "needs_check"]) {
+    for (const google of ["unregistered", "usable", "needs_check"]) assert.equal(accepts({ anthropic, google }), true, `${anthropic}・${google}`);
+  }
+  for (const ai_keys of [
+    undefined,
+    null,
+    [],
+    { anthropic: "usable" },
+    { anthropic: "usable", google: "expired" },
+    { anthropic: "usable", google: null },
+    { anthropic: "usable", google: "usable", openai: "usable" },
+    { anthropic: "usable", google: "usable", registered_by_name: "園長" },
+    { anthropic: { status: "usable", credential_id: "credential-1" }, google: "usable" },
+  ]) assert.equal(accepts(ai_keys), false, JSON.stringify(ai_keys));
 });
 
 test("一時追加枠の入力は回数・期限の日・理由を確かめ、期限は日本時間のその日の終わりにする", () => {

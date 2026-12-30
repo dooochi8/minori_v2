@@ -27,6 +27,9 @@ export const FEATURE_AI_KEY_PROVIDERS = {
 export const AI_KEY_STATUSES = ["usable", "needs_check"] as const;
 export type AiKeyStatus = (typeof AI_KEY_STATUSES)[number];
 
+export const MANAGED_AI_KEY_STATUSES = ["unregistered", ...AI_KEY_STATUSES] as const;
+export type ManagedAiKeyStatus = (typeof MANAGED_AI_KEY_STATUSES)[number];
+
 export const AI_KEY_FAILURE_KINDS = ["key_rejected", "permission_denied", "model_unavailable", "billing_blocked"] as const;
 export type AiKeyFailureKind = (typeof AI_KEY_FAILURE_KINDS)[number];
 

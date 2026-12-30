@@ -24,7 +24,6 @@ import {
   AI_KEY_PROVIDER_NAMES,
   AI_KEY_PLACE_COPY,
   AI_KEY_SETTINGS_ID,
-  AI_KEY_STATUS_LABELS,
   aiKeyFailureNote,
   type AiKeyFailureReason,
   type AiKeySettingsPlace,
@@ -40,6 +39,7 @@ import {
   type AiKeyChangeResult,
   type AiKeyField,
 } from "./model";
+import { AiKeyStatusLabel } from "./status-label";
 import "./styles.css";
 
 interface FormFailure {
@@ -277,7 +277,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, place,
     <li ref={rowRef} className="ai-key-row">
       <div className="ai-key-row__heading">
         <h3 ref={titleRef} tabIndex={-1} aria-describedby={fieldId("status")}>{name}</h3>
-        <span id={fieldId("status")} className="ai-key-status" data-status={managed.status}>{AI_KEY_STATUS_LABELS[managed.status]}</span>
+        <AiKeyStatusLabel id={fieldId("status")} status={managed.status} />
       </div>
       <p className="settings-note">{featureNames(provider)}で使います。</p>
       {registered === null ? null : <RegisteredDetails registered={registered} place={place} />}
