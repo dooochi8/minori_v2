@@ -71,7 +71,7 @@ REQ-AI-05（園ごとの API キー）は CR-027 で足した。T-KEY-01 のう�
 | seisaku | T-FEAT-02 | [Core 6](05-ai-feature-specs/core6.md) |
 | nurie | T-FEAT-03 | [Core 6](05-ai-feature-specs/core6.md) |
 | illust | T-FEAT-04 | [Core 6](05-ai-feature-specs/core6.md) |
-| unlimited | T-FEAT-05 | [minori AI](05-ai-feature-specs/core6.md) |
+| unlimited | T-FEAT-05 | [minori AI](05-ai-feature-specs/unlimited.md) |
 | youroku | T-FEAT-06 | [Core 6](05-ai-feature-specs/core6.md) |
 | geki | T-FEAT-07 | [Core 6](05-ai-feature-specs/core6.md) |
 | otayori | T-FEAT-08 | [増やした7つ](05-ai-feature-specs/core6.md) |
@@ -83,4 +83,4 @@ REQ-AI-05（園ごとの API キー）は CR-027 で足した。T-KEY-01 のう�
 | kotoba | T-FEAT-14 | [増やした7つ](05-ai-feature-specs/core6.md) |
 | manual | T-FEAT-15 | [園マニュアルAI](05-ai-feature-specs/manual.md) |
 
-T-FEAT-01〜15は、すべて最初のリリースの対象（HIRANO-835、2026-12-28 本人決定）。以前は unlimited（T-FEAT-05）を次のリリースに回していた（HIRANO-593、2026-12-07）。T-FEAT-08〜14は HIRANO-850 で足した。合否は、core6の表の行と「増やした7つの決まり」で判定する。T-FEAT-05（unlimited）の合否は、core6の表の行と「minori AI の決まり」で判定する（HIRANO-871）。T-FEAT-15（manual）は HIRANO-884 で足した。合否は、本物の文書での30問と10問（manual.md の「園に開く条件」）で判定する。見せてはいけない文書が混ざらないことは T-RAG-01 で判定する。
+T-FEAT-01〜15は、すべて最初のリリースの対象（HIRANO-835、2026-12-28 本人決定）。以前は unlimited（T-FEAT-05）を次のリリースに回していた（HIRANO-593、2026-12-07）。T-FEAT-08〜14は HIRANO-850 で足した。合否は、core6の表の行と「増やした7つの決まり」で判定する。T-FEAT-05（unlimited）の合否は、core6の表の行と[unlimited](05-ai-feature-specs/unlimited.md)で判定する（HIRANO-871）。T-FEAT-15（manual）は HIRANO-884 で足した。合否は、本物の文書での30問と10問（manual.md の「園に開く条件」）で判定する。見せてはいけない文書が混ざらないことは T-RAG-01 で判定する。

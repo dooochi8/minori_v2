@@ -171,11 +171,11 @@ HIRANO-642で決まっていないこと：検索の言葉がAnthropicの先の�
 
 2026-12-30：HIRANO-871。2026-12-29 14:18 JST に本人（平野紀仁）がカードで「おすすめの5つで始める」を選んだので、minori AI（unlimited）の要件と04を合わせた。理由は、設計書（HIRANO-852、`docs/implementation/unlimited-chat.md`）の5つの問いに答えが出て、途中の文章を見せない決まり（D-4-2）、Checkpoint と要約を作る決まり、入力に画像を含む表と食い違ったこと。(1) Durable Objects で実行し、画面が約1秒ごとに続きを取る。(2) Haiku 5.5 で始め、相談30問で Sonnet 5.6 と比べ、足りなければ替える。(3) 直近の約16やりとりまで送り、要約は作らない。(4) 検索は最初のリリースに入れ、画像の添付は次のリリースにする。(5) 1人月300回、そのうち検索を使う返事は30回まで。選ばなかった案は00の HIRANO-871 の表に書いた。
 
-HIRANO-871の影響：core6の unlimited の行と「minori AI の決まり」、05の README（検索、履歴、Provider選定）、01の REQ-CONTENT-01・REQ-UX-01・REQ-AI-03・REQ-AI-05、ADR-052、03の表（会話・やりとり。`messages` と Checkpoint は作らない）と終わり方・取り消しの数え方・停止の線・月の回数、06の外部送信・免責文・保持期間・削除・復旧・ログ、08の「チャットの切断の試験」、10の S29、11の T-FEAT-05 の合否、00。費用は、返事と検索の料金が園のClaudeの契約に請求される。見積もりは設計書にある。プライバシーは、同じ会話の直近のやりとりを、送るたびに Claude へ送る。
+HIRANO-871の影響：`05-ai-feature-specs/unlimited.md` を足した（仕様の正本）。core6の unlimited の行と共通UX、05の README（検索、履歴、Provider選定）、01の REQ-CONTENT-01・REQ-UX-01・REQ-AI-03・REQ-AI-05、ADR-052、03の表（会話・やりとり。`messages` と Checkpoint は作らない）と終わり方・取り消しの数え方・停止の線・月の回数・Claude の精算の書き方（実装に合わせた）、06の外部送信・免責文・保持期間・削除・復旧・ログ、08の「チャットの切断の試験」、10の S29（会話とやりとりの表は P0 から P1 に移した。Phase 0 では作らないため）、11の T-FEAT-05 の合否、00。費用は、返事と検索の料金が園のClaudeの契約に請求される。見積もりは設計書にある。プライバシーは、同じ会話の直近のやりとりを、送るたびに Claude へ送る。
 
-HIRANO-871の04：`GET /ai-runs/{runId}/partial`（getRunPartial）を足した。createTurn に4,000文字の上限と断る条件を書き、画像の `file_ids` は次のリリースまで400にした。createConversation から `title` を外した（題名は最初の発言から付ける）。Conversation に最後の発言の日時、発言の一覧に作成日時・状態・出典を足した。`scope: conversation` の削除と取り消しを、パスワードの再入力なしで受け付ける形にし、削除の依頼の一覧に会話を足した。チャットの Run は listRuns に並べず、履歴の整理・再生成・評価は404にした。会話の操作は未実装で、`tests/api-contract-routes.allowlist.json` に載っている。実装は HIRANO-873〜882。
+HIRANO-871の04：`GET /ai-runs/{runId}/partial`（getRunPartial）を足した。createTurn に4,000文字の上限と断る条件を書き、画像の `file_ids` は次のリリースまで外した。createConversation から `title` を外した（題名は最初の発言から付ける）。Conversation に最後の発言の日時を足した。発言の一覧（listMessages、`GET /conversations/{conversationId}/messages`）は、やりとり1組を1件で返す listTurns（`GET /conversations/{conversationId}/turns`）に替え、作成日時・状態・出典と、AIに送った範囲の始まり・検索しなかった理由を足した。本人の残りの回数と、いま検索できるかを返す getChatAllowance を足した。画面に出すと決めたことを、取る方法が契約に無かったため。`scope: conversation` の削除と取り消しを、パスワードの再入力なしで受け付ける形にし、削除の依頼の一覧に会話を足した。チャットの Run は listRuns に並べず、履歴の整理・再生成・評価・コピーの記録・下書き・共有は404、本文提供の同意は409にした。会話の操作は未実装で、`tests/api-contract-routes.allowlist.json` に載っている。実装は HIRANO-873〜882。
 
-HIRANO-871で決まっていないこと：core6の「minori AI の決まり」の末尾に書いた。設計書に無かった5つの決まりは、本人の確認待ち（00の HIRANO-871 の節）。
+HIRANO-871で決まっていないこと：unlimited.md の末尾に書いた。設計書に無かった6つの決まりは、本人の確認待ち（00の HIRANO-871 の節）。
 
 HIRANO-871で変えないもの：アプリケーションコード、migration、v0.6、リリースの範囲（HIRANO-837で済み）、Phase 0 の26件の判定条件、評価の件数（未定のまま）、00の過去の回答の行。T-FEAT-05 と「チャットの切断の試験」は未実施。
 

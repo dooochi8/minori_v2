@@ -16,7 +16,7 @@
 | 4. 検索と画像の添付を、最初のリリースに入れるか | A。検索は入れる。画像は次のリリース |
 | 5. 1人が月に使える回数 | A。返事300回、そのうち検索を使う返事は30回まで |
 
-守る決まりの正本は、要件の[core6](../requirements/v0.7/05-ai-feature-specs/core6.md)の「minori AI の決まり」と[04の契約](../requirements/v0.7/04-api-contract.yaml)（HIRANO-871）。この文書は、作り方と、決めた理由と、比べた案を持つ。食い違ったら要件が正しい。
+守る決まりの正本は要件（HIRANO-871）で、入口は[unlimited](../requirements/v0.7/05-ai-feature-specs/unlimited.md)。その先頭の表に、話題ごとの正本がある。この文書は、作り方と、決めた理由と、比べた案を持つ。食い違ったら要件が正しい。
 
 言葉: 「発言」は本人が送った文章、「返事」は AI が書いた文章、「やりとり」は発言と返事の1組。
 
@@ -175,7 +175,7 @@ sequenceDiagram
   end
   C-->>R: 終わり（使用量つき）
   R->>D: 結果・精算・やりとりの状態を1つの batch で確定
-  U->>W: 終わったので、発言の一覧を読み直す（正本）
+  U->>W: 終わったので、やりとりの一覧を読み直す（正本）
 ```
 
 - **実行の経路は1本にする。** `listDispatchCandidates` からチャットの Run を外し、Durable Object が自分の Run だけを実行する。毎時の定時処理は、始まっていないチャットの Run に合図を送り直し、リースの切れた Run を閉じるだけで、自分では実行しない。
@@ -187,45 +187,40 @@ sequenceDiagram
 
 ### 終わり方
 
-終わり方は5つで、どれでも次の発言を送れる。そのために、やりとりの行に自分の状態を持たせる。Run の状態だけでは決められない。結果不明の Run は `running` のまま残る決まり（03）なので、それを「処理中」と数えると、その会話で次を送れなくなるため。
-
-| 終わり方 | やりとりの状態 | 画面 | 次を送れるか |
-| --- | --- | --- | --- |
-| 書き終えた | 成功 | 返事を正本に置き換える | 送れる |
-| 失敗・安全上の拒否 | 失敗 | 途中の文章を消し、理由を出す。発言は残す | 送れる |
-| 始められなかった（園のキーが使えない、同意の取り消し、メンテナンスなど） | 失敗 | 理由を出す。発言は残し、回数は返す | 送れる |
-| 本人が止めた | 取り消し | 途中の文章を消し、「止めました」と出す | 送れる |
-| 途中で落ちた・応答が壊れた | 結果不明 | 途中の文章を消し、「返事を受け取れませんでした」と出す | 送れる。前の Run は照合待ちのまま残し、再送しない |
+終わり方は5つで、どれでも次の発言を送れる。状態・画面・回数の数え方の正本は[03](../requirements/v0.7/03-data-architecture.md)の「チャットのやりとりの状態」。やりとりの行に自分の状態を持たせるのは、Run の状態だけでは決められないため。結果不明の Run は `running` のまま残る決まり（03）なので、それを「処理中」と数えると、その会話で次を送れなくなる。
 
 - 5つとも、Run を変えるのと同じ batch でやりとりを閉じる。
 - 始められなかったときは、ほかの機能のように実行待ちへ戻さない（`dispatch-worker.ts` の `releaseBeforeProvider`）。戻すと、原因がなくなるまで会話が処理中のまま固まる。
 - 受付のあとの合図が届かなかったときは、画面が続きを取りに来た回で、まだ始まっていなければ合図を送り直す。
+- 時間内に始まらなかったやりとりを閉じる決まりは[ADR-052](../requirements/v0.7/02-architecture-decisions/ADR-052-ai-execution-cost.md)。
 - 途中で落ちたときは、動き直したアラームが自分の古いリースを見つけ、すぐに「結果不明」で閉じる。アラームも動かなければ、リースが切れたあと、画面が続きを取りに来た回で閉じる。画面も閉じていれば、毎時の定時処理が閉じる。
-- **止めたら、Claude との通信も切る。** Durable Object へ伝え、そこまでの使用量で精算する。入力は Claude が最初に返す数、出力は届いた文字からの多めの見積もりを使う。いまの作りのままだと、止めるたびに予約の上限額（Haiku 約1.4円、Sonnet 約28円）が月の合計に残ってしまう。
+- **止めたら、Claude との通信も切る。** Durable Object へ伝え、そこまでの使用量で精算する（ADR-052）。いまの作りのままだと、止めるたびに予約の上限額（Haiku 約1.4円、Sonnet 約28円）が月の合計に残ってしまう。
 - 文章が出始めてから止めたものは、1回と数える。数えないと、ほぼ書き終えたところで止めれば回数を使わずに読めてしまう。
 
 ### 新しい API
 
-`GET /ai-runs/{runId}/partial?cursor=<受け取り済みの位置>`。応答の形と断る条件の正本は、04の getRunPartial。
+HIRANO-871 で契約に足したもの。形と断る条件の正本は[04](../requirements/v0.7/04-api-contract.yaml)、`createTurn` を断る順は unlimited の「API の共通の決まり」。
 
-- 本人だけ。チャットの Run だけに使える。AI は呼び直さない。リースの切れた Run を閉じることと、始める合図の送り直しだけはする。
-- 返すのは、続きの文章 `text`、次の位置 `next_cursor`、状態 `status`（準備中・検索中・書いている・成功・失敗・取り消し・結果不明）。
-- 位置は JavaScript の文字列の長さ（UTF-16）で数え、絵文字の途中では切らない。
-- Durable Object に文章が残っていなければ、D1 の状態を返す。成功なら、画面は発言の一覧から正本を読む。
-- 受け取り済みの位置が、いまある文章より先なら409を返す。画面は0から取り直す。
+| 操作 | 使いみち | 足した理由 |
+| --- | --- | --- |
+| `getRunPartial` | 書いている途中の文章の続き | 上の「比べた案」 |
+| `listTurns` | 会話のやりとり。発言と返事を1件にまとめる | 前の契約は発言ごとに1件で、返事の無いやりとりの状態と、AI に送った範囲の境目を出せなかった |
+| `getChatAllowance` | 本人の残りの回数と、いま検索できるか | 送る前に画面へ出すため。園の額を読める人は限られるので、額は返さない |
+
+`getRunPartial` の位置を JavaScript の文字列の長さ（UTF-16）で数えるのは、画面が受け取った文章の長さをそのまま送れるため。
 
 ## 会話の表と、いまの Run との対応
 
 | 表 | 持つもの | 備考 |
 | --- | --- | --- |
 | `conversations` | 園、本人、機能、題名、最後の発言の日時、削除の依頼（番号・頼んだ日時・消した日時） | 題名は最初の発言の先頭30文字。AI には作らせない |
-| `conversation_turns` | 会話、順番、Run、状態、検索を使うか、作成日時 | やりとり1組が1行。会話ごとに、処理中の行は1つまで（この表の状態に部分 UNIQUE を張って守る） |
+| `conversation_turns` | 会話、順番、Run、状態、検索を使うか、検索しなかった理由、AI に送った範囲の始まり、作成日時 | やりとり1組が1行。会話ごとに、処理中の行は1つまで（この表の状態に部分 UNIQUE を張って守る） |
 
 文章は既存の表に置く。発言は `ai_run_inputs`、返事は `ai_run_results` に入れる。03 が「テキスト結果の本文は `ai_run_results` を正本とし、複製しない」と決めているため。03 の論理設計にある `messages` の表と比べた。
 
 | 案 | 良い点 | 悪い点 |
 | --- | --- | --- |
-| **文章は Run の表に置き、発言の一覧は結合して返す（採用）** | 文章が1か所にある。いまの受付・確定・期限の判定を使える | Run を直接読むほかの入口でも、会話の削除を確かめる必要がある |
+| **文章は Run の表に置き、やりとりの一覧は結合して返す（採用）** | 文章が1か所にある。いまの受付・確定・期限の判定を使える | Run を直接読むほかの入口でも、会話の削除を確かめる必要がある |
 | `messages` に文章を写す | 一覧が1つの表で済む | 文章が2か所になり、確定・削除・期限・書き出しの全部で両方をそろえる必要がある |
 
 - **ほかの入口：** `GET /ai-runs/{runId}`、園の実行履歴、本人の書き出しは、どれも `ai_runs` を直接読む。「会話が消された Run は見せない」という条件を1つ作り、3つに入れる。実行履歴にはチャットを1回ずつ並べず、履歴の画面からは外す。書き出しには会話としてまとめて入れる。
@@ -236,10 +231,10 @@ sequenceDiagram
 
 ### 保持期限と削除
 
-- 期限は、いまの表の決まりをそのまま使う。発言は受け付けた日、返事は書き終えた日から数え、標準365日で園の設定に従う。やりとりの表には期限の列を持たせず、Run の表から求める。園が期間を変えたときの処理も、そのまま効く。
-- 期限を過ぎた文章は、読めなくなり、AI にも送らない。題名は、元になった最初の発言の期限で消す。全部のやりとりが期限を過ぎた会話は、会話ごと消す。
-- 本人が会話を消すと、すぐに見えなくなり、AI にも送らず、処理中の Run は止める。30日の間は戻せる。そのあと、会話に属する全部の Run の文章・やりとりの行・題名を物理削除する。会話の番号と削除の日時だけの行は残し、バックアップから戻したときに、もう一度消すために使う。API は契約にある `POST /deletion-requests` の `scope: conversation` を使う（作るのは HIRANO-879。それまでは400で断る）。
-- 利用枠と原価の帳簿（文章なし）は、いまの決まりどおり残す。
+残す日数、会話の削除、復旧で消し直す決まりの正本は[06](../requirements/v0.7/06-security-privacy.md)。作り方だけをここに書く。
+
+- 発言と返事の期限は、いまの表の決まりをそのまま使う。やりとりの表には期限の列を持たせず、Run の表から求める。園が期間を変えたときの処理も、そのまま効く。
+- 会話を消したあとも、番号と日時だけの行を残す。バックアップから戻したときに、もう一度消すために使う。API は `POST /deletion-requests` の `scope: conversation`（作るのは HIRANO-879。それまでは400で断る）。
 - アカウントを消したときの処理（`domain/account-deletion/purge.ts`）と、バックアップから戻したときの削除のやり直し（`scripts/recovery-reapply.mjs`）に、会話の表を足す。退園すると読めなくなり、園長も管理者も中身は見られない。
 - 期限を過ぎた文章は、毎時の定時処理 `retention.expired_bodies` が物理削除する（HIRANO-863、[ai-run-domain.md](ai-run-domain.md)）。
 
@@ -253,7 +248,7 @@ sequenceDiagram
 | 返事と、考える分の合計 | 6,144トークン（返事2,048と、考える分4,096の見込み） |
 | 送る内容の全体 | 49,152バイト。いまの上限（65,536）より小さくし、予約額を抑える |
 
-- 直近のやりとりは新しい方から、発言と返事を組にして入れる。途中で切らない。止めた・失敗した・結果不明のやりとりは、返事が残っていないので入れない。入らなくなったら、画面に「これより前の話は、返事に使っていません」と出す。
+- 直近のやりとりは新しい方から、発言と返事を組にして入れる。途中で切らない。止めた・失敗した・結果不明のやりとりは、返事が残っていないので入れない。守る決まりは unlimited の「AI に送る範囲」。
 - トークン数は、文字数に1.5を掛けて見積もる。前の回の分は、Claude が返した実際の数で直す。数えるための API は呼ばない。
 - 受付のときに予約する上限額は、チャット用に作る。いまの見積もり（`claude-models.ts` の `claudeMaxCost`）は入力69,632トークンで固定で、これより小さい額を設定すると全機能の受付が閉じる。上の49,152バイトから計算すると、1回の予約額は Haiku で約1.4円、Sonnet で約28円になる。検索を使う回は、検索と結果を読む分を足して予約する。
 - 前の返事で AI が考えた内容は、保存も再送もしない。[公式の決まり](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks)で、全部省くことは認められている。
@@ -268,10 +263,10 @@ sequenceDiagram
 
 ## 安全
 
-- 個人情報の注意は、ほかの機能と同じ部品（`apps/client/app/compose-privacy-check.tsx`）を送る前に出す（REQ-SAFE-01）。
-- 危険な入力は、ほかの文章の機能と同じく Claude の拒否で止まる。途中まで出ていた文章は消し、ほかのモデルでやり直さない。
-- 返事は安全な文字と Markdown だけを表示する。HTML はそのまま文字として出し、リンクは `https` だけを開けるようにする。
-- 検索結果や発言の中の指示には従わせない。決まった指示は system に、検索結果はツールの結果として渡し、混ぜない。
+守る決まりは[unlimited](../requirements/v0.7/05-ai-feature-specs/unlimited.md)の「安全」。作り方は次のとおり。
+
+- 個人情報の注意は、`apps/client/app/compose-privacy-check.tsx` を使う（REQ-SAFE-01）。
+- 決まった指示は system に、検索結果はツールの結果として渡し、混ぜない。
 - 途中の文章・発言・検索の言葉は、ログに出さない。新しい API も T-LOG-01 の対象にする。
 
 ## 画像の添付と検索を、最初から入れる場合と後にする場合
@@ -280,7 +275,7 @@ sequenceDiagram
 | --- | --- | --- |
 | 前に要るもの | HIRANO-642（検索の呼び出し・出典の保存・費用の記録） | HIRANO-765（iPhone の写真の受け付け）。Claude へ画像を渡す処理は、まだ無い |
 | 最初から入れると増えるもの | 子イシュー1つ。「自動・ON・OFF」の欄、検索中の表示、出典の表示 | 子イシュー3つ。縮小と保存、Claude へ渡す処理、画面と期限切れの表示 |
-| 後から足すときの手戻り | 小さい。`search_mode` は契約にもうある。返事に出典を足す | 小さい。`file_ids` は契約にもうある。発言に画像の番号を足す |
+| 後から足すときの手戻り | 小さい。`search_mode` は契約にもうある。返事に出典を足す | 小さい。HIRANO-871 で契約から外した `file_ids` を足し直し、発言に画像の番号を足す |
 | 後にする場合の見せ方 | 欄を出さず、「検索はできません」と書く | 添付のボタンを出さない |
 | 1回の費用 | 検索1.5円と、結果を読む分。8,000トークンと仮定して、Haiku で約1.6円、Sonnet で約3.9円 | 長い辺を1,568pxに縮めた写真で2,352トークン。Haiku で約0.04円、Sonnet で約0.7円。会話に残る間は、送るたびにかかる |
 | 気をつけること | 1つの返事で1回まで。足りなければ続けて聞いてもらう。停止の線に届いたら止める（03）。検索の途中で一度返ってくること（`pause_turn`）があるので、続きを頼む処理が要る。次の返事には前の検索結果を送らず、返事の文章だけを送る | 画像の保存は30日、発言は365日なので、先に消える。「画像は期限切れ」と出す。子どもの写真を送る前の注意が要る |
@@ -335,18 +330,12 @@ sequenceDiagram
 
 ## 直す箇所
 
-`docs/requirements/v0.7/` の行は、HIRANO-871 で直した。`docs/recovery.md` と `scripts/recovery-reapply.mjs` の行は、HIRANO-873（会話の削除のやり直し）と HIRANO-877（止めてから待つ時間）に残る。
+要件と契約は HIRANO-871 で直した（[変更の記録](../requirements/v0.7/09-change-log.md)）。残りは次の2つ。
 
-| 場所 | 変えること |
-| --- | --- |
-| `04-api-contract.yaml` | `GET /ai-runs/{runId}/partial` を足す。`createTurn` の `message` に上限。`Conversation` に最後の発言の日時。発言の一覧に作成日時・状態・出典。`scope: conversation` の削除を受け付け、パスワードの再入力は求めない。削除依頼の一覧に会話を含める |
-| `ADR-052` | 「まとまりごとの Checkpoint を保存」を、チャットではメモリだけに置く形にする。チャットの途中の文章は SSE でなく GET で渡す（D-4-1 は変えない） |
-| `00-decision-index.md` の D-4-2、`03-data-architecture.md` | 書いている途中の文章は見せるが、失敗したら消し、保存しないことを明記する。`messages` と Checkpoint の表は作らず、やりとりの表を足す |
-| `03-data-architecture.md` の消費の表 | 文章が出始めてから止めたものは1回と数える。検索と高品質モデルを、停止の線で止める対象に加える |
-| `05-ai-feature-specs/README.md`、`core6.md` | 決めること3と4の答えに合わせる |
-| `08-phase0-test-plan.md` の T-STREAM-01 | SSE の切断の型を、チャットの取り方に読み替える |
-| `09-change-log.md`、`SHA256SUMS.txt` | 変更の記録（CR）と照合値。`requirements-index.json` は、変更が要るかを確かめる |
-| `docs/recovery.md`、`scripts/recovery-reapply.mjs` | 止めてから待つ時間を、Durable Object の実行に合わせて見直す。動いている Object は、古い版のままの間（上の表）、前の値の `MAINTENANCE_MODE` を読む。会話の削除のやり直しを足す |
+| 場所 | 変えること | イシュー |
+| --- | --- | --- |
+| `docs/recovery.md` | 止めてから待つ時間を、Durable Object の実行に合わせて見直す。動いている Object は、古い版のままの間（上の表）、前の値の `MAINTENANCE_MODE` を読む | HIRANO-877 |
+| `scripts/recovery-reapply.mjs` | 会話の削除のやり直しを足す | HIRANO-873 |
 
 最初のリリースに `unlimited` を含める変更は HIRANO-837 が行う。
 
@@ -357,21 +346,21 @@ sequenceDiagram
 | 順 | 名前 | できたと言える条件 | 変更予定パス | 直列パス | 本人の作業 |
 | --- | --- | --- | --- | --- | --- |
 | 前 | HIRANO-863 期限切れの文章を消す（起票済み） | イシューの本文 | イシューの本文 | 記録の残し方によっては、あり | なし |
-| 1 | 要件と契約を直す | 「直す箇所」の要件と契約が入り、照合が通る | `docs/requirements/v0.7/**`、`tests/api-contract-routes.allowlist.json` | なし。837・850 と同じファイルなので続けて行う | なし（この設計書の答えで足りる） |
-| 1 | Durable Object を実物で確かめる | 偽の事業者で、30秒を超える返事が最後まで届く。取りに来る人がいなくても終わる。二重に始めても送信は1回。DB が50回に収まる。落ちたときの次の行動は[記録の表](../verification/hirano872-chat-run-trial.md#結果ごとの次の行動) | `apps/api/wrangler*.jsonc`、`apps/api/worker-configuration.d.ts`、`api/index.ts`、`api/transport/chat-run/**` | なし | 開発環境への deploy 2回（2回目は、返事を書いている途中に入れる） |
-| 2 | 会話の表を足す | 2つの表ができ、アカウント削除と復旧の手順でも消える。5つの終わり方のどれでも次を送れることを、起こりうる順番の総当たりで確かめる | `packages/db/**`、`api/domain/conversations/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
-| 3 | Claude へ複数の発言を送り、少しずつ受け取る | system と複数の発言を送れる。切断・拒否・混雑・壊れた応答が、いまと同じ分類になる。キャッシュの量を台帳に入れる。チャット用の上限の見積もりがある | `api/domain/ai/claude-*.ts`、`api/domain/ai/provider*.ts`、`api/domain/ai/worker-providers.ts`、`api/transport/ai-runs/worker-runtime.ts` | なし | なし |
-| 4 | モデルを比べる | 決めること2の比べ方で、使うモデルが決まる | `docs/verification/**`、`scripts/core6-eval/**` | なし | 費用の OK と、30問を見ること |
-| 4 | 会話の作成・一覧・送信・発言の一覧の API | 契約の4本が動く。同じ操作番号は同じ Run。他人・他園・退園後は404。チャットの Run は、ほかの機能の実行に取られない | `api/transport/conversations/**`、`api/domain/conversations/**`、`api/domain/ai/persistence*.ts`、`api/index.ts`、`packages/contracts/src/**`、`tests/api-contract-routes.allowlist.json` | なし | なし |
-| 5 | 実行をつなぎ、途中の文章を返す | HIRANO-872 の試しを[消し方](../verification/hirano872-chat-run-trial.md#試しの消し方)のとおり消す。運営者の確認は試しの入口から写さない。実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `apps/api/wrangler*.jsonc`、`api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
-| 6 | 画面1：送る・順に出る・止める | ホームから開ける。個人情報の注意が出る。残りの回数と、上限・停止の線の案内が出る。320px と操作動画。「無制限」と書かない | `client/routes.ts`、`client/routes/unlimited.tsx`、`client/chat/**`、`client/app-shell-model.ts` | Markdown の部品を入れるなら**あり**（`pnpm-lock.yaml`） | なし |
-| 6 | 会話の削除と期限と、書き出し | 消すとすぐ、Run の取得・履歴・書き出しのどこからも見えない。30日は戻せる。期限と退会で文章が残らない。会話の削除中も、アカウントを削除できる。履歴にチャットが並ばず、書き出しには会話として入る | `api/domain/conversations/**`、`api/transport/account-deletion/**`、`api/transport/retention/**`、`api/transport/ai-runs/**`、`api/domain/export/**`、`packages/contracts/src/account-deletion.ts` | なし | なし |
-| 7 | 画面2：一覧・期間で絞る・続きから話す・消す | T-HISTORY-01 | `client/chat/**` | なし | なし |
-| 8 | 切断の試験 | T-STREAM-01 の型を各10回。最後の返事が95%以上戻り、AI の呼び直しは0回 | `scripts/sse-recovery.mjs`、`scripts/verify-app.mjs`、`docs/verification/**` | なし | なし |
-| 8 | 検索をつなぐ（決めること4で A か B） | OFF で0回。ON で失敗したら失敗と出る。出典は保存した検索結果だけ。検索を使う返事の月の上限と、停止の線で止まる | `api/domain/conversations/**`、`api/domain/usage/cost-lines.ts`、`packages/contracts/src/cost-lines.ts`、`client/chat/**` | なし。642 のあと | なし |
-| 9 | iPhone アプリで使えるようにする | 会話の API を Bridge の操作表に足す | `packages/contracts/src/native-bridge.ts`、`apps/ios/**` | なし。PR #465 のあと | 実機での確認 |
+| 1 | HIRANO-871 要件と契約を直す | 要件と契約が入り、照合が通る | `docs/requirements/v0.7/**`、`tests/api-contract-routes.allowlist.json` | なし。837・850 と同じファイルなので続けて行う | なし（この設計書の答えで足りる） |
+| 1 | HIRANO-872 Durable Object を実物で確かめる | 偽の事業者で、30秒を超える返事が最後まで届く。取りに来る人がいなくても終わる。二重に始めても送信は1回。DB が50回に収まる。落ちたときの次の行動は[記録の表](../verification/hirano872-chat-run-trial.md#結果ごとの次の行動) | `apps/api/wrangler*.jsonc`、`apps/api/worker-configuration.d.ts`、`api/index.ts`、`api/transport/chat-run/**` | なし | 開発環境への deploy 2回（2回目は、返事を書いている途中に入れる） |
+| 2 | HIRANO-873 会話の表を足す | 2つの表ができ、アカウント削除と復旧の手順でも消える。5つの終わり方のどれでも次を送れることを、起こりうる順番の総当たりで確かめる | `packages/db/**`、`api/domain/conversations/**`、`api/domain/account-deletion/purge.ts`、`scripts/recovery-reapply.mjs` | **あり** | なし |
+| 3 | HIRANO-874 Claude へ複数の発言を送り、少しずつ受け取る | system と複数の発言を送れる。切断・拒否・混雑・壊れた応答が、いまと同じ分類になる。キャッシュの量を台帳に入れる。チャット用の上限の見積もりがある | `api/domain/ai/claude-*.ts`、`api/domain/ai/provider*.ts`、`api/domain/ai/worker-providers.ts`、`api/transport/ai-runs/worker-runtime.ts` | なし | なし |
+| 4 | HIRANO-875 モデルを比べる | 決めること2の比べ方で、使うモデルが決まる | `docs/verification/**`、`scripts/core6-eval/**` | なし | 費用の OK と、30問を見ること |
+| 4 | HIRANO-876 会話の作成・一覧・送信・やりとりの一覧の API と、残りの回数の API | 会話の4本と `getChatAllowance` が動く。同じ操作番号は同じ Run。他人・他園・退園後は404。チャットの Run は、ほかの機能の実行に取られない | `api/transport/conversations/**`、`api/domain/conversations/**`、`api/domain/ai/persistence*.ts`、`api/index.ts`、`packages/contracts/src/**`、`tests/api-contract-routes.allowlist.json` | なし | なし |
+| 5 | HIRANO-877 実行をつなぎ、途中の文章を返す | HIRANO-872 の試しを[消し方](../verification/hirano872-chat-run-trial.md#試しの消し方)のとおり消す。運営者の確認は試しの入口から写さない。実行の経路が1本。直近の範囲だけを送る。合図が届かない・途中で落ちる・始められない、のどれでも会話が固まらない。止めると送信も切れ、1回と数えて、そこまでの額で精算する | `apps/api/wrangler*.jsonc`、`api/transport/chat-run/**`、`api/transport/ai-runs/**`、`api/domain/ai/`（`dispatch-worker.ts`、`persistence*.ts`、`run-cancellation.ts`）、`api/domain/usage/**`、`docs/recovery.md` | なし | なし |
+| 6 | HIRANO-878 画面1：送る・順に出る・止める | ホームから開ける。個人情報の注意が出る。残りの回数と、上限・停止の線の案内が出る。320px と操作動画。「無制限」と書かない | `client/routes.ts`、`client/routes/unlimited.tsx`、`client/chat/**`、`client/app-shell-model.ts` | Markdown の部品を入れるなら**あり**（`pnpm-lock.yaml`） | なし |
+| 6 | HIRANO-879 会話の削除と期限と、書き出し | 消すとすぐ、Run の取得・履歴・書き出しのどこからも見えない。30日は戻せる。期限と退会で文章が残らない。会話の削除中も、アカウントを削除できる。履歴にチャットが並ばず、書き出しには会話として入る | `api/domain/conversations/**`、`api/transport/account-deletion/**`、`api/transport/retention/**`、`api/transport/ai-runs/**`、`api/domain/export/**`、`packages/contracts/src/account-deletion.ts` | なし | なし |
+| 7 | HIRANO-880 画面2：一覧・期間で絞る・続きから話す・消す | T-HISTORY-01 | `client/chat/**` | なし | なし |
+| 8 | HIRANO-881 切断の試験 | T-STREAM-01 の型を各10回。最後の返事が95%以上戻り、AI の呼び直しは0回 | `scripts/sse-recovery.mjs`、`scripts/verify-app.mjs`、`docs/verification/**` | なし | なし |
+| 8 | HIRANO-882 検索をつなぐ（決めること4で A か B） | OFF で0回。ON で失敗したら失敗と出る。出典は保存した検索結果だけ。検索を使う返事の月の上限と、停止の線で止まる | `api/domain/conversations/**`、`api/domain/usage/cost-lines.ts`、`packages/contracts/src/cost-lines.ts`、`client/chat/**` | なし。642 のあと | なし |
+| 9 | HIRANO-883 iPhone アプリで使えるようにする | 会話の API を Bridge の操作表に足す | `packages/contracts/src/native-bridge.ts`、`apps/ios/**` | なし。PR #465 のあと | 実機での確認 |
 
-HIRANO-863・削除と書き出し・画面2・切断の試験が終わるまで、`AI_PUBLISHED_FEATURES` に入れず、園からは使えないままにする。
+unlimited の「園に開く条件」がそろうまで、`AI_PUBLISHED_FEATURES` に入れない。
 
 答えによって足すもの：Sonnet を停止の線で Haiku に替える（決めること2の B）で1つ、要約（3の B）で1つ、画像（4の B）で3つ。
 
