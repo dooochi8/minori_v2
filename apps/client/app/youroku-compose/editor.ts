@@ -4,7 +4,7 @@ import type { YourokuDraft } from "@minori/contracts";
 
 import { useHandlerState } from "../platform/use-handler-state.js";
 import { useLatest } from "../platform/use-latest.js";
-import { textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { idleTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import type { TextClient } from "../text-generation/client";
 import type { TextRunReceipt, TextRunState, TextSubmissionResult } from "../text-generation/hooks";
 import {
@@ -46,8 +46,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     setState(next);
   }
   function idle() {
-    const now = latestEditor.current;
-    return target === null || (now?.kind === "ready" && now.target === target && now.operation === null);
+    return target === null || idleTextEditor(latestEditor.current, target) !== null;
   }
   function canNavigate() {
     const now = latestEditor.current;
@@ -87,7 +86,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     inheritsManual: yourokuInheritsManual(pending, runState),
     navigationReady: target === null || currentState?.kind !== "ready" || currentState.operation === null,
     discard: () => { setInheritance(null); },
-    ready: target === null || (currentState?.kind === "ready" && currentState.operation === null),
+    ready: target === null || idleTextEditor(state, target) !== null,
     unsaved,
     savedDraftRunId: result.kind === "completed" && savedState !== null ? result.source.runId : null,
     savedDraft: result.kind === "completed" ? savedState?.value ?? null : null };

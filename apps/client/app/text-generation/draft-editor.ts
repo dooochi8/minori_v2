@@ -2,7 +2,7 @@ import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 import { useRef, useState } from "react";
 
 import { useLatest } from "../platform/use-latest.js";
-import { textEditorUnsaved, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor.js";
+import { idleTextEditor, textEditorUnsaved, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor.js";
 import type { TextRunState } from "./hooks.js";
 import type { TextClient } from "./client.js";
 import type { TextRunView } from "./run-view.js";
@@ -41,7 +41,7 @@ export function useGeneratedDraftEditor<F extends TextFieldFeatureId>({ client, 
   return {
     target,
     ready: ready !== null,
-    idle: ready !== null && ready.operation === null,
+    idle: idleTextEditor(reported, target) !== null,
     operating: ready !== null && ready.operation !== null,
     unsaved: textEditorUnsaved(reported, target),
 
@@ -51,8 +51,7 @@ export function useGeneratedDraftEditor<F extends TextFieldFeatureId>({ client, 
     },
 
     idleDraft(): Readonly<TextDraftByFeature[F]> | null {
-      const editor = latestReady();
-      return editor !== null && editor.operation === null ? editor.value : null;
+      return idleTextEditor(latest.current, liveTarget.current)?.value ?? null;
     },
 
     report(editor: TextEditorState<F>): boolean {

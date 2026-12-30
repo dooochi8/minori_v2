@@ -1,3 +1,5 @@
+import { settleMotion } from "./support/motion.mjs";
+
 export const feature = "ai-compose";
 export const screens = ["mail", "seisaku", "youroku"];
 
@@ -6,6 +8,7 @@ const FEATURES = [
     screen: "mail",
     heading: "返信の材料を入力",
     generate: "返信文面を生成",
+    regenerate: "返信文面を再生成",
     fill: async (page) => {
       await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
       await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
@@ -17,6 +20,7 @@ const FEATURES = [
     screen: "seisaku",
     heading: "製作の材料を入力",
     generate: "製作レシピを生成",
+    regenerate: "製作レシピを再生成",
     fill: async (page) => {
       await page.getByRole("textbox", { name: /^素材/u }).fill("落ち葉、画用紙、のり");
       await page.getByRole("textbox", { name: /^対象年齢/u }).fill("3〜4歳");
@@ -29,6 +33,7 @@ const FEATURES = [
     screen: "youroku",
     heading: "指導要録の材料を入力",
     generate: "指導要録を生成",
+    regenerate: "指導要録を再生成",
     fill: async (page) => {
       await page.getByRole("combobox", { name: /^学年/u }).selectOption("年長");
       await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
@@ -145,8 +150,17 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     await waitSavedRun(app);
     await failSaving(app, "使わないと決める書き足し");
     await restoreSavingAndReload("使わないと決める書き足し");
+    const regenerate = page.getByRole("button", { name: app.regenerate, exact: true });
+    expect(await regenerate.isDisabled(), `${app.screen} で再読込の前の編集が残っているときは、反映か破棄を選ぶまで再生成できないはず`);
+    await settleMotion(page);
+    await regenerate.scrollIntoViewIfNeeded();
+    await step(`${app.screen} › 再読込の前の編集が残っている → 「${app.regenerate}」を押せない`, { screen: app.screen });
     await editBeforeReload.getByRole("button", { name: "破棄", exact: true }).click();
     await editBeforeReload.waitFor({ state: "hidden" });
+    expect(await regenerate.isEnabled(), `${app.screen} で再読込の前の編集を破棄したら、再生成できるはず`);
+    await settleMotion(page);
+    await regenerate.scrollIntoViewIfNeeded();
+    await step(`${app.screen} › 再読込の前の編集を破棄 → 「${app.regenerate}」を押せる`, { screen: app.screen });
     prompts.length = 0;
     await home.click();
     await page.waitForURL((url) => url.pathname === "/", { timeout: 10_000 });

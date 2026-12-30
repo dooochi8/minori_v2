@@ -41,6 +41,9 @@ export function textEditorUnsaved<S extends TextEditorState | null>(state: S & U
 export function textEditorUnsavedExceptEditBeforeReload<S extends TextEditorState | null>(state: S & Unnarrowed<S>, target: NonNullable<S>["target"] | null): boolean {
   return state !== null && state.target === target && state[UNSAVED];
 }
+export function idleTextEditor<F extends TextFeatureId>(state: TextEditorState<F> | null, target: TextEditorTarget<F> | null): TextEditorReady<F> | null {
+  return state?.kind === "ready" && state.target === target && state.operation === null && !state[EDIT_BEFORE_RELOAD] ? state : null;
+}
 
 export function createTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string): TextEditorTarget<F> {
   return Object.freeze({ client, artifactId, activation: Symbol("text-editor") });
