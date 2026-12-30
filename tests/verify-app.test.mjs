@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { DRIVE_SECONDS, REMEASURE_RUNS } from "../scripts/drive-shards.mjs";
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
   AUTH_RATE_LIMIT_RESET,
@@ -44,6 +45,7 @@ import {
   verifySteps,
   aiEnvVars,
   syntheticAiVars,
+  writeDurations,
 } from "../scripts/verify-app.mjs";
 import { readAiWorkerRuntime } from "../apps/api/dist/transport/ai-runs/worker-runtime.js";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
@@ -983,6 +985,53 @@ test("--evidence の result.json が JSON として読めても結果の形で�
       assert.match(result.stderr, /入力を読めない: .*bad\/result\.json（--evidence）: シナリオの結果の形ではない/u, `${command} ${content}`);
     }
   }
+});
+
+async function durationsFixture(t, results) {
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-durations-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const evidence = path.join(directory, "evidence");
+  for (const [index, result] of results.entries()) {
+    await mkdir(path.join(evidence, `run-${index}`), { recursive: true });
+    await writeFile(path.join(evidence, `run-${index}/result.json`), JSON.stringify({ status: "passed", durationMs: 321_000, retakeOf: null, steps: [], ...result }));
+  }
+  const cli = (...args) => spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), "durations", "--evidence", evidence, ...args], { encoding: "utf8" });
+  return { cli, evidence, out: path.join(directory, "table.json") };
+}
+
+test("durations は --out のファイルに、測り直したシナリオの秒を入れた表を書き、測っていないシナリオの秒を残す", async (t) => {
+  const { cli, out } = await durationsFixture(t, Array.from({ length: REMEASURE_RUNS }, () => ({ scenario: "ai-mail-order" })));
+  const written = cli("--out", out);
+  assert.equal(written.status, 0, written.stderr);
+  assert.equal(written.stdout, "");
+  const table = await readFile(out, "utf8");
+  assert.deepEqual(JSON.parse(table), { ...DRIVE_SECONDS, "ai-mail-order": 321 });
+  assert.equal(cli().stdout, table, "--out がなければ同じ表を標準出力に出す");
+  for (const args of [["--out"], ["--out="]]) {
+    const missing = cli(...args);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /--out は書き出すファイルのパスを指定する/u);
+  }
+});
+
+test("durations は、測った回数が足りず変えなかったシナリオを知らせ、同じ証跡を2回数えない", async (t) => {
+  const { cli, evidence } = await durationsFixture(t, [{ scenario: "ai-mail-order" }]);
+  const once = cli();
+  assert.equal(once.status, 0, once.stderr);
+  assert.deepEqual(JSON.parse(once.stdout), DRIVE_SECONDS);
+  assert.match(once.stderr, /表の秒を変えなかったシナリオ（3 回以上要る）: ai-mail-order 1 回/u);
+  const doubled = cli("--evidence", `${evidence},${evidence}/`);
+  assert.equal(doubled.status, 1);
+  assert.match(doubled.stderr, /--evidence に同じディレクトリが2回ある/u);
+});
+
+test("durations は、表に足せなかったシナリオが残れば名前を出して失敗し、足せたら終わる", async (t) => {
+  const scenario = "not-in-table";
+  const failed = await durationsFixture(t, [{ scenario, status: "failed" }]);
+  const passed = await durationsFixture(t, [{ scenario }]);
+  await assert.rejects(writeDurations({ evidence: failed.evidence, out: failed.out }, [scenario]), /所要時間の表にないシナリオ: not-in-table。撮り直しと --axe を除いて、成功した実行が1回要る/u);
+  await writeDurations({ evidence: passed.evidence, out: passed.out }, [scenario]);
+  assert.deepEqual(JSON.parse(await readFile(passed.out, "utf8")), { [scenario]: 321 });
 });
 
 test("run の記録が JSON として読めても形が違えば止まり、UTF-8 でないバイトを含む verify のログは読む", async (t) => {

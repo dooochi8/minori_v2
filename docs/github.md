@@ -31,7 +31,7 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 | Lint, typecheck, root tests, and build | lint・境界・ハーネス・型・Root tests・build。途中の検査が落ちても残りの検査の結果を出す |
 | API tests (1〜3/3) | API の試験を3分割で回す |
 | DB tests | DB の試験 |
-| Drive scenarios (1〜2/2) | 合成モードの全シナリオを、所要時間が均等になる2組に分けて Chromium で回す |
+| Drive scenarios (N/M) | 合成モードの全シナリオを、所要時間が均等になる M 組に分けて Chromium で回す |
 | Browser matrix (WebKit and Android Chrome) | リリースマトリクスの3行（iPhone・iPad の WebKit、Pixel の Chromium）で `platform-main-flow` を回し、証跡を artifact `browser-matrix-evidence`（14日）に残す（[release-matrix.md](release-matrix.md)） |
 | Changed branches are tested | 上の root・API・drive の記録を合わせ、変更した分岐の 90% 以上に試験が届いているかを見る（[verification.md](verification.md#変更した分岐の試験)）。3つのジョブが終わってから始まる。判定が働くのは PR だけで、main への push では比べる差分がないので、記録がそろっていれば通る |
 | CI result | ほかの全ジョブの成功を求める。マージの判定に使う唯一のチェック（`scripts/ci-result.mjs`） |
@@ -99,7 +99,7 @@ PR本文の「検証成果物」に、エージェントや作成者が実際に
 | 操作動画 | 画面を変える PR | 操作の流れが分かる短い動画 | PRコメントまたは本文への添付 |
 
 - 画面や操作の名前は [機能マップ](harness/feature-map.md) の語彙を使う。「右上のボタン」のような位置での説明は使わない。
-- ランタイム検証の証跡は `.artifacts/verify-app/<run>/evidence/` に出る。CI の証跡は、PR の Checks から CI の実行を開き、Summary の Artifacts の `drive-evidence-1`・`drive-evidence-2`（shard ごと）から落とす（14日保存）。手順は [ランタイム検証](../.agents/skills/verify/references/runtime.md)。
+- ランタイム検証の証跡は `.artifacts/verify-app/<run>/evidence/` に出る。CI の証跡は、PR の Checks から CI の実行を開き、Summary の Artifacts の `drive-evidence-N`（shard ごと）から落とす（14日保存）。手順は [ランタイム検証](../.agents/skills/verify/references/runtime.md)。
 - 「検証成果物」の下書きは `pnpm drive report --verify-log <pnpm verify のログ> --verify-exit <終了コード>` で作れる。直近の run の操作表、スクリーンショットのパスの一覧、`pnpm verify` の検査ごとの結果とテスト件数、`origin/main` からの差分で追加・変更・削除したテストのファイルと名前を、この節の形で出す。比較の起点は `--base <ref>` で変えられる。作成者の判断が要る項目（未対応の入口、チェック欄）は手で埋める。手順は [ランタイム検証の Report](../.agents/skills/verify/references/runtime.md#report)。
 - 動画は Git に入れない。スクリーンショットと証跡ファイルも、PRの説明のためだけには Git に入れない。`.artifacts/` は無視設定済み。長く参照する仕様・受入の記録として残す画像だけを、対応するイシューの記録として `docs/` に置く。
 - GitHub の画像添付はブラウザ操作が必要。添付できない環境のエージェントは、`summary.md` の表とアクセシビリティツリー（`NN.aria.yml`）の該当箇所を本文に貼り、画像は同じ Linear イシューへ添付してリンクする。添付していない画像を「添付済み」と書かない。
