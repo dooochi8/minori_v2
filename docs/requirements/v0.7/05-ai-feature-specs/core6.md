@@ -2,7 +2,7 @@
 
 状態：機能契約の設計。Prompt本文・JSON Schemaの実ファイル・Provider model policyはDify資産取得とPoC後に作成する。現段階で実装済みとは扱わない。
 
-この文書は、Core 6（mail、seisaku、nurie、illust、youroku、geki）、unlimited、増やした7つ（otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba）の機能仕様。最初のリリースは、この14にmanualを加えた15機能で、範囲の正本は01の REQ-APP-02。manualの仕様は[manual.md](manual.md)。
+この文書は、Core 6（mail、seisaku、nurie、illust、youroku、geki）、unlimited、増やした7つ（otayori、denwa、hiyari、asobi、hattatsu、ehon、kotoba）の機能仕様。最初のリリースは、この14にmanualを加えた15機能で、範囲の正本は01の REQ-APP-02。unlimitedの決まりは[unlimited.md](unlimited.md)。manualの仕様は[manual.md](manual.md)。
 
 | featureId | UI／route | 入力 | 出力 | 固有受入条件 |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@
 | seisaku | form／/ai/seisaku | 素材、対象年齢、季節 | タイトル、材料、準備、手順、時間、ねらい、安全注意、遊び方、アレンジ | 年齢・材料の前提を守る。小物・刃物等のリスクを注意として分離 |
 | nurie | form／/ai/nurie | テーマ、対象年齢 | R2画像Artifact1件 | 1枚・1024px相当、白地線画、年齢別の太さ・細かさを評価 |
 | illust | form／/ai/illust | 内容、画風 | R2画像Artifact1件 | 1枚・1024px相当。作家・キャラクターの忠実再現を保証しない |
-| unlimited | chat／/ai/unlimited | テキスト、画像、検索モード | テキスト、必要時Citation | モデル選択UIなし、ストリーミング、OFFは検索しない、虚偽出典なし |
+| unlimited | chat／/ai/unlimited | 発言（4,000文字まで）、検索モード（自動／ON／OFF） | 返事（Markdown）、検索したときは出典 | モデル選択UIなし、返事を書いている途中から順に見せる、OFFは検索しない、虚偽出典なし |
 | youroku | form／/ai/youroku | 学年、今年のエピソード、任意の前年度記録 | 文案、校正結果 | 入力にない成長・診断を加えない。確認前は下書き |
 | geki | form／/ai/geki | 学年、物語のテーマ、子どもの人数（1〜40の整数）、台本の長さ、任意の配役の希望、任意の補足 | 題名、あらすじ、配役一覧（役名・人数・役の説明）、台本（場面ごとのナレーションとセリフ）、演出・準備のメモ（小道具・衣装・歌・動き） | 配役の合計人数が入力の人数と一致し、全員に出番がある。セリフの長さと語彙が学年に合う。著作権のある作品名がテーマでも原作のセリフ・歌詞を写さず独自の展開にする。確認・編集前は下書き（REQ-APP-04） |
 | otayori | form／/ai/otayori | 種類（日々の様子／行事・事務の案内）、伝えたいこと、任意の宛先（園全体・クラス）、任意の月や季節、任意の日時・場所・持ち物（案内のとき） | 題名、本文、日時・場所・持ち物のまとめ、出す前に確かめること | 入力にない日時・場所・持ち物・出来事を作らない。足りないものは「出す前に確かめること」に書く。子どもの名前を足さない |
@@ -23,15 +23,15 @@
 
 `unlimited`は旧ID互換の内部名称として残せるが、画面はminori AIで「無制限」と表記しない。ぬりえの年齢候補は1〜2歳／3〜4歳／5〜6歳、指導要録は年少以前／年少／年中／年長を既存候補として引き継ぐ。劇脚本メーカーの学年は年少（3歳児）／年中（4歳児）／年長（5歳児）、台本の長さは5分程度／10分程度／15分程度／20分以上とし、v1（`minori`の`/ai/geki`）の候補から括弧の補足（短め、本格派など）を除いた表示にする。Difyへ送る値はDify資産の取得後に確定する。
 
-`unlimited`（chat、`/ai/unlimited`）は最初のリリースに含める（HIRANO-835、2026-12-28 本人決定）。以前の扱いは01の「REQ-APP-02の以前の構成」。上の表の入力・出力の細部は HIRANO-871 で直す。
+`unlimited`（chat、`/ai/unlimited`）は最初のリリースに含める（HIRANO-835、2026-12-28 本人決定）。以前の扱いは01の「REQ-APP-02の以前の構成」。決まりは[unlimited.md](unlimited.md)（HIRANO-871）。
 
 メールの出力言語は日本語／英語／中国語（簡体字・繁体字）、トーンは既存選択肢を引き継いでFixtureを用意する。生成UIがあるだけで各言語の実務品質を保証しない。
 
 ## 共通UX
 
-入力 → 個人情報注意が必要なら確認 → 実行中 → 下書き／成果物 → 編集・明示保存・コピー・共有・画像のダウンロード（D-8-3）。Run.outcomeのempty、refused、failedを通常の完成と区別して表示する。partialはPhase 0と初回外部ベータでは扱わない（D-4-2 仮決定A、2026-10-09）。画像再生成は別Runで成功時に1画像クレジット、障害時は03に従う。
+入力 → 個人情報注意が必要なら確認 → 実行中 → 下書き／成果物 → 編集・明示保存・コピー・共有・画像のダウンロード（D-8-3）。Run.outcomeのempty、refused、failedを通常の完成と区別して表示する。partialはPhase 0と初回外部ベータでは扱わない（D-4-2 仮決定A、2026-10-09）。minori AIだけは例外で、[unlimited.md](unlimited.md)の「途中の文章」に従う（HIRANO-871）。画像再生成は別Runで成功時に1画像クレジット、障害時は03に従う。
 
-編集、明示保存、共有の対象はフォーム型（上の表でUIがformの機能）だけである。この表にないmanualの答えは、編集・明示保存・共有の対象にしない（[manual.md](manual.md)）。unlimitedの回答は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
+編集、明示保存、共有の対象はフォーム型（上の表でUIがformの機能）だけである。この表にないmanualの答えは、編集・明示保存・共有の対象にしない（[manual.md](manual.md)）。unlimitedの返事は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
 
 利用者が編集したテキストを再生成で置換せず、元AI出力と別版を表示する。保存版は最大20。共有は確認時点の内容を固定し、会話全体や非公開の入力・Promptを添付しない。
 

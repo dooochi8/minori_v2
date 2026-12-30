@@ -16,6 +16,7 @@ export const { act, renderSignedInRoute, waitUntil } = await import("./garden-ro
 const { createElement } = await import("../../apps/client/node_modules/react/index.js");
 const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
 const { default: Kotoba } = await import("../../apps/client/dist/types/app/routes/kotoba.js");
+const { default: Otayori } = await import("../../apps/client/dist/types/app/routes/otayori.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
@@ -56,6 +57,13 @@ export const APPS = {
     input: { situation: "早く靴をはいて！", age: "3歳" },
     markers: ["言いたくなった言葉や困っている状況 必須", "年齢 任意"], generate: "言い方を生成", regenerate: "言い方を再生成",
     manual: { id: "kotoba-points", name: "points", label: "声をかけるときのポイント" }, limit: 4096,
+  },
+  "お便り": {
+    Screen: Otayori, featureId: "otayori", generated: contracts.OTAYORI_FIXTURES[0].draft,
+    inputs: { "otayori-letter-type": "行事・事務の案内", "otayori-message": "秋の遠足", "otayori-date-time": "10月16日", "otayori-place": "ひだまり公園", "otayori-belongings": "お弁当", "otayori-audience": "園全体", "otayori-season": "10月" },
+    input: { letter_type: "行事・事務の案内", message: "秋の遠足", audience: "園全体", season: "10月", date_time: "10月16日", place: "ひだまり公園", belongings: "お弁当" },
+    markers: ["種類 必須", "伝えたいこと 必須", "宛先 任意", "月や季節 任意"], generate: "お便りを生成", regenerate: "お便りを再生成",
+    manual: { id: "otayori-body", name: "body", label: "本文" }, limit: 4096,
   },
   "別の定義（任意の項目あり）": {
     Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,

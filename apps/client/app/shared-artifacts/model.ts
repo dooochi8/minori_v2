@@ -1,4 +1,4 @@
-import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textResultView, type ActiveTextShare, type TextResultView, type TextShare } from "@minori/contracts";
+import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textResultView, textSectionsToHandOver, type ActiveTextShare, type TextResultSection, type TextResultView, type TextShare } from "@minori/contracts";
 
 import {
   createOrganizationHttp,
@@ -169,9 +169,17 @@ export function sharedArtifactTitle(view: TextResultView): string | null {
   return characters.length > SHARED_ARTIFACT_TITLE_LENGTH ? `${characters.slice(0, SHARED_ARTIFACT_TITLE_LENGTH).join("")}…` : characters.join("");
 }
 
-export function sharedArtifactCopyText(view: Extract<TextResultView, { kind: "sections" }>, field?: string): string {
-  const chosen = field === undefined ? view.sections : view.sections.filter((section) => section.field === field);
-  return chosen.map((section) => section.value).join("\n\n");
+export interface SharedArtifactCopies {
+  readonly whole: { readonly text: string; readonly everyField: boolean };
+  readonly fields: readonly TextResultSection[];
+}
+
+export function sharedArtifactCopies(featureId: string, sections: readonly TextResultSection[]): SharedArtifactCopies {
+  const handedOver = textSectionsToHandOver(featureId, sections);
+  return {
+    whole: { text: handedOver.map(({ value }) => value).join("\n\n"), everyField: handedOver.length === sections.length },
+    fields: sections.length > 1 ? sections : [],
+  };
 }
 
 export function formatSharedAt(value: string): string {

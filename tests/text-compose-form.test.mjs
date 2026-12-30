@@ -49,7 +49,7 @@ for (const [name, app] of Object.entries(APPS)) {
     const [created] = sent(server, /\/drafts$/u);
     const initial = JSON.parse(created.body.initial_text);
     assert.equal(initial[app.manual.name], "手で書いた内容");
-    assert.deepEqual(Object.keys(initial).sort(), Object.keys(app.generated).sort());
+    assert.deepEqual(initial, { ...app.generated, [app.manual.name]: "手で書いた内容" }, "書いていない項目は AI の本文にする");
     assert.equal(byId(container, app.manual.id) === undefined, true, "生成後は保存される下書きだけを編集する");
     const original = findAll(container, (node) => node.tagName === "PRE").map((node) => node.textContent);
     assert.deepEqual(original.slice(0, Object.keys(app.generated).length).sort(), Object.values(app.generated).sort(), "AI の原文は編集と分けて残す");
@@ -70,17 +70,32 @@ for (const [name, app] of Object.entries(APPS)) {
     for (const value of [...Object.values(app.inputs), "手で書いた内容", "直した内容"]) assert.equal(kept.includes(value), false, "入力した本文を端末に残さない");
   });
 
-  withScreen("再生成は今の下書きを次の下書きへ引き継ぐ", async (view) => {
+  withScreen("再生成は、直した項目だけを次の下書きへ引き継ぎ、直していない項目は新しい結果にする", async (view) => {
     const { container, server } = view;
+    const next = Object.fromEntries(Object.keys(app.generated).map((name) => [name, `新しい${name}`]));
     await confirmInputs(view, app);
     await submitForm(container);
     assert.equal(await waitUntil(() => editorSaved(container)), true);
     assert.equal(sent(server, /\/drafts$/u)[0].body, undefined, "手で書いていなければ AI の本文から始める");
+    const id = findAll(editor(container), (node) => node.tagName === "LABEL" && node.textContent === app.manual.label)[0].getAttribute("for");
+    await type(byId(container, id), "直した内容");
+    assert.equal(await waitUntil(() => sent(server, /^\/drafts\//u).length === 1 && editorSaved(container)), true);
+    server.runOverrides = { result: { reference: "artifact-run-2", kind: "text", content: JSON.stringify(next) } };
     await submitForm(container);
     assert.equal(await waitUntil(() => sent(server, /\/drafts$/u).length === 2 && editorSaved(container)), true);
     assert.equal(sent(server, /regenerations$/u)[0].path, "/ai-runs/run-1/regenerations");
-    assert.deepEqual(JSON.parse(sent(server, /\/drafts$/u)[1].body.initial_text), app.generated);
+    assert.deepEqual(JSON.parse(sent(server, /\/drafts$/u)[1].body.initial_text), { ...next, [app.manual.name]: "直した内容" });
     assert.ok(button(container, app.regenerate));
+  });
+
+  withScreen("直していなければ、再生成の下書きは新しい結果だけから始める", async (view) => {
+    const { container, server } = view;
+    await confirmInputs(view, app);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => editorSaved(container)), true);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => sent(server, /\/drafts$/u).length === 2 && editorSaved(container)), true);
+    assert.deepEqual(sent(server, /\/drafts$/u).map(({ body }) => body), [undefined, undefined]);
   });
 
   withScreen("未公開なら、確認しても生成できず、理由を出す", async (view) => {
