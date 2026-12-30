@@ -590,6 +590,9 @@
 | 2026-12-30 | HIRANO-912 | unmeasured-layout-state | 横に並ぶ欄の1つに誤りの文が出ると、隣の欄まで縦に伸びた（劇の幅 768 で 74→114px。thermos の2本と Opus のレビュー）。欄の行と文の行を並びで共有し、`ai-compose-check-focus` が、文の出る前後で全部の欄の高さを比べる | ルール化 HIRANO-912 |
 | 2026-12-30 | HIRANO-912 | measure-during-animation | 誤りの文の位置を測るシナリオが settleMotion を呼ばずに測っていた（thermos の保守性のレビュー）。測る前に呼ぶ | 文章のみ: 測る位置が動くかは画面ごとの判断が要る。決まりは runtime.md の Drive の節にある |
 | 2026-12-30 | HIRANO-912 | design-constant-copies | 下のタブバーが隠す高さの計算式を styles.css と compose-screen.css の両方に書いた（thermos の保守性のレビュー）。`--bottom-navigation-clearance` の1つにし、計算の部品をほかの CSS が直接使うと落ちる試験を足した | ルール化 HIRANO-912 |
+| 2026-12-30 | HIRANO-825 | unmeasured-layout-state | 運営画面の園の表に列を足すと、幅 1024 で園名と ID の列が 135px から 59px につぶれ、園名が縦に並んだ（Opus のレビュー）。園の列に最小の幅を付け、`ops-ai-keys` が幅 1024 で園名、幅 1280 で「有効」が1行に収まることを測る。直す前の形で落ちることを確かめた | ルール化 HIRANO-825 |
+| 2026-12-30 | HIRANO-825 | untested-branch | 直近に失敗があっても使えるキーは「使えます」と見せる決まりを文書に書いたのに、要確認へ変えても試験が全部通った（Opus のレビュー）。使えるまま支払いの失敗を記録した試験を足し、壊すと落ちることを確かめた | ルール化 HIRANO-717 |
+| 2026-12-30 | HIRANO-825 | docs-claims-unverified-behavior | ADR の一覧が ADR-054 の実装の状態を本文と別に書き写していて、本文だけ直すと古いまま残った（thermos の2本）。一覧からは写しを消し、本文の「状態」だけを正本にした | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 

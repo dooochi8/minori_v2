@@ -1,3 +1,4 @@
+import { AI_KEY_PROVIDERS, MANAGED_AI_KEY_STATUSES, type AiKeyProvider, type ManagedAiKeyStatus } from "./ai-keys.js";
 import { isOpsClientErrorGroup, OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS, type OpsClientErrorGroup } from "./client-errors.js";
 import type { Core6FeatureId } from "./features.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
@@ -30,6 +31,8 @@ export const OPS_QUOTA_GRANT_INPUT_MESSAGE =
 export const OPS_LIFECYCLE_STATUSES = ["active", "suspended", "deleted", "unrecorded"] as const;
 export type OpsLifecycleStatus = (typeof OPS_LIFECYCLE_STATUSES)[number];
 
+export type OpsAiKeyStatuses = Readonly<Record<AiKeyProvider, ManagedAiKeyStatus>>;
+
 export const OPS_MEMBERSHIP_STATUSES = ["active", "suspended", "unrecorded"] as const;
 export type OpsMembershipStatus = (typeof OPS_MEMBERSHIP_STATUSES)[number];
 
@@ -61,6 +64,7 @@ export interface OpsOrganization {
   readonly active_member_count: number;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
+  readonly ai_keys: OpsAiKeyStatuses;
   readonly feature_suspensions: readonly OpsFeatureSuspension[];
   readonly quota_grants: readonly OpsQuotaGrant[];
 }
@@ -231,14 +235,20 @@ export function isOpsOrganizationQuotaGrants(value: unknown): value is OpsOrgani
     isApiIdentifier(value.organization_id) && isQuotaGrantList(value.quota_grants);
 }
 
+function isOpsAiKeyStatuses(value: unknown): value is OpsAiKeyStatuses {
+  return isRecord(value) && hasExactKeys(value, AI_KEY_PROVIDERS) &&
+    AI_KEY_PROVIDERS.every((provider) => isOneOf(MANAGED_AI_KEY_STATUSES, value[provider]));
+}
+
 export function isOpsOrganization(value: unknown): value is OpsOrganization {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "name", "status", "active_member_count", "estimated_cost_jpy_micros", "unsettled_reservation_jpy_micros",
-    "feature_suspensions", "quota_grants",
+    "ai_keys", "feature_suspensions", "quota_grants",
   ])) return false;
   return isApiIdentifier(value.id) && isBoundedText(value.name, OPS_NAME_MAX_LENGTH) &&
     isOneOf(OPS_LIFECYCLE_STATUSES, value.status) && isCount(value.active_member_count) &&
     isNullableCount(value.estimated_cost_jpy_micros) && isNullableCount(value.unsettled_reservation_jpy_micros) &&
+    isOpsAiKeyStatuses(value.ai_keys) &&
     isFeatureSuspensionList(value.feature_suspensions) && isQuotaGrantList(value.quota_grants);
 }
 

@@ -10,6 +10,7 @@ import { listUserOrganizations } from "../dist/domain/tenancy/organization-servi
 import { createAiAcceptanceRouter } from "../dist/transport/ai-runs/acceptance-router.js";
 import { createOpsRouter } from "../dist/transport/ops/router.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 
 const ORIGIN = "http://minori.test";
 const NOW = Date.UTC(2026, 11, 15, 3, 0, 0);
@@ -37,7 +38,7 @@ async function seed(database) {
   const statements = [
     database.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-a','ひかり園','hikari',?), ('garden-b','こもれび園','komorebi',?)").bind(NOW, NOW),
     database.prepare("INSERT INTO organization_states (organization_id,status,version,created_at_ms,updated_at_ms) VALUES ('garden-a','active',1,?,?), ('garden-b','active',1,?,?)").bind(NOW, NOW, NOW, NOW),
-    database.prepare("INSERT INTO platform_operators (user_id, created_at_ms) VALUES ('operator-a', ?)").bind(NOW),
+    grantOperatorStatement(database, "operator-a", NOW),
   ];
   for (const [id, organizationId, role] of USERS) {
     statements.unshift(
