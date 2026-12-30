@@ -23,7 +23,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が、取り込み元の `main` で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| 単体テスト | 導入済み | `pnpm test` | root・API・DB のすべてが成功する。成功件数は CI result が、取り込み元の `main` で最後に通った CI の件数と比べる（下の「テスト件数の下限」）。CI の API tests は、組の数を `ci.yml` の matrix で決めて並列で回す（HIRANO-528） |
 | テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`）、CI result（`scripts/ci-result.mjs`） | 各 suite の skip・todo と読めない出力を失敗にし、CI では件数を job output に書く。CI result ジョブが root・API・DB の件数を、取り込み元の `main` で最後に通った CI が artifact `test-counts` に残した件数と比べ、下回れば失敗する（PR と `main` への push の両方）。下限のファイルは持たない（HIRANO-550、HIRANO-686。2026-12-28 の本人判断で自動の下限に変えた）。手順は下の「テスト件数の下限」 |
 | 変更した分岐の試験 | 導入済み | CI の Changed branches are tested ジョブ（`node scripts/changed-branches.mjs`。`pnpm verify` には含まれない） | main から分かれたあとに変えた行の分岐のうち、root・API・drive のどれかの試験が実際に通った割合が 90% 未満なら失敗する。90% 以上でも、届いていない分岐をログに全部出す。差分にも注釈を付ける（GitHub の上限の10件まで。HIRANO-717）。範囲と限界は下の「変更した分岐の試験」 |
 | ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
@@ -33,7 +33,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 ### テスト件数の下限
 
 - 下限の出どころ：`main` への push で CI が通ると、CI result ジョブが root・API・DB の成功件数を artifact `test-counts`（`test-counts.json`、保存 90 日）に残す。CI result は、試すコミットの第1親（PR ならマージコミットの `main` 側の親、`main` への push ならマージ前の `main`）から祖先を 20 コミットまでたどり、最も近い、push で通った CI の `test-counts` を下限にする。各 suite の件数がそれを下回ると失敗し、同じか多ければ通る。テストを足した PR がマージされて `main` の CI が通ると、その件数が次の下限になる。下限を手で上げる作業はない。
-- どこで比べるか：`pnpm verify` などローカルの `pnpm test:<suite>` は、skip・todo と読めない出力だけを失敗にし、件数を表示する。比べるのは CI result（`main` の必須チェック）だけ。CI の各ジョブは `node scripts/test-floor.mjs` が件数を job output（`root_shard_1`・`api_shard_1〜3`・`db_shard_1`）に書き、API は3つの shard の合計を比べる。件数がそろわないときも失敗にする。
+- どこで比べるか：`pnpm verify` などローカルの `pnpm test:<suite>` は、skip・todo と読めない出力だけを失敗にし、件数を表示する。比べるのは CI result（`main` の必須チェック）だけ。CI の各ジョブは `node scripts/test-floor.mjs` が件数を job output（`root_shard_1`・`api_shard_<番号>`・`db_shard_1`）に書き、API は全 shard の合計を比べる。件数がそろわないときも失敗にする。
 - `main` への push：PR と同じくマージ前の `main` の記録と比べ、通ったときだけ記録を上げる。落ちた実行の件数は下限にならない。マージの組み合わせで件数が減ったときは、ここで落ちる。
 - 記録がないとき：たどった範囲の通った CI のどれにも `test-counts` がなければ（この方式を入れる前の `main`）、比べずに通し、そのことを CI result のログに出す。最も近い通った CI に記録がなく、それより前の CI にはあるときは、記録が途切れたとして失敗にする。記録が保存期間を過ぎて消えていたときは、比べずに通してログに出す（再実行は30日を過ぎるとできないので、止めない）。
 - 新しい suite：記録にない suite は比べずに記録し、次から下限になる。記録にだけある suite は無視する。
@@ -190,7 +190,7 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 - 「決めた長さの時間」を操作の前から数えて CI でだけ落ちる形は、2026-12-27〜29 に3つのイシューで出た（HIRANO-789・816・855）。`pnpm verify` に含まれる2つの検査で止める（HIRANO-910）。シナリオは `tests/drive-scenario-guards.test.mjs` の `own-time-window` が、`requestAnimationFrame`・`performance.now()`・`waitForTimeout`・`setTimeout` などの時計を共有の部品（`support/frame-watch.mjs` など4ファイル）以外で使うと止める。`Date.now()` で測った時間を決めた上限と比べる形は止めない。API の試験は `scripts/storage-deadline.mjs`（`tests/storage-deadline.test.mjs`）が、本物の D1・R2（Miniflare）を使う試験に 1000ms 未満の時間の上限を書くと止める。見逃すと分かっている書き方は、それぞれの試験に置いた。3件の元の形は、どれも検査で落ちる。
 - cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じ PR の次の実行が成功している。
 - 再実行で通った実行は 1 回だけ。2026-11-22 の PR #263 で、Actions の利用枠・支払いが原因でジョブが始まらなかったもので、テストの非決定性ではない。
-- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。当時の上限は API tests (n/3) と Drive scenarios が 15 分（Drive scenarios は HIRANO-717 で 20 分にした）、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。この表は分割前の1ジョブの値で、2026-12-16 に13分の step 上限を超えたため、所要時間で2つに分けた（Drive scenarios (1/2)・(2/2)）。2026-12-30 に、遅い実行機で上限に当たったため3つにした（HIRANO-916）。
+- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。当時の上限は API tests (n/3) と Drive scenarios が 15 分（Drive scenarios は HIRANO-717 で 20 分にした）、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。この表は分割前の1ジョブの値で、2026-12-16 に13分の step 上限を超えたため、所要時間で2つに分けた（Drive scenarios (1/2)・(2/2)）。2026-12-30 に、遅い実行機で上限に当たったため3つにした（HIRANO-916）。API tests も同じ日に、遅い実行機に当たった (3/3) が、失敗した試験のないまま15分の上限で打ち切られたため、4つに分けた（HIRANO-927）。
 
 | ジョブ | 最短〜中央値〜最長 |
 |---|---|
