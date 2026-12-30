@@ -18,7 +18,7 @@ export type ImageAvailability = "loading" | "retrying" | "available" | "unavaila
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
-  | Readonly<{ kind: "loading"; runId: string }>
+  | Readonly<{ kind: "loading"; runId: string; justAccepted: boolean }>
   | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean }>
   | Readonly<{ kind: "unknown"; runId: string | null }>
   | Readonly<{ kind: "failed"; cause: RefusedGardenStop | "other"; message: string }>;
@@ -38,8 +38,12 @@ export function isTerminalImageRun(run: AiRunRecord): boolean {
   return run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
 }
 
+export function imageRunSubmittedHere(state: ImageGenerationState): boolean {
+  return state.kind === "submitting" || (state.kind === "loading" && state.justAccepted);
+}
+
 export function imageRunGenerating(state: ImageGenerationState): boolean {
-  return imageGenerationSignal(state) === "generating";
+  return imageRunSubmittedHere(state) || imageGenerationSignal(state) === "generating";
 }
 
 export function imageGenerationSignal(state: ImageGenerationState): GenerationSignal {

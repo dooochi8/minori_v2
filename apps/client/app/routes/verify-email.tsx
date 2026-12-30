@@ -3,10 +3,10 @@ import {
   isPublicApiError,
 } from "@minori/contracts";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
 import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
+import { usePageParams } from "../platform/use-page-params.js";
 import { BrandLink } from "../brand-mark";
 import { JellyArrival } from "../jelly-arrival";
 
@@ -33,7 +33,7 @@ export function meta() {
 }
 
 export default function VerifyEmail() {
-  const [searchParams] = useSearchParams();
+  const [searchParams] = usePageParams();
   const token = searchParams.get("token") ?? "";
   const returnTo = searchParams.get("returnTo") ?? "/";
   const [state, setState] = useState<VerificationState>({ kind: "ready" });

@@ -164,7 +164,7 @@ test("再生成の400/403/429受付拒否後は送信を無効にし、親Run再
     assert.equal(result.kind, "rejected");
     const failed = { kind: "failed", message: result.message };
     assert.equal(imageGenerationAction(failed, parent.runId), null);
-    assert.equal(imageGenerationAction({ kind: "loading", runId: parent.runId }, parent.runId), null);
+    assert.equal(imageGenerationAction({ kind: "loading", runId: parent.runId, justAccepted: false }, parent.runId), null);
     assert.equal(requests, 1);
     assert.deepEqual(input, { theme: "ぞう", target_age: "1〜2歳" });
     assert.equal(imageGenerationAction(parentState, parent.runId), "regenerate");

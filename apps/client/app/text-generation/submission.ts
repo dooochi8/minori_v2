@@ -18,10 +18,13 @@ export function textSubmissionKeptInput(value: TextSubmissionOutcome | undefined
   return value !== undefined && keepsInput[value.kind];
 }
 
+export function textRunSubmittedHere(state: TextRunState): boolean {
+  if (state.kind === "loading") return state.justAccepted;
+  return state.kind === "submitting" || (state.kind === "ready" && state.submission?.kind === "submitting");
+}
+
 export function textRunGenerating(state: TextRunState): boolean {
-  if (state.kind === "submitting") return true;
-  if (state.kind !== "ready") return false;
-  return state.submission?.kind === "submitting" || !["succeeded", "failed", "cancelled"].includes(state.run.status);
+  return textRunSubmittedHere(state) || (state.kind === "ready" && !["succeeded", "failed", "cancelled"].includes(state.run.status));
 }
 
 export function textGenerationSignal(state: TextRunState): GenerationSignal {

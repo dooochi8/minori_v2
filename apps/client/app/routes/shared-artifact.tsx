@@ -2,7 +2,7 @@ import "../text-result/styles.css";
 import "../ai-results/results.css";
 import "../shared-artifacts/styles.css";
 
-import { useParams, useSearchParams } from "react-router";
+import { useParams } from "react-router";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
@@ -12,6 +12,7 @@ import { SharedArtifactDetail, SharedArtifactHeading, sharedArtifactErrorCopy } 
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
 import { ROLE_LABELS } from "../role-labels";
 import type { SharedArtifactError } from "../shared-artifacts/model";
+import { usePageParams } from "../platform/use-page-params";
 
 export function meta() {
   return [
@@ -28,7 +29,7 @@ export default function SharedArtifact() {
     onUnauthorized: session.refresh,
   });
   const { shareId = "" } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams] = usePageParams();
   const requestedOrganizationId = searchParams.get("organizationId") ?? "";
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
   const targetGarden = gardens.state.kind === "ready"

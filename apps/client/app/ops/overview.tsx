@@ -1,17 +1,21 @@
-import type {
-  ClientErrorScreen,
-  ClientErrorSource,
-  OpsAuditLog,
-  OpsClientErrorGroup,
-  OpsErrorGroup,
-  OpsLifecycleStatus,
-  OpsMembershipStatus,
-  OpsOrganization,
-  OpsOrganizationChange,
-  OpsOverview,
-  OpsUser,
+import {
+  AI_KEY_PROVIDERS,
+  type ClientErrorScreen,
+  type ClientErrorSource,
+  type OpsAiKeyStatuses,
+  type OpsAuditLog,
+  type OpsClientErrorGroup,
+  type OpsErrorGroup,
+  type OpsLifecycleStatus,
+  type OpsMembershipStatus,
+  type OpsOrganization,
+  type OpsOrganizationChange,
+  type OpsOverview,
+  type OpsUser,
 } from "@minori/contracts";
 
+import { AI_KEY_PROVIDER_NAMES } from "../ai-keys/copy";
+import { AiKeyStatusLabel } from "../ai-keys/status-label";
 import { featureLabel } from "../ai-results/labels";
 import { ROLE_LABELS } from "../role-labels";
 import { formatUsageYen } from "../usage/model";
@@ -75,6 +79,16 @@ const CLIENT_ERROR_SCREEN_LABELS: Readonly<Record<ClientErrorScreen, string>> = 
   unknown: "不明",
 };
 
+function AiKeyStatusList({ statuses }: { statuses: OpsAiKeyStatuses }) {
+  return (
+    <ul className="ops-ai-keys">
+      {AI_KEY_PROVIDERS.map((provider) => (
+        <li key={provider}><span>{AI_KEY_PROVIDER_NAMES[provider]}</span><AiKeyStatusLabel status={statuses[provider]} /></li>
+      ))}
+    </ul>
+  );
+}
+
 function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
   organizations: readonly OpsOrganization[];
   truncated: boolean;
@@ -85,26 +99,30 @@ function OrganizationsSection({ organizations, truncated, onOrganizationChanged 
       <h2 id="ops-organizations-title">園</h2>
       {truncated ? <p className="ops-note" role="status">園が多いため、新しい順に{organizations.length}件だけ表示しています。</p> : null}
       {organizations.length === 0 ? <p>園はまだありません。</p> : (
-        <div className="ops-table-scroll">
-          <table className="ops-table">
-            <thead>
-              <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th><th scope="col">AI App の停止</th><th scope="col">一時追加枠</th></tr>
-            </thead>
-            <tbody>
-              {organizations.map((organization) => (
-                <tr key={organization.id}>
-                  <th scope="row">{organization.name}<span className="ops-id">{organization.id}</span></th>
-                  <td>{LIFECYCLE_LABELS[organization.status]}</td>
-                  <td className="ops-number">{organization.active_member_count.toLocaleString("ja-JP")}人</td>
-                  <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
-                  <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
-                  <td><FeatureSuspensionControls organization={organization} onChanged={onOrganizationChanged} /></td>
-                  <td><QuotaGrantControls organization={organization} onChanged={onOrganizationChanged} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <p className="ops-note">APIキーの「使えます」は、直近の生成が支払いなどの理由で断られていても表示します。登録や確かめ直しは、{ROLE_LABELS.owner}が設定の画面で行います。</p>
+          <div className="ops-table-scroll">
+            <table className="ops-table">
+              <thead>
+                <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th><th scope="col">APIキー</th><th scope="col">AI App の停止</th><th scope="col">一時追加枠</th></tr>
+              </thead>
+              <tbody>
+                {organizations.map((organization) => (
+                  <tr key={organization.id}>
+                    <th scope="row" className="ops-garden">{organization.name}<span className="ops-id">{organization.id}</span></th>
+                    <td className="ops-status">{LIFECYCLE_LABELS[organization.status]}</td>
+                    <td className="ops-number">{organization.active_member_count.toLocaleString("ja-JP")}人</td>
+                    <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
+                    <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
+                    <td><AiKeyStatusList statuses={organization.ai_keys} /></td>
+                    <td><FeatureSuspensionControls organization={organization} onChanged={onOrganizationChanged} /></td>
+                    <td><QuotaGrantControls organization={organization} onChanged={onOrganizationChanged} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );

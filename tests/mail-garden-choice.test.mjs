@@ -95,6 +95,7 @@ test("mailの画面を描画し、URLの表示園を出して内部の園を選�
     assert.equal(storedGardenId(), null);
     await view.chooseGarden("garden-a");
     assert.equal(view.search(), "");
+    assert.equal(view.keepsScroll(), false, "園を替えたら一番上から見せる");
     assert.equal(storedGardenId(), "garden-a");
   } finally {
     view.unmount();
