@@ -1,7 +1,7 @@
 import { watchEachFrame } from "./frame-watch.mjs";
 
 const REST_FRAMES = 12;
-const QUIET_MS = 600;
+const WATCH_MS = 600;
 const SETTLE_LIMIT_MS = 8_000;
 const WAITING_REPLAY_MS = 2_600;
 const LONGER_THAN_ONE_REPLAY_MS = WAITING_REPLAY_MS + 400;
@@ -42,7 +42,7 @@ async function watchPoses(page, target, watchMs, act) {
 export async function expectJelly(expect, icon, name, moves, act) {
   const handle = await icon.elementHandle();
   try {
-    const watched = await watchPoses(icon.page(), handle, QUIET_MS, act);
+    const watched = await watchPoses(icon.page(), handle, WATCH_MS, act);
     const kept = moves ? watched.movedFrames >= 5 && watched.returned : watched.settled && watched.movedFrames === 0;
     expect(kept, `${name}: 絵は${moves ? "動いて元の形へ戻る" : "動かない"}はず: ${JSON.stringify(watched)}`);
     return watched;

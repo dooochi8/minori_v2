@@ -8,6 +8,7 @@ import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "..
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
 const TABS_SUPPORT = `${scenariosDirectory}/support/tabs.mjs`;
+const TIME_OWNERS = ["support/frame-watch.mjs", "support/still-on-load.mjs", "support/server-limit.mjs", "explore/ui-random-walk.mjs"].map((file) => `${scenariosDirectory}/${file}`);
 
 const rules = [
   {
@@ -42,6 +43,37 @@ const rules = [
     bad: ["  const otherTab = await page.context().newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "    const opened = context.waitForEvent(\"page\");", "const popup = page.waitForEvent('popup');", "context.on(\"page\", (tab) => tabs.push(tab));", "page.once(\"popup\", remember);"],
     good: ["  await withNewTab(page.context(), async (otherTab) => {", "    await withOpenedTab(context, () => link.click(), async (legalPage) => {", "const download = page.waitForEvent(\"download\");", "page.on(\"response\", remember);", "await renewPageTitle(page);"],
   },
+  {
+    id: "own-time-window",
+    pattern: /\b(?:requestAnimationFrame|waitForTimeout|setTimeout|setInterval|timers\/promises|scheduler)\b|\bperformance\b(?!\??\.(?!now\b)\w)/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`) && !TIME_OWNERS.includes(file),
+    message: "シナリオで時間を自前で数えない。操作を始めた時点から数えると、反映が遅い機械では見る前に時間が終わる。support/frame-watch.mjs の runAndArm で、操作の反映の後から数える。入口は、フレームごとに見る watchEachFrame、時間がたつのを待つ letTimePassAfter、描き直しを待つ nextFrames、読み込みから記録する recordFramesFromLoad。サーバーの制限が明けるのは support/server-limit.mjs の waitOutServerLimit で待つ。画面が変わるのを待つだけなら、その状態を waitForFunction か locator の waitFor で待つ。応答を遅らせるなら、page.route で止めて確かめてから放す（HIRANO-910）",
+    bad: [
+      "      else requestAnimationFrame(sample);",
+      "const { requestAnimationFrame: next } = window;",
+      "    const startedAt = performance.now();",
+      "const at = performance?.now();",
+      "const at = performance[\"now\"]();",
+      "const { now } = performance;",
+      "const { performance: clock } = window;",
+      "  await page.waitForTimeout(900);",
+      "  await page[\"waitForTimeout\"](wait);",
+      "const { waitForTimeout } = page;",
+      "await page.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), 300);",
+      "const timer = window.setInterval(look, 50);",
+      "import { setTimeout as sleep } from \"node:timers/promises\";",
+      "import { scheduler } from \"node:timers\";",
+    ],
+    good: [
+      "  await letTimePassAfter(page, HOLD_MS, () => touchStart());",
+      "  await waitOutServerLimit(page, signInWait * 1_000);",
+      "await page.waitForFunction(() => window.ready, null, { timeout: 2_000 });",
+      "const startedAt = Date.now();",
+      "const entries = performance.getEntriesByType(\"resource\");",
+      "const origin = performance?.timeOrigin;",
+      "queueMicrotask(() => { throw new TypeError(text); });",
+    ],
+  },
 ];
 
 async function filesUnder(directory) {
@@ -71,6 +103,11 @@ for (const rule of rules) {
     assert.deepEqual(found, []);
   });
 }
+
+test("時間を数えてよいファイルの一覧には、実際に数えているものだけを置く", async () => {
+  const { pattern } = rules.find(({ id }) => id === "own-time-window");
+  for (const file of TIME_OWNERS) assert.match(await readFile(path.join(repositoryRoot, file), "utf8"), pattern, `${file} はもう時間を数えていない。一覧から外す`);
+});
 
 function fakeTab({ closeFails = false } = {}) {
   const closed = [];

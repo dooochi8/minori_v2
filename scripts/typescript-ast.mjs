@@ -89,10 +89,6 @@ export function withoutTransparentWrappers(expression, extraWrappers = []) {
 
 export const isTextLiteral = (node) => node !== undefined && ts.isStringLiteralLike(node);
 
-export function writtenName(node) {
-  return ts.isIdentifier(node) || isTextLiteral(node) ? node.text : null;
-}
-
 export function memberName(node) {
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
   return ts.isElementAccessExpression(node) && isTextLiteral(node.argumentExpression) ? node.argumentExpression.text : null;

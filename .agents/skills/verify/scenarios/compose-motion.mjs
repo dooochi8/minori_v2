@@ -65,7 +65,7 @@ async function closeLeaveDialog(page, navigation) {
         if (transform !== "none") seen.transform = transform;
       }
       if (seen.closing && target.isConnected) {
-        const lengths = target.getAnimations().map((animation) => animation.effect.getComputedTiming().endTime);
+        const lengths = target.getAnimations({ subtree: true }).map((animation) => animation.effect.getComputedTiming().endTime);
         if (lengths.length > 0) seen.closingMs = Math.max(seen.closingMs ?? 0, ...lengths);
       }
       if (!target.isConnected) observer.disconnect();
@@ -139,7 +139,7 @@ export default async function composeMotion({ page, run, step, login, signedInHo
     ...(closed.closingObserved ? [] : ["「編集を続ける」の直後に、閉じる途中のダイアログ（data-closing）が見えなかった"]),
     ...(closed.backdrop?.name === "motion-fade-out" && closed.backdrop.duration === close ? [] : [`閉じる途中の背景は --motion-close の motion-fade-out で薄れるはず: ${JSON.stringify(closed.backdrop)}`]),
     ...(closed.movedWhileClosing ? [] : ["閉じる途中のダイアログが沈まなかった（transform が none のまま）"]),
-    ...(closed.closingMs === seconds(close) * 1000 ? [] : [`ダイアログ自身の閉じる動きは --motion-close（${close}）で終わるはず: ${closed.closingMs}ms`]),
+    ...(Math.round(closed.closingMs) === Math.round(seconds(close) * 1000) ? [] : [`ダイアログと中身の閉じる動きは --motion-close（${close}）で終わるはず: ${closed.closingMs}ms`]),
     ...(closed.url === "/ai/mail" && closed.input === PRIVATE_EMAIL ? [] : [`編集を続けたら画面と入力が残るはず: ${JSON.stringify(closed)}`]),
   ]);
   await step("mail › 確認ダイアログの「編集を続ける」→ 少し沈んで消え、入力が残る", { screen: "mail" });

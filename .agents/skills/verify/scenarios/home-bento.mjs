@@ -1,4 +1,4 @@
-import { nextFrames, recordResizesForFrameWatch, watchFramesAround } from "./support/frame-watch.mjs";
+import { nextFrames, recordResizesForTransformWatch, watchTransforms } from "./support/frame-watch.mjs";
 import { motionMilliseconds } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
@@ -28,7 +28,7 @@ async function settled(page) {
 
 async function trackCell(page, appId, act) {
   await settled(page);
-  return watchFramesAround(page, { ...WATCH, selector: `.ai-app-grid__cell:has(> .ai-app-card--${appId})` }, act);
+  return watchTransforms(page, { ...WATCH, selector: `.ai-app-grid__cell:has(> .ai-app-card--${appId})` }, act);
 }
 
 function slideProblems(frames, { slides }) {
@@ -61,7 +61,7 @@ function historyItems(page, now) {
 
 export default async function homeBento({ page, step, login, logout, signedInHome, seed, expect }) {
   await setReducedMotion(page, "no-preference");
-  await recordResizesForFrameWatch(page);
+  await recordResizesForTransformWatch(page);
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 ベントー" });
   expect(await login(owner) === 200, "ログインに失敗した");
   await signedInHome();

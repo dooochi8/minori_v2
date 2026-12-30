@@ -98,7 +98,11 @@ function pillMotionProblems({ frames, animations }, { expected, from = 0 }) {
     const moved = frames.find(({ shift }) => Math.abs(shift) > PILL_REST_SHIFT);
     if (moved) problems.push(`ピルが位置を動かした: ${JSON.stringify(moved)}`);
     if (animations.some(({ properties }) => properties.includes("transform"))) problems.push(`ピルに位置の動きが付いた: ${JSON.stringify(animations)}`);
-    if (expected === "fade" && first.opacity >= PILL_REST_OPACITY) problems.push(`reduced-motion でピルが透明度の変化なしに出た: ${JSON.stringify(first)}`);
+    if (expected === "fade") {
+      if (first.opacity >= PILL_REST_OPACITY) problems.push(`reduced-motion でピルが透明度の変化なしに出た: ${JSON.stringify(first)}`);
+      const fades = animations.filter(({ properties }) => properties.includes("opacity"));
+      if (fades.length === 0 || fades.some(({ duration }) => duration !== PILL_DURATION_MS)) problems.push(`reduced-motion のピルの透明度が ${PILL_DURATION_MS}ms で変わらない: ${JSON.stringify(animations)}`);
+    }
     if (expected === "still" && frames.some(({ opacity }) => opacity < PILL_REST_OPACITY)) problems.push("滑らせない移動でピルが薄くなった");
   }
   return problems;

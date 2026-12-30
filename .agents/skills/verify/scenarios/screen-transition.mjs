@@ -16,7 +16,7 @@ const TYPED_FIRST = "あした";
 const TYPED_NEXT = "は遠足";
 const APPEAR_LIMIT_MS = 15_000;
 const WATCH_MS = 300;
-const REST_FRAMES = 18;
+const REST_FRAMES = Math.round((WATCH_MS * 60) / 1000);
 const NOTICE_SLACK_MS = 1_500;
 const NOTICE = ".export-panel__message .passing-status";
 

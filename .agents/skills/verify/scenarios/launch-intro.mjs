@@ -1,4 +1,4 @@
-import { letTimePassAfter, recordFramesFromLoad } from "./support/frame-watch.mjs";
+import { frameRecord, letTimePassAfter, recordFramesFromLoad } from "./support/frame-watch.mjs";
 import { openAsNewLaunch } from "./support/launch-intro.mjs";
 
 export const feature = "home-shell";
@@ -19,12 +19,12 @@ const LATE_TAP_MS = 300;
 const RATIO_TOLERANCE = 0.01;
 const DRAW_LIMIT_MS = 3000;
 
-function createIntroProbe() {
+function createIntroRecorder() {
   const record = { framesBeforeIntro: [], phases: [], shownMs: 0 };
   let phase = null;
   return {
     record,
-    read: (now) => {
+    readUntilEnded: (now) => {
       const overlay = document.querySelector(".launch-intro");
       if (overlay === null && phase === null) {
         const host = document.querySelector(".launch-intro-host");
@@ -37,17 +37,17 @@ function createIntroProbe() {
         phase = next;
       }
       if (phase !== null) record.shownMs = now - record.phases[0].at;
-      return { ended: phase === "closed" };
+      return phase === "closed";
     },
   };
 }
 
 async function homeFlashes(page) {
-  return page.evaluate(() => window.driveFrameRecord.framesBeforeIntro.filter(Boolean).length);
+  return (await frameRecord(page)).evaluate(({ framesBeforeIntro }) => framesBeforeIntro.filter(Boolean).length);
 }
 
 async function recordedPhases(page) {
-  return page.evaluate(() => window.driveFrameRecord.phases);
+  return (await frameRecord(page)).evaluate(({ phases }) => phases);
 }
 
 async function overlayState(page) {
@@ -67,13 +67,6 @@ async function overlayState(page) {
   });
 }
 
-async function canvasState(page) {
-  return page.locator(".launch-intro__orchard").evaluate((canvas) => {
-    const [red, green, blue, alpha] = canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height * 0.04), 1, 1).data;
-    return { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight, topLuma: Math.round(0.299 * red + 0.587 * green + 0.114 * blue), topAlpha: alpha };
-  });
-}
-
 async function whilePressed(page, locator) {
   const read = () => locator.evaluate((element) => ({ active: element.matches(":active"), background: getComputedStyle(element).backgroundColor, transform: getComputedStyle(element).transform }));
   const rest = await read();
@@ -84,12 +77,16 @@ async function whilePressed(page, locator) {
 }
 
 async function drawnNight(page) {
-  await page.waitForFunction(({ width, tolerance }) => {
+  const drawn = await page.waitForFunction(({ width, tolerance }) => {
     const canvas = document.querySelector(".launch-intro__orchard");
-    if (canvas === null || canvas.clientWidth !== width || Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight) >= tolerance) return false;
-    return canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height * 0.04), 1, 1).data[3] === 255;
-  }, { width: page.viewportSize().width, tolerance: RATIO_TOLERANCE }, { timeout: DRAW_LIMIT_MS }).catch(() => undefined);
-  return canvasState(page);
+    if (canvas === null || canvas.clientWidth !== width || Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight) >= tolerance) return null;
+    const [red, green, blue, alpha] = canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height * 0.04), 1, 1).data;
+    return alpha === 255 ? { width: canvas.width, height: canvas.height, topLuma: Math.round(0.299 * red + 0.587 * green + 0.114 * blue) } : null;
+  }, { width: page.viewportSize().width, tolerance: RATIO_TOLERANCE }, { timeout: DRAW_LIMIT_MS }).catch((error) => {
+    if (error.name !== "TimeoutError") throw error;
+    throw new Error(`夜の景色が ${DRAW_LIMIT_MS}ms 以内に、いまの画面の幅と向きいっぱいに描かれない`, { cause: error });
+  });
+  return drawn.jsonValue();
 }
 
 async function holdTouch(page, { x, y }) {
@@ -115,7 +112,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
     expect(fading?.animationName === "launch-intro-leave" && fading.animationDuration === "0.2s", `${action}で 200ms のフェードにならない: ${JSON.stringify(phases)}`);
   };
 
-  await recordFramesFromLoad(page, createIntroProbe);
+  await recordFramesFromLoad(page, createIntroRecorder);
   await page.goto("/");
   await dialog.waitFor();
   const first = await overlayState(page);
@@ -130,10 +127,9 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   expect(reachedBehind === false, "演出の後ろのリンクにフォーカスが届いた");
   await skipButton.waitFor();
   const night = await drawnNight(page);
-  expect(night.clientWidth === page.viewportSize().width, `夜の景色が画面の端まで届かない: ${JSON.stringify(night)}`);
-  expect(night.topAlpha === 255 && night.topLuma <= NIGHT_LUMA_MAX, `夜の景色が描かれていない: ${JSON.stringify(night)}`);
+  expect(night.topLuma <= NIGHT_LUMA_MAX, `夜の景色が暗くない: ${JSON.stringify(night)}`);
   await step("home › ログイン前の起動 → 夜の果樹園と「スキップ」", { screen: "home", fullPage: false });
-  await page.waitForFunction((flyingMs) => window.driveFrameRecord.shownMs >= flyingMs, FLYING_MS);
+  await page.waitForFunction(({ record, flyingMs }) => record.shownMs >= flyingMs, { record: await frameRecord(page), flyingMs: FLYING_MS });
   expect((await overlayState(page)).phase === "playing", "実が集まる途中で演出が終わった");
   await step("home › 5つの実が飛んで集まる途中", { screen: "home", fullPage: false });
   await dialog.waitFor({ state: "detached", timeout: ORCHARD_MS + ORCHARD_LATE_MS });
@@ -152,8 +148,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await step("home › 同じ起動の中で再読み込み → 演出は出ない", { screen: "home", fullPage: false });
 
   await openOrchard();
-  const behindSkip = await drawnNight(page);
-  expect(behindSkip.topAlpha === 255, `「スキップ」の後ろに夜の景色が描かれていない: ${JSON.stringify(behindSkip)}`);
+  await drawnNight(page);
   const { rest, pressed } = await whilePressed(page, skipButton);
   await page.mouse.up();
   expect(rest.background !== "rgba(0, 0, 0, 0)", "夜の景色の上の「スキップ」に地の色がない");
@@ -188,7 +183,7 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await openOrchard();
   await page.setViewportSize({ width: size.height, height: size.width });
   const rotated = await drawnNight(page);
-  expect(rotated.clientWidth === size.height && Math.abs(rotated.width / rotated.height - size.height / size.width) < RATIO_TOLERANCE && rotated.topAlpha === 255, `画面を回したあと演出が描き直されない: ${JSON.stringify(rotated)}`);
+  expect(Math.sign(rotated.width - rotated.height) === Math.sign(size.height - size.width), `画面を回したあと演出が新しい向きで描き直されない: ${JSON.stringify(rotated)}`);
   await step("home › 演出の途中で画面を回す → 新しい向きで描き直す", { screen: "home", fullPage: false });
   await page.setViewportSize(size);
   await page.keyboard.press("Escape");

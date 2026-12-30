@@ -28,7 +28,7 @@ export default async function opsClientErrors({ page, context, step, login, sign
   await step("ops › 区域「画面の予期しないエラー」が見出し・説明つきで出る", { screen: "ops" });
 
   const windowError = reported(page);
-  await page.evaluate((text) => { setTimeout(() => { throw new TypeError(text); }, 0); }, PERSONAL);
+  await page.evaluate((text) => { queueMicrotask(() => { throw new TypeError(text); }); }, PERSONAL);
   const windowRequest = await windowError;
   expect((await windowRequest.response())?.status() === 204, "画面のエラーの記録は 204 のはず");
   expect(windowRequest.postData() === JSON.stringify(WINDOW_ERROR), `送る本文は種類と画面名だけのはず: ${windowRequest.postData()}`);

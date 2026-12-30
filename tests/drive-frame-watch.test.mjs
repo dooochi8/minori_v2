@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 
-import { MOTION_RESIZE_BLOCK_MS, letTimePassAfter, nextFrames, recordFramesFromLoad, recordResizesForFrameWatch, watchEachFrame, watchFramesAround } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
+import { MOTION_RESIZE_BLOCK_MS, frameRecord, letTimePassAfter, nextFrames, recordFramesFromLoad, recordResizesForTransformWatch, watchEachFrame, watchTransforms } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
 
 const FRAME_MS = 16;
 const MAX_FRAMES = 1000;
@@ -41,6 +41,7 @@ function fakeBrowser() {
     queue = [];
     for (const callback of callbacks) callback(now);
   };
+  const advance = (ms) => { for (let spent = 0; spent < ms; spent += FRAME_MS) step(); };
   const handles = new WeakSet();
   const received = (argument) => {
     if (handles.has(argument)) return argument.value;
@@ -74,6 +75,7 @@ function fakeBrowser() {
       throw new Error(`${MAX_FRAMES} フレームたっても見張りが終わらない`);
     },
   };
+  page.waitForTimeout = async (ms) => { advance(ms); };
   return {
     page,
     now: () => now,
@@ -86,9 +88,8 @@ function fakeBrowser() {
       for (const script of initScripts) runInitScript(script);
     },
     pendingFrames: () => queue.length,
-    inWindow: (name) => context[name],
     disposedCount: () => disposed.length,
-    advance: (ms) => { for (let spent = 0; spent < ms; spent += FRAME_MS) step(); },
+    advance,
     moveFor: (delayMs, durationMs) => { moves.push({ from: now + delayMs, until: now + delayMs + durationMs }); },
   };
 }
@@ -97,23 +98,24 @@ const movedCount = (frames) => frames.filter((frame) => frame.moved).length;
 
 async function recordingBrowser() {
   const browser = fakeBrowser();
-  await recordResizesForFrameWatch(browser.page);
+  await recordResizesForTransformWatch(browser.page);
   return browser;
 }
 
 test("操作の反映に見張りの静けさの幅より長くかかっても、反映の後の動きを数える", async () => {
   const browser = await recordingBrowser();
-  const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
+  const frames = await watchTransforms(browser.page, OPTIONS, async () => {
     browser.advance(400);
     browser.moveFor(50, 200);
   });
   assert.ok(movedCount(frames) >= 3, `動いたフレーム ${movedCount(frames)}`);
   assert.equal(frames.at(-1).moved, false);
+  assert.deepEqual(frames.map(({ t }) => t), frames.map((_, index) => index * FRAME_MS));
 });
 
 test("操作の反映に見張りの上限より長くかかっても、上限は反映の後から数える", async () => {
   const browser = await recordingBrowser();
-  const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
+  const frames = await watchTransforms(browser.page, OPTIONS, async () => {
     browser.advance(1600);
     browser.moveFor(50, 200);
   });
@@ -123,7 +125,7 @@ test("操作の反映に見張りの上限より長くかかっても、上限�
 test("反映の後に動かなければ、反映から静けさの幅がたったところで動かなかったとして終わる", async () => {
   const browser = await recordingBrowser();
   let armedAt = null;
-  const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
+  const frames = await watchTransforms(browser.page, OPTIONS, async () => {
     browser.advance(400);
     armedAt = browser.now();
   });
@@ -135,7 +137,7 @@ test("反映の後に動かなければ、反映から静けさの幅がたっ�
 test("止まらない動きは、反映から上限がたったところで終わり、最後のフレームが動いたままになる", async () => {
   const browser = await recordingBrowser();
   let armedAt = null;
-  const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
+  const frames = await watchTransforms(browser.page, OPTIONS, async () => {
     browser.advance(400);
     browser.moveFor(0, Number.POSITIVE_INFINITY);
     armedAt = browser.now();
@@ -148,7 +150,7 @@ test("止まらない動きは、反映から上限がたったところで終�
 test("操作の反映を待つ間に動いて止まった動きも数え、反映の後も決めた時間は見てから終わる", async () => {
   const browser = await recordingBrowser();
   let armedAt = null;
-  const frames = await watchFramesAround(browser.page, OPTIONS, async () => {
+  const frames = await watchTransforms(browser.page, OPTIONS, async () => {
     browser.moveFor(32, 200);
     browser.advance(500);
     armedAt = browser.now();
@@ -162,7 +164,7 @@ test("操作の反映を待つ間に動いて止まった動きも数え、反�
 test("操作が投げたら、その例外を返し、見張りは反映の扱いで上限までに止まる", async () => {
   const browser = await recordingBrowser();
   browser.moveFor(0, Number.POSITIVE_INFINITY);
-  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => {
+  await assert.rejects(watchTransforms(browser.page, OPTIONS, async () => {
     browser.advance(100);
     throw new Error("押せなかった");
   }), /押せなかった/u);
@@ -178,7 +180,7 @@ test("幅の resize の直後は、motion が並べ替えの動きを止める�
   browser.resize();
   const resizedAt = browser.now();
   let actedAt = null;
-  await watchFramesAround(browser.page, OPTIONS, async () => {
+  await watchTransforms(browser.page, OPTIONS, async () => {
     actedAt = browser.now();
   });
   assert.ok(actedAt - resizedAt > MOTION_RESIZE_BLOCK_MS + 2 * FRAME_MS, `${actedAt - resizedAt}ms`);
@@ -191,7 +193,7 @@ test("再読み込みの後も、新しい文書で resize を記録して待つ
   browser.resize();
   const resizedAt = browser.now();
   let actedAt = null;
-  await watchFramesAround(browser.page, OPTIONS, async () => {
+  await watchTransforms(browser.page, OPTIONS, async () => {
     actedAt = browser.now();
   });
   assert.ok(actedAt - resizedAt > MOTION_RESIZE_BLOCK_MS, `${actedAt - resizedAt}ms`);
@@ -199,7 +201,7 @@ test("再読み込みの後も、新しい文書で resize を記録して待つ
 
 test("見張りの間に resize があったら、動かなかったと決めずに理由を添えて止まる", async () => {
   const browser = await recordingBrowser();
-  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => {
+  await assert.rejects(watchTransforms(browser.page, OPTIONS, async () => {
     browser.advance(50);
     browser.resize();
   }), /見張りの間に幅の resize があった/u);
@@ -208,7 +210,7 @@ test("見張りの間に resize があったら、動かなかったと決めず
 
 test("操作の中で文書が替わって反映の印を付けられなくても、操作の例外を返す", async () => {
   const browser = await recordingBrowser();
-  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => {
+  await assert.rejects(watchTransforms(browser.page, OPTIONS, async () => {
     browser.reload();
     throw new Error("移動して押せなかった");
   }), /移動して押せなかった/u);
@@ -228,7 +230,7 @@ test("待つ時間は、入っている motion が resize の後に並べ替え�
 test("resize がなければ、待たずに操作する", async () => {
   const browser = await recordingBrowser();
   let actedAt = null;
-  await watchFramesAround(browser.page, OPTIONS, async () => {
+  await watchTransforms(browser.page, OPTIONS, async () => {
     actedAt = browser.now();
   });
   assert.equal(actedAt, 0);
@@ -237,7 +239,7 @@ test("resize がなければ、待たずに操作する", async () => {
 test("resize を記録していない見張りは、操作の前に理由を添えて止まる", async () => {
   const browser = fakeBrowser();
   let acted = false;
-  await assert.rejects(watchFramesAround(browser.page, OPTIONS, async () => { acted = true; }), /recordResizesForFrameWatch/u);
+  await assert.rejects(watchTransforms(browser.page, OPTIONS, async () => { acted = true; }), /recordResizesForTransformWatch/u);
   assert.equal(acted, false);
 });
 
@@ -304,14 +306,14 @@ test("読み込みからの記録は、新しい文書の最初のフレーム�
   const browser = fakeBrowser();
   await recordFramesFromLoad(browser.page, () => {
     const record = [];
-    return { record, read: (now) => ({ ended: record.push(now) === 3 }) };
+    return { record, readUntilEnded: (now) => record.push(now) === 3 };
   });
   assert.equal(browser.pendingFrames(), 0);
   browser.advance(100);
   const loadedAt = browser.now();
   browser.reload();
   browser.advance(10 * FRAME_MS);
-  assert.deepEqual([...browser.inWindow("driveFrameRecord")], [1, 2, 3].map((frame) => loadedAt + frame * FRAME_MS));
+  assert.deepEqual([...await (await frameRecord(browser.page)).evaluate((record) => record)], [1, 2, 3].map((frame) => loadedAt + frame * FRAME_MS));
   assert.equal(browser.pendingFrames(), 0);
 });
 

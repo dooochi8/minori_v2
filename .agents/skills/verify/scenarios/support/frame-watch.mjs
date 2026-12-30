@@ -6,14 +6,14 @@ function recordResizes() {
   addEventListener("resize", () => { window.driveLastResizeAt = performance.now(); });
 }
 
-export async function recordResizesForFrameWatch(page) {
+export async function recordResizesForTransformWatch(page) {
   await page.addInitScript(recordResizes);
   await page.evaluate(recordResizes);
 }
 
 async function waitPastResizeBlock(page) {
   const recording = await page.evaluate(() => typeof window.driveLastResizeAt === "number");
-  if (!recording) throw new Error("見張りの前に recordResizesForFrameWatch(page) を呼ぶ。motion は幅の resize の後しばらく並べ替えの動きを止める");
+  if (!recording) throw new Error("見張りの前に recordResizesForTransformWatch(page) を呼ぶ。motion は幅の resize の後しばらく並べ替えの動きを止める");
   await page.waitForFunction((blockMs) => performance.now() - window.driveLastResizeAt > blockMs, MOTION_RESIZE_BLOCK_MS + MOTION_UNBLOCK_FRAMES_MS);
 }
 
@@ -40,7 +40,7 @@ async function startWatch(page, probe, { watchMs, restFrames, limitMs }) {
   }, { probe, watchMs, restFrames, limitMs });
 }
 
-export async function runAndArm(watch, act) {
+async function runAndArm(watch, act) {
   let failure = null;
   try {
     await act();
@@ -83,31 +83,32 @@ function createTransformProbe(selector) {
   };
 }
 
-export async function watchFramesAround(page, { selector, ...windows }, act) {
+export async function watchTransforms(page, { selector, ...windows }, act) {
   await waitPastResizeBlock(page);
   const { record } = await watchEachFrame(page, { createProbe: createTransformProbe, input: selector, ...windows }, act);
   if (record.resized) throw new Error("見張りの間に幅の resize があった。motion が並べ替えの動きを止めるので、操作の中で画面の大きさを変えない（全画面の step も撮らない）");
   return record.frames;
 }
 
-function createIdleProbe() {
-  return { record: null, read: () => ({ present: true, moved: false }) };
-}
-
 export async function letTimePassAfter(page, elapsedMs, act) {
-  await watchEachFrame(page, { createProbe: createIdleProbe, watchMs: elapsedMs, restFrames: 0, limitMs: elapsedMs }, act);
+  await act();
+  await page.waitForTimeout(elapsedMs);
 }
 
-function recordEveryFrame(probe) {
-  window.driveFrameRecord = probe.record;
+function recordEveryFrame(recorder) {
+  window.driveFrameRecord = recorder.record;
   const sample = (now) => {
-    if (!probe.read(now).ended) requestAnimationFrame(sample);
+    if (!recorder.readUntilEnded(now)) requestAnimationFrame(sample);
   };
   requestAnimationFrame(sample);
 }
 
-export async function recordFramesFromLoad(page, createProbe) {
-  await page.addInitScript({ content: `(${recordEveryFrame})((${createProbe})());` });
+export async function recordFramesFromLoad(page, createRecorder) {
+  await page.addInitScript({ content: `(${recordEveryFrame})((${createRecorder})());` });
+}
+
+export function frameRecord(page) {
+  return page.evaluateHandle(() => window.driveFrameRecord);
 }
 
 export function nextFrames(page) {
