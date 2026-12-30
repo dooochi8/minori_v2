@@ -624,6 +624,7 @@
 | 2026-12-30 | HIRANO-920 | helper-job-blocks-verdict | 使い回しを調べるジョブが落ちると、全部の試験が通っても CI result が失敗した（Opus のレビュー）。失敗を問わないように直した後も、実行全体は失敗になり、件数の下限の連鎖から外れた（thermos のレビュー）。各ステップの失敗をジョブの失敗にせず、全部のジョブを動かす形にし、試験を足した | 記録 |
 | 2026-12-30 | HIRANO-920 | untested-branch | 使い回しが成立した CI result をコマンドの入口から通す試験がなく、main の記録を残す所とログを消しても通った（Opus のレビュー）。入口から通し、書いた記録とログを確かめる試験を足した | ルール化 HIRANO-717 |
 | 2026-12-30 | HIRANO-920 | docs-contradicts-check | main で全部のジョブを回すという文と、判定を決めるファイルの列挙を、github-workflow・fuzz-release のスキルと docs/github.md で直し漏らした（Opus のレビュー）。4か所を実装に合わせ、判定のジョブが動かすスクリプトが docs/github.md と fuzz-release の検査に載っていることを試験にした。スキルの列挙は消し、検査の一覧を指す文にした | ルール化 HIRANO-920 |
+| 2026-12-30 | HIRANO-908 | copy-assumes-context | 知らない App の id を読み飛ばすようにしたら、その App だけが月の額で止まった園のホームに、作れる画像を「止めています」「作れません」と出した（Opus と thermos のレビュー） | ルール化待ち HIRANO-826 |
 
 ## 集計できていない範囲
 
