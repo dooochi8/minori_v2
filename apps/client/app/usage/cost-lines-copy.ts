@@ -25,6 +25,10 @@ export const STOP_LINE_BELOW_ONE_IMAGE_NOTE: CostNote = {
   title: "いまの額の設定では、画像を作れません。", body: "止める額が、画像1枚分の見積もりより低くなっています。画像を使うときは、止める額を上げてください。文章のAppは使えます。",
 };
 
+export function costStoppedNote(stoppedNames: string): string {
+  return `止める額に達すると、${stoppedNames}は翌月1日（日本時間）まで作れません。文章のAppは止まりませんが、利用額には含みます。`;
+}
+
 export type CostLinesFailure = CostLinesErrorCode | "OUTCOME_UNKNOWN";
 
 const TRY_LATER = "いまは額を変更できませんでした。しばらくしてからもう一度お試しください。";

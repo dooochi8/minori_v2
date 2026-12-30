@@ -1,11 +1,21 @@
-import { TEXT_CONTENT_MAX_BYTES, type TextFeatureId } from "@minori/contracts";
+import { TEXT_CONTENT_MAX_BYTES, encodeSearchedOutput, type TextFeatureId } from "@minori/contracts";
 import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAdapter, type ProviderResult } from "./provider.js";
 import { TEXT_FEATURES } from "./text-features.js";
+import type { TextFeature } from "./text-run.js";
 
-export async function executeTextFeature(options: {
-  readonly featureId: TextFeatureId; readonly runId: string; readonly body: unknown;
-  readonly provider: ProviderAdapter; readonly attemptNumber: 1 | 2; readonly signal?: AbortSignal;
-}): Promise<ProviderResult> {
+export interface TextExecution {
+  readonly runId: string;
+  readonly body: unknown;
+  readonly provider: ProviderAdapter;
+  readonly attemptNumber: 1 | 2;
+  readonly signal?: AbortSignal;
+}
+
+export function executeTextFeature({ featureId, ...execution }: TextExecution & { readonly featureId: TextFeatureId }): Promise<ProviderResult> {
+  return runTextFeature(TEXT_FEATURES[featureId], execution);
+}
+
+export async function runTextFeature(feature: TextFeature<unknown>, options: TextExecution): Promise<ProviderResult> {
   let observed: ProviderResult | undefined;
   let invoked = false;
   const provider: ProviderAdapter = {
@@ -17,14 +27,16 @@ export async function executeTextFeature(options: {
       return observed;
     },
   };
-  const result = await TEXT_FEATURES[options.featureId].execute({ runId: options.runId, body: options.body, provider });
+  const result = await feature.execute({ runId: options.runId, body: options.body, provider });
   const metadata = observed?.providerRequestId === undefined ? {} : { providerRequestId: observed.providerRequestId };
   switch (result.kind) {
-    case "completed":
+    case "completed": {
       if (observed?.kind !== "succeeded") return { kind: "acceptance_unknown", errorCode: "provider_result_invalid", ...metadata };
-      return new TextEncoder().encode(observed.output).byteLength <= TEXT_CONTENT_MAX_BYTES
-        ? { ...observed, delivery: "complete" }
+      const output = result.sources === undefined ? observed.output : encodeSearchedOutput({ output: observed.output, sources: result.sources });
+      return new TextEncoder().encode(output).byteLength <= TEXT_CONTENT_MAX_BYTES
+        ? { ...observed, output, delivery: "complete" }
         : { kind: "repairable_failure", reason: "constraint_violation", ...metadata };
+    }
     case "empty": return { kind: "repairable_failure", reason: "empty_output", ...metadata };
     case "refused": return { kind: "refused", refusalCode: result.code, ...metadata };
     case "acceptance_unknown": return { kind: "acceptance_unknown", errorCode: result.code, ...metadata };

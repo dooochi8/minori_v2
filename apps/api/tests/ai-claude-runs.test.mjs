@@ -14,8 +14,8 @@ const FEATURE_IDS = Object.keys(TEXT_FEATURES);
 const MAIL_MAX_COST_JPY_MICROS = 31_426_650;
 const GEKI_MAX_COST_JPY_MICROS = 43_253_850;
 const METERED_COST_JPY_MICROS = 1_410_000;
-const MAX_ESTIMATE = "anthropic-standard-2026-12-28-max-estimate";
-const METERED = "anthropic-standard-2026-12-28";
+const MAX_ESTIMATE = "anthropic-standard-2026-12-30-max-estimate";
+const METERED = "anthropic-standard-2026-12-30";
 
 const claudeConfig = (overrides = {}) => featureConfig({
   providerId: "claude", modelId: MODEL, reservedProviderCostJpyMicros: 50_000_000, providerCostJpyMicrosLimit: 50_000_000_000, userCreditLimit: 1_000, ...overrides,

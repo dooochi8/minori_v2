@@ -14,6 +14,7 @@
 | 下書きの未保存の判定 | なし（状態は `TextEditorState` の3つ） | `tests/text-editor-unsaved-property.test.mjs` | 図はない。編集・自動保存・保存の失敗・再読込をランダムに並べ、未保存の判定が「画面の本文とサーバーの本文が違う」と毎回一致することを検査する。権限を失う失敗（401・403・404）はエディタが下書きを破棄し、離脱の扱いを画面ごとに決めるので入れない |
 | 招待 | [invitation.md](state-charts/invitation.md) | `apps/api/tests/invitation-property.test.mjs` | 状態と `InvitationStatus` が一致。ローカルD1上の招待APIで観測した遷移がすべて図の辺で、図の全辺を観測する。同時に届いた受け入れ・再送・取消を、D1 の呼び出しごとに fast-check の `scheduler` が選んだ順で1つずつ進め、二重参加・古いリンクの受け入れ・取消と参加の両立が起きないことも検査する |
 | 期限切れの本文の削除 | なし | `apps/api/tests/expired-bodies-property.test.mjs` | 図はない。2つの園の保持期間の変更（短縮・延長・予約だけ・発効済み）と、本文の古さ（期限の1ミリ秒前後を含む）と Run の状態をランダムに重ね、定時処理のあとに残る本文が、期限の前の本文と処理中の入力だけになることを検査する。期限の書き換えが終わる前に消し始めた場合も同じ結果になることを見る |
+| 検索の出典 | [hirano642-web-search.md](../verification/hirano642-web-search.md) | `tests/web-search.test.mjs` | 図とは照合しない。URL の組をランダムに作り、読めた下書きの出典が必ず保存した一覧にあることを確かめる |
 
 いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる（同時実行のプロパティを含む）。期限切れの本文の削除も同じ D1 で約15秒。ほかは1秒未満。
 
