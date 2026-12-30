@@ -1,6 +1,5 @@
 import { ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_MESSAGE } from "@minori/contracts";
 import { useRef, useState } from "react";
-import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
@@ -9,6 +8,7 @@ import type { GardenGenerationStop } from "../garden-model.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { apiFetch } from "../platform/api-fetch.js";
+import { usePageParams } from "../platform/use-page-params.js";
 import { imageAvailability, imageDetailFailure, imageGenerationAction, imageGenerationSignal, imageRunGenerating, isTerminalImageRun, submitImageRun,
   type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission, type RefusedGardenStop } from "./model";
 
@@ -53,7 +53,7 @@ export function useImageGeneration(options: {
   readonly onGardenStopped: () => void;
   readonly onUnauthorized?: () => void;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = usePageParams();
   const runId = params.get("runId");
   const matchesRunGarden = params.get("organizationId") === options.organizationId;
   const scope = JSON.stringify([options.featureId, options.organizationId, options.userId]);
@@ -102,7 +102,8 @@ export function useImageGeneration(options: {
   }
   const action = imageGenerationAction(state, runId);
   const stateRef = useLatest(state);
-  const generating = imageRunGenerating(state);
+  const submittedHere = submitted.kind === "submitting" || submitted.kind === "loading";
+  const generating = submittedHere || imageRunGenerating(state);
   const busy = generating || state.kind === "loading";
   const runSucceededHere = useGenerationDone(imageGenerationSignal(state), acceptedHere(accepted, scope, runId, matchesRunGarden));
 
@@ -120,7 +121,7 @@ export function useImageGeneration(options: {
     if (controller.signal.aborted) return;
     if (result.kind === "accepted") {
       setAccepted({ scope, runId: result.runId });
-      setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", result.runId); next.set("organizationId", options.organizationId); return next; }, { replace: true });
+      setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", result.runId); next.set("organizationId", options.organizationId); return next; }, { scroll: "keep", replace: true });
       setSubmission({ scope, state: { kind: "loading", runId: result.runId } });
     } else if (result.kind === "unknown") setSubmission({ scope, state: { kind: "unknown", runId: null } });
     else {
@@ -131,7 +132,7 @@ export function useImageGeneration(options: {
     }
   }
 
-  return { runId, availability, state, busy, generating, runSucceededHere, action,
+  return { runId, availability, state, busy, generating, submittedHere, runSucceededHere, action,
     submit: (input: ImageGenerationInput) => send(input, false),
     regenerate: (input: ImageGenerationInput) => send(input, true),
     refresh: () => { if (runId && !(submitted.kind === "unknown" && submitted.runId === null)) { setSubmission({ scope, state: { kind: "idle" } }); detail.refresh(); } },

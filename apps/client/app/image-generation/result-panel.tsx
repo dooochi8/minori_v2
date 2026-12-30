@@ -10,14 +10,14 @@ import type { ImageFeatureId } from "./model";
 
 export function ImageGenerationResultPanel({ featureId, generation }: {
   readonly featureId: ImageFeatureId;
-  readonly generation: Pick<ReturnType<typeof useImageGeneration>, "state" | "busy" | "generating" | "runSucceededHere" | "runId" | "refresh">;
+  readonly generation: Pick<ReturnType<typeof useImageGeneration>, "state" | "busy" | "generating" | "submittedHere" | "runSucceededHere" | "runId" | "refresh">;
 }) {
   const copy = imageResultCopy[featureId];
   const { state } = generation;
   return (
     <div className="compose-layout__result image-generation-panel" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
       {generation.generating ? <>
-        <GenerationProgress making="image" />
+        <GenerationProgress making="image" revealed={generation.submittedHere} />
         <ImageGenerationPlaceholder />
       </> : null}
       {state.kind === "submitting" ? <AiResultMessage title={copy.submittingTitle}>送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}

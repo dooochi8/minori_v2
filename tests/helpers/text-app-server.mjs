@@ -15,7 +15,7 @@ export function textAppServer(featureId, generated, { available = true } = {}) {
   const server = { requests, drafts, acceptRun: null, intercept: null, runs: 0, runOverrides: {} };
   const accept = (parentRunId) => {
     server.runs += 1;
-    return json({ run_id: `run-${server.runs}`, parent_run_id: parentRunId }, 202);
+    return json({ run_id: `run-${server.runs}`, parent_run_id: parentRunId, status: "queued" }, 202);
   };
   server.respond = async (url, init) => {
     const { pathname } = new URL(url, "http://screen.invalid");
