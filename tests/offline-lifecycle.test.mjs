@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { IDBFactory } from "fake-indexeddb";
-import fc from "fast-check";
 
-import {
-  createIndexedDbOfflineDraftStore,
-  createOfflineDraft,
-  OFFLINE_DRAFT_TTL_MS,
-} from "../packages/features/dist/offline/index.js";
+import { createIndexedDbOfflineDraftStore } from "../packages/features/dist/offline/index.js";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
   cleanupSucceeded,
@@ -20,44 +14,7 @@ import {
 } from "../apps/client/dist/types/app/offline-lifecycle.js";
 import { createSignedInMarker, SIGNED_IN_MARKER_KEY } from "../apps/client/dist/types/app/signed-in-marker.js";
 import { gardenSelection, GARDEN_SELECTION_KEY } from "../apps/client/dist/types/app/garden-selection.js";
-import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
-
-const formContract = Object.freeze({ allowedFields: Object.freeze(["topic"]) });
-
-function draft(userId, draftId) {
-  return createOfflineDraft(
-    {
-      draftId,
-      userId,
-      organizationId: "org-1",
-      text: `${userId}の下書き`,
-      formValues: { topic: ["保護者向け"] },
-      submission: {
-        featureId: "letter",
-        clientOperationId: `${draftId}-operation`,
-        idempotencyKey: `${draftId}-idempotency`,
-      },
-    },
-    { nowMs: 1_000, ttlMs: OFFLINE_DRAFT_TTL_MS },
-    formContract,
-  );
-}
-
-async function save(store, candidate) {
-  await store.save(candidate, {
-    nowMs: 1_000,
-    formContract,
-    expectedUpdatedAtMs: null,
-    writeGuard: await store.captureWriteGuard(candidate.userId),
-  });
-}
-
-function list(store, userId) {
-  return store.list(
-    { userId, organizationId: "org-1" },
-    { nowMs: 2_000, featureId: "letter", formContract },
-  );
-}
+import { draft, formContract, list, memoryStorage, NOTHING_LEFT, save, withDevice, withSignedInDevice } from "./helpers/signed-in-device.mjs";
 
 test("再読込後のuser.id切替で旧ユーザーの下書きだけを消去する", async () => {
   const indexedDB = new IDBFactory();
@@ -446,23 +403,11 @@ test("garden hookなしの確定logoutでも同本人の園候補を消去する
   }
 });
 
-async function gardenLifecycleTest(name, action, removeFails = false) {
-  const previousWindow = globalThis.window;
-  gardenSelection.clear(null);
-  const values = new Map();
-  globalThis.window = { sessionStorage: {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-    removeItem: (key) => { if (removeFails) throw new Error("denied"); values.delete(key); },
-  } };
-  const indexedDB = new IDBFactory();
-  const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
-  const other = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
-  try { await action({ store, other, lifecycle: createOfflineDraftLifecycle({ store }), values }); }
-  finally {
-    gardenSelection.clear(null); store.close(); other.close();
-    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
-  }
+function gardenLifecycleTest(name, action, removeFails = false) {
+  return withDevice(name, async ({ store, otherTab, session }) => {
+    if (removeFails) session.storage.removeItem = () => { throw new Error("denied"); };
+    await action({ store, other: otherTab, lifecycle: createOfflineDraftLifecycle({ store }), values: session.values });
+  });
 }
 
 test("初期captureは候補を残し、本人不明の確定401 cleanupは除去する", () => gardenLifecycleTest("garden-initial-401", async ({lifecycle,values}) => {
@@ -512,12 +457,8 @@ test("候補remove拒否はSession cleanup結果を変えず同document再login�
 
 test("ログインが確かまると端末にログイン中の印が付き、ログアウトとSession切れで消え、古いtabの操作では変わらない", async () => {
   const previousWindow = globalThis.window;
-  const values = new Map();
-  globalThis.window = { localStorage: {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-    removeItem: (key) => values.delete(key),
-  } };
+  const { values, storage } = memoryStorage();
+  globalThis.window = { localStorage: storage };
   const store = createIndexedDbOfflineDraftStore({ indexedDB: new IDBFactory(), databaseName: "signed-in-marker" });
   const marker = createSignedInMarker(() => window.localStorage);
   try {
@@ -541,158 +482,127 @@ test("ログインが確かまると端末にログイン中の印が付き、�
   }
 });
 
-function deviceStorage() {
-  const values = new Map();
-  return { values, storage: {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-    removeItem: (key) => values.delete(key),
-  } };
+test("期限切れの後片付けの途中でログアウトの後片付けが始まっても、下書き・ログイン中の印・園の選択を残さない", () =>
+  withSignedInDevice("cleanup-overlap", async ({ lifecycle, ticket, clearing, onDevice }) => {
+    assert.deepEqual(await onDevice(), { activeUserId: "user-a", drafts: 1, marker: true, gardenOf: "user-a" });
+    const expired = lifecycle.clearForLogout("user-a", ticket);
+    await clearing;
+    const signedOut = lifecycle.clearForLogout("user-a", ticket);
+    assert.deepEqual(await expired, { ok: true, userId: "user-a" });
+    assert.deepEqual(await signedOut, { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), NOTHING_LEFT);
+  }));
+
+test("後片付けの途中で始まった同じ利用者の復元が古い札で断られても、印と園の選択を残さない", () =>
+  withSignedInDevice("cleanup-then-stale-activate", async ({ lifecycle, ticket, clearing, onDevice }) => {
+    const cleanup = lifecycle.clearForLogout("user-a", ticket);
+    await clearing;
+    const restored = lifecycle.activate("user-a", ticket);
+    assert.equal((await cleanup).ok, true);
+    assert.deepEqual(await restored, { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), NOTHING_LEFT);
+  }));
+
+for (const userId of ["user-a", "user-b"]) {
+  test(`後片付けが始まる前に、後片付けの前の札で${userId}の復元が呼ばれても、後片付けを飛ばさない`, () =>
+    withSignedInDevice("cleanup-overtaken", async ({ lifecycle, ticket, onDevice }) => {
+      const cleanup = lifecycle.clearForLogout("user-a", ticket);
+      const restored = lifecycle.activate(userId, ticket);
+      assert.deepEqual(await cleanup, { ok: true, userId: "user-a" });
+      assert.deepEqual(await restored, { ok: false, code: "stale_ticket" });
+      assert.deepEqual(await onDevice(), NOTHING_LEFT);
+    }));
 }
 
-function withSignedInDevice(name, action) {
-  return async () => {
-    const previousWindow = globalThis.window;
-    const local = deviceStorage();
-    const session = deviceStorage();
-    globalThis.window = { localStorage: local.storage, sessionStorage: session.storage };
-    gardenSelection.clear(null);
-    const indexedDB = new IDBFactory();
-    const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
-    const otherTab = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
-    const clearing = Promise.withResolvers();
-    let switching = Promise.withResolvers();
-    const hooks = { afterClear: async () => {} };
+test("別のタブが先にログアウトを済ませていたら、このタブの後片付けも園の選択と印を消す", () =>
+  withSignedInDevice("cleanup-after-other-tab", async ({ lifecycle, ticket, otherTab, onDevice }) => {
+    await otherTab.clearForLogout("user-a", ticket);
+    assert.deepEqual(await lifecycle.clearForLogout("user-a", ticket), { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), NOTHING_LEFT);
+  }));
+
+test("別のタブが先にログアウトを済ませていたら、このタブの復元が断られたときも園の選択と印を消す", () =>
+  withSignedInDevice("activate-after-other-tab", async ({ lifecycle, ticket, otherTab, onDevice }) => {
+    await otherTab.clearForLogout("user-a", ticket);
+    assert.deepEqual(await lifecycle.activate("user-a", ticket), { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), NOTHING_LEFT);
+  }));
+
+test("本人不明の後片付けは、札が古くても、いま誰もログインしていなければ印と園の選択を消す", () =>
+  withDevice("cleanup-unknown-user", async ({ store, otherTab, local, session }) => {
+    const lifecycle = createOfflineDraftLifecycle({ store });
+    const { ticket } = await lifecycle.captureTicket();
+    await lifecycle.activate("user-a");
+    gardenSelection.write("user-a", "garden-a");
+    await otherTab.clearForLogout("user-a");
+    assert.equal((await lifecycle.clearForLogout(undefined, ticket)).ok, true);
+    assert.deepEqual([...local.values, ...session.values], []);
+  }));
+
+test("後片付けの途中で別の利用者がログインしたら、その利用者の印を残す", () =>
+  withSignedInDevice("cleanup-then-login", async ({ lifecycle, ticket, clearing, onDevice }) => {
+    const cleanup = lifecycle.clearForLogout("user-a", ticket);
+    await clearing;
+    const login = lifecycle.activate("user-b");
+    assert.equal((await cleanup).ok, true);
+    assert.deepEqual(await login, { ok: true, userId: "user-b" });
+    gardenSelection.write("user-b", "garden-b");
+    assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: "user-b" });
+  }));
+
+test("別の利用者のログインの途中で前の利用者の後片付けが始まっても、ログインした利用者の印を残し、前の利用者の園の選択を消す", () =>
+  withSignedInDevice("login-then-cleanup", async ({ lifecycle, ticket, switching, onDevice }) => {
+    const login = lifecycle.activate("user-b", ticket);
+    await switching;
+    const cleanup = lifecycle.clearForLogout("user-a", ticket);
+    assert.deepEqual(await login, { ok: true, userId: "user-b" });
+    assert.deepEqual(await cleanup, { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
+  }));
+
+test("次の利用者のログインの途中で、前の利用者の後片付けがもう一度始まっても、次の利用者の印を付ける", () =>
+  withSignedInDevice("logout-login-late-cleanup", async ({ lifecycle, ticket, switching, onDevice }) => {
+    assert.equal((await lifecycle.clearForLogout("user-a", ticket)).ok, true);
+    assert.deepEqual(await onDevice(), NOTHING_LEFT);
+    const login = lifecycle.activate("user-b");
+    await switching;
+    const late = lifecycle.clearForLogout("user-a", ticket);
+    assert.deepEqual(await login, { ok: true, userId: "user-b" });
+    assert.deepEqual(await late, { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
+  }));
+
+test("後片付けを確定した直後に別のタブで別の利用者がログインしたら、その利用者の印を残す", () =>
+  withSignedInDevice("cleanup-then-other-tab-login", async ({ store, ticket, otherTab, rememberSignedIn, onDevice }) => {
     const lifecycle = createOfflineDraftLifecycle({ store: {
       ...store,
-      async clearForLogout(userId, ticket) {
-        clearing.resolve();
-        await store.clearForLogout(userId, ticket);
-        await hooks.afterClear();
-      },
-      switchActiveUser(userId, ticket) {
-        switching.resolve();
-        return store.switchActiveUser(userId, ticket);
+      async clearForLogout(userId, clearTicket) {
+        await store.clearForLogout(userId, clearTicket);
+        await otherTab.switchActiveUser("user-b");
+        rememberSignedIn();
       },
     } });
-    try {
-      await lifecycle.activate("user-a");
-      gardenSelection.write("user-a", "garden-a");
-      await save(store, draft("user-a", "user-a-draft"));
-      const { ticket } = await lifecycle.captureTicket();
-      switching = Promise.withResolvers();
-      await action({
-        lifecycle, ticket, hooks, otherTab, clearing: clearing.promise, switching: switching.promise,
-        marker: createSignedInMarker(() => local.storage),
-        onDevice: async () => ({
-          activeUserId: await store.getActiveUserId(),
-          drafts: (await list(store, "user-a")).length,
-          marker: local.values.has(SIGNED_IN_MARKER_KEY),
-          gardenOf: JSON.parse(session.values.get(GARDEN_SELECTION_KEY) ?? "null")?.userId ?? null,
-        }),
-      });
-    } finally {
-      gardenSelection.clear(null);
-      store.close();
-      otherTab.close();
-      if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
-    }
-  };
-}
+    assert.equal((await lifecycle.clearForLogout("user-a", ticket)).ok, true);
+    assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
+  }));
 
-const NOTHING_LEFT = { activeUserId: null, drafts: 0, marker: false, gardenOf: null };
+test("別の利用者のログインが先に確定していたら、遅れた後片付けはその利用者の印を残し、自分の園の選択だけを消す", () =>
+  withSignedInDevice("late-cleanup-after-login", async ({ lifecycle, ticket, otherTab, rememberSignedIn, onDevice }) => {
+    await otherTab.switchActiveUser("user-b", ticket);
+    rememberSignedIn();
+    assert.deepEqual(await lifecycle.clearForLogout("user-a", ticket), { ok: false, code: "stale_ticket" });
+    assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
+  }));
 
-test("期限切れの後片付けの途中でログアウトの後片付けが始まっても、下書き・ログイン中の印・園の選択を残さない", withSignedInDevice("cleanup-overlap", async ({ lifecycle, ticket, clearing, onDevice }) => {
-  assert.deepEqual(await onDevice(), { activeUserId: "user-a", drafts: 1, marker: true, gardenOf: "user-a" });
-  const expired = lifecycle.clearForLogout("user-a", ticket);
-  await clearing;
-  const signedOut = lifecycle.clearForLogout("user-a", ticket);
-  assert.deepEqual(await expired, { ok: true, userId: "user-a" });
-  assert.deepEqual(await signedOut, { ok: false, code: "stale_ticket" });
-  assert.deepEqual(await onDevice(), NOTHING_LEFT);
-}));
-
-test("後片付けの途中で始まった同じ利用者の復元が古い札で断られても、印と園の選択を残さない", withSignedInDevice("cleanup-then-stale-activate", async ({ lifecycle, ticket, clearing, onDevice }) => {
-  const cleanup = lifecycle.clearForLogout("user-a", ticket);
-  await clearing;
-  const restored = lifecycle.activate("user-a", ticket);
-  assert.equal((await cleanup).ok, true);
-  assert.deepEqual(await restored, { ok: false, code: "stale_ticket" });
-  assert.deepEqual(await onDevice(), NOTHING_LEFT);
-}));
-
-test("別のタブが先にログアウトを済ませていたら、このタブの後片付けも園の選択と印を消す", withSignedInDevice("cleanup-after-other-tab", async ({ lifecycle, ticket, otherTab, onDevice }) => {
-  await otherTab.clearForLogout("user-a", ticket);
-  assert.deepEqual(await lifecycle.clearForLogout("user-a", ticket), { ok: false, code: "stale_ticket" });
-  assert.deepEqual(await onDevice(), NOTHING_LEFT);
-}));
-
-test("後片付けの途中で別の利用者がログインしたら、その利用者の印を残す", withSignedInDevice("cleanup-then-login", async ({ lifecycle, ticket, clearing, onDevice }) => {
-  const cleanup = lifecycle.clearForLogout("user-a", ticket);
-  await clearing;
-  const login = lifecycle.activate("user-b");
-  assert.equal((await cleanup).ok, true);
-  assert.deepEqual(await login, { ok: true, userId: "user-b" });
-  gardenSelection.write("user-b", "garden-b");
-  assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: "user-b" });
-}));
-
-test("別の利用者のログインの途中で前の利用者の後片付けが始まっても、ログインした利用者の印を残し、前の利用者の園の選択を消す", withSignedInDevice("login-then-cleanup", async ({ lifecycle, ticket, switching, onDevice }) => {
-  const login = lifecycle.activate("user-b", ticket);
-  await switching;
-  const cleanup = lifecycle.clearForLogout("user-a", ticket);
-  assert.deepEqual(await login, { ok: true, userId: "user-b" });
-  assert.deepEqual(await cleanup, { ok: false, code: "stale_ticket" });
-  assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
-}));
-
-test("次の利用者のログインの途中で、前の利用者の後片付けがもう一度始まっても、次の利用者の印を付ける", withSignedInDevice("logout-login-late-cleanup", async ({ lifecycle, ticket, switching, onDevice }) => {
-  assert.equal((await lifecycle.clearForLogout("user-a", ticket)).ok, true);
-  assert.deepEqual(await onDevice(), NOTHING_LEFT);
-  const login = lifecycle.activate("user-b");
-  await switching;
-  const late = lifecycle.clearForLogout("user-a", ticket);
-  assert.deepEqual(await login, { ok: true, userId: "user-b" });
-  assert.deepEqual(await late, { ok: false, code: "stale_ticket" });
-  assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
-}));
-
-test("後片付けを確定した直後に別のタブで別の利用者がログインしたら、その利用者の印を残す", withSignedInDevice("cleanup-then-other-tab-login", async ({ lifecycle, ticket, hooks, otherTab, marker, onDevice }) => {
-  hooks.afterClear = async () => {
-    await otherTab.switchActiveUser("user-b");
-    marker.remember();
-  };
-  assert.equal((await lifecycle.clearForLogout("user-a", ticket)).ok, true);
-  assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
-}));
-
-test("別の利用者のログインが先に確定していたら、遅れた後片付けはその利用者の印を残し、自分の園の選択だけを消す", withSignedInDevice("late-cleanup-after-login", async ({ lifecycle, ticket, otherTab, marker, onDevice }) => {
-  await otherTab.switchActiveUser("user-b", ticket);
-  marker.remember();
-  assert.deepEqual(await lifecycle.clearForLogout("user-a", ticket), { ok: false, code: "stale_ticket" });
-  assert.deepEqual(await onDevice(), { activeUserId: "user-b", drafts: 0, marker: true, gardenOf: null });
-}));
-
-const lifecycleStep = fc.record({
-  kind: fc.constantFrom("clear", "activate"),
-  userId: fc.constantFrom("user-a", "user-b"),
-  ticket: fc.constantFrom("at_start", "just_before", "none"),
-  turnsBefore: fc.integer({ min: 0, max: 12 }),
-});
-
-test("後片付けとログインがどの順で重なっても、印は端末の利用者の有無と一致し、いない利用者の園の選択を残さない", async () => {
-  await fc.assert(fc.asyncProperty(fc.array(lifecycleStep, { minLength: 1, maxLength: 5 }), (steps) =>
-    withSignedInDevice("cleanup-any-order", async ({ lifecycle, ticket: atStart, onDevice }) => {
-      const results = [];
-      for (const { kind, userId, ticket: source, turnsBefore } of steps) {
-        for (let turn = 0; turn < turnsBefore; turn += 1) await nextTurn();
-        const ticket = source === "at_start" ? atStart : source === "just_before" ? (await lifecycle.captureTicket()).ticket : undefined;
-        results.push(kind === "clear" ? lifecycle.clearForLogout(userId, ticket) : lifecycle.activate(userId, ticket));
-      }
-      await Promise.all(results);
-      const left = await onDevice();
-      assert.equal(left.marker, left.activeUserId !== null);
-      if (left.gardenOf !== null) assert.equal(left.gardenOf, left.activeUserId);
-      if (left.activeUserId !== "user-a") assert.equal(left.drafts, 0);
-    })()), fuzzOptions({ numRuns: 300 }));
-});
+test("後片付けの間に同じ利用者の札が何度も進んだら、消し切れていないことを伝える", () =>
+  withSignedInDevice("cleanup-keeps-losing", async ({ store, ticket, otherTab, onDevice }) => {
+    const lifecycle = createOfflineDraftLifecycle({ store: {
+      ...store,
+      async clearForLogout(userId, clearTicket) {
+        await otherTab.switchActiveUser("user-a");
+        return store.clearForLogout(userId, clearTicket);
+      },
+    } });
+    assert.deepEqual(await lifecycle.clearForLogout("user-a", ticket), { ok: false, code: "stale_ticket", sameUser: true });
+    assert.deepEqual(await onDevice(), { activeUserId: "user-a", drafts: 1, marker: true, gardenOf: "user-a" });
+  }));

@@ -54,6 +54,8 @@ export type OfflineDraftLifecycleResult =
       readonly sameUser?: boolean;
     };
 
+type ClearAttempt = "cleared" | "still_active" | "departed";
+
 export const OFFLINE_CLEANUP_ERROR_MESSAGE =
   "端末の下書きを安全に消去できませんでした。保存領域を確認して、もう一度お試しください。";
 
@@ -200,29 +202,22 @@ export function createOfflineDraftLifecycle(
     if (activeUserId === null) signedInMarker.forget();
   }
 
+  async function readTicket(
+    ticketInput?: OfflineDraftLifecycleTicket,
+  ): Promise<OfflineDraftLifecycleTicket> {
+    return requireTicket(ticketInput ?? await getStore().getActiveUserTicket());
+  }
+
   async function captureTicket(): Promise<OfflineDraftLifecycleTicketResult> {
     return enqueue(async () => {
       try {
-        const ticket = requireTicket(await getStore().getActiveUserTicket());
+        const ticket = await readTicket();
         activeUserId = ticket.userId;
         return { ok: true, ticket } as const;
       } catch (error) {
         return { ok: false, code: errorCode(error) } as const;
       }
     }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
-  }
-
-  async function resolveTicket(
-    ticketInput: OfflineDraftLifecycleTicket | undefined,
-  ): Promise<OfflineDraftLifecycleTicketResult> {
-    if (ticketInput !== undefined) {
-      try {
-        return { ok: true, ticket: requireTicket(ticketInput) };
-      } catch (error) {
-        return { ok: false, code: errorCode(error) };
-      }
-    }
-    return captureTicket();
   }
 
   async function activate(
@@ -237,38 +232,37 @@ export function createOfflineDraftLifecycle(
     }
 
     const operationId = ++mutationSequence;
-    const ticketResult = await resolveTicket(ticketInput);
-    if (!ticketResult.ok) return ticketResult;
-
     return enqueue(async () => {
-      if (operationId !== mutationSequence) return staleResult();
       try {
-        await getStore().switchActiveUser(userId, ticketResult.ticket);
+        const ticket = await readTicket(ticketInput);
+        if (operationId !== mutationSequence) return staleResult();
+        await getStore().switchActiveUser(userId, ticket);
         activeUserId = userId;
         gardenSelection.activate(userId);
         signedInMarker.remember();
         return { ok: true, userId } as const;
       } catch (error) {
         await syncCachedActiveUserId();
-        return { ok: false, code: errorCode(error) } as const;
+        const code = errorCode(error);
+        if (code === "stale_ticket" && activeUserId !== userId) await settleDepartedUser(userId);
+        return { ok: false, code } as const;
       }
     }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
   }
 
-  async function finishSameUserLogout(userId: string): Promise<OfflineDraftLifecycleResult | null> {
-    const current = requireTicket(await getStore().getActiveUserTicket());
-    if (current.userId !== userId) return null;
+  async function attemptClear(
+    userId: string | null,
+    ticket: OfflineDraftLifecycleTicket,
+  ): Promise<ClearAttempt> {
     try {
-      await getStore().clearForLogout(userId, current);
+      await getStore().clearForLogout(userId, ticket);
+      activeUserId = ticket.userId === userId ? null : ticket.userId;
+      return "cleared";
     } catch (error) {
       if (errorCode(error) !== "stale_ticket") throw error;
-      const latest = requireTicket(await getStore().getActiveUserTicket());
-      if (latest.userId !== userId) return null;
-      return { ok: false, code: "stale_ticket", sameUser: true };
     }
-    activeUserId = null;
-    await settleDepartedUser(userId);
-    return { ok: true, userId };
+    activeUserId = (await readTicket()).userId;
+    return activeUserId === userId ? "still_active" : "departed";
   }
 
   async function clearForLogout(
@@ -282,33 +276,17 @@ export function createOfflineDraftLifecycle(
       return { ok: false, code: errorCode(error) };
     }
 
-    const operationId = ++mutationSequence;
-    const ticketResult = await resolveTicket(ticketInput);
-    if (!ticketResult.ok) return ticketResult;
-    const userId = requestedUserId ?? ticketResult.ticket.userId;
-
+    mutationSequence += 1;
     return enqueue(async () => {
-      if (operationId !== mutationSequence) return staleResult();
       try {
-        await getStore().clearForLogout(userId, ticketResult.ticket);
-        activeUserId =
-          userId !== null && ticketResult.ticket.userId === userId
-            ? null
-            : ticketResult.ticket.userId;
-        await settleDepartedUser(userId);
-        return { ok: true, userId } as const;
+        const ticket = await readTicket(ticketInput);
+        const userId = requestedUserId ?? ticket.userId;
+        let attempt = await attemptClear(userId, ticket);
+        if (attempt === "still_active") attempt = await attemptClear(userId, await readTicket());
+        if (attempt === "still_active") return { ok: false, code: "stale_ticket", sameUser: true } as const;
+        if (attempt === "cleared" || userId !== null) await settleDepartedUser(userId);
+        return attempt === "cleared" ? { ok: true, userId } as const : staleResult();
       } catch (error) {
-        if (errorCode(error) === "stale_ticket" && typeof userId === "string") {
-          try {
-            const recovered = await finishSameUserLogout(userId);
-            if (recovered !== null) return recovered;
-            await settleDepartedUser(userId);
-            return staleResult();
-          } catch (retryError) {
-            await syncCachedActiveUserId();
-            return { ok: false, code: errorCode(retryError) } as const;
-          }
-        }
         await syncCachedActiveUserId();
         return { ok: false, code: errorCode(error) } as const;
       }
