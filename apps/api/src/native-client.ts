@@ -38,7 +38,7 @@ export function isTrustedRequestSource(request: Request, developmentOrigin?: str
 export function issuedBearerSession(signedToken: string | null): string | null {
   if (signedToken === null) return null;
   try {
-    const session = decodeURIComponent(signedToken).split(".", 1)[0] ?? "";
+    const session = decodeURIComponent(signedToken).replace(/\..*$/su, "");
     return session.length > 0 ? session : null;
   } catch {
     return null;

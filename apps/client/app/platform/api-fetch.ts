@@ -164,26 +164,28 @@ export function createApiFetch(environment: ApiFetchEnvironment): ApiFetch {
   };
 }
 
-let nativeHttp: Promise<NativeHttpPlugin> | undefined;
+type CapacitorCore = Pick<typeof import("@capacitor/core"), "Capacitor" | "registerPlugin">;
 
-function loadNativeHttp(): Promise<NativeHttpPlugin> {
-  nativeHttp ??= registerNativeHttp().catch((error: unknown) => {
-    nativeHttp = undefined;
-    throw error;
-  });
-  return nativeHttp;
-}
-
-async function registerNativeHttp(): Promise<NativeHttpPlugin> {
-  const { Capacitor, registerPlugin } = await import("@capacitor/core");
-  if (!Capacitor.isPluginAvailable(NATIVE_BRIDGE_PLUGIN)) throw new NativeBridgeError("plugin_unavailable");
-  const plugin = registerPlugin<NativeHttpPlugin>(NATIVE_BRIDGE_PLUGIN);
-  return { request: (options) => plugin.request(options), cancel: (options) => plugin.cancel(options) };
+export function createNativeHttpLoader(loadCore: () => Promise<CapacitorCore>): () => Promise<NativeHttpPlugin> {
+  let nativeHttp: Promise<NativeHttpPlugin> | undefined;
+  const register = async (): Promise<NativeHttpPlugin> => {
+    const { Capacitor, registerPlugin } = await loadCore();
+    if (!Capacitor.isPluginAvailable(NATIVE_BRIDGE_PLUGIN)) throw new NativeBridgeError("plugin_unavailable");
+    const plugin = registerPlugin<NativeHttpPlugin>(NATIVE_BRIDGE_PLUGIN);
+    return { request: (options) => plugin.request(options), cancel: (options) => plugin.cancel(options) };
+  };
+  return () => {
+    nativeHttp ??= register().catch((error: unknown) => {
+      nativeHttp = undefined;
+      throw error;
+    });
+    return nativeHttp;
+  };
 }
 
 export const apiFetch: ApiFetch = createApiFetch({
   location: globalThis.location,
   webFetch: (input, init) => fetch(input, init),
-  loadNativeHttp,
+  loadNativeHttp: createNativeHttpLoader(() => import("@capacitor/core")),
   createRequestId: () => crypto.randomUUID(),
 });

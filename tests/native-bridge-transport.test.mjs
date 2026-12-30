@@ -220,3 +220,82 @@ test("the iOS app wires the generated table, the plugin and the API origin setti
   const podspec = await read("apps/ios/native-bridge/MinoriNativeBridge.podspec");
   assert.match(podspec, /s\.ios\.deployment_target = '15\.0'/u);
 });
+
+test("the iOS page refuses URLs with credentials, replies with a bad status, and aborts during plugin loading", async () => {
+  const { calls, plugin } = fakePlugin();
+  const { apiFetch } = nativeFetch(plugin, calls);
+  await rejectsWith(apiFetch("capacitor://user@localhost/api/auth/get-session"), "operation_not_allowed");
+  await rejectsWith(apiFetch("capacitor://:secret@localhost/api/auth/get-session"), "operation_not_allowed");
+  for (const reply of [{ status: "200", body: "{}" }, { status: 199, body: "{}" }]) {
+    const replying = fakePlugin(reply);
+    await rejectsWith(nativeFetch(replying.plugin, replying.calls).apiFetch("/api/auth/get-session"), "response_invalid");
+  }
+  const controller = new AbortController();
+  const loading = nativeFetch(plugin, calls, { loadNativeHttp: async () => { controller.abort(); return plugin; } });
+  await assert.rejects(loading.apiFetch("/api/auth/get-session", { signal: controller.signal }), (error) => error instanceof DOMException && error.name === "AbortError");
+  assert.equal(calls.request.length, 0);
+  assert.equal(matchNativeBridgeOperation("GET", "api/auth/get-session", new URLSearchParams()), null);
+  assert.equal(match("GET", "/api/v1/ai-runs/%E0%A4%A"), null);
+});
+
+test("an abort still settles when the native cancel fails", async () => {
+  let release;
+  const pending = fakePlugin(() => new Promise((resolve) => { release = resolve; }));
+  pending.plugin.cancel = async () => { throw new Error("cancel failed"); };
+  const controller = new AbortController();
+  const request = nativeFetch(pending.plugin, pending.calls).apiFetch("/api/auth/get-session", { signal: controller.signal });
+  await new Promise((resolve) => queueMicrotask(resolve));
+  controller.abort();
+  await assert.rejects(request, (error) => error instanceof DOMException && error.name === "AbortError");
+  release({ status: 200, body: "{}" });
+});
+
+test("the plugin loader registers once, refuses a missing plugin, and retries after a failure", async () => {
+  const { createNativeHttpLoader } = await import("../apps/client/dist/types/app/platform/api-fetch.js");
+  const forwarded = [];
+  let available = false;
+  let loads = 0;
+  const core = {
+    Capacitor: { isPluginAvailable: (name) => name === contracts.NATIVE_BRIDGE_PLUGIN && available },
+    registerPlugin: (name) => ({
+      request: async (options) => { forwarded.push(["request", name, options]); return { status: 200, body: "{}" }; },
+      cancel: async (options) => { forwarded.push(["cancel", name, options]); },
+    }),
+  };
+  const load = createNativeHttpLoader(async () => { loads += 1; return core; });
+  await rejectsWith(load(), "plugin_unavailable");
+  available = true;
+  const plugin = await load();
+  assert.equal(await load(), plugin);
+  assert.equal(loads, 2);
+  assert.deepEqual(await plugin.request({ requestId: "r" }), { status: 200, body: "{}" });
+  await plugin.cancel({ requestId: "r" });
+  assert.deepEqual(forwarded, [["request", "MinoriNativeHttp", { requestId: "r" }], ["cancel", "MinoriNativeHttp", { requestId: "r" }]]);
+});
+
+test("the Swift table generator writes, checks, reports a stale or missing file, and refuses unknown kinds", async () => {
+  const { mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const path = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const { main, renderSwift } = await import("../scripts/native-bridge-swift.mjs");
+  const directory = await mkdtemp(path.join(tmpdir(), "native-bridge-swift-"));
+  try {
+    const file = path.join(directory, "BridgeOperations.generated.swift");
+    const logs = [];
+    const log = (line) => logs.push(line);
+    assert.equal(await main(["--check"], { path: file, contracts, log }), 1);
+    assert.equal(await main([], { path: file, contracts, log }), 0);
+    assert.equal(await readFile(file, "utf8"), renderSwift(contracts));
+    assert.equal(await main(["--check"], { path: file, contracts, log }), 0);
+    await writeFile(file, "// stale\n");
+    assert.equal(await main(["--check"], { path: file, contracts, log }), 1);
+    assert.deepEqual(logs, [file, file].map((name) => `${name} が操作表と違う。node scripts/native-bridge-swift.mjs を実行する。`));
+  } finally {
+    await rm(directory, { recursive: true });
+  }
+  const [operation] = contracts.NATIVE_BRIDGE_OPERATIONS;
+  assert.throws(() => renderSwift({ ...contracts, NATIVE_BRIDGE_OPERATIONS: [{ ...operation, response: "stream" }] }), /未知の .*: stream/u);
+  const cli = spawnSync(process.execPath, ["scripts/native-bridge-swift.mjs", "--check"], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.deepEqual({ status: cli.status, stderr: cli.stderr }, { status: 0, stderr: "" });
+});

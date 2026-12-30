@@ -82,18 +82,15 @@ export function renderSwift(contracts) {
   ].join("\n");
 }
 
-async function main(argv) {
-  const contracts = await import("../packages/contracts/dist/index.js");
-  const expected = renderSwift(contracts);
-  if (argv.includes("--check")) {
-    const actual = optionalInput("生成した Swift の操作表", generatedSwiftPath, { kind: "text" });
-    if (actual !== expected) {
-      console.error(`${generatedSwiftPath} が操作表と違う。node scripts/native-bridge-swift.mjs を実行する。`);
-      process.exitCode = 1;
-    }
-    return;
+export async function main(argv, { path = generatedSwiftPath, contracts, log = console.error } = {}) {
+  const expected = renderSwift(contracts ?? (await import("../packages/contracts/dist/index.js")));
+  if (!argv.includes("--check")) {
+    await writeFile(path, expected);
+    return 0;
   }
-  await writeFile(generatedSwiftPath, expected);
+  if (optionalInput("生成した Swift の操作表", path, { kind: "text" }) === expected) return 0;
+  log(`${path} が操作表と違う。node scripts/native-bridge-swift.mjs を実行する。`);
+  return 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
