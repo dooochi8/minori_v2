@@ -25,15 +25,14 @@
 | organization_ai_credentials | 園×事業者（anthropic／google）で有効1件（UNIQUE）。暗号文、IV、暗号化の鍵の版、状態（使える／要確認）と状態の版、登録者（nullable。登録者のアカウントを消しても行は残す）、登録日時、最後に確かめた日時、最後の失敗の分類と日時、権限なしのときにモデル一覧で確かめ直した日時。Gemini は有料のキーだと確かめた日時。平文・末尾の文字・ハッシュは持たない。差し替え・削除で行を物理削除する（REQ-AI-05、CR-027、[ADR-054](02-architecture-decisions/ADR-054-organization-ai-keys.md)） | P1 |
 | organization_cost_lines | 園ごとに1件。警告の額、停止の額（どちらも円の整数）、版、更新日時。行が無い園は既定（1,000円・3,000円）で扱う。園の削除で連鎖して消える（REQ-COST-01、REQ-COST-03、D-27-9、D-27-13） | P1 |
 | ai_key_attempt_limits | 園の API キーの操作の回数。パスワードの失敗は利用者ごとに15分5回、事業者への確認は園ごとに1時間10回まで（※提案値）。利用者 ID・園 ID ではなく AUTH_SECRET で鍵をかけた HMAC・時間帯の始まり・回数だけを持つ。始まりから1時間を過ぎた時間帯の行は毎時の定時処理で消す（D1 の Time Travel の7日には残る） | P1 |
-| conversations | 園、owner user、feature、title、保持期限、削除状態 | P0 |
-| turns | 会話、user message、client operation、Idempotency hash、作成日時 | P0 |
-| messages | 会話、turn、role、content parts、completion state、run | P0 |
-| ai_runs | 園、本人、feature、turn任意、parent run任意、6状態、各version、結果参照、outcome（終端時）、settlement_status | P0 |
+| conversations | 園、本人、feature、題名（最初の発言の先頭30文字）、最後の発言の日時、削除の依頼（番号・依頼日時・取り消した日時・消した日時）。依頼のIdempotency-Keyはidempotency_recordsに置く。保持期限の列は持たず、やりとりのRunの文章の期限から求める。消し終えた行は、番号と削除の日時だけを残す（HIRANO-871） | P1 |
+| conversation_turns | 会話、順番、Run、状態（処理中／成功／失敗／取り消し／結果不明）、検索を使うか、検索できなかった理由（回数・停止の線）、AIに送った範囲の始まりのやりとり、作成日時。やりとり1組（発言と返事）が1行。会話ごとに処理中の行は1つまで（部分UNIQUE）。文章は持たない。発言はai_run_inputs、返事と出典はai_run_resultsを正本とし、messagesの表は作らない（HIRANO-871） | P1 |
+| ai_runs | 園、本人、feature、parent run任意、6状態、各version、結果参照、outcome（終端時）、settlement_status | P0 |
 | ai_run_inputs | Run（1:1）、園、本人、入力本文（canonical JSON）、保持期限。event・監査・ログ・RunReceiptへ複製しない | P0 |
 | ai_run_results | Run（1:1）、園、本人、result reference、確定本文（64KiB以下）、保持期限。取得ごとにRun・園・本人・期限を再検査 | P0 |
 | ai_run_history_preferences | Run（1:1）、園、本人、本人が付けたタイトル（1〜80文字）、ピン留め日時、アーカイブ日時。タイトルはRunの結果の保持期限と同じ時点で見えなくなり、毎時の定期処理でNULLに戻す（ほかの整理がない行は消す）。Runのupdated_atは変えない（REQ-UX-01、CR-016） | P1 |
 | ai_attempts | run、attempt number、Provider・model、Provider request ID、status、usage status | P0 |
-| run_events／checkpoints | run、seq、event type、状態・必要なCheckpoint、保持期限 | P0 |
+| run_events | run、seq、event type、状態、保持期限。Checkpointの表は作らない（HIRANO-871） | P0 |
 | dispatch_outbox | run、dispatch key UNIQUE、状態、attempt count、lease | P0・実行方式選定 |
 | idempotency_records | 園×本人×operation×key UNIQUE、payload hash、result ID | P0 |
 | quota_reservations | run、期間、unit、上限予約量、pending／settled／released／reconcile | P0 |
@@ -49,9 +48,9 @@
 | support_access_grants | 誰に何をいつまで許可するか、承認者、同意ID、reason、失効 | P1 |
 | feedback_submissions | ratingと任意の提供snapshotを分離、同意ID。snapshotは提供から90日で消し、同意の撤回で即時に消す（CR-021） | P1 |
 | export_jobs | 所有範囲、承認状態、job status、file、expiry | P1 |
-| deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する。いまはアカウント削除（scope account、起因 user_request）だけを実装し、取消期限＝purge期限（依頼から30日）。deletion_jobs は user に外部キーを持たず、消した後も削除の記録として残る（CR-022、migration 0033） | P1 |
+| deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する。いまはアカウント削除（scope account、起因 user_request）だけを実装し、取消期限＝purge期限（依頼から30日）。deletion_jobs は user に外部キーを持たず、消した後も削除の記録として残る（CR-022、migration 0033）。会話の削除の依頼はここに入れず、conversationsの行に持つ（HIRANO-871） | P1 |
 | audit_logs | 操作者、操作種別、対象ID、時刻、結果。本文なし。730日を過ぎた行は毎時の定時処理で消す（CR-025） | P0 |
-| artifact_usage_events | 週次KPIの記録。園、成果物ID、種類（generated／copy／save／share）、App、時刻だけで、本文・ファイル名・利用者IDを持たない。園×成果物×種類で保持期間内の最初の1件だけ残す。集計はorganization_statesのis_test（運営者が監査つきのCLIで付けるテスト園の印）を除く。保持は06のUsage（本文なし730日）に従い、730日を過ぎた行は監査ログと同じく毎時の定時処理で消す。週次KPIの計測開始（since）は残っている最古の generated の時刻なので、730日より前の週は計測の途中扱いになる（CR-024、CR-025） | P1 |
+| artifact_usage_events | 週次KPIの記録。園、成果物ID、種類（generated／copy／save／share）、App、時刻だけで、本文・ファイル名・利用者IDを持たない。園×成果物×種類で保持期間内の最初の1件だけ残す。チャット（unlimited）の返事は成果物ではないので、generated も含めて記録しない（HIRANO-871）。集計はorganization_statesのis_test（運営者が監査つきのCLIで付けるテスト園の印）を除く。保持は06のUsage（本文なし730日）に従い、730日を過ぎた行は監査ログと同じく毎時の定時処理で消す。週次KPIの計測開始（since）は残っている最古の generated の時刻なので、730日より前の週は計測の途中扱いになる（CR-024、CR-025） | P1 |
 | client_error_counts | 画面の予期しないエラーの件数（REQ-OPS-02、HIRANO-786）。日本時間の日、起きた所（render／window_error／unhandled_rejection）、種類（例外の名前か分類の決まった語）、画面（URL ではなくルート ID から取った画面名）、件数だけで、文面・スタック・URL・入力・利用者ID・園IDを持たない。API は契約の語彙だけを受け、CHECK は起きた所を3語、種類と画面を英字の形に絞る。送れるのはメール確認済みのログイン中の利用者だけ。保持は06のUsage（本文なし730日）に従い、730日より前に終わった日の行は毎時の定時処理で消す | P1 |
 | client_error_report_limits | 画面のエラーの記録の送信回数（HIRANO-792）。同じ利用者から1時間（毎時0分で区切る）に30回を超えた送信を 429 で断り、件数に入れない。利用者 ID ではなく AUTH_SECRET で鍵をかけた HMAC（64桁の16進数）・時間帯の始まり・回数だけを持ち、利用者ID・園ID・送った内容を持たない。件数の表とは結び付かないが鍵を持つ側は利用者ごとに計算できる仮名なので、前の時間帯の回数は次の送信で上書きし、終わった時間帯の行は毎時の定時処理で消す（D1 の Time Travel の7日には残る） | P1 |
 | push_devices／notifications | 本人・端末・通知許可、完了Run、配信状態、event UNIQUE | P1画像通知 |
@@ -108,7 +107,19 @@ queued／running／streaming → cancelled
 
 終端を後からrunningへ戻さない。失敗後のユーザー再生成はparent_run_id付き新Run。内部Fallbackは同一Runのattempt_no=2で処理し、最大1回の昇格とする。Providerの受付結果不明の間はRunを終端にせず、settlement_status=reconciliation_pendingを持てる。業務状態がsucceededになったあとも精算がreconciliation_pendingのままであり得る。その場合も結果本文は返す（D-4-3 仮決定B、2026-10-09）。Runのsettlement_statusはnot_started／settled／reconciliation_pendingであり、reservedとreleasedは台帳イベントで表す。
 
-安全上の拒否は「システム故障」ではなく、Runのstatus=failedかつoutcome.kind=refused（code：unsafe_input／policy_refusal／provider_refusal）として識別する。危険内容を高品質モデルで再試行しない（Attempt 2を作らない）。空の回答はoutcome.kind=emptyとし、成功ステータスだけを返さない。partial（途中までの結果）はPhase 0・初回外部ベータでは保存・表示せず、失敗時の途中deltaは確定結果にしない（D-4-2 仮決定A、2026-10-09）。
+安全上の拒否は「システム故障」ではなく、Runのstatus=failedかつoutcome.kind=refused（code：unsafe_input／policy_refusal／provider_refusal）として識別する。危険内容を高品質モデルで再試行しない（Attempt 2を作らない）。空の回答はoutcome.kind=emptyとし、成功ステータスだけを返さない。partial（途中までの結果）はPhase 0・初回外部ベータでは保存・表示せず、失敗時の途中deltaは確定結果にしない（D-4-2 仮決定A、2026-10-09）。チャット（unlimited）は例外で、[ADR-052](02-architecture-decisions/ADR-052-ai-execution-cost.md)の「チャットの途中の文章」に従う（HIRANO-871）。
+
+### チャットのやりとりの状態
+
+やりとりは、Runとは別に自分の状態を持つ。結果不明のRunは非終端のまま残るので、Runの状態だけを見ると、その会話で次を送れなくなるため。終わり方は次の5つで、どれでも次の発言を送れる。やりとりを閉じるのは、Runを変えるのと同じbatchで行う。
+
+| 終わり方 | やりとりの状態 | 1人月300回に数えるか |
+|---|---|---|
+| 書き終えた | 成功 | 数える |
+| 失敗・安全上の拒否・空の返事 | 失敗 | 数えない |
+| 始められなかった（園のキーが使えない、許可の取り消し、メンテナンス、時間内に始まらないなど） | 失敗。ほかの機能のように実行待ちへ戻さない | 数えない |
+| 本人が止めた | 取り消し | 返事の最初の文字を受け取った後なら数える。前なら数えない |
+| 実行が途中で落ちた、応答が壊れた | 結果不明。再送しない | 照合が終わるまで、1回分を取ったままにする |
 
 ## Usage台帳と予約・精算
 
@@ -135,22 +146,24 @@ ai_runsの費用表示は台帳からのProjection。UsageイベントやDashboa
 | ユーザー再生成 | 新Run分を予約。画像成功は1クレジット | 新しいAttemptの原価 |
 | 同一操作の二重タップ | 同一Run、二重消費なし | 外部再送を抑制 |
 | 実行前取消 | 返す | 原則0、実績は照合 |
-| Provider実行後取消 | ベータは返す | 発生済み原価は残す |
+| Provider実行後取消 | ベータは返す。チャット（unlimited）で、返事の最初の文字を受け取った後に止めたものは1回と数える（HIRANO-871） | 発生済み原価は残す |
 | 安全上の拒否（refused） | ベータは返す | 発生分を記録 |
 
 月次予算は従来回答どおり、1,000円でowner・運営へ警告、3,000円で画像・検索・高品質モデル等を停止する。1,000円と3,000円は園ごとに適用する（D-7-2、仮決定 2026-10-10）。これは**総原価3,000円の絶対上限ではない**。軽量テキストを継続する仕様のため、別のRate limitと同時実行制限が必要である。Providerアカウント全体の緊急上限は園ごとの線とは別に置く。金額は月15,000円（※提案値。最終額ではない）。運用設定値は実測後に記録し、未設定で無制限にAPIを呼ばない。
 
 園が自分で契約したキーを使う場合（REQ-AI-05、CR-027）の扱いは次のとおり。
 
-- 台帳の表と単位は変えない。画面では金額を見積もりと示し、請求書の金額とは書かない。事業者が 400〜404 と 429 で断った呼び出しと、事業者を呼ばずに終わった Run は0円で記録する。Provider の実装が課金なしと示したものだけに限り、示していない失敗は見積もりで記録する（HIRANO-812）。Google の課金の案内では、失敗した要求にトークンの料金はかからないとされる（検索結果の引用で確認。公式ページは未読）。成功・安全上の拒否・壊れた出力は、実際の使用量でなく上限の見積もりで記録するので、請求より大きく出る。実使用量での精算は HIRANO-610 で決める。運営者は園の請求書を読めないので、請求との照合は運営の検証用の園だけで行う。ほかの園の不明分は0円にせず、不明のまま残す（D-27-10）。
+- 台帳の表と単位は変えない。画面では金額を見積もりと示し、請求書の金額とは書かない。事業者が 400〜404 と 429 で断った呼び出しと、事業者を呼ばずに終わった Run は0円で記録する。Provider の実装が課金なしと示したものだけに限り、示していない失敗は見積もりで記録する（HIRANO-812）。Google の課金の案内では、失敗した要求にトークンの料金はかからないとされる（検索結果の引用で確認。公式ページは未読）。成功・安全上の拒否・壊れた出力は、上限の見積もりで記録するので、請求より大きく出る。ただし Claude は、応答に使用量があれば実際の使用量で記録する（HIRANO-813）。チャット（unlimited）も同じ。Gemini の実使用量での精算は HIRANO-610 で決める。運営者は園の請求書を読めないので、請求との照合は運営の検証用の園だけで行う。ほかの園の不明分は0円にせず、不明のまま残す（D-27-10）。
 - 園ごとの線は、既定を警告1,000円・停止3,000円のままにする。owner は自分の園の額を変えられる（D-27-9）。停止の線をなくすことはできない（D-27-13）。画像1枚の原価の上限見積もりは約47円なので、3,000円は画像だけなら約64枚にあたる。園のキーでの受付は、この線が本番の環境でも動くことを確かめるまで開けない（D-27-13）。線の動きは次のとおり（HIRANO-814）。
   - 比べるのは、園ごと・日本時間の月ごとの、全機能の見積もり額の合計。精算済みの額に、処理中の予約と、結果が分からず照合を待つ予約を、予約したときの上限の見積もりのまま足す。照合で額が決まれば、決まった額に置き換わる。
   - 停止の線で止めるのは、画像（ぬりえ・イラスト）といつも検索する ehon（絵本ソムリエ）の新しい受付と、それらの Attempt 2 への昇格。ehon を止めることは、2026-12-30に本人が決めた（HIRANO-642）。園マニュアルAI のスキャンの読み取り（manual_scan）を作るときは、これも止める対象に入れる（HIRANO-884）。予約した後の合計が線を超えるときに断り、線ちょうどまでは受ける。判定は枠の予約と同じ batch で行うので、同時に受け付けても超えない。断るときは 429 `ORGANIZATION_COST_STOPPED` で、Run・予約・dispatch を作らない。受付済みの Run は最後まで実行する。
-  - 検索を使わない文章の機能は止めない。園マニュアルAI の質問も止めない。文章の額も、検索の料金（1回ごと）も合計に入れるので、合計は停止の線を超えることがある。検索するかを選べる機能と高品質モデルはまだ無いので、足すときに、検索と高品質モデルを止める対象へ加える。
+  - 検索を使わない文章の機能は止めない。園マニュアルAI の質問も止めない。文章の額も、検索の料金（1回ごと）も合計に入れるので、合計は停止の線を超えることがある。チャット（unlimited）では、検索の分を予約した後の合計が線を超えるとき、検索を止める。検索しない返事は止めない。止めたときの動きは[unlimited](05-ai-feature-specs/unlimited.md)（HIRANO-871）。高品質モデルはまだ無いので、足すときに止める対象へ加える。
   - 額は1円から10,000円の整数で、警告は停止以下（D-27-14。画像だけなら、上限の10,000円は約210枚にあたる）。変えた額はその時点から今月にも効く。見ている版が古いときは断る（409 `COST_LINES_CHANGED`）。変更は前後の額を監査に残す。
   - 警告と停止は、owner と admin のホームと利用状況の画面に出す。member には止まっている App だけを伝え、金額の段階は伝えない。停止の額が画像1枚の予約額より低い園では、月が替わっても作れないので、「来月また作れる」とは書かず、額を上げるよう案内する。運営への警告の表示は未実装。
 - サービス全体の緊急上限は、運営者の契約で呼ぶ場合の線なので、園の契約での利用には当てない（D-27-10）。
 - 利用者クレジットと、職員・機能・月ごとの上限は変えない。
+
+チャット（unlimited）の回数は、1人月300回、そのうち検索を使う返事は30回まで（2026-12-29 本人決定、HIRANO-871）。月は日本時間で数える。検索の回数は、受付のbatchの中でやりとりの行を数えて止める。受付のときに1回分を取り、検索の料金がかからなかったと分かったとき（検索しなかった、検索がエラーになった）だけ戻す。検索したあとで失敗した・止めた・結果不明になった返事も、検索の1回と数える（園に検索の料金がかかるため。2026-12-30 本人決定）。上限を変えるのは月の変わり目にする。
 
 安全な同時予約はPhase 0（T-COST-02）で実証し、外部ベータ前にremote環境の並行試験で再確認する。月境界、タイムアウト、二重callback、部分保存失敗、キャンセル競合、原価調整を試験する。
 

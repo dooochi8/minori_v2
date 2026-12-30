@@ -10,7 +10,7 @@
 |---|---|---|
 | [ADR-050](ADR-050-ios-auth.md) | 暫定採用（Keychain＋Native HTTP Bridge）／実機未検証 | iOS認証とリンク復帰 |
 | [ADR-051](ADR-051-migrations.md) | 方針承認／D1実証待ち | Drizzle Migration正本 |
-| [ADR-052](ADR-052-ai-execution-cost.md) | 方針承認／永続実行方式検証待ち | Run・Attempt・Quota・SSE |
+| [ADR-052](ADR-052-ai-execution-cost.md) | 方針承認／永続実行方式検証待ち（チャットはDurable Objectsに決定、実際のCloudflareでの確認待ち） | Run・Attempt・Quota・SSE |
 | [ADR-053](ADR-053-deployment-completion.md) | 完了範囲承認／配布未実施 | Cloudflare仮URL・TestFlight |
 | [ADR-054](ADR-054-organization-ai-keys.md) | 方針承認／実装の状態は本文の「状態」 | 園ごとの API キーの保存・状態・実行時の読み方 |
 
