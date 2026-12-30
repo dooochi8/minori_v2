@@ -74,7 +74,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
 
-操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記する。別のタブは [`support/tabs.mjs`](../scenarios/support/tabs.mjs) の `withNewTab`（自分で開く）か `withOpenedTab`（リンクなどで開く）を使う。どちらも、開いた後の処理が失敗してもタブを閉じる。直接開く・待つ形は `tests/drive-scenario-guards.test.mjs` が止めるが、`window.open`、`context.pages()`、改行をはさむ呼び出しは見ない。
+操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記し、[所要時間の表](#suiteci-と同じ一括実行)に足す。別のタブは [`support/tabs.mjs`](../scenarios/support/tabs.mjs) の `withNewTab`（自分で開く）か `withOpenedTab`（リンクなどで開く）を使う。どちらも、開いた後の処理が失敗してもタブを閉じる。直接開く・待つ形は `tests/drive-scenario-guards.test.mjs` が止めるが、`window.open`、`context.pages()`、改行をはさむ呼び出しは見ない。
 
 シナリオを書く時に2回以上繰り返したミスは次の2つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#スキルに書くとき)）。
 
@@ -119,14 +119,17 @@ node scripts/verify-app.mjs list
 
 ```bash
 pnpm drive:ci                # node scripts/verify-app.mjs suite
-pnpm drive:ci --shard 1/2    # 2組に分けた1組目だけ
+pnpm drive:ci --shard 1/3    # 3組に分けた1組目だけ
 ```
 
 - 合成モードで起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` 相当の owner を seed して、`scenarios/` の全シナリオを名前順に回す。最後に必ず cleanup する。
-- `--shard N/M` は、`scripts/drive-durations.json` の所要時間（秒）で全シナリオを M 組に分け、N 組目だけを回す。重いシナリオから順に、見積もりがいちばん軽い組へ入れる。表にないシナリオは表の中央値で見積もる。組の偏りが目立ったら、CI の artifact `drive-evidence-1`・`drive-evidence-2` を展開し、`node scripts/verify-app.mjs durations --evidence <1の展開先>,<2の展開先> > scripts/drive-durations.json` で表を更新する（成功した判定の実行の秒で置き換える。所要時間はブラウザの起動から終了まで）。`--evidence` のディレクトリは1つずつ確かめ、どれか1つでもない・読めない・シナリオの `result.json` が1件もないときは表を出さずに終了コード 1 で止まる（片方の artifact だけで表を上書きしないため。HIRANO-736）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
+- `--shard N/M` は、`scripts/drive-durations.json` の所要時間（秒）で全シナリオを M 組に分け、N 組目だけを回す。重いシナリオから順に、見積もりがいちばん軽い組へ入れる。
+- 所要時間の表（`scripts/drive-durations.json`）の更新：シナリオを足したら、そのシナリオを回した run で `node scripts/verify-app.mjs durations --run-id <run> --out scripts/drive-durations.json` を実行し、表に足す（足りないと `tests/drive-shards.test.mjs` が落とす）。表にあるシナリオの秒は、3回以上測ったときだけ中央値で置き換わる（実行機の速さは回ごとに違い、1回の値だと速さの差が表に混ざる）。組の偏りが目立ったら、直近の CI 3回以上の artifact `drive-evidence-N` をすべて展開し、`--run-id` の代わりに `--evidence <展開先>,<展開先>,…` で一度に渡す。所要時間は、成功した判定の実行の、ブラウザの起動から終了まで。
+- 時間切れの見込み：`tests/ci-workflow.test.mjs` が、いちばん重い組の見積もり × 1.3 ＋ 30秒が step の上限13分を超えると落とす。1.3 は、2026-12-30 までの 通った CI 25回と時間切れの1回で、表に対していちばん遅かった組の 1.27 倍を切り上げた値、30秒は起動と後始末の実測（15〜29秒）の切り上げ。測り直さずに下げない（HIRANO-916）。
+- `--evidence` のディレクトリは1つずつ確かめ、どれか1つでもない・読めない・シナリオの `result.json` が1件もないときは表を出さずに終了コード 1 で止まる（片方の artifact だけで表を上書きしないため。HIRANO-736）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
 - 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。撮り直しの目安（判定した実行の所要時間 × 1.25）を足すと suite の開始から12分を超えるときは、そのシナリオの撮り直しを省く。CI の step の上限13分から cleanup の1分を残した枠で、`tests/ci-workflow.test.mjs` が上限との差を確かめる。
-- CI の「Drive scenarios (N/2)」ジョブは `--shard N/2` でこれを並列に実行し、成否にかかわらず証跡を artifact `drive-evidence-N` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
+- CI の「Drive scenarios (N/M)」ジョブは `--shard N/M` でこれを並列に実行し、成否にかかわらず証跡を artifact `drive-evidence-N` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
 
 ## 失敗したとき
 
@@ -137,4 +140,4 @@ pnpm drive:ci --shard 1/2    # 2組に分けた1組目だけ
 
 ## 既存の検査との関係
 
-`pnpm verify`（lint、境界、harness、型、テスト、build）は必須のまま。ランタイム検証はその代わりではなく、画面や挙動を変えたときに追加する。CI では「Drive scenarios (N/2)」ジョブが `pnpm drive:ci --shard N/2` で全シナリオを2組に分けて並列に回す。ドライバ自体の単体テストは `tests/verify-app.test.mjs`、機能マップのずれは `tests/feature-map.test.mjs` で、どちらも `pnpm test` に含まれる。
+`pnpm verify`（lint、境界、harness、型、テスト、build）は必須のまま。ランタイム検証はその代わりではなく、画面や挙動を変えたときに追加する。CI では「Drive scenarios (N/M)」ジョブが `pnpm drive:ci --shard N/M` で全シナリオを M 組に分けて並列に回す。ドライバ自体の単体テストは `tests/verify-app.test.mjs`、機能マップのずれは `tests/feature-map.test.mjs` で、どちらも `pnpm test` に含まれる。

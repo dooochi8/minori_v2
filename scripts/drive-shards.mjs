@@ -36,11 +36,23 @@ export function partitionScenarios(names, total, seconds = DRIVE_SECONDS) {
   return shards.map((shard) => ({ names: shard.names.sort(), seconds: shard.seconds }));
 }
 
+export const REMEASURE_RUNS = 3;
+
 export function updatedDurations(names, results, seconds = DRIVE_SECONDS) {
-  const measured = new Map(results
-    .filter((result) => result.status === "passed" && result.retakeOf === null && !result.axe && Number.isInteger(result.durationMs))
-    .map((result) => [result.scenario, Math.max(1, Math.round(result.durationMs / 1000))]));
-  return Object.fromEntries([...names].sort()
-    .filter((name) => measured.has(name) || seconds[name] !== undefined)
-    .map((name) => [name, measured.get(name) ?? seconds[name]]));
+  const measured = Map.groupBy(
+    results.filter((result) => result.status === "passed" && result.retakeOf === null && !result.axe && Number.isInteger(result.durationMs)),
+    (result) => result.scenario,
+  );
+  const table = {};
+  const unlisted = [];
+  const kept = [];
+  for (const name of [...names].sort()) {
+    const runs = (measured.get(name) ?? []).map((result) => result.durationMs / 1000);
+    const listed = seconds[name] !== undefined;
+    if (runs.length >= (listed ? REMEASURE_RUNS : 1)) table[name] = Math.max(1, Math.round(median(runs)));
+    else if (listed) table[name] = seconds[name];
+    else unlisted.push(name);
+    if (listed && runs.length > 0 && runs.length < REMEASURE_RUNS) kept.push({ name, runs: runs.length });
+  }
+  return { table, unlisted, kept };
 }
