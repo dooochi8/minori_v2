@@ -136,11 +136,11 @@ test("root と DB は件数を job output で CI result へ渡し、CI result �
   assert.deepEqual(upload.fields.with, { name: COUNTS_ARTIFACT, path: `.artifacts/test-counts/${COUNTS_FILE}`, "if-no-files-found": "error", "retention-days": "${{ github.event_name == 'push' && 90 || 7 }}" });
 });
 
-test("CI の判定を決めるスクリプトは、判定を変える PR の決まりと、検査を弱めていないかの確認の両方に載っている", () => {
+test("CI の判定を決めるスクリプトは、判定を変える PR の決まりと、検査を弱めていないかの確認の両方に載っている", async () => {
   const judging = jobBlocks(workflow).filter(({ name }) => ["reuse", "result"].includes(name)).flatMap(({ body }) => [...body.matchAll(/^ {8}run: node (scripts\/\S+\.mjs)$/gmu)].map(([, script]) => script));
   assert.deepEqual(judging, ["scripts/ci-reuse.mjs", "scripts/ci-result.mjs"]);
-  const rule = readFileSync(new URL("../docs/github.md", import.meta.url), "utf8").split("\n").find((line) => line.startsWith("- 判定は PR 側の"));
-  const procedure = readFileSync(new URL("../.agents/skills/fuzz-release/SKILL.md", import.meta.url), "utf8");
+  const rule = (await readFile(new URL("../docs/github.md", import.meta.url), "utf8")).split("\n").find((line) => line.startsWith("- 判定は PR 側の"));
+  const procedure = await readFile(new URL("../.agents/skills/fuzz-release/SKILL.md", import.meta.url), "utf8");
   for (const file of [".github/workflows/ci.yml", ...judging]) {
     assert.ok(rule.includes(`\`${file}\``), `docs/github.md の判定の行に ${file} がない`);
     assert.ok(procedure.includes(`\`${file}\``), `fuzz-release のスキルに ${file} がない`);
