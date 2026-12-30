@@ -14,6 +14,7 @@ import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
 import { applyAllMigrations } from "./helpers/migrations.mjs";
+import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "https://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -47,14 +48,14 @@ async function createFixture(t) {
 }
 
 function webRequest(path, { body, cookie, method = body ? "POST" : "GET" } = {}) {
-  const headers = new Headers({ origin });
+  const headers = new Headers({ origin, "cf-connecting-ip": nextSourceAddress() });
   if (body) headers.set("content-type", "application/json");
   if (cookie) headers.set("cookie", cookie);
   return new Request(`${origin}${path}`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 
 function nativeRequest(path, { body, token, method = body ? "POST" : "GET", extraHeaders = {} } = {}) {
-  const headers = new Headers({ [NATIVE_CLIENT_HEADER]: NATIVE_CLIENT_ID, ...extraHeaders });
+  const headers = new Headers({ [NATIVE_CLIENT_HEADER]: NATIVE_CLIENT_ID, "cf-connecting-ip": nextSourceAddress(), ...extraHeaders });
   if (body) headers.set("content-type", "application/json");
   if (token) headers.set("authorization", `Bearer ${token}`);
   return new Request(`${origin}${path}`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -68,9 +69,10 @@ async function createVerifiedUser(fixture, email) {
   assert.equal(verification.status, 200);
 }
 
-async function nativeSignIn(fixture, email) {
+async function nativeSignIn(fixture, email, expectedStatus = 200) {
   const response = await fixture.send(nativeRequest("/api/auth/sign-in/email", { body: { email, password } }));
   const text = await response.text();
+  assert.equal(response.status, expectedStatus, `ログインの応答: ${text}`);
   return { response, text, token: response.headers.get(NATIVE_SESSION_TOKEN_HEADER) };
 }
 
@@ -188,8 +190,7 @@ test("a two-factor account is told to sign in on the web instead of receiving a 
   const fixture = await createFixture(t);
   await createVerifiedUser(fixture, "twofactor769@example.test");
   await fixture.database.prepare("UPDATE user SET two_factor_enabled = 1 WHERE email = ?").bind("twofactor769@example.test").run();
-  const { response, text, token } = await nativeSignIn(fixture, "twofactor769@example.test");
-  assert.equal(response.status, 403);
+  const { response, text, token } = await nativeSignIn(fixture, "twofactor769@example.test", 403);
   assert.equal(JSON.parse(text).code, "NATIVE_TWO_FACTOR_UNAVAILABLE");
   assert.equal(token, null);
   assert.equal(response.headers.get("set-cookie"), null);
