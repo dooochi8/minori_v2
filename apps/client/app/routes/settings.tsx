@@ -87,7 +87,7 @@ export default function Settings() {
 
         <TwoFactorSettingsCard key={session.state.session.user.id} onUnauthorized={session.refresh} />
 
-        <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} />
+        <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} onSessionExpired={session.markSessionExpired} />
 
         <ExternalAiConsentSettingsCard userId={session.state.session.user.id} onUnauthorized={session.refresh} />
 
@@ -111,6 +111,7 @@ export default function Settings() {
           key={`deletion:${session.state.session.user.id}`}
           userId={session.state.session.user.id}
           onSignedOut={session.markSignedOut}
+          onSessionExpired={session.markSessionExpired}
           signOut={<SignOutButton onSignedOut={session.markSignedOut} />}
         />
       </div>

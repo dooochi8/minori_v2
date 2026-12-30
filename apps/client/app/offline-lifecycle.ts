@@ -22,6 +22,10 @@ export type OfflineDraftLifecycleFailureCode =
 
 export type OfflineDraftLifecycleTicket = OfflineDraftActiveUserTicket;
 
+export type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
+
+export type MarkSessionExpired = (ticket?: OfflineDraftLifecycleTicket) => void;
+
 export type OfflineDraftLifecycleTicketResult =
   | { readonly ok: true; readonly ticket: OfflineDraftLifecycleTicket }
   | { readonly ok: false; readonly code: OfflineDraftLifecycleFailureCode };
