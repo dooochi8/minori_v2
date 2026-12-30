@@ -28,6 +28,7 @@ import { SupportNote } from "../support/support-note";
 import { readBoundedJson } from "../bounded-json.js";
 import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
+import { apiFetch } from "../platform/api-fetch.js";
 import { BrandLink } from "../brand-mark";
 import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
@@ -178,7 +179,7 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation, landing);
       if (ticket === null || signal.aborted) return;
-      const restored = await restoreSession(fetch, signal);
+      const restored = await restoreSession(apiFetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
       resetSharedSession();
       switch (restored.kind) {
@@ -282,7 +283,7 @@ export default function Login() {
   }
 
   async function completeSignIn(operation: number, ticket: OfflineDraftLifecycleTicket): Promise<void> {
-    const restored = await restoreSession(fetch);
+    const restored = await restoreSession(apiFetch);
     if (!isCurrentOperation(operation)) return;
     if (restored.kind === "consent_required") {
       setPassword("");

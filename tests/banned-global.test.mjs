@@ -86,21 +86,10 @@ const CASES = {
       ライブラリの部品の属性: 'import { Link } from "react-router"; export const View = () => <Link to="/" onClick={() => {}} onMouseEnter={fetch} />;',
       素の要素の属性: "export const View = () => <div onClick={fetch} />;",
       オブジェクトに入れて_lib_へ渡す: "Object.freeze({ http: { request: fetch } });",
-    },
-    good: {
-      postAuth: 'declare function postAuth(endpoint: string, body: object): Promise<Response>; await postAuth("sign-out", {});',
-      Set_を回す代入の分割代入: "let size: number; for ({ size } of new Set([new Map()])) size.toFixed();",
-      Set_の中の組の代入の分割代入: "let size: number; for ([{ size }] of new Set([[new Map()]])) size.toFixed();",
       注入の既定値: "export function fetchGardens(request: typeof fetch = fetch) { return request(url); }",
       引数に渡す: "function restoreSession(request: typeof fetch) { return request; } restoreSession(fetch);",
       bind_の注入: "export function load(request: typeof fetch = fetch.bind(globalThis)) { return request(url); }",
       注入の後回し: "const request = options.request ?? fetch; request(url);",
-      独自の名前: "declare function refetch(): Promise<void>; await refetch();",
-      同名の局所関数: "function fetch(input: string) { return input; } fetch(url);",
-      独自のメソッド: "class Loader { #fetch(input: string) { return input; } load() { return this.#fetch(url); } }",
-      別の物の同名メソッド: "declare const state: { self: { fetch(input: string): void } }; state.self.fetch(url);",
-      型だけ: "type Request = typeof fetch; export const request: Request | undefined = undefined;",
-      文字列: 'export const label = "fetch(url) は使わない";',
       条件式の注入: "const request = options.request ? options.request : fetch; request(url);",
       分割代入の引数の既定値: "export function load({ request = fetch }: { request?: typeof fetch }) { return request(url); }",
       引数の中の注入: "function load(options: { request: typeof fetch }) { return options.request; } load({ request: fetch });",
@@ -112,6 +101,19 @@ const CASES = {
       自作の_context: 'import { createContext } from "react"; const Request = createContext<typeof fetch | null>(null); export const View = () => <Request.Provider value={fetch} />;',
       部品の属性のオブジェクト: "function View({ http }: { http: { request: typeof fetch } }) { void http.request(url); return null; } export const Page = () => <View http={{ request: fetch }} />;",
       入れ子のオブジェクトで渡す: "function load(options: { http: { request: typeof fetch } }) { return options.http.request; } load({ http: { request: fetch } });",
+    },
+    good: {
+      postAuth: 'declare function postAuth(endpoint: string, body: object): Promise<Response>; await postAuth("sign-out", {});',
+      Set_を回す代入の分割代入: "let size: number; for ({ size } of new Set([new Map()])) size.toFixed();",
+      Set_の中の組の代入の分割代入: "let size: number; for ([{ size }] of new Set([[new Map()]])) size.toFixed();",
+      独自の名前: "declare function refetch(): Promise<void>; await refetch();",
+      同名の局所関数: "function fetch(input: string) { return input; } fetch(url);",
+      独自のメソッド: "class Loader { #fetch(input: string) { return input; } load() { return this.#fetch(url); } }",
+      別の物の同名メソッド: "declare const state: { self: { fetch(input: string): void } }; state.self.fetch(url);",
+      型だけ: "type Request = typeof fetch; export const request: Request | undefined = undefined;",
+      文字列: 'export const label = "fetch(url) は使わない";',
+      apiFetch_の既定値: 'declare function apiFetch(input: string): Promise<Response>; export function fetchGardens(request: typeof fetch = apiFetch) { return request(url); }',
+      apiFetch_の後回し: 'declare function apiFetch(input: string): Promise<Response>; const request = options.request ?? apiFetch; request(url);',
     },
   },
   "raw-clock": {
@@ -444,12 +446,12 @@ test("規則の設定の形が違えば失敗する", () => {
   const problems = configProblems({
     extra: true,
     rules: {
-      broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "call", unresolvedGlobal: 1, propertyKey: true }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }, { kind: "written-key" }] },
+      broken: { message: 1, include: "apps/**", exclude: [], targets: [{ kind: "symbol", name: "fetch", names: [], owners: [], use: "reference", unresolvedGlobal: 1, propertyKey: true }, { kind: "pattern" }, { kind: "module-specifier" }, { kind: "attribute" }, { kind: "written-key" }] },
       empty: { message: "x", targets: [] },
       text: { message: "x", allow: [1], targets: "fetch" },
     },
   });
-  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "use must be", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets", "[empty] include", "[empty] allow", "[text] allow", "[text] targets"]) {
+  for (const expected of ["unknown top-level key extra", "[broken] message", "[broken] include", "[broken] unknown key exclude", "does not take name", "needs names", "needs owners", "does not take use", "unresolvedGlobal must be", "does not take propertyKey", "written-key target needs names", "target kind must be", "needs specifiers", "attribute target needs names", "[empty] targets", "[empty] include", "[empty] allow", "[text] allow", "[text] targets"]) {
     assert.ok(problems.some((problem) => problem.includes(expected)), `${expected} が報告されない: ${problems.join(" / ")}`);
   }
 });

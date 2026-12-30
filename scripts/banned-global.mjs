@@ -10,14 +10,13 @@ import { calleeName, isAssignmentOperator, lineOf, outermostTransparentWrapper, 
 const RULES_FILE = "harness.banned-global.json";
 const PROJECTS = Object.freeze(["packages/contracts", "packages/features", "packages/db", "apps/client", "apps/api"]);
 const TARGET_KEYS = Object.freeze({
-  symbol: ["kind", "names", "owners", "use", "unresolvedGlobal"],
+  symbol: ["kind", "names", "owners", "unresolvedGlobal"],
   "written-key": ["kind", "names"],
   attribute: ["kind", "names"],
   "module-specifier": ["kind", "specifiers"],
   "zero-argument-date": ["kind"],
 });
 const RULE_KEYS = Object.freeze(["include", "allow", "message", "targets"]);
-const USES = Object.freeze(["reference", "inject"]);
 const KEYED_WRITES = new Set(["Reflect.set", "Reflect.defineProperty", "Reflect.getOwnPropertyDescriptor", "ObjectConstructor.defineProperty", "ObjectConstructor.getOwnPropertyDescriptor"]);
 const KEYED_CALLS = new Set(["Reflect.get", ...KEYED_WRITES]);
 const BAG_WRITES = new Set(["ObjectConstructor.assign", "ObjectConstructor.defineProperties"]);
@@ -35,7 +34,6 @@ function symbolTargetProblems(id, target) {
   const problems = [];
   if (!isStringList(target.names)) problems.push(`[${id}] symbol target needs names`);
   if (!isStringList(target.owners)) problems.push(`[${id}] symbol target needs owners`);
-  if (!USES.includes(target.use)) problems.push(`[${id}] use must be ${USES.join(", ")}`);
   if (target.unresolvedGlobal !== undefined && typeof target.unresolvedGlobal !== "string") problems.push(`[${id}] unresolvedGlobal must be a string`);
   return problems;
 }
@@ -74,7 +72,7 @@ function compile(config) {
     for (const target of rule.targets) {
       if (target.kind === "symbol") {
         for (const name of target.names) {
-          append(compiled.symbols, name, { id, name, use: target.use, owners: new Set(target.owners) });
+          append(compiled.symbols, name, { id, name, owners: new Set(target.owners) });
           if (target.unresolvedGlobal) compiled.unresolved.push({ id, name, object: target.unresolvedGlobal });
         }
       }
@@ -212,71 +210,6 @@ function isAssignmentTarget(node) {
   if (ts.isArrayLiteralExpression(parent)) return isAssignmentTarget(parent);
   if (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) return parent.initializer === current;
   return false;
-}
-
-const isDefinedHere = (declaration) => Boolean(declaration) && !isAmbient(declaration);
-
-function isPassedToOwnComponent(attribute, checker) {
-  let root = attribute.parent.parent.tagName;
-  while (ts.isPropertyAccessExpression(root)) root = root.expression;
-  const component = resolveAlias(checker.getSymbolAtLocation(root), checker);
-  return Boolean(component?.declarations?.some(isDefinedHere));
-}
-
-function isPassedToOwnFunction(expression, checker) {
-  const call = expression.parent;
-  if (!(ts.isCallExpression(call) || ts.isNewExpression(call)) || !call.arguments?.includes(expression)) return false;
-  const declaration = checker.getResolvedSignature(call)?.declaration;
-  if (!isDefinedHere(declaration)) return false;
-  const parameter = declaration.parameters[call.arguments.indexOf(expression)];
-  if (!parameter || parameter.dotDotDotToken) return false;
-  return !(checker.getTypeAtLocation(parameter).flags & ts.TypeFlags.TypeParameter);
-}
-
-function isConstantValue(expression) {
-  const value = withoutTransparentWrappers(expression);
-  if (ts.isLiteralExpression(value) || ts.isVoidExpression(value)) return true;
-  if ([ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(value.kind)) return true;
-  return ts.isIdentifier(value) && value.text === "undefined";
-}
-
-function isFallbackFor(other, outer) {
-  return !isConstantValue(other) && withoutTransparentWrappers(other).getText() !== withoutTransparentWrappers(outer).getText();
-}
-
-function outermostEnclosingObject(value) {
-  const property = value.parent;
-  const isValue = (ts.isPropertyAssignment(property) && property.initializer === value) || (ts.isShorthandPropertyAssignment(property) && property.name === value);
-  return isValue ? outermostEnclosingObject(outermostTransparentWrapper(property.parent)) : value;
-}
-
-function boundReference(reference) {
-  const access = reference.parent;
-  const isBind = ts.isPropertyAccessExpression(access) && access.name.text === "bind";
-  return isBind && ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : reference;
-}
-
-function isInjectionPosition(node, checker) {
-  const reference = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
-  return isInjected(outermostTransparentWrapper(boundReference(outermostTransparentWrapper(reference))), checker);
-}
-
-function isInjected(outer, checker) {
-  const parent = outer.parent;
-  if (ts.isParameter(parent)) return parent.initializer === outer;
-  if (ts.isBindingElement(parent)) return ts.isParameter(ts.walkUpBindingElementsAndPatterns(parent));
-  if (ts.isBinaryExpression(parent)) {
-    const fallback = [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind);
-    return fallback && parent.right === outer && isFallbackFor(parent.left, outer);
-  }
-  if (ts.isConditionalExpression(parent)) {
-    if (parent.condition === outer) return false;
-    return isFallbackFor(parent.whenTrue === outer ? parent.whenFalse : parent.whenTrue, outer);
-  }
-  if (ts.isTypeOfExpression(parent)) return true;
-  const passed = outermostEnclosingObject(outer);
-  if (ts.isJsxExpression(passed.parent)) return ts.isJsxAttribute(passed.parent.parent) && isPassedToOwnComponent(passed.parent.parent, checker);
-  return isPassedToOwnFunction(passed, checker);
 }
 
 function identifierSite(node, checker) {
@@ -455,10 +388,6 @@ function lineAt(source, node) {
   return { line, text: text.trim() };
 }
 
-function isReported(site, entry, checker) {
-  return entry.use !== "inject" || !isInjectionPosition(site.node, checker);
-}
-
 function findingsInSource(source, compiled, checker) {
   const found = new Map();
   const report = (node, entry, owner = null) => {
@@ -467,7 +396,7 @@ function findingsInSource(source, compiled, checker) {
   };
   walk(source, (node) => {
     for (const site of symbolSite(node, checker)) {
-      for (const { entry, owner } of symbolMatches(site.symbol, compiled, checker, source, !isImportBinding(site.node))) if (isReported(site, entry, checker)) report(site.node, entry, owner);
+      for (const { entry, owner } of symbolMatches(site.symbol, compiled, checker, source, !isImportBinding(site.node))) report(site.node, entry, owner);
     }
     const others = [writtenKeySites(node, compiled, checker), attributeSites(node, compiled, checker), moduleSpecifierSites(node, compiled), unresolvedGlobalSites(node, compiled, checker), zeroArgumentDateSites(node, compiled, checker)];
     for (const { node: at, entry, owner } of others.flat()) report(at, entry, owner);

@@ -27,6 +27,7 @@ export * from "./two-factor.js";
 export * from "./labels.js";
 export * from "./home-preferences.js";
 export * from "./run-history.js";
+export * from "./native-bridge.js";
 export * from "./health.js";
 export * from "./ios-app-release.js";
 export { isNonNegativeInteger, isPositiveInteger } from "./integer.js";

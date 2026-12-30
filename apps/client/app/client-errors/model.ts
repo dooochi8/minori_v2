@@ -6,6 +6,7 @@ import {
   type ClientErrorReport,
   type ClientErrorScreen,
 } from "@minori/contracts";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export const CLIENT_ERROR_REPORTS_PER_VISIT = 5;
 
@@ -31,7 +32,7 @@ export function classifyRouteError(value: unknown, isRouteResponse: boolean): Cl
 
 export type ClientErrorRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export function sendClientErrorReport(report: ClientErrorReport, request: ClientErrorRequest = fetch): Promise<unknown> {
+export function sendClientErrorReport(report: ClientErrorReport, request: ClientErrorRequest = apiFetch): Promise<unknown> {
   return request(CLIENT_ERROR_REPORT_PATH, {
     method: "POST",
     credentials: "same-origin",

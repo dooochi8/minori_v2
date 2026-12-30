@@ -137,8 +137,8 @@ iOS shellは既定で `apps/client/build/client` を同梱し、`capacitor://loc
 この状態ではAPIへの相対パスの `/api` が届かず、Cookie認証もcross-originになる。
 認証の挙動をSimulatorで確かめるときだけ、Capacitorの `server.url` にローカルのWebを指定して同一オリジンで読み込む。
 
-1. APIを起動し、`AUTH_TRUSTED_ORIGIN` を下で使うWebのオリジンにする。`pnpm drive start` のAPIでよい。
-2. Webは開発サーバーではなく、本番ビルドを `/api` の転送つきで配信する。開発サーバー（`react-router dev`）ではWebContentプロセスが落ちてページが読み直されるためである（後述の「確認中に分かったこと」）。`pnpm drive start` のWebを使う場合は、そのWebを止めて同じポートで次を起動する。
+1. APIを起動し、`AUTH_TRUSTED_ORIGIN` を下で使うWebのオリジンにする。`node scripts/verify-app.mjs launch` のAPIでよい。
+2. Webは開発サーバーではなく、本番ビルドを `/api` の転送つきで配信する。開発サーバー（`react-router dev`）ではWebContentプロセスが落ちてページが読み直されるためである（後述の「確認中に分かったこと」）。`node scripts/verify-app.mjs launch` のWebを使う場合は、そのWebを止めて同じポートで次を起動する。
 
    ```bash
    MINORI_API_ORIGIN=<APIのオリジン> pnpm --filter @minori/client exec vite preview --host 127.0.0.1 --port <port> --strictPort
@@ -154,7 +154,7 @@ App targetのbuild phase「Check server for configuration」は、Release構成�
 
 ### 2026-12-07 JSTの確認結果
 
-iPhone 17 Pro Simulator / iOS 26.2、Xcode 26.2、Capacitor 8.5.2で、`pnpm drive start` のAPIと、同じポートで `vite preview` に差し替えたWeb（`http://localhost:15173`）を使った。
+iPhone 17 Pro Simulator / iOS 26.2、Xcode 26.2、Capacitor 8.5.2で、`node scripts/verify-app.mjs launch` のAPIと、同じポートで `vite preview` に差し替えたWeb（`http://localhost:15173`）を使った。
 
 | 確認 | 結果 | 根拠 |
 | --- | --- | --- |
@@ -175,9 +175,46 @@ HIRANO-658 以降、ログアウト後の `GET /api/auth/get-session` は401で�
 
 ### 残る確認
 
-- 本番構成（`capacitor://localhost` から別オリジンのAPI）でのCookieの扱い。SameSiteとSecureの条件を決める必要がある。
-- Native Bridgeでトークンを渡す方式と、短命トークン方式の比較。
+- 本番構成（`capacitor://localhost` から別オリジンのAPI）の認証は、Cookieではなく次の「Native HTTP Bridgeでログインする」で確かめる（HIRANO-769）。
 - 実機での認証の確認。
+
+## Native HTTP Bridgeでログインする（HIRANO-769）
+
+同梱のWeb（`capacitor://localhost`）から、操作表（`packages/contracts/src/native-bridge.ts`）にあるAPIだけを、プラグイン `MinoriNativeHttp`（`apps/ios/native-bridge`）が URLSession で送る。Session tokenはKeychainにだけ置き、JSには返らない。設計と残存リスクは ADR-050 の「アプリへの組み込み」。`server.url` は使わないので、`pnpm ios:sync:dev` ではなく `pnpm ios:sync` を使う。
+
+### 手順（Mac）
+
+1. APIを起動し、利用者を作る。`pnpm typecheck`（新しい作業フォルダで dist を作る）と `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 --role owner`。APIのオリジン（例 `http://127.0.0.1:18787`）を控える。
+2. `pnpm ios:sync` のあと `cd apps/ios/ios/App && pod install` を実行し、変わった `Podfile.lock` をコミットする（`MinoriNativeBridge` が加わる）。
+3. 判定の単体試験：`cd apps/ios/native-bridge && xcrun swift test`。
+4. Debug構成でSimulator向けにbuildする。APIのオリジンはbuild設定で渡す（Info.plistの `MinoriApiOrigin` が `$(MINORI_API_ORIGIN)` を読む）。Debugだけ `http://127.0.0.1`・`http://localhost` を受け付ける。
+
+   ```bash
+   xcodebuild -workspace apps/ios/ios/App/App.xcworkspace -scheme App -configuration Debug \
+     -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+     MINORI_API_ORIGIN=http://127.0.0.1:18787 build
+   ```
+
+5. Simulatorで起動し、ログイン → ホームの園の表示 → メール文案の生成（テキストAIの1回の実行と結果の取得） → ログアウト の順に操作する。
+6. 確かめること。
+   - Safariの Web Inspector で、JSから見える応答に `set-auth-token`・`set-cookie`・`token` が無いこと（`localStorage`・`document.cookie` も空）。
+   - `log stream --predicate 'subsystem == "<bundle id>" AND category == "native-bridge"'` の行が操作名・結果・状態コードだけで、トークンや本文を含まないこと。
+   - 下書きの読み込み・保存など表にない呼び出しで画面が壊れないこと（表にない呼び出しは Native を呼ぶ前に止まる）。
+   - ログアウト後に再起動するとログイン前の画面になり、API側の `session` の行が消えていること。
+   - 強制終了して再起動すると、ログインせずにホームを表示すること（Keychainからの復元）。
+7. Release構成のbuildが `MINORI_API_ORIGIN` 未設定と `http://` で止まり、`https://<host>` で通ること（build phase「Check server for configuration」）。
+
+本番構成の確認はRelease構成で `MINORI_API_ORIGIN=https://<APIのホスト>` を渡す。ATSの例外は加えない。
+
+### 確認結果
+
+| 確認 | 結果 |
+| --- | --- |
+| Webの画面の通信を操作表とBearerだけで通す（drive `ios-native-bridge`、合成モード） | 2026-12-18 JST 成功。ログイン → ホーム → メール文案の生成と下書きの保存 → ログアウトで、Nativeの経路で通した操作は11種、表にない呼び出しは0件、応答の検査の違反は0件。ログアウト後の古いTokenは `signed_out` |
+| `xcrun swift test` | 2026-12-30 JST 成功（Mac、20件、失敗0。7120af32） |
+| Simulatorでログイン → 園 → テキストAI → ログアウト | 2026-12-30 JST 成功（iPhone 17 Pro Simulator、Debug。7120af32）。件名の編集の保存（`drafts.update` 200）、版の保存、強制終了後の再起動でログインと編集が残る、版1への復元（`drafts.restore` 200）、ログアウトでサーバーの Session が0件。初回（d64ac516）は編集の保存が操作表になく失敗し、7120af32 で直した。開き直した後に下書きへ戻る入口（AI結果の一覧）は iOS では使えない（HIRANO-915）。`drafts.get` はアプリ上では呼ばれなかった |
+| JS・ログにトークンが出ない | 2026-12-30 JST 成功。JSへの応答、log stream（native-bridge の103行）、標準出力、アプリの保存領域210ファイルに Token は0件。Debug の標準出力には Capacitor が応答の先頭256文字（下書きの本文・メールアドレス）を出す（下の残存リスク） |
+| Releaseのbuildが http のオリジンで止まる | 2026-12-30 JST 成功（d5dabad2。未設定と `http://` で停止、`https://` で通過。以後 apps/ios の build 設定は不変） |
 
 ## 公式資料
 

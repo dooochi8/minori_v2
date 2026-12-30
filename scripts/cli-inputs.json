@@ -362,6 +362,12 @@
       }
     ]
   },
+  "scripts/native-bridge-swift.mjs": {
+    "none": "パスを取らない。読むのは固定の packages/contracts/dist と生成先の apps/ios/native-bridge の Swift だけ",
+    "flags": {
+      "--check": "書き出さずに、生成先の Swift が操作表と同じかだけを確かめる真偽の引数"
+    }
+  },
   "scripts/ops-kpi.mjs": {
     "inputs": [
       {

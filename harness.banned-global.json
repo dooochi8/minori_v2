@@ -18,8 +18,7 @@
           ],
           "owners": [
             "React"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -49,8 +48,7 @@
             "WindowOrWorkerGlobalScope",
             "module:timers/promises",
             "module:node:timers/promises"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -60,8 +58,7 @@
           "owners": [
             "global",
             "AnimationFrameProvider"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -71,8 +68,7 @@
           "owners": [
             "global",
             "Window"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -98,8 +94,7 @@
           ],
           "owners": [
             "Math"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -124,7 +119,6 @@
             "Process",
             "CloudflareWorkersModule"
           ],
-          "use": "reference",
           "unresolvedGlobal": "process"
         },
         {
@@ -153,8 +147,7 @@
           ],
           "owners": [
             "DateConstructor"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "zero-argument-date"
@@ -192,8 +185,7 @@
           ],
           "owners": [
             "Element"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -203,8 +195,7 @@
           "owners": [
             "Element",
             "ShadowRoot"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -213,8 +204,7 @@
           ],
           "owners": [
             "Document"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -223,8 +213,7 @@
           ],
           "owners": [
             "Range"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -234,8 +223,7 @@
           ],
           "owners": [
             "Document"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "attribute",
@@ -267,8 +255,7 @@
           "owners": [
             "global",
             "WindowLocalStorage"
-          ],
-          "use": "reference"
+          ]
         },
         {
           "kind": "symbol",
@@ -278,8 +265,7 @@
           "owners": [
             "global",
             "WindowSessionStorage"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     },
@@ -291,7 +277,7 @@
       "allow": [
         "apps/client/app/platform/**"
       ],
-      "message": "client で fetch を直接呼ばない。各機能の通信は、その機能の model に request を注入できる形（request: XxxRequest = fetch、options.request ?? fetch）で置き、試験で request を差し替える（例: createOrganizationHttp、two-factor/model.ts）。認証の sign-up/email・send-verification-email・verify-email・sign-in/email・sign-out・revoke-all は apps/client/app/platform/api-client.ts の postAuth(endpoint, body)、保存ファイルの取得は getSameOriginFile(path, signal) を使う。fetch を別名の変数・分割代入・globalThis 経由で取り出して呼ぶ書き方（const send = fetch; send(url)）、call・apply・bind・Reflect.apply も止める。",
+      "message": "client で fetch を直接使わない。iOS アプリ（capacitor://localhost）では API を Native HTTP Bridge へ回すため、通信は apps/client/app/platform/api-fetch.ts の apiFetch を通す。各機能の通信は、その機能の model に request を注入できる形（request: XxxRequest = apiFetch、options.request ?? apiFetch）で置き、試験で request を差し替える（例: createOrganizationHttp、two-factor/model.ts）。既定値・引数・部品の属性に global の fetch を渡す書き方（request = fetch、restoreSession(fetch)）も止める。認証の sign-up/email・send-verification-email・verify-email・sign-in/email・sign-out・revoke-all は apps/client/app/platform/api-client.ts の postAuth(endpoint, body)、保存ファイルの取得は getSameOriginFile(path, signal) を使う。fetch を別名の変数・分割代入・globalThis 経由で取り出して呼ぶ書き方（const send = fetch; send(url)）、call・apply・bind・Reflect.apply も止める。型の位置の typeof fetch は通す。",
       "targets": [
         {
           "kind": "symbol",
@@ -301,8 +287,7 @@
           "owners": [
             "global",
             "WindowOrWorkerGlobalScope"
-          ],
-          "use": "inject"
+          ]
         }
       ]
     },
@@ -325,8 +310,7 @@
           ],
           "owners": [
             "module:react-router"
-          ],
-          "use": "reference"
+          ]
         }
       ]
     }

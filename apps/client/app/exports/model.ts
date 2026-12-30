@@ -2,6 +2,7 @@ import { decodeExportJob, isExportErrorCode, isPublicApiError, type ExportErrorC
 
 import { isConsentRequiredCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
+import { apiFetch } from "../platform/api-fetch.js";
 
 export type ExportRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -56,7 +57,7 @@ export async function requestExport(
   scope: ExportScope,
   format: ExportFormat,
   idempotencyKey: string,
-  request: ExportRequest = fetch,
+  request: ExportRequest = apiFetch,
 ): Promise<ExportResult> {
   const created = await request("/api/v1/exports", {
     method: "POST",
