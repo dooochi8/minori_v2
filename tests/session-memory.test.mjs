@@ -328,6 +328,16 @@ test("前の利用者の印がある端末で、次の利用者の印を書く�
   await probe.unmount();
 });
 
+test("利用者の印を書く順番を待つ間にログアウトして、終わる前に画面を離れても、どちらの下書きと印も残さない", async (t) => {
+  const { onDevice, ticket } = await leavePreviousUser(t);
+  const { probe, release } = await probeWaitingToActivate(t);
+  await act(async () => { void probe.controls.markSignedOut(DEPARTURE_MESSAGE, ticket); });
+  await probe.unmount();
+  await release();
+  await settleQuietly();
+  assert.deepEqual(await onDevice(), { drafts: 0, activeUserId: null });
+});
+
 test("前の利用者の印がある端末で、次の利用者の印を書けない間に確かめ直してログアウト済みと分かったら、前の利用者の下書きと印を消す", async (t) => {
   const { onDevice } = await leavePreviousUser(t);
   const { probe, release } = await probeWaitingToActivate(t);

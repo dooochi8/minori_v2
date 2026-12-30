@@ -97,7 +97,6 @@ export function useSession() {
       ticket = captured.ticket;
     }
     await lastActivationRef.current;
-    if (!attemptGuardRef.current.isCurrent(attempt)) return false;
     const cleanup = await lifecycleRef.current.clearForLogout(
       currentUserIdRef.current ?? undefined,
       ticket,
