@@ -4,6 +4,7 @@ import { reencryptOutdatedAiKeys } from "../../domain/ai-keys/reencryption.js";
 import { applyDueConversationRetentionChanges, describeFailure } from "../../domain/retention/conversation-retention.js";
 import { purgeExpiredClientErrorCounts, purgeExpiredClientErrorReportLimits } from "../../domain/client-errors/store.js";
 import { purgeDueAccountDeletions } from "../../domain/account-deletion/purge.js";
+import { closeExpiredWaitingRuns } from "../../domain/ai/waiting-runs.js";
 import { purgeExpiredFeedbackSnapshots } from "../../domain/feedback/submissions.js";
 import { purgeExpiredBodies } from "../../domain/retention/expired-bodies.js";
 import { purgeExpiredHistoryTitles } from "../../domain/retention/history-titles.js";
@@ -19,6 +20,14 @@ async function purgeAccountDeletions(bindings: Pick<CloudflareBindings, "DB" | "
   return summary;
 }
 
+async function closeWaitingRuns(database: D1Database, scheduledTime: number): Promise<object> {
+  const { closed, unclosable } = await closeExpiredWaitingRuns(database, scheduledTime);
+  if (unclosable.length > 0) {
+    throw new Error(`WAITING_RUNS_UNCLOSABLE: ${JSON.stringify({ closed, unclosable: unclosable.length, runs: unclosable.slice(0, 10) })}`);
+  }
+  return { closed };
+}
+
 async function reencryptAiKeys(bindings: CloudflareBindings): Promise<object> {
   const summary = await reencryptOutdatedAiKeys(bindings.DB, await resolveAiKeyring(bindings));
   if (summary.undecryptable > 0) throw new Error(`AI_KEYS_UNDECRYPTABLE: ${JSON.stringify(summary)}`);
@@ -29,6 +38,7 @@ export async function runScheduledRetention(bindings: CloudflareBindings, schedu
   return [
     await runLoggedScheduledTask("retention.scheduled", () => applyDueConversationRetentionChanges(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.expired_bodies", () => purgeExpiredBodies(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.waiting_runs", () => closeWaitingRuns(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.history_titles", () => purgeExpiredHistoryTitles(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.feedback_snapshots", () => purgeExpiredFeedbackSnapshots(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("account_deletion.purge", () => purgeAccountDeletions(bindings, scheduledTime)),

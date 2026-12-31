@@ -36,13 +36,38 @@ HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保
 | 園内共有の写し（`shared_artifacts`） | 行を消す。解除した共有は、`retention_expires_at` と `delete_after`（解除から30日）の早い方で消す。開く・一覧・解除・再送の答えは、期限切れの間と同じ | なし（解除は `audit_logs` に残る） |
 
 - 境目は `retention_expires_at <= 定時処理の予定時刻`（解除した共有は `delete_after` も同じ）。保持期間の変更は `retention.scheduled` が先に適用し、期限を書き換えた行だけがここで対象になる。予約だけの短縮では消えない。延長が発効して適用がまだ終わっていない園では、発効のあとに期限が来た行を残す（適用で期限が延びるため）。
-- 実行待ちのまま期限が来た Run（同意の撤回や退園で実行できず、`pending` へ戻り続けるものを含む）は、終わるのを待つと本文が残り続けるので、待たずに消す。期限を過ぎた入力は worker にも読めない（`getRunInput` が null）ので、実行の結果は変わらない。Run そのものを終わらせる方針は、下の「期限後に本文が欠損したまま」のとおり未決。
+- 実行待ちのまま期限が来た Run（同意の撤回や退園で実行できないものを含む）は、終わるのを待つと本文が残り続けるので、待たずに消す。期限を過ぎた入力は worker にも読めない（`getRunInput` が null）ので、実行の結果は変わらない。Run そのものは、続けて動く `retention.waiting_runs` が下の「実行できないまま期限が来た Run」のとおり失敗にする。
 - 空にした結果の行は残るので、毎回の読み取りは期限切れの結果の累計に比例して増える。下書きには園と期限の索引がなく、共有の写しには `delete_after` の索引がないので、期限の前の行も読む。どれも索引を足す migration で直す（HIRANO-866）。
 - 画像の実体はここでは消さない。`artifacts` は寸法と `private_files` への参照だけを持ち、本文を持たない。R2 のオブジェクトと `private_files` の行は、ファイルの削除（`domain/files/lifecycle.ts`）と公開前の画像の回収（`domain/ai/image-staging.ts`）の担当で、どちらも定時処理にはまだつながっていない。期限切れの画像は読み取り時に隠れる。
 - 共有した写しは元の下書きと別の期限を持つ。延長は解除した共有の期限を延ばさないので、適用待ちのあいだ残した解除済みの共有は、適用が終わった回で消える。
 - 1回の起動で各200行×3回まで消す。1回ごとに1つの batch で確定するので、途中で止まっても済んだ分は残り、次の回が続きから消す。ログには件数だけを出す。
 
-D1 の問い合わせは、1回の起動で50回を予算にする（`batch` は1回と数える）。無料プランの上限はこれより大きい（[確かめた値](unlimited-chat.md#前提にした事実と確かめ方)）。定時処理はどの処理にも上限より多くたまっていても47回に収まる（`apps/api/tests/scheduled-query-budget.test.mjs`。実行待ちの Run がないとき）。処理を足すときや上限を変えるときは、この試験の合計で決める。実行待ちの Run があると `ai_dispatch` の分が足され、この数には入っていない。
+### 実行できないまま期限が来た Run
+
+受付のあとに外部 AI の許可の取り消し・利用者や園の停止・退園があると、Run は実行できないまま待つ。条件が戻れば（許可し直すなど）次の回に始まる。実行待ちのまま入力の保持期限が来た Run は、定時処理 `retention.waiting_runs`（`apps/api/src/domain/ai/waiting-runs.ts`、HIRANO-868、2026-12-31 本人決定）が失敗にし、利用枠の予約を返す。
+
+- 対象は、dispatch が `pending`、Attempt が `queued`、精算が `not_started` の Run のうち、期限内の入力も、延長の適用を待っている入力も無いもの。実行できない理由は問わない。実行中（`leased`）と結果不明の Run には触らない。実行前に取り消された Run は、同じ起動で並んで動く `ai_dispatch` が期限を待たずに返却するので、ここでは扱わない（両方で扱うと競合する）。
+- 期限が来た Run は `failed`（`temporary_failure`）、dispatch は `completed` にし、原価は `provider_not_called` の0で精算する。Attempt 2 を待っていた Run は、Attempt 1 の原価を台帳に残す。利用者のクレジットは消費しない。
+- 1回の起動で古い順に10件まで。1回の読み取りと1つの batch で済ませるので、件数が増えても D1 の問い合わせは2回のまま。途中で取り消しや claim と競合したら batch 全体が戻り、この処理は失敗になって、次の回にやり直す。
+- 予約の記録が壊れている、または残高の行が無いか予約より少ない Run は飛ばし、ほかの Run を終わらせる。飛ばした Run の ID と理由を `WAITING_RUNS_UNCLOSABLE` に書いて（10件まで）、この処理を失敗にする（[MON-2](../monitoring.md) で知らせる）。1回に読むのは100件なので、壊れた Run が100件以上先に並ぶと、直すまで後ろは進まない。
+- AI の設定が無い・不正な間も動く。
+
+`ai_dispatch` の候補の列挙（`listDispatchCandidates`）は、いま実行できない Run を SQL で外す。待っている Run が何件あっても問い合わせは増えず、後ろに並んだ実行できる Run の順番もふさがない。claim のあとに条件が変わったときのために、worker は Provider を呼ぶ直前にも同じ条件を確かめる。2つの条件の一致は `apps/api/tests/waiting-runs.test.mjs` が状態の組み合わせで確かめる。
+
+### 定時処理の D1 の予算
+
+D1 の問い合わせは、1回の起動で50回を予算にする（`batch` は1回と数える）。無料プランの上限はこれより大きい（[確かめた値](unlimited-chat.md#前提にした事実と確かめ方)）。定時処理は、どの処理にも上限より多くたまり、実行できない Run が待っていても49回に収まる（`apps/api/tests/scheduled-query-budget.test.mjs`）。処理を足すときや上限を変えるときは、この試験の合計で決める。
+
+次の Run が `ai_dispatch` の候補に残っていると、49回に足される。実行できる Run は、50回を超えてもその回に始める（開始を1時間ずつ遅らせないため。2026-12-31 本人決定）。1回の起動で処理するのは最大50件（10件ずつ。10件すべてが取り消し済みの返却か待ちへの戻しなら、続きは次の回）。
+
+| 候補に残る Run | 1件あたり |
+| --- | --- |
+| 実行できる（園のキーの Claude のメール返信。1件30回・2件59回・3件88回） | 29回 |
+| 実行前に取り消された | 6回 |
+| lease が切れた | 5回 |
+| Provider を用意できず待ちへ戻る | 14回 |
+
+### 園と本人を指定した入力の消去
 
 `apps/api/src/domain/ai/input-retention.ts` は、園と本人を指定して入力だけを消す、trusted internal caller向けの本文purge serviceである。本番のコードからはまだどこからも呼ばない（定時処理は上の `retention.expired_bodies` を使う）。HTTPへ接続せず、必須の園scope（任意で本人scope）、canonical UTC時刻、1〜100のlimit、不変の `run_id` keyset cursorをruntime validateする。cursorは観測した `retention_expires_at` も持つが、ページ境界は `run_id` だけを使う。保持期限がページ途中で早まり CAS が外れた run は、成功cursorの先に残して同じsweepで再選択する。ページは `(organization_id, run_id)` の索引で `run_id` 順に進み、期限条件は `retention_expires_at <= now` のまま残す。園×保持期限の既存索引は残す。`input_json`をSELECT／報告／ログへ投影しない。期限境界は `retention_expires_at <= now` である。`pending`／`leased` の dispatch、または status が `queued`／`running`／`streaming` かつ settlement が `not_started` の Run は候補にしない。終端と本文削除は、同じ D1 batch の成否で扱う。30日の取消猶予は自動期限へ足さない。
 
@@ -50,11 +75,9 @@ D1 の問い合わせは、1回の起動で50回を予算にする（`batch` は
 
 ### Input本文purgeとDispatchの共存検証
 
-`apps/api/tests/ai-input-dispatch-retention.test.mjs` は、local Miniflare D1と合成Providerだけで、入力本文の物理削除がDispatchの実行・終端精算と混同されない境界を検証する。期限内本文はpurgeせずProvider成功とUsage settleを一度だけ確定する。未終端の dispatch は期限後でも本文を消さない。Provider前に本文が読めない場合はProviderを呼ばず、leaseだけをpendingへ戻す既存retryable契約を維持する。この場合、Usage予約を返却・終端精算したり、既知ゼロ原価へ読み替えたりしない。Provider実行中に期限が今へ落ちても本文行は残し、結果rowは公開・保存しない。結果保持 callback 中の sweep は leased の本文を消さず、期限内の確定は一度だけ成功する。最終 atomic guard の時刻で期限が切れた場合は、本文を残したまま unknown／`reconciliation_pending` へ閉じ、Provider原価を0へ丸めない。
+`apps/api/tests/ai-input-dispatch-retention.test.mjs` は、local Miniflare D1と合成Providerだけで、入力本文の物理削除がDispatchの実行・終端精算と混同されない境界を検証する。期限内本文はpurgeせずProvider成功とUsage settleを一度だけ確定する。未終端の dispatch は期限後でも本文を消さない。期限が過ぎた Run は候補に入らず、`retention.waiting_runs` が失敗にする。claim のあとに本文が読めなくなった場合は Provider を呼ばず、lease だけを pending へ戻す。このとき dispatch worker は Usage 予約を返却・精算しない。Provider実行中に期限が今へ落ちても本文行は残し、結果rowは公開・保存しない。結果保持 callback 中の sweep は leased の本文を消さず、期限内の確定は一度だけ成功する。最終 atomic guard の時刻で期限が切れた場合は、本文を残したまま unknown／`reconciliation_pending` へ閉じ、Provider原価を0へ丸めない。
 
 完了後のpurgeは `ai_run_inputs` だけを物理削除し、Run／Attempt／event／idempotency／outbox／Usage／`ai_run_results` の正本行を変えない。結果保持期限内の確定結果は残る一方、`getRunInput` はnullになり、同一受付の冪等再送は既存の永続状態不整合mapper（HTTP 503）へ閉じる。CAS、園・本人scope、期限境界、Provider呼出回数、Usage receiptを同一fixtureで照合する。実Provider、remote／cron／Queue、実鍵、課金、E2Eは別Gateであり、この共存検証から接続しない。
-
-期限後に本文が欠損したままpendingへ戻るDispatchの運用回収方針（自動終端失敗・取消と既知ゼロ原価返却にするか、retryable保持を続けるか）は、本番Queue／cron接続前の業務・運用Gateとして未実施である。Provider後unknownの原価照合とは別の判断として扱う。
 
 domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。第8波では `GET /api/v1/ai-runs/:runId` と `GET /api/v1/ai-runs/:runId/events` をD1読取repositoryへ接続した。未ログインは読取前に拒否し、Run本人と現在Session・園・所属をGET時および各SSE送出前に再検査する。production用のfake repositoryは含めない。
 
