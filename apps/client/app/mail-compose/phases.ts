@@ -1,6 +1,6 @@
 import { MAIL_TEXT_MAX_LENGTH, parseMailInput, type MailInputField } from "@minori/contracts";
 
-import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState, type ComposeScreenField } from "../compose-check.js";
 
 export interface MailCheckDraft {
   readonly originalEmail: string;
@@ -12,7 +12,7 @@ export interface MailCheckDraft {
 export type MailCheckState = ComposeCheckState<MailInputField>;
 
 export type MailCheckAction =
-  | { readonly type: "edit" }
+  | { readonly type: "edit"; readonly field: ComposeScreenField<MailInputField> }
   | { readonly type: "continue"; readonly draft: MailCheckDraft }
   | { readonly type: "back" }
   | { readonly type: "confirm" };
@@ -51,7 +51,7 @@ export function mailWire(draft: MailCheckDraft): {
 }
 
 export function reduceMailCheck(state: MailCheckState, action: MailCheckAction): MailCheckState {
-  if (action.type === "edit") return editedComposeCheck(state);
+  if (action.type === "edit") return editedComposeCheck(state, action.field);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };

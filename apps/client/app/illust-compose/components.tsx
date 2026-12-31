@@ -66,9 +66,9 @@ export function IllustComposeForm({
     discardsInput: illustNavigationDiscardsInput,
   });
 
-  function editInput(apply: () => void) {
+  function editInput(field: ComposeScreenField<IllustInputField>, apply: () => void) {
     apply();
-    setCheck((current) => reduceIllustCheck(current, { type: "edit" }));
+    setCheck((current) => reduceIllustCheck(current, { type: "edit", field }));
   }
 
   function generate() {
@@ -98,7 +98,7 @@ export function IllustComposeForm({
                 <textarea
                   {...control}
                   value={content}
-                  onChange={(event) => editInput(() => setContent(event.currentTarget.value))}
+                  onChange={(event) => editInput("content", () => setContent(event.currentTarget.value))}
                   placeholder="例：園庭の大きな木"
                   disabled={generation.busy}
                   required
@@ -112,7 +112,7 @@ export function IllustComposeForm({
                 <textarea
                   {...control}
                   value={style}
-                  onChange={(event) => editInput(() => setStyle(event.currentTarget.value))}
+                  onChange={(event) => editInput("style", () => setStyle(event.currentTarget.value))}
                   placeholder="例：やわらかい水彩"
                   disabled={generation.busy}
                   required

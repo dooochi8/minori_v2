@@ -120,7 +120,7 @@ export const OTAYORI_OUTPUT_SCHEMA = {
 const INPUT_KEYS: ReadonlySet<string> = new Set(Object.keys(OTAYORI_INPUT_SCHEMA.properties));
 
 const EVENT_FIELDS = ["date_time", "place", "belongings"] as const satisfies readonly OtayoriInputWireField[];
-const DETAIL_FIELDS = ["season", ...EVENT_FIELDS] as const;
+const DETAIL_FIELDS = [...EVENT_FIELDS, "season"] as const;
 
 export function parseOtayoriInput(value: unknown): OtayoriInputParse {
   if (!isRecord(value) || Object.keys(value).some((key) => !INPUT_KEYS.has(key))) return rejected("request");

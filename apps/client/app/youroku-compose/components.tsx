@@ -163,9 +163,9 @@ export function YourokuComposeForm({
     setDiscardAcknowledged(false); setDiscardFailed(false);
   }
 
-  function editInput(apply: () => void) {
+  function editInput(field: ComposeScreenField<YourokuInputField>, apply: () => void) {
     apply();
-    setCheck((current) => reduceYourokuCheck(current, { type: "edit" }));
+    setCheck((current) => reduceYourokuCheck(current, { type: "edit", field }));
   }
 
   function updateDraft(field: YourokuOutputField, value: string) {
@@ -200,7 +200,7 @@ export function YourokuComposeForm({
                 {...control}
                 value={grade}
                 disabled={generation.busy}
-                onChange={(event) => editInput(() => setGrade(event.currentTarget.value))}
+                onChange={(event) => editInput("grade", () => setGrade(event.currentTarget.value))}
                 required
               >
                 <option value="">学年を選ぶ</option>
@@ -217,7 +217,7 @@ export function YourokuComposeForm({
                 {...control}
                 value={episode}
                 disabled={generation.busy}
-                onChange={(event) => editInput(() => setEpisode(event.currentTarget.value))}
+                onChange={(event) => editInput("episode", () => setEpisode(event.currentTarget.value))}
                 placeholder="例：積み木で長い道を作り、隣の友達に通してよいと声をかけた。"
                 required
                 spellCheck="false"
@@ -231,7 +231,7 @@ export function YourokuComposeForm({
                 {...control}
                 value={priorRecord}
                 disabled={generation.busy}
-                onChange={(event) => editInput(() => setPriorRecord(event.currentTarget.value))}
+                onChange={(event) => editInput("prior_record", () => setPriorRecord(event.currentTarget.value))}
                 placeholder="例：去年は積み木を一人で積んで崩していた。"
                 spellCheck="false"
               />

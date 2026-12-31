@@ -14,7 +14,7 @@ export interface GekiInputDraft {
 
 export type GekiCheckState = ComposeCheckState<GekiInputField>;
 
-export type GekiCheckAction = TextInputCheckAction<GekiInputDraft>;
+export type GekiCheckAction = TextInputCheckAction<GekiInputField, GekiInputDraft>;
 
 export type GekiInputCheck =
   | { readonly kind: "accepted"; readonly value: GekiInput }

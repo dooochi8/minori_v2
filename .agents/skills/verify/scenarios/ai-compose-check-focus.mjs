@@ -93,6 +93,53 @@ function empty(control, tag) {
   return tag === "SELECT" ? control.selectOption("") : control.fill("");
 }
 
+function cardControls(page, screen) {
+  return page.locator(`section[aria-labelledby="${screen}-input-title"] [data-compose-field] :is(input, select, textarea)`).evaluateAll((elements) => elements.map((element) => ({
+    id: element.id,
+    tag: element.tagName,
+    required: element.required,
+    value: element.value,
+    another: element instanceof HTMLSelectElement
+      ? [...element.options].map(({ value }) => value).find((value) => value !== "" && value !== element.value)
+      : `${element.value}。`,
+  })));
+}
+
+function put(page, { id, tag }, value) {
+  const control = page.locator(`#${id}`);
+  return tag === "SELECT" ? control.selectOption(value) : control.fill(value);
+}
+
+async function lostWhileEditingOthers(page, { screen, emptied }) {
+  const others = (await cardControls(page, screen)).filter(({ id }) => id !== emptied.id);
+  const problems = [];
+  for (const other of others) {
+    await put(page, other, other.another);
+    const { messages, invalid } = await errorPlacement(page, { screen, id: emptied.id });
+    const { id: focus } = await focused(page);
+    if (messages !== 1 || invalid.join() !== emptied.id) problems.push(`${screen}: 空の #${emptied.id} を直していないのに、#${other.id} を変えると誤りの文が${messages}つ、aria-invalid が [${invalid.join(", ")}] になる`);
+    if (other.tag !== "SELECT" && focus !== other.id) problems.push(`${screen}: #${other.id} を変えているあいだに、フォーカスが #${focus} へ移る`);
+    await put(page, other, other.value);
+  }
+  return { others: others.length, problems };
+}
+
+async function errorOrder(page, { screen }) {
+  await FILLS[screen](page);
+  const required = (await cardControls(page, screen)).filter((control) => control.required);
+  for (const control of [...required].reverse()) await put(page, control, "");
+  const told = [];
+  for (const _ of required) {
+    await pressButton(page, "確認へ進む");
+    const { id } = await focused(page);
+    told.push(id);
+    const control = required.find((field) => field.id === id);
+    if (control === undefined) break;
+    await put(page, control, control.value);
+  }
+  return { told, expected: required.map(({ id }) => id) };
+}
+
 async function layoutProblems(page, { screen }, { width, height, stretched = null }) {
   const problems = [];
   const where = `${screen}（${width}×${height}${stretched === null ? "" : `、欄の高さ ${stretched}px`}）`;
@@ -137,6 +184,11 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     const onEmpty = await errorPlacement(page, { screen: target.screen, id: target.emptied.id });
     for (const problem of placementProblems(onEmpty, target.emptied.id)) check(false, `${target.screen}: 空の #${target.emptied.id}：${problem}`);
     await step(`${target.screen} › 「${target.emptied.id}」を空にして Enter で「確認へ進む」→ フォーカスは #${onError.id || onError.tag}、文は欄の ${onEmpty.gap}px 下（画面の ${onEmpty.controlTop}〜${onEmpty.messageBottom}px、見える範囲は ${onEmpty.visibleBottom}px まで）`, { screen: target.screen });
+
+    const kept = await lostWhileEditingOthers(page, target);
+    expect(kept.others > 0, `${target.screen}: #${target.emptied.id} のほかに変える欄が見つからない`);
+    expect(kept.problems.length === 0, `直していない欄の誤りの文が消えた:\n${kept.problems.join("\n")}`);
+    await step(`${target.screen} › 「${target.emptied.id}」は空のまま、ほかの欄を1つずつ変える（${kept.others} 欄）→ 誤りの文は残り、フォーカスは変えている欄のまま`, { screen: target.screen });
 
     const limited = page.getByRole("textbox", { name: target.emptied.label });
     const limit = Number(/(\d+)文字/u.exec(target.tooLong)[1]);
@@ -189,6 +241,9 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
   for (const target of SCREENS) {
     await page.goto(target.path);
     await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
+    const order = await errorOrder(page, target);
+    expect(order.told.join() === order.expected.join(), `${target.screen}: 必須の欄が全部空のとき、${order.expected.join(" → ")} の順に伝えるはず（今は ${order.told.join(" → ")}）`);
+    await step(`${target.screen} › 必須の欄を全部空にして1つずつ直す → ${order.told.map((id) => `#${id}`).join(" → ")} の順に伝える`, { screen: target.screen });
     let tried = 0;
     for (const layout of LAYOUTS) {
       const { fields, problems } = await layoutProblems(page, target, layout);

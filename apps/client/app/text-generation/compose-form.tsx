@@ -215,7 +215,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !submission.pending
     && textRunAllowsGeneration(generation.state, view) && (view.kind !== "draft" || editor.replaceable);
 
-  function advanceCheck(action: TextInputCheckAction<TextComposeValues<Name>>) {
+  function advanceCheck(action: TextInputCheckAction<Field, TextComposeValues<Name>>) {
     setCheck((current) => reduceTextInputCheck<Field, TextComposeValues<Name>>(current, action, (draft) => textInputError(definition, draft)));
   }
 
@@ -303,7 +303,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
             disabled={inputsDisabled}
             onEdit={(name, value) => {
               setValues((current) => ({ ...current, [name]: value }));
-              advanceCheck({ type: "edit" });
+              advanceCheck({ type: "edit", field: name });
             }}
           />
         </TextInputCard>

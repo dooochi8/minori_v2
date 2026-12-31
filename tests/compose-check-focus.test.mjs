@@ -55,11 +55,24 @@ const REDUCERS = {
 for (const [screen, reduce] of Object.entries(REDUCERS)) {
   test(`${screen}：誤りのない入力の段で編集しても同じ状態を返し、フォーカスの判定を起こさない`, () => {
     const quiet = { phase: "input", error: null };
-    assert.equal(reduce(quiet, { type: "edit" }), quiet);
+    assert.equal(reduce(quiet, { type: "edit", field: "theme" }), quiet);
+  });
+
+  test(`${screen}：誤りは、その欄の編集で消え、ほかの欄の編集では同じ状態のまま残る`, () => {
+    const failed = { phase: "input", error: { field: "theme", message: "テーマを入力してください。" } };
+    assert.equal(reduce(failed, { type: "edit", field: "notes" }), failed);
+    assert.deepEqual(reduce(failed, { type: "edit", field: "theme" }), { phase: "input", error: null });
+  });
+
+  test(`${screen}：どの欄の誤りか分からないときは、どの欄の編集でも消える`, () => {
     const failed = { phase: "input", error: { field: "request", message: "入力内容を確認してください。" } };
-    const edited = reduce(failed, { type: "edit" });
-    assert.notEqual(edited, failed);
-    assert.deepEqual(edited, quiet);
+    assert.deepEqual(reduce(failed, { type: "edit", field: "theme" }), { phase: "input", error: null });
+  });
+
+  test(`${screen}：個人情報の確認と確認済みの段で編集すると、誤りのない入力の段へ戻る`, () => {
+    for (const phase of ["privacy", "confirmed"]) {
+      assert.deepEqual(reduce({ phase, error: null }, { type: "edit", field: "theme" }), { phase: "input", error: null });
+    }
   });
 }
 
@@ -214,9 +227,26 @@ function fieldLabel(container, id) {
   return name.firstChild.textContent.trim();
 }
 
-function freeTextIds(container, screen) {
+function inputControls(container, screen) {
   const [card] = findAll(container, (node) => node.getAttribute("aria-labelledby") === `${screen}-input-title`);
-  return findAll(card, (node) => node.tagName === "TEXTAREA" || node.tagName === "INPUT").map((node) => node.getAttribute("id"));
+  return findAll(card, (node) => ["TEXTAREA", "INPUT", "SELECT"].includes(node.tagName));
+}
+
+function freeTextIds(container, screen) {
+  return inputControls(container, screen).filter((node) => node.tagName !== "SELECT").map((node) => node.getAttribute("id"));
+}
+
+function rejectedValues(container, screen, { tooLong }) {
+  return new Map(inputControls(container, screen).flatMap((node) => {
+    const id = node.getAttribute("id");
+    if (node.getAttribute("required") !== null) return [[id, ""]];
+    return tooLong[id] === undefined ? [] : [[id, "👍".repeat(statedLimit(tooLong[id]) + 1)]];
+  }));
+}
+
+function anotherValue(control, value) {
+  if (control.tagName !== "SELECT") return `${value}。`;
+  return findAll(control, (node) => node.tagName === "OPTION").map((option) => option.getAttribute("value")).find((option) => option !== "" && option !== value);
 }
 
 function alertNodes(container) {
@@ -402,6 +432,54 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
         await fill(byId(view.container, id), spec.fields[id]);
         assertNoFieldError(view.container, id);
       }
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen}：誤りの文は、ほかのどの欄を変えても残り、その欄を変えると消える`, async () => {
+    const view = await openScreen(screen);
+    try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
+      for (const [id, rejected] of rejectedValues(view.container, screen, spec)) {
+        await fill(byId(view.container, id), rejected);
+        await click(buttonsNamed(view.container, "確認へ進む")[0]);
+        const shown = alerts(view.container);
+        assert.equal(shown.length, 1, `${id}: 誤りの文が出ない`);
+        const others = inputControls(view.container, screen).map((node) => node.getAttribute("id")).filter((control) => control !== id);
+        for (const other of others) {
+          const control = byId(view.container, other);
+          const before = spec.fields[other] ?? "";
+          control.focus();
+          for (const value of [anotherValue(control, before), before]) await fill(control, value);
+          assert.deepEqual(alerts(view.container), shown, `${id} を直していないのに、${other} を変えると誤りの文が消える`);
+          assert.deepEqual(markedInvalid(view.container), [id], `${id} を直していないのに、${other} を変えると aria-invalid が外れる`);
+          assert.equal(focusedId(), other, `${other} を変えているあいだに ${id} へ引き戻した`);
+        }
+        await fill(byId(view.container, id), spec.fields[id] ?? "");
+        assertNoFieldError(view.container, id);
+      }
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${screen}：どの欄も誤っているとき、画面の並びの順に1つずつ伝える`, async () => {
+    const view = await openScreen(screen);
+    try {
+      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
+      const rejected = rejectedValues(view.container, screen, spec);
+      for (const [id, value] of [...rejected].reverse()) await fill(byId(view.container, id), value);
+      const told = [];
+      for (const _ of rejected) {
+        await click(buttonsNamed(view.container, "確認へ進む")[0]);
+        const id = focusedId();
+        told.push(id);
+        await fill(byId(view.container, id), spec.fields[id] ?? "");
+      }
+      assert.deepEqual(told, [...rejected.keys()]);
+      await click(buttonsNamed(view.container, "確認へ進む")[0]);
+      assert.equal(focusedId(), `${screen}-privacy-title`);
     } finally {
       view.unmount();
     }

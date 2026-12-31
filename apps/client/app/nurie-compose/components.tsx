@@ -64,9 +64,9 @@ export function NurieComposeForm({
     discardsInput: nurieNavigationDiscardsInput,
   });
 
-  function editInput(apply: () => void) {
+  function editInput(field: ComposeScreenField<NurieInputField>, apply: () => void) {
     apply();
-    setCheck((current) => reduceNurieCheck(current, { type: "edit" }));
+    setCheck((current) => reduceNurieCheck(current, { type: "edit", field }));
   }
 
   function generate() {
@@ -96,7 +96,7 @@ export function NurieComposeForm({
                 <textarea
                   {...control}
                   value={theme}
-                  onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
+                  onChange={(event) => editInput("theme", () => setTheme(event.currentTarget.value))}
                   placeholder="例：ぞう"
                   disabled={generation.busy}
                   required
@@ -110,7 +110,7 @@ export function NurieComposeForm({
                 <select
                   {...control}
                   value={targetAge}
-                  onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
+                  onChange={(event) => editInput("target_age", () => setTargetAge(event.currentTarget.value))}
                   disabled={generation.busy}
                   required
                 >

@@ -1,6 +1,6 @@
 import { NURIE_TEXT_MAX_LENGTH, parseNurieInput, type NurieInputField } from "@minori/contracts";
 
-import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState, type ComposeScreenField } from "../compose-check.js";
 
 export interface NurieCheckDraft {
   readonly theme: string;
@@ -10,7 +10,7 @@ export interface NurieCheckDraft {
 export type NurieCheckState = ComposeCheckState<NurieInputField>;
 
 export type NurieCheckAction =
-  | { readonly type: "edit" }
+  | { readonly type: "edit"; readonly field: ComposeScreenField<NurieInputField> }
   | { readonly type: "continue"; readonly draft: NurieCheckDraft }
   | { readonly type: "back" }
   | { readonly type: "confirm" };
@@ -31,7 +31,7 @@ function fieldMessage(field: NurieInputField, draft: NurieCheckDraft): string {
 }
 
 export function reduceNurieCheck(state: NurieCheckState, action: NurieCheckAction): NurieCheckState {
-  if (action.type === "edit") return editedComposeCheck(state);
+  if (action.type === "edit") return editedComposeCheck(state, action.field);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };
