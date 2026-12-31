@@ -650,6 +650,7 @@
 | 2026-12-31 | HIRANO-938 | inert-setting | Node の版を止める `engine-strict=true` を、pnpm 11 が読まない `.npmrc` に書いていて、Node 22 でも警告だけで `pnpm install` と `pnpm lint` が通った（poteto-mode の見直しの棚卸し）。設定を `pnpm-workspace.yaml` へ移し、合わない版で失敗することと `.npmrc` を置かないことの試験を足し、移す前に落ちることを確かめた | ルール化 HIRANO-938 |
 | 2026-12-31 | HIRANO-938 | docs-claims-unverified-behavior | Node の版が違えば `pnpm` のスクリプトは止まると書いたが、依存を入れたあとに `apps/*`・`packages/*` の中で直接動かすと止まらなかった（thermos 2本と Opus のレビュー、Node 22 の実物）。止まる場合と止まらない場合を書き分けた | ルール化待ち HIRANO-724 |
 | 2026-12-31 | HIRANO-938 | duplicated-ast-helpers | `.npmrc` を探す試験に、`scripts/repository-files.mjs` にある `git ls-files` の処理を書き直し、消したファイルも「ある」と数えた（thermos の保守性のレビュー）。`repositoryFiles` を使う形にした | 文章のみ: 重複の検査は tests/helpers だけを見て、試験のファイルの中は見ない |
+| 2026-12-31 | HIRANO-928 | closed-enum-list-parse | 園の一覧の応答に、画面が知らない App の id（HIRANO-908）、事業者・月の額の段階・役割・項目（HIRANO-908 のレビュー）が1つでもあると、園の一覧全体を壊れた応答として捨てていた。知らない分だけを読み飛ばす。園の一覧の並び・入れ物・選択肢の値を形からたどり、どこに知らない値を足しても園が残ることを確かめる試験にした。同じ試験を直す前のコードに当てると落ちる。ほかの応答の読み取りは見ない | ルール化 HIRANO-928 |
 
 ## 集計できていない範囲
 
