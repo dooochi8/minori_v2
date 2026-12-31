@@ -1,7 +1,7 @@
-import { readKnownFeatureIds } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
 import { isNonNegativeInteger, isPositiveInteger } from "./integer.js";
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
+import { isApiIdentifier, readKnownIds } from "./wire.js";
 
 export const COST_STOPPED_IMAGE_FEATURE_IDS = ["illust", "nurie"] as const satisfies readonly Core6FeatureId[];
 export const COST_STOPPED_SEARCH_FEATURE_IDS = ["ehon"] as const satisfies readonly Core6FeatureId[];
@@ -104,10 +104,9 @@ export function isOrganizationCostLines(value: unknown): value is OrganizationCo
 }
 
 export function decodeOrganizationCostAttention(value: unknown): OrganizationCostAttention | null {
-  if (!isRecord(value) || !hasExactKeys(value, ["reached", "stoppedFeatureIds", "stopLineBelowOneImage"])) return null;
+  if (!isRecord(value)) return null;
   const { reached, stopLineBelowOneImage } = value;
-  const stoppedFeatureIds = readKnownFeatureIds(value.stoppedFeatureIds, isCostStoppedFeatureId);
-  return isReached(reached) && stoppedFeatureIds !== null && typeof stopLineBelowOneImage === "boolean"
-    ? { reached, stoppedFeatureIds, stopLineBelowOneImage }
-    : null;
+  const stoppedFeatureIds = readKnownIds(value.stoppedFeatureIds, isCostStoppedFeatureId);
+  if (!(reached === null || isApiIdentifier(reached)) || stoppedFeatureIds === null || typeof stopLineBelowOneImage !== "boolean") return null;
+  return { reached: isOneOf(COST_LINES_REACHED, reached) ? reached : null, stoppedFeatureIds, stopLineBelowOneImage };
 }
