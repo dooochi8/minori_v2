@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  ASOBI_FIXTURES,
   GEKI_FIXTURES,
   HIYARI_FIXTURES,
   KOTOBA_FIXTURES,
@@ -11,6 +12,7 @@ import {
   SEISAKU_FIXTURES,
   TEXT_FEATURE_IDS,
   YOUROKU_FIXTURES,
+  asobiInputToWire,
   gekiInputToWire,
   hiyariInputToWire,
   kotobaInputToWire,
@@ -166,6 +168,7 @@ const REGISTERED = {
   otayori: { body: otayoriInputToWire(OTAYORI_FIXTURES[0].input), maxOutputTokens: 2048 },
   denwa: { body: denwaInputToWire(DENWA_FIXTURES[0].input), maxOutputTokens: 3072 },
   hiyari: { body: hiyariInputToWire(HIYARI_FIXTURES[0].input), maxOutputTokens: 3072 },
+  asobi: { body: asobiInputToWire(ASOBI_FIXTURES[0].input), maxOutputTokens: 3072 },
 };
 
 test("登録した文章の機能は、Providerのどの失敗コードにも同じ結果を返す", async (t) => {

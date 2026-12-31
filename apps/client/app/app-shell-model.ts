@@ -363,7 +363,7 @@ const AI_APP_PRESENTATION = {
   },
   asobi: {
     description: "年齢と場所に合わせた遊びを提案します。",
-    href: null,
+    href: "/ai/asobi",
   },
   hattatsu: {
     description: "気になる場面での関わり方を考えます。",

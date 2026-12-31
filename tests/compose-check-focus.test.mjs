@@ -24,6 +24,7 @@ const ROUTES = {
   otayori: (await import("../apps/client/dist/types/app/routes/otayori.js")).default,
   denwa: (await import("../apps/client/dist/types/app/routes/denwa.js")).default,
   hiyari: (await import("../apps/client/dist/types/app/routes/hiyari.js")).default,
+  asobi: (await import("../apps/client/dist/types/app/routes/asobi.js")).default,
 };
 
 const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
@@ -36,6 +37,7 @@ const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-com
 const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-compose/definition.js");
 const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
 const { hiyariCompose } = await import("../apps/client/dist/types/app/hiyari-compose/definition.js");
+const { asobiCompose } = await import("../apps/client/dist/types/app/asobi-compose/definition.js");
 const REDUCERS = {
   geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
   seisaku: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(seisakuCompose, values)),
@@ -47,6 +49,7 @@ const REDUCERS = {
   otayori: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(otayoriCompose, values)),
   denwa: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(denwaCompose, values)),
   hiyari: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(hiyariCompose, values)),
+  asobi: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(asobiCompose, values)),
 };
 
 for (const [screen, reduce] of Object.entries(REDUCERS)) {
@@ -155,6 +158,17 @@ const SCREENS = {
       "hiyari-situation": "何が起きそうだったか、そのときの状況は4096文字までです。",
       "hiyari-children": "子どもの年齢と人数は500文字までです。",
       "hiyari-response": "その場でしたことは500文字までです。",
+    },
+  },
+  asobi: {
+    fields: { "asobi-age": "3歳児", "asobi-place": "保育室", "asobi-group-size": "20人", "asobi-tools": "新聞紙", "asobi-aim": "発散したい" },
+    firstField: "asobi-age", emptied: "asobi-place", confirmed: "asobi-confirmed-title",
+    tooLong: {
+      "asobi-age": "年齢は500文字までです。",
+      "asobi-place": "場所は500文字までです。",
+      "asobi-group-size": "人数は500文字までです。",
+      "asobi-tools": "使える道具は500文字までです。",
+      "asobi-aim": "ねらいや今の様子は500文字までです。",
     },
   },
 };

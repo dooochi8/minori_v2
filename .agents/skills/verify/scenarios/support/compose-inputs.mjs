@@ -46,6 +46,13 @@ export const COMPOSE_FILLS = {
     await page.getByRole("textbox", { name: /^子どもの年齢と人数/u }).fill("4歳児2人");
     await page.getByRole("textbox", { name: /^その場でしたこと/u }).fill("近くにいた職員が声をかけて止め、2人にけががないかを見た。");
   },
+  asobi: async (page) => {
+    await page.getByRole("textbox", { name: /^年齢/u }).fill("3歳児");
+    await page.getByRole("textbox", { name: /^場所/u }).fill("保育室");
+    await page.getByRole("textbox", { name: /^人数/u }).fill("20人");
+    await page.getByRole("textbox", { name: /^使える道具/u }).fill("新聞紙、ビニールテープ");
+    await page.getByRole("textbox", { name: /^ねらいや今の様子/u }).fill("雨で外に出られず、体を動かして発散したい");
+  },
   nurie: async (page) => {
     await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
     await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");

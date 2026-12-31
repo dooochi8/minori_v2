@@ -1292,6 +1292,85 @@
       }
     },
     {
+      "id": "asobi",
+      "path": "/ai/asobi",
+      "availability": "always",
+      "module": "apps/client/app/routes/asobi.tsx",
+      "title": "保育あそび提案 | minori",
+      "description": "遊びの条件の入力と、遊びの案の下書き編集",
+      "features": [
+        "asobi"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/asobi-compose/definition.ts"
+      ],
+      "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-result-disclaimer.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-field.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
+        "apps/client/app/copy-label.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
+        "apps/client/app/generation-done-mark.tsx",
+        "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
+        "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
+        "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-form.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
+        "apps/client/app/text-generation/request-rejection.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "遊びの案の生成",
+          "遊びの案を編集",
+          "遊びの条件を入力"
+        ],
+        "buttons": [
+          "遊びの案を再生成",
+          "遊びの案を生成"
+        ],
+        "labels": [
+          "ねらいや今の様子",
+          "使える道具",
+          "場所",
+          "人数",
+          "年齢"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "id": "image-prep",
       "path": "/image-prep",
       "availability": "always",
@@ -1784,6 +1863,7 @@
     {
       "module": "apps/client/app/account-deletion/components.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -1828,6 +1908,7 @@
     {
       "module": "apps/client/app/ai-keys/copy.ts",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -1866,6 +1947,7 @@
     {
       "module": "apps/client/app/ai-result-disclaimer.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -1936,6 +2018,7 @@
     {
       "module": "apps/client/app/app-shell.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -1987,6 +2070,7 @@
     {
       "module": "apps/client/app/app-update/update-required-gate.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -2042,6 +2126,7 @@
     {
       "module": "apps/client/app/back-link.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2071,6 +2156,7 @@
     {
       "module": "apps/client/app/brand-mark.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -2115,6 +2201,7 @@
     {
       "module": "apps/client/app/check-mark.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2144,6 +2231,7 @@
     {
       "module": "apps/client/app/compose-copy-status.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "hiyari",
         "kotoba",
@@ -2163,6 +2251,7 @@
     {
       "module": "apps/client/app/compose-field.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2185,6 +2274,7 @@
     {
       "module": "apps/client/app/compose-heading.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2207,6 +2297,7 @@
     {
       "module": "apps/client/app/compose-leave-guard.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2233,6 +2324,7 @@
     {
       "module": "apps/client/app/compose-privacy-check.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2260,6 +2352,7 @@
     {
       "module": "apps/client/app/consent/components.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -2303,6 +2396,7 @@
     {
       "module": "apps/client/app/consent/external-ai.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2332,6 +2426,7 @@
     {
       "module": "apps/client/app/copy-label.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2416,6 +2511,7 @@
     {
       "module": "apps/client/app/garden-selector.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2452,6 +2548,7 @@
     {
       "module": "apps/client/app/generation-block/block-notice.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2474,6 +2571,7 @@
     {
       "module": "apps/client/app/generation-block/copy.ts",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2496,6 +2594,7 @@
     {
       "module": "apps/client/app/generation-block/garden-block.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2518,6 +2617,7 @@
     {
       "module": "apps/client/app/generation-done-mark.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2540,6 +2640,7 @@
     {
       "module": "apps/client/app/generation-progress.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2654,6 +2755,7 @@
     {
       "module": "apps/client/app/jelly-arrival.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2681,6 +2783,7 @@
     {
       "module": "apps/client/app/jelly-done-mark.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2709,6 +2812,7 @@
     {
       "module": "apps/client/app/jelly-label.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2732,6 +2836,7 @@
     {
       "module": "apps/client/app/jelly-waiting.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -2754,6 +2859,7 @@
     {
       "module": "apps/client/app/line-icon.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -2788,6 +2894,7 @@
     {
       "module": "apps/client/app/maintenance/maintenance-screen.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -2830,6 +2937,7 @@
     {
       "module": "apps/client/app/nav-icon.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -2864,6 +2972,7 @@
     {
       "module": "apps/client/app/passing-status.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "hiyari",
         "illust",
@@ -2891,6 +3000,7 @@
     {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "garden-application",
         "geki",
@@ -2948,6 +3058,7 @@
     {
       "module": "apps/client/app/screen-transition.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3004,6 +3115,7 @@
     {
       "module": "apps/client/app/shared-form/persistent-editor.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3057,6 +3169,7 @@
     {
       "module": "apps/client/app/text-generation/compose-cards.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3087,6 +3200,7 @@
     {
       "module": "apps/client/app/text-generation/compose-form.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "hiyari",
         "kotoba",
@@ -3106,6 +3220,7 @@
     {
       "module": "apps/client/app/text-generation/compose-page.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3127,6 +3242,7 @@
     {
       "module": "apps/client/app/text-generation/copy.ts",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3151,6 +3267,7 @@
     {
       "module": "apps/client/app/text-generation/request-rejection-notice.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3171,6 +3288,7 @@
     {
       "module": "apps/client/app/text-generation/request-rejection.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3191,6 +3309,7 @@
     {
       "module": "apps/client/app/text-result/components.tsx",
       "usedBy": [
+        "asobi",
         "denwa",
         "geki",
         "hiyari",
@@ -3329,7 +3448,7 @@
       "route": "/ai/asobi",
       "uiType": "form",
       "runnable": false,
-      "screen": null
+      "screen": "asobi"
     },
     {
       "featureId": "hattatsu",
@@ -3372,6 +3491,7 @@
         "otayori",
         "denwa",
         "hiyari",
+        "asobi",
         "shared-form",
         "image-prep"
       ]
@@ -3461,7 +3581,6 @@
   ],
   "findings": [
     "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない",
-    "Feature Manifest の asobi（/ai/asobi）に対応する画面がない",
     "Feature Manifest の hattatsu（/ai/hattatsu）に対応する画面がない",
     "Feature Manifest の ehon（/ai/ehon）に対応する画面がない"
   ]
