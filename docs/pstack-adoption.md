@@ -1,6 +1,6 @@
 # minori_v2のpstack標準開発環境
 
-HIRANO-427。導入時は `poteto-mode` をすべての開発の入口にしていた。2026-12-31（HIRANO-935、所有者の決定）から、通常の開発は [依頼の共通手順](harness/request-procedure.md) で直接進め、pstackのスキルは必要なものだけを単独で呼ぶ。`poteto-mode` を使う場面は [AGENTS.md](../AGENTS.md) の「進め方」にある。
+HIRANO-427。導入時は `poteto-mode` をすべての開発の入口にしていた。所有者の決定（2026-12-29、HIRANO-935）で、通常の開発は [依頼の共通手順](harness/request-procedure.md) で直接進め、pstackのスキルは必要なものだけを単独で呼ぶ。`poteto-mode` を使う場面は [AGENTS.md](../AGENTS.md) の「進め方」にある。
 
 ## 固定した移植元
 

@@ -8,7 +8,7 @@ import { ALWAYS_LOADED, CLAIMS, collect, isAgentFacing } from "../scripts/agent-
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const CLASSES = new Set(["judgment", "enforced", "restates"]);
-const ENTRY_HISTORY = "docs/skill-sources.md";
+const IMPORT_HISTORY = "docs/skill-sources.md";
 
 function git(args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -56,8 +56,17 @@ function enforcementExists(reference) {
   return content.includes(`test(${JSON.stringify(name)}`);
 }
 
+const DEFAULT_ENTRY_PHRASES = [
+  /(?:poteto-mode|pstack).*(?:標準|既定)の?入口/u,
+  /(?:標準|既定)の?入口.*(?:poteto-mode|pstack)/u,
+  /入口(?:は|\s*\|)\s*\[?`?poteto-mode/u,
+  /(?:通常|すべて)の開発は[^。]*poteto-mode/u,
+  /\/poteto-mode\s+HIRANO-/u,
+];
+const REJECTS_DEFAULT_ENTRY = /入口(?:ではない|とせず|にしない|から外)/u;
+
 function defaultEntryLines(content) {
-  return content.split("\n").filter((line) => (/poteto-mode|pstack/u.test(line) && /標準の?入口/u.test(line)) || /入口は\s*\[?`?poteto-mode/u.test(line) || /\/poteto-mode HIRANO-/u.test(line));
+  return content.split("\n").filter((line) => line.split("。").some((sentence) => !REJECTS_DEFAULT_ENTRY.test(sentence) && DEFAULT_ENTRY_PHRASES.some((phrase) => phrase.test(sentence))));
 }
 
 test("要件 v0.6 は不変の過去基準点として、main から変わっていない", () => {
@@ -125,7 +134,10 @@ test("AGENTS.md の文はすべて判断として登録され、消した主張�
 test("poteto-mode を標準の入口とする文と、/poteto-mode で始まる依頼文を見分ける", () => {
   const lines = [
     "- 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。",
-    "description: pstack-claudeの手順を選ぶ。この環境の開発の標準の入口。",
+    "この環境の開発の標準入口poteto-modeを使い、調査から実行検証まで進める。",
+    "- 通常の開発は `poteto-mode` が依頼に対応するplaybookを選ぶ。必要な工程をタスクリストへ写す。",
+    "| 開発の入口 | [poteto-mode](../.agents/skills/poteto-mode/SKILL.md) |",
+    "pstack を既定の入口にする。",
     "現在の開発は Claude Code で行い、入口は [poteto-mode](../SKILL.md)。",
     "/poteto-mode HIRANO-N タイトル",
     "| `issue` | 1行目の `/poteto-mode HIRANO-123 題` になる |",
@@ -134,13 +146,15 @@ test("poteto-mode を標準の入口とする文と、/poteto-mode で始まる�
   assert.deepEqual(defaultEntryLines([
     "`poteto-mode` は、複数の PR にまたがる移行だけに使う。",
     "標準入口はAGENTS.mdから選ぶ。",
+    "`poteto-mode` は標準入口ではない。",
+    "通常の開発は、受け入れ条件から直接始める。`poteto-mode` を使う場面は AGENTS.md が決める。",
     "HIRANO-N タイトル",
   ].join("\n")), []);
 });
 
-test("エージェント向けの文書は、poteto-mode を標準の入口とせず、依頼文を /poteto-mode で始めない", () => {
+test("エージェント向けの文書に、poteto-mode を開発の入口とする既知の言い回しと、/poteto-mode で始まる依頼文が戻っていない", () => {
   const documents = git(["ls-files", "-z", "*.md"]).split("\0")
-    .filter((file) => file !== "" && isAgentFacing(file) && !/\/UPSTREAM[^/]*$/u.test(file) && file !== ENTRY_HISTORY);
+    .filter((file) => file !== "" && isAgentFacing(file) && file !== IMPORT_HISTORY);
   assert.ok(documents.includes("AGENTS.md") && documents.includes(".agents/skills/poteto-mode/SKILL.md"));
   const found = documents.flatMap((file) => defaultEntryLines(read(file)).map((line) => `${file}: ${line.slice(0, 80)}`));
   assert.deepEqual(found, [], "通常の開発はイシューの受け入れ条件から直接始める。poteto-mode を使う場面は AGENTS.md の「進め方」に従う。");
