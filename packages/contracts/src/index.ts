@@ -25,6 +25,8 @@ export * from "./cost-lines.js";
 export * from "./export.js";
 export * from "./jst-date.js";
 export * from "./ops.js";
+export * from "./support-resource.js";
+export * from "./support-access.js";
 export * from "./client-errors.js";
 export * from "./wire.js";
 export * from "./web-search.js";

@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } from "../apps/api/dist/auth.js";
 import { applyAllMigrations } from "../apps/api/tests/helpers/migrations.mjs";
-import { invitationExpiryStatement, sessionExpiryStatement } from "../scripts/drive-time-shift.mjs";
+import { invitationExpiryStatement, sessionExpiryStatement, supportGrantExpiryStatement } from "../scripts/drive-time-shift.mjs";
 
 const NOW = Date.parse("2026-12-27T00:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -79,4 +79,27 @@ test("Session の期限切れの SQL は、その利用者の Session だけを 
   assert.ok(NOW >= expired.updated_at + SESSION_IDLE_SECONDS * 1_000, "最終利用から無操作期限を過ぎていない");
   assert.equal(expired.expires_at, NOW + 30 * DAY_MS);
   assert.deepEqual(session(database, "session-2"), { created_at: NOW, updated_at: NOW, expires_at: NOW + 30 * DAY_MS });
+});
+
+test("サポート閲覧許可の期限切れの SQL は、その運営者あての許可だけを期間と1分だけ過去へずらし、表の制約を保つ", async () => {
+  const database = await migratedDatabase();
+  addOrganization(database, "org-1");
+  addUser(database, "teacher", "teacher@example.invalid");
+  addUser(database, "operator-1", "o'neil@example.invalid");
+  addUser(database, "operator-2", "other@example.invalid");
+  const insertConsent = database.prepare("INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES (?1, 'teacher', 'support_view', ?1, '2026-12-31', ?2)");
+  const insertGrant = database.prepare(
+    `INSERT INTO support_access_grants (id, organization_id, grantor_user_id, grantor_member_id, operator_user_id, consent_id, resource_type, reason, idempotency_key, granted_at_ms, expires_at_ms)
+     VALUES (?1, 'org-1', 'teacher', 'member-1', ?1, ?1, 'ai_run', '崩れの確認', 'idempotency-' || ?1, ?2, ?3)`,
+  );
+  for (const operatorId of ["operator-1", "operator-2"]) {
+    insertConsent.run(operatorId, NOW);
+    insertGrant.run(operatorId, NOW, NOW + 7 * DAY_MS);
+  }
+
+  database.exec(supportGrantExpiryStatement({ operatorEmail: "o'neil@example.invalid" }));
+
+  const grant = (id) => ({ ...database.prepare("SELECT granted_at_ms, expires_at_ms FROM support_access_grants WHERE id = ?").get(id) });
+  assert.deepEqual(grant("operator-1"), { granted_at_ms: NOW - 7 * DAY_MS - 60_000, expires_at_ms: NOW - 60_000 });
+  assert.deepEqual(grant("operator-2"), { granted_at_ms: NOW, expires_at_ms: NOW + 7 * DAY_MS });
 });

@@ -1,12 +1,15 @@
 import { isOneOf } from "@minori/contracts";
 
-import { prepareSql, sql, type SqlFragment } from "../retention/sql.js";
+import { joinSql, prepareSql, sql, type SqlFragment } from "../retention/sql.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { TENANT_ROLES, type TenantRole } from "./policy.js";
 
-export interface OrganizationActor {
+export interface SessionActor {
   readonly sessionId: string;
   readonly userId: string;
+}
+
+export interface OrganizationActor extends SessionActor {
   readonly organizationId: string;
 }
 
@@ -15,7 +18,7 @@ export type OrganizationAccess =
   | Readonly<{ kind: "no_membership" }>
   | Readonly<{ kind: "member"; role: TenantRole; organizationActive: boolean }>;
 
-function sessionIsLive(actor: OrganizationActor, nowEpochMs: number): SqlFragment {
+export function sessionIsLive(actor: SessionActor, nowEpochMs: number): SqlFragment {
   return sql`EXISTS (SELECT 1 FROM session
     JOIN user ON user.id = session.user_id AND user.email_verified = 1
     JOIN user_account_states AS account ON account.user_id = session.user_id AND account.status = 'active'
@@ -41,9 +44,13 @@ const ACCEPTED_ORGANIZATION_STATUS: Readonly<Record<OrganizationRequirement, Sql
   active_or_suspended: sql`('active', 'suspended')`,
 };
 
-export function actorIsOwner(actor: OrganizationActor, nowEpochMs: number, organization: OrganizationRequirement): SqlFragment {
-  return sql`${sessionIsLive(actor, nowEpochMs)} AND ${activeRole(actor)} = 'owner'
+export function actorHasRole(actor: OrganizationActor, nowEpochMs: number, roles: readonly TenantRole[], organization: OrganizationRequirement): SqlFragment {
+  return sql`${sessionIsLive(actor, nowEpochMs)} AND ${activeRole(actor)} IN (${joinSql(roles.map((role) => sql`${role}`), ", ")})
     AND ${organizationStatus(actor)} IN ${ACCEPTED_ORGANIZATION_STATUS[organization]}`;
+}
+
+export function actorIsOwner(actor: OrganizationActor, nowEpochMs: number, organization: OrganizationRequirement): SqlFragment {
+  return actorHasRole(actor, nowEpochMs, ["owner"], organization);
 }
 
 interface AccessRow {

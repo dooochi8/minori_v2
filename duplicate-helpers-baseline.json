@@ -27,6 +27,35 @@
       "apps/api/src/domain/tenancy/membership-service.ts#validListIdentifier"
     ],
     [
+      "apps/api/src/domain/ai/authorization.ts#validIdentifier（式）",
+      "apps/api/src/domain/ai/input-retention.ts#isIdentifier（式）",
+      "apps/api/src/domain/files/idempotency.ts#isIdentifier（式）",
+      "apps/api/src/domain/files/idempotency.ts#isToken（式）",
+      "apps/api/src/domain/ops/overview-service.ts#validIdentifier（式）",
+      "apps/api/src/domain/tenancy/invitation-service.ts#validIdentifier（式）",
+      "apps/api/src/domain/tenancy/invitation-service.ts#validToken（式）",
+      "apps/api/src/domain/tenancy/management-read-service.ts#validIdentifier（式）",
+      "apps/api/src/domain/tenancy/membership-service.ts#validListIdentifier（式）",
+      "apps/api/src/domain/tenancy/organization-service.ts#validIdentifier（式）",
+      "apps/api/src/transport/ai-runs/acceptance-router.ts#isIdentifier（式）",
+      "apps/api/src/transport/ai-runs/history-cursor.ts#isRunId（式）",
+      "apps/api/src/transport/ai-runs/router.ts#isHistoryItem（式）",
+      "apps/api/src/transport/ai-runs/router.ts#isStoredAiRun（式）",
+      "apps/api/src/transport/files/router.ts#isIdentifier（式）",
+      "apps/api/src/transport/files/router.ts#isSafeText（式）",
+      "apps/api/src/transport/files/router.ts#isUsableClaim（式）",
+      "apps/api/src/transport/tenancy/invitation-router.ts#isBoundedIdentifier（式）",
+      "apps/api/src/transport/tenancy/invitation-router.ts#isToken（式）",
+      "apps/api/src/transport/tenancy/management-router.ts#isBoundedIdentifier（式）",
+      "apps/api/src/transport/tenancy/membership-router.ts#isBoundedIdentifier（式）",
+      "apps/client/app/ai-results/model.ts#isIdentifier（式）",
+      "apps/client/app/garden-model.ts#isNonEmptyIdentifier（式）",
+      "apps/client/app/garden-selection.ts#identifier（式）",
+      "apps/client/app/invitations/model.ts#isIdentifier（式）",
+      "apps/client/app/routes/invitation.tsx#validIdentifier（式）",
+      "packages/contracts/src/record.ts#isBoundedText"
+    ],
+    [
       "apps/api/src/domain/ai/authorization.ts#validVersion",
       "apps/api/src/domain/tenancy/invitation-service.ts#validVersion",
       "apps/api/src/domain/tenancy/membership-service.ts#validStateVersion",
@@ -318,10 +347,6 @@
       "apps/api/tests/ai-run-history.test.mjs#readAll"
     ],
     [
-      "apps/api/tests/consent.test.mjs#applyMigration",
-      "apps/api/tests/home-app-preferences.test.mjs#applyMigration"
-    ],
-    [
       "apps/api/tests/consent.test.mjs#call",
       "apps/api/tests/home-app-preferences.test.mjs#call",
       "apps/api/tests/organization-applications.test.mjs#call"
@@ -376,7 +401,6 @@
     ],
     [
       "apps/api/tests/files-storage.test.mjs#applyMigrations",
-      "apps/api/tests/registration.test.mjs#applyAuthMigrations",
       "apps/api/tests/tenant-db.test.mjs#applyMigrations"
     ],
     [
@@ -543,6 +567,10 @@
       "packages/contracts/src/retention.ts#hasExactKeys"
     ],
     [
+      "packages/contracts/src/geki.ts#isEmptyOutput（式）",
+      "packages/contracts/src/record.ts#isRecordOf"
+    ],
+    [
       "packages/contracts/src/geki.ts#requiredText",
       "packages/contracts/src/illust.ts#requiredText",
       "packages/contracts/src/mail-reply.ts#requiredText",
@@ -553,6 +581,11 @@
     [
       "packages/contracts/src/ops.ts#isOpsPeriod",
       "packages/contracts/src/usage.ts#isOrganizationUsage（式）"
+    ],
+    [
+      "packages/contracts/src/organization-applications.ts#isMyOrganizationApplications（式）",
+      "packages/contracts/src/organization-applications.ts#isOpsOrganizationApplications（式）",
+      "packages/contracts/src/record.ts#isBoundedList"
     ],
     [
       "packages/contracts/src/text-generation.ts#isTextFeatureId",

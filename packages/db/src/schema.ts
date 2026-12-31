@@ -14,6 +14,7 @@ import { member, organization, user } from "./auth-schema.generated.js";
 export * from "./auth-schema.generated.js";
 
 const TEXT_FEATURE_ID_LIST = sql.raw("'mail', 'seisaku', 'youroku', 'geki', 'otayori', 'denwa', 'hiyari', 'asobi', 'hattatsu', 'ehon', 'kotoba'");
+const SUPPORT_RESOURCE_TYPE_LIST = sql.raw("'ai_run', 'shared_artifact', 'organization_settings'");
 const FEATURE_ID_LIST = sql.raw("'mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki', 'otayori', 'denwa', 'hiyari', 'asobi', 'hattatsu', 'ehon', 'kotoba'");
 
 export const auditLogs = sqliteTable(
@@ -1290,14 +1291,16 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   quotaGrantId: text("quota_grant_id"),
   quotaUserCredits: integer("quota_user_credits"),
   quotaExpiresAtMs: integer("quota_expires_at_ms"),
+  supportGrantId: text("support_grant_id"),
   createdAtMs: integer("created_at_ms").notNull(),
 }, (table) => [
   index("operator_audit_logs_created_at_idx").on(table.createdAtMs),
   check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
   check(
     "operator_audit_logs_action_target",
-    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume', 'ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.featureId} IN (${FEATURE_ID_LIST}) AND ${table.reason} IS NOT NULL AND length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500 AND ((${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.quotaGrantId} IS NOT NULL AND length(trim(${table.quotaGrantId})) > 0 AND ${table.quotaUserCredits} IS NOT NULL AND typeof(${table.quotaUserCredits}) = 'integer' AND ${table.quotaUserCredits} BETWEEN 1 AND 1000 AND ${table.quotaExpiresAtMs} IS NOT NULL AND typeof(${table.quotaExpiresAtMs}) = 'integer' AND ${table.quotaExpiresAtMs} > 0)))`,
+    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list', 'ops.support_access_grant.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} = 'ops.support_access_grant.view' AND ${table.targetType} IS NOT NULL AND ${table.targetType} IN (${SUPPORT_RESOURCE_TYPE_LIST}) AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume', 'ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.featureId} IN (${FEATURE_ID_LIST}) AND ${table.reason} IS NOT NULL AND length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500 AND ((${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.quotaGrantId} IS NULL AND ${table.quotaUserCredits} IS NULL AND ${table.quotaExpiresAtMs} IS NULL) OR (${table.action} IN ('ops.organization_quota_grant.create', 'ops.organization_quota_grant.revoke') AND ${table.quotaGrantId} IS NOT NULL AND length(trim(${table.quotaGrantId})) > 0 AND ${table.quotaUserCredits} IS NOT NULL AND typeof(${table.quotaUserCredits}) = 'integer' AND ${table.quotaUserCredits} BETWEEN 1 AND 1000 AND ${table.quotaExpiresAtMs} IS NOT NULL AND typeof(${table.quotaExpiresAtMs}) = 'integer' AND ${table.quotaExpiresAtMs} > 0)))`,
   ),
+  check("operator_audit_logs_support_grant", sql`(${table.supportGrantId} IS NOT NULL) = (${table.action} = 'ops.support_access_grant.view') AND (${table.supportGrantId} IS NULL OR length(trim(${table.supportGrantId})) > 0)`),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
 
@@ -1375,6 +1378,37 @@ export const organizationQuotaGrants = sqliteTable("organization_quota_grants", 
   check("organization_quota_grants_granted_by_nonempty", sql`length(trim(${table.grantedByUserId})) > 0`),
   check("organization_quota_grants_period", sql`typeof(${table.grantedAtMs}) = 'integer' AND ${table.grantedAtMs} >= 0 AND typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > ${table.grantedAtMs}`),
   check("organization_quota_grants_revocation", sql`(${table.revokedByUserId} IS NULL AND ${table.revokedAtMs} IS NULL AND ${table.revocationReason} IS NULL) OR (${table.revokedByUserId} IS NOT NULL AND length(trim(${table.revokedByUserId})) > 0 AND ${table.revokedAtMs} IS NOT NULL AND typeof(${table.revokedAtMs}) = 'integer' AND ${table.revokedAtMs} >= ${table.grantedAtMs} AND ${table.revokedAtMs} < ${table.expiresAtMs} AND ${table.revocationReason} IS NOT NULL AND length(trim(${table.revocationReason})) > 0 AND ${table.revocationReason} = trim(${table.revocationReason}) AND length(${table.revocationReason}) <= 500)`),
+]);
+
+export const supportAccessGrants = sqliteTable("support_access_grants", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  grantorUserId: text("grantor_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  grantorMemberId: text("grantor_member_id").notNull(),
+  operatorUserId: text("operator_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  consentId: text("consent_id").notNull().references(() => consentRecords.id, { onDelete: "cascade" }),
+  resourceType: text("resource_type").notNull(),
+  reason: text("reason").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  grantedAtMs: integer("granted_at_ms").notNull(),
+  expiresAtMs: integer("expires_at_ms").notNull(),
+}, (table) => [
+  uniqueIndex("support_access_grants_idempotency_unique").on(table.grantorUserId, table.idempotencyKey),
+  uniqueIndex("support_access_grants_consent_unique").on(table.consentId),
+  index("support_access_grants_operator_expiry_idx").on(table.operatorUserId, table.expiresAtMs),
+  index("support_access_grants_organization_expiry_idx").on(table.organizationId, table.expiresAtMs),
+  check("support_access_grants_identifiers", sql`length(trim(${table.id})) > 0 AND length(trim(${table.grantorMemberId})) > 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128`),
+  check("support_access_grants_resource_type", sql`${table.resourceType} IN (${SUPPORT_RESOURCE_TYPE_LIST})`),
+  check("support_access_grants_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
+  check("support_access_grants_period", sql`typeof(${table.grantedAtMs}) = 'integer' AND ${table.grantedAtMs} >= 0 AND typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > ${table.grantedAtMs} AND ${table.expiresAtMs} <= ${table.grantedAtMs} + 604800000`),
+]);
+
+export const supportAccessGrantResources = sqliteTable("support_access_grant_resources", {
+  grantId: text("grant_id").notNull().references(() => supportAccessGrants.id, { onDelete: "cascade" }),
+  resourceId: text("resource_id").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.grantId, table.resourceId] }),
+  check("support_access_grant_resources_id", sql`length(${table.resourceId}) BETWEEN 1 AND 128`),
 ]);
 
 export const feedbackSubmissions = sqliteTable("feedback_submissions", {

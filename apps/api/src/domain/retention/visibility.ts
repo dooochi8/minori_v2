@@ -37,19 +37,23 @@ export interface RetentionDecision {
   readonly decidedAt: string;
 }
 
-export function retentionDaysStillEffective(decision: RetentionDecision): SqlFragment {
-  return sql`COALESCE((SELECT CASE WHEN pending_days IS NOT NULL AND pending_effective_at <= ${decision.decidedAt} THEN pending_days ELSE conversation_days END
-    FROM organization_retention_policies WHERE organization_id = ${decision.organizationId}), ${DEFAULT_CONVERSATION_RETENTION_DAYS}) = ${decision.days}`;
+export function effectiveRetentionDays(organizationId: string, at: string): SqlFragment {
+  return sql`COALESCE((SELECT CASE WHEN pending_days IS NOT NULL AND pending_effective_at <= ${at} THEN pending_days ELSE conversation_days END
+    FROM organization_retention_policies WHERE organization_id = ${organizationId}), ${DEFAULT_CONVERSATION_RETENTION_DAYS})`;
 }
 
-const POSITIONAL_PARAMETER = /^\?[1-9][0-9]*$/u;
+export function retentionDaysStillEffective(decision: RetentionDecision): SqlFragment {
+  return sql`${effectiveRetentionDays(decision.organizationId, decision.decidedAt)} = ${decision.days}`;
+}
+
+const REPEATABLE_CLOCK = /^(?:\?[1-9][0-9]*|[a-z_]+\.at)$/u;
 
 function epochMsOf(instant: string): string {
   return `(CAST(strftime('%s', ${instant}) AS INTEGER) * 1000 + CAST(substr(${instant}, 21, 3) AS INTEGER))`;
 }
 
 export function liveRunResult(runAlias: string, nowParameter: string): string {
-  if (!POSITIONAL_PARAMETER.test(nowParameter)) throw new Error("retention clock parameter must be positional");
+  if (!REPEATABLE_CLOCK.test(nowParameter)) throw new Error("retention clock must be a positional parameter or a clock column");
   const run = sqlText(identifier(runAlias));
   return `(${settledRun(run)} AND (EXISTS (SELECT 1 FROM ai_run_results AS run_result
       WHERE run_result.run_id = ${run}.id AND run_result.result_reference = ${run}.result_reference

@@ -46,10 +46,11 @@ export const RESTORED_AS_IS = Object.freeze({
   organization: "園の削除・停止を書く経路がない",
   organization_applications: "園の申請は足す向きの操作",
   organization_states: "園の状態を書き換える経路がない",
-  platform_operators: "運用者の追加は足す向き",
   private_file_lifecycle_guards: "一時的な検査用の行",
   quota_balances: "T より後の利用は戻さない（RPO の範囲で失う）",
   quota_reservations: "T より後の利用は戻さない（RPO の範囲で失う）",
+  support_access_grant_resources: "閲覧の許可の対象は、許可と一緒に足すだけで書き換えない",
+  support_access_grants: "閲覧の許可は足す向き。取消は consent_records の撤回で、consent-withdrawn がまた当てる",
   tenant_invitation_deliveries: "送信記録は足す向き",
   tenant_transaction_guards: "一時的な検査用の行",
   two_factor_used_codes: "使用済みコードは数分で期限が切れる",
@@ -244,7 +245,7 @@ const RULES = Object.freeze([
   },
   {
     name: "consent-withdrawn",
-    tables: ["consent_records", "feedback_submissions"],
+    tables: ["consent_records", "feedback_submissions", "audit_logs"],
     collect(before, restored, window) {
       return rows(before, "SELECT id, withdrawn_at_ms FROM consent_records WHERE withdrawn_at_ms > ? ORDER BY withdrawn_at_ms, id", window.sinceMs)
         .filter((consent) => has(restored, "SELECT 1 FROM consent_records WHERE id = ? AND withdrawn_at_ms IS NULL", consent.id))
@@ -254,6 +255,8 @@ const RULES = Object.freeze([
           statements: [
             sql`UPDATE consent_records SET withdrawn_at_ms = MAX(recorded_at_ms, ${consent.withdrawn_at_ms}) WHERE id = ${consent.id} AND withdrawn_at_ms IS NULL`,
             sql`UPDATE feedback_submissions SET snapshot_content = NULL, snapshot_expires_at_ms = NULL, updated_at_ms = MAX(updated_at_ms, ${consent.withdrawn_at_ms}) WHERE consent_id = ${consent.id} AND snapshot_content IS NOT NULL`,
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action = 'support_access_grant.revoked' AND target_id IN (SELECT id FROM support_access_grants WHERE consent_id = ?) AND created_at_ms > ? ORDER BY created_at_ms, id", consent.id, window.sinceMs),
           ],
         }));
     },
@@ -307,6 +310,21 @@ const RULES = Object.freeze([
               "SELECT * FROM audit_logs WHERE action GLOB 'ai_key.*' AND organization_id = ? AND json_extract(result, '$.provider') = ? AND created_at_ms > ? ORDER BY created_at_ms, id",
               credential.organization_id, credential.provider, window.sinceMs),
           ],
+        }));
+    },
+  },
+  {
+    name: "operator-removed",
+    tables: ["platform_operators"],
+    collect(before, restored, window) {
+      const everyoneRemoved = !has(before, "SELECT 1 FROM platform_operators");
+      return rows(restored, "SELECT user_id FROM platform_operators ORDER BY user_id")
+        .filter((operator) => !has(before, "SELECT 1 FROM platform_operators WHERE user_id = ?", operator.user_id))
+        .map((operator) => ({
+          subject: operator.user_id,
+          at: window.restorePointMs,
+          manual: everyoneRemoved,
+          statements: [sql`DELETE FROM platform_operators WHERE user_id = ${operator.user_id}`],
         }));
     },
   },
@@ -489,7 +507,7 @@ export function renderReview(plan) {
   const section = (title, items) => [`-- ${title}`, ...renderSql(items).split("\n").filter((line) => line !== "").map((line) => (line.startsWith("-- ") ? line : `-- ${line}`))];
   return [
     ...section("after-incident: 事故時刻より後の取り消し。通常の操作と確かめた文だけを別ファイルに写して当てる", plan.afterIncident),
-    ...section("manual: そのまま当てると園のオーナーがいなくなる、保持期間の予約が重なる、または退会の申し込みが重なる（古い申し込みの消去日が早い）。園や本人と相談して決める", plan.manual),
+    ...section("manual: そのまま当てると園のオーナーか運営者がいなくなる、保持期間の予約が重なる、または退会の申し込みが重なる（古い申し込みの消去日が早い）。園や本人と相談して決める", plan.manual),
   ].map((line) => `${line}\n`).join("");
 }
 

@@ -19,6 +19,7 @@ import {
   validateReauthenticationInput,
   validateSignInInput,
   validateVerificationEmailRequest,
+  SUPPORT_GRANT_REQUEST_MAX_BYTES,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
@@ -81,6 +82,7 @@ import { errorName } from "./platform/failure.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
+import { createSupportAccessRouter } from "./transport/support-access/router.js";
 import { createCostLinesRouter } from "./transport/usage/cost-lines-router.js";
 import { createUsageRouter } from "./transport/usage/router.js";
 import type { CostStoppedReservations } from "./domain/usage/cost-lines.js";
@@ -752,6 +754,9 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createUsageRouter({ ...serviceBoundary, costStoppedReservations: acceptedFeatures.costStoppedReservations }));
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
+  app.route("/api/v1", createSupportAccessRouter({
+    ...serviceBoundary, readJson: (request) => readBoundedJson(request, SUPPORT_GRANT_REQUEST_MAX_BYTES),
+  }));
   app.route("/api/v1", createChatRunTrialRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));
   app.route("/api/v1", createOrganizationApplicationsRouter(serviceBoundary));

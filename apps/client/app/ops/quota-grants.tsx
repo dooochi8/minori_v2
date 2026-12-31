@@ -17,11 +17,11 @@ import {
 import { useState } from "react";
 
 import { featureLabel } from "../ai-results/labels";
+import { systemNow } from "../platform/system-now.js";
 import { createQuotaGrant, formatQuotaGrantLastDay, revokeQuotaGrant, type QuotaGrantChangeResult } from "./model";
 
 const CHANGE_UNAVAILABLE: QuotaGrantChangeResult = { kind: "unavailable" };
 const FIRST_FEATURE_ID = CORE6_FEATURES[0].id;
-const systemNow = () => Date.now();
 
 type Message = Readonly<{ kind: "error" | "done"; text: string }>;
 

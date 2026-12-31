@@ -720,6 +720,18 @@ async function readVerifiedReadyObject(
   return stable;
 }
 
+export async function readFileAuthorizedElsewhere(
+  storage: { readonly database: D1Database; readonly bucket: R2Bucket },
+  fileId: string,
+  nowEpochMs: number,
+): Promise<RetrievedFile> {
+  const row = await loadFile(storage.database, fileId);
+  if (nowEpochMs >= row.retention_expires_at_ms) throw new FileStorageError("retention_expired");
+  const { bytes } = await readVerifiedReadyObject(storage.bucket, row);
+  if (row.sha256 === null) throw new FileStorageError("file_not_ready");
+  return { fileId: row.id, contentType: "image/png", bytes, sha256: row.sha256 };
+}
+
 export function createFileStorageService(dependencies: {
   readonly database: D1Database;
   readonly bucket: R2Bucket;

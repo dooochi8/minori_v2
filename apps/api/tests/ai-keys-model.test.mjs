@@ -36,7 +36,7 @@ const WEAKENED = [
   { name: "確認を始めた時の版を見ない", violation: "始めた後に変わった行へ古い確認の結果を書いた", rewriteSql: dropCondition("state_version = ?") },
   { name: "遅れた失敗をどのキーにも書く", violation: "別の園か別の事業者の行を変えた", rewriteSql: forFailure("WHERE ? IS NOT NULL") },
   { name: "遅れた失敗を園の今のキーに書く", violation: "古いキーの遅れた失敗が今のキーを変えた", rewriteSql: forFailure("WHERE ? IS NOT NULL AND id LIKE 'key-%'") },
-  { name: "園長でなくても書ける", violation: passes("demoted"), rewriteSql: (text) => text.replaceAll("= 'owner'", "IS NOT NULL") },
+  { name: "園長でなくても書ける", violation: passes("demoted"), rewriteSql: (text) => text.replaceAll(") IN (?)", ") IN (?, 'admin', 'member')") },
   { name: "在籍の停止を見ない", violation: passes("suspended_member"), rewriteSql: (text) => text.replaceAll("WHEN state.status = 'active'", "WHEN state.status IS NOT NULL") },
   { name: "アカウントの停止を見ない", violation: passes("suspended_account"), rewriteSql: (text) => text.replaceAll("AND account.status = 'active'", "") },
   { name: "メールの確認を見ない", violation: passes("unverified"), rewriteSql: (text) => text.replaceAll("AND user.email_verified = 1", "") },

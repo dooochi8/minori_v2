@@ -44,6 +44,8 @@ export const ACCOUNT_PURGE_COVERAGE: Readonly<Record<string, AccountPurgeTreatme
   "quota_reservations.user_id": "kept_as_garden_record",
   "session.user_id": "cascade_from_user",
   "shared_artifacts.author_user_id": "deleted",
+  "support_access_grants.grantor_user_id": "cascade_from_user",
+  "support_access_grants.operator_user_id": "cascade_from_user",
   "tenant_invitation_deliveries.actor_user_id": "deleted",
   "tenant_invitations.inviter_id": "deleted",
   "tenant_invitations.recipient_email": "deleted",

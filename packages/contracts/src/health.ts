@@ -1,4 +1,4 @@
-import { hasExactKeys, isRecord } from "./record.js";
+import { hasExactKeys, isRecord, isRecordOf } from "./record.js";
 
 export const HEALTH_CONTRACT_VERSION = 2 as const;
 
@@ -40,17 +40,11 @@ function isHealthCheckState(value: unknown): value is HealthCheckState {
   return HEALTH_CHECK_STATES.some((state) => state === value);
 }
 
-function isHealthChecks(value: unknown): value is HealthChecks {
-  return isRecord(value)
-    && hasExactKeys(value, HEALTH_DEPENDENCIES)
-    && HEALTH_DEPENDENCIES.every((dependency) => isHealthCheckState(value[dependency]));
-}
-
 export function isHealthResponse(value: unknown): value is HealthResponse {
   if (!isRecord(value) || !hasExactKeys(value, HEALTH_RESPONSE_KEYS)) return false;
   const { checks } = value;
   return value.service === "api"
     && value.version === HEALTH_CONTRACT_VERSION
-    && isHealthChecks(checks)
+    && isRecordOf(checks, HEALTH_DEPENDENCIES, isHealthCheckState)
     && value.status === healthStatusOf(checks);
 }

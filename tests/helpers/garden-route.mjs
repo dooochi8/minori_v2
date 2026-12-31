@@ -86,10 +86,10 @@ export async function renderRoute(Screen, url, isReady, { path = "*", attempts, 
   return { container, router, unmount, ready: await waitUntil(() => isReady(container), { attempts }) };
 }
 
-export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents, respond, rememberedSession } = {}) {
+export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents, respond, rememberedSession, path } = {}) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = signedInFetch(organizations, consents, respond);
-  const view = await renderRoute(Screen, url, isReady, { rememberedSession });
+  const view = await renderRoute(Screen, url, isReady, { rememberedSession, path });
   return {
     ...view,
     unmount: () => {

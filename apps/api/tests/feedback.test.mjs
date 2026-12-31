@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
 
@@ -9,20 +8,9 @@ import { purgeExpiredFeedbackSnapshots } from "../dist/domain/feedback/submissio
 import { createConsentRouter } from "../dist/transport/consent/router.js";
 import { createQualityImprovementConsentHooks } from "../dist/transport/feedback/consent-hooks.js";
 import { createFeedbackRouter } from "../dist/transport/feedback/router.js";
+import { applyAllMigrations } from "./helpers/migrations.mjs";
 import { refusalOf } from "./helpers/refusal.mjs";
 
-const MIGRATIONS = [
-  "0003_better-auth-organization.sql",
-  "0007_rich_sharon_carter.sql",
-  "0009_magenta_adam_destine.sql",
-  "0011_goofy_wrecker.sql",
-  "0013_motionless_gladiator.sql",
-  "0016_classy_shotgun.sql",
-  "0017_image_artifacts.sql",
-  "0022_consent-records.sql",
-  "0023_organization-retention-policies.sql",
-  "0032_feedback-submissions.sql",
-];
 const NOW_MS = Date.parse("2026-12-16T00:00:00.000Z");
 const CREATED_AT = "2026-12-15T00:00:00.000Z";
 const RESULT_EXPIRES_AT = "2027-01-01T00:00:00.000Z";
@@ -42,12 +30,7 @@ async function createDatabase(t) {
   } }] });
   t.after(() => runtime.dispose());
   const database = await runtime.getD1Database("DB");
-  for (const migrationName of MIGRATIONS) {
-    const migration = await readFile(new URL(`../../../packages/db/drizzle/${migrationName}`, import.meta.url), "utf8");
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim()) await database.prepare(statement).run();
-    }
-  }
+  await applyAllMigrations(database);
   return database;
 }
 

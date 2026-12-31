@@ -1,5 +1,6 @@
 import {
   CONSENT_DOCUMENT_KINDS,
+  CURRENT_CONSENT_VERSIONS,
   currentExternalAiConsent,
   hasCurrentTermsPrivacyConsent,
   type ConsentPurpose,
@@ -7,6 +8,8 @@ import {
   type ConsentInput,
   type ConsentVersions,
 } from "@minori/contracts";
+
+import { joinSql, sql, type SqlFragment } from "../retention/sql.js";
 
 interface ConsentRow {
   id: string;
@@ -84,6 +87,12 @@ export async function userHasCurrentTermsPrivacyConsent(
     .bind(userId)
     .all<ConsentRow>();
   return hasCurrentTermsPrivacyConsent(result.results.map(toConsentRecord));
+}
+
+export function currentTermsPrivacyConsentExists(userId: string): SqlFragment {
+  return joinSql(CONSENT_DOCUMENT_KINDS.map((kind) => sql`EXISTS (SELECT 1 FROM consent_records AS agreed
+    WHERE agreed.user_id = ${userId} AND agreed.purpose = 'terms_privacy' AND agreed.resource_scope = ${kind}
+      AND agreed.consent_version = ${CURRENT_CONSENT_VERSIONS[kind]} AND agreed.withdrawn_at_ms IS NULL)`), " AND ");
 }
 
 export function currentExternalAiConsentExists(userColumn: string, parameters: { readonly scope: string; readonly version: string }): string {

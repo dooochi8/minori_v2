@@ -75,6 +75,7 @@ const migrationNames = [
   "0040_ai-key-permission-check.sql",
   "0041_organization-cost-lines.sql",
   "0042_seven-app-features.sql",
+  "0043_support-access-grants.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -1077,6 +1078,83 @@ test("every stored row survives the seven-app migration, and the seven apps beco
   const after = await everyRow();
   assert.equal(after.artifact_versions.some((row) => row.draft_id === "draft-otayori"), false, "下書きを消すと版も消える");
   assert.deepEqual([after.organization_feature_suspensions, after.organization_quota_grants], [[], []], "園を消すと停止と枠も消える");
+});
+
+test("operator audits survive the support-grant migration, and grants and their audits accept only complete rows and leave with the people and the garden", async (t) => {
+  const beforeGrants = migrationNames.indexOf("0043_support-access-grants.sql");
+  const scenario = await createMigratedScenario(t, beforeGrants);
+  const audits = async () => (await executeSql(scenario, "SELECT * FROM operator_audit_logs ORDER BY id;"))[0].results;
+  const audit = (id, columns, values) => `INSERT INTO operator_audit_logs (id, operator_user_id, action, ${columns}, created_at_ms) VALUES ('${id}', 'operator-1', ${values}, 5);`;
+  await executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1), ('user-2', 'Two', 'two@example.test', 1, 1, 1), ('operator-1', 'Op', 'op@example.test', 1, 1, 1);",
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1);",
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('view', 'operator-1', 'ops.overview.view', 1);",
+    audit("approve", "target_type, target_id", "'ops.organization_application.approve', 'organization_application', 'application-1'"),
+    audit("suspend", "target_type, target_id, feature_id, reason", "'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '点検'"),
+    audit("quota", "target_type, target_id, feature_id, reason, quota_grant_id, quota_user_credits, quota_expires_at_ms", "'ops.organization_quota_grant.create', 'organization_feature', 'org-1', 'mail', '行事', 'grant-1', 10, 20"),
+  ].join(" "));
+  const before = await audits();
+  assert.equal(before.length, 4);
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeGrants]), path.join(scenario.migrations, migrationNames[beforeGrants]));
+  await applyMigrations(scenario);
+  assert.deepEqual(await audits(), before.map(({ created_at_ms, ...row }) => ({ ...row, support_grant_id: null, created_at_ms })));
+  const [indexes] = await executeSql(scenario, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'operator_audit_logs' AND sql IS NOT NULL;");
+  assert.deepEqual(indexes.results, [{ name: "operator_audit_logs_created_at_idx" }]);
+
+  const view = (type) => audit(`view-${type}`, "target_type, target_id, support_grant_id", `'ops.support_access_grant.view', '${type}', 'run-1', 'grant-1'`);
+  await executeSql(scenario, [
+    ...["ai_run", "shared_artifact", "organization_settings"].map(view),
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('list', 'operator-1', 'ops.support_access_grant.list', 6);",
+  ].join(" "));
+  const bad = (columns, values) => audit("bad", columns, values);
+  for (const statement of [
+    bad("target_type, target_id", "'ops.support_access_grant.view', 'ai_run', 'run-1'"),
+    bad("target_type, target_id, support_grant_id", "'ops.support_access_grant.view', 'ai_run', 'run-1', ' '"),
+    bad("target_type, target_id, support_grant_id", "'ops.support_access_grant.view', 'ai_run', NULL, 'grant-1'"),
+    bad("target_type, target_id, support_grant_id", "'ops.support_access_grant.view', NULL, 'run-1', 'grant-1'"),
+    bad("target_type, target_id, support_grant_id", "'ops.support_access_grant.view', 'conversation', 'run-1', 'grant-1'"),
+    bad("target_type, target_id, support_grant_id, reason", "'ops.support_access_grant.view', 'ai_run', 'run-1', 'grant-1', '相談の内容'"),
+    bad("support_grant_id", "'ops.support_access_grant.list', 'grant-1'"),
+    bad("support_grant_id", "'ops.overview.view', 'grant-1'"),
+    bad("target_type, target_id", "'ops.support_access_grant.list', 'ai_run', 'run-1'"),
+  ]) await assertRejected(scenario, statement, /CHECK constraint failed/u);
+
+  const columns = ["id", "organization_id", "grantor_user_id", "grantor_member_id", "operator_user_id", "consent_id", "resource_type", "reason", "idempotency_key", "granted_at_ms", "expires_at_ms"];
+  const consent = (id, userId) => `INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('${id}', '${userId}', 'support_view', '${id}', 'v1', 1);`;
+  const valid = { id: "'grant-1'", organization_id: "'org-1'", grantor_user_id: "'user-1'", grantor_member_id: "'member-1'", operator_user_id: "'operator-1'", consent_id: "'consent-1'", resource_type: "'ai_run'", reason: "'相談'", idempotency_key: "'support-key-0001'", granted_at_ms: "10", expires_at_ms: "20" };
+  const insert = (overrides = {}) => `INSERT INTO support_access_grants (${columns.join(", ")}) VALUES (${columns.map((column) => ({ ...valid, ...overrides })[column]).join(", ")});`;
+  const resource = (grantId, resourceId) => `INSERT INTO support_access_grant_resources (grant_id, resource_id) VALUES ('${grantId}', '${resourceId}');`;
+  const second = { id: "'grant-2'", organization_id: "'org-2'", grantor_user_id: "'user-2'", consent_id: "'consent-2'" };
+  await executeSql(scenario, [
+    consent("consent-1", "user-1"), consent("consent-2", "user-2"), consent("consent-3", "user-2"),
+    insert(), resource("grant-1", "run-1"), resource("grant-1", "run-2"), insert(second), resource("grant-2", "run-1"),
+  ].join(" "));
+  const third = { ...second, id: "'grant-3'", consent_id: "'consent-3'", idempotency_key: "'support-key-0003'" };
+  for (const statement of [
+    insert({ ...third, consent_id: "'consent-1'" }),
+    insert({ ...third, idempotency_key: "'support-key-0001'" }),
+    insert({ ...third, consent_id: "'missing'" }),
+    insert({ ...third, operator_user_id: "'missing'" }),
+    insert({ ...third, resource_type: "'conversation'" }),
+    insert({ ...third, reason: "' 相談'" }),
+    insert({ ...third, reason: "''" }),
+    insert({ ...third, reason: `'${"あ".repeat(501)}'` }),
+    insert({ ...third, idempotency_key: "'short'" }),
+    insert({ ...third, grantor_member_id: "' '" }),
+    insert({ ...third, expires_at_ms: "10" }),
+    insert({ ...third, granted_at_ms: "-1" }),
+    insert({ ...third, granted_at_ms: "1.5" }),
+    resource("grant-1", "run-1"),
+    resource("grant-1", ""),
+    resource("missing", "run-1"),
+  ]) await assertRejected(scenario, statement, /constraint failed/u);
+
+  const remaining = async () => (await executeSql(scenario, "SELECT grant_id, resource_id FROM support_access_grant_resources ORDER BY 1, 2;"))[0].results;
+  await executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.deepEqual(await remaining(), [{ grant_id: "grant-2", resource_id: "run-1" }], "許可した人を消すと、許可も対象も消える");
+  await executeSql(scenario, "DELETE FROM organization WHERE id = 'org-2';");
+  assert.deepEqual(await remaining(), []);
 });
 
 test("AI key rows hold one key per garden and provider, reject malformed ciphertext, states and times, and outlive the owner who registered them", async (t) => {

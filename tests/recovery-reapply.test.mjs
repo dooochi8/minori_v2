@@ -98,6 +98,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
     "ai-key-changed": 2,
+    "operator-removed": 0,
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
@@ -290,6 +291,52 @@ test("a quality-improvement consent withdrawn in the window also drops the provi
   apply(restored, planReapply(before, restored, WINDOW).actions);
   assert.deepEqual({ ...value(restored, "SELECT snapshot_content, snapshot_expires_at_ms FROM feedback_submissions WHERE consent_id = ?", consentId) }, { snapshot_content: null, snapshot_expires_at_ms: null });
   assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = ?", consentId).withdrawn_at_ms, IN_WINDOW);
+});
+
+test("a support grant revoked in the window stays revoked after a restore", async (t) => {
+  const grant = (id) => [
+    `INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('consent-${id}', '${DRILL_IDS.owner}', 'support_view', '${id}', 'v1', ${SEEDED});`,
+    `INSERT INTO support_access_grants (id, organization_id, grantor_user_id, grantor_member_id, operator_user_id, consent_id, resource_type, reason, idempotency_key, granted_at_ms, expires_at_ms)
+      VALUES ('${id}', '${DRILL_IDS.organization}', '${DRILL_IDS.owner}', 'member', '${DRILL_IDS.owner}', 'consent-${id}', 'organization_settings', '相談', 'support-key-${id}', ${SEEDED}, ${INCIDENT + 86_400_000});`,
+  ];
+  const { before, restored } = await drill(t, {
+    beforeRestorePoint: [...grant("revoked"), ...grant("kept")],
+    inWindow: [
+      `UPDATE consent_records SET withdrawn_at_ms = ${IN_WINDOW} WHERE id = 'consent-revoked';`,
+      insertSql("audit_logs", {
+        id: "support-revoked-audit", organization_id: DRILL_IDS.organization, actor_user_id: DRILL_IDS.owner, action: "support_access_grant.revoked",
+        target_type: "support_access_grant", target_id: "revoked", result: "{}", created_at_ms: IN_WINDOW,
+      }),
+    ],
+  });
+  const open = () => rowsOf(restored, "SELECT support_grant.id FROM support_access_grants AS support_grant JOIN consent_records AS consent ON consent.id = support_grant.consent_id WHERE consent.withdrawn_at_ms IS NULL ORDER BY support_grant.id");
+  assert.deepEqual(open(), [{ id: "kept" }, { id: "revoked" }]);
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual(open(), [{ id: "kept" }]);
+  assert.deepEqual(rowsOf(restored, "SELECT target_id FROM audit_logs WHERE action = 'support_access_grant.revoked'"), [{ target_id: "revoked" }]);
+});
+
+test("an operator removed after the restore point does not come back, and the others stay", async (t) => {
+  const operator = (userId) => insertSql("platform_operators", { user_id: userId, created_at_ms: SEEDED });
+  const { before, restored } = await drill(t, {
+    beforeRestorePoint: [operator(DRILL_IDS.owner), operator(DRILL_IDS.leaver)],
+    inWindow: [sql`DELETE FROM platform_operators WHERE user_id = ${DRILL_IDS.leaver}`],
+  });
+  const operators = () => rowsOf(restored, "SELECT user_id FROM platform_operators").map((row) => row.user_id).sort();
+  assert.deepEqual(operators(), [DRILL_IDS.owner, DRILL_IDS.leaver].sort());
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual(operators(), [DRILL_IDS.owner]);
+});
+
+test("when the copy before the incident has no operators, removing everyone waits for a person", async (t) => {
+  const { before, restored } = await drill(t, {
+    beforeRestorePoint: [insertSql("platform_operators", { user_id: DRILL_IDS.owner, created_at_ms: SEEDED })],
+    inWindow: ["DELETE FROM platform_operators;"],
+  });
+  const plan = planReapply(before, restored, WINDOW);
+  const removed = (items) => items.filter((item) => item.rule === "operator-removed").map((item) => item.subject);
+  assert.deepEqual(removed(plan.actions), []);
+  assert.deepEqual(removed(plan.manual), [DRILL_IDS.owner]);
 });
 
 test("only AI keys whose row and status match the copy before the incident survive a restore, whenever they changed", async (t) => {

@@ -236,6 +236,7 @@ function ClientErrorsSection({ groups, truncated, period }: {
 function auditTarget(log: OpsAuditLog): string {
   if (log.target_type === null || log.target_id === null) return "なし";
   const target = `${log.target_type}：${log.target_id}`;
+  if (log.support_grant_id !== null) return `${target} / 許可 ${log.support_grant_id}`;
   if (log.feature_id === null) return target;
   const feature = `${target} / ${featureLabel(log.feature_id)}`;
   if (log.quota_grant === null) return feature;

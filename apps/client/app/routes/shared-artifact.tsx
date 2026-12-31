@@ -7,11 +7,13 @@ import { useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
+import { managesGarden } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { SharedArtifactDetail, SharedArtifactHeading, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
 import { ROLE_LABELS } from "../role-labels";
 import type { SharedArtifactError } from "../shared-artifacts/model";
+import { SupportAccessPanel } from "../support-access/panel";
 import { usePageParams } from "../platform/use-page-params";
 
 export function meta() {
@@ -93,12 +95,21 @@ export default function SharedArtifact() {
         ) : detail.state.kind === "error" ? (
           <SharedArtifactDetailError reason={detail.state.reason} onRetry={detail.refresh} />
         ) : (
-          <SharedArtifactDetail
-            share={detail.state.share}
-            revoking={detail.state.revoking}
-            revokeError={detail.state.revokeError}
-            onRevoke={detail.revoke}
-          />
+          <>
+            <SharedArtifactDetail
+              share={detail.state.share}
+              revoking={detail.state.revoking}
+              revokeError={detail.state.revokeError}
+              onRevoke={detail.revoke}
+            />
+            {managesGarden(targetGarden) ? (
+              <SupportAccessPanel
+                key={detail.state.share.id}
+                organizationId={targetGarden.id}
+                target={{ resourceType: "shared_artifact", resourceId: detail.state.share.id }}
+              />
+            ) : null}
+          </>
         )}
       </div>
     </AppFrame>

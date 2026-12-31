@@ -19,6 +19,7 @@ import {
   type SharedArtifactError,
   type SharedArtifactRevokeError,
 } from "./model";
+import { sharedArtifactPath } from "./paths";
 import { BackLink } from "../back-link";
 import { CopyLabel } from "../copy-label";
 import { PassingStatus } from "../passing-status";
@@ -46,10 +47,6 @@ export function sharedArtifactErrorCopy(reason: SharedArtifactError, subject: Sh
   return ERROR_COPY[subject][reason];
 }
 
-function sharedArtifactLink(share: ActiveTextShare): string {
-  return `/shared/${encodeURIComponent(share.id)}?organizationId=${encodeURIComponent(share.organization_id)}`;
-}
-
 const VISIBILITY_TONES: Readonly<Record<ActiveTextShare["visibility"], "warn" | undefined>> = {
   organization: undefined,
   administrators: "warn",
@@ -68,7 +65,7 @@ function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
 function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
   return (
     <ArrivingItem itemKey={share.id} className="ai-results-history__item">
-      <ScreenLink className="ai-results-history__link" to={sharedArtifactLink(share)} transition="forward">
+      <ScreenLink className="ai-results-history__link" to={sharedArtifactPath(share.id, share.organization_id)} transition="forward">
         <span className="ai-results-history__icon" data-ai-app={share.feature_id}><LineIcon name={featureIconName(share.feature_id)} /></span>
         <span className="ai-results-history__body">
           <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>

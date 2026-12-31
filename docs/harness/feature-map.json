@@ -182,8 +182,11 @@
         "apps/client/app/line-icon.tsx",
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
+        "apps/client/app/support-access/grant-form.tsx",
+        "apps/client/app/support-access/panel.tsx",
         "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
@@ -335,18 +338,26 @@
         "apps/client/app/ops/applications.tsx",
         "apps/client/app/ops/feature-suspensions.tsx",
         "apps/client/app/ops/overview.tsx",
-        "apps/client/app/ops/quota-grants.tsx"
+        "apps/client/app/ops/quota-grants.tsx",
+        "apps/client/app/ops/support-access.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-keys/status-label.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
+        "apps/client/app/copy-label.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/route-fallback.tsx"
+        "apps/client/app/route-fallback.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
           "エラー分類（ ）",
+          "サポート閲覧",
           "ユーザーと所属",
           "運営",
           "運営画面の情報を取得できません",
@@ -359,12 +370,16 @@
           "もう一度取得する",
           "やめる",
           "一時追加枠を付ける",
+          "開く",
           "却下する",
+          "許可の一覧を取り直す",
           "最新の情報を取得",
           "取り消しを確定する",
           "取り消す",
           "承認して園を作る",
-          "承認を確定する"
+          "承認を確定する",
+          "担当者コードをコピー",
+          "閉じる"
         ],
         "labels": [
           "AI App",
@@ -670,6 +685,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -703,6 +719,8 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
+        "apps/client/app/support-access/grant-form.tsx",
+        "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -747,6 +765,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -780,6 +799,8 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
+        "apps/client/app/support-access/grant-form.tsx",
+        "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1433,6 +1454,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1452,6 +1474,8 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
+        "apps/client/app/support-access/grant-form.tsx",
+        "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1497,6 +1521,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1514,6 +1539,8 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
+        "apps/client/app/support-access/grant-form.tsx",
+        "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1545,6 +1572,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1565,6 +1593,8 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/support-access/grant-form.tsx",
+        "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1596,6 +1626,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1615,6 +1646,8 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/support-access/grant-form.tsx",
+        "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -2016,6 +2049,25 @@
       }
     },
     {
+      "module": "apps/client/app/ai-results/run-input.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/app-shell.tsx",
       "usedBy": [
         "asobi",
@@ -2210,6 +2262,7 @@
         "mail",
         "members",
         "nurie",
+        "ops",
         "otayori",
         "register",
         "run",
@@ -2432,6 +2485,7 @@
         "hiyari",
         "kotoba",
         "mail",
+        "ops",
         "otayori",
         "seisaku",
         "shared",
@@ -2792,6 +2846,7 @@
         "mail",
         "members",
         "nurie",
+        "ops",
         "otayori",
         "run",
         "runs",
@@ -2980,10 +3035,12 @@
         "mail",
         "members",
         "nurie",
+        "ops",
         "otayori",
         "run",
         "runs",
         "seisaku",
+        "settings",
         "shared",
         "shared-artifact",
         "shared-form",
@@ -3148,6 +3205,60 @@
           "再読込前の未保存の編集"
         ],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/support-access/grant-form.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "run",
+        "runs",
+        "settings",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "やめる"
+        ],
+        "labels": [
+          "見られる期間",
+          "相談の内容",
+          "担当者コード"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/support-access/panel.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "run",
+        "runs",
+        "settings",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [
+          "サポートに見せている内容",
+          "サポートの閲覧許可"
+        ],
+        "buttons": [
+          "許可の状態をもう一度取得する",
+          "許可を取り消す"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "いま出している許可"
+        ],
+        "links": [
+          "/support"
+        ]
       }
     },
     {
@@ -3317,6 +3428,7 @@
         "kotoba",
         "mail",
         "nurie",
+        "ops",
         "otayori",
         "run",
         "runs",
