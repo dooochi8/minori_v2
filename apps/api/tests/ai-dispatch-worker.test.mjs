@@ -10,7 +10,9 @@ import {
 } from "../dist/domain/ai/index.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { changeAfterFirstBatch } from "./helpers/failing-bindings.mjs";
 import { fixedTextProvider } from "./helpers/fixed-text-provider.mjs";
+import { countingProvider, STILL_PENDING } from "./helpers/pending-dispatch.mjs";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const T1 = "2026-09-28T00:10:01.000Z";
@@ -282,37 +284,31 @@ test("local worker claims one candidate and atomically settles a synthetic resul
   });
 });
 
-test("worker releases without calling Provider when current user state is suspended", async (t) => {
+test("停止中の利用者の Run は候補に入れず、Provider を呼ばずに待たせる", async (t) => {
   const { database, repository } = await createFixture(t);
-  const principal = await createPrincipal(database, { userStatus: "suspended" });
-  await repository.acceptRun(acceptance(principal));
-  let calls = 0;
+  await repository.acceptRun(acceptance(await createPrincipal(database, { userStatus: "suspended" })));
+  const provider = countingProvider();
 
-  const report = await runLocalAiDispatchWorker(
-    workerOptions(database, {
-      provider: {
-        id: "provider-pending",
-        modelId: "model-pending",
-        capabilities: new Set(["text"]),
-        async execute() {
-          calls += 1;
-          return { kind: "succeeded", delivery: "complete", output: "must-not-run" };
-        },
-      },
-    }),
-  );
+  const report = await runLocalAiDispatchWorker(workerOptions(database, { provider }));
 
-  assert.equal(calls, 0);
+  assert.equal(provider.calls, 0);
+  assert.equal(report.candidates, 0);
+  assert.deepEqual(await state(database), { ...STILL_PENDING, run_status: "queued" });
+});
+
+test("claim の直後に利用者が停止しても、Provider を呼ばずに実行待ちへ戻す", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await repository.acceptRun(acceptance(await createPrincipal(database)));
+  const provider = countingProvider();
+  const suspendedAfterClaim = changeAfterFirstBatch(database, () =>
+    database.prepare("UPDATE user_account_states SET status = 'suspended', version = version + 1, updated_at_ms = 2").run());
+
+  const report = await runLocalAiDispatchWorker(workerOptions(suspendedAfterClaim, { provider }));
+
+  assert.equal(provider.calls, 0);
   assert.equal(report.records[0].outcome, "released");
   assert.equal(report.records[0].reason, "principal_user_inactive");
-  assert.deepEqual(await state(database), {
-    dispatch_status: "pending",
-    attempt_status: "queued",
-    run_status: "running",
-    settlement_status: "not_started",
-    reservation_status: "pending",
-    results: 0,
-  });
+  assert.deepEqual(await state(database), STILL_PENDING);
 });
 
 test("worker marks Provider result unknown when membership stops after Provider returns", async (t) => {

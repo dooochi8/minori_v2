@@ -20,8 +20,11 @@ synthetic Providerはlocal検証用の明示した既定値である。
 ## 実行境界
 
 1. `listDispatchCandidates` は最大100件のpending候補を `updated_at` と
-   `dispatch_key` で安定順序に列挙する。claim前にcancelledとなったqueued候補と、
-   期限切れleased候補（cancelledを含む）も回収候補として列挙する。
+   `dispatch_key` で安定順序に列挙する。主体が `active` でない、外部 AI の許可が無い、
+   入力本文が期限内でないRunは、いま実行できないので列挙しない（[待ったまま期限が
+   来たときの扱い](ai-run-domain.md#実行できないまま期限が来た-run)）。claim前にcancelledと
+   なったqueued候補と、期限切れleased候補（cancelledを含む）は、条件によらず回収候補として
+   列挙する。
 2. pending候補はlease token付きでclaimし、Run／Attemptのscopeと状態を再読する。
    Provider未呼出でcancelledを観測した場合は、ゼロの既知原価でUsage holdを同一batch
    releaseし、Provider中または受付不明はunknown／reconciliationへ閉じる。
@@ -78,7 +81,8 @@ unknownへ閉じる。結果本文は既存の64KiB／8,192 UTF-16 code unit制�
 次を確認する。
 
 - synthetic Providerによるclaim・結果保存・Usage settle
-- 現在user停止時のProvider未呼出とlease release
+- 停止中の利用者のRunを候補に入れないこと
+- claimの直後に利用者が停止したときのProvider未呼出とlease release
 - Provider後のmembership停止によるunknown・結果非公開
 - Provider後の入力保持期限満了によるunknown・原価照合待ち
 - finalize直前のorganization停止を原子的guardで拒否し、unknownへ閉じること

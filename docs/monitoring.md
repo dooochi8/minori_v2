@@ -179,7 +179,7 @@ WHERE accountTag = '<ACCOUNT_TAG>'
 | ID | 最初に見るもの | よくある原因 |
 |---|---|---|
 | MON-1 | `$URL/api/health` を開き、`checks` の `database`・`files` のどちらが `unreachable` か。応答そのものが無ければ MON-6 と [Cloudflare の状態](https://www.cloudflarestatus.com/) | D1・R2 の障害、壊れた deploy（[ロールバック](release.md#ロールバック)） |
-| MON-2 | Observability で `event` が `scheduled_run` の行の `failed_tasks`。理由は、同じ時刻の、処理の名前が `event` の行の `error`。`scheduled_run` の行が無ければ、`$workers.outcome` が `ok` でない回 | 当てていない migration、園の API キーの鍵の誤り、CPU・メモリの上限 |
+| MON-2 | Observability で `event` が `scheduled_run` の行の `failed_tasks`。理由は、同じ時刻の、処理の名前が `event` の行の `error`。`scheduled_run` の行が無ければ、`$workers.outcome` が `ok` でない回 | 当てていない migration、園の API キーの鍵の誤り、壊れた利用枠の予約の記録（`WAITING_RUNS_UNCLOSABLE`）、CPU・メモリの上限 |
 | MON-3 | Worker の Trigger Events に直近の回があるか | cron が外れた deploy、毎回の打ち切り、1日のログの上限 |
 | MON-4 | Observability で `$workers.event.response.status` が 500 以上の行と、`$workers.outcome` が `ok` でない行を、path ごとに数える | 壊れた deploy、D1 の障害、CPU・メモリの上限、メンテナンス中 |
 | MON-5 | `ai_dispatch` の行の `counts` と、`ai_keys.` で始まる行 | AI 事業者の障害、鍵の誤り |
