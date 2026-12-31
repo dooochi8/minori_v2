@@ -134,6 +134,7 @@ test("詳細から下書きの編集・共有へ進めるのは、精算済み�
   assert.deepEqual(followUp("youroku"), [{ href: "/ai/youroku?runId=run-1&organizationId=garden-a", text: "下書きの編集・共有へ進む" }]);
   assert.deepEqual(followUp("kotoba"), [{ href: "/ai/kotoba?runId=run-1&organizationId=garden-a", text: "下書きの編集・共有へ進む" }]);
   assert.deepEqual(followUp("otayori"), [{ href: "/ai/otayori?runId=run-1&organizationId=garden-a", text: "下書きの編集・共有へ進む" }]);
+  assert.deepEqual(followUp("denwa"), [{ href: "/ai/denwa?runId=run-1&organizationId=garden-a", text: "下書きの編集・共有へ進む" }]);
   assert.deepEqual(followUp("geki"), [{ href: "/ai/geki?runId=run-1&organizationId=garden-a", text: "この結果を編集する" }]);
   assert.deepEqual(followUp("mail"), [{ href: "/ai/mail?sourceRunId=run-1&organizationId=garden-a", text: "この結果を編集する" }]);
   const image = { kind: "image", reference: "artifact-1", fileId: "file-1", contentType: "image/png", width: 1024, height: 1024, byteLength: 1024 };

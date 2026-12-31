@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["home", "mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori"];
+export const screens = ["home", "mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa"];
 
 const ENTRIES = [
   { screen: "mail", path: "/ai/mail", heading: "メール返信を整える" },
@@ -9,6 +9,7 @@ const ENTRIES = [
   { screen: "youroku", path: "/ai/youroku", heading: "指導要録を整える" },
   { screen: "kotoba", path: "/ai/kotoba", heading: "言葉をモンテ流に変える" },
   { screen: "otayori", path: "/ai/otayori", heading: "お便りをつくる" },
+  { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる" },
 ];
 
 export default async function aiComposeReturn({ page, step, login, signedInHome, account, options, expect }) {

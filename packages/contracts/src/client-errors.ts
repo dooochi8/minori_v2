@@ -44,6 +44,7 @@ export const CLIENT_ERROR_SCREENS = [
   "geki",
   "kotoba",
   "otayori",
+  "denwa",
   "shared-form",
   "image-prep",
   "runs",

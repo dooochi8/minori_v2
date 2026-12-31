@@ -1,6 +1,6 @@
 import { promptDataSection } from "./prompt-data.js";
 import { isOneOf, isRecord } from "./record.js";
-import { boundedText, parseTextFieldsOutput, requiredText, type TextFieldsOutputParse } from "./text-fields.js";
+import { boundedText, parseTextFieldsOutput, rejected, requiredText, type TextFieldsOutputParse } from "./text-fields.js";
 
 export const OTAYORI_TEXT_MAX_LENGTH = 4096;
 export const OTAYORI_DETAIL_MAX_LENGTH = 500;
@@ -123,10 +123,6 @@ const INPUT_KEYS: ReadonlySet<string> = new Set(Object.keys(OTAYORI_INPUT_SCHEMA
 
 const EVENT_FIELDS = ["date_time", "place", "belongings"] as const satisfies readonly OtayoriInputWireField[];
 const DETAIL_FIELDS = ["season", ...EVENT_FIELDS] as const;
-
-function rejected(field: OtayoriInputField): OtayoriInputParse {
-  return { kind: "rejected", field };
-}
 
 export function parseOtayoriInput(value: unknown): OtayoriInputParse {
   if (!isRecord(value) || Object.keys(value).some((key) => !INPUT_KEYS.has(key))) return rejected("request");

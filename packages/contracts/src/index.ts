@@ -10,6 +10,7 @@ export * from "./youroku.js";
 export * from "./geki.js";
 export * from "./kotoba.js";
 export * from "./otayori.js";
+export * from "./denwa.js";
 export * from "./usage.js";
 export * from "./consent.js";
 export * from "./ai-result-notice.js";

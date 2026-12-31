@@ -9,6 +9,15 @@ export function requiredText(value: unknown, maxLength: number): string | null {
   return boundedText(value, maxLength) || null;
 }
 
+export interface RejectedField<Field extends string> {
+  readonly kind: "rejected";
+  readonly field: Field;
+}
+
+export function rejected<Field extends string>(field: Field): RejectedField<Field> {
+  return { kind: "rejected", field };
+}
+
 export type TextFieldsOutputParse<Field extends string> =
   | { readonly kind: "draft"; readonly draft: Readonly<Record<Field, string>> }
   | { readonly kind: "empty" }
