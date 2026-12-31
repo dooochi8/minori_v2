@@ -100,35 +100,6 @@ export interface StoredDispatchRow {
   readonly last_error_code: string | null;
 }
 
-export interface StoredDispatchCandidateRow {
-  readonly dispatch_id: string;
-  readonly dispatch_run_id: string;
-  readonly dispatch_attempt_id: string;
-  readonly dispatch_key: string;
-  readonly dispatch_status: string;
-  readonly attempt_count: number;
-  readonly lease_token: string | null;
-  readonly lease_expires_at: string | null;
-  readonly last_error_code: string | null;
-  readonly run_id: string;
-  readonly organization_id: string;
-  readonly user_id: string;
-  readonly feature_id: string;
-  readonly parent_run_id: string | null;
-  readonly run_status: string;
-  readonly settlement_status: string;
-  readonly result_reference: string | null;
-  readonly outcome_kind: string | null;
-  readonly outcome_code: string | null;
-  readonly attempt_id: string;
-  readonly attempt_run_id: string;
-  readonly attempt_number: number;
-  readonly provider_id: string;
-  readonly model_id: string;
-  readonly attempt_status: string;
-  readonly provider_request_id: string | null;
-}
-
 export interface StoredRunInputRow {
   readonly feature_id: string;
   readonly run_id: string;
@@ -670,49 +641,6 @@ interface MarkDispatchUnknownStatementInput {
   readonly expired: boolean;
 }
 
-export function releaseCancelledDispatchStatements(
-  database: D1Database,
-  input: {
-    readonly dispatchKey: string;
-    readonly now: string;
-    readonly run: AiRun;
-    readonly attemptId: string;
-    readonly providerRequestId: string | null;
-  },
-): D1PreparedStatement[] {
-  const guardId = crypto.randomUUID();
-  return [
-    database
-      .prepare(
-        "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.status = 'pending' AND o.attempt_id = ?3 AND a.status = 'queued' AND a.run_id = o.run_id AND r.id = o.run_id AND r.organization_id = ?4 AND r.user_id = ?5 AND r.status = 'cancelled' AND r.settlement_status = 'not_started') THEN 1 ELSE 0 END",
-      )
-      .bind(guardId, input.dispatchKey, input.attemptId, input.run.organizationId, input.run.userId),
-    database
-      .prepare(
-        "UPDATE ai_dispatch_outbox SET status = 'completed', lease_token = NULL, lease_expires_at = NULL, last_error_code = NULL, updated_at = ?1 WHERE dispatch_key = ?2 AND status = 'pending'",
-      )
-      .bind(input.now, input.dispatchKey),
-    database
-      .prepare(
-        "UPDATE ai_attempts SET status = 'failed', provider_request_id = COALESCE(?1, provider_request_id), updated_at = ?2 WHERE id = ?3 AND run_id = ?4 AND status = 'queued'",
-      )
-      .bind(input.providerRequestId, input.now, input.attemptId, input.run.id),
-    database
-      .prepare(
-        "UPDATE ai_runs SET status = 'cancelled', settlement_status = 'settled', updated_at = ?1, version = version + 1 WHERE id = ?2 AND status = 'cancelled' AND settlement_status = 'not_started'",
-      )
-      .bind(input.now, input.run.id),
-    database
-      .prepare(
-        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, next_sequence, 'cancelled', 'cancelled', '{}', ?3 FROM (SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence FROM ai_run_events WHERE run_id = ?2) WHERE NOT EXISTS (SELECT 1 FROM ai_run_events WHERE run_id = ?2 AND type = 'cancelled')",
-      )
-      .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, input.now),
-    database
-      .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
-      .bind(guardId),
-  ];
-}
-
 export function markDispatchUnknownStatements(
   database: D1Database,
   input: MarkDispatchUnknownStatementInput,
@@ -770,7 +698,7 @@ interface FinalizeDispatchStatementInput {
   readonly requireInputRetention: boolean;
 }
 
-const ACTIVE_PRINCIPAL_PREDICATE = `
+export const ACTIVE_PRINCIPAL_PREDICATE = `
               AND EXISTS (
                 SELECT 1
                   FROM user_account_states AS user_state
@@ -797,7 +725,7 @@ const ACTIVE_PRINCIPAL_PREDICATE = `
                          WHERE duplicate_state.member_id = member_state.id) = 1
               )`;
 
-function inputRetentionPredicateAt(now: string): string {
+export function inputRetentionPredicateAt(now: string): string {
   return `
               AND EXISTS (
                 SELECT 1

@@ -133,7 +133,7 @@ export interface QuotaBalance extends QuotaBalanceKey {
   readonly consumedAmount: number;
 }
 
-interface StoredReservationRow {
+export interface StoredReservationRow {
   readonly id: string;
   readonly source_event_key: string;
   readonly source_event_fingerprint: string;
@@ -141,6 +141,12 @@ interface StoredReservationRow {
   readonly state_json: string;
   readonly version: number;
   readonly status: string;
+}
+
+const STORED_RESERVATION_COLUMNS = ["id", "source_event_key", "source_event_fingerprint", "run_id", "state_json", "version", "status"] as const satisfies readonly (keyof StoredReservationRow)[];
+
+export function storedReservationColumns(alias: string): string {
+  return STORED_RESERVATION_COLUMNS.map((column) => `${alias}.${column}`).join(", ");
 }
 
 interface StoredReceiptRow {
@@ -312,111 +318,21 @@ export class D1UsageRepository {
     if (stored === null) {
       throw new UsageRepositoryError("RESERVATION_NOT_FOUND", "reservation was not found");
     }
-    const current = decodeStoredReservation(stored);
-    const transition = applyUsageEvent(current, event);
-    if (transition.duplicate) return transition;
-
-    const receipt = transition.reservation.processedSourceEvents.at(-1);
-    if (receipt === undefined || receipt.sourceEventKey !== event.sourceEventKey) {
-      throw new UsageRepositoryError("CORRUPT_STATE", "event receipt is missing");
-    }
-    const guardId = crypto.randomUUID();
-    const userBalanceId = balanceId(current, current.userCreditUnit);
-    const providerBalanceId = balanceId(current, PROVIDER_COST_JPY_MICROS_UNIT);
-    const userHeldDelta = current.heldUserCredits - transition.reservation.heldUserCredits;
-    const providerHeldDelta =
-      current.heldProviderCostJpyMicros -
-      transition.reservation.heldProviderCostJpyMicros;
-    const userConsumedDelta = sumLedger(transition.ledgerEntries, "user_credit");
-    const providerConsumedDelta = sumLedger(transition.ledgerEntries, "provider_cost");
-    let additionalStatements: readonly D1PreparedStatement[];
-    try {
-      additionalStatements = statementFactory({
-        previousReservation: current,
-        reservation: transition.reservation,
-        transition,
-        event,
-        receipt,
-        recordedAt: event.occurredAt,
-      });
-      if (!Array.isArray(additionalStatements)) {
-        throw new UsageRepositoryError(
-          "INVALID_INPUT",
-          "atomic Usage event statement factory must return an array",
-        );
-      }
-    } catch (error) {
-      if (error instanceof UsageRepositoryError) throw error;
-      throw new UsageRepositoryError(
-        "INVALID_INPUT",
-        "atomic Usage event statement factory failed",
-      );
-    }
-    const statements: D1PreparedStatement[] = [
-      this.#database
-        .prepare(
-          "INSERT INTO usage_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM quota_reservations WHERE id = ?2 AND version = ?3 AND status = ?4) AND NOT EXISTS (SELECT 1 FROM usage_event_receipts WHERE source_event_key = ?5) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?6) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?7) THEN 1 ELSE 0 END",
-        )
-        .bind(
-          guardId,
-          reservationId,
-          stored.version,
-          stored.status,
-          receipt.sourceEventKey,
-          userBalanceId,
-          providerBalanceId,
-        ),
-      reservationUpdate(
-        this.#database,
-        transition.reservation,
-        stored.version + 1,
-        event.occurredAt,
-        stored.version,
-      ),
-      this.#database
-        .prepare(
-          "INSERT INTO usage_event_receipts (source_event_key, reservation_id, fingerprint, recorded_at) VALUES (?1, ?2, ?3, ?4)",
-        )
-        .bind(receipt.sourceEventKey, reservationId, receipt.fingerprint, event.occurredAt),
-      this.#database
-        .prepare(
-          "UPDATE quota_balances SET held_amount = held_amount - ?1, consumed_amount = consumed_amount + ?2, updated_at = ?3 WHERE id = ?4",
-        )
-        .bind(userHeldDelta, userConsumedDelta, event.occurredAt, userBalanceId),
-      this.#database
-        .prepare(
-          "UPDATE quota_balances SET held_amount = held_amount - ?1, consumed_amount = consumed_amount + ?2, updated_at = ?3 WHERE id = ?4",
-        )
-        .bind(
-          providerHeldDelta,
-          providerConsumedDelta,
-          event.occurredAt,
-          providerBalanceId,
-        ),
-      ...transition.ledgerEntries.flatMap((entry) =>
-        ledgerStatements(this.#database, reservationId, entry, event.occurredAt),
-      ),
-      ...(event.type === "escalate"
-        ? escalationLimitStatements(this.#database, current, userBalanceId, providerBalanceId, event.occurredAt)
-        : []),
-      ...additionalStatements,
-      this.#database
-        .prepare("DELETE FROM usage_transaction_guards WHERE id = ?1")
-        .bind(guardId),
-    ];
+    const prepared = prepareUsageEvent(this.#database, stored, event, statementFactory);
+    if (prepared.kind === "duplicate") return prepared.transition;
 
     try {
-      await this.#database.batch(statements);
+      await this.#database.batch([...prepared.statements]);
     } catch (error) {
       return this.#diagnoseEventFailure(
         reservationId,
         event,
-        receipt,
+        prepared.receipt,
         stored.version,
         error,
       );
     }
-    return transition;
+    return prepared.transition;
   }
 
   async getReservation(reservationId: string): Promise<UsageReservation | null> {
@@ -427,7 +343,7 @@ export class D1UsageRepository {
   async getReservationForRun(runId: string, organizationId: string): Promise<UsageReservation | null> {
     const stored = await this.#database
       .prepare(
-        "SELECT id, source_event_key, source_event_fingerprint, run_id, state_json, version, status FROM quota_reservations WHERE run_id = ?1 AND organization_id = ?2",
+        `SELECT ${storedReservationColumns("quota_reservations")} FROM quota_reservations WHERE run_id = ?1 AND organization_id = ?2`,
       )
       .bind(runId, organizationId)
       .first<StoredReservationRow>();
@@ -483,7 +399,7 @@ export class D1UsageRepository {
   async #findReservationById(id: string): Promise<StoredReservationRow | null> {
     return this.#database
       .prepare(
-        "SELECT id, source_event_key, source_event_fingerprint, run_id, state_json, version, status FROM quota_reservations WHERE id = ?1",
+        `SELECT ${storedReservationColumns("quota_reservations")} FROM quota_reservations WHERE id = ?1`,
       )
       .bind(id)
       .first<StoredReservationRow>();
@@ -494,7 +410,7 @@ export class D1UsageRepository {
   ): Promise<StoredReservationRow | null> {
     return this.#database
       .prepare(
-        "SELECT id, source_event_key, source_event_fingerprint, run_id, state_json, version, status FROM quota_reservations WHERE id = ?1 OR source_event_key = ?2 OR run_id = ?3 LIMIT 1",
+        `SELECT ${storedReservationColumns("quota_reservations")} FROM quota_reservations WHERE id = ?1 OR source_event_key = ?2 OR run_id = ?3 LIMIT 1`,
       )
       .bind(reservation.reservationId, reservation.sourceEventKey, reservation.runId)
       .first<StoredReservationRow>();
@@ -623,6 +539,121 @@ export class D1UsageRepository {
     }
     throw originalError;
   }
+}
+
+export type PreparedUsageEvent =
+  | { readonly kind: "duplicate"; readonly transition: UsageTransitionResult }
+  | {
+      readonly kind: "prepared";
+      readonly transition: UsageTransitionResult;
+      readonly receipt: ProcessedSourceEvent;
+      readonly holdReductions: readonly { readonly balanceId: string; readonly amount: number }[];
+      readonly statements: readonly D1PreparedStatement[];
+    };
+
+export function prepareUsageEvent(
+  database: D1Database,
+  stored: StoredReservationRow,
+  event: UsageEvent,
+  statementFactory: AtomicUsageEventStatementFactory,
+): PreparedUsageEvent {
+  const current = decodeStoredReservation(stored);
+  const transition = applyUsageEvent(current, event);
+  if (transition.duplicate) return { kind: "duplicate", transition };
+
+  const receipt = transition.reservation.processedSourceEvents.at(-1);
+  if (receipt === undefined || receipt.sourceEventKey !== event.sourceEventKey) {
+    throw new UsageRepositoryError("CORRUPT_STATE", "event receipt is missing");
+  }
+  const guardId = crypto.randomUUID();
+  const userBalanceId = balanceId(current, current.userCreditUnit);
+  const providerBalanceId = balanceId(current, PROVIDER_COST_JPY_MICROS_UNIT);
+  const userHeldDelta = current.heldUserCredits - transition.reservation.heldUserCredits;
+  const providerHeldDelta =
+    current.heldProviderCostJpyMicros -
+    transition.reservation.heldProviderCostJpyMicros;
+  const userConsumedDelta = sumLedger(transition.ledgerEntries, "user_credit");
+  const providerConsumedDelta = sumLedger(transition.ledgerEntries, "provider_cost");
+  let additionalStatements: readonly D1PreparedStatement[];
+  try {
+    additionalStatements = statementFactory({
+      previousReservation: current,
+      reservation: transition.reservation,
+      transition,
+      event,
+      receipt,
+      recordedAt: event.occurredAt,
+    });
+    if (!Array.isArray(additionalStatements)) {
+      throw new UsageRepositoryError(
+        "INVALID_INPUT",
+        "atomic Usage event statement factory must return an array",
+      );
+    }
+  } catch (error) {
+    if (error instanceof UsageRepositoryError) throw error;
+    throw new UsageRepositoryError(
+      "INVALID_INPUT",
+      "atomic Usage event statement factory failed",
+    );
+  }
+  const statements: D1PreparedStatement[] = [
+    database
+      .prepare(
+        "INSERT INTO usage_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM quota_reservations WHERE id = ?2 AND version = ?3 AND status = ?4) AND NOT EXISTS (SELECT 1 FROM usage_event_receipts WHERE source_event_key = ?5) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?6) AND EXISTS (SELECT 1 FROM quota_balances WHERE id = ?7) THEN 1 ELSE 0 END",
+      )
+      .bind(
+        guardId,
+        stored.id,
+        stored.version,
+        stored.status,
+        receipt.sourceEventKey,
+        userBalanceId,
+        providerBalanceId,
+      ),
+    reservationUpdate(
+      database,
+      transition.reservation,
+      stored.version + 1,
+      event.occurredAt,
+      stored.version,
+    ),
+    database
+      .prepare(
+        "INSERT INTO usage_event_receipts (source_event_key, reservation_id, fingerprint, recorded_at) VALUES (?1, ?2, ?3, ?4)",
+      )
+      .bind(receipt.sourceEventKey, stored.id, receipt.fingerprint, event.occurredAt),
+    database
+      .prepare(
+        "UPDATE quota_balances SET held_amount = held_amount - ?1, consumed_amount = consumed_amount + ?2, updated_at = ?3 WHERE id = ?4",
+      )
+      .bind(userHeldDelta, userConsumedDelta, event.occurredAt, userBalanceId),
+    database
+      .prepare(
+        "UPDATE quota_balances SET held_amount = held_amount - ?1, consumed_amount = consumed_amount + ?2, updated_at = ?3 WHERE id = ?4",
+      )
+      .bind(
+        providerHeldDelta,
+        providerConsumedDelta,
+        event.occurredAt,
+        providerBalanceId,
+      ),
+    ...transition.ledgerEntries.flatMap((entry) =>
+      ledgerStatements(database, stored.id, entry, event.occurredAt),
+    ),
+    ...(event.type === "escalate"
+      ? escalationLimitStatements(database, current, userBalanceId, providerBalanceId, event.occurredAt)
+      : []),
+    ...additionalStatements,
+    database
+      .prepare("DELETE FROM usage_transaction_guards WHERE id = ?1")
+      .bind(guardId),
+  ];
+  const holdReductions = [
+    { balanceId: userBalanceId, amount: userHeldDelta },
+    { balanceId: providerBalanceId, amount: providerHeldDelta },
+  ];
+  return { kind: "prepared", transition, receipt, holdReductions, statements };
 }
 
 export function createD1UsageRepository(database: D1Database): D1UsageRepository {

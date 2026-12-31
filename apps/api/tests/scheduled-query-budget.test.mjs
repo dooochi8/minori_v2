@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { WAITING_RUN_CLOSE_LIMIT } from "../dist/domain/ai/waiting-runs.js";
 import { EXPIRED_BODY_PURGE_LIMIT, EXPIRED_BODY_PURGE_ROUNDS } from "../dist/domain/retention/expired-bodies.js";
 import { HISTORY_TITLE_PURGE_LIMIT, HISTORY_TITLE_PURGE_ROUNDS } from "../dist/domain/retention/history-titles.js";
 import { USAGE_AND_AUDIT_PURGE_LIMIT, USAGE_AND_AUDIT_PURGE_ROUNDS } from "../dist/domain/retention/usage-audit-logs.js";
@@ -11,6 +12,7 @@ import { DAY_MS, insertPolicy, iso } from "./helpers/conversation-bodies.mjs";
 import { countQueries, QUERY_BUDGET_PER_INVOCATION } from "./helpers/count-queries.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { insertOrganizationAiKey } from "./helpers/organization-ai-key.mjs";
+import { acceptWaitingRun, insertPrincipal, withdrawExternalAiConsent } from "./helpers/waiting-runs.mjs";
 
 const NOW = Date.parse("2027-12-31T15:00:00.000Z");
 const EXPIRED_AT = iso(NOW - DAY_MS);
@@ -18,6 +20,7 @@ const CREATED_AT = iso(NOW - 366 * DAY_MS);
 const DUE_POLICIES = 12;
 const DUE_ACCOUNTS = 12;
 const OUTDATED_KEYS = 12;
+const WAITING_RUNS = 12;
 const ENCRYPTION_KEYS = { AI_KEY_ENCRYPTION_KEY_V1: randomEncryptionKey(), AI_KEY_ENCRYPTION_KEY_V2: randomEncryptionKey() };
 
 const numbered = (count, select) => `WITH RECURSIVE number(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < ${count}) ${select}`;
@@ -50,9 +53,20 @@ async function seedBacklog(database) {
   const { AI_KEY_ENCRYPTION_KEY_V1 } = ENCRYPTION_KEYS;
   for (let index = 1; index <= OUTDATED_KEYS; index += 1) await addKey(`garden-key-${index}`, { AI_KEY_ENCRYPTION_KEY_V1 });
   await addKey("garden-key-current", ENCRYPTION_KEYS);
+  await seedBlockedRuns(database, "expired", EXPIRED_AT);
+  await seedBlockedRuns(database, "waiting", iso(NOW + DAY_MS));
 }
 
-test("定時処理は、片付ける物がどの処理にも上限より多くたまっていても、1回の起動の D1 の問い合わせを50回に収める", async (t) => {
+async function seedBlockedRuns(database, name, expiresAt) {
+  const principal = { organizationId: `garden-${name}`, userId: `user-${name}` };
+  await insertPrincipal(database, principal);
+  for (let index = 1; index <= WAITING_RUNS; index += 1) {
+    await acceptWaitingRun(database, { ...principal, key: `${name}-${index}`, acceptedAt: CREATED_AT, expiresAt });
+  }
+  await withdrawExternalAiConsent(database, principal);
+}
+
+test("定時処理は、片付ける物がどの処理にも上限より多くたまり、実行できない Run が待っていても、1回の起動の D1 の問い合わせを50回に収める", async (t) => {
   const { database, bucket } = await createMigratedLocalStorage(t, "scheduled-query-budget");
   await seedBacklog(database);
   const logs = [];
@@ -73,7 +87,8 @@ test("定時処理は、片付ける物がどの処理にも上限より多く�
   assert.equal(report("retention.usage_audit_logs").rounds, USAGE_AND_AUDIT_PURGE_ROUNDS);
   assert.ok(logs.some(({ event }) => event === "account_deletion.purge_failed"), "アカウントの削除は、いちばん問い合わせが多い失敗の道を通る");
   assert.deepEqual(report("ai_keys.reencrypt"), { event: "ai_keys.reencrypt", reencrypted: 10, undecryptable: 0, remaining: OUTDATED_KEYS - 10 });
-  assert.equal(report("ai_dispatch").candidates, 0);
+  assert.deepEqual(report("retention.waiting_runs"), { event: "retention.waiting_runs", closed: WAITING_RUN_CLOSE_LIMIT });
+  assert.equal(report("ai_dispatch").candidates, 0, "実行できない Run は候補に入れない");
   t.diagnostic(`D1 の問い合わせ ${counted.counter.queries} 回`);
   assert.ok(counted.counter.queries <= QUERY_BUDGET_PER_INVOCATION, `D1 の問い合わせが ${counted.counter.queries} 回`);
 });

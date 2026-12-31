@@ -86,6 +86,12 @@ export async function userHasCurrentTermsPrivacyConsent(
   return hasCurrentTermsPrivacyConsent(result.results.map(toConsentRecord));
 }
 
+export function currentExternalAiConsentExists(userColumn: string, parameters: { readonly scope: string; readonly version: string }): string {
+  return `EXISTS (SELECT 1 FROM consent_records AS consent
+    WHERE consent.user_id = ${userColumn} AND consent.purpose = 'external_ai' AND consent.resource_scope = ${parameters.scope}
+      AND consent.consent_version = ${parameters.version} AND consent.withdrawn_at_ms IS NULL)`;
+}
+
 export async function userHasCurrentExternalAiConsent(
   database: D1Database,
   userId: string,

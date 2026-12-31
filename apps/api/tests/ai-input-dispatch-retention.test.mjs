@@ -12,8 +12,12 @@ import {
   runLocalAiDispatchWorker,
 } from "../dist/domain/ai/index.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+import { closeExpiredWaitingRuns } from "../dist/domain/ai/waiting-runs.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
+import { changeAfterFirstBatch } from "./helpers/failing-bindings.mjs";
 import { fixedTextProvider } from "./helpers/fixed-text-provider.mjs";
+import { withdrawExternalAiConsent } from "./helpers/waiting-runs.mjs";
+import { countingProvider, STILL_PENDING } from "./helpers/pending-dispatch.mjs";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const T1 = "2026-09-28T00:10:01.000Z";
@@ -357,7 +361,7 @@ test("期限内本文はpurgeせず、worker成功とUsage精算を一度だけ�
   assert.equal((await inputRow(database)).run_id, accepted.run.id);
 });
 
-test("Provider前の期限後purgeはProviderを呼ばず、既知のrelease状態と結果非公開を維持する", async (t) => {
+test("実行前に入力の期限が来たRunは候補に入れず、定時処理が失敗にして予約を返す", async (t) => {
   const { database, repository } = await createFixture(t);
   await createPrincipal(database);
   await repository.acceptRun(acceptance({ retention: T1 }));
@@ -367,57 +371,41 @@ test("Provider前の期限後purgeはProviderを呼ばず、既知のrelease状�
     now: T1,
   });
   assert.deepEqual(purge, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
-  let providerCalls = 0;
+  const provider = countingProvider();
 
-  const report = await runLocalAiDispatchWorker(workerOptions(database, {
-    now: () => T1,
-    provider: {
-      id: "provider-pending",
-      modelId: "model-pending",
-      capabilities: new Set(["text"]),
-      async execute() {
-        providerCalls += 1;
-        return { kind: "succeeded", delivery: "complete", output: "must-not-publish" };
-      },
-    },
-  }));
+  const report = await runLocalAiDispatchWorker(workerOptions(database, { now: () => T1, provider }));
 
-  assert.equal(providerCalls, 0);
-  assert.equal(report.records[0].outcome, "released");
-  assert.equal(report.records[0].reason, "input_unavailable");
-  assert.deepEqual(await state(database), {
-    dispatch_status: "pending",
-    attempt_status: "queued",
-    run_status: "running",
-    settlement_status: "not_started",
-    reservation_status: "pending",
-    results: 0,
-  });
+  assert.equal(provider.calls, 0);
+  assert.equal(report.candidates, 0);
+  assert.deepEqual(await state(database), { ...STILL_PENDING, run_status: "queued" });
   assert.notEqual(await inputRow(database), null);
 
-  const retry = await runLocalAiDispatchWorker(workerOptions(database, {
-    now: () => T1,
-    provider: {
-      id: "provider-pending",
-      modelId: "model-pending",
-      capabilities: new Set(["text"]),
-      async execute() {
-        providerCalls += 1;
-        return { kind: "succeeded", delivery: "complete", output: "must-not-run-twice" };
-      },
-    },
-  }));
-  assert.equal(providerCalls, 0);
-  assert.equal(retry.records[0].outcome, "released");
-  assert.equal(retry.records[0].reason, "input_unavailable");
+  assert.deepEqual(await closeExpiredWaitingRuns(database, Date.parse(T1)), { closed: 1, unclosable: [] });
   assert.deepEqual(await state(database), {
-    dispatch_status: "pending",
-    attempt_status: "queued",
-    run_status: "running",
-    settlement_status: "not_started",
-    reservation_status: "pending",
+    dispatch_status: "completed",
+    attempt_status: "failed",
+    run_status: "failed",
+    settlement_status: "settled",
+    reservation_status: "released",
     results: 0,
   });
+  assert.equal((await usageRows(database, "release")).results.length, 1);
+});
+
+test("claimの直後に入力の期限が来ても、Providerを呼ばずに実行待ちへ戻し、結果も返却も書かない", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await createPrincipal(database);
+  await repository.acceptRun(acceptance({ retention: FUTURE }));
+  const provider = countingProvider();
+  const expiredAfterClaim = changeAfterFirstBatch(database, () =>
+    database.prepare("UPDATE ai_run_inputs SET retention_expires_at = ?1").bind(NOW).run());
+
+  const report = await runLocalAiDispatchWorker(workerOptions(expiredAfterClaim, { provider }));
+
+  assert.equal(provider.calls, 0);
+  assert.equal(report.records[0].outcome, "released");
+  assert.equal(report.records[0].reason, "input_unavailable");
+  assert.deepEqual(await state(database), STILL_PENDING);
   assert.equal((await usageRows(database, "release")).results.length, 0);
 });
 
@@ -622,33 +610,27 @@ test("完了後purgeはRun等の正本を変えず、結果保持・getRunInput 
   assert.deepEqual(await durableSnapshot(database), before);
 });
 
-test("受付後に外部AI送信の許可を取り消すと、ProviderへはおくらずRunを待たせ、許可し直すと送る", async (t) => {
+test("受付後に外部AI送信の許可を取り消すと、Providerへは送らずRunを待たせ、許可し直すと送る", async (t) => {
   const { database, repository } = await createFixture(t);
   await createPrincipal(database);
   await repository.acceptRun(acceptance({ retention: FUTURE }));
-  await database.prepare("UPDATE consent_records SET withdrawn_at_ms = 2 WHERE user_id = ?1 AND purpose = 'external_ai'").bind(USER_ID).run();
-  let providerCalls = 0;
-  const provider = {
-    id: "provider-pending",
-    modelId: "model-pending",
-    capabilities: new Set(["text"]),
-    async execute() {
-      providerCalls += 1;
-      return { kind: "succeeded", delivery: "complete", output: "生成結果", providerRequestId: "provider-consent-1" };
-    },
-  };
+  const withdraw = () => withdrawExternalAiConsent(database, { userId: USER_ID });
+  const provider = countingProvider();
+
+  const racing = await runLocalAiDispatchWorker(workerOptions(changeAfterFirstBatch(database, withdraw), { provider }));
+  assert.equal(racing.records[0].outcome, "released", "claim の直後に取り消した");
+  assert.equal(racing.records[0].reason, "external_ai_consent_missing");
 
   const withdrawn = await runLocalAiDispatchWorker(workerOptions(database, { provider }));
-  assert.equal(providerCalls, 0);
-  assert.equal(withdrawn.records[0].outcome, "released");
-  assert.equal(withdrawn.records[0].reason, "external_ai_consent_missing");
-  assert.equal((await state(database)).results, 0);
+  assert.equal(withdrawn.candidates, 0, "取り消した後は候補に入れない");
+  assert.equal(provider.calls, 0);
+  assert.deepEqual(await state(database), STILL_PENDING);
 
   await database
     .prepare("INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('external-again', ?1, 'external_ai', ?2, ?3, 3)")
     .bind(USER_ID, EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION)
     .run();
   const granted = await runLocalAiDispatchWorker(workerOptions(database, { provider }));
-  assert.equal(providerCalls, 1);
+  assert.equal(provider.calls, 1);
   assert.equal(granted.records[0].outcome, "completed");
 });
