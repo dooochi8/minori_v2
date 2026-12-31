@@ -18,7 +18,7 @@ const SCREENS = [
   { screen: "youroku", confirmed: ["youroku-generate-title", "youroku-unpublished-title"], path: "/ai/youroku", inputHeading: "指導要録の材料を入力", firstField: "youroku-grade", emptied: { label: /^今年のエピソード/u, id: "youroku-episode" }, tooLong: "今年のエピソードは4096文字までです。" },
   { screen: "nurie", confirmed: ["nurie-confirmed-title"], path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", firstField: "nurie-theme", emptied: { label: /^テーマ/u, id: "nurie-theme" }, tooLong: "テーマは4096文字までです。" },
   { screen: "mail", confirmed: ["mail-unpublished-title"], path: "/ai/mail", inputHeading: "返信の材料を入力", firstField: "mail-original-email", emptied: { label: /^返信で伝える要点/u, id: "mail-reply-points" }, tooLong: "返信で伝える要点は4096文字までです。" },
-  { screen: "illust", confirmed: ["illust-confirmed-title"], path: "/ai/illust", inputHeading: "イラストの題材を入力", firstField: "illust-content", emptied: { label: /^画風/u, id: "illust-style" }, tooLong: "画風は4096文字までです。", cutByBrowser: true },
+  { screen: "illust", confirmed: ["illust-confirmed-title"], path: "/ai/illust", inputHeading: "イラストの題材を入力", firstField: "illust-content", emptied: { label: /^画風/u, id: "illust-style" }, tooLong: "画風は4096文字までです。" },
   { screen: "kotoba", confirmed: ["kotoba-confirmed-title"], path: "/ai/kotoba", inputHeading: "言葉や状況を入力", firstField: "kotoba-situation", emptied: { label: /^言いたくなった言葉や困っている状況/u, id: "kotoba-situation" }, tooLong: "言いたくなった言葉や困っている状況は4096文字までです。" },
   { screen: "otayori", confirmed: ["otayori-confirmed-title"], path: "/ai/otayori", inputHeading: "お便りの材料を入力", firstField: "otayori-letter-type", emptied: { label: /^伝えたいこと/u, id: "otayori-message" }, tooLong: "伝えたいことは4096文字までです。" },
   { screen: "denwa", confirmed: ["denwa-confirmed-title"], path: "/ai/denwa", inputHeading: "電話の内容を入力", firstField: "denwa-purpose", emptied: { label: /^伝える事実/u, id: "denwa-facts" }, tooLong: "伝える事実は4096文字までです。" },
@@ -140,7 +140,7 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
 
     const limited = page.getByRole("textbox", { name: target.emptied.label });
     const limit = Number(/(\d+)文字/u.exec(target.tooLong)[1]);
-    const excessive = (target.cutByBrowser ? "あ" : "👍").repeat(limit + 1);
+    const excessive = "👍".repeat(limit + 1);
     await limited.fill(excessive);
     await pressButton(page, "確認へ進む");
     const tooLong = page.locator(`section[aria-labelledby="${target.screen}-input-title"]`).getByRole("alert");

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ILLUST_TEXT_MAX_LENGTH, type IllustInputField } from "@minori/contracts";
+import type { IllustInputField } from "@minori/contracts";
 
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
@@ -101,7 +101,6 @@ export function IllustComposeForm({
                   onChange={(event) => editInput(() => setContent(event.currentTarget.value))}
                   placeholder="例：園庭の大きな木"
                   disabled={generation.busy}
-                  maxLength={ILLUST_TEXT_MAX_LENGTH * 2}
                   required
                   spellCheck="false"
                 />
@@ -116,7 +115,6 @@ export function IllustComposeForm({
                   onChange={(event) => editInput(() => setStyle(event.currentTarget.value))}
                   placeholder="例：やわらかい水彩"
                   disabled={generation.busy}
-                  maxLength={ILLUST_TEXT_MAX_LENGTH * 2}
                   required
                   spellCheck="false"
                 />
