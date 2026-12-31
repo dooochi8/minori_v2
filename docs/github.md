@@ -45,7 +45,7 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 - `paths-ignore` と文書だけの変更の判定は使わない。`CI result` そのものが作られないと必須チェックが Pending のまま残るうえ、`.md` を読む検査も外れるため。
 - 競合のある PR では workflow が始まらず、`CI result` は Pending のまま残る。競合を解消して push すると動く。
 - 判定は PR 側の `scripts/ci-result.mjs` と `.github/workflows/ci.yml` で、main で使い回すかは `scripts/ci-reuse.mjs` で決まる。この3つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。`CI result` の `needs` が全ジョブを含むことと、ジョブやステップを省く条件が増えていないことは `tests/ci-workflow.test.mjs` が、ジョブの結果のどの組み合わせで通るかは `tests/ci-result.test.mjs` の総当たりが確かめる。
-- main には ruleset「main protection」がある（2026-12-13 JST に `GET rulesets/29399906` で確認）。PR が必須で、必須チェックは `CI result`、force push と削除は禁止。最新の main への追従は必須にしていない（strict でない）ので、マージ後の組み合わせは main への push の実行で確かめる。自動マージは有効（同日 `GET repos/dooochi8/minori_v2` の `allow_auto_merge`）。設定の変更は人間が決める。
+- main には ruleset「main protection」がある（2026-12-31 JST に `GET rulesets/29399906` で確認。例外の担当はいない）。PR が必須で、必須チェックは `CI result`、force push と削除は禁止。最新の main への追従は必須にしていない（strict でない）ので、マージ後の組み合わせは main への push の実行で確かめる。自動マージは有効（2026-12-31 JST に `GET repos/dooochi8/minori_v2` の `allow_auto_merge`）。設定の変更は人間が決める。
 
 ### main での使い回し
 

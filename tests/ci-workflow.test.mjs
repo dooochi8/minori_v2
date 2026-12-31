@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { COUNTS_ARTIFACT, COUNTS_FILE } from "../scripts/ci-result.mjs";
@@ -264,12 +264,19 @@ test("CI は試験のジョブを待ちなしで並列に動かし、判定を C
   assert.doesNotMatch(result, /pnpm install/u, "判定だけのジョブは依存を入れない");
 });
 
-test("全部のジョブは ubuntu-latest で、上限時間つきで動く", () => {
-  const jobs = jobBlocks(workflow);
-  assert.equal(jobs.length, [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^ {2}\S/gmu)].length, "jobBlocks が全部のジョブを拾う");
-  for (const { name, body } of jobs) {
-    assert.match(body, /^ {4}timeout-minutes: \d+\n/mu, name);
-    assert.match(body, /^ {4}runs-on: ubuntu-latest\n/mu, name);
+test("どの workflow のジョブも ubuntu-latest で、上限時間つきで動く", async () => {
+  const directory = new URL("./", workflowUrl);
+  const files = await readdir(directory);
+  assert.ok(files.includes("ci.yml"));
+  for (const file of files) {
+    const source = await readFile(new URL(file, directory), "utf8");
+    const jobs = jobBlocks(source);
+    assert.equal(jobs.length, [...source.slice(source.indexOf("\njobs:\n")).matchAll(/^ {2}\S/gmu)].length, `${file}: jobBlocks が全部のジョブを拾う`);
+    assert.ok(jobs.length > 0, file);
+    for (const { name, body } of jobs) {
+      assert.match(body, /^ {4}timeout-minutes: \d+\n/mu, `${file} ${name}`);
+      assert.match(body, /^ {4}runs-on: ubuntu-latest\n/mu, `${file} ${name}: larger runners は有料なので使わない`);
+    }
   }
 });
 

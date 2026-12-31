@@ -17,7 +17,7 @@ Linear: <イシューの URL>
 ## 着手前
 
 - 依頼と Linear の受け入れ条件・「対象外」を読み比べる。食い違いがあれば実装に入らず止まる。
-- `node -v`（24系）と `pnpm -v`（11.19.0）を確かめる。スレッド名を「HIRANO-N タイトル」にし、Linear を In Progress にする。ブランチ名は `codex/issue-N-slug`（[AGENTS.md](../../AGENTS.md) の「Git and GitHub workflow」。作業スレッドが作った `claude/` ブランチはそのままでよい）。
+- スレッド名を「HIRANO-N タイトル」にし、Linear を In Progress にする。ブランチ名は `codex/issue-N-slug`（作業スレッドが作った `claude/` ブランチはそのままでよい）。
 - 予約番号に migration や契約変更の番号があれば、その番号を使う。ほかの番号に変えない（足りない・重なるときは理由を書いて止まる）。予約番号が「なし」なのに migration や契約変更が要ると分かったら、番号を決めずに止まる。
 - `node scripts/parallel-check.mjs --a <自分の変更予定パス> --b <相手の変更予定パス>` で、作業中のほかのイシューと変更予定パスを照合する（相手の変更予定パスは、そのイシューの Linear 本文にある。相手ごとに1回）。直列パス（正本は `scripts/parallel-check.mjs` の `SERIAL_PATHS`、説明は [parallel-sessions.md](parallel-sessions.md#直列にするパス)）に触るのにほかに作業中のイシューがある、またはほかと重なるときは、実装に入らず理由を書いて止まる。
 

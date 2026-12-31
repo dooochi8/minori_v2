@@ -6,7 +6,7 @@
 - 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Pro（2026-11-23から）を維持する。Actions は larger runners を使わない（理由は [GitHub手順の CI](github.md#ci)）。追加予算は0とする。共有 GitHub Project #3 は実装進捗の正本にしない。
 - merge commitは無効、squash mergeとrebase mergeは有効。
 - マージ後の作業ブランチは自動削除する。
-- main ブランチの保護（ruleset「main protection」、必須チェック `CI result`）の現在の設定は [GitHub手順の CI](github.md#ci) に書く。設定の有無にかかわらず、`AGENTS.md` の「初期セットアップ以外はPR経由」と main への直接push禁止を運用ルールとして守る。
+- main ブランチの保護（ruleset「main protection」、必須チェック `CI result`）の現在の設定は [GitHub手順の CI](github.md#ci) に書く。手元の push は、[push 前の検査](#push-前の検査) が main 宛てを拒否する。
 
 ## Before implementation
 
@@ -86,7 +86,7 @@ pnpm verify
 
 ### Node.js 24 とクローンの準備
 
-`.nvmrc` は `24`、`package.json` の `engines` は Node.js 24 と pnpm 11 を求める。`node -v` が 24 でなければ、nvm で入れて切り替える。Claude のクラウド環境は既定が Node.js 22 で、nvm は `/opt/nvm` にある。エージェントのシェルでは `NVM_DIR` が空のことがあるため、`nvm.sh` が実在する場所を選んで読む。`nvm install 24` は `$NVM_DIR/versions/node/v24.*` に入れる。
+`.nvmrc` は `24`、`package.json` の `engines` は Node.js 24 と pnpm 11 を求める。Node.js が 24 でなければ、リポジトリのルートで動かす `pnpm install`・`pnpm` のスクリプト・`pnpm --filter` は `ERR_PNPM_UNSUPPORTED_ENGINE` で止まる（`pnpm-workspace.yaml` の `engineStrict`）。止まったら nvm で 24 を入れて切り替える。依存を入れたあとの、`apps/*`・`packages/*` の中で直接動かすスクリプト、ルートの `pnpm exec`、`node scripts/...` は止まらない。pnpm 11 は `.npmrc` から認証・レジストリ・ネットワークの設定だけを読むので、pnpm の設定は `pnpm-workspace.yaml` に書く。Claude のクラウド環境は既定が Node.js 22 で、nvm は `/opt/nvm` にある。エージェントのシェルでは `NVM_DIR` が空のことがあるため、`nvm.sh` が実在する場所を選んで読む。`nvm install 24` は `$NVM_DIR/versions/node/v24.*` に入れる。
 
 ```bash
 for dir in "${NVM_DIR:-}" /opt/nvm "$HOME/.nvm"; do
@@ -105,7 +105,7 @@ node -v
 
 `pnpm install` は `prepare` で `git config core.hooksPath .githooks` を設定し、`.githooks/pre-push` を有効にする。すでに `core.hooksPath` を別の場所に設定している clone は変えない。pnpm 11 は依存が最新のとき `prepare` を走らせないので、既存の clone では一度だけ `pnpm run prepare` を実行する。CI（`CI` が設定された環境）では設定しない。
 
-push のたびに `pnpm lint`、`pnpm check:boundaries`、`pnpm check:harness`、`node scripts/mistakes-check.mjs`（指摘の台帳の形式と2回目の扱い）、`pnpm typecheck`、`pnpm check:banned-global`（型で参照先を解決する禁止ルール、HIRANO-737）を順に走らせ、最初の失敗で push を止める。全体の試験と build は CI に任せる。2026-11-16 の計測では、台帳と banned-global の検査を足す前の4件が通るまで26.7秒、`any` を含む変更は lint で4秒で止まった（HIRANO-513）。2026-12-23 のクラウド環境の計測では `pnpm check:banned-global` 単体が約10秒。手で走らせるときは `pnpm check:pre-push`。
+main 宛ての push は、検査を走らせる前に拒否する。ほかの push では、毎回 `pnpm lint`、`pnpm check:boundaries`、`pnpm check:harness`、`node scripts/mistakes-check.mjs`（指摘の台帳の形式と2回目の扱い）、`pnpm typecheck`、`pnpm check:banned-global`（型で参照先を解決する禁止ルール、HIRANO-737）を順に走らせ、最初の失敗で push を止める。全体の試験と build は CI に任せる。2026-11-16 の計測では、台帳と banned-global の検査を足す前の4件が通るまで26.7秒、`any` を含む変更は lint で4秒で止まった（HIRANO-513）。2026-12-23 のクラウド環境の計測では `pnpm check:banned-global` 単体が約10秒。手で走らせるときは `pnpm check:pre-push`。
 
 `git push --no-verify` はフックを飛ばすが、同じ検査は CI でも走るため、失敗を遅らせるだけになる。人が緊急時に使う場合も、CI の結果を待ってからマージする。
 

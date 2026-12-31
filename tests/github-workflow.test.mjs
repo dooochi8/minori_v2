@@ -141,7 +141,7 @@ test("live instructions do not keep the retired GitHub Project or Linear connect
   }
 });
 
-test("GitHub のプランを書く現行の指示は、GitHub Pro と、larger runners を使わない決まりに揃う", async () => {
+test("GitHub のプランを書く現行の指示は、GitHub Pro に揃う", async () => {
   const documents = [
     "AGENTS.md",
     "docs/development.md",
@@ -151,7 +151,6 @@ test("GitHub のプランを書く現行の指示は、GitHub Pro と、larger r
   for (const relative of documents) {
     const content = await read(relative);
     assert.match(content, /GitHub Pro/u, relative);
-    assert.match(content, /larger runners/u, relative);
     assert.doesNotMatch(content, /\$5(?!\d)/u, relative);
     assert.doesNotMatch(content, /spending limit/u, relative);
     assert.doesNotMatch(content, /GitHub Free/u, relative);
