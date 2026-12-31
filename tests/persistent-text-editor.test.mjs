@@ -83,7 +83,7 @@ test('次の生成で置き換えてよいのは、対象が同じで、操作�
 });
 
 test('1行で入力する欄は件名・タイトル・時間・題名だけで、どれも各機能の欄に含まれる',()=>{
-  assert.deepEqual(TEXT_SINGLE_LINE_INPUT_FIELDS,{mail:['subject'],seisaku:['title','duration'],youroku:[],kotoba:[],otayori:['title'],denwa:[]});
+  assert.deepEqual(TEXT_SINGLE_LINE_INPUT_FIELDS,{mail:['subject'],seisaku:['title','duration'],youroku:[],kotoba:[],otayori:['title'],denwa:[],hiyari:[]});
   for(const [featureId,fields] of Object.entries(TEXT_SINGLE_LINE_INPUT_FIELDS)) for(const field of fields) assert.equal(TEXT_FIELDS[featureId].includes(field),true);
 });
 

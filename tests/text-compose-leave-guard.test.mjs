@@ -73,6 +73,7 @@ const screens = [
   textRunScreen("kotoba"),
   textRunScreen("otayori"),
   textRunScreen("denwa"),
+  textRunScreen("hiyari"),
   {
     name: "youroku",
     pathname: "/ai/youroku",

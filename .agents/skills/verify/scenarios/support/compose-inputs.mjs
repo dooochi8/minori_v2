@@ -38,6 +38,14 @@ export const COMPOSE_FILLS = {
     await page.getByRole("combobox", { name: /^保護者の様子/u }).selectOption("心配している");
     await page.getByRole("textbox", { name: /^避けたいこと/u }).fill("「たいしたことはない」という言い方");
   },
+  hiyari: async (page) => {
+    await page.getByRole("textbox", { name: /^起きた日時/u }).fill("6月12日 10時20分ごろ");
+    await page.getByRole("textbox", { name: /^起きた場所/u }).fill("園庭のブランコの前");
+    await page.getByRole("textbox", { name: /^何が起きそうだったか/u }).fill("ブランコをこいでいる子どもの前を、ボールを追いかけた別の子どもが横切り、ぶつかりそうになった。");
+    await page.getByRole("combobox", { name: /^けがの有無/u }).selectOption("けがなし");
+    await page.getByRole("textbox", { name: /^子どもの年齢と人数/u }).fill("4歳児2人");
+    await page.getByRole("textbox", { name: /^その場でしたこと/u }).fill("近くにいた職員が声をかけて止め、2人にけががないかを見た。");
+  },
   nurie: async (page) => {
     await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
     await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");

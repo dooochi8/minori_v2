@@ -2,7 +2,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const feature = "screens";
-export const screens = ["login", "register", "verify-email", "legal", "home", "mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "image-prep", "shared-form"];
+export const screens = ["login", "register", "verify-email", "legal", "home", "mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "image-prep", "shared-form"];
 
 export const WIDTHS = Object.freeze([1280, 768, 320]);
 
@@ -27,6 +27,7 @@ const SIGNED_IN_TARGETS = Object.freeze([
   { screen: "kotoba", path: "/ai/kotoba", heading: "言葉をモンテ流に変える" },
   { screen: "otayori", path: "/ai/otayori", heading: "お便りをつくる" },
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる" },
+  { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる" },
   { screen: "image-prep", path: "/image-prep", heading: "画像を準備する" },
   { screen: "shared-form", path: "/ai/shared-form", heading: "フォームの共通画面" },
 ]);

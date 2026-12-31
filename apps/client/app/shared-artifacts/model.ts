@@ -1,4 +1,4 @@
-import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textResultView, textSectionsToHandOver, type ActiveTextShare, type TextResultSection, type TextResultView, type TextShare } from "@minori/contracts";
+import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textHandOverText, textResultView, textSectionsToHandOver, type ActiveTextShare, type TextResultSection, type TextResultView, type TextShare } from "@minori/contracts";
 
 import {
   createOrganizationHttp,
@@ -177,7 +177,7 @@ export interface SharedArtifactCopies {
 export function sharedArtifactCopies(featureId: string, sections: readonly TextResultSection[]): SharedArtifactCopies {
   const handedOver = textSectionsToHandOver(featureId, sections);
   return {
-    whole: { text: handedOver.map(({ value }) => value).join("\n\n"), everyField: handedOver.length === sections.length },
+    whole: { text: textHandOverText(featureId, sections), everyField: handedOver.length === sections.length },
     fields: sections.length > 1 ? sections : [],
   };
 }

@@ -30,6 +30,7 @@ test("入力の見出しは App ごとに、同じ App の実行を見分けら�
   assert.equal(runInputSummary("kotoba", { situation: "早く靴をはいて！" }), "早く靴をはいて！");
   assert.equal(runInputSummary("otayori", { letter_type: "日々の様子", message: "落ち葉で遊んだ", season: "秋" }), "落ち葉で遊んだ / 日々の様子");
   assert.equal(runInputSummary("denwa", { purpose: "持ち物のお願い", facts: "上着がない", parent_state: "強い口調", avoid: "長い説明" }), "持ち物のお願い", "履歴の見出しに保護者の様子を出さない");
+  assert.equal(runInputSummary("hiyari", { occurred_at: "6月12日 10時20分ごろ", place: "園庭", situation: "ぶつかりそうになった", injury: "けがなし", children: "4歳児2人" }), "6月12日 10時20分ごろ / 園庭", "履歴の見出しに、起きたことと子どもの年齢と人数を出さない");
 });
 
 test("入力の見出しは改行を詰め、上限を超えたら末尾を省略記号にする", () => {
@@ -96,6 +97,7 @@ test("入力内容はフォームの順とラベルで並べ、空の任意欄�
   );
   assert.deepEqual(runInputSections("otayori", { letter_type: "日々の様子", message: "落ち葉で遊んだ" }).map((section) => section.label), ["種類", "伝えたいこと"]);
   assert.deepEqual(runInputSections("denwa", { avoid: "長い説明", parent_state: "忙しい", facts: "上着がない", purpose: "持ち物のお願い" }).map((section) => section.label), ["電話の用件", "伝える事実", "保護者の様子", "避けたいこと"]);
+  assert.deepEqual(runInputSections("hiyari", { response: "声をかけた", children: "4歳児2人", injury: "けがなし", situation: "ぶつかりそうになった", place: "園庭", occurred_at: "6月12日" }).map((section) => section.label), ["起きた日時", "起きた場所", "何が起きそうだったか、そのときの状況", "けがの有無", "子どもの年齢と人数", "その場でしたこと"]);
   assert.deepEqual(runInputSections("unlimited", { content: "砂場" }), []);
   assert.deepEqual(runInputSections("mail", "予定を教えてください。"), []);
 });

@@ -1,5 +1,6 @@
 import { COMPOSE_FILLS } from "./compose-inputs.mjs";
 
+const BEFORE_COPY = "コピーする前の文字";
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
 
 export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton }, work) {
@@ -19,7 +20,13 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   const draftField = (label) => editor.getByRole("textbox", { name: label, exact: true });
   const currentRunId = () => new URL(page.url()).searchParams.get("runId");
-  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  const copiedAfter = async (press) => {
+    await page.evaluate((text) => navigator.clipboard.writeText(text), BEFORE_COPY);
+    await press();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(text !== BEFORE_COPY, "コピーの操作がクリップボードに何も書いていない");
+    return text;
+  };
 
   const waitDraft = async (revision) => {
     await editor.getByText(new RegExp(`^下書き 改訂 ${revision}・`, "u")).waitFor({ timeout: 60_000 });
@@ -55,7 +62,6 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
     editor,
     draftField,
     currentRunId,
-    copied,
     waitDraft,
 
     async stopsWhenBlank(message) {
@@ -82,9 +88,10 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
 
     async copyWith(button) {
       const copy = editor.getByRole("button", { name: button, exact: true });
-      await copy.click();
-      await copy.locator(".jelly-done-mark[data-done]").waitFor();
-      return copied();
+      return copiedAfter(async () => {
+        await copy.click();
+        await copy.locator(".jelly-done-mark[data-done]").waitFor();
+      });
     },
 
     async shareInGarden({ includes, terms = labels }) {
@@ -99,6 +106,24 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       expect(sharedText.includes(includes) && !INTERNALS.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
       await step(`${id} › ボタン「園内に共有」→ 共有した内容を項目ごとに確認`, { screen: id });
       return shared;
+    },
+
+    async copiesFromShare({ button, text, leavesOut }) {
+      await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
+      await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
+      await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
+      const copiedShare = await copiedAfter(async () => {
+        await page.getByRole("button", { name: button, exact: true }).click();
+        await page.getByText(`${button}しました。`, { exact: true }).waitFor();
+      });
+      expect(copiedShare === text, `共有からも、「${leavesOut}」を除いた同じ文がコピーされるはず: ${copiedShare}`);
+      await step(`shared-artifact › ボタン「${button}」→ ${leavesOut}を入れずにコピー`, { screen: "shared-artifact" });
+    },
+
+    async revokesShare() {
+      await page.getByRole("button", { name: "共有を解除", exact: true }).click();
+      await page.getByRole("button", { name: "解除する", exact: true }).click();
+      await page.getByRole("heading", { name: "共有を解除しました", exact: true }).waitFor();
     },
 
     async leavesOtherAppBlank() {

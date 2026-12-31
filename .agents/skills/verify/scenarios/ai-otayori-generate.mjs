@@ -78,19 +78,8 @@ export default async function aiOtayoriGenerate(drive) {
     await step("otayori › ボタン「コピー」→ 題名と本文だけをコピーし、出す前に確かめることは入れない", { screen: "otayori" });
 
     await app.shareInGarden({ includes: EDITED, terms: [TITLE, BODY, CHECKS] });
-
-    await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
-    await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
-    await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
-    const copyShared = page.getByRole("button", { name: "お便りをコピー", exact: true });
-    await copyShared.click();
-    await page.getByText("お便りをコピーしました。", { exact: true }).waitFor();
-    const copiedShare = await app.copied();
-    expect(copiedShare === LETTER_TEXT, `共有からも、保護者へ渡す題名と本文だけがコピーされるはず: ${copiedShare}`);
-    await step("shared-artifact › ボタン「お便りをコピー」→ 出す前に確かめることを入れずにコピー", { screen: "shared-artifact" });
-    await page.getByRole("button", { name: "共有を解除", exact: true }).click();
-    await page.getByRole("button", { name: "解除する", exact: true }).click();
-    await page.getByRole("heading", { name: "共有を解除しました", exact: true }).waitFor();
+    await app.copiesFromShare({ button: "お便りをコピー", text: LETTER_TEXT, leavesOut: CHECKS });
+    await app.revokesShare();
 
     await app.leavesOtherAppBlank();
     await app.listsOwnRuns(2);

@@ -23,6 +23,7 @@ const ROUTES = {
   kotoba: (await import("../apps/client/dist/types/app/routes/kotoba.js")).default,
   otayori: (await import("../apps/client/dist/types/app/routes/otayori.js")).default,
   denwa: (await import("../apps/client/dist/types/app/routes/denwa.js")).default,
+  hiyari: (await import("../apps/client/dist/types/app/routes/hiyari.js")).default,
 };
 
 const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
@@ -34,6 +35,7 @@ const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-c
 const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-compose/definition.js");
 const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-compose/definition.js");
 const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
+const { hiyariCompose } = await import("../apps/client/dist/types/app/hiyari-compose/definition.js");
 const REDUCERS = {
   geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
   seisaku: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(seisakuCompose, values)),
@@ -44,6 +46,7 @@ const REDUCERS = {
   kotoba: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(kotobaCompose, values)),
   otayori: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(otayoriCompose, values)),
   denwa: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(denwaCompose, values)),
+  hiyari: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(hiyariCompose, values)),
 };
 
 for (const [screen, reduce] of Object.entries(REDUCERS)) {
@@ -138,6 +141,20 @@ const SCREENS = {
       "denwa-purpose": "電話の用件は500文字までです。",
       "denwa-facts": "伝える事実は4096文字までです。",
       "denwa-avoid": "避けたいことは500文字までです。",
+    },
+  },
+  hiyari: {
+    fields: {
+      "hiyari-occurred-at": "6月12日 10時20分ごろ", "hiyari-place": "園庭のブランコの前", "hiyari-situation": "ぶつかりそうになった",
+      "hiyari-injury": "けがなし", "hiyari-children": "4歳児2人", "hiyari-response": "声をかけて止めた",
+    },
+    firstField: "hiyari-occurred-at", emptied: "hiyari-situation", confirmed: "hiyari-confirmed-title",
+    tooLong: {
+      "hiyari-occurred-at": "起きた日時は500文字までです。",
+      "hiyari-place": "起きた場所は500文字までです。",
+      "hiyari-situation": "何が起きそうだったか、そのときの状況は4096文字までです。",
+      "hiyari-children": "子どもの年齢と人数は500文字までです。",
+      "hiyari-response": "その場でしたことは500文字までです。",
     },
   },
 };

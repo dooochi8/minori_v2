@@ -24,6 +24,7 @@ const screens = [
   { name: "kotoba", pathname: "/ai/kotoba", route: "kotoba" },
   { name: "otayori", pathname: "/ai/otayori", route: "otayori" },
   { name: "denwa", pathname: "/ai/denwa", route: "denwa" },
+  { name: "hiyari", pathname: "/ai/hiyari", route: "hiyari" },
 ];
 
 test("園の選び直しは、共通の園の選び方を使う文章の App をすべて確かめる", () => {
