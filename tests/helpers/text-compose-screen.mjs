@@ -103,6 +103,7 @@ const COPIED_MARK = "コピーしました";
 export const button = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && [name, `${name}${COPIED_MARK}`].includes(node.textContent.trim()))[0];
 export const messages = textsByRole;
 export const press = (element, times = 1) => act(async () => {
+  element.focus();
   for (let count = 0; count < times; count += 1) element.dispatchEvent(new MinEvent("click", { bubbles: true }));
 });
 export const submitForm = (container) => act(async () => { findAll(container, (node) => node.tagName === "FORM")[0].dispatchEvent(new MinEvent("submit", { bubbles: true, cancelable: true })); });

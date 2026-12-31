@@ -231,6 +231,7 @@ class Element extends NodeBase {
   }
 
   focus() {
+    if (this.matches(":disabled")) return;
     if (this.ownerDocument !== null) this.ownerDocument.activeElement = this;
   }
 

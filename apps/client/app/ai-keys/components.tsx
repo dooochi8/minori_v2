@@ -13,7 +13,7 @@ import { useLocation } from "react-router";
 import { OPENABLE_APPS } from "../app-shell-model";
 import { formatJstDateTime } from "../jst-time";
 import { isInsideNativeApp } from "../platform/native-app.js";
-import { useFocusOnChange } from "../platform/use-focus-on-change";
+import { focusIsOutside, useFocusOnChange } from "../platform/use-focus-on-change";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { ROLE_LABELS } from "../role-labels";
 import { INITIAL_AI_KEY_CARD, reduceAiKeyCard } from "./card-state";
@@ -79,11 +79,6 @@ function focusKey(step: Step): unknown {
 
 function isJustOpened(step: Step): boolean {
   return (step.kind === "registering" || step.kind === "deleting") && !step.sending && step.failure === null;
-}
-
-function focusIsOutside(row: HTMLElement | null): boolean {
-  const { activeElement, body } = document;
-  return activeElement !== null && activeElement !== body && row?.contains(activeElement) === false;
 }
 
 function featureNames(provider: AiKeyProvider): string {
