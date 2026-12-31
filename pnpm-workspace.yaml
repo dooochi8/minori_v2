@@ -6,3 +6,4 @@ allowBuilds:
   workerd: true
 overrides:
   '@cloudflare/workers-types': 5.20260920.1
+engineStrict: true

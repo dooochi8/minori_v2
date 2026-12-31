@@ -13,7 +13,7 @@ import { createExportRouter } from "../dist/transport/export/router.js";
 import { createRetentionRouter } from "../dist/transport/retention/router.js";
 import { readBoundedBody } from "../dist/transport/request-body.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
-import { withOverrides } from "./helpers/failing-bindings.mjs";
+import { beforeBatch } from "./helpers/failing-bindings.mjs";
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { ownershipLosses } from "./helpers/ownership-losses.mjs";
@@ -48,20 +48,6 @@ const LOSS_NAMES = Object.keys(accessLosses(""));
 
 const lose = (database, name, { garden, owner }) =>
   database.batch([accessLosses(garden)[name]].flat().map((sql) => database.prepare(sql).bind(owner)));
-
-function beforeBatch(database, at, interruption) {
-  const seen = { batches: 0 };
-  return {
-    seen,
-    database: withOverrides(database, {
-      batch: (original) => async (statements) => {
-        seen.batches += 1;
-        if (seen.batches === at) await interruption();
-        return original.batch(statements);
-      },
-    }),
-  };
-}
 
 function routerCall(createRouter, options) {
   return async ({ owner, garden }, database, path, { method = "GET", body } = {}) => {

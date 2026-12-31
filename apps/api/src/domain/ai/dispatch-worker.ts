@@ -39,6 +39,7 @@ import {
 } from "./provider.js";
 import { readCurrentAiDispatchPrincipalState } from "./authorization.js";
 import { userHasCurrentExternalAiConsent } from "../consent/records.js";
+import { releaseUsageEvent, unchargedUsage } from "./release-usage.js";
 import type { AiRun } from "./run.js";
 
 const MAX_LEASE_DURATION_MS = 15 * 60 * 1_000;
@@ -1195,59 +1196,6 @@ function settleUsageEvent(
     occurredAt: now,
     consumedUserCredits,
     providerUsage,
-  };
-}
-
-function releaseUsageEvent(
-  run: DispatchCandidate["run"],
-  attempt: DurableAttempt,
-  now: string,
-  providerRequestId: string | null,
-  providerUsage: ProviderUsageResult,
-  reason: "cancelled" | "failed" | "refused",
-) {
-  return {
-    type: "release" as const,
-    organizationId: run.organizationId,
-    userId: run.userId,
-    featureId: run.featureId,
-    runId: run.id,
-    attemptId: attempt.id,
-    providerRequestId,
-    sourceEventKey: `reservation:${run.id}:release:${attempt.id}`,
-    occurredAt: now,
-    reason,
-    providerUsage,
-  };
-}
-
-const UNCHARGED_PRICING_VERSIONS: Readonly<Record<UnchargedCause, string>> = {
-  provider_not_called: "local-provider-not-called-v1",
-  provider_rejected_request: "provider-rejected-request-v1",
-};
-
-function unchargedUsage(attempt: DurableAttempt, cause: UnchargedCause): ProviderUsageResult {
-  return {
-    status: "known",
-    cost: {
-      providerId: attempt.providerId,
-      modelId: attempt.modelId,
-      currency: "JPY",
-      pricingVersion: UNCHARGED_PRICING_VERSIONS[cause],
-      fxVersion: UNCHARGED_PRICING_VERSIONS[cause],
-      fxNumeratorJpyMicros: 1,
-      fxDenominatorNativeMicros: 1,
-      usageLines: [
-        {
-          unitType: cause,
-          quantity: 0,
-          rateNumeratorNativeMicros: 0,
-          rateDenominatorUnits: 1,
-        },
-      ],
-      nativeCostMicros: 0,
-      jpyCostMicros: 0,
-    },
   };
 }
 

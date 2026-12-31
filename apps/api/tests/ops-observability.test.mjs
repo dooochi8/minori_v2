@@ -15,7 +15,7 @@ import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
 const HOURLY = "0 * * * *";
-const RETENTION_TASKS = ["retention.scheduled", "retention.expired_bodies", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"];
+const RETENTION_TASKS = ["retention.scheduled", "retention.expired_bodies", "retention.waiting_runs", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"];
 const SYNTHETIC_MAIL_CONFIG = JSON.stringify({ mail: featureConfig() });
 
 function executionContext() {
@@ -220,9 +220,11 @@ test("定期処理：AI の実行を設定した Worker では ai_dispatch も�
   assert.deepEqual(entry.tasks, [...RETENTION_TASKS, "ai_dispatch"]);
 });
 
+const isDispatchCandidateQuery = (query) => query.includes("FROM ai_dispatch_outbox AS o INNER JOIN ai_runs") && !query.includes("quota_reservations");
+
 test("定期処理：AI の実行だけが失敗しても run を失敗にし、ai_dispatch の行には例外の名前だけを出す", async (t) => {
   const { database, bucket } = await createMigratedLocalStorage(t, "scheduled-ai-failed");
-  const failing = failingQueries(database, (query) => query.includes("FROM ai_dispatch_outbox AS o INNER JOIN ai_runs"), () => new Error("D1_ERROR: secret detail of outbox"));
+  const failing = failingQueries(database, isDispatchCandidateQuery, () => new Error("D1_ERROR: secret detail of outbox"));
   const logs = captureLogs(t);
   const settled = await runScheduled({ DB: failing, FILES: bucket, AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: SYNTHETIC_MAIL_CONFIG }, Date.UTC(2026, 11, 26, 6));
   assert.equal(settled.status, "rejected");
