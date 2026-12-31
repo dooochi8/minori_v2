@@ -22,6 +22,7 @@ import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { ownershipLosses } from "./helpers/ownership-losses.mjs";
 import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 import { refusalOf } from "./helpers/refusal.mjs";
+import { termsConsentStatements } from "./helpers/terms-consent.mjs";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -103,7 +104,8 @@ const requestSupportGrant = (scope, database) => callSupportAccess(scope, databa
   organization_id: scope.garden, resource_type: "organization_settings", resource_ids: [scope.garden], operator_id: scope.colleague,
   reason: "相談", expires_at: iso(NOW + DAY), consent_version: SUPPORT_VIEW_CONSENT_VERSION,
 } });
-const seedOperator = (database, { colleague }) => grantOperatorStatement(database, colleague, NOW).run();
+const seedSupportGrantParties = (database, { owner, colleague }) =>
+  database.batch([grantOperatorStatement(database, colleague, NOW), ...termsConsentStatements(database, owner, NOW)]);
 
 async function seedReadyFile(database, scope, { bucket }) {
   const { fileId } = await createFileStorageService({ database, bucket }).initialize({
@@ -209,7 +211,7 @@ const OPERATIONS = [
   {
     name: "サポートの閲覧の許可",
     lossNames: Object.keys(ownershipLosses("")),
-    seed: seedOperator,
+    seed: seedSupportGrantParties,
     run: requestSupportGrant,
     refusal: "409 AUTHORIZATION_CHANGED",
     effects: countWhere("support_access_grants WHERE organization_id = ?1"),
@@ -218,7 +220,7 @@ const OPERATIONS = [
     name: "サポートの閲覧の許可の取消",
     lossNames: LOGOUT_ONLY,
     seed: async (database, scope) => {
-      await seedOperator(database, scope);
+      await seedSupportGrantParties(database, scope);
       assert.equal(await requestSupportGrant(scope, database), "done");
       return database.prepare("SELECT id FROM support_access_grants WHERE organization_id = ?").bind(scope.garden).first();
     },

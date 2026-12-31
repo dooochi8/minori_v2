@@ -53,7 +53,7 @@ function fakeApi({ grants = [], list, create, revoke } = {}) {
   return { request, sent: (method) => calls.filter((call) => call.method === method) };
 }
 
-const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+const settle = () => act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
 
 async function show(Component, props, readyWhen = (container) => !/確認しています|読み込んでいます/u.test(container.textContent)) {
   const view = await renderRoute(() => createElement(Component, props), "/", readyWhen);
@@ -89,6 +89,8 @@ async function show(Component, props, readyWhen = (container) => !/確認して�
 function showPanel(api, now = () => NOW) {
   return show(SupportAccessPanel, { organizationId: GARDEN, target: RUN_TARGET, request: api.request, now });
 }
+
+const focusedNotice = () => document.activeElement?.getAttribute("data-kind") === "done" ? document.activeElement.textContent : "";
 
 async function fillGrant(view, period = "day") {
   await view.click("サポートに見せる");
@@ -129,6 +131,7 @@ for (const [period, expectedMs] of [["day", DAY_MS], ["three-days", 3 * DAY_MS],
       assert.match(view.statuses().join(), /まで、担当者が見られるようにしました。/u);
       assert.match(view.text(), /結果の文が途中で切れています/u, "出した許可がすぐ一覧に出る");
       assert.equal(buttonsNamed(view.container, "この内容で許可する").length, 0, "入力欄を閉じる");
+      assert.match(focusedNotice(), /担当者が見られるようにしました/u, "消えた入力欄の代わりに知らせへ移る");
     } finally {
       view.unmount();
     }
@@ -215,10 +218,12 @@ for (const [name, response, expected] of [
 for (const [name, leave] of [
   ["やめる", (view) => view.click("やめる")],
   ["入力を変える", (view) => view.enter("相談の内容", "書き直した相談")],
+  ["送り直して断られる", (view) => view.submit()],
 ]) {
   test(`許可できたか分からないまま${name}と一覧を取り直し、実際に出ていた許可を見せる`, async () => {
     const grants = [];
     const api = fakeApi({ grants, create: (body) => {
+      if (grants.length > 0) return refusal(409, "SUPPORT_GRANT_ENDED", "すでに取り消されています。");
       grants.push(grant("saved", { reason: body.reason, expires_at: body.expires_at }));
       throw new TypeError("応答が届かない");
     } });
@@ -310,6 +315,7 @@ test("取り消すと一覧から消え、これから開けなくなったこ�
     assert.equal(api.sent("DELETE")[0].path, "/api/v1/support-access-grants/mine");
     assert.match(view.statuses().join(), /担当者は、これから新しく開くことはできません/u);
     assert.doesNotMatch(view.text(), /mineの相談/u);
+    assert.match(focusedNotice(), /許可を取り消しました/u, "消えたボタンの代わりに知らせへ移る");
   } finally {
     view.unmount();
   }
@@ -553,15 +559,37 @@ test("開けなくなった許可は内容を出さず、一覧を取り直す�
   }
 });
 
-test("開いている間に期限が来たら、内容を閉じて一覧を取り直す", async () => {
-  const view = await showOps({ now: () => NOW + DAY_MS });
+test("開いている間に期限が来たら、30秒ごとの確認で内容を閉じて一覧を取り直す", async (t) => {
+  let clock = NOW;
+  const view = await showOps({ now: () => clock });
+  const checkAfter = async (elapsed) => {
+    clock = NOW + elapsed;
+    await act(async () => { t.mock.timers.tick(30_000); });
+    await settle();
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   try {
     await view.openGrant("ひかり園：AI結果 run-1 を開く");
-    await settle();
-    await settle();
+    await checkAfter(30_000);
+    assert.match(view.text(), /園庭開放/u);
+    await checkAfter(DAY_MS - 1);
+    assert.match(view.text(), /園庭開放/u, "期限の前は閉じない");
+    await checkAfter(DAY_MS);
     assert.match(view.alerts().join(), /期限が切れたため、内容を閉じました/u);
     assert.doesNotMatch(view.text(), /園庭開放/u);
     assert.equal(view.paths.filter((path) => path === "").length, 2);
+  } finally {
+    t.mock.timers.reset();
+    view.unmount();
+  }
+});
+
+test("許可の一覧を取り直すと、消えたボタンの代わりに区域の見出しへ移る", async () => {
+  const view = await showOps();
+  try {
+    await view.click("許可の一覧を取り直す");
+    assert.equal(document.activeElement?.textContent, "サポート閲覧");
+    assert.equal(view.paths.length, 2);
   } finally {
     view.unmount();
   }

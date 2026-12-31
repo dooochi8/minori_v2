@@ -328,6 +328,17 @@ test("an operator removed after the restore point does not come back, and the ot
   assert.deepEqual(operators(), [DRILL_IDS.owner]);
 });
 
+test("when the copy before the incident has no operators, removing everyone waits for a person", async (t) => {
+  const { before, restored } = await drill(t, {
+    beforeRestorePoint: [insertSql("platform_operators", { user_id: DRILL_IDS.owner, created_at_ms: SEEDED })],
+    inWindow: ["DELETE FROM platform_operators;"],
+  });
+  const plan = planReapply(before, restored, WINDOW);
+  const removed = (items) => items.filter((item) => item.rule === "operator-removed").map((item) => item.subject);
+  assert.deepEqual(removed(plan.actions), []);
+  assert.deepEqual(removed(plan.manual), [DRILL_IDS.owner]);
+});
+
 test("only AI keys whose row and status match the copy before the incident survive a restore, whenever they changed", async (t) => {
   const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
   const key = (id, organizationId, overrides = {}) => insertSql("organization_ai_credentials", {

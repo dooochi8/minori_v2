@@ -317,11 +317,13 @@ const RULES = Object.freeze([
     name: "operator-removed",
     tables: ["platform_operators"],
     collect(before, restored, window) {
+      const everyoneRemoved = !has(before, "SELECT 1 FROM platform_operators");
       return rows(restored, "SELECT user_id FROM platform_operators ORDER BY user_id")
         .filter((operator) => !has(before, "SELECT 1 FROM platform_operators WHERE user_id = ?", operator.user_id))
         .map((operator) => ({
           subject: operator.user_id,
           at: window.restorePointMs,
+          manual: everyoneRemoved,
           statements: [sql`DELETE FROM platform_operators WHERE user_id = ${operator.user_id}`],
         }));
     },
@@ -505,7 +507,7 @@ export function renderReview(plan) {
   const section = (title, items) => [`-- ${title}`, ...renderSql(items).split("\n").filter((line) => line !== "").map((line) => (line.startsWith("-- ") ? line : `-- ${line}`))];
   return [
     ...section("after-incident: 事故時刻より後の取り消し。通常の操作と確かめた文だけを別ファイルに写して当てる", plan.afterIncident),
-    ...section("manual: そのまま当てると園のオーナーがいなくなる、保持期間の予約が重なる、または退会の申し込みが重なる（古い申し込みの消去日が早い）。園や本人と相談して決める", plan.manual),
+    ...section("manual: そのまま当てると園のオーナーか運営者がいなくなる、保持期間の予約が重なる、または退会の申し込みが重なる（古い申し込みの消去日が早い）。園や本人と相談して決める", plan.manual),
   ].map((line) => `${line}\n`).join("");
 }
 

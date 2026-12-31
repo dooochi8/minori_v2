@@ -70,12 +70,13 @@ export function activeMembershipOf(memberAlias: string): SqlFragment {
       AND membership.user_id = ${member}.user_id AND membership.status = 'active')`);
 }
 
+export const SUPPORT_GRANT_IS_NOT_REVOKED = staticSql(`EXISTS (SELECT 1 FROM consent_records AS support_consent
+  WHERE support_consent.id = support_grant.consent_id AND support_consent.user_id = support_grant.grantor_user_id
+    AND support_consent.purpose = 'support_view' AND support_consent.resource_scope = support_grant.id
+    AND support_consent.withdrawn_at_ms IS NULL)`);
+
 export function supportGrantIsOpen(nowEpochMs: number): SqlFragment {
-  return sql`(support_grant.granted_at_ms <= ${nowEpochMs} AND support_grant.expires_at_ms > ${nowEpochMs}
-    AND EXISTS (SELECT 1 FROM consent_records AS support_consent
-      WHERE support_consent.id = support_grant.consent_id AND support_consent.user_id = support_grant.grantor_user_id
-        AND support_consent.purpose = 'support_view' AND support_consent.resource_scope = support_grant.id
-        AND support_consent.withdrawn_at_ms IS NULL))`;
+  return sql`(support_grant.granted_at_ms <= ${nowEpochMs} AND support_grant.expires_at_ms > ${nowEpochMs} AND ${SUPPORT_GRANT_IS_NOT_REVOKED})`;
 }
 
 export function supportGrantIsInEffect(nowEpochMs: number): SqlFragment {
@@ -99,11 +100,11 @@ export function grantedResourceIsVisible(resourceType: SupportResourceType, nowE
     AND ${supportResourceIsVisible(resourceType, staticSql("granted.resource_id"), GRANT_OWNER, nowEpochMs)})`;
 }
 
-export function gardenGrantsShowingSomething(organizationId: string, nowEpochMs: number): SqlFragment {
+export function grantsShowingSomething(scope: SqlFragment, nowEpochMs: number): SqlFragment {
   const visible = SUPPORT_RESOURCE_TYPES.map((resourceType) => grantedResourceIsVisible(resourceType, nowEpochMs));
   return sql`(SELECT DISTINCT support_grant.id FROM support_access_grants AS support_grant
     JOIN support_access_grant_resources AS granted ON granted.grant_id = support_grant.id
-    WHERE support_grant.organization_id = ${organizationId} AND ${supportGrantIsInEffect(nowEpochMs)} AND (${joinSql(visible, " OR ")}))`;
+    WHERE ${scope} AND ${supportGrantIsInEffect(nowEpochMs)} AND (${joinSql(visible, " OR ")}))`;
 }
 
 export const SUPPORT_GRANT_RESOURCE_IDS = staticSql(`(SELECT json_group_array(resource_id) FROM (

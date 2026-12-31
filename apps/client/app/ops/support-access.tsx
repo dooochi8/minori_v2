@@ -210,6 +210,11 @@ export function OpsSupportAccessSection({ operatorUserId, request, now = systemN
   useFocusOnChange(closedCount, () => closedCount === 0 ? null : titleRef.current);
   useFocusOnChange(opened, () => opened.kind === "message" ? messageRef.current : null);
 
+  function refetch() {
+    reload();
+    titleRef.current?.focus();
+  }
+
   async function open(grant: OpsSupportGrant, resourceId: string) {
     setOpened({ kind: "opening" });
     const result = await openOpsSupportResource(grant, resourceId, request).catch(() => UNAVAILABLE);
@@ -234,14 +239,14 @@ export function OpsSupportAccessSection({ operatorUserId, request, now = systemN
       {state.kind === "not_found" || state.kind === "unavailable" ? (
         <div role="alert">
           <p className="ops-note">許可の一覧を取得できません。</p>
-          <button className="secondary-button" type="button" onClick={reload}>もう一度取得する</button>
+          <button className="secondary-button" type="button" onClick={refetch}>もう一度取得する</button>
         </div>
       ) : null}
       {state.kind === "ready" ? (
         <>
           <OperatorCode operatorId={state.value.operator_id} />
           <GrantsNotes list={state.value} />
-          <button className="secondary-button ops-support-open" type="button" disabled={opening} onClick={reload}>許可の一覧を取り直す</button>
+          <button className="secondary-button ops-support-open" type="button" disabled={opening} onClick={refetch}>許可の一覧を取り直す</button>
           {state.value.grants.length === 0 ? null : (
             <GrantsTable grants={state.value.grants} busy={opening} onOpen={(grant, resourceId) => void open(grant, resourceId)} />
           )}

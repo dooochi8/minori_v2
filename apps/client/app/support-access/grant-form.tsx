@@ -119,6 +119,7 @@ export function SupportGrantForm({ organizationId, target, busy, request, now, o
       });
       return;
     }
+    if (result.kind === "refused" && unconfirmed !== null) onUnconfirmed();
     setUnconfirmed(result.kind === "unavailable" ? submission : null);
     setFailure(result.kind === "unavailable"
       ? { field: null, message: UNAVAILABLE_MESSAGE }

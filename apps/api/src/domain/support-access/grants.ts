@@ -7,6 +7,7 @@ import {
   type SupportGrantInput,
 } from "@minori/contracts";
 
+import { currentTermsPrivacyConsentExists } from "../consent/records.js";
 import { parseJsonArray } from "../json-array.js";
 import { prepareSql, sql, staticSql, type SqlFragment } from "../retention/sql.js";
 import { commitWhen } from "../tenancy/guarded-commit.js";
@@ -14,11 +15,11 @@ import { actorHasRole, sessionIsLive, type OrganizationActor, type SessionActor 
 import {
   activeMembershipOf,
   activeOperator,
-  gardenGrantsShowingSomething,
+  grantsShowingSomething,
   memberRoleSuits,
+  SUPPORT_GRANT_IS_NOT_REVOKED,
   SUPPORT_GRANT_RESOURCE_IDS,
   SUPPORT_RESOURCE_POLICY,
-  supportGrantIsInEffect,
   supportGrantIsOpen,
   supportResourceIsVisible,
 } from "./conditions.js";
@@ -43,18 +44,18 @@ interface StoredGrantRow {
   readonly resource_ids: string;
   readonly reason: string;
   readonly expires_at_ms: number;
-  readonly open: number;
+  readonly standing: number;
 }
 
 function requestedResourcesAreVisible({ actor, input, nowEpochMs }: SupportGrantCreate): SqlFragment {
   const owner = { organizationId: sql`${actor.organizationId}`, grantorUserId: sql`${actor.userId}` };
-  return sql`NOT EXISTS (SELECT 1 FROM json_each(${JSON.stringify(input.resource_ids)}) AS requested
-    WHERE NOT ${supportResourceIsVisible(input.resource_type, staticSql("requested.value"), owner, nowEpochMs)})`;
+  return sql`NOT EXISTS (SELECT 1 FROM (SELECT requested.value FROM json_each(${JSON.stringify(input.resource_ids)}) AS requested
+    WHERE NOT ${supportResourceIsVisible(input.resource_type, staticSql("requested.value"), owner, nowEpochMs)}) AS hidden)`;
 }
 
 function grantorHasRoom({ actor, nowEpochMs }: SupportGrantCreate): SqlFragment {
-  return sql`(SELECT COUNT(*) FROM support_access_grants AS support_grant
-    WHERE support_grant.grantor_user_id = ${actor.userId} AND ${supportGrantIsInEffect(nowEpochMs)}) < ${SUPPORT_GRANTS_ACTIVE_MAX_ITEMS}`;
+  return sql`(SELECT COUNT(*) FROM ${grantsShowingSomething(sql`support_grant.grantor_user_id = ${actor.userId}`, nowEpochMs)} AS showing)
+    < ${SUPPORT_GRANTS_ACTIVE_MAX_ITEMS}`;
 }
 
 function sameRequest(row: StoredGrantRow, input: SupportGrantInput): boolean {
@@ -69,12 +70,12 @@ async function readEarlierRequest(database: D1Database, write: SupportGrantCreat
   const row = await prepareSql(database, sql`SELECT support_grant.id, support_grant.organization_id, support_grant.operator_user_id,
       support_grant.consent_id, support_grant.resource_type, ${SUPPORT_GRANT_RESOURCE_IDS} AS resource_ids,
       support_grant.reason, support_grant.expires_at_ms,
-      ${supportGrantIsOpen(write.nowEpochMs)} AS open
+      ${SUPPORT_GRANT_IS_NOT_REVOKED} AS standing
     FROM support_access_grants AS support_grant
     WHERE support_grant.grantor_user_id = ${write.actor.userId} AND support_grant.idempotency_key = ${write.idempotencyKey}`).first<StoredGrantRow>();
   if (row === null) return null;
   if (!sameRequest(row, write.input)) return { kind: "idempotency_conflict" };
-  if (row.open !== 1) return { kind: "ended" };
+  if (row.standing !== 1) return { kind: "ended" };
   return { kind: "created", grant: { grant_id: row.id, consent_id: row.consent_id, expires_at: new Date(row.expires_at_ms).toISOString() } };
 }
 
@@ -98,6 +99,7 @@ export async function createSupportGrant(database: D1Database, write: SupportGra
   const { grantorRoles } = SUPPORT_RESOURCE_POLICY[input.resource_type];
   const condition = sql`${actorHasRole(actor, nowEpochMs, grantorRoles, "active")}
     AND NOT EXISTS (SELECT 1 FROM support_access_grants WHERE grantor_user_id = ${actor.userId} AND idempotency_key = ${idempotencyKey})
+    AND ${currentTermsPrivacyConsentExists(actor.userId)}
     AND ${activeOperator(sql`${input.operator_id}`)} AND ${requestedResourcesAreVisible(write)} AND ${grantorHasRoom(write)}`;
   const committed = await commitWhen(database, condition, [
     prepareSql(database, sql`INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms)
@@ -199,7 +201,7 @@ export async function listSupportGrants(database: D1Database, actor: Organizatio
       ${SUPPORT_GRANT_RESOURCE_IDS} AS resource_ids, support_grant.reason, support_grant.granted_at_ms, support_grant.expires_at_ms,
       support_grant.grantor_user_id = ${actor.userId} AS granted_by_viewer, showing.id IS NOT NULL AS in_effect
     FROM support_access_grants AS support_grant
-    LEFT JOIN ${gardenGrantsShowingSomething(actor.organizationId, nowEpochMs)} AS showing ON showing.id = support_grant.id
+    LEFT JOIN ${grantsShowingSomething(sql`support_grant.organization_id = ${actor.organizationId}`, nowEpochMs)} AS showing ON showing.id = support_grant.id
     WHERE support_grant.organization_id = ${actor.organizationId} AND ${supportGrantIsOpen(nowEpochMs)} AND ${grantIsManagedBy(actor)}
     ORDER BY granted_by_viewer DESC, support_grant.granted_at_ms DESC, support_grant.id LIMIT ${SUPPORT_GRANT_LIST_MAX_ITEMS}`)
     .all<ListedGrantRow & { readonly granted_by_viewer: number; readonly in_effect: number }>();

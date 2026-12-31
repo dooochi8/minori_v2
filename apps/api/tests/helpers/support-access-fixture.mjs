@@ -10,6 +10,7 @@ import { gardenMemberStatements } from "./garden-member.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
 import { grantOperatorStatement } from "./platform-operator.mjs";
 import { refusalOf } from "./refusal.mjs";
+import { termsConsentStatements } from "./terms-consent.mjs";
 
 export const ORIGIN = "http://minori.test";
 export const NOW = Date.UTC(2026, 11, 31, 3, 0, 0);
@@ -57,6 +58,7 @@ export async function createSupportAccessFixture(t) {
     ...MEMBERS.flatMap(([userId, organizationId, role]) => [
       ...userStatements(database, userId),
       ...gardenMemberStatements(database, { organizationId, organizationName: `園-${organizationId}`, userId, role, now: NOW }),
+      ...termsConsentStatements(database, userId, NOW - DAY_MS),
     ]),
     ...RUN_OWNERS.flatMap((userId) => conversationOf(database, userId)),
     insertShare(database, { id: "share-a", createdAt: NOW - DAY_MS, expiresAt: NOW + 30 * DAY_MS }),
