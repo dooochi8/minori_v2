@@ -97,7 +97,7 @@ export function TextRunCard<Draft>({ featureId, view, busy, succeededHere, actio
   );
 }
 
-export function TextGenerateCard({ featureId, heading, note, submission, error, canGenerate, buttonLabel, buttonRef, children }: {
+export function TextGenerateCard({ featureId, heading, note, submission, error, canGenerate, buttonLabel, titleRef, children }: {
   readonly featureId: TextFeatureId;
   readonly heading: string;
   readonly note: string;
@@ -105,13 +105,13 @@ export function TextGenerateCard({ featureId, heading, note, submission, error, 
   readonly error: string | null;
   readonly canGenerate: boolean;
   readonly buttonLabel: string;
-  readonly buttonRef?: RefObject<HTMLButtonElement | null>;
+  readonly titleRef?: RefObject<HTMLHeadingElement | null>;
   readonly children?: ReactNode;
 }) {
   return (
     <section className="compose-submit-card" aria-labelledby={`${featureId}-generate-title`}>
       <div>
-        <h2 id={`${featureId}-generate-title`}>{heading}</h2>
+        <h2 ref={titleRef} tabIndex={titleRef === undefined ? undefined : -1} id={`${featureId}-generate-title`}>{heading}</h2>
         <p id={`${featureId}-generation-note`} className="compose-submit-card__note">{note}</p>
         {children}
       </div>
@@ -120,7 +120,7 @@ export function TextGenerateCard({ featureId, heading, note, submission, error, 
         : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
       {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
       {error !== null ? <p className="form-message form-message--error" role="alert">{error}</p> : null}
-      <button ref={buttonRef} className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby={`${featureId}-generation-note`}>
+      <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby={`${featureId}-generation-note`}>
         <JellyLabel icon="write">{buttonLabel}</JellyLabel>
       </button>
     </section>

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { MinEvent } from "./helpers/min-dom.mjs";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
 const { APPS, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
 const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textUnconfirmedMessage } = await import("../apps/client/dist/types/app/text-generation/copy.js");
 
@@ -268,7 +268,7 @@ for (const [name, app] of Object.entries(APPS)) {
       assert.equal(says(container, "次の生成で重複して実行されることがあります。"), true);
       await press(button(container, "解除する"));
       assert.equal(says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。"), true, container.textContent.slice(0, 900));
-      assert.equal(document.activeElement.getAttribute("type"), "submit", "解除したら、次に押す生成ボタンへフォーカスを移す");
+      assert.equal(document.activeElement.id, `${app.featureId}-generate-title`, "解除したら、次に使う生成の欄へフォーカスを移す");
       await submitForm(container);
       assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
       assert.equal(inheritedText(server, app), "手で書いた内容");
@@ -277,6 +277,21 @@ for (const [name, app] of Object.entries(APPS)) {
       assert.notEqual(keys.at(-1), keys[0]);
     });
   }
+
+  withScreen("確かめ直しの返事を待つ間に別の欄へ移っていれば、フォーカスを奪わない", { gardens: [GARDEN, "garden-2"] }, async (view) => {
+    const { container, server } = view;
+    await failWithManualText(view, app);
+    await loseAcceptance(view);
+    const confirming = held();
+    const { answer, next } = UNCONFIRMED["サーバーの失敗（503）"];
+    server.intercept = async (request) => { await confirming.promise; return answer(request); };
+    await press(button(container, "受付状況を確認"));
+    gardenSelect(container).focus();
+    assert.equal(says(container, next), false, "まだ返事は届いていないはず");
+    confirming.release();
+    assert.equal(await waitUntil(() => says(container, next)), true, container.textContent.slice(0, 900));
+    assert.equal(document.activeElement === gardenSelect(container), true, "園の選択欄に居続ける");
+  });
 
   withScreen("確かめ直しが断られても、同じ依頼としてもう一度確かめられ、受け付けられていれば書いた内容を引き継ぐ", {}, async (view) => {
     const { container, server } = view;
@@ -436,6 +451,7 @@ for (const app of [APPS["製作レシピ"], GEKI]) {
     assert.ok(button(container, "受付不明を解除"));
     await press(button(container, "解除する"));
     assert.equal(button(container, "受付不明を解除") === undefined, true);
+    if (app !== GEKI) assert.equal(document.activeElement.id, `${app.featureId}-generate-title`, "生成ボタンがまだ押せなくても、フォーカスを失わない");
   }));
 }
 
@@ -512,12 +528,8 @@ test("youroku：引き継ぐ編集が長すぎたら送信せず、上限まで�
   assert.equal(sent(server, /ai-runs$/u).length, 1);
 }));
 
-test("受付の確かめ直しは、どの種類の失敗で終わっても、権限の失敗で閉じるか、次に押すボタンを伝える", async () => {
-  const source = await readFile(new URL("../apps/client/app/organization-http.ts", import.meta.url), "utf8");
-  const declared = /class TextClientError[^{]+\{\s*constructor\(readonly code: ([^,]+),/u.exec(source)?.[1] ?? "";
-  const reasons = [...declared.matchAll(/"([^"]+)"/gu)].map(([, reason]) => reason);
-  assert.equal(reasons.includes("unknown") && reasons.includes("conflict"), true, "失敗の種類を読み取れない");
-  for (const reason of reasons) for (const target of ["new_run", "regeneration"]) for (const mutationMayHaveCommitted of [false, true]) {
+test("受付の確かめ直しは、どの種類の失敗で終わっても、権限の失敗で閉じるか、次に押すボタンを伝える", () => {
+  for (const reason of TEXT_CLIENT_ERROR_CODES) for (const target of ["new_run", "regeneration"]) for (const mutationMayHaveCommitted of [false, true]) {
     const ending = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted, target, delivery: "confirmation", handling: "keep_input_and_unknown" });
     const label = `${reason}・${target}・受付済みの可能性${mutationMayHaveCommitted ? "あり" : "なし"}`;
     if (ending.kind === "error") assert.equal(textRunAccessDenied(ending.reason), true, `${label}: 権限の失敗でないのに、次の操作がないまま閉じる`);

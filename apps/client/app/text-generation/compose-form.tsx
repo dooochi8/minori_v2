@@ -12,7 +12,7 @@ import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GenerationProgress } from "../generation-progress.js";
-import { useFocusOnChange } from "../platform/use-focus-on-change.js";
+import { focusIsOutside, useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { PersistentTextEditor, replaceableTextEditor, textEditorUnsaved, type TextEditorState } from "../shared-form/persistent-editor";
@@ -193,10 +193,11 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   );
 
   const runMessage = useRef<HTMLParagraphElement>(null);
-  const generateButton = useRef<HTMLButtonElement>(null);
+  const generateTitle = useRef<HTMLHeadingElement>(null);
   const [released, setReleased] = useState<symbol | null>(null);
-  useFocusOnChange(generation.state.kind === "acceptance_unknown" && generation.state.unconfirmed !== undefined ? generation.state : null, () => runMessage.current);
-  useFocusOnChange(released, () => generateButton.current);
+  const unconfirmed = generation.state.kind === "acceptance_unknown" && generation.state.unconfirmed !== undefined ? generation.state : null;
+  useFocusOnChange(unconfirmed, () => unconfirmed === null || focusIsOutside(runMessage.current?.closest("section")) ? null : runMessage.current);
+  useFocusOnChange(released, () => released === null ? null : generateTitle.current);
 
   const savedDraftRunId = target !== null && editor.replaceable && !editor.unsaved ? generation.runId : null;
   const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
@@ -401,7 +402,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           submission={submissionNotice}
           error={submission.error}
           canGenerate={canGenerate}
-          buttonRef={generateButton}
+          titleRef={generateTitle}
           buttonLabel={generation.busy ? "生成状況を確認中…" : generation.runId === null ? copy.generateButton : copy.regenerateButton}
         >
           {view.kind === "draft" && !editor.replaceable ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}

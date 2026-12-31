@@ -75,7 +75,7 @@ export default async function aiTextConfirmRefused({ page, run, step, login, sig
     await step(`${screen} › 「受付不明を解除」→ 重複することがあると確かめる`, { screen });
     await dialog.getByRole("button", { name: "解除する", exact: true }).click();
     await page.getByText(HELD).waitFor({ timeout: 30_000 });
-    expect(await button(target.regenerate).evaluate((element) => element === document.activeElement), `${screen}: 解除したら、次に押す生成ボタンへフォーカスが移るはず`);
+    expect(await page.locator(`#${screen}-generate-title`).evaluate((element) => element === document.activeElement), `${screen}: 解除したら、次に使う生成の欄へフォーカスが移るはず`);
 
     api.post = "pass"; api.failRuns = false;
     await button(target.regenerate).click();

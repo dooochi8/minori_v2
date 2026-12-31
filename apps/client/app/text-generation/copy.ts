@@ -72,7 +72,7 @@ export function textRequestRejectionNotice(rejection: TextRequestRejection): Tex
 export const TEXT_UNKNOWN_KEEPS_WRITING = "この画面に書いた内容は保持しています。未保存の内容は、再読み込みするかログインが切れると失われます。";
 
 export function textUnconfirmedMessage(reason: TextUnconfirmedReason): string {
-  if (reason === "no_answer") return "受付状況の返事がまだ届きません。時間をおいて、もう一度「受付状況を確認」を押してください。待てないときは「受付不明を解除」を押すと、もう一度生成できます。";
+  if (reason === "no_answer") return "受付状況をまだ確認できません。時間をおいて、もう一度「受付状況を確認」を押してください。待てないときは「受付不明を解除」を押すと、もう一度生成できます。";
   const { cause, afterRefusedConfirmation } = requestRejectionGuides[reason];
   return `${cause}受付状況を確認できませんでした。${afterRefusedConfirmation}`;
 }

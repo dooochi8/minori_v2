@@ -2,6 +2,11 @@ import { useEffect } from "react";
 
 import { useLatest } from "./use-latest.js";
 
+export function focusIsOutside(region: Element | null | undefined): boolean {
+  const { activeElement, body } = document;
+  return activeElement !== null && activeElement !== body && region?.contains(activeElement) === false;
+}
+
 export function useFocusOnChange(
   key: unknown,
   resolveTarget: () => HTMLElement | null | undefined,

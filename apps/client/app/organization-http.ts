@@ -17,8 +17,9 @@ export interface OrganizationHttpOptions {
   readonly expectedStatus?: number;
 }
 
+export const TEXT_CLIENT_ERROR_CODES = ["unauthorized", "consent_required", "forbidden", "conflict", "not_found", "unknown", "invalid", "unavailable"] as const;
 export class TextClientError extends Error {
-  constructor(readonly code: "unauthorized" | "consent_required" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
+  constructor(readonly code: (typeof TEXT_CLIENT_ERROR_CODES)[number], readonly mutationMayHaveCommitted = false) { super(code); }
 }
 export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required" | "ai_key_unavailable";
 export class TextAcceptanceRejectedError extends Error {
