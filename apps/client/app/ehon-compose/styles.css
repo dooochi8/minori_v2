@@ -19,6 +19,19 @@
   background: var(--color-surface-soft);
 }
 
+.ehon-removed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.ehon-removed > p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .ehon-book > button {
   justify-self: start;
 }

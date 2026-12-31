@@ -16,8 +16,7 @@ import { searchPromptRules } from "./search-prompt.js";
 export interface TextFeatureSearch<Input, Draft> {
   readonly mode: (input: Input) => SearchMode;
   readonly maxSearches: number;
-  readonly keepCited?: SearchedDraftReader<Draft>["keepCited"];
-  readonly mapCitedUrls: SearchedDraftReader<Draft>["mapCitedUrls"];
+  readonly confirmCited: SearchedDraftReader<Draft>["confirmCited"];
 }
 
 export interface TextFeatureDefinition<Input, Draft> {
@@ -48,13 +47,18 @@ export type TextRunResult<Draft> =
   | { readonly kind: "failed"; readonly code: FailedOutcomeCode }
   | { readonly kind: "acceptance_unknown"; readonly code: ProviderAcceptanceUnknownCode };
 
-export interface TextFeature<Draft> {
+export interface TextFeature<Draft, Search extends ProviderSearch | null = ProviderSearch | null> {
   readonly maxOutputTokens: number;
-  readonly search: ProviderSearch | null;
+  readonly search: Search;
   readonly acceptsInput: (body: unknown) => boolean;
   readonly execute: (request: TextRunRequest) => Promise<TextRunResult<Draft>>;
 }
 
+type SearchedTextFeatureDefinition<Input, Draft> = TextFeatureDefinition<Input, Draft> & { readonly search: TextFeatureSearch<Input, Draft> };
+type UnsearchedTextFeatureDefinition<Input, Draft> = TextFeatureDefinition<Input, Draft> & { readonly search?: never };
+
+export function defineTextFeature<Input, Draft>(definition: SearchedTextFeatureDefinition<Input, Draft>): TextFeature<Draft, ProviderSearch>;
+export function defineTextFeature<Input, Draft>(definition: UnsearchedTextFeatureDefinition<Input, Draft>): TextFeature<Draft, null>;
 export function defineTextFeature<Input, Draft>(definition: TextFeatureDefinition<Input, Draft>): TextFeature<Draft> {
   return {
     maxOutputTokens: definition.maxOutputTokens,
@@ -65,7 +69,7 @@ export function defineTextFeature<Input, Draft>(definition: TextFeatureDefinitio
 }
 
 function readOutput<Input, Draft>({ parseOutput, search }: TextFeatureDefinition<Input, Draft>, output: string, sources: SearchSources) {
-  return search === undefined ? parseOutput(output) : readSearchedDraft({ output, sources }, { parseOutput, ...(search.keepCited === undefined ? {} : { keepCited: search.keepCited }), mapCitedUrls: search.mapCitedUrls });
+  return search === undefined ? parseOutput(output) : readSearchedDraft({ output, sources }, { parseOutput, confirmCited: search.confirmCited });
 }
 
 async function executeTextRun<Input, Draft>(

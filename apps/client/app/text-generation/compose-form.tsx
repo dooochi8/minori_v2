@@ -1,5 +1,5 @@
 import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
@@ -11,7 +11,6 @@ import { gardenFeatureStop, selectedGarden } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GenerationProgress } from "../generation-progress.js";
-import { focusIsOutside, useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { PersistentTextEditor, replaceableTextEditor, textEditorUnsaved, type TextEditorState } from "../shared-form/persistent-editor";
@@ -51,6 +50,7 @@ import { InputRows } from "./input-rows";
 import { useTextRunLeaveGuard } from "./leave-guard";
 import { TextRequestRejectionRegion } from "./request-rejection";
 import { textRunAllowsGeneration } from "./run-view";
+import { useTextUnknownFocus } from "./unknown-focus.js";
 
 function TextOriginal({ text }: { readonly text: string }) {
   return text.trim() === "" ? <p className="compose-source__note">AIはこの項目を空のままにしました。</p> : <pre>{text}</pre>;
@@ -146,12 +146,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     [generation.state, handoff, target, view],
   );
 
-  const runMessage = useRef<HTMLParagraphElement>(null);
-  const generateTitle = useRef<HTMLHeadingElement>(null);
-  const [released, setReleased] = useState<symbol | null>(null);
-  const unconfirmed = generation.state.kind === "acceptance_unknown" && generation.state.unconfirmed !== undefined ? generation.state : null;
-  useFocusOnChange(unconfirmed, () => unconfirmed === null || focusIsOutside(runMessage.current?.closest("section")) ? null : runMessage.current);
-  useFocusOnChange(released, () => released === null ? null : generateTitle.current);
+  const { messageRef, generateTitleRef, focusReleased } = useTextUnknownFocus(generation.state);
 
   const savedDraftRunId = target !== null && editor.replaceable && !editor.unsaved ? generation.runId : null;
   const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
@@ -308,7 +303,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
               } : null,
               discard: generation.unknownDiscardable ? { disabled: editor.operating, onPress: submission.openRecovery } : null,
             }}
-            messageRef={runMessage}
+            messageRef={messageRef}
             onRetryObservation={generation.retryObservation}
           >
             {(generated) => (
@@ -356,7 +351,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           submission={submissionNotice}
           error={submission.error}
           canGenerate={canGenerate}
-          titleRef={generateTitle}
+          titleRef={generateTitleRef}
           buttonLabel={generation.busy ? "生成状況を確認中…" : generation.runId === null ? copy.generateButton : copy.regenerateButton}
         >
           {view.kind === "draft" && !editor.replaceable ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
@@ -368,7 +363,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           locked={editor.operating}
           error={submission.error}
           onStay={submission.closeRecovery}
-          onDiscard={() => { if (submission.discardUnknown()) setReleased(Symbol("released")); }}
+          onDiscard={() => { if (submission.discardUnknown()) focusReleased(); }}
         />
       ) : null}
       <ComposeLeaveDialog {...textLeaveDialogCopy(definition)} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editor.operating} />

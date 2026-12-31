@@ -24,7 +24,7 @@ export const gekiRunCopy: TextRunCopy = {
 
 export const gekiComposeCopy: StructuredComposeCopy = {
   inputHeading: "劇の条件を入力",
-  inputNote: "生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。",
+  inputNote: "生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されます。送信した条件は、AI結果の一覧から見直せます。子どもの名前など個人情報は書かないでください。",
   privacyNotice: "入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。",
   readyMessage: "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。",
   originalHeading: "AIが生成したままの台本",

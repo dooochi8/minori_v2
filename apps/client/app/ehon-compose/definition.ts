@@ -1,13 +1,13 @@
 import { EHON_DETAIL_MAX_LENGTH, EHON_LOOKING_FOR_MAX_LENGTH, ehonInputToWire, parseEhonInput, type EhonInputField } from "@minori/contracts";
 
-import { blankTextInputs, textComposeRequest, textInputError, textInputIds, type TextComposeInputPart } from "../text-generation/compose-definition.js";
-import type { StructuredComposeDefinition } from "../text-generation/structured-definition.js";
+import type { TextComposeInputPart } from "../text-generation/compose-definition.js";
+import { structuredInputs, type StructuredComposeDefinition } from "../text-generation/structured-definition.js";
 
 const inputPart: TextComposeInputPart<EhonInputField> = {
   inputs: {
     looking_for: {
       label: "どんな絵本を探しているか",
-      hint: "題材、伝えたいこと、子どもの好きなものなど。子どもの名前と、病気や障害の診断名は書かないでください。",
+      hint: "題材、伝えたいこと、子どもの好きなものなど。子どもの名前や、だれかの病気・障害の診断名は書かないでください。",
       placeholder: "例：雨の日が楽しみになる絵本",
       required: true,
       multiline: true,
@@ -38,24 +38,16 @@ const inputPart: TextComposeInputPart<EhonInputField> = {
 };
 
 export const ehonCompose: StructuredComposeDefinition<"ehon", EhonInputField> & Pick<TextComposeInputPart<EhonInputField>, "inputs"> = {
-  featureId: "ehon",
+  ...structuredInputs("ehon", inputPart),
   inputs: inputPart.inputs,
-  fieldIds: textInputIds("ehon", inputPart.inputs),
-  firstField: "looking_for",
-  blankInput: blankTextInputs(inputPart.inputs),
-  request(input) {
-    const request = textComposeRequest(inputPart, input);
-    if (request.kind === "accepted") return request;
-    return { kind: "rejected", error: textInputError(inputPart, input) ?? { field: request.field, message: "入力内容を確認してください。" } };
-  },
   runCopy: {
     checking: "絵本の実行状況を確認しています…",
     running: "ウェブで絵本を探して、確かめています…",
-    empty: "条件に合い、ウェブ検索で確かめられた絵本が見つかりませんでした。題材を短い言葉にするか、年齢や使う場面を変えて、もう一度探してください。",
+    empty: "条件に合い、書名をウェブのページで確かめられる絵本が見つかりませんでした。題材を短い言葉にするか、年齢や使う場面を変えて、もう一度探してください。",
     refused: "この入力では絵本を探せませんでした。探している絵本の書き方を見直してください。",
-    failed: "絵本を確かめられませんでした。確かめられない本は出しません。言葉を変えるか、時間をおいて、もう一度探してください。",
+    failed: "絵本を確かめられませんでした。確かめられない本は出しません。言葉を変えるか、時間をおいて、もう一度探してください。何度も続くときは、園のAIの設定を確かめてください。",
     cancelled: "絵本探しは取り消されました。",
-    draft: "ウェブ検索で確かめられた絵本の下書きを取得しました。「確かめたページ」を開き、書名・作者・出版社が合っているか、園の子どもに合うかを確かめてください。",
+    draft: "書名をウェブのページで確かめた絵本の下書きを取得しました。作者・出版社・選んだ理由・コツはAIが書いたものです。「確かめたページ」を開いて、合っているか、園の子どもに合うかを確かめてください。",
     unreadableDraft: "絵本の下書きを読み取れませんでした。もう一度探してください。",
     unknownEnding: "絵本探しの結果を確認できませんでした。",
   },
@@ -68,12 +60,12 @@ export const ehonCompose: StructuredComposeDefinition<"ehon", EhonInputField> & 
   },
   copy: {
     inputHeading: "絵本の条件を入力",
-    inputNote: "生成ボタンを押すと入力内容を送信し、入力をもとにした言葉でウェブを検索します。生成後の下書きは自動保存しますが、入力した条件は保存されません。",
+    inputNote: "生成ボタンを押すと入力内容を送信し、入力をもとにした言葉でウェブを検索します。生成後の下書きは自動保存します。送信した条件は、AI結果の一覧から見直せます。",
     privacyNotice: "入力に子どもの名前や診断名など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと、入力した条件を送信し、入力をもとにした言葉でウェブを検索します。",
     readyMessage: "生成ボタンから絵本を探せます。本が合うかの確認は人が行います。",
     originalHeading: "AIが生成したままの結果",
     generateHeading: "絵本を探す",
-    generateNote: "確認した条件を送信します。もう一度探すと、新しい下書きを作ります。前の下書きは実行結果の一覧から開けます。",
+    generateNote: "確認した条件を送信します。もう一度探すと、新しい下書きを作ります。前の下書きはAI結果の一覧から開けます。",
     generateButton: "絵本を探す",
     regenerateButton: "絵本をもう一度探す",
   },

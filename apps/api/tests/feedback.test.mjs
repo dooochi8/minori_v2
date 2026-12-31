@@ -147,6 +147,18 @@ test("評価だけでは本文を保存せず、応答にも本文を返さな�
   assert.equal((await submissions(database))[0].rating, -1);
 });
 
+test("検索する機能の結果は、下書きだけを写し、検索結果の一覧や壊れた中身は写さない", async (t) => {
+  const database = await seed(t);
+  const output = JSON.stringify({ books: [], note: "下書き" });
+  await insertRun(database, { id: "run-ehon", featureId: "ehon", text: JSON.stringify({ output, sources: [{ url: "https://list.example/", title: "一覧" }] }) });
+  await insertRun(database, { id: "run-broken", featureId: "ehon", text: "壊れた中身" });
+  const { sendFeedback, agree } = apps(database);
+  const { id: consentId } = await (await agree("run-ehon")).json();
+  assert.equal((await sendFeedback({ run_id: "run-ehon", rating: -1, consent_id: consentId })).status, 201);
+  assert.deepEqual((await submissions(database)).map(({ run_id: runId, snapshot_content: content }) => [runId, content]), [["run-ehon", output]]);
+  assert.deepEqual(await refusalOf(await agree("run-broken")), await refusalOf(await agree("run-running")), "読めない結果は、本文のない結果と同じ断り方をする");
+});
+
 test("同意した結果の本文だけを写して残し、同意を撤回すると本文を消して再び使えない", async (t) => {
   const database = await seed(t);
   const { sendFeedback, agree, withdraw } = apps(database);

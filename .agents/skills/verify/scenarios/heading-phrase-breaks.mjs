@@ -29,7 +29,7 @@ const SIGNED_IN_TARGETS = Object.freeze([
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる" },
   { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる" },
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる" },
-  { screen: "ehon", path: "/ai/ehon", heading: "絵本をさがす" },
+  { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す" },
   { screen: "image-prep", path: "/image-prep", heading: "画像を準備する" },
   { screen: "shared-form", path: "/ai/shared-form", heading: "フォームの共通画面" },
 ]);

@@ -16,5 +16,5 @@ export function textFeatureRun(alias: string): string {
 }
 
 export function savedTextDraftSql(run: string, result: string): string {
-  return `CASE WHEN ${run}.feature_id IN (${SEARCHED_TEXT_FEATURE_SQL}) THEN json_extract(${result}.content, '$.output') ELSE ${result}.content END`;
+  return `CASE WHEN ${run}.feature_id IN (${SEARCHED_TEXT_FEATURE_SQL}) THEN CASE WHEN json_valid(${result}.content) THEN json_extract(${result}.content, '$.output') END ELSE ${result}.content END`;
 }

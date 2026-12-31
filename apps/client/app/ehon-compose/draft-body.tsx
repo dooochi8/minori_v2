@@ -11,27 +11,34 @@ interface EhonDraftEditing {
   readonly savedText: string;
   readonly draft: EhonDraft | null;
   readonly invalid: boolean;
+  readonly removed: RemovedEhonBook | null;
+}
+
+interface RemovedEhonBook {
+  readonly book: EhonBook;
+  readonly index: number;
+  readonly note: string;
 }
 
 function editingFrom(text: string): EhonDraftEditing {
-  return { savedText: text, draft: decodeTextDraft("ehon", text), invalid: false };
+  return { savedText: text, draft: decodeTextDraft("ehon", text), invalid: false, removed: null };
 }
 
 export function EhonDraftBody({ text, disabled, copyButton, onText }: TextDraftBodyProps<"ehon">) {
   const idPrefix = useId();
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const [removed, setRemoved] = useState<symbol | null>(null);
-  useFocusOnChange(removed, () => removed === null ? null : listHeading.current);
+  const [changedList, setChangedList] = useState<symbol | null>(null);
+  useFocusOnChange(changedList, () => changedList === null ? null : listHeading.current);
   const [editing, setEditing] = useState(() => editingFrom(text));
   const current = editing.savedText === text ? editing : editingFrom(text);
   if (current !== editing) setEditing(current);
-  const { draft, invalid } = current;
+  const { draft, invalid, removed } = current;
   if (draft === null) return null;
 
-  function publish(next: EhonDraft) {
+  function publish(next: EhonDraft, undo: RemovedEhonBook | null = removed) {
     const nextText = JSON.stringify(next);
     const savable = decodeTextDraft("ehon", nextText) !== null;
-    setEditing({ savedText: savable ? nextText : text, draft: next, invalid: !savable });
+    setEditing({ savedText: savable ? nextText : text, draft: next, invalid: !savable, removed: undo });
     onText(savable ? nextText : null);
   }
 
@@ -42,15 +49,28 @@ export function EhonDraftBody({ text, disabled, copyButton, onText }: TextDraftB
 
   function removeBook(book: EhonBook) {
     if (draft === null) return;
-    publish(withoutEhonBook(draft, book));
-    setRemoved(Symbol("removed"));
+    publish(withoutEhonBook(draft, book), { book, index: draft.books.indexOf(book), note: draft.note });
+    setChangedList(Symbol("removed"));
+  }
+
+  function restoreBook({ book, index, note }: RemovedEhonBook) {
+    if (draft === null) return;
+    publish({ books: [...draft.books.slice(0, index), book, ...draft.books.slice(index)], note }, null);
+    setChangedList(Symbol("restored"));
   }
 
   return (
     <div className="ehon-books">
       <h3 ref={listHeading} tabIndex={-1}>{`絵本（${draft.books.length}冊）`}</h3>
       {invalid ? <p role="alert">{`1つの欄は${EHON_DRAFT_TEXT_MAX_LENGTH}文字までです。短くするまで保存しません。`}</p> : null}
+      <p>書名のほかは、AIが書いたものです。「確かめたページ」を開いて確かめてください。</p>
       {draft.note.trim() === "" ? null : <p>{draft.note}</p>}
+      {removed === null ? null : (
+        <div className="ehon-removed">
+          <p role="status">{`「${removed.book.title}」を外しました。`}</p>
+          <button type="button" disabled={disabled} onClick={() => restoreBook(removed)}>元に戻す</button>
+        </div>
+      )}
       {EHON_BOOK_SECTIONS.map((section, index) => {
         const book = draft.books[index];
         if (book === undefined) return null;

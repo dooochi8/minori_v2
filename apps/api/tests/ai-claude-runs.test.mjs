@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { EHON_FIXTURES, savedTextDraft } from "@minori/contracts";
+
 import { TEXT_FEATURES, featureConfig, imageConfig, organizationId, stubFetch } from "./helpers/ai-worker-fixture.mjs";
 import { ENVIRONMENT_KEY, OTHER_GARDEN, captureLogs, createGardens, runIdOf } from "./helpers/organization-key-gardens.mjs";
 
@@ -20,9 +22,14 @@ const METERED = "anthropic-standard-2026-12-30";
 const claudeConfig = (overrides = {}) => featureConfig({
   providerId: "claude", modelId: MODEL, reservedProviderCostJpyMicros: 50_000_000, providerCostJpyMicrosLimit: 50_000_000_000, userCreditLimit: 1_000, ...overrides,
 });
-const claudeEnv = (overrides) => ({
+const SEARCHED = { ehon: { reservedProviderCostJpyMicros: 200_000_000, pages: EHON_FIXTURES[0].pages, answer: { books: EHON_FIXTURES[0].books } } };
+const ONE_SEARCH_COST_JPY_MICROS = 1_500_000;
+const claudeEnv = () => ({
   AI_PUBLISHED_FEATURES: FEATURE_IDS.join(","),
-  AI_FEATURE_CONFIG: JSON.stringify(Object.fromEntries(FEATURE_IDS.map((featureId) => [featureId, claudeConfig(overrides)]))),
+  AI_FEATURE_CONFIG: JSON.stringify(Object.fromEntries(FEATURE_IDS.map((featureId) => {
+    const searched = SEARCHED[featureId];
+    return [featureId, claudeConfig(searched === undefined ? {} : { reservedProviderCostJpyMicros: searched.reservedProviderCostJpyMicros })];
+  }))),
 });
 const usage = { input_tokens: 1200, output_tokens: 700, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, inference_geo: "global" };
 const message = (content, extra = {}) => Response.json({
@@ -31,6 +38,14 @@ const message = (content, extra = {}) => Response.json({
 }, { headers: { "request-id": "req_synthetic" } });
 const claudeError = (status, type, extra = {}) => Response.json({ type: "error", error: { type, message: EXTERNAL_BODY_MARKER, ...extra } }, { status });
 const draftOf = (featureId) => JSON.stringify(TEXT_FEATURES[featureId].draft);
+const meteredCostOf = (featureId) => METERED_COST_JPY_MICROS + (SEARCHED[featureId] === undefined ? 0 : ONE_SEARCH_COST_JPY_MICROS);
+function replyOf(featureId) {
+  const searched = SEARCHED[featureId];
+  if (searched === undefined) return message(draftOf(featureId));
+  const search = { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "絵本" } };
+  const found = { type: "web_search_tool_result", tool_use_id: search.id, content: searched.pages.map(({ url, title }) => ({ type: "web_search_result", url, title, encrypted_content: "ZW5j" })) };
+  return message("", { content: [search, found, { type: "text", text: JSON.stringify(searched.answer) }], usage: { ...usage, server_tool_use: { web_search_requests: 1 } } });
+}
 const addClaudeKey = (garden, gardenId = organizationId, overrides = {}) => garden.addKey(gardenId, { provider: "anthropic", apiKey: CLAUDE_KEYS[gardenId], ...overrides });
 const usable = (failure) => ({ status: "usable", failure });
 const needsCheck = { status: "needs_check", failure: "key_rejected" };
@@ -45,19 +60,19 @@ test("T-KEY-01 T-AI-01 文章の全機能は、その園の Claude のキーだ�
   for (const gardenId of Object.keys(CLAUDE_KEYS)) await addClaudeKey(garden, gardenId);
   await garden.addKey(organizationId, { provider: "google", apiKey: GOOGLE_KEY });
   let featureId;
-  const requests = stubFetch(t, () => message(draftOf(featureId)));
+  const requests = stubFetch(t, () => replyOf(featureId));
   const responses = [];
   for (const gardenId of Object.keys(CLAUDE_KEYS)) {
     for (featureId of FEATURE_IDS) {
       const runId = await runIdOf(await garden.submit(cookies[gardenId], { gardenId, featureId }));
       await garden.settle();
-      assert.deepEqual(await garden.outcome(runId), { run: "succeeded", code: null, reservation: "settled", consumed: 2, cost: METERED_COST_JPY_MICROS }, featureId);
+      assert.deepEqual(await garden.outcome(runId), { run: "succeeded", code: null, reservation: "settled", consumed: 2, cost: meteredCostOf(featureId) }, featureId);
       assert.deepEqual(await garden.ledger(runId), {
-        provider_id: "claude", model_id: MODEL, pricing_version: METERED, fx_version: "provisional-150-jpy-per-usd", cost: METERED_COST_JPY_MICROS,
+        provider_id: "claude", model_id: MODEL, pricing_version: METERED, fx_version: "provisional-150-jpy-per-usd", cost: meteredCostOf(featureId),
       });
       const response = await garden.call(`/api/v1/ai-runs/${runId}`, { cookie: cookies[gardenId] });
       const body = await response.text();
-      assert.deepEqual(JSON.parse(JSON.parse(body).result.content), TEXT_FEATURES[featureId].draft);
+      assert.deepEqual(JSON.parse(savedTextDraft(featureId, JSON.parse(body).result.content)), TEXT_FEATURES[featureId].draft);
       responses.push(body);
     }
   }

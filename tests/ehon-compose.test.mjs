@@ -49,7 +49,7 @@ test("確かめたページは、どこのページかを書いたリンクで�
     const [first] = linksIn(bookSections(view.container)[0]);
     assert.deepEqual([first.textContent, first.getAttribute("href"), first.getAttribute("target"), first.getAttribute("rel")],
       ["確かめたページ（publisher.example）", RAINY.books[0].source_url, "_blank", "noreferrer"]);
-    assert.ok(view.container.textContent.includes("確かめられた本は2冊でした。3冊には届いていません。"));
+    assert.ok(view.container.textContent.includes("書名をウェブのページで確かめた本は2冊でした。3冊には届いていません。"));
     const original = findAll(view.container, (node) => node.tagName === "DETAILS" && node.textContent.includes("AIが生成したままの結果"))[0];
     assert.equal(linksIn(original).length, 2, "AI の元の結果にも、同じリンクを出す");
     assert.doesNotMatch(view.container.textContent, /source_url|cited_texts|\{"/u);
@@ -72,6 +72,15 @@ test("本を直して外すと、残りの本に番号を振り直して保存�
     assert.deepEqual(bookSections(container).map((section) => [headingOf(section), field(section, "書名").value]), [["1冊目", RAINY.books[1].title]]);
     assert.equal(document.activeElement.textContent, "絵本（1冊）");
     assert.equal(button(bookSections(container)[0], "この本を外す") === undefined, true);
+
+    assert.deepEqual(messages(container, "status").filter((text) => text.includes("外しました")), [`「${RAINY.books[0].title}」を外しました。`]);
+    await type(field(bookSections(container)[0], "選んだ理由"), "外した後に直した");
+    assert.equal(await savedTimes(container, server, 3), true);
+    await press(button(container, "元に戻す"));
+    assert.equal(await savedTimes(container, server, 4), true);
+    assert.deepEqual(lastSaved(server), { ...TWO_BOOKS, books: [RAINY.books[0], { ...RAINY.books[1], reading_tips: "音をまねして読む", reason: "外した後に直した" }] }, "元の順に戻し、外した後の編集は残す");
+    assert.equal(document.activeElement.textContent, "絵本（2冊）");
+    assert.equal(button(container, "元に戻す") === undefined, true);
   } finally {
     view.unmount();
   }
@@ -122,4 +131,5 @@ test("1冊も見つからない、確かめられない、断られた、取り�
   assert.equal(new Set(endings.map(({ message }) => message)).size, 4);
   assert.match(endings[0].message, /見つかりませんでした。題材を短い言葉にするか/u);
   assert.match(endings[1].message, /確かめられない本は出しません。/u);
+  assert.match(endings[1].message, /園のAIの設定を確かめてください。$/u, "検索が使えない設定のときに、言葉を変えるだけで終わらせない");
 });

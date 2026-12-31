@@ -10,7 +10,6 @@ import {
   KOTOBA_FIXTURES,
   MAIL_REPLY_FIXTURES,
   OTAYORI_FIXTURES,
-  type SEARCHED_TEXT_FEATURE_IDS,
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
   imageGenerationMaxUsageLines,
@@ -18,6 +17,7 @@ import {
   parseNurieInput,
   type AiKeyProvider,
   type Core6FeatureId,
+  type SearchedTextFeatureId,
   type TextDraftByFeature,
   type TextFeatureId,
   type WebSource,
@@ -71,7 +71,7 @@ function textWorkerFeature<Id extends TextFeatureId>(featureId: Id, syntheticOut
 }
 
 function searchedTextWorkerFeature(
-  featureId: (typeof SEARCHED_TEXT_FEATURE_IDS)[number],
+  featureId: SearchedTextFeatureId,
   syntheticOutput: Readonly<Record<string, unknown>>,
   syntheticPages: readonly Pick<WebSource, "url" | "title">[],
 ): TextWorkerFeature {

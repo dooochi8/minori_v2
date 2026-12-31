@@ -72,6 +72,8 @@ test("下書きは、直す・本を外す・前の版へ戻すことができ�
   const relinked = { books: [{ ...BOOKS[0], source_url: "https://shop.example/" }], note: "" };
   const refused = await garden.send(artifact, "POST", { initial_text: JSON.stringify(relinked) });
   assert.deepEqual([refused.status, refused.body.code], [400, "INVALID_TEXT_DRAFT"], "最初の下書きにも、確かめていないリンクを入れない");
+  const opened = await garden.send(`/artifacts/${run.result.reference}`, "GET");
+  assert.deepEqual([opened.status, opened.body.content], [200, savedTextDraft("ehon", run.result.content)], "元の結果も、検索結果の一覧を付けずに返す");
   const { status, body: draft } = await garden.send(artifact, "POST");
   assert.deepEqual([status, draft.text], [201, savedTextDraft("ehon", run.result.content)]);
 
@@ -104,4 +106,9 @@ test("書き出したファイルにも、確かめたページのリンクが�
   const { text } = await garden.send(`/exports/${created.body.id}`, "GET");
   for (const { title, source_url: url } of BOOKS) assert.ok(text.includes(`書名：${title}`) && text.includes(`確かめたページ：${url}`), title);
   assert.doesNotMatch(text, /list\.example|retrieved_at|cited_texts/u);
+
+  await garden.database.prepare("UPDATE ai_run_results SET content = '壊れた中身'").run();
+  const rest = await garden.send("/exports", "POST", { organization_id: organizationId, scope: "own_history", format: "json" });
+  assert.equal(rest.status, 202, "読めない結果が1件あっても、ほかの記録は書き出せる");
+  assert.deepEqual((await garden.send(`/exports/${rest.body.id}`, "GET")).body.runs.map(({ result_text: written }) => written), [null]);
 });

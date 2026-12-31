@@ -132,12 +132,18 @@ export function textInputError<InputField extends string>(
   values: TextComposeValues<ComposeScreenField<InputField>>,
 ): ComposeCheckError<InputField> | null {
   const request = textComposeRequest(definition, values);
-  if (request.kind === "accepted") return null;
-  const { inputs } = definition;
-  const rejected = textInputNames(inputs).find((name) => name === request.field);
-  if (rejected === undefined) return { field: request.field, message: "入力内容を確認してください。" };
+  return request.kind === "accepted" ? null : rejectedInputError(definition, request.field, values);
+}
+
+export function rejectedInputError<InputField extends string>(
+  { inputs }: TextComposeInputPart<InputField>,
+  field: InputField,
+  values: TextComposeValues<ComposeScreenField<InputField>>,
+): ComposeCheckError<InputField> {
+  const rejected = textInputNames(inputs).find((name) => name === field);
+  if (rejected === undefined) return { field, message: "入力内容を確認してください。" };
   const input = inputs[rejected];
-  return { field: request.field, message: "choices" in input ? `${input.label}を選んでください。` : textFieldMessage(input.label, values[rejected], input.maxLength) };
+  return { field, message: "choices" in input ? `${input.label}を選んでください。` : textFieldMessage(input.label, values[rejected], input.maxLength) };
 }
 
 export function textOutputFields<F extends TextFieldFeatureId>(featureId: F): readonly TextField<F>[] {

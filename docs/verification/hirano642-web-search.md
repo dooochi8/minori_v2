@@ -10,17 +10,17 @@
 |---|---|
 | `mode(input)` | 入力から `auto`・`on`・`off` を返す。選ぶ欄の初期値は `DEFAULT_SEARCH_MODE`（自動）。いつも検索する機能は `on` を返す |
 | `maxSearches` | 1回の生成で検索する回数の上限。予約の見積もりにも自動で入る |
-| `mapCitedUrls(draft, storedUrl)` | 下書きの中の出典の URL を1つ残らず `storedUrl` に通した下書きを返す。照合と、保存した URL への置き換えを兼ねる |
+| `confirmCited(draft, sourceOf)` | 下書きの中の出典の URL を1つ残らず `sourceOf` に通し、見つかった出典の `url` に置き換えた下書きを返す。見つからなければ、その項目を除くか、下書き全体を捨てて `null` を返す |
 
 検索の指示（回数の上限、検索結果にない URL を書かない、検索の言葉に個人の情報を入れない、など。OFF では、最新だと言い切らない）は `searchPromptRules` が依頼文の末尾に自動で付ける。保存した中身は `decodeSearchedOutput` と `readSearchedDraft` で読む。AI が `https:b.example` のような崩れた URL を書いても、返る下書きの URL は保存したものに置き換わる。画面は AI が書いた文字をリンクにしない。
 
-下書きに確かめられない項目が混ざったとき、その項目だけを除いて残りを使う機能は、`keepCited(draft, sourceOf)` も書く。残すものがなければ `null` を返す。実行は `missing_citation` で失敗する。書かない機能は、1つでも確かめられなければ全体を失敗にする。
+`confirmCited` が `null` を返すと、実行は `missing_citation` で失敗する。確かめられない項目だけを除いて残りを使うか、1つでもあれば全体を失敗にするかは、機能ごとに決める。
 
-保存した中身は `{output, sources}` の形なので、`savedTextDraft` を通して下書きを取り出す。検索する機能の id は `SEARCHED_TEXT_FEATURE_IDS` に足す。読み出しの入口（実行結果の取得、下書きの作成、書き出し、サポートの閲覧、品質改善の写し）はこの関数で1回だけ読むので、画面へは下書きだけが届く。
+保存した中身は `{output, sources}` の形なので、`savedTextDraft` を通して下書きを取り出す。検索する機能の id は `SEARCHED_TEXT_FEATURE_IDS` に足す（足し忘れると `TEXT_FEATURES` が型エラーになる）。読み出しの入口（実行結果の取得、下書きの作成、書き出し、サポートの閲覧、品質改善の写し）は、この関数か、同じ決まりを SQL で書いた `savedTextDraftSql` で1回だけ読むので、画面へは下書きだけが届く。壊れた中身は空として扱い、元の文字を流さない。
 
 絵本ソムリエ（HIRANO-843）で決めたこと：
 
-- 本ごとの照合は `keepConfirmedEhonBooks`（`packages/contracts/src/ehon.ts`）。検索が返したページの URL を書いていて、そのページの題に書名が入っている本だけを残す。保存するのは除いた後の下書きで、除いた本はどの表にも残らない。
+- 本ごとの照合は `confirmEhonBooks`（`packages/contracts/src/ehon.ts`）。検索が返したページの URL を書いていて、そのページの題を記号で区切った一片が書名と合う本だけを残す。空白で続く言葉は、作者・出版社・「絵本」などのときだけ認める（続編を別の本と間違えないため）。一覧・まとめ・おすすめ・○選・シリーズのページ、題のないページ、ほかの欄に URL を書いた本は使わない。確かめられるのは書名だけで、作者と出版社は確かめていないと画面に書く。保存するのは除いた後の下書きで、除いた本はどの表にも残らない。
 - 利用者が直した下書きの保存と共有では、本のリンクが元の結果にあるものと同じかをサーバーでも確かめる（`textDraftKeepsSources`）。
 - 1冊も残らなければ `missing_citation`、AI が0冊と答えたら `empty` で失敗にし、本文は残さない。
 

@@ -14,7 +14,7 @@ import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextDraftBodyProps, type TextEditorState } from "../shared-form/persistent-editor";
 import { TextConfirmedCard, TextGenerateCard, TextInputCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
 import type { TextComposeFormProps } from "./compose-page";
-import { TEXT_UNKNOWN_DISCARD_FAILED } from "./copy";
+import { TEXT_UNKNOWN_DISCARD_FAILED, TEXT_UNKNOWN_KEEPS_WRITING } from "./copy";
 import { textRunAccessDenied, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "./hooks";
 import { createTextInputCheck, type TextInputCheckAction } from "./input-check";
 import { useTextRunLeaveGuard } from "./leave-guard";
@@ -22,6 +22,7 @@ import { textRunAcceptedPush, type TextRunLocation } from "./navigation";
 import { TextRequestRejectionRegion } from "./request-rejection";
 import { textRunAllowsGeneration } from "./run-view";
 import { reduceStructuredCheck, structuredRunView, type StructuredComposeDefinition, type StructuredComposeValues, type StructuredTextFeatureId } from "./structured-definition";
+import { useTextUnknownFocus } from "./unknown-focus.js";
 
 export interface StructuredInputControls<Field extends string> {
   readonly input: StructuredComposeValues<Field>;
@@ -87,7 +88,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     onGardenStopped: onRecheckGardens,
     userId,
     onUnauthorized,
-    requestRejection: "keep_input",
+    requestRejection: "keep_input_and_unknown",
     onRunError: (reason) => { if (textRunAccessDenied(reason)) resetAll(); },
   });
   const view = useMemo(
@@ -98,6 +99,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
   const editorTarget = useTextEditorTarget(generation.client, artifactId);
   const editorOperating = textEditorOperating(editorState, editorTarget);
   const editorUnsaved = textEditorUnsaved(editorState, editorTarget);
+  const { messageRef, generateTitleRef, focusReleased } = useTextUnknownFocus(generation.state);
   const live = useLatest({ runId: generation.runId, editorOperating });
 
   const written: readonly string[] = Object.values(input);
@@ -153,10 +155,11 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
   }
 
   function discardUnknown() {
-    if (generation.unknownRecovery !== "discard") return;
+    if (!generation.unknownDiscardable) return;
     if (generation.discardUnknown()) {
       setDiscardRecoveryOpen(false);
       setSubmissionError(null);
+      focusReleased();
     } else {
       setSubmissionError(TEXT_UNKNOWN_DISCARD_FAILED);
     }
@@ -223,9 +226,10 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
             succeededHere={generation.runSucceededHere}
             actionClassName="compose-copy"
             recovery={{
-              confirm: generation.unknownRecovery === "confirm" ? { disabled: launching, onPress: () => { void confirmUnknown(); } } : null,
-              discard: generation.unknownRecovery === "discard" ? { disabled: false, onPress: () => setDiscardRecoveryOpen(true) } : null,
+              confirm: generation.unknownRecovery === "confirm" ? { disabled: launching, onPress: () => { void confirmUnknown(); }, note: TEXT_UNKNOWN_KEEPS_WRITING } : null,
+              discard: generation.unknownDiscardable ? { disabled: false, onPress: () => setDiscardRecoveryOpen(true) } : null,
             }}
+            messageRef={messageRef}
             onRetryObservation={generation.retryObservation}
           >
             {(generated) => (
@@ -251,10 +255,11 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
           submission={submission}
           error={submissionError}
           canGenerate={canGenerate}
+          titleRef={generateTitleRef}
           buttonLabel={busy ? "生成状況を確認中…" : generation.runId === null ? copy.generateButton : copy.regenerateButton}
         />
       </form>
-      {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <TextUnknownRecoveryDialog featureId={featureId} locked={false} onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
+      {discardRecoveryOpen && generation.unknownDiscardable ? <TextUnknownRecoveryDialog featureId={featureId} locked={false} onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
       <ComposeLeaveDialog {...leaveDialog} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
     </>
   );

@@ -4,7 +4,7 @@ import test from "node:test";
 import { MinEvent } from "./helpers/min-dom.mjs";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
-const { APPS, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
 const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textUnconfirmedMessage } = await import("../apps/client/dist/types/app/text-generation/copy.js");
@@ -429,7 +429,7 @@ for (const [name, app] of Object.entries(APPS)) {
   });
 }
 
-for (const app of [APPS["製作レシピ"], GEKI]) {
+for (const app of [APPS["製作レシピ"], GEKI, EHON]) {
   test(`${app.featureId}：実行状況を取れないときは再確認でき、精算の確認中でも下書きを開く`, () => screen(app, {}, async (view) => {
     const { container, server } = view;
     server.intercept = ({ method, path }) => method === "GET" && path.startsWith("/ai-runs/") ? json({}, 503) : undefined;
@@ -451,21 +451,65 @@ for (const app of [APPS["製作レシピ"], GEKI]) {
     assert.ok(button(container, "受付不明を解除"));
     await press(button(container, "解除する"));
     assert.equal(button(container, "受付不明を解除") === undefined, true);
-    if (app !== GEKI) assert.equal(document.activeElement.id, `${app.featureId}-generate-title`, "生成ボタンがまだ押せなくても、フォーカスを失わない");
+    assert.equal(document.activeElement.id, `${app.featureId}-generate-title`, "生成ボタンがまだ押せなくても、フォーカスを失わない");
   }));
 }
 
-test("geki：受付が分からないときは、同じ依頼として確かめ直す", () => screen(GEKI, {}, async (view) => {
-  const { container, server } = view;
-  server.acceptRun = () => { throw new TypeError("network"); };
-  await confirmInputs(view, GEKI);
-  await submitForm(container);
-  assert.equal(await waitUntil(() => button(container, "受付状況を確認") !== undefined), true);
-  server.acceptRun = null;
-  await press(button(container, "受付状況を確認"));
-  assert.equal(await waitUntil(() => editor(container) !== undefined), true, container.textContent.slice(0, 600));
-  const [first, again] = sent(server, /\/ai-runs$/u);
-  assert.equal(first.key, again.key);
+const STRUCTURED = { geki: GEKI, ehon: EHON };
+
+test("下書きが欄の並びでない App は、受付不明の確かめ直しをここですべて確かめる", () => {
+  const { TEXT_FEATURE_IDS, TEXT_FIELD_FEATURE_IDS } = contracts;
+  assert.deepEqual(Object.keys(STRUCTURED), TEXT_FEATURE_IDS.filter((id) => !TEXT_FIELD_FEATURE_IDS.includes(id)));
+});
+
+for (const app of Object.values(STRUCTURED)) {
+  test(`${app.featureId}：受付が分からないときは、同じ依頼として確かめ直す`, () => screen(app, {}, async (view) => {
+    const { container, server } = view;
+    await confirmInputs(view, app);
+    await loseAcceptance(view);
+    server.acceptRun = null;
+    await press(button(container, "受付状況を確認"));
+    assert.equal(await waitUntil(() => editor(container) !== undefined), true, container.textContent.slice(0, 600));
+    const [first, again] = sent(server, /\/ai-runs$/u);
+    assert.equal(first.key, again.key);
+  }));
+
+  for (const [ending, { answer, next }] of Object.entries(UNCONFIRMED)) {
+    test(`${app.featureId}：受付の確かめ直しが${ending}に終わっても、入力を残し、解除すればもう一度生成できる`, () => screen(app, {}, async (view) => {
+      const { container, server } = view;
+      await confirmInputs(view, app);
+      await loseAcceptance(view);
+      server.intercept = answer;
+      await press(button(container, "受付状況を確認"));
+      assert.equal(await waitUntil(() => says(container, next)), true, container.textContent.slice(0, 900));
+      assert.equal(document.activeElement.textContent.endsWith(next), true, "確かめた結果へフォーカスを移す");
+      server.intercept = null;
+      server.acceptRun = null;
+      await press(button(container, "受付不明を解除"));
+      await press(button(container, "解除する"));
+      assert.equal(document.activeElement.id, `${app.featureId}-generate-title`);
+      for (const [id, value] of Object.entries(app.inputs)) assert.equal(byId(container, id).value, value);
+      await submitForm(container);
+      assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
+    }));
+  }
+
+  test(`${app.featureId}：1つでも書いていれば、離れる前に確かめる`, () => screen(app, {}, async (view) => {
+    const [[id, value]] = Object.entries(app.inputs);
+    await type(byId(view.container, id), value);
+    await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
+    assert.equal(view.router.state.location.search, "", "確かめるまで移動しない");
+    await press(button(view.container, "編集を続ける"));
+    assert.equal(byId(view.container, id).value, value);
+  }));
+}
+
+test("geki：配役の合計が、入力した人数と違えば知らせる", () => screen(GEKI, {}, async (view) => {
+  const total = GEKI.generated.cast.reduce((sum, { count }) => sum + count, 0);
+  await confirmInputs(view, { ...GEKI, inputs: { ...GEKI.inputs, "geki-children-count": String(total + 1) } });
+  await submitForm(view.container);
+  assert.equal(await waitUntil(() => editorSaved(view.container)), true, view.container.textContent.slice(0, 600));
+  assert.equal(says(view.container, `配役の人数の合計（${total}人）が、子どもの人数（${total + 1}人）と合っていません。`), true, view.container.textContent.slice(0, 1500));
 }));
 
 test("youroku：受付が分からないとき、画面が変わる前に2回押しても、同じ依頼として1回だけ確かめ直す", () => screen(YOUROKU, {}, async ({ container, server }) => {

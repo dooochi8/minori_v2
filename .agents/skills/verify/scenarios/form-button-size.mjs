@@ -14,7 +14,7 @@ const ENTRIES = Object.freeze([
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる", generate: /^電話の台本を生成/u },
   { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる", generate: /^報告の下書きを生成/u },
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる", generate: /^遊びの案を生成/u },
-  { screen: "ehon", path: "/ai/ehon", heading: "絵本をさがす", generate: /^絵本を探す/u },
+  { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す", generate: /^絵本を探す/u },
 ]);
 
 function readRule(page) {

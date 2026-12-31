@@ -1,4 +1,4 @@
-import { EHON_BOOK_LABELS, EHON_BOOK_SECTIONS, EHON_BOOK_TEXT_FIELDS, EHON_NOTE_LABEL, type EhonBook, type EhonBookSection } from "./ehon.js";
+import { EHON_BOOK_LABELS, EHON_BOOK_SECTIONS, EHON_BOOK_TEXT_FIELDS, EHON_NOTE_LABEL, type EhonBook, type EhonBookSection, type EhonDraft } from "./ehon.js";
 import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiScriptText, gekiSectionText } from "./geki.js";
 import {
   decodeTextDraft,
@@ -9,6 +9,7 @@ import {
   TEXT_COPY_HEADINGS,
   TEXT_FIELD_LABELS,
   TEXT_STAFF_ONLY_FIELDS,
+  type TextFeatureId,
   type TextFieldFeatureId,
 } from "./text-generation.js";
 
@@ -16,6 +17,7 @@ export interface TextResultSection {
   readonly field: string;
   readonly label: string;
   readonly value: string;
+  readonly title?: string;
   readonly link?: TextResultLink;
 }
 
@@ -45,21 +47,35 @@ function ehonBookSection(field: EhonBookSection, book: EhonBook, index: number):
   return {
     field,
     label: ehonBookHeading(index),
+    title: book.title,
     value: EHON_BOOK_TEXT_FIELDS.filter((name) => book[name].trim() !== "").map((name) => `${EHON_BOOK_LABELS[name]}：${book[name]}`).join("\n"),
     link: { label: "確かめたページ", url: book.source_url },
   };
 }
 
-function ehonDraftView(content: string): TextResultView {
-  const draft = decodeTextDraft("ehon", content);
-  if (draft === null) return UNREADABLE_TEXT_RESULT;
+export function ehonDraftSections(draft: EhonDraft): readonly TextResultSection[] {
   const note = draft.note.trim() === "" ? [] : [{ field: EHON_NOTE_FIELD, label: EHON_NOTE_LABEL, value: draft.note }];
   const books = EHON_BOOK_SECTIONS.flatMap((field, index) => {
     const book = draft.books[index];
     return book === undefined ? [] : [ehonBookSection(field, book, index)];
   });
-  return { kind: "sections", sections: [...books, ...note] };
+  return [...books, ...note];
 }
+
+function ehonDraftView(content: string): TextResultView {
+  const draft = decodeTextDraft("ehon", content);
+  return draft === null ? UNREADABLE_TEXT_RESULT : { kind: "sections", sections: ehonDraftSections(draft) };
+}
+
+interface StructuredTextResult {
+  readonly view: (content: string) => TextResultView;
+  readonly staffOnly: readonly string[];
+}
+
+const STRUCTURED_TEXT_RESULTS: Readonly<Record<Exclude<TextFeatureId, TextFieldFeatureId>, StructuredTextResult>> = {
+  geki: { view: gekiDraftView, staffOnly: [] },
+  ehon: { view: ehonDraftView, staffOnly: [EHON_NOTE_FIELD] },
+};
 
 function textFieldsDraftView(featureId: TextFieldFeatureId, content: string): TextResultView {
   const draft = decodeTextDraftFields(featureId, content);
@@ -73,8 +89,7 @@ function textFieldsDraftView(featureId: TextFieldFeatureId, content: string): Te
 
 export function textDraftView(featureId: string, content: string): TextResultView {
   if (!isTextFeatureId(featureId)) return UNREADABLE_TEXT_RESULT;
-  if (isTextFieldFeatureId(featureId)) return textFieldsDraftView(featureId, content);
-  return featureId === "ehon" ? ehonDraftView(content) : gekiDraftView(content);
+  return isTextFieldFeatureId(featureId) ? textFieldsDraftView(featureId, content) : STRUCTURED_TEXT_RESULTS[featureId].view(content);
 }
 
 export function textResultView(featureId: string, content: string): TextResultView {
@@ -85,9 +100,8 @@ export function textResultView(featureId: string, content: string): TextResultVi
 }
 
 export function textSectionsToHandOver(featureId: string, sections: readonly TextResultSection[]): readonly TextResultSection[] {
-  if (featureId === "ehon") return sections.filter(({ field }) => field !== EHON_NOTE_FIELD);
-  if (!isTextFieldFeatureId(featureId)) return sections;
-  const staffOnly: readonly string[] = TEXT_STAFF_ONLY_FIELDS[featureId];
+  if (!isTextFeatureId(featureId)) return sections;
+  const staffOnly: readonly string[] = isTextFieldFeatureId(featureId) ? TEXT_STAFF_ONLY_FIELDS[featureId] : STRUCTURED_TEXT_RESULTS[featureId].staffOnly;
   return sections.filter(({ field }) => !staffOnly.includes(field));
 }
 
@@ -96,7 +110,7 @@ export function textSectionText({ value, link }: TextResultSection): string {
 }
 
 export function textHandOverText(featureId: string, sections: readonly TextResultSection[]): string {
-  const withHeadings = !isTextFieldFeatureId(featureId) || TEXT_COPY_HEADINGS[featureId] === "included";
+  const withHeadings = isTextFeatureId(featureId) && TEXT_COPY_HEADINGS[featureId] === "included";
   const handedOver = textSectionsToHandOver(featureId, sections);
   if (!withHeadings) return handedOver.map(textSectionText).join("\n\n");
   return handedOver.filter((section) => textSectionText(section).trim() !== "").map((section) => `■${section.label}\n${textSectionText(section)}`).join("\n\n");

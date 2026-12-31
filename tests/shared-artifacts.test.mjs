@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { EHON_FIXTURES, GEKI_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
   fetchSharedArtifact,
   fetchSharedArtifactPage,
@@ -123,11 +124,29 @@ test("作成者・公開範囲・項目・コピーを読みやすい形にす�
   assert.deepEqual(view.sections.map((section) => section.label), ["件名", "本文"]);
   assert.equal(sharedArtifactTitle(view), "園庭開放の中止について");
   const copies = sharedArtifactCopies("mail", view.sections);
-  assert.deepEqual(copies.fields.map(({ label, value }) => [label, value]), [["件名", "園庭開放の中止について"], ["本文", "保護者の皆さまへ\n本日の園庭開放は中止です。"]]);
+  assert.deepEqual(copies.fields.map(({ label, text }) => [label, text]), [["件名", "園庭開放の中止について"], ["本文", "保護者の皆さまへ\n本日の園庭開放は中止です。"]]);
   assert.deepEqual(copies.whole, { text: "園庭開放の中止について\n\n保護者の皆さまへ\n本日の園庭開放は中止です。", everyField: true });
   assert.deepEqual(sharedArtifactCopies("mail", view.sections.slice(0, 1)).fields, []);
   assert.equal(sharedArtifactTitle(sharedArtifactView(parseTextSnapshot(share({ content: JSON.stringify({ subject: "あ".repeat(50), body: "" }) }), scope.organizationId))), `${"あ".repeat(40)}…`);
   assert.equal(sharedArtifactTitle({ kind: "unreadable" }), null);
+});
+
+test("共有した絵本は、1冊ごとのコピーにも確かめたページのリンクを含め、一覧の題は書名だけにする", () => {
+  const [{ books }] = EHON_FIXTURES;
+  const content = JSON.stringify({ books, note: "" });
+  const view = sharedArtifactView({ feature_id: "ehon", content });
+  const { whole, fields } = sharedArtifactCopies("ehon", view.sections);
+  assert.deepEqual(fields.map(({ label }) => label), ["1冊目", "2冊目"]);
+  for (const [index, { title, source_url: url }] of books.entries()) {
+    assert.ok(fields[index].text.startsWith(`書名：${title}\n`) && fields[index].text.endsWith(`\n確かめたページ：${url}`), fields[index].text);
+    assert.ok(whole.text.includes(fields[index].text), whole.text);
+  }
+  assert.equal(sharedArtifactTitle(view), books[0].title);
+});
+
+test("共有した劇脚本の全体のコピーは、これまでと同じく見出しを付けない", () => {
+  const { sections } = sharedArtifactView({ feature_id: "geki", content: JSON.stringify(GEKI_FIXTURES[0].draft) });
+  assert.equal(sharedArtifactCopies("geki", sections).whole.text, sections.map(({ value }) => value).join("\n\n"));
 });
 
 const [routes, listRoute, detailRoute, components] = await Promise.all([

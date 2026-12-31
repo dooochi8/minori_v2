@@ -508,7 +508,7 @@ export function parseAiRunResponse(
           typeof candidate.content !== "string" ||
           candidate.content.length > AI_RUN_RESULT_MAX_CODE_UNITS ||
           new TextEncoder().encode(candidate.content).byteLength > AI_RUN_RESULT_MAX_BYTES) return null;
-      result = { reference: candidate.reference, content: savedTextDraft(featureId, candidate.content) ?? candidate.content };
+      result = { reference: candidate.reference, content: savedTextDraft(featureId, candidate.content) ?? "" };
     }
   }
   return {

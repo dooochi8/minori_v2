@@ -12,7 +12,7 @@ const FOUND = [
   { title: "あめのひのみずたまり", page: "https://publisher.example/books/ame-no-hi" },
   { title: "かさのなかのおと", page: "https://library.example/books/kasa-no-oto" },
 ];
-const NOTE = "条件に合い、ウェブ検索で確かめられた本は2冊でした。3冊には届いていません。";
+const NOTE = "条件に合い、書名をウェブのページで確かめた本は2冊でした。3冊には届いていません。";
 const FIRST_REASON = "1冊目の選んだ理由";
 const EDITED = "園の雨の散歩の前に読むと、外を見る楽しみが増えそうです。";
 const CONDITIONS = { looking_for: "雨の日が楽しみになる絵本", age: "3歳児", scene: "外に出られない日の朝の会" };
@@ -23,7 +23,7 @@ function findField(editor, label) {
   return editor.getByRole("group", { name: book, exact: true }).getByRole("textbox", { name: field, exact: true });
 }
 
-const EHON = { id: "ehon", name: "絵本ソムリエ", heading: "絵本をさがす", labels: ["1冊目", "2冊目", "探した結果"], generateButton: "絵本を探す", regenerateButton: "絵本をもう一度探す", findField };
+const EHON = { id: "ehon", name: "絵本ソムリエ", heading: "絵本を探す", labels: ["1冊目", "2冊目", "探した結果"], generateButton: "絵本を探す", regenerateButton: "絵本をもう一度探す", findField };
 
 const confirmedLinks = (region) => region.getByRole("link", { name: /^確かめたページ（.+）$/u }).evaluateAll((links) =>
   links.map((link) => ({ text: link.textContent, href: link.href, target: link.target, rel: link.rel })));
@@ -109,10 +109,16 @@ export default async function aiEhonGenerate(drive) {
     expect(isDeepStrictEqual(await confirmedLinks(shared), FOUND.map(linkOf)), "下書きから外しても、共有した内容は変わらないはず");
     await step("ehon › ボタン「この本を外す」→ 残りの本に番号を振り直し、最後の1冊は外せない", { screen: "ehon" });
 
+    await editor.getByRole("button", { name: "元に戻す", exact: true }).click();
+    await app.waitDraft(5);
+    expect(isDeepStrictEqual(await Promise.all(FOUND.map((_found, index) => bookText(book(index)))), books), "外した本を、元の順と内容で戻すはず");
+    expect(await page.evaluate(() => document.activeElement?.textContent) === "絵本（2冊）", "戻した後も、冊数の見出しへフォーカスが移るはず");
+    await step("ehon › ボタン「元に戻す」→ 外した本が、元の順と内容で戻る", { screen: "ehon" });
+
     await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
     await page.getByRole("dialog", { name: "入力内容を破棄しますか？" }).getByRole("button", { name: "破棄して移動", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/shared");
-    await app.copiesFromShare({ button: "絵本ソムリエをコピー", text: handedOver, leavesOut: "探した結果" });
+    await app.copiesFromShare({ button: "絵本ソムリエをコピー", text: handedOver, leavesOut: "探した結果", part: { button: "2冊目をコピー", text: books[1] } });
     await app.revokesShare();
 
     await app.leavesOtherAppBlank();

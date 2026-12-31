@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { draftEditor, draftField, keptEdit } from "./helpers/draft-editor-screen.mjs";
 import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
+import { savedResult } from "./helpers/text-app-server.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
@@ -47,7 +48,7 @@ function draftServer({ featureId, draft }) {
     if (pathname === `/api/v1/ai-runs/${RUN}`) {
       return json({
         run_id: RUN, parent_run_id: null, organization_id: GARDEN, user_id: USER, feature_id: featureId, status: "succeeded", settlement_status: "settled",
-        outcome: { kind: "completed", code: null }, artifact_ids: [ARTIFACT], result: { reference: ARTIFACT, kind: "text", content: JSON.stringify(draft) },
+        outcome: { kind: "completed", code: null }, artifact_ids: [ARTIFACT], result: { reference: ARTIFACT, kind: "text", content: savedResult(featureId, JSON.stringify(draft)) },
       });
     }
     if (pathname === `/api/v1/artifacts/${ARTIFACT}/drafts`) {

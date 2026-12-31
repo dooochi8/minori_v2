@@ -133,8 +133,8 @@ function CopyActions({ featureId, sections }: { readonly featureId: string; read
   return (
     <div className="shared-artifacts-copy" role="group" aria-label="コピー">
       <div className="shared-artifacts-copy__buttons">
-        {fields.map(({ field, label, value }) => (
-          <button className="secondary-button" type="button" key={field} onClick={() => { void copy(label, value); }}>
+        {fields.map(({ field, label, text }) => (
+          <button className="secondary-button" type="button" key={field} onClick={() => { void copy(label, text); }}>
             <CopyLabel copied={copiedLabel === label}>{label}をコピー</CopyLabel>
           </button>
         ))}

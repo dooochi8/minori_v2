@@ -19,6 +19,7 @@ export type TextFieldFeatureId = (typeof TEXT_FIELD_FEATURE_IDS)[number];
 export const TEXT_FEATURE_IDS = [...TEXT_FIELD_FEATURE_IDS, "geki", "ehon"] as const;
 export type TextFeatureId = (typeof TEXT_FEATURE_IDS)[number];
 export const SEARCHED_TEXT_FEATURE_IDS = ["ehon"] as const satisfies readonly TextFeatureId[];
+export type SearchedTextFeatureId = (typeof SEARCHED_TEXT_FEATURE_IDS)[number];
 export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; denwa: DenwaDraft; hiyari: HiyariDraft; asobi: AsobiDraft; geki: GekiDraft; ehon: EhonDraft }
 export type TextDraft = TextDraftByFeature[TextFeatureId];
 export const TEXT_HTTP_MAX_BYTES = 512 * 1024;
@@ -103,7 +104,7 @@ export const TEXT_STAFF_ONLY_FIELDS: FeatureFieldLists = {
   asobi: [],
 };
 
-export const TEXT_COPY_HEADINGS: { readonly [F in TextFieldFeatureId]: "omitted" | "included" } = {
+export const TEXT_COPY_HEADINGS: { readonly [F in TextFeatureId]: "omitted" | "included" } = {
   mail: "omitted",
   seisaku: "omitted",
   youroku: "omitted",
@@ -112,6 +113,8 @@ export const TEXT_COPY_HEADINGS: { readonly [F in TextFieldFeatureId]: "omitted"
   denwa: "omitted",
   hiyari: "included",
   asobi: "included",
+  geki: "omitted",
+  ehon: "included",
 };
 
 export function isTextFeatureId(value: unknown): value is TextFeatureId {
@@ -175,11 +178,15 @@ export function encodeTextDraft<F extends TextFeatureId>(featureId: F, draft: Te
 export function savedTextDraft(featureId: string, resultContent: string): string | null {
   return isOneOf(SEARCHED_TEXT_FEATURE_IDS, featureId) ? decodeSearchedOutput(resultContent)?.output ?? null : resultContent;
 }
+const DRAFTS_KEEP_SOURCES: Readonly<Record<SearchedTextFeatureId, (text: string, originalText: string) => boolean>> = {
+  ehon: (text, originalText) => {
+    const draft = parseEhonDraft(text);
+    const original = parseEhonDraft(originalText);
+    return draft !== null && original !== null && ehonDraftKeepsSources(draft, original);
+  },
+};
 export function textDraftKeepsSources(featureId: TextFeatureId, text: string, originalText: string): boolean {
-  if (!isOneOf(SEARCHED_TEXT_FEATURE_IDS, featureId)) return true;
-  const draft = parseEhonDraft(text);
-  const original = parseEhonDraft(originalText);
-  return draft !== null && original !== null && ehonDraftKeepsSources(draft, original);
+  return !isOneOf(SEARCHED_TEXT_FEATURE_IDS, featureId) || DRAFTS_KEEP_SOURCES[featureId](text, originalText);
 }
 export interface TextDocument { readonly id: string; readonly artifact_id: string; readonly organization_id: string; readonly user_id: string; readonly feature_id: TextFeatureId; readonly revision: number; readonly text: string }
 export interface TextVersion { readonly version: number; readonly text: string; readonly saved_at: string }

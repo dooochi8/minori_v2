@@ -12,7 +12,7 @@ const ENTRIES = [
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる" },
   { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる" },
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる" },
-  { screen: "ehon", path: "/ai/ehon", heading: "絵本をさがす" },
+  { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す" },
 ];
 
 export default async function aiComposeReturn({ page, step, login, signedInHome, account, options, expect }) {

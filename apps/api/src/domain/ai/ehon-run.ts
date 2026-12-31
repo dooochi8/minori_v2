@@ -1,4 +1,4 @@
-import { EHON_OUTPUT_SCHEMA, keepConfirmedEhonBooks, mapEhonCitedUrls, parseEhonInput, parseEhonOutput, renderEhonPrompt } from "@minori/contracts";
+import { confirmEhonBooks, EHON_OUTPUT_SCHEMA, parseEhonInput, parseEhonOutput, renderEhonPrompt } from "@minori/contracts";
 
 import { defineTextFeature } from "./text-run.js";
 
@@ -9,5 +9,5 @@ export const EHON_FEATURE = defineTextFeature({
   parseOutput: parseEhonOutput,
   satisfiesConstraints: () => true,
   maxOutputTokens: 2048,
-  search: { mode: () => "on", maxSearches: 3, keepCited: keepConfirmedEhonBooks, mapCitedUrls: mapEhonCitedUrls },
+  search: { mode: () => "on", maxSearches: 3, confirmCited: confirmEhonBooks },
 });

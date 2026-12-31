@@ -12,7 +12,7 @@ const ENTRIES = [
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる", field: /^電話の用件/u, notice: "AIの出力は下書きです" },
   { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる", field: /^起きた日時/u, notice: "AIの出力は下書きです" },
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる", field: /^年齢/u, notice: "AIの出力は下書きです" },
-  { screen: "ehon", path: "/ai/ehon", heading: "絵本をさがす", field: /^どんな絵本を探しているか/u, notice: "AIの出力は下書きです" },
+  { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す", field: /^どんな絵本を探しているか/u, notice: "AIの出力は下書きです" },
 ];
 
 const MINIMUM_FIELD_HEIGHT = 46;
