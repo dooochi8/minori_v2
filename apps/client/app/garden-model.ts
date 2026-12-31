@@ -143,8 +143,8 @@ function isNonEmptyIdentifier(
   );
 }
 
-function isGardenRole(value: unknown): value is GardenRole {
-  return typeof value === "string" && GARDEN_ROLES.includes(value as GardenRole);
+function readAsMember(garden: Omit<GardenSummary, "role">): GardenSummary {
+  return { ...garden, role: "member", aiKeys: { ...garden.aiKeys, failingProviders: [] }, aiCost: { ...garden.aiCost, reached: null } };
 }
 
 function decodeGardenSummary(value: unknown): GardenSummary | null {
@@ -160,10 +160,8 @@ function decodeGardenSummary(value: unknown): GardenSummary | null {
     !isApiIdentifier(role) ||
     suspendedFeatureIds === null || aiKeys === null || aiCost === null
   ) return null;
-  const garden = { id, name, slug, suspendedFeatureIds };
-  return isGardenRole(role)
-    ? { ...garden, role, aiKeys, aiCost }
-    : { ...garden, role: "member", aiKeys: { ...aiKeys, failingProviders: [] }, aiCost: { ...aiCost, reached: null } };
+  const garden = { id, name, slug, suspendedFeatureIds, aiKeys, aiCost };
+  return isOneOf(GARDEN_ROLES, role) ? { ...garden, role } : readAsMember(garden);
 }
 
 export function parseGardenResponse(value: unknown): ParsedGardenResponse | null {

@@ -155,9 +155,10 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
     comingSoon ? "準備中のAppは、まだ開けません。" : null,
   ].filter((sentence) => sentence !== null);
   if (sentences.length === 0) return null;
+  const canCheckCost = (garden?.aiCost.reached ?? null) !== null || (isOwner && cost !== null);
   const links = [
     ...(isOwner && (keyBlocked !== null || failing.length > 0) ? [{ label: AI_KEY_SETTINGS_LINK, path: AI_KEY_SETTINGS_PATH }] : []),
-    ...((garden?.aiCost.reached ?? null) === null ? [] : [{ label: COST_LINES_LINK, path: COST_LINES_PATH }]),
+    ...(canCheckCost ? [{ label: COST_LINES_LINK, path: COST_LINES_PATH }] : []),
   ];
   return {
     kind: links.length > 0 ? "garden_attention" : "generation_pending",

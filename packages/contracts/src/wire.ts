@@ -12,5 +12,5 @@ export function isUtcTimestamp(value: unknown): value is string {
 }
 
 export function readKnownIds<T extends string>(value: unknown, isKnown: (entry: unknown) => entry is T): readonly T[] | null {
-  return isDistinctList(value, (entry) => typeof entry === "string") ? value.filter(isKnown) : null;
+  return isDistinctList(value, isApiIdentifier) ? value.filter(isKnown) : null;
 }

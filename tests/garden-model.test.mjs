@@ -53,7 +53,7 @@ test("園APIの最小projectionを検証し、重複や不正値を拒否する"
     undefined, null, [], {}, { blockedFeatureIds: [] }, { failingProviders: [] },
     { blockedFeatureIds: "mail", failingProviders: [] }, { blockedFeatureIds: ["mail", "mail"], failingProviders: [] }, { blockedFeatureIds: ["mail", 1], failingProviders: [] },
     { blockedFeatureIds: [], failingProviders: "google" }, { blockedFeatureIds: [], failingProviders: ["google", 1] }, { blockedFeatureIds: [], failingProviders: ["google", "google"] },
-    { blockedFeatureIds: [], failing: [] }, { blockedFeatureIds: [], total: 1 },
+    { blockedFeatureIds: [], total: 1 }, { blockedFeatureIds: [""], failingProviders: [] }, { blockedFeatureIds: [], failingProviders: [" google"] },
   ]) {
     assert.equal(parseGardenResponse({ userId: "user-a", organizations: [{ ...gardens[0], aiKeys }] }), null, JSON.stringify(aiKeys));
   }
@@ -88,7 +88,7 @@ test("園APIの最小projectionを検証し、重複や不正値を拒否する"
   }), null);
 });
 
-const UNKNOWN_FEATURE_ID = "app-from-a-newer-release";
+const UNKNOWN_ID = "value-from-a-newer-release";
 const KNOWN_LIST_ENTRY = { suspendedFeatureIds: "nurie", blockedFeatureIds: "nurie", stoppedFeatureIds: "nurie", failingProviders: "google" };
 
 function isPlainObject(value) {
@@ -120,10 +120,10 @@ test("園の一覧のどの並びに知らない値が混ざっても、園を�
     const read = (list) => readGardens(withList(list), gardens[1]);
     const known = KNOWN_LIST_ENTRY[path.at(-1)];
     const label = path.join(".");
-    assert.deepEqual(read([UNKNOWN_FEATURE_ID, known]), { userId: "user-a", organizations: [withList([known]), gardens[1]] }, label);
-    assert.deepEqual(read([UNKNOWN_FEATURE_ID]), { userId: "user-a", organizations: gardens }, label);
-    assert.equal(read([UNKNOWN_FEATURE_ID, 1]), null, label);
-    assert.equal(read([UNKNOWN_FEATURE_ID, UNKNOWN_FEATURE_ID]), null, label);
+    assert.deepEqual(read([UNKNOWN_ID, known]), { userId: "user-a", organizations: [withList([known]), gardens[1]] }, label);
+    assert.deepEqual(read([UNKNOWN_ID]), { userId: "user-a", organizations: gardens }, label);
+    assert.equal(read([UNKNOWN_ID, 1]), null, label);
+    assert.equal(read([UNKNOWN_ID, UNKNOWN_ID]), null, label);
   }
 });
 
@@ -138,8 +138,19 @@ test("園の一覧のどの入れ物に知らない項目が増えても、園�
   }
 });
 
+const FREE_TEXT_FIELDS = ["id", "name", "slug"];
+
+test("園の一覧のどの選択肢の値に知らない値が入っても、園を残す", () => {
+  const paths = pathsIn(gardens[0], (value) => value === null || typeof value === "string").filter((path) => !FREE_TEXT_FIELDS.includes(path.join(".")));
+  assert.deepEqual(paths.map((path) => path.join(".")), ["role", "aiCost.reached"]);
+  for (const path of paths) {
+    const parsed = readGardens(withValueAt(gardens[0], path, () => UNKNOWN_ID), gardens[1]);
+    assert.deepEqual(parsed?.organizations.map((garden) => garden.id), ["garden-a", "garden-b"], path.join("."));
+  }
+});
+
 test("月の額の知らない段階は、園を残して段階だけを知らせず、止まった App はそのまま伝える", () => {
-  const aiCost = { reached: "stage-from-a-newer-release", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false };
+  const aiCost = { reached: UNKNOWN_ID, stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false };
   const parsed = readGardens({ ...gardens[0], aiCost }, gardens[1]);
   assert.deepEqual(parsed, { userId: "user-a", organizations: [{ ...gardens[0], aiCost: { ...aiCost, reached: null } }, gardens[1]] });
   assert.equal(gardenGenerationStop(parsed.organizations[0], "nurie"), "cost_stopped");
@@ -148,16 +159,16 @@ test("月の額の知らない段階は、園を残して段階だけを知ら�
 test("知らない役割の人は職員として読み、管理の画面も、管理する人だけへの知らせも出さない", () => {
   const attention = {
     aiKeys: { blockedFeatureIds: ["mail"], failingProviders: ["google"] },
-    aiCost: { reached: "stop", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false },
+    aiCost: { reached: "stop", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: true },
   };
-  const parsed = readGardens({ ...gardens[0], role: "role-from-a-newer-release", ...attention }, gardens[1]);
+  const parsed = readGardens({ ...gardens[0], role: UNKNOWN_ID, ...attention }, gardens[1]);
   assert.deepEqual(parsed, {
     userId: "user-a",
     organizations: [{
       ...gardens[0],
       role: "member",
       aiKeys: { blockedFeatureIds: ["mail"], failingProviders: [] },
-      aiCost: { reached: null, stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false },
+      aiCost: { reached: null, stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: true },
     }, gardens[1]],
   });
   const state = { kind: "ready", gardens: parsed.organizations, selectedGardenId: "garden-a" };
@@ -174,7 +185,7 @@ test("額で止める App の並びに、この画面が額で止めない App �
 });
 
 test("知らない App と一緒に止めた App は、更新前の画面でも一時停止中になる", async () => {
-  const organizations = [{ ...gardens[0], suspendedFeatureIds: [UNKNOWN_FEATURE_ID, "mail"] }, gardens[1]];
+  const organizations = [{ ...gardens[0], suspendedFeatureIds: [UNKNOWN_ID, "mail"] }, gardens[1]];
   const result = await fetchGardens(async () => Response.json({ userId: "user-a", organizations }), undefined, "user-a");
   const state = toGardenState(result);
   assert.equal(state.kind, "ready");

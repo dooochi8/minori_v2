@@ -103,17 +103,10 @@ export function isOrganizationCostLines(value: unknown): value is OrganizationCo
     (value.image_reservation_jpy === null || isPositiveInteger(value.image_reservation_jpy));
 }
 
-function readKnownReached(value: unknown): CostLineReached | null | undefined {
-  if (isReached(value)) return value;
-  return isApiIdentifier(value) ? null : undefined;
-}
-
 export function decodeOrganizationCostAttention(value: unknown): OrganizationCostAttention | null {
   if (!isRecord(value)) return null;
-  const { stopLineBelowOneImage } = value;
-  const reached = readKnownReached(value.reached);
+  const { reached, stopLineBelowOneImage } = value;
   const stoppedFeatureIds = readKnownIds(value.stoppedFeatureIds, isCostStoppedFeatureId);
-  return reached !== undefined && stoppedFeatureIds !== null && typeof stopLineBelowOneImage === "boolean"
-    ? { reached, stoppedFeatureIds, stopLineBelowOneImage }
-    : null;
+  if (!(reached === null || isApiIdentifier(reached)) || stoppedFeatureIds === null || typeof stopLineBelowOneImage !== "boolean") return null;
+  return { reached: isOneOf(COST_LINES_REACHED, reached) ? reached : null, stoppedFeatureIds, stopLineBelowOneImage };
 }
