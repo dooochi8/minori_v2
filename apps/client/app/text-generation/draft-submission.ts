@@ -107,15 +107,16 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
       setRecoveryOpen(false);
     },
 
-    discardUnknown() {
-      if (!generation.unknownDiscardable || isEditorOperating()) return;
+    discardUnknown(): boolean {
+      if (!generation.unknownDiscardable || isEditorOperating()) return false;
       if (generation.discardUnknown()) {
         publish({ type: "released" });
         setRecoveryOpen(false);
         setError(null);
-      } else {
-        setError(TEXT_UNKNOWN_DISCARD_FAILED);
+        return true;
       }
+      setError(TEXT_UNKNOWN_DISCARD_FAILED);
+      return false;
     },
 
     releaseSavedDraft() {

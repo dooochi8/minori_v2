@@ -1,13 +1,13 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { AI_RUN_ACCEPTANCE, AI_RUN_STATUS } from "./support/held-acceptance.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["seisaku", "kotoba", "otayori"];
 
 const WRITTEN = "園で先に書いておいた内容";
 const HELD = "編集内容はこの画面で保持しています。次の生成に引き継ぎます。";
-const KEPT = "この画面に書いた内容は保持しています。再読み込みすると失われます。";
-const RUN_POST = /\/api\/v1\/(organizations\/[^/]+\/ai-runs|ai-runs\/[^/]+\/regenerations)$/u;
-const RUN_GET = /\/api\/v1\/ai-runs\/[^/]+$/u;
+const KEPT = "この画面に書いた内容は保持しています。未保存の内容は、再読み込みするかログインが切れると失われます。";
+const REFUSED = "「受付不明を解除」を押すと、もう一度生成できます。";
 
 const screensUnderTest = [
   { screen: "seisaku", inputHeading: "製作の材料を入力", generate: "製作レシピを生成", regenerate: "製作レシピを再生成", field: "aim", label: "ねらい" },
@@ -28,14 +28,14 @@ export default async function aiTextConfirmRefused({ page, run, step, login, sig
   await signedInHome();
 
   const api = { posts: [], post: "pass", failRuns: false };
-  await page.route(RUN_POST, (route) => {
+  await page.route(AI_RUN_ACCEPTANCE, (route) => {
     if (route.request().method() !== "POST") return route.continue();
     api.posts.push({ answer: api.post, key: route.request().headers()["idempotency-key"], body: route.request().postData() });
     if (api.post === "lost") return route.abort("connectionreset");
     if (api.post === "conflict") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "IDEMPOTENCY_CONFLICT", message: "検証用の受付の食い違い" }) });
     return route.continue();
   });
-  await page.route(RUN_GET, (route) => api.failRuns && route.request().method() === "GET" ? answerAsFailed(route) : route.continue());
+  await page.route(AI_RUN_STATUS, (route) => api.failRuns && route.request().method() === "GET" ? answerAsFailed(route) : route.continue());
 
   const button = (name) => page.getByRole("button", { name, exact: true });
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
@@ -56,15 +56,17 @@ export default async function aiTextConfirmRefused({ page, run, step, login, sig
     api.post = "lost";
     await button(target.regenerate).click();
     await button("受付状況を確認").waitFor({ timeout: 30_000 });
+    await page.getByText(KEPT).waitFor();
     expect(await button("受付不明を解除").count() === 0, `${screen}: 確かめる前から解除をすすめないはず`);
 
     api.post = "conflict";
     await button("受付状況を確認").click();
-    const kept = page.getByText(KEPT);
-    await kept.waitFor({ timeout: 30_000 });
+    const refused = page.getByText(REFUSED);
+    await refused.waitFor({ timeout: 30_000 });
+    expect(await refused.evaluate((element) => element === document.activeElement), `${screen}: 確かめた結果へフォーカスが移るはず`);
+    await page.getByText(KEPT).waitFor();
     expect(await button("受付状況を確認").isEnabled(), `${screen}: もう一度確かめられるはず`);
     expect(await button("生成状況を確認中…").isDisabled(), `${screen}: 受付が分からない間は、もう一度生成できないはず`);
-    await kept.scrollIntoViewIfNeeded();
     await step(`${screen} › 「受付状況を確認」が409 → 書いた内容を保持したまま、確かめ直しと解除を選べる`, { screen });
 
     await button("受付不明を解除").click();
@@ -73,6 +75,7 @@ export default async function aiTextConfirmRefused({ page, run, step, login, sig
     await step(`${screen} › 「受付不明を解除」→ 重複することがあると確かめる`, { screen });
     await dialog.getByRole("button", { name: "解除する", exact: true }).click();
     await page.getByText(HELD).waitFor({ timeout: 30_000 });
+    expect(await button(target.regenerate).evaluate((element) => element === document.activeElement), `${screen}: 解除したら、次に押す生成ボタンへフォーカスが移るはず`);
 
     api.post = "pass"; api.failRuns = false;
     await button(target.regenerate).click();

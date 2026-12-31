@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { MinEvent } from "./helpers/min-dom.mjs";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
 const { APPS, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
+const { textUnconfirmedMessage } = await import("../apps/client/dist/types/app/text-generation/copy.js");
 
 const disabled = (element) => element.getAttribute("disabled") !== null;
 const says = (container, text) => container.textContent.includes(text);
@@ -35,22 +38,31 @@ async function screen(app, options, run) {
 }
 
 const isRunPost = ({ method, path }) => method === "POST" && /ai-runs$|regenerations$/u.test(path);
-const REFUSED_CONFIRMATIONS = {
+const KEEPS_WRITING = "この画面に書いた内容は保持しています。未保存の内容は、再読み込みするかログインが切れると失われます。";
+const UNCONFIRMED = {
   "受付状態の食い違い（409）": {
     answer: (request) => isRunPost(request) ? json({ code: "IDEMPOTENCY_CONFLICT", message: "同じキーで別の入力は受付できません。" }, 409) : undefined,
     next: "「受付不明を解除」を押すと、もう一度生成できます。",
   },
   "内容の誤り（400）": {
     answer: (request) => isRunPost(request) ? json({ code: "INVALID_REQUEST", message: "入力内容を確認してください。" }, 400) : undefined,
-    next: "「受付不明を解除」を押すと、もう一度生成できます。",
+    next: "「受付不明を解除」を押し、入力を見直してから、もう一度生成してください。",
   },
   "通信の失敗": {
     answer: ({ method, path }) => { if (method === "GET" && path === "/organizations") throw new TypeError("network"); },
     next: "接続を確認して、もう一度「受付状況を確認」を押してください。",
   },
+  "サーバーの失敗（503）": {
+    answer: (request) => isRunPost(request) ? json({ code: "AI_UNAVAILABLE", message: "AI受付を現在利用できません。" }, 503) : undefined,
+    next: "待てないときは「受付不明を解除」を押すと、もう一度生成できます。",
+  },
+  "送信の切断": {
+    answer: (request) => { if (isRunPost(request)) throw new TypeError("network"); },
+    next: "待てないときは「受付不明を解除」を押すと、もう一度生成できます。",
+  },
   "規約の再同意待ち（403）": {
     answer: (request) => isRunPost(request) ? json({ code: contracts.CONSENT_REQUIRED_CODE, message: "利用規約への同意が必要です。" }, 403) : undefined,
-    next: "別のタブで同意してから、もう一度「受付状況を確認」を押してください。",
+    next: "ブラウザの別の画面で minori を開いて同意してから、もう一度「受付状況を確認」を押してください。",
   },
 };
 const inheritedText = (server, app) => JSON.parse(sent(server, /\/drafts$/u)[0].body.initial_text)[app.manual.name];
@@ -68,6 +80,8 @@ async function loseAcceptance({ container, server }) {
   server.acceptRun = () => { throw new TypeError("network"); };
   await submitForm(container);
   assert.equal(await waitUntil(() => button(container, "受付状況を確認") !== undefined), true, container.textContent.slice(0, 900));
+  assert.equal(says(container, KEEPS_WRITING), true, "確かめる前から、残っていることと失われる条件を伝える");
+  assert.equal(button(container, "受付不明を解除") === undefined, true, "一度も確かめないうちは、重複しうる解除を出さない");
 }
 
 async function generated(view, app) {
@@ -236,15 +250,16 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(JSON.parse(sent(server, /\/drafts$/u)[0].body.initial_text)[app.manual.name], "手で書いた内容");
   });
 
-  for (const [refused, { answer, next }] of Object.entries(REFUSED_CONFIRMATIONS)) {
-    withScreen(`生成に失敗したあと、受付の確かめ直しが${refused}で断られても、書いた内容を保持し、解除すれば次の生成へ引き継ぐ`, {}, async (view) => {
+  for (const [ending, { answer, next }] of Object.entries(UNCONFIRMED)) {
+    withScreen(`生成に失敗したあと、受付の確かめ直しが${ending}に終わっても、書いた内容を保持し、解除すれば次の生成へ引き継ぐ`, {}, async (view) => {
       const { container, server } = view;
       await failWithManualText(view, app);
       await loseAcceptance(view);
       server.intercept = answer;
       await press(button(container, "受付状況を確認"));
-      assert.equal(await waitUntil(() => says(container, "この画面に書いた内容は保持しています。再読み込みすると失われます。")), true, container.textContent.slice(0, 900));
-      assert.equal(says(container, next), true, container.textContent.slice(0, 900));
+      assert.equal(await waitUntil(() => says(container, next)), true, container.textContent.slice(0, 900));
+      assert.equal(says(container, KEEPS_WRITING), true, container.textContent.slice(0, 900));
+      assert.equal(document.activeElement.textContent.endsWith(next), true, "確かめた結果へフォーカスを移す");
       assert.equal(disabled(button(container, "生成状況を確認中…")), true, "受付が分からない間は、もう一度生成させない");
       server.intercept = null;
       server.acceptRun = null;
@@ -253,6 +268,7 @@ for (const [name, app] of Object.entries(APPS)) {
       assert.equal(says(container, "次の生成で重複して実行されることがあります。"), true);
       await press(button(container, "解除する"));
       assert.equal(says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。"), true, container.textContent.slice(0, 900));
+      assert.equal(document.activeElement.getAttribute("type"), "submit", "解除したら、次に押す生成ボタンへフォーカスを移す");
       await submitForm(container);
       assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
       assert.equal(inheritedText(server, app), "手で書いた内容");
@@ -266,7 +282,7 @@ for (const [name, app] of Object.entries(APPS)) {
     const { container, server } = view;
     await failWithManualText(view, app);
     await loseAcceptance(view);
-    server.intercept = REFUSED_CONFIRMATIONS["通信の失敗"].answer;
+    server.intercept = UNCONFIRMED["通信の失敗"].answer;
     await press(button(container, "受付状況を確認"));
     assert.equal(await waitUntil(() => says(container, "接続を確認して、もう一度「受付状況を確認」を押してください。")), true, container.textContent.slice(0, 900));
     server.intercept = null;
@@ -284,7 +300,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await type(byId(container, app.manual.id), "手で書いた内容");
     await confirmInputs(view, app);
     await loseAcceptance(view);
-    server.intercept = REFUSED_CONFIRMATIONS["受付状態の食い違い（409）"].answer;
+    server.intercept = UNCONFIRMED["受付状態の食い違い（409）"].answer;
     await press(button(container, "受付状況を確認"));
     assert.equal(await waitUntil(() => button(container, "受付不明を解除") !== undefined), true, container.textContent.slice(0, 900));
     await press(button(container, "受付不明を解除"));
@@ -305,9 +321,9 @@ for (const [name, app] of Object.entries(APPS)) {
     const { container, server } = view;
     await failWithManualText(view, app);
     await loseAcceptance(view);
-    server.intercept = REFUSED_CONFIRMATIONS["内容の誤り（400）"].answer;
+    server.intercept = UNCONFIRMED["内容の誤り（400）"].answer;
     await press(button(container, "受付状況を確認"));
-    await waitUntil(() => button(container, "受付不明を解除") !== undefined);
+    assert.equal(await waitUntil(() => button(container, "受付不明を解除") !== undefined), true, container.textContent.slice(0, 900));
     await press(button(container, "受付不明を解除"));
     const restore = brokenStorage("removeItem");
     try { await press(button(container, "解除する")); } finally { restore(); }
@@ -321,9 +337,9 @@ for (const [name, app] of Object.entries(APPS)) {
     await generated(view, app);
     const [draft] = server.drafts.values();
     await loseAcceptance(view);
-    server.intercept = REFUSED_CONFIRMATIONS["受付状態の食い違い（409）"].answer;
+    server.intercept = UNCONFIRMED["受付状態の食い違い（409）"].answer;
     await press(button(container, "受付状況を確認"));
-    await waitUntil(() => button(container, "受付不明を解除") !== undefined);
+    assert.equal(await waitUntil(() => button(container, "受付不明を解除") !== undefined), true, container.textContent.slice(0, 900));
     server.intercept = ({ method, path }) => method === "GET" && /^\/ai-runs\/[^/]+$/u.test(path) ? json({}, 503) : undefined;
     await press(button(container, "受付不明を解除"));
     await press(button(container, "解除する"));
@@ -495,3 +511,16 @@ test("youroku：引き継ぐ編集が長すぎたら送信せず、上限まで�
   await press(button(container, "指導要録を生成"));
   assert.equal(sent(server, /ai-runs$/u).length, 1);
 }));
+
+test("受付の確かめ直しは、どの種類の失敗で終わっても、権限の失敗で閉じるか、次に押すボタンを伝える", async () => {
+  const source = await readFile(new URL("../apps/client/app/organization-http.ts", import.meta.url), "utf8");
+  const declared = /class TextClientError[^{]+\{\s*constructor\(readonly code: ([^,]+),/u.exec(source)?.[1] ?? "";
+  const reasons = [...declared.matchAll(/"([^"]+)"/gu)].map(([, reason]) => reason);
+  assert.equal(reasons.includes("unknown") && reasons.includes("conflict"), true, "失敗の種類を読み取れない");
+  for (const reason of reasons) for (const target of ["new_run", "regeneration"]) for (const mutationMayHaveCommitted of [false, true]) {
+    const ending = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted, target, delivery: "confirmation", handling: "keep_input_and_unknown" });
+    const label = `${reason}・${target}・受付済みの可能性${mutationMayHaveCommitted ? "あり" : "なし"}`;
+    if (ending.kind === "error") assert.equal(textRunAccessDenied(ending.reason), true, `${label}: 権限の失敗でないのに、次の操作がないまま閉じる`);
+    else assert.match(textUnconfirmedMessage(ending.unconfirmed), /「受付状況を確認」|「受付不明を解除」/u, label);
+  }
+});
