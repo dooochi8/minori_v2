@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { letTimePassAfter, withTimeLimit } from "../support/frame-watch.mjs";
+import { letTimePass, withTimeLimit } from "../support/frame-watch.mjs";
 import {
   WALK_ROLE_NAMES,
   consoleProblem,
@@ -45,7 +45,7 @@ function trackRequests(page) {
     for (;;) {
       await withTimeLimit(remaining(), idle(), `通信が ${QUIET_LIMIT_MS / 1000} 秒以内に終わらない: ${pendingPaths()}`);
       const startedBefore = started;
-      await letTimePassAfter(page, QUIET_WINDOW_MS, () => undefined);
+      await letTimePass(page, QUIET_WINDOW_MS);
       await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null, null, { timeout: remaining() });
       if (pending.size === 0 && started === startedBefore) return;
       if (remaining() <= 1) throw new Error(`通信が ${QUIET_LIMIT_MS / 1000} 秒以内に落ち着かない: ${pendingPaths()}`);

@@ -10,6 +10,7 @@ import {
   STILL_TAIL_FRAMES,
   TRANSFORM_TOLERANCE_PX,
   assertStillOnLoad,
+  createStillRecorder,
   finishStillWatch,
   stillProblems,
   stopStillWatch,
@@ -154,7 +155,7 @@ test("読み込みの見張りは、現れた要素の数の最大を残し、�
   let result = null;
   void finishStillWatch({ token: "t1", afterMs: 50, tailFrames: 2 }).then((value) => { result = value; });
   const framesBeforeFinish = 2;
-  const framesUntilAfter = 3;
+  const framesUntilAfter = 4;
   for (let frame = 0; frame < framesUntilAfter; frame += 1) page.tick(16);
   await nextTurn();
   assert.equal(result, null, "決まった時間と最後のフレームを待たずに終えている");
@@ -246,8 +247,9 @@ test("再読み込みの確認は、見張りを文書の始まりに1度だけ�
   assert.deepEqual(await assertStillOnLoad(page, "rows", { load, loaded }), { frames: 30, seen: 2, moves: [], widths: [1280] });
   await assertStillOnLoad(page, "rows", { load, loaded });
   assert.deepEqual(steps(page), ["reduced", "init", "arm", "finish", "stop", "reduced", "arm", "finish", "stop"]);
-  assert.equal(page.calls[1][1], watchStillOnLoad);
-  assert.deepEqual(page.calls[1][2], WATCH_OPTIONS);
+  assert.equal(typeof page.calls[1][1]?.content, "string");
+  assert.match(page.calls[1][1].content, new RegExp(createStillRecorder.name, "u"));
+  assert.match(page.calls[1][1].content, /"storageKey":"__driveStillOnLoad"/u);
   assert.deepEqual(order, ["arm", "loaded", "arm", "loaded"]);
   const [first, second] = page.calls.filter(([kind]) => kind === "arm").map(([, [key, value]]) => [key, JSON.parse(value)]);
   assert.equal(first[0], STILL_STORAGE_KEY);
