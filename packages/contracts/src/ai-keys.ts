@@ -211,12 +211,12 @@ function decodeAvailability(value: unknown): AiKeyAvailability | null {
   return isAiKeyProvider(provider) && typeof usable === "boolean" ? { provider, usable } : null;
 }
 
-function decodeProviders<T extends { readonly provider: AiKeyProvider }>(value: unknown, decode: (entry: unknown) => T | null): readonly T[] | null {
-  if (!Array.isArray(value)) return null;
-  const decoded = value.map(decode).filter((entry) => entry !== null);
-  const complete = decoded.length === AI_KEY_PROVIDERS.length && value.length === AI_KEY_PROVIDERS.length &&
-    AI_KEY_PROVIDERS.every((provider, index) => decoded[index]?.provider === provider);
-  return complete ? decoded : null;
+function decodeProviders<T>(value: unknown, decode: (entry: unknown) => T | null): readonly T[] | null {
+  if (!Array.isArray(value) || !value.every(isRecord)) return null;
+  const known = readKnownIds(value.map((entry) => entry.provider), isAiKeyProvider);
+  if (known === null || !AI_KEY_PROVIDERS.every((provider, index) => known[index] === provider)) return null;
+  const decoded = value.filter((entry) => isAiKeyProvider(entry.provider)).map(decode).filter((entry) => entry !== null);
+  return decoded.length === AI_KEY_PROVIDERS.length ? decoded : null;
 }
 
 export function decodeAiKeySettings(value: unknown): AiKeySettings | null {

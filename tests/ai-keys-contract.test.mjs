@@ -86,3 +86,36 @@ test("状態の応答は、キーの値らしい余分な項目・足りない�
     assert.equal(decodeAiKeySettings(settings), null, JSON.stringify(settings));
   }
 });
+
+const FROM_A_NEWER_RELEASE = "value-from-a-newer-release";
+const UNKNOWN_PROVIDER_ENTRIES = [
+  { provider: FROM_A_NEWER_RELEASE, status: "unregistered" },
+  { provider: FROM_A_NEWER_RELEASE, usable: true },
+  { provider: FROM_A_NEWER_RELEASE, status: "paused", addedLater: { nested: true } },
+];
+
+test("状態の応答のどこに知らない事業者が増えても、知っている事業者の状態をそのまま残す", () => {
+  for (const settings of [managed(), managed({ providers: [registered({ status: "needs_check" }), registeredGoogle()] }), member()]) {
+    for (const entry of UNKNOWN_PROVIDER_ENTRIES) {
+      for (const position of [0, 1, 2]) {
+        const grown = { ...settings, providers: settings.providers.toSpliced(position, 0, entry) };
+        assert.deepEqual(decodeAiKeySettings(grown), settings, `${position} ${JSON.stringify(entry)}`);
+      }
+    }
+  }
+});
+
+test("知らない事業者が増えていても、欠け・型の違い・重複・順の入れ替わりは読めなかったことにする", () => {
+  const [unknown] = UNKNOWN_PROVIDER_ENTRIES;
+  for (const settings of [managed(), member()]) {
+    const [anthropic, google] = settings.providers;
+    for (const providers of [
+      [unknown], [anthropic, unknown], [unknown, google], [google, unknown, anthropic], [anthropic, google, google, unknown], [anthropic, google, unknown, unknown],
+      [{ ...anthropic, status: 1, usable: 1 }, google, unknown], [{ ...anthropic, addedLater: 1 }, google, unknown],
+      [anthropic, google, FROM_A_NEWER_RELEASE], [anthropic, google, null], [anthropic, google, {}],
+      ...[1, null, "", " openai", ["openai"]].map((provider) => [anthropic, google, { ...unknown, provider }]),
+    ]) {
+      assert.equal(decodeAiKeySettings({ ...settings, providers }), null, JSON.stringify(providers));
+    }
+  }
+});

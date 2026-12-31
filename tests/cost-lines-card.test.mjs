@@ -13,6 +13,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 const { default: Usage } = await import("../apps/client/dist/types/app/routes/usage.js");
 const { changeCostLines, enteredCostLines } = await import("../apps/client/dist/types/app/usage/cost-lines.js");
+const { fetchOrganizationUsage } = await import("../apps/client/dist/types/app/usage/model.js");
 
 const GARDEN = "garden-1";
 const LINES_PATH = `/api/v1/organizations/${GARDEN}/cost-lines`;
@@ -33,7 +34,7 @@ function usageWith(costLines, { settled = 900_000_000, held = 200_000_000 } = {}
   return usage;
 }
 
-async function openUsage({ role = "owner", url = "/usage", lines = DEFAULT_LINES, answerChange = () => new Response("", { status: 500 }) } = {}) {
+async function openUsage({ role = "owner", url = "/usage", lines = DEFAULT_LINES, grow = (usage) => usage, answerChange = () => new Response("", { status: 500 }) } = {}) {
   const server = { lines, changes: [], usageReads: 0, usageDown: false, usageGate: undefined };
   const respond = async (path, init) => {
     if (path.includes(LINES_PATH)) {
@@ -44,7 +45,7 @@ async function openUsage({ role = "owner", url = "/usage", lines = DEFAULT_LINES
       server.usageReads += 1;
       if (server.usageDown) return new Response("", { status: 503 });
       await server.usageGate;
-      return Response.json(usageWith(server.lines));
+      return Response.json(grow(usageWith(server.lines)));
     }
     return undefined;
   };
@@ -93,6 +94,58 @@ for (const [label, lines, shown] of [
     }
   });
 }
+
+const withCostLines = (usage, costLines) => ({ ...usage, cost_lines: { ...usage.cost_lines, ...costLines } });
+const FROM_A_NEWER_RELEASE = "stage-from-a-newer-release";
+
+test("この画面が知らない段階の園でも、額は出し、知っている段階のどれとも伝えず、額を変えられる", async () => {
+  const view = await openUsage({
+    grow: (usage) => withCostLines(usage, { reached: FROM_A_NEWER_RELEASE }),
+    answerChange: (server) => {
+      server.lines = { ...DEFAULT_LINES, stop_jpy: 5_000, version: 1 };
+      return Response.json({ warning_jpy: 1_000, stop_jpy: 5_000, version: 1 });
+    },
+  });
+  try {
+    assert.match(view.text(), /今月の利用額（見積もり・処理中を含む）1,100 円知らせる額1,000 円止める額3,000 円/u);
+    assert.doesNotMatch(view.text(), /知らせる額に達しました。|画像を止めています。|stage-from-a-newer-release/u);
+    await view.press("額を変える");
+    await view.enter("cost-lines-stop", "5000");
+    await view.submit();
+    assert.ok(await waitUntil(() => /止める額5,000 円/u.test(view.text())), view.text());
+  } finally {
+    view.unmount();
+  }
+});
+
+test("この画面が知らない段階でも、止める額が画像1枚分より低いことは伝える", async () => {
+  const view = await openUsage({
+    lines: { ...DEFAULT_LINES, warning_jpy: 1, stop_jpy: 47 },
+    grow: (usage) => withCostLines(usage, { reached: FROM_A_NEWER_RELEASE }),
+  });
+  try {
+    assert.match(view.text(), /いまの額の設定では、画像を作れません。/u);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("利用状況の取得は、知っている段階をそのまま読み、知らない段階だけを落とし、壊れた値は使わない", async () => {
+  const read = (costLines) => fetchOrganizationUsage(GARDEN, "user-1", new AbortController().signal, async () => Response.json({ ...usageWith(DEFAULT_LINES), cost_lines: costLines }));
+  for (const reached of [null, "warning", "stop"]) {
+    const lines = { ...DEFAULT_LINES, reached };
+    assert.deepEqual(await read(lines), { kind: "ready", usage: usageWith(lines) }, String(reached));
+  }
+  assert.deepEqual(await read({ ...DEFAULT_LINES, reached: FROM_A_NEWER_RELEASE }), { kind: "ready", usage: usageWith(DEFAULT_LINES) });
+  const unknown = { ...DEFAULT_LINES, reached: FROM_A_NEWER_RELEASE };
+  for (const broken of [
+    undefined, null, [], {}, ...[undefined, 1, true, "", " stop", "stop,warning", ["stop"], {}].map((reached) => ({ ...DEFAULT_LINES, reached })),
+    { ...unknown, warning_jpy: "1000" }, { ...unknown, stop_jpy: 999 }, { ...unknown, version: undefined }, { ...unknown, version: -1 },
+    { ...unknown, image_reservation_jpy: 0 }, { ...unknown, addedLater: 1 },
+  ]) {
+    assert.deepEqual(await read(broken), { kind: "invalid" }, JSON.stringify(broken));
+  }
+});
 
 test("副管理者には額を変えるボタンを出さず、園長だけが変えられると伝える", async () => {
   const view = await openUsage({ role: "admin" });

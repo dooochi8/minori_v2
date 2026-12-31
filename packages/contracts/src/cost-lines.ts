@@ -72,6 +72,14 @@ function isReached(value: unknown): value is CostLineReached | null {
   return value === null || isOneOf(COST_LINES_REACHED, value);
 }
 
+function isReachedId(value: unknown): value is string | null {
+  return value === null || isApiIdentifier(value);
+}
+
+function knownReached(reached: string | null): CostLineReached | null {
+  return isOneOf(COST_LINES_REACHED, reached) ? reached : null;
+}
+
 export function parseCostLines(warning: unknown, stop: unknown): CostLines | null {
   return isLineAmount(warning) && isLineAmount(stop) && warning <= stop ? { warning_jpy: warning, stop_jpy: stop } : null;
 }
@@ -103,10 +111,16 @@ export function isOrganizationCostLines(value: unknown): value is OrganizationCo
     (value.image_reservation_jpy === null || isPositiveInteger(value.image_reservation_jpy));
 }
 
+export function decodeOrganizationCostLines(value: unknown): OrganizationCostLines | null {
+  if (!isRecord(value) || !isReachedId(value.reached)) return null;
+  const lines = { ...value, reached: knownReached(value.reached) };
+  return isOrganizationCostLines(lines) ? lines : null;
+}
+
 export function decodeOrganizationCostAttention(value: unknown): OrganizationCostAttention | null {
   if (!isRecord(value)) return null;
   const { reached, stopLineBelowOneImage } = value;
   const stoppedFeatureIds = readKnownIds(value.stoppedFeatureIds, isCostStoppedFeatureId);
-  if (!(reached === null || isApiIdentifier(reached)) || stoppedFeatureIds === null || typeof stopLineBelowOneImage !== "boolean") return null;
-  return { reached: isOneOf(COST_LINES_REACHED, reached) ? reached : null, stoppedFeatureIds, stopLineBelowOneImage };
+  if (!isReachedId(reached) || stoppedFeatureIds === null || typeof stopLineBelowOneImage !== "boolean") return null;
+  return { reached: knownReached(reached), stoppedFeatureIds, stopLineBelowOneImage };
 }

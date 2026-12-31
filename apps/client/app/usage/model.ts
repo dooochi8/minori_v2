@@ -1,5 +1,5 @@
 import {
-  isOrganizationUsage,
+  decodeOrganizationUsage,
   isUsageIdentifier,
   USAGE_RESPONSE_MAX_BYTES,
   type OrganizationUsage,
@@ -36,10 +36,10 @@ export async function fetchOrganizationUsage(
     return isConsentRequiredCode(await readRejectionCode(response, USAGE_RESPONSE_LIMITS)) ? { kind: "consent_required" } : { kind: "forbidden" };
   }
   if (!response.ok) return { kind: "unavailable" };
-  const value = await readBoundedJson(response, USAGE_RESPONSE_LIMITS);
-  if (!isOrganizationUsage(value)) return { kind: "invalid" };
-  if (value.user_id !== userId || value.organization_id !== organizationId) return { kind: "identity_mismatch" };
-  return { kind: "ready", usage: value };
+  const usage = decodeOrganizationUsage(await readBoundedJson(response, USAGE_RESPONSE_LIMITS));
+  if (usage === null) return { kind: "invalid" };
+  if (usage.user_id !== userId || usage.organization_id !== organizationId) return { kind: "identity_mismatch" };
+  return { kind: "ready", usage };
 }
 
 export type UsageLoadResult =

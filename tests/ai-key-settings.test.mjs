@@ -198,6 +198,26 @@ test("園長は、キーとパスワードを入れて登録でき、キーは�
   }
 });
 
+test("この画面が知らない事業者が増えても、ClaudeとGeminiの状態を出し、登録もできる", async () => {
+  const card = await openCard({
+    settings: settingsWith({ providers: [unregistered("anthropic"), unregistered("provider-from-a-newer-release"), registered("google")] }),
+    change: () => Response.json(registered("anthropic")),
+  });
+  try {
+    assert.doesNotMatch(card.container.textContent, /キーの状態を表示できません。/u);
+    assert.deepEqual(findAll(card.container, (node) => node.tagName === "LI" && node.getAttribute("class") === "ai-key-row").length, 2);
+    assert.match(card.row("Claude").textContent, /未登録/u);
+    assert.match(card.row("Gemini").textContent, /使えます/u);
+    await card.click("Claude", "Claudeのキーを登録する");
+    card.field("Claude", "-value").value = ENTERED_KEY;
+    card.field("Claude", "-password").value = PASSWORD;
+    await card.submit("Claude");
+    assert.ok(await waitUntil(() => card.row("Claude").textContent.includes("使えます")));
+  } finally {
+    card.unmount();
+  }
+});
+
 test("Geminiは有料のキーだと確かめるまで送らず、足りない入力はどれかを伝える", async () => {
   const card = await openCard({ change: () => Response.json(registered("google")) });
   try {
