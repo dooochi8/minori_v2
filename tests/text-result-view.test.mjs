@@ -42,6 +42,7 @@ const WHOLE_COPY = {
   otayori: ["title", "body", "event_details"],
   denwa: ["opening", "script", "answers", "follow_ups"],
   hiyari: ["■summary", "■course", "■causes_environment", "■causes_people", "■causes_procedure", "■prevention"],
+  asobi: ["■classic_play", "■arranged_play", "■instant_play", "■safety_notes"],
 };
 const wholeCopy = (featureId, value) => WHOLE_COPY[featureId].map((name) => {
   const field = name.replace("■", "");
@@ -113,6 +114,7 @@ test("各機能の項目名の対応は契約の項目と過不足なく一致�
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.otayori), ["題名", "本文", "日時・場所・持ち物のまとめ", "出す前に確かめること"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.denwa), ["最初のひとこと", "話す順の台本", "聞かれそうなことと答え方", "その場で約束せず持ち帰ること"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.hiyari), ["概要", "経緯", "考えられる原因：環境", "考えられる原因：人の動き", "考えられる原因：手順", "再発を防ぐ手立て", "報告の前に確かめること"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.asobi), ["定番の遊び", "ひと工夫した遊び", "準備なしですぐできる遊び", "安全の注意"]);
   const [mail, definition, youroku, editor] = await Promise.all([
     ...["mail-compose/components.tsx", "text-generation/compose-definition.ts", "youroku-compose/components.tsx"].map((file) => readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8")),
     readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),
