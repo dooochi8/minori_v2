@@ -7,17 +7,22 @@ import { blankTextInputs, shownTextInputRows, textComposeRequest, textInputError
 
 const { APPS, byId, findAll, open } = await import("./helpers/text-compose-screen.mjs");
 
+const { default: HiyariRoute } = await import("../apps/client/dist/types/app/routes/hiyari.js");
+
 const { inputs, copy } = hiyariCompose;
 const near = { occurred_at: "6月12日", place: "園庭", situation: "ぶつかりそうになった", injury: "けがなし" };
 const filled = { ...blankTextInputs(inputs), ...near };
 
 test("ヒヤリハット報告の画面：子どもと職員の名前を書かないように、急ぐときは園の対応を先にするように案内し、原因はAIの見立てだと伝える", () => {
+  const { lede, notice } = HiyariRoute().props;
+  assert.match(lede, /急ぐときは、報告より先に、119番や保護者への連絡など園の決まりの対応をしてください。/u);
+  assert.match(notice.details, /「報告の前に確かめること」は、「コピー」には入らず、園内共有には入ります。/u);
   assert.match(inputs.situation.hint, /子どもや職員の名前は書かず/u);
   assert.match(inputs.situation.hint, /病気や家庭のことは、出来事に関係があるときだけ/u);
   assert.match(inputs.injury.hint, /小さなけがも「けがあり」です。/u);
   assert.match(inputs.children.hint, /名前は書かないでください。/u);
   assert.match(copy.privacyNotice, /子どもや職員の名前/u);
-  assert.match(copy.run.draft, /急ぐかもしれないときは.*園の決まりの対応を先に.*「まだ確かめられていません」と書かれたところを直して.*考えられる原因は、AIの見立てです。.*書いた人、書いた日は入っていない.*「コピー」には入れませんが、園内共有には入ります。/u);
+  assert.match(copy.run.draft, /急ぐかもしれないときは、園の決まりの対応を先に.*「まだ確かめられていません」のところを直して.*考えられる原因は、AIの見立てです。.*書いた人、書いた日は入っていない/u);
   assert.ok(HIYARI_INJURY_UNSETTLED.endsWith("まだ確かめられていません。") && HIYARI_CONDITION_UNSETTLED.endsWith("まだ確かめられていません。"), "案内の言葉で、下書きの文を探せる");
 });
 
