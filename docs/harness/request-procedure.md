@@ -3,7 +3,7 @@
 イシューを1つ受けて実装からマージまで進めるときの共通手順。依頼文は件ごとの次の数行だけを書き、残りはこの文書に従う（所有者の決定、2026-12-16）。
 
 ```text
-/poteto-mode HIRANO-N タイトル
+HIRANO-N タイトル
 Linear: <イシューの URL>
 予約番号: <migration・契約変更の番号、またはなし>
 この件だけの注意:
@@ -12,21 +12,21 @@ Linear: <イシューの URL>
 
 このプロジェクトの指示文（Claude のプロジェクト設定にある指示）と [AGENTS.md](../../AGENTS.md) に従って、1イシュー・1PRで進める。受け入れ条件と「対象外」は Linear の本文に従う。マージの承認境界はプロジェクト指示文を優先する。
 
-playbook はイシューの種類に合わせて選ぶ（バグ＝`bug-fix`、新機能・UI＝`feature`、整理・移行＝`refactoring`、大規模な移行＝`figure-it-out` スキル）。省いた工程は理由を残す。
+進め方の入口は [AGENTS.md](../../AGENTS.md) の「進め方」。受け入れ条件から直接始め、下の工程を順に進める。スキルは、工程に書いた条件に当たるものだけを単独で呼ぶ。`poteto-mode` を使うのは「進め方」の3つの場面だけで、大きな移行の工程は `figure-it-out` で設計する。
 
 ## 着手前
 
-- `/in-your-own-words` で、依頼と Linear の受け入れ条件を自分の言葉で言い直してスレッドに書く。食い違いがあれば実装に入らず止まる。
+- 依頼と Linear の受け入れ条件・「対象外」を読み比べる。食い違いがあれば実装に入らず止まる。
 - `node -v`（24系）と `pnpm -v`（11.19.0）を確かめる。スレッド名を「HIRANO-N タイトル」にし、Linear を In Progress にする。ブランチ名は `codex/issue-N-slug`（[AGENTS.md](../../AGENTS.md) の「Git and GitHub workflow」。作業スレッドが作った `claude/` ブランチはそのままでよい）。
 - 予約番号に migration や契約変更の番号があれば、その番号を使う。ほかの番号に変えない（足りない・重なるときは理由を書いて止まる）。予約番号が「なし」なのに migration や契約変更が要ると分かったら、番号を決めずに止まる。
 - `node scripts/parallel-check.mjs --a <自分の変更予定パス> --b <相手の変更予定パス>` で、作業中のほかのイシューと変更予定パスを照合する（相手の変更予定パスは、そのイシューの Linear 本文にある。相手ごとに1回）。直列パス（正本は `scripts/parallel-check.mjs` の `SERIAL_PATHS`、説明は [parallel-sessions.md](parallel-sessions.md#直列にするパス)）に触るのにほかに作業中のイシューがある、またはほかと重なるときは、実装に入らず理由を書いて止まる。
 
 ## 工程（この順で）
 
-1. 調査：`how`。設計の理由や回帰の経緯が要るときは `why`。バグは自分で再現してから直す。
-2. 設計：`architect`。小さなバグ修正で `bug-fix` playbook の focused-fix exception に当たるときだけ省いてよい。設計が割れたら PR を出す前に `interrogate`。
-3. 実装：`tdd` を基本にする。
-4. コミット前に `deslop`、`/correct`、`/no-prose`。ハーネス・AGENTS.md・スキルを変える案はこの PR に入れず、PR 本文の「ハーネス提案」に書くだけにする（Eng Lead が所有者に聞く）。
+1. 調査：触るコードと既存の試験を読む。仕組みが分からないときは `how`、設計の理由や回帰の経緯が要るときは `why`。バグは自分で再現してから直す。
+2. 設計：migration、API 契約、認証・認可、課金、並行処理、前例のない画面は、実装の前に `architect`。ほかは省いてよい。設計が割れたら PR を出す前に `interrogate`。
+3. 実装：バグと挙動の変更は、先に落ちる試験を書いてから直す（書き方は `tdd`）。
+4. 再発を止める：直したミスを人が気づく前に止める検査を、型、lint、試験の順に選んで同じ PR に足し、修正前の状態で落ちる出力を PR 本文に貼る。イシューの範囲を超えるハーネスの変更と、AGENTS.md・スキルの文を変える案は、この PR に入れず、PR 本文の「ハーネス提案」に書くだけにする。`deslop`・`/no-prose` は必要なときだけ使い、`/correct` は週1回の振り返りで使う。
 5. verify：最後の変更のあとに `verify` で実物を確かめ（挙動が変わったら `/maintain-verification-skill`、形式検証があれば `/maintain-formal-verification-skill`）、`CI=true pnpm verify` を回す。画面変更は `pnpm drive run` の表を貼る。終了コードと件数を PR 本文に貼る。
 6. Draft のまま PR を作る。タイトルの `(HIRANO-N)` と本文の `Part of` は、[AGENTS.md](../../AGENTS.md) の「Git and GitHub workflow」どおり（完了条件が PR の外に残るときはタイトルに入れず、本文に `Part of HIRANO-N`）。クラウドセッションでは PR の作成と参照を `gh pr` ではなく、組み込みの作成か `gh api` の REST で行う（コマンドは [GitHub手順の「マージ」](../github.md#マージ)）。
 7. レビュー：Draft のまま `thermos` と Opus のレビュー役。認証・認可・外部入力・秘密情報・決済に触れたら `security-review`。指摘は Low・Nit まで同じブランチで直し、採らないものは理由を PR に残す。直したら verify をやり直す。
@@ -36,6 +36,6 @@ playbook はイシューの種類に合わせて選ぶ（バグ＝`bug-fix`、�
 ## そのほか
 
 - 課金など、コードと無関係な CI 失敗は直さず、スレッドで知らせて止まる。
-- 迷ったら `/poteto-help`。詰まったら fable のアドバイザー役に相談する。
+- 詰まったら fable のアドバイザー役に相談する。バグの原因の見立てが2回外れたら、当てずっぽうの修正を続けず `poteto-mode` に切り替える。
 - Codex のレビューは待たない。自動レビューが付いたら（失敗や上限の自動コメントは除く。[GitHub手順の「レビュー」](../github.md#レビュー)）、ほかのレビュー指摘と同じく、直すか、採らない理由を PR に返信する。
 - 仕様・範囲・優先度の判断が要るときは、論点と選択肢を書いて止まる（Eng Lead が所有者に聞いて、答えをそのまま返す）。

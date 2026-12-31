@@ -88,12 +88,14 @@
     {
       "id": "no-auto-filing",
       "class": "judgment",
-      "text": "- 説明、相談、読み取りだけのレビュー、変更を伴わない診断では自動起票しない。"
+      "text": "- 説明、相談、読み取りレビュー、変更なしの診断、改善計画の依頼では、起票も書込もしない。"
     },
     {
       "id": "phase0-planning",
-      "class": "judgment",
-      "text": "- Phase 0は親イシュー、子イシュー、依存で計画を表し、関連要件IDとTest IDを記載する。"
+      "class": "restates",
+      "removedText": "Phase 0は親イシュー、子イシュー、依存で計画を表し、関連要件IDとTest IDを記載する。",
+      "source": "docs/linear.md",
+      "sourceAnchor": "Phase 0 は親イシュー、子イシュー、依存リンクで計画を表します。"
     },
     {
       "id": "record-in-linear",
@@ -103,7 +105,15 @@
     {
       "id": "poteto-entry",
       "class": "judgment",
-      "text": "- 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。相談・読み取りレビュー・改善計画だけの依頼では書込へ進まない。"
+      "text": "- 通常の開発は、イシューの受け入れ条件から直接始め、型・lint・試験・`pnpm verify` で守る。migration、API 契約、認証・認可、課金、並行処理、前例のない画面は `architect` を先に使う。`poteto-mode` は、複数の PR にまたがる移行、無人の長時間作業、原因の見立てが2回外れた不具合だけに使う。"
+    },
+    {
+      "id": "poteto-default-entry",
+      "class": "enforced",
+      "removedText": "を標準入口とし、依頼に合うplaybookだけを選ぶ。",
+      "enforcedBy": [
+        "tests/agent-rules.test.mjs#エージェント向けの文書は、poteto-mode を標準の入口とせず、依頼文を /poteto-mode で始めない"
+      ]
     },
     {
       "id": "request-procedure",
@@ -203,7 +213,7 @@
     {
       "id": "verify-per-change",
       "class": "judgment",
-      "text": "- 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPRと対応する Linear イシューへ残す。"
+      "text": "- 使える検証が未整備なら、その事実と手動確認内容をPRと対応する Linear イシューへ残す。"
     },
     {
       "id": "external-readback",

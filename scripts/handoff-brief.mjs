@@ -74,7 +74,7 @@ function cautions(spec) {
 export function render(spec) {
   const notes = cautions(spec);
   return [
-    `/poteto-mode ${spec.issue} ${spec.title}`,
+    `${spec.issue} ${spec.title}`,
     `Linear: ${LINEAR_ISSUE_URL}${spec.issue}`,
     `予約番号: ${spec.reservation}`,
     "この件だけの注意:",

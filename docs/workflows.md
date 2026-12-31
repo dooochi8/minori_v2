@@ -2,7 +2,7 @@
 
 minori_v2では `AGENTS.md`、`docs/development.md`、`docs/linear.md`、`docs/github.md` と既存の要件基準点を優先します。以下は選択肢であり、既存要件の作り直しや不要な分業を強制しません。実装・修正の入口と終了時には、実装イシューを `docs/linear.md`、PR・CI・レビュー・マージを `docs/github.md` と `github-workflow` で確認します。
 
-標準入口は `poteto-mode`。依頼に合うpstackのplaybookを選び、以下の既存スキルは必要な工程の補助として使います。`dev-base` も同じ入口へ接続するため、旧手順と二重実行しません。[移植範囲・実行対応・検証の制限](pstack-adoption.md) を参照してください。モデルはセッション/ユーザー指定を優先します。
+通常の開発は、イシューの受け入れ条件から直接始め、[依頼の共通手順](harness/request-procedure.md) の工程に沿って、以下のスキルを必要な工程でだけ使います。`dev-base` は同じ手順へ接続します。`poteto-mode` を使う場面は [AGENTS.md](../AGENTS.md) の「進め方」が決めます。pstackの[移植範囲・実行対応・検証の制限](pstack-adoption.md) を参照してください。モデルはセッション/ユーザー指定を優先します。
 
 新しい依存・外部連携・共通機能と、補助関数・SQL の述語・試験の土台は `search-first` で先に調べ、認証・認可・外部入力・秘密情報・決済の変更には `security-review` を追加します。実際の引継ぎがある時だけ `plan-handoff` を使い、長い作業の再開には下の[長い作業の再開](#長い作業の再開)を参照します。
 

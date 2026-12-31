@@ -20,7 +20,7 @@ function cautionsOf(text) {
 test("スキルの例は検査を通り、依頼の共通手順の数行の形で出す", () => {
   const { code, out, err } = runWith(example);
   assert.equal(code, 0, err.join("\n"));
-  assert.match(out, /^\/poteto-mode HIRANO-512 積み重ねた PR の追従を自動にする\nLinear: https:\/\/linear\.app\/dooochi\/issue\/HIRANO-512\n予約番号: なし\nこの件だけの注意:\n- /u);
+  assert.match(out, /^HIRANO-512 積み重ねた PR の追従を自動にする\nLinear: https:\/\/linear\.app\/dooochi\/issue\/HIRANO-512\n予約番号: なし\nこの件だけの注意:\n- /u);
   assert.match(cautionsOf(out), /HIRANO-516 が別のセッションで同時に進んでいる（変更予定パス：`scripts\/verify-app\.mjs`/u);
   assert.match(cautionsOf(out), /- 画面の変更はない。/u);
 });

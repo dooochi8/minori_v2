@@ -4,10 +4,11 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { ALWAYS_LOADED, CLAIMS, collect } from "../scripts/agent-text-inventory.mjs";
+import { ALWAYS_LOADED, CLAIMS, collect, isAgentFacing } from "../scripts/agent-text-inventory.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const CLASSES = new Set(["judgment", "enforced", "restates"]);
+const ENTRY_HISTORY = "docs/skill-sources.md";
 
 function git(args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -53,6 +54,10 @@ function enforcementExists(reference) {
   const content = read(file);
   if (file.endsWith(".json")) return Object.hasOwn(JSON.parse(content).rules ?? {}, name);
   return content.includes(`test(${JSON.stringify(name)}`);
+}
+
+function defaultEntryLines(content) {
+  return content.split("\n").filter((line) => (/poteto-mode|pstack/u.test(line) && /標準の?入口/u.test(line)) || /入口は\s*\[?`?poteto-mode/u.test(line) || /\/poteto-mode HIRANO-/u.test(line));
 }
 
 test("要件 v0.6 は不変の過去基準点として、main から変わっていない", () => {
@@ -115,6 +120,30 @@ test("AGENTS.md の文はすべて判断として登録され、消した主張�
   const unregistered = statements.filter((line) => !registered.includes(line));
   assert.deepEqual(unregistered, [], `${CLAIMS} に judgment として登録されていない文がある。検査で守れるならテストへ移して文を消す。`);
   assert.deepEqual(registered.filter((line) => !statements.includes(line)), [], `${CLAIMS} の judgment が ${ledger.document} に無い`);
+});
+
+test("poteto-mode を標準の入口とする文と、/poteto-mode で始まる依頼文を見分ける", () => {
+  const lines = [
+    "- 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。",
+    "description: pstack-claudeの手順を選ぶ。この環境の開発の標準の入口。",
+    "現在の開発は Claude Code で行い、入口は [poteto-mode](../SKILL.md)。",
+    "/poteto-mode HIRANO-N タイトル",
+    "| `issue` | 1行目の `/poteto-mode HIRANO-123 題` になる |",
+  ];
+  assert.deepEqual(defaultEntryLines(lines.join("\n")), lines);
+  assert.deepEqual(defaultEntryLines([
+    "`poteto-mode` は、複数の PR にまたがる移行だけに使う。",
+    "標準入口はAGENTS.mdから選ぶ。",
+    "HIRANO-N タイトル",
+  ].join("\n")), []);
+});
+
+test("エージェント向けの文書は、poteto-mode を標準の入口とせず、依頼文を /poteto-mode で始めない", () => {
+  const documents = git(["ls-files", "-z", "*.md"]).split("\0")
+    .filter((file) => file !== "" && isAgentFacing(file) && !/\/UPSTREAM[^/]*$/u.test(file) && file !== ENTRY_HISTORY);
+  assert.ok(documents.includes("AGENTS.md") && documents.includes(".agents/skills/poteto-mode/SKILL.md"));
+  const found = documents.flatMap((file) => defaultEntryLines(read(file)).map((line) => `${file}: ${line.slice(0, 80)}`));
+  assert.deepEqual(found, [], "通常の開発はイシューの受け入れ条件から直接始める。poteto-mode を使う場面は AGENTS.md の「進め方」に従う。");
 });
 
 test("CLAUDE.md は AGENTS.md を読み込むだけで、内容を繰り返さない", () => {

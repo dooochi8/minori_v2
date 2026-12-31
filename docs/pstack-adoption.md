@@ -1,6 +1,6 @@
 # minori_v2のpstack標準開発環境
 
-HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選ぶ。既存の `dev-base` も同じ入口へ接続する。計画・実装・レビュー・実物の検証を行い、必要なスキルだけを読む。
+HIRANO-427。導入時は `poteto-mode` をすべての開発の入口にしていた。2026-12-31（HIRANO-935、所有者の決定）から、通常の開発は [依頼の共通手順](harness/request-procedure.md) で直接進め、pstackのスキルは必要なものだけを単独で呼ぶ。`poteto-mode` を使う場面は [AGENTS.md](../AGENTS.md) の「進め方」にある。
 
 ## 固定した移植元
 
@@ -55,7 +55,7 @@ python3 scripts/check_pstack.py
 | 対象 | 採用する構成 |
 |---|---|
 | 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク（`.cursor/skills` の扱いは [スキル一覧](skills.md#配置と検査)）。dev-baseのトップレベル正本・生成コピー方式は移植しない |
-| 開発の入口 | [poteto-mode](../.agents/skills/poteto-mode/SKILL.md)。AGENTS.mdとCLAUDE.mdから接続。全工程を毎回強制しない |
+| 開発の入口 | [AGENTS.md](../AGENTS.md) の「進め方」。[poteto-mode](../.agents/skills/poteto-mode/SKILL.md) は、そこに書いた場面でだけ使う |
 | 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。0.9.188更新後はpstack69本と既存35本（HIRANO-547 の `fuzz-release` を含む）で計104本 |
 | 追跡 | 実装イシューは Linear プロジェクト minori_v2。PR・CI・レビュー・マージは GitHub で、native gh に `--repo dooochi8/minori_v2` を付ける。共有 GitHub Project #3 は実装進捗の正本にしない。読み取りだけでは起票せず、既存 Issue を自動削除しない |
 | 検証・設計・UI | 既存verify・ECC・Emil・要件v0.6を保持。明示呼び出し専用スキルの条件も維持 |
