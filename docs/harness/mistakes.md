@@ -643,6 +643,7 @@
 | 2026-12-31 | HIRANO-839 | docs-claims-unverified-behavior | 生成を始めたときに表示が約290px 下へずれるという文の対象に、測っていない電話対応を足した（thermos の保守性のレビュー）。電話対応を外した | ルール化待ち HIRANO-724 |
 | 2026-12-31 | HIRANO-935 | guard-misses-equivalent-forms | 廃止した進め方の文を止める検査が決まった語を含む行しか見ず、67本のスキルが最初に読む runtime.md に同じ意味の1行が残っていても通った（thermos 2本と Opus のレビュー）。言い回しを足し、直す前の runtime.md で落ちることを確かめた | ルール化 HIRANO-935 |
 | 2026-12-31 | HIRANO-935 | procedure-contradicts-ledger | 依頼の共通手順に、直したミスは毎回検査にすると書き、初回は記録だけでよいとするこの台帳と、範囲外のルールは提案にとどめる mistake-to-rule に反した（thermos 2本と Opus のレビュー）。バグ修正の検査とレビュー指摘の扱いを分けた | 記録 |
+| 2026-12-31 | HIRANO-938 | ignored-setting | Node の版を止める `engine-strict=true` を、pnpm 11 が読まない `.npmrc` に書いていて、Node 22 でも警告だけで `pnpm install` と `pnpm lint` が通った（poteto-mode の見直しの棚卸し）。設定を `pnpm-workspace.yaml` へ移し、合わない版で失敗することと `.npmrc` を置かないことの試験を足し、移す前に落ちることを確かめた | ルール化 HIRANO-938 |
 
 ## 集計できていない範囲
 

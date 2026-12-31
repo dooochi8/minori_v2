@@ -6,7 +6,7 @@
 - 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Pro（2026-11-23から）を維持する。Actions は larger runners を使わない（理由は [GitHub手順の CI](github.md#ci)）。追加予算は0とする。共有 GitHub Project #3 は実装進捗の正本にしない。
 - merge commitは無効、squash mergeとrebase mergeは有効。
 - マージ後の作業ブランチは自動削除する。
-- main ブランチの保護（ruleset「main protection」、必須チェック `CI result`）の現在の設定は [GitHub手順の CI](github.md#ci) に書く。設定の有無にかかわらず、`AGENTS.md` の「初期セットアップ以外はPR経由」と main への直接push禁止を運用ルールとして守る。
+- main ブランチの保護（ruleset「main protection」、必須チェック `CI result`）の現在の設定は [GitHub手順の CI](github.md#ci) に書く。手元の push は、[push 前の検査](#push-前の検査) が main 宛てを拒否する。
 
 ## Before implementation
 
@@ -86,7 +86,7 @@ pnpm verify
 
 ### Node.js 24 とクローンの準備
 
-`.nvmrc` は `24`、`package.json` の `engines` は Node.js 24 と pnpm 11 を求める。`node -v` が 24 でなければ、nvm で入れて切り替える。Claude のクラウド環境は既定が Node.js 22 で、nvm は `/opt/nvm` にある。エージェントのシェルでは `NVM_DIR` が空のことがあるため、`nvm.sh` が実在する場所を選んで読む。`nvm install 24` は `$NVM_DIR/versions/node/v24.*` に入れる。
+`.nvmrc` は `24`、`package.json` の `engines` は Node.js 24 と pnpm 11 を求める。Node.js が 24 でなければ、`pnpm install` と `pnpm verify` などの `pnpm` のスクリプトは `ERR_PNPM_UNSUPPORTED_ENGINE` で止まる（`pnpm-workspace.yaml` の `engineStrict`。`node scripts/...` を直接動かしたときと `pnpm exec` は止まらない）。止まったら nvm で 24 を入れて切り替える。pnpm 11 は `.npmrc` から認証とレジストリの設定だけを読むので、pnpm の設定は `pnpm-workspace.yaml` に書く。Claude のクラウド環境は既定が Node.js 22 で、nvm は `/opt/nvm` にある。エージェントのシェルでは `NVM_DIR` が空のことがあるため、`nvm.sh` が実在する場所を選んで読む。`nvm install 24` は `$NVM_DIR/versions/node/v24.*` に入れる。
 
 ```bash
 for dir in "${NVM_DIR:-}" /opt/nvm "$HOME/.nvm"; do

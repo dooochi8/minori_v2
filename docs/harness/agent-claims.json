@@ -159,13 +159,17 @@
     },
     {
       "id": "main-verified",
-      "class": "judgment",
-      "text": "- `main` は常に動作確認済みの状態を保つ。"
+      "class": "restates",
+      "removedText": "`main` は常に動作確認済みの状態を保つ。",
+      "source": "docs/github.md",
+      "sourceAnchor": "PR が必須で、必須チェックは `CI result`、force push と削除は禁止。"
     },
     {
       "id": "branch-naming",
-      "class": "judgment",
-      "text": "- 通常の開発は `codex/issue-123-short-slug` 形式のブランチまたは独立worktreeで行う。"
+      "class": "restates",
+      "removedText": "通常の開発は `codex/issue-123-short-slug` 形式のブランチまたは独立worktreeで行う。",
+      "source": "docs/development.md",
+      "sourceAnchor": "`codex/issue-123-short-slug` 形式のブランチを作る。"
     },
     {
       "id": "no-parallel-shared-writes",
@@ -193,9 +197,25 @@
       "text": "- 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` を使い、自動closeキーワードを使わない。PR のマージで既存 GitHub Issue を close しない。"
     },
     {
-      "id": "no-push-main+budget-limit",
+      "id": "no-push-main",
+      "class": "enforced",
+      "removedText": "初期セットアップ以外で `main` へ直接pushしない。",
+      "enforcedBy": [
+        "tests/pre-push.test.mjs#main への push は検査を走らせる前に拒否する"
+      ]
+    },
+    {
+      "id": "no-larger-runners",
+      "class": "enforced",
+      "removedText": "larger runners を使わず",
+      "enforcedBy": [
+        "tests/ci-workflow.test.mjs#どの workflow のジョブも ubuntu-latest で、上限時間つきで動く"
+      ]
+    },
+    {
+      "id": "keep-hooks+budget-limit",
       "class": "judgment",
-      "text": "- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Pro を維持し、larger runners を使わず、追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。"
+      "text": "- push 前のフックを回避しない。GitHub Pro を維持し、追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。"
     },
     {
       "id": "no-secrets-in-repo",
@@ -439,5 +459,5 @@
       "sourceAnchor": "この書き方ならマージしても状態は変わりません。"
     }
   ],
-  "maxBytes": 8251
+  "maxBytes": 7981
 }
