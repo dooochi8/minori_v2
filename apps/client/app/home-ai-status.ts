@@ -3,7 +3,7 @@ import type { Core6FeatureId, CostLineReached } from "@minori/contracts";
 import { TERMS_CONSENT_REQUIRED_COPY } from "./consent/required-copy.js";
 import type { FeatureAvailability } from "./feature-availability.js";
 import { AI_KEY_PROVIDER_NAMES, AI_KEY_SETTINGS_LINK, AI_KEY_SETTINGS_PATH } from "./ai-keys/copy.js";
-import { gardenGenerationStop, selectedGarden, type GardenGenerationStop, type GardenState, type GardenSummary } from "./garden-model.js";
+import { gardenGenerationStop, managesGarden, selectedGarden, type GardenGenerationStop, type GardenState, type GardenSummary } from "./garden-model.js";
 import { ROLE_LABELS } from "./role-labels.js";
 import { COST_LINES_LINK, COST_LINES_PATH } from "./usage/cost-lines-copy.js";
 
@@ -155,7 +155,7 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
     comingSoon ? "準備中のAppは、まだ開けません。" : null,
   ].filter((sentence) => sentence !== null);
   if (sentences.length === 0) return null;
-  const canCheckCost = (garden?.aiCost.reached ?? null) !== null || (isOwner && cost !== null);
+  const canCheckCost = cost !== null && garden !== undefined && managesGarden(garden);
   const links = [
     ...(isOwner && (keyBlocked !== null || failing.length > 0) ? [{ label: AI_KEY_SETTINGS_LINK, path: AI_KEY_SETTINGS_PATH }] : []),
     ...(canCheckCost ? [{ label: COST_LINES_LINK, path: COST_LINES_PATH }] : []),
