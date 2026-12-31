@@ -60,7 +60,7 @@ const DEFAULT_ENTRY_PHRASES = [
   /(?:poteto-mode|pstack).*(?:標準|既定)の?入口/u,
   /(?:標準|既定)の?入口.*(?:poteto-mode|pstack)/u,
   /入口(?:は|\s*\|)\s*\[?`?poteto-mode/u,
-  /(?:通常|すべて)の開発は[^。]*poteto-mode/u,
+  /(?:通常|すべて)の開発は[、\s]*`?poteto-mode`?\s*(?:が|で|から|を(?!使わない))/u,
   /\/poteto-mode\s+HIRANO-/u,
 ];
 const REJECTS_DEFAULT_ENTRY = /入口(?:ではない|とせず|にしない|から外)/u;
@@ -147,6 +147,8 @@ test("poteto-mode を標準の入口とする文と、/poteto-mode で始まる�
     "`poteto-mode` は、複数の PR にまたがる移行だけに使う。",
     "標準入口はAGENTS.mdから選ぶ。",
     "`poteto-mode` は標準入口ではない。",
+    "通常の開発は、`poteto-mode` を使わない。",
+    "通常の開発は受け入れ条件から直接始め、`poteto-mode` は3つの場面だけに使う。",
     "通常の開発は、受け入れ条件から直接始める。`poteto-mode` を使う場面は AGENTS.md が決める。",
     "HIRANO-N タイトル",
   ].join("\n")), []);
