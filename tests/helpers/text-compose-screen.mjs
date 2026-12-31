@@ -19,6 +19,7 @@ const { default: Seisaku } = await import("../../apps/client/dist/types/app/rout
 const { default: Kotoba } = await import("../../apps/client/dist/types/app/routes/kotoba.js");
 const { default: Otayori } = await import("../../apps/client/dist/types/app/routes/otayori.js");
 const { default: Denwa } = await import("../../apps/client/dist/types/app/routes/denwa.js");
+const { default: Hiyari } = await import("../../apps/client/dist/types/app/routes/hiyari.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
@@ -73,6 +74,13 @@ export const APPS = {
     input: { purpose: "ひざをすりむいたことの報告", facts: "園庭で転んだ", parent_state: "心配している", avoid: "長い説明" },
     markers: ["電話の用件 必須", "伝える事実 必須", "保護者の様子 任意", "避けたいこと 任意"], generate: "電話の台本を生成", regenerate: "電話の台本を再生成",
     manual: { id: "denwa-script", name: "script", label: "話す順の台本" }, limit: 4096,
+  },
+  "ヒヤリハット報告": {
+    Screen: Hiyari, featureId: "hiyari", generated: contracts.HIYARI_FIXTURES[0].draft,
+    inputs: { "hiyari-occurred-at": "6月12日 10時", "hiyari-place": "園庭", "hiyari-situation": "ぶつかりそうになった", "hiyari-injury": "けがなし", "hiyari-children": "4歳児2人", "hiyari-response": "声をかけて止めた" },
+    input: { occurred_at: "6月12日 10時", place: "園庭", situation: "ぶつかりそうになった", injury: "けがなし", children: "4歳児2人", response: "声をかけて止めた" },
+    markers: ["起きた日時 必須", "起きた場所 必須", "何が起きそうだったか、そのときの状況 必須", "けがの有無 必須", "子どもの年齢と人数 任意", "その場でしたこと 任意"], generate: "報告の下書きを生成", regenerate: "報告の下書きを再生成",
+    manual: { id: "hiyari-course", name: "course", label: "経緯" }, limit: 4096,
   },
   "別の定義（任意の項目あり）": {
     Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,

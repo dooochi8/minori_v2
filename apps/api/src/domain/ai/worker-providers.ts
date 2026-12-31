@@ -1,6 +1,7 @@
 import {
   DENWA_FIXTURES,
   GEKI_FIXTURES,
+  HIYARI_FIXTURES,
   IMAGE_GENERATION_POLICY,
   IMAGE_GENERATION_PROVISIONAL_FX,
   IMAGE_GENERATION_USD_PRICING,
@@ -71,6 +72,7 @@ const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<
   kotoba: textWorkerFeature("kotoba", KOTOBA_FIXTURES[0].draft),
   otayori: textWorkerFeature("otayori", OTAYORI_FIXTURES[0].draft),
   denwa: textWorkerFeature("denwa", DENWA_FIXTURES[0].draft),
+  hiyari: textWorkerFeature("hiyari", HIYARI_FIXTURES[0].draft),
 };
 
 export const WORKER_FEATURES = {

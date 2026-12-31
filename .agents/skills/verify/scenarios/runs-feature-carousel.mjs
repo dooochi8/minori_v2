@@ -52,6 +52,7 @@ function measure(page) {
       distance: Number.parseFloat(style.getPropertyValue("--feature-carousel-collapse-distance")),
       touchTarget: Number.parseFloat(getComputedStyle(item).minHeight),
       overflowX: track.scrollWidth - track.clientWidth,
+      cutNames: [...track.querySelectorAll(".feature-carousel__name")].filter((name) => name.scrollHeight > name.clientHeight + 1).map((name) => name.textContent),
       stickyTop: Number.parseFloat(style.top),
       originTop: origin.getBoundingClientRect().top + window.scrollY,
       carouselHeight: carousel.getBoundingClientRect().height,
@@ -99,6 +100,7 @@ async function checkDevice(page, cdp, device, { step, expect, expectNoProblems }
   expect(resting.collapse === 0, `上端では広がった形のはず: ${JSON.stringify(resting)}`);
   expect(resting.item.height > resting.touchTarget * 2, `上端ではカードの形のはず: ${JSON.stringify(resting.item)}`);
   if (device.fitsAll) expect(resting.overflowX <= SUBPIXEL, `マウスで送れない幅では、カードが全部収まるはず: はみ出し ${resting.overflowX}px`);
+  expect(resting.cutNames.length === 0, `カードの名前は下が切れずに読めるはず: ${resting.cutNames.join("、")}`);
   await step(`runs を${device.name}で開く → AI App のカードが横に並ぶ`, { screen: "runs", fullPage: false });
 
   const halfway = resting.distance / 2;

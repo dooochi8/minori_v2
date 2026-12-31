@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   GEKI_FIXTURES,
+  HIYARI_FIXTURES,
   KOTOBA_FIXTURES,
   MAIL_REPLY_FIXTURES,
   OTAYORI_FIXTURES,
@@ -11,6 +12,7 @@ import {
   TEXT_FEATURE_IDS,
   YOUROKU_FIXTURES,
   gekiInputToWire,
+  hiyariInputToWire,
   kotobaInputToWire,
   mailInputToWire,
   otayoriInputToWire,
@@ -163,6 +165,7 @@ const REGISTERED = {
   kotoba: { body: kotobaInputToWire(KOTOBA_FIXTURES[0].input), maxOutputTokens: 1024 },
   otayori: { body: otayoriInputToWire(OTAYORI_FIXTURES[0].input), maxOutputTokens: 2048 },
   denwa: { body: denwaInputToWire(DENWA_FIXTURES[0].input), maxOutputTokens: 3072 },
+  hiyari: { body: hiyariInputToWire(HIYARI_FIXTURES[0].input), maxOutputTokens: 3072 },
 };
 
 test("登録した文章の機能は、Providerのどの失敗コードにも同じ結果を返す", async (t) => {

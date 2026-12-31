@@ -20,6 +20,7 @@ const SCREENS = [
   { name: "kotoba", title: "言葉をモンテ流に変える", generated: contracts.KOTOBA_FIXTURES[0].draft },
   { name: "otayori", title: "お便りをつくる", generated: contracts.OTAYORI_FIXTURES[0].draft },
   { name: "denwa", title: "電話の台本をつくる", generated: contracts.DENWA_FIXTURES[0].draft },
+  { name: "hiyari", title: "ヒヤリハットの報告をつくる", generated: contracts.HIYARI_FIXTURES[0].draft },
 ];
 const shows = (text) => (container) => container.textContent.includes(text);
 const compact = (text) => text.replace(/\s/gu, "");

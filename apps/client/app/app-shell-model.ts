@@ -359,7 +359,7 @@ const AI_APP_PRESENTATION = {
   },
   hiyari: {
     description: "ヒヤリハットの報告文を整えます。",
-    href: null,
+    href: "/ai/hiyari",
   },
   asobi: {
     description: "年齢と場所に合わせた遊びを提案します。",

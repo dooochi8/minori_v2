@@ -3,7 +3,7 @@ import { settleMotion } from "./support/motion.mjs";
 import { composeColumns } from "./support/compose-layout.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa"];
+export const screens = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari"];
 
 const WIDTHS = Object.freeze([1280, 390, 320]);
 const MIN_GAP = 6;
@@ -76,6 +76,15 @@ const ENTRIES = Object.freeze([
     fields: ["最初のひとこと", "話す順の台本", "聞かれそうなことと答え方", "その場で約束せず持ち帰ること"],
     singleLine: [],
     fill: COMPOSE_FILLS.denwa,
+  },
+  {
+    screen: "hiyari",
+    path: "/ai/hiyari",
+    card: "報告の下書きの生成",
+    generate: "報告の下書きを生成",
+    fields: ["概要", "経緯", "考えられる原因：環境", "考えられる原因：人の動き", "考えられる原因：手順", "再発を防ぐ手立て", "報告の前に確かめること"],
+    singleLine: [],
+    fill: COMPOSE_FILLS.hiyari,
   },
 ]);
 

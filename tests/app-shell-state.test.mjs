@@ -379,7 +379,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["geki", "/ai/geki"],
       ["otayori", "/ai/otayori"],
       ["denwa", "/ai/denwa"],
-      ["hiyari", null],
+      ["hiyari", "/ai/hiyari"],
       ["asobi", null],
       ["hattatsu", null],
       ["ehon", null],
