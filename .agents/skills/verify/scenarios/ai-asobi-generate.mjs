@@ -10,7 +10,7 @@ const PLAYS = ["定番の遊び", "ひと工夫した遊び", "準備なしで�
 const CARES = "安全の注意";
 const LABELS = [...PLAYS, CARES];
 const [CLASSIC, , INSTANT] = PLAYS;
-const GENERATED = "名前：新聞紙やぶり";
+const GENERATED = "となりと手が当たらない間をあけて立ちます。";
 const EDITED = "名前：新聞紙やぶり\n遊び方：\n1. 新聞紙を1人に1枚ずつ配ります。\n2. 「せーの」の声で、上から下へやぶります。\n準備：新聞紙を人数分。";
 const CONDITIONS = {
   age: "3歳児",
@@ -40,7 +40,7 @@ export default async function aiAsobiGenerate(drive) {
       const play = await draftField(label).inputValue();
       expect(PLAY_SHAPE.test(play), `「${label}」は名前・遊び方・準備を持つはず: ${play}`);
     }
-    expect((await draftField(CLASSIC).inputValue()).startsWith(GENERATED), "下書きに合成の遊びが出るはず");
+    expect((await draftField(CLASSIC).inputValue()).includes(GENERATED), "下書きに合成の遊びが出るはず");
     expect((await draftField(INSTANT).inputValue()).endsWith("\n準備：なし"), `「${INSTANT}」の準備は「なし」のはず`);
     const cares = await draftField(CARES).inputValue();
     expect(CARE_SHAPE.test(cares), `「${CARES}」は誤飲・転倒・ぶつかりに分かれるはず: ${cares}`);

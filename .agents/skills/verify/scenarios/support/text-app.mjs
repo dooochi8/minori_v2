@@ -116,7 +116,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
         await page.getByRole("button", { name: button, exact: true }).click();
         await page.getByText(`${copied}しました。`, { exact: true }).waitFor();
       });
-      expect(copiedShare === text, `共有からも、下書きのコピーと同じ文がコピーされるはず: ${copiedShare}`);
+      expect(copiedShare === text, `共有からの「${button}」は、${leavesOut === null ? "全部の項目が" : `${leavesOut}を入れずに`}下書きのコピーと同じ文になるはず: ${copiedShare}`);
       await step(`shared-artifact › ボタン「${button}」→ ${leavesOut === null ? "全部の項目を" : `${leavesOut}を入れずに`}コピー`, { screen: "shared-artifact" });
     },
 
