@@ -667,8 +667,8 @@
 | 2026-12-31 | HIRANO-917 | check-order-differs-from-screen | 劇とお便りの検査の順が画面の並びと違い、劇は空の欄、お便りは長すぎる任意の欄を、下のものから先に伝えた。`tests/compose-check-focus.test.mjs` が、必須の欄と上限のある欄を全部誤った値にして、伝える順が画面の並びと同じことを見る | ルール化 HIRANO-917 |
 | 2026-12-31 | HIRANO-917 | untyped-test-input | 編集の知らせに欄の名前を必須にしたのに、`.mjs` の試験6ファイルの9か所が名前のない形を送り続け、1件が落ちた（thermos の2本と Opus のレビュー、CI）。型検査は試験に届かない。9か所すべてに実在する欄の名前を渡した | 一回限り |
 | 2026-12-31 | HIRANO-917 | duplicated-ast-helpers | 編集の処理を4画面に同じ形で書いた（Opus のレビュー、CI の `tests/duplicate-helpers.test.mjs`）。`composeInputEditor` にまとめ、ぬりえとメールの手書きの段の移り変わりも共通の `reduceTextInputCheck` に寄せた | ルール化 HIRANO-729 |
-| 2026-12-31 | HIRANO-917 | unlinked-key-and-value | 劇の編集の処理が、欄の名前と変える値を別々に受け取り、食い違っても型が通った（thermos の保守性のレビュー）。下書きのキーを欄の名前にそろえ、1つの名前で両方を決める | 一回限り |
-| 2026-12-31 | HIRANO-917 | same-list-collected-twice | シナリオに足した欄の一覧の取得が、前からある必須の欄の一覧と重なった（thermos の保守性のレビュー）。欄の選び方を1か所にした | 文章のみ: 同じ一覧を集めているかは選択子の意味で決まり、静的に照合できない |
+| 2026-12-31 | HIRANO-917 | unconstrained-option-type | 劇の編集の処理が、欄の名前と変える値を別々に受け取り、食い違っても型が通った（thermos の保守性のレビュー）。劇は下書きのキーを欄の名前にそろえ、1つの名前で両方を決める。ほかの画面は今も別々に渡すので、取り違えて別の欄の誤りが消えたり残ったりする形を `tests/compose-check-focus.test.mjs` が止める | ルール化 HIRANO-917 |
+| 2026-12-31 | HIRANO-917 | same-list-collected-twice | シナリオに足した欄の一覧の取得が、前からある必須の欄の一覧と重なった（thermos の保守性のレビュー）。欄の選び方を1か所にした | 文章のみ: 同じ一覧を集めているかは選択子の意味で決まり、静的に照合できない。verify スキルの runtime.md に書いた |
 
 ## 集計できていない範囲
 

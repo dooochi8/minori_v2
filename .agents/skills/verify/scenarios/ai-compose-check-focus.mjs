@@ -245,6 +245,7 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
     const order = await errorOrder(page, target);
     check(order.told.join() === order.expected.join(), `${target.screen}: 必須の欄が全部空のとき、${order.expected.join(" → ")} の順に伝えるはず（今は ${order.told.join(" → ")}）`);
+    await FILLS[target.screen](page);
     await pressButton(page, "確認へ進む");
     const privacyCard = page.locator(`section[aria-labelledby="${target.screen}-privacy-title"]`);
     await privacyCard.waitFor();
