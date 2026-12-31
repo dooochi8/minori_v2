@@ -15,7 +15,8 @@ const filled = { ...blankTextInputs(inputs), ...near };
 
 test("ヒヤリハット報告の画面：子どもと職員の名前を書かないように、急ぐときは園の対応を先にするように案内し、原因はAIの見立てだと伝える", () => {
   const { lede, notice } = HiyariRoute().props;
-  assert.match(lede, /急ぐときは、報告より先に、119番や保護者への連絡など園の決まりの対応をしてください。/u);
+  assert.match(lede, /急ぐときは、先に119番など園の決まりの対応をしてください。/u);
+  assert.match(notice.details, /急ぐときとは、頭を打った、.*子どもが見つからない、置き去りになったなどのときです。119番や保護者への連絡など/u);
   assert.match(notice.details, /「報告の前に確かめること」は、「コピー」には入らず、園内共有には入ります。/u);
   assert.match(inputs.situation.hint, /子どもや職員の名前は書かず/u);
   assert.match(inputs.situation.hint, /病気や家庭のことは、出来事に関係があるときだけ/u);
