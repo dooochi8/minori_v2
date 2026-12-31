@@ -108,15 +108,17 @@ function pendingTitle(statuses: readonly HomeAppStatus[], garden: GardenSummary 
   return statuses.every((status) => status.readiness !== "generatable") ? "AI Appの生成は準備中です" : "生成の準備中のAppがあります";
 }
 
-type CostSituation = Readonly<{ kind: CostLineReached }> | Readonly<{ kind: "cost_stopped" | "stop_line_below_one_image"; names: string }>;
+type CostSituation = Readonly<{ canOpenUsage: boolean }>
+  & (Readonly<{ kind: CostLineReached }> | Readonly<{ kind: "cost_stopped" | "stop_line_below_one_image"; names: string }>);
 
 function costSituationOf(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): CostSituation | null {
   if (garden === undefined) return null;
   const { reached, stopLineBelowOneImage } = garden.aiCost;
   const kind = stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
   const names = namesWith(statuses, kind);
-  if (names !== null) return { kind, names };
-  return reached === null ? null : { kind: reached };
+  const canOpenUsage = managesGarden(garden);
+  if (names !== null) return { kind, names, canOpenUsage };
+  return reached === null ? null : { kind: reached, canOpenUsage };
 }
 
 const COST_SITUATION_TITLES = {
@@ -155,10 +157,9 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
     comingSoon ? "準備中のAppは、まだ開けません。" : null,
   ].filter((sentence) => sentence !== null);
   if (sentences.length === 0) return null;
-  const canCheckCost = cost !== null && garden !== undefined && managesGarden(garden);
   const links = [
     ...(isOwner && (keyBlocked !== null || failing.length > 0) ? [{ label: AI_KEY_SETTINGS_LINK, path: AI_KEY_SETTINGS_PATH }] : []),
-    ...(canCheckCost ? [{ label: COST_LINES_LINK, path: COST_LINES_PATH }] : []),
+    ...(cost?.canOpenUsage === true ? [{ label: COST_LINES_LINK, path: COST_LINES_PATH }] : []),
   ];
   return {
     kind: links.length > 0 ? "garden_attention" : "generation_pending",
