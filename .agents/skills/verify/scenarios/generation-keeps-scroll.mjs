@@ -4,17 +4,17 @@ import { AI_RUN_STATUS, holdAcceptance, holdRequests } from "./support/held-acce
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["mail", "nurie", "youroku", "seisaku", "kotoba", "geki"];
+export const screens = ["mail", "nurie", "youroku", "seisaku", "kotoba", "otayori", "geki"];
 
-const TEXT_LABEL = "下書きを作っています";
 const DRAFT_OPENING = /\/api\/v1\/artifacts\/[^/]+\/drafts$/u;
-const DRAFT_SAVED = "下書きを保存しました。";
-const MAIL = { screen: "mail", inputHeading: "返信の材料を入力", button: "返信文面を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
+const TEXT_RESULT = { label: "下書きを作っています", resultText: "下書きを保存しました。", opensDraft: true };
+const MAIL = { screen: "mail", inputHeading: "返信の材料を入力", button: "返信文面を生成", ...TEXT_RESULT, discards: false };
 const NURIE = { screen: "nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: "画像を作っています", resultText: "PNGをダウンロード", opensDraft: false, discards: true };
-const YOUROKU = { screen: "youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
-const SEISAKU = { screen: "seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
-const KOTOBA = { screen: "kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
-const GEKI = { screen: "geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: true };
+const YOUROKU = { screen: "youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", ...TEXT_RESULT, discards: false };
+const SEISAKU = { screen: "seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", ...TEXT_RESULT, discards: false };
+const KOTOBA = { screen: "kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成", ...TEXT_RESULT, discards: false };
+const OTAYORI = { screen: "otayori", inputHeading: "お便りの材料を入力", button: "お便りを生成", ...TEXT_RESULT, discards: false };
+const GEKI = { screen: "geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", ...TEXT_RESULT, discards: true };
 
 const NO_INSETS = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const PHONE = { name: "幅 390", width: 390, height: 844, insets: NO_INSETS };
@@ -26,6 +26,7 @@ const CASES = Object.freeze([
   { viewport: PHONE, target: NURIE, moves: false },
   { viewport: PHONE, target: SEISAKU, moves: true, regenerate: { button: "製作レシピを再生成", moves: true } },
   { viewport: PHONE, target: KOTOBA, moves: true, regenerate: { button: "言い方を再生成", moves: true } },
+  { viewport: PHONE, target: OTAYORI, moves: true, regenerate: { button: "お便りを再生成", moves: true } },
   { viewport: PHONE, target: GEKI, moves: false, regenerate: { button: "劇脚本を再生成", moves: true } },
   { viewport: DESKTOP, target: MAIL, moves: true },
   { viewport: DESKTOP, target: NURIE, moves: true },

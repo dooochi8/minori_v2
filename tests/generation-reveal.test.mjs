@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
-const { APPS, GEKI, YOUROKU, button, byId, open, press, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, GEKI, YOUROKU, button, byId, editor, open, press, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { default: Mail } = await import("../apps/client/dist/types/app/routes/mail.js");
 const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nurie.js");
 const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
@@ -83,15 +83,14 @@ for (const { ending, answer } of [
   { ending: "開けたら", answer: () => undefined },
   { ending: "開けなかったら", answer: () => json({ error: { code: "INTERNAL" } }, 500) },
 ]) {
-  test(`下書きを開いている間だけ画面の位置を保つ印を付け、${ending}外す`, async () => {
+  test(`下書きを開いている間だけ data-loading を付け、${ending}外す`, async () => {
     const opening = Promise.withResolvers();
     const prepare = (server) => { server.intercept = ({ method, path }) => method === "POST" && path.endsWith("/drafts") ? opening.promise : undefined; };
-    const editor = ({ container }) => [...container.querySelectorAll("section")].find((section) => section.getAttribute("class") === "text-draft-editor");
-    const view = await open(APPS["製作レシピ"], { search: `?runId=run-9&organizationId=${GARDEN}`, prepare, ready: (container) => editor({ container }) !== undefined });
+    const view = await open(APPS["製作レシピ"], { search: `?runId=run-9&organizationId=${GARDEN}`, prepare, ready: (container) => editor(container) !== undefined });
     try {
-      assert.equal(editor(view).hasAttribute("data-loading"), true);
+      assert.equal(editor(view.container).hasAttribute("data-loading"), true);
       opening.resolve(answer());
-      await reach(view, () => !editor(view).hasAttribute("data-loading"));
+      await reach(view, () => !editor(view.container).hasAttribute("data-loading"));
     } finally {
       view.unmount();
     }
