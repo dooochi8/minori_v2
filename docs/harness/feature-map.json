@@ -1134,6 +1134,84 @@
       }
     },
     {
+      "id": "denwa",
+      "path": "/ai/denwa",
+      "availability": "always",
+      "module": "apps/client/app/routes/denwa.tsx",
+      "title": "保護者電話対応 | minori",
+      "description": "保護者への電話の内容入力と台本の下書き編集",
+      "features": [
+        "denwa"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/denwa-compose/definition.ts"
+      ],
+      "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-result-disclaimer.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-copy-status.tsx",
+        "apps/client/app/compose-field.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
+        "apps/client/app/copy-label.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
+        "apps/client/app/generation-done-mark.tsx",
+        "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
+        "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
+        "apps/client/app/nav-icon.tsx",
+        "apps/client/app/passing-status.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-form.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
+        "apps/client/app/text-generation/request-rejection.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "電話の台本の生成",
+          "電話の台本を編集",
+          "電話の内容を入力"
+        ],
+        "buttons": [
+          "電話の台本を再生成",
+          "電話の台本を生成"
+        ],
+        "labels": [
+          "伝える事実",
+          "電話の用件",
+          "避けたいこと",
+          "保護者の様子"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "id": "image-prep",
       "path": "/image-prep",
       "availability": "always",
@@ -1626,6 +1704,7 @@
     {
       "module": "apps/client/app/account-deletion/components.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -1668,6 +1747,7 @@
     {
       "module": "apps/client/app/ai-keys/copy.ts",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -1704,6 +1784,7 @@
     {
       "module": "apps/client/app/ai-result-disclaimer.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -1772,6 +1853,7 @@
     {
       "module": "apps/client/app/app-shell.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -1821,6 +1903,7 @@
     {
       "module": "apps/client/app/app-update/update-required-gate.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -1874,6 +1957,7 @@
     {
       "module": "apps/client/app/back-link.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "image-prep",
@@ -1901,6 +1985,7 @@
     {
       "module": "apps/client/app/brand-mark.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -1943,6 +2028,7 @@
     {
       "module": "apps/client/app/check-mark.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -1970,6 +2056,7 @@
     {
       "module": "apps/client/app/compose-copy-status.tsx",
       "usedBy": [
+        "denwa",
         "kotoba",
         "mail",
         "otayori",
@@ -1987,6 +2074,7 @@
     {
       "module": "apps/client/app/compose-field.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2007,6 +2095,7 @@
     {
       "module": "apps/client/app/compose-heading.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2027,6 +2116,7 @@
     {
       "module": "apps/client/app/compose-leave-guard.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2051,6 +2141,7 @@
     {
       "module": "apps/client/app/compose-privacy-check.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2076,6 +2167,7 @@
     {
       "module": "apps/client/app/consent/components.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -2117,6 +2209,7 @@
     {
       "module": "apps/client/app/consent/external-ai.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2144,6 +2237,7 @@
     {
       "module": "apps/client/app/copy-label.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "kotoba",
         "mail",
@@ -2226,6 +2320,7 @@
     {
       "module": "apps/client/app/garden-selector.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "home",
         "illust",
@@ -2260,6 +2355,7 @@
     {
       "module": "apps/client/app/generation-block/block-notice.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2280,6 +2376,7 @@
     {
       "module": "apps/client/app/generation-block/copy.ts",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2300,6 +2397,7 @@
     {
       "module": "apps/client/app/generation-block/garden-block.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2320,6 +2418,7 @@
     {
       "module": "apps/client/app/generation-done-mark.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2340,6 +2439,7 @@
     {
       "module": "apps/client/app/generation-progress.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2452,6 +2552,7 @@
     {
       "module": "apps/client/app/jelly-arrival.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2477,6 +2578,7 @@
     {
       "module": "apps/client/app/jelly-done-mark.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2503,6 +2605,7 @@
     {
       "module": "apps/client/app/jelly-label.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2524,6 +2627,7 @@
     {
       "module": "apps/client/app/jelly-waiting.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -2544,6 +2648,7 @@
     {
       "module": "apps/client/app/line-icon.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -2576,6 +2681,7 @@
     {
       "module": "apps/client/app/maintenance/maintenance-screen.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -2616,6 +2722,7 @@
     {
       "module": "apps/client/app/nav-icon.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -2648,6 +2755,7 @@
     {
       "module": "apps/client/app/passing-status.tsx",
       "usedBy": [
+        "denwa",
         "illust",
         "kotoba",
         "mail",
@@ -2673,6 +2781,7 @@
     {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
+        "denwa",
         "garden-application",
         "geki",
         "home",
@@ -2728,6 +2837,7 @@
     {
       "module": "apps/client/app/screen-transition.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "home",
         "illust",
@@ -2782,6 +2892,7 @@
     {
       "module": "apps/client/app/shared-form/persistent-editor.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "kotoba",
         "mail",
@@ -2833,6 +2944,7 @@
     {
       "module": "apps/client/app/text-generation/compose-cards.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "kotoba",
         "otayori",
@@ -2861,6 +2973,7 @@
     {
       "module": "apps/client/app/text-generation/compose-form.tsx",
       "usedBy": [
+        "denwa",
         "kotoba",
         "otayori",
         "seisaku"
@@ -2878,6 +2991,7 @@
     {
       "module": "apps/client/app/text-generation/compose-page.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "kotoba",
         "otayori",
@@ -2897,6 +3011,7 @@
     {
       "module": "apps/client/app/text-generation/copy.ts",
       "usedBy": [
+        "denwa",
         "geki",
         "kotoba",
         "mail",
@@ -2919,6 +3034,7 @@
     {
       "module": "apps/client/app/text-generation/request-rejection-notice.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "kotoba",
         "mail",
@@ -2937,6 +3053,7 @@
     {
       "module": "apps/client/app/text-generation/request-rejection.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "kotoba",
         "mail",
@@ -2955,6 +3072,7 @@
     {
       "module": "apps/client/app/text-result/components.tsx",
       "usedBy": [
+        "denwa",
         "geki",
         "illust",
         "kotoba",
@@ -3075,7 +3193,7 @@
       "route": "/ai/denwa",
       "uiType": "form",
       "runnable": false,
-      "screen": null
+      "screen": "denwa"
     },
     {
       "featureId": "hiyari",
@@ -3132,6 +3250,7 @@
         "geki",
         "kotoba",
         "otayori",
+        "denwa",
         "shared-form",
         "image-prep"
       ]
@@ -3221,7 +3340,6 @@
   ],
   "findings": [
     "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない",
-    "Feature Manifest の denwa（/ai/denwa）に対応する画面がない",
     "Feature Manifest の hiyari（/ai/hiyari）に対応する画面がない",
     "Feature Manifest の asobi（/ai/asobi）に対応する画面がない",
     "Feature Manifest の hattatsu（/ai/hattatsu）に対応する画面がない",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import {
   CURRENT_CONSENT_VERSIONS as consents,
+  DENWA_FIXTURES,
   GEKI_FIXTURES,
   ILLUST_FIXTURES,
   KOTOBA_FIXTURES,
@@ -16,6 +17,7 @@ import {
   kotobaInputToWire,
   mailInputToWire,
   otayoriInputToWire,
+  denwaInputToWire,
   nurieInputToWire,
   seisakuInputToWire,
   yourokuInputToWire,
@@ -42,6 +44,7 @@ export const TEXT_FEATURES = {
   geki: { input: gekiInputToWire(GEKI_FIXTURES[0].input), draft: GEKI_FIXTURES[0].draft },
   kotoba: { input: kotobaInputToWire(KOTOBA_FIXTURES[0].input), draft: KOTOBA_FIXTURES[0].draft },
   otayori: { input: otayoriInputToWire(OTAYORI_FIXTURES[0].input), draft: OTAYORI_FIXTURES[0].draft },
+  denwa: { input: denwaInputToWire(DENWA_FIXTURES[0].input), draft: DENWA_FIXTURES[0].draft },
 };
 
 export function featureConfig(overrides = {}) {

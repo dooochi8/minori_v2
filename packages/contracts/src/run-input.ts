@@ -1,3 +1,4 @@
+import type { DenwaInputWire } from "./denwa.js";
 import type { GekiInputWire } from "./geki.js";
 import type { IllustInputWire } from "./illust.js";
 import type { KotobaInputWire } from "./kotoba.js";
@@ -101,6 +102,15 @@ const TYPED_RUN_INPUT_LAYOUTS = {
     ],
     summary: ["message", "letter_type"],
   },
+  denwa: {
+    fields: [
+      { field: "purpose", label: "電話の用件" },
+      { field: "facts", label: "伝える事実" },
+      { field: "parent_state", label: "保護者の様子" },
+      { field: "avoid", label: "避けたいこと" },
+    ],
+    summary: ["purpose"],
+  },
 } satisfies {
   readonly mail: RunInputLayout<keyof MailInputWire>;
   readonly seisaku: RunInputLayout<keyof SeisakuInputWire>;
@@ -110,6 +120,7 @@ const TYPED_RUN_INPUT_LAYOUTS = {
   readonly geki: RunInputLayout<keyof GekiInputWire>;
   readonly kotoba: RunInputLayout<keyof KotobaInputWire>;
   readonly otayori: RunInputLayout<keyof OtayoriInputWire>;
+  readonly denwa: RunInputLayout<keyof DenwaInputWire>;
 };
 
 const RUN_INPUT_LAYOUTS: ReadonlyMap<string, RunInputLayout<string>> = new Map(Object.entries(TYPED_RUN_INPUT_LAYOUTS));

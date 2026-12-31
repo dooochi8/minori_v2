@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createRequire, register } from "node:module";
 import test from "node:test";
 
+import { TEXT_FEATURE_IDS } from "../packages/contracts/dist/index.js";
+
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { ComposeLeaveDialog } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
@@ -11,6 +13,7 @@ const { textLeaveDialogCopy } = await import("../apps/client/dist/types/app/text
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
 const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-compose/definition.js");
 const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-compose/definition.js");
+const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
 const { yourokuLeaveDialogCopy } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
 const { mailLeaveDialogCopy } = await import("../apps/client/dist/types/app/mail-compose/navigation-guard.js");
 
@@ -70,6 +73,15 @@ const dialogs = [
     lockedNotice: "保存・復元などの操作が終わってから移動できます。",
   },
   {
+    name: "保護者電話対応",
+    copy: textLeaveDialogCopy(denwaCompose),
+    prefix: "denwa",
+    lead: EDITOR_LEAD,
+    discarded: "入力した電話の内容と未保存の編集",
+    after: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
+    lockedNotice: "保存・復元などの操作が終わってから移動できます。",
+  },
+  {
     name: "指導要録",
     copy: yourokuLeaveDialogCopy,
     prefix: "youroku",
@@ -79,6 +91,10 @@ const dialogs = [
     lockedNotice: "保存などの操作が終わるまで移動をお待ちください。",
   },
 ];
+
+test("すべての作成画面の離脱確認の文を、ここで確かめる", () => {
+  assert.deepEqual(dialogs.map(({ prefix }) => prefix).sort(), ["illust", "nurie", ...TEXT_FEATURE_IDS].sort());
+});
 
 const render = ({ copy, lockedNotice }, destination, locked) => renderToStaticMarkup(createElement(ComposeLeaveDialog, {
   ...copy, ...(lockedNotice === null ? {} : { locked }), destination, onStay: () => undefined, onLeave: () => undefined,

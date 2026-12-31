@@ -1,4 +1,4 @@
-import { hasExactKeys, isRecord } from "./record.js";
+import { hasExactKeys, isOneOf, isRecord } from "./record.js";
 import { parseTextDraftJson } from "./text-json.js";
 
 export function boundedText(value: unknown, maxLength: number): string | null {
@@ -7,6 +7,23 @@ export function boundedText(value: unknown, maxLength: number): string | null {
 
 export function requiredText(value: unknown, maxLength: number): string | null {
   return boundedText(value, maxLength) || null;
+}
+
+export interface RejectedField<Field extends string> {
+  readonly kind: "rejected";
+  readonly field: Field;
+}
+
+export function rejected<Field extends string>(field: Field): RejectedField<Field> {
+  return { kind: "rejected", field };
+}
+
+export type TextInputParse<Value, Field extends string> =
+  | { readonly kind: "accepted"; readonly value: Value }
+  | RejectedField<Field>;
+
+export function isOptionalChoice<Choice extends string>(choices: readonly Choice[], value: unknown): value is Choice | "" | undefined {
+  return value === undefined || value === "" || isOneOf(choices, value);
 }
 
 export type TextFieldsOutputParse<Field extends string> =

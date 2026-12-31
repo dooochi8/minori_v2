@@ -1,3 +1,4 @@
+import { DENWA_OUTPUT_FIELDS, type DenwaDraft } from "./denwa.js";
 import { parseGekiOutput, type GekiDraft } from "./geki.js";
 import { KOTOBA_OUTPUT_FIELDS, type KotobaDraft } from "./kotoba.js";
 import type { MailReplyDraft } from "./mail-reply.js";
@@ -8,11 +9,11 @@ import type { YourokuDraft } from "./youroku.js";
 
 export { TEXT_CONTENT_MAX_BYTES, parseTextDraftJson } from "./text-json.js";
 
-export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku", "kotoba", "otayori"] as const;
+export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa"] as const;
 export type TextFieldFeatureId = (typeof TEXT_FIELD_FEATURE_IDS)[number];
 export const TEXT_FEATURE_IDS = [...TEXT_FIELD_FEATURE_IDS, "geki"] as const;
 export type TextFeatureId = (typeof TEXT_FEATURE_IDS)[number];
-export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; geki: GekiDraft }
+export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; denwa: DenwaDraft; geki: GekiDraft }
 export type TextDraft = TextDraftByFeature[TextFeatureId];
 export const TEXT_HTTP_MAX_BYTES = 512 * 1024;
 export const DRAFT_VERSIONS_MAX_BYTES = TEXT_HTTP_MAX_BYTES * 20;
@@ -22,6 +23,7 @@ export const TEXT_FIELDS = {
   youroku: ["draft", "cautions", "revision_candidates"],
   kotoba: KOTOBA_OUTPUT_FIELDS,
   otayori: OTAYORI_OUTPUT_FIELDS,
+  denwa: DENWA_OUTPUT_FIELDS,
 } as const;
 type FeatureFieldLists = { readonly [F in TextFieldFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] };
 type FieldLabels<F extends TextFieldFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
@@ -47,6 +49,7 @@ export const TEXT_FIELD_LABELS: { readonly [F in TextFieldFeatureId]: FieldLabel
     points: "声をかけるときのポイント",
   },
   otayori: { title: "題名", body: "本文", event_details: "日時・場所・持ち物のまとめ", checks: "出す前に確かめること" },
+  denwa: { opening: "最初のひとこと", script: "話す順の台本", answers: "聞かれそうなことと答え方", follow_ups: "その場で約束せず持ち帰ること" },
 };
 
 export const TEXT_SINGLE_LINE_INPUT_FIELDS: FeatureFieldLists = {
@@ -55,6 +58,7 @@ export const TEXT_SINGLE_LINE_INPUT_FIELDS: FeatureFieldLists = {
   youroku: [],
   kotoba: [],
   otayori: ["title"],
+  denwa: [],
 };
 
 export const TEXT_BLANK_FIELDS: FeatureFieldLists = {
@@ -63,6 +67,7 @@ export const TEXT_BLANK_FIELDS: FeatureFieldLists = {
   youroku: [],
   kotoba: [],
   otayori: OTAYORI_BLANK_FIELDS,
+  denwa: [],
 };
 
 export const TEXT_STAFF_ONLY_FIELDS: FeatureFieldLists = {
@@ -71,6 +76,7 @@ export const TEXT_STAFF_ONLY_FIELDS: FeatureFieldLists = {
   youroku: [],
   kotoba: [],
   otayori: ["checks"],
+  denwa: [],
 };
 
 export function isTextFeatureId(value: unknown): value is TextFeatureId {
@@ -113,6 +119,7 @@ const TEXT_DRAFT_DECODERS: TextDraftDecoders = {
   youroku: (text) => decodeTextFieldDraft("youroku", text),
   kotoba: (text) => decodeTextFieldDraft("kotoba", text),
   otayori: (text) => decodeTextFieldDraft("otayori", text),
+  denwa: (text) => decodeTextFieldDraft("denwa", text),
   geki: decodeGekiDraft,
 };
 export function decodeTextDraft<F extends TextFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {

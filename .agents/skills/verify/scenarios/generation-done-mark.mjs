@@ -3,7 +3,7 @@ import { expectJellyArrival } from "./support/jelly.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["mail", "geki", "seisaku", "youroku", "nurie", "illust", "kotoba", "otayori"];
+export const screens = ["mail", "geki", "seisaku", "youroku", "nurie", "illust", "kotoba", "otayori", "denwa"];
 
 const MAIL_FILL = async (page) => {
   await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
@@ -19,6 +19,7 @@ const SCREENS = [
   { screen: "illust", path: "/ai/illust", inputHeading: "イラストの題材を入力", button: "イラストを生成", heading: ".image-generation-heading", reducedMotion: "reduce" },
   { screen: "kotoba", path: "/ai/kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成", heading: "#kotoba-result-title", reducedMotion: "no-preference" },
   { screen: "otayori", path: "/ai/otayori", inputHeading: "お便りの材料を入力", button: "お便りを生成", heading: "#otayori-result-title", reducedMotion: "no-preference" },
+  { screen: "denwa", path: "/ai/denwa", inputHeading: "電話の内容を入力", button: "電話の台本を生成", heading: "#denwa-result-title", reducedMotion: "no-preference" },
 ];
 
 const RUN_DETAIL = /\/api\/v1\/ai-runs\/[^/]+$/u;
