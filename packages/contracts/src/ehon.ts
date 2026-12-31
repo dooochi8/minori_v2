@@ -1,3 +1,4 @@
+import { comparableText, titleConfirmedByPage, withoutTitleRemark } from "./ehon-page-title.js";
 import { promptDataSection } from "./prompt-data.js";
 import { hasExactKeys, isRecord } from "./record.js";
 import { boundedText, rejected, requiredText, type TextInputParse } from "./text-fields.js";
@@ -191,68 +192,7 @@ export function ehonNote(bookCount: number): string {
     : `条件に合い、書名をウェブのページで確かめた本は${bookCount}冊でした。${EHON_BOOKS_MAX}冊には届いていません。言葉や年齢を変えて探すと、ほかの本が見つかることがあります。`;
 }
 
-const PAGE_TITLE_SEPARATOR = /([|/:~〜\-‐–—―()[\]{}<>「」『』【】〔〕〈〉《》])|\s+/u;
-const LIST_PAGE_WORD = /一覧|まとめ|おすすめ|ランキング|検索結果|[\d一二三四五六七八九十百]+(?:選|冊)|^の?シリーズ/u;
-const BOOK_KIND_WORD = /^(?:絵本|えほん|作|絵|文|著|訳|編|さく|ぶん|やく|新装版|新版|改訂版|改訂新版|大型絵本|大型本|ボードブック)+$/u;
-const BOOK_PLACE_WORD = /(?:書店|書房|出版|出版社|図書館|文庫)$/u;
-const CREDIT_SUFFIX = /(?:作|絵|文|著|訳|編|さく|ぶん|やく)+$/u;
-const TITLE_REMARK = /\s*(?:\([^()]*\)|\[[^[\]]*\]|【[^【】]*】|〈[^〈〉]*〉|《[^《》]*》|<[^<>]*>)\s*$/u;
-const SUBTITLE = /\s*[:~〜].*$/u;
 const LINK_TEXT = /https?:\/\/|www\./iu;
-
-interface PageTitleWord {
-  readonly text: string;
-  readonly opensPart: boolean;
-}
-
-function comparableText(text: string): string {
-  return text.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}\p{Z}\s]/gu, "")
-    .replace(/[ァ-ヶ]/gu, (katakana) => String.fromCodePoint((katakana.codePointAt(0) ?? 0) - 0x60));
-}
-
-function pageTitleWords(title: string): readonly PageTitleWord[] {
-  const words: PageTitleWord[] = [];
-  let opensPart = true;
-  for (const piece of title.normalize("NFKC").split(PAGE_TITLE_SEPARATOR)) {
-    if (piece === undefined) continue;
-    if (PAGE_TITLE_SEPARATOR.test(piece)) opensPart = true;
-    else if (comparableText(piece) !== "") {
-      words.push({ text: piece, opensPart });
-      opensPart = false;
-    }
-  }
-  return words;
-}
-
-function describesBook(word: string, { author, publisher }: EhonBook): boolean {
-  if (BOOK_KIND_WORD.test(word) || BOOK_PLACE_WORD.test(word)) return true;
-  const name = comparableText(word.replace(CREDIT_SUFFIX, ""));
-  return [author, publisher].some((credit) => comparableText(credit).includes(name));
-}
-
-function pageIsAbout(title: string, book: EhonBook, words: readonly PageTitleWord[]): boolean {
-  const wanted = comparableText(title);
-  if (wanted === "" || BOOK_KIND_WORD.test(title) || wanted === comparableText(book.publisher)) return false;
-  return words.some((_first, start) => words.some((_last, last) => {
-    if (last < start || comparableText(words.slice(start, last + 1).map(({ text }) => text).join("")) !== wanted) return false;
-    const opening = words.slice(0, start + 1).map(({ opensPart }) => opensPart).lastIndexOf(true);
-    const closing = words.findIndex(({ opensPart }, index) => index > last && opensPart);
-    const samePart = [...words.slice(opening, start), ...words.slice(last + 1, closing === -1 ? words.length : closing)];
-    const others = [...words.slice(0, start), ...words.slice(last + 1)];
-    return samePart.every(({ text }) => describesBook(text, book)) && !others.some(({ text }) => LIST_PAGE_WORD.test(text));
-  }));
-}
-
-function titleSpellings(title: string): readonly string[] {
-  const written = title.normalize("NFKC");
-  return [title, written.replace(TITLE_REMARK, ""), written.replace(SUBTITLE, "")];
-}
-
-function confirmedTitle(book: EhonBook, page: WebSource): string | null {
-  if (page.title === page.url) return null;
-  const words = pageTitleWords(page.title);
-  return titleSpellings(book.title).find((title) => pageIsAbout(title, book, words)) ?? null;
-}
 
 function isPresentable(book: EhonBook): boolean {
   return EHON_BOOK_TEXT_FIELDS.every((field) => {
@@ -267,9 +207,9 @@ export function confirmEhonBooks({ books }: EhonDraft, sourceOf: (cited: string)
   const usedTitles = new Set<string>();
   const confirmed = books.flatMap((book) => {
     const page = sourceOf(book.source_url);
-    const title = page === null || !isPresentable(book) ? null : confirmedTitle(book, page);
+    const title = page === null || page.title === page.url || !isPresentable(book) ? null : titleConfirmedByPage(book, page.title);
     if (page === null || title === null) return [];
-    const edition = comparableText(title.normalize("NFKC").replace(TITLE_REMARK, ""));
+    const edition = comparableText(withoutTitleRemark(title));
     if (usedPages.has(page.url) || usedTitles.has(edition)) return [];
     usedPages.add(page.url);
     usedTitles.add(edition);

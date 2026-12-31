@@ -49,6 +49,7 @@ test("確かめたページは、どこのページかを書いたリンクで�
     const [first] = linksIn(bookSections(view.container)[0]);
     assert.deepEqual([first.textContent, first.getAttribute("href"), first.getAttribute("target"), first.getAttribute("rel")],
       ["確かめたページ（publisher.example）", RAINY.books[0].source_url, "_blank", "noreferrer"]);
+    assert.ok(draftEditor(view.container).textContent.includes("書名のほかは、AIが書いたものです。「確かめたページ」を開いて確かめてください。"), "作者や出版社まで確かめたと読ませない");
     assert.ok(view.container.textContent.includes("書名をウェブのページで確かめた本は2冊でした。3冊には届いていません。"));
     const original = findAll(view.container, (node) => node.tagName === "DETAILS" && node.textContent.includes("AIが生成したままの結果"))[0];
     assert.equal(linksIn(original).length, 2, "AI の元の結果にも、同じリンクを出す");
@@ -86,6 +87,30 @@ test("本を直して外すと、残りの本に番号を振り直して保存�
   }
 });
 
+test("続けて外した本は、後に外したものから順に、元の並びへ戻せる", async () => {
+  const view = await openDraft({ books: THREE.books, note: "" });
+  const { container, server } = view;
+  const titles = () => bookSections(container).map((section) => field(section, "書名")).map(({ value, defaultValue }) => value ?? defaultValue);
+  const removedNotice = () => messages(container, "status").filter((text) => text.includes("外しました"));
+  const [first, , third] = THREE.books.map(({ title }) => title);
+  try {
+    await type(field(bookSections(container)[1], "書名"), "");
+    assert.equal(await savedTimes(container, server, 1), true);
+    await press(button(bookSections(container)[0], "この本を外す"));
+    await press(button(bookSections(container)[0], "この本を外す"));
+    assert.equal(await waitUntil(() => editorSaved(container) && lastSaved(server).books.length === 1), true);
+    assert.deepEqual([titles(), removedNotice()], [[third], ["書名のない本を外しました。"]]);
+    await press(button(container, "元に戻す"));
+    assert.deepEqual([titles(), removedNotice()], [["", third], [`「${first}」を外しました。`]]);
+    await press(button(container, "元に戻す"));
+    assert.deepEqual([titles(), removedNotice()], [[first, "", third], []]);
+    assert.equal(await waitUntil(() => editorSaved(container) && lastSaved(server).books.length === 3), true);
+    assert.deepEqual(lastSaved(server).books, [THREE.books[0], { ...THREE.books[1], title: "" }, THREE.books[2]]);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("欄を空にしても保存でき、長すぎる文は、打った内容を残して理由を伝え、短くするまで保存しない", async () => {
   const view = await openDraft({ books: THREE.books, note: "" });
   const { container, server } = view;
@@ -96,7 +121,7 @@ test("欄を空にしても保存でき、長すぎる文は、打った内容�
     assert.equal(lastSaved(server).books[0].reason, "");
     const tooLong = "あ".repeat(contracts.EHON_DRAFT_TEXT_MAX_LENGTH + 1);
     await type(reason, tooLong);
-    assert.deepEqual(messages(draftEditor(container), "alert"), ["1つの欄は4096文字までです。短くするまで保存しません。"]);
+    assert.deepEqual(messages(draftEditor(container), "alert"), ["1つの欄は4096文字までです。1冊目の選んだ理由を短くするまで保存しません。"]);
     assert.equal(field(bookSections(container)[0], "選んだ理由").value.length, tooLong.length, "打った内容を黙って消さない");
     assert.equal(sent(server, /^\/drafts\//u).length, 1);
     await type(reason, "短くした");
