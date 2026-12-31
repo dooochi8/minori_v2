@@ -644,6 +644,8 @@
 | 2026-12-31 | HIRANO-935 | guard-misses-equivalent-forms | 廃止した進め方の文を止める検査が決まった語を含む行しか見ず、67本のスキルが最初に読む runtime.md に同じ意味の1行が残っていても通った（thermos 2本と Opus のレビュー）。言い回しを足し、直す前の runtime.md で落ちることを確かめた | ルール化 HIRANO-935 |
 | 2026-12-31 | HIRANO-935 | procedure-contradicts-ledger | 依頼の共通手順に、直したミスは毎回検査にすると書き、初回は記録だけでよいとするこの台帳と、範囲外のルールは提案にとどめる mistake-to-rule に反した（thermos 2本と Opus のレビュー）。バグ修正の検査とレビュー指摘の扱いを分けた | 記録 |
 | 2026-12-31 | HIRANO-938 | inert-setting | Node の版を止める `engine-strict=true` を、pnpm 11 が読まない `.npmrc` に書いていて、Node 22 でも警告だけで `pnpm install` と `pnpm lint` が通った（poteto-mode の見直しの棚卸し）。設定を `pnpm-workspace.yaml` へ移し、合わない版で失敗することと `.npmrc` を置かないことの試験を足し、移す前に落ちることを確かめた | ルール化 HIRANO-938 |
+| 2026-12-31 | HIRANO-938 | docs-claims-unverified-behavior | Node の版が違えば `pnpm` のスクリプトは止まると書いたが、依存を入れたあとに `apps/*`・`packages/*` の中で直接動かすと止まらなかった（thermos 2本と Opus のレビュー、Node 22 の実物）。止まる場合と止まらない場合を書き分けた | ルール化待ち HIRANO-724 |
+| 2026-12-31 | HIRANO-938 | duplicated-ast-helpers | `.npmrc` を探す試験に、`scripts/repository-files.mjs` にある `git ls-files` の処理を書き直し、消したファイルも「ある」と数えた（thermos の保守性のレビュー）。`repositoryFiles` を使う形にした | 文章のみ: 重複の検査は tests/helpers だけを見て、試験のファイルの中は見ない |
 
 ## 集計できていない範囲
 

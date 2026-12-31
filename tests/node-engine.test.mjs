@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { repositoryFiles } from "../scripts/repository-files.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (relative) => readFile(path.join(root, relative), "utf8");
@@ -15,7 +16,7 @@ async function runScriptOnNode(t, version) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const { packageManager, engines } = JSON.parse(await read("package.json"));
   await writeFile(path.join(directory, "package.json"), JSON.stringify({ name: "node-engine", private: true, packageManager, engines, scripts: { probe: "echo script-ran" } }));
-  await writeFile(path.join(directory, "pnpm-workspace.yaml"), `${await read("pnpm-workspace.yaml")}\nnodeVersion: ${version}\n`);
+  await writeFile(path.join(directory, "pnpm-workspace.yaml"), `${await read("pnpm-workspace.yaml")}\nnodeVersion: ${version}\nverifyDepsBeforeRun: false\n`);
   const { status, stdout, stderr } = spawnSync("pnpm", ["run", "probe"], { cwd: directory, encoding: "utf8", timeout: 60_000 });
   return { status, output: stdout + stderr };
 }
@@ -35,8 +36,6 @@ test(".nvmrc の Node では、pnpm がスクリプトを動かす", async (t) =
   assert.match(output, /script-ran/u);
 });
 
-test(".npmrc を Git に入れない", () => {
-  const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", ".npmrc", "**/.npmrc"], { cwd: root, encoding: "utf8" });
-  const present = tracked.split("\n").filter((file) => file !== "");
-  assert.deepEqual(present, [], "pnpm 11 は .npmrc から認証とレジストリの設定だけを読み、engine-strict などは黙って無視する。設定は pnpm-workspace.yaml に書く。認証の値は Git に入れない。");
+test("リポジトリの中に .npmrc を置かない", () => {
+  assert.deepEqual(repositoryFiles(root, [".npmrc", "**/.npmrc"]), [], "pnpm 11 は .npmrc から認証・レジストリ・ネットワークの設定だけを読み、engine-strict などは黙って無視する。pnpm の設定は pnpm-workspace.yaml に、手元の認証は ~/.npmrc に書く。");
 });

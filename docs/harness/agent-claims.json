@@ -168,8 +168,8 @@
       "id": "branch-naming",
       "class": "restates",
       "removedText": "通常の開発は `codex/issue-123-short-slug` 形式のブランチまたは独立worktreeで行う。",
-      "source": "docs/development.md",
-      "sourceAnchor": "`codex/issue-123-short-slug` 形式のブランチを作る。"
+      "source": ".agents/skills/github-workflow/SKILL.md",
+      "sourceAnchor": "のブランチまたは独立worktreeから PR を作る。"
     },
     {
       "id": "no-parallel-shared-writes",
