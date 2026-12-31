@@ -90,12 +90,17 @@ export async function watchTransforms(page, { selector, ...windows }, act) {
   return record.frames;
 }
 
-export async function letTimePassAfter(page, elapsedMs, act) {
-  await act();
+export async function letTimePass(page, elapsedMs) {
   await page.waitForTimeout(elapsedMs);
 }
 
+export async function letTimePassAfter(page, elapsedMs, act) {
+  await act();
+  await letTimePass(page, elapsedMs);
+}
+
 function recordEveryFrame(recorder) {
+  if (recorder === null || recorder === undefined) return;
   window.driveFrameRecord = recorder.record;
   const sample = (now) => {
     if (!recorder.readUntilEnded(now)) requestAnimationFrame(sample);
@@ -103,8 +108,9 @@ function recordEveryFrame(recorder) {
   requestAnimationFrame(sample);
 }
 
-export async function recordFramesFromLoad(page, createRecorder) {
-  await page.addInitScript({ content: `(${recordEveryFrame})((${createRecorder})());` });
+export async function recordFramesFromLoad(page, createRecorder, input) {
+  const serialized = input === undefined ? "" : JSON.stringify(input);
+  await page.addInitScript({ content: `(${recordEveryFrame})((${createRecorder})(${serialized}));` });
 }
 
 export function frameRecord(page) {
@@ -113,4 +119,10 @@ export function frameRecord(page) {
 
 export function nextFrames(page) {
   return page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+}
+
+export function withTimeLimit(milliseconds, promise, message) {
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
