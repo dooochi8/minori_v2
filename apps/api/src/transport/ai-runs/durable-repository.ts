@@ -1,9 +1,9 @@
-import { isAiRunHistoryTitle, parseRunInputRecord, runInputSummary } from "@minori/contracts";
+import { isAiRunHistoryTitle, runInputSummary } from "@minori/contracts";
 
 import type { RunEvent } from "../../domain/ai/events.js";
 import { parseStoredRunOutcome } from "../../domain/ai/outcome.js";
 import type { AiRun } from "../../domain/ai/run.js";
-import { storedFeatureInput } from "../../domain/ai/stored-input.js";
+import { decodeStoredInput, ownLiveInputJson } from "../../domain/ai/stored-input.js";
 import type {
   AiRunDetail,
   AiRunHistoryItem,
@@ -189,14 +189,6 @@ function decodeEvent(row: StoredEventRow, runId: string): RunEvent {
     type: row.type as RunEvent["type"],
     status: row.status as AiRun["status"],
   };
-}
-
-function ownLiveInputJson(nowParameter: string): string {
-  return `SELECT input.input_json FROM ai_run_inputs AS input WHERE input.run_id = run.id AND input.organization_id = run.organization_id AND input.user_id = run.user_id AND ${liveConversationRow("input", nowParameter)}`;
-}
-
-function decodeStoredInput(inputJson: string | null): AiRunDetail["input"] {
-  return inputJson === null ? null : parseRunInputRecord(storedFeatureInput(inputJson));
 }
 
 function decodeDetail(row: StoredRunRow, inputResult: D1Result<unknown> | undefined): AiRunDetail {

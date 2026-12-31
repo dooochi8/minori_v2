@@ -2040,7 +2040,7 @@ paths:
     post:
       operationId: createSupportGrant
       summary: 期限付きサポート許可
-      description: 個人会話は本人のみ、共有／園設定は権限あるowner／admin。目的外利用・他人への再委譲不可。発行した同意はconsent_recordsに記録し、consent_idを返す。
+      description: AI結果（ai_run）は本人のみ、共有／園設定は権限あるowner／admin。目的外利用・他人への再委譲不可。発行した同意はconsent_recordsに記録し、consent_idを返す。
       responses:
         '201':
           description: 成功
@@ -2088,7 +2088,7 @@ paths:
                   type: string
                 resource_type:
                   enum:
-                  - conversation
+                  - ai_run
                   - shared_artifact
                   - organization_settings
                 resource_ids:

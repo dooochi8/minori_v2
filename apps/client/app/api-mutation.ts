@@ -2,12 +2,12 @@ import { CONSENT_REQUIRED_CODE, isPublicApiError } from "@minori/contracts";
 
 import { readBoundedJson } from "./bounded-json.js";
 
-export function jsonMutationInit(body: unknown): RequestInit {
+export function jsonMutationInit(body: unknown, idempotencyKey: string = crypto.randomUUID()): RequestInit {
   return {
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
-    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
     body: JSON.stringify(body),
   };
 }

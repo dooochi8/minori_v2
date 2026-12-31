@@ -4,7 +4,8 @@ import type { Core6FeatureId } from "./features.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import { jstDateAfterDays, jstDayEndEpochMs } from "./jst-date.js";
 import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { hasExactKeys, isOneOf, isRecord } from "./record.js";
+import { hasExactKeys, isBoundedList, isBoundedText, isOneOf, isRecord } from "./record.js";
+import { isSupportResourceType, type SupportResourceType } from "./support-resource.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const OPS_ORGANIZATIONS_MAX_ITEMS = 200;
@@ -145,6 +146,7 @@ export interface OpsOrganizationAuditLog extends OpsAuditLogBase {
   readonly feature_id: null;
   readonly reason: null;
   readonly quota_grant: null;
+  readonly support_grant_id: null;
   readonly result: string | null;
 }
 
@@ -152,11 +154,12 @@ export interface OpsOperatorAuditLog extends OpsAuditLogBase {
   readonly scope: "operator";
   readonly organization_id: null;
   readonly actor_user_id: string;
-  readonly target_type: "organization_application" | typeof OPS_FEATURE_AUDIT_TARGET | null;
+  readonly target_type: "organization_application" | typeof OPS_FEATURE_AUDIT_TARGET | SupportResourceType | null;
   readonly target_id: string | null;
   readonly feature_id: Core6FeatureId | null;
   readonly reason: string | null;
   readonly quota_grant: OpsAuditQuotaGrant | null;
+  readonly support_grant_id: string | null;
   readonly result: null;
 }
 
@@ -188,14 +191,6 @@ function isNullableCount(value: unknown): value is number | null {
 
 function isNullableIdentifier(value: unknown): value is string | null {
   return value === null || isApiIdentifier(value);
-}
-
-function isBoundedText(value: unknown, maxLength: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
-}
-
-function isBoundedList<T>(value: unknown, maxItems: number, isItem: (item: unknown) => item is T): value is readonly T[] {
-  return Array.isArray(value) && value.length <= maxItems && value.every(isItem);
 }
 
 export function isOpsPeriod(value: unknown): value is string {
@@ -235,7 +230,7 @@ export function isOpsOrganizationQuotaGrants(value: unknown): value is OpsOrgani
     isApiIdentifier(value.organization_id) && isQuotaGrantList(value.quota_grants);
 }
 
-function isOpsAiKeyStatuses(value: unknown): value is OpsAiKeyStatuses {
+export function isOpsAiKeyStatuses(value: unknown): value is OpsAiKeyStatuses {
   return isRecord(value) && hasExactKeys(value, AI_KEY_PROVIDERS) &&
     AI_KEY_PROVIDERS.every((provider) => isOneOf(MANAGED_AI_KEY_STATUSES, value[provider]));
 }
@@ -288,8 +283,9 @@ const QUOTA_GRANT_AUDIT_ACTIONS: ReadonlySet<unknown> = new Set([
 ]);
 
 function isOperatorAuditTarget(value: Record<string, unknown>): boolean {
+  if (isApiIdentifier(value.support_grant_id) !== isSupportResourceType(value.target_type)) return false;
   if (value.target_type !== OPS_FEATURE_AUDIT_TARGET) {
-    return (value.target_type === null || value.target_type === "organization_application") &&
+    return (value.target_type === null || value.target_type === "organization_application" || isSupportResourceType(value.target_type)) &&
       value.feature_id === null && value.reason === null && value.quota_grant === null;
   }
   const quotaGrantShape = QUOTA_GRANT_AUDIT_ACTIONS.has(value.action)
@@ -301,14 +297,16 @@ function isOperatorAuditTarget(value: Record<string, unknown>): boolean {
 export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "scope", "organization_id", "actor_user_id", "action", "target_type", "target_id", "feature_id", "reason",
-    "quota_grant", "result", "created_at",
+    "quota_grant", "support_grant_id", "result", "created_at",
   ])) return false;
   const scopeShape = value.scope === "organization"
-    ? isApiIdentifier(value.organization_id) && value.feature_id === null && value.reason === null && value.quota_grant === null
+    ? isApiIdentifier(value.organization_id) && value.feature_id === null && value.reason === null && value.quota_grant === null &&
+      value.support_grant_id === null
     : value.scope === "operator" && value.organization_id === null && isApiIdentifier(value.actor_user_id) &&
       isOperatorAuditTarget(value) && value.result === null;
   return scopeShape && isApiIdentifier(value.id) && isNullableIdentifier(value.actor_user_id) &&
-    isApiIdentifier(value.action) && isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&
+    isNullableIdentifier(value.support_grant_id) && isApiIdentifier(value.action) &&
+    isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&
     (value.target_type === null) === (value.target_id === null) &&
     isNullableIdentifier(value.result) && isUtcTimestamp(value.created_at);
 }

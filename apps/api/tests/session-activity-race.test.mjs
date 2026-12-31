@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { SUPPORT_VIEW_CONSENT_VERSION } from "@minori/contracts";
+
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { readAiAuthorizationSnapshot } from "../dist/domain/ai/authorization.js";
 import { createFileLifecycleService } from "../dist/domain/files/lifecycle.js";
@@ -11,13 +13,16 @@ import { recordSessionActivity } from "../dist/session-state.js";
 import { createTextDocumentsRouter } from "../dist/transport/content/router.js";
 import { createExportRouter } from "../dist/transport/export/router.js";
 import { createRetentionRouter } from "../dist/transport/retention/router.js";
+import { createSupportAccessRouter } from "../dist/transport/support-access/router.js";
 import { readBoundedBody } from "../dist/transport/request-body.js";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { beforeBatch } from "./helpers/failing-bindings.mjs";
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { ownershipLosses } from "./helpers/ownership-losses.mjs";
+import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 import { refusalOf } from "./helpers/refusal.mjs";
+import { termsConsentStatements } from "./helpers/terms-consent.mjs";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -55,6 +60,7 @@ function routerCall(createRouter, options) {
       getVerifiedSession: async () => ({ sessionId: `session-${owner}`, userId: owner }),
       isTrustedOrigin: () => true,
       readBody: (request) => readBoundedBody(request, 65_536),
+      readJson: (request) => request.json(),
       now: () => NOW,
       ...options,
     });
@@ -71,6 +77,7 @@ function routerCall(createRouter, options) {
 const callContent = routerCall(createTextDocumentsRouter);
 const callExport = routerCall(createExportRouter);
 const callRetention = routerCall(createRetentionRouter);
+const callSupportAccess = routerCall(createSupportAccessRouter);
 
 const outcomeOf = (operation) => operation.then(() => "done", (error) => error.code ?? String(error));
 const reasonOf = async (operation) => {
@@ -92,6 +99,13 @@ async function seedResult(database, { garden, owner }) {
 
 const fileActor = ({ garden, owner }) => ({ sessionId: `session-${owner}`, actorUserId: owner, organizationId: garden, nowEpochMs: NOW });
 const membershipActor = (scope) => ({ ...fileActor(scope), targetMembershipId: `${scope.garden}-${scope.colleague}`, operationId: `operation-${scope.owner}` });
+
+const requestSupportGrant = (scope, database) => callSupportAccess(scope, database, "/support-access-grants", { method: "POST", body: {
+  organization_id: scope.garden, resource_type: "organization_settings", resource_ids: [scope.garden], operator_id: scope.colleague,
+  reason: "相談", expires_at: iso(NOW + DAY), consent_version: SUPPORT_VIEW_CONSENT_VERSION,
+} });
+const seedSupportGrantParties = (database, { owner, colleague }) =>
+  database.batch([grantOperatorStatement(database, colleague, NOW), ...termsConsentStatements(database, owner, NOW)]);
 
 async function seedReadyFile(database, scope, { bucket }) {
   const { fileId } = await createFileStorageService({ database, bucket }).initialize({
@@ -193,6 +207,26 @@ const OPERATIONS = [
     run: (scope, database) => reasonOf(exitMembership(database, membershipActor(scope))),
     refusal: "stale_state",
     effects: countWhere("membership_events WHERE organization_id = ?1"),
+  },
+  {
+    name: "サポートの閲覧の許可",
+    lossNames: Object.keys(ownershipLosses("")),
+    seed: seedSupportGrantParties,
+    run: requestSupportGrant,
+    refusal: "409 AUTHORIZATION_CHANGED",
+    effects: countWhere("support_access_grants WHERE organization_id = ?1"),
+  },
+  {
+    name: "サポートの閲覧の許可の取消",
+    lossNames: LOGOUT_ONLY,
+    seed: async (database, scope) => {
+      await seedSupportGrantParties(database, scope);
+      assert.equal(await requestSupportGrant(scope, database), "done");
+      return database.prepare("SELECT id FROM support_access_grants WHERE organization_id = ?").bind(scope.garden).first();
+    },
+    run: (scope, database, { seeded }) => callSupportAccess(scope, database, `/support-access-grants/${seeded.id}`, { method: "DELETE" }),
+    refusal: "404 SUPPORT_GRANT_NOT_FOUND",
+    effects: countWhere("support_access_grants AS support_grant JOIN consent_records AS consent ON consent.id = support_grant.consent_id WHERE support_grant.organization_id = ?1 AND consent.withdrawn_at_ms IS NOT NULL"),
   },
 ];
 

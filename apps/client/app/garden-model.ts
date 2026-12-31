@@ -79,8 +79,12 @@ export function shellGardenNotice(state: GardenState): GardenNotice | null {
 
 const MANAGER_ROLES: readonly GardenRole[] = ["owner", "admin"];
 
+export function managesGarden(garden: GardenSummary): boolean {
+  return MANAGER_ROLES.includes(garden.role);
+}
+
 export function canManageAnyGarden(state: GardenState): boolean {
-  return state.kind === "ready" && state.gardens.some((garden) => MANAGER_ROLES.includes(garden.role));
+  return state.kind === "ready" && state.gardens.some(managesGarden);
 }
 
 export function selectedGarden(state: GardenState): GardenSummary | undefined {
@@ -94,7 +98,7 @@ export function selectedOwnedGarden(state: GardenState): GardenSummary | undefin
 
 export function selectedManagedGarden(state: GardenState): GardenSummary | undefined {
   const selected = selectedGarden(state);
-  return selected !== undefined && MANAGER_ROLES.includes(selected.role) ? selected : undefined;
+  return selected !== undefined && managesGarden(selected) ? selected : undefined;
 }
 
 export type GardenFeatureStop = "suspended" | "ai_key_unavailable";

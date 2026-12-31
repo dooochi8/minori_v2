@@ -5,11 +5,12 @@ import { AiKeySettingsCard } from "../ai-keys/components";
 import { ConsentSettingsCard } from "../consent/components";
 import { ExternalAiConsentSettingsCard } from "../consent/external-ai";
 import { RetentionSettingsCard } from "../retention/components";
+import { SupportAccessSettingsCard } from "../support-access/panel";
 import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import { ThemeOptions } from "../theme-options";
 import { useGardens } from "../garden-hooks";
-import { canManageAnyGarden, selectedManagedGarden, selectedOwnedGarden } from "../garden-model";
+import { canManageAnyGarden, managesGarden, selectedGarden, selectedManagedGarden, selectedOwnedGarden } from "../garden-model";
 import { MANAGER_ROLES_LABEL, ROLE_LABELS } from "../role-labels";
 
 export function meta() {
@@ -31,6 +32,7 @@ export default function Settings() {
     return <SessionEntry {...session} />;
   }
   const gardenState = gardens.state;
+  const currentGarden = selectedGarden(gardenState);
   const ownedGarden = selectedOwnedGarden(gardenState);
   const managedGarden = selectedManagedGarden(gardenState);
 
@@ -98,6 +100,11 @@ export default function Settings() {
             <ScreenLink className="secondary-button settings-card__link" to="/support" transition="forward">サポートを開く</ScreenLink>
           </div>
         </section>
+
+        {currentGarden ? (
+          <SupportAccessSettingsCard key={`support-access:${currentGarden.id}`} organizationId={currentGarden.id} gardenName={currentGarden.name}
+            managed={managesGarden(currentGarden)} />
+        ) : null}
 
         <section className="settings-card settings-card--danger" aria-labelledby="session-settings-title">
           <div>

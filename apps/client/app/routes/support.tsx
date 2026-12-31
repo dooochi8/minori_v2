@@ -38,6 +38,7 @@ export default function Support() {
             ))}
           </ul>
           <p className="support-page__caution">{SUPPORT_PRIVACY_NOTE}</p>
+          <p>作ったAI結果や園の設定を担当者が見る必要があるときは、返信で担当者コードをお知らせします。見せるかどうかは、AI結果の詳細、園の共有の詳細、設定の画面で、期限を決めて選べます。</p>
         </section>
 
         <section aria-labelledby="support-deletion-title">

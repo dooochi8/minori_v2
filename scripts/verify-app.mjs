@@ -16,7 +16,7 @@ import { parseViewport, resolveScreen } from "./drive-devices.mjs";
 import { REMEASURE_RUNS, parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, runReleaseMatrix } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
-import { invitationExpiryStatement, sessionExpiryStatement } from "./drive-time-shift.mjs";
+import { invitationExpiryStatement, sessionExpiryStatement, supportGrantExpiryStatement } from "./drive-time-shift.mjs";
 import { markdownRow } from "./markdown-table.mjs";
 import { isNonBlankText } from "./text-value.mjs";
 import { AI_KEY_ENCRYPTION_KEY_VAR, LOCAL_DEV_VARS_FILE, VERIFY_APP_D1_TOKEN_VAR, executeLocalD1, localDevVars } from "./verify-app-d1.mjs";
@@ -646,6 +646,7 @@ export function scenarioD1Helpers(run) {
       return executeLocalD1(run, [sessionExpiryStatement({ email: normalizeEmail(user.email), absoluteSeconds: SESSION_ABSOLUTE_SECONDS, idleSeconds: SESSION_IDLE_SECONDS })]);
     },
     expireInvitations: (recipient, garden) => executeLocalD1(run, [invitationExpiryStatement({ email: normalizeEmail(recipient.email), organizationId: garden.organizationId })]),
+    expireSupportGrants: (operator) => executeLocalD1(run, [supportGrantExpiryStatement({ operatorEmail: normalizeEmail(operator.email) })]),
     failAiKey: (garden, provider, { kind, status }) => executeLocalD1(run, [`UPDATE organization_ai_credentials SET status = ${sqlString(status)}, state_version = state_version + 1, last_failure_kind = ${sqlString(kind)}, last_failure_at_ms = ${Date.now()} WHERE organization_id = ${sqlString(garden.organizationId)} AND provider = ${sqlString(provider)};`]),
     setMonthlyAiCost: async (garden, yen) => executeLocalD1(run, await monthlyAiCostStatements(garden, yen)),
     feedbackRows: async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0],

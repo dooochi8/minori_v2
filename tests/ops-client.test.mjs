@@ -24,8 +24,8 @@ const OVERVIEW = {
   client_errors_truncated: false,
   skipped_rows: 0,
   audit_logs: [
-    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null, quota_grant: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
-    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", feature_id: null, reason: null, quota_grant: null, result: "success", created_at: "2026-12-15T02:00:00.000Z" },
+    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null, quota_grant: null, support_grant_id: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
+    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", feature_id: null, reason: null, quota_grant: null, support_grant_id: null, result: "success", created_at: "2026-12-15T02:00:00.000Z" },
   ],
 };
 
@@ -72,7 +72,18 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
   const quotaGrant = { id: "grant-1", user_credits: 20, expires_at: "2026-12-24T15:00:00.000Z" };
   const grantAudit = { ...featureAudit, action: "ops.organization_quota_grant.create", quota_grant: quotaGrant };
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [grantAudit] }), true);
+  const supportView = {
+    ...OVERVIEW.audit_logs[0], action: "ops.support_access_grant.view", target_type: "ai_run", target_id: "run-1", support_grant_id: "support-1",
+  };
+  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [supportView] }), true);
   for (const audit of [
+    { ...supportView, support_grant_id: null },
+    { ...supportView, target_type: "organization_application" },
+    { ...supportView, target_type: null, target_id: null },
+    { ...supportView, reason: "閲覧" },
+    { ...OVERVIEW.audit_logs[0], support_grant_id: "support-1" },
+    { ...OVERVIEW.audit_logs[1], support_grant_id: "support-1" },
+    { ...featureAudit, support_grant_id: "support-1" },
     { ...featureAudit, feature_id: null },
     { ...featureAudit, reason: null },
     { ...featureAudit, reason: " 障害" },
