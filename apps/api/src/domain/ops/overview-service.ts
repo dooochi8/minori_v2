@@ -99,6 +99,7 @@ interface AuditRow {
   readonly quota_grant_id: string | null;
   readonly quota_user_credits: number | null;
   readonly quota_expires_at_ms: number | null;
+  readonly support_grant_id: string | null;
   readonly result: string | null;
   readonly created_at_ms: number;
 }
@@ -287,7 +288,7 @@ async function readClientErrorGroups(database: D1Database, period: JstMonthlyPer
 async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>> {
   const result = await database.prepare(
     `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, feature_id, reason,
-            quota_grant_id, quota_user_credits, quota_expires_at_ms, result, created_at_ms
+            quota_grant_id, quota_user_credits, quota_expires_at_ms, support_grant_id, result, created_at_ms
        FROM (
          SELECT * FROM (
            SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS id,
@@ -302,6 +303,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   NULL AS quota_grant_id,
                   NULL AS quota_user_credits,
                   NULL AS quota_expires_at_ms,
+                  NULL AS support_grant_id,
                   substr(CASE WHEN json_valid(result) THEN json_extract(result, '$.status') ELSE result END,
                          1, ${IDENTIFIER_MAX_LENGTH + 1}) AS result,
                   created_at_ms
@@ -322,6 +324,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   substr(quota_grant_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   quota_user_credits,
                   quota_expires_at_ms,
+                  substr(support_grant_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   NULL,
                   created_at_ms
              FROM operator_audit_logs
@@ -347,6 +350,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
       user_credits: row.quota_user_credits,
       expires_at: validTimestamp(row.quota_expires_at_ms) ? new Date(row.quota_expires_at_ms).toISOString() : null,
     },
+    support_grant_id: row.support_grant_id,
     result: row.result,
     created_at: validTimestamp(row.created_at_ms) ? new Date(row.created_at_ms).toISOString() : null,
   }));

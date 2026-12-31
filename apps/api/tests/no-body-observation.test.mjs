@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { format } from "node:util";
 
-import { CURRENT_CONSENT_VERSIONS as consents, publishFeatures } from "@minori/contracts";
+import { CURRENT_CONSENT_VERSIONS as consents, publishFeatures, SUPPORT_VIEW_CONSENT_VERSION } from "@minori/contracts";
 
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
@@ -291,6 +291,26 @@ async function viewOpsOverview(fixture, member, operatorPassword) {
   return operator;
 }
 
+async function viewSupportedRun(fixture, owner, member, operator, runId, marker) {
+  const path = "/api/v1/support-access-grants";
+  const body = {
+    organization_id: organizationId, resource_type: "ai_run", resource_ids: [runId], operator_id: operator.userId,
+    reason: marker, expires_at: new Date(Date.now() + 86_400_000).toISOString(), consent_version: SUPPORT_VIEW_CONSENT_VERSION,
+  };
+  await expectRejected(fixture, 404, path, { cookie: member.cookie, body, headers: { "idempotency-key": "t-log-01-flow-support-denied" } });
+  const created = await fixture.call(path, { cookie: owner.cookie, body, headers: { "idempotency-key": "t-log-01-flow-support" } });
+  assert.equal(created.status, 201);
+  const { grant_id: grantId } = await created.json();
+  assert.equal((await fixture.call("/api/v1/ops/support-access-grants", { cookie: operator.cookie })).status, 200);
+  const viewPath = `/api/v1/ops/support-access-grants/${grantId}/resources/${runId}`;
+  const viewed = await fixture.call(viewPath, { cookie: operator.cookie });
+  assert.equal(viewed.status, 200);
+  const resource = await viewed.json();
+  assert.equal(resource.input.message, marker, "許可した入力の本文は、運営の画面にだけ届く");
+  assert.equal((await fixture.call(`${path}/${grantId}`, { method: "DELETE", cookie: owner.cookie, headers: { "idempotency-key": "t-log-01-flow-support-revoke" } })).status, 200);
+  await expectRejected(fixture, 404, viewPath, { cookie: operator.cookie });
+}
+
 function cookiePair(response, name) {
   return response.headers.getSetCookie().map((header) => header.split(";")[0]).find((pair) => pair.startsWith(`${name}=`) && pair.length > name.length + 1);
 }
@@ -343,6 +363,7 @@ async function runObservedFlow(t) {
   const runId = await runAiWithRejections(fixture, owner, member, marker);
   await copyResultWithRejections(fixture, owner, runId, marker, filename);
   const operator = await viewOpsOverview(fixture, member, operatorPassword);
+  await viewSupportedRun(fixture, owner, member, operator, runId, marker);
   assert.equal((await fixture.call(`/api/v1/organizations/${organizationId}/members/${membershipId}`, {
     method: "DELETE", cookie: member.cookie, body: { operationId: "t-log-01-flow-leave" },
   })).status, 200);
@@ -426,6 +447,8 @@ test("T-LOG-01 登録から AI 実行・コピーの記録・失敗要求・2段
       "403 /api/v1/ai-runs/:id/events",
       "400 /api/v1/usage-events",
       "404 /api/v1/ops/overview",
+      "404 /api/v1/support-access-grants",
+      "404 /api/v1/ops/support-access-grants/:id/resources/:id",
       "401 /api/v1/ai-runs/:id",
       "401 /api/auth/two-factor/confirm",
       "403 /api/auth/two-factor/disable",
@@ -436,7 +459,9 @@ test("T-LOG-01 登録から AI 実行・コピーの記録・失敗要求・2段
   );
   assert.equal(observations.filter((entry) => entry.source === "sse").length, 2);
   const auditActions = new Set(observations.filter((entry) => entry.source === "audit-log").map((entry) => entry.label));
-  assert.ok(auditActions.has("membership.role_changed") && auditActions.has("membership.left") && auditActions.has("ops.overview.view"), [...auditActions].join(","));
+  assert.ok(auditActions.has("membership.role_changed") && auditActions.has("membership.left") && auditActions.has("ops.overview.view") &&
+    auditActions.has("support_access_grant.created") && auditActions.has("support_access_grant.revoked") &&
+    auditActions.has("ops.support_access_grant.list") && auditActions.has("ops.support_access_grant.view"), [...auditActions].join(","));
   assert.equal(observations.filter((entry) => entry.source === "ops-response").length, 1);
   assert.deepEqual(observations.filter((entry) => entry.source === "usage-event").map((entry) => entry.label).sort(), ["copy", "generated"]);
   assert.deepEqual(findLeaks(observations, secrets), []);

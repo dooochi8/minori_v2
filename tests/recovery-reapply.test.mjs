@@ -292,6 +292,22 @@ test("a quality-improvement consent withdrawn in the window also drops the provi
   assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = ?", consentId).withdrawn_at_ms, IN_WINDOW);
 });
 
+test("a support grant revoked in the window stays revoked after a restore", async (t) => {
+  const grant = (id) => [
+    `INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('consent-${id}', '${DRILL_IDS.owner}', 'support_view', '${id}', 'v1', ${SEEDED});`,
+    `INSERT INTO support_access_grants (id, organization_id, grantor_user_id, grantor_member_id, operator_user_id, consent_id, resource_type, reason, idempotency_key, granted_at_ms, expires_at_ms)
+      VALUES ('${id}', '${DRILL_IDS.organization}', '${DRILL_IDS.owner}', 'member', '${DRILL_IDS.owner}', 'consent-${id}', 'organization_settings', '相談', 'support-key-${id}', ${SEEDED}, ${INCIDENT + 86_400_000});`,
+  ];
+  const { before, restored } = await drill(t, {
+    beforeRestorePoint: [...grant("revoked"), ...grant("kept")],
+    inWindow: [`UPDATE consent_records SET withdrawn_at_ms = ${IN_WINDOW} WHERE id = 'consent-revoked';`],
+  });
+  const open = () => rowsOf(restored, "SELECT support_grant.id FROM support_access_grants AS support_grant JOIN consent_records AS consent ON consent.id = support_grant.consent_id WHERE consent.withdrawn_at_ms IS NULL ORDER BY support_grant.id");
+  assert.deepEqual(open(), [{ id: "kept" }, { id: "revoked" }]);
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual(open(), [{ id: "kept" }]);
+});
+
 test("only AI keys whose row and status match the copy before the incident survive a restore, whenever they changed", async (t) => {
   const garden = (id) => insertSql("organization", { id, name: id, slug: id, created_at: SEEDED });
   const key = (id, organizationId, overrides = {}) => insertSql("organization_ai_credentials", {

@@ -1,6 +1,6 @@
 # 運営画面（/ops）
 
-運営（平野）が、本文を見ずに園（API キーの状態を含む）・ユーザー・利用状況・エラー・監査を確かめる画面（REQ-OPS-01、REQ-OPS-02、HIRANO-635）。書込みは園の新設申請の承認・却下（HIRANO-638）と、園ごとの AI App の停止・再開と一時追加枠の付与・取消（HIRANO-636）だけ。園の owner・admin とは別の権限で、運営者表に入っている本人だけが使える。
+運営（平野）が、本文を見ずに園（API キーの状態を含む）・ユーザー・利用状況・エラー・監査を確かめる画面（REQ-OPS-01、REQ-OPS-02、HIRANO-635）。書込みは園の新設申請の承認・却下（HIRANO-638）と、園ごとの AI App の停止・再開と一時追加枠の付与・取消（HIRANO-636）だけ。本文を開けるのは、利用者が期限つきで許可したものだけ（HIRANO-637、下の「サポート閲覧」）。園の owner・admin とは別の権限で、運営者表に入っている本人だけが使える。
 
 ## 運営者の判定
 
@@ -33,11 +33,11 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | 画面の予期しないエラー | 当月（JST）の、職員の画面で起きた予期しない例外の件数を、画面・起きた所・種類ごとに件数の多い順（200種類まで） |
 | 監査ログ | 園の監査（`audit_logs`）と運営の閲覧（`operator_audit_logs`）を新しい順に100件。`result` が JSON の行（書き出し・保持期間・共有の解除）は `status` だけを出し、解除の理由などほかの欄は出さない。運営の AI App の停止・再開と一時追加枠の行は、運営者が入れた理由を「理由」の欄に出す（2026-12-17 本人決定） |
 
-- 入力・結果・下書き・共有物の本文、ファイル名、Token は返さない。T-LOG-01（`apps/api/tests/no-body-observation.test.mjs`）が運営画面の応答も走査する。
+- 上の表の区域では、入力・結果・下書き・共有物の本文、ファイル名、Token は返さない。T-LOG-01（`apps/api/tests/no-body-observation.test.mjs`）が運営画面の応答も走査する。
 - 件数には転送の上限がある（園・ユーザー各200、所属2000、エラー分類200種類）。超えたら新しい順（エラー分類は件数の多い順）に上限まで返し、画面に「表示しています」と出す。応答が 1MiB を超えるときは 503。
 - 形が想定と違う行（空の園名、識別子の形でない ID など）はその行だけ外し、`skipped_rows` の件数を画面に出す。1行の異常で画面全体を止めない。
 - 情報を返すたびに、返す直前に `operator_audit_logs` へ `ops.overview.view` を1行残す。記録できなければ情報を返さない（503）。運営者でなくなった・読み込みに失敗した要求は記録しない。
-- サポート閲覧（HIRANO-637）はまだない。本番の Prompt・モデル・安全設定は画面から編集しない。
+- 本番の Prompt・モデル・安全設定は画面から編集しない。
 
 ## 画面の予期しないエラー（HIRANO-786）
 
@@ -83,6 +83,32 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 利用状況（`GET /organizations/{id}/usage`）の `limit_amount`・`remaining_amount` は、今有効な枠を足した値。期限・取消の後は、追加分で使った量が「今の上限を超えている」と表示される（画面の文言で、期限の切れた一時追加枠で使った分を含むと示す）。照合（reconciliation）は、その月の中で同時に有効だった枠の合計の最大値を上限に足して上限超えを判定する（受付の判定より緩くならない）。
 - 状態は D1 の `organization_quota_grants`（migration 0036、App の id は 0042 で機能カタログの全 id に広げた）。取消は行を消さず、取り消した運営者・時刻・理由を残す。回数・期間・理由・取消の組は DB の CHECK で受ける。付与・取消は `operator_audit_logs` に `ops.organization_quota_grant.create`／`revoke`、対象 `organization_feature`（園 ID）、`feature_id`、理由、枠の ID（`quota_grant_id`）・回数・期限つきで残る。園を消して枠の行が消えても、何回・いつまで付けたかは監査に残る。運営画面の監査ログは対象の欄にこれらを出す。
 
+## サポート閲覧（HIRANO-637）
+
+利用者が問い合わせたとき、調査に必要な間だけ、運営者1人に本文や園の設定を見せる仕組み（REQ-PRIV-01、REQ-OPS-01、T-CONSENT-01）。
+
+使い方：
+
+1. 運営者は `/ops` の区域「サポート閲覧」で自分の担当者コード（利用者 ID）をコピーし、問い合わせの返信に書く。運営者の一覧は利用者に見せない。
+2. 利用者は、AI結果の詳細・園の共有の詳細・設定の画面で「サポートに見せる」を押し、担当者コード、相談の内容（1〜500文字）、見られる期間（24時間・3日・7日）を入れて許可する。
+3. 運営者は同じ区域の「開く」で中身を見る。利用者は設定の「サポートに見せている内容」で、出した許可を確かめ、いつでも取り消せる。
+
+| 対象（`resource_type`） | 許可できる人 | 運営者に見えるもの |
+|---|---|---|
+| AI結果（`ai_run`） | 作った本人だけ。結果が残っているものだけ | AI App の名前、作った日時、入力内容、結果の文章または画像 |
+| 園の共有（`shared_artifact`） | 園の owner・admin | AI App の名前、共有の日時、共有した本文 |
+| 園の設定（`organization_settings`） | 園の owner・admin | 園の名前、会話の保持期間と予約中の変更、知らせる額・止める額、API キーの状態（値は出さない）、役割ごとの有効な人数 |
+
+- 開くたびに、1つの SQL の条件で有効かを確かめる。期限内で、同意が撤回されておらず、許可した人がいまも有効な利用者で、その園に同じ所属のままいて、許可できる役割で、園が有効で、対象がいまも見える（削除・共有の解除・保持期限切れでない）ことと、開く人が許可された運営者本人であること。1つでも欠ければ 404 で、理由は返さない。範囲外の ID も同じ 404。
+- 確認・監査の記録・本文の読み取りは D1 の同じ batch で行う。監査を残せなければ本文は返さない（503）。
+- 取消は、その許可の同意（`consent_records` の purpose `support_view`）の撤回で表す。取り消した状態を持つ列は別に作らない。取り消せるのは許可した本人で、園の共有と園の設定の許可は、その園のほかの owner・admin も取り消せる。ほかの人のAI結果の許可は、owner・admin にも見えず、取り消せない。
+- 退園すると、再入園しても前の許可は戻らない（所属の行が変わるため）。降格や利用停止から元に戻ったときは、期限内で取り消していない許可が再び有効になる。
+- 監査：発行と取消は園の監査に `support_access_grant.created`・`support_access_grant.revoked`、一覧と閲覧は運営の監査に `ops.support_access_grant.list`・`ops.support_access_grant.view`（対象の種類と ID、許可の ID）。画像は本文とは別の要求なので、画像つきのAI結果を開くと閲覧が2行残る。相談の内容と本文は監査にもログにも入れない。
+- 開いている画面は、期限が来ると自動で閉じる。取消は次に開くときから効き、すでに運営者の画面に出ている内容は、閉じるか画面を移るまで残る。
+- 上限：1回の許可の対象は20件、1人が出せる有効な許可は20件、期間は7日。画面の「7日」は、端末の時計のずれで断られないよう5分短い。
+- 保存は D1 の `support_access_grants` と `support_access_grant_resources`（migration 0043）。退会の消去と園の削除で行も消える。期限の切れた行は消さず、許可の一覧にも出さない。
+- 品質改善のための本文の提供（HIRANO-629）とは別の同意で、この許可を品質改善に使わない。
+
 ## API 契約
 
-画面のエラーの記録（`POST /client-errors`）、`GET /ops/overview`、`/ops/organization-applications` の3操作、AI App の停止・再開の2操作、一時追加枠の付与・取消の2操作は 04-api-contract.yaml に入れない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置く。運営の書込み API を契約に入れないことは 2026-12-17 に本人が決めた（HIRANO-636）。閲覧の2操作を契約へ入れるかは未決定。
+画面のエラーの記録（`POST /client-errors`）、`GET /ops/overview`、`/ops/organization-applications` の3操作、AI App の停止・再開の2操作、一時追加枠の付与・取消の2操作、サポート閲覧の運営側の3操作（一覧・内容・画像）は 04-api-contract.yaml に入れない。サポート閲覧の発行・取消（`createSupportGrant`・`revokeSupportGrant`）は契約にあり、許可した側の一覧（`GET /organizations/{organizationId}/support-access-grants`）は実装側の操作として同じ許容表に置く。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置く。運営の書込み API を契約に入れないことは 2026-12-17 に本人が決めた（HIRANO-636）。閲覧の2操作を契約へ入れるかは未決定。

@@ -6,8 +6,6 @@
     { "operation": "GET /conversations/{conversationId}/turns", "reason": "会話 API は未実装。" },
     { "operation": "GET /organizations/{organizationId}/chat-allowance", "reason": "会話 API は未実装。" },
     { "operation": "GET /ai-runs/{runId}/partial", "reason": "会話 API は未実装。" },
-    { "operation": "POST /support-access-grants", "reason": "サポート閲覧許可 API は未実装。" },
-    { "operation": "DELETE /support-access-grants/{grantId}", "reason": "サポート閲覧許可 API は未実装。" },
     { "operation": "GET /organizations/{organizationId}/manual-documents", "reason": "園マニュアルAI の API は未実装。" },
     { "operation": "POST /organizations/{organizationId}/manual-documents", "reason": "園マニュアルAI の API は未実装。" },
     { "operation": "GET /organizations/{organizationId}/manual-documents/{documentId}", "reason": "園マニュアルAI の API は未実装。" },
@@ -41,6 +39,10 @@
     { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/suspend", "reason": "運営者だけが使う園ごとの AI App の停止（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" },
     { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/resume", "reason": "運営者だけが使う園ごとの AI App の再開（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" },
     { "operation": "POST /ops/organizations/{organizationId}/features/{featureId}/quota-grants", "reason": "運営者だけが使う園への一時追加枠の付与（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" },
-    { "operation": "POST /ops/organizations/{organizationId}/quota-grants/{grantId}/revoke", "reason": "運営者だけが使う一時追加枠の取消（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" }
+    { "operation": "POST /ops/organizations/{organizationId}/quota-grants/{grantId}/revoke", "reason": "運営者だけが使う一時追加枠の取消（HIRANO-636）。運営者以外には 404。契約には入れない（2026-12-17 本人決定）。" },
+    { "operation": "GET /organizations/{organizationId}/support-access-grants", "reason": "取り消せるサポート閲覧許可の一覧（HIRANO-637）。設定画面だけが使う。契約へ入れるかは未決定。" },
+    { "operation": "GET /ops/support-access-grants", "reason": "運営者が自分あての有効なサポート閲覧許可を見る一覧（HIRANO-637）。運営者以外には 404。契約へ入れるかは未決定。" },
+    { "operation": "GET /ops/support-access-grants/{grantId}/resources/{resourceId}", "reason": "運営者が許可された対象だけを開く（HIRANO-637）。開くたびに監査に残し、許可がなければ 404。契約へ入れるかは未決定。" },
+    { "operation": "GET /ops/support-access-grants/{grantId}/resources/{resourceId}/image", "reason": "運営者が許可された画像のAI結果だけを開く（HIRANO-637）。開くたびに監査に残し、許可がなければ 404。契約へ入れるかは未決定。" }
   ]
 }

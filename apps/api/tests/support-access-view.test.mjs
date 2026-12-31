@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+
+import { DAY_MS, iso } from "./helpers/conversation-bodies.mjs";
+import { beforeBatch } from "./helpers/failing-bindings.mjs";
+import { codeOf, createSupportAccessFixture, GARDEN, NOW, RUN_INPUT, runOf, TARGETS } from "./helpers/support-access-fixture.mjs";
+
+const NOT_FOUND = "404 NOT_FOUND";
+
+test("運営は、許可された対象の中身だけを開け、開くたびに本文なしの監査が残る", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  await fixture.database.batch([
+    fixture.database.prepare("INSERT INTO organization_retention_policies (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at) VALUES (?1, 365, 90, ?2, ?3, 'owner-a', 1, ?3)").bind(GARDEN, iso(NOW + 7 * DAY_MS), iso(NOW)),
+    fixture.database.prepare("INSERT INTO organization_cost_lines (organization_id, warning_jpy, stop_jpy, version, updated_at_ms) VALUES (?, 1000, 2000, 1, ?)").bind(GARDEN, NOW),
+  ]);
+  const run = await fixture.grant("member-a");
+  const share = await fixture.grant("admin-a", TARGETS.shared_artifact);
+  const settings = await fixture.grant("owner-a", TARGETS.organization_settings);
+  const opened = async (grant, resourceId) => {
+    const response = await fixture.open(grant.grant_id, resourceId);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response.json();
+  };
+  assert.deepEqual(await opened(run, runOf("member-a")), {
+    grant_id: run.grant_id, resource_id: runOf("member-a"), resource_type: "ai_run", feature_id: "mail", created_at: iso(NOW - DAY_MS),
+    input: RUN_INPUT, result: { kind: "text", content: "結果の本文-run-member-a" },
+  });
+  assert.deepEqual(await opened(share, "share-a"), {
+    grant_id: share.grant_id, resource_id: "share-a", resource_type: "shared_artifact", feature_id: "mail", created_at: iso(NOW - DAY_MS),
+    content: "共有の本文-share-a",
+  });
+  assert.deepEqual(await opened(settings, GARDEN), {
+    grant_id: settings.grant_id, resource_id: GARDEN, resource_type: "organization_settings", organization_name: "園-garden-a",
+    retention_days: 365, pending_retention: { days: 90, effective_at: iso(NOW + 7 * DAY_MS) }, warning_jpy: 1000, stop_jpy: 2000,
+    ai_keys: { anthropic: "unregistered", google: "unregistered" }, active_members: { owner: 1, admin: 1, member: 2 },
+  });
+  const audits = await fixture.rows("SELECT operator_user_id, action, target_type, target_id, support_grant_id, reason FROM operator_audit_logs ORDER BY rowid");
+  assert.deepEqual(audits, [
+    [run, "ai_run", runOf("member-a")], [share, "shared_artifact", "share-a"], [settings, "organization_settings", GARDEN],
+  ].map(([grant, targetType, targetId]) => ({
+    operator_user_id: "operator-a", action: "ops.support_access_grant.view", target_type: targetType, target_id: targetId,
+    support_grant_id: grant.grant_id, reason: null,
+  })));
+  assert.doesNotMatch(JSON.stringify(await fixture.rows("SELECT * FROM operator_audit_logs, audit_logs")), /の本文-|相談の内容/u);
+});
+
+test("保存期間が過ぎた入力は、結果だけを見せる", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  await fixture.database.prepare("UPDATE ai_run_inputs SET retention_expires_at = ? WHERE run_id = ?").bind(iso(NOW), runOf("member-a")).run();
+  const run = await fixture.grant("member-a");
+  const body = await (await fixture.open(run.grant_id, runOf("member-a"))).json();
+  assert.equal(body.input, null);
+  assert.equal(body.result.content, "結果の本文-run-member-a");
+});
+
+test("範囲外の ID、ほかの担当者あての許可、運営者でない人には何も見せず、監査も残さない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const run = await fixture.grant("member-a");
+  const share = await fixture.grant("owner-a", TARGETS.shared_artifact);
+  const attempts = [
+    [run, runOf("member-a2"), "operator-a"],
+    [run, runOf("owner-b"), "operator-a"],
+    [run, "share-a", "operator-a"],
+    [share, "share-a2", "operator-a"],
+    [share, "share-b", "operator-a"],
+    [share, runOf("member-a"), "operator-a"],
+    [{ grant_id: "unknown" }, runOf("member-a"), "operator-a"],
+    [run, runOf("member-a"), "operator-b"],
+    [run, runOf("member-a"), "owner-a"],
+    [run, runOf("member-a"), "member-a"],
+    [run, runOf("member-a"), null],
+  ];
+  for (const [grant, resourceId, viewer] of attempts) {
+    assert.equal(await codeOf(await fixture.open(grant.grant_id, resourceId, viewer)), NOT_FOUND, `${resourceId} ${viewer}`);
+    assert.equal(await codeOf(await fixture.call(viewer, "GET", `/ops/support-access-grants/${grant.grant_id}/resources/${resourceId}/image`)), NOT_FOUND);
+  }
+  assert.deepEqual(await fixture.rows("SELECT id FROM operator_audit_logs"), []);
+  assert.deepEqual(await fixture.operatorGrants("operator-b"), []);
+  assert.equal(await codeOf(await fixture.call("owner-a", "GET", "/ops/support-access-grants")), NOT_FOUND);
+});
+
+const LOSSES = {
+  開始の前: { types: ["ai_run", "shared_artifact", "organization_settings"], apply: (fixture) => { fixture.state.now = NOW - 1; }, undo: (fixture) => { fixture.state.now = NOW; } },
+  期限切れ: { types: ["ai_run", "shared_artifact", "organization_settings"], apply: (fixture) => { fixture.state.now = NOW + DAY_MS; }, undo: (fixture) => { fixture.state.now = NOW; } },
+  許可の取消: { types: ["ai_run", "shared_artifact", "organization_settings"], apply: (fixture, grant, grantor) => fixture.revoke(grantor, grant.grant_id) },
+  同意の撤回: { types: ["ai_run", "shared_artifact", "organization_settings"], apply: (fixture, grant, grantor) => fixture.call(grantor, "POST", `/consents/${grant.consent_id}/withdraw`) },
+  退園: {
+    types: ["ai_run", "shared_artifact", "organization_settings"],
+    sql: ["DELETE FROM member WHERE user_id = ?1"],
+    undoSql: [
+      "INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT 'garden-a-' || ?1, 'garden-a', ?1, CASE ?1 WHEN 'owner-a' THEN 'owner' ELSE 'member' END, 1",
+      "INSERT OR IGNORE INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('garden-a-' || ?1, 'garden-a', ?1, 'active', 1, 1, 1)",
+    ],
+  },
+  在籍の停止: {
+    types: ["ai_run", "shared_artifact", "organization_settings"],
+    sql: ["UPDATE membership_states SET status = 'suspended' WHERE user_id = ?1"], undoSql: ["UPDATE membership_states SET status = 'active' WHERE user_id = ?1"],
+  },
+  管理者からの降格: {
+    types: ["shared_artifact", "organization_settings"],
+    sql: ["UPDATE member SET role = 'member' WHERE user_id = ?1"], undoSql: ["UPDATE member SET role = 'owner' WHERE user_id = ?1"],
+  },
+  アカウントの削除依頼: {
+    types: ["ai_run", "shared_artifact", "organization_settings"],
+    sql: ["UPDATE user_account_states SET status = 'deleted' WHERE user_id = ?1"], undoSql: ["UPDATE user_account_states SET status = 'active' WHERE user_id = ?1"],
+  },
+  園の停止: {
+    types: ["ai_run", "shared_artifact", "organization_settings"],
+    sql: ["UPDATE organization_states SET status = 'suspended' WHERE organization_id = 'garden-a' AND ?1 IS NOT NULL"],
+    undoSql: ["UPDATE organization_states SET status = 'active' WHERE organization_id = 'garden-a' AND ?1 IS NOT NULL"],
+  },
+  運営者の解除: {
+    types: ["ai_run", "shared_artifact", "organization_settings"],
+    sql: ["DELETE FROM platform_operators WHERE user_id = 'operator-a' AND ?1 IS NOT NULL"],
+    undoSql: ["INSERT INTO platform_operators (user_id, created_at_ms) SELECT 'operator-a', 1 WHERE ?1 IS NOT NULL"],
+    listed: false,
+  },
+  運営者のログアウト: {
+    types: ["ai_run"],
+    sql: ["DELETE FROM session WHERE user_id = 'operator-a' AND ?1 IS NOT NULL"],
+    undoSql: ["INSERT INTO session (id,expires_at,token,created_at,updated_at,user_id) SELECT 'session-operator-a', 9999999999999, 'token-operator-a', 1798686000000, 1798686000000, 'operator-a' WHERE ?1 IS NOT NULL"],
+    listed: false,
+  },
+  AI結果の削除: {
+    types: ["ai_run"], listed: true,
+    sql: ["UPDATE ai_run_results SET retention_expires_at = '2026-12-31T03:00:00.000Z' WHERE user_id = ?1"],
+    undoSql: ["UPDATE ai_run_results SET retention_expires_at = '2027-01-30T03:00:00.000Z' WHERE user_id = ?1"],
+  },
+  共有の解除: {
+    types: ["shared_artifact"], listed: true,
+    sql: ["UPDATE shared_artifacts SET status = 'revoked', revoked_at = '2026-12-31T03:00:00.000Z', delete_after = '2027-01-30T03:00:00.000Z' WHERE id = 'share-a' AND ?1 IS NOT NULL"],
+    undoSql: ["UPDATE shared_artifacts SET status = 'active', revoked_at = NULL, delete_after = NULL WHERE id = 'share-a' AND ?1 IS NOT NULL"],
+  },
+  共有の保存期間切れ: {
+    types: ["shared_artifact"], listed: true,
+    sql: ["UPDATE shared_artifacts SET retention_expires_at = '2026-12-31T03:00:00.000Z' WHERE id = 'share-a' AND ?1 IS NOT NULL"],
+    undoSql: ["UPDATE shared_artifacts SET retention_expires_at = '2027-01-30T03:00:00.000Z' WHERE id = 'share-a' AND ?1 IS NOT NULL"],
+  },
+  共有した人のアカウントの削除依頼: {
+    types: ["shared_artifact"], listed: true,
+    sql: ["UPDATE user_account_states SET status = 'deleted' WHERE user_id = 'member-a' AND ?1 IS NOT NULL"],
+    undoSql: ["UPDATE user_account_states SET status = 'active' WHERE user_id = 'member-a' AND ?1 IS NOT NULL"],
+  },
+};
+
+function lossActions({ apply, undo, sql: queries, undoSql }) {
+  const run = (statements) => (fixture, _grant, grantor) =>
+    fixture.database.batch(statements.map((query) => fixture.database.prepare(query).bind(grantor)));
+  return { apply: apply ?? run(queries), undo: undo ?? (undoSql === undefined ? () => {} : run(undoSql)) };
+}
+
+test("許可が効かなくなった直後の閲覧は、どの理由でも断る", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  for (const [name, loss] of Object.entries(LOSSES)) {
+    const { apply, undo } = lossActions(loss);
+    for (const type of loss.types) {
+      await t.test(`${name}: ${type}`, async () => {
+        const grantor = type === "ai_run" ? "member-a" : "owner-a";
+        const [resourceId] = TARGETS[type].resource_ids;
+        const grant = await fixture.grant(grantor, TARGETS[type]);
+        assert.equal((await fixture.open(grant.grant_id, resourceId)).status, 200);
+        const [before] = await fixture.rows("SELECT COUNT(*) AS count FROM operator_audit_logs");
+        await apply(fixture, grant, grantor);
+        const refused = await codeOf(await fixture.open(grant.grant_id, resourceId));
+        const [after] = await fixture.rows("SELECT COUNT(*) AS count FROM operator_audit_logs");
+        const listed = loss.listed === false ? [] : await fixture.operatorGrants();
+        await undo(fixture, grant, grantor);
+        assert.equal(refused, NOT_FOUND);
+        assert.deepEqual(after, before, "断った閲覧は監査に「見た」と残さない");
+        assert.equal(listed.some((entry) => entry.id === grant.grant_id), loss.listed === true, "対象だけが消えたときは、許可は一覧に残る");
+        await fixture.revoke(grantor, grant.grant_id);
+      });
+    }
+  }
+});
+
+test("照合と閲覧の間に許可が失われても、本文を返さない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const interruptions = {
+    取消: (grant) => fixture.revoke("member-a", grant.grant_id),
+    運営者の解除: () => fixture.database.prepare("DELETE FROM platform_operators WHERE user_id = 'operator-a'").run(),
+  };
+  for (const [name, interrupt] of Object.entries(interruptions)) {
+    const grant = await fixture.grant("member-a");
+    const { database, seen } = beforeBatch(fixture.database, 1, async () => {
+      fixture.state.database = fixture.database;
+      await interrupt(grant);
+    });
+    fixture.state.database = database;
+    assert.equal(await codeOf(await fixture.open(grant.grant_id, runOf("member-a"))), NOT_FOUND, name);
+    assert.equal(seen.batches, 1);
+  }
+});
+
+async function giveImage(fixture, userId) {
+  const bytes = Buffer.from("合成の画像の中身");
+  const objectKey = `private/${GARDEN}/${userId}/file-image.png`;
+  const stored = await fixture.bucket.put(objectKey, bytes, { httpMetadata: { contentType: "image/png" } });
+  const runId = runOf(userId);
+  await fixture.database.batch([
+    fixture.database.prepare("DELETE FROM ai_run_results WHERE run_id = ?").bind(runId),
+    fixture.database.prepare(`INSERT INTO private_files (id,object_key,organization_id,owner_user_id,status,extension,content_type,max_bytes,upload_expires_at_ms,retention_expires_at_ms,object_version,object_etag,size_bytes,sha256,revision,created_at_ms,updated_at_ms)
+      VALUES ('file-image',?,?,?,'ready','png','image/png',1024,?,?,?,?,?,?,1,?,?)`)
+      .bind(objectKey, GARDEN, userId, NOW, NOW + DAY_MS * 2, stored.version, stored.etag, bytes.byteLength, createHash("sha256").update(bytes).digest("hex"), NOW, NOW),
+    fixture.database.prepare(`INSERT INTO artifacts (id,run_id,organization_id,user_id,kind,file_id,content_type,width,height,byte_length,retention_expires_at,created_at)
+      VALUES (?,?,?,?,'image','file-image','image/png',1024,1024,?,?,?)`).bind(`result-${runId}`, runId, GARDEN, userId, bytes.byteLength, iso(NOW + DAY_MS * 2), iso(NOW)),
+  ]);
+  return { bytes, objectKey };
+}
+
+test("画像のAI結果も、許可がある間だけ画像を開ける", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const image = await giveImage(fixture, "member-a");
+  const grant = await fixture.grant("member-a");
+  const path = `/ops/support-access-grants/${grant.grant_id}/resources/${runOf("member-a")}/image`;
+  assert.deepEqual((await (await fixture.open(grant.grant_id, runOf("member-a"))).json()).result, { kind: "image" });
+  const response = await fixture.call("operator-a", "GET", path);
+  assert.equal(response.status, 200);
+  assert.deepEqual([response.headers.get("content-type"), response.headers.get("cache-control"), response.headers.get("x-content-type-options")], ["image/png", "no-store", "nosniff"]);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), image.bytes);
+  assert.equal((await fixture.rows("SELECT id FROM operator_audit_logs")).length, 2);
+
+  await fixture.bucket.put(image.objectKey, "すり替えた中身", { httpMetadata: { contentType: "image/png" } });
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", path)), "503 OPS_UNAVAILABLE");
+  await fixture.revoke("member-a", grant.grant_id);
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", path)), NOT_FOUND);
+
+  const text = await fixture.grant("member-a2", { resource_ids: [runOf("member-a2")] });
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", `/ops/support-access-grants/${text.grant_id}/resources/${runOf("member-a2")}/image`)), NOT_FOUND);
+  const share = await fixture.grant("owner-a", TARGETS.shared_artifact);
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", `/ops/support-access-grants/${share.grant_id}/resources/share-a/image`)), NOT_FOUND);
+});

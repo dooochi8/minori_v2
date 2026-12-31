@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import test from "node:test";
 
-import { CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS as consents, publishFeatures } from "@minori/contracts";
+import { CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS as consents, publishFeatures, SUPPORT_VIEW_CONSENT_VERSION } from "@minori/contracts";
 
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
@@ -10,6 +10,7 @@ import { INVITATION_RESEND_INTERVAL_MS } from "../dist/domain/tenancy/invitation
 import { providerReplies, randomEncryptionKey } from "./helpers/ai-keys-fixture.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { grantOperatorStatement } from "./helpers/platform-operator.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
@@ -87,6 +88,9 @@ const exemptRoutes = new Map([
   ["POST /api/v1/ops/organizations/:organizationId/features/:featureId/resume", "運営者だけが止めた AI App を理由つきで戻す。園の owner・admin・一般には 404（ops-feature-suspensions.test.mjs で試す）"],
   ["POST /api/v1/ops/organizations/:organizationId/features/:featureId/quota-grants", "運営者だけが園の AI App に一時追加枠を理由つきで付ける。園の owner・admin・一般には 404（ops-quota-grants.test.mjs で試す）"],
   ["POST /api/v1/ops/organizations/:organizationId/quota-grants/:grantId/revoke", "運営者だけが一時追加枠を理由つきで取り消す。園の owner・admin・一般には 404（ops-quota-grants.test.mjs で試す）"],
+  ["GET /api/v1/ops/support-access-grants", "運営者表の本人だけが、自分あての閲覧の許可を見る。園の owner・admin・一般には 404（support-access-view.test.mjs で試す）"],
+  ["GET /api/v1/ops/support-access-grants/:grantId/resources/:resourceId", "運営者表の本人だけが、許可された対象を開く。範囲外の ID は 404（support-access-view.test.mjs で試す）"],
+  ["GET /api/v1/ops/support-access-grants/:grantId/resources/:resourceId/image", "運営者表の本人だけが、許可された画像を開く。範囲外の ID は 404（support-access-view.test.mjs で試す）"],
 ]);
 
 const orgHeader = (organizationId) => ({ "x-minori-organization-id": organizationId });
@@ -117,6 +121,10 @@ const tenantRoutes = [
   {
     route: "GET /api/v1/organizations/:organizationId/retention-policy", actor: "owner", expect: "denied",
     request: () => ({ path: `/organizations/${gardenB}/retention-policy` }),
+  },
+  {
+    route: "GET /api/v1/organizations/:organizationId/support-access-grants", actor: "owner", expect: "denied",
+    request: () => ({ path: `/organizations/${gardenB}/support-access-grants` }),
   },
   {
     route: "GET /api/v1/organizations/:organizationId/ai-keys", actor: "owner", expect: "denied",
@@ -257,6 +265,14 @@ const tenantRoutes = [
   {
     route: "POST /api/v1/exports", actor: "owner", expect: "denied", replayKey: "seed-export-create-0001",
     request: (resources, key) => ({ path: "/exports", key, body: { organization_id: gardenB, scope: "organization_management", format: "json" } }),
+  },
+  {
+    route: "POST /api/v1/support-access-grants", actor: "owner", expect: "denied", replayKey: "seed-support-grant-0001",
+    request: (resources, key) => ({ path: "/support-access-grants", key, body: resources.supportGrantRequest }),
+  },
+  {
+    route: "DELETE /api/v1/support-access-grants/:grantId", actor: "owner", expect: "denied", consumesSharedResource: true,
+    request: (resources, key) => ({ path: `/support-access-grants/${resources.supportGrantId}`, key }),
   },
   {
     route: "GET /api/v1/exports/:exportId", actor: "owner", expect: "denied",
@@ -506,13 +522,22 @@ async function seedGardens(fixture) {
     body: { password: fixture.password, api_key: "synthetic-garden-b-key", expected_credential_id: null },
   }), 200, "園B の API キー")).credential_id;
 
+  await grantOperatorStatement(fixture.database, memberB.userId).run();
+  const supportGrantRequest = {
+    organization_id: gardenB, resource_type: "shared_artifact", resource_ids: [documents.shareId], operator_id: memberB.userId,
+    reason: `${marker} 相談の内容`, expires_at: new Date(Date.now() + 86_400_000).toISOString(), consent_version: SUPPORT_VIEW_CONSENT_VERSION,
+  };
+  const supportGrantId = (await expectJson(await fixture.call(`${apiPrefix}/support-access-grants`, {
+    cookie: ownerB.cookie, key: "seed-support-grant-0001", body: supportGrantRequest,
+  }), 201, "園B の閲覧の許可")).grant_id;
+
   const resources = {
-    ...base, ...documents, aiKeyId, actorPassword: fixture.password, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
+    ...base, ...documents, supportGrantRequest, supportGrantId, aiKeyId, actorPassword: fixture.password, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
     resendInvitationId: resendInvitation.id, acceptInvitationId: acceptInvitation.id, acceptInvitationToken,
   };
   const gardenBValues = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
   const gardenBIds = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, fileId, pendingFileId, memberMembershipId,
-    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId, aiKeyId];
+    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId, aiKeyId, supportGrantId];
   return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, gardenBValues, gardenBIds };
 }
 

@@ -646,6 +646,10 @@ export function scenarioD1Helpers(run) {
       return executeLocalD1(run, [sessionExpiryStatement({ email: normalizeEmail(user.email), absoluteSeconds: SESSION_ABSOLUTE_SECONDS, idleSeconds: SESSION_IDLE_SECONDS })]);
     },
     expireInvitations: (recipient, garden) => executeLocalD1(run, [invitationExpiryStatement({ email: normalizeEmail(recipient.email), organizationId: garden.organizationId })]),
+    expireSupportGrants: (operator) => {
+      const endedAt = Date.now() - 60_000;
+      return executeLocalD1(run, [`UPDATE support_access_grants SET granted_at_ms = granted_at_ms - (expires_at_ms - ${endedAt}), expires_at_ms = ${endedAt} WHERE expires_at_ms > ${endedAt} AND operator_user_id = (SELECT id FROM user WHERE email = ${sqlString(operator.email)});`]);
+    },
     failAiKey: (garden, provider, { kind, status }) => executeLocalD1(run, [`UPDATE organization_ai_credentials SET status = ${sqlString(status)}, state_version = state_version + 1, last_failure_kind = ${sqlString(kind)}, last_failure_at_ms = ${Date.now()} WHERE organization_id = ${sqlString(garden.organizationId)} AND provider = ${sqlString(provider)};`]),
     setMonthlyAiCost: async (garden, yen) => executeLocalD1(run, await monthlyAiCostStatements(garden, yen)),
     feedbackRows: async (user) => (await executeLocalD1(run, [`SELECT f.run_id, f.rating, f.consent_id IS NOT NULL AS has_consent, f.snapshot_content IS NOT NULL AS has_snapshot FROM feedback_submissions f JOIN user u ON u.id = f.user_id WHERE u.email = ${sqlString(user.email)} ORDER BY f.run_id;`]))[0],

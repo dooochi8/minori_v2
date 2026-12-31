@@ -23,20 +23,18 @@ import {
   buildOpsOverview,
   isCurrentOperator,
   recordOverviewView,
-  type OperatorSession,
 } from "../../domain/ops/overview-service.js";
 import { systemClock } from "../../platform/clock.js";
-
-type AppEnvironment = { Bindings: CloudflareBindings };
-
-export interface OpsRouterOptions {
-  readonly getVerifiedSession: (request: Request, bindings: CloudflareBindings) => Promise<OperatorSession | null>;
-  readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
-  readonly readJson: (request: Request) => Promise<unknown>;
-  readonly now?: () => number;
-}
-
-const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
+import {
+  confirmedOperator,
+  confirmedWritingOperator,
+  NO_STORE,
+  notFound,
+  unavailable,
+  type OpsEnvironment,
+  type OpsRouterOptions,
+} from "./operator-boundary.js";
+import { addSupportAccessRoutes } from "./support-access-routes.js";
 
 type Undecided = Exclude<DecideOrganizationApplicationResult, { kind: "decided" }>["kind"];
 
@@ -54,14 +52,6 @@ const UNDECIDED_RESPONSES: Readonly<Record<Undecided, Readonly<{ status: 404 | 4
     message: "自分の申請は承認・却下できません。ほかの運営者が対応してください。",
   },
 };
-
-function notFound(context: Context<AppEnvironment>): Response {
-  return context.json({ code: "NOT_FOUND", message: "ページが見つかりません。" }, 404, NO_STORE);
-}
-
-function unavailable(context: Context<AppEnvironment>): Response {
-  return context.json({ code: "OPS_UNAVAILABLE", message: "運営画面の情報を現在取得できません。" }, 503, NO_STORE);
-}
 
 const CHANGE_REFUSALS = {
   feature_not_found: { status: 404, code: "FEATURE_NOT_FOUND", message: "AI App が見つかりません。" },
@@ -84,40 +74,15 @@ const CHANGE_REFUSALS = {
   grant_inactive: { status: 409, code: "QUOTA_GRANT_INACTIVE", message: "この一時追加枠は、すでに取り消されたか期限が過ぎています。" },
 } as const satisfies Readonly<Record<string, Readonly<{ status: 400 | 404 | 409; code: string; message: string }>>>;
 
-function refusalResponse(context: Context<AppEnvironment>, refusal: keyof typeof CHANGE_REFUSALS): Response {
+function refusalResponse(context: Context<OpsEnvironment>, refusal: keyof typeof CHANGE_REFUSALS): Response {
   const { status, code, message } = CHANGE_REFUSALS[refusal];
   return context.json({ code, message }, status, NO_STORE);
 }
 
-function decisionResponse(context: Context<AppEnvironment>, result: DecideOrganizationApplicationResult): Response {
+function decisionResponse(context: Context<OpsEnvironment>, result: DecideOrganizationApplicationResult): Response {
   if (result.kind === "decided") return context.json(result.application, 200, NO_STORE);
   const { status, code, message } = UNDECIDED_RESPONSES[result.kind];
   return context.json({ code, message }, status, NO_STORE);
-}
-
-async function confirmedOperator(
-  context: Context<AppEnvironment>,
-  options: OpsRouterOptions,
-  nowEpochMs: number,
-): Promise<OperatorSession | null> {
-  try {
-    if (context.req.header("origin") && !options.isTrustedOrigin(context.req.raw, context.env)) return null;
-    if (new URL(context.req.url).search !== "") return null;
-    const session = await options.getVerifiedSession(context.req.raw, context.env);
-    if (session === null) return null;
-    return await isCurrentOperator(context.env.DB, session, nowEpochMs) ? session : null;
-  } catch {
-    return null;
-  }
-}
-
-async function confirmedWritingOperator(
-  context: Context<AppEnvironment>,
-  options: OpsRouterOptions,
-  nowEpochMs: number,
-): Promise<OperatorSession | null> {
-  if (!options.isTrustedOrigin(context.req.raw, context.env)) return null;
-  return confirmedOperator(context, options, nowEpochMs);
 }
 
 async function readReason(
@@ -131,8 +96,9 @@ async function readReason(
 }
 
 export function createOpsRouter(options: OpsRouterOptions) {
-  const router = new Hono<AppEnvironment>();
+  const router = new Hono<OpsEnvironment>();
   const now = options.now ?? systemClock.epochMs;
+  addSupportAccessRoutes(router, { ...options, now });
 
   router.get("/ops/overview", async (context) => {
     const nowEpochMs = now();
@@ -160,7 +126,7 @@ export function createOpsRouter(options: OpsRouterOptions) {
     }
   });
 
-  const decide = (action: "approve" | "reject") => async (context: Context<AppEnvironment>) => {
+  const decide = (action: "approve" | "reject") => async (context: Context<OpsEnvironment>) => {
     const nowEpochMs = now();
     const operator = await confirmedWritingOperator(context, options, nowEpochMs);
     if (operator === null) return notFound(context);
@@ -181,7 +147,7 @@ export function createOpsRouter(options: OpsRouterOptions) {
   router.post("/ops/organization-applications/:applicationId/approve", decide("approve"));
   router.post("/ops/organization-applications/:applicationId/reject", decide("reject"));
 
-  const changeFeature = (change: OpsFeatureSuspensionChange) => async (context: Context<AppEnvironment>) => {
+  const changeFeature = (change: OpsFeatureSuspensionChange) => async (context: Context<OpsEnvironment>) => {
     const nowEpochMs = now();
     const operator = await confirmedWritingOperator(context, options, nowEpochMs);
     if (operator === null) return notFound(context);

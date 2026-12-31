@@ -1,0 +1,127 @@
+.support-access-panel {
+  margin-top: 1.8rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.support-access-panel h2 {
+  margin: 0;
+  font-size: var(--font-size-minor-title);
+}
+
+.support-access-panel > p {
+  margin: 0.5rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+.support-access,
+.support-access__grants {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.support-access p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.support-access button {
+  justify-self: start;
+  width: auto;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.6rem 1.1rem;
+}
+
+.support-access .support-access__note {
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+}
+
+.support-access__grant {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-small);
+  background: var(--color-warn-bg);
+}
+
+.support-access__reason {
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.support-access__resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.support-access__resource {
+  padding: 0.5rem 0;
+  color: var(--app-link);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.support-access__status {
+  color: var(--app-success-ink);
+}
+
+.support-access__status[data-kind="error"] {
+  color: var(--app-error-ink);
+}
+
+.support-access__status:empty {
+  display: none;
+}
+
+.support-access__status:focus {
+  outline: none;
+}
+
+.support-access-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.support-access-form :is(textarea, select) {
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  background: var(--color-input-bg);
+  font: inherit;
+}
+
+.support-access-form textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.support-access-form select {
+  max-width: 16rem;
+  min-height: 2.75rem;
+}
+
+.support-access__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 30rem) {
+  .support-access__actions button {
+    flex: 1 1 100%;
+  }
+}

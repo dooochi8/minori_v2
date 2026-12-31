@@ -17,6 +17,7 @@ import { BackLink } from "../back-link";
 import { JellyArrival } from "../jelly-arrival";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
+import { SupportAccessPanel } from "../support-access/panel";
 import { ArrivingItem, ArrivingList } from "../arriving-rows";
 import { featureLabel, runStateChip, type RunStateTone } from "./labels";
 
@@ -368,6 +369,13 @@ export function RunDetailView({
         <RunFeedback key={run.runId} runId={run.runId} featureId={run.featureId} textContent={feedback.textContent} />
       )}
       <RunInput featureId={run.featureId} input={detail.input} />
+      {run.status === "succeeded" && run.result !== null ? (
+        <SupportAccessPanel
+          key={`support:${run.runId}`}
+          organizationId={run.organizationId}
+          target={{ resourceType: "ai_run", resourceId: run.runId }}
+        />
+      ) : null}
     </>
   );
 }
