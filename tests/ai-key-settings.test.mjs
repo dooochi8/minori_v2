@@ -205,7 +205,7 @@ test("この画面が知らない事業者が増えても、ClaudeとGeminiの�
   });
   try {
     assert.doesNotMatch(card.container.textContent, /キーの状態を表示できません。/u);
-    assert.deepEqual(findAll(card.container, (node) => node.tagName === "LI" && node.getAttribute("class") === "ai-key-row").length, 2);
+    assert.equal(findAll(card.container, (node) => node.tagName === "LI" && node.getAttribute("class") === "ai-key-row").length, 2);
     assert.match(card.row("Claude").textContent, /未登録/u);
     assert.match(card.row("Gemini").textContent, /使えます/u);
     await card.click("Claude", "Claudeのキーを登録する");

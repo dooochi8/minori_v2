@@ -107,11 +107,11 @@ test("状態の応答のどこに知らない事業者が増えても、知っ�
 
 test("知らない事業者が増えていても、欠け・型の違い・重複・順の入れ替わりは読めなかったことにする", () => {
   const [unknown] = UNKNOWN_PROVIDER_ENTRIES;
-  for (const settings of [managed(), member()]) {
+  for (const [settings, wrongType] of [[managed(), { status: 1 }], [member(), { usable: 1 }]]) {
     const [anthropic, google] = settings.providers;
     for (const providers of [
       [unknown], [anthropic, unknown], [unknown, google], [google, unknown, anthropic], [anthropic, google, google, unknown], [anthropic, google, unknown, unknown],
-      [{ ...anthropic, status: 1, usable: 1 }, google, unknown], [{ ...anthropic, addedLater: 1 }, google, unknown],
+      [{ ...anthropic, ...wrongType }, google, unknown], [{ ...anthropic, addedLater: 1 }, google, unknown],
       [anthropic, google, FROM_A_NEWER_RELEASE], [anthropic, google, null], [anthropic, google, {}],
       ...[1, null, "", " openai", ["openai"]].map((provider) => [anthropic, google, { ...unknown, provider }]),
     ]) {
