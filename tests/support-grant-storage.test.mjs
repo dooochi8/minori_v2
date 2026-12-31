@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { SUPPORT_GRANT_MAX_MS, SUPPORT_RESOURCE_TYPES } from "../packages/contracts/dist/index.js";
+import { getTableConfig } from "../packages/db/node_modules/drizzle-orm/sqlite-core/index.js";
+import { supportAccessGrantResources, supportAccessGrants } from "../packages/db/dist/schema.js";
 import { migratedDatabase } from "./helpers/migrated-database.mjs";
 
 const GRANTED_AT = 1_000;
@@ -46,4 +48,20 @@ test("許可の期間は、契約の上限ちょうどまで保存でき、1ミ�
   assert.equal(storage.acceptsPeriod(SUPPORT_GRANT_MAX_MS), true);
   assert.equal(storage.acceptsPeriod(SUPPORT_GRANT_MAX_MS + 1), false);
   assert.equal(storage.acceptsPeriod(0), false);
+});
+
+test("園・利用者・担当者・同意・許可のどれが消えても、許可と対象が残らない", async () => {
+  const database = await migratedDatabase();
+  const cascades = (table) => database.prepare("SELECT \"from\", \"table\", on_delete FROM pragma_foreign_key_list(?) ORDER BY \"from\"").all(table)
+    .map((key) => `${key.from} → ${key.table} ${key.on_delete}`);
+  const declared = (table) => getTableConfig(table).foreignKeys.map((key) => {
+    const { columns, foreignTable } = key.reference();
+    return `${columns.map((column) => column.name).join()} → ${getTableConfig(foreignTable).name} ${key.onDelete.toUpperCase()}`;
+  }).sort();
+  assert.deepEqual(cascades("support_access_grants"), [
+    "consent_id → consent_records CASCADE", "grantor_user_id → user CASCADE", "operator_user_id → user CASCADE", "organization_id → organization CASCADE",
+  ]);
+  assert.deepEqual(cascades("support_access_grant_resources"), ["grant_id → support_access_grants CASCADE"]);
+  assert.deepEqual(declared(supportAccessGrants), cascades("support_access_grants"), "次の migration の元になる定義も同じ");
+  assert.deepEqual(declared(supportAccessGrantResources), cascades("support_access_grant_resources"));
 });

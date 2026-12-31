@@ -18,6 +18,7 @@ const { act, renderRoute, renderSignedInRoute } = await import("./helpers/garden
 const { createElement } = await import("../apps/client/node_modules/react/index.js");
 const { SupportAccessPanel, SupportAccessSettingsCard } = await import("../apps/client/dist/types/app/support-access/panel.js");
 const { OpsSupportAccessSection } = await import("../apps/client/dist/types/app/ops/support-access.js");
+const { default: Ops } = await import("../apps/client/dist/types/app/routes/ops.js");
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { default: SharedArtifact } = await import("../apps/client/dist/types/app/routes/shared-artifact.js");
 const { RunDetailView } = await import("../apps/client/dist/types/app/ai-results/components.js");
@@ -640,4 +641,81 @@ test("運営が開く内容は決まった形だけ受け取り、欄の過不�
     { ...settings, ai_keys: { anthropic: "sk-live", google: "usable" } }, { ...settings, active_members: { owner: 1, admin: 0 } },
     { ...settings, active_members: { owner: 1, admin: 0, member: -1 } }, null,
   ]) assert.equal(isOpsSupportResource(broken), false, JSON.stringify(broken));
+});
+
+test("担当者コードをコピーでき、できなければ手で選ぶように伝える", async (t) => {
+  const copied = [];
+  let allowed = true;
+  t.mock.getter(globalThis, "navigator", () => ({ clipboard: { async writeText(text) {
+    if (!allowed) throw new Error("NotAllowedError");
+    copied.push(text);
+  } } }));
+  const view = await showOps();
+  const copyCode = async () => {
+    const [button] = findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent.includes("担当者コードをコピー"));
+    await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    await settle();
+  };
+  try {
+    await copyCode();
+    assert.deepEqual(copied, [OPERATOR]);
+    assert.match(view.statuses().join(), /担当者コードをコピーしました。/u);
+    allowed = false;
+    await copyCode();
+    assert.match(view.statuses().join(), /コピーできませんでした。コードを選択してコピーしてください。/u);
+    assert.doesNotMatch(view.statuses().join(), /コピーしました/u);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("通信が切れて開けないときと、頼んだものと違う対象が返ったときは、内容を出さず障害として伝える", async () => {
+  let open = () => Promise.reject(new TypeError("Failed to fetch"));
+  const view = await showOps({ open: (path) => open(path) });
+  try {
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
+    assert.match(view.alerts().join(), /時間をおいて/u);
+    open = () => Response.json({ ...RESOURCES["text/resources/run-1"], resource_id: "run-9" });
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
+    assert.match(view.alerts().join(), /時間をおいて/u);
+    assert.doesNotMatch(view.text(), /園庭開放/u);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("運営者でないと答えが返ったら、許可の一覧を取得できないと伝える", async () => {
+  const view = await show(OpsSupportAccessSection, { operatorUserId: OPERATOR, request: async () => new Response("", { status: 404 }), now: () => NOW });
+  assert.match(view.alerts().join(), /許可の一覧を取得できません/u);
+  assert.doesNotMatch(view.text(), /担当者コード：/u);
+  view.unmount();
+});
+
+test("運営画面の情報を取れない間は、サポート閲覧の区域も出さない", async () => {
+  const paths = [];
+  const respond = async (path) => {
+    if (!path.includes("/api/v1/ops/")) return undefined;
+    paths.push(path);
+    return new Response("", { status: 503 });
+  };
+  const view = await renderSignedInRoute(Ops, "/ops", { userId: OPERATOR, organizations: [] },
+    (container) => container.textContent.includes("運営画面の情報を取得できません"), { respond });
+  assert.ok(view.ready, view.container.textContent.slice(0, 400));
+  assert.doesNotMatch(view.container.textContent, /あなたの担当者コード/u);
+  assert.equal(paths.some((path) => path.includes("support-access-grants")), false);
+  view.unmount();
+});
+
+test("許可の応答が読めない形なら、許可できたとも断られたとも言わない", async () => {
+  for (const response of [new Response("<html>", { status: 500 }), Response.json({ message: "x" }, { status: 400 }), new Response("{", { status: 201 })]) {
+    const view = await showPanel(fakeApi({ create: () => response }));
+    try {
+      await fillGrant(view);
+      await view.submit();
+      assert.match(view.alerts().join(), /確認できませんでした/u);
+      assert.doesNotMatch(view.statuses().join(), /見られるようにしました/u);
+    } finally {
+      view.unmount();
+    }
+  }
 });

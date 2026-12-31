@@ -3,10 +3,11 @@ import test from "node:test";
 
 import { SUPPORT_GRANT_MAX_MS, SUPPORT_GRANTS_ACTIVE_MAX_ITEMS } from "@minori/contracts";
 
+import { liveRunResult } from "../dist/domain/retention/visibility.js";
 import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { DAY_MS, iso } from "./helpers/conversation-bodies.mjs";
 import { beforeBatch } from "./helpers/failing-bindings.mjs";
-import { codeOf, createSupportAccessFixture, GARDEN, HOUR_MS, NOW, REASON, runOf, TARGETS } from "./helpers/support-access-fixture.mjs";
+import { codeOf, createSupportAccessFixture, GARDEN, HOUR_MS, NOW, ORIGIN, REASON, runOf, TARGETS } from "./helpers/support-access-fixture.mjs";
 
 test("AI結果は本人だけ、共有物と園の設定は園の管理者だけが許可できる", async (t) => {
   const fixture = await createSupportAccessFixture(t);
@@ -90,6 +91,9 @@ test("入力の誤りは、どれも許可を残さずに断る", async (t) => {
   assert.equal(await codeOf(await fixture.request("member-a", {}, { headers: { origin: "https://evil.example" } })), "403 UNTRUSTED_ORIGIN");
   assert.equal(await codeOf(await fixture.request("member-a", {}, { headers: { "idempotency-key": "short" } })), "400 INVALID_REQUEST");
   assert.equal(await codeOf(await fixture.call("member-a", "POST", "/support-access-grants?x=1", { body: fixture.requestBody() })), "400 INVALID_REQUEST");
+  assert.equal(await codeOf(await fixture.call("member-a", "POST", "/support-access-grants")), "400 INVALID_REQUEST", "読めない本文");
+  assert.equal(await codeOf(await fixture.revoke("member-a", "長".repeat(300))), "404 SUPPORT_GRANT_NOT_FOUND");
+  assert.equal(await codeOf(await fixture.call("member-a", "GET", `/organizations/${"長".repeat(300)}/support-access-grants`)), "400 INVALID_REQUEST");
   assert.deepEqual(await fixture.rows("SELECT id FROM support_access_grants"), []);
   assert.equal((await fixture.request("member-a", { expires_at: iso(NOW + SUPPORT_GRANT_MAX_MS), reason: "あ".repeat(500) })).status, 201);
 });
@@ -109,6 +113,10 @@ test("同じ操作キーの再送は同じ許可を返し、内容が違えば�
     assert.equal(await codeOf(await fixture.request("owner-a", { ...target, ...changed }, { headers })), "409 IDEMPOTENCY_PAYLOAD_CONFLICT");
   }
   assert.equal((await fixture.request("admin-a", target, { headers })).status, 201, "ほかの人の同じキーは別の許可");
+  await fixture.database.batch(gardenMemberStatements(fixture.database, {
+    organizationId: "garden-b", organizationName: "園-garden-b", userId: "owner-a", role: "owner", now: NOW,
+  }));
+  assert.equal(await codeOf(await fixture.request("owner-a", { ...target, organization_id: "garden-b" }, { headers })), "409 IDEMPOTENCY_PAYLOAD_CONFLICT", "別の園へは使い回せない");
 
   const sameInput = { ...target, expires_at: first.expires_at };
   fixture.state.now = NOW - 1;
@@ -292,6 +300,8 @@ test("許可の一覧は、園の外の人とログインしていない人に�
   assert.equal(await codeOf(await list("owner-b")), "404 ORGANIZATION_NOT_FOUND");
   assert.equal(await codeOf(await list(null)), "401 VERIFIED_SESSION_REQUIRED");
   assert.equal(await codeOf(await list("owner-a", { headers: { origin: "https://evil.example" } })), "403 UNTRUSTED_ORIGIN");
+  const path = `${ORIGIN}/organizations/${GARDEN}/support-access-grants`;
+  assert.equal((await fixture.sendAs("owner-a", new Request(path))).status, 200, "Origin のない読み取りは断らない");
   await fixture.database.prepare("DELETE FROM session WHERE user_id = 'owner-a'").run();
   assert.equal(await codeOf(await list("owner-a")), "401 VERIFIED_SESSION_REQUIRED");
 });
@@ -305,4 +315,17 @@ test("保存先が使えないときは、許可を「なし」と言わず 503 
   assert.equal(await codeOf(await fixture.call("operator-a", "GET", "/ops/support-access-grants")), "503 OPS_UNAVAILABLE");
   assert.equal(await codeOf(await fixture.call("member-a", "GET", `/organizations/${GARDEN}/support-access-grants`)), "503 SUPPORT_GRANT_UNAVAILABLE");
   assert.equal(await codeOf(await fixture.request("member-a")), "503 SUPPORT_GRANT_UNAVAILABLE");
+});
+
+test("保存された許可が読めない形なら、一覧から黙って外さず 503 を返す", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const grant = await fixture.grant("member-a");
+  await fixture.database.prepare("UPDATE support_access_grants SET reason = ? WHERE id = ?").bind("相談\tの内容", grant.grant_id).run();
+  t.mock.method(console, "error", () => {});
+  assert.equal(await codeOf(await fixture.call("member-a", "GET", `/organizations/${GARDEN}/support-access-grants`)), "503 SUPPORT_GRANT_UNAVAILABLE");
+});
+
+test("結果の有無の条件は、時計を2回束縛する書き方を受け付けない", () => {
+  for (const clock of ["?1", "support_clock.at"]) assert.match(liveRunResult("run", clock), /ai_run_results/u);
+  for (const clock of ["?", "?0", "'2026-12-31'", "support_clock.now"]) assert.throws(() => liveRunResult("run", clock), /retention clock/u);
 });

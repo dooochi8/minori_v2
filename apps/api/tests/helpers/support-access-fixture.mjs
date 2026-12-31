@@ -85,10 +85,11 @@ export async function createSupportAccessFixture(t) {
   app.route("/", createOpsRouter(boundary));
   app.route("/", createSupportAccessRouter(boundary));
 
+  const send = (request) => app.request(request, undefined, { DB: state.database, FILES: bucket });
   let sequence = 0;
   function call(userId, method, path, { body, headers = {} } = {}) {
     sequence += 1;
-    return app.request(new Request(`${ORIGIN}${path}`, {
+    return send(new Request(`${ORIGIN}${path}`, {
       method,
       headers: {
         ...(userId === null ? {} : { "x-test-user": userId }),
@@ -98,7 +99,7 @@ export async function createSupportAccessFixture(t) {
         ...headers,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    }), undefined, { DB: state.database, FILES: bucket });
+    }));
   }
   const requestBody = (overrides = {}) => ({
     organization_id: GARDEN, resource_type: "ai_run", resource_ids: [runOf("member-a")], operator_id: "operator-a",
@@ -110,6 +111,10 @@ export async function createSupportAccessFixture(t) {
     bucket,
     state,
     call,
+    sendAs(userId, request) {
+      request.headers.set("x-test-user", userId);
+      return send(request);
+    },
     requestBody,
     request,
     async grant(userId, overrides) {

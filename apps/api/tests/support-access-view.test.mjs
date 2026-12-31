@@ -4,7 +4,8 @@ import test from "node:test";
 import { SUPPORT_GRANT_LIST_MAX_ITEMS } from "@minori/contracts";
 
 import { DAY_MS, iso } from "./helpers/conversation-bodies.mjs";
-import { beforeBatch } from "./helpers/failing-bindings.mjs";
+import { readFileAuthorizedElsewhere } from "../dist/domain/files/index.js";
+import { beforeBatch, changeAfterFirstBatch } from "./helpers/failing-bindings.mjs";
 import { sha256Hex } from "../../../scripts/sha256.mjs";
 import { codeOf, createSupportAccessFixture, GARDEN, NOW, RUN_INPUT, runOf, TARGETS } from "./helpers/support-access-fixture.mjs";
 
@@ -325,4 +326,25 @@ test("画像のAI結果も、許可がある間だけ画像を開ける", async 
   assert.equal(await codeOf(await fixture.call("operator-a", "GET", `/ops/support-access-grants/${text.grant_id}/resources/${runOf("member-a2")}/image`)), NOT_FOUND);
   const share = await fixture.grant("owner-a", TARGETS.shared_artifact);
   assert.equal(await codeOf(await fixture.call("operator-a", "GET", `/ops/support-access-grants/${share.grant_id}/resources/share-a/image`)), NOT_FOUND);
+});
+
+test("画像を開いた直後に消えたら「ない」と答え、期限の過ぎた画像は読み出さない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  await giveImage(fixture, "member-a");
+  const grant = await fixture.grant("member-a");
+  const { database, bucket } = fixture;
+  await assert.rejects(readFileAuthorizedElsewhere({ database, bucket }, "file-image", NOW + DAY_MS * 2), { code: "retention_expired" });
+  assert.equal((await readFileAuthorizedElsewhere({ database, bucket }, "file-image", NOW + DAY_MS * 2 - 1)).contentType, "image/png");
+  fixture.state.database = changeAfterFirstBatch(database, () =>
+    database.prepare("UPDATE private_files SET status = 'deleted', deleted_at_ms = ?1, updated_at_ms = ?1, revision = revision + 1 WHERE id = 'file-image'").bind(NOW).run());
+  const path = `/ops/support-access-grants/${grant.grant_id}/resources/${runOf("member-a")}/image`;
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", path)), NOT_FOUND);
+});
+
+test("開いた内容が決まった形でなければ、崩れたまま返さず 503 にする", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const grant = await fixture.grant("owner-a", TARGETS.organization_settings);
+  t.mock.method(console, "error", () => {});
+  await fixture.database.prepare("UPDATE organization SET name = ? WHERE id = ?").bind("長".repeat(300), GARDEN).run();
+  assert.equal(await codeOf(await fixture.open(grant.grant_id, GARDEN)), "503 OPS_UNAVAILABLE");
 });
