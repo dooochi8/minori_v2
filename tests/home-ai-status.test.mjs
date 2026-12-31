@@ -145,6 +145,19 @@ test("この画面が知らない段階で止まった園でも、利用状況�
   }
 });
 
+test("段階が職員に届いても、開けない利用状況の画面への入口は出さない", () => {
+  for (const reached of ["warning", "stop"]) {
+    const { notice } = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role: "member", aiCost: { reached, stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false } }));
+    assert.deepEqual([reached, notice.kind, notice.links], [reached, "generation_pending", []]);
+  }
+});
+
+test("選んでいる園が一覧にないときは、ほかの園の額や入口を出さない", () => {
+  const aiCost = { reached: "stop", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false };
+  const { notice } = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE.filter((id) => id !== "mail")), { ...gardenWith({ aiCost }), selectedGardenId: "garden-left" });
+  assert.deepEqual(notice, { kind: "generation_pending", title: "生成の準備中のAppがあります", body: "メール返信は入力画面を開けますが、まだ結果を生成できません。", links: [] });
+});
+
 const UNNAMED_STOP_TITLE = "止める額で作れないAppがあります";
 const UNNAMED_STOP_BODY = /^園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えるため、作れないAppがあります。止める額は、利用状況の画面で変えられます。/u;
 
