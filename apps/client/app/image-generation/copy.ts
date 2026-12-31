@@ -76,7 +76,7 @@ const UNAVAILABLE_NOTE = "この機能はまだ公開されていないため、
 const SUSPENDED_NOTE = `${AI_FEATURE_SUSPENDED_MESSAGE}入力と確認までは進められます。`;
 const AI_KEY_NOTE = `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と確認までは進められます。`;
 const COST_NOTE = `${ORGANIZATION_COST_STOPPED_MESSAGE}入力と確認までは進められます。`;
-const LOW_LINE_NOTE = "画像を止める額が画像1枚分の見積もりより低いため、作れません。入力と確認までは進められます。";
+const LOW_LINE_NOTE = "止める額が画像1枚分の見積もりより低いため、作れません。入力と確認までは進められます。";
 const ERROR_NOTE = "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
 
 const generationGuides = {

@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE } from "@minori/contracts";
 
 import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_CAUSE, TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { TextFeatureAvailability } from "./client.js";
@@ -31,6 +31,12 @@ const unavailableCopy = {
     blocked: "園のAIの設定が済むまで、生成は始まりません。",
     lead: "現在は生成を開始できません。",
     note: "園のAIの設定が済むまで、生成は始まりません。",
+  },
+  search_cost_stopped: {
+    heading: "園の利用額が、止める額に達しています",
+    blocked: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE,
+    lead: "現在は生成を開始できません。",
+    note: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE,
   },
   consent_required: {
     heading: TERMS_CONSENT_REQUIRED_COPY.title,

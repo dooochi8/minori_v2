@@ -4,6 +4,7 @@ import {
   ASOBI_FIXTURES,
   CURRENT_CONSENT_VERSIONS as consents,
   DENWA_FIXTURES,
+  EHON_FIXTURES,
   GEKI_FIXTURES,
   HIYARI_FIXTURES,
   ILLUST_FIXTURES,
@@ -15,6 +16,8 @@ import {
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
   asobiInputToWire,
+  ehonInputToWire,
+  ehonNote,
   gekiInputToWire,
   hiyariInputToWire,
   illustInputToWire,
@@ -51,6 +54,7 @@ export const TEXT_FEATURES = {
   denwa: { input: denwaInputToWire(DENWA_FIXTURES[0].input), draft: DENWA_FIXTURES[0].draft },
   hiyari: { input: hiyariInputToWire(HIYARI_FIXTURES[0].input), draft: HIYARI_FIXTURES[0].draft },
   asobi: { input: asobiInputToWire(ASOBI_FIXTURES[0].input), draft: ASOBI_FIXTURES[0].draft },
+  ehon: { input: ehonInputToWire(EHON_FIXTURES[0].input), draft: { books: EHON_FIXTURES[0].books, note: ehonNote(EHON_FIXTURES[0].books.length) } },
 };
 
 export function featureConfig(overrides = {}) {
@@ -108,12 +112,13 @@ export async function createWorkerFixture(t, aiVars) {
   const pending = [];
   const executionContext = { waitUntil: (promise) => pending.push(promise), passThroughOnException: () => {}, props: {} };
 
-  function request(path, { method, body, rawBody, cookie, key } = {}) {
+  function request(path, { method, body, rawBody, cookie, key, gardenId } = {}) {
     const headers = new Headers({ origin, "cf-connecting-ip": nextSourceAddress() });
     const wireBody = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
     if (wireBody !== undefined) headers.set("content-type", "application/json");
     if (cookie) headers.set("cookie", cookie);
     if (key) headers.set("idempotency-key", key);
+    if (gardenId) headers.set("x-minori-organization-id", gardenId);
     return new Request(`${origin}${path}`, {
       method: method ?? (wireBody === undefined ? "GET" : "POST"), headers,
       ...(wireBody === undefined ? {} : { body: wireBody }),

@@ -20,6 +20,7 @@ const routeModules = {
   denwa: await import("../apps/client/dist/types/app/routes/denwa.js"),
   hiyari: await import("../apps/client/dist/types/app/routes/hiyari.js"),
   asobi: await import("../apps/client/dist/types/app/routes/asobi.js"),
+  ehon: await import("../apps/client/dist/types/app/routes/ehon.js"),
   geki: await import("../apps/client/dist/types/app/routes/geki.js"),
   nurie: await import("../apps/client/dist/types/app/routes/nurie.js"),
   illust: await import("../apps/client/dist/types/app/routes/illust.js"),
@@ -108,6 +109,31 @@ test("止まった画像の作成画面で確かめ直すと、作れるよう�
       await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
       assert.ok(await waitUntil(() => view.container.textContent.includes("画像の停止が解けました。")), view.container.textContent.slice(0, 500));
       assert.doesNotMatch(view.container.textContent, /園のAIの設定を確認できました/u);
+      assert.equal(inputs(view.container)[0], entered);
+    } finally {
+      view.unmount();
+    }
+  }
+});
+
+test("絵本ソムリエの作成画面は、止める額で止まったら入力を始める前に伝え、使えるようになったら入力を残して伝え直す", async () => {
+  const notice = "いまは絵本を探せません。";
+  const stopped = (role) => organizations(role, [], [], { reached: "stop", stoppedFeatureIds: ["illust", "nurie", "ehon"], stopLineBelowOneImage: true });
+  for (const [role, links, advice] of [["owner", 1, /止める額（10,000円まで）を上げて、次の1回が収まれば、すぐにまた使えます。/u], ["member", 0, /急ぐときは園長（管理者）に相談してください。/u]]) {
+    let gardens = stopped(role);
+    const respond = async (url) => url.includes("/api/v1/organizations") ? Response.json(gardens) : features(url);
+    const view = await renderSignedInRoute(routeModules.ehon.default, "/ai/ehon", gardens, (container) => container.textContent.includes(notice), { respond });
+    try {
+      assert.ok(view.ready, view.container.textContent.slice(0, 500));
+      assert.equal(view.container.textContent.split(notice).length, 2, "同じ案内を2つ出さない");
+      assert.match(view.container.textContent, advice);
+      assert.doesNotMatch(view.container.textContent, /画像を|次の1枚/u, "画像の案内を出さない");
+      assert.equal(findAll(view.container, (node) => node.tagName === "A" && node.getAttribute("href") === "/usage#cost-lines").length, links, role);
+      const [entered] = inputs(view.container);
+      gardens = organizations(role, []);
+      const [button] = findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "もう一度確かめる");
+      await act(async () => { button.dispatchEvent(new MinEvent("click", { bubbles: true, cancelable: true })); });
+      assert.ok(await waitUntil(() => view.container.textContent.includes("絵本ソムリエの停止が解けました。")), view.container.textContent.slice(0, 500));
       assert.equal(inputs(view.container)[0], entered);
     } finally {
       view.unmount();

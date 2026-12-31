@@ -1,14 +1,17 @@
 import {
+  COST_STOPPED_IMAGE_FEATURE_IDS,
   decodeOrganizationAiKeyAttention,
   decodeOrganizationCostAttention,
   isApiIdentifier,
   isCore6FeatureId,
   isOneOf,
   isRecord,
+  isTextFeatureId,
   readKnownIds,
   type Core6FeatureId,
   type OrganizationAiKeyAttention,
   type OrganizationCostAttention,
+  type TextFeatureId,
 } from "@minori/contracts";
 
 import { readBoundedJson } from "./bounded-json.js";
@@ -108,15 +111,27 @@ export function gardenFeatureStop(garden: GardenSummary | undefined, featureId: 
   return garden?.aiKeys.blockedFeatureIds.includes(featureId) ? "ai_key_unavailable" : null;
 }
 
-export type GardenGenerationStop = GardenFeatureStop | "cost_stopped" | "stop_line_below_one_image";
+export type GardenTextStop = GardenFeatureStop | "search_cost_stopped";
+export type GardenImageStop = GardenFeatureStop | "cost_stopped" | "stop_line_below_one_image";
+export type GardenGenerationStop = GardenTextStop | GardenImageStop;
 
-export function gardenGenerationStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): GardenGenerationStop | null {
-  return gardenFeatureStop(garden, featureId) ?? gardenCostStop(garden, featureId);
+export function gardenTextStop(garden: GardenSummary | undefined, featureId: TextFeatureId): GardenTextStop | null {
+  return gardenFeatureStop(garden, featureId) ?? (isCostStopped(garden, featureId) ? "search_cost_stopped" : null);
 }
 
-function gardenCostStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): "cost_stopped" | "stop_line_below_one_image" | null {
-  if (garden === undefined || !isOneOf(garden.aiCost.stoppedFeatureIds, featureId)) return null;
-  return garden.aiCost.stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
+export function gardenImageStop(garden: GardenSummary | undefined, featureId: (typeof COST_STOPPED_IMAGE_FEATURE_IDS)[number]): GardenImageStop | null {
+  const stop = gardenFeatureStop(garden, featureId);
+  if (stop !== null || !isCostStopped(garden, featureId)) return stop;
+  return garden?.aiCost.stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
+}
+
+export function gardenGenerationStop(garden: GardenSummary | undefined, featureId: Core6FeatureId): GardenGenerationStop | null {
+  if (isTextFeatureId(featureId)) return gardenTextStop(garden, featureId);
+  return isOneOf(COST_STOPPED_IMAGE_FEATURE_IDS, featureId) ? gardenImageStop(garden, featureId) : gardenFeatureStop(garden, featureId);
+}
+
+function isCostStopped(garden: GardenSummary | undefined, featureId: Core6FeatureId): boolean {
+  return garden !== undefined && isOneOf(garden.aiCost.stoppedFeatureIds, featureId);
 }
 
 export type GardenRecheck = "updated" | "kept";

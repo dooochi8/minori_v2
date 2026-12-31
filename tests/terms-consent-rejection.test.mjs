@@ -24,7 +24,8 @@ const { mailGenerationNotice, mailUnavailableButton } = await import("../apps/cl
 const { mailAccessLost, mailCopyRevokes, observeMailRun } = await import("../apps/client/dist/types/app/mail-compose/generation-model.js");
 const { editorDiscardsDraft } = await import("../apps/client/dist/types/app/shared-form/persistent-editor-model.js");
 const { imageDetailFailure } = await import("../apps/client/dist/types/app/image-generation/model.js");
-const { gekiRunView } = await import("../apps/client/dist/types/app/geki-compose/model.js");
+const { gekiCompose } = await import("../apps/client/dist/types/app/geki-compose/compose.js");
+const { structuredRunView } = await import("../apps/client/dist/types/app/text-generation/structured-definition.js");
 const { textComposeRunView } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
 const { presentYourokuRun, yourokuAccessDenied } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
@@ -217,7 +218,7 @@ test("文章の生成画面は、同意が必要なとき入力を破棄せず�
   assert.match(notice.message, /利用規約とプライバシーポリシーの更新への同意が必要なため、生成していません。入力はそのまま残っています。/u);
 
   const mail = mailGenerationNotice(observeMailRun(error, "run-1"));
-  for (const message of [mail.message, gekiRunView(error).message, seisaku.message, presentYourokuRun(error).message]) {
+  for (const message of [mail.message, structuredRunView(gekiCompose, error).message, seisaku.message, presentYourokuRun(error).message]) {
     assert.match(message, RELOAD_GUIDE);
     assert.doesNotMatch(message, /権限|破棄しました/u);
   }

@@ -22,6 +22,7 @@ const { default: Denwa } = await import("../../apps/client/dist/types/app/routes
 const { default: Hiyari } = await import("../../apps/client/dist/types/app/routes/hiyari.js");
 const { default: Asobi } = await import("../../apps/client/dist/types/app/routes/asobi.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
+const { default: Ehon } = await import("../../apps/client/dist/types/app/routes/ehon.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
 const { TextFieldComposeForm } = await import("../../apps/client/dist/types/app/text-generation/compose-form.js");
@@ -149,6 +150,12 @@ export const GEKI = {
   Screen: Geki, featureId: "geki", generated: contracts.GEKI_FIXTURES[0].draft,
   inputs: { "geki-grade": "年長（5歳児）", "geki-children-count": "12", "geki-script-length": "5分程度", "geki-theme": "森のどうぶつのおまつり" },
   generate: "劇脚本を生成",
+};
+export const EHON = {
+  Screen: Ehon, featureId: "ehon", generated: { books: contracts.EHON_FIXTURES[1].books, note: "" },
+  inputs: { "ehon-looking-for": "仲直りの絵本", "ehon-age": "3歳児", "ehon-scene": "午睡の前" },
+  input: { looking_for: "仲直りの絵本", age: "3歳児", scene: "午睡の前" },
+  generate: "絵本を探す", regenerate: "絵本をもう一度探す",
 };
 export const YOUROKU = { Screen: Youroku, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft };
 

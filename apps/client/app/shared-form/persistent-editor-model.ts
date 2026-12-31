@@ -1,7 +1,7 @@
-import { decodeTextDraft, decodeTextDraftFields, isTextFieldFeatureId, textDraftView, textResultCopyText, TEXT_FIELDS, type GekiOutputField, type TextDraftByFeature, type TextFeatureId, type TextFieldFeatureId, type TextDocument, type TextResultSection } from "@minori/contracts";
+import { decodeTextDraft, decodeTextDraftFields, isTextFieldFeatureId, textDraftView, textResultCopyText, TEXT_FIELDS, textSectionText, type EhonBookSection, type GekiOutputField, type TextDraftByFeature, type TextFeatureId, type TextFieldFeatureId, type TextDocument, type TextResultSection } from "@minori/contracts";
 import { TextClientError, type TextClient } from "../text-generation/client.js";
 
-type TextFieldsByFeature = { readonly [F in TextFieldFeatureId]: (typeof TEXT_FIELDS)[F][number] } & { readonly geki: GekiOutputField };
+type TextFieldsByFeature = { readonly [F in TextFieldFeatureId]: (typeof TEXT_FIELDS)[F][number] } & { readonly geki: GekiOutputField; readonly ehon: EhonBookSection };
 export type TextField<F extends TextFeatureId = TextFeatureId> = TextFieldsByFeature[F];
 export interface TextEditorTarget<F extends TextFeatureId = TextFeatureId> {
   readonly client: TextClient<F>;
@@ -94,8 +94,10 @@ export function textEditorSections(featureId: TextFeatureId, text: string): read
   return view.sections;
 }
 export function textEditorCopy(featureId: TextFeatureId, text: string, field?: string): string {
-  const copied = field === undefined ? textResultCopyText(featureId, text) : textEditorSections(featureId, text).find(section => section.field === field)?.value;
-  if (copied === null || copied === undefined) throw new TextClientError("invalid");
+  const section = field === undefined ? null : textEditorSections(featureId, text).find((candidate) => candidate.field === field);
+  if (section === undefined) throw new TextClientError("invalid");
+  const copied = section === null ? textResultCopyText(featureId, text) : textSectionText(section);
+  if (copied === null) throw new TextClientError("invalid");
   return copied;
 }
 

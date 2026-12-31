@@ -4,6 +4,7 @@ import {
   isOpsSupportResource,
   isPendingRetention,
   isSupportResourceType,
+  savedTextDraft,
   SUPPORT_GRANT_LIST_MAX_ITEMS,
   type OpsSupportGrant,
   type OpsSupportGrantList,
@@ -120,7 +121,7 @@ const RESULT_IMAGE_FILE_ID = staticSql(`(SELECT artifact.file_id FROM artifacts 
   AND artifact.organization_id = run.organization_id AND artifact.user_id = run.user_id AND artifact.kind = 'image')`);
 
 function openedRunResult(row: OpenedRunRow): OpsSupportRunResult {
-  if (row.content !== null) return { kind: "text", content: row.content };
+  if (row.content !== null) return { kind: "text", content: savedTextDraft(row.feature_id, row.content) ?? row.content };
   if (row.image_file_id === null) throw new Error("support run has no readable result");
   return { kind: "image" };
 }

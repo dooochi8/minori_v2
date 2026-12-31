@@ -1,9 +1,10 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "settings-usage";
-export const screens = ["home", "nurie", "mail", "usage"];
+export const screens = ["home", "nurie", "mail", "ehon", "usage"];
 
 const BLOCK_TITLE = "今月は画像を作れません。";
+const STOPPED_TITLE = "止める額で作れないAppがあります";
 const USAGE_LINK = "今月の利用額を確かめる";
 
 async function confirmInput(page) {
@@ -49,22 +50,29 @@ export default async function costLines({ page, context, run, step, login, signe
   await page.getByText("いま確かめましたが、まだ止まっています。", { exact: true }).waitFor();
 
   await goHome();
-  await page.getByText("今月は画像を止めています", { exact: true }).waitFor();
-  expect(await page.getByText("今月は停止中", { exact: true }).count() === 2, "止まるのは、ぬりえとイラストの2つだけ");
-  await step("home › 止まったAppに「今月は停止中」、園長に利用額への入口を出す", { screen: "home" });
+  await page.getByText(STOPPED_TITLE, { exact: true }).waitFor();
+  expect(await page.getByText("今月は停止中", { exact: true }).count() === 2, "画像で止まるのは、ぬりえとイラストの2つだけ");
+  expect(await page.getByText("利用額で停止中", { exact: true }).count() === 1, "文章で止まるのは、いつも検索する絵本ソムリエだけ");
+  await step("home › 止まったAppに「今月は停止中」「利用額で停止中」、園長に利用額への入口を出す", { screen: "home" });
+
+  await page.goto("/ai/ehon");
+  await page.getByText("いまは絵本を探せません。", { exact: true }).waitFor();
+  await COMPOSE_FILLS.ehon(page);
+  expect(await page.getByRole("button", { name: "絵本を探す", exact: true }).isDisabled(), "止まっている間は、絵本を探すボタンを押せないはず");
+  await step("ehon › 止める額に達している間は、理由と入口を出し、入力はできる", { screen: "ehon" });
 
   await page.goto("/ai/mail");
   await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
   await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
   await confirmInput(page);
-  expect((await press(page, "返信文面を生成")).status() === 202, "止まっている間も、文章は受け付ける");
+  expect((await press(page, "返信文面を生成")).status() === 202, "止まっている間も、検索しない文章は受け付ける");
   await page.getByRole("heading", { name: "生成した返信文面", exact: true }).waitFor({ timeout: 30_000 });
-  await step("mail › 画像が止まっている間も、文章は作れる", { screen: "mail" });
+  await step("mail › 画像と絵本ソムリエが止まっている間も、検索しない文章は作れる", { screen: "mail" });
 
   await goHome();
   await page.getByRole("link", { name: USAGE_LINK, exact: true }).click();
   const card = page.getByRole("region", { name: "今月の利用額と、止める額" });
-  await card.getByText("画像を止めています。", { exact: true }).waitFor();
+  await card.getByText(`${STOPPED_TITLE}。`, { exact: true }).waitFor();
   const title = card.getByRole("heading", { name: "今月の利用額と、止める額" });
   await page.waitForFunction((element) => element === document.activeElement, await title.elementHandle());
   await step("home › リンク「今月の利用額を確かめる」→ 利用状況の「今月の利用額と、止める額」", { screen: "usage" });
@@ -78,7 +86,7 @@ export default async function costLines({ page, context, run, step, login, signe
   await card.getByLabel("止める額（円）").fill("5000");
   await card.getByRole("button", { name: "この額に変える", exact: true }).click();
   await card.getByText("額を変えました。", { exact: true }).waitFor();
-  await card.getByText("画像を止めています。", { exact: true }).waitFor({ state: "detached" });
+  await card.getByText(`${STOPPED_TITLE}。`, { exact: true }).waitFor({ state: "detached" });
   await step("usage › 止める額を5,000円に上げる → 停止が外れる", { screen: "usage" });
 
   await page.goto("/ai/nurie");
@@ -92,7 +100,7 @@ export default async function costLines({ page, context, run, step, login, signe
   await context.clearCookies();
   expect(await login(member) === 200, "職員のログインに失敗した");
   await signedInHome();
-  await page.getByText("今月は画像を止めています", { exact: true }).waitFor();
+  await page.getByText(STOPPED_TITLE, { exact: true }).waitFor();
   expect(await page.getByRole("link", { name: USAGE_LINK, exact: true }).count() === 0, "職員には利用額への入口を出さない");
   await page.goto("/ai/nurie");
   await page.getByText("急ぐときは園長（管理者）に相談してください。", { exact: false }).waitFor();

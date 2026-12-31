@@ -1,4 +1,4 @@
-import { isAiRunFeatureId, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type AiRunFeatureId, type RunInputRecord } from "@minori/contracts";
+import { isAiRunFeatureId, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, savedTextDraft, type AiRunFeatureId, type RunInputRecord } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
@@ -508,7 +508,7 @@ export function parseAiRunResponse(
           typeof candidate.content !== "string" ||
           candidate.content.length > AI_RUN_RESULT_MAX_CODE_UNITS ||
           new TextEncoder().encode(candidate.content).byteLength > AI_RUN_RESULT_MAX_BYTES) return null;
-      result = { reference: candidate.reference, content: candidate.content };
+      result = { reference: candidate.reference, content: savedTextDraft(featureId, candidate.content) ?? candidate.content };
     }
   }
   return {

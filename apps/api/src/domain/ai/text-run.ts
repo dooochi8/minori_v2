@@ -16,6 +16,7 @@ import { searchPromptRules } from "./search-prompt.js";
 export interface TextFeatureSearch<Input, Draft> {
   readonly mode: (input: Input) => SearchMode;
   readonly maxSearches: number;
+  readonly keepCited?: SearchedDraftReader<Draft>["keepCited"];
   readonly mapCitedUrls: SearchedDraftReader<Draft>["mapCitedUrls"];
 }
 
@@ -64,7 +65,7 @@ export function defineTextFeature<Input, Draft>(definition: TextFeatureDefinitio
 }
 
 function readOutput<Input, Draft>({ parseOutput, search }: TextFeatureDefinition<Input, Draft>, output: string, sources: SearchSources) {
-  return search === undefined ? parseOutput(output) : readSearchedDraft({ output, sources }, { parseOutput, mapCitedUrls: search.mapCitedUrls });
+  return search === undefined ? parseOutput(output) : readSearchedDraft({ output, sources }, { parseOutput, ...(search.keepCited === undefined ? {} : { keepCited: search.keepCited }), mapCitedUrls: search.mapCitedUrls });
 }
 
 async function executeTextRun<Input, Draft>(

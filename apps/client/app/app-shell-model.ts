@@ -371,7 +371,7 @@ const AI_APP_PRESENTATION = {
   },
   ehon: {
     description: "テーマや年齢に合う絵本を紹介します。",
-    href: null,
+    href: "/ai/ehon",
   },
   kotoba: {
     description: "子どもに伝わる前向きな言葉に変えます。",

@@ -28,3 +28,10 @@
 .text-result--unreadable {
   color: var(--app-muted);
 }
+
+.text-result__link {
+  justify-self: start;
+  color: var(--app-link);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

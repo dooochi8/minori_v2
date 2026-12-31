@@ -5,7 +5,7 @@ import {
   type FeedbackResponse,
 } from "@minori/contracts";
 
-import { settledRun, textFeatureRun } from "../ai/readable-run.js";
+import { savedTextDraftSql, settledRun, textFeatureRun } from "../ai/readable-run.js";
 import { liveConversationRow } from "../retention/visibility.js";
 
 const DAY_MS = 86_400_000;
@@ -40,7 +40,7 @@ export async function findOwnedRun(database: D1Database, userId: string, runId: 
 }
 
 function providableContentSql(runParameter: string, userParameter: string, nowParameter: string): string {
-  return `SELECT rr.content FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
+  return `SELECT ${savedTextDraftSql("r", "rr")} AS content FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
     WHERE r.id = ${runParameter} AND r.user_id = ${userParameter} AND rr.user_id = r.user_id
       AND rr.organization_id = r.organization_id AND rr.result_reference = r.result_reference
       AND ${textFeatureRun("r")} AND ${settledRun("r")} AND ${liveConversationRow("rr", nowParameter)}

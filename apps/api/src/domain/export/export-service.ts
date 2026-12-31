@@ -13,7 +13,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement, roleGuardStatement } from "../ai/persistence-private.js";
-import { settledRun } from "../ai/readable-run.js";
+import { savedTextDraftSql, settledRun } from "../ai/readable-run.js";
 import { SHARE_SELECT, shareAuthor } from "../content/text-documents.js";
 import { readConversationRetention } from "../retention/conversation-retention.js";
 import { prepareSql, sql, staticSql, type SqlFragment } from "../retention/sql.js";
@@ -427,7 +427,7 @@ export class ExportService {
   private async ownHistory(authorization: ExportAuthorization): Promise<ExportDocument> {
     const { organizationId, userId, memberId } = authorization.snapshot;
     const runs = new ExportSection(
-      sql`SELECT r.id, r.feature_id, r.created_at, rr.content AS result_text, ar.id AS image_artifact_id
+      sql`SELECT r.id, r.feature_id, r.created_at, ${staticSql(savedTextDraftSql("r", "rr"))} AS result_text, ar.id AS image_artifact_id
         FROM ai_runs r
         LEFT JOIN ai_run_results rr ON rr.run_id = r.id AND rr.result_reference = r.result_reference
           AND rr.user_id = r.user_id AND rr.organization_id = r.organization_id AND ${liveConversationRowAt("rr", this.now)}

@@ -78,9 +78,9 @@ test("AI の契約者と料金の請求先は園で、預かるキーの扱い�
   const privacy = text(render(CONSENT_DOCUMENTS.privacy.path));
   const promised = [
     [terms, "園が契約した AI 事業者の料金がかかり、その事業者から園に請求されます（第11条）"],
-    [terms, "に達するか、次の画像1枚で超えるときは、新しい画像の作成を止めます"],
+    [terms, "に達するか、次の1回で超えるときは、画像の作成と、ウェブを検索する文章の作成を止めます"],
     [terms, `はじめは${DEFAULT_COST_LINES.stop_jpy.toLocaleString("ja-JP")}円で、${ROLE_LABELS.owner}が${COST_LINE_MIN_JPY}円から${COST_LINE_MAX_JPY.toLocaleString("ja-JP")}円までの範囲で変えられます`],
-    [terms, "この額を理由に文章の作成は止めません"],
+    [terms, "この額を理由に、検索しない文章の作成は止めません"],
     [terms, "使い切った枠では、文章も画像も新しく作れなくなります"],
     [terms, "運営者は、AI の料金を園や利用者から受け取りません"],
     [terms, "事業者がキーを受け付けなくなった園では"],
@@ -96,7 +96,7 @@ test("AI の契約者と料金の請求先は園で、預かるキーの扱い�
     [terms, "API キーは除きます（第11条）"],
     [privacy, "AI 事業者（Google と Anthropic）と契約するのは園です"],
     [privacy, "園の契約の条件までは確かめられません"],
-    [privacy, "知らせる額、画像を止める額"],
+    [privacy, "知らせる額、止める額"],
     [privacy, "Google のキーが有料だと園が申告した日時"],
     [privacy, "Google へは、契約者が見る利用の記録に、入力と生成物を保存しない指定を付けて送ります"],
     [privacy, "保持することまで止めるとは限りません"],

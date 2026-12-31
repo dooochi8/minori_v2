@@ -222,6 +222,8 @@ test("止める額に達した園で作れないのは画像だけで、一時�
   assert.equal(gardenGenerationStop(gardenWith({ aiKeys: { blockedFeatureIds: ["nurie"], failingProviders: [] } }), "nurie"), "ai_key_unavailable");
   assert.deepEqual(["nurie", "illust"].map((featureId) => gardenGenerationStop(gardenWith({ aiCost: { ...nurieStopped, stopLineBelowOneImage: true } }), featureId)), ["stop_line_below_one_image", null]);
   assert.equal(gardenGenerationStop(undefined, "nurie"), null);
+  const allStopped = { reached: "stop", stoppedFeatureIds: ["nurie", "ehon"], stopLineBelowOneImage: true };
+  assert.deepEqual(["nurie", "ehon", "mail"].map((featureId) => gardenGenerationStop(gardenWith({ aiCost: allStopped }), featureId)), ["stop_line_below_one_image", "search_cost_stopped", null], "絵本ソムリエには、画像1枚分の額の案内を出さない");
   const blockFor = (role) => selectedGenerationBlock({ kind: "ready", selectedGardenId: "garden-a", gardens: [gardenWith({ role })] }, "nurie");
   assert.deepEqual(["owner", "admin", "member"].map((role) => blockFor(role).reader), ["owner", "staff", "staff"]);
   assert.equal(blockFor("member").stop, "cost_stopped");

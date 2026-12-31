@@ -39,7 +39,7 @@ test("縮み具合は、固定が始まる位置まで0で、縮む距離の分�
 test("AI App の絞り込みは、すべてと開ける AI App を1つの組の radio で並べ、選んだものだけに印を付ける", () => {
   const all = options(null);
   assert.equal(all.legend, "AI App で絞り込む");
-  assert.deepEqual(all.items.map((item) => item.name), ["すべて", "メール返信", "製作レシピ", "ぬりえ", "イラスト", "指導要録", "劇脚本メーカー", "お便り", "保護者電話対応", "ヒヤリハット報告", "保育あそび提案", "モンテ流言葉変換"]);
+  assert.deepEqual(all.items.map((item) => item.name), ["すべて", "メール返信", "製作レシピ", "ぬりえ", "イラスト", "指導要録", "劇脚本メーカー", "お便り", "保護者電話対応", "ヒヤリハット報告", "保育あそび提案", "絵本ソムリエ", "モンテ流言葉変換"]);
   assert.ok(all.items.every((item) => item.input.type === "radio"));
   assert.equal(new Set(all.items.map((item) => item.input.name)).size, 1);
   assert.deepEqual(all.items.filter((item) => "checked" in item.input).map((item) => item.input.value), ["all"]);

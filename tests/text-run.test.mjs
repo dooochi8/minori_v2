@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   ASOBI_FIXTURES,
+  EHON_FIXTURES,
   GEKI_FIXTURES,
   HIYARI_FIXTURES,
   KOTOBA_FIXTURES,
@@ -13,6 +14,7 @@ import {
   TEXT_FEATURE_IDS,
   YOUROKU_FIXTURES,
   asobiInputToWire,
+  ehonInputToWire,
   gekiInputToWire,
   hiyariInputToWire,
   kotobaInputToWire,
@@ -169,6 +171,7 @@ const REGISTERED = {
   denwa: { body: denwaInputToWire(DENWA_FIXTURES[0].input), maxOutputTokens: 3072 },
   hiyari: { body: hiyariInputToWire(HIYARI_FIXTURES[0].input), maxOutputTokens: 3072 },
   asobi: { body: asobiInputToWire(ASOBI_FIXTURES[0].input), maxOutputTokens: 3072 },
+  ehon: { body: ehonInputToWire(EHON_FIXTURES[0].input), maxOutputTokens: 2048 },
 };
 
 test("登録した文章の機能は、Providerのどの失敗コードにも同じ結果を返す", async (t) => {
@@ -187,7 +190,7 @@ test("登録した文章の機能は、Providerのどの失敗コードにも同
   for (const [featureId, { body }] of Object.entries(REGISTERED)) {
     await t.test(featureId, async () => {
       for (const { code, response, expected } of cases) {
-        const { result, requests } = await run(ai.TEXT_FEATURES[featureId], body, () => response);
+        const { result, requests } = await run(ai.TEXT_FEATURES[featureId], body, () => response, ["text", "search"]);
         assert.deepEqual(result, expected, code);
         assert.equal(requests.length, 1, code);
       }

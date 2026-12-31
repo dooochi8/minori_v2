@@ -1,21 +1,25 @@
 import { ASOBI_OUTPUT_FIELDS, type AsobiDraft } from "./asobi.js";
 import { DENWA_OUTPUT_FIELDS, type DenwaDraft } from "./denwa.js";
+import { ehonDraftKeepsSources, parseEhonDraft, type EhonDraft } from "./ehon.js";
 import { parseGekiOutput, type GekiDraft } from "./geki.js";
 import { HIYARI_OUTPUT_FIELDS, type HiyariDraft } from "./hiyari.js";
 import { KOTOBA_OUTPUT_FIELDS, type KotobaDraft } from "./kotoba.js";
 import type { MailReplyDraft } from "./mail-reply.js";
 import { OTAYORI_BLANK_FIELDS, OTAYORI_OUTPUT_FIELDS, type OtayoriDraft } from "./otayori.js";
 import type { SeisakuDraft } from "./seisaku.js";
+import { isOneOf } from "./record.js";
 import { parseTextDraftJson } from "./text-json.js";
+import { decodeSearchedOutput } from "./web-search.js";
 import type { YourokuDraft } from "./youroku.js";
 
 export { TEXT_CONTENT_MAX_BYTES, parseTextDraftJson } from "./text-json.js";
 
 export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi"] as const;
 export type TextFieldFeatureId = (typeof TEXT_FIELD_FEATURE_IDS)[number];
-export const TEXT_FEATURE_IDS = [...TEXT_FIELD_FEATURE_IDS, "geki"] as const;
+export const TEXT_FEATURE_IDS = [...TEXT_FIELD_FEATURE_IDS, "geki", "ehon"] as const;
 export type TextFeatureId = (typeof TEXT_FEATURE_IDS)[number];
-export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; denwa: DenwaDraft; hiyari: HiyariDraft; asobi: AsobiDraft; geki: GekiDraft }
+export const SEARCHED_TEXT_FEATURE_IDS = ["ehon"] as const satisfies readonly TextFeatureId[];
+export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; denwa: DenwaDraft; hiyari: HiyariDraft; asobi: AsobiDraft; geki: GekiDraft; ehon: EhonDraft }
 export type TextDraft = TextDraftByFeature[TextFeatureId];
 export const TEXT_HTTP_MAX_BYTES = 512 * 1024;
 export const DRAFT_VERSIONS_MAX_BYTES = TEXT_HTTP_MAX_BYTES * 20;
@@ -154,6 +158,7 @@ const TEXT_DRAFT_DECODERS: TextDraftDecoders = {
   hiyari: (text) => decodeTextFieldDraft("hiyari", text),
   asobi: (text) => decodeTextFieldDraft("asobi", text),
   geki: decodeGekiDraft,
+  ehon: parseEhonDraft,
 };
 export function decodeTextDraft<F extends TextFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {
   const decode: (text: string) => TextDraftByFeature[F] | null = TEXT_DRAFT_DECODERS[featureId];
@@ -166,6 +171,15 @@ export function encodeTextDraft<F extends TextFeatureId>(featureId: F, draft: Te
   const text = JSON.stringify(draft);
   if (decodeTextDraft(featureId, text) === null) throw new Error("INVALID_TEXT_DRAFT");
   return text;
+}
+export function savedTextDraft(featureId: string, resultContent: string): string | null {
+  return isOneOf(SEARCHED_TEXT_FEATURE_IDS, featureId) ? decodeSearchedOutput(resultContent)?.output ?? null : resultContent;
+}
+export function textDraftKeepsSources(featureId: TextFeatureId, text: string, originalText: string): boolean {
+  if (!isOneOf(SEARCHED_TEXT_FEATURE_IDS, featureId)) return true;
+  const draft = parseEhonDraft(text);
+  const original = parseEhonDraft(originalText);
+  return draft !== null && original !== null && ehonDraftKeepsSources(draft, original);
 }
 export interface TextDocument { readonly id: string; readonly artifact_id: string; readonly organization_id: string; readonly user_id: string; readonly feature_id: TextFeatureId; readonly revision: number; readonly text: string }
 export interface TextVersion { readonly version: number; readonly text: string; readonly saved_at: string }

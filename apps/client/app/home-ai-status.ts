@@ -23,6 +23,7 @@ export const HOME_APP_READINESS_LABEL: Readonly<Record<HomeAppReadiness, string>
   ai_key_unavailable: "AIの設定が必要",
   cost_stopped: "今月は停止中",
   stop_line_below_one_image: "画像は停止中",
+  search_cost_stopped: "利用額で停止中",
   garden_required: "園の確認が必要",
   coming_soon: "準備中",
 };
@@ -103,20 +104,23 @@ function pendingTitle(statuses: readonly HomeAppStatus[], garden: GardenSummary 
   if (namesWith(statuses, "suspended") !== null) return "この園で一時停止中のAppがあります";
   if (namesWith(statuses, "ai_key_unavailable") !== null) return "園のAIの設定が必要なAppがあります";
   if (garden !== undefined && garden.aiKeys.failingProviders.length > 0) return "園のAIの設定を確かめてください";
-  const cost = costSituationOf(statuses, garden);
-  if (cost !== null) return COST_SITUATION_TITLES[cost.kind];
+  const [cost, ...otherCosts] = costSituationsOf(statuses, garden);
+  if (cost !== undefined) return COST_SITUATION_TITLES[otherCosts.length === 0 ? cost.kind : "stop"];
   return statuses.every((status) => status.readiness !== "generatable") ? "AI Appの生成は準備中です" : "生成の準備中のAppがあります";
 }
 
-type CostSituation = Readonly<{ kind: CostLineReached }> | Readonly<{ kind: "cost_stopped" | "stop_line_below_one_image"; names: string }>;
+const COST_STOP_KINDS = ["cost_stopped", "stop_line_below_one_image", "search_cost_stopped"] as const satisfies readonly HomeAppReadiness[];
+type CostStopKind = (typeof COST_STOP_KINDS)[number];
+type CostSituation = Readonly<{ kind: CostLineReached }> | Readonly<{ kind: CostStopKind; names: string }>;
 
-function costSituationOf(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): CostSituation | null {
-  if (garden === undefined) return null;
-  const { reached, stopLineBelowOneImage } = garden.aiCost;
-  const kind = stopLineBelowOneImage ? "stop_line_below_one_image" : "cost_stopped";
-  const names = namesWith(statuses, kind);
-  if (names !== null) return { kind, names };
-  return reached === null ? null : { kind: reached };
+function costSituationsOf(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): readonly CostSituation[] {
+  if (garden === undefined) return [];
+  const stops = COST_STOP_KINDS.flatMap((kind) => {
+    const names = namesWith(statuses, kind);
+    return names === null ? [] : [{ kind, names }];
+  });
+  const { reached } = garden.aiCost;
+  return stops.length > 0 || reached === null ? stops : [{ kind: reached }];
 }
 
 const COST_SITUATION_TITLES = {
@@ -124,16 +128,23 @@ const COST_SITUATION_TITLES = {
   stop: "止める額で作れないAppがあります",
   cost_stopped: "今月は画像を止めています",
   stop_line_below_one_image: "いまの額の設定では、画像を作れません",
+  search_cost_stopped: "いまは絵本ソムリエを止めています",
 } as const satisfies Record<CostSituation["kind"], string>;
 
-function costSentence(situation: CostSituation, isOwner: boolean): string {
-  const remedy = isOwner ? "止める額は、利用状況の画面で変えられます。" : `止める額を変えられるのは${ROLE_LABELS.owner}だけです。`;
+function costSentence(situation: CostSituation): string {
   switch (situation.kind) {
-    case "warning": return `園の今月の利用額（見積もり）が、知らせる額に達しました。止める額に達すると、ぬりえとイラストを止めます。${remedy}`;
-    case "stop": return `園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えるため、作れないAppがあります。${remedy}`;
-    case "cost_stopped": return `${situation.names}は、園の今月の利用額（見積もり）が止める額に達したか、次の1枚で超えるため、来月1日（日本時間）まで作れません。${remedy}`;
-    case "stop_line_below_one_image": return `${situation.names}は、画像を止める額が1枚分の見積もりより低いため作れません。${remedy}`;
+    case "warning": return `園の今月の利用額（見積もり）が、知らせる額に達しました。止める額に達すると、ぬりえ、イラスト、絵本ソムリエを止めます。`;
+    case "stop": return `園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えるため、作れないAppがあります。`;
+    case "cost_stopped": return `${situation.names}は、園の今月の利用額（見積もり）が止める額に達したか、次の1枚で超えるため、来月1日（日本時間）まで作れません。`;
+    case "stop_line_below_one_image": return `${situation.names}は、止める額が1枚分の見積もりより低いため作れません。`;
+    case "search_cost_stopped": return `${situation.names}は、園の今月の利用額（見積もり）が止める額に達したか、次の1回で超えるため、いまは使えません。利用額は、来月1日（日本時間）に0円から数え直します。`;
   }
+}
+
+function inputOnlySubject(statuses: readonly HomeAppStatus[]): string | null {
+  const everyOpenAppInputOnly = statuses.every(({ readiness }) => readiness === "input_only" || readiness === "coming_soon");
+  const names = namesWith(statuses, "input_only");
+  return names !== null && everyOpenAppInputOnly ? `「${HOME_APP_READINESS_LABEL.input_only}」のApp` : names;
 }
 
 function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary | undefined): HomeAiNotice | null {
@@ -141,9 +152,9 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
   const isManager = garden !== undefined && managesGarden(garden);
   const suspended = namesWith(statuses, "suspended");
   const keyBlocked = namesWith(statuses, "ai_key_unavailable");
-  const cost = costSituationOf(statuses, garden);
+  const costs = costSituationsOf(statuses, garden);
   const failing = garden?.aiKeys.failingProviders ?? [];
-  const inputOnly = namesWith(statuses, "input_only");
+  const inputOnly = inputOnlySubject(statuses);
   const comingSoon = namesWith(statuses, "coming_soon") !== null;
   const sentences = [
     suspended === null ? null : `${suspended}は、この園では一時的に止めています。`,
@@ -151,14 +162,15 @@ function pendingNotice(statuses: readonly HomeAppStatus[], garden: GardenSummary
       ? `${keyBlocked}は、園のAPIキーが未登録か要確認のため、まだ結果を生成できません。`
       : `${keyBlocked}は、園のAIの設定が済んでいないため、まだ結果を生成できません。${ROLE_LABELS.owner}に伝えてください。`,
     failing.length === 0 ? null : `${failing.map((provider) => AI_KEY_PROVIDER_NAMES[provider]).join("と")}で、直近に失敗がありました。設定の画面で理由を確かめてください。`,
-    cost === null ? null : costSentence(cost, isOwner),
+    ...costs.map(costSentence),
+    costs.length === 0 ? null : isOwner ? "止める額は、利用状況の画面で変えられます。" : `止める額を変えられるのは${ROLE_LABELS.owner}だけです。`,
     inputOnly === null ? null : `${inputOnly}は入力画面を開けますが、まだ結果を生成できません。`,
     comingSoon ? "準備中のAppは、まだ開けません。" : null,
   ].filter((sentence) => sentence !== null);
   if (sentences.length === 0) return null;
   const links = [
     ...(isOwner && (keyBlocked !== null || failing.length > 0) ? [{ label: AI_KEY_SETTINGS_LINK, path: AI_KEY_SETTINGS_PATH }] : []),
-    ...(isManager && cost !== null ? [{ label: COST_LINES_LINK, path: COST_LINES_PATH }] : []),
+    ...(isManager && costs.length > 0 ? [{ label: COST_LINES_LINK, path: COST_LINES_PATH }] : []),
   ];
   return {
     kind: links.length > 0 ? "garden_attention" : "generation_pending",

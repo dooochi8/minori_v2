@@ -1,6 +1,6 @@
 # HIRANO-642 検索のモードと出典
 
-2026-12-30 JST。文章の機能がウェブ検索を使うときの、検索の呼び出し・出典の保存・費用の記録・止め方を作った。検索を使う App はまだ1つもない。最初に使うのは絵本ソムリエ（HIRANO-843）、次がチャット（HIRANO-882）。画面とAPIの契約、DB の表は変えていない。本物の Claude は一度も呼んでいない。決まりの正本は要件 v0.7 の 01 REQ-AI-03、05 の README「検索」、03 の停止の線。
+2026-12-30 JST。文章の機能がウェブ検索を使うときの、検索の呼び出し・出典の保存・費用の記録・止め方を作った。最初に使う App は絵本ソムリエ（HIRANO-843 で開けた）、次がチャット（HIRANO-882）。本物の Claude は一度も呼んでいない。決まりの正本は要件 v0.7 の 01 REQ-AI-03、05 の README「検索」、03 の停止の線。
 
 ## 検索する機能の足し方
 
@@ -14,17 +14,15 @@
 
 検索の指示（回数の上限、検索結果にない URL を書かない、検索の言葉に個人の情報を入れない、など。OFF では、最新だと言い切らない）は `searchPromptRules` が依頼文の末尾に自動で付ける。保存した中身は `decodeSearchedOutput` と `readSearchedDraft` で読む。AI が `https:b.example` のような崩れた URL を書いても、返る下書きの URL は保存したものに置き換わる。画面は AI が書いた文字をリンクにしない。
 
-最初の機能（HIRANO-843）を足すときに要ること：
+下書きに確かめられない項目が混ざったとき、その項目だけを除いて残りを使う機能は、`keepCited(draft, sourceOf)` も書く。残すものがなければ `null` を返す。実行は `missing_citation` で失敗する。書かない機能は、1つでも確かめられなければ全体を失敗にする。
 
-- 保存した中身を直接読む所を、検索する機能では上の2つで読むように直す。直さないと、完成した結果も開けない。
-  - 作成画面の結果：`apps/client/app/text-generation/client.ts`
-  - 編集・保存・共有：`apps/api/src/domain/content/text-documents.ts`
-  - AI結果の画面、フィードバックの確認欄、コピー：`packages/contracts/src/text-run.ts` の `textResultView`・`textResultCopyText`
-  - 書き出し：`apps/api/src/domain/export/export-document.ts` の `textBlock`。読めないと、AI が書いたままの URL ごと出る
-  - 品質改善の写し：`apps/api/src/domain/feedback/submissions.ts` の `providableContentSql`。出典も一緒に写る
-- 本ごとに出典があることは `satisfiesConstraints` で確かめる。共通の処理は、出典を1つも書かない下書きを止めない。
-- 合成モードの Provider（`SYNTHETIC_TEXT_CAPABILITIES`）に検索を足す。今は自動・ON で必ず失敗する。
-- 更新前の画面は、知らない App の停止を読むと園の一覧を開けない（HIRANO-908）。先にこの PR を配ってから、間を空けて開ける。
+保存した中身は `{output, sources}` の形なので、`savedTextDraft` を通して下書きを取り出す。検索する機能の id は `SEARCHED_TEXT_FEATURE_IDS` に足す。読み出しの入口（実行結果の取得、下書きの作成、書き出し、サポートの閲覧、品質改善の写し）はこの関数で1回だけ読むので、画面へは下書きだけが届く。
+
+絵本ソムリエ（HIRANO-843）で決めたこと：
+
+- 本ごとの照合は `keepConfirmedEhonBooks`（`packages/contracts/src/ehon.ts`）。検索が返したページの URL を書いていて、そのページの題に書名が入っている本だけを残す。保存するのは除いた後の下書きで、除いた本はどの表にも残らない。
+- 利用者が直した下書きの保存と共有では、本のリンクが元の結果にあるものと同じかをサーバーでも確かめる（`textDraftKeepsSources`）。
+- 1冊も残らなければ `missing_citation`、AI が0冊と答えたら `empty` で失敗にし、本文は残さない。
 
 ## 状態と結果
 
@@ -92,9 +90,7 @@ Haiku は、途中で止まった分も足した入力の合計が10万トーク
 
 絵本ソムリエはいつも検索するので、停止の線に達したら、画像と同じように新しい受付を断る（2026-12-30 の本人の決定）。対象の正本は `packages/contracts/src/cost-lines.ts` の `COST_STOPPED_SEARCH_FEATURE_IDS`。検索しない文章は止めない。
 
-絵本ソムリエはまだ開けないので、「文章のAppは使えます」という画面の文は変えていない。開けたのに文が古いままなら、`tests/cost-stop-copy.test.mjs` が落ちる。利用規約の第10条「この額を理由に文章の作成は止めません」も対象で、直すと規約の改定になる。
-
-絵本ソムリエだけが止まった園では、いまの応答と画面は「画像を止めています」としか言えない。絵本ソムリエ1回の予約額が停止の額より高い園でも、翌月にまた作れると案内してしまう。どちらも HIRANO-843 で直す。
+止まったことは、画像では `cost_stopped`、検索する文章では `search_cost_stopped` で伝える。画面の文は、止める額に達したときも、次の1回で超えるときも正しい言い方にしている。画像だけに当てはまる文を検索する App に出していないかは `tests/cost-stop-copy.test.mjs` が確かめる。
 
 ## 試験
 
@@ -107,7 +103,7 @@ Haiku は、途中で止まった分も足した入力の合計が10万トーク
 | 検索の費用を同じ Attempt に記録する | `ai-search-runs.test.mjs`、`tests/claude-cost.test.mjs` |
 | 園をまたいで結果を使い回さない | `ai-search-runs.test.mjs`「2つの園が同じ入力で…」 |
 
-`ai-search-runs.test.mjs` は、受付・実行・D1・Run の取得・応答の解析・表示の状態の判定を本物のコードで通し、Claude の応答だけを公式文書の形で返す。検索する App の画面はまだないので、下書きの読み取りは試験の中で組んでいる。
+`ai-search-runs.test.mjs` は、受付・実行・D1・Run の取得・応答の解析・表示の状態の判定を本物のコードで通し、Claude の応答だけを公式文書の形で返す。絵本ソムリエの照合・保存・共有・書き出しは `apps/api/tests/ehon-runs.test.mjs`、画面は検証シナリオ `ai-ehon-generate` で確かめる。
 
 ## 公式の仕様との照合
 

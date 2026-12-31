@@ -640,6 +640,7 @@
         "apps/client/app/text-generation/compose-form.tsx",
         "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -964,13 +965,11 @@
         "apps/client/app/text-generation/copy.ts",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
+        "apps/client/app/text-generation/structured-form.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
-        "headings": [
-          "劇の条件を入力",
-          "劇脚本の生成"
-        ],
+        "headings": [],
         "buttons": [
           "このセリフを消す",
           "この場面を消す",
@@ -1051,6 +1050,7 @@
         "apps/client/app/text-generation/compose-form.tsx",
         "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1127,6 +1127,7 @@
         "apps/client/app/text-generation/compose-form.tsx",
         "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1208,6 +1209,7 @@
         "apps/client/app/text-generation/compose-form.tsx",
         "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1286,6 +1288,7 @@
         "apps/client/app/text-generation/compose-form.tsx",
         "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1366,6 +1369,7 @@
         "apps/client/app/text-generation/compose-form.tsx",
         "apps/client/app/text-generation/compose-page.tsx",
         "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-generation/request-rejection-notice.tsx",
         "apps/client/app/text-generation/request-rejection.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1385,6 +1389,85 @@
           "使える道具",
           "場所",
           "人数",
+          "年齢"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "id": "ehon",
+      "path": "/ai/ehon",
+      "availability": "always",
+      "module": "apps/client/app/routes/ehon.tsx",
+      "title": "絵本ソムリエ | minori",
+      "description": "絵本の条件の入力と、確かめた絵本の下書き編集",
+      "features": [
+        "ehon"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/ehon-compose/components.tsx",
+        "apps/client/app/ehon-compose/definition.ts",
+        "apps/client/app/ehon-compose/draft-body.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-keys/copy.ts",
+        "apps/client/app/ai-result-disclaimer.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/app-update/update-required-gate.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/brand-mark.tsx",
+        "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-field.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/compose-privacy-check.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
+        "apps/client/app/copy-label.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/generation-block/block-notice.tsx",
+        "apps/client/app/generation-block/copy.ts",
+        "apps/client/app/generation-block/garden-block.tsx",
+        "apps/client/app/generation-done-mark.tsx",
+        "apps/client/app/generation-progress.tsx",
+        "apps/client/app/jelly-arrival.tsx",
+        "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/jelly-label.tsx",
+        "apps/client/app/jelly-waiting.tsx",
+        "apps/client/app/line-icon.tsx",
+        "apps/client/app/maintenance/maintenance-screen.tsx",
+        "apps/client/app/nav-icon.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/screen-transition.tsx",
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-generation/compose-cards.tsx",
+        "apps/client/app/text-generation/compose-page.tsx",
+        "apps/client/app/text-generation/copy.ts",
+        "apps/client/app/text-generation/input-rows.tsx",
+        "apps/client/app/text-generation/request-rejection-notice.tsx",
+        "apps/client/app/text-generation/request-rejection.tsx",
+        "apps/client/app/text-generation/structured-form.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "AIが生成したままの結果",
+          "絵本の条件を入力",
+          "絵本を探す"
+        ],
+        "buttons": [
+          "この本を外す",
+          "絵本をもう一度探す",
+          "絵本を探す"
+        ],
+        "labels": [
+          "どんな絵本を探しているか",
+          "使う場面",
           "年齢"
         ],
         "ariaLabels": [],
@@ -1898,6 +1981,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -1943,6 +2027,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -1982,6 +2067,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2072,6 +2158,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -2124,6 +2211,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -2180,6 +2268,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2210,6 +2299,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -2255,6 +2345,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2306,6 +2397,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2329,6 +2421,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2352,6 +2445,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2379,6 +2473,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2407,6 +2502,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -2451,6 +2547,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2481,6 +2578,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "kotoba",
@@ -2567,6 +2665,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "home",
@@ -2604,6 +2703,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2627,6 +2727,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2650,6 +2751,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2673,6 +2775,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2696,6 +2799,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2811,6 +2915,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2839,6 +2944,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2869,6 +2975,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2893,6 +3000,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -2916,6 +3024,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -2951,6 +3060,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -2994,6 +3104,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -3059,6 +3170,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "garden-application",
         "geki",
         "hiyari",
@@ -3117,6 +3229,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "home",
@@ -3174,6 +3287,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "kotoba",
@@ -3282,6 +3396,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "kotoba",
@@ -3333,6 +3448,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "kotoba",
@@ -3355,6 +3471,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "kotoba",
@@ -3367,8 +3484,28 @@
         "headings": [
           "この園では一時停止中です",
           "この機能はまだ公開されていません",
-          "園のAIの設定が必要です"
+          "園のAIの設定が必要です",
+          "園の利用額が、止める額に達しています"
         ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-generation/input-rows.tsx",
+      "usedBy": [
+        "asobi",
+        "denwa",
+        "ehon",
+        "hiyari",
+        "kotoba",
+        "otayori",
+        "seisaku"
+      ],
+      "ui": {
+        "headings": [],
         "buttons": [],
         "labels": [],
         "ariaLabels": [],
@@ -3380,6 +3517,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "kotoba",
@@ -3401,6 +3539,7 @@
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "kotoba",
@@ -3418,10 +3557,25 @@
       }
     },
     {
+      "module": "apps/client/app/text-generation/structured-form.tsx",
+      "usedBy": [
+        "ehon",
+        "geki"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/text-result/components.tsx",
       "usedBy": [
         "asobi",
         "denwa",
+        "ehon",
         "geki",
         "hiyari",
         "illust",
@@ -3576,7 +3730,7 @@
       "route": "/ai/ehon",
       "uiType": "form",
       "runnable": false,
-      "screen": null
+      "screen": "ehon"
     },
     {
       "featureId": "kotoba",
@@ -3604,6 +3758,7 @@
         "denwa",
         "hiyari",
         "asobi",
+        "ehon",
         "shared-form",
         "image-prep"
       ]
@@ -3693,7 +3848,6 @@
   ],
   "findings": [
     "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない",
-    "Feature Manifest の hattatsu（/ai/hattatsu）に対応する画面がない",
-    "Feature Manifest の ehon（/ai/ehon）に対応する画面がない"
+    "Feature Manifest の hattatsu（/ai/hattatsu）に対応する画面がない"
   ]
 }

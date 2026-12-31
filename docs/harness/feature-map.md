@@ -30,6 +30,7 @@
 | `denwa` | `/ai/denwa` | 保護者電話対応 \| minori | `denwa` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `hiyari` | `/ai/hiyari` | ヒヤリハット報告 \| minori | `hiyari` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `asobi` | `/ai/asobi` | 保育あそび提案 \| minori | `asobi` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `ehon` | `/ai/ehon` | 絵本ソムリエ \| minori | `ehon` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `image-prep` | `/image-prep` | 画像を準備 \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
@@ -62,14 +63,13 @@
 | `hiyari` | ヒヤリハット報告 | `/ai/hiyari` | form | false | `hiyari` |
 | `asobi` | 保育あそび提案 | `/ai/asobi` | form | false | `asobi` |
 | `hattatsu` | 発達特性サポート | `/ai/hattatsu` | form | false | なし |
-| `ehon` | 絵本ソムリエ | `/ai/ehon` | form | false | なし |
+| `ehon` | 絵本ソムリエ | `/ai/ehon` | form | false | `ehon` |
 | `kotoba` | モンテ流言葉変換 | `/ai/kotoba` | form | false | `kotoba` |
 
 ## 検出事項
 
 - Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない
 - Feature Manifest の hattatsu（/ai/hattatsu）に対応する画面がない
-- Feature Manifest の ehon（/ai/ehon）に対応する画面がない
 
 ## 画面ごとのUI要素
 
@@ -209,7 +209,7 @@
 - 説明: 製作レシピの材料入力と下書き編集
 - モジュール: `apps/client/app/routes/seisaku.tsx`
 - 専用部品: `apps/client/app/seisaku-compose/definition.ts`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/input-rows.tsx`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `レシピを編集`、`製作の材料を入力`、`製作レシピの生成`
 - ボタン: `製作レシピを再生成`、`製作レシピを生成`
 - ラベル: `季節`、`素材`、`対象年齢`
@@ -261,8 +261,8 @@
 - 説明: 劇脚本の条件入力と台本の下書き編集
 - モジュール: `apps/client/app/routes/geki.tsx`
 - 専用部品: `apps/client/app/geki-compose/components.tsx`、`apps/client/app/geki-compose/draft-body.tsx`、`apps/client/app/geki-compose/script-editor.tsx`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
-- 見出し: `劇の条件を入力`、`劇脚本の生成`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-generation/structured-form.tsx`、`apps/client/app/text-result/components.tsx`
+- 見出し: —
 - ボタン: `このセリフを消す`、`この場面を消す`、`この役を外す`、`セリフを足す`、`場面を足す`、`役を足す`
 - ラベル: `セリフ`、`ナレーション`、`学年 必須`、`子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。`、`人数`、`台本の長さ 必須`、`台本を編集`、`配役の希望 任意`、`物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。`、`補足 任意`、`役の説明`、`役名`
 - aria-label: —
@@ -274,7 +274,7 @@
 - 説明: 子どもへの声かけの言い換えと下書き編集
 - モジュール: `apps/client/app/routes/kotoba.tsx`
 - 専用部品: `apps/client/app/kotoba-compose/definition.ts`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/input-rows.tsx`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `言い方の生成`、`言い方を編集`、`言葉や状況を入力`
 - ボタン: `言い方を再生成`、`言い方を生成`
 - ラベル: `言いたくなった言葉や困っている状況`、`年齢`
@@ -287,7 +287,7 @@
 - 説明: 保護者へのお便りの材料入力と下書き編集
 - モジュール: `apps/client/app/routes/otayori.tsx`
 - 専用部品: `apps/client/app/otayori-compose/definition.ts`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/input-rows.tsx`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `お便りの材料を入力`、`お便りの生成`、`お便りを編集`
 - ボタン: `お便りを再生成`、`お便りを生成`
 - ラベル: `宛先`、`月や季節`、`持ち物`、`種類`、`場所`、`伝えたいこと`、`日時`
@@ -300,7 +300,7 @@
 - 説明: 保護者への電話の内容入力と台本の下書き編集
 - モジュール: `apps/client/app/routes/denwa.tsx`
 - 専用部品: `apps/client/app/denwa-compose/definition.ts`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/input-rows.tsx`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `電話の台本の生成`、`電話の台本を編集`、`電話の内容を入力`
 - ボタン: `電話の台本を再生成`、`電話の台本を生成`
 - ラベル: `伝える事実`、`電話の用件`、`避けたいこと`、`保護者の様子`
@@ -313,7 +313,7 @@
 - 説明: ヒヤリハットの出来事の入力と報告の下書き編集
 - モジュール: `apps/client/app/routes/hiyari.tsx`
 - 専用部品: `apps/client/app/hiyari-compose/definition.ts`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/input-rows.tsx`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `ヒヤリハットの出来事を入力`、`報告の下書きの生成`、`報告の下書きを編集`
 - ボタン: `報告の下書きを再生成`、`報告の下書きを生成`
 - ラベル: `けがの有無`、`その場でしたこと`、`何が起きそうだったか、そのときの状況`、`起きた場所`、`起きた日時`、`子どもの年齢と人数`
@@ -326,10 +326,23 @@
 - 説明: 遊びの条件の入力と、遊びの案の下書き編集
 - モジュール: `apps/client/app/routes/asobi.tsx`
 - 専用部品: `apps/client/app/asobi-compose/definition.ts`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-copy-status.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-form.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/input-rows.tsx`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `遊びの案の生成`、`遊びの案を編集`、`遊びの条件を入力`
 - ボタン: `遊びの案を再生成`、`遊びの案を生成`
 - ラベル: `ねらいや今の様子`、`使える道具`、`場所`、`人数`、`年齢`
+- aria-label: —
+- リンク先: —
+
+### `ehon` — 絵本ソムリエ | minori
+
+- パス: `/ai/ehon`
+- 説明: 絵本の条件の入力と、確かめた絵本の下書き編集
+- モジュール: `apps/client/app/routes/ehon.tsx`
+- 専用部品: `apps/client/app/ehon-compose/components.tsx`、`apps/client/app/ehon-compose/definition.ts`、`apps/client/app/ehon-compose/draft-body.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-result-disclaimer.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/compose-field.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/compose-privacy-check.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/consent/external-ai.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/generation-block/block-notice.tsx`、`apps/client/app/generation-block/copy.ts`、`apps/client/app/generation-block/garden-block.tsx`、`apps/client/app/generation-done-mark.tsx`、`apps/client/app/generation-progress.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/jelly-label.tsx`、`apps/client/app/jelly-waiting.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-generation/compose-cards.tsx`、`apps/client/app/text-generation/compose-page.tsx`、`apps/client/app/text-generation/copy.ts`、`apps/client/app/text-generation/input-rows.tsx`、`apps/client/app/text-generation/request-rejection-notice.tsx`、`apps/client/app/text-generation/request-rejection.tsx`、`apps/client/app/text-generation/structured-form.tsx`、`apps/client/app/text-result/components.tsx`
+- 見出し: `AIが生成したままの結果`、`絵本の条件を入力`、`絵本を探す`
+- ボタン: `この本を外す`、`絵本をもう一度探す`、`絵本を探す`
+- ラベル: `どんな絵本を探しているか`、`使う場面`、`年齢`
 - aria-label: —
 - リンク先: —
 
@@ -468,7 +481,7 @@
 
 ### `apps/client/app/account-deletion/components.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `アカウントの削除`、`アカウントの削除の手続き中です`
 - ボタン: `アカウントを削除する`、`やめる`
 - ラベル: `日後に、園へ共有したものを含めて完全に消えることを理解しました`
@@ -477,7 +490,7 @@
 
 ### `apps/client/app/ai-keys/copy.ts`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`ops`、`otayori`、`seisaku`、`settings`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`ops`、`otayori`、`seisaku`、`settings`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -495,7 +508,7 @@
 
 ### `apps/client/app/ai-result-disclaimer.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -531,7 +544,7 @@
 
 ### `apps/client/app/app-shell.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `ログイン状態を確認しています`、`ログイン状態を確認できません`、`端末の下書きを確認できません`、`毎日のことばを、安心して育てる。`
 - ボタン: `もう一度確認する`
 - ラベル: —
@@ -540,7 +553,7 @@
 
 ### `apps/client/app/app-update/update-required-gate.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `新しい版があります`
 - ボタン: —
 - ラベル: —
@@ -558,7 +571,7 @@
 
 ### `apps/client/app/back-link.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`image-prep`、`kotoba`、`mail`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`image-prep`、`kotoba`、`mail`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -567,7 +580,7 @@
 
 ### `apps/client/app/brand-mark.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`ops`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`support`、`usage`、`verify-email`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`ops`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`support`、`usage`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -576,7 +589,7 @@
 
 ### `apps/client/app/check-mark.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`members`、`nurie`、`ops`、`otayori`、`register`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`members`、`nurie`、`ops`、`otayori`、`register`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -594,7 +607,7 @@
 
 ### `apps/client/app/compose-field.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -603,7 +616,7 @@
 
 ### `apps/client/app/compose-heading.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -612,7 +625,7 @@
 
 ### `apps/client/app/compose-leave-guard.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: `入力内容を破棄しますか？`
 - ボタン: `編集を続ける`
 - ラベル: —
@@ -621,7 +634,7 @@
 
 ### `apps/client/app/compose-privacy-check.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: `個人情報の確認`
 - ボタン: `確認して続ける`、`入力に戻る`
 - ラベル: —
@@ -630,7 +643,7 @@
 
 ### `apps/client/app/consent/components.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `利用規約とプライバシー`、`利用規約とプライバシーポリシーへの同意`
 - ボタン: `やめる`、`撤回してログアウト`
 - ラベル: —
@@ -639,7 +652,7 @@
 
 ### `apps/client/app/consent/external-ai.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`settings`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`settings`、`youroku`
 - 見出し: `外部のAI事業者へ送る許可`
 - ボタン: `もう一度確認する`、`やめる`、`許可を取り消す`
 - ラベル: —
@@ -648,7 +661,7 @@
 
 ### `apps/client/app/copy-label.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`kotoba`、`mail`、`ops`、`otayori`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`kotoba`、`mail`、`ops`、`otayori`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -684,7 +697,7 @@
 
 ### `apps/client/app/garden-selector.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`kotoba`、`mail`、`members`、`nurie`、`otayori`、`runs`、`seisaku`、`shared`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`kotoba`、`mail`、`members`、`nurie`、`otayori`、`runs`、`seisaku`、`shared`、`usage`、`youroku`
 - 見出し: `所属する園`
 - ボタン: `もう一度確認する`
 - ラベル: `利用する園を選択`
@@ -693,7 +706,7 @@
 
 ### `apps/client/app/generation-block/block-notice.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -702,7 +715,7 @@
 
 ### `apps/client/app/generation-block/copy.ts`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -711,7 +724,7 @@
 
 ### `apps/client/app/generation-block/garden-block.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -720,7 +733,7 @@
 
 ### `apps/client/app/generation-done-mark.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -729,7 +742,7 @@
 
 ### `apps/client/app/generation-progress.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -774,7 +787,7 @@
 
 ### `apps/client/app/jelly-arrival.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`verify-email`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -783,7 +796,7 @@
 
 ### `apps/client/app/jelly-done-mark.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`members`、`nurie`、`ops`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`members`、`nurie`、`ops`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -792,7 +805,7 @@
 
 ### `apps/client/app/jelly-label.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`shared-form`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`shared-form`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -801,7 +814,7 @@
 
 ### `apps/client/app/jelly-waiting.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -810,7 +823,7 @@
 
 ### `apps/client/app/line-icon.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -819,7 +832,7 @@
 
 ### `apps/client/app/maintenance/maintenance-screen.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `ただいまメンテナンス中です`
 - ボタン: `もう一度確認する`
 - ラベル: —
@@ -828,7 +841,7 @@
 
 ### `apps/client/app/nav-icon.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`login`、`mail`、`members`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -846,7 +859,7 @@
 
 ### `apps/client/app/phrase-text.tsx`
 
-- 使う画面: `asobi`、`denwa`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`ops`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`support`、`usage`、`verify-email`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`garden-application`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`invitation`、`kotoba`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`ops`、`otayori`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`support`、`usage`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -864,7 +877,7 @@
 
 ### `apps/client/app/screen-transition.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`kotoba`、`mail`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`home`、`illust`、`image-prep`、`kotoba`、`mail`、`nurie`、`otayori`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -882,7 +895,7 @@
 
 ### `apps/client/app/shared-form/persistent-editor.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
 - 見出し: `下書き`
 - ボタン: `この版に戻す`、`この編集で上書き`、`コピー`、`をコピー`、`園内に共有`、`管理者に共有`、`共有を解除`、`破棄`、`版を保存`、`保存内容を再読込`
 - ラベル: —
@@ -918,7 +931,7 @@
 
 ### `apps/client/app/text-generation/compose-cards.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`kotoba`、`otayori`、`seisaku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`kotoba`、`otayori`、`seisaku`
 - 見出し: `受付不明を解除しますか？`、`生成結果`、`入力を確認しました`
 - ボタン: `解除する`、`解除せず戻る`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`入力に戻る`
 - ラベル: —
@@ -936,7 +949,7 @@
 
 ### `apps/client/app/text-generation/compose-page.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`kotoba`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`kotoba`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -945,8 +958,17 @@
 
 ### `apps/client/app/text-generation/copy.ts`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
-- 見出し: `この園では一時停止中です`、`この機能はまだ公開されていません`、`園のAIの設定が必要です`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
+- 見出し: `この園では一時停止中です`、`この機能はまだ公開されていません`、`園のAIの設定が必要です`、`園の利用額が、止める額に達しています`
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
+### `apps/client/app/text-generation/input-rows.tsx`
+
+- 使う画面: `asobi`、`denwa`、`ehon`、`hiyari`、`kotoba`、`otayori`、`seisaku`
+- 見出し: —
 - ボタン: —
 - ラベル: —
 - aria-label: —
@@ -954,7 +976,7 @@
 
 ### `apps/client/app/text-generation/request-rejection-notice.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -963,7 +985,16 @@
 
 ### `apps/client/app/text-generation/request-rejection.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`kotoba`、`mail`、`otayori`、`seisaku`、`youroku`
+- 見出し: —
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
+### `apps/client/app/text-generation/structured-form.tsx`
+
+- 使う画面: `ehon`、`geki`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -972,7 +1003,7 @@
 
 ### `apps/client/app/text-result/components.tsx`
 
-- 使う画面: `asobi`、`denwa`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`ops`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`youroku`
+- 使う画面: `asobi`、`denwa`、`ehon`、`geki`、`hiyari`、`illust`、`kotoba`、`mail`、`nurie`、`ops`、`otayori`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —

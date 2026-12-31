@@ -25,6 +25,7 @@ const ROUTES = {
   denwa: (await import("../apps/client/dist/types/app/routes/denwa.js")).default,
   hiyari: (await import("../apps/client/dist/types/app/routes/hiyari.js")).default,
   asobi: (await import("../apps/client/dist/types/app/routes/asobi.js")).default,
+  ehon: (await import("../apps/client/dist/types/app/routes/ehon.js")).default,
 };
 
 const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
@@ -38,8 +39,12 @@ const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-c
 const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
 const { hiyariCompose } = await import("../apps/client/dist/types/app/hiyari-compose/definition.js");
 const { asobiCompose } = await import("../apps/client/dist/types/app/asobi-compose/definition.js");
+const { ehonCompose } = await import("../apps/client/dist/types/app/ehon-compose/definition.js");
+const { gekiCompose } = await import("../apps/client/dist/types/app/geki-compose/compose.js");
+const { reduceStructuredCheck } = await import("../apps/client/dist/types/app/text-generation/structured-definition.js");
 const REDUCERS = {
-  geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
+  geki: (state, action) => reduceStructuredCheck(gekiCompose, state, action),
+  ehon: (state, action) => reduceStructuredCheck(ehonCompose, state, action),
   seisaku: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(seisakuCompose, values)),
   youroku: (await import("../apps/client/dist/types/app/youroku-compose/phases.js")).reduceYourokuCheck,
   nurie: (await import("../apps/client/dist/types/app/nurie-compose/phases.js")).reduceNurieCheck,
@@ -181,6 +186,15 @@ const SCREENS = {
       "asobi-group-size": "人数は500文字までです。",
       "asobi-tools": "使える道具は500文字までです。",
       "asobi-aim": "ねらいや今の様子は500文字までです。",
+    },
+  },
+  ehon: {
+    fields: { "ehon-looking-for": "雨の日の絵本", "ehon-age": "3歳児", "ehon-scene": "午睡の前" },
+    firstField: "ehon-looking-for", emptied: "ehon-looking-for", confirmed: "ehon-confirmed-title",
+    tooLong: {
+      "ehon-looking-for": "どんな絵本を探しているかは4096文字までです。",
+      "ehon-age": "年齢は500文字までです。",
+      "ehon-scene": "使う場面は500文字までです。",
     },
   },
 };

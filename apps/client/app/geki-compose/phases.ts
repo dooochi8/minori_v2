@@ -1,13 +1,8 @@
 import { parseGekiHeadcount, parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
 
-import type { ComposeCheckError, ComposeCheckState, ComposeScreenField } from "../compose-check.js";
-import { reduceTextInputCheck, type TextInputCheckAction } from "../text-generation/input-check.js";
+import type { ComposeCheckError, ComposeScreenField } from "../compose-check.js";
 
 export type GekiInputDraft = Readonly<Record<ComposeScreenField<GekiInputField>, string>>;
-
-export type GekiCheckState = ComposeCheckState<GekiInputField>;
-
-export type GekiCheckAction = TextInputCheckAction<GekiInputField, GekiInputDraft>;
 
 export type GekiInputCheck =
   | { readonly kind: "accepted"; readonly value: GekiInput }
@@ -39,11 +34,4 @@ function fieldMessage(field: GekiInputField): string {
 export function checkGekiInput(draft: GekiInputDraft): GekiInputCheck {
   const parsed = parseGekiInput({ ...draft, children_count: parseGekiHeadcount(draft.children_count) });
   return parsed.kind === "accepted" ? parsed : { kind: "rejected", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
-}
-
-export function reduceGekiCheck(state: GekiCheckState, action: GekiCheckAction): GekiCheckState {
-  return reduceTextInputCheck(state, action, (draft) => {
-    const checked = checkGekiInput(draft);
-    return checked.kind === "rejected" ? checked.error : null;
-  });
 }

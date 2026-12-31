@@ -14,6 +14,7 @@ const unavailableButtons = {
   suspended: "返信文面を生成（一時停止中）",
   ai_key_unavailable: "返信文面を生成（AIの設定が必要）",
   consent_required: "返信文面を生成（同意が必要）",
+  search_cost_stopped: "返信文面を生成（利用額で停止中）",
 } as const satisfies Record<TextUnavailability, string>;
 
 export function mailUnavailableButton(availability: TextUnavailability): string {

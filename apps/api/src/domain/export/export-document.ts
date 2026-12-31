@@ -3,6 +3,7 @@ import {
   ROLE_LABELS,
   SHARE_VISIBILITY_LABELS,
   textResultView,
+  textSectionText,
   type AiRunFeatureId,
   type ExportFormat,
   type TextShareAuthorKind,
@@ -133,7 +134,7 @@ function inline(value: string): string {
 function textBlock(featureId: string, value: string): string[] {
   const view = textResultView(featureId, value);
   if (view.kind === "unreadable") return ["", fenced(value)];
-  return view.sections.flatMap((section) => ["", `#### ${inline(section.label)}`, "", fenced(section.value)]);
+  return view.sections.flatMap((section) => ["", `#### ${inline(section.label)}`, "", fenced(textSectionText(section))]);
 }
 
 function heading(featureId: AiRunFeatureId, at: string): string {
