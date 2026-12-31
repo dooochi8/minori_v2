@@ -1,6 +1,7 @@
 import type { TextDraftByFeature, TextFeatureId } from "@minori/contracts";
 
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import { textUnconfirmedMessage } from "./copy.js";
 import { textRunAccessDenied, type TextRunState } from "./hooks.js";
 
 const FINISHED_STATUSES: readonly string[] = ["succeeded", "failed", "cancelled"];
@@ -32,7 +33,7 @@ export function textRunView<F extends TextFeatureId>(state: TextRunState<F>, { f
     case "observation_failed":
       return { kind: "observation_failed", message: "受付済みの実行状況を取得できませんでした。編集内容はこの画面で保持しています。実行状況を再確認してください。" };
     case "acceptance_unknown":
-      return { kind: "unknown", message: "受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。" };
+      return { kind: "unknown", message: state.unconfirmed !== undefined ? textUnconfirmedMessage(state.unconfirmed) : "受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。" };
     case "error":
       if (state.reason === "consent_required") return { kind: "error", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE };
       return textRunAccessDenied(state.reason)

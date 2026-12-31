@@ -6,7 +6,7 @@ import { JellyLabel } from "../jelly-label.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 import type { TextFeatureAvailability } from "./client.js";
 import { textUnavailableCopy } from "./copy";
-import { textSuspensionMessage, type TextRunState, type TextUnknownRecovery } from "./hooks";
+import { textSuspensionMessage, type TextRunState } from "./hooks";
 import type { TextRunView } from "./run-view";
 
 type TextSubmissionNotice = Extract<TextRunState, { readonly kind: "idle" | "ready" }>["submission"];
@@ -52,34 +52,39 @@ export function TextConfirmedCard({ featureId, titleRef, availability, readyMess
   );
 }
 
-export function TextRunCard<Draft>({ featureId, view, busy, succeededHere, actionClassName, recovery, onRetryObservation, children }: {
+interface TextRecoveryAction {
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}
+
+export function TextRunCard<Draft>({ featureId, view, busy, succeededHere, actionClassName, recovery, messageRef, onRetryObservation, children }: {
   readonly featureId: TextFeatureId;
   readonly view: TextRunView<Draft>;
   readonly busy: boolean;
   readonly succeededHere: boolean;
   readonly actionClassName: "compose-secondary" | "compose-copy";
   readonly recovery: {
-    readonly kind: TextUnknownRecovery | null;
-    readonly confirmDisabled: boolean;
-    readonly discardDisabled: boolean;
-    readonly onConfirm: () => void;
-    readonly onDiscard: () => void;
+    readonly confirm: (TextRecoveryAction & { readonly note?: string }) | null;
+    readonly discard: TextRecoveryAction | null;
   };
+  readonly messageRef?: RefObject<HTMLParagraphElement | null>;
   readonly onRetryObservation: () => void;
   readonly children: (draft: Draft) => ReactNode;
 }) {
   if (view.kind === "idle") return null;
   const failed = view.kind === "error" || view.kind === "failed";
+  const { confirm, discard } = recovery;
   return (
     <section className={`compose-source compose-source--notice${failed ? " compose-source--error" : ""}`} aria-labelledby={`${featureId}-result-title`} aria-busy={busy}>
       <h2 id={`${featureId}-result-title`}>生成結果<GenerationDoneMark shown={view.kind === "draft" && succeededHere} /></h2>
-      <p role={failed ? "alert" : "status"}>{view.message}</p>
-      {recovery.kind === "confirm" ? <button className={actionClassName} type="button" disabled={recovery.confirmDisabled} onClick={recovery.onConfirm}>受付状況を確認</button> : null}
-      {recovery.kind === "discard" ? (
-        <>
-          <p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p>
-          <button className={actionClassName} type="button" disabled={recovery.discardDisabled} onClick={recovery.onDiscard}>受付不明を解除</button>
-        </>
+      <p ref={messageRef} tabIndex={messageRef === undefined ? undefined : -1} role={failed ? "alert" : "status"}>{view.message}</p>
+      {confirm?.note === undefined ? null : <p>{confirm.note}</p>}
+      {confirm === null && discard !== null ? <p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p> : null}
+      {confirm !== null || discard !== null ? (
+        <div className="compose-check-actions">
+          {confirm === null ? null : <button className={actionClassName} type="button" disabled={confirm.disabled} onClick={confirm.onPress}>受付状況を確認</button>}
+          {discard === null ? null : <button className={confirm === null ? actionClassName : "compose-copy"} type="button" disabled={discard.disabled} onClick={discard.onPress}>受付不明を解除</button>}
+        </div>
       ) : null}
       {view.kind === "observation_failed" ? <button className={actionClassName} type="button" onClick={onRetryObservation}>実行状況を再確認</button> : null}
       {view.kind === "draft" ? (
@@ -92,7 +97,7 @@ export function TextRunCard<Draft>({ featureId, view, busy, succeededHere, actio
   );
 }
 
-export function TextGenerateCard({ featureId, heading, note, submission, error, canGenerate, buttonLabel, children }: {
+export function TextGenerateCard({ featureId, heading, note, submission, error, canGenerate, buttonLabel, titleRef, children }: {
   readonly featureId: TextFeatureId;
   readonly heading: string;
   readonly note: string;
@@ -100,12 +105,13 @@ export function TextGenerateCard({ featureId, heading, note, submission, error, 
   readonly error: string | null;
   readonly canGenerate: boolean;
   readonly buttonLabel: string;
+  readonly titleRef?: RefObject<HTMLHeadingElement | null>;
   readonly children?: ReactNode;
 }) {
   return (
     <section className="compose-submit-card" aria-labelledby={`${featureId}-generate-title`}>
       <div>
-        <h2 id={`${featureId}-generate-title`}>{heading}</h2>
+        <h2 ref={titleRef} tabIndex={titleRef === undefined ? undefined : -1} id={`${featureId}-generate-title`}>{heading}</h2>
         <p id={`${featureId}-generation-note`} className="compose-submit-card__note">{note}</p>
         {children}
       </div>

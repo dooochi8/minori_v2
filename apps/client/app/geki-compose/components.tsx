@@ -259,11 +259,8 @@ export function GekiComposeForm({
             succeededHere={generation.runSucceededHere}
             actionClassName="compose-copy"
             recovery={{
-              kind: generation.unknownRecovery,
-              confirmDisabled: launching,
-              discardDisabled: false,
-              onConfirm: () => { void confirmUnknown(); },
-              onDiscard: () => setDiscardRecoveryOpen(true),
+              confirm: generation.unknownRecovery === "confirm" ? { disabled: launching, onPress: () => { void confirmUnknown(); } } : null,
+              discard: generation.unknownRecovery === "discard" ? { disabled: false, onPress: () => setDiscardRecoveryOpen(true) } : null,
             }}
             onRetryObservation={generation.retryObservation}
           >
