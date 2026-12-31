@@ -11,7 +11,7 @@ const navigation = await import("../apps/client/dist/types/app/text-generation/n
 const { createTextClient, TextClientError } = await import("../apps/client/dist/types/app/text-generation/client.js");
 
 const fixture = GEKI_FIXTURES.find((item) => item.id === "nensho-kabu");
-const ready = { grade: "年少（3歳児）", theme: "みんなで大きなかぶを抜く", childrenCount: "6", scriptLength: "5分程度", castRequest: "", notes: "" };
+const ready = { grade: "年少（3歳児）", theme: "みんなで大きなかぶを抜く", children_count: "6", script_length: "5分程度", cast_request: "", notes: "" };
 
 function run(overrides = {}) {
   return { runId: "run-1", organizationId: "garden-1", userId: "user-1", featureId: "geki", status: "succeeded", settlementStatus: "settled", outcome: { kind: "completed", code: null }, result: { reference: "artifact-1", content: JSON.stringify(fixture.draft) }, artifactIds: [], ...overrides };
@@ -22,11 +22,11 @@ test("入力の確認：必須項目と人数の範囲を項目ごとに案内�
     [{ grade: "" }, "grade", "学年を選んでください。"],
     [{ theme: "  " }, "theme", "物語のテーマを1〜4096文字で入力してください。"],
     [{ theme: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "theme", "物語のテーマを1〜4096文字で入力してください。"],
-    [{ childrenCount: "" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "0" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "41" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
-    [{ childrenCount: "3.5" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
-    [{ scriptLength: "30分" }, "script_length", "台本の長さを選んでください。"],
+    [{ children_count: "" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ children_count: "0" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ children_count: "41" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ children_count: "3.5" }, "children_count", "子どもの人数は1〜40の整数で入力してください。"],
+    [{ script_length: "30分" }, "script_length", "台本の長さを選んでください。"],
     [{ notes: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "notes", "補足は4096文字以内で入力してください。"],
   ];
   for (const [change, field, message] of cases) {
@@ -35,14 +35,14 @@ test("入力の確認：必須項目と人数の範囲を項目ごとに案内�
   }
   let state = phases.reduceGekiCheck(createTextInputCheck(), { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
-  state = phases.reduceGekiCheck(state, { type: "continue", draft: { ...ready, childrenCount: " 40 " } });
+  state = phases.reduceGekiCheck(state, { type: "continue", draft: { ...ready, children_count: " 40 " } });
   assert.equal(state.phase, "privacy");
   state = phases.reduceGekiCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "confirmed", error: null });
-  assert.deepEqual(phases.reduceGekiCheck(state, { type: "edit" }), { phase: "input", error: null });
-  assert.equal(phases.reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, childrenCount: "１２" } }).phase, "privacy");
+  assert.deepEqual(phases.reduceGekiCheck(state, { type: "edit", field: "grade" }), { phase: "input", error: null });
+  assert.equal(phases.reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, children_count: "１２" } }).phase, "privacy");
   assert.deepEqual(["6", " ６ ", "40", "0", "41", "3.5", "", "-1", "1e1"].map(parseGekiHeadcount), [6, 6, 40, null, null, null, null, null, null]);
-  const checked = phases.checkGekiInput({ ...ready, castRequest: "  ", notes: " 最後に歌う " });
+  const checked = phases.checkGekiInput({ ...ready, cast_request: "  ", notes: " 最後に歌う " });
   assert.deepEqual(checked, { kind: "accepted", value: { grade: "年少（3歳児）", theme: "みんなで大きなかぶを抜く", childrenCount: 6, scriptLength: "5分程度", castRequest: null, notes: "最後に歌う" } });
 });
 

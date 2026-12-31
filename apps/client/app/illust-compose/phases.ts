@@ -1,6 +1,6 @@
 import { ILLUST_TEXT_MAX_LENGTH, parseIllustInput, type IllustInput, type IllustInputField } from "@minori/contracts";
 
-import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
+import { editedComposeCheck, textFieldMessage, type ComposeCheckState, type ComposeEdit, type ComposeScreenField } from "../compose-check.js";
 
 export interface IllustCheckDraft {
   readonly content: string;
@@ -10,7 +10,7 @@ export interface IllustCheckDraft {
 export type IllustCheckState = ComposeCheckState<IllustInputField, { readonly input: IllustInput }>;
 
 export type IllustCheckAction =
-  | { readonly type: "edit" }
+  | ComposeEdit<ComposeScreenField<IllustInputField>>
   | { readonly type: "continue"; readonly draft: IllustCheckDraft }
   | { readonly type: "back" }
   | { readonly type: "confirm" };
@@ -31,7 +31,7 @@ function fieldMessage(field: IllustInputField, draft: IllustCheckDraft): string 
 }
 
 export function reduceIllustCheck(state: IllustCheckState, action: IllustCheckAction): IllustCheckState {
-  if (action.type === "edit") return editedComposeCheck(state);
+  if (action.type === "edit") return editedComposeCheck(state, action.field);
   if (action.type === "back") {
     if (state.phase === "input") return state;
     return { phase: "input", error: null };
