@@ -232,10 +232,11 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const text = JSON.stringify({ ...currentFields, [field]: fieldValue });
     if (decodeTextDraftFields(featureId, text) !== null) editText(text);
   }
+  const loading = value === null && !failed;
   const actionDisabled = busy || Boolean(failed) || invalid;
   const copiedMark = copied?.target === target ? copied.mark : null;
   const copyButton = (field: string, label: ReactNode) => <button className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy", field }); }}><CopyLabel copied={copiedMark?.kind === "field" && copiedMark.field === field}>{label}をコピー</CopyLabel></button>;
-  return <section className="text-draft-editor" aria-label="下書きの編集と保存">
+  return <section className="text-draft-editor" aria-label="下書きの編集と保存" data-loading={loading || undefined}>
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
     {leaveSaveNotice?.target === target ? <p role="status">前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。</p> : null}
@@ -255,7 +256,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       </div>
       {value.versions.length > 0 ? <ul className="text-draft-editor__versions">{value.versions.map((version) => <li key={version.version}>保存版 {version.version} <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "restore", version: version.version }); }}>この版に戻す</button></li>)}</ul> : null}
       {value.snapshot?.status === "active" && value.snapshot.content !== null ? <section className="text-draft-editor__group" aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><TextResultBody featureId={client.scope.featureId} content={value.snapshot.content} /><button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act({ kind: "revoke" }); }}>共有を解除</button></section> : null}
-    </> : !failed ? <p role="status">下書きを取得しています…</p> : null}
+    </> : loading ? <p role="status">下書きを取得しています…</p> : null}
     {failed ? <button type="button" onClick={reload}>保存内容を再読込</button> : null}
   </section>;
 }
