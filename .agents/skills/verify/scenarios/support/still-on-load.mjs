@@ -1,5 +1,5 @@
 import { MOVING_PROPERTY } from "./motion.mjs";
-import { recordFramesFromLoad, startFrameRecorder } from "./frame-watch.mjs";
+import { recordFramesFromLoad } from "./frame-watch.mjs";
 
 export const TRANSFORM_TOLERANCE_PX = 0.01;
 
@@ -70,10 +70,6 @@ export function createStillRecorder({ storageKey, moving, tolerance }) {
       return false;
     },
   };
-}
-
-export function watchStillOnLoad(options) {
-  startFrameRecorder(createStillRecorder(options));
 }
 
 export function finishStillWatch({ token, afterMs, tailFrames }) {

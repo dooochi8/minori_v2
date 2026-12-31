@@ -108,10 +108,6 @@ function recordEveryFrame(recorder) {
   requestAnimationFrame(sample);
 }
 
-export function startFrameRecorder(recorder) {
-  recordEveryFrame(recorder);
-}
-
 export async function recordFramesFromLoad(page, createRecorder, input) {
   const serialized = input === undefined ? "" : JSON.stringify(input);
   await page.addInitScript({ content: `(${recordEveryFrame})((${createRecorder})(${serialized}));` });

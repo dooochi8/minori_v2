@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { MOVING_PROPERTY } from "../.agents/skills/verify/scenarios/support/motion.mjs";
+import { recordFramesFromLoad } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
 import {
   STILL_AFTER_LOADED_MS,
   STILL_SHOWN_MOVES,
@@ -14,7 +15,6 @@ import {
   finishStillWatch,
   stillProblems,
   stopStillWatch,
-  watchStillOnLoad,
 } from "../.agents/skills/verify/scenarios/support/still-on-load.mjs";
 
 async function nextTurn() {
@@ -94,21 +94,27 @@ async function withGlobals(run) {
 
 const row = (overrides = {}) => ({ tagName: "LI", transform: "none", animations: [], checkVisibility: () => true, getAnimations(options) { assert.deepEqual(options, { subtree: true }); return this.animations; }, ...overrides });
 
-test("読み込みの見張りは、印が付いていない文書と内側の frame では始めない", () => withGlobals(() => {
+async function startStillWatch() {
+  let content;
+  await recordFramesFromLoad({ addInitScript: async (script) => { content = script.content; } }, createStillRecorder, WATCH_OPTIONS);
+  (0, eval)(content);
+}
+
+test("読み込みの見張りは、印が付いていない文書と内側の frame では始めない", () => withGlobals(async () => {
   const unarmed = stillPage({ armed: null, elements: () => [row()] });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   assert.equal(window.__driveStillWatch, undefined);
   assert.equal(unarmed.tick(), 0);
   const framed = stillPage({ elements: () => [row()], top: false });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   assert.equal(window.__driveStillWatch, undefined);
   assert.equal(framed.tick(), 0);
 }));
 
-test("読み込みの見張りは、最初の位置から変わった transform を要素と種類ごとにまとめて数え、時刻は最初のフレームから測る", () => withGlobals(() => {
+test("読み込みの見張りは、最初の位置から変わった transform を要素と種類ごとにまとめて数え、時刻は最初のフレームから測る", () => withGlobals(async () => {
   const element = row({ transform: "none" });
   const page = stillPage({ elements: () => [element] });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   page.tick();
   element.transform = "matrix(1, 0, 0, 1, 0, 0)";
   page.tick();
@@ -122,7 +128,7 @@ test("読み込みの見張りは、最初の位置から変わった transform 
   assert.deepEqual([...window.__driveStillWatch.moves.values()], [{ at: 48, detail: "#0 transform none → matrix(1, 0, 0, 1, 0, -24)", count: 2 }]);
 }));
 
-test("読み込みの見張りは、行と中身の有限の動きと位置の遷移を数え、終わりのない動きと色の遷移は数えない", () => withGlobals(() => {
+test("読み込みの見張りは、行と中身の有限の動きと位置の遷移を数え、終わりのない動きと色の遷移は数えない", () => withGlobals(async () => {
   const element = row();
   element.animations = [
     new CSSAnimation({ animationName: "motion-rise", target: element }),
@@ -134,7 +140,7 @@ test("読み込みの見張りは、行と中身の有限の動きと位置の�
     new Animation({ target: { tagName: "SPAN" } }),
   ];
   const page = stillPage({ elements: () => [element] });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   page.tick();
   assert.deepEqual([...window.__driveStillWatch.moves.values()].map(({ detail }) => detail), [
     "#0 CSSAnimation motion-rise @ li",
@@ -147,7 +153,7 @@ test("読み込みの見張りは、行と中身の有限の動きと位置の�
 test("読み込みの見張りは、現れた要素の数の最大を残し、同じ呼び出しの印のときだけ、決まった時間と最後のフレームの後に結果を返す", () => withGlobals(async () => {
   let count = 2;
   const page = stillPage({ elements: () => Array.from({ length: count }, () => row()) });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   page.tick();
   count = 1;
   page.tick();
@@ -166,9 +172,9 @@ test("読み込みの見張りは、現れた要素の数の最大を残し、�
   assert.equal(page.tick(), 0, "終えた後も見張り続けている");
 }));
 
-test("読み込みの見張りは、止めたら印を消して数えるのをやめ、結果も返さない", () => withGlobals(() => {
+test("読み込みの見張りは、止めたら印を消して数えるのをやめ、結果も返さない", () => withGlobals(async () => {
   const page = stillPage({ elements: () => [row()] });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   page.tick();
   stopStillWatch(STILL_STORAGE_KEY);
   assert.equal(page.stored, null);
@@ -179,7 +185,7 @@ test("読み込みの見張りは、止めたら印を消して数えるのを�
 
 test("読み込みの見張りは、文書を読み込み終えてからの画面の幅を残し、途中で変わったら動かなかったと言わず失敗にする", () => withGlobals(async () => {
   const page = stillPage({ elements: () => [row()] });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   document.readyState = "loading";
   window.innerWidth = 980;
   page.tick();
@@ -280,7 +286,7 @@ test("再読み込みの確認は、読み込みの失敗を後片付けの失�
 test("読み込みの見張りは、見えない要素だけでは現れたと数えず、見えない要素の動きは数える", () => withGlobals(async () => {
   const element = row({ checkVisibility: () => false });
   const page = stillPage({ elements: () => [element] });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   page.tick();
   element.transform = "matrix(1, 0, 0, 1, 8, 0)";
   let result = null;
@@ -291,12 +297,12 @@ test("読み込みの見張りは、見えない要素だけでは現れたと�
   assert.equal(result.moves.length, 1);
 }));
 
-test("読み込みの見張りは、位置・大きさ・向きのどの遷移も動きに数える", () => withGlobals(() => {
+test("読み込みの見張りは、位置・大きさ・向きのどの遷移も動きに数える", () => withGlobals(async () => {
   const properties = ["transform", "translate", "scale", "rotate"];
   const element = row();
   element.animations = properties.map((transitionProperty) => new CSSTransition({ transitionProperty, target: element }));
   const page = stillPage({ elements: () => [element] });
-  watchStillOnLoad(WATCH_OPTIONS);
+  await startStillWatch();
   page.tick();
   assert.equal(window.__driveStillWatch.moves.size, properties.length);
 }));
