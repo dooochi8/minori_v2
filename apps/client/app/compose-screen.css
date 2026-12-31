@@ -18,10 +18,22 @@
 }
 
 .compose-layout__result {
+  position: relative;
   min-width: 0;
   display: grid;
   align-content: start;
   gap: 1rem;
+}
+
+.compose-layout__result:has(> .generation-progress, .text-draft-editor[data-loading])::before {
+  --result-scroll-room: calc(100dvh - env(safe-area-inset-top, 0px));
+
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: 1px;
+  block-size: var(--result-scroll-room);
+  pointer-events: none;
 }
 
 .compose-layout__result > :is(.ai-results-message, .image-generation-result) {
