@@ -128,17 +128,34 @@ test("止める額に達した園では、画像のAppに今月は停止中と�
   assert.deepEqual(readinessOf(lowLine).filter(([, readiness]) => readiness !== "generatable"), [["nurie", "stop_line_below_one_image"], ["illust", "stop_line_below_one_image"]]);
 });
 
-test("この画面が知らない段階で止まった園でも、利用状況の画面を案内する園長には、その入口を出す", () => {
+test("この画面が知らない段階で止まった園でも、利用状況の画面を開ける園長と副管理者には、その入口を出す", () => {
   const noticeFor = (role, stopLineBelowOneImage) => {
     const aiCost = decodeOrganizationCostAttention({ reached: "stage-from-a-newer-release", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage });
     return homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role, aiCost })).notice;
   };
+  const remedies = { owner: /^ぬりえは、.*止める額は、利用状況の画面で変えられます。$/u, admin: /^ぬりえは、.*止める額を変えられるのは園長（管理者）だけです。$/u };
   for (const stopLineBelowOneImage of [false, true]) {
-    const owner = noticeFor("owner", stopLineBelowOneImage);
-    assert.match(owner.body, /^ぬりえは、.*止める額は、利用状況の画面で変えられます。/u);
-    assert.deepEqual([owner.kind, owner.links], ["garden_attention", COST_LINKS]);
-    assert.deepEqual(noticeFor("member", stopLineBelowOneImage).links, []);
+    for (const [role, remedy] of Object.entries(remedies)) {
+      const { kind, body, links } = noticeFor(role, stopLineBelowOneImage);
+      assert.match(body, remedy);
+      assert.deepEqual([role, kind, links], [role, "garden_attention", COST_LINKS]);
+    }
+    const member = noticeFor("member", stopLineBelowOneImage);
+    assert.deepEqual([member.kind, member.links], ["generation_pending", []]);
   }
+});
+
+test("段階が職員に届いても、開けない利用状況の画面への入口は出さない", () => {
+  for (const reached of ["warning", "stop"]) {
+    const { notice } = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role: "member", aiCost: { reached, stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false } }));
+    assert.deepEqual([reached, notice.kind, notice.links], [reached, "generation_pending", []]);
+  }
+});
+
+test("選んでいる園が一覧にないときは、ほかの園の額や入口を出さない", () => {
+  const aiCost = { reached: "stop", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage: false };
+  const { notice } = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE.filter((id) => id !== "mail")), { ...gardenWith({ aiCost }), selectedGardenId: "garden-left" });
+  assert.deepEqual(notice, { kind: "generation_pending", title: "生成の準備中のAppがあります", body: "メール返信は入力画面を開けますが、まだ結果を生成できません。", links: [] });
 });
 
 const UNNAMED_STOP_TITLE = "止める額で作れないAppがあります";
@@ -170,11 +187,13 @@ test("止まったのがこの画面の知らないAppだけなら、作れる�
 });
 
 test("知らせる額に達した園では、どのAppも生成できるまま、園長と副管理者に知らせる", () => {
-  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ aiCost: { reached: "warning", stoppedFeatureIds: [], stopLineBelowOneImage: false } }));
-  assert.equal(status.notice.title, "今月の利用額が、知らせる額に達しました");
-  assert.match(status.notice.body, /知らせる額に達しました。止める額に達すると、ぬりえとイラストを止めます。/u);
-  assert.deepEqual(status.notice.links, COST_LINKS);
-  assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
+  for (const role of ["owner", "admin"]) {
+    const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role, aiCost: { reached: "warning", stoppedFeatureIds: [], stopLineBelowOneImage: false } }));
+    assert.equal(status.notice.title, "今月の利用額が、知らせる額に達しました");
+    assert.match(status.notice.body, /知らせる額に達しました。止める額に達すると、ぬりえとイラストを止めます。/u);
+    assert.deepEqual(status.notice.links, COST_LINKS);
+    assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
+  }
 });
 
 test("キーの設定と止める額の両方が要るときは、両方の入口を出す", () => {
