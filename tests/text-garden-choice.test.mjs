@@ -3,6 +3,7 @@ import { register } from "node:module";
 import { Worker } from "node:worker_threads";
 import test from "node:test";
 
+import { TEXT_FEATURE_IDS } from "../packages/contracts/dist/index.js";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -24,6 +25,10 @@ const screens = [
   { name: "otayori", pathname: "/ai/otayori", route: "otayori" },
   { name: "denwa", pathname: "/ai/denwa", route: "denwa" },
 ];
+
+test("園の選び直しは、共通の園の選び方を使う文章の App をすべて確かめる", () => {
+  assert.deepEqual(screens.map(({ name }) => name).sort(), [...TEXT_FEATURE_IDS].filter((id) => id !== "mail").sort());
+});
 
 function organizations(ids) {
   return { userId: USER, organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } })) };

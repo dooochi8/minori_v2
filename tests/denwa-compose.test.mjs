@@ -1,36 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DENWA_FIXTURES, DENWA_PARENT_STATES } from "../packages/contracts/dist/index.js";
+import { DENWA_PARENT_STATES } from "../packages/contracts/dist/index.js";
 import { denwaCompose } from "../apps/client/dist/types/app/denwa-compose/definition.js";
-import { blankTextInputs, shownTextInputRows, textComposeRequest, textComposeRunView, textInputError } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
+import { blankTextInputs, shownTextInputRows, textComposeRequest, textInputError } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 
 const { APPS, byId, findAll, open } = await import("./helpers/text-compose-screen.mjs");
 
 const { inputs } = denwaCompose;
 const filled = { ...blankTextInputs(inputs), purpose: "けがの報告", facts: "転んだ" };
-const [{ draft }] = DENWA_FIXTURES;
-const completed = { runId: "run-1", organizationId: "garden-1", userId: "user-1", featureId: "denwa", status: "succeeded", settlementStatus: "settled", outcome: { kind: "completed", code: null }, result: { reference: "artifact-1", content: JSON.stringify(draft) }, artifactIds: [] };
-const view = (overrides) => textComposeRunView(denwaCompose, { kind: "ready", run: { ...completed, ...overrides } });
 
-test("保護者電話対応の画面：空・拒否・失敗・取消を、下書きができたときと別の文で伝える", () => {
-  const ready = view({});
-  assert.deepEqual([ready.kind, ready.draft], ["draft", draft]);
-  const said = { draft: /下書きを取得しました。/u, empty: /空でした。/u, refused: /生成できませんでした。/u, failed: /失敗しました。/u, cancelled: /取り消されました。/u };
-  const messages = { draft: ready.message };
-  for (const kind of ["empty", "refused", "failed", "cancelled"]) {
-    const ended = view({ status: "failed", outcome: { kind, code: kind === "cancelled" ? null : "test" }, result: null });
-    assert.equal(ended.kind, kind);
-    messages[kind] = ended.message;
-  }
-  for (const [kind, message] of Object.entries(messages)) {
-    for (const [other, pattern] of Object.entries(said)) assert.equal(pattern.test(message), other === kind, `${kind}: ${message}`);
-  }
-});
-
-test("保護者電話対応の画面：事実の欄で名前を書かないように案内し、できた下書きは電話の前に約束を確かめるよう伝える", () => {
+test("保護者電話対応の画面：用件と事実の欄で名前を書かないように、急ぐときは園の対応を先にするように案内し、できた下書きは電話の前に約束と相手を確かめるよう伝える", () => {
   assert.match(inputs.facts.hint, /子どもや保護者の名前は書かないでください。/u);
-  assert.match(view({}).message, /電話をかける前に.*約束がないか/u);
+  assert.match(inputs.purpose.hint, /名前を入れずに.*急ぐ.*園の決まりの対応を先に/u);
+  assert.match(inputs.avoid.hint, /事実は省きません。/u);
+  assert.match(denwaCompose.copy.run.draft, /電話をかける前に.*約束がないか.*相手が保護者の方かを先に確かめ/u);
 });
 
 test("保護者電話対応の画面：足りない欄と長すぎる欄を名指しし、選んでいない任意の欄は送らない", () => {

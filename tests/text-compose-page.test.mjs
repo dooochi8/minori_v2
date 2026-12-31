@@ -24,6 +24,10 @@ const SCREENS = [
 const shows = (text) => (container) => container.textContent.includes(text);
 const compact = (text) => text.replace(/\s/gu, "");
 
+test("共通の作成画面を使う文章の App を、ここですべて確かめる", () => {
+  assert.deepEqual(SCREENS.map(({ name }) => name).sort(), [...contracts.TEXT_FEATURE_IDS].filter((id) => id !== "mail").sort());
+});
+
 async function open({ name, generated }, search, { gardens, ready, consents }) {
   const server = textAppServer(name, generated);
   const respond = async (url, init) => url.includes("/api/v1/organizations") && !url.includes("/ai-runs") && gardens !== undefined ? gardens() : server.respond(url, init);

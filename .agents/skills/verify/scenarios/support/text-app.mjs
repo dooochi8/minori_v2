@@ -2,7 +2,7 @@ import { COMPOSE_FILLS } from "./compose-inputs.mjs";
 
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
 
-export async function openTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton }) {
+export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton }, work) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = await seed({ verified: true, garden: "検証たんぽぽ園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
@@ -51,7 +51,7 @@ export async function openTextApp({ page, context, run, step, login, signedInHom
   await page.getByText("AIの出力は下書きです", { exact: true }).waitFor();
   await step(`home › カード「${name}」→ 作成画面が開く`, { screen: id });
 
-  return {
+  await work({
     editor,
     draftField,
     currentRunId,
@@ -138,9 +138,6 @@ export async function openTextApp({ page, context, run, step, login, signedInHom
       expect(await draftField(label).inputValue() === value, `最初の実行の下書きに直した「${label}」が残るはず: ${await draftField(label).inputValue()}`);
       await step("run › リンク「下書きの編集・共有へ進む」→ 直した下書きに戻る", { screen: id });
     },
-
-    sentNothingOutside() {
-      expect(outside.length === 0, `結果を外へ送らないはず: ${outside.join("、")}`);
-    },
-  };
+  });
+  expect(outside.length === 0, `結果を外へ送らないはず: ${outside.join("、")}`);
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
+import { TEXT_FEATURE_IDS } from "../packages/contracts/dist/index.js";
 import { MinEvent, findAll, installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -34,6 +35,10 @@ const features = async (url) => url.includes("/api/v1/features") ? Response.json
 const gardenShown = (container) => container.textContent.includes("ひまわり園");
 const settingsLinks = (container) => findAll(container, (node) => node.tagName === "A" && node.getAttribute("href") === SETTINGS);
 const inputs = (container) => findAll(container, (node) => node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.tagName === "SELECT");
+
+test("園のキーの案内は、すべての作成画面で確かめる", () => {
+  assert.deepEqual([...ALL].sort(), ["illust", "nurie", ...TEXT_FEATURE_IDS].sort());
+});
 
 for (const feature of ALL) {
   test(`${feature} の作成画面は、園のキーが使えなければ入力を始める前に伝え、入力欄は残す`, async () => {

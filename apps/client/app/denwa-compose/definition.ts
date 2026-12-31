@@ -7,7 +7,7 @@ export const denwaCompose: TextComposeDefinition<"denwa", DenwaInputField> = {
   inputs: {
     purpose: {
       label: "電話の用件",
-      hint: "何のための電話かを、ひとことで書いてください。",
+      hint: "何のための電話かを、名前を入れずにひとことで書いてください。急ぐけがや体調の変化のときは、台本を待たず、園の決まりの対応を先にしてください。",
       placeholder: "例：園庭で転んで、ひざをすりむいたことの報告",
       required: true,
       multiline: false,
@@ -29,7 +29,7 @@ export const denwaCompose: TextComposeDefinition<"denwa", DenwaInputField> = {
     },
     avoid: {
       label: "避けたいこと",
-      hint: "言わないようにしたい言い方や話題を書いてください。",
+      hint: "言わないようにしたい言い方や話題を書いてください。事実は省きません。",
       placeholder: "例：「たいしたことはない」",
       required: false,
       multiline: false,
@@ -58,9 +58,9 @@ export const denwaCompose: TextComposeDefinition<"denwa", DenwaInputField> = {
       running: "電話の台本を生成しています…",
       empty: "電話の台本の本文が空でした。もう一度生成するか、伝える事実を少し足してみてください。",
       refused: "この入力では電話の台本を生成できませんでした。用件と伝える事実を見直してください。",
-      failed: "電話の台本の生成に失敗しました。時間をおいて再生成してください。",
+      failed: "電話の台本の生成に失敗しました。伝える事実が長いときは短くして、時間をおいて再生成してください。",
       cancelled: "電話の台本の生成は取り消されました。",
-      draft: "AIの下書きを取得しました。電話をかける前に、事実と違うところや、園で決めていない約束がないかを確かめて直してください。",
+      draft: "AIの下書きを取得しました。電話をかける前に、事実と違うところや、園で決めていない約束がないかを確かめて直してください。電話では、相手が保護者の方かを先に確かめ、「お子さん」は名前に読み替えてください。",
       unreadableDraft: "最初のひとことと台本、答え方、持ち帰ることを確認できませんでした。本文を推測して取り込むことはできません。",
       unknownEnding: "電話の台本の結果を確認できませんでした。",
     },

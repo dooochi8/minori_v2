@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { register } from "node:module";
 import test from "node:test";
 
+import { TEXT_FEATURE_IDS } from "../packages/contracts/dist/index.js";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -89,6 +90,10 @@ const screens = [
   },
 ];
 const screenNamed = (name) => screens.find((screen) => screen.name === name);
+
+test("メール返信を除く作成画面の離脱確認を、ここですべて確かめる", () => {
+  assert.deepEqual(screens.map(({ name }) => name).sort(), ["illust", "nurie", ...TEXT_FEATURE_IDS].filter((id) => id !== "mail").sort());
+});
 
 const beforeUnloadListeners = new Set();
 const { addEventListener, removeEventListener } = window;

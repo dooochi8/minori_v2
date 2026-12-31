@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createRequire, register } from "node:module";
 import test from "node:test";
 
+import { TEXT_FEATURE_IDS } from "../packages/contracts/dist/index.js";
+
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { ComposeLeaveDialog } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
@@ -89,6 +91,10 @@ const dialogs = [
     lockedNotice: "保存などの操作が終わるまで移動をお待ちください。",
   },
 ];
+
+test("すべての作成画面の離脱確認の文を、ここで確かめる", () => {
+  assert.deepEqual(dialogs.map(({ prefix }) => prefix).sort(), ["illust", "nurie", ...TEXT_FEATURE_IDS].sort());
+});
 
 const render = ({ copy, lockedNotice }, destination, locked) => renderToStaticMarkup(createElement(ComposeLeaveDialog, {
   ...copy, ...(lockedNotice === null ? {} : { locked }), destination, onStay: () => undefined, onLeave: () => undefined,
