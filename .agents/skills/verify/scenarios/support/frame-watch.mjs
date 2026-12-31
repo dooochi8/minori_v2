@@ -114,3 +114,76 @@ export function frameRecord(page) {
 export function nextFrames(page) {
   return page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
 }
+
+export function withTimeLimit(milliseconds, promise, message) {
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+export function watchStillOnLoad({ storageKey, moving, tolerance }) {
+  const readConfig = () => {
+    try {
+      return JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+    } catch {
+      return null;
+    }
+  };
+  const config = readConfig();
+  if (config === null || window.top !== window) return;
+  const movingProperty = new RegExp(moving, "u");
+  const selector = `[data-still-on-load="${CSS.escape(config.name)}"]`;
+  const firstTransform = new WeakMap();
+  const changed = (before, after) => {
+    const from = new DOMMatrixReadOnly(before === "none" ? undefined : before).toFloat64Array();
+    const to = new DOMMatrixReadOnly(after === "none" ? undefined : after).toFloat64Array();
+    return from.some((value, index) => Math.abs(value - to[index]) > tolerance);
+  };
+  const watch = { token: config.token, frames: 0, seen: 0, moves: new Map(), widths: new Set(), cancelled: false, finish: null };
+  window.__driveStillWatch = watch;
+  let started = null;
+  const moved = (now, index, kind, detail) => {
+    const key = `#${index} ${kind}`;
+    const known = watch.moves.get(key);
+    if (known) known.count += 1;
+    else watch.moves.set(key, { at: Math.round(now - started), detail: `#${index} ${detail}`, count: 1 });
+  };
+  const sample = (now) => {
+    if (watch.cancelled) return;
+    if (started === null) started = now;
+    const elements = [...document.querySelectorAll(selector)];
+    watch.frames += 1;
+    if (document.readyState !== "loading") watch.widths.add(window.innerWidth);
+    watch.seen = Math.max(watch.seen, elements.filter((element) => element.checkVisibility()).length);
+    elements.forEach((element, index) => {
+      const transform = getComputedStyle(element).transform;
+      if (!firstTransform.has(element)) firstTransform.set(element, transform);
+      else if (changed(firstTransform.get(element), transform)) moved(now, index, "transform", `transform ${firstTransform.get(element)} → ${transform}`);
+      for (const animation of element.getAnimations({ subtree: true })) {
+        if (animation.playState !== "running" || !Number.isFinite(animation.effect?.getComputedTiming().endTime)) continue;
+        const transition = animation.transitionProperty;
+        if (transition !== undefined && !movingProperty.test(transition)) continue;
+        const target = animation.effect?.target;
+        const name = `${animation.constructor.name} ${transition ?? animation.animationName ?? "script"} @ ${target?.tagName?.toLowerCase() ?? "?"}${animation.effect?.pseudoElement ?? ""}`;
+        moved(now, index, name, name);
+      }
+    });
+    if (watch.finish !== null && now >= watch.finish.until) {
+      watch.finish.frames -= 1;
+      if (watch.finish.frames <= 0) {
+        watch.finish.resolve({ frames: watch.frames, seen: watch.seen, moves: [...watch.moves.values()], widths: [...watch.widths] });
+        return;
+      }
+    }
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
+
+export function finishStillWatch({ token, afterMs, tailFrames }) {
+  const watch = window.__driveStillWatch;
+  if (watch === undefined || watch.cancelled || watch.token !== token) return null;
+  return new Promise((resolve) => {
+    watch.finish = { until: performance.now() + afterMs, frames: tailFrames, resolve };
+  });
+}

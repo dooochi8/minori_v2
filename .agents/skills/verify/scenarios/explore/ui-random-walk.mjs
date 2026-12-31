@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { setTimeout as sleep } from "node:timers/promises";
+import { letTimePassAfter, withTimeLimit } from "../support/frame-watch.mjs";
 import {
   WALK_ROLE_NAMES,
   consoleProblem,
@@ -20,12 +20,6 @@ const GARDEN = "検証さんぽ園";
 const FEATURE_MAP = new URL("../../../../../docs/harness/feature-map.json", import.meta.url);
 const QUIET_LIMIT_MS = 10_000;
 const QUIET_WINDOW_MS = 500;
-
-function within(milliseconds, promise, message) {
-  let timer;
-  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); });
-  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
-}
 
 function trackRequests(page) {
   const pending = new Set();
@@ -49,9 +43,9 @@ function trackRequests(page) {
     const startedAt = Date.now();
     const remaining = () => Math.max(1, QUIET_LIMIT_MS - (Date.now() - startedAt));
     for (;;) {
-      await within(remaining(), idle(), `通信が ${QUIET_LIMIT_MS / 1000} 秒以内に終わらない: ${pendingPaths()}`);
+      await withTimeLimit(remaining(), idle(), `通信が ${QUIET_LIMIT_MS / 1000} 秒以内に終わらない: ${pendingPaths()}`);
       const startedBefore = started;
-      await sleep(QUIET_WINDOW_MS);
+      await letTimePassAfter(page, QUIET_WINDOW_MS, () => undefined);
       await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null, null, { timeout: remaining() });
       if (pending.size === 0 && started === startedBefore) return;
       if (remaining() <= 1) throw new Error(`通信が ${QUIET_LIMIT_MS / 1000} 秒以内に落ち着かない: ${pendingPaths()}`);
