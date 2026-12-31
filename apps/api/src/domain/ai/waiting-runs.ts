@@ -25,7 +25,7 @@ const EXPIRED_WAITING_RUNS = `SELECT ${DISPATCH_CANDIDATE_COLUMNS}, ${storedRese
   INNER JOIN quota_reservations AS reservation ON reservation.run_id = r.id
   ${reservedBalance("credit_balance", "reservation.user_credit_unit")}
   ${reservedBalance("cost_balance", "'provider_cost_jpy_micros'")}
-  WHERE o.status = 'pending' AND a.status = 'queued' AND r.settlement_status = 'not_started' AND ${inputExpiredPredicate("?1")}
+  WHERE o.status = 'pending' AND (a.status = 'queued' OR a.run_id <> r.id) AND r.settlement_status = 'not_started' AND ${inputExpiredPredicate("?1")}
   ORDER BY o.updated_at ASC, o.dispatch_key ASC LIMIT ?2`;
 
 type ExpiredWaitingRunRow = StoredDispatchCandidateRow & StoredReservationRow & {

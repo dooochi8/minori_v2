@@ -259,6 +259,7 @@ for (const [name, { reason, corrupt }] of Object.entries(INCONSISTENCIES)) {
     assert.deepEqual(await closeExpiredWaitingRuns(database, EXPIRES_AT), { closed: 1, unclosable: [{ runId: broken, reason }] });
     assert.deepEqual(await stateOf(database, healthy), FAILED);
     assert.equal((await stateOf(database, broken)).reservation, "pending");
+    assert.deepEqual(await closeExpiredWaitingRuns(database, EXPIRES_AT), { closed: 0, unclosable: [{ runId: broken, reason }] }, "直すまで毎回知らせる");
   });
 }
 
