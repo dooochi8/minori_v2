@@ -8,7 +8,7 @@ import {
   type OpsMembershipRole,
 } from "./ops.js";
 import { validateReasonBody } from "./reason-text.js";
-import { hasExactKeys, isBoundedList, isBoundedText, isDistinctList, isRecord } from "./record.js";
+import { hasExactKeys, isBoundedList, isBoundedText, isDistinctList, isRecord, isRecordOf } from "./record.js";
 import { isConversationRetentionDays, type ConversationRetentionDays } from "./retention.js";
 import { parseRunInputRecord, type RunInputRecord } from "./run-input.js";
 import { isSupportResourceType, type SupportResourceType } from "./support-resource.js";
@@ -231,11 +231,6 @@ export function isPendingRetention(value: unknown): value is OpsSupportSettings[
     isConversationRetentionDays(value.days) && isUtcTimestamp(value.effective_at));
 }
 
-function isMemberCounts(value: unknown): value is OpsSupportSettings["active_members"] {
-  return isRecord(value) && hasExactKeys(value, OPS_MEMBERSHIP_ROLES) &&
-    OPS_MEMBERSHIP_ROLES.every((role) => isNonNegativeInteger(value[role]));
-}
-
 const RESOURCE_KEYS = ["grant_id", "resource_id", "resource_type"] as const;
 
 export function isOpsSupportResource(value: unknown): value is OpsSupportResource {
@@ -253,7 +248,7 @@ export function isOpsSupportResource(value: unknown): value is OpsSupportResourc
         ...RESOURCE_KEYS, "organization_name", "retention_days", "pending_retention", "warning_jpy", "stop_jpy", "ai_keys", "active_members",
       ]) && isBoundedText(value.organization_name, OPS_NAME_MAX_LENGTH) && isConversationRetentionDays(value.retention_days) &&
         isPendingRetention(value.pending_retention) && isPositiveInteger(value.warning_jpy) && isPositiveInteger(value.stop_jpy) &&
-        isOpsAiKeyStatuses(value.ai_keys) && isMemberCounts(value.active_members);
+        isOpsAiKeyStatuses(value.ai_keys) && isRecordOf(value.active_members, OPS_MEMBERSHIP_ROLES, isNonNegativeInteger);
     default:
       return false;
   }

@@ -118,6 +118,7 @@ export async function createSupportAccessFixture(t) {
       if (response.status !== 201) throw new Error(`許可を出せない: ${response.status} ${JSON.stringify(body)}`);
       return body;
     },
+    setAccountStatus: (userId, status) => database.prepare("UPDATE user_account_states SET status = ? WHERE user_id = ?").bind(status, userId).run(),
     revoke: (userId, grantId) => call(userId, "DELETE", `/support-access-grants/${grantId}`),
     open: (grantId, resourceId, operator = "operator-a") => call(operator, "GET", `/ops/support-access-grants/${grantId}/resources/${resourceId}`),
     async operatorGrants(operator = "operator-a") {

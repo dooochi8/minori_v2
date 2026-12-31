@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { createRequire, register } from "node:module";
 import test from "node:test";
 
+import { installMinDom } from "./helpers/min-dom.mjs";
+
+installMinDom();
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const { RunDetailView, RunStateSummary } = await import("../apps/client/dist/types/app/ai-results/components.js");

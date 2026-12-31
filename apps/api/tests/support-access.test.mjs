@@ -154,11 +154,10 @@ test("許可の一覧は、いま担当者に見えるかどうかを分けて�
   assert.deepEqual(await listed(), [[own.grant_id, true], [other.grant_id, true]]);
   await fixture.database.prepare("UPDATE shared_artifacts SET status = 'revoked', revoked_at = '2026-12-31T03:00:00.000Z', delete_after = '2027-01-30T03:00:00.000Z' WHERE id = 'share-a'").run();
   assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, true]]);
-  const operatorAccount = (status) => fixture.database.prepare("UPDATE user_account_states SET status = ? WHERE user_id = 'operator-a'").bind(status).run();
-  await operatorAccount("deleted");
+  await fixture.setAccountStatus("operator-a", "deleted");
   assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, false]]);
   assert.equal(await codeOf(await fixture.request("member-a")), "404 SUPPORT_OPERATOR_NOT_FOUND");
-  await operatorAccount("active");
+  await fixture.setAccountStatus("operator-a", "active");
   assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, true]]);
   await fixture.database.prepare("DELETE FROM platform_operators WHERE user_id = 'operator-a'").run();
   assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, false]]);

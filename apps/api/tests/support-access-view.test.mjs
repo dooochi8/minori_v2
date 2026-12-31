@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { SUPPORT_GRANT_LIST_MAX_ITEMS } from "@minori/contracts";
 
 import { DAY_MS, iso } from "./helpers/conversation-bodies.mjs";
 import { beforeBatch } from "./helpers/failing-bindings.mjs";
+import { sha256Hex } from "../../../scripts/sha256.mjs";
 import { codeOf, createSupportAccessFixture, GARDEN, NOW, RUN_INPUT, runOf, TARGETS } from "./helpers/support-access-fixture.mjs";
 
 const NOT_FOUND = "404 NOT_FOUND";
@@ -186,12 +186,11 @@ test("許可が効かなくなった直後の閲覧は、どの理由でも断�
 test("照合と閲覧の間に許可が失われても、本文を返さない", async (t) => {
   const fixture = await createSupportAccessFixture(t);
   const session = (expiresAt) => fixture.database.prepare("UPDATE session SET expires_at = ? WHERE user_id = 'operator-a'").bind(expiresAt).run();
-  const account = (status) => fixture.database.prepare("UPDATE user_account_states SET status = ? WHERE user_id = 'operator-a'").bind(status).run();
   const kept = async () => {};
   const interruptions = {
     取消: [(grant) => fixture.revoke("member-a", grant.grant_id), kept],
     運営者のログアウト: [() => session(1), () => session(NOW + DAY_MS * 60)],
-    運営者のアカウントの停止: [() => account("suspended"), () => account("active")],
+    運営者のアカウントの停止: [() => fixture.setAccountStatus("operator-a", "suspended"), () => fixture.setAccountStatus("operator-a", "active")],
     担当者の付け替え: [
       (grant) => fixture.database.prepare("UPDATE support_access_grants SET operator_user_id = 'operator-b' WHERE id = ?").bind(grant.grant_id).run(), kept,
     ],
@@ -287,7 +286,7 @@ async function giveImage(fixture, userId) {
     fixture.database.prepare("DELETE FROM ai_run_results WHERE run_id = ?").bind(runId),
     fixture.database.prepare(`INSERT INTO private_files (id,object_key,organization_id,owner_user_id,status,extension,content_type,max_bytes,upload_expires_at_ms,retention_expires_at_ms,object_version,object_etag,size_bytes,sha256,revision,created_at_ms,updated_at_ms)
       VALUES ('file-image',?,?,?,'ready','png','image/png',1024,?,?,?,?,?,?,1,?,?)`)
-      .bind(objectKey, GARDEN, userId, NOW, NOW + DAY_MS * 2, stored.version, stored.etag, bytes.byteLength, createHash("sha256").update(bytes).digest("hex"), NOW, NOW),
+      .bind(objectKey, GARDEN, userId, NOW, NOW + DAY_MS * 2, stored.version, stored.etag, bytes.byteLength, sha256Hex(bytes), NOW, NOW),
     fixture.database.prepare(`INSERT INTO artifacts (id,run_id,organization_id,user_id,kind,file_id,content_type,width,height,byte_length,retention_expires_at,created_at)
       VALUES (?,?,?,?,'image','file-image','image/png',1024,1024,?,?,?)`).bind(`result-${runId}`, runId, GARDEN, userId, bytes.byteLength, iso(NOW + DAY_MS * 2), iso(NOW)),
   ]);
