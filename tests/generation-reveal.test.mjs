@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GARDEN } from "./helpers/text-app-server.mjs";
+import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
-const { APPS, GEKI, YOUROKU, button, byId, open, press, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, GEKI, YOUROKU, button, byId, editor, open, press, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { default: Mail } = await import("../apps/client/dist/types/app/routes/mail.js");
 const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nurie.js");
 const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
@@ -73,6 +73,24 @@ for (const app of SCREENS) {
       releaseStatus();
       await reach(view, () => says(view, app.shown));
       assert.equal(revealed(), 0);
+    } finally {
+      view.unmount();
+    }
+  });
+}
+
+for (const { ending, answer } of [
+  { ending: "開けたら", answer: () => undefined },
+  { ending: "開けなかったら", answer: () => json({ error: { code: "INTERNAL" } }, 500) },
+]) {
+  test(`下書きを開いている間だけ data-loading を付け、${ending}外す`, async () => {
+    const opening = Promise.withResolvers();
+    const prepare = (server) => { server.intercept = ({ method, path }) => method === "POST" && path.endsWith("/drafts") ? opening.promise : undefined; };
+    const view = await open(APPS["製作レシピ"], { search: `?runId=run-9&organizationId=${GARDEN}`, prepare, ready: (container) => editor(container) !== undefined });
+    try {
+      assert.equal(editor(view.container).hasAttribute("data-loading"), true);
+      opening.resolve(answer());
+      await reach(view, () => !editor(view.container).hasAttribute("data-loading"));
     } finally {
       view.unmount();
     }
