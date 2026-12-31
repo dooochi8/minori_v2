@@ -319,8 +319,9 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
     const view = await openScreen(screen);
     try {
       for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), value);
-      assert.deepEqual(freeTextIds(view.container, screen).sort(), [...Object.keys(spec.tooLong), ...spec.numbers ?? []].sort(), `${screen}: 上限の文を確かめていない文字の欄がある`);
-      const cutByBrowser = freeTextIds(view.container, screen).filter((id) => byId(view.container, id).getAttribute("maxLength") !== null);
+      const textFields = freeTextIds(view.container, screen);
+      assert.deepEqual([...textFields].sort(), [...Object.keys(spec.tooLong), ...spec.numbers ?? []].sort(), `${screen}: 上限の文を確かめていない文字の欄がある`);
+      const cutByBrowser = textFields.filter((id) => byId(view.container, id).getAttribute("maxLength") !== null);
       assert.deepEqual(cutByBrowser, [], `${screen}: maxLength を付けた欄は、超えた分をブラウザが黙って切り、上限の文が出ない`);
       for (const [id, message] of Object.entries(spec.tooLong)) {
         const limit = statedLimit(message);
