@@ -3,6 +3,11 @@ import type { DurableAttempt } from "./persistence.js";
 import type { UnchargedCause } from "./provider.js";
 import type { AiRun } from "./run.js";
 
+const releaseEventKey = (runId: string, attemptId: string) => `reservation:${runId}:release:${attemptId}`;
+
+export const releaseRecordedPredicate = (runId: string, attemptId: string) =>
+  `EXISTS (SELECT 1 FROM usage_event_receipts WHERE source_event_key = '${releaseEventKey(`' || ${runId} || '`, `' || ${attemptId} || '`)}')`;
+
 export function releaseUsageEvent(
   run: AiRun,
   attempt: DurableAttempt,
@@ -19,7 +24,7 @@ export function releaseUsageEvent(
     runId: run.id,
     attemptId: attempt.id,
     providerRequestId,
-    sourceEventKey: `reservation:${run.id}:release:${attempt.id}`,
+    sourceEventKey: releaseEventKey(run.id, attempt.id),
     occurredAt: now,
     reason,
     providerUsage,

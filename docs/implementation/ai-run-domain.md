@@ -49,7 +49,7 @@ HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保
 - 対象は、dispatch が `pending`、Attempt が `queued`、精算が `not_started` の Run のうち、期限内の入力も、延長の適用を待っている入力も無いもの。実行できない理由は問わない。実行中（`leased`）と結果不明の Run には触らない。実行前に取り消された Run は、同じ起動で並んで動く `ai_dispatch` が期限を待たずに返却するので、ここでは扱わない（両方で扱うと競合する）。
 - 期限が来た Run は `failed`（`temporary_failure`）、dispatch は `completed` にし、原価は `provider_not_called` の0で精算する。Attempt 2 を待っていた Run は、Attempt 1 の原価を台帳に残す。利用者のクレジットは消費しない。
 - 1回の起動で古い順に10件まで。1回の読み取りと1つの batch で済ませるので、件数が増えても D1 の問い合わせは2回のまま。途中で取り消しや claim と競合したら batch 全体が戻り、この処理は失敗になって、次の回にやり直す。
-- 予約の記録が壊れている、または残高の行が無いか予約より少ない Run は飛ばし、ほかの Run を終わらせる。飛ばした Run の ID と理由を `WAITING_RUNS_UNCLOSABLE` に書いて（10件まで）、この処理を失敗にする（[MON-2](../monitoring.md) で知らせる）。1回に読むのは100件なので、壊れた Run が100件以上先に並ぶと、直すまで後ろは進まない。
+- 読めない記録、別の Run の Attempt を指す dispatch、返却の受領記録がもうある予約、残高の行が無いか予約より少ない Run は飛ばし、ほかの Run を終わらせる。飛ばした Run の ID と理由を `WAITING_RUNS_UNCLOSABLE` に書いて（10件まで）、この処理を失敗にする（[MON-2](../monitoring.md) で知らせる）。1回に読むのは100件なので、壊れた Run が100件以上先に並ぶと、直すまで後ろは進まない。ここに挙げたほかの不整合は batch ごと戻り、この処理の失敗として毎回出る。
 - AI の設定が無い・不正な間も動く。
 
 `ai_dispatch` の候補の列挙（`listDispatchCandidates`）は、いま実行できない Run を SQL で外す。待っている Run が何件あっても問い合わせは増えず、後ろに並んだ実行できる Run の順番もふさがない。claim のあとに条件が変わったときのために、worker は Provider を呼ぶ直前にも同じ条件を確かめる。2つの条件の一致は `apps/api/tests/waiting-runs.test.mjs` が状態の組み合わせで確かめる。

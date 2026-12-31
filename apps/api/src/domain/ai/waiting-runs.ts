@@ -8,7 +8,7 @@ import {
 } from "./dispatch-candidate.js";
 import { closePendingDispatchStatements, inputExpiredPredicate } from "./pending-dispatch.js";
 import { DurableAiRepositoryError } from "./persistence-private.js";
-import { releaseUsageEvent, unchargedUsage } from "./release-usage.js";
+import { releaseRecordedPredicate, releaseUsageEvent, unchargedUsage } from "./release-usage.js";
 
 export const WAITING_RUN_CLOSE_LIMIT = 10;
 export const WAITING_RUN_SCAN_LIMIT = 100;
@@ -19,7 +19,8 @@ const reservedBalance = (alias: string, unit: string) => `LEFT JOIN quota_balanc
 
 const EXPIRED_WAITING_RUNS = `SELECT ${DISPATCH_CANDIDATE_COLUMNS}, ${storedReservationColumns("reservation")},
     credit_balance.id AS credit_balance_id, credit_balance.held_amount AS credit_balance_held,
-    cost_balance.id AS cost_balance_id, cost_balance.held_amount AS cost_balance_held
+    cost_balance.id AS cost_balance_id, cost_balance.held_amount AS cost_balance_held,
+    ${releaseRecordedPredicate("r.id", "a.id")} AS release_recorded
   ${DISPATCH_CANDIDATE_TABLES}
   INNER JOIN quota_reservations AS reservation ON reservation.run_id = r.id
   ${reservedBalance("credit_balance", "reservation.user_credit_unit")}
@@ -32,6 +33,7 @@ type ExpiredWaitingRunRow = StoredDispatchCandidateRow & StoredReservationRow & 
   readonly credit_balance_held: number | null;
   readonly cost_balance_id: string | null;
   readonly cost_balance_held: number | null;
+  readonly release_recorded: number;
 };
 
 export interface UnclosableRun {
@@ -70,6 +72,8 @@ export async function closeExpiredWaitingRuns(database: D1Database, nowEpochMs: 
 function prepareClosing(database: D1Database, row: ExpiredWaitingRunRow, now: string) {
   try {
     const { run, attempt, dispatch } = decodeDispatchCandidateRow(row);
+    if (attempt.runId !== run.id) return { reason: "ATTEMPT_RUN_MISMATCH" };
+    if (row.release_recorded === 1) return { reason: "ALREADY_RELEASED" };
     const event = releaseUsageEvent(run, attempt, now, null, unchargedUsage(attempt, "provider_not_called"), "failed");
     const prepared = prepareUsageEvent(database, row, event, () =>
       closePendingDispatchStatements(database, { dispatchKey: dispatch.dispatchKey, now, run, attemptId: attempt.id, ending: "input_expired" }),
@@ -77,7 +81,8 @@ function prepareClosing(database: D1Database, row: ExpiredWaitingRunRow, now: st
     return prepared.kind === "prepared" ? prepared : { reason: "ALREADY_RELEASED" };
   } catch (error) {
     if (error instanceof UsageDomainError) return { reason: error.code };
-    if ((error instanceof UsageRepositoryError || error instanceof DurableAiRepositoryError) && error.code === "CORRUPT_STATE") return { reason: error.code };
+    if (error instanceof DurableAiRepositoryError) return { reason: "CORRUPT_STATE" };
+    if (error instanceof UsageRepositoryError && error.code === "CORRUPT_STATE") return { reason: error.code };
     throw error;
   }
 }

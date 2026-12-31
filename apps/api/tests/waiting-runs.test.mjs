@@ -235,6 +235,33 @@ test("残高の行が無いか予約より少ない園の Run だけを残し、
   assert.deepEqual(await stateOf(database, healthy), FAILED);
 });
 
+const INCONSISTENCIES = {
+  "dispatch が別の Run の Attempt を指す": {
+    reason: "ATTEMPT_RUN_MISMATCH",
+    corrupt: (database, runId, other) => database.prepare("UPDATE ai_dispatch_outbox SET attempt_id = (SELECT id FROM ai_attempts WHERE run_id = ?1) WHERE run_id = ?2").bind(other, runId).run(),
+  },
+  "返却の受領記録だけがある": {
+    reason: "ALREADY_RELEASED",
+    corrupt: (database, runId) => database.prepare("INSERT INTO usage_event_receipts (source_event_key, reservation_id, fingerprint, recorded_at) SELECT 'reservation:' || q.run_id || ':release:' || a.id, q.id, 'recorded', ?2 FROM quota_reservations q JOIN ai_attempts a ON a.run_id = q.run_id WHERE q.run_id = ?1").bind(runId, iso(ACCEPTED_AT)).run(),
+  },
+  "識別子が長すぎて読めない": {
+    reason: "CORRUPT_STATE",
+    corrupt: (database, runId) => database.prepare("UPDATE ai_dispatch_outbox SET last_error_code = ?1 WHERE run_id = ?2").bind("x".repeat(10_000), runId).run(),
+  },
+};
+
+for (const [name, { reason, corrupt }] of Object.entries(INCONSISTENCIES)) {
+  test(`${name} Run だけを残し、後ろの Run を終わらせる`, async (t) => {
+    const { database, accept } = await createFixture(t);
+    const broken = await accept("broken");
+    const healthy = await accept("healthy", { acceptedAt: iso(ACCEPTED_AT + 1) });
+    await corrupt(database, broken, healthy);
+    assert.deepEqual(await closeExpiredWaitingRuns(database, EXPIRES_AT), { closed: 1, unclosable: [{ runId: broken, reason }] });
+    assert.deepEqual(await stateOf(database, healthy), FAILED);
+    assert.equal((await stateOf(database, broken)).reservation, "pending");
+  });
+}
+
 test("記録の破損ではない例外は、壊れた Run に数えずに投げる", async (t) => {
   const { database, accept } = await createFixture(t);
   await accept("defect");
