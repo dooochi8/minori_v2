@@ -647,6 +647,9 @@
 | 2026-12-31 | HIRANO-868 | broad-catch-hides-defect | 壊れた記録を飛ばすための catch が、すべての例外を「読めない」に数え、コードの誤りも記録の破損に見せていた（thermos と Opus のレビュー）。破損を表す例外だけを飛ばし、残りは投げる | 記録 |
 | 2026-12-31 | HIRANO-868 | untested-branch | まとめ書きの guard の「入力の期限」と「実行待ち」の条件を外しても試験が通った（Opus のレビュー、再現済み）。選んだ直後に取り消し・claim・期限の延長・二重起動が割り込む試験を足した | ルール化 HIRANO-717 |
 | 2026-12-31 | HIRANO-868 | concurrent-owner-race | 取り消し済みの Run の返却を期限切れの処理にも足し、同じ起動で並んで動く ai_dispatch と同じ行を取り合う形にした（回数の試験で気づいた）。返却は ai_dispatch だけに戻した | 記録 |
+| 2026-12-31 | HIRANO-938 | inert-setting | Node の版を止める `engine-strict=true` を、pnpm 11 が読まない `.npmrc` に書いていて、Node 22 でも警告だけで `pnpm install` と `pnpm lint` が通った（poteto-mode の見直しの棚卸し）。設定を `pnpm-workspace.yaml` へ移し、合わない版で失敗することと `.npmrc` を置かないことの試験を足し、移す前に落ちることを確かめた | ルール化 HIRANO-938 |
+| 2026-12-31 | HIRANO-938 | docs-claims-unverified-behavior | Node の版が違えば `pnpm` のスクリプトは止まると書いたが、依存を入れたあとに `apps/*`・`packages/*` の中で直接動かすと止まらなかった（thermos 2本と Opus のレビュー、Node 22 の実物）。止まる場合と止まらない場合を書き分けた | ルール化待ち HIRANO-724 |
+| 2026-12-31 | HIRANO-938 | duplicated-ast-helpers | `.npmrc` を探す試験に、`scripts/repository-files.mjs` にある `git ls-files` の処理を書き直し、消したファイルも「ある」と数えた（thermos の保守性のレビュー）。`repositoryFiles` を使う形にした | 文章のみ: 重複の検査は tests/helpers だけを見て、試験のファイルの中は見ない |
 
 ## 集計できていない範囲
 
