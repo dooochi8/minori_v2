@@ -1,6 +1,7 @@
 import { NURIE_TEXT_MAX_LENGTH, parseNurieInput, type NurieInputField } from "@minori/contracts";
 
-import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
+import { textFieldMessage, type ComposeCheckState } from "../compose-check.js";
+import { reduceTextInputCheck, type TextInputCheckAction } from "../text-generation/input-check.js";
 
 export interface NurieCheckDraft {
   readonly theme: string;
@@ -9,15 +10,7 @@ export interface NurieCheckDraft {
 
 export type NurieCheckState = ComposeCheckState<NurieInputField>;
 
-export type NurieCheckAction =
-  | { readonly type: "edit" }
-  | { readonly type: "continue"; readonly draft: NurieCheckDraft }
-  | { readonly type: "back" }
-  | { readonly type: "confirm" };
-
-export function createNurieCheckState(): NurieCheckState {
-  return { phase: "input", error: null };
-}
+export type NurieCheckAction = TextInputCheckAction<NurieInputField, NurieCheckDraft>;
 
 function fieldMessage(field: NurieInputField, draft: NurieCheckDraft): string {
   switch (field) {
@@ -31,20 +24,8 @@ function fieldMessage(field: NurieInputField, draft: NurieCheckDraft): string {
 }
 
 export function reduceNurieCheck(state: NurieCheckState, action: NurieCheckAction): NurieCheckState {
-  if (action.type === "edit") return editedComposeCheck(state);
-  if (action.type === "back") {
-    if (state.phase === "input") return state;
-    return { phase: "input", error: null };
-  }
-  if (action.type === "continue") {
-    if (state.phase !== "input") return state;
-    const parsed = parseNurieInput({
-      theme: action.draft.theme,
-      target_age: action.draft.targetAge,
-    });
-    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
-    return { phase: "privacy", error: null };
-  }
-  if (state.phase !== "privacy") return state;
-  return { phase: "confirmed", error: null };
+  return reduceTextInputCheck(state, action, (draft) => {
+    const parsed = parseNurieInput({ theme: draft.theme, target_age: draft.targetAge });
+    return parsed.kind === "rejected" ? { field: parsed.field, message: fieldMessage(parsed.field, draft) } : null;
+  });
 }

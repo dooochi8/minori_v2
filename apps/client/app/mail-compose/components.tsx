@@ -28,16 +28,17 @@ import { GardenSelector } from "../garden-selector";
 import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
-import type { ComposeScreenField } from "../compose-check";
+import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeField } from "../compose-field";
+import { createTextInputCheck } from "../text-generation/input-check";
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { JellyLabel } from "../jelly-label.js";
 import { GenerationProgress } from "../generation-progress.js";
-import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+import { mailWire, reduceMailCheck, type MailCheckState } from "./phases";
 import { ComposeCopyStatus } from "../compose-copy-status";
 
 const MAIL_FIELD_IDS: Readonly<Record<ComposeScreenField<MailInputField>, string>> = {
@@ -239,7 +240,7 @@ export function MailComposeForm({
   const noticeRegion = useRef<HTMLElement>(null);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = usePageParams();
-  const [check, setCheck] = useState(createMailCheckState);
+  const [check, setCheck] = useState<MailCheckState>(createTextInputCheck);
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: MAIL_FIELD_IDS,
     firstField: "original_email",
@@ -256,7 +257,7 @@ export function MailComposeForm({
     setAccessRevoked(true);
     setManualEdit(createMailManualEdit()); setManualOpen(false); setArtifacts([]);
     setOriginalEmail(""); setReplyPoints(""); setTone(""); setLanguage("");
-    setCheck(createMailCheckState()); setCopyState(null);
+    setCheck(createTextInputCheck()); setCopyState(null);
     onUnauthorized?.();
   }, [onUnauthorized, setGenerationAttempt]);
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
@@ -335,6 +336,8 @@ export function MailComposeForm({
     copyControllerRef.current?.invalidate();
     setCopyState(null);
   }
+
+  const editInput = composeInputEditor(setCheck, reduceMailCheck);
 
   function editField(field: CopyField, value: string) {
     invalidateCopy();
@@ -450,10 +453,7 @@ export function MailComposeForm({
             <textarea
               {...control}
               value={originalEmail}
-              onChange={(event) => {
-                setOriginalEmail(event.currentTarget.value);
-                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-              }}
+              onChange={(event) => editInput("original_email", () => setOriginalEmail(event.currentTarget.value))}
               placeholder="例：来週の遠足について、持ち物と集合時間を確認したいです。"
               required
               spellCheck="false"
@@ -466,10 +466,7 @@ export function MailComposeForm({
             <textarea
               {...control}
               value={replyPoints}
-              onChange={(event) => {
-                setReplyPoints(event.currentTarget.value);
-                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-              }}
+              onChange={(event) => editInput("reply_points", () => setReplyPoints(event.currentTarget.value))}
               placeholder={"例：\n・アレルギー対応のおやつは持参OK\n・集合時間は9時"}
               required
               spellCheck="false"
@@ -480,20 +477,14 @@ export function MailComposeForm({
         <div className="compose-options">
           <ComposeField {...inputField("tone")} label="文体・トーン" hint="相手との関係や状況に合わせます。">
             {(control) => (
-              <select {...control} value={tone} onChange={(event) => {
-                setTone(event.currentTarget.value);
-                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-              }}>
+              <select {...control} value={tone} onChange={(event) => editInput("tone", () => setTone(event.currentTarget.value))}>
                 {MAIL_TONE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             )}
           </ComposeField>
           <ComposeField {...inputField("language")} label="言語" hint="作成したい言語を選択します。">
             {(control) => (
-              <select {...control} value={language} onChange={(event) => {
-                setLanguage(event.currentTarget.value);
-                setCheck((current) => reduceMailCheck(current, { type: "edit" }));
-              }}>
+              <select {...control} value={language} onChange={(event) => editInput("language", () => setLanguage(event.currentTarget.value))}>
                 {MAIL_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             )}

@@ -1,27 +1,20 @@
 import { parseGekiHeadcount, parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
 
-import type { ComposeCheckError, ComposeCheckState } from "../compose-check.js";
+import type { ComposeCheckError, ComposeCheckState, ComposeScreenField } from "../compose-check.js";
 import { reduceTextInputCheck, type TextInputCheckAction } from "../text-generation/input-check.js";
 
-export interface GekiInputDraft {
-  readonly grade: string;
-  readonly theme: string;
-  readonly childrenCount: string;
-  readonly scriptLength: string;
-  readonly castRequest: string;
-  readonly notes: string;
-}
+export type GekiInputDraft = Readonly<Record<ComposeScreenField<GekiInputField>, string>>;
 
 export type GekiCheckState = ComposeCheckState<GekiInputField>;
 
-export type GekiCheckAction = TextInputCheckAction<GekiInputDraft>;
+export type GekiCheckAction = TextInputCheckAction<GekiInputField, GekiInputDraft>;
 
 export type GekiInputCheck =
   | { readonly kind: "accepted"; readonly value: GekiInput }
   | { readonly kind: "rejected"; readonly error: ComposeCheckError<GekiInputField> };
 
 export function createGekiInputDraft(): GekiInputDraft {
-  return { grade: "", theme: "", childrenCount: "", scriptLength: "", castRequest: "", notes: "" };
+  return { grade: "", theme: "", children_count: "", script_length: "", cast_request: "", notes: "" };
 }
 
 function fieldMessage(field: GekiInputField): string {
@@ -44,14 +37,7 @@ function fieldMessage(field: GekiInputField): string {
 }
 
 export function checkGekiInput(draft: GekiInputDraft): GekiInputCheck {
-  const parsed = parseGekiInput({
-    grade: draft.grade,
-    theme: draft.theme,
-    children_count: parseGekiHeadcount(draft.childrenCount),
-    script_length: draft.scriptLength,
-    cast_request: draft.castRequest,
-    notes: draft.notes,
-  });
+  const parsed = parseGekiInput({ ...draft, children_count: parseGekiHeadcount(draft.children_count) });
   return parsed.kind === "accepted" ? parsed : { kind: "rejected", error: { field: parsed.field, message: fieldMessage(parsed.field) } };
 }
 

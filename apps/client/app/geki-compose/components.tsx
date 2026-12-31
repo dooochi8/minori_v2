@@ -62,12 +62,12 @@ function GekiInputCard({ input, check, inputField, disabled, onEdit, onCheck }: 
         </ComposeField>
         <ComposeField {...inputField("children_count")} label="子どもの人数" requirement="必須" hint="1〜40人。配役の合計をこの人数に合わせます。">
           {(control) => (
-            <input {...control} type="text" inputMode="numeric" disabled={disabled} value={input.childrenCount} onChange={(event) => onEdit("childrenCount", event.currentTarget.value)} placeholder="例：12" required />
+            <input {...control} type="text" inputMode="numeric" disabled={disabled} value={input.children_count} onChange={(event) => onEdit("children_count", event.currentTarget.value)} placeholder="例：12" required />
           )}
         </ComposeField>
         <ComposeField {...inputField("script_length")} label="台本の長さ" requirement="必須">
           {(control) => (
-            <select {...control} disabled={disabled} value={input.scriptLength} onChange={(event) => onEdit("scriptLength", event.currentTarget.value)} required>
+            <select {...control} disabled={disabled} value={input.script_length} onChange={(event) => onEdit("script_length", event.currentTarget.value)} required>
               <option value="">選んでください</option>
               {GEKI_SCRIPT_LENGTHS.map((length) => <option key={length} value={length}>{length}</option>)}
             </select>
@@ -82,7 +82,7 @@ function GekiInputCard({ input, check, inputField, disabled, onEdit, onCheck }: 
       </ComposeField>
       <ComposeField {...inputField("cast_request")} label="配役の希望" requirement="任意" className="geki-compose-optional">
         {(control) => (
-          <textarea {...control} disabled={disabled} value={input.castRequest} onChange={(event) => onEdit("castRequest", event.currentTarget.value)} placeholder="例：うさぎをやりたい子が多い" spellCheck="false" />
+          <textarea {...control} disabled={disabled} value={input.cast_request} onChange={(event) => onEdit("cast_request", event.currentTarget.value)} placeholder="例：うさぎをやりたい子が多い" spellCheck="false" />
         )}
       </ComposeField>
       <ComposeField {...inputField("notes")} label="補足" requirement="任意" className="geki-compose-optional">
@@ -207,7 +207,7 @@ export function GekiComposeForm({
 
   function editInput(field: keyof GekiInputDraft, value: string) {
     setInput((current) => ({ ...current, [field]: value }));
-    setCheck((current) => reduceGekiCheck(current, { type: "edit" }));
+    setCheck((current) => reduceGekiCheck(current, { type: "edit", field }));
   }
 
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
@@ -232,7 +232,7 @@ export function GekiComposeForm({
           <ComposePrivacyCheck
             screen="geki"
             notice={{ text: "入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。", whenHintsFound: "keep" }}
-            inputs={[input.grade, input.theme, input.childrenCount, input.scriptLength, input.castRequest, input.notes]}
+            inputs={[input.grade, input.theme, input.children_count, input.script_length, input.cast_request, input.notes]}
             onConfirm={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}
             titleRef={privacyTitleRef}
             onBack={backToInput}

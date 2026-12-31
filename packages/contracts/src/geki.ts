@@ -316,12 +316,12 @@ export function parseGekiInput(value: unknown): GekiInputParse {
   }
   const grade = choice(GEKI_GRADES, value.grade);
   if (grade === null) return { kind: "rejected", field: "grade" };
-  const theme = requiredText(value.theme);
-  if (theme === null) return { kind: "rejected", field: "theme" };
   const count = childrenCount(value.children_count);
   if (count === null) return { kind: "rejected", field: "children_count" };
   const scriptLength = choice(GEKI_SCRIPT_LENGTHS, value.script_length);
   if (scriptLength === null) return { kind: "rejected", field: "script_length" };
+  const theme = requiredText(value.theme);
+  if (theme === null) return { kind: "rejected", field: "theme" };
   const castRequest = optionalText(value, "cast_request");
   if (!castRequest.ok) return { kind: "rejected", field: "cast_request" };
   const notes = optionalText(value, "notes");
