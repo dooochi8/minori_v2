@@ -1,10 +1,11 @@
 import {
   decodeOrganizationAiKeyAttention,
   decodeOrganizationCostAttention,
+  isApiIdentifier,
   isCore6FeatureId,
   isOneOf,
   isRecord,
-  readKnownFeatureIds,
+  readKnownIds,
   type Core6FeatureId,
   type OrganizationAiKeyAttention,
   type OrganizationCostAttention,
@@ -149,17 +150,20 @@ function isGardenRole(value: unknown): value is GardenRole {
 function decodeGardenSummary(value: unknown): GardenSummary | null {
   if (!isRecord(value)) return null;
   const { id, name, slug, role } = value;
-  const suspendedFeatureIds = readKnownFeatureIds(value.suspendedFeatureIds, isCore6FeatureId);
+  const suspendedFeatureIds = readKnownIds(value.suspendedFeatureIds, isCore6FeatureId);
   const aiKeys = decodeOrganizationAiKeyAttention(value.aiKeys);
   const aiCost = decodeOrganizationCostAttention(value.aiCost);
   if (
     !isNonEmptyIdentifier(id) ||
     !isNonEmptyIdentifier(name, GARDEN_NAME_MAX_LENGTH) ||
     !isNonEmptyIdentifier(slug, GARDEN_SLUG_MAX_LENGTH) ||
-    !isGardenRole(role) ||
+    !isApiIdentifier(role) ||
     suspendedFeatureIds === null || aiKeys === null || aiCost === null
   ) return null;
-  return { id, name, slug, role, suspendedFeatureIds, aiKeys, aiCost };
+  const garden = { id, name, slug, suspendedFeatureIds };
+  return isGardenRole(role)
+    ? { ...garden, role, aiKeys, aiCost }
+    : { ...garden, role: "member", aiKeys: { ...aiKeys, failingProviders: [] }, aiCost: { ...aiCost, reached: null } };
 }
 
 export function parseGardenResponse(value: unknown): ParsedGardenResponse | null {
