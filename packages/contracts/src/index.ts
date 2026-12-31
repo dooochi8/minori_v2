@@ -8,6 +8,7 @@ export * from "./nurie.js";
 export * from "./illust.js";
 export * from "./youroku.js";
 export * from "./geki.js";
+export * from "./hiyari.js";
 export * from "./kotoba.js";
 export * from "./otayori.js";
 export * from "./denwa.js";

@@ -5,6 +5,7 @@ import {
   isTextFeatureId,
   isTextFieldFeatureId,
   TEXT_BLANK_FIELDS,
+  TEXT_COPY_HEADINGS,
   TEXT_FIELD_LABELS,
   TEXT_STAFF_ONLY_FIELDS,
   type TextFieldFeatureId,
@@ -56,11 +57,16 @@ export function textSectionsToHandOver(featureId: string, sections: readonly Tex
   return sections.filter(({ field }) => !staffOnly.includes(field));
 }
 
+export function textHandOverText(featureId: string, sections: readonly TextResultSection[]): string {
+  const withHeadings = isTextFieldFeatureId(featureId) && TEXT_COPY_HEADINGS[featureId] === "included";
+  return textSectionsToHandOver(featureId, sections).map(({ label, value }) => withHeadings ? `■${label}\n${value}` : value).join("\n\n");
+}
+
 export function textResultCopyText(featureId: string, content: string): string | null {
   if (featureId === "geki") {
     const draft = decodeTextDraft("geki", content);
     return draft === null ? null : gekiScriptText(draft);
   }
   const view = textResultView(featureId, content);
-  return view.kind === "sections" ? textSectionsToHandOver(featureId, view.sections).map(({ value }) => value).join("\n\n") : null;
+  return view.kind === "sections" ? textHandOverText(featureId, view.sections) : null;
 }

@@ -18,6 +18,7 @@ const routeModules = {
   kotoba: await import("../apps/client/dist/types/app/routes/kotoba.js"),
   otayori: await import("../apps/client/dist/types/app/routes/otayori.js"),
   denwa: await import("../apps/client/dist/types/app/routes/denwa.js"),
+  hiyari: await import("../apps/client/dist/types/app/routes/hiyari.js"),
   geki: await import("../apps/client/dist/types/app/routes/geki.js"),
   nurie: await import("../apps/client/dist/types/app/routes/nurie.js"),
   illust: await import("../apps/client/dist/types/app/routes/illust.js"),

@@ -101,6 +101,20 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       return shared;
     },
 
+    async copiesFromShare({ button, text, leavesOut }) {
+      await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
+      await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
+      await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await page.getByText(`${button}しました。`, { exact: true }).waitFor();
+      const copiedShare = await copied();
+      expect(copiedShare === text, `共有からも、「${leavesOut}」を除いた同じ文がコピーされるはず: ${copiedShare}`);
+      await step(`shared-artifact › ボタン「${button}」→ ${leavesOut}を入れずにコピー`, { screen: "shared-artifact" });
+      await page.getByRole("button", { name: "共有を解除", exact: true }).click();
+      await page.getByRole("button", { name: "解除する", exact: true }).click();
+      await page.getByRole("heading", { name: "共有を解除しました", exact: true }).waitFor();
+    },
+
     async leavesOtherAppBlank() {
       await page.getByRole("link", { name: "ホーム", exact: true }).filter({ visible: true }).first().click();
       await page.locator('.ai-app-card--seisaku a[href="/ai/seisaku"]').click();

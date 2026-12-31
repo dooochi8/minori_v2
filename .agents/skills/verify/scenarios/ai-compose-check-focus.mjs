@@ -2,7 +2,7 @@ import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "nurie", "mail", "illust", "kotoba", "otayori", "denwa"];
+export const screens = ["geki", "seisaku", "youroku", "nurie", "mail", "illust", "kotoba", "otayori", "denwa", "hiyari"];
 
 const FILLS = {
   ...COMPOSE_FILLS,
@@ -22,6 +22,7 @@ const SCREENS = [
   { screen: "kotoba", confirmed: ["kotoba-confirmed-title"], path: "/ai/kotoba", inputHeading: "言葉や状況を入力", firstField: "kotoba-situation", emptied: { label: /^言いたくなった言葉や困っている状況/u, id: "kotoba-situation" }, tooLong: "言いたくなった言葉や困っている状況は4096文字までです。" },
   { screen: "otayori", confirmed: ["otayori-confirmed-title"], path: "/ai/otayori", inputHeading: "お便りの材料を入力", firstField: "otayori-letter-type", emptied: { label: /^伝えたいこと/u, id: "otayori-message" }, tooLong: "伝えたいことは4096文字までです。" },
   { screen: "denwa", confirmed: ["denwa-confirmed-title"], path: "/ai/denwa", inputHeading: "電話の内容を入力", firstField: "denwa-purpose", emptied: { label: /^伝える事実/u, id: "denwa-facts" }, tooLong: "伝える事実は4096文字までです。" },
+  { screen: "hiyari", confirmed: ["hiyari-confirmed-title"], path: "/ai/hiyari", inputHeading: "ヒヤリハットの出来事を入力", firstField: "hiyari-occurred-at", emptied: { label: /^何が起きそうだったか/u, id: "hiyari-situation" }, tooLong: "何が起きそうだったか、そのときの状況は4096文字までです。" },
 ];
 
 function focused(page) {

@@ -29,6 +29,7 @@ const SCREENS = [
   { featureId: "kotoba", draft: contracts.KOTOBA_FIXTURES[0].draft, field: "短く伝える言い方" },
   { featureId: "otayori", draft: contracts.OTAYORI_FIXTURES[0].draft, field: "本文" },
   { featureId: "denwa", draft: contracts.DENWA_FIXTURES[0].draft, field: "話す順の台本" },
+  { featureId: "hiyari", draft: contracts.HIYARI_FIXTURES[0].draft, field: "経緯" },
 ];
 const SAVED = "下書きを保存しました。";
 

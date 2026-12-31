@@ -1,0 +1,25 @@
+import { hiyariCompose } from "../hiyari-compose/definition";
+import { TextFieldComposeForm } from "../text-generation/compose-form";
+import { TextComposePage } from "../text-generation/compose-page";
+
+export function meta() {
+  return [
+    { title: "ヒヤリハット報告 | minori" },
+    { name: "description", content: "ヒヤリハットの出来事の入力と報告の下書き編集" },
+  ];
+}
+
+export default function Hiyari() {
+  return (
+    <TextComposePage
+      title={["ヒヤリハットの", "報告をつくる"]}
+      lede="起きた出来事から、園長に出す報告の下書きをつくります。"
+      notice={{
+        summary: "AIの出力は下書きです",
+        details: "頭を打った、息が苦しそう、けいれん、ぐったりしているなど、急ぐときは、報告を作らずに、119番や保護者への連絡など園の決まりの対応を先にしてください。書かれた事実が正しいか、考えられる原因が合っているかは、人が確認してください。けがをした後に行政へ出す事故の報告書ではなく、行政や園の外へ自動で送ることもありません。生成後の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。",
+      }}
+      otherGardenRun={{ kind: "open" }}
+      form={(props) => <TextFieldComposeForm {...props} definition={hiyariCompose} />}
+    />
+  );
+}
