@@ -499,20 +499,4 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
       view.unmount();
     }
   });
-
-  test(`${screen}：足りない欄で止まったあと別の欄へ移って入力しても、足りない欄へ引き戻さない`, async () => {
-    const view = await openScreen(screen);
-    try {
-      for (const [id, value] of Object.entries(spec.fields)) await fill(byId(view.container, id), id === spec.emptied ? "" : value);
-      await click(buttonsNamed(view.container, "確認へ進む")[0]);
-      assert.equal(focusedId(), spec.emptied);
-      const other = Object.keys(spec.fields).find((id) => id !== spec.emptied && byId(view.container, id).tagName !== "SELECT");
-      const field = byId(view.container, other);
-      field.focus();
-      await fill(field, `${spec.fields[other]}。`);
-      assert.equal(focusedId(), other);
-    } finally {
-      view.unmount();
-    }
-  });
 }

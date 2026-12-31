@@ -10,7 +10,7 @@ import { JellyLabel } from "../jelly-label.js";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
-import type { ComposeScreenField } from "../compose-check";
+import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeField } from "../compose-field";
 import { gardenFeatureStop, selectedGarden } from "../garden-model";
@@ -163,10 +163,7 @@ export function YourokuComposeForm({
     setDiscardAcknowledged(false); setDiscardFailed(false);
   }
 
-  function editInput(field: ComposeScreenField<YourokuInputField>, apply: () => void) {
-    apply();
-    setCheck((current) => reduceYourokuCheck(current, { type: "edit", field }));
-  }
+  const editInput = composeInputEditor(setCheck, reduceYourokuCheck);
 
   function updateDraft(field: YourokuOutputField, value: string) {
     draftCopy.clear();

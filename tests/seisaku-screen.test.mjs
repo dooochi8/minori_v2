@@ -68,7 +68,7 @@ test("個人情報の確認後だけ生成可能な確認済み状態へ進む",
 test("材料の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
   let state = reduceSeisakuCheck(createTextInputCheck(), { type: "continue", draft: ready });
   state = reduceSeisakuCheck(state, { type: "confirm" });
-  state = reduceSeisakuCheck(state, { type: "edit" });
+  state = reduceSeisakuCheck(state, { type: "edit", field: "season" });
   assert.deepEqual(state, { phase: "input", error: null });
 
   state = reduceSeisakuCheck(state, { type: "continue", draft: ready });

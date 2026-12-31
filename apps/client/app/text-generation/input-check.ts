@@ -1,7 +1,7 @@
-import { editedComposeCheck, type ComposeCheckError, type ComposeCheckState, type ComposeScreenField } from "../compose-check.js";
+import { editedComposeCheck, type ComposeCheckError, type ComposeCheckState, type ComposeEdit, type ComposeScreenField } from "../compose-check.js";
 
 export type TextInputCheckAction<Field extends string, Draft> =
-  | { readonly type: "edit"; readonly field: ComposeScreenField<Field> }
+  | ComposeEdit<ComposeScreenField<Field>>
   | { readonly type: "continue"; readonly draft: Draft }
   | { readonly type: "back" }
   | { readonly type: "confirm" };

@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { MAIL_TEXT_MAX_LENGTH } from "../packages/contracts/dist/index.js";
 
+const { createTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
 const phases = await import("../apps/client/dist/types/app/mail-compose/phases.js");
 
 const ready = {
@@ -13,7 +14,7 @@ const ready = {
 };
 
 test("空の材料では個人情報の確認へ進まず、項目ごとの案内を出す", () => {
-  let state = phases.createMailCheckState();
+  let state = createTextInputCheck();
   for (const blank of ["", "  "]) {
     state = phases.reduceMailCheck(state, { type: "continue", draft: { ...ready, originalEmail: blank } });
     assert.equal(state.phase, "input");
@@ -44,7 +45,7 @@ test("空の材料では個人情報の確認へ進まず、項目ごとの案�
 });
 
 test("確認は生成可能な段階へ進むが、それ自体で生成しない", () => {
-  let state = phases.createMailCheckState();
+  let state = createTextInputCheck();
   state = phases.reduceMailCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
 
@@ -54,7 +55,7 @@ test("確認は生成可能な段階へ進むが、それ自体で生成しな�
   });
   assert.equal(state.phase, "privacy");
 
-  state = phases.createMailCheckState();
+  state = createTextInputCheck();
   state = phases.reduceMailCheck(state, {
     type: "continue",
     draft: { ...ready, tone: "", language: "" },
@@ -72,9 +73,9 @@ test("確認は生成可能な段階へ進むが、それ自体で生成しな�
 });
 
 test("材料の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
-  let state = phases.reduceMailCheck(phases.createMailCheckState(), { type: "continue", draft: ready });
+  let state = phases.reduceMailCheck(createTextInputCheck(), { type: "continue", draft: ready });
   state = phases.reduceMailCheck(state, { type: "confirm" });
-  state = phases.reduceMailCheck(state, { type: "edit" });
+  state = phases.reduceMailCheck(state, { type: "edit", field: "original_email" });
   assert.deepEqual(state, { phase: "input", error: null });
 
   state = phases.reduceMailCheck(state, { type: "continue", draft: ready });

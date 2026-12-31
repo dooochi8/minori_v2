@@ -75,7 +75,7 @@ test("確認前は送信対象を持たず、個人情報の確認後に同じ�
 test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
   let state = phases.reduceIllustCheck(phases.createIllustCheckState(), { type: "continue", draft: ready });
   state = phases.reduceIllustCheck(state, { type: "confirm" });
-  state = phases.reduceIllustCheck(state, { type: "edit" });
+  state = phases.reduceIllustCheck(state, { type: "edit", field: "style" });
   assert.deepEqual(state, { phase: "input", error: null });
 
   state = phases.reduceIllustCheck(state, { type: "continue", draft: ready });
@@ -89,12 +89,12 @@ test("題材の編集と戻りは入力へ戻り、入力中の案内は戻り�
 test("入力編集は以前の確認を取り消し、修正後は個人情報の再確認が必要になる", () => {
   let state = phases.reduceIllustCheck(phases.createIllustCheckState(), { type: "continue", draft: ready });
   state = phases.reduceIllustCheck(state, { type: "confirm" });
-  state = phases.reduceIllustCheck(state, { type: "edit" });
+  state = phases.reduceIllustCheck(state, { type: "edit", field: "style" });
   state = phases.reduceIllustCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
   state = phases.reduceIllustCheck(state, { type: "continue", draft: { ...ready, style: "" } });
   assert.deepEqual(state.error, { field: "style", message: "画風を入力してください。" });
-  state = phases.reduceIllustCheck(state, { type: "edit" });
+  state = phases.reduceIllustCheck(state, { type: "edit", field: "style" });
   assert.deepEqual(state, { phase: "input", error: null });
   state = phases.reduceIllustCheck(state, { type: "continue", draft: ready });
   assert.equal(state.phase, "privacy");
@@ -108,5 +108,5 @@ test("個人情報の確認対象は正規化済みの入力を固定し、元�
   assert.deepEqual(state, { phase: "privacy", input: ready, error: null });
   const confirmed = phases.reduceIllustCheck(state, { type: "confirm" });
   assert.deepEqual(confirmed, { phase: "confirmed", input: ready, error: null });
-  assert.deepEqual(phases.reduceIllustCheck(confirmed, { type: "edit" }), { phase: "input", error: null });
+  assert.deepEqual(phases.reduceIllustCheck(confirmed, { type: "edit", field: "style" }), { phase: "input", error: null });
 });

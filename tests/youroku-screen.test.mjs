@@ -77,7 +77,7 @@ test("空の前年度記録は確認へ進み、確認済みになるまで実�
 test("材料の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
   let state = phases.reduceYourokuCheck(createTextInputCheck(), { type: "continue", draft: ready });
   state = phases.reduceYourokuCheck(state, { type: "confirm" });
-  state = phases.reduceYourokuCheck(state, { type: "edit" });
+  state = phases.reduceYourokuCheck(state, { type: "edit", field: "grade" });
   assert.deepEqual(state, { phase: "input", error: null });
 
   state = phases.reduceYourokuCheck(state, { type: "continue", draft: ready });

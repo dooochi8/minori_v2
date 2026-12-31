@@ -80,21 +80,17 @@ const LAYOUTS = [
   { width: 1280, height: 800 },
 ];
 
-function requiredFields(page, screen) {
-  return page.locator(`section[aria-labelledby="${screen}-input-title"] [required]`).evaluateAll((elements) => elements.map((element) => ({ id: element.id, tag: element.tagName })));
+function controlsIn(page, screen) {
+  return page.locator(`section[aria-labelledby="${screen}-input-title"] [data-compose-field] :is(input, select, textarea)`);
 }
 
 function fieldHeights(page, screen) {
-  return page.locator(`section[aria-labelledby="${screen}-input-title"] [data-compose-field] :is(input, select, textarea)`)
+  return controlsIn(page, screen)
     .evaluateAll((elements) => Object.fromEntries(elements.map((element) => [element.id, Math.round(element.getBoundingClientRect().height)])));
 }
 
-function empty(control, tag) {
-  return tag === "SELECT" ? control.selectOption("") : control.fill("");
-}
-
 function cardControls(page, screen) {
-  return page.locator(`section[aria-labelledby="${screen}-input-title"] [data-compose-field] :is(input, select, textarea)`).evaluateAll((elements) => elements.map((element) => ({
+  return controlsIn(page, screen).evaluateAll((elements) => elements.map((element) => ({
     id: element.id,
     tag: element.tagName,
     required: element.required,
@@ -110,15 +106,20 @@ function put(page, { id, tag }, value) {
   return tag === "SELECT" ? control.selectOption(value) : control.fill(value);
 }
 
+async function requiredControls(page, screen) {
+  return (await cardControls(page, screen)).filter(({ required }) => required);
+}
+
 async function lostWhileEditingOthers(page, { screen, emptied }) {
   const others = (await cardControls(page, screen)).filter(({ id }) => id !== emptied.id);
   const problems = [];
   for (const other of others) {
+    await page.locator(`#${other.id}`).focus();
     await put(page, other, other.another);
     const { messages, invalid } = await errorPlacement(page, { screen, id: emptied.id });
     const { id: focus } = await focused(page);
     if (messages !== 1 || invalid.join() !== emptied.id) problems.push(`${screen}: 空の #${emptied.id} を直していないのに、#${other.id} を変えると誤りの文が${messages}つ、aria-invalid が [${invalid.join(", ")}] になる`);
-    if (other.tag !== "SELECT" && focus !== other.id) problems.push(`${screen}: #${other.id} を変えているあいだに、フォーカスが #${focus} へ移る`);
+    if (focus !== other.id) problems.push(`${screen}: #${other.id} を変えているあいだに、フォーカスが #${focus} へ移る`);
     await put(page, other, other.value);
   }
   return { others: others.length, problems };
@@ -126,7 +127,7 @@ async function lostWhileEditingOthers(page, { screen, emptied }) {
 
 async function errorOrder(page, { screen }) {
   await FILLS[screen](page);
-  const required = (await cardControls(page, screen)).filter((control) => control.required);
+  const required = await requiredControls(page, screen);
   for (const control of [...required].reverse()) await put(page, control, "");
   const told = [];
   for (const _ of required) {
@@ -144,11 +145,12 @@ async function layoutProblems(page, { screen }, { width, height, stretched = nul
   const problems = [];
   const where = `${screen}（${width}×${height}${stretched === null ? "" : `、欄の高さ ${stretched}px`}）`;
   await page.setViewportSize({ width, height });
-  const fields = (await requiredFields(page, screen)).filter(({ tag }) => stretched === null || tag === "TEXTAREA");
-  for (const { id, tag } of fields) {
+  const fields = (await requiredControls(page, screen)).filter(({ tag }) => stretched === null || tag === "TEXTAREA");
+  for (const field of fields) {
+    const { id } = field;
     await FILLS[screen](page);
     const control = page.locator(`#${id}`);
-    await empty(control, tag);
+    await put(page, field, "");
     if (stretched !== null) await control.evaluate((element, size) => { element.style.height = `${size}px`; }, stretched);
     await settleMotion(page);
     const before = await fieldHeights(page, screen);
@@ -187,8 +189,8 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
 
     const kept = await lostWhileEditingOthers(page, target);
     expect(kept.others > 0, `${target.screen}: #${target.emptied.id} のほかに変える欄が見つからない`);
-    expect(kept.problems.length === 0, `直していない欄の誤りの文が消えた:\n${kept.problems.join("\n")}`);
-    await step(`${target.screen} › 「${target.emptied.id}」は空のまま、ほかの欄を1つずつ変える（${kept.others} 欄）→ 誤りの文は残り、フォーカスは変えている欄のまま`, { screen: target.screen });
+    wrong.push(...kept.problems);
+    await step(`${target.screen} › 「${target.emptied.id}」は空のまま、ほかの欄を1つずつ変える（${kept.others} 欄）→ ${kept.problems.length === 0 ? "誤りの文は残り、フォーカスは変えている欄のまま" : `${kept.problems.length}件の食い違い`}`, { screen: target.screen });
 
     const limited = page.getByRole("textbox", { name: target.emptied.label });
     const limit = Number(/(\d+)文字/u.exec(target.tooLong)[1]);
@@ -242,8 +244,13 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     await page.goto(target.path);
     await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
     const order = await errorOrder(page, target);
-    expect(order.told.join() === order.expected.join(), `${target.screen}: 必須の欄が全部空のとき、${order.expected.join(" → ")} の順に伝えるはず（今は ${order.told.join(" → ")}）`);
-    await step(`${target.screen} › 必須の欄を全部空にして1つずつ直す → ${order.told.map((id) => `#${id}`).join(" → ")} の順に伝える`, { screen: target.screen });
+    check(order.told.join() === order.expected.join(), `${target.screen}: 必須の欄が全部空のとき、${order.expected.join(" → ")} の順に伝えるはず（今は ${order.told.join(" → ")}）`);
+    await pressButton(page, "確認へ進む");
+    const privacyCard = page.locator(`section[aria-labelledby="${target.screen}-privacy-title"]`);
+    await privacyCard.waitFor();
+    await step(`${target.screen} › 必須の欄を全部空にして1つずつ直す → ${order.told.map((id) => `#${id}`).join(" → ")} の順に伝え、全部直すと個人情報の確認へ進む`, { screen: target.screen });
+    await pressButton(privacyCard, "入力に戻る");
+    await privacyCard.waitFor({ state: "detached" });
     let tried = 0;
     for (const layout of LAYOUTS) {
       const { fields, problems } = await layoutProblems(page, target, layout);
@@ -253,5 +260,5 @@ export default async function aiComposeCheckFocus({ page, step, login, signedInH
     check(tried > 0, `${target.screen}: 必須の欄が見つからない`);
     await step(`${target.screen} › 必須の欄を1つずつ空にして「確認へ進む」（幅 320・768・1280 と、幅 320 で欄を 400px に伸ばしたとき、のべ ${tried} 回）→ 欄と文が同時に見え、ほかの欄の高さは変わらない`, { screen: target.screen });
   }
-  expect(wrong.length === 0, `フォーカスの移り先か誤りの文の置き場所が違う:\n${wrong.join("\n")}`);
+  expect(wrong.length === 0, `フォーカスの移り先か、誤りの文の置き場所・消え方・順番が違う:\n${wrong.join("\n")}`);
 }

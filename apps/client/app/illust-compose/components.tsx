@@ -13,7 +13,7 @@ import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenSt
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { JellyLabel } from "../jelly-label";
-import type { ComposeScreenField } from "../compose-check";
+import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeField } from "../compose-field";
 import { illustNavigationDiscardsInput } from "./model";
@@ -66,10 +66,7 @@ export function IllustComposeForm({
     discardsInput: illustNavigationDiscardsInput,
   });
 
-  function editInput(field: ComposeScreenField<IllustInputField>, apply: () => void) {
-    apply();
-    setCheck((current) => reduceIllustCheck(current, { type: "edit", field }));
-  }
+  const editInput = composeInputEditor(setCheck, reduceIllustCheck);
 
   function generate() {
     if (!canGenerate || check.phase !== "confirmed") return;

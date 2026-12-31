@@ -28,16 +28,17 @@ import { GardenSelector } from "../garden-selector";
 import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
-import type { ComposeScreenField } from "../compose-check";
+import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeField } from "../compose-field";
+import { createTextInputCheck } from "../text-generation/input-check";
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
 import { JellyLabel } from "../jelly-label.js";
 import { GenerationProgress } from "../generation-progress.js";
-import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+import { mailWire, reduceMailCheck, type MailCheckState } from "./phases";
 import { ComposeCopyStatus } from "../compose-copy-status";
 
 const MAIL_FIELD_IDS: Readonly<Record<ComposeScreenField<MailInputField>, string>> = {
@@ -239,7 +240,7 @@ export function MailComposeForm({
   const noticeRegion = useRef<HTMLElement>(null);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = usePageParams();
-  const [check, setCheck] = useState(createMailCheckState);
+  const [check, setCheck] = useState<MailCheckState>(createTextInputCheck);
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: MAIL_FIELD_IDS,
     firstField: "original_email",
@@ -256,7 +257,7 @@ export function MailComposeForm({
     setAccessRevoked(true);
     setManualEdit(createMailManualEdit()); setManualOpen(false); setArtifacts([]);
     setOriginalEmail(""); setReplyPoints(""); setTone(""); setLanguage("");
-    setCheck(createMailCheckState()); setCopyState(null);
+    setCheck(createTextInputCheck()); setCopyState(null);
     onUnauthorized?.();
   }, [onUnauthorized, setGenerationAttempt]);
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
@@ -336,10 +337,7 @@ export function MailComposeForm({
     setCopyState(null);
   }
 
-  function editInput(field: ComposeScreenField<MailInputField>, apply: () => void) {
-    apply();
-    setCheck((current) => reduceMailCheck(current, { type: "edit", field }));
-  }
+  const editInput = composeInputEditor(setCheck, reduceMailCheck);
 
   function editField(field: CopyField, value: string) {
     invalidateCopy();
