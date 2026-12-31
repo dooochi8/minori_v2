@@ -1,4 +1,5 @@
 import {
+  ASOBI_FIXTURES,
   DENWA_FIXTURES,
   GEKI_FIXTURES,
   HIYARI_FIXTURES,
@@ -73,6 +74,7 @@ const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<
   otayori: textWorkerFeature("otayori", OTAYORI_FIXTURES[0].draft),
   denwa: textWorkerFeature("denwa", DENWA_FIXTURES[0].draft),
   hiyari: textWorkerFeature("hiyari", HIYARI_FIXTURES[0].draft),
+  asobi: textWorkerFeature("asobi", ASOBI_FIXTURES[0].draft),
 };
 
 export const WORKER_FEATURES = {

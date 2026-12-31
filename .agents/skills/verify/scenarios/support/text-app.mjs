@@ -108,16 +108,16 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       return shared;
     },
 
-    async copiesFromShare({ button, text, leavesOut }) {
+    async copiesFromShare({ button, copied = button, text, leavesOut = null }) {
       await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
       await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
       await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
       const copiedShare = await copiedAfter(async () => {
         await page.getByRole("button", { name: button, exact: true }).click();
-        await page.getByText(`${button}しました。`, { exact: true }).waitFor();
+        await page.getByText(`${copied}しました。`, { exact: true }).waitFor();
       });
-      expect(copiedShare === text, `共有からも、「${leavesOut}」を除いた同じ文がコピーされるはず: ${copiedShare}`);
-      await step(`shared-artifact › ボタン「${button}」→ ${leavesOut}を入れずにコピー`, { screen: "shared-artifact" });
+      expect(copiedShare === text, `共有からの「${button}」は、${leavesOut === null ? "全部の項目が" : `${leavesOut}を入れずに`}下書きのコピーと同じ文になるはず: ${copiedShare}`);
+      await step(`shared-artifact › ボタン「${button}」→ ${leavesOut === null ? "全部の項目を" : `${leavesOut}を入れずに`}コピー`, { screen: "shared-artifact" });
     },
 
     async revokesShare() {

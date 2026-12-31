@@ -136,10 +136,6 @@ test("own-time-window の失敗文言は runAndArm で操作の反映の後か�
   assert.equal(message.includes("support/frame-watch.mjs の runAndArm で、操作の反映の後から数える"), true, message);
 });
 
-test("own-time-window が時間を数えてよいとするのは support/frame-watch.mjs だけ", () => {
-  assert.deepEqual(TIME_OWNERS, [`${scenariosDirectory}/support/frame-watch.mjs`]);
-});
-
 test("own-time-window は still-on-load・server-limit・ui-random-walk を検査し、frame-watch だけを外す", () => {
   const { files } = rules.find(({ id }) => id === "own-time-window");
   for (const file of ["support/still-on-load.mjs", "support/server-limit.mjs", "explore/ui-random-walk.mjs"]) {

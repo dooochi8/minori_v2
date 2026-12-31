@@ -1,5 +1,6 @@
 import type { TextDraftByFeature, TextFeatureId } from "@minori/contracts";
 
+import { ASOBI_FEATURE } from "./asobi-run.js";
 import { DENWA_FEATURE } from "./denwa-run.js";
 import { GEKI_FEATURE } from "./geki-run.js";
 import { HIYARI_FEATURE } from "./hiyari-run.js";
@@ -19,4 +20,5 @@ export const TEXT_FEATURES: { readonly [Id in TextFeatureId]: TextFeature<TextDr
   otayori: OTAYORI_FEATURE,
   denwa: DENWA_FEATURE,
   hiyari: HIYARI_FEATURE,
+  asobi: ASOBI_FEATURE,
 };
