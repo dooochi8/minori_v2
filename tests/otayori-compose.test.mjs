@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { OTAYORI_DAILY, OTAYORI_FIXTURES, OTAYORI_NOTICE } from "../packages/contracts/dist/index.js";
 import { otayoriCompose } from "../apps/client/dist/types/app/otayori-compose/definition.js";
-import { blankTextInputs, shownTextInputNames, shownTextInputRows, textComposeRequest, textComposeRunView, textInputError, textInputNames } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
+import { blankTextInputs, shownTextInputNames, shownTextInputRows, textComposeRequest, textInputError, textInputNames } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 
 const { APPS, act, button, byId, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { GARDEN, json } = await import("./helpers/text-app-server.mjs");
@@ -17,28 +17,11 @@ const { inputs } = otayoriCompose;
 const filled = { ...blankTextInputs(inputs), letter_type: OTAYORI_NOTICE, message: "遠足", date_time: "10月16日", place: "ひだまり公園", belongings: "水筒" };
 
 const [{ draft }] = OTAYORI_FIXTURES;
-const completed = { runId: "run-1", organizationId: "garden-1", userId: "user-1", featureId: "otayori", status: "succeeded", settlementStatus: "settled", outcome: { kind: "completed", code: null }, result: { reference: "artifact-1", content: JSON.stringify(draft) }, artifactIds: [] };
-const view = (overrides) => textComposeRunView(otayoriCompose, { kind: "ready", run: { ...completed, ...overrides } });
 
 async function confirm(container) {
   await press(button(container, "確認へ進む"));
   await press(button(container, "確認して続ける"));
 }
-
-test("お便りの画面：空・拒否・失敗・取消を、下書きができたときと別の文で伝える", () => {
-  const ready = view({});
-  assert.deepEqual([ready.kind, ready.draft], ["draft", draft]);
-  const said = { draft: /下書きを取得しました。/u, empty: /空でした。/u, refused: /生成できませんでした。/u, failed: /失敗しました。/u, cancelled: /取り消されました。/u };
-  const messages = { draft: ready.message };
-  for (const kind of ["empty", "refused", "failed", "cancelled"]) {
-    const ended = view({ status: "failed", outcome: { kind, code: kind === "cancelled" ? null : "test" }, result: null });
-    assert.equal(ended.kind, kind);
-    messages[kind] = ended.message;
-  }
-  for (const [kind, message] of Object.entries(messages)) {
-    for (const [other, pattern] of Object.entries(said)) assert.equal(pattern.test(message), other === kind, `${kind}: ${message}`);
-  }
-});
 
 test("お便りの画面：入力欄で、子どもの名前を書かないように案内する", () => {
   assert.match(inputs.message.hint, /子どもの名前は書かないでください。/u);

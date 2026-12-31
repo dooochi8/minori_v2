@@ -1,6 +1,6 @@
 # minori_v2の開発支援スキル
 
-通常の開発は `poteto-mode` を標準入口にします。pstack69本（2026-12-16に0.9.188へ更新）と既存35本を合わせて計104本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。Codexは[退役済み](codex.md)です。
+通常の開発は、イシューの受け入れ条件から直接始め、必要なスキルだけを単独で呼びます（[AGENTS.md](../AGENTS.md) の「進め方」と [依頼の共通手順](harness/request-procedure.md)）。pstack69本（2026-12-16に0.9.188へ更新）と既存35本を合わせて計104本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。Codexは[退役済み](codex.md)です。
 
 ## 使い分け
 
@@ -8,8 +8,8 @@
 |---|---|
 | `orient` | 初めて読むリポジトリの構成・主要経路を把握 |
 | `search-first` | 依存・連携・共通機能の導入前と、補助関数・SQL の述語・試験の土台を書く前に、既存実装と候補を比較 |
-| `poteto-mode` | 依頼に合うplaybookを選ぶ標準入口 |
-| `dev-base` | 既存の呼び出しをpoteto-modeへ接続 |
+| `poteto-mode` | [AGENTS.md](../AGENTS.md) の「進め方」が挙げる場面で、playbookを選んで進める |
+| `dev-base` | 既存の呼び出しを依頼の共通手順へ接続 |
 | `grill-me` | 要件・設計の前提を一問ずつ詰める |
 | `grilling` | 独立した質問をラウンドで確認する |
 | `write-a-prd` | 問題・範囲・受け入れ条件をPRDへ整理 |
@@ -66,9 +66,9 @@ UI・アニメーション向け12本を追加しました。[Emil全13本の一
 
 ## pstackの使い方
 
-[poteto-mode](../.agents/skills/poteto-mode/SKILL.md) の入口と実行対応を読み、依頼に合うplaybookだけを選びます。調査ならInvestigation、バグ修正ならBug fix、通常の機能追加ならFeature。大きな移行は `figure-it-out` が固有の工程を設計します。
+調査・設計・検証・レビューのスキルは、`poteto-mode` を通さず単独で呼びます。[poteto-mode](../.agents/skills/poteto-mode/SKILL.md) を使う場面では、入口と実行対応を読み、依頼に合うplaybookだけを選びます。大きな移行は `figure-it-out` が固有の工程を設計します。
 
-pstack69本の名前・用途は [固定manifestのskills](pstack-manifest.json)、採用範囲・依存・更新・既知失敗は [pstack採用記録](pstack-adoption.md) にあります。`how` / `why` は根拠調査、`architect` / `arena` は設計比較、`interrogate` は独立レビュー、`swarm` は分担、`setup-pstack` は依頼された個別設定に使います。専用plugin agent/hooksは導入していません。plugin agentの定義は原文として `poteto-mode/references/plugin-agents/` にあり、通常エージェントへ渡して使います。
+pstack69本の名前は [固定manifestのskills](pstack-manifest.json)、用途は各 `SKILL.md` の description（manifest の説明は取り込み時の記録で、後から変えた分は反映しない）、採用範囲・依存・更新・既知失敗は [pstack採用記録](pstack-adoption.md) にあります。`how` / `why` は根拠調査、`architect` / `arena` は設計比較、`interrogate` は独立レビュー、`swarm` は分担、`setup-pstack` は依頼された個別設定に使います。専用plugin agent/hooksは導入していません。plugin agentの定義は原文として `poteto-mode/references/plugin-agents/` にあり、通常エージェントへ渡して使います。
 
 画面を変えるPRは、操作動画をPR本文かコメントに付ける。画面を変えないPRには付けない。動画ファイルはGitに入れない。同じ規則は [実行対応](../.agents/skills/poteto-mode/references/runtime.md) の Opening a PR にも書いてある。
 

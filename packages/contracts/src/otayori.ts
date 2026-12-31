@@ -1,6 +1,6 @@
 import { promptDataSection } from "./prompt-data.js";
 import { isOneOf, isRecord } from "./record.js";
-import { boundedText, parseTextFieldsOutput, requiredText, type TextFieldsOutputParse } from "./text-fields.js";
+import { boundedText, isOptionalChoice, parseTextFieldsOutput, rejected, requiredText, type TextFieldsOutputParse, type TextInputParse } from "./text-fields.js";
 
 export const OTAYORI_TEXT_MAX_LENGTH = 4096;
 export const OTAYORI_DETAIL_MAX_LENGTH = 500;
@@ -91,9 +91,7 @@ export const OTAYORI_INPUT_SCHEMA = {
 export type OtayoriInputWireField = keyof typeof OTAYORI_INPUT_SCHEMA.properties;
 export type OtayoriInputField = "request" | OtayoriInputWireField;
 
-export type OtayoriInputParse =
-  | { readonly kind: "accepted"; readonly value: OtayoriInput }
-  | { readonly kind: "rejected"; readonly field: OtayoriInputField };
+export type OtayoriInputParse = TextInputParse<OtayoriInput, OtayoriInputField>;
 
 export interface OtayoriInputWire {
   readonly letter_type: string;
@@ -124,10 +122,6 @@ const INPUT_KEYS: ReadonlySet<string> = new Set(Object.keys(OTAYORI_INPUT_SCHEMA
 const EVENT_FIELDS = ["date_time", "place", "belongings"] as const satisfies readonly OtayoriInputWireField[];
 const DETAIL_FIELDS = ["season", ...EVENT_FIELDS] as const;
 
-function rejected(field: OtayoriInputField): OtayoriInputParse {
-  return { kind: "rejected", field };
-}
-
 export function parseOtayoriInput(value: unknown): OtayoriInputParse {
   if (!isRecord(value) || Object.keys(value).some((key) => !INPUT_KEYS.has(key))) return rejected("request");
   if (!Object.hasOwn(value, "letter_type") || !Object.hasOwn(value, "message")) return rejected("request");
@@ -135,12 +129,12 @@ export function parseOtayoriInput(value: unknown): OtayoriInputParse {
   if (!isOneOf(OTAYORI_LETTER_TYPES, letterType)) return rejected("letter_type");
   const message = requiredText(value.message, OTAYORI_TEXT_MAX_LENGTH);
   if (message === null) return rejected("message");
-  const audience = value.audience === undefined ? "" : value.audience;
-  if (audience !== "" && !isOneOf(OTAYORI_AUDIENCES, audience)) return rejected("audience");
+  const { audience } = value;
+  if (!isOptionalChoice(OTAYORI_AUDIENCES, audience)) return rejected("audience");
   const unusable = DETAIL_FIELDS.find((field) => value[field] !== undefined && boundedText(value[field], OTAYORI_DETAIL_MAX_LENGTH) === null);
   if (unusable !== undefined) return rejected(unusable);
   const optional = (field: (typeof DETAIL_FIELDS)[number]) => requiredText(value[field], OTAYORI_DETAIL_MAX_LENGTH);
-  const letter = { message, audience: audience === "" ? null : audience, season: optional("season") };
+  const letter = { message, audience: audience || null, season: optional("season") };
   if (letterType === OTAYORI_NOTICE) {
     return { kind: "accepted", value: { letterType, ...letter, dateTime: optional("date_time"), place: optional("place"), belongings: optional("belongings") } };
   }

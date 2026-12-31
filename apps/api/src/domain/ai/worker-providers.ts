@@ -1,4 +1,5 @@
 import {
+  DENWA_FIXTURES,
   GEKI_FIXTURES,
   IMAGE_GENERATION_POLICY,
   IMAGE_GENERATION_PROVISIONAL_FX,
@@ -69,6 +70,7 @@ const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<
   geki: textWorkerFeature("geki", GEKI_FIXTURES[0].draft),
   kotoba: textWorkerFeature("kotoba", KOTOBA_FIXTURES[0].draft),
   otayori: textWorkerFeature("otayori", OTAYORI_FIXTURES[0].draft),
+  denwa: textWorkerFeature("denwa", DENWA_FIXTURES[0].draft),
 };
 
 export const WORKER_FEATURES = {

@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori"];
+export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa"];
 
 const REJECTED_HEADING = "生成の依頼は受け付けられませんでした";
 
@@ -30,6 +30,11 @@ const screensUnderTest = [
     screen: "otayori", path: "/ai/otayori", inputHeading: "お便りの材料を入力", button: "お便りを生成",
     fill: COMPOSE_FILLS.otayori,
     kept: { label: /^伝えたいこと/u, value: "秋の遠足でどんぐり拾いをする。雨の日は次の日に延ばす。" },
+  },
+  {
+    screen: "denwa", path: "/ai/denwa", inputHeading: "電話の内容を入力", button: "電話の台本を生成",
+    fill: COMPOSE_FILLS.denwa,
+    kept: { label: /^伝える事実/u, value: "10時半ごろ、園庭で走っていて転んだ。右ひざをすりむいた。水で洗って、ばんそうこうを貼った。" },
   },
 ];
 

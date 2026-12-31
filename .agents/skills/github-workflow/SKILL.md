@@ -9,7 +9,7 @@ description: minori_v2のPR・CI・レビュー（Thermosを含む）・マー�
 
 既存認証の native `gh` を使い、PRの全コマンドに `--repo dooochi8/minori_v2` を明示する。本文は `--body-file`。新しいwrapper/API、tokenの追加scope、Actionsや有料アプリによる同期は導入しない。
 
-1. 実装イシューは Linear で同じ成果を確認する。説明・相談・読み取りだけのレビューでは自動起票しない。起票、状態更新、結果記録は `docs/linear.md`。
+1. 実装イシューは Linear で同じ成果を確認する。起票しない依頼の範囲、起票、状態更新、結果記録は `docs/linear.md`。
 2. コードやスキルを変更して成果を提示する時、`codex/issue-N-short-slug` のブランチまたは独立worktreeから PR を作る。本文に対応する Linear イシュー ID（例 `HIRANO-123`）、目的、変更、検証、画面変更、残課題を書く。
 3. `gh pr create --repo dooochi8/minori_v2 --title "成果" --body-file /tmp/minori-pr.md` で作成し、返った番号を `gh pr view N --repo dooochi8/minori_v2 --comments` で読み戻す。
 4. 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` とする。`Closes` / `Fixes` / `Resolves` は使わない。PR のマージで既存 GitHub Issue を close しない。Linear は、タイトルにイシュー ID がある PR のマージで自動的に Done になる。PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。既存のmerge・deploy・実費利用の承認条件は変更しない。マージの条件は [GitHub手順のマージ](../../../docs/github.md#マージ)。

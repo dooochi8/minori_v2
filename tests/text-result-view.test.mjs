@@ -82,6 +82,7 @@ test("各機能の項目名の対応は契約の項目と過不足なく一致�
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.youroku), ["文案", "注意点", "修正候補"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.kotoba), ["短く伝える言い方", "気持ちを受け止めて選んでもらう言い方", "楽しく誘う言い方", "声をかけるときのポイント"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.otayori), ["題名", "本文", "日時・場所・持ち物のまとめ", "出す前に確かめること"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.denwa), ["最初のひとこと", "話す順の台本", "聞かれそうなことと答え方", "その場で約束せず持ち帰ること"]);
   const [mail, definition, youroku, editor] = await Promise.all([
     ...["mail-compose/components.tsx", "text-generation/compose-definition.ts", "youroku-compose/components.tsx"].map((file) => readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8")),
     readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),

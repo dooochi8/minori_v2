@@ -18,6 +18,7 @@ const { createElement } = await import("../../apps/client/node_modules/react/ind
 const { default: Seisaku } = await import("../../apps/client/dist/types/app/routes/seisaku.js");
 const { default: Kotoba } = await import("../../apps/client/dist/types/app/routes/kotoba.js");
 const { default: Otayori } = await import("../../apps/client/dist/types/app/routes/otayori.js");
+const { default: Denwa } = await import("../../apps/client/dist/types/app/routes/denwa.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
@@ -65,6 +66,13 @@ export const APPS = {
     input: { letter_type: "行事・事務の案内", message: "秋の遠足", audience: "園全体", season: "10月", date_time: "10月16日", place: "ひだまり公園", belongings: "お弁当" },
     markers: ["種類 必須", "伝えたいこと 必須", "宛先 任意", "月や季節 任意"], generate: "お便りを生成", regenerate: "お便りを再生成",
     manual: { id: "otayori-body", name: "body", label: "本文" }, limit: 4096,
+  },
+  "保護者電話対応": {
+    Screen: Denwa, featureId: "denwa", generated: contracts.DENWA_FIXTURES[0].draft,
+    inputs: { "denwa-purpose": "ひざをすりむいたことの報告", "denwa-facts": "園庭で転んだ", "denwa-parent-state": "心配している", "denwa-avoid": "長い説明" },
+    input: { purpose: "ひざをすりむいたことの報告", facts: "園庭で転んだ", parent_state: "心配している", avoid: "長い説明" },
+    markers: ["電話の用件 必須", "伝える事実 必須", "保護者の様子 任意", "避けたいこと 任意"], generate: "電話の台本を生成", regenerate: "電話の台本を再生成",
+    manual: { id: "denwa-script", name: "script", label: "話す順の台本" }, limit: 4096,
   },
   "別の定義（任意の項目あり）": {
     Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,
