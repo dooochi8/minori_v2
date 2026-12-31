@@ -45,6 +45,11 @@ function readPosition(page, { insets }) {
   }, insets);
 }
 
+async function scrollTo(page, viewport, top) {
+  await page.evaluate((target) => { window.scrollTo({ top: target, behavior: "instant" }); }, top);
+  return readPosition(page, viewport);
+}
+
 async function confirmInputs(page, target) {
   await page.goto(`/ai/${target.screen}`);
   await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
@@ -53,7 +58,7 @@ async function confirmInputs(page, target) {
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
 }
 
-async function generate({ page, step, expect }, target, viewport, { button = target.button, moves }) {
+async function generate({ page, step, expect }, target, viewport, { button = target.button, moves, staysAtBottom = false }) {
   const where = `${target.screen}（${viewport.name}）`;
   const generateButton = page.getByRole("button", { name: button, exact: true });
   await generateButton.waitFor();
@@ -84,6 +89,11 @@ async function generate({ page, step, expect }, target, viewport, { button = tar
     expect(accepted.scrollY === pressed.scrollY && accepted.progressTop === pressed.progressTop && accepted.shown, `${where}: 受け付けても画面の位置と表示の位置を変えず、「${target.label}」が見えたままのはず: ${JSON.stringify({ pressed, accepted })}`);
     expect(await line.evaluate((element) => element.isConnected), `${where}: 受け付けたあとも同じ表示を続け、経過秒を0に戻さないはず`);
     await step(`${where} › 受付 → 画面の位置は ${accepted.scrollY}px のまま、「${target.label}」が見えている`, { screen: target.screen, fullPage: false });
+    if (staysAtBottom) {
+      const bottom = await scrollTo(page, viewport, await page.evaluate(() => document.documentElement.scrollHeight));
+      expect(bottom.progressTop >= viewport.insets.top, `${where}: 生成中に一番下まで送っても、「${target.label}」が上のセーフエリアに隠れないはず: ${JSON.stringify({ accepted, bottom })}`);
+      await scrollTo(page, viewport, accepted.scrollY);
+    }
 
     status.release();
     await progress.waitFor({ state: "detached" });
@@ -146,4 +156,6 @@ export default async function generationKeepsScroll(context) {
   await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: NOTCHED_PHONE.insets });
   await confirmInputs(page, YOUROKU);
   await generate(context, YOUROKU, NOTCHED_PHONE, { moves: true });
+  await confirmInputs(page, SEISAKU);
+  await generate(context, SEISAKU, NOTCHED_PHONE, { moves: true, staysAtBottom: true });
 }
