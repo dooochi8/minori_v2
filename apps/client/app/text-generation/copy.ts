@@ -2,7 +2,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
 
 import { TERMS_CONSENT_RELOAD_STEP, TERMS_CONSENT_REQUIRED_CAUSE, TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { TextFeatureAvailability } from "./client.js";
-import type { TextRequestRejection } from "./hooks";
+import type { TextRequestRejection, TextRequestRejectionReason } from "./hooks";
 
 export type TextUnavailability = Exclude<TextFeatureAvailability, "available">;
 
@@ -48,13 +48,15 @@ export const TEXT_UNKNOWN_DISCARD_FAILED = "受付不明の情報を解除でき
 
 export const TEXT_RETRY_STORAGE_BLOCKED = "受付情報を消去できないため、再試行を停止しています。";
 
+const RELEASE_TO_GENERATE_AGAIN = "「受付不明を解除」を押すと、もう一度生成できます。";
+
 const requestRejectionGuides = {
-  invalid: { cause: "依頼の内容を受け付けられなかったため、", next: "入力を見直して、生成ボタンからもう一度生成してください。" },
-  conflict: { cause: "同じ依頼の受付状態と食い違ったため、", next: "生成ボタンからもう一度生成してください。" },
-  not_found: { cause: "園が見つからないため、", next: "園を確認して、生成ボタンからもう一度生成してください。" },
-  unavailable: { cause: "ログイン状態と園を確認できなかったため、", next: "接続を確認して、生成ボタンからもう一度生成してください。" },
-  consent_required: { cause: TERMS_CONSENT_REQUIRED_CAUSE, next: `${TERMS_CONSENT_RELOAD_STEP}生成ボタンからもう一度生成してください。` },
-} as const satisfies Record<TextRequestRejection["reason"], Readonly<{ cause: string; next: string }>>;
+  invalid: { cause: "依頼の内容を受け付けられなかったため、", next: "入力を見直して、生成ボタンからもう一度生成してください。", afterRefusedConfirmation: RELEASE_TO_GENERATE_AGAIN },
+  conflict: { cause: "同じ依頼の受付状態と食い違ったため、", next: "生成ボタンからもう一度生成してください。", afterRefusedConfirmation: RELEASE_TO_GENERATE_AGAIN },
+  not_found: { cause: "園が見つからないため、", next: "園を確認して、生成ボタンからもう一度生成してください。", afterRefusedConfirmation: RELEASE_TO_GENERATE_AGAIN },
+  unavailable: { cause: "ログイン状態と園を確認できなかったため、", next: "接続を確認して、生成ボタンからもう一度生成してください。", afterRefusedConfirmation: "接続を確認して、もう一度「受付状況を確認」を押してください。" },
+  consent_required: { cause: TERMS_CONSENT_REQUIRED_CAUSE, next: `${TERMS_CONSENT_RELOAD_STEP}生成ボタンからもう一度生成してください。`, afterRefusedConfirmation: "別のタブで同意してから、もう一度「受付状況を確認」を押してください。" },
+} as const satisfies Record<TextRequestRejectionReason, Readonly<{ cause: string; next: string; afterRefusedConfirmation: string }>>;
 
 interface TextRequestRejectionCopy {
   readonly title: string;
@@ -65,4 +67,9 @@ export function textRequestRejectionNotice(rejection: TextRequestRejection): Tex
   const guide = requestRejectionGuides[rejection.reason];
   const next = rejection.retry === "explicit" ? guide.next : TEXT_RETRY_STORAGE_BLOCKED;
   return { title: "生成の依頼は受け付けられませんでした", message: `${guide.cause}生成していません。入力はそのまま残っています。${next}` };
+}
+
+export function textRefusedConfirmationMessage(refusal: TextRequestRejectionReason): string {
+  const { cause, afterRefusedConfirmation } = requestRejectionGuides[refusal];
+  return `${cause}受付状況を確認できませんでした。この画面に書いた内容は保持しています。再読み込みすると失われます。${afterRefusedConfirmation}`;
 }

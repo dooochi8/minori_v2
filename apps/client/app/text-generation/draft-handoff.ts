@@ -38,10 +38,12 @@ export type TextDraftHandoffEvent<F extends TextFieldFeatureId> =
   | { readonly type: "accepted"; readonly attempt: symbol; readonly receipt: TextRunReceipt<F> }
   | { readonly type: "confirm"; readonly attempt: symbol }
   | { readonly type: "finished"; readonly attempt: symbol; readonly result: TextSubmissionResult<F> }
+  | { readonly type: "released" }
   | { readonly type: "reset" };
 
 export function reduceTextDraftHandoff<F extends TextFieldFeatureId>(state: TextDraftHandoff<F>, event: TextDraftHandoffEvent<F>): TextDraftHandoff<F> {
   if (event.type === "reset") return { kind: "idle" };
+  if (event.type === "released") return state.kind === "pending" ? state.previous ?? { kind: "idle" } : state;
   if (event.type === "begin") {
     if (state.kind === "pending") return state;
     return { kind: "pending", activity: "sending", attempt: event.attempt, source: event.source, edits: event.edits === null ? null : { ...event.edits, draft: { ...event.edits.draft } }, previous: state.kind === "accepted" ? state : null };

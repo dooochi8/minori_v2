@@ -108,9 +108,9 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
     },
 
     discardUnknown() {
-      if (generation.unknownRecovery !== "discard" || isEditorOperating()) return;
+      if (!generation.unknownDiscardable || isEditorOperating()) return;
       if (generation.discardUnknown()) {
-        publish({ type: "reset" });
+        publish({ type: "released" });
         setRecoveryOpen(false);
         setError(null);
       } else {

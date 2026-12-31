@@ -211,7 +211,7 @@ test("文章の生成画面は、同意が必要なとき入力を破棄せず�
   assert.match(imageDetailFailure("consent_required", "run-1").message, RELOAD_GUIDE, "画像の結果が同意待ちで読めないときも案内する");
   assert.deepEqual(imageDetailFailure("forbidden", "run-1"), { kind: "unknown", runId: "run-1" });
 
-  const kept = classifyTextSubmissionFailure({ reason: "consent_required", mutationMayHaveCommitted: false, delivery: "first", target: "new_run", handling: "keep_input" });
+  const kept = classifyTextSubmissionFailure({ reason: "consent_required", mutationMayHaveCommitted: false, delivery: "first", target: "new_run", handling: "keep_input", refusedConfirmation: "error" });
   assert.deepEqual(kept, { kind: "request_rejected", reason: "consent_required" });
   const notice = textRequestRejectionNotice({ ...kept, retry: "explicit" });
   assert.match(notice.message, /利用規約とプライバシーポリシーの更新への同意が必要なため、生成していません。入力はそのまま残っています。/u);

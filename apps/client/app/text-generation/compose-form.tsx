@@ -176,6 +176,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     userId,
     onUnauthorized,
     requestRejection: "keep_input",
+    refusedConfirmation: "keep_unknown",
     onRunError: (reason) => { if (textRunAccessDenied(reason)) discardAll(); },
   });
   const view = useMemo(() => textComposeRunView(definition, generation.state), [definition, generation.state]);
@@ -339,6 +340,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
             actionClassName="compose-secondary"
             recovery={{
               kind: generation.unknownRecovery,
+              discardable: generation.unknownDiscardable,
               confirmDisabled: !submission.canConfirmUnknown || editor.operating,
               discardDisabled: editor.operating,
               onConfirm: () => { void submission.confirmUnknown(); },
@@ -396,7 +398,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           {view.kind === "draft" && !editor.replaceable ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
         </TextGenerateCard>
       </form>
-      {submission.recoveryOpen && generation.unknownRecovery === "discard" ? (
+      {submission.recoveryOpen && generation.unknownDiscardable ? (
         <TextUnknownRecoveryDialog
           featureId={featureId}
           locked={editor.operating}

@@ -60,6 +60,7 @@ export function TextRunCard<Draft>({ featureId, view, busy, succeededHere, actio
   readonly actionClassName: "compose-secondary" | "compose-copy";
   readonly recovery: {
     readonly kind: TextUnknownRecovery | null;
+    readonly discardable: boolean;
     readonly confirmDisabled: boolean;
     readonly discardDisabled: boolean;
     readonly onConfirm: () => void;
@@ -74,12 +75,12 @@ export function TextRunCard<Draft>({ featureId, view, busy, succeededHere, actio
     <section className={`compose-source compose-source--notice${failed ? " compose-source--error" : ""}`} aria-labelledby={`${featureId}-result-title`} aria-busy={busy}>
       <h2 id={`${featureId}-result-title`}>生成結果<GenerationDoneMark shown={view.kind === "draft" && succeededHere} /></h2>
       <p role={failed ? "alert" : "status"}>{view.message}</p>
-      {recovery.kind === "confirm" ? <button className={actionClassName} type="button" disabled={recovery.confirmDisabled} onClick={recovery.onConfirm}>受付状況を確認</button> : null}
-      {recovery.kind === "discard" ? (
-        <>
-          <p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p>
-          <button className={actionClassName} type="button" disabled={recovery.discardDisabled} onClick={recovery.onDiscard}>受付不明を解除</button>
-        </>
+      {recovery.kind === "discard" ? <p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p> : null}
+      {recovery.kind !== null ? (
+        <div className="compose-check-actions">
+          {recovery.kind === "confirm" ? <button className={actionClassName} type="button" disabled={recovery.confirmDisabled} onClick={recovery.onConfirm}>受付状況を確認</button> : null}
+          {recovery.discardable ? <button className={recovery.kind === "confirm" ? "compose-copy" : actionClassName} type="button" disabled={recovery.discardDisabled} onClick={recovery.onDiscard}>受付不明を解除</button> : null}
+        </div>
       ) : null}
       {view.kind === "observation_failed" ? <button className={actionClassName} type="button" onClick={onRetryObservation}>実行状況を再確認</button> : null}
       {view.kind === "draft" ? (

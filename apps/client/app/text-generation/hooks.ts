@@ -37,7 +37,7 @@ export type TextQuotaRejection = {
   readonly retry: TextRejectionRetry;
 };
 const TEXT_REQUEST_REJECTION_REASONS = ["conflict", "not_found", "invalid", "unavailable", "consent_required"] as const satisfies readonly TextClientError["code"][];
-type TextRequestRejectionReason = typeof TEXT_REQUEST_REJECTION_REASONS[number];
+export type TextRequestRejectionReason = typeof TEXT_REQUEST_REJECTION_REASONS[number];
 function isTextRequestRejectionReason(reason: TextClientError["code"]): reason is TextRequestRejectionReason {
   return TEXT_REQUEST_REJECTION_REASONS.some((candidate) => candidate === reason);
 }
@@ -62,24 +62,31 @@ export function textSuspensionMessage(rejection: TextSuspensionRejection): strin
   return `${reason}入力と編集内容は保持しています。${rejection.retry === "explicit" ? retry : "送信情報を消去できないため、再送を止めています。"}`;
 }
 export type TextRequestRejectionHandling = "error" | "keep_input";
+export type TextRefusedConfirmationHandling = "error" | "keep_unknown";
+export interface TextAcceptanceUnknown {
+  readonly kind: "acceptance_unknown";
+  readonly refusal?: TextRequestRejectionReason;
+}
 export type TextSubmissionDelivery = "first" | "confirmation";
 export type TextSubmissionTarget = "new_run" | "regeneration";
 export type TextSubmissionFailure =
-  | { readonly kind: "acceptance_unknown" }
+  | TextAcceptanceUnknown
   | { readonly kind: "request_rejected"; readonly reason: TextRequestRejectionReason }
   | { readonly kind: "error"; readonly reason: TextClientError["code"] };
-export function classifyTextSubmissionFailure(failure: { readonly reason: TextClientError["code"]; readonly mutationMayHaveCommitted: boolean; readonly delivery: TextSubmissionDelivery; readonly target: TextSubmissionTarget; readonly handling: TextRequestRejectionHandling }): TextSubmissionFailure {
+export function classifyTextSubmissionFailure(failure: { readonly reason: TextClientError["code"]; readonly mutationMayHaveCommitted: boolean; readonly delivery: TextSubmissionDelivery; readonly target: TextSubmissionTarget; readonly handling: TextRequestRejectionHandling; readonly refusedConfirmation: TextRefusedConfirmationHandling }): TextSubmissionFailure {
   const { reason } = failure;
   if (reason === "unknown" || failure.mutationMayHaveCommitted) return { kind: "acceptance_unknown" };
   const sourceRunMissing = failure.target === "regeneration" && reason === "not_found";
-  if (failure.handling === "keep_input" && failure.delivery === "first" && !sourceRunMissing && isTextRequestRejectionReason(reason)) return { kind: "request_rejected", reason };
+  if (sourceRunMissing || !isTextRequestRejectionReason(reason)) return { kind: "error", reason };
+  if (failure.delivery === "first" && failure.handling === "keep_input") return { kind: "request_rejected", reason };
+  if (failure.delivery === "confirmation" && failure.refusedConfirmation === "keep_unknown") return { kind: "acceptance_unknown", refusal: reason };
   return { kind: "error", reason };
 }
 export type TextSubmissionNotice = { readonly kind: "submitting" } | TextInputKeepingRejection;
 export type TextSubmissionResult<F extends TextFeatureId = TextFeatureId> =
   | { readonly kind: "accepted"; readonly receipt: TextRunReceipt<F> }
   | TextInputKeepingRejection
-  | { readonly kind: "acceptance_unknown" }
+  | TextAcceptanceUnknown
   | { readonly kind: "rejected"; readonly reason: TextSubmissionRejection }
   | { readonly kind: "superseded" };
 export interface TextSubmissionOptions<F extends TextFeatureId = TextFeatureId> {
@@ -92,7 +99,7 @@ export type TextRunState<F extends TextFeatureId = TextFeatureId> =
   | { readonly kind: "ready"; readonly target: TextRunTarget<F>; readonly run: AiRunRecord; readonly submission?: TextSubmissionNotice }
   | { readonly kind: "observation_failed"; readonly target: TextRunTarget<F>; readonly reason: "unavailable" }
   | { readonly kind: "error"; readonly reason: string }
-  | { readonly kind: "acceptance_unknown" };
+  | TextAcceptanceUnknown;
 function createSubmissionSession<F extends TextFeatureId>(client: TextClient<F>) {
   return { client, initialized: false, pendingKey: null as string | null, pendingRequest: null, sending: false, request: null };
 }
@@ -103,13 +110,13 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
 }
-type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly gardenStop: GardenFeatureStop | null; readonly onGardenStopped: () => void; readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
+type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly gardenStop: GardenFeatureStop | null; readonly onGardenStopped: () => void; readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling; readonly refusedConfirmation?: TextRefusedConfirmationHandling };
 export function useTextGeneration<F extends TextFeatureId>(options: TextGenerationOptions<F>) {
   const [params, setParams] = usePageParams();
   const latestSetParams = useLatest(setParams);
   const runId = params.get("runId");
   const runOrganizationId = params.get("organizationId");
-  const { featureId, organizationId, userId, requestRejection = "error" } = options;
+  const { featureId, organizationId, userId, requestRejection = "error", refusedConfirmation = "error" } = options;
   const client = useMemo(() => createTextClient({ featureId, organizationId, userId }), [featureId, organizationId, userId]);
   const clientKey = JSON.stringify([featureId, organizationId, userId]);
   type Selection = { client: TextClient<F>; runId: string | null; organizationId: string | null; target: TextRunTarget<F> | null; confirmed: boolean };
@@ -290,7 +297,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
           return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
         }
         const reason = error instanceof TextClientError ? error.code : "unavailable";
-        const failure = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: error instanceof TextClientError && error.mutationMayHaveCommitted, delivery, target: parentRunId === null ? "new_run" : "regeneration", handling: requestRejection });
+        const failure = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: error instanceof TextClientError && error.mutationMayHaveCommitted, delivery, target: parentRunId === null ? "new_run" : "regeneration", handling: requestRejection, refusedConfirmation });
         if (failure.kind === "request_rejected") return settleRejectedSubmission((retry) => ({ ...failure, retry }));
         apply(selection, failure);
         if (reason === "unauthorized") unauthorized.current?.();
@@ -328,12 +335,15 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   function discardUnknown(): boolean {
     if (current.current !== selection || activeSession.current !== session || session.request !== null || session.pendingKey === null) return false;
     try { webStorage("session").removeItem(receiptKey); } catch { return false; }
+    const originalReady = session.pendingRequest?.originalReady ?? null;
     session.pendingKey = null; session.pendingRequest = null; session.sending = false;
-    settle(selection, false);
+    if (originalReady === null) settle(selection, false);
+    else apply(selection, { kind: "ready", target: originalReady.target, run: originalReady.run });
     return true;
   }
   const runSucceededHere = useGenerationDone(textGenerationSignal(state), selection.confirmed ? selection.runId : null);
   const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
+  const unknownDiscardable = unknownRecovery === "discard" || (unknownRecovery === "confirm" && state.kind === "acceptance_unknown" && state.refusal !== undefined);
   return { client, state, runId, availability, available: availability === "available",
     generating: textRunGenerating(state),
     submittedHere: textRunSubmittedHere(state),
@@ -341,6 +351,6 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || textRunGenerating(state),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, false, sendOptions),
     regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation,
-    unknownRecovery,
+    unknownRecovery, unknownDiscardable,
     confirmUnknown, discardUnknown };
 }

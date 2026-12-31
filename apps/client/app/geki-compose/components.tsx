@@ -260,6 +260,7 @@ export function GekiComposeForm({
             actionClassName="compose-copy"
             recovery={{
               kind: generation.unknownRecovery,
+              discardable: generation.unknownDiscardable,
               confirmDisabled: launching,
               discardDisabled: false,
               onConfirm: () => { void confirmUnknown(); },

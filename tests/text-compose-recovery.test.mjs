@@ -34,6 +34,42 @@ async function screen(app, options, run) {
   try { await run(view); } finally { view.unmount(); }
 }
 
+const isRunPost = ({ method, path }) => method === "POST" && /ai-runs$|regenerations$/u.test(path);
+const REFUSED_CONFIRMATIONS = {
+  "受付状態の食い違い（409）": {
+    answer: (request) => isRunPost(request) ? json({ code: "IDEMPOTENCY_CONFLICT", message: "同じキーで別の入力は受付できません。" }, 409) : undefined,
+    next: "「受付不明を解除」を押すと、もう一度生成できます。",
+  },
+  "内容の誤り（400）": {
+    answer: (request) => isRunPost(request) ? json({ code: "INVALID_REQUEST", message: "入力内容を確認してください。" }, 400) : undefined,
+    next: "「受付不明を解除」を押すと、もう一度生成できます。",
+  },
+  "通信の失敗": {
+    answer: ({ method, path }) => { if (method === "GET" && path === "/organizations") throw new TypeError("network"); },
+    next: "接続を確認して、もう一度「受付状況を確認」を押してください。",
+  },
+  "規約の再同意待ち（403）": {
+    answer: (request) => isRunPost(request) ? json({ code: contracts.CONSENT_REQUIRED_CODE, message: "利用規約への同意が必要です。" }, 403) : undefined,
+    next: "別のタブで同意してから、もう一度「受付状況を確認」を押してください。",
+  },
+};
+const inheritedText = (server, app) => JSON.parse(sent(server, /\/drafts$/u)[0].body.initial_text)[app.manual.name];
+
+async function failWithManualText(view, app) {
+  const { container, server } = view;
+  server.runOverrides = FAILED_RUN;
+  await type(byId(container, app.manual.id), "手で書いた内容");
+  await confirmInputs(view, app);
+  await submitForm(container);
+  assert.equal(await waitUntil(() => says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。")), true, container.textContent.slice(0, 900));
+}
+
+async function loseAcceptance({ container, server }) {
+  server.acceptRun = () => { throw new TypeError("network"); };
+  await submitForm(container);
+  assert.equal(await waitUntil(() => button(container, "受付状況を確認") !== undefined), true, container.textContent.slice(0, 900));
+}
+
 async function generated(view, app) {
   await confirmInputs(view, app);
   await submitForm(view.container);
@@ -198,6 +234,112 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 600));
     assert.equal(sent(server, /regenerations$/u).length, 1);
     assert.equal(JSON.parse(sent(server, /\/drafts$/u)[0].body.initial_text)[app.manual.name], "手で書いた内容");
+  });
+
+  for (const [refused, { answer, next }] of Object.entries(REFUSED_CONFIRMATIONS)) {
+    withScreen(`生成に失敗したあと、受付の確かめ直しが${refused}で断られても、書いた内容を保持し、解除すれば次の生成へ引き継ぐ`, {}, async (view) => {
+      const { container, server } = view;
+      await failWithManualText(view, app);
+      await loseAcceptance(view);
+      server.intercept = answer;
+      await press(button(container, "受付状況を確認"));
+      assert.equal(await waitUntil(() => says(container, "この画面に書いた内容は保持しています。再読み込みすると失われます。")), true, container.textContent.slice(0, 900));
+      assert.equal(says(container, next), true, container.textContent.slice(0, 900));
+      assert.equal(disabled(button(container, "生成状況を確認中…")), true, "受付が分からない間は、もう一度生成させない");
+      server.intercept = null;
+      server.acceptRun = null;
+      server.runOverrides = {};
+      await press(button(container, "受付不明を解除"));
+      assert.equal(says(container, "次の生成で重複して実行されることがあります。"), true);
+      await press(button(container, "解除する"));
+      assert.equal(says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。"), true, container.textContent.slice(0, 900));
+      await submitForm(container);
+      assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
+      assert.equal(inheritedText(server, app), "手で書いた内容");
+      const keys = sent(server, /regenerations$/u).map(({ key }) => key);
+      assert.equal(new Set(keys).size, 2, "解除したあとの生成だけが新しい依頼になる");
+      assert.notEqual(keys.at(-1), keys[0]);
+    });
+  }
+
+  withScreen("確かめ直しが断られても、同じ依頼としてもう一度確かめられ、受け付けられていれば書いた内容を引き継ぐ", {}, async (view) => {
+    const { container, server } = view;
+    await failWithManualText(view, app);
+    await loseAcceptance(view);
+    server.intercept = REFUSED_CONFIRMATIONS["通信の失敗"].answer;
+    await press(button(container, "受付状況を確認"));
+    assert.equal(await waitUntil(() => says(container, "接続を確認して、もう一度「受付状況を確認」を押してください。")), true, container.textContent.slice(0, 900));
+    server.intercept = null;
+    server.acceptRun = null;
+    server.runOverrides = {};
+    await press(button(container, "受付状況を確認"));
+    assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
+    assert.equal(inheritedText(server, app), "手で書いた内容");
+    const [first, ...again] = sent(server, /regenerations$/u);
+    assert.deepEqual(again.map(({ key, body }) => ({ key, body })), [{ key: first.key, body: first.body }]);
+  });
+
+  withScreen("最初の生成の確かめ直しが断られても、入力と書いた内容を残し、解除すればそのまま生成できる", {}, async (view) => {
+    const { container, server } = view;
+    await type(byId(container, app.manual.id), "手で書いた内容");
+    await confirmInputs(view, app);
+    await loseAcceptance(view);
+    server.intercept = REFUSED_CONFIRMATIONS["受付状態の食い違い（409）"].answer;
+    await press(button(container, "受付状況を確認"));
+    assert.equal(await waitUntil(() => button(container, "受付不明を解除") !== undefined), true, container.textContent.slice(0, 900));
+    await press(button(container, "受付不明を解除"));
+    await press(button(container, "解除せず戻る"));
+    assert.ok(button(container, "受付状況を確認"), "解除しなければ、確かめ直しも残る");
+    await press(button(container, "受付不明を解除"));
+    server.intercept = null;
+    server.acceptRun = null;
+    await press(button(container, "解除する"));
+    assert.equal(byId(container, app.manual.id).value, "手で書いた内容");
+    for (const [id, value] of Object.entries(app.inputs)) assert.equal(byId(container, id).value, value);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
+    assert.equal(inheritedText(server, app), "手で書いた内容");
+  });
+
+  withScreen("確かめ直しが断られたあと、受付情報を端末から消せないときは、解除せずに理由を出し、書いた内容も残す", {}, async (view) => {
+    const { container, server } = view;
+    await failWithManualText(view, app);
+    await loseAcceptance(view);
+    server.intercept = REFUSED_CONFIRMATIONS["内容の誤り（400）"].answer;
+    await press(button(container, "受付状況を確認"));
+    await waitUntil(() => button(container, "受付不明を解除") !== undefined);
+    await press(button(container, "受付不明を解除"));
+    const restore = brokenStorage("removeItem");
+    try { await press(button(container, "解除する")); } finally { restore(); }
+    assert.ok(messages(container, "alert").includes("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。"));
+    await press(button(container, "解除する"));
+    assert.equal(says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。"), true);
+  });
+
+  withScreen("できた下書きの再生成で確かめ直しが断られても、解除すれば読み直さずに元の結果と下書きへ戻る", {}, async (view) => {
+    const { container, server } = view;
+    await generated(view, app);
+    const [draft] = server.drafts.values();
+    await loseAcceptance(view);
+    server.intercept = REFUSED_CONFIRMATIONS["受付状態の食い違い（409）"].answer;
+    await press(button(container, "受付状況を確認"));
+    await waitUntil(() => button(container, "受付不明を解除") !== undefined);
+    server.intercept = ({ method, path }) => method === "GET" && /^\/ai-runs\/[^/]+$/u.test(path) ? json({}, 503) : undefined;
+    await press(button(container, "受付不明を解除"));
+    await press(button(container, "解除する"));
+    assert.equal(await waitUntil(() => editor(container) !== undefined && says(container, "AIが生成した原文")), true, container.textContent.slice(0, 900));
+    assert.equal(server.drafts.size, 1);
+    assert.equal([...server.drafts.values()][0].text, draft.text);
+  });
+
+  withScreen("確かめ直しで元の結果が見つからないと分かったら、入力と編集を消して案内だけを残す", {}, async (view) => {
+    const { container, server } = view;
+    await failWithManualText(view, app);
+    await loseAcceptance(view);
+    server.intercept = (request) => isRunPost(request) ? json({ code: "NOT_FOUND", message: "見つかりません。" }, 404) : undefined;
+    await press(button(container, "受付状況を確認"));
+    assert.equal(await waitUntil(() => says(container, "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。")), true, container.textContent.slice(0, 900));
+    assert.equal(button(container, "受付不明を解除"), undefined);
   });
 
   withScreen("手で書かずに生成に失敗したら、保持している編集があるとは言わない", {}, async (view) => {
