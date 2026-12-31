@@ -23,7 +23,7 @@ test("保育あそび提案の画面：名前と診断名を書かないよう�
   assert.match(notice.details, /水を使う遊びは、見守るだけの職員を決められるときだけに/u);
   assert.match(notice.details, /全体の「コピー」と園内共有には、「安全の注意」も入ります。「定番の遊びをコピー」のように1つずつコピーすると、「安全の注意」は入りません。/u);
   assert.match(inputs.age.hint, /「1〜3歳児」のように、下の年齢から.*まだ歩かない子/u);
-  assert.match(inputs.aim.hint, /アレルギーは「牛乳のアレルギーの子がいる」のように、食べ物の名前だけを.*子どもの名前と、病気や障害の診断名は書かないでください。/u);
+  assert.match(inputs.aim.hint, /アレルギーは「牛乳のアレルギーの子がいる」のように、何のアレルギーかだけを.*子どもの名前と、病気や障害の診断名は書かないでください。/u);
   assert.match(copy.privacyNotice, /子どもの名前や診断名など不要な個人情報/u);
 });
 
@@ -33,7 +33,7 @@ test("保育あそび提案の画面：下書きと再生成の案内は、下�
   assert.ok(inputs.tools.hint.includes(`「${ASOBI_MISSING_TOOL_MARK}」と付きます。道具を使わないときは「なし」と書いて`));
   assert.ok(copy.run.draft.includes(`遊びを直したら、${cares}も直してください。`));
   assert.ok(copy.generateNote.includes(`直した遊びが残ったときは、${cares}がその遊びに合っているかを確かめてください。`));
-  assert.ok(copy.generateNote.includes(`${cares}を直していたときは、前の遊びの注意が残ります。AIの原文の${cares}と見くらべて、新しい遊びに合うように直してください。`));
+  assert.ok(copy.generateNote.includes(`${cares}を直していたときは、前の遊びの注意が残ります。「AIが生成した原文」を開いて新しい${cares}と見くらべ、新しい遊びに合うように直してください。`));
 });
 
 test("保育あそび提案の画面：足りない欄と長すぎる欄を名指しし、書いていない任意の欄は送らない", () => {
