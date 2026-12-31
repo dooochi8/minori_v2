@@ -355,7 +355,7 @@ const AI_APP_PRESENTATION = {
   },
   denwa: {
     description: "電話で話す順と伝え方を整理します。",
-    href: null,
+    href: "/ai/denwa",
   },
   hiyari: {
     description: "ヒヤリハットの報告文を整えます。",

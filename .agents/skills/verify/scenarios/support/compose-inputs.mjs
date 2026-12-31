@@ -32,6 +32,12 @@ export const COMPOSE_FILLS = {
     await page.getByRole("combobox", { name: /^宛先/u }).selectOption("園全体");
     await page.getByRole("textbox", { name: /^月や季節/u }).fill("10月");
   },
+  denwa: async (page) => {
+    await page.getByRole("textbox", { name: /^電話の用件/u }).fill("園庭で転んで、ひざをすりむいたことの報告");
+    await page.getByRole("textbox", { name: /^伝える事実/u }).fill("10時半ごろ、園庭で走っていて転んだ。右ひざをすりむいた。水で洗って、ばんそうこうを貼った。");
+    await page.getByRole("combobox", { name: /^保護者の様子/u }).selectOption("心配している");
+    await page.getByRole("textbox", { name: /^避けたいこと/u }).fill("「たいしたことはない」という言い方");
+  },
   nurie: async (page) => {
     await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
     await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");

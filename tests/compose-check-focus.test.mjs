@@ -22,6 +22,7 @@ const ROUTES = {
   illust: (await import("../apps/client/dist/types/app/routes/illust.js")).default,
   kotoba: (await import("../apps/client/dist/types/app/routes/kotoba.js")).default,
   otayori: (await import("../apps/client/dist/types/app/routes/otayori.js")).default,
+  denwa: (await import("../apps/client/dist/types/app/routes/denwa.js")).default,
 };
 
 const { textFieldMessage } = await import("../apps/client/dist/types/app/compose-check.js");
@@ -32,6 +33,7 @@ const { textInputError } = await import("../apps/client/dist/types/app/text-gene
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
 const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-compose/definition.js");
 const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-compose/definition.js");
+const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
 const REDUCERS = {
   geki: (await import("../apps/client/dist/types/app/geki-compose/phases.js")).reduceGekiCheck,
   seisaku: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(seisakuCompose, values)),
@@ -41,6 +43,7 @@ const REDUCERS = {
   illust: (await import("../apps/client/dist/types/app/illust-compose/phases.js")).reduceIllustCheck,
   kotoba: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(kotobaCompose, values)),
   otayori: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(otayoriCompose, values)),
+  denwa: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(denwaCompose, values)),
 };
 
 for (const [screen, reduce] of Object.entries(REDUCERS)) {
@@ -126,6 +129,15 @@ const SCREENS = {
       "otayori-place": "場所は500文字までです。",
       "otayori-belongings": "持ち物は500文字までです。",
       "otayori-season": "月や季節は500文字までです。",
+    },
+  },
+  denwa: {
+    fields: { "denwa-purpose": "ひざをすりむいたことの報告", "denwa-facts": "園庭で転んだ", "denwa-parent-state": "忙しい", "denwa-avoid": "長い説明" },
+    firstField: "denwa-purpose", emptied: "denwa-facts", confirmed: "denwa-confirmed-title",
+    tooLong: {
+      "denwa-purpose": "電話の用件は500文字までです。",
+      "denwa-facts": "伝える事実は4096文字までです。",
+      "denwa-avoid": "避けたいことは500文字までです。",
     },
   },
 };
