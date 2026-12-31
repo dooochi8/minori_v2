@@ -1,15 +1,31 @@
-import { isOneOf, type SupportResourceType } from "@minori/contracts";
+import { isOneOf, SUPPORT_RESOURCE_TYPES, type SupportResourceType } from "@minori/contracts";
 
 import { liveRunResult, liveConversationRow } from "../retention/visibility.js";
 import { identifier, joinSql, sql, sqlText, staticSql, type SqlFragment } from "../retention/sql.js";
-import { TENANT_ACTION_ROLES, type TenantRole } from "../tenancy/policy.js";
+import { TENANT_ACTION_ROLES, TENANT_ROLES, type TenantRole } from "../tenancy/policy.js";
 
-export const SUPPORT_VIEW_ROLES: readonly TenantRole[] = TENANT_ACTION_ROLES.grant_support_view_of_organization;
+interface SupportResourcePolicy {
+  readonly grantorRoles: readonly TenantRole[];
+  readonly managerRoles: readonly TenantRole[];
+}
 
-export const SUPPORT_VIEW_ROLES_SQL = joinSql(SUPPORT_VIEW_ROLES.map((role) => sql`${role}`), ", ");
+const GARDEN_MANAGERS = TENANT_ACTION_ROLES.grant_support_view_of_organization;
 
-export function maySupportViewBeGranted(resourceType: SupportResourceType, role: TenantRole): boolean {
-  return resourceType === "ai_run" || isOneOf(SUPPORT_VIEW_ROLES, role);
+export const SUPPORT_RESOURCE_POLICY: Readonly<Record<SupportResourceType, SupportResourcePolicy>> = {
+  ai_run: { grantorRoles: TENANT_ROLES, managerRoles: [] },
+  shared_artifact: { grantorRoles: GARDEN_MANAGERS, managerRoles: GARDEN_MANAGERS },
+  organization_settings: { grantorRoles: GARDEN_MANAGERS, managerRoles: GARDEN_MANAGERS },
+};
+
+export function mayGrantSupportView(resourceType: SupportResourceType, role: TenantRole): boolean {
+  return isOneOf(SUPPORT_RESOURCE_POLICY[resourceType].grantorRoles, role);
+}
+
+export function memberRoleSuits(memberAlias: string, duty: keyof SupportResourcePolicy): SqlFragment {
+  const role = staticSql(`${sqlText(identifier(memberAlias))}.role`);
+  const allowed = SUPPORT_RESOURCE_TYPES.flatMap((resourceType) =>
+    SUPPORT_RESOURCE_POLICY[resourceType][duty].map((permitted) => sql`(${resourceType}, ${permitted})`));
+  return sql`(support_grant.resource_type, ${role}) IN (VALUES ${joinSql(allowed, ", ")})`;
 }
 
 export interface SupportResourceOwner {
@@ -70,7 +86,24 @@ export function supportGrantIsInEffect(nowEpochMs: number): SqlFragment {
         AND granting_organization.status = 'active'
       WHERE grantor.id = support_grant.grantor_member_id AND grantor.organization_id = support_grant.organization_id
         AND grantor.user_id = support_grant.grantor_user_id AND ${activeMembershipOf("grantor")}
-        AND (support_grant.resource_type = 'ai_run' OR grantor.role IN (${SUPPORT_VIEW_ROLES_SQL}))))`;
+        AND ${memberRoleSuits("grantor", "grantorRoles")}))`;
+}
+
+const GRANT_OWNER: SupportResourceOwner = {
+  organizationId: staticSql("support_grant.organization_id"),
+  grantorUserId: staticSql("support_grant.grantor_user_id"),
+};
+
+export function grantedResourceIsVisible(resourceType: SupportResourceType, nowEpochMs: number): SqlFragment {
+  return sql`(support_grant.resource_type = ${resourceType}
+    AND ${supportResourceIsVisible(resourceType, staticSql("granted.resource_id"), GRANT_OWNER, nowEpochMs)})`;
+}
+
+export function gardenGrantsShowingSomething(organizationId: string, nowEpochMs: number): SqlFragment {
+  const visible = SUPPORT_RESOURCE_TYPES.map((resourceType) => grantedResourceIsVisible(resourceType, nowEpochMs));
+  return sql`(SELECT DISTINCT support_grant.id FROM support_access_grants AS support_grant
+    JOIN support_access_grant_resources AS granted ON granted.grant_id = support_grant.id
+    WHERE support_grant.organization_id = ${organizationId} AND ${supportGrantIsInEffect(nowEpochMs)} AND (${joinSql(visible, " OR ")}))`;
 }
 
 export const SUPPORT_GRANT_RESOURCE_IDS = staticSql(`(SELECT json_group_array(resource_id) FROM (

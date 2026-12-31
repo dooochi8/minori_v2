@@ -17,31 +17,40 @@ import { apiFetch } from "../platform/api-fetch.js";
 
 export type OpsRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
+export type OpsReadResult<T> = Readonly<{ kind: "ready"; value: T }> | Readonly<{ kind: "not_found" | "unavailable" }>;
+
 export type OpsOverviewResult =
   | Readonly<{ kind: "ready"; overview: OpsOverview }>
   | Readonly<{ kind: "not_found" | "unavailable" }>;
 
-const OVERVIEW_LIMITS = {
-  maxBytes: OPS_RESPONSE_MAX_BYTES,
-  tooLargeError: "OPS_RESPONSE_TOO_LARGE",
-  missingBodyError: "OPS_RESPONSE_MISSING",
-};
+export async function readOps<T>(
+  path: string,
+  maxBytes: number,
+  isExpected: (value: unknown) => value is T,
+  request: OpsRequest,
+  signal?: AbortSignal,
+): Promise<OpsReadResult<T>> {
+  const response = await request(path, {
+    method: "GET", credentials: "same-origin", cache: "no-store", ...(signal === undefined ? {} : { signal }),
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return { kind: response.status === 404 ? "not_found" : "unavailable" };
+  }
+  const value = await readBoundedJson(response, {
+    maxBytes, tooLargeError: "OPS_RESPONSE_TOO_LARGE", missingBodyError: "OPS_RESPONSE_MISSING",
+  }).catch(() => null);
+  return isExpected(value) ? { kind: "ready", value } : { kind: "unavailable" };
+}
 
 export async function fetchOpsOverview(
   operatorUserId: string,
   signal: AbortSignal,
   request: OpsRequest = apiFetch,
 ): Promise<OpsOverviewResult> {
-  const response = await request("/api/v1/ops/overview", {
-    method: "GET", credentials: "same-origin", cache: "no-store", signal,
-  });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    return { kind: response.status === 404 ? "not_found" : "unavailable" };
-  }
-  const value = await readBoundedJson(response, OVERVIEW_LIMITS).catch(() => null);
-  if (!isOpsOverview(value) || value.operator_user_id !== operatorUserId) return { kind: "unavailable" };
-  return { kind: "ready", overview: value };
+  const read = await readOps("/api/v1/ops/overview", OPS_RESPONSE_MAX_BYTES, isOpsOverview, request, signal);
+  if (read.kind !== "ready") return read;
+  return read.value.operator_user_id === operatorUserId ? { kind: "ready", overview: read.value } : { kind: "unavailable" };
 }
 
 const LAST_DAY_FORMAT = new Intl.DateTimeFormat("ja-JP", { month: "long", day: "numeric", timeZone: "Asia/Tokyo" });

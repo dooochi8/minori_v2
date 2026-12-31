@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { register } from "node:module";
 import test from "node:test";
 
 import {
-  isOpsSupportGrantList, isOpsSupportResource, isSupportGrantList, SUPPORT_GRANT_MAX_MS, SUPPORT_VIEW_CONSENT_VERSION,
+  isOpsSupportGrantList, isOpsSupportResource, isSupportGrantList, SUPPORT_GRANT_MAX_MS, SUPPORT_VIEW_CONSENT_VERSION, SUPPORT_VIEW_EXPLANATION,
   validateSupportGrantInput,
 } from "../packages/contracts/dist/index.js";
 import { MinEvent, buttonsNamed, enterValue, findAll, installMinDom, textsByRole } from "./helpers/min-dom.mjs";
@@ -30,7 +31,7 @@ const RUN_TARGET = { resourceType: "ai_run", resourceId: "run-1" };
 function grant(id, overrides = {}) {
   return {
     id, organization_id: GARDEN, resource_type: "ai_run", resource_ids: ["run-1"], reason: `${id}の相談`,
-    granted_at: at(-DAY_MS), expires_at: at(DAY_MS), granted_by_viewer: true, ...overrides,
+    granted_at: at(-DAY_MS), expires_at: at(DAY_MS), granted_by_viewer: true, in_effect: true, ...overrides,
   };
 }
 
@@ -153,13 +154,18 @@ test("担当者コードか相談の内容が空なら、送らずに直す所�
     await view.click("サポートに見せる");
     await view.submit();
     assert.match(view.alerts().join(), /担当者コードを確認してください/u);
+    assert.equal(view.field("担当者コード").getAttribute("aria-invalid"), "true");
+    assert.match(view.field("担当者コード").getAttribute("aria-describedby"), /-operator-note .*-failure$/u);
     await view.enter("担当者コード", "operator-1");
     assert.deepEqual(view.alerts(), []);
     await view.submit();
-    assert.match(view.alerts().join(), /相談の内容を500文字以内/u);
+    assert.match(view.alerts().join(), /相談の内容は1〜500文字/u);
+    assert.equal(document.activeElement, view.field("相談の内容"), "直す欄へ移る");
+    assert.equal(view.field("担当者コード").getAttribute("aria-invalid"), null);
     assert.deepEqual(api.sent("POST"), []);
     await view.click("やめる");
-    assert.equal(buttonsNamed(view.container, "サポートに見せる").length, 1);
+    assert.equal(document.activeElement, buttonsNamed(view.container, "サポートに見せる")[0], "やめたあとは元のボタンへ戻る");
+    assert.equal(api.sent("GET").length, 1, "送っていなければ一覧を取り直さない");
   } finally {
     view.unmount();
   }
@@ -206,13 +212,103 @@ for (const [name, response, expected] of [
   });
 }
 
-test("取り消すと一覧から消え、すぐ見られなくなったことを伝える", async () => {
+for (const [name, leave] of [
+  ["やめる", (view) => view.click("やめる")],
+  ["入力を変える", (view) => view.enter("相談の内容", "書き直した相談")],
+]) {
+  test(`許可できたか分からないまま${name}と一覧を取り直し、実際に出ていた許可を見せる`, async () => {
+    const grants = [];
+    const api = fakeApi({ grants, create: (body) => {
+      grants.push(grant("saved", { reason: body.reason, expires_at: body.expires_at }));
+      throw new TypeError("応答が届かない");
+    } });
+    const view = await showPanel(api);
+    try {
+      await fillGrant(view);
+      await view.submit();
+      assert.doesNotMatch(view.text(), /まで見せています/u);
+      await leave(view);
+      await settle();
+      assert.match(view.text(), /まで見せています/u);
+      assert.match(view.statuses().join(), /許可が出ている可能性がある/u);
+    } finally {
+      view.unmount();
+    }
+  });
+}
+
+test("取消と許可は同時に送れず、終わったあとの一覧が実際の許可と合う", async () => {
+  let finishRevoke;
+  let finishCreate;
+  const pending = (start) => new Promise(start);
+  const api = fakeApi({
+    grants: [grant("first"), grant("second")],
+    revoke: () => pending((resolve) => { finishRevoke = () => resolve(Response.json({ revoked: true })); }),
+    create: (body) => pending((resolve) => { finishCreate = () => resolve(Response.json({ grant_id: "granted", consent_id: "consent", expires_at: body.expires_at }, { status: 201 })); }),
+  });
+  const view = await showPanel(api);
+  const disabled = (name) => buttonsNamed(view.container, name).map((button) => button.getAttribute("disabled") !== null);
+  try {
+    await fillGrant(view);
+    await view.click("許可を取り消す");
+    assert.deepEqual([disabled("この内容で許可する"), disabled("やめる"), disabled("許可を取り消す")], [[true], [true], [true, true]]);
+    await act(async () => { finishRevoke(); });
+    await settle();
+    await view.submit();
+    assert.deepEqual(disabled("許可を取り消す"), [true]);
+    await act(async () => { finishCreate(); });
+    await settle();
+    assert.doesNotMatch(view.text(), /firstの相談/u);
+    assert.match(view.text(), /secondの相談/u);
+    assert.match(view.text(), /結果の文が途中で切れています/u);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("効いていない許可は「見せています」と言わず、期限が来た許可は開いたままでも一覧から消える", async () => {
+  let clock = NOW;
+  const view = await showPanel(fakeApi({ grants: [
+    grant("stopped", { in_effect: false }), grant("ending", { expires_at: at(60) }),
+  ] }), () => clock);
+  try {
+    assert.match(view.text(), /いまは担当者に見えません/u);
+    assert.match(view.text(), /endingの相談/u);
+    clock = NOW + 60;
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+    assert.doesNotMatch(view.text(), /endingの相談/u);
+    assert.match(view.text(), /stoppedの相談/u);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("iPhoneのアプリの中では、送れない操作を出さずブラウザで行うことを伝える", async () => {
+  window.Capacitor = { isNativePlatform: () => true };
+  const api = fakeApi();
+  try {
+    const view = await showPanel(api);
+    assert.match(view.text(), /ブラウザで開いたminoriでできます/u);
+    assert.equal(findAll(view.container, (node) => node.tagName === "BUTTON").length, 0);
+    assert.deepEqual(api.sent("GET"), []);
+    view.unmount();
+  } finally {
+    delete window.Capacitor;
+  }
+});
+
+test("許可の説明の文を変えたら、同意の版も上げる", () => {
+  const digest = createHash("sha256").update(JSON.stringify(SUPPORT_VIEW_EXPLANATION)).digest("hex").slice(0, 16);
+  assert.deepEqual({ version: SUPPORT_VIEW_CONSENT_VERSION, digest }, { version: "2026-12-31", digest: "b5a1dbcb1025d38c" });
+});
+
+test("取り消すと一覧から消え、これから開けなくなったことを伝える", async () => {
   const api = fakeApi({ grants: [grant("mine")] });
   const view = await showPanel(api);
   try {
     await view.click("許可を取り消す");
     assert.equal(api.sent("DELETE")[0].path, "/api/v1/support-access-grants/mine");
-    assert.match(view.statuses().join(), /担当者はもう見られません/u);
+    assert.match(view.statuses().join(), /担当者は、これから新しく開くことはできません/u);
     assert.doesNotMatch(view.text(), /mineの相談/u);
   } finally {
     view.unmount();
@@ -323,7 +419,7 @@ async function openRoute(Screen, { url, path }, role, readyText) {
 for (const [role, offered] of [["owner", true], ["admin", true], ["member", false]]) {
   test(`園の共有をサポートに見せる欄は、管理する人だけに出す：${role}`, async () => {
     const view = await openRoute(SharedArtifact, { url: `/shared/share-1?organizationId=${GARDEN}`, path: "/shared/:shareId" }, role, "園庭開放のお知らせ");
-    assert.equal(view.container.textContent.includes("サポートへの相談"), offered);
+    assert.equal(view.container.textContent.includes("サポートの閲覧許可"), offered);
     view.unmount();
   });
 
@@ -353,7 +449,7 @@ for (const [name, run, offered] of [
     try {
       const view = await show(RunDetailView, props, (container) => container.textContent.includes("入力内容"));
       await settle();
-      assert.equal(view.text().includes("サポートへの相談"), offered);
+      assert.equal(view.text().includes("サポートの閲覧許可"), offered);
       view.unmount();
     } finally {
       globalThis.fetch = originalFetch;
@@ -389,8 +485,8 @@ const RESOURCES = {
   },
 };
 
-async function showOps({ grants = OPS_GRANTS, operatorId = OPERATOR, open = (path) => Response.json(RESOURCES[path]), now = () => NOW } = {}) {
-  const listing = { operator_id: operatorId, grants };
+async function showOps({ grants = OPS_GRANTS, truncated = false, skipped = 0, operatorId = OPERATOR, open = (path) => Response.json(RESOURCES[path]), now = () => NOW } = {}) {
+  const listing = { operator_id: operatorId, grants, truncated, skipped_rows: skipped };
   assert.ok(isOpsSupportGrantList(listing), "試験の一覧は契約を満たすこと");
   const paths = [];
   const request = async (input) => {
@@ -415,21 +511,24 @@ test("運営画面のサポート閲覧は、一覧だけでは本文を取ら�
     assert.match(view.text(), /あなたの担当者コード：operator-1/u);
     assert.doesNotMatch(view.text(), /園庭開放/u);
 
-    await view.openGrant("ひかり園のAI結果 run-1 を開く");
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
     assert.match(view.text(), /持ち物を教えてください.*園庭開放のお知らせ/su);
-    await view.openGrant("ひかり園のAI結果 run-2 を開く");
+    await view.openGrant("ひかり園：AI結果 run-2 を開く");
     assert.doesNotMatch(view.text(), /園庭開放/u, "前に開いた内容は残さない");
     const [image] = findAll(view.container, (node) => node.tagName === "IMG");
     assert.equal(image.getAttribute("src"), "/api/v1/ops/support-access-grants/image/resources/run-2/image");
     await act(async () => { image.dispatchEvent(new MinEvent("error")); });
     assert.match(view.alerts().join(), /画像を表示できません/u);
-    await view.openGrant("ひかり園の園の共有 share-1 を開く");
+    await view.openGrant("ひかり園：園の共有 share-1 を開く");
     assert.match(view.text(), /園庭開放のお知らせ/u);
-    await view.openGrant(`ひかり園の園の設定 ${GARDEN} を開く`);
+    await view.openGrant(`ひかり園：園の設定 ${GARDEN} を開く`);
     assert.match(view.text(), /90日（2027\/1\/3 12:00に365日へ変わる予約あり）/u);
     assert.match(view.text(), /3,000円.*5,000円.*使えます.*未登録.*14人/su);
     await view.click("閉じる");
     assert.doesNotMatch(view.text(), /5,000円/u);
+    assert.equal(document.activeElement?.textContent, "サポート閲覧", "閉じたあとは区域の見出しへ戻る");
+    await view.click("許可の一覧を取り直す");
+    assert.equal(view.paths.filter((path) => path === "").length, 2);
   } finally {
     view.unmount();
   }
@@ -439,14 +538,14 @@ test("開けなくなった許可は内容を出さず、一覧を取り直す�
   let response = () => new Response("", { status: 404 });
   const view = await showOps({ open: () => response() });
   try {
-    await view.openGrant("ひかり園のAI結果 run-1 を開く");
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
     assert.match(view.alerts().join(), /期限が切れたか、取り消されたか/u);
     assert.deepEqual(view.paths, ["", "text/resources/run-1", ""]);
     response = () => new Response("", { status: 503 });
-    await view.openGrant("ひかり園のAI結果 run-1 を開く");
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
     assert.match(view.alerts().join(), /時間をおいて/u);
     response = () => Response.json(RESOURCES["share/resources/share-1"]);
-    await view.openGrant("ひかり園のAI結果 run-1 を開く");
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
     assert.doesNotMatch(view.text(), /園庭開放/u, "頼んだものと違う内容は出さない");
     assert.equal(view.paths.filter((path) => path === "").length, 2);
   } finally {
@@ -457,7 +556,7 @@ test("開けなくなった許可は内容を出さず、一覧を取り直す�
 test("開いている間に期限が来たら、内容を閉じて一覧を取り直す", async () => {
   const view = await showOps({ now: () => NOW + DAY_MS });
   try {
-    await view.openGrant("ひかり園のAI結果 run-1 を開く");
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
     await settle();
     await settle();
     assert.match(view.alerts().join(), /期限が切れたため、内容を閉じました/u);
@@ -475,6 +574,27 @@ test("別の運営者の一覧が返ったら使わず、許可がなければ�
   const empty = await showOps({ grants: [] });
   assert.match(empty.text(), /いま見られるものはありません。/u);
   empty.unmount();
+  const partial = await showOps({ truncated: true, skipped: 2 });
+  assert.match(partial.text(), /期限の近い順に4件だけ表示しています.*形式の違う許可が2件あり/su);
+  partial.unmount();
+  const unreadable = await showOps({ grants: [], skipped: 1 });
+  assert.doesNotMatch(unreadable.text(), /いま見られるものはありません/u);
+  unreadable.unmount();
+});
+
+test("開くのを待つ間は待っていることを伝え、開けなければその知らせへ移る", async () => {
+  let finish;
+  const view = await showOps({ open: () => new Promise((resolve) => { finish = () => resolve(new Response("", { status: 404 })); }) });
+  try {
+    await view.openGrant("ひかり園：AI結果 run-1 を開く");
+    assert.match(view.statuses().join(), /開いています…/u);
+    await act(async () => { finish(); });
+    await settle();
+    assert.doesNotMatch(view.text(), /開いています…/u);
+    assert.match(document.activeElement?.textContent ?? "", /開けませんでした/u);
+  } finally {
+    view.unmount();
+  }
 });
 
 const without = (value, key) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));

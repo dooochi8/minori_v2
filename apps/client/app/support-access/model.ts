@@ -16,8 +16,7 @@ import {
 import { isConsentRequiredCode, jsonMutationInit } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
-
-export type SupportAccessRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+import type { ApiFetch } from "../platform/api-fetch.js";
 
 export type SupportAccessResult<T> =
   | Readonly<{ kind: "ready"; value: T }>
@@ -60,7 +59,7 @@ function refusal<T>(status: number, body: unknown): SupportAccessResult<T> {
 }
 
 async function send<T>(
-  request: SupportAccessRequest,
+  request: ApiFetch,
   path: string,
   init: RequestInit,
   isExpected: (value: unknown) => value is T,
@@ -74,7 +73,7 @@ async function send<T>(
 export async function fetchSupportGrants(
   organizationId: string,
   signal: AbortSignal,
-  request: SupportAccessRequest,
+  request: ApiFetch,
 ): Promise<SupportAccessResult<readonly SupportGrant[]>> {
   const path = `/api/v1/organizations/${encodeURIComponent(organizationId)}/support-access-grants`;
   const listed = await send(request, path, { method: "GET", signal }, isSupportGrantList);
@@ -85,14 +84,14 @@ export async function fetchSupportGrants(
 export function createSupportGrant(
   input: SupportGrantInput,
   idempotencyKey: string,
-  request: SupportAccessRequest,
+  request: ApiFetch,
 ): Promise<SupportAccessResult<CreatedSupportGrant>> {
   return send(request, "/api/v1/support-access-grants", jsonMutationInit(input, idempotencyKey), isCreatedSupportGrant);
 }
 
 export async function revokeSupportGrant(
   grantId: string,
-  request: SupportAccessRequest,
+  request: ApiFetch,
 ): Promise<SupportAccessResult<{ readonly revoked: boolean }>> {
   return send(request, `/api/v1/support-access-grants/${encodeURIComponent(grantId)}`, {
     method: "DELETE", headers: { "idempotency-key": crypto.randomUUID() },

@@ -7,6 +7,7 @@ import {
   userHasCurrentTermsPrivacyConsent,
   withdrawConsent,
 } from "../../domain/consent/records.js";
+import { supportGrantWithdrawalEffects } from "../../domain/support-access/grants.js";
 import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
 import type { QualityImprovementConsentHooks } from "../feedback/consent-hooks.js";
 import { hasIdempotencyKeyShape } from "../request-body.js";
@@ -130,10 +131,10 @@ export function createConsentRouter(options: ConsentRouterOptions) {
       const consentId = context.req.param("consentId");
       if (!isConsentIdentifier(consentId)) return errorResponse(context, "CONSENT_NOT_FOUND");
       const nowMs = now();
-      const result = await withdrawConsent(
-        context.env.DB, session.userId, consentId, nowMs,
-        options.qualityImprovement.withdrawalEffects(context.env.DB, session.userId, consentId, nowMs),
-      );
+      const result = await withdrawConsent(context.env.DB, session.userId, consentId, nowMs, [
+        ...options.qualityImprovement.withdrawalEffects(context.env.DB, session.userId, consentId, nowMs),
+        ...supportGrantWithdrawalEffects(context.env.DB, session.userId, consentId, nowMs),
+      ]);
       if (result.kind === "not_found") return errorResponse(context, "CONSENT_NOT_FOUND");
       if (result.record.purpose !== "terms_privacy" || (await userHasCurrentTermsPrivacyConsent(context.env.DB, session.userId))) {
         return context.json(result.record, 200, NO_STORE);

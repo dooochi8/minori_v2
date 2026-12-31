@@ -5555,7 +5555,7 @@
         },
         "support_access_grants_period": {
           "name": "support_access_grants_period",
-          "value": "typeof(\"support_access_grants\".\"granted_at_ms\") = 'integer' AND \"support_access_grants\".\"granted_at_ms\" >= 0 AND typeof(\"support_access_grants\".\"expires_at_ms\") = 'integer' AND \"support_access_grants\".\"expires_at_ms\" > \"support_access_grants\".\"granted_at_ms\""
+          "value": "typeof(\"support_access_grants\".\"granted_at_ms\") = 'integer' AND \"support_access_grants\".\"granted_at_ms\" >= 0 AND typeof(\"support_access_grants\".\"expires_at_ms\") = 'integer' AND \"support_access_grants\".\"expires_at_ms\" > \"support_access_grants\".\"granted_at_ms\" AND \"support_access_grants\".\"expires_at_ms\" <= \"support_access_grants\".\"granted_at_ms\" + 604800000"
         }
       }
     },

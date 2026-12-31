@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 
+import { SUPPORT_GRANT_LIST_MAX_ITEMS } from "@minori/contracts";
+
 import { DAY_MS, iso } from "./helpers/conversation-bodies.mjs";
 import { beforeBatch } from "./helpers/failing-bindings.mjs";
 import { codeOf, createSupportAccessFixture, GARDEN, NOW, RUN_INPUT, runOf, TARGETS } from "./helpers/support-access-fixture.mjs";
@@ -123,7 +125,12 @@ const LOSSES = {
     undoSql: ["INSERT INTO session (id,expires_at,token,created_at,updated_at,user_id) SELECT 'session-operator-a', 9999999999999, 'token-operator-a', 1798686000000, 1798686000000, 'operator-a' WHERE ?1 IS NOT NULL"],
     listed: false,
   },
-  AI結果の削除: {
+  AI結果の行の削除: {
+    types: ["ai_run"], listed: true,
+    sql: ["CREATE TABLE kept_results AS SELECT * FROM ai_run_results WHERE user_id = ?1", "DELETE FROM ai_run_results WHERE user_id = ?1"],
+    undoSql: ["INSERT INTO ai_run_results SELECT * FROM kept_results WHERE user_id = ?1"],
+  },
+  AI結果の保存期間切れ: {
     types: ["ai_run"], listed: true,
     sql: ["UPDATE ai_run_results SET retention_expires_at = '2026-12-31T03:00:00.000Z' WHERE user_id = ?1"],
     undoSql: ["UPDATE ai_run_results SET retention_expires_at = '2027-01-30T03:00:00.000Z' WHERE user_id = ?1"],
@@ -178,11 +185,19 @@ test("許可が効かなくなった直後の閲覧は、どの理由でも断�
 
 test("照合と閲覧の間に許可が失われても、本文を返さない", async (t) => {
   const fixture = await createSupportAccessFixture(t);
+  const session = (expiresAt) => fixture.database.prepare("UPDATE session SET expires_at = ? WHERE user_id = 'operator-a'").bind(expiresAt).run();
+  const account = (status) => fixture.database.prepare("UPDATE user_account_states SET status = ? WHERE user_id = 'operator-a'").bind(status).run();
+  const kept = async () => {};
   const interruptions = {
-    取消: (grant) => fixture.revoke("member-a", grant.grant_id),
-    運営者の解除: () => fixture.database.prepare("DELETE FROM platform_operators WHERE user_id = 'operator-a'").run(),
+    取消: [(grant) => fixture.revoke("member-a", grant.grant_id), kept],
+    運営者のログアウト: [() => session(1), () => session(NOW + DAY_MS * 60)],
+    運営者のアカウントの停止: [() => account("suspended"), () => account("active")],
+    担当者の付け替え: [
+      (grant) => fixture.database.prepare("UPDATE support_access_grants SET operator_user_id = 'operator-b' WHERE id = ?").bind(grant.grant_id).run(), kept,
+    ],
+    運営者の解除: [() => fixture.database.prepare("DELETE FROM platform_operators WHERE user_id = 'operator-a'").run(), kept],
   };
-  for (const [name, interrupt] of Object.entries(interruptions)) {
+  for (const [name, [interrupt, undo]] of Object.entries(interruptions)) {
     const grant = await fixture.grant("member-a");
     const { database, seen } = beforeBatch(fixture.database, 1, async () => {
       fixture.state.database = fixture.database;
@@ -190,8 +205,77 @@ test("照合と閲覧の間に許可が失われても、本文を返さない",
     });
     fixture.state.database = database;
     assert.equal(await codeOf(await fixture.open(grant.grant_id, runOf("member-a"))), NOT_FOUND, name);
-    assert.equal(seen.batches, 1);
+    assert.equal(seen.batches, 1, name);
+    await undo();
   }
+});
+
+test("照合と一覧の間に運営者でなくなるかログアウトすると、許可の一覧も返さず、監査も残さない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  await fixture.grant("member-a");
+  for (const loss of ["DELETE FROM session WHERE user_id = 'operator-a'", "DELETE FROM platform_operators WHERE user_id = 'operator-a'"]) {
+    fixture.state.database = beforeBatch(fixture.database, 1, () => fixture.database.prepare(loss).run()).database;
+    assert.equal(await codeOf(await fixture.call("operator-a", "GET", "/ops/support-access-grants")), NOT_FOUND, loss);
+    await fixture.database.prepare("INSERT OR IGNORE INTO session (id,expires_at,token,created_at,updated_at,user_id) VALUES ('session-operator-a', 9999999999999, 'token-operator-a', 1798686000000, 1798686000000, 'operator-a')").run();
+  }
+  assert.deepEqual(await fixture.rows("SELECT id FROM operator_audit_logs"), []);
+});
+
+test("退園した人が同じ園に入り直しても、前の許可は戻らない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const grant = await fixture.grant("member-a");
+  await fixture.database.batch([
+    fixture.database.prepare("DELETE FROM member WHERE user_id = 'member-a'"),
+    fixture.database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-a-again', 'garden-a', 'member-a', 'member', 1)"),
+    fixture.database.prepare("INSERT OR IGNORE INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('member-a-again', 'garden-a', 'member-a', 'active', 1, 1, 1)"),
+  ]);
+  assert.equal(await codeOf(await fixture.open(grant.grant_id, runOf("member-a"))), NOT_FOUND);
+  const [listed] = await fixture.memberGrants("member-a");
+  assert.deepEqual([listed.id, listed.in_effect], [grant.grant_id, false]);
+  const renewed = await fixture.grant("member-a");
+  assert.equal((await fixture.open(renewed.grant_id, runOf("member-a"))).status, 200);
+});
+
+const moveRun = (runId, change) => [
+  `UPDATE ai_runs SET ${change} WHERE id = '${runId}'`,
+  `UPDATE ai_run_results SET ${change} WHERE run_id = '${runId}'`,
+];
+
+test("対象の持ち主や園が変わると、許可が残っていても開けない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const moves = [
+    ["member-a", runOf("member-a"), TARGETS.ai_run, moveRun("run-member-a", "user_id = 'member-a2'")],
+    ["member-a2", runOf("member-a2"), { resource_ids: [runOf("member-a2")] }, moveRun("run-member-a2", "organization_id = 'garden-b'")],
+    ["owner-a", "share-a", TARGETS.shared_artifact, ["UPDATE shared_artifacts SET organization_id = 'garden-b' WHERE id = 'share-a'"]],
+    ["owner-a", GARDEN, TARGETS.organization_settings, ["UPDATE support_access_grant_resources SET resource_id = 'garden-b' WHERE resource_id = 'garden-a'"]],
+  ];
+  for (const [grantor, resourceId, target, statements] of moves) {
+    const grant = await fixture.grant(grantor, target);
+    await fixture.database.batch(statements.map((statement) => fixture.database.prepare(statement)));
+    for (const id of [resourceId, "garden-b"]) assert.equal(await codeOf(await fixture.open(grant.grant_id, id)), NOT_FOUND, `${resourceId} ${id}`);
+  }
+});
+
+test("運営の一覧は、読めない1件を外して件数を伝え、上限を超えたら続きがあると伝える", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  await fixture.grant("member-a");
+  const list = async () => {
+    const { grants, ...rest } = await (await fixture.call("operator-a", "GET", "/ops/support-access-grants")).json();
+    return { count: grants.length, ...rest };
+  };
+  assert.deepEqual(await list(), { count: 1, operator_id: "operator-a", truncated: false, skipped_rows: 0 });
+  const other = await fixture.grant("owner-b", { organization_id: "garden-b", resource_type: "shared_artifact", resource_ids: ["share-b"] });
+  await fixture.database.prepare("UPDATE organization SET name = ? WHERE id = 'garden-b'").bind("長".repeat(300)).run();
+  assert.deepEqual(await list(), { count: 1, operator_id: "operator-a", truncated: false, skipped_rows: 1 });
+
+  await fixture.database.batch(Array.from({ length: SUPPORT_GRANT_LIST_MAX_ITEMS }, (_, index) => [
+    fixture.database.prepare(`INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms)
+      VALUES ('many-consent-' || ?1, 'member-a2', 'support_view', 'many-' || ?1, 'v1', ?2)`).bind(index, NOW),
+    fixture.database.prepare(`INSERT INTO support_access_grants SELECT 'many-' || ?1, 'garden-a', 'member-a2', 'garden-a-member-a2', operator_user_id, 'many-consent-' || ?1,
+      'ai_run', reason, 'many-support-key-' || ?1, granted_at_ms, expires_at_ms + 1 FROM support_access_grants WHERE id = ?2`).bind(index, other.grant_id),
+    fixture.database.prepare("INSERT INTO support_access_grant_resources (grant_id, resource_id) VALUES ('many-' || ?1, 'run-member-a2')").bind(index),
+  ]).flat());
+  assert.deepEqual(await list(), { count: SUPPORT_GRANT_LIST_MAX_ITEMS - 1, operator_id: "operator-a", truncated: true, skipped_rows: 1 });
 });
 
 async function giveImage(fixture, userId) {
@@ -222,10 +306,21 @@ test("画像のAI結果も、許可がある間だけ画像を開ける", async 
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), image.bytes);
   assert.equal((await fixture.rows("SELECT id FROM operator_audit_logs")).length, 2);
 
+  await fixture.database.prepare("UPDATE membership_states SET status = 'suspended' WHERE user_id = 'member-a'").run();
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", path)), NOT_FOUND);
+  await fixture.database.prepare("UPDATE membership_states SET status = 'active' WHERE user_id = 'member-a'").run();
+  assert.equal((await fixture.call("operator-a", "GET", path)).status, 200);
+
   await fixture.bucket.put(image.objectKey, "すり替えた中身", { httpMetadata: { contentType: "image/png" } });
   assert.equal(await codeOf(await fixture.call("operator-a", "GET", path)), "503 OPS_UNAVAILABLE");
   await fixture.revoke("member-a", grant.grant_id);
   assert.equal(await codeOf(await fixture.call("operator-a", "GET", path)), NOT_FOUND);
+
+  const renewed = await fixture.grant("member-a");
+  const renewedPath = path.replace(grant.grant_id, renewed.grant_id);
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", renewedPath)), "503 OPS_UNAVAILABLE");
+  await fixture.database.prepare("UPDATE private_files SET status = 'deleted', deleted_at_ms = ?1, updated_at_ms = ?1, revision = revision + 1 WHERE id = 'file-image'").bind(NOW).run();
+  assert.equal(await codeOf(await fixture.call("operator-a", "GET", renewedPath)), NOT_FOUND, "消した画像は開けない");
 
   const text = await fixture.grant("member-a2", { resource_ids: [runOf("member-a2")] });
   assert.equal(await codeOf(await fixture.call("operator-a", "GET", `/ops/support-access-grants/${text.grant_id}/resources/${runOf("member-a2")}/image`)), NOT_FOUND);

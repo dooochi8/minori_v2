@@ -1,6 +1,7 @@
 .support-access-panel {
   margin-top: 1.8rem;
   padding: 1.15rem 1.25rem;
+  border: 1px solid var(--app-line);
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
@@ -65,6 +66,7 @@
   gap: 0.25rem 1rem;
 }
 
+.support-access__link,
 .support-access__resource {
   padding: 0.5rem 0;
   color: var(--app-link);
@@ -74,6 +76,10 @@
 
 .support-access__status {
   color: var(--app-success-ink);
+}
+
+.support-access__status[data-kind="note"] {
+  color: var(--app-muted);
 }
 
 .support-access__status[data-kind="error"] {

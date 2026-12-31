@@ -25,7 +25,7 @@ CREATE TABLE `support_access_grants` (
 	CONSTRAINT "support_access_grants_identifiers" CHECK(length(trim("support_access_grants"."id")) > 0 AND length(trim("support_access_grants"."grantor_member_id")) > 0 AND length("support_access_grants"."idempotency_key") BETWEEN 16 AND 128),
 	CONSTRAINT "support_access_grants_resource_type" CHECK("support_access_grants"."resource_type" IN ('ai_run', 'shared_artifact', 'organization_settings')),
 	CONSTRAINT "support_access_grants_reason" CHECK(length(trim("support_access_grants"."reason")) > 0 AND "support_access_grants"."reason" = trim("support_access_grants"."reason") AND length("support_access_grants"."reason") <= 500),
-	CONSTRAINT "support_access_grants_period" CHECK(typeof("support_access_grants"."granted_at_ms") = 'integer' AND "support_access_grants"."granted_at_ms" >= 0 AND typeof("support_access_grants"."expires_at_ms") = 'integer' AND "support_access_grants"."expires_at_ms" > "support_access_grants"."granted_at_ms")
+	CONSTRAINT "support_access_grants_period" CHECK(typeof("support_access_grants"."granted_at_ms") = 'integer' AND "support_access_grants"."granted_at_ms" >= 0 AND typeof("support_access_grants"."expires_at_ms") = 'integer' AND "support_access_grants"."expires_at_ms" > "support_access_grants"."granted_at_ms" AND "support_access_grants"."expires_at_ms" <= "support_access_grants"."granted_at_ms" + 604800000)
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `support_access_grants_idempotency_unique` ON `support_access_grants` (`grantor_user_id`,`idempotency_key`);--> statement-breakpoint

@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { SUPPORT_GRANT_MAX_MS, SUPPORT_GRANTS_ACTIVE_MAX_ITEMS } from "@minori/contracts";
 
+import { gardenMemberStatements } from "./helpers/garden-member.mjs";
 import { DAY_MS, iso } from "./helpers/conversation-bodies.mjs";
 import { beforeBatch } from "./helpers/failing-bindings.mjs";
 import { codeOf, createSupportAccessFixture, GARDEN, HOUR_MS, NOW, REASON, runOf, TARGETS } from "./helpers/support-access-fixture.mjs";
@@ -72,6 +73,7 @@ test("入力の誤りは、どれも許可を残さずに断る", async (t) => {
     [{ resource_ids: [runOf("member-a"), runOf("member-a")] }, "400 INVALID_REQUEST"],
     [{ resource_ids: Array.from({ length: 21 }, (_, index) => `run-${index}`) }, "400 INVALID_REQUEST"],
     [{ note: "余分" }, "400 INVALID_REQUEST"],
+    [{ operator_id: "" }, "400 INVALID_REQUEST"],
     [{ reason: "  " }, "400 INVALID_SUPPORT_GRANT_REASON"],
     [{ reason: "あ".repeat(501) }, "400 INVALID_SUPPORT_GRANT_REASON"],
     [{ expires_at: iso(NOW) }, "400 INVALID_SUPPORT_GRANT_EXPIRY"],
@@ -108,6 +110,9 @@ test("同じ操作キーの再送は同じ許可を返し、内容が違えば�
   }
   assert.equal((await fixture.request("admin-a", target, { headers })).status, 201, "ほかの人の同じキーは別の許可");
 
+  await fixture.revoke("owner-a", first.grant_id);
+  assert.equal(await codeOf(await fixture.request("owner-a", target, { headers })), "409 SUPPORT_GRANT_ENDED", "取り消した許可の再送を、許可できたと答えない");
+
   const racing = { "idempotency-key": "support-race-000001" };
   const results = await Promise.all([1, 2, 3].map(async () => (await fixture.request("member-a", {}, { headers: racing })).json()));
   assert.equal(new Set(results.map((result) => result.grant_id)).size, 1);
@@ -123,8 +128,62 @@ test("有効な許可は1人20件までで、取り消すか期限が過ぎる�
   await fixture.revoke("member-a", grants[0].grant_id);
   await fixture.grant("member-a");
   assert.equal(await codeOf(await fixture.request("member-a")), "429 SUPPORT_GRANT_LIMIT_REACHED");
+  await fixture.database.prepare("UPDATE membership_states SET status = 'suspended' WHERE user_id = 'member-a'").run();
+  await fixture.database.batch(gardenMemberStatements(fixture.database, { organizationId: "garden-b", organizationName: "園-garden-b", userId: "member-a", role: "owner", now: NOW }));
+  await fixture.grant("member-a", { organization_id: "garden-b", resource_type: "shared_artifact", resource_ids: ["share-b"] });
+  await fixture.database.prepare("UPDATE membership_states SET status = 'active' WHERE user_id = 'member-a'").run();
+  assert.equal(await codeOf(await fixture.request("member-a")), "429 SUPPORT_GRANT_LIMIT_REACHED");
   fixture.state.now = NOW + DAY_MS;
   await fixture.grant("member-a");
+});
+
+test("許可の一覧は、いま担当者に見えるかどうかを分けて返し、自分の許可を先に並べる", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const own = await fixture.grant("admin-a", TARGETS.shared_artifact);
+  fixture.state.now = NOW + HOUR_MS;
+  const other = await fixture.grant("owner-a", { resource_type: "shared_artifact", resource_ids: ["share-a2"] });
+  const listed = async () => (await fixture.memberGrants("admin-a")).map((grant) => [grant.id, grant.in_effect]);
+  assert.deepEqual(await listed(), [[own.grant_id, true], [other.grant_id, true]]);
+  await fixture.database.prepare("UPDATE shared_artifacts SET status = 'revoked', revoked_at = '2026-12-31T03:00:00.000Z', delete_after = '2027-01-30T03:00:00.000Z' WHERE id = 'share-a'").run();
+  assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, true]]);
+  const operatorAccount = (status) => fixture.database.prepare("UPDATE user_account_states SET status = ? WHERE user_id = 'operator-a'").bind(status).run();
+  await operatorAccount("deleted");
+  assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, false]]);
+  assert.equal(await codeOf(await fixture.request("member-a")), "404 SUPPORT_OPERATOR_NOT_FOUND");
+  await operatorAccount("active");
+  assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, true]]);
+  await fixture.database.prepare("DELETE FROM platform_operators WHERE user_id = 'operator-a'").run();
+  assert.deepEqual(await listed(), [[own.grant_id, false], [other.grant_id, false]]);
+});
+
+test("同意の撤回で終わる許可も、取消と同じ監査を1行だけ残し、規約の同意を撤回すると出した許可がすべて終わる", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const insertConsent = (id, purpose, scope) => fixture.database.prepare(
+    "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES (?, 'admin-a', ?, ?, 'v1', ?)",
+  ).bind(id, purpose, scope, NOW).run();
+  await insertConsent("terms-admin-a", "terms_privacy", "terms");
+  await insertConsent("external-admin-a", "external_ai", "all");
+  const withdraw = async (userId, consentId) => (await fixture.call(userId, "POST", `/consents/${consentId}/withdraw`)).status;
+  const revoked = async () => (await fixture.rows("SELECT target_id FROM audit_logs WHERE action = 'support_access_grant.revoked' ORDER BY rowid")).map((row) => row.target_id);
+  const grants = [await fixture.grant("admin-a", TARGETS.shared_artifact), await fixture.grant("admin-a", TARGETS.organization_settings), await fixture.grant("admin-a", { resource_ids: [runOf("admin-a")] })];
+  const others = await fixture.grant("owner-a", TARGETS.shared_artifact);
+
+  assert.equal(await withdraw("admin-a", grants[0].consent_id), 200);
+  assert.equal(await withdraw("admin-a", grants[0].consent_id), 200);
+  assert.deepEqual(await revoked(), [grants[0].grant_id]);
+  assert.equal(await withdraw("admin-a", "external-admin-a"), 200);
+  assert.equal(await withdraw("owner-a", "terms-admin-a"), 404, "ほかの人の同意は撤回できない");
+  assert.equal((await fixture.operatorGrants()).length, 3, "ほかの同意の撤回では終わらない");
+
+  fixture.state.now = NOW + HOUR_MS;
+  assert.equal(await withdraw("admin-a", "terms-admin-a"), 200);
+  assert.deepEqual((await fixture.operatorGrants()).map((grant) => grant.id), [others.grant_id]);
+  assert.deepEqual((await revoked()).sort(), grants.map((grant) => grant.grant_id).sort());
+
+  fixture.state.now = NOW + 2 * HOUR_MS;
+  const later = await fixture.grant("admin-a", TARGETS.shared_artifact);
+  assert.equal(await withdraw("admin-a", "terms-admin-a"), 200);
+  assert.ok((await fixture.operatorGrants()).some((grant) => grant.id === later.grant_id), "前に撤回した規約の撤回をくり返しても、新しい許可は終わらない");
 });
 
 test("許可を出す直前に権限や担当者を失うと、許可を残さない", async (t) => {
@@ -141,6 +200,17 @@ test("許可を出す直前に権限や担当者を失うと、許可を残さ�
   }
   assert.deepEqual(await fixture.rows("SELECT id FROM support_access_grants"), []);
   assert.deepEqual(await fixture.rows("SELECT id FROM consent_records WHERE purpose = 'support_view'"), []);
+});
+
+test("取消の直前にログアウトするか退園すると、ほかの管理者の許可を取り消さない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const grant = await fixture.grant("owner-a", TARGETS.shared_artifact);
+  for (const loss of ["UPDATE membership_states SET status = 'suspended' WHERE user_id = 'admin-a'", "DELETE FROM session WHERE user_id = 'admin-a'"]) {
+    fixture.state.database = beforeBatch(fixture.database, 1, () => fixture.database.prepare(loss).run()).database;
+    assert.equal(await codeOf(await fixture.revoke("admin-a", grant.grant_id)), "404 SUPPORT_GRANT_NOT_FOUND", loss);
+    await fixture.database.prepare("UPDATE membership_states SET status = 'active' WHERE user_id = 'admin-a'").run();
+  }
+  assert.deepEqual((await fixture.operatorGrants()).map((listed) => listed.id), [grant.grant_id]);
 });
 
 test("取消できるのは本人と、共有物・園の設定では園の管理者だけ", async (t) => {

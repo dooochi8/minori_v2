@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
@@ -17,34 +16,12 @@ import {
   trustedAuthRequestSource,
 } from "../dist/auth-rate-limit.js";
 import { startBundledWorker } from "./helpers/bundled-worker.mjs";
+import { applyAllMigrations } from "./helpers/migrations.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
 const password = "safe-test-password-386";
-
-const authMigrationNames = [
-  "0003_better-auth-organization.sql",
-  "0004_email-verification-challenges.sql",
-  "0005_quick_wallflower.sql",
-  "0008_auth-email-rate-limits.sql",
-  "0022_consent-records.sql",
-  "0025_two-factor.sql",
-  "0032_feedback-submissions.sql",
-  "0033_account-deletion.sql",
-];
-
-async function applyAuthMigrations(database) {
-  for (const name of authMigrationNames) {
-    const migration = await readFile(
-      new URL(`../../../packages/db/drizzle/${name}`, import.meta.url),
-      "utf8",
-    );
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim().length > 0) await database.prepare(statement).run();
-    }
-  }
-}
 
 async function createFixture({ onDelivery } = {}) {
   const miniflare = new Miniflare({
@@ -73,7 +50,7 @@ async function createFixture({ onDelivery } = {}) {
   });
   const database = await miniflare.getD1Database("DB");
   try {
-    await applyAuthMigrations(database);
+    await applyAllMigrations(database);
   } catch (error) {
     await miniflare.dispose();
     throw error;
@@ -1340,7 +1317,7 @@ test("Wrangler bundle runs registration inside workerd with local D1", async (t)
     bundle: "test-worker/index.js",
     vars: { APP_ENV: "test", AUTH_EMAIL_DELIVERY: "unavailable", AUTH_SECRET: secret },
   });
-  await applyAuthMigrations(database);
+  await applyAllMigrations(database);
 
   const response = await miniflare.dispatchFetch(
     `${origin}/api/auth/sign-up/email`,
@@ -1379,7 +1356,7 @@ test("test-delivery Wrangler bundle verifies exactly once inside workerd with lo
     bundle: "email-test-worker/test-entry.js",
     vars: { APP_ENV: "test", AUTH_EMAIL_DELIVERY: "test-only", AUTH_SECRET: secret },
   });
-  await applyAuthMigrations(database);
+  await applyAllMigrations(database);
   await database
     .prepare(
       "CREATE TABLE email_test_deliveries (email text NOT NULL, verification_url text NOT NULL)",

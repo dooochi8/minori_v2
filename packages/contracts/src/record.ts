@@ -11,6 +11,14 @@ export function isDistinctList<T>(value: unknown, isEntry: (entry: unknown) => e
   return Array.isArray(value) && value.every(isEntry) && new Set(value).size === value.length;
 }
 
+export function isBoundedText(value: unknown, maxLength: number): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
+}
+
+export function isBoundedList<T>(value: unknown, maxItems: number, isItem: (item: unknown) => item is T): value is readonly T[] {
+  return Array.isArray(value) && value.length <= maxItems && value.every(isItem);
+}
+
 export function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
   return values.some((candidate) => candidate === value);
 }

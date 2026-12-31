@@ -91,7 +91,8 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 
 1. 運営者は `/ops` の区域「サポート閲覧」で自分の担当者コード（利用者 ID）をコピーし、問い合わせの返信に書く。運営者の一覧は利用者に見せない。
 2. 利用者は、AI結果の詳細・園の共有の詳細・設定の画面で「サポートに見せる」を押し、担当者コード、相談の内容（1〜500文字）、見られる期間（24時間・3日・7日）を入れて許可する。
-3. 運営者は同じ区域の「開く」で中身を見る。利用者は設定の「サポートに見せている内容」で、出した許可を確かめ、いつでも取り消せる。
+3. 許可は自動では担当者に伝わらない。利用者はメールの返信で知らせる（画面にもそう書く）。
+4. 運営者は同じ区域の「開く」で中身を見る。利用者は設定の「サポートに見せている内容」で、出した許可を確かめ、いつでも取り消せる。
 
 | 対象（`resource_type`） | 許可できる人 | 運営者に見えるもの |
 |---|---|---|
@@ -102,13 +103,21 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 開くたびに、1つの SQL の条件で有効かを確かめる。期限内で、同意が撤回されておらず、許可した人がいまも有効な利用者で、その園に同じ所属のままいて、許可できる役割で、園が有効で、対象がいまも見える（削除・共有の解除・保持期限切れでない）ことと、開く人が許可された運営者本人であること。1つでも欠ければ 404 で、理由は返さない。範囲外の ID も同じ 404。
 - 確認・監査の記録・本文の読み取りは D1 の同じ batch で行う。監査を残せなければ本文は返さない（503）。
 - 取消は、その許可の同意（`consent_records` の purpose `support_view`）の撤回で表す。取り消した状態を持つ列は別に作らない。取り消せるのは許可した本人で、園の共有と園の設定の許可は、その園のほかの owner・admin も取り消せる。ほかの人のAI結果の許可は、owner・admin にも見えず、取り消せない。
-- 退園すると、再入園しても前の許可は戻らない（所属の行が変わるため）。降格や利用停止から元に戻ったときは、期限内で取り消していない許可が再び有効になる。
-- 監査：発行と取消は園の監査に `support_access_grant.created`・`support_access_grant.revoked`、一覧と閲覧は運営の監査に `ops.support_access_grant.list`・`ops.support_access_grant.view`（対象の種類と ID、許可の ID）。画像は本文とは別の要求なので、画像つきのAI結果を開くと閲覧が2行残る。相談の内容と本文は監査にもログにも入れない。
-- 開いている画面は、期限が来ると自動で閉じる。取消は次に開くときから効き、すでに運営者の画面に出ている内容は、閉じるか画面を移るまで残る。
-- 上限：1回の許可の対象は20件、1人が出せる有効な許可は20件、期間は7日。画面の「7日」は、端末の時計のずれで断られないよう5分短い。
-- 保存は D1 の `support_access_grants` と `support_access_grant_resources`（migration 0043）。退会の消去と園の削除で行も消える。期限の切れた行は消さず、許可の一覧にも出さない。
+- 退園すると、再入園しても前の許可は戻らない（所属の行が変わるため）。降格・利用停止・退会の申し込みの取り消しで許可した人が元に戻ったとき、外した運営者を入れ直したときは、期限内で取り消していない許可が再び有効になる。
+- 規約かプライバシーポリシーの同意を撤回すると、その人が出した許可の同意も同じ batch で撤回する。同意し直しても前の許可は戻らない。
+- 監査：発行と取消は園の監査に `support_access_grant.created`・`support_access_grant.revoked`（同意の撤回で終わった許可も同じ1行）、一覧と閲覧は運営の監査に `ops.support_access_grant.list`・`ops.support_access_grant.view`（対象の種類と ID、許可の ID）。画像は本文とは別の要求なので、画像つきのAI結果を開くと閲覧が2行残る。画像の経路は、画像のない結果や保存先の障害で画像を返せなかったときも、確認を通っていれば1行残る。相談の内容と本文は監査にもログにも入れない。
+- 利用者の一覧は、期限内で取り消していない許可を出し、いま担当者に見えるかどうかを `in_effect` で分ける。運営の一覧は、読めない行を外して件数（`skipped_rows`）を、100件を超えたら続きがあること（`truncated`）を伝える。
+- 開いている画面は、期限が来ると自動で閉じる（30秒ごとに時刻を確かめるので、端末が眠っていても起きてから30秒以内）。取消は次に開くときから効き、すでに運営者の画面に出ている内容は、閉じるか画面を移るまで残る。
+- 上限：1回の許可の対象は20件、1人が出せる有効な許可はすべての園を合わせて20件（いま効いていないものは数えない）、期間は7日（DB の CHECK でも止める）。画面の「7日」は、端末の時計のずれで断られないよう5分短い。
+- 保存は D1 の `support_access_grants` と `support_access_grant_resources`（migration 0043）。退会の消去と園の削除で行も消える。期限の切れた行は消さず、許可の一覧にも出さない。相談の内容の保存期間は決まっていない（本人の判断待ち）。
+- 端末のアプリの中では、許可と取消の操作を出さず、ブラウザで行うことを伝える（Native HTTP Bridge に操作を足すまで）。
+- 同意の説明の文と版は `packages/contracts/src/support-access.ts` の `SUPPORT_VIEW_EXPLANATION`・`SUPPORT_VIEW_CONSENT_VERSION` に並べて置く。文だけ変えると `tests/support-access-screen.test.mjs` が落ちる。
 - 品質改善のための本文の提供（HIRANO-629）とは別の同意で、この許可を品質改善に使わない。
 
 ## API 契約
 
-画面のエラーの記録（`POST /client-errors`）、`GET /ops/overview`、`/ops/organization-applications` の3操作、AI App の停止・再開の2操作、一時追加枠の付与・取消の2操作、サポート閲覧の運営側の3操作（一覧・内容・画像）は 04-api-contract.yaml に入れない。サポート閲覧の発行・取消（`createSupportGrant`・`revokeSupportGrant`）は契約にあり、許可した側の一覧（`GET /organizations/{organizationId}/support-access-grants`）は実装側の操作として同じ許容表に置く。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置く。運営の書込み API を契約に入れないことは 2026-12-17 に本人が決めた（HIRANO-636）。閲覧の2操作を契約へ入れるかは未決定。
+- 契約（04-api-contract.yaml）にある：サポート閲覧の発行・取消（`createSupportGrant`・`revokeSupportGrant`）。
+- 契約に入れない：画面のエラーの記録（`POST /client-errors`）と、運営の書込みのうち AI App の停止・再開、一時追加枠の付与・取消の4操作（2026-12-17 に本人が決めた。HIRANO-636）。
+- 契約に入れるか未決定：`GET /ops/overview`、`/ops/organization-applications` の3操作、サポート閲覧の運営側の3操作（一覧・内容・画像）、許可した側の一覧（`GET /organizations/{organizationId}/support-access-grants`）。
+
+契約にない操作は、`tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置く。

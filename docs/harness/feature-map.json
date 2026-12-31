@@ -344,10 +344,12 @@
       "sharedComponents": [
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-keys/status-label.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/jelly-done-mark.tsx",
+        "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/route-fallback.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -370,6 +372,7 @@
           "一時追加枠を付ける",
           "開く",
           "却下する",
+          "許可の一覧を取り直す",
           "最新の情報を取得",
           "取り消しを確定する",
           "取り消す",
@@ -682,6 +685,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -761,6 +765,7 @@
         "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1449,6 +1454,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1515,6 +1521,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1565,6 +1572,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -1618,6 +1626,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
+        "apps/client/app/ai-results/run-input.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/app-update/update-required-gate.tsx",
         "apps/client/app/arriving-rows.tsx",
@@ -2036,6 +2045,25 @@
           "提供する本文",
           "評価"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/ai-results/run-input.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     },
@@ -3007,6 +3035,7 @@
         "mail",
         "members",
         "nurie",
+        "ops",
         "otayori",
         "run",
         "runs",
@@ -3217,7 +3246,7 @@
       "ui": {
         "headings": [
           "サポートに見せている内容",
-          "サポートへの相談"
+          "サポートの閲覧許可"
         ],
         "buttons": [
           "許可の状態をもう一度取得する",
@@ -3227,7 +3256,9 @@
         "ariaLabels": [
           "いま出している許可"
         ],
-        "links": []
+        "links": [
+          "/support"
+        ]
       }
     },
     {

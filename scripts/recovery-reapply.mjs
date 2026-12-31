@@ -46,7 +46,6 @@ export const RESTORED_AS_IS = Object.freeze({
   organization: "園の削除・停止を書く経路がない",
   organization_applications: "園の申請は足す向きの操作",
   organization_states: "園の状態を書き換える経路がない",
-  platform_operators: "運用者の追加は足す向き",
   private_file_lifecycle_guards: "一時的な検査用の行",
   quota_balances: "T より後の利用は戻さない（RPO の範囲で失う）",
   quota_reservations: "T より後の利用は戻さない（RPO の範囲で失う）",
@@ -246,7 +245,7 @@ const RULES = Object.freeze([
   },
   {
     name: "consent-withdrawn",
-    tables: ["consent_records", "feedback_submissions"],
+    tables: ["consent_records", "feedback_submissions", "audit_logs"],
     collect(before, restored, window) {
       return rows(before, "SELECT id, withdrawn_at_ms FROM consent_records WHERE withdrawn_at_ms > ? ORDER BY withdrawn_at_ms, id", window.sinceMs)
         .filter((consent) => has(restored, "SELECT 1 FROM consent_records WHERE id = ? AND withdrawn_at_ms IS NULL", consent.id))
@@ -256,6 +255,8 @@ const RULES = Object.freeze([
           statements: [
             sql`UPDATE consent_records SET withdrawn_at_ms = MAX(recorded_at_ms, ${consent.withdrawn_at_ms}) WHERE id = ${consent.id} AND withdrawn_at_ms IS NULL`,
             sql`UPDATE feedback_submissions SET snapshot_content = NULL, snapshot_expires_at_ms = NULL, updated_at_ms = MAX(updated_at_ms, ${consent.withdrawn_at_ms}) WHERE consent_id = ${consent.id} AND snapshot_content IS NOT NULL`,
+            ...missingRows(before, restored, "audit_logs", "id",
+              "SELECT * FROM audit_logs WHERE action = 'support_access_grant.revoked' AND target_id IN (SELECT id FROM support_access_grants WHERE consent_id = ?) AND created_at_ms > ? ORDER BY created_at_ms, id", consent.id, window.sinceMs),
           ],
         }));
     },
@@ -309,6 +310,19 @@ const RULES = Object.freeze([
               "SELECT * FROM audit_logs WHERE action GLOB 'ai_key.*' AND organization_id = ? AND json_extract(result, '$.provider') = ? AND created_at_ms > ? ORDER BY created_at_ms, id",
               credential.organization_id, credential.provider, window.sinceMs),
           ],
+        }));
+    },
+  },
+  {
+    name: "operator-removed",
+    tables: ["platform_operators"],
+    collect(before, restored, window) {
+      return rows(restored, "SELECT user_id FROM platform_operators ORDER BY user_id")
+        .filter((operator) => !has(before, "SELECT 1 FROM platform_operators WHERE user_id = ?", operator.user_id))
+        .map((operator) => ({
+          subject: operator.user_id,
+          at: window.restorePointMs,
+          statements: [sql`DELETE FROM platform_operators WHERE user_id = ${operator.user_id}`],
         }));
     },
   },

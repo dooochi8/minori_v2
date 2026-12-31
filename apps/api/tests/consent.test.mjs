@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -13,6 +12,7 @@ import { Hono } from "hono";
 
 import { createApp } from "../dist/index.js";
 import { createConsentGate } from "../dist/transport/consent/gate.js";
+import { applyAllMigrations } from "./helpers/migrations.mjs";
 import { assertAuthenticated, assertSignedOut } from "./helpers/session-assertions.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
 
@@ -24,26 +24,7 @@ const CONSENT_REQUIRED = {
   message: "利用規約とプライバシーポリシーへの同意が必要です。",
 };
 
-const MIGRATIONS = [
-  "0003_better-auth-organization.sql",
-  "0004_email-verification-challenges.sql",
-  "0005_quick_wallflower.sql",
-  "0008_auth-email-rate-limits.sql",
-  "0022_consent-records.sql",
-  "0025_two-factor.sql",
-  "0032_feedback-submissions.sql",
-  "0033_account-deletion.sql",
-  "0034_external-ai-consent.sql",
-];
-
-async function applyMigration(database, name) {
-  const migration = await readFile(new URL(`../../../packages/db/drizzle/${name}`, import.meta.url), "utf8");
-  for (const statement of migration.split("--> statement-breakpoint")) {
-    if (statement.trim()) await database.prepare(statement).run();
-  }
-}
-
-async function createFixture(t, migrations = MIGRATIONS) {
+async function createFixture(t) {
   const miniflare = new Miniflare({
     workers: [{
       config: {
@@ -62,7 +43,7 @@ async function createFixture(t, migrations = MIGRATIONS) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  for (const name of migrations) await applyMigration(database, name);
+  await applyAllMigrations(database);
   const deliveries = [];
   const app = createApp({ sendVerificationEmail: async (delivery) => deliveries.push(delivery) });
   const bindings = {
@@ -324,14 +305,14 @@ test("consent records are append-only and keep no document text or network data"
 });
 
 test("a failed registration consent write still accepts the account and the gate asks for consent", async (t) => {
-  const fixture = await createFixture(t, MIGRATIONS.filter((name) => name !== "0022_consent-records.sql" && name !== "0034_external-ai-consent.sql"));
+  const fixture = await createFixture(t);
+  await fixture.database.exec("ALTER TABLE consent_records RENAME TO unavailable_consent_records");
   const registration = await fixture.call("/api/auth/sign-up/email", {
     body: { name: "Consent Teacher", email: "hookfail563@example.test", password, consents },
   });
   assert.equal(registration.status, 202);
   assert.equal((await registration.json()).status, "verification_required");
-  await applyMigration(fixture.database, "0022_consent-records.sql");
-  await applyMigration(fixture.database, "0034_external-ai-consent.sql");
+  await fixture.database.exec("ALTER TABLE unavailable_consent_records RENAME TO consent_records");
   const token = new URL(fixture.deliveries.at(-1).verificationUrl).searchParams.get("token");
   assert.equal((await fixture.call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
   const cookie = await signIn(fixture, "hookfail563@example.test");

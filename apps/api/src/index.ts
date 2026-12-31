@@ -19,6 +19,7 @@ import {
   validateReauthenticationInput,
   validateSignInInput,
   validateVerificationEmailRequest,
+  SUPPORT_GRANT_REQUEST_MAX_BYTES,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
@@ -753,7 +754,9 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createUsageRouter({ ...serviceBoundary, costStoppedReservations: acceptedFeatures.costStoppedReservations }));
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
-  app.route("/api/v1", createSupportAccessRouter(serviceBoundary));
+  app.route("/api/v1", createSupportAccessRouter({
+    ...serviceBoundary, readJson: (request) => readBoundedJson(request, SUPPORT_GRANT_REQUEST_MAX_BYTES),
+  }));
   app.route("/api/v1", createChatRunTrialRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));
   app.route("/api/v1", createOrganizationApplicationsRouter(serviceBoundary));

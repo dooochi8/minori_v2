@@ -4,7 +4,7 @@ import type { Core6FeatureId } from "./features.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import { jstDateAfterDays, jstDayEndEpochMs } from "./jst-date.js";
 import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { hasExactKeys, isOneOf, isRecord } from "./record.js";
+import { hasExactKeys, isBoundedList, isBoundedText, isOneOf, isRecord } from "./record.js";
 import { isSupportResourceType, type SupportResourceType } from "./support-resource.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
@@ -193,14 +193,6 @@ function isNullableIdentifier(value: unknown): value is string | null {
   return value === null || isApiIdentifier(value);
 }
 
-function isBoundedText(value: unknown, maxLength: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
-}
-
-function isBoundedList<T>(value: unknown, maxItems: number, isItem: (item: unknown) => item is T): value is readonly T[] {
-  return Array.isArray(value) && value.length <= maxItems && value.every(isItem);
-}
-
 export function isOpsPeriod(value: unknown): value is string {
   return typeof value === "string" && /^[0-9]{4}-(0[1-9]|1[0-2])$/u.test(value);
 }
@@ -313,7 +305,8 @@ export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
     : value.scope === "operator" && value.organization_id === null && isApiIdentifier(value.actor_user_id) &&
       isOperatorAuditTarget(value) && value.result === null;
   return scopeShape && isApiIdentifier(value.id) && isNullableIdentifier(value.actor_user_id) &&
-    isNullableIdentifier(value.support_grant_id) && isApiIdentifier(value.action) && isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&
+    isNullableIdentifier(value.support_grant_id) && isApiIdentifier(value.action) &&
+    isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&
     (value.target_type === null) === (value.target_id === null) &&
     isNullableIdentifier(value.result) && isUtcTimestamp(value.created_at);
 }

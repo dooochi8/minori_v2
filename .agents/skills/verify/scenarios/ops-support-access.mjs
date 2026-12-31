@@ -1,7 +1,8 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { generateMail, share } from "./support/mail-share.mjs";
 
 export const feature = "ops-console";
-export const screens = ["nurie", "run", "settings", "ops"];
+export const screens = ["nurie", "run", "mail", "shared-artifact", "settings", "ops"];
 
 const GARDEN = "検証さざんか園";
 const REASON = "ぬりえの線が細すぎて印刷できません";
@@ -58,7 +59,7 @@ export default async function opsSupportAccess({ page, context, run, step, login
   await switchTo(owner);
   await generateNurie(page);
   const runId = await openLatestRun(page);
-  const consult = page.getByRole("region", { name: "サポートへの相談" });
+  const consult = page.getByRole("region", { name: "サポートの閲覧許可" });
   await consult.getByRole("button", { name: "サポートに見せる", exact: true }).click();
   await consult.getByRole("button", { name: "この内容で許可する", exact: true }).click();
   await consult.getByRole("alert").filter({ hasText: "担当者コードを確認してください" }).waitFor();
@@ -70,19 +71,28 @@ export default async function opsSupportAccess({ page, context, run, step, login
   await consult.scrollIntoViewIfNeeded();
   await step("run › 担当者コード・相談の内容・期間を入れて許可すると、いつまで見せているかと取り消しが出る", { screen: "run" });
 
+  await share(page, await generateMail(page, expect), "園内に共有", expect);
+  await page.goto("/shared");
+  await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
+  await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
+  const shareId = new URL(page.url()).pathname.split("/").at(-1);
+  await allow(consult, { opener: "サポートに見せる", code, reason: "共有した文の崩れを見てほしい", period: "3日" });
+  await consult.scrollIntoViewIfNeeded();
+  await step("shared-artifact › 園の共有の詳細からも、期間を選んで見せられる", { screen: "shared-artifact" });
+
   await page.goto("/settings");
   const card = page.getByRole("region", { name: "サポートに見せている内容" });
   await card.getByText(REASON).waitFor();
   await allow(card, { opener: "園の設定をサポートに見せる", code, reason: "保持期間の設定を確かめてほしい", period: "7日" });
-  expect(await card.getByRole("listitem").count() === 2, "設定の一覧に、出した許可が2件並ぶはず");
+  expect(await card.getByRole("listitem").count() === 3, "設定の一覧に、出した許可が3件並ぶはず");
   await card.scrollIntoViewIfNeeded();
   await step("settings › 出した許可の一覧から行き先と期限が分かり、園の設定も見せられる", { screen: "settings" });
 
   await switchTo(operator);
   await page.goto("/ops");
-  const openRun = support.getByRole("button", { name: `${GARDEN}のAI結果 ${runId} を開く`, exact: true });
+  const openRun = support.getByRole("button", { name: `${GARDEN}：AI結果 ${runId} を開く`, exact: true });
   await openRun.click();
-  const opened = support.getByRole("region", { name: new RegExp(`^${GARDEN}のAI結果（ぬりえ`, "u") });
+  const opened = support.getByRole("region", { name: new RegExp(`^${GARDEN}：AI結果（ぬりえ`, "u") });
   const image = opened.getByRole("img");
   await image.waitFor();
   await image.evaluate(async (element) => { await element.decode(); });
@@ -90,12 +100,21 @@ export default async function opsSupportAccess({ page, context, run, step, login
   expect(width === 1024, `許可された画像が表示されるはず: 幅 ${width}`);
   await opened.scrollIntoViewIfNeeded();
   await step("ops › 許可されたぬりえを開くと、入力内容と画像が見える", { screen: "ops" });
-  await support.getByRole("button", { name: `${GARDEN}の園の設定 ${owner.garden.organizationId} を開く`, exact: true }).click();
-  const settings = support.getByRole("region", { name: `${GARDEN}の設定`, exact: true });
+  await support.getByRole("button", { name: `${GARDEN}：園の共有 ${shareId} を開く`, exact: true }).click();
+  const shared = support.getByRole("region", { name: new RegExp(`^${GARDEN}：園の共有（メール`, "u") });
+  await shared.getByRole("term").first().waitFor();
+  await shared.scrollIntoViewIfNeeded();
+  await step("ops › 許可された園の共有を開くと、共有した文が見える", { screen: "ops" });
+  await support.getByRole("button", { name: `${GARDEN}：園の設定 ${owner.garden.organizationId} を開く`, exact: true }).click();
+  const settings = support.getByRole("region", { name: `${GARDEN}：園の設定`, exact: true });
   await settings.getByText("会話の保持期間").waitFor();
   await settings.scrollIntoViewIfNeeded();
   await step("ops › 許可された園の設定を開くと、保持期間・利用額・APIキーの状態・人数が見える", { screen: "ops" });
-  const grantId = new URL(await openRunPath(page, openRun)).pathname.split("/").at(-3);
+  const grantId = await page.evaluate(async ({ path, resourceId }) => {
+    const { grants } = await (await fetch(path, { credentials: "same-origin", cache: "no-store" })).json();
+    return grants.find((grant) => grant.resource_ids.includes(resourceId))?.id;
+  }, { path: GRANTS_PATH, resourceId: runId });
+  expect(grantId !== undefined, "運営の一覧に、AI結果の許可があるはず");
   expect(await statusOf(`${GRANTS_PATH}/${grantId}/resources/${owner.garden.organizationId}`) === 404, "許可の範囲にない ID は開けないはず");
   await page.getByRole("button", { name: "最新の情報を取得", exact: true }).click();
   await page.getByRole("region", { name: "監査ログ" }).getByRole("row")
@@ -106,15 +125,15 @@ export default async function opsSupportAccess({ page, context, run, step, login
   await switchTo(owner);
   await page.goto(`/runs/${runId}?organizationId=${owner.garden.organizationId}`);
   await consult.getByRole("button", { name: /までの許可を取り消す$/u }).click();
-  await consult.getByRole("status").filter({ hasText: "担当者はもう見られません" }).waitFor();
+  await consult.getByRole("status").filter({ hasText: "これから新しく開くことはできません" }).waitFor();
   await consult.scrollIntoViewIfNeeded();
-  await step("run › 許可を取り消すと、担当者がもう見られないことを伝える", { screen: "run" });
+  await step("run › 許可を取り消すと、担当者がこれから開けないことを伝える", { screen: "run" });
 
   await switchTo(operator);
   expect(await statusOf(`${GRANTS_PATH}/${grantId}/resources/${runId}`) === 404, "取り消した許可では本文を開けないはず");
   expect(await statusOf(`${GRANTS_PATH}/${grantId}/resources/${runId}/image`) === 404, "取り消した許可では画像も開けないはず");
   await page.goto("/ops");
-  const openSettings = support.getByRole("button", { name: `${GARDEN}の園の設定 ${owner.garden.organizationId} を開く`, exact: true });
+  const openSettings = support.getByRole("button", { name: `${GARDEN}：園の設定 ${owner.garden.organizationId} を開く`, exact: true });
   await openSettings.waitFor();
   expect(await openRun.count() === 0, "取り消した許可は一覧から消えるはず");
   await expireSupportGrants(operator);
@@ -123,10 +142,4 @@ export default async function opsSupportAccess({ page, context, run, step, login
   await support.getByText("いま見られるものはありません。").waitFor();
   await support.scrollIntoViewIfNeeded();
   await step("ops › 取り消した許可は一覧から消え、期限が切れた許可は開こうとした時点で断られて一覧から消える", { screen: "ops" });
-}
-
-async function openRunPath(page, openRun) {
-  const requested = page.waitForRequest((request) => new URL(request.url()).pathname.startsWith(`${GRANTS_PATH}/`) && !request.url().endsWith("/image"));
-  await openRun.click();
-  return (await requested).url();
 }

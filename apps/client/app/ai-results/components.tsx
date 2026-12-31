@@ -1,10 +1,10 @@
-import { isTextFeatureId, runInputView, type RunInputView, type TextFeatureId } from "@minori/contracts";
+import { isTextFeatureId, type TextFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
 import { ScreenLink } from "../screen-transition";
 import type { ReactNode } from "react";
 
 import { SavedImageResult } from "../image-generation/components";
-import { TextResultBody, TextResultSections } from "../text-result/components";
+import { TextResultBody } from "../text-result/components";
 
 import type {
   AiRunDetail,
@@ -17,6 +17,7 @@ import { BackLink } from "../back-link";
 import { JellyArrival } from "../jelly-arrival";
 import { LineIcon, featureIconName } from "../line-icon";
 import { RunFeedback } from "./feedback-panel";
+import { RunInputContent } from "./run-input";
 import { SupportAccessPanel } from "../support-access/panel";
 import { ArrivingItem, ArrivingList } from "../arriving-rows";
 import { featureLabel, runStateChip, type RunStateTone } from "./labels";
@@ -299,12 +300,6 @@ const RUN_FOLLOW_UPS: Readonly<Record<TextFeatureId, RunFollowUp>> = {
   geki: { label: EDIT_RESULT_LABEL, to: composeRunPath("geki") },
 };
 
-const RUN_INPUT_NOTICES: Readonly<Record<Exclude<RunInputView["kind"], "sections">, string>> = {
-  missing: "入力内容は残っていません。保持期限を過ぎると表示できなくなります。",
-  unsupported: "このアプリの入力内容の表示には対応していません。",
-  unreadable: "この入力内容は表示できない形式です。",
-};
-
 function runFollowUp(run: AiRunRecord): RunFollowUp | null {
   if (run.status !== "succeeded" || run.settlementStatus !== "settled" || run.result === null) return null;
   return isTextFeatureId(run.featureId) ? RUN_FOLLOW_UPS[run.featureId] : null;
@@ -316,17 +311,12 @@ function feedbackTarget(run: AiRunRecord): { readonly textContent: string | null
 }
 
 function RunInput({ featureId, input }: { readonly featureId: string; readonly input: AiRunDetail["input"] }) {
-  const view = runInputView(featureId, input);
   return (
     <section className="ai-results-content" aria-labelledby="ai-result-input-title">
       <div className="ai-results-content__heading">
         <h2 id="ai-result-input-title">入力内容</h2>
       </div>
-      {view.kind === "sections" ? (
-        <TextResultSections sections={view.sections} />
-      ) : (
-        <p className="text-result text-result--unreadable">{RUN_INPUT_NOTICES[view.kind]}</p>
-      )}
+      <RunInputContent featureId={featureId} input={input} />
     </section>
   );
 }

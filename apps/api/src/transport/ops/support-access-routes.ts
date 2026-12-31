@@ -1,30 +1,26 @@
 import type { Context, Hono } from "hono";
 
-import { FileStorageError, readFileAuthorizedElsewhere } from "../../domain/files/index.js";
 import {
   listOperatorSupportGrants,
   openSupportResource,
   openSupportRunImage,
   type SupportResourceRequest,
 } from "../../domain/support-access/operator-view.js";
+import { errorName } from "../../platform/failure.js";
 import { confirmedOperator, NO_STORE, notFound, unavailable, type OpsEnvironment, type OpsRouterOptions } from "./operator-boundary.js";
 
 type ResourceReader = (context: Context<OpsEnvironment>, request: SupportResourceRequest) => Promise<Response | null>;
 
-const FILE_GONE: ReadonlySet<FileStorageError["code"]> = new Set(["file_not_found", "retention_expired", "file_not_ready"]);
-
 async function runImageResponse(context: Context<OpsEnvironment>, request: SupportResourceRequest): Promise<Response | null> {
-  const fileId = await openSupportRunImage(context.env.DB, request);
-  if (fileId === null) return null;
-  try {
-    const file = await readFileAuthorizedElsewhere({ database: context.env.DB, bucket: context.env.FILES }, fileId, request.nowEpochMs);
-    return context.body(new Uint8Array(file.bytes).buffer, 200, {
-      ...NO_STORE, "content-type": file.contentType, "x-content-type-options": "nosniff",
-    });
-  } catch (error) {
-    if (error instanceof FileStorageError && FILE_GONE.has(error.code)) return null;
-    throw error;
-  }
+  const image = await openSupportRunImage({ database: context.env.DB, bucket: context.env.FILES }, request);
+  return image === null ? null : context.body(new Uint8Array(image.bytes).buffer, 200, {
+    ...NO_STORE, "content-type": image.contentType, "x-content-type-options": "nosniff",
+  });
+}
+
+function supportAccessUnavailable(context: Context<OpsEnvironment>, error: unknown): Response {
+  console.error(JSON.stringify({ event: "ops.support_access.unavailable", error: errorName(error) }));
+  return unavailable(context);
 }
 
 export function addSupportAccessRoutes(router: Hono<OpsEnvironment>, options: OpsRouterOptions & { readonly now: () => number }): void {
@@ -34,9 +30,9 @@ export function addSupportAccessRoutes(router: Hono<OpsEnvironment>, options: Op
     if (operator === null) return notFound(context);
     try {
       const grants = await listOperatorSupportGrants(context.env.DB, operator, nowEpochMs);
-      return grants === null ? notFound(context) : context.json({ operator_id: operator.userId, grants }, 200, NO_STORE);
-    } catch {
-      return unavailable(context);
+      return grants === null ? notFound(context) : context.json(grants, 200, NO_STORE);
+    } catch (error) {
+      return supportAccessUnavailable(context, error);
     }
   });
 
@@ -48,8 +44,8 @@ export function addSupportAccessRoutes(router: Hono<OpsEnvironment>, options: Op
     const resourceId = context.req.param("resourceId") ?? "";
     try {
       return await reader(context, { operator, grantId, resourceId, nowEpochMs }) ?? notFound(context);
-    } catch {
-      return unavailable(context);
+    } catch (error) {
+      return supportAccessUnavailable(context, error);
     }
   };
   router.get("/ops/support-access-grants/:grantId/resources/:resourceId", read(async (context, request) => {

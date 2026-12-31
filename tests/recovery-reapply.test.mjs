@@ -98,6 +98,7 @@ test("reapplying after a restore keeps the revocations made between the restore 
     "account-deletion-cancelled": 0,
     "account-deletion-requested": 0,
     "ai-key-changed": 2,
+    "operator-removed": 0,
     "invitation-revoked": 1,
     "file-deleted": 1,
     "feature-suspended": 1,
@@ -300,12 +301,31 @@ test("a support grant revoked in the window stays revoked after a restore", asyn
   ];
   const { before, restored } = await drill(t, {
     beforeRestorePoint: [...grant("revoked"), ...grant("kept")],
-    inWindow: [`UPDATE consent_records SET withdrawn_at_ms = ${IN_WINDOW} WHERE id = 'consent-revoked';`],
+    inWindow: [
+      `UPDATE consent_records SET withdrawn_at_ms = ${IN_WINDOW} WHERE id = 'consent-revoked';`,
+      insertSql("audit_logs", {
+        id: "support-revoked-audit", organization_id: DRILL_IDS.organization, actor_user_id: DRILL_IDS.owner, action: "support_access_grant.revoked",
+        target_type: "support_access_grant", target_id: "revoked", result: "{}", created_at_ms: IN_WINDOW,
+      }),
+    ],
   });
   const open = () => rowsOf(restored, "SELECT support_grant.id FROM support_access_grants AS support_grant JOIN consent_records AS consent ON consent.id = support_grant.consent_id WHERE consent.withdrawn_at_ms IS NULL ORDER BY support_grant.id");
   assert.deepEqual(open(), [{ id: "kept" }, { id: "revoked" }]);
   apply(restored, planReapply(before, restored, WINDOW).actions);
   assert.deepEqual(open(), [{ id: "kept" }]);
+  assert.deepEqual(rowsOf(restored, "SELECT target_id FROM audit_logs WHERE action = 'support_access_grant.revoked'"), [{ target_id: "revoked" }]);
+});
+
+test("an operator removed after the restore point does not come back, and the others stay", async (t) => {
+  const operator = (userId) => insertSql("platform_operators", { user_id: userId, created_at_ms: SEEDED });
+  const { before, restored } = await drill(t, {
+    beforeRestorePoint: [operator(DRILL_IDS.owner), operator(DRILL_IDS.leaver)],
+    inWindow: [sql`DELETE FROM platform_operators WHERE user_id = ${DRILL_IDS.leaver}`],
+  });
+  const operators = () => rowsOf(restored, "SELECT user_id FROM platform_operators").map((row) => row.user_id).sort();
+  assert.deepEqual(operators(), [DRILL_IDS.owner, DRILL_IDS.leaver].sort());
+  apply(restored, planReapply(before, restored, WINDOW).actions);
+  assert.deepEqual(operators(), [DRILL_IDS.owner]);
 });
 
 test("only AI keys whose row and status match the copy before the incident survive a restore, whenever they changed", async (t) => {

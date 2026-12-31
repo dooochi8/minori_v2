@@ -30,9 +30,9 @@
 .ops-operator-code { margin: 0.75rem 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; }
 .ops-operator-code p { margin: 0; overflow-wrap: anywhere; }
 .ops-operator-code button, .ops-support-resource button, .ops-support-open { width: auto; margin: 0; padding: 0.5rem 0.9rem; }
-.ops-support-open { white-space: nowrap; }
+.ops-support-open { margin-block: 0.5rem; white-space: nowrap; }
 .ops-support-resource { display: grid; gap: 0.75rem; justify-items: start; }
 .ops-support-resource > * { margin: 0; max-width: 100%; }
-.ops-support-resource h3:focus { outline: none; }
+.ops-section h2:focus, .ops-support-resource h3:focus { outline: none; }
 .ops-support-resource dl { justify-self: stretch; }
 .ops-support-image { max-height: 40rem; border: 1px solid var(--color-line); border-radius: var(--radius-small); }

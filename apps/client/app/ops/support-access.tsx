@@ -3,73 +3,69 @@ import "../text-result/styles.css";
 import {
   AI_KEY_PROVIDERS,
   OPS_MEMBERSHIP_ROLES,
-  runInputView,
   type OpsSupportGrant,
   type OpsSupportGrantList,
   type OpsSupportResource,
   type OpsSupportRun,
   type OpsSupportSettings,
-  type SupportResourceType,
 } from "@minori/contracts";
 import { useRef, useState } from "react";
 
 import { AI_KEY_PROVIDER_NAMES } from "../ai-keys/copy";
 import { AiKeyStatusLabel } from "../ai-keys/status-label";
 import { featureLabel } from "../ai-results/labels";
+import { RunInputContent } from "../ai-results/run-input";
 import { CopyLabel } from "../copy-label";
 import { formatJstDateTime } from "../jst-time";
+import { PassingStatus } from "../passing-status";
+import { systemNow } from "../platform/system-now.js";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useReloadableResource } from "../platform/use-reloadable-resource.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import { ROLE_LABELS } from "../role-labels";
-import { TextResultBody, TextResultSections } from "../text-result/components";
-import type { OpsRequest } from "./model";
-import { fetchOpsSupportGrants, openOpsSupportResource, opsSupportImagePath, type OpsSupportResult } from "./support-access-model";
+import { SUPPORT_RESOURCE_NAMES } from "../support-access/resource-names";
+import { TextResultBody } from "../text-result/components";
+import type { OpsReadResult, OpsRequest } from "./model";
+import { fetchOpsSupportGrants, openOpsSupportResource, opsSupportImagePath } from "./support-access-model";
 
-const systemNow = () => Date.now();
-const UNAVAILABLE: OpsSupportResult<never> = { kind: "unavailable" };
-
-const RESOURCE_NAMES: Readonly<Record<SupportResourceType, string>> = {
-  ai_run: "AI結果",
-  shared_artifact: "園の共有",
-  organization_settings: "園の設定",
-};
+const DEADLINE_CHECK_MS = 30_000;
+const UNAVAILABLE: OpsReadResult<never> = { kind: "unavailable" };
 
 type Opened = Readonly<{ grant: OpsSupportGrant; resource: OpsSupportResource }>;
 type OpenState =
-  | Readonly<{ kind: "none" }>
+  | Readonly<{ kind: "none" | "opening" }>
   | Readonly<{ kind: "message"; text: string }>
   | (Opened & { readonly kind: "opened" });
 
 function OperatorCode({ operatorId }: { operatorId: string }) {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<Readonly<{ kind: "idle" | "copied" | "failed" }>>({ kind: "idle" });
   async function copy() {
-    setCopied(false);
-    setFailed(false);
+    setStatus({ kind: "idle" });
     try {
       await navigator.clipboard.writeText(operatorId);
-      setCopied(true);
+      setStatus({ kind: "copied" });
     } catch {
-      setFailed(true);
+      setStatus({ kind: "failed" });
     }
   }
   return (
     <div className="ops-operator-code">
       <p>あなたの担当者コード：<code>{operatorId}</code></p>
-      <button type="button" className="secondary-button" onClick={() => void copy()}><CopyLabel copied={copied}>担当者コードをコピー</CopyLabel></button>
-      <p className="ops-note" role="status">{copied ? "担当者コードをコピーしました。" : failed ? "コピーできませんでした。コードを選択してコピーしてください。" : ""}</p>
+      <button type="button" className="secondary-button" onClick={() => void copy()}><CopyLabel copied={status.kind === "copied"}>担当者コードをコピー</CopyLabel></button>
+      <p className="ops-note" role="status">
+        {status.kind === "copied" ? <PassingStatus occurrence={status} passing>担当者コードをコピーしました。</PassingStatus> : null}
+        {status.kind === "failed" ? "コピーできませんでした。コードを選択してコピーしてください。" : null}
+      </p>
     </div>
   );
 }
 
 function RunContent({ run }: { run: OpsSupportRun }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const input = runInputView(run.feature_id, run.input);
   return (
     <>
       <h4>入力内容</h4>
-      {input.kind === "sections" ? <TextResultSections sections={input.sections} /> : <p className="ops-note">表示できる入力内容はありません。</p>}
+      <RunInputContent featureId={run.feature_id} input={run.input} />
       <h4>結果</h4>
       {run.result.kind === "text" ? <TextResultBody featureId={run.feature_id} content={run.result.content} /> : null}
       {run.result.kind === "image" && !imageFailed ? (
@@ -115,10 +111,10 @@ function ResourceContent({ resource }: { resource: OpsSupportResource }) {
 }
 
 function openedTitle({ grant, resource }: Opened): string {
-  const name = RESOURCE_NAMES[resource.resource_type];
+  const name = `${grant.organization_name}：${SUPPORT_RESOURCE_NAMES[resource.resource_type]}`;
   return resource.resource_type === "organization_settings"
-    ? `${grant.organization_name}の設定`
-    : `${grant.organization_name}の${name}（${featureLabel(resource.feature_id)}・${formatJstDateTime(resource.created_at)}）`;
+    ? name
+    : `${name}（${featureLabel(resource.feature_id)}・${formatJstDateTime(resource.created_at)}）`;
 }
 
 function OpenedResource({ opened, now, onClose, onExpired }: {
@@ -128,9 +124,13 @@ function OpenedResource({ opened, now, onClose, onExpired }: {
   onExpired: () => void;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [openedAt] = useState(now);
+  const [checked, setChecked] = useState(0);
+  const remainingMs = Math.max(0, Date.parse(opened.grant.expires_at) - now());
   useFocusOnChange(opened, () => titleRef.current);
-  useScheduledTask(opened.grant.expires_at, Math.max(0, Date.parse(opened.grant.expires_at) - openedAt), onExpired);
+  useScheduledTask(checked, Math.min(remainingMs, DEADLINE_CHECK_MS), () => {
+    if (now() >= Date.parse(opened.grant.expires_at)) onExpired();
+    else setChecked((count) => count + 1);
+  });
   return (
     <section className="ops-message ops-support-resource" aria-labelledby="ops-support-opened-title">
       <h3 id="ops-support-opened-title" ref={titleRef} tabIndex={-1}>{openedTitle(opened)}</h3>
@@ -162,12 +162,12 @@ function GrantsTable({ grants, busy, onOpen }: {
                 <ul className="ops-suspensions">
                   {grant.resource_ids.map((resourceId) => (
                     <li key={resourceId}>
-                      {RESOURCE_NAMES[grant.resource_type]}<span className="ops-id">{resourceId}</span>
+                      {SUPPORT_RESOURCE_NAMES[grant.resource_type]}<span className="ops-id">{resourceId}</span>
                       <button
                         type="button"
                         className="secondary-button ops-support-open"
                         disabled={busy}
-                        aria-label={`${grant.organization_name}の${RESOURCE_NAMES[grant.resource_type]} ${resourceId} を開く`}
+                        aria-label={`${grant.organization_name}：${SUPPORT_RESOURCE_NAMES[grant.resource_type]} ${resourceId} を開く`}
                         onClick={() => onOpen(grant, resourceId)}
                       >
                         開く
@@ -184,22 +184,35 @@ function GrantsTable({ grants, busy, onOpen }: {
   );
 }
 
+function GrantsNotes({ list: { grants, truncated, skipped_rows: skipped } }: { list: OpsSupportGrantList }) {
+  return (
+    <>
+      {grants.length === 0 && skipped === 0 ? <p>いま見られるものはありません。</p> : null}
+      {truncated ? <p className="ops-note" role="status">許可が多いため、期限の近い順に{grants.length}件だけ表示しています。</p> : null}
+      {skipped === 0 ? null : <p className="ops-note" role="status">形式の違う許可が{skipped}件あり、表示していません。</p>}
+    </>
+  );
+}
+
 export function OpsSupportAccessSection({ operatorUserId, request, now = systemNow }: {
   operatorUserId: string;
   request?: OpsRequest;
   now?: () => number;
 }) {
-  const { state, reload } = useReloadableResource<OpsSupportResult<OpsSupportGrantList>>(
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  const { state, reload } = useReloadableResource<OpsReadResult<OpsSupportGrantList>>(
     `ops-support-access:${operatorUserId}`, (signal) => fetchOpsSupportGrants(operatorUserId, signal, request), () => UNAVAILABLE,
   );
-  const [busy, setBusy] = useState(false);
   const [opened, setOpened] = useState<OpenState>({ kind: "none" });
+  const [closedCount, setClosedCount] = useState(0);
+  const opening = opened.kind === "opening";
+  useFocusOnChange(closedCount, () => closedCount === 0 ? null : titleRef.current);
+  useFocusOnChange(opened, () => opened.kind === "message" ? messageRef.current : null);
 
   async function open(grant: OpsSupportGrant, resourceId: string) {
-    setBusy(true);
-    setOpened({ kind: "none" });
+    setOpened({ kind: "opening" });
     const result = await openOpsSupportResource(grant, resourceId, request).catch(() => UNAVAILABLE);
-    setBusy(false);
     if (result.kind === "ready") {
       setOpened({ kind: "opened", grant, resource: result.value });
       return;
@@ -208,14 +221,14 @@ export function OpsSupportAccessSection({ operatorUserId, request, now = systemN
     setOpened({
       kind: "message",
       text: result.kind === "not_found"
-        ? "開けませんでした。許可の期限が切れたか、取り消されたか、対象が削除されています。一覧を取得し直しました。"
+        ? "開けませんでした。許可の期限が切れたか、取り消されたか、対象が削除されています。"
         : "開けませんでした。時間をおいて、もう一度操作してください。",
     });
   }
 
   return (
     <section className="ops-section" aria-labelledby="ops-support-title">
-      <h2 id="ops-support-title">サポート閲覧</h2>
+      <h2 id="ops-support-title" ref={titleRef} tabIndex={-1}>サポート閲覧</h2>
       <p className="ops-note">利用者があなたに許可したものだけを、期限の間だけ開けます。一覧を見た記録と、開くたびの記録が監査ログに残ります。問い合わせへの返信に、下の担当者コードを書いてください。</p>
       {state.kind === "loading" ? <p role="status" className="ops-note">読み込んでいます…</p> : null}
       {state.kind === "not_found" || state.kind === "unavailable" ? (
@@ -227,18 +240,24 @@ export function OpsSupportAccessSection({ operatorUserId, request, now = systemN
       {state.kind === "ready" ? (
         <>
           <OperatorCode operatorId={state.value.operator_id} />
-          {state.value.grants.length === 0 ? <p>いま見られるものはありません。</p> : (
-            <GrantsTable grants={state.value.grants} busy={busy} onOpen={(grant, resourceId) => void open(grant, resourceId)} />
+          <GrantsNotes list={state.value} />
+          <button className="secondary-button ops-support-open" type="button" disabled={opening} onClick={reload}>許可の一覧を取り直す</button>
+          {state.value.grants.length === 0 ? null : (
+            <GrantsTable grants={state.value.grants} busy={opening} onOpen={(grant, resourceId) => void open(grant, resourceId)} />
           )}
         </>
       ) : null}
-      {opened.kind === "message" ? <p className="form-message form-message--error" role="alert">{opened.text}</p> : null}
+      {opening ? <p role="status" className="ops-note">開いています…</p> : null}
+      {opened.kind === "message" ? <p ref={messageRef} tabIndex={-1} className="form-message form-message--error" role="alert">{opened.text}</p> : null}
       {opened.kind === "opened" ? (
         <OpenedResource
           key={`${opened.grant.id}:${opened.resource.resource_id}`}
           opened={opened}
           now={now}
-          onClose={() => setOpened({ kind: "none" })}
+          onClose={() => {
+            setOpened({ kind: "none" });
+            setClosedCount((count) => count + 1);
+          }}
           onExpired={() => {
             setOpened({ kind: "message", text: "許可の期限が切れたため、内容を閉じました。" });
             reload();
