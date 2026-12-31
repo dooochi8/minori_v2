@@ -11,7 +11,7 @@ export interface YourokuCheckDraft {
 
 export type YourokuCheckState = ComposeCheckState<YourokuInputField>;
 
-export type YourokuCheckAction = TextInputCheckAction<YourokuCheckDraft>;
+export type YourokuCheckAction = TextInputCheckAction<YourokuInputField, YourokuCheckDraft>;
 
 function fieldMessage(field: YourokuInputField, draft: YourokuCheckDraft): string {
   switch (field) {

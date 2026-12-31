@@ -36,6 +36,29 @@ export function textFieldMessage(label: string, value: string, maxLength: number
   return [...value].length > maxLength ? `${label}は${maxLength}文字までです。` : `${label}を入力してください。`;
 }
 
-export function editedComposeCheck<State extends { readonly phase: string; readonly error: unknown }>(state: State): State | { readonly phase: "input"; readonly error: null } {
-  return state.phase === "input" && state.error === null ? state : { phase: "input", error: null };
+export interface ComposeEdit<Field extends string> {
+  readonly type: "edit";
+  readonly field: Field;
+}
+
+function clearedByEdit<Field extends string>(error: ComposeCheckError<Field>, edited: ComposeScreenField<Field>): boolean {
+  return error.field === "request" || error.field === edited;
+}
+
+export function editedComposeCheck<Field extends string, Confirmed extends object>(
+  state: ComposeCheckState<Field, Confirmed>,
+  edited: ComposeScreenField<Field>,
+): ComposeCheckState<Field, Confirmed> {
+  if (state.phase !== "input") return { phase: "input", error: null };
+  return state.error !== null && clearedByEdit(state.error, edited) ? { phase: "input", error: null } : state;
+}
+
+export function composeInputEditor<Field extends string, State>(
+  setCheck: (update: (current: State) => State) => void,
+  reduce: (state: State, action: ComposeEdit<Field>) => State,
+): (field: Field, apply: () => void) => void {
+  return (field, apply) => {
+    apply();
+    setCheck((current) => reduce(current, { type: "edit", field }));
+  };
 }

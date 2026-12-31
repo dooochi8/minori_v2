@@ -663,6 +663,12 @@
 | 2026-12-31 | #567 | rule-message-misdirects | 受け入れ条件に合わせて own-time-window の失敗文言へ `runAndArm` を戻したところ、非公開でシナリオから import できない関数へ案内する形が一部戻った（Claude Projects のレビュー）。指定の一文は残し、直後に watchEachFrame が中で呼びシナリオからは直接呼ばないと補った | 文章のみ: 案内どおりに直せるかは、案内の形を実際に書いてみないと分からない |
 | 2026-12-31 | HIRANO-911 | browser-truncates-input | イラストの「内容」「画風」に `maxLength` を付け、超えた分をブラウザが黙って切り、上限の文が出なかった。HIRANO-870 で直したぬりえのテーマと同じ誤りで、試験はイラストを例外にしていた。例外をなくし、作成画面の入力欄に `maxLength` があれば落ちる試験にした | ルール化 HIRANO-911 |
 | 2026-12-31 | HIRANO-911 | same-list-collected-twice | 続く2つの判定が、同じ画面の同じ欄の一覧を別々に集めていた（thermos の保守性のレビュー） | 一回限り |
+| 2026-12-31 | HIRANO-917 | edit-without-field | 11の作成画面の誤りの状態は「編集した」とだけ知らされ、どの欄かを受け取らないので、ほかの欄を変えただけで誤りの文と `aria-invalid` が消えた。edit に欄の名前を必須にして、渡し忘れを型で止め、`tests/compose-check-focus.test.mjs` が全画面のほかの欄を1つずつ変えて文が残ることを見る | ルール化 HIRANO-917 |
+| 2026-12-31 | HIRANO-917 | check-order-differs-from-screen | 劇とお便りの検査の順が画面の並びと違い、劇は空の欄、お便りは長すぎる任意の欄を、下のものから先に伝えた。`tests/compose-check-focus.test.mjs` が、必須の欄と上限のある欄を全部誤った値にして、伝える順が画面の並びと同じことを見る | ルール化 HIRANO-917 |
+| 2026-12-31 | HIRANO-917 | untyped-test-input | 編集の知らせに欄の名前を必須にしたのに、`.mjs` の試験6ファイルの9か所が名前のない形を送り続け、1件が落ちた（thermos の2本と Opus のレビュー、CI）。型検査は試験に届かない。9か所すべてに実在する欄の名前を渡した | 一回限り |
+| 2026-12-31 | HIRANO-917 | duplicated-ast-helpers | 編集の処理を4画面に同じ形で書いた（Opus のレビュー、CI の `tests/duplicate-helpers.test.mjs`）。`composeInputEditor` にまとめ、ぬりえとメールの手書きの段の移り変わりも共通の `reduceTextInputCheck` に寄せた | ルール化 HIRANO-729 |
+| 2026-12-31 | HIRANO-917 | unconstrained-option-type | 劇の編集の処理が、欄の名前と変える値を別々に受け取り、食い違っても型が通った（thermos の保守性のレビュー）。劇は下書きのキーを欄の名前にそろえ、1つの名前で両方を決める。ほかの画面は今も別々に渡すので、取り違えて別の欄の誤りが消えたり残ったりする形を `tests/compose-check-focus.test.mjs` が止める | ルール化 HIRANO-917 |
+| 2026-12-31 | HIRANO-917 | same-list-collected-twice | シナリオに足した欄の一覧の取得が、前からある必須の欄の一覧と重なった（thermos の保守性のレビュー）。欄の選び方を1か所にした | 文章のみ: 同じ一覧を集めているかは選択子の意味で決まり、静的に照合できない。verify スキルの runtime.md に書いた |
 
 ## 集計できていない範囲
 

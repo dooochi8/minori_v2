@@ -13,7 +13,7 @@ import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenSt
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { JellyLabel } from "../jelly-label";
-import type { ComposeScreenField } from "../compose-check";
+import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeField } from "../compose-field";
 import { illustNavigationDiscardsInput } from "./model";
@@ -66,10 +66,7 @@ export function IllustComposeForm({
     discardsInput: illustNavigationDiscardsInput,
   });
 
-  function editInput(apply: () => void) {
-    apply();
-    setCheck((current) => reduceIllustCheck(current, { type: "edit" }));
-  }
+  const editInput = composeInputEditor(setCheck, reduceIllustCheck);
 
   function generate() {
     if (!canGenerate || check.phase !== "confirmed") return;
@@ -98,7 +95,7 @@ export function IllustComposeForm({
                 <textarea
                   {...control}
                   value={content}
-                  onChange={(event) => editInput(() => setContent(event.currentTarget.value))}
+                  onChange={(event) => editInput("content", () => setContent(event.currentTarget.value))}
                   placeholder="例：園庭の大きな木"
                   disabled={generation.busy}
                   required
@@ -112,7 +109,7 @@ export function IllustComposeForm({
                 <textarea
                   {...control}
                   value={style}
-                  onChange={(event) => editInput(() => setStyle(event.currentTarget.value))}
+                  onChange={(event) => editInput("style", () => setStyle(event.currentTarget.value))}
                   placeholder="例：やわらかい水彩"
                   disabled={generation.busy}
                   required

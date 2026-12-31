@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { NURIE_TEXT_MAX_LENGTH } from "../packages/contracts/dist/index.js";
 
+const { createTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
 const phases = await import("../apps/client/dist/types/app/nurie-compose/phases.js");
 
 const ready = {
@@ -11,7 +12,7 @@ const ready = {
 };
 
 test("空の題材では個人情報の確認へ進まず、項目ごとの案内を出す", () => {
-  let state = phases.createNurieCheckState();
+  let state = createTextInputCheck();
   for (const blank of ["", "  "]) {
     state = phases.reduceNurieCheck(state, { type: "continue", draft: { ...ready, theme: blank } });
     assert.equal(state.phase, "input");
@@ -39,7 +40,7 @@ test("空の題材では個人情報の確認へ進まず、項目ごとの案�
 });
 
 test("個人情報の確認は明示操作でのみ生成準備へ進む", () => {
-  let state = phases.createNurieCheckState();
+  let state = createTextInputCheck();
   state = phases.reduceNurieCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
 
@@ -60,9 +61,9 @@ test("個人情報の確認は明示操作でのみ生成準備へ進む", () =>
 });
 
 test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
-  let state = phases.reduceNurieCheck(phases.createNurieCheckState(), { type: "continue", draft: ready });
+  let state = phases.reduceNurieCheck(createTextInputCheck(), { type: "continue", draft: ready });
   state = phases.reduceNurieCheck(state, { type: "confirm" });
-  state = phases.reduceNurieCheck(state, { type: "edit" });
+  state = phases.reduceNurieCheck(state, { type: "edit", field: "theme" });
   assert.deepEqual(state, { phase: "input", error: null });
 
   state = phases.reduceNurieCheck(state, { type: "continue", draft: ready });

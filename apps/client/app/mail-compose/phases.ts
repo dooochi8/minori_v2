@@ -1,6 +1,7 @@
 import { MAIL_TEXT_MAX_LENGTH, parseMailInput, type MailInputField } from "@minori/contracts";
 
-import { editedComposeCheck, textFieldMessage, type ComposeCheckState } from "../compose-check.js";
+import { textFieldMessage, type ComposeCheckState } from "../compose-check.js";
+import { reduceTextInputCheck, type TextInputCheckAction } from "../text-generation/input-check.js";
 
 export interface MailCheckDraft {
   readonly originalEmail: string;
@@ -11,15 +12,7 @@ export interface MailCheckDraft {
 
 export type MailCheckState = ComposeCheckState<MailInputField>;
 
-export type MailCheckAction =
-  | { readonly type: "edit" }
-  | { readonly type: "continue"; readonly draft: MailCheckDraft }
-  | { readonly type: "back" }
-  | { readonly type: "confirm" };
-
-export function createMailCheckState(): MailCheckState {
-  return { phase: "input", error: null };
-}
+export type MailCheckAction = TextInputCheckAction<MailInputField, MailCheckDraft>;
 
 function fieldMessage(field: MailInputField, draft: MailCheckDraft): string {
   switch (field) {
@@ -51,17 +44,8 @@ export function mailWire(draft: MailCheckDraft): {
 }
 
 export function reduceMailCheck(state: MailCheckState, action: MailCheckAction): MailCheckState {
-  if (action.type === "edit") return editedComposeCheck(state);
-  if (action.type === "back") {
-    if (state.phase === "input") return state;
-    return { phase: "input", error: null };
-  }
-  if (action.type === "continue") {
-    if (state.phase !== "input") return state;
-    const parsed = parseMailInput(mailWire(action.draft));
-    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
-    return { phase: "privacy", error: null };
-  }
-  if (state.phase !== "privacy") return state;
-  return { phase: "confirmed", error: null };
+  return reduceTextInputCheck(state, action, (draft) => {
+    const parsed = parseMailInput(mailWire(draft));
+    return parsed.kind === "rejected" ? { field: parsed.field, message: fieldMessage(parsed.field, draft) } : null;
+  });
 }

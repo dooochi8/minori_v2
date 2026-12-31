@@ -14,11 +14,12 @@ import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenSt
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { JellyLabel } from "../jelly-label";
-import type { ComposeScreenField } from "../compose-check";
+import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
 import { ComposeField } from "../compose-field";
+import { createTextInputCheck } from "../text-generation/input-check";
 import { nurieNavigationDiscardsInput } from "./model";
-import { createNurieCheckState, reduceNurieCheck } from "./phases";
+import { reduceNurieCheck, type NurieCheckState } from "./phases";
 
 const NURIE_FIELD_IDS: Readonly<Record<ComposeScreenField<NurieInputField>, string>> = {
   theme: "nurie-theme",
@@ -42,7 +43,7 @@ export function NurieComposeForm({
 }) {
   const [theme, setTheme] = useState("");
   const [targetAge, setTargetAge] = useState("");
-  const [check, setCheck] = useState(createNurieCheckState);
+  const [check, setCheck] = useState<NurieCheckState>(createTextInputCheck);
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: NURIE_FIELD_IDS,
     firstField: "theme",
@@ -64,10 +65,7 @@ export function NurieComposeForm({
     discardsInput: nurieNavigationDiscardsInput,
   });
 
-  function editInput(apply: () => void) {
-    apply();
-    setCheck((current) => reduceNurieCheck(current, { type: "edit" }));
-  }
+  const editInput = composeInputEditor(setCheck, reduceNurieCheck);
 
   function generate() {
     if (!canGenerate) return;
@@ -96,7 +94,7 @@ export function NurieComposeForm({
                 <textarea
                   {...control}
                   value={theme}
-                  onChange={(event) => editInput(() => setTheme(event.currentTarget.value))}
+                  onChange={(event) => editInput("theme", () => setTheme(event.currentTarget.value))}
                   placeholder="例：ぞう"
                   disabled={generation.busy}
                   required
@@ -110,7 +108,7 @@ export function NurieComposeForm({
                 <select
                   {...control}
                   value={targetAge}
-                  onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
+                  onChange={(event) => editInput("target_age", () => setTargetAge(event.currentTarget.value))}
                   disabled={generation.busy}
                   required
                 >
