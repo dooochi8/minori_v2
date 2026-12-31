@@ -1,3 +1,5 @@
+import { letTimePass } from "./frame-watch.mjs";
+
 export async function waitOutServerLimit(page, remainingMs) {
-  await page.waitForTimeout(Math.max(0, remainingMs));
+  await letTimePass(page, Math.max(0, remainingMs));
 }

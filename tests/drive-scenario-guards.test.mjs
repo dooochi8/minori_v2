@@ -8,7 +8,9 @@ import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "..
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
 const TABS_SUPPORT = `${scenariosDirectory}/support/tabs.mjs`;
-const TIME_OWNERS = ["support/frame-watch.mjs", "support/still-on-load.mjs", "support/server-limit.mjs", "explore/ui-random-walk.mjs"].map((file) => `${scenariosDirectory}/${file}`);
+const TIME_OWNERS = [`${scenariosDirectory}/support/frame-watch.mjs`];
+const FRAME_WATCH = TIME_OWNERS[0];
+const WALK_SCENARIO = `${scenariosDirectory}/explore/ui-random-walk.mjs`;
 
 const rules = [
   {
@@ -47,7 +49,7 @@ const rules = [
     id: "own-time-window",
     pattern: /\b(?:requestAnimationFrame|waitForTimeout|setTimeout|setInterval|timers\/promises|sleep\.mjs|scheduler)\b|\bperformance\b(?!\??\.(?!now\b)\w)/u,
     files: (file) => file.startsWith(`${scenariosDirectory}/`) && !TIME_OWNERS.includes(file),
-    message: "シナリオで時間を自前で数えない。操作を始めた時点から数えると、反映が遅い機械では見る前に時間が終わる。support/frame-watch.mjs で、操作の反映の後から数える。入口は、フレームごとに見る watchEachFrame、時間がたつのを待つ letTimePassAfter、描き直しを待つ nextFrames、読み込みから記録する recordFramesFromLoad。サーバーの制限が明けるのは support/server-limit.mjs の waitOutServerLimit で待つ。画面が変わるのを待つだけなら、その状態を waitForFunction か locator の waitFor で待つ。応答を遅らせるなら、page.route で止めて確かめてから放す（HIRANO-910）",
+    message: "シナリオで時間を自前で数えない。操作を始めた時点から数えると、反映が遅い機械では見る前に時間が終わる。support/frame-watch.mjs の runAndArm で、操作の反映の後から数える。runAndArm は watchEachFrame が中で呼ぶ。シナリオからは直接呼ばず、次の入口を使う。入口は、フレームごとに見る watchEachFrame、時間がたつのを待つ letTimePassAfter、描き直しを待つ nextFrames、読み込みから記録する recordFramesFromLoad。サーバーの制限が明けるのは support/server-limit.mjs の waitOutServerLimit で待つ。画面が変わるのを待つだけなら、その状態を waitForFunction か locator の waitFor で待つ。応答を遅らせるなら、page.route で止めて確かめてから放す（HIRANO-910）",
     bad: [
       "      else requestAnimationFrame(sample);",
       "const { requestAnimationFrame: next } = window;",
@@ -74,6 +76,14 @@ const rules = [
       "const origin = performance?.timeOrigin;",
       "queueMicrotask(() => { throw new TypeError(text); });",
     ],
+  },
+  {
+    id: "with-time-limit-owner",
+    pattern: /\bwithTimeLimit\b/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== FRAME_WATCH && file !== WALK_SCENARIO,
+    message: "withTimeLimit は呼んだ時点から数える上限なので、explore/ui-random-walk.mjs の通信待ち以外では使わない。決めた長さの待ちは support/frame-watch.mjs の letTimePass か letTimePassAfter を使う（HIRANO-930）",
+    bad: ["await withTimeLimit(300, new Promise(() => {}), \"x\").catch(() => undefined);", "const { withTimeLimit: limit } = frameWatch;"],
+    good: ["await letTimePass(page, 300);", "await letTimePassAfter(page, HOLD_MS, () => touchStart());", "await waitOutServerLimit(page, signInWait * 1_000);"],
   },
 ];
 
@@ -119,6 +129,19 @@ test("own-time-window が見逃すと分かっている書き方：Date.now の�
 test("時間を数えてよいファイルの一覧には、実際に数えているものだけを置く", async () => {
   const { pattern } = rules.find(({ id }) => id === "own-time-window");
   for (const file of TIME_OWNERS) assert.match(await readFile(path.join(repositoryRoot, file), "utf8"), pattern, `${file} はもう時間を数えていない。一覧から外す`);
+});
+
+test("own-time-window の失敗文言は runAndArm で操作の反映の後から数えると案内する", () => {
+  const { message } = rules.find(({ id }) => id === "own-time-window");
+  assert.equal(message.includes("support/frame-watch.mjs の runAndArm で、操作の反映の後から数える"), true, message);
+});
+
+test("own-time-window は still-on-load・server-limit・ui-random-walk を検査し、frame-watch だけを外す", () => {
+  const { files } = rules.find(({ id }) => id === "own-time-window");
+  for (const file of ["support/still-on-load.mjs", "support/server-limit.mjs", "explore/ui-random-walk.mjs"]) {
+    assert.equal(files(`${scenariosDirectory}/${file}`), true, `${file} が検査の対象になっていない`);
+  }
+  assert.equal(files(`${scenariosDirectory}/support/frame-watch.mjs`), false, "frame-watch.mjs まで検査している");
 });
 
 function fakeTab({ closeFails = false } = {}) {
