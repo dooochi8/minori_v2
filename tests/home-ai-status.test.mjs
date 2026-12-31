@@ -128,6 +128,19 @@ test("止める額に達した園では、画像のAppに今月は停止中と�
   assert.deepEqual(readinessOf(lowLine).filter(([, readiness]) => readiness !== "generatable"), [["nurie", "stop_line_below_one_image"], ["illust", "stop_line_below_one_image"]]);
 });
 
+test("この画面が知らない段階で止まった園でも、利用状況の画面を案内する園長には、その入口を出す", () => {
+  const noticeFor = (role, stopLineBelowOneImage) => {
+    const aiCost = decodeOrganizationCostAttention({ reached: "stage-from-a-newer-release", stoppedFeatureIds: ["nurie"], stopLineBelowOneImage });
+    return homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role, aiCost })).notice;
+  };
+  for (const stopLineBelowOneImage of [false, true]) {
+    const owner = noticeFor("owner", stopLineBelowOneImage);
+    assert.match(owner.body, /^ぬりえは、.*止める額は、利用状況の画面で変えられます。/u);
+    assert.deepEqual([owner.kind, owner.links], ["garden_attention", COST_LINKS]);
+    assert.deepEqual(noticeFor("member", stopLineBelowOneImage).links, []);
+  }
+});
+
 const UNNAMED_STOP_TITLE = "止める額で作れないAppがあります";
 const UNNAMED_STOP_BODY = /^園の今月の利用額（見積もり）が、止める額に達したか、次の1回で超えるため、作れないAppがあります。止める額は、利用状況の画面で変えられます。/u;
 
