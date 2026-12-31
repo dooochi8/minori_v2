@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import vm from "node:vm";
 
 import { MOVING_PROPERTY } from "../.agents/skills/verify/scenarios/support/motion.mjs";
 import { recordFramesFromLoad } from "../.agents/skills/verify/scenarios/support/frame-watch.mjs";
@@ -97,7 +98,7 @@ const row = (overrides = {}) => ({ tagName: "LI", transform: "none", animations:
 async function startStillWatch() {
   let content;
   await recordFramesFromLoad({ addInitScript: async (script) => { content = script.content; } }, createStillRecorder, WATCH_OPTIONS);
-  (0, eval)(content);
+  vm.runInThisContext(content);
 }
 
 test("読み込みの見張りは、印が付いていない文書と内側の frame では始めない", () => withGlobals(async () => {
