@@ -1,4 +1,5 @@
 import { MOVING_PROPERTY } from "./motion.mjs";
+import { recordFramesFromLoad } from "./frame-watch.mjs";
 
 export const TRANSFORM_TOLERANCE_PX = 0.01;
 
@@ -7,7 +8,7 @@ export const STILL_AFTER_LOADED_MS = 300;
 export const STILL_TAIL_FRAMES = 3;
 export const STILL_SHOWN_MOVES = 8;
 
-export function watchStillOnLoad({ storageKey, moving, tolerance }) {
+export function createStillRecorder({ storageKey, moving, tolerance }) {
   const readConfig = () => {
     try {
       return JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
@@ -16,7 +17,7 @@ export function watchStillOnLoad({ storageKey, moving, tolerance }) {
     }
   };
   const config = readConfig();
-  if (config === null || window.top !== window) return;
+  if (config === null || window.top !== window) return null;
   const movingProperty = new RegExp(moving, "u");
   const selector = `[data-still-on-load="${CSS.escape(config.name)}"]`;
   const firstTransform = new WeakMap();
@@ -34,43 +35,48 @@ export function watchStillOnLoad({ storageKey, moving, tolerance }) {
     if (known) known.count += 1;
     else watch.moves.set(key, { at: Math.round(now - started), detail: `#${index} ${detail}`, count: 1 });
   };
-  const sample = (now) => {
-    if (watch.cancelled) return;
-    if (started === null) started = now;
-    const elements = [...document.querySelectorAll(selector)];
-    watch.frames += 1;
-    if (document.readyState !== "loading") watch.widths.add(window.innerWidth);
-    watch.seen = Math.max(watch.seen, elements.filter((element) => element.checkVisibility()).length);
-    elements.forEach((element, index) => {
-      const transform = getComputedStyle(element).transform;
-      if (!firstTransform.has(element)) firstTransform.set(element, transform);
-      else if (changed(firstTransform.get(element), transform)) moved(now, index, "transform", `transform ${firstTransform.get(element)} → ${transform}`);
-      for (const animation of element.getAnimations({ subtree: true })) {
-        if (animation.playState !== "running" || !Number.isFinite(animation.effect?.getComputedTiming().endTime)) continue;
-        const transition = animation.transitionProperty;
-        if (transition !== undefined && !movingProperty.test(transition)) continue;
-        const target = animation.effect?.target;
-        const name = `${animation.constructor.name} ${transition ?? animation.animationName ?? "script"} @ ${target?.tagName?.toLowerCase() ?? "?"}${animation.effect?.pseudoElement ?? ""}`;
-        moved(now, index, name, name);
+  return {
+    record: watch,
+    readUntilEnded: (now) => {
+      if (watch.cancelled) return true;
+      if (started === null) started = now;
+      const elements = [...document.querySelectorAll(selector)];
+      watch.frames += 1;
+      if (document.readyState !== "loading") watch.widths.add(window.innerWidth);
+      watch.seen = Math.max(watch.seen, elements.filter((element) => element.checkVisibility()).length);
+      elements.forEach((element, index) => {
+        const transform = getComputedStyle(element).transform;
+        if (!firstTransform.has(element)) firstTransform.set(element, transform);
+        else if (changed(firstTransform.get(element), transform)) moved(now, index, "transform", `transform ${firstTransform.get(element)} → ${transform}`);
+        for (const animation of element.getAnimations({ subtree: true })) {
+          if (animation.playState !== "running" || !Number.isFinite(animation.effect?.getComputedTiming().endTime)) continue;
+          const transition = animation.transitionProperty;
+          if (transition !== undefined && !movingProperty.test(transition)) continue;
+          const target = animation.effect?.target;
+          const name = `${animation.constructor.name} ${transition ?? animation.animationName ?? "script"} @ ${target?.tagName?.toLowerCase() ?? "?"}${animation.effect?.pseudoElement ?? ""}`;
+          moved(now, index, name, name);
+        }
+      });
+      if (watch.finish !== null) {
+        watch.finish.startedAt ??= now;
+        if (now >= watch.finish.startedAt + watch.finish.afterMs) {
+          watch.finish.frames -= 1;
+          if (watch.finish.frames <= 0) {
+            watch.finish.resolve({ frames: watch.frames, seen: watch.seen, moves: [...watch.moves.values()], widths: [...watch.widths] });
+            return true;
+          }
+        }
       }
-    });
-    if (watch.finish !== null && now >= watch.finish.until) {
-      watch.finish.frames -= 1;
-      if (watch.finish.frames <= 0) {
-        watch.finish.resolve({ frames: watch.frames, seen: watch.seen, moves: [...watch.moves.values()], widths: [...watch.widths] });
-        return;
-      }
-    }
-    requestAnimationFrame(sample);
+      return false;
+    },
   };
-  requestAnimationFrame(sample);
 }
 
 export function finishStillWatch({ token, afterMs, tailFrames }) {
   const watch = window.__driveStillWatch;
   if (watch === undefined || watch.cancelled || watch.token !== token) return null;
   return new Promise((resolve) => {
-    watch.finish = { until: performance.now() + afterMs, frames: tailFrames, resolve };
+    watch.finish = { afterMs, frames: tailFrames, startedAt: null, resolve };
   });
 }
 
@@ -99,7 +105,7 @@ export async function assertStillOnLoad(page, name, { load, loaded }) {
   const reduced = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   if (reduced) throw new Error(`"${name}" の見張りは reduced-motion を no-preference にしてから呼ぶ（reduce では動きが消えて必ず通る）`);
   if (!stillWatchedPages.has(page)) {
-    await page.addInitScript(watchStillOnLoad, { storageKey: STILL_STORAGE_KEY, moving: MOVING_PROPERTY.source, tolerance: TRANSFORM_TOLERANCE_PX });
+    await recordFramesFromLoad(page, createStillRecorder, { storageKey: STILL_STORAGE_KEY, moving: MOVING_PROPERTY.source, tolerance: TRANSFORM_TOLERANCE_PX });
     stillWatchedPages.add(page);
   }
   stillTokens += 1;
