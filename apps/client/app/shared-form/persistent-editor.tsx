@@ -235,7 +235,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const actionDisabled = busy || Boolean(failed) || invalid;
   const copiedMark = copied?.target === target ? copied.mark : null;
   const copyButton = (field: string, label: ReactNode) => <button className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy", field }); }}><CopyLabel copied={copiedMark?.kind === "field" && copiedMark.field === field}>{label}をコピー</CopyLabel></button>;
-  return <section className="text-draft-editor" aria-label="下書きの編集と保存">
+  return <section className="text-draft-editor" aria-label="下書きの編集と保存" data-loading={(value === null && !failed) || undefined}>
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
     {leaveSaveNotice?.target === target ? <p role="status">前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。</p> : null}

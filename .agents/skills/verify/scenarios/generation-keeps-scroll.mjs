@@ -4,13 +4,17 @@ import { AI_RUN_STATUS, holdAcceptance, holdRequests } from "./support/held-acce
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["mail", "nurie", "youroku"];
+export const screens = ["mail", "nurie", "youroku", "seisaku", "kotoba", "geki"];
 
 const TEXT_LABEL = "下書きを作っています";
+const DRAFT_OPENING = /\/api\/v1\/artifacts\/[^/]+\/drafts$/u;
 const DRAFT_SAVED = "下書きを保存しました。";
-const MAIL = { screen: "mail", inputHeading: "返信の材料を入力", button: "返信文面を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, discards: false };
-const NURIE = { screen: "nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: "画像を作っています", resultText: "PNGをダウンロード", discards: true };
-const YOUROKU = { screen: "youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, discards: false };
+const MAIL = { screen: "mail", inputHeading: "返信の材料を入力", button: "返信文面を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
+const NURIE = { screen: "nurie", inputHeading: "ぬりえの題材を入力", button: "ぬりえを生成", label: "画像を作っています", resultText: "PNGをダウンロード", opensDraft: false, discards: true };
+const YOUROKU = { screen: "youroku", inputHeading: "指導要録の材料を入力", button: "指導要録を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
+const SEISAKU = { screen: "seisaku", inputHeading: "製作の材料を入力", button: "製作レシピを生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
+const KOTOBA = { screen: "kotoba", inputHeading: "言葉や状況を入力", button: "言い方を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: false };
+const GEKI = { screen: "geki", inputHeading: "劇の条件を入力", button: "劇脚本を生成", label: TEXT_LABEL, resultText: DRAFT_SAVED, opensDraft: true, discards: true };
 
 const NO_INSETS = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const PHONE = { name: "幅 390", width: 390, height: 844, insets: NO_INSETS };
@@ -18,8 +22,11 @@ const DESKTOP = { name: "幅 1280", width: 1280, height: 800, insets: NO_INSETS 
 const NOTCHED_PHONE = { name: "幅 402・上のセーフエリア 62px", width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 } };
 
 const CASES = Object.freeze([
-  { viewport: PHONE, target: MAIL, moves: false, regenerate: "返信文面を再生成" },
+  { viewport: PHONE, target: MAIL, moves: false, regenerate: { button: "返信文面を再生成", moves: false } },
   { viewport: PHONE, target: NURIE, moves: false },
+  { viewport: PHONE, target: SEISAKU, moves: true, regenerate: { button: "製作レシピを再生成", moves: true } },
+  { viewport: PHONE, target: KOTOBA, moves: true, regenerate: { button: "言い方を再生成", moves: true } },
+  { viewport: PHONE, target: GEKI, moves: false, regenerate: { button: "劇脚本を再生成", moves: true } },
   { viewport: DESKTOP, target: MAIL, moves: true },
   { viewport: DESKTOP, target: NURIE, moves: true },
 ]);
@@ -56,11 +63,13 @@ async function generate({ page, step, expect }, target, viewport, { button = tar
 
   const acceptance = await holdAcceptance(page);
   const status = await holdRequests(page, { method: "GET", path: AI_RUN_STATUS });
+  const draft = await holdRequests(page, { method: "POST", path: DRAFT_OPENING });
   await withCleanup(async () => {
     await generateButton.click();
     const progress = page.locator(".generation-progress");
     await progress.getByText(target.label, { exact: true }).waitFor();
     const line = await progress.elementHandle();
+    await settleMotion(page);
     const pressed = await readPosition(page, viewport);
     expect(pressed.shown, `${where}: 「${button}」を押したら「${target.label}」が画面の中に見えるはず: ${JSON.stringify({ before, pressed })}`);
     expect((pressed.scrollY !== before.scrollY) === moves, `${where}: 「${button}」を押したとき、画面は${moves ? "表示が見えるところまで動く" : "動かない"}はず: ${JSON.stringify({ before, pressed })}`);
@@ -71,18 +80,25 @@ async function generate({ page, step, expect }, target, viewport, { button = tar
     await page.waitForURL((url) => url.href !== from && url.searchParams.has("runId"));
     await status.asked;
     const accepted = await readPosition(page, viewport);
-    expect(accepted.scrollY === pressed.scrollY && accepted.shown, `${where}: 受け付けても画面の位置を変えず、「${target.label}」が見えたままのはず: ${JSON.stringify({ pressed, accepted })}`);
+    expect(accepted.scrollY === pressed.scrollY && accepted.progressTop === pressed.progressTop && accepted.shown, `${where}: 受け付けても画面の位置と表示の位置を変えず、「${target.label}」が見えたままのはず: ${JSON.stringify({ pressed, accepted })}`);
     expect(await line.evaluate((element) => element.isConnected), `${where}: 受け付けたあとも同じ表示を続け、経過秒を0に戻さないはず`);
     await step(`${where} › 受付 → 画面の位置は ${accepted.scrollY}px のまま、「${target.label}」が見えている`, { screen: target.screen, fullPage: false });
 
     status.release();
     await progress.waitFor({ state: "detached" });
+    if (target.opensDraft) {
+      await draft.asked;
+      const opening = await readPosition(page, viewport);
+      expect(opening.scrollY === pressed.scrollY, `${where}: 結果が届いて下書きを開いている間も、画面の位置を変えないはず: ${JSON.stringify({ pressed, opening })}`);
+    }
+    draft.release();
     await page.locator(".compose-layout__result").getByText(target.resultText, { exact: true }).waitFor();
     const done = await readPosition(page, viewport);
     expect(done.scrollY === pressed.scrollY, `${where}: 生成が終わっても画面の位置を変えないはず: ${JSON.stringify({ pressed, done })}`);
   }, async () => {
     await acceptance.dispose();
     await status.dispose();
+    await draft.dispose();
   });
 }
 
@@ -120,7 +136,7 @@ export default async function generationKeepsScroll(context) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await confirmInputs(page, target);
     await generate(context, target, viewport, { moves });
-    if (regenerate !== undefined) await generate(context, target, viewport, { button: regenerate, moves });
+    if (regenerate !== undefined) await generate(context, target, viewport, regenerate);
     await returnToResult(context, target, viewport);
   }
 
