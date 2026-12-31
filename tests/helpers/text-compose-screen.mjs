@@ -20,6 +20,7 @@ const { default: Kotoba } = await import("../../apps/client/dist/types/app/route
 const { default: Otayori } = await import("../../apps/client/dist/types/app/routes/otayori.js");
 const { default: Denwa } = await import("../../apps/client/dist/types/app/routes/denwa.js");
 const { default: Hiyari } = await import("../../apps/client/dist/types/app/routes/hiyari.js");
+const { default: Asobi } = await import("../../apps/client/dist/types/app/routes/asobi.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
 const { TextComposePage } = await import("../../apps/client/dist/types/app/text-generation/compose-page.js");
@@ -81,6 +82,13 @@ export const APPS = {
     input: { occurred_at: "6月12日 10時", place: "園庭", situation: "ぶつかりそうになった", injury: "けがなし", children: "4歳児2人", response: "声をかけて止めた" },
     markers: ["起きた日時 必須", "起きた場所 必須", "何が起きそうだったか、そのときの状況 必須", "けがの有無 必須", "子どもの年齢と人数 任意", "その場でしたこと 任意"], generate: "報告の下書きを生成", regenerate: "報告の下書きを再生成",
     manual: { id: "hiyari-course", name: "course", label: "経緯" }, limit: 4096,
+  },
+  "保育あそび提案": {
+    Screen: Asobi, featureId: "asobi", generated: contracts.ASOBI_FIXTURES[0].draft,
+    inputs: { "asobi-age": "3歳児", "asobi-place": "保育室", "asobi-group-size": "20人", "asobi-tools": "新聞紙", "asobi-aim": "体を動かしたい" },
+    input: { age: "3歳児", place: "保育室", group_size: "20人", tools: "新聞紙", aim: "体を動かしたい" },
+    markers: ["年齢 必須", "場所 必須", "人数 必須", "使える道具 任意", "ねらいや今の様子 任意"], generate: "遊びの案を生成", regenerate: "遊びの案を再生成",
+    manual: { id: "asobi-classic_play", name: "classic_play", label: "定番の遊び" }, limit: 4096,
   },
   "別の定義（任意の項目あり）": {
     Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,

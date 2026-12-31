@@ -9,6 +9,7 @@ const NO_INSETS = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const DEVICES = Object.freeze([
   { name: "幅320", width: 320, height: 640, insets: NO_INSETS, fitsAll: false },
   { name: "iPhone 17 Pro 縦", width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 }, fitsAll: false },
+  { name: "幅801", width: 801, height: 800, insets: NO_INSETS, fitsAll: true },
   { name: "幅1000", width: 1000, height: 800, insets: NO_INSETS, fitsAll: true },
   { name: "幅1280", width: 1280, height: 800, insets: NO_INSETS, fitsAll: true },
 ]);

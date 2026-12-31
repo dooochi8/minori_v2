@@ -1,3 +1,4 @@
+import type { AsobiInputWire } from "./asobi.js";
 import type { DenwaInputWire } from "./denwa.js";
 import type { GekiInputWire } from "./geki.js";
 import type { HiyariInputWire } from "./hiyari.js";
@@ -123,6 +124,16 @@ const TYPED_RUN_INPUT_LAYOUTS = {
     ],
     summary: ["occurred_at", "place"],
   },
+  asobi: {
+    fields: [
+      { field: "age", label: "年齢" },
+      { field: "place", label: "場所" },
+      { field: "group_size", label: "人数" },
+      { field: "tools", label: "使える道具" },
+      { field: "aim", label: "ねらいや今の様子" },
+    ],
+    summary: ["age", "place", "group_size"],
+  },
 } satisfies {
   readonly mail: RunInputLayout<keyof MailInputWire>;
   readonly seisaku: RunInputLayout<keyof SeisakuInputWire>;
@@ -134,6 +145,7 @@ const TYPED_RUN_INPUT_LAYOUTS = {
   readonly otayori: RunInputLayout<keyof OtayoriInputWire>;
   readonly denwa: RunInputLayout<keyof DenwaInputWire>;
   readonly hiyari: RunInputLayout<keyof HiyariInputWire>;
+  readonly asobi: RunInputLayout<keyof AsobiInputWire>;
 };
 
 const RUN_INPUT_LAYOUTS: ReadonlyMap<string, RunInputLayout<string>> = new Map(Object.entries(TYPED_RUN_INPUT_LAYOUTS));

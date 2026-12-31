@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari"];
+export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi"];
 
 const REJECTED_HEADING = "生成の依頼は受け付けられませんでした";
 
@@ -40,6 +40,11 @@ const screensUnderTest = [
     screen: "hiyari", path: "/ai/hiyari", inputHeading: "ヒヤリハットの出来事を入力", button: "報告の下書きを生成",
     fill: COMPOSE_FILLS.hiyari,
     kept: { label: /^何が起きそうだったか/u, value: "ブランコをこいでいる子どもの前を、ボールを追いかけた別の子どもが横切り、ぶつかりそうになった。" },
+  },
+  {
+    screen: "asobi", path: "/ai/asobi", inputHeading: "遊びの条件を入力", button: "遊びの案を生成",
+    fill: COMPOSE_FILLS.asobi,
+    kept: { label: /^ねらいや今の様子/u, value: "雨で外に出られず、体を動かして発散したい" },
   },
 ];
 
