@@ -1,4 +1,5 @@
-import { isOrganizationCostLines, type OrganizationCostLines } from "./cost-lines.js";
+import { decodeOrganizationCostLines, isOrganizationCostLines, type OrganizationCostLines } from "./cost-lines.js";
+import { isRecord } from "./record.js";
 
 /** Transport bounds, not product quotas or approved prices. */
 export const USAGE_BALANCE_MAX_ITEMS = 128;
@@ -73,4 +74,10 @@ export function isOrganizationUsage(value: unknown): value is OrganizationUsage 
   }
   return snapshot.estimated_cost_jpy_micros === cost &&
     snapshot.unsettled_reservation_jpy_micros === held;
+}
+
+export function decodeOrganizationUsage(value: unknown): OrganizationUsage | null {
+  if (!isRecord(value)) return null;
+  const usage = { ...value, cost_lines: decodeOrganizationCostLines(value.cost_lines) };
+  return isOrganizationUsage(usage) ? usage : null;
 }

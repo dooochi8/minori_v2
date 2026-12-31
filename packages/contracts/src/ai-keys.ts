@@ -1,7 +1,7 @@
 import { ROLE_LABELS } from "./labels.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
-import { hasExactKeys, isOneOf, isRecord } from "./record.js";
+import { hasExactKeys, isDistinctList, isOneOf, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp, readKnownIds } from "./wire.js";
 
 export const AI_KEY_PROVIDERS = ["anthropic", "google"] as const;
@@ -212,11 +212,9 @@ function decodeAvailability(value: unknown): AiKeyAvailability | null {
 }
 
 function decodeProviders<T extends { readonly provider: AiKeyProvider }>(value: unknown, decode: (entry: unknown) => T | null): readonly T[] | null {
-  if (!Array.isArray(value)) return null;
-  const decoded = value.map(decode).filter((entry) => entry !== null);
-  const complete = decoded.length === AI_KEY_PROVIDERS.length && value.length === AI_KEY_PROVIDERS.length &&
-    AI_KEY_PROVIDERS.every((provider, index) => decoded[index]?.provider === provider);
-  return complete ? decoded : null;
+  if (!Array.isArray(value) || !value.every(isRecord) || !isDistinctList(value.map((entry) => entry.provider), isApiIdentifier)) return null;
+  const decoded = value.filter((entry) => isAiKeyProvider(entry.provider)).map(decode).filter((entry) => entry !== null);
+  return AI_KEY_PROVIDERS.every((provider, index) => decoded[index]?.provider === provider) ? decoded : null;
 }
 
 export function decodeAiKeySettings(value: unknown): AiKeySettings | null {

@@ -33,7 +33,7 @@ function usageWith(costLines, { settled = 900_000_000, held = 200_000_000 } = {}
   return usage;
 }
 
-async function openUsage({ role = "owner", url = "/usage", lines = DEFAULT_LINES, answerChange = () => new Response("", { status: 500 }) } = {}) {
+async function openUsage({ role = "owner", url = "/usage", lines = DEFAULT_LINES, grow = (usage) => usage, answerChange = () => new Response("", { status: 500 }) } = {}) {
   const server = { lines, changes: [], usageReads: 0, usageDown: false, usageGate: undefined };
   const respond = async (path, init) => {
     if (path.includes(LINES_PATH)) {
@@ -44,7 +44,7 @@ async function openUsage({ role = "owner", url = "/usage", lines = DEFAULT_LINES
       server.usageReads += 1;
       if (server.usageDown) return new Response("", { status: 503 });
       await server.usageGate;
-      return Response.json(usageWith(server.lines));
+      return Response.json(grow(usageWith(server.lines)));
     }
     return undefined;
   };
@@ -93,6 +93,43 @@ for (const [label, lines, shown] of [
     }
   });
 }
+
+const FROM_A_NEWER_RELEASE = "stage-from-a-newer-release";
+const withUnknownStage = (usage) => ({ ...usage, cost_lines: { ...usage.cost_lines, reached: FROM_A_NEWER_RELEASE } });
+
+test("この画面が知らない段階の園でも、額は出し、知っている段階のどれとも伝えず、額を変えられる", async () => {
+  const view = await openUsage({
+    grow: withUnknownStage,
+    answerChange: (server) => {
+      server.lines = { ...DEFAULT_LINES, stop_jpy: 5_000, version: 1 };
+      return Response.json({ warning_jpy: 1_000, stop_jpy: 5_000, version: 1 });
+    },
+  });
+  try {
+    assert.match(view.text(), /今月の利用額（見積もり・処理中を含む）1,100 円知らせる額1,000 円止める額3,000 円/u);
+    assert.equal(findAll(view.container, (node) => node.getAttribute?.("class") === "cost-lines__reached").length, 0);
+    assert.ok(!view.text().includes(FROM_A_NEWER_RELEASE));
+    await view.press("額を変える");
+    await view.enter("cost-lines-stop", "5000");
+    await view.submit();
+    assert.ok(await waitUntil(() => /止める額5,000 円/u.test(view.text())), view.text());
+    assert.deepEqual(view.server.changes, [{ method: "PUT", body: { warning_jpy: 1_000, stop_jpy: 5_000, expected_version: 0 } }]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("この画面が知らない段階でも、止める額が画像1枚分より低いことは伝える", async () => {
+  const view = await openUsage({
+    lines: { ...DEFAULT_LINES, warning_jpy: 1, stop_jpy: 47 },
+    grow: withUnknownStage,
+  });
+  try {
+    assert.match(view.text(), /いまの額の設定では、画像を作れません。/u);
+  } finally {
+    view.unmount();
+  }
+});
 
 test("副管理者には額を変えるボタンを出さず、園長だけが変えられると伝える", async () => {
   const view = await openUsage({ role: "admin" });
