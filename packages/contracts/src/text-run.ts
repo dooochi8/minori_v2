@@ -59,7 +59,9 @@ export function textSectionsToHandOver(featureId: string, sections: readonly Tex
 
 export function textHandOverText(featureId: string, sections: readonly TextResultSection[]): string {
   const withHeadings = isTextFieldFeatureId(featureId) && TEXT_COPY_HEADINGS[featureId] === "included";
-  return textSectionsToHandOver(featureId, sections).map(({ label, value }) => withHeadings ? `■${label}\n${value}` : value).join("\n\n");
+  const handedOver = textSectionsToHandOver(featureId, sections);
+  if (!withHeadings) return handedOver.map(({ value }) => value).join("\n\n");
+  return handedOver.filter(({ value }) => value.trim() !== "").map(({ label, value }) => `■${label}\n${value}`).join("\n\n");
 }
 
 export function textResultCopyText(featureId: string, content: string): string | null {

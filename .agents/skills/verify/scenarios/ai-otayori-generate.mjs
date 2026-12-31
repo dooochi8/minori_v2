@@ -79,6 +79,7 @@ export default async function aiOtayoriGenerate(drive) {
 
     await app.shareInGarden({ includes: EDITED, terms: [TITLE, BODY, CHECKS] });
     await app.copiesFromShare({ button: "お便りをコピー", text: LETTER_TEXT, leavesOut: CHECKS });
+    await app.revokesShare();
 
     await app.leavesOtherAppBlank();
     await app.listsOwnRuns(2);

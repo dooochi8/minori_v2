@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { HIYARI_INJURIES } from "../packages/contracts/dist/index.js";
+import { HIYARI_CONDITION_UNSETTLED, HIYARI_INJURIES, HIYARI_INJURY_UNSETTLED } from "../packages/contracts/dist/index.js";
 import { hiyariCompose } from "../apps/client/dist/types/app/hiyari-compose/definition.js";
 import { blankTextInputs, shownTextInputRows, textComposeRequest, textInputError } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 
@@ -13,10 +13,12 @@ const filled = { ...blankTextInputs(inputs), ...near };
 
 test("ヒヤリハット報告の画面：子どもと職員の名前を書かないように、急ぐときは園の対応を先にするように案内し、原因はAIの見立てだと伝える", () => {
   assert.match(inputs.situation.hint, /子どもや職員の名前は書かず/u);
-  assert.match(inputs.situation.hint, /急ぐ.*報告を待たず、園の決まりの対応を先に/u);
+  assert.match(inputs.situation.hint, /病気や家庭のことは、出来事に関係があるときだけ/u);
+  assert.match(inputs.injury.hint, /小さなけがも「けがあり」です。/u);
   assert.match(inputs.children.hint, /名前は書かないでください。/u);
   assert.match(copy.privacyNotice, /子どもや職員の名前/u);
-  assert.match(copy.run.draft, /急ぐかもしれないときは.*園の決まりの対応を先に.*考えられる原因は、AIの見立てです。.*「報告の前に確かめること」を入れません。/u);
+  assert.match(copy.run.draft, /急ぐかもしれないときは.*園の決まりの対応を先に.*「まだ確かめられていません」と書かれたところを直して.*考えられる原因は、AIの見立てです。.*書いた人、書いた日は入っていない.*「コピー」には入れませんが、園内共有には入ります。/u);
+  assert.ok(HIYARI_INJURY_UNSETTLED.endsWith("まだ確かめられていません。") && HIYARI_CONDITION_UNSETTLED.endsWith("まだ確かめられていません。"), "案内の言葉で、下書きの文を探せる");
 });
 
 test("ヒヤリハット報告の画面：足りない欄と長すぎる欄を名指しし、書いていない任意の欄は送らない", () => {

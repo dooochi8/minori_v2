@@ -71,6 +71,7 @@ export default async function aiHiyariGenerate(drive) {
 
     await app.shareInGarden({ includes: EDITED });
     await app.copiesFromShare({ button: "ヒヤリハット報告をコピー", text: report, leavesOut: CHECKS });
+    await app.revokesShare();
 
     await app.leavesOtherAppBlank();
     await app.listsOwnRuns(2);
