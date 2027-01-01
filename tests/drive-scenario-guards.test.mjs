@@ -8,7 +8,6 @@ import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "..
 
 const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
 const TABS_SUPPORT = `${scenariosDirectory}/support/tabs.mjs`;
-const REQUEST_WATCH = `${scenariosDirectory}/support/api-requests.mjs`;
 const TIME_OWNERS = [`${scenariosDirectory}/support/frame-watch.mjs`];
 const FRAME_WATCH = TIME_OWNERS[0];
 const WALK_SCENARIO = `${scenariosDirectory}/explore/ui-random-walk.mjs`;
@@ -24,19 +23,19 @@ const rules = [
   },
   {
     id: "unawaited-drive-seed",
-    pattern: new RegExp(`(?<![\\w.]|await |return )\\b(?:${SCENARIO_D1_HELPER_NAMES.join("|")}|\\w+\\.(?:changeBetweenRequests|settled))\\(`, "u"),
+    pattern: new RegExp(`(?<![\\w.]|await |return |function )\\b(?:${[...SCENARIO_D1_HELPER_NAMES, "watchApi", "changeAfterAnswers"].join("|")})\\(`, "u"),
     files: (file) => file.startsWith(`${scenariosDirectory}/`),
-    message: `${SCENARIO_D1_HELPER_NAMES.join("・")} は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）`,
-    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);", "  expireInvitations(late, owner.garden);", "expireTermsConsent(owner);", "  api.changeBetweenRequests(expireSessions, user);", "    api.settled();"],
-    good: ["  await addMember(staff, owner.garden, \"member\");", "const rows = (await feedbackRows(author)).find((row) => row.ok);", "async function signIn({ addMember, grantOperator }) {", "  await expireInvitations(late, owner.garden);", "  await api.changeBetweenRequests(expireSessions, user);", "    await api.settled();"],
+    message: `${SCENARIO_D1_HELPER_NAMES.join("・")} は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）。support/api-requests.mjs の watchApi と changeAfterAnswers も、await しないと要求を数える前や変える前に次の操作へ進む（HIRANO-846）`,
+    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);", "  expireInvitations(late, owner.garden);", "expireTermsConsent(owner);", "  changeAfterAnswers(expireSessions, user);", "  const changeAfterAnswers = watchApi(context);"],
+    good: ["  await addMember(staff, owner.garden, \"member\");", "const rows = (await feedbackRows(author)).find((row) => row.ok);", "async function signIn({ addMember, grantOperator }) {", "  await expireInvitations(late, owner.garden);", "  await changeAfterAnswers(expireSessions, user);", "  const changeAfterAnswers = await watchApi(context);", "export async function watchApi(context) {", "  return async function changeAfterAnswers(change, ...args) {"],
   },
   {
     id: "mutates-before-load",
     pattern: /\b(?:expireSessions|expireTermsConsent)\s*\(/u,
     files: (file) => file.startsWith(`${scenariosDirectory}/`),
-    message: "シナリオで expireSessions・expireTermsConsent を直接呼ばない。画面の読み込みが残っていると、変えた後に API へ届いた要求が Session の行を消したり、画面を先に移したりして、たまに落ちる。support/api-requests.mjs の watchApi を最初の画面の前に作り、await api.changeBetweenRequests(expireSessions, 利用者) で、届いていない要求がなくなってから変える（HIRANO-846）",
-    bad: ["  await expireSessions(user);", "await expireTermsConsent(owner);", "  await api.changeBetweenRequests(() => expireSessions(user));"],
-    good: ["  await api.changeBetweenRequests(expireSessions, user);", "await api.changeBetweenRequests(expireTermsConsent, owner);", "export default async function usage({ seed, expireTermsConsent, expect }) {", "  await expireInvitations(late, owner.garden);"],
+    message: "シナリオで expireSessions・expireTermsConsent を直接呼ばない。画面の読み込みが残っていると、変えた後に API へ届いた要求が Session の行を消したり、画面を先に移したりして、たまに落ちる。最初の画面の前に support/api-requests.mjs の watchApi で changeAfterAnswers を作り、await changeAfterAnswers(expireSessions, 利用者) で、残っている応答が返ってから変える（HIRANO-846）",
+    bad: ["  await expireSessions(user);", "await expireTermsConsent(owner);", "  await changeAfterAnswers(() => expireSessions(user));", "await helpers.expireSessions(user);"],
+    good: ["  await changeAfterAnswers(expireSessions, user);", "await changeAfterAnswers(expireTermsConsent, owner);", "export default async function usage({ seed, expireTermsConsent, expect }) {", "  await expireInvitations(late, owner.garden);"],
   },
   {
     id: "cross-process-sqlite-write",
@@ -49,7 +48,7 @@ const rules = [
   {
     id: "unclosed-extra-tab",
     pattern: /\bnewPage\b|\b(?:waitForEvent|on|once)\(\s*["'`](?:page|popup)["'`]/u,
-    files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== TABS_SUPPORT && file !== REQUEST_WATCH,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== TABS_SUPPORT,
     message: "シナリオで別のタブを直接開いたり待ったりしない。途中で失敗すると、そのタブを閉じる行まで届かない。support/tabs.mjs の withNewTab（自分で開く）か withOpenedTab（リンクなどで開く）を使う（HIRANO-823）",
     bad: ["  const otherTab = await page.context().newPage();", "await context[\"newPage\"]();", "const { newPage } = context;", "    const opened = context.waitForEvent(\"page\");", "const popup = page.waitForEvent('popup');", "context.on(\"page\", (tab) => tabs.push(tab));", "page.once(\"popup\", remember);"],
     good: ["  await withNewTab(page.context(), async (otherTab) => {", "    await withOpenedTab(context, () => link.click(), async (legalPage) => {", "const download = page.waitForEvent(\"download\");", "page.on(\"response\", remember);", "await renewPageTitle(page);"],
@@ -160,6 +159,16 @@ test("heading-without-level が見逃すと分かっている書き方：文字�
     "await page.getByRole(\"heading\", { name: target.title, exact: true }).waitFor();",
     "await page.getByRole(\"heading\", { name, exact: true }).waitFor();",
     "  name: entry.heading,",
+  ]) assert.equal(pattern.test(line), false, line);
+});
+
+test("mutates-before-load が見逃すと分かっている書き方：別名、省略可能な呼び出し、call、別の関数へ渡す形", () => {
+  const { pattern } = rules.find(({ id }) => id === "mutates-before-load");
+  for (const line of [
+    "const late = expireSessions;",
+    "await expireSessions?.(user);",
+    "await expireSessions.call(null, user);",
+    "await change(expireSessions, user);",
   ]) assert.equal(pattern.test(line), false, line);
 });
 

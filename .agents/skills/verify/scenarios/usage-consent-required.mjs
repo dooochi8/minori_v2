@@ -7,7 +7,7 @@ const GARDEN = "検証あおい園";
 const CONSENT_LABEL = "利用規約とプライバシーポリシーに同意します";
 
 export default async function usageConsentRequired({ page, context, step, login, signedInHome, seed, expireTermsConsent, expect }) {
-  const api = watchApi(context);
+  const changeAfterAnswers = await watchApi(context);
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(owner) === 200, "owner のログインに失敗した");
   await signedInHome();
@@ -22,7 +22,7 @@ export default async function usageConsentRequired({ page, context, step, login,
   await page.getByRole("heading", { name: "この園では今月まだ AI App が使われていません", exact: true }).waitFor();
   await step("settings › リンク「利用状況を確認する」→ usage（同意済み）", { screen: "usage" });
 
-  await api.changeBetweenRequests(expireTermsConsent, owner);
+  await changeAfterAnswers(expireTermsConsent, owner);
   const rejected = usageResponse();
   await page.getByRole("button", { name: "最新の記録を取得", exact: true }).click();
   expect((await rejected).status() === 403, "規約の版が上がった後の利用状況APIは403のはず");

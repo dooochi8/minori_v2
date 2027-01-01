@@ -711,7 +711,8 @@
 | 2027-01-01 | HIRANO-941 | duplicated-ast-helpers | 劇脚本の全体のコピーだけ、見出しつきの文を専用の関数で組み立てていたため、共有の画面からのコピーには見出しが付かなかった（HIRANO-840 のレビュー）。専用の関数を消して、どの App も `textHandOverText` を通す。作成画面と共有のコピーが同じ文かを全部の App で照合する試験を足した（`tests/shared-artifacts.test.mjs`、直す前のコードで失敗を確認） | ルール化 HIRANO-941 |
 | 2027-01-01 | HIRANO-941 | cleanup-skipped | 劇の drive シナリオに足した共有を解除せずに終え、同じ園を使う後のシナリオの共有の一覧に残る形だった（thermos の2本と Opus のレビュー）。共有の確認を1回にまとめ、詳細から解除して終える | 文章のみ: どのシナリオが園を共有するかと、何を残してよいかは手順ごとの判断が要り、静的に判定できない |
 | 2027-01-01 | HIRANO-941 | duplicated-ast-helpers | 共有からのコピーを確かめる手順を、文章の App の共通の流れから劇のシナリオへ写した（thermos の保守性のレビュー）。`support/draft-copies.mjs` に1つにした（手順の一部だけの写しなので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
-| 2027-01-01 | HIRANO-846 | mutates-before-load | drive の auth-session-lifecycle が、設定画面や2つ目のタブの読み込みの応答を待たずに Session を期限切れにしていた（HIRANO-834 のレビュー）。期限切れの後に API へ届いた要求が Session の行を消し、画面の get-session が 401 でなく 200 になる。読み込み8種類のどれを止めても同じ落ち方になった。要求が残っていない間にだけ変える `watchApi` を作り、`expireSessions`・`expireTermsConsent` の直接の呼び出しを検査で止める | ルール化 HIRANO-846 |
+| 2027-01-01 | HIRANO-846 | mutates-before-load | drive の auth-session-lifecycle が、設定画面や2つ目のタブの読み込みの応答を待たずに Session を期限切れにしていた（HIRANO-834 のレビュー）。期限切れの後に API へ届いた要求が Session の行を消し、画面の get-session が 401 でなく 200 になる。読み込み8種類のどれを止めても同じ落ち方になった。残っている応答が全部返ってから変える `watchApi` を作り、`expireSessions`・`expireTermsConsent` の直接の呼び出しを検査で止める | ルール化 HIRANO-846 |
+| 2027-01-01 | #594 | vacuous-test | 要求を止める部品の試験が、止める処理を登録したかだけを見て、実際に断るかを見ていなかった。要求を通す形に壊しても全部通った（thermos の品質担当と Opus のレビュー）。偽の画面から登録した処理を動かして、断ったか・中継したかを見る形にした。修正前に失敗・修正後に通過を確認（変える間も要求を通す形に壊すと失敗し、戻すと通る） | ルール化待ち HIRANO-767 |
 
 ## 集計できていない範囲
 

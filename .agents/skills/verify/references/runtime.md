@@ -77,7 +77,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 
 操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記し、[所要時間の表](#suiteci-と同じ一括実行)に足す。別のタブは [`support/tabs.mjs`](../scenarios/support/tabs.mjs) の `withNewTab`（自分で開く）か `withOpenedTab`（リンクなどで開く）を使う。どちらも、開いた後の処理が失敗してもタブを閉じる。直接開く・待つ形は `tests/drive-scenario-guards.test.mjs` が止めるが、`window.open`、`context.pages()`、改行をはさむ呼び出しは見ない。
 
-`expireSessions` と `expireTermsConsent` は、読み込みの途中の画面があると、変えた後に API へ届いた要求が先に拒否を受け取って結果が変わる。[`support/api-requests.mjs`](../scenarios/support/api-requests.mjs) の `watchApi(context)` を最初の画面を開く前に作り、`await api.changeBetweenRequests(expireSessions, 利用者)` の形で渡す。新しい要求を止め、送信済みの API の応答が全部返ってから変え、終わったら要求を通す。別のタブを閉じる前は、`await api.settled()` でそのタブの応答を待つ。閉じたタブや前の画面が残した要求は、ブラウザからは終わりが分からないため数えない（HIRANO-846）。
+`expireSessions` と `expireTermsConsent` は、画面の読み込みが残っているうちに呼ぶと、後から API へ届いた要求が先に拒否を受け取り、結果が変わる。[`support/api-requests.mjs`](../scenarios/support/api-requests.mjs) を通す。最初の画面を開く前に `const changeAfterAnswers = await watchApi(context)` とし、`await changeAfterAnswers(expireSessions, 利用者)` の形で1回だけ変える。それまでの API の要求はシナリオが中継するので、画面が取り消した要求や、閉じたタブ、前の画面の要求の応答も待てる。変える間の新しい API の要求は失敗させ、終わると中継を外す。続けて同じ画面を使うときは、先に読み込みの完了を画面の表示で待つ。`page.route` で扱っている要求は中継を通らないので、外してから呼ぶ（HIRANO-846）。
 
 シナリオを書く時に2回以上繰り返したミスは次の3つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#スキルに書くとき)）。
 
