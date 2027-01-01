@@ -84,12 +84,12 @@ const AI_KEY_NOTE = `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と確認�
 const COST_NOTE = `${ORGANIZATION_COST_STOPPED_MESSAGE}入力と確認までは進められます。`;
 const LOW_LINE_NOTE = "止める額が画像1枚分の見積もりより低いため、作れません。入力と確認までは進められます。";
 const ERROR_NOTE = "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
-const ACCEPTANCE_CHECK_NOTE = "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から画像ができていないか確認してください。履歴へ移ると、入力した内容は消えます。";
+const ACCEPTANCE_CHECK_NOTE = "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から、今回の生成が履歴に残っていないか確認してください。履歴へ移ると、入力した内容は消えます。";
 
 const generationGuides = {
   nurie: {
     busy: { note: BUSY_NOTE, button: "生成しています…" },
-    run_check: { note: "「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。変わらないときは、AI結果の履歴を確認してください。", button: "状態の再確認が必要です" },
+    run_check: { note: "「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。", button: "状態の再確認が必要です" },
     acceptance_check: { note: ACCEPTANCE_CHECK_NOTE, button: "状態の再確認が必要です" },
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "ぬりえを生成（準備中）" },

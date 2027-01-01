@@ -14,14 +14,14 @@ const SCREENS = [
     Screen: Nurie, featureId: "nurie", generated: {},
     inputs: { "nurie-theme": "  ぞう  ", "nurie-target-age": "3〜4歳" }, sent: { theme: "  ぞう  ", target_age: "3〜4歳" },
     generate: "ぬりえを生成", regenerate: "別のぬりえを生成", described: { "nurie-theme": null, "nurie-target-age": null }, description: "誤りの文だけで、注意書きを重ねない",
-    unconfirmed: "状態の再確認が必要です", recheckGuide: /^「状態を再確認」で元の実行を確認してから、再生成してください。/u, consentRequired: "状態の再確認が必要です",
+    unconfirmed: "状態の再確認が必要です", recheckGuide: /^「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。$/u, consentRequired: "状態の再確認が必要です",
     policy: "確認してから、ぬりえを1枚生成します", privacyNotice: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。", unavailable: "ぬりえを生成（準備中）", ready: "下の生成ボタンで入力を送信し、ぬりえを作成します。",
   },
   {
     Screen: Illust, featureId: "illust", generated: {},
     inputs: { "illust-content": "  園庭の大きな木  ", "illust-style": "やわらかい水彩\n" }, sent: { content: "園庭の大きな木", style: "やわらかい水彩" },
     generate: "イラストを生成", regenerate: "別のイラストを生成", described: { "illust-content": "illust-privacy-note", "illust-style": "illust-privacy-note" }, description: "注意書きを指す",
-    unconfirmed: "実行状態の確認が必要です", recheckGuide: /^同じ入力を再送せず、状態やAI結果の履歴を確認してください。/u, consentRequired: "実行状態の確認が必要です",
+    unconfirmed: "実行状態の確認が必要です", recheckGuide: /^同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。$/u, consentRequired: "実行状態の確認が必要です",
     policy: "確認してから、イラストを1枚生成します", privacyNotice: "児童本人を再現する依頼には対応できません。", unavailable: "イラストを生成（準備中）", ready: "下の生成ボタンで、確認した内容と画風を送信します。",
   },
 ];
@@ -32,7 +32,7 @@ const sendButton = ({ container }, { featureId }) => findAll(container, (node) =
 const note = ({ container }, { featureId }) => byId(container, `${featureId}-generation-note`).textContent;
 const assertHistoryGuide = (view, app) => {
   assert.equal(button(view.container, "状態を再確認") === undefined, true);
-  assert.equal(note(view, app), "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から画像ができていないか確認してください。履歴へ移ると、入力した内容は消えます。");
+  assert.equal(note(view, app), "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から、今回の生成が履歴に残っていないか確認してください。履歴へ移ると、入力した内容は消えます。");
   assert.equal(findAll(view.container, (node) => node.tagName === "A" && node.textContent === "AI結果の履歴を開く").length, 1);
 };
 const disabled = (element) => element.getAttribute("disabled") !== null;

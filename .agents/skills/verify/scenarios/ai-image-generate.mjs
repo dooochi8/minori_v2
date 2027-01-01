@@ -8,7 +8,7 @@ export const screens = ["nurie", "illust", "runs", "run"];
 
 const PNG_SIGNATURE = "89504e470d0a1a0a";
 
-const HISTORY_CHECK = "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から画像ができていないか確認してください。履歴へ移ると、入力した内容は消えます。";
+const HISTORY_CHECK = "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から、今回の生成が履歴に残っていないか確認してください。履歴へ移ると、入力した内容は消えます。";
 
 const APPS = [
   {
