@@ -27,6 +27,7 @@ export const nurieCompose: ImageComposeDefinition<NurieInputField> = {
   needsRunCheck: ({ state, runId }) => state.kind === "failed" && runId !== null,
   noteDescribesInputs: false,
   confirmedCanGoBack: false,
+  confirmedHeadingWidth: "card",
   copy: {
     inputHeading: "ぬりえの題材を入力",
     privacyNotice: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。確認して続けるだけでは送信しません。生成ボタンを押すと入力を送信します。",

@@ -1,16 +1,16 @@
+import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeConfirmedCard, ComposeInputCard, ComposeSubmitCard, composePrivacyNoteId } from "../compose-card";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { gardenImageStop, selectedGarden } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
-import { textInputNames } from "../text-generation/compose-definition";
-import type { TextComposeFormProps } from "../text-generation/compose-page";
+import { textComposeRequest, textInputNames } from "../text-generation/compose-definition";
 import { InputRows } from "../text-generation/input-rows";
 import { useFieldInputs } from "../text-generation/use-field-inputs";
 import { ImageAvailabilityNotice } from "./availability-notice";
 import { imageNavigationDiscardsInput, type ImageComposeDefinition } from "./compose-definition";
-import { imageGenerationGuide, imageLeaveDialogCopy } from "./copy";
+import { imageComposeCopy, imageGenerationGuide, imageLeaveDialogCopy } from "./copy";
 import { useImageGeneration } from "./hooks";
 import { imageGenerationSituation } from "./model";
 import { ImageGenerationResultPanel } from "./result-panel";
@@ -23,9 +23,10 @@ export function ImageComposeForm<Field extends string>({
   onSelectGarden,
   onRefreshGardens,
   onRecheckGardens,
-}: TextComposeFormProps & { readonly definition: ImageComposeDefinition<Field> }) {
+}: ComposeFormProps & { readonly definition: ImageComposeDefinition<Field> }) {
   const { featureId, copy } = definition;
-  const { rows, values, check, ...entry } = useFieldInputs(definition);
+  const entry = useFieldInputs(definition);
+  const { values, check } = entry;
   const generation = useImageGeneration({
     featureId,
     organizationId: gardenState.selectedGardenId,
@@ -35,13 +36,13 @@ export function ImageComposeForm<Field extends string>({
     onUnauthorized,
   });
   const navigation = useComposeLeaveGuard({
-    hasInput: textInputNames(rows.inputs).some((name) => values[name].length > 0),
+    hasInput: textInputNames(definition.inputs).some((name) => values[name].length > 0),
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
     discardsInput: imageNavigationDiscardsInput,
   });
 
-  const request = definition.toRequest(values);
+  const request = check.phase === "input" ? null : textComposeRequest(definition, values);
   const available = generation.availability === "available";
   const canRegenerate = generation.action === "regenerate";
   const canGenerate = available && check.phase === "confirmed" && !generation.busy && generation.action !== null;
@@ -53,7 +54,7 @@ export function ImageComposeForm<Field extends string>({
   }));
 
   function generate() {
-    if (!canGenerate || request.kind === "rejected") return;
+    if (!canGenerate || request?.kind !== "accepted") return;
     if (canRegenerate) void generation.regenerate(request.input);
     else void generation.submit(request.input);
   }
@@ -68,18 +69,18 @@ export function ImageComposeForm<Field extends string>({
           <ComposeInputCard
             featureId={featureId}
             heading={copy.inputHeading}
-            privacyNote="入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。"
+            privacyNote={imageComposeCopy.inputNote}
             disabled={generation.busy}
             onContinue={entry.continueToPrivacy}
           >
             <InputRows
-              {...rows}
-              inputField={(name) => definition.noteDescribesInputs ? { ...rows.inputField(name), noteId: composePrivacyNoteId(featureId) } : rows.inputField(name)}
+              {...entry.rows}
+              noteId={definition.noteDescribesInputs ? composePrivacyNoteId(featureId) : undefined}
               disabled={generation.busy}
             />
           </ComposeInputCard>
 
-          {check.phase === "privacy" && request.kind === "accepted" ? (
+          {check.phase === "privacy" && request?.kind === "accepted" ? (
             <ComposePrivacyCheck
               screen={featureId}
               notice={{ text: copy.privacyNotice, whenHintsFound: "keep" }}
@@ -94,10 +95,10 @@ export function ImageComposeForm<Field extends string>({
           {check.phase === "confirmed" ? (
             <ComposeConfirmedCard
               titleId={`${featureId}-confirmed-title`}
-              heading="入力内容を確認しました"
+              heading={imageComposeCopy.confirmedHeading}
               headingRef={entry.confirmedTitleRef}
-              headingWidth={definition.confirmedCanGoBack ? "text" : "card"}
-              message={available ? copy.confirmedMessage : "利用できる状態になるまで、生成は始まりません。"}
+              headingWidth={definition.confirmedHeadingWidth}
+              message={available ? copy.confirmedMessage : imageComposeCopy.confirmedUnavailable}
               disabled={generation.busy}
               onBack={definition.confirmedCanGoBack ? entry.backToInput : null}
             />
@@ -114,6 +115,7 @@ export function ImageComposeForm<Field extends string>({
             featureId={featureId}
             heading={copy.generateHeading}
             note={guide.note}
+            trigger={{ type: "submit" }}
             icon="draw"
             buttonLabel={guide.button}
             canGenerate={canGenerate}

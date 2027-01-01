@@ -94,6 +94,7 @@ export function TextGenerateCard({ featureId, heading, note, submission, error, 
       heading={heading}
       headingRef={titleRef}
       note={note}
+      trigger={{ type: "submit" }}
       icon="write"
       buttonLabel={buttonLabel}
       canGenerate={canGenerate}

@@ -29,8 +29,8 @@ export type TextComposeInputs<Name extends string> = Readonly<Record<Name, TextC
 export type TextComposeValues<Name extends string> = Readonly<Record<Name, string>>;
 type NoOutputNames<F extends TextFieldFeatureId> = { readonly [Field in TextField<F>]?: undefined };
 
-export type TextComposeRequest<InputField extends string> =
-  | { readonly kind: "accepted"; readonly input: object }
+export type TextComposeRequest<InputField extends string, Input extends object = object> =
+  | { readonly kind: "accepted"; readonly input: Input }
   | { readonly kind: "rejected"; readonly field: InputField };
 
 type TextOutputParse<Draft> =
@@ -50,9 +50,9 @@ export interface TextComposeCopy {
   readonly run: TextRunCopy;
 }
 
-export interface TextComposeInputPart<InputField extends string> {
+export interface TextComposeInputPart<InputField extends string, Input extends object = object> {
   readonly inputs: TextComposeInputs<ComposeScreenField<InputField>>;
-  readonly toRequest: (values: TextComposeValues<ComposeScreenField<InputField>>) => TextComposeRequest<InputField>;
+  readonly toRequest: (values: TextComposeValues<ComposeScreenField<InputField>>) => TextComposeRequest<InputField, Input>;
 }
 
 export interface TextComposeDefinition<F extends TextFieldFeatureId, InputField extends string> extends TextComposeInputPart<InputField> {
@@ -116,10 +116,10 @@ export function shownTextValues<Name extends string>(inputs: TextComposeInputs<N
   return textPerInput(inputs, (name) => shown.includes(name) ? values[name] : "");
 }
 
-export function textComposeRequest<InputField extends string>(
-  { inputs, toRequest }: TextComposeInputPart<InputField>,
+export function textComposeRequest<InputField extends string, Input extends object = object>(
+  { inputs, toRequest }: TextComposeInputPart<InputField, Input>,
   values: TextComposeValues<ComposeScreenField<InputField>>,
-): TextComposeRequest<InputField> {
+): TextComposeRequest<InputField, Input> {
   return toRequest(shownTextValues<ComposeScreenField<InputField>>(inputs, values));
 }
 

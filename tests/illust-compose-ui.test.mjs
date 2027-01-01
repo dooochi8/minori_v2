@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const { button, byId, open } = await import("./helpers/text-compose-screen.mjs");
+const { button, byId, findAll, open } = await import("./helpers/text-compose-screen.mjs");
 const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
 const { illustCompose } = await import("../apps/client/dist/types/app/illust-compose/definition.js");
 
@@ -22,9 +22,10 @@ test("イラストの独立routeとホーム導線を持つ", () => {
 });
 
 test("イラスト入力は内容と画風だけを受け、確認を終えるまで生成を押せない", async () => {
-  const view = await open({ Screen: Illust, featureId: "illust", generated: {} });
+  const view = await open({ Screen: Illust, featureId: "illust", generated: {} }, { ready: (container) => button(container, "イラストを生成") !== undefined });
   try {
-    assert.deepEqual(["illust-content", "illust-style"].map((id) => byId(view.container, id).nodeName), ["TEXTAREA", "TEXTAREA"]);
+    const controls = findAll(view.container, (node) => ["TEXTAREA", "SELECT", "INPUT"].includes(node.tagName) && (node.getAttribute("id") ?? "").startsWith("illust-"));
+    assert.deepEqual(controls.map((node) => [node.tagName, node.getAttribute("id")]), [["TEXTAREA", "illust-content"], ["TEXTAREA", "illust-style"]]);
     assert.equal(byId(view.container, "illust-input-title").textContent, "イラストの題材を入力");
     assert.equal(button(view.container, "イラストを生成").getAttribute("disabled") !== null, true);
   } finally {

@@ -1,6 +1,7 @@
 import type { TextDraftByFeature } from "@minori/contracts";
 import { useCallback, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
+import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeInputCard } from "../compose-card";
 import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus, type ComposeCheckFocus } from "../compose-check-focus";
@@ -14,7 +15,6 @@ import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextDraftBodyProps, type TextEditorState } from "../shared-form/persistent-editor";
 import { TextConfirmedCard, TextGenerateCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
-import type { TextComposeFormProps } from "./compose-page";
 import { TEXT_UNKNOWN_DISCARD_FAILED, TEXT_UNKNOWN_KEEPS_WRITING } from "./copy";
 import { textRunAccessDenied, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "./hooks";
 import { createTextInputCheck, type TextInputCheckAction } from "./input-check";
@@ -32,7 +32,7 @@ export interface StructuredInputControls<Field extends string> {
   readonly onEdit: (field: ComposeScreenField<Field>, value: string) => void;
 }
 
-interface StructuredComposeFormProps<F extends StructuredTextFeatureId, Field extends string> extends TextComposeFormProps {
+interface StructuredComposeFormProps<F extends StructuredTextFeatureId, Field extends string> extends ComposeFormProps {
   readonly definition: StructuredComposeDefinition<F, Field>;
   readonly inputs: (controls: StructuredInputControls<Field>) => ReactNode;
   readonly original: (draft: TextDraftByFeature[F]) => ReactNode;

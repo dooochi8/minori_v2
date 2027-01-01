@@ -29,6 +29,7 @@ export const illustCompose: ImageComposeDefinition<IllustInputField> = {
   needsRunCheck: ({ state, action }) => state.kind !== "idle" && action === null,
   noteDescribesInputs: true,
   confirmedCanGoBack: true,
+  confirmedHeadingWidth: "text",
   copy: {
     inputHeading: "イラストの題材を入力",
     privacyNotice: "児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。",

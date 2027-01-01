@@ -24,7 +24,7 @@ test("ぬりえの独立routeとホーム導線を持つ", () => {
 });
 
 test("ぬりえ入力はテーマと3つの年齢を受け、確認を終えるまで生成を押せない", async () => {
-  const view = await open({ Screen: Nurie, featureId: "nurie", generated: {} });
+  const view = await open({ Screen: Nurie, featureId: "nurie", generated: {} }, { ready: (container) => button(container, "ぬりえを生成") !== undefined });
   try {
     const age = byId(view.container, "nurie-target-age");
     assert.deepEqual(findAll(age, (node) => node.nodeName === "OPTION").map(({ textContent }) => textContent), ["選んでください", "1〜2歳", "3〜4歳", "5〜6歳"]);

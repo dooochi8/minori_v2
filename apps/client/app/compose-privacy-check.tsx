@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { RefObject } from "react";
 
 import { ComposeCardHeading } from "./compose-card";
 import { findPrivacyHints, privacyHintLine, PRIVACY_HINTS_FOUND, PRIVACY_HINTS_LEAD } from "./privacy-hints";
@@ -20,7 +20,7 @@ export function ComposePrivacyCheck({ screen, notice, inputs, disabled = false, 
   readonly notice: ComposePrivacyNotice;
   readonly inputs: readonly string[];
   readonly disabled?: boolean;
-  readonly titleRef: Ref<HTMLHeadingElement>;
+  readonly titleRef: RefObject<HTMLHeadingElement | null>;
   readonly onConfirm: () => void;
   readonly onBack: () => void;
 }) {

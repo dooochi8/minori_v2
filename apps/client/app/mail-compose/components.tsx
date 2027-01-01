@@ -444,7 +444,7 @@ export function MailComposeForm({
         featureId="mail"
         heading="返信の材料を入力"
         privacyNote="生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。"
-        onContinue={check.phase === "input" ? () => setCheck((current) => reduceMailCheck(current, { type: "continue", draft: { originalEmail, replyPoints, tone, language } })) : null}
+        onContinue={check.phase === "input" ? continueToPrivacy : null}
       >
         <ComposeField {...inputField("original_email")} label="受信したメール" requirement="必須" hint="相手から届いたメール本文を貼り付けます。">
           {(control) => (
@@ -515,6 +515,7 @@ export function MailComposeForm({
         featureId="mail"
         heading="返信文面の生成"
         note={generation.availability === "available" ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `${textUnavailableCopy(generation.availability).note}${manualHint}`}
+        trigger={{ type: "submit" }}
         icon="write"
         buttonLabel={generation.availability !== "available" ? mailUnavailableButton(generation.availability) : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         canGenerate={canGenerate}
@@ -598,6 +599,10 @@ export function MailComposeForm({
       </fieldset> : null}
     </form>
   );
+
+  function continueToPrivacy() {
+    setCheck((current) => reduceMailCheck(current, { type: "continue", draft: { originalEmail, replyPoints, tone, language } }));
+  }
 
   return (
     <>

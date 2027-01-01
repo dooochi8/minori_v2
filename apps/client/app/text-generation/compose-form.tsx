@@ -1,6 +1,7 @@
 import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 import { useMemo, useState } from "react";
 
+import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeCardHeading, ComposeInputCard } from "../compose-card";
 import { ComposeCopyStatus } from "../compose-copy-status";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
@@ -31,7 +32,6 @@ import {
   type TextComposeDefinition,
   type TextDraftEdits,
 } from "./compose-definition";
-import type { TextComposeFormProps } from "./compose-page";
 import { TEXT_UNKNOWN_KEEPS_WRITING } from "./copy";
 import { textCopyMessage, useDraftCopy, type TextCopyState } from "./draft-copy";
 import { useGeneratedDraftEditor } from "./draft-editor";
@@ -101,7 +101,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   onSelectGarden,
   onRefreshGardens,
   onRecheckGardens,
-}: TextComposeFormProps & { readonly definition: TextComposeDefinition<F, Field> }) {
+}: ComposeFormProps & { readonly definition: TextComposeDefinition<F, Field> }) {
   const { featureId, copy } = definition;
   const outputs = textOutputFields(featureId);
   const entry = useFieldInputs(definition);

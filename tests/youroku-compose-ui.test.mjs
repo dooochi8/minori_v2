@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const { textUnavailableCopy } = await import("../apps/client/dist/types/app/text-generation/copy.js");
+const { YOUROKU, button, byId, findAll, open } = await import("./helpers/text-compose-screen.mjs");
 
 const [routes, home, components, model, manifest, contract] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
@@ -71,4 +72,15 @@ test("文案と校正の明示コピーは実状態を表示し、型付き原�
   const editField = components.slice(editAt, components.indexOf("/>", editAt));
   assert.match(editField, /updateDraft/u);
   assert.doesNotMatch(editField, /reduceYourokuCheck/u);
+});
+
+test("指導要録の生成ボタンはフォームを送信せず、引き継ぎのチェックで Enter を押しても生成が始まらない", async () => {
+  const view = await open(YOUROKU, { ready: (container) => button(container, "指導要録を生成") !== undefined });
+  try {
+    const submitters = findAll(view.container, (node) => node.tagName === "BUTTON" && node.getAttribute("type") !== "button");
+    assert.deepEqual(submitters.map(({ textContent }) => textContent), []);
+    assert.equal(byId(view.container, "youroku-generate-title").getAttribute("tabindex"), "-1", "確認を終えた人のフォーカスの移り先");
+  } finally {
+    view.unmount();
+  }
 });

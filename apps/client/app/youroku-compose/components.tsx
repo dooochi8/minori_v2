@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import type { ComposeFormProps } from "../compose-form-props";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 
 import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuInputField, type YourokuOutputField } from "@minori/contracts";
@@ -20,7 +21,6 @@ import { createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, youro
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
-import type { TextComposeFormProps } from "../text-generation/compose-page";
 import { oversizedTextField } from "../text-generation/compose-definition";
 import { textCopyMessage, useDraftCopy } from "../text-generation/draft-copy";
 import { createTextInputCheck } from "../text-generation/input-check";
@@ -44,7 +44,7 @@ export function YourokuComposeForm({
   onSelectGarden,
   onRefreshGardens,
   onRecheckGardens,
-}: TextComposeFormProps) {
+}: ComposeFormProps) {
   const [grade, setGrade] = useState("");
   const [episode, setEpisode] = useState("");
   const [priorRecord, setPriorRecord] = useState("");
@@ -178,6 +178,10 @@ export function YourokuComposeForm({
     </>;
   }
 
+  function continueToPrivacy() {
+    setCheck((current) => reduceYourokuCheck(current, { type: "continue", draft: { grade, episode, priorRecord } }));
+  }
+
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
@@ -187,7 +191,7 @@ export function YourokuComposeForm({
           featureId="youroku"
           heading="指導要録の材料を入力"
           privacyNote="生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。ログインが切れたときは安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。"
-          onContinue={check.phase === "input" ? () => setCheck((current) => reduceYourokuCheck(current, { type: "continue", draft: { grade, episode, priorRecord } })) : null}
+          onContinue={check.phase === "input" ? continueToPrivacy : null}
         >
           <ComposeField {...inputField("grade")} label="学年" requirement="必須" hint="年少以前、年少、年中、年長から選びます。">
             {(control) => (
@@ -328,12 +332,13 @@ export function YourokuComposeForm({
         <ComposeSubmitCard
           featureId="youroku"
           heading="指導要録の生成"
-          headingRef={unpublishedShown ? null : confirmedTitleRef}
+          headingRef={unpublishedShown ? undefined : confirmedTitleRef}
+          headingFocusable
           note="文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。"
           icon="write"
           buttonLabel={generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}
           canGenerate={check.phase === "confirmed" && canGenerate}
-          onGenerate={() => void generate()}
+          trigger={{ type: "button", onPress: () => void generate() }}
         >
           <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
           {check.phase !== "input" ? <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>入力に戻る</button> : null}

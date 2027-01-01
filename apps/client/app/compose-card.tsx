@@ -1,22 +1,36 @@
 import type { AiRunFeatureId } from "@minori/contracts";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { JellyLabel, type GenerationIconName } from "./jelly-label.js";
 
-type HeadingRef = Ref<HTMLHeadingElement>;
+export type ComposeHeadingWidth = "text" | "card";
 
-export function ComposeCardHeading({ id, heading, headingRef, badge }: {
+export type ComposeTrigger =
+  | { readonly type: "submit" }
+  | { readonly type: "button"; readonly onPress: () => void };
+
+interface CardTitleProps {
   readonly id: string;
   readonly heading: string;
-  readonly headingRef?: HeadingRef;
-  readonly badge?: string;
-}) {
+  readonly headingRef?: RefObject<HTMLHeadingElement | null> | undefined;
+  readonly focusable?: boolean;
+}
+
+function CardTitle({ id, heading, headingRef, focusable = headingRef !== undefined }: CardTitleProps) {
+  return <h2 ref={headingRef} tabIndex={focusable ? -1 : undefined} id={id}>{heading}</h2>;
+}
+
+export function ComposeCardHeading({ badge, ...title }: Omit<CardTitleProps, "focusable"> & { readonly badge?: string }) {
   return (
     <div className="compose-card__heading">
-      <h2 ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1} id={id}>{heading}</h2>
+      <CardTitle {...title} />
       {badge === undefined ? null : <span className="compose-badge">{badge}</span>}
     </div>
   );
+}
+
+export function composePrivacyNoteId(featureId: AiRunFeatureId): string {
+  return `${featureId}-privacy-note`;
 }
 
 export function ComposeInputCard({ featureId, heading, privacyNote, disabled = false, onContinue, children }: {
@@ -27,9 +41,10 @@ export function ComposeInputCard({ featureId, heading, privacyNote, disabled = f
   readonly onContinue: (() => void) | null;
   readonly children: ReactNode;
 }) {
+  const titleId = `${featureId}-input-title`;
   return (
-    <section className="compose-card" aria-labelledby={`${featureId}-input-title`}>
-      <ComposeCardHeading id={`${featureId}-input-title`} heading={heading} badge="下書き" />
+    <section className="compose-card" aria-labelledby={titleId}>
+      <ComposeCardHeading id={titleId} heading={heading} badge="下書き" />
       {children}
       <p className="compose-privacy" id={composePrivacyNoteId(featureId)}>{privacyNote}</p>
       {onContinue === null ? null : (
@@ -41,24 +56,19 @@ export function ComposeInputCard({ featureId, heading, privacyNote, disabled = f
   );
 }
 
-export function composePrivacyNoteId(featureId: AiRunFeatureId): string {
-  return `${featureId}-privacy-note`;
-}
-
 export function ComposeConfirmedCard({ titleId, heading, headingRef, headingWidth = "text", message, disabled = false, onBack }: {
   readonly titleId: string;
   readonly heading: string;
-  readonly headingRef: HeadingRef;
-  readonly headingWidth?: "text" | "card";
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly headingWidth?: ComposeHeadingWidth;
   readonly message: string;
   readonly disabled?: boolean;
   readonly onBack: (() => void) | null;
 }) {
+  const Heading = headingWidth === "card" ? CardTitle : ComposeCardHeading;
   return (
     <section className="compose-card" role="status" aria-labelledby={titleId}>
-      {headingWidth === "card"
-        ? <h2 ref={headingRef} tabIndex={-1} id={titleId}>{heading}</h2>
-        : <ComposeCardHeading id={titleId} heading={heading} headingRef={headingRef} />}
+      <Heading id={titleId} heading={heading} headingRef={headingRef} />
       <p className="compose-privacy">{message}</p>
       {onBack === null ? null : (
         <div className="compose-check-actions">
@@ -69,15 +79,16 @@ export function ComposeConfirmedCard({ titleId, heading, headingRef, headingWidt
   );
 }
 
-export function ComposeSubmitCard({ featureId, heading, headingRef, note, icon, buttonLabel, canGenerate, onGenerate, notices, children }: {
+export function ComposeSubmitCard({ featureId, heading, headingRef, headingFocusable = headingRef !== undefined, note, icon, buttonLabel, canGenerate, trigger, notices, children }: {
   readonly featureId: AiRunFeatureId;
   readonly heading: string;
-  readonly headingRef?: HeadingRef | undefined;
+  readonly headingRef?: RefObject<HTMLHeadingElement | null> | undefined;
+  readonly headingFocusable?: boolean;
   readonly note: string;
   readonly icon: GenerationIconName;
   readonly buttonLabel: string;
   readonly canGenerate: boolean;
-  readonly onGenerate?: () => void;
+  readonly trigger: ComposeTrigger;
   readonly notices?: ReactNode;
   readonly children?: ReactNode;
 }) {
@@ -86,12 +97,12 @@ export function ComposeSubmitCard({ featureId, heading, headingRef, note, icon, 
   return (
     <section className="compose-submit-card" aria-labelledby={titleId}>
       <div>
-        <h2 ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1} id={titleId}>{heading}</h2>
+        <CardTitle id={titleId} heading={heading} headingRef={headingRef} focusable={headingFocusable} />
         <p id={noteId} className="compose-submit-card__note">{note}</p>
         {children}
       </div>
       {notices}
-      <button className="compose-generate form-primary-button" type={onGenerate === undefined ? "submit" : "button"} onClick={onGenerate} disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby={noteId}>
+      <button className="compose-generate form-primary-button" type={trigger.type} onClick={trigger.type === "button" ? trigger.onPress : undefined} disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby={noteId}>
         <JellyLabel icon={icon}>{buttonLabel}</JellyLabel>
       </button>
     </section>

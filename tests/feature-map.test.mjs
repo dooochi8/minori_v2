@@ -165,6 +165,11 @@ test("ボタン名を copy.ts に持つ画像の定義だけは、ボタン名�
   assert.throws(() => extractDefinitionUi("app/definition.ts", source("ImageComposeDefinition").replace('"テーマ"', "THEME")), /から項目名を読めない/u);
 });
 
+test("画像の定義が持たないボタン名は、image-generation/copy.ts から読める", async () => {
+  const { buttons } = extractUi(await readFile(path.join(repositoryRoot, "apps/client/app/image-generation/copy.ts"), "utf8"));
+  assert.deepEqual(["ぬりえを生成", "別のぬりえを生成", "イラストを生成", "別のイラストを生成"].filter((name) => !buttons.includes(name)), []);
+});
+
 test("機能マップは、共通のフォームと定義で作ったぬりえ・イラストの見出しと項目名を載せる", () => {
   for (const [id, heading, labels] of [["nurie", "ぬりえの題材を入力", ["テーマ", "対象年齢"]], ["illust", "イラストの題材を入力", ["画風", "内容"]]]) {
     const { ui } = map.screens.find((screen) => screen.id === id);
