@@ -12,6 +12,7 @@ const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-r
 const { useState } = await import("../apps/client/node_modules/react/index.js");
 const { useTextGeneration } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { useImageGeneration } = await import("../apps/client/dist/types/app/image-generation/hooks.js");
+const { imageRefusalMessage } = await import("../apps/client/dist/types/app/image-generation/copy.js");
 
 const SCOPE = { organizationId: "garden-1", userId: "user-1" };
 const ORGANIZATIONS = { userId: SCOPE.userId, organizations: [{ id: SCOPE.organizationId, name: "ひまわり園", slug: "himawari", role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] };
@@ -26,7 +27,7 @@ const published = (featureId) => Response.json([{ id: featureId, name: featureId
 const textRefusal = (state) => state.submission?.cause ?? null;
 const GENERATIONS = {
   mail: { useGeneration: useTextGeneration, refusal: textRefusal },
-  nurie: { useGeneration: useImageGeneration, refusal: (state) => state.kind === "failed" && state.cause !== "other" ? state.cause : null },
+  nurie: { useGeneration: useImageGeneration, refusal: (state) => state.kind === "failed" && state.refusal.kind === "garden_stopped" ? state.refusal.stop : null },
 };
 
 async function openGeneration(featureId, answerRun, { initialStop = null, listed = published } = {}) {
@@ -99,16 +100,32 @@ for (const [featureId, { refusal }] of Object.entries(GENERATIONS)) {
   }
 }
 
+test("nurie: 409 で断られた表示は、園の停止が付いて解けても消さない", async () => {
+  const { seen, stop, unmount } = await openGeneration("nurie", () => new Response("{}", { status: 409 }));
+  const conflict = { kind: "failed", refusal: { kind: "conflict" } };
+  try {
+    await act(async () => { await seen.generation.submit({ theme: "ライオン" }); });
+    assert.ok(await waitUntil(() => seen.generation.state.kind === "failed"), JSON.stringify(seen.generation.state));
+    for (const next of ["ai_key_unavailable", null]) {
+      await stop(next);
+      assert.equal(seen.generation.availability, next ?? "available");
+      assert.deepEqual(seen.generation.state, conflict);
+    }
+  } finally {
+    unmount();
+  }
+});
+
 test("nurie: 止める額に達したと断られたら園の状態を取り直し、理由を出し、止める額が上がったら断りの表示を消す", async () => {
   const { seen, stop, unmount } = await openGeneration("nurie", COST_REFUSED);
   try {
     await act(async () => { await seen.generation.submit({ theme: "ライオン" }); });
     assert.ok(await waitUntil(() => seen.generation.state.kind === "failed"), JSON.stringify(seen.generation.state));
-    assert.deepEqual(seen.generation.state, { kind: "failed", cause: "cost_stopped", message: ORGANIZATION_COST_STOPPED_MESSAGE });
+    assert.deepEqual(seen.generation.state, { kind: "failed", refusal: { kind: "garden_stopped", stop: "cost_stopped" } });
     assert.equal(seen.rechecks, 1);
     await stop("cost_stopped");
     assert.equal(seen.generation.availability, "cost_stopped");
-    assert.equal(seen.generation.state.cause, "cost_stopped");
+    assert.equal(imageRefusalMessage(seen.generation.state.refusal), ORGANIZATION_COST_STOPPED_MESSAGE);
     await stop(null);
     assert.equal(seen.generation.state.kind, "idle");
     assert.equal(seen.generation.availability, "available");

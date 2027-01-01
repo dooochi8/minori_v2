@@ -2,7 +2,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, 
 
 import type { ComposeLeaveDialogCopy } from "../compose-leave";
 import { TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
-import type { ImageAvailability, ImageFeatureId, ImageGardenStop, ImageGenerationSituation, UnreadableRunReason } from "./model";
+import type { ImageAvailability, ImageFeatureId, ImageGardenStop, ImageGenerationSituation, ImageRefusal, RefusedGardenStop, UnreadableRunReason } from "./model";
 
 export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading" | ImageGardenStop>;
 
@@ -40,18 +40,35 @@ export const imageResultCopy = {
   illust: { submittingTitle: "イラストの生成を受け付けています", savedHeading: "保存したイラスト" },
 } as const satisfies Record<ImageFeatureId, ImageResultCopy>;
 
-const START_NEW_GENERATION = "新しく生成するときは、このまま入力内容の確認へ進んでください。";
+const MISSING_RUN = "見つからない実行です。読み直しても変わりません。";
+const OTHER_GARDEN_RUN = "このURLの実行は、いまの園では開けません。読み直しても変わりません。";
+const otherFeatureRun = (name: string) => `${name}の実行ではありません。読み直しても変わりません。元の結果はAI結果の履歴で探せます。`;
+const START_NEW_GENERATION = "新しく生成するときは、入力内容を確認してから、生成ボタンを押してください。";
 
-export const unreadableRunCopy = {
-  nurie: {
-    missing: `見つからないか、保持期限が過ぎた実行です。読み直しても変わりません。${START_NEW_GENERATION}`,
-    elsewhere: `いまの園のぬりえとして開ける実行ではありません。読み直しても変わりません。元の結果はAI結果の履歴で探せます。${START_NEW_GENERATION}`,
-  },
-  illust: {
-    missing: `見つからないか、保持期限が過ぎた実行です。読み直しても変わりません。${START_NEW_GENERATION}`,
-    elsewhere: `いまの園のイラストとして開ける実行ではありません。読み直しても変わりません。元の結果はAI結果の履歴で探せます。${START_NEW_GENERATION}`,
-  },
+const unreadableRunCopy = {
+  nurie: { missing: MISSING_RUN, other_garden: OTHER_GARDEN_RUN, other_feature: otherFeatureRun("ぬりえ") },
+  illust: { missing: MISSING_RUN, other_garden: OTHER_GARDEN_RUN, other_feature: otherFeatureRun("イラスト") },
 } as const satisfies Record<ImageFeatureId, Record<UnreadableRunReason, string>>;
+
+export function unreadableRunMessage(featureId: ImageFeatureId, reason: UnreadableRunReason, availability: ImageAvailability): string {
+  const why = unreadableRunCopy[featureId][reason];
+  return availability === "available" ? `${why}${START_NEW_GENERATION}` : why;
+}
+
+const GARDEN_STOP_MESSAGES = {
+  ai_key_unavailable: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
+  cost_stopped: ORGANIZATION_COST_STOPPED_MESSAGE,
+} as const satisfies Record<RefusedGardenStop, string>;
+
+export function imageRefusalMessage(refusal: ImageRefusal): string {
+  switch (refusal.kind) {
+    case "rejected": return refusal.message;
+    case "conflict": return "実行の受付を確認できませんでした。AI結果の履歴を確認してください。";
+    case "consent_required": return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
+    case "garden_stopped": return GARDEN_STOP_MESSAGES[refusal.stop];
+    case "unauthorized": return "ログインの有効期限が切れました。ログインし直してください。";
+  }
+}
 
 export const imageComposeCopy = {
   inputNote: "入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。",

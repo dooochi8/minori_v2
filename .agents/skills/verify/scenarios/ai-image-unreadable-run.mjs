@@ -7,7 +7,7 @@ import { settleMotion } from "./support/motion.mjs";
 export const feature = "ai-compose";
 export const screens = ["nurie", "illust"];
 
-const NEW_GENERATION = "新しく生成するときは、このまま入力内容の確認へ進んでください。";
+const NEW_GENERATION = "新しく生成するときは、入力内容を確認してから、生成ボタンを押してください。";
 const UNREADABLE_TITLE = "この実行は、この画面では開けません";
 
 const APPS = {
@@ -62,7 +62,6 @@ export default async function aiImageUnreadableRun({ page, run, step, login, sig
     expect(await check.count() === 0, `${app.screen}: 押しても変わらない「状態を再確認」は出さないはず`);
     await history.waitFor();
     await settleMotion(page);
-    await assertHistoryOnOwnLine(app);
   };
   const refuseAcceptance = async (app, status, body) => {
     await page.goto(app.path);
@@ -72,7 +71,6 @@ export default async function aiImageUnreadableRun({ page, run, step, login, sig
     await history.waitFor();
     await page.unroute(AI_RUN_ACCEPTANCE);
     await settleMotion(page);
-    await assertHistoryOnOwnLine(app);
     expect(await check.count() === 0, `${app.screen}: 読み直せる実行がないので「状態を再確認」は出ないはず`);
     return result.innerText();
   };
@@ -83,22 +81,26 @@ export default async function aiImageUnreadableRun({ page, run, step, login, sig
 
   for (const app of [APPS.illust, APPS.nurie]) {
     await openRun(app, otherAppRunId, 200);
-    await assertUnreadable(app, `いまの園の${app.name}として開ける実行ではありません。`);
+    await assertUnreadable(app, `${app.name}の実行ではありません。`);
+    await assertHistoryOnOwnLine(app);
     await step(`${app.screen} › 別の機能の実行の URL を開く → 開けない理由・履歴のリンク・新しく生成する進み方`, { screen: app.screen });
     await confirm(app);
     otherAppRunId = await generate(app, otherAppRunId);
     await step(`${app.screen} › そのまま入力を確認して「${app.generate}」→ 新しい実行の画像を表示`, { screen: app.screen });
 
     await openRun(app, randomUUID(), 404);
-    await assertUnreadable(app, "見つからないか、保持期限が過ぎた実行です。");
+    await assertUnreadable(app, "見つからない実行です。");
+    await assertHistoryOnOwnLine(app);
     await step(`${app.screen} › 見つからない実行の URL を開く → 読み直しても変わらないことを伝える`, { screen: app.screen });
 
     const unconfirmed = await refuseAcceptance(app, 500, {});
     expect(unconfirmed.includes("もう一度送る前に、AI結果の履歴で、今回の生成が残っていないか確認してください。"), `${app.screen}: 受付不明のとき、結果の欄は履歴での確認を案内するはず: ${unconfirmed}`);
+    await assertHistoryOnOwnLine(app);
     await step(`${app.screen} › 受付が500で終わる → 結果の欄は履歴での確認だけを案内`, { screen: app.screen });
 
     const conflict = await refuseAcceptance(app, 409, { error: { code: "CONFLICT", message: "conflict" } });
     expect(conflict.includes("生成を開始できませんでした"), `${app.screen}: 409 は断られたと伝えるはず: ${conflict}`);
+    await assertHistoryOnOwnLine(app);
     await step(`${app.screen} › 受付が409で断られる → 同じ欄に履歴のリンク`, { screen: app.screen });
   }
 }

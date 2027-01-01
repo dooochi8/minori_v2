@@ -4,7 +4,7 @@ import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { GenerationDoneMark } from "../generation-done-mark";
 import { GenerationProgress } from "../generation-progress";
 import { ImageGenerationPlaceholder } from "./components";
-import { imageResultCopy, unreadableRunCopy } from "./copy";
+import { imageRefusalMessage, imageResultCopy, unreadableRunMessage } from "./copy";
 import type { useImageGeneration } from "./hooks";
 import type { ImageFeatureId } from "./model";
 
@@ -14,7 +14,7 @@ function HistoryLink() {
 
 export function ImageGenerationResultPanel({ featureId, generation }: {
   readonly featureId: ImageFeatureId;
-  readonly generation: Pick<ReturnType<typeof useImageGeneration>, "state" | "busy" | "generating" | "submittedHere" | "runSucceededHere" | "sourceRunId" | "refresh">;
+  readonly generation: Pick<ReturnType<typeof useImageGeneration>, "state" | "availability" | "busy" | "generating" | "submittedHere" | "runSucceededHere" | "sourceRunId" | "refresh">;
 }) {
   const copy = imageResultCopy[featureId];
   const { state } = generation;
@@ -32,13 +32,13 @@ export function ImageGenerationResultPanel({ featureId, generation }: {
       </> : null}
       {state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">
         {state.runId === null
-          ? <span>もう一度送る前に、AI結果の履歴で、今回の生成が残っていないか確認してください。</span>
+          ? "もう一度送る前に、AI結果の履歴で、今回の生成が残っていないか確認してください。"
           : <>同じ入力を再送せず、状態やAI結果の履歴を確認してください。<button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
         <HistoryLink />
       </AiResultMessage> : null}
-      {state.kind === "unreadable" ? <AiResultMessage title="この実行は、この画面では開けません"><span>{unreadableRunCopy[featureId][state.reason]}</span><HistoryLink /></AiResultMessage> : null}
-      {state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">
-        {state.cause === "conflict" ? <><span>{state.message}</span><HistoryLink /></> : state.message}
+      {state.kind === "unreadable" ? <AiResultMessage title="この実行は、この画面では開けません">{unreadableRunMessage(featureId, state.reason, generation.availability)}<HistoryLink /></AiResultMessage> : null}
+      {state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{imageRefusalMessage(state.refusal)}
+        {state.refusal.kind === "conflict" ? <HistoryLink /> : null}
         {generation.sourceRunId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
       </AiResultMessage> : null}
     </div>

@@ -48,7 +48,7 @@ export function ImageComposeForm<Field extends string>({
   const canGenerate = available && check.phase === "confirmed" && !generation.busy && generation.action !== null;
   const guide = imageGenerationGuide(featureId, imageGenerationSituation({
     state: generation.state,
-    runId: generation.sourceRunId,
+    sourceRunId: generation.sourceRunId,
     availability: generation.availability,
   }));
 

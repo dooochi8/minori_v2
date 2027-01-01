@@ -1,7 +1,5 @@
-import { ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_MESSAGE } from "@minori/contracts";
 import { useRef, useState } from "react";
-import { useAiRunDetail, type AiRunDetailState } from "../ai-results/hooks";
-import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import { useAiRunDetail } from "../ai-results/hooks";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
 import type { GardenImageStop } from "../garden-model.js";
@@ -9,8 +7,8 @@ import { useLatest } from "../platform/use-latest.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { apiFetch } from "../platform/api-fetch.js";
 import { usePageParams } from "../platform/use-page-params.js";
-import { imageAvailability, imageDetailFailure, imageGenerationAction, imageGenerationSignal, imageRunBusy, imageRunGenerating, imageRunSubmittedHere, isTerminalImageRun, submitImageRun,
-  type ImageFeatureId, type ImageGenerationFailureCause, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission, type RefusedGardenStop } from "./model";
+import { imageAvailability, imageGenerationAction, imageGenerationSignal, imageRunBusy, imageRunGenerating, imageRunSubmittedHere, isTerminalImageRun, openedRunState, submitImageRun,
+  type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
 
 interface AcceptedImageRun {
   readonly scope: string;
@@ -22,50 +20,19 @@ interface SubmissionGate {
   readonly settledRunId: string | null;
 }
 
-function settledRunId(state: ImageGenerationState): string | null {
+function settledRunIdOf(state: ImageGenerationState): string | null {
   if (state.kind === "unreadable") return state.runId;
   return state.kind === "ready" && isTerminalImageRun(state.run) ? state.run.runId : null;
 }
 
 function gateIsOpen(gate: SubmissionGate | null, scope: string, state: ImageGenerationState): boolean {
   if (gate === null || gate.scope !== scope) return true;
-  const settled = settledRunId(state);
+  const settled = settledRunIdOf(state);
   return settled !== null && settled !== gate.settledRunId;
-}
-
-const GARDEN_STOP_MESSAGES = {
-  ai_key_unavailable: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
-  cost_stopped: ORGANIZATION_COST_STOPPED_MESSAGE,
-} as const satisfies Record<RefusedGardenStop, string>;
-
-function submissionFailure(result: Exclude<ImageSubmission, { kind: "accepted" | "unknown" }>): Extract<ImageGenerationState, { kind: "failed" }> {
-  const failed = (cause: ImageGenerationFailureCause, message: string) => ({ kind: "failed", cause, message }) as const;
-  switch (result.kind) {
-    case "rejected": return failed("other", result.message);
-    case "conflict": return failed("conflict", "実行の受付を確認できませんでした。AI結果の履歴を確認してください。");
-    case "consent_required": return failed("other", TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE);
-    case "garden_stopped": return failed(result.stop, GARDEN_STOP_MESSAGES[result.stop]);
-    case "unauthorized": return failed("other", "ログインの有効期限が切れました。ログインし直してください。");
-  }
 }
 
 function acceptedHere(accepted: AcceptedImageRun | null, scope: string, runId: string | null, matchesRunGarden: boolean): string | null {
   return accepted !== null && accepted.scope === scope && accepted.runId === runId && matchesRunGarden ? runId : null;
-}
-
-function openedRunState(detail: AiRunDetailState, opened: {
-  readonly runId: string;
-  readonly matchesRunGarden: boolean;
-  readonly featureId: ImageFeatureId;
-}): ImageGenerationState {
-  const { runId } = opened;
-  if (!opened.matchesRunGarden) return { kind: "unreadable", runId, reason: "elsewhere" };
-  if (detail.kind === "error") return imageDetailFailure(detail.reason, runId);
-  if (detail.kind === "loading" || detail.run.runId !== runId) return { kind: "loading", runId, justAccepted: false };
-  const { run, observing } = detail;
-  return run.featureId === opened.featureId
-    ? { kind: "ready", run, observing }
-    : { kind: "unreadable", runId, reason: "elsewhere" };
 }
 
 export function useImageGeneration(options: {
@@ -98,7 +65,7 @@ export function useImageGeneration(options: {
   const [trackedStop, setTrackedStop] = useState(options.gardenStop);
   if (trackedStop !== options.gardenStop) {
     setTrackedStop(options.gardenStop);
-    if (options.gardenStop === null && submission.state.kind === "failed" && Object.hasOwn(GARDEN_STOP_MESSAGES, submission.state.cause)) setSubmission({ scope, state: { kind: "idle" } });
+    if (options.gardenStop === null && submission.state.kind === "failed" && submission.state.refusal.kind === "garden_stopped") setSubmission({ scope, state: { kind: "idle" } });
   }
   const [accepted, setAccepted] = useState<AcceptedImageRun | null>(null);
   const gateRef = useRef<SubmissionGate | null>(null);
@@ -127,7 +94,7 @@ export function useImageGeneration(options: {
     if (availability !== "available" || !options.organizationId || !options.userId || !gateIsOpen(gateRef.current, scope, current) ||
         currentAction !== (regenerate ? "regenerate" : "submit")) return;
     const parentRunId = regenerate && current.kind === "ready" ? current.run.runId : undefined;
-    gateRef.current = { scope, settledRunId: settledRunId(current) };
+    gateRef.current = { scope, settledRunId: settledRunIdOf(current) };
     const controller = submissions.renew();
     setSubmission({ scope, state: { kind: "submitting" } });
     const result = await submitImageRun({ request: apiFetch, featureId: options.featureId, organizationId: options.organizationId,
@@ -142,7 +109,7 @@ export function useImageGeneration(options: {
       gateRef.current = null;
       if (result.kind === "unauthorized") onUnauthorized.current?.();
       if (result.kind === "garden_stopped") onGardenStopped.current();
-      setSubmission({ scope, state: submissionFailure(result) });
+      setSubmission({ scope, state: { kind: "failed", refusal: result } });
     }
   }
 
