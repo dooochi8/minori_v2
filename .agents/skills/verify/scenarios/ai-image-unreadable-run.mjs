@@ -15,10 +15,9 @@ const APPS = {
   illust: { screen: "illust", path: "/ai/illust", name: "イラスト", fill: COMPOSE_FILLS.illust, generate: "イラストを生成" },
 };
 
-export default async function aiImageUnreadableRun({ page, run, step, login, signedInHome, account, options, expect }) {
+export default async function aiImageUnreadableRun({ page, run, step, login, signedInHome, seed, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` の run が必要");
-  const user = account(options.as);
-  expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
+  const user = await seed({ verified: true, garden: "開けない実行の園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
 
