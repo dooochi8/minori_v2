@@ -60,6 +60,7 @@ export interface TextComposeDefinition<F extends TextFieldFeatureId, InputField 
   readonly inputs: TextComposeInputs<ComposeScreenField<InputField>> & NoOutputNames<F>;
   readonly parseOutput: (content: string) => TextOutputParse<TextDraftByFeature[F]>;
   readonly outputMaxLength: number;
+  readonly confirmsEverySend?: true;
   readonly copy: TextComposeCopy;
 }
 

@@ -1,11 +1,14 @@
 import {
   CORE6_FEATURES,
+  isTextFieldFeatureId,
   ROLE_LABELS,
   SHARE_VISIBILITY_LABELS,
+  TEXT_FIXED_SECTIONS,
   textResultView,
   textSectionText,
   type AiRunFeatureId,
   type ExportFormat,
+  type TextResultSection,
   type TextShareAuthorKind,
   type TextShareVisibility,
 } from "@minori/contracts";
@@ -131,10 +134,19 @@ function inline(value: string): string {
     .replace(/@/gu, "\\@");
 }
 
-function textBlock(featureId: string, value: string): string[] {
+function fixedSection(featureId: AiRunFeatureId): TextResultSection | null {
+  return isTextFieldFeatureId(featureId) ? TEXT_FIXED_SECTIONS[featureId] : null;
+}
+
+function sectionBlock(section: TextResultSection): string[] {
+  return ["", `#### ${inline(section.label)}`, "", fenced(textSectionText(section))];
+}
+
+function textBlock(featureId: AiRunFeatureId, value: string): string[] {
   const view = textResultView(featureId, value);
-  if (view.kind === "unreadable") return ["", fenced(value)];
-  return view.sections.flatMap((section) => ["", `#### ${inline(section.label)}`, "", fenced(textSectionText(section))]);
+  if (view.kind !== "unreadable") return view.sections.flatMap(sectionBlock);
+  const fixed = fixedSection(featureId);
+  return ["", fenced(value), ...(fixed === null ? [] : sectionBlock(fixed))];
 }
 
 function heading(featureId: AiRunFeatureId, at: string): string {
@@ -215,9 +227,20 @@ function filename(document: ExportDocument, format: ExportFormat): string {
   return `${name}-${stamp}.${format === "json" ? "json" : "md"}`;
 }
 
+function addFixedSection<Item extends { readonly feature_id: AiRunFeatureId }>(item: Item): Item | (Item & { readonly fixed_section: TextResultSection }) {
+  const section = fixedSection(item.feature_id);
+  return section === null ? item : { ...item, fixed_section: section };
+}
+
+function withFixedSections(document: ExportDocument) {
+  return document.scope === "own_history"
+    ? { ...document, runs: document.runs.map(addFixedSection), drafts: document.drafts.map(addFixedSection), shares: document.shares.map(addFixedSection) }
+    : { ...document, shared_artifacts: document.shared_artifacts.map(addFixedSection) };
+}
+
 export function renderExportDocument(document: ExportDocument, format: ExportFormat): ExportFile {
   if (format === "json") {
-    return { contentType: "application/json; charset=utf-8", filename: filename(document, format), body: `${JSON.stringify(document, null, 2)}\n` };
+    return { contentType: "application/json; charset=utf-8", filename: filename(document, format), body: `${JSON.stringify(withFixedSections(document), null, 2)}\n` };
   }
   return {
     contentType: "text/markdown; charset=utf-8",

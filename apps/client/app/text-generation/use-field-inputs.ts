@@ -39,6 +39,7 @@ export function useFieldInputs<Field extends string>(definition: TextComposeInpu
     backToInput,
     continueToPrivacy: check.phase === "input" ? () => advanceCheck({ type: "continue", draft: values }) : null,
     confirmPrivacy: () => advanceCheck({ type: "confirm" }),
+    requireConfirmation: () => advanceCheck({ type: "back" }),
     clear: () => {
       setValues(blankTextInputs(inputs));
       setCheck(createTextInputCheck());

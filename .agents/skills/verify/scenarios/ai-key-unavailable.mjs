@@ -12,7 +12,7 @@ const APPS = [
       await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
       await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
     },
-    message: `${REASON}入力と編集内容は保持しています。使えるようになってから、生成ボタンで再試行してください。`,
+    message: `${REASON}入力と編集内容は保持しています。使えるようになってから、もう一度生成してください。`,
   },
   {
     screen: "nurie", path: "/ai/nurie", inputHeading: "ぬりえの題材を入力", generate: "ぬりえを生成",

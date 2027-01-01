@@ -2,6 +2,7 @@ import { ASOBI_OUTPUT_FIELDS, type AsobiDraft } from "./asobi.js";
 import { DENWA_OUTPUT_FIELDS, type DenwaDraft } from "./denwa.js";
 import { ehonDraftKeepsSources, parseEhonDraft, type EhonDraft } from "./ehon.js";
 import { parseGekiOutput, type GekiDraft } from "./geki.js";
+import { HATTATSU_OUTPUT_FIELDS, type HattatsuDraft } from "./hattatsu.js";
 import { HIYARI_OUTPUT_FIELDS, type HiyariDraft } from "./hiyari.js";
 import { KOTOBA_OUTPUT_FIELDS, type KotobaDraft } from "./kotoba.js";
 import type { MailReplyDraft } from "./mail-reply.js";
@@ -14,13 +15,13 @@ import type { YourokuDraft } from "./youroku.js";
 
 export { TEXT_CONTENT_MAX_BYTES, parseTextDraftJson } from "./text-json.js";
 
-export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi"] as const;
+export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu"] as const;
 export type TextFieldFeatureId = (typeof TEXT_FIELD_FEATURE_IDS)[number];
 export const TEXT_FEATURE_IDS = [...TEXT_FIELD_FEATURE_IDS, "geki", "ehon"] as const;
 export type TextFeatureId = (typeof TEXT_FEATURE_IDS)[number];
 export const SEARCHED_TEXT_FEATURE_IDS = ["ehon"] as const satisfies readonly TextFeatureId[];
 export type SearchedTextFeatureId = (typeof SEARCHED_TEXT_FEATURE_IDS)[number];
-export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; denwa: DenwaDraft; hiyari: HiyariDraft; asobi: AsobiDraft; geki: GekiDraft; ehon: EhonDraft }
+export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; kotoba: KotobaDraft; otayori: OtayoriDraft; denwa: DenwaDraft; hiyari: HiyariDraft; asobi: AsobiDraft; hattatsu: HattatsuDraft; geki: GekiDraft; ehon: EhonDraft }
 export type TextDraft = TextDraftByFeature[TextFeatureId];
 export const TEXT_HTTP_MAX_BYTES = 512 * 1024;
 export const DRAFT_VERSIONS_MAX_BYTES = TEXT_HTTP_MAX_BYTES * 20;
@@ -33,6 +34,7 @@ export const TEXT_FIELDS = {
   denwa: DENWA_OUTPUT_FIELDS,
   hiyari: HIYARI_OUTPUT_FIELDS,
   asobi: ASOBI_OUTPUT_FIELDS,
+  hattatsu: HATTATSU_OUTPUT_FIELDS,
 } as const;
 type FeatureFieldLists = { readonly [F in TextFieldFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] };
 type FieldLabels<F extends TextFieldFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
@@ -69,6 +71,7 @@ export const TEXT_FIELD_LABELS: { readonly [F in TextFieldFeatureId]: FieldLabel
     checks: "報告の前に確かめること",
   },
   asobi: { classic_play: "定番の遊び", arranged_play: "ひと工夫した遊び", instant_play: "準備なしですぐできる遊び", safety_notes: "安全の注意" },
+  hattatsu: { backgrounds: "考えられる背景", approaches: "関わり方の案", environment: "環境の工夫", records: "記録しておくとよいこと" },
 };
 
 export const TEXT_SINGLE_LINE_INPUT_FIELDS: FeatureFieldLists = {
@@ -80,6 +83,7 @@ export const TEXT_SINGLE_LINE_INPUT_FIELDS: FeatureFieldLists = {
   denwa: [],
   hiyari: [],
   asobi: [],
+  hattatsu: [],
 };
 
 export const TEXT_BLANK_FIELDS: FeatureFieldLists = {
@@ -91,6 +95,7 @@ export const TEXT_BLANK_FIELDS: FeatureFieldLists = {
   denwa: [],
   hiyari: [],
   asobi: [],
+  hattatsu: [],
 };
 
 export const TEXT_STAFF_ONLY_FIELDS: FeatureFieldLists = {
@@ -102,6 +107,7 @@ export const TEXT_STAFF_ONLY_FIELDS: FeatureFieldLists = {
   denwa: [],
   hiyari: ["checks"],
   asobi: [],
+  hattatsu: [],
 };
 
 export const TEXT_COPY_HEADINGS: { readonly [F in TextFeatureId]: "omitted" | "included" } = {
@@ -113,6 +119,7 @@ export const TEXT_COPY_HEADINGS: { readonly [F in TextFeatureId]: "omitted" | "i
   denwa: "omitted",
   hiyari: "included",
   asobi: "included",
+  hattatsu: "included",
   geki: "omitted",
   ehon: "included",
 };
@@ -160,6 +167,7 @@ const TEXT_DRAFT_DECODERS: TextDraftDecoders = {
   denwa: (text) => decodeTextFieldDraft("denwa", text),
   hiyari: (text) => decodeTextFieldDraft("hiyari", text),
   asobi: (text) => decodeTextFieldDraft("asobi", text),
+  hattatsu: (text) => decodeTextFieldDraft("hattatsu", text),
   geki: decodeGekiDraft,
   ehon: parseEhonDraft,
 };
@@ -191,6 +199,20 @@ export function textDraftKeepsSources(featureId: TextFeatureId, text: string, or
 export interface TextDocument { readonly id: string; readonly artifact_id: string; readonly organization_id: string; readonly user_id: string; readonly feature_id: TextFeatureId; readonly revision: number; readonly text: string }
 export interface TextVersion { readonly version: number; readonly text: string; readonly saved_at: string }
 export type TextShareVisibility = "organization" | "administrators";
+const ANY_SHARE_VISIBILITY: readonly TextShareVisibility[] = ["organization", "administrators"];
+export const TEXT_SHARE_VISIBILITIES: { readonly [F in TextFeatureId]: readonly TextShareVisibility[] } = {
+  mail: ANY_SHARE_VISIBILITY,
+  seisaku: ANY_SHARE_VISIBILITY,
+  youroku: ANY_SHARE_VISIBILITY,
+  kotoba: ANY_SHARE_VISIBILITY,
+  otayori: ANY_SHARE_VISIBILITY,
+  denwa: ANY_SHARE_VISIBILITY,
+  hiyari: ANY_SHARE_VISIBILITY,
+  asobi: ANY_SHARE_VISIBILITY,
+  hattatsu: ["administrators"],
+  geki: ANY_SHARE_VISIBILITY,
+  ehon: ANY_SHARE_VISIBILITY,
+};
 export type TextShareStatus = "active" | "revoked" | "deleted";
 export type TextShareAuthorKind = "active" | "left" | "deleted";
 export interface TextShareAuthor { readonly kind: TextShareAuthorKind; readonly name: string | null }

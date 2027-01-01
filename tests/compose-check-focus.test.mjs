@@ -25,6 +25,7 @@ const ROUTES = {
   denwa: (await import("../apps/client/dist/types/app/routes/denwa.js")).default,
   hiyari: (await import("../apps/client/dist/types/app/routes/hiyari.js")).default,
   asobi: (await import("../apps/client/dist/types/app/routes/asobi.js")).default,
+  hattatsu: (await import("../apps/client/dist/types/app/routes/hattatsu.js")).default,
   ehon: (await import("../apps/client/dist/types/app/routes/ehon.js")).default,
 };
 
@@ -39,6 +40,7 @@ const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-c
 const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
 const { hiyariCompose } = await import("../apps/client/dist/types/app/hiyari-compose/definition.js");
 const { asobiCompose } = await import("../apps/client/dist/types/app/asobi-compose/definition.js");
+const { hattatsuCompose } = await import("../apps/client/dist/types/app/hattatsu-compose/definition.js");
 const { nurieCompose } = await import("../apps/client/dist/types/app/nurie-compose/definition.js");
 const { illustCompose } = await import("../apps/client/dist/types/app/illust-compose/definition.js");
 const { ehonCompose } = await import("../apps/client/dist/types/app/ehon-compose/definition.js");
@@ -57,6 +59,7 @@ const REDUCERS = {
   denwa: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(denwaCompose, values)),
   hiyari: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(hiyariCompose, values)),
   asobi: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(asobiCompose, values)),
+  hattatsu: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(hattatsuCompose, values)),
 };
 
 for (const [screen, reduce] of Object.entries(REDUCERS)) {
@@ -188,6 +191,16 @@ const SCREENS = {
       "asobi-group-size": "人数は500文字までです。",
       "asobi-tools": "使える道具は500文字までです。",
       "asobi-aim": "ねらいや今の様子は500文字までです。",
+    },
+  },
+  hattatsu: {
+    fields: { "hattatsu-age": "4歳児", "hattatsu-scene": "片づけの時間に泣く", "hattatsu-usual": "積み木が好き", "hattatsu-tried": "何度も声をかけた" },
+    firstField: "hattatsu-age", emptied: "hattatsu-scene", confirmed: "hattatsu-confirmed-title",
+    tooLong: {
+      "hattatsu-age": "年齢は1000文字までです。",
+      "hattatsu-scene": "困っている場面は4096文字までです。",
+      "hattatsu-usual": "ふだんの様子は1000文字までです。",
+      "hattatsu-tried": "これまでに試したことは1000文字までです。",
     },
   },
   ehon: {

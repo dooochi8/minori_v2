@@ -367,7 +367,7 @@ const AI_APP_PRESENTATION = {
   },
   hattatsu: {
     description: "気になる場面での関わり方を考えます。",
-    href: null,
+    href: "/ai/hattatsu",
   },
   ehon: {
     description: "テーマや年齢に合う絵本を紹介します。",

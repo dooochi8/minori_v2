@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createMigratedLocalStorage } from './helpers/local-d1-r2.mjs';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createExportRouter } from '../dist/transport/export/router.js';
-import { CORE6_FEATURES, CORE6_MANIFEST, GEKI_FIXTURES, SEARCHED_TEXT_FEATURE_IDS } from '@minori/contracts';
+import { CORE6_FEATURES, CORE6_MANIFEST, GEKI_FIXTURES, HATTATSU_CONSULTATION, HATTATSU_FIXTURES, SEARCHED_TEXT_FEATURE_IDS } from '@minori/contracts';
 
 const NOW = 1_800_000_000_000;
 const ISO_NOW = new Date(NOW).toISOString();
@@ -327,6 +327,32 @@ test('T-EXPORT-01: 文章の App はどれも、結果・下書き・共有を A
   const garden = await call(`/exports/${(await create('organization_management', 'json', 'every-org-key-000001')).body.id}`);
   assert.equal(garden.status, 200, garden.raw);
   assert.deepEqual(garden.body.shared_artifacts.map((item) => item.feature_id).sort(), [...ids, 'mail'].sort());
+});
+
+test('T-EXPORT-01: 発達特性サポートの結果・下書き・共有には、JSON でも Markdown でも決まった相談先の案内を付け、ほかの App には付けない', async (t) => {
+  const { db, call, create, run, share, setActor } = await fixture(t);
+  await run('run-hattatsu', 'author', '実行', 'hattatsu');
+  await share('share-hattatsu', 'author', 'administrators', '共有', 'hattatsu');
+  const plan = JSON.stringify(HATTATSU_FIXTURES[0].draft);
+  await db.prepare("UPDATE ai_run_results SET content=? WHERE run_id='run-hattatsu'").bind(plan).run();
+  await db.prepare("UPDATE drafts SET text=? WHERE run_id='run-hattatsu'").bind(plan).run();
+  await db.prepare("UPDATE shared_artifacts SET text=? WHERE id='share-hattatsu'").bind(plan).run();
+  const fixed = (items) => Object.fromEntries(items.map((item) => [item.feature_id, item.fixed_section]));
+  const json = await call(`/exports/${(await create('own_history', 'json', 'hattatsu-json-key-01')).body.id}`);
+  for (const section of ['runs', 'drafts', 'shares']) assert.deepEqual(fixed(json.body[section]), { mail: undefined, hattatsu: HATTATSU_CONSULTATION }, section);
+  const markdown = await call(`/exports/${(await create('own_history', 'markdown', 'hattatsu-md-key-0001')).body.id}`);
+  assert.equal(markdown.body.split(HATTATSU_CONSULTATION.value).length - 1, 3);
+  setActor('owner');
+  const garden = await call(`/exports/${(await create('organization_management', 'json', 'hattatsu-org-key-001')).body.id}`);
+  assert.deepEqual(fixed(garden.body.shared_artifacts), { mail: undefined, hattatsu: HATTATSU_CONSULTATION });
+  setActor('author');
+  await db.prepare("UPDATE shared_artifacts SET text='読めない本文' WHERE id='share-hattatsu'").run();
+  await db.prepare("DELETE FROM ai_run_results WHERE run_id='run-hattatsu'").run();
+  const unreadable = await call(`/exports/${(await create('own_history', 'markdown', 'hattatsu-md-key-0002')).body.id}`);
+  assert.match(unreadable.body, /読めない本文/u);
+  assert.equal(unreadable.body.split(HATTATSU_CONSULTATION.value).length - 1, 2, '下書きと、読めない共有に1つずつ');
+  const withoutResult = await call(`/exports/${(await create('own_history', 'json', 'hattatsu-json-key-02')).body.id}`);
+  assert.deepEqual(withoutResult.body.runs.map((run) => run.feature_id), ['mail'], '結果のない実行は書き出さないので、案内だけが残ることはない');
 });
 
 test('T-EXPORT-01: 行数の上限を超える書き出しも 409 にする', async (t) => {

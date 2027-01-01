@@ -3,7 +3,7 @@ import { expectJellyArrival } from "./support/jelly.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["mail", "geki", "seisaku", "youroku", "nurie", "illust", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon"];
+export const screens = ["mail", "geki", "seisaku", "youroku", "nurie", "illust", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon"];
 
 const MAIL_FILL = async (page) => {
   await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
@@ -22,6 +22,7 @@ const SCREENS = [
   { screen: "denwa", path: "/ai/denwa", inputHeading: "電話の内容を入力", button: "電話の台本を生成", heading: "#denwa-result-title", reducedMotion: "no-preference" },
   { screen: "hiyari", path: "/ai/hiyari", inputHeading: "ヒヤリハットの出来事を入力", button: "報告の下書きを生成", heading: "#hiyari-result-title", reducedMotion: "no-preference" },
   { screen: "asobi", path: "/ai/asobi", inputHeading: "遊びの条件を入力", button: "遊びの案を生成", heading: "#asobi-result-title", reducedMotion: "no-preference" },
+  { screen: "hattatsu", path: "/ai/hattatsu", inputHeading: "困っている場面を入力", button: "関わり方の案を生成", heading: "#hattatsu-result-title", reducedMotion: "no-preference" },
   { screen: "ehon", path: "/ai/ehon", inputHeading: "絵本の条件を入力", button: "絵本を探す", heading: "#ehon-result-title", reducedMotion: "no-preference" },
 ];
 

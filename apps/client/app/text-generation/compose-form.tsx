@@ -193,6 +193,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
       document.getElementById(`${featureId}-${oversizedField}`)?.focus();
       return;
     }
+    if (definition.confirmsEverySend) entry.requireConfirmation();
     await submission.send({
       input: request.input,
       edits,
@@ -228,6 +229,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           featureId={featureId}
           heading={copy.inputHeading}
           privacyNote={copy.inputNote}
+          disabled={definition.confirmsEverySend === true && (generation.busy || submission.pending)}
           onContinue={entry.continueToPrivacy}
         >
           <InputRows {...entry.rows} disabled={generation.busy} />
