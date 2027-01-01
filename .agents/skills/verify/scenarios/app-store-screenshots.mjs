@@ -24,7 +24,7 @@ async function visibleText(page) {
 async function confirmInput(page, heading) {
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
-  await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+  await page.getByRole("heading", { level: 2, name: heading, exact: true }).waitFor();
 }
 
 async function acceptanceStatus(page, click) {
