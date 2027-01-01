@@ -1,3 +1,4 @@
+import { watchApi } from "./support/api-requests.mjs";
 import { SESSION_PATH, readSession } from "./support/session.mjs";
 import { withNewTab } from "./support/tabs.mjs";
 
@@ -60,6 +61,7 @@ async function signOutWhileSettingsLoad(page) {
 }
 
 export default async function authSessionLifecycle({ page, context, step, login, signedInHome, seed, expireSessions, note, expect }) {
+  const api = watchApi(context);
   const user = await seed({ verified: true, garden: "検証すみれ園", role: "owner", name: "検証 Session" });
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
@@ -76,12 +78,14 @@ export default async function authSessionLifecycle({ page, context, step, login,
     await secondTab.goto("/");
     await secondTab.locator("#home-title").waitFor();
     await secondTab.getByText(user.garden.name).first().waitFor();
-    return { secondTabSession: await readSession(secondTab), secondTabPath: new URL(secondTab.url()).pathname };
+    const secondTabSession = await readSession(secondTab);
+    await api.settled();
+    return { secondTabSession, secondTabPath: new URL(secondTab.url()).pathname };
   });
   expect(secondTabSession.status === "authenticated", `新しいタブの get-session が authenticated でない: ${JSON.stringify(secondTabSession)}`);
   note("同じブラウザの新しいタブ", [`${secondTabPath} を開くと見出し #home-title と園「${user.garden.name}」を表示し、get-session は ${secondTabSession.status}`]);
 
-  await expireSessions(user);
+  await api.changeBetweenRequests(expireSessions, user);
   const screenSession = page.waitForResponse((response) => new URL(response.url()).pathname === SESSION_PATH);
   await page.reload();
   const expiredStatus = (await screenSession).status();

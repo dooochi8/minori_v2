@@ -1,10 +1,13 @@
+import { watchApi } from "./support/api-requests.mjs";
+
 export const feature = "garden-admin";
 export const screens = ["runs", "login"];
 
 const GARDEN = "検証かえで園";
 const CONSENT_LABEL = "利用規約とプライバシーポリシーに同意します";
 
-export default async function exportConsentRequired({ page, step, login, signedInHome, seed, expireTermsConsent, expect }) {
+export default async function exportConsentRequired({ page, context, step, login, signedInHome, seed, expireTermsConsent, expect }) {
+  const api = watchApi(context);
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(owner) === 200, "ログインに失敗した");
   await signedInHome();
@@ -15,7 +18,7 @@ export default async function exportConsentRequired({ page, step, login, signedI
   await page.getByRole("heading", { name: "表示中のAI結果はありません", exact: true }).waitFor();
   await step("runs › 同意済みで「自分の履歴を書き出す」の欄を開く", { screen: "runs" });
 
-  await expireTermsConsent(owner);
+  await api.changeBetweenRequests(expireTermsConsent, owner);
   const exportPost = () => page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/exports" && response.request().method() === "POST");
   const rejected = exportPost();
   await history.getByRole("button", { name: "書き出す", exact: true }).click();
