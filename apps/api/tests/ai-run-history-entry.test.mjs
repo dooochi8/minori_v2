@@ -91,7 +91,7 @@ async function seed(t, runs) {
   for (const run of runs) await insertRun(database, run);
   return {
     database,
-    history: createDurableAiRunHistoryRepository({ database }),
+    history: createDurableAiRunHistoryRepository({ database, now: () => NOW }),
     entries: createDurableAiRunHistoryEntryRepository({ database }),
   };
 }
@@ -504,4 +504,19 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   assert.deepEqual(outcomes.map(({ task, ok }) => [task, ok]), RETENTION_TASKS.map((task) => [task, task !== "retention.scheduled"]));
   assert.match(logs.find((entry) => entry.event === "retention.scheduled").error, /policy store down/u);
   assert.deepEqual(logs.map((entry) => entry.event), RETENTION_TASKS);
+});
+
+test("Date を結果期限の後に固定しても、注入した時計の履歴一覧はタイトルを返し、期限ちょうどの時計では出さない", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2099-01-01T00:00:00.000Z") });
+  t.after(() => t.mock.timers.reset());
+  const { database, history, entries } = await seed(t, [
+    { id: "run-c", updatedAt: "2026-10-02T01:00:00.000Z" },
+  ]);
+  await change(entries, "run-c", { title: "運動会のお知らせ" });
+  const live = (await history.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: NO_FILTER })).items[0];
+  assert.deepEqual([live.title, live.resultAvailable], ["運動会のお知らせ", true]);
+
+  const expired = createDurableAiRunHistoryRepository({ database, now: () => RESULT_EXPIRES_AT });
+  const expiredItem = (await expired.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: NO_FILTER })).items[0];
+  assert.deepEqual([expiredItem.title, expiredItem.resultAvailable], [null, false], "期限切れの扱いは変えない");
 });
