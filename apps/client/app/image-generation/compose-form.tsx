@@ -12,7 +12,7 @@ import { ImageAvailabilityNotice } from "./availability-notice";
 import { imageNavigationDiscardsInput, type ImageComposeDefinition } from "./compose-definition";
 import { imageComposeCopy, imageGenerationGuide, imageLeaveDialogCopy } from "./copy";
 import { useImageGeneration } from "./hooks";
-import { imageGenerationSituation, imageRunCheck } from "./model";
+import { imageGenerationSituation } from "./model";
 import { ImageGenerationResultPanel } from "./result-panel";
 
 export function ImageComposeForm<Field extends string>({
@@ -47,10 +47,9 @@ export function ImageComposeForm<Field extends string>({
   const canRegenerate = generation.action === "regenerate";
   const canGenerate = available && check.phase === "confirmed" && !generation.busy && generation.action !== null;
   const guide = imageGenerationGuide(featureId, imageGenerationSituation({
-    busy: generation.busy,
-    runCheck: imageRunCheck(generation.state, generation.action),
+    state: generation.state,
+    runId: generation.runId,
     availability: generation.availability,
-    canRegenerate,
   }));
 
   function generate() {

@@ -8,7 +8,7 @@ export const screens = ["nurie", "illust", "runs", "run"];
 
 const PNG_SIGNATURE = "89504e470d0a1a0a";
 
-const HISTORY_CHECK = "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。";
+const HISTORY_CHECK = "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から画像ができていないか確認してください。履歴へ移ると、入力した内容は消えます。";
 
 const APPS = [
   {
@@ -68,11 +68,13 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     await openConfirmed(app);
     const firstField = page.locator(`#${app.firstField}`);
     const written = await firstField.inputValue();
-    await page.getByRole("button", { name: "入力に戻る", exact: true }).click();
+    const back = page.getByRole("button", { name: "入力に戻る", exact: true });
+    await back.focus();
+    await back.press("Enter");
     await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor({ state: "detached" });
     expect(await firstField.evaluate((element) => element === document.activeElement), `${app.screen}: 確認後の「入力に戻る」で最初の欄 #${app.firstField} にフォーカスが移るはず`);
     expect(written.length > 0 && await firstField.inputValue() === written, `${app.screen}: 入力に戻っても書いた内容が残るはず`);
-    await step(`${app.screen} › 確認後の「入力に戻る」→ 書いた内容を残したまま #${app.firstField} へ戻る`, { screen: app.screen });
+    await step(`${app.screen} › 確認後の「入力に戻る」を Enter で押す → 書いた内容を残したまま #${app.firstField} へ戻る`, { screen: app.screen });
 
     await confirmInput();
     await page.route(AI_RUN_ACCEPTANCE, (route) => route.request().method() === "POST" ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.continue());

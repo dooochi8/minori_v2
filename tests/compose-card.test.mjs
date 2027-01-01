@@ -37,9 +37,9 @@ test("確認済みのカードは role=status で知らせ、見出しはどち�
   }
 });
 
-test("「確認へ進む」と「入力に戻る」はフォームを送信せず、渡さなければ出さない", () => {
+test("「確認へ進む」と「入力に戻る」はフォームを送信せず、「確認へ進む」は渡さなければ出さない", () => {
   assert.deepEqual([buttonTypes(input()), buttonTypes(confirmed())], [["button"], ["button"]]);
-  assert.deepEqual([buttonTypes(input({ onContinue: null })), buttonTypes(confirmed({ onBack: null }))], [[], []]);
+  assert.deepEqual(buttonTypes(input({ onContinue: null })), []);
 });
 
 test("生成ボタンは trigger のとおりの type で出て、生成できないあいだは押せない", () => {

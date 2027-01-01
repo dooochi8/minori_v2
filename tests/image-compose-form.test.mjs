@@ -31,8 +31,8 @@ const posts = ({ server }) => server.requests.map(({ path, body }) => ({ path, b
 const sendButton = ({ container }, { featureId }) => findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("aria-describedby") === `${featureId}-generation-note`)[0];
 const note = ({ container }, { featureId }) => byId(container, `${featureId}-generation-note`).textContent;
 const assertHistoryGuide = (view, app) => {
-  assert.equal(button(view.container, "状態を再確認"), undefined);
-  assert.equal(note(view, app), "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。");
+  assert.equal(button(view.container, "状態を再確認") === undefined, true);
+  assert.equal(note(view, app), "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から画像ができていないか確認してください。履歴へ移ると、入力した内容は消えます。");
   assert.equal(findAll(view.container, (node) => node.tagName === "A" && node.textContent === "AI結果の履歴を開く").length, 1);
 };
 const disabled = (element) => element.getAttribute("disabled") !== null;
@@ -116,6 +116,50 @@ for (const app of SCREENS) {
     }
   });
 
+  test(`${featureId}：読めなかった実行を「状態を再確認」で読み直せたら、再生成できる`, async () => {
+    let readable = false;
+    const view = await open(app, { search: runId, prepare: (server) => { server.runOverrides = FAILED_RUN; detailAnswers(() => readable ? undefined : json({ error: { code: "INTERNAL" } }, 500))(server); } });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.unconfirmed);
+      await passInputCheck(view, app);
+      assert.equal(disabled(sendButton(view, app)), true);
+      readable = true;
+      await press(button(view.container, "状態を再確認"));
+      await reach(view, () => sendButton(view, app).textContent === app.regenerate && !disabled(sendButton(view, app)));
+      await submitForm(view.container);
+      assert.deepEqual(posts(view).map(({ body }) => body.parent_run_id), ["run-9"]);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：再生成をはっきり断られたら、元の実行の再確認を案内し、その操作が画面にある`, async () => {
+    const view = await open(app, { search: runId, prepare: (server) => { server.runOverrides = FAILED_RUN; server.acceptRun = () => json({ error: { code: "RATE_LIMITED" } }, 429); } });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.regenerate);
+      await passInputCheck(view, app);
+      await submitForm(view.container);
+      await reach(view, () => view.container.textContent.includes("利用上限に達しました。"));
+      assert.deepEqual([sendButton(view, app).textContent, disabled(sendButton(view, app))], [app.unconfirmed, true]);
+      assert.match(note(view, app), app.recheckGuide);
+      await press(button(view.container, "状態を再確認"));
+      await reach(view, () => sendButton(view, app).textContent === app.regenerate && !disabled(sendButton(view, app)));
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：成否がまだ決まらない実行では、状態の再確認を案内し、その操作が画面にある`, async () => {
+    const view = await open(app, { search: runId, prepare: (server) => { server.runOverrides = { ...FAILED_RUN, outcome: null }; } });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.unconfirmed && disabled(sendButton(view, app)));
+      assert.match(note(view, app), app.recheckGuide);
+      assert.equal(disabled(button(view.container, "状態を再確認")), false);
+    } finally {
+      view.unmount();
+    }
+  });
+
   test(`${featureId}：確認を終えたあと「入力に戻る」で、書いた内容を残したまま最初の欄へ戻る`, async () => {
     const view = await open(app);
     try {
@@ -124,7 +168,7 @@ for (const app of SCREENS) {
       await press(button(view.container, "入力に戻る"));
       const [first] = Object.keys(app.inputs);
       assert.equal(document.activeElement?.id, first);
-      assert.equal(byId(view.container, `${featureId}-confirmed-title`), undefined);
+      assert.equal(byId(view.container, `${featureId}-confirmed-title`) === undefined, true);
       assert.deepEqual(Object.fromEntries(Object.keys(app.inputs).map((id) => [id, byId(view.container, id).value])), app.inputs);
       assert.equal(disabled(sendButton(view, app)), true);
       await submitForm(view.container);

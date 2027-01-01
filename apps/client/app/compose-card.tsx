@@ -63,18 +63,16 @@ export function ComposeConfirmedCard({ titleId, heading, headingRef, headingWidt
   readonly headingWidth?: ComposeHeadingWidth;
   readonly message: string;
   readonly disabled?: boolean;
-  readonly onBack: (() => void) | null;
+  readonly onBack: () => void;
 }) {
   const Heading = headingWidth === "card" ? CardTitle : ComposeCardHeading;
   return (
     <section className="compose-card" role="status" aria-labelledby={titleId}>
       <Heading id={titleId} heading={heading} headingRef={headingRef} />
       <p className="compose-privacy">{message}</p>
-      {onBack === null ? null : (
-        <div className="compose-check-actions">
-          <button className="compose-copy" type="button" disabled={disabled} onClick={onBack}>入力に戻る</button>
-        </div>
-      )}
+      <div className="compose-check-actions">
+        <button className="compose-copy" type="button" disabled={disabled} onClick={onBack}>入力に戻る</button>
+      </div>
     </section>
   );
 }

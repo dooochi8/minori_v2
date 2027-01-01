@@ -115,7 +115,7 @@ const SCREENS = {
   },
   nurie: {
     fields: { "nurie-theme": "ぞう", "nurie-target-age": "3〜4歳" },
-    firstField: "nurie-theme", emptied: "nurie-target-age", confirmed: "nurie-confirmed-title", confirmedHasBack: false,
+    firstField: "nurie-theme", emptied: "nurie-target-age", confirmed: "nurie-confirmed-title",
     tooLong: { "nurie-theme": "テーマは4096文字までです。" },
   },
   mail: {
@@ -410,10 +410,6 @@ for (const [screen, spec] of Object.entries(SCREENS)) {
       assert.equal(focusedId(), spec.confirmed);
       assert.equal(byId(view.container, spec.confirmed).getAttribute("tabindex"), "-1");
 
-      if (spec.confirmedHasBack === false) {
-        assert.equal(buttonsNamed(view.container, "入力に戻る").length, 0);
-        return;
-      }
       await click(buttonsNamed(view.container, "入力に戻る")[0]);
       assert.equal(focusedId(), spec.firstField, "確認済みから戻ると最初の入力欄");
     } finally {

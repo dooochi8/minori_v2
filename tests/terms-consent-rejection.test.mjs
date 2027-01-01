@@ -270,7 +270,7 @@ test("機能一覧が同意待ちなら、ホームは生成できると出さ�
   assert.equal(home.notice.title, "利用規約とプライバシーポリシーへの同意が必要です", "Session の確かめ直しが終わるまでも、状態を確認できないではなく同意が必要と出す");
   const availability = imageAvailability({ kind: "consent_required" }, false, "nurie");
   assert.equal(availability, "consent_required");
-  const situation = imageGenerationSituation({ busy: false, runCheck: false, availability, canRegenerate: false });
+  const situation = imageGenerationSituation({ state: { kind: "idle" }, runId: null, availability });
   assert.equal(situation, "consent_required");
   for (const feature of ["nurie", "illust"]) {
     const notice = imageAvailabilityNotice(feature, availability);
