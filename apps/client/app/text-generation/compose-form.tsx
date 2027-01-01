@@ -1,8 +1,8 @@
 import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 import { useMemo, useState } from "react";
 
-import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
-import { useComposeCheckFocus } from "../compose-check-focus";
+import type { ComposeFormProps } from "../compose-form-props";
+import { ComposeCardHeading, ComposeInputCard } from "../compose-card";
 import { ComposeCopyStatus } from "../compose-copy-status";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
@@ -15,10 +15,9 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { PersistentTextEditor, replaceableTextEditor, textEditorUnsaved, type TextEditorState } from "../shared-form/persistent-editor";
 import type { TextField } from "../shared-form/persistent-editor-model";
-import { TextConfirmedCard, TextGenerateCard, TextInputCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
+import { TextConfirmedCard, TextGenerateCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
 import {
   blankTextDraft,
-  blankTextInputs,
   editTextDraft,
   oversizedTextField,
   shownTextInputNames,
@@ -26,31 +25,25 @@ import {
   textComposeRunView,
   textDraftEdits,
   textDraftValue,
-  textInputError,
-  textInputIds,
-  textInputNames,
   textLeaveDialogCopy,
   textOutputFields,
   textOutputIsSingleLine,
   textOutputLabel,
   type TextComposeDefinition,
-  type TextComposeInputs,
-  type TextComposeValues,
   type TextDraftEdits,
 } from "./compose-definition";
-import type { TextComposeFormProps } from "./compose-page";
 import { TEXT_UNKNOWN_KEEPS_WRITING } from "./copy";
 import { textCopyMessage, useDraftCopy, type TextCopyState } from "./draft-copy";
 import { useGeneratedDraftEditor } from "./draft-editor";
 import { textHandoffSeed } from "./draft-handoff";
 import { useTextDraftSubmission } from "./draft-submission";
 import { textRunAccessDenied, useTextGeneration } from "./hooks";
-import { createTextInputCheck, reduceTextInputCheck, type TextInputCheckAction } from "./input-check";
 import { InputRows } from "./input-rows";
 import { useTextRunLeaveGuard } from "./leave-guard";
 import { TextRequestRejectionRegion } from "./request-rejection";
 import { textRunAllowsGeneration } from "./run-view";
 import { useTextUnknownFocus } from "./unknown-focus.js";
+import { useFieldInputs } from "./use-field-inputs";
 
 function TextOriginal({ text }: { readonly text: string }) {
   return text.trim() === "" ? <p className="compose-source__note">AIはこの項目を空のままにしました。</p> : <pre>{text}</pre>;
@@ -68,10 +61,7 @@ function ManualDraftCard<F extends TextFieldFeatureId, Field extends string>({ d
   const { featureId, outputMaxLength, copy } = definition;
   return (
     <section className="compose-card" aria-labelledby={`${featureId}-edit-title`}>
-      <div className="compose-card__heading">
-        <h2 id={`${featureId}-edit-title`}>{copy.manualHeading}</h2>
-        <span className="compose-badge">下書き</span>
-      </div>
+      <ComposeCardHeading id={`${featureId}-edit-title`} heading={copy.manualHeading} badge="下書き" />
       {textOutputFields(featureId).map((field) => {
         const label = textOutputLabel(featureId, field);
         const id = `${featureId}-${field}`;
@@ -111,14 +101,11 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   onSelectGarden,
   onRefreshGardens,
   onRecheckGardens,
-}: TextComposeFormProps & { readonly definition: TextComposeDefinition<F, Field> }) {
-  type Name = ComposeScreenField<Field>;
+}: ComposeFormProps & { readonly definition: TextComposeDefinition<F, Field> }) {
   const { featureId, copy } = definition;
-  const inputs: TextComposeInputs<Name> = definition.inputs;
   const outputs = textOutputFields(featureId);
-  const inputIds = useMemo(() => textInputIds(featureId, inputs), [featureId, inputs]);
-  const [values, setValues] = useState<TextComposeValues<Name>>(() => blankTextInputs(inputs));
-  const [check, setCheck] = useState<ComposeCheckState<Field>>(createTextInputCheck);
+  const entry = useFieldInputs(definition);
+  const { values, check } = entry;
   const [manualDraft, setManualDraft] = useState<TextDraftByFeature[F] | null>(null);
   const [oversized, setOversized] = useState<TextField<F> | null>(null);
   const draftCopy = useDraftCopy<TextField<F>>();
@@ -150,13 +137,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
 
   const savedDraftRunId = target !== null && editor.replaceable && !editor.unsaved ? generation.runId : null;
   const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
-  const inputsDisabled = generation.busy;
   const draftDisabled = generation.busy || submission.pending;
-  const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
-    fieldIds: inputIds,
-    firstField: textInputNames(inputs)[0],
-    back: () => advanceCheck({ type: "back" }),
-  });
   const navigation = useTextRunLeaveGuard({
     hasUnsavedWork: !accessDenied && (editor.unsaved || submission.pending || materials.differFromSavedDraft(savedDraftRunId)
       || (generation.runId === null && manualDraft !== null) || (!editor.ready && heldForRun)),
@@ -173,18 +154,13 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !submission.pending
     && textRunAllowsGeneration(generation.state, view) && (view.kind !== "draft" || editor.replaceable);
 
-  function advanceCheck(action: TextInputCheckAction<Field, TextComposeValues<Name>>) {
-    setCheck((current) => reduceTextInputCheck<Field, TextComposeValues<Name>>(current, action, (draft) => textInputError(definition, draft)));
-  }
-
   function discardAll() {
     submission.reset();
     draftCopy.clear();
-    setValues(blankTextInputs(inputs));
+    entry.clear();
     setManualDraft(null);
     setOversized(null);
     editor.reset();
-    setCheck(createTextInputCheck());
   }
 
   function editorChanged(state: TextEditorState<F>) {
@@ -248,42 +224,33 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
       {gardenSelector}
       <GardenGenerationBlock gardenState={gardenState} featureId={featureId} onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
-        <TextInputCard
+        <ComposeInputCard
           featureId={featureId}
           heading={copy.inputHeading}
           privacyNote={copy.inputNote}
-          onContinue={check.phase === "input" ? () => advanceCheck({ type: "continue", draft: values }) : null}
+          onContinue={entry.continueToPrivacy}
         >
-          <InputRows
-            inputs={inputs}
-            inputField={inputField}
-            values={values}
-            disabled={inputsDisabled}
-            onEdit={(name, value) => {
-              setValues((current) => ({ ...current, [name]: value }));
-              advanceCheck({ type: "edit", field: name });
-            }}
-          />
-        </TextInputCard>
+          <InputRows {...entry.rows} disabled={generation.busy} />
+        </ComposeInputCard>
 
         {check.phase === "privacy" ? (
           <ComposePrivacyCheck
             screen={featureId}
             notice={{ text: copy.privacyNotice, whenHintsFound: "keep" }}
-            inputs={shownTextInputNames(inputs, values).map((name) => values[name])}
-            onConfirm={() => advanceCheck({ type: "confirm" })}
-            titleRef={privacyTitleRef}
-            onBack={backToInput}
+            inputs={shownTextInputNames(entry.rows.inputs, values).map((name) => values[name])}
+            onConfirm={entry.confirmPrivacy}
+            titleRef={entry.privacyTitleRef}
+            onBack={entry.backToInput}
           />
         ) : null}
         {check.phase === "confirmed" ? (
           <TextConfirmedCard
             featureId={featureId}
-            titleRef={confirmedTitleRef}
+            titleRef={entry.confirmedTitleRef}
             availability={generation.availability}
             readyMessage="生成ボタンから下書きを作れます。内容の確認や修正は人が行います。"
             disabled={generation.busy}
-            onBack={backToInput}
+            onBack={entry.backToInput}
           />
         ) : null}
 

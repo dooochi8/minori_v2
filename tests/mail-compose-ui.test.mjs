@@ -46,8 +46,7 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
   }
   assert.match(components, /mailUnavailableButton\(generation\.availability\)/u);
   assert.equal(mailUnavailableButton("unpublished"), "返信文面を生成（準備中）");
-  assert.match(components, /disabled=\{!canGenerate\}/u);
-  assert.match(components, /確認へ進む/u);
+  assert.match(components, /canGenerate=\{canGenerate\}/u);
   assert.match(components, /<ComposePrivacyCheck\s+screen="mail"/u);
   assert.match(components, /textUnavailableCopy\(generation\.availability\)\.heading/u);
   assert.equal(textUnavailableCopy("unpublished").heading, "この機能はまだ公開されていません");
@@ -59,10 +58,10 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
 
 test("画面は入力→確認→生成→結果の編集の順に並び、手動の編集欄は明示操作か内容があるときだけ出す", () => {
   const positions = [
-    'id="mail-input-title"',
+    "<ComposeInputCard",
     '<ComposePrivacyCheck',
-    'id="mail-unpublished-title"',
-    'id="mail-generate-title"',
+    'titleId="mail-unpublished-title"',
+    "<ComposeSubmitCard",
     "<MailGeneratedSource",
     "<PersistentTextEditor",
     "<MailSourcePanel",

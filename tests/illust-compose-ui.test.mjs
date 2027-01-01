@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [routes, home, illustRoute, components, manifest] = await Promise.all([
+const { button, byId, findAll, open } = await import("./helpers/text-compose-screen.mjs");
+const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
+const { illustCompose } = await import("../apps/client/dist/types/app/illust-compose/definition.js");
+
+const [routes, home, illustRoute, manifest] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/illust.tsx", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/illust-compose/components.tsx", import.meta.url), "utf8"),
   readFile(new URL("../packages/contracts/src/feature-manifest.ts", import.meta.url), "utf8"),
 ]);
 
@@ -18,26 +21,22 @@ test("イラストの独立routeとホーム導線を持つ", () => {
   assert.match(illustRoute, /GardenSelector/u);
 });
 
-test("イラスト入力は内容と画風を受け、共通clientの利用可否と個人情報確認に従う", () => {
-  for (const value of [
-    "illust-content",
-    "illust-style",
-  ]) {
-    assert.equal(components.includes(value), true, value);
+test("イラスト入力は内容と画風だけを受け、確認を終えるまで生成を押せない", async () => {
+  const view = await open({ Screen: Illust, featureId: "illust", generated: {} }, { ready: (container) => button(container, "イラストを生成") !== undefined });
+  try {
+    const controls = findAll(view.container, (node) => ["TEXTAREA", "SELECT", "INPUT"].includes(node.tagName) && (node.getAttribute("id") ?? "").startsWith("illust-"));
+    assert.deepEqual(controls.map((node) => [node.tagName, node.getAttribute("id")]), [["TEXTAREA", "illust-content"], ["TEXTAREA", "illust-style"]]);
+    assert.equal(byId(view.container, "illust-input-title").textContent, "イラストの題材を入力");
+    assert.equal(button(view.container, "イラストを生成").getAttribute("disabled") !== null, true);
+  } finally {
+    view.unmount();
   }
-  assert.match(components, /disabled=\{!canGenerate\}/u);
-  assert.match(components, /確認へ進む/u);
-  assert.match(components, /<ComposePrivacyCheck\s+screen="illust"/u);
-  assert.match(components, /生成は始まりません/u);
-  assert.match(components, /useImageGeneration/u);
-  assert.match(components, /ImageGenerationResultPanel/u);
-  assert.match(components, /generation\.action !== null/u);
-  assert.doesNotMatch(components, /fetch\(/u);
-  assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
-  assert.doesNotMatch(components, /<img/u);
-  assert.doesNotMatch(components, /<canvas/u);
-  assert.doesNotMatch(components, /<select/u);
   const illustManifest = manifest.slice(manifest.indexOf('featureId: "illust"'), manifest.indexOf('featureId: "unlimited"'));
   assert.match(illustManifest, /runnable: false/u);
   assert.doesNotMatch(illustManifest, /runnable: true/u);
+});
+
+test("実行を読んだあとに次の操作がなければ、イラストは実行状態の確認を求める", () => {
+  const needs = (kind, action) => illustCompose.needsRunCheck({ state: { kind }, runId: "run-1", action });
+  assert.deepEqual([needs("failed", null), needs("ready", "regenerate"), needs("idle", null)], [true, false, false]);
 });

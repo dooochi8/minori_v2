@@ -27,10 +27,9 @@ export function placeComposeError<Field extends string>(
     : { field: firstField, rejected: false, message };
 }
 
-export type ComposeCheckState<Field extends string, Confirmed extends object = object> =
+export type ComposeCheckState<Field extends string> =
   | { readonly phase: "input"; readonly error: ComposeCheckError<Field> | null }
-  | ({ readonly phase: "privacy"; readonly error: null } & Confirmed)
-  | ({ readonly phase: "confirmed"; readonly error: null } & Confirmed);
+  | { readonly phase: "privacy" | "confirmed"; readonly error: null };
 
 export function textFieldMessage(label: string, value: string, maxLength: number): string {
   return [...value].length > maxLength ? `${label}は${maxLength}文字までです。` : `${label}を入力してください。`;
@@ -45,10 +44,10 @@ function clearedByEdit<Field extends string>(error: ComposeCheckError<Field>, ed
   return error.field === "request" || error.field === edited;
 }
 
-export function editedComposeCheck<Field extends string, Confirmed extends object>(
-  state: ComposeCheckState<Field, Confirmed>,
+export function editedComposeCheck<Field extends string>(
+  state: ComposeCheckState<Field>,
   edited: ComposeScreenField<Field>,
-): ComposeCheckState<Field, Confirmed> {
+): ComposeCheckState<Field> {
   if (state.phase !== "input") return { phase: "input", error: null };
   return state.error !== null && clearedByEdit(state.error, edited) ? { phase: "input", error: null } : state;
 }

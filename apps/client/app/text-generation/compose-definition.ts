@@ -1,4 +1,4 @@
-import { decodeTextDraft, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type TextDraftByFeature, type TextFeatureId, type TextFieldFeatureId } from "@minori/contracts";
+import { decodeTextDraft, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type AiRunFeatureId, type TextDraftByFeature, type TextFieldFeatureId } from "@minori/contracts";
 
 import { textFieldMessage, type ComposeCheckError, type ComposeScreenField } from "../compose-check.js";
 import type { LockableComposeLeaveDialogCopy } from "../compose-leave.js";
@@ -29,8 +29,8 @@ export type TextComposeInputs<Name extends string> = Readonly<Record<Name, TextC
 export type TextComposeValues<Name extends string> = Readonly<Record<Name, string>>;
 type NoOutputNames<F extends TextFieldFeatureId> = { readonly [Field in TextField<F>]?: undefined };
 
-export type TextComposeRequest<InputField extends string> =
-  | { readonly kind: "accepted"; readonly input: object }
+export type TextComposeRequest<InputField extends string, Input extends object = object> =
+  | { readonly kind: "accepted"; readonly input: Input }
   | { readonly kind: "rejected"; readonly field: InputField };
 
 type TextOutputParse<Draft> =
@@ -50,9 +50,9 @@ export interface TextComposeCopy {
   readonly run: TextRunCopy;
 }
 
-export interface TextComposeInputPart<InputField extends string> {
+export interface TextComposeInputPart<InputField extends string, Input extends object = object> {
   readonly inputs: TextComposeInputs<ComposeScreenField<InputField>>;
-  readonly toRequest: (values: TextComposeValues<ComposeScreenField<InputField>>) => TextComposeRequest<InputField>;
+  readonly toRequest: (values: TextComposeValues<ComposeScreenField<InputField>>) => TextComposeRequest<InputField, Input>;
 }
 
 export interface TextComposeDefinition<F extends TextFieldFeatureId, InputField extends string> extends TextComposeInputPart<InputField> {
@@ -116,14 +116,14 @@ export function shownTextValues<Name extends string>(inputs: TextComposeInputs<N
   return textPerInput(inputs, (name) => shown.includes(name) ? values[name] : "");
 }
 
-export function textComposeRequest<InputField extends string>(
-  { inputs, toRequest }: TextComposeInputPart<InputField>,
+export function textComposeRequest<InputField extends string, Input extends object = object>(
+  { inputs, toRequest }: TextComposeInputPart<InputField, Input>,
   values: TextComposeValues<ComposeScreenField<InputField>>,
-): TextComposeRequest<InputField> {
+): TextComposeRequest<InputField, Input> {
   return toRequest(shownTextValues<ComposeScreenField<InputField>>(inputs, values));
 }
 
-export function textInputIds<Name extends string>(featureId: TextFeatureId, inputs: TextComposeInputs<Name>): Readonly<Record<Name, string>> {
+export function textInputIds<Name extends string>(featureId: AiRunFeatureId, inputs: TextComposeInputs<Name>): Readonly<Record<Name, string>> {
   return textPerInput(inputs, (name) => `${featureId}-${name.replaceAll("_", "-")}`);
 }
 
