@@ -17,13 +17,14 @@ const filled = { ...blankTextInputs(inputs), ...near };
 
 test("発達特性サポートの画面：診断の代わりではないことと、名前と診断名を書かないこと、急ぐときは案をつくらないことを案内する", () => {
   const { lede, notice } = HattatsuRoute().props;
-  assert.match(lede, /診断はしません。$/u);
+  assert.match(lede, /診断はしません。急ぐときは、先に119番など園の決まりの対応をしてください。$/u);
   assert.match(notice.details, /^医療の診断の代わりにはなりません。/u);
   assert.match(notice.details, /けいれんしている、呼んでも反応がない、息が苦しそう、頭を強く打ったときは、ここで案をつくらず、すぐに119番など、園の決まりの対応を/u);
-  assert.match(notice.details, /大人から傷つけられているかもしれないときは、すぐに園長に伝えてください。/u);
+  assert.match(notice.details, /大人から傷つけられているかもしれないときは、すぐに園長か主任に伝えてください。/u);
   assert.ok(notice.details.includes(`共有した内容を見られるのは、${MANAGER_ROLES_LABEL}、共有した本人だけです。`));
   for (const name of ["scene", "usual", "tried"]) assert.match(inputs[name].hint, /名前と、?(?:病気や障害の)?診断名は書かないでください。/u, name);
   assert.match(copy.privacyNotice, /^子どもの名前と、病気や障害の診断名が入っていないか確認してください。/u);
+  assert.match(copy.run.failed, /急ぐときは、生成し直さずに、119番や園長への連絡など、園の決まりの対応を先に/u);
   assert.match(copy.run.draft, /診断ではありません。/u);
 });
 
@@ -93,6 +94,38 @@ test("発達特性サポートの画面：入力を変えなくても、送る�
       assert.equal(runs().length, count, "確認を通らずに送信の操作をしても送らない");
     }
     assert.equal(byId(container, "hattatsu-scene").value ?? byId(container, "hattatsu-scene").defaultValue, APP.inputs["hattatsu-scene"], "入力は残る");
+  } finally { view.unmount(); }
+});
+
+test("発達特性サポートの画面：返事を待つ間は次の確認を始められず、断られたら確認からやり直す", async () => {
+  const view = await open(APP);
+  const { container, server } = view;
+  const waiting = Promise.withResolvers();
+  const disabled = (name) => button(container, name).getAttribute("disabled") !== null;
+  try {
+    server.acceptRun = () => waiting.promise;
+    await confirmInputs(view, APP);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => sent(server, /ai-runs$/u).length === 1), true);
+    assert.equal(disabled("確認へ進む"), true);
+    assert.equal(button(container, "確認して続ける") === undefined, true);
+    assert.equal(byId(container, "hattatsu-confirmed-title") === undefined, true, "送った時点で、前の確認は使い終わる");
+    waiting.resolve(json({ code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" }, 429));
+    assert.equal(await waitUntil(() => messages(container, "alert").length > 0), true);
+    assert.deepEqual([disabled("確認へ進む"), disabled(APP.generate)], [false, true]);
+  } finally { view.unmount(); }
+});
+
+test("発達特性サポートの画面：下書きを読めなくても、AI の結果のそばに相談先の案内を1つだけ出す", async () => {
+  const view = await open(APP);
+  const { container, server } = view;
+  try {
+    server.intercept = ({ path }) => path.endsWith("/drafts") ? json({}, 503) : undefined;
+    await confirmInputs(view, APP);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => editor(container) !== undefined && messages(editor(container), "alert").length > 0), true, container.textContent);
+    assert.ok(findAll(container, (node) => node.tagName === "PRE").length > 0, "AI の結果は画面に残る");
+    assert.deepEqual(findAll(container, (node) => node.tagName === "DD").map((node) => node.textContent), [CONSULTATION]);
   } finally { view.unmount(); }
 });
 

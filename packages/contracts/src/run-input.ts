@@ -143,7 +143,7 @@ const TYPED_RUN_INPUT_LAYOUTS = {
       { field: "usual", label: "ふだんの様子" },
       { field: "tried", label: "これまでに試したこと" },
     ],
-    summary: ["scene", "age"],
+    summary: ["age"],
   },
   ehon: {
     fields: [

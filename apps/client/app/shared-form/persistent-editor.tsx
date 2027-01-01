@@ -235,7 +235,8 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     if (decodeTextDraftFields(featureId, text) !== null) editText(text);
   }
   const loading = value === null && !failed;
-  const fixedSection = TEXT_FIXED_SECTIONS[featureId];
+  const fixedSection = isTextFieldFeatureId(featureId) ? TEXT_FIXED_SECTIONS[featureId] : null;
+  const fixedText = fixedSection === null ? null : <div className="text-draft-editor__field"><TextResultSections sections={[fixedSection]} /></div>;
   const shareVisibilities = TEXT_SHARE_VISIBILITIES[featureId];
   const actionDisabled = busy || Boolean(failed) || invalid;
   const copiedMark = copied?.target === target ? copied.mark : null;
@@ -244,11 +245,12 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
     {leaveSaveNotice?.target === target ? <p role="status">前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。</p> : null}
+    {value === null ? fixedText : null}
     {value !== null ? <>
       <p>下書き 改訂 {value.document.revision}・保存した版 {value.versions.length}/20</p>
       {Body !== undefined ? <Body text={value.text} disabled={Boolean(failed)} copyButton={copyButton} onText={editText} />
         : isTextFieldFeatureId(featureId) ? <TextFieldsBody featureId={featureId} copyFields={copyFields} text={value.text} disabled={Boolean(failed)} copyButton={copyButton} onField={editField} /> : null}
-      {fixedSection === undefined ? null : <div className="text-draft-editor__field"><TextResultSections sections={[fixedSection]} /></div>}
+      {fixedText}
       {shownEditBeforeReload !== null ? <section className="text-draft-editor__group" aria-label="再読込前の未保存の編集"><p role="alert">再読込前の未保存の編集を残しています。最新の下書きと比べて、反映するか破棄してください。</p>
         <TextResultSections sections={textEditorSections(client.scope.featureId, shownEditBeforeReload.text).map((section) => section.value.trim() === "" ? { ...section, value: "（空）" } : section)} />
         <div className="text-draft-editor__actions"><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("apply")}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("discard")}>破棄</button></div></section> : null}

@@ -1,11 +1,14 @@
 import {
   CORE6_FEATURES,
+  isTextFieldFeatureId,
   ROLE_LABELS,
   SHARE_VISIBILITY_LABELS,
+  TEXT_FIXED_SECTIONS,
   textResultView,
   textSectionText,
   type AiRunFeatureId,
   type ExportFormat,
+  type TextResultSection,
   type TextShareAuthorKind,
   type TextShareVisibility,
 } from "@minori/contracts";
@@ -215,9 +218,20 @@ function filename(document: ExportDocument, format: ExportFormat): string {
   return `${name}-${stamp}.${format === "json" ? "json" : "md"}`;
 }
 
+function addFixedSection<Item extends { readonly feature_id: AiRunFeatureId }>(item: Item): Item | (Item & { readonly fixed_section: TextResultSection }) {
+  const section = isTextFieldFeatureId(item.feature_id) ? TEXT_FIXED_SECTIONS[item.feature_id] : null;
+  return section === null ? item : { ...item, fixed_section: section };
+}
+
+function withFixedSections(document: ExportDocument) {
+  return document.scope === "own_history"
+    ? { ...document, runs: document.runs.map((run) => run.result_text === null ? run : addFixedSection(run)), drafts: document.drafts.map(addFixedSection), shares: document.shares.map(addFixedSection) }
+    : { ...document, shared_artifacts: document.shared_artifacts.map(addFixedSection) };
+}
+
 export function renderExportDocument(document: ExportDocument, format: ExportFormat): ExportFile {
   if (format === "json") {
-    return { contentType: "application/json; charset=utf-8", filename: filename(document, format), body: `${JSON.stringify(document, null, 2)}\n` };
+    return { contentType: "application/json; charset=utf-8", filename: filename(document, format), body: `${JSON.stringify(withFixedSections(document), null, 2)}\n` };
   }
   return {
     contentType: "text/markdown; charset=utf-8",

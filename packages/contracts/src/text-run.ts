@@ -31,7 +31,17 @@ export type TextResultView =
   | { readonly kind: "sections"; readonly sections: readonly TextResultSection[] }
   | { readonly kind: "unreadable" };
 
-export const TEXT_FIXED_SECTIONS: Readonly<Partial<Record<TextFeatureId, TextResultSection>>> = { hattatsu: HATTATSU_CONSULTATION };
+export const TEXT_FIXED_SECTIONS: Readonly<Record<TextFieldFeatureId, TextResultSection | null>> = {
+  mail: null,
+  seisaku: null,
+  youroku: null,
+  kotoba: null,
+  otayori: null,
+  denwa: null,
+  hiyari: null,
+  asobi: null,
+  hattatsu: HATTATSU_CONSULTATION,
+};
 
 const EHON_NOTE_FIELD = "note";
 const UNREADABLE_TEXT_RESULT: TextResultView = { kind: "unreadable" };
@@ -101,7 +111,7 @@ export function textResultView(featureId: string, content: string): TextResultVi
   const mayBeBlank: readonly string[] = TEXT_BLANK_FIELDS[featureId];
   const fixed = TEXT_FIXED_SECTIONS[featureId];
   const written = view.sections.filter(({ field, value }) => value.trim() !== "" || !mayBeBlank.includes(field));
-  return { kind: "sections", sections: fixed === undefined ? written : [...written, fixed] };
+  return { kind: "sections", sections: fixed === null ? written : [...written, fixed] };
 }
 
 export function textSectionsToHandOver(featureId: string, sections: readonly TextResultSection[]): readonly TextResultSection[] {

@@ -418,7 +418,7 @@ for (const [name, app] of Object.entries(APPS)) {
     server.acceptRun = () => json({ code: contracts.AI_FEATURE_SUSPENDED_CODE, message: contracts.AI_FEATURE_SUSPENDED_MESSAGE }, 403);
     await confirmInputs(view, app);
     await submitForm(container);
-    assert.equal(await waitUntil(() => messages(container, "alert").includes(`${contracts.AI_FEATURE_SUSPENDED_MESSAGE}入力と編集内容は保持しています。再開されてから、生成ボタンで再試行してください。`)), true, container.textContent.slice(0, 600));
+    assert.equal(await waitUntil(() => messages(container, "alert").includes(`${contracts.AI_FEATURE_SUSPENDED_MESSAGE}入力と編集内容は保持しています。再開されてから、もう一度生成してください。`)), true, container.textContent.slice(0, 600));
     server.acceptRun = () => json({ code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" }, 429);
     const restore = brokenStorage("removeItem");
     try {

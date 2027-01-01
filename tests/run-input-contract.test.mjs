@@ -32,7 +32,7 @@ test("入力の見出しは App ごとに、同じ App の実行を見分けら�
   assert.equal(runInputSummary("denwa", { purpose: "持ち物のお願い", facts: "上着がない", parent_state: "強い口調", avoid: "長い説明" }), "持ち物のお願い", "履歴の見出しに保護者の様子を出さない");
   assert.equal(runInputSummary("hiyari", { occurred_at: "6月12日 10時20分ごろ", place: "園庭", situation: "ぶつかりそうになった", injury: "けがなし", children: "4歳児2人" }), "6月12日 10時20分ごろ / 園庭", "履歴の見出しに、起きたことと子どもの年齢と人数を出さない");
   assert.equal(runInputSummary("asobi", { age: "3歳児", place: "保育室", group_size: "20人", tools: "新聞紙", aim: "落ち着かない子がいる" }), "3歳児 / 保育室 / 20人", "履歴の見出しに、子どもの今の様子を出さない");
-  assert.equal(runInputSummary("hattatsu", { age: "4歳児", scene: "片づけの時間に泣く", usual: "積み木が好き", tried: "何度も声をかけた" }), "片づけの時間に泣く / 4歳児");
+  assert.equal(runInputSummary("hattatsu", { age: "4歳児", scene: "片づけの時間に泣く", usual: "積み木が好き", tried: "何度も声をかけた" }), "4歳児", "履歴の見出しに、困っている場面と子どもの様子を出さない");
   assert.equal(runInputSummary("ehon", { looking_for: "雨の日が楽しみになる絵本", age: "3歳児", scene: "午睡の前" }), "雨の日が楽しみになる絵本 / 3歳児");
 });
 
