@@ -127,11 +127,14 @@ export function textSectionText({ value, link }: TextResultSection): string {
   return link === undefined ? value : [value, `${link.label}：${link.url}`].filter((line) => line !== "").join("\n");
 }
 
+export function textSectionsWithHeadings(sections: readonly TextResultSection[]): string {
+  return sections.filter((section) => textSectionText(section).trim() !== "").map((section) => `■${section.label}\n${textSectionText(section)}`).join("\n\n");
+}
+
 export function textHandOverText(featureId: string, sections: readonly TextResultSection[]): string {
   const withHeadings = isTextFeatureId(featureId) && TEXT_COPY_HEADINGS[featureId] === "included";
   const handedOver = textSectionsToHandOver(featureId, sections);
-  if (!withHeadings) return handedOver.map(textSectionText).join("\n\n");
-  return handedOver.filter((section) => textSectionText(section).trim() !== "").map((section) => `■${section.label}\n${textSectionText(section)}`).join("\n\n");
+  return withHeadings ? textSectionsWithHeadings(handedOver) : handedOver.map(textSectionText).join("\n\n");
 }
 
 export function textResultCopyText(featureId: string, content: string): string | null {

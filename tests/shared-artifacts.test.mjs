@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { EHON_FIXTURES, GEKI_FIXTURES, TEXT_FEATURE_IDS, TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS } from "../packages/contracts/dist/index.js";
+import { EHON_FIXTURES, GEKI_FIXTURES, TEXT_BLANK_FIELDS, TEXT_FEATURE_IDS, TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS } from "../packages/contracts/dist/index.js";
 import {
   fetchSharedArtifact,
   fetchSharedArtifactPage,
@@ -147,7 +147,9 @@ test("共有した絵本は、1冊ごとのコピーにも確かめたページ�
 
 test("どの App でも、共有の画面からの全体のコピーは、作成画面の全体のコピーと同じ文になる", () => {
   const drafts = [
-    ...TEXT_FIELD_FEATURE_IDS.map((featureId) => ({ featureId, draft: Object.fromEntries(TEXT_FIELDS[featureId].map((field) => [field, `${featureId}の${field}`])) })),
+    ...TEXT_FIELD_FEATURE_IDS.flatMap((featureId) => [[], TEXT_BLANK_FIELDS[featureId]].map((blank) => ({
+      featureId, draft: Object.fromEntries(TEXT_FIELDS[featureId].map((field) => [field, blank.includes(field) ? "" : `${featureId}の${field}`])),
+    }))),
     ...GEKI_FIXTURES.map(({ draft }) => ({ featureId: "geki", draft })),
     ...EHON_FIXTURES.map(({ books }) => ({ featureId: "ehon", draft: { books, note: "ehonのnote" } })),
   ];

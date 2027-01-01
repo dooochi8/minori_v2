@@ -1,15 +1,7 @@
 import { COMPOSE_FILLS } from "./compose-inputs.mjs";
+import { draftCopies } from "./draft-copies.mjs";
 
-const BEFORE_COPY = "コピーする前の文字";
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
-
-export async function copiedAfter({ page, expect }, press) {
-  await page.evaluate((text) => navigator.clipboard.writeText(text), BEFORE_COPY);
-  await press();
-  const text = await page.evaluate(() => navigator.clipboard.readText());
-  expect(text !== BEFORE_COPY, "コピーの操作がクリップボードに何も書いていない");
-  return text;
-}
 
 export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton, shareButton = "園内に共有", findField = (editor, label) => editor.getByRole("textbox", { name: label, exact: true }) }, work) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
@@ -65,6 +57,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
     draftField,
     currentRunId,
     waitDraft,
+    ...draftCopies({ page, step, expect, editor }),
 
     async stopsWhenBlank(message) {
       await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
@@ -88,14 +81,6 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       await step(`${id} › ボタン「版を保存」→ 保存した版 1/20`, { screen: id });
     },
 
-    async copyWith(button) {
-      const copy = editor.getByRole("button", { name: button, exact: true });
-      return copiedAfter({ page, expect }, async () => {
-        await copy.click();
-        await copy.locator(".jelly-done-mark[data-done]").waitFor();
-      });
-    },
-
     async share({ includes, terms = labels }) {
       const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
       await editor.getByRole("button", { name: shareButton, exact: true }).click();
@@ -108,29 +93,6 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       expect(sharedText.includes(includes) && !INTERNALS.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
       await step(`${id} › ボタン「${shareButton}」→ 共有した内容を項目ごとに確認`, { screen: id });
       return shared;
-    },
-
-    async copiesFromShare({ button, copied = button, text, leavesOut = null, part = null }) {
-      await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
-      await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
-      await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
-      const pressCopy = (pressed, announced) => copiedAfter({ page, expect }, async () => {
-        await page.getByRole("button", { name: pressed, exact: true }).click();
-        await page.getByText(`${announced}しました。`, { exact: true }).waitFor();
-      });
-      if (part !== null) {
-        const copiedPart = await pressCopy(part.button, part.button);
-        expect(copiedPart === part.text, `共有からの「${part.button}」は、下書きの同じ部分のコピーと同じ文になるはず: ${copiedPart}`);
-      }
-      const copiedShare = await pressCopy(button, copied);
-      expect(copiedShare === text, `共有からの「${button}」は、${leavesOut === null ? "全部の項目が" : `${leavesOut}を入れずに`}下書きのコピーと同じ文になるはず: ${copiedShare}`);
-      await step(`shared-artifact › ボタン「${button}」→ ${leavesOut === null ? "全部の項目を" : `${leavesOut}を入れずに`}コピー`, { screen: "shared-artifact" });
-    },
-
-    async revokesShare() {
-      await page.getByRole("button", { name: "共有を解除", exact: true }).click();
-      await page.getByRole("button", { name: "解除する", exact: true }).click();
-      await page.getByRole("heading", { name: "共有を解除しました", exact: true }).waitFor();
     },
 
     async leavesOtherAppBlank() {

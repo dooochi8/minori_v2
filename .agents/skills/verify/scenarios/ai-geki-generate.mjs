@@ -1,7 +1,7 @@
-import { copiedAfter } from "./support/text-app.mjs";
+import { draftCopies } from "./support/draft-copies.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "run", "shared-artifact"];
+export const screens = ["geki", "run", "shared", "shared-artifact"];
 
 const GENERATED_TITLE = "よいしょ、おおきなかぶ";
 const EDITED_TITLE = "みんなで ぬこう、おおきなかぶ";
@@ -16,6 +16,7 @@ export default async function aiGekiGenerate({ page, context, run, step, login, 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
   const draftEditor = page.getByRole("region", { name: "下書きの編集と保存" });
+  const copies = draftCopies({ page, step, expect, editor: draftEditor });
   const editor = draftEditor.getByRole("group", { name: "台本を編集" });
   const titleField = editor.getByRole("textbox", { name: "題名", exact: true });
   const castRegion = editor.getByRole("region", { name: "配役一覧" });
@@ -94,21 +95,6 @@ export default async function aiGekiGenerate({ page, context, run, step, login, 
   await draftEditor.getByRole("listitem").filter({ hasText: "保存版 1" }).waitFor({ timeout: 30_000 });
   await step("geki › 役の説明を入れて自動保存 → 「版を保存」で保存版 1（人数の注意は残る）", { screen: "geki" });
 
-  const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
-  await draftEditor.getByRole("button", { name: "園内に共有", exact: true }).click();
-  const shareResponse = await share;
-  expect(shareResponse.ok(), `共有の応答は成功のはず: ${shareResponse.status()}`);
-  const shared = draftEditor.getByRole("region", { name: "共有snapshot" });
-  await shared.waitFor();
-  const sharedTerms = (await shared.getByRole("term").allTextContents()).join("/");
-  expect(sharedTerms === SECTION_LABELS, `共有の確認欄は劇脚本の項目名で表示するはず: ${sharedTerms}`);
-  const sharedText = await shared.textContent();
-  expect(sharedText.includes(EDITED_TITLE) && sharedText.includes("かぶ（1人）：みんなで抜く大きなかぶ。") && !/[{}]|共有ID|"\w+":/u.test(sharedText), `共有の確認欄に台本を読める文で出し、JSONや共有IDを出さないはず: ${sharedText}`);
-  await step("geki › ボタン「園内に共有」→ 共有した台本を項目ごとに確認", { screen: "geki" });
-
-  await draftEditor.getByRole("button", { name: "共有を解除", exact: true }).click();
-  await shared.waitFor({ state: "detached" });
-
   await generate("劇脚本を再生成", "/regenerations");
   expect(currentRunId() !== firstRunId, "再生成で別の run になるはず");
   expect(await titleField.inputValue() === GENERATED_TITLE, `再生成は新しい下書きを開くはず: ${await titleField.inputValue()}`);
@@ -131,24 +117,24 @@ export default async function aiGekiGenerate({ page, context, run, step, login, 
   expect(reopenedRoles.join("/") === "おじいさん/いぬ/ねずみ/かぶ", `足した役も保存されているはず: ${reopenedRoles.join("/")}`);
   await step("run › 「この結果を編集する」→ 保存した台本の下書きを開き直す", { screen: "geki" });
 
-  const copyDraft = draftEditor.getByRole("button", { name: "コピー", exact: true });
-  const copiedDraft = await copiedAfter({ page, expect }, async () => {
-    await copyDraft.click();
-    await copyDraft.locator(".jelly-done-mark[data-done]").waitFor();
-  });
-  const headings = copiedDraft.split("\n").filter((line) => line.startsWith("■")).join("/");
+  const copied = await copies.copyWith("コピー");
+  const headings = copied.split("\n").filter((line) => line.startsWith("■")).join("/");
   expect(headings === SECTION_LABELS.split("/").map((label) => `■${label}`).join("/"), `下書きの全体のコピーに項目の見出しが付くはず: ${headings}`);
   await step("geki › 下書きのボタン「コピー」→ 項目の見出しつきの台本", { screen: "geki" });
 
+  const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
   await draftEditor.getByRole("button", { name: "園内に共有", exact: true }).click();
+  const shareResponse = await share;
+  expect(shareResponse.ok(), `共有の応答は成功のはず: ${shareResponse.status()}`);
+  const shared = draftEditor.getByRole("region", { name: "共有snapshot" });
   await shared.waitFor();
-  await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
-  await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").filter({ hasText: EDITED_TITLE }).first().click();
-  await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
-  const copiedShare = await copiedAfter({ page, expect }, async () => {
-    await page.getByRole("button", { name: "すべてコピー", exact: true }).click();
-    await page.getByText("すべての項目をコピーしました。", { exact: true }).waitFor();
-  });
-  expect(copiedShare === copiedDraft, `共有からの全体のコピーは、下書きの全体のコピーと同じ文になるはず: ${copiedShare}`);
-  await step("shared-artifact › ボタン「すべてコピー」→ 下書きのコピーと同じ、見出しつきの台本", { screen: "shared-artifact" });
+  const sharedTerms = (await shared.getByRole("term").allTextContents()).join("/");
+  expect(sharedTerms === SECTION_LABELS, `共有の確認欄は劇脚本の項目名で表示するはず: ${sharedTerms}`);
+  const sharedText = await shared.textContent();
+  expect(sharedText.includes(EDITED_TITLE) && sharedText.includes("かぶ（1人）：みんなで抜く大きなかぶ。") && !/[{}]|共有ID|"\w+":/u.test(sharedText), `共有の確認欄に台本を読める文で出し、JSONや共有IDを出さないはず: ${sharedText}`);
+  await step("geki › ボタン「園内に共有」→ 共有した台本を項目ごとに確認", { screen: "geki" });
+
+  await copies.copiesFromShare({ button: "すべてコピー", copied: "すべての項目をコピー", text: copied });
+  await copies.revokesShare();
+  await step("shared-artifact › 「共有を解除」→「解除する」で共有を終える", { screen: "shared-artifact" });
 }
