@@ -8,6 +8,8 @@ interface RecoveryAction {
   readonly onPress: () => void;
 }
 
+const HistoryLink = () => <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link>;
+
 export function TextRecoveryGuide({ recovery, actionClassName = "compose-secondary", confirm, release }: {
   readonly recovery: TextRecovery | null;
   readonly actionClassName?: "compose-secondary" | "compose-copy";
@@ -35,18 +37,19 @@ export function ImageRecoveryGuide({ recovery, onRecheckRun }: { readonly recove
     <>
       {recovery.message}
       {recovery.operations.includes("recheck_run") ? <button className="compose-copy" type="button" onClick={onRecheckRun}>状態を再確認</button> : null}
-      {recovery.operations.includes("open_history") ? <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link> : null}
+      {recovery.operations.includes("open_history") ? <HistoryLink /> : null}
     </>
   );
 }
 
 export function RefusedRunGuide({ handling, onStartOver, children }: { readonly handling: TextRefusedRunHandling; readonly onStartOver: () => void; readonly children?: ReactNode }) {
-  const { message, button } = REFUSED_RUN_GUIDES[handling];
+  const { message, button, checksHistory } = REFUSED_RUN_GUIDES[handling];
   return (
     <>
       {message === null ? null : <p className="form-message form-message--error" role="alert">{message}</p>}
       <div className="compose-check-actions">
         <button className="compose-secondary" type="button" onClick={onStartOver}>{button}</button>
+        {checksHistory ? <HistoryLink /> : null}
         {children}
       </div>
     </>

@@ -15,7 +15,7 @@ const SIBLINGS_OF_SHORT_NAMES = new Map([
 const OPERATION_TAGS = new Set(["a", "button"]);
 const OPERATION_ATTRIBUTES = /^(?:on[A-Z]|to$|href$)/u;
 const OPERATION_PROPERTIES = /^(?:on[A-Z]|button$|operations$)/u;
-const STEPS = new Set(["confirmUnknown", "discardUnknown", "ask", "release"]);
+const STEPS = new Set(["confirmUnknown", "discardUnknown", "startOver", "ask", "release"]);
 const TABLE_MEMBERS = new Set(["operations", "notes", "message", "focus", "situation"]);
 const POLICIES = "ACCEPTANCE_RECOVERY";
 const MEMOIZERS = new Set(["useCallback"]);
@@ -104,6 +104,7 @@ function recoveryReader(checker, inTable) {
     literalsOf: (node) => literalsOf(checker.getTypeAtLocation(node)),
     functionOf,
     declaredInTable: (identifier) => declaredInTable(checker.getSymbolAtLocation(identifier)),
+    isTableCall: ({ expression }) => ts.isIdentifier(expression) && declaredInTable(checker.getSymbolAtLocation(expression)),
     isTablePart: (tag) => ts.isIdentifier(tag.tagName) && declaredInTable(checker.getSymbolAtLocation(tag.tagName)),
     isTableMember: (owner, name) => unionMembers(checker.getNonNullableType(checker.getTypeAtLocation(owner))).some((part) => declaredInTable(checker.getPropertyOfType(part, name))),
   };
@@ -241,6 +242,7 @@ function stepTracer(checker, reader, sources) {
       const runner = ts.findAncestor(parent, isFunction);
       return runner === undefined ? [use] : straysFromFunction(runner, use, seen);
     }
+    if (ts.isCallExpression(parent) && reader.isTableCall(parent)) return [];
     if (ts.isCallExpression(parent) && MEMOIZERS.has(nameText(parent.expression))) return strays(parent, seen);
     if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)) return reader.isTablePart(ts.findAncestor(parent, isJsxTag)) ? [] : [use];
     return isWrapper(parent) || isChoice(parent) ? strays(parent, seen) : [use];
@@ -282,12 +284,12 @@ export function recoveriesOutsideTable({ root, virtualFiles = new Map() }) {
 
 const EXPLANATIONS = {
   "own-operation": () => "受付不明のときに出す操作（ボタン・リンク）を、この画面だけで決めている",
-  "own-handler": () => "受付の確かめ直しか解除を、回復の部品の外へ渡すか、操作を待たずに呼んでいる",
+  "own-handler": () => "受付の確かめ直し・解除・開けない結果からの戻り方を、回復の部品の外へ渡すか、操作を待たずに呼んでいる",
   "table-read": ({ member }) => `回復の表の ${member} を画面で読んで、出す操作や文を選んでいる`,
 };
 
 export function explainRecoveryOutsideTable(found) {
   return `${found.file}:${found.line} ${EXPLANATIONS[found.kind](found)}。` +
     "画面ごとに回復を書くと、確かめ直しが断られたときの操作が抜けて行き止まりになる（HIRANO-946・HIRANO-967・HIRANO-970）。" +
-    "状態ごとの文と操作は acceptance-recovery/table.ts の表に書き、画面は TextRecoveryGuide か ImageRecoveryGuide を置く。この App だけ違うなら、表に型つきの例外を足す";
+    "状態ごとの文と操作は acceptance-recovery/table.ts の表に書き、画面は TextRecoveryGuide・ImageRecoveryGuide・RefusedRunGuide のどれかを置く。この App だけ違うなら、表に型つきの例外を足す";
 }

@@ -84,9 +84,9 @@ export function YourokuComposeForm({
   const result = useMemo(() => presentYourokuRun(generation.state), [generation.state]);
   const persistent = useYourokuPersistentDraft(generation.client, generation.runId, generation.state, result, editor.edits);
   const { messageRef, ask, confirmation } = useAcceptanceRelease("youroku", generation, { titleRef: confirmedTitleRef });
-  const refusedRun = generation.state.kind === "error" ? textRefusedRun("youroku", generation.state.reason) : null;
+  const refusedRun = !accessLost && generation.state.kind === "error" ? textRefusedRun("youroku", generation.state.reason) : null;
   const accessDenied = accessLost || yourokuAccessDenied(generation.state);
-  const startOver = useStartOver({ ready: !accessDenied && !generation.busy, firstFieldId: YOUROKU_FIELD_IDS.grade, startOver: generation.startOver });
+  const inputKept = !accessDenied || refusedRun === "close_keeping_input";
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = persistent.draftReplaceable && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const unavailableCopy = check.phase === "confirmed" && generation.availability !== "available" && !generation.busy ? textUnavailableCopy(generation.availability) : null;
@@ -97,12 +97,14 @@ export function YourokuComposeForm({
   const navigation = useYourokuNavigationGuard({
     locked: navigationLocked,
     canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
-    hasUnsavedWork: !accessDenied && (persistent.unsaved || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS)),
+    hasUnsavedWork: inputKept && (persistent.unsaved || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS)),
     selectedGardenId: gardenState.selectedGardenId,
     allowRunChange: persistent.allowRunChange,
     onSelectGarden,
     onDiscard: discardInputs,
   });
+  const startOver = useStartOver({ ready: !accessDenied && !generation.busy, firstFieldId: YOUROKU_FIELD_IDS.grade, startOver: generation.startOver, keepInput: navigation.keepInput });
+  const leaveDialog = <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />;
 
   useKeyedSubscription(accessDenied ? "denied" : "allowed", () => {
     if (accessDenied) draftCopy.abandon();
@@ -168,10 +170,11 @@ export function YourokuComposeForm({
 
   if (accessDenied) {
     return <>
-      <GardenSelector state={gardenState} onSelect={onSelectGarden} onRetry={onRefreshGardens} />
+      <GardenSelector state={gardenState} onSelect={inputKept ? navigation.chooseGarden : onSelectGarden} onRetry={onRefreshGardens} />
       {refusedRun === null
         ? <p className="form-message form-message--error" role="alert">この実行結果を表示できません。園とログイン状態を確認して開き直してください。</p>
         : <RefusedRunGuide handling={refusedRun} onStartOver={startOver} />}
+      {leaveDialog}
     </>;
   }
 
@@ -339,7 +342,7 @@ export function YourokuComposeForm({
       </form>
       <AcceptanceReleaseDialog featureId="youroku" confirmation={confirmation} locked={recovering || !persistent.draftReplaceable}
         onReleased={() => { if (persistent.pendingAttempt !== null) persistent.cancelPreparation(persistent.pendingAttempt); }} />
-      <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+      {leaveDialog}
     </>
   );
 }

@@ -4,10 +4,11 @@ import test from "node:test";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 import { KEEPS_WRITING, UNCONFIRMED, revealAndAssertBlank } from "./helpers/unconfirmed-endings.mjs";
 
-const { act, brokenStorage, button, byId, contracts, editorSaved, findAll, messages, open, passInputCheck, press, sent, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { act, brokenStorage, button, byId, contracts, editorSaved, findAll, gardenSelect, messages, open, passInputCheck, press, sent, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { ALL_APPS, generate } = await import("./helpers/all-app-screens.mjs");
 const { ACCEPTANCE_RECOVERY, imageRecovery, textRecovery } = await import("../apps/client/dist/types/app/acceptance-recovery/table.js");
 
+const OTHER_GARDEN = "garden-2";
 const CONFIRM = "受付状況を確認";
 const RELEASE = "受付不明を解除";
 const RECHECK_RUN = "状態を再確認";
@@ -61,6 +62,24 @@ async function loseAcceptanceAgain(view, app) {
   view.server.acceptRun = () => { throw new TypeError("network"); };
   await generate(view, app);
   await reach(view, () => button(view.container, CONFIRM) !== undefined, "受付を確かめるボタンが出るはず");
+}
+
+async function confirmIntoRefusal(view) {
+  view.server.acceptRun = () => json({ code: "IDEMPOTENCY_CONFLICT", message: "食い違い" }, 409);
+  await press(button(view.container, CONFIRM));
+  await reach(view, () => button(view.container, RELEASE) !== undefined, "解除できるはず");
+}
+
+async function assertFocusSettles(view, app) {
+  const { container, server } = view;
+  await (button(container, "確認へ進む") === undefined ? loseAcceptanceAgain : loseAcceptance)(view, app);
+  await confirmIntoRefusal(view);
+  await release(view, app);
+  server.acceptRun = null;
+  if (app.confirmsEverySend) await passInputCheck(view, app);
+  await generate(view, app);
+  await reach(view, () => editorSaved(container), "下書きができるはず");
+  assert.notEqual(document.activeElement.id, Object.keys(app.inputs)[0], "生成が終わっても、最初の欄へ戻さない");
 }
 
 async function release(view, app) {
@@ -201,7 +220,7 @@ for (const app of Object.values(ALL_APPS)) {
 
   for (const [status, reason] of [[403, "forbidden"], [404, "not_found"]]) {
     const handling = policy.refusedRun[reason];
-    onScreen(`実行結果を開けない（${status}）とき、表のとおりに消して閉じるか、次の操作を出す`, app, {}, async (view) => {
+    onScreen(`実行結果を開けない（${status}）とき、表のとおりに消して閉じるか、次の操作を出す`, app, { gardens: [GARDEN, OTHER_GARDEN] }, async (view) => {
       const { container, server } = view;
       let refusals = 0;
       server.intercept = ({ method, path }) => {
@@ -224,18 +243,24 @@ for (const app of Object.values(ALL_APPS)) {
           assert.equal(messages(container, "alert").includes("この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。"), true);
           await startOver("新しく入力する");
           await revealAndAssertBlank(container, app, { byId, type });
+          await assertFocusSettles(view, app);
         },
         close_keeping_input: async () => {
           await formClosed();
-          assert.equal(messages(container, "alert").includes("この園・本人で実行結果を確認できません。入力した内容は保持しています。"), true);
+          assert.equal(messages(container, "alert").includes("この園・本人で実行結果を確認できません。入力した内容は保持しています。もう一度生成する前に、AI結果の履歴で、今回の生成が残っていないか確認してください。"), true);
+          assert.equal(OPERATIONS.open_history(view), true, "重ねて生成する前に履歴を確かめられる");
+          await type(gardenSelect(container), OTHER_GARDEN);
+          await press(button(container, "編集を続ける"));
           await startOver("入力に戻る");
           assertInputsKept(view, app);
           await reach(view, () => OPERATIONS.generate(view, app), "戻ったら生成できるはず");
+          await assertFocusSettles(view, app);
         },
         return_to_input: async () => {
           await startOver("新しく生成する");
           assertInputsKept(view, app);
           await reach(view, () => OPERATIONS.generate(view, app), "戻ったら生成できるはず");
+          await assertFocusSettles(view, app);
         },
         start_new: async () => {
           await reach(view, () => OPERATIONS.generate(view, app), "新しく生成できるはず");
@@ -269,5 +294,19 @@ test("mail：元の結果を見られないとき、ログインの確かめ直�
   try {
     await waitUntil(() => refusals > 1, { attempts: 20 });
     assert.equal(refusals, 1);
+  } finally { view.unmount(); }
+});
+
+test("mail：元の結果が別の園のものだったら、消して閉じたあと、元の結果を出さずに新しく入力できる", async () => {
+  const fromOtherGarden = (server) => { server.runOverrides = { organization_id: OTHER_GARDEN }; };
+  const view = await open(ALL_APPS.mail, { search: `?sourceRunId=run-1&organizationId=${GARDEN}`, prepare: fromOtherGarden, ready: (container) => button(container, "新しく入力する") !== undefined });
+  try {
+    await press(button(view.container, "新しく入力する"));
+    await reach(view, () => button(view.container, "確認へ進む") !== undefined, "入力の画面へ戻るはず");
+    assert.equal(document.activeElement.id, "mail-original-email");
+    assert.equal(await waitUntil(() => button(view.container, "新しく入力する") !== undefined, { attempts: 20 }), false, "もう一度閉じない");
+    view.server.runOverrides = {};
+    await send(view, ALL_APPS.mail);
+    await reach(view, () => editorSaved(view.container), "下書きができるはず");
   } finally { view.unmount(); }
 });

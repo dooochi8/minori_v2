@@ -1,16 +1,23 @@
-import { useState } from "react";
+import { useRef } from "react";
 
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
+import type { AcceptanceSteps } from "./use-release.js";
 
-export function useStartOver({ ready, firstFieldId, startOver }: {
+const moveAtOnce = (move: () => void) => move();
+
+export function useStartOver({ ready, firstFieldId, startOver, keepInput = moveAtOnce }: Pick<AcceptanceSteps<never, unknown>, "startOver"> & {
   readonly ready: boolean;
   readonly firstFieldId: string;
-  readonly startOver: () => void;
+  readonly keepInput?: (move: () => void) => void;
 }): () => void {
-  const [started, setStarted] = useState<symbol | null>(null);
-  useFocusOnChange(ready ? started : null, () => ready && started !== null ? document.getElementById(firstFieldId) : null);
+  const awaitingField = useRef(false);
+  useFocusOnChange(ready, () => {
+    if (!ready || !awaitingField.current) return null;
+    awaitingField.current = false;
+    return document.getElementById(firstFieldId);
+  });
   return () => {
-    setStarted(Symbol("started"));
-    startOver();
+    awaitingField.current = true;
+    keepInput(startOver);
   };
 }

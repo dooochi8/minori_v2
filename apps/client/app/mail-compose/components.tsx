@@ -234,6 +234,7 @@ export function MailComposeForm({
   const [artifacts, setArtifacts] = useState<readonly MailArtifact[]>([]);
   const [copyState, setCopyState] = useState<{ scope: string; value: CopyState } | null>(null);
   const [revokedView, setRevokedView] = useState<{ readonly runId: string | null } | null>(null);
+  const [sourceRefused, setSourceRefused] = useState(false);
   const [chooseInheritance, setChooseInheritance] = useState(false);
   const [editorState, setEditorState] = useState<TextEditorState<"mail"> | null>(null);
   const editorStateRef = useRef<TextEditorState<"mail"> | null>(null);
@@ -307,7 +308,7 @@ export function MailComposeForm({
   if (visibleArtifacts !== artifacts) setArtifacts(visibleArtifacts);
   const copyScope = JSON.stringify([generation.runId, observation.kind, manualEdit.revision]);
   const latestCopyScope = useLatest(accessRevoked ? "" : copyScope);
-  const hasSource = sourceRunId.length > 0 && sourceOrganizationId.length > 0;
+  const hasSource = !sourceRefused && sourceRunId.length > 0 && sourceOrganizationId.length > 0;
   const terminalRun = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = !accessRevoked && generation.available && !generation.busy && check.phase === "confirmed" &&
     observation.kind !== "acceptance_unknown" && observation.kind !== "settlement_unknown" && (!hasSource || sourceScopeReady) &&
@@ -316,7 +317,7 @@ export function MailComposeForm({
   const manualHasContent = subject.length > 0 || body.length > 0;
   const keptEditTargets = mailKeptEditTargets(visibleArtifacts, generation.runId, !manualActive && manualHasContent);
   const refusedRun = generation.runId !== null && !manualHasContent && observation.kind === "error" ? textRefusedRun("mail", observation.reason) : null;
-  const startOver = useStartOver({ ready: !accessRevoked && refusedRun === null, firstFieldId: MAIL_FIELD_IDS.original_email, startOver: () => { setRevokedView(null); generation.startOver(); } });
+  const startOver = useStartOver({ ready: !accessRevoked && refusedRun === null, firstFieldId: MAIL_FIELD_IDS.original_email, startOver: () => { if (openedRunId === null) setRevokedView(null); generation.startOver(); } });
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
@@ -563,7 +564,7 @@ export function MailComposeForm({
             userId={userId}
             canUseSource={body.length === 0 && !generation.busy}
             onUnauthorized={revoke}
-            onIdentityMismatch={eraseAndClose}
+            onIdentityMismatch={() => { setSourceRefused(true); eraseAndClose(); }}
             onUseSource={(content) => {
               invalidateCopy();
               setManualOpen(true);

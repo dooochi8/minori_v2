@@ -4,7 +4,7 @@ import test from "node:test";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 import { KEEPS_WRITING, UNCONFIRMED, isRunPost, revealAndAssertBlank } from "./helpers/unconfirmed-endings.mjs";
 
-const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sendAgain, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, gardenSelect, messages, open, press, sendAgain, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
 const { classifyTextSubmissionFailure, textRunClosing } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textRecovery, textRefusedRun } = await import("../apps/client/dist/types/app/acceptance-recovery/table.js");
@@ -13,7 +13,6 @@ const disabled = (element) => element.getAttribute("disabled") !== null;
 const says = (container, text) => container.textContent.includes(text);
 const discardButton = (container) => button(container, "破棄して移動") ?? button(container, "破棄して園を切り替える");
 const copyStatuses = (container) => findAll(container, (node) => node.getAttribute("class") === "compose-copy-status").map((node) => node.textContent);
-const gardenSelect = (container) => findAll(container, (node) => node.tagName === "SELECT" && node.parentNode.textContent.startsWith("利用する園を選択"))[0];
 const goTo = ({ router }, url) => act(async () => { await router.navigate(url); });
 const FAILED_RUN = { status: "failed", outcome: { kind: "failed", code: "PROVIDER_FAILED" }, result: null, artifact_ids: [] };
 
@@ -64,7 +63,7 @@ for (const [name, app] of Object.entries(APPS)) {
       await type(byId(container, app.manual.id), "手で書いた内容");
       await confirmInputs(view, app);
       await submitForm(container);
-      const message = `この園・本人で実行結果を確認できません。${erases ? "入力と編集内容を破棄しました。" : "入力した内容は保持しています。"}`;
+      const message = `この園・本人で実行結果を確認できません。${erases ? "入力と編集内容を破棄しました。" : "入力した内容は保持しています。もう一度生成する前に、AI結果の履歴で、今回の生成が残っていないか確認してください。"}`;
       assert.equal(await waitUntil(() => messages(container, "alert").includes(message)), true, container.textContent.slice(0, 600));
       assert.equal(findAll(container, (node) => node.tagName === "FORM").length, 0);
       await goTo(view, `/ai/${app.featureId}`);

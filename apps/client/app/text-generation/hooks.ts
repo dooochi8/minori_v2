@@ -346,7 +346,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     if (runId === null) settle(selection, false);
     else latestSetParams.current((previous) => { const next = new URLSearchParams(previous); next.delete("runId"); return next; }, { scroll: "top" });
   }
-  const steps: AcceptanceSteps<TextSubmissionOptions<F>, TextSubmissionResult<F>> = { confirmUnknown, discardUnknown };
+  const steps: AcceptanceSteps<TextSubmissionOptions<F>, TextSubmissionResult<F>> = { confirmUnknown, discardUnknown, startOver };
   return { client, state, runId, availability, available: availability === "available",
     generating: textRunGenerating(state),
     submittedHere: textRunSubmittedHere(state),
@@ -354,5 +354,5 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || textRunGenerating(state),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, false, sendOptions),
     regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation,
-    recovery: textStateRecovery(featureId, state), startOver, ...steps };
+    recovery: textStateRecovery(featureId, state), ...steps };
 }

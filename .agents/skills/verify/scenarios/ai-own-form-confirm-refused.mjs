@@ -89,6 +89,7 @@ export default async function aiOwnFormConfirmRefused({ page, run, step, login, 
     await page.getByText(closed).waitFor({ timeout: 30_000 });
     await step(`${screen} › 実行結果の取得が403 → 画面を閉じて理由と次の操作を出し、読み直しを繰り返さない`, { screen });
     expect(api.refusals === 1, `${screen}: 断られた結果の取得は1回だけのはず: ${api.refusals}`);
+    expect(await page.getByRole("link", { name: "AI結果の履歴を開く" }).count() === (keeps ? 1 : 0), `${screen}: 入力を残すときだけ、もう一度生成する前に履歴を確かめられるはず`);
     api.refuseRun = false;
     await button(startOver).click();
     await field.waitFor();

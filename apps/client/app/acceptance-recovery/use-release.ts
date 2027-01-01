@@ -7,6 +7,7 @@ import { textRecovery, type RecoveryFocus, type TextRecovery } from "./table.js"
 export interface AcceptanceSteps<Options, Result> {
   readonly confirmUnknown: (options?: Options) => Promise<Result>;
   readonly discardUnknown: () => boolean;
+  readonly startOver: () => void;
 }
 
 interface ReleasableGeneration extends Pick<AcceptanceSteps<never, unknown>, "discardUnknown"> {

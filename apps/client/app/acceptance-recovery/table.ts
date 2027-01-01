@@ -91,10 +91,10 @@ export type TextRefusedRunHandling = HandlingOf<TextRefusedRun>;
 export type ImageRefusedRunHandling = HandlingOf<ImageRefusedRun>;
 
 export const REFUSED_RUN_GUIDES = {
-  erase_and_close: { message: "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。", button: "新しく入力する" },
-  close_keeping_input: { message: "この園・本人で実行結果を確認できません。入力した内容は保持しています。", button: "入力に戻る" },
-  return_to_input: { message: null, button: "新しく生成する" },
-} as const satisfies Record<TextRefusedRunHandling, { readonly message: string | null; readonly button: string }>;
+  erase_and_close: { message: "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。", button: "新しく入力する", checksHistory: false },
+  close_keeping_input: { message: "この園・本人で実行結果を確認できません。入力した内容は保持しています。もう一度生成する前に、AI結果の履歴で、今回の生成が残っていないか確認してください。", button: "入力に戻る", checksHistory: true },
+  return_to_input: { message: null, button: "新しく生成する", checksHistory: false },
+} as const satisfies Record<TextRefusedRunHandling, { readonly message: string | null; readonly button: string; readonly checksHistory: boolean }>;
 
 interface TextRecoveryPolicy {
   readonly kind: "confirm_then_release";
