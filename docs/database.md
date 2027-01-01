@@ -43,4 +43,4 @@ pnpm --filter @minori/db db:generate
 
 D1はqueryとMigrationを含めて既定で外部キーを強制し、各queryを暗黙transaction内で実行する。このためMigration中の`PRAGMA foreign_keys = OFF`を回避策として使わない。将来、外部キーを持つテーブルの再作成で一時的に参照順を崩す必要がある場合だけ、先頭で`PRAGMA defer_foreign_keys = ON`を指定し、transaction終了までに整合を回復させる。未解決の違反が残ればMigration全体を失敗させる。
 
-既存`0002_audit-log-constraints.sql`は外部キー導入前の履歴として変更しない。後続Migrationへ同じ`foreign_keys`切替をコピーしない。`0003`は新規テーブル追加だけで参照整合を崩さないため、defer指定自体が不要である。根拠は[Cloudflare D1のforeign key資料](https://developers.cloudflare.com/d1/sql-api/foreign-keys/)と[D1 Migrations](https://developers.cloudflare.com/d1/reference/migrations/)である。
+既存`0002_audit-log-constraints.sql`は外部キー導入前の履歴として変更しない。後続Migrationへ同じ`foreign_keys`切替をコピーしない。0044以降は`packages/db/tests/migrations.test.mjs`がこの切替を拒む。`0003`は新規テーブル追加だけで参照整合を崩さないため、defer指定自体が不要である。根拠は[Cloudflare D1のforeign key資料](https://developers.cloudflare.com/d1/sql-api/foreign-keys/)と[D1 Migrations](https://developers.cloudflare.com/d1/reference/migrations/)である。

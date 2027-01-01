@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { json } from "./helpers/text-app-server.mjs";
 
-const { APPS, YOUROKU, button, byId, confirmInputs, editor, editorSaved, findAll, messages, open, press, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, YOUROKU, button, byId, confirmInputs, editor, editorSaved, findAll, messages, open, press, sendAgain, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 
 async function copyOutcomes(container, { id, label }) {
   const copied = async (clipboard) => {
@@ -83,7 +83,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await type(byId(container, id), "直した内容");
     assert.equal(await waitUntil(() => sent(server, /^\/drafts\//u).length === 1 && editorSaved(container)), true);
     server.runOverrides = { result: { reference: "artifact-run-2", kind: "text", content: JSON.stringify(next) } };
-    await submitForm(container);
+    await sendAgain(view, app);
     assert.equal(await waitUntil(() => sent(server, /\/drafts$/u).length === 2 && editorSaved(container)), true);
     assert.equal(sent(server, /regenerations$/u)[0].path, "/ai-runs/run-1/regenerations");
     assert.deepEqual(JSON.parse(sent(server, /\/drafts$/u)[1].body.initial_text), { ...next, [app.manual.name]: "直した内容" });
@@ -95,7 +95,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await confirmInputs(view, app);
     await submitForm(container);
     assert.equal(await waitUntil(() => editorSaved(container)), true);
-    await submitForm(container);
+    await sendAgain(view, app);
     assert.equal(await waitUntil(() => sent(server, /\/drafts$/u).length === 2 && editorSaved(container)), true);
     assert.deepEqual(sent(server, /\/drafts$/u).map(({ body }) => body), [undefined, undefined]);
   });
@@ -147,7 +147,10 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(await waitUntil(() => messages(container, "alert").some((message) => message.startsWith("利用枠を超えています。"))), true);
     assert.equal(byId(container, app.manual.id).value, "残す編集");
     for (const [id, value] of Object.entries(app.inputs)) assert.equal(byId(container, id).value, value);
-    assert.equal(button(container, app.generate).getAttribute("disabled"), null);
+    server.acceptRun = null;
+    await sendAgain(view, app);
+    assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
+    assert.equal(sent(server, /\/ai-runs$/u).length, 2);
   });
 
   withScreen("生成前の編集のコピーは、結果どおりの案内を出す", ({ container }) => copyOutcomes(container, app.manual));

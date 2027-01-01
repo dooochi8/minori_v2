@@ -3,6 +3,7 @@ import { createRequire, register } from "node:module";
 import test from "node:test";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const { ComposePrivacyCheck } = await import("../apps/client/dist/types/app/compose-privacy-check.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));

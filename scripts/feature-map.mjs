@@ -23,6 +23,7 @@ const copyButtonPattern = /(?:\b[A-Z][A-Z_]*_BUTTON\s*=|\b[a-z][A-Za-z]*[bB]utto
 
 const headingTextPattern = /\b(?:heading|[a-z][A-Za-z]*Heading)(?:=|:\s*)"([^"]+)"/gu;
 const composeDefinitionFile = /-compose\/definition\.ts$/u;
+const imageComposeDefinition = /: ImageComposeDefinition</u;
 const composeDefinitionTexts = {
   見出し: /\b(?:heading|[a-z][A-Za-z]*Heading):\s*("[^"]+")?/gu,
   項目名: /\blabel:\s*("[^"]+")?/gu,
@@ -244,7 +245,8 @@ export function extractUi(source, backLinkPaths = {}) {
 export function extractDefinitionUi(file, source) {
   const ui = extractUi(source);
   const texts = Object.fromEntries(Object.entries(composeDefinitionTexts).map(([name, pattern]) => [name, [...source.matchAll(pattern)].map((match) => match[1]?.slice(1, -1))]));
-  const unread = Object.keys(texts).filter((name) => texts[name].length === 0 || texts[name].includes(undefined));
+  const keptInCopy = imageComposeDefinition.test(source) ? ["ボタン名"] : [];
+  const unread = Object.keys(texts).filter((name) => texts[name].includes(undefined) || (texts[name].length === 0 && !keptInCopy.includes(name)));
   if (unread.length > 0) throw new Error(`${file} から${unread.join("・")}を読めない。作成画面の定義の文言は、二重引用符の文字列で直接書く`);
   return { ...ui, labels: unique(texts.項目名) };
 }

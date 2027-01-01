@@ -514,15 +514,6 @@
       "apps/client/app/routes/usage.tsx#Usage（式）"
     ],
     [
-      "apps/client/app/illust-compose/components.tsx#generate（式）",
-      "apps/client/app/illust-compose/phases.ts#reduceIllustCheck（式）",
-      "packages/contracts/src/illust.ts#illustInputToWire"
-    ],
-    [
-      "apps/client/app/illust-compose/model.ts#illustNavigationDiscardsInput",
-      "apps/client/app/nurie-compose/model.ts#nurieNavigationDiscardsInput"
-    ],
-    [
       "apps/client/app/image-generation/garden-choice.ts#useImageRunGardenChoice",
       "apps/client/app/mail-compose/garden-choice.ts#useMailGardenChoice",
       "apps/client/app/text-generation/garden-choice.ts#useTextRunGardenChoice"
@@ -530,10 +521,6 @@
     [
       "apps/client/app/image-generation/model.ts#selectImageRunGarden",
       "apps/client/app/text-generation/hooks.ts#selectTextRunGarden"
-    ],
-    [
-      "apps/client/app/nurie-compose/phases.ts#reduceNurieCheck（式）",
-      "packages/contracts/src/nurie.ts#nurieInputToWire"
     ],
     [
       "apps/client/app/routes/illust.tsx#IllustGardenMessage",

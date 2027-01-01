@@ -41,6 +41,8 @@ const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compo
 const { hiyariCompose } = await import("../apps/client/dist/types/app/hiyari-compose/definition.js");
 const { asobiCompose } = await import("../apps/client/dist/types/app/asobi-compose/definition.js");
 const { hattatsuCompose } = await import("../apps/client/dist/types/app/hattatsu-compose/definition.js");
+const { nurieCompose } = await import("../apps/client/dist/types/app/nurie-compose/definition.js");
+const { illustCompose } = await import("../apps/client/dist/types/app/illust-compose/definition.js");
 const { ehonCompose } = await import("../apps/client/dist/types/app/ehon-compose/definition.js");
 const { gekiCompose } = await import("../apps/client/dist/types/app/geki-compose/compose.js");
 const { reduceStructuredCheck } = await import("../apps/client/dist/types/app/text-generation/structured-definition.js");
@@ -49,9 +51,9 @@ const REDUCERS = {
   ehon: (state, action) => reduceStructuredCheck(ehonCompose, state, action),
   seisaku: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(seisakuCompose, values)),
   youroku: (await import("../apps/client/dist/types/app/youroku-compose/phases.js")).reduceYourokuCheck,
-  nurie: (await import("../apps/client/dist/types/app/nurie-compose/phases.js")).reduceNurieCheck,
+  nurie: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(nurieCompose, values)),
   mail: (await import("../apps/client/dist/types/app/mail-compose/phases.js")).reduceMailCheck,
-  illust: (await import("../apps/client/dist/types/app/illust-compose/phases.js")).reduceIllustCheck,
+  illust: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(illustCompose, values)),
   kotoba: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(kotobaCompose, values)),
   otayori: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(otayoriCompose, values)),
   denwa: (state, action) => reduceTextInputCheck(state, action, (values) => textInputError(denwaCompose, values)),

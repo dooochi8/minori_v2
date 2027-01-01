@@ -16,8 +16,7 @@ const { act, createElement, useReducer } = await import("../apps/client/node_mod
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { createMemoryRouter, RouterProvider } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { useComposeLeaveGuard } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
-const { illustNavigationDiscardsInput } = await import("../apps/client/dist/types/app/illust-compose/model.js");
-const { nurieNavigationDiscardsInput } = await import("../apps/client/dist/types/app/nurie-compose/model.js");
+const { imageNavigationDiscardsInput } = await import("../apps/client/dist/types/app/image-generation/compose-definition.js");
 const { useTextRunLeaveGuard } = await import("../apps/client/dist/types/app/text-generation/leave-guard.js");
 const { useYourokuNavigationGuard } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
 
@@ -66,8 +65,8 @@ const textRunScreen = (name) => ({
 });
 
 const screens = [
-  imageScreen("illust", illustNavigationDiscardsInput),
-  imageScreen("nurie", nurieNavigationDiscardsInput),
+  imageScreen("illust", imageNavigationDiscardsInput),
+  imageScreen("nurie", imageNavigationDiscardsInput),
   textRunScreen("geki"),
   textRunScreen("seisaku"),
   textRunScreen("kotoba"),

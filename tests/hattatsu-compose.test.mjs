@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { json } from "./helpers/text-app-server.mjs";
 import { hattatsuCompose } from "../apps/client/dist/types/app/hattatsu-compose/definition.js";
 import { MANAGER_ROLES_LABEL } from "../packages/contracts/dist/index.js";
 import { blankTextInputs, shownTextInputRows, textComposeRequest, textInputError } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
@@ -68,4 +69,42 @@ test("発達特性サポートの画面：相談先の案内を書きかえら�
     view.unmount();
     delete globalThis.navigator.clipboard;
   }
+});
+
+test("発達特性サポートの画面：入力を変えなくても、送るたびに個人情報の確認を通らないと生成できない", async () => {
+  const view = await open(APP);
+  const { container, server } = view;
+  const disabled = (name) => button(container, name).getAttribute("disabled") !== null;
+  const runs = () => sent(server, /\/(?:ai-runs|regenerations)$/u);
+  const confirm = async () => {
+    await press(button(container, "確認へ進む"));
+    assert.ok(container.textContent.includes(copy.privacyNotice));
+    assert.equal(disabled(runs().length === 0 ? APP.generate : APP.regenerate), true, "確認の途中では送れない");
+    await press(button(container, "確認して続ける"));
+  };
+  try {
+    for (const [id, value] of Object.entries(APP.inputs)) await type(byId(container, id), value);
+    for (const count of [1, 2, 3]) {
+      await confirm();
+      await submitForm(container);
+      assert.equal(await waitUntil(() => runs().length === count && editorSaved(container) && button(container, APP.regenerate) !== undefined), true);
+      assert.equal(disabled(APP.regenerate), true, `${count}回目のあと`);
+      await submitForm(container);
+      assert.equal(runs().length, count, "確認を通らずに送信の操作をしても送らない");
+    }
+    assert.equal(byId(container, "hattatsu-scene").value ?? byId(container, "hattatsu-scene").defaultValue, APP.inputs["hattatsu-scene"], "入力は残る");
+  } finally { view.unmount(); }
+});
+
+test("発達特性サポートの画面：受付を断られたあとの送り直しも、確認からやり直す", async () => {
+  const view = await open(APP);
+  const { container, server } = view;
+  try {
+    server.acceptRun = () => json({ code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" }, 429);
+    await confirmInputs(view, APP);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => messages(container, "alert").length > 0), true);
+    assert.equal(button(container, APP.generate).getAttribute("disabled") !== null, true);
+    assert.ok(button(container, "確認へ進む"));
+  } finally { view.unmount(); }
 });

@@ -9,6 +9,7 @@ import { purgeExpiredFeedbackSnapshots } from "../../domain/feedback/submissions
 import { purgeExpiredBodies } from "../../domain/retention/expired-bodies.js";
 import { purgeExpiredHistoryTitles } from "../../domain/retention/history-titles.js";
 import { purgeExpiredUsageAndAuditLogs } from "../../domain/retention/usage-audit-logs.js";
+import { eraseEndedSupportGrantReasons } from "../../domain/support-access/reason-retention.js";
 import { runLoggedScheduledTask, type ScheduledTaskOutcome } from "../scheduled-run.js";
 
 async function purgeAccountDeletions(bindings: Pick<CloudflareBindings, "DB" | "FILES">, scheduledTime: number): Promise<object> {
@@ -41,6 +42,7 @@ export async function runScheduledRetention(bindings: CloudflareBindings, schedu
     await runLoggedScheduledTask("retention.waiting_runs", () => closeWaitingRuns(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.history_titles", () => purgeExpiredHistoryTitles(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.feedback_snapshots", () => purgeExpiredFeedbackSnapshots(bindings.DB, scheduledTime)),
+    await runLoggedScheduledTask("retention.support_grant_reasons", () => eraseEndedSupportGrantReasons(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("account_deletion.purge", () => purgeAccountDeletions(bindings, scheduledTime)),
     await runLoggedScheduledTask("retention.usage_audit_logs", () => purgeExpiredUsageAndAuditLogs(bindings.DB, scheduledTime)),
     await runLoggedScheduledTask("retention.client_error_counts", () => purgeExpiredClientErrorCounts(bindings.DB, scheduledTime)),
