@@ -14,7 +14,7 @@ const SCREENS = [
     Screen: Nurie, featureId: "nurie", generated: {},
     inputs: { "nurie-theme": "  ぞう  ", "nurie-target-age": "3〜4歳" }, sent: { theme: "  ぞう  ", target_age: "3〜4歳" },
     generate: "ぬりえを生成", regenerate: "別のぬりえを生成", described: { "nurie-theme": null, "nurie-target-age": null }, description: "誤りの文だけで、注意書きを重ねない",
-    unconfirmed: "状態の再確認が必要です", recheckGuide: /^下の「状態を再確認」で元の実行を確認してから、再生成してください。/u, consentRequired: "状態の再確認が必要です",
+    unconfirmed: "状態の再確認が必要です", recheckGuide: /^「状態を再確認」で元の実行を確認してから、再生成してください。/u, consentRequired: "状態の再確認が必要です",
     policy: "確認してから、ぬりえを1枚生成します", privacyNotice: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。", unavailable: "ぬりえを生成（準備中）", ready: "下の生成ボタンで入力を送信し、ぬりえを作成します。",
   },
   {

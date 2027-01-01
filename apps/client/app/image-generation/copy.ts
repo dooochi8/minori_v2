@@ -90,7 +90,7 @@ const ILLUST_RUN_CHECK = { note: HISTORY_CHECK_NOTE, button: "実行状態の確
 const generationGuides = {
   nurie: {
     busy: { note: BUSY_NOTE, button: "生成しています…" },
-    run_check: { note: "下の「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。", button: "状態の再確認が必要です" },
+    run_check: { note: "「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。", button: "状態の再確認が必要です" },
     acceptance_check: { note: HISTORY_CHECK_NOTE, button: "状態の再確認が必要です" },
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "ぬりえを生成（準備中）" },
