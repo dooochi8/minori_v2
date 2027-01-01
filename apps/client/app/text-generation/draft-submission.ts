@@ -7,7 +7,6 @@ import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import type { TextDraftEdits } from "./compose-definition.js";
-import { TEXT_UNKNOWN_DISCARD_FAILED } from "./copy.js";
 import {
   atSubmissionOrigin,
   reconcileTextDraftHandoff,
@@ -34,7 +33,6 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
   const liveSelection = useLatest(selection);
   const isMounted = useIsMounted();
   const [error, setError] = useState<string | null>(null);
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const handoffState = useHandlerState<TextDraftHandoff<F>>({ kind: "idle" });
   const { latest: handoffRef, set: setHandoff } = handoffState;
   const publish = useCallback((event: TextDraftHandoffEvent<F>) => {
@@ -46,10 +44,7 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
   const handoff = reconcileTextDraftHandoff(handoffState.value, selection, generation.state);
   if (handoff !== handoffState.value) {
     handoffState.adjustDuringRender(handoff);
-    if (handoffState.value.kind === "pending") {
-      setRecoveryOpen(false);
-      setError(null);
-    }
+    if (handoffState.value.kind === "pending") setError(null);
   }
   const isPlannedRunPush = useCallback((current: TextRunLocation, next: TextRunLocation) => (
     textHandoffPlansPush(handoffRef.current, client, current, next)
@@ -74,7 +69,6 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
     pending: handoff.kind === "pending",
     canConfirmUnknown: handoff.kind === "pending" && handoff.activity === "unknown",
     error,
-    recoveryOpen,
     isPlannedRunPush,
     latestHandoff: () => handoffRef.current,
 
@@ -93,30 +87,15 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
 
     async confirmUnknown() {
       const pending = handoffRef.current;
-      if (generation.unknownRecovery !== "confirm" || pending.kind !== "pending" || pending.activity !== "unknown" || isEditorOperating()) return;
+      if (pending.kind !== "pending" || pending.activity !== "unknown" || isEditorOperating()) return;
       publish({ type: "confirm", attempt: pending.attempt });
       setError(null);
       finish(pending.attempt, await generation.confirmUnknown());
     },
 
-    openRecovery() {
-      if (!isEditorOperating()) setRecoveryOpen(true);
-    },
-
-    closeRecovery() {
-      setRecoveryOpen(false);
-    },
-
-    discardUnknown(): boolean {
-      if (!generation.unknownDiscardable || isEditorOperating()) return false;
-      if (generation.discardUnknown()) {
-        publish({ type: "released" });
-        setRecoveryOpen(false);
-        setError(null);
-        return true;
-      }
-      setError(TEXT_UNKNOWN_DISCARD_FAILED);
-      return false;
+    released() {
+      publish({ type: "released" });
+      setError(null);
     },
 
     releaseSavedDraft() {
@@ -126,7 +105,6 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
     reset() {
       publish({ type: "reset" });
       setError(null);
-      setRecoveryOpen(false);
     },
   };
 }

@@ -1,6 +1,10 @@
 import type { TextDraftByFeature } from "@minori/contracts";
 import { useCallback, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
+import { RefusedRunGuide, TextRecoveryGuide } from "../acceptance-recovery/guide";
+import { AcceptanceReleaseDialog } from "../acceptance-recovery/release-dialog";
+import { useAcceptanceRelease } from "../acceptance-recovery/use-release.js";
+import { useStartOver } from "../acceptance-recovery/use-start-over.js";
 import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeInputCard } from "../compose-card";
 import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
@@ -14,16 +18,14 @@ import { GenerationProgress } from "../generation-progress.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextDraftBodyProps, type TextEditorState } from "../shared-form/persistent-editor";
-import { TextConfirmedCard, TextGenerateCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
-import { TEXT_UNKNOWN_DISCARD_FAILED, TEXT_UNKNOWN_KEEPS_WRITING } from "./copy";
-import { textRunAccessDenied, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "./hooks";
+import { TextConfirmedCard, TextGenerateCard, TextRunCard } from "./compose-cards";
+import { textRunClosing, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "./hooks";
 import { createTextInputCheck, type TextInputCheckAction } from "./input-check";
 import { useTextRunLeaveGuard } from "./leave-guard";
 import { textRunAcceptedPush, type TextRunLocation } from "./navigation";
 import { TextRequestRejectionRegion } from "./request-rejection";
 import { textRunAllowsGeneration } from "./run-view";
 import { reduceStructuredCheck, structuredRunView, type StructuredComposeDefinition, type StructuredComposeValues, type StructuredTextFeatureId } from "./structured-definition";
-import { useTextUnknownFocus } from "./unknown-focus.js";
 
 export interface StructuredInputControls<Field extends string> {
   readonly input: StructuredComposeValues<Field>;
@@ -58,7 +60,6 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
   const [check, setCheck] = useState<ComposeCheckState<Field>>(createTextInputCheck);
   const [launching, setLaunching] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
-  const [discardRecoveryOpen, setDiscardRecoveryOpen] = useState(false);
   const [editorState, setEditorState] = useState<TextEditorState<F> | null>(null);
   const acceptedRunId = useRef<string | null>(null);
   const isMounted = useIsMounted();
@@ -79,7 +80,6 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     setEditorState(null);
     setLaunching(false);
     setSubmissionError(null);
-    setDiscardRecoveryOpen(false);
   }
 
   const generation = useTextGeneration({
@@ -89,8 +89,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     onGardenStopped: onRecheckGardens,
     userId,
     onUnauthorized,
-    requestRejection: "keep_input_and_unknown",
-    onRunError: (reason) => { if (textRunAccessDenied(reason)) resetAll(); },
+    onRunError: (reason) => { if (textRunClosing(featureId, reason) === "erase_and_close") resetAll(); },
   });
   const view = useMemo(
     () => structuredRunView(definition, generation.state),
@@ -100,7 +99,8 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
   const editorTarget = useTextEditorTarget(generation.client, artifactId);
   const editorOperating = textEditorOperating(editorState, editorTarget);
   const editorUnsaved = textEditorUnsaved(editorState, editorTarget);
-  const { messageRef, generateTitleRef, focusReleased } = useTextUnknownFocus(generation.state);
+  const release = useAcceptanceRelease(featureId, generation);
+  const startOver = useStartOver({ ready: view.kind !== "access_denied" && !generation.busy, firstFieldId: fieldIds[firstField], startOver: generation.startOver });
   const live = useLatest({ runId: generation.runId, editorOperating });
 
   const written: readonly string[] = Object.values(input);
@@ -149,21 +149,10 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
   }
 
   async function confirmUnknown() {
-    if (generation.unknownRecovery !== "confirm" || launching) return;
+    if (launching) return;
     setSubmissionError(null);
     setLaunching(true);
     finish(await generation.confirmUnknown({ onAccepted: rememberAcceptance(generation.runId) }));
-  }
-
-  function discardUnknown() {
-    if (!generation.unknownDiscardable) return;
-    if (generation.discardUnknown()) {
-      setDiscardRecoveryOpen(false);
-      setSubmissionError(null);
-      focusReleased();
-    } else {
-      setSubmissionError(TEXT_UNKNOWN_DISCARD_FAILED);
-    }
   }
 
   function editInput(field: ComposeScreenField<Field>, value: string) {
@@ -177,7 +166,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     return (
       <>
         <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-        <p className="form-message form-message--error" role="alert">{view.message}</p>
+        <RefusedRunGuide handling={view.closing} onStartOver={startOver} />
       </>
     );
   }
@@ -225,12 +214,16 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
             view={view}
             busy={busy}
             succeededHere={generation.runSucceededHere}
+            messageRef={release.messageRef}
+            recovery={(
+              <TextRecoveryGuide
+                recovery={generation.recovery}
+                actionClassName="compose-copy"
+                confirm={{ locked: launching, onPress: () => { void confirmUnknown(); } }}
+                release={{ locked: false, onPress: release.ask }}
+              />
+            )}
             actionClassName="compose-copy"
-            recovery={{
-              confirm: generation.unknownRecovery === "confirm" ? { disabled: launching, onPress: () => { void confirmUnknown(); }, note: TEXT_UNKNOWN_KEEPS_WRITING } : null,
-              discard: generation.unknownDiscardable ? { disabled: false, onPress: () => setDiscardRecoveryOpen(true) } : null,
-            }}
-            messageRef={messageRef}
             onRetryObservation={generation.retryObservation}
           >
             {(generated) => (
@@ -256,11 +249,11 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
           submission={submission}
           error={submissionError}
           canGenerate={canGenerate}
-          titleRef={generateTitleRef}
+          titleRef={release.generateTitleRef}
           buttonLabel={busy ? "生成状況を確認中…" : generation.runId === null ? copy.generateButton : copy.regenerateButton}
         />
       </form>
-      {discardRecoveryOpen && generation.unknownDiscardable ? <TextUnknownRecoveryDialog featureId={featureId} locked={false} onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
+      <AcceptanceReleaseDialog featureId={featureId} confirmation={release.confirmation} locked={false} onReleased={() => setSubmissionError(null)} />
       <ComposeLeaveDialog {...leaveDialog} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
     </>
   );

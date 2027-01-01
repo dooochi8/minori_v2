@@ -499,6 +499,8 @@
         "apps/client/app/mail-compose/navigation-guard.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -561,9 +563,7 @@
           "元の結果を再取得する",
           "元出力を本文欄へ入れる",
           "実行結果を再確認",
-          "重複の可能性を確認して受付不明を解除",
           "新しい生成結果を使う",
-          "同じ内容で受付を確認",
           "編集を引き継いで生成",
           "本文をコピー",
           "戻る"
@@ -602,6 +602,8 @@
         "apps/client/app/seisaku-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -681,6 +683,7 @@
         "apps/client/app/nurie-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -761,6 +764,7 @@
         "apps/client/app/illust-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -841,6 +845,8 @@
         "apps/client/app/youroku-compose/components.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -891,20 +897,16 @@
         "buttons": [
           "をコピー",
           "実行結果を再確認",
-          "受付情報を解除",
-          "同じ内容で受付を確認",
           "入力に戻る"
         ],
         "labels": [
           "学年 必須 年少以前、年少、年中、年長から選びます。",
           "現在の3欄を次の生成に引き継ぐ",
           "今年のエピソード 必須 見た事実だけを書きます。足りないときは、あとで不足として残します。",
-          "重複実行の可能性を理解しました",
           "前年度記録 任意 空欄のときは、昨年との違いを作りません。"
         ],
         "ariaLabels": [
-          "受付情報の解除",
-          "受付不明の確認"
+          "生成の状況"
         ],
         "links": []
       }
@@ -928,6 +930,8 @@
         "apps/client/app/geki-compose/script-editor.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -1013,6 +1017,8 @@
         "apps/client/app/kotoba-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -1091,6 +1097,8 @@
         "apps/client/app/otayori-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -1174,6 +1182,8 @@
         "apps/client/app/denwa-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -1254,6 +1264,8 @@
         "apps/client/app/hiyari-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -1336,6 +1348,8 @@
         "apps/client/app/asobi-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -1417,6 +1431,8 @@
         "apps/client/app/hattatsu-compose/definition.ts"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -1499,6 +1515,8 @@
         "apps/client/app/ehon-compose/draft-body.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/acceptance-recovery/guide.tsx",
+        "apps/client/app/acceptance-recovery/release-dialog.tsx",
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/ai-keys/copy.ts",
         "apps/client/app/ai-result-disclaimer.tsx",
@@ -2063,6 +2081,65 @@
     }
   ],
   "shared": [
+    {
+      "module": "apps/client/app/acceptance-recovery/guide.tsx",
+      "usedBy": [
+        "asobi",
+        "denwa",
+        "ehon",
+        "geki",
+        "hattatsu",
+        "hiyari",
+        "illust",
+        "kotoba",
+        "mail",
+        "nurie",
+        "otayori",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "受付状況を確認",
+          "受付不明を解除",
+          "状態を再確認"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/runs"
+        ]
+      }
+    },
+    {
+      "module": "apps/client/app/acceptance-recovery/release-dialog.tsx",
+      "usedBy": [
+        "asobi",
+        "denwa",
+        "ehon",
+        "geki",
+        "hattatsu",
+        "hiyari",
+        "kotoba",
+        "mail",
+        "otayori",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "受付不明を解除しますか？"
+        ],
+        "buttons": [
+          "解除する",
+          "解除せず戻る"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
     {
       "module": "apps/client/app/account-deletion/components.tsx",
       "usedBy": [
@@ -3057,9 +3134,7 @@
         ],
         "labels": [],
         "ariaLabels": [],
-        "links": [
-          "/runs"
-        ]
+        "links": []
       }
     },
     {
@@ -3567,16 +3642,11 @@
       ],
       "ui": {
         "headings": [
-          "受付不明を解除しますか？",
           "生成結果",
           "入力を確認しました"
         ],
         "buttons": [
-          "解除する",
-          "解除せず戻る",
-          "実行状況を再確認",
-          "受付状況を確認",
-          "受付不明を解除"
+          "実行状況を再確認"
         ],
         "labels": [],
         "ariaLabels": [],

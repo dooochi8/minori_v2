@@ -1,11 +1,7 @@
-.youroku-inherit-choice,
-.youroku-discard-choice {
+.youroku-inherit-choice {
   min-height: var(--app-touch-target-min);
   display: flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.youroku-inherit-choice {
   font-size: 0.875rem;
 }
