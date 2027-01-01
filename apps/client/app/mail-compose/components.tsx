@@ -443,7 +443,7 @@ export function MailComposeForm({
     }
   }
 
-  if (accessRevoked) return <section><h2>利用権限を確認できません</h2><RefusedRunGuide handling="erase_and_close" onStartOver={startOver} /><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
+  if (accessRevoked) return <section><h2>利用権限を確認できません</h2><RefusedRunGuide handling="erase_and_close" onStartOver={startOver}><button className="compose-copy" type="button" onClick={onRefreshGardens}>園情報を再確認する</button></RefusedRunGuide></section>;
 
   const copiedField = copyState?.scope === copyScope && copyState.value.kind === "success" ? copyState.value.field : null;
 

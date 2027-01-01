@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { REFUSED_RUN_GUIDES, type ImageRecovery, type TextRecovery, type TextRefusedRunHandling } from "./table.js";
@@ -39,12 +40,15 @@ export function ImageRecoveryGuide({ recovery, onRecheckRun }: { readonly recove
   );
 }
 
-export function RefusedRunGuide({ handling, onStartOver }: { readonly handling: TextRefusedRunHandling; readonly onStartOver: () => void }) {
+export function RefusedRunGuide({ handling, onStartOver, children }: { readonly handling: TextRefusedRunHandling; readonly onStartOver: () => void; readonly children?: ReactNode }) {
   const { message, button } = REFUSED_RUN_GUIDES[handling];
   return (
     <>
       {message === null ? null : <p className="form-message form-message--error" role="alert">{message}</p>}
-      <button className="compose-secondary" type="button" onClick={onStartOver}>{button}</button>
+      <div className="compose-check-actions">
+        <button className="compose-secondary" type="button" onClick={onStartOver}>{button}</button>
+        {children}
+      </div>
     </>
   );
 }
