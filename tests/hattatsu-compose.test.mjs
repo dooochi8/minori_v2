@@ -129,6 +129,28 @@ test("発達特性サポートの画面：下書きを読めなくても、AI �
   } finally { view.unmount(); }
 });
 
+test("発達特性サポートの画面：下書きを読み込む間も、読めたあとに保存できなくても、相談先の案内はちょうど1つ出す", async () => {
+  const view = await open(APP);
+  const { container, server } = view;
+  const waiting = Promise.withResolvers();
+  const guides = () => findAll(container, (node) => node.tagName === "DD").map((node) => node.textContent);
+  try {
+    server.intercept = ({ path }) => path.endsWith("/drafts") ? waiting.promise : undefined;
+    await confirmInputs(view, APP);
+    await submitForm(container);
+    assert.equal(await waitUntil(() => findAll(container, (node) => node.tagName === "PRE").length > 0), true);
+    assert.equal(editorSaved(container), false, "下書きはまだ読めていない");
+    assert.deepEqual(guides(), [CONSULTATION], "読み込み中");
+    server.intercept = ({ path, method }) => path.startsWith("/drafts/") && method !== "GET" ? json({}, 503) : undefined;
+    waiting.resolve(undefined);
+    const edited = () => findAll(editor(container), (node) => node.tagName === "LABEL" && node.textContent === "関わり方の案")[0];
+    assert.equal(await waitUntil(() => editor(container) !== undefined && edited() !== undefined), true);
+    await type(byId(container, edited().getAttribute("for")), "・直した案");
+    assert.equal(await waitUntil(() => sent(server, /^\/drafts\//u).length > 0 && messages(editor(container), "alert").length > 0), true);
+    assert.deepEqual(guides(), [CONSULTATION], "保存の失敗");
+  } finally { view.unmount(); }
+});
+
 test("発達特性サポートの画面：受付を断られたあとの送り直しも、確認からやり直す", async () => {
   const view = await open(APP);
   const { container, server } = view;

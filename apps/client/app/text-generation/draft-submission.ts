@@ -65,7 +65,7 @@ export function useTextDraftSubmission<F extends TextFieldFeatureId>(generation:
     }
     publish({ type: "finished", attempt, result });
     if (result.kind === "rejected" && result.reason === "storage_unavailable") {
-      setError("送信の準備を保存できませんでした。ブラウザの保存設定を確認してから、生成ボタンを押してください。編集内容は保持しています。");
+      setError("送信の準備を保存できませんでした。ブラウザの保存設定を確認してから、もう一度生成してください。編集内容は保持しています。");
     }
   }
 

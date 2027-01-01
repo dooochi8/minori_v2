@@ -345,6 +345,14 @@ test('T-EXPORT-01: 発達特性サポートの結果・下書き・共有には�
   setActor('owner');
   const garden = await call(`/exports/${(await create('organization_management', 'json', 'hattatsu-org-key-001')).body.id}`);
   assert.deepEqual(fixed(garden.body.shared_artifacts), { mail: undefined, hattatsu: HATTATSU_CONSULTATION });
+  setActor('author');
+  await db.prepare("UPDATE shared_artifacts SET text='読めない本文' WHERE id='share-hattatsu'").run();
+  await db.prepare("DELETE FROM ai_run_results WHERE run_id='run-hattatsu'").run();
+  const unreadable = await call(`/exports/${(await create('own_history', 'markdown', 'hattatsu-md-key-0002')).body.id}`);
+  assert.match(unreadable.body, /読めない本文/u);
+  assert.equal(unreadable.body.split(HATTATSU_CONSULTATION.value).length - 1, 2, '下書きと、読めない共有に1つずつ');
+  const withoutResult = await call(`/exports/${(await create('own_history', 'json', 'hattatsu-json-key-02')).body.id}`);
+  assert.deepEqual(withoutResult.body.runs.map((run) => run.feature_id), ['mail'], '結果のない実行は書き出さないので、案内だけが残ることはない');
 });
 
 test('T-EXPORT-01: 行数の上限を超える書き出しも 409 にする', async (t) => {

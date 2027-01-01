@@ -134,10 +134,19 @@ function inline(value: string): string {
     .replace(/@/gu, "\\@");
 }
 
-function textBlock(featureId: string, value: string): string[] {
+function fixedSection(featureId: AiRunFeatureId): TextResultSection | null {
+  return isTextFieldFeatureId(featureId) ? TEXT_FIXED_SECTIONS[featureId] : null;
+}
+
+function sectionBlock(section: TextResultSection): string[] {
+  return ["", `#### ${inline(section.label)}`, "", fenced(textSectionText(section))];
+}
+
+function textBlock(featureId: AiRunFeatureId, value: string): string[] {
   const view = textResultView(featureId, value);
-  if (view.kind === "unreadable") return ["", fenced(value)];
-  return view.sections.flatMap((section) => ["", `#### ${inline(section.label)}`, "", fenced(textSectionText(section))]);
+  if (view.kind !== "unreadable") return view.sections.flatMap(sectionBlock);
+  const fixed = fixedSection(featureId);
+  return ["", fenced(value), ...(fixed === null ? [] : sectionBlock(fixed))];
 }
 
 function heading(featureId: AiRunFeatureId, at: string): string {
@@ -219,13 +228,13 @@ function filename(document: ExportDocument, format: ExportFormat): string {
 }
 
 function addFixedSection<Item extends { readonly feature_id: AiRunFeatureId }>(item: Item): Item | (Item & { readonly fixed_section: TextResultSection }) {
-  const section = isTextFieldFeatureId(item.feature_id) ? TEXT_FIXED_SECTIONS[item.feature_id] : null;
+  const section = fixedSection(item.feature_id);
   return section === null ? item : { ...item, fixed_section: section };
 }
 
 function withFixedSections(document: ExportDocument) {
   return document.scope === "own_history"
-    ? { ...document, runs: document.runs.map((run) => run.result_text === null ? run : addFixedSection(run)), drafts: document.drafts.map(addFixedSection), shares: document.shares.map(addFixedSection) }
+    ? { ...document, runs: document.runs.map(addFixedSection), drafts: document.drafts.map(addFixedSection), shares: document.shares.map(addFixedSection) }
     : { ...document, shared_artifacts: document.shared_artifacts.map(addFixedSection) };
 }
 
