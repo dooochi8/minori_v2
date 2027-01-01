@@ -110,7 +110,8 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 利用者の一覧は、期限内で取り消していない許可を出し、いま担当者に見えるかどうかを `in_effect` で分ける。運営の一覧は、読めない行を外して件数（`skipped_rows`）を、100件を超えたら続きがあること（`truncated`）を伝える。
 - 開いている画面は、期限が来ると自動で閉じる（30秒ごとに時刻を確かめるので、端末が眠っていても起きてから30秒以内）。取消は次に開くときから効き、すでに運営者の画面に出ている内容は、閉じるか画面を移るまで残る。
 - 上限：1回の許可の対象は20件、1人が出せる有効な許可はすべての園を合わせて20件（一覧の `in_effect` が偽のものは数えない）、期間は7日（DB の CHECK でも止める）。画面の「7日」は、端末の時計のずれで断られないよう5分短い。
-- 保存は D1 の `support_access_grants` と `support_access_grant_resources`（migration 0043）。退会の消去と園の削除で行も消える。期限の切れた行は消さず、許可の一覧にも出さない。相談の内容の保存期間は決まっていない（本人の判断待ち）。
+- 保存は D1 の `support_access_grants` と `support_access_grant_resources`（migration 0043）。退会の消去と園の削除で行も消える。期限の切れた行は消さず、許可の一覧にも出さない。
+- 相談の内容（`reason`）は、許可が終わって（期限と取り消しの早いほう）90日後に、毎時の定時処理 `retention.support_grant_reasons` が NULL にする（2027-01-01 本人決定、HIRANO-942。migration 0044）。許可・対象・同意・監査の行は残す。保存期間の要件の正本は[06の保存期間の表](requirements/v0.7/06-security-privacy.md)。実装の値は `packages/contracts/src/support-access.ts` の `SUPPORT_GRANT_REASON_RETENTION_DAYS` で、プライバシーポリシーの第7項も同じ値を出す。
 - 端末のアプリの中では、許可と取消の操作を出さず、ブラウザで行うことを伝える（Native HTTP Bridge に操作を足すまで）。
 - 同意の説明の文と版は `packages/contracts/src/support-access.ts` の `SUPPORT_VIEW_EXPLANATION`・`SUPPORT_VIEW_CONSENT_VERSION` に並べて置く。文だけ変えると `tests/support-access-screen.test.mjs` が落ちる。
 - 品質改善のための本文の提供（HIRANO-629）とは別の同意で、この許可を品質改善に使わない。

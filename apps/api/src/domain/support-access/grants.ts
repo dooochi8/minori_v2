@@ -42,7 +42,7 @@ interface StoredGrantRow {
   readonly consent_id: string;
   readonly resource_type: string;
   readonly resource_ids: string;
-  readonly reason: string;
+  readonly reason: string | null;
   readonly expires_at_ms: number;
   readonly standing: number;
 }
