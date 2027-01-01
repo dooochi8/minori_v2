@@ -1,6 +1,8 @@
 export const feature = "home-shell";
 export const screens = ["home", "image-prep", "settings"];
 
+const EVERY_APP_INPUT_ONLY = "「入力のみ」のAppは入力画面を開けますが、まだ結果を生成できません。";
+
 export default async function homeSignedIn({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
@@ -36,7 +38,9 @@ export default async function homeSignedIn({ page, step, login, signedInHome, ac
   } else if (pending.length === 0) {
     expect(text === "", `全Appが生成できるときは告知を出さない: ${text}`);
   } else {
-    for (const feature of pending.filter(({ id }) => !withoutInput.has(id))) expect(text.includes(feature.name), `入力だけ開ける ${feature.name} が告知にない: ${text}`);
+    const inputOnly = pending.filter(({ id }) => !withoutInput.has(id));
+    if (generatable.length === 0) expect(text.includes(EVERY_APP_INPUT_ONLY), `どのAppも生成できないときは、札の「入力のみ」で伝えるはず: ${text}`);
+    else for (const feature of inputOnly) expect(text.includes(feature.name), `入力だけ開ける ${feature.name} が告知にない: ${text}`);
     expect(text.includes("準備中のAppは、まだ開けません。") === withoutInput.size > 0, `準備中の App が ${withoutInput.size} 個あるのに告知の文が合わない: ${text}`);
     for (const feature of pending.filter(({ id }) => withoutInput.has(id))) expect(!text.includes(feature.name), `準備中の ${feature.name} は告知に名前を並べない: ${text}`);
     for (const feature of generatable) expect(!text.includes(feature.name), `生成できる ${feature.name} が告知にある: ${text}`);

@@ -32,7 +32,7 @@ export async function runTextFeature(feature: TextFeature<unknown>, options: Tex
   switch (result.kind) {
     case "completed": {
       if (observed?.kind !== "succeeded") return { kind: "acceptance_unknown", errorCode: "provider_result_invalid", ...metadata };
-      const output = result.sources === undefined ? observed.output : encodeSearchedOutput({ output: observed.output, sources: result.sources });
+      const output = result.sources === undefined ? observed.output : encodeSearchedOutput({ output: JSON.stringify(result.draft), sources: result.sources });
       return new TextEncoder().encode(output).byteLength <= TEXT_CONTENT_MAX_BYTES
         ? { ...observed, output, delivery: "complete" }
         : { kind: "repairable_failure", reason: "constraint_violation", ...metadata };

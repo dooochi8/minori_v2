@@ -25,7 +25,7 @@ type UnreadableDraft = { readonly kind: "empty" } | { readonly kind: "schema_inv
 
 export interface SearchedDraftReader<Draft> {
   readonly parseOutput: (output: string) => { readonly kind: "draft"; readonly draft: Draft } | UnreadableDraft;
-  readonly mapCitedUrls: (draft: Draft, storedUrl: (cited: string) => string) => Draft;
+  readonly confirmCited: (draft: Draft, sourceOf: (cited: string) => WebSource | null) => Draft | null;
 }
 
 export type SearchedDraftParse<Draft> =
@@ -74,17 +74,13 @@ export function decodeSearchedOutput(content: string): SearchedOutput | null {
 
 export function readSearchedDraft<Draft>(
   { output, sources }: SearchedOutput,
-  { parseOutput, mapCitedUrls }: SearchedDraftReader<Draft>,
+  { parseOutput, confirmCited }: SearchedDraftReader<Draft>,
 ): SearchedDraftParse<Draft> {
   const parsed = parseOutput(output);
   if (parsed.kind !== "draft") return parsed;
-  const found = new Set(sources?.map(({ url }) => url));
-  const missing: string[] = [];
-  const draft = mapCitedUrls(parsed.draft, (cited) => {
+  const draft = confirmCited(parsed.draft, (cited) => {
     const url = webSourceUrl(cited);
-    if (url !== null && found.has(url)) return url;
-    missing.push(cited);
-    return cited;
+    return sources?.find((source) => source.url === url) ?? null;
   });
-  return missing.length === 0 ? { kind: "draft", draft, sources } : { kind: "missing_citation" };
+  return draft === null ? { kind: "missing_citation" } : { kind: "draft", draft, sources };
 }

@@ -53,6 +53,11 @@ export const COMPOSE_FILLS = {
     await page.getByRole("textbox", { name: /^使える道具/u }).fill("新聞紙、ビニールテープ");
     await page.getByRole("textbox", { name: /^ねらいや今の様子/u }).fill("雨で外に出られず、体を動かして発散したい");
   },
+  ehon: async (page) => {
+    await page.getByRole("textbox", { name: /^どんな絵本を探しているか/u }).fill("雨の日が楽しみになる絵本");
+    await page.getByRole("textbox", { name: /^年齢/u }).fill("3歳児");
+    await page.getByRole("textbox", { name: /^使う場面/u }).fill("外に出られない日の朝の会");
+  },
   nurie: async (page) => {
     await page.getByRole("textbox", { name: /^テーマ/u }).fill("ぞう");
     await page.getByRole("combobox", { name: /^対象年齢/u }).selectOption("1〜2歳");

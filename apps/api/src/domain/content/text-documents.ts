@@ -1,6 +1,8 @@
 import {
   decodeTextDraft,
   isTextFeatureId,
+  savedTextDraft,
+  textDraftKeepsSources,
   type TextDocument,
   type TextFeatureId,
   type TextShare,
@@ -72,8 +74,10 @@ function artifactFromRow(row: unknown): Artifact | null {
   const { id, organization_id: organizationId, kind, content, file_id: fileId, feature_id: featureId } = row;
   if (typeof id !== "string" || typeof organizationId !== "string") return null;
   if (kind === "image" && content === null && typeof fileId === "string") return { id, organization_id: organizationId, kind, content, file_id: fileId };
-  if (kind !== "text" || fileId !== null || typeof content !== "string" || !isTextFeatureId(featureId) || decodeTextDraft(featureId, content) === null) return null;
-  return { id, organization_id: organizationId, kind, content, file_id: fileId };
+  if (kind !== "text" || fileId !== null || typeof content !== "string" || !isTextFeatureId(featureId)) return null;
+  const draft = savedTextDraft(featureId, content);
+  if (draft === null || decodeTextDraft(featureId, draft) === null) return null;
+  return { id, organization_id: organizationId, kind, content: draft, file_id: fileId };
 }
 export interface ShareAuthorColumns {
   readonly author_user_id: string | null;
@@ -204,8 +208,9 @@ export class TextDocumentsRepository {
       fail(404, "CONTENT_NOT_FOUND");
     }
     if (!isTextFeatureId(row.feature_id)) fail(400, "TEXT_FEATURE_REQUIRED");
-    if (decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
-    return row;
+    const text = savedTextDraft(row.feature_id, row.text);
+    if (text === null || decodeTextDraft(row.feature_id, text) === null) fail(503, "CONTENT_UNAVAILABLE");
+    return { ...row, feature_id: row.feature_id, text };
   }
 
   private ownedArtifactStatement(artifactId: string, userId: string): D1PreparedStatement {
@@ -265,7 +270,8 @@ export class TextDocumentsRepository {
   async createDraft(artifactId: string, key: string, initialText?: string): Promise<TextMutationReply> {
     const source = await this.source(artifactId);
     const auth = await this.authorization(source.organization_id);
-    if (initialText !== undefined && decodeTextDraft(source.feature_id as TextFeatureId, initialText) === null) fail(400, "INVALID_TEXT_DRAFT");
+    if (initialText !== undefined && (decodeTextDraft(source.feature_id as TextFeatureId, initialText) === null
+      || !textDraftKeepsSources(source.feature_id as TextFeatureId, initialText, source.text))) fail(400, "INVALID_TEXT_DRAFT");
     return this.mutation(auth, key, ["create_draft", artifactId, initialText ?? null], source.retention_expires_at, async (metadata) => {
       const current = await this.getDraft(String(metadata.id));
       if (current.revision !== metadata.revision) fail(409, "IDEMPOTENCY_RESULT_EXPIRED");
@@ -300,10 +306,18 @@ export class TextDocumentsRepository {
     return document(row);
   }
 
+  private async keepsSources(draft: DraftRow, text: string): Promise<boolean> {
+    if (textDraftKeepsSources(draft.feature_id, text, draft.text)) return true;
+    const result = await this.database.prepare("SELECT content FROM ai_run_results WHERE run_id = ? AND user_id = ? AND organization_id = ? AND result_reference = ?")
+      .bind(draft.run_id, draft.user_id, draft.organization_id, draft.artifact_id).first<{ content: string }>();
+    const original = result === null ? null : savedTextDraft(draft.feature_id, result.content);
+    return original !== null && textDraftKeepsSources(draft.feature_id, text, original);
+  }
+
   async saveDraft(draftId: string, key: string, expectedRevision: number, text: string, createVersion: boolean): Promise<TextMutationReply> {
     const draft = await this.ownedDraft(draftId);
     const auth = await this.authorization(draft.organization_id);
-    if (decodeTextDraft(draft.feature_id, text) === null) fail(400, "INVALID_TEXT_DRAFT");
+    if (decodeTextDraft(draft.feature_id, text) === null || !await this.keepsSources(draft, text)) fail(400, "INVALID_TEXT_DRAFT");
     return this.mutation(auth, key, ["save_draft", draftId, expectedRevision, text, createVersion], draft.retention_expires_at,
       async (metadata) => ({ ...metadata, text }), async () => {
       const row = { ...draft, revision: expectedRevision + 1, text };

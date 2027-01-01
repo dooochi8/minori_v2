@@ -4,7 +4,7 @@ import { useAiRunDetail } from "../ai-results/hooks";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
-import type { GardenGenerationStop } from "../garden-model.js";
+import type { GardenImageStop } from "../garden-model.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { apiFetch } from "../platform/api-fetch.js";
@@ -49,7 +49,7 @@ export function useImageGeneration(options: {
   readonly featureId: ImageFeatureId;
   readonly organizationId: string;
   readonly userId: string;
-  readonly gardenStop: GardenGenerationStop | null;
+  readonly gardenStop: GardenImageStop | null;
   readonly onGardenStopped: () => void;
   readonly onUnauthorized?: () => void;
 }) {

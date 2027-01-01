@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion, whileMotionHeld } from "../.agents/skills/verify/scenarios/support/motion.mjs";
 
-function animation({ endTime = 200, playState = "running", finished, transitionProperty, target, pseudoElement = null }) {
-  return { playState, transitionProperty, effect: { target, pseudoElement, getComputedTiming: () => ({ endTime }) }, finished };
+function animation({ endTime = 200, playState = "running", finished, transitionProperty, target, shown = true, pseudoElement = null }) {
+  return { playState, transitionProperty, effect: { target: { ...target, checkVisibility: () => shown }, pseudoElement, getComputedTiming: () => ({ endTime }) }, finished };
 }
 
 function abortError() {
@@ -72,6 +72,10 @@ test("落ち着きの待ちは、終わりのない繰り返しと止まって�
     animation({ playState: "paused", finished: never }),
     animation({ playState: "idle", finished: never }),
   ]);
+});
+
+test("落ち着きの待ちは、閉じた details の中のように、描かれず進まないアニメーションを待たない", { timeout: 5_000 }, async () => {
+  await settleWith(() => [animation({ shown: false, finished: new Promise(() => undefined) })]);
 });
 
 test("落ち着きの待ちは、有限のアニメーションが動き続けるなら決まった回数で失敗する", async () => {

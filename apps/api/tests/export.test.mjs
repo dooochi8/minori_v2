@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createMigratedLocalStorage } from './helpers/local-d1-r2.mjs';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createExportRouter } from '../dist/transport/export/router.js';
-import { CORE6_FEATURES, CORE6_MANIFEST, GEKI_FIXTURES } from '@minori/contracts';
+import { CORE6_FEATURES, CORE6_MANIFEST, GEKI_FIXTURES, SEARCHED_TEXT_FEATURE_IDS } from '@minori/contracts';
 
 const NOW = 1_800_000_000_000;
 const ISO_NOW = new Date(NOW).toISOString();
@@ -38,8 +38,10 @@ async function fixture(t) {
     await db.prepare('INSERT INTO session (id,expires_at,token,created_at,updated_at,user_id) VALUES (?,?,?,?,?,?)').bind(`session-${id}`, NOW + 60_000, `token-${id}`, NOW, NOW, id).run();
   }
   const run = async (id, userId, marker, featureId = 'mail') => {
+    const output = draftText(`結果-${marker}`);
+    const saved = SEARCHED_TEXT_FEATURE_IDS.includes(featureId) ? JSON.stringify({ output, sources: [] }) : output;
     await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a',?,?,'run',?,'fingerprint','succeeded','settled',?,?,?)").bind(id, userId, featureId, `${id}-key`, `result-${id}`, ISO_NOW, ISO_NOW).run();
-    await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES (?,'garden-a',?,?,?,?,?)").bind(id, userId, `result-${id}`, draftText(`結果-${marker}`), new Date(NOW + DAY).toISOString(), ISO_NOW).run();
+    await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES (?,'garden-a',?,?,?,?,?)").bind(id, userId, `result-${id}`, saved, new Date(NOW + DAY).toISOString(), ISO_NOW).run();
     await db.prepare("INSERT INTO drafts (id,run_id,organization_id,user_id,artifact_id,feature_id,revision,last_version,text,retention_expires_at,created_at,updated_at) VALUES (?,?,'garden-a',?,?,?,1,0,?,?,?,?)").bind(`draft-${id}`, id, userId, `result-${id}`, featureId, draftText(`下書き-${marker}`), new Date(NOW + DAY).toISOString(), ISO_NOW, ISO_NOW).run();
   };
   await run('run-author', 'author', 'AUTHOR-PRIVATE');

@@ -1,14 +1,14 @@
 import { decodeTextDraft, DRAFT_VERSIONS_MAX_BYTES, type TextFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
-import type { GardenFeatureStop } from "../garden-model.js";
+import type { GardenTextStop } from "../garden-model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 import { apiFetch } from "../platform/api-fetch.js";
 
 export { TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection } from "../organization-http.js";
 export type TextFeaturePublication = "published" | "unpublished" | "consent_required";
-export type TextFeatureAvailability = "available" | Exclude<TextFeaturePublication, "published"> | GardenFeatureStop;
+export type TextFeatureAvailability = "available" | Exclude<TextFeaturePublication, "published"> | GardenTextStop;
 
-export function textFeatureAvailability(publication: TextFeaturePublication, stop: GardenFeatureStop | null): TextFeatureAvailability {
+export function textFeatureAvailability(publication: TextFeaturePublication, stop: GardenTextStop | null): TextFeatureAvailability {
   if (publication === "consent_required") return publication;
   if (stop === "suspended") return stop;
   return publication === "published" ? stop ?? "available" : publication;

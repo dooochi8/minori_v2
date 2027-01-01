@@ -22,6 +22,7 @@ const SCREENS = [
   { name: "denwa", title: "電話の台本をつくる", generated: contracts.DENWA_FIXTURES[0].draft },
   { name: "hiyari", title: "ヒヤリハットの報告をつくる", generated: contracts.HIYARI_FIXTURES[0].draft },
   { name: "asobi", title: "遊びの案をつくる", generated: contracts.ASOBI_FIXTURES[0].draft },
+  { name: "ehon", title: "絵本を探す", generated: { books: contracts.EHON_FIXTURES[1].books, note: "" } },
 ];
 const shows = (text) => (container) => container.textContent.includes(text);
 const compact = (text) => text.replace(/\s/gu, "");

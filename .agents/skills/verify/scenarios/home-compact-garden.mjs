@@ -4,6 +4,7 @@ export const screens = ["home", "mail"];
 const GARDEN = "検証ひとつ園";
 const ALL_PENDING_NOTICE_TITLE = "AI Appの生成は準備中です";
 const PENDING_NOTICE_TITLE = /^(生成の準備中のAppがあります|AI Appの生成は準備中です)$/u;
+const EVERY_APP_INPUT_ONLY = "「入力のみ」のAppは入力画面を開けますが、まだ結果を生成できません。";
 const COMING_SOON_NOTICE = "準備中のAppは、まだ開けません。";
 const FONT_MARGIN_PX = 16;
 const FEATURES_ROUTE = "**/api/v1/features";
@@ -40,7 +41,8 @@ async function expectNoticeNamesPendingApps(page, expect, label) {
   const inputOnly = cards.filter((card) => card.readiness === "input_only");
   const comingSoon = cards.filter((card) => card.readiness === "coming_soon");
   expect(inputOnly.length + comingSoon.length > 0, `${label}: 準備中か入力のみのAppがない（告知ありの条件を作れていない）`);
-  for (const card of inputOnly) {
+  if (inputOnly.length + comingSoon.length === cards.length) expect(noticeText.includes(EVERY_APP_INPUT_ONLY) && inputOnly.every((card) => !noticeText.includes(card.name)), `${label}: どのAppも生成できないときは、名前を並べずに札の「入力のみ」で伝えるはず（${noticeText}）`);
+  else for (const card of inputOnly) {
     expect(noticeText.includes(card.name), `${label}: 告知に「${card.label}」のApp「${card.name}」の名前がない`);
   }
   expect(noticeText.includes(COMING_SOON_NOTICE) === (comingSoon.length > 0), `${label}: 告知の準備中の文が、準備中のカード ${comingSoon.length} 枚と合わない（${noticeText}）`);

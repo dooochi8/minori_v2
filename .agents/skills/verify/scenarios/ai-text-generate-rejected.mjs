@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi"];
+export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon"];
 
 const REJECTED_HEADING = "生成の依頼は受け付けられませんでした";
 
@@ -45,6 +45,11 @@ const screensUnderTest = [
     screen: "asobi", path: "/ai/asobi", inputHeading: "遊びの条件を入力", button: "遊びの案を生成",
     fill: COMPOSE_FILLS.asobi,
     kept: { label: /^ねらいや今の様子/u, value: "雨で外に出られず、体を動かして発散したい" },
+  },
+  {
+    screen: "ehon", path: "/ai/ehon", inputHeading: "絵本の条件を入力", button: "絵本を探す", regenerate: "絵本をもう一度探す",
+    fill: COMPOSE_FILLS.ehon,
+    kept: { label: /^どんな絵本を探しているか/u, value: "雨の日が楽しみになる絵本" },
   },
 ];
 
@@ -97,7 +102,7 @@ export default async function aiTextGenerateRejected({ page, run, step, login, s
     const runId = new URL(page.url()).searchParams.get("runId");
     await step(`${target.screen} › もう一度「${target.button}」→ 受付されて実行結果へ進む`, { screen: target.screen });
 
-    const regenerate = page.getByRole("button", { name: target.button.replace(/生成$/u, "再生成"), exact: true });
+    const regenerate = page.getByRole("button", { name: target.regenerate ?? target.button.replace(/生成$/u, "再生成"), exact: true });
     await regenerate.and(page.locator(":enabled")).waitFor({ timeout: 60_000 });
     attempts.reject = true;
     await regenerate.click();

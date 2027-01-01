@@ -1,5 +1,6 @@
 import type { AsobiInputWire } from "./asobi.js";
 import type { DenwaInputWire } from "./denwa.js";
+import type { EhonInputWire } from "./ehon.js";
 import type { GekiInputWire } from "./geki.js";
 import type { HiyariInputWire } from "./hiyari.js";
 import type { IllustInputWire } from "./illust.js";
@@ -134,6 +135,14 @@ const TYPED_RUN_INPUT_LAYOUTS = {
     ],
     summary: ["age", "place", "group_size"],
   },
+  ehon: {
+    fields: [
+      { field: "looking_for", label: "どんな絵本を探しているか" },
+      { field: "age", label: "年齢" },
+      { field: "scene", label: "使う場面" },
+    ],
+    summary: ["looking_for", "age"],
+  },
 } satisfies {
   readonly mail: RunInputLayout<keyof MailInputWire>;
   readonly seisaku: RunInputLayout<keyof SeisakuInputWire>;
@@ -146,6 +155,7 @@ const TYPED_RUN_INPUT_LAYOUTS = {
   readonly denwa: RunInputLayout<keyof DenwaInputWire>;
   readonly hiyari: RunInputLayout<keyof HiyariInputWire>;
   readonly asobi: RunInputLayout<keyof AsobiInputWire>;
+  readonly ehon: RunInputLayout<keyof EhonInputWire>;
 };
 
 const RUN_INPUT_LAYOUTS: ReadonlyMap<string, RunInputLayout<string>> = new Map(Object.entries(TYPED_RUN_INPUT_LAYOUTS));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
-import { ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_COST_STOPPED_MESSAGE } from "../packages/contracts/dist/index.js";
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_COST_STOPPED_MESSAGE, organizationCostStoppedMessage } from "../packages/contracts/dist/index.js";
 import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -19,16 +19,18 @@ const KEY_REFUSED = () => Response.json({ code: ORGANIZATION_AI_KEY_UNAVAILABLE_
 const OTHER_REFUSED = () => Response.json({ code: "ORGANIZATION_FORBIDDEN", message: "この園を利用できません。" }, { status: 403 });
 
 const COST_REFUSED = () => Response.json({ code: ORGANIZATION_COST_STOPPED_CODE, message: ORGANIZATION_COST_STOPPED_MESSAGE }, { status: 429 });
+const SEARCH_COST_REFUSED = () => Response.json({ code: ORGANIZATION_COST_STOPPED_CODE, message: organizationCostStoppedMessage("ehon") }, { status: 429 });
 const QUOTA_REFUSED = () => Response.json({ code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" }, { status: 429 });
 const published = (featureId) => Response.json([{ id: featureId, name: featureId, available: true, ui_type: "form" }]);
 
+const textRefusal = (state) => state.submission?.cause ?? null;
 const GENERATIONS = {
-  mail: { useGeneration: useTextGeneration, refusal: (state) => state.submission?.cause ?? null },
+  mail: { useGeneration: useTextGeneration, refusal: textRefusal },
   nurie: { useGeneration: useImageGeneration, refusal: (state) => state.kind === "failed" && state.cause !== "other" ? state.cause : null },
 };
 
 async function openGeneration(featureId, answerRun, { initialStop = null, listed = published } = {}) {
-  const { useGeneration } = GENERATIONS[featureId];
+  const { useGeneration } = GENERATIONS[featureId] ?? { useGeneration: useTextGeneration };
   const seen = { rechecks: 0 };
   const observe = (next) => Object.assign(seen, next);
   function Screen() {
@@ -109,6 +111,22 @@ test("nurie: 止める額に達したと断られたら園の状態を取り直�
     assert.equal(seen.generation.state.cause, "cost_stopped");
     await stop(null);
     assert.equal(seen.generation.state.kind, "idle");
+    assert.equal(seen.generation.availability, "available");
+  } finally {
+    unmount();
+  }
+});
+
+test("ehon: 止める額で断られたら園の状態を取り直し、理由を出し、止める額が上がったら断りの表示を消す", async () => {
+  const { seen, stop, unmount } = await openGeneration("ehon", SEARCH_COST_REFUSED);
+  try {
+    await act(async () => { await seen.generation.submit({ looking_for: "雨の日の絵本" }); });
+    assert.ok(await waitUntil(() => textRefusal(seen.generation.state) === "search_cost_stopped"), JSON.stringify(seen.generation.state));
+    assert.equal(seen.rechecks, 1);
+    await stop("search_cost_stopped");
+    assert.equal(seen.generation.availability, "search_cost_stopped");
+    await stop(null);
+    assert.equal(textRefusal(seen.generation.state), null);
     assert.equal(seen.generation.availability, "available");
   } finally {
     unmount();

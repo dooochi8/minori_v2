@@ -58,6 +58,20 @@ test("保存期間が過ぎた入力は、結果だけを見せる", async (t) =
   assert.equal(body.result.content, "結果の本文-run-member-a");
 });
 
+test("検索する機能の結果は、下書きだけを見せ、検索結果の一覧や壊れた中身は見せない", async (t) => {
+  const fixture = await createSupportAccessFixture(t);
+  const run = await fixture.grant("member-a");
+  const contentOf = async (content) => {
+    await fixture.database.batch([
+      fixture.database.prepare("UPDATE ai_runs SET feature_id = 'ehon' WHERE id = ?").bind(runOf("member-a")),
+      fixture.database.prepare("UPDATE ai_run_results SET content = ? WHERE run_id = ?").bind(content, runOf("member-a")),
+    ]);
+    return (await (await fixture.open(run.grant_id, runOf("member-a"))).json()).result?.content;
+  };
+  assert.equal(await contentOf(JSON.stringify({ output: "下書き", sources: [] })), "下書き");
+  assert.equal(await contentOf('{"output":"下書き","sources":[{"url":"https://list.example/"}]}'), "");
+});
+
 test("範囲外の ID、ほかの担当者あての許可、運営者でない人には何も見せず、監査も残さない", async (t) => {
   const fixture = await createSupportAccessFixture(t);
   const run = await fixture.grant("member-a");

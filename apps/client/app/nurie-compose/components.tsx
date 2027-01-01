@@ -10,7 +10,7 @@ import { NURIE_AGES, type NurieInputField } from "@minori/contracts";
 
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
-import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
+import { gardenImageStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { JellyLabel } from "../jelly-label";
@@ -50,7 +50,7 @@ export function NurieComposeForm({
     back: () => setCheck((current) => reduceNurieCheck(current, { type: "back" })),
   });
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
-    gardenStop: gardenGenerationStop(selectedGarden(gardenState), "nurie"),
+    gardenStop: gardenImageStop(selectedGarden(gardenState), "nurie"),
     onGardenStopped: onRecheckGardens,
     ...(onUnauthorized ? { onUnauthorized } : {}) });
   const canRegenerate = generation.action === "regenerate";

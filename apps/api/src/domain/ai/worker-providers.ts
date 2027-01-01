@@ -1,6 +1,7 @@
 import {
   ASOBI_FIXTURES,
   DENWA_FIXTURES,
+  EHON_FIXTURES,
   GEKI_FIXTURES,
   HIYARI_FIXTURES,
   IMAGE_GENERATION_POLICY,
@@ -16,10 +17,13 @@ import {
   parseNurieInput,
   type AiKeyProvider,
   type Core6FeatureId,
+  type SearchedTextFeatureId,
   type TextDraftByFeature,
   type TextFeatureId,
+  type WebSource,
 } from "@minori/contracts";
 
+import { systemClock } from "../../platform/clock.js";
 import { ProviderApiKey } from "../ai-keys/encryption.js";
 import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js";
 import { claudeMaxCost, claudeMeteredCost, isClaudeModelId, type ProviderFxRate } from "./claude-models.js";
@@ -46,11 +50,12 @@ interface WorkerFeatureInput {
   readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean;
 }
 
-interface TextWorkerFeature<Draft = unknown> extends WorkerFeatureInput {
+interface TextWorkerFeature extends WorkerFeatureInput {
   readonly capability: "text";
   readonly maxOutputTokens: number;
   readonly search: ProviderSearch | null;
-  readonly syntheticOutput: Draft;
+  readonly syntheticOutput: unknown;
+  readonly syntheticPages?: readonly Pick<WebSource, "url" | "title">[];
 }
 
 interface ImageWorkerFeature extends WorkerFeatureInput {
@@ -60,12 +65,21 @@ interface ImageWorkerFeature extends WorkerFeatureInput {
 
 type WorkerFeature = TextWorkerFeature | ImageWorkerFeature;
 
-function textWorkerFeature<Id extends TextFeatureId>(featureId: Id, syntheticOutput: TextDraftByFeature[Id]): TextWorkerFeature<TextDraftByFeature[Id]> {
+function textWorkerFeature<Id extends TextFeatureId>(featureId: Id, syntheticOutput: TextDraftByFeature[Id]): TextWorkerFeature {
   const { acceptsInput, maxOutputTokens, search } = TEXT_FEATURES[featureId];
   return { capability: "text", validateInput: acceptsInput, maxOutputTokens, search, syntheticOutput };
 }
 
-const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<TextDraftByFeature[Id]> } = {
+function searchedTextWorkerFeature(
+  featureId: SearchedTextFeatureId,
+  syntheticOutput: Readonly<Record<string, unknown>>,
+  syntheticPages: readonly Pick<WebSource, "url" | "title">[],
+): TextWorkerFeature {
+  const { acceptsInput, maxOutputTokens, search } = TEXT_FEATURES[featureId];
+  return { capability: "text", validateInput: acceptsInput, maxOutputTokens, search, syntheticOutput, syntheticPages };
+}
+
+const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature } = {
   mail: textWorkerFeature("mail", MAIL_REPLY_FIXTURES[0].draft),
   seisaku: textWorkerFeature("seisaku", SEISAKU_FIXTURES[0].draft),
   youroku: textWorkerFeature("youroku", YOUROKU_FIXTURES[0].draft),
@@ -75,6 +89,7 @@ const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature<
   denwa: textWorkerFeature("denwa", DENWA_FIXTURES[0].draft),
   hiyari: textWorkerFeature("hiyari", HIYARI_FIXTURES[0].draft),
   asobi: textWorkerFeature("asobi", ASOBI_FIXTURES[0].draft),
+  ehon: searchedTextWorkerFeature("ehon", { books: EHON_FIXTURES[0].books }, EHON_FIXTURES[0].pages),
 };
 
 export const WORKER_FEATURES = {
@@ -150,7 +165,7 @@ interface WorkerProviderDefinition<Provider extends WorkerProvider = WorkerProvi
 
 const GEMINI_IMAGE_TIMEOUT_MS = 90_000;
 const CLAUDE_TEXT_TIMEOUT_MS = 100_000;
-const SYNTHETIC_TEXT_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set(["text"]);
+const SYNTHETIC_TEXT_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set(["text", "search"]);
 
 function geminiImageAdapter({ providerId, modelId }: WorkerProviderTarget, apiKey: ProviderApiKey, send: GeminiImageAdapterOptions["fetch"]): ProviderAdapter {
   return createGeminiImageAdapter({ providerId, apiKey, modelId, fetch: send, timeoutMs: GEMINI_IMAGE_TIMEOUT_MS });
@@ -184,6 +199,11 @@ function geminiImageMaxQuote({ providerId, modelId }: WorkerProviderTarget): Pro
   });
 }
 
+function syntheticSources(pages: readonly Pick<WebSource, "url" | "title">[]): readonly WebSource[] {
+  const retrievedAt = systemClock.isoString();
+  return pages.map(({ url, title }) => ({ url, title, retrieved_at: retrievedAt, cited_texts: [] }));
+}
+
 const SYNTHETIC_TEXT: KeylessWorkerProvider = {
   keyProvider: null,
   createAdapter: ({ featureId, providerId, modelId }) => ({
@@ -197,6 +217,7 @@ const SYNTHETIC_TEXT: KeylessWorkerProvider = {
         kind: "succeeded",
         delivery: "complete",
         output: JSON.stringify(feature.syntheticOutput),
+        ...(request.search === undefined || feature.syntheticPages === undefined ? {} : { sources: syntheticSources(feature.syntheticPages) }),
         providerRequestId: `synthetic:${request.runId}:${request.attemptNumber}`,
       };
     },

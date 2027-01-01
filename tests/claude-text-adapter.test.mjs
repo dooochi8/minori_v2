@@ -6,7 +6,7 @@ import { claudeOutputSchema } from "../apps/api/dist/domain/ai/claude-output-sch
 import { createClaudeTextAdapter } from "../apps/api/dist/domain/ai/provider-adapter.js";
 import { executeTextFeature } from "../apps/api/dist/domain/ai/text-executor.js";
 import {
-  ASOBI_FIXTURES, ASOBI_OUTPUT_SCHEMA, DENWA_FIXTURES, DENWA_OUTPUT_SCHEMA, GEKI_FIXTURES, GEKI_OUTPUT_SCHEMA, HIYARI_FIXTURES, HIYARI_OUTPUT_SCHEMA, KOTOBA_FIXTURES, KOTOBA_OUTPUT_SCHEMA, MAIL_OUTPUT_SCHEMA, MAIL_REPLY_FIXTURES, OTAYORI_FIXTURES, OTAYORI_OUTPUT_SCHEMA, SEISAKU_FIXTURES, SEISAKU_OUTPUT_SCHEMA, TEXT_FEATURE_IDS, YOUROKU_FIXTURES, YOUROKU_OUTPUT_SCHEMA,
+  ASOBI_FIXTURES, ASOBI_OUTPUT_SCHEMA, DENWA_FIXTURES, DENWA_OUTPUT_SCHEMA, EHON_OUTPUT_SCHEMA, GEKI_FIXTURES, GEKI_OUTPUT_SCHEMA, HIYARI_FIXTURES, HIYARI_OUTPUT_SCHEMA, KOTOBA_FIXTURES, KOTOBA_OUTPUT_SCHEMA, MAIL_OUTPUT_SCHEMA, MAIL_REPLY_FIXTURES, OTAYORI_FIXTURES, OTAYORI_OUTPUT_SCHEMA, SEARCHED_TEXT_FEATURE_IDS, SEISAKU_FIXTURES, SEISAKU_OUTPUT_SCHEMA, TEXT_FEATURE_IDS, YOUROKU_FIXTURES, YOUROKU_OUTPUT_SCHEMA,
   asobiInputToWire, denwaInputToWire, gekiInputToWire, hiyariInputToWire, kotobaInputToWire, mailInputToWire, otayoriInputToWire, seisakuInputToWire, yourokuInputToWire,
 } from "../packages/contracts/dist/index.js";
 
@@ -243,7 +243,7 @@ test("T-RETRY-01 番号だけで分ける残高切れでは、読まない本文
   assert.equal(cancelled, true);
 });
 
-const SCHEMAS = { mail: MAIL_OUTPUT_SCHEMA, seisaku: SEISAKU_OUTPUT_SCHEMA, youroku: YOUROKU_OUTPUT_SCHEMA, geki: GEKI_OUTPUT_SCHEMA, kotoba: KOTOBA_OUTPUT_SCHEMA, otayori: OTAYORI_OUTPUT_SCHEMA, denwa: DENWA_OUTPUT_SCHEMA, hiyari: HIYARI_OUTPUT_SCHEMA, asobi: ASOBI_OUTPUT_SCHEMA };
+const SCHEMAS = { mail: MAIL_OUTPUT_SCHEMA, seisaku: SEISAKU_OUTPUT_SCHEMA, youroku: YOUROKU_OUTPUT_SCHEMA, geki: GEKI_OUTPUT_SCHEMA, kotoba: KOTOBA_OUTPUT_SCHEMA, otayori: OTAYORI_OUTPUT_SCHEMA, denwa: DENWA_OUTPUT_SCHEMA, hiyari: HIYARI_OUTPUT_SCHEMA, asobi: ASOBI_OUTPUT_SCHEMA, ehon: EHON_OUTPUT_SCHEMA };
 const SUPPORTED_KEYWORDS = new Set(["type", "enum", "required", "additionalProperties", "properties", "items", "minItems"]);
 
 function assertSameShape(converted, source, path) {
@@ -284,8 +284,8 @@ const FEATURES = [
   ["asobi", asobiInputToWire, ASOBI_FIXTURES],
 ];
 
-test("T-AI-01 文章の全機能は、自分の出力の形を付けて送り、返った JSON を完成として返す", async () => {
-  assert.deepEqual(FEATURES.map(([featureId]) => featureId).sort(), [...TEXT_FEATURE_IDS].sort());
+test("T-AI-01 検索しない文章の全機能は、自分の出力の形を付けて送り、返った JSON を完成として返す", async () => {
+  assert.deepEqual([...FEATURES.map(([featureId]) => featureId), ...SEARCHED_TEXT_FEATURE_IDS].sort(), [...TEXT_FEATURE_IDS].sort());
   for (const [featureId, toWire, [fixture]] of FEATURES) {
     const setup = adapter(message([text(JSON.stringify(fixture.draft))]));
     const result = await executeTextFeature({ featureId, runId: `run-${featureId}`, body: toWire(fixture.input), provider: setup.provider, attemptNumber: 1 });

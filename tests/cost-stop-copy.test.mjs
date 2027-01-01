@@ -12,6 +12,14 @@ const root = path.resolve(import.meta.dirname, "..");
 const COPY_SOURCES = [":(glob)apps/client/app/**/*.ts", ":(glob)apps/client/app/**/*.tsx", ":(glob)apps/api/src/**/*.ts", ":(glob)packages/*/src/**/*.ts"];
 const IMAGE_ONLY_COPY = /(?<!検索しない)文章の(?:Appは使えます|Appは止まりません|作成は止めません)|ぬりえとイラストを止めます|画像を止めています|画像を作れません/u;
 
+const IMAGE_APP_COPY = [
+  "apps/client/app/generation-block/copy.ts: 今月は画像を作れません。",
+  "apps/client/app/generation-block/copy.ts: いまの額の設定では、画像を作れません。",
+  "apps/client/app/home-ai-status.ts: 今月は画像を止めています",
+  "apps/client/app/home-ai-status.ts: いまの額の設定では、画像を作れません",
+  "apps/client/app/usage/cost-lines-copy.ts: いまの額の設定では、画像を作れません。",
+];
+
 const readSources = () => Object.fromEntries(repositoryFiles(root, COPY_SOURCES).map((file) => [file, readFileSync(path.join(root, file), "utf8")]));
 
 function copyThatIgnoresSearchApps(openAppIds, sources) {
@@ -19,10 +27,10 @@ function copyThatIgnoresSearchApps(openAppIds, sources) {
   return Object.entries(sources).flatMap(([file, source]) => extractJapanese(source, file).filter((text) => IMAGE_ONLY_COPY.test(text)).map((text) => `${file}: ${text}`));
 }
 
-test("検索する文章のAppを開けたら、止めるのは画像だけという文を画面と API に残さない", () => {
+test("検索する文章のAppを開けたら、止めるのは画像だけという文を、画像のAppだけに出す文を除いて、画面と API に残さない", () => {
   const sources = readSources();
   assert.ok("apps/client/app/legal/documents.ts" in sources && "packages/contracts/src/cost-lines.ts" in sources, "文を集める場所が変わっている");
-  assert.deepEqual(copyThatIgnoresSearchApps(OPENABLE_APPS.map(({ id }) => id), sources), [], "絵本ソムリエも月の停止額で止まる。文を、検索する文章のAppを含む言い方に直す。画像のAppだけに出す文は、除く一覧をこの試験に作って足す（HIRANO-843）");
+  assert.deepEqual(copyThatIgnoresSearchApps(OPENABLE_APPS.map(({ id }) => id), sources).sort(), IMAGE_APP_COPY.toSorted(), "絵本ソムリエも月の停止額で止まる。文を、検索する文章のAppを含む言い方に直す。画像のAppが止まったときだけに出す文なら IMAGE_APP_COPY に足し、なくなった文は外す");
 });
 
 test("上の検査は、一覧に書かなくても、どのファイルの文でも、検索する文章のAppを開けた状態で落ちる", () => {

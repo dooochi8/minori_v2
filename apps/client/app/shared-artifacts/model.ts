@@ -1,4 +1,4 @@
-import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textHandOverText, textResultView, textSectionsToHandOver, type ActiveTextShare, type TextResultSection, type TextResultView, type TextShare } from "@minori/contracts";
+import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textHandOverText, textResultView, textSectionsToHandOver, textSectionText, type ActiveTextShare, type TextResultSection, type TextResultView, type TextShare } from "@minori/contracts";
 
 import {
   createOrganizationHttp,
@@ -163,22 +163,29 @@ export function sharedArtifactView(share: ActiveTextShare): TextResultView {
 }
 
 export function sharedArtifactTitle(view: TextResultView): string | null {
-  const first = view.kind === "sections" ? view.sections[0]?.value.trim() : undefined;
+  const section = view.kind === "sections" ? view.sections[0] : undefined;
+  const first = (section?.title ?? section?.value)?.trim();
   if (!first) return null;
   const characters = [...(first.split("\n", 1)[0] ?? "")];
   return characters.length > SHARED_ARTIFACT_TITLE_LENGTH ? `${characters.slice(0, SHARED_ARTIFACT_TITLE_LENGTH).join("")}…` : characters.join("");
 }
 
+export interface SharedArtifactFieldCopy {
+  readonly field: string;
+  readonly label: string;
+  readonly text: string;
+}
+
 export interface SharedArtifactCopies {
   readonly whole: { readonly text: string; readonly everyField: boolean };
-  readonly fields: readonly TextResultSection[];
+  readonly fields: readonly SharedArtifactFieldCopy[];
 }
 
 export function sharedArtifactCopies(featureId: string, sections: readonly TextResultSection[]): SharedArtifactCopies {
   const handedOver = textSectionsToHandOver(featureId, sections);
   return {
     whole: { text: textHandOverText(featureId, sections), everyField: handedOver.length === sections.length },
-    fields: sections.length > 1 ? sections : [],
+    fields: sections.length > 1 ? sections.map((section) => ({ field: section.field, label: section.label, text: textSectionText(section) })) : [],
   };
 }
 

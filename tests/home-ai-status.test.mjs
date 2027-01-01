@@ -32,7 +32,7 @@ const readinessOf = (status) => status.apps.map(({ app, readiness }) => [app.id,
 
 test("カードの札は状態ごとに利用者向けの言葉で出す", () => {
   assert.deepEqual(HOME_APP_READINESS_LABEL, {
-    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", suspended: "一時停止中", ai_key_unavailable: "AIの設定が必要", cost_stopped: "今月は停止中", stop_line_below_one_image: "画像は停止中", garden_required: "園の確認が必要", coming_soon: "準備中",
+    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", suspended: "一時停止中", ai_key_unavailable: "AIの設定が必要", cost_stopped: "今月は停止中", stop_line_below_one_image: "画像は停止中", search_cost_stopped: "利用額で停止中", garden_required: "園の確認が必要", coming_soon: "準備中",
   });
 });
 
@@ -42,12 +42,12 @@ test("全Appが入力画面を持ち、生成でき、園が選ばれている�
   assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
 });
 
-test("どのAppも生成できないときは、入力だけ開けるAppと準備中のAppを分けて伝える", () => {
+test("どのAppも生成できないときは、Appの名前を並べず、札の「入力のみ」と準備中のAppを分けて伝える", () => {
   const status = homeAiStatus(APPS, ready(), garden());
   assert.deepEqual(status.notice, {
     kind: "generation_pending",
     title: "AI Appの生成は準備中です",
-    body: "メール返信、ぬりえ、イラスト、指導要録、劇脚本メーカーは入力画面を開けますが、まだ結果を生成できません。準備中のAppは、まだ開けません。",
+    body: "「入力のみ」のAppは入力画面を開けますが、まだ結果を生成できません。準備中のAppは、まだ開けません。",
     links: [],
   });
   assert.deepEqual(readinessOf(status), [
@@ -124,8 +124,24 @@ test("止める額に達した園では、画像のAppに今月は停止中と�
   assert.deepEqual(readinessOf(statusFor("owner", "stop")).filter(([, readiness]) => readiness !== "generatable"), [["nurie", "cost_stopped"], ["illust", "cost_stopped"]]);
   const lowLine = statusFor("owner", "stop", true);
   assert.equal(lowLine.notice.title, "いまの額の設定では、画像を作れません");
-  assert.equal(lowLine.notice.body, "ぬりえ、イラストは、画像を止める額が1枚分の見積もりより低いため作れません。止める額は、利用状況の画面で変えられます。");
+  assert.equal(lowLine.notice.body, "ぬりえ、イラストは、止める額が1枚分の見積もりより低いため作れません。止める額は、利用状況の画面で変えられます。");
   assert.deepEqual(readinessOf(lowLine).filter(([, readiness]) => readiness !== "generatable"), [["nurie", "stop_line_below_one_image"], ["illust", "stop_line_below_one_image"]]);
+});
+
+test("止める額で絵本ソムリエも止まったら、止まった App ごとの理由を並べ、止める額の案内は最後に1回だけ出す", () => {
+  const apps = [...appsWithInput, { id: "ehon", name: "絵本ソムリエ", href: "/ai/ehon" }];
+  const statusFor = (stoppedFeatureIds, stopLineBelowOneImage = false) => homeAiStatus(apps, ready(...ALL_RUNNABLE, "ehon"), gardenWith({ role: "owner", aiCost: { reached: "stop", stoppedFeatureIds, stopLineBelowOneImage } }));
+  const remedy = "止める額は、利用状況の画面で変えられます。";
+  const search = "絵本ソムリエは、園の今月の利用額（見積もり）が止める額に達したか、次の1回で超えるため、いまは使えません。利用額は、来月1日（日本時間）に0円から数え直します。";
+  const onlySearch = statusFor(["ehon"]);
+  assert.deepEqual(onlySearch.notice, { kind: "garden_attention", title: "いまは絵本ソムリエを止めています", body: `${search}${remedy}`, links: COST_LINKS });
+  assert.deepEqual(readinessOf(onlySearch).filter(([, readiness]) => readiness !== "generatable"), [["ehon", "search_cost_stopped"]]);
+  const all = statusFor(["illust", "nurie", "ehon"]);
+  assert.equal(all.notice.title, "止める額で作れないAppがあります");
+  assert.equal(all.notice.body, `ぬりえ、イラストは、園の今月の利用額（見積もり）が止める額に達したか、次の1枚で超えるため、来月1日（日本時間）まで作れません。${search}${remedy}`);
+  const lowLine = statusFor(["illust", "nurie", "ehon"], true);
+  assert.equal(lowLine.notice.body, `ぬりえ、イラストは、止める額が1枚分の見積もりより低いため作れません。${search}${remedy}`);
+  assert.deepEqual(readinessOf(lowLine).slice(-1), [["ehon", "search_cost_stopped"]], "絵本ソムリエに、画像の額の案内を出さない");
 });
 
 test("この画面が知らない段階で止まった園でも、利用状況の画面を開ける園長と副管理者には、その入口を出す", () => {
@@ -190,7 +206,7 @@ test("知らせる額に達した園では、どのAppも生成できるまま�
   for (const role of ["owner", "admin"]) {
     const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), gardenWith({ role, aiCost: { reached: "warning", stoppedFeatureIds: [], stopLineBelowOneImage: false } }));
     assert.equal(status.notice.title, "今月の利用額が、知らせる額に達しました");
-    assert.match(status.notice.body, /知らせる額に達しました。止める額に達すると、ぬりえとイラストを止めます。/u);
+    assert.match(status.notice.body, /知らせる額に達しました。止める額に達すると、ぬりえ、イラスト、絵本ソムリエを止めます。/u);
     assert.deepEqual(status.notice.links, COST_LINKS);
     assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
   }

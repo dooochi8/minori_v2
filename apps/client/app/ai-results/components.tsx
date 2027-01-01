@@ -298,6 +298,7 @@ const RUN_FOLLOW_UPS: Readonly<Record<TextFeatureId, RunFollowUp>> = {
   hiyari: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("hiyari") },
   asobi: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("asobi") },
   geki: { label: EDIT_RESULT_LABEL, to: composeRunPath("geki") },
+  ehon: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("ehon") },
 };
 
 function runFollowUp(run: AiRunRecord): RunFollowUp | null {

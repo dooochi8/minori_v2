@@ -12,7 +12,10 @@ const RETRIEVED_AT = "2026-12-30T00:15:00.000Z";
 const source = (url, extra = {}) => ({ url, title: "絵本の紹介", retrieved_at: RETRIEVED_AT, cited_texts: [], ...extra });
 const reader = {
   parseOutput: (output) => (output === "" ? { kind: "empty" } : output.startsWith("[") ? { kind: "draft", draft: JSON.parse(output) } : { kind: "schema_invalid" }),
-  mapCitedUrls: (draft, storedUrl) => draft.map(storedUrl),
+  confirmCited: (draft, sourceOf) => {
+    const sources = draft.map(sourceOf);
+    return sources.includes(null) ? null : sources.map(({ url }) => url);
+  },
 };
 const read = (urls, sources) => readSearchedDraft({ output: JSON.stringify(urls), sources }, reader).kind;
 

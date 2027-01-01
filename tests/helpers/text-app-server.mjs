@@ -1,3 +1,5 @@
+import { SEARCHED_TEXT_FEATURE_IDS, encodeSearchedOutput } from "../../packages/contracts/dist/index.js";
+
 export const USER = "user-1";
 export const GARDEN = "garden-1";
 const EXPIRES = "2027-03-29T00:00:00.000Z";
@@ -8,6 +10,8 @@ export const json = (body, status = 200) => new Response(JSON.stringify(body), {
 export function organizations(ids = [GARDEN]) {
   return { userId: USER, organizations: ids.map((id) => ({ id, name: `${id}園`, slug: id, role: "owner", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } })) };
 }
+
+export const savedResult = (featureId, output) => SEARCHED_TEXT_FEATURE_IDS.includes(featureId) ? encodeSearchedOutput({ output, sources: [] }) : output;
 
 export function textAppServer(featureId, generated, { available = true } = {}) {
   const requests = [];
@@ -33,7 +37,7 @@ export function textAppServer(featureId, generated, { available = true } = {}) {
       return json({
         run_id: runId, parent_run_id: null, organization_id: GARDEN, user_id: USER, feature_id: featureId, status: "succeeded", settlement_status: "settled",
         outcome: { kind: "completed", code: null }, artifact_ids: [`artifact-${runId}`],
-        result: { reference: `artifact-${runId}`, kind: "text", content: JSON.stringify(generated) },
+        result: { reference: `artifact-${runId}`, kind: "text", content: savedResult(featureId, JSON.stringify(generated)) },
         ...server.runOverrides,
       });
     }

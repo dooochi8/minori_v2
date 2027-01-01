@@ -1,4 +1,8 @@
-import { textResultView, type TextResultSection } from "@minori/contracts";
+import { textResultView, type TextResultLink, type TextResultSection } from "@minori/contracts";
+
+export function TextResultAnchor({ link: { label, url } }: { readonly link: TextResultLink }) {
+  return <a className="text-result__link touch-target" href={url} target="_blank" rel="noreferrer">{label}（{new URL(url).hostname}）</a>;
+}
 
 export function TextResultSections({ sections }: { readonly sections: readonly TextResultSection[] }) {
   return (
@@ -7,6 +11,7 @@ export function TextResultSections({ sections }: { readonly sections: readonly T
         <div className="text-result__section" key={section.field}>
           <dt>{section.label}</dt>
           <dd>{section.value}</dd>
+          {section.link === undefined ? null : <dd><TextResultAnchor link={section.link} /></dd>}
         </div>
       ))}
     </dl>

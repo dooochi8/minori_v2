@@ -3,7 +3,7 @@ import { COMPOSE_FILLS } from "./compose-inputs.mjs";
 const BEFORE_COPY = "コピーする前の文字";
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
 
-export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton }, work) {
+export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton, findField = (editor, label) => editor.getByRole("textbox", { name: label, exact: true }) }, work) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = await seed({ verified: true, garden: "検証たんぽぽ園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
@@ -18,7 +18,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
   });
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
-  const draftField = (label) => editor.getByRole("textbox", { name: label, exact: true });
+  const draftField = (label) => findField(editor, label);
   const currentRunId = () => new URL(page.url()).searchParams.get("runId");
   const copiedAfter = async (press) => {
     await page.evaluate((text) => navigator.clipboard.writeText(text), BEFORE_COPY);
@@ -108,14 +108,19 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       return shared;
     },
 
-    async copiesFromShare({ button, copied = button, text, leavesOut = null }) {
+    async copiesFromShare({ button, copied = button, text, leavesOut = null, part = null }) {
       await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
       await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
       await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
-      const copiedShare = await copiedAfter(async () => {
-        await page.getByRole("button", { name: button, exact: true }).click();
-        await page.getByText(`${copied}しました。`, { exact: true }).waitFor();
+      const pressCopy = (pressed, announced) => copiedAfter(async () => {
+        await page.getByRole("button", { name: pressed, exact: true }).click();
+        await page.getByText(`${announced}しました。`, { exact: true }).waitFor();
       });
+      if (part !== null) {
+        const copiedPart = await pressCopy(part.button, part.button);
+        expect(copiedPart === part.text, `共有からの「${part.button}」は、下書きの同じ部分のコピーと同じ文になるはず: ${copiedPart}`);
+      }
+      const copiedShare = await pressCopy(button, copied);
       expect(copiedShare === text, `共有からの「${button}」は、${leavesOut === null ? "全部の項目が" : `${leavesOut}を入れずに`}下書きのコピーと同じ文になるはず: ${copiedShare}`);
       await step(`shared-artifact › ボタン「${button}」→ ${leavesOut === null ? "全部の項目を" : `${leavesOut}を入れずに`}コピー`, { screen: "shared-artifact" });
     },

@@ -9,7 +9,7 @@ import { imageGenerationSituation } from "../image-generation/model";
 
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
-import { gardenGenerationStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
+import { gardenImageStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { JellyLabel } from "../jelly-label";
@@ -44,7 +44,7 @@ export function IllustComposeForm({
   const [check, setCheck] = useState(createIllustCheckState);
   const generation = useImageGeneration({
     featureId: "illust", organizationId: gardenState.selectedGardenId, userId,
-    gardenStop: gardenGenerationStop(selectedGarden(gardenState), "illust"),
+    gardenStop: gardenImageStop(selectedGarden(gardenState), "illust"),
     onGardenStopped: onRecheckGardens,
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });

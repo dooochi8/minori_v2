@@ -95,6 +95,7 @@ const LARGEST_INPUTS = [
   ["denwa", contracts.parseDenwaInput, contracts.renderDenwaPrompt, (length) => { const detail = widest(contracts.DENWA_DETAIL_MAX_LENGTH); return contracts.DENWA_PARENT_STATES.map((parent_state) => ({ purpose: detail, facts: widest(length), parent_state, avoid: detail })); }, contracts.DENWA_TEXT_MAX_LENGTH],
   ["hiyari", contracts.parseHiyariInput, contracts.renderHiyariPrompt, (length) => { const detail = widest(contracts.HIYARI_DETAIL_MAX_LENGTH); return contracts.HIYARI_INJURIES.map((injury) => ({ occurred_at: detail, place: detail, situation: widest(length), injury, children: detail, response: detail })); }, contracts.HIYARI_TEXT_MAX_LENGTH],
   ["asobi", contracts.parseAsobiInput, contracts.renderAsobiPrompt, (length) => { const detail = widest(length); return [{ age: detail, place: detail, group_size: detail, tools: detail, aim: detail }]; }, contracts.ASOBI_DETAIL_MAX_LENGTH],
+  ["ehon", contracts.parseEhonInput, contracts.renderEhonPrompt, (length) => { const detail = widest(contracts.EHON_DETAIL_MAX_LENGTH); return [{ looking_for: widest(length), age: detail, scene: detail }]; }, contracts.EHON_LOOKING_FOR_MAX_LENGTH],
 ];
 
 test("T-COST-01 受付が通す最大の入力は、文章のどの機能も Claude へ送れる大きさに収まる", () => {

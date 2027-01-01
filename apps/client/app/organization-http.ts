@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "./api-mutation.js";
 import { restoreSession, type SessionState } from "./app-shell-model.js";
@@ -21,7 +21,7 @@ export const TEXT_CLIENT_ERROR_CODES = ["unauthorized", "consent_required", "for
 export class TextClientError extends Error {
   constructor(readonly code: (typeof TEXT_CLIENT_ERROR_CODES)[number], readonly mutationMayHaveCommitted = false) { super(code); }
 }
-export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required" | "ai_key_unavailable";
+export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required" | "ai_key_unavailable" | "search_cost_stopped";
 export class TextAcceptanceRejectedError extends Error {
   constructor(readonly reason: TextAcceptanceRejection) { super(reason); }
 }
@@ -30,6 +30,7 @@ const ACCEPTANCE_REJECTIONS: readonly Readonly<{ status: number; code: string; m
   { status: 403, code: AI_FEATURE_SUSPENDED_CODE, message: AI_FEATURE_SUSPENDED_MESSAGE, reason: "feature_suspended" },
   { status: 403, code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, reason: "external_ai_consent_required" },
   { status: 403, code: ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, reason: "ai_key_unavailable" },
+  { status: 429, code: ORGANIZATION_COST_STOPPED_CODE, message: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, reason: "search_cost_stopped" },
 ];
 
 export const isOrganizationIdentifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);

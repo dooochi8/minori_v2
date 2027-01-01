@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { selectGarden, type GardenFeatureStop, type GardenState } from "../garden-model.js";
-import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, type TextFeatureId } from "@minori/contracts";
+import { selectGarden, type GardenTextStop, type GardenState } from "../garden-model.js";
+import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, type TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
@@ -56,7 +56,9 @@ const SUSPENSION_COPY: Readonly<Record<TextSuspensionRejection["cause"], { reado
   feature_suspended: { reason: AI_FEATURE_SUSPENDED_MESSAGE, retry: "再開されてから、生成ボタンで再試行してください。" },
   external_ai_consent_required: { reason: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, retry: "画面を開き直して許可してから、生成ボタンで再試行してください。" },
   ai_key_unavailable: { reason: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, retry: "使えるようになってから、生成ボタンで再試行してください。" },
+  search_cost_stopped: { reason: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, retry: "使えるようになってから、生成ボタンで再試行してください。" },
 };
+const GARDEN_STOP_CAUSES: readonly TextAcceptanceRejection[] = ["ai_key_unavailable", "search_cost_stopped"];
 export function textSuspensionMessage(rejection: TextSuspensionRejection): string {
   const { reason, retry } = SUSPENSION_COPY[rejection.cause];
   return `${reason}入力と編集内容は保持しています。${rejection.retry === "explicit" ? retry : "送信情報を消去できないため、再送を止めています。"}`;
@@ -111,7 +113,7 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
 }
-type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly gardenStop: GardenFeatureStop | null; readonly onGardenStopped: () => void; readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
+type TextGenerationOptions<F extends TextFeatureId> = TextScope<F> & { readonly gardenStop: GardenTextStop | null; readonly onGardenStopped: () => void; readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void; readonly requestRejection?: TextRequestRejectionHandling };
 export function useTextGeneration<F extends TextFeatureId>(options: TextGenerationOptions<F>) {
   const [params, setParams] = usePageParams();
   const latestSetParams = useLatest(setParams);
@@ -225,7 +227,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
 
   useKeyedLayoutSubscription(String(options.gardenStop), () => {
     const { selection: selected, value } = latest.current;
-    if (options.gardenStop !== null || !("submission" in value) || value.submission?.kind !== "suspended_rejected" || value.submission.cause !== "ai_key_unavailable") return;
+    if (options.gardenStop !== null || !("submission" in value) || value.submission?.kind !== "suspended_rejected" || !GARDEN_STOP_CAUSES.includes(value.submission.cause)) return;
     const { submission: _resolved, ...rest } = value;
     apply(selected, rest);
   });
@@ -294,7 +296,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
         if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
         if (error instanceof TextAcceptanceRejectedError) {
           const { reason } = error;
-          if (reason === "ai_key_unavailable") gardenStopped.current();
+          if (GARDEN_STOP_CAUSES.includes(reason)) gardenStopped.current();
           return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
         }
         const reason = error instanceof TextClientError ? error.code : "unavailable";

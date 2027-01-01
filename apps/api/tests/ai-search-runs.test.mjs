@@ -22,7 +22,10 @@ const parseOutput = (output) => {
   try { draft = JSON.parse(output); } catch { return { kind: "schema_invalid" }; }
   return Array.isArray(draft?.books) ? { kind: "draft", draft } : { kind: "schema_invalid" };
 };
-const reader = { parseOutput, mapCitedUrls: ({ books }, storedUrl) => ({ books: books.map((book) => ({ ...book, url: storedUrl(book.url) })) }) };
+const reader = {
+  parseOutput,
+  confirmCited: ({ books }, sourceOf) => books.every(({ url }) => sourceOf(url) !== null) ? { books: books.map((book) => ({ ...book, url: sourceOf(book.url).url })) } : null,
+};
 const searchFeature = defineTextFeature({
   ...reader,
   parseInput: (body) => (SEARCH_MODES.includes(body?.search_mode) ? { kind: "accepted", value: body } : { kind: "rejected" }),
@@ -33,7 +36,7 @@ const searchFeature = defineTextFeature({
   },
   satisfiesConstraints: () => true,
   maxOutputTokens: 1024,
-  search: { mode: ({ search_mode: mode }) => mode, maxSearches: 3, mapCitedUrls: reader.mapCitedUrls },
+  search: { mode: ({ search_mode: mode }) => mode, maxSearches: 3, confirmCited: reader.confirmCited },
 });
 
 const search = { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "雨の日 絵本" } };

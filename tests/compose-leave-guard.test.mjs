@@ -8,7 +8,7 @@ register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { ComposeLeaveDialog } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
 const { imageLeaveDialogCopy } = await import("../apps/client/dist/types/app/image-generation/copy.js");
-const { gekiLeaveDialogCopy } = await import("../apps/client/dist/types/app/geki-compose/leave-copy.js");
+const { gekiLeaveDialogCopy } = await import("../apps/client/dist/types/app/geki-compose/copy.js");
 const { textLeaveDialogCopy } = await import("../apps/client/dist/types/app/text-generation/compose-definition.js");
 const { seisakuCompose } = await import("../apps/client/dist/types/app/seisaku-compose/definition.js");
 const { kotobaCompose } = await import("../apps/client/dist/types/app/kotoba-compose/definition.js");
@@ -16,6 +16,7 @@ const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-c
 const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
 const { hiyariCompose } = await import("../apps/client/dist/types/app/hiyari-compose/definition.js");
 const { asobiCompose } = await import("../apps/client/dist/types/app/asobi-compose/definition.js");
+const { ehonCompose } = await import("../apps/client/dist/types/app/ehon-compose/definition.js");
 const { yourokuLeaveDialogCopy } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
 const { mailLeaveDialogCopy } = await import("../apps/client/dist/types/app/mail-compose/navigation-guard.js");
 
@@ -99,6 +100,15 @@ const dialogs = [
     lead: EDITOR_LEAD,
     discarded: "入力した遊びの条件と未保存の編集",
     after: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
+    lockedNotice: "保存・復元などの操作が終わってから移動できます。",
+  },
+  {
+    name: "絵本ソムリエ",
+    copy: ehonCompose.leaveDialog,
+    prefix: "ehon",
+    lead: "この画面から移動すると",
+    discarded: "入力した絵本の条件と下書きの未保存の編集",
+    after: "生成後の下書きは、保存済みと表示された内容まで残り、実行結果から開き直せます。必要な変更が保存されたことを確認してください。",
     lockedNotice: "保存・復元などの操作が終わってから移動できます。",
   },
   {

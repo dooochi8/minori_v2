@@ -9,8 +9,9 @@ export const SHOWN_KINDS = 6;
 
 export function settleMotion(page) {
   return page.evaluate(async ({ rounds, shownKinds }) => {
+    const drawn = (animation) => animation.effect?.target?.checkVisibility() !== false;
     const running = () => document.getAnimations()
-      .filter((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+      .filter((animation) => animation.playState === "running" && drawn(animation) && Number.isFinite(animation.effect?.getComputedTiming().endTime));
     const label = (animation) => {
       const target = animation.effect?.target;
       const name = animation.transitionProperty ?? animation.animationName ?? animation.id ?? "";

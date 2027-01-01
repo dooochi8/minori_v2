@@ -43,7 +43,7 @@ export interface ChangedCostLines extends CostLines {
 }
 
 export const ORGANIZATION_COST_STOPPED_CODE = "ORGANIZATION_COST_STOPPED";
-export const ORGANIZATION_COST_STOPPED_MESSAGE = "この園の今月の利用額が、画像を止める額に達したか、次の1枚で超えます。文章のAppは使えます。";
+export const ORGANIZATION_COST_STOPPED_MESSAGE = "この園の今月の利用額が、止める額に達したか、次の1枚で超えます。検索しない文章のAppは使えます。";
 export const ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE = "この園の今月の利用額が、止める額に達したか、次の1回で超えます。検索しない文章のAppは使えます。";
 
 export function organizationCostStoppedMessage(featureId: Core6FeatureId): string {

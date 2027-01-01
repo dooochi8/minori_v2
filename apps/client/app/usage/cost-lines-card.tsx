@@ -16,7 +16,7 @@ type Step =
 type Editing = Extract<Step, { kind: "editing" }>;
 
 const UNTOUCHED: Step = { kind: "idle", outcome: "untouched" };
-const STOPPED_NAMES = OPENABLE_APPS.filter(({ id }) => isCostStoppedFeatureId(id)).map(({ name }) => name).join("と");
+const STOPPED_NAMES = OPENABLE_APPS.filter(({ id }) => isCostStoppedFeatureId(id)).map(({ name }) => name).join("、");
 
 function refused(step: Editing, reason: CostLinesFailure, field: CostLinesField | null): Editing {
   return { ...step, sending: false, failure: { message: COST_LINES_FAILURE_MESSAGES[reason], field } };

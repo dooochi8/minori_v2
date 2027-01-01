@@ -57,7 +57,7 @@ export default function Settings() {
           <section className="settings-card" aria-labelledby="usage-settings-title">
             <div>
               <h2 id="usage-settings-title">園の利用状況</h2>
-              <p>今月の利用額・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの画面で、画像を止める額は{ROLE_LABELS.owner}が変えられます。</p>
+              <p>今月の利用額・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの画面で、止める額は{ROLE_LABELS.owner}が変えられます。</p>
               <ScreenLink className="secondary-button settings-card__link" to="/usage" transition="forward">利用状況を確認する</ScreenLink>
             </div>
           </section>

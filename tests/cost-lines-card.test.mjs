@@ -74,15 +74,15 @@ test("利用状況は、今月の利用額を処理中の分も足した見積�
     assert.match(view.text(), /知らせる額1,000 円/u);
     assert.match(view.text(), /止める額3,000 円/u);
     assert.match(view.text(), /AI事業者の請求書の金額とは違うことがあります。/u);
-    assert.match(view.text(), /ぬりえとイラストは翌月1日（日本時間）まで作れません。文章のAppは止まりません/u);
+    assert.match(view.text(), /ぬりえ、イラスト、絵本ソムリエは翌月1日（日本時間）まで作れません。検索しない文章のAppは止まりません/u);
   } finally {
     view.unmount();
   }
 });
 
 for (const [label, lines, shown] of [
-  ["知らせる額に達した", { reached: "warning" }, "知らせる額に達しました。"], ["止める額に達した", { reached: "stop" }, "画像を止めています。"],
-  ["止める額がちょうど1枚分の", { warning_jpy: 1, stop_jpy: 48, reached: "stop" }, "画像を止めています。"], ["止める額が1枚分より低い", { warning_jpy: 1, stop_jpy: 47, reached: "stop" }, "いまの額の設定では、画像を作れません。"],
+  ["知らせる額に達した", { reached: "warning" }, "知らせる額に達しました。"], ["止める額に達した", { reached: "stop" }, "止める額で作れないAppがあります。"],
+  ["止める額がちょうど1枚分の", { warning_jpy: 1, stop_jpy: 48, reached: "stop" }, "止める額で作れないAppがあります。"], ["止める額が1枚分より低い", { warning_jpy: 1, stop_jpy: 47, reached: "stop" }, "いまの額の設定では、画像を作れません。"],
 ]) {
   test(`${label}園の利用状況では「${shown}」と伝える`, async () => {
     const view = await openUsage({ lines: { ...DEFAULT_LINES, ...lines } });

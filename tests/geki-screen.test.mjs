@@ -5,7 +5,10 @@ import { decodeTextDraft, GEKI_FIXTURES, GEKI_SCENES_MAX, GEKI_TEXT_MAX_LENGTH, 
 
 const phases = await import("../apps/client/dist/types/app/geki-compose/phases.js");
 const { createTextInputCheck } = await import("../apps/client/dist/types/app/text-generation/input-check.js");
-const model = await import("../apps/client/dist/types/app/geki-compose/model.js");
+const { gekiCompose } = await import("../apps/client/dist/types/app/geki-compose/compose.js");
+const { reduceStructuredCheck, structuredRunView } = await import("../apps/client/dist/types/app/text-generation/structured-definition.js");
+const gekiRunView = (state) => structuredRunView(gekiCompose, state);
+const reduceGekiCheck = (state, action) => reduceStructuredCheck(gekiCompose, state, action);
 const script = await import("../apps/client/dist/types/app/geki-compose/script.js");
 const navigation = await import("../apps/client/dist/types/app/text-generation/navigation.js");
 const { createTextClient, TextClientError } = await import("../apps/client/dist/types/app/text-generation/client.js");
@@ -30,42 +33,42 @@ test("入力の確認：必須項目と人数の範囲を項目ごとに案内�
     [{ notes: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "notes", "補足は4096文字以内で入力してください。"],
   ];
   for (const [change, field, message] of cases) {
-    const state = phases.reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, ...change } });
+    const state = reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, ...change } });
     assert.deepEqual(state, { phase: "input", error: { field, message } }, message);
   }
-  let state = phases.reduceGekiCheck(createTextInputCheck(), { type: "confirm" });
+  let state = reduceGekiCheck(createTextInputCheck(), { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
-  state = phases.reduceGekiCheck(state, { type: "continue", draft: { ...ready, children_count: " 40 " } });
+  state = reduceGekiCheck(state, { type: "continue", draft: { ...ready, children_count: " 40 " } });
   assert.equal(state.phase, "privacy");
-  state = phases.reduceGekiCheck(state, { type: "confirm" });
+  state = reduceGekiCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "confirmed", error: null });
-  assert.deepEqual(phases.reduceGekiCheck(state, { type: "edit", field: "grade" }), { phase: "input", error: null });
-  assert.equal(phases.reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, children_count: "１２" } }).phase, "privacy");
+  assert.deepEqual(reduceGekiCheck(state, { type: "edit", field: "grade" }), { phase: "input", error: null });
+  assert.equal(reduceGekiCheck(createTextInputCheck(), { type: "continue", draft: { ...ready, children_count: "１２" } }).phase, "privacy");
   assert.deepEqual(["6", " ６ ", "40", "0", "41", "3.5", "", "-1", "1e1"].map(parseGekiHeadcount), [6, 6, 40, null, null, null, null, null, null]);
   const checked = phases.checkGekiInput({ ...ready, cast_request: "  ", notes: " 最後に歌う " });
   assert.deepEqual(checked, { kind: "accepted", value: { grade: "年少（3歳児）", theme: "みんなで大きなかぶを抜く", childrenCount: 6, scriptLength: "5分程度", castRequest: null, notes: "最後に歌う" } });
 });
 
 test("生成結果：構造化した台本だけを下書きにし、空・拒否・失敗・取消・受付不明・別機能を区別する", () => {
-  const view = model.gekiRunView({ kind: "ready", run: run() });
+  const view = gekiRunView({ kind: "ready", run: run() });
   assert.equal(view.kind, "draft");
   assert.deepEqual(view.draft, fixture.draft);
   for (const kind of ["empty", "refused", "failed", "cancelled"]) {
-    assert.equal(model.gekiRunView({ kind: "ready", run: run({ status: "failed", outcome: { kind, code: kind === "cancelled" ? null : "test" }, result: null }) }).kind, kind);
+    assert.equal(gekiRunView({ kind: "ready", run: run({ status: "failed", outcome: { kind, code: kind === "cancelled" ? null : "test" }, result: null }) }).kind, kind);
   }
-  assert.equal(model.gekiRunView({ kind: "idle" }).kind, "idle");
-  assert.equal(model.gekiRunView({ kind: "acceptance_unknown" }).kind, "unknown");
-  assert.equal(model.gekiRunView({ kind: "ready", run: run({ status: "running", outcome: null, result: null, settlementStatus: "reconciliation_pending" }) }).kind, "unknown");
-  assert.equal(model.gekiRunView({ kind: "ready", run: run({ status: "queued", outcome: null, result: null }) }).kind, "pending");
-  assert.equal(model.gekiRunView({ kind: "ready", run: run({ settlementStatus: "reconciliation_pending" }) }).settlementPending, true);
-  assert.equal(model.gekiRunView({ kind: "ready", run: run({ featureId: "seisaku" }) }).kind, "error");
+  assert.equal(gekiRunView({ kind: "idle" }).kind, "idle");
+  assert.equal(gekiRunView({ kind: "acceptance_unknown" }).kind, "unknown");
+  assert.equal(gekiRunView({ kind: "ready", run: run({ status: "running", outcome: null, result: null, settlementStatus: "reconciliation_pending" }) }).kind, "unknown");
+  assert.equal(gekiRunView({ kind: "ready", run: run({ status: "queued", outcome: null, result: null }) }).kind, "pending");
+  assert.equal(gekiRunView({ kind: "ready", run: run({ settlementStatus: "reconciliation_pending" }) }).settlementPending, true);
+  assert.equal(gekiRunView({ kind: "ready", run: run({ featureId: "seisaku" }) }).kind, "error");
   for (const content of ["自由な本文", JSON.stringify({ ...fixture.draft, cast: [] })]) {
-    assert.equal(model.gekiRunView({ kind: "ready", run: run({ result: { reference: "artifact-1", content } }) }).kind, "error");
+    assert.equal(gekiRunView({ kind: "ready", run: run({ result: { reference: "artifact-1", content } }) }).kind, "error");
   }
   for (const reason of ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"]) {
-    assert.equal(model.gekiRunView({ kind: "error", reason }).kind, "access_denied", reason);
+    assert.equal(gekiRunView({ kind: "error", reason }).kind, "access_denied", reason);
   }
-  assert.equal(model.gekiRunView({ kind: "error", reason: "unavailable" }).kind, "error");
+  assert.equal(gekiRunView({ kind: "error", reason: "unavailable" }).kind, "error");
 });
 
 test("編集：項目・配役・場面・セリフを足し引きし、最後の1行は消さず、行の識別子を保ち、元の下書きを変えない", () => {
@@ -134,11 +137,6 @@ test("保存する本文：編集した台本を契約どおりの下書きに�
   while (many.script.scenes.length < GEKI_SCENES_MAX) many = addFilledScene(many);
   assert.notEqual(script.gekiDraftText(many.script), null);
   assert.equal(script.gekiDraftText(addFilledScene(many).script), null);
-  const empty = phases.createGekiInputDraft();
-  assert.equal(model.gekiHasUnsavedWork(empty, false, false), false);
-  assert.equal(model.gekiHasUnsavedWork(empty, true, false), true);
-  assert.equal(model.gekiHasUnsavedWork(empty, false, true), true);
-  assert.equal(model.gekiHasUnsavedWork({ ...empty, notes: " " }, false, false), true);
 });
 
 test("配役の注意：契約の検査（人数の合計・重複・配役にない話し手・出番のない役）と、人数の書式・空の役名を知らせる", () => {

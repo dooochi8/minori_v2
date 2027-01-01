@@ -168,6 +168,10 @@
   .feature-carousel__name { padding-inline: 0; }
 }
 
+@media (min-width: 801px) and (max-width: 900px) {
+  .feature-carousel__track { gap: 0.25rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .feature-carousel {
     --collapse: 1;

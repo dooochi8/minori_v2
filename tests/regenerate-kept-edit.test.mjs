@@ -5,13 +5,14 @@ import { draftField, keptEdit } from "./helpers/draft-editor-screen.mjs";
 import { MinEvent } from "./helpers/min-dom.mjs";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
-const { APPS, GEKI, YOUROKU, act, button, byId, contracts, editor, editorSaved, messages, open, passInputCheck, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, EHON, GEKI, YOUROKU, act, button, byId, contracts, editor, editorSaved, messages, open, passInputCheck, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { default: Mail } = await import("../apps/client/dist/types/app/routes/mail.js");
 
 const YOUROKU_FORM = { ...YOUROKU, inputs: { "youroku-grade": "年長", "youroku-episode": "積み木で長い道を作った。" }, regenerate: "指導要録を再生成", pressed: true, manual: { name: "cautions", label: "注意点" } };
 const INHERITING = [...Object.values(APPS), YOUROKU_FORM];
 const SAVING_FIRST = [
   { ...GEKI, regenerate: "劇脚本を再生成", manual: { label: "題名" } },
+  { ...EHON, manual: { label: "書名" } },
   {
     Screen: Mail, featureId: "mail", generated: contracts.MAIL_REPLY_FIXTURES[0].draft,
     inputs: { "mail-original-email": "園庭開放は中止です。", "mail-reply-points": "了解した。" }, regenerate: "返信文面を再生成", manual: { label: "本文" },
