@@ -201,7 +201,9 @@ export default function Login() {
         case "maintenance":
           setAuthState({ kind: "maintenance", landing });
           return;
-        default:
+        case "restoring":
+        case "cleanup_failed":
+        case "error":
           setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       }
     } catch (error) {

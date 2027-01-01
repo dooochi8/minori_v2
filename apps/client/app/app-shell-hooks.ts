@@ -27,8 +27,23 @@ import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { webStorage } from "./platform/web-storage.js";
 import { apiFetch } from "./platform/api-fetch.js";
 
-const SIGNED_IN_ANSWERS: ReadonlySet<SessionState["kind"]> = new Set(["authenticated", "consent_required", "deletion_pending"]);
-const RECHECK_REFUSED_SCREENS: ReadonlySet<SessionState["kind"]> = new Set([...SIGNED_IN_ANSWERS, "restoring", "signed_out"]);
+const ANSWERS_SIGNED_IN = {
+  authenticated: true,
+  consent_required: true,
+  deletion_pending: true,
+  restoring: false,
+  signed_out: false,
+  maintenance: false,
+  update_required: false,
+  cleanup_failed: false,
+  error: false,
+} as const satisfies Record<SessionState["kind"], boolean>;
+
+const REFUSES_RECHECK = {
+  ...ANSWERS_SIGNED_IN,
+  restoring: true,
+  signed_out: true,
+} as const satisfies Record<SessionState["kind"], boolean>;
 
 function sessionAtMount() {
   const recalled = sharedSessionMemory.recall();
@@ -120,7 +135,7 @@ export function useSession() {
       if (presentCleanup(captured) || !ticketSucceeded(captured)) return;
       const nextState = await restoreSession(apiFetch, controller.signal);
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
-      if (SIGNED_IN_ANSWERS.has(nextState.kind)) departureMessageRef.current = null;
+      if (ANSWERS_SIGNED_IN[nextState.kind]) departureMessageRef.current = null;
       if (nextState.kind === "authenticated") {
         const activation = await activateUser(nextState.session.user.id, captured.ticket);
         if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
@@ -152,7 +167,7 @@ export function useSession() {
   }, [activateUser, applySignedOut, presentCleanup, setState]);
 
   const refresh = useCallback(() => {
-    if (departureMessageRef.current !== null && RECHECK_REFUSED_SCREENS.has(shownKindRef.current)) {
+    if (departureMessageRef.current !== null && REFUSES_RECHECK[shownKindRef.current]) {
       if (shownKindRef.current === "authenticated") setState({ kind: "restoring" });
       return;
     }

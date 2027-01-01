@@ -264,3 +264,14 @@ test("ログイン済みで /login を開いて同意したときは、移らず
     view.unmount();
   }
 });
+
+test("ログイン状態を確かめられないときは、ログインフォームに理由を出す", async () => {
+  const view = await renderLogin(serverWith({ sessions: [json(500, {})] }));
+  try {
+    const message = "ログイン状態を確認できませんでした。再度お試しください。";
+    assert.ok(await settle(() => text(view.container, "p", message).length === 1), view.container.textContent.slice(0, 300));
+    assert.equal(text(view.container, "p", message)[0].getAttribute("role"), "alert");
+  } finally {
+    view.unmount();
+  }
+});

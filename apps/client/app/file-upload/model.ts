@@ -3,7 +3,7 @@ import { MAX_PNG_BYTES } from "@minori/contracts";
 import { isApiIdentifier } from "../api-identifier.js";
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
-import { fetchGardens } from "../garden-model.js";
+import { fetchGardens, GARDEN_ACCESS_REJECTIONS } from "../garden-model.js";
 import { apiFetch } from "../platform/api-fetch.js";
 import { abortIfRequested } from "../platform/abort.js";
 
@@ -86,9 +86,8 @@ export function createPngUpload(options: {
     abortIfRequested(signal);
     const result = await fetchGardens(request, signal, userId);
     abortIfRequested(signal);
-    if (result.kind === "unauthorized" || result.kind === "identity_mismatch") return "unauthorized";
-    if (result.kind !== "ready") return "unavailable";
-    return result.gardens.some((garden) => garden.id === organizationId) ? null : "forbidden";
+    const belongs = result.kind === "ready" && result.gardens.some((garden) => garden.id === organizationId);
+    return belongs ? null : GARDEN_ACCESS_REJECTIONS[result.kind];
   }
 
   return {

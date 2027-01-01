@@ -263,23 +263,35 @@ export function chooseGardenId(
   return gardens[0]?.id ?? null;
 }
 
+export const GARDEN_ACCESS_REJECTIONS = {
+  ready: "forbidden",
+  unconnected: "unavailable",
+  failed: "unavailable",
+  identity_unavailable: "unavailable",
+  unauthorized: "unauthorized",
+  identity_mismatch: "unauthorized",
+} as const satisfies Record<GardenFetchResult["kind"], "forbidden" | "unavailable" | "unauthorized">;
+
 export function toGardenState(
   result: GardenFetchResult,
   previousId?: string,
 ): GardenState {
-  if (result.kind === "ready") {
-    const selectedGardenId = chooseGardenId(result.gardens, previousId);
-    return selectedGardenId === null
-      ? { kind: "empty" }
-      : { kind: "ready", gardens: result.gardens, selectedGardenId };
+  switch (result.kind) {
+    case "ready": {
+      const selectedGardenId = chooseGardenId(result.gardens, previousId);
+      return selectedGardenId === null
+        ? { kind: "empty" }
+        : { kind: "ready", gardens: result.gardens, selectedGardenId };
+    }
+    case "unconnected":
+    case "failed":
+      return result;
+    case "unauthorized":
+      return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
+    case "identity_unavailable":
+    case "identity_mismatch":
+      return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
   }
-  if (result.kind === "unconnected") return { kind: "unconnected" };
-  if (result.kind === "failed") return result;
-  if (result.kind === "unauthorized") return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
-  if (result.kind === "identity_unavailable" || result.kind === "identity_mismatch") {
-    return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
-  }
-  return { kind: "loading" };
 }
 
 export function selectGarden(

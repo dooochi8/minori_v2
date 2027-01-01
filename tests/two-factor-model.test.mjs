@@ -124,7 +124,7 @@ test("ログインのコード確認は種類ごとの経路へ送り、期限�
 
 test("コードの誤りだけを入力欄の揺れの対象にし、試行ごとに揺れの印を交互に替え、ほかの失敗は文言だけ出す", () => {
   const rejected = ["code_rejected", "recovery_rejected", "invalid_code"];
-  assert.deepEqual([...REJECTED_CODE_FAILURES].sort(), [...rejected].sort());
+  assert.deepEqual(Object.keys(REJECTED_CODE_FAILURES).filter((failure) => REJECTED_CODE_FAILURES[failure]).sort(), [...rejected].sort());
   for (const failure of rejected) {
     assert.deepEqual(codeError(failure, 1), { message: TWO_FACTOR_FAILURE_MESSAGES[failure], shake: "odd" });
     assert.deepEqual(codeError(failure, 2), { message: TWO_FACTOR_FAILURE_MESSAGES[failure], shake: "even" });

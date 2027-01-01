@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import {
   createGardenAttemptGuard,
   fetchGardens,
+  GARDEN_ACCESS_REJECTIONS,
   selectGarden,
   toGardenState,
   type GardenRecheck,
@@ -79,7 +80,7 @@ export function useGardens(options: UseGardensOptions = {}) {
         if (!guard.isCurrent(attempt) || controller.signal.aborted ||
           scopeRef.current.enabled === false || scopeRef.current.identityKey !== identity ||
           gardenSelection.generation() !== epoch) return "kept";
-        if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
+        if (GARDEN_ACCESS_REJECTIONS[result.kind] === "unauthorized") {
           if (identity) gardenSelection.clear(identity);
           selectionRef.current = null;
           publish(toGardenState(result));

@@ -9,7 +9,7 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { loadUsageWithMemberNames, type UsageLoadResult } from "../usage/model";
-import { UsageRecord, UsageUnavailable, type UsageRefresh } from "../usage/record";
+import { UsageRecord, UsageUnavailable, type UsageRefresh, type UsageUnavailableReason } from "../usage/record";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 import { BackLink } from "../back-link";
 
@@ -24,6 +24,25 @@ type UsagePanelState =
   | Exclude<UsageLoadResult, { kind: "ready" }>
   | (Extract<UsageLoadResult, { kind: "ready" }> & { readonly refresh: UsageRefresh })
   | Readonly<{ kind: "loading" }>;
+
+const RECHECKS_SESSION = {
+  ready: false,
+  unauthorized: true,
+  consent_required: true,
+  identity_mismatch: true,
+  forbidden: false,
+  unavailable: false,
+  invalid: false,
+} as const satisfies Record<UsageLoadResult["kind"], boolean>;
+
+const UNAVAILABLE_REASONS = {
+  forbidden: "forbidden",
+  consent_required: "consent_required",
+  unauthorized: "unavailable",
+  identity_mismatch: "unavailable",
+  unavailable: "unavailable",
+  invalid: "unavailable",
+} as const satisfies Record<Exclude<UsageLoadResult["kind"], "ready">, UsageUnavailableReason>;
 
 function afterLoad(shown: UsagePanelState, result: UsageLoadResult): UsagePanelState {
   if (result.kind === "ready") return { ...result, refresh: "idle" };
@@ -42,7 +61,7 @@ function UsagePanel({ organizationId, userId, canChangeCostLines, onSessionReche
   useKeyedSubscription(JSON.stringify([organizationId, userId, attempt]), (signal) => {
     void loadUsageWithMemberNames(organizationId, userId, signal).then((result) => {
       if (signal.aborted) return;
-      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "identity_mismatch") unauthorized.current();
+      if (RECHECKS_SESSION[result.kind]) unauthorized.current();
       setState((shown) => afterLoad(shown, result));
     }).catch(() => {
       if (!signal.aborted) setState((shown) => afterLoad(shown, { kind: "unavailable" }));
@@ -54,10 +73,7 @@ function UsagePanel({ organizationId, userId, canChangeCostLines, onSessionReche
     setAttempt((value) => value + 1);
   };
   if (state.kind === "loading") return <p role="status" className="usage-message">利用状況を読み込んでいます…</p>;
-  if (state.kind !== "ready") {
-    const reason = state.kind === "forbidden" || state.kind === "consent_required" ? state.kind : "unavailable";
-    return <UsageUnavailable reason={reason} onRetry={refresh} />;
-  }
+  if (state.kind !== "ready") return <UsageUnavailable reason={UNAVAILABLE_REASONS[state.kind]} onRetry={refresh} />;
   return <UsageRecord usage={state.usage} userId={userId} memberNames={state.memberNames} canChangeCostLines={canChangeCostLines}
     refresh={state.refresh} onRefresh={refresh} onSessionRecheck={onSessionRecheck} />;
 }
