@@ -79,7 +79,7 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
   const draftSaved = editor.getByText("下書きを保存しました。", { exact: true });
   const openConfirmed = async (app) => {
     await page.goto(`/ai/${app.screen}`);
-    await page.getByRole("heading", { name: app.heading, exact: true }).waitFor();
+    await page.getByRole("heading", { level: 2, name: app.heading, exact: true }).waitFor();
     await app.fill(page);
   };
   const confirmAndGenerate = async (app) => {
