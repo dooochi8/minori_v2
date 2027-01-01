@@ -44,6 +44,11 @@ export function cardGrid(count: number, space: CardGridSpace): { readonly rows: 
   return { rows, columns: Math.ceil(count / rows) };
 }
 
+export function mounted<Part extends HTMLElement>(part: Part | null): Part {
+  if (part === null) throw new Error("FEATURE_CAROUSEL_PART_NOT_MOUNTED");
+  return part;
+}
+
 function arrangeCards(origin: HTMLElement, track: HTMLElement, section: HTMLElement) {
   const style = getComputedStyle(track);
   const { rows, columns } = cardGrid(track.childElementCount, {
@@ -84,9 +89,9 @@ function useCollapseOnScroll(scrollY: MotionValue<number>) {
     carousel.current = element;
     if (element === null) return undefined;
     const remeasure = () => {
-      if (origin.current === null || track.current === null || element.parentElement === null) return;
-      arrangeCards(origin.current, track.current, element.parentElement);
-      geometry.current = measureGeometry(origin.current, element);
+      const start = mounted(origin.current);
+      arrangeCards(start, mounted(track.current), mounted(element.parentElement));
+      geometry.current = measureGeometry(start, element);
       paint(element, window.scrollY, geometry.current);
     };
     remeasure();

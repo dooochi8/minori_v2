@@ -8,7 +8,7 @@ register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = await import("../apps/client/node_modules/react/index.js");
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
-const { cardGrid, collapseProgress, FeatureCarousel } = await import("../apps/client/dist/types/app/ai-results/feature-carousel.js");
+const { cardGrid, collapseProgress, FeatureCarousel, mounted } = await import("../apps/client/dist/types/app/ai-results/feature-carousel.js");
 
 const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([a-z-]+)(?:="([^"]*)")?/gu)].slice(1).map(([, name, value]) => [name, value ?? ""]));
 
@@ -55,6 +55,12 @@ test("カードの並びは、App がいくつでも幅に収まり、入る限�
   assert.deepEqual(cardGrid(16, { width: 702, gap, cardMinWidth }), { rows: 2, columns: 8 });
   assert.deepEqual(cardGrid(16, { width: 1069, gap, cardMinWidth }), { rows: 1, columns: 16 });
   assert.deepEqual(cardGrid(3, { width: 20, gap, cardMinWidth }), { rows: 3, columns: 1 });
+});
+
+test("測る要素が画面にないときは、並べないまま黙って進まず失敗にする", () => {
+  const part = {};
+  assert.equal(mounted(part), part);
+  assert.throws(() => mounted(null), /FEATURE_CAROUSEL_PART_NOT_MOUNTED/u);
 });
 
 test("AI App の絞り込みは、すべてと開ける AI App を1つの組の radio で並べ、選んだものだけに印を付ける", () => {
