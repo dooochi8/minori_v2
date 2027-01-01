@@ -469,8 +469,9 @@
 }
 
 .compose-history-link {
-  display: inline-block;
-  margin: 1rem 0 0;
+  display: block;
+  width: fit-content;
+  margin: 1rem auto 0;
   color: var(--color-accent-ink);
   font-size: 0.875rem;
   font-weight: 750;

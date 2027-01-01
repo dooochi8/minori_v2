@@ -66,7 +66,7 @@ test("生成中は進み具合の直後に、読み上げない正方形の仮�
 });
 
 test("生成中でなければ仮の枠を出さない", async () => {
-  for (const state of [{ kind: "idle" }, { kind: "loading", runId: "run-1", justAccepted: false }, { kind: "failed", message: "失敗" }, { kind: "unknown", runId: null }]) {
+  for (const state of [{ kind: "idle" }, { kind: "loading", runId: "run-1", justAccepted: false }, { kind: "failed", refusal: { kind: "rejected", message: "失敗" } }, { kind: "unknown", runId: null }]) {
     const { kinds } = await render("illust", state, false);
     assert.equal(kinds.includes("image-generation-frame") || kinds.includes("generation-progress"), false, JSON.stringify({ state, kinds }));
   }

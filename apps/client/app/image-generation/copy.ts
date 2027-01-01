@@ -2,7 +2,7 @@ import { AI_FEATURE_SUSPENDED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, 
 
 import type { ComposeLeaveDialogCopy } from "../compose-leave";
 import { TERMS_CONSENT_REQUIRED_RELOAD_COPY, TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
-import type { ImageAvailability, ImageFeatureId, ImageGardenStop, ImageGenerationSituation } from "./model";
+import type { ImageAvailability, ImageFeatureId, ImageGardenStop, ImageGenerationSituation, ImageRefusal, RefusedGardenStop, UnreadableRunReason } from "./model";
 
 export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading" | ImageGardenStop>;
 
@@ -39,6 +39,36 @@ export const imageResultCopy = {
   nurie: { submittingTitle: "ぬりえの生成を受け付けています", savedHeading: "保存したぬりえ" },
   illust: { submittingTitle: "イラストの生成を受け付けています", savedHeading: "保存したイラスト" },
 } as const satisfies Record<ImageFeatureId, ImageResultCopy>;
+
+const MISSING_RUN = "見つからない実行です。読み直しても変わりません。";
+const OTHER_GARDEN_RUN = "このURLの実行は、いまの園では開けません。読み直しても変わりません。";
+const otherFeatureRun = (name: string) => `${name}の実行ではありません。読み直しても変わりません。元の結果はAI結果の履歴で探せます。`;
+const START_NEW_GENERATION = "新しく生成するときは、入力内容を確認してから、生成ボタンを押してください。";
+
+const unreadableRunCopy = {
+  nurie: { missing: MISSING_RUN, other_garden: OTHER_GARDEN_RUN, other_feature: otherFeatureRun("ぬりえ") },
+  illust: { missing: MISSING_RUN, other_garden: OTHER_GARDEN_RUN, other_feature: otherFeatureRun("イラスト") },
+} as const satisfies Record<ImageFeatureId, Record<UnreadableRunReason, string>>;
+
+export function unreadableRunMessage(featureId: ImageFeatureId, reason: UnreadableRunReason, availability: ImageAvailability): string {
+  const why = unreadableRunCopy[featureId][reason];
+  return availability === "available" ? `${why}${START_NEW_GENERATION}` : why;
+}
+
+const GARDEN_STOP_MESSAGES = {
+  ai_key_unavailable: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
+  cost_stopped: ORGANIZATION_COST_STOPPED_MESSAGE,
+} as const satisfies Record<RefusedGardenStop, string>;
+
+export function imageRefusalMessage(refusal: ImageRefusal): string {
+  switch (refusal.kind) {
+    case "rejected": return refusal.message;
+    case "conflict": return "実行の受付を確認できませんでした。AI結果の履歴を確認してください。";
+    case "consent_required": return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
+    case "garden_stopped": return GARDEN_STOP_MESSAGES[refusal.stop];
+    case "unauthorized": return "ログインの有効期限が切れました。ログインし直してください。";
+  }
+}
 
 export const imageComposeCopy = {
   inputNote: "入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。",
@@ -84,12 +114,13 @@ const AI_KEY_NOTE = `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と確認�
 const COST_NOTE = `${ORGANIZATION_COST_STOPPED_MESSAGE}入力と確認までは進められます。`;
 const LOW_LINE_NOTE = "止める額が画像1枚分の見積もりより低いため、作れません。入力と確認までは進められます。";
 const ERROR_NOTE = "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
+const RUN_CHECK_NOTE = "「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。";
 const ACCEPTANCE_CHECK_NOTE = "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から、今回の生成が履歴に残っていないか確認してください。履歴へ移ると、入力した内容は消えます。";
 
 const generationGuides = {
   nurie: {
     busy: { note: BUSY_NOTE, button: "生成しています…" },
-    run_check: { note: "「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。", button: "状態の再確認が必要です" },
+    run_check: { note: RUN_CHECK_NOTE, button: "状態の再確認が必要です" },
     acceptance_check: { note: ACCEPTANCE_CHECK_NOTE, button: "状態の再確認が必要です" },
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "ぬりえを生成（準備中）" },
@@ -104,7 +135,7 @@ const generationGuides = {
   },
   illust: {
     busy: { note: BUSY_NOTE, button: "生成結果を確認中…" },
-    run_check: { note: "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。", button: "実行状態の確認が必要です" },
+    run_check: { note: RUN_CHECK_NOTE, button: "実行状態の確認が必要です" },
     acceptance_check: { note: ACCEPTANCE_CHECK_NOTE, button: "実行状態の確認が必要です" },
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "イラストを生成（準備中）" },

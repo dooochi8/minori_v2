@@ -36,7 +36,7 @@ const { exportRechecksSession, requestExport } = await import("../apps/client/di
 const { fetchFeatureAvailability } = await import("../apps/client/dist/types/app/feature-availability.js");
 const { homeAiStatus } = await import("../apps/client/dist/types/app/home-ai-status.js");
 const { imageAvailability, imageGenerationSituation } = await import("../apps/client/dist/types/app/image-generation/model.js");
-const { imageAvailabilityNotice, imageGenerationGuide } = await import("../apps/client/dist/types/app/image-generation/copy.js");
+const { imageAvailabilityNotice, imageGenerationGuide, imageRefusalMessage } = await import("../apps/client/dist/types/app/image-generation/copy.js");
 const { createTextClient } = await import("../apps/client/dist/types/app/text-generation/client.js");
 const { act, renderRoute, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
 const { createElement } = await import("../apps/client/node_modules/react/index.js");
@@ -209,7 +209,7 @@ test("文章の生成画面は、同意が必要なとき入力を破棄せず�
   for (const [denied, expected] of [[mailAccessLost("forbidden"), true], [mailCopyRevokes("unauthorized"), true], [editorDiscardsDraft("forbidden"), true], [yourokuAccessDenied({ kind: "error", reason: "forbidden" }), true]]) {
     assert.equal(denied, expected, "権限の拒否とログイン切れは今までどおり破棄する");
   }
-  assert.match(imageDetailFailure("consent_required", "run-1").message, RELOAD_GUIDE, "画像の結果が同意待ちで読めないときも案内する");
+  assert.match(imageRefusalMessage(imageDetailFailure("consent_required", "run-1").refusal), RELOAD_GUIDE, "画像の結果が同意待ちで読めないときも案内する");
   assert.deepEqual(imageDetailFailure("forbidden", "run-1"), { kind: "unknown", runId: "run-1" });
 
   const kept = classifyTextSubmissionFailure({ reason: "consent_required", mutationMayHaveCommitted: false, delivery: "first", target: "new_run", handling: "keep_input" });
@@ -270,7 +270,7 @@ test("機能一覧が同意待ちなら、ホームは生成できると出さ�
   assert.equal(home.notice.title, "利用規約とプライバシーポリシーへの同意が必要です", "Session の確かめ直しが終わるまでも、状態を確認できないではなく同意が必要と出す");
   const availability = imageAvailability({ kind: "consent_required" }, false, "nurie");
   assert.equal(availability, "consent_required");
-  const situation = imageGenerationSituation({ state: { kind: "idle" }, runId: null, availability });
+  const situation = imageGenerationSituation({ state: { kind: "idle" }, sourceRunId: null, availability });
   assert.equal(situation, "consent_required");
   for (const feature of ["nurie", "illust"]) {
     const notice = imageAvailabilityNotice(feature, availability);

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_MESSAGE } from "../packages/contracts/dist/index.js";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { imageAvailabilityNotice, imageGenerationGuide } from "../apps/client/dist/types/app/image-generation/copy.js";
-import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationSituation, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
+import { imageAvailabilityNotice, imageGenerationGuide, imageRefusalMessage, unreadableRunMessage } from "../apps/client/dist/types/app/image-generation/copy.js";
+import { canRegenerateImageRun, imageAvailability, imageDetailFailure, imageFileUrl, imageGenerationSignal, imageGenerationSituation, imageGenerationAction, openedRunState, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", user_id: "user-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -56,14 +57,14 @@ test("園で使えない理由は、運営の一時停止、未公開、キー�
   assert.equal(imageAvailability(ready("nurie"), false, "nurie", "ai_key_unavailable"), "ai_key_unavailable");
   assert.equal(imageAvailability(ready(), false, "nurie", "ai_key_unavailable"), "unavailable");
   assert.equal(imageAvailability({ kind: "failed" }, false, "nurie", "ai_key_unavailable"), "error");
-  const guide = imageGenerationGuide("nurie", imageGenerationSituation({ state: { kind: "idle" }, runId: null, availability: "ai_key_unavailable" }));
+  const guide = imageGenerationGuide("nurie", imageGenerationSituation({ state: { kind: "idle" }, sourceRunId: null, availability: "ai_key_unavailable" }));
   assert.equal(guide.button, "ぬりえを生成（AIの設定が必要）");
   assert.equal(imageAvailabilityNotice("nurie", "ai_key_unavailable"), null, "園の選択欄の下の案内だけで伝え、同じ内容を2つ並べない");
 });
 
 const observed = (overrides) => ({ kind: "ready", run: parse({ ...wire, ...overrides }), observing: false });
-const refused = { kind: "failed", cause: "other", message: "断られました。" };
-const situationOf = (state, runId, availability = "available") => imageGenerationSituation({ state, runId, availability });
+const refused = { kind: "failed", refusal: { kind: "rejected", message: "断られました。" } };
+const situationOf = (state, runId, availability = "available") => imageGenerationSituation({ state, sourceRunId: runId, availability });
 
 test("生成の案内は、送信中・実行の確認待ち・利用状態の順に状況を1つに決める", () => {
   const idle = { kind: "idle" };
@@ -85,6 +86,48 @@ test("次の操作がない実行だけ確認を求め、実行が分からな�
   assert.equal(situationOf(refused, "run-1"), "run_check");
   assert.equal(situationOf(observed({ status: "failed", result: null, artifact_ids: [], outcome: null }), "run-1"), "run_check");
   assert.equal(situationOf(refused, null), "submit");
+});
+
+test("読み直しても変わらない実行だけ新しく生成でき、権限の拒否や通信の失敗は読み直しを待つ", () => {
+  const read = (reason) => imageDetailFailure(reason, "run-1");
+  for (const [reason, why] of [["not_found", "missing"], ["identity_unavailable", "missing"], ["identity_mismatch", "other_garden"]]) {
+    assert.deepEqual(read(reason), { kind: "unreadable", runId: "run-1", reason: why }, reason);
+    assert.equal(situationOf(read(reason), null), "submit", reason);
+    assert.equal(situationOf(read(reason), null, "unavailable"), "unavailable", reason);
+  }
+  for (const reason of ["unauthorized", "forbidden", "unavailable", "invalid"]) {
+    assert.deepEqual(read(reason), { kind: "unknown", runId: "run-1" }, reason);
+    assert.equal(situationOf(read(reason), "run-1"), "run_check", reason);
+  }
+  assert.equal(imageGenerationSignal(read("not_found")), "ended");
+});
+
+test("開いた実行は、園、取得の結果、機能の順に確かめて状態を決める", () => {
+  const run = parse(wire);
+  const opened = (detail, overrides = {}) => openedRunState(detail, { runId: "run-1", matchesRunGarden: true, featureId: "nurie", ...overrides });
+  const unreadable = (reason) => ({ kind: "unreadable", runId: "run-1", reason });
+  const ready = { kind: "ready", run, observing: true };
+  assert.deepEqual(opened(ready), ready);
+  assert.deepEqual(opened({ kind: "loading" }), { kind: "loading", runId: "run-1", justAccepted: false });
+  assert.deepEqual(opened({ kind: "error", reason: "unavailable" }), { kind: "unknown", runId: "run-1" });
+  assert.deepEqual(opened({ kind: "error", reason: "not_found" }), unreadable("missing"));
+  assert.deepEqual(opened(ready, { featureId: "illust" }), unreadable("other_feature"));
+  assert.deepEqual(opened({ kind: "loading" }, { matchesRunGarden: false }), unreadable("other_garden"), "別の園の URL は、取得を待たずに開けないと伝える");
+});
+
+test("開けない実行の説明は、生成できるときだけ新しい生成への進み方を足す", () => {
+  const why = "見つからない実行です。読み直しても変わりません。";
+  const message = (availability) => unreadableRunMessage("nurie", "missing", availability);
+  assert.equal(message("available"), `${why}新しく生成するときは、入力内容を確認してから、生成ボタンを押してください。`);
+  for (const availability of ["loading", "retrying", "unavailable", "suspended", "ai_key_unavailable", "cost_stopped", "stop_line_below_one_image", "consent_required", "error"]) {
+    assert.equal(message(availability), why, availability);
+  }
+});
+
+test("園の停止で断られたときは、停止の理由ごとの文を出す", () => {
+  for (const [stop, message] of [["ai_key_unavailable", ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE], ["cost_stopped", ORGANIZATION_COST_STOPPED_MESSAGE]]) {
+    assert.equal(imageRefusalMessage({ kind: "garden_stopped", stop }), message);
+  }
 });
 
 test("生成ボタンの説明とラベルは、公開前・取得失敗・確認中・再生成でそれぞれの理由を伝える", () => {
@@ -109,7 +152,7 @@ test("利用状態の通知は、公開中と最初の確認中には出さな�
   assert.equal(imageAvailabilityNotice("illust", "loading"), null);
   assert.equal(imageAvailabilityNotice("illust", "unavailable").title, "イラストはまだ生成できません。");
   assert.equal(imageAvailabilityNotice("nurie", "suspended").title, "この園では、このAI Appを一時的に止めています。");
-  assert.equal(imageGenerationGuide("illust", imageGenerationSituation({ state: { kind: "idle" }, runId: null, availability: "suspended" })).button, "イラストを生成（一時停止中）");
+  assert.equal(imageGenerationGuide("illust", imageGenerationSituation({ state: { kind: "idle" }, sourceRunId: null, availability: "suspended" })).button, "イラストを生成（一時停止中）");
 });
 
 test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {
@@ -147,6 +190,8 @@ test("送信後の通信不明・不正receiptはunknown、確定拒否はreject
   }
   assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) }), { kind: "rejected", message: "この園では画像を生成できません。所属と権限を確認してください。" });
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 409 }) }), { kind: "conflict" });
+  assert.equal(imageRefusalMessage({ kind: "unauthorized" }), "ログインの有効期限が切れました。ログインし直してください。");
 });
 
 

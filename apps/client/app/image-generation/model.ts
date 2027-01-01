@@ -6,8 +6,7 @@ import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
-import type { AiRunPageError } from "../ai-results/hooks.js";
-import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
+import type { AiRunDetailState, AiRunPageError } from "../ai-results/hooks.js";
 import { runGenerationSignal, type GenerationSignal } from "../generation-done.js";
 
 export type ImageFeatureId = "nurie" | "illust";
@@ -15,18 +14,52 @@ export type ImageGardenStop = Exclude<GardenImageStop, "suspended">;
 export type RefusedGardenStop = Exclude<ImageGardenStop, "stop_line_below_one_image">;
 export type ImageGenerationInput = Readonly<Record<string, string>>;
 export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenImageStop | "consent_required" | "error";
+export type UnreadableRunReason = "missing" | "other_garden" | "other_feature";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
   | Readonly<{ kind: "loading"; runId: string; justAccepted: boolean }>
   | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean }>
   | Readonly<{ kind: "unknown"; runId: string | null }>
-  | Readonly<{ kind: "failed"; cause: RefusedGardenStop | "other"; message: string }>;
+  | Readonly<{ kind: "unreadable"; runId: string; reason: UnreadableRunReason }>
+  | Readonly<{ kind: "failed"; refusal: ImageRefusal }>;
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
 
 export function imageDetailFailure(reason: AiRunPageError, runId: string): ImageGenerationState {
-  return reason === "consent_required" ? { kind: "failed", cause: "other", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } : { kind: "unknown", runId };
+  switch (reason) {
+    case "consent_required":
+      return { kind: "failed", refusal: { kind: "consent_required" } };
+    case "not_found":
+    case "identity_unavailable":
+      return { kind: "unreadable", runId, reason: "missing" };
+    case "identity_mismatch":
+      return { kind: "unreadable", runId, reason: "other_garden" };
+    case "unauthorized":
+    case "forbidden":
+    case "unavailable":
+    case "invalid":
+      return { kind: "unknown", runId };
+  }
+}
+
+export function openedRunState(detail: AiRunDetailState, opened: {
+  readonly runId: string;
+  readonly matchesRunGarden: boolean;
+  readonly featureId: ImageFeatureId;
+}): ImageGenerationState {
+  const { runId } = opened;
+  if (!opened.matchesRunGarden) return { kind: "unreadable", runId, reason: "other_garden" };
+  switch (detail.kind) {
+    case "error":
+      return imageDetailFailure(detail.reason, runId);
+    case "loading":
+      return { kind: "loading", runId, justAccepted: false };
+    case "ready":
+      return detail.run.featureId === opened.featureId
+        ? { kind: "ready", run: detail.run, observing: detail.observing }
+        : { kind: "unreadable", runId, reason: "other_feature" };
+  }
 }
 
 export function imageFileUrl(fileId: string, download = false): `/api/v1/files/${string}` {
@@ -60,6 +93,7 @@ export function imageGenerationSignal(state: ImageGenerationState): GenerationSi
     case "unknown":
       return "waiting";
     case "idle":
+    case "unreadable":
     case "failed":
       return "ended";
   }
@@ -72,10 +106,10 @@ export function canRegenerateImageRun(run: AiRunRecord): boolean {
 
 export type ImageGenerationAction = "submit" | "regenerate" | null;
 
-export function imageGenerationAction(state: ImageGenerationState, runId: string | null): ImageGenerationAction {
+export function imageGenerationAction(state: ImageGenerationState, sourceRunId: string | null): ImageGenerationAction {
   if (state.kind === "ready") return canRegenerateImageRun(state.run) ? "regenerate" : null;
-  if ((state.kind === "idle" || state.kind === "failed") && runId === null) return "submit";
-  return null;
+  const startsFresh = state.kind === "idle" || state.kind === "failed" || state.kind === "unreadable";
+  return startsFresh && sourceRunId === null ? "submit" : null;
 }
 
 export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId, stop: GardenImageStop | null): ImageAvailability {
@@ -95,6 +129,7 @@ function imageRunCheck(state: ImageGenerationState): ImageRunCheck | null {
     case "idle":
     case "submitting":
     case "loading":
+    case "unreadable":
       return null;
     case "unknown":
       return state.runId === null ? "acceptance_check" : "run_check";
@@ -104,9 +139,9 @@ function imageRunCheck(state: ImageGenerationState): ImageRunCheck | null {
   }
 }
 
-export function imageGenerationSituation({ state, runId, availability }: Readonly<{ state: ImageGenerationState; runId: string | null; availability: ImageAvailability }>): ImageGenerationSituation {
+export function imageGenerationSituation({ state, sourceRunId, availability }: Readonly<{ state: ImageGenerationState; sourceRunId: string | null; availability: ImageAvailability }>): ImageGenerationSituation {
   if (imageRunBusy(state)) return "busy";
-  const action = imageGenerationAction(state, runId);
+  const action = imageGenerationAction(state, sourceRunId);
   const runCheck = action === null ? imageRunCheck(state) : null;
   if (runCheck !== null) return runCheck;
   switch (availability) {
@@ -132,7 +167,10 @@ export type ImageSubmission =
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "garden_stopped"; stop: RefusedGardenStop }>
+  | Readonly<{ kind: "conflict" }>
   | Readonly<{ kind: "rejected"; message: string }>;
+
+export type ImageRefusal = Exclude<ImageSubmission, { kind: "accepted" | "unknown" }>;
 
 function submissionForForbiddenCode(code: string | null): ImageSubmission {
   if (isConsentRequiredCode(code)) return { kind: "consent_required" };
@@ -182,9 +220,8 @@ export async function submitImageRun(options: {
         ? { kind: "garden_stopped", stop: "cost_stopped" }
         : { kind: "rejected", message: "利用上限に達しました。時間をおいてお試しください。" };
     }
-    const message = response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
-      : "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。";
-    return { kind: "rejected", message };
+    if (response.status === 409) return { kind: "conflict" };
+    return { kind: "rejected", message: "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。" };
   } catch {
     return { kind: "unknown" };
   }

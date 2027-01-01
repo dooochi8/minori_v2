@@ -118,7 +118,9 @@ export const press = (element, times = 1) => act(async () => {
   element.focus();
   for (let count = 0; count < times; count += 1) element.dispatchEvent(new MinEvent("click", { bubbles: true }));
 });
-export const submitForm = (container) => act(async () => { findAll(container, (node) => node.tagName === "FORM")[0].dispatchEvent(new MinEvent("submit", { bubbles: true, cancelable: true })); });
+const sendForm = (container) => findAll(container, (node) => node.tagName === "FORM")[0].dispatchEvent(new MinEvent("submit", { bubbles: true, cancelable: true }));
+export const submitForm = (container) => act(async () => { sendForm(container); });
+export const submitFormTwiceBeforeRender = (container) => act(async () => { sendForm(container); sendForm(container); });
 export const type = (element, value) => act(async () => { enterValue(element, value); });
 
 export async function open(app, { search = "", gardens, pendingKey, prepare, ready = (container) => button(container, "確認へ進む") !== undefined, ...options } = {}) {
