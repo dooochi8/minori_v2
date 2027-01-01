@@ -72,12 +72,12 @@ export default async function aiMailGenerateError({ page, run, step, login, sign
   acceptance = "server-error";
   const unknown = await generateUntilNotice("返信文面を再生成", "受付されたか確認できません");
   const unknownText = await unknown.textContent();
-  expect(unknownText.includes("二重に作らないよう") && unknownText !== failedText, `受付不明は処理の失敗と別の文言のはず: ${unknownText}`);
+  expect(unknownText.includes("重複を避けるため") && unknownText !== failedText, `受付不明は処理の失敗と別の文言のはず: ${unknownText}`);
   const actions = await unknown.getByRole("button").allTextContents();
-  const action = await unknown.getByRole("button", { name: "同じ内容で受付を確認", exact: true }).boundingBox();
+  const action = await unknown.getByRole("button", { name: "受付状況を確認", exact: true }).boundingBox();
   const viewport = page.viewportSize();
   expect(action !== null && action.y >= 0 && action.y + action.height <= viewport.height, `受付不明の操作ボタンも画面内に見えるはず: ${JSON.stringify({ action, viewport })}`);
-  expect(actions.join("/") === "同じ内容で受付を確認", `受付不明では同じ内容での確認だけを案内するはず: ${actions}`);
+  expect(actions.join("/") === "受付状況を確認", `受付不明では受付状況の確認だけを案内するはず: ${actions}`);
   expect(await page.getByRole("button", { name: "返信文面を再生成", exact: true }).isDisabled(), "受付不明のあいだは新しい生成を止めるはず");
   expect(posts.join(",") === "rejected,fail-run,rejected,server-error", `生成のPOSTは各1回だけのはず: ${posts}`);
   await step("mail › 生成APIが500 → 受付不明の通知が画面内に出て、新しい生成は止まる", { screen: "mail" });

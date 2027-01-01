@@ -259,7 +259,7 @@ export function YourokuComposeForm({
           {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
           {result.kind !== "idle" && result.kind !== "completed" ? (
             <section className={generation.recovery === null ? undefined : "compose-card"} aria-label="生成の状況">
-              <p ref={release.messageRef} tabIndex={-1} className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
+              <p ref={release.messageRef} tabIndex={-1} className={generation.recovery !== null ? undefined : result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
               <TextRecoveryGuide
                 recovery={generation.recovery}
                 confirm={{ locked: recovering || !persistent.draftReplaceable, onPress: () => { void confirmUnknown(); } }}
