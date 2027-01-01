@@ -48,6 +48,7 @@ test("カードの並びは、App がいくつでも幅に収まり、入る限�
       assert.ok(rows * columns >= count, `並べきれない: ${where}`);
       assert.ok(rows === 1 || needed(Math.ceil(count / (rows - 1))) > width, `1段減らしても収まる: ${where}`);
       assert.ok((rows - 1) * columns < count, `空の段がある: ${where}`);
+      assert.ok((columns - 1) * rows < count, `段ごとの数がそろわない: ${where}`);
     }
   }
   assert.deepEqual(cardGrid(13, { width: 702, gap, cardMinWidth }), { rows: 2, columns: 7 });

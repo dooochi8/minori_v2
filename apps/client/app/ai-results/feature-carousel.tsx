@@ -40,19 +40,19 @@ export interface CardGridSpace {
 
 export function cardGrid(count: number, space: CardGridSpace): { readonly rows: number; readonly columns: number } {
   const perRow = Math.max(1, Math.floor((space.width + space.gap) / (space.cardMinWidth + space.gap)));
-  const rows = Math.max(1, Math.ceil(count / perRow));
-  return { rows, columns: Math.max(1, Math.ceil(count / rows)) };
+  const rows = Math.ceil(count / perRow);
+  return { rows, columns: Math.ceil(count / rows) };
 }
 
 function arrangeCards(origin: HTMLElement, track: HTMLElement, section: HTMLElement) {
   const style = getComputedStyle(track);
   const { rows, columns } = cardGrid(track.childElementCount, {
-    width: track.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+    width: track.getBoundingClientRect().width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
     gap: Number.parseFloat(style.columnGap),
     cardMinWidth: origin.getBoundingClientRect().width,
   });
-  section.style.setProperty("--card-rows", String(rows));
-  section.style.setProperty("--card-columns", String(columns));
+  section.style.setProperty("--feature-carousel-fit-rows", String(rows));
+  section.style.setProperty("--feature-carousel-fit-columns", String(columns));
 }
 
 function measureGeometry(origin: HTMLElement, carousel: HTMLElement): CollapseGeometry {
