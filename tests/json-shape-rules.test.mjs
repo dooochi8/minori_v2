@@ -28,6 +28,8 @@ describe("形を確かめない JSON の読み取りを落とす", () => {
     "parse が null": readWith("null"),
     "parse が void 0": readWith("void 0"),
     "後ろの parse: undefined が前の parse を消す": 'requireInput("x", file, { kind: "json", parse: check, parse: undefined });',
+    "&& の左が null": readWith("null && ((value) => checked(value))"),
+    "?? の両側が undefined と null": readWith("undefined ?? null"),
     "条件の片側が undefined": readWith("strict ? (value) => checked(value) : undefined"),
   };
   for (const [name, body] of Object.entries(absent)) test(name, () => assert.deepEqual(findings(body), [[1, "absent"]]));
@@ -43,6 +45,7 @@ describe("形を確かめない JSON の読み取りを落とす", () => {
     "素通しを既定にした分割代入の引数": 'const read = (file, { parse = (value) => value }) => requireInput("x", file, { kind: "json", parse });',
     "?? で補った素通し": 'const read = (file, parse) => requireInput("x", file, { kind: "json", parse: parse ?? ((value) => value) });',
     "|| で補った素通し": 'const read = (file, parse) => requireInput("x", file, { kind: "json", parse: parse || ((value) => value) });',
+    "既定の null を補った素通し": readWith("null ?? ((value) => value)"),
     "条件の片側が素通し": readWith("strict ? (value) => value : (value) => checked(value)"),
     "const の表が持つ素通し": `const SHAPES = Object.freeze({ any: (value) => value }); ${readWith("SHAPES.any")}`,
     "const の表が持つ素通しを添字で渡す": `const SHAPES = { any: (value) => value }; ${readWith('SHAPES["any"]')}`,
@@ -75,6 +78,8 @@ describe("形を確かめる読み取りと、JSON でない読み取りは通�
     "parse を作る呼び出し": readWith('recordOf("表")'),
     "const の表が持つ確かめる parse": `const SHAPES = { row: (value) => checked(value) };\n${readWith("SHAPES.row")}`,
     "条件の両側が確かめる": `const { given } = options;\nconst row = given ?? ((value) => checked(value));\n${readWith("strict ? row : row")}`,
+    "既定の null を ?? で補った確かめる parse": 'const read = (file, parse = null) => requireInput("x", file, { kind: "json", parse: parse ?? ((value) => checked(value)) });',
+    "既定の undefined を || で補った確かめる parse": 'const read = (file, { parse = undefined }) => requireInput("x", file, { kind: "json", parse: parse || ((value) => checked(value)) });',
     "呼び出し元から受ける parse": 'const readJson = (label, file, parse) => requireInput(label, file, { kind: "json", parse });',
     "後ろに広げる表": 'const read = (file, rest) => requireInput("x", file, { ...rest, kind: "json", parse: (value) => checked(value) });',
     "options なし": 'requireInput("x", file);\nreadInput(file, { maxBytes: 9 });',

@@ -711,7 +711,7 @@
 | 2027-01-01 | HIRANO-941 | duplicated-ast-helpers | 劇脚本の全体のコピーだけ、見出しつきの文を専用の関数で組み立てていたため、共有の画面からのコピーには見出しが付かなかった（HIRANO-840 のレビュー）。専用の関数を消して、どの App も `textHandOverText` を通す。作成画面と共有のコピーが同じ文かを全部の App で照合する試験を足した（`tests/shared-artifacts.test.mjs`、直す前のコードで失敗を確認） | ルール化 HIRANO-941 |
 | 2027-01-01 | HIRANO-941 | cleanup-skipped | 劇の drive シナリオに足した共有を解除せずに終え、同じ園を使う後のシナリオの共有の一覧に残る形だった（thermos の2本と Opus のレビュー）。共有の確認を1回にまとめ、詳細から解除して終える | 文章のみ: どのシナリオが園を共有するかと、何を残してよいかは手順ごとの判断が要り、静的に判定できない |
 | 2027-01-01 | HIRANO-941 | duplicated-ast-helpers | 共有からのコピーを確かめる手順を、文章の App の共通の流れから劇のシナリオへ写した（thermos の保守性のレビュー）。`support/draft-copies.mjs` に1つにした（手順の一部だけの写しなので、HIRANO-729 の検査では見つからない） | ルール化 HIRANO-729 |
-| 2027-01-01 | HIRANO-819 | unvalidated-config-shape | handoff-brief が依頼の JSON の形を確かめず、`serial` に文字列を書くと単独で進める注意が黙って消え、`issue` が配列でも通り、`null` では TypeError のスタックを出した（6か所の洗い出し）。共通の読み取りは `kind: "json"` に `parse` がなければ止まり、検査も `parse` のない・何も確かめない読み取りを落とすようにした。検査が止めるのは `parse` の有無までで、項目ごとの形は各 CLI の試験が守る | ルール化 HIRANO-819 |
+| 2027-01-01 | HIRANO-819 | unvalidated-config-shape | handoff-brief が依頼の JSON の形を確かめず、`serial` に文字列を書くと単独で進める注意が黙って消え、`issue` が配列でも通り、`null` では TypeError のスタックを出した（6か所の洗い出し）。共通の読み取りは `kind: "json"` に `parse` がなければ止まり、検査も `parse` のない・何も確かめない読み取りを落とすようにした。検査が止めるのは `parse` の有無と、何も確かめない `parse` までで、項目ごとの形は各 CLI の試験が守る | ルール化 HIRANO-819 |
 
 ## 集計できていない範囲
 

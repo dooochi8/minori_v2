@@ -30,7 +30,11 @@ function parseProblem(expression, checker, visited = []) {
   if (node.kind === ts.SyntaxKind.NullKeyword || ts.isVoidExpression(node)) return ABSENT;
   if (isFunctionLike(node) || ts.isMethodDeclaration(node)) return canReject(node) ? null : UNCHECKED;
   if (ts.isConditionalExpression(node)) return problemOf(node.whenTrue) ?? problemOf(node.whenFalse);
-  if (ts.isBinaryExpression(node) && SHORT_CIRCUIT_OPERATORS.has(node.operatorToken.kind)) return problemOf(node.left) ?? problemOf(node.right);
+  if (ts.isBinaryExpression(node) && SHORT_CIRCUIT_OPERATORS.has(node.operatorToken.kind)) {
+    const left = problemOf(node.left);
+    const isReplaced = left === ABSENT && node.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken;
+    return (isReplaced ? null : left) ?? problemOf(node.right);
+  }
   const member = memberName(node);
   if (member !== null) {
     const owner = resolved(node.expression, checker);
