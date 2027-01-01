@@ -64,6 +64,7 @@ function assertContractError(response, status, code, name) {
 
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const UNNAMED = { title: null, resultAvailable: false, pinned: false, archived: false };
+const NOW = "2026-10-03T00:00:00.000Z";
 
 function insertRun(database, {
   id,
@@ -168,7 +169,7 @@ test("D1履歴repositoryは園×本人を限定し、updated_at/idのcursorで�
   ]) {
     await insertRun(database, run);
   }
-  const repository = createDurableAiRunHistoryRepository({ database });
+  const repository = createDurableAiRunHistoryRepository({ database, now: () => NOW });
   const first = await repository.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 2, cursor: null, filter: NO_FILTER });
   assert.deepEqual(first.items.map((item) => item.runId), ["run-a", "run-b"]);
   assert.equal(typeof first.nextCursor, "string");
@@ -255,7 +256,7 @@ test("T-HISTORY-01: D1履歴repositoryは機能と期間（from以上・to未満
     { id: "run-other-garden", organizationId: "garden-b", featureId: "mail", updatedAt: "2026-10-02T10:00:00.000Z" },
   ];
   for (const run of runs) await insertRun(database, run);
-  const repository = createDurableAiRunHistoryRepository({ database });
+  const repository = createDurableAiRunHistoryRepository({ database, now: () => NOW });
 
   assert.deepEqual(
     await readAll(repository, { feature: "mail", from: "2026-10-01T15:00:00.000Z", to: "2026-10-02T15:00:00.000Z", archived: false }),
@@ -286,7 +287,7 @@ test("条件を変えたあとに古いcursorを使うと、repositoryもrouter�
     { id: "run-b", featureId: "mail", updatedAt: "2026-10-02T02:00:00.000Z" },
     { id: "run-c", featureId: "mail", updatedAt: "2026-10-02T01:00:00.000Z" },
   ]) await insertRun(database, run);
-  const repository = createDurableAiRunHistoryRepository({ database });
+  const repository = createDurableAiRunHistoryRepository({ database, now: () => NOW });
   const mailFilter = { feature: "mail", from: null, to: null, archived: false };
   const first = await repository.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: mailFilter });
   assert.equal(typeof first.nextCursor, "string");
@@ -359,7 +360,7 @@ test("実行を受け付ける App はどれも、履歴の全件にも App の�
   const apps = CORE6_FEATURE_IDS.filter(isAiRunFeatureId);
   for (const featureId of apps) await insertRun(database, { id: `run-${featureId}`, featureId, updatedAt: "2026-10-02T03:00:00.000Z" });
   const app = createAiRunHistoryRouter({
-    repository: createDurableAiRunHistoryRepository({ database }),
+    repository: createDurableAiRunHistoryRepository({ database, now: () => NOW }),
     getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
     authorizeOrganizationAccess: async () => true,
   });
@@ -386,7 +387,7 @@ test("以前の形式（v1、条件なしのv2）のcursorは、条件なしの�
   });
   assert.equal(decodeAiRunHistoryCursor(legacy, { ...NO_FILTER, feature: "mail" }), null);
   const app = createAiRunHistoryRouter({
-    repository: createDurableAiRunHistoryRepository({ database }),
+    repository: createDurableAiRunHistoryRepository({ database, now: () => NOW }),
     getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
     authorizeOrganizationAccess: async () => true,
   });
