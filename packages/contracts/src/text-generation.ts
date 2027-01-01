@@ -120,7 +120,7 @@ export const TEXT_COPY_HEADINGS: { readonly [F in TextFeatureId]: "omitted" | "i
   hiyari: "included",
   asobi: "included",
   hattatsu: "included",
-  geki: "omitted",
+  geki: "included",
   ehon: "included",
 };
 

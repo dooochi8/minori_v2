@@ -3,6 +3,14 @@ import { COMPOSE_FILLS } from "./compose-inputs.mjs";
 const BEFORE_COPY = "コピーする前の文字";
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
 
+export async function copiedAfter({ page, expect }, press) {
+  await page.evaluate((text) => navigator.clipboard.writeText(text), BEFORE_COPY);
+  await press();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text !== BEFORE_COPY, "コピーの操作がクリップボードに何も書いていない");
+  return text;
+}
+
 export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton, shareButton = "園内に共有", findField = (editor, label) => editor.getByRole("textbox", { name: label, exact: true }) }, work) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = await seed({ verified: true, garden: "検証たんぽぽ園", role: "owner" });
@@ -20,13 +28,6 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   const draftField = (label) => findField(editor, label);
   const currentRunId = () => new URL(page.url()).searchParams.get("runId");
-  const copiedAfter = async (press) => {
-    await page.evaluate((text) => navigator.clipboard.writeText(text), BEFORE_COPY);
-    await press();
-    const text = await page.evaluate(() => navigator.clipboard.readText());
-    expect(text !== BEFORE_COPY, "コピーの操作がクリップボードに何も書いていない");
-    return text;
-  };
 
   const waitDraft = async (revision) => {
     await editor.getByText(new RegExp(`^下書き 改訂 ${revision}・`, "u")).waitFor({ timeout: 60_000 });
@@ -89,7 +90,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
 
     async copyWith(button) {
       const copy = editor.getByRole("button", { name: button, exact: true });
-      return copiedAfter(async () => {
+      return copiedAfter({ page, expect }, async () => {
         await copy.click();
         await copy.locator(".jelly-done-mark[data-done]").waitFor();
       });
@@ -113,7 +114,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
       await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").first().click();
       await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
-      const pressCopy = (pressed, announced) => copiedAfter(async () => {
+      const pressCopy = (pressed, announced) => copiedAfter({ page, expect }, async () => {
         await page.getByRole("button", { name: pressed, exact: true }).click();
         await page.getByText(`${announced}しました。`, { exact: true }).waitFor();
       });

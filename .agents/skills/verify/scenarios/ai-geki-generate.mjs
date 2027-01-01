@@ -1,16 +1,19 @@
+import { copiedAfter } from "./support/text-app.mjs";
+
 export const feature = "ai-compose";
-export const screens = ["geki", "run"];
+export const screens = ["geki", "run", "shared-artifact"];
 
 const GENERATED_TITLE = "よいしょ、おおきなかぶ";
 const EDITED_TITLE = "みんなで ぬこう、おおきなかぶ";
 const SECTION_LABELS = "題名/あらすじ/配役一覧/台本/演出・準備のメモ";
 
-export default async function aiGekiGenerate({ page, run, step, login, signedInHome, account, options, expect }) {
+export default async function aiGekiGenerate({ page, context, run, step, login, signedInHome, account, options, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か、geki を公開した `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
   const draftEditor = page.getByRole("region", { name: "下書きの編集と保存" });
   const editor = draftEditor.getByRole("group", { name: "台本を編集" });
@@ -127,4 +130,25 @@ export default async function aiGekiGenerate({ page, run, step, login, signedInH
   const reopenedRoles = await castRegion.getByRole("textbox", { name: "役名", exact: true }).evaluateAll((inputs) => inputs.map((input) => input.value));
   expect(reopenedRoles.join("/") === "おじいさん/いぬ/ねずみ/かぶ", `足した役も保存されているはず: ${reopenedRoles.join("/")}`);
   await step("run › 「この結果を編集する」→ 保存した台本の下書きを開き直す", { screen: "geki" });
+
+  const copyDraft = draftEditor.getByRole("button", { name: "コピー", exact: true });
+  const copiedDraft = await copiedAfter({ page, expect }, async () => {
+    await copyDraft.click();
+    await copyDraft.locator(".jelly-done-mark[data-done]").waitFor();
+  });
+  const headings = copiedDraft.split("\n").filter((line) => line.startsWith("■")).join("/");
+  expect(headings === SECTION_LABELS.split("/").map((label) => `■${label}`).join("/"), `下書きの全体のコピーに項目の見出しが付くはず: ${headings}`);
+  await step("geki › 下書きのボタン「コピー」→ 項目の見出しつきの台本", { screen: "geki" });
+
+  await draftEditor.getByRole("button", { name: "園内に共有", exact: true }).click();
+  await shared.waitFor();
+  await page.getByRole("link", { name: "園の共有", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("list", { name: "園の共有一覧" }).getByRole("link").filter({ hasText: EDITED_TITLE }).first().click();
+  await page.waitForURL((url) => url.pathname.startsWith("/shared/"));
+  const copiedShare = await copiedAfter({ page, expect }, async () => {
+    await page.getByRole("button", { name: "すべてコピー", exact: true }).click();
+    await page.getByText("すべての項目をコピーしました。", { exact: true }).waitFor();
+  });
+  expect(copiedShare === copiedDraft, `共有からの全体のコピーは、下書きの全体のコピーと同じ文になるはず: ${copiedShare}`);
+  await step("shared-artifact › ボタン「すべてコピー」→ 下書きのコピーと同じ、見出しつきの台本", { screen: "shared-artifact" });
 }
