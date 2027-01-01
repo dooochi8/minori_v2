@@ -507,6 +507,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -555,7 +556,6 @@
         ],
         "buttons": [
           "園情報を再確認する",
-          "確認へ進む",
           "件名と本文を自分で書く",
           "件名をコピー",
           "元の結果を再取得する",
@@ -564,7 +564,6 @@
           "重複の可能性を確認して受付不明を解除",
           "新しい生成結果を使う",
           "同じ内容で受付を確認",
-          "入力に戻る",
           "編集を引き継いで生成",
           "本文をコピー",
           "戻る"
@@ -611,6 +610,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -678,7 +678,7 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/nurie-compose/components.tsx"
+        "apps/client/app/nurie-compose/definition.ts"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -693,6 +693,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -708,6 +709,7 @@
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/image-generation/compose-form.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
         "apps/client/app/jelly-arrival.tsx",
@@ -722,21 +724,19 @@
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
           "ぬりえの生成",
           "ぬりえの題材を入力",
-          "確認してから、ぬりえを1枚生成します",
-          "入力内容を確認しました"
+          "確認してから、ぬりえを1枚生成します"
         ],
-        "buttons": [
-          "確認へ進む"
-        ],
+        "buttons": [],
         "labels": [
-          "テーマ 必須 描くものの名前だけを書きます。",
-          "対象年齢 必須 線の太さと細かさはこの年齢に合わせます。"
+          "テーマ",
+          "対象年齢"
         ],
         "ariaLabels": [],
         "links": [
@@ -758,7 +758,7 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/illust-compose/components.tsx"
+        "apps/client/app/illust-compose/definition.ts"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -773,6 +773,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -788,6 +789,7 @@
         "apps/client/app/generation-progress.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/image-generation/compose-form.tsx",
         "apps/client/app/image-generation/copy.ts",
         "apps/client/app/image-generation/result-panel.tsx",
         "apps/client/app/jelly-arrival.tsx",
@@ -802,22 +804,19 @@
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
+        "apps/client/app/text-generation/input-rows.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
           "イラストの生成",
           "イラストの題材を入力",
-          "確認してから、イラストを1枚生成します",
-          "入力内容を確認しました"
+          "確認してから、イラストを1枚生成します"
         ],
-        "buttons": [
-          "確認へ進む",
-          "入力に戻る"
-        ],
+        "buttons": [],
         "labels": [
-          "画風 必須 色や線の雰囲気だけを書きます。",
-          "内容 必須 描く場面だけを書きます。"
+          "画風",
+          "内容"
         ],
         "ariaLabels": [],
         "links": [
@@ -850,6 +849,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -890,7 +890,6 @@
         ],
         "buttons": [
           "をコピー",
-          "確認へ進む",
           "実行結果を再確認",
           "受付情報を解除",
           "同じ内容で受付を確認",
@@ -937,6 +936,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -1021,6 +1021,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -1098,6 +1099,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -1180,6 +1182,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -1259,6 +1262,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -1340,6 +1344,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-copy-status.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -1422,6 +1427,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/brand-mark.tsx",
         "apps/client/app/check-mark.tsx",
+        "apps/client/app/compose-card.tsx",
         "apps/client/app/compose-field.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
@@ -2374,6 +2380,33 @@
       }
     },
     {
+      "module": "apps/client/app/compose-card.tsx",
+      "usedBy": [
+        "asobi",
+        "denwa",
+        "ehon",
+        "geki",
+        "hiyari",
+        "illust",
+        "kotoba",
+        "mail",
+        "nurie",
+        "otayori",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "確認へ進む",
+          "入力に戻る"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/compose-copy-status.tsx",
       "usedBy": [
         "asobi",
@@ -2854,6 +2887,20 @@
       }
     },
     {
+      "module": "apps/client/app/image-generation/compose-form.tsx",
+      "usedBy": [
+        "illust",
+        "nurie"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/image-generation/copy.ts",
       "usedBy": [
         "illust",
@@ -2861,6 +2908,7 @@
       ],
       "ui": {
         "headings": [
+          "入力内容を確認しました",
           "保存したイラスト",
           "保存したぬりえ"
         ],
@@ -3413,11 +3461,9 @@
         "buttons": [
           "解除する",
           "解除せず戻る",
-          "確認へ進む",
           "実行状況を再確認",
           "受付状況を確認",
-          "受付不明を解除",
-          "入力に戻る"
+          "受付不明を解除"
         ],
         "labels": [],
         "ariaLabels": [],
@@ -3501,7 +3547,9 @@
         "denwa",
         "ehon",
         "hiyari",
+        "illust",
         "kotoba",
+        "nurie",
         "otayori",
         "seisaku"
       ],

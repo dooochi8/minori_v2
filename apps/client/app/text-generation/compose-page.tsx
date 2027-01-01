@@ -7,22 +7,14 @@ import { useLocation } from "react-router";
 import { AiResultDisclaimer } from "../ai-result-disclaimer";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
+import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeHeading, type ComposeNotice } from "../compose-heading";
 import { ExternalAiConsentGate } from "../consent/external-ai";
 import { useGardens } from "../garden-hooks";
-import type { GardenRecheck, GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { useTextRunGardenChoice } from "./garden-choice";
 import { usePageParams } from "../platform/use-page-params";
-
-export interface TextComposeFormProps {
-  readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
-  readonly userId: string;
-  readonly onUnauthorized: () => void;
-  readonly onSelectGarden: (gardenId: string) => void;
-  readonly onRefreshGardens: () => void;
-  readonly onRecheckGardens: () => Promise<GardenRecheck>;
-}
 
 function GardenMessage({ state }: { readonly state: GardenState }) {
   switch (state.kind) {
@@ -48,7 +40,7 @@ export function TextComposePage({ title, lede, notice, otherGardenRun, form }: {
   readonly lede: string;
   readonly notice: ComposeNotice;
   readonly otherGardenRun: OtherGardenRun;
-  readonly form: (props: TextComposeFormProps) => ReactNode;
+  readonly form: (props: ComposeFormProps) => ReactNode;
 }) {
   const session = useSession();
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;

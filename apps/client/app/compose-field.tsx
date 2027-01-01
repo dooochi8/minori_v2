@@ -23,7 +23,7 @@ export function ComposeField({ id, error, label, requirement, hint, noteId, clas
   readonly label: string;
   readonly requirement?: "必須" | "任意";
   readonly hint?: string | undefined;
-  readonly noteId?: string;
+  readonly noteId?: string | undefined;
   readonly className?: string;
   readonly children: (control: ComposeControlProps) => ReactNode;
 }) {

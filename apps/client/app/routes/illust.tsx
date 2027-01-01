@@ -9,7 +9,8 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { IllustComposeForm } from "../illust-compose/components";
+import { illustCompose } from "../illust-compose/definition";
+import { ImageComposeForm } from "../image-generation/compose-form";
 import { useImageRunGardenChoice } from "../image-generation/garden-choice";
 import { usePageParams } from "../platform/use-page-params";
 import { useLocation } from "react-router";
@@ -80,8 +81,9 @@ export default function Illust() {
 
         {gardenState.kind === "ready" ? (
           <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={searchParams.has("runId")}>
-            <IllustComposeForm
+            <ImageComposeForm
               key={scopeKey}
+              definition={illustCompose}
               gardenState={gardenState}
               userId={user.id}
               onUnauthorized={session.refresh}

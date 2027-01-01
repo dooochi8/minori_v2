@@ -1,7 +1,7 @@
 import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiScriptText, type GekiInputField } from "@minori/contracts";
 
+import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeField } from "../compose-field";
-import type { TextComposeFormProps } from "../text-generation/compose-page";
 import { StructuredComposeForm, type StructuredInputControls } from "../text-generation/structured-form";
 import { gekiCompose } from "./compose";
 import { GekiChildrenCountContext, GekiDraftBody } from "./draft-body";
@@ -58,7 +58,7 @@ function childrenCountIn(input: GekiInputDraft): number | null {
   return checked.kind === "accepted" ? checked.value.childrenCount : null;
 }
 
-export function GekiComposeForm(props: TextComposeFormProps) {
+export function GekiComposeForm(props: ComposeFormProps) {
   return (
     <StructuredComposeForm
       {...props}

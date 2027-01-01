@@ -1,7 +1,7 @@
 import { ehonDraftSections, type EhonDraft } from "@minori/contracts";
 
+import type { ComposeFormProps } from "../compose-form-props";
 import { TextResultSections } from "../text-result/components";
-import type { TextComposeFormProps } from "../text-generation/compose-page";
 import { InputRows } from "../text-generation/input-rows";
 import { StructuredComposeForm } from "../text-generation/structured-form";
 import { ehonCompose } from "./definition";
@@ -11,7 +11,7 @@ function EhonOriginal({ draft }: { readonly draft: EhonDraft }) {
   return <TextResultSections sections={ehonDraftSections(draft)} />;
 }
 
-export function EhonComposeForm(props: TextComposeFormProps) {
+export function EhonComposeForm(props: ComposeFormProps) {
   return (
     <StructuredComposeForm
       {...props}

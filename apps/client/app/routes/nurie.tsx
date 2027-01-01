@@ -9,8 +9,9 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { ImageComposeForm } from "../image-generation/compose-form";
 import { useImageRunGardenChoice } from "../image-generation/garden-choice";
-import { NurieComposeForm } from "../nurie-compose/components";
+import { nurieCompose } from "../nurie-compose/definition";
 import { usePageParams } from "../platform/use-page-params";
 import { useLocation } from "react-router";
 
@@ -80,8 +81,9 @@ export default function Nurie() {
 
         {gardenState.kind === "ready" ? (
           <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={searchParams.has("runId")}>
-            <NurieComposeForm
+            <ImageComposeForm
               key={scopeKey}
+              definition={nurieCompose}
               gardenState={gardenState}
               userId={user.id}
               onUnauthorized={session.refresh}
