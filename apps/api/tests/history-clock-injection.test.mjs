@@ -7,7 +7,7 @@ const CLOCK_READERS = [
   "createDurableAiRunHistoryRepository",
   "createDurableAiRunReadRepository",
 ];
-const WALL_CLOCK = /\b(?:Date\.now\s*\(|new\s+Date\s*\(|systemClock\b)/u;
+const WALL_CLOCK = /\b(?:Date\.now\s*\(|new\s+Date\s*\(\s*\)|systemClock\b)/u;
 
 function callArguments(source, openParen) {
   let depth = 0;
@@ -73,6 +73,10 @@ test("時計の走査は、now の欠落と実時刻の渡しを見つける", (
   );
   assert.deepEqual(
     missingClockInjections("createDurableAiRunReadRepository({ database, now: () => NOW })", "fixed.mjs"),
+    [],
+  );
+  assert.deepEqual(
+    missingClockInjections("createDurableAiRunReadRepository({ database, now: () => new Date(NOW_MS).toISOString() })", "fixed-ms.mjs"),
     [],
   );
 });
