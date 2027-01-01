@@ -23,11 +23,19 @@ const rules = [
   },
   {
     id: "unawaited-drive-seed",
-    pattern: new RegExp(`(?<![\\w.]|await |return )\\b(?:${SCENARIO_D1_HELPER_NAMES.join("|")})\\(`, "u"),
+    pattern: new RegExp(`(?<![\\w.]|await |return |function )\\b(?:${[...SCENARIO_D1_HELPER_NAMES, "watchApi", "changeAfterAnswers"].join("|")})\\(`, "u"),
     files: (file) => file.startsWith(`${scenariosDirectory}/`),
-    message: `${SCENARIO_D1_HELPER_NAMES.join("・")} は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）`,
-    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);", "  expireInvitations(late, owner.garden);", "expireTermsConsent(owner);"],
-    good: ["  await addMember(staff, owner.garden, \"member\");", "const rows = (await feedbackRows(author)).find((row) => row.ok);", "async function signIn({ addMember, grantOperator }) {", "  await expireSessions(user);"],
+    message: `${SCENARIO_D1_HELPER_NAMES.join("・")} は API の D1 窓口へ送る Promise を返す。await しないと seed が終わる前に画面操作が始まる（HIRANO-762）。support/api-requests.mjs の watchApi と changeAfterAnswers も、await しないと要求を数える前や変える前に次の操作へ進む（HIRANO-846）`,
+    bad: ["  addMember(staff, owner.garden, \"member\");", "const joined = joinGarden(user, { garden: \"園\" });", "const rows = feedbackRows(author).find((row) => row.ok);", "  expireInvitations(late, owner.garden);", "expireTermsConsent(owner);", "  changeAfterAnswers(expireSessions, user);", "  const changeAfterAnswers = watchApi(context);"],
+    good: ["  await addMember(staff, owner.garden, \"member\");", "const rows = (await feedbackRows(author)).find((row) => row.ok);", "async function signIn({ addMember, grantOperator }) {", "  await expireInvitations(late, owner.garden);", "  await changeAfterAnswers(expireSessions, user);", "  const changeAfterAnswers = await watchApi(context);", "export async function watchApi(context) {", "  return async function changeAfterAnswers(change, ...args) {"],
+  },
+  {
+    id: "mutates-before-load",
+    pattern: /\b(?:expireSessions|expireTermsConsent)\s*\(/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`),
+    message: "シナリオで expireSessions・expireTermsConsent を直接呼ばない。画面の読み込みが残っていると、変えた後に API へ届いた要求が Session の行を消したり、画面を先に移したりして、たまに落ちる。最初の画面の前に support/api-requests.mjs の watchApi で changeAfterAnswers を作り、await changeAfterAnswers(expireSessions, 利用者) で、残っている応答が返ってから変える（HIRANO-846）",
+    bad: ["  await expireSessions(user);", "await expireTermsConsent(owner);", "  await changeAfterAnswers(() => expireSessions(user));", "await helpers.expireSessions(user);"],
+    good: ["  await changeAfterAnswers(expireSessions, user);", "await changeAfterAnswers(expireTermsConsent, owner);", "export default async function usage({ seed, expireTermsConsent, expect }) {", "  await expireInvitations(late, owner.garden);"],
   },
   {
     id: "cross-process-sqlite-write",
@@ -154,6 +162,18 @@ test("heading-without-level が見逃すと分かっている書き方：文字�
   ]) assert.equal(pattern.test(line), false, line);
 });
 
+test("mutates-before-load が見逃すと分かっている書き方：別名、省略可能な呼び出し、call、かっこや添字、別の関数へ渡す形", () => {
+  const { pattern } = rules.find(({ id }) => id === "mutates-before-load");
+  for (const line of [
+    "const late = expireSessions;",
+    "await expireSessions?.(user);",
+    "await expireSessions.call(null, user);",
+    "await (expireSessions)(user);",
+    'await helpers["expireSessions"](user);',
+    "await change(expireSessions, user);",
+  ]) assert.equal(pattern.test(line), false, line);
+});
+
 test("時間を数えてよいファイルの一覧には、実際に数えているものだけを置く", async () => {
   const { pattern } = rules.find(({ id }) => id === "own-time-window");
   for (const file of TIME_OWNERS) assert.match(await readFile(path.join(repositoryRoot, file), "utf8"), pattern, `${file} はもう時間を数えていない。一覧から外す`);
@@ -174,19 +194,19 @@ test("own-time-window は still-on-load・server-limit・ui-random-walk を検�
 
 function fakeTab({ closeFails = false } = {}) {
   const closed = [];
-  return { closed, close: async () => { closed.push("close"); if (closeFails) throw new Error("閉じるときの失敗"); } };
+  return { closed, goto: async (url) => { closed.push(url); }, close: async () => { closed.push("close"); if (closeFails) throw new Error("閉じるときの失敗"); } };
 }
 
 const openers = [
-  { name: "withNewTab", run: (tab, work) => withNewTab({ newPage: async () => tab }, work) },
-  { name: "withOpenedTab", run: (tab, work) => withOpenedTab({ waitForEvent: async (event) => (event === "page" ? tab : null) }, async () => undefined, work) },
+  { name: "withNewTab", leaves: ["about:blank", "close"], run: (tab, work) => withNewTab({ newPage: async () => tab }, work) },
+  { name: "withOpenedTab", leaves: ["close"], run: (tab, work) => withOpenedTab({ waitForEvent: async (event) => (event === "page" ? tab : null) }, async () => undefined, work) },
 ];
 
-for (const { name, run } of openers) {
+for (const { name, leaves, run } of openers) {
   test(`${name} は使い終わりでも途中の失敗でもタブを1回閉じ、結果と最初の失敗を渡す`, async () => {
     const done = fakeTab();
     assert.equal(await run(done, async (tab) => (tab === done ? "結果" : "別のタブ")), "結果");
-    assert.deepEqual(done.closed, ["close"]);
+    assert.deepEqual(done.closed, leaves);
 
     const failed = fakeTab({ closeFails: true });
     await assert.rejects(run(failed, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);

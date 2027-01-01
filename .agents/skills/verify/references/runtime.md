@@ -66,7 +66,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `expectNoProblems(見出し, 問題の配列)` | 判定として数えるが、問題があってもその場では止めない。シナリオの最後に（途中で止まったときはその失敗と一緒に）、`見出し: 問題` の形でまとめて失敗にする。幅や端末ごとに測った結果を全部出したいときに使う |
 | `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す。どれも Promise を返すので `await` する |
 | `grantOperator(利用者)` | その利用者を運営者表（`platform_operators`）に入れる。`/ops` の検証に使う。`await` する |
-| `expireSessions(利用者)` | その利用者の Session（D1 の `session`）の作成と最終利用を、API の絶対期限と無操作期限の長いほうと1分だけ前へずらし、API の判定で期限切れにする。期限は `apps/api/dist/auth.js` から読む。`expires_at` は動かさない。`await` する |
+| `expireSessions(利用者)` | その利用者の Session（D1 の `session`）の作成と最終利用を、API の絶対期限と無操作期限の長いほうと1分だけ前へずらし、API の判定で期限切れにする。期限は `apps/api/dist/auth.js` から読む。`expires_at` は動かさない。直接は呼ばず、下の `watchApi` を通す |
 | `expireInvitations(利用者, 園)` | その園のその利用者宛ての受け入れ待ちの招待の送信・更新・期限の時刻を「有効期間と1分」だけ前へずらし、期限切れにする。`await` する |
 | `expireSupportGrants(運営者)` | その運営者に出ている期限内のサポート閲覧の許可の発行と期限の時刻を同じ幅だけ前へずらし、1分前に期限切れにする。`await` する |
 | `failAiKey(園, 事業者, { kind, status })` | その園の `anthropic` か `google` のキーに、実行の失敗（`billing_blocked` など）と状態（`usable`・`needs_check`）を記録する。合成 Provider はキーを使わないので、実行の失敗の表示はこれで作る。`await` する |
@@ -76,6 +76,8 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
 
 操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記し、[所要時間の表](#suiteci-と同じ一括実行)に足す。別のタブは [`support/tabs.mjs`](../scenarios/support/tabs.mjs) の `withNewTab`（自分で開く）か `withOpenedTab`（リンクなどで開く）を使う。どちらも、開いた後の処理が失敗してもタブを閉じる。直接開く・待つ形は `tests/drive-scenario-guards.test.mjs` が止めるが、`window.open`、`context.pages()`、改行をはさむ呼び出しは見ない。
+
+`expireSessions` と `expireTermsConsent` は、画面の読み込みが残っているうちに呼ぶと、後から API へ届いた要求が先に拒否を受け取り、結果が変わる。[`support/api-requests.mjs`](../scenarios/support/api-requests.mjs) を通す。最初の画面を開く前に `const changeAfterAnswers = await watchApi(context)` とし、`await changeAfterAnswers(expireSessions, 利用者)` の形で1回だけ変える。それまでの API の要求はシナリオが中継するので、画面が取り消した要求や前の画面の要求の応答も待てる。中継している要求が残ったままタブを閉じると、ブラウザが同じ要求を中継の外で送り直す。足したタブは、閉じる前に `about:blank` へ移る `withNewTab`（[`support/tabs.mjs`](../scenarios/support/tabs.mjs)）で開く。変える間の新しい API の要求は失敗させ、終わると中継を外す。先に読み込みの完了を画面の表示で待つ。`page` は `about:blank` へ移さない。CI の実行記録（`scripts/drive-coverage.mjs`）が画面の読み込みの数と合わなくなって落ちる。`page.route` で扱っている要求は中継を通らないので、外してから呼ぶ（HIRANO-846）。
 
 シナリオを書く時に2回以上繰り返したミスは次の3つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#スキルに書くとき)）。
 
