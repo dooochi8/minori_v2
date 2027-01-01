@@ -10,14 +10,15 @@ export function useStartOver({ ready, firstFieldId, startOver, keepInput = moveA
   readonly firstFieldId: string;
   readonly keepInput?: (move: () => void) => void;
 }): () => void {
-  const awaitingField = useRef(false);
+  const nextFieldId = useRef<string | null>(null);
   useFocusOnChange(ready, () => {
-    if (!ready || !awaitingField.current) return null;
-    awaitingField.current = false;
-    return document.getElementById(firstFieldId);
+    if (!ready || nextFieldId.current === null) return null;
+    const field = document.getElementById(nextFieldId.current);
+    nextFieldId.current = null;
+    return field;
   });
   return () => {
-    awaitingField.current = true;
+    nextFieldId.current = firstFieldId;
     keepInput(startOver);
   };
 }
