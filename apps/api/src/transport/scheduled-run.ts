@@ -7,6 +7,7 @@ export const SCHEDULED_TASKS = [
   "retention.waiting_runs",
   "retention.history_titles",
   "retention.feedback_snapshots",
+  "retention.support_grant_reasons",
   "account_deletion.purge",
   "retention.usage_audit_logs",
   "retention.client_error_counts",

@@ -76,6 +76,7 @@ const migrationNames = [
   "0041_organization-cost-lines.sql",
   "0042_seven-app-features.sql",
   "0043_support-access-grants.sql",
+  "0044_support-grant-reason-retention.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -1155,6 +1156,37 @@ test("operator audits survive the support-grant migration, and grants and their 
   assert.deepEqual(await remaining(), [{ grant_id: "grant-2", resource_id: "run-1" }], "許可した人を消すと、許可も対象も消える");
   await executeSql(scenario, "DELETE FROM organization WHERE id = 'org-2';");
   assert.deepEqual(await remaining(), []);
+});
+
+test("support grants and what they show survive the reason migration, and afterwards a reason can be erased but never left blank", async (t) => {
+  const beforeErasure = migrationNames.indexOf("0044_support-grant-reason-retention.sql");
+  const scenario = await createMigratedScenario(t, beforeErasure);
+  const grants = async () => (await executeSql(scenario, "SELECT * FROM support_access_grants ORDER BY id;"))[0].results;
+  const shown = async () => (await executeSql(scenario, "SELECT grant_id, resource_id FROM support_access_grant_resources ORDER BY 1, 2;"))[0].results;
+  const indexes = async () => (await executeSql(scenario, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'support_access_grants' AND sql IS NOT NULL ORDER BY name;"))[0].results.map(({ name }) => name);
+  const setReason = (value) => `UPDATE support_access_grants SET reason = ${value} WHERE id = 'grant-1';`;
+  await executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1), ('operator-1', 'Op', 'op@example.test', 1, 1, 1);",
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1);",
+    "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('consent-1', 'user-1', 'support_view', 'grant-1', 'v1', 1), ('consent-2', 'user-1', 'support_view', 'grant-2', 'v1', 1);",
+    `INSERT INTO support_access_grants (id, organization_id, grantor_user_id, grantor_member_id, operator_user_id, consent_id, resource_type, reason, idempotency_key, granted_at_ms, expires_at_ms)
+      VALUES ('grant-1', 'org-1', 'user-1', 'member-1', 'operator-1', 'consent-1', 'ai_run', '相談1', 'support-key-0001', 10, 20), ('grant-2', 'org-1', 'user-1', 'member-1', 'operator-1', 'consent-2', 'shared_artifact', '相談2', 'support-key-0002', 10, 20);`,
+    "INSERT INTO support_access_grant_resources (grant_id, resource_id) VALUES ('grant-1', 'run-1'), ('grant-1', 'run-2'), ('grant-2', 'share-1');",
+  ].join(" "));
+  const before = { grants: await grants(), shown: await shown(), indexes: await indexes() };
+  assert.deepEqual([before.grants.length, before.shown.length], [2, 3]);
+  await assertRejected(scenario, setReason("NULL"), /NOT NULL constraint failed/u);
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeErasure]), path.join(scenario.migrations, migrationNames[beforeErasure]));
+  await applyMigrations(scenario);
+  assert.deepEqual({ grants: await grants(), shown: await shown() }, { grants: before.grants, shown: before.shown });
+  assert.deepEqual(await indexes(), [...before.indexes, "support_access_grants_reason_expiry_idx"].sort());
+
+  for (const refused of ["''", "' '", "' 相談'", `'${"あ".repeat(501)}'`]) await assertRejected(scenario, setReason(refused), /CHECK constraint failed/u);
+  await executeSql(scenario, setReason("NULL"));
+  assert.deepEqual((await grants()).map(({ id, reason }) => [id, reason]), [["grant-1", null], ["grant-2", "相談2"]]);
+  await executeSql(scenario, "DELETE FROM support_access_grants WHERE id = 'grant-1';");
+  assert.deepEqual(await shown(), [{ grant_id: "grant-2", resource_id: "share-1" }], "許可を消すと、作り直した表でも対象が消える");
 });
 
 test("AI key rows hold one key per garden and provider, reject malformed ciphertext, states and times, and outlive the owner who registered them", async (t) => {

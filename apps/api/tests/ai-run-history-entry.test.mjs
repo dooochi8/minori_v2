@@ -499,9 +499,9 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   logs.length = 0;
   const outcomes = await runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z"));
   assert.deepEqual(outcomes.map(({ task, ok }) => [task, ok]), [
-    ["retention.scheduled", false], ["retention.expired_bodies", true], ["retention.waiting_runs", true], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true], ["retention.client_error_report_limits", true],
+    ["retention.scheduled", false], ["retention.expired_bodies", true], ["retention.waiting_runs", true], ["retention.history_titles", true], ["retention.feedback_snapshots", true], ["retention.support_grant_reasons", true], ["account_deletion.purge", true], ["retention.usage_audit_logs", true], ["retention.client_error_counts", true], ["retention.client_error_report_limits", true],
     ["retention.ai_key_attempts", true], ["ai_keys.reencrypt", true],
   ]);
   assert.match(logs.find((entry) => entry.event === "retention.scheduled").error, /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.expired_bodies", "retention.waiting_runs", "retention.history_titles", "retention.feedback_snapshots", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"]);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.expired_bodies", "retention.waiting_runs", "retention.history_titles", "retention.feedback_snapshots", "retention.support_grant_reasons", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"]);
 });

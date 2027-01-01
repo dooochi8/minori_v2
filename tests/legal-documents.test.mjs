@@ -13,7 +13,8 @@ const { createElement } = await import("../apps/client/node_modules/react/index.
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { MemoryRouter, Route, Routes } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { default: Legal, meta } = await import("../apps/client/dist/types/app/routes/legal.js");
-const { CONSENT_DOCUMENTS, COST_LINE_MAX_JPY, COST_LINE_MIN_JPY, DEFAULT_COST_LINES, ROLE_LABELS, SHARE_VISIBILITY_LABELS } = await import("../packages/contracts/dist/index.js");
+const { CONSENT_DOCUMENTS, COST_LINE_MAX_JPY, COST_LINE_MIN_JPY, DEFAULT_COST_LINES, ROLE_LABELS, SHARE_VISIBILITY_LABELS, SUPPORT_GRANT_REASON_RETENTION_DAYS } = await import("../packages/contracts/dist/index.js");
+const { SUPPORT_RESOURCE_POLICY } = await import("../apps/api/dist/domain/support-access/conditions.js");
 
 function render(path) {
   return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [path] },
@@ -39,7 +40,7 @@ const DOCUMENTS = [
     path: CONSENT_DOCUMENTS.privacy.path,
     title: "プライバシーポリシー",
     sections: Array.from({ length: 11 }, (_, index) => `${index + 1}. `),
-    placeholders: ["【外部ベータの開始日に記入】", "【要確認：正式な事業者名】", "【要確認：各事業者の保持期間】", "【要確認：保存日数】", "【要確認：園の共有と園の設定は、本人ではなく園の管理者の許可で見ることの書き方。許可の記録を残す期間】", "【要確認：Google と Anthropic の画面で、入力と生成物が園の契約者に見えないこと】", "【要確認：園の削除はまだ実装されていない】"],
+    placeholders: ["【外部ベータの開始日に記入】", "【要確認：正式な事業者名】", "【要確認：各事業者の保持期間】", "【要確認：保存日数】", "【要確認：Google と Anthropic の画面で、入力と生成物が園の契約者に見えないこと】", "【要確認：園の削除はまだ実装されていない】"],
   },
 ];
 
@@ -109,6 +110,18 @@ test("AI の契約者と料金の請求先は園で、預かるキーの扱い�
   ];
   for (const [shown, sentence] of promised) assert.ok(shown.includes(sentence), sentence);
   for (const shown of [terms, privacy]) assert.doesNotMatch(shown, /外部の AI 事業者の有料の API を使い|学習に使わない条件で利用します/u, "運営者が契約する前提の文を残さない");
+});
+
+test("不具合対応で本文を見る許可の決まりは、第6項と第8項で同じ文で、許可できる人と相談の内容を消す日数が実装と合う", () => {
+  const html = render(CONSENT_DOCUMENTS.privacy.path);
+  const sections = new Map(html.split("<h2").slice(1).map((section) => [/>(\d+)\. /u.exec(section)?.[1], text(`<h2${section}`)]));
+  const permissions = "本人の入力と生成物は本人の許可、園で共有したものと園の設定は、園長（管理者）または副管理者の許可によります。";
+  assert.ok(sections.get("6").includes(`運営者が不具合対応のために本文を見る必要がある場合は、許可を得てから、期限を決めて見ます。${permissions}`));
+  assert.ok(sections.get("8").includes(`本文を見るのは、許可を得た不具合対応に限り、期限を決めて見ます。${permissions}`));
+  assert.ok(sections.get("7").includes("許可が終わって（期限が来るか、取り消して）90日後に削除"));
+  assert.equal(SUPPORT_GRANT_REASON_RETENTION_DAYS, 90);
+  for (const shared of ["shared_artifact", "organization_settings"]) assert.deepEqual([...SUPPORT_RESOURCE_POLICY[shared].grantorRoles].sort(), ["admin", "owner"], shared);
+  assert.deepEqual(SUPPORT_RESOURCE_POLICY.ai_run.managerRoles, [], "AI結果の許可は本人だけが扱う");
 });
 
 test("条や項を指す文は、実際にある条・項と内容を指す", () => {
