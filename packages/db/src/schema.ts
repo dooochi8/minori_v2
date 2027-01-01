@@ -1388,7 +1388,7 @@ export const supportAccessGrants = sqliteTable("support_access_grants", {
   operatorUserId: text("operator_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   consentId: text("consent_id").notNull().references(() => consentRecords.id, { onDelete: "cascade" }),
   resourceType: text("resource_type").notNull(),
-  reason: text("reason").notNull(),
+  reason: text("reason"),
   idempotencyKey: text("idempotency_key").notNull(),
   grantedAtMs: integer("granted_at_ms").notNull(),
   expiresAtMs: integer("expires_at_ms").notNull(),
@@ -1397,9 +1397,10 @@ export const supportAccessGrants = sqliteTable("support_access_grants", {
   uniqueIndex("support_access_grants_consent_unique").on(table.consentId),
   index("support_access_grants_operator_expiry_idx").on(table.operatorUserId, table.expiresAtMs),
   index("support_access_grants_organization_expiry_idx").on(table.organizationId, table.expiresAtMs),
+  index("support_access_grants_reason_expiry_idx").on(table.expiresAtMs).where(sql`${table.reason} IS NOT NULL`),
   check("support_access_grants_identifiers", sql`length(trim(${table.id})) > 0 AND length(trim(${table.grantorMemberId})) > 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128`),
   check("support_access_grants_resource_type", sql`${table.resourceType} IN (${SUPPORT_RESOURCE_TYPE_LIST})`),
-  check("support_access_grants_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
+  check("support_access_grants_reason", sql`${table.reason} IS NULL OR (length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500)`),
   check("support_access_grants_period", sql`typeof(${table.grantedAtMs}) = 'integer' AND ${table.grantedAtMs} >= 0 AND typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > ${table.grantedAtMs} AND ${table.expiresAtMs} <= ${table.grantedAtMs} + 604800000`),
 ]);
 

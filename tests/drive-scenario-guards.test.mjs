@@ -85,6 +85,24 @@ const rules = [
     bad: ["await withTimeLimit(300, new Promise(() => {}), \"x\").catch(() => undefined);", "const { withTimeLimit: limit } = frameWatch;"],
     good: ["await letTimePass(page, 300);", "await letTimePassAfter(page, HOLD_MS, () => touchStart());", "await waitOutServerLimit(page, signInWait * 1_000);"],
   },
+  {
+    id: "heading-without-level",
+    pattern: /\bgetByRole\(\s*["'`]heading["'`]\s*,\s*\{(?![^}]*\blevel\b)[^}]*\bname:\s*[\w$.?[\]]*\bheading\b/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`),
+    message: "画面の一覧や引数の heading で見出しを探すときは、level も書く。ページの見出し（h1）と同じ名前の見出し（h2）があとから出る画面では、出た後に探すと2つ見つかって落ちる（HIRANO-965）",
+    bad: [
+      "    await page.getByRole(\"heading\", { name: entry.heading, exact: true }).waitFor();",
+      "  await page.getByRole('heading', { exact: true, name: heading }).waitFor();",
+      "const title = page.getByRole(\"heading\", { name: app.copy.heading });",
+      "const first = page.getByRole(\"heading\", { name: ENTRIES[0]?.heading, exact: true });",
+    ],
+    good: [
+      "    await page.getByRole(\"heading\", { level: 1, name: entry.heading, exact: true }).waitFor();",
+      "  await page.getByRole(\"heading\", { name: heading, exact: true, level: 2 }).waitFor();",
+      "  await page.getByRole(\"heading\", { name: target.inputHeading, exact: true }).waitFor();",
+      "  await page.getByRole(\"heading\", { name: \"返信の材料を入力\", exact: true }).waitFor();",
+    ],
+  },
 ];
 
 async function filesUnder(directory) {
@@ -123,6 +141,16 @@ test("own-time-window が見逃すと分かっている書き方：Date.now の�
     "element.addEventListener(\"click\", ({ timeStamp }) => { at = timeStamp; });",
     "await button.click({ delay: 300 });",
     "await dialog.waitFor({ timeout: 300 }).catch(() => undefined);",
+  ]) assert.equal(pattern.test(line), false, line);
+});
+
+test("heading-without-level が見逃すと分かっている書き方：文字列の直書き、heading 以外の名前、行をまたぐ呼び出し", () => {
+  const { pattern } = rules.find(({ id }) => id === "heading-without-level");
+  for (const line of [
+    "await page.getByRole(\"heading\", { name: \"絵本を探す\", exact: true }).waitFor();",
+    "await page.getByRole(\"heading\", { name: target.title, exact: true }).waitFor();",
+    "await page.getByRole(\"heading\", { name, exact: true }).waitFor();",
+    "  name: entry.heading,",
   ]) assert.equal(pattern.test(line), false, line);
 });
 

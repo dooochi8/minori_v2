@@ -50,7 +50,7 @@ export const RESTORED_AS_IS = Object.freeze({
   quota_balances: "T より後の利用は戻さない（RPO の範囲で失う）",
   quota_reservations: "T より後の利用は戻さない（RPO の範囲で失う）",
   support_access_grant_resources: "閲覧の許可の対象は、許可と一緒に足すだけで書き換えない",
-  support_access_grants: "閲覧の許可は足す向き。取消は consent_records の撤回で、consent-withdrawn がまた当てる",
+  support_access_grants: "閲覧の許可は足す向き。取消は consent_records の撤回で、consent-withdrawn がまた当てる。消した相談の内容は、毎時の定時処理がまた消す",
   tenant_invitation_deliveries: "送信記録は足す向き",
   tenant_transaction_guards: "一時的な検査用の行",
   two_factor_used_codes: "使用済みコードは数分で期限が切れる",

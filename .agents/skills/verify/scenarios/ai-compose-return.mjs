@@ -24,7 +24,7 @@ export default async function aiComposeReturn({ page, step, login, signedInHome,
   const navigation = () => page.getByRole("navigation", { name: /メインナビゲーション|モバイルナビゲーション/u }).filter({ visible: true }).first();
   for (const entry of ENTRIES) {
     await page.goto(entry.path);
-    await page.getByRole("heading", { name: entry.heading, exact: true }).waitFor();
+    await page.getByRole("heading", { level: 1, name: entry.heading, exact: true }).waitFor();
     const nav = navigation();
     const currentCount = await nav.locator('[aria-current="page"]').count();
     expect(currentCount === 1, `${entry.screen}: ナビの選択中は1つのはず: ${currentCount}`);
