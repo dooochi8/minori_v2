@@ -112,6 +112,21 @@ const DISCARDS_DRAFT = {
   unavailable: false,
 } as const satisfies Record<TextClientError["code"], boolean>;
 
+const KEEPS_EDIT_FOR_RELOAD = {
+  conflict: true,
+  unknown: true,
+  unauthorized: false,
+  consent_required: false,
+  forbidden: false,
+  not_found: false,
+  invalid: false,
+  unavailable: false,
+} as const satisfies Record<TextClientError["code"], boolean>;
+
+export function editorKeepsEditForReload(code: TextClientError["code"]): boolean {
+  return KEEPS_EDIT_FOR_RELOAD[code];
+}
+
 export function editorDiscardsDraft(code: TextClientError["code"]): boolean {
   return DISCARDS_DRAFT[code];
 }

@@ -11,7 +11,7 @@ import { CopyLabel } from "../copy-label.js";
 import { JellyLabel } from "../jelly-label.js";
 import { MANAGER_ROLES_LABEL } from "../role-labels.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
-import { createTextEditorTarget, editBeforeReloadUnlessIn, editorDiscardsDraft, withEditBeforeReload, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, textEditorSections, type TextEditBeforeReload, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+import { createTextEditorTarget, editBeforeReloadUnlessIn, editorDiscardsDraft, editorKeepsEditForReload, withEditBeforeReload, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, textEditorSections, type TextEditBeforeReload, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export { replaceableTextEditor, textEditorOperating, textEditorUnsaved } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
@@ -105,7 +105,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       : "unavailable";
     setError({ target: owner.target, message: messages[code] });
     const unsaved = latest.current;
-    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorTextUnsaved(owner.target, unsaved.document, unsaved.text)) editBeforeReload.set({ target: owner.target, text: unsaved.text });
+    if (editorKeepsEditForReload(code) && unsaved?.target === owner.target && textEditorTextUnsaved(owner.target, unsaved.document, unsaved.text)) editBeforeReload.set({ target: owner.target, text: unsaved.text });
     notify(owner, textEditorUnavailable(owner.state));
     if (editorDiscardsDraft(code)) {
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();

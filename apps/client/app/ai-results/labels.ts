@@ -51,6 +51,17 @@ export function historyErrorTitle(reason: AiRunPageError): string {
   }
 }
 
+const RETRYABLE_HISTORY_ERRORS = {
+  unavailable: true,
+  invalid: true,
+  not_found: true,
+  forbidden: false,
+  unauthorized: false,
+  consent_required: false,
+  identity_mismatch: false,
+  identity_unavailable: false,
+} as const satisfies Record<AiRunPageError, boolean>;
+
 export function canRetryHistory(reason: AiRunPageError): boolean {
-  return reason === "unavailable" || reason === "invalid" || reason === "not_found";
+  return RETRYABLE_HISTORY_ERRORS[reason];
 }

@@ -264,3 +264,58 @@ test("ログイン済みで /login を開いて同意したときは、移らず
     view.unmount();
   }
 });
+
+test("ログイン状態を確かめられないときは、ログインフォームに理由を出す", async () => {
+  const view = await renderLogin(serverWith({ sessions: [json(500, {})] }));
+  try {
+    const message = "ログイン状態を確認できませんでした。再度お試しください。";
+    assert.ok(await settle(() => text(view.container, "p", message).length === 1), view.container.textContent.slice(0, 300));
+    assert.equal(text(view.container, "p", message)[0].getAttribute("role"), "alert");
+  } finally {
+    view.unmount();
+  }
+});
+
+function operations(container) {
+  return [...byTag(container, "input"), ...byTag(container, "button")];
+}
+
+function assertLocked(container, locked) {
+  const controls = operations(container);
+  assert.ok(controls.length > 1);
+  for (const control of controls) assert.equal(control.matches(":disabled"), locked, `${control.getAttribute("id") ?? control.textContent} の disabled`);
+}
+
+test("ログインの応答を待つ間は、入力とボタンを押せなくして送信中と伝え、失敗したら戻す", async () => {
+  const pending = Promise.withResolvers();
+  const view = await renderLogin(serverWith({ signIn: () => pending.promise, sessions: [json(401, {})] }));
+  try {
+    await submitSignIn(view);
+    assert.ok(await settle(() => text(view.container, "button", "ログインしています…").length === 1), "送信中の表示が出ない");
+    assertLocked(view.container, true);
+    await act(async () => { pending.resolve(json(500, {})); });
+    assert.ok(await settle(() => text(view.container, "button", "ログイン").length === 1), "待ち終わってもボタンが戻らない");
+    assertLocked(view.container, false);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("この端末からのログアウトの応答を待つ間は、二重に押せず、失敗したら戻す", async () => {
+  const pending = Promise.withResolvers();
+  const answer = serverWith({ sessions: [json(200, session)] });
+  const view = await renderLogin(async (target, init) => pathOf(target) === "/api/auth/sign-out" ? pending.promise : answer(target, init));
+  try {
+    assert.ok(await settle(() => stayedOnSession(view)), "ログイン中の表示が出ない");
+    await type(input(view.container, "reauth-password"), "correct horse battery");
+    assertLocked(view.container, false);
+    const [signOut] = text(view.container, "button", "この端末からログアウト");
+    await act(async () => { signOut.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    assertLocked(view.container, true);
+    await act(async () => { pending.resolve(json(500, {})); });
+    assert.ok(await settle(() => byTag(view.container, "p").some((node) => node.getAttribute("role") === "alert")), "失敗の理由が出ない");
+    assertLocked(view.container, false);
+  } finally {
+    view.unmount();
+  }
+});

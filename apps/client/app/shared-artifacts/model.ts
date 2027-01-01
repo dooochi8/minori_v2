@@ -55,7 +55,9 @@ function readError(reason: unknown): SharedArtifactError {
     case "not_found":
     case "unavailable":
       return reason.code;
-    default:
+    case "conflict":
+    case "unknown":
+    case "invalid":
       return "invalid";
   }
 }

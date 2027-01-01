@@ -21,7 +21,6 @@ import {
   type AiRunHistoryFilter,
   type AiRunHistoryItem,
   type AiRunHistoryPage,
-  type AiRunObservationResult,
   type AiRunRequest,
   type AiRunRecord,
 } from "./model";
@@ -199,20 +198,6 @@ interface DetailOptions {
   readonly onConsentRequired?: () => void;
 }
 
-function observationFailure(result: AiRunObservationResult): AiRunPageError | null {
-  switch (result.kind) {
-    case "unauthorized":
-    case "consent_required":
-    case "forbidden":
-    case "not_found":
-    case "identity_mismatch":
-    case "invalid":
-      return result.kind;
-    default:
-      return null;
-  }
-}
-
 export function useAiRunDetail(options: DetailOptions) {
   const key = JSON.stringify([options.enabled, options.runId, options.organizationId, options.userId]);
   const { state, publish, read } = useKeyedState<AiRunDetailState>(key, { kind: "loading" });
@@ -271,19 +256,25 @@ export function useAiRunDetail(options: DetailOptions) {
         onCursorReset: () => reSync("cursor_reset"),
       });
       if (signal.aborted) return;
-      if (observed.kind === "terminal" || observed.kind === "exhausted" || observed.kind === "aborted") {
-        const synced = await reSync(observed.kind === "terminal" ? "terminal" : "gave_up");
-        if (typeof synced === "string") notifySession(session.current, synced, "detail");
-        return;
-      }
-      if (observed.kind === "unavailable") {
-        stopObserving();
-        return;
-      }
-      const failure = observationFailure(observed);
-      if (failure !== null) {
-        notifySession(session.current, failure, "detail");
-        publish(key, { kind: "error", reason: failure });
+      switch (observed.kind) {
+        case "terminal":
+        case "exhausted":
+        case "aborted": {
+          const synced = await reSync(observed.kind === "terminal" ? "terminal" : "gave_up");
+          if (typeof synced === "string") notifySession(session.current, synced, "detail");
+          return;
+        }
+        case "unavailable":
+          stopObserving();
+          return;
+        case "unauthorized":
+        case "consent_required":
+        case "forbidden":
+        case "not_found":
+        case "identity_mismatch":
+        case "invalid":
+          notifySession(session.current, observed.kind, "detail");
+          publish(key, { kind: "error", reason: observed.kind });
       }
     })().catch(() => {
       if (signal.aborted) return;

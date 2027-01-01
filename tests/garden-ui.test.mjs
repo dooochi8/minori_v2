@@ -19,7 +19,6 @@ test("ホームは園の取得状態をAppFrameと選択UIへ渡す", () => {
     assert.match(route, /identityKey:.*session\.state\.session\.user\.id/u);
     assert.match(route, /onUnauthorized: session\.refresh/u);
   }
-  assert.match(hooks, /result\.kind === "unauthorized" \|\| result\.kind === "identity_mismatch"/u);
 });
 
 test("園UIはloading、empty、failed、readyを混同せず、園の再取得で古い応答に上書きされない", () => {

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
+  gardenAccess,
   GARDEN_IDENTIFIER_MAX_LENGTH,
   GARDEN_LIST_MAX_ITEMS,
   GARDEN_NAME_MAX_LENGTH,
@@ -353,4 +354,21 @@ test("保持期間を変えられる園は、選択中の園で園長のとき�
   assert.equal(selectedOwnedGarden(readyWith("member", "owner")), undefined);
   assert.equal(selectedOwnedGarden({ ...readyWith("member", "owner"), selectedGardenId: "garden-1" })?.id, "garden-1");
   assert.equal(selectedOwnedGarden({ kind: "loading" }), undefined);
+});
+
+test("園の確認の結果ごとに、所属・権限なし・ログインの確かめ直し・一時的な失敗を取り違えない", () => {
+  const garden = { id: "garden-1", name: "ひまわり園" };
+  const access = (result) => {
+    const decided = gardenAccess(result, garden.id);
+    return decided.kind === "member" ? decided.garden : decided.reason;
+  };
+  assert.equal(access({ kind: "ready", userId: "user-1", gardens: [{ id: "garden-2" }, garden] }), garden);
+  assert.deepEqual([
+    { kind: "ready", userId: "user-1", gardens: [{ id: "garden-2" }] },
+    { kind: "unauthorized" },
+    { kind: "identity_mismatch" },
+    { kind: "unconnected" },
+    { kind: "failed", message: "通信できませんでした。" },
+    { kind: "identity_unavailable" },
+  ].map(access), ["forbidden", "unauthorized", "unauthorized", "unavailable", "unavailable", "unavailable"]);
 });

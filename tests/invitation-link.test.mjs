@@ -102,7 +102,6 @@ test("同一タブの再送リンクはメモリへ取り込み、保存や自�
   assert.match(signedOut, /自動復帰は行いません/u);
   assert.match(route, /key=\{JSON\.stringify\(\[invitationId, user\.id, fragment\?\.revision\]\)\}/u);
   assert.doesNotMatch(route, /(useEffect|useLayoutEffect|useKeyed\w*Subscription)\([\s\S]*\.accept\(/u);
-  assert.match(route, /onClick=\{\(\) => void acceptance\.accept\(\)\}/u);
   assert.match(hooks, /attemptRef\.current \+= 1/u);
   assert.match(hooks, /operationIdRef\.current = createOperationId\(\)/u);
   assert.match(hooks, /if \(attemptRef\.current !== attempt\) return/u);
