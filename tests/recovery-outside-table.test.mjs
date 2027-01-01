@@ -43,7 +43,7 @@ const SAMPLES = {
   return <Card confirm={{ disabled: false, onPress: () => generation.confirmUnknown() }} />;
 }`,
   releaseSteps: `export const ask = (release: AcceptanceRelease) => <button type="button" onClick={release.ask}>解除</button>;
-export const confirm = (release: AcceptanceRelease) => <button type="button" onClick={() => release.release()}>解除する</button>;`,
+export const confirm = (release: AcceptanceRelease) => <button type="button" onClick={() => release.confirmation.release()}>解除する</button>;`,
   sameMeaning: `export function shapes(state: TextRunState, press: () => void) {
   const unknown = state.kind === "acceptance_unknown";
   return [

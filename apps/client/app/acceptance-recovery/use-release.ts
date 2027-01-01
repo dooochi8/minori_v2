@@ -10,20 +10,21 @@ interface ReleasableGeneration {
   readonly discardUnknown: () => boolean;
 }
 
+export interface ReleaseConfirmation {
+  readonly asking: boolean;
+  readonly failed: boolean;
+  readonly stay: () => void;
+  readonly release: () => boolean;
+}
+
 export interface AcceptanceRelease {
   readonly messageRef: RefObject<HTMLParagraphElement | null>;
   readonly generateTitleRef: RefObject<HTMLHeadingElement | null>;
-  readonly asking: boolean;
-  readonly failed: boolean;
   readonly ask: () => void;
-  readonly stay: () => void;
-  readonly release: () => void;
+  readonly confirmation: ReleaseConfirmation;
 }
 
-export function useAcceptanceRelease(featureId: TextFeatureId, generation: ReleasableGeneration, { onReleased, generateTitleRef: sharedTitleRef }: {
-  readonly onReleased: () => void;
-  readonly generateTitleRef?: RefObject<HTMLHeadingElement | null>;
-}): AcceptanceRelease {
+export function useAcceptanceRelease(featureId: TextFeatureId, generation: ReleasableGeneration, sharedTitleRef?: RefObject<HTMLHeadingElement | null>): AcceptanceRelease {
   const { recovery } = generation;
   const messageRef = useRef<HTMLParagraphElement>(null);
   const ownTitleRef = useRef<HTMLHeadingElement>(null);
@@ -44,18 +45,20 @@ export function useAcceptanceRelease(featureId: TextFeatureId, generation: Relea
   return {
     messageRef,
     generateTitleRef,
-    asking: releasable && requested === generation.state,
-    failed,
     ask: () => { setFailed(false); setRequested(generation.state); },
-    stay: () => setRequested(null),
-    release: () => {
-      if (!releasable) return;
-      if (!generation.discardUnknown()) {
-        setFailed(true);
-        return;
-      }
-      setReleased(Symbol("released"));
-      onReleased();
+    confirmation: {
+      asking: releasable && requested === generation.state,
+      failed,
+      stay: () => setRequested(null),
+      release: () => {
+        if (!releasable) return false;
+        if (!generation.discardUnknown()) {
+          setFailed(true);
+          return false;
+        }
+        setReleased(Symbol("released"));
+        return true;
+      },
     },
   };
 }

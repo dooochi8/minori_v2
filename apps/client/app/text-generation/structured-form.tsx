@@ -98,7 +98,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
   const editorTarget = useTextEditorTarget(generation.client, artifactId);
   const editorOperating = textEditorOperating(editorState, editorTarget);
   const editorUnsaved = textEditorUnsaved(editorState, editorTarget);
-  const release = useAcceptanceRelease(featureId, generation, { onReleased: () => setSubmissionError(null) });
+  const release = useAcceptanceRelease(featureId, generation);
   const live = useLatest({ runId: generation.runId, editorOperating });
 
   const written: readonly string[] = Object.values(input);
@@ -251,7 +251,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
           buttonLabel={busy ? "生成状況を確認中…" : generation.runId === null ? copy.generateButton : copy.regenerateButton}
         />
       </form>
-      <AcceptanceReleaseDialog featureId={featureId} release={release} />
+      <AcceptanceReleaseDialog featureId={featureId} confirmation={release.confirmation} locked={false} onReleased={() => setSubmissionError(null)} />
       <ComposeLeaveDialog {...leaveDialog} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
     </>
   );

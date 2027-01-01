@@ -82,10 +82,7 @@ export function YourokuComposeForm({
   });
   const result = useMemo(() => presentYourokuRun(generation.state), [generation.state]);
   const persistent = useYourokuPersistentDraft(generation.client, generation.runId, generation.state, result, editor.edits);
-  const release = useAcceptanceRelease("youroku", generation, {
-    generateTitleRef: confirmedTitleRef,
-    onReleased: () => { if (persistent.pendingAttempt !== null) persistent.cancelPreparation(persistent.pendingAttempt); },
-  });
+  const { messageRef, ask, confirmation } = useAcceptanceRelease("youroku", generation, confirmedTitleRef);
   const erased = generation.state.kind === "error" && textRunErasedOnRefusal("youroku", generation.state.reason);
   const accessDenied = accessLost || yourokuAccessDenied(generation.state);
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
@@ -259,11 +256,11 @@ export function YourokuComposeForm({
           {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
           {result.kind !== "idle" && result.kind !== "completed" ? (
             <section className={generation.recovery === null ? undefined : "compose-card"} aria-label="生成の状況">
-              <p ref={release.messageRef} tabIndex={-1} className={generation.recovery !== null ? undefined : result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
+              <p ref={messageRef} tabIndex={-1} className={generation.recovery !== null ? undefined : result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
               <TextRecoveryGuide
                 recovery={generation.recovery}
                 confirm={{ locked: recovering || !persistent.draftReplaceable, onPress: () => { void confirmUnknown(); } }}
-                release={{ locked: recovering || !persistent.draftReplaceable, onPress: release.ask }}
+                release={{ locked: recovering || !persistent.draftReplaceable, onPress: ask }}
               />
             </section>
           ) : null}
@@ -336,7 +333,8 @@ export function YourokuComposeForm({
           {check.phase !== "input" ? <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>入力に戻る</button> : null}
         </ComposeSubmitCard>
       </form>
-      <AcceptanceReleaseDialog featureId="youroku" release={release} locked={recovering || !persistent.draftReplaceable} />
+      <AcceptanceReleaseDialog featureId="youroku" confirmation={confirmation} locked={recovering || !persistent.draftReplaceable}
+        onReleased={() => { if (persistent.pendingAttempt !== null) persistent.cancelPreparation(persistent.pendingAttempt); }} />
       <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
   );

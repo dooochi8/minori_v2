@@ -133,7 +133,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     [generation.state, handoff, target, view],
   );
 
-  const release = useAcceptanceRelease(featureId, generation, { onReleased: submission.released });
+  const release = useAcceptanceRelease(featureId, generation);
 
   const savedDraftRunId = target !== null && editor.replaceable && !editor.unsaved ? generation.runId : null;
   const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
@@ -325,7 +325,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           {view.kind === "draft" && !editor.replaceable ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
         </TextGenerateCard>
       </form>
-      <AcceptanceReleaseDialog featureId={featureId} release={release} locked={editor.operating} />
+      <AcceptanceReleaseDialog featureId={featureId} confirmation={release.confirmation} locked={editor.operating} onReleased={submission.released} />
       <ComposeLeaveDialog {...textLeaveDialogCopy(definition)} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editor.operating} />
     </>
   );

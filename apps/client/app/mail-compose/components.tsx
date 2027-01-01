@@ -268,7 +268,7 @@ export function MailComposeForm({
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke,
     onRunError: (reason) => { if (textRunErasedOnRefusal("mail", reason)) eraseAndClose(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
-  const release = useAcceptanceRelease("mail", generation, { onReleased: () => { generationAttempt.set(null); setSubmissionMessage(null); } });
+  const release = useAcceptanceRelease("mail", generation);
   useFocusOnChange(observation.kind, () => {
     if (!revealNoticeAfterRequest.current) return null;
     const notice = mailGenerationNotice(observation);
@@ -614,7 +614,7 @@ export function MailComposeForm({
       <GardenGenerationBlock gardenState={gardenState} featureId="mail" onRecheck={onRecheckGardens} />
       {form}
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
-      <AcceptanceReleaseDialog featureId="mail" release={release} locked={recoveryPending} />
+      <AcceptanceReleaseDialog featureId="mail" confirmation={release.confirmation} locked={recoveryPending} onReleased={() => { generationAttempt.set(null); setSubmissionMessage(null); }} />
       <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
   );
