@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
 import { imageAvailabilityNotice, imageGenerationGuide } from "../apps/client/dist/types/app/image-generation/copy.js";
-import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationSituation, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
+import { canRegenerateImageRun, imageAvailability, imageDetailFailure, imageFileUrl, imageGenerationSignal, imageGenerationSituation, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", user_id: "user-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -87,6 +87,20 @@ test("次の操作がない実行だけ確認を求め、実行が分からな�
   assert.equal(situationOf(refused, null), "submit");
 });
 
+test("読み直しても変わらない実行だけ新しく生成でき、権限の拒否や通信の失敗は読み直しを待つ", () => {
+  const read = (reason) => imageDetailFailure(reason, "run-1");
+  for (const [reason, why] of [["not_found", "missing"], ["identity_unavailable", "missing"], ["identity_mismatch", "elsewhere"]]) {
+    assert.deepEqual(read(reason), { kind: "unreadable", runId: "run-1", reason: why }, reason);
+    assert.equal(situationOf(read(reason), null), "submit", reason);
+    assert.equal(situationOf(read(reason), null, "unavailable"), "unavailable", reason);
+  }
+  for (const reason of ["unauthorized", "forbidden", "unavailable", "invalid"]) {
+    assert.deepEqual(read(reason), { kind: "unknown", runId: "run-1" }, reason);
+    assert.equal(situationOf(read(reason), "run-1"), "run_check", reason);
+  }
+  assert.equal(imageGenerationSignal(read("not_found")), "ended");
+});
+
 test("生成ボタンの説明とラベルは、公開前・取得失敗・確認中・再生成でそれぞれの理由を伝える", () => {
   for (const [featureId, name] of [["nurie", "ぬりえ"], ["illust", "イラスト"]]) {
     const guide = (situation) => imageGenerationGuide(featureId, situation);
@@ -147,6 +161,7 @@ test("送信後の通信不明・不正receiptはunknown、確定拒否はreject
   }
   assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) }), { kind: "rejected", message: "この園では画像を生成できません。所属と権限を確認してください。" });
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 409 }) }), { kind: "conflict" });
 });
 
 

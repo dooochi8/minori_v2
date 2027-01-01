@@ -15,18 +15,34 @@ export type ImageGardenStop = Exclude<GardenImageStop, "suspended">;
 export type RefusedGardenStop = Exclude<ImageGardenStop, "stop_line_below_one_image">;
 export type ImageGenerationInput = Readonly<Record<string, string>>;
 export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenImageStop | "consent_required" | "error";
+export type UnreadableRunReason = "missing" | "elsewhere";
+export type ImageGenerationFailureCause = RefusedGardenStop | "conflict" | "other";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
   | Readonly<{ kind: "loading"; runId: string; justAccepted: boolean }>
   | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean }>
   | Readonly<{ kind: "unknown"; runId: string | null }>
-  | Readonly<{ kind: "failed"; cause: RefusedGardenStop | "other"; message: string }>;
+  | Readonly<{ kind: "unreadable"; runId: string; reason: UnreadableRunReason }>
+  | Readonly<{ kind: "failed"; cause: ImageGenerationFailureCause; message: string }>;
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
 
 export function imageDetailFailure(reason: AiRunPageError, runId: string): ImageGenerationState {
-  return reason === "consent_required" ? { kind: "failed", cause: "other", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } : { kind: "unknown", runId };
+  switch (reason) {
+    case "consent_required":
+      return { kind: "failed", cause: "other", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE };
+    case "not_found":
+    case "identity_unavailable":
+      return { kind: "unreadable", runId, reason: "missing" };
+    case "identity_mismatch":
+      return { kind: "unreadable", runId, reason: "elsewhere" };
+    case "unauthorized":
+    case "forbidden":
+    case "unavailable":
+    case "invalid":
+      return { kind: "unknown", runId };
+  }
 }
 
 export function imageFileUrl(fileId: string, download = false): `/api/v1/files/${string}` {
@@ -60,6 +76,7 @@ export function imageGenerationSignal(state: ImageGenerationState): GenerationSi
     case "unknown":
       return "waiting";
     case "idle":
+    case "unreadable":
     case "failed":
       return "ended";
   }
@@ -74,6 +91,7 @@ export type ImageGenerationAction = "submit" | "regenerate" | null;
 
 export function imageGenerationAction(state: ImageGenerationState, runId: string | null): ImageGenerationAction {
   if (state.kind === "ready") return canRegenerateImageRun(state.run) ? "regenerate" : null;
+  if (state.kind === "unreadable") return "submit";
   if ((state.kind === "idle" || state.kind === "failed") && runId === null) return "submit";
   return null;
 }
@@ -95,6 +113,7 @@ function imageRunCheck(state: ImageGenerationState): ImageRunCheck | null {
     case "idle":
     case "submitting":
     case "loading":
+    case "unreadable":
       return null;
     case "unknown":
       return state.runId === null ? "acceptance_check" : "run_check";
@@ -132,6 +151,7 @@ export type ImageSubmission =
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "garden_stopped"; stop: RefusedGardenStop }>
+  | Readonly<{ kind: "conflict" }>
   | Readonly<{ kind: "rejected"; message: string }>;
 
 function submissionForForbiddenCode(code: string | null): ImageSubmission {
@@ -182,9 +202,8 @@ export async function submitImageRun(options: {
         ? { kind: "garden_stopped", stop: "cost_stopped" }
         : { kind: "rejected", message: "利用上限に達しました。時間をおいてお試しください。" };
     }
-    const message = response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
-      : "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。";
-    return { kind: "rejected", message };
+    if (response.status === 409) return { kind: "conflict" };
+    return { kind: "rejected", message: "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。" };
   } catch {
     return { kind: "unknown" };
   }
