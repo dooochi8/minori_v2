@@ -80,7 +80,8 @@ export function supportGrantIsOpen(nowEpochMs: number): SqlFragment {
 }
 
 export function supportGrantEndedBy(epochMs: number): SqlFragment {
-  return sql`(support_grant.expires_at_ms <= ${epochMs + SUPPORT_GRANT_MAX_MS} AND (support_grant.expires_at_ms <= ${epochMs}
+  const latestExpiryOfEndedGrant = epochMs + SUPPORT_GRANT_MAX_MS;
+  return sql`(support_grant.expires_at_ms <= ${latestExpiryOfEndedGrant} AND (support_grant.expires_at_ms <= ${epochMs}
     OR EXISTS (SELECT 1 FROM consent_records AS support_consent
       WHERE support_consent.id = support_grant.consent_id AND support_consent.withdrawn_at_ms <= ${epochMs})))`;
 }
