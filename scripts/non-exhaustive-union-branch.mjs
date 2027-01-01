@@ -7,38 +7,50 @@ const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
 const ACCOUNT_STANDINGS = new Set(["unauthorized", "signed_out", "identity_mismatch", "consent_required", "deletion_pending", "maintenance", "update_required", "session_changed"]);
 const LIST_METHODS = new Set(["has", "includes", "indexOf"]);
+const OPPOSITES = new Map([
+  [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken],
+  [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken],
+  [EQUALITY_OPERATORS, INEQUALITY_OPERATORS],
+  [INEQUALITY_OPERATORS, EQUALITY_OPERATORS],
+]);
 const CHAINS = [
-  { joiner: ts.SyntaxKind.BarBarToken, inner: ts.SyntaxKind.AmpersandAmpersandToken, comparisons: EQUALITY_OPERATORS, negated: INEQUALITY_OPERATORS },
-  { joiner: ts.SyntaxKind.AmpersandAmpersandToken, inner: ts.SyntaxKind.BarBarToken, comparisons: INEQUALITY_OPERATORS, negated: EQUALITY_OPERATORS },
+  { joiners: [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken], comparisons: EQUALITY_OPERATORS },
+  { joiners: [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken], comparisons: INEQUALITY_OPERATORS },
 ];
 
 const unionMembers = (type) => (type.isUnion() ? type.types : [type]);
 
 function unionReader(checker) {
-  const literalMembers = (type) => unionMembers(checker.getBaseConstraintOfType(type) ?? type).filter((member) => member.isStringLiteral()).map((member) => member.value);
+  const unionParts = (type) => unionMembers(checker.getBaseConstraintOfType(type) ?? type);
+  const literalMembers = (type) => unionParts(type).filter((member) => member.isStringLiteral()).map((member) => member.value);
 
-  function declaredTypes(expression) {
+  function propertyTypes(owners, name) {
+    return owners.flatMap(unionParts).map((owner) => checker.getPropertyOfType(owner, name))
+      .filter((property) => property !== undefined).map((property) => checker.getTypeOfSymbol(property));
+  }
+
+  function bindingTypes(declaration) {
+    if (ts.isVariableDeclaration(declaration)) return declaration.type === undefined && declaration.initializer ? valueTypes(declaration.initializer) : [checker.getTypeAtLocation(declaration)];
+    if (!ts.isBindingElement(declaration) || !ts.isObjectBindingPattern(declaration.parent)) return [];
+    const name = declaration.propertyName ?? declaration.name;
+    return ts.isIdentifier(name) ? propertyTypes(bindingTypes(declaration.parent.parent), name.text) : [];
+  }
+
+  function valueTypes(expression) {
     const target = withoutTransparentWrappers(expression);
     const name = memberName(target);
-    if (name === null) {
-      const symbol = ts.isIdentifier(target) ? checker.getSymbolAtLocation(target) : undefined;
-      return [symbol ? checker.getTypeOfSymbol(symbol) : checker.getTypeAtLocation(target)];
-    }
-    const owners = declaredTypes(target.expression).flatMap((type) => unionMembers(checker.getBaseConstraintOfType(type) ?? type));
-    const properties = owners.map((owner) => checker.getPropertyOfType(owner, name)).filter((property) => property !== undefined);
-    return properties.length === 0 ? [checker.getTypeAtLocation(target)] : properties.map((property) => checker.getTypeOfSymbol(property));
+    const here = checker.getTypeAtLocation(target);
+    if (name !== null) return [here, ...propertyTypes(valueTypes(target.expression), name)];
+    const symbol = ts.isIdentifier(target) ? checker.getSymbolAtLocation(target) : undefined;
+    return symbol === undefined ? [here] : [here, checker.getTypeOfSymbol(symbol), ...(symbol.declarations ?? []).flatMap(bindingTypes)];
   }
 
   function isStanding(expression) {
-    const members = new Set(declaredTypes(expression).flatMap(literalMembers));
+    const members = new Set(valueTypes(expression).flatMap(literalMembers));
     return members.size > 1 && [...members].some((member) => ACCOUNT_STANDINGS.has(member));
   }
 
-  function comparedMember(node, { comparisons, negated }) {
-    const comparison = withoutTransparentWrappers(node);
-    if (ts.isPrefixUnaryExpression(comparison) && comparison.operator === ts.SyntaxKind.ExclamationToken) {
-      return comparedMember(comparison.operand, { comparisons: negated, negated: comparisons });
-    }
+  function comparedMember({ comparison, comparisons }) {
     if (!ts.isBinaryExpression(comparison) || !comparisons.has(comparison.operatorToken.kind)) return null;
     for (const [value, other] of [[comparison.left, comparison.right], [comparison.right, comparison.left]]) {
       const [member, ...rest] = literalMembers(checker.getTypeAtLocation(other));
@@ -51,7 +63,7 @@ function unionReader(checker) {
     isStanding,
     comparedMember,
     remainingMembers: (expression) => literalMembers(checker.getTypeAtLocation(expression)),
-    isText: (expression) => unionMembers(checker.getTypeAtLocation(expression)).some((type) => (type.flags & ts.TypeFlags.StringLike) !== 0),
+    isText: (expression) => unionParts(checker.getNonNullableType(checker.getTypeAtLocation(expression))).every((type) => (type.flags & ts.TypeFlags.StringLike) !== 0),
   };
 }
 
@@ -63,15 +75,27 @@ function valueKey(expression) {
 
 const isJoinedBy = (node, joiner) => ts.isBinaryExpression(node) && node.operatorToken.kind === joiner;
 
-function operands(node, joiner) {
+const isNegation = (node) => ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken;
+
+const opposite = ({ joiners, comparisons }) => ({ joiners: joiners.map((joiner) => OPPOSITES.get(joiner)), comparisons: OPPOSITES.get(comparisons) });
+
+function operands(node, chain) {
   const target = withoutTransparentWrappers(node);
-  return isJoinedBy(target, joiner) ? [...operands(target.left, joiner), ...operands(target.right, joiner)] : [target];
+  if (isNegation(target)) return operands(target.operand, opposite(chain));
+  const level = chain.joiners.findIndex((joiner) => isJoinedBy(target, joiner));
+  if (level === -1) return [{ comparison: target, comparisons: chain.comparisons }];
+  const nested = { ...chain, joiners: chain.joiners.slice(level) };
+  return [target.left, target.right].flatMap((side) => operands(side, nested));
+}
+
+function continuesOutside(node, joiner) {
+  const outer = outermostTransparentWrapper(node).parent;
+  return isNegation(outer) ? continuesOutside(outer, OPPOSITES.get(joiner)) : isJoinedBy(outer, joiner);
 }
 
 function chainFindings(node, reader) {
-  return CHAINS.filter(({ joiner }) => isJoinedBy(node, joiner) && !isJoinedBy(outermostTransparentWrapper(node).parent, joiner)).flatMap((chain) => {
-    const compared = operands(node, chain.joiner).flatMap((operand) => operands(operand, chain.inner))
-      .map((operand) => reader.comparedMember(operand, chain)).filter((found) => found !== null);
+  return CHAINS.filter(({ joiners: [joiner] }) => isJoinedBy(node, joiner) && !continuesOutside(node, joiner)).flatMap((chain) => {
+    const compared = operands(node, chain).map(reader.comparedMember).filter((found) => found !== null);
     return [...Map.groupBy(compared, ({ value }) => value)]
       .map(([value, hits]) => ({ value, members: [...new Set(hits.map(({ member }) => member))] }))
       .filter(({ members }) => members.length > 1)

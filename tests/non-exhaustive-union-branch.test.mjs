@@ -75,7 +75,12 @@ export function chains(result: Result, maybe: Result | undefined) {
     ((result.kind === "unauthorized" || result.kind === "failed") as boolean) || result.kind === "ready",
   ];
 }
-export const generic = <T extends Standing>(reason: T) => reason === "unauthorized" || reason === "failed";`,
+export const generic = <T extends Standing>(reason: T) => reason === "unauthorized" || reason === "failed";
+export const genericOwner = <T extends Result>(result: T) => result.kind === "unauthorized" || result.kind === "failed";
+export const sessionChanged = (code: "session_changed" | "sent" | "failed") => code === "sent" || code === "failed";
+export const halfConditional = (reason: Standing, x: boolean) => (reason !== "unauthorized" || x) && reason !== "failed";
+export const negatedConditional = (reason: Standing, x: boolean) => !(reason === "unauthorized" && x) && reason !== "failed";
+export const negatedGroup = (reason: Standing) => !(reason === "unauthorized" || reason === "failed") && reason !== "ready";`,
   narrowed: `type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "error"; reason: "unauthorized" | "forbidden" | "failed" }>;
 export const both = (state: State) => state.kind === "error" && (state.reason === "unauthorized" || state.reason === "forbidden");
 export const neither = (state: State) => state.kind === "error" && state.reason !== "unauthorized" && state.reason !== "forbidden";
@@ -89,6 +94,19 @@ export function afterUnauthorized(state: State, listed: ReadonlySet<string>) {
     case "forbidden": return "forbidden";
     default: return "error";
   }
+}
+export function received(state: State, listed: ReadonlySet<string>) {
+  if (state.kind !== "error" || state.reason === "unauthorized") return [];
+  const direct = state.reason;
+  const { reason } = state;
+  const { reason: renamed } = state;
+  const copied = state;
+  const { reason: second } = copied;
+  return [listed.has(direct), listed.has(reason), listed.has(renamed), listed.has(copied.reason), listed.has(second)];
+}
+export function afterGuard(code: string, value: unknown, isStanding: (input: unknown) => input is Standing) {
+  if (!isStanding(code) || !isStanding(value)) return [];
+  return [code === "unauthorized" || code === "failed", value === "unauthorized" || value === "failed"];
 }`,
   lists: `const ENTRIES: ReadonlySet<Standing> = new Set<Standing>(["unauthorized", "consent_required"]);
 const LISTED: readonly Standing[] = ["unauthorized", "consent_required"];
@@ -96,7 +114,10 @@ export const inSet = (result: Result) => ENTRIES.has(result.kind);
 export const inArray = (reason: Standing) => LISTED.includes(reason);
 export const indexed = (reason: Standing) => LISTED.indexOf(reason) >= 0;
 export const optional = (reason: Standing, entries?: ReadonlySet<Standing>) => entries?.has(reason);
-export const inText = (message: string, reason: Standing) => message.includes(reason);`,
+export const inText = (message: string, reason: Standing) => message.includes(reason);
+export const inGenericText = <T extends string>(message: T, reason: Standing) => message.includes(reason);
+export const inOptionalText = (message: string | undefined, reason: Standing) => message?.includes(reason);
+export const inTextOrArray = (listed: string | readonly string[], reason: Standing) => listed.includes(reason);`,
   switches: `export function withDefault(reason: Standing) {
   switch (reason) {
     case "ready": return "ready";
@@ -178,10 +199,15 @@ test("同じ意味の別の書き方（左右の入れ替え・==・括弧・添
     "16:comparison-chain:result.kind:unauthorized:failed",
     "17:comparison-chain:result.kind:unauthorized:failed:ready",
     "20:comparison-chain:reason:unauthorized:failed",
+    "21:comparison-chain:result.kind:unauthorized:failed",
+    "22:comparison-chain:code:sent:failed",
+    "23:comparison-chain:reason:unauthorized:failed",
+    "24:comparison-chain:reason:unauthorized:failed",
+    "25:comparison-chain:reason:unauthorized:failed:ready",
   ]);
 });
 
-test("union の一部の形だけが持つ値は、先に分けて絞られた後でも、宣言した型で見て止める", () => {
+test("先に分けて絞られた後の値（union の一部の形だけが持つ値、const や分割代入で受けた値）と、型ガードで絞った値も止める", () => {
   assert.deepEqual(sampleLabels("narrowed"), [
     "2:comparison-chain:state.reason:unauthorized:forbidden",
     "3:comparison-chain:state.reason:unauthorized:forbidden",
@@ -189,11 +215,18 @@ test("union の一部の形だけが持つ値は、先に分けて絞られた�
     "5:comparison-chain:state.reason:unauthorized:forbidden",
     "9:partial-list:state.reason",
     "10:open-switch:state.reason:failed",
+    "22:partial-list:direct",
+    "22:partial-list:reason",
+    "22:partial-list:renamed",
+    "22:partial-list:copied.reason",
+    "22:partial-list:second",
+    "26:comparison-chain:code:unauthorized:failed",
+    "26:comparison-chain:value:unauthorized:failed",
   ]);
 });
 
 test("一部の値だけの Set・配列で分ける形（has・includes・indexOf）を止め、文字列の中を探す includes は通す", () => {
-  assert.deepEqual(sampleLabels("lists"), ["3:partial-list:result.kind", "4:partial-list:reason", "5:partial-list:reason", "6:partial-list:reason"]);
+  assert.deepEqual(sampleLabels("lists"), ["3:partial-list:result.kind", "4:partial-list:reason", "5:partial-list:reason", "6:partial-list:reason", "10:partial-list:reason"]);
 });
 
 test("case の足りない switch を、default の有無にかかわらず止める", () => {

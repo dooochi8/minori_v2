@@ -25,6 +25,8 @@ const { encodeMinimalPng } = await import("../apps/client/dist/types/app/file-up
 const { useGardens } = await import("../apps/client/dist/types/app/garden-hooks.js");
 const { useManagement } = await import("../apps/client/dist/types/app/invitations/hooks.js");
 const { RetentionSettingsCard } = await import("../apps/client/dist/types/app/retention/components.js");
+const { sharedArtifactErrorCopy } = await import("../apps/client/dist/types/app/shared-artifacts/components.js");
+const { default: SharedArtifactDetail } = await import("../apps/client/dist/types/app/routes/shared-artifact.js");
 const { default: Usage } = await import("../apps/client/dist/types/app/routes/usage.js");
 const { TwoFactorSettingsCard, TwoFactorSignInStep } = await import("../apps/client/dist/types/app/two-factor/components.js");
 const { TWO_FACTOR_FAILURE_MESSAGES } = await import("../apps/client/dist/types/app/two-factor/model.js");
@@ -263,6 +265,41 @@ test("利用状況は、ログイン切れと本人の不一致なら Session �
     try {
       assert.ok(view.ready, `${title}: ${view.container.textContent.slice(0, 400)}`);
       if (title !== null) assert.equal(sessionReads, expectedSessionReads);
+    } finally {
+      view.unmount();
+    }
+  }
+});
+
+test("共有の詳細は、取り直せば読めるかもしれない失敗だけに「もう一度取得する」を出し、ログイン切れと再同意待ちは Session を確かめ直す", async () => {
+  const cases = [
+    ["unavailable", rejected(503, "SERVICE_UNAVAILABLE"), true],
+    ["invalid", () => Response.json({}), true],
+    ["not_found", rejected(404, "NOT_FOUND"), false],
+    ["forbidden", rejected(403, "FORBIDDEN"), false],
+  ];
+  const openShare = (isReady, respond) => renderSignedInRoute(SharedArtifactDetail, `/shared/share-1?organizationId=${GARDEN}`, { userId: USER, organizations: [garden(GARDEN)] }, isReady, { path: "/shared/:shareId", respond });
+  const sharePath = "/api/v1/shared-artifacts/share-1";
+  for (const [reason, answer, retryable] of cases) {
+    const { title } = sharedArtifactErrorCopy(reason, "detail");
+    const view = await openShare((container) => container.textContent.includes(title), (url) => url.includes(sharePath) ? answer() : undefined);
+    try {
+      assert.ok(view.ready, `${reason}: ${view.container.textContent.slice(0, 400)}`);
+      assert.equal(buttonsNamed(view.container, "もう一度取得する").length, retryable ? 1 : 0, reason);
+    } finally {
+      view.unmount();
+    }
+  }
+  for (const answer of [rejected(401, "AUTHENTICATION_REQUIRED"), rejected(403, CONSENT_REQUIRED_CODE)]) {
+    let refused = false;
+    const view = await openShare((container) => refused && container.textContent.includes("ログイン状態を確認しています"), (url) => {
+      if (refused && url.includes("/api/auth/get-session")) return Promise.withResolvers().promise;
+      if (!url.includes(sharePath)) return undefined;
+      refused = true;
+      return answer();
+    });
+    try {
+      assert.ok(view.ready, view.container.textContent.slice(0, 400));
     } finally {
       view.unmount();
     }
