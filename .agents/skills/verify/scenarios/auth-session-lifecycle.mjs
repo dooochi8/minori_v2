@@ -83,10 +83,9 @@ export default async function authSessionLifecycle({ page, context, step, login,
   expect(secondTabSession.status === "authenticated", `新しいタブの get-session が authenticated でない: ${JSON.stringify(secondTabSession)}`);
   note("同じブラウザの新しいタブ", [`${secondTabPath} を開くと見出し #home-title と園「${user.garden.name}」を表示し、get-session は ${secondTabSession.status}`]);
 
-  await page.goto("about:blank");
   await changeAfterAnswers(expireSessions, user);
   const screenSession = page.waitForResponse((response) => new URL(response.url()).pathname === SESSION_PATH);
-  await page.goto("/settings");
+  await page.reload();
   const expiredStatus = (await screenSession).status();
   await waitSignedOut(page);
   expect(expiredStatus === 401, `期限を過ぎた Session で画面が受けた get-session は 401 のはず: ${expiredStatus}`);
@@ -94,7 +93,7 @@ export default async function authSessionLifecycle({ page, context, step, login,
   const afterExpiry = await readSession(page);
   expect(afterExpiry.httpStatus === 200 && afterExpiry.status === "signed_out", `期限切れの後の get-session は signed_out のはず: ${JSON.stringify(afterExpiry)}`);
   expect(await page.getByText(user.garden.name).count() === 0, "期限切れの後の settings に園の名前が残った");
-  await step("Session の作成と最終利用を API の期限より前にずらして settings を開き直す → 画面の get-session は 401 で Cookie を消し、ログインの案内だけを表示", { screen: "settings", fullPage: false });
+  await step("Session の作成と最終利用を API の期限より前にずらして settings を再読み込み → 画面の get-session は 401 で Cookie を消し、ログインの案内だけを表示", { screen: "settings", fullPage: false });
 
   for (const path of ["/", "/ai/mail", "/members"]) {
     await page.goto(path);
