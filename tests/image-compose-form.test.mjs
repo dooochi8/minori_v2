@@ -15,14 +15,14 @@ const SCREENS = [
     inputs: { "nurie-theme": "  ぞう  ", "nurie-target-age": "3〜4歳" }, sent: { theme: "  ぞう  ", target_age: "3〜4歳" },
     generate: "ぬりえを生成", regenerate: "別のぬりえを生成", described: { "nurie-theme": null, "nurie-target-age": null }, description: "誤りの文だけで、注意書きを重ねない",
     unconfirmed: "ぬりえを生成", consentRequired: "状態の再確認が必要です",
-    policy: "確認してから、ぬりえを1枚生成します", privacyNotice: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。", headingInRow: false, ready: "下の生成ボタンで入力を送信し、ぬりえを作成します。",
+    policy: "確認してから、ぬりえを1枚生成します", privacyNotice: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。", unavailable: "ぬりえを生成（準備中）", headingInRow: false, backButtons: 0, ready: "下の生成ボタンで入力を送信し、ぬりえを作成します。",
   },
   {
     Screen: Illust, featureId: "illust", generated: {},
     inputs: { "illust-content": "  園庭の大きな木  ", "illust-style": "やわらかい水彩\n" }, sent: { content: "園庭の大きな木", style: "やわらかい水彩" },
     generate: "イラストを生成", regenerate: "別のイラストを生成", described: { "illust-content": "illust-privacy-note", "illust-style": "illust-privacy-note" }, description: "注意書きを指す",
     unconfirmed: "実行状態の確認が必要です", consentRequired: "実行状態の確認が必要です",
-    policy: "確認してから、イラストを1枚生成します", privacyNotice: "児童本人を再現する依頼には対応できません。", headingInRow: true, ready: "下の生成ボタンで、確認した内容と画風を送信します。",
+    policy: "確認してから、イラストを1枚生成します", privacyNotice: "児童本人を再現する依頼には対応できません。", unavailable: "イラストを生成（準備中）", headingInRow: true, backButtons: 1, ready: "下の生成ボタンで、確認した内容と画風を送信します。",
   },
 ];
 
@@ -107,7 +107,7 @@ for (const app of SCREENS) {
   });
 
   test(`${featureId}：生成できない状態でも確認までは進め、生成は始まらないと伝えて送らない`, async () => {
-    const view = await open(app, { available: false });
+    const view = await open(app, { available: false, ready: (container) => button(container, app.unavailable) !== undefined });
     try {
       await passInputCheck(view, app);
       const title = byId(view.container, `${featureId}-confirmed-title`);
@@ -122,16 +122,30 @@ for (const app of SCREENS) {
     }
   });
 
-  test(`${featureId}：受付を待つあいだは、欄も「入力に戻る」も変えられない`, async () => {
+  test(`${featureId}：受付を待つあいだは、欄${app.backButtons === 0 ? "" : "も「入力に戻る」"}も変えられない`, async () => {
     const view = await open(app, { prepare: (server) => { server.acceptRun = () => new Promise(() => {}); } });
     try {
       await reach(view, () => view.container.textContent.includes(app.policy));
       await passInputCheck(view, app);
-      const controls = () => [...Object.keys(app.inputs).map((id) => byId(view.container, id)), ...[button(view.container, "入力に戻る")].filter((found) => found !== undefined)];
+      const controls = () => [
+        ...Object.keys(app.inputs).map((id) => byId(view.container, id)),
+        ...findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "入力に戻る"),
+      ];
+      assert.equal(controls().length, Object.keys(app.inputs).length + app.backButtons);
       assert.deepEqual(controls().map(disabled), controls().map(() => false));
       await submitForm(view.container);
       assert.equal(posts(view).length, 1);
       assert.deepEqual(controls().map(disabled), controls().map(() => true));
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：開いた実行を読み込むあいだは、確認へ進めない`, async () => {
+    const view = await open(app, { search: runId, prepare: detailAnswers(() => new Promise(() => {})) });
+    try {
+      await reach(view, () => disabled(button(view.container, "確認へ進む")));
+      assert.deepEqual([Object.keys(app.inputs).every((id) => disabled(byId(view.container, id))), disabled(sendButton(view, app))], [true, true]);
     } finally {
       view.unmount();
     }
