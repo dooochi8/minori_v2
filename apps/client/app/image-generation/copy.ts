@@ -84,11 +84,14 @@ const AI_KEY_NOTE = `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と確認�
 const COST_NOTE = `${ORGANIZATION_COST_STOPPED_MESSAGE}入力と確認までは進められます。`;
 const LOW_LINE_NOTE = "止める額が画像1枚分の見積もりより低いため、作れません。入力と確認までは進められます。";
 const ERROR_NOTE = "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
+const HISTORY_CHECK_NOTE = "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。";
+const ILLUST_RUN_CHECK = { note: HISTORY_CHECK_NOTE, button: "実行状態の確認が必要です" } as const;
 
 const generationGuides = {
   nurie: {
     busy: { note: BUSY_NOTE, button: "生成しています…" },
     run_check: { note: "下の「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。", button: "状態の再確認が必要です" },
+    acceptance_check: { note: HISTORY_CHECK_NOTE, button: "状態の再確認が必要です" },
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "ぬりえを生成（準備中）" },
     suspended: { note: SUSPENDED_NOTE, button: "ぬりえを生成（一時停止中）" },
@@ -102,7 +105,8 @@ const generationGuides = {
   },
   illust: {
     busy: { note: BUSY_NOTE, button: "生成結果を確認中…" },
-    run_check: { note: "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。", button: "実行状態の確認が必要です" },
+    run_check: ILLUST_RUN_CHECK,
+    acceptance_check: ILLUST_RUN_CHECK,
     checking: { note: CHECKING_NOTE, button: CHECKING_BUTTON },
     unavailable: { note: UNAVAILABLE_NOTE, button: "イラストを生成（準備中）" },
     suspended: { note: SUSPENDED_NOTE, button: "イラストを生成（一時停止中）" },

@@ -1,11 +1,14 @@
 import { open } from "node:fs/promises";
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { AI_RUN_ACCEPTANCE } from "./support/held-acceptance.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["nurie", "illust", "runs", "run"];
 
 const PNG_SIGNATURE = "89504e470d0a1a0a";
+
+const HISTORY_CHECK = "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。";
 
 const APPS = [
   {
@@ -15,6 +18,8 @@ const APPS = [
     fill: COMPOSE_FILLS.nurie,
     generate: "ぬりえを生成",
     regenerate: "別のぬりえを生成",
+    firstField: "nurie-theme",
+    unconfirmed: "状態の再確認が必要です",
   },
   {
     screen: "illust",
@@ -23,6 +28,8 @@ const APPS = [
     fill: COMPOSE_FILLS.illust,
     generate: "イラストを生成",
     regenerate: "別のイラストを生成",
+    firstField: "illust-content",
+    unconfirmed: "実行状態の確認が必要です",
   },
 ];
 
@@ -44,14 +51,42 @@ export default async function aiImageGenerate({ page, run, step, login, signedIn
     expect(size.complete && size.width === 1024 && size.height === 1024, `保存した画像を 1024×1024 で表示するはず: ${JSON.stringify(size)}`);
   };
 
-  const runIds = [];
-  for (const app of APPS) {
-    await page.goto(app.path);
-    await page.getByRole("heading", { name: app.inputHeading, exact: true }).waitFor();
-    await app.fill(page);
+  const confirmInput = async () => {
     await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
     await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
     await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();
+  };
+  const openConfirmed = async (app) => {
+    await page.goto(app.path);
+    await page.getByRole("heading", { name: app.inputHeading, exact: true }).waitFor();
+    await app.fill(page);
+    await confirmInput();
+  };
+
+  const runIds = [];
+  for (const app of APPS) {
+    await openConfirmed(app);
+    const firstField = page.locator(`#${app.firstField}`);
+    const written = await firstField.inputValue();
+    await page.getByRole("button", { name: "入力に戻る", exact: true }).click();
+    await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor({ state: "detached" });
+    expect(await firstField.evaluate((element) => element === document.activeElement), `${app.screen}: 確認後の「入力に戻る」で最初の欄 #${app.firstField} にフォーカスが移るはず`);
+    expect(written.length > 0 && await firstField.inputValue() === written, `${app.screen}: 入力に戻っても書いた内容が残るはず`);
+    await step(`${app.screen} › 確認後の「入力に戻る」→ 書いた内容を残したまま #${app.firstField} へ戻る`, { screen: app.screen });
+
+    await confirmInput();
+    await page.route(AI_RUN_ACCEPTANCE, (route) => route.request().method() === "POST" ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.continue());
+    await page.getByRole("button", { name: app.generate, exact: true }).click();
+    const unconfirmed = page.getByRole("button", { name: app.unconfirmed, exact: true });
+    await unconfirmed.waitFor();
+    expect(await unconfirmed.isDisabled(), `${app.screen}: 受付の成否が分からないあいだは生成を押せないはず`);
+    await page.locator(`#${app.screen}-generation-note`).getByText(HISTORY_CHECK, { exact: true }).waitFor();
+    await page.getByRole("link", { name: "AI結果の履歴を開く", exact: true }).waitFor();
+    await settleMotion(page);
+    await step(`${app.screen} › 受付が500で終わる → ボタン「${app.unconfirmed}」と、履歴で確かめる案内`, { screen: app.screen });
+    await page.unroute(AI_RUN_ACCEPTANCE);
+
+    await openConfirmed(app);
     const button = page.getByRole("button", { name: app.generate, exact: true });
     expect(await button.isEnabled(), `${app.screen} の生成ボタンは押せるはず（準備中ではない）`);
     await step(`${app.screen} に題材を入力して確認 → 生成ボタンが押せる`, { screen: app.screen });

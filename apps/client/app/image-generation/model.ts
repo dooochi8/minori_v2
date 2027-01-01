@@ -74,6 +74,23 @@ export function imageGenerationAction(state: ImageGenerationState, runId: string
   return null;
 }
 
+export type ImageRunCheck = "run_check" | "acceptance_check";
+
+export function imageRunCheck(state: ImageGenerationState, action: ImageGenerationAction): ImageRunCheck | null {
+  if (action !== null) return null;
+  switch (state.kind) {
+    case "idle":
+    case "submitting":
+    case "loading":
+      return null;
+    case "unknown":
+      return state.runId === null ? "acceptance_check" : "run_check";
+    case "ready":
+    case "failed":
+      return "run_check";
+  }
+}
+
 export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId, stop: GardenImageStop | null): ImageAvailability {
   if (stop === "suspended") return stop;
   if (features.kind === "loading") return "loading";
@@ -83,11 +100,11 @@ export function imageAvailability(features: FeatureAvailability, retrying: boole
   return features.available.has(featureId) ? stop ?? "available" : "unavailable";
 }
 
-export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | GardenImageStop | "consent_required" | "error" | "regenerate" | "submit";
+export type ImageGenerationSituation = "busy" | ImageRunCheck | "checking" | "unavailable" | GardenImageStop | "consent_required" | "error" | "regenerate" | "submit";
 
-export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
+export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: ImageRunCheck | null; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
   if (state.busy) return "busy";
-  if (state.runCheck) return "run_check";
+  if (state.runCheck !== null) return state.runCheck;
   switch (state.availability) {
     case "loading":
     case "retrying":

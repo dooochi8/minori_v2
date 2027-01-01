@@ -3,7 +3,7 @@ import type { ReactNode, RefObject } from "react";
 
 import { JellyLabel, type GenerationIconName } from "./jelly-label.js";
 
-export type ComposeHeadingWidth = "text" | "card";
+type ComposeHeadingWidth = "text" | "card";
 
 export type ComposeTrigger =
   | { readonly type: "submit" }
