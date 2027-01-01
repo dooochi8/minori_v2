@@ -44,8 +44,21 @@ type PanelState =
 
 const EMPTY: PanelState = { kind: "empty", message: null };
 
+const RETRYABLE_FAILURES = {
+  failed: true,
+  unavailable: true,
+  invalid: false,
+  unauthorized: false,
+  consent_required: false,
+  forbidden: false,
+  expired: false,
+  rejected: false,
+  aborted: false,
+  busy: false,
+} as const satisfies Record<UploadFailure, boolean>;
+
 function retryable(progress: UploadProgress): boolean {
-  return progress.kind === "failed" && (progress.failure === "failed" || progress.failure === "unavailable");
+  return progress.kind === "failed" && RETRYABLE_FAILURES[progress.failure];
 }
 
 function canSubmit(progress: UploadProgress): boolean {
@@ -106,14 +119,29 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
     const result = await selected.upload.run(controller.signal, (phase) => { if (current()) progress({ kind: "sending", phase }); });
     if (!current()) return;
     uploads.release(controller);
-    if (result.kind === "ready") {
-      progress({ kind: "done" });
-    } else if (result.kind === "unauthorized" || result.kind === "forbidden") {
-      setState({ kind: "empty", message: failures[result.kind] });
-      if (result.kind === "unauthorized") onSessionRecheck();
-    } else {
-      progress({ kind: "failed", failure: result.kind });
-      if (result.kind === "consent_required") onSessionRecheck();
+    switch (result.kind) {
+      case "ready":
+        progress({ kind: "done" });
+        return;
+      case "unauthorized":
+        setState({ kind: "empty", message: failures[result.kind] });
+        onSessionRecheck();
+        return;
+      case "forbidden":
+        setState({ kind: "empty", message: failures[result.kind] });
+        return;
+      case "consent_required":
+        progress({ kind: "failed", failure: result.kind });
+        onSessionRecheck();
+        return;
+      case "invalid":
+      case "unavailable":
+      case "expired":
+      case "rejected":
+      case "failed":
+      case "aborted":
+      case "busy":
+        progress({ kind: "failed", failure: result.kind });
     }
   }
 

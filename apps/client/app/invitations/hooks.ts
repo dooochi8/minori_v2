@@ -46,19 +46,34 @@ const MANAGEMENT_UNAVAILABLE_MESSAGE =
   "園の管理情報を現在利用できません。時間をおいて再度お試しください。";
 
 function toState(result: ManagementFetchResult): ManagementState {
-  if (result.kind === "ready") {
-    return result.members.length === 0 && result.invitations.length === 0
-      ? { kind: "empty", userId: result.userId, organizationId: result.organizationId }
-      : result;
+  switch (result.kind) {
+    case "ready":
+      return result.members.length === 0 && result.invitations.length === 0
+        ? { kind: "empty", userId: result.userId, organizationId: result.organizationId }
+        : result;
+    case "forbidden":
+      return { kind: "forbidden" };
+    case "unavailable":
+      return { kind: "failed", message: MANAGEMENT_UNAVAILABLE_MESSAGE };
+    case "unauthorized":
+    case "identity_mismatch":
+      return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
+    case "consent_required":
+      return { kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE };
+    case "failed":
+      return { kind: "failed", message: result.message };
   }
-  if (result.kind === "forbidden") return { kind: "forbidden" };
-  if (result.kind === "unavailable") return { kind: "failed", message: MANAGEMENT_UNAVAILABLE_MESSAGE };
-  if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-    return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
-  }
-  if (result.kind === "consent_required") return { kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE };
-  return { kind: "failed", message: result.message };
 }
+
+const RECHECKS_SESSION = {
+  ready: false,
+  unauthorized: true,
+  consent_required: true,
+  identity_mismatch: true,
+  forbidden: false,
+  unavailable: false,
+  failed: false,
+} as const satisfies Record<ManagementFetchResult["kind"], boolean>;
 
 export interface UseManagementOptions {
   readonly enabled?: boolean;
@@ -106,7 +121,7 @@ export function useManagement(options: UseManagementOptions) {
       controller.signal,
     ).then((result) => {
       if (guardRef.current !== attempt || controller.signal.aborted) return;
-      if (result.kind === "unauthorized" || result.kind === "consent_required" || result.kind === "identity_mismatch") {
+      if (RECHECKS_SESSION[result.kind]) {
         onSessionRecheck.current?.();
       }
       publish(toState(result));
@@ -165,6 +180,12 @@ export function useManagement(options: UseManagementOptions) {
         case "unauthorized":
         case "consent_required":
           onSessionRecheck.current?.();
+          break;
+        case "rate_limited":
+        case "unavailable":
+        case "delivery_unavailable":
+        case "failed":
+        case "stale":
           break;
       }
       return result;

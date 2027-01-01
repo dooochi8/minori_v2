@@ -31,6 +31,24 @@ type Step =
       error: CodeError | null;
     }>;
 
+const ENDS_ENROLLMENT = {
+  signed_out: true,
+  reauthentication_failed: false,
+  already_enabled: false,
+  not_enabled: false,
+  setup_required: true,
+  code_rejected: false,
+  recovery_rejected: false,
+  challenge_expired: false,
+  code_reused: false,
+  account_unavailable: false,
+  already_signed_in: false,
+  locked: false,
+  rate_limited: false,
+  invalid_code: false,
+  unavailable: false,
+} as const satisfies Record<TwoFactorFailure, boolean>;
+
 const IDLE: Step = { kind: "idle", notice: null, error: null };
 
 function PasswordField({ id, value, disabled, onChange }: {
@@ -134,15 +152,28 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
   }
 
   function failIdle(failure: TwoFactorFailure) {
-    if (failure === "signed_out") {
-      onUnauthorized();
-      return;
+    switch (failure) {
+      case "signed_out":
+        onUnauthorized();
+        return;
+      case "already_enabled":
+      case "not_enabled":
+        reload(TWO_FACTOR_FAILURE_MESSAGES[failure]);
+        return;
+      case "reauthentication_failed":
+      case "setup_required":
+      case "code_rejected":
+      case "recovery_rejected":
+      case "challenge_expired":
+      case "code_reused":
+      case "account_unavailable":
+      case "already_signed_in":
+      case "locked":
+      case "rate_limited":
+      case "invalid_code":
+      case "unavailable":
+        setStep({ kind: "idle", notice: null, error: TWO_FACTOR_FAILURE_MESSAGES[failure] });
     }
-    if (failure === "already_enabled" || failure === "not_enabled") {
-      reload(TWO_FACTOR_FAILURE_MESSAGES[failure]);
-      return;
-    }
-    setStep({ kind: "idle", notice: null, error: TWO_FACTOR_FAILURE_MESSAGES[failure] });
   }
 
   async function start(event: FormEvent<HTMLFormElement>) {
@@ -171,7 +202,7 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
       const result = await confirmTwoFactorEnrollment(code);
       if (result.kind === "enabled") {
         reload("2段階認証を有効にしました。ほかの端末はログアウトしました。次回のログインから、パスワードのあとにコードを入力します。");
-      } else if (result.kind === "signed_out" || result.kind === "setup_required") {
+      } else if (ENDS_ENROLLMENT[result.kind]) {
         failIdle(result.kind);
       } else {
         codeAttempts.current += 1;
@@ -260,8 +291,6 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
   );
 }
 
-const RESTARTING_FAILURES: ReadonlySet<TwoFactorFailure> = new Set(["challenge_expired", "code_reused", "account_unavailable", "locked"]);
-
 export function TwoFactorSignInStep({ onVerified, onRestart }: {
   onVerified: () => Promise<void>;
   onRestart: (message?: string) => void;
@@ -278,16 +307,30 @@ export function TwoFactorSignInStep({ onVerified, onRestart }: {
     setError(null);
     try {
       const result = await verifySignInCode(kind, code);
-      if (result.kind === "authenticated" || result.kind === "already_signed_in") {
-        await onVerified();
-        return;
+      switch (result.kind) {
+        case "authenticated":
+        case "already_signed_in":
+          await onVerified();
+          return;
+        case "challenge_expired":
+        case "code_reused":
+        case "account_unavailable":
+        case "locked":
+          onRestart(TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
+          return;
+        case "signed_out":
+        case "reauthentication_failed":
+        case "already_enabled":
+        case "not_enabled":
+        case "setup_required":
+        case "code_rejected":
+        case "recovery_rejected":
+        case "rate_limited":
+        case "invalid_code":
+        case "unavailable":
+          codeAttempts.current += 1;
+          setError(codeError(result.kind, codeAttempts.current));
       }
-      if (RESTARTING_FAILURES.has(result.kind)) {
-        onRestart(TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
-        return;
-      }
-      codeAttempts.current += 1;
-      setError(codeError(result.kind, codeAttempts.current));
     } catch {
       setError(SIGN_IN_NETWORK_ERROR);
     } finally {

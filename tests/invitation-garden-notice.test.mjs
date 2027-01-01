@@ -178,3 +178,27 @@ test("期限切れの招待では所属が変わらないので、園の一覧�
   assert.equal(result.text.includes(EMPTY_LABEL), true);
   assert.equal(result.state.gardenReads, 1);
 });
+
+test("招待を受け付けられなかったら理由を出し、「もう一度確認する」で同じ招待を送り直す", async () => {
+  let attempts = 0;
+  let retried = false;
+  const result = await acceptThroughScreen(
+    (state) => {
+      attempts += 1;
+      if (attempts === 1) return json({ code: "INTERNAL_ERROR" }, 500);
+      state.member = true;
+      return json(ACCEPTED);
+    },
+    (text, _state, container) => {
+      const retry = button(container, "もう一度確認する");
+      if (retry !== null && !retried) {
+        retried = true;
+        assert.ok(text.includes("招待を受け付けられませんでした。接続を確認して再度お試しください。"));
+        act(() => { retry.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+      }
+      return text.includes("「ひまわり園」に参加しました。");
+    },
+  );
+  assert.equal(result.reached, true, result.text.slice(0, 400));
+  assert.equal(attempts, 2);
+});

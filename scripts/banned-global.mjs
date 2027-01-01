@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { globToRegExp } from "./harness-check.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
+import { createProjectProgram } from "./typescript-project.mjs";
 import { calleeName, isAssignmentOperator, lineOf, outermostTransparentWrapper, resolveAlias, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const RULES_FILE = "harness.banned-global.json";
@@ -409,32 +410,6 @@ function ruleAppliesTo(rule, file, scope) {
   const matches = (glob) => globToRegExp(glob).test(file);
   const included = scope.include.some(matches) && !scope.exclude.some(matches);
   return included && rule.include.some(matches) && !rule.allow.some(matches);
-}
-
-function compilerHost(options, virtualFiles) {
-  const host = ts.createCompilerHost(options, true);
-  const fileExists = host.fileExists.bind(host);
-  const directoryExists = host.directoryExists.bind(host);
-  const getSourceFile = host.getSourceFile.bind(host);
-  host.fileExists = (name) => virtualFiles.has(name) || fileExists(name);
-  host.directoryExists = (name) => [...virtualFiles.keys()].some((file) => file.startsWith(`${name}${path.sep}`)) || directoryExists(name);
-  host.getSourceFile = (name, languageVersion, onError, shouldCreate) => {
-    const text = virtualFiles.get(name);
-    return text === undefined ? getSourceFile(name, languageVersion, onError, shouldCreate) : ts.createSourceFile(name, text, languageVersion, true);
-  };
-  host.useSourceOfProjectReferenceRedirect = () => true;
-  return host;
-}
-
-function createProjectProgram(root, project, virtualFiles) {
-  const configPath = path.join(root, project, "tsconfig.json");
-  const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile);
-  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, "\n"));
-  const parsed = ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(configPath), undefined, configPath);
-  const directory = `${path.join(root, project)}${path.sep}`;
-  const extra = [...virtualFiles.keys()].filter((name) => name.startsWith(directory));
-  const { tsBuildInfoFile: _buildInfo, ...options } = { ...parsed.options, noEmit: true, composite: false, declaration: false, declarationMap: false, sourceMap: false, incremental: false };
-  return ts.createProgram({ rootNames: [...parsed.fileNames, ...extra], options, projectReferences: parsed.projectReferences, host: compilerHost(options, virtualFiles) });
 }
 
 export function check({ root, config = loadConfig(root), scope, projects = PROJECTS, virtualFiles = new Map(), files }) {

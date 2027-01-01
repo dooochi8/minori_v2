@@ -83,11 +83,15 @@ export function ConsentGate({
     setState("submitting");
     try {
       const result = await agreeToCurrentDocuments();
-      if (result === "stale" || result === "failed") {
-        setState(result);
-        return;
+      switch (result) {
+        case "stale":
+        case "failed":
+          setState(result);
+          return;
+        case "recorded":
+        case "signed_out":
+          onRecorded();
       }
-      onRecorded();
     } catch {
       setState("failed");
     }

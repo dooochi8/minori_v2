@@ -193,7 +193,6 @@ test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", as
   assert.match(hooks, /pendingTokensRef/u);
   assert.match(hooks, /epoch === operationEpochRef\.current/u);
   assert.match(hooks, /guardRef\.current \+= 1/u);
-  assert.match(hooks, /result\.kind === "unauthorized" \|\| result\.kind === "identity_mismatch"/u);
   assert.doesNotMatch(invitationRoute, /localStorage|sessionStorage|webStorage\(|returnTo/u);
   assert.match(invitationRoute, /history\.replaceState/u);
   assert.doesNotMatch(signedOutInvitation, /localStorage|sessionStorage|webStorage\(|returnTo/u);
