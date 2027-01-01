@@ -235,6 +235,11 @@ test("Drizzle schema and tracked snapshots have no drift", (t) => {
   assert.deepEqual(after, before);
 });
 
+test("migrations after 0043 never toggle foreign_keys, which D1 ignores while it still cascades into child tables", () => {
+  const toggling = migrationNames.filter((name) => name > "0044" && /PRAGMA\s+foreign_keys/iu.test(readFileSync(path.join(trackedMigrations, name), "utf8")));
+  assert.deepEqual(toggling, [], "drizzle-kit が書いた PRAGMA foreign_keys を消し、子の表を退避して戻す（docs/database.md）");
+});
+
 test("all migrations apply to an empty database and reapply is a no-op", async (t) => {
   const scenario = await createMigratedScenario(t);
 
