@@ -1,21 +1,26 @@
 .feature-carousel,
 .feature-carousel ~ * {
-  --feature-carousel-expanded: 7.5rem;
-  --feature-carousel-collapsed: 4.25rem;
+  --feature-carousel-rows: 1;
+  --feature-carousel-row-gap: 0.5rem;
+  --feature-carousel-card-height: 6rem;
+  --feature-carousel-expanded: calc(7.5rem + (var(--feature-carousel-rows) - 1) * (var(--feature-carousel-card-height) + var(--feature-carousel-row-gap)));
+  --feature-carousel-collapsed: calc(4.25rem + (var(--feature-carousel-rows) - 1) * (var(--app-touch-target-min) + var(--feature-carousel-row-gap)));
   --feature-carousel-gap-below: 1rem;
 }
 
+.feature-carousel__origin,
+.feature-carousel { --feature-carousel-card-min-width: 4.5rem; }
+
 .feature-carousel__origin {
   display: block;
+  width: var(--feature-carousel-card-min-width);
   height: 0;
 }
 
 .feature-carousel {
   --feature-carousel-collapse-distance: 96px;
-  --feature-carousel-card-width: 6.75rem;
-  --feature-carousel-card-min-width: 4.5rem;
-  --feature-carousel-card-height: 6rem;
   --collapse: var(--scroll-collapse, 0);
+  --feature-carousel-card-width: calc(6.75rem - (6.75rem - var(--app-touch-target-min)) * var(--collapse));
   position: sticky;
   z-index: 5;
   top: env(safe-area-inset-top, 0px);
@@ -77,7 +82,7 @@
 
 .feature-carousel__item {
   position: relative;
-  flex: 0 1 calc(var(--feature-carousel-card-width) - (var(--feature-carousel-card-width) - var(--app-touch-target-min)) * var(--collapse));
+  flex: 0 1 var(--feature-carousel-card-width);
   min-width: calc(var(--feature-carousel-card-min-width) - (var(--feature-carousel-card-min-width) - var(--app-touch-target-min)) * var(--collapse));
   height: calc(var(--feature-carousel-card-height) - (var(--feature-carousel-card-height) - var(--app-touch-target-min)) * var(--collapse));
   min-height: var(--app-touch-target-min);
@@ -163,13 +168,23 @@
 }
 
 @media (min-width: 801px) {
-  .feature-carousel { --feature-carousel-card-min-width: 3rem; }
+  .feature-carousel__origin,
+  .feature-carousel { --feature-carousel-card-min-width: 3.25rem; }
+
   .feature-carousel__track { gap: 0.5rem; }
   .feature-carousel__name { padding-inline: 0; }
 }
 
-@media (min-width: 801px) and (max-width: 900px) {
-  .feature-carousel__track { gap: 0.25rem; }
+@media (min-width: 801px) and (min-height: 501px) {
+  .feature-carousel,
+  .feature-carousel ~ * { --feature-carousel-rows: var(--card-rows, 1); }
+
+  .feature-carousel__track {
+    display: grid;
+    grid-template-columns: repeat(var(--card-columns, 1), minmax(0, var(--feature-carousel-card-width)));
+    align-content: center;
+    row-gap: var(--feature-carousel-row-gap);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

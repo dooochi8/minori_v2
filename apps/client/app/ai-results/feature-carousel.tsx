@@ -32,6 +32,29 @@ export function collapseProgress(scrollY: number, geometry: CollapseGeometry): n
   return Math.min(1, Math.max(0, (scrollY - geometry.start) / geometry.distance));
 }
 
+export interface CardGridSpace {
+  readonly width: number;
+  readonly gap: number;
+  readonly cardMinWidth: number;
+}
+
+export function cardGrid(count: number, space: CardGridSpace): { readonly rows: number; readonly columns: number } {
+  const perRow = Math.max(1, Math.floor((space.width + space.gap) / (space.cardMinWidth + space.gap)));
+  const rows = Math.max(1, Math.ceil(count / perRow));
+  return { rows, columns: Math.max(1, Math.ceil(count / rows)) };
+}
+
+function arrangeCards(origin: HTMLElement, track: HTMLElement, section: HTMLElement) {
+  const style = getComputedStyle(track);
+  const { rows, columns } = cardGrid(track.childElementCount, {
+    width: track.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+    gap: Number.parseFloat(style.columnGap),
+    cardMinWidth: origin.getBoundingClientRect().width,
+  });
+  section.style.setProperty("--card-rows", String(rows));
+  section.style.setProperty("--card-columns", String(columns));
+}
+
 function measureGeometry(origin: HTMLElement, carousel: HTMLElement): CollapseGeometry {
   const style = getComputedStyle(carousel);
   const stickyTop = Number.parseFloat(style.top);
@@ -49,6 +72,7 @@ function paint(carousel: HTMLElement, scrollY: number, geometry: CollapseGeometr
 
 function useCollapseOnScroll(scrollY: MotionValue<number>) {
   const origin = useRef<HTMLSpanElement>(null);
+  const track = useRef<HTMLDivElement>(null);
   const carousel = useRef<HTMLDivElement | null>(null);
   const geometry = useRef<CollapseGeometry | null>(null);
 
@@ -60,7 +84,8 @@ function useCollapseOnScroll(scrollY: MotionValue<number>) {
     carousel.current = element;
     if (element === null) return undefined;
     const remeasure = () => {
-      if (origin.current === null) return;
+      if (origin.current === null || track.current === null || element.parentElement === null) return;
+      arrangeCards(origin.current, track.current, element.parentElement);
       geometry.current = measureGeometry(origin.current, element);
       paint(element, window.scrollY, geometry.current);
     };
@@ -75,7 +100,7 @@ function useCollapseOnScroll(scrollY: MotionValue<number>) {
     };
   }, []);
 
-  return { origin, attach };
+  return { origin, track, attach };
 }
 
 export function FeatureCarousel({
@@ -87,7 +112,7 @@ export function FeatureCarousel({
 }) {
   const groupId = useId();
   const { scrollY } = useScroll();
-  const { origin, attach } = useCollapseOnScroll(scrollY);
+  const { origin, track, attach } = useCollapseOnScroll(scrollY);
 
   return (
     <MotionConfig reducedMotion="user" transition={SELECTION_TRANSITION}>
@@ -95,7 +120,7 @@ export function FeatureCarousel({
       <div ref={attach} className="feature-carousel">
         <fieldset className="feature-carousel__band" aria-labelledby={`${groupId}-legend`}>
           <legend id={`${groupId}-legend`} className="sr-only">AI App で絞り込む</legend>
-          <div className="feature-carousel__track">
+          <div ref={track} className="feature-carousel__track">
             {FEATURE_OPTIONS.map((option) => (
               <label key={option.key} className="feature-carousel__item" data-ai-app={option.key}>
                 <input

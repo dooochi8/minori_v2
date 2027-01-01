@@ -9,18 +9,31 @@ const NO_INSETS = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const DEVICES = Object.freeze([
   { name: "幅320", width: 320, height: 640, insets: NO_INSETS, fitsAll: false },
   { name: "iPhone 17 Pro 縦", width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 }, fitsAll: false },
+  { name: "iPhone 17 Pro 横", width: 874, height: 402, insets: { top: 0, right: 62, bottom: 20, left: 62 }, fitsAll: false },
   { name: "幅801", width: 801, height: 800, insets: NO_INSETS, fitsAll: true },
   { name: "幅901", width: 901, height: 800, insets: NO_INSETS, fitsAll: true },
   { name: "幅1000", width: 1000, height: 800, insets: NO_INSETS, fitsAll: true },
   { name: "幅1280", width: 1280, height: 800, insets: NO_INSETS, fitsAll: true },
 ]);
 
+const FULL_APP_COUNT = 15;
+const LONGEST_APP_NAMES = Object.freeze(["発達特性サポート", "園マニュアルAI", "ヒヤリハット報告"]);
+const FULL_LIST_WIDTHS = Object.freeze([
+  { width: 320, height: 640, fitsAll: false },
+  { width: 801, height: 800, fitsAll: true },
+  { width: 820, height: 800, fitsAll: true },
+  { width: 901, height: 800, fitsAll: true },
+  { width: 1000, height: 800, fitsAll: true },
+  { width: 1280, height: 800, fitsAll: true },
+]);
+
+const PINNED_SCREEN_SHARE = 0.25;
 const PAST_PX = 400;
 const SUBPIXEL = 0.5;
 const COLLAPSE_SLACK = 0.05;
 const RING_SLACK_PX = 6;
 const UNDER_BAND_PX = 8;
-const FOCUS_CHECK_HEIGHT = 480;
+const FOCUS_CHECK_HEIGHT = 520;
 
 function historyRequest(page) {
   return page.waitForResponse((response) =>
@@ -45,7 +58,6 @@ function measure(page) {
     const band = carousel.querySelector(".feature-carousel__band");
     const item = carousel.querySelector(".feature-carousel__item");
     const style = getComputedStyle(carousel);
-    const track = carousel.querySelector(".feature-carousel__track");
     const bandRect = band.getBoundingClientRect();
     const itemRect = item.getBoundingClientRect();
     const probe = document.elementFromPoint(itemRect.left + itemRect.width / 2, itemRect.top + itemRect.height / 2);
@@ -53,8 +65,6 @@ function measure(page) {
       collapse: Number.parseFloat(style.getPropertyValue("--collapse")),
       distance: Number.parseFloat(style.getPropertyValue("--feature-carousel-collapse-distance")),
       touchTarget: Number.parseFloat(getComputedStyle(item).minHeight),
-      overflowX: track.scrollWidth - track.clientWidth,
-      cutNames: [...track.querySelectorAll(".feature-carousel__name")].filter((name) => name.scrollHeight > name.clientHeight + 1).map((name) => name.textContent),
       stickyTop: Number.parseFloat(style.top),
       originTop: origin.getBoundingClientRect().top + window.scrollY,
       carouselHeight: carousel.getBoundingClientRect().height,
@@ -64,6 +74,32 @@ function measure(page) {
       itemOnTop: probe !== null && item.contains(probe),
     };
   });
+}
+
+function sidewaysProblems(page, { fitsAll }) {
+  return page.evaluate(({ everyCardFits, slack }) => {
+    const track = document.querySelector(".feature-carousel__track");
+    const cards = [...track.querySelectorAll(".feature-carousel__item")];
+    const problems = [];
+    const pageOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    if (pageOverflow > slack) problems.push(`ページが横に ${pageOverflow}px はみ出す`);
+    const overflow = track.scrollWidth - track.clientWidth;
+    if (everyCardFits && overflow > slack) problems.push(`列が横に ${overflow}px はみ出す`);
+    const cut = [...track.querySelectorAll(".feature-carousel__name")].filter((name) => name.clientHeight > 1 && (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1)).map((name) => name.textContent);
+    if (cut.length > 0) problems.push(`名前が切れる: ${cut.join("、")}`);
+    const touchTarget = Number.parseFloat(getComputedStyle(cards[0]).minHeight);
+    const small = cards.map((card) => card.getBoundingClientRect()).filter((rect) => rect.width < touchTarget - slack || rect.height < touchTarget - slack);
+    if (small.length > 0) problems.push(`押せる大きさが ${touchTarget}px 未満のカードが ${small.length} 個`);
+    const band = document.querySelector(".feature-carousel__band").getBoundingClientRect();
+    const below = cards.filter((card) => card.getBoundingClientRect().bottom > band.bottom + slack);
+    if (below.length > 0) problems.push(`列の下端からはみ出すカードが ${below.length} 個`);
+    track.scrollLeft = track.scrollWidth;
+    const last = cards.at(-1).getBoundingClientRect();
+    const view = track.getBoundingClientRect();
+    if (last.left < view.left - slack || last.right > view.right + slack) problems.push("最後まで送っても、最後の App が見えない");
+    track.scrollLeft = 0;
+    return problems;
+  }, { everyCardFits: fitsAll, slack: SUBPIXEL });
 }
 
 async function scrollPast(page, scrolled, expected) {
@@ -101,8 +137,7 @@ async function checkDevice(page, cdp, device, { step, expect, expectNoProblems }
   const resting = await measure(page);
   expect(resting.collapse === 0, `上端では広がった形のはず: ${JSON.stringify(resting)}`);
   expect(resting.item.height > resting.touchTarget * 2, `上端ではカードの形のはず: ${JSON.stringify(resting.item)}`);
-  if (device.fitsAll) expect(resting.overflowX <= SUBPIXEL, `マウスで送れない幅では、カードが全部収まるはず: はみ出し ${resting.overflowX}px`);
-  expect(resting.cutNames.length === 0, `カードの名前は下が切れずに読めるはず: ${resting.cutNames.join("、")}`);
+  expectNoProblems(`広がった列: ${device.name}`, await sidewaysProblems(page, device));
   await step(`runs を${device.name}で開く → AI App のカードが横に並ぶ`, { screen: "runs", fullPage: false });
 
   const halfway = resting.distance / 2;
@@ -115,6 +150,7 @@ async function checkDevice(page, cdp, device, { step, expect, expectNoProblems }
   const problems = [];
   if (Math.abs(pinned.band.top - device.insets.top) > SUBPIXEL) problems.push(`列の上端がセーフエリアの下端と合わない: ${pinned.band.top}px`);
   if (pinned.item.height < pinned.touchTarget - SUBPIXEL || pinned.item.width < pinned.touchTarget - SUBPIXEL) problems.push(`丸が ${pinned.touchTarget}px 未満: ${JSON.stringify(pinned.item)}`);
+  if (pinned.band.height > device.height * PINNED_SCREEN_SHARE) problems.push(`固定した列が画面の高さの ${Math.round(pinned.band.height / device.height * 100)}% を覆う: ${pinned.band.height}px`);
   if (!pinned.itemOnTop) problems.push("固定した丸の上に別の要素が重なっている");
   if (/rgba\(.*, 0\)|transparent/u.test(pinned.bandBackground)) problems.push(`列の背景が透けている: ${pinned.bandBackground}`);
   expectNoProblems(`固定した列: ${device.name}`, problems);
@@ -155,6 +191,37 @@ async function checkDevice(page, cdp, device, { step, expect, expectNoProblems }
   await all;
 }
 
+function showFullAppList(page) {
+  return page.evaluate(({ count, names }) => {
+    const track = document.querySelector(".feature-carousel__track");
+    const sample = track.lastElementChild;
+    while (track.childElementCount < count + 1) {
+      const card = sample.cloneNode(true);
+      const input = card.querySelector("input");
+      input.removeAttribute("name");
+      input.checked = false;
+      card.querySelector(".feature-carousel__name").textContent = names[track.childElementCount % names.length];
+      track.append(card);
+    }
+    window.dispatchEvent(new Event("resize"));
+    return track.childElementCount - 1;
+  }, { count: FULL_APP_COUNT, names: LONGEST_APP_NAMES });
+}
+
+async function checkFullAppList(page, size, { step, expect, expectNoProblems }) {
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await openRuns(page);
+  const count = await showFullAppList(page);
+  expect(count >= FULL_APP_COUNT, `App を ${FULL_APP_COUNT} 個以上並べてから測るはず: ${count} 個`);
+  await nextFrames(page);
+  expectNoProblems(`App ${count} 個、幅${size.width}、広がった列`, await sidewaysProblems(page, size));
+  await step(`App が ${count} 個のとき、幅${size.width}で開く → 名前が切れずに並ぶ${size.fitsAll ? "（全部収まる）" : "（横に送ると最後まで届く）"}`, { screen: "runs", fullPage: false });
+  await scrollPast(page, PAST_PX, 1);
+  expectNoProblems(`App ${count} 個、幅${size.width}、固定した列`, await sidewaysProblems(page, size));
+  await selectionSettled(page);
+  await step(`App が ${count} 個のとき、幅${size.width}で ${PAST_PX}px スクロール → 丸の列に縮み、選んだ丸の輪が見える`, { screen: "runs", fullPage: false });
+}
+
 export default async function runsFeatureCarousel({ page, run, step, login, signedInHome, seed, expect, expectNoProblems }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = await seed({ verified: true, garden: "検証カルーセル園", role: "owner", name: "検証 カルーセル" });
@@ -172,6 +239,9 @@ export default async function runsFeatureCarousel({ page, run, step, login, sign
 
   const cdp = await page.context().newCDPSession(page);
   for (const device of DEVICES) await checkDevice(page, cdp, device, { step, expect, expectNoProblems });
+
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: NO_INSETS });
+  for (const size of FULL_LIST_WIDTHS) await checkFullAppList(page, size, { step, expect, expectNoProblems });
 
   await page.setViewportSize({ width: 320, height: 640 });
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: NO_INSETS });
