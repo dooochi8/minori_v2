@@ -7,6 +7,7 @@ const CLOCK_READERS = [
   "createDurableAiRunHistoryRepository",
   "createDurableAiRunReadRepository",
 ];
+const WALL_CLOCK = /\b(?:Date\.now\s*\(|new\s+Date\s*\(|systemClock\b)/u;
 
 function callArguments(source, openParen) {
   let depth = 0;
@@ -30,19 +31,48 @@ function missingClockInjections(source, fileName) {
       const start = source.indexOf(needle, from);
       if (start === -1) break;
       const args = callArguments(source, start + needle.length - 1);
-      if (!/\bnow\s*:/u.test(args)) missing.push(`${fileName}: ${reader} に now がない`);
+      if (!/\bnow\s*:/u.test(args) || /\bnow\s*:\s*(?:undefined|null)\b/u.test(args) || WALL_CLOCK.test(args)) {
+        missing.push(`${fileName}: ${reader} が固定時計を渡していない`);
+      }
       from = start + needle.length;
     }
   }
   return missing;
 }
 
+async function testSources(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), directory);
+    if (entry.isDirectory()) files.push(...await testSources(url));
+    else if (entry.name.endsWith(".mjs")) files.push(url);
+  }
+  return files;
+}
+
 test("履歴と結果の読み出し試験は、実時刻ではなく固定時計を渡す", async () => {
-  const files = (await readdir(TESTS)).filter((name) => name.endsWith(".test.mjs")).sort();
+  const files = (await testSources(TESTS)).sort((left, right) => left.pathname.localeCompare(right.pathname));
   const missing = [];
-  for (const fileName of files) {
-    const source = await readFile(new URL(fileName, TESTS), "utf8");
-    missing.push(...missingClockInjections(source, fileName));
+  for (const file of files) {
+    if (file.pathname.endsWith("/history-clock-injection.test.mjs")) continue;
+    const source = await readFile(file, "utf8");
+    missing.push(...missingClockInjections(source, file.pathname.slice(TESTS.pathname.length)));
   }
   assert.deepEqual(missing, []);
+});
+
+test("時計の走査は、now の欠落と実時刻の渡しを見つける", () => {
+  assert.deepEqual(
+    missingClockInjections("createDurableAiRunHistoryRepository({ database })", "bare.mjs"),
+    ["bare.mjs: createDurableAiRunHistoryRepository が固定時計を渡していない"],
+  );
+  assert.deepEqual(
+    missingClockInjections("createDurableAiRunHistoryRepository({ database, now: () => new Date().toISOString() })", "wall.mjs"),
+    ["wall.mjs: createDurableAiRunHistoryRepository が固定時計を渡していない"],
+  );
+  assert.deepEqual(
+    missingClockInjections("createDurableAiRunReadRepository({ database, now: () => NOW })", "fixed.mjs"),
+    [],
+  );
 });

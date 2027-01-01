@@ -507,6 +507,8 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
 });
 
 test("結果期限の固定値が実時刻を越えても、固定時計の履歴一覧はタイトルを返し、期限ちょうどの時計では出さない", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2099-01-01T00:00:00.000Z") });
+  t.after(() => t.mock.timers.reset());
   const { database, history, entries } = await seed(t, [
     { id: "run-c", updatedAt: "2026-10-02T01:00:00.000Z" },
   ]);
