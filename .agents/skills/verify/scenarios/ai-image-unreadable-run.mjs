@@ -57,8 +57,9 @@ export default async function aiImageUnreadableRun({ page, run, step, login, sig
   };
   const assertUnreadable = async (app, reason) => {
     await result.getByRole("heading", { name: UNREADABLE_TITLE, exact: true }).waitFor();
+    await result.getByText(NEW_GENERATION, { exact: false }).waitFor();
     const text = await result.innerText();
-    expect(text.includes(reason) && text.includes(NEW_GENERATION), `${app.screen}: 読み直しで直らない理由と、新しい生成への進み方を伝えるはず: ${text}`);
+    expect(text.includes(reason), `${app.screen}: 読み直しで直らない理由を伝えるはず: ${text}`);
     expect(await check.count() === 0, `${app.screen}: 押しても変わらない「状態を再確認」は出さないはず`);
     await history.waitFor();
     await settleMotion(page);

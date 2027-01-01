@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_MESSAGE } from "../packages/contracts/dist/index.js";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { imageAvailabilityNotice, imageGenerationGuide, imageRefusalMessage } from "../apps/client/dist/types/app/image-generation/copy.js";
+import { imageAvailabilityNotice, imageGenerationGuide, imageRefusalMessage, unreadableRunMessage } from "../apps/client/dist/types/app/image-generation/copy.js";
 import { canRegenerateImageRun, imageAvailability, imageDetailFailure, imageFileUrl, imageGenerationSignal, imageGenerationSituation, imageGenerationAction, openedRunState, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
@@ -112,6 +113,21 @@ test("開いた実行は、園、取得の結果、機能の順に確かめて�
   assert.deepEqual(opened({ kind: "error", reason: "not_found" }), unreadable("missing"));
   assert.deepEqual(opened(ready, { featureId: "illust" }), unreadable("other_feature"));
   assert.deepEqual(opened({ kind: "loading" }, { matchesRunGarden: false }), unreadable("other_garden"), "別の園の URL は、取得を待たずに開けないと伝える");
+});
+
+test("開けない実行の説明は、生成できるときだけ新しい生成への進み方を足す", () => {
+  const why = "見つからない実行です。読み直しても変わりません。";
+  const message = (availability) => unreadableRunMessage("nurie", "missing", availability);
+  assert.equal(message("available"), `${why}新しく生成するときは、入力内容を確認してから、生成ボタンを押してください。`);
+  for (const availability of ["loading", "retrying", "unavailable", "suspended", "ai_key_unavailable", "cost_stopped", "stop_line_below_one_image", "consent_required", "error"]) {
+    assert.equal(message(availability), why, availability);
+  }
+});
+
+test("園の停止で断られたときは、停止の理由ごとの文を出す", () => {
+  for (const [stop, message] of [["ai_key_unavailable", ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE], ["cost_stopped", ORGANIZATION_COST_STOPPED_MESSAGE]]) {
+    assert.equal(imageRefusalMessage({ kind: "garden_stopped", stop }), message);
+  }
 });
 
 test("生成ボタンの説明とラベルは、公開前・取得失敗・確認中・再生成でそれぞれの理由を伝える", () => {
