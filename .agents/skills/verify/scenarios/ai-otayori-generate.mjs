@@ -77,7 +77,7 @@ export default async function aiOtayoriGenerate(drive) {
     expect(!copied.includes(await draftField(CHECKS).inputValue()), `「${CHECKS}」はコピーに入れないはず: ${copied}`);
     await step("otayori › ボタン「コピー」→ 題名と本文だけをコピーし、出す前に確かめることは入れない", { screen: "otayori" });
 
-    await app.shareInGarden({ includes: EDITED, terms: [TITLE, BODY, CHECKS] });
+    await app.share({ includes: EDITED, terms: [TITLE, BODY, CHECKS] });
     await app.copiesFromShare({ button: "お便りをコピー", text: LETTER_TEXT, leavesOut: CHECKS });
     await app.revokesShare();
 

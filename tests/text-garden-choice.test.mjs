@@ -26,6 +26,7 @@ const screens = [
   { name: "denwa", pathname: "/ai/denwa", route: "denwa" },
   { name: "hiyari", pathname: "/ai/hiyari", route: "hiyari" },
   { name: "asobi", pathname: "/ai/asobi", route: "asobi" },
+  { name: "hattatsu", pathname: "/ai/hattatsu", route: "hattatsu" },
   { name: "ehon", pathname: "/ai/ehon", route: "ehon" },
 ];
 

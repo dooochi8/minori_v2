@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { decodeTextDraftFields, isTextFieldFeatureId, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type TextDocument, type TextVersion, type TextShare, type TextShareVisibility, type TextFeatureId, type TextFieldFeatureId } from "@minori/contracts";
+import { decodeTextDraftFields, isTextFieldFeatureId, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_FIXED_SECTIONS, TEXT_SHARE_VISIBILITIES, TEXT_SINGLE_LINE_INPUT_FIELDS, type TextDocument, type TextVersion, type TextShare, type TextShareVisibility, type TextFeatureId, type TextFieldFeatureId } from "@minori/contracts";
 import { TextClientError, type TextClient } from "../text-generation/client.js";
 import { useHandlerState } from "../platform/use-handler-state.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
@@ -9,6 +9,7 @@ import { TextResultBody, TextResultSections } from "../text-result/components.js
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { CopyLabel } from "../copy-label.js";
 import { JellyLabel } from "../jelly-label.js";
+import { MANAGER_ROLES_LABEL } from "../role-labels.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, editBeforeReloadUnlessIn, editorDiscardsDraft, withEditBeforeReload, textEditorSeed, textEditorTextUnsaved, textEditorLoading, textEditorState, textEditorUnavailable, textEditorCopy, textEditorSections, type TextEditBeforeReload, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export { replaceableTextEditor, textEditorOperating, textEditorUnsaved } from "./persistent-editor-model.js";
@@ -41,6 +42,7 @@ function TextFieldsBody({ featureId, text, disabled, copyButton, copyFields, onF
     <textarea id={`${fieldIdPrefix}-${field}`} {...(singleLineFields.includes(field) ? { rows: 1, className: "text-draft-editor__single-line" } : {})} value={fields[field]} disabled={disabled} onChange={(event) => onField(field, event.target.value)} />
   </div>)}</>;
 }
+const SHARE_BUTTON_LABELS: Readonly<Record<TextShareVisibility, string>> = { organization: "園内に共有", administrators: "管理者に共有" };
 const messages = { conflict: "別の端末で下書きが更新されました。内容を確認してから再読込してください。", unauthorized: "ログインを確認してください。", consent_required: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE, forbidden: "この園の下書きを表示できません。", not_found: "下書きが見つからないか保存期限が過ぎています。", invalid: "下書きの内容を確認してください。", unknown: "保存結果を確認できません。再読込して確認してください。", unavailable: "下書きを取得できませんでした。" };
 type TextDraftBody<F extends TextFeatureId> = ComponentType<TextDraftBodyProps<F>>;
 type PersistentTextEditorProps<F extends TextFeatureId> = {
@@ -233,6 +235,8 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     if (decodeTextDraftFields(featureId, text) !== null) editText(text);
   }
   const loading = value === null && !failed;
+  const fixedSection = TEXT_FIXED_SECTIONS[featureId];
+  const shareVisibilities = TEXT_SHARE_VISIBILITIES[featureId];
   const actionDisabled = busy || Boolean(failed) || invalid;
   const copiedMark = copied?.target === target ? copied.mark : null;
   const copyButton = (field: string, label: ReactNode) => <button className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy", field }); }}><CopyLabel copied={copiedMark?.kind === "field" && copiedMark.field === field}>{label}をコピー</CopyLabel></button>;
@@ -244,6 +248,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       <p>下書き 改訂 {value.document.revision}・保存した版 {value.versions.length}/20</p>
       {Body !== undefined ? <Body text={value.text} disabled={Boolean(failed)} copyButton={copyButton} onText={editText} />
         : isTextFieldFeatureId(featureId) ? <TextFieldsBody featureId={featureId} copyFields={copyFields} text={value.text} disabled={Boolean(failed)} copyButton={copyButton} onField={editField} /> : null}
+      {fixedSection === undefined ? null : <div className="text-draft-editor__field"><TextResultSections sections={[fixedSection]} /></div>}
       {shownEditBeforeReload !== null ? <section className="text-draft-editor__group" aria-label="再読込前の未保存の編集"><p role="alert">再読込前の未保存の編集を残しています。最新の下書きと比べて、反映するか破棄してください。</p>
         <TextResultSections sections={textEditorSections(client.scope.featureId, shownEditBeforeReload.text).map((section) => section.value.trim() === "" ? { ...section, value: "（空）" } : section)} />
         <div className="text-draft-editor__actions"><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("apply")}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("discard")}>破棄</button></div></section> : null}
@@ -251,9 +256,9 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       <div className="text-draft-editor__actions">
         <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "save" }); }}><JellyLabel icon="keep">版を保存</JellyLabel></button>
         <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy" }); }}><CopyLabel copied={copiedMark?.kind === "document"}>コピー</CopyLabel></button>
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "organization" }); }}><JellyLabel icon="share">園内に共有</JellyLabel></button>
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "administrators" }); }}><JellyLabel icon="share">管理者に共有</JellyLabel></button>
+        {shareVisibilities.map((visibility) => <button key={visibility} type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility }); }}><JellyLabel icon="share">{SHARE_BUTTON_LABELS[visibility]}</JellyLabel></button>)}
       </div>
+      {shareVisibilities.includes("organization") ? null : <p>共有した内容を見られるのは、{MANAGER_ROLES_LABEL}、共有した本人だけです。</p>}
       {value.versions.length > 0 ? <ul className="text-draft-editor__versions">{value.versions.map((version) => <li key={version.version}>保存版 {version.version} <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "restore", version: version.version }); }}>この版に戻す</button></li>)}</ul> : null}
       {value.snapshot?.status === "active" && value.snapshot.content !== null ? <section className="text-draft-editor__group" aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><TextResultBody featureId={client.scope.featureId} content={value.snapshot.content} /><button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act({ kind: "revoke" }); }}>共有を解除</button></section> : null}
     </> : loading ? <p role="status">下書きを取得しています…</p> : null}

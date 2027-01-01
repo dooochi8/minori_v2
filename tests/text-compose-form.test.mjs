@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { json } from "./helpers/text-app-server.mjs";
 
-const { APPS, YOUROKU, button, byId, confirmInputs, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, YOUROKU, button, byId, confirmInputs, editor, editorSaved, findAll, messages, open, press, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 
 async function copyOutcomes(container, { id, label }) {
   const copied = async (clipboard) => {
@@ -61,9 +61,11 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(JSON.parse(saved.body.text)[app.manual.name], "直した内容");
     await press(button(container, "版を保存"));
     assert.equal(await waitUntil(() => container.textContent.includes("保存版 1")), true);
-    await press(button(container, "園内に共有"));
+    const [share] = shareChoices(app);
+    assert.deepEqual(findAll(editor(container), (node) => node.tagName === "BUTTON" && node.textContent.trim().endsWith("に共有")).map((node) => node.textContent.trim()), shareChoices(app).map(({ label }) => label), "共有できる相手のボタンだけを出す");
+    await press(button(container, share.label));
     assert.equal(await waitUntil(() => container.textContent.includes("共有しました。")), true);
-    assert.equal(sent(server, /\/shares$/u)[0].body.visibility, "organization");
+    assert.equal(sent(server, /\/shares$/u)[0].body.visibility, share.visibility);
 
     const kept = view.storedValues.join("\n");
     assert.match(kept, new RegExp(run.key, "u"), "依頼の印だけを端末に置く");

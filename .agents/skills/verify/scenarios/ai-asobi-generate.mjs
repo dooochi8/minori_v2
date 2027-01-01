@@ -64,7 +64,7 @@ export default async function aiAsobiGenerate(drive) {
     expect(copied === plan, `直した遊びを含む4項目が、見出しつきで画面の順にコピーされるはず: ${copied}`);
     await step("asobi › ボタン「コピー」→ 3つの遊びと安全の注意を見出しつきでコピー", { screen: "asobi" });
 
-    await app.shareInGarden({ includes: EDITED });
+    await app.share({ includes: EDITED });
     await app.copiesFromShare({ button: "すべてコピー", copied: "すべての項目をコピー", text: plan });
     await app.revokesShare();
 

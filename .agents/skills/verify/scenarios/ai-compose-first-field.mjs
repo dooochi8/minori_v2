@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon"];
+export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon"];
 
 const ENTRIES = [
   { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", field: /^受信したメール/u, notice: "送信前に文面を確認してください" },
@@ -12,6 +12,7 @@ const ENTRIES = [
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる", field: /^電話の用件/u, notice: "AIの出力は下書きです" },
   { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる", field: /^起きた日時/u, notice: "AIの出力は下書きです" },
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる", field: /^年齢/u, notice: "AIの出力は下書きです" },
+  { screen: "hattatsu", path: "/ai/hattatsu", heading: "関わり方を考える", field: /^年齢/u, notice: "AIの出力は下書きです" },
   { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す", field: /^どんな絵本を探しているか/u, notice: "AIの出力は下書きです" },
 ];
 

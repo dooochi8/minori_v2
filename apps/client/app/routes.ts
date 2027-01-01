@@ -25,6 +25,7 @@ export default [
   route("ai/denwa", "routes/denwa.tsx"),
   route("ai/hiyari", "routes/hiyari.tsx"),
   route("ai/asobi", "routes/asobi.tsx"),
+  route("ai/hattatsu", "routes/hattatsu.tsx"),
   route("ai/ehon", "routes/ehon.tsx"),
   ...(import.meta.env.DEV ? developmentRoutes : []),
   route("image-prep", "routes/image-prep.tsx"),

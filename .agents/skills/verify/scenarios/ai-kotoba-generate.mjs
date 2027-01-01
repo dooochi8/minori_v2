@@ -38,7 +38,7 @@ export default async function aiKotobaGenerate(drive) {
     expect(copied === EDITED, `直した言い方だけがコピーされるはず: ${copied}`);
     await step("kotoba › ボタン「短く伝える言い方をコピー」→ その項目だけをコピー", { screen: "kotoba" });
 
-    const shared = await app.shareInGarden({ includes: EDITED });
+    const shared = await app.share({ includes: EDITED });
     await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
     await shared.waitFor({ state: "detached" });
 

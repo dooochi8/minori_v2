@@ -3,7 +3,7 @@ import { COMPOSE_FILLS } from "./compose-inputs.mjs";
 const BEFORE_COPY = "コピーする前の文字";
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
 
-export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton, findField = (editor, label) => editor.getByRole("textbox", { name: label, exact: true }) }, work) {
+export async function withTextApp({ page, context, run, step, login, signedInHome, seed, expect }, { id, name, heading, labels, generateButton, regenerateButton, shareButton = "園内に共有", findField = (editor, label) => editor.getByRole("textbox", { name: label, exact: true }) }, work) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = await seed({ verified: true, garden: "検証たんぽぽ園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
@@ -59,6 +59,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
   await step(`home › カード「${name}」→ 作成画面が開く`, { screen: id });
 
   await work({
+    user,
     editor,
     draftField,
     currentRunId,
@@ -94,9 +95,9 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       });
     },
 
-    async shareInGarden({ includes, terms = labels }) {
+    async share({ includes, terms = labels }) {
       const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
-      await editor.getByRole("button", { name: "園内に共有", exact: true }).click();
+      await editor.getByRole("button", { name: shareButton, exact: true }).click();
       expect((await share).ok(), "共有の応答は成功のはず");
       const shared = editor.getByRole("region", { name: "共有snapshot" });
       await shared.waitFor();
@@ -104,7 +105,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
       expect(sharedTerms === terms.join("/"), `共有の確認欄は${name}の項目名で表示するはず: ${sharedTerms}`);
       const sharedText = await shared.textContent();
       expect(sharedText.includes(includes) && !INTERNALS.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
-      await step(`${id} › ボタン「園内に共有」→ 共有した内容を項目ごとに確認`, { screen: id });
+      await step(`${id} › ボタン「${shareButton}」→ 共有した内容を項目ごとに確認`, { screen: id });
       return shared;
     },
 

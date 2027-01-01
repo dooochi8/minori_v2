@@ -4,7 +4,7 @@ import test from "node:test";
 import { MinEvent } from "./helpers/min-dom.mjs";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
-const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
 const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textUnconfirmedMessage } = await import("../apps/client/dist/types/app/text-generation/copy.js");
@@ -200,7 +200,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await generated(view, app);
     const sharing = held();
     server.intercept = ({ path }) => path.endsWith("/shares") ? sharing.promise : undefined;
-    await press(button(container, "園内に共有"));
+    await press(button(container, shareChoices(app)[0].label));
     await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
     assert.match(router.state.location.search, /runId=run-1/u);
     assert.equal(disabled(discardButton(container)), true);

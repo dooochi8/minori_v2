@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { Miniflare } from 'miniflare';
-import { GEKI_FIXTURES, TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS } from '@minori/contracts';
+import { GEKI_FIXTURES, HATTATSU_FIXTURES, TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS } from '@minori/contracts';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { purgeExpiredBodies } from '../dist/domain/retention/expired-bodies.js';
 import { createTextDocumentsRouter } from '../dist/transport/content/router.js';
@@ -120,6 +120,29 @@ test('D1: 下書きCAS・明示20版・復元・snapshot・所属epoch・管理�
   assert.equal((await call(restrictedPath)).status,200,'元run削除後もsnapshotは独立');
   await db.prepare("UPDATE shared_artifacts SET created_at=?,retention_expires_at=? WHERE id=?").bind(new Date(NOW-86400000*2).toISOString(),new Date(NOW-1).toISOString(),restricted.body.id).run();
   assert.equal((await call(restrictedPath)).status,404);
+});
+
+test('D1: 発達特性サポートの結果は、園の全員へは共有できず、管理者への共有は園長・副管理者・本人だけが一覧と詳細で見られる',async(t)=>{
+  const f=await fixture(t);const {db,call}=f;
+  await db.prepare("UPDATE ai_runs SET feature_id='hattatsu' WHERE id='run-a'").run();
+  await db.prepare("UPDATE ai_run_results SET content=? WHERE run_id='run-a'").bind(JSON.stringify(HATTATSU_FIXTURES[0].draft)).run();
+  const created=await call('/artifacts/result-a/drafts',{method:'POST',key:'create-hattatsu-0001'});assert.equal(created.status,201);
+  const share=(visibility,key)=>call('/artifacts/result-a/shares',{method:'POST',key,body:{visibility,draft_revision:1,draft_id:created.body.id}});
+  const count=async()=>(await db.prepare('SELECT COUNT(*) AS n FROM shared_artifacts').first()).n;
+  const everyone=await share('organization','share-hattatsu-0001');
+  assert.deepEqual(everyone,{status:400,body:{code:'SHARE_VISIBILITY_NOT_ALLOWED',message:'対象と入力内容を確認してください。'}});
+  assert.equal(await count(),0);
+  f.setActor('viewer');assert.equal((await share('organization','share-hattatsu-0002')).status,404,'他人の結果があるかどうかを、断り方の違いで知らせない');
+  f.setActor('author');
+  const shared=await share('administrators','share-hattatsu-0003');assert.equal(shared.status,201);assert.equal(await count(),1);
+  const seen=async(actor)=>{f.setActor(actor);const lists=await Promise.all(['','?visibility=administrators','?visibility=organization'].map(query=>call(`/organizations/garden-a/shared-artifacts${query}`)));
+    return [(await call(`/shared-artifacts/${shared.body.id}`)).status,...lists.map(({body})=>body.items.length)];};
+  assert.deepEqual(await seen('viewer'),[404,0,0,0]);
+  assert.deepEqual(await seen('author'),[200,1,1,0]);
+  assert.deepEqual(await seen('manager'),[200,1,1,0]);
+  f.setActor('viewer');assert.equal((await call(`/shared-artifacts/${shared.body.id}`,{method:'DELETE',key:'remove-hattatsu-001',body:{reason:'見たい'}})).status,404);
+  await db.prepare("UPDATE member SET role='admin' WHERE id='member-viewer'").run();
+  assert.deepEqual(await seen('viewer'),[200,1,1,0]);
 });
 
 test('D1: bodyなし・snapshot元ID・画像拒否・キー競合と期限境界を閉じる',async(t)=>{

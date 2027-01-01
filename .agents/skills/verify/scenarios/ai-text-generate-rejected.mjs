@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon"];
+export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon"];
 
 const REJECTED_HEADING = "生成の依頼は受け付けられませんでした";
 
@@ -45,6 +45,11 @@ const screensUnderTest = [
     screen: "asobi", path: "/ai/asobi", inputHeading: "遊びの条件を入力", button: "遊びの案を生成",
     fill: COMPOSE_FILLS.asobi,
     kept: { label: /^ねらいや今の様子/u, value: "雨で外に出られず、体を動かして発散したい" },
+  },
+  {
+    screen: "hattatsu", path: "/ai/hattatsu", inputHeading: "困っている場面を入力", button: "関わり方の案を生成",
+    fill: COMPOSE_FILLS.hattatsu,
+    kept: { label: /^困っている場面/u, value: "片づけの時間になると、床に寝ころんで泣き、20分くらい動けなくなる。" },
   },
   {
     screen: "ehon", path: "/ai/ehon", inputHeading: "絵本の条件を入力", button: "絵本を探す", regenerate: "絵本をもう一度探す",

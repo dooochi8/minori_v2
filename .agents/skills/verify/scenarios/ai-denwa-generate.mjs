@@ -55,7 +55,7 @@ export default async function aiDenwaGenerate(drive) {
     expect(copied === drafted.join("\n\n"), `直した台本を含む4項目が、画面の順にコピーされるはず: ${copied}`);
     await step("denwa › ボタン「コピー」→ 4項目を画面の順にコピー", { screen: "denwa" });
 
-    const shared = await app.shareInGarden({ includes: EDITED });
+    const shared = await app.share({ includes: EDITED });
     await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
     await shared.waitFor({ state: "detached" });
 

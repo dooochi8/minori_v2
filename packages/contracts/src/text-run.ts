@@ -1,5 +1,6 @@
 import { EHON_BOOK_LABELS, EHON_BOOK_SECTIONS, EHON_BOOK_TEXT_FIELDS, EHON_NOTE_LABEL, type EhonBook, type EhonBookSection, type EhonDraft } from "./ehon.js";
 import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiScriptText, gekiSectionText } from "./geki.js";
+import { HATTATSU_CONSULTATION } from "./hattatsu.js";
 import {
   decodeTextDraft,
   decodeTextDraftFields,
@@ -29,6 +30,8 @@ export interface TextResultLink {
 export type TextResultView =
   | { readonly kind: "sections"; readonly sections: readonly TextResultSection[] }
   | { readonly kind: "unreadable" };
+
+export const TEXT_FIXED_SECTIONS: Readonly<Partial<Record<TextFeatureId, TextResultSection>>> = { hattatsu: HATTATSU_CONSULTATION };
 
 const EHON_NOTE_FIELD = "note";
 const UNREADABLE_TEXT_RESULT: TextResultView = { kind: "unreadable" };
@@ -96,7 +99,9 @@ export function textResultView(featureId: string, content: string): TextResultVi
   const view = textDraftView(featureId, content);
   if (view.kind !== "sections" || !isTextFieldFeatureId(featureId)) return view;
   const mayBeBlank: readonly string[] = TEXT_BLANK_FIELDS[featureId];
-  return { kind: "sections", sections: view.sections.filter(({ field, value }) => value.trim() !== "" || !mayBeBlank.includes(field)) };
+  const fixed = TEXT_FIXED_SECTIONS[featureId];
+  const written = view.sections.filter(({ field, value }) => value.trim() !== "" || !mayBeBlank.includes(field));
+  return { kind: "sections", sections: fixed === undefined ? written : [...written, fixed] };
 }
 
 export function textSectionsToHandOver(featureId: string, sections: readonly TextResultSection[]): readonly TextResultSection[] {

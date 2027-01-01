@@ -97,7 +97,7 @@ export default async function aiEhonGenerate(drive) {
     expect(copied === handedOver, `全体のコピーは、直した本を見出しつきで並べ、探した結果を入れないはず: ${copied}`);
     await step("ehon › ボタン「コピー」→ 直した本を、確かめたページのリンクと一緒にコピー", { screen: "ehon" });
 
-    const shared = await app.shareInGarden({ includes: EDITED });
+    const shared = await app.share({ includes: EDITED });
     expect(isDeepStrictEqual(await confirmedLinks(shared), FOUND.map(linkOf)), "共有した内容にも、同じリンクが付くはず");
 
     await book(0).getByRole("button", { name: "この本を外す", exact: true }).click();

@@ -43,11 +43,15 @@ const WHOLE_COPY = {
   denwa: ["opening", "script", "answers", "follow_ups"],
   hiyari: ["■summary", "■course", "■causes_environment", "■causes_people", "■causes_procedure", "■prevention"],
   asobi: ["■classic_play", "■arranged_play", "■instant_play", "■safety_notes"],
+  hattatsu: ["■backgrounds", "■approaches", "■environment", "■records"],
+};
+const FIXED_COPY = {
+  hattatsu: "\n\n■相談先の案内\nこの結果は診断ではありません。気になる様子が続くときは、まず園長や主任に相談してください。園の外では、市区町村の子育てや障害福祉の窓口、保健センター、児童発達支援センターに相談できます。",
 };
 const wholeCopy = (featureId, value) => WHOLE_COPY[featureId].map((name) => {
   const field = name.replace("■", "");
   return name === field ? value[field] : `■${TEXT_FIELD_LABELS[featureId][field]}\n${value[field]}`;
-}).join("\n\n");
+}).join("\n\n") + (FIXED_COPY[featureId] ?? "");
 
 test("全体のコピーに入れる項目と、見出しを付けるかどうかは、機能ごとに決めたとおり", () => {
   assert.deepEqual(Object.keys(WHOLE_COPY).sort(), [...TEXT_FIELD_FEATURE_IDS].sort());
@@ -115,6 +119,7 @@ test("各機能の項目名の対応は契約の項目と過不足なく一致�
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.denwa), ["最初のひとこと", "話す順の台本", "聞かれそうなことと答え方", "その場で約束せず持ち帰ること"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.hiyari), ["概要", "経緯", "考えられる原因：環境", "考えられる原因：人の動き", "考えられる原因：手順", "再発を防ぐ手立て", "報告の前に確かめること"]);
   assert.deepEqual(Object.values(TEXT_FIELD_LABELS.asobi), ["定番の遊び", "ひと工夫した遊び", "準備なしですぐできる遊び", "安全の注意"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.hattatsu), ["考えられる背景", "関わり方の案", "環境の工夫", "記録しておくとよいこと"]);
   const [mail, definition, youroku, editor] = await Promise.all([
     ...["mail-compose/components.tsx", "text-generation/compose-definition.ts", "youroku-compose/components.tsx"].map((file) => readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8")),
     readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),
