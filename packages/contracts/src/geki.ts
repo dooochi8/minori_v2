@@ -122,10 +122,6 @@ export function gekiSectionText(script: GekiScriptLike, section: GekiOutputField
   }
 }
 
-export function gekiScriptText(script: GekiScriptLike): string {
-  return GEKI_OUTPUT_FIELDS.map((section) => `■${GEKI_SECTION_LABELS[section]}\n${gekiSectionText(script, section)}`).join("\n\n");
-}
-
 export interface GekiFixture {
   readonly id: string;
   readonly input: GekiInput;

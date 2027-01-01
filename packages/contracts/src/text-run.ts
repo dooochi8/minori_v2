@@ -1,5 +1,5 @@
 import { EHON_BOOK_LABELS, EHON_BOOK_SECTIONS, EHON_BOOK_TEXT_FIELDS, EHON_NOTE_LABEL, type EhonBook, type EhonBookSection, type EhonDraft } from "./ehon.js";
-import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiScriptText, gekiSectionText } from "./geki.js";
+import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiSectionText, type GekiScriptLike } from "./geki.js";
 import { HATTATSU_CONSULTATION } from "./hattatsu.js";
 import {
   decodeTextDraft,
@@ -46,10 +46,13 @@ export const TEXT_FIXED_SECTIONS: Readonly<Record<TextFieldFeatureId, TextResult
 const EHON_NOTE_FIELD = "note";
 const UNREADABLE_TEXT_RESULT: TextResultView = { kind: "unreadable" };
 
+export function gekiScriptSections(script: GekiScriptLike): readonly TextResultSection[] {
+  return GEKI_OUTPUT_FIELDS.map((field) => ({ field, label: GEKI_SECTION_LABELS[field], value: gekiSectionText(script, field) }));
+}
+
 function gekiDraftView(content: string): TextResultView {
   const draft = decodeTextDraft("geki", content);
-  if (draft === null) return UNREADABLE_TEXT_RESULT;
-  return { kind: "sections", sections: GEKI_OUTPUT_FIELDS.map((field) => ({ field, label: GEKI_SECTION_LABELS[field], value: gekiSectionText(draft, field) })) };
+  return draft === null ? UNREADABLE_TEXT_RESULT : { kind: "sections", sections: gekiScriptSections(draft) };
 }
 
 export function ehonBookHeading(index: number): string {
@@ -124,18 +127,17 @@ export function textSectionText({ value, link }: TextResultSection): string {
   return link === undefined ? value : [value, `${link.label}：${link.url}`].filter((line) => line !== "").join("\n");
 }
 
+export function textSectionsWithHeadings(sections: readonly TextResultSection[]): string {
+  return sections.filter((section) => textSectionText(section).trim() !== "").map((section) => `■${section.label}\n${textSectionText(section)}`).join("\n\n");
+}
+
 export function textHandOverText(featureId: string, sections: readonly TextResultSection[]): string {
   const withHeadings = isTextFeatureId(featureId) && TEXT_COPY_HEADINGS[featureId] === "included";
   const handedOver = textSectionsToHandOver(featureId, sections);
-  if (!withHeadings) return handedOver.map(textSectionText).join("\n\n");
-  return handedOver.filter((section) => textSectionText(section).trim() !== "").map((section) => `■${section.label}\n${textSectionText(section)}`).join("\n\n");
+  return withHeadings ? textSectionsWithHeadings(handedOver) : handedOver.map(textSectionText).join("\n\n");
 }
 
 export function textResultCopyText(featureId: string, content: string): string | null {
-  if (featureId === "geki") {
-    const draft = decodeTextDraft("geki", content);
-    return draft === null ? null : gekiScriptText(draft);
-  }
   const view = textResultView(featureId, content);
   return view.kind === "sections" ? textHandOverText(featureId, view.sections) : null;
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { EHON_FIXTURES, GEKI_FIXTURES } from "../packages/contracts/dist/index.js";
+import { EHON_FIXTURES, GEKI_FIXTURES, TEXT_BLANK_FIELDS, TEXT_FEATURE_IDS, TEXT_FIELD_FEATURE_IDS, TEXT_FIELDS } from "../packages/contracts/dist/index.js";
 import {
   fetchSharedArtifact,
   fetchSharedArtifactPage,
@@ -13,6 +13,7 @@ import {
   sharedArtifactView,
   sharedArtifactVisibilityLabel,
 } from "../apps/client/dist/types/app/shared-artifacts/model.js";
+import { textEditorCopy } from "../apps/client/dist/types/app/shared-form/persistent-editor-model.js";
 import { parseOrganizationShare as parseTextSnapshot } from "../apps/client/dist/types/app/organization-http.js";
 
 const scope = { organizationId: "garden-second", userId: "staff-user" };
@@ -144,9 +145,20 @@ test("共有した絵本は、1冊ごとのコピーにも確かめたページ�
   assert.equal(sharedArtifactTitle(view), books[0].title);
 });
 
-test("共有した劇脚本の全体のコピーは、これまでと同じく見出しを付けない", () => {
-  const { sections } = sharedArtifactView({ feature_id: "geki", content: JSON.stringify(GEKI_FIXTURES[0].draft) });
-  assert.equal(sharedArtifactCopies("geki", sections).whole.text, sections.map(({ value }) => value).join("\n\n"));
+test("どの App でも、共有の画面からの全体のコピーは、作成画面の全体のコピーと同じ文になる", () => {
+  const drafts = [
+    ...TEXT_FIELD_FEATURE_IDS.flatMap((featureId) => [[], TEXT_BLANK_FIELDS[featureId]].map((blank) => ({
+      featureId, draft: Object.fromEntries(TEXT_FIELDS[featureId].map((field) => [field, blank.includes(field) ? "" : `${featureId}の${field}`])),
+    }))),
+    ...GEKI_FIXTURES.map(({ draft }) => ({ featureId: "geki", draft })),
+    ...EHON_FIXTURES.map(({ books }) => ({ featureId: "ehon", draft: { books, note: "ehonのnote" } })),
+  ];
+  assert.deepEqual([...new Set(drafts.map(({ featureId }) => featureId))].sort(), [...TEXT_FEATURE_IDS].sort());
+  for (const { featureId, draft } of drafts) {
+    const content = JSON.stringify(draft);
+    const { sections } = sharedArtifactView({ feature_id: featureId, content });
+    assert.equal(sharedArtifactCopies(featureId, sections).whole.text, textEditorCopy(featureId, content), featureId);
+  }
 });
 
 const [routes, listRoute, detailRoute, components] = await Promise.all([

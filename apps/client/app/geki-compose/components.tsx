@@ -1,4 +1,4 @@
-import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiScriptText, type GekiInputField } from "@minori/contracts";
+import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiScriptSections, textSectionsWithHeadings, type GekiInputField } from "@minori/contracts";
 
 import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeField } from "../compose-field";
@@ -64,7 +64,7 @@ export function GekiComposeForm(props: ComposeFormProps) {
       {...props}
       definition={gekiCompose}
       inputs={(controls) => <GekiInputs {...controls} />}
-      original={(draft) => <pre>{gekiScriptText(draft)}</pre>}
+      original={(draft) => <pre>{textSectionsWithHeadings(gekiScriptSections(draft))}</pre>}
       editorBody={GekiDraftBody}
       frameEditor={(input, editor) => <GekiChildrenCountContext value={childrenCountIn(input)}>{editor}</GekiChildrenCountContext>}
     />
