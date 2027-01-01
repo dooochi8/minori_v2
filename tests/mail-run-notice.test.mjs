@@ -4,15 +4,19 @@ import test from "node:test";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { MailRunNotice } = await import("../apps/client/dist/types/app/mail-compose/generation-notice.js");
+const { TextRecoveryGuide } = await import("../apps/client/dist/types/app/acceptance-recovery/guide.js");
+const { textRecovery } = await import("../apps/client/dist/types/app/acceptance-recovery/table.js");
 const { TextRequestRejectionNotice } = await import("../apps/client/dist/types/app/text-generation/request-rejection-notice.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
 
-const render = (observation, unknownRecovery = null, recoveryPending = false) => renderToStaticMarkup(createElement(MailRunNotice, {
-  observation, unknownRecovery, recoveryPending, noticeRef: null,
-  onRetryObservation: () => undefined, onConfirmUnknown: () => undefined, onDiscardUnknown: () => undefined,
+const LOCKED = { locked: true, onPress: () => undefined };
+const PRESSABLE = { locked: false, onPress: () => undefined };
+const render = (observation, recovery = null, action = PRESSABLE) => renderToStaticMarkup(createElement(MailRunNotice, {
+  observation, noticeRef: null, messageRef: null, onRetryObservation: () => undefined,
+  recovery: createElement(TextRecoveryGuide, { recovery, confirm: action, release: action }),
 }));
 
 test("受付済みの結果を取れないときは、再確認のボタンだけを付けて注意の通知にする", () => {
@@ -23,10 +27,12 @@ test("受付済みの結果を取れないときは、再確認のボタンだ�
 });
 
 test("受付不明は、依頼が残っていれば確認、消えていれば解除の案内とボタンを出し、処理中は押せない", () => {
-  const confirm = render({ kind: "acceptance_unknown", runId: null }, "confirm", true);
-  assert.match(confirm, /<p>下のボタンで、同じ内容の依頼が受け付けられたかを確かめます。新しくは生成しません。<\/p><button class="compose-secondary" type="button" disabled="">同じ内容で受付を確認<\/button>/u);
-  const discard = render({ kind: "acceptance_unknown", runId: null }, "discard");
-  assert.match(discard, /前の依頼と重なることがあります。<\/p><button class="compose-secondary" type="button">重複の可能性を確認して受付不明を解除<\/button>/u);
+  const confirm = render({ kind: "acceptance_unknown", runId: null }, textRecovery("mail", "unasked"), LOCKED);
+  assert.match(confirm, /<button class="compose-secondary" type="button" disabled="">受付状況を確認<\/button>/u);
+  assert.doesNotMatch(confirm, /受付不明を解除/u);
+  const release = render({ kind: "acceptance_unknown", runId: null }, textRecovery("mail", "body_lost"));
+  assert.match(release, /<button class="compose-secondary" type="button">受付不明を解除<\/button>/u);
+  assert.doesNotMatch(release, /受付状況を確認<\/button>/u);
   assert.doesNotMatch(render({ kind: "acceptance_unknown", runId: "mail-one" }), /<button/u);
 });
 

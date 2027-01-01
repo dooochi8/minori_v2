@@ -89,7 +89,7 @@ test("次の操作がない実行だけ確認を求め、実行が分からな�
 });
 
 test("読み直しても変わらない実行だけ新しく生成でき、権限の拒否や通信の失敗は読み直しを待つ", () => {
-  const read = (reason) => imageDetailFailure(reason, "run-1");
+  const read = (reason) => imageDetailFailure("nurie", reason, "run-1");
   for (const [reason, why] of [["not_found", "missing"], ["identity_unavailable", "missing"], ["identity_mismatch", "other_garden"]]) {
     assert.deepEqual(read(reason), { kind: "unreadable", runId: "run-1", reason: why }, reason);
     assert.equal(situationOf(read(reason), null), "submit", reason);

@@ -1,6 +1,6 @@
+import { textUnconfirmedMessage } from "../acceptance-recovery/situation.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { TextUnavailability } from "../text-generation/copy";
-import type { TextUnknownRecovery } from "../text-generation/hooks";
 import type { MailKeptEditTargets, MailRunObservation } from "./generation-model";
 
 export interface MailGenerationNotice {
@@ -42,7 +42,7 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
     case "observation_failed":
       return { title: "受付済みの返信文面を確認できません", message: "生成は受け付けられています。同じ結果の取得だけを再確認し、新しい生成は行いません。", needsAttention: true };
     case "acceptance_unknown":
-      return { title: "受付されたか確認できません", message: "正しい応答を受け取れなかったため、生成が受け付けられたか分かりません。二重に作らないよう、生成ボタンを止めています。", needsAttention: true };
+      return { title: "受付されたか確認できません", message: textUnconfirmedMessage("mail", observation), needsAttention: true };
     case "settlement_unknown":
       return { title: "受付済みの処理結果を確認できません", message: "生成は受け付けられています。結果の確定を待つあいだ、二重に作らないよう生成ボタンを止めています。しばらくしてから画面を開き直してください。", needsAttention: true };
     case "empty":
@@ -58,35 +58,7 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
   }
 }
 
-export type MailNoticeAction =
-  | Readonly<{ kind: "retry_observation"; button: string }>
-  | Readonly<{ kind: "unknown_recovery"; recovery: TextUnknownRecovery; guide: string; button: string }>;
-
-const RETRY_OBSERVATION_BUTTON = "実行結果を再確認";
-
-const unknownRecoveryGuides = {
-  confirm: { guide: "下のボタンで、同じ内容の依頼が受け付けられたかを確かめます。新しくは生成しません。", button: "同じ内容で受付を確認" },
-  discard: { guide: "再読み込みなどで依頼の内容が消えたため、ここでは確かめられません。AI結果の一覧で確認してください。解除すると生成ボタンが使えますが、前の依頼と重なることがあります。", button: "重複の可能性を確認して受付不明を解除" },
-} as const satisfies Record<TextUnknownRecovery, Readonly<{ guide: string; button: string }>>;
-
-export function mailNoticeAction(observation: MailRunObservation, unknownRecovery: TextUnknownRecovery | null): MailNoticeAction | null {
-  switch (observation.kind) {
-    case "observation_failed":
-      return { kind: "retry_observation", button: RETRY_OBSERVATION_BUTTON };
-    case "acceptance_unknown":
-      return unknownRecovery === null ? null : { kind: "unknown_recovery", recovery: unknownRecovery, ...unknownRecoveryGuides[unknownRecovery] };
-    case "manual":
-    case "waiting":
-    case "completed":
-    case "empty":
-    case "refused":
-    case "failed":
-    case "cancelled":
-    case "settlement_unknown":
-    case "error":
-      return null;
-  }
-}
+export const MAIL_RETRY_OBSERVATION_BUTTON = "実行結果を再確認";
 
 export function mailKeptEditsLead(targets: MailKeptEditTargets): string {
   switch (targets.kind) {

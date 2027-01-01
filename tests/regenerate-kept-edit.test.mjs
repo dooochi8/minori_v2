@@ -101,7 +101,7 @@ for (const app of INHERITING) {
 }
 
 onOpenedDraft("指導要録：受付が分からない間に残した編集があるうちは、受付を確認できない", YOUROKU_FORM, async ({ container, server }) => {
-  const recheck = () => button(container, "同じ内容で受付を確認");
+  const recheck = () => button(container, "受付状況を確認");
   await passInputCheck({ container }, YOUROKU_FORM);
   server.acceptRun = () => { throw new TypeError("network"); };
   await pressRegenerate(container, YOUROKU_FORM);

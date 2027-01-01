@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { explainRecoveryOutsideTable, recoveriesOutsideTable } from "../scripts/recovery-outside-table.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const PRELUDE = `import type { ReactNode } from "react";
+import { TextRecoveryGuide } from "./acceptance-recovery/guide.js";
+import { textUnconfirmedMessage } from "./acceptance-recovery/situation.js";
+import type { ImageRecovery, TextRecovery } from "./acceptance-recovery/table.js";
+import type { AcceptanceRelease } from "./acceptance-recovery/use-release.js";
+import type { ImageGenerationState } from "./image-generation/model.js";
+import type { TextRunState } from "./text-generation/hooks.js";
+interface Generation { readonly state: TextRunState; readonly recovery: TextRecovery | null; readonly confirmUnknown: () => void; readonly discardUnknown: () => boolean }
+export type { AcceptanceRelease, Generation, ImageGenerationState, ImageRecovery, ReactNode, TextRecovery, TextRunState };
+export { textUnconfirmedMessage, TextRecoveryGuide };
+`;
+const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
+
+const SAMPLES = {
+  imageBeforeFix: `export const Panel = ({ state, refresh }: { state: ImageGenerationState; refresh: () => void }) => <div>
+  {state.kind === "unknown" ? <p>
+    {state.runId === null ? "履歴を確認してください。" : <button type="button" onClick={refresh}>状態を再確認</button>}
+  </p> : null}
+</div>;`,
+  mailBeforeFix: `export function noticeAction(state: TextRunState) {
+  switch (state.kind) {
+    case "observation_failed": return { kind: "retry", button: "実行結果を再確認" };
+    case "acceptance_unknown": return { kind: "recovery", button: "同じ内容で受付を確認" };
+    default: return null;
+  }
+}`,
+  yourokuBeforeFix: `export function Screen({ generation, unknownRecovery }: { generation: Generation; unknownRecovery: "confirm" | "discard" | null }) {
+  function confirmUnknown() { generation.confirmUnknown(); }
+  const discard = () => { generation.discardUnknown(); };
+  return <>
+    {unknownRecovery === "confirm" ? <button type="button" onClick={confirmUnknown}>同じ内容で受付を確認</button> : null}
+    {unknownRecovery === "discard" ? <button type="button" onClick={() => { discard(); }}>受付情報を解除</button> : null}
+  </>;
+}`,
+  formBeforeFix: `export function card(generation: Generation, Card: (props: { confirm: object }) => ReactNode) {
+  return <Card confirm={{ disabled: false, onPress: () => generation.confirmUnknown() }} />;
+}`,
+  releaseSteps: `export const ask = (release: AcceptanceRelease) => <button type="button" onClick={release.ask}>解除</button>;
+export const confirm = (release: AcceptanceRelease) => <button type="button" onClick={() => release.release()}>解除する</button>;`,
+  sameMeaning: `export function shapes(state: TextRunState, press: () => void) {
+  const unknown = state.kind === "acceptance_unknown";
+  return [
+    unknown && <button onClick={press} />,
+    !unknown ? null : <button onClick={press} />,
+    state.kind !== "acceptance_unknown" || <a href="/runs">履歴</a>,
+    ["idle", "acceptance_unknown"].includes(state.kind) ? { onPress: press } : null,
+    state.kind === "idle" || state.kind === "acceptance_unknown" ? <button onClick={press} /> : null,
+    { idle: null, acceptance_unknown: <button onClick={press} /> },
+  ];
+}
+export function afterReturn(state: TextRunState, press: () => void) {
+  if (state.kind !== "acceptance_unknown") return null;
+  return <button onClick={press} />;
+}
+export function otherwise(state: TextRunState, press: () => void) {
+  if (state.kind !== "acceptance_unknown") press();
+  else return <button onClick={press} />;
+  return null;
+}
+export function fallsThrough(state: TextRunState, press: () => void) {
+  switch (state.kind) {
+    case "acceptance_unknown":
+    case "error": return <button onClick={press} />;
+    default: return null;
+  }
+}`,
+  recoveryValue: `export const shown = (recovery: TextRecovery | null, press: () => void) => [
+  recovery ? <button onClick={press} /> : null,
+  recovery === null ? null : <button onClick={press} />,
+  recovery !== null && <button onClick={press} />,
+];`,
+  tableReads: `export const first = (recovery: TextRecovery) => recovery.operations.length;
+export const second = ({ operations }: ImageRecovery) => operations.length;
+export const third = (recovery: TextRecovery) => recovery["operations"].length;
+export function reason(state: TextRunState) {
+  return state.kind === "acceptance_unknown" ? state.unconfirmed : null;
+}`,
+  throughTable: `export function Screen({ generation, release, state }: { generation: Generation; release: AcceptanceRelease; state: TextRunState }) {
+  const message = state.kind === "acceptance_unknown" ? textUnconfirmedMessage("geki", state) : "";
+  return <section className={generation.recovery === null ? undefined : "card"}>
+    <p>{message}</p>
+    <TextRecoveryGuide recovery={generation.recovery} confirm={{ locked: false, onPress: () => generation.confirmUnknown() }} release={{ locked: false, onPress: release.ask }} />
+    {state.kind === "acceptance_unknown" ? <TextRecoveryGuide recovery={generation.recovery} confirm={{ locked: false, onPress: () => generation.confirmUnknown() }} release={{ locked: false, onPress: release.ask }} /> : null}
+  </section>;
+}`,
+  otherStates: `export const other = (state: TextRunState, delivery: "sent" | "unknown", press: () => void) => [
+  state.kind === "observation_failed" ? <button onClick={press} /> : null,
+  state.kind === "acceptance_unknown" ? null : <button onClick={press} />,
+  delivery === "unknown" ? <button onClick={press} /> : null,
+  <button disabled={state.kind === "acceptance_unknown"} onClick={press} />,
+];
+export const unrelated = ({ operations }: { operations: readonly string[] }) => operations.length;`,
+};
+
+const sampleFile = (name) => `apps/client/app/zz-${name}.tsx`;
+const checked = recoveriesOutsideTable({
+  root,
+  virtualFiles: new Map(Object.entries(SAMPLES).map(([name, source]) => [path.join(root, sampleFile(name)), `${PRELUDE}${source}\n`])),
+});
+
+function labels(name) {
+  assert.ok(checked.files.includes(sampleFile(name)), `${name} の見本を読めていない`);
+  return checked.findings.filter(({ file }) => file === sampleFile(name)).map(({ line, kind }) => `${line - PRELUDE_LINES}:${kind}`);
+}
+
+test("作成画面は、受付不明のときの操作を回復の表の外で決めない（recovery-outside-table）", () => {
+  for (const screen of ["text-generation/compose-form.tsx", "text-generation/structured-form.tsx", "mail-compose/components.tsx", "youroku-compose/components.tsx", "image-generation/result-panel.tsx"]) {
+    assert.ok(checked.files.includes(`apps/client/app/${screen}`), `${screen} を読めていない`);
+  }
+  assert.deepEqual(checked.findings.filter(({ file }) => !file.startsWith("apps/client/app/zz-")).map(explainRecoveryOutsideTable), []);
+});
+
+test("画面ごとに回復を書いていた直す前の形（画像・メール返信・指導要録・共通のフォーム）を止める", () => {
+  assert.deepEqual(labels("imageBeforeFix"), ["2:own-operation"]);
+  assert.deepEqual(labels("mailBeforeFix"), ["2:own-operation"]);
+  assert.deepEqual(labels("yourokuBeforeFix"), ["5:own-handler", "6:own-handler"]);
+  assert.deepEqual(labels("formBeforeFix"), ["2:own-handler"]);
+  assert.deepEqual(labels("releaseSteps"), ["1:own-handler", "2:own-handler"]);
+});
+
+test("別名・否定・一覧・早い return・続く case でも、同じ意味の分岐を止める", () => {
+  assert.deepEqual(labels("sameMeaning"), [4, 5, 6, 7, 8, 9, 13, 17, 22].map((line) => `${line}:own-operation`));
+  assert.deepEqual(labels("recoveryValue"), [2, 3, 4].map((line) => `${line}:own-operation`));
+});
+
+test("表の操作の一覧と、確かめ直しの理由を、画面で読むのを止める", () => {
+  assert.deepEqual(labels("tableReads"), [1, 2, 3, 5].map((line) => `${line}:table-read`));
+});
+
+test("回復の部品を通す画面と、受付不明ではない状態の操作は止めない", () => {
+  assert.deepEqual(labels("throughTable"), []);
+  assert.deepEqual(labels("otherStates"), []);
+});
+
+test("失敗の文は、場所と、表か型つきの例外へ書く直し方を伝える", () => {
+  const [found] = checked.findings.filter(({ file }) => file === sampleFile("imageBeforeFix"));
+  assert.match(explainRecoveryOutsideTable(found), /^apps\/client\/app\/zz-imageBeforeFix\.tsx:\d+ .*acceptance-recovery\/table\.ts の表に書き.*型つきの例外を足す$/u);
+});

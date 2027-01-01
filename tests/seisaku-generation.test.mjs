@@ -157,11 +157,11 @@ test("handoffの照合は送信元を離れたら破棄し、結果への到達�
 
 test("権限の拒否を示す理由は、表示の判定とイベントの判定で同じ", () => {
   for (const reason of ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"]) {
-    assert.equal(textRunAccessDenied(reason), true, reason);
+    assert.equal(textRunAccessDenied("seisaku", reason), true, reason);
     assert.equal(seisakuRunView({ kind: "error", reason }).kind, "access_denied", reason);
   }
   for (const reason of ["invalid", "unavailable"]) {
-    assert.equal(textRunAccessDenied(reason), false, reason);
+    assert.equal(textRunAccessDenied("seisaku", reason), false, reason);
     assert.equal(seisakuRunView({ kind: "error", reason }).kind, "error", reason);
   }
 });

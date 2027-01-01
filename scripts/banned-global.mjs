@@ -6,7 +6,7 @@ import ts from "typescript";
 import { globToRegExp } from "./harness-check.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
 import { createProjectProgram } from "./typescript-project.mjs";
-import { calleeName, isAssignmentOperator, lineOf, outermostTransparentWrapper, resolveAlias, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { calleeName, isAssignmentOperator, lineOf, outermostTransparentWrapper, resolveAlias, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const RULES_FILE = "harness.banned-global.json";
 const PROJECTS = Object.freeze(["packages/contracts", "packages/features", "packages/db", "apps/client", "apps/api"]);
@@ -167,7 +167,7 @@ function stringKeys(node, checker) {
   const expression = withoutTransparentWrappers(node);
   if (ts.isStringLiteralLike(expression)) return [expression.text];
   const type = checker.getTypeAtLocation(expression);
-  const parts = type.isUnion() ? type.types : [type];
+  const parts = unionMembers(type);
   return parts.every((part) => part.isStringLiteral()) ? parts.map((part) => part.value) : [];
 }
 

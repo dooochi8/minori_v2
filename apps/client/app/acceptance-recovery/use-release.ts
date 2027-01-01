@@ -1,0 +1,61 @@
+import type { TextFeatureId } from "@minori/contracts";
+import { useRef, useState, type RefObject } from "react";
+
+import { focusIsOutside, useFocusOnChange } from "../platform/use-focus-on-change.js";
+import { textRecovery, type RecoveryFocus, type TextRecovery } from "./table.js";
+
+interface ReleasableGeneration {
+  readonly state: object;
+  readonly recovery: TextRecovery | null;
+  readonly discardUnknown: () => boolean;
+}
+
+export interface AcceptanceRelease {
+  readonly messageRef: RefObject<HTMLParagraphElement | null>;
+  readonly generateTitleRef: RefObject<HTMLHeadingElement | null>;
+  readonly asking: boolean;
+  readonly failed: boolean;
+  readonly ask: () => void;
+  readonly stay: () => void;
+  readonly release: () => void;
+}
+
+export function useAcceptanceRelease(featureId: TextFeatureId, generation: ReleasableGeneration, { onReleased, generateTitleRef: sharedTitleRef }: {
+  readonly onReleased: () => void;
+  readonly generateTitleRef?: RefObject<HTMLHeadingElement | null>;
+}): AcceptanceRelease {
+  const { recovery } = generation;
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  const ownTitleRef = useRef<HTMLHeadingElement>(null);
+  const generateTitleRef = sharedTitleRef ?? ownTitleRef;
+  const [requested, setRequested] = useState<object | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [released, setReleased] = useState<symbol | null>(null);
+  const releasable = recovery?.operations.includes("release") === true;
+
+  const focusTargets = {
+    message: () => focusIsOutside(messageRef.current?.closest("section")) ? null : messageRef.current,
+    generate_heading: () => generateTitleRef.current,
+  } as const satisfies Record<RecoveryFocus, () => HTMLElement | null>;
+  const resolveFocus = (shown: TextRecovery | null) => shown === null || shown.focus === null ? null : focusTargets[shown.focus]();
+  useFocusOnChange(recovery === null ? null : generation.state, () => resolveFocus(recovery));
+  useFocusOnChange(released, () => resolveFocus(released === null ? null : textRecovery(featureId, "released")));
+
+  return {
+    messageRef,
+    generateTitleRef,
+    asking: releasable && requested === generation.state,
+    failed,
+    ask: () => { setFailed(false); setRequested(generation.state); },
+    stay: () => setRequested(null),
+    release: () => {
+      if (!releasable) return;
+      if (!generation.discardUnknown()) {
+        setFailed(true);
+        return;
+      }
+      setReleased(Symbol("released"));
+      onReleased();
+    },
+  };
+}

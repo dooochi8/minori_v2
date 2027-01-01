@@ -1,9 +1,10 @@
 import type { TextDraftByFeature, TextFeatureId } from "@minori/contracts";
 
+import { textUnconfirmedMessage } from "../acceptance-recovery/situation.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
-import { textUnconfirmedMessage } from "./copy.js";
 import { textRunAccessDenied, type TextRunState } from "./hooks.js";
 
+export const TEXT_RUN_ERASED_MESSAGE = "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。";
 const FINISHED_STATUSES: readonly string[] = ["succeeded", "failed", "cancelled"];
 
 export interface TextRunCopy {
@@ -33,11 +34,11 @@ export function textRunView<F extends TextFeatureId>(state: TextRunState<F>, { f
     case "observation_failed":
       return { kind: "observation_failed", message: "受付済みの実行状況を取得できませんでした。編集内容はこの画面で保持しています。実行状況を再確認してください。" };
     case "acceptance_unknown":
-      return { kind: "unknown", message: state.unconfirmed !== undefined ? textUnconfirmedMessage(state.unconfirmed) : "受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。" };
+      return { kind: "unknown", message: textUnconfirmedMessage(featureId, state) };
     case "error":
       if (state.reason === "consent_required") return { kind: "error", message: TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE };
-      return textRunAccessDenied(state.reason)
-        ? { kind: "access_denied", message: "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。" }
+      return textRunAccessDenied(featureId, state.reason)
+        ? { kind: "access_denied", message: TEXT_RUN_ERASED_MESSAGE }
         : { kind: "error", message: "実行結果を取得できませんでした。時間をおいてページを再読み込みしてください。" };
     case "submitting":
     case "loading":

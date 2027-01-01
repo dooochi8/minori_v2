@@ -60,10 +60,9 @@ const GARDEN_STOP_MESSAGES = {
   cost_stopped: ORGANIZATION_COST_STOPPED_MESSAGE,
 } as const satisfies Record<RefusedGardenStop, string>;
 
-export function imageRefusalMessage(refusal: ImageRefusal): string {
+export function imageRefusalMessage(refusal: Exclude<ImageRefusal, { kind: "conflict" }>): string {
   switch (refusal.kind) {
     case "rejected": return refusal.message;
-    case "conflict": return "実行の受付を確認できませんでした。AI結果の履歴を確認してください。";
     case "consent_required": return TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE;
     case "garden_stopped": return GARDEN_STOP_MESSAGES[refusal.stop];
     case "unauthorized": return "ログインの有効期限が切れました。ログインし直してください。";

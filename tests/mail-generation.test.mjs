@@ -6,8 +6,9 @@ import {
   attachMailSource, createMailManualEdit, editMailManualField,
   mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, mailKeptEditTargets, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
-import { mailGenerationNotice, mailKeptEditsLead, mailNoticeAction } from "../apps/client/dist/types/app/mail-compose/copy.js";
-import { textRequestRejectionNotice, textUnconfirmedMessage } from "../apps/client/dist/types/app/text-generation/copy.js";
+import { mailGenerationNotice, mailKeptEditsLead } from "../apps/client/dist/types/app/mail-compose/copy.js";
+import { textRequestRejectionNotice } from "../apps/client/dist/types/app/text-generation/copy.js";
+import { textRecovery } from "../apps/client/dist/types/app/acceptance-recovery/table.js";
 import { textSubmissionKeptInput } from "../apps/client/dist/types/app/text-generation/submission.js";
 import { classifyTextSubmissionFailure } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
@@ -177,7 +178,7 @@ test("生成の通知は、処理の失敗と受付不明を別の見出しと�
   const failed = mailGenerationNotice({ kind: "failed", runId: "mail-one" });
   assert.equal(unknown.title, "受付されたか確認できません");
   assert.equal(failed.title, "返信文面を作成できませんでした");
-  assert.match(unknown.message, /二重/u);
+  assert.match(unknown.message, /重複を避けるため/u);
   assert.match(failed.message, /もう一度生成/u);
   assert.doesNotMatch(failed.message, /受付|二重/u);
   for (const kind of ["empty", "refused", "cancelled"]) {
@@ -196,22 +197,6 @@ test("生成の通知は、処理の失敗と受付不明を別の見出しと�
   assert.equal(settlement.needsAttention, true);
   assert.equal(mailGenerationNotice({ kind: "manual" }), null);
   assert.equal(mailGenerationNotice(observe(run())), null);
-});
-
-test("通知の操作は、受付済みの再確認と受付不明の確認・解除を状態ごとに分け、それ以外の通知には付けない", () => {
-  assert.deepEqual(mailNoticeAction({ kind: "observation_failed", runId: "mail-one" }, null), { kind: "retry_observation", button: "実行結果を再確認" });
-  const confirm = mailNoticeAction({ kind: "acceptance_unknown", runId: null }, "confirm");
-  assert.equal(confirm.recovery, "confirm");
-  assert.equal(confirm.button, "同じ内容で受付を確認");
-  assert.match(confirm.guide, /新しくは生成しません/u);
-  const discard = mailNoticeAction({ kind: "acceptance_unknown", runId: null }, "discard");
-  assert.equal(discard.recovery, "discard");
-  assert.equal(discard.button, "重複の可能性を確認して受付不明を解除");
-  assert.match(discard.guide, /前の依頼と重なる/u);
-  assert.equal(mailNoticeAction({ kind: "acceptance_unknown", runId: "mail-one" }, null), null);
-  for (const observation of [{ kind: "waiting", runId: null }, { kind: "failed", runId: "mail-one" }, { kind: "settlement_unknown", runId: "mail-one" }]) {
-    assert.equal(mailNoticeAction(observation, "confirm"), null, observation.kind);
-  }
 });
 
 test("生成の依頼が送信前に止まったときだけ、通知は変わらないと判定する", () => {
@@ -257,17 +242,15 @@ test("入力を保つ拒否だけを、生成中・受付・受付不明・ほ�
   }
 });
 
-test("受付されなかった失敗だけを入力を保つ通知にし、受付不明・権限の失敗・受付の再確認・他画面の既定は変えない", () => {
-  const classify = (reason, overrides = {}) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, delivery: "first", target: "new_run", handling: "keep_input", ...overrides });
+test("受付されなかった失敗だけを入力を保つ通知にし、受付不明・権限の失敗・受付の再確認は変えない", () => {
+  const classify = (reason, overrides = {}) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, delivery: "first", target: "new_run", ...overrides });
   for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
     assert.deepEqual(classify(reason), { kind: "request_rejected", reason }, reason);
-    assert.deepEqual(classify(reason, { delivery: "confirmation" }), { kind: "error", reason }, `${reason}: 受付不明の再確認では再送を開かない`);
-    assert.deepEqual(classify(reason, { handling: "error" }), { kind: "error", reason }, `${reason}: 既定の画面は従来どおり`);
     assert.deepEqual(classify(reason, { mutationMayHaveCommitted: true }), { kind: "acceptance_unknown" }, `${reason}: 受付済みの可能性があれば受付不明`);
   }
   for (const reason of ["invalid", "conflict", "unavailable"]) assert.deepEqual(classify(reason, { target: "regeneration" }), { kind: "request_rejected", reason }, `${reason}: 再生成でも入力を保つ`);
   assert.deepEqual(classify("not_found", { target: "regeneration" }), { kind: "error", reason: "not_found" }, "元の結果がない再生成は、押し直しても通らないので再送を開かない");
-  const keepUnknown = { delivery: "confirmation", handling: "keep_input_and_unknown" };
+  const keepUnknown = { delivery: "confirmation" };
   for (const reason of ["invalid", "conflict", "not_found", "unavailable", "consent_required"]) {
     assert.deepEqual(classify(reason, keepUnknown), { kind: "acceptance_unknown", unconfirmed: reason }, `${reason}: 断られた理由を持ったまま受付不明にとどまる`);
     assert.deepEqual(classify(reason, { ...keepUnknown, delivery: "first" }), { kind: "request_rejected", reason }, `${reason}: 最初の送信が断られたときは、すぐに押し直せる`);
@@ -287,5 +270,5 @@ test("受付の確かめ直しで分からなかった理由ごとに、原因�
     ["unavailable", "ログイン状態と園を確認できなかったため、受付状況を確認できませんでした。", "接続を確認して、もう一度「受付状況を確認」を押してください。"],
     ["consent_required", "利用規約とプライバシーポリシーの更新への同意が必要なため、受付状況を確認できませんでした。", "この画面を閉じずに、ブラウザの別の画面で minori を開いて同意してから、もう一度「受付状況を確認」を押してください。"],
     ["no_answer", "受付状況をまだ確認できません。時間をおいて、もう一度「受付状況を確認」を押してください。", "待てないときは「受付不明を解除」を押すと、もう一度生成できます。"],
-  ]) assert.equal(textUnconfirmedMessage(reason), `${cause}${next}`, reason);
+  ]) assert.equal(textRecovery("mail", reason).message, `${cause}${next}`, reason);
 });

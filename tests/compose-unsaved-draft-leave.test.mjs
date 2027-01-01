@@ -331,7 +331,7 @@ test("youroku：材料を入力した後に実行結果を見られなくなっ�
     });
     server.runStatus = 404;
     await act(async () => { retryButton(view.container).dispatchEvent(new MinEvent("click", { bubbles: true })); });
-    assert.equal(await waitUntil(() => view.container.textContent.includes("この実行結果を表示できません")), true, "表示できない案内が出るはず");
+    assert.equal(await waitUntil(() => view.container.textContent.includes("入力と編集内容を破棄しました。")), true, "表示できない案内が出るはず");
     assert.deepEqual(await goHome(view), { asked: false, pathname: "/" });
   } finally {
     view.unmount();

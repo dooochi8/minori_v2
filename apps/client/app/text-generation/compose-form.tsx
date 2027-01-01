@@ -1,6 +1,9 @@
 import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 import { useMemo, useState } from "react";
 
+import { TextRecoveryGuide } from "../acceptance-recovery/guide";
+import { AcceptanceReleaseDialog } from "../acceptance-recovery/release-dialog";
+import { useAcceptanceRelease } from "../acceptance-recovery/use-release.js";
 import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeCardHeading, ComposeInputCard } from "../compose-card";
 import { ComposeCopyStatus } from "../compose-copy-status";
@@ -15,7 +18,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { PersistentTextEditor, replaceableTextEditor, textEditorUnsaved, type TextEditorState } from "../shared-form/persistent-editor";
 import type { TextField } from "../shared-form/persistent-editor-model";
-import { TextConfirmedCard, TextGenerateCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
+import { TextConfirmedCard, TextGenerateCard, TextRunCard } from "./compose-cards";
 import {
   blankTextDraft,
   editTextDraft,
@@ -32,7 +35,6 @@ import {
   type TextComposeDefinition,
   type TextDraftEdits,
 } from "./compose-definition";
-import { TEXT_UNKNOWN_KEEPS_WRITING } from "./copy";
 import { textCopyMessage, useDraftCopy, type TextCopyState } from "./draft-copy";
 import { useGeneratedDraftEditor } from "./draft-editor";
 import { textHandoffSeed } from "./draft-handoff";
@@ -42,7 +44,6 @@ import { InputRows } from "./input-rows";
 import { useTextRunLeaveGuard } from "./leave-guard";
 import { TextRequestRejectionRegion } from "./request-rejection";
 import { textRunAllowsGeneration } from "./run-view";
-import { useTextUnknownFocus } from "./unknown-focus.js";
 import { useFieldInputs } from "./use-field-inputs";
 
 function TextOriginal({ text }: { readonly text: string }) {
@@ -118,8 +119,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     onGardenStopped: onRecheckGardens,
     userId,
     onUnauthorized,
-    requestRejection: "keep_input_and_unknown",
-    onRunError: (reason) => { if (textRunAccessDenied(reason)) discardAll(); },
+    onRunError: (reason) => { if (textRunAccessDenied(featureId, reason)) discardAll(); },
   });
   const view = useMemo(() => textComposeRunView(definition, generation.state), [definition, generation.state]);
   const accessDenied = view.kind === "access_denied";
@@ -133,7 +133,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     [generation.state, handoff, target, view],
   );
 
-  const { messageRef, generateTitleRef, focusReleased } = useTextUnknownFocus(generation.state);
+  const release = useAcceptanceRelease(featureId, generation, { onReleased: submission.released });
 
   const savedDraftRunId = target !== null && editor.replaceable && !editor.unsaved ? generation.runId : null;
   const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
@@ -263,16 +263,15 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
             view={view}
             busy={generation.busy}
             succeededHere={generation.runSucceededHere}
+            messageRef={release.messageRef}
+            recovery={(
+              <TextRecoveryGuide
+                recovery={generation.recovery}
+                confirm={{ locked: !submission.canConfirmUnknown || editor.operating, onPress: () => { void submission.confirmUnknown(); } }}
+                release={{ locked: editor.operating, onPress: release.ask }}
+              />
+            )}
             actionClassName="compose-secondary"
-            recovery={{
-              confirm: generation.unknownRecovery === "confirm" ? {
-                disabled: !submission.canConfirmUnknown || editor.operating,
-                onPress: () => { void submission.confirmUnknown(); },
-                note: TEXT_UNKNOWN_KEEPS_WRITING,
-              } : null,
-              discard: generation.unknownDiscardable ? { disabled: editor.operating, onPress: submission.openRecovery } : null,
-            }}
-            messageRef={messageRef}
             onRetryObservation={generation.retryObservation}
           >
             {(generated) => (
@@ -320,21 +319,13 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
           submission={submissionNotice}
           error={submission.error}
           canGenerate={canGenerate}
-          titleRef={generateTitleRef}
+          titleRef={release.generateTitleRef}
           buttonLabel={generation.busy ? "生成状況を確認中…" : generation.runId === null ? copy.generateButton : copy.regenerateButton}
         >
           {view.kind === "draft" && !editor.replaceable ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
         </TextGenerateCard>
       </form>
-      {submission.recoveryOpen && generation.unknownDiscardable ? (
-        <TextUnknownRecoveryDialog
-          featureId={featureId}
-          locked={editor.operating}
-          error={submission.error}
-          onStay={submission.closeRecovery}
-          onDiscard={() => { if (submission.discardUnknown()) focusReleased(); }}
-        />
-      ) : null}
+      <AcceptanceReleaseDialog featureId={featureId} release={release} locked={editor.operating} />
       <ComposeLeaveDialog {...textLeaveDialogCopy(definition)} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editor.operating} />
     </>
   );

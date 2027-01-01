@@ -1,7 +1,8 @@
 import { decodeTextDraft, parseYourokuOutput, type YourokuDraft, type YourokuOutputField } from "@minori/contracts";
 
+import { textUnconfirmedMessage } from "../acceptance-recovery/situation.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
-import type { TextRunState } from "../text-generation/hooks";
+import { textRunErasedOnRefusal, type TextRunState } from "../text-generation/hooks.js";
 
 export interface YourokuSource {
   readonly runId: string;
@@ -34,16 +35,14 @@ export type YourokuResultView =
   | { readonly kind: "completed"; readonly source: YourokuSource; readonly settlementPending: boolean }
   | { readonly kind: "running" | "observation_failed" | "acceptance_unknown" | "empty" | "refused" | "failed" | "cancelled" | "error"; readonly message: string };
 
-const YOUROKU_ACCESS_DENIED_REASONS: readonly string[] = ["unauthorized", "forbidden", "not_found", "invalid"];
-
 export function yourokuAccessDenied(state: TextRunState): boolean {
-  return state.kind === "error" && YOUROKU_ACCESS_DENIED_REASONS.includes(state.reason);
+  return state.kind === "error" && (state.reason === "unauthorized" || state.reason === "invalid" || textRunErasedOnRefusal("youroku", state.reason));
 }
 
 export function presentYourokuRun(state: TextRunState): YourokuResultView {
   if (state.kind !== "ready") {
     if (state.kind === "idle") return { kind: "idle" };
-    if (state.kind === "acceptance_unknown") return { kind: "acceptance_unknown", message: "受付結果が不明です。新しく生成せず、受付の確認または解除の案内を確認してください。" };
+    if (state.kind === "acceptance_unknown") return { kind: "acceptance_unknown", message: textUnconfirmedMessage("youroku", state) };
     if (state.kind === "observation_failed") return { kind: "observation_failed", message: "実行結果を取得できませんでした。再確認すると、同じ実行結果を読み直します。" };
     if (state.kind === "error") return { kind: "error", message: state.reason === "consent_required" ? TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE : "実行結果を取得できませんでした。園とログイン状態を確認してください。" };
     return { kind: "running", message: "実行結果を確認しています…" };
