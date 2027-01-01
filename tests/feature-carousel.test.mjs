@@ -8,7 +8,7 @@ register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = await import("../apps/client/node_modules/react/index.js");
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
-const { collapseProgress, FeatureCarousel } = await import("../apps/client/dist/types/app/ai-results/feature-carousel.js");
+const { cardGrid, collapseProgress, FeatureCarousel, mounted } = await import("../apps/client/dist/types/app/ai-results/feature-carousel.js");
 
 const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([a-z-]+)(?:="([^"]*)")?/gu)].slice(1).map(([, name, value]) => [name, value ?? ""]));
 
@@ -34,6 +34,33 @@ test("縮み具合は、固定が始まる位置まで0で、縮む距離の分�
   assert.equal(collapseProgress(2000, geometry), 1);
   assert.equal(collapseProgress(301, { start: 300, distance: 0 }), 1);
   assert.equal(collapseProgress(300, { start: 300, distance: 0 }), 0);
+});
+
+test("カードの並びは、App がいくつでも幅に収まり、入る限り少ない段で、段ごとの数をそろえる", () => {
+  const gap = 8;
+  const cardMinWidth = 52;
+  const needed = (columns) => columns * cardMinWidth + (columns - 1) * gap;
+  for (let count = 1; count <= 60; count += 1) {
+    for (let width = cardMinWidth; width <= 1100; width += 7) {
+      const { rows, columns } = cardGrid(count, { width, gap, cardMinWidth });
+      const where = `App ${count} 個、幅 ${width}: ${rows} 段 ${columns} 列`;
+      assert.ok(needed(columns) <= width, `横にはみ出す: ${where}`);
+      assert.ok(rows * columns >= count, `並べきれない: ${where}`);
+      assert.ok(rows === 1 || needed(Math.ceil(count / (rows - 1))) > width, `1段減らしても収まる: ${where}`);
+      assert.ok((rows - 1) * columns < count, `空の段がある: ${where}`);
+      assert.ok((columns - 1) * rows < count, `段ごとの数がそろわない: ${where}`);
+    }
+  }
+  assert.deepEqual(cardGrid(13, { width: 702, gap, cardMinWidth }), { rows: 2, columns: 7 });
+  assert.deepEqual(cardGrid(16, { width: 702, gap, cardMinWidth }), { rows: 2, columns: 8 });
+  assert.deepEqual(cardGrid(16, { width: 1069, gap, cardMinWidth }), { rows: 1, columns: 16 });
+  assert.deepEqual(cardGrid(3, { width: 20, gap, cardMinWidth }), { rows: 3, columns: 1 });
+});
+
+test("測る要素が画面にないときは、並べないまま黙って進まず失敗にする", () => {
+  const part = {};
+  assert.equal(mounted(part), part);
+  assert.throws(() => mounted(null), /FEATURE_CAROUSEL_PART_NOT_MOUNTED/u);
 });
 
 test("AI App の絞り込みは、すべてと開ける AI App を1つの組の radio で並べ、選んだものだけに印を付ける", () => {
