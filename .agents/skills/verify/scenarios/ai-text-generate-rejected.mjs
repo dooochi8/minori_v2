@@ -1,7 +1,7 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon"];
+export const screens = ["geki", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon"];
 
 const REJECTED_HEADING = "生成の依頼は受け付けられませんでした";
 
@@ -47,6 +47,11 @@ const screensUnderTest = [
     kept: { label: /^ねらいや今の様子/u, value: "雨で外に出られず、体を動かして発散したい" },
   },
   {
+    screen: "hattatsu", path: "/ai/hattatsu", inputHeading: "困っている場面を入力", button: "関わり方の案を生成", confirmsEverySend: true,
+    fill: COMPOSE_FILLS.hattatsu,
+    kept: { label: /^困っている場面/u, value: "片づけの時間になると、床に寝ころんで泣き、20分くらい動けなくなる。" },
+  },
+  {
     screen: "ehon", path: "/ai/ehon", inputHeading: "絵本の条件を入力", button: "絵本を探す", regenerate: "絵本をもう一度探す",
     fill: COMPOSE_FILLS.ehon,
     kept: { label: /^どんな絵本を探しているか/u, value: "雨の日が楽しみになる絵本" },
@@ -78,7 +83,16 @@ export default async function aiTextGenerateRejected({ page, run, step, login, s
     const viewport = page.viewportSize();
     expect(box !== null && viewport !== null && box.y >= 0 && box.y + Math.min(box.height, 120) <= viewport.height, `${target.screen}: 受付拒否の通知は画面内に見えるはず: ${JSON.stringify({ box, viewport })}`);
     expect(await page.getByRole("textbox", { name: target.kept.label }).inputValue() === target.kept.value, `${target.screen}: 受付されなかったあとも入力は残るはず`);
+    if (target.confirmsEverySend) expect(await button.isDisabled(), `${target.screen}: 送り直す前に、もう一度確認が要るはず`);
+    await readyToSendAgain(target);
     expect(await button.isEnabled(), `${target.screen}: 受付されなかったあとは、もう一度生成できるはず`);
+  }
+  async function confirm() {
+    await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
+    await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+  }
+  async function readyToSendAgain(target) {
+    if (target.confirmsEverySend) await confirm();
   }
 
   for (const target of screensUnderTest) {
@@ -86,8 +100,7 @@ export default async function aiTextGenerateRejected({ page, run, step, login, s
     await page.goto(target.path);
     await page.getByRole("heading", { name: target.inputHeading, exact: true }).waitFor();
     await target.fill(page);
-    await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
-    await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+    await confirm();
     const generate = page.getByRole("button", { name: target.button, exact: true });
     await generate.waitFor();
     await generate.click();
@@ -103,6 +116,7 @@ export default async function aiTextGenerateRejected({ page, run, step, login, s
     await step(`${target.screen} › もう一度「${target.button}」→ 受付されて実行結果へ進む`, { screen: target.screen });
 
     const regenerate = page.getByRole("button", { name: target.regenerate ?? target.button.replace(/生成$/u, "再生成"), exact: true });
+    await readyToSendAgain(target);
     await regenerate.and(page.locator(":enabled")).waitFor({ timeout: 60_000 });
     attempts.reject = true;
     await regenerate.click();

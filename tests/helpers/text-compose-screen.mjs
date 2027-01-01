@@ -21,6 +21,7 @@ const { default: Otayori } = await import("../../apps/client/dist/types/app/rout
 const { default: Denwa } = await import("../../apps/client/dist/types/app/routes/denwa.js");
 const { default: Hiyari } = await import("../../apps/client/dist/types/app/routes/hiyari.js");
 const { default: Asobi } = await import("../../apps/client/dist/types/app/routes/asobi.js");
+const { default: Hattatsu } = await import("../../apps/client/dist/types/app/routes/hattatsu.js");
 const { default: Geki } = await import("../../apps/client/dist/types/app/routes/geki.js");
 const { default: Ehon } = await import("../../apps/client/dist/types/app/routes/ehon.js");
 const { default: Youroku } = await import("../../apps/client/dist/types/app/routes/youroku.js");
@@ -91,6 +92,13 @@ export const APPS = {
     markers: ["年齢 必須", "場所 必須", "人数 必須", "使える道具 任意", "ねらいや今の様子 任意"], generate: "遊びの案を生成", regenerate: "遊びの案を再生成",
     manual: { id: "asobi-classic_play", name: "classic_play", label: "定番の遊び" }, limit: 4096,
   },
+  "発達特性サポート": {
+    Screen: Hattatsu, featureId: "hattatsu", generated: contracts.HATTATSU_FIXTURES[0].draft,
+    inputs: { "hattatsu-age": "4歳児", "hattatsu-scene": "片づけの時間に泣く", "hattatsu-usual": "積み木が好き", "hattatsu-tried": "何度も声をかけた" },
+    input: { age: "4歳児", scene: "片づけの時間に泣く", usual: "積み木が好き", tried: "何度も声をかけた" },
+    markers: ["年齢 必須", "困っている場面 必須", "ふだんの様子 任意", "これまでに試したこと 任意"], generate: "関わり方の案を生成", regenerate: "関わり方の案を再生成", confirmsEverySend: true,
+    manual: { id: "hattatsu-approaches", name: "approaches", label: "関わり方の案" }, limit: 4096,
+  },
   "別の定義（任意の項目あり）": {
     Screen: Phrasing, featureId: "youroku", generated: contracts.YOUROKU_FIXTURES[0].draft,
     inputs: { "youroku-episode": "はやくして" },
@@ -99,6 +107,9 @@ export const APPS = {
     manual: { id: "youroku-cautions", name: "cautions", label: "注意点" }, limit: 4096,
   },
 };
+
+const SHARE_BUTTONS = { organization: "園内に共有", administrators: "管理者に共有" };
+export const shareChoices = ({ featureId }) => contracts.TEXT_SHARE_VISIBILITIES[featureId].map((visibility) => ({ visibility, label: SHARE_BUTTONS[visibility] }));
 
 const COPIED_MARK = "コピーしました";
 export const button = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && [name, `${name}${COPIED_MARK}`].includes(node.textContent.trim()))[0];
@@ -140,6 +151,14 @@ export async function passInputCheck({ container }, app) {
 export async function confirmInputs({ container }, app) {
   await passInputCheck({ container }, app);
   assert.ok(byId(container, `${app.featureId}-confirmed-title`), "確認済みの段が出る");
+}
+
+export async function sendAgain(view, app) {
+  if (app.confirmsEverySend) {
+    await press(button(view.container, "確認へ進む"));
+    await press(button(view.container, "確認して続ける"));
+  }
+  await submitForm(view.container);
 }
 
 export { draftEditor as editor };

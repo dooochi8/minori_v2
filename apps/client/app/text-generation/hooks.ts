@@ -53,10 +53,10 @@ export type TextSuspensionRejection = {
 };
 export type TextInputKeepingRejection = TextQuotaRejection | TextSuspensionRejection | TextRequestRejection;
 const SUSPENSION_COPY: Readonly<Record<TextSuspensionRejection["cause"], { readonly reason: string; readonly retry: string }>> = {
-  feature_suspended: { reason: AI_FEATURE_SUSPENDED_MESSAGE, retry: "再開されてから、生成ボタンで再試行してください。" },
-  external_ai_consent_required: { reason: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, retry: "画面を開き直して許可してから、生成ボタンで再試行してください。" },
-  ai_key_unavailable: { reason: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, retry: "使えるようになってから、生成ボタンで再試行してください。" },
-  search_cost_stopped: { reason: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, retry: "使えるようになってから、生成ボタンで再試行してください。" },
+  feature_suspended: { reason: AI_FEATURE_SUSPENDED_MESSAGE, retry: "再開されてから、もう一度生成してください。" },
+  external_ai_consent_required: { reason: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, retry: "画面を開き直して許可してから、もう一度生成してください。" },
+  ai_key_unavailable: { reason: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, retry: "使えるようになってから、もう一度生成してください。" },
+  search_cost_stopped: { reason: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, retry: "使えるようになってから、もう一度生成してください。" },
 };
 const GARDEN_STOP_CAUSES: readonly TextAcceptanceRejection[] = ["ai_key_unavailable", "search_cost_stopped"];
 export function textSuspensionMessage(rejection: TextSuspensionRejection): string {

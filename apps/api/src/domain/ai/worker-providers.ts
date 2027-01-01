@@ -3,6 +3,7 @@ import {
   DENWA_FIXTURES,
   EHON_FIXTURES,
   GEKI_FIXTURES,
+  HATTATSU_FIXTURES,
   HIYARI_FIXTURES,
   IMAGE_GENERATION_POLICY,
   IMAGE_GENERATION_PROVISIONAL_FX,
@@ -89,6 +90,7 @@ const TEXT_WORKER_FEATURES: { readonly [Id in TextFeatureId]: TextWorkerFeature 
   denwa: textWorkerFeature("denwa", DENWA_FIXTURES[0].draft),
   hiyari: textWorkerFeature("hiyari", HIYARI_FIXTURES[0].draft),
   asobi: textWorkerFeature("asobi", ASOBI_FIXTURES[0].draft),
+  hattatsu: textWorkerFeature("hattatsu", HATTATSU_FIXTURES[0].draft),
   ehon: searchedTextWorkerFeature("ehon", { books: EHON_FIXTURES[0].books }, EHON_FIXTURES[0].pages),
 };
 

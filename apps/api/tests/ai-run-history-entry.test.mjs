@@ -520,3 +520,18 @@ test("Date を結果期限の後に固定しても、注入した時計の履歴
   const expiredItem = (await expired.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: NO_FILTER })).items[0];
   assert.deepEqual([expiredItem.title, expiredItem.resultAvailable], [null, false], "期限切れの扱いは変えない");
 });
+
+test("Date を結果期限の後に固定しても、注入した時計の履歴一覧はタイトルを返し、期限ちょうどの時計では出さない", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2099-01-01T00:00:00.000Z") });
+  t.after(() => t.mock.timers.reset());
+  const { database, history, entries } = await seed(t, [
+    { id: "run-c", updatedAt: "2026-10-02T01:00:00.000Z" },
+  ]);
+  await change(entries, "run-c", { title: "運動会のお知らせ" });
+  const live = (await history.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: NO_FILTER })).items[0];
+  assert.deepEqual([live.title, live.resultAvailable], ["運動会のお知らせ", true]);
+
+  const expired = createDurableAiRunHistoryRepository({ database, now: () => RESULT_EXPIRES_AT });
+  const expiredItem = (await expired.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: NO_FILTER })).items[0];
+  assert.deepEqual([expiredItem.title, expiredItem.resultAvailable], [null, false], "期限切れの扱いは変えない");
+});

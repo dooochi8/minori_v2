@@ -4,6 +4,7 @@ import { ASOBI_FEATURE } from "./asobi-run.js";
 import { DENWA_FEATURE } from "./denwa-run.js";
 import { EHON_FEATURE } from "./ehon-run.js";
 import { GEKI_FEATURE } from "./geki-run.js";
+import { HATTATSU_FEATURE } from "./hattatsu-run.js";
 import { HIYARI_FEATURE } from "./hiyari-run.js";
 import { KOTOBA_FEATURE } from "./kotoba-run.js";
 import { MAIL_FEATURE } from "./mail-run.js";
@@ -23,5 +24,6 @@ export const TEXT_FEATURES: { readonly [Id in TextFeatureId]: TextFeature<TextDr
   denwa: DENWA_FEATURE,
   hiyari: HIYARI_FEATURE,
   asobi: ASOBI_FEATURE,
+  hattatsu: HATTATSU_FEATURE,
   ehon: EHON_FEATURE,
 };

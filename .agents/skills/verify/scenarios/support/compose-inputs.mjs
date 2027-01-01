@@ -53,6 +53,12 @@ export const COMPOSE_FILLS = {
     await page.getByRole("textbox", { name: /^使える道具/u }).fill("新聞紙、ビニールテープ");
     await page.getByRole("textbox", { name: /^ねらいや今の様子/u }).fill("雨で外に出られず、体を動かして発散したい");
   },
+  hattatsu: async (page) => {
+    await page.getByRole("textbox", { name: /^年齢/u }).fill("4歳児");
+    await page.getByRole("textbox", { name: /^困っている場面/u }).fill("片づけの時間になると、床に寝ころんで泣き、20分くらい動けなくなる。");
+    await page.getByRole("textbox", { name: /^ふだんの様子/u }).fill("積み木が好きで、一人でよく集中して遊んでいる。");
+    await page.getByRole("textbox", { name: /^これまでに試したこと/u }).fill("何度も声をかけたが、もっと大きな声で泣いた。");
+  },
   ehon: async (page) => {
     await page.getByRole("textbox", { name: /^どんな絵本を探しているか/u }).fill("雨の日が楽しみになる絵本");
     await page.getByRole("textbox", { name: /^年齢/u }).fill("3歳児");

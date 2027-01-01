@@ -4,7 +4,7 @@ import test from "node:test";
 import { MinEvent } from "./helpers/min-dom.mjs";
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
 
-const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sent, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sendAgain, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
 const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textUnconfirmedMessage } = await import("../apps/client/dist/types/app/text-generation/copy.js");
@@ -76,9 +76,9 @@ async function failWithManualText(view, app) {
   assert.equal(await waitUntil(() => says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。")), true, container.textContent.slice(0, 900));
 }
 
-async function loseAcceptance({ container, server }) {
+async function loseAcceptance({ container, server }, send = () => submitForm(container)) {
   server.acceptRun = () => { throw new TypeError("network"); };
-  await submitForm(container);
+  await send();
   assert.equal(await waitUntil(() => button(container, "受付状況を確認") !== undefined), true, container.textContent.slice(0, 900));
   assert.equal(says(container, KEEPS_WRITING), true, "確かめる前から、残っていることと失われる条件を伝える");
   assert.equal(button(container, "受付不明を解除") === undefined, true, "一度も確かめないうちは、重複しうる解除を出さない");
@@ -159,7 +159,7 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.ok(messages(container, "alert").some((message) => message.startsWith("送信の準備を保存できませんでした。")), container.textContent.slice(0, 600));
     assert.deepEqual(sent(server, /ai-runs/u), []);
     assert.equal(byId(container, app.manual.id).value, "残す編集");
-    await submitForm(container);
+    await sendAgain(view, app);
     assert.equal(await waitUntil(() => editorSaved(container)), true, "直れば同じ画面から生成できる");
   });
 
@@ -200,7 +200,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await generated(view, app);
     const sharing = held();
     server.intercept = ({ path }) => path.endsWith("/shares") ? sharing.promise : undefined;
-    await press(button(container, "園内に共有"));
+    await press(button(container, shareChoices(app)[0].label));
     await goTo(view, `/ai/${app.featureId}?runId=run-9&organizationId=${GARDEN}`);
     assert.match(router.state.location.search, /runId=run-1/u);
     assert.equal(disabled(discardButton(container)), true);
@@ -254,7 +254,7 @@ for (const [name, app] of Object.entries(APPS)) {
     withScreen(`生成に失敗したあと、受付の確かめ直しが${ending}に終わっても、書いた内容を保持し、解除すれば次の生成へ引き継ぐ`, {}, async (view) => {
       const { container, server } = view;
       await failWithManualText(view, app);
-      await loseAcceptance(view);
+      await loseAcceptance(view, () => sendAgain(view, app));
       server.intercept = answer;
       await press(button(container, "受付状況を確認"));
       assert.equal(await waitUntil(() => says(container, next)), true, container.textContent.slice(0, 900));
@@ -269,7 +269,7 @@ for (const [name, app] of Object.entries(APPS)) {
       await press(button(container, "解除する"));
       assert.equal(says(container, "編集内容はこの画面で保持しています。次の生成に引き継ぎます。"), true, container.textContent.slice(0, 900));
       assert.equal(document.activeElement.id, `${app.featureId}-generate-title`, "解除したら、次に使う生成の欄へフォーカスを移す");
-      await submitForm(container);
+      await sendAgain(view, app);
       assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
       assert.equal(inheritedText(server, app), "手で書いた内容");
       const keys = sent(server, /regenerations$/u).map(({ key }) => key);
@@ -281,7 +281,7 @@ for (const [name, app] of Object.entries(APPS)) {
   withScreen("確かめ直しの返事を待つ間に別の欄へ移っていれば、フォーカスを奪わない", { gardens: [GARDEN, "garden-2"] }, async (view) => {
     const { container, server } = view;
     await failWithManualText(view, app);
-    await loseAcceptance(view);
+    await loseAcceptance(view, () => sendAgain(view, app));
     const confirming = held();
     const { answer, next } = UNCONFIRMED["サーバーの失敗（503）"];
     server.intercept = async (request) => { await confirming.promise; return answer(request); };
@@ -296,7 +296,7 @@ for (const [name, app] of Object.entries(APPS)) {
   withScreen("確かめ直しが断られても、同じ依頼としてもう一度確かめられ、受け付けられていれば書いた内容を引き継ぐ", {}, async (view) => {
     const { container, server } = view;
     await failWithManualText(view, app);
-    await loseAcceptance(view);
+    await loseAcceptance(view, () => sendAgain(view, app));
     server.intercept = UNCONFIRMED["通信の失敗"].answer;
     await press(button(container, "受付状況を確認"));
     assert.equal(await waitUntil(() => says(container, "接続を確認して、もう一度「受付状況を確認」を押してください。")), true, container.textContent.slice(0, 900));
@@ -327,7 +327,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await press(button(container, "解除する"));
     assert.equal(byId(container, app.manual.id).value, "手で書いた内容");
     for (const [id, value] of Object.entries(app.inputs)) assert.equal(byId(container, id).value, value);
-    await submitForm(container);
+    await sendAgain(view, app);
     assert.equal(await waitUntil(() => editorSaved(container)), true, container.textContent.slice(0, 900));
     assert.equal(inheritedText(server, app), "手で書いた内容");
   });
@@ -335,7 +335,7 @@ for (const [name, app] of Object.entries(APPS)) {
   withScreen("確かめ直しが断られたあと、受付情報を端末から消せないときは、解除せずに理由を出し、書いた内容も残す", {}, async (view) => {
     const { container, server } = view;
     await failWithManualText(view, app);
-    await loseAcceptance(view);
+    await loseAcceptance(view, () => sendAgain(view, app));
     server.intercept = UNCONFIRMED["内容の誤り（400）"].answer;
     await press(button(container, "受付状況を確認"));
     assert.equal(await waitUntil(() => button(container, "受付不明を解除") !== undefined), true, container.textContent.slice(0, 900));
@@ -351,7 +351,7 @@ for (const [name, app] of Object.entries(APPS)) {
     const { container, server } = view;
     await generated(view, app);
     const [draft] = server.drafts.values();
-    await loseAcceptance(view);
+    await loseAcceptance(view, () => sendAgain(view, app));
     server.intercept = UNCONFIRMED["受付状態の食い違い（409）"].answer;
     await press(button(container, "受付状況を確認"));
     assert.equal(await waitUntil(() => button(container, "受付不明を解除") !== undefined), true, container.textContent.slice(0, 900));
@@ -366,7 +366,7 @@ for (const [name, app] of Object.entries(APPS)) {
   withScreen("確かめ直しで元の結果が見つからないと分かったら、入力と編集を消して案内だけを残す", {}, async (view) => {
     const { container, server } = view;
     await failWithManualText(view, app);
-    await loseAcceptance(view);
+    await loseAcceptance(view, () => sendAgain(view, app));
     server.intercept = (request) => isRunPost(request) ? json({ code: "NOT_FOUND", message: "見つかりません。" }, 404) : undefined;
     await press(button(container, "受付状況を確認"));
     assert.equal(await waitUntil(() => says(container, "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。")), true, container.textContent.slice(0, 900));
@@ -418,11 +418,11 @@ for (const [name, app] of Object.entries(APPS)) {
     server.acceptRun = () => json({ code: contracts.AI_FEATURE_SUSPENDED_CODE, message: contracts.AI_FEATURE_SUSPENDED_MESSAGE }, 403);
     await confirmInputs(view, app);
     await submitForm(container);
-    assert.equal(await waitUntil(() => messages(container, "alert").includes(`${contracts.AI_FEATURE_SUSPENDED_MESSAGE}入力と編集内容は保持しています。再開されてから、生成ボタンで再試行してください。`)), true, container.textContent.slice(0, 600));
+    assert.equal(await waitUntil(() => messages(container, "alert").includes(`${contracts.AI_FEATURE_SUSPENDED_MESSAGE}入力と編集内容は保持しています。再開されてから、もう一度生成してください。`)), true, container.textContent.slice(0, 600));
     server.acceptRun = () => json({ code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" }, 429);
     const restore = brokenStorage("removeItem");
     try {
-      await submitForm(container);
+      await sendAgain(view, app);
       assert.equal(await waitUntil(() => messages(container, "alert").some((message) => message.includes("送信情報を消去できないため、再送を止めています。"))), true, container.textContent.slice(0, 600));
       assert.equal(disabled(button(container, "生成状況を確認中…")), true);
     } finally { restore(); }

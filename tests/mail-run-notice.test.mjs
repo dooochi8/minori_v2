@@ -39,5 +39,5 @@ test("結果待ちは控えめな通知でボタンを出さず、通知のな�
 
 test("受付されなかった依頼の通知は、見出しと本文を注意の枠に出す", () => {
   const html = renderToStaticMarkup(createElement(TextRequestRejectionNotice, { rejection: { kind: "request_rejected", reason: "conflict", retry: "explicit" }, noticeRef: null }));
-  assert.equal(html, '<section tabindex="-1" class="compose-source compose-source--notice compose-source--error" role="alert"><h2>生成の依頼は受け付けられませんでした</h2><p>同じ依頼の受付状態と食い違ったため、生成していません。入力はそのまま残っています。生成ボタンからもう一度生成してください。</p></section>');
+  assert.equal(html, '<section tabindex="-1" class="compose-source compose-source--notice compose-source--error" role="alert"><h2>生成の依頼は受け付けられませんでした</h2><p>同じ依頼の受付状態と食い違ったため、生成していません。入力はそのまま残っています。もう一度生成してください。</p></section>');
 });

@@ -237,7 +237,7 @@ test("園の AI キーが使えない 403 は、入力を残す受付拒否と�
     await assert.rejects(client.submit({}, "ai-key-0001", parent), (error) => error.reason === "ai_key_unavailable" && !(error instanceof TextClientError));
   }
   const rejection = { kind: "suspended_rejected", cause: "ai_key_unavailable" };
-  assert.equal(textSuspensionMessage({ ...rejection, retry: "explicit" }), "この園では、いまこのAI Appを使えません。園長（管理者）がAIの設定を確かめると使えるようになります。入力と編集内容は保持しています。使えるようになってから、生成ボタンで再試行してください。");
+  assert.equal(textSuspensionMessage({ ...rejection, retry: "explicit" }), "この園では、いまこのAI Appを使えません。園長（管理者）がAIの設定を確かめると使えるようになります。入力と編集内容は保持しています。使えるようになってから、もう一度生成してください。");
   assert.equal(textSuspensionMessage({ ...rejection, retry: "storage_blocked" }), `${ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE}入力と編集内容は保持しています。送信情報を消去できないため、再送を止めています。`);
 });
 

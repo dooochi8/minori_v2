@@ -3,13 +3,14 @@ import { settleMotion } from "./support/motion.mjs";
 import { composeColumns } from "./support/compose-layout.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon"];
+export const screens = ["mail", "seisaku", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon"];
 
 const WIDTHS = Object.freeze([1280, 390, 320]);
 const MIN_GAP = 6;
 const CARD_ACTION_GAP = 12;
 const SINGLE_LINE_MAX_HEIGHT = 64;
 const ACTIONS = Object.freeze(["版を保存", "コピー", "園内に共有", "管理者に共有"]);
+const ADMINISTRATORS_ONLY_ACTIONS = Object.freeze(["版を保存", "コピー", "管理者に共有"]);
 
 const ENTRIES = Object.freeze([
   {
@@ -96,6 +97,16 @@ const ENTRIES = Object.freeze([
     fill: COMPOSE_FILLS.asobi,
   },
   {
+    screen: "hattatsu",
+    path: "/ai/hattatsu",
+    card: "関わり方の案の生成",
+    generate: "関わり方の案を生成",
+    fields: ["考えられる背景", "関わり方の案", "環境の工夫", "記録しておくとよいこと"],
+    singleLine: [],
+    actions: ADMINISTRATORS_ONLY_ACTIONS,
+    fill: COMPOSE_FILLS.hattatsu,
+  },
+  {
     screen: "ehon",
     path: "/ai/ehon",
     card: "絵本を探す",
@@ -150,10 +161,11 @@ async function layoutProblems(name, entry, editor, card) {
     if (gap < MIN_GAP) problems.push(`${name}: 「${field}をコピー」と入力欄の間隔が ${Math.round(gap)}px（${MIN_GAP}px以上のはず）`);
     if (entry.singleLine.includes(field) && control.height > SINGLE_LINE_MAX_HEIGHT) problems.push(`${name}: ${field}欄の高さが ${Math.round(control.height)}px（1行の欄として${SINGLE_LINE_MAX_HEIGHT}px以下のはず）`);
   }
-  const actions = await Promise.all(ACTIONS.map((action) => frame(editor.getByRole("button", { name: action, exact: true }))));
+  const actionNames = entry.actions ?? ACTIONS;
+  const actions = await Promise.all(actionNames.map((action) => frame(editor.getByRole("button", { name: action, exact: true }))));
   for (let index = 1; index < actions.length; index += 1) {
     const gap = flowGap(actions[index - 1], actions[index]);
-    if (Math.abs(gap - CARD_ACTION_GAP) > 1) problems.push(`${name}: 「${ACTIONS[index - 1]}」と「${ACTIONS[index]}」の間隔が ${Math.round(gap)}px（ほかのカードのボタン列と同じ${CARD_ACTION_GAP}pxのはず）`);
+    if (Math.abs(gap - CARD_ACTION_GAP) > 1) problems.push(`${name}: 「${actionNames[index - 1]}」と「${actionNames[index]}」の間隔が ${Math.round(gap)}px（ほかのカードのボタン列と同じ${CARD_ACTION_GAP}pxのはず）`);
   }
   return { problems, width: Math.round(editorBox.right - editorBox.left), cardWidth: Math.round(cardBox.right - cardBox.left) };
 }

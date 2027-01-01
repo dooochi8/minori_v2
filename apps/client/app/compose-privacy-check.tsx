@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import { ComposeCardHeading } from "./compose-card";
 import { findPrivacyHints, privacyHintLine, PRIVACY_HINTS_FOUND, PRIVACY_HINTS_LEAD } from "./privacy-hints";
 
-export type ComposePrivacyScreen = "mail" | "nurie" | "youroku" | "geki" | "seisaku" | "illust" | "kotoba" | "otayori" | "denwa" | "hiyari" | "asobi" | "ehon";
+export type ComposePrivacyScreen = "mail" | "nurie" | "youroku" | "geki" | "seisaku" | "illust" | "kotoba" | "otayori" | "denwa" | "hiyari" | "asobi" | "hattatsu" | "ehon";
 
 export interface ComposePrivacyNotice {
   readonly text: string;

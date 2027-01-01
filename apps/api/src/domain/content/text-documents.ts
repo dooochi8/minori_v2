@@ -2,6 +2,7 @@ import {
   decodeTextDraft,
   isTextFeatureId,
   savedTextDraft,
+  TEXT_SHARE_VISIBILITIES,
   textDraftKeepsSources,
   type TextDocument,
   type TextFeatureId,
@@ -193,7 +194,7 @@ export class TextDocumentsRepository {
     }
   }
 
-  private async source(artifactId: string): Promise<SourceRow> {
+  private async source(artifactId: string): Promise<SourceRow & { readonly feature_id: TextFeatureId }> {
     const rows = await this.database.prepare(`SELECT rr.run_id, rr.organization_id, rr.user_id,
       rr.result_reference AS artifact_id, r.feature_id, rr.content AS text, rr.retention_expires_at
       FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
@@ -377,6 +378,7 @@ export class TextDocumentsRepository {
   async createShare(artifactId: string, key: string, visibility: TextShareVisibility, draftRevision: number, draftId?: string): Promise<TextMutationReply> {
     const source = await this.source(artifactId);
     const auth = await this.authorization(source.organization_id);
+    if (!TEXT_SHARE_VISIBILITIES[source.feature_id].includes(visibility)) fail(400, "SHARE_VISIBILITY_NOT_ALLOWED");
     const retention = await advanceDueConversationRetentionThenRead(this.database, auth.organizationId, this.nowEpochMs);
     const shareRetentionExpiresAt = retention.expiresAt;
     return this.mutation(auth, key, ["create_share", artifactId, visibility, draftRevision, draftId ?? null],
