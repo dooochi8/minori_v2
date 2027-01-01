@@ -4,7 +4,6 @@ import test from "node:test";
 
 const { button, byId, findAll, open } = await import("./helpers/text-compose-screen.mjs");
 const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
-const { illustCompose } = await import("../apps/client/dist/types/app/illust-compose/definition.js");
 
 const [routes, home, illustRoute, manifest] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
@@ -34,9 +33,4 @@ test("イラスト入力は内容と画風だけを受け、確認を終える�
   const illustManifest = manifest.slice(manifest.indexOf('featureId: "illust"'), manifest.indexOf('featureId: "unlimited"'));
   assert.match(illustManifest, /runnable: false/u);
   assert.doesNotMatch(illustManifest, /runnable: true/u);
-});
-
-test("実行を読んだあとに次の操作がなければ、イラストは実行状態の確認を求める", () => {
-  const needs = (kind, action) => illustCompose.needsRunCheck({ state: { kind }, runId: "run-1", action });
-  assert.deepEqual([needs("failed", null), needs("ready", "regenerate"), needs("idle", null)], [true, false, false]);
 });

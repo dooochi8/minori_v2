@@ -14,21 +14,27 @@ const SCREENS = [
     Screen: Nurie, featureId: "nurie", generated: {},
     inputs: { "nurie-theme": "  ぞう  ", "nurie-target-age": "3〜4歳" }, sent: { theme: "  ぞう  ", target_age: "3〜4歳" },
     generate: "ぬりえを生成", regenerate: "別のぬりえを生成", described: { "nurie-theme": null, "nurie-target-age": null }, description: "誤りの文だけで、注意書きを重ねない",
-    unconfirmed: "ぬりえを生成", consentRequired: "状態の再確認が必要です",
-    policy: "確認してから、ぬりえを1枚生成します", privacyNotice: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。", unavailable: "ぬりえを生成（準備中）", headingInRow: false, backButtons: 0, ready: "下の生成ボタンで入力を送信し、ぬりえを作成します。",
+    unconfirmed: "状態の再確認が必要です", recheckGuide: /^「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。$/u, consentRequired: "状態の再確認が必要です",
+    policy: "確認してから、ぬりえを1枚生成します", privacyNotice: "テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。", unavailable: "ぬりえを生成（準備中）", ready: "下の生成ボタンで入力を送信し、ぬりえを作成します。",
   },
   {
     Screen: Illust, featureId: "illust", generated: {},
     inputs: { "illust-content": "  園庭の大きな木  ", "illust-style": "やわらかい水彩\n" }, sent: { content: "園庭の大きな木", style: "やわらかい水彩" },
     generate: "イラストを生成", regenerate: "別のイラストを生成", described: { "illust-content": "illust-privacy-note", "illust-style": "illust-privacy-note" }, description: "注意書きを指す",
-    unconfirmed: "実行状態の確認が必要です", consentRequired: "実行状態の確認が必要です",
-    policy: "確認してから、イラストを1枚生成します", privacyNotice: "児童本人を再現する依頼には対応できません。", unavailable: "イラストを生成（準備中）", headingInRow: true, backButtons: 1, ready: "下の生成ボタンで、確認した内容と画風を送信します。",
+    unconfirmed: "実行状態の確認が必要です", recheckGuide: /^同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。$/u, consentRequired: "実行状態の確認が必要です",
+    policy: "確認してから、イラストを1枚生成します", privacyNotice: "児童本人を再現する依頼には対応できません。", unavailable: "イラストを生成（準備中）", ready: "下の生成ボタンで、確認した内容と画風を送信します。",
   },
 ];
 
 const runId = `?runId=run-9&organizationId=${GARDEN}`;
 const posts = ({ server }) => server.requests.map(({ path, body }) => ({ path, body }));
 const sendButton = ({ container }, { featureId }) => findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("aria-describedby") === `${featureId}-generation-note`)[0];
+const note = ({ container }, { featureId }) => byId(container, `${featureId}-generation-note`).textContent;
+const assertHistoryGuide = (view, app) => {
+  assert.equal(button(view.container, "状態を再確認") === undefined, true);
+  assert.equal(note(view, app), "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から、今回の生成が履歴に残っていないか確認してください。履歴へ移ると、入力した内容は消えます。");
+  assert.equal(findAll(view.container, (node) => node.tagName === "A" && node.textContent === "AI結果の履歴を開く").length, 1);
+};
 const disabled = (element) => element.getAttribute("disabled") !== null;
 const reach = async (view, condition) => assert.ok(await waitUntil(condition), view.container.textContent.slice(0, 600));
 const detailAnswers = (answer) => (server) => { server.intercept = ({ method, path }) => method === "GET" && path.startsWith("/ai-runs/") ? answer() : undefined; };
@@ -78,8 +84,95 @@ for (const app of SCREENS) {
       await passInputCheck(view, app);
       await submitForm(view.container);
       await reach(view, () => sendButton(view, app).textContent === app.unconfirmed && disabled(sendButton(view, app)));
+      assertHistoryGuide(view, app);
       await submitForm(view.container);
       assert.equal(posts(view).length, 1);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：再生成の受付の成否が分からないあいだも、画面にない「状態を再確認」ではなく履歴を案内する`, async () => {
+    const view = await open(app, { search: runId, prepare: (server) => { server.runOverrides = FAILED_RUN; server.acceptRun = () => json({ error: { code: "INTERNAL" } }, 500); } });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.regenerate);
+      await passInputCheck(view, app);
+      await submitForm(view.container);
+      await reach(view, () => sendButton(view, app).textContent === app.unconfirmed && disabled(sendButton(view, app)));
+      assertHistoryGuide(view, app);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：開いた実行を読めないときは、状態の再確認を案内し、その操作が画面にある`, async () => {
+    const view = await open(app, { search: runId, prepare: detailAnswers(() => json({ error: { code: "INTERNAL" } }, 500)) });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.unconfirmed && disabled(sendButton(view, app)));
+      assert.match(note(view, app), app.recheckGuide);
+      assert.equal(disabled(button(view.container, "状態を再確認")), false);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：読めなかった実行を「状態を再確認」で読み直せたら、再生成できる`, async () => {
+    let readable = false;
+    const view = await open(app, { search: runId, prepare: (server) => { server.runOverrides = FAILED_RUN; detailAnswers(() => readable ? undefined : json({ error: { code: "INTERNAL" } }, 500))(server); } });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.unconfirmed);
+      await passInputCheck(view, app);
+      assert.equal(disabled(sendButton(view, app)), true);
+      readable = true;
+      await press(button(view.container, "状態を再確認"));
+      await reach(view, () => sendButton(view, app).textContent === app.regenerate && !disabled(sendButton(view, app)));
+      await submitForm(view.container);
+      assert.deepEqual(posts(view).map(({ body }) => body.parent_run_id), ["run-9"]);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：再生成をはっきり断られたら、元の実行の再確認を案内し、その操作が画面にある`, async () => {
+    const view = await open(app, { search: runId, prepare: (server) => { server.runOverrides = FAILED_RUN; server.acceptRun = () => json({ error: { code: "RATE_LIMITED" } }, 429); } });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.regenerate);
+      await passInputCheck(view, app);
+      await submitForm(view.container);
+      await reach(view, () => view.container.textContent.includes("利用上限に達しました。"));
+      assert.deepEqual([sendButton(view, app).textContent, disabled(sendButton(view, app))], [app.unconfirmed, true]);
+      assert.match(note(view, app), app.recheckGuide);
+      await press(button(view.container, "状態を再確認"));
+      await reach(view, () => sendButton(view, app).textContent === app.regenerate && !disabled(sendButton(view, app)));
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：成否がまだ決まらない実行では、状態の再確認を案内し、その操作が画面にある`, async () => {
+    const view = await open(app, { search: runId, prepare: (server) => { server.runOverrides = { ...FAILED_RUN, outcome: null }; } });
+    try {
+      await reach(view, () => sendButton(view, app).textContent === app.unconfirmed && disabled(sendButton(view, app)));
+      assert.match(note(view, app), app.recheckGuide);
+      assert.equal(disabled(button(view.container, "状態を再確認")), false);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${featureId}：確認を終えたあと「入力に戻る」で、書いた内容を残したまま最初の欄へ戻る`, async () => {
+    const view = await open(app);
+    try {
+      await reach(view, () => view.container.textContent.includes(app.policy));
+      await passInputCheck(view, app);
+      await press(button(view.container, "入力に戻る"));
+      const [first] = Object.keys(app.inputs);
+      assert.equal(document.activeElement?.id, first);
+      assert.equal(byId(view.container, `${featureId}-confirmed-title`) === undefined, true);
+      assert.deepEqual(Object.fromEntries(Object.keys(app.inputs).map((id) => [id, byId(view.container, id).value])), app.inputs);
+      assert.equal(disabled(sendButton(view, app)), true);
+      await submitForm(view.container);
+      assert.deepEqual(posts(view), []);
     } finally {
       view.unmount();
     }
@@ -112,7 +205,7 @@ for (const app of SCREENS) {
       await passInputCheck(view, app);
       const title = byId(view.container, `${featureId}-confirmed-title`);
       assert.equal(findAll(view.container, (node) => node.getAttribute?.("aria-labelledby") === title.id)[0].textContent.startsWith("入力内容を確認しました利用できる状態になるまで、生成は始まりません。"), true);
-      assert.equal(title.parentNode.getAttribute("class"), app.headingInRow ? "compose-card__heading" : "compose-card", "見出しのフォーカスの枠の幅を、画面ごとの今の幅に保つ");
+      assert.equal(title.parentNode.getAttribute("class"), "compose-card__heading", "見出しのフォーカスの枠は文字の幅にする");
       assert.equal(view.container.textContent.includes(app.policy), false);
       assert.equal(disabled(sendButton(view, app)), true);
       await submitForm(view.container);
@@ -122,7 +215,7 @@ for (const app of SCREENS) {
     }
   });
 
-  test(`${featureId}：受付を待つあいだは、欄${app.backButtons === 0 ? "" : "も「入力に戻る」"}も変えられない`, async () => {
+  test(`${featureId}：受付を待つあいだは、欄も「入力に戻る」も変えられない`, async () => {
     const view = await open(app, { prepare: (server) => { server.acceptRun = () => new Promise(() => {}); } });
     try {
       await reach(view, () => view.container.textContent.includes(app.policy));
@@ -131,7 +224,7 @@ for (const app of SCREENS) {
         ...Object.keys(app.inputs).map((id) => byId(view.container, id)),
         ...findAll(view.container, (node) => node.tagName === "BUTTON" && node.textContent === "入力に戻る"),
       ];
-      assert.equal(controls().length, Object.keys(app.inputs).length + app.backButtons);
+      assert.equal(controls().length, Object.keys(app.inputs).length + 1);
       assert.deepEqual(controls().map(disabled), controls().map(() => false));
       await submitForm(view.container);
       assert.equal(posts(view).length, 1);
