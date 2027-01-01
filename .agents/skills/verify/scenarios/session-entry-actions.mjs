@@ -28,7 +28,7 @@ export default async function sessionEntryActions({ page, step, expect }) {
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(entry.path);
-      await page.getByRole("heading", { name: entry.heading }).waitFor();
+      await page.getByRole("heading", { level: 1, name: entry.heading }).waitFor();
       if (entry.alert) await page.getByRole("alert").filter({ hasText: entry.alert }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const login = await measure(page, "ログイン");

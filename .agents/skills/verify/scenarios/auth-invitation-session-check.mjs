@@ -31,7 +31,7 @@ export default async function authInvitationSessionCheck({ page, step, expect })
     const answer = (route) => route.fulfill(failure.answer);
     await page.route(SESSION_ROUTE, answer);
     await page.goto(invitationLink(`verify-only-${failure.kind}`));
-    await page.getByRole("heading", { name: failure.heading }).waitFor();
+    await page.getByRole("heading", { level: 1, name: failure.heading }).waitFor();
     const signedOutHeadings = await page.getByRole("heading", { name: SIGNED_OUT_HEADING }).count();
     expect(signedOutHeadings === 0, `${failure.kind} で未ログイン向けの招待案内が出た`);
     expect(new URL(page.url()).hash === "", `${failure.kind} で招待Tokenが URL に残った`);

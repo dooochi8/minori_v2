@@ -32,7 +32,7 @@ async function optionFits(option) {
 
 async function openFromHome(page, link, heading) {
   await page.getByRole("link", { name: link, exact: true }).first().click();
-  await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+  await page.getByRole("heading", { level: 2, name: heading, exact: true }).waitFor();
 }
 
 export default async function jellyMoments({ page, step, login, signedInHome, seed, expect }) {
