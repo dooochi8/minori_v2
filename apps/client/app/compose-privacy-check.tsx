@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 
+import { ComposeCardHeading } from "./compose-card";
 import { findPrivacyHints, privacyHintLine, PRIVACY_HINTS_FOUND, PRIVACY_HINTS_LEAD } from "./privacy-hints";
 
 export type ComposePrivacyScreen = "mail" | "nurie" | "youroku" | "geki" | "seisaku" | "illust" | "kotoba" | "otayori" | "denwa" | "hiyari" | "asobi" | "ehon";
@@ -29,11 +30,7 @@ export function ComposePrivacyCheck({ screen, notice, inputs, disabled = false, 
   const found = hints.length > 0;
   return (
     <section className="compose-card" aria-labelledby={titleId}>
-      <div className="compose-card__heading">
-        <div>
-          <h2 ref={titleRef} tabIndex={-1} id={titleId}>個人情報の確認</h2>
-        </div>
-      </div>
+      <ComposeCardHeading id={titleId} heading="個人情報の確認" headingRef={titleRef} />
       {found && notice.whenHintsFound === "replace" ? null : <p className="compose-privacy">{notice.text}</p>}
       {found ? (
         <div className="compose-privacy-hints" id={hintsId}>

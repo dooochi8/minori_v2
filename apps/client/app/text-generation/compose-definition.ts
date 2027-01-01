@@ -1,4 +1,4 @@
-import { decodeTextDraft, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type TextDraftByFeature, type TextFeatureId, type TextFieldFeatureId } from "@minori/contracts";
+import { decodeTextDraft, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type AiRunFeatureId, type TextDraftByFeature, type TextFieldFeatureId } from "@minori/contracts";
 
 import { textFieldMessage, type ComposeCheckError, type ComposeScreenField } from "../compose-check.js";
 import type { LockableComposeLeaveDialogCopy } from "../compose-leave.js";
@@ -123,7 +123,7 @@ export function textComposeRequest<InputField extends string>(
   return toRequest(shownTextValues<ComposeScreenField<InputField>>(inputs, values));
 }
 
-export function textInputIds<Name extends string>(featureId: TextFeatureId, inputs: TextComposeInputs<Name>): Readonly<Record<Name, string>> {
+export function textInputIds<Name extends string>(featureId: AiRunFeatureId, inputs: TextComposeInputs<Name>): Readonly<Record<Name, string>> {
   return textPerInput(inputs, (name) => `${featureId}-${name.replaceAll("_", "-")}`);
 }
 

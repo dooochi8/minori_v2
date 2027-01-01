@@ -1,6 +1,7 @@
 import type { TextDraftByFeature } from "@minori/contracts";
 import { useCallback, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
+import { ComposeInputCard } from "../compose-card";
 import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus, type ComposeCheckFocus } from "../compose-check-focus";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
@@ -12,7 +13,7 @@ import { GenerationProgress } from "../generation-progress.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextDraftBodyProps, type TextEditorState } from "../shared-form/persistent-editor";
-import { TextConfirmedCard, TextGenerateCard, TextInputCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
+import { TextConfirmedCard, TextGenerateCard, TextRunCard, TextUnknownRecoveryDialog } from "./compose-cards";
 import type { TextComposeFormProps } from "./compose-page";
 import { TEXT_UNKNOWN_DISCARD_FAILED, TEXT_UNKNOWN_KEEPS_WRITING } from "./copy";
 import { textRunAccessDenied, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "./hooks";
@@ -186,14 +187,14 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       <GardenGenerationBlock gardenState={gardenState} featureId={featureId} onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
-        <TextInputCard
+        <ComposeInputCard
           featureId={featureId}
           heading={copy.inputHeading}
           privacyNote={copy.inputNote}
           onContinue={check.phase === "input" ? () => advanceCheck({ type: "continue", draft: input }) : null}
         >
           {inputs({ input, inputField, disabled: busy, onEdit: editInput })}
-        </TextInputCard>
+        </ComposeInputCard>
 
         {check.phase === "privacy" ? (
           <ComposePrivacyCheck

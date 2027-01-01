@@ -157,6 +157,21 @@ test("作成画面の定義から項目名を読めないときは、機能マ�
   assert.throws(() => extractDefinitionUi("app/definition.ts", "export const app = {};"), /見出し・項目名・ボタン名を読めない/u);
 });
 
+test("ボタン名を copy.ts に持つ画像の定義だけは、ボタン名がなくても読む", () => {
+  const source = (type) => `export const app: ${type}<Field> = { inputs: { theme: { label: "テーマ" } }, copy: { inputHeading: "題材を入力" } };`;
+  const ui = extractDefinitionUi("app/definition.ts", source("ImageComposeDefinition"));
+  assert.deepEqual([ui.headings, ui.labels, ui.buttons], [["題材を入力"], ["テーマ"], []]);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", source("TextComposeDefinition")), /からボタン名を読めない/u);
+  assert.throws(() => extractDefinitionUi("app/definition.ts", source("ImageComposeDefinition").replace('"テーマ"', "THEME")), /から項目名を読めない/u);
+});
+
+test("機能マップは、共通のフォームと定義で作ったぬりえ・イラストの見出しと項目名を載せる", () => {
+  for (const [id, heading, labels] of [["nurie", "ぬりえの題材を入力", ["テーマ", "対象年齢"]], ["illust", "イラストの題材を入力", ["画風", "内容"]]]) {
+    const { ui } = map.screens.find((screen) => screen.id === id);
+    assert.deepEqual([ui.headings.includes(heading), ui.labels], [true, labels], id);
+  }
+});
+
 test("機能マップは、定義だけで作った製作レシピの画面の見出し・項目名・ボタン名を載せる", () => {
   const { ui } = map.screens.find((screen) => screen.id === "seisaku");
   assert.deepEqual([ui.headings.includes("製作の材料を入力"), ui.labels.includes("素材"), ui.buttons.includes("製作レシピを生成")], [true, true, true]);

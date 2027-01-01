@@ -27,6 +27,7 @@ import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
 import { gardenFeatureStop, selectedGarden, type GardenRecheck, type GardenState } from "../garden-model";
 import { PRIVACY_CHECK_DOES_NOT_GENERATE } from "../privacy-hints";
+import { ComposeCardHeading, ComposeConfirmedCard, ComposeInputCard, ComposeSubmitCard } from "../compose-card";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
@@ -36,7 +37,6 @@ import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { CopyLabel } from "../copy-label.js";
-import { JellyLabel } from "../jelly-label.js";
 import { GenerationProgress } from "../generation-progress.js";
 import { mailWire, reduceMailCheck, type MailCheckState } from "./phases";
 import { ComposeCopyStatus } from "../compose-copy-status";
@@ -440,14 +440,12 @@ export function MailComposeForm({
 
   const form = (
     <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
-      <section className="compose-card" aria-labelledby="mail-input-title">
-        <div className="compose-card__heading">
-          <div>
-            <h2 id="mail-input-title">返信の材料を入力</h2>
-          </div>
-          <span className="compose-badge">下書き</span>
-        </div>
-
+      <ComposeInputCard
+        featureId="mail"
+        heading="返信の材料を入力"
+        privacyNote="生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。"
+        onContinue={check.phase === "input" ? () => setCheck((current) => reduceMailCheck(current, { type: "continue", draft: { originalEmail, replyPoints, tone, language } })) : null}
+      >
         <ComposeField {...inputField("original_email")} label="受信したメール" requirement="必須" hint="相手から届いたメール本文を貼り付けます。">
           {(control) => (
             <textarea
@@ -490,25 +488,7 @@ export function MailComposeForm({
             )}
           </ComposeField>
         </div>
-
-        <p className="compose-privacy" id="mail-privacy-note">
-          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
-        </p>
-        {check.phase === "input" ? (
-          <div className="compose-check-actions">
-            <button
-              className="compose-secondary form-primary-button"
-              type="button"
-              onClick={() => setCheck((current) => reduceMailCheck(current, {
-                type: "continue",
-                draft: { originalEmail, replyPoints, tone, language },
-              }))}
-            >
-              確認へ進む
-            </button>
-          </div>
-        ) : null}
-      </section>
+      </ComposeInputCard>
 
       {check.phase === "privacy" ? (
         <ComposePrivacyCheck
@@ -522,30 +502,23 @@ export function MailComposeForm({
       ) : null}
 
       {check.phase === "confirmed" ? (
-        <section className="compose-card" role="status" aria-labelledby="mail-unpublished-title">
-          <div className="compose-card__heading">
-            <div>
-              <h2 ref={confirmedTitleRef} tabIndex={-1} id="mail-unpublished-title">{generation.availability === "available" ? "入力内容を確認しました" : textUnavailableCopy(generation.availability).heading}</h2>
-            </div>
-          </div>
-          <p className="compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
-          <div className="compose-check-actions">
-            <button className="compose-copy" type="button" onClick={backToInput}>
-              入力に戻る
-            </button>
-          </div>
-        </section>
+        <ComposeConfirmedCard
+          titleId="mail-unpublished-title"
+          heading={generation.availability === "available" ? "入力内容を確認しました" : textUnavailableCopy(generation.availability).heading}
+          headingRef={confirmedTitleRef}
+          message={generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}
+          onBack={backToInput}
+        />
       ) : null}
 
-      <section className="compose-submit-card" aria-labelledby="mail-generate-title">
-        <div>
-          <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note" className="compose-submit-card__note">{generation.availability === "available" ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `${textUnavailableCopy(generation.availability).note}${manualHint}`}</p>
-        </div>
-        <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
-          <JellyLabel icon="write">{generation.availability !== "available" ? mailUnavailableButton(generation.availability) : generation.runId ? "返信文面を再生成" : "返信文面を生成"}</JellyLabel>
-        </button>
-      </section>
+      <ComposeSubmitCard
+        featureId="mail"
+        heading="返信文面の生成"
+        note={generation.availability === "available" ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `${textUnavailableCopy(generation.availability).note}${manualHint}`}
+        icon="write"
+        buttonLabel={generation.availability !== "available" ? mailUnavailableButton(generation.availability) : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
+        canGenerate={canGenerate}
+      />
 
       <div className="compose-layout__result" data-busy={generation.busy || undefined}>
         {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
@@ -598,12 +571,7 @@ export function MailComposeForm({
         </div>
       ) : null}
       {manualEditor.visible ? <fieldset id="mail-manual-edit" className="compose-card" aria-labelledby="mail-edit-title" disabled={generation.busy}>
-        <div className="compose-card__heading">
-          <div>
-            <h2 id="mail-edit-title">件名と本文を編集</h2>
-          </div>
-          <span className="compose-badge">手動</span>
-        </div>
+        <ComposeCardHeading id="mail-edit-title" heading="件名と本文を編集" badge="手動" />
 
         <div className="compose-edit-field">
           <div className="compose-field__label">

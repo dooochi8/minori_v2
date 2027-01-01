@@ -6,9 +6,9 @@ import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuI
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { textUnavailableCopy } from "../text-generation/copy";
 import { CopyLabel } from "../copy-label.js";
-import { JellyLabel } from "../jelly-label.js";
 import { GardenGenerationBlock } from "../generation-block/garden-block";
 import { GardenSelector } from "../garden-selector";
+import { ComposeCardHeading, ComposeConfirmedCard, ComposeInputCard, ComposeSubmitCard } from "../compose-card";
 import { ComposePrivacyCheck } from "../compose-privacy-check";
 import { composeInputEditor, type ComposeScreenField } from "../compose-check";
 import { useComposeCheckFocus } from "../compose-check-focus";
@@ -183,14 +183,12 @@ export function YourokuComposeForm({
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       <GardenGenerationBlock gardenState={gardenState} featureId="youroku" onRecheck={onRecheckGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => event.preventDefault()} noValidate>
-        <section className="compose-card" aria-labelledby="youroku-input-title">
-          <div className="compose-card__heading">
-            <div>
-              <h2 id="youroku-input-title">指導要録の材料を入力</h2>
-            </div>
-            <span className="compose-badge">下書き</span>
-          </div>
-
+        <ComposeInputCard
+          featureId="youroku"
+          heading="指導要録の材料を入力"
+          privacyNote="生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。ログインが切れたときは安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。"
+          onContinue={check.phase === "input" ? () => setCheck((current) => reduceYourokuCheck(current, { type: "continue", draft: { grade, episode, priorRecord } })) : null}
+        >
           <ComposeField {...inputField("grade")} label="学年" requirement="必須" hint="年少以前、年少、年中、年長から選びます。">
             {(control) => (
               <select
@@ -234,25 +232,7 @@ export function YourokuComposeForm({
               />
             )}
           </ComposeField>
-
-          <p className="compose-privacy" id="youroku-privacy-note">
-            生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。ログインが切れたときは安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
-          </p>
-          {check.phase === "input" ? (
-            <div className="compose-check-actions">
-              <button
-                className="compose-secondary form-primary-button"
-                type="button"
-                onClick={() => setCheck((current) => reduceYourokuCheck(current, {
-                  type: "continue",
-                  draft: { grade, episode, priorRecord },
-                }))}
-              >
-                確認へ進む
-              </button>
-            </div>
-          ) : null}
-        </section>
+        </ComposeInputCard>
 
         {check.phase === "privacy" ? (
           <ComposePrivacyCheck
@@ -266,19 +246,13 @@ export function YourokuComposeForm({
         ) : null}
 
         {unavailableCopy !== null ? (
-          <section className="compose-card" role="status" aria-labelledby="youroku-unpublished-title">
-            <div className="compose-card__heading">
-              <div>
-                <h2 ref={confirmedTitleRef} tabIndex={-1} id="youroku-unpublished-title">{unavailableCopy.heading}</h2>
-              </div>
-            </div>
-            <p className="compose-privacy">{unavailableCopy.lead}入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
-            <div className="compose-check-actions">
-              <button className="compose-copy" type="button" onClick={backToInput}>
-                入力に戻る
-              </button>
-            </div>
-          </section>
+          <ComposeConfirmedCard
+            titleId="youroku-unpublished-title"
+            heading={unavailableCopy.heading}
+            headingRef={confirmedTitleRef}
+            message={`${unavailableCopy.lead}入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。`}
+            onBack={backToInput}
+          />
         ) : null}
 
         <div className="compose-layout__result" data-busy={generation.busy || undefined}>
@@ -324,12 +298,7 @@ export function YourokuComposeForm({
         </div>
 
         {persistent.target ? null : <section className="compose-card" aria-labelledby="youroku-edit-title">
-          <div className="compose-card__heading">
-            <div>
-              <h2 id="youroku-edit-title">文案と校正を編集</h2>
-            </div>
-            <span className="compose-badge">未確認</span>
-          </div>
+          <ComposeCardHeading id="youroku-edit-title" heading="文案と校正を編集" badge="未確認" />
 
           {YOUROKU_OUTPUT_FIELDS.map((field) => (
             <div className="compose-edit-field" key={field}>
@@ -356,17 +325,19 @@ export function YourokuComposeForm({
           <ComposeCopyStatus state={draftCopy.state} message={(state) => textCopyMessage(state, TEXT_FIELD_LABELS.youroku[state.field])} />
         </section>}
 
-        <section className="compose-submit-card" aria-labelledby="youroku-generate-title">
-          <div>
-            <h2 ref={unpublishedShown ? undefined : confirmedTitleRef} tabIndex={-1} id="youroku-generate-title">指導要録の生成</h2>
-            <p id="youroku-generation-note" className="compose-submit-card__note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
-            <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
-            {check.phase !== "input" ? <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>入力に戻る</button> : null}
-          </div>
-          <button className="compose-generate form-primary-button" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
-            <JellyLabel icon="write">{generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}</JellyLabel>
-          </button>
-        </section>
+        <ComposeSubmitCard
+          featureId="youroku"
+          heading="指導要録の生成"
+          headingRef={unpublishedShown ? null : confirmedTitleRef}
+          note="文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。"
+          icon="write"
+          buttonLabel={generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}
+          canGenerate={check.phase === "confirmed" && canGenerate}
+          onGenerate={() => void generate()}
+        >
+          <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
+          {check.phase !== "input" ? <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>入力に戻る</button> : null}
+        </ComposeSubmitCard>
       </form>
       <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>

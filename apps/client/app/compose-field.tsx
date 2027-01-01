@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 export interface ComposeFieldBinding {
   readonly id: string;
   readonly error: { readonly message: string; readonly rejected: boolean } | null;
+  readonly noteId?: string;
 }
 
 export interface ComposeControlProps {
@@ -23,7 +24,6 @@ export function ComposeField({ id, error, label, requirement, hint, noteId, clas
   readonly label: string;
   readonly requirement?: "必須" | "任意";
   readonly hint?: string | undefined;
-  readonly noteId?: string;
   readonly className?: string;
   readonly children: (control: ComposeControlProps) => ReactNode;
 }) {

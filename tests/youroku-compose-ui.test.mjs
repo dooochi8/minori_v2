@@ -34,14 +34,13 @@ test("指導要録の入力は3項目を受け、公開状態と確認を経て�
   ]) {
     assert.equal(components.includes(value), true, value);
   }
-  assert.match(components, /disabled=\{check\.phase !== "confirmed" \|\| !canGenerate\}/u);
+  assert.match(components, /canGenerate=\{check\.phase === "confirmed" && canGenerate\}/u);
   assert.match(components, /useTextGeneration/u);
   assert.match(components, /generation\.submit\(input, options\)/u);
   assert.match(components, /generation\.regenerate\(input, options\)/u);
-  assert.match(components, /確認へ進む/u);
   assert.match(components, /<ComposePrivacyCheck\s+screen="youroku"/u);
   assert.match(components, /\{unavailableCopy\.heading\}/u);
-  assert.match(components, /\{unavailableCopy\.lead\}/u);
+  assert.match(components, /\$\{unavailableCopy\.lead\}/u);
   assert.equal(textUnavailableCopy("unpublished").heading, "この機能はまだ公開されていません");
   assert.equal(textUnavailableCopy("unpublished").lead, "現在は生成を開始できません。");
   assert.match(components, /人の確認前は下書きです/u);
@@ -68,7 +67,7 @@ test("文案と校正の明示コピーは実状態を表示し、型付き原�
   assert.match(components, /copyFields=\{YOUROKU_OUTPUT_FIELDS\}/u);
   assert.match(model, /decodeTextDraft\("youroku"/u);
   const editAt = components.indexOf("id={`youroku-${field}`}");
-  assert.equal(editAt > components.indexOf("確認へ進む"), true);
+  assert.equal(editAt > components.indexOf("</ComposeInputCard>"), true);
   const editField = components.slice(editAt, components.indexOf("/>", editAt));
   assert.match(editField, /updateDraft/u);
   assert.doesNotMatch(editField, /reduceYourokuCheck/u);
