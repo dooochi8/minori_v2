@@ -56,21 +56,35 @@ test("園で使えない理由は、運営の一時停止、未公開、キー�
   assert.equal(imageAvailability(ready("nurie"), false, "nurie", "ai_key_unavailable"), "ai_key_unavailable");
   assert.equal(imageAvailability(ready(), false, "nurie", "ai_key_unavailable"), "unavailable");
   assert.equal(imageAvailability({ kind: "failed" }, false, "nurie", "ai_key_unavailable"), "error");
-  const guide = imageGenerationGuide("nurie", imageGenerationSituation({ busy: false, runCheck: false, availability: "ai_key_unavailable", canRegenerate: true }));
+  const guide = imageGenerationGuide("nurie", imageGenerationSituation({ state: { kind: "idle" }, runId: null, availability: "ai_key_unavailable" }));
   assert.equal(guide.button, "ぬりえを生成（AIの設定が必要）");
   assert.equal(imageAvailabilityNotice("nurie", "ai_key_unavailable"), null, "園の選択欄の下の案内だけで伝え、同じ内容を2つ並べない");
 });
 
+const observed = (overrides) => ({ kind: "ready", run: parse({ ...wire, ...overrides }), observing: false });
+const refused = { kind: "failed", cause: "other", message: "断られました。" };
+const situationOf = (state, runId, availability = "available") => imageGenerationSituation({ state, runId, availability });
+
 test("生成の案内は、送信中・実行の確認待ち・利用状態の順に状況を1つに決める", () => {
-  const situation = (overrides) => imageGenerationSituation({ busy: false, runCheck: false, availability: "available", canRegenerate: false, ...overrides });
-  assert.equal(situation({ busy: true, runCheck: true, availability: "error" }), "busy");
-  assert.equal(situation({ runCheck: true, availability: "unavailable" }), "run_check");
-  assert.equal(situation({ availability: "loading", canRegenerate: true }), "checking");
-  assert.equal(situation({ availability: "retrying" }), "checking");
-  assert.equal(situation({ availability: "unavailable", canRegenerate: true }), "unavailable");
-  assert.equal(situation({ availability: "error" }), "error");
-  assert.equal(situation({ canRegenerate: true }), "regenerate");
-  assert.equal(situation({}), "submit");
+  const idle = { kind: "idle" };
+  for (const state of [{ kind: "submitting" }, { kind: "loading", runId: "run-1", justAccepted: false }]) assert.equal(situationOf(state, "run-1", "error"), "busy");
+  assert.equal(situationOf({ kind: "unknown", runId: "run-1" }, "run-1", "unavailable"), "run_check");
+  assert.equal(situationOf({ kind: "unknown", runId: null }, null, "unavailable"), "acceptance_check");
+  assert.equal(situationOf(observed({}), "run-1", "loading"), "checking");
+  assert.equal(situationOf(idle, null, "retrying"), "checking");
+  assert.equal(situationOf(observed({}), "run-1", "unavailable"), "unavailable");
+  assert.equal(situationOf(idle, null, "error"), "error");
+  assert.equal(situationOf(observed({}), "run-1"), "regenerate");
+  assert.equal(situationOf(idle, null), "submit");
+});
+
+test("次の操作がない実行だけ確認を求め、実行が分からない受付は履歴での確認と分ける", () => {
+  assert.equal(situationOf({ kind: "unknown", runId: null }, null), "acceptance_check");
+  assert.equal(situationOf({ kind: "unknown", runId: null }, "run-1"), "acceptance_check", "再生成の受付が分からないときも、元の実行は読み直せない");
+  assert.equal(situationOf({ kind: "unknown", runId: "run-1" }, "run-1"), "run_check");
+  assert.equal(situationOf(refused, "run-1"), "run_check");
+  assert.equal(situationOf(observed({ status: "failed", result: null, artifact_ids: [], outcome: null }), "run-1"), "run_check");
+  assert.equal(situationOf(refused, null), "submit");
 });
 
 test("生成ボタンの説明とラベルは、公開前・取得失敗・確認中・再生成でそれぞれの理由を伝える", () => {
@@ -95,7 +109,7 @@ test("利用状態の通知は、公開中と最初の確認中には出さな�
   assert.equal(imageAvailabilityNotice("illust", "loading"), null);
   assert.equal(imageAvailabilityNotice("illust", "unavailable").title, "イラストはまだ生成できません。");
   assert.equal(imageAvailabilityNotice("nurie", "suspended").title, "この園では、このAI Appを一時的に止めています。");
-  assert.equal(imageGenerationGuide("illust", imageGenerationSituation({ busy: false, runCheck: false, availability: "suspended", canRegenerate: false })).button, "イラストを生成（一時停止中）");
+  assert.equal(imageGenerationGuide("illust", imageGenerationSituation({ state: { kind: "idle" }, runId: null, availability: "suspended" })).button, "イラストを生成（一時停止中）");
 });
 
 test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {

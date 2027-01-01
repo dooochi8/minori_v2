@@ -9,7 +9,7 @@ import { useLatest } from "../platform/use-latest.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { apiFetch } from "../platform/api-fetch.js";
 import { usePageParams } from "../platform/use-page-params.js";
-import { imageAvailability, imageDetailFailure, imageGenerationAction, imageGenerationSignal, imageRunGenerating, imageRunSubmittedHere, isTerminalImageRun, submitImageRun,
+import { imageAvailability, imageDetailFailure, imageGenerationAction, imageGenerationSignal, imageRunBusy, imageRunGenerating, imageRunSubmittedHere, isTerminalImageRun, submitImageRun,
   type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState, type ImageSubmission, type RefusedGardenStop } from "./model";
 
 interface AcceptedImageRun {
@@ -103,7 +103,7 @@ export function useImageGeneration(options: {
   const action = imageGenerationAction(state, runId);
   const stateRef = useLatest(state);
   const generating = imageRunGenerating(state);
-  const busy = generating || state.kind === "loading";
+  const busy = imageRunBusy(state);
   const runSucceededHere = useGenerationDone(imageGenerationSignal(state), acceptedHere(accepted, scope, runId, matchesRunGarden));
 
   async function send(input: ImageGenerationInput, regenerate: boolean) {

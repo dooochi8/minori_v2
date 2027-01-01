@@ -5,7 +5,6 @@ import test from "node:test";
 const { button, byId, open } = await import("./helpers/text-compose-screen.mjs");
 const { findAll } = await import("./helpers/min-dom.mjs");
 const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nurie.js");
-const { nurieCompose } = await import("../apps/client/dist/types/app/nurie-compose/definition.js");
 
 const [routes, home, nurieRoute, form, manifest] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
@@ -52,10 +51,4 @@ test("確認後の園切替だけ旧Run IDを除き、Formのscopeを更新す�
   assert.match(nurieRoute, /next\.delete\("runId"\)/u);
   assert.match(nurieRoute, /onSelectGarden=\{chooseGarden\}/u);
   assert.match(nurieRoute, /key=\{scopeKey\}/u);
-});
-
-
-test("再生成の受付が失敗したときだけ、ぬりえは状態の再確認を先に求める", () => {
-  const needs = (kind, runId) => nurieCompose.needsRunCheck({ state: { kind }, runId, action: null });
-  assert.deepEqual([needs("failed", "run-1"), needs("failed", null), needs("idle", null), needs("ready", "run-1")], [true, false, false, false]);
 });

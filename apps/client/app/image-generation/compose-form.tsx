@@ -47,10 +47,9 @@ export function ImageComposeForm<Field extends string>({
   const canRegenerate = generation.action === "regenerate";
   const canGenerate = available && check.phase === "confirmed" && !generation.busy && generation.action !== null;
   const guide = imageGenerationGuide(featureId, imageGenerationSituation({
-    busy: generation.busy,
-    runCheck: definition.needsRunCheck(generation),
+    state: generation.state,
+    runId: generation.runId,
     availability: generation.availability,
-    canRegenerate,
   }));
 
   function generate() {
@@ -97,10 +96,9 @@ export function ImageComposeForm<Field extends string>({
               titleId={`${featureId}-confirmed-title`}
               heading={imageComposeCopy.confirmedHeading}
               headingRef={entry.confirmedTitleRef}
-              headingWidth={definition.confirmedHeadingWidth}
               message={available ? copy.confirmedMessage : imageComposeCopy.confirmedUnavailable}
               disabled={generation.busy}
-              onBack={definition.confirmedCanGoBack ? entry.backToInput : null}
+              onBack={entry.backToInput}
             />
           ) : null}
 
