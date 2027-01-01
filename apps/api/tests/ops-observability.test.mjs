@@ -12,10 +12,10 @@ import { captureLogs } from "./helpers/captured-logs.mjs";
 import { failingQueries, unreachableBucket, unreachableDatabase, withOverrides } from "./helpers/failing-bindings.mjs";
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { RETENTION_TASKS } from "./helpers/scheduled-tasks.mjs";
 
 const origin = "http://minori.test";
 const HOURLY = "0 * * * *";
-const RETENTION_TASKS = ["retention.scheduled", "retention.expired_bodies", "retention.waiting_runs", "retention.history_titles", "retention.feedback_snapshots", "retention.support_grant_reasons", "account_deletion.purge", "retention.usage_audit_logs", "retention.client_error_counts", "retention.client_error_report_limits", "retention.ai_key_attempts", "ai_keys.reencrypt"];
 const SYNTHETIC_MAIL_CONFIG = JSON.stringify({ mail: featureConfig() });
 
 function executionContext() {

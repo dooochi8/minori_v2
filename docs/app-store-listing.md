@@ -52,8 +52,8 @@ Apple の「collect」は、端末の外へ送ったデータを、要求の処�
 | ポリシーの箇所 | 書いてあること | コードの実際 |
 |---|---|---|
 | 4. 外部の事業者に送る情報 | 文章の作成は Anthropic（Claude API）、画像の作成は Google（Gemini API） | 2026-12-28 時点の Provider は `apps/api/src/domain/ai/worker-providers.ts` の `WORKER_PROVIDERS` にある `synthetic`・`gemini`（画像だけ）・`claude`（文章だけ）で、どれも開発環境だけ。本番で動く Provider は1つもない。本番の Provider は HIRANO-610 で決まるので、そのときに表を合わせる |
-| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は HIRANO-817 より前の Session に値が残っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、API キーの操作の回数制限のための利用者・園ごとのハッシュと回数（`ai_key_attempt_limits`）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）が書かれていない |
-| 7. 保存する期間 | 入力と生成物、版、共有、端末、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
+| 2. 取り扱う情報 | 入力と生成物、同意、利用の記録、端末の情報 | 「画像を準備する」で上げる画像（30日保存）、評価（良い・悪い）と同意して提供した本文、Session の User-Agent と IP アドレス（IP は HIRANO-817 より前の Session に値が残っている場合）、登録の回数制限のためのメールアドレスと送信元 IP のハッシュ（15分の枠を3つ分）、API キーの操作の回数制限のための利用者・園ごとのハッシュと回数（`ai_key_attempt_limits`）、ホームのお気に入り（`user_preferences`）、履歴に付けた題名（`ai_run_history_preferences.title`）、サポートに見せる許可の相談の内容と記録（`support_access_grants`。7. の表にはある）が書かれていない |
+| 7. 保存する期間 | 入力と生成物、版、共有、端末、サポートに見せる許可（相談の内容は許可が終わって90日）、利用の記録 | 上げた画像の30日と、提供した本文の90日（`packages/contracts/src/feedback.ts` の `FEEDBACK_SNAPSHOT_RETENTION_DAYS`）が表にない |
 | 4. 外部の事業者に送る情報（契約者） | AI 事業者と契約するのは園で、運営者は園のキーで送る。Google へは、契約者が見る利用の記録に、入力と生成物を保存しない指定を付ける（HIRANO-815） | キーは園ごとに持ち、別の園や運営者のキーへ切り替えない（`apps/api/src/domain/ai-keys/run-key.ts`）。Gemini には `store: false` を付ける（`apps/api/src/domain/ai/gemini-generate-content.ts`）。Claude への要求には同じ指定がない。事業者の画面で実際に見えないことは、HIRANO-610 で実 API を使うときに確かめる |
 | 2. 取り扱う情報（同意の記録） | 文書の本文や IP アドレスは記録しない | 同意の記録（`consent_records`）には確かに IP がない。Session にも新しい IP は入らない（HIRANO-817）が、登録の回数制限は送信元 IP のハッシュを持つので、2. の書き方は「同意の記録には」に限っていることが読み手に分かるようにする |
 

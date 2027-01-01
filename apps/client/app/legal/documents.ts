@@ -29,7 +29,7 @@ const OPERATOR = "平野紀仁";
 const OWNER = ROLE_LABELS.owner;
 const ADMIN = ROLE_LABELS.admin;
 const DEFAULT_STOP_LABEL = `${DEFAULT_COST_LINES.stop_jpy.toLocaleString("ja-JP")}円`;
-const SUPPORT_VIEW_PERMISSIONS = `本人の入力と生成物は本人の許可、園で共有したものと園の設定は、${OWNER}または${ADMIN}の許可によります。`;
+const SUPPORT_VIEW_CONSENT_RULE = `本人の入力と生成物は本人の許可、園で共有したものと園の設定は、${OWNER}または${ADMIN}の許可によります。`;
 const EFFECTIVE_DATE = "【外部ベータの開始日に記入】";
 
 type InlineSource = string | LegalInline;
@@ -294,7 +294,7 @@ const PRIVACY: LegalDocumentBody = {
         `共有していない入力と生成物は、本人だけが見られます。園の${OWNER}・${ADMIN}や運営者には見せません。`,
         `共有したものは、共有するときに選んだ範囲（${SHARE_VISIBILITY_LABELS.organization}、または${SHARE_VISIBILITY_LABELS.administrators}のみ）の人が見られます。`,
         `園の AI の API キーを登録した人の名前・日時・状態と、園の月の利用額は、${OWNER}・${ADMIN}が見られます。${ROLE_LABELS.member}には、機能が使えるかどうかと、使えない理由（キーの設定、止める額）を見せます。金額と、登録した人は見せません。登録したキーそのものは、${OWNER}にも見せません。`,
-        `運営者が不具合対応のために本文を見る必要がある場合は、許可を得てから、期限を決めて見ます。${SUPPORT_VIEW_PERMISSIONS}`,
+        `運営者が不具合対応のために本文を見る必要がある場合は、許可を得てから、期限を決めて見ます。${SUPPORT_VIEW_CONSENT_RULE}`,
       ),
     ),
     section(
@@ -306,7 +306,7 @@ const PRIVACY: LegalDocumentBody = {
         ["園の AI の API キー", "差し替えるか削除するまで。暗号化したものは、その後もデータベースの履歴に最長7日残ります。園の削除を依頼したときは、その時点で削除【要確認：園の削除はまだ実装されていない】"],
         ["端末に残る未送信の入力", "最長7日"],
         ["サポートに見せる許可を出すときに書いた「相談の内容」", `許可が終わって（期限が来るか、取り消して）${SUPPORT_GRANT_REASON_RETENTION_DAYS}日後に削除`],
-        ["サポートに見せる許可の記録（だれが、いつ、何を見せたか。相談の内容を除く）", "退会か園の削除まで"],
+        ["サポートに見せる許可の記録（だれが、いつ、何を見せたか。相談の内容を除く）", "退会か園の削除まで。操作の記録に残る分は、次の行の730日"],
         ["利用と操作の記録（本文なし）", "730日"],
       ]),
       bulletList(
@@ -320,7 +320,7 @@ const PRIVACY: LegalDocumentBody = {
       paragraph("運営者は、個人情報の漏えいなどを防ぐため、通信の暗号化、園ごとのアクセス制御、権限の確認、操作の記録などの措置をとります。具体的には次のとおりです。"),
       bulletList(
         "取り扱いの決まり：個人情報の取得、利用、保存、削除の方法を決めています。",
-        `人の面：運営者は個人です。本文を見るのは、許可を得た不具合対応に限り、期限を決めて見ます。${SUPPORT_VIEW_PERMISSIONS}`,
+        `人の面：運営者は個人です。本文を見るのは、許可を得た不具合対応に限り、期限を決めて見ます。${SUPPORT_VIEW_CONSENT_RULE}`,
         "物の面：サーバーは外部の事業者の設備を使い、運営者の端末にはパスワードと画面ロックをかけています。",
         "技術の面：通信の暗号化、園ごとのアクセス制御、管理用の画面の2段階認証、操作の記録を行っています。",
         "園の AI の API キー：暗号化して保管し、暗号化の鍵はデータベースとは別の場所に置きます。登録した後は、画面にも表示しません。鍵を管理する運営者は、仕組みの上ではキーを読める立場にありますが、AI の機能の提供とキーの確認のほかには使いません。",

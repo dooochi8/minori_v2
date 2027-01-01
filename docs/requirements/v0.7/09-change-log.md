@@ -125,6 +125,8 @@ CR-027 の続き（2026-12-28、HIRANO-831）：理由は、App Review Guideline
 
 CR-028：理由は、HIRANO-637 で期限つきのサポート閲覧許可（REQ-PRIV-01、T-CONSENT-01）を実装するにあたり、04の createSupportGrant の resource_type にある conversation の実体（会話の保存と API）がまだ無く、本人が見せたいのはAI結果だったこと。判断（2026-12-28、本人）は、conversation を ai_run に置き換える。対応は、04の enum と説明の置き換えと、06の表の注記。許可できる人の決まり（個人のものは本人だけ、共有と園の設定は owner／admin）は変えない。会話の API を作るときに、会話を対象へ足すかを改めて決める。migration 0043 で support_access_grants・support_access_grant_resources を足し、operator_audit_logs に許可の ID を足した。上限（1回20件、有効な許可は1人20件、最長7日、相談の内容500文字）と画面・監査の決まりは [運営画面](../../ops-console.md) に置く。影響は04、06、運営画面、AI結果・共有・設定の画面。費用は増えない。v0.6は変更しない。
 
+CR-028 の続き（2027-01-01、HIRANO-942）：理由は、相談の内容の保存期間が決まっていなかったこと。判断（2027-01-01、本人）は、許可が終わって90日後に消し、許可の記録は残す。「終わって」は期限と取り消しの早いほうと読む（実装者の解釈）。対応は、03の reason と06の保存期間の表への追記、migration 0044 で reason をNULL可にしたこと、毎時の定時処理での消去、プライバシーポリシーの第6項・第7項・第8項。04の契約は変えない。費用は増えない。v0.6は変更しない。
+
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 
 2026-10-16：unlimited（chat、画面名 minori AI、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477）。core6の表の行、T-FEAT-05、D-9-2、04の会話APIは残す。REQ-APP-02の直近の検証順から外す。G2、ベータ合格、T-APP-02の直近は mail、seisaku、nurie、illust、youroku の5機能。以前の文言「6機能」「外部ベータは6機能」は履歴。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度。mail、seisaku、nurie、illust、yourokuの機能記述は変えない。v0.6とアプリケーションコードは変えない。Issueの状態は変えない。SHA256SUMS.txt と requirements-index.json の T-APP-02 を同じ内容へ合わせる。

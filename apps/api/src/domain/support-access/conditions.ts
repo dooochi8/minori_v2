@@ -1,4 +1,4 @@
-import { isOneOf, SUPPORT_RESOURCE_TYPES, type SupportResourceType } from "@minori/contracts";
+import { isOneOf, SUPPORT_GRANT_MAX_MS, SUPPORT_RESOURCE_TYPES, type SupportResourceType } from "@minori/contracts";
 
 import { liveRunResult, liveConversationRow } from "../retention/visibility.js";
 import { identifier, joinSql, sql, sqlText, staticSql, type SqlFragment } from "../retention/sql.js";
@@ -77,6 +77,12 @@ export const SUPPORT_GRANT_IS_NOT_REVOKED = staticSql(`EXISTS (SELECT 1 FROM con
 
 export function supportGrantIsOpen(nowEpochMs: number): SqlFragment {
   return sql`(support_grant.granted_at_ms <= ${nowEpochMs} AND support_grant.expires_at_ms > ${nowEpochMs} AND ${SUPPORT_GRANT_IS_NOT_REVOKED})`;
+}
+
+export function supportGrantEndedBy(epochMs: number): SqlFragment {
+  return sql`(support_grant.expires_at_ms <= ${epochMs + SUPPORT_GRANT_MAX_MS} AND (support_grant.expires_at_ms <= ${epochMs}
+    OR EXISTS (SELECT 1 FROM consent_records AS support_consent
+      WHERE support_consent.id = support_grant.consent_id AND support_consent.withdrawn_at_ms <= ${epochMs})))`;
 }
 
 export function supportGrantIsInEffect(nowEpochMs: number): SqlFragment {

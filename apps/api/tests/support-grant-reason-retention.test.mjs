@@ -3,6 +3,8 @@ import test from "node:test";
 
 import fc from "fast-check";
 
+import { SUPPORT_RESOURCE_TYPES } from "@minori/contracts";
+
 import { fuzzOptions } from "../../../tests/helpers/fuzz-runs.mjs";
 import { eraseEndedSupportGrantReasons } from "../dist/domain/support-access/reason-retention.js";
 import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
@@ -27,11 +29,11 @@ test("相談の内容は、期限と取り消しの早いほうから90日たっ
   const fixture = await createSupportAccessFixture(t);
   const logs = [];
   for (const level of ["info", "warn", "error"]) t.mock.method(console, level, (line) => logs.push(JSON.parse(line)));
-  const lastsThreeDays = { ...TARGETS.organization_settings, expires_at: iso(NOW + 3 * DAY_MS) };
-  const expired = await fixture.grant("owner-a", { ...TARGETS.organization_settings, expires_at: iso(NOW + DAY_MS) });
-  const revoked = await fixture.grant("owner-a", lastsThreeDays);
-  const withdrawnAfterExpiry = await fixture.grant("admin-a", { ...TARGETS.organization_settings, expires_at: iso(NOW + 2 * DAY_MS) });
-  const longest = await fixture.grant("owner-a", { ...TARGETS.organization_settings, expires_at: iso(NOW + 7 * DAY_MS) });
+  const lasting = (days, target) => ({ ...target, expires_at: iso(NOW + days * DAY_MS) });
+  const expired = await fixture.grant("member-a", lasting(1, TARGETS.ai_run));
+  const revoked = await fixture.grant("owner-a", lasting(3, TARGETS.shared_artifact));
+  const withdrawnAfterExpiry = await fixture.grant("admin-a", lasting(2, TARGETS.organization_settings));
+  const longest = await fixture.grant("owner-a", lasting(7, TARGETS.organization_settings));
   fixture.state.now = NOW + HOUR_MS;
   await fixture.revoke("owner-a", revoked.grant_id);
   fixture.state.now = NOW + 5 * DAY_MS;
@@ -39,26 +41,18 @@ test("相談の内容は、期限と取り消しの早いほうから90日たっ
   const before = await recordsOf(fixture);
   assert.equal(before.consents.find(({ id }) => id === withdrawnAfterExpiry.consent_id).withdrawn_at_ms, NOW + 5 * DAY_MS, "期限のあとに同意が撤回された");
 
-  const remainingAfterRunAt = async (epochMs) => {
+  const inOrder = [[expired, NOW + DAY_MS], [revoked, NOW + HOUR_MS], [withdrawnAfterExpiry, NOW + 2 * DAY_MS], [longest, NOW + 7 * DAY_MS]].sort(([, one], [, other]) => one - other);
+  for (const [index, [, endedAt]] of inOrder.entries()) {
+    assert.deepEqual(await eraseEndedSupportGrantReasons(fixture.database, endedAt + KEPT_FOR_MS - 1), { erased: 0 }, "90日の1ミリ秒前");
     logs.length = 0;
-    const outcomes = await runScheduledRetention({ DB: fixture.database }, epochMs);
+    const outcomes = await runScheduledRetention({ DB: fixture.database }, endedAt + KEPT_FOR_MS);
     assert.deepEqual(outcomes.filter(({ ok }) => !ok), []);
-    const { erased } = logs.find(({ event }) => event === "retention.support_grant_reasons");
-    const kept = await fixture.rows("SELECT id, reason FROM support_access_grants WHERE reason IS NOT NULL");
-    assert.ok(kept.every(({ reason }) => reason === REASON));
+    assert.equal(logs.find(({ event }) => event === "retention.support_grant_reasons").erased, 1, "ちょうど90日");
+    assert.deepEqual(
+      await fixture.rows("SELECT id, reason FROM support_access_grants WHERE reason IS NOT NULL ORDER BY id"),
+      inOrder.slice(index + 1).map(([{ grant_id: id }]) => ({ id, reason: REASON })).sort((one, other) => (one.id < other.id ? -1 : 1)),
+    );
     assert.deepEqual(await recordsOf(fixture), before, "相談の内容のほかは変えない");
-    return { erased, kept: kept.map(({ id }) => id).sort() };
-  };
-  const ids = (...grants) => grants.map(({ grant_id: id }) => id).sort();
-  for (const [endedAt, left, kept] of [
-    [NOW + HOUR_MS, ids(expired, revoked, withdrawnAfterExpiry, longest), ids(expired, withdrawnAfterExpiry, longest)],
-    [NOW + DAY_MS, ids(expired, withdrawnAfterExpiry, longest), ids(withdrawnAfterExpiry, longest)],
-    [NOW + 2 * DAY_MS, ids(withdrawnAfterExpiry, longest), ids(longest)],
-    [NOW + 7 * DAY_MS, ids(longest), []],
-  ]) {
-    assert.deepEqual(await remainingAfterRunAt(endedAt + KEPT_FOR_MS - 1), { erased: 0, kept: left }, "90日の1ミリ秒前");
-    assert.deepEqual(await remainingAfterRunAt(endedAt + KEPT_FOR_MS), { erased: 1, kept }, "ちょうど90日");
-    assert.deepEqual(await remainingAfterRunAt(endedAt + KEPT_FOR_MS + 1), { erased: 0, kept }, "90日の1ミリ秒後");
   }
 });
 
@@ -89,18 +83,19 @@ async function insertGrants(fixture, grants) {
     fixture.database.prepare(`INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms)
       SELECT value ->> 'id', 'owner-a', 'support_view', value ->> 'id', 'v1', value ->> 'grantedAt', value ->> 'withdrawnAt' FROM json_each(?)`).bind(rows),
     fixture.database.prepare(`INSERT INTO support_access_grants (id, organization_id, grantor_user_id, grantor_member_id, operator_user_id, consent_id, resource_type, reason, idempotency_key, granted_at_ms, expires_at_ms)
-      SELECT value ->> 'id', 'garden-a', 'owner-a', 'garden-a-owner-a', 'operator-a', value ->> 'id', 'organization_settings', value ->> 'reason',
+      SELECT value ->> 'id', 'garden-a', 'owner-a', 'garden-a-owner-a', 'operator-a', value ->> 'id', value ->> 'resourceType', value ->> 'reason',
         'idempotency-key-' || (value ->> 'id'), value ->> 'grantedAt', value ->> 'expiresAt' FROM json_each(?)`).bind(rows),
   ]);
 }
 
-const edgeMs = fc.constantFrom(-DAY_MS, -1, 0, 1, DAY_MS);
 const grantHistory = fc.record({
+  resourceType: fc.constantFrom(...SUPPORT_RESOURCE_TYPES),
   lengthMs: fc.constantFrom(1, HOUR_MS, DAY_MS, 7 * DAY_MS),
   withdrawnAfterMs: fc.option(fc.constantFrom(0, 1, HOUR_MS, DAY_MS, 7 * DAY_MS, 60 * DAY_MS)),
   edge: fc.constantFrom("granted", "expired", "withdrawn"),
-  offsetMs: edgeMs,
+  offsetMs: fc.constantFrom(-DAY_MS, -1, 0, 1, DAY_MS),
 });
+const REVOKED_AT_ONCE_JUST_DUE = SUPPORT_RESOURCE_TYPES.map((resourceType) => ({ resourceType, lengthMs: 7 * DAY_MS, withdrawnAfterMs: 0, edge: "withdrawn", offsetMs: 0 }));
 
 test("許可の長さと取り消しの時刻がどう重なっても、残る相談の内容は、終わって90日たっていない許可のものだけ", async (t) => {
   const fixture = await createSupportAccessFixture(t);
@@ -108,10 +103,10 @@ test("許可の長さと取り消しの時刻がどう重なっても、残る�
   await fc.assert(fc.asyncProperty(fc.array(grantHistory, { minLength: 1, maxLength: 12 }), async (histories) => {
     round += 1;
     await fixture.database.prepare("DELETE FROM support_access_grants").run();
-    const grants = histories.map(({ lengthMs, withdrawnAfterMs, edge, offsetMs }, index) => {
+    const grants = histories.map(({ resourceType, lengthMs, withdrawnAfterMs, edge, offsetMs }, index) => {
       const sinceGrant = { granted: 0, expired: lengthMs, withdrawn: withdrawnAfterMs ?? 0 }[edge];
       const grantedAt = NOW - KEPT_FOR_MS - sinceGrant + offsetMs;
-      return { id: `grant-${round}-${String(index).padStart(2, "0")}`, grantedAt, expiresAt: grantedAt + lengthMs, withdrawnAt: withdrawnAfterMs === null ? null : grantedAt + withdrawnAfterMs, reason: REASON };
+      return { id: `grant-${round}-${String(index).padStart(2, "0")}`, resourceType, grantedAt, expiresAt: grantedAt + lengthMs, withdrawnAt: withdrawnAfterMs === null ? null : grantedAt + withdrawnAfterMs, reason: REASON };
     });
     await insertGrants(fixture, grants);
     const kept = grants.filter(({ expiresAt, withdrawnAt }) => NOW - Math.min(expiresAt, withdrawnAt ?? Infinity) < KEPT_FOR_MS).map(({ id }) => id);
@@ -120,14 +115,14 @@ test("許可の長さと取り消しの時刻がどう重なっても、残る�
 
     assert.deepEqual((await fixture.rows("SELECT id FROM support_access_grants WHERE reason IS NOT NULL ORDER BY id")).map(({ id }) => id), kept);
     assert.equal(erased, grants.length - kept.length);
-  }), fuzzOptions({ numRuns: 30 }));
+  }), fuzzOptions({ numRuns: 30, examples: [[REVOKED_AT_ONCE_JUST_DUE]] }));
 });
 
 test("消し終わった許可と、終わっていない許可がいくら増えても、定時処理が読む行は増えない", async (t) => {
   const fixture = await createSupportAccessFixture(t);
-  const many = (name, grantedAt, reason) => Array.from({ length: 300 }, (_, index) => ({ id: `${name}-${index}`, grantedAt, expiresAt: grantedAt + DAY_MS, withdrawnAt: null, reason }));
+  const many = (name, grantedAt, reason) => Array.from({ length: 300 }, (_, index) => ({ id: `${name}-${index}`, resourceType: "organization_settings", grantedAt, expiresAt: grantedAt + DAY_MS, withdrawnAt: null, reason }));
   await insertGrants(fixture, [...many("erased", NOW - 400 * DAY_MS, null), ...many("open", NOW, REASON)]);
-  await insertGrants(fixture, [{ id: "due", grantedAt: NOW - 200 * DAY_MS, expiresAt: NOW - 199 * DAY_MS, withdrawnAt: null, reason: REASON }]);
+  await insertGrants(fixture, [{ id: "due", resourceType: "organization_settings", grantedAt: NOW - 200 * DAY_MS, expiresAt: NOW - 199 * DAY_MS, withdrawnAt: null, reason: REASON }]);
   const read = [];
   const counted = {
     prepare: (query) => ({ bind: (...bindings) => ({ run: async () => {

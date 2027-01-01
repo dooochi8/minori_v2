@@ -112,15 +112,19 @@ test("AI の契約者と料金の請求先は園で、預かるキーの扱い�
   for (const shown of [terms, privacy]) assert.doesNotMatch(shown, /外部の AI 事業者の有料の API を使い|学習に使わない条件で利用します/u, "運営者が契約する前提の文を残さない");
 });
 
-test("不具合対応で本文を見る許可の決まりは、第6項と第8項で同じ文で、許可できる人と相談の内容を消す日数が実装と合う", () => {
+test("不具合対応で本文を見る許可の決まりは、第6項と第8項で同じ文で、第7項の期間と許可できる人は実装と合う", () => {
   const html = render(CONSENT_DOCUMENTS.privacy.path);
   const sections = new Map(html.split("<h2").slice(1).map((section) => [/>(\d+)\. /u.exec(section)?.[1], text(`<h2${section}`)]));
   const permissions = "本人の入力と生成物は本人の許可、園で共有したものと園の設定は、園長（管理者）または副管理者の許可によります。";
   assert.ok(sections.get("6").includes(`運営者が不具合対応のために本文を見る必要がある場合は、許可を得てから、期限を決めて見ます。${permissions}`));
   assert.ok(sections.get("8").includes(`本文を見るのは、許可を得た不具合対応に限り、期限を決めて見ます。${permissions}`));
-  assert.ok(sections.get("7").includes("許可が終わって（期限が来るか、取り消して）90日後に削除"));
+  const periods = new Map([...html.matchAll(/<th scope="row">(.*?)<\/th><td[^>]*>(.*?)<\/td>/gu)].map(([, kept, until]) => [text(kept), text(until)]));
+  assert.equal(periods.get("サポートに見せる許可を出すときに書いた「相談の内容」"), "許可が終わって（期限が来るか、取り消して）90日後に削除");
+  assert.match(periods.get("サポートに見せる許可の記録（だれが、いつ、何を見せたか。相談の内容を除く）"), /^退会か園の削除まで。/u);
+  assert.equal(periods.get("利用と操作の記録（本文なし）"), "730日");
   assert.equal(SUPPORT_GRANT_REASON_RETENTION_DAYS, 90);
   for (const shared of ["shared_artifact", "organization_settings"]) assert.deepEqual([...SUPPORT_RESOURCE_POLICY[shared].grantorRoles].sort(), ["admin", "owner"], shared);
+  assert.deepEqual([...SUPPORT_RESOURCE_POLICY.ai_run.grantorRoles].sort(), Object.keys(ROLE_LABELS).sort(), "AI結果は、どの役割の本人も許可できる");
   assert.deepEqual(SUPPORT_RESOURCE_POLICY.ai_run.managerRoles, [], "AI結果の許可は本人だけが扱う");
 });
 
