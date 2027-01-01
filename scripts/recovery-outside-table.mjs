@@ -242,8 +242,7 @@ function stepTracer(checker, reader, sources) {
       const runner = ts.findAncestor(parent, isFunction);
       return runner === undefined ? [use] : straysFromFunction(runner, use, seen);
     }
-    if (ts.isCallExpression(parent) && reader.isTableCall(parent)) return [];
-    if (ts.isCallExpression(parent) && MEMOIZERS.has(nameText(parent.expression))) return strays(parent, seen);
+    if (ts.isCallExpression(parent) && (MEMOIZERS.has(nameText(parent.expression)) || reader.isTableCall(parent))) return strays(parent, seen);
     if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)) return reader.isTablePart(ts.findAncestor(parent, isJsxTag)) ? [] : [use];
     return isWrapper(parent) || isChoice(parent) ? strays(parent, seen) : [use];
   }

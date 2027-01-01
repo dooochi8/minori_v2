@@ -5,7 +5,7 @@ import test from "node:test";
 import { explainRecoveryOutsideTable, recoveriesOutsideTable } from "../scripts/recovery-outside-table.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const PRELUDE = `import type { ReactNode } from "react";
+const PRELUDE = `import { useEffect, type ReactNode } from "react";
 import { RefusedRunGuide, TextRecoveryGuide } from "./acceptance-recovery/guide.js";
 import { ACCEPTANCE_RECOVERY, textUnknownMessage, type ImageRecovery, type TextRecovery } from "./acceptance-recovery/table.js";
 import type { AcceptanceRelease } from "./acceptance-recovery/use-release.js";
@@ -14,7 +14,7 @@ import type { ImageGenerationState } from "./image-generation/model.js";
 import type { TextRunState, useTextGeneration } from "./text-generation/hooks.js";
 type Generation = ReturnType<typeof useTextGeneration>;
 export type { AcceptanceRelease, Generation, ImageGenerationState, ImageRecovery, ReactNode, TextRecovery, TextRunState };
-export { textUnknownMessage, RefusedRunGuide, TextRecoveryGuide, useStartOver };
+export { textUnknownMessage, RefusedRunGuide, TextRecoveryGuide, useEffect, useStartOver };
 `;
 const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
 
@@ -127,6 +127,15 @@ export function Closed({ generation }: { generation: Generation }) {
   const startOver = useStartOver({ ready: true, firstFieldId: "first", startOver: generation.startOver });
   const wrapped = useStartOver({ ready: true, firstFieldId: "first", startOver: () => { generation.startOver(); } });
   return <><RefusedRunGuide handling="erase_and_close" onStartOver={startOver} /><RefusedRunGuide handling="erase_and_close" onStartOver={wrapped} /></>;
+}
+export function OwnButton({ generation }: { generation: Generation }) {
+  const startOver = useStartOver({ ready: true, firstFieldId: "first", startOver: generation.startOver });
+  return <button type="button" onClick={startOver}>入力に戻る</button>;
+}
+export function AtOnce({ generation }: { generation: Generation }) {
+  const startOver = useStartOver({ ready: true, firstFieldId: "first", startOver: generation.startOver });
+  useEffect(() => { startOver(); });
+  return null;
 }`,
   otherStates: `export const other = (state: TextRunState, delivery: "sent" | "unknown", press: () => void) => [
   state.kind === "observation_failed" ? <button onClick={press} /> : null,
@@ -186,7 +195,7 @@ test("確かめ直しと解除は、名前を変えても、別の関数に包�
 });
 
 test("開けない結果から入力へ戻る操作は、回復の部品とフックを通したときだけ認める", () => {
-  assert.deepEqual(labels("closing"), ["1:own-handler", "3:own-handler"]);
+  assert.deepEqual(labels("closing"), ["1:own-handler", "3:own-handler", "13:own-handler", "17:own-handler"]);
 });
 
 test("表の操作の一覧と、確かめ直しの理由を、画面で読むのを止める", () => {
