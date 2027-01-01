@@ -162,12 +162,14 @@ test("heading-without-level が見逃すと分かっている書き方：文字�
   ]) assert.equal(pattern.test(line), false, line);
 });
 
-test("mutates-before-load が見逃すと分かっている書き方：別名、省略可能な呼び出し、call、別の関数へ渡す形", () => {
+test("mutates-before-load が見逃すと分かっている書き方：別名、省略可能な呼び出し、call、かっこや添字、別の関数へ渡す形", () => {
   const { pattern } = rules.find(({ id }) => id === "mutates-before-load");
   for (const line of [
     "const late = expireSessions;",
     "await expireSessions?.(user);",
     "await expireSessions.call(null, user);",
+    "await (expireSessions)(user);",
+    'await helpers["expireSessions"](user);',
     "await change(expireSessions, user);",
   ]) assert.equal(pattern.test(line), false, line);
 });
@@ -192,19 +194,19 @@ test("own-time-window は still-on-load・server-limit・ui-random-walk を検�
 
 function fakeTab({ closeFails = false } = {}) {
   const closed = [];
-  return { closed, close: async () => { closed.push("close"); if (closeFails) throw new Error("閉じるときの失敗"); } };
+  return { closed, goto: async (url) => { closed.push(url); }, close: async () => { closed.push("close"); if (closeFails) throw new Error("閉じるときの失敗"); } };
 }
 
 const openers = [
-  { name: "withNewTab", run: (tab, work) => withNewTab({ newPage: async () => tab }, work) },
-  { name: "withOpenedTab", run: (tab, work) => withOpenedTab({ waitForEvent: async (event) => (event === "page" ? tab : null) }, async () => undefined, work) },
+  { name: "withNewTab", leaves: ["about:blank", "close"], run: (tab, work) => withNewTab({ newPage: async () => tab }, work) },
+  { name: "withOpenedTab", leaves: ["close"], run: (tab, work) => withOpenedTab({ waitForEvent: async (event) => (event === "page" ? tab : null) }, async () => undefined, work) },
 ];
 
-for (const { name, run } of openers) {
+for (const { name, leaves, run } of openers) {
   test(`${name} は使い終わりでも途中の失敗でもタブを1回閉じ、結果と最初の失敗を渡す`, async () => {
     const done = fakeTab();
     assert.equal(await run(done, async (tab) => (tab === done ? "結果" : "別のタブ")), "結果");
-    assert.deepEqual(done.closed, ["close"]);
+    assert.deepEqual(done.closed, leaves);
 
     const failed = fakeTab({ closeFails: true });
     await assert.rejects(run(failed, async () => { throw new Error("途中の失敗"); }), /途中の失敗/u);

@@ -16,6 +16,7 @@ export async function watchApi(context) {
   await context.route(isApi, relay);
 
   return async function changeAfterAnswers(change, ...args) {
+    if (changing) throw new Error("changeAfterAnswers は1回だけ呼ぶ。変えた後は中継を外すので、2回目は残っている要求を待てない");
     changing = true;
     try {
       await Promise.all(answers);

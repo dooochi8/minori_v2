@@ -5,10 +5,10 @@ import { watchApi } from "../.agents/skills/verify/scenarios/support/api-request
 
 const ORIGIN = "http://localhost:15173";
 
-function fakeContext({ url = "about:blank" } = {}) {
+function fakeContext({ urls = ["about:blank"] } = {}) {
   let routes = [];
   return {
-    pages: () => [{ url: () => url }],
+    pages: () => urls.map((url) => ({ url: () => url })),
     route: async (matches, handler) => { routes.push({ matches, handler }); },
     unroute: async (matches, handler) => { routes = routes.filter((route) => route.matches !== matches || route.handler !== handler); },
     send(path, { cancelled = false } = {}) {
@@ -21,7 +21,10 @@ function fakeContext({ url = "about:blank" } = {}) {
         if (cancelled) throw new Error("要求は取り消された");
       };
       request.handled = registered.handler({
-        fetch: async () => answer.promise,
+        fetch: async (options) => {
+          assert.deepEqual(options, { maxRedirects: 0 });
+          return answer.promise;
+        },
         fulfill: ({ response }) => settle(response),
         abort: () => settle("断った"),
       });
@@ -37,6 +40,7 @@ async function watched() {
   const changeAfterAnswers = await watchApi(context);
   const seen = [];
   const change = async (...args) => {
+    await turn();
     seen.push({ args, during: context.send("/api/v1/consents").outcome, screen: context.send("/settings").outcome });
     return "変えた";
   };
@@ -90,6 +94,13 @@ test("変える前に終わった要求の失敗は持ち越さず、変える�
   assert.equal(context.send("/api/v1/consents").outcome, "素通り");
 });
 
-test("画面を開いた後に見張り始めると失敗する", async () => {
-  await assert.rejects(watchApi(fakeContext({ url: `${ORIGIN}/settings` })), /最初の画面を開く前/u);
+test("2回目は変えずに失敗する", async () => {
+  const { changeAfterAnswers, change, seen } = await watched();
+  await changeAfterAnswers(change);
+  await assert.rejects(changeAfterAnswers(change), /1回だけ/u);
+  assert.equal(seen.length, 1);
+});
+
+test("1つでも画面を開いた後に見張り始めると失敗する", async () => {
+  await assert.rejects(watchApi(fakeContext({ urls: ["about:blank", `${ORIGIN}/settings`] })), /最初の画面を開く前/u);
 });

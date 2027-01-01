@@ -5,7 +5,11 @@ function closeAfter(tab, work) {
 }
 
 export async function withNewTab(context, work) {
-  return closeAfter(await context.newPage(), work);
+  return closeAfter(await context.newPage(), async (tab) => {
+    const result = await work(tab);
+    await tab.goto("about:blank");
+    return result;
+  });
 }
 
 export async function withOpenedTab(context, open, work) {
