@@ -263,14 +263,25 @@ export function chooseGardenId(
   return gardens[0]?.id ?? null;
 }
 
-export const GARDEN_ACCESS_REJECTIONS = {
-  ready: "forbidden",
-  unconnected: "unavailable",
-  failed: "unavailable",
-  identity_unavailable: "unavailable",
-  unauthorized: "unauthorized",
-  identity_mismatch: "unauthorized",
-} as const satisfies Record<GardenFetchResult["kind"], "forbidden" | "unavailable" | "unauthorized">;
+export type GardenAccess =
+  | Readonly<{ kind: "member"; garden: GardenSummary }>
+  | Readonly<{ kind: "rejected"; reason: "forbidden" | "unavailable" | "unauthorized" }>;
+
+export function gardenAccess(result: GardenFetchResult, organizationId: string): GardenAccess {
+  switch (result.kind) {
+    case "ready": {
+      const garden = result.gardens.find((candidate) => candidate.id === organizationId);
+      return garden === undefined ? { kind: "rejected", reason: "forbidden" } : { kind: "member", garden };
+    }
+    case "unconnected":
+    case "failed":
+    case "identity_unavailable":
+      return { kind: "rejected", reason: "unavailable" };
+    case "unauthorized":
+    case "identity_mismatch":
+      return { kind: "rejected", reason: "unauthorized" };
+  }
+}
 
 export function toGardenState(
   result: GardenFetchResult,

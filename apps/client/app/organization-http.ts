@@ -3,7 +3,7 @@ import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CO
 import { isConsentRequiredCode, readRejectionCode } from "./api-mutation.js";
 import { restoreSession, type SessionState } from "./app-shell-model.js";
 import { readBoundedJson } from "./bounded-json.js";
-import { fetchGardens, GARDEN_ACCESS_REJECTIONS, type GardenSummary } from "./garden-model.js";
+import { fetchGardens, gardenAccess, type GardenSummary } from "./garden-model.js";
 import { apiFetch } from "./platform/api-fetch.js";
 
 export type OrganizationRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -80,11 +80,10 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
     if (!isOrganizationIdentifier(scope.userId) || !isOrganizationIdentifier(scope.organizationId)) throw new TextClientError("unauthorized");
     const rejection = sessionRejection(await restoreSession(request, signal), scope.userId);
     if (rejection !== null) throw new TextClientError(rejection);
-    const gardens = await fetchGardens(request, signal, scope.userId);
-    const garden = gardens.kind === "ready" ? gardens.gardens.find((candidate) => candidate.id === scope.organizationId) : undefined;
-    if (garden === undefined) throw new TextClientError(GARDEN_ACCESS_REJECTIONS[gardens.kind]);
+    const access = gardenAccess(await fetchGardens(request, signal, scope.userId), scope.organizationId);
+    if (access.kind === "rejected") throw new TextClientError(access.reason);
     if (signal?.aborted) throw new TextClientError("unauthorized");
-    return garden;
+    return access.garden;
   }
   async function exchange(path: string, { method, body, idempotencyKey: key, signal, maxBytes = TEXT_HTTP_MAX_BYTES, expectedStatus }: OrganizationHttpOptions): Promise<Readonly<{ body: unknown; garden: GardenSummary }>> {
     await authorize(signal);

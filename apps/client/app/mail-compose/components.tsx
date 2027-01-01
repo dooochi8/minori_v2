@@ -94,7 +94,9 @@ function sourceErrorMessage(reason: AiRunPageError): string {
       return "現在の本人・園の範囲では元の結果を確認できません。";
     case "not_found":
       return "元のAI結果が見つかりません。履歴から選び直してください。";
-    default:
+    case "identity_unavailable":
+    case "unavailable":
+    case "invalid":
       return "元のAI結果を確認できません。接続を確認して、もう一度お試しください。";
   }
 }

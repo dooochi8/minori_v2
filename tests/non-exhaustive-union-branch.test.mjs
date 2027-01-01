@@ -5,34 +5,6 @@ import test from "node:test";
 import { explainNonExhaustiveUnionBranch, nonExhaustiveUnionBranches } from "../scripts/non-exhaustive-union-branch.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const REVIEWED_BRANCHES = {
-  "apps/client/app/mail-compose/components.tsx": {
-    "open-switch:reason": { count: 1, reason: "元の結果の案内の文。読めない理由をまとめて「接続を確認して」と出す。ファイルを HIRANO-735（#584）が書き換えている間は触らない" },
-  },
-  "apps/client/app/routes/shared-artifact.tsx": {
-    "comparison-chain:reason": { count: 1, reason: "再取得のボタンを出さない3つの理由。ファイルを HIRANO-842 が書き換えている間は触らない" },
-  },
-  "apps/client/app/shared-artifacts/model.ts": {
-    "open-switch:reason.code": { count: 1, reason: "読み取りでは起きない conflict・unknown を invalid に寄せる。ファイルを HIRANO-842 が書き換えている間は触らない" },
-  },
-};
-
-const findingKey = ({ kind, value }) => `${kind}:${value}`;
-
-function countByKey(findings) {
-  const counts = {};
-  for (const finding of findings) {
-    const byKey = (counts[finding.file] ??= {});
-    byKey[findingKey(finding)] = (byKey[findingKey(finding)] ?? 0) + 1;
-  }
-  return counts;
-}
-
-function reviewedCounts() {
-  return Object.fromEntries(Object.entries(REVIEWED_BRANCHES).map(([file, entries]) =>
-    [file, Object.fromEntries(Object.entries(entries).map(([key, { count }]) => [key, count]))]));
-}
-
 const PRELUDE = `import { restoreSession, type SessionState } from "./app-shell-model.js";
 import { TextClientError, type OrganizationRequest, type OrganizationScope } from "./organization-http.js";
 import type { AiRunPageError } from "./ai-results/hooks.js";
@@ -98,14 +70,33 @@ export function chains(result: Result, maybe: Result | undefined) {
     result.kind !== "unauthorized" && result.kind !== "consent_required",
     !(result.kind === "unauthorized" || result.kind === "consent_required"),
     result.kind as Standing === "unauthorized" || result.kind! === "failed",
+    !(result.kind === "unauthorized") && !(result.kind === "failed"),
+    (result.kind === "unauthorized" && Math.random() > 2) || result.kind === "failed",
+    ((result.kind === "unauthorized" || result.kind === "failed") as boolean) || result.kind === "ready",
   ];
+}
+export const generic = <T extends Standing>(reason: T) => reason === "unauthorized" || reason === "failed";`,
+  narrowed: `type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "error"; reason: "unauthorized" | "forbidden" | "failed" }>;
+export const both = (state: State) => state.kind === "error" && (state.reason === "unauthorized" || state.reason === "forbidden");
+export const neither = (state: State) => state.kind === "error" && state.reason !== "unauthorized" && state.reason !== "forbidden";
+export const spread = (state: State) => (state.kind === "error" && state.reason === "unauthorized") || (state.kind === "error" && state.reason === "forbidden");
+export const maybe = (state: State | undefined) => state?.kind === "error" && (state.reason === "unauthorized" || state.reason === "forbidden");
+export function afterUnauthorized(state: State, listed: ReadonlySet<string>) {
+  if (state.kind !== "error") return "loading";
+  if (state.reason === "unauthorized") return "login";
+  if (listed.has(state.reason)) return "listed";
+  switch (state.reason) {
+    case "forbidden": return "forbidden";
+    default: return "error";
+  }
 }`,
   lists: `const ENTRIES: ReadonlySet<Standing> = new Set<Standing>(["unauthorized", "consent_required"]);
 const LISTED: readonly Standing[] = ["unauthorized", "consent_required"];
 export const inSet = (result: Result) => ENTRIES.has(result.kind);
 export const inArray = (reason: Standing) => LISTED.includes(reason);
 export const indexed = (reason: Standing) => LISTED.indexOf(reason) >= 0;
-export const optional = (reason: Standing, entries?: ReadonlySet<Standing>) => entries?.has(reason);`,
+export const optional = (reason: Standing, entries?: ReadonlySet<Standing>) => entries?.has(reason);
+export const inText = (message: string, reason: Standing) => message.includes(reason);`,
   switches: `export function withDefault(reason: Standing) {
   switch (reason) {
     case "ready": return "ready";
@@ -156,11 +147,7 @@ test("apps/client は利用者の立場（ログイン切れ・再同意待ち�
   for (const file of ["apps/client/app/organization-http.ts", "apps/client/app/home-recent-runs/components.tsx", "apps/client/app/app-shell-hooks.ts"]) {
     assert.ok(checked.files.includes(file), `${file} を読めていない`);
   }
-  const unreviewed = repositoryFindings.filter((finding) => REVIEWED_BRANCHES[finding.file]?.[findingKey(finding)] === undefined);
-  assert.deepEqual(unreviewed.map(explainNonExhaustiveUnionBranch), []);
-  const reasons = Object.entries(REVIEWED_BRANCHES).flatMap(([file, entries]) => Object.entries(entries).map(([key, { reason }]) => `${file} ${key}: ${reason}`));
-  assert.deepEqual(countByKey(repositoryFindings), reviewedCounts(),
-    `そのままでよいと確かめた箇所の件数は REVIEWED_BRANCHES と一致させる（増やさない、直したら減らす）。確かめた理由:\n${reasons.join("\n")}`);
+  assert.deepEqual(repositoryFindings.map(explainNonExhaustiveUnionBranch), []);
 });
 
 test("HIRANO-784 の修正前の形（メンテナンスがログイン切れに落ちた Session の確認）を止める", () => {
@@ -175,7 +162,7 @@ test("すべての値を並べた switch と satisfies Record の表、1つを�
   assert.deepEqual(sampleLabels("exhaustive"), []);
 });
 
-test("同じ意味の別の書き方（左右の入れ替え・==・括弧・添字・定数・?.・分割代入・間に別の条件・!== と &&・否定・型の表明）も止める", () => {
+test("同じ意味の別の書き方（左右の入れ替え・==・括弧・添字・定数・?.・分割代入・間に別の条件・!== と &&・否定・型の表明・片側だけ別の条件つき・型引数）も止める", () => {
   assert.deepEqual(sampleLabels("sameMeaning"), [
     "5:comparison-chain:result.kind:unauthorized:consent_required",
     "6:comparison-chain:result.kind:unauthorized:consent_required",
@@ -187,10 +174,25 @@ test("同じ意味の別の書き方（左右の入れ替え・==・括弧・添
     "12:comparison-chain:result.kind:unauthorized:consent_required",
     "13:comparison-chain:result.kind:unauthorized:consent_required",
     "14:comparison-chain:result.kind:unauthorized:failed",
+    "15:comparison-chain:result.kind:unauthorized:failed",
+    "16:comparison-chain:result.kind:unauthorized:failed",
+    "17:comparison-chain:result.kind:unauthorized:failed:ready",
+    "20:comparison-chain:reason:unauthorized:failed",
   ]);
 });
 
-test("一部の値だけの Set・配列で分ける形（has・includes・indexOf）を止める", () => {
+test("union の一部の形だけが持つ値は、先に分けて絞られた後でも、宣言した型で見て止める", () => {
+  assert.deepEqual(sampleLabels("narrowed"), [
+    "2:comparison-chain:state.reason:unauthorized:forbidden",
+    "3:comparison-chain:state.reason:unauthorized:forbidden",
+    "4:comparison-chain:state.reason:unauthorized:forbidden",
+    "5:comparison-chain:state.reason:unauthorized:forbidden",
+    "9:partial-list:state.reason",
+    "10:open-switch:state.reason:failed",
+  ]);
+});
+
+test("一部の値だけの Set・配列で分ける形（has・includes・indexOf）を止め、文字列の中を探す includes は通す", () => {
   assert.deepEqual(sampleLabels("lists"), ["3:partial-list:result.kind", "4:partial-list:reason", "5:partial-list:reason", "6:partial-list:reason"]);
 });
 
@@ -207,7 +209,7 @@ test("利用者の立場を含まない値・ただの文字列・別々の値�
 test("説明は足りない値と直し方を示す", () => {
   const messages = ["maintenanceBeforeFix", "lists", "switches"].map((name) => explainNonExhaustiveUnionBranch(checked.findings.find(({ file }) => file === sampleFile(name))));
   assert.match(messages[0], /^apps\/client\/app\/zz-maintenanceBeforeFix\.ts:\d+ session\.kind の error・consent_required だけを比較の並びでまとめ/u);
-  assert.match(messages[1], /result\.kind を一部の値だけの一覧/u);
+  assert.match(messages[1], /result\.kind を一覧（Set・配列など）にあるかどうかで分けていて/u);
   assert.match(messages[2], /reason の switch に consent_required・failed の case がない/u);
   for (const message of messages) assert.match(message, /as const satisfies Record<値の型, 扱い>/u);
 });

@@ -40,9 +40,15 @@ const ANSWERS_SIGNED_IN = {
 } as const satisfies Record<SessionState["kind"], boolean>;
 
 const REFUSES_RECHECK = {
-  ...ANSWERS_SIGNED_IN,
+  authenticated: true,
+  consent_required: true,
+  deletion_pending: true,
   restoring: true,
   signed_out: true,
+  maintenance: false,
+  update_required: false,
+  cleanup_failed: false,
+  error: false,
 } as const satisfies Record<SessionState["kind"], boolean>;
 
 function sessionAtMount() {

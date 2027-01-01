@@ -276,6 +276,24 @@ for (const [shown, answer] of Object.entries(STILL_SIGNED_IN)) {
   });
 }
 
+const STANDING_UNCONFIRMED = {
+  maintenance: [503, { "minori-maintenance": "closed" }],
+  error: [500, {}],
+};
+
+for (const [shown, [status, headers]] of Object.entries(STANDING_UNCONFIRMED)) {
+  test(`後片付けに失敗した後、ログインが残っているか確かめられなければ（${shown}）、確かめ直せてログアウトの文も残す`, async (t) => {
+    const probe = await signedInProbe();
+    await failToLeave(t, probe);
+    globalThis.fetch = async () => new Response("{}", { status, headers });
+    await refreshTo(probe, shown);
+    respondWith(200, SIGNED_OUT);
+    await refreshTo(probe, "signed_out");
+    assert.deepEqual(probe.controls.state, { kind: "signed_out", message: DEPARTURE_MESSAGE });
+    await probe.unmount();
+  });
+}
+
 const PREVIOUS_USER_ID = "user-memory-previous";
 
 async function leavePreviousUser(t) {

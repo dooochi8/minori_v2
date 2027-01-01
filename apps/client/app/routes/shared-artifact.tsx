@@ -116,13 +116,21 @@ export default function SharedArtifact() {
   );
 }
 
+const RETRYABLE_ERRORS = {
+  unauthorized: true,
+  unavailable: true,
+  invalid: true,
+  not_found: false,
+  forbidden: false,
+  consent_required: false,
+} as const satisfies Record<SharedArtifactError, boolean>;
+
 function SharedArtifactDetailError({ reason, onRetry }: { readonly reason: SharedArtifactError; readonly onRetry: () => void }) {
   const copy = sharedArtifactErrorCopy(reason, "detail");
-  const retryable = reason !== "not_found" && reason !== "forbidden" && reason !== "consent_required";
   return (
     <AiResultMessage title={copy.title} tone="error">
       <span>{copy.hint}</span>
-      {retryable ? <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button> : null}
+      {RETRYABLE_ERRORS[reason] ? <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button> : null}
     </AiResultMessage>
   );
 }

@@ -14,9 +14,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { createElement, useState } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
-const { CONSENT_REQUIRED_CODE, CONVERSATION_RETENTION_DAYS } = await import("../packages/contracts/dist/index.js");
+const { CONSENT_REQUIRED_CODE, CONVERSATION_RETENTION_DAYS, isOrganizationUsage } = await import("../packages/contracts/dist/index.js");
 const { TERMS_CONSENT_REQUIRED_MESSAGE } = await import("../apps/client/dist/types/app/consent/required-copy.js");
 const { ConsentGate } = await import("../apps/client/dist/types/app/consent/components.js");
+const { canRetryHistory } = await import("../apps/client/dist/types/app/ai-results/labels.js");
+const { mailSubmissionChangesNotice } = await import("../apps/client/dist/types/app/mail-compose/generation-model.js");
+const { editorKeepsEditForReload } = await import("../apps/client/dist/types/app/shared-form/persistent-editor-model.js");
 const { ImageUploadPanel } = await import("../apps/client/dist/types/app/file-upload/components.js");
 const { encodeMinimalPng } = await import("../apps/client/dist/types/app/file-upload/png-encoder.js");
 const { useGardens } = await import("../apps/client/dist/types/app/garden-hooks.js");
@@ -82,7 +85,12 @@ const garden = (id) => ({ id, name: "ひまわり園", slug: "himawari", role: "
 const gardens = (organizations = [garden(GARDEN)], userId = USER) => Response.json({ userId, organizations });
 
 test("同意の画面は、記録できなければ画面に残して理由を出し、ログイン切れなら Session を確かめ直す", async () => {
-  for (const [answer, recorded] of [[rejected(500, "INTERNAL_ERROR"), 0], [rejected(401, "AUTHENTICATION_REQUIRED"), 1]]) {
+  const cases = [
+    [rejected(500, "INTERNAL_ERROR"), ["同意を記録できませんでした。時間をおいて再度お試しください。"]],
+    [rejected(409, "CONSENT_VERSION_OUTDATED"), ["文書の版が新しくなりました。画面を再読み込みしてから、もう一度同意してください。"]],
+    [rejected(401, "AUTHENTICATION_REQUIRED"), []],
+  ];
+  for (const [answer, alerts] of cases) {
     await withServer(answer, async () => {
       let calls = 0;
       const view = await mount(createElement(ConsentGate, { onRecorded: () => { calls += 1; }, signOut: null }));
@@ -92,8 +100,8 @@ test("同意の画面は、記録できなければ画面に残して理由を�
         checkbox.dispatchEvent(new MinEvent("click", { bubbles: true }));
       });
       await submitForm(view.container);
-      await view.shows(() => calls === recorded && view.alerts().length === 1 - recorded, "送信の結果");
-      if (recorded === 0) assert.deepEqual(view.alerts(), ["同意を記録できませんでした。時間をおいて再度お試しください。"]);
+      await view.shows(() => calls + view.alerts().length === 1, "送信の結果");
+      assert.deepEqual(view.alerts(), alerts);
       await view.unmount();
     });
   }
@@ -179,11 +187,31 @@ function retentionPolicy() {
   return Response.json({ organization_id: GARDEN, data_type: "conversation", days: 90, options: CONVERSATION_RETENTION_DAYS, pending: null, can_change: true });
 }
 
+test("保持期間の取得は、ログイン切れと再同意待ちなら Session を確かめ直し、ほかの失敗は取り直せる表示にする", async () => {
+  const cases = [
+    [rejected(401, "AUTHENTICATION_REQUIRED"), 1],
+    [rejected(403, CONSENT_REQUIRED_CODE), 1],
+    [rejected(403, "RETENTION_OWNER_REQUIRED"), 0],
+    [rejected(503, "SERVICE_UNAVAILABLE"), 0],
+  ];
+  for (const [answer, rechecks] of cases) {
+    await withServer(answer, async () => {
+      let calls = 0;
+      const view = await mount(createElement(RetentionSettingsCard, { organizationId: GARDEN, gardenName: "ひまわり園", onSessionRecheck: () => { calls += 1; } }));
+      await view.shows(() => calls + view.alerts().length === 1, "取得の結果");
+      assert.equal(calls, rechecks);
+      await view.unmount();
+    });
+  }
+});
+
 test("保持期間の変更は、拒否の理由ごとに、確かめ直し・読み直し・やり直しの案内を分ける", async () => {
   const cases = [
     { answer: rejected(401, "AUTHENTICATION_REQUIRED"), rechecks: 1, reads: 1, text: null },
     { answer: rejected(403, CONSENT_REQUIRED_CODE), rechecks: 1, reads: 1, text: TERMS_CONSENT_REQUIRED_MESSAGE },
     { answer: rejected(409, "RETENTION_CHANGE_PENDING"), rechecks: 0, reads: 2, text: "すでに予約中の変更があります。取り消してから、もう一度お試しください。" },
+    { answer: rejected(409, "RETENTION_CHANGED"), rechecks: 0, reads: 2, text: "保持期間の設定が更新されていたため、表示を更新しました。内容を確認してから、もう一度お試しください。" },
+    { answer: rejected(409, "RETENTION_CHANGE_APPLYING"), rechecks: 0, reads: 1, text: "前の変更を既存のデータに適用しています。しばらくしてから、もう一度お試しください。" },
     { answer: offline, rechecks: 0, reads: 1, text: "保持期間の設定を変更できませんでした。時間をおいて再度お試しください。" },
   ];
   for (const { answer, rechecks, reads, text } of cases) {
@@ -208,24 +236,33 @@ test("保持期間の変更は、拒否の理由ごとに、確かめ直し・�
   }
 });
 
-test("利用状況は、権限がないときと取得に失敗したときを分けて案内し、どちらもログイン中の画面に残る", async () => {
+test("利用状況は、ログイン切れと本人の不一致なら Session を確かめ直し、権限なしと取得の失敗は分けて案内する", async () => {
+  const usagePath = `/api/v1/organizations/${GARDEN}/usage`;
+  const otherUserUsage = {
+    user_id: "another-user", organization_id: GARDEN, period: "2026-12", as_of: "2026-12-05T13:00:00.000Z", data_state: "not_recorded",
+    estimated_cost_jpy_micros: null, unsettled_reservation_jpy_micros: null, balances: [],
+    cost_lines: { warning_jpy: 1_000, stop_jpy: 3_000, version: 0, reached: null, image_reservation_jpy: 48 },
+  };
+  assert.ok(isOrganizationUsage(otherUserUsage), "試験の入力は利用状況の契約を満たすこと");
   const cases = [
-    [rejected(403, "USAGE_FORBIDDEN"), "この園の利用状況を表示する権限がありません"],
-    [rejected(503, "SERVICE_UNAVAILABLE"), "利用状況を取得できません"],
+    [rejected(403, "USAGE_FORBIDDEN"), "この園の利用状況を表示する権限がありません", 1],
+    [rejected(503, "SERVICE_UNAVAILABLE"), "利用状況を取得できません", 1],
+    [rejected(401, "AUTHENTICATION_REQUIRED"), null, 2],
+    [() => Response.json(otherUserUsage), null, 2],
   ];
-  for (const [answer, title] of cases) {
+  for (const [answer, title, expectedSessionReads] of cases) {
     let sessionReads = 0;
     const view = await renderSignedInRoute(Usage, "/settings/usage", { userId: USER, organizations: [garden(GARDEN)] },
-      (container) => textsByRole(container, "alert").includes(title),
+      (container) => title === null ? sessionReads >= expectedSessionReads : textsByRole(container, "alert").includes(title),
       {
         respond: (url) => {
           if (url.includes("/api/auth/get-session")) sessionReads += 1;
-          return url.includes(`/api/v1/organizations/${GARDEN}/`) ? answer() : undefined;
+          return url.includes(usagePath) ? answer() : undefined;
         },
       });
     try {
-      assert.ok(view.ready, view.container.textContent.slice(0, 400));
-      assert.equal(sessionReads, 1, "Session を確かめ直さない");
+      assert.ok(view.ready, `${title}: ${view.container.textContent.slice(0, 400)}`);
+      if (title !== null) assert.equal(sessionReads, expectedSessionReads);
     } finally {
       view.unmount();
     }
@@ -270,6 +307,7 @@ test("2段階認証の設定の開始は、ログイン切れ・状態の食い�
 test("2段階認証のコードの確認は、設定のやり直しが要る失敗だけ最初へ戻し、コードの間違いは設定キーを残す", async () => {
   const cases = [
     { answer: rejected(409, "TWO_FACTOR_SETUP_REQUIRED"), keepsKey: false, message: TWO_FACTOR_FAILURE_MESSAGES.setup_required },
+    { answer: rejected(503, "TWO_FACTOR_UNAVAILABLE"), keepsKey: true, message: TWO_FACTOR_FAILURE_MESSAGES.unavailable },
     { answer: rejected(401, "TWO_FACTOR_CODE_REJECTED"), keepsKey: true, message: TWO_FACTOR_FAILURE_MESSAGES.code_rejected },
   ];
   for (const { answer, keepsKey, message } of cases) {
@@ -286,10 +324,29 @@ test("2段階認証のコードの確認は、設定のやり直しが要る失�
   }
 });
 
+test("2段階認証のコードの確認中にログインが切れたら、コードの誤りにせず Session を確かめ直す", async () => {
+  await withServer((path) => path.endsWith("/enable") ? enrollment() : path.endsWith("/confirm") ? rejected(401, "AUTHENTICATED_SESSION_REQUIRED")() : Response.json({ enabled: false }), async () => {
+    let calls = 0;
+    const view = await openTwoFactorSettings(() => { calls += 1; });
+    await submitForm(view.container);
+    await view.shows(() => view.text().includes("JBSW Y3DP EHPK 3PXP"), "設定キー");
+    await enter(view.container, "two-factor-confirm-code", "123456");
+    await submitForm(view.container);
+    await view.shows(() => calls === 1, "Session の確かめ直し");
+    assert.deepEqual(view.alerts(), []);
+    await view.unmount();
+  });
+});
+
 test("ログインのコードの確認は、ログイン済みなら進み、やり直しが要る失敗は最初の入力へ戻し、ほかは同じ欄で待つ", async () => {
   const cases = [
     { answer: rejected(409, "ALREADY_SIGNED_IN"), verified: 1, restarts: [], alerts: [] },
     { answer: rejected(429, "TWO_FACTOR_LOCKED"), verified: 0, restarts: [TWO_FACTOR_FAILURE_MESSAGES.locked], alerts: [] },
+    { answer: rejected(401, "TWO_FACTOR_CHALLENGE_EXPIRED"), verified: 0, restarts: [TWO_FACTOR_FAILURE_MESSAGES.challenge_expired], alerts: [] },
+    { answer: rejected(401, "TWO_FACTOR_CODE_REUSED"), verified: 0, restarts: [TWO_FACTOR_FAILURE_MESSAGES.code_reused], alerts: [] },
+    { answer: rejected(403, "ACCOUNT_UNAVAILABLE"), verified: 0, restarts: [TWO_FACTOR_FAILURE_MESSAGES.account_unavailable], alerts: [] },
+    { answer: rejected(401, "TWO_FACTOR_CODE_REJECTED"), verified: 0, restarts: [], alerts: [TWO_FACTOR_FAILURE_MESSAGES.code_rejected] },
+    { answer: rejected(429, "TWO_FACTOR_RATE_LIMITED"), verified: 0, restarts: [], alerts: [TWO_FACTOR_FAILURE_MESSAGES.rate_limited] },
     { answer: rejected(503, "TWO_FACTOR_UNAVAILABLE"), verified: 0, restarts: [], alerts: [TWO_FACTOR_FAILURE_MESSAGES.unavailable] },
   ];
   for (const { answer, verified, restarts, alerts } of cases) {
@@ -334,6 +391,7 @@ test("画像の送信は、ログイン切れと権限なしで選択を外し�
     [rejected(403, "FILE_FEATURE_FORBIDDEN"), { rechecks: 0, keepsImage: false, retries: false }],
     [rejected(403, CONSENT_REQUIRED_CODE), { rechecks: 1, keepsImage: true, retries: false }],
     [rejected(503, "SERVICE_UNAVAILABLE"), { rechecks: 0, keepsImage: true, retries: true }],
+    [rejected(500, "INTERNAL_ERROR"), { rechecks: 0, keepsImage: true, retries: true }],
     [rejected(409, "FILE_REJECTED"), { rechecks: 0, keepsImage: true, retries: false }],
   ];
   for (const [answer, expected] of expectations) {
@@ -352,4 +410,13 @@ test("画像の送信が最後まで進めば、完了を伝えて再試行を�
     return Response.json({ file_id: "file-1", status: "ready" });
   });
   assert.deepEqual(result, { rechecks: 0, keepsImage: true, retries: false, alerts: [] });
+});
+
+test("理由ごとの扱いの表は、再取得できる失敗・送る前に断った理由・編集を残して読み直す理由だけを選ぶ", () => {
+  const chosen = (reasons, choose) => reasons.filter(choose).sort();
+  const answers = ["unauthorized", "consent_required", "forbidden", "not_found", "invalid", "unavailable"];
+  assert.deepEqual(chosen([...answers, "identity_mismatch", "identity_unavailable"], canRetryHistory), ["invalid", "not_found", "unavailable"]);
+  assert.deepEqual(chosen([...answers, "conflict", "unknown"], editorKeepsEditForReload), ["conflict", "unknown"]);
+  const beforeRequest = ["busy", "feature_unavailable", "invalid_parent", "not_ready", "run_selected", "storage_unavailable"];
+  assert.deepEqual(chosen([...answers, "conflict", "unknown", ...beforeRequest], (reason) => !mailSubmissionChangesNotice({ kind: "rejected", reason })), beforeRequest);
 });

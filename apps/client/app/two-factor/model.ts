@@ -158,7 +158,7 @@ export async function verifySignInCode(kind: SignInCodeKind, code: string, reque
 export type CodeShake = "odd" | "even";
 export type CodeError = Readonly<{ message: string; shake: CodeShake | null }>;
 
-export const REJECTED_CODE_FAILURES = {
+const REJECTS_CODE = {
   signed_out: false,
   reauthentication_failed: false,
   already_enabled: false,
@@ -181,6 +181,6 @@ export const SIGN_IN_NETWORK_ERROR: CodeError = { message: "通信できませ�
 export function codeError(failure: TwoFactorFailure, attempt: number): CodeError {
   return {
     message: TWO_FACTOR_FAILURE_MESSAGES[failure],
-    shake: REJECTED_CODE_FAILURES[failure] ? attempt % 2 === 0 ? "even" : "odd" : null,
+    shake: REJECTS_CODE[failure] ? attempt % 2 === 0 ? "even" : "odd" : null,
   };
 }

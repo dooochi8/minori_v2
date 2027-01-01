@@ -3,9 +3,9 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import {
   createGardenAttemptGuard,
   fetchGardens,
-  GARDEN_ACCESS_REJECTIONS,
   selectGarden,
   toGardenState,
+  type GardenFetchResult,
   type GardenRecheck,
   type GardenState,
 } from "./garden-model";
@@ -15,6 +15,15 @@ import { useIsMounted } from "./platform/use-is-mounted.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { useLatest } from "./platform/use-latest.js";
 import { apiFetch } from "./platform/api-fetch.js";
+
+const RECHECKS_SESSION = {
+  ready: false,
+  unconnected: false,
+  failed: false,
+  identity_unavailable: false,
+  unauthorized: true,
+  identity_mismatch: true,
+} as const satisfies Record<GardenFetchResult["kind"], boolean>;
 
 export interface UseGardensOptions {
   readonly enabled?: boolean;
@@ -80,7 +89,7 @@ export function useGardens(options: UseGardensOptions = {}) {
         if (!guard.isCurrent(attempt) || controller.signal.aborted ||
           scopeRef.current.enabled === false || scopeRef.current.identityKey !== identity ||
           gardenSelection.generation() !== epoch) return "kept";
-        if (GARDEN_ACCESS_REJECTIONS[result.kind] === "unauthorized") {
+        if (RECHECKS_SESSION[result.kind]) {
           if (identity) gardenSelection.clear(identity);
           selectionRef.current = null;
           publish(toGardenState(result));
