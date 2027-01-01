@@ -23,13 +23,12 @@ export function explainSilentFallback(finding) {
   return `${finding.file}:${finding.line} ${what}${readerModule} の readInput（found・missing・unreadable）か requireInput・optionalInput で読み、missing と unreadable をそれぞれ扱う`;
 }
 
-export function explainUnshapedJson({ file, line, reader, how }) {
+export function explainUnshapedJson({ file, line, how }) {
   const what = {
-    absent: `${reader} が JSON を parse なしで読んでいる。JSON として読めれば、どんな形でもそのまま通る。`,
-    unchecked: `${reader} の parse が何も確かめずに値を返している。JSON として読めれば、どんな形でもそのまま通る。`,
-    untraceable: `${reader} に渡す kind・parse をこの呼び出しから読み取れないので、JSON の形を確かめているか分からない。呼び出しに { kind: "json", parse } を直接書くか、同じファイルの const の表に書く。`,
+    absent: '{ kind: "json" } に parse がない。',
+    unchecked: '{ kind: "json" } の parse が何も確かめずに値を返している。',
   }[how];
-  return `${file}:${line} ${what}形を確かめて、違えば理由を投げる関数を parse に渡す`;
+  return `${file}:${line} ${what}JSON として読めれば、どんな形でもそのまま通る。形を確かめて、違えば理由を投げる関数を、同じ表の parse に書く`;
 }
 
 function scriptSources(root) {

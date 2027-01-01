@@ -21,7 +21,7 @@ description: 別のクラウドセッションへ minori_v2 の実装イシュ�
 | `issue`、`title` | `HIRANO-123` とイシューの題。1行目と `Linear:` の URL になる |
 | `reservation` | 予約番号。migration・契約変更の番号、なければ `なし` |
 | `paths` | 変更予定パス（glob 可）。直列にするパスを含むなら `serial: true` も書く。照合にだけ使い、依頼文には出さない（受け取ったセッションは Linear の本文から読む） |
-| `parallelWith` | 同時に進めるイシューと、その変更予定パス。相手が複数なら配列で書く。どれかと重なれば `✖` で止まる |
+| `parallelWith` | 同時に進めるイシュー（`HIRANO-123` の形）と、その変更予定パス。相手が複数なら配列で書く。どれかと重なれば `✖` で止まる |
 | `pr` | 積み重ねるときだけ `{"strategy":"stacked","base":"<下のブランチ>"}`。1イシュー1PR なら書かない |
 | `completion`、`remaining` | PR の外に完了条件が残るときだけ `partial` と、残る条件 |
 | `undraft` | マージの条件を満たしたら、Draft を外して squash マージしてよいか。`false` なら Draft のまま残し、マージしない。所有者の確認を待つイシューと、ファジングの修正 PR（[fuzzing.md](../../../docs/harness/fuzzing.md)）は `false` |

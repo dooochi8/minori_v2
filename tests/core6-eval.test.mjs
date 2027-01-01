@@ -270,3 +270,23 @@ test("同じv2 Runを別caseや別機能として二重集計しない", async (
     assert.match(result.stderr, /unique v2 Run ID/);
   } finally { await rm(temporary, { recursive: true, force: true }); }
 });
+
+test("採点票の要素の形が違えば、どこが違うかを理由にして拒否する", () => {
+  const packet = blindPacket(fixture());
+  const withItem = (change) => ({ ...packet, cases: [{ ...packet.cases[0], ...change }, ...packet.cases.slice(1)] });
+  const [candidate] = packet.cases[0].candidates;
+  const wrong = [
+    [null, "review cases"],
+    [{ ...packet, cases: {} }, "review cases"],
+    [{ ...packet, cases: [null] }, "review candidates"],
+    [withItem({ candidates: null }), "review candidates"],
+    [withItem({ candidates: { length: 1 } }), "review candidates"],
+    [withItem({ feature_id: "知らない機能" }), "review feature_id"],
+    [withItem({ feature_id: "constructor" }), "review feature_id"],
+    [withItem({ candidates: [null] }), "review candidate"],
+    [withItem({ candidates: [{ ...candidate, assessment: null }] }), "assessment keys"],
+    [{ ...packet, cases: [] }, "比較対象・seed・入力が異なる採点票"],
+  ];
+  for (const [value, location] of wrong) assert.throws(() => applyScores(fixture(), value), { message: `不正な評価記録: ${location}` }, JSON.stringify(value).slice(0, 200));
+  assert.ok(applyScores(fixture(), packet));
+});

@@ -10,94 +10,99 @@ import { unshapedJsonReads } from "../scripts/json-shape-rules.mjs";
 import { recordOf } from "../scripts/json-shape.mjs";
 import { check } from "../scripts/silent-none-fallback.mjs";
 
-const IMPORTS = 'import { optionalInput, readInput, requireInput } from "./cli-input.mjs";\n';
-const findings = (body, { file = "scripts/a.mjs", imports = IMPORTS } = {}) => unshapedJsonReads(file, imports + body, readerModule).map(({ line, how }) => [line - imports.split("\n").length + 1, how]);
+const IMPORT = 'import { optionalInput, readInput, requireInput } from "./cli-input.mjs";\n';
+const findings = (body, { file = "scripts/a.mjs", imports = IMPORT } = {}) => unshapedJsonReads(file, imports + body, readerModule).map(({ line, how }) => [line - imports.split("\n").length + 1, how]);
+const readWith = (parse) => `requireInput("x", file, { kind: "json", parse: ${parse} });`;
 
 describe("形を確かめない JSON の読み取りを落とす", () => {
-  const rejected = {
-    "requireInput に parse がない": ['requireInput("x", file, { kind: "json" });', [[1, "absent"]]],
-    "readInput に parse がない": ['readInput(file, { kind: "json" });', [[1, "absent"]]],
-    "optionalInput に parse がない": ['optionalInput("x", file, { kind: "json", maxBytes: 9 });', [[1, "absent"]]],
-    "既定の引数の中の呼び出し": ['export function run({ read = (file) => requireInput("x", file, { kind: "json" }) } = {}) {}', [[1, "absent"]]],
-    "引用符つきのキーとテンプレートの kind": ['requireInput("x", file, { "kind": `json` });', [[1, "absent"]]],
-    "parse が undefined": ['requireInput("x", file, { kind: "json", parse: undefined });', [[1, "absent"]]],
-    "parse が null": ['requireInput("x", file, { kind: "json", parse: null });', [[1, "absent"]]],
-    "parse が void 0": ['requireInput("x", file, { kind: "json", parse: void 0 });', [[1, "absent"]]],
-    "const の表に parse がない": ['const OPTIONS = { kind: "json" };\nrequireInput("x", file, OPTIONS);', [[2, "absent"]]],
-    "Object.freeze した const の表に parse がない": ['const OPTIONS = Object.freeze({ kind: "json" });\nrequireInput("x", file, OPTIONS);', [[2, "absent"]]],
-    "const の表を広げても parse がない": ['const BASE = { kind: "json" };\nrequireInput("x", file, { ...BASE, maxBytes: 9 });', [[2, "absent"]]],
-    "後ろの parse: undefined が前の parse を消す": ['const BASE = { kind: "json", parse: check };\nrequireInput("x", file, { ...BASE, parse: undefined });', [[2, "absent"]]],
-    "kind が const の文字列": ['const KIND = "json";\nrequireInput("x", file, { kind: KIND });', [[2, "absent"]]],
-    "素通しの parse": ['requireInput("x", file, { kind: "json", parse: (value) => value });', [[1, "unchecked"]]],
-    "一部を返すだけの parse": ['requireInput("x", file, { kind: "json", parse: ({ rows }) => rows ?? [] });', [[1, "unchecked"]]],
-    "メソッドで書いた素通しの parse": ['requireInput("x", file, { kind: "json", parse(value) { return value; } });', [[1, "unchecked"]]],
-    "素通しの関数の宣言": ['function parse(value) { return value; }\nrequireInput("x", file, { kind: "json", parse });', [[2, "unchecked"]]],
-    "素通しの const の関数": ['const asIs = (value) => value;\nrequireInput("x", file, { kind: "json", parse: asIs });', [[2, "unchecked"]]],
-    "素通しを既定にした引数": ['const read = (file, parse = (value) => value) => requireInput("x", file, { kind: "json", parse });', [[1, "unchecked"]]],
-    "素通しを既定にした分割代入の引数": ['const read = (file, { parse = (value) => value }) => requireInput("x", file, { kind: "json", parse });', [[1, "unchecked"]]],
-    "組み込みの関数": ['requireInput("x", file, { kind: "json", parse: structuredClone });', [[1, "unchecked"]]],
-    "options が引数": ['const read = (file, options) => requireInput("x", file, options);', [[1, "untraceable"]]],
-    "options が import した表": ['import { OPTIONS } from "./options.mjs";\nrequireInput("x", file, OPTIONS);', [[2, "untraceable"]]],
-    "options が let": ['let options = { kind: "json", parse: check };\nrequireInput("x", file, options);', [[2, "untraceable"]]],
-    "追えない表を広げる": ['const read = (file, rest) => requireInput("x", file, { kind: "text", ...rest });', [[1, "untraceable"]]],
-    "計算したキー": ['requireInput("x", file, { [key]: "json" });', [[1, "untraceable"]]],
-    "kind が引数": ['const read = (file, kind) => requireInput("x", file, { kind });', [[1, "untraceable"]]],
-    "引数を広げて渡す": ['requireInput(...args);', [[1, "untraceable"]]],
+  const absent = {
+    "requireInput に parse がない": 'requireInput("x", file, { kind: "json" });',
+    "readInput に parse がない": 'readInput(file, { kind: "json" });',
+    "optionalInput に parse がない": 'optionalInput("x", file, { kind: "json", maxBytes: 9 });',
+    "既定の引数の中の呼び出し": 'export function run({ read = (file) => requireInput("x", file, { kind: "json" }) } = {}) {}',
+    "読み取りを変数に入れ直した呼び出し": 'const read = requireInput; read("x", file, { kind: "json" });',
+    "引用符つきのキーとテンプレートの kind": 'requireInput("x", file, { "kind": `json` });',
+    "const に置いた表": 'const OPTIONS = Object.freeze({ kind: "json" }); requireInput("x", file, OPTIONS);',
+    "const に置いた kind": 'const KIND = "json"; requireInput("x", file, { kind: KIND });',
+    "parse が undefined": readWith("undefined"),
+    "parse が null": readWith("null"),
+    "parse が void 0": readWith("void 0"),
+    "後ろの parse: undefined が前の parse を消す": 'requireInput("x", file, { kind: "json", parse: check, parse: undefined });',
+    "条件の片側が undefined": readWith("strict ? (value) => checked(value) : undefined"),
   };
-  for (const [name, [body, expected]] of Object.entries(rejected)) {
-    test(name, () => assert.deepEqual(findings(body), expected));
-  }
+  for (const [name, body] of Object.entries(absent)) test(name, () => assert.deepEqual(findings(body), [[1, "absent"]]));
 
-  test("別名・namespace・分割代入で受けた読み取りと、別の階層からの import", () => {
-    assert.deepEqual(findings('read("x", file, { kind: "json" });', { imports: 'import { requireInput as read } from "./cli-input.mjs";\n' }), [[1, "absent"]]);
-    assert.deepEqual(findings('input.requireInput("x", file, { kind: "json" });\ninput["readInput"](file, { kind: "json" });', { imports: 'import * as input from "./cli-input.mjs";\n' }), [[1, "absent"], [2, "absent"]]);
-    assert.deepEqual(findings('const { readInput: read } = input;\nread(file, { kind: "json" });', { imports: 'import * as input from "./cli-input.mjs";\n' }), [[2, "absent"]]);
+  const unchecked = {
+    "素通しの parse": readWith("(value) => value"),
+    "一部を返すだけの parse": readWith("({ rows }) => rows ?? []"),
+    "メソッドで書いた素通しの parse": 'requireInput("x", file, { kind: "json", parse(value) { return value; } });',
+    "素通しの関数の宣言": 'function parse(value) { return value; } requireInput("x", file, { kind: "json", parse });',
+    "素通しの const の関数": `const asIs = (value) => value; ${readWith("asIs")}`,
+    "素通しの let の関数": `let asIs = (value) => value; ${readWith("asIs")}`,
+    "素通しを既定にした引数": 'const read = (file, parse = (value) => value) => requireInput("x", file, { kind: "json", parse });',
+    "素通しを既定にした分割代入の引数": 'const read = (file, { parse = (value) => value }) => requireInput("x", file, { kind: "json", parse });',
+    "?? で補った素通し": 'const read = (file, parse) => requireInput("x", file, { kind: "json", parse: parse ?? ((value) => value) });',
+    "|| で補った素通し": 'const read = (file, parse) => requireInput("x", file, { kind: "json", parse: parse || ((value) => value) });',
+    "条件の片側が素通し": readWith("strict ? (value) => value : (value) => checked(value)"),
+    "const の表が持つ素通し": `const SHAPES = Object.freeze({ any: (value) => value }); ${readWith("SHAPES.any")}`,
+    "const の表が持つ素通しを添字で渡す": `const SHAPES = { any: (value) => value }; ${readWith('SHAPES["any"]')}`,
+    "組み込みの関数": readWith("structuredClone"),
+    "組み込みの表が持つ関数": readWith("Object.freeze"),
+    "async の関数は、投げても呼び出し元で失敗にならない": readWith('async (value) => { if (!value.a) throw new Error("表にする"); return value; }'),
+    "generator の関数は、呼んでも本体が動かない": 'function* parse(value) { throw new Error("表にする"); } requireInput("x", file, { kind: "json", parse });',
+    "互いを指して値が決まらない const": `const a = b; const b = a; ${readWith("a")}`,
+    "自分を既定値にした引数": 'const read = (file, parse = parse) => requireInput("x", file, { kind: "json", parse });',
+  };
+  for (const [name, body] of Object.entries(unchecked)) test(name, () => assert.deepEqual(findings(body), [[1, "unchecked"]]));
+
+  test("表のある行を示し、別名・namespace・動的な import・再 export・別の階層からの import も見る", () => {
+    assert.deepEqual(findings('requireInput(\n  "x",\n  file,\n  { kind: "json" },\n);\nreadInput(file, { kind: "json" });'), [[4, "absent"], [6, "absent"]]);
+    for (const imports of ['import { requireInput as read } from "./cli-input.mjs";\n', 'import * as input from "./cli-input.mjs";\n', 'const input = await import("./cli-input.mjs");\n', 'export { readInput } from "./cli-input.mjs";\n']) {
+      assert.deepEqual(findings('const OPTIONS = { kind: "json" };', { imports }), [[1, "absent"]], imports);
+    }
     assert.deepEqual(findings('readInput(file, { kind: "json" });', { file: "scripts/deep/down/a.mjs", imports: 'import { readInput } from "../../cli-input.mjs";\n' }), [[1, "absent"]]);
   });
 });
 
 describe("形を確かめる読み取りと、JSON でない読み取りは通す", () => {
   const accepted = {
-    "throw する parse": 'requireInput("x", file, { kind: "json", parse: (value) => { if (!Array.isArray(value)) throw new Error("配列にする"); return value; } });',
-    "確かめる関数を呼ぶ parse": 'requireInput("x", file, { kind: "json", parse: (packet) => applyScores(input, packet) });',
+    "throw する parse": readWith('(value) => { if (!Array.isArray(value)) throw new Error("配列にする"); return value; }'),
+    "呼び出しなしで throw する parse": readWith("(value) => { if (value === null) throw reason; return value; }"),
+    "確かめる関数を呼ぶ parse": readWith("(packet) => applyScores(input, packet)"),
     "宣言が後ろにある parse": 'requireInput("x", file, { kind: "json", parse });\nfunction parse(value) { return checked(value); }',
-    "import した parse": 'import { parseRows } from "./rows.mjs";\nrequireInput("x", file, { kind: "json", parse: parseRows });',
-    "parse を作る呼び出し": 'requireInput("x", file, { kind: "json", parse: recordOf("表") });',
-    "表が持つ parse": 'requireInput("x", file, { kind: "json", parse: schema.parse });',
-    "Object.freeze した const の表": 'const OPTIONS = Object.freeze({ kind: "json", parse: parseRow });\nconst parseRow = (value) => checked(value);\nrequireInput("x", file, OPTIONS);',
-    "広げた表の parse": 'const BASE = { kind: "json", parse: (value) => checked(value) };\nrequireInput("x", file, { ...BASE, maxBytes: 9 });',
+    "import した parse": `import { parseRows } from "./rows.mjs";\n${readWith("parseRows")}`,
+    "import した表の parse": `import { schema } from "./rows.mjs";\n${readWith("schema.parse")}`,
+    "parse を作る呼び出し": readWith('recordOf("表")'),
+    "const の表が持つ確かめる parse": `const SHAPES = { row: (value) => checked(value) };\n${readWith("SHAPES.row")}`,
+    "条件の両側が確かめる": `const { given } = options;\nconst row = given ?? ((value) => checked(value));\n${readWith("strict ? row : row")}`,
     "呼び出し元から受ける parse": 'const readJson = (label, file, parse) => requireInput(label, file, { kind: "json", parse });',
-    "kind が分からなくても parse がある": 'const read = (file, kind) => requireInput("x", file, { kind, parse: (value) => checked(value) });',
-    "options なし": 'requireInput("x", file);\nreadInput(file);',
-    "kind なし": 'requireInput("x", file, { maxBytes: 9 });',
-    "json 以外の kind": 'requireInput("x", file, { kind: "text" });\nreadInput(file, { kind: "directory" });\nrequireInput("x", file, { kind: "text", parse: (value) => value });',
+    "後ろに広げる表": 'const read = (file, rest) => requireInput("x", file, { ...rest, kind: "json", parse: (value) => checked(value) });',
+    "options なし": 'requireInput("x", file);\nreadInput(file, { maxBytes: 9 });',
+    "json 以外の kind": 'requireInput("x", file, { kind: "text", parse: (value) => value });\nreadInput(file, { kind: "directory" });',
+    "決まらない kind": 'const read = (file, kind) => readInput(file, { kind });',
   };
-  for (const [name, body] of Object.entries(accepted)) {
-    test(name, () => assert.deepEqual(findings(body), []));
-  }
+  for (const [name, body] of Object.entries(accepted)) test(name, () => assert.deepEqual(findings(body), []));
 
-  test("同じ名前でも scripts/cli-input.mjs から来ていない関数", () => {
+  test("scripts/cli-input.mjs を import しないファイルの同じ形の表", () => {
     for (const imports of ["", 'import { readInput } from "./other/cli-input.mjs";\n', 'import { readInput } from "cli-input.mjs";\n']) {
       assert.deepEqual(findings('readInput(file, { kind: "json" });', { imports }), [], imports);
     }
   });
 });
 
-test("check は CLI でない scripts のファイルも見て、種類ごとの直し方と行を示し、対象外の CLI は見ない", async (t) => {
+test("check は CLI でない scripts のファイルも見て、種類ごとの理由と行を示し、対象外の CLI は見ない", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "json-shape-rules-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "scripts/deep"), { recursive: true });
-  const bad = 'import { requireInput } from "../cli-input.mjs";\nexport const read = (file) => requireInput("x", file, { kind: "json" });\nexport const asIs = (file) => requireInput("x", file, { kind: "json", parse: (value) => value });\nexport const any = (file, options) => requireInput("x", file, options);\n';
+  const bad = 'import { requireInput } from "../cli-input.mjs";\nexport const read = (file) => requireInput("x", file, { kind: "json" });\nexport const asIs = (file) => requireInput("x", file, { kind: "json", parse: (value) => value });\n';
   await writeFile(path.join(root, "scripts/deep/helper.mjs"), bad);
   await writeFile(path.join(root, "scripts/exempt.mjs"), `#!/usr/bin/env node\n${bad.replace("../cli-input", "./cli-input")}`);
   await writeFile(path.join(root, manifestFile), '{ "scripts/exempt.mjs": { "exempt": "別のリポジトリの正本" } }');
   execFileSync("git", ["init", "--quiet"], { cwd: root });
   const { problems } = check(root);
-  assert.equal(problems.length, 3, problems.join("\n"));
-  for (const [index, pattern] of [/^scripts\/deep\/helper\.mjs:2 requireInput が JSON を parse なしで読んでいる/u, /^scripts\/deep\/helper\.mjs:3 requireInput の parse が何も確かめずに/u, /^scripts\/deep\/helper\.mjs:4 requireInput に渡す kind・parse をこの呼び出しから読み取れない/u].entries()) {
-    assert.match(problems[index], pattern);
-    assert.match(problems[index], /形を確かめて、違えば理由を投げる関数を parse に渡す$/u);
-  }
+  assert.equal(problems.length, 2, problems.join("\n"));
+  assert.match(problems[0], /^scripts\/deep\/helper\.mjs:2 \{ kind: "json" \} に parse がない。.*違えば理由を投げる関数を、同じ表の parse に書く$/u);
+  assert.match(problems[1], /^scripts\/deep\/helper\.mjs:3 \{ kind: "json" \} の parse が何も確かめずに値を返している。.*違えば理由を投げる関数を、同じ表の parse に書く$/u);
 });
 
 test("recordOf は表だけを返し、それ以外は決めた形を理由にして投げる", () => {

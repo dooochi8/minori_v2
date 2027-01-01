@@ -5,10 +5,16 @@ import { isNonBlankText } from "../../text-value.mjs";
 import { PAGE_HEADER } from "./prompts.mjs";
 import { utf8Bytes, withoutSpaces } from "./search.mjs";
 
-export function parseReplies(value) {
-  if (!isRecord(value) || !isRecord(value.words) || !Object.values(value.words).flat().every(isNonBlankText)) throw new Error("words は「質問の id: 言葉の配列」の表にする");
+const isWords = (words) => Array.isArray(words) && words.every(isNonBlankText);
+
+function parseReplies(value) {
+  if (!isRecord(value) || !isRecord(value.words) || !Object.values(value.words).every(isWords)) throw new Error("words は「質問の id: 言葉の配列」の表にする");
   if (!isRecord(value.scans) || !Object.values(value.scans).every((text) => typeof text === "string")) throw new Error("scans は「画像の名前: 読み取った文字」の表にする");
   return value;
+}
+
+export function readReplies(directory) {
+  return requireInput("偽の応答", path.join(directory, "fake-replies.json"), { kind: "json", parse: parseReplies });
 }
 
 function answerFromPrompt(prompt, evidence) {
@@ -29,7 +35,7 @@ export function messageResponse(output, inputTokens) {
 }
 
 export function createFakeClaude(trial) {
-  const replies = requireInput("偽の応答", path.join(trial.root, "fake-replies.json"), { kind: "json", parse: parseReplies });
+  const replies = readReplies(trial.root);
   const replyTo = {
     rewrite: (id) => ({ words: replies.words[id] ?? [] }),
     answer: (id, prompt) => answerFromPrompt(prompt, trial.questions.find((question) => question.id === id).evidence),

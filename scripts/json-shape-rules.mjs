@@ -1,54 +1,20 @@
-import path from "node:path";
 import ts from "typescript";
-import { constInitializer, declarationOf, isFunctionLike, isTextLiteral, lineOf, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { localImports, nameOfProperty, resolved } from "./cli-arguments.mjs";
+import { SHORT_CIRCUIT_OPERATORS, declarationOf, isFunctionLike, isTextLiteral, lineOf, memberName, parseSource, singleFileChecker, walk } from "./typescript-ast.mjs";
 
-const OPTIONS_AT = new Map([["readInput", 1], ["requireInput", 2], ["optionalInput", 2]]);
-const UNTRACEABLE = Object.freeze({ how: "untraceable" });
-const ABSENT = Object.freeze({ how: "absent" });
-const UNCHECKED = Object.freeze({ how: "unchecked" });
+const ABSENT = "absent";
+const UNCHECKED = "unchecked";
 
-function readerNames(source, fileName, readerModule) {
-  const directory = path.posix.dirname(fileName);
-  const isReader = (specifier) => specifier.startsWith(".") && path.posix.normalize(path.posix.join(directory, specifier)) === readerModule;
-  const { named, namespaces } = moduleBindings(source, { has: isReader }, OPTIONS_AT);
-  return (callee) => {
-    if (ts.isIdentifier(callee)) return named.get(callee.text);
-    const member = memberName(callee);
-    return member !== null && ts.isIdentifier(callee.expression) && namespaces.has(callee.expression.text) ? member : undefined;
-  };
-}
-
-const isFreeze = (node) => ts.isCallExpression(node) && node.expression.getText() === "Object.freeze" && node.arguments.length === 1;
-
-function resolver(checker) {
-  return function resolve(expression) {
-    const node = withoutTransparentWrappers(expression);
-    if (isFreeze(node)) return resolve(node.arguments[0]);
-    if (!ts.isIdentifier(node)) return node;
-    const initializer = constInitializer(checker, node);
-    return initializer === null ? node : resolve(initializer);
-  };
-}
-
-function propertiesOf(expression, resolve) {
-  const literal = resolve(expression);
-  if (!ts.isObjectLiteralExpression(literal)) return null;
-  const properties = new Map();
-  for (const property of literal.properties) {
-    if (ts.isSpreadAssignment(property)) {
-      const spread = propertiesOf(property.expression, resolve);
-      if (spread === null) return null;
-      for (const [name, value] of spread) properties.set(name, value);
-    } else if (ts.isIdentifier(property.name) || isTextLiteral(property.name)) {
-      properties.set(property.name.text, ts.isPropertyAssignment(property) ? property.initializer : ts.isShorthandPropertyAssignment(property) ? property.name : property);
-    } else {
-      return null;
-    }
-  }
-  return properties;
+function propertyOf(table, name) {
+  const property = table.properties.findLast((candidate) => nameOfProperty(candidate) === name);
+  if (property === undefined) return undefined;
+  if (ts.isPropertyAssignment(property)) return property.initializer;
+  return ts.isShorthandPropertyAssignment(property) ? property.name : property;
 }
 
 function canReject(fn) {
+  const returnsLater = fn.asteriskToken !== undefined || fn.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword);
+  if (returnsLater || fn.body === undefined) return false;
   let rejects = false;
   walk(fn.body, (node) => {
     if (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isThrowStatement(node)) rejects = true;
@@ -56,42 +22,42 @@ function canReject(fn) {
   return rejects;
 }
 
-function parseProblem(expression, { checker, resolve }) {
-  const node = resolve(expression);
-  if (isFunctionLike(node) || ts.isMethodDeclaration(node)) return canReject(node) ? null : UNCHECKED;
+function parseProblem(expression, checker, visited = []) {
+  const node = resolved(expression, checker);
+  if (visited.includes(node)) return UNCHECKED;
+  const problemOf = (next) => parseProblem(next, checker, [...visited, node]);
+  const isGlobal = (owner) => ts.isIdentifier(owner) && declarationOf(checker, owner) === null;
   if (node.kind === ts.SyntaxKind.NullKeyword || ts.isVoidExpression(node)) return ABSENT;
+  if (isFunctionLike(node) || ts.isMethodDeclaration(node)) return canReject(node) ? null : UNCHECKED;
+  if (ts.isConditionalExpression(node)) return problemOf(node.whenTrue) ?? problemOf(node.whenFalse);
+  if (ts.isBinaryExpression(node) && SHORT_CIRCUIT_OPERATORS.has(node.operatorToken.kind)) return problemOf(node.left) ?? problemOf(node.right);
+  const member = memberName(node);
+  if (member !== null) {
+    const owner = resolved(node.expression, checker);
+    const value = ts.isObjectLiteralExpression(owner) ? propertyOf(owner, member) : undefined;
+    return value === undefined ? (isGlobal(owner) ? UNCHECKED : null) : problemOf(value);
+  }
   if (!ts.isIdentifier(node)) return null;
+  if (isGlobal(node)) return node.text === "undefined" ? ABSENT : UNCHECKED;
   const declaration = declarationOf(checker, node);
-  if (declaration === null) return node.text === "undefined" ? ABSENT : UNCHECKED;
-  if (isFunctionLike(declaration)) return canReject(declaration) ? null : UNCHECKED;
-  const hasDefault = (ts.isParameter(declaration) || ts.isBindingElement(declaration)) && declaration.initializer !== undefined;
-  return hasDefault ? parseProblem(declaration.initializer, { checker, resolve }) : null;
-}
-
-function callProblem(call, optionsAt, scope) {
-  if (call.arguments.slice(0, optionsAt + 1).some(ts.isSpreadElement)) return UNTRACEABLE;
-  const options = call.arguments[optionsAt];
-  if (options === undefined) return null;
-  const properties = propertiesOf(options, scope.resolve);
-  if (properties === null) return UNTRACEABLE;
-  if (!properties.has("kind")) return null;
-  const kind = scope.resolve(properties.get("kind"));
-  if (isTextLiteral(kind) && kind.text !== "json") return null;
-  const problem = properties.has("parse") ? parseProblem(properties.get("parse"), scope) : ABSENT;
-  return problem === ABSENT && !isTextLiteral(kind) ? UNTRACEABLE : problem;
+  const value = isFunctionLike(declaration) ? declaration : declaration.initializer;
+  return value === undefined ? null : problemOf(value);
 }
 
 export function unshapedJsonReads(fileName, sourceText, readerModule) {
+  if (!localImports(fileName, sourceText).includes(readerModule)) return [];
   const source = parseSource(fileName, sourceText);
-  const readerOf = readerNames(source, fileName, readerModule);
   const checker = singleFileChecker(source);
-  const scope = { checker, resolve: resolver(checker) };
   const findings = [];
   walk(source, (node) => {
-    if (!ts.isCallExpression(node)) return;
-    const reader = readerOf(withoutTransparentWrappers(node.expression));
-    const problem = OPTIONS_AT.has(reader) ? callProblem(node, OPTIONS_AT.get(reader), scope) : null;
-    if (problem !== null) findings.push({ file: fileName, line: lineOf(source, node), reader, how: problem.how });
+    if (!ts.isObjectLiteralExpression(node)) return;
+    const kind = propertyOf(node, "kind");
+    if (kind === undefined) return;
+    const resolvedKind = resolved(kind, checker);
+    if (!isTextLiteral(resolvedKind) || resolvedKind.text !== "json") return;
+    const parse = propertyOf(node, "parse");
+    const how = parse === undefined ? ABSENT : parseProblem(parse, checker);
+    if (how !== null) findings.push({ file: fileName, line: lineOf(source, node), how });
   });
   return findings;
 }

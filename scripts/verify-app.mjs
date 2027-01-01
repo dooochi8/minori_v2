@@ -243,14 +243,22 @@ function parseRun(value) {
   return value;
 }
 
-export function parseResult(value) {
+const isAxeStep = (axe) => axe === undefined || (isRecord(axe) && isRecord(axe.counts) && Array.isArray(axe.rules));
+const isStep = (step) => isRecord(step) && typeof step.name === "string" && typeof step.screenshot === "string" && isAxeStep(step.axe);
+const isAxeRun = (axe) => axe === undefined || axe === null || (isRecord(axe) && typeof axe.version === "string");
+
+function parseResult(value) {
   if (!isRecord(value) || typeof value.scenario !== "string" || typeof value.status !== "string" || !Array.isArray(value.steps) || !Number.isInteger(value.durationMs)) throw new Error("シナリオの結果の形ではない（scenario・status・steps・durationMs がない）");
-  if (!value.steps.every((step) => isRecord(step) && typeof step.name === "string" && typeof step.screenshot === "string")) throw new Error("シナリオの結果の形ではない（steps に name・screenshot のない行がある）");
+  if (!value.steps.every(isStep) || !isAxeRun(value.axe)) throw new Error("シナリオの結果の形ではない（steps の name・screenshot か、axe の version・counts・rules の形が違う）");
   return value;
 }
 
 const RUN_RECORD = Object.freeze({ kind: "json", parse: parseRun });
 const SCENARIO_RESULT = Object.freeze({ kind: "json", parse: parseResult });
+
+export function readScenarioResult(label, directory) {
+  return optionalInput(label, path.join(directory, "result.json"), SCENARIO_RESULT);
+}
 
 export function readRun(runId) {
   const id = runId ?? latestRunId();
@@ -1072,7 +1080,7 @@ function readEvidenceResults(evidenceDirectory, label) {
   for (const entry of requireInput(label, evidenceDirectory, { kind: "directory" })) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
     const directory = path.join(evidenceDirectory, entry.name);
-    const result = optionalInput(label, path.join(directory, "result.json"), SCENARIO_RESULT);
+    const result = readScenarioResult(label, directory);
     if (result !== null) entries.push({ directory, result });
   }
   return entries;

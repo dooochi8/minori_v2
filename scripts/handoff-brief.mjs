@@ -27,12 +27,16 @@ function isIssueId(value) {
   return typeof value === "string" && /^HIRANO-\d+$/u.test(value);
 }
 
+function isLine(value) {
+  return typeof value === "string" && value !== "" && !value.includes("\n");
+}
+
 function isPartner(value) {
-  return isRecord(value) && isIssueId(value.issue) && isStringList(value.paths);
+  return isRecord(value) && isIssueId(value.issue) && Array.isArray(value.paths) && value.paths.every(isLine);
 }
 
 function isStack(value) {
-  return isRecord(value) && value.strategy === "stacked" && typeof value.base === "string" && value.base !== "";
+  return isRecord(value) && value.strategy === "stacked" && isLine(value.base);
 }
 
 function isSerialPath(glob) {
@@ -52,7 +56,7 @@ export function validate(spec, files = []) {
   for (const key of ["title", "reservation", "remaining"]) {
     if (spec[key] !== undefined && (typeof spec[key] !== "string" || /\n/u.test(spec[key]))) problems.push(`${key}: 改行を含まない文字列で書く。`);
   }
-  if (spec.pr !== undefined && !isStack(spec.pr)) problems.push("pr: 積み重ねるときだけ {\"strategy\":\"stacked\",\"base\":\"<下のブランチ>\"} を書く。1イシュー1PR なら書かない。");
+  if (spec.pr !== undefined && !isStack(spec.pr)) problems.push("pr: 積み重ねるときだけ {\"strategy\":\"stacked\",\"base\":\"<下のブランチ>\"} を改行なしで書く。1イシュー1PR なら書かない。");
   if (spec.completion !== undefined && spec.completion !== "partial") problems.push("completion: PR の外に完了条件が残るときだけ partial を書く。");
   if (spec.completion === "partial" && !spec.remaining) problems.push("remaining: partial のときは、PR の外に残る完了条件を書く。");
   if (spec.remaining !== undefined && spec.completion !== "partial") problems.push("remaining: completion: partial のときだけ書く。");
@@ -67,7 +71,7 @@ export function validate(spec, files = []) {
   if (serialHits.length > 0 && spec.serial !== true) problems.push(`serial: ${serialHits.join(", ")} は直列にするパス。単独で進めるなら serial: true を書く。`);
   if (spec.parallelWith !== undefined) {
     if (spec.serial === true) problems.push("parallelWith: 直列のイシューは並列にしない。");
-    else if (partnersOf(spec).length === 0 || !partnersOf(spec).every(isPartner)) problems.push("parallelWith: issue と paths（文字列の配列）を書く。issue は HIRANO-123 の形。相手が複数なら配列で書く。");
+    else if (partnersOf(spec).length === 0 || !partnersOf(spec).every(isPartner)) problems.push("parallelWith: issue と paths（文字列の配列）を書く。issue は HIRANO-123 の形、paths は改行なし。相手が複数なら配列で書く。");
     else for (const partner of partnersOf(spec)) for (const problem of checkParallel({ first: paths, second: partner.paths, files })) problems.push(`parallelWith: ${partner.issue}: ${problem}`);
   }
   return problems;
