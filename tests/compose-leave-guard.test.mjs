@@ -16,6 +16,7 @@ const { otayoriCompose } = await import("../apps/client/dist/types/app/otayori-c
 const { denwaCompose } = await import("../apps/client/dist/types/app/denwa-compose/definition.js");
 const { hiyariCompose } = await import("../apps/client/dist/types/app/hiyari-compose/definition.js");
 const { asobiCompose } = await import("../apps/client/dist/types/app/asobi-compose/definition.js");
+const { hattatsuCompose } = await import("../apps/client/dist/types/app/hattatsu-compose/definition.js");
 const { ehonCompose } = await import("../apps/client/dist/types/app/ehon-compose/definition.js");
 const { yourokuLeaveDialogCopy } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
 const { mailLeaveDialogCopy } = await import("../apps/client/dist/types/app/mail-compose/navigation-guard.js");
@@ -99,6 +100,15 @@ const dialogs = [
     prefix: "asobi",
     lead: EDITOR_LEAD,
     discarded: "入力した遊びの条件と未保存の編集",
+    after: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
+    lockedNotice: "保存・復元などの操作が終わってから移動できます。",
+  },
+  {
+    name: "発達特性サポート",
+    copy: textLeaveDialogCopy(hattatsuCompose),
+    prefix: "hattatsu",
+    lead: EDITOR_LEAD,
+    discarded: "入力した場面と未保存の編集",
     after: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
     lockedNotice: "保存・復元などの操作が終わってから移動できます。",
   },

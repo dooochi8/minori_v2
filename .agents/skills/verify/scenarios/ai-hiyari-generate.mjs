@@ -69,7 +69,7 @@ export default async function aiHiyariGenerate(drive) {
     expect(!copied.includes(await draftField(CHECKS).inputValue()), `「${CHECKS}」はコピーに入れないはず: ${copied}`);
     await step(`hiyari › ボタン「コピー」→ 6項目を見出しつきでコピーし、${CHECKS}は入れない`, { screen: "hiyari" });
 
-    await app.shareInGarden({ includes: EDITED });
+    await app.share({ includes: EDITED });
     await app.copiesFromShare({ button: "ヒヤリハット報告をコピー", text: report, leavesOut: CHECKS });
     await app.revokesShare();
 

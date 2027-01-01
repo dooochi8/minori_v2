@@ -74,6 +74,7 @@ const screens = [
   textRunScreen("denwa"),
   textRunScreen("hiyari"),
   textRunScreen("asobi"),
+  textRunScreen("hattatsu"),
   textRunScreen("ehon"),
   {
     name: "youroku",

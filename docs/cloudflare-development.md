@@ -124,7 +124,7 @@ deployしたWorkerは、次の2つがそろって正しいときだけAI生成�
 
 | 名前 | 中身 |
 |---|---|
-| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`geki`・`kotoba`・`otayori`・`denwa`・`hiyari`・`asobi`・`ehon`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
+| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`geki`・`kotoba`・`otayori`・`denwa`・`hiyari`・`asobi`・`hattatsu`・`ehon`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
 | `AI_FEATURE_CONFIG` | 機能ごとの受付設定のJSON文字列。キーは機能、値は`providerId`・`modelId`・`userCreditUnit`・`reservedUserCredits`・`reservedProviderCostJpyMicros`・`userCreditLimit`・`providerCostJpyMicrosLimit`の7項目ちょうど。公開する機能はすべて設定が要る |
 
 Providerは`providerId`で選ぶ。今あるのは次の3つで、どれも`APP_ENV=development`のときだけ使える。
@@ -133,7 +133,7 @@ Providerは`providerId`で選ぶ。今あるのは次の3つで、どれも`APP_
 |---|---|---|
 | `synthetic` | 公開できる機能すべて | 外部へ通信せず課金もしない。テキストの機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
 | `gemini` | `nurie`・`illust` | 実際の Gemini API を、園が登録したキーで呼ぶ。園のキーが未登録・要確認なら受付を403 `ORGANIZATION_AI_KEY_UNAVAILABLE` で断る。`AI_KEY_ENCRYPTION_KEY_V<版>` が使えない間は503で断る。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
-| `claude` | `mail`・`seisaku`・`youroku`・`geki`・`kotoba`・`otayori`・`denwa`・`hiyari`・`asobi`・`ehon` | 実際の Claude API を、園が登録したキーで呼ぶ。`modelId` は `claude-opus-5-6`・`claude-sonnet-5-6`・`claude-haiku-5-5` のどれか。キーの扱いと実 API の条件は `gemini` と同じ |
+| `claude` | `mail`・`seisaku`・`youroku`・`geki`・`kotoba`・`otayori`・`denwa`・`hiyari`・`asobi`・`hattatsu`・`ehon` | 実際の Claude API を、園が登録したキーで呼ぶ。`modelId` は `claude-opus-5-6`・`claude-sonnet-5-6`・`claude-haiku-5-5` のどれか。キーの扱いと実 API の条件は `gemini` と同じ |
 
 `claude` の契約と原価は `docs/verification/hirano813-claude-text-adapter.md`。テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）は、`providerId: gemini` でテキスト機能を受け付ける配線がまだない。
 

@@ -129,7 +129,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     if (!isMounted()) return;
     setLaunching(false);
     if (result.kind === "rejected" && result.reason === "storage_unavailable") {
-      setSubmissionError("送信の準備を保存できませんでした。ブラウザの保存設定を確認してから、生成ボタンを押してください。入力と編集内容は保持しています。");
+      setSubmissionError("送信の準備を保存できませんでした。ブラウザの保存設定を確認してから、もう一度生成してください。入力と編集内容は保持しています。");
     }
   }
 

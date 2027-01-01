@@ -10,6 +10,7 @@ export * from "./youroku.js";
 export * from "./geki.js";
 export * from "./hiyari.js";
 export * from "./asobi.js";
+export * from "./hattatsu.js";
 export * from "./ehon.js";
 export * from "./kotoba.js";
 export * from "./otayori.js";

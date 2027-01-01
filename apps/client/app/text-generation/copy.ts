@@ -57,11 +57,11 @@ export const TEXT_RETRY_STORAGE_BLOCKED = "受付情報を消去できないた�
 const RELEASE_TO_GENERATE_AGAIN = "「受付不明を解除」を押すと、もう一度生成できます。";
 
 const requestRejectionGuides = {
-  invalid: { cause: "依頼の内容を受け付けられなかったため、", next: "入力を見直して、生成ボタンからもう一度生成してください。", afterRefusedConfirmation: "「受付不明を解除」を押し、入力を見直してから、もう一度生成してください。" },
-  conflict: { cause: "同じ依頼の受付状態と食い違ったため、", next: "生成ボタンからもう一度生成してください。", afterRefusedConfirmation: RELEASE_TO_GENERATE_AGAIN },
-  not_found: { cause: "園が見つからないため、", next: "園を確認して、生成ボタンからもう一度生成してください。", afterRefusedConfirmation: RELEASE_TO_GENERATE_AGAIN },
-  unavailable: { cause: "ログイン状態と園を確認できなかったため、", next: "接続を確認して、生成ボタンからもう一度生成してください。", afterRefusedConfirmation: "接続を確認して、もう一度「受付状況を確認」を押してください。" },
-  consent_required: { cause: TERMS_CONSENT_REQUIRED_CAUSE, next: `${TERMS_CONSENT_RELOAD_STEP}生成ボタンからもう一度生成してください。`, afterRefusedConfirmation: "この画面を閉じずに、ブラウザの別の画面で minori を開いて同意してから、もう一度「受付状況を確認」を押してください。" },
+  invalid: { cause: "依頼の内容を受け付けられなかったため、", next: "入力を見直して、もう一度生成してください。", afterRefusedConfirmation: "「受付不明を解除」を押し、入力を見直してから、もう一度生成してください。" },
+  conflict: { cause: "同じ依頼の受付状態と食い違ったため、", next: "もう一度生成してください。", afterRefusedConfirmation: RELEASE_TO_GENERATE_AGAIN },
+  not_found: { cause: "園が見つからないため、", next: "園を確認して、もう一度生成してください。", afterRefusedConfirmation: RELEASE_TO_GENERATE_AGAIN },
+  unavailable: { cause: "ログイン状態と園を確認できなかったため、", next: "接続を確認して、もう一度生成してください。", afterRefusedConfirmation: "接続を確認して、もう一度「受付状況を確認」を押してください。" },
+  consent_required: { cause: TERMS_CONSENT_REQUIRED_CAUSE, next: `${TERMS_CONSENT_RELOAD_STEP}もう一度生成してください。`, afterRefusedConfirmation: "この画面を閉じずに、ブラウザの別の画面で minori を開いて同意してから、もう一度「受付状況を確認」を押してください。" },
 } as const satisfies Record<TextRequestRejectionReason, Readonly<{ cause: string; next: string; afterRefusedConfirmation: string }>>;
 
 interface TextRequestRejectionCopy {

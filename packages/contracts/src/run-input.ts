@@ -2,6 +2,7 @@ import type { AsobiInputWire } from "./asobi.js";
 import type { DenwaInputWire } from "./denwa.js";
 import type { EhonInputWire } from "./ehon.js";
 import type { GekiInputWire } from "./geki.js";
+import type { HattatsuInputWire } from "./hattatsu.js";
 import type { HiyariInputWire } from "./hiyari.js";
 import type { IllustInputWire } from "./illust.js";
 import type { KotobaInputWire } from "./kotoba.js";
@@ -135,6 +136,15 @@ const TYPED_RUN_INPUT_LAYOUTS = {
     ],
     summary: ["age", "place", "group_size"],
   },
+  hattatsu: {
+    fields: [
+      { field: "age", label: "年齢" },
+      { field: "scene", label: "困っている場面" },
+      { field: "usual", label: "ふだんの様子" },
+      { field: "tried", label: "これまでに試したこと" },
+    ],
+    summary: ["age"],
+  },
   ehon: {
     fields: [
       { field: "looking_for", label: "どんな絵本を探しているか" },
@@ -155,6 +165,7 @@ const TYPED_RUN_INPUT_LAYOUTS = {
   readonly denwa: RunInputLayout<keyof DenwaInputWire>;
   readonly hiyari: RunInputLayout<keyof HiyariInputWire>;
   readonly asobi: RunInputLayout<keyof AsobiInputWire>;
+  readonly hattatsu: RunInputLayout<keyof HattatsuInputWire>;
   readonly ehon: RunInputLayout<keyof EhonInputWire>;
 };
 

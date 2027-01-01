@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import {
   ASOBI_FIXTURES,
+  HATTATSU_FIXTURES,
   CURRENT_CONSENT_VERSIONS as consents,
   DENWA_FIXTURES,
   EHON_FIXTURES,
@@ -16,6 +17,7 @@ import {
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
   asobiInputToWire,
+  hattatsuInputToWire,
   ehonInputToWire,
   ehonNote,
   gekiInputToWire,
@@ -54,6 +56,7 @@ export const TEXT_FEATURES = {
   denwa: { input: denwaInputToWire(DENWA_FIXTURES[0].input), draft: DENWA_FIXTURES[0].draft },
   hiyari: { input: hiyariInputToWire(HIYARI_FIXTURES[0].input), draft: HIYARI_FIXTURES[0].draft },
   asobi: { input: asobiInputToWire(ASOBI_FIXTURES[0].input), draft: ASOBI_FIXTURES[0].draft },
+  hattatsu: { input: hattatsuInputToWire(HATTATSU_FIXTURES[0].input), draft: HATTATSU_FIXTURES[0].draft },
   ehon: { input: ehonInputToWire(EHON_FIXTURES[0].input), draft: { books: EHON_FIXTURES[0].books, note: ehonNote(EHON_FIXTURES[0].books.length) } },
 };
 

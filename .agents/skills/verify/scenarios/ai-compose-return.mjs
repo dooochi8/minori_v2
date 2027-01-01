@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["home", "mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon"];
+export const screens = ["home", "mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon"];
 
 const ENTRIES = [
   { screen: "mail", path: "/ai/mail", heading: "メール返信を整える" },
@@ -12,6 +12,7 @@ const ENTRIES = [
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる" },
   { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる" },
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる" },
+  { screen: "hattatsu", path: "/ai/hattatsu", heading: "関わり方を考える" },
   { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す" },
 ];
 

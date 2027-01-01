@@ -101,7 +101,7 @@ export function TextGenerateCard({ featureId, heading, note, submission, error, 
       notices={(
         <>
           {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"
-            ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
+            ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、もう一度生成してください。"
             : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
           {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
           {error !== null ? <p className="form-message form-message--error" role="alert">{error}</p> : null}

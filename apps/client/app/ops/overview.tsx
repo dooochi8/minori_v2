@@ -70,6 +70,7 @@ const CLIENT_ERROR_SCREEN_LABELS: Readonly<Record<ClientErrorScreen, string>> = 
   denwa: featureLabel("denwa"),
   hiyari: featureLabel("hiyari"),
   asobi: featureLabel("asobi"),
+  hattatsu: featureLabel("hattatsu"),
   ehon: featureLabel("ehon"),
   "shared-form": "共通フォーム",
   "image-prep": "画像の準備",

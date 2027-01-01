@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   ASOBI_FIXTURES,
+  HATTATSU_FIXTURES,
   EHON_FIXTURES,
   GEKI_FIXTURES,
   HIYARI_FIXTURES,
@@ -14,6 +15,7 @@ import {
   TEXT_FEATURE_IDS,
   YOUROKU_FIXTURES,
   asobiInputToWire,
+  hattatsuInputToWire,
   ehonInputToWire,
   gekiInputToWire,
   hiyariInputToWire,
@@ -171,6 +173,7 @@ const REGISTERED = {
   denwa: { body: denwaInputToWire(DENWA_FIXTURES[0].input), maxOutputTokens: 3072 },
   hiyari: { body: hiyariInputToWire(HIYARI_FIXTURES[0].input), maxOutputTokens: 3072 },
   asobi: { body: asobiInputToWire(ASOBI_FIXTURES[0].input), maxOutputTokens: 3072 },
+  hattatsu: { body: hattatsuInputToWire(HATTATSU_FIXTURES[0].input), maxOutputTokens: 3072 },
   ehon: { body: ehonInputToWire(EHON_FIXTURES[0].input), maxOutputTokens: 2048 },
 };
 

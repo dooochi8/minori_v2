@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "ehon", "shared-form"];
+export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "shared-form"];
 
 const WIDTHS = Object.freeze([1280, 320]);
 
@@ -14,6 +14,7 @@ const ENTRIES = Object.freeze([
   { screen: "denwa", path: "/ai/denwa", heading: "電話の台本をつくる", generate: /^電話の台本を生成/u },
   { screen: "hiyari", path: "/ai/hiyari", heading: "ヒヤリハットの報告をつくる", generate: /^報告の下書きを生成/u },
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる", generate: /^遊びの案を生成/u },
+  { screen: "hattatsu", path: "/ai/hattatsu", heading: "関わり方を考える", generate: /^関わり方の案を生成/u },
   { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す", generate: /^絵本を探す/u },
 ]);
 
