@@ -480,7 +480,7 @@ test("git が数えるファイルが作業ツリーで消えていても落ち�
   await rm(path.join(root, "scripts/gone.mjs"));
   assert.deepEqual(check(root), { clis: ["scripts/kept.mjs"], manifest: { "scripts/kept.mjs": { none: "引数を取らない" } }, problems: [] });
   await writeFile(path.join(root, manifestFile), "null");
-  assert.deepEqual(check(root).problems, [`${manifestFile} は「CLI のパス: 扱い」の表にする`]);
+  assert.deepEqual(check(root).problems, [`入力を読めない: ${path.join(root, manifestFile)}（CLI の入力の台帳）: 「CLI のパス: 扱い」の表にする`]);
   await rm(path.join(root, manifestFile));
   assert.match(check(root).problems.join("\n"), /^入力がない: .*cli-inputs\.json（CLI の入力の台帳）$/u);
 });

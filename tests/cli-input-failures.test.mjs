@@ -6,10 +6,10 @@ import path from "node:path";
 import test, { describe } from "node:test";
 
 import { MISSING_PREFIX, UNREADABLE_PREFIX, readInput } from "../scripts/cli-input.mjs";
-import { PLACEHOLDERS, labelOf, manifestFile } from "../scripts/cli-inputs-manifest.mjs";
+import { PLACEHOLDERS, labelOf, manifestFile, parseManifest } from "../scripts/cli-inputs-manifest.mjs";
 import { repositoryRoot } from "../scripts/silent-none-fallback.mjs";
 
-const manifest = readInput(path.join(repositoryRoot, manifestFile), { kind: "json" });
+const manifest = readInput(path.join(repositoryRoot, manifestFile), { kind: "json", parse: parseManifest });
 assert.equal(manifest.status, "found", `${manifestFile} を読めない`);
 const CASE_TIMEOUT_MS = 120_000;
 

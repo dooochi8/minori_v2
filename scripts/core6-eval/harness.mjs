@@ -164,9 +164,11 @@ export function applyScores(data, packet) {
   const stripped = structuredClone(packet);
   requireValue(Array.isArray(stripped?.cases), "review cases");
   for (const item of stripped.cases) {
-    requireValue(Array.isArray(item.candidates), "review candidates");
+    requireValue(object(item) && Array.isArray(item.candidates), "review candidates");
+    requireValue(Object.hasOwn(FEATURES, item.feature_id), "review feature_id");
     for (const candidate of item.candidates) {
-      validateAssessment(candidate.assessment, FEATURES[item.feature_id]?.media);
+      requireValue(object(candidate), "review candidate");
+      validateAssessment(candidate.assessment, FEATURES[item.feature_id].media);
       candidate.assessment = unscored();
     }
   }

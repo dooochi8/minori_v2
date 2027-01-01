@@ -5,7 +5,7 @@ import { isNonBlankText } from "../../text-value.mjs";
 import { PAGE_HEADER } from "./prompts.mjs";
 import { utf8Bytes, withoutSpaces } from "./search.mjs";
 
-function parseReplies(value) {
+export function parseReplies(value) {
   if (!isRecord(value) || !isRecord(value.words) || !Object.values(value.words).flat().every(isNonBlankText)) throw new Error("words は「質問の id: 言葉の配列」の表にする");
   if (!isRecord(value.scans) || !Object.values(value.scans).every((text) => typeof text === "string")) throw new Error("scans は「画像の名前: 読み取った文字」の表にする");
   return value;

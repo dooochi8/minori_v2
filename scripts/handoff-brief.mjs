@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { isRecord } from "../packages/contracts/src/record.ts";
 import { CliInputError, requireInput } from "./cli-input.mjs";
 import { globToRegExp } from "./harness-check.mjs";
+import { recordOf } from "./json-shape.mjs";
 import { SERIAL_PATHS, checkParallel } from "./parallel-check.mjs";
 
 export const KNOWN_KEYS = Object.freeze([
@@ -21,6 +23,18 @@ function isStringList(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string" && item !== "");
 }
 
+function isIssueId(value) {
+  return typeof value === "string" && /^HIRANO-\d+$/u.test(value);
+}
+
+function isPartner(value) {
+  return isRecord(value) && isIssueId(value.issue) && isStringList(value.paths);
+}
+
+function isStack(value) {
+  return isRecord(value) && value.strategy === "stacked" && typeof value.base === "string" && value.base !== "";
+}
+
 function isSerialPath(glob) {
   return SERIAL_PATHS.some((serial) => globToRegExp(serial).test(glob) || globToRegExp(glob).test(serial));
 }
@@ -34,15 +48,17 @@ export function validate(spec, files = []) {
   for (const key of REQUIRED) {
     if (spec[key] === undefined || spec[key] === "" || (Array.isArray(spec[key]) && spec[key].length === 0)) problems.push(`${key}: 必須の項目がない。`);
   }
-  if (spec.issue !== undefined && !/^HIRANO-\d+$/u.test(spec.issue)) problems.push("issue: HIRANO-123 の形で書く。");
+  if (spec.issue !== undefined && !isIssueId(spec.issue)) problems.push("issue: HIRANO-123 の形で書く。");
   for (const key of ["title", "reservation", "remaining"]) {
     if (spec[key] !== undefined && (typeof spec[key] !== "string" || /\n/u.test(spec[key]))) problems.push(`${key}: 改行を含まない文字列で書く。`);
   }
-  if (spec.pr !== undefined && (spec.pr.strategy !== "stacked" || !spec.pr.base)) problems.push("pr: 積み重ねるときだけ {\"strategy\":\"stacked\",\"base\":\"<下のブランチ>\"} を書く。1イシュー1PR なら書かない。");
+  if (spec.pr !== undefined && !isStack(spec.pr)) problems.push("pr: 積み重ねるときだけ {\"strategy\":\"stacked\",\"base\":\"<下のブランチ>\"} を書く。1イシュー1PR なら書かない。");
   if (spec.completion !== undefined && spec.completion !== "partial") problems.push("completion: PR の外に完了条件が残るときだけ partial を書く。");
   if (spec.completion === "partial" && !spec.remaining) problems.push("remaining: partial のときは、PR の外に残る完了条件を書く。");
   if (spec.remaining !== undefined && spec.completion !== "partial") problems.push("remaining: completion: partial のときだけ書く。");
-  if (spec.undraft !== undefined && typeof spec.undraft !== "boolean") problems.push("undraft: true か false。");
+  for (const key of ["undraft", "serial"]) {
+    if (spec[key] !== undefined && typeof spec[key] !== "boolean") problems.push(`${key}: true か false。`);
+  }
   if (spec.ownerDecisions !== undefined && !isStringList(spec.ownerDecisions)) problems.push("ownerDecisions: 文字列の配列で書く。");
   if (spec.notes !== undefined && !isStringList(spec.notes)) problems.push("notes: 文字列の配列で書く。");
   if (spec.paths !== undefined && !isStringList(spec.paths)) problems.push("paths: 文字列の配列で書く（例 [\"scripts/foo.mjs\"]）。");
@@ -51,7 +67,7 @@ export function validate(spec, files = []) {
   if (serialHits.length > 0 && spec.serial !== true) problems.push(`serial: ${serialHits.join(", ")} は直列にするパス。単独で進めるなら serial: true を書く。`);
   if (spec.parallelWith !== undefined) {
     if (spec.serial === true) problems.push("parallelWith: 直列のイシューは並列にしない。");
-    else if (partnersOf(spec).length === 0 || partnersOf(spec).some((partner) => !partner?.issue || !isStringList(partner.paths))) problems.push("parallelWith: issue と paths（文字列の配列）を書く。相手が複数なら配列で書く。");
+    else if (partnersOf(spec).length === 0 || !partnersOf(spec).every(isPartner)) problems.push("parallelWith: issue と paths（文字列の配列）を書く。issue は HIRANO-123 の形。相手が複数なら配列で書く。");
     else for (const partner of partnersOf(spec)) for (const problem of checkParallel({ first: paths, second: partner.paths, files })) problems.push(`parallelWith: ${partner.issue}: ${problem}`);
   }
   return problems;
@@ -87,7 +103,7 @@ function trackedFiles() {
   return execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
 }
 
-export function run(argv, { log = console.log, error = console.error, files = trackedFiles(), readSpec = (file) => requireInput("依頼の JSON", file, { kind: "json" }) } = {}) {
+export function run(argv, { log = console.log, error = console.error, files = trackedFiles(), readSpec = (file) => requireInput("依頼の JSON", file, { kind: "json", parse: recordOf("「項目: 値」の表") }) } = {}) {
   if (argv.length !== 1) {
     error("使い方: node scripts/handoff-brief.mjs <依頼の項目を書いた JSON>");
     return 2;

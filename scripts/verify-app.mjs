@@ -243,8 +243,9 @@ function parseRun(value) {
   return value;
 }
 
-function parseResult(value) {
+export function parseResult(value) {
   if (!isRecord(value) || typeof value.scenario !== "string" || typeof value.status !== "string" || !Array.isArray(value.steps) || !Number.isInteger(value.durationMs)) throw new Error("シナリオの結果の形ではない（scenario・status・steps・durationMs がない）");
+  if (!value.steps.every((step) => isRecord(step) && typeof step.name === "string" && typeof step.screenshot === "string")) throw new Error("シナリオの結果の形ではない（steps に name・screenshot のない行がある）");
   return value;
 }
 

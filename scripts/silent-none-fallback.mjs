@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import { isRecord } from "../packages/contracts/src/record.ts";
 import { isCli, isPythonCli, localImports } from "./cli-arguments.mjs";
 import { CliInputError, optionalInput, requireInput } from "./cli-input.mjs";
-import { manifestFile, manifestProblems, readerModule } from "./cli-inputs-manifest.mjs";
+import { manifestFile, manifestProblems, parseManifest, readerModule } from "./cli-inputs-manifest.mjs";
+import { unshapedJsonReads } from "./json-shape-rules.mjs";
 import { silentFallbacks } from "./silent-fallback-rules.mjs";
 import { repositoryRootFromModule } from "./workspace-boundaries.mjs";
 
@@ -20,6 +21,15 @@ export function explainSilentFallback(finding) {
     catch: `読み取りの失敗を ${finding.fallback} に置き換えている。「読めなかった」が「ない」と同じ扱いになり、打ち間違えたパスや壊れた入力でも成功に見える。`,
   }[finding.how];
   return `${finding.file}:${finding.line} ${what}${readerModule} の readInput（found・missing・unreadable）か requireInput・optionalInput で読み、missing と unreadable をそれぞれ扱う`;
+}
+
+export function explainUnshapedJson({ file, line, reader, how }) {
+  const what = {
+    absent: `${reader} が JSON を parse なしで読んでいる。JSON として読めれば、どんな形でもそのまま通る。`,
+    unchecked: `${reader} の parse が何も確かめずに値を返している。JSON として読めれば、どんな形でもそのまま通る。`,
+    untraceable: `${reader} に渡す kind・parse をこの呼び出しから読み取れないので、JSON の形を確かめているか分からない。呼び出しに { kind: "json", parse } を直接書くか、同じファイルの const の表に書く。`,
+  }[how];
+  return `${file}:${line} ${what}形を確かめて、違えば理由を投げる関数を parse に渡す`;
 }
 
 function scriptSources(root) {
@@ -37,17 +47,18 @@ export function check(root = repositoryRoot) {
   let manifest;
   try {
     sources = scriptSources(root);
-    manifest = requireInput("CLI の入力の台帳", path.join(root, manifestFile), { kind: "json" });
+    manifest = requireInput("CLI の入力の台帳", path.join(root, manifestFile), { kind: "json", parse: parseManifest });
   } catch (error) {
     if (!(error instanceof CliInputError)) throw error;
     return { clis: [], manifest: {}, problems: [error.message] };
   }
   const clis = [...sources].filter(([file, source]) => (file.endsWith(".py") ? isPythonCli(source) : isCli(file, source))).map(([file]) => file).toSorted();
-  const table = isRecord(manifest) ? manifest : {};
-  const isExempt = (file) => isRecord(table[file]) && Object.hasOwn(table[file], "exempt");
+  const isExempt = (file) => isRecord(manifest[file]) && Object.hasOwn(manifest[file], "exempt");
   const program = { clis, sourceOf: (file) => sources.get(file), importsOf: (file) => (sources.has(file) ? localImports(file, sources.get(file)) : []) };
-  const fallbacks = [...sources].filter(([file]) => file.endsWith(".mjs") && file !== readerModule && !isExempt(file)).flatMap(([file, source]) => silentFallbacks(file, source));
-  return { clis, manifest: table, problems: [...manifestProblems(manifest, program), ...fallbacks.map(explainSilentFallback)] };
+  const checked = [...sources].filter(([file]) => file.endsWith(".mjs") && file !== readerModule && !isExempt(file));
+  const fallbacks = checked.flatMap(([file, source]) => silentFallbacks(file, source));
+  const unshaped = checked.flatMap(([file, source]) => unshapedJsonReads(file, source, readerModule));
+  return { clis, manifest, problems: [...manifestProblems(manifest, program), ...fallbacks.map(explainSilentFallback), ...unshaped.map(explainUnshapedJson)] };
 }
 
 export function summary({ clis, manifest }) {
@@ -55,7 +66,7 @@ export function summary({ clis, manifest }) {
   const inputs = entries.reduce((sum, entry) => sum + (entry.inputs?.length ?? 0), 0);
   const count = (kind) => entries.filter((entry) => Object.hasOwn(entry, kind)).length;
   return `silent-none-fallback: CLI ${clis.length} 本（入力 ${inputs} 個・試験 ${inputs * 2} 件を持つ ${count("inputs")} 本、パスを取らない ${count("none")} 本、対象外 ${count("exempt")} 本）。` +
-    "この検査が見る書き方（docs/verification.md）で、読み取りの失敗を空の値に置き換える箇所はない。";
+    "この検査が見る書き方（docs/verification.md）で、読み取りの失敗を空の値に置き換える箇所と、形を確かめない JSON の読み取りはない。";
 }
 
 export function run({ argv = [], root = repositoryRoot, log = console.log, error = console.error } = {}) {

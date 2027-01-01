@@ -1,10 +1,12 @@
 import path from "node:path";
 import { isRecord } from "../packages/contracts/src/record.ts";
 import { FLAG, comparedFlags, mentionedFlags, stringOptions } from "./cli-arguments.mjs";
+import { recordOf } from "./json-shape.mjs";
 import { isNonBlankText } from "./text-value.mjs";
 
 export const manifestFile = "scripts/cli-inputs.json";
 export const readerModule = "scripts/cli-input.mjs";
+export const parseManifest = recordOf("「CLI のパス: 扱い」の表");
 export const labelOf = (input, kind) => (typeof input.label === "string" ? input.label : input.label[kind]);
 export const PLACEHOLDERS = Object.freeze({ input: "{input}", tmp: "{tmp}" });
 const ENTRY_KINDS = Object.freeze(["inputs", "none", "exempt"]);
@@ -101,7 +103,6 @@ function entryProblems(file, entry, program) {
 }
 
 export function manifestProblems(manifest, program) {
-  if (!isRecord(manifest)) return [`${manifestFile} は「CLI のパス: 扱い」の表にする`];
   const problems = [];
   for (const file of program.clis) {
     if (!Object.hasOwn(manifest, file)) {

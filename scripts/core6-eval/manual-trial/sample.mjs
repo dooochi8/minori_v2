@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeWhitePngBase64 } from "../../../packages/contracts/dist/png-output.js";
 import { readInput, requireInput } from "../../cli-input.mjs";
+import { parseReplies } from "./fake.mjs";
 import { assertOutsideGit } from "./inputs.mjs";
 import { TrialError } from "./trial-error.mjs";
 
@@ -16,7 +17,7 @@ export async function writeSample(directory) {
   if (readInput(directory, { kind: "link-stats" }).status !== "missing") throw new TrialError("見本は、まだ無いディレクトリに作る");
   mkdirSync(directory, { mode: 0o700 });
   cpSync(source, directory, { recursive: true });
-  const { scans } = requireInput("偽の応答", path.join(source, "fake-replies.json"), { kind: "json" });
+  const { scans } = requireInput("偽の応答", path.join(source, "fake-replies.json"), { kind: "json", parse: parseReplies });
   const blankPage = Buffer.from(await encodeWhitePngBase64(A4_AT_LONG_SIDE_1568.width, A4_AT_LONG_SIDE_1568.height), "base64");
   for (const name of Object.keys(scans)) writeFileSync(path.join(directory, "scans", `${name}.png`), blankPage);
 }
