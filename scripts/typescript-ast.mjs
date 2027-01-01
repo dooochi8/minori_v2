@@ -117,6 +117,8 @@ export function moduleBindings(source, modules, wanted) {
   return { named, namespaces };
 }
 
+export const unionMembers = (type) => (type.isUnion() ? type.types : [type]);
+
 export function lineOf(source, node) {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }

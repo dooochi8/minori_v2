@@ -1,5 +1,6 @@
 import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
+import type { TextAcceptanceUnknown } from "../acceptance-recovery/table.js";
 import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import type { TextClientError } from "../organization-http.js";
@@ -11,7 +12,7 @@ export type MailRunObservation =
   | Readonly<{ kind: "observation_failed"; runId: string }>
   | Readonly<{ kind: "completed"; runId: string; reference: string; original: MailReplyDraft; settlementPending: boolean }>
   | Readonly<{ kind: "empty" | "refused" | "failed" | "cancelled"; runId: string }>
-  | Readonly<{ kind: "acceptance_unknown"; runId: string | null }>
+  | (TextAcceptanceUnknown & Readonly<{ runId: string | null }>)
   | Readonly<{ kind: "settlement_unknown"; runId: string }>
   | Readonly<{ kind: "error"; reason: string }>;
 
@@ -39,7 +40,7 @@ export function mailCopyRevokes(code: TextClientError["code"]): boolean {
 export function observeMailRun(state: TextRunState<"mail">, runId: string | null): MailRunObservation {
   if (state.kind === "observation_failed") return { kind: "observation_failed", runId: state.target.runId };
   if (state.kind === "error") return state;
-  if (state.kind === "acceptance_unknown") return { kind: "acceptance_unknown", runId };
+  if (state.kind === "acceptance_unknown") return { ...state, runId };
   if (state.kind === "idle" && runId === null) return { kind: "manual" };
   if (state.kind !== "ready" || state.run.runId !== runId) return { kind: "waiting", runId };
   const run = state.run;

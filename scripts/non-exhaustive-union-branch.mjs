@@ -1,7 +1,7 @@
 import path from "node:path";
 import ts from "typescript";
 import { createProjectProgram } from "./typescript-project.mjs";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, lineOf, memberName, outermostTransparentWrapper, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, lineOf, memberName, outermostTransparentWrapper, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
@@ -17,8 +17,6 @@ const CHAINS = [
   { joiners: [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken], comparisons: EQUALITY_OPERATORS },
   { joiners: [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken], comparisons: INEQUALITY_OPERATORS },
 ];
-
-const unionMembers = (type) => (type.isUnion() ? type.types : [type]);
 
 function unionReader(checker) {
   const unionParts = (type) => unionMembers(checker.getBaseConstraintOfType(type) ?? type);

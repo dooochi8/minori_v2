@@ -122,7 +122,6 @@
       "apps/client/app/app-shell-model.ts#isThemePreference（式）",
       "apps/client/app/exports/model.ts#exportRechecksSession（式）",
       "apps/client/app/invitations/model.ts#isManagementRole（式）",
-      "apps/client/app/text-generation/hooks.ts#isTextRequestRejectionReason（式）",
       "packages/contracts/src/account-deletion.ts#validateDeletionInput（式）",
       "packages/contracts/src/consent.ts#isConsentDocumentKind（式）",
       "packages/contracts/src/consent.ts#isConsentPurpose（式）",

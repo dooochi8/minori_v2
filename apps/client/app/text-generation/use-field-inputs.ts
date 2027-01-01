@@ -10,11 +10,12 @@ export function useFieldInputs<Field extends string>(definition: TextComposeInpu
   type Name = ComposeScreenField<Field>;
   const inputs: TextComposeInputs<Name> = definition.inputs;
   const inputIds = useMemo(() => textInputIds(definition.featureId, inputs), [definition.featureId, inputs]);
+  const [firstField] = textInputNames(inputs);
   const [values, setValues] = useState<TextComposeValues<Name>>(() => blankTextInputs(inputs));
   const [check, setCheck] = useState<ComposeCheckState<Field>>(createTextInputCheck);
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: inputIds,
-    firstField: textInputNames(inputs)[0],
+    firstField,
     back: () => advanceCheck({ type: "back" }),
   });
 
@@ -25,6 +26,7 @@ export function useFieldInputs<Field extends string>(definition: TextComposeInpu
   return {
     values,
     check,
+    firstFieldId: inputIds[firstField],
     rows: {
       inputs,
       inputField,
