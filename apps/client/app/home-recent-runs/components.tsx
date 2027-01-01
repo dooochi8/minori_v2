@@ -24,8 +24,19 @@ function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
 }
 
 function errorView(reason: AiRunPageError): HomeRecentRunsView {
-  if (reason === "unauthorized" || reason === "identity_mismatch") return { kind: "loading" };
-  return { kind: "error", title: historyErrorTitle(reason), retry: reason === "consent_required" || canRetryHistory(reason) };
+  switch (reason) {
+    case "unauthorized":
+    case "identity_mismatch":
+      return { kind: "loading" };
+    case "consent_required":
+      return { kind: "error", title: historyErrorTitle(reason), retry: true };
+    case "unavailable":
+    case "invalid":
+    case "not_found":
+    case "forbidden":
+    case "identity_unavailable":
+      return { kind: "error", title: historyErrorTitle(reason), retry: canRetryHistory(reason) };
+  }
 }
 
 export function homeRecentRunsView(state: AiRunHistoryState): HomeRecentRunsView {

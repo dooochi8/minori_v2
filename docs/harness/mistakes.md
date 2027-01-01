@@ -368,7 +368,7 @@
 | 2026-12-23 | HIRANO-737 | guard-misses-equivalent-forms | 型で解決する banned-global の初版も、`??=`・即時関数・getter・配列・`Map` 経由の fetch、変数に入れて展開した `dangerouslySetInnerHTML`、`setAttribute("srcdoc")`、`getOwnPropertyDescriptor` の setter、`timers/promises`、`Reflect.get(globalThis, "process")`、Date の派生クラスの `super()` を見逃し、正規表現の一式は1行の書き方しか試していなかった（thermos の2本と Opus のレビュー）。fetch は注入の位置だけを許す形にし、持ち主を名前ごとに悪例で当たるものだけにして試験で固定し、正規表現は改行した書き方を試して見逃すルールに移し先（HIRANO-798）を宣言させた | ルール化 HIRANO-737 |
 | 2026-12-24 | HIRANO-800 | docs-claims-unverified-behavior | 文書に「sign-in の 503 では Session を変えない」と書いたが、上流が成功で本文が読めない経路では Better Auth が作った Session が残りうる（Opus のレビュー）。5xx の場合に限った書き方に直した | ルール化待ち HIRANO-724 |
 | 2026-12-24 | HIRANO-800 | uneven-message-constants | 同じ差分で sign-in の 503 の文言は定数、revoke-all の 503 の文言はその場の文字列と持ち方が揃っていなかった（Opus のレビュー）。両方を定数にした | 一回限り |
-| 2026-12-24 | HIRANO-784 | non-exhaustive-union-branch | SessionState に maintenance を足したのに、園の API の前の確認が「error か consent_required なら使えない、authenticated でなければ unauthorized」の述語の並びで受けていたため、メンテナンスがログイン切れになり作成画面の入力を捨てる経路ができた（thermos 2本と Opus のレビュー）。全状態を列挙する switch（sessionRejection）にして試験を足した | 記録 |
+| 2026-12-24 | HIRANO-784 | non-exhaustive-union-branch | SessionState に maintenance を足したのに、園の API の前の確認が「error か consent_required なら使えない、authenticated でなければ unauthorized」の述語の並びで受けていたため、メンテナンスがログイン切れになり作成画面の入力を捨てる経路ができた（thermos 2本と Opus のレビュー）。全状態を列挙する switch（sessionRejection）にして試験を足した | ルール化 HIRANO-806 |
 | 2026-12-24 | HIRANO-784 | unstopped-inflight-work | 止める手順を足したとき、止める前の版で走り続ける定時処理（最長15分）と受付後の AI 送信（最長90秒）を考えず、毎時0分の注意を消していた（thermos と Opus のレビュー）。止める時刻の制限（毎時55分〜15分を避ける）と、waitUntil の30秒の上限を根拠にした2分の待ちを手順に入れた | 記録 |
 | 2026-12-26 | HIRANO-803 | hang-without-timeout | /api/health の D1・R2 への到達確認に時間の上限がなく、応答しないまま止まると 503 も返さず Worker の上限まで待つ（thermos 2本と Opus のレビュー）。platform の scheduleAfter で3秒の上限を付け、止まったままの D1 で unreachable になる試験を足した | 文章のみ: 外部 I/O の await に上限が要るかは呼び出しの目的で決まり、静的に一律には決められない。死活確認のような応答時間が目的の経路は試験で上限を示す |
 | 2026-12-26 | HIRANO-803 | untested-branch | 定期処理で AI の実行が失敗したとき run を失敗にする分岐に試験がなかった（thermos と Opus のレビュー）。D1 の候補取得だけを失敗させ、failed_tasks・reject・ログに本文を出さないことを見る試験を足した | ルール化 HIRANO-717 |
@@ -380,7 +380,7 @@
 | 2026-12-26 | HIRANO-803 | incomplete-event-coverage | 「実行ごとに必ず1行」としたのに、メンテナンス中に止めた実行では scheduled_run が出ず、来ないことを条件に通知すると誤報になる（thermos のレビュー）。outcome skipped の行を出すようにした | 記録 |
 | 2026-12-26 | HIRANO-803 | inflight-request-shared | /api/health の使い回しで、確かめている最中の Promise を別の要求と共有していたため、最初の要求が取り消されると I/O とタイマーが止まり、続く要求が時間の上限なしで待ちうる（修正の再レビュー、Opus）。確かめ終えた値だけを使い回すようにし、試験を続けて呼ぶ形に変えた | 記録 |
 | 2026-12-27 | HIRANO-790 | conflated-state-kinds | 画像の結果の詳細で、同意待ち（403 CONSENT_REQUIRED）を不明な失敗として出していた（Opus のレビュー役）。imageDetailFailure で再読み込みと同意の案内に分けた | ルール化待ち HIRANO-821 |
-| 2026-12-27 | HIRANO-790 | non-exhaustive-union-branch | ホームの最近の結果が同意待ちをログイン切れと同じ「読み込み中」に寄せ、同意の画面へ移らなかったときに止まったままになる経路があった（thermos のレビュー）。題名と再取得を出し、試験を足した | ルール化待ち HIRANO-806 |
+| 2026-12-27 | HIRANO-790 | non-exhaustive-union-branch | ホームの最近の結果が同意待ちをログイン切れと同じ「読み込み中」に寄せ、同意の画面へ移らなかったときに止まったままになる経路があった（thermos のレビュー）。題名と再取得を出し、試験を足した | ルール化 HIRANO-806 |
 | 2026-12-27 | HIRANO-796 | focus-target-disabled | 要録の生成中に「入力に戻る」を押すと、移し先の最初の欄が disabled なので focus が空振りし、ボタンも消えてフォーカスが body に落ちた（thermos と Opus のレビュー）。劇・製作と同じく生成中はボタンを押せなくした | 記録 |
 | 2026-12-27 | HIRANO-796 | copied-hook-wiring | 確認の段のフォーカスを共通 hook にしたのに、見出しの ref 2つと「入力に戻る」の手順を6画面に写していた（thermos の保守性担当）。hook が ref と backToInput を持つ形にした | 文章のみ: どこまでが同じ配線かは画面の意味で決まり、静的に照合できない（typescript-best-practices の規則） |
 | 2026-12-27 | HIRANO-796 | duplicate-state-shape | 同じ確認の状態を、イラストは段ごとの union、ほかの5画面は誤りをどの段でも持てる平らな形で持ち、ぬりえ・イラストだけ確認済みを ready と呼んでいた（thermos の保守性担当）。compose-check.ts の ComposeCheckState に揃え、confirmed に統一した | 文章のみ: 二つの型が同じ概念かは意味で決まり、静的に照合できない。共有の型を置いて寄せる |
@@ -702,6 +702,8 @@
 | 2027-01-01 | HIRANO-842 | overbroad-pattern | 同じ検査が「各自閉める」を「自閉」、「健康診断」を「診断」と読み、ふつうの下書きを失敗にした（レビュー役の実行）。直したあとも「対処方法」を「処方」、「園児相互」を「児相」と読んだ（2回目のレビュー）。3回目のレビューでは、誤飲の記録「飲んだ薬の数」まで落としていた。ふだんの文102件が通ることを、前後の文字を変えて試験で確かめる | ルール化 HIRANO-842 |
 | 2027-01-01 | HIRANO-842 | mandatory-text-skips-state | どの結果にも出すと決めた相談先の案内が、下書きを読めないときの画面と、JSON の書き出しに出なかった。正常に読めた状態だけで確かめていた（レビュー役の実行）。画面は 503 の試験、書き出しは2形式の試験で止める | ルール化 HIRANO-842 |
 | 2027-01-01 | HIRANO-842 | copy-assumes-context | 失敗の文が、通信の失敗でも入力の診断名のせいに読め、断られたあとの案内は、まだ押せない生成ボタンを押すように書いていた（レビュー役） | ルール化待ち HIRANO-826 |
+| 2027-01-01 | #587 | guard-misses-equivalent-forms | 立場の値の寄せ間違いの検査が、union の一部の形だけが持つ値（`state.kind === "error"` の後の `state.reason`）を絞られた後の型で見て、先に比べた立場の値が消えると素通りした（thermos 2本と Opus のレビュー）。持ち主の形ごとに宣言した型を集め、`const` と分割代入で受けた値・型引数・`!(…)`・片側だけ別の条件つきの並びも見るようにして、悪例を試験に足した | ルール化 HIRANO-806 |
+| 2027-01-01 | #587 | vacuous-test | 並びを表と switch へ移したとき、値を違う組に書いても落ちない試験が残った（利用状況と2段階認証のログイン切れ、保持期間の取得など。thermos の品質担当と Opus のレビュー）。理由ごとの結果を並べた試験を足した。直した後の再レビューで、共有の詳細・園の確認・ログインの二重送信にも同じ穴が見つかり、試験を足した（表の値の入れ替えや `disabled` の削除など13か所の壊した形で、修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
 | 2027-01-01 | #589 | copy-change-missed-references | ぬりえにも「入力に戻る」を出したのに、全 App の確かめ直しの試験の「ぬりえにはない」という分岐、規約の試験が渡す古い引数、検証手順書の「ぬりえには「入力に戻る」がない」が残った。画像の試験だけを回して push し、CI の root の試験2件が落ちた（Opus と thermos のレビュー、CI） | ルール化待ち HIRANO-971 |
 | 2027-01-01 | #589 | copy-assumes-context | 生成を受け付けたか分からないときの説明が、画面にない「状態」の確認を求め、履歴へ移ると入力が消えるのに「入力内容は保持しています」と書いていた（Opus のレビュー）。イラストの前からの文も同じで、両方の画面を、履歴で確かめることと入力が消えることを伝える文に直し、試験で固定した | ルール化待ち HIRANO-826 |
 

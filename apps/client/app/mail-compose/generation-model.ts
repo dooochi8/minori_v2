@@ -57,7 +57,22 @@ export function observeMailRun(state: TextRunState<"mail">, runId: string | null
   return { kind: "error", reason: "invalid" };
 }
 
-const REJECTIONS_BEFORE_REQUEST: ReadonlySet<TextSubmissionRejection> = new Set(["busy", "feature_unavailable", "invalid_parent", "run_selected", "not_ready", "storage_unavailable"]);
+const REJECTED_BEFORE_REQUEST = {
+  busy: true,
+  feature_unavailable: true,
+  invalid_parent: true,
+  run_selected: true,
+  not_ready: true,
+  storage_unavailable: true,
+  unauthorized: false,
+  consent_required: false,
+  forbidden: false,
+  not_found: false,
+  conflict: false,
+  unknown: false,
+  invalid: false,
+  unavailable: false,
+} as const satisfies Record<TextSubmissionRejection, boolean>;
 
 export function mailSubmissionChangesNotice(result: TextSubmissionResult<"mail">): boolean {
   switch (result.kind) {
@@ -65,7 +80,7 @@ export function mailSubmissionChangesNotice(result: TextSubmissionResult<"mail">
     case "acceptance_unknown":
       return true;
     case "rejected":
-      return !REJECTIONS_BEFORE_REQUEST.has(result.reason);
+      return !REJECTED_BEFORE_REQUEST[result.reason];
     case "quota_rejected":
     case "suspended_rejected":
     case "request_rejected":

@@ -55,11 +55,21 @@ export function RetentionSettingsCard({ organizationId, gardenName, onSessionRec
   useKeyedSubscription(JSON.stringify(["retention", organizationId, attempt]), (signal) => {
     fetchRetentionPolicy(organizationId, signal).then((result) => {
       if (signal.aborted) return;
-      if (result.kind === "signed_out" || result.kind === "consent_required") {
-        onSessionRecheck();
-        return;
+      switch (result.kind) {
+        case "signed_out":
+        case "consent_required":
+          onSessionRecheck();
+          return;
+        case "ready":
+          setLoad({ kind: "ready", policy: result.policy, cancelKey: crypto.randomUUID() });
+          return;
+        case "forbidden":
+        case "conflict":
+        case "pending":
+        case "applying":
+        case "unavailable":
+          setLoad({ kind: "unavailable" });
       }
-      setLoad(result.kind === "ready" ? { kind: "ready", policy: result.policy, cancelKey: crypto.randomUUID() } : { kind: "unavailable" });
     }).catch(() => {
       if (!signal.aborted) setLoad({ kind: "unavailable" });
     });
@@ -73,20 +83,23 @@ export function RetentionSettingsCard({ organizationId, gardenName, onSessionRec
   }
 
   function fail(failure: RetentionFailure, retry: (message: string) => Step = (message) => ({ kind: "failed", message })) {
-    if (failure === "consent_required") {
-      setStep({ kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE });
-      onSessionRecheck();
-      return;
+    switch (failure) {
+      case "consent_required":
+        setStep({ kind: "failed", message: TERMS_CONSENT_REQUIRED_MESSAGE });
+        onSessionRecheck();
+        return;
+      case "signed_out":
+        onSessionRecheck();
+        return;
+      case "conflict":
+      case "pending":
+        reload(FAILURE_MESSAGES[failure]);
+        return;
+      case "forbidden":
+      case "applying":
+      case "unavailable":
+        setStep(retry(FAILURE_MESSAGES[failure]));
     }
-    if (failure === "signed_out") {
-      onSessionRecheck();
-      return;
-    }
-    if (failure === "conflict" || failure === "pending") {
-      reload(FAILURE_MESSAGES[failure]);
-      return;
-    }
-    setStep(retry(FAILURE_MESSAGES[failure]));
   }
 
   async function preview(days: ConversationRetentionDays) {

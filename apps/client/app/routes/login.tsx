@@ -201,7 +201,9 @@ export default function Login() {
         case "maintenance":
           setAuthState({ kind: "maintenance", landing });
           return;
-        default:
+        case "restoring":
+        case "cleanup_failed":
+        case "error":
           setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       }
     } catch (error) {
@@ -430,9 +432,7 @@ export default function Login() {
     );
   }
 
-  const busy =
-    authState.kind === "submitting" ||
-    (authState.kind === "authenticated" && authState.busy === true);
+  const submitting = authState.kind === "submitting";
 
   return (
     <main className="registration-shell login-shell">
@@ -457,7 +457,7 @@ export default function Login() {
               <p className="form-message form-message--error" role="alert">{authState.message}</p>
             ) : null}
             <a className="primary-link session-home-link" href="/">ホームへ進む</a>
-            <button className="secondary-button" type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
+            <button className="secondary-button" type="button" onClick={signOut} disabled={authState.busy}>この端末からログアウト</button>
             <form className="revoke-form" onSubmit={revokeAll}>
               <label htmlFor="reauth-password">現在のパスワード</label>
               <p>重要な操作のため、現在のパスワードを再入力してください。</p>
@@ -469,10 +469,10 @@ export default function Login() {
                 maxLength={REGISTRATION_LIMITS.passwordMaxLength}
                 value={reauthPassword}
                 onChange={(event) => setReauthPassword(event.target.value)}
-                disabled={busy}
+                disabled={authState.busy}
                 required
               />
-              <button className="secondary-button" type="submit" disabled={busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべての端末からログアウト</button>
+              <button className="secondary-button" type="submit" disabled={authState.busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべての端末からログアウト</button>
             </form>
           </div>
         ) : authState.kind === "two_factor" ? (
@@ -495,12 +495,12 @@ export default function Login() {
             </div>
             <form onSubmit={signIn} noValidate>
               <label htmlFor="email">メールアドレス</label>
-              <input id="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={busy} required />
+              <input id="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={submitting} required />
               <label htmlFor="password">パスワード</label>
-              <input id="password" type="password" autoComplete="current-password" minLength={REGISTRATION_LIMITS.passwordMinLength} maxLength={REGISTRATION_LIMITS.passwordMaxLength} value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy} required />
+              <input id="password" type="password" autoComplete="current-password" minLength={REGISTRATION_LIMITS.passwordMinLength} maxLength={REGISTRATION_LIMITS.passwordMaxLength} value={password} onChange={(event) => setPassword(event.target.value)} disabled={submitting} required />
               {authState.kind === "error" ? <p className="form-message form-message--error" role="alert">{authState.message}</p> : null}
               {authState.kind === "signed_out" && authState.message ? <p className="form-message form-message--accepted" role="status">{authState.message}</p> : null}
-              <button type="submit" disabled={busy}>{busy ? "ログインしています…" : "ログイン"}</button>
+              <button type="submit" disabled={submitting}>{submitting ? "ログインしています…" : "ログイン"}</button>
             </form>
             <p className="availability-note">アカウントをお持ちでない場合は <a href="/register">新規登録</a> へ進んでください。</p>
           </>

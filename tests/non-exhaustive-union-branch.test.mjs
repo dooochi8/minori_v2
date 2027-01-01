@@ -1,0 +1,248 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { explainNonExhaustiveUnionBranch, nonExhaustiveUnionBranches } from "../scripts/non-exhaustive-union-branch.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const PRELUDE = `import { restoreSession, type SessionState } from "./app-shell-model.js";
+import { TextClientError, type OrganizationRequest, type OrganizationScope } from "./organization-http.js";
+import type { AiRunPageError } from "./ai-results/hooks.js";
+type Standing = "ready" | "unauthorized" | "consent_required" | "failed";
+type Result = Readonly<{ kind: Standing }>;
+export type { AiRunPageError, OrganizationRequest, OrganizationScope, Result, SessionState, Standing };
+export { restoreSession, TextClientError };
+`;
+const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
+
+const SAMPLES = {
+  maintenanceBeforeFix: `export async function authorize(request: OrganizationRequest, scope: OrganizationScope, signal?: AbortSignal) {
+  const session = await restoreSession(request, signal);
+  if (session.kind === "error" || session.kind === "consent_required") throw new TextClientError("unavailable");
+  if (session.kind !== "authenticated" || session.session.user.id !== scope.userId) throw new TextClientError("unauthorized");
+}`,
+  recentRunsBeforeFix: `export function errorView(reason: AiRunPageError) {
+  if (reason === "unauthorized" || reason === "consent_required" || reason === "identity_mismatch") return { kind: "loading" };
+  return { kind: "error" };
+}`,
+  exhaustive: `const RETRYABLE = { ready: false, unauthorized: false, consent_required: false, failed: true } as const satisfies Record<Standing, boolean>;
+export const retryable = (reason: Standing) => RETRYABLE[reason];
+export function screen(reason: Standing): string {
+  switch (reason) {
+    case "ready": return "ready";
+    case "unauthorized":
+    case "consent_required": return "entry";
+    case "failed": return "error";
+  }
+}
+export function afterReady(result: Result): string {
+  if (result.kind === "ready") return "ready";
+  switch (result.kind) {
+    case "unauthorized": return "login";
+    case "consent_required": return "consent";
+    case "failed": return "error";
+  }
+}
+export function rejection(session: SessionState): string {
+  switch (session.kind) {
+    case "authenticated": return "ok";
+    case "signed_out":
+    case "deletion_pending": return "unauthorized";
+    case "restoring":
+    case "consent_required":
+    case "update_required":
+    case "maintenance":
+    case "cleanup_failed":
+    case "error": return "unavailable";
+  }
+}`,
+  sameMeaning: `const UNAUTHORIZED = "unauthorized";
+export function chains(result: Result, maybe: Result | undefined) {
+  const { kind } = result;
+  return [
+    "unauthorized" === result.kind || "consent_required" === result.kind,
+    result.kind == "unauthorized" || result.kind == "consent_required",
+    (result.kind === "unauthorized") || ((result["kind"] === "consent_required")),
+    result.kind === UNAUTHORIZED || result.kind === "consent_required",
+    maybe?.kind === "unauthorized" || maybe?.kind === "consent_required",
+    kind === "unauthorized" || kind === "consent_required",
+    result.kind === "unauthorized" || Math.random() > 2 || result.kind === "consent_required",
+    result.kind !== "unauthorized" && result.kind !== "consent_required",
+    !(result.kind === "unauthorized" || result.kind === "consent_required"),
+    result.kind as Standing === "unauthorized" || result.kind! === "failed",
+    !(result.kind === "unauthorized") && !(result.kind === "failed"),
+    (result.kind === "unauthorized" && Math.random() > 2) || result.kind === "failed",
+    ((result.kind === "unauthorized" || result.kind === "failed") as boolean) || result.kind === "ready",
+  ];
+}
+export const generic = <T extends Standing>(reason: T) => reason === "unauthorized" || reason === "failed";
+export const genericOwner = <T extends Result>(result: T) => result.kind === "unauthorized" || result.kind === "failed";
+export const sessionChanged = (code: "session_changed" | "sent" | "failed") => code === "sent" || code === "failed";
+export const halfConditional = (reason: Standing, x: boolean) => (reason !== "unauthorized" || x) && reason !== "failed";
+export const negatedConditional = (reason: Standing, x: boolean) => !(reason === "unauthorized" && x) && reason !== "failed";
+export const negatedGroup = (reason: Standing) => !(reason === "unauthorized" || reason === "failed") && reason !== "ready";`,
+  narrowed: `type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "error"; reason: "unauthorized" | "forbidden" | "failed" }>;
+export const both = (state: State) => state.kind === "error" && (state.reason === "unauthorized" || state.reason === "forbidden");
+export const neither = (state: State) => state.kind === "error" && state.reason !== "unauthorized" && state.reason !== "forbidden";
+export const spread = (state: State) => (state.kind === "error" && state.reason === "unauthorized") || (state.kind === "error" && state.reason === "forbidden");
+export const maybe = (state: State | undefined) => state?.kind === "error" && (state.reason === "unauthorized" || state.reason === "forbidden");
+export function afterUnauthorized(state: State, listed: ReadonlySet<string>) {
+  if (state.kind !== "error") return "loading";
+  if (state.reason === "unauthorized") return "login";
+  if (listed.has(state.reason)) return "listed";
+  switch (state.reason) {
+    case "forbidden": return "forbidden";
+    default: return "error";
+  }
+}
+export function received(state: State, listed: ReadonlySet<string>) {
+  if (state.kind !== "error" || state.reason === "unauthorized") return [];
+  const direct = state.reason;
+  const { reason } = state;
+  const { reason: renamed } = state;
+  const copied = state;
+  const { reason: second } = copied;
+  return [listed.has(direct), listed.has(reason), listed.has(renamed), listed.has(copied.reason), listed.has(second)];
+}
+export function afterGuard(code: string, value: unknown, isStanding: (input: unknown) => input is Standing) {
+  if (!isStanding(code) || !isStanding(value)) return [];
+  return [code === "unauthorized" || code === "failed", value === "unauthorized" || value === "failed"];
+}`,
+  lists: `const ENTRIES: ReadonlySet<Standing> = new Set<Standing>(["unauthorized", "consent_required"]);
+const LISTED: readonly Standing[] = ["unauthorized", "consent_required"];
+export const inSet = (result: Result) => ENTRIES.has(result.kind);
+export const inArray = (reason: Standing) => LISTED.includes(reason);
+export const indexed = (reason: Standing) => LISTED.indexOf(reason) >= 0;
+export const optional = (reason: Standing, entries?: ReadonlySet<Standing>) => entries?.has(reason);
+export const inText = (message: string, reason: Standing) => message.includes(reason);
+export const inGenericText = <T extends string>(message: T, reason: Standing) => message.includes(reason);
+export const inOptionalText = (message: string | undefined, reason: Standing) => message?.includes(reason);
+export const inTextOrArray = (listed: string | readonly string[], reason: Standing) => listed.includes(reason);`,
+  switches: `export function withDefault(reason: Standing) {
+  switch (reason) {
+    case "ready": return "ready";
+    case "unauthorized": return "login";
+    default: return "error";
+  }
+}
+export function withoutDefault(reason: Standing, report: (label: string) => void) {
+  switch (reason) {
+    case "ready":
+    case "unauthorized":
+    case "failed":
+      report(reason);
+  }
+}`,
+  notStanding: `type Phase = "idle" | "sending" | "sent" | "failed";
+export const busy = (phase: Phase) => phase === "idle" || phase === "sending";
+export function label(phase: Phase) {
+  switch (phase) {
+    case "idle": return "待機";
+    default: return "その他";
+  }
+}
+export const phases = (phase: Phase, listed: ReadonlySet<Phase>) => listed.has(phase);
+export const text = (value: string) => value === "unauthorized" || value === "consent_required";`,
+  separateValues: `export const either = (left: Standing, right: Standing) => left === "unauthorized" || right === "consent_required";
+export const single = (reason: Standing) => reason === "unauthorized";
+export const mixed = (reason: Standing, enabled: boolean) => enabled || reason === "unauthorized";
+export const both = (left: Result, right: Result) => left.kind !== "failed" && right.kind !== "ready";`,
+};
+
+const sampleFile = (name) => `apps/client/app/zz-${name}.ts`;
+const outsideFile = "apps/client/zz-outside.ts";
+const virtualFiles = new Map([
+  ...Object.entries(SAMPLES).map(([name, source]) => [path.join(root, sampleFile(name)), `${PRELUDE}${source}\n`]),
+  [path.join(root, outsideFile), `type Standing = "ready" | "unauthorized" | "failed";\nexport const f = (reason: Standing) => reason === "ready" || reason === "failed";\n`],
+]);
+const checked = nonExhaustiveUnionBranches({ root, virtualFiles });
+const repositoryFindings = checked.findings.filter(({ file }) => !file.startsWith("apps/client/app/zz-"));
+
+function sampleLabels(name) {
+  assert.ok(checked.files.includes(sampleFile(name)), `${name} の見本を読めていない`);
+  return checked.findings.filter(({ file }) => file === sampleFile(name))
+    .map(({ line, kind, value, members }) => [line - PRELUDE_LINES, kind, value, ...members].join(":"));
+}
+
+test("apps/client は利用者の立場（ログイン切れ・再同意待ち・メンテナンスなど）を含む値を、一部だけ分けて残りを既定へ落とさない（non-exhaustive-union-branch）", () => {
+  for (const file of ["apps/client/app/organization-http.ts", "apps/client/app/home-recent-runs/components.tsx", "apps/client/app/app-shell-hooks.ts"]) {
+    assert.ok(checked.files.includes(file), `${file} を読めていない`);
+  }
+  assert.deepEqual(repositoryFindings.map(explainNonExhaustiveUnionBranch), []);
+});
+
+test("HIRANO-784 の修正前の形（メンテナンスがログイン切れに落ちた Session の確認）を止める", () => {
+  assert.deepEqual(sampleLabels("maintenanceBeforeFix"), ["3:comparison-chain:session.kind:error:consent_required"]);
+});
+
+test("HIRANO-790 の修正前の形（同意待ちを読み込み中に寄せたホームの最近の結果）を止める", () => {
+  assert.deepEqual(sampleLabels("recentRunsBeforeFix"), ["2:comparison-chain:reason:unauthorized:consent_required:identity_mismatch"]);
+});
+
+test("すべての値を並べた switch と satisfies Record の表、1つを先に分けた後の残りの switch は通す", () => {
+  assert.deepEqual(sampleLabels("exhaustive"), []);
+});
+
+test("同じ意味の別の書き方（左右の入れ替え・==・括弧・添字・定数・?.・分割代入・間に別の条件・!== と &&・否定・型の表明・片側だけ別の条件つき・型引数）も止める", () => {
+  assert.deepEqual(sampleLabels("sameMeaning"), [
+    "5:comparison-chain:result.kind:unauthorized:consent_required",
+    "6:comparison-chain:result.kind:unauthorized:consent_required",
+    "7:comparison-chain:result.kind:unauthorized:consent_required",
+    "8:comparison-chain:result.kind:unauthorized:consent_required",
+    "9:comparison-chain:maybe.kind:unauthorized:consent_required",
+    "10:comparison-chain:kind:unauthorized:consent_required",
+    "11:comparison-chain:result.kind:unauthorized:consent_required",
+    "12:comparison-chain:result.kind:unauthorized:consent_required",
+    "13:comparison-chain:result.kind:unauthorized:consent_required",
+    "14:comparison-chain:result.kind:unauthorized:failed",
+    "15:comparison-chain:result.kind:unauthorized:failed",
+    "16:comparison-chain:result.kind:unauthorized:failed",
+    "17:comparison-chain:result.kind:unauthorized:failed:ready",
+    "20:comparison-chain:reason:unauthorized:failed",
+    "21:comparison-chain:result.kind:unauthorized:failed",
+    "22:comparison-chain:code:sent:failed",
+    "23:comparison-chain:reason:unauthorized:failed",
+    "24:comparison-chain:reason:unauthorized:failed",
+    "25:comparison-chain:reason:unauthorized:failed:ready",
+  ]);
+});
+
+test("先に分けて絞られた後の値（union の一部の形だけが持つ値、const や分割代入で受けた値）と、型ガードで絞った値も止める", () => {
+  assert.deepEqual(sampleLabels("narrowed"), [
+    "2:comparison-chain:state.reason:unauthorized:forbidden",
+    "3:comparison-chain:state.reason:unauthorized:forbidden",
+    "4:comparison-chain:state.reason:unauthorized:forbidden",
+    "5:comparison-chain:state.reason:unauthorized:forbidden",
+    "9:partial-list:state.reason",
+    "10:open-switch:state.reason:failed",
+    "22:partial-list:direct",
+    "22:partial-list:reason",
+    "22:partial-list:renamed",
+    "22:partial-list:copied.reason",
+    "22:partial-list:second",
+    "26:comparison-chain:code:unauthorized:failed",
+    "26:comparison-chain:value:unauthorized:failed",
+  ]);
+});
+
+test("一部の値だけの Set・配列で分ける形（has・includes・indexOf）を止め、文字列の中を探す includes は通す", () => {
+  assert.deepEqual(sampleLabels("lists"), ["3:partial-list:result.kind", "4:partial-list:reason", "5:partial-list:reason", "6:partial-list:reason", "10:partial-list:reason"]);
+});
+
+test("case の足りない switch を、default の有無にかかわらず止める", () => {
+  assert.deepEqual(sampleLabels("switches"), ["2:open-switch:reason:consent_required:failed", "9:open-switch:reason:consent_required"]);
+});
+
+test("利用者の立場を含まない値・ただの文字列・別々の値の比較・1つだけの比較・画面の外のファイルは見ない", () => {
+  assert.deepEqual(sampleLabels("notStanding"), []);
+  assert.deepEqual(sampleLabels("separateValues"), []);
+  assert.ok(!checked.files.includes(outsideFile));
+});
+
+test("説明は足りない値と直し方を示す", () => {
+  const messages = ["maintenanceBeforeFix", "lists", "switches"].map((name) => explainNonExhaustiveUnionBranch(checked.findings.find(({ file }) => file === sampleFile(name))));
+  assert.match(messages[0], /^apps\/client\/app\/zz-maintenanceBeforeFix\.ts:\d+ session\.kind の error・consent_required だけを比較の並びでまとめ/u);
+  assert.match(messages[1], /result\.kind を一覧（Set・配列など）にあるかどうかで分けていて/u);
+  assert.match(messages[2], /reason の switch に consent_required・failed の case がない/u);
+  for (const message of messages) assert.match(message, /as const satisfies Record<値の型, 扱い>/u);
+});
