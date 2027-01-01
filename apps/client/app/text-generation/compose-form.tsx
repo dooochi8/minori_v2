@@ -1,9 +1,10 @@
 import type { TextDraftByFeature, TextFieldFeatureId } from "@minori/contracts";
 import { useMemo, useState } from "react";
 
-import { TextRecoveryGuide } from "../acceptance-recovery/guide";
+import { RefusedRunGuide, TextRecoveryGuide } from "../acceptance-recovery/guide";
 import { AcceptanceReleaseDialog } from "../acceptance-recovery/release-dialog";
 import { useAcceptanceRelease } from "../acceptance-recovery/use-release.js";
+import { useStartOver } from "../acceptance-recovery/use-start-over.js";
 import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeCardHeading, ComposeInputCard } from "../compose-card";
 import { ComposeCopyStatus } from "../compose-copy-status";
@@ -39,7 +40,7 @@ import { textCopyMessage, useDraftCopy, type TextCopyState } from "./draft-copy"
 import { useGeneratedDraftEditor } from "./draft-editor";
 import { textHandoffSeed } from "./draft-handoff";
 import { useTextDraftSubmission } from "./draft-submission";
-import { textRunAccessDenied, useTextGeneration } from "./hooks";
+import { textRunClosing, useTextGeneration } from "./hooks";
 import { InputRows } from "./input-rows";
 import { useTextRunLeaveGuard } from "./leave-guard";
 import { TextRequestRejectionRegion } from "./request-rejection";
@@ -119,7 +120,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     onGardenStopped: onRecheckGardens,
     userId,
     onUnauthorized,
-    onRunError: (reason) => { if (textRunAccessDenied(featureId, reason)) discardAll(); },
+    onRunError: (reason) => { if (textRunClosing(featureId, reason) === "erase_and_close") discardAll(); },
   });
   const view = useMemo(() => textComposeRunView(definition, generation.state), [definition, generation.state]);
   const accessDenied = view.kind === "access_denied";
@@ -134,6 +135,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   );
 
   const release = useAcceptanceRelease(featureId, generation);
+  const startOver = useStartOver({ ready: !accessDenied && !generation.busy, firstFieldId: entry.firstFieldId, startOver: generation.startOver });
 
   const savedDraftRunId = target !== null && editor.replaceable && !editor.unsaved ? generation.runId : null;
   const heldForRun = handoff.kind === "accepted" && handoff.edits !== null && handoff.receipt.target.runId === generation.runId;
@@ -208,11 +210,11 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
   }
 
   const gardenSelector = <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />;
-  if (accessDenied) {
+  if (view.kind === "access_denied") {
     return (
       <>
         {gardenSelector}
-        <p className="form-message form-message--error" role="alert">{view.message}</p>
+        <RefusedRunGuide handling={view.closing} onStartOver={startOver} />
       </>
     );
   }

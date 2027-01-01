@@ -1,6 +1,6 @@
 import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
-import type { UnconfirmedReason } from "../acceptance-recovery/table.js";
+import type { TextAcceptanceUnknown } from "../acceptance-recovery/table.js";
 import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import type { TextClientError } from "../organization-http.js";
@@ -12,7 +12,7 @@ export type MailRunObservation =
   | Readonly<{ kind: "observation_failed"; runId: string }>
   | Readonly<{ kind: "completed"; runId: string; reference: string; original: MailReplyDraft; settlementPending: boolean }>
   | Readonly<{ kind: "empty" | "refused" | "failed" | "cancelled"; runId: string }>
-  | Readonly<{ kind: "acceptance_unknown"; runId: string | null; unconfirmed?: UnconfirmedReason }>
+  | (TextAcceptanceUnknown & Readonly<{ runId: string | null }>)
   | Readonly<{ kind: "settlement_unknown"; runId: string }>
   | Readonly<{ kind: "error"; reason: string }>;
 

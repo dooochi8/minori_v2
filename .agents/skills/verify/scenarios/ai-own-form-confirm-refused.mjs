@@ -8,8 +8,8 @@ const KEPT = "この画面に書いた内容は保持しています。未保存
 const REFUSED = "「受付不明を解除」を押すと、もう一度生成できます。";
 
 const screensUnderTest = [
-  { screen: "mail", generate: "返信文面を生成", erased: "入力と編集を破棄しました。" },
-  { screen: "youroku", generate: "指導要録を生成", erased: "入力と編集内容を破棄しました。" },
+  { screen: "mail", generate: "返信文面を生成", closed: "入力と編集内容を破棄しました。", startOver: "新しく入力する", first: "#mail-original-email", keeps: false },
+  { screen: "youroku", generate: "指導要録を生成", closed: "入力した内容は保持しています。", startOver: "入力に戻る", first: "#youroku-grade", keeps: true },
 ];
 
 export default async function aiOwnFormConfirmRefused({ page, run, step, login, signedInHome, seed, expect }) {
@@ -44,7 +44,7 @@ export default async function aiOwnFormConfirmRefused({ page, run, step, login, 
     await button("確認して続ける").click();
   }
 
-  for (const { screen, generate, erased } of screensUnderTest) {
+  for (const { screen, generate, closed, startOver, first, keeps } of screensUnderTest) {
     const field = page.locator(screen === "mail" ? "#mail-original-email" : "#youroku-episode");
     api.posts = []; api.post = "lost";
     await readyToGenerate(screen);
@@ -86,9 +86,14 @@ export default async function aiOwnFormConfirmRefused({ page, run, step, login, 
     api.refuseRun = true; api.refusals = 0;
     await readyToGenerate(screen);
     await button(generate).click();
-    await page.getByText(erased).waitFor({ timeout: 30_000 });
-    await step(`${screen} › 実行結果の取得が403 → 入力を消して理由を出し、読み直しを繰り返さない`, { screen });
+    await page.getByText(closed).waitFor({ timeout: 30_000 });
+    await step(`${screen} › 実行結果の取得が403 → 画面を閉じて理由と次の操作を出し、読み直しを繰り返さない`, { screen });
     expect(api.refusals === 1, `${screen}: 断られた結果の取得は1回だけのはず: ${api.refusals}`);
     api.refuseRun = false;
+    await button(startOver).click();
+    await field.waitFor();
+    await page.waitForFunction((selector) => document.activeElement === document.querySelector(selector), first);
+    expect(await field.inputValue() === (keeps ? written : ""), `${screen}: 入力が${keeps ? "残る" : "空になる"}はず`);
+    await step(`${screen} › 「${startOver}」→ ${keeps ? "内容の残った" : "空の"}入力へ戻る`, { screen });
   }
 }

@@ -18,7 +18,7 @@ const { acceptInvitation } = await import("../apps/client/dist/types/app/invitat
 const { fetchRetentionPolicy } = await import("../apps/client/dist/types/app/retention/model.js");
 const { submitImageRun } = await import("../apps/client/dist/types/app/image-generation/model.js");
 const { createOrganizationHttp, TextClientError } = await import("../apps/client/dist/types/app/organization-http.js");
-const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
+const { classifyTextSubmissionFailure, textRunClosing } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textRequestRejectionNotice, textUnavailableCopy } = await import("../apps/client/dist/types/app/text-generation/copy.js");
 const { mailGenerationNotice, mailUnavailableButton } = await import("../apps/client/dist/types/app/mail-compose/copy.js");
 const { mailAccessLost, mailCopyRevokes, observeMailRun } = await import("../apps/client/dist/types/app/mail-compose/generation-model.js");
@@ -198,7 +198,7 @@ test("共有した文書の画面は、ログイン切れと同意待ちだけ S
 });
 
 test("文章の生成画面は、同意が必要なとき入力を破棄せず、再読み込みして同意するよう案内する", () => {
-  assert.equal(textRunAccessDenied("seisaku", "consent_required"), false, "入力と編集内容を破棄する扱い（権限の拒否）に入れない");
+  assert.equal(textRunClosing("seisaku", "consent_required"), null, "入力と編集内容を破棄する扱い（権限の拒否）に入れない");
   const error = { kind: "error", reason: "consent_required" };
   const seisaku = textComposeRunView(seisakuCompose, error);
   assert.equal(seisaku.kind, "error", "製作レシピの入力と編集内容を破棄する扱いに入れない");

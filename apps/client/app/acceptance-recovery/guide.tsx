@@ -1,7 +1,6 @@
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import type { ImageRecovery, TextRecovery } from "./table.js";
+import { REFUSED_RUN_GUIDES, type ImageRecovery, type TextRecovery, type TextRefusedRunHandling } from "./table.js";
 
 interface RecoveryAction {
   readonly locked: boolean;
@@ -30,12 +29,22 @@ export function TextRecoveryGuide({ recovery, actionClassName = "compose-seconda
   );
 }
 
-export function ImageRecoveryGuide({ recovery, onRecheckRun, children }: { readonly recovery: ImageRecovery; readonly onRecheckRun: () => void; readonly children?: ReactNode }) {
+export function ImageRecoveryGuide({ recovery, onRecheckRun }: { readonly recovery: ImageRecovery; readonly onRecheckRun: () => void }) {
   return (
     <>
-      {recovery.message ?? children}
+      {recovery.message}
       {recovery.operations.includes("recheck_run") ? <button className="compose-copy" type="button" onClick={onRecheckRun}>状態を再確認</button> : null}
       {recovery.operations.includes("open_history") ? <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link> : null}
+    </>
+  );
+}
+
+export function RefusedRunGuide({ handling, onStartOver }: { readonly handling: TextRefusedRunHandling; readonly onStartOver: () => void }) {
+  const { message, button } = REFUSED_RUN_GUIDES[handling];
+  return (
+    <>
+      {message === null ? null : <p className="form-message form-message--error" role="alert">{message}</p>}
+      <button className="compose-secondary" type="button" onClick={onStartOver}>{button}</button>
     </>
   );
 }

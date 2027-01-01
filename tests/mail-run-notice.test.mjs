@@ -27,13 +27,13 @@ test("受付済みの結果を取れないときは、再確認のボタンだ�
 });
 
 test("受付不明は、依頼が残っていれば確認、消えていれば解除の案内とボタンを出し、処理中は押せない", () => {
-  const confirm = render({ kind: "acceptance_unknown", runId: null }, textRecovery("mail", "unasked"), LOCKED);
+  const confirm = render({ kind: "acceptance_unknown", situation: "unasked", runId: null }, textRecovery("mail", "unasked"), LOCKED);
   assert.match(confirm, /<button class="compose-secondary" type="button" disabled="">受付状況を確認<\/button>/u);
   assert.doesNotMatch(confirm, /受付不明を解除/u);
-  const release = render({ kind: "acceptance_unknown", runId: null }, textRecovery("mail", "body_lost"));
+  const release = render({ kind: "acceptance_unknown", situation: "body_lost", runId: null }, textRecovery("mail", "body_lost"));
   assert.match(release, /<button class="compose-secondary" type="button">受付不明を解除<\/button>/u);
   assert.doesNotMatch(release, /受付状況を確認<\/button>/u);
-  assert.doesNotMatch(render({ kind: "acceptance_unknown", runId: "mail-one" }), /<button/u);
+  assert.doesNotMatch(render({ kind: "acceptance_unknown", situation: "unasked", runId: "mail-one" }), /<button/u);
 });
 
 test("結果待ちは控えめな通知でボタンを出さず、通知のない状態では何も描かない", () => {

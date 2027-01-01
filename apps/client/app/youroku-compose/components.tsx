@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import { TextRecoveryGuide } from "../acceptance-recovery/guide";
+import { RefusedRunGuide, TextRecoveryGuide } from "../acceptance-recovery/guide";
 import { AcceptanceReleaseDialog } from "../acceptance-recovery/release-dialog";
+import { textRefusedRun } from "../acceptance-recovery/table.js";
 import { useAcceptanceRelease } from "../acceptance-recovery/use-release.js";
+import { useStartOver } from "../acceptance-recovery/use-start-over.js";
 import type { ComposeFormProps } from "../compose-form-props";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 
@@ -27,8 +29,7 @@ import { useYourokuPersistentDraft } from "./editor";
 import { oversizedTextField } from "../text-generation/compose-definition";
 import { textCopyMessage, useDraftCopy } from "../text-generation/draft-copy";
 import { createTextInputCheck } from "../text-generation/input-check";
-import { textRunErasedOnRefusal, textSuspensionMessage, useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
-import { TEXT_RUN_ERASED_MESSAGE } from "../text-generation/run-view";
+import { textSuspensionMessage, useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
 import { TextRequestRejectionRegion } from "../text-generation/request-rejection";
 import { textSubmissionKeptInput } from "../text-generation/submission";
 import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
@@ -78,13 +79,14 @@ export function YourokuComposeForm({
       setAccessLost(true);
       onUnauthorized();
     },
-    onRunError: (reason) => { if (textRunErasedOnRefusal("youroku", reason)) discardInputs(); },
+    onRunError: (reason) => { if (textRefusedRun("youroku", reason) === "erase_and_close") discardInputs(); },
   });
   const result = useMemo(() => presentYourokuRun(generation.state), [generation.state]);
   const persistent = useYourokuPersistentDraft(generation.client, generation.runId, generation.state, result, editor.edits);
-  const { messageRef, ask, confirmation } = useAcceptanceRelease("youroku", generation, confirmedTitleRef);
-  const erased = generation.state.kind === "error" && textRunErasedOnRefusal("youroku", generation.state.reason);
+  const { messageRef, ask, confirmation } = useAcceptanceRelease("youroku", generation, { titleRef: confirmedTitleRef });
+  const refusedRun = generation.state.kind === "error" ? textRefusedRun("youroku", generation.state.reason) : null;
   const accessDenied = accessLost || yourokuAccessDenied(generation.state);
+  const startOver = useStartOver({ ready: !accessDenied && !generation.busy, firstFieldId: YOUROKU_FIELD_IDS.grade, startOver: generation.startOver });
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = persistent.draftReplaceable && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const unavailableCopy = check.phase === "confirmed" && generation.availability !== "available" && !generation.busy ? textUnavailableCopy(generation.availability) : null;
@@ -167,7 +169,9 @@ export function YourokuComposeForm({
   if (accessDenied) {
     return <>
       <GardenSelector state={gardenState} onSelect={onSelectGarden} onRetry={onRefreshGardens} />
-      <p className="form-message form-message--error" role="alert">{erased ? TEXT_RUN_ERASED_MESSAGE : "この実行結果を表示できません。園とログイン状態を確認して開き直してください。"}</p>
+      {refusedRun === null
+        ? <p className="form-message form-message--error" role="alert">この実行結果を表示できません。園とログイン状態を確認して開き直してください。</p>
+        : <RefusedRunGuide handling={refusedRun} onStartOver={startOver} />}
     </>;
   }
 

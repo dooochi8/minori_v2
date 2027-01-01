@@ -278,7 +278,7 @@ for (const app of SCREENS) {
         await reach(view, () => sendButton(view, app).textContent === (search === "" ? app.generate : app.regenerate));
         await passInputCheck(view, app);
         await submitForm(view.container);
-        await reach(view, () => resultPanel(view).textContent.includes("実行の受付を確認できませんでした。AI結果の履歴を確認してください。"));
+        await reach(view, () => resultPanel(view).textContent.includes(search === "" ? "実行の受付を確認できませんでした。AI結果の履歴を確認してください。" : "実行の受付を確認できませんでした。元の実行状態を再確認してから、再生成してください。入力内容は保持しています。"));
         assertOffers(view, { recheck: search !== "", history: true });
       } finally {
         view.unmount();

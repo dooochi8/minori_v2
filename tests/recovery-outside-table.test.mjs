@@ -7,14 +7,13 @@ import { explainRecoveryOutsideTable, recoveriesOutsideTable } from "../scripts/
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PRELUDE = `import type { ReactNode } from "react";
 import { TextRecoveryGuide } from "./acceptance-recovery/guide.js";
-import { textUnconfirmedMessage } from "./acceptance-recovery/situation.js";
-import type { ImageRecovery, TextRecovery } from "./acceptance-recovery/table.js";
+import { ACCEPTANCE_RECOVERY, textUnknownMessage, type ImageRecovery, type TextRecovery } from "./acceptance-recovery/table.js";
 import type { AcceptanceRelease } from "./acceptance-recovery/use-release.js";
 import type { ImageGenerationState } from "./image-generation/model.js";
-import type { TextRunState } from "./text-generation/hooks.js";
-interface Generation { readonly state: TextRunState; readonly recovery: TextRecovery | null; readonly confirmUnknown: () => void; readonly discardUnknown: () => boolean }
+import type { TextRunState, useTextGeneration } from "./text-generation/hooks.js";
+type Generation = ReturnType<typeof useTextGeneration>;
 export type { AcceptanceRelease, Generation, ImageGenerationState, ImageRecovery, ReactNode, TextRecovery, TextRunState };
-export { textUnconfirmedMessage, TextRecoveryGuide };
+export { textUnknownMessage, TextRecoveryGuide };
 `;
 const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
 
@@ -79,23 +78,56 @@ export function fallsThrough(state: TextRunState, press: () => void) {
   tableReads: `export const first = (recovery: TextRecovery) => recovery.operations.length;
 export const second = ({ operations }: ImageRecovery) => operations.length;
 export const third = (recovery: TextRecovery) => recovery["operations"].length;
+export const fourth = (recovery: TextRecovery) => [recovery.message, recovery.focus];
+export const fifth = () => ACCEPTANCE_RECOVERY.mail.refusedRun;
 export function reason(state: TextRunState) {
-  return state.kind === "acceptance_unknown" ? state.unconfirmed : null;
+  return state.kind === "acceptance_unknown" ? state.situation : null;
 }`,
   throughTable: `export function Screen({ generation, release, state }: { generation: Generation; release: AcceptanceRelease; state: TextRunState }) {
-  const message = state.kind === "acceptance_unknown" ? textUnconfirmedMessage("geki", state) : "";
+  const message = state.kind === "acceptance_unknown" ? textUnknownMessage("geki", state) : "";
   return <section className={generation.recovery === null ? undefined : "card"}>
     <p>{message}</p>
     <TextRecoveryGuide recovery={generation.recovery} confirm={{ locked: false, onPress: () => generation.confirmUnknown() }} release={{ locked: false, onPress: release.ask }} />
     {state.kind === "acceptance_unknown" ? <TextRecoveryGuide recovery={generation.recovery} confirm={{ locked: false, onPress: () => generation.confirmUnknown() }} release={{ locked: false, onPress: release.ask }} /> : null}
   </section>;
 }`,
+  imageStates: `export const conflicted = (state: ImageGenerationState, press: () => void) => state.kind === "failed" && state.refusal.kind === "conflict" ? <button onClick={press} /> : null;
+export const closed = (state: ImageGenerationState, press: () => void) => state.kind === "unreadable" ? <button onClick={press} /> : null;`,
+  indirectParts: `function Panel({ press }: { press: () => void }) { return <section><button onClick={press} /></section>; }
+function actions(press: () => void) { return <button onClick={press} />; }
+const isUnknown = (state: TextRunState) => state.kind === "acceptance_unknown";
+export function shapes(state: TextRunState, press: () => void) {
+  const action = <button onClick={press} />;
+  return [
+    state.kind === "acceptance_unknown" ? <Panel press={press} /> : null,
+    state.kind === "acceptance_unknown" ? actions(press) : null,
+    state.kind === "acceptance_unknown" ? action : null,
+    isUnknown(state) ? <p><button type="submit">送る</button></p> : null,
+    <p hidden={state.kind !== "acceptance_unknown"}><button onClick={press} /></p>,
+  ];
+}`,
+  indirectSteps: `export function renamed({ confirmUnknown: retry }: Generation) { return <button onClick={() => { void retry(); }} />; }
+export const passed = (generation: Generation, Card: (props: { action: object }) => ReactNode) => <Card action={generation.discardUnknown} />;
+export function Automatic({ generation }: { generation: Generation }) {
+  if (generation.state.kind === "acceptance_unknown") generation.discardUnknown();
+  return null;
+}
+export function scheduled(generation: Generation, run: (step: () => void) => void) {
+  run(() => { generation.discardUnknown(); });
+}
+function steps(generation: Generation) { return { retry: () => generation.confirmUnknown() }; }
+export const elsewhere = (generation: Generation) => <button onClick={() => steps(generation).retry()} />;`,
   otherStates: `export const other = (state: TextRunState, delivery: "sent" | "unknown", press: () => void) => [
   state.kind === "observation_failed" ? <button onClick={press} /> : null,
   state.kind === "acceptance_unknown" ? null : <button onClick={press} />,
   delivery === "unknown" ? <button onClick={press} /> : null,
   <button disabled={state.kind === "acceptance_unknown"} onClick={press} />,
 ];
+export const invitation = (kind: "submitting" | "unknown" | "ready", press: () => void) => kind === "unknown" ? <button onClick={press} /> : null;
+export function bundled(generation: Generation, press: () => void) {
+  const actions = { confirmUnknown: generation.confirmUnknown, again: press };
+  return <button onClick={actions.again} />;
+}
 export const unrelated = ({ operations }: { operations: readonly string[] }) => operations.length;`,
 };
 
@@ -130,8 +162,20 @@ test("別名・否定・一覧・早い return・続く case でも、同じ意�
   assert.deepEqual(labels("recoveryValue"), [2, 3, 4].map((line) => `${line}:own-operation`));
 });
 
+test("画像の受付の食い違いと、開けない実行でも、画面だけの操作を止める", () => {
+  assert.deepEqual(labels("imageStates"), ["1:own-operation", "2:own-operation"]);
+});
+
+test("自作の部品・関数・変数・判定の関数・hidden を通しても止める", () => {
+  assert.deepEqual(labels("indirectParts"), [7, 8, 9, 10, 11].map((line) => `${line}:own-operation`));
+});
+
+test("確かめ直しと解除は、名前を変えても、別の関数に包んでも、操作を待たずに呼んでも止める", () => {
+  assert.deepEqual(labels("indirectSteps"), [1, 2, 4, 8, 11].map((line) => `${line}:own-handler`));
+});
+
 test("表の操作の一覧と、確かめ直しの理由を、画面で読むのを止める", () => {
-  assert.deepEqual(labels("tableReads"), [1, 2, 3, 5].map((line) => `${line}:table-read`));
+  assert.deepEqual(labels("tableReads"), [1, 2, 3, 4, 4, 5, 7].map((line) => `${line}:table-read`));
 });
 
 test("回復の部品を通す画面と、受付不明ではない状態の操作は止めない", () => {

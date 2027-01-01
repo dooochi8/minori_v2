@@ -1,9 +1,10 @@
 import type { TextDraftByFeature } from "@minori/contracts";
 import { useCallback, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
-import { TextRecoveryGuide } from "../acceptance-recovery/guide";
+import { RefusedRunGuide, TextRecoveryGuide } from "../acceptance-recovery/guide";
 import { AcceptanceReleaseDialog } from "../acceptance-recovery/release-dialog";
 import { useAcceptanceRelease } from "../acceptance-recovery/use-release.js";
+import { useStartOver } from "../acceptance-recovery/use-start-over.js";
 import type { ComposeFormProps } from "../compose-form-props";
 import { ComposeInputCard } from "../compose-card";
 import type { ComposeCheckState, ComposeScreenField } from "../compose-check";
@@ -18,7 +19,7 @@ import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { PersistentTextEditor, textEditorOperating, textEditorUnsaved, useTextEditorTarget, type TextDraftBodyProps, type TextEditorState } from "../shared-form/persistent-editor";
 import { TextConfirmedCard, TextGenerateCard, TextRunCard } from "./compose-cards";
-import { textRunAccessDenied, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "./hooks";
+import { textRunClosing, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "./hooks";
 import { createTextInputCheck, type TextInputCheckAction } from "./input-check";
 import { useTextRunLeaveGuard } from "./leave-guard";
 import { textRunAcceptedPush, type TextRunLocation } from "./navigation";
@@ -88,7 +89,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     onGardenStopped: onRecheckGardens,
     userId,
     onUnauthorized,
-    onRunError: (reason) => { if (textRunAccessDenied(featureId, reason)) resetAll(); },
+    onRunError: (reason) => { if (textRunClosing(featureId, reason) === "erase_and_close") resetAll(); },
   });
   const view = useMemo(
     () => structuredRunView(definition, generation.state),
@@ -99,6 +100,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
   const editorOperating = textEditorOperating(editorState, editorTarget);
   const editorUnsaved = textEditorUnsaved(editorState, editorTarget);
   const release = useAcceptanceRelease(featureId, generation);
+  const startOver = useStartOver({ ready: view.kind !== "access_denied" && !generation.busy, firstFieldId: fieldIds[firstField], startOver: generation.startOver });
   const live = useLatest({ runId: generation.runId, editorOperating });
 
   const written: readonly string[] = Object.values(input);
@@ -164,7 +166,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     return (
       <>
         <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-        <p className="form-message form-message--error" role="alert">{view.message}</p>
+        <RefusedRunGuide handling={view.closing} onStartOver={startOver} />
       </>
     );
   }

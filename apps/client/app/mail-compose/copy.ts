@@ -1,4 +1,4 @@
-import { textUnconfirmedMessage } from "../acceptance-recovery/situation.js";
+import { textUnknownMessage } from "../acceptance-recovery/table.js";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import type { TextUnavailability } from "../text-generation/copy";
 import type { MailKeptEditTargets, MailRunObservation } from "./generation-model";
@@ -42,7 +42,7 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
     case "observation_failed":
       return { title: "受付済みの返信文面を確認できません", message: "生成は受け付けられています。同じ結果の取得だけを再確認し、新しい生成は行いません。", needsAttention: true };
     case "acceptance_unknown":
-      return { title: "受付されたか確認できません", message: textUnconfirmedMessage("mail", observation), needsAttention: true };
+      return { title: "受付されたか確認できません", message: textUnknownMessage("mail", observation), needsAttention: true };
     case "settlement_unknown":
       return { title: "受付済みの処理結果を確認できません", message: "生成は受け付けられています。結果の確定を待つあいだ、二重に作らないよう生成ボタンを止めています。しばらくしてから画面を開き直してください。", needsAttention: true };
     case "empty":

@@ -97,7 +97,7 @@ function Fixture() {
       {generation.state.kind === "error" ? <p role="alert">{generation.state.reason}</p> : null}
       {generation.state.kind === "acceptance_unknown" ? <section><p role="alert">受付結果が未確定です。再実行せず履歴を確認してください。</p>
         {generation.recovery?.operations.includes("confirm") ? <button onClick={() => { void generation.confirmUnknown().then(setSubmission); }}>同じ内容で受付を確認</button> : null}
-        {generation.recovery?.operations.includes("release") && !generation.recovery.operations.includes("confirm") ? <><p>送信した内容がこの画面に残っていないため、受付を確認できません。履歴で実行済みか確認してから解除してください。解除後に送ると二重に実行される場合があります。</p><button onClick={() => { generation.discardUnknown(); }}>未確定の受付を解除</button></> : null}
+        {generation.recovery?.operations.includes("release") ? <><p>{generation.recovery.message}履歴で実行済みか確認してから解除してください。解除後に送ると二重に実行される場合があります。</p><button onClick={() => { generation.discardUnknown(); }}>未確定の受付を解除</button></> : null}
       </section> : null}
       {result ? <details><summary>不変のAI原文</summary><pre style={{ whiteSpace: "pre-wrap" }}>{result.content}</pre></details> : null}
       {result && editableArtifact !== result.reference ? <button onClick={()=>setParams(previous=>{const next=new URLSearchParams(previous);next.set("artifactId",result.reference);return next;})}>新しい成果物を編集</button> : null}

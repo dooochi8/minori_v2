@@ -4,10 +4,19 @@ import { useRef, useState, type RefObject } from "react";
 import { focusIsOutside, useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { textRecovery, type RecoveryFocus, type TextRecovery } from "./table.js";
 
-interface ReleasableGeneration {
+export interface AcceptanceSteps<Options, Result> {
+  readonly confirmUnknown: (options?: Options) => Promise<Result>;
+  readonly discardUnknown: () => boolean;
+}
+
+interface ReleasableGeneration extends Pick<AcceptanceSteps<never, unknown>, "discardUnknown"> {
   readonly state: object;
   readonly recovery: TextRecovery | null;
-  readonly discardUnknown: () => boolean;
+}
+
+interface SharedFocusTargets {
+  readonly titleRef?: RefObject<HTMLHeadingElement | null>;
+  readonly noticeRef?: RefObject<HTMLElement | null>;
 }
 
 export interface ReleaseConfirmation {
@@ -24,11 +33,11 @@ export interface AcceptanceRelease {
   readonly confirmation: ReleaseConfirmation;
 }
 
-export function useAcceptanceRelease(featureId: TextFeatureId, generation: ReleasableGeneration, sharedTitleRef?: RefObject<HTMLHeadingElement | null>): AcceptanceRelease {
+export function useAcceptanceRelease(featureId: TextFeatureId, generation: ReleasableGeneration, shared: SharedFocusTargets = {}): AcceptanceRelease {
   const { recovery } = generation;
   const messageRef = useRef<HTMLParagraphElement>(null);
   const ownTitleRef = useRef<HTMLHeadingElement>(null);
-  const generateTitleRef = sharedTitleRef ?? ownTitleRef;
+  const generateTitleRef = shared.titleRef ?? ownTitleRef;
   const [requested, setRequested] = useState<object | null>(null);
   const [failed, setFailed] = useState(false);
   const [released, setReleased] = useState<symbol | null>(null);
@@ -36,6 +45,7 @@ export function useAcceptanceRelease(featureId: TextFeatureId, generation: Relea
 
   const focusTargets = {
     message: () => focusIsOutside(messageRef.current?.closest("section")) ? null : messageRef.current,
+    notice: () => shared.noticeRef?.current ?? null,
     generate_heading: () => generateTitleRef.current,
   } as const satisfies Record<RecoveryFocus, () => HTMLElement | null>;
   const resolveFocus = (shown: TextRecovery | null) => shown === null || shown.focus === null ? null : focusTargets[shown.focus]();

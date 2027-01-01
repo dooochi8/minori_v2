@@ -42,7 +42,7 @@ export function TextRunCard<Draft>({ featureId, view, busy, succeededHere, messa
   readonly onRetryObservation: () => void;
   readonly children: (draft: Draft) => ReactNode;
 }) {
-  if (view.kind === "idle") return null;
+  if (view.kind === "idle" || view.kind === "access_denied") return null;
   const failed = view.kind === "error" || view.kind === "failed";
   return (
     <section className={`compose-source compose-source--notice${failed ? " compose-source--error" : ""}`} aria-labelledby={`${featureId}-result-title`} aria-busy={busy}>

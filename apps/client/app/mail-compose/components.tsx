@@ -1,18 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { TextRecoveryGuide } from "../acceptance-recovery/guide.js";
+import { RefusedRunGuide, TextRecoveryGuide } from "../acceptance-recovery/guide.js";
 import { AcceptanceReleaseDialog } from "../acceptance-recovery/release-dialog.js";
-import { refusedRunHandling } from "../acceptance-recovery/table.js";
+import { textRefusedRun } from "../acceptance-recovery/table.js";
 import { useAcceptanceRelease } from "../acceptance-recovery/use-release.js";
+import { useStartOver } from "../acceptance-recovery/use-start-over.js";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useHandlerState } from "../platform/use-handler-state.js";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { usePageParams } from "../platform/use-page-params.js";
 import { decodeTextDraft, mailInputToWire, parseMailInput, type MailInputField } from "@minori/contracts";
 
-import { textRunErasedOnRefusal, textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
+import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
 import { TERMS_CONSENT_REQUIRED_RELOAD_MESSAGE } from "../consent/required-copy.js";
 import { mailGenerationNotice, mailKeptEditsLead, mailUnavailableButton } from "./copy";
@@ -110,6 +112,7 @@ function MailSourcePanel({
   organizationId,
   userId,
   onUnauthorized,
+  onIdentityMismatch,
   canUseSource,
   onUseSource,
 }: {
@@ -118,6 +121,7 @@ function MailSourcePanel({
   readonly organizationId: string;
   readonly userId: string;
   readonly onUnauthorized?: () => void;
+  readonly onIdentityMismatch: () => void;
   readonly canUseSource: boolean;
   readonly onUseSource: (content: string) => void;
 }) {
@@ -129,6 +133,8 @@ function MailSourcePanel({
     userId,
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
+  const identityMismatched = detail.state.kind === "error" && detail.state.reason === "identity_mismatch";
+  useKeyedSubscription(identityMismatched ? "mismatched" : "matched", () => { if (identityMismatched) onIdentityMismatch(); });
 
   if (!enabled) {
     return (
@@ -242,6 +248,7 @@ export function MailComposeForm({
   const [searchParams] = usePageParams();
   const openedRunId = searchParams.get("runId");
   const accessRevoked = revokedView !== null && revokedView.runId === openedRunId;
+  if (revokedView !== null && !accessRevoked) setRevokedView(null);
   const [check, setCheck] = useState<MailCheckState>(createTextInputCheck);
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: MAIL_FIELD_IDS,
@@ -266,9 +273,9 @@ export function MailComposeForm({
     onUnauthorized?.();
   }, [eraseAndClose, onUnauthorized]);
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke,
-    onRunError: (reason) => { if (textRunErasedOnRefusal("mail", reason)) eraseAndClose(); } });
+    onRunError: (reason) => { if (textRefusedRun("mail", reason) === "erase_and_close") eraseAndClose(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
-  const release = useAcceptanceRelease("mail", generation);
+  const release = useAcceptanceRelease("mail", generation, { noticeRef: noticeRegion });
   useFocusOnChange(observation.kind, () => {
     if (!revealNoticeAfterRequest.current) return null;
     const notice = mailGenerationNotice(observation);
@@ -278,7 +285,7 @@ export function MailComposeForm({
     }
     if (!notice.needsAttention) return null;
     revealNoticeAfterRequest.current = false;
-    return generation.recovery?.focus === "message" ? null : noticeRegion.current;
+    return observation.kind === "acceptance_unknown" ? null : noticeRegion.current;
   });
   const attempt = reconcileMailAttempt(generationAttempt.value, generation.client, generation.runId, generation.state, observation.kind);
   if (attempt !== generationAttempt.value) generationAttempt.adjustDuringRender(attempt);
@@ -308,8 +315,8 @@ export function MailComposeForm({
     (observation.kind !== "completed" || mailEditorCanSwitch(readyEditor, editorTarget, editorNeedsSave));
   const manualHasContent = subject.length > 0 || body.length > 0;
   const keptEditTargets = mailKeptEditTargets(visibleArtifacts, generation.runId, !manualActive && manualHasContent);
-  const returnsToInput = generation.runId !== null && !manualHasContent && observation.kind === "error" && observation.reason === "not_found" &&
-    refusedRunHandling("mail", observation.reason) === "return_to_input";
+  const refusedRun = generation.runId !== null && !manualHasContent && observation.kind === "error" ? textRefusedRun("mail", observation.reason) : null;
+  const startOver = useStartOver({ ready: !accessRevoked && refusedRun === null, firstFieldId: MAIL_FIELD_IDS.original_email, startOver: () => { setRevokedView(null); generation.startOver(); } });
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
@@ -436,7 +443,7 @@ export function MailComposeForm({
     }
   }
 
-  if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
+  if (accessRevoked) return <section><h2>利用権限を確認できません</h2><RefusedRunGuide handling="erase_and_close" onStartOver={startOver} /><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
 
   const copiedField = copyState?.scope === copyScope && copyState.value.kind === "success" ? copyState.value.field : null;
 
@@ -546,7 +553,7 @@ export function MailComposeForm({
 
         {!generation.busy && editorCanSwitch && keptEditTargets !== null ? <MailKeptEditsNav targets={keptEditTargets} search={searchParams.toString()} /> : null}
 
-        {returnsToInput ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>入力した材料から新しく生成する</Link></p> : null}
+        {refusedRun === null ? null : <RefusedRunGuide handling={refusedRun} onStartOver={startOver} />}
 
         {hasSource && manualActive ? (
           <MailSourcePanel
@@ -556,6 +563,7 @@ export function MailComposeForm({
             userId={userId}
             canUseSource={body.length === 0 && !generation.busy}
             onUnauthorized={revoke}
+            onIdentityMismatch={eraseAndClose}
             onUseSource={(content) => {
               invalidateCopy();
               setManualOpen(true);

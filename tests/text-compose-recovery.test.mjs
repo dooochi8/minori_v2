@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { GARDEN, json } from "./helpers/text-app-server.mjs";
-import { KEEPS_WRITING, UNCONFIRMED, isRunPost } from "./helpers/unconfirmed-endings.mjs";
+import { KEEPS_WRITING, UNCONFIRMED, isRunPost, revealAndAssertBlank } from "./helpers/unconfirmed-endings.mjs";
 
 const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, messages, open, press, sendAgain, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
-const { classifyTextSubmissionFailure, textRunAccessDenied } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
-const { textRecovery } = await import("../apps/client/dist/types/app/acceptance-recovery/table.js");
+const { classifyTextSubmissionFailure, textRunClosing } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
+const { textRecovery, textRefusedRun } = await import("../apps/client/dist/types/app/acceptance-recovery/table.js");
 
 const disabled = (element) => element.getAttribute("disabled") !== null;
 const says = (container, text) => container.textContent.includes(text);
@@ -21,15 +21,6 @@ function held() {
   let release;
   const promise = new Promise((resolve) => { release = resolve; });
   return { promise, release };
-}
-
-async function revealAndAssertBlank(container, app) {
-  if (app.manual !== undefined) assert.equal(byId(container, app.manual.id).value, "", `${app.manual.id} は空になる`);
-  for (const [id, value] of Object.entries(app.inputs)) {
-    const field = byId(container, id);
-    assert.equal(field.value, "", `${id} は空になる`);
-    if (field.tagName === "SELECT") await type(field, value);
-  }
 }
 
 async function screen(app, options, run) {
@@ -66,18 +57,21 @@ for (const [name, app] of Object.entries(APPS)) {
   const withScreen = (title, options, run) => test(`${name}：${title}`, () => screen(app, options, run));
 
   for (const [status, code] of [[403, "FORBIDDEN"], [404, "NOT_FOUND"]]) {
-    withScreen(`実行結果を見る権限がない（${status}）と分かったら、入力と編集を消して案内だけを残す`, {}, async (view) => {
+    const erases = textRefusedRun(app.featureId, code.toLowerCase()) === "erase_and_close";
+    withScreen(`実行結果を見る権限がない（${status}）と分かったら、${erases ? "入力と編集を消して" : "一時的な失敗かもしれないため内容を残して画面を閉じ、"}案内だけを残す`, {}, async (view) => {
       const { container, server } = view;
       server.intercept = ({ method, path }) => method === "GET" && path.startsWith("/ai-runs/") ? json({ code, message: "表示できません。" }, status) : undefined;
       await type(byId(container, app.manual.id), "手で書いた内容");
       await confirmInputs(view, app);
       await submitForm(container);
-      const message = "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。";
+      const message = `この園・本人で実行結果を確認できません。${erases ? "入力と編集内容を破棄しました。" : "入力した内容は保持しています。"}`;
       assert.equal(await waitUntil(() => messages(container, "alert").includes(message)), true, container.textContent.slice(0, 600));
       assert.equal(findAll(container, (node) => node.tagName === "FORM").length, 0);
       await goTo(view, `/ai/${app.featureId}`);
-      assert.equal(await waitUntil(() => button(container, "確認へ進む") !== undefined), true);
-      await revealAndAssertBlank(container, app);
+      if (erases) {
+        assert.equal(await waitUntil(() => button(container, "確認へ進む") !== undefined), true);
+        await revealAndAssertBlank(container, app, { byId, type });
+      } else assert.equal(await waitUntil(() => byId(container, app.manual.id)?.value === "手で書いた内容"), true);
     });
   }
 
@@ -90,7 +84,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await type(gardenSelect(container), "garden-2");
     await press(discardButton(container));
     assert.equal(await waitUntil(() => byId(container, app.manual.id)?.value === ""), true);
-    await revealAndAssertBlank(container, app);
+    await revealAndAssertBlank(container, app, { byId, type });
   });
 
   withScreen("入力の途中で別の実行結果を開くと離脱を確かめ、破棄した入力は戻っても出さない", {}, async (view) => {
@@ -105,7 +99,7 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(byId(container, `${app.featureId}-privacy-title`) === undefined, true, "確認の段も初めに戻す");
     await goTo(view, `/ai/${app.featureId}`);
     assert.equal(await waitUntil(() => byId(container, app.manual.id) !== undefined), true);
-    await revealAndAssertBlank(container, app);
+    await revealAndAssertBlank(container, app, { byId, type });
   });
 
   withScreen("コピーの完了前に書き直したら、前の内容の「コピーしました」を出さない", {}, async ({ container }) => {
@@ -191,7 +185,7 @@ for (const [name, app] of Object.entries(APPS)) {
     await generated(view, app);
     await type(gardenSelect(container), "garden-2");
     assert.equal(await waitUntil(() => byId(container, app.manual.id) !== undefined), true, container.textContent.slice(0, 600));
-    await revealAndAssertBlank(container, app);
+    await revealAndAssertBlank(container, app, { byId, type });
   });
 
   withScreen("手で書いた内容の引き継ぎは、下書きに保存できたら終える", {}, async (view) => {
@@ -462,10 +456,10 @@ test("受付の確かめ直しは、どの種類の失敗で終わっても、Ap
     const ending = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted, target, delivery: "confirmation" });
     const label = `${featureId}・${reason}・${target}・受付済みの可能性${mutationMayHaveCommitted ? "あり" : "なし"}`;
     if (ending.kind !== "error") {
-      const { message, operations } = textRecovery(featureId, ending.unconfirmed);
+      const { message, operations } = textRecovery(featureId, ending.situation);
       assert.match(message, /「受付状況を確認」|「受付不明を解除」/u, label);
       assert.deepEqual(operations, ["confirm", "release"], label);
-    } else if (featureId === "mail" && ending.reason === "not_found") assert.equal(textRunAccessDenied(featureId, ending.reason), false, label);
-    else assert.equal(textRunAccessDenied(featureId, ending.reason), true, `${label}: 権限の失敗でないのに、次の操作がないまま閉じる`);
+    } else if (ending.reason === "unauthorized") assert.equal(textRunClosing(featureId, ending.reason), "erase_and_close", label);
+    else assert.notEqual(textRefusedRun(featureId, ending.reason), null, `${label}: 権限の失敗でないのに、次の操作がないまま閉じる`);
   }
 });

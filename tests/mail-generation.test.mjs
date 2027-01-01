@@ -47,8 +47,8 @@ test("empty・refused・failed・cancelled・受付不明を完成と区別す�
     const pending = observe(run("mail-one", { status: kind, result: null, outcome: { kind, code: null }, settlementStatus: "reconciliation_pending" }));
     assert.deepEqual(pending, { kind: "settlement_unknown", runId: "mail-one" }, kind);
   }
-  assert.equal(observeMailRun({ kind: "acceptance_unknown" }, null).kind, "acceptance_unknown");
-  assert.deepEqual(observeMailRun({ kind: "acceptance_unknown" }, "mail-parent"), { kind: "acceptance_unknown", runId: "mail-parent" });
+  assert.equal(observeMailRun({ kind: "acceptance_unknown", situation: "unasked" }, null).kind, "acceptance_unknown");
+  assert.deepEqual(observeMailRun({ kind: "acceptance_unknown", situation: "unasked" }, "mail-parent"), { kind: "acceptance_unknown", situation: "unasked", runId: "mail-parent" });
   assert.equal(observe(run("mail-one", { status: "queued", result: null, outcome: null, settlementStatus: "not_started" })).kind, "waiting");
 });
 
@@ -174,7 +174,7 @@ test("受付済み結果の一時取得失敗は受付不明と分け、手動�
 });
 
 test("生成の通知は、処理の失敗と受付不明を別の見出しと次の操作で伝え、結果待ちだけを控えめにする", () => {
-  const unknown = mailGenerationNotice({ kind: "acceptance_unknown", runId: null });
+  const unknown = mailGenerationNotice({ kind: "acceptance_unknown", situation: "unasked", runId: null });
   const failed = mailGenerationNotice({ kind: "failed", runId: "mail-one" });
   assert.equal(unknown.title, "受付されたか確認できません");
   assert.equal(failed.title, "返信文面を作成できませんでした");
@@ -206,7 +206,7 @@ test("生成の依頼が送信前に止まったときだけ、通知は変わ�
   for (const reason of ["unauthorized", "forbidden", "conflict", "not_found", "invalid", "unavailable"]) {
     assert.equal(mailSubmissionChangesNotice({ kind: "rejected", reason }), true, reason);
   }
-  assert.equal(mailSubmissionChangesNotice({ kind: "acceptance_unknown" }), true);
+  assert.equal(mailSubmissionChangesNotice({ kind: "acceptance_unknown", situation: "unasked" }), true);
   assert.equal(mailSubmissionChangesNotice({ kind: "accepted", receipt: {} }), true);
   assert.equal(mailSubmissionChangesNotice({ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }), false);
   assert.equal(mailSubmissionChangesNotice({ kind: "suspended_rejected", cause: "feature_suspended", retry: "explicit" }), false, "止めた App の拒否も入力と下書きを残す");
@@ -216,7 +216,7 @@ test("生成の依頼が送信前に止まったときだけ、通知は変わ�
 
 test("生成の依頼が受付されなかったときは、閲覧の失敗・受付不明と別の見出しで、生成していないことと次の操作を伝える", () => {
   const viewing = mailGenerationNotice({ kind: "error", reason: "invalid" });
-  const unknown = mailGenerationNotice({ kind: "acceptance_unknown", runId: null });
+  const unknown = mailGenerationNotice({ kind: "acceptance_unknown", situation: "unasked", runId: null });
   for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
     const notice = textRequestRejectionNotice({ kind: "request_rejected", reason, retry: "explicit" });
     assert.equal(notice.title, "生成の依頼は受け付けられませんでした", reason);
@@ -237,7 +237,7 @@ test("入力を保つ拒否だけを、生成中・受付・受付不明・ほ�
   for (const kept of [{ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }, { kind: "suspended_rejected", cause: "feature_suspended", retry: "storage_blocked" }, { kind: "request_rejected", reason: "invalid", retry: "explicit" }]) {
     assert.equal(textSubmissionKeptInput(kept), true, kept.kind);
   }
-  for (const other of [undefined, { kind: "submitting" }, { kind: "acceptance_unknown" }, { kind: "rejected", reason: "busy" }, { kind: "superseded" }]) {
+  for (const other of [undefined, { kind: "submitting" }, { kind: "acceptance_unknown", situation: "unasked" }, { kind: "rejected", reason: "busy" }, { kind: "superseded" }]) {
     assert.equal(textSubmissionKeptInput(other), false, other?.kind ?? "undefined");
   }
 });
@@ -246,20 +246,20 @@ test("受付されなかった失敗だけを入力を保つ通知にし、受�
   const classify = (reason, overrides = {}) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, delivery: "first", target: "new_run", ...overrides });
   for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
     assert.deepEqual(classify(reason), { kind: "request_rejected", reason }, reason);
-    assert.deepEqual(classify(reason, { mutationMayHaveCommitted: true }), { kind: "acceptance_unknown" }, `${reason}: 受付済みの可能性があれば受付不明`);
+    assert.deepEqual(classify(reason, { mutationMayHaveCommitted: true }), { kind: "acceptance_unknown", situation: "unasked" }, `${reason}: 受付済みの可能性があれば受付不明`);
   }
   for (const reason of ["invalid", "conflict", "unavailable"]) assert.deepEqual(classify(reason, { target: "regeneration" }), { kind: "request_rejected", reason }, `${reason}: 再生成でも入力を保つ`);
   assert.deepEqual(classify("not_found", { target: "regeneration" }), { kind: "error", reason: "not_found" }, "元の結果がない再生成は、押し直しても通らないので再送を開かない");
   const keepUnknown = { delivery: "confirmation" };
   for (const reason of ["invalid", "conflict", "not_found", "unavailable", "consent_required"]) {
-    assert.deepEqual(classify(reason, keepUnknown), { kind: "acceptance_unknown", unconfirmed: reason }, `${reason}: 断られた理由を持ったまま受付不明にとどまる`);
+    assert.deepEqual(classify(reason, keepUnknown), { kind: "acceptance_unknown", situation: reason }, `${reason}: 断られた理由を持ったまま受付不明にとどまる`);
     assert.deepEqual(classify(reason, { ...keepUnknown, delivery: "first" }), { kind: "request_rejected", reason }, `${reason}: 最初の送信が断られたときは、すぐに押し直せる`);
   }
   assert.deepEqual(classify("not_found", { ...keepUnknown, target: "regeneration" }), { kind: "error", reason: "not_found" }, "元の結果がなければ、確かめ直しでも閉じる");
   for (const reason of ["unauthorized", "forbidden"]) assert.deepEqual(classify(reason, keepUnknown), { kind: "error", reason }, `${reason}: 権限の失敗では何も残さない`);
-  assert.deepEqual(classify("unknown", keepUnknown), { kind: "acceptance_unknown", unconfirmed: "no_answer" }, "確かめても返事がなければ、返事がないと伝えられるようにする");
-  assert.deepEqual(classify("unavailable", { ...keepUnknown, mutationMayHaveCommitted: true }), { kind: "acceptance_unknown", unconfirmed: "no_answer" }, "受付済みの可能性があれば、断られたとは言わない");
-  assert.deepEqual(classify("unknown", { ...keepUnknown, delivery: "first" }), { kind: "acceptance_unknown" }, "最初の送信の応答が切れただけでは、確かめたことにしない");
+  assert.deepEqual(classify("unknown", keepUnknown), { kind: "acceptance_unknown", situation: "no_answer" }, "確かめても返事がなければ、返事がないと伝えられるようにする");
+  assert.deepEqual(classify("unavailable", { ...keepUnknown, mutationMayHaveCommitted: true }), { kind: "acceptance_unknown", situation: "no_answer" }, "受付済みの可能性があれば、断られたとは言わない");
+  assert.deepEqual(classify("unknown", { ...keepUnknown, delivery: "first" }), { kind: "acceptance_unknown", situation: "unasked" }, "最初の送信の応答が切れただけでは、確かめたことにしない");
 });
 
 test("受付の確かめ直しで分からなかった理由ごとに、原因と次の操作を伝える", () => {

@@ -1,19 +1,24 @@
 import path from "node:path";
 import ts from "typescript";
 import { createProjectProgram } from "./typescript-project.mjs";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, constInitializer, declarationOf, isTextLiteral, lineOf, memberName, resolveAlias, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, constInitializer, declarationOf, isFunctionLike, isTextLiteral, lineOf, memberName, outermostTransparentWrapper, resolveAlias, returnedExpressions, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
 const TABLE_DIRECTORY = `${SOURCE_DIRECTORY}acceptance-recovery/`;
 const ACCEPTANCE_UNKNOWN = "acceptance_unknown";
-const SHORT_UNKNOWN = "unknown";
-const RUN_STATES = new Set(["submitting", "pending", "observation_failed", "unreadable"]);
-const HANDLER = /^on[A-Z]/u;
+const SIBLINGS_OF_SHORT_NAMES = new Map([
+  ["unknown", new Set(["observation_failed", "unreadable"])],
+  ["unreadable", new Set(["unknown"])],
+  ["conflict", new Set(["garden_stopped"])],
+]);
+const OPERATION_TAGS = new Set(["a", "button"]);
 const OPERATION_ATTRIBUTES = /^(?:on[A-Z]|to$|href$)/u;
 const OPERATION_PROPERTIES = /^(?:on[A-Z]|button$|operations$)/u;
-const RECOVERY_HANDLERS = new Set(["confirmUnknown", "discardUnknown"]);
-const RELEASE_STEPS = new Set(["ask", "release"]);
+const STEPS = new Set(["confirmUnknown", "discardUnknown", "ask", "release"]);
+const TABLE_MEMBERS = new Set(["operations", "notes", "message", "focus", "situation"]);
+const POLICIES = "ACCEPTANCE_RECOVERY";
+const MEMOIZERS = new Set(["useCallback"]);
 const LIST_METHODS = new Set(["has", "includes"]);
 const NEITHER = { whenTrue: false, whenFalse: false };
 
@@ -40,7 +45,8 @@ function recoveryReader(checker, inTable) {
 
   function isUnknownOf(value, member) {
     if (member === ACCEPTANCE_UNKNOWN) return true;
-    return member === SHORT_UNKNOWN && [...declaredLiterals(value)].some((literal) => RUN_STATES.has(literal));
+    const siblings = SIBLINGS_OF_SHORT_NAMES.get(member);
+    return siblings !== undefined && [...declaredLiterals(value)].some((literal) => siblings.has(literal));
   }
 
   const isRecovery = (expression) => unionMembers(checker.getTypeAtLocation(expression)).some((part) => declaredInTable(part.aliasSymbol ?? part.getSymbol()) && checker.getPropertyOfType(part, "operations") !== undefined);
@@ -74,48 +80,55 @@ function recoveryReader(checker, inTable) {
     if (ts.isCallExpression(target) && target.arguments.length === 1 && LIST_METHODS.has(memberName(target.expression))) {
       return { whenTrue: listed(withoutTransparentWrappers(target.expression.expression), target.arguments[0]), whenFalse: false };
     }
+    if (ts.isCallExpression(target)) {
+      const [answer, ...others] = returnedExpressions(functionOf(target.expression) ?? {});
+      return answer === undefined || others.length > 0 ? NEITHER : reading(answer);
+    }
     if (isRecovery(target)) return { whenTrue: true, whenFalse: false };
     const initializer = ts.isIdentifier(target) ? constInitializer(checker, target) : null;
     return initializer === null ? NEITHER : reading(initializer);
   }
 
-  function isRecoveryStep(identifier) {
-    return RECOVERY_HANDLERS.has(identifier.text) || (RELEASE_STEPS.has(identifier.text) && declaredInTable(checker.getSymbolAtLocation(identifier)));
-  }
-
-  function sameFileBody(identifier) {
-    const declaration = declarationOf(checker, identifier);
-    return declaration?.getSourceFile() === identifier.getSourceFile() ? declaration.body ?? declaration.initializer : undefined;
-  }
-
-  function recovers(handler, seen = new Set()) {
-    if (handler === undefined || seen.has(handler)) return false;
-    seen.add(handler);
-    const identifiers = [];
-    walk(handler, (node) => { if (ts.isIdentifier(node)) identifiers.push(node); });
-    return identifiers.some((identifier) => isRecoveryStep(identifier) || recovers(sameFileBody(identifier), seen));
+  function functionOf(callee) {
+    const target = withoutTransparentWrappers(callee);
+    const name = ts.isPropertyAccessExpression(target) ? target.name : target;
+    const declaration = ts.isIdentifier(name) ? declarationOf(checker, name) : null;
+    if (declaration === null || declaration.getSourceFile().isDeclarationFile || inTable(declaration.getSourceFile())) return undefined;
+    const initializer = declaration.initializer === undefined ? declaration : withoutTransparentWrappers(declaration.initializer);
+    return initializer.body === undefined ? undefined : initializer;
   }
 
   return {
     reading,
     isUnknownOf,
     literalsOf: (node) => literalsOf(checker.getTypeAtLocation(node)),
+    functionOf,
+    declaredInTable: (identifier) => declaredInTable(checker.getSymbolAtLocation(identifier)),
     isTablePart: (tag) => ts.isIdentifier(tag.tagName) && declaredInTable(checker.getSymbolAtLocation(tag.tagName)),
     isTableMember: (owner, name) => unionMembers(checker.getNonNullableType(checker.getTypeAtLocation(owner))).some((part) => declaredInTable(checker.getPropertyOfType(part, name))),
-    recovers,
   };
 }
 
 const isJsxTag = (node) => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node);
 
-function offersOperation(node, reader) {
-  if (node === undefined) return false;
+function shownElsewhere(node, checker, reader) {
+  if (isJsxTag(node)) return reader.functionOf(node.tagName);
+  if (ts.isCallExpression(node)) return reader.functionOf(node.expression);
+  const isValue = ts.isIdentifier(node) && (ts.isJsxExpression(node.parent) || ts.isConditionalExpression(node.parent) || ts.isBinaryExpression(node.parent) || ts.isReturnStatement(node.parent));
+  return isValue ? constInitializer(checker, node) ?? undefined : undefined;
+}
+
+function offersOperation(node, checker, reader, seen = new Set()) {
+  if (node === undefined || seen.has(node)) return false;
+  seen.add(node);
   if (isJsxTag(node)) {
     if (reader.isTablePart(node)) return false;
+    if (OPERATION_TAGS.has(nameText(node.tagName))) return true;
     if (node.attributes.properties.some((attribute) => ts.isJsxAttribute(attribute) && OPERATION_ATTRIBUTES.test(nameText(attribute.name)))) return true;
   }
   if (ts.isObjectLiteralExpression(node) && node.properties.some((property) => OPERATION_PROPERTIES.test(nameText(property.name)))) return true;
-  return ts.forEachChild(node, (child) => offersOperation(child, reader) || undefined) === true;
+  return offersOperation(shownElsewhere(node, checker, reader), checker, reader, seen)
+    || ts.forEachChild(node, (child) => offersOperation(child, checker, reader, seen) || undefined) === true;
 }
 
 const lastStatement = (statement) => (ts.isBlock(statement) ? statement.statements.at(-1) : statement);
@@ -152,6 +165,10 @@ function governedNodes(node, reader) {
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return reader.reading(node.left).whenTrue ? [node.right] : [];
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.BarBarToken) return reader.reading(node.left).whenFalse ? [node.right] : [];
   if (ts.isPropertyAssignment(node) && nameText(node.name) === ACCEPTANCE_UNKNOWN) return [node.initializer];
+  if (ts.isJsxAttribute(node) && nameText(node.name) === "hidden" && node.initializer !== undefined && ts.isJsxExpression(node.initializer) && node.initializer.expression !== undefined) {
+    const tag = node.parent.parent;
+    return reader.reading(node.initializer.expression).whenFalse ? [ts.isJsxOpeningElement(tag) ? tag.parent : tag] : [];
+  }
   return [];
 }
 
@@ -162,48 +179,110 @@ function readMember(node) {
 }
 
 function tableRead(node, reader) {
+  if (ts.isIdentifier(node) && node.text === POLICIES && !ts.isImportSpecifier(node.parent) && reader.declaredInTable(node)) return [{ kind: "table-read", member: POLICIES }];
   const { owner, name } = readMember(node);
-  return name === "unconfirmed" || (name === "operations" && reader.isTableMember(owner, name)) ? [{ kind: "table-read", member: name }] : [];
+  return TABLE_MEMBERS.has(name) && reader.isTableMember(owner, name) ? [{ kind: "table-read", member: name }] : [];
 }
 
-function attachedHandler(node) {
-  if (ts.isJsxAttribute(node)) return node.initializer !== undefined && ts.isJsxExpression(node.initializer) ? node.initializer.expression : undefined;
-  return ts.isPropertyAssignment(node) ? node.initializer : undefined;
+const isFunction = (node) => isFunctionLike(node) || ts.isMethodDeclaration(node);
+const isWrapper = (node) => [ts.isParenthesizedExpression, ts.isAsExpression, ts.isNonNullExpression, ts.isSatisfiesExpression].some((guard) => guard(node));
+const isChoice = (node) => ts.isConditionalExpression(node) || (ts.isBinaryExpression(node) && SHORT_CIRCUIT_OPERATORS.has(node.operatorToken.kind));
+const rendersOrHooks = (name) => /^(?:use)?[A-Z]/u.test(name);
+
+function stepTracer(checker, reader, sources) {
+  const usages = new Map();
+  for (const source of sources) {
+    walk(source, (node) => {
+      if (ts.isIdentifier(node)) usages.set(node.text, [...usages.get(node.text) ?? [], node]);
+    });
+  }
+  const declared = (symbol) => resolveAlias(symbol, checker)?.declarations?.[0];
+
+  function usedAs(identifier) {
+    const { parent } = identifier;
+    if (ts.isShorthandPropertyAssignment(parent)) return [declared(checker.getShorthandAssignmentValueSymbol(parent)), identifier];
+    if (ts.isBindingElement(parent) && ts.isObjectBindingPattern(parent.parent) && (parent.propertyName ?? parent.name) === identifier) {
+      return [declared(checker.getPropertyOfType(checker.getTypeAtLocation(parent.parent), identifier.text)), parent];
+    }
+    const isAccess = ts.isPropertyAccessExpression(parent) && parent.name === identifier;
+    return [declared(checker.getSymbolAtLocation(identifier)), isAccess ? parent : identifier];
+  }
+
+  function strayUses(name, seen) {
+    const declaration = name.parent;
+    if (seen.has(declaration)) return [];
+    seen.add(declaration);
+    return (usages.get(name.text) ?? []).filter((identifier) => identifier !== name).flatMap((identifier) => {
+      const [target, use] = usedAs(identifier);
+      return target === declaration && !ts.isImportSpecifier(identifier.parent) ? strays(use, seen) : [];
+    });
+  }
+
+  function straysFromFunction(fn, step, seen) {
+    const { parent } = fn;
+    const name = fn.name ?? (ts.isVariableDeclaration(parent) ? parent.name : undefined);
+    if (name !== undefined && ts.isIdentifier(name)) return rendersOrHooks(name.text) ? [step] : strayUses(name, seen);
+    return strays(fn, seen);
+  }
+
+  function straysFromObject(literal, name, seen) {
+    const holder = outermostTransparentWrapper(literal).parent;
+    const isNamed = ts.isVariableDeclaration(holder) || ts.isReturnStatement(holder) || ts.isArrowFunction(holder);
+    return isNamed ? strayUses(name, seen) : strays(literal, seen);
+  }
+
+  function strays(use, seen = new Set()) {
+    const { parent } = use;
+    if (ts.isBindingElement(use)) return ts.isIdentifier(use.name) ? strayUses(use.name, seen) : [use];
+    if (ts.isShorthandPropertyAssignment(parent)) return straysFromObject(parent.parent, parent.name, seen);
+    if (ts.isPropertyAssignment(parent)) return straysFromObject(parent.parent, parent.name, seen);
+    if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return strayUses(parent.name, seen);
+    if (ts.isCallExpression(parent) && parent.expression === use) {
+      const runner = ts.findAncestor(parent, isFunction);
+      return runner === undefined ? [use] : straysFromFunction(runner, use, seen);
+    }
+    if (ts.isCallExpression(parent) && MEMOIZERS.has(nameText(parent.expression))) return strays(parent, seen);
+    if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)) return reader.isTablePart(ts.findAncestor(parent, isJsxTag)) ? [] : [use];
+    return isWrapper(parent) || isChoice(parent) ? strays(parent, seen) : [use];
+  }
+
+  return (node) => {
+    const { owner, name } = readMember(node);
+    return STEPS.has(name) && reader.isTableMember(owner, name) ? strays(node) : [];
+  };
 }
 
-function attachesRecovery(node, reader) {
-  const handler = attachedHandler(node);
-  if (handler === undefined || !HANDLER.test(nameText(node.name)) || !reader.recovers(handler)) return false;
-  const tag = ts.findAncestor(node, isJsxTag);
-  return tag === undefined || !reader.isTablePart(tag);
-}
-
-function findingsIn(node, reader) {
-  const attached = attachesRecovery(node, reader) ? [{ kind: "own-handler" }] : [];
-  return [...tableRead(node, reader), ...attached, ...(governedNodes(node, reader).some((governed) => offersOperation(governed, reader)) ? [{ kind: "own-operation" }] : [])];
+function findingsIn(node, checker, reader) {
+  const operated = governedNodes(node, reader).some((governed) => offersOperation(governed, checker, reader));
+  return [...tableRead(node, reader), ...(operated ? [{ kind: "own-operation" }] : [])];
 }
 
 export function recoveriesOutsideTable({ root, virtualFiles = new Map() }) {
   const program = createProjectProgram(root, PROJECT, virtualFiles);
   const relative = (source) => path.relative(root, source.fileName).split(path.sep).join("/");
   const inTable = (source) => relative(source).startsWith(TABLE_DIRECTORY);
-  const reader = recoveryReader(program.getTypeChecker(), inTable);
-  const files = [];
-  const findings = [];
-  for (const source of program.getSourceFiles()) {
-    const file = relative(source);
-    if (!file.startsWith(SOURCE_DIRECTORY) || source.isDeclarationFile || inTable(source)) continue;
-    files.push(file);
+  const checker = program.getTypeChecker();
+  const reader = recoveryReader(checker, inTable);
+  const sources = program.getSourceFiles().filter((source) => relative(source).startsWith(SOURCE_DIRECTORY) && !source.isDeclarationFile && !inTable(source));
+  const straySteps = stepTracer(checker, reader, sources);
+  const findings = new Map();
+  const report = (node, found) => {
+    const source = node.getSourceFile();
+    const located = { file: relative(source), line: lineOf(source, node), ...found };
+    findings.set(JSON.stringify(located), located);
+  };
+  for (const source of sources) {
     walk(source, (node) => {
-      for (const found of findingsIn(node, reader)) findings.push({ file, line: lineOf(source, node), ...found });
+      for (const found of findingsIn(node, checker, reader)) report(node, found);
+      for (const stray of straySteps(node)) report(stray, { kind: "own-handler" });
     });
   }
-  return { files, findings };
+  return { files: sources.map(relative), findings: [...findings.values()].sort((left, right) => left.file.localeCompare(right.file) || left.line - right.line) };
 }
 
 const EXPLANATIONS = {
   "own-operation": () => "受付不明のときに出す操作（ボタン・リンク）を、この画面だけで決めている",
-  "own-handler": () => "受付の確かめ直しか解除を、回復の部品の外のボタンへ付けている",
+  "own-handler": () => "受付の確かめ直しか解除を、回復の部品の外へ渡すか、操作を待たずに呼んでいる",
   "table-read": ({ member }) => `回復の表の ${member} を画面で読んで、出す操作や文を選んでいる`,
 };
 

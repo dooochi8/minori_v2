@@ -1,6 +1,6 @@
 import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_COST_STOPPED_CODE } from "@minori/contracts";
 
-import { refusedRunHandling } from "../acceptance-recovery/table.js";
+import { imageRefusedRun, type ImageRefusedRunHandling } from "../acceptance-recovery/table.js";
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { selectGarden, type GardenImageStop, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
@@ -27,13 +27,18 @@ export type ImageGenerationState =
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
 
+const REFUSED_RUN_STATES = {
+  recheck_run: (runId) => ({ kind: "unknown", runId }),
+  start_new: (runId) => ({ kind: "unreadable", runId, reason: "missing" }),
+} as const satisfies Record<ImageRefusedRunHandling, (runId: string) => ImageGenerationState>;
+
 export function imageDetailFailure(featureId: ImageFeatureId, reason: AiRunPageError, runId: string): ImageGenerationState {
   switch (reason) {
     case "consent_required":
       return { kind: "failed", refusal: { kind: "consent_required" } };
     case "forbidden":
     case "not_found":
-      return refusedRunHandling(featureId, reason) === "start_new" ? { kind: "unreadable", runId, reason: "missing" } : { kind: "unknown", runId };
+      return REFUSED_RUN_STATES[imageRefusedRun(featureId, reason)](runId);
     case "identity_unavailable":
       return { kind: "unreadable", runId, reason: "missing" };
     case "identity_mismatch":
