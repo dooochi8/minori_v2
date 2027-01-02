@@ -13,6 +13,7 @@ import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInv
 import { playScenario } from "./drive-checks.mjs";
 import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseViewport, resolveScreen } from "./drive-devices.mjs";
+import { REJECTION_GRACE_MS, collectRejections, exitWithoutAbandonedScenarios, scenarioOutcome } from "./drive-rejections.mjs";
 import { REMEASURE_RUNS, parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, runReleaseMatrix } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
@@ -31,6 +32,7 @@ export const DATABASE_NAME = "minori-v2-dev";
 export const ROLES = Object.freeze(["owner", "admin", "member"]);
 
 const READY_TIMEOUT_MS = 120_000;
+const FAILURE_SCREENSHOT = "failure.png";
 const OPTION_NAMES = new Set([
   "--ai-env", "--api-port", "--as", "--axe", "--base", "--device", "--dispatch-hold", "--email", "--evidence", "--garden", "--help", "--matrix", "--name", "--out", "--password", "--record", "--role",
   "--rows", "--run-id", "--shard", "--synthetic", "--verified", "--verify-exit", "--verify-log", "--viewport", "--web-port", "--without-external-ai",
@@ -664,7 +666,11 @@ async function openPage(browser, { contextOptions, recorder, coverage, initialSe
   return { context, page };
 }
 
-export async function runScenario(name, options) {
+export function runScenario(name, options) {
+  return collectRejections(options.retakeOf ? `${name}（撮り直し）` : name, options.rejectionGraceMs ?? REJECTION_GRACE_MS, (rejections) => recordScenario(name, options, rejections));
+}
+
+async function recordScenario(name, options, rejections) {
   const began = Date.now();
   const scenarioFile = resolveScenario(name);
   const run = readRun(options["run-id"]);
@@ -710,6 +716,7 @@ export async function runScenario(name, options) {
     notes: [],
     status: "passed",
     error: null,
+    failureScreenshot: null,
     durationMs: null,
   };
   page.on("console", (message) => { if (message.type() === "error") result.consoleErrors.push(message.text()); });
@@ -754,27 +761,33 @@ export async function runScenario(name, options) {
     return found.at(-1);
   };
 
+  let failure = null;
   try {
     await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, AI_KEY_ATTEMPT_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
-    const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
-    const seed = (seedOptions) => createAccount(run, seedOptions);
-    const d1Helpers = scenarioD1Helpers(run);
+    const dataHelpers = rejections.untilFinished({
+      outbox: (kind, recipient) => latestOutboxUrl(run, kind, recipient),
+      seed: (seedOptions) => createAccount(run, seedOptions),
+      ...scenarioD1Helpers(run),
+    });
     await playScenario(page, {
       capture,
-      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, ...d1Helpers, note, options, ...checks }),
+      run: (checks) => rejections.whilePlaying(scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, ...dataHelpers, note, options, ...checks })),
     });
     await coverage.finish();
   } catch (error) {
-    result.status = "failed";
-    result.error = error.stack ?? String(error);
-    await page.screenshot({ path: path.join(directory, "failure.png"), fullPage: true }).catch(() => undefined);
+    failure = { error };
   } finally {
     result.finishedAt = new Date().toISOString();
+    if (failure !== null || rejections.reasons().length > 0) {
+      result.failureScreenshot = await page.screenshot({ path: path.join(directory, FAILURE_SCREENSHOT), fullPage: true }).then(() => FAILURE_SCREENSHOT, () => null);
+    }
     try {
       for (const target of [page, context]) await target.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();
+      await rejections.finish();
+      Object.assign(result, scenarioOutcome(failure, rejections.reasons()));
       result.durationMs = Date.now() - began;
       await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
       await writeFile(path.join(directory, "summary.md"), renderSummary(result));
@@ -802,6 +815,18 @@ async function withSyntheticRun(options, body) {
   }
 }
 
+export async function runScenarios(names, { startedAt, ...options }) {
+  const results = [];
+  for (const name of names) results.push({ name, ...await runScenario(name, options) });
+  const failed = results.filter((result) => result.status !== "passed");
+  console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
+  if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
+  await retakeFailures(results, {
+    startedAt,
+    retake: async ({ name, directory }) => (await runScenario(name, { ...options, axe: undefined, record: true, retakeOf: path.basename(directory) })).status,
+  });
+}
+
 async function suite(options) {
   const shard = parseShard(options.shard);
   axeRequested(options.axe);
@@ -812,16 +837,8 @@ async function suite(options) {
   if (shard !== null) console.log(`shard ${shard.index}/${shard.total}: 全 ${all.length} 本のうち ${names.length} 本`);
   const startedAt = Date.now();
   await withSyntheticRun(options, async (runId) => {
-    const results = [];
     await seedUser({ "run-id": runId, ...SUITE_OWNER });
-    for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId, axe: options.axe }) });
-    const failed = results.filter((result) => result.status !== "passed");
-    console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
-    if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
-    await retakeFailures(results, {
-      startedAt,
-      retake: async ({ name, directory }) => (await runScenario(name, { "run-id": runId, record: true, retakeOf: path.basename(directory) })).status,
-    });
+    await runScenarios(names, { "run-id": runId, axe: options.axe, startedAt });
   });
 }
 
@@ -984,7 +1001,7 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
   const commit = `\`${run.git.head}\`${run.git.dirty ? "（起動時に未コミットの変更あり）" : ""}`;
   const screenshots = scenarios.flatMap(({ result, directory }) => [
     ...result.steps.map((step) => `${path.relative(root, directory)}/${step.screenshot}`),
-    ...(result.status === "passed" ? [] : [`${path.relative(root, directory)}/failure.png`]),
+    ...(result.status === "passed" || result.failureScreenshot === null ? [] : [`${path.relative(root, directory)}/${FAILURE_SCREENSHOT}`]),
   ]);
   const lines = [
     "## 検証成果物",
@@ -1230,5 +1247,5 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   main(process.argv.slice(2)).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
-  });
+  }).finally(exitWithoutAbandonedScenarios);
 }

@@ -87,7 +87,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 
 ## Evidence
 
-- 出力先は `.artifacts/verify-app/<runId>/evidence/<時刻>-<シナリオ>/`。`summary.md`（操作と結果の表、コンソールエラー、5xx 応答、失敗内容）、`result.json`、`NN.png`、`NN.aria.yml`、失敗時の `failure.png`。
+- 出力先は `.artifacts/verify-app/<runId>/evidence/<時刻>-<シナリオ>/`。`summary.md`（操作と結果の表、コンソールエラー、5xx 応答、失敗内容）、`result.json`、`NN.png`、`NN.aria.yml`、ブラウザを閉じる前に分かった失敗の `failure.png`。
 - 実際の利用者経路を通す。内部の setter やテスト専用エンドポイントで状態を作らない（前提データの seed と、`--synthetic` の受信箱の読み取りは除く）。
 - 証跡のURLに含まれる `token` は `redacted` に置き換える。
 - 操作とその結果の両方を残す。最終画面だけを成功の根拠にしない。画面の表示と一緒に API の状態コードや Cookie などの副作用を確かめる。
@@ -132,6 +132,7 @@ pnpm drive:ci --shard 1/3    # 3組に分けた1組目だけ
 - 時間切れの見込み：`tests/ci-workflow.test.mjs` が、いちばん重い組の見積もり × 1.3 ＋ 30秒が step の上限13分を超えると落とす。1.3 は、2026-12-30 までの 通った CI 25回と時間切れの1回で、表に対していちばん遅かった組の 1.27 倍を切り上げた値、30秒は起動と後始末の実測（15〜29秒）の切り上げ。測り直さずに下げない（HIRANO-916）。
 - `--evidence` のディレクトリは1つずつ確かめ、どれか1つでもない・読めない・シナリオの `result.json` が1件もないときは表を出さずに終了コード 1 で止まる（片方の artifact だけで表を上書きしないため。HIRANO-736）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
+- どこも待っていない失敗（`const response = page.waitForResponse(…)` を await する前に別の操作が失敗した、await を忘れた、`route` の処理の中で失敗した、など）も、そのシナリオだけの失敗になる。残りのシナリオと撮り直しは続き、`summary.md` の「失敗」に理由を書く。起きてから35秒たっても終わらないシナリオは打ち切り、残った処理が `seed` や D1 の補助を呼んでも断る。結果を書いたあとに届いた分は、シナリオ名と理由を標準エラーに出して終了コード 1 にする（HIRANO-836）。
 - 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。撮り直しの目安（判定した実行の所要時間 × 1.25）を足すと suite の開始から12分を超えるときは、そのシナリオの撮り直しを省く。CI の step の上限13分から cleanup の1分を残した枠で、`tests/ci-workflow.test.mjs` が上限との差を確かめる。
 - CI の「Drive scenarios (N/M)」ジョブは `--shard N/M` でこれを並列に実行し、成否にかかわらず証跡を artifact `drive-evidence-N` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
 

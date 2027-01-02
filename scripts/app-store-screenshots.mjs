@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { optionalInput } from "./cli-input.mjs";
 import { APP_STORE_ACCEPTED_PIXELS, APP_STORE_MAX_SCREENSHOTS, checkAppStoreScreenshot } from "./app-store-screenshot-rules.mjs";
+import { exitWithoutAbandonedScenarios } from "./drive-rejections.mjs";
 import { cleanup, launch, newRunId, repositoryRoot, runScenario, seedUser } from "./verify-app.mjs";
 
 export const OUTPUT_DIRECTORY = ".artifacts/app-store-screenshots";
@@ -114,12 +115,12 @@ async function main(argv) {
   console.log(manifest);
   const failed = rows.filter((row) => row.problems.length > 0);
   console.log(`画面写真 ${rows.length} 行: 要件に合う ${rows.length - failed.length} / 合わない・撮れない ${failed.length}。出力: ${path.relative(repositoryRoot, outputDirectory)}/`);
-  process.exitCode = failed.length > 0 ? 1 : 0;
+  if (failed.length > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main(process.argv.slice(2)).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
-  });
+  }).finally(exitWithoutAbandonedScenarios);
 }
