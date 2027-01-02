@@ -1,8 +1,12 @@
+import { tabBalanceProblems, tabSpacing } from "./support/tab-spacing.mjs";
+import { DEFAULT_TEXT_PX, setTextSize } from "./support/text-size.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "settings"];
 
 const GARDEN = "検証あおい園";
 const STAFF_LINKS = ["ホーム", "AI結果", "園の共有", "設定"];
+const LARGE_TEXT_PX = 20;
 const NAVIGATION_NAME = /^(メインナビゲーション|モバイルナビゲーション)$/u;
 
 function visibleNavigation(page) {
@@ -23,6 +27,17 @@ async function signIn({ page, context, login, signedInHome, expect }, user) {
   await signedInHome();
   await page.goto("/");
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();
+}
+
+async function expectBalancedTabsInLargeText({ page, context, step, expectNoProblems }) {
+  const viewport = page.viewportSize();
+  const browserSettings = await context.newCDPSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setTextSize(page, browserSettings, LARGE_TEXT_PX);
+  expectNoProblems("職員の 390px・文字125% のタブバーのアイコンと文字の上下の空き", tabBalanceProblems(await tabSpacing(visibleNavigation(page))));
+  await step("home › 職員の 390px・文字125%：タブバーの中身が上下の真ん中", { screen: "home", fullPage: false });
+  await setTextSize(page, browserSettings, DEFAULT_TEXT_PX);
+  await page.setViewportSize(viewport);
 }
 
 async function openSettings({ page, expect }) {
@@ -48,6 +63,7 @@ export default async function staffNavigation(scenario) {
     expect(await visibleNavigation(page).getByRole("link", { name, exact: true }).count() === 1, `職員のナビにも「${name}」を出す`);
   }
   await step("home › 職員のナビに「園の管理」がない", { screen: "home" });
+  await expectBalancedTabsInLargeText(scenario);
 
   expect(await openSettings(scenario) === 0, "設定へ移った直後も職員のナビに「園の管理」を出さない");
   expect(await page.getByRole("link", { name: "利用状況を確認する" }).count() === 0, "職員の設定に「利用状況を確認する」を出さない");
