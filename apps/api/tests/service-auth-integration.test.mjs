@@ -10,7 +10,7 @@ import { createApp } from "../dist/index.js";
 import { createFileStorageService } from "../dist/domain/files/index.js";
 import { createD1FileInitializeIdempotency } from "../dist/domain/files/idempotency.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
-import { createR2FileUploadDependencies } from "../dist/transport/files/upload-dependencies.js";
+import { connectR2FileUploads } from "../dist/transport/files/upload-dependencies.js";
 import { verifySyntheticPut } from "./helpers/files-synthetic-s3.mjs";
 import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { nextSourceAddress } from "./helpers/source-address.mjs";
@@ -151,11 +151,23 @@ test("署名PUTの未設定・不正設定・Feature外・他園・不正入力�
   const alice = await fixture.signIn("signed-upload-denied@example.test");
   await fixture.join(alice.userId, "garden-a", "owner");
   const options = { cookie: alice.cookie, body: signedUploadBody, headers: { "idempotency-key": "signed-upload-denied-0001" } };
-  for (const setting of [ {}, { ...syntheticR2Bindings, FILE_UPLOAD_SECRET_ACCESS_KEY: "" }, { ...syntheticR2Bindings, FILE_UPLOAD_ACCOUNT_ID: "https://untrusted.example" }, { ...syntheticR2Bindings, FILE_UPLOAD_FEATURES: "mail" } ]) {
+  const warnings = [];
+  const warn = t.mock.method(console, "warn", (line) => warnings.push(line));
+  const invalid = [JSON.stringify({ event: "file_upload_config_invalid" })];
+  for (const [label, setting, expected] of [
+    ["未設定", {}, []],
+    ["Featureを空にして止めた", { ...syntheticR2Bindings, FILE_UPLOAD_FEATURES: "" }, []],
+    ["鍵が空", { ...syntheticR2Bindings, FILE_UPLOAD_SECRET_ACCESS_KEY: "" }, invalid],
+    ["接続先だけない", { FILE_UPLOAD_FEATURES: "unlimited" }, invalid],
+    ["Account IDの形が違う", { ...syntheticR2Bindings, FILE_UPLOAD_ACCOUNT_ID: "https://untrusted.example" }, invalid],
+    ["対象外のFeature", { ...syntheticR2Bindings, FILE_UPLOAD_FEATURES: "mail" }, invalid],
+  ]) {
     for (const key of Object.keys(syntheticR2Bindings)) delete fixture.bindings[key];
     Object.assign(fixture.bindings, setting);
-    assert.equal((await fixture.call(signedUploadPath, options)).status, 503);
+    assert.equal((await fixture.call(signedUploadPath, options)).status, 503, label);
+    assert.deepEqual(warnings.splice(0), expected, label);
   }
+  warn.mock.restore();
   Object.assign(fixture.bindings, syntheticR2Bindings);
   assert.equal((await fixture.call(signedUploadPath, { ...options, cookie: undefined })).status, 401);
   assert.equal((await fixture.call(signedUploadPath, { ...options, requestOrigin: "https://untrusted.example" })).status, 403);
@@ -171,13 +183,13 @@ test("署名PUTの未設定・不正設定・Feature外・他園・不正入力�
 });
 
 test("署名PUT発行中の所属失効はURLを返さずpendingとclaimを掃除する", async (t) => {
-  const fixture = await createFixture(t, { files: { createUploadDependencies(bindings) {
-    const dependencies = createR2FileUploadDependencies(bindings);
-    return { ...dependencies, presignedUploadIssuer: { async issue(request) {
+  const fixture = await createFixture(t, { files: { connectUploads(bindings) {
+    const { kind, dependencies } = connectR2FileUploads(bindings);
+    return { kind, dependencies: { ...dependencies, presignedUploadIssuer: { async issue(request) {
       const grant = await dependencies.presignedUploadIssuer.issue(request);
       await bindings.DB.prepare("UPDATE membership_states SET status='suspended',version=version+1 WHERE organization_id='garden-a'").run();
       return grant;
-    } } };
+    } } } };
   } } });
   Object.assign(fixture.bindings, syntheticR2Bindings);
   const alice = await fixture.signIn("signed-upload-race@example.test");

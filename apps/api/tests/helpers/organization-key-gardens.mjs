@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 
-import { readAiWorkerRuntime } from "../../dist/transport/ai-runs/worker-runtime.js";
 import { randomEncryptionKey } from "./ai-keys-fixture.mjs";
-import { FEATURE_INPUTS, createWorkerFixture, featureConfig, imageConfig, organizationId, runsPathFor } from "./ai-worker-fixture.mjs";
+import { FEATURE_INPUTS, configuredAiWorkerRuntime, createWorkerFixture, featureConfig, imageConfig, organizationId, runsPathFor } from "./ai-worker-fixture.mjs";
 import { insertOrganizationAiKey } from "./organization-ai-key.mjs";
 import { readTables } from "./table-rows.mjs";
 
@@ -39,7 +38,7 @@ export async function createGardens(t, env = {}) {
       return fixture.call(runsPathFor(gardenId), { cookie, key, body: { feature_id: featureId, input, file_ids: [] } }, callEnv);
     },
     accept: (cookie, gardenId = organizationId, featureId = "nurie") => fixture.acceptWithoutDispatch(featureId, cookie, nextKey(), fixture.env, runsPathFor(gardenId)),
-    dispatch: (env) => readAiWorkerRuntime(env).dispatch(env, 1),
+    dispatch: (env) => configuredAiWorkerRuntime(env).dispatch(env, 1),
     outcome: async (runId) => {
       const { outcome_code: code } = await database.prepare("SELECT outcome_code FROM ai_runs WHERE id = ?").bind(runId).first();
       const { cost } = await ledger(runId);

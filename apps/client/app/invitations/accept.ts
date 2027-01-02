@@ -25,7 +25,7 @@ export type InvitationConflictState =
   | "unknown";
 
 export type InvitationMutationResult =
-  | Readonly<{ kind: "ok"; organizationId: string | null; replayed?: boolean }>
+  | Readonly<{ kind: "ok"; organizationId: string | null; replayed: boolean }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
@@ -96,7 +96,7 @@ export async function acceptInvitation(
       return {
         kind: "ok",
         organizationId: typeof payload.organization_id === "string" ? payload.organization_id : null,
-        ...(payload.replayed === true ? { replayed: true } : {}),
+        replayed: payload.replayed === true,
       };
     }
     return { kind: "failed", message: "操作を完了できませんでした。" };

@@ -5,6 +5,9 @@ import test from "node:test";
 import { explainNonExhaustiveUnionBranch, nonExhaustiveUnionBranches } from "../scripts/non-exhaustive-union-branch.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const REVIEWED_DROPPED_STANDING = {
+  "apps/client/app/ai-results/hooks.ts": { value: "current.reason", into: "loading", count: 1, reason: "利用者が読み直しを押したときに、前の失敗の表示をやめて読み込みからやり直す。理由は読み直した結果で決まる" },
+};
 const PRELUDE = `import { restoreSession, type SessionState } from "./app-shell-model.js";
 import { TextClientError, type OrganizationRequest, type OrganizationScope } from "./organization-http.js";
 import type { AiRunPageError } from "./ai-results/hooks.js";
@@ -143,13 +146,204 @@ export function label(phase: Phase) {
 }
 export const phases = (phase: Phase, listed: ReadonlySet<Phase>) => listed.has(phase);
 export const text = (value: string) => value === "unauthorized" || value === "consent_required";`,
+  imageDetailBeforeFix: `import type { AiRunDetailState } from "./ai-results/hooks.js";
+export function opened(detail: { readonly state: AiRunDetailState }, runId: string) {
+  let state: Readonly<{ kind: "loading" | "ready" | "unknown"; runId: string }>;
+  if (detail.state.kind === "loading") state = { kind: "loading", runId };
+  else if (detail.state.kind === "ready" && detail.state.run.runId === runId) state = { kind: "ready", runId };
+  else if (detail.state.kind === "ready") state = { kind: "loading", runId };
+  else state = { kind: "unknown", runId };
+  return state;
+}`,
+  homeAppsBeforeFix: `import type { FeatureAvailability } from "./feature-availability.js";
+export function situationOf(features: FeatureAvailability) {
+  if (features.kind === "failed" || features.kind === "consent_required") return { kind: "status_failed" };
+  return { kind: "checking" };
+}`,
+  droppedStandings: `type Reason = "unauthorized" | "consent_required" | "failed";
+type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "ready"; id: string }> | Readonly<{ kind: "error"; reason: Reason }>;
+export const ternary = (state: State) => state.kind === "ready" ? { kind: "ready" } : { kind: "unknown" };
+export const negated = (state: State) => !(state.kind !== "error") && { kind: "unknown" };
+export const either = (state: State) => state.kind !== "error" || { kind: "unknown" };
+export function earlyReturn(state: State) {
+  if (state.kind === "loading" || state.kind === "ready") return null;
+  return { kind: "unknown" };
+}
+export function switched(state: State) {
+  switch (state.kind) {
+    case "loading": return { kind: "loading" };
+    case "ready":
+    case "error": return { kind: "unknown" };
+  }
+}
+export function defaulted(state: State) {
+  switch (state.kind) {
+    case "loading": return { kind: "loading" };
+    default: return { kind: "unknown" };
+  }
+}
+export const nested = (view: Readonly<{ state: State | undefined }>) => view.state?.kind === "error" ? { kind: "unknown" as const } : null;
+export const swapped = (state: State, enabled: boolean) => "error" === state["kind"] && enabled ? { "kind": "unknown" } : null;
+export function afterNullCheck(state: State | null) {
+  if (state === null) return null;
+  return state.kind === "error" ? { kind: "unknown" } : null;
+}
+export const nullInside = (state: State | null) => state !== null && state.kind === "error" ? { kind: "unknown" } : null;
+export const truthyInside = (state: State | null) => state && state.kind === "error" ? { kind: "unknown" } : null;
+export function missingOrOther(state: State | null) {
+  if (!state || state.kind !== "error") return null;
+  return { kind: "unknown" };
+}
+export function skipped(states: readonly State[]) {
+  for (const state of states) {
+    if (state.kind !== "error") continue;
+    return { kind: "unknown" };
+  }
+  return null;
+}
+export const listed = (state: State) => state.kind === "loading" || state.kind === "error" ? { kind: "unknown" } : null;
+export const unlisted = (state: State) => state.kind !== "loading" && state.kind !== "error" ? null : { kind: "unknown" };
+export const missing = (state: State | null) => state === null || state.kind === "error" ? { kind: "unknown" } : null;
+export function returnedElsewhere(state: State) {
+  if (state.kind === "ready") return state;
+  return { kind: "unknown" };
+}
+export function elseLeaves(state: State, log: () => void) {
+  if (state.kind === "error") { log(); } else { return null; }
+  return { kind: "unknown" };
+}
+export function otherBranch(state: State) {
+  if (state.kind === "error") return { kind: "unknown" };
+  else return state;
+}
+export function otherCase(state: State) {
+  switch (state.kind) {
+    case "error": return { kind: "unknown" };
+    default: return state;
+  }
+}
+export function replaced(state: State) {
+  if (state.kind === "error") state = { kind: "loading" };
+  return null;
+}
+export const sameName = (state: State, other: Readonly<{ state: string }>) => state.kind === "error" ? { kind: "unknown", state: other.state } : null;
+export function taken(row: Readonly<{ state: State }>) {
+  const { state } = row;
+  return state.kind === "error" ? { kind: "unknown" } : null;
+}
+export function testedFirst(state: State | null, log: (text: string) => void) {
+  if (state) log("ready");
+  log(state ? "some" : "none");
+  return state?.kind === "error" ? { kind: "unknown" } : null;
+}
+export function watched(read: () => State | null, set: (next: object) => void) {
+  let state = read();
+  while (state) { if (state.kind === "error") set({ kind: "unknown" }); state = null; }
+}
+export function returnedInElse(state: State) {
+  if (state.kind === "loading") return null;
+  else if (state.kind === "ready") return state;
+  return { kind: "unknown" };
+}
+export function onlyNamed(state: State, row: Readonly<{ state: string }>, show: (shown: { state: string }, text: string) => void) {
+  const { state: text } = row;
+  const next: typeof state | { kind: "unknown" } | null = state.kind === "error" ? { kind: "unknown" } : null;
+  show(row as { state: string }, text);
+  return next;
+}
+export function returnedInside(state: State, busy: boolean, log: () => void) {
+  if (busy) { if (state.kind === "ready") return state; log(); }
+  if (state.kind !== "error") return null;
+  return { kind: "unknown" };
+}`,
+  droppedInElement: `type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "error"; reason: "unauthorized" | "failed" }>;
+declare function Card(props: Readonly<{ state: object }>): null;
+export const shown = (state: State) => state.kind === "error" ? <Card state={{ kind: "unknown" }} /> : null;`,
+  keptStandings: `type Reason = "unauthorized" | "consent_required" | "failed";
+type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "ready"; id: string }> | Readonly<{ kind: "error"; reason: Reason }>;
+type Phase = Readonly<{ kind: "idle" }> | Readonly<{ kind: "failed"; step: "send" | "read" }>;
+export const copied = (state: State) => state.kind === "error" ? { kind: "unknown", reason: state.reason } : null;
+export const asked = (state: State) => state.kind === "error" && state.reason === "failed" ? { kind: "unknown" } : null;
+export const handed = (state: State, view: (state: State) => object) => state.kind === "error" ? { kind: "unknown", view: view(state) } : null;
+export function told(state: State, tell: (reason: Reason) => void) {
+  if (state.kind !== "error") return null;
+  tell(state.reason);
+  return { kind: "unknown" };
+}
+export function toldInCase(state: State, tell: (reason: Reason) => void) {
+  switch (state.kind) {
+    case "loading":
+    case "ready": return { kind: "ready" };
+    case "error":
+      tell(state.reason);
+      return { kind: "unknown" };
+  }
+}
+export function broken(state: State, set: (next: object) => void) {
+  switch (state.kind) {
+    case "error": set({ kind: "failed", reason: state.reason }); break;
+    case "loading": { set({ kind: "waiting" }); break; }
+    case "ready": if (state.id === "") { return; } else { break; }
+    default: set({ kind: "opened" });
+  }
+}
+export function toldBefore(state: State, tell: (reason: Reason) => void) {
+  if (state.kind === "error") tell(state.reason);
+  if (state.kind === "error") return { kind: "unknown" };
+  return null;
+}
+export function toldAfter(state: State, set: (next: object) => void, tell: (reason: Reason) => void) {
+  if (state.kind !== "error") return;
+  set({ kind: "unknown" });
+  tell(state.reason);
+}
+export function toldAndLeft(state: State, closed: boolean, set: (next: object) => void, tell: (reason: Reason) => void) {
+  if (state.kind !== "error") return;
+  set({ kind: "unknown" });
+  if (closed) { tell(state.reason); return; }
+  tell("failed");
+}
+export function othersLeft(state: State) {
+  if (state.kind === "loading") return null;
+  else if (state.kind === "error") return null;
+  return { kind: "opened" };
+}
+export function othersLeftInside(state: State) {
+  if (state.kind === "loading") return null;
+  else { if (state.kind === "error") return null; }
+  return { kind: "opened" };
+}
+export function leftInThen(state: State) {
+  if (state.kind !== "loading") { if (state.kind === "error") return null; } else return null;
+  return { kind: "opened" };
+}
+export function everyReason(state: State) {
+  switch (state.kind) {
+    case "loading": return { kind: "loading" };
+    case "error":
+      switch (state.reason) { case "unauthorized": return null; case "consent_required": return { kind: "asking" }; case "failed": return { kind: "retry" }; }
+    case "ready": return { kind: "opened" };
+  }
+}
+export function leftEitherWay(state: State, busy: boolean, set: (next: object) => void) {
+  switch (state.kind) {
+    case "error": if (busy) { return; } else { break; }
+    default: set({ kind: "opened" });
+  }
+}
+export const indexed = (states: Readonly<Record<string, State>>, id: string) => states[id]?.kind === "error" ? { kind: "unknown", reason: states[id].reason } : null;
+export const called = (read: () => State) => read().kind === "error" ? { kind: "unknown", state: read() } : null;
+export const withoutStanding = (state: State) => state.kind === "ready" ? { kind: "opened", id: state.id } : null;
+export const undecided = (state: State, enabled: boolean) => state.kind === "error" || enabled ? { kind: "opened" } : null;
+export const otherUnion = (phase: Phase) => phase.kind === "failed" ? { kind: "unknown" } : null;
+export const later = (state: State) => state.kind === "error" ? () => ({ kind: "unknown" }) : null;`,
   separateValues: `export const either = (left: Standing, right: Standing) => left === "unauthorized" || right === "consent_required";
 export const single = (reason: Standing) => reason === "unauthorized";
 export const mixed = (reason: Standing, enabled: boolean) => enabled || reason === "unauthorized";
 export const both = (left: Result, right: Result) => left.kind !== "failed" && right.kind !== "ready";`,
 };
 
-const sampleFile = (name) => `apps/client/app/zz-${name}.ts`;
+const sampleFile = (name) => `apps/client/app/zz-${name}.${name.endsWith("Element") ? "tsx" : "ts"}`;
 const outsideFile = "apps/client/zz-outside.ts";
 const virtualFiles = new Map([
   ...Object.entries(SAMPLES).map(([name, source]) => [path.join(root, sampleFile(name)), `${PRELUDE}${source}\n`]),
@@ -168,7 +362,11 @@ test("apps/client は利用者の立場（ログイン切れ・再同意待ち�
   for (const file of ["apps/client/app/organization-http.ts", "apps/client/app/home-recent-runs/components.tsx", "apps/client/app/app-shell-hooks.ts"]) {
     assert.ok(checked.files.includes(file), `${file} を読めていない`);
   }
-  assert.deepEqual(repositoryFindings.map(explainNonExhaustiveUnionBranch), []);
+  const reviewed = ({ file, kind, value, into }) => kind === "dropped-standing" && value === REVIEWED_DROPPED_STANDING[file]?.value && into === REVIEWED_DROPPED_STANDING[file]?.into;
+  assert.deepEqual(repositoryFindings.filter((found) => !reviewed(found)).map(explainNonExhaustiveUnionBranch), []);
+  for (const [file, { count, reason }] of Object.entries(REVIEWED_DROPPED_STANDING)) {
+    assert.equal(repositoryFindings.filter((found) => found.file === file && reviewed(found)).length, count, `${file}：確かめた件数と一致させる（増やさない、直したら減らす）。確かめた理由：${reason}`);
+  }
 });
 
 test("HIRANO-784 の修正前の形（メンテナンスがログイン切れに落ちた Session の確認）を止める", () => {
@@ -177,6 +375,23 @@ test("HIRANO-784 の修正前の形（メンテナンスがログイン切れに
 
 test("HIRANO-790 の修正前の形（同意待ちを読み込み中に寄せたホームの最近の結果）を止める", () => {
   assert.deepEqual(sampleLabels("recentRunsBeforeFix"), ["2:comparison-chain:reason:unauthorized:consent_required:identity_mismatch"]);
+});
+
+test("HIRANO-790 の修正前の形（画像の結果が、同意待ちを含む読み取りの失敗を理由も見ずに不明にした）を止める", () => {
+  assert.deepEqual(sampleLabels("imageDetailBeforeFix"), ["7:dropped-standing:detail.state.reason:consent_required:forbidden:identity_mismatch:identity_unavailable:invalid:not_found:unauthorized:unavailable"]);
+});
+
+test("HIRANO-793 の修正前の形（ホームで、機能一覧の同意待ちを取得の失敗に寄せた）を、比較の並びとして止める", () => {
+  assert.deepEqual(sampleLabels("homeAppsBeforeFix"), ["3:comparison-chain:features.kind:failed:consent_required"]);
+});
+
+test("理由を読まずに別の状態へ変える形を、条件の書き方（?:・&&・||・先に抜ける if・switch・default・?.・添字・引用符つきの kind・null の確認・ループの continue・別の条件との組み合わせ）によらず止める", () => {
+  assert.deepEqual(sampleLabels("droppedStandings"), [3, 4, 5, 8, 14, 20, 23, 24, 27, 29, 30, 33, 38, 42, 43, 44, 47, 51, 54, 59, 64, 67, 70, 75, 79, 84, 88, 95].map((line) => `${line}:dropped-standing:${line === 23 ? "view.state" : "state"}.reason:consent_required:failed:unauthorized`));
+  assert.deepEqual(sampleLabels("droppedInElement"), ["3:dropped-standing:state.reason:failed:unauthorized"]);
+});
+
+test("理由を写す・理由で分ける・理由を前か後で知らせる形、break で終わる switch のほかの case、立場を含まない失敗・失敗と決まっていない所は通す", () => {
+  assert.deepEqual(sampleLabels("keptStandings"), []);
 });
 
 test("すべての値を並べた switch と satisfies Record の表、1つを先に分けた後の残りの switch は通す", () => {
@@ -240,9 +455,11 @@ test("利用者の立場を含まない値・ただの文字列・別々の値�
 });
 
 test("説明は足りない値と直し方を示す", () => {
-  const messages = ["maintenanceBeforeFix", "lists", "switches"].map((name) => explainNonExhaustiveUnionBranch(checked.findings.find(({ file }) => file === sampleFile(name))));
+  const messages = ["maintenanceBeforeFix", "lists", "switches", "imageDetailBeforeFix"].map((name) => explainNonExhaustiveUnionBranch(checked.findings.find(({ file }) => file === sampleFile(name))));
   assert.match(messages[0], /^apps\/client\/app\/zz-maintenanceBeforeFix\.ts:\d+ session\.kind の error・consent_required だけを比較の並びでまとめ/u);
   assert.match(messages[1], /result\.kind を一覧（Set・配列など）にあるかどうかで分けていて/u);
   assert.match(messages[2], /reason の switch に consent_required・failed の case がない/u);
-  for (const message of messages) assert.match(message, /as const satisfies Record<値の型, 扱い>/u);
+  assert.match(messages[3], /detail\.state\.reason を読まずに、consent_required・.*・unavailable のどれでも同じ状態 unknown へ変えている/u);
+  for (const message of messages.slice(0, 3)) assert.match(message, /as const satisfies Record<値の型, 扱い>/u);
+  assert.match(messages[3], /理由を新しい状態へ写すか/u);
 });

@@ -72,7 +72,7 @@ export default function Home() {
   const appOrder = aiStatus.apps.map(({ app }) => app.id).join(",");
   const quickApps = aiStatus.apps.flatMap(({ app, action }) => action.kind === "open" ? [{ ...app, href: action.href }] : []);
   const historyView = homeHistoryView(history.state);
-  const favoritesSaving = favorites.state.kind === "ready" && favorites.state.saving;
+  const favoritesSaving = favorites.state.kind === "ready" && favorites.state.save === "saving";
   useFocusOnChange(`${favorites.favorites.join(",")}|${String(favoritesSaving)}`, () => {
     const target = focusAfterReorder.current;
     if (!favoritesSaving) focusAfterReorder.current = null;

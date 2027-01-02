@@ -36,6 +36,11 @@ import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
 type AuthenticatedLanding = "show_session" | "go_home";
 
+type SignOutProgress =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "failed"; message: string };
+
 type AuthState =
   | { kind: "restoring" }
   | { kind: "signed_out"; message?: string }
@@ -50,8 +55,7 @@ type AuthState =
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
-      busy?: boolean;
-      message?: string;
+      signOut: SignOutProgress;
     };
 
 export function meta() {
@@ -79,14 +83,15 @@ const HOME_PATH = "/";
 
 const MOOD_OF_STEP: Readonly<Record<"sending" | "verifying" | "accepted", FriendsMood>> = { sending: "sending", verifying: "watching", accepted: "delighted" };
 
+const MOOD_OF_SIGN_OUT: Readonly<Record<SignOutProgress["kind"], FriendsMood>> = { idle: "resting", sending: "sending", failed: "puzzled" };
+
 function moodOutsideFields(state: AuthState): FriendsMood {
   switch (state.kind) {
     case "submitting":
     case "two_factor":
       return MOOD_OF_STEP[state.step];
     case "authenticated":
-      if (state.busy) return "sending";
-      return state.message === undefined ? "resting" : "puzzled";
+      return MOOD_OF_SIGN_OUT[state.signOut.kind];
     case "error":
     case "cleanup_failed":
       return "puzzled";
@@ -178,7 +183,7 @@ export default function Login() {
       navigate(HOME_PATH, { replace: true });
       return;
     }
-    setAuthState({ kind: "authenticated", session });
+    setAuthState({ kind: "authenticated", session, signOut: { kind: "idle" } });
   }
 
   async function clearLocalDrafts(
@@ -369,7 +374,7 @@ export default function Login() {
     if (authState.kind !== "authenticated") return;
     const current = authState;
     const operation = beginOperation();
-    setAuthState({ kind: "authenticated", session: current.session, busy: true });
+    setAuthState({ kind: "authenticated", session: current.session, signOut: { kind: "sending" } });
     try {
       const ticket = await captureRequestTicket(operation, "show_session");
       if (ticket === null) return;
@@ -384,14 +389,14 @@ export default function Login() {
         if (!isCurrentOperation(operation)) return;
         setAuthState({
           ...current,
-          message: isPublicApiError(body) ? body.message : "ログアウトできませんでした。",
+          signOut: { kind: "failed", message: isPublicApiError(body) ? body.message : "ログアウトできませんでした。" },
         });
         return;
       }
       await clearLocalDrafts(operation, "ログアウトしました。", current.session.user.id, ticket);
     } catch {
       if (!isCurrentOperation(operation)) return;
-      setAuthState({ ...current, message: "通信できませんでした。接続を確認してください。" });
+      setAuthState({ ...current, signOut: { kind: "failed", message: "通信できませんでした。接続を確認してください。" } });
     }
   }
 
@@ -401,7 +406,7 @@ export default function Login() {
     if (authState.kind !== "authenticated") return;
     const current = authState;
     const operation = beginOperation();
-    setAuthState({ kind: "authenticated", session: current.session, busy: true });
+    setAuthState({ kind: "authenticated", session: current.session, signOut: { kind: "sending" } });
     try {
       const ticket = await captureRequestTicket(operation, "show_session");
       if (ticket === null) return;
@@ -414,7 +419,7 @@ export default function Login() {
       if (response.status === 503) {
         setAuthState({
           ...current,
-          message: "全端末からログアウトできませんでした。",
+          signOut: { kind: "failed", message: "全端末からログアウトできませんでした。" },
         });
         return;
       }
@@ -423,7 +428,7 @@ export default function Login() {
         if (!isCurrentOperation(operation)) return;
         setAuthState({
           ...current,
-          message: isPublicApiError(body) ? body.message : "全端末からログアウトできませんでした。",
+          signOut: { kind: "failed", message: isPublicApiError(body) ? body.message : "全端末からログアウトできませんでした。" },
         });
         return;
       }
@@ -489,11 +494,11 @@ export default function Login() {
             <p className="step-label">ログイン中</p>
             <h2 id="login-title">{authState.session.user.name}さん</h2>
             <p className="session-email">{authState.session.user.email}</p>
-            {authState.message ? (
-              <p className="form-message form-message--error" role="alert">{authState.message}</p>
+            {authState.signOut.kind === "failed" ? (
+              <p className="form-message form-message--error" role="alert">{authState.signOut.message}</p>
             ) : null}
             <a className="primary-link session-home-link" href="/">ホームへ進む</a>
-            <button className="secondary-button" type="button" onClick={signOut} disabled={authState.busy}>この端末からログアウト</button>
+            <button className="secondary-button" type="button" onClick={signOut} disabled={authState.signOut.kind === "sending"}>この端末からログアウト</button>
             <form className="revoke-form" onSubmit={revokeAll}>
               <label htmlFor="reauth-password">現在のパスワード</label>
               <p>重要な操作のため、現在のパスワードを再入力してください。</p>
@@ -506,10 +511,10 @@ export default function Login() {
                 value={reauthPassword}
                 onChange={(event) => setReauthPassword(event.target.value)}
                 {...watch("password")}
-                disabled={authState.busy}
+                disabled={authState.signOut.kind === "sending"}
                 required
               />
-              <button className="secondary-button" type="submit" disabled={authState.busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべての端末からログアウト</button>
+              <button className="secondary-button" type="submit" disabled={authState.signOut.kind === "sending" || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべての端末からログアウト</button>
             </form>
           </div>
         ) : authState.kind === "two_factor" ? (

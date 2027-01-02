@@ -174,11 +174,6 @@ export function warnInvalidAiWorkerConfig(config: AiWorkerConfig): void {
   if (config.kind === "invalid") console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
 }
 
-export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRuntime | undefined {
-  const config = parseAiWorkerConfig(bindings);
-  return config.kind === "configured" ? buildAiWorkerRuntime(config) : undefined;
-}
-
 export function syntheticAiWorkerVars(): Readonly<Record<(typeof AI_WORKER_ENV_NAMES)[number], string>> {
   const settings: Partial<Record<WorkerFeatureId, AiAcceptanceFeatureSettings>> = {};
   for (const featureId of WORKER_FEATURE_IDS) settings[featureId] = syntheticWorkerFeatureSettings(featureId);

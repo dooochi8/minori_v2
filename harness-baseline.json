@@ -253,7 +253,6 @@
       "// rollback or an unscoped DELETE; the claim/lease owns reconciliation.": 1
     },
     "apps/api/src/transport/files/upload-dependencies.ts": {
-      "/** Optional server-only settings; no default credentials or enabled Feature. */": 1,
       "// Core 6 specifies image input only for unlimited. Do not silently enable": 1,
       "// text forms or infer upload permission from an arbitrary feature_id.": 1
     },

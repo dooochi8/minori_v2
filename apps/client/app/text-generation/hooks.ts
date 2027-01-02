@@ -84,9 +84,9 @@ export function classifyTextSubmissionFailure(failure: { readonly reason: TextCl
   if (keepsUnknown) return { kind: "acceptance_unknown", situation: reason };
   return { kind: "request_rejected", reason };
 }
-type TextSubmitting = { readonly kind: "submitting"; readonly confirming?: true };
-const SUBMITTING: TextSubmitting = { kind: "submitting" };
-const CONFIRMING: TextSubmitting = { kind: "submitting", confirming: true };
+type TextSubmitting = { readonly kind: "submitting"; readonly delivery: TextSubmissionDelivery };
+const SUBMITTING: TextSubmitting = { kind: "submitting", delivery: "first" };
+const CONFIRMING: TextSubmitting = { kind: "submitting", delivery: "confirmation" };
 export type TextSubmissionNotice = TextSubmitting | TextInputKeepingRejection;
 export type TextSubmissionResult<F extends TextFeatureId = TextFeatureId> =
   | { readonly kind: "accepted"; readonly receipt: TextRunReceipt<F> }

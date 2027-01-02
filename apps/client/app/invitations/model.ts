@@ -76,7 +76,7 @@ function managementConflictState(value: unknown): ManagementConflictState {
 }
 
 export type MutationResult =
-  | Readonly<{ kind: "ok"; replayed?: boolean }>
+  | Readonly<{ kind: "ok"; replayed: boolean }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "consent_required" }>
   | Readonly<{ kind: "forbidden" }>
@@ -372,7 +372,7 @@ async function postMutation(
       ...(signal ? { signal } : {}),
     });
     const payload = await readErrorBody(response);
-    if (response.ok) return { kind: "ok", ...(payload.replayed === true ? { replayed: true } : {}) };
+    if (response.ok) return { kind: "ok", replayed: payload.replayed === true };
     if (response.status === 401) return { kind: "unauthorized" };
     if (response.status === 403) {
       if (isConsentRequiredCode(payload.code)) return { kind: "consent_required" };

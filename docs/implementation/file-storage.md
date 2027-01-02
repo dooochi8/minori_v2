@@ -72,7 +72,7 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 
 `presigned-upload.ts`のR2/S3署名adapterは`aws4fetch@1.0.20`を使い、ネットワーク送信せず署名だけを作る。`unconnectedPresignedUploadIssuer`は従来どおり常に`presigned_upload_unavailable`を返す。実R2接続・公開配置は未実施である。AWS署名処理を製品側で独自実装しない。
 
-設定はサーバー側の`FILE_UPLOAD_ACCOUNT_ID`、`FILE_UPLOAD_BUCKET_NAME`、`FILE_UPLOAD_ACCESS_KEY_ID`、`FILE_UPLOAD_SECRET_ACCESS_KEY`、`FILE_UPLOAD_FEATURES`。すべて揃い、R2 account/key形式・bucket名が妥当で、`FILE_UPLOAD_FEATURES=unlimited`の場合だけ標準アプリへ接続する。空欄・不正値ではpending/claim作成前に503。`FILES` bindingと同一bucketであること、bucket限定の最小権限、鍵管理とローテーションは実環境設定時に別途照合する。任意endpoint・public/custom domain・一時credentialsは今回対応しない。
+設定はサーバー側の`FILE_UPLOAD_ACCOUNT_ID`、`FILE_UPLOAD_BUCKET_NAME`、`FILE_UPLOAD_ACCESS_KEY_ID`、`FILE_UPLOAD_SECRET_ACCESS_KEY`、`FILE_UPLOAD_FEATURES`。すべて揃い、R2 account/key形式・bucket名が妥当で、`FILE_UPLOAD_FEATURES=unlimited`の場合だけ標準アプリへ接続する。空欄・不正値ではpending/claim作成前に503。`FILE_UPLOAD_FEATURES`が空なら使わない設定とみなし、空でないのに残りが欠けている・形が違うときは、発行の要求ごとに値を含まない警告`file_upload_config_invalid`をログに出す。`FILES` bindingと同一bucketであること、bucket限定の最小権限、鍵管理とローテーションは実環境設定時に別途照合する。任意endpoint・public/custom domain・一時credentialsは今回対応しない。
 
 `unlimited`はCore 6で画像入力が定義されたFeatureであり、他のtext formや画像**出力**機能をupload許可へ読み替えない。Featureの明示設定に加え、既存D1認可snapshotで現在の本人・Session・園・所属・Roleを毎回確認する。全有効所属Roleが対象。認可データ取得失敗は成功にしない。Feature一覧の利用可能表示、AI本文へのfile ID取込、Feature別DB権限管理を追加したものではない。
 

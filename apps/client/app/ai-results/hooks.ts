@@ -52,7 +52,7 @@ export type AiRunHistoryPageError = AiRunPageError;
 
 export type AiRunDetailState =
   | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "ready"; run: AiRunRecord; detail: AiRunDetail; observing: boolean; refreshing: boolean }>
+  | Readonly<{ kind: "ready"; run: AiRunRecord; detail: AiRunDetail; activity: "idle" | "observing" | "refreshing" }>
   | Readonly<{ kind: "error"; reason: AiRunPageError }>;
 
 interface HistoryOptions {
@@ -211,7 +211,7 @@ export function useAiRunDetail(options: DetailOptions) {
         publish(key, { kind: "error", reason: detailError(result) });
         return;
       }
-      publish(key, { kind: "ready", run: result.run, detail: result.detail, observing: !isTerminalAiRunStatus(result.run.status), refreshing: false });
+      publish(key, { kind: "ready", run: result.run, detail: result.detail, activity: isTerminalAiRunStatus(result.run.status) ? "idle" : "observing" });
       if (isTerminalAiRunStatus(result.run.status)) return;
 
       let latestRun = result.run;
@@ -220,10 +220,10 @@ export function useAiRunDetail(options: DetailOptions) {
         if (signal.aborted) return;
         if (isTerminalAiRunStatus(event.status)) return;
         latestRun = { ...latestRun, status: event.status };
-        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: true, refreshing: false });
+        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, activity: "observing" });
       };
       const stopObserving = () => {
-        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
+        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, activity: "idle" });
       };
       const reSync = async (reason: "cursor_reset" | "terminal" | "gave_up"): Promise<AiRunCursorResetResult> => {
         const synced = await fetchAiRunRetryingUnavailable(apiFetch, options.runId, options.organizationId, options.userId, { signal, connectivity });
@@ -239,8 +239,7 @@ export function useAiRunDetail(options: DetailOptions) {
           kind: "ready",
           run: latestRun,
           detail: latestDetail,
-          observing: reason === "cursor_reset" && !isTerminalAiRunStatus(latestRun.status),
-          refreshing: false,
+          activity: reason === "cursor_reset" && !isTerminalAiRunStatus(latestRun.status) ? "observing" : "idle",
         });
         return true;
       };
@@ -286,7 +285,7 @@ export function useAiRunDetail(options: DetailOptions) {
   const refresh = useCallback(() => {
     requests.abort();
     const current = read(key);
-    publish(key, current?.kind === "ready" ? { ...current, observing: false, refreshing: true } : { kind: "loading" });
+    publish(key, current?.kind === "ready" ? { ...current, activity: "refreshing" } : { kind: "loading" });
     if (options.enabled) load(requests.renew());
   }, [key, options.enabled, requests, load, publish, read]);
 

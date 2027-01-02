@@ -106,8 +106,9 @@ test("開いた実行は、園、取得の結果、機能の順に確かめて�
   const run = parse(wire);
   const opened = (detail, overrides = {}) => openedRunState(detail, { runId: "run-1", matchesRunGarden: true, featureId: "nurie", ...overrides });
   const unreadable = (reason) => ({ kind: "unreadable", runId: "run-1", reason });
-  const ready = { kind: "ready", run, observing: true };
-  assert.deepEqual(opened(ready), ready);
+  const ready = { kind: "ready", run, activity: "observing" };
+  assert.deepEqual(opened(ready), { kind: "ready", run, observing: true });
+  assert.deepEqual(opened({ ...ready, activity: "refreshing" }), { kind: "ready", run, observing: false });
   assert.deepEqual(opened({ kind: "loading" }), { kind: "loading", runId: "run-1", justAccepted: false });
   assert.deepEqual(opened({ kind: "error", reason: "unavailable" }), { kind: "unknown", runId: "run-1" });
   assert.deepEqual(opened({ kind: "error", reason: "not_found" }), unreadable("missing"));
