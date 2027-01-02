@@ -16,6 +16,7 @@ import {
   type SharedArtifactPage,
   type SharedArtifactRevokeError,
 } from "./model";
+import { appendPage } from "../paged-rows.js";
 import { apiFetch } from "../platform/api-fetch.js";
 
 export type SharedArtifactListState =
@@ -83,16 +84,11 @@ export function useSharedArtifactList(options: ListOptions) {
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
-          const existingIds = new Set(current.page.items.map((item) => item.id));
           publish(key, {
             kind: "ready",
             loadingMore: false,
             loadMoreError: null,
-            page: {
-              ...result.value,
-              items: [...current.page.items, ...result.value.items.filter((item) => !existingIds.has(item.id))],
-              skipped: current.page.skipped + result.value.skipped,
-            },
+            page: { ...result.value, ...appendPage(current.page, result.value, (item) => item.id) },
           });
           return;
         }

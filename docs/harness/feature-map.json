@@ -261,6 +261,7 @@
       "ui": {
         "headings": [
           "この園では今月まだ AI App が使われていません",
+          "この画面では、今月の記録を表示できません",
           "原価",
           "今月の利用額と、止める額",
           "年 月の記録",
@@ -361,6 +362,7 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/route-fallback.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -3573,6 +3575,7 @@
       "module": "apps/client/app/skipped-rows-note.tsx",
       "usedBy": [
         "home",
+        "ops",
         "runs",
         "shared",
         "shared-artifact"

@@ -1,4 +1,4 @@
-import { isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
+import { isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type ShownOrganizationUsage } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 
@@ -70,7 +70,7 @@ function CostLinesForm({ step, imageJpy, onEdit, onSubmit, onCancel }: {
 }
 
 export function CostLinesCard({ usage, canChange, refreshing, onReload, onSessionRecheck }: {
-  readonly usage: OrganizationUsage;
+  readonly usage: ShownOrganizationUsage;
   readonly canChange: boolean;
   readonly refreshing: boolean;
   readonly onReload: () => void;

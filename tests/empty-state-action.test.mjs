@@ -73,7 +73,7 @@ test("1件以上あるときは、空の状態のリンクを出さない", () =
 });
 
 test("AI App や期間で絞り込んだ0件には、ホームへのリンクを出さない", () => {
-  const page = { organizationId: "org-1", userId: "user-1", items: [], skipped: 0, nextCursor: null };
+  const page = { organizationId: "org-1", userId: "user-1", items: [], skippedIds: [], nextCursor: null };
   for (const server of [{ feature: "seisaku", from: null, to: null }, { feature: null, from: "2026-12-06", to: null }]) {
     const html = render(createElement(FilteredHistory, { page, filters: filtersOf(server), loadingMore: false, onLoadMore: () => undefined }));
     assert.match(html, /条件に合うAI結果がありません/u);

@@ -1,9 +1,10 @@
 import { Link } from "react-router";
-import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
+import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type ShownOrganizationUsage, type UsageBalance } from "@minori/contracts";
 
 import { formatUsageYen, labelUsageScopes, remainingGauge, type ScopedUsageBalance } from "./model";
 import { CostLinesCard } from "./cost-lines-card";
 import { RemainingRing } from "./remaining-ring";
+import { newerReleaseStep } from "../newer-release.js";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
 
@@ -39,7 +40,7 @@ export type UsageRefresh = "idle" | "loading" | "failed";
 const balanceKey = (balance: UsageBalance) => JSON.stringify([balance.user_id, balance.feature_id, balance.unit]);
 
 export function UsageRecord({ usage, userId, memberNames, canChangeCostLines, refresh, onRefresh, onSessionRecheck }: {
-  usage: OrganizationUsage;
+  usage: ShownOrganizationUsage;
   userId: string;
   memberNames: ReadonlyMap<string, string> | null;
   canChangeCostLines: boolean;
@@ -68,6 +69,11 @@ export function UsageRecord({ usage, userId, memberNames, canChangeCostLines, re
           <h3 id="usage-empty-title">この園では今月まだ AI App が使われていません</h3>
           <p>AI App を使うと、今月の利用枠と原価がここに表示されます。</p>
           <Link className="secondary-button usage-empty-action" to="/">AI App を選ぶ</Link>
+        </section>
+      ) : usage.data_state === "unknown" && usage.balances.length === 0 ? (
+        <section className="usage-message" aria-labelledby="usage-unknown-title">
+          <h3 id="usage-unknown-title">この画面では、今月の記録を表示できません</h3>
+          <p>{newerReleaseStep()}、表示できることがあります。</p>
         </section>
       ) : (
         <>

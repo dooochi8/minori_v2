@@ -29,6 +29,7 @@ import {
   type AiRunHistoryEntryChange,
   type AiRunHistoryEntryUpdateResult,
 } from "./history-entry";
+import { appendPage } from "../paged-rows.js";
 import { apiFetch } from "../platform/api-fetch.js";
 import { notifyEntryUpdateSession, notifySession, type SessionCallbacks } from "./session-notice.js";
 
@@ -134,16 +135,10 @@ export function useAiRunHistory(options: HistoryOptions) {
         if (result.kind === "ready") {
           const latest = read(key);
           if (latest?.kind !== "ready") return;
-          const existingIds = new Set(latest.page.items.map((item) => item.runId));
-          const appended = result.page.items.filter((item) => !existingIds.has(item.runId));
           publish(key, {
             kind: "ready",
             loadingMore: false,
-            page: {
-              ...result.page,
-              items: [...latest.page.items, ...appended],
-              skipped: latest.page.skipped + result.page.skipped,
-            },
+            page: { ...result.page, ...appendPage(latest.page, result.page, (item) => item.runId) },
           });
         } else {
           notifySession(session.current, result.kind, "history");

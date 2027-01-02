@@ -70,7 +70,8 @@ export interface UnknownStatusAiKey {
 }
 
 export type ShownRegisteredAiKey = RegisteredAiKey<ShownAiKeyFailureKind>;
-export type ShownAiKey = UnregisteredAiKey | ShownRegisteredAiKey | UnknownStatusAiKey;
+export type ReadableAiKey = UnregisteredAiKey | ShownRegisteredAiKey;
+export type ShownAiKey = ReadableAiKey | UnknownStatusAiKey;
 
 export interface ManagedAiKeySettings<Key extends ShownAiKey = ManagedAiKey> {
   readonly organization_id: string;
@@ -208,10 +209,9 @@ const REGISTERED_KEYS = [
   "provider", "status", "credential_id", "registered_at", "registered_by_name", "confirmed_at", "paid_key_confirmed_at", "last_failure",
 ] as const;
 
-export function decodeManagedAiKey(value: unknown): ShownAiKey | null {
+export function decodeManagedAiKey(value: unknown): ReadableAiKey | null {
   if (!isRecord(value) || !isAiKeyProvider(value.provider)) return null;
   const { provider, status } = value;
-  if (isUnknownId(status, isManagedAiKeyStatus)) return { provider, status: "unknown" };
   if (status === "unregistered") return hasExactKeys(value, ["provider", "status"]) ? { provider, status } : null;
   if (!isOneOf(AI_KEY_STATUSES, status) || !hasExactKeys(value, REGISTERED_KEYS)) return null;
   const {
@@ -229,6 +229,11 @@ export function decodeManagedAiKey(value: unknown): ShownAiKey | null {
     provider, status, credential_id: credentialId, registered_at: registeredAt, registered_by_name: registeredBy,
     confirmed_at: confirmedAt, paid_key_confirmed_at: paidConfirmation, last_failure: lastFailure,
   };
+}
+
+function decodeShownAiKey(value: unknown): ShownAiKey | null {
+  if (!isRecord(value) || !isAiKeyProvider(value.provider) || !isUnknownId(value.status, isManagedAiKeyStatus)) return decodeManagedAiKey(value);
+  return { provider: value.provider, status: "unknown" };
 }
 
 function decodeAvailability(value: unknown): AiKeyAvailability | null {
@@ -253,7 +258,7 @@ export function decodeAiKeySettings(value: unknown): ShownAiKeySettings | Member
       : null;
   }
   const { can_change: canChange, registration_open: registrationOpen } = value;
-  const providers = decodeProviders(value.providers, decodeManagedAiKey);
+  const providers = decodeProviders(value.providers, decodeShownAiKey);
   if (
     value.view !== "manager" || !hasExactKeys(value, ["organization_id", "view", "can_change", "registration_open", "providers"]) ||
     typeof canChange !== "boolean" || typeof registrationOpen !== "boolean" || providers === null

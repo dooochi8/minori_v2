@@ -277,7 +277,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, place,
         <AiKeyStatusLabel id={fieldId("status")} status={managed.status} />
       </div>
       <p className="settings-note">{featureNames(provider)}で使います。</p>
-      {isUnknownStatus ? <p className="settings-note">{aiKeyUnknownStatusNote()}</p> : null}
+      {isUnknownStatus ? <p className="settings-note">{aiKeyUnknownStatusNote(place)}</p> : null}
       {registered === null ? null : <RegisteredDetails registered={registered} place={place} />}
       {shown.kind === "idle" && shown.notice !== null ? <p className="form-message form-message--accepted" role="status">{shown.notice}</p> : null}
       {shown.kind === "idle" && shown.error !== null ? <p className="form-message form-message--error" role="alert">{shown.error}</p> : null}

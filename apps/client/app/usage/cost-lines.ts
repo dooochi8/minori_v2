@@ -6,7 +6,7 @@ import {
   type ChangedCostLines,
   type CostLinesChangeRequest,
   type CostLinesErrorCode,
-  type OrganizationUsage,
+  type ShownOrganizationUsage,
 } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
@@ -49,7 +49,7 @@ export function faultyCostLinesField(warning: string): CostLinesField {
   return parseCostLines(enteredYen(warning), COST_LINE_MAX_JPY) === null ? "warning" : "stop";
 }
 
-export function monthlyCostJpyMicros({ estimated_cost_jpy_micros: settled, unsettled_reservation_jpy_micros: held }: OrganizationUsage): number | null {
+export function monthlyCostJpyMicros({ estimated_cost_jpy_micros: settled, unsettled_reservation_jpy_micros: held }: ShownOrganizationUsage): number | null {
   return settled === null || held === null ? null : settled + held;
 }
 

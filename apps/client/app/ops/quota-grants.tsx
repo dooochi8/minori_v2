@@ -10,14 +10,15 @@ import {
   validateOpsChangeReason,
   validateOpsQuotaGrantInput,
   type Core6FeatureId,
-  type ShownOpsOrganization,
-  type OpsOrganizationQuotaGrants,
   type OpsQuotaGrant,
+  type ShownOpsOrganization,
+  type ShownOpsQuotaGrants,
 } from "@minori/contracts";
 import { useState } from "react";
 
 import { featureLabel } from "../ai-results/labels";
 import { systemNow } from "../platform/system-now.js";
+import { SkippedRowsNote } from "../skipped-rows-note";
 import { createQuotaGrant, formatQuotaGrantLastDay, revokeQuotaGrant, type QuotaGrantChangeResult } from "./model";
 
 const CHANGE_UNAVAILABLE: QuotaGrantChangeResult = { kind: "unavailable" };
@@ -76,7 +77,7 @@ function RevokeConfirmation({ grant, idPrefix, busy, onConfirm, onCancel }: {
 
 export function QuotaGrantControls({ organization, onChanged, now = systemNow }: {
   organization: ShownOpsOrganization;
-  onChanged: (organization: OpsOrganizationQuotaGrants) => void;
+  onChanged: (organization: ShownOpsQuotaGrants) => void;
   now?: () => number;
 }) {
   const [featureId, setFeatureId] = useState<Core6FeatureId>(FIRST_FEATURE_ID);
@@ -129,7 +130,7 @@ export function QuotaGrantControls({ organization, onChanged, now = systemNow }:
 
   return (
     <div className="ops-decision">
-      {organization.quota_grants.length === 0 ? <p className="ops-note">一時追加枠はありません。</p> : (
+      {organization.quota_grants.length === 0 ? (organization.skipped_quota_grants > 0 ? null : <p className="ops-note">一時追加枠はありません。</p>) : (
         <ul className="ops-suspensions">
           {organization.quota_grants.map((item) => (
             <li key={item.id}>
@@ -158,6 +159,7 @@ export function QuotaGrantControls({ organization, onChanged, now = systemNow }:
           ))}
         </ul>
       )}
+      <SkippedRowsNote count={organization.skipped_quota_grants} name="一時追加枠" />
       <label htmlFor={`${idPrefix}-app`}>一時追加枠の AI App</label>
       <select
         id={`${idPrefix}-app`}

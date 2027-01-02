@@ -4,7 +4,7 @@ import {
   SUPPORT_GRANT_LIST_MAX_BYTES,
   SUPPORT_RESOURCE_MAX_BYTES,
   type OpsSupportGrant,
-  type OpsSupportGrantList,
+  type ShownOpsSupportGrantList,
   type OpsSupportResource,
 } from "@minori/contracts";
 
@@ -25,7 +25,7 @@ export async function fetchOpsSupportGrants(
   operatorUserId: string,
   signal: AbortSignal,
   request: OpsRequest = apiFetch,
-): Promise<OpsReadResult<OpsSupportGrantList>> {
+): Promise<OpsReadResult<ShownOpsSupportGrantList>> {
   const listed = await readOps(GRANTS_PATH, SUPPORT_GRANT_LIST_MAX_BYTES, decodeOpsSupportGrantList, request, signal);
   return listed.kind === "ready" && listed.value.operator_id !== operatorUserId ? { kind: "unavailable" } : listed;
 }

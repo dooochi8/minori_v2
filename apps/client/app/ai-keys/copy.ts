@@ -16,10 +16,6 @@ export const AI_KEY_STATUS_LABELS = {
   unknown: "表示できません",
 } as const satisfies Record<ShownAiKeyStatus, string>;
 
-export function aiKeyUnknownStatusNote(): string {
-  return `この画面では、キーの状態を表示できません。${newerReleaseStep()}、表示できることがあります。`;
-}
-
 export type AiKeySettingsPlace = "web" | "app";
 
 interface AiKeyPlaceCopy {
@@ -47,6 +43,14 @@ export const AI_KEY_PLACE_COPY = {
   },
 } as const satisfies Record<AiKeySettingsPlace, AiKeyPlaceCopy>;
 
+function aiKeyNewerReleaseNote(place: AiKeySettingsPlace): string {
+  return `${newerReleaseStep(place === "app")}、表示できることがあります。`;
+}
+
+export function aiKeyUnknownStatusNote(place: AiKeySettingsPlace): string {
+  return `この画面では、キーの状態を表示できません。${aiKeyNewerReleaseNote(place)}`;
+}
+
 export const AI_KEY_CONFIRMED_SCOPE = "確かめたのは、キーでモデルの一覧を取れることだけです。支払いの状態と生成の権限は、生成したときに分かります。";
 
 const PERMISSION_MISSING = { cause: "このキーでは使えないモデルがあります。", next: "AI事業者の画面で、キーの権限を確かめてください。" };
@@ -59,7 +63,7 @@ const FAILURE_NOTES = {
 
 function failureCauseAndNext(kind: ShownAiKeyFailureKind, place: AiKeySettingsPlace): Readonly<{ cause: string; next: string }> {
   if (kind === "key_rejected") return { cause: "AI事業者がこのキーを受け付けませんでした。", next: AI_KEY_PLACE_COPY[place].rejectedNext };
-  if (kind === "unknown") return { cause: "この画面では、失敗の理由を表示できません。", next: `${newerReleaseStep()}、表示できることがあります。` };
+  if (kind === "unknown") return { cause: "この画面では、失敗の理由を表示できません。", next: aiKeyNewerReleaseNote(place) };
   return FAILURE_NOTES[kind];
 }
 

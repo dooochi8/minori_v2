@@ -1,23 +1,50 @@
-import { isManagedAiKeyStatus, isShownAiKeyStatus } from "./ai-keys.js";
+import { isAiKeyProvider, isManagedAiKeyStatus, isShownAiKeyStatus, type ShownAiKeyStatus } from "./ai-keys.js";
 import { hasUnknownClientErrorId } from "./client-errors.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
-import { isNonNegativeInteger } from "./integer.js";
 import {
+  isOperatorAuditTargetType,
   isOpsOrganizationFeatureSuspensions,
   isOpsOrganizationQuotaGrants,
-  isOpsOverviewWith,
+  isOpsOrganizationWith,
+  isOpsOverview,
+  isQuotaGrantAuditAction,
+  OPS_AUDIT_SCOPES,
   OPS_ERROR_OUTCOME_KINDS,
-  OPS_FEATURE_AUDIT_TARGET,
   OPS_LIFECYCLE_STATUSES,
   OPS_MEMBERSHIP_ROLES,
   OPS_MEMBERSHIP_STATUSES,
+  OPS_ORGANIZATIONS_MAX_ITEMS,
+  type OpsOrganization,
   type OpsOrganizationFeatureSuspensions,
   type OpsOrganizationQuotaGrants,
-  type ShownOpsOverview,
+  type OpsOverview,
 } from "./ops.js";
 import { isOneOf, isRecord } from "./record.js";
-import { isSupportResourceType } from "./support-resource.js";
 import { holdsUnknownId, isUnknownId, skipRowsWithUnknownIds } from "./wire.js";
+
+export interface ShownOpsFeatureSuspensions extends OpsOrganizationFeatureSuspensions {
+  readonly skipped_feature_suspensions: number;
+}
+
+export interface ShownOpsQuotaGrants extends OpsOrganizationQuotaGrants {
+  readonly skipped_quota_grants: number;
+}
+
+export type ShownOpsOrganizationChange = ShownOpsFeatureSuspensions | ShownOpsQuotaGrants;
+
+export interface ShownOpsOrganization extends OpsOrganization<ShownAiKeyStatus> {
+  readonly skipped_feature_suspensions: number;
+  readonly skipped_quota_grants: number;
+}
+
+export interface ShownOpsOverview extends Omit<OpsOverview, "organizations"> {
+  readonly organizations: readonly ShownOpsOrganization[];
+  readonly skipped_organizations: number;
+  readonly skipped_users: number;
+  readonly skipped_errors: number;
+  readonly skipped_client_errors: number;
+  readonly skipped_audit_logs: number;
+}
 
 const isLifecycleStatus = (value: unknown) => isOneOf(OPS_LIFECYCLE_STATUSES, value);
 const hasUnknownFeature = (row: unknown) => holdsUnknownId(row, { feature_id: isCore6FeatureId });
@@ -30,75 +57,69 @@ function hasUnknownUserId(row: unknown): boolean {
     })));
 }
 
-function isOperatorAuditTargetType(value: unknown): boolean {
-  return value === "organization_application" || value === OPS_FEATURE_AUDIT_TARGET || isSupportResourceType(value);
-}
-
 function hasUnknownAuditId(row: unknown): boolean {
-  if (holdsUnknownId(row, { scope: (scope) => scope === "organization" || scope === "operator", feature_id: isCore6FeatureId })) return true;
-  return isRecord(row) && row.scope === "operator" && holdsUnknownId(row, { target_type: isOperatorAuditTargetType });
+  if (holdsUnknownId(row, { scope: (scope) => isOneOf(OPS_AUDIT_SCOPES, scope), feature_id: isCore6FeatureId })) return true;
+  if (!isRecord(row) || row.scope !== "operator") return false;
+  return holdsUnknownId(row, { target_type: isOperatorAuditTargetType }) || (isRecord(row.quota_grant) && holdsUnknownId(row, { action: isQuotaGrantAuditAction }));
 }
 
-interface ReadField {
-  readonly value: unknown;
+interface ReadRows {
+  readonly rows: unknown;
   readonly skipped: number;
 }
 
-function skipUnknownRows(value: unknown, hasUnknownId: (row: unknown) => boolean): ReadField {
-  if (!Array.isArray(value)) return { value, skipped: 0 };
-  const { rows, skipped } = skipRowsWithUnknownIds(value, hasUnknownId);
-  return { value: rows, skipped };
+function skipUnknownRows(value: unknown, hasUnknownId: (row: unknown) => boolean): ReadRows {
+  return Array.isArray(value) ? skipRowsWithUnknownIds(value, hasUnknownId) : { rows: value, skipped: 0 };
 }
 
 function shownAiKeyStatuses(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  return Object.fromEntries(Object.entries(value).map(([provider, status]) => [provider, isUnknownId(status, isManagedAiKeyStatus) ? "unknown" : status]));
+  return Object.fromEntries(Object.entries(value)
+    .filter(([provider]) => !isUnknownId(provider, isAiKeyProvider))
+    .map(([provider, status]) => [provider, isUnknownId(status, isManagedAiKeyStatus) ? "unknown" : status]));
 }
 
-function readOrganization(value: unknown): ReadField {
-  if (!isRecord(value)) return { value, skipped: 0 };
+function decodeOrganization(value: unknown): ShownOpsOrganization | null {
+  if (!isRecord(value)) return null;
   const suspensions = skipUnknownRows(value.feature_suspensions, hasUnknownFeature);
   const grants = skipUnknownRows(value.quota_grants, hasUnknownFeature);
-  return {
-    value: { ...value, ai_keys: shownAiKeyStatuses(value.ai_keys), feature_suspensions: suspensions.value, quota_grants: grants.value },
-    skipped: suspensions.skipped + grants.skipped,
-  };
-}
-
-function readOrganizations(value: unknown): ReadField {
-  const known = skipUnknownRows(value, (row) => holdsUnknownId(row, { status: isLifecycleStatus }));
-  if (!Array.isArray(known.value)) return known;
-  const organizations = known.value.map(readOrganization);
-  return { value: organizations.map((organization) => organization.value), skipped: organizations.reduce((total, { skipped }) => total + skipped, known.skipped) };
+  const organization = { ...value, ai_keys: shownAiKeyStatuses(value.ai_keys), feature_suspensions: suspensions.rows, quota_grants: grants.rows };
+  if (!isOpsOrganizationWith(organization, isShownAiKeyStatus)) return null;
+  return { ...organization, skipped_feature_suspensions: suspensions.skipped, skipped_quota_grants: grants.skipped };
 }
 
 export function decodeOpsOverview(value: unknown): ShownOpsOverview | null {
-  if (!isRecord(value) || !isNonNegativeInteger(value.skipped_rows)) return null;
-  const organizations = readOrganizations(value.organizations);
+  if (!isRecord(value) || !Array.isArray(value.organizations) || value.organizations.length > OPS_ORGANIZATIONS_MAX_ITEMS) return null;
+  const knownOrganizations = skipRowsWithUnknownIds(value.organizations, (row) => holdsUnknownId(row, { status: isLifecycleStatus }));
+  const organizations = knownOrganizations.rows.map(decodeOrganization).filter((organization) => organization !== null);
+  if (organizations.length !== knownOrganizations.rows.length) return null;
   const users = skipUnknownRows(value.users, hasUnknownUserId);
   const errors = skipUnknownRows(value.errors, (row) => holdsUnknownId(row, { outcome_kind: (kind) => isOneOf(OPS_ERROR_OUTCOME_KINDS, kind) }));
   const clientErrors = skipUnknownRows(value.client_errors, hasUnknownClientErrorId);
   const auditLogs = skipUnknownRows(value.audit_logs, hasUnknownAuditId);
-  const overview = {
-    ...value,
-    organizations: organizations.value,
-    users: users.value,
-    errors: errors.value,
-    client_errors: clientErrors.value,
-    audit_logs: auditLogs.value,
-    skipped_rows: value.skipped_rows + organizations.skipped + users.skipped + errors.skipped + clientErrors.skipped + auditLogs.skipped,
+  const overview = { ...value, organizations: [], users: users.rows, errors: errors.rows, client_errors: clientErrors.rows, audit_logs: auditLogs.rows };
+  if (!isOpsOverview(overview)) return null;
+  return {
+    ...overview,
+    organizations,
+    skipped_organizations: knownOrganizations.skipped,
+    skipped_users: users.skipped,
+    skipped_errors: errors.skipped,
+    skipped_client_errors: clientErrors.skipped,
+    skipped_audit_logs: auditLogs.skipped,
   };
-  return isOpsOverviewWith(overview, isShownAiKeyStatus) ? overview : null;
 }
 
-export function decodeOpsOrganizationFeatureSuspensions(value: unknown): OpsOrganizationFeatureSuspensions | null {
+export function decodeOpsOrganizationFeatureSuspensions(value: unknown): ShownOpsFeatureSuspensions | null {
   if (!isRecord(value)) return null;
-  const changed = { ...value, feature_suspensions: skipUnknownRows(value.feature_suspensions, hasUnknownFeature).value };
-  return isOpsOrganizationFeatureSuspensions(changed) ? changed : null;
+  const { rows, skipped } = skipUnknownRows(value.feature_suspensions, hasUnknownFeature);
+  const changed = { ...value, feature_suspensions: rows };
+  return isOpsOrganizationFeatureSuspensions(changed) ? { ...changed, skipped_feature_suspensions: skipped } : null;
 }
 
-export function decodeOpsOrganizationQuotaGrants(value: unknown): OpsOrganizationQuotaGrants | null {
+export function decodeOpsOrganizationQuotaGrants(value: unknown): ShownOpsQuotaGrants | null {
   if (!isRecord(value)) return null;
-  const changed = { ...value, quota_grants: skipUnknownRows(value.quota_grants, hasUnknownFeature).value };
-  return isOpsOrganizationQuotaGrants(changed) ? changed : null;
+  const { rows, skipped } = skipUnknownRows(value.quota_grants, hasUnknownFeature);
+  const changed = { ...value, quota_grants: rows };
+  return isOpsOrganizationQuotaGrants(changed) ? { ...changed, skipped_quota_grants: skipped } : null;
 }

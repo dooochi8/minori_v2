@@ -71,7 +71,7 @@ export default function Shared() {
             ) : (
               <SharedArtifactList
                 items={list.state.page.items}
-                skipped={list.state.page.skipped}
+                skipped={list.state.page.skippedIds.length}
                 nextCursor={list.state.page.nextCursor}
                 loadingMore={list.state.loadingMore}
                 loadMoreError={list.state.loadMoreError}

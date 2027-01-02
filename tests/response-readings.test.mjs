@@ -33,32 +33,39 @@ function changedAt(value, keys, change) {
   return copy;
 }
 
-function expectedReading(read, sample, { row, count, shown, shownAt, entry }, { position, at, keys }) {
-  if (entry) return read(sample);
-  if (shown !== undefined) {
-    const places = placesAt(sample, shownAt ?? at);
-    const place = places.find((candidate) => candidate.keys.every((key, index) => key === keys[index])) ?? { keys: [] };
-    return Promise.resolve(read(sample)).then((answer) => changedAt(answer, place.keys, () => shown));
-  }
-  const rowAt = row ?? parentOf(at ?? position);
-  const depth = placesAt(sample, rowAt)[0].keys.length;
-  const without = changedAt(sample, keys.slice(0, depth), null);
-  return Promise.resolve(read(without)).then((answer) => (count === undefined ? answer : { ...answer, [count]: answer[count] + 1 }));
+function readAt(answer, at, keys) {
+  return placesAt(answer, at).find((place) => place.keys.slice(0, -1).every((key, index) => key === keys[index]));
 }
 
-function withUnknownValue(sample, at, { entry, value = FROM_A_NEWER_RELEASE }) {
+async function expectedReading(read, sample, policy, { position, at, keys }) {
+  if (policy.entry) return read(sample);
+  if (policy.shown !== undefined) {
+    const answer = await read(sample);
+    const place = placesAt(answer, policy.shownAt ?? position).find((candidate) => candidate.keys.every((key, index) => key === keys[index]));
+    return changedAt(answer, place.keys, () => policy.shown);
+  }
+  const rowKeys = keys.slice(0, placesAt(sample, policy.row ?? parentOf(at))[0].keys.length);
+  const row = rowKeys.reduce((value, key) => value[key], sample);
+  const answer = await read(changedAt(sample, rowKeys, null));
+  if (policy.report === undefined) return answer;
+  return changedAt(answer, readAt(answer, policy.report.at, keys).keys, (before) => policy.report.after(before, row));
+}
+
+function withUnknownValue(sample, at, { entry, unknown = FROM_A_NEWER_RELEASE }) {
   if (entry) {
     const [list] = placesAt(sample, at.slice(0, -2));
-    const unknown = typeof list.value[0] === "number" ? 45 : value;
-    return { keys: list.keys, sent: list.keys.length === 0 ? [...sample, unknown] : changedAt(sample, list.keys, (entries) => [...entries, unknown]) };
+    const added = typeof list.value[0] === "number" ? 45 : unknown;
+    return { keys: list.keys, sent: changedAt(sample, list.keys, (entries) => [...entries, added]) };
   }
   const place = placesAt(sample, at).find(({ value: found }) => holds(found));
   assert.ok(place, `${at} の見本に、知っている値が入っている`);
-  return { keys: place.keys, sent: changedAt(sample, place.keys, (known) => (typeof known === "number" ? 45 : value)) };
+  return { keys: place.keys, sent: changedAt(sample, place.keys, (known) => (typeof known === "number" ? 45 : unknown)) };
 }
 
+const FOUND = responseReaders({ root });
+
 test("画面が読む応答は、知らない値の扱いを決めた表に全部ある", () => {
-  assert.deepEqual(explainResponseReadings(responseReaders({ root }), TABLE), []);
+  assert.deepEqual(explainResponseReadings(FOUND, TABLE), []);
 });
 
 for (const [reader, { read, sample, alternatives = {}, closed = {} }] of Object.entries(RESPONSES)) {
@@ -66,6 +73,7 @@ for (const [reader, { read, sample, alternatives = {}, closed = {} }] of Object.
     if (policy.reading === "made-by-screen") continue;
     const name = `${reader.split("#")[1]} の ${position}`;
     test(`${name} が知らない値でも、決めたとおり${policy.reading === "skip" ? "残りを読む" : "読めなかったことにする"}`, async () => {
+      assert.ok(read !== undefined && sample !== undefined, `${reader} に決まった一覧の値があるので、表に read（応答を読む関数）と sample（知っている値だけの応答）を書く`);
       const response = alternatives[position] ?? sample;
       assert.notEqual(await read(response), null, "知らない値のない見本は読める");
       const at = policy.at ?? position;
@@ -81,40 +89,60 @@ for (const [reader, { read, sample, alternatives = {}, closed = {} }] of Object.
   }
 }
 
-const SCREEN = path.join(root, "apps/client/app/newly-added/model.ts");
+const IMPORTS = `import { isRecord } from "@minori/contracts";
+import { readBoundedJson } from "../bounded-json.js";
+import { readOps, type OpsRequest } from "../ops/model.js";
+type Plan = { readonly status: "open" | "closed" };
+const LIMITS = { maxBytes: 10, tooLargeError: "A", missingBodyError: "B" };
+`;
 
-function findingsWith(source) {
-  return explainResponseReadings(responseReaders({ root, virtualFiles: new Map([[SCREEN, source]]) }), TABLE);
+const ADDED_READINGS = {
+  "#parsePlan は画面が使う読み取りだが、表にない（決まった一覧の値：status）": [`export function parsePlan(value: unknown): Plan | null {
+  return isRecord(value) && (value.status === "open" || value.status === "closed") ? { status: value.status } : null;
 }
-
-test("表にない応答の読み取りを足すと落ちる", () => {
-  const findings = findingsWith(`type Plan = { readonly status: "open" | "closed" };
-export function parsePlan(value: unknown): Plan | null {
-  return typeof value === "object" && value !== null && "status" in value && (value.status === "open" || value.status === "closed") ? { status: value.status } : null;
-}
-export async function fetchPlan(response: Response) { return parsePlan(await response.json()); }
-`);
-  assert.equal(findings.length, 1, findings.join("\n"));
-  assert.match(findings[0], /newly-added\/model\.ts#parsePlan.*表にない.*status/u);
-});
-
-test("読み取りの関数を作らず、その場で応答を読んでも落ちる", () => {
-  const findings = findingsWith(`export async function fetchPlan(response: Response): Promise<"open" | "closed"> {
-  const body: unknown = await response.json();
+export async function fetchPlan(response: Response) { return parsePlan(await readBoundedJson(response, LIMITS)); }`],
+  "#plan は画面が使う読み取りだが、表にない（決まった一覧の値：status）": [
+    `const readers = { plan(value: unknown): Plan | null { return isRecord(value) && value.status === "open" ? { status: value.status } : null; } };
+export async function fetchPlan(response: Response) { return readers.plan(await readBoundedJson(response, LIMITS)); }`],
+  "#fetchPlan（": [`export async function fetchPlan(response: Response): Promise<"open" | "closed"> {
+  const body = await readBoundedJson(response, LIMITS);
   return typeof body === "object" && body !== null && "status" in body && body.status === "open" ? "open" : "closed";
-}
-`);
-  assert.equal(findings.length, 1, findings.join("\n"));
-  assert.match(findings[0], /newly-added\/model\.ts#fetchPlan.*その場で/u);
+}`, `export async function fetchPlan(response: Response) {
+  const body = await readBoundedJson(response, LIMITS);
+  return isRecord(body) && body.status === "open" ? "open" : "closed";
+}`, `export async function fetchPlan(response: Response) {
+  const body = await readBoundedJson(response, LIMITS);
+  if (!isRecord(body)) return null;
+  const { status } = body;
+  return status === "open";
+}`, `export function fetchPlan(request: OpsRequest) {
+  return readOps("/plan", 10, (value) => isRecord(value) && value.status === "open" ? { status: value.status } : null, request);
+}`, "export async function fetchPlan(response: Response) { return (await response.json()) as Plan; }",
+  "export async function fetchPlan(response: Response) { const plan: Plan = await response.json(); return plan; }"],
+  "#planLabel（": [`function planLabel(value: unknown): string { return isRecord(value) && value.status === "open" ? "公開中" : "終了"; }
+export async function fetchPlan(response: Response) { return planLabel(await readBoundedJson(response, LIMITS)); }`, `function planLabel(body: Readonly<Record<string, unknown>>) { return body.status === "open" ? "公開中" : "終了"; }
+export async function fetchPlan(response: Response) {
+  const body = await readBoundedJson(response, LIMITS);
+  return isRecord(body) ? planLabel(body) : null;
+}`],
+};
+
+test("表にない応答の読み取りを足すと、どの書き方でも落ちる", () => {
+  const added = Object.entries(ADDED_READINGS).flatMap(([finding, sources]) => sources.map((source, index) => ({ finding, source, file: `apps/client/app/newly-added/${finding.match(/\w+/u)[0]}-${index}.ts` })));
+  const virtualFiles = new Map(added.map(({ file, source }) => [path.join(root, file), `${IMPORTS}${source}\n`]));
+  const findings = explainResponseReadings(responseReaders({ root, virtualFiles }), TABLE);
+  for (const { finding, source, file } of added) {
+    assert.ok(findings.some((found) => found.startsWith(`${file}${finding}`)), `見つからない書き方：\n${source}\n見つかったもの：\n${findings.join("\n")}`);
+  }
+  assert.deepEqual(findings.filter((found) => !found.startsWith("apps/client/app/newly-added/")), []);
 });
 
 test("表にある応答に、決まった一覧の値が増えると落ち、消えた行も残せない", () => {
-  const found = responseReaders({ root });
   const [reader, { closed }] = Object.entries(RESPONSES).find(([name]) => name.endsWith("#decodeOrganizationUsage"));
   const { data_state: _removed, ...rest } = closed;
-  const [added] = explainResponseReadings(found, { ...TABLE, responses: { ...RESPONSES, [reader]: { closed: rest } } });
+  const [added] = explainResponseReadings(FOUND, { ...TABLE, responses: { ...RESPONSES, [reader]: { closed: rest } } });
   assert.match(added, /decodeOrganizationUsage.*data_state.*決めていない/u);
-  const stale = explainResponseReadings(found, {
+  const stale = explainResponseReadings(FOUND, {
     responses: { ...RESPONSES, [reader]: { closed: { ...closed, plan: {} } }, "apps/client/app/gone.ts#parseGone": { closed: {} } },
     notResponses: new Map([...NOT_RESPONSES, ["apps/client/app/gone.ts#validateGone", "消えた関数"]]),
     readInPlace: new Map([...READ_IN_PLACE, ["apps/client/app/gone.ts#fetchGone", "消えた関数"]]),

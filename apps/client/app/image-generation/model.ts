@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_COST_STOPPED_CODE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, isRecord, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_COST_STOPPED_CODE } from "@minori/contracts";
 
 import { imageRefusedRun, type ImageRefusedRunHandling } from "../acceptance-recovery/table.js";
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
@@ -6,7 +6,7 @@ import { selectGarden, type GardenImageStop, type GardenState } from "../garden-
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
-import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
+import { isRunStatus, type AiRunRecord, type AiRunRequest, type AiRunStatus } from "../ai-results/model.js";
 import type { AiRunDetailState, AiRunPageError } from "../ai-results/hooks.js";
 import { runGenerationSignal, type GenerationSignal } from "../generation-done.js";
 
@@ -189,6 +189,17 @@ function submissionForForbiddenCode(code: string | null): ImageSubmission {
   }
 }
 
+export interface ImageRunReceipt {
+  readonly runId: string;
+  readonly status: AiRunStatus;
+}
+
+export function decodeImageRunReceipt(value: unknown, parentRunId: string | null): ImageRunReceipt | null {
+  if (!isRecord(value)) return null;
+  const { run_id: runId, status, parent_run_id: parent } = value;
+  return isApiIdentifier(runId) && isRunStatus(status) && parent === parentRunId ? { runId, status } : null;
+}
+
 export async function submitImageRun(options: {
   readonly request: AiRunRequest;
   readonly featureId: ImageFeatureId;
@@ -213,12 +224,8 @@ export async function submitImageRun(options: {
     });
     if (response.status === 401) return { kind: "unauthorized" };
     if (response.status === 202) {
-      const body: unknown = await readBoundedJson(response, limits);
-      if (typeof body !== "object" || body === null || Array.isArray(body)) return { kind: "unknown" };
-      const receipt = body as Record<string, unknown>;
-      if (!isApiIdentifier(receipt.run_id) || !["queued", "running", "streaming", "succeeded", "failed", "cancelled"].includes(String(receipt.status)) ||
-          receipt.parent_run_id !== (options.parentRunId ?? null)) return { kind: "unknown" };
-      return { kind: "accepted", runId: receipt.run_id };
+      const receipt = decodeImageRunReceipt(await readBoundedJson(response, limits), options.parentRunId ?? null);
+      return receipt === null ? { kind: "unknown" } : { kind: "accepted", runId: receipt.runId };
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
     if (response.status === 403) return submissionForForbiddenCode(await readRejectionCode(response, limits));

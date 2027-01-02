@@ -17,6 +17,10 @@ function rewrite(page, url, change) {
   });
 }
 
+function expectNoSideScroll(page) {
+  return page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth);
+}
+
 const firstRow = (key) => (body) => ({ ...body, items: body.items.map((row, index) => (index === 0 ? { ...row, [key]: FROM_A_NEWER_RELEASE } : row)) });
 
 export default async function newerReleaseValues({ page, run, step, login, signedInHome, seed, expect }) {
@@ -32,17 +36,20 @@ export default async function newerReleaseValues({ page, run, step, login, signe
   await history.getByRole("link").first().waitFor();
   expect(await history.getByRole("link").count() === 1, "知らない状態の1件だけを除き、残りの1件は表示するはず");
   await page.getByText(SKIPPED("結果"), { exact: true }).waitFor();
+  await expectNoSideScroll(page);
   await step("runs › 2件のうち1件が画面の知らない状態 → 残りの1件と、表示できない件数を出す", { screen: "runs" });
 
   await page.goto("/");
   const week = page.getByRole("region", { name: "今週できたAI結果" });
   await week.getByText("件以上", { exact: true }).waitFor();
+  await expectNoSideScroll(page);
   await step("home › 表示できない結果があるとき、今週の件数を言い切らない", { screen: "home" });
 
   await rewrite(page, SHARES, firstRow("visibility"));
   await page.goto("/shared");
   await page.getByText(SKIPPED("共有"), { exact: true }).waitFor();
   expect(await page.locator('a[href^="/shared/"]').count() === 1, "知らない公開範囲の1件だけを除き、残りの1件は表示するはず");
+  await expectNoSideScroll(page);
   await step("shared › 2件のうち1件が画面の知らない公開範囲 → 残りの1件と、表示できない件数を出す", { screen: "shared" });
 
   await rewrite(page, AI_KEYS, (body) => ({ ...body, providers: body.providers.map((key) => (key.provider === "anthropic" ? { ...key, status: FROM_A_NEWER_RELEASE } : key)) }));
@@ -52,5 +59,8 @@ export default async function newerReleaseValues({ page, run, step, login, signe
   await row("Claude").getByText("表示できません", { exact: true }).waitFor();
   expect(await row("Claude").getByRole("button").count() === 0, "状態が分からないキーには操作を出さないはず");
   expect(await row("Gemini").getByText("表示できません", { exact: true }).count() === 0, "知っている状態のキーはそのまま表示するはず");
+  await row("Gemini").getByText("未登録", { exact: true }).waitFor();
+  await row("Gemini").getByRole("button", { name: "Geminiのキーを登録する", exact: true }).waitFor();
+  await expectNoSideScroll(page);
   await step("settings › Claude のキーだけが画面の知らない状態 → Claude は「表示できません」、Gemini はこれまでどおり", { screen: "settings" });
 }

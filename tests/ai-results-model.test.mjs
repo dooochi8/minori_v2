@@ -46,7 +46,7 @@ test("履歴projectionは本人・園の一致とbounded itemsを要求する", 
     items: [historyItem()],
     nextCursor: null,
   };
-  assert.deepEqual(parseAiRunHistoryResponse(page, "garden-a", "user-a"), { ...page, skipped: 0 });
+  assert.deepEqual(parseAiRunHistoryResponse(page, "garden-a", "user-a"), { ...page, skippedIds: [] });
   assert.deepEqual(
     parseAiRunHistoryResponse(
       { ...page, userId: "other-user", items: [historyItem({ userId: "other-user" })] },
@@ -71,7 +71,7 @@ test("履歴projectionは本人・園の一致とbounded itemsを要求する", 
   assert.equal(parseAiRunHistoryResponse({ ...page, items: Array.from({ length: AI_RUN_HISTORY_LIMIT + 1 }, (_, index) => historyItem({ runId: `run-${index}` })) }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem({ updatedAt: "2026-09-28T00:00:00.0000Z" })] }, "garden-a", "user-a"), null);
   const named = { ...page, items: [historyItem({ title: "運動会のお知らせ", pinned: true, archived: true })] };
-  assert.deepEqual(parseAiRunHistoryResponse(named, "garden-a", "user-a"), { ...named, skipped: 0 });
+  assert.deepEqual(parseAiRunHistoryResponse(named, "garden-a", "user-a"), { ...named, skippedIds: [] });
   for (const broken of [{ title: "" }, { title: " 空白 " }, { title: "あ".repeat(81) }, { title: 1 }, { pinned: "true" }, { archived: undefined }, { resultAvailable: undefined }, { title: "期限切れ", resultAvailable: false }]) {
     assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem(broken)] }, "garden-a", "user-a"), null, JSON.stringify(broken));
   }

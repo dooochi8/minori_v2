@@ -20,17 +20,21 @@ export interface UsageBalance {
   readonly remaining_amount: number;
 }
 
-export interface OrganizationUsage {
+export type ShownUsageDataState = UsageDataState | "unknown";
+
+export interface OrganizationUsage<State extends ShownUsageDataState = UsageDataState> {
   readonly user_id: string;
   readonly organization_id: string;
   readonly period: string;
   readonly as_of: string;
-  readonly data_state: UsageDataState;
+  readonly data_state: State;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
   readonly balances: readonly UsageBalance[];
   readonly cost_lines: OrganizationCostLines;
 }
+
+export type ShownOrganizationUsage = OrganizationUsage<ShownUsageDataState>;
 
 export function isUsageIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length <= 128 &&
@@ -84,14 +88,10 @@ export function isOrganizationUsage(value: unknown): value is OrganizationUsage 
     snapshot.unsettled_reservation_jpy_micros === held;
 }
 
-export function decodeOrganizationUsage(value: unknown): OrganizationUsage | null {
+export function decodeOrganizationUsage(value: unknown): ShownOrganizationUsage | null {
   if (!isRecord(value)) return null;
-  const { balances, data_state: sent } = value;
-  const isUnknownState = isUnknownId(sent, (state) => isOneOf(USAGE_DATA_STATES, state));
-  const usage = {
-    ...value,
-    data_state: isUnknownState && Array.isArray(balances) ? dataStateOf(balances) : sent,
-    cost_lines: decodeOrganizationCostLines(value.cost_lines),
-  };
-  return isOrganizationUsage(usage) ? usage : null;
+  const usage = { ...value, cost_lines: decodeOrganizationCostLines(value.cost_lines) };
+  if (!isUnknownId(value.data_state, (state) => isOneOf(USAGE_DATA_STATES, state))) return isOrganizationUsage(usage) ? usage : null;
+  const recorded = { ...usage, data_state: Array.isArray(value.balances) ? dataStateOf(value.balances) : null };
+  return isOrganizationUsage(recorded) ? { ...recorded, data_state: "unknown" } : null;
 }

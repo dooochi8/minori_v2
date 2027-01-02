@@ -2,7 +2,7 @@ import {
   decodeOrganizationUsage,
   isUsageIdentifier,
   USAGE_RESPONSE_MAX_BYTES,
-  type OrganizationUsage,
+  type ShownOrganizationUsage,
   type UsageBalance,
 } from "@minori/contracts";
 
@@ -12,7 +12,7 @@ import { fetchManagementMembers } from "../invitations/model.js";
 import { apiFetch } from "../platform/api-fetch.js";
 
 export type UsageFetchResult =
-  | Readonly<{ kind: "ready"; usage: OrganizationUsage }>
+  | Readonly<{ kind: "ready"; usage: ShownOrganizationUsage }>
   | Readonly<{ kind: "unauthorized" | "consent_required" | "forbidden" | "unavailable" | "invalid" | "identity_mismatch" }>;
 
 const USAGE_RESPONSE_LIMITS = {
@@ -44,7 +44,7 @@ export async function fetchOrganizationUsage(
 
 export type UsageLoadResult =
   | Exclude<UsageFetchResult, { kind: "ready" }>
-  | Readonly<{ kind: "ready"; usage: OrganizationUsage; memberNames: ReadonlyMap<string, string> | null }>;
+  | Readonly<{ kind: "ready"; usage: ShownOrganizationUsage; memberNames: ReadonlyMap<string, string> | null }>;
 
 export async function loadUsageWithMemberNames(
   organizationId: string,

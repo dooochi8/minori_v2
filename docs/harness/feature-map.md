@@ -132,7 +132,7 @@
 - モジュール: `apps/client/app/routes/usage.tsx`
 - 専用部品: `apps/client/app/usage/cost-lines-card.tsx`、`apps/client/app/usage/record.tsx`、`apps/client/app/usage/remaining-ring.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`
-- 見出し: `この園では今月まだ AI App が使われていません`、`原価`、`今月の利用額と、止める額`、`年 月の記録`、`利用者クレジット`、`利用状況`
+- 見出し: `この園では今月まだ AI App が使われていません`、`この画面では、今月の記録を表示できません`、`原価`、`今月の利用額と、止める額`、`年 月の記録`、`利用者クレジット`、`利用状況`
 - ボタン: `もう一度取得する`、`やめる`、`額を変える`
 - ラベル: `止める額（円）`、`知らせる額（円）`
 - aria-label: —
@@ -157,7 +157,7 @@
 - 説明: —
 - モジュール: `apps/client/app/routes/ops.tsx`
 - 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/feature-suspensions.tsx`、`apps/client/app/ops/overview.tsx`、`apps/client/app/ops/quota-grants.tsx`、`apps/client/app/ops/support-access.tsx`
-- 共通部品: `apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-keys/status-label.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-keys/status-label.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/skipped-rows-note.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `エラー分類（ ）`、`サポート閲覧`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`園の新設申請`、`画面の予期しないエラー（ ）`、`監査ログ`
 - ボタン: `もう一度取得する`、`やめる`、`一時追加枠を付ける`、`開く`、`却下する`、`許可の一覧を取り直す`、`最新の情報を取得`、`取り消しを確定する`、`取り消す`、`承認して園を作る`、`承認を確定する`、`担当者コードをコピー`、`閉じる`
 - ラベル: `AI App`、`一時追加枠の AI App`、`却下するときの理由（申請者に表示します）`、`最後の日（この日の終わりまで）`、`取り消す理由（監査ログに残ります）`、`職員1人あたり月に足す回数（1〜 ）`、`付ける理由（監査ログに残ります）`、`理由（監査ログに残ります）`
@@ -953,7 +953,7 @@
 
 ### `apps/client/app/skipped-rows-note.tsx`
 
-- 使う画面: `home`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `home`、`ops`、`runs`、`shared`、`shared-artifact`
 - 見出し: —
 - ボタン: —
 - ラベル: —

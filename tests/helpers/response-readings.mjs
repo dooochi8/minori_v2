@@ -1,8 +1,9 @@
 import * as contracts from "../../packages/contracts/dist/index.js";
 import { fetchFeatureAvailability } from "../../apps/client/dist/types/app/feature-availability.js";
-import { parseAiRunHistoryItem, parseAiRunHistoryResponse, parseAiRunResponse } from "../../apps/client/dist/types/app/ai-results/model.js";
+import { decodeAiRunEvent, parseAiRunHistoryItem, parseAiRunHistoryResponse, parseAiRunResponse } from "../../apps/client/dist/types/app/ai-results/model.js";
 import { parseGardenResponse } from "../../apps/client/dist/types/app/garden-model.js";
 import { fetchHomeFavorites } from "../../apps/client/dist/types/app/home-favorites/model.js";
+import { decodeImageRunReceipt } from "../../apps/client/dist/types/app/image-generation/model.js";
 import { parseManagementInvitationsResponse, parseManagementMembersResponse } from "../../apps/client/dist/types/app/invitations/model.js";
 import { parseOrganizationShare } from "../../apps/client/dist/types/app/organization-http.js";
 import { parseSharedArtifactPage } from "../../apps/client/dist/types/app/shared-artifacts/model.js";
@@ -15,15 +16,18 @@ const USER = "user-a";
 const BEFORE = "2026-12-01T03:00:00.000Z";
 const AFTER = "2026-12-05T03:00:00.000Z";
 
-const skipsRow = (why, { row, count } = {}) => ({ reading: "skip", why, row, count });
-const showsAs = (shown, why) => ({ reading: "skip", why, shown });
-const skipsEntry = (why) => ({ reading: "skip", why, entry: true });
+const skipsRow = (why, { at, row, report } = {}) => ({ reading: "skip", why, at, row, report });
+const skipsEntry = (why, { at, unknown } = {}) => ({ reading: "skip", why, at, entry: true, unknown });
+const showsAs = (shown, why, { at, shownAt } = {}) => ({ reading: "skip", why, at, shown, shownAt });
 const unreadable = (why, { at } = {}) => ({ reading: "unreadable", why, at });
+const counted = (at) => ({ at, after: (count) => count + 1 });
+const remembered = (id) => ({ at: "skippedIds", after: (ids, row) => [...ids, row[id]] });
 const madeByScreen = (why) => ({ reading: "made-by-screen", why });
 const accepted = (guard) => (value) => (guard(value) ? value : null);
 
 const KIND_OF_RESPONSE = "応答の種類を見分ける値。違う種類の応答を、この応答として扱わない";
 const ONE_RESULT = "見せるものが1件だけで、状態が分からないと次の操作（待つ・直す・取り消す）を案内できない";
+const PROGRESS = "実行の途中経過の1行。途中経過を読むのをやめ、結果は取り直しで確かめる";
 const ONE_SHARE = "見せるものが1件だけで、公開の範囲や状態を取り違えると、見せてよい相手を誤って伝える";
 const PERMISSIONS = "権限を管理する一覧。1人抜けた一覧を全員と思って操作させない";
 const GRANTS = "取り消す人の一覧。1件抜けると、残っている閲覧の許可に気づけない";
@@ -114,12 +118,12 @@ export const RESPONSES = {
   [`${SCREENS}/feature-availability.ts#parseFeatures`]: {
     read: readFeatures,
     sample: [{ id: "mail", available: true }, { id: "nurie", available: true }],
-    closed: { "[]": { ...skipsRow("この画面にない App は開けないので、一覧に出さない"), at: "[].id" } },
+    closed: { "[]": skipsRow("この画面にない App は開けないので、一覧に出さない", { at: "[].id" }) },
   },
   [`${SCREENS}/home-favorites/model.ts#parseFavorites`]: {
     read: readFavorites,
     sample: { favorite_app_ids: ["mail", "nurie"] },
-    closed: { "[]": { ...skipsEntry("この画面にない App はお気に入りの場所に出せない"), at: "favorite_app_ids[]" } },
+    closed: { "[]": skipsEntry("この画面にない App はお気に入りの場所に出せない", { at: "favorite_app_ids[]" }) },
   },
   [`${CONTRACTS}/index.ts#isSignedOutResponse`]: { read: accepted(contracts.isSignedOutResponse), sample: { status: "signed_out" }, closed: { status: unreadable(KIND_OF_RESPONSE) } },
   [`${CONTRACTS}/index.ts#isAuthenticatedSessionResponse`]: {
@@ -131,8 +135,8 @@ export const RESPONSES = {
     read: (value) => parseAiRunHistoryResponse(value, GARDEN, USER),
     sample: { organizationId: GARDEN, userId: USER, items: [AI_RUN, { ...AI_RUN, runId: "run-2" }], nextCursor: null },
     closed: {
-      "items[].status": skipsRow("知らない状態の1件で、ほかの結果を見られなくしない。表示できない件数を出す", { count: "skipped" }),
-      "items[].settlementStatus": skipsRow("知らない精算の状態の1件で、ほかの結果を見られなくしない。表示できない件数を出す", { count: "skipped" }),
+      "items[].status": skipsRow("知らない状態の1件で、ほかの結果を見られなくしない。表示できない件数を出す", { report: remembered("runId") }),
+      "items[].settlementStatus": skipsRow("知らない精算の状態の1件で、ほかの結果を見られなくしない。表示できない件数を出す", { report: remembered("runId") }),
       kind: madeByScreen("別の人の応答だったことを、画面の読み取りが返す印"),
     },
   },
@@ -149,6 +153,14 @@ export const RESPONSES = {
       kind: madeByScreen("別の人の応答だったことを、画面の読み取りが返す印"),
     },
   },
+  [`${SCREENS}/ai-results/model.ts#decodeAiRunEvent`]: {
+    read: (value) => decodeAiRunEvent(value, "run-1"), sample: { runId: "run-1", sequence: 1, type: "status", status: "running" },
+    closed: { type: unreadable(PROGRESS), status: unreadable(PROGRESS) },
+  },
+  [`${SCREENS}/image-generation/model.ts#decodeImageRunReceipt`]: {
+    read: (value) => decodeImageRunReceipt(value, null), sample: { run_id: "run-1", status: "queued", parent_run_id: null },
+    closed: { status: unreadable("受付の返事。受け付けたと決めつけず、受付不明として確かめ直す操作を出す") },
+  },
   [`${SCREENS}/text-generation/client.ts#document`]: {
     read: readDraft,
     sample: { id: "draft-1", artifact_id: "result-1", organization_id: GARDEN, user_id: USER, feature_id: "mail", revision: 1, text: SHARE.content },
@@ -161,10 +173,10 @@ export const RESPONSES = {
     read: (value) => parseSharedArtifactPage(value, GARDEN),
     sample: { items: [SHARE, { ...SHARE, id: "share-2" }], next_cursor: null },
     closed: {
-      "items[].feature_id": skipsRow("新しい App の共有が1件あっても、ほかの共有を見られるようにする。表示できない件数を出す", { count: "skipped" }),
-      "items[].visibility": skipsRow("知らない公開の範囲を決めつけずに除き、表示できない件数を出す", { count: "skipped" }),
-      "items[].status": skipsRow("知らない状態の共有を、見られる共有として出さずに除き、表示できない件数を出す", { count: "skipped" }),
-      "items[].author_display.kind": skipsRow("作成者を決めつけずに除き、表示できない件数を出す", { count: "skipped" }),
+      "items[].feature_id": skipsRow("新しい App の共有が1件あっても、ほかの共有を見られるようにする。表示できない件数を出す", { report: remembered("id") }),
+      "items[].visibility": skipsRow("知らない公開の範囲を決めつけずに除き、表示できない件数を出す", { report: remembered("id") }),
+      "items[].status": skipsRow("知らない状態の共有を、見られる共有として出さずに除き、表示できない件数を出す", { report: remembered("id") }),
+      "items[].author_display.kind": skipsRow("作成者を決めつけずに除き、表示できない件数を出す", { report: remembered("id") }),
     },
   },
   [`${CONTRACTS}/account-deletion.ts#decodeDeletionJob`]: {
@@ -184,8 +196,8 @@ export const RESPONSES = {
     sample: { organization_id: GARDEN, view: "manager", can_change: true, registration_open: true, providers: [KEY, { provider: "google", status: "unregistered" }] },
     closed: {
       view: unreadable("見せてよい人の範囲を見分ける値。違う範囲の応答を見せない"),
-      "providers[].provider": { ...skipsEntry("この画面にない事業者は扱えないので除き、ほかの事業者を残す"), at: "providers[]", value: { provider: "value-from-a-newer-release", status: "unregistered" } },
-      "providers[].status": { ...showsAs({ provider: "anthropic", status: "unknown" }, "「表示できません」と出し、操作を出さない。もう一方の事業者はそのまま使える"), shownAt: "providers[]" },
+      "providers[].provider": skipsEntry("この画面にない事業者は扱えないので除き、ほかの事業者を残す", { at: "providers[]", unknown: { provider: "value-from-a-newer-release", status: "unregistered" } }),
+      "providers[].status": showsAs({ provider: "anthropic", status: "unknown" }, "「表示できません」と出し、操作を出さない。もう一方の事業者はそのまま使える", { shownAt: "providers[]" }),
       "providers[].last_failure.kind": showsAs("unknown", "失敗した日時と操作は残し、理由は表示できないと伝える"),
     },
   },
@@ -193,7 +205,7 @@ export const RESPONSES = {
     read: contracts.decodeManagedAiKey, sample: KEY,
     closed: {
       provider: unreadable("変えた事業者の返事かどうかを確かめる値"),
-      status: { ...showsAs({ provider: "anthropic", status: "unknown" }, "「表示できません」と出し、操作を出さない"), shownAt: "" },
+      status: unreadable("登録・削除の返事。できたと決めつけず、「変更できたか分からない」と伝えて設定を取り直す"),
       "last_failure.kind": showsAs("unknown", "失敗した日時と操作は残し、理由は表示できないと伝える"),
     },
   },
@@ -233,35 +245,35 @@ export const RESPONSES = {
       audit_logs: [AUDIT, { ...AUDIT, id: "audit-2" }], skipped_rows: 2,
     },
     closed: {
-      "organizations[].status": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
+      "organizations[].status": skipsRow(OPS_ROWS, { report: counted("skipped_organizations") }),
       "organizations[].ai_keys.anthropic": showsAs("unknown", "園の行は残し、キーの状態だけを「表示できません」と出す"),
       "organizations[].ai_keys.google": showsAs("unknown", "園の行は残し、キーの状態だけを「表示できません」と出す"),
-      "organizations[].feature_suspensions[].feature_id": skipsRow("この画面にない App の停止は操作できない。園の行は残し、除いた件数を画面に出す", { count: "skipped_rows" }),
-      "organizations[].quota_grants[].feature_id": skipsRow("この画面にない App の追加枠は操作できない。園の行は残し、除いた件数を画面に出す", { count: "skipped_rows" }),
-      "users[].account_status": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
-      "users[].memberships[].role": skipsRow("所属だけを除くと「所属なし」と誤って伝わるので、人の行ごと除いて件数を出す", { row: "users[]", count: "skipped_rows" }),
-      "users[].memberships[].status": skipsRow("所属だけを除くと「所属なし」と誤って伝わるので、人の行ごと除いて件数を出す", { row: "users[]", count: "skipped_rows" }),
-      "errors[].outcome_kind": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
-      "client_errors[].source": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
-      "client_errors[].kind": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
-      "client_errors[].screen": skipsRow("新しい画面を足すと増える値。ほかの画面のエラーを見られるように残す", { count: "skipped_rows" }),
-      "audit_logs[].scope": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
-      "audit_logs[].target_type": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
-      "audit_logs[].feature_id": skipsRow(OPS_ROWS, { count: "skipped_rows" }),
+      "organizations[].feature_suspensions[].feature_id": skipsRow("この画面にない App の停止は操作できない。園の行は残し、除いた件数をその園の欄に出す", { report: counted("organizations[].skipped_feature_suspensions") }),
+      "organizations[].quota_grants[].feature_id": skipsRow("この画面にない App の追加枠は操作できない。園の行は残し、除いた件数をその園の欄に出す", { report: counted("organizations[].skipped_quota_grants") }),
+      "users[].account_status": skipsRow(OPS_ROWS, { report: counted("skipped_users") }),
+      "users[].memberships[].role": skipsRow("所属だけを除くと「所属なし」と誤って伝わるので、人の行ごと除いて件数を出す", { row: "users[]", report: counted("skipped_users") }),
+      "users[].memberships[].status": skipsRow("所属だけを除くと「所属なし」と誤って伝わるので、人の行ごと除いて件数を出す", { row: "users[]", report: counted("skipped_users") }),
+      "errors[].outcome_kind": skipsRow(OPS_ROWS, { report: counted("skipped_errors") }),
+      "client_errors[].source": skipsRow(OPS_ROWS, { report: counted("skipped_client_errors") }),
+      "client_errors[].kind": skipsRow(OPS_ROWS, { report: counted("skipped_client_errors") }),
+      "client_errors[].screen": skipsRow("新しい画面を足すと増える値。ほかの画面のエラーを見られるように残す", { report: counted("skipped_client_errors") }),
+      "audit_logs[].scope": skipsRow(OPS_ROWS, { report: counted("skipped_audit_logs") }),
+      "audit_logs[].target_type": skipsRow(OPS_ROWS, { report: counted("skipped_audit_logs") }),
+      "audit_logs[].feature_id": skipsRow(OPS_ROWS, { report: counted("skipped_audit_logs") }),
     },
   },
   [`${CONTRACTS}/ops-reading.ts#decodeOpsOrganizationFeatureSuspensions`]: {
     read: contracts.decodeOpsOrganizationFeatureSuspensions, sample: { organization_id: GARDEN, feature_suspensions: [SUSPENSION, { ...SUSPENSION, feature_id: "nurie" }] },
-    closed: { "feature_suspensions[].feature_id": skipsRow("変更できたことは伝え、この画面にない App の停止だけを除く。除いた件数は運営の概要に出ている") },
+    closed: { "feature_suspensions[].feature_id": skipsRow("変更できたことは伝え、この画面にない App の停止だけを除いて、件数をその園の欄に出す", { report: counted("skipped_feature_suspensions") }) },
   },
   [`${CONTRACTS}/ops-reading.ts#decodeOpsOrganizationQuotaGrants`]: {
     read: contracts.decodeOpsOrganizationQuotaGrants, sample: { organization_id: GARDEN, quota_grants: [QUOTA_GRANT, { ...QUOTA_GRANT, id: "quota-2" }] },
-    closed: { "quota_grants[].feature_id": skipsRow("変更できたことは伝え、この画面にない App の追加枠だけを除く。除いた件数は運営の概要に出ている") },
+    closed: { "quota_grants[].feature_id": skipsRow("変更できたことは伝え、この画面にない App の追加枠だけを除いて、件数をその園の欄に出す", { report: counted("skipped_quota_grants") }) },
   },
   [`${CONTRACTS}/support-access.ts#decodeOpsSupportGrantList`]: {
     read: contracts.decodeOpsSupportGrantList,
     sample: { operator_id: "operator-a", truncated: false, skipped_rows: 1, grants: [SUPPORT_GRANT, { ...SUPPORT_GRANT, id: "grant-2" }].map((grant) => ({ ...grant, organization_name: "ひかり園", grantor_email: "owner@example.test" })) },
-    closed: { "grants[].resource_type": skipsRow("知らない種類の中身は開けない。ほかの許可は開けるように残し、除いた件数を画面に出す", { count: "skipped_rows" }) },
+    closed: { "grants[].resource_type": skipsRow("知らない種類の中身は開けない。ほかの許可は開けるように残し、除いた件数を画面に出す", { report: counted("skipped_grants") }) },
   },
   [`${CONTRACTS}/support-access.ts#isSupportGrantList`]: {
     read: accepted(contracts.isSupportGrantList), sample: { organization_id: GARDEN, grants: [{ ...SUPPORT_GRANT, granted_by_viewer: true, in_effect: true }] },
@@ -293,7 +305,7 @@ export const RESPONSES = {
   [`${CONTRACTS}/usage.ts#decodeOrganizationUsage`]: {
     read: contracts.decodeOrganizationUsage, sample: USAGE,
     closed: {
-      data_state: showsAs("recorded", "記録があるかどうかは、同じ応答の明細で分かる。明細から決めて、利用状況を残す"),
+      data_state: showsAs("unknown", "明細は残して見せる。明細がないときは「使われていない」と決めつけず、表示できないと伝える"),
       "cost_lines.reached": showsAs(null, "知らない段階の知らせは出さない。金額と上限は残す"),
     },
   },
@@ -326,7 +338,7 @@ const OTHER_READERS = [
     `${SCREENS}/organization-http.ts#organizationHeaders`, `${SCREENS}/api-mutation.ts#jsonMutationInit`, `${SCREENS}/invitations/model.ts#postMutation`, `${SCREENS}/ops/model.ts#postOpsChange`, `${SCREENS}/two-factor/model.ts#send`,
   ]],
   ["画面の中の値（例外・保存した設定・画面の移動の記録・iOS の部品の返事）を見る。API の応答ではない", [
-    `${SCREENS}/platform/api-fetch.ts#bridgeResponse`, `${SCREENS}/app-shell-model.ts#normalizeTheme`, `${SCREENS}/offline-lifecycle.ts#errorCode`, `${SCREENS}/client-errors/model.ts#classifyClientError`,
+    `${SCREENS}/platform/api-fetch.ts#bridgeResponse`, `${SCREENS}/app-shell-model.ts#normalizeTheme`, `${SCREENS}/offline-lifecycle.ts#errorCode`, `${SCREENS}/client-errors/model.ts#classifyClientError`, `${SCREENS}/client-errors/model.ts#classifyRouteError`,
     `${SCREENS}/shared-artifacts/model.ts#readError`, `${SCREENS}/shared-artifacts/model.ts#revokeError`, `${SCREENS}/app-navigation.ts#readNavOrigin`,
   ]],
   ["形を1段だけ見る部品。読み取った結果の印や、表にある読み取りの中で使う", [`${CONTRACTS}/record.ts#isRecord`, `${SCREENS}/ai-results/model.ts#isAiRunIdentityMismatch`]],
@@ -335,8 +347,6 @@ const OTHER_READERS = [
 export const NOT_RESPONSES = new Map(OTHER_READERS.flatMap(([why, readers]) => readers.map((reader) => [reader, why])));
 
 export const READ_IN_PLACE = new Map([
-  [`${SCREENS}/ai-results/model.ts#parseSseBlock`, "実行の途中経過の1行。知らない種類・状態なら途中経過を読むのをやめ、結果は取り直しで確かめる"],
-  [`${SCREENS}/image-generation/model.ts#submitImageRun`, "受付の返事。知らない状態なら受付不明として、確かめ直す操作を出す"],
   [`${SCREENS}/text-generation/client.ts#publication`, "機能の一覧から、開いている App の行だけを見る。知らない App の行は読み飛ばす"],
   [`${SCREENS}/text-generation/client.ts#submit`, "受付の番号だけを見る。決まった一覧の値は使わない"],
   [`${SCREENS}/text-generation/client.ts#versions`, "下書きの版の番号と文章だけを見る。決まった一覧の値は使わない"],

@@ -5,13 +5,14 @@ import {
   OPS_CHANGE_REASON_MESSAGE,
   validateOpsChangeReason,
   type Core6FeatureId,
+  type ShownOpsFeatureSuspensions,
   type ShownOpsOrganization,
-  type OpsOrganizationFeatureSuspensions,
 } from "@minori/contracts";
 import { useState } from "react";
 
 import { featureLabel } from "../ai-results/labels";
 import { formatJstDateTime } from "../jst-time";
+import { SkippedRowsNote } from "../skipped-rows-note";
 import { changeFeatureSuspension, type FeatureSuspensionChangeResult } from "./model";
 
 const CHANGE_UNAVAILABLE: FeatureSuspensionChangeResult = { kind: "unavailable" };
@@ -19,7 +20,7 @@ const FIRST_FEATURE_ID = CORE6_FEATURES[0].id;
 
 export function FeatureSuspensionControls({ organization, onChanged }: {
   organization: ShownOpsOrganization;
-  onChanged: (organization: OpsOrganizationFeatureSuspensions) => void;
+  onChanged: (organization: ShownOpsFeatureSuspensions) => void;
 }) {
   const [featureId, setFeatureId] = useState<Core6FeatureId>(FIRST_FEATURE_ID);
   const [reason, setReason] = useState("");
@@ -55,7 +56,7 @@ export function FeatureSuspensionControls({ organization, onChanged }: {
 
   return (
     <div className="ops-decision">
-      {organization.feature_suspensions.length === 0 ? <p className="ops-note">止めている AI App はありません。</p> : (
+      {organization.feature_suspensions.length === 0 ? (organization.skipped_feature_suspensions > 0 ? null : <p className="ops-note">止めている AI App はありません。</p>) : (
         <ul className="ops-suspensions">
           {organization.feature_suspensions.map((suspension) => (
             <li key={suspension.feature_id}>
@@ -66,6 +67,7 @@ export function FeatureSuspensionControls({ organization, onChanged }: {
           ))}
         </ul>
       )}
+      <SkippedRowsNote count={organization.skipped_feature_suspensions} name="停止中の AI App" />
       <label htmlFor={`${idPrefix}-app`}>AI App</label>
       <select
         id={`${idPrefix}-app`}

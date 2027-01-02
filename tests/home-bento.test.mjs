@@ -29,7 +29,7 @@ function item(index, overrides = {}) {
   };
 }
 
-const ready = (items) => ({ kind: "ready", loadingMore: false, page: { organizationId: ORG, userId: USER, items, skipped: 0, nextCursor: null } });
+const ready = (items) => ({ kind: "ready", loadingMore: false, page: { organizationId: ORG, userId: USER, items, skippedIds: [], nextCursor: null } });
 const at = (minute) => `2026-12-19T01:${String(minute).padStart(2, "0")}:00.000Z`;
 
 test("最近のAI結果は新しい順に3件だけを出し、ピン留めした古い結果を先頭にしない", () => {
@@ -100,7 +100,7 @@ test("最近のAI結果の区画は、読み込み中・失敗・空・一覧を
     { kind: "loading" },
     { kind: "error", title: "AI結果に接続できません", retry: true },
     { kind: "empty" },
-    { kind: "ready", items: [item(1)] },
+    { kind: "ready", items: [item(1)], skipped: 0 },
   ];
   for (const view of views) {
     const html = panel(view);
@@ -120,7 +120,7 @@ test("最近のAI結果の区画は、読み込み中・失敗・空・一覧を
   assert.match(forbidden, /role="alert"><p>この園のAI結果を表示できません<\/p><\/div>/u);
   assert.doesNotMatch(forbidden, /もう一度取得する/u);
   assert.match(panel({ kind: "empty" }), /まだAI結果がありません/u);
-  const list = panel({ kind: "ready", items: [item(1), item(2, { featureId: "seisaku", title: null, status: "failed", settlementStatus: "not_started" })] });
+  const list = panel({ kind: "ready", items: [item(1), item(2, { featureId: "seisaku", title: null, status: "failed", settlementStatus: "not_started" })], skipped: 0 });
   assert.match(list, /href="\/runs\/run-1\?organizationId=org-1"/u);
   assert.match(list, /<strong>返信 1<\/strong><span[^>]*><span>メール返信<\/span><time/u);
   assert.match(list, /<strong>製作レシピ<\/strong><span[^>]*><time/u, "題名がないときはApp名を題名にし、2度書かない");

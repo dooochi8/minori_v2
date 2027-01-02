@@ -7,9 +7,9 @@ import {
   OPS_RESPONSE_MAX_BYTES,
   type Core6FeatureId,
   type OpsFeatureSuspensionChange,
-  type OpsOrganizationFeatureSuspensions,
-  type OpsOrganizationQuotaGrants,
+  type ShownOpsFeatureSuspensions,
   type ShownOpsOverview,
+  type ShownOpsQuotaGrants,
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
@@ -70,8 +70,8 @@ export type OpsChangeResult<Changed> =
   | Readonly<{ kind: "refused"; message: string }>
   | Readonly<{ kind: "unavailable" }>;
 
-export type FeatureSuspensionChangeResult = OpsChangeResult<OpsOrganizationFeatureSuspensions>;
-export type QuotaGrantChangeResult = OpsChangeResult<OpsOrganizationQuotaGrants>;
+export type FeatureSuspensionChangeResult = OpsChangeResult<ShownOpsFeatureSuspensions>;
+export type QuotaGrantChangeResult = OpsChangeResult<ShownOpsQuotaGrants>;
 
 const CHANGE_LIMITS = {
   maxBytes: OPS_CHANGE_RESPONSE_MAX_BYTES,

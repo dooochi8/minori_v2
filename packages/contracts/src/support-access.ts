@@ -221,11 +221,15 @@ export function isOpsSupportGrantList(value: unknown): value is OpsSupportGrantL
     isNonNegativeInteger(value.skipped_rows);
 }
 
-export function decodeOpsSupportGrantList(value: unknown): OpsSupportGrantList | null {
-  if (!isRecord(value) || !Array.isArray(value.grants) || !isNonNegativeInteger(value.skipped_rows)) return null;
+export interface ShownOpsSupportGrantList extends OpsSupportGrantList {
+  readonly skipped_grants: number;
+}
+
+export function decodeOpsSupportGrantList(value: unknown): ShownOpsSupportGrantList | null {
+  if (!isRecord(value) || !Array.isArray(value.grants)) return null;
   const { rows, skipped } = skipRowsWithUnknownIds(value.grants, (row) => holdsUnknownId(row, { resource_type: isSupportResourceType }));
-  const list = { ...value, grants: rows, skipped_rows: value.skipped_rows + skipped };
-  return isOpsSupportGrantList(list) ? list : null;
+  const list = { ...value, grants: rows };
+  return isOpsSupportGrantList(list) ? { ...list, skipped_grants: skipped } : null;
 }
 
 function isRunResult(value: unknown): value is OpsSupportRunResult {
