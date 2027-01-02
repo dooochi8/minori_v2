@@ -1,6 +1,6 @@
 import ts from "typescript";
 import { createProjectProgram, repositoryPathOf } from "./typescript-project.mjs";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, constInitializer, declarationOf, isFunctionLike, isNegation, isTextLiteral, lineOf, memberName, outermostTransparentWrapper, resolveAlias, returnedExpressions, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, constInitializer, declarationOf, isFunctionLike, isNegation, isNothing, isTextLiteral, lineOf, memberName, outermostTransparentWrapper, resolveAlias, returnedExpressions, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
@@ -24,7 +24,6 @@ const NEITHER = { whenTrue: false, whenFalse: false };
 const swapped = ({ whenTrue, whenFalse }) => ({ whenTrue: whenFalse, whenFalse: whenTrue });
 const either = (left, right) => ({ whenTrue: left.whenTrue || right.whenTrue, whenFalse: left.whenFalse || right.whenFalse });
 const nameText = (name) => (name !== undefined && (ts.isIdentifier(name) || isTextLiteral(name)) ? name.text : "");
-const isNothing = (node) => node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === "undefined");
 
 function recoveryReader(checker, inTable) {
   const declaredInTable = (symbol) => resolveAlias(symbol, checker)?.declarations?.some((declaration) => inTable(declaration.getSourceFile())) === true;

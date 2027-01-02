@@ -104,6 +104,8 @@ export function memberName(node) {
   return ts.isElementAccessExpression(node) && isTextLiteral(node.argumentExpression) ? node.argumentExpression.text : null;
 }
 
+export const isNothing = (node) => node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === "undefined");
+
 export const isNegation = (node) => ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken;
 
 export const isJoinedBy = (node, ...joiners) => ts.isBinaryExpression(node) && joiners.includes(node.operatorToken.kind);

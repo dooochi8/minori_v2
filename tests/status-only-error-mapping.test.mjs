@@ -161,6 +161,27 @@ function parameter({ status: httpStatus }) {
   ]);
 });
 
+test("break・continue で抜ける if と、両側が抜ける if/else の後ろの文も、判断として見る", () => {
+  const source = `async function retried(send) {
+  for (;;) {
+    const response = await send();
+    if (response.status !== 429) break;
+    await wait();
+  }
+}
+function skipped(responses) {
+  for (const response of responses) {
+    if (response.status !== 409) continue;
+    mark("conflict");
+  }
+}
+function bothLeave(response, closed) {
+  if (response.status !== 403) { if (closed) return 1; else return 2; }
+  return "denied";
+}`;
+  assert.deepEqual(statusOnlyErrorMappings("apps/client/app/sample.ts", source).map(({ line, status }) => `${line}:${status}`), ["4:429", "10:409", "15:403"]);
+});
+
 test("否定の比較は、その status の側（?: の偽の側、if の else、抜ける if の後ろの文）を判断として見る", () => {
   const source = `function ternary(response) {
   return response.status !== 403 ? "other" : "forbidden";

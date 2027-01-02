@@ -200,7 +200,45 @@ export function skipped(states: readonly State[]) {
     return { kind: "unknown" };
   }
   return null;
+}
+export const listed = (state: State) => state.kind === "loading" || state.kind === "error" ? { kind: "unknown" } : null;
+export const unlisted = (state: State) => state.kind !== "loading" && state.kind !== "error" ? null : { kind: "unknown" };
+export const missing = (state: State | null) => state === null || state.kind === "error" ? { kind: "unknown" } : null;
+export function returnedElsewhere(state: State) {
+  if (state.kind === "ready") return state;
+  return { kind: "unknown" };
+}
+export function elseLeaves(state: State, log: () => void) {
+  if (state.kind === "error") { log(); } else { return null; }
+  return { kind: "unknown" };
+}
+export function otherBranch(state: State) {
+  if (state.kind === "error") return { kind: "unknown" };
+  else return state;
+}
+export function otherCase(state: State) {
+  switch (state.kind) {
+    case "error": return { kind: "unknown" };
+    default: return state;
+  }
+}
+export function replaced(state: State) {
+  if (state.kind === "error") state = { kind: "loading" };
+  return null;
+}
+export const sameName = (state: State, other: Readonly<{ state: string }>) => state.kind === "error" ? { kind: "unknown", state: other.state } : null;
+export function taken(row: Readonly<{ state: State }>) {
+  const { state } = row;
+  return state.kind === "error" ? { kind: "unknown" } : null;
+}
+export function testedFirst(state: State | null, log: (text: string) => void) {
+  if (state) log("ready");
+  log(state ? "some" : "none");
+  return state?.kind === "error" ? { kind: "unknown" } : null;
 }`,
+  droppedInElement: `type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "error"; reason: "unauthorized" | "failed" }>;
+declare function Card(props: Readonly<{ state: object }>): null;
+export const shown = (state: State) => state.kind === "error" ? <Card state={{ kind: "unknown" }} /> : null;`,
   keptStandings: `type Reason = "unauthorized" | "consent_required" | "failed";
 type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "ready"; id: string }> | Readonly<{ kind: "error"; reason: Reason }>;
 type Phase = Readonly<{ kind: "idle" }> | Readonly<{ kind: "failed"; step: "send" | "read" }>;
@@ -239,6 +277,22 @@ export function toldAfter(state: State, set: (next: object) => void, tell: (reas
   set({ kind: "unknown" });
   tell(state.reason);
 }
+export function everyReason(state: State) {
+  switch (state.kind) {
+    case "loading": return { kind: "loading" };
+    case "error":
+      switch (state.reason) { case "unauthorized": return null; case "consent_required": return { kind: "asking" }; case "failed": return { kind: "retry" }; }
+    case "ready": return { kind: "opened" };
+  }
+}
+export function leftEitherWay(state: State, busy: boolean, set: (next: object) => void) {
+  switch (state.kind) {
+    case "error": if (busy) { return; } else { break; }
+    default: set({ kind: "opened" });
+  }
+}
+export const indexed = (states: Readonly<Record<string, State>>, id: string) => states[id]?.kind === "error" ? { kind: "unknown", reason: states[id].reason } : null;
+export const called = (read: () => State) => read().kind === "error" ? { kind: "unknown", state: read() } : null;
 export const withoutStanding = (state: State) => state.kind === "ready" ? { kind: "opened", id: state.id } : null;
 export const undecided = (state: State, enabled: boolean) => state.kind === "error" || enabled ? { kind: "opened" } : null;
 export const otherUnion = (phase: Phase) => phase.kind === "failed" ? { kind: "unknown" } : null;
@@ -249,7 +303,7 @@ export const mixed = (reason: Standing, enabled: boolean) => enabled || reason =
 export const both = (left: Result, right: Result) => left.kind !== "failed" && right.kind !== "ready";`,
 };
 
-const sampleFile = (name) => `apps/client/app/zz-${name}.ts`;
+const sampleFile = (name) => `apps/client/app/zz-${name}.${name.endsWith("Element") ? "tsx" : "ts"}`;
 const outsideFile = "apps/client/zz-outside.ts";
 const virtualFiles = new Map([
   ...Object.entries(SAMPLES).map(([name, source]) => [path.join(root, sampleFile(name)), `${PRELUDE}${source}\n`]),
@@ -292,7 +346,8 @@ test("HIRANO-793 の修正前の形（ホームで、機能一覧の同意待ち
 });
 
 test("理由を読まずに別の状態へ変える形を、条件の書き方（?:・&&・||・先に抜ける if・switch・default・?.・添字・引用符つきの kind・null の確認・ループの continue・別の条件との組み合わせ）によらず止める", () => {
-  assert.deepEqual(sampleLabels("droppedStandings"), [3, 4, 5, 8, 14, 20, 23, 24, 27, 29, 30, 33, 38].map((line) => `${line}:dropped-standing:${line === 23 ? "view.state" : "state"}.reason:consent_required:failed:unauthorized`));
+  assert.deepEqual(sampleLabels("droppedStandings"), [3, 4, 5, 8, 14, 20, 23, 24, 27, 29, 30, 33, 38, 42, 43, 44, 47, 51, 54, 59, 64, 67, 70, 75].map((line) => `${line}:dropped-standing:${line === 23 ? "view.state" : "state"}.reason:consent_required:failed:unauthorized`));
+  assert.deepEqual(sampleLabels("droppedInElement"), ["3:dropped-standing:state.reason:failed:unauthorized"]);
 });
 
 test("理由を写す・理由で分ける・理由を前か後で知らせる形、break で終わる switch のほかの case、立場を含まない失敗・失敗と決まっていない所は通す", () => {
