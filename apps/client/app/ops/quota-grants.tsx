@@ -18,7 +18,7 @@ import { useState } from "react";
 
 import { featureLabel } from "../ai-results/labels";
 import { systemNow } from "../platform/system-now.js";
-import { SkippedRowsNote } from "../skipped-rows-note";
+import { RowsWithSkippedNote } from "../skipped-rows-note";
 import { createQuotaGrant, formatQuotaGrantLastDay, revokeQuotaGrant, type QuotaGrantChangeResult } from "./model";
 
 const CHANGE_UNAVAILABLE: QuotaGrantChangeResult = { kind: "unavailable" };
@@ -130,7 +130,7 @@ export function QuotaGrantControls({ organization, onChanged, now = systemNow }:
 
   return (
     <div className="ops-decision">
-      {organization.quota_grants.length === 0 ? (organization.skipped_quota_grants > 0 ? null : <p className="ops-note">一時追加枠はありません。</p>) : (
+      <RowsWithSkippedNote shown={organization.quota_grants.length} skipped={organization.skipped_quota_grants} name="一時追加枠" empty={<p className="ops-note">一時追加枠はありません。</p>}>
         <ul className="ops-suspensions">
           {organization.quota_grants.map((item) => (
             <li key={item.id}>
@@ -158,8 +158,7 @@ export function QuotaGrantControls({ organization, onChanged, now = systemNow }:
             </li>
           ))}
         </ul>
-      )}
-      <SkippedRowsNote count={organization.skipped_quota_grants} name="一時追加枠" />
+      </RowsWithSkippedNote>
       <label htmlFor={`${idPrefix}-app`}>一時追加枠の AI App</label>
       <select
         id={`${idPrefix}-app`}

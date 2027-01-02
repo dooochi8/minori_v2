@@ -73,6 +73,10 @@ export function formatUsageYen(micros: number | null): string {
   return micros % MICROS_PER_YEN === 0 ? `${yen} 円` : `約 ${yen} 円`;
 }
 
+export function formatMonthlyYen({ data_state: state }: ShownOrganizationUsage, micros: number | null): string {
+  return micros === null && state === "unknown" ? "表示できません" : formatUsageYen(micros);
+}
+
 const SHARED_SCOPE_LABEL = "園共通";
 const OWN_SCOPE_LABEL = "あなた";
 const OTHER_STAFF_LABEL = "ほかの職員";

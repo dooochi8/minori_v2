@@ -255,6 +255,7 @@ export function useAiRunDetail(options: DetailOptions) {
       switch (observed.kind) {
         case "terminal":
         case "exhausted":
+        case "invalid":
         case "aborted": {
           const synced = await reSync(observed.kind === "terminal" ? "terminal" : "gave_up");
           if (typeof synced === "string") notifySession(session.current, synced, "detail");
@@ -268,7 +269,6 @@ export function useAiRunDetail(options: DetailOptions) {
         case "forbidden":
         case "not_found":
         case "identity_mismatch":
-        case "invalid":
           notifySession(session.current, observed.kind, "detail");
           publish(key, { kind: "error", reason: observed.kind });
       }

@@ -9,6 +9,7 @@ const COLLECTIONS = new Set(["Set", "ReadonlySet", "Map", "ReadonlyMap"]);
 
 const isFunction = (node) => ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isMethodDeclaration(node);
 const isUnknown = (type) => (type.flags & ts.TypeFlags.Unknown) !== 0;
+const holdsUnknown = (type, checker) => isUnknown(type) || (isShape(type) && checker.getIndexInfosOfType(type).some(({ type: entry }) => isUnknown(entry)));
 const isLiteral = (type) => type.isStringLiteral() || type.isNumberLiteral();
 const isShape = (type) => (type.flags & ts.TypeFlags.Object) !== 0 || type.isIntersection();
 
@@ -41,11 +42,12 @@ function closedPositions(checker, answer) {
   return [...positions].sort();
 }
 
-function readersIn(checker, sources) {
+function readersIn(checker, sources, screens) {
   const readers = new Map();
   for (const source of sources) {
+    const isSent = screens.includes(source) ? isUnknown : (type) => holdsUnknown(type, checker);
     walk(source, (node) => {
-      if (!isFunction(node) || !node.parameters.some((parameter) => isUnknown(checker.getTypeAtLocation(parameter)))) return;
+      if (!isFunction(node) || !node.parameters.some((parameter) => isSent(checker.getTypeAtLocation(parameter)))) return;
       const name = nameOf(node);
       if (name !== null) readers.set(checker.getSymbolAtLocation(name).valueDeclaration, { node, name, ...readingOf(checker, node) });
     });
@@ -90,7 +92,7 @@ export function responseReaders({ root, virtualFiles = new Map() }) {
   const fileOf = repositoryPathOf(root);
   const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile && READER_DIRECTORIES.some((directory) => fileOf(source).startsWith(directory)));
   const screens = sources.filter((source) => fileOf(source).startsWith(SCREEN_DIRECTORY));
-  const readers = readersIn(checker, sources);
+  const readers = readersIn(checker, sources, screens);
   const readerNodes = new Set([...readers.values()].filter(({ isGuarded }) => isGuarded).map(({ node }) => node));
   const insideReader = (node) => ts.findAncestor(node, (ancestor) => readerNodes.has(ancestor)) !== undefined;
   const found = new Map();

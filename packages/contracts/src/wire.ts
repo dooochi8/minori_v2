@@ -38,10 +38,20 @@ export interface PageOfKnownRows {
 export function skipPageRowsWithUnknownIds(
   sent: readonly unknown[],
   hasUnknownId: (row: unknown) => boolean,
-  ownIdOf: (row: Readonly<Record<string, unknown>>) => unknown,
+  ownIdOf: (row: Readonly<Record<string, unknown>>) => string | null,
 ): PageOfKnownRows | null {
-  const ids = sent.filter(hasUnknownId).map((row) => (isRecord(row) ? ownIdOf(row) : null));
-  return ids.every(isApiIdentifier) ? { rows: sent.filter((row) => !hasUnknownId(row)), skippedIds: ids } : null;
+  const rows: unknown[] = [];
+  const skippedIds: string[] = [];
+  for (const row of sent) {
+    if (!isRecord(row) || !hasUnknownId(row)) {
+      rows.push(row);
+      continue;
+    }
+    const id = ownIdOf(row);
+    if (id === null) return null;
+    skippedIds.push(id);
+  }
+  return { rows, skippedIds };
 }
 
 export function skipRowsWithUnknownIds(sent: readonly unknown[], hasUnknownId: (row: unknown) => boolean): RowsWithKnownIds {

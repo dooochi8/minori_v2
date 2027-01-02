@@ -89,10 +89,10 @@ function decodeOrganization(value: unknown): ShownOpsOrganization | null {
 }
 
 export function decodeOpsOverview(value: unknown): ShownOpsOverview | null {
-  if (!isRecord(value) || !Array.isArray(value.organizations) || value.organizations.length > OPS_ORGANIZATIONS_MAX_ITEMS) return null;
+  if (!isRecord(value) || !Array.isArray(value.organizations)) return null;
   const knownOrganizations = skipRowsWithUnknownIds(value.organizations, (row) => holdsUnknownId(row, { status: isLifecycleStatus }));
   const organizations = knownOrganizations.rows.map(decodeOrganization).filter((organization) => organization !== null);
-  if (organizations.length !== knownOrganizations.rows.length) return null;
+  if (organizations.length !== knownOrganizations.rows.length || organizations.length > OPS_ORGANIZATIONS_MAX_ITEMS) return null;
   const users = skipUnknownRows(value.users, hasUnknownUserId);
   const errors = skipUnknownRows(value.errors, (row) => holdsUnknownId(row, { outcome_kind: (kind) => isOneOf(OPS_ERROR_OUTCOME_KINDS, kind) }));
   const clientErrors = skipUnknownRows(value.client_errors, hasUnknownClientErrorId);

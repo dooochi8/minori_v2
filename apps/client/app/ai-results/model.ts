@@ -413,7 +413,7 @@ export function parseAiRunHistoryResponse(
   const known = skipPageRowsWithUnknownIds(
     body.items,
     (row) => holdsUnknownId(row, { status: isRunStatus, settlementStatus: isSettlementStatus }),
-    (row) => (row.organizationId === body.organizationId && row.userId === body.userId ? row.runId : null),
+    (row) => (row.organizationId === body.organizationId && row.userId === body.userId && isIdentifier(row.runId) ? row.runId : null),
   );
   if (known === null) return null;
   const items = known.rows.map(parseAiRunHistoryItem);

@@ -137,6 +137,20 @@ test("表にない応答の読み取りを足すと、どの書き方でも落�
   assert.deepEqual(findings.filter((found) => !found.startsWith("apps/client/app/newly-added/")), []);
 });
 
+test("契約の側に、記録を受ける読み取りを足しても落ちる", () => {
+  const contract = "packages/contracts/src/newly-added.ts";
+  const findings = explainResponseReadings(responseReaders({ root, virtualFiles: new Map([
+    [path.join(root, contract), `export function readPlanRecord(body: Readonly<Record<string, unknown>>): { readonly status: "open" } | null { return body.status === "open" ? { status: body.status } : null; }\n`],
+    [path.join(root, "apps/client/app/newly-added/plan.ts"), `${IMPORTS}import { readPlanRecord } from "../../../../packages/contracts/src/newly-added";
+export async function fetchPlan(response: Response) {
+  const body = await readBoundedJson(response, LIMITS);
+  return isRecord(body) ? readPlanRecord(body) : null;
+}\n`],
+  ]) }), TABLE);
+  assert.equal(findings.length, 1, findings.join("\n"));
+  assert.match(findings[0], /^packages\/contracts\/src\/newly-added\.ts#readPlanRecord は画面が使う読み取りだが、表にない（決まった一覧の値：status）/u);
+});
+
 test("表にある応答に、決まった一覧の値が増えると落ち、消えた行も残せない", () => {
   const [reader, { closed }] = Object.entries(RESPONSES).find(([name]) => name.endsWith("#decodeOrganizationUsage"));
   const { data_state: _removed, ...rest } = closed;

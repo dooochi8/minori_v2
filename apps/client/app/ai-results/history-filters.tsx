@@ -143,7 +143,7 @@ function scopeText(page: AiRunHistoryPage, filters: HistoryFilters, shown: numbe
     : `${view}${order}`;
   const state = filters.state === "all"
     ? ""
-    : `処理状態は読み込み済み ${page.items.length} 件の中から絞り込み、${shown} 件が該当します。`;
+    : `${page.skippedIds.length > 0 ? "処理状態はこの画面で表示できる" : "処理状態は読み込み済み"} ${page.items.length} 件の中から絞り込み、${shown} 件が該当します。`;
   const more = page.nextCursor !== null
     ? "続きの履歴は、さらに読み込むと表示されます。"
     : "条件に合う履歴をすべて読み込みました。";
@@ -228,7 +228,7 @@ export function FilteredHistory({
           AI Appを実行すると、ここに本人の履歴だけが表示されます。アーカイブした結果は、下のボタンから確認できます。
         </AiResultMessage>
       ) : view === "other_state" ? (
-        <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません" tone="empty">
+        <AiResultMessage title={`${page.skippedIds.length > 0 ? "この画面で表示できる結果の中" : "読み込み済みの履歴"}に該当する処理状態の結果がありません`} tone="empty">
           処理状態の絞り込みを変更してください。
           {page.nextCursor !== null ? "続きの履歴は、下のボタンから確認できます。" : null}
         </AiResultMessage>

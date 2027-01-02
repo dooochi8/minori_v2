@@ -233,7 +233,7 @@ export interface TextShare {
 export type ActiveTextShare = TextShare & { readonly status: "active"; readonly content: string };
 
 const TEXT_SHARE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u;
-function isShareIdentifier(value: unknown): value is string {
+export function isShareIdentifier(value: unknown): value is string {
   return typeof value === "string" && TEXT_SHARE_IDENTIFIER.test(value);
 }
 function isTextShareVisibility(value: unknown): value is TextShareVisibility {

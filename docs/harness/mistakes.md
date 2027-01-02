@@ -740,9 +740,10 @@
 | 2027-01-02 | HIRANO-836 | failure-exit-code-lost | drive の打ち切りのタイマーが `unref()` で、ブラウザを閉じてから止まるシナリオだと、打ち切る前に終了コード 0 で終わった。`app-store-screenshots.mjs` は、先に入った終了コード 1 を最後の代入で 0 に戻す形だった（Opus の2回目のレビュー、前者は同じ Playwright で再現）。タイマーは結果を書くときに消し、終了コードは失敗の時だけ 1 を入れる。前者は `unref()` に戻すと試験が落ちる | 記録 |
 | 2027-01-02 | HIRANO-836 | abandoned-work-runs-on | drive で打ち切ったシナリオの残りの処理が、次のシナリオの実行中に D1 へ書き込めて、くり返しの処理だと全体が終わらなかった（Opus の2回目のレビュー、同じ Playwright で再現）。終わったシナリオからの `seed` と D1 の補助を断り、打ち切りがあった回は後始末のあとでプロセスを終える。どちらも外すと試験が落ちる | 記録 |
 | 2027-01-02 | HIRANO-944 | closed-enum-list-parse | 同じ読み方が、履歴・園の共有・運営の一覧・保持期間の選択肢・利用状況・AI の設定の状態に残っていた（HIRANO-939 で残した範囲を洗い出した）。画面が読む応答と、決まった一覧の値の場所を型から全部集め、「読み飛ばす」「読めなかったことにする」の表と照合する検査 `response-readings` にした。表にない読み取りや、扱いを決めていない値を足すと落ちる。直す前のコードに当てると、知らない値を入れる試験の98件中35件と、画面の試験 `newer-release-screens` の8件全部が落ちる | ルール化 HIRANO-944 |
-| 2027-01-02 | HIRANO-944 | guard-misses-equivalent-forms | 応答の読み取りの検査 `response-readings` の初版が、`isRecord` を通した欄の読み取りと分割代入、`.json()` の結果をそのまま型へ入れる形、文字列や真偽を返す関数の中の読み取りを見逃した（Opus のレビュー2本、実行して確認済み）。10種の書き方を悪い例 `ADDED_READINGS` に足し、残る見ない形を docs/verification.md に書いた | ルール化 HIRANO-944 |
+| 2027-01-02 | HIRANO-944 | guard-misses-equivalent-forms | 応答の読み取りの検査 `response-readings` の初版が、`isRecord` を通した欄の読み取りと分割代入、`.json()` の結果をそのまま型へ入れる形、文字列や真偽を返す関数の中の読み取り、契約の側に置いた記録を受ける読み取りを見逃した（Opus のレビュー3本、実行して確認済み）。11種の書き方を悪い例 `ADDED_READINGS` に足し、残る見ない形を docs/verification.md に書いた | ルール化 HIRANO-944 |
 | 2027-01-02 | HIRANO-944 | skipped-row-unchecked | 知らない値の行を、持ち主と ID を確かめる前に除いたため、ほかの園・ほかの人の行が混ざった応答を受け入れ、続きの読み込みで同じ行を2回数えた（Opus のレビュー）。除く行も持ち主と ID を求める `skipPageRowsWithUnknownIds` を通し、件数ではなく除いた ID を持つ形にした。どちらも `tests/newer-release-screens.test.mjs` で落ちる | 記録 |
 | 2027-01-02 | HIRANO-944 | unknown-read-as-known | 知らない値を読み飛ばす直しの初版が、利用状況の知らない記録の状態を明細の有無から決めつけ、AI のキーの変更の返事が知らない状態でも「登録しました」と出し、運営の一覧では全部の行を除いた区域に「ありません」と出した（Opus のレビュー2本）。知らない状態を型の値 `"unknown"` と除いた件数で持ち、画面の文を分けた。画面の試験 `tests/newer-release-screens.test.mjs`・`tests/newer-release-ops.test.mjs`・`tests/ai-key-settings.test.mjs` で落ちる | 記録 |
+| 2027-01-02 | HIRANO-944 | reason-written-not-checked | 応答の扱いの表に、生成の途中経過（SSE）の知らない値は「取り直しで確かめる」と書いたが、実装は見えていた実行をエラーに変えていた（Opus の確認のレビュー、フックで再現）。取り直して見えている実行を残す形に直し、`tests/ai-run-detail-hook.test.mjs` で落ちるようにした | 記録 |
 
 ## 集計できていない範囲
 

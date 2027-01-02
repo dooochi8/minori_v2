@@ -27,7 +27,7 @@ const accepted = (guard) => (value) => (guard(value) ? value : null);
 
 const KIND_OF_RESPONSE = "応答の種類を見分ける値。違う種類の応答を、この応答として扱わない";
 const ONE_RESULT = "見せるものが1件だけで、状態が分からないと次の操作（待つ・直す・取り消す）を案内できない";
-const PROGRESS = "実行の途中経過の1行。途中経過を読むのをやめ、結果は取り直しで確かめる";
+const PROGRESS = "実行の途中経過の1行。途中経過を読むのをやめ、見えている実行を残して1回だけ取り直す";
 const ONE_SHARE = "見せるものが1件だけで、公開の範囲や状態を取り違えると、見せてよい相手を誤って伝える";
 const PERMISSIONS = "権限を管理する一覧。1人抜けた一覧を全員と思って操作させない";
 const GRANTS = "取り消す人の一覧。1件抜けると、残っている閲覧の許可に気づけない";

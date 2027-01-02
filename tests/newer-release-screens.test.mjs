@@ -41,7 +41,7 @@ const filters = {
   server: { feature: null, from: null, to: null, archived: false }, state: "all", active: false,
   setFeature: noop, setFrom: noop, setTo: noop, setArchived: noop, setState: noop, clear: noop,
 };
-const historyHtml = (page, server = filters.server) => render(FilteredHistory, { page, filters: { ...filters, server }, loadingMore: false, onLoadMore: noop, onChangeEntry: async () => ({ kind: "invalid" }) });
+const historyHtml = (page, server = filters.server, state = filters.state) => render(FilteredHistory, { page, filters: { ...filters, server, state }, loadingMore: false, onLoadMore: noop, onChangeEntry: async () => ({ kind: "invalid" }) });
 const sharedHtml = (items, skipped) => render(SharedArtifactList, { items, skipped, nextCursor: null, loadingMore: false, loadMoreError: null, onLoadMore: noop });
 const share = (id, overrides = {}) => ({
   id, organization_id: GARDEN, feature_id: "mail", visibility: "organization", status: "active", content: JSON.stringify({ subject: `お知らせ ${id}`, body: "本文" }),
@@ -73,6 +73,15 @@ test("履歴の全部が表示できないときも、絞り込みやアーカ�
   assert.match(some, /返信 run-1.*この画面では表示できない結果が2件あります/u);
 });
 
+test("処理状態で絞り込んだとき、表示できない結果があれば、読み込んだ全部の中にないとは言わない", () => {
+  const html = historyHtml(pageOf([run("run-1")], 1), filters.server, "failed");
+  assert.match(html, /この画面で表示できる結果の中に該当する処理状態の結果がありません/u);
+  assert.match(html, /この画面で表示できる 1 件の中から絞り込み、0 件が該当します/u);
+  assert.match(html, /この画面では表示できない結果が1件あります/u);
+  assert.match(historyHtml(pageOf([run("run-1")], 0), filters.server, "failed"), /読み込み済みの履歴に該当する処理状態の結果がありません/u);
+  assert.match(historyHtml(pageOf([run("run-1")], 0), filters.server, "failed"), /処理状態は読み込み済み 1 件の中から絞り込み、0 件が該当します/u);
+});
+
 test("今週の件数は、表示できない結果があれば言い切らない", () => {
   const now = Date.parse("2026-12-29T03:00:00.000Z");
   assert.deepEqual(homeWeek(pageOf([run("run-1")], 0), now).total, { kind: "exact", count: 1 });
@@ -101,6 +110,8 @@ test("知らない値の行でも、ほかの園・ほかの人の行や ID の�
   const unknownShare = share("share-2", { visibility: FROM_A_NEWER_RELEASE });
   const shared = (row) => parseSharedArtifactPage({ items: [share("share-1"), row], next_cursor: null }, GARDEN);
   assert.deepEqual(shared(unknownShare)?.skippedIds, ["share-2"]);
+  const longId = `s${"0".repeat(199)}`;
+  assert.deepEqual(shared({ ...unknownShare, id: longId })?.skippedIds, [longId], "知っている値の共有と同じ長さの ID を受ける");
   for (const broken of [{ organization_id: "garden-b" }, { id: undefined }, { id: "" }]) {
     assert.equal(shared({ ...unknownShare, ...broken }), null, JSON.stringify(broken));
   }
@@ -119,11 +130,15 @@ test("利用状況の記録の状態が知らない値なら、使われてい�
   assert.match(html(usage), /今月まだ AI App が使われていません/u);
   const unknown = html({ ...usage, data_state: FROM_A_NEWER_RELEASE });
   assert.match(unknown, /この画面では、今月の記録を表示できません<.*ページを読み込み直すと、表示できることがあります。/u);
-  assert.doesNotMatch(unknown, /使われていません|AI App を選ぶ/u);
+  assert.doesNotMatch(unknown, /使われていません|AI App を選ぶ|記録なし/u);
+  assert.match(unknown, /今月の利用額（見積もり・処理中を含む）<\/dt><dd>表示できません</u);
   const balances = [{ user_id: USER, feature_id: "mail", unit: "credit", limit_amount: 100, held_amount: 2, consumed_amount: 10, remaining_amount: 88 }];
   const withBalances = html({ ...usage, data_state: FROM_A_NEWER_RELEASE, balances });
   assert.match(withBalances, /使用済み/u);
-  assert.doesNotMatch(withBalances, /今月の記録を表示できません/u);
+  assert.match(withBalances, /この画面では、今月の記録の一部を表示できないことがあります。/u);
+  assert.doesNotMatch(withBalances, /今月の記録を表示できません|記録なし/u);
+  const costOnly = html({ ...usage, data_state: FROM_A_NEWER_RELEASE, estimated_cost_jpy_micros: 1_000_000, unsettled_reservation_jpy_micros: 0, balances: [{ ...balances[0], unit: "provider_cost_jpy_micros", limit_amount: 50_000_000, held_amount: 0, consumed_amount: 1_000_000, remaining_amount: 49_000_000 }] });
+  assert.match(costOnly, /この画面で表示できるクレジットの記録はありません。/u);
 });
 
 async function mountHook(useHook, props) {

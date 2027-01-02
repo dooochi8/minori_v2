@@ -6,7 +6,7 @@ import {
   type AiKeyProvider,
   type AiKeyRecheckRequest,
   type AiKeyRegistrationRequest,
-  type ShownAiKey,
+  type ReadableAiKey,
   type ShownAiKeySettings,
 } from "@minori/contracts";
 
@@ -23,7 +23,7 @@ export type AiKeySettingsResult =
   | Readonly<{ kind: "unavailable" }>;
 
 export type AiKeyChangeResult =
-  | Readonly<{ kind: "changed"; key: ShownAiKey }>
+  | Readonly<{ kind: "changed"; key: ReadableAiKey }>
   | Readonly<{ kind: "session_changed" }>
   | Readonly<{ kind: "failed"; reason: AiKeyFailureReason }>;
 
