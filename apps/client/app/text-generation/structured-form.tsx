@@ -166,7 +166,7 @@ export function StructuredComposeForm<F extends StructuredTextFeatureId, Field e
     return (
       <>
         <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-        <RefusedRunGuide handling={view.closing} onStartOver={startOver} />
+        <RefusedRunGuide handling={view.closing} organizationId={gardenState.selectedGardenId} onStartOver={startOver} />
       </>
     );
   }

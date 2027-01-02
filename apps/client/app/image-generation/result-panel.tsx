@@ -8,14 +8,15 @@ import { imageRefusalMessage, imageResultCopy, unreadableRunMessage } from "./co
 import type { useImageGeneration } from "./hooks";
 import type { ImageFeatureId } from "./model";
 
-export function ImageGenerationResultPanel({ featureId, generation }: {
+export function ImageGenerationResultPanel({ featureId, organizationId, generation }: {
   readonly featureId: ImageFeatureId;
+  readonly organizationId: string;
   readonly generation: Pick<ReturnType<typeof useImageGeneration>, "state" | "availability" | "busy" | "generating" | "submittedHere" | "runSucceededHere" | "sourceRunId" | "refresh">;
 }) {
   const copy = imageResultCopy[featureId];
   const { state } = generation;
   const recovery = imageStateRecovery(state, generation.sourceRunId);
-  const guide = recovery === null ? null : <ImageRecoveryGuide recovery={recovery} onRecheckRun={generation.refresh} />;
+  const guide = recovery === null ? null : <ImageRecoveryGuide recovery={recovery} organizationId={organizationId} onRecheckRun={generation.refresh} />;
   return (
     <div className="compose-layout__result image-generation-panel" data-busy={generation.busy || undefined} aria-live="polite" aria-busy={generation.busy}>
       {generation.generating ? <>

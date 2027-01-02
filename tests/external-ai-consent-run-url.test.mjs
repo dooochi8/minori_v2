@@ -4,7 +4,8 @@ import test from "node:test";
 import { EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "../packages/contracts/dist/index.js";
 import { GARDEN, USER, json, organizations, textAppServer } from "./helpers/text-app-server.mjs";
 
-const { APPS, act, brokenStorage, button, byId, findAll, messages, open, passInputCheck, press, submitForm, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, act, brokenStorage, button, byId, messages, open, passInputCheck, press, submitForm, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { FAILED_RUN, note, sendButton } = await import("./helpers/image-compose-screen.mjs");
 const { externalAiConsentRecord, renderSignedInRoute } = await import("./helpers/garden-route.mjs");
 const { withExternalAiConsent } = await import("./helpers/external-ai-consent.mjs");
 const { useImageGeneration } = await import("../apps/client/dist/types/app/image-generation/hooks.js");
@@ -25,7 +26,6 @@ const SCREENS = [
   { Screen: Nurie, featureId: "nurie", generated: {}, inputs: { "nurie-theme": "ぞう", "nurie-target-age": "3〜4歳" }, sent: { theme: "ぞう", target_age: "3〜4歳" }, name: "ぬりえ" },
   { Screen: Illust, featureId: "illust", generated: {}, inputs: { "illust-content": "園庭の大きな木", "illust-style": "やわらかい水彩" }, sent: { content: "園庭の大きな木", style: "やわらかい水彩" }, name: "イラスト" },
 ];
-const FAILED_RUN = { status: "failed", outcome: { kind: "failed", code: "PROVIDER_FAILED" }, artifact_ids: [], result: null, updated_at: "2026-12-30T00:00:00.000Z", input: null };
 const OPENED_RUNS = [
   { opened: "終わった実行", generate: ({ name }) => `別の${name}を生成`, sent: { parent_run_id: "run-9" } },
   { opened: "見つからない実行", generate: ({ name }) => `${name}を生成`, sent: {}, run: () => json({ error: { code: "RUN_NOT_FOUND" } }, 404) },
@@ -55,8 +55,6 @@ async function openRun(app, { run, ...answers }) {
   return { ...view, consent };
 }
 
-const sendButton = ({ container }, { featureId }) => findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("aria-describedby") === `${featureId}-generation-note`)[0];
-const note = ({ container }, { featureId }) => byId(container, `${featureId}-generation-note`).textContent;
 const written = ({ container }, { inputs }) => Object.fromEntries(Object.keys(inputs).map((id) => [id, byId(container, id)?.value]));
 const runPosts = ({ server }) => server.requests.filter(({ path }) => path.endsWith("/ai-runs")).map(({ body }) => body);
 const assertShows = async (view, app, label) => assert.ok(await waitUntil(() => sendButton(view, app)?.textContent === label), `「${label}」が出るはず: ${sendButton(view, app)?.textContent}`);

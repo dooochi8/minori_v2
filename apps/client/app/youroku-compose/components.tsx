@@ -173,7 +173,7 @@ export function YourokuComposeForm({
       <GardenSelector state={gardenState} onSelect={inputKept ? navigation.chooseGarden : onSelectGarden} onRetry={onRefreshGardens} />
       {refusedRun === null
         ? <p className="form-message form-message--error" role="alert">この実行結果を表示できません。園とログイン状態を確認して開き直してください。</p>
-        : <RefusedRunGuide handling={refusedRun} onStartOver={startOver} />}
+        : <RefusedRunGuide handling={refusedRun} organizationId={gardenState.selectedGardenId} onStartOver={startOver} />}
       {leaveDialog}
     </>;
   }

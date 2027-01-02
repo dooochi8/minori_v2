@@ -126,7 +126,7 @@ export function Erased({ generation }: { generation: Generation }) {
 export function Closed({ generation }: { generation: Generation }) {
   const startOver = useStartOver({ ready: true, firstFieldId: "first", startOver: generation.startOver });
   const wrapped = useStartOver({ ready: true, firstFieldId: "first", startOver: () => { generation.startOver(); } });
-  return <><RefusedRunGuide handling="erase_and_close" onStartOver={startOver} /><RefusedRunGuide handling="erase_and_close" onStartOver={wrapped} /></>;
+  return <><RefusedRunGuide handling="erase_and_close" organizationId="garden-1" onStartOver={startOver} /><RefusedRunGuide handling="erase_and_close" organizationId="garden-1" onStartOver={wrapped} /></>;
 }
 export function OwnButton({ generation }: { generation: Generation }) {
   const startOver = useStartOver({ ready: true, firstFieldId: "first", startOver: generation.startOver });

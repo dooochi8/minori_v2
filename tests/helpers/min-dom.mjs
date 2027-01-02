@@ -174,6 +174,7 @@ class Element extends NodeBase {
     this.attributes = new Map();
     this.writtenHtml = [];
     this.style = { setProperty() {}, removeProperty() {} };
+    this.dataset = {};
   }
 
   setAttribute(name, value) {
@@ -194,6 +195,14 @@ class Element extends NodeBase {
 
   get children() {
     return this.childNodes.filter((node) => node.nodeType === 1);
+  }
+
+  get parentElement() {
+    return this.parentNode?.nodeType === 1 ? this.parentNode : null;
+  }
+
+  get childElementCount() {
+    return this.children.length;
   }
 
   get firstElementChild() {
@@ -319,7 +328,6 @@ class DocumentNode extends NodeBase {
     super(9, "#document");
     this.ownerDocument = this;
     this.documentElement = new Element("html", this);
-    this.documentElement.dataset = {};
     this.head = new Element("head", this);
     this.body = new Element("body", this);
     this.activeElement = this.body;

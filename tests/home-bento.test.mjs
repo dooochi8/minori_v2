@@ -95,7 +95,7 @@ test("AIの案内は、園の確認・生成待ち・規約の同意待ちを注
 });
 
 test("最近のAI結果の区画は、読み込み中・失敗・空・一覧をそれぞれ読み上げられる形で出す", () => {
-  const panel = (view, onRetry = () => {}) => render(createElement(recent.HomeRecentRunsPanel, { view, onRetry }));
+  const panel = (view, onRetry = () => {}) => render(createElement(recent.HomeRecentRunsPanel, { organizationId: "garden-1", view, onRetry }));
   const views = [
     { kind: "loading" },
     { kind: "error", title: "AI結果に接続できません", retry: true },
@@ -106,7 +106,7 @@ test("最近のAI結果の区画は、読み込み中・失敗・空・一覧を
     const html = panel(view);
     assert.match(html, /<section[^>]*aria-labelledby="home-recent-title"[^>]*>/u, view.kind);
     assert.match(html, /<h2 id="home-recent-title">最近のAI結果<\/h2>/u, view.kind);
-    assert.match(html, /<a[^>]*aria-label="AI結果をすべて見る"[^>]*href="\/runs"[^>]*>すべて見る<\/a>/u, view.kind);
+    assert.match(html, /<a[^>]*aria-label="AI結果をすべて見る"[^>]*href="\/runs\?organizationId=garden-1"[^>]*>すべて見る<\/a>/u, view.kind);
     assert.match(html, /<p class="sr-only" role="status">/u, "読み上げ用の status は常に置いておく");
   }
   const loading = panel({ kind: "loading" });

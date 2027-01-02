@@ -1,5 +1,9 @@
 import type { TextFeatureId } from "@minori/contracts";
 
+export function aiRunHistoryPath(organizationId: string): string {
+  return `/runs?organizationId=${encodeURIComponent(organizationId)}`;
+}
+
 export function aiRunDetailPath(runId: string, organizationId: string): string {
   return `/runs/${encodeURIComponent(runId)}?organizationId=${encodeURIComponent(organizationId)}`;
 }
