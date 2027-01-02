@@ -728,7 +728,7 @@
 | 2027-01-02 | HIRANO-982 | surrogate-split | 名前の1文字目を `slice(0, 1)` で取り、「𠮷」の丸が化けた（Opus のレビュー）。前からあった上部の帯の丸も同じだった。`userInitial` にまとめて両方で使う | 記録 |
 | 2027-01-02 | HIRANO-982 | override-loses-to-load-order | 共通の CSS の幅の狭い規則が、後から読む部品の CSS の同じ詳細度の規則に負け、余白が変わらなかった（Opus のレビュー、計測）。部品の中の余白は部品の CSS に置く | 記録 |
 | 2027-01-02 | HIRANO-982 | untested-branch | シナリオの待ち先を `role=status` からクラス名へ替え、役割を外しても落ちなくなった（Opus のレビュー、役割を外して確認）。役割も待ち先に入れ、描画の試験でも箱の役割を固定した | ルール化 HIRANO-717 |
-| 2027-01-02 | HIRANO-968 | real-time-window | drive の runs-list-motion が、増えた行が出るのを待ってから 200ms の動きを `getAnimations()` で読み、CI で1回、動きが先に終わって空になった。同じ読み方を4本のシナリオで見つけ、読む前に待ちを入れると3本が落ちた（runs-list-motion と management-hidamari は 300ms、再生を20分の1にしていた motion-entrance は5秒）。usage-recorded と、ピン留めの後に動かないことの確認は、終わった動きを見逃して通る形だった。再生を止めた中でだけ読める `held.animationsOf` と `held.pauseMidway` に寄せ、シナリオからの `getAnimations` の直接の読み取りを検査 `unheld-animation-read` で止める（毎フレーム・変化のたびに読む3行と、記録の関数を置く screen-transition の1行だけを除く）。launch-intro は `getAnimations()` を使わずに、約0.6秒と約1秒で閉じる演出を出た後に読んでいて、検査では見つからない。最初のフレームの記録を読む形に直した | ルール化 HIRANO-968 |
+| 2027-01-02 | HIRANO-968 | real-time-window | drive の runs-list-motion が、増えた行が出るのを待ってから 200ms の動きを `getAnimations()` で読み、CI で1回、動きが先に終わって空になった。同じ読み方を4本のシナリオで見つけ、読む前に待ちを入れると3本が落ちた（runs-list-motion と management-hidamari は 300ms、再生を20分の1にしていた motion-entrance は5秒）。usage-recorded と、ピン留めの後に動かないことの確認は、終わった動きを見逃して通る形だった。再生を止めた中でだけ読める `held.animationsOf` と `held.pauseMidway` に寄せ、シナリオからの `getAnimations` の直接の読み取りを検査 `unheld-animation-read` で止める（毎フレーム・変化のたびに読む3行と、記録の関数を置く screen-transition の1行だけを除く）。launch-intro は `getAnimations()` を使わずに、約0.6秒と約1秒で閉じる演出を出た後に読んでいて、検査では見つからない。最初のフレームの記録を読む形に直した。検査は、作業中に main へ入った home-overview（#596）の同じ読み方も見つけた | ルール化 HIRANO-968 |
 
 ## 集計できていない範囲
 
