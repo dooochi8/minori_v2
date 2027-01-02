@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 import { allowExternalAi, withdrawExternalAi } from "./support/external-ai-consent.mjs";
-import { AI_RUN_ACCEPTANCE } from "./support/held-acceptance.mjs";
+import { AI_RUN_ACCEPTANCE, holdRequests } from "./support/held-acceptance.mjs";
 import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
@@ -72,10 +72,17 @@ export default async function aiExternalConsent({ page, run, step, login, signed
     expect(outgoing.length === sentBefore, `${screen}：許可の前に AI を実行していないはず`);
     await step(`${screen} › 許可がまだの人が実行の URL を開いて入力 → 生成ボタンは押せず、同じ画面の「許可してAIを使う」を案内`, { screen });
 
-    await allowExternalAi(page);
+    const recording = await holdRequests(page, { method: "POST", path: /\/api\/v1\/consents$/u });
+    try {
+      await Promise.all([allowExternalAi(page), recording.asked.then(() => held.scrollIntoViewIfNeeded()).then(recording.release)]);
+    } finally {
+      await recording.dispose();
+    }
     const generate = page.getByRole("button", { name: `${name}を生成`, exact: true });
     await generate.waitFor();
-    expect(await page.evaluate(() => document.activeElement?.textContent) === "外部のAI事業者へ送る許可を記録しました。", `${screen}：消えたボタンの代わりに、記録したことの知らせへフォーカスが移るはず`);
+    await page.waitForFunction(() => document.activeElement?.textContent === "外部のAI事業者へ送る許可を記録しました。");
+    const seen = await generate.boundingBox();
+    expect(seen !== null && seen.y >= 0 && seen.y + seen.height <= page.viewportSize().height, `${screen}：返事を待つ間に生成ボタンまで下りた人の画面を、上へ戻さないはず`);
     expect(await generate.isEnabled(), `${screen}：許可したら、確認をやり直さずに生成できるはず`);
     expect(await page.locator(field).inputValue() === written, `${screen}：許可しても、書いた入力が残るはず`);
     await step(`${screen} › ボタン「許可してAIを使う」→ 書いた入力のまま「${name}を生成」を押せる`, { screen });

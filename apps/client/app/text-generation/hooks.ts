@@ -232,7 +232,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
 
   function clearSettledRejection(causes: readonly TextAcceptanceRejection[]) {
     const { selection: selected, value } = latest.current;
-    if (!("submission" in value) || value.submission?.kind !== "suspended_rejected" || !causes.includes(value.submission.cause)) return;
+    if (!("submission" in value) || value.submission?.kind !== "suspended_rejected" || value.submission.retry !== "explicit" || !causes.includes(value.submission.cause)) return;
     const { submission: _resolved, ...rest } = value;
     apply(selected, rest);
   }

@@ -97,7 +97,7 @@ export function ExternalAiConsentGate({
 
   async function allow() {
     if (state.kind !== "needed" || state.submitting) return;
-    setState({ kind: "needed", submitting: true, failure: null });
+    setState({ ...state, submitting: true });
     try {
       const result = await recordExternalAiConsent();
       if (result === "signed_out") {
@@ -116,7 +116,7 @@ export function ExternalAiConsentGate({
   const justRecorded = state.kind === "granted" && state.justRecorded;
   const showsForm = state.kind === "granted" || savedResultOpen;
   const recordedRef = useRef<HTMLParagraphElement>(null);
-  useFocusOnChange(justRecorded, () => focusIsOutside(recordedRef.current) ? null : recordedRef.current);
+  useFocusOnChange(justRecorded, () => focusIsOutside(recordedRef.current) ? null : recordedRef.current, { preventScroll: true });
 
   return (
     <ExternalAiConsentStandingContext value={gateStanding(state)}>
@@ -136,8 +136,8 @@ export function ExternalAiConsentGate({
           <a className="touch-target" href={CONSENT_DOCUMENTS.privacy.path} target="_blank" rel="noreferrer">
             {CONSENT_DOCUMENTS.privacy.title}（新しいタブで開きます）
           </a>
-          {state.failure === null ? null : <p className="form-message form-message--error" role="alert">{RECORD_ERRORS[state.failure]}</p>}
-          <button type="button" disabled={state.submitting} onClick={() => void allow()}>
+          {state.submitting || state.failure === null ? null : <p className="form-message form-message--error" role="alert">{RECORD_ERRORS[state.failure]}</p>}
+          <button type="button" aria-disabled={state.submitting} onClick={() => void allow()}>
             {state.submitting ? "記録しています…" : "許可してAIを使う"}
           </button>
         </section>

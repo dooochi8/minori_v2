@@ -4,7 +4,7 @@ import test from "node:test";
 import { EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "../packages/contracts/dist/index.js";
 import { GARDEN, USER, json, organizations, textAppServer } from "./helpers/text-app-server.mjs";
 
-const { APPS, act, button, byId, findAll, messages, open, passInputCheck, press, submitForm, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { APPS, act, brokenStorage, button, byId, findAll, messages, open, passInputCheck, press, submitForm, waitUntil } = await import("./helpers/text-compose-screen.mjs");
 const { externalAiConsentRecord, renderSignedInRoute } = await import("./helpers/garden-route.mjs");
 const { withExternalAiConsent } = await import("./helpers/external-ai-consent.mjs");
 const { useImageGeneration } = await import("../apps/client/dist/types/app/image-generation/hooks.js");
@@ -15,7 +15,7 @@ const ALLOW = "許可してAIを使う";
 const CONFIRM_AGAIN = "もう一度確認する";
 const NEEDED_NOTE = `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}上の「${ALLOW}」を押すと、入力した内容を残したまま生成できます。`;
 const UNCONFIRMED_NOTE = `外部のAI事業者へ送る許可を確認できません。上の「${CONFIRM_AGAIN}」から確かめてください。入力した内容は残ります。`;
-const RELOAD_NOTE = `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}上の案内のとおり、画面を再読み込みしてください。入力した内容は消えるため、必要なら先に控えてください。`;
+const RELOAD_NOTE = `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}上の案内のとおり、画面を再読み込みしてください。入力した内容は消えるため、必要なら先に写しておいてください。`;
 const RECORDED_STATUS = "外部のAI事業者へ送る許可を記録しました。";
 const RELOAD_REFUSALS = [
   { refused: "説明が新しくなっていた", answer: () => json({ code: "CONSENT_VERSION_OUTDATED", message: "文書の版が新しくなりました。" }, 409), message: "説明が新しくなりました。画面を再読み込みしてから、もう一度許可してください。" },
@@ -121,6 +121,12 @@ for (const app of SCREENS) {
         await press(button(view.container, ALLOW));
         assert.ok(await waitUntil(() => messages(view.container, "alert").includes(message)), view.container.textContent.slice(0, 600));
         await assertHeld(view, app, { ...needed, guide: RELOAD_NOTE });
+
+        view.consent.record = () => new Promise(() => undefined);
+        await press(button(view.container, ALLOW));
+        assert.ok(await waitUntil(() => button(view.container, "記録しています…") !== undefined));
+        assert.equal(document.activeElement.textContent, "記録しています…", "送っている間も、押したボタンからフォーカスを外さない");
+        assert.equal(note(view, app), RELOAD_NOTE, "返事を待つ間も、入力が残るとは言わない");
       } finally {
         view.unmount();
       }
@@ -170,6 +176,23 @@ for (const app of SCREENS) {
   });
 }
 
+test("許可の返事を待つ間に入力欄へ移った人からは、フォーカスを奪わない", async () => {
+  const [app] = SCREENS;
+  const answering = Promise.withResolvers();
+  const view = await openRun(app, { record: () => answering.promise });
+  try {
+    assert.ok(await waitUntil(() => button(view.container, ALLOW) !== undefined));
+    await press(button(view.container, ALLOW));
+    const [field] = Object.keys(app.inputs);
+    await act(async () => { byId(view.container, field).focus(); });
+    await act(async () => { answering.resolve(RECORDED()); });
+    assert.ok(await waitUntil(() => messages(view.container, "status").includes(RECORDED_STATUS)));
+    assert.equal(document.activeElement.id, field);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("文章の作成画面：実行の URL で書いた入力は、許可しても消えない", async () => {
   const app = APPS["製作レシピ"];
   const view = await openRun(app, {});
@@ -194,6 +217,13 @@ test("文章の作成画面：許可がまだのまま断られたあと、同�
     view.server.acceptRun = () => json({ code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE }, 403);
     await submitForm(view.container);
     assert.ok(await waitUntil(asksToReopen), view.container.textContent.slice(0, 900));
+
+    const [{ answer, message }] = RELOAD_REFUSALS;
+    view.consent.record = answer;
+    await press(button(view.container, ALLOW));
+    assert.ok(await waitUntil(() => messages(view.container, "alert").includes(message)));
+    assert.equal(asksToReopen(), true, "許可できていない間は、断られた理由を消さない");
+    view.consent.record = RECORDED;
 
     await press(button(view.container, ALLOW));
     assert.ok(await waitUntil(() => button(view.container, ALLOW) === undefined));
@@ -223,5 +253,25 @@ test("画像の生成は、画面のボタンを通らずに頼まれても、�
     } finally {
       view.unmount();
     }
+  }
+});
+
+test("文章の作成画面：送信情報を消せずに再送を止めている間は、許可しても、その理由を消さない", async () => {
+  const app = APPS["製作レシピ"];
+  const view = await openRun(app, {});
+  const restore = brokenStorage("removeItem");
+  const saysWhyHeld = () => view.container.textContent.includes("送信情報を消去できないため、再送を止めています。");
+  try {
+    assert.ok(await waitUntil(() => button(view.container, ALLOW) !== undefined));
+    await passInputCheck(view, app);
+    view.server.acceptRun = () => json({ code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE }, 403);
+    await submitForm(view.container);
+    assert.ok(await waitUntil(saysWhyHeld), view.container.textContent.slice(0, 900));
+    await press(button(view.container, ALLOW));
+    assert.ok(await waitUntil(() => messages(view.container, "status").includes(RECORDED_STATUS)));
+    assert.equal(saysWhyHeld(), true);
+  } finally {
+    restore();
+    view.unmount();
   }
 });
