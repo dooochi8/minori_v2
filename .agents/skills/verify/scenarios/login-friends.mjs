@@ -8,10 +8,13 @@ export const screens = ["login", "home"];
 const SCENE = ".login-friends";
 const FRIEND_COUNT = 5;
 const MIN_TEXT_CONTRAST = 4.5;
+const MAX_EMAIL_TOP = 640;
 const SIGN_IN = { method: "POST", path: /\/api\/auth\/sign-in\/email$/u };
 const SESSION = { method: "GET", path: /\/api\/auth\/get-session$/u };
 const LAYOUTS = Object.freeze([
   { width: 1280, height: 800, towardForm: "right" },
+  { width: 667, height: 375, towardForm: "down" },
+  { width: 481, height: 800, towardForm: "down" },
   { width: 390, height: 844, towardForm: "down" },
   { width: 320, height: 640, towardForm: "down" },
 ]);
@@ -19,9 +22,10 @@ const LAYOUTS = Object.freeze([
 function readScene(page) {
   return page.locator(SCENE).evaluate((scene) => {
     const shown = (element) => element.checkVisibility({ opacityProperty: true });
+    const origin = scene.getBoundingClientRect();
     const faces = [...scene.querySelectorAll(".login-friend__face")].map((face) => {
       const box = face.getBoundingClientRect();
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      return { x: box.x + box.width / 2 - origin.x, y: box.y + box.height / 2 - origin.y };
     });
     const motion = (selector) => [...new Set([...scene.querySelectorAll(selector)].map((element) => getComputedStyle(element).animationName))].join(",");
     return {
@@ -46,6 +50,7 @@ function placement(page) {
     const boxes = (targets) => [...document.querySelectorAll(targets)].map((element) => element.getBoundingClientRect());
     const pieces = [bubble, ...boxes(".login-friend")];
     return {
+      emailTop: Math.round(box("#email").top + window.scrollY),
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       outside: pieces.filter((piece) => piece.left < panel.left || piece.right > panel.right || piece.top < panel.top || piece.bottom > panel.bottom).length,
       onLogo: [bubble, ...boxes(`${selector}__bit`)].filter((piece) => overlaps(piece, box(".registration-intro .brand"))).length,
@@ -87,6 +92,7 @@ export default async function loginFriends({ page, step, seed, signedInHome, exp
       const place = await placement(page);
       expect(resting.mood === "resting" && resting.friends === FRIEND_COUNT && resting.arrival === "login-friend-arrive" && resting.drifting, `開いたら5体が弾んで登場し、待機の動きになるはず: ${JSON.stringify(resting)}`);
       expect(place.overflow <= 0 && place.outside === 0 && place.onLogo === 0 && place.onHeading === 0, `幅${width}px でキャラと吹き出しは面の中に収まり、ロゴと見出しに重ならないはず: ${JSON.stringify(place)}`);
+      expect(place.emailTop <= MAX_EMAIL_TOP, `幅${width}px でキャラがフォームを押し下げすぎている: メール欄の上端 ${place.emailTop}px > ${MAX_EMAIL_TOP}px`);
       await email.focus();
       const watching = await sceneAfter(page, "watching");
       expect(movedToward(towardForm, resting, watching) && watching.openEyes === FRIEND_COUNT && !watching.drifting, `メール欄に入ると、全員の顔がフォームの方（${towardForm}）へ寄り、漂う飾りは止まるはず: ${JSON.stringify({ resting, watching })}`);
@@ -122,7 +128,10 @@ export default async function loginFriends({ page, step, seed, signedInHome, exp
       if (event.animationName === "login-friend-arrive") window.__friendArrivals += 1;
     });
   }, SCENE);
-  const unavailable = (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "unavailable" }) });
+  const unavailable = async (route) => {
+    await sceneAfter(page, "delighted");
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "unavailable" }) });
+  };
   await page.route("**/api/auth/get-session", unavailable);
   await password.fill(user.password);
   await submit.click();
