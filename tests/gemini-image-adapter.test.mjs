@@ -28,6 +28,8 @@ const unknown = { kind: "acceptance_unknown", errorCode: "provider_execution_sta
 const timeout = { kind: "acceptance_unknown", errorCode: "provider_timeout" };
 const empty = { kind: "repairable_failure", reason: "empty_output" };
 const refused = { kind: "refused", refusalCode: "provider_refusal" };
+const busy = { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" };
+const rejected = (errorCode, keyFailure) => ({ kind: "permanent_failure", errorCode, uncharged: "provider_rejected_request", ...(keyFailure === undefined ? {} : { keyFailure }) });
 
 function adapter(response, config = {}) {
   const calls = [];
@@ -38,6 +40,11 @@ function adapter(response, config = {}) {
       return typeof response === "function" ? response(...args) : Response.json(response);
     } }),
   };
+}
+
+function assertNoSecret(value, name) {
+  assert.equal(JSON.stringify(value).includes(API_KEY), false, name);
+  assert.equal(JSON.stringify(value).includes(request.input), false, name);
 }
 
 test("明示注入した通信だけを1回呼び、1KのPNG1枚を既存契約へ変換する", async () => {
@@ -59,7 +66,8 @@ test("明示注入した通信だけを1回呼び、1KのPNG1枚を既存契約�
   assert.equal(init.body.includes(API_KEY), false);
   assert.equal(url.includes(API_KEY), false);
   assert.equal(init.body.includes(request.runId), false);
-  assert.deepEqual([...setup.provider.capabilities], ["image"]);
+  assert.deepEqual([setup.provider.id, setup.provider.modelId, [...setup.provider.capabilities]], ["gemini", options.modelId, ["image"]]);
+  assert.equal(adapter({}, { providerId: "gemini-preview" }).provider.id, "gemini-preview");
 });
 
 test("既定factoryは未設定のまま、Manifestは両機能とも非公開を保つ", async () => {
@@ -117,6 +125,7 @@ test("正常終了の画像なしだけをemptyへ変換し、thought画像を�
   for (const payload of [
     geminiImageResponse([]), geminiImageResponse([{ text: "画像なし" }]),
     { candidates: [{ finishReason: "NO_IMAGE" }] },
+    { candidates: [{ content: { role: "model" }, finishReason: "NO_IMAGE" }] },
     geminiImageResponse([{ ...image, thought: true }]),
   ]) assert.deepEqual(await adapter(payload).provider.execute(request), empty);
   assert.equal((await adapter(geminiImageResponse([{ ...image, thought: true }, image])).provider.execute(request)).kind, "succeeded");
@@ -138,7 +147,8 @@ test("不正な応答、複数画像、未完了、非PNG、サイズ違反を�
     { ...geminiImageResponse([image]), error: { message: "synthetic-secret" } },
     { promptFeedback: { blockReason: "FUTURE_REASON" } },
     { candidates: [{ content: { parts: [image] } }] },
-    { candidates: [{ finishReason: "STOP" }] }, { candidates: [{ content: { role: "model" }, finishReason: "STOP" }] },
+    { candidates: [{ finishReason: "STOP" }] },
+    { candidates: [{ content: { role: "model" }, finishReason: "STOP" }] },
     { candidates: [{ content: { parts: "image" }, finishReason: "STOP" }] },
     { candidates: [geminiImageResponse([image]).candidates[0], geminiImageResponse([image]).candidates[0]] },
     ...["MAX_TOKENS", "OTHER", "IMAGE_OTHER", "CONTINUATION", "FUTURE_REASON"].map((reason) => geminiImageResponse([image], reason)),
@@ -150,7 +160,7 @@ test("不正な応答、複数画像、未完了、非PNG、サイズ違反を�
     geminiImageResponse([{ inlineData: { mimeType: "image/png", data: syntheticPng(1, 1) } }]),
     geminiImageResponse([{ inlineData: { mimeType: "image/png", data: "A".repeat(NURIE_PNG_BASE64_MAX_LENGTH + 4) } }]),
     geminiImageResponse([{ fileData: { fileUri: "https://example.invalid/image.png" } }]),
-    geminiImageResponse([image, { functionCall: { name: "x" } }]), geminiImageResponse([image, { executableCode: { code: "1" } }]),
+    ...["functionCall", "functionResponse", "executableCode", "codeExecutionResult"].map((key) => geminiImageResponse([{ ...image, [key]: {} }])),
     geminiImageResponse([image, { text: 1 }]),
     geminiImageResponse([{ ...image, text: "conflicting part" }]),
     geminiImageResponse([{ ...image, fileData: { fileUri: "https://example.invalid/image.png" } }]),
@@ -211,13 +221,9 @@ test("受領したrequest IDは形式を検査し、並行した別実行へ混�
 
 test("HTTP失敗を分類し、5xxや受理不明を既知不受理へ推定しない", async () => {
   for (const [status, expected] of [
-    [400, { kind: "permanent_failure", errorCode: "invalid_request", uncharged: "provider_rejected_request" }],
-    [402, { kind: "permanent_failure", errorCode: "quota_exhausted", uncharged: "provider_rejected_request", keyFailure: "billing_blocked" }],
-    [401, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
-    [403, { kind: "permanent_failure", errorCode: "forbidden", uncharged: "provider_rejected_request" }],
-    [404, { kind: "permanent_failure", errorCode: "unsupported_model", uncharged: "provider_rejected_request" }],
-    [429, { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" }],
-    [408, timeout], [504, timeout], [500, unknown], [502, unknown], [503, unknown], [302, unknown], [202, unknown],
+    [400, rejected("invalid_request")], [402, rejected("quota_exhausted", "billing_blocked")],
+    [401, rejected("forbidden")], [403, rejected("forbidden")], [404, rejected("unsupported_model")], [429, busy],
+    [408, timeout], [504, timeout], [500, unknown], [503, unknown], [302, unknown], [202, unknown],
   ]) {
     const setup = adapter(() => new Response("synthetic-secret and private input", { status }));
     assert.deepEqual(await setup.provider.execute(request), expected);
@@ -227,7 +233,6 @@ test("HTTP失敗を分類し、5xxや受理不明を既知不受理へ推定し�
 
 const googleError = (code, status, details) => () => Response.json({ error: { code, status, message: `${API_KEY} ${request.input}`, ...(details === undefined ? {} : { details }) } }, { status: code });
 const reason = (value) => [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: value }];
-const rejected = (errorCode, keyFailure) => ({ kind: "permanent_failure", errorCode, uncharged: "provider_rejected_request", ...(keyFailure === undefined ? {} : { keyFailure }) });
 
 test("断られた理由を決まった項目だけから読み、キー・権限・支払い・モデル・入力の誤りを分ける", async () => {
   for (const [name, response, expected] of [
@@ -239,7 +244,7 @@ test("断られた理由を決まった項目だけから読み、キー・権�
     ["請求が無効", googleError(403, "PERMISSION_DENIED", reason("BILLING_DISABLED")), rejected("quota_exhausted", "billing_blocked")],
     ["前提の不足", googleError(400, "FAILED_PRECONDITION"), rejected("quota_exhausted", "billing_blocked")],
     ["モデルなし", googleError(404, "NOT_FOUND"), rejected("unsupported_model", "model_unavailable")],
-    ["混雑", googleError(429, "RESOURCE_EXHAUSTED"), { kind: "repairable_failure", reason: "temporary_failure", uncharged: "provider_rejected_request" }],
+    ["混雑", googleError(429, "RESOURCE_EXHAUSTED"), busy],
     ["入力の誤り", googleError(400, "INVALID_ARGUMENT", reason("SOMETHING_ELSE")), rejected("invalid_request")],
     ["理由が文字でない", googleError(400, "INVALID_ARGUMENT", [null, "API_KEY_INVALID", { reason: 1 }]), rejected("invalid_request")],
     ["details が配列でない", googleError(400, "INVALID_ARGUMENT", { reason: "API_KEY_INVALID" }), rejected("invalid_request")],
@@ -249,8 +254,7 @@ test("断られた理由を決まった項目だけから読み、キー・権�
   ]) {
     const result = await adapter(response).provider.execute(request);
     assert.deepEqual(result, expected, name);
-    assert.equal(JSON.stringify(result).includes(API_KEY), false, name);
-    assert.equal(JSON.stringify(result).includes(request.input), false, name);
+    assertNoSecret(result, name);
   }
 });
 
@@ -307,8 +311,7 @@ test("fetchと本文の例外は受理不明を保ち、秘密や入力を返さ
     const result = await setup.provider.execute(request);
     assert.deepEqual(result, unknown);
     assert.equal(setup.calls.length, 1);
-    assert.equal(JSON.stringify(result).includes(API_KEY), false);
-    assert.equal(JSON.stringify(result).includes(request.input), false);
+    assertNoSecret(result);
   }
 });
 

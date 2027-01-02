@@ -23,7 +23,7 @@
 
 ```ts
 const provider = createGeminiImageAdapter({
-  apiKey: approvedServerSecret,
+  apiKey: organizationApiKey,
   modelId: approvedImageModel,
   fetch: approvedTransport,
   timeoutMs: approvedDeadlineMs,
@@ -31,7 +31,7 @@ const provider = createGeminiImageAdapter({
 const result = await provider.execute(request, cancellationSignal);
 ```
 
-必須設定はキー、modelId、通信、期限。環境変数やglobal fetchを自動取得しない。modelIdの許可集合は`gemini-3.1-flash-image`と`gemini-3-pro-image`であり、どちらも本番の既定には選択しない。期限は1〜300000ms。生成時の無効設定は値を含まない固定エラーで拒否する。
+必須設定はキー、modelId、通信、期限。キーは園が登録したものを開いた値（型`ProviderApiKey`、ADR-054）だけを受け取る。環境変数やglobal fetchを自動取得しない。modelIdの許可集合は`gemini-3.1-flash-image`と`gemini-3-pro-image`であり、どちらも本番の既定には選択しない。期限は1〜300000ms。生成時の無効設定は値を含まない固定エラーで拒否する。
 
 `executeNurie`と`executeIllust`へProviderAdapterとして注入できる。両実行関数はRun単位のAbortSignalを第2引数へ渡し、試行回数と形式検査済みのproviderRequestIdもRun境界で保持する。JSON本文から受領済みのIDはPNG検査の例外・期限切れ・中断でも受理不明の結果へ残し、本文や不正なIDは複製しない。
 
@@ -44,13 +44,14 @@ const result = await provider.execute(request, cancellationSignal);
 | 観察結果 | ProviderResult |
 | --- | --- |
 | STOP、最終PNG1枚、既存parserに合格、1024×1024 | `succeeded`、生Base64、`delivery: complete` |
-| STOPで最終画像なし、またはNO_IMAGE | `repairable_failure / empty_output` |
+| STOPで`parts`はあるが最終画像なし、またはNO_IMAGE | `repairable_failure / empty_output` |
 | 既知のprompt block・安全性・recitation・language等の拒否 | `refused / provider_refusal`。同居した画像は渡さない |
 | HTTP 400・401・402・403・404 | `permanent_failure`。本文の決まった項目だけを読み、キー無効・権限・支払い・モデルなし・入力の誤りに分ける（[ADR-054](../requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md) の「事業者の失敗の扱い」）。本文を5秒で読み切れない・形が違うときは番号だけで分ける |
-| HTTP 429 | `repairable_failure / temporary_failure`。永久のquota枯渇と断定しない |
+| HTTP 429 | `repairable_failure / temporary_failure`。分単位の制限と日次の割当切れを見分けられないので、永久のquota枯渇と断定しない。分けるかは HIRANO-610 で実応答の本文を見て決める |
+| 上の400〜404と429、送信前に断った不正な入力 | 結果に`uncharged`を付ける。台帳はこの印があるときだけ原価を0円にする（HIRANO-812） |
 | HTTP 408・504、自前の期限切れ | `acceptance_unknown / provider_timeout` |
 | 通信例外、本文接続断、外部中断、その他HTTP状態 | `acceptance_unknown / provider_execution_state_unknown` |
-| 不正JSON・UTF-8・形状、未知finish reason、複数画像、非PNG、サイズ不一致、応答上限超過 | `acceptance_unknown / provider_result_invalid` |
+| 不正JSON・UTF-8・形状、STOPで`content`か`parts`がない応答、未知finish reason、複数画像、非PNG、サイズ不一致、応答上限超過 | `acceptance_unknown / provider_result_invalid` |
 
 形状不明をemptyや既知不受理にしない。MAX_TOKENSやCONTINUATIONは完了と見なさない。画像dataとtextを同一partに含む矛盾も拒否する。Providerの説明文、エラー本文、思考、キー、元入力は結果へ複製しない。PR118の統合版では形式を検査したresponseIdだけをproviderRequestIdとして保存経路へ渡し、Provider応答の本文は複製しない。ログ出力はない。
 
