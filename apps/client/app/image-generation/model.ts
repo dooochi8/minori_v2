@@ -15,7 +15,7 @@ export type ImageFeatureId = "nurie" | "illust";
 export type ImageGardenStop = Exclude<GardenImageStop, "suspended">;
 export type RefusedGardenStop = Exclude<ImageGardenStop, "stop_line_below_one_image">;
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageExternalAiStop = "external_ai_needed" | "external_ai_unconfirmed";
+export type ImageExternalAiStop = "external_ai_needed" | "external_ai_reload" | "external_ai_unconfirmed";
 export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenImageStop | ImageExternalAiStop | "consent_required" | "error";
 export type UnreadableRunReason = "missing" | "other_garden" | "other_feature";
 export type ImageGenerationState =
@@ -125,20 +125,27 @@ const AVAILABILITY_BY_EXTERNAL_AI_CONSENT = {
   loading: "loading",
   unavailable: "external_ai_unconfirmed",
   needed: "external_ai_needed",
+  reload_needed: "external_ai_reload",
   granted: "available",
 } as const satisfies Record<ExternalAiConsentStanding, ImageAvailability>;
 
-export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId, stop: GardenImageStop | null, consent: ExternalAiConsentStanding): ImageAvailability {
-  if (stop === "suspended") return stop;
+export function imageAvailability({ features, retrying, featureId, gardenStop, externalAiConsent }: Readonly<{
+  features: FeatureAvailability;
+  retrying: boolean;
+  featureId: ImageFeatureId;
+  gardenStop: GardenImageStop | null;
+  externalAiConsent: ExternalAiConsentStanding;
+}>): ImageAvailability {
+  if (gardenStop === "suspended") return gardenStop;
   if (features.kind === "loading") return "loading";
   if (retrying) return "retrying";
   if (features.kind === "failed") return "error";
   if (features.kind === "consent_required") return "consent_required";
-  return features.available.has(featureId) ? stop ?? AVAILABILITY_BY_EXTERNAL_AI_CONSENT[consent] : "unavailable";
+  return features.available.has(featureId) ? gardenStop ?? AVAILABILITY_BY_EXTERNAL_AI_CONSENT[externalAiConsent] : "unavailable";
 }
 
 type ImageRunCheck = "run_check" | "acceptance_check";
-export type ImageGenerationSituation = "busy" | ImageRunCheck | "checking" | "unavailable" | GardenImageStop | ImageExternalAiStop | "consent_required" | "error" | "regenerate" | "submit";
+export type ImageGenerationSituation = "busy" | ImageRunCheck | "checking" | Exclude<ImageAvailability, "loading" | "retrying" | "available"> | "regenerate" | "submit";
 
 function imageRunCheck(state: ImageGenerationState): ImageRunCheck | null {
   switch (state.kind) {
@@ -170,6 +177,7 @@ export function imageGenerationSituation({ state, sourceRunId, availability }: R
     case "cost_stopped":
     case "stop_line_below_one_image":
     case "external_ai_needed":
+    case "external_ai_reload":
     case "external_ai_unconfirmed":
     case "consent_required":
     case "error":

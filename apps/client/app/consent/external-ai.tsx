@@ -4,10 +4,11 @@ import {
   currentExternalAiConsent,
   EXTERNAL_AI_EXPLANATION,
 } from "@minori/contracts";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
+import { focusIsOutside, useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { ExternalAiConsentStandingContext } from "./external-ai-standing.js";
+import { ExternalAiConsentStandingContext, type ExternalAiConsentStanding } from "./external-ai-standing.js";
 import {
   fetchConsents,
   formatConsentDate,
@@ -17,19 +18,31 @@ import {
 } from "./model";
 import "./styles.css";
 
-type GateState =
-  | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "unavailable" }>
-  | Readonly<{ kind: "needed"; submitting: boolean; error: string | null }>
-  | Readonly<{ kind: "granted"; justRecorded: boolean }>;
-
-type ReadableConsentList = Exclude<ConsentListResult, Readonly<{ kind: "signed_out" }>>;
-
 const RECORD_ERRORS = {
   stale: "説明が新しくなりました。画面を再読み込みしてから、もう一度許可してください。",
   terms_required: "利用規約とプライバシーポリシーへの同意が必要です。画面を再読み込みしてください。",
   failed: "許可を記録できませんでした。時間をおいて再度お試しください。",
 } as const;
+
+type RecordFailure = keyof typeof RECORD_ERRORS;
+
+type GateState =
+  | Readonly<{ kind: "loading" }>
+  | Readonly<{ kind: "unavailable" }>
+  | Readonly<{ kind: "needed"; submitting: boolean; failure: RecordFailure | null }>
+  | Readonly<{ kind: "granted"; justRecorded: boolean }>;
+
+type ReadableConsentList = Exclude<ConsentListResult, Readonly<{ kind: "signed_out" }>>;
+
+const STANDING_AFTER_FAILURE = {
+  stale: "reload_needed",
+  terms_required: "reload_needed",
+  failed: "needed",
+} as const satisfies Record<RecordFailure, ExternalAiConsentStanding>;
+
+function gateStanding(state: GateState): ExternalAiConsentStanding {
+  return state.kind === "needed" && state.failure !== null ? STANDING_AFTER_FAILURE[state.failure] : state.kind;
+}
 
 function useConsentList(
   key: string,
@@ -73,7 +86,7 @@ export function ExternalAiConsentGate({
       return;
     }
     setState(currentExternalAiConsent(result.consents) === null
-      ? { kind: "needed", submitting: false, error: null }
+      ? { kind: "needed", submitting: false, failure: null }
       : { kind: "granted", justRecorded: false });
   });
 
@@ -84,7 +97,7 @@ export function ExternalAiConsentGate({
 
   async function allow() {
     if (state.kind !== "needed" || state.submitting) return;
-    setState({ kind: "needed", submitting: true, error: null });
+    setState({ kind: "needed", submitting: true, failure: null });
     try {
       const result = await recordExternalAiConsent();
       if (result === "signed_out") {
@@ -94,15 +107,20 @@ export function ExternalAiConsentGate({
       }
       setState(result === "recorded"
         ? { kind: "granted", justRecorded: true }
-        : { kind: "needed", submitting: false, error: RECORD_ERRORS[result] });
+        : { kind: "needed", submitting: false, failure: result });
     } catch {
-      setState({ kind: "needed", submitting: false, error: RECORD_ERRORS.failed });
+      setState({ kind: "needed", submitting: false, failure: "failed" });
     }
   }
 
+  const justRecorded = state.kind === "granted" && state.justRecorded;
+  const showsForm = state.kind === "granted" || savedResultOpen;
+  const recordedRef = useRef<HTMLParagraphElement>(null);
+  useFocusOnChange(justRecorded, () => focusIsOutside(recordedRef.current) ? null : recordedRef.current);
+
   return (
-    <ExternalAiConsentStandingContext value={state.kind}>
-      {state.kind === "granted" && state.justRecorded ? <p className="sr-only" role="status">外部のAI事業者へ送る許可を記録しました。</p> : null}
+    <ExternalAiConsentStandingContext value={gateStanding(state)}>
+      {justRecorded ? <p ref={recordedRef} className="sr-only" role="status" tabIndex={-1}>外部のAI事業者へ送る許可を記録しました。</p> : null}
       {state.kind === "loading" ? <p className="form-message" role="status">外部のAI事業者へ送る許可を確認しています…</p> : null}
       {state.kind === "unavailable" ? (
         <div className="external-ai-consent" role="alert">
@@ -118,13 +136,13 @@ export function ExternalAiConsentGate({
           <a className="touch-target" href={CONSENT_DOCUMENTS.privacy.path} target="_blank" rel="noreferrer">
             {CONSENT_DOCUMENTS.privacy.title}（新しいタブで開きます）
           </a>
-          {state.error === null ? null : <p className="form-message form-message--error" role="alert">{state.error}</p>}
+          {state.failure === null ? null : <p className="form-message form-message--error" role="alert">{RECORD_ERRORS[state.failure]}</p>}
           <button type="button" disabled={state.submitting} onClick={() => void allow()}>
             {state.submitting ? "記録しています…" : "許可してAIを使う"}
           </button>
         </section>
       ) : null}
-      {state.kind === "granted" || savedResultOpen ? children : null}
+      {showsForm ? children : null}
     </ExternalAiConsentStandingContext>
   );
 }

@@ -1,4 +1,5 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
+import { allowExternalAi, withdrawExternalAi } from "./support/external-ai-consent.mjs";
 import { AI_RUN_ACCEPTANCE } from "./support/held-acceptance.mjs";
 import { withNewTab } from "./support/tabs.mjs";
 
@@ -28,17 +29,10 @@ export default async function aiConsentWithdrawnConfirm({ page, context, run, st
   const button = (name) => page.getByRole("button", { name, exact: true });
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
 
-  const inAnotherTab = (path, operate) => withNewTab(context, async (tab) => {
-    await tab.goto(path);
-    await operate(tab.getByRole("region", { name: "外部のAI事業者へ送る許可" }), tab);
-  });
-  const withdraw = () => inAnotherTab("/settings", async (consent) => {
-    await consent.getByRole("button", { name: "許可を取り消す", exact: true }).click();
-    await consent.getByRole("button", { name: "許可を取り消す", exact: true }).click();
-    await consent.getByText("許可を取り消しました", { exact: true }).waitFor();
-  });
-  const allow = (screen) => inAnotherTab(`/ai/${screen}`, async (consent, tab) => {
-    await consent.getByRole("button", { name: "許可してAIを使う", exact: true }).click();
+  const withdraw = () => withNewTab(context, withdrawExternalAi);
+  const allow = (screen) => withNewTab(context, async (tab) => {
+    await tab.goto(`/ai/${screen}`);
+    await allowExternalAi(tab);
     await tab.locator("form").first().waitFor();
   });
 

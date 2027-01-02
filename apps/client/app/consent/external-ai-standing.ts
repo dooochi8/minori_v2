@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-export type ExternalAiConsentStanding = "loading" | "unavailable" | "needed" | "granted";
+export type ExternalAiConsentStanding = "loading" | "unavailable" | "needed" | "reload_needed" | "granted";
 
 export const ExternalAiConsentStandingContext = createContext<ExternalAiConsentStanding | null>(null);
 

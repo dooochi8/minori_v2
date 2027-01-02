@@ -56,7 +56,8 @@ export function useImageGeneration(options: {
     onUnauthorized: () => onUnauthorized.current?.(),
     onConsentRequired: null,
   });
-  const availability = imageAvailability(features.state, features.retrying, options.featureId, options.gardenStop, useExternalAiConsentStanding());
+  const externalAiConsent = useExternalAiConsentStanding();
+  const availability = imageAvailability({ features: features.state, retrying: features.retrying, featureId: options.featureId, gardenStop: options.gardenStop, externalAiConsent });
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
   const [trackedScope, setTrackedScope] = useState(scope);
   if (trackedScope !== scope) {
