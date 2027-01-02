@@ -753,6 +753,8 @@
 | 2027-01-02 | HIRANO-821 | guard-misses-equivalent-forms | 理由の読み捨てを見つける検査の初版が、`null` の確認だけで値を読んだと数えて見逃し、`continue` で抜ける分岐を見ず、`break` で終わる `switch` と、前後の文で理由を知らせる正しい形を誤って止めた（thermos 2本と Opus のレビュー）。直した版も、同じ名前の JSX の属性・代入の左辺・「または」で並べた kind を見逃し、検査が勧める理由ごとの switch の次の case を誤って止めた（2回目のレビュー）。見本を試験に足して直し、1か所ずつ壊すと必ず落ちることを確かめ、残る見ない形を docs/verification.md に書いた | ルール化 HIRANO-821 |
 | 2027-01-02 | HIRANO-821 | duplicated-ast-helpers | 新しい検査が、文が抜けるかどうか・関数の名前・対象のファイルの集め方を、既にある検査と別に書いた（thermos の保守性のレビュー）。`scripts/typescript-ast.mjs` の `leavesBlock`・`declaredName`・`isNullish`・`isNegation` と `scripts/typescript-project.mjs` の `projectSources` に1つにした（書き方が違うので、HIRANO-729 の検査で見つかったのは `isNegation` だけ） | ルール化 HIRANO-729 |
 | 2027-01-02 | HIRANO-821 | docs-claims-unverified-behavior | HIRANO-793 の形を新しい検査で止めると台帳に書いたが、止めるのは前からある比較の並びの検査（HIRANO-806）で、その形の見本も試験になかった（Opus のレビュー）。見本を足し、台帳の行き先を直した | ルール化待ち HIRANO-724 |
+| 2027-01-02 | HIRANO-821 | shard-estimate-gap | 所要時間の表 `scripts/drive-durations.json` が、中身の増えたシナリオ（`ai-compose-check-focus` は表で14秒、実測57秒など）に追いつかず、見積もりの同じ3組のうち1組目だけが重くなり、#604 の CI が38本とも成功した後に13分の上限で打ち切られた。直近17回の CI の中央値に測り直した | ルール化待ち HIRANO-989 |
+| 2027-01-02 | HIRANO-821 | cancelled-reload-wait | drive の `ai-compose-saved-leave` が、離脱の確認を取り消した再読み込みを `page.reload` の時間の上限まで待ち、1回15秒、合わせて90秒を無駄にしていた。確認に答えたら待つのをやめる形にした（手元で38秒） | 記録 |
 
 ## 集計できていない範囲
 
