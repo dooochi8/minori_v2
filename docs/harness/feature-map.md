@@ -91,7 +91,7 @@
 - パス: `/login`
 - 説明: minoriへ安全にログインします
 - モジュール: `apps/client/app/routes/login.tsx`
-- 専用部品: —
+- 専用部品: `apps/client/app/login-friends/friend-bodies.tsx`、`apps/client/app/login-friends/login-friends.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/support/support-note.tsx`、`apps/client/app/two-factor/components.tsx`
 - 見出し: `ことばを育てる場所へ、 おかえりなさい。`、`さん`、`ログイン`、`ログイン状態を確認しています…`、`端末の下書きを確認できません`
 - ボタン: `この端末からログアウト`、`すべての端末からログアウト`、`もう一度確認する`

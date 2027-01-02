@@ -30,6 +30,8 @@ import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
 import { apiFetch } from "../platform/api-fetch.js";
 import { BrandLink } from "../brand-mark";
+import { friendsMood, type SignInMoment, type WatchedField } from "../login-friends/friends-mood";
+import { LoginFriends } from "../login-friends/login-friends";
 import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
 type AuthenticatedLanding = "show_session" | "go_home";
@@ -37,8 +39,8 @@ type AuthenticatedLanding = "show_session" | "go_home";
 type AuthState =
   | { kind: "restoring" }
   | { kind: "signed_out"; message?: string }
-  | { kind: "submitting" }
-  | { kind: "two_factor"; ticket: OfflineDraftLifecycleTicket }
+  | { kind: "submitting"; accepted: boolean }
+  | { kind: "two_factor"; ticket: OfflineDraftLifecycleTicket; accepted: boolean }
   | { kind: "cleanup_failed"; message: string; landing: AuthenticatedLanding }
   | { kind: "error"; message: string }
   | { kind: "consent_required"; landing: AuthenticatedLanding }
@@ -75,12 +77,33 @@ async function readOptionalErrorBody(response: Response): Promise<unknown> {
 
 const HOME_PATH = "/";
 
+function signInMoment(state: AuthState): SignInMoment {
+  switch (state.kind) {
+    case "submitting":
+      return state.accepted ? "accepted" : "sending";
+    case "two_factor":
+      return state.accepted ? "accepted" : "verifying";
+    case "error":
+    case "cleanup_failed":
+      return "failed";
+    case "restoring":
+    case "signed_out":
+    case "authenticated":
+    case "consent_required":
+    case "deletion_pending":
+    case "update_required":
+    case "maintenance":
+      return "waiting";
+  }
+}
+
 export default function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [reauthPassword, setReauthPassword] = useState("");
   const [authState, setAuthState] = useState<AuthState>({ kind: "restoring" });
+  const [field, setField] = useState<WatchedField | null>(null);
   const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
   const currentUserIdRef = useRef<string | null>(null);
   const operationRef = useRef(0);
@@ -89,6 +112,7 @@ export default function Login() {
 
   function beginOperation(): number {
     operationRef.current += 1;
+    setField(null);
     return operationRef.current;
   }
 
@@ -246,7 +270,7 @@ export default function Login() {
       return;
     }
     const operation = beginOperation();
-    setAuthState({ kind: "submitting" });
+    setAuthState({ kind: "submitting", accepted: false });
     try {
       const ticket = await captureRequestTicket(operation, "go_home");
       if (ticket === null) return;
@@ -260,7 +284,7 @@ export default function Login() {
       if (!isCurrentOperation(operation)) return;
       if (response.ok && isTwoFactorRequiredResponse(body)) {
         setPassword("");
-        setAuthState({ kind: "two_factor", ticket });
+        setAuthState({ kind: "two_factor", ticket, accepted: false });
         return;
       }
       if (isAppUpdateRequired(response.status, body)) {
@@ -277,6 +301,7 @@ export default function Login() {
         });
         return;
       }
+      setAuthState({ kind: "submitting", accepted: true });
       await completeSignIn(operation, ticket);
     } catch {
       if (!isCurrentOperation(operation)) return;
@@ -317,6 +342,7 @@ export default function Login() {
 
   async function completeTwoFactor(ticket: OfflineDraftLifecycleTicket): Promise<void> {
     const operation = beginOperation();
+    setAuthState({ kind: "two_factor", ticket, accepted: true });
     try {
       await completeSignIn(operation, ticket);
     } catch {
@@ -438,6 +464,7 @@ export default function Login() {
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
         <BrandLink size="large" />
+        <LoginFriends mood={friendsMood(signInMoment(authState), field)} />
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
         <SupportNote />
@@ -495,9 +522,9 @@ export default function Login() {
             </div>
             <form onSubmit={signIn} noValidate>
               <label htmlFor="email">メールアドレス</label>
-              <input id="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={submitting} required />
+              <input id="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} onFocus={() => setField("email")} onBlur={() => setField(null)} disabled={submitting} required />
               <label htmlFor="password">パスワード</label>
-              <input id="password" type="password" autoComplete="current-password" minLength={REGISTRATION_LIMITS.passwordMinLength} maxLength={REGISTRATION_LIMITS.passwordMaxLength} value={password} onChange={(event) => setPassword(event.target.value)} disabled={submitting} required />
+              <input id="password" type="password" autoComplete="current-password" minLength={REGISTRATION_LIMITS.passwordMinLength} maxLength={REGISTRATION_LIMITS.passwordMaxLength} value={password} onChange={(event) => setPassword(event.target.value)} onFocus={() => setField("password")} onBlur={() => setField(null)} disabled={submitting} required />
               {authState.kind === "error" ? <p className="form-message form-message--error" role="alert">{authState.message}</p> : null}
               {authState.kind === "signed_out" && authState.message ? <p className="form-message form-message--accepted" role="status">{authState.message}</p> : null}
               <button type="submit" disabled={submitting}>{submitting ? "ログインしています…" : "ログイン"}</button>

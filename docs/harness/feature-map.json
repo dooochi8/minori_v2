@@ -74,7 +74,10 @@
       "recipes": [
         ".agents/skills/verify/features/auth.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/login-friends/friend-bodies.tsx",
+        "apps/client/app/login-friends/login-friends.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",

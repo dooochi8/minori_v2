@@ -319,3 +319,67 @@ test("この端末からのログアウトの応答を待つ間は、二重に�
     view.unmount();
   }
 });
+
+function friendsMoodOf(view) {
+  return findAll(view.container, (node) => node.getAttribute("class") === "login-friends")[0]?.getAttribute("data-mood");
+}
+
+async function moveFocus(element, type) {
+  await act(async () => { element.dispatchEvent(new MinEvent(type, { bubbles: true })); });
+}
+
+test("キャラは入力欄の出入りと、送信・失敗・成功に合わせて表情を変える", async () => {
+  const answers = [];
+  const answered = () => new Promise((resolve) => { answers.push(resolve); });
+  const restored = answered();
+  const sessions = [json(401, {}), restored];
+  const view = await renderLogin(serverWith({ signIn: answered, sessions }));
+  try {
+    assert.ok(await settle(() => text(view.container, "h2", "ログイン").length === 1), "ログインフォームが出ない");
+    assert.equal(friendsMoodOf(view), "resting");
+    for (const [id, mood] of [["email", "watching"], ["password", "hiding"]]) {
+      await moveFocus(input(view.container, id), "focusin");
+      assert.equal(friendsMoodOf(view), mood);
+      await moveFocus(input(view.container, id), "focusout");
+      assert.equal(friendsMoodOf(view), "resting");
+    }
+
+    await type(input(view.container, "email"), "minori@example.com");
+    await type(input(view.container, "password"), "correct horse battery");
+    await moveFocus(input(view.container, "password"), "focusin");
+    await submitForm(view.container);
+    assert.ok(await settle(() => answers.length === 2), "ログインの要求が出ない");
+    assert.equal(friendsMoodOf(view), "sending", "送信で入力欄が無効になり focusout が来なくても、目を開ける");
+    answers[1](json(401, { code: "INVALID_CREDENTIALS", message: "違います。" }));
+    assert.ok(await settle(() => friendsMoodOf(view) === "puzzled"), "失敗の表情にならない");
+
+    await submitForm(view.container);
+    assert.ok(await settle(() => answers.length === 3), "ログインの要求が出ない");
+    answers[2](json(200, session));
+    assert.ok(await settle(() => friendsMoodOf(view) === "delighted"), "成功の表情にならない");
+    answers[0](json(200, session));
+    assert.ok(await settle(() => view.router.state.location.pathname === "/"), "ホームへ移らない");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("2段階認証では、コードを待つ間は見守り、通ったら喜ぶ", async () => {
+  let restore;
+  const view = await renderLogin(serverWith({
+    signIn: () => json(200, { status: "two_factor_required" }),
+    sessions: [json(401, {}), new Promise((resolve) => { restore = resolve; })],
+  }));
+  try {
+    await submitSignIn(view);
+    assert.ok(await settle(() => text(view.container, "h2", "2段階認証").length === 1), "2段階認証の画面が出ない");
+    assert.equal(friendsMoodOf(view), "watching");
+    await type(input(view.container, "two-factor-sign-in-code"), "123456");
+    await submitForm(view.container);
+    assert.ok(await settle(() => friendsMoodOf(view) === "delighted"), "成功の表情にならない");
+    restore(json(200, session));
+    assert.ok(await settle(() => view.router.state.location.pathname === "/"), "ホームへ移らない");
+  } finally {
+    view.unmount();
+  }
+});
