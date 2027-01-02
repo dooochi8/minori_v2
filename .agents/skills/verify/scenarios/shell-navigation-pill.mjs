@@ -1,6 +1,8 @@
 import { watchEachFrame } from "./support/frame-watch.mjs";
 import { settleMotion } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
+import { tabBalanceProblems, tabSpacing, tabWrapProblems } from "./support/tab-spacing.mjs";
+import { DEFAULT_TEXT_PX, setTextSize } from "./support/text-size.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home", "runs", "settings", "mail"];
@@ -14,6 +16,7 @@ const STROKED_SHAPES = "path, circle, ellipse, line, polyline, polygon, rect";
 const RING_MIN_PX = 2;
 const SUBPIXEL_PX = 0.5;
 const MIDLINE_PX = 1;
+const WRAPPING_TEXT_PX = 24;
 const EDGE_LINKS = ["ホーム", "設定"];
 const LAST_EDGE_LINK = EDGE_LINKS.at(-1);
 const PILL_LIMIT_MS = 5000;
@@ -199,7 +202,7 @@ async function ringProblems(page, linkOf) {
   return problems;
 }
 
-export default async function shellNavigationPill({ page, step, login, signedInHome, seed, expect, expectNoProblems }) {
+export default async function shellNavigationPill({ page, context, step, login, signedInHome, seed, expect, expectNoProblems }) {
   const user = await seed({ verified: true, garden: GARDEN, role: "owner" });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 320, height: 640 });
@@ -218,6 +221,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   const mobileBoxes = await linkBoxes(mobile);
   expectNoProblems("320px のタブバーで 44px に届かない項目", touchProblems(mobileBoxes));
   expectNoProblems("320px のタブバーの項目どうしの隙間", gapProblems(mobileBoxes));
+  expectNoProblems("320px のタブバーのアイコンと文字の上下の空き", tabBalanceProblems(await tabSpacing(mobile)));
   expectNoProblems("タブバーと上部バーで 表示上 1.5px の線でないアイコン", [...await strokeProblems(mobile), ...await strokeProblems(page.locator(".app-topbar"))]);
   expectNoProblems("320px の上部バー", await bandHeightProblems(page, ".app-topbar"));
   expectNoProblems("320px の上部バーのロゴと設定ボタン", await alignmentProblems(page, { row: ".app-topbar", start: ".app-brand--mobile", end: ".topbar-settings" }));
@@ -226,7 +230,16 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expect(home.current === "page" && home.background !== null && home.background !== "rgba(0, 0, 0, 0)", `ホームの項目にピルがない: ${JSON.stringify(home)}`);
   expect(runsBefore.background === null, `現在地でない項目にピルが出ている: ${JSON.stringify(runsBefore)}`);
   expect(home.from === null, "ログイン直後の表示でピルが滑っている");
-  await step("home › 320px：タブバーが下に浮いた全丸で、ホームにピル。各項目は 44px 以上", { screen: "home", fullPage: false });
+  await step("home › 320px：タブバーが下に浮いた全丸で、ホームにピル。各項目は 44px 以上で、中身は上下の真ん中", { screen: "home", fullPage: false });
+
+  const browserSettings = await context.newCDPSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expectNoProblems("390px のタブバーのアイコンと文字の上下の空き", tabBalanceProblems(await tabSpacing(mobile)));
+  await setTextSize(page, browserSettings, WRAPPING_TEXT_PX);
+  expectNoProblems("390px・文字150% のタブバー", tabWrapProblems(await tabSpacing(mobile)));
+  await step("home › 390px・文字150%：名前が2行に折り返す項目があっても、アイコンの高さがそろう", { screen: "home", fullPage: false });
+  await setTextSize(page, browserSettings, DEFAULT_TEXT_PX);
+  await page.setViewportSize({ width: 320, height: 640 });
 
   const slide = await trackPill(page, { navigation: MOBILE_NAV, to: await mobileLink("AI結果").getAttribute("href"), move: async () => {
     await mobileLink("AI結果").click();
