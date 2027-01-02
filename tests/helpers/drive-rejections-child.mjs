@@ -2,12 +2,17 @@ import { mkdir, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 
-import { retakeFailures } from "../../scripts/drive-recording.mjs";
-import { runPaths, runScenario } from "../../scripts/verify-app.mjs";
+import { runPaths, runScenarios } from "../../scripts/verify-app.mjs";
 
-delete process.env.NODE_V8_COVERAGE;
+const REJECTION_GRACE_MS = 200;
+
+function leaveBrowserCoverageToDriveJob() {
+  delete process.env.NODE_V8_COVERAGE;
+}
+
 const [runId, ...scenarios] = process.argv.slice(2);
 const paths = runPaths(runId);
+leaveBrowserCoverageToDriveJob();
 await mkdir(paths.stateDirectory, { recursive: true });
 await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), "VERIFY_APP_D1_TOKEN=test\n");
 
@@ -26,12 +31,5 @@ await writeFile(paths.runFile, JSON.stringify({
   evidenceDirectory: paths.evidenceDirectory,
   seeded: [],
 }));
-
-const results = [];
-for (const name of scenarios) results.push({ name, ...await runScenario(name, { "run-id": runId }) });
-const retaken = await retakeFailures(results, {
-  startedAt: Date.now(),
-  retake: async ({ name, directory }) => (await runScenario(name, { "run-id": runId, record: true, retakeOf: path.basename(directory) })).status,
-});
-await writeFile(path.join(paths.runDirectory, "outcome.json"), JSON.stringify({ results, retaken }));
+await runScenarios(scenarios, { "run-id": runId, startedAt: Date.now(), rejectionGraceMs: REJECTION_GRACE_MS });
 d1.close();

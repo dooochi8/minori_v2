@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 const PAGE_CHECKS = Object.freeze(["waitForURL", "waitForFunction"]);
 const LOCATOR_CHECKS = Object.freeze(["waitFor", "waitForFunction"]);
 const PAGE_ACTIONS = Object.freeze(["goto", "reload", "goBack", "goForward", "setViewportSize", "setContent", "emulateMedia", "click", "dblclick", "tap", "hover", "dragAndDrop", "focus", "fill", "type", "press", "check", "uncheck", "setChecked", "selectOption", "setInputFiles", "dispatchEvent"]);
@@ -106,7 +108,7 @@ function countPageChecks(page, ledger) {
 }
 
 export function describeFailure(error) {
-  return error instanceof Error ? error.stack ?? error.message : String(error);
+  return error instanceof Error ? error.stack ?? error.message : typeof error === "string" ? error : inspect(error);
 }
 
 export async function playScenario(page, { capture, run }) {

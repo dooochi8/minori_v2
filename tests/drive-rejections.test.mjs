@@ -4,92 +4,163 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { scenarioOutcome } from "../scripts/drive-rejections.mjs";
-import { repositoryRoot, runPaths } from "../scripts/verify-app.mjs";
+import { renderReport, repositoryRoot, runPaths } from "../scripts/verify-app.mjs";
 
-const SCENARIOS = Object.freeze({
-  "wait-times-out-first": `async ({ page }) => {
-    const response = page.waitForResponse(() => false, { timeout: 10 });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    throw new Error("click: Timeout");
-    await response;
-  }`,
-  "closed-while-waiting": `async ({ page }) => {
-    const response = page.waitForResponse(() => false);
-    throw new Error("click: Timeout");
-    await response;
-  }`,
-  "forgotten-wait": `async ({ page, step, expect }) => {
-    page.waitForResponse(() => false, { timeout: 10 });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(true, "");
-    await step("ログイン");
-  }`,
-  passes: `async ({ step, expect }) => {
-    expect(true, "");
-    await step("ログイン");
-  }`,
-});
+const PASSES = `async ({ step, expect }) => {
+  expect(true, "");
+  await step("ログイン");
+}`;
+const sleep = (ms) => `await new Promise((resolve) => setTimeout(resolve, ${ms}));`;
+
+function runChild(args) {
+  return spawnSync(process.execPath, args, {
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, MINORI_PLAYWRIGHT_MODULE: path.join(repositoryRoot, "tests/helpers/fake-playwright.mjs") },
+  });
+}
 
 async function runSuite(t, scenarios) {
   const source = await mkdtemp(path.join(tmpdir(), "drive-rejections-"));
-  const runId = `rejections-${process.pid}`;
-  const { runDirectory, evidenceDirectory } = runPaths(runId);
+  const { runDirectory, evidenceDirectory } = runPaths(`.${path.basename(source)}`);
   t.after(() => Promise.all([source, runDirectory].map((directory) => rm(directory, { recursive: true, force: true }))));
-  await mkdir(runDirectory, { recursive: true });
+  await mkdir(evidenceDirectory, { recursive: true });
   const files = [];
   for (const [name, body] of Object.entries(scenarios)) {
     const file = path.join(source, `${name}.mjs`);
     await writeFile(file, `export default ${body};\n`);
     files.push(file);
   }
-  const child = spawnSync(process.execPath, [path.join(repositoryRoot, "tests/helpers/drive-rejections-child.mjs"), runId, ...files], {
-    encoding: "utf8",
-    env: { ...process.env, MINORI_PLAYWRIGHT_MODULE: path.join(repositoryRoot, "tests/helpers/fake-playwright.mjs") },
-  });
-  const outcome = JSON.parse(await readFile(path.join(runDirectory, "outcome.json"), "utf8").catch(() => assert.fail(`残りのシナリオの前にプロセスが止まった:\n${child.stderr}`)));
-  const evidence = {};
-  for (const directory of await readdir(evidenceDirectory)) {
-    const result = JSON.parse(await readFile(path.join(evidenceDirectory, directory, "result.json"), "utf8"));
-    (evidence[result.scenario] ??= []).push({ ...result, files: await readdir(path.join(evidenceDirectory, directory)) });
+  const child = runChild([path.join(repositoryRoot, "tests/helpers/drive-rejections-child.mjs"), path.basename(runDirectory), ...files]);
+  const evidence = [];
+  for (const name of (await readdir(evidenceDirectory)).toSorted()) {
+    const directory = path.join(evidenceDirectory, name);
+    evidence.push({ directory, result: JSON.parse(await readFile(path.join(directory, "result.json"), "utf8")), files: await readdir(directory) });
   }
-  return { child, outcome, evidence };
+  const judged = (scenario) => evidence.find(({ result }) => result.scenario === scenario && result.retakeOf === null);
+  const retaken = (scenario) => evidence.find(({ result }) => result.scenario === scenario && result.retakeOf !== null);
+  return { child, judged, retaken };
 }
 
-test("どこも待っていない reject は、そのシナリオだけを失敗にし、残りのシナリオと撮り直しを続けて証跡を残す", async (t) => {
-  const { child, outcome, evidence } = await runSuite(t, SCENARIOS);
-  assert.equal(child.status, 1, child.stderr);
-  const statuses = outcome.results.map(({ name, status }) => [path.basename(name, ".mjs"), status]);
-  assert.deepEqual(statuses, [["wait-times-out-first", "failed"], ["closed-while-waiting", "failed"], ["forgotten-wait", "failed"], ["passes", "passed"]]);
-  assert.deepEqual(outcome.retaken.map(({ status }) => status), ["failed", "failed", "failed"]);
-
+test("どこも待っていない失敗は、そのシナリオだけを失敗にし、残りのシナリオと撮り直しを続けて証跡を残す", async (t) => {
   const causes = {
-    "wait-times-out-first": [/^Error: click: Timeout/u, /1 件あった[^]+waitForResponse: Timeout 10ms exceeded/u],
-    "closed-while-waiting": [/^Error: click: Timeout/u, /1 件あった[^]+has been closed/u],
-    "forgotten-wait": [/^どこも待っていない失敗（unhandled rejection）が 1 件あった[^]+waitForResponse: Timeout 10ms exceeded/u],
+    "wait-times-out-first": [/^Error: click: Timeout/u, /1 件あった: Error: waitForResponse: Timeout 10ms exceeded/u],
+    "closed-while-waiting": [/^Error: click: Timeout/u, /1 件あった: Error: waitForResponse: Target page, context or browser has been closed/u],
+    "forgotten-wait": [/^どこも待っていない失敗（unhandled rejection）が 1 件あった: Error: waitForResponse: Timeout 10ms exceeded/u],
   };
+  const { child, judged, retaken } = await runSuite(t, {
+    "wait-times-out-first": `async ({ page }) => {
+      const response = page.waitForResponse(() => false, { timeout: 10 });
+      ${sleep(50)}
+      throw new Error("click: Timeout");
+      await response;
+    }`,
+    "closed-while-waiting": `async ({ page }) => {
+      const response = page.waitForResponse(() => false);
+      throw new Error("click: Timeout");
+      await response;
+    }`,
+    "forgotten-wait": `async ({ page, step, expect }) => {
+      page.waitForResponse(() => false, { timeout: 10 });
+      ${sleep(50)}
+      expect(true, "");
+      await step("ログイン");
+    }`,
+    passes: PASSES,
+  });
+  assert.equal(child.status, 1, child.stderr);
+  assert.match(child.stdout, /シナリオ 4 本: 成功 1 \/ 失敗 3/u, child.stderr);
   for (const [name, patterns] of Object.entries(causes)) {
-    assert.equal(evidence[name].length, 2, name);
-    for (const { status, error, files } of evidence[name]) {
-      assert.equal(status, "failed", name);
-      for (const pattern of patterns) assert.match(error, pattern, name);
-      assert.ok(files.includes("summary.md"), name);
+    for (const { result, files } of [judged(name), retaken(name)]) {
+      assert.equal(result.status, "failed", name);
+      for (const pattern of patterns) assert.match(result.error, pattern, name);
+      for (const file of ["summary.md", "failure.png"]) assert.ok(files.includes(file), `${name} ${file}`);
     }
-    const retake = evidence[name].find(({ retakeOf }) => retakeOf !== null);
-    assert.deepEqual(["trace.zip", "video.webm"].filter((file) => retake.files.includes(file)), ["trace.zip", "video.webm"], name);
+    for (const file of ["trace.zip", "video.webm"]) assert.ok(retaken(name).files.includes(file), `${name} ${file}`);
   }
-  assert.deepEqual(evidence.passes.map(({ status, error }) => ({ status, error })), [{ status: "passed", error: null }]);
+  assert.deepEqual([judged("passes").result.status, judged("passes").result.error, retaken("passes")], ["passed", null, undefined]);
 });
 
-test("待つ前に失敗した応答待ちを、シナリオが後から await して落ちたら、同じ理由を2回書かない", () => {
-  const late = new Error("waitForResponse: Timeout");
-  const { status, error } = scenarioOutcome({ error: late }, [late]);
-  assert.equal(status, "failed");
-  assert.equal(error, late.stack);
+test("待っていない失敗のあとに終わらないシナリオは、猶予のあとで打ち切って残りを回す", async (t) => {
+  const { child, judged } = await runSuite(t, {
+    "never-ends": `({ page }) => {
+      page.waitForResponse(() => false, { timeout: 10 });
+      return new Promise(() => undefined);
+    }`,
+    passes: PASSES,
+  });
+  assert.match(child.stdout, /シナリオ 2 本: 成功 1 \/ 失敗 1/u, child.stderr);
+  assert.match(judged("never-ends").result.error, /^Error: どこも待っていない失敗のあと 200ms たってもシナリオが終わらないので打ち切った[^]+waitForResponse: Timeout 10ms exceeded/u);
 });
 
-test("シナリオが値のない理由で落ちても、成功にしない", () => {
+test("先に失敗した応答待ちを後から待てば、猶予を過ぎても待っていない失敗に数えない", async (t) => {
+  const late = `const response = page.waitForResponse(() => false, { timeout: 10 });\n${sleep(50)}`;
+  const { child, judged } = await runSuite(t, {
+    "awaited-later": `async ({ page, expectNoProblems }) => {
+      ${late}
+      expectNoProblems("一覧", ["行がない"]);
+      await response;
+    }`,
+    "caught-later": `async ({ page, step, expect }) => {
+      ${late}
+      await response.catch(() => undefined);
+      ${sleep(300)}
+      expect(true, "");
+      await step("ログイン");
+    }`,
+  });
+  assert.match(child.stdout, /シナリオ 2 本: 成功 1 \/ 失敗 1/u, child.stderr);
+  const { error } = judged("awaited-later").result;
+  assert.match(error, /^Error: Error: waitForResponse: Timeout 10ms exceeded[^]+一覧: 行がない/u);
+  assert.doesNotMatch(error, /どこも待っていない/u);
+  assert.equal(judged("caught-later").result.status, "passed");
+});
+
+test("結果を書いたあとに届いた失敗は、次のシナリオのせいにせず、元のシナリオの名前を出して終了コードを 1 にする", async (t) => {
+  const { child, judged } = await runSuite(t, {
+    "leaves-work": `async (context) => {
+      (async () => {
+        await new Promise((resolve) => { globalThis.nextScenarioStarted = resolve; });
+        throw new Error("後から届いた");
+      })();
+      await (${PASSES})(context);
+    }`,
+    "next-scenario": `async (context) => {
+      globalThis.nextScenarioStarted();
+      ${sleep(50)}
+      await (${PASSES})(context);
+    }`,
+  });
+  assert.equal(child.status, 1, child.stderr);
+  assert.match(child.stdout, /シナリオ 2 本: 成功 2 \/ 失敗 0/u);
+  assert.match(child.stderr, /失敗: \S*leaves-work\.mjs の結果を書いたあとに、どこも待っていない失敗が届いた:\nError: 後から届いた/u);
+  assert.equal(judged("next-scenario").result.status, "passed");
+});
+
+test("シナリオの外の待っていない失敗は、集めずにプロセスを止める", () => {
+  const module = pathToFileURL(path.join(repositoryRoot, "scripts/drive-rejections.mjs")).href;
+  const child = runChild(["--input-type=module", "--eval", `
+    import { collectRejections } from ${JSON.stringify(module)};
+    await collectRejections("済んだシナリオ", 10, async () => undefined);
+    Promise.reject(new Error("シナリオの外"));
+    setTimeout(() => console.log("止まらなかった"), 100);
+  `]);
+  assert.notEqual(child.status, 0);
+  assert.match(child.stderr, /シナリオの外/u);
+  assert.equal(child.stdout, "");
+});
+
+test("値のない理由で落ちても成功にせず、撮れなかった failure.png は report に載せない", () => {
   assert.deepEqual(scenarioOutcome({ error: undefined }, []), { status: "failed", error: "undefined" });
-  assert.match(scenarioOutcome(null, [undefined]).error, /1 件あった[^]+undefined/u);
+  assert.match(scenarioOutcome(null, [Object.create(null)]).error, /1 件あった: \[Object: null prototype\]/u);
+  const report = (failureScreenshot) => renderReport({
+    run: { runId: "run", git: { head: "a", dirty: false } },
+    scenarios: [{ directory: path.join(repositoryRoot, "evidence/x"), result: { scenario: "x", status: "failed", viewport: { width: 1, height: 1 }, steps: [], consoleErrors: [], serverErrors: [], error: "理由", failureScreenshot } }],
+    verify: null,
+  });
+  assert.match(report("failure.png"), /evidence\/x\/failure\.png/u);
+  assert.doesNotMatch(report(null), /failure\.png/u);
 });
