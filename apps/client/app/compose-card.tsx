@@ -1,3 +1,5 @@
+import "./compose-submit-card.css";
+
 import type { AiRunFeatureId } from "@minori/contracts";
 import type { ReactNode, RefObject } from "react";
 
@@ -49,7 +51,7 @@ export function ComposeInputCard({ featureId, heading, privacyNote, disabled = f
       <p className="compose-privacy" id={composePrivacyNoteId(featureId)}>{privacyNote}</p>
       {onContinue === null ? null : (
         <div className="compose-check-actions">
-          <button className="compose-secondary form-primary-button" type="button" disabled={disabled} onClick={onContinue}>確認へ進む</button>
+          <button className="form-primary-button" type="button" disabled={disabled} onClick={onContinue}>確認へ進む</button>
         </div>
       )}
     </section>

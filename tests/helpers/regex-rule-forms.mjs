@@ -242,6 +242,7 @@ Object.assign(REGEX_RULE_FORMS, {
       トークンと生の値: ".card { padding: var(--space-2) 10px; }",
       calc: ".card { padding-inline-end: calc(var(--space-2) + 2px); }",
       大文字: ".card { PADDING: 4PX; }",
+      スクロールの余白: ".card { scroll-margin-block: 1rem; }",
     },
   },
   "css-token-definition": {

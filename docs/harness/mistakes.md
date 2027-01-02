@@ -769,6 +769,10 @@
 | 2027-01-02 | HIRANO-979 | guard-misses-equivalent-forms | 検査 press-before-enabled が、`touchscreen.tap`・添字や分割代入の mouse・引用符つきの force を見ず、シナリオ2本をファイルごと除いていた（thermos の2人と Opus のレビューの指摘を合わせた）。書き方を足し、除く所を行と回数の一覧にした | 文章のみ: 正規表現で書き方を網羅する機械化はできない。見逃す形は試験に書く |
 | 2027-01-02 | HIRANO-992 | unmeasured-layout-state | 見出しの行を変えると、320x640 でヒヤリハットの最初の入力欄が 16px はみ出したが、`ai-compose-first-field` は CI では既定の幅でしか測らず通った（自分で幅を変えて回して検出）。シナリオが自分で 320x640 も測る。直す前の CSS で失敗し、直した後に通ることを確かめた | ルール化 HIRANO-992 |
 | 2027-01-02 | HIRANO-992 | misread-color-format | drive のコントラストの計算が `color(srgb 0.96 …)` の 0〜1 の値を 0〜255 と読み、明るいボタンを黒として比を出していた（自分の確認。5.73:1 が 1.77:1 になった）。両方の書き方を読み、ほかの書き方と透ける色は止める。直す前の計算で `tests/drive-contrast.test.mjs` が失敗することを確かめた | ルール化 HIRANO-992 |
+| 2027-01-02 | HIRANO-992 | untested-branch | 生成カードの濃い面を mail だけで測り、カードの中にチェックボックスがある要録では、ライトで印が面に溶けた（Opus のレビュー、計算で 1.19:1）。`ai-compose-look` が要録も開き、チェック済みの印と面の比を測る。直す前の CSS で失敗し、直した後に通ることを確かめた | ルール化 HIRANO-992 |
+| 2027-01-02 | HIRANO-992 | vacuous-test | 入力欄の 16px をトークンへ移したとき、試験がトークンの名前しか見なくなり、値を下げても通った（thermos と Opus のレビュー）。値の試験と、13画面の入力欄の実寸を測る `ai-compose-first-field` を足した。トークンを 0.95rem にした状態で修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
+| 2027-01-02 | HIRANO-992 | guard-misses-equivalent-forms | `raw-css-spacing` が `scroll-margin` の生の値を見逃し、作成画面が読む CSS のうち戻るリンクなど7つが対象から漏れていた（thermos と Opus のレビュー）。規則の書き換えの悪例と対象を足した | ルール化 HIRANO-992 |
+| 2027-01-02 | HIRANO-992 | design-constant-copies | 欄ごとのコピーの見た目を3か所に写し、劇だけマウスを載せたときに白い枠が出た（thermos のレビュー）。`compose-copy--field` の1か所にまとめた | 文章のみ: 同じ見た目の部品かどうかは画面の意味で決まり、宣言の一致だけでは判定できない |
 
 ## 集計できていない範囲
 

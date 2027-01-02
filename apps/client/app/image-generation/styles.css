@@ -1,14 +1,13 @@
 .image-generation-result { min-width: 0; margin-top: var(--space-4); }
 .image-generation-panel { --image-generation-head-line: 1.5; --image-generation-head-block: calc(var(--font-size-card-title) * var(--image-generation-head-line)); }
 .image-generation-panel > .generation-progress { min-height: var(--image-generation-head-block); }
-.image-generation-panel > .compose-copy { justify-self: start; }
 .image-generation-heading { margin: 0; font-size: var(--font-size-card-title); line-height: var(--image-generation-head-line); }
 .image-generation-frame { position: relative; display: block; width: 100%; max-width: 38rem; aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: var(--radius-control); background: var(--color-surface); box-shadow: var(--shadow-card); transition: background-color var(--motion-base) var(--ease-out); }
 .image-generation-frame.skeleton { border-radius: var(--radius-control); background: var(--color-surface-soft); }
 .image-generation-frame img { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity var(--motion-base) var(--ease-out); }
 .image-generation-frame.skeleton img { opacity: 0; }
 .image-generation-result__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-top: var(--space-4); }
-.image-generation-result button { min-height: 2.75rem; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-control-line); border-radius: var(--radius-pill); color: var(--color-ink); background: var(--color-surface); font: inherit; font-weight: 700; cursor: pointer; box-shadow: none; transition: background-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.image-generation-result button { min-height: var(--app-touch-target-min); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-control-line); border-radius: var(--radius-pill); color: var(--color-ink); background: var(--color-surface); font: inherit; font-weight: 700; cursor: pointer; box-shadow: none; transition: background-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
 .image-generation-result button:focus-visible { outline: 0.2rem solid var(--app-focus); outline-offset: 0.2rem; }
 .image-generation-result button:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.98); }
 .image-generation-result__actions > span, .image-generation-result__status { color: var(--app-muted); font-size: var(--font-size-support); line-height: 1.7; }

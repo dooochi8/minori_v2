@@ -47,7 +47,7 @@
 
 .compose-heading__notice summary {
   min-height: var(--app-touch-target-min);
-  padding-inline: var(--space-4);
+  padding: var(--space-2) var(--space-4);
   display: flex;
   gap: var(--space-3);
   align-items: center;

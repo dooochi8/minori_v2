@@ -6,6 +6,7 @@ const styles = await readFile(new URL("../apps/client/app/styles.css", import.me
 const garden = await readFile(new URL("../apps/client/app/garden.css", import.meta.url), "utf8");
 const tokens = await readFile(new URL("../apps/client/app/tokens.css", import.meta.url), "utf8");
 const noteSize = tokens.match(/--font-size-note:\s*([^;]+);/u)?.[1];
+const controlSize = tokens.match(/--font-size-control:\s*([\d.]+)rem;/u)?.[1];
 const home = await readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8");
 
 test("設定と下部ナビは文字拡大に追従する44px相当の最小操作領域を持つ", () => {
@@ -29,6 +30,7 @@ test("補足文は13px相当以上、園選択は16px相当を保ち、長い内
     assert.match(block.replace(/var\(--font-size-note\)/gu, noteSize), /font-size:\s*0\.8125rem/u, selector);
   }
   assert.match(garden, /\.garden-panel__field select\s*\{[^}]*font-size:\s*var\(--font-size-control\)/u);
+  assert.ok(Number(controlSize) >= 1, `入力欄の文字が 16px 未満だと iOS が画面を拡大する: ${controlSize}rem`);
   assert.match(garden, /overflow-wrap:\s*anywhere/u);
   assert.match(styles, /@media \(max-width: 32rem\)\s*\{\s*\.app-topbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/u);
 });

@@ -254,10 +254,10 @@ input:disabled {
 }
 
 .form-message {
-  margin: 0.65rem 0 0;
-  padding: 0.9rem 1rem;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
-  font-size: 0.82rem;
+  font-size: var(--font-size-note);
   line-height: 1.6;
 }
 
@@ -610,7 +610,7 @@ input:disabled {
   .theme-option > span { min-height: 3.5rem; }
 }
 .sign-out-panel { margin-top: 1rem; }
-button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-button-primary-min-width)); min-height: var(--app-button-primary-min-height); padding: 0.65rem 0.85rem; }
+button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-button-primary-min-width)); min-height: var(--app-button-primary-min-height); padding: var(--space-2) var(--space-4); }
 .danger-button { width: auto; min-height: 2.9rem; padding: 0.65rem 1.25rem; color: var(--app-danger-ink); background: var(--app-danger); box-shadow: none; }
 
 .session-entry { min-height: 100dvh; padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); display: grid; place-items: center; }

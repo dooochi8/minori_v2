@@ -96,8 +96,7 @@
   }
 
   .compose-layout__result:empty {
-    isolation: isolate;
-    overflow: hidden;
+    overflow: clip;
   }
 
   .compose-layout__result:empty::after {
@@ -105,7 +104,6 @@
 
     content: "";
     position: absolute;
-    z-index: -1;
     inset-block-end: calc(var(--result-sun) * -0.5);
     inset-inline-end: calc(var(--result-sun) * -0.2);
     inline-size: var(--result-sun);
@@ -132,6 +130,10 @@
   padding: var(--compose-card-padding);
   border: 0;
   border-radius: var(--compose-card-radius);
+}
+
+.compose-card,
+.compose-source {
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
@@ -172,7 +174,7 @@
 .compose-field-frame,
 .compose-field-frame > .form-message,
 .compose-layout__result > .generation-progress {
-  scroll-margin-block: calc(1rem + env(safe-area-inset-top, 0px)) calc(1rem + var(--bottom-navigation-clearance, 0px));
+  scroll-margin-block: calc(var(--space-4) + env(safe-area-inset-top, 0px)) calc(var(--space-4) + var(--bottom-navigation-clearance, 0px));
 }
 
 .compose-field {
@@ -188,6 +190,7 @@
 
 .compose-field > span,
 .compose-field__label label {
+  margin: 0;
   color: var(--color-ink);
   font-size: var(--font-size-support);
   font-weight: 800;
@@ -208,7 +211,9 @@
 }
 
 .compose-field :is(input, textarea, select),
-.compose-edit-field :is(input, textarea) {
+.compose-edit-field :is(input, textarea),
+.geki-compose-editor :is(input, textarea, select),
+.text-draft-editor textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -239,7 +244,9 @@
 }
 
 .compose-field :is(input, textarea, select):focus,
-.compose-edit-field :is(input, textarea):focus {
+.compose-edit-field :is(input, textarea):focus,
+.geki-compose-editor :is(input, textarea, select):focus,
+.text-draft-editor textarea:focus {
   border-color: var(--color-accent);
   outline: 0.2rem solid var(--color-focus);
   outline-offset: 0;
@@ -266,7 +273,7 @@
 }
 
 .compose-options .compose-field > select {
-  min-height: calc(1.6em + 1.5rem + 2px);
+  min-height: calc(1.6em + var(--space-3) * 2 + 2px);
 }
 
 .compose-privacy,
@@ -293,7 +300,7 @@
 .compose-source pre {
   max-width: 100%;
   margin: var(--space-4) 0 0;
-  padding: var(--space-4) var(--space-4);
+  padding: var(--space-4);
   overflow: auto;
   border-radius: var(--radius-control);
   color: var(--color-ink);
@@ -371,12 +378,23 @@
 .compose-edit-field textarea {
   min-height: 13rem;
   margin-top: var(--space-2);
+}
+
+.text-draft-editor textarea {
+  min-height: 8rem;
+}
+
+.geki-compose-editor textarea {
+  min-height: 5.5rem;
+}
+
+:is(.compose-edit-field, .text-draft-editor, .geki-compose-editor) textarea {
   resize: vertical;
 }
 
 @supports (field-sizing: content) {
-  .compose-edit-field textarea {
-    min-height: 6rem;
+  :is(.compose-edit-field, .text-draft-editor, .geki-compose-editor) textarea {
+    min-height: 5.5rem;
     max-height: 70dvh;
     field-sizing: content;
   }
@@ -384,6 +402,7 @@
 
 .compose-copy,
 .compose-secondary {
+  width: fit-content;
   min-height: var(--app-button-secondary-min-height);
   margin: 0;
   padding: var(--space-2) var(--space-4);
@@ -402,13 +421,13 @@
   background: var(--color-accent-weak);
 }
 
-.compose-secondary.form-primary-button {
-  border-color: transparent;
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+.compose-check-actions > .form-primary-button {
+  margin: 0;
+  box-shadow: none;
+  font-size: var(--font-size-support);
 }
 
-.compose-field__label > .compose-copy {
+.compose-copy--field {
   margin-inline: calc(var(--space-2) * -1);
   padding-inline: var(--space-2);
   border-color: transparent;
@@ -430,8 +449,7 @@
 }
 
 .compose-copy:active:not(:disabled):not([aria-disabled="true"]),
-.compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
-.compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
+.compose-secondary:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -440,9 +458,9 @@
   background: var(--color-accent-weak);
 }
 
-.compose-secondary:active:not(:disabled):not(.form-primary-button) {
+.compose-secondary:active:not(:disabled):not([aria-disabled="true"]) {
   color: var(--color-accent-ink);
-  background: var(--color-accent-weak);
+  background: color-mix(in srgb, var(--color-accent-weak) 88%, var(--color-accent));
 }
 
 .compose-copy-status {
@@ -451,81 +469,6 @@
   font-size: var(--font-size-note);
   font-weight: 700;
   line-height: 1.55;
-}
-
-.compose-submit-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: grid;
-  gap: var(--space-4);
-  background: var(--color-surface-soft);
-  box-shadow: none;
-}
-
-.compose-submit-card::before,
-.compose-submit-card::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--motion-base) var(--ease-out);
-}
-
-.compose-submit-card::before {
-  inset: 0;
-  background: var(--texture-grain), var(--gradient-spotlight);
-}
-
-.compose-submit-card::after {
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  inline-size: min(6rem, 24%);
-  aspect-ratio: 1;
-  translate: 25% -40%;
-  border-radius: var(--radius-round);
-  background: var(--gradient-spotlight-sun);
-}
-
-.compose-submit-card[data-ready]::before,
-.compose-submit-card[data-ready]::after {
-  opacity: 1;
-}
-
-.compose-submit-card h2 {
-  padding-inline-end: var(--space-6);
-}
-
-.compose-submit-card[data-ready] > div,
-.compose-submit-card[data-ready] h2,
-.compose-submit-card[data-ready] .compose-submit-card__note {
-  color: var(--color-spotlight-ink);
-}
-
-.compose-submit-card[data-ready] :focus-visible {
-  outline-color: var(--color-spotlight-ink);
-}
-
-.compose-submit-card .form-primary-button {
-  width: 100%;
-}
-
-.compose-generate {
-  margin: 0;
-  color: var(--color-on-accent);
-  background: var(--color-accent);
-  box-shadow: var(--shadow-button);
-  font-size: var(--font-size-small-title);
-}
-
-.compose-submit-card[data-ready] .compose-generate {
-  color: var(--color-spotlight-sun-ink);
-  background: var(--color-spotlight-sun);
-}
-
-.compose-submit-card[data-ready] .compose-generate:active {
-  background: color-mix(in srgb, var(--color-spotlight-sun) 86%, var(--color-spotlight));
 }
 
 .compose-privacy-hints {
@@ -556,7 +499,7 @@
 .compose-policy {
   min-width: 0;
   max-width: 56rem;
-  padding: var(--space-4) var(--space-4);
+  padding: var(--space-4);
   border-radius: var(--radius-control);
   background: var(--color-surface-soft);
 }
@@ -597,7 +540,7 @@
     background: var(--color-surface);
   }
 
-  .compose-field__label > .compose-copy:hover:not(:disabled) {
+  .compose-copy--field:hover:not(:disabled) {
     border-color: transparent;
     color: var(--color-accent-ink);
     background: var(--color-accent-weak);
@@ -608,14 +551,6 @@
     background: var(--color-accent-weak);
   }
 
-  .compose-secondary.form-primary-button:hover:not(:disabled) {
-    border-color: transparent;
-    background: var(--color-accent-hover);
-  }
-
-  .compose-submit-card[data-ready] .compose-generate:hover:not(:active) {
-    background: color-mix(in srgb, var(--color-spotlight-sun) 80%, var(--color-spotlight-ink));
-  }
 }
 
 @container compose-page (max-width: 32rem) {
@@ -641,14 +576,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .compose-copy,
-  .compose-secondary,
-  .compose-generate {
+  .compose-secondary {
     transition: none;
   }
 
   .compose-copy:active:not(:disabled):not([aria-disabled="true"]),
-  .compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
-  .compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
+  .compose-secondary:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 
@@ -660,12 +593,6 @@
 }
 
 @media (forced-colors: active) {
-  .compose-submit-card {
-    border: 1px solid CanvasText;
-  }
-
-  .compose-submit-card::before,
-  .compose-submit-card::after,
   .compose-layout__result:empty::after {
     content: none;
   }

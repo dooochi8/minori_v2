@@ -42,6 +42,7 @@ export default async function aiComposeFirstField({ page, step, login, signedInH
   const viewports = given.width === SMALLEST.width && given.height === SMALLEST.height ? [given] : [given, SMALLEST];
   const outside = [];
   const marks = [];
+  const zoomed = [];
   const notices = [];
   for (const [entry, viewport] of ENTRIES.flatMap((target) => viewports.map((size) => [target, size]))) {
     await page.setViewportSize(viewport);
@@ -60,7 +61,9 @@ export default async function aiComposeFirstField({ page, step, login, signedInH
     if (fieldShown > bottom) outside.push(`${entry.screen}（${viewport.width}x${viewport.height}）: 園カード（${garden}px）を除くと、最初の入力欄の上から ${MINIMUM_FIELD_HEIGHT}px の下端が ${fieldShown}px で、見える範囲の下端 ${bottom}px を超える`);
 
     const mark = await page.locator(".compose-heading__mark").getAttribute("data-ai-app");
-    if (mark !== entry.screen) marks.push(`${entry.screen}: 見出しのアイコンが ${mark}`);
+    if (mark !== entry.screen) marks.push(`${entry.screen}（${viewport.width}x${viewport.height}）: 見出しのアイコンが ${mark}`);
+    const small = await page.locator("main :is(input:not([type=checkbox], [type=radio], [type=file], [type=hidden]), textarea, select):visible").evaluateAll((fields) => fields.filter((element) => parseFloat(getComputedStyle(element).fontSize) < 16).map((element) => `${element.tagName.toLowerCase()} ${getComputedStyle(element).fontSize}`));
+    if (small.length > 0) zoomed.push(`${entry.screen}（${viewport.width}x${viewport.height}）: ${small.join("、")}`);
 
     const summary = page.getByText(entry.notice, { exact: true });
     if (await summary.count() !== 1) notices.push(`${entry.screen}: 注意書き「${entry.notice}」が1つでない`);
@@ -68,6 +71,7 @@ export default async function aiComposeFirstField({ page, step, login, signedInH
     await step(`${entry.screen}（${viewport.width}x${viewport.height}） › 見出し「${entry.heading}」の下端 ${Math.round(headingBox.y + headingBox.height)}px、最初の入力欄の上端 ${fieldTop}px、上から ${MINIMUM_FIELD_HEIGHT}px の下端（園カードを除く）${fieldShown}px（園カード ${garden}px、見える範囲の下端 ${bottom}px）`, { screen: entry.screen, fullPage: false });
   }
 
+  await page.setViewportSize(given);
   await page.goto("/ai/mail");
   const summary = page.getByText("送信前に文面を確認してください", { exact: true });
   await summary.click();
@@ -77,5 +81,6 @@ export default async function aiComposeFirstField({ page, step, login, signedInH
 
   expect(outside.length === 0, `最初の入力欄が最初の画面に入らない:\n${outside.join("\n")}`);
   expect(marks.length === 0, `見出しのアイコンが画面の App と違う:\n${marks.join("\n")}`);
+  expect(zoomed.length === 0, `文字が 16px 未満の入力欄は、iOS で押すと画面が拡大する:\n${zoomed.join("\n")}`);
   expect(notices.length === 0, `注意書きの形が揃っていない:\n${notices.join("\n")}`);
 }

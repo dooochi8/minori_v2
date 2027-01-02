@@ -76,7 +76,7 @@
 
 .garden-panel__status button {
   width: fit-content;
-  min-height: 2.75rem;
+  min-height: var(--app-touch-target-min);
   padding: var(--space-2) var(--space-3);
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
@@ -108,7 +108,7 @@
   font-size: var(--font-size-control);
   width: 100%;
   min-height: 2.9rem;
-  padding: var(--space-3) var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--app-control-line);
   border-radius: var(--radius-small);
   color: var(--app-ink);
@@ -117,7 +117,7 @@
 
 .garden-panel__selected {
   margin-top: var(--space-3);
-  padding: var(--space-3) var(--space-3);
+  padding: var(--space-3);
   display: flex;
   align-items: center;
   justify-content: space-between;

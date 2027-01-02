@@ -304,7 +304,7 @@ export function YourokuComposeForm({
             <div className="compose-edit-field" key={field}>
               <div className="compose-field__label">
                 <label htmlFor={`youroku-${field}`}>{TEXT_FIELD_LABELS.youroku[field]}</label>
-                <button className="compose-copy" type="button" onClick={() => { void draftCopy.copy(field, draft[field]); }}>
+                <button className="compose-copy compose-copy--field" type="button" onClick={() => { void draftCopy.copy(field, draft[field]); }}>
                   <CopyLabel copied={draftCopy.state?.kind === "success" && draftCopy.state.field === field}>{TEXT_FIELD_LABELS.youroku[field]}をコピー</CopyLabel>
                 </button>
               </div>

@@ -49,6 +49,10 @@ test("AI App の見出しは戻るリンクを共通の部品で見出しの前�
   }));
   assert.match(html, /^<header class="compose-heading"><a [^>]*class="back-link"[^>]*href="\/runs\/run-1"[^>]*>← AI結果の詳細へ戻る<\/a><h1>/u);
   assert.equal(html.match(/<a /gu)?.length, 1);
+});
+
+test("AI App の見出しには、読み上げない App の絵が付く", () => {
+  const html = renderElement(createElement(ComposeHeading, { featureId: "mail", back: { destination: "AI結果の一覧", to: "/runs" }, title: ["メール返信"], lede: "説明", notice: { summary: "注意", details: "詳細" } }));
   assert.match(html, /<\/h1><span class="compose-heading__mark" data-ai-app="mail"><svg[^>]* aria-hidden="true"/u);
 });
 
