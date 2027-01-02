@@ -97,6 +97,22 @@
 | 作成画面・メールの確認・AI結果・園の共有 | 生成とメールの確認ができた印のチェックと、一覧が空のとき（絞り込みで0件になったときを含む）の案内の箱が、出たときに一度動く | `jelly-arrival.tsx` | Jelly の既定 | Jelly の既定（ばね） | 動かさず、チェックと箱は見える |
 | 設定 | 表示テーマを選ぶと、選んだ太陽・月・四角の絵が一度動く（キーボードで選んだときも） | `theme-options.tsx` | Jelly の既定 | Jelly の既定（ばね） | 動かさない |
 
+## ログイン画面のキャラ（HIRANO-983 の本人の依頼による例外）
+
+ログイン画面の5つの実のキャラは、本人の依頼（「ログイン画面なんか可愛くしたい！」、参考は Ooli の弾む登場と瞬き）で作った飾りで、100〜250ms の決まりの外に置く。入力とログインの処理は動きを待たない。くり返す動き（瞬き・挨拶の交代・漂い）は入力していない間だけ流し、入力欄にフォーカスがある間と送信中は止める。文字を1つ打つたびに動くものは作らない。
+
+| 画面 | 操作・きっかけ | 実装 | 時間 | イージング | reduce のとき |
+|---|---|---|---|---|---|
+| ログイン | 画面を開くと、5つの実のキャラが順に弾んで登場する | `login-friends/styles.css` `.login-friend__figure` | `--motion-friend-hop`、遅れ `--motion-stagger` ずつ。表情が変わるときの傾きは `--motion-slow` | `--ease-out`、`--ease-spring` | 弾まずに最初から並ぶ |
+| ログイン | サインインが通ると、ホームへ移るまでの間だけ跳ねる（移るのは待たせない） | `login-friends/styles.css` `.login-friends[data-mood="delighted"] .login-friend__figure` | `--motion-friend-hop`、遅れ `--motion-stagger` ずつ（登場は並べて残し、表情が戻っても登場し直さない） | `--ease-out` | 跳ねず、笑顔だけ |
+| ログイン | 入力欄にフォーカスすると、顔がフォームの方へ寄る | `login-friends/styles.css` `.login-friend__face` | `--motion-slow` | `--ease-out` | すぐに切り替わる |
+| ログイン | 入力していない間、ときどき瞬きする | `login-friends/styles.css` `.login-friend__blink` | `--motion-friend-idle` | `--ease-in-out` | 目を開けたまま |
+| ログイン | 入力していない間、ときどき「^ ^」の目になる | `login-friends/styles.css` `.login-friend__beam` | `--motion-friend-idle` | `--ease-in-out` | 出さない |
+| ログイン | 吹き出しの言葉が変わると、吹き出しが出直す。待っているときの挨拶だけ `--motion-slow` 遅れて出し、欄から送信ボタンへ移る一瞬には出さない | `login-friends/styles.css` `.login-friends__bubble` | `--motion-slow` | `--ease-spring` | 透明度だけで出る |
+| ログイン | 入力していない間、「おかえり」と時間帯の挨拶が交代する（「おかえり」の側） | `login-friends/styles.css` `.login-friends__words--first` | `--motion-friend-greeting` | `--ease-in-out` | 「おかえり」だけを出す |
+| ログイン | 同じ交代の、時間帯の挨拶の側 | `login-friends/styles.css` `.login-friends__words--second` | `--motion-friend-greeting` | `--ease-in-out` | 出さない |
+| ログイン | 背景の星・丸・雲がゆっくり漂う。待っているとき以外の表情では止まる | `login-friends/styles.css` `.login-friends__bit` | `--motion-friend-greeting` | `--ease-in-out` | 止める |
+
 ## 待ちの表示
 
 待ち時間を表す動きだけ、ゆっくり繰り返す。

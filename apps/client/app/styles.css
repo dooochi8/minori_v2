@@ -353,6 +353,9 @@ input:disabled {
   line-height: 1.65;
 }
 
+.login-submit { font-family: var(--font-heading); font-weight: var(--font-weight-heading); }
+.login-shell .availability-note { padding-top: 0; border-top: 0; text-align: center; }
+
 .availability-note a,
 .session-email { color: var(--app-link); }
 
@@ -719,10 +722,14 @@ button:active:not(:disabled),
     grid-template-columns: 1fr;
     gap: 1.25rem;
   }
+
+  .login-shell .registration-intro h1 { max-width: none; margin-top: var(--space-3); font-size: var(--font-size-section-title); text-align: center; }
+  .login-shell .registration-intro .lede { margin: var(--space-2) 0; font-size: var(--font-size-support); line-height: 1.7; }
 }
 
 @media (min-width: 801px) {
   .registration-intro > .brand { margin-bottom: auto; padding-bottom: 2.5rem; }
+  .login-shell .registration-intro > .brand { padding-bottom: 0; }
   .registration-intro .brand__mark { height: 4.5rem; }
 }
 

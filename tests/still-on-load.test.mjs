@@ -20,6 +20,16 @@ const EXEMPT = [
     reason: "生成した結果の項目は決まった順で、並べ替えがない。入りは新しい結果を出したときの演出",
   },
   {
+    file: `${CLIENT}/login-friends/styles.css`,
+    selector: ".login-friend__figure",
+    reason: "ログイン画面の5体は決まった順で並び、並べ替えもデータの読み込みもない。登場は画面を開くたびの演出（HIRANO-983）",
+  },
+  {
+    file: `${CLIENT}/login-friends/styles.css`,
+    selector: '.login-friends[data-mood="delighted"] .login-friend__figure',
+    reason: "サインインが通ったときだけの喜ぶ演出で、画面を開いたときには動かない（HIRANO-983）",
+  },
+  {
     file: `${CLIENT}/compose-screen.css`,
     selector: ".compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)",
     reason: "下書きの欄は AI App ごとに決まった順（TEXT_FIELDS）で、並べ替えがない。入りは新しい結果を出したときの演出",

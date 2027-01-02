@@ -729,6 +729,12 @@
 | 2027-01-02 | HIRANO-982 | override-loses-to-load-order | 共通の CSS の幅の狭い規則が、後から読む部品の CSS の同じ詳細度の規則に負け、余白が変わらなかった（Opus のレビュー、計測）。部品の中の余白は部品の CSS に置く | 記録 |
 | 2027-01-02 | HIRANO-982 | untested-branch | シナリオの待ち先を `role=status` からクラス名へ替え、役割を外しても落ちなくなった（Opus のレビュー、役割を外して確認）。役割も待ち先に入れ、描画の試験でも箱の役割を固定した | ルール化 HIRANO-717 |
 | 2027-01-02 | HIRANO-968 | real-time-window | drive の runs-list-motion が、増えた行が出るのを待ってから 200ms の動きを `getAnimations()` で読み、CI で1回、動きが先に終わって空になった。同じ読み方を4本のシナリオで見つけ、読む前に待ちを入れると3本が落ちた（runs-list-motion と management-hidamari は 300ms、再生を20分の1にしていた motion-entrance は5秒）。usage-recorded と、ピン留めの後に動かないことの確認は、終わった動きを見逃して通る形だった。再生を止めた中でだけ読める `held.animationsOf` と `held.pauseMidway` に寄せ、シナリオからの `getAnimations` の直接の読み取りを検査 `unheld-animation-read` で止める（毎フレーム・変化のたびに読む3行と、記録の関数を置く screen-transition の1行だけを除く）。launch-intro と entry-brand-panel は `getAnimations()` を使わずに、約0.6秒と約1秒で閉じる演出を出た後に読んでいて、検査では見つからない。最初のフレームの記録を読むか、再生を止めた中で読む形に直した。検査は、作業中に main へ入った home-overview（#596）の同じ読み方も見つけた | ルール化 HIRANO-968 |
+| 2027-01-02 | HIRANO-983 | engine-fallback-ignored | キャラの頬の色を `color-mix()` で作り、対応しない iOS（16.2 より前）では塗りの初期値の黒い楕円になる形だった（Opus のレビュー、未対応を模した Chromium で確認）。1色のトークンと透明度に替えた | 記録 |
+| 2027-01-02 | HIRANO-983 | entrance-replays-on-restore | 喜ぶ動きで `animation-name` を置き換えたため、確認に失敗して表情が戻ると登場の動きが最初から流れ、5体が消えた（Opus のレビュー）。登場を並べて残し、`login-friends` が登場の回数を見る。直す前の CSS で失敗し、直した後に通ることを確かめた | ルール化 HIRANO-983 |
+| 2027-01-02 | HIRANO-983 | unwired-sibling-input | 入力中は動きを止めると文書に書いたのに、同じ画面のログイン済みのときのパスワード欄と、ログアウトの処理中につながっていなかった（Opus のレビュー）。3つの欄を同じ `watch` でつなぎ、試験を足した | 記録 |
+| 2027-01-02 | HIRANO-983 | unmeasured-layout-state | 幅 1280・390・320px だけを測り、481〜800px ではキャラの分だけフォームが約160px 下がって、ログインボタンが画面の外に出た（Opus のレビュー）。`login-friends` が 481・667px でもメール欄の上端を測る。直す前の CSS で失敗し、直した後に通ることを確かめた | ルール化 HIRANO-983 |
+| 2027-01-02 | HIRANO-983 | rejected-look-lingers | 断られたあとにパスワードを打ち直し、送信ボタンを押す一瞬に、また断られた表情が出た（Opus の2回目のレビュー、120ms 押して記録）。入力に戻ったら断られた表情を終え、送信で無効になった欄から遅れて届く blur は数えない。修正前に落ちる試験を足した | 記録 |
+| 2027-01-02 | HIRANO-983 | throw-inside-route-handler | drive の route の処理の中で画面の状態を待ち、失敗するとシナリオの後片付けに届かず検証の実行全体が落ちる形だった（Opus の2回目のレビュー、同じ Playwright で再現）。`holdRequests` に解除後の応答を渡せるようにし、確認は本文で行う | 記録 |
 
 ## 集計できていない範囲
 
