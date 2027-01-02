@@ -1,3 +1,4 @@
+import { whileMotionHeld } from "./support/motion.mjs";
 import { lowestTextContrast } from "./support/surface-contrast.mjs";
 
 export const feature = "home-shell";
@@ -104,9 +105,12 @@ export default async function homeOverview({ page, step, login, signedInHome, se
   await page.emulateMedia({ reducedMotion: "reduce" });
   const more = page.locator(".home-quick__more");
   const closedScale = await more.evaluate((row) => getComputedStyle(row.firstElementChild).scale);
-  await toggle.click();
-  const reduced = { closedScale, running: await more.evaluate((row) => row.getAnimations({ subtree: true }).length) };
-  expect(reduced.running === 0 && reduced.closedScale === "none", `reduced-motion では動かさずに開く: ${JSON.stringify(reduced)}`);
+  const reduced = await whileMotionHeld(page, async (held) => {
+    await toggle.click();
+    await close.waitFor();
+    return { closedScale, moving: await held.animationsOf(more, { subtree: true }) };
+  });
+  expect(reduced.moving.length === 0 && reduced.closedScale === "none", `reduced-motion では動かさずに開く: ${JSON.stringify(reduced)}`);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await close.click();
   await quick.getByRole("link", { name: "メール返信", exact: true }).click();

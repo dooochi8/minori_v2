@@ -1,5 +1,6 @@
 import { frameRecord, letTimePassAfter, recordFramesFromLoad } from "./support/frame-watch.mjs";
 import { openAsNewLaunch } from "./support/launch-intro.mjs";
+import { whileMotionHeld } from "./support/motion.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home", "login"];
@@ -22,6 +23,23 @@ const DRAW_LIMIT_MS = 3000;
 function createIntroRecorder() {
   const record = { framesBeforeIntro: [], phases: [], shownMs: 0 };
   let phase = null;
+  const describe = (overlay, now) => {
+    if (overlay === null) return { phase: "closed", at: now, focused: [] };
+    const style = getComputedStyle(overlay);
+    const bloom = overlay.querySelector(".launch-intro__bloom");
+    return {
+      phase: overlay.dataset.phase,
+      at: now,
+      kind: overlay.dataset.kind,
+      animationName: style.animationName,
+      animationDuration: style.animationDuration,
+      canvases: overlay.querySelectorAll("canvas").length,
+      bloomDisplay: bloom === null ? null : getComputedStyle(bloom).display,
+      hostInert: document.querySelector(".launch-intro-host")?.inert ?? null,
+      focused: [],
+    };
+  };
+  const focusedLabel = () => document.activeElement === document.body ? "body" : document.activeElement?.getAttribute("aria-label") ?? null;
   return {
     record,
     readUntilEnded: (now) => {
@@ -32,9 +50,12 @@ function createIntroRecorder() {
       }
       const next = overlay?.dataset.phase ?? (phase === null ? null : "closed");
       if (next !== phase) {
-        const style = overlay === null ? null : getComputedStyle(overlay);
-        record.phases.push({ phase: next, at: now, animationName: style?.animationName ?? null, animationDuration: style?.animationDuration ?? null });
+        record.phases.push(describe(overlay, now));
         phase = next;
+      }
+      if (overlay !== null) {
+        const { focused } = record.phases.at(-1);
+        if (focused.at(-1) !== focusedLabel()) focused.push(focusedLabel());
       }
       if (phase !== null) record.shownMs = now - record.phases[0].at;
       return phase === "closed";
@@ -46,25 +67,14 @@ async function homeFlashes(page) {
   return (await frameRecord(page)).evaluate(({ framesBeforeIntro }) => framesBeforeIntro.filter(Boolean).length);
 }
 
-async function recordedPhases(page) {
-  return (await frameRecord(page)).evaluate(({ phases }) => phases);
+async function shownIntro(page) {
+  const shown = await page.waitForFunction((record) => record.phases[0], await frameRecord(page));
+  return shown.jsonValue();
 }
 
-async function overlayState(page) {
-  return page.locator(".launch-intro").evaluate((element) => {
-    const bloom = element.querySelector(".launch-intro__bloom");
-    const style = getComputedStyle(element);
-    return {
-      kind: element.dataset.kind,
-      phase: element.dataset.phase,
-      animationName: style.animationName,
-      animationDuration: style.animationDuration,
-      canvases: element.querySelectorAll("canvas").length,
-      bloomDisplay: bloom ? getComputedStyle(bloom).display : null,
-      hostInert: document.querySelector(".launch-intro-host")?.inert ?? null,
-      activeLabel: document.activeElement === document.body ? "body" : document.activeElement?.getAttribute("aria-label") ?? null,
-    };
-  });
+async function phasesUntilClosed(page) {
+  const phases = await page.waitForFunction(({ phases }) => phases.at(-1)?.phase === "closed" ? phases : null, await frameRecord(page));
+  return phases.jsonValue();
 }
 
 async function whilePressed(page, locator) {
@@ -102,12 +112,12 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   const openOrchard = async () => {
     await openAsNewLaunch(page, "/");
     await dialog.waitFor();
-    const state = await overlayState(page);
+    const state = await shownIntro(page);
     expect(state.kind === "orchard" && state.phase === "playing", `ログイン前の起動で5つの実の演出が出ない: ${JSON.stringify(state)}`);
   };
   const expectQuickClose = async (action) => {
     await dialog.waitFor({ state: "detached", timeout: SKIP_MAX_MS });
-    const phases = await recordedPhases(page);
+    const phases = await phasesUntilClosed(page);
     const fading = phases.find(({ phase }) => phase === "fading");
     expect(fading?.animationName === "launch-intro-leave" && fading.animationDuration === "0.2s", `${action}で 200ms のフェードにならない: ${JSON.stringify(phases)}`);
   };
@@ -115,11 +125,11 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await recordFramesFromLoad(page, createIntroRecorder);
   await page.goto("/");
   await dialog.waitFor();
-  const first = await overlayState(page);
+  const first = await shownIntro(page);
   expect(first.kind === "orchard" && first.phase === "playing", `ログイン前の起動で5つの実の演出が出ない: ${JSON.stringify(first)}`);
   expect(await homeFlashes(page) === 0, "演出の前にホームが見えた");
   expect(first.hostInert === true, "演出中に下の画面が inert でない");
-  expect(first.activeLabel === "minori をはじめる", `最初のフォーカスが演出の枠にない: ${first.activeLabel}`);
+  expect(first.focused.at(-1) === "minori をはじめる", `最初のフォーカスが演出の枠にない: ${JSON.stringify(first.focused)}`);
   const reachedBehind = await page.locator(".launch-intro-host").locator("a[href], button").first().evaluate((element) => {
     element.focus();
     return document.activeElement === element;
@@ -130,10 +140,9 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   expect(night.topLuma <= NIGHT_LUMA_MAX, `夜の景色が暗くない: ${JSON.stringify(night)}`);
   await step("home › ログイン前の起動 → 夜の果樹園と「スキップ」", { screen: "home", fullPage: false });
   await page.waitForFunction(({ record, flyingMs }) => record.shownMs >= flyingMs, { record: await frameRecord(page), flyingMs: FLYING_MS });
-  expect((await overlayState(page)).phase === "playing", "実が集まる途中で演出が終わった");
   await step("home › 5つの実が飛んで集まる途中", { screen: "home", fullPage: false });
   await dialog.waitFor({ state: "detached", timeout: ORCHARD_MS + ORCHARD_LATE_MS });
-  const phases = await recordedPhases(page);
+  const phases = await phasesUntilClosed(page);
   const [playing, leaving, closed] = phases;
   expect(phases.map(({ phase }) => phase).join(" ") === "playing leaving closed", `最後まで流れて閉じない: ${JSON.stringify(phases)}`);
   const playedMs = Math.round(leaving.at - playing.at);
@@ -189,13 +198,14 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   await dialog.waitFor({ state: "detached", timeout: SKIP_MAX_MS });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openAsNewLaunch(page, "/");
-  await dialog.waitFor();
-  const reduced = await overlayState(page);
+  await whileMotionHeld(page, async () => {
+    await openAsNewLaunch(page, "/");
+    await dialog.waitFor();
+    await step("home › 視差効果を減らす設定 → 動かないマークだけを出して 200ms で切り替える", { screen: "home", fullPage: false });
+  });
+  const [reduced] = await phasesUntilClosed(page);
   expect(reduced.canvases === 0 && reduced.bloomDisplay === "none", `視差効果を減らす設定でマーク以外が出た: ${JSON.stringify(reduced)}`);
   expect(reduced.animationName === "launch-intro-leave" && reduced.animationDuration === "0.2s", `視差効果を減らす設定が 200ms の切り替えでない: ${JSON.stringify(reduced)}`);
-  await step("home › 視差効果を減らす設定 → 動かないマークだけを出して 200ms で切り替える", { screen: "home", fullPage: false });
-  await dialog.waitFor({ state: "detached", timeout: BRIEF_MAX_MS });
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
   await openAsNewLaunch(page, "/login");
@@ -207,18 +217,17 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
   await openAsNewLaunch(page, "/");
-  await dialog.waitFor();
-  const openedAt = Date.now();
-  const brief = await overlayState(page);
+  const [brief, briefClosed] = await phasesUntilClosed(page);
   expect(brief.kind === "brief" && brief.canvases === 0, `ログイン中の起動で短い演出にならない: ${JSON.stringify(brief)}`);
-  expect(brief.activeLabel === "body", `操作なしで閉じる短い演出がフォーカスを奪っている: ${brief.activeLabel}`);
-  await dialog.waitFor({ state: "detached", timeout: BRIEF_MAX_MS });
-  const briefMs = Date.now() - openedAt;
-  expect(briefMs >= BRIEF_MIN_MS, `ログイン中の演出が短すぎる: ${briefMs}ms`);
+  expect(brief.focused.join() === "body", `操作なしで閉じる短い演出がフォーカスを奪っている: ${JSON.stringify(brief.focused)}`);
+  const briefMs = Math.round(briefClosed.at - brief.at);
+  expect(briefMs >= BRIEF_MIN_MS && briefMs <= BRIEF_MAX_MS, `ログイン中の演出の長さが約1秒でない: ${briefMs}ms`);
   await step(`home › ログイン中の起動は約1秒の短い演出（${briefMs}ms で閉じる）`, { screen: "home", fullPage: false });
 
-  await openAsNewLaunch(page, "/");
-  await skipButton.click();
+  await whileMotionHeld(page, async () => {
+    await openAsNewLaunch(page, "/");
+    await skipButton.click();
+  });
   await expectQuickClose("短い演出の「スキップ」");
 
   await logout();

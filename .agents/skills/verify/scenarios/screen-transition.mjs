@@ -167,7 +167,7 @@ export default async function screenTransition({ page, step, login, signedInHome
   await openHome(page);
   await page.locator(CARD_LINK).focus();
   const field = page.getByLabel(MAIL_FIELD);
-  const held = await whileMotionHeld(page, async () => {
+  const typed = await whileMotionHeld(page, async () => {
     await page.keyboard.press("Enter");
     await transitionStarted(page);
     if (!await appears(field)) return null;
@@ -175,17 +175,17 @@ export default async function screenTransition({ page, step, login, signedInHome
     await page.keyboard.type(TYPED_FIRST);
     return { value: await field.inputValue(), pieces: await transitionPieces(page) };
   });
-  if (held === null) {
+  if (typed === null) {
     const waitedForMotion = await appears(field);
     expect(false, waitedForMotion ? `「${MAIL_FIELD}」が、画面のつなぎの動きを止めている間は出ず、再開すると出た。動きの終わりを待っている` : `画面のつなぎの動きを再開しても「${MAIL_FIELD}」が出ない。動きではなく、画面の読み込みか API の失敗を調べる`);
   }
-  expect(held.pieces.some(({ piece }) => piece === SCREEN_ENTER) && held.pieces.every(({ currentTime }) => currentTime === 0), `入力した時点で画面のつなぎの動きが進んでいた: ${JSON.stringify(held.pieces)}`);
-  expect(held.value === TYPED_FIRST, `画面のつなぎの途中で打った文字が欠けた: ${held.value}`);
+  expect(typed.pieces.some(({ piece }) => piece === SCREEN_ENTER) && typed.pieces.every(({ currentTime }) => currentTime === 0), `入力した時点で画面のつなぎの動きが進んでいた: ${JSON.stringify(typed.pieces)}`);
+  expect(typed.value === TYPED_FIRST, `画面のつなぎの途中で打った文字が欠けた: ${typed.value}`);
   await transitionEnded(page);
   await page.keyboard.type(TYPED_NEXT);
   const finalValue = await field.inputValue();
   expect(finalValue === `${TYPED_FIRST}${TYPED_NEXT}`, `画面のつなぎが終わった後に続けて打った文字が欠けた: ${finalValue}`);
-  await step(`mail › キーボードで Enter → 画面のつなぎの動き（${held.pieces.length} 本）を 0ms で止めたまま「${MAIL_FIELD}」に「${held.value}」と打て、動きの終わりを待たない。動きを再開して終わった後も続けて打てる（${finalValue}）。reduce では動きが 1 本もなく、打った文字も欠けない`, { screen: "mail", fullPage: false });
+  await step(`mail › キーボードで Enter → 画面のつなぎの動き（${typed.pieces.length} 本）を 0ms で止めたまま「${MAIL_FIELD}」に「${typed.value}」と打て、動きの終わりを待たない。動きを再開して終わった後も続けて打てる（${finalValue}）。reduce では動きが 1 本もなく、打った文字も欠けない`, { screen: "mail", fullPage: false });
 
   await page.goto("/runs");
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });

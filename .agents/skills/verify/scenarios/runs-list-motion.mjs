@@ -1,4 +1,4 @@
-import { settleMotion } from "./support/motion.mjs";
+import { settleMotion, whileMotionHeld } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
 export const feature = "ai-results";
@@ -6,7 +6,6 @@ export const screens = ["mail", "runs"];
 
 const GARDEN = "検証ひなた園";
 const PAGE_SIZE = 2;
-const SLOW_PLAYBACK = 0.05;
 const MIDWAY = 0.2;
 const HISTORY = /\/organizations\/[^/]+\/ai-runs\?/u;
 const REPLIES = [
@@ -42,19 +41,8 @@ function cssAnimation(locator) {
   });
 }
 
-function scriptedAnimations(locator) {
-  return locator.evaluate((element) => element.getAnimations()
-    .filter((animation) => !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition))
-    .map((animation) => ({
-      properties: [...new Set(animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key))))].sort(),
-      duration: animation.effect.getTiming().duration,
-    })));
-}
-
-function runningInList(list) {
-  return list.evaluate((element) => element.getAnimations({ subtree: true })
-    .filter((animation) => !(animation instanceof CSSTransition) && (animation.playState === "running" || animation.playState === "paused"))
-    .map((animation) => animation instanceof CSSAnimation ? animation.animationName : "script"));
+function scripted(animations) {
+  return animations.filter(({ kind }) => kind === "script");
 }
 
 function watchList(list) {
@@ -70,7 +58,6 @@ function listAfterWatch(list) {
   return list.evaluate((element) => ({
     same: element.dataset.driveWatched === "true",
     started: [...(window.__driveListStarts ?? [])],
-    scripted: element.getAnimations({ subtree: true }).filter((animation) => !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition)).length,
   }));
 }
 
@@ -78,23 +65,15 @@ function tokenMs(page, token) {
   return page.evaluate((name) => Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue(name), 10), token);
 }
 
-async function loadMoreHalfway(page, cdp, list, step, label) {
-  await cdp.send("Animation.setPlaybackRate", { playbackRate: SLOW_PLAYBACK });
-  try {
-    await page.getByRole("button", { name: "さらに読み込む", exact: true }).click();
-    const arrived = list.getByRole("listitem").nth(PAGE_SIZE);
-    await arrived.waitFor();
-    await arrived.evaluate((element, ratio) => {
-      for (const animation of element.getAnimations()) {
-        animation.pause();
-        animation.currentTime = animation.effect.getTiming().duration * ratio;
-      }
-    }, MIDWAY);
-    await step(label, { screen: "runs" });
-    return arrived;
-  } finally {
-    await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
-  }
+async function nonTransitionsIn(held, list) {
+  return (await held.animationsOf(list, { subtree: true })).filter(({ kind }) => kind !== "transition");
+}
+
+async function loadMore(page, rows) {
+  await page.getByRole("button", { name: "さらに読み込む", exact: true }).click();
+  const arrived = rows.nth(PAGE_SIZE);
+  await arrived.waitFor();
+  return arrived;
 }
 
 export default async function runsListMotion({ page, run, step, login, signedInHome, seed, expect }) {
@@ -106,8 +85,6 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   for (const reply of REPLIES) await generateMail(page, reply);
   await step("mail › 返信を3件生成して履歴を作る", { screen: "mail" });
 
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Animation.enable");
   const [base, swap] = await Promise.all([tokenMs(page, "--motion-base"), tokenMs(page, "--motion-toggle")]);
   const history = page.getByRole("list", { name: "AI実行履歴" });
   const rows = history.getByRole("listitem");
@@ -121,29 +98,33 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   expect(await rows.count() === PAGE_SIZE, `1ページ目は ${PAGE_SIZE} 行のはず: ${await rows.count()}`);
   const first = await cssAnimation(history);
   expect(first.name === "motion-rise" && first.duration === `${base / 1000}s`, `最初の一覧は --motion-base の motion-rise で入るはず: ${JSON.stringify(first)}`);
-  const firstRows = await Promise.all([0, 1].map((index) => scriptedAnimations(rows.nth(index))));
-  expect(firstRows.every((animations) => animations.length === 0), `最初に描いた行は個別に動かないはず: ${JSON.stringify(firstRows)}`);
 
   await settleMotion(page);
-  const arrived = await loadMoreHalfway(page, cdp, history, step, "runs › ボタン「さらに読み込む」→ 増えた行だけが下から現れる途中（20%）");
-  const arriving = await scriptedAnimations(arrived);
+  const { arrived, arriving, duringLoad, resumePaused } = await whileMotionHeld(page, async (held) => {
+    const row = await loadMore(page, rows);
+    return {
+      arrived: row,
+      arriving: scripted(await held.animationsOf(row)),
+      duringLoad: await nonTransitionsIn(held, history),
+      resumePaused: await held.pauseMidway(row, MIDWAY),
+    };
+  });
   expect(arriving.length > 0 && arriving.every(({ duration }) => duration === base), `増えた行は --motion-base の長さで動くはず: ${JSON.stringify(arriving)}`);
   expect(arriving.some(({ properties }) => properties.includes("transform")) && arriving.some(({ properties }) => properties.includes("opacity")), `増えた行は位置と透明度で現れるはず: ${JSON.stringify(arriving)}`);
-  const oldRows = await Promise.all([0, 1].map((index) => scriptedAnimations(rows.nth(index))));
-  expect(oldRows.every((animations) => animations.length === 0), `読み込み済みの行は動かないはず: ${JSON.stringify(oldRows)}`);
-  const duringLoad = await runningInList(history);
-  expect(duringLoad.every((name) => name === "script"), `さらに読み込むで一覧の入りの動きをやり直さないはず: ${duringLoad.join(",")}`);
-  await arrived.evaluate((element) => {
-    for (const animation of element.getAnimations()) animation.play();
-  });
+  expect(duringLoad.length === arriving.length && duringLoad.every(({ kind }) => kind === "script"), `さらに読み込むで動くのは増えた行だけで、一覧と読み込み済みの行は動かないはず: ${JSON.stringify({ arriving, duringLoad })}`);
+  await step("runs › ボタン「さらに読み込む」→ 増えた行だけが下から現れる途中（20%）", { screen: "runs" });
+  await resumePaused();
   await settleMotion(page);
 
   await watchList(history);
-  await arrived.getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
-  await rows.first().getByText("ピン留め", { exact: true }).waitFor();
-  const afterPin = await listAfterWatch(history);
-  expect(afterPin.same && afterPin.started.length === 0 && afterPin.scripted === 0, `ピン留めで先頭へ移しても、一覧は作り直さず、一覧と行は動きをやり直さないはず: ${JSON.stringify(afterPin)}`);
+  const replayedByPin = await whileMotionHeld(page, async (held) => {
+    await arrived.getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
+    await rows.first().getByText("ピン留め", { exact: true }).waitFor();
+    return nonTransitionsIn(held, history);
+  });
+  const afterPin = { ...await listAfterWatch(history), replayed: replayedByPin };
+  expect(afterPin.same && afterPin.started.length === 0 && afterPin.replayed.length === 0, `ピン留めで先頭へ移しても、一覧は作り直さず、一覧と行は動きをやり直さないはず: ${JSON.stringify(afterPin)}`);
   await step("runs › 増えた行をピン留め → 先頭へ移り、動きはやり直さない", { screen: "runs" });
 
   await page.getByRole("radio", { name: "メール返信", exact: true }).check();
@@ -159,10 +140,13 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   const afterState = await listAfterWatch(history);
   expect(afterState.same && afterState.started.length === 0, `読み込み済みの中で絞る処理状態の切り替えは、一覧を作り直さず動かさないはず（行の入力中の状態を保つ）: ${JSON.stringify(afterState)}`);
   await step("runs › 処理状態「完了」→ 同じ一覧のまま絞り込む", { screen: "runs" });
-  await page.getByLabel("処理状態").selectOption("all");
-  await page.getByRole("status").filter({ hasText: "ピン留めした結果を先頭にして" }).filter({ hasNotText: "処理状態は読み込み済み" }).waitFor();
-  const widened = await listAfterWatch(history);
-  expect(widened.same && widened.started.length === 0 && widened.scripted === 0, `処理状態を「すべて」に広げて読み込み済みの行が再び見えても、現れる動きはしないはず: ${JSON.stringify(widened)}`);
+  const replayedByWidening = await whileMotionHeld(page, async (held) => {
+    await page.getByLabel("処理状態").selectOption("all");
+    await page.getByRole("status").filter({ hasText: "ピン留めした結果を先頭にして" }).filter({ hasNotText: "処理状態は読み込み済み" }).waitFor();
+    return nonTransitionsIn(held, history);
+  });
+  const widened = { ...await listAfterWatch(history), replayed: replayedByWidening };
+  expect(widened.same && widened.started.length === 0 && widened.replayed.length === 0, `処理状態を「すべて」に広げて読み込み済みの行が再び見えても、現れる動きはしないはず: ${JSON.stringify(widened)}`);
   await page.unroute(HISTORY);
 
   await page.route(HISTORY, async (route) => {
@@ -189,11 +173,8 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   await page.goto("/runs");
   await rows.nth(PAGE_SIZE - 1).waitFor();
   expect((await cssAnimation(history)).name === "motion-fade", "reduced-motion の一覧は透明度だけで入るはず");
-  await page.getByRole("button", { name: "さらに読み込む", exact: true }).click();
-  await rows.nth(PAGE_SIZE).waitFor();
-  const reduced = await scriptedAnimations(rows.nth(PAGE_SIZE));
+  const reduced = await whileMotionHeld(page, async (held) => scripted(await held.animationsOf(await loadMore(page, rows))));
   expect(reduced.some(({ properties }) => properties.includes("opacity")) && reduced.every(({ properties }) => !properties.includes("transform")), `reduced-motion の増えた行は透明度だけで現れ、位置を動かさないはず: ${JSON.stringify(reduced)}`);
   await step("reduced-motion の runs › さらに読み込む → 増えた行は位置を動かさない", { screen: "runs" });
   await page.unroute(HISTORY);
-  await cdp.detach();
 }

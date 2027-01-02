@@ -1,3 +1,5 @@
+import { whileMotionHeld } from "./support/motion.mjs";
+
 export const feature = "settings-usage";
 export const screens = ["mail", "usage"];
 
@@ -53,12 +55,16 @@ export default async function usageRecorded({ page, run, step, login, signedInHo
   const forced = await ringColors();
   expect(forced.every(({ value, track }) => value !== track), `強制カラーでも弧と下地を見分けられるはず: ${JSON.stringify(forced)}`);
   await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
-  await page.reload();
-  await page.locator(".usage-ring__value").first().waitFor();
-  const reduced = await page.locator(".usage-ring__value").evaluateAll((rings) => rings.map((ring) => ({
-    name: getComputedStyle(ring).animationName, running: ring.getAnimations().length,
-  })));
-  expect(reduced.every(({ name, running }) => name === "none" && running === 0), `視差効果を減らす設定では輪を動かさないはず: ${JSON.stringify(reduced)}`);
+  const reduced = await whileMotionHeld(page, async (held) => {
+    await page.reload();
+    const arcs = page.locator(".usage-ring__value");
+    await arcs.first().waitFor();
+    return Promise.all((await arcs.all()).map(async (arc) => ({
+      name: await arc.evaluate((element) => getComputedStyle(element).animationName),
+      animations: await held.animationsOf(arc),
+    })));
+  });
+  expect(reduced.length === cardCount && reduced.every(({ name, animations }) => name === "none" && animations.length === 0), `視差効果を減らす設定では輪を動かさないはず: ${JSON.stringify(reduced)}`);
   await page.emulateMedia({ reducedMotion: null, colorScheme: "dark" });
   const dark = await ringColors();
   expect(dark.every(({ value }, index) => value !== light[index].value), `ダークでは弧の色がダークのトークンに替わるはず: ${JSON.stringify([light, dark])}`);

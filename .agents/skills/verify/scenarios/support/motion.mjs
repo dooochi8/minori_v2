@@ -39,14 +39,65 @@ export function settleMotion(page) {
   }, { rounds: SETTLE_ROUNDS, shownKinds: SHOWN_KINDS });
 }
 
+function listAnimations(element, { subtree }) {
+  const bookkeeping = ["offset", "computedOffset", "easing", "composite"];
+  return element.getAnimations({ subtree }).map((animation) => {
+    const transition = animation.transitionProperty ?? null;
+    const name = animation.animationName ?? null;
+    return {
+      kind: transition !== null ? "transition" : name !== null ? "css" : "script",
+      name,
+      transition,
+      pseudo: animation.effect.pseudoElement ?? null,
+      properties: [...new Set(animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !bookkeeping.includes(key))))].sort(),
+      duration: animation.effect.getComputedTiming().duration,
+    };
+  });
+}
+
+async function pauseMidway(locator, ratio) {
+  const paused = await locator.evaluateHandle((element, share) => {
+    const finite = element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect.getComputedTiming().endTime));
+    for (const animation of finite) {
+      animation.pause();
+      const { delay, duration } = animation.effect.getTiming();
+      animation.currentTime = delay + duration * share;
+    }
+    return finite;
+  }, ratio);
+  return async function resumePaused() {
+    await paused.evaluate((animations) => {
+      for (const animation of animations) animation.play();
+    });
+    await paused.dispose();
+  };
+}
+
+function holdMotion() {
+  let holding = true;
+  const whileHolding = (read) => async (...input) => {
+    if (!holding) throw new Error("held は whileMotionHeld に渡した処理の中でだけ使う。外では動きが進み、終わった動きを読み落とす");
+    return read(...input);
+  };
+  return {
+    held: {
+      animationsOf: whileHolding((locator, { subtree = false } = {}) => locator.evaluate(listAnimations, { subtree })),
+      pauseMidway: whileHolding(pauseMidway),
+    },
+    release: () => { holding = false; },
+  };
+}
+
 export async function whileMotionHeld(page, work) {
   const cdp = await page.context().newCDPSession(page);
+  const { held, release } = holdMotion();
   const setPlaybackRate = (playbackRate) => cdp.send("Animation.setPlaybackRate", { playbackRate });
   return withCleanup(async () => {
     await cdp.send("Animation.enable");
     await setPlaybackRate(0);
-    return work();
+    return work(held);
   }, async () => {
+    release();
     await setPlaybackRate(1);
     await cdp.detach();
   });

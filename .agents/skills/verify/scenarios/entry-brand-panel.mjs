@@ -1,5 +1,6 @@
 import { contrastRatio } from "./support/contrast.mjs";
 import { openAsNewLaunch } from "./support/launch-intro.mjs";
+import { whileMotionHeld } from "./support/motion.mjs";
 
 export const feature = "auth";
 export const screens = ["login", "register", "verify-email", "legal", "invitation", "home", "not-found"];
@@ -79,11 +80,14 @@ export default async function entryBrandPanel({ page, step, expect }) {
 
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await openAsNewLaunch(page, "/");
     const dialog = page.getByRole("dialog", { name: "minori をはじめる" });
-    await dialog.waitFor();
-    const intro = await page.locator(".launch-intro").evaluate((overlay) => ({ background: getComputedStyle(overlay).backgroundColor, mark: overlay.querySelector(".launch-mark")?.getAttribute("src") ?? null }));
-    await step(`${colorScheme} 起動演出（動きを減らす設定）→ マークの画像 ${intro.mark}・背景 ${intro.background}`, { screen: "home", fullPage: false });
+    const intro = await whileMotionHeld(page, async () => {
+      await openAsNewLaunch(page, "/");
+      await dialog.waitFor();
+      const shown = await page.locator(".launch-intro").evaluate((overlay) => ({ background: getComputedStyle(overlay).backgroundColor, mark: overlay.querySelector(".launch-mark")?.getAttribute("src") ?? null }));
+      await step(`${colorScheme} 起動演出（動きを減らす設定）→ マークの画像 ${shown.mark}・背景 ${shown.background}`, { screen: "home", fullPage: false });
+      return shown;
+    });
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
