@@ -1,7 +1,7 @@
 import {
-  isOpsOrganizationFeatureSuspensions,
-  isOpsOrganizationQuotaGrants,
-  isOpsOverview,
+  decodeOpsOrganizationFeatureSuspensions,
+  decodeOpsOrganizationQuotaGrants,
+  decodeOpsOverview,
   isPublicApiError,
   OPS_CHANGE_RESPONSE_MAX_BYTES,
   OPS_RESPONSE_MAX_BYTES,
@@ -9,7 +9,7 @@ import {
   type OpsFeatureSuspensionChange,
   type OpsOrganizationFeatureSuspensions,
   type OpsOrganizationQuotaGrants,
-  type OpsOverview,
+  type ShownOpsOverview,
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
@@ -20,13 +20,13 @@ export type OpsRequest = (input: RequestInfo | URL, init?: RequestInit) => Promi
 export type OpsReadResult<T> = Readonly<{ kind: "ready"; value: T }> | Readonly<{ kind: "not_found" | "unavailable" }>;
 
 export type OpsOverviewResult =
-  | Readonly<{ kind: "ready"; overview: OpsOverview }>
+  | Readonly<{ kind: "ready"; overview: ShownOpsOverview }>
   | Readonly<{ kind: "not_found" | "unavailable" }>;
 
 export async function readOps<T>(
   path: string,
   maxBytes: number,
-  isExpected: (value: unknown) => value is T,
+  decode: (value: unknown) => T | null,
   request: OpsRequest,
   signal?: AbortSignal,
 ): Promise<OpsReadResult<T>> {
@@ -37,10 +37,10 @@ export async function readOps<T>(
     await response.body?.cancel().catch(() => undefined);
     return { kind: response.status === 404 ? "not_found" : "unavailable" };
   }
-  const value = await readBoundedJson(response, {
+  const value = decode(await readBoundedJson(response, {
     maxBytes, tooLargeError: "OPS_RESPONSE_TOO_LARGE", missingBodyError: "OPS_RESPONSE_MISSING",
-  }).catch(() => null);
-  return isExpected(value) ? { kind: "ready", value } : { kind: "unavailable" };
+  }).catch(() => null));
+  return value === null ? { kind: "unavailable" } : { kind: "ready", value };
 }
 
 export async function fetchOpsOverview(
@@ -48,7 +48,7 @@ export async function fetchOpsOverview(
   signal: AbortSignal,
   request: OpsRequest = apiFetch,
 ): Promise<OpsOverviewResult> {
-  const read = await readOps("/api/v1/ops/overview", OPS_RESPONSE_MAX_BYTES, isOpsOverview, request, signal);
+  const read = await readOps("/api/v1/ops/overview", OPS_RESPONSE_MAX_BYTES, decodeOpsOverview, request, signal);
   if (read.kind !== "ready") return read;
   return read.value.operator_user_id === operatorUserId ? { kind: "ready", overview: read.value } : { kind: "unavailable" };
 }
@@ -92,7 +92,7 @@ async function postOpsChange<Changed extends Readonly<{ organization_id: string 
   organizationId: string,
   path: string,
   body: unknown,
-  isChanged: (value: unknown) => value is Changed,
+  decode: (value: unknown) => Changed | null,
   request: OpsRequest,
 ): Promise<OpsChangeResult<Changed>> {
   const response = await request(
@@ -100,9 +100,8 @@ async function postOpsChange<Changed extends Readonly<{ organization_id: string 
     { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
   );
   const parsed = await readBoundedJson(response, CHANGE_LIMITS).catch(() => null);
-  if (response.ok && isChanged(parsed) && parsed.organization_id === organizationId) {
-    return { kind: "changed", organization: parsed };
-  }
+  const changed = response.ok ? decode(parsed) : null;
+  if (changed?.organization_id === organizationId) return { kind: "changed", organization: changed };
   const message = response.ok ? null : refusalMessage(parsed);
   return message === null ? { kind: "unavailable" } : { kind: "refused", message };
 }
@@ -114,7 +113,7 @@ export function changeFeatureSuspension(
   reason: string,
   request: OpsRequest = apiFetch,
 ): Promise<FeatureSuspensionChangeResult> {
-  return postOpsChange(organizationId, `features/${featureId}/${change}`, { reason }, isOpsOrganizationFeatureSuspensions, request);
+  return postOpsChange(organizationId, `features/${featureId}/${change}`, { reason }, decodeOpsOrganizationFeatureSuspensions, request);
 }
 
 export function createQuotaGrant(
@@ -124,7 +123,7 @@ export function createQuotaGrant(
   request: OpsRequest = apiFetch,
 ): Promise<QuotaGrantChangeResult> {
   return postOpsChange(organizationId, `features/${featureId}/quota-grants`,
-    { user_credits: grant.userCredits, expires_on: grant.expiresOn, reason: grant.reason }, isOpsOrganizationQuotaGrants, request);
+    { user_credits: grant.userCredits, expires_on: grant.expiresOn, reason: grant.reason }, decodeOpsOrganizationQuotaGrants, request);
 }
 
 export function revokeQuotaGrant(
@@ -134,5 +133,5 @@ export function revokeQuotaGrant(
   request: OpsRequest = apiFetch,
 ): Promise<QuotaGrantChangeResult> {
   return postOpsChange(organizationId, `quota-grants/${encodeURIComponent(grantId)}/revoke`, { reason },
-    isOpsOrganizationQuotaGrants, request);
+    decodeOpsOrganizationQuotaGrants, request);
 }

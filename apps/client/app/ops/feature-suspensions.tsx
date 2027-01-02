@@ -5,7 +5,7 @@ import {
   OPS_CHANGE_REASON_MESSAGE,
   validateOpsChangeReason,
   type Core6FeatureId,
-  type OpsOrganization,
+  type ShownOpsOrganization,
   type OpsOrganizationFeatureSuspensions,
 } from "@minori/contracts";
 import { useState } from "react";
@@ -18,7 +18,7 @@ const CHANGE_UNAVAILABLE: FeatureSuspensionChangeResult = { kind: "unavailable" 
 const FIRST_FEATURE_ID = CORE6_FEATURES[0].id;
 
 export function FeatureSuspensionControls({ organization, onChanged }: {
-  organization: OpsOrganization;
+  organization: ShownOpsOrganization;
   onChanged: (organization: OpsOrganizationFeatureSuspensions) => void;
 }) {
   const [featureId, setFeatureId] = useState<Core6FeatureId>(FIRST_FEATURE_ID);

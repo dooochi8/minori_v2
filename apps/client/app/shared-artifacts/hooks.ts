@@ -88,7 +88,11 @@ export function useSharedArtifactList(options: ListOptions) {
             kind: "ready",
             loadingMore: false,
             loadMoreError: null,
-            page: { ...result.value, items: [...current.page.items, ...result.value.items.filter((item) => !existingIds.has(item.id))] },
+            page: {
+              ...result.value,
+              items: [...current.page.items, ...result.value.items.filter((item) => !existingIds.has(item.id))],
+              skipped: current.page.skipped + result.value.skipped,
+            },
           });
           return;
         }

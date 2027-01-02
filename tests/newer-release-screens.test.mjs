@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { createRequire, register } from "node:module";
+import test from "node:test";
+
+import { installMinDom } from "./helpers/min-dom.mjs";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
+const window = installMinDom();
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const { act, waitUntil } = await import("./helpers/garden-route.mjs");
+const { FilteredHistory } = await import("../apps/client/dist/types/app/ai-results/history-filters.js");
+const { useAiRunHistory } = await import("../apps/client/dist/types/app/ai-results/hooks.js");
+const { HomeRecentRuns } = await import("../apps/client/dist/types/app/home-recent-runs/components.js");
+const { homeWeek } = await import("../apps/client/dist/types/app/home-week/model.js");
+const { SharedArtifactList } = await import("../apps/client/dist/types/app/shared-artifacts/components.js");
+const { useSharedArtifactList } = await import("../apps/client/dist/types/app/shared-artifacts/hooks.js");
+
+const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
+const { createElement } = clientRequire("react");
+const { createRoot } = clientRequire("react-dom/client");
+const { renderToStaticMarkup } = clientRequire("react-dom/server");
+const { MemoryRouter } = clientRequire("react-router");
+
+const FROM_A_NEWER_RELEASE = "value-from-a-newer-release";
+const GARDEN = "garden-a";
+const USER = "user-a";
+const UPDATED = "2026-12-28T01:00:00.000Z";
+const render = (component, props) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(component, props)));
+const run = (runId, overrides = {}) => ({
+  runId, organizationId: GARDEN, userId: USER, featureId: "mail", status: "succeeded", settlementStatus: "settled", resultReference: null, summary: null,
+  updatedAt: UPDATED, resultAvailable: true, title: `返信 ${runId}`, pinned: false, archived: false, ...overrides,
+});
+const pageOf = (items, skipped, nextCursor = null) => ({ organizationId: GARDEN, userId: USER, items, skipped, nextCursor });
+const noop = () => undefined;
+const filters = {
+  server: { feature: null, from: null, to: null, archived: false }, state: "all", active: false,
+  setFeature: noop, setFrom: noop, setTo: noop, setArchived: noop, setState: noop, clear: noop,
+};
+const historyHtml = (page) => render(FilteredHistory, { page, filters, loadingMore: false, onLoadMore: noop, onChangeEntry: async () => ({ kind: "invalid" }) });
+const sharedHtml = (items, skipped) => render(SharedArtifactList, { items, skipped, nextCursor: null, loadingMore: false, loadMoreError: null, onLoadMore: noop });
+const share = (id, overrides = {}) => ({
+  id, organization_id: GARDEN, feature_id: "mail", visibility: "organization", status: "active", content: JSON.stringify({ subject: `お知らせ ${id}`, body: "本文" }),
+  file_ids: [], author_display: { kind: "active", name: "山田" }, viewer_is_author: false, created_at: UPDATED, retention_expires_at: "2027-12-28T01:00:00.000Z", ...overrides,
+});
+
+test("履歴は、表示できない結果があればその件数を伝え、残りの結果を出す", () => {
+  const html = historyHtml(pageOf([run("run-1")], 2));
+  assert.match(html, /返信 run-1/u);
+  assert.match(html, /この画面では表示できない結果が2件あります。ページを読み込み直すと、表示できることがあります。/u);
+  assert.doesNotMatch(historyHtml(pageOf([run("run-1")], 0)), /表示できない結果/u);
+});
+
+test("履歴の全部が表示できないときも、結果がないとは言わない", () => {
+  for (const nextCursor of [null, "cursor-1"]) {
+    const html = historyHtml(pageOf([], 1, nextCursor));
+    assert.match(html, /この画面では表示できない結果が1件あります/u);
+    assert.doesNotMatch(html, /AI結果はありません|別の一覧へ移しました/u);
+  }
+  const home = render(HomeRecentRuns, { history: { kind: "ready", page: pageOf([], 1) }, onRetry: noop });
+  assert.match(home, /この画面では表示できない結果が1件あります/u);
+  assert.doesNotMatch(home, /まだAI結果がありません/u);
+});
+
+test("今週の件数は、表示できない結果があれば言い切らない", () => {
+  const now = Date.parse("2026-12-29T03:00:00.000Z");
+  assert.deepEqual(homeWeek(pageOf([run("run-1")], 0), now).total, { kind: "exact", count: 1 });
+  const week = homeWeek(pageOf([run("run-1")], 1), now);
+  assert.deepEqual(week.total, { kind: "atLeast", count: 1 });
+  assert.deepEqual(week.today, { kind: "unknown" });
+});
+
+test("園の共有は、表示できない共有があればその件数を伝え、全部が表示できなくても「ない」とは言わない", () => {
+  const html = sharedHtml([share("share-1")], 1);
+  assert.match(html, /お知らせ share-1/u);
+  assert.match(html, /この画面では表示できない共有が1件あります/u);
+  const nothingShown = sharedHtml([], 3);
+  assert.match(nothingShown, /この画面では表示できない共有が3件あります/u);
+  assert.doesNotMatch(nothingShown, /まだ共有はありません|<ul/u);
+  assert.match(sharedHtml([], 0), /まだ共有はありません/u);
+});
+
+async function mountHook(useHook, props) {
+  const container = window.document.createElement("div");
+  let latest;
+  const report = (next) => { latest = next; };
+  function Probe({ report: publish }) {
+    publish(useHook(props));
+    return null;
+  }
+  const root = createRoot(container);
+  await act(async () => { root.render(createElement(Probe, { report })); });
+  return { latest: () => latest, unmount: () => act(async () => { root.unmount(); }) };
+}
+
+test("履歴の続きを読むと、表示できない件数を足す", async () => {
+  const request = async (path) => Response.json(new URL(path, "http://minori.invalid").searchParams.has("cursor")
+    ? { organizationId: GARDEN, userId: USER, items: [run("run-3"), run("run-4", { settlementStatus: FROM_A_NEWER_RELEASE })], nextCursor: null }
+    : { organizationId: GARDEN, userId: USER, items: [run("run-1"), run("run-2", { status: FROM_A_NEWER_RELEASE })], nextCursor: "cursor-1" });
+  const hook = await mountHook(useAiRunHistory, { enabled: true, organizationId: GARDEN, userId: USER, filter: filters.server, request });
+  await waitUntil(() => hook.latest().state.kind === "ready");
+  assert.equal(hook.latest().state.page.skipped, 1);
+  await act(async () => { hook.latest().loadMore(); });
+  await waitUntil(() => hook.latest().state.page.nextCursor === null);
+  assert.deepEqual([hook.latest().state.page.items.map(({ runId }) => runId), hook.latest().state.page.skipped], [["run-1", "run-3"], 2]);
+  await hook.unmount();
+});
+
+test("共有の続きを読むと、表示できない件数を足す", async (context) => {
+  const original = globalThis.fetch;
+  context.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async (input) => {
+    const { pathname, searchParams } = new URL(String(input), "http://minori.invalid");
+    if (pathname === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: USER, name: "職員", email: "staff@example.test" } });
+    if (pathname === "/api/v1/organizations") {
+      return Response.json({ userId: USER, organizations: [{ id: GARDEN, name: "ひかり園", slug: "hikari", role: "member", suspendedFeatureIds: [], aiKeys: { blockedFeatureIds: [], failingProviders: [] }, aiCost: { reached: null, stoppedFeatureIds: [], stopLineBelowOneImage: false } }] });
+    }
+    return Response.json(searchParams.has("cursor")
+      ? { items: [share("share-3"), share("share-4", { visibility: FROM_A_NEWER_RELEASE })], next_cursor: null }
+      : { items: [share("share-1"), share("share-2", { feature_id: FROM_A_NEWER_RELEASE })], next_cursor: "cursor-1" });
+  };
+  const hook = await mountHook(useSharedArtifactList, { enabled: true, organizationId: GARDEN, userId: USER });
+  await waitUntil(() => hook.latest().state.kind === "ready");
+  assert.equal(hook.latest().state.page.skipped, 1);
+  await act(async () => { hook.latest().loadMore(); });
+  await waitUntil(() => hook.latest().state.page.nextCursor === null);
+  assert.deepEqual([hook.latest().state.page.items.map(({ id }) => id), hook.latest().state.page.skipped], [["share-1", "share-3"], 2]);
+  await hook.unmount();
+});

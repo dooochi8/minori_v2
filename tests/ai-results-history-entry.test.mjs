@@ -271,7 +271,7 @@ test("表示する履歴の選択でアーカイブへ切り替えられ、0件�
     setFeature: () => undefined, setFrom: () => undefined, setTo: () => undefined,
     setArchived: (value) => changes.push(value), setState: () => undefined, clear: () => undefined,
   };
-  const empty = { organizationId: "garden-a", userId: "user-a", items: [], nextCursor: null };
+  const empty = { organizationId: "garden-a", userId: "user-a", items: [], skipped: 0, nextCursor: null };
   const html = render(createElement(FilteredHistory, { page: empty, filters, loadingMore: false, onLoadMore: () => undefined, onChangeEntry: async () => ({ kind: "invalid" }) }));
   assert.match(html, /アーカイブした結果はありません/u);
   assert.match(html, />通常の履歴を表示</u);

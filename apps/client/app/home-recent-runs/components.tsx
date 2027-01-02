@@ -8,6 +8,7 @@ import { formatAiRunUpdatedAt, type AiRunHistoryItem } from "../ai-results/model
 import { aiRunDetailPath } from "../ai-results/paths";
 import type { HomeHistoryView } from "../home-history";
 import { LineIcon, featureIconName } from "../line-icon";
+import { SkippedRowsNote } from "../skipped-rows-note";
 
 export const HOME_RECENT_RUNS_LIMIT = 3;
 
@@ -15,6 +16,7 @@ export type HomeRecentRunsView =
   | Readonly<{ kind: "loading" }>
   | Readonly<{ kind: "error"; title: string; retry: boolean }>
   | Readonly<{ kind: "empty" }>
+  | Readonly<{ kind: "skipped"; count: number }>
   | Readonly<{ kind: "ready"; items: readonly AiRunHistoryItem[] }>;
 
 function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
@@ -25,7 +27,9 @@ function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
 export function homeRecentRunsView(history: HomeHistoryView): HomeRecentRunsView {
   if (history.kind !== "ready") return history;
   const items = [...history.page.items].sort(newestFirst).slice(0, HOME_RECENT_RUNS_LIMIT);
-  return items.length === 0 ? { kind: "empty" } : { kind: "ready", items };
+  if (items.length > 0) return { kind: "ready", items };
+  const { skipped } = history.page;
+  return skipped > 0 ? { kind: "skipped", count: skipped } : { kind: "empty" };
 }
 
 export function HomeRecentRuns({ history, onRetry }: { readonly history: HomeHistoryView; readonly onRetry: () => void }) {
@@ -51,6 +55,8 @@ export function HomeRecentRunsPanel({ view, onRetry }: { readonly view: HomeRece
           <p>{view.title}</p>
           {view.retry ? <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button> : null}
         </div>
+      ) : view.kind === "skipped" ? (
+        <div className="home-recent__message"><SkippedRowsNote count={view.count} name="結果" /></div>
       ) : view.kind === "empty" ? (
         <p className="home-recent__message">まだAI結果がありません</p>
       ) : (

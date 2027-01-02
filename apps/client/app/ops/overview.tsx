@@ -8,9 +8,10 @@ import {
   type OpsErrorGroup,
   type OpsLifecycleStatus,
   type OpsMembershipStatus,
-  type OpsOrganization,
+  type ShownOpsOrganization,
   type OpsOrganizationChange,
-  type OpsOverview,
+  type ShownOpsOverview,
+  type ShownAiKeyStatus,
   type OpsUser,
 } from "@minori/contracts";
 
@@ -85,7 +86,7 @@ const CLIENT_ERROR_SCREEN_LABELS: Readonly<Record<ClientErrorScreen, string>> = 
   unknown: "不明",
 };
 
-function AiKeyStatusList({ statuses }: { statuses: OpsAiKeyStatuses }) {
+function AiKeyStatusList({ statuses }: { statuses: OpsAiKeyStatuses<ShownAiKeyStatus> }) {
   return (
     <ul className="ops-ai-keys">
       {AI_KEY_PROVIDERS.map((provider) => (
@@ -96,7 +97,7 @@ function AiKeyStatusList({ statuses }: { statuses: OpsAiKeyStatuses }) {
 }
 
 function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
-  organizations: readonly OpsOrganization[];
+  organizations: readonly ShownOpsOrganization[];
   truncated: boolean;
   onOrganizationChanged: (change: OpsOrganizationChange) => void;
 }) {
@@ -276,7 +277,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
 }
 
 export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: {
-  overview: OpsOverview;
+  overview: ShownOpsOverview;
   onRefresh: () => void;
   onOrganizationChanged: (change: OpsOrganizationChange) => void;
 }) {

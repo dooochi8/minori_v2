@@ -142,6 +142,7 @@ export function useAiRunHistory(options: HistoryOptions) {
             page: {
               ...result.page,
               items: [...latest.page.items, ...appended],
+              skipped: latest.page.skipped + result.page.skipped,
             },
           });
         } else {

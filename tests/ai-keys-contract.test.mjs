@@ -69,9 +69,9 @@ test("状態の応答は、役割ごとの形と事業者の順をそのまま�
 
 test("状態の応答は、キーの値らしい余分な項目・足りない事業者・矛盾した値を受け取らない", () => {
   for (const entry of [
-    registered({ api_key: "synthetic-key" }), registered({ status: "unknown" }), registered({ credential_id: "" }), registered({ registered_at: "yesterday" }),
+    registered({ api_key: "synthetic-key" }), registered({ status: "使えます" }), registered({ credential_id: "" }), registered({ registered_at: "yesterday" }),
     registered({ paid_key_confirmed_at: "2026-12-28T00:00:00.000Z" }), registeredGoogle({ paid_key_confirmed_at: null }),
-    registered({ last_failure: { kind: "other", at: "2026-12-28T00:00:00.000Z" } }), registered({ last_failure: { kind: "key_rejected" } }),
+    registered({ last_failure: { kind: "その他", at: "2026-12-28T00:00:00.000Z" } }), registered({ last_failure: { kind: "key_rejected" } }),
     { provider: "anthropic", status: "unregistered", credential_id: "credential-1" }, { provider: "openai", status: "unregistered" }, null,
   ]) {
     assert.equal(decodeManagedAiKey(entry), null, JSON.stringify(entry));

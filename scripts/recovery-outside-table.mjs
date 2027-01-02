@@ -1,6 +1,5 @@
-import path from "node:path";
 import ts from "typescript";
-import { createProjectProgram } from "./typescript-project.mjs";
+import { createProjectProgram, repositoryPathOf } from "./typescript-project.mjs";
 import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, constInitializer, declarationOf, isFunctionLike, isTextLiteral, lineOf, memberName, outermostTransparentWrapper, resolveAlias, returnedExpressions, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
@@ -260,7 +259,7 @@ function findingsIn(node, checker, reader) {
 
 export function recoveriesOutsideTable({ root, virtualFiles = new Map() }) {
   const program = createProjectProgram(root, PROJECT, virtualFiles);
-  const relative = (source) => path.relative(root, source.fileName).split(path.sep).join("/");
+  const relative = repositoryPathOf(root);
   const inTable = (source) => relative(source).startsWith(TABLE_DIRECTORY);
   const checker = program.getTypeChecker();
   const reader = recoveryReader(checker, inTable);

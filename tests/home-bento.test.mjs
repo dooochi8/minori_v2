@@ -29,7 +29,7 @@ function item(index, overrides = {}) {
   };
 }
 
-const ready = (items) => ({ kind: "ready", loadingMore: false, page: { organizationId: ORG, userId: USER, items, nextCursor: null } });
+const ready = (items) => ({ kind: "ready", loadingMore: false, page: { organizationId: ORG, userId: USER, items, skipped: 0, nextCursor: null } });
 const at = (minute) => `2026-12-19T01:${String(minute).padStart(2, "0")}:00.000Z`;
 
 test("最近のAI結果は新しい順に3件だけを出し、ピン留めした古い結果を先頭にしない", () => {

@@ -6,8 +6,8 @@ import {
   type AiKeyProvider,
   type AiKeyRecheckRequest,
   type AiKeyRegistrationRequest,
-  type ManagedAiKey,
-  type ManagedAiKeySettings,
+  type ShownAiKey,
+  type ShownAiKeySettings,
 } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
@@ -18,12 +18,12 @@ import { apiFetch } from "../platform/api-fetch.js";
 export type AiKeyRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export type AiKeySettingsResult =
-  | Readonly<{ kind: "ready"; settings: ManagedAiKeySettings }>
+  | Readonly<{ kind: "ready"; settings: ShownAiKeySettings }>
   | Readonly<{ kind: "session_changed" }>
   | Readonly<{ kind: "unavailable" }>;
 
 export type AiKeyChangeResult =
-  | Readonly<{ kind: "changed"; key: ManagedAiKey }>
+  | Readonly<{ kind: "changed"; key: ShownAiKey }>
   | Readonly<{ kind: "session_changed" }>
   | Readonly<{ kind: "failed"; reason: AiKeyFailureReason }>;
 

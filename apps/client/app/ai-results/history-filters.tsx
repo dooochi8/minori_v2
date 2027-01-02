@@ -14,6 +14,7 @@ import {
   type AiRunHistoryItem,
   type AiRunHistoryPage,
 } from "./model";
+import { SkippedRowsNote } from "../skipped-rows-note";
 import "./history-filters.css";
 
 const STATE_FILTERS = [
@@ -171,7 +172,7 @@ export function FilteredHistory({
     setNotice(result.kind === "ready" ? changeNotice(result.item.title ?? featureLabel(result.item.featureId), change) : "");
     return result;
   };
-  const exhausted = page.items.length === 0 && page.nextCursor === null;
+  const exhausted = page.items.length === 0 && page.skipped === 0 && page.nextCursor === null;
   const noticeRegion = <p className="ai-history-entry__notice" role="status">{notice}</p>;
 
   if (exhausted && filters.server.archived && !hasAiRunHistoryFilter(filters.server)) {
@@ -205,7 +206,7 @@ export function FilteredHistory({
       </p>
       {noticeRegion}
 
-      {page.items.length === 0 && page.nextCursor !== null ? (
+      {page.items.length === 0 && page.skipped > 0 ? null : page.items.length === 0 && page.nextCursor !== null ? (
         <AiResultMessage title="読み込み済みの結果は、すべて別の一覧へ移しました">
           続きの履歴は、下のボタンから確認できます。
         </AiResultMessage>
@@ -235,6 +236,8 @@ export function FilteredHistory({
           アーカイブした結果を表示
         </button>
       ) : null}
+
+      <SkippedRowsNote count={page.skipped} name="結果" />
 
       {page.nextCursor !== null ? (
         <button className="ai-results-more" type="button" onClick={onLoadMore} disabled={loadingMore}>

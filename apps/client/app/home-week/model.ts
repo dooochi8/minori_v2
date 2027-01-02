@@ -33,6 +33,7 @@ function jstDateOf(updatedAt: string): string {
 }
 
 function partlyCountedUntil(page: AiRunHistoryPage, today: string): string | null {
+  if (page.skipped > 0) return today;
   if (page.nextCursor === null) return null;
   const oldest = page.items.at(-1);
   return oldest === undefined || oldest.pinned ? today : jstDateOf(oldest.updatedAt);

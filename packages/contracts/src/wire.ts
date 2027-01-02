@@ -1,4 +1,4 @@
-import { isDistinctList } from "./record.js";
+import { isDistinctList, isRecord } from "./record.js";
 
 const API_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
@@ -13,4 +13,24 @@ export function isUtcTimestamp(value: unknown): value is string {
 
 export function readKnownIds<T extends string>(value: unknown, isKnown: (entry: unknown) => entry is T): readonly T[] | null {
   return isDistinctList(value, isApiIdentifier) ? value.filter(isKnown) : null;
+}
+
+export type KnownValues = Readonly<Record<string, (value: unknown) => boolean>>;
+
+export function isUnknownId(value: unknown, isKnown: (value: unknown) => boolean): boolean {
+  return isApiIdentifier(value) && !isKnown(value);
+}
+
+export function holdsUnknownId(row: unknown, known: KnownValues): boolean {
+  return isRecord(row) && Object.entries(known).some(([field, isKnown]) => isUnknownId(row[field], isKnown));
+}
+
+export interface RowsWithKnownIds {
+  readonly rows: readonly unknown[];
+  readonly skipped: number;
+}
+
+export function skipRowsWithUnknownIds(sent: readonly unknown[], hasUnknownId: (row: unknown) => boolean): RowsWithKnownIds {
+  const rows = sent.filter((row) => !hasUnknownId(row));
+  return { rows, skipped: sent.length - rows.length };
 }

@@ -651,3 +651,33 @@ test("押したボタンへフォーカスが移らないブラウザでも、�
     card.unmount();
   }
 });
+
+const FROM_A_NEWER_RELEASE = "value-from-a-newer-release";
+
+test("知らない状態のキーは「表示できません」と出して操作を出さず、もう一方の事業者はそのまま使える", async () => {
+  const unknown = { ...registered("anthropic", { status: FROM_A_NEWER_RELEASE }), added_later: true };
+  for (const registrationOpen of [true, false]) {
+    const card = await openCard({ settings: settingsWith({ registration_open: registrationOpen, providers: [unknown, registrationOpen ? registered("google") : unregistered("google")] }) });
+    try {
+      assert.match(card.row("Claude").textContent, /表示できません.*この画面では、キーの状態を表示できません。ページを読み込み直すと、表示できることがあります。/u);
+      assert.deepEqual(findAll(card.row("Claude"), (node) => node.tagName === "BUTTON"), []);
+      assert.ok(!card.container.textContent.includes(FROM_A_NEWER_RELEASE));
+      if (registrationOpen) assert.ok(button(card.row("Gemini"), "確かめ直す"));
+      else assert.ok(!card.container.textContent.includes("登録済みのキーの削除だけができます。"), "登録済みかどうかは分からない");
+    } finally {
+      card.unmount();
+    }
+  }
+});
+
+test("知らない失敗の理由は決めつけず、日時と操作を残す", async () => {
+  const failing = registered("anthropic", { status: "needs_check", last_failure: { kind: FROM_A_NEWER_RELEASE, at: "2026-12-28T00:30:00.000Z" } });
+  const card = await openCard({ settings: settingsWith({ providers: [failing, unregistered("google")] }) });
+  try {
+    assert.match(card.row("Claude").textContent, /要確認.*9:30の失敗この画面では、失敗の理由を表示できません。ページを読み込み直すと、表示できることがあります。/u);
+    assert.ok(button(card.row("Claude"), "確かめ直す"));
+    assert.ok(button(card.row("Claude"), "差し替える"));
+  } finally {
+    card.unmount();
+  }
+});

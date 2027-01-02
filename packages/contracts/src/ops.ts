@@ -1,10 +1,10 @@
-import { AI_KEY_PROVIDERS, MANAGED_AI_KEY_STATUSES, type AiKeyProvider, type ManagedAiKeyStatus } from "./ai-keys.js";
+import { AI_KEY_PROVIDERS, isManagedAiKeyStatus, type AiKeyProvider, type ManagedAiKeyStatus, type ShownAiKeyStatus } from "./ai-keys.js";
 import { isOpsClientErrorGroup, OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS, type OpsClientErrorGroup } from "./client-errors.js";
 import type { Core6FeatureId } from "./features.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import { jstDateAfterDays, jstDayEndEpochMs } from "./jst-date.js";
 import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { hasExactKeys, isBoundedList, isBoundedText, isOneOf, isRecord } from "./record.js";
+import { hasExactKeys, isBoundedList, isBoundedText, isOneOf, isRecord, isRecordOf } from "./record.js";
 import { isSupportResourceType, type SupportResourceType } from "./support-resource.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
@@ -32,7 +32,7 @@ export const OPS_QUOTA_GRANT_INPUT_MESSAGE =
 export const OPS_LIFECYCLE_STATUSES = ["active", "suspended", "deleted", "unrecorded"] as const;
 export type OpsLifecycleStatus = (typeof OPS_LIFECYCLE_STATUSES)[number];
 
-export type OpsAiKeyStatuses = Readonly<Record<AiKeyProvider, ManagedAiKeyStatus>>;
+export type OpsAiKeyStatuses<Status extends ShownAiKeyStatus = ManagedAiKeyStatus> = Readonly<Record<AiKeyProvider, Status>>;
 
 export const OPS_MEMBERSHIP_STATUSES = ["active", "suspended", "unrecorded"] as const;
 export type OpsMembershipStatus = (typeof OPS_MEMBERSHIP_STATUSES)[number];
@@ -58,14 +58,14 @@ export interface OpsQuotaGrant {
   readonly expires_at: string;
 }
 
-export interface OpsOrganization {
+export interface OpsOrganization<Status extends ShownAiKeyStatus = ManagedAiKeyStatus> {
   readonly id: string;
   readonly name: string;
   readonly status: OpsLifecycleStatus;
   readonly active_member_count: number;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
-  readonly ai_keys: OpsAiKeyStatuses;
+  readonly ai_keys: OpsAiKeyStatuses<Status>;
   readonly feature_suspensions: readonly OpsFeatureSuspension[];
   readonly quota_grants: readonly OpsQuotaGrant[];
 }
@@ -165,11 +165,11 @@ export interface OpsOperatorAuditLog extends OpsAuditLogBase {
 
 export type OpsAuditLog = OpsOrganizationAuditLog | OpsOperatorAuditLog;
 
-export interface OpsOverview {
+export interface OpsOverview<Status extends ShownAiKeyStatus = ManagedAiKeyStatus> {
   readonly operator_user_id: string;
   readonly as_of: string;
   readonly period: string;
-  readonly organizations: readonly OpsOrganization[];
+  readonly organizations: readonly OpsOrganization<Status>[];
   readonly organizations_truncated: boolean;
   readonly users: readonly OpsUser[];
   readonly users_truncated: boolean;
@@ -180,6 +180,9 @@ export interface OpsOverview {
   readonly audit_logs: readonly OpsAuditLog[];
   readonly skipped_rows: number;
 }
+
+export type ShownOpsOrganization = OpsOrganization<ShownAiKeyStatus>;
+export type ShownOpsOverview = OpsOverview<ShownAiKeyStatus>;
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -231,11 +234,10 @@ export function isOpsOrganizationQuotaGrants(value: unknown): value is OpsOrgani
 }
 
 export function isOpsAiKeyStatuses(value: unknown): value is OpsAiKeyStatuses {
-  return isRecord(value) && hasExactKeys(value, AI_KEY_PROVIDERS) &&
-    AI_KEY_PROVIDERS.every((provider) => isOneOf(MANAGED_AI_KEY_STATUSES, value[provider]));
+  return isRecordOf(value, AI_KEY_PROVIDERS, isManagedAiKeyStatus);
 }
 
-export function isOpsOrganization(value: unknown): value is OpsOrganization {
+function isOrganizationWith<Status extends ShownAiKeyStatus>(value: unknown, isStatus: (status: unknown) => status is Status): value is OpsOrganization<Status> {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "name", "status", "active_member_count", "estimated_cost_jpy_micros", "unsettled_reservation_jpy_micros",
     "ai_keys", "feature_suspensions", "quota_grants",
@@ -243,8 +245,12 @@ export function isOpsOrganization(value: unknown): value is OpsOrganization {
   return isApiIdentifier(value.id) && isBoundedText(value.name, OPS_NAME_MAX_LENGTH) &&
     isOneOf(OPS_LIFECYCLE_STATUSES, value.status) && isCount(value.active_member_count) &&
     isNullableCount(value.estimated_cost_jpy_micros) && isNullableCount(value.unsettled_reservation_jpy_micros) &&
-    isOpsAiKeyStatuses(value.ai_keys) &&
+    isRecordOf(value.ai_keys, AI_KEY_PROVIDERS, isStatus) &&
     isFeatureSuspensionList(value.feature_suspensions) && isQuotaGrantList(value.quota_grants);
+}
+
+export function isOpsOrganization(value: unknown): value is OpsOrganization {
+  return isOrganizationWith(value, isManagedAiKeyStatus);
 }
 
 export function isOpsOrganizationFeatureSuspensions(value: unknown): value is OpsOrganizationFeatureSuspensions {
@@ -311,7 +317,7 @@ export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
     isNullableIdentifier(value.result) && isUtcTimestamp(value.created_at);
 }
 
-export function isOpsOverview(value: unknown): value is OpsOverview {
+export function isOpsOverviewWith<Status extends ShownAiKeyStatus>(value: unknown, isStatus: (status: unknown) => status is Status): value is OpsOverview<Status> {
   if (!isRecord(value) || !hasExactKeys(value, [
     "operator_user_id", "as_of", "period", "organizations", "organizations_truncated",
     "users", "users_truncated", "errors", "errors_truncated",
@@ -323,7 +329,7 @@ export function isOpsOverview(value: unknown): value is OpsOverview {
   if (!typedUsers.every(isOpsUser)) return false;
   const membershipCount = typedUsers.reduce((total, user) => total + user.memberships.length, 0);
   return isApiIdentifier(value.operator_user_id) && isUtcTimestamp(value.as_of) && isOpsPeriod(value.period) &&
-    isBoundedList(value.organizations, OPS_ORGANIZATIONS_MAX_ITEMS, isOpsOrganization) &&
+    isBoundedList(value.organizations, OPS_ORGANIZATIONS_MAX_ITEMS, (organization) => isOrganizationWith(organization, isStatus)) &&
     typeof value.organizations_truncated === "boolean" &&
     membershipCount <= OPS_MEMBERSHIPS_MAX_ITEMS && typeof value.users_truncated === "boolean" &&
     isBoundedList(value.errors, OPS_ERROR_GROUPS_MAX_ITEMS, isOpsErrorGroup) &&
@@ -332,4 +338,8 @@ export function isOpsOverview(value: unknown): value is OpsOverview {
     typeof value.client_errors_truncated === "boolean" &&
     isBoundedList(value.audit_logs, OPS_AUDIT_LOGS_MAX_ITEMS, isOpsAuditLog) &&
     isCount(value.skipped_rows);
+}
+
+export function isOpsOverview(value: unknown): value is OpsOverview {
+  return isOpsOverviewWith(value, isManagedAiKeyStatus);
 }

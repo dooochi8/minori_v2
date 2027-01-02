@@ -10,7 +10,7 @@ import {
   validateOpsChangeReason,
   validateOpsQuotaGrantInput,
   type Core6FeatureId,
-  type OpsOrganization,
+  type ShownOpsOrganization,
   type OpsOrganizationQuotaGrants,
   type OpsQuotaGrant,
 } from "@minori/contracts";
@@ -75,7 +75,7 @@ function RevokeConfirmation({ grant, idPrefix, busy, onConfirm, onCancel }: {
 }
 
 export function QuotaGrantControls({ organization, onChanged, now = systemNow }: {
-  organization: OpsOrganization;
+  organization: ShownOpsOrganization;
   onChanged: (organization: OpsOrganizationQuotaGrants) => void;
   now?: () => number;
 }) {

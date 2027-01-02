@@ -38,7 +38,8 @@
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/screen-transition.tsx"
+        "apps/client/app/screen-transition.tsx",
+        "apps/client/app/skipped-rows-note.tsx"
       ],
       "ui": {
         "headings": [
@@ -1670,6 +1671,7 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1789,6 +1791,7 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1842,6 +1845,7 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -3562,6 +3566,22 @@
           "共有snapshot",
           "再読込前の未保存の編集"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/skipped-rows-note.tsx",
+      "usedBy": [
+        "home",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     },

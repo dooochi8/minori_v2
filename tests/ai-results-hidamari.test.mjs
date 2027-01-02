@@ -75,7 +75,7 @@ test("状態の表示は空・失敗・完了に飾りのアイコンを付け�
 });
 
 test("絞り込みを変える前の一覧は入りの印だけを持ち、変えた後（swapped）の一覧には入れ替わりの印が付く", () => {
-  const page = { organizationId: "garden-a", userId: "user-a", items: [item("run-1")], nextCursor: null };
+  const page = { organizationId: "garden-a", userId: "user-a", items: [item("run-1")], skipped: 0, nextCursor: null };
   const props = { page, loadingMore: false, onLoadMore: () => undefined, onChangeEntry: async () => ({ kind: "invalid" }) };
   assert.match(render(createElement(FilteredHistory, { ...props, filters: filters() })), /<ul class="ai-results-history" aria-label="AI実行履歴">/u);
   assert.match(render(createElement(FilteredHistory, { ...props, filters: filters({ server: { ...NO_FILTER, feature: "mail" }, active: true }), swapped: true })), /<ul class="ai-results-history ai-results-history--swapped" aria-label="AI実行履歴">/u);
@@ -97,12 +97,12 @@ test("読み込み済みの行は処理状態を広げて再び見えても現�
   const loaded = [item("run-1", { title: "一つ目" }), item("run-2", { title: "失敗した実行", status: "failed", settlementStatus: "not_started", resultAvailable: false }), item("run-3", { title: "三つ目" })];
   const base = { loadingMore: false, onLoadMore: () => undefined, onChangeEntry: async () => ({ kind: "invalid" }) };
   const view = mountHistory(base);
-  await view.show({ page: { organizationId: "garden-a", userId: "user-a", items: loaded, nextCursor: "next" }, filters: filters({ state: "failed", active: true }) });
+  await view.show({ page: { organizationId: "garden-a", userId: "user-a", items: loaded, skipped: 0, nextCursor: "next" }, filters: filters({ state: "failed", active: true }) });
   assert.deepEqual(view.rows().map((row) => row.moving), [false]);
-  await view.show({ page: { organizationId: "garden-a", userId: "user-a", items: loaded, nextCursor: "next" }, filters: filters() });
+  await view.show({ page: { organizationId: "garden-a", userId: "user-a", items: loaded, skipped: 0, nextCursor: "next" }, filters: filters() });
   assert.equal(view.rows().length, 3);
   assert.deepEqual(view.rows().map((row) => row.moving), [false, false, false], "読み込み済みの行は動かない");
-  await view.show({ page: { organizationId: "garden-a", userId: "user-a", items: [...loaded, item("run-4", { title: "追加の実行" })], nextCursor: null }, filters: filters() });
+  await view.show({ page: { organizationId: "garden-a", userId: "user-a", items: [...loaded, item("run-4", { title: "追加の実行" })], skipped: 0, nextCursor: null }, filters: filters() });
   assert.deepEqual(view.rows().map((row) => row.moving), [false, false, false, true], "さらに読み込むで増えた行だけが現れる");
   await view.unmount();
 });

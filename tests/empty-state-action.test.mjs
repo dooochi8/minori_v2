@@ -16,7 +16,7 @@ const { MemoryRouter } = clientRequire("react-router");
 const render = (element) => renderToStaticMarkup(createElement(MemoryRouter, null, element));
 const homeActions = (html) => [...html.matchAll(/<a\b[^>]*>ホームでAI Appを選ぶ<\/a>/gu)].map(([anchor]) => anchor);
 
-const emptyList = { items: [], nextCursor: null, loadingMore: false, onLoadMore: () => undefined };
+const emptyList = { items: [], skipped: 0, nextCursor: null, loadingMore: false, onLoadMore: () => undefined };
 const historyItem = {
   runId: "run-1",
   organizationId: "org-1",
@@ -73,7 +73,7 @@ test("1件以上あるときは、空の状態のリンクを出さない", () =
 });
 
 test("AI App や期間で絞り込んだ0件には、ホームへのリンクを出さない", () => {
-  const page = { organizationId: "org-1", userId: "user-1", items: [], nextCursor: null };
+  const page = { organizationId: "org-1", userId: "user-1", items: [], skipped: 0, nextCursor: null };
   for (const server of [{ feature: "seisaku", from: null, to: null }, { feature: null, from: "2026-12-06", to: null }]) {
     const html = render(createElement(FilteredHistory, { page, filters: filtersOf(server), loadingMore: false, onLoadMore: () => undefined }));
     assert.match(html, /条件に合うAI結果がありません/u);

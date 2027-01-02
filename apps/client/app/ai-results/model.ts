@@ -1,4 +1,4 @@
-import { isAiRunFeatureId, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, savedTextDraft, type AiRunFeatureId, type RunInputRecord } from "@minori/contracts";
+import { holdsUnknownId, isAiRunFeatureId, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, savedTextDraft, skipRowsWithUnknownIds, type AiRunFeatureId, type RunInputRecord } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
@@ -159,6 +159,7 @@ export interface AiRunHistoryPage {
   readonly organizationId: string;
   readonly userId: string;
   readonly items: readonly AiRunHistoryItem[];
+  readonly skipped: number;
   readonly nextCursor: string | null;
 }
 
@@ -409,7 +410,8 @@ export function parseAiRunHistoryResponse(
   ) {
     return null;
   }
-  const items = body.items.map(parseAiRunHistoryItem);
+  const { rows, skipped } = skipRowsWithUnknownIds(body.items, (row) => holdsUnknownId(row, { status: isRunStatus, settlementStatus: isSettlementStatus }));
+  const items = rows.map(parseAiRunHistoryItem);
   if (items.some((item) => item === null)) return null;
   const parsedItems = items as AiRunHistoryItem[];
   const runIds = new Set<string>();
@@ -434,6 +436,7 @@ export function parseAiRunHistoryResponse(
     organizationId: expectedOrganizationId,
     userId: expectedUserId,
     items: parsedItems,
+    skipped,
     nextCursor: body.nextCursor as string | null,
   };
 }

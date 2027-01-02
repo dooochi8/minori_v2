@@ -1,4 +1,4 @@
-import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textHandOverText, textResultView, textSectionsToHandOver, textSectionText, type ActiveTextShare, type TextResultSection, type TextResultView, type TextShare } from "@minori/contracts";
+import { hasUnknownTextShareId, isActiveTextShare, skipRowsWithUnknownIds, TEXT_HTTP_MAX_BYTES, textHandOverText, textResultView, textSectionsToHandOver, textSectionText, type ActiveTextShare, type TextResultSection, type TextResultView, type TextShare } from "@minori/contracts";
 
 import {
   createOrganizationHttp,
@@ -24,6 +24,7 @@ export type SharedArtifactResult<T> =
 
 export interface SharedArtifactPage {
   readonly items: readonly ActiveTextShare[];
+  readonly skipped: number;
   readonly nextCursor: string | null;
 }
 
@@ -84,12 +85,13 @@ export function parseSharedArtifactPage(value: unknown, organizationId: string):
   if (!("items" in value) || !Array.isArray(value.items) || value.items.length > SHARED_ARTIFACT_PAGE_SIZE) return null;
   if (!("next_cursor" in value) || !isCursor(value.next_cursor)) return null;
   const items: ActiveTextShare[] = [];
-  for (const item of value.items) {
+  const { rows, skipped } = skipRowsWithUnknownIds(value.items, hasUnknownTextShareId);
+  for (const item of rows) {
     const share = activeShare(item, organizationId);
     if (share === null) return null;
     items.push(share);
   }
-  return { items, nextCursor: value.next_cursor };
+  return { items, skipped, nextCursor: value.next_cursor };
 }
 
 export async function fetchSharedArtifactPage(

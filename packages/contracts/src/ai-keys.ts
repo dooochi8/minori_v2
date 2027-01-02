@@ -2,7 +2,7 @@ import { ROLE_LABELS } from "./labels.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
 import { hasExactKeys, isDistinctList, isOneOf, isRecord } from "./record.js";
-import { isApiIdentifier, isUtcTimestamp, readKnownIds } from "./wire.js";
+import { isApiIdentifier, isUnknownId, isUtcTimestamp, readKnownIds } from "./wire.js";
 
 export const AI_KEY_PROVIDERS = ["anthropic", "google"] as const;
 export type AiKeyProvider = (typeof AI_KEY_PROVIDERS)[number];
@@ -29,9 +29,11 @@ export type AiKeyStatus = (typeof AI_KEY_STATUSES)[number];
 
 export const MANAGED_AI_KEY_STATUSES = ["unregistered", ...AI_KEY_STATUSES] as const;
 export type ManagedAiKeyStatus = (typeof MANAGED_AI_KEY_STATUSES)[number];
+export type ShownAiKeyStatus = ManagedAiKeyStatus | "unknown";
 
 export const AI_KEY_FAILURE_KINDS = ["key_rejected", "permission_denied", "model_unavailable", "billing_blocked"] as const;
 export type AiKeyFailureKind = (typeof AI_KEY_FAILURE_KINDS)[number];
+export type ShownAiKeyFailureKind = AiKeyFailureKind | "unknown";
 
 export const ORGANIZATION_AI_KEY_UNAVAILABLE_CODE = "ORGANIZATION_AI_KEY_UNAVAILABLE";
 export const ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE = `この園では、いまこのAI Appを使えません。${ROLE_LABELS.owner}がAIの設定を確かめると使えるようになります。`;
@@ -39,8 +41,8 @@ export const ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE = `この園では、いま
 export const AI_KEY_MAX_LENGTH = 512;
 export const AI_KEY_PASSWORD_MAX_LENGTH = 128;
 
-export interface AiKeyFailure {
-  readonly kind: AiKeyFailureKind;
+export interface AiKeyFailure<Kind extends ShownAiKeyFailureKind = AiKeyFailureKind> {
+  readonly kind: Kind;
   readonly at: string;
 }
 
@@ -49,7 +51,7 @@ export interface UnregisteredAiKey {
   readonly status: "unregistered";
 }
 
-export interface RegisteredAiKey {
+export interface RegisteredAiKey<Kind extends ShownAiKeyFailureKind = AiKeyFailureKind> {
   readonly provider: AiKeyProvider;
   readonly status: AiKeyStatus;
   readonly credential_id: string;
@@ -57,17 +59,25 @@ export interface RegisteredAiKey {
   readonly registered_by_name: string | null;
   readonly confirmed_at: string;
   readonly paid_key_confirmed_at: string | null;
-  readonly last_failure: AiKeyFailure | null;
+  readonly last_failure: AiKeyFailure<Kind> | null;
 }
 
 export type ManagedAiKey = UnregisteredAiKey | RegisteredAiKey;
 
-export interface ManagedAiKeySettings {
+export interface UnknownStatusAiKey {
+  readonly provider: AiKeyProvider;
+  readonly status: "unknown";
+}
+
+export type ShownRegisteredAiKey = RegisteredAiKey<ShownAiKeyFailureKind>;
+export type ShownAiKey = UnregisteredAiKey | ShownRegisteredAiKey | UnknownStatusAiKey;
+
+export interface ManagedAiKeySettings<Key extends ShownAiKey = ManagedAiKey> {
   readonly organization_id: string;
   readonly view: "manager";
   readonly can_change: boolean;
   readonly registration_open: boolean;
-  readonly providers: readonly ManagedAiKey[];
+  readonly providers: readonly Key[];
 }
 
 export interface AiKeyAvailability {
@@ -82,6 +92,7 @@ export interface MemberAiKeySettings {
 }
 
 export type AiKeySettings = ManagedAiKeySettings | MemberAiKeySettings;
+export type ShownAiKeySettings = ManagedAiKeySettings<ShownAiKey>;
 
 export interface OrganizationAiKeyAttention {
   readonly blockedFeatureIds: readonly Core6FeatureId[];
@@ -109,6 +120,18 @@ export type AiKeyErrorCode =
 
 export function isAiKeyProvider(value: unknown): value is AiKeyProvider {
   return isOneOf(AI_KEY_PROVIDERS, value);
+}
+
+export function isManagedAiKeyStatus(value: unknown): value is ManagedAiKeyStatus {
+  return isOneOf(MANAGED_AI_KEY_STATUSES, value);
+}
+
+export function isShownAiKeyStatus(value: unknown): value is ShownAiKeyStatus {
+  return value === "unknown" || isManagedAiKeyStatus(value);
+}
+
+function isAiKeyFailureKind(value: unknown): value is AiKeyFailureKind {
+  return isOneOf(AI_KEY_FAILURE_KINDS, value);
 }
 
 function normalizeProviderApiKey(value: string): string | null {
@@ -167,11 +190,13 @@ export function decodeAiKeyDeletion(value: unknown): AiKeyDeletionRequest | null
   return isPassword(password) && isApiIdentifier(expected) ? { password, expected_credential_id: expected } : null;
 }
 
-function decodeFailure(value: unknown): AiKeyFailure | null | undefined {
+function decodeFailure(value: unknown): AiKeyFailure<ShownAiKeyFailureKind> | null | undefined {
   if (value === null) return null;
   if (!isRecord(value) || !hasExactKeys(value, ["kind", "at"])) return undefined;
   const { kind, at } = value;
-  return isOneOf(AI_KEY_FAILURE_KINDS, kind) && isUtcTimestamp(at) ? { kind, at } : undefined;
+  if (!isUtcTimestamp(at)) return undefined;
+  if (isAiKeyFailureKind(kind)) return { kind, at };
+  return isApiIdentifier(kind) ? { kind: "unknown", at } : undefined;
 }
 
 function decodePaidConfirmation(provider: AiKeyProvider, value: unknown): string | null | undefined {
@@ -183,9 +208,10 @@ const REGISTERED_KEYS = [
   "provider", "status", "credential_id", "registered_at", "registered_by_name", "confirmed_at", "paid_key_confirmed_at", "last_failure",
 ] as const;
 
-export function decodeManagedAiKey(value: unknown): ManagedAiKey | null {
+export function decodeManagedAiKey(value: unknown): ShownAiKey | null {
   if (!isRecord(value) || !isAiKeyProvider(value.provider)) return null;
   const { provider, status } = value;
+  if (isUnknownId(status, isManagedAiKeyStatus)) return { provider, status: "unknown" };
   if (status === "unregistered") return hasExactKeys(value, ["provider", "status"]) ? { provider, status } : null;
   if (!isOneOf(AI_KEY_STATUSES, status) || !hasExactKeys(value, REGISTERED_KEYS)) return null;
   const {
@@ -217,7 +243,7 @@ function decodeProviders<T extends { readonly provider: AiKeyProvider }>(value: 
   return AI_KEY_PROVIDERS.every((provider, index) => decoded[index]?.provider === provider) ? decoded : null;
 }
 
-export function decodeAiKeySettings(value: unknown): AiKeySettings | null {
+export function decodeAiKeySettings(value: unknown): ShownAiKeySettings | MemberAiKeySettings | null {
   if (!isRecord(value) || !isApiIdentifier(value.organization_id)) return null;
   const { organization_id: organizationId } = value;
   if (value.view === "member") {
