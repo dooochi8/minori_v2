@@ -93,6 +93,7 @@ export default async function homeOverview({ page, step, login, signedInHome, se
   const close = quick.getByRole("button", { name: "とじる", expanded: true });
   await close.waitFor();
   expect(await close.evaluate((button) => button === document.activeElement), "開いてもフォーカスは同じボタンに残る");
+  await links.nth(7).waitFor();
   expect(await links.count() === 8, `開くと8つになる: ${await links.count()}`);
   await page.waitForFunction((height) => document.querySelector(".home-quick").getBoundingClientRect().height > height + 44, closedHeight);
   await step("home › 320px の「もっと見る」→ App が2段、8つに広がり、下の段が下がる", { screen: "home", fullPage: false });
