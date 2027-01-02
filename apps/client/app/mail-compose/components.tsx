@@ -590,7 +590,7 @@ export function MailComposeForm({
         <div className="compose-edit-field">
           <div className="compose-field__label">
             <label htmlFor="mail-subject">件名</label>
-            <button className="compose-copy" type="button" onClick={() => void copyField("subject", subject)}>
+            <button className="compose-copy compose-copy--field" type="button" onClick={() => void copyField("subject", subject)}>
               <CopyLabel copied={copiedField === "subject"}>件名をコピー</CopyLabel>
             </button>
           </div>
@@ -600,7 +600,7 @@ export function MailComposeForm({
         <div className="compose-edit-field">
           <div className="compose-field__label">
             <label htmlFor="mail-body">本文</label>
-            <button className="compose-copy" type="button" onClick={() => void copyField("body", body)}>
+            <button className="compose-copy compose-copy--field" type="button" onClick={() => void copyField("body", body)}>
               <CopyLabel copied={copiedField === "body"}>本文をコピー</CopyLabel>
             </button>
           </div>

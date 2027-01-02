@@ -6,8 +6,18 @@ function luminance([red, green, blue]) {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
 }
 
+const SRGB_CHANNELS = [
+  { form: /^rgba?\((.+)\)$/u, scale: 1 },
+  { form: /^color\(srgb (.+)\)$/u, scale: 255 },
+];
+
 function channels(color) {
-  return (color.match(/\d+(?:\.\d+)?/gu) ?? []).slice(0, 3).map(Number);
+  for (const { form, scale } of SRGB_CHANNELS) {
+    const [, body] = form.exec(color) ?? [];
+    const [red, green, blue, alpha = 1] = body?.match(/\d+(?:\.\d+)?(?:e-?\d+)?/gu)?.map(Number) ?? [];
+    if (blue !== undefined && alpha === 1) return [red * scale, green * scale, blue * scale];
+  }
+  throw new Error(`コントラストを計算できない色の書き方: ${color}`);
 }
 
 export function contrastRatio(foreground, background) {

@@ -1,7 +1,7 @@
 .ehon-books {
   min-width: 0;
   display: grid;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .ehon-books :is(h3, h4) {
@@ -12,9 +12,9 @@
 
 .ehon-book {
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-4);
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-3);
   border-radius: var(--radius-control);
   background: var(--color-surface-soft);
 }
@@ -23,7 +23,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: var(--space-2) var(--space-4);
 }
 
 .ehon-removed > p {
@@ -32,6 +32,3 @@
   overflow-wrap: anywhere;
 }
 
-.ehon-book > button {
-  justify-self: start;
-}

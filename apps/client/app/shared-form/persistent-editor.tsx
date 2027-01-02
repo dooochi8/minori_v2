@@ -240,7 +240,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const shareVisibilities = TEXT_SHARE_VISIBILITIES[featureId];
   const actionDisabled = busy || Boolean(failed) || invalid;
   const copiedMark = copied?.target === target ? copied.mark : null;
-  const copyButton = (field: string, label: ReactNode) => <button className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy", field }); }}><CopyLabel copied={copiedMark?.kind === "field" && copiedMark.field === field}>{label}をコピー</CopyLabel></button>;
+  const copyButton = (field: string, label: ReactNode) => <button className="compose-copy compose-copy--field" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy", field }); }}><CopyLabel copied={copiedMark?.kind === "field" && copiedMark.field === field}>{label}をコピー</CopyLabel></button>;
   return <section className="text-draft-editor" aria-label="下書きの編集と保存" data-loading={loading || undefined}>
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
@@ -253,17 +253,17 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       {fixedText}
       {shownEditBeforeReload !== null ? <section className="text-draft-editor__group" aria-label="再読込前の未保存の編集"><p role="alert">再読込前の未保存の編集を残しています。最新の下書きと比べて、反映するか破棄してください。</p>
         <TextResultSections sections={textEditorSections(client.scope.featureId, shownEditBeforeReload.text).map((section) => section.value.trim() === "" ? { ...section, value: "（空）" } : section)} />
-        <div className="text-draft-editor__actions"><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("apply")}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => settleEditBeforeReload("discard")}>破棄</button></div></section> : null}
+        <div className="text-draft-editor__actions"><button className="compose-copy" type="button" disabled={busy} onClick={() => settleEditBeforeReload("apply")}>この編集で上書き</button><button className="compose-copy" type="button" disabled={busy} onClick={() => settleEditBeforeReload("discard")}>破棄</button></div></section> : null}
       <p role="status">{busy ? "保存内容を確認しています…" : invalid ? "保存できない内容があるため、まだ保存していません。" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <div className="text-draft-editor__actions">
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "save" }); }}><JellyLabel icon="keep">版を保存</JellyLabel></button>
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy" }); }}><CopyLabel copied={copiedMark?.kind === "document"}>コピー</CopyLabel></button>
-        {shareVisibilities.map((visibility) => <button key={visibility} type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility }); }}><JellyLabel icon="share">{SHARE_BUTTON_LABELS[visibility]}</JellyLabel></button>)}
+        <button className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "save" }); }}><JellyLabel icon="keep">版を保存</JellyLabel></button>
+        <button className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy" }); }}><CopyLabel copied={copiedMark?.kind === "document"}>コピー</CopyLabel></button>
+        {shareVisibilities.map((visibility) => <button key={visibility} className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility }); }}><JellyLabel icon="share">{SHARE_BUTTON_LABELS[visibility]}</JellyLabel></button>)}
       </div>
       {shareVisibilities.includes("organization") ? null : <p>共有した内容を見られるのは、{MANAGER_ROLES_LABEL}、共有した本人だけです。</p>}
-      {value.versions.length > 0 ? <ul className="text-draft-editor__versions">{value.versions.map((version) => <li key={version.version}>保存版 {version.version} <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "restore", version: version.version }); }}>この版に戻す</button></li>)}</ul> : null}
-      {value.snapshot?.status === "active" && value.snapshot.content !== null ? <section className="text-draft-editor__group" aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><TextResultBody featureId={client.scope.featureId} content={value.snapshot.content} /><button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act({ kind: "revoke" }); }}>共有を解除</button></section> : null}
+      {value.versions.length > 0 ? <ul className="text-draft-editor__versions">{value.versions.map((version) => <li key={version.version}>保存版 {version.version} <button className="compose-copy" type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "restore", version: version.version }); }}>この版に戻す</button></li>)}</ul> : null}
+      {value.snapshot?.status === "active" && value.snapshot.content !== null ? <section className="text-draft-editor__group" aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><TextResultBody featureId={client.scope.featureId} content={value.snapshot.content} /><button className="compose-copy" type="button" disabled={busy || Boolean(failed)} onClick={() => { void act({ kind: "revoke" }); }}>共有を解除</button></section> : null}
     </> : loading ? <p role="status">下書きを取得しています…</p> : null}
-    {failed ? <button type="button" onClick={reload}>保存内容を再読込</button> : null}
+    {failed ? <button className="compose-copy" type="button" onClick={reload}>保存内容を再読込</button> : null}
   </section>;
 }

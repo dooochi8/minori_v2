@@ -12,6 +12,7 @@ export function meta() {
 export default function Hattatsu() {
   return (
     <TextComposePage
+      featureId="hattatsu"
       title={["関わり方を", "考える"]}
       lede="困っている場面から、考えられる背景と関わり方の下書きをつくります。診断はしません。急ぐときは、先に119番など園の決まりの対応をしてください。"
       notice={{

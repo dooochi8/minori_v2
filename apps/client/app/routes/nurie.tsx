@@ -70,6 +70,7 @@ export default function Nurie() {
     >
       <div className="compose-page">
         <ComposeHeading
+          featureId="nurie"
           back={{ destination: "ホーム" }}
           title={["ぬりえを", "整える"]}
           lede="テーマと対象年齢を入力して、ぬりえの下書きを整えます。"

@@ -1,25 +1,25 @@
 .text-result {
   display: grid;
-  gap: 1.1rem;
+  gap: var(--space-4);
   margin: 0;
 }
 
 .text-result__section {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .text-result dt {
   color: var(--app-muted);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-note);
   font-weight: 700;
 }
 
 .text-result dd {
   margin: 0;
   color: var(--app-ink);
-  font-size: 0.92rem;
+  font-size: var(--font-size-small-title);
   line-height: 1.85;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

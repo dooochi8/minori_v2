@@ -13,6 +13,7 @@ export function meta() {
 export default function Ehon() {
   return (
     <TextComposePage
+      featureId="ehon"
       title={["絵本を", "探す"]}
       lede="書名をウェブで確かめた絵本を、3冊まで紹介します。"
       notice={{

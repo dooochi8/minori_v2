@@ -55,6 +55,7 @@
 | 作成画面 | 下書きの欄が順に薄く出る（間隔 `--motion-stagger`） | `compose-screen.css` `.compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)` | `--motion-base` | `--ease-out` | そのまま（透明度だけ） |
 | 作成画面 | 個人情報の注意が上から入る | `compose-screen.css` `.compose-privacy-hints` | `--motion-base` | `--ease-out` | 透明度だけ |
 | 作成画面 | 下書きの枠が少し上がって出る | `shared-form/styles.css` `.text-draft-editor-frame` | `--motion-slow` | `--ease-out` | 透明度だけ |
+| 作成画面 | 生成できるようになると、生成のカードがゆっくり濃い面に変わり、角に光が灯る。生成中と確認前は元に戻る | `compose-submit-card.css` `.compose-submit-card::before` `.compose-submit-card::after` | `--motion-base` | `--ease-out` | 遷移なし |
 | 作成画面 | 共通フォームの結果の欄が薄く切り替わる | `shared-form/styles.css` `.shared-form-panel` | `--motion-base` | `--ease-out` | 止める |
 | 管理 | 新しい招待の行が上がって入る | `invitations/styles.css` `.management-row[data-arrived]` | `--motion-base` | `--ease-out` | 止める |
 | 管理 | 新しい招待の行が一度光る | `invitations/styles.css` `.management-row[data-arrived]::after` | `--motion-slow` | `--ease-out` | そのまま（透明度だけ） |
@@ -74,10 +75,9 @@
 | ホーム | 「すぐ使う」の App を押すと縮み、色が変わる | `home-quick/styles.css` `.home-quick__app` | `--motion-fast` | `--ease-out` | 止める |
 | ホーム | お気に入りの星を押すと縮み、離すと弾んで戻る | `home-favorites/styles.css` `.home-favorite__toggle .line-icon` | `--motion-slow` | `--ease-spring` | 止める |
 | 設定 | 表示テーマのつまみが滑る | `styles.css` `.theme-options::before` | `--motion-toggle` | `--ease-out` | 止める |
-| 作成画面 | コピー・補助のボタンを押すと縮む | `compose-screen.css` `.compose-copy` `.compose-secondary` | `--motion-fast` | `--ease-out` | 止める |
+| 作成画面 | コピー・補助・下書きの欄のボタンを押すと縮み、色が変わる | `compose-screen.css` `.compose-copy` `.compose-secondary` | `--motion-fast` | `--ease-out` | 止める |
 | 作成画面 | 劇脚本の登場人物を外すボタン | `geki-compose/styles.css` `.geki-compose-remove` | `--motion-fast` | `--ease-out` | 止める |
 | 作成画面 | 共通フォームのボタン | `shared-form/styles.css` `.shared-form button` | `--motion-fast` | `--ease-out` | 止める |
-| 作成画面 | 下書きの欄のボタン | `shared-form/styles.css` `.text-draft-editor button` | `--motion-fast` | `--ease-out` | 止める |
 | 画像の作成 | 結果のボタン | `image-generation/styles.css` `.image-generation-result button` | `--motion-fast` | `--ease-out` | 止める |
 | 画像の作成 | 準備中のお知らせのボタン | `image-generation/styles.css` `.image-availability-notice button` | `--motion-fast` | `--ease-out` | 止める |
 | 画像の作成 | 生成中の正方形の仮の枠の地の色が、完成で画像の面の色へ替わる | `image-generation/styles.css` `.image-generation-frame` | `--motion-base` | `--ease-out` | 遷移なし |

@@ -12,6 +12,7 @@ export function meta() {
 export default function Kotoba() {
   return (
     <TextComposePage
+      featureId="kotoba"
       title={["言葉を", "モンテ流に", "変える"]}
       lede="つい言いたくなる言葉から、子どもに伝わりやすい言い方を3つ考えます。"
       notice={{

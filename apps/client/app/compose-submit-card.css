@@ -1,0 +1,108 @@
+.compose-submit-card {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: grid;
+  gap: var(--space-4);
+  background: var(--color-surface-soft);
+}
+
+.compose-submit-card::before,
+.compose-submit-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+
+.compose-submit-card::before {
+  inset: 0;
+  background: var(--texture-grain), var(--gradient-spotlight);
+}
+
+.compose-submit-card::after {
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: min(6rem, 24%);
+  aspect-ratio: 1;
+  translate: 25% -40%;
+  border-radius: var(--radius-round);
+  background: var(--gradient-spotlight-sun);
+}
+
+.compose-submit-card[data-ready]::before,
+.compose-submit-card[data-ready]::after {
+  opacity: 1;
+}
+
+.compose-submit-card h2 {
+  padding-inline-end: min(var(--space-6), 8%);
+}
+
+.compose-submit-card[data-ready] > div,
+.compose-submit-card[data-ready] h2,
+.compose-submit-card[data-ready] .compose-submit-card__note {
+  color: var(--color-spotlight-ink);
+}
+
+.compose-submit-card[data-ready] :focus-visible {
+  outline-color: var(--color-spotlight-ink);
+}
+
+.compose-submit-card[data-ready] input[type="checkbox"] {
+  accent-color: var(--color-spotlight-sun);
+}
+
+.compose-submit-card .form-primary-button {
+  width: 100%;
+}
+
+.compose-generate {
+  margin: 0;
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  box-shadow: var(--shadow-button);
+  font-size: var(--font-size-small-title);
+}
+
+.compose-submit-card[data-ready] .compose-generate {
+  color: var(--color-spotlight-sun-ink);
+  background: var(--color-spotlight-sun);
+}
+
+.compose-submit-card[data-ready] .compose-generate:active {
+  background: color-mix(in srgb, var(--color-spotlight-sun) 86%, var(--color-spotlight));
+}
+
+.compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .compose-submit-card[data-ready] .compose-generate:hover:not(:active) {
+    background: color-mix(in srgb, var(--color-spotlight-sun) 80%, var(--color-spotlight-ink));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compose-generate {
+    transition: none;
+  }
+
+  .compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .compose-submit-card {
+    border: 1px solid CanvasText;
+  }
+
+  .compose-submit-card::before,
+  .compose-submit-card::after {
+    content: none;
+  }
+}

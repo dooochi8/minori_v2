@@ -1,11 +1,11 @@
 .generation-block {
   display: grid;
   justify-items: start;
-  margin: 0.75rem 0 1rem;
-  padding: 0.75rem 1rem;
+  margin: var(--space-3) 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-small);
   background: var(--color-warn-bg);
-  font-size: 0.875rem;
+  font-size: var(--font-size-support);
   line-height: 1.65;
 }
 
@@ -23,14 +23,14 @@
   align-items: center;
   min-height: var(--app-touch-target-min);
   color: var(--app-link);
-  font-size: 0.875rem;
+  font-size: var(--font-size-support);
   font-weight: 700;
 }
 
 .generation-block__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .generation-block__actions button {
@@ -40,5 +40,5 @@
 
 .generation-block__actions,
 .generation-block__recheck:not(:empty) {
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }

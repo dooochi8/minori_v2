@@ -44,7 +44,7 @@ export function ComposePrivacyCheck({ screen, notice, inputs, disabled = false, 
         </div>
       ) : null}
       <div className="compose-check-actions">
-        <button className="compose-secondary form-primary-button" type="button" disabled={disabled} aria-describedby={found ? hintsId : undefined} onClick={onConfirm}>
+        <button className="form-primary-button" type="button" disabled={disabled} aria-describedby={found ? hintsId : undefined} onClick={onConfirm}>
           確認して続ける
         </button>
         <button className="compose-copy" type="button" disabled={disabled} onClick={onBack}>

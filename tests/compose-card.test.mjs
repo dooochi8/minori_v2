@@ -48,6 +48,11 @@ test("生成ボタンは trigger のとおりの type で出て、生成でき�
   assert.match(submit(), /<button[^>]* aria-disabled="false"/u);
 });
 
+test("生成カードの濃い面の印は、生成ボタンを押せる間だけ付く", () => {
+  assert.match(submit(), /^<section class="compose-submit-card" data-ready="true"/u);
+  assert.doesNotMatch(submit({ canGenerate: false }), /data-ready/u);
+});
+
 test("生成の見出しは、フォーカスの移り先になるときだけ tabindex を持つ", () => {
   assert.doesNotMatch(headingOf(submit()), /tabindex/u);
   assert.match(headingOf(submit({ headingRef: titleRef })), /tabindex="-1"/u);

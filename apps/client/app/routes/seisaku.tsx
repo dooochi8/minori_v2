@@ -12,6 +12,7 @@ export function meta() {
 export default function Seisaku() {
   return (
     <TextComposePage
+      featureId="seisaku"
       title={["製作レシピを", "整える"]}
       lede="素材、対象年齢、季節をもとに、レシピの下書きを整えます。"
       notice={{

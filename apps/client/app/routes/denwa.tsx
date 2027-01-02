@@ -12,6 +12,7 @@ export function meta() {
 export default function Denwa() {
   return (
     <TextComposePage
+      featureId="denwa"
       title={["電話の台本を", "つくる"]}
       lede="保護者への電話で話す順と、聞かれそうなことへの答え方の下書きをつくります。"
       notice={{

@@ -524,11 +524,27 @@
     },
     {
       "id": "raw-css-spacing",
-      "pattern": "(?<![\\w-])(?:margin|padding|gap|row-gap|column-gap|font)(?:-[a-z-]+)?\\s*:[^;}]*(?<![\\w.])(?<!\\w-)(?:\\d*\\.)?\\d*[1-9]\\d*(?:rem|em|px)\\b",
+      "pattern": "(?<![\\w-])(?:(?:scroll-)?(?:margin|padding)|gap|row-gap|column-gap|font)(?:-[a-z-]+)?\\s*:[^;}]*(?<![\\w.])(?<!\\w-)(?:\\d*\\.)?\\d*[1-9]\\d*(?:rem|em|px)\\b",
       "include": [
         "apps/client/app/home-week/*.css",
         "apps/client/app/home-quick/*.css",
-        "apps/client/app/home-favorites/*.css"
+        "apps/client/app/home-favorites/*.css",
+        "apps/client/app/ai-result-disclaimer.css",
+        "apps/client/app/back-link.css",
+        "apps/client/app/check-mark.css",
+        "apps/client/app/compose-*.css",
+        "apps/client/app/*-compose/*.css",
+        "apps/client/app/copy-label.css",
+        "apps/client/app/garden.css",
+        "apps/client/app/generation-block/*.css",
+        "apps/client/app/generation-done-mark.css",
+        "apps/client/app/generation-progress.css",
+        "apps/client/app/image-generation/*.css",
+        "apps/client/app/jelly-done-mark.css",
+        "apps/client/app/jelly-icon.css",
+        "apps/client/app/passing-status.css",
+        "apps/client/app/shared-form/*.css",
+        "apps/client/app/text-result/*.css"
       ],
       "message": "余白（margin・padding・gap）と文字の大きさは生の長さで書かない。tokens.css の --space-1〜6 と --font-size-* を var() で使う。画面を新しい質感へ移すときは、その画面の CSS を include に足す。",
       "examples": {

@@ -16,11 +16,9 @@
 
 ## 適用した画面
 
-- mail、seisaku、nurie、illust、youroku の入力画面: 「確認へ進む」「確認して続ける」と生成ボタンに `form-primary-button` を付けた。同じ塗りの見た目のクラス（`*-compose-secondary`）を使う再確認・解除・取り込みのボタンは副ボタンの高さのまま。
+- mail、seisaku、nurie、illust、youroku の入力画面: 「確認へ進む」「確認して続ける」と生成ボタンに `form-primary-button` を付けた。再確認・解除・取り込みのボタンは、淡い面の `compose-secondary` で、副ボタンの高さのまま。
 - フォームの共通画面（`/ai/shared-form`）: 「確認へ進む」「確認して続ける」に `form-primary-button` を付けた。ほかのボタンは副ボタンの高さ。
 - ホームの AI App カードの押せない「準備中」ボタンを、2.6rem から副ボタンの高さ（44px）にした。
-
-塗りの見た目のクラス名が `*-compose-secondary` のままなのは、ほかの未マージの変更と同じ行を触らないためで、名前を役割に合わせるのは別のイシューで扱う。
 
 ## 検証
 

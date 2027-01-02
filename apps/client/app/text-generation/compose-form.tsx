@@ -78,7 +78,7 @@ function ManualDraftCard<F extends TextFieldFeatureId, Field extends string>({ d
           <div className="compose-edit-field" key={field}>
             <div className="compose-field__label">
               <label htmlFor={id}>{label}</label>
-              <button className="compose-copy" type="button" onClick={() => onCopy(field)}>
+              <button className="compose-copy compose-copy--field" type="button" onClick={() => onCopy(field)}>
                 <CopyLabel copied={copied?.kind === "success" && copied.field === field}>{label}をコピー</CopyLabel>
               </button>
             </div>

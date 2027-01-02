@@ -1,6 +1,7 @@
 import "../compose-screen.css";
 import "../shared-form/styles.css";
 
+import type { TextFeatureId } from "@minori/contracts";
 import { Fragment, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
@@ -35,7 +36,8 @@ export type OtherGardenRun =
   | { readonly kind: "open" }
   | { readonly kind: "block"; readonly message: string };
 
-export function TextComposePage({ title, lede, notice, otherGardenRun, form }: {
+export function TextComposePage({ featureId, title, lede, notice, otherGardenRun, form }: {
+  readonly featureId: TextFeatureId;
   readonly title: readonly string[];
   readonly lede: string;
   readonly notice: ComposeNotice;
@@ -72,7 +74,7 @@ export function TextComposePage({ title, lede, notice, otherGardenRun, form }: {
   return (
     <AppFrame active="home" user={user} gardenState={gardenState} onUserAction={session.recordActivity}>
       <div className="compose-page">
-        <ComposeHeading back={{ destination: "ホーム" }} title={title} lede={lede} notice={notice} />
+        <ComposeHeading featureId={featureId} back={{ destination: "ホーム" }} title={title} lede={lede} notice={notice} />
         {gardenState.kind === "ready" && blockedMessage === null ? (
           <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={params.has("runId")}>
             <Fragment key={JSON.stringify([user.id, gardenState.selectedGardenId])}>

@@ -12,6 +12,7 @@ export function meta() {
 export default function Hiyari() {
   return (
     <TextComposePage
+      featureId="hiyari"
       title={["ヒヤリハットの", "報告をつくる"]}
       lede="園長に出す報告の下書きをつくります。急ぐときは、先に119番など園の決まりの対応をしてください。"
       notice={{
