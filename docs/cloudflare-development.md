@@ -135,7 +135,7 @@ Providerは`providerId`で選ぶ。今あるのは次の3つで、どれも`APP_
 | `gemini` | `nurie`・`illust` | 実際の Gemini API を、園が登録したキーで呼ぶ。園のキーが未登録・要確認なら受付を403 `ORGANIZATION_AI_KEY_UNAVAILABLE` で断る。`AI_KEY_ENCRYPTION_KEY_V<版>` が使えない間は503で断る。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
 | `claude` | `mail`・`seisaku`・`youroku`・`geki`・`kotoba`・`otayori`・`denwa`・`hiyari`・`asobi`・`hattatsu`・`ehon` | 実際の Claude API を、園が登録したキーで呼ぶ。`modelId` は `claude-opus-5-6`・`claude-sonnet-5-6`・`claude-haiku-5-5` のどれか。キーの扱いと実 API の条件は `gemini` と同じ |
 
-`claude` の契約と原価は `docs/verification/hirano813-claude-text-adapter.md`。テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）は、`providerId: gemini` でテキスト機能を受け付ける配線がまだない。
+`claude` の契約と原価は `docs/verification/hirano813-claude-text-adapter.md`。`providerId: gemini` で受け付けるのは画像の機能だけで、文章の機能を Gemini で動かす Adapter はない（CR-027、HIRANO-827）。
 
 `nurie`・`illust`の設定は、`modelId`を`gemini-3.1-flash-image`、`userCreditUnit`を`image_credit`、`reservedUserCredits`を`1`にする（contracts の`IMAGE_GENERATION_POLICY`）。テキスト機能に`image_credit`は使えない。成功1回で画像クレジットを1つ消費し、再生成は別のRunになる。画像はR2の`FILES`へ保存するため、`FILES`がないWorkerでは画像の機能を設定に入れると全機能が閉じる。
 
