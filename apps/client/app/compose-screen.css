@@ -128,7 +128,6 @@
   min-width: 0;
   margin: 0;
   padding: var(--compose-card-padding);
-  border: 0;
   border-radius: var(--compose-card-radius);
 }
 

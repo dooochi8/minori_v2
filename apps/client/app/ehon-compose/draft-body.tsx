@@ -75,7 +75,7 @@ export function EhonDraftBody({ text, disabled, copyButton, onText }: TextDraftB
       {lastRemoved === undefined ? null : (
         <div className="ehon-removed">
           <p role="status">{lastRemoved.book.title.trim() === "" ? "書名のない本を外しました。" : `「${lastRemoved.book.title}」を外しました。`}</p>
-          <button type="button" disabled={disabled} onClick={() => restoreBook(lastRemoved)}>元に戻す</button>
+          <button className="compose-copy" type="button" disabled={disabled} onClick={() => restoreBook(lastRemoved)}>元に戻す</button>
         </div>
       )}
       {EHON_BOOK_SECTIONS.map((section, index) => {
@@ -102,7 +102,7 @@ export function EhonDraftBody({ text, disabled, copyButton, onText }: TextDraftB
                 />
               </div>
             ))}
-            {draft.books.length > 1 ? <button type="button" disabled={disabled} onClick={() => removeBook(book)}>この本を外す</button> : null}
+            {draft.books.length > 1 ? <button className="compose-copy" type="button" disabled={disabled} onClick={() => removeBook(book)}>この本を外す</button> : null}
           </div>
         );
       })}

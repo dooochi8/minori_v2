@@ -1,4 +1,4 @@
-.geki-compose-options {
+.compose-options.geki-compose-options {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -149,13 +149,13 @@
 }
 
 @container compose-page (max-width: 40rem) {
-  .geki-compose-options {
+  .compose-options.geki-compose-options {
     grid-template-columns: 1fr;
   }
 }
 
 @container compose-page (min-width: 60rem) {
-  .geki-compose-options {
+  .compose-options.geki-compose-options {
     grid-template-columns: 1fr;
   }
 }

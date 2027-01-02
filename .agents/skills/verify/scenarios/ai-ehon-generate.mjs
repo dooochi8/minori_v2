@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { misalignedPairs } from "./support/aligned-pairs.mjs";
 import { settleMotion } from "./support/motion.mjs";
+import { expectQuietButtons } from "./support/quiet-buttons.mjs";
 import { withTextApp } from "./support/text-app.mjs";
 
 export const feature = "ai-compose";
@@ -107,6 +108,7 @@ export default async function aiEhonGenerate(drive) {
     expect(await page.evaluate(() => document.activeElement?.textContent) === "絵本（1冊）", "外した後は、冊数の見出しへフォーカスが移るはず");
     expect(await editor.getByRole("button", { name: "この本を外す", exact: true }).count() === 0, "最後の1冊は外せないはず");
     expect(isDeepStrictEqual(await confirmedLinks(shared), FOUND.map(linkOf)), "下書きから外しても、共有した内容は変わらないはず");
+    await expectQuietButtons(expect, editor);
     await step("ehon › ボタン「この本を外す」→ 残りの本に番号を振り直し、最後の1冊は外せない", { screen: "ehon" });
 
     await editor.getByRole("button", { name: "元に戻す", exact: true }).click();

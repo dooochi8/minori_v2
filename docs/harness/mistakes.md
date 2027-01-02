@@ -773,6 +773,7 @@
 | 2027-01-02 | HIRANO-992 | vacuous-test | 入力欄の 16px をトークンへ移したとき、試験がトークンの名前しか見なくなり、値を下げても通った（thermos と Opus のレビュー）。値の試験と、13画面の入力欄の実寸を測る `ai-compose-first-field` を足した。トークンを 0.95rem にした状態で修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2027-01-02 | HIRANO-992 | guard-misses-equivalent-forms | `raw-css-spacing` が `scroll-margin` の生の値を見逃し、作成画面が読む CSS のうち戻るリンクなど7つが対象から漏れていた（thermos と Opus のレビュー）。規則の書き換えの悪例と対象を足した | ルール化 HIRANO-992 |
 | 2027-01-02 | HIRANO-992 | design-constant-copies | 欄ごとのコピーの見た目を3か所に写し、劇だけマウスを載せたときに白い枠が出た（thermos のレビュー）。`compose-copy--field` の1か所にまとめた | 文章のみ: 同じ見た目の部品かどうかは画面の意味で決まり、宣言の一致だけでは判定できない |
+| 2027-01-02 | HIRANO-992 | copy-change-missed-references | 下書きの中のボタンの見た目を子孫セレクタからクラスへ移したとき、絵本ソムリエの2つに付け忘れ、主ボタンと同じ濃い塗りになった（Opus の2回目のレビュー）。`ai-ehon-generate`・`ai-geki-generate` と文章の App の共通の手順が、下書きの中に濃い塗りのボタンがないことを見る。クラスのない状態で失敗し、付けると通ることを確かめた | ルール化待ち HIRANO-971 |
 
 ## 集計できていない範囲
 

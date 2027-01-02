@@ -1,5 +1,6 @@
 import { COMPOSE_FILLS } from "./compose-inputs.mjs";
 import { draftCopies } from "./draft-copies.mjs";
+import { expectQuietButtons } from "./quiet-buttons.mjs";
 
 const INTERNALS = /[{}]|共有ID|local-result:|"\w+":/u;
 
@@ -78,6 +79,7 @@ export async function withTextApp({ page, context, run, step, login, signedInHom
     async saveVersion() {
       await editor.getByRole("button", { name: "版を保存", exact: true }).click();
       await editor.getByText(/・保存した版 1\/20$/u).waitFor({ timeout: 30_000 });
+      await expectQuietButtons(expect, editor);
       await step(`${id} › ボタン「版を保存」→ 保存した版 1/20`, { screen: id });
     },
 

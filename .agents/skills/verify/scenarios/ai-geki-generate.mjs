@@ -1,4 +1,5 @@
 import { draftCopies } from "./support/draft-copies.mjs";
+import { expectQuietButtons } from "./support/quiet-buttons.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["geki", "run", "shared", "shared-artifact"];
@@ -55,6 +56,7 @@ export default async function aiGekiGenerate({ page, context, run, step, login, 
   await generate("劇脚本を生成", "/ai-runs");
   const firstRunId = currentRunId();
   expect(await titleField.inputValue() === GENERATED_TITLE, `題名に合成Providerの題名が入るはず: ${await titleField.inputValue()}`);
+  await expectQuietButtons(expect, draftEditor);
   const castRoles = await castRegion.getByRole("textbox", { name: "役名", exact: true }).evaluateAll((inputs) => inputs.map((input) => input.value));
   expect(castRoles.join("/") === "おじいさん/いぬ/ねずみ", `配役一覧は役名ごとの行で出るはず: ${castRoles.join("/")}`);
   const sceneCount = await editor.getByRole("region", { name: "台本" }).getByRole("heading", { level: 4 }).count();
