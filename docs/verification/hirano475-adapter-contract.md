@@ -46,9 +46,7 @@ const result = await provider.execute(request, cancellationSignal);
 | STOP、最終PNG1枚、既存parserに合格、1024×1024 | `succeeded`、生Base64、`delivery: complete` |
 | STOPで最終画像なし、またはNO_IMAGE | `repairable_failure / empty_output` |
 | 既知のprompt block・安全性・recitation・language等の拒否 | `refused / provider_refusal`。同居した画像は渡さない |
-| HTTP 400 | `permanent_failure / invalid_request` |
-| HTTP 401・403 | `permanent_failure / forbidden` |
-| HTTP 404 | `permanent_failure / unsupported_model` |
+| HTTP 400・401・402・403・404 | `permanent_failure`。本文の決まった項目だけを読み、キー無効・権限・支払い・モデルなし・入力の誤りに分ける（[ADR-054](../requirements/v0.7/02-architecture-decisions/ADR-054-organization-ai-keys.md) の「事業者の失敗の扱い」）。本文を5秒で読み切れない・形が違うときは番号だけで分ける |
 | HTTP 429 | `repairable_failure / temporary_failure`。永久のquota枯渇と断定しない |
 | HTTP 408・504、自前の期限切れ | `acceptance_unknown / provider_timeout` |
 | 通信例外、本文接続断、外部中断、その他HTTP状態 | `acceptance_unknown / provider_execution_state_unknown` |

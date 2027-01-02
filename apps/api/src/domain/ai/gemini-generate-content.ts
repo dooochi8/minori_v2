@@ -13,12 +13,10 @@ interface GeminiConnection extends ProviderConnection {
   readonly modelId: string;
 }
 
-export type GeminiOutputConfig =
-  | { readonly responseMimeType: "application/json" }
-  | {
-      readonly responseModalities: readonly ["TEXT", "IMAGE"];
-      readonly imageConfig: { readonly aspectRatio: string; readonly imageSize: string };
-    };
+export interface GeminiOutputConfig {
+  readonly responseModalities: readonly ["TEXT", "IMAGE"];
+  readonly imageConfig: { readonly aspectRatio: string; readonly imageSize: string };
+}
 
 export interface GeminiCandidate {
   readonly finishReason: string;
