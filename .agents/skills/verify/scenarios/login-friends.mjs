@@ -8,15 +8,17 @@ export const screens = ["login", "home"];
 const SCENE = ".login-friends";
 const FRIEND_COUNT = 5;
 const MIN_TEXT_CONTRAST = 4.5;
-const MAX_EMAIL_TOP = 640;
+const ARRIVE = "login-friend-arrive";
+const JUMP = "login-friend-jump";
 const SIGN_IN = { method: "POST", path: /\/api\/auth\/sign-in\/email$/u };
 const SESSION = { method: "GET", path: /\/api\/auth\/get-session$/u };
 const LAYOUTS = Object.freeze([
-  { width: 1280, height: 800, towardForm: "right" },
-  { width: 667, height: 375, towardForm: "down" },
-  { width: 481, height: 800, towardForm: "down" },
-  { width: 390, height: 844, towardForm: "down" },
-  { width: 320, height: 640, towardForm: "down" },
+  { width: 1280, height: 800, towardForm: "right", maxEmailTop: 380 },
+  { width: 768, height: 1024, towardForm: "down", maxEmailTop: 700 },
+  { width: 667, height: 375, towardForm: "down", maxEmailTop: 640 },
+  { width: 481, height: 800, towardForm: "down", maxEmailTop: 600 },
+  { width: 390, height: 844, towardForm: "down", maxEmailTop: 620 },
+  { width: 320, height: 640, towardForm: "down", maxEmailTop: 640 },
 ]);
 
 function readScene(page) {
@@ -48,13 +50,14 @@ function placement(page) {
     const panel = box(".registration-intro");
     const bubble = box(`${selector}__bubble`);
     const boxes = (targets) => [...document.querySelectorAll(targets)].map((element) => element.getBoundingClientRect());
+    const bits = boxes(`${selector}__bit`);
     const pieces = [bubble, ...boxes(".login-friend")];
     return {
       emailTop: Math.round(box("#email").top + window.scrollY),
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       outside: pieces.filter((piece) => piece.left < panel.left || piece.right > panel.right || piece.top < panel.top || piece.bottom > panel.bottom).length,
-      onLogo: [bubble, ...boxes(`${selector}__bit`)].filter((piece) => overlaps(piece, box(".registration-intro .brand"))).length,
-      onHeading: pieces.filter((piece) => overlaps(piece, box("#page-title"))).length,
+      onLogo: [bubble, ...bits].filter((piece) => overlaps(piece, box(".registration-intro .brand"))).length,
+      onHeading: [...pieces, ...bits].filter((piece) => overlaps(piece, box("#page-title"))).length,
     };
   }, SCENE);
 }
@@ -64,6 +67,16 @@ async function openLogin(page) {
   await page.getByLabel("メールアドレス", { exact: true }).waitFor();
   await page.evaluate(() => document.fonts.ready);
   await settleMotion(page);
+}
+
+function startedMotions(page) {
+  return page.evaluate(() => window.__startedMotions);
+}
+
+function forgetMotions(page) {
+  return page.evaluate(() => {
+    window.__startedMotions = {};
+  });
 }
 
 async function sceneAfter(page, mood) {
@@ -83,16 +96,23 @@ export default async function loginFriends({ page, step, seed, signedInHome, exp
   const password = page.getByLabel("パスワード", { exact: true });
   const submit = page.getByRole("button", { name: "ログイン", exact: true });
 
+  await page.addInitScript(() => {
+    window.__startedMotions = {};
+    document.addEventListener("animationstart", ({ animationName }) => {
+      window.__startedMotions[animationName] = (window.__startedMotions[animationName] ?? 0) + 1;
+    });
+  });
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
-    for (const { width, height, towardForm } of LAYOUTS) {
+    for (const { width, height, towardForm, maxEmailTop } of LAYOUTS) {
       await page.setViewportSize({ width, height });
       await openLogin(page);
+      const arrived = await startedMotions(page);
       const resting = await readScene(page);
       const place = await placement(page);
-      expect(resting.mood === "resting" && resting.friends === FRIEND_COUNT && resting.arrival === "login-friend-arrive" && resting.drifting, `開いたら5体が弾んで登場し、待機の動きになるはず: ${JSON.stringify(resting)}`);
+      expect(resting.mood === "resting" && resting.friends === FRIEND_COUNT && arrived[ARRIVE] === FRIEND_COUNT && resting.drifting, `開いたら5体が弾んで登場し、待機の動きになるはず: ${JSON.stringify({ arrived, resting })}`);
       expect(place.overflow <= 0 && place.outside === 0 && place.onLogo === 0 && place.onHeading === 0, `幅${width}px でキャラと吹き出しは面の中に収まり、ロゴと見出しに重ならないはず: ${JSON.stringify(place)}`);
-      expect(place.emailTop <= MAX_EMAIL_TOP, `幅${width}px でキャラがフォームを押し下げすぎている: メール欄の上端 ${place.emailTop}px > ${MAX_EMAIL_TOP}px`);
+      expect(place.emailTop <= maxEmailTop, `幅${width}px でキャラがフォームを押し下げすぎている: メール欄の上端 ${place.emailTop}px > ${maxEmailTop}px`);
       await email.focus();
       const watching = await sceneAfter(page, "watching");
       expect(movedToward(towardForm, resting, watching) && watching.openEyes === FRIEND_COUNT && !watching.drifting, `メール欄に入ると、全員の顔がフォームの方（${towardForm}）へ寄り、漂う飾りは止まるはず: ${JSON.stringify({ resting, watching })}`);
@@ -122,31 +142,24 @@ export default async function loginFriends({ page, step, seed, signedInHome, exp
   expect(puzzled.line === "あれれ？", `断られたら首をかしげるはず: ${JSON.stringify(puzzled)}`);
   await step("login › 違うパスワード → 今までどおり role=alert で案内し、キャラは首をかしげる", { screen: "login", fullPage: false });
 
-  await page.evaluate((scene) => {
-    window.__friendArrivals = 0;
-    document.querySelector(scene).addEventListener("animationstart", (event) => {
-      if (event.animationName === "login-friend-arrive") window.__friendArrivals += 1;
-    });
-  }, SCENE);
-  const unavailable = async (route) => {
-    await sceneAfter(page, "delighted");
-    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "unavailable" }) });
-  };
-  await page.route("**/api/auth/get-session", unavailable);
+  await forgetMotions(page);
+  const unavailable = await holdRequests(page, { ...SESSION, answer: (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "unavailable" }) }) });
   await password.fill(user.password);
   await submit.click();
+  await unavailable.asked;
+  await sceneAfter(page, "delighted");
+  await unavailable.dispose();
   await page.getByRole("alert").filter({ hasText: "ログイン状態を確認できませんでした。" }).waitFor();
   await sceneAfter(page, "puzzled");
-  const arrivals = await page.evaluate(() => window.__friendArrivals);
-  expect(arrivals === 0, `確認に失敗して表情が戻っても、登場をやり直さないはず: ${arrivals} 回`);
-  await page.unroute("**/api/auth/get-session", unavailable);
+  const restored = await startedMotions(page);
+  expect(restored[JUMP] === FRIEND_COUNT && restored[ARRIVE] === undefined, `喜ぶ動きは5体ぶん始まり、表情が戻っても登場はやり直さないはず: ${JSON.stringify(restored)}`);
   await step("login › サインインのあとの確認が 503 → role=alert で案内し、キャラは消えずに首をかしげる", { screen: "login", fullPage: false });
 
   const session = await holdRequests(page, SESSION);
   await submit.click();
   await session.asked;
   const delighted = await sceneAfter(page, "delighted");
-  expect(delighted.arrival === "login-friend-arrive, login-friend-jump" && delighted.line === "やったね", `サインインが通ったら跳ねて喜ぶはず: ${JSON.stringify(delighted)}`);
+  expect(delighted.line === "やったね", `サインインが通ったら跳ねて喜ぶはず: ${JSON.stringify(delighted)}`);
   await step("login › 正しいパスワード → ホームへ移る前の確認の間だけ、跳ねて喜ぶ", { screen: "login", fullPage: false });
   await session.dispose();
   await signedInHome();

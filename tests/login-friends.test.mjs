@@ -19,11 +19,13 @@ const render = (mood) => renderToStaticMarkup(createElement(LoginFriends, { mood
 const FRIENDS = ["nashi", "donguri", "kaki", "mame", "ichigo"];
 const MIN_FACE_CONTRAST = 3;
 
-test("入力欄にいる間は欄で表情が決まり、いない間は渡された表情のまま", () => {
+test("入力欄にいる間は欄で表情が決まり、断られた表情は入力に戻ったら終える", () => {
   const moods = ["resting", "watching", "hiding", "sending", "delighted", "puzzled"];
-  assert.deepEqual(moods.map((mood) => friendsMood(null, mood)), moods);
-  assert.deepEqual(moods.map((mood) => friendsMood("email", mood)), moods.map(() => "watching"));
-  assert.deepEqual(moods.map((mood) => friendsMood("password", mood)), moods.map(() => "hiding"), "パスワードの欄にいる間は、どの状態でも目を閉じる");
+  const seen = (attention) => moods.map((mood) => friendsMood(attention, mood));
+  assert.deepEqual(seen("none"), moods);
+  assert.deepEqual(seen("email"), moods.map(() => "watching"));
+  assert.deepEqual(seen("password"), moods.map(() => "hiding"), "パスワードの欄にいる間は、どの状態でも目を閉じる");
+  assert.deepEqual(seen("left"), ["resting", "watching", "hiding", "sending", "delighted", "resting"], "打ち直したあとに欄を出ても、断られた表情へ戻らない");
 });
 
 test("挨拶は日本時間の4時・11時・18時で切り替わる", () => {

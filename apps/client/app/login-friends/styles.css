@@ -74,6 +74,10 @@
   from { opacity: 0; transform: scale(0.8); }
 }
 
+@keyframes login-friends-appear {
+  from { opacity: 0; }
+}
+
 @keyframes login-friends-take-turns {
   0%, 46%, 100% { opacity: 1; }
   50%, 96% { opacity: 0; }
@@ -88,5 +92,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-friend__figure, .login-friend__blink, .login-friend__beam, .login-friends[data-mood="delighted"] .login-friend__figure, .login-friends__bubble, .login-friends__words--first, .login-friends__words--second, .login-friends__bit { animation: none; }
+  .login-friends__bubble { animation: login-friends-appear var(--motion-slow) var(--ease-out) backwards; }
+  .login-friend__figure, .login-friend__blink, .login-friend__beam, .login-friends[data-mood="delighted"] .login-friend__figure, .login-friends__words--first, .login-friends__words--second, .login-friends__bit { animation: none; }
 }

@@ -350,8 +350,13 @@ test("キャラは入力欄の出入りと、送信・失敗・成功に合わ�
     await submitForm(view.container);
     assert.ok(await settle(() => answers.length === 2), "ログインの要求が出ない");
     assert.equal(friendsMoodOf(view), "sending", "送信で入力欄が無効になり focusout が来なくても、目を開ける");
+    await moveFocus(input(view.container, "password"), "focusout");
     answers[1](json(401, { code: "INVALID_CREDENTIALS", message: "違います。" }));
     assert.ok(await settle(() => friendsMoodOf(view) === "puzzled"), "失敗の表情にならない");
+    await moveFocus(input(view.container, "password"), "focusin");
+    assert.equal(friendsMoodOf(view), "hiding");
+    await moveFocus(input(view.container, "password"), "focusout");
+    assert.equal(friendsMoodOf(view), "resting", "打ち直して送信ボタンへ移る間に、また断られた表情を出さない");
 
     await submitForm(view.container);
     assert.ok(await settle(() => answers.length === 3), "ログインの要求が出ない");
@@ -401,16 +406,22 @@ test("短いパスワードのまま Enter を押すと首をかしげ、打ち�
   }
 });
 
-test("ログイン済みの画面でも、現在のパスワードの欄では目を閉じ、ログアウトの処理中は待つ", async () => {
-  const view = await renderLogin(serverWith({ sessions: [json(200, session), new Promise(() => {})] }));
+test("ログイン済みの画面でも、現在のパスワードの欄では目を閉じ、ログアウトは処理中に待ち、失敗で首をかしげる", async () => {
+  const view = await renderLogin(serverWith({ sessions: [json(200, session)] }));
   try {
     assert.ok(await settle(() => stayedOnSession(view)), "ログイン中の表示が出ない");
     assert.equal(friendsMoodOf(view), "resting");
     await moveFocus(input(view.container, "reauth-password"), "focusin");
     assert.equal(friendsMoodOf(view), "hiding");
     const [signOut] = text(view.container, "button", "この端末からログアウト");
+    let answer;
+    const respond = globalThis.fetch;
+    globalThis.fetch = (target, init) => (pathOf(target) === "/api/auth/sign-out" ? new Promise((resolve) => { answer = resolve; }) : respond(target, init));
     await act(async () => { signOut.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    assert.ok(await settle(() => answer !== undefined), "ログアウトの要求が出ない");
     assert.equal(friendsMoodOf(view), "sending");
+    answer(json(500, {}));
+    assert.ok(await settle(() => friendsMoodOf(view) === "puzzled"), "失敗の表情にならない");
   } finally {
     view.unmount();
   }

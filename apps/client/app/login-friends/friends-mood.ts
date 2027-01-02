@@ -1,11 +1,18 @@
 export type FriendsMood = "resting" | "watching" | "hiding" | "sending" | "delighted" | "puzzled";
 
-export type WatchedField = "email" | "password";
+export type Attention = "email" | "password" | "left" | "none";
 
-const MOOD_OF_FIELD: Readonly<Record<WatchedField, FriendsMood>> = { email: "watching", password: "hiding" };
-
-export function friendsMood(field: WatchedField | null, outsideFields: FriendsMood): FriendsMood {
-  return field === null ? outsideFields : MOOD_OF_FIELD[field];
+export function friendsMood(attention: Attention, outsideFields: FriendsMood): FriendsMood {
+  switch (attention) {
+    case "email":
+      return "watching";
+    case "password":
+      return "hiding";
+    case "left":
+      return outsideFields === "puzzled" ? "resting" : outsideFields;
+    case "none":
+      return outsideFields;
+  }
 }
 
 const JST_HOUR = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Tokyo" });

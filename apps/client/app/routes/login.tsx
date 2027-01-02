@@ -30,7 +30,7 @@ import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
 import { apiFetch } from "../platform/api-fetch.js";
 import { BrandLink } from "../brand-mark";
-import { friendsMood, type FriendsMood, type WatchedField } from "../login-friends/friends-mood";
+import { friendsMood, type Attention, type FriendsMood } from "../login-friends/friends-mood";
 import { LoginFriends } from "../login-friends/login-friends";
 import { MaintenanceScreen } from "../maintenance/maintenance-screen";
 
@@ -85,7 +85,8 @@ function moodOutsideFields(state: AuthState): FriendsMood {
     case "two_factor":
       return MOOD_OF_STEP[state.step];
     case "authenticated":
-      return state.busy ? "sending" : "resting";
+      if (state.busy) return "sending";
+      return state.message === undefined ? "resting" : "puzzled";
     case "error":
     case "cleanup_failed":
       return "puzzled";
@@ -105,21 +106,21 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [reauthPassword, setReauthPassword] = useState("");
   const [authState, setAuthState] = useState<AuthState>({ kind: "restoring" });
-  const [field, setField] = useState<WatchedField | null>(null);
+  const [attention, setAttention] = useState<Attention>("none");
   const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
   const currentUserIdRef = useRef<string | null>(null);
   const operationRef = useRef(0);
   const restoreControllerRef = useRef<AbortController | null>(null);
   const pendingSignedOutMessageRef = useRef<string | undefined>(undefined);
 
-  function watch(entered: WatchedField) {
-    const enter = () => setField(entered);
-    return { onFocus: enter, onKeyDown: enter, onBlur: () => setField(null) };
+  function watch(entered: "email" | "password") {
+    const enter = () => setAttention(entered);
+    return { onFocus: enter, onKeyDown: enter, onBlur: () => setAttention((current) => (current === "none" ? "none" : "left")) };
   }
 
   function beginOperation(): number {
     operationRef.current += 1;
-    setField(null);
+    setAttention("none");
     return operationRef.current;
   }
 
@@ -273,7 +274,7 @@ export default function Login() {
     event.preventDefault();
     const input = validateSignInInput({ email, password });
     if (!input) {
-      setField(null);
+      setAttention("none");
       setAuthState({ kind: "error", message: "メールアドレスと12文字以上のパスワードを確認してください。" });
       return;
     }
@@ -472,7 +473,7 @@ export default function Login() {
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
         <BrandLink size="large" />
-        <LoginFriends mood={friendsMood(field, moodOutsideFields(authState))} />
+        <LoginFriends mood={friendsMood(attention, moodOutsideFields(authState))} />
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
         <SupportNote />

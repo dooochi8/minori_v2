@@ -108,10 +108,10 @@
 | ログイン | 入力欄にフォーカスすると、顔がフォームの方へ寄る | `login-friends/styles.css` `.login-friend__face` | `--motion-slow` | `--ease-out` | すぐに切り替わる |
 | ログイン | 入力していない間、ときどき瞬きする | `login-friends/styles.css` `.login-friend__blink` | `--motion-friend-idle` | `--ease-in-out` | 目を開けたまま |
 | ログイン | 入力していない間、ときどき「^ ^」の目になる | `login-friends/styles.css` `.login-friend__beam` | `--motion-friend-idle` | `--ease-in-out` | 出さない |
-| ログイン | 吹き出しの言葉が変わると、吹き出しが出直す | `login-friends/styles.css` `.login-friends__bubble` | `--motion-slow` | `--ease-spring` | すぐに出る |
+| ログイン | 吹き出しの言葉が変わると、吹き出しが出直す。待っているときの挨拶だけ `--motion-slow` 遅れて出し、欄から送信ボタンへ移る一瞬には出さない | `login-friends/styles.css` `.login-friends__bubble` | `--motion-slow` | `--ease-spring` | 透明度だけで出る |
 | ログイン | 入力していない間、「おかえり」と時間帯の挨拶が交代する（「おかえり」の側） | `login-friends/styles.css` `.login-friends__words--first` | `--motion-friend-greeting` | `--ease-in-out` | 「おかえり」だけを出す |
 | ログイン | 同じ交代の、時間帯の挨拶の側 | `login-friends/styles.css` `.login-friends__words--second` | `--motion-friend-greeting` | `--ease-in-out` | 出さない |
-| ログイン | 背景の星・丸・雲がゆっくり漂う。入力中と送信中は止まる | `login-friends/styles.css` `.login-friends__bit` | `--motion-friend-greeting` | `--ease-in-out` | 止める |
+| ログイン | 背景の星・丸・雲がゆっくり漂う。待っているとき以外の表情では止まる | `login-friends/styles.css` `.login-friends__bit` | `--motion-friend-greeting` | `--ease-in-out` | 止める |
 
 ## 待ちの表示
 
