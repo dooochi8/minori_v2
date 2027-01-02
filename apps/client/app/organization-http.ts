@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
+import { AI_ACCEPTANCE_REPLAY, AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, QUOTA_EXCEEDED_CODE, TEXT_HTTP_MAX_BYTES, type AiAcceptanceRefusalCode, type TextShare } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "./api-mutation.js";
 import { restoreSession, type SessionState } from "./app-shell-model.js";
@@ -21,21 +21,35 @@ export const TEXT_CLIENT_ERROR_CODES = ["unauthorized", "consent_required", "for
 export class TextClientError extends Error {
   constructor(readonly code: (typeof TEXT_CLIENT_ERROR_CODES)[number], readonly mutationMayHaveCommitted = false) { super(code); }
 }
-export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required" | "ai_key_unavailable" | "search_cost_stopped";
+const ACCEPTANCE_REJECTIONS = {
+  [QUOTA_EXCEEDED_CODE]: { status: 429, message: "利用枠を超えています。", reason: "quota_exceeded" },
+  [AI_FEATURE_SUSPENDED_CODE]: { status: 403, message: AI_FEATURE_SUSPENDED_MESSAGE, reason: "feature_suspended" },
+  [EXTERNAL_AI_CONSENT_REQUIRED_CODE]: { status: 403, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, reason: "external_ai_consent_required" },
+  [ORGANIZATION_AI_KEY_UNAVAILABLE_CODE]: { status: 403, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, reason: "ai_key_unavailable" },
+  [ORGANIZATION_COST_STOPPED_CODE]: { status: 429, message: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, reason: "search_cost_stopped" },
+} as const satisfies Readonly<Record<AiAcceptanceRefusalCode, Readonly<{ status: 403 | 429; message: string; reason: string }>>>;
+type RejectionWith<Replay extends (typeof AI_ACCEPTANCE_REPLAY)[AiAcceptanceRefusalCode]> = {
+  [Code in AiAcceptanceRefusalCode]: (typeof AI_ACCEPTANCE_REPLAY)[Code] extends Replay ? (typeof ACCEPTANCE_REJECTIONS)[Code]["reason"] : never;
+}[AiAcceptanceRefusalCode];
+export type ReplayRefusal = RejectionWith<"refused">;
+export type TextAcceptanceRejection = ReplayRefusal | RejectionWith<"returns_run">;
 export class TextAcceptanceRejectedError extends Error {
   constructor(readonly reason: TextAcceptanceRejection) { super(reason); }
 }
-const ACCEPTANCE_REJECTIONS: readonly Readonly<{ status: number; code: string; message: string; reason: TextAcceptanceRejection }>[] = [
-  { status: 429, code: "QUOTA_EXCEEDED", message: "利用枠を超えています。", reason: "quota_exceeded" },
-  { status: 403, code: AI_FEATURE_SUSPENDED_CODE, message: AI_FEATURE_SUSPENDED_MESSAGE, reason: "feature_suspended" },
-  { status: 403, code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, reason: "external_ai_consent_required" },
-  { status: 403, code: ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, reason: "ai_key_unavailable" },
-  { status: 429, code: ORGANIZATION_COST_STOPPED_CODE, message: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, reason: "search_cost_stopped" },
-];
 
 export const isOrganizationIdentifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);
 export const pathSegment = (value: string) => { if (!isOrganizationIdentifier(value)) throw new TextClientError("invalid"); return encodeURIComponent(value); };
 const limits = { maxBytes: TEXT_HTTP_MAX_BYTES, tooLargeError: "TEXT_RESPONSE_TOO_LARGE", missingBodyError: "TEXT_RESPONSE_MISSING" };
+
+function isAcceptanceRefusalCode(code: string): code is AiAcceptanceRefusalCode {
+  return Object.hasOwn(ACCEPTANCE_REJECTIONS, code);
+}
+
+function matchedAcceptanceRejection(status: number, rejection: unknown): TextAcceptanceRejection | null {
+  if (!isPublicApiError(rejection) || Object.keys(rejection).sort().join(",") !== "code,message" || !isAcceptanceRefusalCode(rejection.code)) return null;
+  const expected = ACCEPTANCE_REJECTIONS[rejection.code];
+  return expected.status === status && expected.message === rejection.message ? expected.reason : null;
+}
 
 function unmatchedAcceptanceRejection(status: number, rejection: unknown): TextClientError["code"] {
   if (status !== 403) return "unknown";
@@ -93,15 +107,15 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
         headers: { ...organizationHeaders(body), ...(key ? { "Idempotency-Key": key } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new TextClientError(method === "GET" ? "unavailable" : "unknown"); }
-    if (expectedStatus === 202 && ACCEPTANCE_REJECTIONS.some((candidate) => candidate.status === response.status)) {
+    if (expectedStatus === 202 && Object.values(ACCEPTANCE_REJECTIONS).some(({ status }) => status === response.status)) {
       let rejection: unknown;
       try { rejection = await readBoundedJson(response, { ...limits, maxBytes }); }
       catch { throw new TextClientError(response.status === 403 ? "forbidden" : "unknown"); }
-      const expectedRejection = ACCEPTANCE_REJECTIONS.find((candidate) => candidate.status === response.status && typeof rejection === "object" && rejection !== null && !Array.isArray(rejection) && Object.keys(rejection).sort().join(",") === "code,message" && "code" in rejection && rejection.code === candidate.code && "message" in rejection && rejection.message === candidate.message);
-      if (expectedRejection === undefined) throw new TextClientError(unmatchedAcceptanceRejection(response.status, rejection));
+      const reason = matchedAcceptanceRejection(response.status, rejection);
+      if (reason === null) throw new TextClientError(unmatchedAcceptanceRejection(response.status, rejection));
       try { await authorize(signal); }
-      catch (reason) { throw new TextClientError(reason instanceof TextClientError ? reason.code : "unavailable", true); }
-      throw new TextAcceptanceRejectedError(expectedRejection.reason);
+      catch (error) { throw new TextClientError(error instanceof TextClientError ? error.code : "unavailable", true); }
+      throw new TextAcceptanceRejectedError(reason);
     }
     if (response.status === 403) throw new TextClientError(isConsentRequiredCode(await readRejectionCode(response, limits)) ? "consent_required" : "forbidden");
     if (!response.ok) throw new TextClientError(response.status === 401 ? "unauthorized" : response.status === 404 || response.status === 410 ? "not_found" : response.status === 409 ? "conflict" : method === "GET" ? "unavailable" : response.status >= 500 ? "unknown" : "invalid");

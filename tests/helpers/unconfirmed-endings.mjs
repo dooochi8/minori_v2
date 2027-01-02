@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { CONSENT_REQUIRED_CODE } from "../../packages/contracts/dist/index.js";
+import { CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "../../packages/contracts/dist/index.js";
 import { json } from "./text-app-server.mjs";
 
 export const KEEPS_WRITING = "この画面に書いた内容は保持しています。未保存の内容は、再読み込みするかログインが切れると失われます。";
@@ -39,6 +39,11 @@ export const UNCONFIRMED = {
     situation: "consent_required",
     answer: answerToRunPost(() => json({ code: CONSENT_REQUIRED_CODE, message: "利用規約への同意が必要です。" }, 403)),
     next: "ブラウザの別の画面で minori を開いて同意してから、もう一度「受付状況を確認」を押してください。",
+  },
+  "外部AIの許可の取り消し（403）": {
+    situation: "external_ai_consent_required",
+    answer: answerToRunPost(() => json({ code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE }, 403)),
+    next: "ブラウザの別の画面で minori の作成画面を開いて許可してから、もう一度「受付状況を確認」を押してください。",
   },
 };
 

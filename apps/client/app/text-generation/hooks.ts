@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { selectGarden, type GardenTextStop, type GardenState } from "../garden-model.js";
 import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, type TextFeatureId } from "@minori/contracts";
-import { isRequestRejectionReason, textRefusedRun, type RequestRejectionReason, type TextAcceptanceUnknown, type TextRefusedRunHandling } from "../acceptance-recovery/table.js";
+import { isReplayRefusal, isRequestRejectionReason, textRefusedRun, type RequestRejectionReason, type TextAcceptanceUnknown, type TextRefusedRunHandling } from "../acceptance-recovery/table.js";
 import { textStateRecovery } from "../acceptance-recovery/text-state.js";
 import type { AcceptanceSteps } from "../acceptance-recovery/use-release.js";
 import type { AiRunRecord } from "../ai-results/model.js";
@@ -292,6 +292,12 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
         if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
         if (error instanceof TextAcceptanceRejectedError) {
           const { reason } = error;
+          if (delivery === "confirmation" && isReplayRefusal(reason)) {
+            const unknown: TextAcceptanceUnknown = { kind: "acceptance_unknown", situation: reason };
+            session.request = null;
+            apply(selection, unknown);
+            return unknown;
+          }
           if (GARDEN_STOP_CAUSES.includes(reason)) gardenStopped.current();
           return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
         }
