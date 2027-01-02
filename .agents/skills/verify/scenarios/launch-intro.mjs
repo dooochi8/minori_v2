@@ -217,8 +217,6 @@ export default async function launchIntro({ page, step, expect, seed, login, sig
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
   await openAsNewLaunch(page, "/");
-  await dialog.waitFor();
-  await dialog.waitFor({ state: "detached", timeout: BRIEF_MAX_MS });
   const [brief, briefClosed] = await phasesUntilClosed(page);
   expect(brief.kind === "brief" && brief.canvases === 0, `ログイン中の起動で短い演出にならない: ${JSON.stringify(brief)}`);
   expect(brief.focused.join() === "body", `操作なしで閉じる短い演出がフォーカスを奪っている: ${JSON.stringify(brief.focused)}`);
