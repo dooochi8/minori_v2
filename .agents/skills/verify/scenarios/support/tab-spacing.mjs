@@ -21,7 +21,7 @@ export async function tabSpacing(navigation) {
 function unevenIcons(tabs) {
   const [first] = tabs;
   return tabs
-    .filter(({ above }) => Math.abs(above - first.above) > LEVEL_PX)
+    .filter(({ above }) => !(Math.abs(above - first.above) <= LEVEL_PX))
     .map(({ name, above }) => `${name} のアイコンの高さが ${first.name} と ${(above - first.above).toFixed(1)}px 違う`);
 }
 
@@ -30,7 +30,7 @@ export function tabBalanceProblems(tabs) {
   return [
     ...unevenIcons(tabs),
     ...tabs
-      .filter(({ above, below }) => Math.abs(above - below) > BALANCE_PX)
+      .filter(({ above, below }) => !(Math.abs(above - below) <= BALANCE_PX))
       .map(({ name, above, below }) => `${name} の上の空き ${above.toFixed(1)}px と下の空き ${below.toFixed(1)}px がそろわない`),
   ];
 }
@@ -40,6 +40,6 @@ export function tabWrapProblems(tabs) {
   if (!counts.has(1) || !counts.has(2)) return [`1行と2行の名前が混ざらず、アイコンの高さを確かめられない: ${JSON.stringify(tabs)}`];
   return [
     ...unevenIcons(tabs),
-    ...tabs.filter(({ below }) => below < 0).map(({ name, below }) => `${name} の文字がタブバーの下へ ${(-below).toFixed(1)}px 出る`),
+    ...tabs.filter(({ below }) => !(below >= 0)).map(({ name, below }) => `${name} の文字がタブバーの下へ ${(-below).toFixed(1)}px 出る`),
   ];
 }
