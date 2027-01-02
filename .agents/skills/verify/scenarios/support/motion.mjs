@@ -65,27 +65,39 @@ async function pauseMidway(locator, ratio) {
     }
     return finite;
   }, ratio);
-  return async function finishPaused() {
+  return async function resumePaused() {
     await paused.evaluate((animations) => {
-      for (const animation of animations) animation.finish();
+      for (const animation of animations) animation.play();
     });
     await paused.dispose();
   };
 }
 
-const HELD_MOTION = {
-  animationsOf: (locator, { subtree = false } = {}) => locator.evaluate(listAnimations, { subtree }),
-  pauseMidway,
-};
+function holdMotion() {
+  let holding = true;
+  const whileHolding = (read) => async (...input) => {
+    if (!holding) throw new Error("held は whileMotionHeld に渡した処理の中でだけ使う。外では動きが進み、終わった動きを読み落とす");
+    return read(...input);
+  };
+  return {
+    held: {
+      animationsOf: whileHolding((locator, { subtree = false } = {}) => locator.evaluate(listAnimations, { subtree })),
+      pauseMidway: whileHolding(pauseMidway),
+    },
+    release: () => { holding = false; },
+  };
+}
 
 export async function whileMotionHeld(page, work) {
   const cdp = await page.context().newCDPSession(page);
+  const { held, release } = holdMotion();
   const setPlaybackRate = (playbackRate) => cdp.send("Animation.setPlaybackRate", { playbackRate });
   return withCleanup(async () => {
     await cdp.send("Animation.enable");
     await setPlaybackRate(0);
-    return work(HELD_MOTION);
+    return work(held);
   }, async () => {
+    release();
     await setPlaybackRate(1);
     await cdp.detach();
   });

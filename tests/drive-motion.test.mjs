@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { SETTLE_ROUNDS, SHOWN_KINDS, settleMotion, whileMotionHeld } from "../.agents/skills/verify/scenarios/support/motion.mjs";
 
-function animation({ endTime = 200, playState = "running", finished, transitionProperty, target, shown = true, pseudoElement = null }) {
+function runningAnimation({ endTime = 200, playState = "running", finished, transitionProperty, target, shown = true, pseudoElement = null }) {
   return { playState, transitionProperty, effect: { target: { ...target, checkVisibility: () => shown }, pseudoElement, getComputedTiming: () => ({ endTime }) }, finished };
 }
 
@@ -37,7 +37,7 @@ test("落ち着きの待ちは、途中で取り消されたアニメーショ�
   cancelled.catch(() => undefined);
   const last = deferred();
   let settled = false;
-  const animations = [animation({ finished: cancelled }), animation({ endTime: 300, finished: last.promise })];
+  const animations = [runningAnimation({ finished: cancelled }), runningAnimation({ endTime: 300, finished: last.promise })];
   const waiting = settleWith(() => animations.filter((item) => item.playState === "running")).then(() => { settled = true; });
   animations[0].playState = "idle";
   await nextTurn();
@@ -51,11 +51,11 @@ test("落ち着きの待ちは、途中で取り消されたアニメーショ�
 test("落ち着きの待ちは、待っている間に始まったアニメーションも数え直して待つ", async () => {
   const first = deferred();
   const second = deferred();
-  const animations = [animation({ finished: first.promise })];
+  const animations = [runningAnimation({ finished: first.promise })];
   let settled = false;
   const waiting = settleWith(() => animations.filter((item) => item.playState === "running")).then(() => { settled = true; });
   animations[0].playState = "finished";
-  animations.push(animation({ finished: second.promise }));
+  animations.push(runningAnimation({ finished: second.promise }));
   first.resolve();
   await nextTurn();
   assert.equal(settled, false, "取り消しの後に始まったアニメーションを待たずに進んでいる");
@@ -68,14 +68,14 @@ test("落ち着きの待ちは、待っている間に始まったアニメー�
 test("落ち着きの待ちは、終わりのない繰り返しと止まっているアニメーションを待たない", async () => {
   const never = new Promise(() => undefined);
   await settleWith(() => [
-    animation({ endTime: Number.POSITIVE_INFINITY, finished: never }),
-    animation({ playState: "paused", finished: never }),
-    animation({ playState: "idle", finished: never }),
+    runningAnimation({ endTime: Number.POSITIVE_INFINITY, finished: never }),
+    runningAnimation({ playState: "paused", finished: never }),
+    runningAnimation({ playState: "idle", finished: never }),
   ]);
 });
 
 test("落ち着きの待ちは、閉じた details の中のように、描かれず進まないアニメーションを待たない", { timeout: 5_000 }, async () => {
-  await settleWith(() => [animation({ shown: false, finished: new Promise(() => undefined) })]);
+  await settleWith(() => [runningAnimation({ shown: false, finished: new Promise(() => undefined) })]);
 });
 
 test("落ち着きの待ちは、有限のアニメーションが動き続けるなら決まった回数で失敗する", async () => {
@@ -83,7 +83,7 @@ test("落ち着きの待ちは、有限のアニメーションが動き続け�
   await assert.rejects(
     settleWith(() => {
       started += 1;
-      const moving = (tagName) => animation({
+      const moving = (tagName) => runningAnimation({
         finished: Promise.resolve(),
         transitionProperty: "color",
         target: { tagName, id: "", className: { baseVal: "a b" } },
@@ -133,13 +133,13 @@ test("動きを止める補助関数は、途中で失敗しても再生を戻�
   await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, async () => "結果"), /再生の速さを変えられない/u);
 });
 
-function fakeAnimation({ timing, pseudoElement, frames = [], ...names }) {
-  const animation = {
+function readableAnimation({ timing, pseudoElement, frames = [], ...names }) {
+  const readable = {
     ...names,
     calls: [],
     currentTime: null,
-    pause: () => animation.calls.push("pause"),
-    finish: () => animation.calls.push("finish"),
+    pause: () => readable.calls.push("pause"),
+    play: () => readable.calls.push("play"),
     effect: {
       pseudoElement,
       getKeyframes: () => frames,
@@ -147,7 +147,7 @@ function fakeAnimation({ timing, pseudoElement, frames = [], ...names }) {
       getComputedTiming: () => ({ ...timing, endTime: timing.delay + timing.duration * (timing.iterations ?? 1) }),
     },
   };
-  return animation;
+  return readable;
 }
 
 function locatorOf(own, inside = []) {
@@ -164,9 +164,9 @@ function locatorOf(own, inside = []) {
 const TIMING = { delay: 0, duration: 200 };
 
 test("止めた動きの一覧は、CSS の動き・遷移・スクリプトの動きを分け、動かすプロパティを返す", async () => {
-  const script = fakeAnimation({ timing: TIMING, frames: [{ offset: 0, easing: "ease", composite: "auto", computedOffset: 0, transform: "none", opacity: "0" }, { offset: 1, opacity: "1" }] });
-  const css = fakeAnimation({ timing: TIMING, animationName: "motion-rise" });
-  const transition = fakeAnimation({ timing: { delay: 0, duration: 150 }, transitionProperty: "translate", pseudoElement: "::before" });
+  const script = readableAnimation({ timing: TIMING, frames: [{ offset: 0, easing: "ease", composite: "auto", computedOffset: 0, transform: "none", opacity: "0" }, { offset: 1, opacity: "1" }] });
+  const css = readableAnimation({ timing: TIMING, animationName: "motion-rise" });
+  const transition = readableAnimation({ timing: { delay: 0, duration: 150 }, transitionProperty: "translate", pseudoElement: "::before" });
   const { page } = pageWithMotion();
   const listed = await whileMotionHeld(page, async (held) => ({
     own: await held.animationsOf(locatorOf([script], [css, transition])),
@@ -180,12 +180,23 @@ test("止めた動きの一覧は、CSS の動き・遷移・スクリプトの�
   ]);
 });
 
-test("途中で止める補助関数は、終わりのある動きだけを遅れの後の割合で止め、終わりのない動きには触らない", async () => {
-  const delayed = fakeAnimation({ timing: { delay: 50, duration: 200 } });
-  const endless = fakeAnimation({ timing: { delay: 0, duration: 800, iterations: Infinity } });
+test("途中で止める補助関数は、終わりのある動きだけを遅れの後の割合で止め、終わりのない動きには触らず、外で続きから再生する", async () => {
+  const delayed = readableAnimation({ timing: { delay: 50, duration: 200 } });
+  const endless = readableAnimation({ timing: { delay: 0, duration: 800, iterations: Infinity } });
   const { page } = pageWithMotion();
-  const finishPaused = await whileMotionHeld(page, async (held) => held.pauseMidway(locatorOf([delayed], [endless]), 0.1));
+  const resumePaused = await whileMotionHeld(page, async (held) => held.pauseMidway(locatorOf([delayed], [endless]), 0.1));
   assert.deepEqual([delayed.calls, delayed.currentTime, endless.calls], [["pause"], 70, []]);
-  await finishPaused();
-  assert.deepEqual([delayed.calls, endless.calls], [["pause", "finish"], []]);
+  await resumePaused();
+  assert.deepEqual([delayed.calls, endless.calls], [["pause", "play"], []]);
+});
+
+test("止めた動きの読み取りは、再生を戻した後や途中で失敗した後に使うと失敗する", async () => {
+  const { page } = pageWithMotion();
+  const row = locatorOf([readableAnimation({ timing: TIMING })]);
+  const late = await whileMotionHeld(page, async (held) => held);
+  await assert.rejects(late.animationsOf(row), /whileMotionHeld に渡した処理の中でだけ使う/u);
+  await assert.rejects(late.pauseMidway(row, 0.1), /whileMotionHeld に渡した処理の中でだけ使う/u);
+  let failed;
+  await assert.rejects(whileMotionHeld(page, async (held) => { failed = held; throw new Error("途中の失敗"); }), /途中の失敗/u);
+  await assert.rejects(failed.animationsOf(row), /whileMotionHeld に渡した処理の中でだけ使う/u);
 });

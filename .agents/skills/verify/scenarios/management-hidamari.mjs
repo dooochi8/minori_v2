@@ -140,6 +140,7 @@ export default async function managementHidamari({ page, context, step, login, s
 
   await page.setViewportSize({ width: 1280, height: 900 });
   const themes = page.getByRole("group", { name: "表示テーマを選択" });
+  await settleMotion(page);
   const before = await thumbOf(themes);
   const sliding = await whileMotionHeld(page, async (held) => {
     await chooseTheme(page, themes, { name: "ダーク", theme: "dark" });

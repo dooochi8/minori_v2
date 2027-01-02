@@ -13,7 +13,7 @@ function animationOf(locator, pseudo = null) {
   }, pseudo);
 }
 
-async function entrancesOf(held, locator) {
+async function cssAnimationNamesIn(held, locator) {
   return (await held.animationsOf(locator, { subtree: true })).filter(({ kind }) => kind === "css").map(({ name }) => name);
 }
 
@@ -22,13 +22,14 @@ function tokenSeconds(page, token) {
 }
 
 async function captureMidway({ page, step }, trigger, locator, expectedName, label, screen) {
-  const { names, finishPaused } = await whileMotionHeld(page, async (held) => {
+  const { names, resumePaused } = await whileMotionHeld(page, async (held) => {
     await trigger();
     await locator.waitFor({ timeout: 60_000 });
-    return { names: await entrancesOf(held, locator), finishPaused: await held.pauseMidway(locator, MIDWAY) };
+    return { names: await cssAnimationNamesIn(held, locator), resumePaused: await held.pauseMidway(locator, MIDWAY) };
   });
   await step(label, { screen });
-  await finishPaused();
+  await resumePaused();
+  await settleMotion(page);
   return names.includes(expectedName);
 }
 
@@ -92,7 +93,7 @@ export default async function motionEntrance({ page, run, step, login, signedInH
     await items.nth(1).getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
     await items.first().getByText("ピン留め", { exact: true }).waitFor();
-    return entrancesOf(held, history);
+    return cssAnimationNamesIn(held, history);
   });
   expect(afterPin.length === 0, `ピン留めで並びが変わっても、一覧と行は入りの動きをやり直さないはず: ${afterPin.join(",")}`);
   await step("runs › 2行目をピン留め → 先頭へ移り、入りの動きはやり直さない", { screen: "runs" });

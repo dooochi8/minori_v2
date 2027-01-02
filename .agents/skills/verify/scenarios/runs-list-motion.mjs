@@ -45,11 +45,6 @@ function scripted(animations) {
   return animations.filter(({ kind }) => kind === "script");
 }
 
-async function animationsOfRows(held, rows, count) {
-  const perRow = await Promise.all(Array.from({ length: count }, (_, index) => held.animationsOf(rows.nth(index))));
-  return perRow.map(scripted);
-}
-
 function watchList(list) {
   return list.evaluate((element) => {
     element.dataset.driveWatched = "true";
@@ -70,7 +65,7 @@ function tokenMs(page, token) {
   return page.evaluate((name) => Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue(name), 10), token);
 }
 
-async function entrancesIn(held, list) {
+async function nonTransitionsIn(held, list) {
   return (await held.animationsOf(list, { subtree: true })).filter(({ kind }) => kind !== "transition");
 }
 
@@ -105,22 +100,20 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   expect(first.name === "motion-rise" && first.duration === `${base / 1000}s`, `最初の一覧は --motion-base の motion-rise で入るはず: ${JSON.stringify(first)}`);
 
   await settleMotion(page);
-  const { arrived, arriving, oldRows, duringLoad, finishPaused } = await whileMotionHeld(page, async (held) => {
+  const { arrived, arriving, duringLoad, resumePaused } = await whileMotionHeld(page, async (held) => {
     const row = await loadMore(page, rows);
     return {
       arrived: row,
       arriving: scripted(await held.animationsOf(row)),
-      oldRows: await animationsOfRows(held, rows, PAGE_SIZE),
-      duringLoad: await entrancesIn(held, history),
-      finishPaused: await held.pauseMidway(row, MIDWAY),
+      duringLoad: await nonTransitionsIn(held, history),
+      resumePaused: await held.pauseMidway(row, MIDWAY),
     };
   });
   expect(arriving.length > 0 && arriving.every(({ duration }) => duration === base), `増えた行は --motion-base の長さで動くはず: ${JSON.stringify(arriving)}`);
   expect(arriving.some(({ properties }) => properties.includes("transform")) && arriving.some(({ properties }) => properties.includes("opacity")), `増えた行は位置と透明度で現れるはず: ${JSON.stringify(arriving)}`);
-  expect(oldRows.every((animations) => animations.length === 0), `読み込み済みの行は動かないはず: ${JSON.stringify(oldRows)}`);
-  expect(duringLoad.every(({ kind }) => kind === "script"), `さらに読み込むで一覧の入りの動きをやり直さないはず: ${JSON.stringify(duringLoad)}`);
+  expect(duringLoad.length === arriving.length && duringLoad.every(({ kind }) => kind === "script"), `さらに読み込むで動くのは増えた行だけで、一覧と読み込み済みの行は動かないはず: ${JSON.stringify({ arriving, duringLoad })}`);
   await step("runs › ボタン「さらに読み込む」→ 増えた行だけが下から現れる途中（20%）", { screen: "runs" });
-  await finishPaused();
+  await resumePaused();
   await settleMotion(page);
 
   await watchList(history);
@@ -128,7 +121,7 @@ export default async function runsListMotion({ page, run, step, login, signedInH
     await arrived.getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
     await rows.first().getByText("ピン留め", { exact: true }).waitFor();
-    return entrancesIn(held, history);
+    return nonTransitionsIn(held, history);
   });
   const afterPin = { ...await listAfterWatch(history), replayed: replayedByPin };
   expect(afterPin.same && afterPin.started.length === 0 && afterPin.replayed.length === 0, `ピン留めで先頭へ移しても、一覧は作り直さず、一覧と行は動きをやり直さないはず: ${JSON.stringify(afterPin)}`);
@@ -150,7 +143,7 @@ export default async function runsListMotion({ page, run, step, login, signedInH
   const replayedByWidening = await whileMotionHeld(page, async (held) => {
     await page.getByLabel("処理状態").selectOption("all");
     await page.getByRole("status").filter({ hasText: "ピン留めした結果を先頭にして" }).filter({ hasNotText: "処理状態は読み込み済み" }).waitFor();
-    return entrancesIn(held, history);
+    return nonTransitionsIn(held, history);
   });
   const widened = { ...await listAfterWatch(history), replayed: replayedByWidening };
   expect(widened.same && widened.started.length === 0 && widened.replayed.length === 0, `処理状態を「すべて」に広げて読み込み済みの行が再び見えても、現れる動きはしないはず: ${JSON.stringify(widened)}`);

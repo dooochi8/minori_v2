@@ -113,7 +113,7 @@ const rules = [
     ],
     good: [
       "const arriving = await held.animationsOf(row);",
-      "const finishPaused = await held.pauseMidway(row, MIDWAY);",
+      "const resumePaused = await held.pauseMidway(row, MIDWAY);",
       "await settleMotion(page);",
     ],
   },
@@ -177,6 +177,15 @@ test("own-time-window が見逃すと分かっている書き方：Date.now の�
   ]) assert.equal(pattern.test(line), false, line);
 });
 
+test("unheld-animation-read が見逃すと分かっている書き方：操作を外で済ませてから held で読む、除いた行の記録を止めずに読む、getAnimations を使わずに消える画面を読む", () => {
+  const { pattern } = rules.find(({ id }) => id === "unheld-animation-read");
+  for (const line of [
+    "const arriving = await whileMotionHeld(page, (held) => held.animationsOf(alreadyArrivedRow));",
+    "const pieces = await page.evaluate(() => window.__transitionPieces());",
+    "const bloom = await page.locator(\".launch-intro__bloom\").evaluate((element) => getComputedStyle(element).display);",
+  ]) assert.equal(pattern.test(line), false, line);
+});
+
 test("heading-without-level が見逃すと分かっている書き方：文字列の直書き、heading 以外の名前、行をまたぐ呼び出し", () => {
   const { pattern } = rules.find(({ id }) => id === "heading-without-level");
   for (const line of [
@@ -199,7 +208,7 @@ test("mutates-before-load が見逃すと分かっている書き方：別名、
   ]) assert.equal(pattern.test(line), false, line);
 });
 
-test("動きを直接読んでよい行の一覧には、毎フレームか変化のたびに読む実在の行だけを1回ずつ置く", async () => {
+test("動きを直接読んでよい行の一覧の各行は、そのファイルに1回だけある", async () => {
   for (const { file, line } of MOTION_RECORDERS) {
     const lines = (await readFile(path.join(repositoryRoot, file), "utf8")).split("\n").filter((found) => found.trim() === line);
     assert.equal(lines.length, 1, `${file} に「${line}」が ${lines.length} 行ある。一覧と合わせる`);

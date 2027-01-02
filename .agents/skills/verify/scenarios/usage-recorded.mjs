@@ -59,9 +59,12 @@ export default async function usageRecorded({ page, run, step, login, signedInHo
     await page.reload();
     const arcs = page.locator(".usage-ring__value");
     await arcs.first().waitFor();
-    return Promise.all((await arcs.all()).map((arc) => held.animationsOf(arc)));
+    return Promise.all((await arcs.all()).map(async (arc) => ({
+      name: await arc.evaluate((element) => getComputedStyle(element).animationName),
+      animations: await held.animationsOf(arc),
+    })));
   });
-  expect(reduced.length === cardCount && reduced.every((animations) => animations.length === 0), `視差効果を減らす設定では輪を動かさないはず: ${JSON.stringify(reduced)}`);
+  expect(reduced.length === cardCount && reduced.every(({ name, animations }) => name === "none" && animations.length === 0), `視差効果を減らす設定では輪を動かさないはず: ${JSON.stringify(reduced)}`);
   await page.emulateMedia({ reducedMotion: null, colorScheme: "dark" });
   const dark = await ringColors();
   expect(dark.every(({ value }, index) => value !== light[index].value), `ダークでは弧の色がダークのトークンに替わるはず: ${JSON.stringify([light, dark])}`);
