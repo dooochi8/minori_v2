@@ -271,12 +271,14 @@ test("own-time-window は still-on-load・server-limit・ui-random-walk を検�
   assert.equal(files(`${scenariosDirectory}/support/frame-watch.mjs`), false, "frame-watch.mjs まで検査している");
 });
 
-test("press-before-enabled が見逃すと分かっている書き方：画面の中から押す、CDP で押す、変数や複数行で渡す force、キーボードで押す、前の操作の完了を確かめずに次を押す", () => {
+test("press-before-enabled が見逃すと分かっている書き方：画面の中から押す、CDP で押す、変数や複数行で渡す force、前の引数にかっこがある force、mouse の別名、キーボードで押す、前の操作の完了を確かめずに次を押す", () => {
   const { pattern } = rules.find(({ id }) => id === "press-before-enabled");
   for (const line of [
     "await button.evaluate((element) => element.click());",
     "await session.send(\"Input.dispatchMouseEvent\", { type: \"mousePressed\", x, y });",
     "await button.click({ force });",
+    "await button.click({ position: at(box), force: true });",
+    "const pointer = page.mouse; await pointer.down();",
     "  force: true,",
     "await share.press(\"Enter\");",
     "await keep.click(); await copy.click();",

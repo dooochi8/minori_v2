@@ -763,7 +763,7 @@
 | 2027-01-02 | HIRANO-979 | real-time-window | コピーの絵の確認が、押した時点から約0.6秒だけ見ていて、コピー前の確認の通信が遅いと絵が出る前に見終わって落ちた（通信を 1.5 秒遅らせて jelly-buttons と compose-motion で再現）。結果が出るまでを操作に含め、結果の後から数える形にした | 文章のみ: どの表示が操作の結果かは画面ごとに違い、静的に判定できない |
 | 2027-01-02 | HIRANO-979 | rule-message-misdirects | `pressDisabled` が、無効でないボタンに「locator.click() で押す」と案内し、製品の不具合で押せるようになったときに確認のほうを消させる文だった（thermos の保守性担当のレビュー）。部品は「無効になっていない」という事実だけを出す形にした | ルール化待ち HIRANO-991 |
 | 2027-01-02 | HIRANO-979 | vacuous-test | `pressDisabled` が、ボタンが別の要素に覆われて届かないときも成功し、「押しても何も起きない」を何も押さずに通した（thermos の2人のレビュー）。`pointerdown` が届いたことを確かめる形にした。覆われた場合の試験が修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
-| 2027-01-02 | HIRANO-979 | guard-misses-equivalent-forms | 検査 press-before-enabled が、`touchscreen.tap`・添字や分割代入の mouse・引用符つきの force を見ず、シナリオ2本をファイルごと除いていた（レビュー3本とも指摘）。書き方を足し、除く所を行と回数の一覧にした | 文章のみ: 正規表現で書き方を網羅する機械化はできない。見逃す形は試験に書く |
+| 2027-01-02 | HIRANO-979 | guard-misses-equivalent-forms | 検査 press-before-enabled が、`touchscreen.tap`・添字や分割代入の mouse・引用符つきの force を見ず、シナリオ2本をファイルごと除いていた（thermos の2人と Opus のレビューの指摘を合わせた）。書き方を足し、除く所を行と回数の一覧にした | 文章のみ: 正規表現で書き方を網羅する機械化はできない。見逃す形は試験に書く |
 
 ## 集計できていない範囲
 
