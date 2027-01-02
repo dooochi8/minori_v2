@@ -105,11 +105,14 @@ export interface FileInitializeIdempotencyPort {
   ): Promise<FileInitializeIdempotencyResult>;
 }
 
+export type FileUploadConnection =
+  | { readonly kind: "unconfigured" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "configured"; readonly dependencies: FileUploadDependencies };
+
 export interface FilesRouterOptions {
   /** Resolve server-only signer configuration per request, never from its body. */
-  readonly createUploadDependencies?: (
-    bindings: CloudflareBindings,
-  ) => FileUploadDependencies | undefined;
+  readonly connectUploads?: (bindings: CloudflareBindings) => FileUploadConnection;
   readonly getVerifiedSession: (
     request: Request,
     bindings: CloudflareBindings,
@@ -520,6 +523,12 @@ function initializeResponse(
   }
 }
 
+function connectedUploads(options: FilesRouterOptions, bindings: CloudflareBindings): Partial<FileUploadDependencies> {
+  const connection = options.connectUploads?.(bindings) ?? { kind: "unconfigured" };
+  if (connection.kind === "invalid") console.warn(JSON.stringify({ event: "file_upload_config_invalid" }));
+  return connection.kind === "configured" ? connection.dependencies : {};
+}
+
 export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironment> {
   const router = new Hono<AppEnvironment>();
 
@@ -538,7 +547,7 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       // Explicit dependency injection remains a server/test-only override.
       upload = options.presignedUploadIssuer !== undefined || options.uploadOrigin !== undefined || options.authorizeFeature !== undefined
         ? options
-        : options.createUploadDependencies?.(bindings) ?? {};
+        : connectedUploads(options, bindings);
     } catch {
       return unavailable("FILE_UPLOAD_UNAVAILABLE");
     }

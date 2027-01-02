@@ -106,12 +106,12 @@ test("前の取得が返る前に登録が変わったら、その取得を捨�
   assert.equal(changed.attempt, loaded.attempt, "取得していなければ、取り直さない");
   const racing = reduceAiKeyCard(reduceAiKeyCard(loaded, { type: "reload" }), { type: "key_changed", key: registered("anthropic") });
   assert.equal(racing.attempt, loaded.attempt + 2);
-  assert.ok(racing.loading);
+  assert.equal(racing.load, "loading");
   assert.deepEqual(racing.settings.providers, [registered("anthropic"), unregistered("google")]);
   const failed = reduceAiKeyCard(racing, { type: "load_failed" });
-  assert.deepEqual([failed.loadFailed, failed.settings], [true, racing.settings], "取り直せなくても、見えていた登録を消さない");
+  assert.deepEqual([failed.load, failed.settings], ["failed", racing.settings], "取り直せなくても、見えていた登録を消さない");
   const retried = reduceAiKeyCard(failed, { type: "key_changed", key: unregistered("anthropic") });
-  assert.deepEqual([retried.attempt, retried.loading], [failed.attempt + 1, true], "取り直せていなければ、変更の後に取り直す");
+  assert.deepEqual([retried.attempt, retried.load], [failed.attempt + 1, "loading"], "取り直せていなければ、変更の後に取り直す");
   assert.equal(reduceAiKeyCard(INITIAL_AI_KEY_CARD, { type: "key_changed", key: registered("anthropic") }), INITIAL_AI_KEY_CARD);
 });
 

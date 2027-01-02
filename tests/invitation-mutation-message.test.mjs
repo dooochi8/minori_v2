@@ -24,15 +24,15 @@ test("受け入れ待ちの宛先へ再招待すると、招待中であるこ�
 });
 
 test("招待の送信・再送・取消の成功は、どの宛先への操作かを示す", () => {
-  assert.deepEqual(invitationMutationMessage({ kind: "create", email: EMAIL }, { kind: "ok" }), {
+  assert.deepEqual(invitationMutationMessage({ kind: "create", email: EMAIL }, { kind: "ok", replayed: false }), {
     kind: "ok",
     text: `${EMAIL} に招待を送信しました。`,
   });
-  assert.deepEqual(invitationMutationMessage({ kind: "resend", email: EMAIL }, { kind: "ok" }), {
+  assert.deepEqual(invitationMutationMessage({ kind: "resend", email: EMAIL }, { kind: "ok", replayed: false }), {
     kind: "ok",
     text: `${EMAIL} に招待を再送しました。`,
   });
-  assert.deepEqual(invitationMutationMessage({ kind: "revoke", email: EMAIL }, { kind: "ok" }), {
+  assert.deepEqual(invitationMutationMessage({ kind: "revoke", email: EMAIL }, { kind: "ok", replayed: false }), {
     kind: "ok",
     text: `${EMAIL} への招待を取り消しました。`,
   });
@@ -63,7 +63,7 @@ test("ほかの409は従来の文言のまま、宛先の有無で変わらな�
 });
 
 test("メンバー操作の文言は招待の宛先表示に巻き込まれない", () => {
-  assert.deepEqual(memberMutationMessage({ kind: "ok" }), { kind: "ok", text: "操作を反映しました。" });
+  assert.deepEqual(memberMutationMessage({ kind: "ok", replayed: false }), { kind: "ok", text: "操作を反映しました。" });
   assert.deepEqual(memberMutationMessage({ kind: "forbidden" }), { kind: "error", text: MEMBER_FORBIDDEN_MESSAGE });
   assert.deepEqual(memberMutationMessage({ kind: "conflict", state: "unknown" }), {
     kind: "error",

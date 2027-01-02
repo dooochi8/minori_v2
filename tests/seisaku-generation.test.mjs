@@ -53,7 +53,7 @@ test("別機能・自由文・欠けた項目・空の生成結果を9項目へ�
 test("読み込み中・再確認待ち・同意待ち・読めない終わり方を、下書きと取り違えずに案内する", () => {
   for (const [state, kind] of [
     [{ kind: "idle" }, "idle"],
-    [{ kind: "submitting" }, "pending"],
+    [{ kind: "submitting", delivery: "first" }, "pending"],
     [{ kind: "loading" }, "pending"],
     [{ kind: "observation_failed", reason: "unavailable" }, "observation_failed"],
     [{ kind: "error", reason: "invalid" }, "error"],

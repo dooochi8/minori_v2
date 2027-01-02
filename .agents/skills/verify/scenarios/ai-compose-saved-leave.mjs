@@ -55,6 +55,7 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
   const prompts = [];
   const unexpectedDialogs = [];
   let stayOnPrompt = true;
+  let onAnswered = () => {};
   page.on("dialog", async (dialog) => {
     if (dialog.type() !== "beforeunload") {
       unexpectedDialogs.push(`${dialog.type()}: ${dialog.message()}`);
@@ -64,12 +65,12 @@ export default async function aiComposeSavedLeave({ page, run, step, login, sign
     prompts.push(dialog.type());
     if (stayOnPrompt) await dialog.dismiss();
     else await dialog.accept();
+    onAnswered();
   });
   const reloadPrompts = async () => {
     prompts.length = 0;
-    await page.reload({ timeout: 15_000 }).catch((error) => {
-      if (prompts.length === 0) throw error;
-    });
+    const answered = new Promise((resolve) => { onAnswered = resolve; });
+    await Promise.race([page.reload({ timeout: 15_000 }), answered]);
     await page.waitForLoadState("load");
     return prompts.length;
   };

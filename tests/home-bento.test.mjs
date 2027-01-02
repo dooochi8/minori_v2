@@ -130,8 +130,8 @@ test("最近のAI結果の区画は、読み込み中・失敗・空・一覧を
 test("お気に入りの読み込み失敗は注意、保存の失敗はエラーの面で知らせ、何もないときは属性を付けない", () => {
   const status = (state) => renderToStaticMarkup(createElement(HomeFavoritesStatus, { state }));
   assert.match(status({ kind: "failed" }), /data-tone="warn">お気に入りを読み込めませんでした。/u);
-  assert.match(status({ kind: "ready", favorites: [], saving: false, saveFailed: true }), /data-tone="error">お気に入りを保存できませんでした。/u);
-  assert.equal(status({ kind: "ready", favorites: [], saving: false, saveFailed: false }), '<p class="home-favorites__status" role="status"></p>');
+  assert.match(status({ kind: "ready", favorites: [], save: "failed" }), /data-tone="error">お気に入りを保存できませんでした。/u);
+  assert.equal(status({ kind: "ready", favorites: [], save: "idle" }), '<p class="home-favorites__status" role="status"></p>');
   assert.equal(status({ kind: "loading" }), '<p class="home-favorites__status" role="status"></p>');
 });
 

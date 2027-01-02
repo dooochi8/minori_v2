@@ -65,7 +65,7 @@ test("成功した操作のあとの読み込み直しでは、一覧を読み�
   const before = view.seen.length;
   let result = null;
   await act(async () => { result = await view.current().resend("invitation-a"); });
-  assert.deepEqual(result, { kind: "ok" });
+  assert.deepEqual(result, { kind: "ok", replayed: false });
   assert.equal(server.listCalls(), 2, "成功のあとに一覧を読み込み直す");
   assert.deepEqual(view.seen.slice(before).filter((kind) => kind !== "ready"), [], "読み込み直しの間も一覧を消さない");
   assert.equal(view.current().state.kind, "ready");

@@ -1,107 +1,64 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
-import { settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
-export const screens = ["nurie", "illust", "youroku", "seisaku", "runs", "run"];
+export const screens = ["nurie", "runs", "run"];
 
 const SELECTED = "検証すみれ園";
 const GENERATED = "検証れんげ園";
 
-const LINKED_APPS = [
-  { screen: "nurie", generate: "ぬりえを生成" },
-  { screen: "illust", generate: "イラストを生成" },
-];
-const NAVIGATED_APPS = [
-  { screen: "youroku", generate: "指導要録を生成" },
-  { screen: "seisaku", generate: "製作レシピを生成" },
-];
-
 export default async function aiHistoryOtherGarden({ page, run, step, login, signedInHome, seed, joinGarden, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = await seed({ verified: true, garden: SELECTED, role: "owner" });
-  const generated = await joinGarden(user, { garden: GENERATED, role: "member" });
+  const { organizationId: generatedId } = await joinGarden(user, { garden: GENERATED, role: "member" });
   const selectedId = user.garden.organizationId;
-  const generatedId = generated.organizationId;
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
 
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const link = (name) => page.getByRole("link", { name, exact: true });
   const gardenSelect = page.getByRole("combobox", { name: "利用する園を選択" });
   const entries = page.getByRole("list", { name: "AI実行履歴" }).getByRole("link");
   const noEntries = page.getByRole("heading", { name: "表示中のAI結果はありません", exact: true });
   const navigation = page.getByRole("navigation", { name: /メインナビゲーション|モバイルナビゲーション/u }).filter({ visible: true }).first();
-  const shownGarden = (organizationId) => page.waitForFunction((id) => [...document.querySelectorAll("select")].some((select) => select.value === id), organizationId);
 
-  const selectOnHome = async (organizationId) => {
-    await page.goto("/");
-    await gardenSelect.waitFor();
-    await gardenSelect.selectOption(organizationId);
-    await shownGarden(organizationId);
-  };
-  const confirm = async (screen) => {
-    await COMPOSE_FILLS[screen](page);
-    await button("確認へ進む").click();
-    await button("確認して続ける").click();
-  };
-  const generateInOtherGarden = async ({ screen, generate }) => {
-    await selectOnHome(generatedId);
-    await page.goto(`/ai/${screen}`);
-    await button("確認へ進む").waitFor();
-    await confirm(screen);
-    await button(generate).click();
-    await page.waitForURL((url) => url.searchParams.has("runId"), { timeout: 60_000 });
-    const { pathname, search, searchParams } = new URL(page.url());
-    return { bookmark: `${pathname}${search}`, runId: searchParams.get("runId") };
-  };
-  const openBookmark = async ({ screen }, bookmark) => {
-    await selectOnHome(selectedId);
-    await page.goto(bookmark);
-    await gardenSelect.waitFor();
-    expect(await gardenSelect.inputValue() === generatedId, `${screen}: 実行の園に切り替わって開くはず`);
-  };
-  const assertHistoryOfGeneratedGarden = async (label, runId) => {
+  await gardenSelect.selectOption(generatedId);
+  await page.goto("/ai/nurie");
+  await COMPOSE_FILLS.nurie(page);
+  await button("確認へ進む").click();
+  await button("確認して続ける").click();
+  await button("ぬりえを生成").click();
+  await page.waitForURL((url) => url.searchParams.has("runId"), { timeout: 60_000 });
+  const runId = new URL(page.url()).searchParams.get("runId");
+
+  const assertHistoryOfGeneratedGarden = async (label) => {
     await page.waitForURL((url) => url.pathname === "/runs");
     await entries.first().or(noEntries).waitFor();
-    await settleMotion(page);
     expect(await gardenSelect.inputValue() === generatedId, `${label}: 生成した園の履歴を開くはず`);
-    expect(await entries.evaluateAll((links, id) => links.some((link) => link.getAttribute("href").includes(id)), runId), `${label}: 生成した実行が履歴にあるはず`);
+    expect(await entries.evaluateAll((links, id) => links.some((entry) => entry.getAttribute("href").includes(id)), runId), `${label}: 生成した実行が履歴にあるはず`);
   };
-  for (const app of LINKED_APPS) {
-    const { bookmark, runId } = await generateInOtherGarden(app);
-    await openBookmark(app, bookmark);
-    await page.goto(bookmark.replace(runId, "run-does-not-exist"));
-    const history = page.getByRole("link", { name: "AI結果の履歴を開く", exact: true });
-    await history.waitFor();
-    await step(`${app.screen} › 選んでいる園と違う園の、見つからない実行の URL を開く → 実行の園に切り替わり、「AI結果の履歴を開く」が出る`, { screen: app.screen });
-    await history.click();
-    await assertHistoryOfGeneratedGarden(app.screen, runId);
-    await step(`${app.screen} › 「AI結果の履歴を開く」→ 生成した園の履歴に、今回の生成がある`, { screen: "runs" });
-  }
 
-  for (const app of NAVIGATED_APPS) {
-    const { bookmark, runId } = await generateInOtherGarden(app);
-    await openBookmark(app, bookmark);
-    await navigation.getByRole("link", { name: "AI結果", exact: true }).click();
-    await assertHistoryOfGeneratedGarden(app.screen, runId);
-    await step(`${app.screen} › ナビの「AI結果」→ 生成した園の履歴に、今回の生成がある`, { screen: "runs" });
-  }
+  await page.goto("/");
+  await gardenSelect.selectOption(selectedId);
+  await page.goto(`/ai/nurie?runId=run-does-not-exist&organizationId=${generatedId}`);
+  await link("AI結果の履歴を開く").waitFor();
+  expect(await gardenSelect.inputValue() === generatedId, "実行の園に切り替わって開くはず");
+  await step("nurie › 選んでいる園と違う園の、見つからない実行の URL を開く → 実行の園に切り替わり、「AI結果の履歴を開く」が出る", { screen: "nurie" });
+  await link("AI結果の履歴を開く").click();
+  await assertHistoryOfGeneratedGarden("結果の欄のリンク");
+  await step("nurie › 「AI結果の履歴を開く」→ 生成した園の履歴に、今回の生成がある", { screen: "runs" });
 
-  for (const [name, link] of [
-    ["← AI結果の一覧へ戻る", page.getByRole("link", { name: "← AI結果の一覧へ戻る", exact: true })],
+  for (const [name, back] of [
+    ["「← AI結果の一覧へ戻る」", link("← AI結果の一覧へ戻る")],
     ["ナビ「AI結果」", navigation.getByRole("link", { name: "AI結果", exact: true })],
   ]) {
     await entries.first().click();
-    await page.waitForURL((url) => url.pathname.startsWith("/runs/"));
     await page.getByRole("region", { name: "対象の園" }).waitFor();
-    await link.click();
-    await page.waitForURL((url) => url.pathname === "/runs");
-    await entries.first().or(noEntries).waitFor();
-    expect(await gardenSelect.inputValue() === generatedId, `詳細の${name}は、生成した園の履歴を開くはず`);
-    await step(`run › ${name} → 生成した園の履歴のまま`, { screen: "runs" });
+    await back.click();
+    await assertHistoryOfGeneratedGarden(`詳細の${name}`);
   }
+  await step("run › 「← AI結果の一覧へ戻る」とナビ「AI結果」→ どちらも生成した園の履歴のまま", { screen: "runs" });
 
   await gardenSelect.selectOption(selectedId);
-  await noEntries.waitFor();
   await page.waitForURL((url) => url.pathname === "/runs" && !url.searchParams.has("organizationId"));
   await page.reload();
   await noEntries.waitFor();

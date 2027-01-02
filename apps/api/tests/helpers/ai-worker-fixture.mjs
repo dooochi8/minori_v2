@@ -33,7 +33,7 @@ import {
 } from "@minori/contracts";
 
 import worker, { createApp } from "../../dist/index.js";
-import { readAiWorkerRuntime } from "../../dist/transport/ai-runs/worker-runtime.js";
+import { buildAiWorkerRuntime, parseAiWorkerConfig } from "../../dist/transport/ai-runs/worker-runtime.js";
 import { externalAiConsentStatement } from "./external-ai-consent.mjs";
 import { gardenMemberStatements } from "./garden-member.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
@@ -102,6 +102,12 @@ export const IMAGE_CONFIG = JSON.stringify({ nurie: imageConfig(), illust: image
 export const IMAGE_PUBLISHED = "nurie,illust";
 export const FEATURE_INPUTS = { ...TEXT_FEATURES, ...IMAGE_FEATURES };
 
+export function configuredAiWorkerRuntime(env) {
+  const config = parseAiWorkerConfig(env);
+  assert.equal(config.kind, "configured");
+  return buildAiWorkerRuntime(config);
+}
+
 export async function createWorkerFixture(t, aiVars) {
   const { database, bucket } = await createMigratedLocalStorage(t, "ai-worker-runtime");
   const deliveries = [];
@@ -129,8 +135,7 @@ export async function createWorkerFixture(t, aiVars) {
   }
   const call = (path, init, callEnv = env) => worker.fetch(request(path, init), callEnv, executionContext);
   async function acceptWithoutDispatch(featureId, cookie, key, acceptedEnv = env, path = runsPath) {
-    const runtime = readAiWorkerRuntime(acceptedEnv);
-    assert.notEqual(runtime, undefined);
+    const runtime = configuredAiWorkerRuntime(acceptedEnv);
     const acceptOnly = createApp({}, { featureManifest: runtime.featureManifest, aiAcceptance: runtime.acceptance });
     const accepted = await acceptOnly.request(request(path, { cookie, key, body: { feature_id: featureId, input: FEATURE_INPUTS[featureId].input, file_ids: [] } }), undefined, acceptedEnv);
     assert.equal(accepted.status, 202, await accepted.clone().text());

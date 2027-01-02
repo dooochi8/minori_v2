@@ -16,7 +16,7 @@ type FavoritesStatusLine = Readonly<{ message: string; tone: "warn" | "error" | 
 
 function favoritesStatusLine(state: HomeFavoritesState): FavoritesStatusLine {
   if (state.kind === "failed") return { message: "お気に入りを読み込めませんでした。いつもの並びで表示しています。", tone: "warn" };
-  if (state.kind === "ready" && state.saveFailed) return { message: "お気に入りを保存できませんでした。もう一度お試しください。", tone: "error" };
+  if (state.kind === "ready" && state.save === "failed") return { message: "お気に入りを保存できませんでした。もう一度お試しください。", tone: "error" };
   return { message: "", tone: undefined };
 }
 
@@ -34,7 +34,7 @@ export function FavoriteControls(props: {
 }) {
   const { app, favorites, state } = props;
   if (state.kind === "failed") return null;
-  const busy = state.kind !== "ready" || state.saving;
+  const busy = state.kind !== "ready" || state.save === "saving";
   const index = favorites.indexOf(app.id);
   const favorite = index >= 0;
   const blocked = (direction: MoveDirection) =>

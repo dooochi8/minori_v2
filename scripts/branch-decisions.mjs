@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { SHORT_CIRCUIT_OPERATORS, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { SHORT_CIRCUIT_OPERATORS, leavesBlock, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 export const MODULE_START = 0;
 const COMPILED_ENUM_ARGUMENT = /^(\w+) \|\| \(\1 = \{\}\)$/u;
@@ -26,11 +26,6 @@ function isCompiledEnum(node) {
 
 function hasNoRuntimeCode(node) {
   return ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || isCompiledEnum(node);
-}
-
-function leavesBlock(statement) {
-  const last = ts.isBlock(statement) ? statement.statements.at(-1) : statement;
-  return last !== undefined && (ts.isReturnStatement(last) || ts.isThrowStatement(last) || ts.isBreakOrContinueStatement(last));
 }
 
 function keyEvaluatedLast(element) {

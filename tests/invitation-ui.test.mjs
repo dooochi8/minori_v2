@@ -113,8 +113,8 @@ test("再送と取消はbodyなしで送り、400は失敗メッセージ、202�
       headers: { "content-type": "application/json" },
     });
   };
-  assert.deepEqual(await resendInvitation(ok, "invitation-a", "operation-resend-0001"), { kind: "ok" });
-  assert.deepEqual(await revokeInvitation(ok, "invitation-a", "operation-revoke-0001"), { kind: "ok" });
+  assert.deepEqual(await resendInvitation(ok, "invitation-a", "operation-resend-0001"), { kind: "ok", replayed: false });
+  assert.deepEqual(await revokeInvitation(ok, "invitation-a", "operation-revoke-0001"), { kind: "ok", replayed: false });
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[1].init.method, "DELETE");
   assert.equal("body" in calls[0].init, false);
@@ -130,7 +130,7 @@ test("再送と取消はbodyなしで送り、400は失敗メッセージ、202�
     kind: "failed",
     message: "操作を完了できませんでした。",
   });
-  assert.deepEqual(await revokeInvitation(ok, "invitation-a", "operation-revoke-0003"), { kind: "ok" });
+  assert.deepEqual(await revokeInvitation(ok, "invitation-a", "operation-revoke-0003"), { kind: "ok", replayed: false });
 });
 
 test("招待mutationは既存HTTP契約と配送未設定状態を保持する", async () => {
@@ -139,7 +139,7 @@ test("招待mutationは既存HTTP契約と配送未設定状態を保持する",
     calls.push({ input, init });
     return new Response(null, { status: 204 });
   };
-  assert.deepEqual(await revokeInvitation(noContent, "invitation-a", "operation-revoke"), { kind: "ok" });
+  assert.deepEqual(await revokeInvitation(noContent, "invitation-a", "operation-revoke"), { kind: "ok", replayed: false });
   assert.equal(calls[0].init.method, "DELETE");
   assert.equal(calls[0].init.headers["Idempotency-Key"], "operation-revoke");
 

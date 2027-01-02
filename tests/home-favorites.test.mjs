@@ -93,7 +93,7 @@ test("保存中は画面にすぐ反映し、次の操作は保存が終わる�
 
   await act(async () => { view.current().toggle("geki"); });
   assert.deepEqual(view.current().favorites, ["mail", "geki"]);
-  assert.equal(view.current().state.saving, true);
+  assert.equal(view.current().state.save, "saving");
   const put = fake.pending.shift();
   assert.equal(put.init.method, "PUT");
   assert.deepEqual(JSON.parse(put.init.body), { favorite_app_ids: ["mail", "geki"] });
@@ -103,7 +103,7 @@ test("保存中は画面にすぐ反映し、次の操作は保存が終わる�
   assert.deepEqual(view.current().favorites, ["mail", "geki"]);
 
   await settle(put, body(["mail", "geki"]));
-  assert.equal(view.current().state.saving, false);
+  assert.equal(view.current().state.save, "idle");
   await act(async () => { view.current().move("geki", "earlier"); });
   const reorder = fake.pending.shift();
   assert.deepEqual(JSON.parse(reorder.init.body), { favorite_app_ids: ["geki", "mail"] });
@@ -123,10 +123,10 @@ test("保存に失敗したら元の並びに戻して知らせ、ログイン�
   assert.deepEqual(view.current().favorites, ["mail"]);
   await settle(fake.pending.shift(), new Response("{}", { status: 503 }));
   assert.deepEqual(view.current().favorites, ["nurie", "mail"]);
-  assert.equal(view.current().state.saveFailed, true);
+  assert.equal(view.current().state.save, "failed");
 
   await act(async () => { view.current().toggle("illust"); });
-  assert.equal(view.current().state.saveFailed, false);
+  assert.equal(view.current().state.save, "saving");
   await settle(fake.pending.shift(), new Response("{}", { status: 401 }));
   assert.equal(unauthorized, 1);
   assert.deepEqual(view.current().favorites, ["nurie", "mail"]);
@@ -165,7 +165,7 @@ test("読み込みに失敗したら、お気に入りなしのいつもの並�
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { FavoriteControls, HomeFavoritesStatus } = await import("../apps/client/dist/types/app/home-favorites/components.js");
 
-const controls = (app, favorites, state = { kind: "ready", favorites, saving: false, saveFailed: false }) =>
+const controls = (app, favorites, state = { kind: "ready", favorites, save: "idle" }) =>
   renderToStaticMarkup(createElement(FavoriteControls, { app, favorites, state, onToggle: () => {}, onMove: () => {} }));
 
 test("お気に入りの切り替えは見える文言を名前に含めて押下状態を読み上げ、読み込み中・保存中・端では押せない表示にする", () => {
@@ -187,7 +187,7 @@ test("お気に入りの切り替えは見える文言を名前に含めて押�
   assert.match(last, /aria-disabled="false" aria-label="劇脚本メーカーを前へ移動"/u);
   assert.match(last, /aria-disabled="true" aria-label="劇脚本メーカーを後ろへ移動"/u);
 
-  const saving = controls(geki, ["mail", "geki"], { kind: "ready", favorites: ["mail", "geki"], saving: true, saveFailed: false });
+  const saving = controls(geki, ["mail", "geki"], { kind: "ready", favorites: ["mail", "geki"], save: "saving" });
   assert.doesNotMatch(saving, /aria-disabled="false"/u);
   assert.match(controls(mail, [], { kind: "loading" }), /aria-pressed="false" aria-disabled="true" aria-label="メール返信をお気に入り"/u);
   assert.equal(controls(mail, [], { kind: "failed" }), "");
@@ -196,6 +196,6 @@ test("お気に入りの切り替えは見える文言を名前に含めて押�
 test("読み込み・保存の失敗だけを状態の行で知らせる", () => {
   const status = (state) => renderToStaticMarkup(createElement(HomeFavoritesStatus, { state }));
   assert.match(status({ kind: "failed" }), /お気に入りを読み込めませんでした。/u);
-  assert.match(status({ kind: "ready", favorites: [], saving: false, saveFailed: true }), /お気に入りを保存できませんでした。/u);
-  assert.match(status({ kind: "ready", favorites: [], saving: false, saveFailed: false }), /<p class="home-favorites__status" role="status"><\/p>/u);
+  assert.match(status({ kind: "ready", favorites: [], save: "failed" }), /お気に入りを保存できませんでした。/u);
+  assert.match(status({ kind: "ready", favorites: [], save: "idle" }), /<p class="home-favorites__status" role="status"><\/p>/u);
 });
