@@ -41,7 +41,7 @@ export default async function homeComingSoon({ page, step, login, signedInHome, 
   for (const { id, name, links } of apps) {
     const button = page.locator(`.ai-app-card--${id}`).getByRole("button", { name: "準備中", exact: true });
     expect(links === 0, `${name} のカードにリンクがある`);
-    await pressDisabled(page, expect, button, `${name} の「準備中」`);
+    await pressDisabled({ page, expect }, button, `${name} の「準備中」`);
     expect(new URL(page.url()).pathname === "/", `${name} を押すと ${page.url()} へ移った`);
   }
   expect(runRequests.length === 0, `準備中の App から実行を送った: ${runRequests.join("、")}`);

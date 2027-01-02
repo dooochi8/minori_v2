@@ -81,7 +81,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 
 シナリオを書く時に2回以上繰り返したミスは次の3つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#スキルに書くとき)）。
 
-- **保存の完了は、保存が終わったときだけ出る表示か応答で待つ。** 保存中にも同じ値になる状態（並べ替えの端でも保存中でも `aria-disabled="true"` になる、など）では待たない。保存した値を API で読む前と、次の操作の前が当たる。根拠 #402・#413: home-favorites が保存の途中で値を読み、保存中の `aria-disabled` を完了と見なして、CI で2回落ちた（`requestfinished` と `finished()` の待ちは `scripts/drive-response-body.mjs` が止める）。
+- **保存の完了は、保存が終わったときだけ出る表示か応答で待つ。** 保存中にも同じ値になる状態（並べ替えの端でも保存中でも `aria-disabled="true"` になる、など）では待たない。保存した値を API で読む前と、次の操作の前が当たる。根拠 #402・#413: home-favorites が保存の途中で値を読み、保存中の `aria-disabled` を完了と見なして、CI で2回落ちた（`requestfinished` と `finished()` の待ちは `scripts/drive-response-body.mjs` が止める）。HIRANO-979: 版の保存中で無効の「件名をコピー」を押して落ちた。押せるボタンは `locator.click()`、無効のボタンは [`support/press.mjs`](../scenarios/support/press.mjs) の `pressDisabled` で押す。`locator.press()` は有効になるのを待たない。
 - **位置・大きさを測る前に、[`support/motion.mjs`](../scenarios/support/motion.mjs) の `settleMotion` で動きの終わりを待つ。** 根拠 #408・#480: 入りの動きの途中の寸法を測る形で出し、#480 は録画のときだけ1回落ちた。
 - **同じ画面の同じ欄を集める処理は1つにする。** 確認を足す前に、同じシナリオに同じ欄を選ぶ処理がないかを見て、あればそれを絞り込んで使う。根拠 HIRANO-911・HIRANO-917: `ai-compose-check-focus` に確認を足すたびに、必須の欄の一覧を別の選び方で集め直した。
 

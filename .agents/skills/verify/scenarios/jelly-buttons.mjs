@@ -50,15 +50,15 @@ export default async function jellyButtons({ page, run, step, login, signedInHom
   await page.goto("/ai/mail");
   await COMPOSE_FILLS.mail(page);
   const generate = page.getByRole("button", { name: "返信文面を生成", exact: true });
-  await expectJelly(expect, generate.locator(".jelly-icon"), "mail › 確認前の無効な「返信文面を生成」", false, () => pressDisabled(page, expect, generate, "確認前の「返信文面を生成」"));
+  await expectJelly(expect, generate.locator(".jelly-icon"), "mail › 確認前の無効な「返信文面を生成」", false, () => pressDisabled({ page, expect }, generate, "確認前の「返信文面を生成」"));
   await step("mail › 確認前の無効な「返信文面を生成」を押す → 鉛筆は動かない", { screen: "mail" });
   await confirmInputs(page);
   const wrote = await expectJelly(expect, generate.locator(".jelly-icon"), "mail › 返信文面を生成", true, () => generate.click());
   await step(`mail › ボタン「返信文面を生成」→ 鉛筆が弾む（${wrote.movedFrames}フレーム）`, { screen: "mail" });
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
-  const idle = editor.getByText("下書きを保存しました。", { exact: true });
-  await idle.waitFor({ timeout: 60_000 });
+  const draftSaved = editor.getByText("下書きを保存しました。", { exact: true });
+  await draftSaved.waitFor({ timeout: 60_000 });
   await settleMotion(page);
   const keep = editor.getByRole("button", { name: "版を保存", exact: true });
   const share = editor.getByRole("button", { name: "園内に共有", exact: true });
@@ -104,7 +104,7 @@ export default async function jellyButtons({ page, run, step, login, signedInHom
   await editor.getByText("共有しました。", { exact: false }).waitFor();
   const shareWithAdmins = editor.getByRole("button", { name: "管理者に共有", exact: true });
   await expectJelly(expect, shareWithAdmins.locator(".jelly-icon"), "mail › 管理者に共有", true, () => shareWithAdmins.click());
-  await idle.waitFor();
+  await draftSaved.waitFor();
   await step("mail › 「園内に共有」をキーボードで押す → 共有でき、紙飛行機は動かない。「管理者に共有」をマウスで押すと弾む", { screen: "mail" });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
