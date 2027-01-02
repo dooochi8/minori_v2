@@ -34,12 +34,17 @@ const iso = (epochMs) => new Date(epochMs).toISOString();
 const RECORD_ONLY = "操作の記録だけ";
 const LOGOUT_ONLY = ["ログアウト"];
 
+const membershipLosses = (garden) => ({
+  版を進めない降格: "UPDATE member SET role = 'admin' WHERE user_id = ?1",
+  対象者の所属の重複: `INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT 'twice-' || user_id, organization_id, user_id, 'member', 1 FROM member WHERE organization_id = '${garden}' AND user_id <> ?1`,
+});
+
 const accessLosses = (garden) => ({
   ...ownershipLosses(garden),
   降格: ["UPDATE member SET role = 'member' WHERE user_id = ?1", "UPDATE membership_states SET version = version + 1 WHERE user_id = ?1"],
   ログアウト: "DELETE FROM session WHERE id = 'session-' || ?1",
-  期限の作り直し: "UPDATE session SET expires_at = expires_at + 1 WHERE user_id = ?1",
-  開始の作り直し: "UPDATE session SET created_at = created_at + 1 WHERE user_id = ?1",
+  期限の作り直し: "UPDATE session SET expires_at = expires_at + 1 WHERE id = 'session-' || ?1",
+  開始の作り直し: "UPDATE session SET created_at = created_at + 1 WHERE id = 'session-' || ?1",
   アカウントの停止と再開: "UPDATE user_account_states SET version = version + 2 WHERE user_id = ?1",
   在籍の停止と再開: "UPDATE membership_states SET version = version + 2 WHERE user_id = ?1",
   園の停止と再開: `UPDATE organization_states SET version = version + 2 WHERE organization_id = '${garden}' AND ?1 IS NOT NULL`,
@@ -50,9 +55,10 @@ const accessLosses = (garden) => ({
   ],
 });
 const LOSS_NAMES = Object.keys(accessLosses(""));
+const MEMBERSHIP_LOSS_NAMES = Object.keys(membershipLosses(""));
 
 const lose = (database, name, { garden, owner }) =>
-  database.batch([accessLosses(garden)[name]].flat().map((sql) => database.prepare(sql).bind(owner)));
+  database.batch([{ ...accessLosses(garden), ...membershipLosses(garden) }[name]].flat().map((sql) => database.prepare(sql).bind(owner)));
 
 function routerCall(createRouter, options) {
   return async ({ owner, garden }, database, path, { method = "GET", body } = {}) => {
@@ -197,13 +203,14 @@ const OPERATIONS = [
   },
   {
     name: "役割の変更",
+    lossNames: [...LOSS_NAMES, ...MEMBERSHIP_LOSS_NAMES],
     run: (scope, database) => reasonOf(changeMembershipRole(database, { ...membershipActor(scope), nextRole: "admin" })),
     refusal: "stale_state",
     effects: countWhere("membership_events WHERE organization_id = ?1"),
   },
   {
     name: "メンバーを外す操作",
-    lossNames: LOGOUT_ONLY,
+    lossNames: [...LOGOUT_ONLY, ...MEMBERSHIP_LOSS_NAMES],
     run: (scope, database) => reasonOf(exitMembership(database, membershipActor(scope))),
     refusal: "stale_state",
     effects: countWhere("membership_events WHERE organization_id = ?1"),

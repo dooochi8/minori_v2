@@ -744,6 +744,10 @@
 | 2027-01-02 | HIRANO-944 | skipped-row-unchecked | 知らない値の行を、持ち主と ID を確かめる前に除いたため、ほかの園・ほかの人の行が混ざった応答を受け入れ、続きの読み込みで同じ行を2回数えた（Opus のレビュー）。除く行も持ち主と ID を求める `skipPageRowsWithUnknownIds` を通し、件数ではなく除いた ID を持つ形にした。どちらも `tests/newer-release-screens.test.mjs` で落ちる | 記録 |
 | 2027-01-02 | HIRANO-944 | unknown-read-as-known | 知らない値を読み飛ばす直しの初版が、利用状況の知らない記録の状態を明細の有無から決めつけ、AI のキーの変更の返事が知らない状態でも「登録しました」と出し、運営の一覧では全部の行を除いた区域に「ありません」と出した（Opus のレビュー2本）。知らない状態を型の値 `"unknown"` と除いた件数で持ち、画面の文を分けた。画面の試験 `tests/newer-release-screens.test.mjs`・`tests/newer-release-ops.test.mjs`・`tests/ai-key-settings.test.mjs` で落ちる | 記録 |
 | 2027-01-02 | HIRANO-944 | reason-written-not-checked | 応答の扱いの表に、生成の途中経過（SSE）の知らない値は「取り直しで確かめる」と書いたが、実装は見えていた実行をエラーに変えていた（Opus の確認のレビュー、フックで再現）。取り直して見えている実行を残す形に直し、`tests/ai-run-detail-hook.test.mjs` で落ちるようにした | 記録 |
+| 2027-01-02 | HIRANO-924 | vacuous-test | 認可の照合を1つの部品にまとめたら、Session の id の条件が2か所に分かれ、一致を見る側だけを外しても差し込みの試験が通った。ほかの Session も同じ期限に書き換える試験だったため（Opus のレビュー）。操作中の Session だけを作り直す形にし、版を進めない降格、対象者の所属の重複、書き込みの途中での Session の作り直しも足した。条件を1つずつ外したコードは、直す前の試験を通り、直した試験で落ちる（外したコードで、修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
+| 2027-01-02 | HIRANO-924 | guard-misses-equivalent-forms | 認可の照合の写しを見つける検査が、小文字の SQL と `JOIN session` の後の表名のない列を通した（thermos 2本と Opus のレビュー）。悪例に足して見つける形にし、版の一致だけの写しなど残る見ない形を docs/verification.md に書いた | ルール化 HIRANO-924 |
+| 2027-01-02 | HIRANO-924 | docs-claims-unverified-behavior | 認可の照合の部品を使う所の一覧に、下書きと共有・書き出し・保持期間がなく、条件を変えたときに効く範囲を狭く読めた（thermos の保守性と Opus のレビュー）。呼び出し元をたどって書き直した | ルール化待ち HIRANO-724 |
+| 2027-01-02 | HIRANO-924 | duplicated-ast-helpers | 写しを止める検査の試験が、隣の `tests/session-activity-equality.test.mjs` の行番号の計算とソースの読み取りを写していた（thermos の保守性のレビュー）。`tests/helpers/api-source-patterns.mjs` に1つにした | 文章のみ: 重複の検査はルートの試験のファイルの中を見ない |
 
 ## 集計できていない範囲
 

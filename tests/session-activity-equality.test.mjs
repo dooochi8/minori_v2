@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { repositoryFiles } from "../scripts/repository-files.mjs";
+import { patternUses, patternUsesInApi } from "./helpers/api-source-patterns.mjs";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const ROW_VALUE = String.raw`\b(?:session_updated_at|sessionUpdatedAt(?:Ms)?|session[?!]?\.updatedAt(?:Ms)?)\b`;
 const EQUALITY = String.raw`[!=]==?(?!=|\s*(?:null\b|undefined\b|["']))`;
 
@@ -15,11 +12,6 @@ const FORBIDDEN = [
   /\b(?:FROM|UPDATE)\s+"?session\b[^`;()]*?\bWHERE\b[^`;()]*?(?<![\w."])"?updated_at\b(?!"?\s*>(?!=))/gu,
   new RegExp(String.raw`${ROW_VALUE}["'\]!]*\s*${EQUALITY}|[!=]==?\s*[\w$.?!["'\]]*${ROW_VALUE}`, "gu"),
 ];
-
-function forbiddenUses(fileName, text) {
-  return FORBIDDEN.flatMap((pattern) => [...text.matchAll(pattern)])
-    .map((match) => `${fileName}:${text.slice(0, match.index + match[0].length).split("\n").length}`);
-}
 
 const BAD = {
   "直す前の照合": "`UPDATE guards SET assertion = CASE WHEN EXISTS (SELECT 1 FROM session WHERE session.id = ?1 AND session.updated_at = ?6 AND session.updated_at > ?9) THEN 1 ELSE 0 END`",
@@ -70,16 +62,14 @@ const GOOD = {
 };
 
 test("Session の最後の操作の時刻は、読み取りと無操作の期限のほかの使い方を見つける", () => {
-  assert.deepEqual(Object.keys(BAD).filter((name) => forbiddenUses("bad.ts", BAD[name]).length === 0), []);
-  assert.deepEqual(Object.keys(GOOD).filter((name) => forbiddenUses("good.ts", GOOD[name]).length > 0), []);
+  assert.deepEqual(Object.keys(BAD).filter((name) => patternUses(FORBIDDEN, "bad.ts", BAD[name]).length === 0), []);
+  assert.deepEqual(Object.keys(GOOD).filter((name) => patternUses(FORBIDDEN, "good.ts", GOOD[name]).length > 0), []);
 });
 
 test("API は、最後の操作の時刻が変わっただけの Session を認可の変更として扱わない", () => {
-  const files = repositoryFiles(ROOT, ["apps/api/src"]).filter((file) => file.endsWith(".ts"));
-  const contents = files.map((file) => [file, readFileSync(new URL(`../${file}`, import.meta.url), "utf8")]);
-  assert.ok(contents.some(([, text]) => text.includes("session.updated_at > ")), "照合の対象が見つからない");
+  assert.notDeepEqual(patternUsesInApi([/session\.updated_at > /gu]), [], "照合の対象が見つからない");
   assert.deepEqual(
-    contents.flatMap(([file, text]) => forbiddenUses(file, text)),
+    patternUsesInApi(FORBIDDEN),
     [],
     "session.updated_at は POST /api/auth/session/activity が進める時刻で、権限とは関係がない。一致を求めると、操作しただけの利用者を断る。使えるのは読み取り（AS session_updated_at）と無操作の期限（session.updated_at > ?）だけで、session に別名は付けない",
   );

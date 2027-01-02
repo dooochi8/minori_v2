@@ -11,7 +11,10 @@ import type {
   ReconcileUsageEvent,
   UsageEvent,
 } from "../usage/index.js";
-import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import { SESSION_ABSOLUTE_MS } from "../session-deadlines.js";
+import { authorizationIsUnchanged } from "../tenancy/authorization-snapshot.js";
+import { tenantGuardStatement } from "../tenancy/guarded-commit.js";
+import { TENANT_ROLES } from "../tenancy/policy.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
 import { liveConversationRow } from "../retention/visibility.js";
 import { artifactGeneratedStatement } from "../kpi/artifact-usage.js";
@@ -234,66 +237,7 @@ export function authorizationGuardStatement(
   guardId: string,
   snapshot: AiAuthorizationSnapshot,
 ): D1PreparedStatement {
-  return database
-    .prepare(
-      `INSERT INTO tenant_transaction_guards (id, assertion)
-       SELECT ?1, CASE WHEN EXISTS (
-         SELECT 1
-           FROM session
-           JOIN user ON user.id = session.user_id
-           JOIN user_account_states AS user_state
-             ON user_state.user_id = user.id
-           JOIN organization_states AS organization_state
-             ON organization_state.organization_id = ?10
-           JOIN member
-             ON member.organization_id = ?10
-            AND member.user_id = ?3
-           JOIN membership_states AS membership_state
-             ON membership_state.member_id = member.id
-          WHERE session.id = ?2
-            AND session.user_id = ?3
-            AND session.expires_at = ?4
-            AND session.created_at = ?5
-            AND session.expires_at > ?6
-            AND session.created_at > ?7
-            AND session.updated_at > ?8
-            AND user.email_verified = 1
-            AND user_state.status = 'active'
-            AND user_state.version = ?9
-            AND organization_state.status = 'active'
-            AND organization_state.version = ?11
-            AND member.id = ?12
-            AND member.organization_id = ?10
-            AND member.user_id = ?3
-            AND member.role IN ('owner', 'admin', 'member')
-            AND membership_state.organization_id = member.organization_id
-            AND membership_state.user_id = member.user_id
-            AND membership_state.status = 'active'
-            AND membership_state.version = ?13
-            AND (SELECT COUNT(*)
-                   FROM member AS duplicate_member
-                  WHERE duplicate_member.organization_id = ?10
-                    AND duplicate_member.user_id = ?3) = 1
-            AND (SELECT COUNT(*)
-                   FROM membership_states AS duplicate_state
-                  WHERE duplicate_state.member_id = member.id) = 1
-       ) THEN 1 ELSE 0 END`,
-    )
-    .bind(
-      guardId,
-      snapshot.sessionId,
-      snapshot.userId,
-      snapshot.sessionExpiresAt,
-      snapshot.sessionCreatedAt,
-      snapshot.nowEpochMs,
-      snapshot.nowEpochMs - SESSION_ABSOLUTE_MS,
-      snapshot.nowEpochMs - SESSION_IDLE_MS,
-      snapshot.userStateVersion,
-      snapshot.organizationId,
-      snapshot.organizationStateVersion,
-      snapshot.memberId,
-      snapshot.membershipStateVersion,
-    );
+  return tenantGuardStatement(database, guardId, authorizationIsUnchanged(snapshot, TENANT_ROLES));
 }
 
 export function roleGuardStatement(
