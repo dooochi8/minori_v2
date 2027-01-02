@@ -37,8 +37,12 @@ export default async function aiHistoryOtherGarden({ page, run, step, login, sig
     expect(await entries.evaluateAll((links, id) => links.some((entry) => entry.getAttribute("href").includes(id)), runId), `${label}: 生成した実行が履歴にあるはず`);
   };
 
-  await page.goto("/");
+  await page.goto("/runs");
+  await entries.first().waitFor();
   await gardenSelect.selectOption(selectedId);
+  await page.reload();
+  await noEntries.waitFor();
+  expect(await gardenSelect.inputValue() === selectedId, "生成した園と違う園を選んだ状態から始めるはず");
   await page.goto(`/ai/nurie?runId=run-does-not-exist&organizationId=${generatedId}`);
   await link("AI結果の履歴を開く").waitFor();
   expect(await gardenSelect.inputValue() === generatedId, "実行の園に切り替わって開くはず");
