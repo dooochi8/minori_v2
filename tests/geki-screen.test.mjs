@@ -57,7 +57,7 @@ test("生成結果：構造化した台本だけを下書きにし、空・拒�
     assert.equal(gekiRunView({ kind: "ready", run: run({ status: "failed", outcome: { kind, code: kind === "cancelled" ? null : "test" }, result: null }) }).kind, kind);
   }
   assert.equal(gekiRunView({ kind: "idle" }).kind, "idle");
-  assert.equal(gekiRunView({ kind: "acceptance_unknown" }).kind, "unknown");
+  assert.equal(gekiRunView({ kind: "acceptance_unknown", situation: "unasked" }).kind, "unknown");
   assert.equal(gekiRunView({ kind: "ready", run: run({ status: "running", outcome: null, result: null, settlementStatus: "reconciliation_pending" }) }).kind, "unknown");
   assert.equal(gekiRunView({ kind: "ready", run: run({ status: "queued", outcome: null, result: null }) }).kind, "pending");
   assert.equal(gekiRunView({ kind: "ready", run: run({ settlementStatus: "reconciliation_pending" }) }).settlementPending, true);

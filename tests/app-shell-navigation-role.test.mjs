@@ -44,7 +44,7 @@ test("職員だけの利用者には、ナビの「園の管理」をデスク�
   const html = render(ready("member"));
   assert.equal(managementLinks(html), 0);
   assert.doesNotMatch(html, /園の管理/u);
-  for (const path of ["/", "/runs", "/shared", "/settings"]) {
+  for (const path of ["/", "/runs\\?organizationId=[^\"]+", "/shared", "/settings"]) {
     assert.ok((html.match(new RegExp(`<a [^>]*href="${path}"`, "gu")) ?? []).length >= 2, path);
   }
 });

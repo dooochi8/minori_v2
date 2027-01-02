@@ -1,5 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { RefusedRunGuide, TextRecoveryGuide } from "../acceptance-recovery/guide.js";
+import { AcceptanceReleaseDialog } from "../acceptance-recovery/release-dialog.js";
+import { textRefusedRun } from "../acceptance-recovery/table.js";
+import { useAcceptanceRelease } from "../acceptance-recovery/use-release.js";
+import { useStartOver } from "../acceptance-recovery/use-start-over.js";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useHandlerState } from "../platform/use-handler-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
@@ -107,6 +112,7 @@ function MailSourcePanel({
   organizationId,
   userId,
   onUnauthorized,
+  onIdentityMismatch,
   canUseSource,
   onUseSource,
 }: {
@@ -115,6 +121,7 @@ function MailSourcePanel({
   readonly organizationId: string;
   readonly userId: string;
   readonly onUnauthorized?: () => void;
+  readonly onIdentityMismatch: () => void;
   readonly canUseSource: boolean;
   readonly onUseSource: (content: string) => void;
 }) {
@@ -126,11 +133,8 @@ function MailSourcePanel({
     userId,
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
-
-  const revokedReason = detail.state.kind === "error" && mailAccessLost(detail.state.reason) ? detail.state.reason : "";
-  useKeyedSubscription(revokedReason, () => {
-    if (revokedReason !== "") onUnauthorized?.();
-  });
+  const identityMismatched = detail.state.kind === "error" && detail.state.reason === "identity_mismatch";
+  useKeyedSubscription(identityMismatched ? "mismatched" : "matched", () => { if (identityMismatched) onIdentityMismatch(); });
 
   if (!enabled) {
     return (
@@ -229,7 +233,8 @@ export function MailComposeForm({
   const [submissionMessage, setSubmissionMessage] = useState<string | null>(null);
   const [artifacts, setArtifacts] = useState<readonly MailArtifact[]>([]);
   const [copyState, setCopyState] = useState<{ scope: string; value: CopyState } | null>(null);
-  const [accessRevoked, setAccessRevoked] = useState(false);
+  const [revokedView, setRevokedView] = useState<{ readonly runId: string | null } | null>(null);
+  const [sourceRefused, setSourceRefused] = useState(false);
   const [chooseInheritance, setChooseInheritance] = useState(false);
   const [editorState, setEditorState] = useState<TextEditorState<"mail"> | null>(null);
   const editorStateRef = useRef<TextEditorState<"mail"> | null>(null);
@@ -242,6 +247,9 @@ export function MailComposeForm({
   const noticeRegion = useRef<HTMLElement>(null);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = usePageParams();
+  const openedRunId = searchParams.get("runId");
+  const accessRevoked = revokedView !== null && revokedView.runId === openedRunId;
+  if (revokedView !== null && !accessRevoked) setRevokedView(null);
   const [check, setCheck] = useState<MailCheckState>(createTextInputCheck);
   const { inputField, privacyTitleRef, confirmedTitleRef, backToInput } = useComposeCheckFocus(check, {
     fieldIds: MAIL_FIELD_IDS,
@@ -250,21 +258,25 @@ export function MailComposeForm({
   });
   const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
   const copyAbortRef = useRef<AbortController | null>(null);
-  const revoke = useCallback(() => {
+  const eraseAndClose = useCallback(() => {
     copyAbortRef.current?.abort();
     copyControllerRef.current?.invalidate();
     setGenerationAttempt(null); requestPending.current = false; editorStateRef.current = null;
     setEditorState(null); setChooseInheritance(false);
     editorNeedsSaveRef.current = false; setEditorNeedsSave(false);
-    setAccessRevoked(true);
+    setRevokedView({ runId: openedRunId });
     setManualEdit(createMailManualEdit()); setManualOpen(false); setArtifacts([]);
     setOriginalEmail(""); setReplyPoints(""); setTone(""); setLanguage("");
     setCheck(createTextInputCheck()); setCopyState(null);
+  }, [openedRunId, setGenerationAttempt]);
+  const revoke = useCallback(() => {
+    eraseAndClose();
     onUnauthorized?.();
-  }, [onUnauthorized, setGenerationAttempt]);
-  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke, requestRejection: "keep_input",
-    onRunError: (reason) => { if (reason === "forbidden") revoke(); } });
+  }, [eraseAndClose, onUnauthorized]);
+  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, gardenStop: gardenFeatureStop(selectedGarden(gardenState), "mail"), onGardenStopped: onRecheckGardens, userId, onUnauthorized: revoke,
+    onRunError: (reason) => { if (textRefusedRun("mail", reason) === "erase_and_close") eraseAndClose(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
+  const release = useAcceptanceRelease("mail", generation, { noticeRef: noticeRegion });
   useFocusOnChange(observation.kind, () => {
     if (!revealNoticeAfterRequest.current) return null;
     const notice = mailGenerationNotice(observation);
@@ -274,7 +286,7 @@ export function MailComposeForm({
     }
     if (!notice.needsAttention) return null;
     revealNoticeAfterRequest.current = false;
-    return noticeRegion.current;
+    return observation.kind === "acceptance_unknown" ? null : noticeRegion.current;
   });
   const attempt = reconcileMailAttempt(generationAttempt.value, generation.client, generation.runId, generation.state, observation.kind);
   if (attempt !== generationAttempt.value) generationAttempt.adjustDuringRender(attempt);
@@ -296,7 +308,7 @@ export function MailComposeForm({
   if (visibleArtifacts !== artifacts) setArtifacts(visibleArtifacts);
   const copyScope = JSON.stringify([generation.runId, observation.kind, manualEdit.revision]);
   const latestCopyScope = useLatest(accessRevoked ? "" : copyScope);
-  const hasSource = sourceRunId.length > 0 && sourceOrganizationId.length > 0;
+  const hasSource = !sourceRefused && sourceRunId.length > 0 && sourceOrganizationId.length > 0;
   const terminalRun = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = !accessRevoked && generation.available && !generation.busy && check.phase === "confirmed" &&
     observation.kind !== "acceptance_unknown" && observation.kind !== "settlement_unknown" && (!hasSource || sourceScopeReady) &&
@@ -304,6 +316,8 @@ export function MailComposeForm({
     (observation.kind !== "completed" || mailEditorCanSwitch(readyEditor, editorTarget, editorNeedsSave));
   const manualHasContent = subject.length > 0 || body.length > 0;
   const keptEditTargets = mailKeptEditTargets(visibleArtifacts, generation.runId, !manualActive && manualHasContent);
+  const refusedRun = generation.runId !== null && !manualHasContent && observation.kind === "error" ? textRefusedRun("mail", observation.reason) : null;
+  const startOver = useStartOver({ ready: !accessRevoked && refusedRun === null, firstFieldId: MAIL_FIELD_IDS.original_email, startOver: () => { if (openedRunId === null) setRevokedView(null); generation.startOver(); } });
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
@@ -388,19 +402,13 @@ export function MailComposeForm({
   }
 
   async function confirmUnknown() {
-    if (requestPending.current || generation.unknownRecovery !== "confirm") return;
+    if (requestPending.current) return;
     requestPending.current = true; revealNoticeAfterRequest.current = true;
     try {
       setRecoveryPending(true); setSubmissionMessage(null);
       const attempt = generationAttempt.latest.current;
       finishGeneration(attempt, await generation.confirmUnknown());
     } finally { requestPending.current = false; setRecoveryPending(false); }
-  }
-
-  function discardUnknown() {
-    if (requestPending.current || generation.unknownRecovery !== "discard") return;
-    if (generation.discardUnknown()) { generationAttempt.set(null); setSubmissionMessage(null); }
-    else setSubmissionMessage("受付情報を解除できませんでした。端末の保存領域を確認してください。受付不明の状態は保持しています。");
   }
 
   function requestGeneration() {
@@ -436,7 +444,7 @@ export function MailComposeForm({
     }
   }
 
-  if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
+  if (accessRevoked) return <section><h2>利用権限を確認できません</h2><RefusedRunGuide handling="erase_and_close" organizationId={gardenState.selectedGardenId} onStartOver={startOver}><button className="compose-copy" type="button" onClick={onRefreshGardens}>園情報を再確認する</button></RefusedRunGuide></section>;
 
   const copiedField = copyState?.scope === copyScope && copyState.value.kind === "success" ? copyState.value.field : null;
 
@@ -516,6 +524,7 @@ export function MailComposeForm({
       <ComposeSubmitCard
         featureId="mail"
         heading="返信文面の生成"
+        headingRef={release.generateTitleRef}
         note={generation.availability === "available" ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `${textUnavailableCopy(generation.availability).note}${manualHint}`}
         trigger={{ type: "submit" }}
         icon="write"
@@ -526,9 +535,8 @@ export function MailComposeForm({
       <div className="compose-layout__result" data-busy={generation.busy || undefined}>
         {generation.generating ? <GenerationProgress making="text" reveal={generation.submittedHere} /> : null}
         {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} runSucceededHere={generation.runSucceededHere} />
-          : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
-            unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
-            onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />}
+          : <MailRunNotice observation={observation} noticeRef={noticeRegion} messageRef={release.messageRef} onRetryObservation={generation.retryObservation}
+            recovery={<TextRecoveryGuide recovery={generation.recovery} confirm={{ locked: recoveryPending, onPress: () => { void confirmUnknown(); } }} release={{ locked: recoveryPending, onPress: release.ask }} />} />}
         {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : TEXT_RETRY_STORAGE_BLOCKED}</p> : null}
         {submission?.kind === "suspended_rejected" ? <p role="alert">{textSuspensionMessage(submission)}</p> : null}
         <TextRequestRejectionRegion submission={submission} />
@@ -546,6 +554,8 @@ export function MailComposeForm({
 
         {!generation.busy && editorCanSwitch && keptEditTargets !== null ? <MailKeptEditsNav targets={keptEditTargets} search={searchParams.toString()} /> : null}
 
+        {refusedRun === null ? null : <RefusedRunGuide handling={refusedRun} organizationId={gardenState.selectedGardenId} onStartOver={startOver} />}
+
         {hasSource && manualActive ? (
           <MailSourcePanel
             enabled={sourceScopeReady}
@@ -554,6 +564,7 @@ export function MailComposeForm({
             userId={userId}
             canUseSource={body.length === 0 && !generation.busy}
             onUnauthorized={revoke}
+            onIdentityMismatch={() => { setSourceRefused(true); eraseAndClose(); }}
             onUseSource={(content) => {
               invalidateCopy();
               setManualOpen(true);
@@ -612,6 +623,7 @@ export function MailComposeForm({
       <GardenGenerationBlock gardenState={gardenState} featureId="mail" onRecheck={onRecheckGardens} />
       {form}
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
+      <AcceptanceReleaseDialog featureId="mail" confirmation={release.confirmation} locked={recoveryPending} onReleased={() => { generationAttempt.set(null); setSubmissionMessage(null); }} />
       <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
   );

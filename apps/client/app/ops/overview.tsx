@@ -8,9 +8,10 @@ import {
   type OpsErrorGroup,
   type OpsLifecycleStatus,
   type OpsMembershipStatus,
-  type OpsOrganization,
-  type OpsOrganizationChange,
-  type OpsOverview,
+  type ShownOpsOrganization,
+  type ShownOpsOrganizationChange,
+  type ShownOpsOverview,
+  type ShownAiKeyStatus,
   type OpsUser,
 } from "@minori/contracts";
 
@@ -20,6 +21,7 @@ import { featureLabel } from "../ai-results/labels";
 import { ROLE_LABELS } from "../role-labels";
 import { formatUsageYen } from "../usage/model";
 import { formatJstDateTime } from "../jst-time";
+import { RowsWithSkippedNote, SkippedRowsNote } from "../skipped-rows-note";
 import { FeatureSuspensionControls } from "./feature-suspensions";
 import { QuotaGrantControls } from "./quota-grants";
 import { formatOpsPeriod, formatQuotaGrantLastDay } from "./model";
@@ -85,7 +87,7 @@ const CLIENT_ERROR_SCREEN_LABELS: Readonly<Record<ClientErrorScreen, string>> = 
   unknown: "不明",
 };
 
-function AiKeyStatusList({ statuses }: { statuses: OpsAiKeyStatuses }) {
+function AiKeyStatusList({ statuses }: { statuses: OpsAiKeyStatuses<ShownAiKeyStatus> }) {
   return (
     <ul className="ops-ai-keys">
       {AI_KEY_PROVIDERS.map((provider) => (
@@ -95,41 +97,40 @@ function AiKeyStatusList({ statuses }: { statuses: OpsAiKeyStatuses }) {
   );
 }
 
-function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
-  organizations: readonly OpsOrganization[];
+function OrganizationsSection({ organizations, skipped, truncated, onOrganizationChanged }: {
+  organizations: readonly ShownOpsOrganization[];
+  skipped: number;
   truncated: boolean;
-  onOrganizationChanged: (change: OpsOrganizationChange) => void;
+  onOrganizationChanged: (change: ShownOpsOrganizationChange) => void;
 }) {
   return (
     <section className="ops-section" aria-labelledby="ops-organizations-title">
       <h2 id="ops-organizations-title">園</h2>
       {truncated ? <p className="ops-note" role="status">園が多いため、新しい順に{organizations.length}件だけ表示しています。</p> : null}
-      {organizations.length === 0 ? <p>園はまだありません。</p> : (
-        <>
-          <p className="ops-note">APIキーの「使えます」は、直近の生成が支払いなどの理由で断られていても表示します。登録や確かめ直しは、{ROLE_LABELS.owner}が設定の画面で行います。</p>
-          <div className="ops-table-scroll">
-            <table className="ops-table">
-              <thead>
-                <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th><th scope="col">APIキー</th><th scope="col">AI App の停止</th><th scope="col">一時追加枠</th></tr>
-              </thead>
-              <tbody>
-                {organizations.map((organization) => (
-                  <tr key={organization.id}>
-                    <th scope="row" className="ops-garden">{organization.name}<span className="ops-id">{organization.id}</span></th>
-                    <td className="ops-status">{LIFECYCLE_LABELS[organization.status]}</td>
-                    <td className="ops-number">{organization.active_member_count.toLocaleString("ja-JP")}人</td>
-                    <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
-                    <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
-                    <td><AiKeyStatusList statuses={organization.ai_keys} /></td>
-                    <td><FeatureSuspensionControls organization={organization} onChanged={onOrganizationChanged} /></td>
-                    <td><QuotaGrantControls organization={organization} onChanged={onOrganizationChanged} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+      <RowsWithSkippedNote shown={organizations.length} skipped={skipped} name="園" empty={<p>園はまだありません。</p>}>
+        <p className="ops-note">APIキーの「使えます」は、直近の生成が支払いなどの理由で断られていても表示します。登録や確かめ直しは、{ROLE_LABELS.owner}が設定の画面で行います。</p>
+        <div className="ops-table-scroll">
+          <table className="ops-table">
+            <thead>
+              <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th><th scope="col">APIキー</th><th scope="col">AI App の停止</th><th scope="col">一時追加枠</th></tr>
+            </thead>
+            <tbody>
+              {organizations.map((organization) => (
+                <tr key={organization.id}>
+                  <th scope="row" className="ops-garden">{organization.name}<span className="ops-id">{organization.id}</span></th>
+                  <td className="ops-status">{LIFECYCLE_LABELS[organization.status]}</td>
+                  <td className="ops-number">{organization.active_member_count.toLocaleString("ja-JP")}人</td>
+                  <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
+                  <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
+                  <td><AiKeyStatusList statuses={organization.ai_keys} /></td>
+                  <td><FeatureSuspensionControls organization={organization} onChanged={onOrganizationChanged} /></td>
+                  <td><QuotaGrantControls organization={organization} onChanged={onOrganizationChanged} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </RowsWithSkippedNote>
     </section>
   );
 }
@@ -141,8 +142,9 @@ function membershipText(user: OpsUser, organizationNames: ReadonlyMap<string, st
   ).join("、");
 }
 
-function UsersSection({ users, truncated, organizationNames }: {
+function UsersSection({ users, skipped, truncated, organizationNames }: {
   users: readonly OpsUser[];
+  skipped: number;
   truncated: boolean;
   organizationNames: ReadonlyMap<string, string>;
 }) {
@@ -150,7 +152,7 @@ function UsersSection({ users, truncated, organizationNames }: {
     <section className="ops-section" aria-labelledby="ops-users-title">
       <h2 id="ops-users-title">ユーザーと所属</h2>
       {truncated ? <p className="ops-note" role="status">ユーザーが多いため、登録の新しい順に{users.length}人だけ表示しています。</p> : null}
-      {users.length === 0 ? <p>ユーザーはまだいません。</p> : (
+      <RowsWithSkippedNote shown={users.length} skipped={skipped} name="ユーザー" empty={<p>ユーザーはまだいません。</p>}>
         <div className="ops-table-scroll">
           <table className="ops-table">
             <thead>
@@ -168,18 +170,18 @@ function UsersSection({ users, truncated, organizationNames }: {
             </tbody>
           </table>
         </div>
-      )}
+      </RowsWithSkippedNote>
     </section>
   );
 }
 
-function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErrorGroup[]; truncated: boolean; period: string }) {
+function ErrorsSection({ errors, skipped, truncated, period }: { errors: readonly OpsErrorGroup[]; skipped: number; truncated: boolean; period: string }) {
   return (
     <section className="ops-section" aria-labelledby="ops-errors-title">
       <h2 id="ops-errors-title">エラー分類（{formatOpsPeriod(period)}）</h2>
       <p className="ops-note">AI App の実行で、失敗・拒否・空の出力になった件数です。入力と結果の本文は表示しません。</p>
       {truncated ? <p className="ops-note" role="status">分類が多いため、件数の多い順に{errors.length}種類だけ表示しています。</p> : null}
-      {errors.length === 0 ? <p>今月はまだエラーがありません。</p> : (
+      <RowsWithSkippedNote shown={errors.length} skipped={skipped} name="エラー分類" empty={<p>今月はまだエラーがありません。</p>}>
         <div className="ops-table-scroll">
           <table className="ops-table">
             <thead>
@@ -197,13 +199,14 @@ function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErro
             </tbody>
           </table>
         </div>
-      )}
+      </RowsWithSkippedNote>
     </section>
   );
 }
 
-function ClientErrorsSection({ groups, truncated, period }: {
+function ClientErrorsSection({ groups, skipped, truncated, period }: {
   groups: readonly OpsClientErrorGroup[];
+  skipped: number;
   truncated: boolean;
   period: string;
 }) {
@@ -212,7 +215,7 @@ function ClientErrorsSection({ groups, truncated, period }: {
       <h2 id="ops-client-errors-title">画面の予期しないエラー（{formatOpsPeriod(period)}）</h2>
       <p className="ops-note">メール確認済みのログイン中の利用者の画面で起きた予期しないエラーの件数です。エラーの文面・入力内容・利用者は記録していません。画面を開くたびに、同じ種類は1回、合わせて5種類まで数えます。</p>
       {truncated ? <p className="ops-note" role="status">種類が多いため、件数の多い順に{groups.length}種類だけ表示しています。</p> : null}
-      {groups.length === 0 ? <p>今月はまだ記録がありません。</p> : (
+      <RowsWithSkippedNote shown={groups.length} skipped={skipped} name="エラーの種類" empty={<p>今月はまだ記録がありません。</p>}>
         <div className="ops-table-scroll">
           <table className="ops-table">
             <thead>
@@ -230,7 +233,7 @@ function ClientErrorsSection({ groups, truncated, period }: {
             </tbody>
           </table>
         </div>
-      )}
+      </RowsWithSkippedNote>
     </section>
   );
 }
@@ -246,7 +249,7 @@ function auditTarget(log: OpsAuditLog): string {
   return `${feature} / 一時追加枠 ${grant.user_credits.toLocaleString("ja-JP")}回・${formatQuotaGrantLastDay(grant.expires_at)}（枠 ${grant.id}）`;
 }
 
-function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[]; organizationNames: ReadonlyMap<string, string> }) {
+function AuditSection({ logs, skipped, organizationNames }: { logs: readonly OpsAuditLog[]; skipped: number; organizationNames: ReadonlyMap<string, string> }) {
   return (
     <section className="ops-section" aria-labelledby="ops-audit-title">
       <h2 id="ops-audit-title">監査ログ</h2>
@@ -271,14 +274,15 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
           </tbody>
         </table>
       </div>
+      <SkippedRowsNote count={skipped} name="監査ログ" />
     </section>
   );
 }
 
 export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: {
-  overview: OpsOverview;
+  overview: ShownOpsOverview;
   onRefresh: () => void;
-  onOrganizationChanged: (change: OpsOrganizationChange) => void;
+  onOrganizationChanged: (change: ShownOpsOrganizationChange) => void;
 }) {
   const organizationNames = new Map(overview.organizations.map((organization) => [organization.id, organization.name]));
   return (
@@ -287,14 +291,14 @@ export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: 
         <p className="ops-note">{formatJstDateTime(overview.as_of)} 時点（日本時間）</p>
         <button type="button" className="secondary-button" onClick={onRefresh}>最新の情報を取得</button>
       </div>
-      <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} onOrganizationChanged={onOrganizationChanged} />
-      <UsersSection users={overview.users} truncated={overview.users_truncated} organizationNames={organizationNames} />
+      <OrganizationsSection organizations={overview.organizations} skipped={overview.skipped_organizations} truncated={overview.organizations_truncated} onOrganizationChanged={onOrganizationChanged} />
+      <UsersSection users={overview.users} skipped={overview.skipped_users} truncated={overview.users_truncated} organizationNames={organizationNames} />
       {overview.skipped_rows > 0 ? (
         <p className="ops-note" role="status">形が想定と違う記録が{overview.skipped_rows.toLocaleString("ja-JP")}件あり、表示していません。</p>
       ) : null}
-      <ErrorsSection errors={overview.errors} truncated={overview.errors_truncated} period={overview.period} />
-      <ClientErrorsSection groups={overview.client_errors} truncated={overview.client_errors_truncated} period={overview.period} />
-      <AuditSection logs={overview.audit_logs} organizationNames={organizationNames} />
+      <ErrorsSection errors={overview.errors} skipped={overview.skipped_errors} truncated={overview.errors_truncated} period={overview.period} />
+      <ClientErrorsSection groups={overview.client_errors} skipped={overview.skipped_client_errors} truncated={overview.client_errors_truncated} period={overview.period} />
+      <AuditSection logs={overview.audit_logs} skipped={overview.skipped_audit_logs} organizationNames={organizationNames} />
       <p className="ops-note">この画面で変えられるのは、園の新設申請の承認・却下、園ごとの AI App の停止・再開、期限つきの一時追加枠だけです。通常の利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。止めても、受付済みの実行は最後まで進みます。一時追加枠は期限の日が終わると自動で元の枠に戻り、内部の原価の上限も同じ割合で広がります。</p>
     </>
   );

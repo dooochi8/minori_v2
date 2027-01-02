@@ -1,13 +1,13 @@
 export const AI_RUN_ACCEPTANCE = /\/api\/v1\/(?:organizations\/[^/]+\/ai-runs|ai-runs\/[^/]+\/regenerations)$/u;
 export const AI_RUN_STATUS = /\/api\/v1\/ai-runs\/[^/]+$/u;
 
-export async function holdRequests(page, { method, path }) {
+export async function holdRequests(page, { method, path, answer = (route) => route.continue() }) {
   const held = Promise.withResolvers();
   const matches = (url) => path.test(url.pathname);
   const passing = [];
   await page.route(matches, (route) => {
     if (route.request().method() !== method) return route.fallback();
-    const passed = held.promise.then(() => route.continue());
+    const passed = held.promise.then(() => answer(route));
     passing.push(passed);
     return passed;
   });

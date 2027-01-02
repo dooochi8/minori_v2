@@ -44,7 +44,7 @@ test("empty・refused・failed・中止・受付不明・処理中を文案と�
     assert.equal(view.kind, kind);
     assert.equal("source" in view, false);
   }
-  assert.equal(presentYourokuRun({ kind: "acceptance_unknown" }).kind, "acceptance_unknown");
+  assert.equal(presentYourokuRun({ kind: "acceptance_unknown", situation: "unasked" }).kind, "acceptance_unknown");
   assert.equal(presentYourokuRun(ready({ status: "running", result: null, outcome: null, settlementStatus: "reconciliation_pending" })).kind, "acceptance_unknown");
   assert.equal(presentYourokuRun(ready({ status: "queued", result: null, outcome: null, settlementStatus: "not_started" })).kind, "running");
   assert.equal(presentYourokuRun({ kind: "error", reason: "forbidden" }).kind, "error");

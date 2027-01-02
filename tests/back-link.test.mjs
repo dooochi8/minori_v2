@@ -24,7 +24,7 @@ function render(props) {
 }
 
 test("戻るリンクは行き先の名前から「← 〇〇へ戻る」を作り、行き先のパスは部品の表で決める", () => {
-  for (const [destination, path] of [["ホーム", "/"], ["設定", "/settings"], ["AI結果の一覧", "/runs"], ["園の共有", "/shared"]]) {
+  for (const [destination, path] of [["ホーム", "/"], ["設定", "/settings"], ["園の共有", "/shared"]]) {
     const html = render({ destination });
     assert.match(html, /^<a [^>]*class="back-link"/u, destination);
     assert.match(html, new RegExp(`href="${path}"`, "u"), destination);
@@ -32,7 +32,8 @@ test("戻るリンクは行き先の名前から「← 〇〇へ戻る」を作�
   }
 });
 
-test("AI結果の詳細へ戻るリンクだけは受け取ったURLをそのまま href に出す", () => {
+test("AI結果の一覧と詳細へ戻るリンクは、園の指定が要るので、受け取ったURLをそのまま href に出す", () => {
+  assert.match(render({ destination: "AI結果の一覧", to: "/runs?organizationId=garden%261" }), /href="\/runs\?organizationId=garden%261"[^>]*>← AI結果の一覧へ戻る</u);
   const html = render({ destination: "AI結果の詳細", to: "/runs/run%2F1?organizationId=garden%261" });
   assert.match(html, /href="\/runs\/run%2F1\?organizationId=garden%261"/u);
   assert.match(html, />← AI結果の詳細へ戻る</u);

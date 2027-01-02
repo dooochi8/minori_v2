@@ -1,19 +1,22 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_COST_STOPPED_CODE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, isRecord, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_COST_STOPPED_CODE } from "@minori/contracts";
 
+import { imageRefusedRun, type ImageRefusedRunHandling } from "../acceptance-recovery/table.js";
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { selectGarden, type GardenImageStop, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
 import { isApiIdentifier } from "../api-identifier.js";
-import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
+import { isRunStatus, type AiRunRecord, type AiRunRequest, type AiRunStatus } from "../ai-results/model.js";
 import type { AiRunDetailState, AiRunPageError } from "../ai-results/hooks.js";
+import type { ExternalAiConsentStanding } from "../consent/external-ai-standing.js";
 import { runGenerationSignal, type GenerationSignal } from "../generation-done.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGardenStop = Exclude<GardenImageStop, "suspended">;
 export type RefusedGardenStop = Exclude<ImageGardenStop, "stop_line_below_one_image">;
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenImageStop | "consent_required" | "error";
+export type ImageExternalAiStop = "external_ai_needed" | "external_ai_reload" | "external_ai_unconfirmed";
+export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | GardenImageStop | ImageExternalAiStop | "consent_required" | "error";
 export type UnreadableRunReason = "missing" | "other_garden" | "other_feature";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
@@ -26,17 +29,23 @@ export type ImageGenerationState =
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
 
-export function imageDetailFailure(reason: AiRunPageError, runId: string): ImageGenerationState {
+const REFUSED_RUN_STATES = {
+  recheck_run: (runId) => ({ kind: "unknown", runId }),
+  start_new: (runId) => ({ kind: "unreadable", runId, reason: "missing" }),
+} as const satisfies Record<ImageRefusedRunHandling, (runId: string) => ImageGenerationState>;
+
+export function imageDetailFailure(featureId: ImageFeatureId, reason: AiRunPageError, runId: string): ImageGenerationState {
   switch (reason) {
     case "consent_required":
       return { kind: "failed", refusal: { kind: "consent_required" } };
+    case "forbidden":
     case "not_found":
+      return REFUSED_RUN_STATES[imageRefusedRun(featureId, reason)](runId);
     case "identity_unavailable":
       return { kind: "unreadable", runId, reason: "missing" };
     case "identity_mismatch":
       return { kind: "unreadable", runId, reason: "other_garden" };
     case "unauthorized":
-    case "forbidden":
     case "unavailable":
     case "invalid":
       return { kind: "unknown", runId };
@@ -52,12 +61,12 @@ export function openedRunState(detail: AiRunDetailState, opened: {
   if (!opened.matchesRunGarden) return { kind: "unreadable", runId, reason: "other_garden" };
   switch (detail.kind) {
     case "error":
-      return imageDetailFailure(detail.reason, runId);
+      return imageDetailFailure(opened.featureId, detail.reason, runId);
     case "loading":
       return { kind: "loading", runId, justAccepted: false };
     case "ready":
       return detail.run.featureId === opened.featureId
-        ? { kind: "ready", run: detail.run, observing: detail.observing }
+        ? { kind: "ready", run: detail.run, observing: detail.activity === "observing" }
         : { kind: "unreadable", runId, reason: "other_feature" };
   }
 }
@@ -112,17 +121,31 @@ export function imageGenerationAction(state: ImageGenerationState, sourceRunId: 
   return startsFresh && sourceRunId === null ? "submit" : null;
 }
 
-export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId, stop: GardenImageStop | null): ImageAvailability {
-  if (stop === "suspended") return stop;
+const AVAILABILITY_BY_EXTERNAL_AI_CONSENT = {
+  loading: "loading",
+  unavailable: "external_ai_unconfirmed",
+  needed: "external_ai_needed",
+  reload_needed: "external_ai_reload",
+  granted: "available",
+} as const satisfies Record<ExternalAiConsentStanding, ImageAvailability>;
+
+export function imageAvailability({ features, retrying, featureId, gardenStop, externalAiConsent }: Readonly<{
+  features: FeatureAvailability;
+  retrying: boolean;
+  featureId: ImageFeatureId;
+  gardenStop: GardenImageStop | null;
+  externalAiConsent: ExternalAiConsentStanding;
+}>): ImageAvailability {
+  if (gardenStop === "suspended") return gardenStop;
   if (features.kind === "loading") return "loading";
   if (retrying) return "retrying";
   if (features.kind === "failed") return "error";
   if (features.kind === "consent_required") return "consent_required";
-  return features.available.has(featureId) ? stop ?? "available" : "unavailable";
+  return features.available.has(featureId) ? gardenStop ?? AVAILABILITY_BY_EXTERNAL_AI_CONSENT[externalAiConsent] : "unavailable";
 }
 
 type ImageRunCheck = "run_check" | "acceptance_check";
-export type ImageGenerationSituation = "busy" | ImageRunCheck | "checking" | "unavailable" | GardenImageStop | "consent_required" | "error" | "regenerate" | "submit";
+export type ImageGenerationSituation = "busy" | ImageRunCheck | "checking" | Exclude<ImageAvailability, "loading" | "retrying" | "available"> | "regenerate" | "submit";
 
 function imageRunCheck(state: ImageGenerationState): ImageRunCheck | null {
   switch (state.kind) {
@@ -153,6 +176,9 @@ export function imageGenerationSituation({ state, sourceRunId, availability }: R
     case "ai_key_unavailable":
     case "cost_stopped":
     case "stop_line_below_one_image":
+    case "external_ai_needed":
+    case "external_ai_reload":
+    case "external_ai_unconfirmed":
     case "consent_required":
     case "error":
       return availability;
@@ -182,6 +208,17 @@ function submissionForForbiddenCode(code: string | null): ImageSubmission {
   }
 }
 
+export interface ImageRunReceipt {
+  readonly runId: string;
+  readonly status: AiRunStatus;
+}
+
+export function decodeImageRunReceipt(value: unknown, parentRunId: string | null): ImageRunReceipt | null {
+  if (!isRecord(value)) return null;
+  const { run_id: runId, status, parent_run_id: parent } = value;
+  return isApiIdentifier(runId) && isRunStatus(status) && parent === parentRunId ? { runId, status } : null;
+}
+
 export async function submitImageRun(options: {
   readonly request: AiRunRequest;
   readonly featureId: ImageFeatureId;
@@ -206,12 +243,8 @@ export async function submitImageRun(options: {
     });
     if (response.status === 401) return { kind: "unauthorized" };
     if (response.status === 202) {
-      const body: unknown = await readBoundedJson(response, limits);
-      if (typeof body !== "object" || body === null || Array.isArray(body)) return { kind: "unknown" };
-      const receipt = body as Record<string, unknown>;
-      if (!isApiIdentifier(receipt.run_id) || !["queued", "running", "streaming", "succeeded", "failed", "cancelled"].includes(String(receipt.status)) ||
-          receipt.parent_run_id !== (options.parentRunId ?? null)) return { kind: "unknown" };
-      return { kind: "accepted", runId: receipt.run_id };
+      const receipt = decodeImageRunReceipt(await readBoundedJson(response, limits), options.parentRunId ?? null);
+      return receipt === null ? { kind: "unknown" } : { kind: "accepted", runId: receipt.runId };
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
     if (response.status === 403) return submissionForForbiddenCode(await readRejectionCode(response, limits));

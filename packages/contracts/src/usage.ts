@@ -1,10 +1,14 @@
 import { decodeOrganizationCostLines, isOrganizationCostLines, type OrganizationCostLines } from "./cost-lines.js";
-import { isRecord } from "./record.js";
+import { isOneOf, isRecord } from "./record.js";
+import { isUnknownId } from "./wire.js";
 
 /** Transport bounds, not product quotas or approved prices. */
 export const USAGE_BALANCE_MAX_ITEMS = 128;
 export const USAGE_RESPONSE_MAX_BYTES = 256 * 1024;
 export const USAGE_PROVIDER_COST_UNIT = "provider_cost_jpy_micros";
+
+export const USAGE_DATA_STATES = ["recorded", "not_recorded"] as const;
+export type UsageDataState = (typeof USAGE_DATA_STATES)[number];
 
 export interface UsageBalance {
   readonly user_id: string | null;
@@ -16,17 +20,21 @@ export interface UsageBalance {
   readonly remaining_amount: number;
 }
 
-export interface OrganizationUsage {
+export type ShownUsageDataState = UsageDataState | "unknown";
+
+export interface OrganizationUsage<State extends ShownUsageDataState = UsageDataState> {
   readonly user_id: string;
   readonly organization_id: string;
   readonly period: string;
   readonly as_of: string;
-  readonly data_state: "recorded" | "not_recorded";
+  readonly data_state: State;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
   readonly balances: readonly UsageBalance[];
   readonly cost_lines: OrganizationCostLines;
 }
+
+export type ShownOrganizationUsage = OrganizationUsage<ShownUsageDataState>;
 
 export function isUsageIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length <= 128 &&
@@ -47,6 +55,10 @@ export function isUsageBalance(value: unknown): value is UsageBalance {
     row.remaining_amount === Math.max(0, row.limit_amount - row.held_amount - row.consumed_amount);
 }
 
+function dataStateOf(balances: readonly unknown[]): UsageDataState {
+  return balances.length === 0 ? "not_recorded" : "recorded";
+}
+
 export function isOrganizationUsage(value: unknown): value is OrganizationUsage {
   if (typeof value !== "object" || value === null) return false;
   const snapshot = value as Partial<OrganizationUsage>;
@@ -58,7 +70,7 @@ export function isOrganizationUsage(value: unknown): value is OrganizationUsage 
     !Array.isArray(snapshot.balances) || snapshot.balances.length > USAGE_BALANCE_MAX_ITEMS ||
     !snapshot.balances.every(isUsageBalance) ||
     !isOrganizationCostLines(snapshot.cost_lines) ||
-    snapshot.data_state !== (snapshot.balances.length === 0 ? "not_recorded" : "recorded")
+    snapshot.data_state !== dataStateOf(snapshot.balances)
   ) return false;
   const scopes = new Set<string>();
   let cost: number | null = null;
@@ -76,8 +88,10 @@ export function isOrganizationUsage(value: unknown): value is OrganizationUsage 
     snapshot.unsettled_reservation_jpy_micros === held;
 }
 
-export function decodeOrganizationUsage(value: unknown): OrganizationUsage | null {
+export function decodeOrganizationUsage(value: unknown): ShownOrganizationUsage | null {
   if (!isRecord(value)) return null;
   const usage = { ...value, cost_lines: decodeOrganizationCostLines(value.cost_lines) };
-  return isOrganizationUsage(usage) ? usage : null;
+  if (!isUnknownId(value.data_state, (state) => isOneOf(USAGE_DATA_STATES, state))) return isOrganizationUsage(usage) ? usage : null;
+  const recorded = { ...usage, data_state: Array.isArray(value.balances) ? dataStateOf(value.balances) : null };
+  return isOrganizationUsage(recorded) ? { ...recorded, data_state: "unknown" } : null;
 }

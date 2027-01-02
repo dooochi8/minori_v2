@@ -30,21 +30,23 @@ export function useComposeLeaveGuard({
   readonly onDiscard?: () => void;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
-  const switchingGarden = useRef(false);
+  const movingFreely = useRef(false);
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => (
-    !switchingGarden.current && (hasInput || isLocked()) && discardsInput(currentLocation, nextLocation, historyAction)
+    !movingFreely.current && (hasInput || isLocked()) && discardsInput(currentLocation, nextLocation, historyAction)
   ));
 
   useBeforeUnloadPrompt(hasInput);
 
-  function switchGarden(gardenId: string) {
-    switchingGarden.current = true;
+  function keepInput(move: () => void) {
+    movingFreely.current = true;
     try {
-      onSelectGarden(gardenId);
+      move();
     } finally {
-      switchingGarden.current = false;
+      movingFreely.current = false;
     }
   }
+
+  const switchGarden = (gardenId: string) => keepInput(() => onSelectGarden(gardenId));
 
   function chooseGarden(gardenId: string) {
     if (gardenId === selectedGardenId) return;
@@ -76,7 +78,7 @@ export function useComposeLeaveGuard({
   const pending: ComposeLeaveDestination | null = blocker.state === "blocked" ? "navigation"
     : pendingGardenId !== null ? "garden" : null;
 
-  return { chooseGarden, stay, leave, pending };
+  return { chooseGarden, keepInput, stay, leave, pending };
 }
 
 type ComposeLeaveDialogLock =

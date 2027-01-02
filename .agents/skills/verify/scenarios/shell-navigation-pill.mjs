@@ -228,7 +228,7 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   expect(home.from === null, "ログイン直後の表示でピルが滑っている");
   await step("home › 320px：タブバーが下に浮いた全丸で、ホームにピル。各項目は 44px 以上", { screen: "home", fullPage: false });
 
-  const slide = await trackPill(page, { navigation: MOBILE_NAV, to: "/runs", move: async () => {
+  const slide = await trackPill(page, { navigation: MOBILE_NAV, to: await mobileLink("AI結果").getAttribute("href"), move: async () => {
     await mobileLink("AI結果").click();
     await page.waitForURL((url) => url.pathname === "/runs");
   } });

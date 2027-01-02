@@ -66,7 +66,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `expectNoProblems(見出し, 問題の配列)` | 判定として数えるが、問題があってもその場では止めない。シナリオの最後に（途中で止まったときはその失敗と一緒に）、`見出し: 問題` の形でまとめて失敗にする。幅や端末ごとに測った結果を全部出したいときに使う |
 | `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す。どれも Promise を返すので `await` する |
 | `grantOperator(利用者)` | その利用者を運営者表（`platform_operators`）に入れる。`/ops` の検証に使う。`await` する |
-| `expireSessions(利用者)` | その利用者の Session（D1 の `session`）の作成と最終利用を、API の絶対期限と無操作期限の長いほうと1分だけ前へずらし、API の判定で期限切れにする。期限は `apps/api/dist/auth.js` から読む。`expires_at` は動かさない。`await` する |
+| `expireSessions(利用者)` | その利用者の Session（D1 の `session`）の作成と最終利用を、API の絶対期限と無操作期限の長いほうと1分だけ前へずらし、API の判定で期限切れにする。期限は `apps/api/dist/auth.js` から読む。`expires_at` は動かさない。直接は呼ばず、下の `watchApi` を通す |
 | `expireInvitations(利用者, 園)` | その園のその利用者宛ての受け入れ待ちの招待の送信・更新・期限の時刻を「有効期間と1分」だけ前へずらし、期限切れにする。`await` する |
 | `expireSupportGrants(運営者)` | その運営者に出ている期限内のサポート閲覧の許可の発行と期限の時刻を同じ幅だけ前へずらし、1分前に期限切れにする。`await` する |
 | `failAiKey(園, 事業者, { kind, status })` | その園の `anthropic` か `google` のキーに、実行の失敗（`billing_blocked` など）と状態（`usable`・`needs_check`）を記録する。合成 Provider はキーを使わないので、実行の失敗の表示はこれで作る。`await` する |
@@ -77,15 +77,17 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 
 操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記し、[所要時間の表](#suiteci-と同じ一括実行)に足す。別のタブは [`support/tabs.mjs`](../scenarios/support/tabs.mjs) の `withNewTab`（自分で開く）か `withOpenedTab`（リンクなどで開く）を使う。どちらも、開いた後の処理が失敗してもタブを閉じる。直接開く・待つ形は `tests/drive-scenario-guards.test.mjs` が止めるが、`window.open`、`context.pages()`、改行をはさむ呼び出しは見ない。
 
+`expireSessions` と `expireTermsConsent` は、画面の読み込みが残っているうちに呼ぶと、後から API へ届いた要求が先に拒否を受け取り、結果が変わる。[`support/api-requests.mjs`](../scenarios/support/api-requests.mjs) を通す。最初の画面を開く前に `const changeAfterAnswers = await watchApi(context)` とし、`await changeAfterAnswers(expireSessions, 利用者)` の形で1回だけ変える。それまでの API の要求はシナリオが中継するので、画面が取り消した要求や前の画面の要求の応答も待てる。中継している要求が残ったままタブを閉じると、ブラウザが同じ要求を中継の外で送り直す。足したタブは、閉じる前に `about:blank` へ移る `withNewTab`（[`support/tabs.mjs`](../scenarios/support/tabs.mjs)）で開く。変える間の新しい API の要求は失敗させ、終わると中継を外す。先に読み込みの完了を画面の表示で待つ。`page` は `about:blank` へ移さない。CI の実行記録（`scripts/drive-coverage.mjs`）が画面の読み込みの数と合わなくなって落ちる。`page.route` で扱っている要求は中継を通らないので、外してから呼ぶ（HIRANO-846）。
+
 シナリオを書く時に2回以上繰り返したミスは次の3つ（消し方は[台帳の決まり](../../../../docs/harness/mistakes.md#スキルに書くとき)）。
 
-- **保存の完了は、保存が終わったときだけ出る表示か応答で待つ。** 保存中にも同じ値になる状態（並べ替えの端でも保存中でも `aria-disabled="true"` になる、など）では待たない。保存した値を API で読む前と、次の操作の前が当たる。根拠 #402・#413: home-favorites が保存の途中で値を読み、保存中の `aria-disabled` を完了と見なして、CI で2回落ちた（`requestfinished` と `finished()` の待ちは `scripts/drive-response-body.mjs` が止める）。
+- **保存の完了は、保存が終わったときだけ出る表示か応答で待つ。** 保存中にも同じ値になる状態（並べ替えの端でも保存中でも `aria-disabled="true"` になる、など）では待たない。保存した値を API で読む前と、次の操作の前が当たる。根拠 #402・#413: home-favorites が保存の途中で値を読み、保存中の `aria-disabled` を完了と見なして、CI で2回落ちた（`requestfinished` と `finished()` の待ちは `scripts/drive-response-body.mjs` が止める）。HIRANO-979: 版の保存中で無効の「件名をコピー」を押して落ちた。押せるボタンは `locator.click()`、無効のボタンは [`support/press.mjs`](../scenarios/support/press.mjs) の `pressDisabled` で押す。`locator.press()` は有効になるのを待たない。
 - **位置・大きさを測る前に、[`support/motion.mjs`](../scenarios/support/motion.mjs) の `settleMotion` で動きの終わりを待つ。** 根拠 #408・#480: 入りの動きの途中の寸法を測る形で出し、#480 は録画のときだけ1回落ちた。
 - **同じ画面の同じ欄を集める処理は1つにする。** 確認を足す前に、同じシナリオに同じ欄を選ぶ処理がないかを見て、あればそれを絞り込んで使う。根拠 HIRANO-911・HIRANO-917: `ai-compose-check-focus` に確認を足すたびに、必須の欄の一覧を別の選び方で集め直した。
 
 ## Evidence
 
-- 出力先は `.artifacts/verify-app/<runId>/evidence/<時刻>-<シナリオ>/`。`summary.md`（操作と結果の表、コンソールエラー、5xx 応答、失敗内容）、`result.json`、`NN.png`、`NN.aria.yml`、失敗時の `failure.png`。
+- 出力先は `.artifacts/verify-app/<runId>/evidence/<時刻>-<シナリオ>/`。`summary.md`（操作と結果の表、コンソールエラー、5xx 応答、失敗内容）、`result.json`、`NN.png`、`NN.aria.yml`、ブラウザを閉じる前に分かった失敗の `failure.png`。
 - 実際の利用者経路を通す。内部の setter やテスト専用エンドポイントで状態を作らない（前提データの seed と、`--synthetic` の受信箱の読み取りは除く）。
 - 証跡のURLに含まれる `token` は `redacted` に置き換える。
 - 操作とその結果の両方を残す。最終画面だけを成功の根拠にしない。画面の表示と一緒に API の状態コードや Cookie などの副作用を確かめる。
@@ -130,6 +132,7 @@ pnpm drive:ci --shard 1/3    # 3組に分けた1組目だけ
 - 時間切れの見込み：`tests/ci-workflow.test.mjs` が、いちばん重い組の見積もり × 1.3 ＋ 30秒が step の上限13分を超えると落とす。1.3 は、2026-12-30 までの 通った CI 25回と時間切れの1回で、表に対していちばん遅かった組の 1.27 倍を切り上げた値、30秒は起動と後始末の実測（15〜29秒）の切り上げ。測り直さずに下げない（HIRANO-916）。
 - `--evidence` のディレクトリは1つずつ確かめ、どれか1つでもない・読めない・シナリオの `result.json` が1件もないときは表を出さずに終了コード 1 で止まる（片方の artifact だけで表を上書きしないため。HIRANO-736）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
+- どこも待っていない失敗（`const response = page.waitForResponse(…)` を await する前に別の操作が失敗した、await を忘れた、`route` の処理の中で失敗した、など）も、そのシナリオだけの失敗になる。残りのシナリオと撮り直しは続き、`summary.md` の「失敗」に理由を書く。起きてから35秒たっても終わらないシナリオは打ち切り、残った処理が `seed` や D1 の補助を呼んでも断る。結果を書いたあとに届いた分は、シナリオ名と理由を標準エラーに出して終了コード 1 にする（HIRANO-836）。
 - 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。撮り直しの目安（判定した実行の所要時間 × 1.25）を足すと suite の開始から12分を超えるときは、そのシナリオの撮り直しを省く。CI の step の上限13分から cleanup の1分を残した枠で、`tests/ci-workflow.test.mjs` が上限との差を確かめる。
 - CI の「Drive scenarios (N/M)」ジョブは `--shard N/M` でこれを並列に実行し、成否にかかわらず証跡を artifact `drive-evidence-N` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
 

@@ -8,6 +8,7 @@ import {
   type OpsSupportResource,
   type OpsSupportRun,
   type OpsSupportSettings,
+  type ShownOpsSupportGrantList,
 } from "@minori/contracts";
 import { useRef, useState } from "react";
 
@@ -22,6 +23,7 @@ import { systemNow } from "../platform/system-now.js";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useReloadableResource } from "../platform/use-reloadable-resource.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
+import { SkippedRowsNote } from "../skipped-rows-note";
 import { ROLE_LABELS } from "../role-labels";
 import { SUPPORT_RESOURCE_NAMES } from "../support-access/resource-names";
 import { TextResultBody } from "../text-result/components";
@@ -184,12 +186,13 @@ function GrantsTable({ grants, busy, onOpen }: {
   );
 }
 
-function GrantsNotes({ list: { grants, truncated, skipped_rows: skipped } }: { list: OpsSupportGrantList }) {
+function GrantsNotes({ list: { grants, truncated, skipped_rows: malformed, skipped_grants: skipped } }: { list: ShownOpsSupportGrantList }) {
   return (
     <>
-      {grants.length === 0 && skipped === 0 ? <p>いま見られるものはありません。</p> : null}
+      {grants.length === 0 && malformed === 0 && skipped === 0 ? <p>いま見られるものはありません。</p> : null}
       {truncated ? <p className="ops-note" role="status">許可が多いため、期限の近い順に{grants.length}件だけ表示しています。</p> : null}
-      {skipped === 0 ? null : <p className="ops-note" role="status">形式の違う許可が{skipped}件あり、表示していません。</p>}
+      {malformed === 0 ? null : <p className="ops-note" role="status">形式の違う許可が{malformed}件あり、表示していません。</p>}
+      <SkippedRowsNote count={skipped} name="許可" />
     </>
   );
 }
@@ -201,7 +204,7 @@ export function OpsSupportAccessSection({ operatorUserId, request, now = systemN
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const messageRef = useRef<HTMLParagraphElement>(null);
-  const { state, reload } = useReloadableResource<OpsReadResult<OpsSupportGrantList>>(
+  const { state, reload } = useReloadableResource<OpsReadResult<ShownOpsSupportGrantList>>(
     `ops-support-access:${operatorUserId}`, (signal) => fetchOpsSupportGrants(operatorUserId, signal, request), () => UNAVAILABLE,
   );
   const [opened, setOpened] = useState<OpenState>({ kind: "none" });

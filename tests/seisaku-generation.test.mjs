@@ -4,7 +4,7 @@ import { SEISAKU_FIXTURES, SEISAKU_TEXT_MAX_LENGTH } from "../packages/contracts
 import { seisakuCompose } from "../apps/client/dist/types/app/seisaku-compose/definition.js";
 import { applyTextDraftEdits, blankTextDraft, blankTextInputs, editTextDraft, oversizedTextField, textComposeRunView, textDraftEdits, textInputError, textInputNames, textInputRows } from "../apps/client/dist/types/app/text-generation/compose-definition.js";
 import { reconcileTextDraftHandoff, reduceTextDraftHandoff, textHandoffPlansPush, textHandoffSeed } from "../apps/client/dist/types/app/text-generation/draft-handoff.js";
-import { textRunAccessDenied } from "../apps/client/dist/types/app/text-generation/hooks.js";
+import { textRunClosing } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { textRunNavigationDiscardsInput } from "../apps/client/dist/types/app/text-generation/navigation.js";
 
 const reconcileAt = (handoff, { state, ...selection }) => reconcileTextDraftHandoff(handoff, selection, state);
@@ -34,7 +34,7 @@ test("空・拒否・失敗・取消・受付不明を成功本文と区別す�
   for (const kind of ["empty", "refused", "failed", "cancelled"]) {
     assert.equal(seisakuRunView({ kind: "ready", run: run({ status: "failed", outcome: { kind, code: kind === "cancelled" ? null : "test" }, result: null }) }).kind, kind);
   }
-  assert.equal(seisakuRunView({ kind: "acceptance_unknown" }).kind, "unknown");
+  assert.equal(seisakuRunView({ kind: "acceptance_unknown", situation: "unasked" }).kind, "unknown");
   assert.equal(seisakuRunView({ kind: "ready", run: run({ status: "running", outcome: null, result: null, settlementStatus: "reconciliation_pending" }) }).kind, "unknown");
   assert.equal(seisakuRunView({ kind: "ready", run: run({ status: "queued", outcome: null, result: null }) }).kind, "pending");
   const pendingSettlement = seisakuRunView({ kind: "ready", run: run({ settlementStatus: "reconciliation_pending" }) });
@@ -53,7 +53,7 @@ test("別機能・自由文・欠けた項目・空の生成結果を9項目へ�
 test("読み込み中・再確認待ち・同意待ち・読めない終わり方を、下書きと取り違えずに案内する", () => {
   for (const [state, kind] of [
     [{ kind: "idle" }, "idle"],
-    [{ kind: "submitting" }, "pending"],
+    [{ kind: "submitting", delivery: "first" }, "pending"],
     [{ kind: "loading" }, "pending"],
     [{ kind: "observation_failed", reason: "unavailable" }, "observation_failed"],
     [{ kind: "error", reason: "invalid" }, "error"],
@@ -157,11 +157,11 @@ test("handoffの照合は送信元を離れたら破棄し、結果への到達�
 
 test("権限の拒否を示す理由は、表示の判定とイベントの判定で同じ", () => {
   for (const reason of ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"]) {
-    assert.equal(textRunAccessDenied(reason), true, reason);
+    assert.equal(textRunClosing("seisaku", reason), "erase_and_close", reason);
     assert.equal(seisakuRunView({ kind: "error", reason }).kind, "access_denied", reason);
   }
   for (const reason of ["invalid", "unavailable"]) {
-    assert.equal(textRunAccessDenied(reason), false, reason);
+    assert.equal(textRunClosing("seisaku", reason), null, reason);
     assert.equal(seisakuRunView({ kind: "error", reason }).kind, "error", reason);
   }
 });
@@ -189,7 +189,7 @@ test("初回と再生成のunknownを同じattempt・9欄snapshotで再確認し
     let state = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(value) });
     value.steps = "送信後に変えた元object";
     for (let retry = 0; retry < 2; retry++) {
-      state = reduceTextDraftHandoff(state, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
+      state = reduceTextDraftHandoff(state, { type: "finished", attempt, result: { kind: "acceptance_unknown", situation: "unasked" } });
       assert.equal(state.kind, "pending");
       assert.equal(state.activity, "unknown");
       assert.equal(state.attempt, attempt);
@@ -219,7 +219,7 @@ test("受付不明の再確認で確定拒否・storage閉鎖・旧応答を区�
   const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
   const attempt = Symbol("pending");
   const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(original) });
-  const unknown = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
+  const unknown = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown", situation: "unasked" } });
   const confirming = reduceTextDraftHandoff(unknown, { type: "confirm", attempt });
   assert.equal(reduceTextDraftHandoff(confirming, { type: "finished", attempt, result: { kind: "rejected", reason: "busy" } }).activity, "unknown");
   const blocked = reduceTextDraftHandoff(confirming, { type: "finished", attempt, result: { kind: "quota_rejected", reason: "quota_exceeded", retry: "storage_blocked" } });
@@ -234,7 +234,7 @@ test("受付不明の再確認で確定拒否・storage閉鎖・旧応答を区�
   const reset = reduceTextDraftHandoff(unknown, { type: "reset" });
   const receipt = { target: { client, runId: "old", activation: Symbol() }, parentRunId: null };
   assert.equal(reduceTextDraftHandoff(reset, { type: "accepted", attempt, receipt }), reset);
-  assert.equal(reduceTextDraftHandoff(reset, { type: "finished", attempt, result: { kind: "acceptance_unknown" } }), reset);
+  assert.equal(reduceTextDraftHandoff(reset, { type: "finished", attempt, result: { kind: "acceptance_unknown", situation: "unasked" } }), reset);
   assert.equal(reduceTextDraftHandoff(confirming, { type: "accepted", attempt, receipt: { ...receipt, parentRunId: "wrong-parent" } }), confirming);
   assert.equal(reduceTextDraftHandoff(confirming, { type: "accepted", attempt, receipt: { ...receipt, target: { ...receipt.target, client: {} } } }), confirming);
   assert.deepEqual(reduceTextDraftHandoff(confirming, { type: "finished", attempt, result: { kind: "superseded" } }), { kind: "idle" });
@@ -259,7 +259,7 @@ test("手動未編集nullと9欄すべて空文字を受付不明中も区別す
   for (const value of [null, blankTextDraft("seisaku")]) {
     const attempt = Symbol();
     const pending = reduceTextDraftHandoff({ kind: "idle" }, { type: "begin", attempt, source, edits: allOf(value) });
-    const unknown = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
+    const unknown = reduceTextDraftHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown", situation: "unasked" } });
     assert.deepEqual(unknown.edits, allOf(value));
   }
 });

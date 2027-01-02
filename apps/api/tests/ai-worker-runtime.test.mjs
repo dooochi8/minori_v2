@@ -6,10 +6,10 @@ import { WORKER_PROVIDER_KEYS } from "../dist/domain/ai/provider-keys.js";
 import { claudeMaxCost } from "../dist/domain/ai/claude-models.js";
 import { WORKER_FEATURES, WORKER_FEATURE_IDS, createWorkerProviderResolver } from "../dist/domain/ai/worker-providers.js";
 import { createWorker } from "../dist/index.js";
-import { parseAiWorkerConfig, readAiWorkerRuntime, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
+import { parseAiWorkerConfig, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
 import {
   FEATURE_INPUTS, GEMINI_IMAGE_MAX_COST_JPY_MICROS, IMAGE_CONFIG, IMAGE_CREDIT_UNIT, IMAGE_FEATURES, IMAGE_PUBLISHED, PNG_SIGNATURE, TEXT_FEATURES,
-  createWorkerFixture, featureConfig, imageConfig, origin, runsPath, stubFetch,
+  configuredAiWorkerRuntime, createWorkerFixture, featureConfig, imageConfig, origin, runsPath, stubFetch,
 } from "./helpers/ai-worker-fixture.mjs";
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
@@ -309,12 +309,11 @@ for (const [name, aiVars] of Object.entries(imageClosedCases)) {
 
 test("合成モードのenv（drive の --synthetic）：Workerが受け付ける全機能を合成Providerで公開し、開発環境以外では閉じる", () => {
   const vars = syntheticAiWorkerVars();
-  const development = readAiWorkerRuntime({ APP_ENV: "development", FILES: {}, ...vars });
-  assert.notEqual(development, undefined);
+  const development = configuredAiWorkerRuntime({ APP_ENV: "development", FILES: {}, ...vars });
   assert.deepEqual(development.featureManifest.filter(({ runnable }) => runnable).map(({ featureId }) => featureId).sort(), ["asobi", "denwa", "ehon", "geki", "hattatsu", "hiyari", "illust", "kotoba", "mail", "nurie", "otayori", "seisaku", "youroku"]);
   assert.deepEqual(new Set(Object.values(JSON.parse(vars.AI_FEATURE_CONFIG)).map(({ providerId }) => providerId)), new Set(["synthetic"]));
-  assert.equal(readAiWorkerRuntime({ APP_ENV: "production", FILES: {}, ...vars }), undefined);
-  assert.equal(readAiWorkerRuntime({ APP_ENV: "development", ...vars }), undefined);
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "production", FILES: {}, ...vars }), { kind: "invalid" });
+  assert.deepEqual(parseAiWorkerConfig({ APP_ENV: "development", ...vars }), { kind: "invalid" });
 });
 
 test("Worker用アプリのキーは解析した設定から作り、空白や項目の順だけが違うenvは同じキー、設定値が違えば別のキーになる", () => {
@@ -336,11 +335,11 @@ test("T-COST-01 検索する機能は、検索の料金を含む上限の見積�
   const search = { maxSearches: 3 };
   t.mock.property(WORKER_FEATURES, "kotoba", { ...WORKER_FEATURES.kotoba, search });
   const { jpyCostMicros } = claudeMaxCost("claude-haiku-5-5", { version: "test-150", jpyPerUsd: 150 }, WORKER_FEATURES.kotoba.maxOutputTokens, search);
-  const opens = (reservedProviderCostJpyMicros) => readAiWorkerRuntime({
+  const opens = (reservedProviderCostJpyMicros) => parseAiWorkerConfig({
     APP_ENV: "development", FILES: {}, AI_PUBLISHED_FEATURES: "kotoba",
     AI_FEATURE_CONFIG: JSON.stringify({ kotoba: featureConfig({ providerId: "claude", modelId: "claude-haiku-5-5", reservedProviderCostJpyMicros, providerCostJpyMicrosLimit: 5_000_000_000 }) }),
-  }) !== undefined;
-  assert.deepEqual([opens(jpyCostMicros), opens(jpyCostMicros - 1)], [true, false]);
+  }).kind;
+  assert.deepEqual([opens(jpyCostMicros), opens(jpyCostMicros - 1)], ["configured", "invalid"]);
 });
 
 test("Worker：AIのenvがなければ未設定、あって解析できなければ不正、と区別する", () => {

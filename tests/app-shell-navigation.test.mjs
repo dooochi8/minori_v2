@@ -20,6 +20,7 @@ const OWNER_GARDENS = {
   gardens: [{ id: "garden-0", name: "園0", slug: "garden-0", role: "owner" }],
   selectedGardenId: "garden-0",
 };
+const HISTORY = `/runs?organizationId=${OWNER_GARDENS.selectedGardenId}`;
 const LABELS = ["ホーム", "園の管理", "AI結果", "園の共有", "設定"];
 const OLD_GLYPHS = /[⌂♧▤✦⚙]/u;
 
@@ -69,7 +70,7 @@ test("PC とモバイルのナビは同じ順の同じ行き先を持ち、名�
   for (const label of ["メインナビゲーション", "モバイルナビゲーション"]) {
     const items = links(navigation(html, label));
     assert.deepEqual(items.map(({ text }) => text), LABELS, label);
-    assert.deepEqual(items.map(({ href }) => href), ["/", "/members", "/runs", "/shared", "/settings"], label);
+    assert.deepEqual(items.map(({ href }) => href), ["/", "/members", HISTORY, "/shared", "/settings"], label);
     for (const { body } of items) {
       assert.match(body, /^<svg [^>]*aria-hidden="true"[^>]*focusable="false"/u, label);
     }
@@ -78,7 +79,7 @@ test("PC とモバイルのナビは同じ順の同じ行き先を持ち、名�
 });
 
 test("現在地は両方のナビで1つだけ aria-current になり、ナビ外の画面ではどれも現在地にしない", () => {
-  for (const [active, href] of [["home", "/"], ["members", "/members"], ["runs", "/runs"], ["shared", "/shared"], ["settings", "/settings"]]) {
+  for (const [active, href] of [["home", "/"], ["members", "/members"], ["runs", HISTORY], ["shared", "/shared"], ["settings", "/settings"]]) {
     const html = render(active);
     for (const label of ["メインナビゲーション", "モバイルナビゲーション"]) {
       assert.deepEqual(links(navigation(html, label)).filter(({ current }) => current).map((item) => item.href), [href], `${active} ${label}`);

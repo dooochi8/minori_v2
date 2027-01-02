@@ -47,7 +47,7 @@ import {
   syntheticAiVars,
   writeDurations,
 } from "../scripts/verify-app.mjs";
-import { readAiWorkerRuntime } from "../apps/api/dist/transport/ai-runs/worker-runtime.js";
+import { parseAiWorkerConfig } from "../apps/api/dist/transport/ai-runs/worker-runtime.js";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 import { HOME_RESTART, consoleProblem, createRandom, distinctProblems, failureDisplayTexts, fingerprint, linkTargets, parseWalkOptions, pickLink, randomWalk, renderWalk, screenMatcher, uiProblem } from "../.agents/skills/verify/scenarios/support/random-walk.mjs";
 
@@ -523,7 +523,7 @@ test("合成モードのAI設定は apps/api をビルドしてから作り、--
   const local = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", entry: "/repo/state/local-entry.mjs", synthetic: true, aiVars, root: "/repo" });
   const { AI_PUBLISHED_FEATURES, AI_FEATURE_CONFIG } = local.env.development.vars;
   assert.deepEqual({ AI_PUBLISHED_FEATURES, AI_FEATURE_CONFIG }, aiVars);
-  assert.notEqual(readAiWorkerRuntime({ ...local.env.development.vars, FILES: {} }), undefined);
+  assert.equal(parseAiWorkerConfig({ ...local.env.development.vars, FILES: {} }).kind, "configured");
 });
 
 test("合成モードのAI設定は apps/api の dist がない・古いと作り方を示して止まる", async () => {
@@ -533,7 +533,7 @@ test("合成モードのAI設定は apps/api の dist がない・古いと作�
     await assert.rejects(syntheticAiVars(root, skipBuild), /pnpm typegen && pnpm exec tsc -b/u);
     const stale = path.join(root, "apps/api/dist/transport/ai-runs/worker-runtime.js");
     await mkdir(path.dirname(stale), { recursive: true });
-    await writeFile(stale, "export function readAiWorkerRuntime() {}\n");
+    await writeFile(stale, "export function parseAiWorkerConfig() {}\n");
     await assert.rejects(syntheticAiVars(root, skipBuild), /dist が古い.*pnpm typegen && pnpm exec tsc -b/u);
   } finally {
     await rm(root, { recursive: true, force: true });

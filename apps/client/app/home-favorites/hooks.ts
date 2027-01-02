@@ -16,7 +16,7 @@ import {
 export type HomeFavoritesState =
   | Readonly<{ kind: "loading" }>
   | Readonly<{ kind: "failed" }>
-  | Readonly<{ kind: "ready"; favorites: FavoriteAppIds; saving: boolean; saveFailed: boolean }>;
+  | Readonly<{ kind: "ready"; favorites: FavoriteAppIds; save: "idle" | "saving" | "failed" }>;
 
 type ScopedState = Readonly<{ scope: string; state: HomeFavoritesState }>;
 
@@ -40,7 +40,7 @@ export function useHomeFavorites(options: {
       if (result.kind === "unauthorized") onUnauthorized.current();
       stored.set({
         scope,
-        state: result.kind === "ready" ? { kind: "ready", favorites: result.favorites, saving: false, saveFailed: false } : { kind: "failed" },
+        state: result.kind === "ready" ? { kind: "ready", favorites: result.favorites, save: "idle" } : { kind: "failed" },
       });
     }).catch((error: unknown) => { if (!signal.aborted) throw error; });
   });
@@ -50,17 +50,17 @@ export function useHomeFavorites(options: {
 
   const commit = (next: FavoriteAppIds) => {
     const current = stored.latest.current;
-    if (scope === null || current?.scope !== scope || current.state.kind !== "ready" || current.state.saving) return;
+    if (scope === null || current?.scope !== scope || current.state.kind !== "ready" || current.state.save === "saving") return;
     const previous = current.state.favorites;
-    stored.set({ scope, state: { kind: "ready", favorites: next, saving: true, saveFailed: false } });
+    stored.set({ scope, state: { kind: "ready", favorites: next, save: "saving" } });
     const controller = saves.renew();
     void saveHomeFavorites(next, crypto.randomUUID(), controller.signal).then((result) => {
       saves.release(controller);
       if (controller.signal.aborted || stored.latest.current?.scope !== scope) return;
       if (result.kind === "unauthorized") onUnauthorized.current();
       stored.set(result.kind === "ready"
-        ? { scope, state: { kind: "ready", favorites: result.favorites, saving: false, saveFailed: false } }
-        : { scope, state: { kind: "ready", favorites: previous, saving: false, saveFailed: true } });
+        ? { scope, state: { kind: "ready", favorites: result.favorites, save: "idle" } }
+        : { scope, state: { kind: "ready", favorites: previous, save: "failed" } });
     }).catch((error: unknown) => { if (!controller.signal.aborted) throw error; });
   };
 

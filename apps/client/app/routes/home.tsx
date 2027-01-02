@@ -1,7 +1,7 @@
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
-import { HOME_AI_NOTICE_TONE, HOME_APP_READINESS_LABEL, homeAiStatus, homeAppAction } from "../home-ai-status";
+import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenApplicationEntry } from "../garden-applications/components";
@@ -9,18 +9,25 @@ import { GardenSelector } from "../garden-selector";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { motion } from "motion/react";
 import { useRef } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { ScreenLink } from "../screen-transition";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { usePrefersReducedMotion } from "../platform/use-prefers-reduced-motion";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
 import { PhraseText } from "../phrase-text";
-import { LineIcon } from "../line-icon";
+import { LineIcon, StrokeIcon } from "../line-icon";
 import { FavoriteControls, HomeFavoritesStatus, favoriteControlId, type FavoriteControl } from "../home-favorites/components";
 import { useHomeFavorites } from "../home-favorites/hooks";
 import { orderHomeApps, type MoveDirection } from "../home-favorites/model";
+import { HOME_NOTICE_TITLE_ID, HomeNotice } from "../home-notice/components";
+import { HomeQuickApps } from "../home-quick/components";
 import { HomeRecentRuns } from "../home-recent-runs/components";
+import { homeHistoryView } from "../home-history";
+import { HomeWeekCard, HomeWeekPanel } from "../home-week/components";
+import { useAiRunHistory } from "../ai-results/hooks";
+import { NO_AI_RUN_HISTORY_FILTER } from "../ai-results/model";
 import { EASE_OUT, MOTION_SLOW_SECONDS } from "../motion-tokens";
+import { userInitial } from "../user-initial";
 import type { Core6FeatureId } from "@minori/contracts";
 import "../file-upload/styles.css";
 import "../home-favorites/styles.css";
@@ -32,6 +39,10 @@ export function meta() {
   ];
 }
 
+function OpenArrow() {
+  return <StrokeIcon className="home-arrow" d="M5 12h14M13 6l6 6-6 6" />;
+}
+
 export default function Home() {
   const session = useSession();
   const identity = {
@@ -40,6 +51,15 @@ export default function Home() {
     onUnauthorized: session.refresh,
   };
   const gardens = useGardens(identity);
+  const gardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : null;
+  const history = useAiRunHistory({
+    enabled: gardenId !== null,
+    organizationId: gardenId ?? "",
+    userId: identity.identityKey,
+    filter: NO_AI_RUN_HISTORY_FILTER,
+    onUnauthorized: session.refresh,
+    onConsentRequired: session.refresh,
+  });
   const features = useFeatureAvailability({ ...identity, onConsentRequired: session.refresh });
   const focusAfterRetry = useRef(false);
   const location = useLocation();
@@ -50,7 +70,9 @@ export default function Home() {
   const reduceMotion = usePrefersReducedMotion();
   const slideOnReorder = !reduceMotion && favorites.state.kind === "ready";
   const appOrder = aiStatus.apps.map(({ app }) => app.id).join(",");
-  const favoritesSaving = favorites.state.kind === "ready" && favorites.state.saving;
+  const quickApps = aiStatus.apps.flatMap(({ app, action }) => action.kind === "open" ? [{ ...app, href: action.href }] : []);
+  const historyView = homeHistoryView(history.state);
+  const favoritesSaving = favorites.state.kind === "ready" && favorites.state.save === "saving";
   useFocusOnChange(`${favorites.favorites.join(",")}|${String(favoritesSaving)}`, () => {
     const target = focusAfterReorder.current;
     if (!favoritesSaving) focusAfterReorder.current = null;
@@ -68,7 +90,7 @@ export default function Home() {
     if (!focusAfterRetry.current || features.retrying) return null;
     focusAfterRetry.current = false;
     if (aiStatus.notice?.kind === "status_failed") return null;
-    return document.getElementById(aiStatus.notice === null ? "apps-title" : "home-ai-notice-title");
+    return document.getElementById(aiStatus.notice === null ? "apps-title" : HOME_NOTICE_TITLE_ID);
   });
   const retryFeatures = () => {
     if (features.retrying) return;
@@ -88,21 +110,10 @@ export default function Home() {
       onUserAction={session.recordActivity}
     >
       <section className="home-hero" aria-labelledby="home-title">
+        <span className="home-hero__avatar" aria-hidden="true">{userInitial(session.state.session.user.name)}</span>
         <div>
           <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p className="home-hero__lead">保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
-        </div>
-        <div className="home-hero__status" role="status">
-          {aiStatus.notice === null ? null : (
-            <div className="home-hero__note" data-tone={HOME_AI_NOTICE_TONE[aiStatus.notice.kind]}>
-              <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
-              <p>{aiStatus.notice.body}</p>
-              {aiStatus.notice.kind === "status_failed" ? (
-                <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
-              ) : null}
-              {aiStatus.notice.links.map(({ label, path }) => <Link key={path} className="home-hero__note-link" to={path}>{label}</Link>)}
-            </div>
-          )}
         </div>
       </section>
 
@@ -114,6 +125,18 @@ export default function Home() {
       />
 
       <div className="home-bento">
+        {gardens.state.kind === "loading" ? <HomeWeekPanel view={{ kind: "loading" }} /> : gardenId === null ? null : <HomeWeekCard history={historyView} />}
+        <HomeQuickApps apps={quickApps} ordered={favorites.state.kind !== "loading"} />
+        <div className="home-side">
+          <HomeNotice notice={aiStatus.notice} retrying={features.retrying} onRetry={retryFeatures} />
+          <section className="card home-prep" aria-labelledby="image-prep-title">
+            <span className="home-prep__icon" aria-hidden="true"><LineIcon name="illust" /></span>
+            <h2 id="image-prep-title">画像の準備</h2>
+            <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
+            <ScreenLink className="file-upload-home-link" to="/image-prep" transition="forward">画像を準備する<OpenArrow /></ScreenLink>
+          </section>
+          {gardenId === null ? null : <HomeRecentRuns organizationId={gardenId} history={historyView} onRetry={history.refresh} />}
+        </div>
         <section className="app-section home-apps" aria-labelledby="apps-title">
           <div className="section-heading">
             <div>
@@ -123,8 +146,7 @@ export default function Home() {
           </div>
           <HomeFavoritesStatus state={favorites.state} />
           <div className="ai-app-grid">
-            {aiStatus.apps.map(({ app, readiness }) => {
-              const action = homeAppAction(app, readiness);
+            {aiStatus.apps.map(({ app, readiness, action }) => {
               return (
                 <motion.div
                   className="ai-app-grid__cell"
@@ -141,36 +163,24 @@ export default function Home() {
                   >
                     <div className="ai-app-card__topline">
                       <span className="ai-app-card__mark"><LineIcon name={app.id} /></span>
+                      <h3>{app.name}</h3>
                       <span className="ai-app-card__status" data-readiness={readiness}>{HOME_APP_READINESS_LABEL[readiness]}</span>
                     </div>
-                    <h3>{app.name}</h3>
                     <p>{app.description}</p>
-                    {action.kind === "open" ? (
-                      <ScreenLink className="ai-app-card__action" to={action.href} transition="open-app">入力画面を開く</ScreenLink>
-                    ) : (
-                      <button type="button" disabled aria-disabled="true">{action.label}</button>
-                    )}
-                    <FavoriteControls app={app} favorites={favorites.favorites} state={favorites.state} onToggle={toggleFavorite} onMove={moveFavorite} />
+                    <div className="ai-app-card__actions">
+                      {action.kind === "open" ? (
+                        <ScreenLink className="ai-app-card__action" to={action.href} transition="open-app">入力画面を開く<OpenArrow /></ScreenLink>
+                      ) : (
+                        <button type="button" disabled aria-disabled="true">{action.label}</button>
+                      )}
+                      <FavoriteControls app={app} favorites={favorites.favorites} state={favorites.state} onToggle={toggleFavorite} onMove={moveFavorite} />
+                    </div>
                   </article>
                 </motion.div>
               );
             })}
           </div>
         </section>
-        <div className="home-side">
-          {gardens.state.kind === "ready" ? (
-            <HomeRecentRuns
-              organizationId={gardens.state.selectedGardenId}
-              userId={session.state.session.user.id}
-              onUnauthorized={session.refresh}
-            />
-          ) : null}
-          <section className="card home-prep" aria-labelledby="image-prep-title">
-            <h2 id="image-prep-title">画像の準備</h2>
-            <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
-            <ScreenLink className="file-upload-home-link" to="/image-prep" transition="forward">画像を準備する</ScreenLink>
-          </section>
-        </div>
       </div>
     </AppFrame>
   );

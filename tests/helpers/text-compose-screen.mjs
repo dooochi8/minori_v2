@@ -114,6 +114,7 @@ export const shareChoices = ({ featureId }) => contracts.TEXT_SHARE_VISIBILITIES
 const COPIED_MARK = "コピーしました";
 export const button = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && [name, `${name}${COPIED_MARK}`].includes(node.textContent.trim()))[0];
 export const messages = textsByRole;
+export const gardenSelect = (container) => findAll(container, (node) => node.tagName === "SELECT" && node.parentNode.textContent.startsWith("利用する園を選択"))[0];
 export const press = (element, times = 1) => act(async () => {
   element.focus();
   for (let count = 0; count < times; count += 1) element.dispatchEvent(new MinEvent("click", { bubbles: true }));

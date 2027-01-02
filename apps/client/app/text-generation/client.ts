@@ -4,7 +4,7 @@ import type { GardenTextStop } from "../garden-model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 import { apiFetch } from "../platform/api-fetch.js";
 
-export { TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection } from "../organization-http.js";
+export { isTextAcceptanceRejection, TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection } from "../organization-http.js";
 export type TextFeaturePublication = "published" | "unpublished" | "consent_required";
 export type TextFeatureAvailability = "available" | Exclude<TextFeaturePublication, "published"> | GardenTextStop;
 

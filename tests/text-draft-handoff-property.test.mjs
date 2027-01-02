@@ -19,7 +19,7 @@ test("受付不明の間に何度確かめ直しても、解除すれば前の�
   const reason = fc.constantFrom("invalid", "conflict", "not_found", "unavailable", "consent_required", "no_answer");
   const event = fc.oneof(
     fc.constantFrom(second, stale).map((attempt) => ({ type: "confirm", attempt })),
-    fc.record({ type: fc.constant("finished"), attempt: fc.constantFrom(second, stale), result: fc.oneof(reason.map((unconfirmed) => ({ kind: "acceptance_unknown", unconfirmed })), fc.constant({ kind: "acceptance_unknown" })) }),
+    fc.record({ type: fc.constant("finished"), attempt: fc.constantFrom(second, stale), result: fc.oneof(reason.map((situation) => ({ kind: "acceptance_unknown", situation })), fc.constant({ kind: "acceptance_unknown" })) }),
     fc.constant({ type: "begin", attempt: stale, source, edits: null }),
   );
   fc.assert(fc.property(fc.array(event, { maxLength: 12 }), fc.boolean(), (events, hasPrevious) => {

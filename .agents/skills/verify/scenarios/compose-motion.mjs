@@ -1,5 +1,5 @@
 import { holdAcceptance } from "./support/held-acceptance.mjs";
-import { expectJelly, mousePress } from "./support/jelly.mjs";
+import { expectJelly } from "./support/jelly.mjs";
 import { seconds, settleMotion } from "./support/motion.mjs";
 
 export const feature = "ai-compose";
@@ -125,8 +125,10 @@ export default async function composeMotion({ page, run, step, login, signedInHo
   const regionsBefore = await liveRegions(editor);
   const copySubject = editor.getByRole("button", { name: "件名をコピー", exact: true });
   const widthBefore = (await copySubject.boundingBox()).width;
-  await expectJelly(expect, copySubject.locator(".copy-label__done .jelly-icon"), "コピーできたときのチェック", true, () => mousePress(page, copySubject));
-  await copySubject.locator(".copy-label[data-copied]").waitFor();
+  await expectJelly(expect, copySubject.locator(".copy-label__done .jelly-icon"), "コピーできたときのチェック", true, async () => {
+    await copySubject.click();
+    await copySubject.locator(".copy-label[data-copied]").waitFor();
+  });
   const shown = await copySubject.evaluate((button) => [...button.querySelectorAll(".copy-label__idle, .copy-label__done")].map((layer) => ({ text: layer.textContent, opacity: getComputedStyle(layer).opacity })));
   expect(JSON.stringify(shown.map((layer) => layer.opacity)) === JSON.stringify(["0", "1"]) && shown[1].text === "コピーしました", `コピー後に見える文字は「コピーしました」のはず: ${JSON.stringify(shown)}`);
   expect(Math.abs((await copySubject.boundingBox()).width - widthBefore) < 0.5, "コピーの前後でボタンの幅は変わらないはず");

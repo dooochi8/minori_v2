@@ -69,13 +69,13 @@ async function measure(page, label) {
 }
 
 async function measureEachWidth(page, paths, { step, expectNoProblems, screenshot }) {
-  for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const target of paths) {
-      await page.goto(target);
-      const shot = screenshot(target);
-      if (shot) await page.waitForLoadState("networkidle");
-      await page.getByRole("heading", { level: 1 }).first().waitFor();
+  for (const target of paths) {
+    await page.goto(target);
+    const shot = screenshot(target);
+    if (shot) await page.waitForLoadState("networkidle");
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
       expectNoProblems("見出しの折り返し", await measure(page, `${width}px ${target}`));
       if (shot) await step(`${shot.name} の見出しを ${width}px で開く`, { screen: shot.screen, fullPage: false });
     }

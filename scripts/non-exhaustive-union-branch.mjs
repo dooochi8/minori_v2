@@ -1,7 +1,7 @@
-import path from "node:path";
 import ts from "typescript";
-import { createProjectProgram } from "./typescript-project.mjs";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, lineOf, memberName, outermostTransparentWrapper, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { droppedStandings } from "./dropped-standing.mjs";
+import { projectSources } from "./typescript-project.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, isJoinedBy, isNegation, lineOf, memberName, outermostTransparentWrapper, unionMembers, valueKey, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
@@ -18,7 +18,7 @@ const CHAINS = [
   { joiners: [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken], comparisons: INEQUALITY_OPERATORS },
 ];
 
-const unionMembers = (type) => (type.isUnion() ? type.types : [type]);
+const isStandingSet = (members) => members.length > 1 && members.some((member) => ACCOUNT_STANDINGS.has(member));
 
 function unionReader(checker) {
   const unionParts = (type) => unionMembers(checker.getBaseConstraintOfType(type) ?? type);
@@ -46,8 +46,7 @@ function unionReader(checker) {
   }
 
   function isStanding(expression) {
-    const members = new Set(valueTypes(expression).flatMap(literalMembers));
-    return members.size > 1 && [...members].some((member) => ACCOUNT_STANDINGS.has(member));
+    return isStandingSet([...new Set(valueTypes(expression).flatMap(literalMembers))]);
   }
 
   function comparedMember({ comparison, comparisons }) {
@@ -59,23 +58,24 @@ function unionReader(checker) {
     return null;
   }
 
+  function standingFieldsOf(value, tag, fits) {
+    const shapes = [...new Set(valueTypes(value).flatMap(unionParts))].filter((shape) => {
+      const property = checker.getPropertyOfType(shape, tag);
+      return property !== undefined && literalMembers(checker.getTypeOfSymbol(property)).some(fits);
+    });
+    const fields = shapes.flatMap((shape) => checker.getPropertiesOfType(shape)).filter(({ name }) => name !== tag)
+      .map((property) => [property.name, literalMembers(checker.getTypeOfSymbol(property)).sort()]);
+    return [...new Map(fields.filter(([, members]) => isStandingSet(members)))].map(([name, members]) => ({ name, members }));
+  }
+
   return {
     isStanding,
     comparedMember,
+    standingFieldsOf,
     remainingMembers: (expression) => literalMembers(checker.getTypeAtLocation(expression)),
     isText: (expression) => unionParts(checker.getNonNullableType(checker.getTypeAtLocation(expression))).every((type) => (type.flags & ts.TypeFlags.StringLike) !== 0),
   };
 }
-
-function valueKey(expression) {
-  const target = withoutTransparentWrappers(expression);
-  const name = memberName(target);
-  return name === null ? target.getText() : `${valueKey(target.expression)}.${name}`;
-}
-
-const isJoinedBy = (node, joiner) => ts.isBinaryExpression(node) && node.operatorToken.kind === joiner;
-
-const isNegation = (node) => ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken;
 
 const opposite = ({ joiners, comparisons }) => ({ joiners: joiners.map((joiner) => OPPOSITES.get(joiner)), comparisons: OPPOSITES.get(comparisons) });
 
@@ -118,29 +118,31 @@ function switchFindings(node, reader) {
 }
 
 export function nonExhaustiveUnionBranches({ root, virtualFiles = new Map() }) {
-  const program = createProjectProgram(root, PROJECT, virtualFiles);
-  const reader = unionReader(program.getTypeChecker());
-  const files = [];
+  const { checker, sources } = projectSources({ root, project: PROJECT, directory: SOURCE_DIRECTORY, virtualFiles });
+  const reader = unionReader(checker);
   const findings = [];
-  for (const source of program.getSourceFiles()) {
-    const file = path.relative(root, source.fileName).split(path.sep).join("/");
-    if (!file.startsWith(SOURCE_DIRECTORY) || source.isDeclarationFile) continue;
-    files.push(file);
+  for (const { file, source } of sources) {
     walk(source, (node) => {
-      for (const found of [...chainFindings(node, reader), ...listFindings(node, reader), ...switchFindings(node, reader)]) findings.push({ file, line: lineOf(source, node), ...found });
+      for (const found of [...chainFindings(node, reader), ...listFindings(node, reader), ...switchFindings(node, reader), ...droppedStandings(node, reader)]) findings.push({ file, line: lineOf(source, node), ...found });
     });
   }
-  return { files, findings };
+  return { files: sources.map(({ file }) => file), findings };
 }
 
 const EXPLANATIONS = {
   "comparison-chain": ({ value, members }) => `${value} の ${members.join("・")} だけを比較の並びでまとめ、残りを既定の扱いへ落としている`,
   "partial-list": ({ value }) => `${value} を一覧（Set・配列など）にあるかどうかで分けていて、すべての値の扱いを決めたかを型で確かめられない`,
+  "dropped-standing": ({ value, members, into }) => `${value} を読まずに、${members.join("・")} のどれでも同じ状態 ${into} へ変えている`,
   "open-switch": ({ value, members }) => `${value} の switch に ${members.join("・")} の case がない`,
 };
+
+const REMEDIES = {
+  "dropped-standing": "理由を新しい状態へ写すか、理由のすべての値を case に書く switch（default なし）で、理由ごとに状態を決める",
+};
+const EVERY_VALUE = "すべての値を case に書く switch（default なし）か、`{ … } as const satisfies Record<値の型, 扱い>` の表で受ける";
 
 export function explainNonExhaustiveUnionBranch(found) {
   return `${found.file}:${found.line} ${EXPLANATIONS[found.kind](found)}。` +
     "ログイン切れ・規約の再同意待ち・メンテナンスのような利用者の立場を含む値は、種類が増えたときに違う扱いへ黙って入る（HIRANO-784・HIRANO-790）。" +
-    "すべての値を case に書く switch（default なし）か、`{ … } as const satisfies Record<値の型, 扱い>` の表で受ける";
+    (REMEDIES[found.kind] ?? EVERY_VALUE);
 }

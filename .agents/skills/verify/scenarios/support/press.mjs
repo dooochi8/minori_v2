@@ -17,31 +17,36 @@ async function expectChromiumWhenDisabled(page, expect, locator) {
   expect(engine === "chromium", `無効なボタンにも :active が付く Chromium で確かめる: ${engine}`);
 }
 
-async function watchClicks(locator) {
+async function watchArrival(locator, type) {
   const handle = await locator.elementHandle();
-  const watcher = await handle.evaluateHandle((element) => {
+  const watcher = await handle.evaluateHandle((element, watched) => {
     const controller = new AbortController();
-    const state = { clicked: false, stop: () => controller.abort() };
-    element.addEventListener("click", () => { state.clicked = true; }, { capture: true, signal: controller.signal });
+    const state = { arrived: false, stop: () => controller.abort() };
+    element.addEventListener(watched, () => { state.arrived = true; }, { capture: true, signal: controller.signal });
     return state;
-  });
+  }, type);
   await handle.dispose();
   return async () => {
-    const clicked = await watcher.evaluate((state) => {
+    const arrived = await watcher.evaluate((state) => {
       state.stop();
-      return state.clicked;
+      return state.arrived;
     });
     await watcher.dispose();
-    return clicked;
+    return arrived;
   };
+}
+
+async function centerOf(expect, locator, name) {
+  const box = await locator.boundingBox();
+  expect(box !== null, `${name} の位置が取れない`);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 async function holdPress(page, expect, locator, name, expected, surface) {
   await locator.scrollIntoViewIfNeeded();
-  const box = await locator.boundingBox();
-  expect(box !== null, `${name} の位置が取れない`);
-  const stopWatching = await watchClicks(locator);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const center = await centerOf(expect, locator, name);
+  const stopWatching = await watchArrival(locator, "click");
+  await page.mouse.move(center.x, center.y);
   await page.mouse.down();
   await nextFrames(page);
   const reached = await waitForTransform(page, surface, expected);
@@ -70,4 +75,13 @@ export async function expectPress({ page, expect, step }, locator, name, { expec
   expect(!clicked, `${name} を押して外で離したのに click が届いた`);
   const back = await waitForTransform(page, surface, "none");
   expect(back, `${name} を離したあと transform が none に戻らない`);
+}
+
+export async function pressDisabled({ page, expect }, button, name) {
+  expect(await button.evaluate((element) => element.matches(":disabled")), `${name} が無効になっていない`);
+  await button.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+  const center = await centerOf(expect, button, name);
+  const stopWatching = await watchArrival(button, "pointerdown");
+  await page.mouse.click(center.x, center.y);
+  expect(await stopWatching(), `${name} を押したが、別の要素に覆われていて届かなかった`);
 }

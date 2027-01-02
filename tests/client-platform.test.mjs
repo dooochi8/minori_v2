@@ -375,6 +375,19 @@ test("useFocusOnChangeはkeyが変わった時に解決した要素へfocusす�
   assert.deepEqual(focused, ["a", "b"]);
 });
 
+test("useFocusOnChangeは頼まれたときだけ、画面を動かさずにfocusする", async () => {
+  const options = [];
+  const target = { focus: (asked) => options.push(asked) };
+  const view = mount(({ step, preventScroll }) => {
+    useFocusOnChange(step, () => target, { preventScroll });
+    return null;
+  });
+  await view.update({ step: "a" });
+  await view.update({ step: "b", preventScroll: true });
+  await view.unmount();
+  assert.deepEqual(options, [{ preventScroll: false }, { preventScroll: true }]);
+});
+
 test("useFocusOnChangeはrevealを渡すと、focusした後に渡された要素を順に見えるところまで動かす", async () => {
   const calls = [];
   const target = { focus: () => calls.push("focus") };

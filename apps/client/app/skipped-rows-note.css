@@ -1,0 +1,7 @@
+.skipped-rows-note {
+  margin: 1rem 0 0.75rem;
+  color: var(--app-muted);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}

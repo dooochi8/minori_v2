@@ -1,11 +1,11 @@
-import { AI_KEY_PROVIDERS, MANAGED_AI_KEY_STATUSES, type AiKeyProvider, type ManagedAiKeyStatus } from "./ai-keys.js";
+import { AI_KEY_PROVIDERS, isManagedAiKeyStatus, type AiKeyProvider, type ManagedAiKeyStatus, type ShownAiKeyStatus } from "./ai-keys.js";
 import { isOpsClientErrorGroup, OPS_CLIENT_ERROR_GROUPS_MAX_ITEMS, type OpsClientErrorGroup } from "./client-errors.js";
 import type { Core6FeatureId } from "./features.js";
 import { isCore6FeatureId } from "./feature-manifest.js";
 import { jstDateAfterDays, jstDayEndEpochMs } from "./jst-date.js";
 import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { hasExactKeys, isBoundedList, isBoundedText, isOneOf, isRecord } from "./record.js";
-import { isSupportResourceType, type SupportResourceType } from "./support-resource.js";
+import { hasExactKeys, isBoundedList, isBoundedText, isOneOf, isRecord, isRecordOf } from "./record.js";
+import { isSupportResourceType, SUPPORT_RESOURCE_TYPES } from "./support-resource.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const OPS_ORGANIZATIONS_MAX_ITEMS = 200;
@@ -32,7 +32,7 @@ export const OPS_QUOTA_GRANT_INPUT_MESSAGE =
 export const OPS_LIFECYCLE_STATUSES = ["active", "suspended", "deleted", "unrecorded"] as const;
 export type OpsLifecycleStatus = (typeof OPS_LIFECYCLE_STATUSES)[number];
 
-export type OpsAiKeyStatuses = Readonly<Record<AiKeyProvider, ManagedAiKeyStatus>>;
+export type OpsAiKeyStatuses<Status extends ShownAiKeyStatus = ManagedAiKeyStatus> = Readonly<Record<AiKeyProvider, Status>>;
 
 export const OPS_MEMBERSHIP_STATUSES = ["active", "suspended", "unrecorded"] as const;
 export type OpsMembershipStatus = (typeof OPS_MEMBERSHIP_STATUSES)[number];
@@ -58,14 +58,14 @@ export interface OpsQuotaGrant {
   readonly expires_at: string;
 }
 
-export interface OpsOrganization {
+export interface OpsOrganization<Status extends ShownAiKeyStatus = ManagedAiKeyStatus> {
   readonly id: string;
   readonly name: string;
   readonly status: OpsLifecycleStatus;
   readonly active_member_count: number;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
-  readonly ai_keys: OpsAiKeyStatuses;
+  readonly ai_keys: OpsAiKeyStatuses<Status>;
   readonly feature_suspensions: readonly OpsFeatureSuspension[];
   readonly quota_grants: readonly OpsQuotaGrant[];
 }
@@ -130,6 +130,9 @@ interface OpsAuditLogBase {
 }
 
 export const OPS_FEATURE_AUDIT_TARGET = "organization_feature";
+export const OPS_AUDIT_SCOPES = ["organization", "operator"] as const;
+const OPERATOR_AUDIT_TARGET_TYPES = ["organization_application", OPS_FEATURE_AUDIT_TARGET, ...SUPPORT_RESOURCE_TYPES] as const;
+type OperatorAuditTargetType = (typeof OPERATOR_AUDIT_TARGET_TYPES)[number];
 
 export interface OpsAuditQuotaGrant {
   readonly id: string;
@@ -154,7 +157,7 @@ export interface OpsOperatorAuditLog extends OpsAuditLogBase {
   readonly scope: "operator";
   readonly organization_id: null;
   readonly actor_user_id: string;
-  readonly target_type: "organization_application" | typeof OPS_FEATURE_AUDIT_TARGET | SupportResourceType | null;
+  readonly target_type: OperatorAuditTargetType | null;
   readonly target_id: string | null;
   readonly feature_id: Core6FeatureId | null;
   readonly reason: string | null;
@@ -231,11 +234,10 @@ export function isOpsOrganizationQuotaGrants(value: unknown): value is OpsOrgani
 }
 
 export function isOpsAiKeyStatuses(value: unknown): value is OpsAiKeyStatuses {
-  return isRecord(value) && hasExactKeys(value, AI_KEY_PROVIDERS) &&
-    AI_KEY_PROVIDERS.every((provider) => isOneOf(MANAGED_AI_KEY_STATUSES, value[provider]));
+  return isRecordOf(value, AI_KEY_PROVIDERS, isManagedAiKeyStatus);
 }
 
-export function isOpsOrganization(value: unknown): value is OpsOrganization {
+export function isOpsOrganizationWith<Status extends ShownAiKeyStatus>(value: unknown, isStatus: (status: unknown) => status is Status): value is OpsOrganization<Status> {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "name", "status", "active_member_count", "estimated_cost_jpy_micros", "unsettled_reservation_jpy_micros",
     "ai_keys", "feature_suspensions", "quota_grants",
@@ -243,8 +245,12 @@ export function isOpsOrganization(value: unknown): value is OpsOrganization {
   return isApiIdentifier(value.id) && isBoundedText(value.name, OPS_NAME_MAX_LENGTH) &&
     isOneOf(OPS_LIFECYCLE_STATUSES, value.status) && isCount(value.active_member_count) &&
     isNullableCount(value.estimated_cost_jpy_micros) && isNullableCount(value.unsettled_reservation_jpy_micros) &&
-    isOpsAiKeyStatuses(value.ai_keys) &&
+    isRecordOf(value.ai_keys, AI_KEY_PROVIDERS, isStatus) &&
     isFeatureSuspensionList(value.feature_suspensions) && isQuotaGrantList(value.quota_grants);
+}
+
+export function isOpsOrganization(value: unknown): value is OpsOrganization {
+  return isOpsOrganizationWith(value, isManagedAiKeyStatus);
 }
 
 export function isOpsOrganizationFeatureSuspensions(value: unknown): value is OpsOrganizationFeatureSuspensions {
@@ -277,18 +283,23 @@ function isOpsAuditQuotaGrant(value: unknown): value is OpsAuditQuotaGrant {
     isUtcTimestamp(value.expires_at);
 }
 
-const QUOTA_GRANT_AUDIT_ACTIONS: ReadonlySet<unknown> = new Set([
-  "ops.organization_quota_grant.create",
-  "ops.organization_quota_grant.revoke",
-]);
+const QUOTA_GRANT_AUDIT_ACTIONS = ["ops.organization_quota_grant.create", "ops.organization_quota_grant.revoke"] as const;
+
+export function isQuotaGrantAuditAction(value: unknown): boolean {
+  return isOneOf(QUOTA_GRANT_AUDIT_ACTIONS, value);
+}
+
+export function isOperatorAuditTargetType(value: unknown): value is OperatorAuditTargetType {
+  return isOneOf(OPERATOR_AUDIT_TARGET_TYPES, value);
+}
 
 function isOperatorAuditTarget(value: Record<string, unknown>): boolean {
   if (isApiIdentifier(value.support_grant_id) !== isSupportResourceType(value.target_type)) return false;
   if (value.target_type !== OPS_FEATURE_AUDIT_TARGET) {
-    return (value.target_type === null || value.target_type === "organization_application" || isSupportResourceType(value.target_type)) &&
+    return (value.target_type === null || isOperatorAuditTargetType(value.target_type)) &&
       value.feature_id === null && value.reason === null && value.quota_grant === null;
   }
-  const quotaGrantShape = QUOTA_GRANT_AUDIT_ACTIONS.has(value.action)
+  const quotaGrantShape = isQuotaGrantAuditAction(value.action)
     ? isOpsAuditQuotaGrant(value.quota_grant)
     : value.quota_grant === null;
   return isCore6FeatureId(value.feature_id) && isOpsChangeReason(value.reason) && quotaGrantShape;

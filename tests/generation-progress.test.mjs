@@ -40,10 +40,10 @@ const run = (status) => ({ runId: "run-1", status });
 
 test("「作っています」を出すのは、送信中と受付済みで終わっていない実行だけ", () => {
   const textGenerating = [
-    [{ kind: "submitting" }, true],
+    [{ kind: "submitting", delivery: "first" }, true],
     [{ kind: "ready", run: run("queued") }, true],
     [{ kind: "ready", run: run("streaming") }, true],
-    [{ kind: "ready", run: run("succeeded"), submission: { kind: "submitting" } }, true],
+    [{ kind: "ready", run: run("succeeded"), submission: { kind: "submitting", delivery: "first" } }, true],
     [{ kind: "ready", run: run("succeeded") }, false],
     [{ kind: "ready", run: run("failed") }, false],
     [{ kind: "acceptance_unknown" }, false],

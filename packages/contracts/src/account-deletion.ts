@@ -1,6 +1,6 @@
 import { ROLE_LABELS } from "./labels.js";
 import { hasExactKeys, isRecord } from "./record.js";
-import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
+import { holdsUnknownId, isApiIdentifier, isUtcTimestamp, skipRowsWithUnknownIds } from "./wire.js";
 
 export const ACCOUNT_DELETION_GRACE_DAYS = 30;
 export const ACCOUNT_DELETION_REAUTHENTICATION_MINUTES = 5;
@@ -67,8 +67,9 @@ function decodeDeletionRequest(value: unknown): DeletionRequest | null {
 
 export function decodeDeletionRequestList(value: unknown): DeletionRequestList | null {
   if (!isRecord(value) || !hasExactKeys(value, ["items"]) || !Array.isArray(value.items)) return null;
+  const { rows } = skipRowsWithUnknownIds(value.items, (row) => holdsUnknownId(row, { scope: (scope) => scope === "account" }));
   const items: DeletionRequest[] = [];
-  for (const item of value.items) {
+  for (const item of rows) {
     const decoded = decodeDeletionRequest(item);
     if (decoded === null) return null;
     items.push(decoded);

@@ -12,7 +12,7 @@ import { hasExactKeys, isBoundedList, isBoundedText, isDistinctList, isRecord, i
 import { isConversationRetentionDays, type ConversationRetentionDays } from "./retention.js";
 import { parseRunInputRecord, type RunInputRecord } from "./run-input.js";
 import { isSupportResourceType, type SupportResourceType } from "./support-resource.js";
-import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
+import { holdsUnknownId, isApiIdentifier, isUtcTimestamp, skipRowsWithUnknownIds } from "./wire.js";
 
 export const SUPPORT_VIEW_CONSENT_VERSION = "2026-12-31";
 export const SUPPORT_VIEW_EXPLANATION = {
@@ -219,6 +219,17 @@ export function isOpsSupportGrantList(value: unknown): value is OpsSupportGrantL
   return isRecord(value) && hasExactKeys(value, ["operator_id", "grants", "truncated", "skipped_rows"]) && isApiIdentifier(value.operator_id) &&
     isBoundedList(value.grants, SUPPORT_GRANT_LIST_MAX_ITEMS, isOpsSupportGrant) && typeof value.truncated === "boolean" &&
     isNonNegativeInteger(value.skipped_rows);
+}
+
+export interface ShownOpsSupportGrantList extends OpsSupportGrantList {
+  readonly skipped_grants: number;
+}
+
+export function decodeOpsSupportGrantList(value: unknown): ShownOpsSupportGrantList | null {
+  if (!isRecord(value) || !Array.isArray(value.grants)) return null;
+  const { rows, skipped } = skipRowsWithUnknownIds(value.grants, (row) => holdsUnknownId(row, { resource_type: isSupportResourceType }));
+  const list = { ...value, grants: rows };
+  return isOpsSupportGrantList(list) ? { ...list, skipped_grants: skipped } : null;
 }
 
 function isRunResult(value: unknown): value is OpsSupportRunResult {

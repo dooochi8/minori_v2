@@ -65,13 +65,15 @@ test("reduced-motion のとき、位置や大きさを動かす要素は、後�
   }
 });
 
-test("操作の動きの時間のトークンは上限 300ms を超えず、待ちを表すスケルトンの光だけ 1.4 秒、お知らせが出ている時間だけ 4 秒で、--ease-out を持つ", () => {
+test("操作の動きの時間のトークンは上限 300ms を超えず、待ちを表すスケルトンの光だけ 1.4 秒、お知らせが出ている時間だけ 4 秒、ログインのキャラの動きだけ別に決めた長さで、--ease-out を持つ", () => {
   const root = motionSheet.rules.find(({ selectors, conditions }) => selectors.includes(":root") && conditions.length === 0);
   assert.ok(root, "motion.css に :root がない");
-  const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && !["--motion-shimmer", "--motion-notice-hold"].includes(property));
+  const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && !["--motion-shimmer", "--motion-notice-hold"].includes(property) && !property.startsWith("--motion-friend-"));
   assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-close", "--motion-fast", "--motion-slow", "--motion-stagger", "--motion-toggle"]);
   assert.equal(new Map(declarations(root.body)).get("--motion-shimmer"), "1.4s");
   assert.equal(new Map(declarations(root.body)).get("--motion-notice-hold"), "4s");
+  assert.deepEqual(declarations(root.body).filter(([property]) => property.startsWith("--motion-friend-")), [["--motion-friend-hop", "640ms"], ["--motion-friend-idle", "6s"], ["--motion-friend-greeting", "8s"]]);
+  assert.deepEqual(sheets.filter(({ rules }) => rules.some(({ body }) => body.includes("var(--motion-friend-"))).map(({ file }) => file), ["login-friends/styles.css"], "キャラの長さを操作の動きに使わない");
   for (const [property, value] of tokens) {
     const milliseconds = Number(/^(\d+)ms$/u.exec(value)?.[1]);
     assert.ok(milliseconds > 0 && milliseconds <= 300, `${property}: ${value}`);

@@ -1,4 +1,4 @@
-import { isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type OrganizationUsage } from "@minori/contracts";
+import { isCostStoppedFeatureId, type ChangedCostLines, type CostLinesChangeRequest, type OrganizationCostLines, type ShownOrganizationUsage } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 
@@ -7,7 +7,7 @@ import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { ROLE_LABELS } from "../role-labels";
 import { changeCostLines, costLinesFailureNeedsReload, enteredCostLines, faultyCostLinesField, monthlyCostJpyMicros, yenToMicros, type CostLinesField } from "./cost-lines";
 import { COST_LINE_RANGE_LABEL, COST_LINES_ESTIMATE, COST_LINES_FAILURE_MESSAGES, COST_LINES_ID, COST_REACHED_NOTES, STOP_LINE_BELOW_ONE_IMAGE_NOTE, costStoppedNote, type CostLinesFailure } from "./cost-lines-copy";
-import { formatUsageYen } from "./model";
+import { formatMonthlyYen, formatUsageYen } from "./model";
 
 type Step =
   | Readonly<{ kind: "idle"; outcome: "untouched" | "closed" | "changed" | CostLinesFailure }>
@@ -70,7 +70,7 @@ function CostLinesForm({ step, imageJpy, onEdit, onSubmit, onCancel }: {
 }
 
 export function CostLinesCard({ usage, canChange, refreshing, onReload, onSessionRecheck }: {
-  readonly usage: OrganizationUsage;
+  readonly usage: ShownOrganizationUsage;
   readonly canChange: boolean;
   readonly refreshing: boolean;
   readonly onReload: () => void;
@@ -115,7 +115,7 @@ export function CostLinesCard({ usage, canChange, refreshing, onReload, onSessio
       <h2 id="cost-lines-title" ref={titleRef} tabIndex={-1}>今月の利用額と、止める額</h2>
       <p className="usage-note">{COST_LINES_ESTIMATE}</p>
       <dl className="usage-amounts">
-        <div><dt>今月の利用額（見積もり・処理中を含む）</dt><dd>{formatUsageYen(monthlyCostJpyMicros(usage))}</dd></div>
+        <div><dt>今月の利用額（見積もり・処理中を含む）</dt><dd>{formatMonthlyYen(usage, monthlyCostJpyMicros(usage))}</dd></div>
         <div><dt>知らせる額</dt><dd>{formatUsageYen(yenToMicros(lines.warning_jpy))}</dd></div>
         <div><dt>止める額</dt><dd>{formatUsageYen(yenToMicros(lines.stop_jpy))}</dd></div>
       </dl>

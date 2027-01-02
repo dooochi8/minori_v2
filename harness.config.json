@@ -523,23 +523,81 @@
       "flags": "i"
     },
     {
+      "id": "raw-css-spacing",
+      "pattern": "(?<![\\w-])(?:margin|padding|gap|row-gap|column-gap|font)(?:-[a-z-]+)?\\s*:[^;}]*(?<![\\w.])(?<!\\w-)(?:\\d*\\.)?\\d*[1-9]\\d*(?:rem|em|px)\\b",
+      "include": [
+        "apps/client/app/home-week/*.css",
+        "apps/client/app/home-quick/*.css",
+        "apps/client/app/home-favorites/*.css"
+      ],
+      "message": "余白（margin・padding・gap）と文字の大きさは生の長さで書かない。tokens.css の --space-1〜6 と --font-size-* を var() で使う。画面を新しい質感へ移すときは、その画面の CSS を include に足す。",
+      "examples": {
+        "bad": [
+          ".card { padding: 0 1.1rem; }",
+          ".card { gap: 0.35rem; }",
+          ".note { font-size: 13px; }",
+          ".card { padding-inline-end: calc(var(--space-2) + 2px); }"
+        ],
+        "good": [
+          ".card { padding: 0 var(--space-2); }",
+          ".icon { width: 2.75rem; margin: 0; }",
+          ".row { margin-inline: calc(var(--space-2) * -1); }",
+          ".button { font: inherit; }"
+        ]
+      },
+      "flags": "i"
+    },
+    {
       "id": "css-token-definition",
-      "pattern": "(?:^|[{;])\\s*--(?:color|radius|shadow|ring|space|font|gradient|tracking)-[\\w-]+\\s*:|@property\\s+--(?:color|radius|shadow|ring|space|font|gradient|tracking)-",
+      "pattern": "(?:^|[{;])\\s*--(?:color|radius|shadow|ring|space|font|gradient|tracking|texture)-[\\w-]+\\s*:|@property\\s+--(?:color|radius|shadow|ring|space|font|gradient|tracking|texture)-",
       "include": [
         "apps/client/app/**/*.css"
       ],
       "allow": [
         "apps/client/app/tokens.css"
       ],
-      "message": "デザイントークン（--color-*・--radius-*・--shadow-*・--ring-*・--space-*・--font-*・--gradient-*・--tracking-*）は apps/client/app/tokens.css だけで定義する。画面の CSS では var() で使い、画面ごとの値が要るときは --<画面>-* の名前にする。",
+      "message": "デザイントークン（--color-*・--radius-*・--shadow-*・--ring-*・--space-*・--font-*・--gradient-*・--tracking-*・--texture-*）は apps/client/app/tokens.css だけで定義する。画面の CSS では var() で使い、画面ごとの値が要るときは --<画面>-* の名前にする。",
       "examples": {
         "bad": [
           "  --color-card: #FFFFFF;",
-          ".home { --radius-card: 2rem; }"
+          ".home { --radius-card: 2rem; }",
+          ".home { --texture-grain: none; }"
         ],
         "good": [
           "  --ai-app-accent: var(--color-app-mail);",
           ".home { border-radius: var(--radius-card); }"
+        ]
+      }
+    },
+    {
+      "id": "history-link-without-garden",
+      "pattern": "[\"'`]/runs[\"'`?#]",
+      "include": [
+        "apps/client/app/**/*.tsx",
+        "apps/client/app/**/*.ts"
+      ],
+      "allow": [
+        "apps/client/app/ai-results/paths.ts",
+        "apps/client/app/ai-results/history-garden.ts",
+        "apps/client/app/app-navigation.ts"
+      ],
+      "message": "AI結果の履歴の \"/runs\" を直接書かない。園の指定がないと、表示している園ではなく選んでいる園の履歴が開く（HIRANO-973）。apps/client/app/ai-results/paths.ts の aiRunHistoryPath(園のID) を使い、園が決まらない画面では history-garden.ts の useHistoryPath(表示中の園の状態) を使う。 app-navigation.ts の \"/runs\" はナビの項目の並びの元で、app-shell.tsx が表示中の園の行き先に差し替える。",
+      "examples": {
+        "bad": [
+          "<Link to=\"/runs\">すべて見る</Link>",
+          "<Link to={`/runs?organizationId=${id}`}>",
+          "navigate(\"/runs\");",
+          "<Link to={known ? \"/runs\" : path}>",
+          "<Link to={{ pathname: \"/runs\" }}>",
+          "const HISTORY = \"/runs\";",
+          "<RunDetailHeading historyPath=\"/runs\" />"
+        ],
+        "good": [
+          "<Link to={aiRunHistoryPath(organizationId)}>",
+          "<Link to={aiRunDetailPath(run.runId, run.organizationId)}>",
+          "<Link to=\"/shared\">",
+          "route(\"runs\", \"routes/runs.tsx\"),",
+          "const run = `/runs/${runId}`;"
         ]
       }
     }

@@ -4,8 +4,10 @@ import "../ai-results/results.css";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
+import { selectGarden } from "../garden-model";
 import { AiResultMessage, RunDetailHeading, RunDetailView } from "../ai-results/components";
 import { resolveRunDetailGarden } from "../ai-results/detail-garden";
+import { useHistoryPath } from "../ai-results/history-garden";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
 import { useParams } from "react-router";
@@ -55,6 +57,8 @@ export default function Run() {
     ? resolveRunDetailGarden(gardens.state.gardens, requestedOrganizationId)
     : null;
   const targetGarden = detailGarden?.kind === "member" ? detailGarden.garden : null;
+  const gardenState = selectGarden(gardens.state, targetGarden?.id ?? "");
+  const historyPath = useHistoryPath(gardenState);
   const detail = useAiRunDetail({
     enabled: session.state.kind === "authenticated" && targetGarden !== null,
     runId,
@@ -80,13 +84,13 @@ export default function Run() {
     <AppFrame
       active="runs"
       user={session.state.session.user}
-      gardenState={gardens.state}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
         {targetGarden !== null && detail.state.kind === "ready" ? null : (
           <>
-            <RunDetailHeading title="AI結果の詳細" />
+            <RunDetailHeading title="AI結果の詳細" historyPath={historyPath} />
             {gardenContext}
           </>
         )}
@@ -117,8 +121,8 @@ export default function Run() {
           <RunDetailView
             run={detail.state.run}
             detail={detail.state.detail}
-            observing={detail.state.observing}
-            refresh={{ onRefresh: detail.refresh, refreshing: detail.state.refreshing }}
+            observing={detail.state.activity === "observing"}
+            refresh={{ onRefresh: detail.refresh, refreshing: detail.state.activity === "refreshing" }}
             context={gardenContext}
           />
         )}

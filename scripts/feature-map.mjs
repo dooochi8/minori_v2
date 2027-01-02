@@ -222,6 +222,7 @@ export function parseBackLinkPaths(source) {
 }
 
 const BRAND_LINK_PATH = "/";
+const HISTORY_LINK_PATH = "/runs";
 
 export function extractUi(source, backLinkPaths = {}) {
   const ui = {};
@@ -238,7 +239,8 @@ export function extractUi(source, backLinkPaths = {}) {
     .filter((destination) => Object.hasOwn(backLinkPaths, destination))
     .map((destination) => backLinkPaths[destination]);
   const brandLinks = /<BrandLink\b/u.test(source) ? [BRAND_LINK_PATH] : [];
-  ui.links = unique([...[...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]), ...backLinks, ...brandLinks]);
+  const historyLinks = /\baiRunHistoryPath\(/u.test(source) ? [HISTORY_LINK_PATH] : [];
+  ui.links = unique([...[...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]), ...backLinks, ...historyLinks, ...brandLinks]);
   return ui;
 }
 

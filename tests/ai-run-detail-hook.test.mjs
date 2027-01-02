@@ -134,13 +134,13 @@ test("応答の本人が今の本人と違えば、結果を出さず identity_m
   }
 });
 
-test("SSE の再接続が尽きたら、確認の GET を1回してから非終端の実行を observing: false で示す", async () => {
+test("SSE の再接続が尽きたら、確認の GET を1回してから非終端の実行を見張りの止まった状態で示す", async () => {
   const server = stubFetch({ run: () => runBody("running"), events: () => sse([]) });
   const view = await mountDetail();
   try {
-    const ended = await waitUntil(view, (state) => state.kind === "ready" && !state.observing);
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && state.activity !== "observing");
     assert.equal(ended.run.status, "running");
-    assert.equal(ended.refreshing, false);
+    assert.equal(ended.activity, "idle");
     assert.equal(server.calls.events, AI_RUN_SSE_MAX_IDLE_RECONNECTS + 1);
     assert.equal(server.calls.run, 2);
   } finally {
@@ -157,7 +157,7 @@ test("再接続が尽きた時点で実行が終わっていれば、確認の G
   const view = await mountDetail();
   try {
     await waitUntil(view, (state) => state.kind === "ready");
-    const ended = await waitUntil(view, (state) => state.kind === "ready" && !state.observing);
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && state.activity !== "observing");
     assert.equal(ended.run.status, "succeeded");
     assert.equal(ended.run.result.content, "雨天時は園内で過ごします。");
   } finally {
@@ -176,7 +176,7 @@ test("SSE が本文の途中で切れても、最後の cursor で再接続し�
   const view = await mountDetail();
   try {
     const ended = await waitUntil(view, (state) => state.kind === "ready" && state.run.status === "succeeded");
-    assert.equal(ended.observing, false);
+    assert.equal(ended.activity, "idle");
     assert.equal(ended.run.result.content, "雨天時は園内で過ごします。");
     assert.deepEqual(server.calls.cursors, [0, 1]);
     assert.equal(server.calls.run, 2);
@@ -203,7 +203,7 @@ test("オフラインの間は確認を諦めず、戻ったら同じ cursor で
   const view = await mountDetail({ connectivity: { isOffline: () => offline, waitForRetry: instantRetry.waitForRetry } });
   try {
     const ended = await waitUntil(view, (state) => state.kind === "ready" && state.run.status === "succeeded");
-    assert.equal(ended.observing, false);
+    assert.equal(ended.activity, "idle");
     assert.equal(server.calls.events, 150);
     assert.ok(server.calls.cursors.slice(1).every((cursor) => cursor === 1));
   } finally {
@@ -212,7 +212,7 @@ test("オフラインの間は確認を諦めず、戻ったら同じ cursor で
   }
 });
 
-test("再接続が尽きた後の確認の GET が通信の失敗でも、表示中の実行を残して observing: false にする", async () => {
+test("再接続が尽きた後の確認の GET が通信の失敗でも、表示中の実行を残して見張りの止まった状態にする", async () => {
   const server = stubFetch({
     run: (call) => {
       if (call === 1) return runBody("running");
@@ -223,7 +223,7 @@ test("再接続が尽きた後の確認の GET が通信の失敗でも、表示
   });
   const view = await mountDetail();
   try {
-    const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.observing));
+    const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.activity === "observing"));
     assert.equal(ended.kind, "ready");
     assert.equal(ended.run.status, "running");
     assert.equal(server.calls.events, AI_RUN_SSE_MAX_IDLE_RECONNECTS + 1);
@@ -234,7 +234,28 @@ test("再接続が尽きた後の確認の GET が通信の失敗でも、表示
   }
 });
 
-test("409 の後の確認の GET が通信の失敗でも、表示中の実行を残して observing: false にする", async () => {
+test("途中経過に知らない状態か種類が来たら、実行をエラーに変えず、1回だけ取り直して示す", async () => {
+  for (const unknown of [{ status: "value-from-a-newer-release" }, { type: "value-from-a-newer-release" }]) {
+    for (const [latest, expected] of [[() => runBody("running"), { status: "running", activity: "idle" }], [succeededBody, { status: "succeeded", activity: "idle" }]]) {
+      const server = stubFetch({
+        run: (call) => call === 1 ? runBody("running") : latest(),
+        events: () => sse([{ sequence: 1, type: "progress", status: "running", ...unknown }]),
+      });
+      const view = await mountDetail();
+      try {
+        const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.activity === "observing"));
+        assert.equal(ended.kind, "ready", JSON.stringify(ended));
+        assert.deepEqual({ status: ended.run.status, activity: ended.activity }, expected);
+        assert.deepEqual([server.calls.events, server.calls.run], [1, 2]);
+      } finally {
+        await view.unmount();
+        server.restore();
+      }
+    }
+  }
+});
+
+test("409 の後の確認の GET が通信の失敗でも、表示中の実行を残して見張りの止まった状態にする", async () => {
   const server = stubFetch({
     run: (call) => {
       if (call === 1) return runBody("running");
@@ -244,7 +265,7 @@ test("409 の後の確認の GET が通信の失敗でも、表示中の実行�
   });
   const view = await mountDetail();
   try {
-    const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.observing));
+    const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.activity === "observing"));
     assert.equal(ended.kind, "ready");
     assert.equal(ended.run.status, "running");
     assert.equal(server.calls.events, 1);
@@ -344,7 +365,7 @@ test("終端の後の確認の GET が通信の失敗なら取り直し、結果
   const view = await mountDetail();
   try {
     const ended = await waitUntil(view, (state) => state.kind === "ready" && state.run.status === "succeeded");
-    assert.equal(ended.observing, false);
+    assert.equal(ended.activity, "idle");
     assert.equal(server.calls.run, 3);
   } finally {
     await view.unmount();
@@ -360,7 +381,7 @@ test("終端イベントの後の再取得がまだ非終端を返しても、�
   const view = await mountDetail();
   try {
     await waitUntil(view, (state) => state.kind === "ready");
-    const ended = await waitUntil(view, (state) => state.kind === "ready" && !state.observing);
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && state.activity !== "observing");
     assert.equal(ended.run.status, "running");
     assert.equal(server.calls.run, 2);
   } finally {
@@ -381,14 +402,14 @@ test("表示中の再取得は前の実行を残して取得中を示し、取�
   const view = await mountDetail();
   try {
     const first = await waitUntil(view, (state) => state.kind === "ready");
-    assert.equal(first.observing, false);
+    assert.equal(first.activity, "idle");
     await act(async () => { view.current().refresh(); });
     const refreshing = view.current().state;
     assert.equal(refreshing.kind, "ready");
-    assert.equal(refreshing.refreshing, true);
+    assert.equal(refreshing.activity, "refreshing");
     assert.equal(refreshing.run.settlementStatus, "reconciliation_pending");
     await act(async () => { releaseRefresh(); });
-    const refreshed = await waitUntil(view, (state) => state.kind === "ready" && !state.refreshing);
+    const refreshed = await waitUntil(view, (state) => state.kind === "ready" && state.activity !== "refreshing");
     assert.equal(refreshed.run.settlementStatus, "settled");
     assert.equal(server.calls.events, 0);
   } finally {

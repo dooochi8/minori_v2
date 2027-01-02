@@ -9,6 +9,7 @@ import worker, { createApp, createResendVerificationEmailSender } from "../dist/
 import {
   RESEND_EMAILS_ENDPOINT,
   VERIFICATION_EMAIL_SUBJECT,
+  parseResendConfig,
 } from "../dist/resend-email.js";
 
 const origin = "http://minori.test";
@@ -311,15 +312,16 @@ test("the worker treats missing settings and unknown modes as unavailable", asyn
   t.after(() => miniflare.dispose());
   const { calls } = stubGlobalFetch(t);
   const cases = [
-    ["unavailable", { AUTH_EMAIL_DELIVERY: "unavailable" }],
-    ["no-mode", { AUTH_EMAIL_DELIVERY: undefined }],
-    ["capitalized", { AUTH_EMAIL_DELIVERY: "Resend" }],
-    ["no-key", { RESEND_API_KEY: undefined }],
-    ["empty-key", { RESEND_API_KEY: "" }],
-    ["no-from", { AUTH_EMAIL_FROM: undefined }],
+    ["unavailable", { AUTH_EMAIL_DELIVERY: "unavailable" }, "unconfigured"],
+    ["no-mode", { AUTH_EMAIL_DELIVERY: undefined }, "unconfigured"],
+    ["capitalized", { AUTH_EMAIL_DELIVERY: "Resend" }, "invalid"],
+    ["no-key", { RESEND_API_KEY: undefined }, "invalid"],
+    ["empty-key", { RESEND_API_KEY: "" }, "invalid"],
+    ["no-from", { AUTH_EMAIL_FROM: undefined }, "invalid"],
   ];
 
-  for (const [label, overrides] of cases) {
+  for (const [label, overrides, kind] of cases) {
+    assert.deepEqual(parseResendConfig(bindingsWith(database, overrides)), { kind }, label);
     const email = `${label}624@example.test`;
     const bindings = bindingsWith(database, overrides);
     const response = await worker.fetch(signUpRequest(email), bindings, workerContext);
@@ -332,6 +334,26 @@ test("the worker treats missing settings and unknown modes as unavailable", asyn
   }
   assert.equal(calls.length, 0);
   assert.equal(await activeLinkCount(database), 0);
+});
+
+test("the worker warns once per mail setting that is present but invalid, and never names a value", async (t) => {
+  const { miniflare, database } = await createDatabase();
+  t.after(() => miniflare.dispose());
+  stubGlobalFetch(t);
+  const warnings = [];
+  t.mock.method(console, "warn", (...values) => warnings.push(values));
+  const warned = (problem) => [[JSON.stringify({ event: "email_config_invalid", problem })]];
+  for (const [label, overrides, expected] of [
+    ["configured", {}, []],
+    ["unavailable", { AUTH_EMAIL_DELIVERY: "unavailable", RESEND_API_KEY: undefined }, []],
+    ["no-key", { RESEND_API_KEY: undefined }, warned("delivery")],
+    ["unknown-mode", { AUTH_EMAIL_DELIVERY: "Resend" }, warned("delivery")],
+    ["no-origin", { AUTH_TRUSTED_ORIGIN: undefined }, warned("invitation_origin")],
+  ]) {
+    const { default: handler } = await import(`../dist/index.js?email-config=${label}`);
+    for (let index = 0; index < 3; index += 1) await handler.fetch(new Request(`${origin}/api/health`), bindingsWith(database, overrides), workerContext);
+    assert.deepEqual(warnings.splice(0), expected, label);
+  }
 });
 
 test("a successful resend activates only the newest link", async (t) => {

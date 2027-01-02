@@ -3,12 +3,12 @@ import "./styles.css";
 import { Link } from "react-router";
 import { ScreenLink } from "../screen-transition";
 
-import type { AiRunHistoryState, AiRunPageError } from "../ai-results/hooks";
-import { useAiRunHistory } from "../ai-results/hooks";
-import { canRetryHistory, featureLabel, historyErrorTitle, runStateChip } from "../ai-results/labels";
-import { formatAiRunUpdatedAt, NO_AI_RUN_HISTORY_FILTER, type AiRunHistoryItem } from "../ai-results/model";
-import { aiRunDetailPath } from "../ai-results/paths";
+import { featureLabel, runStateChip } from "../ai-results/labels";
+import { formatAiRunUpdatedAt, type AiRunHistoryItem } from "../ai-results/model";
+import { aiRunDetailPath, aiRunHistoryPath } from "../ai-results/paths";
+import type { HomeHistoryView } from "../home-history";
 import { LineIcon, featureIconName } from "../line-icon";
+import { SkippedRowsNote } from "../skipped-rows-note";
 
 export const HOME_RECENT_RUNS_LIMIT = 3;
 
@@ -16,55 +16,30 @@ export type HomeRecentRunsView =
   | Readonly<{ kind: "loading" }>
   | Readonly<{ kind: "error"; title: string; retry: boolean }>
   | Readonly<{ kind: "empty" }>
-  | Readonly<{ kind: "ready"; items: readonly AiRunHistoryItem[] }>;
+  | Readonly<{ kind: "ready"; items: readonly AiRunHistoryItem[]; skipped: number }>;
 
 function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
   if (left.updatedAt !== right.updatedAt) return left.updatedAt > right.updatedAt ? -1 : 1;
   return left.runId > right.runId ? -1 : 1;
 }
 
-function errorView(reason: AiRunPageError): HomeRecentRunsView {
-  switch (reason) {
-    case "unauthorized":
-    case "identity_mismatch":
-      return { kind: "loading" };
-    case "consent_required":
-      return { kind: "error", title: historyErrorTitle(reason), retry: true };
-    case "unavailable":
-    case "invalid":
-    case "not_found":
-    case "forbidden":
-    case "identity_unavailable":
-      return { kind: "error", title: historyErrorTitle(reason), retry: canRetryHistory(reason) };
-  }
+export function homeRecentRunsView(history: HomeHistoryView): HomeRecentRunsView {
+  if (history.kind !== "ready") return history;
+  const items = [...history.page.items].sort(newestFirst).slice(0, HOME_RECENT_RUNS_LIMIT);
+  const skipped = history.page.skippedIds.length;
+  return items.length === 0 && skipped === 0 ? { kind: "empty" } : { kind: "ready", items, skipped };
 }
 
-export function homeRecentRunsView(state: AiRunHistoryState): HomeRecentRunsView {
-  if (state.kind === "loading") return { kind: "loading" };
-  if (state.kind === "error") return errorView(state.reason);
-  const items = [...state.page.items].sort(newestFirst).slice(0, HOME_RECENT_RUNS_LIMIT);
-  return items.length === 0 ? { kind: "empty" } : { kind: "ready", items };
+export function HomeRecentRuns({ organizationId, history, onRetry }: { readonly organizationId: string; readonly history: HomeHistoryView; readonly onRetry: () => void }) {
+  return <HomeRecentRunsPanel organizationId={organizationId} view={homeRecentRunsView(history)} onRetry={onRetry} />;
 }
 
-export function HomeRecentRuns({
-  organizationId,
-  userId,
-  onUnauthorized,
-}: {
-  readonly organizationId: string;
-  readonly userId: string;
-  readonly onUnauthorized: () => void;
-}) {
-  const history = useAiRunHistory({ enabled: true, organizationId, userId, filter: NO_AI_RUN_HISTORY_FILTER, onUnauthorized, onConsentRequired: onUnauthorized });
-  return <HomeRecentRunsPanel view={homeRecentRunsView(history.state)} onRetry={history.refresh} />;
-}
-
-export function HomeRecentRunsPanel({ view, onRetry }: { readonly view: HomeRecentRunsView; readonly onRetry: () => void }) {
+export function HomeRecentRunsPanel({ organizationId, view, onRetry }: { readonly organizationId: string; readonly view: HomeRecentRunsView; readonly onRetry: () => void }) {
   return (
     <section className="card home-recent" aria-labelledby="home-recent-title">
       <div className="home-recent__heading">
         <h2 id="home-recent-title">最近のAI結果</h2>
-        <Link className="home-recent__all" to="/runs" aria-label="AI結果をすべて見る">すべて見る</Link>
+        <Link className="home-recent__all" to={aiRunHistoryPath(organizationId)} aria-label="AI結果をすべて見る">すべて見る</Link>
       </div>
       <p className="sr-only" role="status">{view.kind === "loading" ? "履歴を読み込んでいます…" : ""}</p>
       {view.kind === "loading" ? (
@@ -81,9 +56,14 @@ export function HomeRecentRunsPanel({ view, onRetry }: { readonly view: HomeRece
       ) : view.kind === "empty" ? (
         <p className="home-recent__message">まだAI結果がありません</p>
       ) : (
-        <ul className="home-recent__list">
-          {view.items.map((item) => <RecentRun item={item} key={item.runId} />)}
-        </ul>
+        <>
+          {view.items.length === 0 ? null : (
+            <ul className="home-recent__list">
+              {view.items.map((item) => <RecentRun item={item} key={item.runId} />)}
+            </ul>
+          )}
+          <SkippedRowsNote count={view.skipped} name="結果" />
+        </>
       )}
     </section>
   );

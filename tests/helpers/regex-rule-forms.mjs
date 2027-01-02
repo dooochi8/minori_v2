@@ -229,6 +229,21 @@ Object.assign(REGEX_RULE_FORMS, {
       大文字: ".card { BOX-SHADOW: 0 1px 2px var(--app-line); }",
     },
   },
+  "raw-css-spacing": {
+    lineLimit: LINE_LIMIT,
+    family: "CSS の値",
+    bad: {
+      padding: ".card { padding: 0 1.1rem; }",
+      片側の論理: ".card { margin-block-start: 6px; }",
+      負の値: ".card { margin-top: -0.5rem; }",
+      gap: ".card { row-gap: .35em; }",
+      文字の大きさ: ".note { font-size: 13px; }",
+      font_のショートハンド: ".note { font: 700 13px/1.4 var(--font-body); }",
+      トークンと生の値: ".card { padding: var(--space-2) 10px; }",
+      calc: ".card { padding-inline-end: calc(var(--space-2) + 2px); }",
+      大文字: ".card { PADDING: 4PX; }",
+    },
+  },
   "css-token-definition": {
     family: "CSS の値",
     bad: {
@@ -236,6 +251,24 @@ Object.assign(REGEX_RULE_FORMS, {
       ブロックの中: ".home { --radius-card: 2rem; }",
       宣言の後: ".home { color: var(--app-ink); --shadow-card: none; }",
       "@property": "@property --color-card {",
+    },
+  },
+  "history-link-without-garden": {
+    family: "文字列",
+    bad: {
+      属性: `<Link to="/runs">`,
+      波括弧: `<Link to={"/runs"}>`,
+      単引用符: `<Link to={'/runs'}>`,
+      括弧: `<Link to={("/runs")}>`,
+      テンプレート: "<Link to={`/runs`}>",
+      直書きの園: "<Link to={`/runs?organizationId=${id}`}>",
+      a_要素: `<a href="/runs">`,
+      createElement: `createElement(Link, { to: "/runs" })`,
+      引用符つきのキー: `createElement("a", { "href": "/runs" })`,
+      条件つき: `<Link to={known ? "/runs" : path}>`,
+      行き先のオブジェクト: `<Link to={{ pathname: "/runs" }}>`,
+      定数: `const HISTORY = "/runs";`,
+      別の名前の属性: `<RunDetailHeading historyPath="/runs" />`,
     },
   },
   "secret-literal": {

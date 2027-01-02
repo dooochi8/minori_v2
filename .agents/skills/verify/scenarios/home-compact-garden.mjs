@@ -30,7 +30,7 @@ async function expectCompactGarden(page, expect, label) {
 }
 
 async function expectNoticeNamesPendingApps(page, expect, label) {
-  const notice = page.locator(".home-hero__note");
+  const notice = page.locator(".home-notice__body");
   expect(await notice.isVisible(), `${label}: 告知が見えない`);
   const noticeText = await notice.innerText();
   const cards = await page.locator(".ai-app-card").evaluateAll((elements) => elements.map((card) => ({
@@ -80,15 +80,15 @@ export default async function homeCompactGarden({ page, step, login, signedInHom
       if (featureCase.allUnavailable) expect(noticeText === ALL_PENDING_NOTICE_TITLE, `${label}: 最も長い告知「${ALL_PENDING_NOTICE_TITLE}」が出ていない（${noticeText}）`);
       await expectNoticeNamesPendingApps(page, expect, label);
       expect(await page.evaluate(() => window.scrollY) === 0, `${label}: 読み込み直後に画面がスクロールしている`);
-      const measured = await page.locator(".ai-app-card h3").first().evaluate((title) => {
+      const measured = await page.locator(".home-quick__name").first().evaluate((title) => {
         const bottomNavigation = document.querySelector(".bottom-navigation");
         const navigationTop = bottomNavigation && getComputedStyle(bottomNavigation).display !== "none"
           ? bottomNavigation.getBoundingClientRect().top
           : window.innerHeight;
         return { bottom: title.getBoundingClientRect().bottom, visibleBottom: Math.min(window.innerHeight, navigationTop) };
       });
-      expect(measured.bottom + FONT_MARGIN_PX <= measured.visibleBottom, `${label}: AI App のカード名と見える範囲の下端の間に、フォント差を見込んだ余白 ${FONT_MARGIN_PX}px がない（カード名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
-      await step(`home › 園が1つの利用者を ${viewport.name}（${featureCase.name}）で開く → 園は1行、告知「${noticeText}」と入力のみのApp名が出たまま、AI Appのカード名が最初の画面に入る`, { screen: "home", fullPage: false });
+      expect(measured.bottom + FONT_MARGIN_PX <= measured.visibleBottom, `${label}: 「すぐ使う」の App 名と見える範囲の下端の間に、フォント差を見込んだ余白 ${FONT_MARGIN_PX}px がない（App 名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
+      await step(`home › 園が1つの利用者を ${viewport.name}（${featureCase.name}）で開く → 園は1行、告知「${noticeText}」と入力のみのApp名が出たまま、「すぐ使う」のApp名が最初の画面に入る`, { screen: "home", fullPage: false });
     }
     if (featureCase.allUnavailable) await page.unroute(FEATURES_ROUTE, answerAllUnavailable);
   }

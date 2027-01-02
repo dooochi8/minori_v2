@@ -1,3 +1,5 @@
+import { pressDisabled } from "./support/press.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "not-found"];
 
@@ -38,9 +40,8 @@ export default async function homeComingSoon({ page, step, login, signedInHome, 
 
   for (const { id, name, links } of apps) {
     const button = page.locator(`.ai-app-card--${id}`).getByRole("button", { name: "準備中", exact: true });
-    expect(await button.isDisabled(), `${name} の「準備中」を押せる`);
     expect(links === 0, `${name} のカードにリンクがある`);
-    await button.click({ force: true });
+    await pressDisabled({ page, expect }, button, `${name} の「準備中」`);
     expect(new URL(page.url()).pathname === "/", `${name} を押すと ${page.url()} へ移った`);
   }
   expect(runRequests.length === 0, `準備中の App から実行を送った: ${runRequests.join("、")}`);

@@ -92,7 +92,7 @@ import { createChatRunTrialRouter } from "./transport/chat-run/trial-router.js";
 import { createOrganizationApplicationsRouter } from "./transport/organization-applications/router.js";
 import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
-import { createR2FileUploadDependencies } from "./transport/files/upload-dependencies.js";
+import { connectR2FileUploads } from "./transport/files/upload-dependencies.js";
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
 import { createAiRunCancelRouter, createAiRunHistoryRouter, createAiRunRouter, type AiRunHistoryAuthorizationInput } from "./transport/ai-runs/router.js";
@@ -110,8 +110,8 @@ import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./doma
 import {
   createResendInvitationEmailSender,
   createResendVerificationEmailSender,
-  isResendConfigured,
-  isResendInvitationConfigured,
+  parseResendConfig,
+  type ResendConfig,
 } from "./resend-email.js";
 import { clientChannel, isNativeClientRequest, isTrustedRequestSource, issuedBearerSession } from "./native-client.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
@@ -130,7 +130,7 @@ export interface AppServiceOptions {
   readonly aiKeys?: Pick<AiKeysRouterOptions, "fetchProvider" | "now">;
   readonly files?: Pick<
     FilesRouterOptions,
-    "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "createUploadDependencies"
+    "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "connectUploads"
   >;
 }
 
@@ -769,7 +769,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...serviceBoundary,
   }));
   app.route("/api/v1", createFilesRouter({
-    createUploadDependencies: createR2FileUploadDependencies,
+    connectUploads: connectR2FileUploads,
     ...services.files,
     ...serviceBoundary,
     createInitializeIdempotency: services.files?.createInitializeIdempotency ??
@@ -890,6 +890,7 @@ const sendToResend: typeof fetch = (input, init) => fetch(input, init);
 export interface WorkerMailDelivery {
   readonly auth: AuthRuntimeOptions;
   readonly invitations?: AppServiceOptions["invitations"];
+  readonly configProblem?: "delivery" | "invitation_origin";
 }
 
 const resendVerification: AuthRuntimeOptions = {
@@ -902,18 +903,11 @@ const resendInvitations: AppServiceOptions["invitations"] = {
 };
 
 const RESEND_MAIL = {
-  none: { auth: {} },
-  verification: { auth: resendVerification },
-  invitations: { auth: {}, invitations: resendInvitations },
-  both: { auth: resendVerification, invitations: resendInvitations },
-} as const satisfies Record<string, WorkerMailDelivery>;
-
-function resendMailKind(env: CloudflareBindings): keyof typeof RESEND_MAIL {
-  const verification = isResendConfigured(env);
-  const invitations = isResendInvitationConfigured(env);
-  if (verification) return invitations ? "both" : "verification";
-  return invitations ? "invitations" : "none";
-}
+  unconfigured: { auth: {} },
+  invalid: { auth: {}, configProblem: "delivery" },
+  invitation_origin_invalid: { auth: resendVerification, configProblem: "invitation_origin" },
+  configured: { auth: resendVerification, invitations: resendInvitations },
+} as const satisfies Record<ResendConfig["kind"], WorkerMailDelivery>;
 
 function workerAiServices(config: AiWorkerConfig): AppServiceOptions {
   if (config.kind !== "configured") return {};
@@ -939,6 +933,7 @@ export function createWorker<MailKind extends string>(
     if (cached !== undefined) return cached;
     warnInvalidAiWorkerConfig(ai);
     const mail = mailDeliveries[kind];
+    if (mail.configProblem !== undefined) console.warn(JSON.stringify({ event: "email_config_invalid", problem: mail.configProblem }));
     const created = createApp(mail.auth, {
       ...services,
       ...(mail.invitations === undefined ? {} : { invitations: mail.invitations }),
@@ -953,7 +948,7 @@ export function createWorker<MailKind extends string>(
   };
 }
 
-export default createWorker(RESEND_MAIL, resendMailKind);
+export default createWorker(RESEND_MAIL, (env) => parseResendConfig(env).kind);
 
 export { ChatRunTrial } from "./transport/chat-run/trial.js";
 export { createAuthRuntime } from "./auth.js";

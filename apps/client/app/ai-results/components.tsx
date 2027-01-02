@@ -12,7 +12,7 @@ import type {
   AiRunRecord,
 } from "./model";
 import { aiRunPhase, formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
-import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
+import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath, aiRunHistoryPath } from "./paths";
 import { BackLink } from "../back-link";
 import { JellyArrival } from "../jelly-arrival";
 import { LineIcon, featureIconName } from "../line-icon";
@@ -262,14 +262,16 @@ export function RunStateSummary({
 
 export function RunDetailHeading({
   title,
+  historyPath,
   children,
 }: {
   readonly title: string;
+  readonly historyPath: string;
   readonly children?: ReactNode;
 }) {
   return (
     <header className="ai-results-detail__heading">
-      <BackLink destination="AI結果の一覧" />
+      <BackLink destination="AI結果の一覧" to={historyPath} />
       <h1>{title}</h1>
       {children}
     </header>
@@ -340,7 +342,7 @@ export function RunDetailView({
   const feedback = feedbackTarget(run);
   return (
     <>
-      <RunDetailHeading title={featureLabel(run.featureId)}>
+      <RunDetailHeading title={featureLabel(run.featureId)} historyPath={aiRunHistoryPath(run.organizationId)}>
         <p className="ai-results-detail__status">
           <RunStatusChip run={run} />
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}

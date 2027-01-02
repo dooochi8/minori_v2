@@ -14,7 +14,7 @@ const REVIEWED_STATUS_ONLY = {
   "apps/client/app/invitations/accept.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },
   "apps/client/app/invitations/model.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },
   "apps/client/app/organization-http.ts": {
-    "status-only-lookup:null": { count: 1, reason: "受付の拒否の表に status があるかだけを見て本文を読む入口。扱いは次の find で status・code・message の組で決める" },
+    "status-only-lookup:null": { count: 1, reason: "受付の拒否の表に status があるかだけを見て本文を読む入口。扱いは matchedAcceptanceRejection が status・code・message の組で決める" },
     "status-branch:403": { count: 1, reason: "受付の拒否の本文を読めないときは code が分からないので、権限の拒否として受ける" },
     "status-branch:409": { count: 1, reason: "文章 API の 409（REVISION_CONFLICT・AUTHORIZATION_CHANGED・IDEMPOTENCY_PAYLOAD_CONFLICT・IDEMPOTENCY_RESULT_EXPIRED・RESTORE_RECEIPT_EXPIRED）と、文章の受付の 409 IDEMPOTENCY_CONFLICT の受け皿。どれも保存先の状態が送った時と変わった扱いで、画面は読み直しを案内する" },
   },
@@ -159,6 +159,27 @@ function parameter({ status: httpStatus }) {
     "21:status-branch:403",
     "24:status-branch:409",
   ]);
+});
+
+test("break・continue で抜ける if と、両側が抜ける if/else の後ろの文も、判断として見る", () => {
+  const source = `async function retried(send) {
+  for (;;) {
+    const response = await send();
+    if (response.status !== 429) break;
+    await wait();
+  }
+}
+function skipped(responses) {
+  for (const response of responses) {
+    if (response.status !== 409) continue;
+    mark("conflict");
+  }
+}
+function bothLeave(response, closed) {
+  if (response.status !== 403) { if (closed) return 1; else return 2; }
+  return "denied";
+}`;
+  assert.deepEqual(statusOnlyErrorMappings("apps/client/app/sample.ts", source).map(({ line, status }) => `${line}:${status}`), ["4:429", "10:409", "15:403"]);
 });
 
 test("否定の比較は、その status の側（?: の偽の側、if の else、抜ける if の後ろの文）を判断として見る", () => {

@@ -162,8 +162,8 @@ test("実行の記録は、確定した結果があるときだけ成功、精�
 
 test("文章の作成画面の状態を合図に読み替える。再生成を断られたら前の成功は成功として扱わない", () => {
   const target = { runId: "run-a" };
-  assert.equal(textGenerationSignal({ kind: "submitting" }), "generating");
-  assert.equal(textGenerationSignal({ kind: "ready", target, run: run("run-a", "succeeded"), submission: { kind: "submitting" } }), "generating");
+  assert.equal(textGenerationSignal({ kind: "submitting", delivery: "first" }), "generating");
+  assert.equal(textGenerationSignal({ kind: "ready", target, run: run("run-a", "succeeded"), submission: { kind: "submitting", delivery: "first" } }), "generating");
   assert.equal(textGenerationSignal({ kind: "ready", target, run: run("run-a", "running") }), "generating");
   assert.equal(textGenerationSignal({ kind: "ready", target, run: run("run-a", "succeeded") }), "succeeded");
   assert.equal(textGenerationSignal({ kind: "ready", target, run: run("run-a", "succeeded"), submission: { kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" } }), "ended");

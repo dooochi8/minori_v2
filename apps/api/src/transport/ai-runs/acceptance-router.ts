@@ -9,6 +9,7 @@ import {
   ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE,
   ORGANIZATION_COST_STOPPED_CODE,
   organizationCostStoppedMessage,
+  QUOTA_EXCEEDED_CODE,
   type AiRunFeatureId,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
@@ -605,7 +606,7 @@ export function createAiAcceptanceRouter(
       if (error instanceof UsageRepositoryError && error.code === "QUOTA_EXCEEDED") {
         return response(
           context,
-          errorBody("QUOTA_EXCEEDED", "利用枠を超えています。"),
+          errorBody(QUOTA_EXCEEDED_CODE, "利用枠を超えています。"),
           429,
         );
       }
