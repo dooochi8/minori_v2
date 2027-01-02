@@ -55,7 +55,8 @@ test("Job と依頼一覧の応答は形が違えば読まない", () => {
   assert.equal(decodeDeletionJob({ ...PENDING_JOB, status: "completed" }), null);
   assert.deepEqual(decodeDeletionRequestList({ items: [PENDING_REQUEST] }), { items: [PENDING_REQUEST] });
   assert.equal(decodeDeletionRequestList({ items: [{ ...PENDING_REQUEST, cancel_deadline: PENDING_REQUEST.requested_at }] }), null);
-  assert.equal(decodeDeletionRequestList({ items: [{ ...PENDING_REQUEST, scope: "organization" }] }), null);
+  assert.deepEqual(decodeDeletionRequestList({ items: [{ ...PENDING_REQUEST, id: "request-2", scope: "organization" }, PENDING_REQUEST] }), { items: [PENDING_REQUEST] }, "園の削除は別の依頼なので、アカウントの削除の一覧に入れない");
+  assert.equal(decodeDeletionRequestList({ items: [{ ...PENDING_REQUEST, scope: "園" }] }), null);
 });
 
 test("ログイン状態の確認が削除依頼中を返したら、取消の画面へ分ける", async () => {

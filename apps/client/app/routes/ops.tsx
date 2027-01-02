@@ -1,6 +1,6 @@
 import "../ops/styles.css";
 
-import type { OpsOrganizationChange } from "@minori/contracts";
+import type { ShownOpsOrganizationChange } from "@minori/contracts";
 import { useState } from "react";
 
 import { useSession } from "../app-shell-hooks";
@@ -28,7 +28,7 @@ function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
       if (!signal.aborted) setState({ kind: "unavailable" });
     });
   });
-  const organizationChanged = ({ organization_id: organizationId, ...patch }: OpsOrganizationChange) => {
+  const organizationChanged = ({ organization_id: organizationId, ...patch }: ShownOpsOrganizationChange) => {
     setState((current) => current.kind !== "ready" ? current : {
       kind: "ready",
       overview: {

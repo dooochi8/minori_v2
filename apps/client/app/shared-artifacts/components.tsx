@@ -8,6 +8,7 @@ import { ArrivingItem, ArrivingList } from "../arriving-rows";
 import { TERMS_CONSENT_REQUIRED_COPY, TERMS_CONSENT_REQUIRED_MESSAGE } from "../consent/required-copy.js";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import { LineIcon, featureIconName } from "../line-icon";
+import { SkippedRowsNote } from "../skipped-rows-note";
 
 import {
   formatSharedAt,
@@ -83,25 +84,30 @@ function SharedArtifactRow({ share }: { readonly share: ActiveTextShare }) {
 
 export function SharedArtifactList({
   items,
+  skipped,
   nextCursor,
   loadingMore,
   loadMoreError,
   onLoadMore,
 }: {
   readonly items: readonly ActiveTextShare[];
+  readonly skipped: number;
   readonly nextCursor: string | null;
   readonly loadingMore: boolean;
   readonly loadMoreError: SharedArtifactError | null;
   readonly onLoadMore: () => void;
 }) {
-  if (items.length === 0) {
+  if (items.length === 0 && skipped === 0) {
     return <AiResultMessage title="まだ共有はありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>メール返信・製作レシピ・指導要録の下書きエディタで「園内に共有」「管理者に共有」を押すと、ここに表示されます。</AiResultMessage>;
   }
   return (
     <>
-      <ArrivingList loadedKeys={items.map((share) => share.id)} className="ai-results-history" label="園の共有一覧">
-        {items.map((share) => <SharedArtifactRow share={share} key={share.id} />)}
-      </ArrivingList>
+      {items.length === 0 ? null : (
+        <ArrivingList loadedKeys={items.map((share) => share.id)} className="ai-results-history" label="園の共有一覧">
+          {items.map((share) => <SharedArtifactRow share={share} key={share.id} />)}
+        </ArrivingList>
+      )}
+      <SkippedRowsNote count={skipped} name="共有" />
       {loadMoreError !== null ? (
         <p className="shared-artifacts-inline-error" role="alert">続きを読み込めませんでした。{sharedArtifactErrorCopy(loadMoreError, "list").hint}</p>
       ) : null}

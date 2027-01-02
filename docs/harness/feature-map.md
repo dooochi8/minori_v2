@@ -79,7 +79,7 @@
 - 説明: minoriのAI Appホーム
 - モジュール: `apps/client/app/routes/home.tsx`
 - 専用部品: `apps/client/app/home-favorites/components.tsx`、`apps/client/app/home-notice/components.tsx`、`apps/client/app/home-quick/components.tsx`、`apps/client/app/home-recent-runs/components.tsx`、`apps/client/app/home-week/components.tsx`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-applications/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-applications/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/skipped-rows-note.tsx`
 - 見出し: `おかえりなさい。`、`すぐ使う`、`画像の準備`、`今週できたAI結果`、`最近のAI結果`、`使いたいサポートを選ぶ`
 - ボタン: `お気に入り`、`もう一度取得する`
 - ラベル: —
@@ -132,7 +132,7 @@
 - モジュール: `apps/client/app/routes/usage.tsx`
 - 専用部品: `apps/client/app/usage/cost-lines-card.tsx`、`apps/client/app/usage/record.tsx`、`apps/client/app/usage/remaining-ring.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`
-- 見出し: `この園では今月まだ AI App が使われていません`、`原価`、`今月の利用額と、止める額`、`年 月の記録`、`利用者クレジット`、`利用状況`
+- 見出し: `この園では今月まだ AI App が使われていません`、`この画面では、今月の記録を表示できません`、`原価`、`今月の利用額と、止める額`、`年 月の記録`、`利用者クレジット`、`利用状況`
 - ボタン: `もう一度取得する`、`やめる`、`額を変える`
 - ラベル: `止める額（円）`、`知らせる額（円）`
 - aria-label: —
@@ -157,7 +157,7 @@
 - 説明: —
 - モジュール: `apps/client/app/routes/ops.tsx`
 - 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/feature-suspensions.tsx`、`apps/client/app/ops/overview.tsx`、`apps/client/app/ops/quota-grants.tsx`、`apps/client/app/ops/support-access.tsx`
-- 共通部品: `apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-keys/status-label.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/ai-keys/copy.ts`、`apps/client/app/ai-keys/status-label.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/skipped-rows-note.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `エラー分類（ ）`、`サポート閲覧`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`園の新設申請`、`画面の予期しないエラー（ ）`、`監査ログ`
 - ボタン: `もう一度取得する`、`やめる`、`一時追加枠を付ける`、`開く`、`却下する`、`許可の一覧を取り直す`、`最新の情報を取得`、`取り消しを確定する`、`取り消す`、`承認して園を作る`、`承認を確定する`、`担当者コードをコピー`、`閉じる`
 - ラベル: `AI App`、`一時追加枠の AI App`、`却下するときの理由（申請者に表示します）`、`最後の日（この日の終わりまで）`、`取り消す理由（監査ログに残ります）`、`職員1人あたり月に足す回数（1〜 ）`、`付ける理由（監査ログに残ります）`、`理由（監査ログに残ります）`
@@ -378,7 +378,7 @@
 - 説明: 本人が実行したAI Appの結果履歴
 - モジュール: `apps/client/app/routes/runs.tsx`
 - 専用部品: `apps/client/app/ai-results/feature-carousel.tsx`、`apps/client/app/ai-results/history-entry-actions.tsx`、`apps/client/app/ai-results/history-filters.tsx`
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/arriving-rows.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/exports/export-panel.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/support-access/grant-form.tsx`、`apps/client/app/support-access/panel.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/arriving-rows.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/exports/export-panel.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/skipped-rows-note.tsx`、`apps/client/app/support-access/grant-form.tsx`、`apps/client/app/support-access/panel.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `AI結果`、`最近の実行`
 - ボタン: `アーカイブした結果を表示`、`タイトルを変更`、`もう一度取得する`、`やめる`、`機能名に戻す`、`絞り込みを解除`、`最新の履歴を取得`、`通常の履歴を表示`
 - ラベル: `AI App で絞り込む`、`開始日`、`終了日`、`処理状態`、`表示する履歴`、`履歴を絞り込む`
@@ -404,7 +404,7 @@
 - 説明: 園内で共有された成果物の一覧
 - モジュール: `apps/client/app/routes/shared.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/arriving-rows.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-artifacts/components.tsx`、`apps/client/app/support-access/grant-form.tsx`、`apps/client/app/support-access/panel.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/arriving-rows.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-artifacts/components.tsx`、`apps/client/app/skipped-rows-note.tsx`、`apps/client/app/support-access/grant-form.tsx`、`apps/client/app/support-access/panel.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `園の共有`、`共有された成果物`
 - ボタン: `もう一度取得する`
 - ラベル: —
@@ -417,7 +417,7 @@
 - 説明: 園内で共有された成果物の内容
 - モジュール: `apps/client/app/routes/shared-artifact.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/arriving-rows.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-artifacts/components.tsx`、`apps/client/app/support-access/grant-form.tsx`、`apps/client/app/support-access/panel.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/ai-results/components.tsx`、`apps/client/app/ai-results/feedback-panel.tsx`、`apps/client/app/ai-results/run-input.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/arriving-rows.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/check-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/copy-label.tsx`、`apps/client/app/download-mark.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/jelly-arrival.tsx`、`apps/client/app/jelly-done-mark.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/passing-status.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`、`apps/client/app/shared-artifacts/components.tsx`、`apps/client/app/skipped-rows-note.tsx`、`apps/client/app/support-access/grant-form.tsx`、`apps/client/app/support-access/panel.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: —
 - ボタン: `もう一度取得する`、`園情報を再取得する`
 - ラベル: —
@@ -949,6 +949,15 @@
 - ボタン: `この版に戻す`、`この編集で上書き`、`コピー`、`をコピー`、`共有を解除`、`破棄`、`版を保存`、`保存内容を再読込`
 - ラベル: —
 - aria-label: `下書きの編集と保存`、`共有snapshot`、`再読込前の未保存の編集`
+- リンク先: —
+
+### `apps/client/app/skipped-rows-note.tsx`
+
+- 使う画面: `home`、`ops`、`runs`、`shared`、`shared-artifact`
+- 見出し: —
+- ボタン: —
+- ラベル: —
+- aria-label: —
 - リンク先: —
 
 ### `apps/client/app/support-access/grant-form.tsx`

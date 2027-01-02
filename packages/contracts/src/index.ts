@@ -28,6 +28,7 @@ export * from "./form-run-replay.js";
 export * from "./export.js";
 export * from "./jst-date.js";
 export * from "./ops.js";
+export * from "./ops-reading.js";
 export * from "./support-resource.js";
 export * from "./support-access.js";
 export * from "./client-errors.js";

@@ -8,8 +8,9 @@ import { KOTOBA_OUTPUT_FIELDS, type KotobaDraft } from "./kotoba.js";
 import type { MailReplyDraft } from "./mail-reply.js";
 import { OTAYORI_BLANK_FIELDS, OTAYORI_OUTPUT_FIELDS, type OtayoriDraft } from "./otayori.js";
 import type { SeisakuDraft } from "./seisaku.js";
-import { isOneOf } from "./record.js";
+import { isOneOf, isRecord } from "./record.js";
 import { parseTextDraftJson } from "./text-json.js";
+import { holdsUnknownId } from "./wire.js";
 import { decodeSearchedOutput } from "./web-search.js";
 import type { YourokuDraft } from "./youroku.js";
 
@@ -232,7 +233,7 @@ export interface TextShare {
 export type ActiveTextShare = TextShare & { readonly status: "active"; readonly content: string };
 
 const TEXT_SHARE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u;
-function isShareIdentifier(value: unknown): value is string {
+export function isShareIdentifier(value: unknown): value is string {
   return typeof value === "string" && TEXT_SHARE_IDENTIFIER.test(value);
 }
 function isTextShareVisibility(value: unknown): value is TextShareVisibility {
@@ -241,15 +242,23 @@ function isTextShareVisibility(value: unknown): value is TextShareVisibility {
 function isTextShareStatus(value: unknown): value is TextShareStatus {
   return value === "active" || value === "revoked" || value === "deleted";
 }
+function isTextShareAuthorKind(value: unknown): value is TextShareAuthor["kind"] {
+  return value === "active" || value === "left" || value === "deleted";
+}
 function decodeTextShareAuthor(value: unknown): TextShareAuthor | null {
   if (typeof value !== "object" || value === null || !("kind" in value) || !("name" in value)) return null;
   const { kind, name } = value;
-  if ((kind !== "active" && kind !== "left" && kind !== "deleted") || (name !== null && typeof name !== "string")) return null;
+  if (!isTextShareAuthorKind(kind) || (name !== null && typeof name !== "string")) return null;
   return { kind, name };
 }
 function decodeTextShareContent(featureId: TextFeatureId, status: TextShareStatus, value: unknown): string | null | undefined {
   if (status !== "active") return value === null ? null : undefined;
   return typeof value === "string" && decodeTextDraft(featureId, value) !== null ? value : undefined;
+}
+
+export function hasUnknownTextShareId(row: unknown): boolean {
+  if (holdsUnknownId(row, { feature_id: isTextFeatureId, visibility: isTextShareVisibility, status: isTextShareStatus })) return true;
+  return isRecord(row) && holdsUnknownId(row.author_display, { kind: isTextShareAuthorKind });
 }
 
 export function decodeTextShare(value: unknown): TextShare | null {

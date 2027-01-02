@@ -4,8 +4,8 @@ import {
   FEATURE_AI_KEY_PROVIDERS,
   decodeAiKeyRegistration,
   type AiKeyProvider,
-  type ManagedAiKey,
-  type RegisteredAiKey,
+  type ShownAiKey,
+  type ShownRegisteredAiKey,
 } from "@minori/contracts";
 import { useReducer, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useLocation } from "react-router";
@@ -25,6 +25,7 @@ import {
   AI_KEY_PLACE_COPY,
   AI_KEY_SETTINGS_ID,
   aiKeyFailureNote,
+  aiKeyUnknownStatusNote,
   type AiKeyFailureReason,
   type AiKeySettingsPlace,
 } from "./copy";
@@ -67,7 +68,7 @@ function refused(message: string, field: AiKeyField): FormProgress {
   return { sending: false, failure: { message, field } };
 }
 
-function shownStep(step: Step, registered: RegisteredAiKey | null): Step {
+function shownStep(step: Step, registered: ShownRegisteredAiKey | null): Step {
   return step.kind === "deleting" && !step.sending && step.credentialId !== registered?.credential_id
     ? { kind: "idle", notice: null, error: AI_KEY_FAILURE_MESSAGES.AI_KEY_CHANGED }
     : step;
@@ -144,7 +145,7 @@ function GuideLinks({ provider }: { readonly provider: AiKeyProvider }) {
   );
 }
 
-function RegisteredDetails({ registered, place }: { readonly registered: RegisteredAiKey; readonly place: AiKeySettingsPlace }) {
+function RegisteredDetails({ registered, place }: { readonly registered: ShownRegisteredAiKey; readonly place: AiKeySettingsPlace }) {
   const { last_failure: failure } = registered;
   return (
     <>
@@ -165,18 +166,19 @@ function RegisteredDetails({ registered, place }: { readonly registered: Registe
 
 function AiKeyRow({ organizationId, managed, canChange, registrationOpen, place, accountEmail, onChanged, onReload, onSessionRecheck }: {
   readonly organizationId: string;
-  readonly managed: ManagedAiKey;
+  readonly managed: ShownAiKey;
   readonly canChange: boolean;
   readonly registrationOpen: boolean;
   readonly place: AiKeySettingsPlace;
   readonly accountEmail: string;
-  readonly onChanged: (key: ManagedAiKey) => void;
+  readonly onChanged: (key: ShownAiKey) => void;
   readonly onReload: () => void;
   readonly onSessionRecheck: () => void;
 }) {
   const { provider } = managed;
   const name = AI_KEY_PROVIDER_NAMES[provider];
-  const registered = managed.status === "unregistered" ? null : managed;
+  const registered = managed.status === "unregistered" || managed.status === "unknown" ? null : managed;
+  const isUnknownStatus = managed.status === "unknown";
   const [step, setStep] = useState<Step>(UNTOUCHED);
   const [paidConfirmed, setPaidConfirmed] = useState(false);
   const rowRef = useRef<HTMLLIElement>(null);
@@ -185,7 +187,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, place,
   const passwordRef = useRef<HTMLInputElement>(null);
   const paidRef = useRef<HTMLInputElement>(null);
   const shown = shownStep(step, registered);
-  const canRegister = registrationOpen && place === "web";
+  const canRegister = registrationOpen && place === "web" && !isUnknownStatus;
   const fieldId = (field: string) => `ai-key-${provider}-${field}`;
 
   useFocusOnChange(focusKey(shown), () => {
@@ -219,7 +221,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, place,
     setStep(retry(refused(message, aiKeyFailureField(reason))));
   }
 
-  function settle(result: AiKeyChangeResult, notice: (key: ManagedAiKey) => string | null, retry: ((progress: FormProgress) => Step) | null) {
+  function settle(result: AiKeyChangeResult, notice: (key: ShownAiKey) => string | null, retry: ((progress: FormProgress) => Step) | null) {
     switch (result.kind) {
       case "changed":
         close(notice(result.key));
@@ -275,6 +277,7 @@ function AiKeyRow({ organizationId, managed, canChange, registrationOpen, place,
         <AiKeyStatusLabel id={fieldId("status")} status={managed.status} />
       </div>
       <p className="settings-note">{featureNames(provider)}で使います。</p>
+      {isUnknownStatus ? <p className="settings-note">{aiKeyUnknownStatusNote(place)}</p> : null}
       {registered === null ? null : <RegisteredDetails registered={registered} place={place} />}
       {shown.kind === "idle" && shown.notice !== null ? <p className="form-message form-message--accepted" role="status">{shown.notice}</p> : null}
       {shown.kind === "idle" && shown.error !== null ? <p className="form-message form-message--error" role="alert">{shown.error}</p> : null}
@@ -368,7 +371,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
         {settings === null ? null : (
           <>
             {settings.can_change ? null : <p className="settings-note">キーを登録・変更できるのは{ROLE_LABELS.owner}だけです。</p>}
-            {settings.can_change && !settings.registration_open ? <p className="settings-note" role="status">いまはキーの登録を受け付けていません。{settings.providers.some((managed) => managed.status !== "unregistered") ? "登録済みのキーの削除だけができます。" : null}</p> : null}
+            {settings.can_change && !settings.registration_open ? <p className="settings-note" role="status">いまはキーの登録を受け付けていません。{settings.providers.some(({ status }) => status !== "unregistered" && status !== "unknown") ? "登録済みのキーの削除だけができます。" : null}</p> : null}
             {settings.can_change && settings.registration_open && registrationNote !== null ? <p className="settings-note">{registrationNote}</p> : null}
             <ul className="ai-key-rows">
               {settings.providers.map((managed) => (

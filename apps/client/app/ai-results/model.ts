@@ -1,4 +1,4 @@
-import { isAiRunFeatureId, isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, savedTextDraft, type AiRunFeatureId, type RunInputRecord } from "@minori/contracts";
+import { holdsUnknownId, isAiRunFeatureId, isAiRunHistoryTitle, isOneOf, isPositiveInteger, isRecord, isRunInputSummary, parseRunInputRecord, savedTextDraft, skipPageRowsWithUnknownIds, type AiRunFeatureId, type RunInputRecord } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
@@ -159,6 +159,7 @@ export interface AiRunHistoryPage {
   readonly organizationId: string;
   readonly userId: string;
   readonly items: readonly AiRunHistoryItem[];
+  readonly skippedIds: readonly string[];
   readonly nextCursor: string | null;
 }
 
@@ -310,7 +311,7 @@ function isCanonicalUtc(value: unknown): value is string {
   );
 }
 
-function isRunStatus(value: unknown): value is AiRunStatus {
+export function isRunStatus(value: unknown): value is AiRunStatus {
   return typeof value === "string" && AI_RUN_STATUSES.includes(value as AiRunStatus);
 }
 
@@ -409,11 +410,17 @@ export function parseAiRunHistoryResponse(
   ) {
     return null;
   }
-  const items = body.items.map(parseAiRunHistoryItem);
+  const known = skipPageRowsWithUnknownIds(
+    body.items,
+    (row) => holdsUnknownId(row, { status: isRunStatus, settlementStatus: isSettlementStatus }),
+    (row) => (row.organizationId === body.organizationId && row.userId === body.userId && isIdentifier(row.runId) ? row.runId : null),
+  );
+  if (known === null) return null;
+  const items = known.rows.map(parseAiRunHistoryItem);
   if (items.some((item) => item === null)) return null;
   const parsedItems = items as AiRunHistoryItem[];
-  const runIds = new Set<string>();
-  if (parsedItems.some((item) => {
+  const runIds = new Set(known.skippedIds);
+  if (runIds.size !== known.skippedIds.length || parsedItems.some((item) => {
     if (
       item.organizationId !== body.organizationId ||
       item.userId !== body.userId ||
@@ -434,6 +441,7 @@ export function parseAiRunHistoryResponse(
     organizationId: expectedOrganizationId,
     userId: expectedUserId,
     items: parsedItems,
+    skippedIds: known.skippedIds,
     nextCursor: body.nextCursor as string | null,
   };
 }
@@ -638,30 +646,25 @@ export async function fetchAiRunRetryingUnavailable(
   }
 }
 
+const AI_RUN_EVENT_TYPES = ["accepted", "status", "delta", "artifact", "completed", "failed", "cancelled"] as const satisfies readonly AiRunEventType[];
+
+export function decodeAiRunEvent(value: unknown, expectedRunId: string): AiRunEvent | null {
+  if (!isRecord(value)) return null;
+  const { runId, sequence, type, status } = value;
+  return runId === expectedRunId && isPositiveInteger(sequence) && isOneOf(AI_RUN_EVENT_TYPES, type) && isRunStatus(status)
+    ? { runId, sequence, type, status }
+    : null;
+}
+
 function parseSseBlock(block: string, expectedRunId: string): AiRunEvent | null {
   const lines = block.split("\n");
   const idLine = lines.find((line) => line.startsWith("id: "));
   const eventLine = lines.find((line) => line.startsWith("event: "));
   const dataLine = lines.find((line) => line.startsWith("data: "));
   if (idLine === undefined || eventLine === undefined || dataLine === undefined) return null;
-  const sequence = Number(idLine.slice(4));
-  const type = eventLine.slice(7);
   try {
-    const data: unknown = JSON.parse(dataLine.slice(6));
-    if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
-    const candidate = data as Partial<AiRunEvent>;
-    return (
-      candidate.runId === expectedRunId &&
-      Number.isSafeInteger(sequence) &&
-      sequence >= 1 &&
-      candidate.sequence === sequence &&
-      typeof type === "string" &&
-      ["accepted", "status", "delta", "artifact", "completed", "failed", "cancelled"].includes(type) &&
-      candidate.type === type &&
-      isRunStatus(candidate.status)
-    )
-      ? { runId: expectedRunId, sequence, type: type as AiRunEventType, status: candidate.status }
-      : null;
+    const event = decodeAiRunEvent(JSON.parse(dataLine.slice(6)), expectedRunId);
+    return event !== null && event.sequence === Number(idLine.slice(4)) && event.type === eventLine.slice(7) ? event : null;
   } catch {
     return null;
   }

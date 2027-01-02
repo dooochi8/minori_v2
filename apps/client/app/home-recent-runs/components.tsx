@@ -8,6 +8,7 @@ import { formatAiRunUpdatedAt, type AiRunHistoryItem } from "../ai-results/model
 import { aiRunDetailPath } from "../ai-results/paths";
 import type { HomeHistoryView } from "../home-history";
 import { LineIcon, featureIconName } from "../line-icon";
+import { SkippedRowsNote } from "../skipped-rows-note";
 
 export const HOME_RECENT_RUNS_LIMIT = 3;
 
@@ -15,7 +16,7 @@ export type HomeRecentRunsView =
   | Readonly<{ kind: "loading" }>
   | Readonly<{ kind: "error"; title: string; retry: boolean }>
   | Readonly<{ kind: "empty" }>
-  | Readonly<{ kind: "ready"; items: readonly AiRunHistoryItem[] }>;
+  | Readonly<{ kind: "ready"; items: readonly AiRunHistoryItem[]; skipped: number }>;
 
 function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
   if (left.updatedAt !== right.updatedAt) return left.updatedAt > right.updatedAt ? -1 : 1;
@@ -25,7 +26,8 @@ function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
 export function homeRecentRunsView(history: HomeHistoryView): HomeRecentRunsView {
   if (history.kind !== "ready") return history;
   const items = [...history.page.items].sort(newestFirst).slice(0, HOME_RECENT_RUNS_LIMIT);
-  return items.length === 0 ? { kind: "empty" } : { kind: "ready", items };
+  const skipped = history.page.skippedIds.length;
+  return items.length === 0 && skipped === 0 ? { kind: "empty" } : { kind: "ready", items, skipped };
 }
 
 export function HomeRecentRuns({ history, onRetry }: { readonly history: HomeHistoryView; readonly onRetry: () => void }) {
@@ -54,9 +56,14 @@ export function HomeRecentRunsPanel({ view, onRetry }: { readonly view: HomeRece
       ) : view.kind === "empty" ? (
         <p className="home-recent__message">まだAI結果がありません</p>
       ) : (
-        <ul className="home-recent__list">
-          {view.items.map((item) => <RecentRun item={item} key={item.runId} />)}
-        </ul>
+        <>
+          {view.items.length === 0 ? null : (
+            <ul className="home-recent__list">
+              {view.items.map((item) => <RecentRun item={item} key={item.runId} />)}
+            </ul>
+          )}
+          <SkippedRowsNote count={view.skipped} name="結果" />
+        </>
       )}
     </section>
   );

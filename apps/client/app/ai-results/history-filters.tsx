@@ -14,6 +14,7 @@ import {
   type AiRunHistoryItem,
   type AiRunHistoryPage,
 } from "./model";
+import { SkippedRowsNote } from "../skipped-rows-note";
 import "./history-filters.css";
 
 const STATE_FILTERS = [
@@ -142,11 +143,22 @@ function scopeText(page: AiRunHistoryPage, filters: HistoryFilters, shown: numbe
     : `${view}${order}`;
   const state = filters.state === "all"
     ? ""
-    : `処理状態は読み込み済み ${page.items.length} 件の中から絞り込み、${shown} 件が該当します。`;
+    : `${page.skippedIds.length > 0 ? "処理状態はこの画面で表示できる" : "処理状態は読み込み済み"} ${page.items.length} 件の中から絞り込み、${shown} 件が該当します。`;
   const more = page.nextCursor !== null
     ? "続きの履歴は、さらに読み込むと表示されます。"
     : "条件に合う履歴をすべて読み込みました。";
   return `${server}${state}${more}`;
+}
+
+type HistoryListView = "rows" | "other_state" | "only_skipped" | "moved_away" | "no_match" | "no_archive" | "none";
+
+function historyListView(page: AiRunHistoryPage, filters: HistoryFilters, shown: number): HistoryListView {
+  if (shown > 0) return "rows";
+  if (page.items.length > 0) return "other_state";
+  if (page.skippedIds.length > 0) return "only_skipped";
+  if (page.nextCursor !== null) return "moved_away";
+  if (hasAiRunHistoryFilter(filters.server)) return "no_match";
+  return filters.server.archived ? "no_archive" : "none";
 }
 
 export function FilteredHistory({
@@ -171,10 +183,10 @@ export function FilteredHistory({
     setNotice(result.kind === "ready" ? changeNotice(result.item.title ?? featureLabel(result.item.featureId), change) : "");
     return result;
   };
-  const exhausted = page.items.length === 0 && page.nextCursor === null;
+  const view = historyListView(page, filters, filtered.length);
   const noticeRegion = <p className="ai-history-entry__notice" role="status">{notice}</p>;
 
-  if (exhausted && filters.server.archived && !hasAiRunHistoryFilter(filters.server)) {
+  if (view === "no_archive") {
     return (
       <>
         {noticeRegion}
@@ -186,7 +198,7 @@ export function FilteredHistory({
     );
   }
 
-  if (exhausted && hasAiRunHistoryFilter(filters.server)) {
+  if (view === "no_match") {
     return (
       <>
         {noticeRegion}
@@ -200,21 +212,23 @@ export function FilteredHistory({
 
   return (
     <>
-      <p className="ai-history-filters__scope" role="status">
-        {scopeText(page, filters, filtered.length)}
-      </p>
+      {view === "only_skipped" ? null : (
+        <p className="ai-history-filters__scope" role="status">
+          {scopeText(page, filters, filtered.length)}
+        </p>
+      )}
       {noticeRegion}
 
-      {page.items.length === 0 && page.nextCursor !== null ? (
+      {view === "only_skipped" ? null : view === "moved_away" ? (
         <AiResultMessage title="読み込み済みの結果は、すべて別の一覧へ移しました">
           続きの履歴は、下のボタンから確認できます。
         </AiResultMessage>
-      ) : exhausted ? (
+      ) : view === "none" ? (
         <AiResultMessage title="表示中のAI結果はありません" tone="empty" action={CHOOSE_AI_APP_ACTION}>
           AI Appを実行すると、ここに本人の履歴だけが表示されます。アーカイブした結果は、下のボタンから確認できます。
         </AiResultMessage>
-      ) : filtered.length === 0 && page.items.length > 0 ? (
-        <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません" tone="empty">
+      ) : view === "other_state" ? (
+        <AiResultMessage title={`${page.skippedIds.length > 0 ? "この画面で表示できる結果の中" : "読み込み済みの履歴"}に該当する処理状態の結果がありません`} tone="empty">
           処理状態の絞り込みを変更してください。
           {page.nextCursor !== null ? "続きの履歴は、下のボタンから確認できます。" : null}
         </AiResultMessage>
@@ -230,11 +244,13 @@ export function FilteredHistory({
         />
       )}
 
-      {exhausted ? (
+      {view === "none" ? (
         <button className="secondary-button ai-history-filters__archive" type="button" onClick={() => filters.setArchived("archived")}>
           アーカイブした結果を表示
         </button>
       ) : null}
+
+      <SkippedRowsNote count={page.skippedIds.length} name="結果" />
 
       {page.nextCursor !== null ? (
         <button className="ai-results-more" type="button" onClick={onLoadMore} disabled={loadingMore}>

@@ -38,6 +38,7 @@ Preconditions:
 - **評価と本文の提供。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-run-feedback`。シナリオが owner と園を作り、メールを2件生成して、1件目は「役に立った」（評価だけ）、2件目は「よくなかった」→「この本文を提供する」→再読み込みで提供中の表示→「提供を取り消す」と進め、送った要求の中身と `feedbackRows` の写しの有無を確かめる。
 - **タイトル・ピン留め・アーカイブ。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-runs-organize`。メールを2件生成し、空白だけのタイトルは送らずに止まること、タイトルの保存、2件目のピン留めで先頭へ移り外すと元の順に戻ること、アーカイブで通常の一覧から消え「アーカイブ」の表示（`archived=true`）に並び、戻すと元の位置に戻ることを確かめる。
 - **一覧の動き（日だまり）。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run runs-list-motion`。シナリオが owner と園を作り、メールを3件生成する。履歴の問い合わせの `limit` を2に書き換えて「さらに読み込む」を出し、最初の一覧は `--motion-base` の `motion-rise`、増えた行だけが位置と透明度で現れ（読み込み済みの行は動かない）、増えた行をピン留めして先頭へ移しても動きをやり直さないこと、AI App と処理状態の切り替え後は一覧が `--motion-toggle`（150ms）の `motion-fade` で入れ替わることを確かめる。応答の状態だけを生成中に置き換えて、生成中のチップの背景だけが `motion-breathe` で点滅し文字は薄くならないこと、reduced-motion では増えた行が位置を動かさないことも確かめる。
+- **画面の知らない値。** `launch --synthetic` の run で `node scripts/verify-app.mjs run newer-release-values`（`--viewport 320x640` でも同じ）。シナリオが owner と園を作り、メールを2件生成して共有する。応答の1件だけを画面の知らない値に置き換え、履歴と園の共有では残りの1件と表示できない件数、ホームの今週では「件以上」、AI の設定では Claude の「表示できません」と、操作のボタンがないことを確かめる。どの応答のどの値を読み飛ばすかの一覧は `tests/helpers/response-readings.mjs`。
 
 ## Gotchas
 

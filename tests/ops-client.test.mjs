@@ -29,6 +29,12 @@ const OVERVIEW = {
   ],
 };
 
+const SHOWN_OVERVIEW = {
+  ...OVERVIEW,
+  organizations: OVERVIEW.organizations.map((organization) => ({ ...organization, skipped_feature_suspensions: 0, skipped_quota_grants: 0 })),
+  skipped_organizations: 0, skipped_users: 0, skipped_errors: 0, skipped_client_errors: 0, skipped_audit_logs: 0,
+};
+
 function respond(response) {
   const calls = [];
   const request = async (path, init) => {
@@ -105,7 +111,7 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
 test("AI App の停止・再開は理由を本文で送り、決まった形の応答だけを受け取る", async () => {
   const changed = { organization_id: "garden-a", feature_suspensions: [] };
   const ok = respond(() => Response.json(changed));
-  assert.deepEqual(await changeFeatureSuspension("garden-a", "mail", "resume", "復旧した", ok.request), { kind: "changed", organization: changed });
+  assert.deepEqual(await changeFeatureSuspension("garden-a", "mail", "resume", "復旧した", ok.request), { kind: "changed", organization: { ...changed, skipped_feature_suspensions: 0 } });
   assert.equal(ok.calls[0].path, "/api/v1/ops/organizations/garden-a/features/mail/resume");
   assert.equal(ok.calls[0].init.method, "POST");
   assert.deepEqual(JSON.parse(ok.calls[0].init.body), { reason: "復旧した" });
@@ -124,7 +130,7 @@ test("AI App の停止・再開は理由を本文で送り、決まった形の�
 
 test("運営画面は 404 を画面の 404 にし、ほかの失敗・別人の応答・大きすぎる応答は取得できない扱いにする", async () => {
   const ready = respond(() => Response.json(OVERVIEW));
-  assert.deepEqual(await fetchOpsOverview("operator-a", new AbortController().signal, ready.request), { kind: "ready", overview: OVERVIEW });
+  assert.deepEqual(await fetchOpsOverview("operator-a", new AbortController().signal, ready.request), { kind: "ready", overview: SHOWN_OVERVIEW });
   assert.equal(ready.calls[0].path, "/api/v1/ops/overview");
   assert.equal(ready.calls[0].init.cache, "no-store");
   assert.equal(ready.calls[0].init.credentials, "same-origin");
@@ -206,13 +212,13 @@ test("一時追加枠の入力は回数・期限の日・理由を確かめ、�
 test("一時追加枠の付与と取消は本文で送り、決まった形の応答と既知の拒否だけを受け取る", async () => {
   const changed = { organization_id: "garden-a", quota_grants: [GRANT] };
   const ok = respond(() => Response.json(changed, { status: 201 }));
-  assert.deepEqual(await createQuotaGrant("garden-a", "mail", { userCredits: 20, expiresOn: "2026-12-20", reason: "行事の準備" }, ok.request), { kind: "changed", organization: changed });
+  assert.deepEqual(await createQuotaGrant("garden-a", "mail", { userCredits: 20, expiresOn: "2026-12-20", reason: "行事の準備" }, ok.request), { kind: "changed", organization: { ...changed, skipped_quota_grants: 0 } });
   assert.equal(ok.calls[0].path, "/api/v1/ops/organizations/garden-a/features/mail/quota-grants");
   assert.equal(ok.calls[0].init.method, "POST");
   assert.deepEqual(JSON.parse(ok.calls[0].init.body), { user_credits: 20, expires_on: "2026-12-20", reason: "行事の準備" });
 
   const revoked = respond(() => Response.json({ organization_id: "garden-a", quota_grants: [] }));
-  assert.deepEqual(await revokeQuotaGrant("garden-a", "grant/1", "取りやめ", revoked.request), { kind: "changed", organization: { organization_id: "garden-a", quota_grants: [] } });
+  assert.deepEqual(await revokeQuotaGrant("garden-a", "grant/1", "取りやめ", revoked.request), { kind: "changed", organization: { organization_id: "garden-a", quota_grants: [], skipped_quota_grants: 0 } });
   assert.equal(revoked.calls[0].path, "/api/v1/ops/organizations/garden-a/quota-grants/grant%2F1/revoke");
   assert.deepEqual(JSON.parse(revoked.calls[0].init.body), { reason: "取りやめ" });
 
