@@ -64,11 +64,3 @@ export async function expectJellyReplays(expect, page, selector, name, moves) {
   expect(kept, `${name}: 待っている間、絵は${moves ? "くり返し動く" : "動かない"}はず: ${JSON.stringify(watched)}`);
   return watched;
 }
-
-export async function mousePress(page, button) {
-  await button.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
-  const box = await button.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.up();
-}

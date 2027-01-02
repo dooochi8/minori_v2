@@ -1,7 +1,8 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 import { contrastRatio } from "./support/contrast.mjs";
-import { expectJelly, mousePress } from "./support/jelly.mjs";
+import { expectJelly } from "./support/jelly.mjs";
 import { settleMotion } from "./support/motion.mjs";
+import { pressDisabled } from "./support/press.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["mail", "nurie"];
@@ -42,22 +43,22 @@ export default async function jellyButtons({ page, run, step, login, signedInHom
   await COMPOSE_FILLS.nurie(page);
   await confirmInputs(page);
   const draw = page.getByRole("button", { name: "ぬりえを生成", exact: true });
-  const drawn = await expectJelly(expect, draw.locator(".jelly-icon"), "nurie › ぬりえを生成", true, () => mousePress(page, draw));
+  const drawn = await expectJelly(expect, draw.locator(".jelly-icon"), "nurie › ぬりえを生成", true, () => draw.click());
   await step(`nurie › ボタン「ぬりえを生成」→ 絵が弾む（${drawn.movedFrames}フレーム）`, { screen: "nurie" });
   await page.waitForURL((url) => url.searchParams.has("runId"));
 
   await page.goto("/ai/mail");
   await COMPOSE_FILLS.mail(page);
   const generate = page.getByRole("button", { name: "返信文面を生成", exact: true });
-  expect(await generate.isDisabled(), "確認の前は生成ボタンを押せないはず");
-  await expectJelly(expect, generate.locator(".jelly-icon"), "mail › 確認前の無効な「返信文面を生成」", false, () => mousePress(page, generate));
+  await expectJelly(expect, generate.locator(".jelly-icon"), "mail › 確認前の無効な「返信文面を生成」", false, () => pressDisabled(page, expect, generate, "確認前の「返信文面を生成」"));
   await step("mail › 確認前の無効な「返信文面を生成」を押す → 鉛筆は動かない", { screen: "mail" });
   await confirmInputs(page);
-  const wrote = await expectJelly(expect, generate.locator(".jelly-icon"), "mail › 返信文面を生成", true, () => mousePress(page, generate));
+  const wrote = await expectJelly(expect, generate.locator(".jelly-icon"), "mail › 返信文面を生成", true, () => generate.click());
   await step(`mail › ボタン「返信文面を生成」→ 鉛筆が弾む（${wrote.movedFrames}フレーム）`, { screen: "mail" });
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
-  await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 60_000 });
+  const idle = editor.getByText("下書きを保存しました。", { exact: true });
+  await idle.waitFor({ timeout: 60_000 });
   await settleMotion(page);
   const keep = editor.getByRole("button", { name: "版を保存", exact: true });
   const share = editor.getByRole("button", { name: "園内に共有", exact: true });
@@ -65,14 +66,16 @@ export default async function jellyButtons({ page, run, step, login, signedInHom
   const doneIcon = copy.locator(".copy-label__done .jelly-icon");
   const doneMark = copy.locator(".jelly-done-mark[data-done]");
 
-  await expectJelly(expect, keep.locator(".jelly-icon"), "mail › 版を保存", true, () => mousePress(page, keep));
+  await expectJelly(expect, keep.locator(".jelly-icon"), "mail › 版を保存", true, () => keep.click());
   await step("mail › ボタン「版を保存」→ 旗が弾む", { screen: "mail" });
   await editor.getByText("保存した版 1/20", { exact: false }).waitFor();
 
   const failCopy = async () => {
     await setClipboard(page, false);
-    await expectJelly(expect, doneIcon, "mail › コピーできなかった「件名をコピー」", false, () => mousePress(page, copy));
-    await editor.getByText("コピーできませんでした。本文を選択してコピーしてください。", { exact: true }).waitFor();
+    await expectJelly(expect, doneIcon, "mail › コピーできなかった「件名をコピー」", false, async () => {
+      await copy.click();
+      await editor.getByText("コピーできませんでした。本文を選択してコピーしてください。", { exact: true }).waitFor();
+    });
     expect(await doneMark.count() === 0, "コピーできなかったときはチェックを出さないはず");
     await setClipboard(page, true);
   };
@@ -82,7 +85,10 @@ export default async function jellyButtons({ page, run, step, login, signedInHom
   for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
     await settleMotion(page);
-    await expectJelly(expect, doneIcon, `${theme}: mail › 件名をコピー`, true, () => mousePress(page, copy));
+    await expectJelly(expect, doneIcon, `${theme}: mail › 件名をコピー`, true, async () => {
+      await copy.click();
+      await doneMark.waitFor();
+    });
     await page.mouse.move(0, 0);
     await settleMotion(page);
     const colors = await markColors(copy);
@@ -97,12 +103,14 @@ export default async function jellyButtons({ page, run, step, login, signedInHom
   await expectJelly(expect, share.locator(".jelly-icon"), "mail › キーボードの「園内に共有」", false, () => share.press("Enter"));
   await editor.getByText("共有しました。", { exact: false }).waitFor();
   const shareWithAdmins = editor.getByRole("button", { name: "管理者に共有", exact: true });
-  await expectJelly(expect, shareWithAdmins.locator(".jelly-icon"), "mail › 管理者に共有", true, () => mousePress(page, shareWithAdmins));
+  await expectJelly(expect, shareWithAdmins.locator(".jelly-icon"), "mail › 管理者に共有", true, () => shareWithAdmins.click());
+  await idle.waitFor();
   await step("mail › 「園内に共有」をキーボードで押す → 共有でき、紙飛行機は動かない。「管理者に共有」をマウスで押すと弾む", { screen: "mail" });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expectJelly(expect, keep.locator(".jelly-icon"), "reduce: mail › 版を保存", false, () => mousePress(page, keep));
-  await mousePress(page, copy);
+  await expectJelly(expect, keep.locator(".jelly-icon"), "reduce: mail › 版を保存", false, () => keep.click());
+  await editor.getByText("保存した版 2/20", { exact: false }).waitFor();
+  await copy.click();
   await doneMark.locator(".jelly-done-mark__check").waitFor();
   await step("reduced-motion の mail › 絵は動かず、コピーできたら静止したチェックが出る", { screen: "mail" });
 

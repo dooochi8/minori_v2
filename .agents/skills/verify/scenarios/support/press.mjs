@@ -71,3 +71,11 @@ export async function expectPress({ page, expect, step }, locator, name, { expec
   const back = await waitForTransform(page, surface, "none");
   expect(back, `${name} を離したあと transform が none に戻らない`);
 }
+
+export async function pressDisabled(page, expect, button, name) {
+  expect(await button.isDisabled(), `${name} は無効のはず。押せるボタンは、押せるようになるのを待つ locator.click() で押す`);
+  await button.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+  const box = await button.boundingBox();
+  expect(box !== null, `${name} の位置が取れない`);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}

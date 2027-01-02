@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { pressDisabled } from "../.agents/skills/verify/scenarios/support/press.mjs";
 import { withNewTab, withOpenedTab } from "../.agents/skills/verify/scenarios/support/tabs.mjs";
 import { SCENARIO_D1_HELPER_NAMES, repositoryRoot, scenariosDirectory } from "../scripts/verify-app.mjs";
 
@@ -10,6 +11,7 @@ const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
 const TABS_SUPPORT = `${scenariosDirectory}/support/tabs.mjs`;
 const TIME_OWNERS = [`${scenariosDirectory}/support/frame-watch.mjs`];
 const FRAME_WATCH = TIME_OWNERS[0];
+const COORDINATE_PRESS_OWNERS = [`${scenariosDirectory}/support/press.mjs`, `${scenariosDirectory}/launch-intro.mjs`, `${scenariosDirectory}/screen-transition.mjs`];
 const MOTION_RECORDERS = [
   { file: `${scenariosDirectory}/support/still-on-load.mjs`, line: "for (const animation of element.getAnimations({ subtree: true })) {" },
   { file: `${scenariosDirectory}/shell-navigation-pill.mjs`, line: "record.animations = pill.getAnimations().map((animation) => {" },
@@ -135,6 +137,26 @@ const rules = [
       "  await page.getByRole(\"heading\", { name: \"返信の材料を入力\", exact: true }).waitFor();",
     ],
   },
+  {
+    id: "press-before-enabled",
+    pattern: /\bmouse\??\.(?:down|up|click|dblclick)\b|\bforce:\s*true\b|\bdispatchEvent\(\s*["'`](?:click|mousedown|pointerdown)["'`]/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`) && !COORDINATE_PRESS_OWNERS.includes(file),
+    message: "シナリオのボタンを、座標や force で押さない。押せる状態になるのを待たないので、前の操作の保存が遅いと無効のボタンを押し、何も起きずに次の待ちで落ちる。押せるボタンは locator.click() で押す。無効のボタンを押しても何も起きないことは support/press.mjs の pressDisabled、押している間の見た目は expectPress で確かめる（HIRANO-979）",
+    bad: [
+      "  await page.mouse.down();",
+      "  await page.mouse.click(box.x, box.y);",
+      "const { mouse } = page; await mouse.up();",
+      "    await button.click({ force: true });",
+      "  await button.dispatchEvent(\"click\");",
+    ],
+    good: [
+      "  await copy.click();",
+      "  await page.mouse.move(0, 0);",
+      "  await pressDisabled(page, expect, generate, \"確認前の「返信文面を生成」\");",
+      "  await share.press(\"Enter\");",
+      "window.dispatchEvent(new Event(\"resize\"));",
+    ],
+  },
 ];
 
 async function filesUnder(directory) {
@@ -231,6 +253,39 @@ test("own-time-window は still-on-load・server-limit・ui-random-walk を検�
     assert.equal(files(`${scenariosDirectory}/${file}`), true, `${file} が検査の対象になっていない`);
   }
   assert.equal(files(`${scenariosDirectory}/support/frame-watch.mjs`), false, "frame-watch.mjs まで検査している");
+});
+
+test("座標で押してよいファイルの一覧には、実際に座標で押しているものだけを置く", async () => {
+  const { pattern } = rules.find(({ id }) => id === "press-before-enabled");
+  for (const file of COORDINATE_PRESS_OWNERS) assert.match(await readFile(path.join(repositoryRoot, file), "utf8"), pattern, `${file} はもう座標で押していない。一覧から外す`);
+});
+
+test("press-before-enabled が見逃すと分かっている書き方：画面の中から押す、CDP で押す、前の操作の完了を確かめずに次を押す", () => {
+  const { pattern } = rules.find(({ id }) => id === "press-before-enabled");
+  for (const line of [
+    "await button.evaluate((element) => element.click());",
+    "await session.send(\"Input.dispatchMouseEvent\", { type: \"mousePressed\", x, y });",
+    "await keep.click(); await copy.click();",
+  ]) assert.equal(pattern.test(line), false, line);
+});
+
+function fakeButton({ disabled }) {
+  const pressed = [];
+  const page = { mouse: { click: async (x, y) => { pressed.push([x, y]); } } };
+  const button = { isDisabled: async () => disabled, evaluate: async () => undefined, boundingBox: async () => ({ x: 10, y: 20, width: 100, height: 40 }) };
+  return { page, button, pressed };
+}
+
+const expectOrThrow = (condition, message) => { if (!condition) throw new Error(message); };
+
+test("pressDisabled は無効のボタンの真ん中を押し、押せるボタンは押さずに locator.click() を案内する", async () => {
+  const disabled = fakeButton({ disabled: true });
+  await pressDisabled(disabled.page, expectOrThrow, disabled.button, "生成");
+  assert.deepEqual(disabled.pressed, [[60, 40]]);
+
+  const enabled = fakeButton({ disabled: false });
+  await assert.rejects(pressDisabled(enabled.page, expectOrThrow, enabled.button, "生成"), /生成 は無効のはず.*locator\.click\(\)/u);
+  assert.deepEqual(enabled.pressed, []);
 });
 
 function fakeTab({ closeFails = false } = {}) {
