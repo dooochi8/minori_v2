@@ -665,6 +665,15 @@ button:active:not(:disabled),
   .home-side { margin-top: var(--space-5); }
 }
 
+/* Shared rows keep the icons level when only some labels wrap. Below 12rem labels can take three or more
+   lines, and level icons would then leave the rounded corners of the bar. */
+@media (min-width: 12rem) and (max-width: 62rem) {
+  .bottom-navigation { grid-template-rows: 1fr auto auto 1fr; }
+  .bottom-navigation a { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; align-content: center; align-items: start; justify-items: center; gap: 0; }
+  .bottom-navigation .nav-icon { grid-row: 2; margin-bottom: 0.125rem; }
+  .bottom-navigation__label { grid-row: 3; min-height: 0; }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .topbar-settings:hover { background: var(--app-surface-soft); }
 }
